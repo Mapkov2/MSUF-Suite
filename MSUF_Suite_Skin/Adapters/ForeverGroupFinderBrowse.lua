@@ -545,27 +545,6 @@ local function AddSpacer(thread, parent)
     return true
 end
 
-local function FindResult(provider, id)
-    return provider:FindElementDataByPredicate(function(node) return ResultID(node) == id end,
-        TreeDataProviderConstants.IncludeCollapsed)
-end
-
-local function UpdateProvider(state)
-    local view = Safety.Read(state.box, "GetView")
-    local provider = Safety.Read(view, "GetDataProvider")
-    if provider == state.provider then return provider, view end
-    for _, thread in pairs(state.contacts) do RemoveSpacer(thread) end
-    state.provider = provider
-    if provider and next(state.contacts) then
-        UseInlineExtents(state, view)
-        for _, thread in pairs(state.contacts) do
-            local parent = FindResult(provider, thread.id)
-            if parent and Recipient(state, thread.id) == thread.name then AddSpacer(thread, parent) end
-        end
-    end
-    return provider, view
-end
-
 local function ChangeExpanded(state, thread, expand)
     local previous = state.expanded
     local other = previous ~= thread and previous or nil
@@ -597,6 +576,45 @@ local function RemoveConversation(state, thread)
         RestoreExtent(state)
     end
     if provider then provider:Invalidate() end
+end
+
+local function UpdateProvider(state)
+    local view = Safety.Read(state.box, "GetView")
+    local provider = Safety.Read(view, "GetDataProvider")
+    if provider and provider == state.provider then return provider, view end
+    if state.provider then
+        for _, thread in pairs(state.contacts) do RemoveSpacer(thread) end
+        state.provider, state.selection = nil, nil
+    end
+    -- The native list removes its provider both while searching and on zero results.
+    local searching = Safety.Field(state.pane, "searching")
+    if not Safety.Public(searching) or searching ~= false then return end
+    if not provider then
+        local failed, count = Safety.Field(state.pane, "searchFailed"), Safety.Field(state.pane, "totalResults")
+        if not Safety.Public(failed) or failed or not Safety.Public(count) or count ~= 0 then return end
+    end
+    if next(state.contacts) then
+        if provider then
+            local wanted = state.wanted
+            for _, thread in pairs(state.contacts) do wanted[thread.id] = thread end
+            for _, node in provider:EnumerateEntireRange() do
+                local thread = wanted[ResultID(node)]
+                if thread then thread.parent = node end
+            end
+            wipe(wanted)
+            UseInlineExtents(state, view)
+        end
+        -- Insert only after enumeration. No stale spacer belongs to the new provider.
+        for _, thread in pairs(state.contacts) do
+            if thread.parent and Recipient(state, thread.id) == thread.name then
+                AddSpacer(thread, thread.parent)
+            else
+                RemoveConversation(state, thread)
+            end
+        end
+    end
+    state.provider = provider
+    return provider, view
 end
 
 local function ShowConversation(state, view, node, id, name)
@@ -677,7 +695,7 @@ end
 
 local function CreateState(pane, box, dividerType)
     local state = { pane = pane, box = box, suite = NS.SuiteCore(), contacts = {}, markers = {}, recycled = {}, footer = {} }
-    state.dividerType = dividerType
+    state.dividerType, state.wanted = dividerType, {}
     state.activities = NativeFunction("LFGUtil_GetFilteredActivities")
     for _, key in ipairs({ "SendMessageButton", "GroupInviteButton" }) do
         local button = Kit.Path(pane, key)

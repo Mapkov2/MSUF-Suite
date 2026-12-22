@@ -917,14 +917,48 @@ assert(not first.widgets.history.line and not second.widgets.history.line, "cens
 Receive("Other", 12)
 assert(not first.widgets.history.line and second.widgets.history.line == "Other: hello", "a reply missed its collapsed thread")
 
+first.widgets.input:SetText("survive")
+browse.searching, view.provider, selected = true, nil, nil
+browse:UpdateButtonState()
+Drain()
+assert(state.contacts["example-realm"] == first and not first.node, "temporary search discarded a draft")
+browse.searching = false
 provider = Provider({ 2, 1 })
 view.provider, selected = provider, nil
 NativeLayout(provider)
 box:Emit("reassigned")
 Drain()
 assert(first.node.parent == provider.byID[1] and second.node.parent == provider.byID[2], "list refresh detached the conversations")
+assert(first.widgets.input:GetText() == "survive", "draft did not survive reordering")
 second.widgets.close.scripts.OnClick()
 assert(not state.contacts["other-realm"] and #provider.byID[2].children == 0, "closing a thread left a spacer behind")
+do
+    local widgets = first.widgets
+    for id = 20, 32 do
+        groups[id] = { leaderName = "User" .. id .. "-Realm", activityIDs = { 31 } }
+        provider = Provider({ id })
+        view.provider, selected = provider, nil
+        NativeLayout(provider)
+        box:Emit("reassigned")
+        Drain()
+        assert(not next(state.contacts) and not state.expanded and not view.extent and not next(state.listener.events),
+            "completed search retained an absent leader and whisper listener")
+        SelectResult(id)
+        assert(state.expanded.widgets == widgets and widgets.input:GetText() == "" and not widgets.history.line,
+            "disjoint listings grew the pool or inherited a draft")
+    end
+    browse.searching, view.provider, selected = true, nil, nil
+    browse:UpdateButtonState()
+    Drain()
+    browse.searching, browse.totalResults = false, 0
+    browse:UpdateButtonState()
+    Drain()
+    assert(not next(state.contacts) and not view.extent and not next(state.listener.events), "completed empty search kept a contact")
+    provider = Provider({ 1, 2 })
+    view.provider = provider
+    NativeLayout(provider)
+    SelectResult(1)
+end
 right, bottom = -6, 40
 boxScripts.OnSizeChanged(box)
 Drain()
