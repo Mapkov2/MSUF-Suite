@@ -28,7 +28,6 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local SOFT_ART = { Enemy = "Interface\\Cursor\\Attack", Friend = "Interface\\Cursor\\Speak",
     Interact = "Interface\\Cursor\\Interact" }
 local PIPS, PIP_GAP, PIPS_FILLED = 5, 2, 3
-local MARKER_FEATURES = { "nameplateArenaNumbers", "nameplateArenaSpecs", "nameplateGroupPointer", "nameplateObjectives" }
 local MARKER_ART = { enemy = "nameplates-icon-flag-horde", friendly = "nameplates-icon-flag-alliance" }
 local AURA_GROUP_BASE = 5
 
@@ -213,9 +212,15 @@ function Extras.ClassResource(editor, s, m)
     row:Show()
 end
 
+-- UnitMarkers.Paint only draws markers on player plates: arena options on enemy,
+-- group pointer on friendly, and each player scope's own objective flag.
 local function MarkerOn(m)
-    for _, key in ipairs(MARKER_FEATURES) do
-        if Get(m, key) == true then return true end
+    if m.scope == "enemy" then
+        return Get(m, "nameplateArenaNumbers") == true or Get(m, "nameplateArenaSpecs") == true
+            or Get(m, "nameplateObjectives") == true
+    end
+    if m.scope == "friendly" then
+        return Get(m, "nameplateGroupPointer") == true or Get(m, "nameplateObjectives") == true
     end
     return false
 end

@@ -599,6 +599,41 @@ do
     Workspace.PickTab("enemy")
     ui:Paint()
 end
+-- PvP/group marker handle follows the active player scope only: group pointer on
+-- Friendly, arena options on Enemy, per-side objectives on their player scope, never NPCs.
+do
+    local ui = Workspace.ui.preview
+    local savedNamesOnly, savedNPCs = P.Get(ID, "friendlyNamesOnly"), P.Get(ID, "friendlyNPCs")
+    assert(P.SetMany(ID, { friendlyNamesOnly = 4, friendlyNPCs = 2 }))
+    local function ShownOn(scope)
+        Workspace.PickTab(scope)
+        ui:Paint()
+        local sample = ui.samplesByPrefix[(scope == "enemy" or scope == "neutral") and "enemy" or "friendly"]
+        return sample.pvpMarker ~= nil and sample.pvpMarker:IsShown() == true
+    end
+    local function AssertOnly(label, expected)
+        for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+            local got = ShownOn(scope)
+            assert(got == (scope == expected), label .. ": scope " .. scope .. " pvpMarker=" .. tostring(got))
+        end
+    end
+    assert(P.SetMany(ID, {
+        nameplateGroupPointer = true, nameplateArenaNumbers = false, nameplateArenaSpecs = false,
+        enemyNameplateObjectives = false, friendlyNameplateObjectives = false,
+    }))
+    AssertOnly("group pointer only", "friendly")
+    assert(P.SetMany(ID, { nameplateGroupPointer = false, nameplateArenaNumbers = true }))
+    AssertOnly("arena numbers only", "enemy")
+    assert(P.SetMany(ID, { nameplateArenaNumbers = false, enemyNameplateObjectives = true }))
+    AssertOnly("enemy objectives only", "enemy")
+    assert(P.SetMany(ID, { enemyNameplateObjectives = false, friendlyNameplateObjectives = true }))
+    AssertOnly("friendly objectives only", "friendly")
+    assert(P.SetMany(ID, {
+        friendlyNameplateObjectives = false, friendlyNamesOnly = savedNamesOnly, friendlyNPCs = savedNPCs,
+    }))
+    Workspace.PickTab("enemy")
+    ui:Paint()
+end
 -- A selected handle and the canvas receive the same press before the window.
 -- A preview that consumes it leaves the whole settings window stuck open.
 do
