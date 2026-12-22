@@ -481,5 +481,32 @@ do
     C_DamageMeter.GetCombatSessionSourceFromType, C_Spell.GetSpellName = fetchSource, getName
     for name, fn in pairs(real) do D[name] = fn end
 end
+
+------------------------------------------------------------------ a window that has not shown yet
+do
+    -- The client refuses text on a FontString that never got a font.
+    local setText = f.Region.SetText
+    f.Region.SetText = function(self, text)
+        assert(self.kind ~= "FontString" or self.font, "FontString:SetText(): Font not set")
+        return setText(self, text)
+    end
+    Settings({ windowCount = 4, w4LoadVisibility = 6, w4Type = TYPE.DamageDone + 1, w4Session = 1,
+        w4CombatType = TYPE.Interrupts + 2, w1SyncSession = true, w4SyncSession = true })
+    local hidden = D.windows[4]
+    assert(not hidden.shown and not hidden.styleGen, "the fourth window was styled before its first show")
+    D.SelectSession(win, D.SESSION.CURRENT, 7, 65)
+    assert(hidden.sessionID == 7, "a synchronized pick did not reach the hidden window")
+    f.Event("DAMAGE_METER_RESET")
+    assert(not win.sessionID and not hidden.sessionID, "the reset stopped at the hidden window")
+    f.SetCombat(true)
+    f.Event("PLAYER_REGEN_DISABLED")
+    assert(hidden.meterType == TYPE.Interrupts and D.clockJob.pending, "the pull stopped at the hidden window")
+    f.SetCombat(false)
+    f.Event("PLAYER_REGEN_ENABLED")
+    Settings({ w4LoadVisibility = 2 })
+    assert(hidden.shown and hidden.title.text == "Damage Done", "the first show has no title")
+    Settings({ windowCount = 1, w4CombatType = 1, w1SyncSession = false, w4SyncSession = false })
+    f.Region.SetText = setText
+end
 Settings({ enabled = false })
 print("Damage meter extras: instance reset, group total, my spells, spell markers, combat/wipe overlays and work budget passed")

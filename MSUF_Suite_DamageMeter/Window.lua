@@ -72,6 +72,7 @@ function D.NewWindow(parent, index)
     win.title = S.CreateFontString(header, nil, "OVERLAY")
     win.title:SetJustifyH("LEFT")
     win.title:SetWordWrap(false)
+    D.FontStyle(win.title, 11, "header") -- A window that never showed gets title text too, which raises without a font.
     win.timer = S.CreateFontString(header, nil, "OVERLAY")
     win.timer:SetJustifyH("RIGHT")
     for _, kind in ipairs(ORDER) do win.buttons[kind] = HeaderButton(win, kind) end
