@@ -846,7 +846,43 @@ do
     preview.kit:Select(preview.handles.title)
     Refresh()
     assert(not buttons.earlier:IsShown(), "Move earlier shows for an element that is no line")
-    details.unitContentOrder = ""
+    -- An untouched order: the sample and the Order list show what the game draws (Guild rank first), so Move
+    -- earlier on Target swaps the two lines everywhere.
+    local guildRank = details.guildRank
+    details.guildRank, details.unitContentOrder = true, ""
+    assert(Nav.Reveal("tooltipDetails:target", { quiet = true }))
+    local function Orders()
+        Refresh()
+        local sample, list, places = {}, {}, {}
+        for index = 1, 40 do
+            local key = preview.rowSettings[index]
+            if key == "target" or key == "guildRank" then sample[#sample + 1] = key end
+        end
+        local names = { [P.Tr("Target")] = "target", [P.Tr("Guild rank")] = "guildRank" }
+        for _, frame in ipairs({ mod.allSettings.Current(ui).rowByKey["tooltipDetails:target"].frame:GetChildren() }) do
+            local label, up = (frame:GetRegions()), (frame:GetChildren())
+            local key = label and label.GetText and names[label:GetText()]
+            if key and up and up:GetWidth() == 22 then
+                list[#list + 1], places[key], places[key .. "Up"] = key, select(5, frame:GetPoint(1)), up
+            end
+        end
+        table.sort(list, function(a, b) return places[a] > places[b] end)
+        local game = Suite.TooltipContent.Order("unit", details.unitContentOrder)
+        return table.concat(sample, ","), table.concat(list, ","), places,
+            (table.concat(game, ","):gsub(",location.*", ""):gsub("guild", "guildRank"))
+    end
+    for _ = 1, 2 do
+        local sample, list, places, game = Orders()
+        assert(game == "guildRank,target" and sample == game, "the untouched sample draws " .. sample .. ", the game " .. game)
+        assert(list == game, "the untouched Order list shows " .. list .. ", the game " .. game)
+        assert(not places.guildRankUp:IsEnabled() and places.targetUp:IsEnabled(), "the first line can still move earlier")
+        places.targetUp:GetScript("OnClick")(places.targetUp)
+        sample, list, places, game = Orders()
+        assert(game == "target,guildRank" and sample == game and list == game and not places.targetUp:IsEnabled(),
+            "Move earlier on Target: sample " .. sample .. ", list " .. list .. ", game " .. game)
+        details.unitContentOrder = ""
+    end
+    details.guildRank = guildRank
     preview.kit:Release()
     Kind("item")
 end

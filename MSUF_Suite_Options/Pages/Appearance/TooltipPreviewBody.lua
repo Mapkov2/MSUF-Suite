@@ -87,11 +87,11 @@ local function OrderPreviewDetails(sample, details)
     local content = P.Suite.TooltipContent
     local kind = sample.id == "unit" and sample.enemy and "creature" or sample.id
     local field = content and content.Fields[kind]
-    local saved = field and P.Get("tooltipDetails", field)
-    if kind == "creature" and (not saved or saved == "") and content then
+    if not field then return end
+    local saved = P.Get("tooltipDetails", field)
+    if kind == "creature" and (not saved or saved == "") then
         kind, saved = "unit", P.Get("tooltipDetails", content.Fields.unit)
     end
-    if not saved or saved == "" then return end
     local ranks, slots, ordered = content.Priorities(kind, saved), {}, {}
     for i = 1, #details do
         local row = details[i]

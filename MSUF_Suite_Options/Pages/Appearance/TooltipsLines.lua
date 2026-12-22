@@ -1,7 +1,7 @@
 local _, P = ...
 -- The lines MSUF adds to a tooltip, as the Tooltips editor's one "lines" row (registry flag
--- editor = "lines", TooltipsRegistryData.lua): a picture tile per line in the order the tooltip draws
--- them, with a sample value, the line's name and a tick; a click turns the line on or off. A line whose
+-- editor = "lines", TooltipsRegistryData.lua): a picture tile per line, in the tooltip's order once it is
+-- changed, with a sample value, the line's name and a tick; a click turns the line on or off. A line whose
 -- setting is a choice (Targeted by: Group or Visible nameplates) keeps its dropdown under the tiles. A
 -- line the kind lets you reorder (the unit's guild rank, target, zone, threat and "targeted by" lines,
 -- the item's stack size and icon ID) is listed under "Order" with Move earlier / Move later; the
@@ -64,7 +64,7 @@ end
 -- The lines in the order the preview draws them: the reorderable lines fill the places the
 -- reorderable lines take, sorted by their group's saved rank (TooltipPreviewBody.lua does the same).
 local function Sequence(kind, keys)
-    if not Content.Fields[kind] or kind == "unit" and (P.TooltipLineOrder.Saved(kind) or "") == "" then return keys end
+    if not Content.Fields[kind] then return keys end
     local ranks = Content.Priorities(kind, P.TooltipLineOrder.Saved(kind))
     local slots, moved = {}, {}
     for index, key in ipairs(keys) do
@@ -227,11 +227,14 @@ local function Heading(row, text)
     return heading
 end
 
--- Tiles in the drawn order, then the choice dropdowns, then the Order list.
-local function Place(env, row, order, lines)
+-- The tiles, then the choice dropdowns, then the Order list. The tiles of an untouched unit order keep the
+-- registry's layout; the Order list always shows the drawn order.
+local function Place(env, row, kind, keys, lines)
+    local order = Sequence(kind, keys)
+    local tiles = kind == "unit" and (P.TooltipLineOrder.Saved(kind) or "") == "" and keys or order
     local top = row.enableDetails and row.enableDetails:IsShown() and LINE_HEIGHT or 0
     local width = math.floor((env.controlWidth - TILE_GAP * (COLUMNS - 1)) / COLUMNS)
-    for index, key in ipairs(order) do
+    for index, key in ipairs(tiles) do
         local tile = lines[key].tile
         local column, line = (index - 1) % COLUMNS, math.floor((index - 1) / COLUMNS)
         tile:ClearAllPoints()
@@ -280,7 +283,7 @@ local function Build(env, row, spec)
             env.controlWidth, function() P.Set(DETAILS, "enabled", true) end, function() return P.Available(DETAILS) end)
         P.HM.SkipHistoryCheckpoint(row.enableDetails)
     end
-    local y = Place(env, row, Sequence(kind, keys), lines)
+    local y = Place(env, row, kind, keys, lines)
     local placed = P.TooltipLineOrder.Saved(kind) or ""
     local function Repaint()
         local saved = P.TooltipLineOrder.Saved(kind) or ""
@@ -288,7 +291,7 @@ local function Build(env, row, spec)
         if saved ~= placed or row.enableDetails and row.enableDetails:IsShown() ~= locked then
             if row.enableDetails then row.enableDetails:SetShown(locked) end
             placed = saved
-            Place(env, row, Sequence(kind, keys), lines)
+            Place(env, row, kind, keys, lines)
         end
         for _, key in ipairs(keys) do
             local line = lines[key]
