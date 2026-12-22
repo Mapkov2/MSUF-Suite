@@ -264,6 +264,10 @@ do
         "foreverGatherTracking foreverFindTreasure foreverSleepingBag foreverMagicalAwareness foreverStrength")
     NS.Client.isForever, NS.Client.modernEquipment, inventory, itemSpells = false, true, {}, {}
 end
+-- Without food the food reminder is the Well Fed spell, so its label is the spell's name.
+C_Item.GetItemNameByID, spellNames = function(id) return "item " .. id end, { [R.WELL_FED] = "Well Fed" }
+local notice = options.ReminderEditor.Identity(R.BuildEntries(Owner({ autoFood = true }))[1])
+assert(notice == "Well Fed", "the food reminder without food is labelled " .. notice)
 
 local output = {}
 for index, scenario in ipairs(scenarios) do

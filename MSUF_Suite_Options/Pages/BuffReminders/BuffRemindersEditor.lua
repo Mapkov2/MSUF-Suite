@@ -62,7 +62,7 @@ end
 
 function Editor.Identity(entry)
     local name, texture
-    if entry.kind == "spell" then
+    if entry.kind == "spell" or entry.notice == "food" then
         name = C_Spell.GetSpellName(entry.id)
         texture = C_Spell.GetSpellTexture(entry.id)
     else
