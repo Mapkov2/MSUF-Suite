@@ -523,5 +523,29 @@ do
     f.Event("GROUP_ROSTER_UPDATE")
     Settings({ windowCount = 1, w5RaidRows = 0, w5GroupCondition = 1 })
 end
+
+------------------------------------------------------------------ instance reset over a reload outside
+do
+    Settings({ instanceReset = true })
+    local function Enter(kind, id, reload)
+        f.SetZone(kind)
+        f.SetInstance(id, 16)
+        local resets = api.resets
+        f.Event("PLAYER_ENTERING_WORLD", false, reload == true)
+        return api.resets - resets
+    end
+    Enter("raid", 100)
+    assert(Enter("none", 0) == 0)
+    f.M.instanceID = nil -- a reload starts a new Lua state
+    assert(Enter("none", 0, true) == 0 and Enter("raid", 100) == 0, "walking back into the same raid after a reload outside reset the data")
+    f.M.instanceID = nil
+    assert(Enter("none", 0, true) == 0 and Enter("party", 200) == 1, "another instance after a reload outside kept the data")
+    -- The next login starts over (Startup.lua counts it).
+    f.M.instanceID = nil
+    f.NS.RootDB.xpSessionGeneration = (f.NS.RootDB.xpSessionGeneration or 0) + 1
+    assert(Enter("none", 0) == 0 and Enter("party", 200) == 1, "the first instance of another login kept the data")
+    Settings({ instanceReset = false })
+    f.SetZone("none")
+end
 Settings({ enabled = false })
 print("Damage meter extras: instance reset, group total, my spells, spell markers, combat/wipe overlays and work budget passed")

@@ -228,9 +228,13 @@ local function NoteInstance()
     if not S.Public(inside) or not inside then return false end
     local instance = select(8, GetInstanceInfo())
     if not S.Finite(instance) then return false end
-    local other = instance ~= M.instanceID
+    -- A reload empties M. The character's data keeps the note for the rest of the login (Startup.lua counts logins).
+    local saved = S.CharacterData("damageMeter")
+    local login = saved and NS.RootDB.xpSessionGeneration
+    local last = M.instanceID or saved and saved.login == login and saved.instanceID
     M.instanceID = instance
-    return other
+    if saved then saved.instanceID, saved.login = instance, login end
+    return instance ~= last
 end
 
 function D.EnteredWorld(event, isInitialLogin, isReloadingUi)

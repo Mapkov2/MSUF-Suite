@@ -328,6 +328,7 @@ C_DamageMeter={
 local Suite=MSUFSuite
 local Support=dofile(root.."/tools/tests/suite_test_support.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/Suite.lua")
+Support.Load(root,"MSUF_Suite",Suite,"Core/CharacterData.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/HUDVisibility.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/MinimapDock.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/HostBridge.lua")
