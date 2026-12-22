@@ -1341,6 +1341,19 @@ assert(Page.FocusName(), "name field")
 assert(Page.ShortName("c1") == P.Tr("Custom %d"):format(1))
 assert(mod.nav.Reveal(CDM.KEYS.c1.size))
 assert(ui.geometry:BoxFor(CDM.KEYS.c1.size))
+-- The preview's Size field comes and goes with the bar's timer display.
+do
+    local key, size = CDM.KEYS.ess.cooldownDuration, CDM.KEYS.ess.size
+    local saved = P.Get(ID, key)
+    assert(mod.nav.Reveal(size) and ui.scope == "ess")
+    for _, timer in ipairs({ true, false, true }) do
+        P.Set(ID, key, timer)
+        ui.PaintPreview()
+        assert((ui.geometry:BoxFor(size) == nil) == timer, "Size field with timer bars " .. tostring(timer))
+        assert(ui.geometry:BoxFor(CDM.KEYS.ess.x), "the position fields left with the timer bars")
+    end
+    P.Set(ID, key, saved)
+end
 assert(mod.nav.Reveal(CDM.KEYS.buf.showMissing) and ui.scope == "buf")
 assert(mod.nav.Reveal(CDM.KEYS.bar.barTime) and ui.scope == "bar")
 assert(mod.nav.Reveal(CDM.KEYS.c1.name) and ui.scope == "c1")

@@ -263,9 +263,11 @@ local function FieldSuffixes(ui) return TEXT_FIELDS[ui.inspectedKey] or BAR_FIEL
 local function FieldOn(slot, suffix) return suffix ~= "x" and suffix ~= "y" or Page.Movable(slot) end
 local function Geometry(ui, width)
     local bar, slot = ui.geometry, Page.selected
-    local kind, suffixes = Page.Kind(slot), FieldSuffixes(ui)
-    if ui.fieldSlot == slot and ui.fieldWidth == width and ui.fieldKind == kind and ui.fieldSuffixes == suffixes then return ui.fieldHeight end
-    local keys = CDM.KEYS[slot]
+    local kind, suffixes, keys = Page.Kind(slot), FieldSuffixes(ui), CDM.KEYS[slot]
+    -- Timer rows have no icon size (Page.Relevant).
+    local timer = keys.cooldownDuration and P.Get(ID, keys.cooldownDuration)
+    if ui.fieldSlot == slot and ui.fieldWidth == width and ui.fieldKind == kind and ui.fieldSuffixes == suffixes
+        and ui.fieldTimer == timer then return ui.fieldHeight end
     local ids = {}
     for _, suffix in ipairs(suffixes) do
         local key = keys[suffix]
@@ -281,7 +283,7 @@ local function Geometry(ui, width)
             end
         end
     end
-    ui.fieldSlot, ui.fieldWidth, ui.fieldKind, ui.fieldSuffixes = slot, width, kind, suffixes
+    ui.fieldSlot, ui.fieldWidth, ui.fieldKind, ui.fieldSuffixes, ui.fieldTimer = slot, width, kind, suffixes, timer
     local wide = width >= 650
     ui.resetFields:SetShown(wide)
     ui.fieldLabel:SetShown(wide)
