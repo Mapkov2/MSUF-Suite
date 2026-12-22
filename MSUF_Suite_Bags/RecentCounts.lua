@@ -84,6 +84,7 @@ function Recent.Event(config, event, first, second)
         local recent = Index.Recent()
         local transfer = Shown(MailFrame) or Shown(TradeFrame) or transferUntil and GetTime() <= transferUntil
         local now = GetServerTime()
+        Index.ExpireRecent(recent, now)
         for id, count in pairs(scratch) do
             local before = current[id] or 0
             if count > before then Index.RememberRecentGain(recent, id, before, count, transfer, now) end

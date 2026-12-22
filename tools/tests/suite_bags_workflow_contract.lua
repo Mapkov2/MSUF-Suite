@@ -679,4 +679,27 @@ do
     assert(W.professionReads == (retail and 1 or nil), "the profession slots were not read exactly once on Retail only")
 end
 
+
+-- A pickup joins the earlier ones only as long as those are recent, also while the bag stays closed.
+for pause, text in pairs({ [3600] = "0 + 12", [3601] = "10 + 2" }) do
+    local W = World({ inventoryView = 3, showRecentGains = true, showRecent = true, recentHours = 1 })
+    W.Define(11, { name = "Tonic", class = 0, maxStack = 20 })
+    W.CloseBags()
+    W.Put(0, 4, 11, 10)
+    W.BagChanged(0)
+    W.Settle()
+    W.serverTime = GetServerTime() + pause
+    W.Put(0, 4, 11, 12)
+    W.BagChanged(0)
+    W.Settle()
+    W.OpenBags()
+    W.Settle()
+    local shown = W.P.InventoryView.model.groupsByKey.recent.rows[1].recentCountText
+    assert(shown == text, "a pickup " .. pause .. " s after the last one shows " .. tostring(shown) .. ", not " .. text)
+    assert(W.S.Set("bags", "recentNewTypesOnly", true))
+    W.Settle()
+    local grouped = W.P.InventoryView.model.groupsByKey.recent ~= nil
+    assert(grouped == (pause == 3600), "skip-existing after " .. pause .. " s: recent=" .. tostring(grouped))
+end
+
 print("bag workflows: title routing, bag settings, filtered transfers, archive navigation and bank lifecycle passed (" .. flavor .. ")")
