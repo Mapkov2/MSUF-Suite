@@ -671,8 +671,36 @@ local function CombatCases(AB, box)
         "in combat the flyout does not wait for the mouse next to its button")
     Click("MSUFSuiteFlyouts", "1")
     LeaveCombat()
+    local apply, applies = AB.FlyoutFrames.Apply, 0
+    AB.FlyoutFrames.Apply = function(...)
+        applies = applies + 1
+        return apply(...)
+    end
+    AB.Flyouts.Resume()
     RunTimers()
-    Check(#Listening() == 0, "closing combat started an idle listener")
+    AB.FlyoutFrames.Apply = apply
+    Check(#Listening() == 0 and applies == 0, "closing combat started an idle listener or prepared a closed flyout")
+    -- Held open past the end of the fight, it follows the bags again and the next fight closes it,
+    -- without scanning macros twice when UPDATE_MACROS also fired in combat.
+    EnterCombat()
+    Click("MSUFSuiteFlyouts", "1")
+    AB.Flyouts.MacrosChanged()
+    LeaveCombat()
+    local macroReads, readMacro = 0, GetMacroInfo
+    GetMacroInfo = function(...) macroReads = macroReads + 1 return readMacro(...) end
+    AB.Flyouts.Resume()
+    GetMacroInfo = readMacro
+    assert(macroReads == #World.macros + #World.charMacros,
+        "resuming a combat-open flyout scanned macros twice: " .. macroReads .. " reads")
+    Stack(3, 1, 8950, 10)
+    Fire("BAG_UPDATE_DELAYED")
+    RunTimers()
+    assert(box.shown and box.entries[1].count.lastSetText[1] == 12, "a flyout held open past the fight kept its old counts")
+    EnterCombat()
+    assert(not box.shown and #Listening() == 0, "the next fight did not close a flyout held open past the last one")
+    LeaveCombat()
+    AB.Flyouts.Resume()
+    Check(#Listening() == 0, "a flyout closed by the fight listened again after it")
 end
 
 local function EditCases(S, AB, id)
@@ -1194,14 +1222,30 @@ local function DrawnSizeCases(AB, API)
     Click("MSUFSuiteFlyouts", tostring(id))
     assert(box:IsShown() and box.points[1][2] == other and box.refs.e1.width == 36 and button.styledWidth == 36,
         "a combat open at a launcher of another size resized or redrew its entries")
-    Click("MSUFSuiteFlyouts", tostring(id))
     LeaveCombat()
+    AB.Flyouts.Resume()
+    assert(box:IsShown() and box.points[1][2] == other and box.refs.e1.width == 44 and button.styledWidth == 44
+        and box.attrs.drawnSize == 44,
+        "a flyout held open at a second launcher kept the first launcher's size: " .. box.refs.e1.width .. "/" .. button.styledWidth)
+    Click("MSUFSuiteFlyouts", tostring(id))
     Click("MSUFSuiteFlyouts", tostring(id))
     assert(box.refs.e1.width == 44 and button.styledWidth == 44 and box.attrs.drawnSize == 44,
         "an open out of combat did not draw its entries at the launcher's size")
     Click("MSUFSuiteFlyouts", tostring(id))
     other.mouse = false
     assert(#Listening() == 0, "a drawn closed flyout left a listener running")
+    -- Dropped on a button by hand, it was drawn for another one. Held open past the fight, it takes its launcher's size.
+    local loose = assert(API.Create("Loose"))
+    assert(API.SetOwned(loose, false) and API.AddEntry(loose, { kind = "item", id = 4540 }) and API.Pickup(loose))
+    PlaceAction(50)
+    local entry = AB.Diagnostics.Flyouts.Box(loose).refs.e1
+    EnterCombat()
+    Click("MSUFSuiteFlyouts", tostring(loose))
+    assert(entry.width == 44, "the combat open did not keep the size of the first visible button")
+    LeaveCombat()
+    AB.Flyouts.Resume()
+    assert(entry.width == 36 and entry.styledWidth == 36, "a flyout held open past the fight kept another button's size")
+    Click("MSUFSuiteFlyouts", tostring(loose))
 end
 
 local function MacroIndexCase(Suite, S, AB)

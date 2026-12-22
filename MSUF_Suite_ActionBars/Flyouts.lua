@@ -25,7 +25,7 @@ local OPEN_EVENTS = { "SPELLS_CHANGED", "SPELL_FLYOUT_UPDATE", "NEW_TOY_ADDED", 
 
 local store, active, scheduled, built, listener, openID, listeningBags
 local pendingFull, pendingBags, listeningSeason
-local pendingMacros
+local pendingMacros, combatOpenID
 local markerGeneration = 0
 local macroOf, flyoutOfMacro, flyoutOfName = {}, {}, {}
 local indexFlyout, shownCount, bagDependencies, seasonDependencies = {}, {}, {}, {}
@@ -342,8 +342,11 @@ function Flyouts.MacrosChanged()
     UpdateMarkers(MarkersEnabled())
 end
 
-function Flyouts.ResumeMacros()
+function Flyouts.Resume()
     if pendingMacros then Flyouts.MacrosChanged() end
+    if not combatOpenID or not active or NS.InCombat() then return end
+    local flyout = Find(combatOpenID)
+    if flyout then Apply(flyout) else combatOpenID = nil end
 end
 
 local function FlushOpen()
@@ -365,6 +368,7 @@ local function FlushOpen()
 end
 
 local function StopWatching()
+    combatOpenID = nil
     if not openID then return end
     openID, listeningBags, listeningSeason, pendingFull, pendingBags = nil, nil, nil, nil, nil
     listener:UnregisterAllEvents()
@@ -381,9 +385,12 @@ local function OnEvent(_, event)
     if not scheduled then scheduled = C_Timer.NewTimer(0, FlushOpen) end
 end
 
-function Flyouts.WatchOpen(id, hasItems)
+function Flyouts.WatchOpen(id, hasItems, inCombat)
     if not id then return StopWatching() end
-    if not active or NS.InCombat() then return end
+    -- Still open when the combat ends: Resume prepares and watches it.
+    if inCombat == nil then inCombat = NS.InCombat() end
+    combatOpenID = inCombat and id or nil
+    if not active or combatOpenID then return end
     if openID ~= id then
         StopWatching()
         if not listener then

@@ -282,12 +282,16 @@ local function Shown(box)
     box.tooltip = TooltipMode(box)
     Fit(box)
     for index = 1, box.count or 0 do S.Dispatch(Paint, box.entries[index]) end
-    if not NS.InCombat() then
+    local combat = NS.InCombat()
+    AB.Flyouts.WatchOpen(box.flyoutID, box.hasItemCounts, combat)
+    if not combat then
         -- This open measured the flyout at its actual launcher.
         box.atLauncher = true
         openCountBox = box.hasItemCounts and box or nil
-        AB.Flyouts.WatchOpen(box.flyoutID, box.hasItemCounts)
         AB.FlyoutEdit.FlyoutOpened(box)
+    else
+        -- A combat open kept the previously drawn size; re-measure if still open after combat.
+        box.atLauncher = nil
     end
 end
 
@@ -568,7 +572,8 @@ function Frames.Apply(id, entries, holders)
     box.count, box.hasItemCounts = #entries, hasItemCounts
     if oldCount ~= box.count then box:SetAttribute("count", box.count) end
     if box:IsShown() then
-        if oldCount ~= box.count then Reflow(box) end
+        -- A combat open kept the drawn size: measure its launcher now.
+        if oldCount ~= box.count or not box.atLauncher then Reflow(box) end
         return Shown(box)
     end
     local holder = holders and not box.atLauncher and holders.held[id]

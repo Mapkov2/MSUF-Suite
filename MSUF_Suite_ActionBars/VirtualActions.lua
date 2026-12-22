@@ -135,7 +135,7 @@ end
 
 function Virtual.Resume()
     if pending then Virtual.Sync(true) end
-    AB.Flyouts.ResumeMacros()
+    AB.Flyouts.Resume()
 end
 
 local function SpecChanged(_, event, unit)
