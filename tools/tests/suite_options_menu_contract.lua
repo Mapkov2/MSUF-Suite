@@ -4377,7 +4377,7 @@ local qolFeaturesByCategory = {
     questsProfessions = {
         "professionHints_profession_hints", "dialogKeys_dialog_keys",
         "worldQuestTab_world_quest_tab",
-        "quests_automation", "questRewardValue_quest_reward_value", "trainerLearnAll_trainer_all",
+        "quests_automation", "preyHelper_prey_helper", "questRewardValue_quest_reward_value", "trainerLearnAll_trainer_all",
         "fishingComfort_fishing_comfort", "professionAppearance_profession_outfits",
     },
     groups = {

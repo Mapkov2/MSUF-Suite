@@ -42,7 +42,7 @@ end
 -- an automation API call in an unflagged module fails the source scan.
 local MODULES = { "qol", "quests", "combatLog", "lootContainers", "trustedPartyInvites", "delveSolePower",
     "professionAppearance", "collectionNewMarkers", "autoUprank", "mythicAutoQueue", "fishingComfort", "autoResponses" }
-local SWITCHES = { "bags.balanceGold", "damageMeter.inspectRemoteSpecs", "qol.repair", "qol.autoJunk", "loot.quickLoot", "dailyComfort.autoSkipCinematic",
+local SWITCHES = { "preyHelper.autoReward", "bags.balanceGold", "damageMeter.inspectRemoteSpecs", "qol.repair", "qol.autoJunk", "loot.quickLoot", "dailyComfort.autoSkipCinematic",
     "groupRaidShortcuts.autoMarkTank", "groupRaidShortcuts.autoMarkHealer", "groupFinderDoubleClick.quickApply",
     "mythicKeyShare.insertKey", "mythicResetReminder.announceReset", "tooltipDetails.inspectHovered", "autoUprank.replaceLowerRanks",
     "autoResponses.acceptSummon", "autoResponses.acceptResurrect", "autoResponses.declineDuel",

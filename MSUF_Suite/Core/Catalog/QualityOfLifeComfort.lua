@@ -58,6 +58,18 @@ B.Module("bonusRollConfirm", {
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Retail,
 })
 B.Section("bonusRollConfirm", "bonus_roll", "Bonus roll protection", {})
+B.Module("preyHelper", {
+    title = "Prey helper", description = "Track your active hunt and hold Shift to skip automatic rewards.",
+    optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", available = Retail,
+})
+local rewards = { "Manual", "Remnant of Anguish", "Dawncrest", "Voidlight Marl", "Gold" }
+B.Section("preyHelper", "prey_helper", "Prey helper", {
+    Bool("watch", "Track the active hunt", true),
+    Bool("arrow", "Point the quest arrow at the hunt if free", true),
+    B.Automation(Bool("autoReward", "Automatically claim the selected hunt reward", false)),
+    Choice("reward", "Preferred hunt reward", 1, rewards),
+    Choice("fallback", "Fallback if unavailable or capped", 1, rewards),
+})
 B.Module("dialogKeys", {
     title = "Quest dialog keys",
     description = "Use the keyboard to advance NPC dialogs and choose rewards outside combat.",

@@ -208,7 +208,7 @@ return {
         Subgroup("merchants", "Merchants", "merchantLevel qol.repair qol.autoJunk lootVendorRules merchantList merchantQuestNeeds inventoryProtection"),
     } },
     { id = "questsProfessions", title = "Quests and professions", subgroups = {
-        Subgroup("quests", "Quests", "quests dialogKeys questRewardValue worldQuestTab"),
+        Subgroup("quests", "Quests", "quests dialogKeys questRewardValue worldQuestTab preyHelper"),
         Subgroup("professions", "Professions", "trainerLearnAll fishingComfort professionAppearance gatheringTooltips professionHints"),
     } },
     { id = "groups", title = "Groups", subgroups = {

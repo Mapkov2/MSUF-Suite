@@ -6,6 +6,7 @@ P.QoLComfortGroups = {
     { id = "groupFinderTools", title = "Group Finder panel (Retail)", switch = "enabled",
         sections = { "group_finder_tools", "group_finder_statistics" } },
     { id = "bonusRollConfirm", title = "Bonus roll protection", switch = "enabled", sections = { "bonus_roll" } },
+    { id = "preyHelper", title = "Prey helper", switch = "enabled", sections = { "prey_helper" } },
     { id = "dialogKeys", title = "Quest dialog keys", switch = "enabled", sections = { "dialog_keys" } },
     { id = "fishingComfort", title = "Fishing comfort (Forever)", switch = "enabled", sections = { "fishing_comfort" } },
     { id = "autoResponses", title = "Automatic responses", switch = "enabled", sections = { "auto_responses" },

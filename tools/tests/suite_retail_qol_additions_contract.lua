@@ -90,5 +90,60 @@ local function TestBonus()
     assert(#chat == n + 1 and chat[#chat]:find("3"))
 end
 
+local function TestPrey()
+    local target, watch, picked, opened, waypoint = 77, nil, nil, nil, false
+    Enum = { QuestTagType = { Prey = 19 }, QuestWatchType = { Manual = 1 } }
+    C_QuestLog = { GetActivePreyQuest = function() return 123 end,
+        GetQuestTagInfo = function() return { worldQuestType = 19 } end,
+        GetQuestWatchType = function() return watch end,
+        AddWorldQuestWatch = function(id) watch = id return true end,
+        RemoveWorldQuestWatch = function(id) assert(watch == id) watch = nil end }
+    C_SuperTrack = { GetSuperTrackedQuestID = function() return target end,
+        IsSuperTrackingAnything = function() return waypoint or (target or 0) > 0 end,
+        SetSuperTrackedQuestID = function(id) target = id end }
+    C_QuestOffer = { GetQuestRewardCurrencyInfo = function() return { currencyID = 3392, totalRewardAmount = 2 } end }
+    C_CurrencyInfo = { GetCurrencyInfo = function() return { maxQuantity = 20, quantity = 19, useTotalEarnedForMaxQty = false } end }
+    GetQuestItemInfoLootType = function(_, i) return i == 1 and 1 or 2 end
+    ShowQuestComplete = function(id) opened = id end
+    GetNumQuestChoices = function() return 2 end
+    GetQuestID = function() return 123 end
+    GetQuestMoneyToGet = function() return 0 end
+    IsShiftKeyDown = function() return false end
+    GetQuestReward = function(id) assert(not picked) picked = id end
+    loadModule("PreyHelper")
+    local m, e = start("preyHelper", { watch = true, arrow = true, reward = 2, fallback = 5 })
+    assert(watch == 123 and target == 77 and not e.QUEST_COMPLETE)
+    target, waypoint = nil, true
+    m:Refresh()
+    assert(target == nil)
+    waypoint, m.config.autoReward = false, true
+    m:Refresh()
+    assert(target == 123)
+    e.QUEST_AUTOCOMPLETE(m, "QUEST_AUTOCOMPLETE", 999)
+    assert(not opened)
+    e.QUEST_AUTOCOMPLETE(m, "QUEST_AUTOCOMPLETE", 123)
+    e.QUEST_COMPLETE(m, "QUEST_COMPLETE")
+    e.QUEST_COMPLETE(m, "QUEST_COMPLETE")
+    assert(opened == 123 and picked == 2)
+    picked = nil
+    C_CurrencyInfo.GetCurrencyInfo = function() return { maxQuantity = secret } end
+    e.QUEST_AUTOCOMPLETE(m, "QUEST_AUTOCOMPLETE", 123)
+    e.QUEST_COMPLETE(m, "QUEST_COMPLETE")
+    assert(not picked, "an unreadable cap cannot authorize the fallback")
+    C_CurrencyInfo.GetCurrencyInfo = function() return { maxQuantity = 0 } end
+    IsShiftKeyDown = function() return true end
+    e.QUEST_AUTOCOMPLETE(m, "QUEST_AUTOCOMPLETE", 123)
+    IsShiftKeyDown = function() return false end
+    e.QUEST_COMPLETE(m, "QUEST_COMPLETE")
+    assert(not picked)
+    e.QUEST_AUTOCOMPLETE(m, "QUEST_AUTOCOMPLETE", 123)
+    e.QUEST_COMPLETE(m, "QUEST_COMPLETE")
+    assert(picked == 1)
+    target = 55
+    m:Disable()
+    assert(not watch and target == 55)
+end
+
 TestHistory()
 TestBonus()
+TestPrey()

@@ -65,6 +65,7 @@ Mail\MailTemplates.lua
 Mail\MailReceipts.lua
 Loot\LootToastFilter.lua
 ManualRolls.lua
+PreyHelper.lua
 QuestHelpers.lua
 DialogKeys.lua
 QuestRewardValue.lua

@@ -197,7 +197,7 @@ assert(Suite.Suite.Config("parallelWindows").windowLimit == 0, "window limit fac
 for _, id in ipairs(Suite.SuiteOrder) do
     assert(Suite.Suite.Config(id).enabled == (id ~= "skyriding" and id ~= "actionTracker"
         and id ~= "durabilityAlert" and id ~= "battleRes" and id ~= "innervateCue"
-        and id ~= "lootRolls" and id ~= "bonusRollConfirm" and id ~= "bonusRollReminder" and id ~= "dialogKeys" and id ~= "professionHints"
+        and id ~= "lootRolls" and id ~= "bonusRollConfirm" and id ~= "bonusRollReminder" and id ~= "preyHelper" and id ~= "dialogKeys" and id ~= "professionHints"
         and id ~= "mailReceipts" and id ~= "questProgress" and id ~= "merchantQuestNeeds" and id ~= "manualRolls" and id ~= "lootWindow" and id ~= "bnetToast" and id ~= "auctionPriceTooltip" and id ~= "cheapestItem"
         and id ~= "merchantLevel" and id ~= "vaultSpec" and id ~= "tooltipIDs"
         and id ~= "itemCounts" and id ~= "loadoutReminder" and id ~= "quietPopups"
