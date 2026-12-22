@@ -4,13 +4,20 @@ BH3("S08-A1",function()
 -- and the real Database.lua normalization rule that forces a view.
 local root = arg[1] .. "/"
 
+local NS
 local function Mock(name)
-    local m = { _name = name, _shown = true }
+    local m = { _name = name, _shown = true, _click = name == "Button", _motion = name == "Button" }
     return setmetatable(m, { __index = function(t, k)
         if k == "Show" then return function(self) self._shown = true end end
         if k == "Hide" then return function(self) self._shown = false end end
         if k == "SetShown" then return function(self, v) self._shown = v and true or false end end
         if k == "IsShown" or k == "IsVisible" then return function(self) return self._shown end end
+        if k == "SetMouseClickEnabled" then return function(self, v) self._click = v end end
+        if k == "SetMouseMotionEnabled" then return function(self, v) self._motion = v end end
+        if k == "EnableMouse" then return function(self, v) self._click, self._motion = v, v end end
+        if k == "SetPropagateMouseClicks" then
+            return function() assert(not NS.IsCombatLocked(), "ADDON_ACTION_BLOCKED SetPropagateMouseClicks") end
+        end
         if k == "GetFrameLevel" then return function() return 5 end end
         if k == "GetWidth" or k == "GetHeight" then return function() return 37 end end
         if k == "CreateFontString" or k == "CreateTexture" then
@@ -21,7 +28,7 @@ local function Mock(name)
     end })
 end
 
-local NS = {
+NS = {
     IsCombatLocked = function() return false end,
     SuiteCore = function() return { Skin = {} } end,
     AdapterKit = { DEFAULT_FONT = "Fonts\\FRIZQT__.TTF", FontPath = function() return "Fonts\\FRIZQT__.TTF" end },
@@ -58,11 +65,35 @@ local function Run(kind, inlineGear)
         audit = { link = "item:1::", name = "Helm", itemLevel = 700, quality = 4, enchantApplicable = true } }
     Gear.Update(v, row, "HeadSlot")
     local a = row.annotation
-    return a ~= nil and a.host._shown == true
+    return a ~= nil and a.host._shown == true, a, v, row
+end
+
+-- The note and its gem icons show tooltips and never take the slot's clicks.
+local function HoverOnly(a, statusHover)
+    assert(a.status._motion == statusHover and not a.status._click, "S08-A1: the gear note took the slot's clicks")
+    assert(#a.gems == 4, "S08-A1: the gem icons were not drawn")
+    for _, gem in ipairs(a.gems) do
+        assert(gem._motion and not gem._click, "S08-A1: a gem icon took the slot's clicks or lost its tooltip")
+    end
 end
 
 assert(Run("character",true) and not Run("character",false), "S08-A1: Inline gear off retained character annotations")
 NS.IsCombatLocked = function() return true end
 assert(Run("character",true) and Run("inspect",true), "S08-A1: Cold safe combat annotations were refused")
+local _, note, view, noteRow = Run("character", true)
+HoverOnly(note, true)
+view.wide = true
+Gear.Update(view, noteRow, "HeadSlot")
+HoverOnly(note, true)
+view.wide = false
+Gear.Update(view, noteRow, "HeadSlot")
+HoverOnly(note, true)
+EnhanceQoL = { variables = { itemSlots = { CharacterHeadSlot } } }
+CharacterHeadSlot.trackLabel, CharacterHeadSlot.ilvl, CharacterHeadSlot.gems = false, false, false
+CharacterHeadSlot.enchant = Mock("provider text")
+CharacterHeadSlot.enchant.GetText = function() return "Provider" end
+Gear.Update(view, noteRow, "HeadSlot")
+HoverOnly(note, false)
+EnhanceQoL = nil
 
 end)

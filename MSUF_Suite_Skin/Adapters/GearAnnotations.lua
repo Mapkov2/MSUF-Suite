@@ -277,7 +277,7 @@ local function LayoutWide(a, row)
     a.status:SetFrameLevel(a.host:GetFrameLevel())
     a.levelHost:SetFrameLevel(a.slot:GetFrameLevel() + 2)
     a.status:SetSize(222, 46)
-    a.status:EnableMouse(true)
+    a.status:SetMouseMotionEnabled(true)
     NS.Surface.SkinOwnedButton(a.status, wideSpec)
     local x = right and 9 or 49
     a.name:ClearAllPoints()
@@ -366,7 +366,7 @@ local function LayoutCompact(a, row, legacy)
         gem:SetPoint(right and "TOPRIGHT" or "TOPLEFT", a.host, right and "TOPRIGHT" or "TOPLEFT",
             (index - 1) * step * (right and -1 or 1), legacy and 0 or weapon and 12 or -17)
     end
-    a.status:EnableMouse(not legacy)
+    a.status:SetMouseMotionEnabled(not legacy)
     NS.Surface.SkinOwnedButton(a.status, compactSpec)
     NS.Surface.SetVisible(a.status, not legacy)
 end
@@ -391,8 +391,11 @@ local function ShowGemTooltip(gem)
     GameTooltip:Show()
 end
 
-local function PropagateClicks(frame)
-    if frame.SetPropagateMouseClicks then frame:SetPropagateMouseClicks(true) end
+-- Notes answer hover only. Clicks fall through to the item slot without
+-- SetPropagateMouseClicks, which the client refuses in combat.
+local function HoverOnly(button)
+    button:SetMouseClickEnabled(false)
+    button:SetMouseMotionEnabled(true)
 end
 
 local function Create(v, row, slot)
@@ -405,7 +408,7 @@ local function Create(v, row, slot)
     local status = NS.Safety.CreateChildFrame("Button", host)
     a.status = status
     status:SetPoint("TOPLEFT")
-    PropagateClicks(status)
+    HoverOnly(status)
     NS.Surface.SkinOwnedButton(status, compactSpec)
     status:SetScript("OnEnter", function() ShowDetails(v, row, status) end)
     status:SetScript("OnLeave", Leave)
@@ -457,7 +460,7 @@ local function Create(v, row, slot)
     for index = 1, MAX_PROVIDER_GEMS do
         local gem = NS.Safety.CreateChildFrame("Button", host)
         a.gems[index] = gem
-        PropagateClicks(gem)
+        HoverOnly(gem)
         gem.icon = gem:CreateTexture(nil, "ARTWORK")
         gem.icon:SetAllPoints()
         gem:SetScript("OnEnter", ShowGemTooltip)
