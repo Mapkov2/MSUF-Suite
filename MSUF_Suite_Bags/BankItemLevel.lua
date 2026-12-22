@@ -174,10 +174,16 @@ local function InstallBankHooks(self)
     if self.bankHooked then return end
     local panel = BankFrame.BankPanel
     -- XML already copied BankPanelMixin into this native panel before the
-    -- Suite loaded. Hook the instance, then attach existing/new pooled buttons
-    -- after upstream/live GenerateItemSlotsForSelectedTab has shown them.
+    -- Suite loaded. Follow the instance: existing/new pooled buttons get their
+    -- label after the client has shown them. Forever 1.60.2 shows all tabs in a
+    -- paged grid, which reports each page; other clients generate one tab.
+    local grid = panel.PaginatedContainerGrid
+    if grid then
+        grid:RegisterCallback(PagedContentFrameBaseMixin.Event.OnUpdate, function() BankPanelShown(panel) end, self)
+    else
+        hooksecurefunc(panel, "GenerateItemSlotsForSelectedTab", BankPanelShown)
+    end
     hooksecurefunc(panel, "UpdateSearchResults", BankSearchUpdated)
-    hooksecurefunc(panel, "GenerateItemSlotsForSelectedTab", BankPanelShown)
     panel:HookScript("OnShow", BankPanelShown)
     self.bankHooked = true
 end

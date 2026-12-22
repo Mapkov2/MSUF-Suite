@@ -1182,14 +1182,26 @@ do
 end
 -- The native bank pools item buttons (Retail, and WoW Forever's Camelot bank,
 -- which is the same BankPanelTemplate with artwork added after Refresh).
+-- Forever 1.60.2 has no tab generator: its panel shows every tab in a paged
+-- grid (Camelot/BankPanel.lua), which calls back after each page.
 -- Exercise its post-refresh and search hooks without creating a second bank
 -- window or touching item clicks, once per client.
-for _, forever in ipairs({ false, true }) do
-    state.Client.isForever = forever
+for _, client in ipairs({ "Retail", "Forever 1.60.1", "Forever 1.60.2" }) do
+    local paged = client == "Forever 1.60.2"
+    state.Client.isForever = client ~= "Retail"
     module.bankHooked, module.bankPending = nil, {}
     requests[1105], requests[1106], levels["pending-bank"], levels["pending-fail"] = nil, nil, nil, nil
     local bankHooks = {}
-    local bankButtons, bankPanel = {}, nil
+    local bankButtons, bankPanel, bankVisible = {}, nil, true
+    local pageCallbacks, pageRegistrations = {}, 0
+    local function ShowItems()
+        for i = 1, #bankButtons do bankButtons[i]:Refresh() end
+        for owner, callback in pairs(pageCallbacks) do callback(owner) end
+    end
+    local function Generate()
+        if paged then ShowItems() else bankPanel:GenerateItemSlotsForSelectedTab() end
+    end
+    PagedContentFrameBaseMixin = { Event = { OnUpdate = "OnUpdate" } }
     BankPanelItemButtonMixin = {
         Refresh = function(self) self.itemInfo = items[self.slot] end,
         IsShown = function() return true end,
@@ -1198,10 +1210,14 @@ for _, forever in ipairs({ false, true }) do
     }
     BankPanelMixin = {
         UpdateSearchResults = function() end,
-        GenerateItemSlotsForSelectedTab = function()
-            for i = 1, #bankButtons do bankButtons[i]:Refresh() end
-        end,
-        OnShow = function(self) self:GenerateItemSlotsForSelectedTab() end,
+        GenerateItemSlotsForSelectedTab = not paged and ShowItems or nil,
+        OnShow = Generate,
+        PaginatedContainerGrid = paged and {
+            RegisterCallback = function(_, event, callback, owner)
+                assert(event == "OnUpdate" and owner == module, "bank grid callback used the wrong event or owner")
+                pageCallbacks[owner], pageRegistrations = callback, pageRegistrations + 1
+            end,
+        } or nil,
     }
     -- XML mixins copy methods to each instance. Replacing a method on the
     -- global mixin later does not replace the panel/button's copied method.
@@ -1220,7 +1236,7 @@ for _, forever in ipairs({ false, true }) do
             or target == bankPanel or type(target) == "table" and target.bankButton then
             bankHooks[target] = bankHooks[target] or {}
             bankHooks[target][name] = (bankHooks[target][name] or 0) + 1
-            local original = assert(target[name])
+            local original = assert(target[name], client .. " has no " .. name .. " to hook")
             target[name] = function(...)
                 original(...)
                 callback(...)
@@ -1237,7 +1253,7 @@ for _, forever in ipairs({ false, true }) do
     end
     bankPanel = CopyMethods({
         IsShown = function() return true end,
-        IsVisible = function() return true end,
+        IsVisible = function() return bankVisible end,
         HookScript = function(self, name, callback)
             assert(name == "OnShow" and not self.onShowHook, "bank show hook was duplicated")
             self.onShowHook = callback
@@ -1252,7 +1268,7 @@ for _, forever in ipairs({ false, true }) do
     module.active = true
     module:Enable()
     assert(bankHooks[bankPanel] and bankHooks[bankPanel].UpdateSearchResults == 1
-        and bankHooks[bankPanel].GenerateItemSlotsForSelectedTab == 1 and bankPanel.onShowHook
+        and (paged and pageRegistrations or bankHooks[bankPanel].GenerateItemSlotsForSelectedTab) == 1 and bankPanel.onShowHook
         and not bankHooks[BankPanelMixin] and not bankHooks[BankPanelItemButtonMixin]
         and module.bankOverlays[bankButtons[1]].label.text == "640"
         and module.bankOverlays[bankButtons[1]].label.shown
@@ -1276,14 +1292,14 @@ for _, forever in ipairs({ false, true }) do
     bankButtons[2]:Refresh()
     assert(requests[1106] == 1 and not module.bankOverlays[bankButtons[2]].label.shown,
         "failed item lookup looped or displayed stale level")
-    bankPanel:GenerateItemSlotsForSelectedTab()
+    Generate()
     bankPanel.onShowHook(bankPanel)
     assert(requests[1106] == 1, "native bank repaint retried a failed load")
     context.events.BANKFRAME_OPENED(module, "BANKFRAME_OPENED")
     bankPanel.onShowHook(bankPanel)
     assert(requests[1106] == 2, "native bank reopening did not retry a failed load once")
     context.events.GET_ITEM_INFO_RECEIVED(module, "GET_ITEM_INFO_RECEIVED", 1106, false)
-    bankPanel:GenerateItemSlotsForSelectedTab()
+    Generate()
     assert(requests[1106] == 2, "second failure restarted a native bank load loop")
     context.events.BANKFRAME_OPENED(module, "BANKFRAME_OPENED")
     assert(requests[1106] == 3, "next native bank opening did not retry the second failure")
@@ -1301,12 +1317,12 @@ for _, forever in ipairs({ false, true }) do
     assert(module.bankOverlays[bankButtons[1]].label.shown,
         "clearing bank search did not restore the label")
     items[4] = { hyperlink = "gear-b", itemID = 1104, quality = 4 }
-    bankPanel:GenerateItemSlotsForSelectedTab()
+    Generate()
     assert(module.bankOverlays[bankButtons[1]].label.text == "651",
         "tab change left the reused bank button's previous item level")
     items[7] = { hyperlink = "gear-a", itemID = 1107, quality = 4 }
     bankButtons[4] = BankButton(7)
-    bankPanel:GenerateItemSlotsForSelectedTab()
+    Generate()
     assert(module.bankOverlays[bankButtons[4]].label.text == "640"
         and module.bankOverlays[bankButtons[4]].label.shown,
         "new pooled bank button did not receive an overlay after generation")
@@ -1320,6 +1336,11 @@ for _, forever in ipairs({ false, true }) do
     for i = 1, #bankButtons do
         assert(bankHooks[bankButtons[i]].Refresh == 1, "bank button refresh hook was duplicated")
     end
+    calls, bankVisible = levelCalls, false
+    items[7] = { hyperlink = "gear-a", itemID = 1109, quality = 4 }
+    Generate()
+    assert(levelCalls == calls, "a closed bank read item levels")
+    bankVisible = true
     module.config.showBankItemLevel = false
     module:Refresh()
     assert(not module.bankOverlays[bankButtons[1]].label.shown
@@ -1327,11 +1348,16 @@ for _, forever in ipairs({ false, true }) do
         "disabled bank levels retained a label or bank event")
     calls = levelCalls
     bankButtons[1]:Refresh()
-    bankPanel:GenerateItemSlotsForSelectedTab()
+    Generate()
     bankPanel:UpdateSearchResults()
     assert(not module.bankOverlays[bankButtons[1]].label.shown,
         "permanent native hook painted while bank levels were disabled")
     assert(levelCalls == calls, "disabled bank levels performed item-level lookups")
+    module.config.showBankItemLevel = true
+    module:Refresh()
+    assert(module.bankOverlays[bankButtons[1]].label.shown and bankHooks[bankPanel].UpdateSearchResults == 1
+        and (paged and pageRegistrations or bankHooks[bankPanel].GenerateItemSlotsForSelectedTab) == 1,
+        "re-enabled bank levels stayed hidden or followed the bank twice")
     module.active = false
     module:Disable()
     BankFrame = nil
