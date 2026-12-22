@@ -142,6 +142,99 @@ do
     assert(not E.frame:IsShown() and not menu.frame:IsShown(), "combat retains editor/popup")
     Clean(W)
 end
+-- The sidebar and the settings write the same list while the editor is open:
+-- each editor action changes only its own entry.
+do
+    local W = World({inventoryView=3, hideEmptyCategories=false, showRecent=false,
+        customCategories="1|Gear|101\n1|Food|102"})
+    local E, V = W.P.InventoryEditor, W.P.InventoryView
+    for id=103,109 do W.Define(id, {name="Item "..id, class=0}) end
+    local function Drop(key, id)
+        for _, button in ipairs(V.buttons) do
+            if button:IsShown() and button.categoryKey==key then
+                W.cursor={id=id, link="item:"..id}
+                W.Insecure(button:GetScript("OnReceiveDrag"), button)
+                assert(not W.cursor, "drop refused: "..key)
+                W.Settle()
+                return
+            end
+        end
+        error("no sidebar row "..key)
+    end
+    local function Saved(expected, why) assert(W.config.customCategories==expected, why..": "..W.config.customCategories) end
+    E.Show(false,1)
+    E.name:SetText("Hats"); E.items:SetText("104")
+    Drop("custom:Food",103); Drop("custom:Gear",105)
+    Click(W,E.save); W.Settle()
+    Saved("1|Hats|104,105\n1|Food|102,103", "Save undid a sidebar drop")
+    assert(E.name:GetText()=="Hats" and E.items:GetText()=="104, 105", "the editor hides the dropped item")
+    Drop("custom:Food",106)
+    Click(W,E.add); W.Settle()
+    Saved("1|Hats|104,105\n1|Food|102,103,106\n1|New category|", "New undid a sidebar drop")
+    Drop("custom:Hats",107)
+    Click(W,E.up); W.Settle()
+    Saved("1|Hats|104,105,107\n1|New category|\n1|Food|102,103,106", "Up undid a sidebar drop")
+    assert(E.selected==2 and E.name:GetText()=="New category", "Up lost its category")
+    local confirm, answer = W.S.Confirm, nil
+    W.S.Confirm=function(_, options) answer=options.callback end
+    Click(W,E.remove)
+    W.S.Confirm=confirm
+    Drop("custom:Food",108)
+    answer(); W.Settle()
+    Saved("1|Hats|104,105,107\n1|Food|102,103,106,108", "Delete undid a sidebar drop")
+    W.S.Set("bags", "customCategories", (W.config.customCategories:gsub("1|Food","0|Food")))
+    E.name:SetText("Meals"); Click(W,E.save)
+    Saved("1|Hats|104,105,107\n0|Meals|102,103,106,108", "Save showed a category hidden in the meantime")
+    local ids={}
+    for id=1,500 do ids[id]=2000+id end
+    E.items:SetText(table.concat(ids,","))
+    W.S.Set("bags", "customCategories", (W.config.customCategories:gsub("108","108,109")))
+    local before=W.config.customCategories
+    Click(W,E.save)
+    assert(W.config.customCategories==before and E.status:GetText()~="", "a drop beyond 500 items was cut off silently")
+    W.S.Set("bags", "customCategories", "1|Other|9")
+    E.items:SetText("102"); Click(W,E.save)
+    Saved("1|Other|9", "an old draft replaced another list")
+    assert(E.name:GetText()=="Other", "the editor keeps a list that is gone")
+    -- Pins: a typed edit and a second drop, then the switch to this character's own pins.
+    Drop("pinned",101)
+    E.ShowPinned()
+    E.items:SetText("101, 109")
+    Drop("pinned",102)
+    Click(W,E.save); W.Settle()
+    assert(W.moduleState.pinned[101] and W.moduleState.pinned[102] and W.moduleState.pinned[109],
+        "Save undid a pinned drop or typed pin")
+    W.S.Set("bags", "personalPins", true); W.Settle()
+    E.items:SetText("101, 102, 202")
+    Click(W,E.save)
+    local own=W.moduleState.personalPins[UnitGUID("player")].pinned
+    assert(next(own)==nil and W.moduleState.pinned[101] and E.items:GetText()=="", "shared pins became a character's own")
+    Clean(W)
+end
+-- A list with no room for one more category: New says so and the shown
+-- category stays the one that Save writes.
+do
+    local W = World({inventoryView=3})
+    local E, Model, list = W.P.InventoryEditor, W.P.InventoryModel, {}
+    for i=1,5 do
+        list[i]={name="C"..i, items={}}
+        for id=1,i<5 and 500 or 281 do list[i].items[100000+id]=true end
+    end
+    local full=assert(Model.EncodeCategories(list))
+    assert(#full>16000-16 and #full<=16000, "the sample has room for another category")
+    W.S.Set("bags", "customCategories", full)
+    E.Show(false,2)
+    for _, add in ipairs({function() Click(W,E.add) end, function() E.FromSearch("is:equipment") end}) do
+        add()
+        assert(W.config.customCategories==full and #E.categories==5 and E.selected==2 and E.name:GetText()=="C2",
+            "a refused category is selected although nobody sees it")
+        assert(E.status:GetText():find("full",1,true), "New fails without a word")
+    end
+    E.name:SetText("X"); E.items:SetText("77"); Click(W,E.save)
+    list=Model.DecodeCategories(W.config.customCategories)
+    assert(#list==5 and list[2].name=="X" and list[2].items[77] and Model.CountItems(list[2])==1, "Save wrote an unseen category")
+    Clean(W)
+end
 -- Cold disabled setup has no M.config; an old inactive config can also belong
 -- to a previous profile. Own UI must read the public current-profile getter.
 for _, cold in ipairs({false,true}) do

@@ -38,17 +38,42 @@ local function CurrentSession()
     return false
 end
 
-local function Store()
+-- The saved categories, or the pins as one category.
+local function Load()
+    if not Editor.editPins then return Model.DecodeCategories(S.Config("bags").customCategories) end
+    local state, items = S.ModuleState("bags"), {}
+    for id, enabled in pairs(P.InventoryIndex.PinOwner(state, S.Config("bags").personalPins).pinned or {}) do items[id] = enabled end
+    return { { name = S.Text("Pinned items"), enabled = true, items = items } }
+end
+
+-- Sidebar drops and the settings write the same list while the window is
+-- open: every action starts from the saved one. Returns it with its selected
+-- category, or nothing when that one is gone (the window then shows the list).
+local function Current()
+    if not CurrentSession() then return end
+    if Editor.editPins and Editor.pinOwner ~= (S.Config("bags").personalPins == true) then
+        Refresh()
+        return
+    end
+    local list, shown = Load(), Editor.categories[Editor.selected]
+    local saved = list[Editor.selected]
+    if not shown or saved and saved.name == shown.name then return list, saved end
+    Refresh()
+end
+
+local function Store(list)
     if not CurrentSession() then return false end
     if Editor.editPins then
         local state = S.ModuleState("bags")
         if not state then return false end
-        P.InventoryIndex.PinOwner(state, S.Config("bags").personalPins).pinned = Editor.categories[1] and Editor.categories[1].items or {}
+        P.InventoryIndex.PinOwner(state, S.Config("bags").personalPins).pinned = list[1] and list[1].items or {}
         P.InventoryView.Request()
         return true
     end
-    local encoded = Model.EncodeCategories(Editor.categories)
-    return encoded and S.Set("bags", "customCategories", encoded)
+    local encoded = Model.EncodeCategories(list)
+    if encoded then return S.Set("bags", "customCategories", encoded) end
+    Editor.status:SetText(S.Text("Category data is full. Remove unused item IDs first."))
+    return false
 end
 
 local function Select(button)
@@ -66,16 +91,9 @@ end
 
 Refresh = function()
     Editor.status:SetText("")
-    if Editor.editPins then
-        local state = S.ModuleState("bags")
-        local items = {}
-        for id, enabled in pairs(P.InventoryIndex.PinOwner(state, S.Config("bags").personalPins).pinned or {}) do items[id] = enabled end
-        Editor.categories = { { name = S.Text("Pinned items"), enabled = true, items = items } }
-        Editor.selected = 1
-    else
-        Editor.categories = Model.DecodeCategories(S.Config("bags").customCategories)
-    end
-    Editor.selected = math.min(Editor.selected, #Editor.categories)
+    Editor.pinOwner = Editor.editPins and (S.Config("bags").personalPins == true)
+    Editor.categories = Load()
+    Editor.selected = Editor.editPins and 1 or math.min(Editor.selected, #Editor.categories)
     for i = 1, #Editor.rows do Editor.rows[i]:Hide() end
     for i = 1, #Editor.categories do
         local row = Editor.rows[i]
@@ -110,10 +128,12 @@ Refresh = function()
 end
 
 local function AddCategory(query)
-    if NS.InCombat() or Editor.editPins or #Editor.categories >= 24 then return end
-    Editor.categories[#Editor.categories + 1] = { name = S.Text("New category"), enabled = true, items = {}, query = query }
-    Editor.selected = #Editor.categories
-    if Store() then
+    if NS.InCombat() or Editor.editPins then return end
+    local list = Load()
+    if #list >= 24 then return end
+    list[#list + 1] = { name = S.Text("New category"), enabled = true, items = {}, query = query }
+    if Store(list) then
+        Editor.selected = #list
         Refresh()
         Editor.name:SetFocus()
         Editor.name:HighlightText()
@@ -122,9 +142,16 @@ end
 
 local function NewCategory() AddCategory() end
 
+-- The typed items plus what drops changed since the window read the list.
+local function KeepDrops(items, shown, saved)
+    for id in pairs(saved) do if not shown[id] then items[id] = true end end
+    for id in pairs(shown) do if not saved[id] then items[id] = nil end end
+end
+
 local function SaveCategory()
-    local category = Editor.categories[Editor.selected]
-    if not category or NS.InCombat() then return end
+    local list, category = Current()
+    if not category then return end
+    local shown = Editor.categories[Editor.selected]
     local name = Editor.name:GetText():gsub("[\r\n]", " ")
     if not name:find("%S") then
         Editor.status:SetText(S.Text("Enter a category name."))
@@ -136,12 +163,12 @@ local function SaveCategory()
         count = count + 1
         if tonumber(value) <= 0 or tonumber(value) >= 2147483647 or count > 500 then invalid = true end
     end
-    if invalid then
+    local typed = not invalid and Model.DecodeCategories("1|x|" .. input)[1]
+    if typed then KeepDrops(typed.items, shown.items, category.items) end
+    if not typed or Model.CountItems(typed) > Model.CATEGORY_ITEMS then
         Editor.status:SetText(S.Text("Use up to 500 positive item IDs, separated by commas."))
         return
     end
-    local parsed = Model.DecodeCategories("1|x|" .. input)
-    if #parsed ~= 1 then return end
     local query = Editor.rule:GetText():match("^%s*(.-)%s*$")
     local compiled, why = NS.InventoryRules.Compile(query)
     if not compiled then
@@ -151,8 +178,10 @@ local function SaveCategory()
     -- A rule of blanks is no rule: it would take every item.
     if not NS.InventoryRules.HasTerms(compiled) then query = nil end
     category.query = not Editor.editPins and query or nil
-    category.name, category.items, category.enabled = name, parsed[1].items, Editor.enabled:GetChecked() == true
-    if Store() then Refresh() else Editor.status:SetText(S.Text("Category data is full. Remove unused item IDs first.")) end
+    category.name, category.items = name, typed.items
+    local enabled = Editor.enabled:GetChecked() == true
+    if enabled ~= shown.enabled then category.enabled = enabled end
+    if Store(list) then Refresh() end
 end
 
 local function RemoveCategory()
@@ -161,9 +190,11 @@ local function RemoveCategory()
     if not CurrentSession() or not target then return end
     local function Commit()
         -- A reopened editor owns a new draft. Ignore the old answer without closing it.
-        if Editor.categories[index] ~= target or not CurrentSession() then return end
-        table.remove(Editor.categories, index)
-        if Store() then Refresh() end
+        if Editor.categories[index] ~= target then return end
+        local list = Current()
+        if not list then return end
+        table.remove(list, index)
+        if Store(list) then Refresh() end
     end
     local label = tostring(target.name or "")
     S.Confirm("bags-delete-category", {
@@ -176,11 +207,14 @@ local function RemoveCategory()
 end
 
 local function MoveCategory(button)
-    local from, to = Editor.selected, Editor.selected + button.delta
-    if NS.InCombat() or not Editor.categories[to] then return end
-    Editor.categories[from], Editor.categories[to] = Editor.categories[to], Editor.categories[from]
-    Editor.selected = to
-    if Store() then Refresh() end
+    local list, from = Current(), Editor.selected
+    local to = from + button.delta
+    if not list or not list[to] then return end
+    list[from], list[to] = list[to], list[from]
+    if Store(list) then
+        Editor.selected = to
+        Refresh()
+    end
 end
 
 local function Create()
