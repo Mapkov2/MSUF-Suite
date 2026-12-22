@@ -149,7 +149,7 @@ local function ConfigureAlerts(self, c)
     self.anchor:Show()
 end
 
-local function DimLevel(c, event)
+local function DimLevel(c, event, taxi)
     if c.worldOnly then
         local inside = IsInInstance()
         if not S.Public(inside) or inside == true then return end
@@ -160,7 +160,7 @@ local function DimLevel(c, event)
     local target = UnitExists("target")
     local clear = S.Public(target) and target == false
     if c.onTaxi or c.dimMounted and clear and not combat then
-        local taxi = UnitOnTaxi("player")
+        if event ~= "PLAYER_CONTROL_LOST" and event ~= "UNIT_FLAGS" then taxi = UnitOnTaxi("player") end
         if S.Public(taxi) and taxi == true then
             if c.onTaxi then return c.opacity end
         elseif S.Public(taxi) and c.dimMounted and clear and not combat then
@@ -187,22 +187,6 @@ local function Expire()
     if Module.active then ApplyLevel(Module, DimLevel(Module.config)) end
 end
 
-local function RefreshVisibility(self, event)
-    local c = self.config
-    if not self.scopes then return end
-    if event == "PLAYER_ENTERING_WORLD" and c.healthAlert and self.warning then PaintHealth(self) end
-    local level, mounted = DimLevel(c, event)
-    if not level or level >= 100 and (c.idleMotion or 100) >= 100 then
-        Cancel(self)
-        ApplyLevel(self)
-    elseif mounted or self.dimmed or c.delay == 0 then
-        Cancel(self)
-        ApplyLevel(self, level)
-    elseif not self.timer then
-        self.timer = C_Timer.NewTimer(c.delay, Expire)
-    end
-end
-
 local function Listen(self, event, enabled, callback, unit)
     enabled = enabled == true or nil
     if self.listening[event] == enabled then return end
@@ -211,6 +195,32 @@ local function Listen(self, event, enabled, callback, unit)
         self.context:Event(event, callback, IN_COMBAT, unit)
     else
         self.context:RemoveEvent(event)
+    end
+end
+
+local function RefreshVisibility(self, event)
+    local c = self.config
+    if not self.scopes then return end
+    local taxi
+    -- Control can be lost before the taxi flag changes.
+    if (event == "PLAYER_CONTROL_LOST" or event == "UNIT_FLAGS") and (c.onTaxi or c.dimMounted) then
+        taxi = UnitOnTaxi("player")
+        local flying = S.Public(taxi) and taxi == true
+        if event == "UNIT_FLAGS" and not flying then return end
+        Listen(self, "UNIT_FLAGS", not flying, RefreshVisibility, "player")
+    elseif event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
+        Listen(self, "UNIT_FLAGS")
+    end
+    if event == "PLAYER_ENTERING_WORLD" and c.healthAlert and self.warning then PaintHealth(self) end
+    local level, mounted = DimLevel(c, event, taxi)
+    if not level or level >= 100 and (c.idleMotion or 100) >= 100 then
+        Cancel(self)
+        ApplyLevel(self)
+    elseif mounted or self.dimmed or c.delay == 0 then
+        Cancel(self)
+        ApplyLevel(self, level)
+    elseif not self.timer then
+        self.timer = C_Timer.NewTimer(c.delay, Expire)
     end
 end
 
@@ -226,6 +236,7 @@ function Module:Refresh()
         dataTexts = c.dataTexts or nil, procAlerts = c.procAlerts or nil }
     ConfigureAlerts(self, c)
     Listen(self, "PLAYER_MOUNT_DISPLAY_CHANGED", c.dimMounted, RefreshVisibility)
+    if not c.onTaxi and not c.dimMounted then Listen(self, "UNIT_FLAGS") end
     Listen(self, "GROUP_ROSTER_UPDATE", c.compactRaid and (c.healthAlert or c.priorityDebuffs), AlertScale)
     Listen(self, "UNIT_HEALTH", c.healthAlert, PaintHealth, "player")
     Listen(self, "UNIT_MAXHEALTH", c.healthAlert, PaintHealth, "player")

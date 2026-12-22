@@ -276,8 +276,8 @@ for _, forever in ipairs({ false, true }) do
         local oldLoaded, oldStep = Suite.Client.IsAddOnLoaded, Enum.LuaCurveType
         local mounted, raid, motion, slots, hp = false, false, 1, {}, {}
         MSUF_NS.TextureLayer = { SetHealthMotionFactor = function(value) motion = value end }
-        local taxi, oldTaxi = false, UnitOnTaxi
-        UnitOnTaxi = function() return taxi end
+        local taxi, taxiReads, oldTaxi = false, 0, UnitOnTaxi
+        UnitOnTaxi = function() taxiReads = taxiReads + 1 return taxi end
         IsMounted = function() return mounted end
         IsInRaid = function() return raid end
         Enum.LuaCurveType = { Step = 1 }
@@ -373,6 +373,37 @@ for _, forever in ipairs({ false, true }) do
         hud:Refresh()
         assert(not events.PLAYER_MOUNT_DISPLAY_CHANGED and not events.UNIT_HEALTH and not events.UNIT_MAXHEALTH)
         assert(not events.GROUP_ROSTER_UPDATE and not hud.anchor:IsShown())
+        -- The client can take control before it sets the taxi flag.
+        inside = false
+        hud.config.mode, hud.config.onTaxi, hud.config.opacity = 4, true, 25
+        local function Flags() if events.UNIT_FLAGS then events.UNIT_FLAGS(hud, "UNIT_FLAGS", "player") end end
+        taxi, taxiReads = true, 0
+        events.PLAYER_CONTROL_LOST(hud, "PLAYER_CONTROL_LOST")
+        assert(not events.UNIT_FLAGS, "a known taxi left a flag listener")
+        assert(taxiReads == 1 and hud.timer, "early taxi read UnitOnTaxi " .. taxiReads .. " times")
+        taxi = false
+        events.PLAYER_CONTROL_GAINED(hud, "PLAYER_CONTROL_GAINED")
+        taxiReads = 0
+        events.PLAYER_CONTROL_LOST(hud, "PLAYER_CONTROL_LOST")
+        assert(taxiReads == 1 and events.UNIT_FLAGS, "late taxi control loss read UnitOnTaxi " .. taxiReads .. " times")
+        Flags()
+        assert(not hud.timer and factor("actionBars", false) == 1, "control loss alone dimmed the HUD")
+        taxi, taxiReads = true, 0
+        Flags()
+        assert(hud.timer and not events.UNIT_FLAGS, "the late taxi flag did not start the dim delay")
+        assert(taxiReads == 1, "late taxi confirmation read UnitOnTaxi " .. taxiReads .. " times")
+        timer()
+        assert(factor("actionBars", false) == .25, "the HUD is not dimmed in flight")
+        taxi = false
+        events.PLAYER_CONTROL_GAINED(hud, "PLAYER_CONTROL_GAINED")
+        assert(factor("actionBars", false) == 1, "landing left the HUD dimmed")
+        events.PLAYER_CONTROL_LOST(hud, "PLAYER_CONTROL_LOST")
+        events.PLAYER_CONTROL_GAINED(hud, "PLAYER_CONTROL_GAINED")
+        assert(not events.UNIT_FLAGS, "regained control kept the flag listener")
+        events.PLAYER_CONTROL_LOST(hud, "PLAYER_CONTROL_LOST")
+        hud.config.onTaxi = false
+        hud:Refresh()
+        assert(not events.UNIT_FLAGS, "the flag listener outlived its option")
         hud:Disable()
         assert(motion == 1)
         MSUF_NS.TextureLayer = nil

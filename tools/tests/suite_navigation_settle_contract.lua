@@ -549,6 +549,34 @@ do
     C_SuperTrack.GetHighestPrioritySuperTrackingType, C_Map.GetUserWaypoint = realKind, realPin
     events.PLAYER_STOPPED_MOVING(module, "PLAYER_STOPPED_MOVING")
 end
+-- The client can take control before it sets the taxi flag, and need not report the player as moving in flight.
+do
+    local looking, onTaxi, flying = IsMouselooking, UnitOnTaxi, false
+    IsMouselooking = function() return false end
+    UnitOnTaxi = function() return flying end
+    local function Flags() if events.UNIT_FLAGS then events.UNIT_FLAGS(module, "UNIT_FLAGS", "player") end end
+    Reset(false, 400)
+    Sample()
+    events.PLAYER_CONTROL_LOST(module, "PLAYER_CONTROL_LOST")
+    Flags()
+    assert(not Ticking(), "control loss alone counted as a flight")
+    local mapInput, mapTravels, flights = navigation.RefreshMapInput, nil, taxi.refreshed
+    navigation.RefreshMapInput = function(owner) mapTravels = owner.traveling end
+    flying, world.distance = true, 350
+    Flags()
+    local d = Step(.1)
+    assert(d.due and d.paints == 1 and module.model.distance == 350, "the marker froze in flight after a late taxi flag")
+    assert(mapTravels == true and taxi.refreshed == flights, "the minimap pins missed the takeoff, or it read the destination again")
+    assert(not events.UNIT_FLAGS, "the flight kept the flag listener")
+    flying = false
+    events.PLAYER_CONTROL_GAINED(module, "PLAYER_CONTROL_GAINED")
+    assert(not Ticking() and mapTravels == false, "landing kept the marker sampling")
+    events.PLAYER_CONTROL_LOST(module, "PLAYER_CONTROL_LOST")
+    events.PLAYER_CONTROL_GAINED(module, "PLAYER_CONTROL_GAINED")
+    assert(not events.UNIT_FLAGS, "regained control kept the flag listener")
+    navigation.RefreshMapInput = mapInput
+    IsMouselooking, UnitOnTaxi = looking, onTaxi
+end
 -- 4c. A destination the client could not give in full is still asked again by the player's movement, as every
 -- movement event did before: a name that arrives later, a source that was unreadable, native art not handed back.
 do

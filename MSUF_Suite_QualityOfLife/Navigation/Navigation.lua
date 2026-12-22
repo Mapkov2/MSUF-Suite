@@ -607,6 +607,7 @@ local function Pause(self)
     end
     self.context:RemoveEvent("UI_SCALE_CHANGED")
     self.context:RemoveEvent("DISPLAY_SIZE_CHANGED")
+    self.context:RemoveEvent("UNIT_FLAGS")
     Navigation.PauseMap(self)
     Navigation.PauseGuides(self)
     Halt(self)
@@ -624,6 +625,17 @@ local function ReadMovement(self)
     local moving = IsPlayerMoving()
     self.moving = Public(moving) and moving == true
     Travel(self)
+end
+
+-- Control can be lost before the taxi flag changes. The flight changes what
+-- the next sample reads, not the destination.
+local function TakeOff(self)
+    Travel(self)
+    if not self.traveling then return end
+    self.context:RemoveEvent("UNIT_FLAGS")
+    self.settled = false
+    Navigation.RefreshMapInput(self, true)
+    if self.running then Pace(self) end
 end
 
 local function Resume(self)
@@ -663,6 +675,11 @@ StateChanged = function(self, event, unit)
         Navigation.RefreshMapInput(self, true)
     elseif event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
         ReadMovement(self)
+        if event == "PLAYER_CONTROL_LOST" and not self.traveling then
+            self.context:Event("UNIT_FLAGS", TakeOff, true, "player")
+        else
+            self.context:RemoveEvent("UNIT_FLAGS")
+        end
         Navigation.RefreshMapInput(self, true)
     end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS"
