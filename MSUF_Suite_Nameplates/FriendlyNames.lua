@@ -105,11 +105,10 @@ end
 local plain = setmetatable({}, { __mode = "k" })
 Names.plain = plain
 
--- A friendly player plate (UnitKinds): true when it shows its name only and only that name was painted; false: the
--- full paint follows.
+-- A true result means only the player's name was painted. Otherwise a full paint follows.
 function Names.PaintPlain(uf)
     local only = M.active and Safe(uf) and uf.showOnlyName
-    if not S.Public(only) or only ~= true then
+    if not Public(only) or only ~= true then
         plain[uf] = nil
         return false
     end
@@ -124,9 +123,13 @@ function Names.PaintPlain(uf)
     else
         text.Restore(uf.name)
     end
-    local health, hover = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar, private.Mouseover
-    if hover.textInUse then hover.Apply(uf, health, prefix, styled) end
-    if private.NameText.inUse then private.NameText.Apply(uf, prefix, health and M.units[health], "friendlyPlayer") end
+    local hover, names = private.Mouseover, private.NameText
+    if hover.textInUse or names.inUse then
+        local bars = uf.HealthBarsContainer
+        local health = bars and bars.healthBar
+        if hover.textInUse then hover.Apply(uf, health, prefix, styled) end
+        if names.inUse then names.Apply(uf, prefix, health and M.units[health], "friendlyPlayer") end
+    end
     if private.Status.Paint then private.Status.Raid(uf, prefix) end -- Blizzard keeps the raid marker; its switch and size stay
     private.Layout.Apply(uf, prefix, scope) -- the name keeps its place; free unless the plate's layout settings are changed
     return true
