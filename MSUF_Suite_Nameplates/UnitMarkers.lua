@@ -125,6 +125,8 @@ local function ArenaLabels(state, marker, plan, show, size)
         local hidden = NS.IsSecret(text)
         local match = (hidden or text) and UnitIsUnit(state.unit, token)
         local restricted = NS.IsSecret(match)
+        local caps = NS.Client and NS.Client.SecretCaps
+        if restricted and caps and not NS.Client.HasSecretCaps(match, caps.Toggle) then restricted, match = false, false end
         if restricted or match == true then
             local label = Glyph(marker, i, 0, size)
             if hidden and plan.arenaNumber then label:SetFormattedText("%d %s", i, text) else label:SetText(text) end

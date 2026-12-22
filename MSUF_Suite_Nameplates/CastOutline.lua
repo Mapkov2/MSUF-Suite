@@ -100,16 +100,28 @@ local function PaintEdges(cast, state, targeted, known)
     end
 end
 
--- Blizzard calls it as self:SetIsHighlightedCastTarget(), so the castbar is never a secret.
+-- When PlayerIsSpellTarget is opaque, leave Blizzard's own indicator visible.
+local function TargetState(state, targeted)
+    local known = Public(targeted)
+    local caps = NS.Client and NS.Client.SecretCaps
+    if caps and state.targetRegion then
+        local useNative = not known and not NS.Client.HasSecretCaps(targeted, caps.Toggle)
+        if not NativeAlpha(state, "targetAlpha", state.targetRegion, not useNative) then return false, true, true end
+        if useNative then return false, true end
+    end
+    return targeted, known
+end
 local function OnTargetChanged(cast, targeted)
     local state = states[cast]
     if not state or not state.targetActive then return end
-    local known = Public(targeted)
-    if known and state.lastTarget == (targeted == true) then return end
     if not Mutable(cast) then
         private.Textures.DeferCast(cast)
         return
     end
+    local known, pending
+    targeted, known, pending = TargetState(state, targeted)
+    if pending then return private.Textures.DeferCast(cast) end
+    if known and state.lastTarget == (targeted == true) then return end
     if not known and state.booleanColor then
         PaintSecret(state, targeted, state.booleanColor)
     else
@@ -186,7 +198,8 @@ function Outline.Paint(cast, settings, reset)
     end
     local targeted
     if state.targetActive then targeted = cast:GetIsHighlightedCastTarget() end
-    PaintEdges(cast, state, targeted, Public(targeted))
+    local applied, known, pending = TargetState(state, targeted)
+    if not pending then PaintEdges(cast, state, applied, known) end
     local borderDone = NativeAlpha(state, "borderAlpha", cast.Border, width ~= nil or state.slanted == true, reset)
-    return borderDone and targetDone and shapeDone
+    return borderDone and targetDone and shapeDone and not pending
 end

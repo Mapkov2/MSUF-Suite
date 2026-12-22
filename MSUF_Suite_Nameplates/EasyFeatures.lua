@@ -202,7 +202,12 @@ local function Icon(state)
     local gap = NamePlateSetupOptions.castBarToHealthBarSpacing
     local size = healthHeight + castHeight + (NS.Finite(gap) and gap or 2)
     if state.iconWidth ~= size then state.icon:SetWidth(size) state.iconWidth = size end
-    state.icon:SetTexture(native:GetTexture())
+    local texture = native:GetTexture()
+    local caps = NS.Client and NS.Client.SecretCaps
+    if caps and NS.IsSecret(texture) and not NS.Client.HasSecretCaps(texture, caps.Asset) then
+        texture = native:GetTextureFileID()
+    end
+    state.icon:SetTexture(texture)
     if state.iconAlpha == nil then
         local alpha = native:GetAlpha()
         if not NS.Finite(alpha) then

@@ -1,19 +1,15 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 local X, L, T, E = NS.NameplateExtensions, P.ExtensionLayout, P.ExtensionText, P.ExtensionEffects
-local Side = NS.NameplateKinds.Side
-local Markers = P.UnitMarkers
+local Side, Markers = NS.NameplateKinds.Side, P.UnitMarkers
 local Extensions = { inUse = false }
 P.Extensions = Extensions
 local M, plan, context, hasFocus, targetState, focusState, hideEnemies, opacityCombat
 local states, restores = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
-local castStates = setmetatable({}, { __mode = "k" })
-local subscribed = {}
-local registeredSpell, RangeEvent
-local nativeRange = C_Spell.EnableSpellRangeCheck
-local restoreFrame, hooked, metadataJob, allMetadata
+local castStates, subscribed = setmetatable({}, { __mode = "k" }), {}
+local nativeRange, registeredSpell, RangeEvent = C_Spell.EnableSpellRangeCheck
+local restoreFrame, hooked, metadataJob, allMetadata, ExpireInterrupts
 local IN_COMBAT, RANGE_OWNER = { inCombat = true }, "MSUF_Suite_NameplateExtensions"
-local ExpireInterrupts
 
 local function Safe(region) return not NS.IsSecret(region) and region and not NS.Safety.IsForbidden(region) end
 local function PublicUnit(unit) return not NS.IsSecret(unit) and type(unit) == "string" end
@@ -487,6 +483,10 @@ RangeEvent = function(_, _, spell, inRange, checksRange)
     if NS.IsSecret(spell) or spell ~= registeredSpell or not state or not state.unit then return end
     if not Safe(state.uf) or not Same(state.unit, "target") then return end
     local checked = not NS.IsSecret(checksRange) and checksRange == true
+    local caps = NS.Client and NS.Client.SecretCaps
+    if checked and caps and NS.IsSecret(inRange) and not NS.Client.HasSecretCaps(inRange, caps.Toggle) then
+        inRange = C_Spell.IsSpellInRange(spell, state.unit)
+    end
     local range = checked and X.Range(inRange) or 3
     if state.range ~= range or checked and NS.IsSecret(inRange) or NS.IsSecret(state.rangeValue) then
         state.range, state.rangeValue = range, nil

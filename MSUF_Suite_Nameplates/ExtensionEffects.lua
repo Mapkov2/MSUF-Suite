@@ -3,6 +3,7 @@ local NS, S = P.NS, P.Suite
 local E = {}
 P.ExtensionEffects = E
 
+local HealthAlpha = NS.Client and NS.Client.HealthAlpha
 local function NameOnly(state)
     local names = P.FriendlyNames
     return names and names.nameOnlyEnabled and names.IsNameOnly(state.uf)
@@ -67,7 +68,7 @@ function E.Execute(state)
     end
     -- Restricted health is transformed and consumed entirely in native code.
     -- Lua never tests restricted alpha or runs a health-driven update script.
-    local alpha = UnitHealthPercent(state.unit, false, side.executeCurve)
+    local alpha = (HealthAlpha or UnitHealthPercent)(state.unit, false, side.executeCurve)
     local finite = S.Finite(alpha)
     if not finite or visual.alpha ~= alpha then
         visual.gate:SetAlpha(alpha)

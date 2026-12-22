@@ -164,7 +164,12 @@ local function UpdateBar(state)
     local plan, aggro = state.plan, false
     if state.track then
         aggro = UnitDetailedThreatSituation("player", state.unit)
-        if not IsSecret(aggro) and aggro == nil then aggro = private.Selection.ReadAggro(state.unit) end
+        local caps = NS.Client and NS.Client.SecretCaps
+        if IsSecret(aggro) then
+            if caps and not NS.Client.HasSecretCaps(aggro, caps.Toggle) then aggro = private.Selection.ReadAggro(state.unit) end
+        elseif aggro == nil then
+            aggro = private.Selection.ReadAggro(state.unit)
+        end
     end
     local restricted = IsSecret(aggro)
     if not restricted and state.aggro == aggro then return end

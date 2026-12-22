@@ -5,6 +5,7 @@ P.ExtensionLayout = L
 local Point, views = P.Geometry.Point, NS.NameplateKinds.Views
 local IsSecret, IsForbidden = NS.IsSecret, NS.Safety.IsForbidden
 
+local HealthAlpha = NS.Client and NS.Client.HealthAlpha
 local function Safe(region)
     return not IsSecret(region) and region and not IsForbidden(region)
 end
@@ -69,13 +70,13 @@ local function InjuredAlpha(state, alpha, inRange, outMultiplier)
         state.healthAlphaValue, state.healthAlphaCurve = alpha, HealthCurve(alpha)
         state.healthRangeCurve, state.healthRangeMultiplier = nil, nil
     end
-    local injured = UnitHealthPercent(state.unit, false, state.healthAlphaCurve)
+    local injured = (HealthAlpha or UnitHealthPercent)(state.unit, false, state.healthAlphaCurve)
     if NS.IsSecret(inRange) and outMultiplier ~= 1 then
         if state.healthRangeMultiplier ~= outMultiplier then
             state.healthRangeMultiplier = outMultiplier
             state.healthRangeCurve = HealthCurve(alpha * outMultiplier)
         end
-        local outOfRange = UnitHealthPercent(state.unit, false, state.healthRangeCurve)
+        local outOfRange = (HealthAlpha or UnitHealthPercent)(state.unit, false, state.healthRangeCurve)
         state.uf:SetAlphaFromBoolean(inRange, injured, outOfRange)
         state.alpha = nil
     elseif not NS.IsSecret(injured) then
