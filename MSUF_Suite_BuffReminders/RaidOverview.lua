@@ -189,14 +189,21 @@ function R.LayoutRaidOverview(self, open)
     end
 end
 
+-- Whether the live row shows; it has rows only while the option is on.
+function R.OverviewShown(self)
+    local rows = self.raid.rows
+    return rows ~= nil and #rows > 0 and self.view.allowed and #self.group.unitList > 1
+        and self.config["class_" .. self.environment.key] ~= false
+end
+
 -- Counts repaint only on change. Unknown members remain in the denominator
 -- and carry a question mark; they are never treated as confirmed missing.
-function R.DrawRaidOverview(self, allowed, sample)
+function R.DrawRaidOverview(self, sample)
     local raid = self.raid
-    if not sample then allowed = allowed and self.config["class_" .. self.environment.key] ~= false end
+    local visible = sample or R.OverviewShown(self)
     for index, button in ipairs(raid.buttons or {}) do
         local row = raid.rows[index]
-        local shown = allowed and row ~= nil and (sample or #self.group.unitList > 1)
+        local shown = visible and row ~= nil
         if shown then
             local covered = sample and SAMPLES[index] or row.covered or 0
             local total, unknown = sample and 20 or row.total or 0, sample and 0 or row.unknown or 0
@@ -232,7 +239,7 @@ local function UpdateWithOverview(self, ...)
         self.view.mask = nil
     end
     self.raid.update(self, ...)
-    R.DrawRaidOverview(self, sample or self.view.allowed, sample)
+    R.DrawRaidOverview(self, sample)
     if sample and #self.raid.rows > 0 then
         self.view.preview:Hide()
         self.view.previewShown = false

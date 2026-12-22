@@ -495,6 +495,7 @@ local function ShowMask(self, mask)
             button:Hide()
         end
     end
+    view.shown = shown
     if view.previewing then view.newAlert = nil else R.PlayReminderAlert(self) end
 end
 

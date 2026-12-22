@@ -229,7 +229,7 @@ do
     for index in ipairs(rules.point.choices) do
         local owner = R.NewState({ config = { followCursor = true, cursorOffsetX = 24, cursorOffsetY = 24,
             point = index, x = 3, y = 4 }, active = true })
-        owner.view.host, owner.view.mask = Widget(), 1
+        owner.view.host, owner.view.mask, owner.view.shown = Widget(), 1, 1
         R.SyncCursor(owner)
         local follow = owner.view.host.points[1]
         eq(follow[1], "BOTTOMLEFT", "anchor " .. index .. ": the host does not follow by its corner")

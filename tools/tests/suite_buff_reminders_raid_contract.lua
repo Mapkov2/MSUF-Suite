@@ -161,11 +161,16 @@ local function Check(forever)
     Flush()
     assert(row.unknown == 1, "public aura data did not recover")
 
-    -- The old reminders retain their independent category filter.
+    -- The old reminders retain their independent category filter. The row
+    -- alone follows the cursor too, and only while it shows.
+    c.followCursor = true
+    module:Update("visual")
+    assert(module.cursor.driver and module.cursor.driver.OnUpdate, "visible coverage did not follow the cursor")
     c.class_showWorld = false
     module:Update("visual")
     assert(not button.shown, "class visibility did not hide the overview")
-    c.class_showWorld = true
+    assert(not module.cursor.driver.OnUpdate, "hidden coverage kept a cursor reader")
+    c.class_showWorld, c.followCursor = true, false
     module:Update("visual")
     assert(button.shown, "overview did not return")
     before = reads
@@ -208,7 +213,7 @@ local function Check(forever)
     assert(not module.raid.buttons[expected].shown, "unused layout icon stayed visible")
     module.raid.rows[expected] = lastRow
     R.LayoutRaidOverview(module)
-    R.DrawRaidOverview(module, true, false)
+    R.DrawRaidOverview(module)
     assert(module.raid.buttons[expected].shown, "returning provider icon stayed hidden")
 
     -- Forty players retain one pass for a burst, with no unrelated aura reads.

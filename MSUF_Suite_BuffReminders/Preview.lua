@@ -95,7 +95,7 @@ function S.BuffRemindersDrawPreview(stage, config, dirty, open, classSample, fit
         R.BuildRaidOverview(state, true)
         width, height = R.OverviewGeometry(state, #entries)
         R.LayoutRaidOverview(state, open)
-        R.DrawRaidOverview(state, true, true)
+        R.DrawRaidOverview(state, true)
     end
     if not NS.IsCombatLocked() then
         R.RefreshBorderScale(state, fitWidth and math.min(1, fitWidth / width))

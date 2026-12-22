@@ -22,10 +22,11 @@ R.STATE = {
     -- The secure frames (Controller, Alerts, Cursor). host and its buttons;
     -- preview: the Edit Mode label, previewShown its shown state, previewing
     -- while Edit Mode shows every entry; mask: the bit mask of the shown
-    -- buttons (nil repaints); layout: the layout settings applied last;
+    -- buttons (nil repaints); shown: how many show, without the dismissed
+    -- ones; layout: the layout settings applied last;
     -- newAlert: a newly shown reminder still owes its sound; dismissed: the
     -- reminders the player hid until the next reload (Alerts).
-    view = { "host", "buttons", "preview", "previewShown", "previewing", "mask", "layout", "newAlert",
+    view = { "host", "buttons", "preview", "previewShown", "previewing", "mask", "shown", "layout", "newAlert",
         "dismissed", "allowed", "borderInset", "borderScaleChanged", "afterUpdate", "selfBuffButton", "buffKeyEnabled" },
     -- Following the cursor (Cursor): the OnUpdate driver (it runs while the
     -- host follows) and whether the host left its saved anchor.

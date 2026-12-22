@@ -53,9 +53,9 @@ end
 -- Cursor movement has no event. Only visible, opted-in OOC reminders attach
 -- this input reader; it never reads aura/item state or creates Lua tables.
 function R.SyncCursor(self)
-    local mask, text = self.view.mask, self.notices.text
-    local visible = mask and mask ~= 0 or text and text ~= ""
-    if not self.config.followCursor or not visible or S.editMode or self.listen.suspended or NS.IsCombatLocked() then
+    local text = self.notices.text
+    if not self.config.followCursor or S.editMode or self.listen.suspended or NS.IsCombatLocked()
+        or not (self.view.shown > 0 or text and text ~= "" or R.OverviewShown(self)) then
         ReturnToAnchor(self)
         return
     end

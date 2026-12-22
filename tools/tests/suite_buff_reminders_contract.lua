@@ -1484,7 +1484,7 @@ end
 do
     local moves=0
     local owner=Owner({active=true,config={followCursor=true,cursorOffsetX=24,cursorOffsetY=24,point=1,x=0,y=0}})
-    owner.view.mask, owner.view.host = 1, Widget()
+    owner.view.mask, owner.view.shown, owner.view.host = 1, 1, Widget()
     owner.view.host.SetPoint=function() assert(not combat,"cursor moved a protected host in combat");moves=moves+1 end
     UIParent.GetEffectiveScale=function() return 2 end
     local cx,cy=100,200
@@ -1498,10 +1498,10 @@ do
     combat=true;owner.cursor.driver.OnUpdate(owner.cursor.driver)
     assert(not owner.cursor.driver.OnUpdate and moves==2,"combat did not immediately stop cursor input")
     combat=false;BR.SyncCursor(owner)
-    owner.view.mask=0;BR.SyncCursor(owner)
+    owner.view.mask, owner.view.shown=0,0;BR.SyncCursor(owner)
     assert(not owner.cursor.driver.OnUpdate,"no visible reminder kept a cursor reader")
     assert(not owner.cursor.displaced,"restoring the anchor retained displacement")
-    owner.view.mask=1;BR.SyncCursor(owner)
+    owner.view.mask, owner.view.shown=1,1;BR.SyncCursor(owner)
     local before=moves
     combat=true;BR.StopCursor(owner)
     owner.config.followCursor=false;BR.SyncCursor(owner)
@@ -1513,6 +1513,21 @@ do
     owner.active=false;BR.StopCursor(owner)
     owner.config.followCursor=false;owner.active=true;BR.SyncCursor(owner)
     assert(moves==before+1 and not owner.cursor.displaced,"disable/re-enable lost the static anchor")
+    -- A dismissed reminder keeps its bit in the mask but is no reminder to follow.
+    local saved, reads = module.config, 0
+    GetCursorPosition=function() reads=reads+1;return cx,cy end
+    module.config={spellIDs="777",items="",mainHandItem="",offHandItem="",followCursor=true,cursorOffsetX=24,cursorOffsetY=24,
+        size=38,spacing=5,columns=6,borderColor="e8b855",point=1,x=0,y=0,remindBeforeMinutes=0}
+    module.active=true;module:Enable()
+    local driver=module.cursor.driver
+    assert(module.view.buttons[1].shown and driver.OnUpdate and module.cursor.displaced,"a shown reminder did not follow the cursor")
+    module.view.buttons[1]:PostClick("RightButton")
+    reads=0
+    for _=1,60 do if driver.OnUpdate then driver:OnUpdate() end end
+    assert(not module.view.buttons[1].shown and module.view.mask==1 and reads==0 and not module.cursor.displaced,
+        "a dismissed reminder kept the empty row at the cursor")
+    module:Disable()
+    module.config, module.cursor.driver = saved, nil -- the budgets below measure a row that never followed
 end
 
 do
