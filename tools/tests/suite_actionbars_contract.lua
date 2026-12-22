@@ -4284,6 +4284,43 @@ do
     assert(not rec.button.attrs.equipmentset, "a recycled ID replaced a deleted set on an inactive spec")
     C_EquipmentSet, GetCursorInfo, ClearCursor = oldEquipment, oldCursor, oldClear
 end
+-- Bar 10 saves a macro by name: a deleted or renamed one frees its button until the name is back.
+do
+    local rec, oldCursor, oldClear = Button(10, 2), GetCursorInfo, ClearCursor
+    local macros, held = { "Burst" }, { "macro", 1 }
+    local function Changed(index, name) macros[index] = name; Broadcast("UPDATE_MACROS") end
+    local function Drop() rec.button:GetScript("OnReceiveDrag")(rec.button) end
+    GetMacroInfo = function(index) return macros[index], 4321 end
+    GetMacroIndexByName = function(name)
+        for index, known in pairs(macros) do if known == name then return index end end
+        return 0
+    end
+    GetMacroSpell = function() end
+    PickupMacro = function(index) held = { "macro", index } end
+    GetCursorInfo = function()
+        if held and held[1] == "spell" then return "spell", 1, 0, held[2] end
+        if held then return held[1], held[2] end
+    end
+    ClearCursor = function() held = nil end
+    Drop()
+    assert(held == nil and rec.button.attrs.type == "macro" and rec.button.attrs.macro == 1, "the free bar rejected a macro")
+    Changed(1, nil)
+    assert(rec.button.attrs.type == nil and rec.button.attrs.independentfilled == false and not rec.virtualAction,
+        "a deleted macro still occupies its bar 10 button")
+    Changed(3, "Burst")
+    assert(rec.button.attrs.macro == 3 and rec.button.attrs.independentfilled == true, "a macro that came back lost its button")
+    Changed(3, "Renamed")
+    held = { "spell", 4005 }
+    Drop()
+    assert(held == nil and rec.button.attrs.type == "spell" and rec.button.attrs.spell == 4005,
+        "a renamed macro blocked the next drop on its button")
+    AB.Virtual.Stop(AB.M.context)
+    AB.Virtual.Start(AB.M.context)
+    assert(rec.button.attrs.spell == 4005, "a restart brought the missing macro back")
+    assert(AB.Virtual.SetSnapshotSpell(2, 4005, false))
+    GetMacroInfo, GetMacroIndexByName, GetMacroSpell, PickupMacro = nil, nil, nil, nil
+    GetCursorInfo, ClearCursor = oldCursor, oldClear
+end
 bindings.ACTIONBUTTON3={"3"}
 assert(S.ActionBarsBindingForSpell(2075)=="3","form pages take bar 1's keys")
 assert(S.ActionBarsBindingForSpell(2076)=="3","an unbound bar slot falls back to a form page key")

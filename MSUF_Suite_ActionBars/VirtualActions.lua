@@ -100,7 +100,8 @@ local function Apply(rec, action)
     end
     if attribute and button:GetAttribute(attribute) ~= value then button:SetAttribute(attribute, value) end
     if button:GetAttribute("type") ~= kind then button:SetAttribute("type", kind) end
-    if not kind and action and action.kind == "equipmentset" then action = nil end
+    -- A missing set or macro frees its button; the saved name still finds a macro that comes back.
+    if not kind and action and (action.kind == "equipmentset" or action.kind == "macro") then action = nil end
     local filled = action ~= nil
     if button:GetAttribute("independentfilled") ~= filled then button:SetAttribute("independentfilled", filled) end
     rec.virtualAttribute, rec.virtualAction = attribute, action
