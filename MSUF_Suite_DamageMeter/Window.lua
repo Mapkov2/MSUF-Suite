@@ -159,6 +159,7 @@ function D.ApplySession(win, value, sessionID, duration)
     win.sessionType = overall and D.OVERALL or D.CURRENT
     win.overall = not sessionID and overall
     D.SyncWatch()
+    D.SyncClock() -- Only Current has a running header clock.
 end
 
 -- Settings are the authority; runtime picks and overlays survive a Refresh

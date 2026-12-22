@@ -579,6 +579,43 @@ do
     assert(not win.sessionID and win.timer.text ~= "(1:05)" and api.fetchID == fetches, "the deleted fight came back with the window")
 end
 
+------------------------------------------------------------------ the header clock follows a pick in combat
+do
+    local now, duration, timer = 200, api.duration, S.Config("damageMeter").timer
+    Settings({ timer = false }) -- The floating timer has a clock of its own.
+    api.duration = 0
+    f.SetTime(now)
+    local function Second()
+        now, api.duration = now + 1, api.duration + 1
+        f.SetTime(now)
+        f.RunAfters()
+    end
+    f.SetCombat(true)
+    f.Event("PLAYER_REGEN_DISABLED")
+    Second()
+    assert(win.timer.text == "(0:01)", "the header clock does not run")
+    D.ToggleWindowSession(win)
+    Second()
+    D.ToggleWindowSession(win)
+    assert(not win.overall and win.timer.text == "(0:02)")
+    Second()
+    Second()
+    assert(win.timer.text == "(0:04)", "the clock stood still after a look at Overall: " .. win.timer.text)
+    -- A fight kept through the pull returns to Current with a reset.
+    D.SelectSession(win, D.SESSION.CURRENT, 7, 65)
+    Second()
+    f.Event("DAMAGE_METER_RESET")
+    Second()
+    Second()
+    assert(win.timer.text == "(0:07)", "the clock stood still after a reset in combat: " .. win.timer.text)
+    D.SelectSession(win, D.SESSION.OVERALL)
+    assert(not D.clockJob.pending, "Overall keeps a clock")
+    f.SetCombat(false)
+    f.Event("PLAYER_REGEN_ENABLED")
+    api.duration = duration
+    Settings({ w1Session = 1, timer = timer })
+end
+
 ------------------------------------------------------------------ instance reset over a reload outside
 do
     Settings({ instanceReset = true })
