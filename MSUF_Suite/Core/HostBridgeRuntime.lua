@@ -16,6 +16,16 @@ function HostBridge.EditModeAPI()
     return _G.MSUF_EditModeAPI
 end
 
+-- Whether one Shift-click group of MSUF's edit mode moves both elements of owner. Older hosts have no groups.
+function HostBridge.EditElementsGrouped(owner, first, second)
+    local em = _G.MSUF_EM2
+    local movers = em and em.Movers
+    if not (movers and movers.GroupOf) then return false end
+    local prefix = "external:" .. owner:lower() .. ":"
+    local group = movers.GroupOf(prefix .. first:lower())
+    return group ~= nil and group[prefix .. second:lower()] == true
+end
+
 -- MSUF's target unit frame.
 function HostBridge.TargetUnitFrame()
     return _G.MSUF_target

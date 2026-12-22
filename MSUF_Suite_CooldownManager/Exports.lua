@@ -505,7 +505,8 @@ end
 local ICON_CONTROLS, BAR_CONTROLS = { "size", "height", "spacing", "perRow" }, { "barWidth", "barHeight" }
 -- A direct drag of either member of the Essential/Utility pair leaves
 -- the other at its screen position. An attached child absorbs its parent's
--- movement into its own offset, so the attachment remains usable.
+-- movement into its own offset, so the attachment remains usable. Selected
+-- together both shall move: the attached child then rides on its parent.
 local PAIRED = { ess = "uti", uti = "ess" }
 local function PairAxis(key, childKey, value, saved)
     local rules = S.catalog[ID].rules
@@ -525,7 +526,7 @@ local function MovePair(slot, child, x, y, request)
     if not (S.editMode and view and view.on and C.plans[child] and C.bars[child]) then return nil end
     local parent = layout.Parent(child)
     while parent and parent ~= slot do parent = layout.Parent(parent) end
-    if not parent then return nil end
+    if not parent or S.MoversGrouped(ID, slot, child) then return nil end
     local keys, childKeys = KEYS[slot], KEYS[child]
     local childX, childY
     x, childX = PairAxis(keys.x, childKeys.x, x, request.state.values)

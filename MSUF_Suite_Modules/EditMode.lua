@@ -324,6 +324,11 @@ function S.RegisterOwnedMover(id, elementID, spec)
     return ok
 end
 
+-- Whether MSUF Edit Mode moves both elements of a module together (a Shift-click group).
+function S.MoversGrouped(id, first, second)
+    return NS.HostBridge.EditElementsGrouped(OwnerName(id), first, second)
+end
+
 function S.HasOwnedMover(id, elementID)
     return owners[id] ~= nil and owners[id][elementID] ~= nil
 end

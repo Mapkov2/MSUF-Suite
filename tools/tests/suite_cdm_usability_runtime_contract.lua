@@ -55,6 +55,24 @@ do
         assert(childMover.movePosition({ state = childMover.captureState(), deltaX = -10, deltaY = 12, phase = "commit" }))
         assert(config[p.x] == 100 and config[p.y] == -200 and config[c.x] == 0 and config[c.y] == -3,
             "moving the attached bar must leave its parent alone")
+        -- A Shift-click group: the host moves the parent and leaves the attached bar, which rides on it, alone.
+        local previousHost, group = MSUF_EM2, { ["external:msufsuite.cooldownmanager:ess"] = true,
+            ["external:msufsuite.cooldownmanager:uti"] = true }
+        MSUF_EM2 = { Movers = { GroupOf = function(key) return group[key] and group end } }
+        config[c.x], config[c.y] = 10, -15
+        module:Refresh(); Run()
+        start = mover.captureState()
+        move = { state = start, deltaX = 1, deltaY = -2, phase = "preview" }
+        assert(mover.movePosition(move) and childFrame.point[2] == point and childFrame.point[4] == startX
+            and childFrame.point[5] == startY, "dragging the pair as a group held the attached bar back")
+        move.phase = "commit"
+        assert(mover.movePosition(move) and config[p.x] == 101 and config[p.y] == -202 and config[c.x] == 10
+            and config[c.y] == -15, "moving the pair as a group changed the spacing of its bars")
+        assert(mover.restoreState(start) and config[p.x] == 100 and config[c.x] == 10, "undo lost the group's position")
+        group["external:msufsuite.cooldownmanager:" .. child] = nil
+        assert(mover.movePosition({ state = mover.captureState(), deltaX = 1, phase = "commit" }) and config[p.x] == 101
+            and config[c.x] == 9, "a bar grouped with another element no longer leaves the attached bar in place")
+        MSUF_EM2 = previousHost
         config[p.x], config[c.x] = 20, -3998
         module:Refresh(); Run()
         start = mover.captureState()
