@@ -467,6 +467,42 @@ local function CheckRowBudget()
 end
 CheckRowBudget()
 
+-- 71601 separates permission to format a number from permission to paint its bar.
+do
+    local oldClient, oldInterpolation, oldTag = NS.Client, Enum.StatusBarInterpolation, Enum.SecretTag
+    local caps, maximum, amount, label, hiddenValue = { Scalar = 2, Format = 8 }, Secret(2000), Secret(1300), Quantity(1234), Secret(99)
+    NS.Client = { requiresQuantityTag = true, SecretCaps = caps, HasSecretCaps = function(value, cap)
+        assert(IsSecret(value))
+        if cap == caps.Scalar then return rawequal(value, maximum) or rawequal(value, amount) end
+        assert(cap == caps.Format)
+        return rawequal(value, label)
+    end }
+    Enum.StatusBarInterpolation, Enum.SecretTag = { ExponentialEaseOut = 1 }, nil
+    local dm = NewMeter()
+    dm.M.config = { englishNumbers = false }
+    dm.ConfigureAbbreviation()
+    assert(Reveal(dm.Abbreviate(label)) == "1,2 Tsd.", "Format value lost its localized abbreviation")
+    local before = formats + defaults
+    assert(rawequal(dm.Abbreviate(amount), amount) and rawequal(dm.AbbreviateInteger(hiddenValue), hiddenValue))
+    assert(before == formats + defaults, "opaque or Scalar-only value reached a number formatter")
+    for _, smooth in ipairs({ false, true }) do
+        local bar = {}
+        function bar:SetMinMaxValues(_, high) self.high = high end
+        function bar:SetValue(value) self.value = value end
+        local sample = { bar = bar }
+        dm.UseBarFill(smooth)
+        dm.SetBar(sample, maximum, amount, false, 2)
+        assert(rawequal(bar.high, maximum) and rawequal(bar.value, amount), "qualified Scalar bar lost")
+        dm.SetBar(sample, maximum, label, true, 2)
+        assert(bar.high == 1 and not IsSecret(bar.value), "Format-only amount bypassed rank fallback")
+        dm.SetBar(sample, hiddenValue, amount, true, 1)
+        assert(bar.high == 1 and bar.value == 1, "opaque maximum reached bar")
+        dm.SetBar(sample, 1500, 900, false, 1)
+        assert(bar.high == 1500 and bar.value == 900, "public bar failed to recover")
+    end
+    NS.Client, Enum.StatusBarInterpolation, Enum.SecretTag = oldClient, oldInterpolation, oldTag
+end
+
 meter.M.inCombat, meter.M.available = true, true
 local win = { sessionType=meter.CURRENT, meterType=TYPE.Deaths }
 local time, feign = 19, true

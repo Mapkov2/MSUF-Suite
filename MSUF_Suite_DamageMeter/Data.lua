@@ -102,13 +102,20 @@ local localizedAbbreviation
 local englishConfigs = {}
 -- Each precision owns a single formatter function. Both menu samples and
 -- live windows can keep using their own choice without a mutable shared mode.
-local quantity = Enum.SecretTag and Enum.SecretTag.Quantity
-local hasTag = quantity and hassecrettag
+local caps = NS.Client.SecretCaps
+local formatTag = caps and caps.Format or Enum.SecretTag and Enum.SecretTag.Quantity
+local canFormat = caps and NS.Client.HasSecretCaps or formatTag and hassecrettag
 local englishLocale = { locale = "enUS" }
-local function DefaultNumber(value)
-    return AbbreviateNumbers(value)
+local function DefaultNumber(value) return AbbreviateNumbers(value) end
+if caps then
+    DefaultNumber = function(value, secret)
+        if secret == nil then secret = IsSecret(value) end
+        if secret and not canFormat(value, formatTag) then return value end
+        return AbbreviateNumbers(value)
+    end
 end
 local function EnglishNumber(value)
+    if caps and IsSecret(value) and not NS.Client.HasSecretCaps(value, caps.Format) then return value end
     return AbbreviateNumbers(value, englishLocale)
 end
 local function NumberFormatter(points, locale)
@@ -123,12 +130,15 @@ local function NumberFormatter(points, locale)
     if not (formatter and formatter.SetBreakpoints and formatter.FormatNumber) then return nil end
     formatter:SetBreakpoints(points)
     local fallback = locale and englishLocale or nil
+    local fallbackNumber = caps and function(value) return value end or AbbreviateNumbers
     -- Rows already classified each amount. Standalone callers such as recap
     -- and threat supply just the number, which still needs its own check.
     return function(value, secret)
         if secret == nil then secret = IsSecret(value) end
         if secret then
-            if not hasTag or not hasTag(value, quantity) then return AbbreviateNumbers(value, fallback) end
+            if not canFormat or not canFormat(value, formatTag) then
+                return fallbackNumber(value, fallback)
+            end
         elseif value > 0 and value < 1 then
             value = 0
         end

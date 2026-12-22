@@ -421,8 +421,13 @@ local function RankFill(rank)
     return RANK_FILL[rank] or 0.15
 end
 
--- tagged: the caller's secrets carry the Quantity tag (threat values), which 12.2 bars accept.
--- secretMax/secretValue: the caller's IsSecret of maxValue/value, or nil to test here.
+-- Both ends of the bar must be usable. The old PTR only tagged threat.
+local function UseRank(maximum, value, tagged, secretMax, secretValue)
+    local caps = Client.SecretCaps
+    if not caps then return not tagged and (secretMax or secretValue) end
+    return (secretMax and not Client.HasSecretCaps(maximum, caps.Scalar))
+        or (secretValue and not Client.HasSecretCaps(value, caps.Scalar))
+end
 local function SetPlainBar(row, maxValue, value, tagged, rank, secretMax, secretValue)
     local bar = row.bar
     row.full = nil
@@ -434,9 +439,7 @@ local function SetPlainBar(row, maxValue, value, tagged, rank, secretMax, secret
     if not secretValue and not (type(value) == "number" and value == value and value > -HUGE and value < HUGE) then
         value = 0
     end
-    -- 12.2 StatusBars require Enum.SecretTag.Quantity on secret numbers; fall back to
-    -- a sorted rank curve until C_DamageMeter tags its combat amounts.
-    if (secretMax or secretValue) and Client.requiresQuantityTag and not tagged then
+    if (secretMax or secretValue) and Client.requiresQuantityTag and UseRank(maxValue, value, tagged, secretMax, secretValue) then
         maxValue, value, secretMax, secretValue = 1, RankFill(rank), false, false
     end
     if not secretMax then
@@ -459,15 +462,11 @@ local function SetPlainBar(row, maxValue, value, tagged, rank, secretMax, secret
     end
 end
 
--- Smooth fill: the client eases the bar toward its new range and value in C,
--- secret values included, so no timer or OnUpdate is needed. Every declared
--- client has Enum.StatusBarInterpolation (tools/tests/client_api_snapshot.json:
--- 12.1.0, 12.1.5, Forever). The plain writes' memo stays empty here.
 local fillInterpolation
 local function SetSmoothBar(row, maxValue, value, tagged, rank)
     local bar = row.bar
     row.full = nil
-    if Client.requiresQuantityTag and not tagged and (IsSecret(maxValue) or IsSecret(value)) then
+    if Client.requiresQuantityTag and UseRank(maxValue, value, tagged, IsSecret(maxValue), IsSecret(value)) then
         local fill = RankFill(rank)
         if row.mMax ~= 1 then
             row.mMax = 1
