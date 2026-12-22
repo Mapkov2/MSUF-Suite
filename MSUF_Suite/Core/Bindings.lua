@@ -130,7 +130,7 @@ end
 _G.BINDING_NAME_MSUFSUITE_TOGGLE_FRIENDLY_NPCS = Text("Toggle friendly NPC nameplates")
 function NS.ToggleFriendlyNPCNameplates()
     if NS.InCombat() then
-        NS.Suite.Print(Text("Not available in combat."))
+        NS.Print(Text("Not available in combat."))
         return false
     end
     local config = NS.Suite.Config("nameplates")
@@ -183,7 +183,7 @@ function NS.ToggleLootRollLists()
     local suite = NS.Suite
     local module = suite.instances.lootRolls
     if not module or not module.active then return end
-    if NS.InCombat() then return suite.Print(Text("Not available in combat.")) end
+    if NS.InCombat() then return NS.Print(Text("Not available in combat.")) end
     suite.Set("lootRolls", "showParticipants", not module.config.showParticipants)
 end
 
@@ -198,7 +198,7 @@ local function MinimapShortcut(method)
     local suite = NS.Suite
     local map = suite.instances.minimap
     if map and map.active and not NS.InCombat() then return map[method](map) end
-    suite.Print(Text(map and map.active and "Not available in combat." or "Enable the Suite minimap to use this shortcut."))
+    NS.Print(Text(map and map.active and "Not available in combat." or "Enable the Suite minimap to use this shortcut."))
     return false
 end
 function NS.ToggleMinimap() return MinimapShortcut("ToggleShown") end
@@ -207,7 +207,7 @@ function NS.ToggleMapOverlay()
     local suite = NS.Suite
     local hud = suite.instances.navigationHUD
     if hud and hud.active then return hud:ToggleMap() end
-    suite.Print(Text("Enable Map overlay and compass in Suite to use this shortcut."))
+    NS.Print(Text("Enable Map overlay and compass in Suite to use this shortcut."))
     return false
 end
 _G["BINDING_NAME_CLICK MSUFSuiteQuestItem:LeftButton"] = Text("Use tracked quest item")

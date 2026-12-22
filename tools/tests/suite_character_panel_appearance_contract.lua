@@ -218,7 +218,7 @@ end
 local function PublicText(value)
     if not Strict.IsSecret(value) and type(value) == "string" and value ~= "" then return value end
 end
-local ns = { Text = function(value) return value end, Number = Number, Suite = suite, Client = {},
+local ns = { Text = function(value) return value end, Number = Number, RGB = suite.RGB, Suite = suite, Client = {},
     String = PublicText, IsSecret = Strict.IsSecret,
     Routing = { HoverGearTab = function() end, ReleaseGearClick = function() end },
     Host = { Client = {}, InCombat = function() return liveCombat end, Shape = { Family = function() return "square" end,

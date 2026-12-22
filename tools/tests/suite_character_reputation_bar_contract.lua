@@ -97,7 +97,7 @@ S.ContextMenu = function(button, generator, ...)
 end
 
 local function Load(file, private) return assert(loadfile(root .. "/" .. file))("MSUF_Suite", private) end
-local core = { Text = S.Text, Client = {}, Suite = S, Skin = { Acquire = function() end } }
+local core = { Text = S.Text, RGB = S.RGB, Client = {}, Suite = S, Skin = { Acquire = function() end } }
 Load("MSUF_Suite/Core/SuiteCatalog.lua", core)
 Load("MSUF_Suite/Core/CharacterTabs.lua", core)
 Load("MSUF_Suite/Core/CharacterBindings.lua", core)

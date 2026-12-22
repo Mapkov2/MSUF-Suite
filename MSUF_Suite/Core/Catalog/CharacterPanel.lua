@@ -375,13 +375,13 @@ end
 function Header.UpdateReputationColors(palette, config, r, g, b)
     local hex = config.reputationBarColor
     local override = hex and hex ~= ""
-    if override then r, g, b = NS.Suite.RGB(hex) end
+    if override then r, g, b = NS.RGB(hex) end
     local changed = StoreColor(palette, 0, r, g, b)
     for reaction, key in ipairs(rankColorKeys) do
         local custom = config[key]
         local red, green, blue = r, g, b
         if custom and custom ~= "" then
-            red, green, blue = NS.Suite.RGB(custom)
+            red, green, blue = NS.RGB(custom)
         elseif not override then
             red, green, blue = RankColor(reaction, r, g, b)
         end
@@ -392,7 +392,7 @@ end
 
 local function InheritedRankColor(reaction)
     local hex = NS.Suite.Config(ID).reputationBarColor
-    if hex and hex ~= "" then return NS.Suite.RGB(hex) end
+    if hex and hex ~= "" then return NS.RGB(hex) end
     local r, g, b = RankColor(reaction)
     if r then return r, g, b end
     return Header.PickerColor("accentBright")

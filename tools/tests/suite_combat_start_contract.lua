@@ -54,7 +54,7 @@ C_AddOns = {
             end
             -- The shared runtime's Edit Mode elements (MSUF_Suite_Modules/EditMode.lua).
             controller.Finite, controller.Text = Suite.Finite, function(text) return text end
-            controller.Dispatch = Suite.Dispatch
+            controller.Dispatch, controller.RGB = Suite.Dispatch, Suite.RGB
             assert(loadfile(root .. "/MSUF_Suite_Modules/EditMode.lua"))("MSUF_Suite_Modules",
                 { NS = Suite, Suite = controller })
         elseif INSTALLED[name] then
@@ -74,12 +74,28 @@ UIParent = {}
 Support.Load(root, "MSUF_Suite", Suite, "Core/HostBridge.lua")
 Support.Load(root, "MSUF_Suite", Suite, "Core/HostBridgeScale.lua")
 Support.Load(root, "MSUF_Suite", Suite, "Core/HostBridgeShapes.lua")
-Suite.Suite.RGB = Suite.RGB
 _G.MSUFSuite = Suite
 assert(Suite.Database.Initialize(nil))
 local S = Suite.Suite
 for _, id in ipairs(Suite.SuiteOrder) do S.Config(id).enabled = false end
 S.Start()
+
+-- With every module off the shared runtime stays unloaded: the key bindings still say why
+-- they do nothing, and an inherited rank color still shows the saved bar color.
+do
+    local said = {}
+    DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) said[#said + 1] = text end }
+    assert(not Suite.ToggleMinimap() and not Suite.ToggleMinimapDrawer() and not Suite.ToggleMapOverlay())
+    lockdown = true
+    assert(not Suite.ToggleFriendlyNPCNameplates())
+    lockdown = false
+    assert(#said == 4 and said[4] == "MSUF Suite: Not available in combat.", "a refused shortcut did not say why once")
+    S.Config("characterPanel").reputationBarColor = "102030"
+    local r, g, b = S.catalog.characterPanel.rules.reputationColorHostile.resolveColor()
+    assert(r == 16 / 255 and g == 32 / 255 and b == 48 / 255, "the inherited rank color lost the bar color")
+    S.Config("characterPanel").reputationBarColor = ""
+    assert(not loaded.MSUF_Suite_Modules, "a refused shortcut loaded the shared runtime")
+end
 assert(S.Set("minimap", "enabled", true) and S.states.minimap.active, "the minimap did not start")
 
 -- The client's PLAYER_REGEN_DISABLED dispatch: the flag is true, the
