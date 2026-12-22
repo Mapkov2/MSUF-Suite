@@ -344,6 +344,25 @@ local function Run(flavor)
     Check(Drink(3385) == "#showtooltip" .. WATER, "the combat line stayed after its option went off")
     macros[GetMacroIndexByName("Suite Drink")].body = "#showtooltip" .. COMBAT
     Check(Drink(2455) == "#showtooltip", "a combat line alone stayed after its option went off")
+
+    -- The food line follows its option the same way: bread in the bags is not eaten once food is
+    -- off, with or without a drink. What eats and drinks in one counts as the drink.
+    local BREAD, MAGE_FOOD = "\n/use [nocombat] item:1113", "\n/use [nocombat] item:113509"
+    local function Food(included, ...)
+        module.config = { drinkIncludeFood = included }
+        return Drink(...)
+    end
+    Check(Food(true, 1113, 159) == "#showtooltip" .. BREAD .. WATER, "bread and water were not combined")
+    Check(Food(true) == "#showtooltip" .. BREAD .. WATER, "empty bags cleared the last food")
+    Check(Food(false, 1113) == "#showtooltip" .. WATER, "the food line stayed after its option went off")
+    Check(Food(true, 1113) == "#showtooltip" .. BREAD, "bread alone made no food line")
+    Check(Food(false, 1113) == "#showtooltip", "a food line alone stayed after its option went off")
+    before = edits
+    Check(Food(false, 1113) == "#showtooltip" and edits == before, "a macro without lines was written again")
+    Check(Food(false, 113509) == "#showtooltip" .. MAGE_FOOD and Food(false) == "#showtooltip" .. MAGE_FOOD,
+        "the food option removed the last drink")
+    macros[GetMacroIndexByName("Suite Drink")].body = "/use [nomounted] item:1113"
+    Check(Food(false, 1113) == "/use [nomounted] item:1113", "the food option replaced the player's own text")
     module.active = false
     module:Disable()
     Check(next(frames[1].events) == nil and GetMacroIndexByName("Suite Health") == index, "disable kept work or removed the macro")
