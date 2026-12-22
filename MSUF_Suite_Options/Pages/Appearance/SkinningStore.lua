@@ -124,6 +124,9 @@ local function FactoryValue(skin, path)
         local theme = factory.theme
         return theme.smoothScrolling == false and "native" or theme.adaptiveScrolling == true and "adaptive" or "smooth"
     end
+    if path == "theme.windowAnimations" then
+        return factory.theme.windowAnimations or skin.DB.theme.menuAnimations == false and "off" or "subtle"
+    end
     local live = skin.DB.icons.microMenu
     if PANEL_KEYS[path] then
         local name = path:match("^icons%.microMenu%.(.+)$")
@@ -257,6 +260,8 @@ function Store.Reset(keys, more)
                     skin.Theme.SetSolidSurfaceScope("all", true)
                 end
                 row.set(Suite.CopyValue(default))
+                -- A new profile stores no mode: its windows follow the menu animations.
+                if key == "skin:theme.windowAnimations" then skin.DB.theme.windowAnimations = factory.theme.windowAnimations end
             end
             if default ~= nil and skin.DB.menuEdits then
                 local restored = row.kind == "color" and SameColor(row, default) or Same(row.get(), default)

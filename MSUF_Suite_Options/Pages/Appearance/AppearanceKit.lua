@@ -222,6 +222,7 @@ local function SkinDefault(defaults, id)
     if id == "theme.menuAnimations" or id == "theme.dropdownDimming"
         or id == "theme.windowFocusDimming" or id == "theme.smoothScrolling" or id == "theme.scrollEdgeBounce" then return true end
     if id == "theme.reduceMotion" then return false end
+    if id == "theme.readableValues" then return defaults.theme.readableValues == true end
     if id == "suiteEnabled" then return true end
     if id == "enabled.windows" then return defaults.blizzardWindowsEnabled ~= false end
     if id == "font.face" then return defaults.typography.face end

@@ -751,4 +751,26 @@ end
 assert(mod.nav.Reveal("skin:font.path", { quiet = true }))
 local font = mod.allSettings.Current(ui)
 assert(font.part.home.key == "fonts" and font.rowByKey["skin:font.path"].widgets[1], "custom font editor missing")
+-- Two settings a new profile leaves unset: each edit shows as changed and resets to what a new profile does.
+do
+    local Store, theme = P.SkinningStore, skin.DB.theme
+    local animations = theme.menuAnimations
+    local function Resets(path, value, default)
+        local key = "skin:" .. path
+        local row = assert(Store.Row(key))
+        assert(row.get() == default, path .. " does not start at its default")
+        row.set(value)
+        assert(row.get() == value and Store.Changed(key), path .. " does not show as changed")
+        assert(Store.Reset({ key }) and row.get() == default and not Store.Changed(key)
+            and not (skin.DB.menuEdits and skin.DB.menuEdits[path]), path .. " did not reset")
+    end
+    theme.readableValues, theme.windowAnimations = nil, nil
+    Resets("theme.readableValues", true, false)
+    theme.menuAnimations = false
+    Resets("theme.windowAnimations", "extended", "off")
+    theme.menuAnimations = nil
+    assert(skin.Theme.GetWindowAnimationMode() == "subtle", "reset window animations stopped following the menu animations")
+    Resets("theme.windowAnimations", "off", "subtle")
+    theme.menuAnimations = animations
+end
 print("Skinning cards and chips", #order, chips)
