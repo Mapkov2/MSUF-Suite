@@ -123,9 +123,13 @@ local function UpdateTitles()
     end
 end
 
+-- Target changes stay unseen while no threat window shows: afterwards only the
+-- enemy the warning sounded for counts as warned.
 function D.ThreatStart()
     D.ThreatRoster()
     D.ThreatTarget()
+    local guid = T.enemy and UnitGUID(T.enemy)
+    if not (Public(guid) and guid and guid == T.warnedGUID) then T.warned = false end
     UpdateTitles()
 end
 
@@ -168,7 +172,11 @@ local function Warn(share, restricted)
             reached = Public(status) and status == 1
         end
     end
-    if reached and not T.warned then PlaySound(SOUNDKIT.RAID_WARNING, "Master") end
+    if reached and not T.warned then
+        PlaySound(SOUNDKIT.RAID_WARNING, "Master")
+        local guid = UnitGUID(T.enemy)
+        T.warnedGUID = Public(guid) and guid or nil
+    end
     T.warned = reached
 end
 

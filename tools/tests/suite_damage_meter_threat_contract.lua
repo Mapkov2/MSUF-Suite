@@ -484,6 +484,35 @@ assert(S.Set("damageMeter","threatWarning",false))
 PaintAt(60)
 PaintAt(99)
 assert(#sounds==5,"the pull warning played after it was switched off")
+-- A meter shown in groups only misses target changes while it is hidden: an enemy taken meanwhile warns once,
+-- the enemy it already sounded for stays silent. An unreadable identity counts as a new enemy.
+do
+    local grouped,guid=true,"Creature-A"
+    local isInGroup,members,unitGUID=IsInGroup,GetNumGroupMembers,UnitGUID
+    IsInGroup=function() return grouped end
+    GetNumGroupMembers=function() return grouped and 3 or 0 end
+    UnitGUID=function(unit) if unit=="target" then return guid end return unitGUID(unit) end
+    assert(S.Set("damageMeter","visibility",D.VISIBILITY.GROUP) and S.Set("damageMeter","threatWarning",true))
+    PaintAt(60)
+    sounds={}
+    PaintAt(97)
+    assert(#sounds==1,"the pull warning is off in a meter shown in groups")
+    for step,case in ipairs({{"Creature-A",1},{"Creature-B",2},{"Creature-C",3},{Secret(),4}}) do
+        grouped=false
+        Event("GROUP_ROSTER_UPDATE")
+        assert(not Registered("PLAYER_TARGET_CHANGED"),"a hidden threat meter kept watching the target")
+        guid,grouped=case[1],true
+        Event("GROUP_ROSTER_UPDATE")
+        PaintAt(97)
+        PaintAt(98)
+        assert(#sounds==case[2],"after hiding, step "..step.." played "..#sounds.." pull warnings, not "..case[2])
+    end
+    PaintAt(60)
+    PaintAt(97)
+    assert(#sounds==5,"the pull warning did not re-arm after the meter was hidden")
+    assert(S.Set("damageMeter","threatWarning",false) and S.Set("damageMeter","visibility",D.VISIBILITY.ALWAYS))
+    IsInGroup,GetNumGroupMembers,UnitGUID=isInGroup,members,unitGUID
+end
 
 ------------------------------------------------------------------ leaving threat releases everything
 D.SetWindowType(win,0)
