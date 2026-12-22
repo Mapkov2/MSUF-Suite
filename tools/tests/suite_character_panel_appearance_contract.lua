@@ -774,7 +774,7 @@ do
     ns.Public = function() return true end
     ns.String = function(value) return type(value) == "string" and value or nil end
     ns.Host.Client = { isForever = false }
-    GetInventorySlotInfo = function(token) if token == "HeadSlot" then return 1, 42 end end
+    C_PaperDollInfo = { GetInventorySlotInfo = function(token) if token == "HeadSlot" then return 1, 42 end end }
     GetInventoryItemTexture = function() return 123 end
     assert(loadfile(path .. "Reputation.lua"))("MSUF_Suite_CharacterPanel", ns)
     assert(loadfile(path .. "ReputationList.lua"))("MSUF_Suite_CharacterPanel", ns)

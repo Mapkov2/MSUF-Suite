@@ -58,7 +58,7 @@ local function HasVendorLine(data)
 end
 
 local function EquippedLink(slotName)
-    local slot = GetInventorySlotInfo(slotName)
+    local slot = C_PaperDollInfo.GetInventorySlotInfo(slotName)
     if not PositiveInteger(slot) then return nil, true end
     local link = GetInventoryItemLink("player", slot)
     if not S.Public(link) then return nil, true end

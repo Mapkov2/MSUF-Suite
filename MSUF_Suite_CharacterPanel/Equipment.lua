@@ -9,7 +9,7 @@ Gear.Events = {
     "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED",
 }
 
--- The order is the Character Panel's visual order. GetInventorySlotInfo
+-- The order is the Character Panel's visual order. C_PaperDollInfo
 -- supplies the native slot identifier and empty-slot icon on this client.
 local LEFT = { "HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", "ShirtSlot", "TabardSlot", "WristSlot" }
 local RIGHT = { "HandsSlot", "WaistSlot", "LegsSlot", "FeetSlot", "Finger0Slot", "Finger1Slot", "Trinket0Slot", "Trinket1Slot" }
@@ -19,7 +19,7 @@ local FOREVER_WEAPONS = { "MainHandSlot", "SecondaryHandSlot", "RangedSlot" }
 local function AddSlots(model, output, names)
     for i = 1, #names do
         local token = names[i]
-        local id, texture = GetInventorySlotInfo(token)
+        local id, texture = C_PaperDollInfo.GetInventorySlotInfo(token)
         id = Number(id)
         if id then
             local label = _G[token:upper()]

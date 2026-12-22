@@ -51,7 +51,7 @@ function canaccesstable() return true end
 local equip, resale = "INVTYPE_CHEST", 398
 local equipped = { [5] = "old", [11] = "old", [12] = "other", [17] = "off" }
 local slots = { ChestSlot = 5, Finger0Slot = 11, Finger1Slot = 12, MainHandSlot = 16, SecondaryHandSlot = 17 }
-function GetInventorySlotInfo(name) return slots[name] end
+C_PaperDollInfo = { GetInventorySlotInfo = function(name) return slots[name] end }
 function GetInventoryItemLink(_, slot) reads = reads + 1 return equipped[slot] end
 function GetInventoryItemID() return nil end
 function CanDualWield() return true end
