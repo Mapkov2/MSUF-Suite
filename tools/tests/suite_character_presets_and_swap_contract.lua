@@ -665,7 +665,13 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
     _G.UnitHonor = function() return 1200 end
     _G.UnitHonorMax = function() return 8800 end
     _G.UnitName = function() return "Mageko" end
-    _G.C_CurrencyInfo = { GetCurrencyLink = function() return nil end }
+    _G.canaccesstable, _G.BreakUpLargeNumbers = function() return true end, tostring
+    local currencies = { { name = "Season", isHeader = true, isHeaderExpanded = true, currencyListDepth = 0 },
+        { name = "Crests", currencyID = 2815, quantity = 1 }, { name = "Badges", currencyID = 3, quantity = 1 } }
+    _G.C_CurrencyInfo = {
+        IsAccountCharacterCurrencyDataReady = function() return true end, GetCurrencyFilter = function() return 1 end,
+        GetCurrencyListSize = function() return #currencies end, GetCurrencyListInfo = function(index) return currencies[index] end,
+    }
 
     local ns = {
         Host = {
@@ -801,44 +807,53 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
     end
 
     -- Currency right-click -> "Track this currency in bag" gated on Bags module enabled.
-    local curState = {
-        closed = {},
-        module = {
-            tab = "currency", config = charConfig,
-            view = { frame = MakeRegion("Frame"), IsMinimized = function() return false end },
-        },
+    local module = {
+        tab = "currency", config = charConfig,
+        view = { frame = MakeRegion("Frame"), IsMinimized = function() return false end, ShowCurrency = function() end },
     }
+    local function Painted(name)
+        ns.Currency.Paint(module, false)
+        for _, group in ipairs(module.currencies.groups) do
+            if group.title == name then return group end
+            for _, row in ipairs(group.rows) do if row.name == name then return row end end
+        end
+    end
+    local function RightClick(name)
+        local target = assert(Painted(name), name .. " is not listed")
+        openedMenu = nil
+        ns.Currency.Click(module.currencies, target.action, {}, "RightButton")
+    end
     -- Bags OFF -> no bag tracking option.
     bagConfig.enabled = false
-    ns.Currency.Click(curState, { id = 2815 }, {}, "RightButton")
+    RightClick("Crests")
     assert(openedMenu and #openedMenu == 1 and openedMenu[1].text == "Add to favorites",
-        "Currency right-click showed bag tracking when Bags module is disabled")
+        "Currency right-click missing its menu or showed bag tracking when Bags module is disabled")
     -- Bags ON but unavailable (conflict/addon off) -> still hidden.
     bagConfig.enabled, bagsAvail = true, false
-    ns.Currency.Click(curState, { id = 2815 }, {}, "RightButton")
+    RightClick("Crests")
     assert(openedMenu and #openedMenu == 1, "Currency right-click showed bag tracking when Bags is unavailable")
     -- Bags ON and available -> checkbox shown, toggles bags.currencyIDs cleanly.
     bagsAvail = true
-    ns.Currency.Click(curState, { id = 2815 }, {}, "RightButton")
+    RightClick("Crests")
     assert(openedMenu and #openedMenu == 2 and openedMenu[2].text == "Track this currency in bag"
         and openedMenu[2].enabled and openedMenu[2].get(openedMenu[2].data) == false,
         "Currency right-click missing enabled 'Track this currency in bag' checkbox")
     openedMenu[2].fn(openedMenu[2].data)
     assert(bagConfig.currencyIDs == "2815", "Tracking currency did not write bags.currencyIDs")
-    ns.Currency.Click(curState, { id = 2815 }, {}, "RightButton")
+    RightClick("Crests")
     assert(openedMenu[2].get(openedMenu[2].data) == true, "Tracked currency checkbox was not checked")
     openedMenu[2].fn(openedMenu[2].data)
     assert(bagConfig.currencyIDs == "", "Untracking currency did not remove it from bags.currencyIDs")
     -- 8 other currencies already tracked -> new currency checkbox disabled, existing stays enabled.
     bagConfig.currencyIDs = "1,2,3,4,5,6,7,8"
-    ns.Currency.Click(curState, { id = 2815 }, {}, "RightButton")
+    RightClick("Crests")
     assert(openedMenu[2].enabled == false, "9th bag currency was not disabled at 8-currency cap")
-    ns.Currency.Click(curState, { id = 3 }, {}, "RightButton")
+    RightClick("Badges")
     assert(openedMenu[2].enabled == true and openedMenu[2].get(openedMenu[2].data) == true,
         "Already tracked bag currency could not be untracked at cap")
     -- Right-clicking a currency group header does not collapse it.
-    ns.Currency.Click(curState, { group = "Season" }, {}, "RightButton")
-    assert(curState.closed["Season"] == nil, "Right-clicking a currency header collapsed it")
+    RightClick("Season")
+    assert(not openedMenu and Painted("Badges"), "Right-clicking a currency header collapsed it")
 end
 
 TestGearSwap()

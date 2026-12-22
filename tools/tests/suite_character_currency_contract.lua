@@ -198,6 +198,66 @@ local function Client(forever)
     assert(Value("Crests") == "14" and blockedWrites == 0 and filter == defaultFilter,
         "refresh or restriction changes lost known balances or changed Blizzard's protected filter")
 
+    -- Clicks on what the list painted: a header folds its category, a currency opens its menu or links itself in chat.
+    local menu, linked, shift, button = nil, nil, false, {}
+    ns.Suite.Set = function(_, key, value) module.config[key] = value end
+    ns.Suite.ContextMenu = function(owner, build, entry)
+        assert(owner == button, "the currency menu opened on another frame")
+        menu = {}
+        build(owner, { CreateButton = function(_, label, choose, data)
+            menu[#menu + 1] = { label = label, Choose = function() choose(data) end }
+        end }, entry)
+    end
+    env.IsModifiedClick = function(action) return shift and action == "CHATLINK" end
+    env.HandleModifiedItemClick = function(link) linked = link return true end
+    api.GetCurrencyLink = function(id) return "currency:" .. id end
+    local function Painted(title, label)
+        currency.Paint(module, false)
+        for _, group in ipairs(shown) do
+            if group.title == title then
+                if not label then return group end
+                for _, row in ipairs(group.rows) do if row.label == label then return row end end
+            end
+        end
+    end
+    local function Click(title, label, mouse)
+        local target = assert(Painted(title, label), (label or title) .. " is missing from the list")
+        menu, linked = nil, nil
+        currency.Click(state, target.action, button, mouse)
+    end
+    module.config.currencyView, module.config.currencyFavorites = 1, ""
+    for sort, title in ipairs({ "Season", "Currencies", "Currencies" }) do
+        module.config.currencySort = sort
+        for _, mouse in ipairs({ "LeftButton", "RightButton" }) do
+            Click(title, "Crests", mouse)
+            assert(menu and menu[1].label == "Add to favorites", "a " .. mouse .. " click on a currency did not open its menu")
+        end
+        menu[1].Choose()
+        Click("Favorites", "Crests", "RightButton")
+        assert(menu and menu[1].label == "Remove from favorites", "a favorite currency cannot be taken off the list again")
+        menu[1].Choose()
+        shift = true
+        Click(title, "Crests", "LeftButton")
+        assert(linked == "currency:1" and not menu, "a shift-click did not link the currency in chat")
+        shift = false
+        Click(title, nil, "RightButton")
+        assert(Painted(title, "Crests"), "a right click folded a currency category")
+        Click(title, nil, "LeftButton")
+        assert(Painted(title) and not Painted(title, "Crests"), "a click did not fold the currency category")
+        Click(title, nil, "LeftButton")
+        assert(Painted(title, "Crests"), "a second click did not open the currency category again")
+    end
+    state.query = currency.Query("crest")
+    Click("Currencies", "Crests", "LeftButton")
+    assert(menu, "a currency found by the search did not open its menu")
+    state.query = ""
+    local header, crests = Painted("Currencies"), Painted("Currencies", "Crests")
+    menu, noCombat = nil, false
+    currency.Click(state, crests.action, button, "LeftButton")
+    currency.Click(state, header.action, button, "LeftButton")
+    noCombat = true
+    assert(not menu and Painted("Currencies", "Crests"), "a click in combat opened a menu or folded a category")
+
     -- Reports > All currencies on a custom tab reads the open native list beside a single currency row.
     ns.Client, ns.IsSecret = ns.Host.Client, function(value) return not Public(value) end
     setfenv(assert(loadfile(root .. "/MSUF_Suite/Core/CharacterTabs.lua")), env)("MSUF_Suite", ns)
