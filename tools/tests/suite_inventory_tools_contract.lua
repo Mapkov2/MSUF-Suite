@@ -428,6 +428,29 @@ eq(stock.merchantBadge:IsShown(), true, "an open merchant resumes outside combat
 MerchantFrame.selectedTab = 2
 forever:Emit(stock, "MerchantFrame.BuyBackTabShow")
 eq(stock.merchantBadge:IsShown(), false, "buyback has no shopping preview")
+-- The vendor was on Buyback when its events were due: the list opened after the way back still closes with it.
+local function LeaveAfterBuyback(label)
+    MerchantFrame.selectedTab = 1
+    forever:Emit(stock, "MerchantFrame.MerchantTabShow")
+    stock.merchantBadge:Click()
+    eq(stockWindow:IsShown(), true, label .. ": the badge opens the list")
+    MerchantFrame:Hide()
+    forever:Emit(stock, "MERCHANT_CLOSED")
+    eq(stockWindow:IsShown(), false, label .. ": the list closes with the vendor")
+    eq(stock.merchantRows, nil, label .. ": no offer of the old vendor is kept")
+    MerchantFrame:Show()
+    MerchantFrame.selectedTab = 2
+end
+forever.combat = true
+forever:Emit(stock, "PLAYER_REGEN_DISABLED")
+forever.combat = false
+merchantReads = offersRead
+forever:Emit(stock, "PLAYER_REGEN_ENABLED")
+eq(offersRead, merchantReads, "buyback reads no merchant offer")
+LeaveAfterBuyback("a fight that ended on Buyback")
+forever.S.Set("restockPlanner", "merchantPreview", false)
+forever.S.Set("restockPlanner", "merchantPreview", true)
+LeaveAfterBuyback("the preview switched on at Buyback")
 stock:Open()
 local stockTargets
 for _, frame in ipairs(forever.frames) do

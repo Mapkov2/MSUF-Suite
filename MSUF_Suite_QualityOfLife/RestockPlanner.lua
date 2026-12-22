@@ -34,11 +34,15 @@ function M:Edit(itemID)
         end, function() M:Open() end, nil, itemID)
 end
 
-local function MerchantOpen(self)
+-- Either tab: the vendor's events are followed on Buyback too, the way back to the offers registers nothing.
+local function MerchantShown(self)
     if NS.InCombat() or self.active == false or self.config.merchantPreview == false then return false end
     local frame = MerchantFrame
     return frame and not NS.Safety.IsForbidden(frame) and frame:IsShown()
-        and S.Finite(frame.selectedTab) and frame.selectedTab == 1
+end
+
+local function MerchantOpen(self)
+    return MerchantShown(self) and S.Finite(MerchantFrame.selectedTab) and MerchantFrame.selectedTab == 1
 end
 
 local function TargetQuantities(self)
@@ -158,7 +162,7 @@ local function MerchantEvent(self, event)
     end
     if self.config.merchantPreview == false or NS.InCombat(event) then return end
     if event == "MERCHANT_SHOW" or event == "PLAYER_REGEN_ENABLED" then
-        if not MerchantOpen(self) then return end
+        if not MerchantShown(self) then return end
         for i = 1, #LIVE_EVENTS do self.context:Event(LIVE_EVENTS[i], MerchantEvent, IN_COMBAT) end
     end
     MerchantTabChanged(self)
@@ -183,7 +187,7 @@ function M:Refresh()
         else
             self.context:Event("MERCHANT_SHOW", MerchantEvent)
             self.context:Event("PLAYER_REGEN_ENABLED", MerchantEvent, IN_COMBAT)
-            if MerchantOpen(self) then MerchantEvent(self, "MERCHANT_SHOW") end
+            if MerchantShown(self) then MerchantEvent(self, "MERCHANT_SHOW") end
         end
     end
     S.ToolListWindow.Refresh(self)
