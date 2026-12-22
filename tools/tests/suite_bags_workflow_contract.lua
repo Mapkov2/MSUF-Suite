@@ -610,4 +610,36 @@ do
     assert(recent.gains[11].added == 3, "the count did not reconcile after combat")
 end
 
+-- What the player takes off is no pickup, on Retail also from the first and last profession slot.
+do
+    local retail = flavor == "Mainline"
+    local W = World({ inventoryView = 3, showRecent = true, mergeStacks = true })
+    local worn = retail and { 10, 19, 20, 30 } or { 10, 19 }
+    for _, slot in ipairs(worn) do
+        W.Define(100 + slot, { name = "Worn " .. slot, class = 4, equipLoc = "INVTYPE_HAND" })
+        W.worn[slot] = "item:" .. 100 + slot
+    end
+    W.BagChanged(0)
+    W.Settle()
+    assert(not W.professionReads, "profession slots were read while pickups are not counted")
+    W.S.Set("bags", "showRecentGains", true)
+    W.Settle()
+    local recent = W.P.InventoryIndex.Recent()
+    for index, slot in ipairs(worn) do
+        W.worn[slot] = nil
+        W.Put(0, 3 + index, 100 + slot, 1)
+        W.Fire("PLAYER_EQUIPMENT_CHANGED", slot, true)
+        W.BagChanged(0)
+        W.Settle()
+        assert(not (recent.gains and recent.gains[100 + slot]) and not recent.items[100 + slot],
+            "an item taken off slot " .. slot .. " counted as a pickup")
+    end
+    W.Put(0, 8, 100 + worn[#worn], 1)
+    W.BagChanged(0)
+    W.Settle()
+    local gain = recent.gains[100 + worn[#worn]]
+    assert(gain.added == 1 and gain.count == 2, "a second piece of the same gear was not counted as a pickup")
+    assert(W.professionReads == (retail and 1 or nil), "the profession slots were not read exactly once on Retail only")
+end
+
 print("bag workflows: title routing, bag settings, filtered transfers, archive navigation and bank lifecycle passed (" .. flavor .. ")")

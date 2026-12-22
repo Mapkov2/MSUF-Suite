@@ -1132,6 +1132,11 @@ function H.New(root, options)
     C_PlayerInfo = { CanUseItem = function() return true end }
     CanDualWield = function() return false end
     C_SpellBook = { IsSpellKnown = function(id) return W.knownSpells ~= nil and W.knownSpells[id] == true end }
+    -- Enum.InventorySlots, counted from 0: the worn slots 20 to 30.
+    C_TradeSkillUI = { GetProfessionInventorySlots = function()
+        W.professionReads = (W.professionReads or 0) + 1
+        return { 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 }
+    end }
     C_ToyBox = { GetToyInfo = function(id) return W.data[id] and W.data[id].toy and id or nil end }
     UnitName = function() return W.playerName or "Tester", nil end
     UnitFullName = function() return W.playerName or "Tester", W.realmShort or "TestRealm" end

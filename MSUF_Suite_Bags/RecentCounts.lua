@@ -13,8 +13,23 @@ function Recent.Reset()
     seeded, transferUntil = false, nil
 end
 
+-- Everything the player wears: slots 1 to 19 and, on Retail, the profession
+-- tools and accessories. The list does not change, so the first count reads it.
+local wornSlots
+local function ReadWornSlots()
+    wornSlots = {}
+    for slot = 1, 19 do wornSlots[slot] = slot end
+    if NS.Client.isForever then return end
+    local gear = C_TradeSkillUI.GetProfessionInventorySlots()
+    for i = 1, #gear do
+        -- Enum.InventorySlots counts from 0, the inventory slots from 1.
+        if S.Finite(gear[i]) and gear[i] >= 19 then wornSlots[#wornSlots + 1] = gear[i] + 1 end
+    end
+end
+
 local function Totals(out)
     for id in pairs(out) do out[id] = nil end
+    if not wornSlots then ReadWornSlots() end
     local last = NS.Client.isForever and Constants.InventoryConstants.NumBagSlots or Enum.BagIndex.ReagentBag
     for bag = 0, last do
         local count = Slots.Sync(bag)
@@ -28,8 +43,8 @@ local function Totals(out)
             end
         end
     end
-    for slot = 1, 19 do
-        local id = GetInventoryItemID("player", slot)
+    for i = 1, #wornSlots do
+        local id = GetInventoryItemID("player", wornSlots[i])
         if not S.Public(id) then return false end
         if id then out[id] = (out[id] or 0) + 1 end
     end
