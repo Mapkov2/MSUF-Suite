@@ -80,6 +80,8 @@ local mover
 local portrait, portraitRing, topRule, bottomRule
 local portraitEnabled = false
 local portraitDirty = true
+-- The largest scale at which the grid fits a fixed bar width (ApplyShell).
+local fitLimit
 local activeRoot
 -- The MicroMenu the bar took, until it hands it back.
 local takenRoot
@@ -143,6 +145,11 @@ local function OwnedScale(settings)
     return scale
 end
 
+local function FittedScale(settings)
+    local scale = OwnedScale(settings)
+    return fitLimit and math.min(scale, fitLimit) or scale
+end
+
 local function ApplyShell(root, settings, horizontal, scale)
     local barMaterial = settings.barMaterial
     local buttonCount = Field(root, "numButtons")
@@ -160,9 +167,11 @@ local function ApplyShell(root, settings, horizontal, scale)
     local rootWidth = math.max(1, ReadNumber(root, "GetWidth", 1))
     local rootScale = ReadNumber(root, "GetScale", scale)
     local shellWidth = horizontal and (settings.layoutWidth or 0) or 0
+    fitLimit = nil
     if shellWidth > 0 then
         local available = shellWidth - padding * 2 - portraitSpace
-        local fittedScale = math.min(OwnedScale(settings), math.max(.5, available / rootWidth))
+        fitLimit = math.max(.5, available / rootWidth)
+        local fittedScale = FittedScale(settings)
         if rootScale ~= fittedScale then root:SetScale(fittedScale) end
         rootScale, scale = fittedScale, fittedScale
     end
@@ -442,7 +451,7 @@ local function OnNativeScale(root)
         ScheduleReapply()
         return
     end
-    root:SetScale(OwnedScale(settings))
+    root:SetScale(FittedScale(settings))
 end
 
 local function HookRootMethod(root, method, callback)
@@ -768,6 +777,7 @@ function OwnedMicroBar.Disable(root)
     OwnedMicroBar.suspended = false
     portraitEnabled = false
     portraitDirty = true
+    fitLimit = nil
     activeRoot = nil
     takenRoot = nil
     EditMode.RefreshOwner()

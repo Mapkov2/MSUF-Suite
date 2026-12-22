@@ -186,6 +186,35 @@ end
 Check(NS.MicroMenuSkin.SetOption("layoutWidth", 272), "the owned width was refused")
 Check(math.abs(bar:GetWidth() - 272) < .01 and math.abs(menu:GetScale() - .665) < .001,
     "a wide live micro grid overflowed its shared chat width")
+-- Blizzard's own scale pass (Edit Mode's Micro Menu size) keeps that fit, a
+-- changed game rule factor and, while Blizzard overrides the menu, its scale.
+local function NativeScale(expected, label)
+    menu:UpdateScale()
+    Check(math.abs(menu:GetScale() - expected) < .001, label .. ": " .. menu:GetScale())
+end
+NativeScale(.665, "a native scale pass overflowed the shared chat width")
+local rule = C_GameRules.GetGameRuleAsFloat
+for factor, expected in pairs({ [.5] = .5, [2] = .665 }) do
+    C_GameRules.GetGameRuleAsFloat = function() return factor end
+    NativeScale(expected, "the fit hid a changed game rule factor")
+end
+C_GameRules.GetGameRuleAsFloat = rule
+menu.normalScale, menu.overrideScale = .9, .9
+NativeScale(.9, "the fit replaced Blizzard's override scale")
+menu.normalScale, menu.overrideScale = 1, nil
+settings.barMaterial = "modern"
+Check(Skin.RefreshActive() and math.abs(menu:GetScale() - .545) < .001, "the fit ignored the portrait's space")
+NativeScale(.545, "a native scale pass took the portrait's space")
+settings.orientation = "vertical"
+Check(Skin.RefreshActive(), "the vertical bar did not apply")
+NativeScale(1, "a vertical bar kept the horizontal fit")
+settings.barMaterial, settings.orientation = "theme", "horizontal"
+Check(Skin.RefreshActive() and Skin.Disable(), "the fitted bar did not disable")
+NativeScale(1, "the released menu kept the bar's scale")
+settings.layoutWidth = 0
+Check(Skin.Apply(menu, "frame-contract"), "the Micro Bar did not come back")
+NativeScale(1, "an automatic width kept the old fit")
+Check(NS.MicroMenuSkin.SetOption("layoutWidth", 272), "the owned width was refused again")
 span = 200
 Check(Owned.Relayout(menu) and bar:GetWidth() == 272 and menu:GetScale() == 1,
     "a narrower grid changed the outside width or kept stale scaling")
