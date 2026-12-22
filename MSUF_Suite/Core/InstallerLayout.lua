@@ -314,8 +314,7 @@ local function CompactHeader(view)
 end
 
 local function NexusNotices(m, view, upgrade)
-    local b, q = m.announcements, m.questProgress
-    local narrow, width = CompactHeader(view), view.width
+    local b, q, narrow, width = m.announcements, m.questProgress, CompactHeader(view), view.width
     if type(b) == "table" and (not upgrade or b.anchor == 2 and b.x == 10 and b.y == 483 and b.scale == 100) then
         b.anchor, b.x, b.y, b.scale = 1, 0, narrow and -60 or -54, narrow and 60 or 75
         if not upgrade or b.colorStyle == 1 and b.titleSize == 31 and b.showBoxArt then
@@ -330,18 +329,19 @@ local function NexusNotices(m, view, upgrade)
         or q.backgroundColor ~= "0f1318" or q.progressColor ~= "edc979" or q.scale ~= 100) then return end
     -- Setup has already applied the player's module switches at this point.
     if upgrade then q.enabled = true end
-    q.cardStyle, q.showBorder, q.showAccent, q.barHeight = 2, true, false, 2
-    q.duration, q.maxNotices, q.spacing = 3.5, narrow and 1 or 2, 5
+    local look = { cardStyle = 2, showBorder = true, showAccent = false, barHeight = 2, duration = 3.5, maxNotices = narrow and 1 or 2,
+        spacing = 5, textSize = 13, countSize = 14, questTitleSize = 11, backgroundColor = "17131e", backgroundOpacity = 86,
+        borderColor = "394557", questTitleColor = "f6d66b", progressColor = "8bb8df", completeColor = "83d896", barTrackColor = "292932" }
+    -- An upgrade changes only what still has its default: every other value is the player's.
+    for key, value in pairs(look) do
+        if not upgrade or q[key] == nil or q[key] == Suite.SuiteCatalog.questProgress.rules[key].default then q[key] = value end
+    end
     q.width, q.y = narrow and math.max(220, math.min(320, math.floor(width / 2 - 222))) or 398, narrow and -40 or -146
     q.x = narrow and math.floor((q.width - width) / 2 + 12) or 0
     local reminders = m.buffReminders
     -- Keep this space even when setup turns the icons off. They can come back independently.
     if narrow and type(reminders) == "table" and reminders.point == 3 and reminders.y == -36
         and type(reminders.size) == "number" then q.y = reminders.y - reminders.size - 6 end
-    q.textSize, q.countSize, q.questTitleSize = 13, 14, 11
-    q.backgroundColor, q.backgroundOpacity, q.borderColor = "17131e", 86, "394557"
-    q.questTitleColor, q.progressColor, q.completeColor = "f6d66b", "8bb8df", "83d896"
-    q.barTrackColor = "292932"
 end
 
 -- Before the outside-raid option, this preset kept the whole tracker off.

@@ -219,6 +219,17 @@ for _, forever in ipairs({ false, true }) do
     Suite.Suite.Migrate(customColors)
     assert(variant.nameplates.enemyCastSize == 17 and variant.nameplates.neutralCasterColor == "ffaaff")
     assert(variant.questProgress.progressColor == "aaaaaa")
+    local customNotices, notices = Legacy()
+    notices.questProgress.duration, notices.questProgress.spacing = 10, 16
+    notices.questProgress.maxNotices, notices.questProgress.textSize = 4, 21
+    Suite.Suite.Migrate(customNotices)
+    assert(notices.questProgress.duration == 10 and notices.questProgress.spacing == 16
+        and notices.questProgress.maxNotices == 4 and notices.questProgress.textSize == 21,
+        "Nexus upgrade overwrote customized quest notice fields")
+    assert(notices.questProgress.cardStyle == 2 and notices.questProgress.borderColor == "394557",
+        "Nexus upgrade skipped untouched quest notice fields")
+    Suite.Suite.Migrate(customNotices)
+    assert(notices.questProgress.duration == 10 and notices.questProgress.textSize == 21)
     local other, untouched = Legacy()
     untouched.xpBar.customFill = "776688"
     Suite.Suite.Migrate(other)
