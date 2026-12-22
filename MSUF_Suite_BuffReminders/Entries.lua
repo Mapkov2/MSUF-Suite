@@ -451,11 +451,9 @@ local function ForeverFood(itemID)
     local name, spellID = C_Item.GetItemSpell(itemID)
     if not Public(name) or not Public(spellID) then return nil end
     if spellID == R.NUTRITIOUS_FOOD or spellID == R.NUTRITIOUS_DRINK then return true end
-    if name then
-        return R.NutritiousName(name)
-    elseif C_Item.IsItemDataCachedByID(itemID) then
-        return false
-    elseif not pendingFoodItems[itemID] then
+    if name then return R.NutritiousName(name) end
+    if C_Item.IsItemDataCachedByID(itemID) then return false end
+    if not pendingFoodItems[itemID] then
         pendingFoodItems[itemID] = true
         C_Item.RequestLoadItemDataByID(itemID)
     end
@@ -504,23 +502,23 @@ function R.BagsChanged()
     bagRevision, bagsReported = bagRevision + 1, true
 end
 
-local function RefreshFoodStock(self)
-    if not self.config.foreverWellFed then return end
-    if self.listen.suspended then
-        self.stock.pending = true
-        return
-    end
+local function RefreshPending(self)
+    if not self.stock.pending or self.listen.suspended then return end
     self:Compile()
     self:Update("visual")
 end
 
-function R.FoodItemLoaded(self, itemID, success)
-    if not Public(itemID) or type(itemID) ~= "number" or not pendingFoodItems[itemID] then return end
-    pendingFoodItems[itemID] = nil
+function R.ItemDataLoaded(self, itemID, success)
+    if not Public(itemID) or type(itemID) ~= "number" then return end
+    local food = pendingFoodItems[itemID]
+    if food then pendingFoodItems[itemID] = nil end
+    if self.stock.pendingPotion == itemID then
+        self.stock.pendingPotion = nil
+    elseif not food or not self.config.foreverWellFed then return end
     if not Public(success) or success ~= true then return end
-    bagRevision = bagRevision + 1
+    if food then bagRevision = bagRevision + 1 end
     -- The native loader can report while a bag compile is still running.
-    self.context:Coalesce(0, RefreshFoodStock):Request()
+    self.context:Coalesce(0, RefreshPending):Request()
 end
 
 -- The food in the bags with the highest item ID, and whether every item the
@@ -668,8 +666,8 @@ local function AddStocked(self, c, mainID, offID)
 end
 
 -- The potion the player wants on the maps they picked. The item's own use
--- spell is the aura it gives, asked from the game; an item whose data has
--- not arrived yet is requested and found by a later compile.
+-- spell is the aura it gives, asked from the game: an item without one is
+-- no reminder, one whose data has not arrived yet is found by a later compile.
 local potionMaps = { text = false, maps = {} }
 
 function R.OnPotionMap(self)
@@ -688,22 +686,24 @@ function R.OnPotionMap(self)
     return Public(map) and potionMaps.maps[map] == true
 end
 
-local function PotionAura(itemID)
-    local _, spellID = C_Item.GetItemSpell(itemID)
-    if Public(spellID) and type(spellID) == "number" then return spellID end
-    C_Item.RequestLoadItemDataByID(itemID)
-    undecided = true
-end
-
 -- stock.potion remembers whether the potion was in the bags, so a bag update
 -- that empties or refills the stack compiles again (R.StockChanged).
 local function AddMapPotion(self, c)
     local stock = self.stock
     stock.onPotionMap = R.OnPotionMap(self)
+    local pending = stock.pendingPotion
+    stock.pendingPotion = nil
     if not stock.onPotionMap then return end
     local itemID = ID(c.mapPotionItem)
-    local aura = itemID and PotionAura(itemID)
-    if not aura then return end
+    if not itemID then return end
+    local _, aura = C_Item.GetItemSpell(itemID)
+    if not Public(aura) or type(aura) ~= "number" then
+        if not C_Item.IsItemDataCachedByID(itemID) then
+            undecided, stock.pendingPotion = true, itemID
+            if pending ~= itemID then C_Item.RequestLoadItemDataByID(itemID) end
+        end
+        return
+    end
     local count = ItemCount(itemID)
     if count then stock.potion = count > 0 end
     if count and (count > 0 or c.restockNotice == true) then

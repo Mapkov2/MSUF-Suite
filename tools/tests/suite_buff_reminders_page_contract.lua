@@ -404,10 +404,28 @@ Check(preview.fields:BoxFor("y"), "Reveal of y shows no field for it")
 -- The preview toolbar knows what shows at build (the view switch and the Class menu) and wraps in a narrow column:
 -- no control leaves the row, no caption is clipped.
 do
-    local draw = P.S.BuffRemindersDrawPreview
-    P.S.BuffRemindersDrawPreview = function() return 40, 40, 0 end
+    local draw, builds = P.S.BuffRemindersDrawPreview, 0
+    P.S.BuffRemindersDrawPreview = function(_, _, dirty)
+        if dirty then builds = builds + 1 end
+        return 40, 40, 0
+    end
     preview.dirty = true
     preview:Refresh()
+    -- Only loaded item data can change the sample: a failed load asked for again would answer forever.
+    local onEvent = preview.viewport:GetScript("OnEvent")
+    builds = 0
+    local saved, stock = preview.stage.buffReminderPreview, { pendingPotion = 2589 }
+    preview.stage.buffReminderPreview = { stock = stock, view = { buttons = {} } }
+    onEvent(preview.viewport, "ITEM_DATA_LOAD_RESULT", 124640, false)
+    Check(stock.pendingPotion == 2589, "an unrelated reply cancelled the preview request")
+    onEvent(preview.viewport, "ITEM_DATA_LOAD_RESULT", 2589, false)
+    Check(builds == 0 and not stock.pendingPotion, "a failed item load rebuilt the sample or blocked its next request")
+    stock.pendingPotion = 2589
+    onEvent(preview.viewport, "ITEM_DATA_LOAD_RESULT", 2589, true)
+    Check(not stock.pendingPotion, "the preview kept waiting for a loaded potion")
+    preview.stage.buffReminderPreview = saved
+    onEvent(preview.viewport, "BAG_UPDATE_DELAYED")
+    Check(builds == 2, "loaded item data or a bag update did not rebuild the sample")
     Check(not preview.status:GetText():find("No reminders are configured", 1, true), "F-1 empty sample is not configuration")
     P.S.BuffRemindersDrawPreview = draw
 end

@@ -43,9 +43,11 @@ R.STATE = {
     -- flask, rune, oil and food picked (false for none), whether the map
     -- potion or sleeping bag was in the bags, the last food picked, whether
     -- the player stood on a potion map and whether item or spell data the
-    -- compile asked for had not arrived yet (pending). Forever also keeps
-    -- its selected item picks and the current Sacrifice or summon action.
-    stock = { "flask", "rune", "oil", "food", "potion", "sleepingBag", "lastFood", "onPotionMap", "pending", "forever", "sacrifice" },
+    -- compile asked for had not arrived yet (pending). Each owner waits for
+    -- at most one map potion item ID (pendingPotion). Forever also keeps its
+    -- selected item picks and the current Sacrifice or summon action.
+    stock = { "flask", "rune", "oil", "food", "potion", "sleepingBag", "lastFood", "onPotionMap",
+        "pendingPotion", "pending", "forever", "sacrifice" },
     -- The group (Group). settings: the group options of the last roster
     -- read; buffers: the two roster buffers; units and unitList: the member
     -- set and the member events' unit filter ("player" first); classes: the

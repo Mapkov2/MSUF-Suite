@@ -174,6 +174,7 @@ local currentMap = 100
 C_Map = { GetBestMapForUnit = function(unit) assert(unit == "player"); return currentMap end }
 local loadRequests = {}
 C_Item.RequestLoadItemDataByID = function(id) loadRequests[#loadRequests + 1] = id end
+C_Item.IsItemDataCachedByID = function(id) return itemData[id] ~= nil end
 do
     local potion = tonumber(config.mapPotionItem)
     eq(potion, 124640, "the map potion no longer suggests Inky Black Potion")
@@ -181,6 +182,14 @@ do
     currentMap = 300
     eq(Find(R.BuildEntries(owner), potion), nil, "a potion without item data became a reminder")
     eq(loadRequests[#loadRequests], potion, "the potion's item data was not requested")
+    R.BuildEntries(owner)
+    assert(#loadRequests == 1 and owner.stock.pending, "a second compile asked again for data that was on its way")
+    -- An item without a use spell is decided: nothing to load, nothing owed to combat end.
+    local cloth = 2589
+    itemData[cloth], owner.config.mapPotionItem = { class = 7 }, tostring(cloth)
+    eq(Find(R.BuildEntries(owner), cloth), nil, "an item without a use spell became a reminder")
+    assert(#loadRequests == 1 and not owner.stock.pending, "an item without a use spell stayed undecided")
+    itemData[cloth], owner.config.mapPotionItem = nil, config.mapPotionItem
     itemData[potion] = { class = 0, subclass = 1, spell = 185394 }
     currentMap = 100
     eq(Find(R.BuildEntries(owner), potion), nil, "the potion showed off its maps")

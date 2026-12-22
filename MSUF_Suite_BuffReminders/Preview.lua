@@ -83,6 +83,7 @@ function S.BuffRemindersDrawPreview(stage, config, dirty, open, classSample, fit
     local state = State(stage)
     state.config = config
     if state.menuPreview.activeClass ~= classSample then
+        state.stock.pendingPotion = nil
         state.menuPreview.activeClass, dirty = classSample, true
     end
     local changed = SelectionChanged(state, config)
@@ -130,5 +131,7 @@ end
 
 function S.BuffRemindersReleasePreview(stage)
     local state = stage.buffReminderPreview
-    if state then R.StopReminderAlerts(state) end
+    if not state then return end
+    state.stock.pendingPotion = nil
+    R.StopReminderAlerts(state)
 end

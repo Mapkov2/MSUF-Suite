@@ -165,6 +165,43 @@ for key, value in pairs(config) do assert(snapshot[key] == value, "class sample 
 S.BuffRemindersDrawPreview(stage, config, false, Open)
 assert(#state.list.entries == 0 and not state.view.buttons[1].shown, "returning to character kept class samples")
 assert(secureWrites == writes and sounds == 0, "class preview used runtime actions or sounds")
+-- The active reminder and the character preview can wait for the same potion independently.
+do
+    local oldMap, oldSpell = C_Map, C_Item.GetItemSpell
+    local load, cached = C_Item.RequestLoadItemDataByID, C_Item.IsItemDataCachedByID
+    local map, potion, requests, loaded = 300, 124640, {}, {}
+    C_Map = { GetBestMapForUnit = function() return map end }
+    C_Item.GetItemSpell = function() end
+    C_Item.IsItemDataCachedByID = function(id) return loaded[id] == true end
+    C_Item.RequestLoadItemDataByID = function(id) requests[#requests + 1] = id end
+    config.mapPotion, config.mapPotionMaps, config.mapPotionItem = true, "300", tostring(potion)
+    config.foreverWellFed = false
+    module:Refresh()
+    module:Refresh()
+    assert(#requests == 1 and requests[1] == potion, "live compiles did not share one potion request")
+    S.BuffRemindersDrawPreview(stage, config, true, Open)
+    S.BuffRemindersDrawPreview(stage, config, true, Open)
+    assert(#requests == 2, "the preview did not own exactly one request")
+    S.BuffRemindersReleasePreview(stage)
+    module:Refresh()
+    assert(#requests == 2, "closing the preview lost the live request")
+    S.BuffRemindersDrawPreview(stage, config, true, Open)
+    assert(#requests == 3, "a closed preview still waited for a reply")
+    S.BuffRemindersDrawPreview(stage, config, false, Open, classSample)
+    assert(not state.stock.pendingPotion, "a class sample kept waiting for a character potion")
+    loaded[potion] = true
+    module:Refresh()
+    assert(not module.stock.pending and not module.stock.pendingPotion and #requests == 3,
+        "a cached item without a use effect kept its request")
+    loaded[potion] = nil
+    module:Refresh()
+    assert(#requests == 4, "returning to an abandoned potion did not request its data")
+    config.mapPotion = false
+    module:Refresh()
+    assert(not module.stock.pendingPotion, "turning off the map potion kept the request")
+    C_Map, C_Item.GetItemSpell = oldMap, oldSpell
+    C_Item.RequestLoadItemDataByID, C_Item.IsItemDataCachedByID = load, cached
+end
 -- The Shadow Protection switch changes a Forever Priest's selection at once; a size change still builds nothing.
 local priest = { [1243] = true, [14752] = true, [10958] = true }
 C_SpellBook.IsSpellKnown = function(id) return priest[id] == true end

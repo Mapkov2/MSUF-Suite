@@ -291,7 +291,17 @@ function Pane.New(shell, parent)
         for _, event in ipairs(EVENTS) do viewport:RegisterEvent(event) end
         Refresh(view)
     end
-    BindPreviewEvents(viewport, stage, Activate, function() view.dirty = true Refresh(view) end)
+    BindPreviewEvents(viewport, stage, Activate, function(_, event, itemID, success)
+        if event == "ITEM_DATA_LOAD_RESULT" then
+            if not P.Suite.Public(itemID) then return end
+            local state = stage.buffReminderPreview
+            if state and state.stock.pendingPotion == itemID then state.stock.pendingPotion = nil end
+            -- A failed load must not rebuild the sample and request the item again.
+            if not P.Suite.Public(success) or success ~= true then return end
+        end
+        view.dirty = true
+        Refresh(view)
+    end)
     frame:SetScript("OnSizeChanged", function()
         local width = Width(view)
         view.top = width < 540 and INSET + view.zoomBar:Layout(width) + 6 or INSET

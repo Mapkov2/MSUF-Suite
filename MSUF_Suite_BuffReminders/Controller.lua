@@ -685,7 +685,7 @@ OnEvent = function(self, event, unit, updateInfo)
         return
     end
     if NS.IsCombatLocked() then return end
-    if event == "ITEM_DATA_LOAD_RESULT" then return R.FoodItemLoaded(self, unit, updateInfo) end
+    if event == "ITEM_DATA_LOAD_RESULT" then return R.ItemDataLoaded(self, unit, updateInfo) end
     if event == "PET_BAR_UPDATE" or event == "PET_UI_UPDATE" or event == "UNIT_PET" then
         if event ~= "UNIT_PET" or Public(unit) and unit == "player" then return R.PetChanged(self, event ~= "UNIT_PET") end
         return
