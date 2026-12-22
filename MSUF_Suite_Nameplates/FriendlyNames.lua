@@ -100,8 +100,8 @@ function Names.Filter(uf, prefix)
 end
 
 -- Blizzard's names-only friendly player (UpdateShowOnlyName: the CVar nameplateShowOnlyNameForFriendlyPlayerUnits)
--- shows its name and nothing else, so the skin styles that name alone: no bar, castbar, threat, status, level,
--- aura or extension work. plain[uf]: the plate carries no skin but its name (a whole RestorePlate, then this paint).
+-- shows its name and nothing else, so the skin styles that name and applies the rules set for the whole plate (Extensions): no bar,
+-- castbar, threat, status, level or aura work. plain[uf]: the plate carries no other skin (a whole RestorePlate, then this paint).
 local plain = setmetatable({}, { __mode = "k" })
 Names.plain = plain
 
@@ -113,8 +113,7 @@ function Names.PaintPlain(uf)
         return false
     end
     if not plain[uf] then restorePlate(uf, true) end
-    local scope, text = private.PlateScope(uf), private.Text
-    local config, prefix = Kinds.Views[scope], Kinds.Side[scope]
+    local scope, prefix, text, config = "friendly", "friendly", private.Text, Kinds.Views.friendly -- only friendly players come here
     Names.Filter(uf, prefix)
     local styled = config.look ~= private.Mode.LOOK_BLIZZARD and config[prefix] == true
     if styled or text.sharedBy[scope] and config[prefix] then
@@ -123,12 +122,12 @@ function Names.PaintPlain(uf)
     else
         text.Restore(uf.name)
     end
-    local hover, names = private.Mouseover, private.NameText
-    if hover.textInUse or names.inUse then
-        local bars = uf.HealthBarsContainer
-        local health = bars and bars.healthBar
+    local hover, names, extensions = private.Mouseover, private.NameText, private.Extensions
+    if hover.textInUse or names.inUse or extensions.names then
+        local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
         if hover.textInUse then hover.Apply(uf, health, prefix, styled) end
         if names.inUse then names.Apply(uf, prefix, health and M.units[health], "friendlyPlayer") end
+        if extensions.names then extensions.Apply(uf, health, nil, prefix, health and M.units[health], styled, "friendlyName") end
     end
     if private.Status.Paint then private.Status.Raid(uf, prefix) end -- Blizzard keeps the raid marker; its switch and size stay
     private.Layout.Apply(uf, prefix, scope) -- the name keeps its place; free unless the plate's layout settings are changed
@@ -141,6 +140,7 @@ function Names.RestorePlain(uf, keepUnit, recycled)
         private.UnitKinds[uf] = nil
         if M.extras then private.EasyFeatures.Restore(uf, true) end
     end
+    if private.Extensions.names then private.Extensions.Restore(uf, true) end
     if private.Status.Restore then private.Status.Restore(uf) end
     private.Layout.Restore(uf, recycled)
     if keepUnit then private.NameText.Suspend(uf) else private.NameText.Release(uf) end

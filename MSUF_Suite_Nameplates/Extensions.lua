@@ -1,7 +1,7 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 local X, L, T, E = NS.NameplateExtensions, P.ExtensionLayout, P.ExtensionText, P.ExtensionEffects
-local Side, Markers = NS.NameplateKinds.Side, P.UnitMarkers
+local Side, Skinned, Markers = NS.NameplateKinds.Side, NS.NameplateKinds.Skinned, P.UnitMarkers
 local Extensions = { inUse = false }
 P.Extensions = Extensions
 local M, plan, context, hasFocus, targetState, focusState, hideEnemies, opacityCombat
@@ -292,16 +292,17 @@ local function PresentIfLive(state)
     if state and state.unit and not restores[state] and Safe(state.uf) then Presentation(state) end
 end
 
+-- Every plan has its own entries, so a new plan, plate type or display starts the texts, anchors and click area over.
 local function SetInteraction(state)
     local entry = plan.interaction[state.scope]
     if entry ~= state.interaction then
-        state.interaction = entry
-        state.hitPlan = nil
+        state.interaction, state.hitPlan, state.layoutPlan = entry, nil, nil
+        state.plate = (not entry.nativeClicks or state.hitOriginal) and C_NamePlate.GetNamePlateForUnit(state.unit) -- none: click area untouched
         T.Invalidate(state)
     end
 end
 
-function Extensions.Apply(uf, health, cast, prefix, unit, styled)
+function Extensions.Apply(uf, health, cast, prefix, unit, styled, kind)
     if not M.active or not plan or not plan.enabled or not styled or not PublicUnit(unit)
         or plan.questTextOnly and not P.FriendlyNames.KeepsQuestText(uf) then
         Extensions.Restore(uf)
@@ -315,15 +316,14 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled)
     end
     if not state then state = { uf = uf, health = health, owner = M } states[uf] = state end
     local mutable = L.Mutable(state, uf)
-    if state.unit == nil then state.plate, state.unit = C_NamePlate.GetNamePlateForUnit(unit), unit end
-    if state.plan ~= plan or state.prefix ~= prefix then T.Invalidate(state) state.layoutPlan = nil end
+    state.unit = unit
     local previousCast = state.cast
     state.health, state.cast, state.prefix, state.plan = health, Safe(cast) and cast or nil, prefix, plan
     P.Layout.Observe(uf)
     if state.interruptExpired or state.interruptVisual and state.interruptVisual.active and not state.interruptUntil then
         E.EndInterrupt(state) state.interruptExpired = nil
     end
-    state.kind = plan.promotes and X.PlateKind(uf, unit, P.UnitKinds[uf]) or P.UnitKinds[uf] or X.UnitKind(uf, unit)
+    state.kind = kind or plan.promotes and X.PlateKind(uf, unit, P.UnitKinds[uf]) or P.UnitKinds[uf] or X.UnitKind(uf, unit)
     state.scope = X.OpacityScope(state.kind) or prefix
     ObserveCast(state, state.cast ~= previousCast)
     state.focus = plan[state.scope].focusScale ~= 1 and Same(unit, "focus") or false
@@ -369,7 +369,7 @@ local function UpdateKind(uf, unit)
     if not state or restores[state] or state.unit ~= unit then return end
     local kind = X.PlateKind(uf, unit, P.UnitKinds[uf])
     if kind == state.kind then return end
-    state.kind, state.scope, state.layoutPlan = kind, X.OpacityScope(kind) or state.prefix, nil
+    state.kind, state.scope = kind, X.OpacityScope(kind) or state.prefix
     ObserveCast(state)
     SetInteraction(state)
     if state == targetState then SeedRange(state) end
@@ -755,7 +755,7 @@ function Extensions.Configure(module)
     local hadInterrupt = plan and plan.enabled and plan.interrupt
     plan = X.Plan(module.config)
     if Markers then Markers.Extend(plan, module.config) end
-    plan.enabled = plan.enabled and NS.NameplateKinds.Skinned.any
+    plan.enabled = plan.enabled and Skinned.any
     if plan.enabled and plan.range then
         for _, scope in pairs(plan.interaction) do
             if scope.range and scope.rangeSpell > 0 then
@@ -776,19 +776,19 @@ function Extensions.Configure(module)
             end
         end
     end
-    Extensions.inUse = plan.enabled or next(restores) ~= nil
-    Extensions.usesRange = plan.enabled and plan.range
-    Extensions.usesCasts, Extensions.objectives = NeedsCasts(), plan.markers and plan.markers.objectives
+    Extensions.inUse, Extensions.names = plan.enabled or next(restores) ~= nil, plan.enabled and plan.names and Skinned.friendly
+    Extensions.usesRange, Extensions.objectives = plan.enabled and plan.range, plan.markers and plan.markers.objectives
+    Extensions.usesCasts, Extensions.nameCasts = NeedsCasts(), Extensions.names and plan.nameCasts
     if not hooked and (P.IsSkinSuppressed or plan.enabled and (plan.contextEnabled or plan.enemyLoad or plan.clickbox))
         and type(NamePlateUnitFrameMixin.UpdateHitTestArea) == "function" then
         hooked = true
         P.HookPlates("UpdateHitTestArea", NativeHitTest)
     end
     Subscriptions()
-    if not plan.enabled then
-        for uf in pairs(states) do Extensions.Restore(uf) end
-        Extensions.inUse = next(restores) ~= nil
+    for uf, state in pairs(states) do
+        if not plan.enabled or state.kind == "friendlyName" and not Extensions.names then Extensions.Restore(uf) end
     end
+    if not plan.enabled then Extensions.inUse = next(restores) ~= nil end
     if not plan.range then targetState = nil end
     if not plan.focusScaled then focusState = nil end
     RangeSubscription()
@@ -796,7 +796,7 @@ end
 
 function Extensions.Disable()
     if not M then return end
-    plan.enabled, plan.range = false, false
+    plan.enabled, plan.range, Extensions.names, Extensions.nameCasts = false, false, nil, nil
     Extensions.usesRange, Extensions.usesCasts, Extensions.unitEvents, Extensions.objectives = nil, nil, nil, nil
     Subscriptions()
     for uf in pairs(states) do Extensions.Restore(uf) end

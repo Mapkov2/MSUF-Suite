@@ -20,8 +20,9 @@ local CAST_UPDATES = { "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_UPDATE"
 -- Cast-dependent presentation needs the edges. Timing and readiness also need updates.
 local CAST_GROUPS = { CAST_EVENTS, CAST_UPDATES }
 
-local plain
-function CastTime.Bind(module) M, plain = module, private.FriendlyNames.plain end
+local silent -- the plates whose casts nothing follows (SyncEvents)
+local NO_PLATES = {}
+function CastTime.Bind(module) M, silent = module, private.FriendlyNames.plain end
 
 local Safe = private.CanAccess
 
@@ -221,7 +222,7 @@ end
 function CastTime.OnChanged(module, event, unit, ...)
     if not module.active or IsSecret(unit) or type(unit) ~= "string" then return end
     local uf = module.activeUnits[unit]
-    if plain[uf] then return end -- a names-only player's castbar stays Blizzard's (FriendlyNames.PaintPlain)
+    if silent[uf] then return end
     if module.castTimeEvents or module.kickEvents then
         if not Safe(uf) then return end
         local cast = uf.CastBarsContainer and uf.CastBarsContainer.castBar
@@ -236,6 +237,8 @@ end
 
 function CastTime.SyncEvents(module)
     if not module.active then return end
+    -- A names-only player's castbar stays Blizzard's (FriendlyNames.PaintPlain): its casts matter only to a rule that follows them.
+    silent = private.Extensions.nameCasts and NO_PLATES or private.FriendlyNames.plain
     local c = module.config
     local kick = private.KickReady.castEvents and Kinds.Skinned.hostile and c.enemy and c.enemyCastEnabled ~= HIDE
     local time = false
