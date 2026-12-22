@@ -21,6 +21,21 @@ function UI.Text(owner, title, value, limit, save, valid)
         end })
 end
 
+-- Names a row whose item the client has loaded since; true when one changed.
+local function NameRows(rows)
+    local changed = false
+    for i = 1, #rows do
+        local row = rows[i]
+        local name = S.InventoryData.Name(row.itemID)
+        if row.label ~= name then
+            row.label, row.search, changed = name, name .. " " .. row.itemID, true
+        end
+    end
+    return changed
+end
+
+local function ByLabel(a, b) return a.label < b.label end
+
 -- pick(owner, id) returns false and the reason when it refuses the item.
 function UI.PickItem(owner, pick, back, valid)
     local items = S.InventoryData.Bags()
@@ -29,13 +44,16 @@ function UI.PickItem(owner, pick, back, valid)
         local item = items[i]
         if not seen[item.itemID] then
             seen[item.itemID] = true
-            rows[#rows + 1] = { key = item.itemID, itemID = item.itemID, label = item.name, icon = item.icon,
-                search = item.name .. " " .. item.itemID, detail = S.Text("Choose this item to add it to your list.") }
+            rows[#rows + 1] = { key = item.itemID, itemID = item.itemID, icon = item.icon,
+                detail = S.Text("Choose this item to add it to your list.") }
         end
     end
-    table.sort(rows, function(a, b) return a.label < b.label end)
     S.ToolListWindow.Open(owner, { title = "Choose an item", help = "Search your bags by name. You can also enter an item link or ID.",
-        empty = "No items found in your bags. Enter an item link or ID to add an item.", rows = function() return rows end, valid = valid,
+        empty = "No items found in your bags. Enter an item link or ID to add an item.", valid = valid,
+        rows = function()
+            if NameRows(rows) then table.sort(rows, ByLabel) end
+            return rows
+        end,
         actions = {
             { label = "Choose item", enabled = function(_, row) return row ~= nil end,
                 run = function(self, row, window)

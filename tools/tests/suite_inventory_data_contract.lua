@@ -48,6 +48,26 @@ due()
 eq(list.items[1].label:find("Moon Cloth", 1, true) ~= nil, true, "the open list kept the placeholder")
 eq(requested[555], 1, "arrived item asked for again")
 
+-- The open item picker names and sorts a row once its item data arrives, without a new bag scan.
+cached[600], cached[601] = "Runecloth", "Silk"
+E:Item(0, 1, 600, 1); E:Item(0, 2, 602, 1); E:Item(0, 3, 601, 1)
+UI.PickItem(restock)
+list = OpenList(restock)
+eq(list.items[1].label, "Item 602", "uncached bag item shows its number")
+list.buttons[2]:Click()
+local scans = E.calls.scan
+cached[602] = "Zephyr Ore"
+for _, frame in ipairs(E.frames) do if frame.events.GET_ITEM_INFO_RECEIVED then listener = frame end end
+listener.scripts.OnEvent(listener, "GET_ITEM_INFO_RECEIVED", 602, true)
+due()
+eq(list.items[3].label, "Zephyr Ore", "the open picker kept the placeholder or its place")
+eq(list:Selected().itemID, 600, "the arriving name moved the selection")
+list.search:SetText("zephyr")
+eq(#list.filtered, 1, "the picker cannot find an item by its new name")
+eq(E.calls.scan, scans, "a keystroke scanned the bags")
+list.search:SetText("")
+E.bags = {}
+
 -- A full list refuses a new item with its own message and stays open.
 local lines = {}
 for i = 1, 200 do lines[i] = i .. "=1" end
