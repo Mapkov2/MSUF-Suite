@@ -162,9 +162,10 @@ function IO.RememberNameplateCVars(profile, imported)
     profile = profile or Suite.DB
     if not profile then return end
     local values = CleanNameplateCVars(profile.nameplateCVars) or {}
-    for key, value in pairs(CleanNameplateCVars(imported) or {}) do values[key] = value end
+    if imported then for key, value in pairs(CleanNameplateCVars(imported) or {}) do values[key] = value end end
     local live = IO.CaptureNameplateCVars()
-    profile.nameplateCVars = MergeNameplateSnapshot(values, live)
+    -- A profile this session has not applied yet (login, combat reload, staged factory reset) keeps its stored values.
+    if imported or profile ~= Suite.unappliedProfile then profile.nameplateCVars = MergeNameplateSnapshot(values, live) end
     return live
 end
 
@@ -323,23 +324,22 @@ function IO.StartNameplateProfile(transition)
         nameplateSaveFrame:RegisterEvent("PLAYER_LOGOUT")
         nameplateSaveFrame:SetScript("OnEvent", function(_, event)
             if event == "PLAYER_LOGOUT" then
-                -- A combat reload or a staged factory reset has not applied its stored baseline yet.
-                if IO.unappliedProfile ~= Suite.DB then IO.RememberNameplateCVars() end
-            elseif IO.unappliedProfile then
+                IO.RememberNameplateCVars()
+            else
                 local ran, ok, reason = Suite.Dispatch(Suite.Finish, IO.StartNameplateProfile, event)
                 if not ran or not ok then Suite.Dispatch(Suite.Print, reason or "Nameplate settings could not be applied") end
             end
         end)
     end
     if Suite.InCombat(transition) or Suite.IsCombatLocked() then
-        IO.unappliedProfile = profile
+        Suite.unappliedProfile = profile
         nameplateSaveFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
         return true
     end
+    Suite.unappliedProfile = nil -- applied or refused below, the values on screen are this profile's from here on
+    nameplateSaveFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
     local ok, reason = IO.ActivateNameplateProfile(profile, nil, transition)
     if not ok then return false, reason end
-    IO.unappliedProfile = nil
-    nameplateSaveFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
     IO.RememberNameplateCVars(profile)
     return true
 end

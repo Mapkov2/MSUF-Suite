@@ -108,11 +108,11 @@ MSUF_GlobalDB = { profiles = { Raid = { player = "untouched" } } }
 locked = true
 Check(not DB.StageFactoryReset() and MSUFSuiteDB == oldRoot and MSUFSuiteSkinDB == oldSkin,
     "factory reset refuses combat without changing saved variables")
-Check(Suite.ProfileIO.unappliedProfile == nil, "combat marked a profile as pending reset")
+Check(Suite.unappliedProfile == nil, "combat marked a profile as pending reset")
 locked = false
 Check(DB.StageFactoryReset() and Suite.RootDB == MSUFSuiteDB and Suite.RootDB ~= oldRoot,
     "factory reset replaces all Suite profiles")
-Check(Suite.ProfileIO.unappliedProfile == Suite.DB, "logout could overwrite the staged factory profile")
+Check(Suite.unappliedProfile == Suite.DB, "logout could overwrite the staged factory profile")
 Check(Suite.RootDB.activeProfile == "Default" and Suite.RootDB.profiles.Raid == nil
     and Suite.RootDB.profiles.Default.suite.modules.chat == nil and Suite.RootDB.pendingSkinFactoryReset == true,
     "factory reset stages a fresh Suite profile")

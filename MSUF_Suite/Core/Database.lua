@@ -268,6 +268,8 @@ function Database.Initialize(stored, legacy)
     if not root then return false, reason end
     Suite.RootDB = root
     Suite.DB = root.profiles[root.activeProfile]
+    -- The profile of the character played last: the Blizzard nameplate values this login finds are not its own.
+    Suite.unappliedProfile = Suite.DB
     if Storage then
         Storage.Pin(Suite.DB)
         for name, value in pairs(root.profiles) do
@@ -310,7 +312,7 @@ function Database.StageFactoryReset()
     Suite.DB = root.profiles[root.activeProfile]
     if Storage then Storage.Pin(Suite.DB) end
     -- The next load applies its Blizzard nameplate values: this session's logout must not save the live ones over them.
-    Suite.ProfileIO.unappliedProfile = Suite.DB
+    Suite.unappliedProfile = Suite.DB
     return true
 end
 
@@ -420,6 +422,7 @@ function Database.Activate(name, forceNative)
         if not RestoreProfile(attempt) then return false, "Profile switch failed; restore the previous profiles manually" end
         return false, reason or "Profile switch failed"
     end
+    Suite.unappliedProfile = nil
     if attempt.profileIO then Suite.Dispatch(attempt.profileIO.RememberNameplateCVars) end
     Suite.Dispatch(Suite.OnProfileChanged, name)
     -- A rename keeps the profile table: its open edits still belong to the sync members.
