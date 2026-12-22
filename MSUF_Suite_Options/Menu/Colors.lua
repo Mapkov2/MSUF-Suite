@@ -92,12 +92,11 @@ function P.SkinColorTarget(skin, row, colorKey)
         target.captureState = function()
             local theme, micro = profile.theme, profile.icons and profile.icons.microMenu
             -- A named Micro Menu preset displays its own palette over the
-            -- profile's Custom colors. Cancel must preserve both layers.
-            local original, priorBar
-            if skin.MicroColorSources and skin.MicroColorSources[colorKey] then
-                original = { unpack(theme.colors[colorKey]) }
-                priorBar = skin.Theme.MicroPresetBeforeClassColor()
-            end
+            -- profile's Custom colors; DetachLook can also clear a waiting style.
+            local original = skin.MicroColorSources and skin.MicroColorSources[colorKey]
+                and { unpack(theme.colors[colorKey]) } or nil
+            local priorBar = skin.Theme.MicroPresetBeforeClassColor
+                and skin.Theme.MicroPresetBeforeClassColor() or nil
             return { color = { Get() }, original = original, priorBar = priorBar,
                 preset = theme.preset, look = theme.look, micro = micro and micro.preset,
                 classColor = theme.classColors and theme.classColors[colorKey] == true or false,

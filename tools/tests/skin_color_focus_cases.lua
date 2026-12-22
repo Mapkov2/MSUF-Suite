@@ -479,6 +479,18 @@ do
     assert(theme.SetClassColor(key, false))
     assert(bar.preset == "modern", "cancel discarded the preset underneath the class override")
     Verify(key, old, "named preset after cancel")
+    -- Cancelling an unrelated color picker under Clean Modern keeps a waiting Micro Bar style; keeping the edit ends it.
+    assert(theme.ApplyLook("cleanModern") and theme.SetClassColor(key, true))
+    local other = mod.adapter.HostColor("skin:color.buttonBorder")
+    before = other.captureState()
+    other.set(.51, .61, .77, .9)
+    other.restoreState(before)
+    assert(theme.SetClassColor(key, false))
+    assert(bar.preset == "modern", "cancelling an unrelated color picker lost the waiting Micro Bar style")
+    assert(theme.SetClassColor(key, true))
+    other.set(.51, .61, .77, .9)
+    assert(theme.SetClassColor(key, false))
+    assert(bar.preset == "custom", "keeping an unrelated color edit did not end the waiting Micro Bar style")
     assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
 end
 print("Skinning color highlights", #skin.ColorOrder)

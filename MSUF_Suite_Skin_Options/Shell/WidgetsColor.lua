@@ -38,9 +38,33 @@ local function ColorHistoryLabel(colorKey)
     return L["Color: %s"]:format(tostring(colorKey))
 end
 
+local function CaptureColorState(colorKey)
+    local profile = NS.DB
+    local theme, micro = profile.theme, profile.icons and profile.icons.microMenu
+    local current = NS.MicroColorSources and NS.MicroColorSources[colorKey]
+        and theme.colors and theme.colors[colorKey] or NS.Theme.GetColorTable(colorKey)
+    return {
+        color = { current[1], current[2], current[3], current[4] },
+        preset = theme.preset,
+        look = theme.look,
+        micro = micro and micro.preset,
+        classColor = NS.Theme.IsClassColor(colorKey),
+        priorBar = NS.Theme.MicroPresetBeforeClassColor and NS.Theme.MicroPresetBeforeClassColor() or nil,
+    }
+end
+
+local function RestoreColorState(colorKey, saved)
+    local c = saved.color
+    return NS.Theme.RestoreColor(colorKey, c[1], c[2], c[3], c[4],
+        saved.preset, saved.look, saved.micro, saved.classColor, saved.priorBar)
+end
+
 -- One MSUF context-color target bound to a skin color token.
 local function ColorTarget(colorKey, label)
     local profile, epoch = NS.DB, NS.Database.GetHistoryEpoch()
+    local function Current()
+        return NS.DB == profile and NS.Database.GetHistoryEpoch() == epoch
+    end
     return {
         label = label,
         hasOpacity = true,
@@ -51,8 +75,15 @@ local function ColorTarget(colorKey, label)
         getOpacity = function() return NS.Theme.GetColorTable(colorKey)[4] end,
         -- SetColor notifies the options, which repaint once per frame.
         setRGB = function(r, g, b, a)
-            if NS.DB ~= profile or NS.Database.GetHistoryEpoch() ~= epoch then return end
-            NS.Theme.SetColor(colorKey, r, g, b, a)
+            if Current() then NS.Theme.SetColor(colorKey, r, g, b, a) end
+        end,
+        captureState = function()
+            if Current() then return CaptureColorState(colorKey) end
+        end,
+        restoreState = function(saved)
+            if not saved or not Current() or not CanChange() then return end
+            RestoreColorState(colorKey, saved)
+            O.RefreshAll()
         end,
     }
 end
@@ -79,13 +110,8 @@ end
 local function OpenBlizzardColorPicker(colorKey)
     if not CanChange() then return end
     local current = NS.Theme.GetColorTable(colorKey)
-    local original = { current[1], current[2], current[3], current[4] }
-    local originalPreset = NS.DB.theme.preset
-    local originalLook = NS.DB.theme.look
+    local saved = CaptureColorState(colorKey)
     local profile, epoch = NS.DB, NS.Database.GetHistoryEpoch()
-    local micro = profile.icons and profile.icons.microMenu
-    local originalMicro = micro and micro.preset
-    local originalClassColor = NS.Theme.IsClassColor(colorKey)
     local historyLabel = ColorHistoryLabel(colorKey)
     local historyCaptured = false
     local changed = false
@@ -113,8 +139,7 @@ local function OpenBlizzardColorPicker(colorKey)
             WatchCombat()
         end
         if NS.DB ~= profile or NS.Database.GetHistoryEpoch() ~= epoch or not CanChange() or not changed then return end
-        NS.Theme.RestoreColor(colorKey, original[1], original[2], original[3], original[4],
-            originalPreset, originalLook, originalMicro, originalClassColor)
+        RestoreColorState(colorKey, saved)
         if historyCaptured then O.DiscardLastChange(historyLabel) end
         O.RefreshAll()
     end

@@ -78,16 +78,20 @@ NS.Theme = {
         if locked then return false end
         setColors = setColors + 1
         colors[key] = { r, g, b, a }
+        local base = NS.DB.theme.classColorBase
+        if base and base.microPreset == "modern" and NS.DB.theme.look == "cleanModern" then base.microPreset = "" end
         NS.DB.theme.look, NS.DB.theme.preset = "custom", "custom"
         return true
     end,
 }
 local restores = {}
-NS.Theme.RestoreColor = function(key, r, g, b, a, preset, look)
+NS.Theme.RestoreColor = function(key, r, g, b, a, preset, look, microPreset, classColor, priorBar)
     if locked then return false end
-    restores[#restores + 1] = { key = key, preset = preset, look = look }
+    restores[#restores + 1] = { key = key, preset = preset, look = look, micro = microPreset,
+        classColor = classColor, priorBar = priorBar }
     colors[key] = { r, g, b, a }
     NS.DB.theme.preset, NS.DB.theme.look = preset, look
+    if priorBar and NS.DB.theme.classColorBase then NS.DB.theme.classColorBase.microPreset = priorBar end
     return true
 end
 local history = { begins = 0, commits = 0, cleared = 0 }
@@ -393,6 +397,41 @@ local restored = restores[#restores]
 assert(restored and restored.key == "accent" and restored.look == "midnight"
     and restored.preset == "midnight" and colors.accent[1] == 0.2 and NS.DB.theme.look == "midnight",
     "a cancelled picker did not restore through the engine")
+
+-- Standalone and embedded WidgetsColor pickers preserve a waiting Micro Bar preset on Cancel.
+NS.DB.theme.look, NS.DB.theme.preset = "cleanModern", "cleanModern"
+NS.DB.theme.classColorBase = { microPreset = "modern" }
+NS.Theme.MicroPresetBeforeClassColor = function() return NS.DB.theme.classColorBase.microPreset end
+colors.accent = { 0.2, 0.4, 0.6, 1 }
+pickR, pickG, pickB = 0.8, 0.2, 0.3
+swatch:GetScript("OnClick")(swatch)
+ColorPickerFrame.info.swatchFunc()
+assert(NS.DB.theme.classColorBase.microPreset == "", "editing an unrelated color kept the waiting style")
+ColorPickerFrame.info.cancelFunc()
+assert(restores[#restores].priorBar == "modern" and NS.DB.theme.classColorBase.microPreset == "modern"
+    and NS.DB.theme.look == "cleanModern", "standalone picker Cancel lost the waiting Micro Bar style")
+swatch:GetScript("OnClick")(swatch)
+ColorPickerFrame.info.swatchFunc()
+assert(NS.DB.theme.classColorBase.microPreset == "", "keeping an unrelated standalone edit did not end the waiting style")
+NS.DB.theme.look, NS.DB.theme.preset, NS.DB.theme.classColorBase.microPreset = "cleanModern", "cleanModern", "modern"
+local embeddedHost, embeddedTarget = Frame(), nil
+O.embeddedHost = embeddedHost
+_G.MSUF2 = { Widgets = { OpenContextColors = function(_, opts) embeddedTarget = opts.targets[1]; return true end } }
+local embeddedRow = O.CreateColorRow(embeddedHost, "accent", "Accent")
+local embeddedSwatch = LastFrame("Button")
+embeddedRow.GetParent = function() return embeddedHost end
+embeddedSwatch:GetScript("OnClick")(embeddedSwatch)
+assert(embeddedTarget and embeddedTarget.captureState and embeddedTarget.restoreState,
+    "embedded WidgetsColor target did not supply Cancel state")
+local savedEmbedded = embeddedTarget.captureState()
+embeddedTarget.setRGB(0.8, 0.2, 0.3, 1)
+assert(NS.DB.theme.classColorBase.microPreset == "", "embedded edit kept the waiting style")
+embeddedTarget.restoreState(savedEmbedded)
+assert(NS.DB.theme.classColorBase.microPreset == "modern" and NS.DB.theme.look == "cleanModern",
+    "embedded picker Cancel lost the waiting Micro Bar style")
+O.embeddedHost, _G.MSUF2 = nil, nil
+NS.DB.theme.look, NS.DB.theme.preset, NS.DB.theme.classColorBase = "midnight", "midnight", nil
+NS.Theme.MicroPresetBeforeClassColor = nil
 
 -- Dropdown: it does not open in combat, closes when combat starts, and its
 -- filter lowers each label once per open.
