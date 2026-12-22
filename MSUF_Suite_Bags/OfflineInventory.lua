@@ -124,7 +124,11 @@ end
 function Offline.Items()
     local current = Offline.current
     if not current then return nil end
-    if current.external then return Offline.items end
+    if current.external then
+        if External() then return Offline.items end
+        Offline.Leave(true)
+        return nil
+    end
     local archive = Archive()
     local at = archive and archive:RecordedAt(current.guid, current.scope)
     if not at then

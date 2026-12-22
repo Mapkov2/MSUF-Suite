@@ -406,6 +406,30 @@ do
     assert(item.loaded and item.name == "Alt helm", "the recorded item kept its number after its data arrived")
 end
 
+if flavor ~= "Forever" then
+    Syndicator = { API = {
+        IsReady = function() return true end,
+        GetAllCharacters = function() return { "Alt-Realm" } end,
+        GetByCharacterFullName = function()
+            return { details = {}, bags = { { slots = { { itemLink = "item:40", itemCount = 1 } } } } }
+        end,
+    } }
+    local W = World({ inventoryView = 1, useSyndicator = true })
+    local V, offline = W.P.InventoryView, W.P.BagOffline
+    local menus = Menus(W)
+    Click(W, V.archiveButton)
+    for label, callback in pairs(menus) do
+        if label:match("^Alt%-Realm") then callback() end
+    end
+    W.Settle()
+    assert(offline.Active() and not V.index.buttons[1]:IsVisible(), "the other character's inventory did not open")
+    assert(W.S.Set("bags", "useSyndicator", false))
+    W.Settle()
+    assert(not offline.Active() and V.index.buttons[1]:IsVisible(),
+        "switching Syndicator off left the other character's inventory in the bags")
+    Syndicator = nil
+end
+
 do
     local W = World({ inventoryView = 1, showRecent = true })
     local V, index = W.P.InventoryView, W.P.InventoryIndex
