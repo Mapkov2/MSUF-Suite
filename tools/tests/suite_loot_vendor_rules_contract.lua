@@ -107,8 +107,25 @@ module:Enable()
 assert(buttonCount == 0 and context.events.MERCHANT_SHOW and not context.events.BAG_UPDATE_DELAYED,
     "vendor rule helper did work before a merchant opened")
 
-MerchantFrame.shown = true
-context.events.MERCHANT_SHOW(module, "MERCHANT_SHOW")
+local slotReads, slots = 0, C_Container.GetContainerNumSlots
+C_Container.GetContainerNumSlots = function(bag) slotReads = slotReads + 1 return slots(bag) end
+local repaint = merchantListeners[module]
+for _, order in ipairs({ "paint first", "event first", "event before show" }) do
+    MerchantFrame.shown = order ~= "event before show"
+    slotReads = 0
+    if order == "paint first" then repaint(module) end
+    context.events.MERCHANT_SHOW(module, "MERCHANT_SHOW")
+    if not MerchantFrame.shown then context.events.BAG_UPDATE_DELAYED(module) end
+    MerchantFrame.shown = true
+    repaint(module)
+    assert(slotReads == 6 and module.button.shown, "expected one opening bag scan with " .. order)
+    if order ~= "event before show" then
+        MerchantFrame.shown = false
+        context.events.MERCHANT_CLOSED(module, "MERCHANT_CLOSED")
+    end
+end
+context.events.BAG_UPDATE_DELAYED(module)
+assert(slotReads == 12, "an inventory change skipped the sale preview")
 assert(buttonCount == 1 and module.button.shown and module.button.enabled
     and module.button.text == "Verkaufen (2)"
     and context.events.BAG_UPDATE_DELAYED,
@@ -136,9 +153,6 @@ assert(#sold == 1 and sold[1][1] == 1 and sold[1][2] == 1,
 assert(#printed == 1, "sale request was not reported")
 
 -- A tab click fires no event: the merchant watcher hides the button on Buyback and brings it back.
-local slotReads, slots = 0, C_Container.GetContainerNumSlots
-C_Container.GetContainerNumSlots = function(bag) slotReads = slotReads + 1 return slots(bag) end
-local repaint = merchantListeners[module]
 local function Tab(index)
     MerchantFrame.selectedTab = index
     repaint(module)

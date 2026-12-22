@@ -121,8 +121,7 @@ end
 -- Runs after every merchant repaint; only a changed tab may cost a bag scan.
 local function MerchantTabChanged(self)
     local tab = MerchantFrame.selectedTab
-    if self.shownTab ~= tab then
-        self.shownTab = tab
+    if self.shownTab and S.Public(tab) and self.shownTab ~= tab then
         self:UpdateButton()
     end
     local ready = self:CanSellMatches()
@@ -188,7 +187,9 @@ function M:UpdateButton()
         if self.button then self.button:Hide() end
         return
     end
-    if not MerchantFrame:IsShown() or MerchantFrame.selectedTab ~= 1 then
+    local tab = MerchantFrame:IsShown() and MerchantFrame.selectedTab
+    self.shownTab = S.Public(tab) and tab or (self.shownTab and 0)
+    if self.shownTab ~= 1 then
         if self.button then self.button:Hide() end
         return
     end
@@ -217,11 +218,14 @@ end
 local function MerchantEvent(self, event)
     self.visit = (self.visit or 0) + 1
     if event == "MERCHANT_CLOSED" then
+        self.shownTab = nil
         if self.button then self.button:Hide() end
         S.HideQuestion(POPUP)
         self.context:RemoveEvent("BAG_UPDATE_DELAYED")
         return
     end
+    -- MERCHANT_SHOW may precede the first visible tab.
+    self.shownTab = 0
     self.context:Event("BAG_UPDATE_DELAYED", M.UpdateButton)
     self:UpdateButton()
 end
