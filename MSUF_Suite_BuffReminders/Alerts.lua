@@ -29,14 +29,17 @@ local function BorderStyle(self, entry)
 end
 
 local function Pulse(button)
-    local group = button.alertPulse
-    if group then return group end
-    group = (button.reminderAlertBorder or button.border):CreateAnimationGroup()
-    group:SetLooping("BOUNCE")
-    local alpha = group:CreateAnimation("Alpha")
-    alpha:SetFromAlpha(.25)
-    alpha:SetToAlpha(1)
-    alpha:SetDuration(.65)
+    local border = button.reminderAlertBorder or button.border
+    local group = border.reminderPulse
+    if not group then
+        group = border:CreateAnimationGroup()
+        group:SetLooping("BOUNCE")
+        local alpha = group:CreateAnimation("Alpha")
+        alpha:SetFromAlpha(.25)
+        alpha:SetToAlpha(1)
+        alpha:SetDuration(.65)
+        border.reminderPulse = group
+    end
     button.alertPulse = group
     return group
 end

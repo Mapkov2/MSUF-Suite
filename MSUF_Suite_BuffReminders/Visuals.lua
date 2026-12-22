@@ -166,10 +166,15 @@ function R.StyleIcon(button, config, look, shape)
         actual = NS.HostBridge.ApplyIconShape(button, shape, button.icon, nil, button.icon)
     end
     if shaped or previous and button.reminderBorderArt then ShapeBorder(button, actual) end
+    local oldBorder = button.reminderAlertBorder or button.border
     if button.alertPulse then button.alertPulse:Stop() end
-    button.alertPulse, button.alertPulsing, button.reminderBorderShown = nil, nil, nil
+    button.alertPulsing, button.reminderBorderShown = nil, nil
     if button.reminderSquareBorder then button.reminderSquareBorder:Hide() end
     button.reminderAlertBorder = look and actual == SQUARE and SquareBorder(button) or nil
+    if (button.reminderAlertBorder or button.border) ~= oldBorder then
+        if button.alertPulse then oldBorder:SetAlpha(1) end
+        button.alertPulse = nil
+    end
     if skinChanged then
         button.reminderSkinned = NS.HostBridge.PaintIconSkin(button, look, size, size, button.icon)
         button.alertColor = nil

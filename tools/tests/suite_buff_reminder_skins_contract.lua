@@ -69,6 +69,22 @@ assert(b.reminderAlertBorder.shown, "highlight must remain visible above a squar
 c.reminderGlow = 3
 R.AlertTransition(owner, b, { kind = "spell", id = 1459 }, true)
 assert(b.alertPulse and b.alertPulse.playing, "pulse must animate the visible ring")
+do
+    local ring, groups = b.reminderAlertBorder, 0
+    local createGroup = ring.CreateAnimationGroup
+    ring.CreateAnimationGroup = function(self, ...)
+        groups = groups + 1
+        return createGroup(self, ...)
+    end
+    for i = 1, 6 do
+        c.size = 40 + i * 2
+        R.StyleIcon(b, c, skin, shape)
+        R.AlertTransition(owner, b, { kind = "spell", id = 1459 }, true)
+    end
+    assert(groups == 0 and b.alertPulse.playing,
+        "resizing recreated the pulse animation group on the same border: " .. groups)
+    ring.CreateAnimationGroup = createGroup
+end
 c.iconShape = 2
 shape, skin = R.IconLook(c)
 R.StyleIcon(b, c, skin, shape)
