@@ -753,7 +753,7 @@ Render = function(self, finishMotion)
         return
     end
     if self.mplus then self.mplus.frame:Hide() end
-    if self.pvpHidden and not S.editMode then
+    if self.contextHidden and not S.editMode then
         self.host:Hide()
         self.previousFlat, self.timedRows = nil, nil
         return

@@ -248,7 +248,7 @@ function UIWidgetObjectiveTracker:MarkDirty() end
 
 ------------------------------------------------------------------ the Suite's side
 local secret = {}
-local suite = { Client = { isMainline = true, isForever = forever }, Suite = { instances = {}, editMode = false },
+local suite = { Client = { isMainline = true, isForever = forever }, Suite = { instances = {}, catalog = {}, editMode = false },
     Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
     InCombat = function() return combat end,
     IsSecret = function(value) return value == secret end, RestrictedNotice = function() return "restricted" end,

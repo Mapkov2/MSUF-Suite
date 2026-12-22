@@ -1,6 +1,8 @@
 local _, P = ...
 local O, S, NS = P.Objectives, P.Suite, P.NS
 local Public, Finite, Read = S.Public, S.Finite, O.Read
+-- Blizzard hides its own tracker in Retail 12.2's Training Room: the encounter panel takes that place.
+local trainingRoom = S.catalog.chamberControls
 local cities = { [84]=true, [85]=true, [87]=true, [88]=true, [89]=true, [90]=true,
     [103]=true, [110]=true, [111]=true, [125]=true, [126]=true, [381]=true, [382]=true,
     [321]=true, [322]=true, [393]=true, [394]=true, [627]=true, [628]=true, [1161]=true,
@@ -20,7 +22,8 @@ local function SetContext(self)
     if city ~= self.inCity then self.cityExpanded = nil end
     self.inCity = city
     self.inDungeon = c.dungeonQuestsOnly and kind == "party"
-    self.pvpHidden = c.hideInPvP and (kind == "pvp" or kind == "arena")
+    self.contextHidden = c.hideInPvP and (kind == "pvp" or kind == "arena")
+        or trainingRoom and Read(trainingRoom.isInTrainingRoom) == true
 end
 
 function O.ZoneContext(self)

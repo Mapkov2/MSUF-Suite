@@ -139,7 +139,7 @@ local O = { M = {}, SOURCES = {} }
 local requests = 0
 function O.RequestScenarioLayout() requests = requests + 1; O.M.layoutDirty = true end
 local Suite = {
-    Text = function(text) return text end,
+    catalog = {}, Text = function(text) return text end,
     Finite = function(value) return type(value) == 'number' end,
     SetStyledFont = function() end,
 }

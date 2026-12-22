@@ -161,7 +161,7 @@ end)
 Case("objective-deadline", function()
     local now = 100
     GetTime = function() return now end
-    local suite = { Text = function(v) return v end, Public = function() return true end,
+    local suite = { catalog = {}, Text = function(v) return v end, Public = function() return true end,
         PublicText = function(v) return v end, Finite = function(v) return type(v) == "number" end,
         SetStyledFont = function() end, ClockText = function(v) return tostring(math.ceil(v)) end }
     local private = { Suite = suite, NS = { Client = { isForever = false }, HUDTextArgs = function() end } }

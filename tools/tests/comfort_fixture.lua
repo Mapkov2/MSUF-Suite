@@ -3,7 +3,7 @@ local F = {}
 function F.New(root, forever)
     local modules, frames, combat, jobs = {}, {}, false, {}
     local secret = setmetatable({}, { __tostring = function() error("secret formatted") end })
-    local S = { instances = modules, Text = function(v) return v end, Public = function(v) return v ~= secret end,
+    local S = { instances = modules, catalog = {}, Text = function(v) return v end, Public = function(v) return v ~= secret end,
         PublicText = function(v) return v ~= secret and type(v) == "string" and v or nil end,
         Finite = function(v) return v ~= secret and type(v) == "number" and v == v end,
         SetFont = function() end, RGB = function() return 1, 1, 1 end }

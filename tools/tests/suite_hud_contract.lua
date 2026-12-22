@@ -320,7 +320,7 @@ local SUITE_FONT = "Interface\\AddOns\\Test\\SuiteFont.ttf"
 local suite = { Client = { isMainline = true, isForever = flavor == "Forever" },
     MSUFMedia = { font = SUITE_FONT }, Shape = { Family = function() return "square" end },
     ShapeArt = { Follow = function() end },
-    Suite = { instances = {}, editMode = false },
+    Suite = { instances = {}, editMode = false, catalog = flavor == "Mainline" and { chamberControls = { isInTrainingRoom = function() return false end } } or {} },
     Safety = { IsForbidden = function() return false end,
         CanAccessFrame = function(frame) return type(frame) == "table" and not frame.inaccessible end,
         Field = function(owner, key) return type(owner) == "table" and owner[key] or nil end },
@@ -2215,6 +2215,43 @@ combatLocked = true
 assert(not tracker.pausedForRaidCombat and tracker.context.events.QUEST_LOG_UPDATE,
     "an off toggle must leave raid combat tracker updates enabled")
 combatLocked = false
+-- Blizzard's encounter panel takes the tracker's place in Retail 12.2's Training Room: the list and the quest item button
+-- make way, but not in Edit Mode. Other clients have no such room.
+if S.catalog.chamberControls then
+    local inRoom = false
+    S.catalog.chamberControls.isInTrainingRoom = function() return inRoom end
+    local function Fire(event)
+        assert(tracker.context.events[event], event .. " is not heard")(tracker, event)
+        Drain()
+    end
+    local function Shown(value, when)
+        assert(tracker.host.shown == value and tracker.questItemShortcut.shown == value, "wrong tracker visibility " .. when)
+    end
+    tracker.config.floatingQuestItem = true
+    tracker:Refresh()
+    Fire("QUEST_LOG_UPDATE")
+    Shown(true, "outside the Training Room")
+    inRoom = true
+    Fire("ENTERED_TRAINING_ROOM")
+    Shown(false, "in the Training Room")
+    Fire("ZONE_CHANGED_NEW_AREA")
+    Fire("QUEST_LOG_UPDATE")
+    Shown(false, "after ordinary updates in the Training Room")
+    S.editMode = true
+    tracker:Refresh()
+    Shown(true, "in Edit Mode in the Training Room")
+    S.editMode = false
+    tracker:Refresh()
+    Shown(false, "after Edit Mode in the Training Room")
+    combatLocked, inRoom = true, false
+    Fire("EXITED_TRAINING_ROOM")
+    assert(tracker.host.shown and not tracker.questItemShortcut.shown, "the protected button changed in combat")
+    combatLocked = false
+    Fire("PLAYER_REGEN_ENABLED")
+    Shown(true, "after the Training Room")
+    tracker.config.floatingQuestItem = false
+    tracker:Refresh()
+end
 do
     local raidTicker
     C_Timer.NewTicker = function(interval, callback)

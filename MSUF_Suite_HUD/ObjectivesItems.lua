@@ -104,8 +104,8 @@ function O.BindItem(self, entry, disabled)
         if self.eventState then O.ItemEvents(self, id ~= nil and not disabled) end
     end
     if not button then return end
-    if disabled or not c.floatingQuestItem or c.showQuestItems == false or self.pvpHidden
-        or not (entry or S.editMode) then
+    if disabled or not c.floatingQuestItem or c.showQuestItems == false
+        or not S.editMode and (self.contextHidden or not entry) then
         if button:IsShown() then button:Hide() end
         return
     end
