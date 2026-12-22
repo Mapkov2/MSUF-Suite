@@ -25,7 +25,10 @@ function F.New(root, forever)
     local function Frame(kind, _, parent, template)
         local f = setmetatable({ scripts = {}, shown = true, parent = parent, kind = kind, events = {} }, { __index = methods })
         E.frames[#E.frames + 1] = f
-        if template == "InputBoxInstructionsTemplate" then f.Instructions = Frame("FontString") end
+        if template == "InputBoxInstructionsTemplate" then
+            f.Instructions = Frame("FontString")
+            f:SetScript("OnTextChanged", function(edit) edit.Instructions:SetShown(edit:GetText() == "") end)
+        end
         return f
     end
     for _, key in ipairs({ "SetPoint", "SetAllPoints", "SetJustifyH", "SetWordWrap", "SetTextColor", "SetAutoFocus", "SetMaxBytes",
@@ -45,6 +48,10 @@ function F.New(root, forever)
     function methods:SetTexture(value) self.texture = value end
     function methods:SetScrollChild(value) assert(value.kind == "Frame" or value.kind == "EditBox"); self.child = value end
     function methods:SetScript(event, fn) self.scripts[event] = fn end
+    function methods:HookScript(event, fn)
+        local old = self.scripts[event]
+        self.scripts[event] = old and function(...) old(...) fn(...) end or fn
+    end
     function methods:RegisterEvent(event) self.events[event] = true end
     function methods:SetEnabled(value) self.enabled = value end
     function methods:Show() self.shown = true end

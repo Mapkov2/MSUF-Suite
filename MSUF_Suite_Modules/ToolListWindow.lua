@@ -332,7 +332,7 @@ local function Create()
     end)
     window.search:SetScript("OnEnterPressed", function() Activate(window) end)
     window.search:SetScript("OnArrowPressed", function(_, key) MoveSelection(window, key) end)
-    window.search:SetScript("OnTextChanged", function()
+    window.search:HookScript("OnTextChanged", function() -- the template's own handler hides the hint
         window.offset = 0
         if window.spec and window.spec.activate then window.selected = nil end
         window:Refresh()

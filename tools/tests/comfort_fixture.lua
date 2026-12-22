@@ -30,7 +30,10 @@ function F.New(root, forever)
             "SetColorTexture", "SetJustifyH", "SetTextColor", "SetWordWrap", "SetAutoFocus", "SetMaxLetters", "RegisterForClicks",
             "EnableMouseWheel", "ClearFocus" }) do f[method] = Noop end
         function f:SetScript(event, fn) self.scripts[event] = fn end
-        function f:HookScript(event, fn) self.scripts[event] = fn end
+        function f:HookScript(event, fn)
+            local old = self.scripts[event]
+            self.scripts[event] = old and function(...) old(...) fn(...) end or fn
+        end
         function f:RegisterEvent(event) self.events[event] = true end
         function f:UnregisterEvent(event) self.events[event] = nil end
         function f:UnregisterAllEvents() self.events = {} end
@@ -52,7 +55,10 @@ function F.New(root, forever)
         function f:IsShown() return self.shown end
         function f:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
         function f:GetID() return self.id end
-        if template == "InputBoxInstructionsTemplate" then f.Instructions = { SetText = function() end } end
+        if template == "InputBoxInstructionsTemplate" then
+            f.Instructions = Frame("FontString", nil, f)
+            f:SetScript("OnTextChanged", function(edit) edit.Instructions:SetShown(edit:GetText() == "") end)
+        end
         frames[#frames + 1] = f
         if name then _G[name] = f end
         return f

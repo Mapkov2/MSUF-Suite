@@ -111,7 +111,7 @@ local function Build()
         box:SetText("")
         box:ClearFocus()
     end)
-    search:SetScript("OnTextChanged", function(box)
+    search:HookScript("OnTextChanged", function(box) -- the template's own handler hides the hint
         M.query = (S.PublicText(box:GetText()) or ""):lower()
         M.offset = 0
         if M.active then M.job:Request() end
