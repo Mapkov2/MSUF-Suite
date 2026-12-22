@@ -10,6 +10,7 @@
 
 Surfaces.lua
 Runtime.lua
+SlashCommands.lua
 Timers.lua
 ContextMenuKeys.lua
 Dialogs.lua

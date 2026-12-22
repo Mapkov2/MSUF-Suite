@@ -29,7 +29,7 @@ UiMapPoint = { CreateFromCoordinates = function(mapID, x, y)
 end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(value) tracked = value end }
 ToggleWorldMap = function() error("/way ran Blizzard's world map opener from the Suite's call") end
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))("MSUF_Suite_QualityOfLife", { Suite = suite })
+assert(loadfile(root .. "/MSUF_Suite_Modules/SlashCommands.lua"))("MSUF_Suite_QualityOfLife", { Suite = suite })
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/Waypoints.lua"))("MSUF_Suite_QualityOfLife",
     { Suite = suite, NS = { InCombat = function() return combat end } })
 local events = {}

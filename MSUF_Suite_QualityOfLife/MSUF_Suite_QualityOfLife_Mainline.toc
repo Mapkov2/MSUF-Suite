@@ -32,7 +32,6 @@ Navigation\NavigationHUDPoints.lua
 Navigation\NavigationHUDMarkers.lua
 Navigation\NavigationHUD.lua
 SoundProfiles.lua
-SlashCommands.lua
 Character\CharacterPanel.lua
 Forever\ForeverMapData.lua
 Forever\ForeverMapPins.lua

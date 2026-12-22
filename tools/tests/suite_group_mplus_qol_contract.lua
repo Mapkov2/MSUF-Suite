@@ -254,7 +254,7 @@ LE_PARTY_CATEGORY_INSTANCE = 2
 IsInGroup = function(category) return category == nil end
 IsInRaid = function() return false end
 UnitFullName = function() return "Player", "Realm" end
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))(
+assert(loadfile(root .. "/MSUF_Suite_Modules/SlashCommands.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local keysAddon = { NS = ns, Suite = suite }
 for _, file in ipairs({ "MPlusKeystoneSources", "MPlusKeystoneTeleport", "MPlusKeystoneShare" }) do

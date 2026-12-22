@@ -46,7 +46,7 @@ local NS = {
 }
 local slash = Support.SlashRegistry()
 Support.QoLStyleFixture(root, S)
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))("MSUF_Suite_QualityOfLife", { Suite = S })
+assert(loadfile(root .. "/MSUF_Suite_Modules/SlashCommands.lua"))("MSUF_Suite_QualityOfLife", { Suite = S })
 -- Blizzard_ChatFrameBase loads before any addon: its chat frames exist.
 CHAT_FRAMES = { "ChatFrame1", "ChatFrame2" }
 ChatFrame1 = Widget("ChatFrame")
