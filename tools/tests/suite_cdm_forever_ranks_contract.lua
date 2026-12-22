@@ -346,6 +346,10 @@ do
             return rows
         end,
     }
+    local display = C_Traits.GetGroupDisplayInfoByTreeID
+    C_Traits.GetGroupDisplayInfoByTreeID = nil
+    Check(client.ForeverBuild() == nil, "missing display metadata must keep the class fallback")
+    C_Traits.GetGroupDisplayInfoByTreeID = display
     world.known = { [12042] = true, [2139] = true, [11958] = true, [11129] = true }
     c.state.specID, c.state.raidEssentials = 1482, true
     c.Catalog.Rebuild()
