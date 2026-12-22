@@ -432,16 +432,19 @@ do
         end
         return frame
     end
+    UnitLevel = function() return 60 end
+    UnitClass = function() return "Hunter", "HUNTER" end
     local function Shown(client)
-        local ns = Catalog(client)
-        local V = { Render = {}, Label = function() return Widget() end, Fill = function() end, Tag = function() end,
-            ShapePanel = function(panel) return panel end }
-        local P = { HUDPreview = V, Tr = function(text) return text end,
-            Suite = { PrepareIconTexture = function(icon) return icon end,
-                AFKSlots = ns.AFKSlots, AFKSlotCount = ns.AFKSlotCount, AFK_RANGED_ROW = ns.AFK_RANGED_ROW,
-                AFK_AMMO_ROW = ns.AFK_AMMO_ROW, IsSecret = function() return false end } }
+        local config, ns = Support.CatalogDefaults(root, "afkScreen", "HUD", client)
+        ns.PrepareIconTexture = function(icon) return icon end
+        ns.IsSecret = function() return false end
+        ns.RGB, ns.PublicText = Rgb, ns.Text
+        ns.Number = function(value) return type(value) == "number" end
+        local V = { Render = {}, Label = function() return Widget() end, Fill = function() return Widget() end,
+            Tag = function() end, ShapePanel = function(panel) return panel end }
+        local P = { HUDPreview = V, Tr = ns.Text, Suite = ns }
         assert(loadfile(root .. "/MSUF_Suite_Options/Pages/HUD/HUDAFKPreview.lua"))("MSUF_Suite_Options", P)
-        local ui = { canvas = Widget() }
+        local ui = { canvas = Widget(), config = config }
         V.Render.afkScreen(ui)
         local count, textures = 0, {}
         for index, icon in pairs(ui.afk.icons) do
@@ -450,6 +453,9 @@ do
                 textures[index] = icon.texture
             end
         end
+        config.classicFields = config.classicFields - 2 ^ 4 -- Equipment
+        V.Render.afkScreen(ui)
+        for _, icon in pairs(ui.afk.icons) do Check(not icon.shown, "disabling equipment left a preview slot visible") end
         return count, textures
     end
     Check(Shown(RETAIL) == 18, "the Retail AFK preview does not list the 18 slots of the sheet")
