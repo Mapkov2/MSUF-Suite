@@ -218,15 +218,28 @@ local FIELDS_GAP = 8
 
 local function Reset(key) return P.EditorRegistry.Module(ID).rows.Reset({ key }) end
 
+-- A toast at Blizzard's spot is placed by neither saved offset: both of its fields start from where it stands.
+local function ToastSpot()
+    local Spot = P.S.BattleNetToastSpot
+    if not Spot then return end
+    local x, y = Spot()
+    return x and { ["bnetToast:x"] = x, ["bnetToast:y"] = y }
+end
+
 local function FieldData(key)
     local rule, name = Store.ToastRule(key)
     if rule then
+        local offset = name == "x" or name == "y"
         return { label = Tr(rule.label), min = rule.min, max = rule.max, step = rule.step or 1,
-            get = function() return P.Get("bnetToast", name) end,
+            get = function()
+                local spot = offset and ToastSpot()
+                return spot and spot[key] or P.Get("bnetToast", name)
+            end,
             unit = name == "scale" and P.PreviewFields.PERCENT or nil,
             set = function(value)
-                local values = { [key] = value }
-                if name == "x" or name == "y" then values["bnetToast:moved"] = true end
+                local values = offset and ToastSpot() or {}
+                values[key] = value
+                if offset then values["bnetToast:moved"] = true end
                 return Store.Write(rule.label, values)
             end,
             enabled = function() return Writable(key) end,

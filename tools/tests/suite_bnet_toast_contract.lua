@@ -500,6 +500,38 @@ Check(point[1] == "BOTTOMRIGHT" and point[2] == ChatAlertFrame and point[3] == "
 rawset(ChatAlertFrame, "justification", "LEFT")
 QuickJoinToastButton:Show()
 
+------------------------------------------------------------------ the menu's X and Y
+-- Skinning's exact fields: a toast at Blizzard's spot shows where it stands, and typing one offset keeps the
+-- other one there, whatever offset an earlier move left saved. The next edit changes its own offset only.
+do
+    local function Yes() return true end
+    local function No() return false end
+    local P = { Tr = S.Text, Combat = No, Suite = NS, S = S, SkinPageKit = { LoadedEngine = Yes },
+        catalog = catalog.SuiteCatalog, T = { spacing = { lg = 12 } }, PreviewFields = {}, RuleEnabled = Yes, Refresh = No,
+        Get = function(_, key) return M.config[key] end, WithHistory = function(_, _, write) return write() end,
+        SetMany = function(_, values) SetMany(values) return true end }
+    for _, name in ipairs({ "SkinningStore", "SkinningPreviewMeta", "SkinningPreviewGrips" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Appearance/" .. name .. ".lua"))("MSUF_Suite_Options", P)
+    end
+    local bar = { fields = {}, Field = function(self, key, data) self.fields[key] = data end, ShowFields = No }
+    P.SkinningPreviewGrips.Refresh({ fieldBar = bar, skinPreview = { selected = "toast", selectedFrame = { IsVisible = Yes },
+        section = { GetWidth = function() return 500 end }, Layout = No } })
+    local x, y = bar.fields["bnetToast:x"], bar.fields["bnetToast:y"]
+    local function Typed(field, value, wantX, wantY, saved)
+        SetMany({ moved = false, point = 7, x = saved, y = saved })
+        state[host].rect = { 35.04, 280.36, 250, 63 }
+        Check(x.get() == 35 and y.get() == 280.4, "the fields do not show where the toast stands")
+        field.set(value)
+        point = PointOf(host)
+        Check(M.config.moved and point[1] == "BOTTOMLEFT" and point[4] == wantX and point[5] == wantY,
+            ("typing one offset moved the toast to %s, %s"):format(tostring(point[4]), tostring(point[5])))
+    end
+    Typed(x, 100, 100, 280.4, 0)
+    y.set(300)
+    Check(x.get() == 100 and M.config.x == 100 and M.config.y == 300, "a moved toast's field changed the other offset")
+    Typed(y, 200, 35, 200, 640)
+end
+
 -- Off: everything comes back, and the hook stays inert.
 SetMany({ moved = true, x = 100, y = 100, look = 4, scale = 80, raise = true })
 Check(PointOf(toast)[2] == host and state[toast].scale == .8, "the toast did not follow again")

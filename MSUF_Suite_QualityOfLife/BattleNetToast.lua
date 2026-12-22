@@ -135,8 +135,7 @@ local function PlaceHost(self)
 end
 
 -- The offsets of the host's own point from the same point of UIParent, in
--- the host's scale: where an MSUF Edit Mode drag starts while the toast
--- still keeps Blizzard's spot.
+-- the host's scale.
 local function HostOffset(host, point)
     local left, bottom, width, height = host:GetRect()
     local factor = UIParent:GetEffectiveScale() / host:GetEffectiveScale()
@@ -146,6 +145,13 @@ local function HostOffset(host, point)
     if point:find("LEFT", 1, true) then x = left elseif point:find("RIGHT", 1, true) then x = left + width - parentWidth end
     if point:find("BOTTOM", 1, true) then y = bottom elseif point:find("TOP", 1, true) then y = bottom + height - parentHeight end
     return math.floor(x * 10 + .5) / 10, math.floor(y * 10 + .5) / 10
+end
+
+-- The offsets of a toast that still keeps Blizzard's spot, nil for a moved
+-- one: where an MSUF Edit Mode drag and the menu's position fields start.
+function S.BattleNetToastSpot()
+    if not M.active or M.config.moved or not M.host then return end
+    return HostOffset(M.host, POINTS[M.config.point] or "BOTTOMLEFT")
 end
 
 ------------------------------------------------------------------ look
@@ -346,8 +352,7 @@ function M:RegisterMovers()
         xKey = "x", yKey = "y", pointKey = "point",
         point = function() return POINTS[self.config.point] or "BOTTOMLEFT" end,
         capture = function(origin)
-            if self.config.moved or not self.host then return end
-            local x, y = HostOffset(self.host, POINTS[self.config.point] or "BOTTOMLEFT")
+            local x, y = S.BattleNetToastSpot()
             if x then origin.x, origin.y = x, y end
         end,
         moveValues = { moved = true }, resetKeys = { "moved" },
