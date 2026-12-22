@@ -426,7 +426,8 @@ local function SkinIconButtonBase(button, owner, metrics, hint)
     local maskedIcon = Field(button, "CircleMask") and Field(button, "Ring")
         and Safety.HasMethod(button, "SetIconAtlas")
     if attached and objectType == "CheckButton" and not maskedIcon then
-        Fade(owner, Call(button, "GetNormalTexture"))
+        local normal, icon = Call(button, "GetNormalTexture"), Field(button, "Icon")
+        if Safety.Public(normal) and Safety.Public(icon) and normal ~= icon then Fade(owner, normal) end
     end
     return attached
 end

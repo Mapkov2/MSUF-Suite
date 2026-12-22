@@ -498,6 +498,26 @@ end
 local window = Frame("ContractWindow", { scrollBox })
 local MODE = { role = "shell", allowImplicitProtected = true }
 
+Section("selected macro icon", function()
+    local fade = NS.Cosmetics.Fade
+    local function Checkbox()
+        local box = Frame()
+        box.normal = { alpha = 1 }
+        function box:GetObjectType() return "CheckButton" end
+        function box:GetNormalTexture() return self.normal end
+        return box
+    end
+    local selected, ordinary = Checkbox(), Checkbox()
+    selected.Icon = selected.normal
+    local macros = Frame("MacroFrame", { selected, ordinary })
+    macros.SelectedMacroButton = selected
+    NS.Cosmetics.Fade = function(region) region.alpha = 0 return true end
+    GenericWindows.ApplyFrame(macros, "macro", MODE)
+    selected.Icon.file = 102
+    GenericWindows.ApplyFrame(macros, "macro", MODE)
+    NS.Cosmetics.Fade = fade
+    Check(selected.Icon.alpha == 1 and ordinary.normal.alpha == 0, "selected macro icon faded like checkbox art")
+end)
 Check(GenericWindows.ApplyFrame(window, "contract", MODE), "generic window did not apply")
 Check(next(registered) ~= nil and rowOne.childReads == 1 and rowOne.surfaceSpec
     and rowOne.surfaceSpec.listItem == true,
