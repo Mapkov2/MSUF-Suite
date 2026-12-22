@@ -236,3 +236,47 @@ for items, shown in pairs({ ["2512"] = "42", [""] = "\226\128\148", ["7"] = "\22
     end
 end
 print("Suite DataTexts Supplies first shown in combat passed: Forever")
+
+-- What changed while a bar was hidden shows once combat reveals the bar or the pointer finds it: every source is read
+-- once as combat starts. Bar 4 stays hidden (in an instance) and reads nothing.
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local money, free, reward = 170000, 7, false
+    local W, M, reads, errors, Text = CombatWorld(flavor, false, { { 1, "gold" },
+        { IN_COMBAT, "gold", "bags", flavor == "Mainline" and "vault" or nil }, { MOUSEOVER, "gold" }, { IN_COMBAT, "durability" } },
+        function(G, Read)
+            G.GetMoney = function() return Read("gold", money) end
+            G.C_Container = { GetContainerNumSlots = function(bag) return Read("bag" .. bag, bag == 0 and 16 or 0) end,
+                GetContainerNumFreeSlots = function(bag) return bag == 0 and free or 0, 0 end }
+            G.GetInventoryItemDurability = function() Read("durability") end
+            G.IsInInstance = function() return true end
+            G.C_WeeklyRewards = { HasAvailableRewards = function() return reward end, GetActivities = function() return {} end }
+        end, { bagBadge = true, bar4LoadCondHideInInstance = true })
+    W.Suite.Client.HasAddOn = function() return true end
+    local function Fight(gold, bags, vault)
+        W.Advance(1)
+        local before = reads.gold
+        W.SetCombat(true)
+        local bar, place = M.bars[3], M.bars[3].slots[1]
+        Hover(W, bar, place, true)
+        W.Advance(3)
+        assert(M.bars[2].frame:IsVisible() and bar.frame:GetAlpha() == 1)
+        for index = 1, 3 do
+            assert(Text(index, 1) == gold, ("bar %d shows %s in combat, not %s: %s"):format(index, tostring(Text(index, 1)),
+                gold, flavor))
+        end
+        assert(Text(2, 2) == bags and M.bars[2].badge.text == bags, "a bar kept its bag space from before it was hidden: " .. flavor)
+        assert(flavor == "Forever" or Text(2, 3) == vault, "the Great Vault place shows " .. tostring(Text(2, 3)))
+        assert(reads.gold == before + 1 and not reads.durability,
+            "the hidden bars did not share one read as combat started, or one that stays hidden was read: " .. flavor)
+        Hover(W, bar, place, false)
+        W.SetCombat(false)
+    end
+    money, free = 830000, 3
+    W.Event("PLAYER_MONEY")
+    Fight("Gold: 83g", "Bags: 3/16", "Great Vault: 0 / 0 slots")
+    money, free, reward = 840000, 2, true
+    W.Event("PLAYER_MONEY")
+    Fight("Gold: 84g", "Bags: 2/16", "Great Vault: Reward available")
+    assert(#errors == 0, errors[1])
+    print("Suite DataTexts hidden values as combat starts passed: " .. flavor)
+end

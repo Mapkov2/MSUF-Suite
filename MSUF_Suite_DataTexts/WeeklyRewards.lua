@@ -61,6 +61,7 @@ function Vault.Rebind(_, wanted)
     events:RegisterEvent("WEEKLY_REWARDS_UPDATE")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
 end
+Vault.Prime = W.Invalidate
 function Vault.Format()
     return S.Text("Great Vault"), W.Summary() or P.NO_VALUE
 end

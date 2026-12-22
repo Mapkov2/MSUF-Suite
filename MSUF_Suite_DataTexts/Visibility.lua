@@ -144,6 +144,13 @@ local function SetDriver(bar, expression)
 end
 Visibility.SetDriver = SetDriver
 
+-- Whether an enabled bar can show in combat. Without a driver the bar stays shown or hidden as it is.
+function Visibility.AppearsInCombat(bar)
+    local driver = bar.visibilityDriver
+    if not driver then return bar.frame:IsShown() end
+    return driver ~= BLOCKED and not driver:find("[combat] hide", 1, true)
+end
+
 function Visibility.PaintAlpha(config, bar)
     local shown = S.editMode or config[bar.visibilityKey] ~= VISIBILITY.MOUSEOVER or bar.hover
     local alpha = shown and 1 or 0

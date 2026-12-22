@@ -74,6 +74,10 @@ local function Layout(bar, valueChanged)
 end
 
 local function PaintSlot(bar, button, key, label, value, severity, alternate, rested)
+    if button == bar.badge then
+        button.text = bar.display(label, value, severity, bar.style, key, alternate)
+        return false
+    end
     local text, display = bar.display(label, value, severity, button.slotStyle or bar.style, key, alternate)
     local changed = button.display ~= display
     local previousWidth = button.layoutTextWidth
@@ -134,9 +138,7 @@ function M:UpdateSource(key, force, refresh)
             Layout(relayout, true)
             relayout = nil
         end
-        if button == bar.badge then
-            button.text = bar.display(label, value, severity, bar.style, key, alternate)
-        elseif PaintSlot(bar, button, key, label, value, severity, alternate, rested)
+        if PaintSlot(bar, button, key, label, value, severity, alternate, rested)
             and self.config[bar.layoutKey] == LAYOUT.FIT then
             if self.paused then bar.fpsLayoutDirty = true else relayout = bar end
         end
@@ -542,31 +544,32 @@ local function RefreshBar(index, mapAnchor)
     Visibility.Cache(c, bar)
 end
 
--- The places of one kind on hidden bars share one read per pass.
-local function PrimeKind(self, kind)
-    if invalidated[kind] == invalidationMark then return end
-    invalidated[kind] = invalidationMark
-    Extra.Prime(self, kind)
+-- Paints a place no event reaches. Its source is read once per pass, for all places that share it.
+local function PrimePlace(self, bar, button)
+    local key, extra = button.source, button.extra
+    if not key or key == "compass" or FPS[key] then return end
+    if not extra then
+        Invalidate(key)
+    elseif invalidated[extra.kind] ~= invalidationMark then
+        invalidated[extra.kind] = invalidationMark
+        Extra.Prime(self, extra.kind)
+    end
+    return PaintSlot(bar, button, key, Format(key))
 end
 
--- Drivers can show a bar after sampling pauses. On combat reload, prime
--- every enabled bar, including ones whose target or other conditions change.
+-- A driver or the pointer can show a hidden bar after sampling pauses: it
+-- takes its values as combat starts. A combat reload fills every enabled bar.
 local function PrimeCombatBars(self, initialSnapshot)
     local c = self.config
     invalidationMark = invalidationMark + 1
     for _, bar in pairs(self.bars) do
-        local prefix = bar.prefix .. "LoadCond"
-        if c[bar.enabledKey] and (initialSnapshot or not bar.frame:IsVisible()
-            and (c[bar.visibilityKey] == VISIBILITY.IN_COMBAT or c[prefix .. "HideOutOfCombat"]
-                or c[prefix .. "HideOutOfCombatNoTarget"])) then
+        if c[bar.enabledKey] and (initialSnapshot or not Visible(bar) and Visibility.AppearsInCombat(bar)) then
+            if bar.badge:IsShown() then PrimePlace(self, bar, bar.badge) end
+            local relayout
             for _, button in ipairs(bar.slots) do
-                local key = button.source
-                if key and key ~= "compass" and not FPS[key] then
-                    if button.extra then PrimeKind(self, button.extra.kind) end
-                    PaintSlot(bar, button, key, Format(key))
-                end
+                if PrimePlace(self, bar, button) then relayout = true end
             end
-            Layout(bar)
+            if relayout and c[bar.layoutKey] == LAYOUT.FIT then Layout(bar, true) end
         end
     end
 end
@@ -646,7 +649,6 @@ function M:Refresh(resample)
     self.clockSeconds = seconds
     -- Every source can change while its secure overlay still holds the pointer.
     if not Extra.PrepareHearths() then Actions.Refresh() end
-    PrimeCombatBars(self)
     P.DataTextCombatMenu.Sync(self)
 end
 
@@ -671,6 +673,7 @@ end
 local function Pause(self)
     self.paused = true
     Actions.Release()
+    PrimeCombatBars(self)
     P.DataTextCombatMenu.Sync(self)
     self.context:CancelTimers()
     for event in pairs(self.events) do
@@ -702,7 +705,6 @@ local function Resume(self)
         if self.config.trackAltGold then GoldLedger.Capture() end
         self:UpdateVisibility(true)
         Extra.HearthsMayHaveChanged()
-        PrimeCombatBars(self)
         P.DataTextCombatMenu.Sync(self)
     end
     Actions.Resume()
