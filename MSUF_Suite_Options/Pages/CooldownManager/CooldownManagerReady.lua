@@ -140,7 +140,7 @@ local function Tools(ui)
     tools.test = Page.Button(tools, "Test", 64, 23, function() Play(tools) end)
     tools.test:SetPoint("TOPRIGHT", ui.canvas, "TOPRIGHT", -7, -6)
     tools.charges = Page.Button(tools, "", 118, 23, function() Play(tools, true) end)
-    Page.ButtonText(tools.charges, Tr("Test") .. " 0 → 1 → 2")
+    Page.ButtonText(tools.charges, Tr("Test") .. " 0 › 1 › 2")
     tools.charges:SetPoint("RIGHT", tools.test, "LEFT", -5, 0)
     tools:SetScript("OnHide", Clear)
     ui.readyTools = tools
