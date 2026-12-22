@@ -94,6 +94,7 @@ local GROUPS = {
             "group finder profile links", "lfg profile links", "right click profiles", "bewerber profile",
             "bewerber rechtsklick", "gruppensuche profile", "rechtsklick links", "raid progress", "raidprogress",
             "raid fortschritt", "raidfortschritt", "progressstand", "bewerber fortschritt" } },
+    { id = "bonusRollReminder", title = "Bonus roll reminder", switch = "enabled", sections = { "bonus_roll_reminder" } },
     { id = "keystoneReadyCheck", title = "Keystone ready check and countdown", switch = "enabled",
         sections = { "keystone_preparation" },
         aliases = { "ready check", "readycheck", "pull timer", "countdown", "keystone window", "bereitschaftscheck", "schlüsselstein" } },
@@ -214,7 +215,8 @@ return {
         Subgroup("groupRaid", "Group and raid", "groupRaidShortcuts trustedPartyInvites autoResponses releaseProtection"),
         Subgroup("groupFinder", "Group Finder",
             "groupFinderLocations groupFinderExitReminder groupFinderDoubleClick groupFinderTools groupFinderApplicantSort"),
-        Subgroup("mythic", "Dungeons and raids", "keystoneReadyCheck mythicKeyShare mythicAutoQueue mythicResetReminder combatLog delveSolePower"),
+        Subgroup("mythic", "Dungeons and raids",
+            "keystoneReadyCheck mythicKeyShare mythicAutoQueue mythicResetReminder combatLog delveSolePower bonusRollReminder"),
     } },
     { id = "travel", title = "Travel", subgroups = {
         Subgroup("travel", "Map and travel",

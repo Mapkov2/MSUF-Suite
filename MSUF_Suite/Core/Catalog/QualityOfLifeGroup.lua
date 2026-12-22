@@ -147,6 +147,16 @@ B.Module("groupRaidShortcuts", {
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     editElement = "tools",
 })
+B.Module("bonusRollReminder", {
+    title = "Bonus roll reminder", description = "Show unearned bonus rolls on entering a seasonal raid or dungeon outside Mythic+.",
+    optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
+    available = function()
+        if NS.Client.isForever then return false, "Available only in Retail" end
+        return true
+    end,
+})
+B.Section("bonusRollReminder", "bonus_roll_reminder", "Bonus roll reminder", {})
+
 local function RaidMarker(key, label, default)
     -- Blizzard raid-target IDs; keep this order for existing saved profiles.
     local rule = Choice(key, label, default, { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" })

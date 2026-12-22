@@ -4386,7 +4386,7 @@ local qolFeaturesByCategory = {
         "releaseProtection_release_protection", "groupFinderExitReminder_group_finder_exit",
         "groupFinderDoubleClick_group_finder_double_click", "groupFinderTools_group_finder_tools",
         "groupFinderApplicantSort_group_finder_applicant_sort", "mythicKeyShare_keystone_command",
-        "mythicAutoQueue_mythic_auto_queue", "mythicResetReminder_mythic_reset", "combatLog_log_dungeons", "delveSolePower_delve_sole_power",
+        "mythicAutoQueue_mythic_auto_queue", "mythicResetReminder_mythic_reset", "bonusRollReminder_bonus_roll_reminder", "combatLog_log_dungeons", "delveSolePower_delve_sole_power",
     },
     travel = {
         "foreverFlightPoints_forever_flight_points", "foreverPartyMap_forever_party_map",

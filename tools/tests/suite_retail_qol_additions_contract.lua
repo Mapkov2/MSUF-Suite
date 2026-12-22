@@ -68,4 +68,27 @@ local function TestHistory()
     assert(not h.Previous("G501") and #window.rows() == 0)
 end
 
+local function TestBonus()
+    local difficulty, earned = 14, secret
+    GetInstanceInfo = function() return "", "raid", difficulty, nil, nil, nil, nil, 2987 end
+    C_InstanceEncounter = { IsEncounterInProgress = function() return false end }
+    C_ChallengeMode = { IsChallengeModeActive = function() return false end }
+    C_CurrencyInfo = { GetCurrencyInfo = function()
+        return { discovered = true, maxQuantity = 4, totalEarned = earned, quantity = 0 } end }
+    loadModule("BonusRollReminder")
+    local m = start("bonusRollReminder", {})
+    local check, n = m.context.defer, #chat
+    check(m)
+    earned = 4
+    check(m)
+    earned, difficulty = 1, 8
+    check(m)
+    assert(#chat == n)
+    difficulty = 14
+    check(m)
+    check(m)
+    assert(#chat == n + 1 and chat[#chat]:find("3"))
+end
+
 TestHistory()
+TestBonus()

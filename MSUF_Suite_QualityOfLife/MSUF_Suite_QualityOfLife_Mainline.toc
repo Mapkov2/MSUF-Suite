@@ -165,5 +165,6 @@ Glimmer.lua
 Character\CharacterExtras.lua
 Merchant\MerchantList.lua
 PopupAttention.lua
+BonusRollReminder.lua
 BonusRollConfirm.lua
 BattleNetToast.lua
