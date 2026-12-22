@@ -365,7 +365,12 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
                     hooksecurefunc(cast, "PlayFinishAnim", OnCastEnd)
                     hooksecurefunc(cast, "UpdateIconShown", OnIcon)
                 end
-                OnCast(cast)
+                if view.castHealthColors then
+                    OnCast(cast)
+                elseif state.active and state.castTint then
+                    state.active = false
+                    state.castTint:Hide()
+                end
                 if view.castIconCombinedHeight or state.iconAlpha then Icon(state) end
                 if view.castSeamLine and not state.seam then
                     state.seam = cast:CreateTexture(nil, "OVERLAY")

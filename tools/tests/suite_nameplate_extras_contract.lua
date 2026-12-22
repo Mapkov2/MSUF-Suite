@@ -133,6 +133,30 @@ assert(uf.name.color[1] == 1 and uf.name.color[2] == 0)
 local tint, pattern
 for _,t in ipairs(health.textures) do if t.texture == "pattern" then pattern=t elseif rawequal(t.boolean,locked) then tint=t end end
 assert(tint and pattern and pattern.shown, "opaque cast lock or target pattern missing")
+-- Disabling cast health colors mid-cast while the seam stays on hides the tint
+-- immediately and keeps the seam; re-enabling repaints the same live cast.
+do
+    local seam
+    for _, t in ipairs(cast.textures) do if t.height == 1 then seam = t end end
+    config.enemyCastHealthColors = false
+    owner.barSettings = Views(config)
+    owner.config = plateSupport.NameplateConfig(ns, config)
+    p.EasyFeatures.Configure(owner)
+    p.EasyFeatures.Paint(uf, health, cast, "enemy", "nameplate1", true, "ThreatLost")
+    assert(not tint.shown, "disabling cast health colors mid-cast left the cast tint visible")
+    assert(not seam or seam.shown, "disabling cast health colors hid the cast seam")
+    local hide, calls = tint.Hide, 0
+    tint.Hide = function(...) calls = calls + 1 return hide(...) end
+    for _ = 1, 100 do p.EasyFeatures.Paint(uf, health, cast, "enemy", "nameplate1", true, "ThreatLost") end
+    tint.Hide = hide
+    assert(calls == 0, "disabled cast colors repeated Hide " .. calls .. " times")
+    config.enemyCastHealthColors = true
+    owner.barSettings = Views(config)
+    owner.config = plateSupport.NameplateConfig(ns, config)
+    p.EasyFeatures.Configure(owner)
+    p.EasyFeatures.Paint(uf, health, cast, "enemy", "nameplate1", true, "ThreatLost")
+    assert(tint.shown, "re-enabling cast health colors did not repaint the live cast tint")
+end
 p.SlantedHealth = setmetatable({}, { __index = function(_, key)
     error("warm pattern paint looked up SlantedHealth." .. key)
 end })
