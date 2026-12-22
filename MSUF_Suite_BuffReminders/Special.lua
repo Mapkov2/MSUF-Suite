@@ -8,7 +8,7 @@ local function NextSelfBuff(self)
             and not entry.slot and not entry.notice and not entry.unit then
             -- A poison slot keeps its first candidate as id and casts the missing one.
             if not entry.group and entry.present == false then return entry.spellName or entry.actionID or entry.id end
-            if entry.castBuff and entry.group and self.config.classBuff
+            if entry.group and self.config.classBuff
                 and R.GroupBuffOn("player", entry.aliases, entry.ranked, true) == false then
                 return entry.spellName or entry.id
             end

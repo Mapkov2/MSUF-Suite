@@ -269,4 +269,34 @@ for _, case in ipairs({
     assert(pressed == case[2] and target == "player", case[1] .. ": the key cast " .. tostring(pressed) .. " instead of the shown poison")
     module:Disable()
 end
+
+-- Group reminders without group casting keep the key on the player's own missing buff.
+UnitInRange = function() return true, true end
+C_UnitAuras.GetUnitAuraBySpellID = function(unit, id) if unit == "player" then return own[id] end end
+C_UnitAuras.GetAuraDataBySpellName = function(unit, name) if unit == "player" then return own[name] end end
+class = "PRIEST"
+for _, forever in ipairs({ false, true }) do
+    local id = forever and 1243 or 21562
+    local ownBuff = forever and C_Spell.GetSpellName(id) or id
+    known = { [id] = true }
+    local function Press(config)
+        local icon, selfKey = StartSelf(forever, config)
+        local pressed, target = Click(selfKey, "LeftButton", false)
+        module:Disable()
+        return pressed, target, icon.entry
+    end
+    own = {}
+    for _, group in ipairs({ false, true }) do
+        local pressed, target, entry = Press({ classBuff = true, groupBuff = group })
+        assert(entry.group == group and pressed == ownBuff and target == "player",
+            "group reminders " .. tostring(group) .. ": the key did not cast the player's own missing buff")
+    end
+    assert(not Press({ classBuff = false, groupBuff = true }), "the key cast a buff the player does not want reminders for")
+    restricted = forever or secret
+    assert(not Press({ classBuff = true, groupBuff = true }), "the key cast while the player's auras are unknown")
+    restricted = false
+    own[ownBuff] = { spellId = id, auraInstanceID = 1 }
+    local pressed, _, entry = Press({ classBuff = true, groupBuff = true })
+    assert(entry.missingCount == 3 and not pressed, "a buff only allies miss triggered a self cast")
+end
 print("Retail and Forever group buff casting selected fresh recipients without adding combat or timer work")
