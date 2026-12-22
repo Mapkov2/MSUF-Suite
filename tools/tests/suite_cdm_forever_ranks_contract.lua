@@ -470,4 +470,49 @@ do
     Check(c.Presets.preferredPotions[1] == 250949 and refreshed.i2459 == "item", "the shown potion missed the new talent build")
 end
 
+-- Offline reorder of an unobserved Forever class stores plain spell keys on Utility;
+-- once Blizzard supplies native records, the live bar and editor keep the requested
+-- order with one entry per spell and still append other native Utility spells.
+do
+    local world = Load(true)
+    world.Views()
+    local c, cdm = world.C, world.CDM
+    world.NS.Client.ForeverBuild = function() return nil end
+    world.NS.Database.GetActiveProfileName = function() return "main" end
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Editor.lua"))("CDM", world.P)
+    local config = { listsData = "", spellsData = "", raidEssentials = true, uti_on = true, ess_on = true }
+    local function Ctx() return c.Editor.Context(1482, 8, config, "MAGE") end
+    local page = { ID = "cooldownManager", Spec = function() return 1482 end,
+        SlotInfo = function(k) return cdm.SLOTS[cdm.SLOT_INDEX[k]] end, Family = function() return 1 end,
+        EntryKey = function(e) return e.key end, Entries = function(k) return Ctx().bars[k] end,
+        Catalog = function() return {} end }
+    local opts = { CDMPage = page, Suite = world.NS, S = { CooldownManagerBarEntries = function() end },
+        Get = function(_, k) return config[k] end, Set = function(_, k, v) config[k] = v; return true end,
+        Combat = function() return false end, WithHistory = function(_, _, fn) fn() end }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerLists.lua"))("options", opts)
+    Check(page.MoveEntry("s1953", "uti", "s2139", 1), "offline Utility reorder failed")
+    c.lists = cdm.Codec.DecodeLists(config.listsData)
+    world.known = { [1953] = true, [2139] = true, [475] = true, [122] = true, [118] = true }
+    world.sets[1] = { 199185, 199235, 199264, 199500 }
+    world.infos[199185] = Info(199185, 1, 1953, true, 1)
+    world.infos[199235] = Info(199235, 1, 122, true, 4)
+    world.infos[199264] = Info(199264, 1, 2139, true, 0)
+    world.infos[199500] = Info(199500, 1, 118, true, 0)
+    c.state.specID, c.state.raidEssentials = 1482, true
+    c.Catalog.Rebuild()
+    local live = Keys(c.Resolve.Build().uti.entries)
+    Check(live == "s1953,s2139,s475,s122,b199500", "offline reordered Utility duplicated native records: " .. live)
+    local rows = {}
+    for _, id in ipairs(world.sets[1]) do
+        local rec = c.Catalog.records[id]
+        rows[#rows + 1] = { key = rec.key, name = rec.key, texture = rec.spell, spell = rec.spell,
+            family = rec.family, slot = rec.bar, known = rec.known }
+    end
+    rows.defaults = { ess = {}, uti = c.Catalog.defaultByBar.uti, buf = {}, bar = {} }
+    world.NS.RootDB = { cdmEditorCatalog = { main = { [1482] = rows } } }
+    c.Catalog.content = c.Catalog.content + 1
+    local edited = Keys(Ctx().bars.uti)
+    Check(edited == live, "editor Utility differed from live after catalog load: " .. edited)
+end
+
 print(("CDM Forever spell ranks: %d checks passed"):format(checks))

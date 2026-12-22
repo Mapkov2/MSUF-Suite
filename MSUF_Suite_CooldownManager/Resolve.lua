@@ -311,14 +311,13 @@ local function ListOf(i, specLists, presets, defaultsOnly)
     if def.key == "ess" or def.preset == "defensives" then return presets[def.key], false end
     if presets.ess then return def.key == "uti" and presets.uti or Catalog.defaultByBar[def.key], false end
 end
--- Shared rows own native aliases; ordinary spec lists retain independent keys.
+-- Shared rows own native aliases; listed spells still suppress duplicates on their own bar.
 local sharedClaims, hasSharedClaims = {}, false
 local function ClaimKey(key, shared)
     local src, id = Parse(key)
-    local native = src == "s" and (spellKey[id] or spellKey[BaseSpell(id)]) or key
-    native = native or key
-    if shared then sharedClaims[native], hasSharedClaims = true, true end
-    return sharedClaims[native] and native or key
+    local native = src == "s" and (spellKey[id] or spellKey[BaseSpell(id)]) or nil
+    if shared and native then sharedClaims[native], hasSharedClaims = true, true end
+    return native and sharedClaims[native] and native or key, native
 end
 local function ClaimList(list, slot, family, shared)
     for j = 1, #list do
@@ -398,9 +397,10 @@ end
 local function CollectList(list, explicit, slot, hidden, out, n)
     for j = 1, #list do
         local key = Canon(list[j])
-        local claim = hasSharedClaims and ClaimKey(key) or key
-        if claimed[claim] == slot and not used[claim] and (explicit or not hidden[key]) then
-            used[claim] = true
+        local claim, native = key, nil
+        if hasSharedClaims or type(key) == "string" and key:byte(1) == 115 then claim, native = ClaimKey(key) end
+        if claimed[claim] == slot and not used[claim] and not (native and used[native]) and (explicit or not hidden[key]) then
+            used[claim], used[native or claim] = true, true
             n = n + 1
             out[n] = key
             local id = type(key) == "string" and key:byte(1) == 101 and select(2, Parse(key)) or nil
