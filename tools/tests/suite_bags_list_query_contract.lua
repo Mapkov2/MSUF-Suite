@@ -259,6 +259,8 @@ local function SelectTab(key)
     end
     error("bank tab is missing: " .. key)
 end
+assert(W.S.Set("bags", "bankView", W.NS.BagsBankView.CATEGORIES))
+W.Settle()
 SelectTab("tab:6")
 Expect(bank, "30", "searches the selected bank tab")
 SelectTab("tab:7")

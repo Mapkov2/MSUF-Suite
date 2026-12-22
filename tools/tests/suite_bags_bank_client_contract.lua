@@ -215,4 +215,55 @@ do
     assert(named, "a renamed bank tab kept its old name in the sidebar")
 end
 
-print("bank view client model: mode switch, item actions, refunds, splits, replaced stacks, incremental reads and tab names passed")
+---------------------------------------------------------------- filters without a sidebar
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = Bank({ client = client, config = { bankView = 4, showBankItemLevel = false } })
+    W.bankTabs[Enum.BankType.Character][2] = { ID = 7, name = "Second tab" }
+    W.sizes[7] = 2
+    W.Put(7, 1, 10, 2)
+    W.moduleState.pinned = { [10] = true }
+    W.Fire("BANK_TABS_CHANGED", Enum.BankType.Character)
+    W.Settle()
+    local B = W.P.BankInventory
+    local function Filter(key)
+        for _, button in ipairs(B.categories) do
+            if button.shown and button.key == key then
+                Click(W, button)
+                W.Settle()
+                assert(B.selected == key, client .. ": the sidebar did not filter to " .. key)
+                return
+            end
+        end
+        error(client .. ": the sidebar has no " .. key)
+    end
+    local function Unfiltered(why)
+        local rows = 0
+        for _, group in ipairs(B.model.groups) do
+            if group.visible then rows = rows + #group.displayRows end
+        end
+        assert(B.selected == "all" and B.renderedTab == nil and rows == #B.index.items,
+            client .. ": " .. why .. " still shows " .. rows .. " of " .. #B.index.items .. " slots (" .. B.selected .. ")")
+    end
+    for key, view in pairs({ ["tab:7"] = 2, ["tab:12"] = 3, pinned = 2 }) do
+        Filter(key)
+        assert(W.S.Set("bags", "bankView", view))
+        W.Settle()
+        Unfiltered("a bank view without a sidebar")
+        W.CloseBank()
+        W.Settle()
+        W.OpenBank(Enum.BankType.Character)
+        W.Settle()
+        Unfiltered("the reopened bank")
+        assert(W.S.Set("bags", "bankView", 4))
+        W.Settle()
+    end
+    Filter("tab:7")
+    W.Fire("BAG_UPDATE", 7)
+    W.Settle()
+    assert(B.renderedTab == 7, client .. ": a refresh dropped a filter the sidebar shows")
+    assert(W.S.Set("bags", "showBankTabs", false))
+    W.Settle()
+    Unfiltered("the sidebar without bank tabs")
+end
+
+print("bank view client model: mode switch, item actions, refunds, splits, replaced stacks, incremental reads, tab names and filters passed")

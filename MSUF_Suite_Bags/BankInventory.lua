@@ -374,11 +374,15 @@ end
 
 local function PrepareModel(state)
     Model.BankConfig(BankInventory.config, M.config)
+    -- Only the sidebar of Bank categories can undo a filter.
+    if BankInventory.selected ~= "all" and M.config.bankView ~= BANK_VIEW.CATEGORIES then
+        BankInventory.selected, BankInventory.scroll = "all", 0
+    end
     local tab = BankInventory.selected and tonumber(BankInventory.selected:match("^tab:(%-?%d+)$"))
     local items = BankInventory.index.items
     if tab then
         local found = false
-        for i = 1, #BankInventory.index.tabs do
+        for i = 1, M.config.showBankTabs and #BankInventory.index.tabs or 0 do
             if BankInventory.index.tabs[i].id == tab then
                 found = true
                 break
