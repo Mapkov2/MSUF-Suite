@@ -1,13 +1,6 @@
 local _, P = ...
--- The parts list left of the preview: the generic element list
--- (Menu/ElementList.lua) with the nameplate model and its parts options
--- (plan D5). "Whole nameplate" is pinned first; every part with a switch in
--- the registry shows it (a real profile write, the same one as the
--- inspector's switch: NameplatesSettingRows.Presence/SetPresence, both keys
--- of a two-key part and Blizzard's CVars for the skin switches);
--- parts that are off stay in place, dimmed (Inactive: on, but another
--- setting keeps them off); "All | On" filters; groups fold like MSUF's
--- sidebar (remembered per page); the castbar's details indent under it.
+-- The four plate types share the homes list with passive captions. The underlying parts model
+-- still owns the switches, selection and preview, and keeps its folding groups without homes.
 -- Pattern v2: no preview squares (noEye): the switch is the one truth of what
 -- the preview shows. A row click selects the part (NameplatesNav); the keys
 -- (Up/Down, Space, Enter: on to the inspector) follow the list.

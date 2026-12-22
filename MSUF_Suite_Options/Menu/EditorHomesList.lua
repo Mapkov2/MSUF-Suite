@@ -1,7 +1,7 @@
 local _, P = ...
--- The parts list of a homes page (EditorHomes.lua): one flat row per home with its grey sub-line and the switch
--- of its `switch` part (the page's own parts model answers for it) or how many of its parts are on. No group
--- headings, counts, All | On filter or pinned row. adapter.HomesDimmed = { title, Key(ui, home, scope) -> the
+-- The parts list of a homes page (EditorHomes.lua): one row per home with its grey sub-line and the switch
+-- of its `switch` part (the page's own parts model answers for it) or how many of its parts are on. No folding
+-- groups, All | On filter or pinned row. adapter.HomesDimmed = { title, Key(ui, home, scope) -> the
 -- setting that keeps the home off now }: those homes list below a line with the title, muted and clickable.
 -- adapter.HomesTab(ui) / SetHomesTab(ui, tab): a home with data tab = id lists only on that page tab; a jump to
 -- a part of another tab switches first. Also the picker tiles of a picker home and the accordion headings
@@ -252,6 +252,88 @@ local function Bound(mod, base, model)
     end
 end
 
+-- Only the navigation is grouped. The registry still determines the order within each
+-- section, the settings, search destinations and preview picks. Unlisted tabs stay flat.
+local SECTIONS = {
+    nameplates = {
+        { title = "Frame", keys = "plate frame" },
+        { title = "Bars", keys = "health power classResource cast" },
+        { title = "Text", keys = "name healthText powerText" },
+        { title = "Auras", keys = "auras buffs" },
+        { title = "Indicators", keys = "threat targetFocus icons" },
+    },
+    actionbars = {
+        { title = "Layout", keys = "rows shown buttons background sideArt" },
+        { title = "Feedback", keys = "highlights cooldowns usable" },
+        { title = "Text", keys = "keybind macro count font" },
+        { title = "Actions", keys = "paging flyouts special keyAudit autoUprank" },
+    },
+    cooldownManager = {
+        { title = "Layout", keys = "spells rows visibility" },
+        { title = "Appearance", keys = "icons cooldown glow timer icon" },
+        { title = "Text", keys = "charges number stacks keybind name time" },
+        { title = "Alerts", keys = "range aura next buffs pandemic" },
+    },
+    damageMeter = {
+        { title = "Window", keys = "window shown titleBar background clock" },
+        { title = "Rows", keys = "bars icons name values" },
+        { title = "Details", keys = "detailsClick detailsHover" },
+    },
+    dataTexts = {
+        { title = "Layout", keys = "places bar visibility minimized" },
+        { title = "Appearance", keys = "background border accent separators" },
+        { title = "Content", keys = "text labels icons dataOptions" },
+    },
+    xpBar = {
+        { title = "Bar", keys = "whole whenShown bar background" },
+        { title = "Progress", keys = "level xp percent questXP" },
+        { title = "Session", keys = "session rate eta levelTime" },
+    },
+    announcements = {
+        { title = "Banner", keys = "banner artwork frame" },
+        { title = "Text", keys = "headline subtitle biome" },
+        { title = "Events", keys = "zones quests achievements level scenario events" },
+    },
+    skinning = {
+        { title = "Appearance", keys = "skin colors window material titleButtons grip" },
+        { title = "Controls", keys = "buttons menus lists" },
+        { title = "Text and icons", keys = "text fonts itemIcons" },
+        { title = "Game menu", keys = "microBar microButtons microIcons" },
+    },
+    bags = {
+        { title = "Layout", keys = "window search footer gold" },
+        { title = "Organization", keys = "sorting categories pinned recent" },
+        { title = "Items", keys = "slots marks reagent bagButtons" },
+    },
+    chat = {
+        { title = "Layout", keys = "window tabs input buttons" },
+        { title = "Formatting", keys = "messages time names words" },
+        { title = "Activity", keys = "history filters sounds guildCover" },
+    },
+    objectives = {
+        { title = "Frame", keys = "tracker shown heading" },
+        { title = "Content", keys = "tracks order items mythic raid" },
+        { title = "Text", keys = "titles objectives" },
+    },
+}
+
+local function GroupHomes(model, sections)
+    local byKey = {}
+    for i, section in ipairs(sections) do
+        local id = "section" .. i
+        table.insert(model.GROUPS, i, { id = id, title = section.title, caption = true, section = true })
+        for key in section.keys:gmatch("%S+") do byKey[key] = id end
+    end
+    for _, def in ipairs(model.LIST) do
+        local group = byKey[def.home.key]
+        if group then
+            if not def.dim then def.group = group end
+            def.rowHeight = def.quiet and 40 or 33
+        end
+    end
+end
+
+
 -- The list model of a homes page around the page's parts model `base` (its Presence, On, Locked and SetPresence
 -- answer for a home's switch part).
 function HomesList.Model(mod, base)
@@ -261,6 +343,7 @@ function HomesList.Model(mod, base)
         Enter = base.Enter, Register = base.Register or function() end, Layer = base.Layer, SelectGlobal = base.SelectGlobal,
         parts = base }
     if dim then model.GROUPS[2] = { id = DIM, title = dim.title, caption = true } end
+    if SECTIONS[mod.id] then GroupHomes(model, SECTIONS[mod.id]) end
     Bound(mod, base, model)
     local function HomeDef(ui, home)
         local dimmed = home and Dimmed(mod, ui, home) ~= nil

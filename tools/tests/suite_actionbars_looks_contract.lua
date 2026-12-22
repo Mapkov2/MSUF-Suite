@@ -795,7 +795,7 @@ for _, row in ipairs(ui.elementPanel.order) do
     if row.def.home.key == "rows" or row.def.home.key == "sideArt" then
         Finding(text == "", row.def.label .. " has a stray value")
     end
-    Finding(row.def.label == "Side art" or not tostring(text):find(" on$"), row.def.label .. " shows " .. tostring(text))
+    Finding(row.def.home.key == "sideArt" or not tostring(text):find(" on$"), row.def.label .. " shows " .. tostring(text))
 end
 -- Maximize builds a second copy of the page, Restore shows the first again: a tab picked in the maximized copy is
 -- the tab of the restored one too, so its looks give way to its settings (else a search there shows no inspector).

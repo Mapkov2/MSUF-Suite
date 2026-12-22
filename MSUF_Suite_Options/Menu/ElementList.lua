@@ -50,7 +50,6 @@ List.ROW, List.ROW_LEFT = ROW, LEFT
 List.BOTTOM = 4
 local GRAY = { 0.6, 0.6, 0.6 }
 local NONE = {}
--- The rows the queue builds per frame: the rest of the Nameplates list (49 rows on the lowest menu) takes two frames.
 local ROWS_PER_FRAME = 25
 local function Accent() return T.colors.accent or T.colors.coreGlow or T.colors.text end
 List.Accent = Accent
@@ -184,7 +183,7 @@ local function Row(panel, def)
     local ui, model, texts, options = panel.ui, panel.model, panel.texts, panel.options
     local label = RowLabel(model, def)
     local row = PixelLayoutRegion(CreateFrame("Button", nil, panel.content))
-    row.baseHeight = T.editorType and (def.quiet and 52 or 42) or ROW
+    row.baseHeight = T.editorType and (def.rowHeight or (def.quiet and 52 or 42)) or ROW
     row:SetHeight(row.baseHeight)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.def, row.label = def, label
@@ -485,8 +484,9 @@ function List.Place(region, content, y, width)
             local measure, trailing = label.GetUnboundedStringWidth or label.GetStringWidth, region.count
             local free = math.max(1, width - region.labelInset - (trailing and trailing:GetStringWidth() or 0))
             label:SetWidth(free)
-            local height = region.baseHeight
-            if measure(label) > free + 1 then
+            local height, natural = region.baseHeight, measure(label)
+            if region.fitCaption then region:fitCaption(free, natural) end
+            if natural > free + 1 then
                 local size = label.GetFont and select(2, label:GetFont())
                 height = math.max(height, math.ceil((tonumber(size) or height - 6) * 2.5) + 6)
             end
@@ -740,12 +740,39 @@ local function BuildFrame(panel)
     List.BuildClip(panel, top)
 end
 
+local function FitCaption(header, free, natural)
+    local start = math.ceil(natural) + 8
+    header.line:SetShown(start < free)
+    if start < free then
+        header.line:SetPoint("LEFT", header.title, "LEFT", start, 0)
+        header.line:SetWidth(free - start)
+    end
+end
+
+-- Section labels are passive. The muted explanation for dimmed homes keeps its own style.
+local function StyleSection(header, title)
+    local color, locale = Accent(), GetLocale()
+    header:EnableMouse(false)
+    header.baseHeight, header.labelInset, header.fitCaption = 24, 16, FitCaption
+    header.title:ClearAllPoints()
+    header.title:SetPoint("LEFT", header, "LEFT", 8, 0)
+    T.ApplyMenuFont(header.title, nil, "control")
+    -- Core shortens some English settings labels (e.g. Indicators to Icons).
+    if locale == "enUS" or locale == "enGB" then P.SetTranslatedText(header.title, title) end
+    header.title:SetTextColor(color[1], color[2], color[3], 1)
+    header.line:ClearAllPoints()
+    header.line:SetHeight(2)
+    header.line:SetColorTexture(color[1], color[2], color[3], 0.22)
+end
+
 -- A group's header, and its own button where the model has one.
 local function BuildGroup(panel, group)
     local ui, buttons = panel.ui, panel.model.GROUP_BUTTONS
     local fold = panel.options.fold and function() List.ToggleFold(panel, group.id) end
     panel.headers[group.id] = Header(panel.content, group.title, nil, fold)
-    if group.caption then
+    if group.section then
+        StyleSection(panel.headers[group.id], group.title)
+    elseif group.caption then
         local title, muted = panel.headers[group.id].title, T.colors.muted
         T.ApplyMenuFont(title, nil, "body")
         title:SetTextColor(muted[1], muted[2], muted[3], 1)

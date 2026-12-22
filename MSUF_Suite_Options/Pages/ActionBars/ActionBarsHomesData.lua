@@ -29,7 +29,7 @@ P.ActionBarsHomesData = {
         { key = "count", label = "Stack count", parts = { "count" }, sections = { "+Stack count", "Font and color" } },
         { key = "background", label = "Background", switch = "background", parts = { "background" },
             sections = { "+Background" } },
-        { key = "sideArt", label = "Side art", sub = "Left and right end, page arrows",
+        { key = "sideArt", label = "Bar decorations", sub = "Left and right end, page arrows",
             parts = { "leftEndcap", "rightEndcap", "pageArrows" }, sections = { "+Left end", "+Right end", "+Page arrows" } },
         { key = "paging", label = "Pages", sub = "Stance, stealth, modifier keys", parts = { "paging" },
             sections = { "+Page rules", "+Forms and stances", "Target", "Modifier keys" } },

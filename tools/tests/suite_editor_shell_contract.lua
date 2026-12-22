@@ -433,15 +433,15 @@ local function Walk(frame, visit, depth)
     for _, child in ipairs({ frame:GetChildren() }) do Walk(child, visit, depth + 1) end
 end
 
--- A homes page (spec.homes, Menu/EditorHomes.lua): one flat row per home instead of the part rows, the pinned
--- global row, groups, folds and All | On. Each branch below asserts the homes equivalent.
+-- A homes page (spec.homes, Menu/EditorHomes.lua): one row per home with optional captions and no
+-- pinned global row, folds or All | On. Each branch below asserts the homes equivalent.
 local homes = P.EditorHomes.Of(mod)
 local HomesList = P.EditorHomesList
 local function HomeRow(home)
     for _, row in ipairs(panel.rows) do if row.def.home == home and not row.def.dim then return row end end
 end
 if homes then
-    -- No pinned row: the global part's home is a row in the data's order (the order check below), listed on every scope
+    -- No pinned row: the global part's home is a regular row, listed on every scope
     -- where it holds something.
     P.ElementList.Layout(panel)
     Check(panel.globalRow == nil, "the homes list pins the global part")
@@ -542,7 +542,30 @@ local SHAPES = {
 -- The group headers every scope shows, in order (a group without a part on the scope shows none).
 local SCOPE_GROUPS = { nameplates = "Frame|Bars|Text|Auras|Icons and markers|Status icons|Castbar" }
 if homes then
-    -- The homes list: the data's order on every scope, each home listed exactly where it shows something. A page
+    -- Only the navigation changes order. Declare the expected sections independently of
+    -- the data registry, which still determines which homes exist on each scope and tab.
+    local expected = ({
+        nameplates = "Frame:plate frame|Bars:health power classResource cast|Text:name healthText powerText|Auras:auras buffs|Indicators:threat targetFocus icons",
+        actionbars = "Layout:rows shown buttons background sideArt|Feedback:highlights cooldowns usable|Text:keybind macro count font|Actions:paging flyouts special keyAudit autoUprank",
+        cooldownManager = "Layout:spells rows visibility|Appearance:icons cooldown glow timer icon|Text:charges number stacks keybind name time|Alerts:range aura next buffs pandemic",
+        damageMeter = "Window:window shown titleBar background clock|Rows:bars icons name values|Details:detailsClick detailsHover",
+        dataTexts = "Layout:places bar visibility minimized|Appearance:background border accent separators|Content:text labels icons dataOptions",
+        xpBar = "Bar:whole whenShown bar background|Progress:level xp percent questXP|Session:session rate eta levelTime",
+        announcements = "Banner:banner artwork frame|Text:headline subtitle biome|Events:zones quests achievements level scenario events",
+        skinning = "Appearance:skin colors window material titleButtons grip|Controls:buttons menus lists|Text and icons:text fonts itemIcons|Game menu:microBar microButtons microIcons",
+        bags = "Layout:window search footer gold|Organization:sorting categories pinned recent|Items:slots marks reagent bagButtons",
+        chat = "Layout:window tabs input buttons|Formatting:messages time names words|Activity:history filters sounds guildCover",
+        objectives = "Frame:tracker shown heading|Content:tracks order items mythic raid|Text:titles objectives",
+    })[ID]
+    local rank, caption, n = {}, {}, 0
+    for title, keys in (expected or ""):gmatch("([^|:]+):([^|]+)") do
+        for key in keys:gmatch("%S+") do
+            n = n + 1
+            rank[key], caption[key] = n, title
+        end
+    end
+
+    -- Each home is listed exactly where it shows something. A page
     -- with tabs of homes (data tabs, adapter.SetHomesTab) lists on each tab only that tab's homes.
     local pageTabs = {}
     for index = 1, #(homesData and homesData.tabs or {}), 2 do pageTabs[#pageTabs + 1] = homesData.tabs[index] end
@@ -569,6 +592,35 @@ if homes then
                 list[#list + 1] = home.key
             end
         end
+        if expected then
+            local seen, bottom = {}, 0
+            for _, row in ipairs(panel.order) do
+                local def = row.def
+                local header, title = panel.headers[def.group], caption[def.home.key]
+                if not def.dim and title then
+                    Check(header:IsShown() and not header.fold and header.title:GetText() == title
+                        and header.count:GetText() == "", scope .. " caption for " .. def.home.key)
+                    local height = ID == "chat" and 40 or 33
+                    Check(not P.T.editorType or row.sub or row.baseHeight == height, "wrong height for " .. def.home.key)
+                elseif not def.dim then
+                    Check(not header:IsShown() and not def.rowHeight, scope .. " flat row changed " .. def.home.key)
+                end
+                if header:IsShown() and not seen[def.group] then
+                    Check(header.listY >= bottom - 1, scope .. " overlapping caption " .. def.group)
+                    bottom = header.listY + header:GetHeight()
+                    seen[def.group] = true
+                end
+                Check(row.listY >= bottom - 1, scope .. " overlapping row " .. def.home.key)
+                bottom = row.listY + row:GetHeight()
+            end
+            for id, header in pairs(panel.headers) do
+                Check(not header:IsShown() or seen[id], scope .. " empty caption " .. id)
+            end
+            local order = {}
+            for i, key in ipairs(want) do order[key] = rank[key] or n + i end
+            table.sort(want, function(a, b) return order[a] < order[b] end)
+        end
+
         for _, key in ipairs(below) do want[#want + 1] = key end
         Check(table.concat(got, "|") == table.concat(want, "|"), scope .. " homes: " .. table.concat(got, "|"))
     end end
@@ -603,7 +655,7 @@ if SCOPE_GROUPS[ID] then SetScope(scopes[1]) end
 ------------------------------------------------------------------ (b) fold, (c) filter
 if homes then
     -- (b) The folds are the column's: a closed section of a home opens on its header and closes again.
-    -- (c) No All | On filter and no group headers: every home row shows, with 8.0's row look.
+    -- (c) No All | On filter or folding list headers: every home row shows, with 8.0's row look.
     local folded
     for _, home in ipairs(homes.List()) do
         -- A page whose tabs hold different homes (Buff Reminders): each home is looked at on its own tab.
@@ -635,7 +687,7 @@ if homes then
     end
     P.ElementList.PaintSelection(panel, first, true, true)
     local tone = first.text.textColor or {}
-    local height = ID == "chat" and 52 or 42
+    local height = first.def.rowHeight or (ID == "chat" and 52 or 42)
     Check(first.selected.colorTexture[4] == 0.28 and first.baseHeight == (P.T.editorType and not first.sub and height or 24 + (first.sub and 14 or 0))
         and (not P.T.editorType or first.stripe and first.stripe:IsShown() and first.stripe:GetWidth() == 3)
         and tone[1] == P.T.colors.text[1], ID .. ": the selected home row is not 8.0's")

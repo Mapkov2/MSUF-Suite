@@ -1,6 +1,6 @@
 -- Real-host contract of the Nameplates homes (Menu/EditorHomes.lua, NameplatesHomesData.lua): every setting the
 -- settings column shows sits in exactly one home and section on every plate kind and font variant (red when a rule
--- is removed or an unknown setting is named), the parts list is one flat row per home (no headings, filter or pinned
+-- is removed or an unknown setting is named), the parts list has passive captions and one row per home (no filter or pinned
 -- row), a home opens whole (no Basics | Full list, only Castbar has header colors), every placed setting is revealed inside the column of its
 -- home (a color: its section's :::), the mob colors are swatches, the health tiles write the real settings in one step, name-only plates list the other homes
 -- under their line, and the "Show it as" chips change the preview sample.
@@ -181,13 +181,35 @@ local function Shown(scope)
     for _, row in ipairs(panel.order) do list[#list + 1] = row end
     return list
 end
-local ENEMY = { "Whole nameplate", "Health bar", "Power bar", "Class resource", "Threat", "Name", "Health text", "Power text",
-    "Castbar", "Debuffs", "Buffs", "Target and focus", "Icons and texts", "Border and shadow" }
+local ENEMY = { "Whole nameplate", "Border and shadow", "Health bar", "Power bar", "Class resource", "Castbar", "Name",
+    "Health text", "Power text", "Debuffs", "Buffs", "Threat", "Target and focus", "Icons and texts" }
+local function CheckCaptions(list)
+    local seen, bottom = {}, 0
+    for _, row in ipairs(list) do
+        local id = row.def.group
+        if not seen[id] then
+            local header = panel.headers[id]
+            Check(header:IsShown() and not header.fold and header.listY and header.listY >= bottom, "missing or overlapping caption " .. id)
+            bottom = (header.listY or 0) + header:GetHeight()
+            seen[id] = true
+        end
+        Check(row.listY >= bottom, "caption or row overlaps " .. row.label)
+        bottom = row.listY + row:GetHeight()
+    end
+    for id, header in pairs(panel.headers) do
+        Check((header:IsShown() == true) == (seen[id] == true), "stale list caption " .. id)
+    end
+end
 local function ByHome(list, key)
     for _, row in ipairs(list) do if row.def.home.key == key then return row end end
     error("missing list row: " .. key)
 end
 local rows = Shown("enemy")
+CheckCaptions(rows)
+for i, title in pairs({ [1] = "Frame", [3] = "Bars", [7] = "Text", [10] = "Auras", [12] = "Indicators" }) do
+    local header = panel.headers[rows[i].def.group]
+    Check(header.title:GetText() == title and header.count:GetText() == "", "wrong caption for " .. title)
+end
 for home, key in pairs({ threat = "enemyHighlightAggro", frame = "enemyOutlineMode" }) do
     local row = ByHome(rows, home)
     Check(row.switch and row.switch:IsShown() and model.Presence(ui, row.def) == key, row.label .. " needs its own switch")
@@ -216,6 +238,7 @@ do
     local find, health = panel.find, ByHome(rows, "health")
     find.box:SetText("Health bar")
     find.box:GetScript("OnTextChanged")(find.box, true)
+    for _, header in pairs(panel.headers) do Check(not header:IsShown(), "list caption shown in search") end
     Check(health.heading and health.heading:IsShown() and select(4, health.heading:GetPoint(1)) == health.labelLeft
         and (health.symbol and health.symbol._msuf2Symbol) == (symbols and "Health bar"), "the Health bar result lost its symbol")
     for _, row in ipairs(find.pool.part) do Check(row.symbol == nil, "a pooled result row carries a symbol") end
@@ -379,7 +402,8 @@ do
         for _, width in ipairs({ 152, 440 }) do
             P.ElementList.Place(row, content, row.listY, width)
             Check(not row.sub and row.detail == P.Tr(row.def.sub), "row help lost the full description")
-            Check(row.text:GetWidth() + row.labelInset <= width and row:GetHeight() >= 42, "home title exceeds its row")
+            Check(row.text:GetWidth() + row.labelInset <= width and row:GetHeight() >= math.max(33, row.text:GetHeight() + 6),
+                "home title exceeds its row")
         end
     else
     P.ElementList.Place(row, content, row.listY, 152)
@@ -408,7 +432,9 @@ end
 ------------------------------------------------------------------ homes open whole
 local function Current() return AllSettings.Current(ui) end
 for _, scope in ipairs(Registry.KINDS) do
-    for _, row in ipairs(Shown(scope)) do
+    local shownRows = Shown(scope)
+    CheckCaptions(shownRows)
+    for _, row in ipairs(shownRows) do
         local home = row.def.home
         model.Inspect(ui, row.def, true)
         local shown = Current()
@@ -428,7 +454,7 @@ for _, scope in ipairs({ "enemy", "neutral" }) do
     local barKey, textKey, extraKey = scope .. "PowerEnabled", scope .. "PowerTextVisible", scope .. "ExtraTextResource"
     local saved = { [barKey] = P.Get(ID, barKey), [textKey] = P.Get(ID, textKey) }
     local extra = P.Get(ID, extraKey)
-    Check(list[3] == power and list[8] == text and power.switch:IsShown() and text.switch:IsShown()
+    Check(list[4] == power and list[9] == text and power.switch:IsShown() and text.switch:IsShown()
         and model.Presence(ui, power.def) == barKey and model.Presence(ui, text.def) == textKey, scope .. " bar/text controls")
     P.Set(ID, barKey, true)
     Check(model.SetPresence(ui, text.def, not saved[textKey]) and P.Get(ID, textKey) ~= saved[textKey]
@@ -462,7 +488,7 @@ for _, scope in ipairs({ "enemy", "neutral" }) do
     local list = Shown(scope)
     local row, key = ByHome(list, "classResource"), scope .. "TargetClassResource"
     local saved = P.Get(ID, key) == true
-    Check(list[3].def.home.key == "power" and list[4] == row and row.switch:IsShown() and model.Presence(ui, row.def) == key,
+    Check(list[4].def.home.key == "power" and list[5] == row and row.switch:IsShown() and model.Presence(ui, row.def) == key,
         scope .. " class resource is not its own switch row under the Power bar")
     Check(model.SetPresence(ui, row.def, not saved) and P.Get(ID, key) == not saved, scope .. " class resource switch did not write")
     model.Inspect(ui, row.def, true)
@@ -716,7 +742,9 @@ Check(Nav.Reveal("enemyBossColor", { kind = "enemy", quiet = true }) and Current
 local friendlyMode = P.Get(ID, "friendlyNamesOnly")
 P.Set(ID, "friendlyNamesOnly", 2)
 local dimmed, plain = 0, 0
-for _, row in ipairs(Shown("friendly")) do
+local nameOnlyRows = Shown("friendly")
+CheckCaptions(nameOnlyRows)
+for _, row in ipairs(nameOnlyRows) do
     if row.def.dim then
         dimmed = dimmed + 1
         Check(not row.switch and not model.Presence(ui, row.def) and not row.sub, "active dim row " .. row.label)
