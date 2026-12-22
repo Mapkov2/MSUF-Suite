@@ -441,7 +441,8 @@ local function World(self, event, isInitialLogin, isReloadingUi)
     M.inEncounter = D.EncounterActive()
     if combat and not M.inCombat then CombatStart(self) elseif not combat and M.inCombat then CombatEnd() end
     M.available, M.reason = S.DamageMeterAvailability()
-    if Public(isInitialLogin) and isInitialLogin == true then ApplyLoginRole() end
+    if Public(isInitialLogin) and isInitialLogin == true then ApplyLoginRole()
+    elseif M.role == false then D.NoteRole() end
     D.EvaluateVisibility()
     D.PruneRemoteSpecs()
     D.MarkAll()
@@ -628,6 +629,8 @@ function M:Enable()
     -- role once here when its event has already passed. Reload keeps picks.
     if NS.startingModules and NS.loginKind == "login" and not roleLoginApplied then
         ctx:After(0, ApplyLoginRole)
+    else
+        D.NoteRole()
     end
 end
 

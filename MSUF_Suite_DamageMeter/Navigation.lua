@@ -97,8 +97,8 @@ local function KeyOwnsWindow(keys)
     return not NS.Client.isForever and M.config[keys.MythicType] > 1 and C_ChallengeMode.IsChallengeModeActive() == true
 end
 
-function D.ApplyRoleMeters()
-    local role = PlayerRole()
+function D.ApplyRoleMeters(role)
+    role = role or PlayerRole()
     M.role = role
     if not role then return end
     local writes = {}
@@ -112,10 +112,22 @@ function D.ApplyRoleMeters()
     if next(writes) then CommitSelection(writes) end
 end
 
+-- A start outside the login (reload, switched on again) keeps the meters and
+-- only notes the role to compare with. false: the client does not name it yet.
+function D.NoteRole()
+    if D.WantsRoleMeters() then M.role = PlayerRole() or false end
+end
+
 -- PLAYER_SPECIALIZATION_CHANGED: a change inside one role keeps a meter the
--- player picked by hand.
+-- player picked by hand. A role the client does not name says nothing.
 function D.RoleChanged()
-    if PlayerRole() ~= M.role then D.ApplyRoleMeters() end
+    local role = PlayerRole()
+    if not role then return end
+    if M.role == false then
+        M.role = role
+    elseif role ~= M.role then
+        D.ApplyRoleMeters(role)
+    end
 end
 
 function D.WantsRoleMeters()

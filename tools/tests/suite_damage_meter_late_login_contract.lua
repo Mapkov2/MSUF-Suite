@@ -57,4 +57,59 @@ Enabled(false)
 Enabled(true)
 f.RunAfters(0)
 assert(D.windows[1].meterType == TYPE.Absorbs, "re-enabling in the same session overwrote a manual pick")
+
+-- A start without a login only notes the role: from then on another role moves a hand-picked meter, the same one never.
+do
+    local role, named, keyActive = "HEALER", true, false
+    C_SpecializationInfo.GetSpecializationInfo = function() return 1, "Spec", "", 0, named and role or nil end
+    C_ChallengeMode.IsChallengeModeActive = function() return keyActive end
+    assert(S.Set("damageMeter", "w1RoleTank", TYPE.DamageTaken + 2))
+    local function Pick() D.SetWindowType(D.windows[1], TYPE.Absorbs) end
+    local function Reload()
+        Enabled(false)
+        M.role = nil -- the module's table is new after a reload
+        NS.loginKind, NS.startingModules = "reload", true
+        Enabled(true)
+        NS.startingModules = nil
+    end
+    local function Spec(newRole, meter, message)
+        role = newRole
+        f.Event("PLAYER_SPECIALIZATION_CHANGED", "player")
+        assert(D.windows[1].meterType == meter and M.config.w1Type == meter + 1, message)
+    end
+    Pick()
+    Reload()
+    Spec("HEALER", TYPE.Absorbs, "after a reload a change inside one role replaced the manual pick")
+    named = false
+    Spec("HEALER", TYPE.Absorbs, "a role the client did not name moved the manual pick")
+    named = true
+    Spec("HEALER", TYPE.Absorbs, "a role missing for one event replaced the manual pick")
+    Spec("TANK", TYPE.DamageTaken, "after a reload another role did not bring its meter")
+
+    Pick()
+    Enabled(false)
+    role = "HEALER"
+    Enabled(true)
+    Spec("HEALER", TYPE.Absorbs, "the role left before the module was off replaced the manual pick")
+
+    named = false
+    Reload()
+    f.Event("PLAYER_ENTERING_WORLD", false, true)
+    named = true
+    Spec("HEALER", TYPE.Absorbs, "a role the client named late replaced the manual pick")
+    Spec("TANK", TYPE.DamageTaken, "a role change after a late name did not bring its meter")
+
+    Pick()
+    named = false
+    Reload()
+    named = true
+    f.Event("PLAYER_ENTERING_WORLD", false, true)
+    Spec("HEALER", TYPE.HealingDone, "the world entry of a reload did not note the role")
+
+    Pick()
+    keyActive = true
+    assert(S.Set("damageMeter", "w1MythicType", TYPE.Interrupts + 2))
+    Reload()
+    Spec("TANK", TYPE.Absorbs, "a role meter moved a window that belongs to the running key")
+end
 print("Damage meter late login: role applied once after missed world entry; reload and manual picks retained")
