@@ -15,9 +15,10 @@ local function Run(client)
     for key, value in pairs((Support.CatalogDefaults(root, "chat", nil, F.NS.Client))) do M.config[key] = value end
     M.config.whisperToast = true
     GetTime, UnitGUID, PlaySound = function() return 100 end, function() return "Player-1-Me" end, function() end
-    -- Both clients have the streamer switches (Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua).
+    -- Simulate a host with streamer masking. Its effective setting changes before CVAR_UPDATE.
+    local maskWhispers = false
     GetCVarBool = function() return false end
-    ChatFrameUtil = { IsMaskingEnabled = function() return false end,
+    ChatFrameUtil = { IsMaskingEnabled = function(name) return maskWhispers and name == "whisperMessageMasking" end,
         GetMaskedMessageDisplayText = function(_, message) return message end,
         AddMessageEventFilter = function() end, RemoveMessageEventFilter = function() end }
     ChatFrame1.fixtureRect, input.fixtureRect = { 5, 5, 294, 157 }, { 2, 6, 300, 32 }
@@ -115,9 +116,11 @@ local function Run(client)
 
     -- The mask may cover what the alert shows; its settings are the same as before.
     Whisper()
+    maskWhispers = true
     F.context.callbacks.CVAR_UPDATE(M, "CVAR_UPDATE", "whisperMessageMasking", "1")
     Check(#F.reports == 0, client .. ": " .. tostring(F.reports[1]))
     Gone("when a streamer mask changed")
+    maskWhispers = false
 
     Whisper()
     M:Disable()
