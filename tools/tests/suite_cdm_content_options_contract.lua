@@ -190,6 +190,91 @@ Page.RebuildPicker()
 Check(Rows(pick)[1].item.text == "Blizzard cooldowns", "without the runtime's groups the picker is as before")
 pick:Hide()
 
+------------------------------------------------------------------ a healthstone's two names
+-- The item and Blizzard's learned record are one entry; every edit reaches it under the name the bar shows (real resolver).
+do (function()
+    local record = { id = 80, key = "b80", family = 1, spell = 6262, spellCategory = 1711, known = true, bar = "ext", category = 5 }
+    local fill = { Known = function() return false end, KeySpell = function(id) return id end, BaseSpell = function(id) return id end,
+        AutoBar = function() end, FamilyOf = function() return 1 end, Parse = function(key) return CDM.EntryKind(key), CDM.EntryID(key) end }
+    local coldReads = 0
+    local C = { EMPTY = {}, M = {}, state = { specID = 62, raidEssentials = false }, entries = {}, views = {},
+        Cold = function() coldReads = coldReads + 1 end,
+        Const = { KIND = CDM.KIND, FAMILY = CDM.FAMILY, OVERFLOW = CDM.OVERFLOW, CopySet = function() end,
+            SPELL_CATEGORY = { HEALTHSTONE = 1711, DEMONIC_HEALTHSTONE = 2566, HEALTH_POTION = 30, COMBAT_POTION = 4 } },
+        Catalog = { records = { [80] = record }, order = { 80 }, content = 1, defaultByBar = {}, byBar = {}, TAIL = {},
+            ItemIcon = function() return 123 end },
+        wipe = function(t) for key in pairs(t) do t[key] = nil end end, Ranks = { Claim = function(t, id, key) if id then t[id] = key end end },
+        EntryFill = fill }
+    local api = { Public = Page.Public }
+    for _, name in ipairs({ "Presets", "Resolve", "ResolveStages", "Exports" }) do
+        assert(loadfile(root .. "/MSUF_Suite_CooldownManager/" .. name .. ".lua"))("CDM", { NS = Suite, Suite = api, CDM = C })
+    end
+    local bars, names = S.CooldownManagerBarEntries, S.CooldownManagerItemNames
+    S.CooldownManagerItemNames = api.CooldownManagerItemNames
+    S.CooldownManagerBarEntries = function(slot)
+        C.lists = Lists()
+        for _, info in ipairs(CDM.SLOTS) do
+            C.views[info.key] = { on = true, kind = info.kind or 1, shareContents = Config()[CDM.KEYS[info.key].shareContents] }
+        end
+        local rows = {}
+        for i, key in ipairs(C.Resolve.Keys(slot, {})) do rows[i] = { key = key, name = key, known = true, family = 1, texture = 123 } end
+        return rows
+    end
+    local function Stored(slot, shared)
+        local slots = shared and Lists().shared or Lists().specs[62] or {}
+        return table.concat(slots[slot] or {}, ",")
+    end
+    local function Shown(slot)
+        local rows = {}
+        for i, row in ipairs(S.CooldownManagerBarEntries(slot)) do rows[i] = row.key end
+        return table.concat(rows, ",")
+    end
+    local function Start(shared)
+        Config().c1_kind, Config().c1_shareContents, Config().c2_kind = 1, shared, 1
+        Config().listsData = ""
+        for _, key in ipairs({ "s133", "i5512", "s122" }) do assert(Page.AddEntry("c1", key, 1)) end
+    end
+    for _, known in ipairs({ true, false }) do
+        record.known, C.Catalog.content = known, C.Catalog.content + 1
+        local shown, title = known and "b80" or "i5512", known and "learned: " or "unlearned: "
+        for _, shared in ipairs({ false, true }) do
+            Start(shared)
+            Check(Stored("c1", shared) == "s133,i5512,s122" and Shown("c1") == "s133," .. shown .. ",s122", title .. "the item keeps its place: "
+                .. Stored("c1", shared) .. " shows " .. Shown("c1"))
+            Check(Page.MoveEntry(shown, "c1", "s133", 1) and Stored("c1", shared) == "i5512,s133,s122", title .. "reorder: " .. Stored("c1", shared))
+            Check(Page.MoveEntry("s122", "c1", shown, 1) and Stored("c1", shared) == "s122,i5512,s133", title .. "drop before it: " .. Stored("c1", shared))
+            local before = historyWrites
+            local gone, why = Page.RemoveEntry("c1", shown)
+            Check(gone and historyWrites == before + 1 and Stored("c1", shared) == "s122,s133" and Shown("c1") == "s122,s133",
+                title .. "the added healthstone cannot be removed: " .. tostring(why))
+        end
+        Start(false)
+        Check(Page.MoveEntry(shown, "c2", nil, 1) and Stored("c1") == "s133,s122" and Stored("c2") == "i5512", title .. "move: " .. Stored("c2"))
+    end
+    local target = { alias = { i5512 = "b80" }, records = { b80 = { key = "b80", spellCategory = 1711 } } }
+    local scans = 0
+    target.records.b81 = { key = "b81" }
+    target.records.b82 = setmetatable({ key = "b82" }, { __index = function() scans = scans + 1 end })
+    coldReads = 0
+    for _, key in ipairs({ "s133", "e13", "i9999" }) do
+        Check(not api.CooldownManagerItemNames(key) and not api.CooldownManagerItemNames(key, target), key .. " has no item aliases")
+    end
+    Check(coldReads == 0, "unrelated keys loaded a cold snapshot")
+    Check(not api.CooldownManagerItemNames("b81", target), "a record without a category has no alias")
+    local native = api.CooldownManagerItemNames("i5512", target)
+    Check(native and native.i5512 and native.b80, "the item includes its learned record")
+    local offline = api.CooldownManagerItemNames("b80", target)
+    Check(offline and offline.b80 and offline.i5512 and not offline.i224464 and not api.CooldownManagerItemNames("s133", target),
+        "an edited specialization pairs them by its own catalog")
+    Check(scans == 0, "unrelated keys or learned consumables scanned the catalog")
+    target.alias = { b80 = "i5512", b81 = "i5512" }
+    target.records.b81.spellCategory = 1711
+    local fallback = api.CooldownManagerItemNames("b80", target)
+    Check(fallback and fallback.i5512 and fallback.b80 and fallback.b81, "the stand-in includes both unlearned records")
+    S.CooldownManagerBarEntries, S.CooldownManagerItemNames = bars, names
+    Config().listsData, Config().c1_shareContents = "", false
+end)() end
+
 ------------------------------------------------------------------ the ready pulse rules
 local function Section(id)
     for _, spec in ipairs(Page.SECTIONS) do

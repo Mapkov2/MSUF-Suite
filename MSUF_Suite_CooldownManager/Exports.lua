@@ -178,6 +178,41 @@ function S.CooldownManagerCatalogEntries(family)
     return rows
 end
 
+local function ItemOwner(key, target)
+    if target then return target.alias[key] or key end
+    return C.Resolve.parts.Canon(key)
+end
+-- Only an item stand-in can own several unlearned native records.
+function S.CooldownManagerItemNames(key, target)
+    local consumable = C.Resolve.parts.consumable
+    local native = CDM.EntryKind(key) == "b"
+    if not native and not consumable[key] then return end
+    if not target then Cold() end
+    local records = target and target.records or C.Catalog.records
+    if native then
+        local rec = records[target and key or CDM.EntryID(key)]
+        if not rec or not rec.spellCategory then return end
+    end
+    if not target then C.Resolve.parts.PresetLists() end
+    local owner, names = ItemOwner(key, target)
+    if owner ~= key then names = { [key] = true, [owner] = true } end
+    for item in pairs(consumable) do
+        if item ~= key and ItemOwner(item, target) == owner then
+            names = names or { [key] = true }
+            names[item] = true
+        end
+    end
+    if consumable[owner] then
+        for _, rec in pairs(records) do
+            if rec.spellCategory and rec.key ~= key and ItemOwner(rec.key, target) == owner then
+                names = names or { [key] = true }
+                names[rec.key] = true
+            end
+        end
+    end
+    return names
+end
+
 -- Picker group rows (Presets.Category): per group, the entry keys of the
 -- character's known spells, each once in the group's order, and the icon of
 -- the first (keys.icon). A spell that Blizzard's catalog tracks gives that

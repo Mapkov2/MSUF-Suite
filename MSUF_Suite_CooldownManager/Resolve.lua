@@ -763,7 +763,7 @@ local function Publish(shown, stage)
 end
 Resolve.parts = { Prepare = Prepare, Collect = Collect, KindOf = KindOf, Materialize = Materialize, PlanOf = PlanOf,
     Publish = Publish, SpecData = SpecData, PresetLists = PresetLists, Claim = Claim, PresetKnown = PresetKnown,
-    presetSpell = presetSpell, consumable = consumable }
+    presetSpell = presetSpell, consumable = consumable, Canon = Canon }
 
 -- Returns C.plans and whether any bar's entry list changed. Each plan's gen
 -- increments when its list changes; Resolve.touched lists entries that kept

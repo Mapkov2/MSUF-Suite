@@ -143,6 +143,25 @@ local function Prune(lists, spec)
     if replace and next(replace) == nil then lists.replace[spec] = nil end
 end
 Page.PruneLists = Prune
+-- A healthstone is one entry with two names: the item, and Blizzard's record while that is learned.
+local function ItemNames(key)
+    local names = S.CooldownManagerItemNames
+    return names and names(key, Page.TargetContext())
+end
+local function NamedAt(list, names)
+    for i = 1, list and names and #list or 0 do if names[list[i]] then return i end end
+end
+-- The name the lists hold for an entry a bar shows.
+local function ListedName(lists, spec, key)
+    local names = key and ItemNames(key)
+    for i = 1, names and #SLOTS or 0 do
+        local slots = ListSlots(lists, spec, SLOTS[i].key)
+        local list = slots and slots[SLOTS[i].key]
+        local at = NamedAt(list, names)
+        if at then return list[at] end
+    end
+    return key
+end
 -- An explicit order that matches what the bar shows now, followed by listed
 -- entries it cannot show right now (unlearned talents keep their place).
 local function BarList(lists, spec, slot)
@@ -154,7 +173,9 @@ local function BarList(lists, spec, slot)
         if key and not IndexOf(list, key) then list[#list + 1] = key end
     end
     if old then
-        for i = 1, #old do if not IndexOf(list, old[i]) then list[#list + 1] = old[i] end end
+        for i = 1, #old do
+            if not IndexOf(list, old[i]) then list[NamedAt(list, ItemNames(old[i])) or #list + 1] = old[i] end
+        end
     end
     return list, old
 end
@@ -251,8 +272,8 @@ end
 -- A tracked equipment slot and Blizzard's cooldown record name the same
 -- item. Keep one selectable entry and remove both names in one gesture.
 local function EquipmentKeys(key)
-    local kind = CDM.EntryKind(key)
-    if kind ~= "e" and kind ~= "b" then return end
+    local kind, names = CDM.EntryKind(key), ItemNames(key)
+    if names or kind ~= "e" and kind ~= "b" then return names end
     local rows = Page.Catalog(FAMILY.COOLDOWN) or EMPTY
     local equip = kind == "e" and CDM.EntryID(key) or nil
     if not equip then
@@ -513,6 +534,7 @@ end
 function Page.MoveEntry(key, slot, beforeKey, family)
     return EditLists(function(lists, spec)
         if not CDM.ValidEntryKey(key) then return false, "Invalid spell or item." end
+        key, beforeKey = ListedName(lists, spec, key), ListedName(lists, spec, beforeKey)
         if KEYS[slot].shareContents and P.Get(ID, KEYS[slot].shareContents) and CDM.EntryKind(key) == "b" then
             return false, "Shared groups take explicit IDs; add this spell by name or ID."
         end
