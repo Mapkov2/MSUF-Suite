@@ -70,7 +70,8 @@ local function FillGear(preview)
             groups[1] = group
         end
     end
-    view.previewEquipment = preview.mode == OWN and preview.tab == OVERVIEW and preview.railMode == "equipment"
+    view.ownRail = preview.mode == OWN
+    view.previewEquipment = view.ownRail and preview.tab == OVERVIEW and preview.railMode == "equipment"
     view:ShowGear(model.left, model.right, model.weapons, groups, preview.slot, details,
         preview.tab == OVERVIEW, preview.combat)
 end

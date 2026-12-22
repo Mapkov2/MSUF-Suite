@@ -982,6 +982,7 @@ do
     assert(size > 200 and size <= 426 and embedded.gear:IsShown() and embedded.model:IsShown()
         and embedded.left[1].slot == 1 and embedded.rail.cards[1]:IsShown(),
         "the full preview omitted the model, gear slots or Overview rail")
+    assert(embedded.railTabs:IsShown(), "the own Overview lost its Attributes and Equipment switcher")
     local initialLayouts = layouts
     preview:Paint({}, "own", all, "overview", {}, 800)
     assert(layouts == initialLayouts, "a stable scale repeatedly invalidated preview tabs")
@@ -1107,6 +1108,8 @@ do
     GetInventoryItemTexture = function() return Strict.New("number") end
     local stop = Strict.Watch(path .. "Preview.lua", { strict = true })
     preview:Paint({}, "inspect", all, "overview", { tabs = false }, 800)
+    assert(embedded.gear:IsShown() and not embedded.railTabs:IsShown(),
+        "Inspect showed the switcher for the player's own equipment sets")
     local violations = stop()
     assert(#violations == 0 and embedded.left[1].texture == 42, table.concat(violations, " | "))
     assert(embedded.gear:IsShown() and not embedded.tabBar:IsShown() and embedded.rail.cards[1].title.label.text == "Inspect",

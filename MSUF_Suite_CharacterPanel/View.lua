@@ -611,7 +611,7 @@ function View:ShowGear(left, right, weapons, groups, selectedSlot, detailGroups,
     PaintSlots(self, self.weapons, weapons, INSET, WEAPON_Y, weaponWidth, weaponWidth + GROUP_GAP, 0, selectedSlot)
     Visible(self.plate, not classic)
     local detailsShown = selectedSlot ~= nil and detailGroups ~= nil and #detailGroups > 0
-    local railTabs = self.callbacks.railMode ~= nil and withModel == true and not detailsShown and not combat
+    local railTabs = self.ownRail == true and withModel == true and not detailsShown and not combat
     NS.GearSetsView.UpdateRailTabs(self, railTabs, self.setManager ~= nil or self.previewEquipment == true, SET_STYLE)
     local railGroups = detailsShown and detailGroups or groups or GROUP_EMPTY
     self:ShowRailGroups(railGroups, reset, combat)

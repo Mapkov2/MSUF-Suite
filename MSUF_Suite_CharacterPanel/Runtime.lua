@@ -572,7 +572,7 @@ local function Open(kind, unit, guid, tab, nativeRoot, nativeTab)
     local view = AcquireView(nativeRoot)
     Module.view, Module.nativeTab = view, nativeTab
     Module.kind, Module.unit, Module.guid, Module.gear = kind, unit, guid, model
-    view.characterView = Routing.CharacterView(kind)
+    view.characterView, view.ownRail = Routing.CharacterView(kind), kind == PLAYER
     view:SetTrackedReputation(kind == PLAYER and Module.trackedReputation or nil)
     if kind == PLAYER then
         WindowAction("prepare")

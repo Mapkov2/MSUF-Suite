@@ -1045,6 +1045,7 @@ local function Run(forever)
     assert(usedSlot == 13 and not runtime.slot, "original right-click did not reach equipped trinket")
     usedSlot = nil
     assert(tabSounds == beforeTabSounds, "opening or refreshing Character played the tab sound")
+    assert(runtime.view.ownRail == true, "the own window lost its Attributes and Equipment switcher")
     actions.railMode("equipment")
     assert(runtime.setManager and lastWithModel, "Overview Equipment rail switcher lost the 3D model or set manager")
     assert(not callbacks[statEvent] and not callbacks.UNIT_STATS, "hidden stats kept event subscriptions")
@@ -1660,6 +1661,7 @@ local function Run(forever)
     assert(lastHeader.guild == "Inspect guild" and inspectGuildReads == 1, "Inspect preview settings reread native guild")
     runtime.config.headerGuildVisible = false
     assert(lastContext == "Blizzard Inspect")
+    assert(runtime.view.ownRail == false, "Inspect offered the switcher for the player's own equipment sets")
     actions.tab("compare")
     assert(not callbacks.UNIT_AURA and not callbacks.ADDON_RESTRICTION_STATE_CHANGED and not next(tickers),
         "comparison retained travel work")
