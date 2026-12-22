@@ -157,7 +157,7 @@ do
     local widgetS = { Text = function(v) return v end, Public = Public, Finite = S.Finite, PublicText = S.PublicText,
         ResolveFont = function() return "font" end, GlobalFontPath = function() return "font" end,
         RGB = function(hex) return Rgb(hex) end, SetStyledFont = function() end, MythicPlus = nil }
-    local O = { M = {}, SOURCES = {}, Read = function() end, FlatSlot = function() end, EntryBase = function() end,
+    local O = { M = {}, SOURCES = {}, Read = function() end, FlatSlot = function() end, EntryCollapseKey = function() end,
         AddFlat = function() end, SameItem = function() end, ApplyHeading = function() end }
     local trackerPrivate = { NS = { Client = RETAIL, HUDTextArgs = function() end,
         Shape = { Family = function() return "square" end } }, Suite = widgetS, Objectives = O }

@@ -5,7 +5,7 @@ local M, SOURCES = O.M, O.SOURCES
 local MythicPlus = S.MythicPlus
 local Raid = S.Raid
 local Finite = S.Finite
-local EntryBase, BuildFlat, SameItem = O.EntryBase, O.BuildFlat, O.SameItem
+local EntryCollapseKey, BuildFlat, SameItem = O.EntryCollapseKey, O.BuildFlat, O.SameItem
 local Tr = S.Text
 
 -- The objective tracker's frame: rows, clicks and context menus, countdowns,
@@ -511,7 +511,7 @@ local function GroupEntries(self)
                 if not entry.questHeader and not pinned and (key ~= "quests" or entry.tracked or zoneEntry) then
                     list[#list + 1] = entry
                 end
-                liveEntries[EntryBase(entry, entry.group)] = true
+                liveEntries[EntryCollapseKey(entry, entry.group)] = true
             end
         end
     end

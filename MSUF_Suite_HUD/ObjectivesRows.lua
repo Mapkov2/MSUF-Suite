@@ -32,17 +32,36 @@ local NOT_QUEST_GROUPS = {
     travelersLog = true, endeavors = true, collectibles = true, zone = true,
 }
 
+-- The groups a watched quest moves between (focus, zone, ready to turn in). Its fold stays with the quest.
+local WATCHED_QUEST_GROUPS = {
+    quests = true, focused = true, campaign = true, important = true,
+    complete = true, localQuests = true, otherQuests = true,
+}
+
+-- Older profiles saved the fold of a watched quest under its group.
+function O.MergeQuestFolds(folds)
+    local moved = {}
+    for key, folded in pairs(folds) do
+        local group, id = tostring(key):match("^(%a+)(:%d+)$")
+        if group ~= "quests" and WATCHED_QUEST_GROUPS[group] then
+            folds[key], moved["quests" .. id] = nil, folded
+        end
+    end
+    for key, folded in pairs(moved) do folds[key] = folded end
+end
+
 -- Row keys are cached per entry so an unchanged tracker builds no strings.
-local function EntryBase(entry, group)
+local function EntryCollapseKey(entry, group)
     if entry.keyGroup ~= group or entry.keyID ~= entry.id then
         entry.keyGroup, entry.keyID = group, entry.id
         entry.base = group .. ":" .. tostring(entry.id)
+        entry.collapseKey = WATCHED_QUEST_GROUPS[group] and "quests:" .. entry.id or entry.base
         entry.entryKey = "entry:" .. entry.base
         local lineKeys = entry.lineKeys or {}
         for j = #lineKeys, 1, -1 do lineKeys[j] = nil end
         entry.lineKeys = lineKeys
     end
-    return entry.base
+    return entry.collapseKey
 end
 
 local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedEntries, groups, sectionKeys, closingKey, zone)
@@ -70,7 +89,7 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     for i = 1, #items do
         local entry = items[i]
         local group = zone and entry.group or group
-        local base = EntryBase(entry, group)
+        local collapseKey = EntryCollapseKey(entry, group)
         local questID = not NOT_QUEST_GROUPS[group] and entry.id > 0 and entry.id or nil
         local achievementID = group == "achievements" and entry.id or nil
         local scenarioID = group == "scenario" and entry.scenarioID or nil
@@ -87,8 +106,8 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
         item.questIcon, item.questIconAtlas = entry.questIcon, entry.questIconAtlas
         item.scenarioHeaderSetID = entry.scenarioHeaderSetID
         item.findGroup, item.questGroupSearch = entry.findGroup, entry.questGroupSearch
-        local collapsed = collapsedEntries[base] == true and base ~= closingKey
-        item.hasLines, item.collapsed, item.collapseKey = lines.count > 0, collapsed, base
+        local collapsed = collapsedEntries[collapseKey] == true and collapseKey ~= closingKey
+        item.hasLines, item.collapsed, item.collapseKey = lines.count > 0, collapsed, collapseKey
         item.questID, item.achievementID, item.scenarioID = questID, achievementID, scenarioID
         item.recipeID, item.isRecraft = entry.recipeID, entry.isRecraft
         item.contentID, item.contentType = entry.contentID, entry.contentType
@@ -98,7 +117,7 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
                 local line = lines[j]
                 local key = lineKeys[j]
                 if not key then
-                    key = "line:" .. base .. ":" .. j
+                    key = "line:" .. entry.base .. ":" .. j
                     lineKeys[j] = key
                 end
                 index = index + 1
@@ -283,4 +302,4 @@ function O.MeasureRowText(self, row, item, width, left, right)
     return math.max(item.height, row.measureHeight or 0)
 end
 
-O.FlatSlot, O.EntryBase, O.AddFlat, O.SameItem = FlatSlot, EntryBase, AddFlat, SameItem
+O.FlatSlot, O.EntryCollapseKey, O.AddFlat, O.SameItem = FlatSlot, EntryCollapseKey, AddFlat, SameItem

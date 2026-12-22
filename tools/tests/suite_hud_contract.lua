@@ -1609,6 +1609,56 @@ do
     assert(not motion.OnUpdate and tracker.rows["line:quests:42:6"], "combat should use instant layout")
     combatLocked = false
 end
+-- A fold stays with its quest while focus, zone or turn-in state moves the quest to another group.
+do
+    local superTrack, questLog, questMap = C_SuperTrack, C_QuestLog, GetQuestUiMapID
+    local focus, zone, ready, watched = 0, 10, false, 1
+    C_SuperTrack = setmetatable({ GetSuperTrackedQuestID = function() return focus end }, { __index = superTrack })
+    C_QuestLog = setmetatable({ IsComplete = function() return ready end,
+        GetNumQuestWatches = function() return watched end }, { __index = questLog })
+    C_Map = { GetBestMapForUnit = function() return zone end, GetMapInfo = function() return { mapType = 3 } end }
+    Enum.UIMapType, GetQuestUiMapID = { Zone = 3 }, function() return 10 end
+    tracker.config.animateQuestCollapse = false
+    local folds = moduleStates.objectives.collapsedEntries
+    local function Update()
+        tracker.context.events.QUEST_LOG_UPDATE(tracker, "QUEST_LOG_UPDATE")
+        Drain()
+    end
+    local function Folded(group)
+        Update()
+        assert(tracker.rows["entry:" .. group .. ":42"], "the quest did not move to " .. group)
+        assert(folds["quests:42"] and not tracker.rows["line:" .. group .. ":42:1"], "the quest opened again in " .. group)
+    end
+    local collapse = tracker.rows["entry:quests:42"].collapse
+    collapse.OnClick(collapse, "LeftButton")
+    Folded("quests")
+    focus = 42
+    Folded("focused")
+    focus, tracker.config.groupQuestsByZone = 0, true
+    Folded("localQuests")
+    zone = 11
+    Folded("otherQuests")
+    zone, tracker.config.groupQuestsByZone, tracker.config.groupReadyQuests, ready = 10, nil, true, true
+    Folded("complete")
+    collapse = tracker.rows["entry:complete:42"].collapse
+    collapse.OnClick(collapse, "LeftButton")
+    ready, tracker.config.groupReadyQuests = false, nil
+    Update()
+    assert(tracker.rows["line:quests:42:1"] and next(folds) == nil, "opening the quest in one group kept a fold in another")
+    folds["campaign:42"] = true
+    tracker:Refresh()
+    Folded("quests")
+    watched = 0
+    Update()
+    assert(next(folds) == nil, "a quest that is no longer tracked kept its fold")
+    local mixed = { ["important:7"] = true, ["world:7"] = true, ["achievements:7"] = true }
+    private.Objectives.MergeQuestFolds(mixed)
+    assert(mixed["quests:7"] and mixed["world:7"] and mixed["achievements:7"] and not mixed["important:7"],
+        "only the folds of watched quests move to the quest")
+    C_SuperTrack, C_QuestLog, C_Map, GetQuestUiMapID, Enum.UIMapType = superTrack, questLog, nil, questMap, nil
+    tracker.config.animateQuestCollapse = true
+    Update()
+end
 tracker.rows["section:quests"].OnClick(tracker.rows["section:quests"])
 assert(not tracker.rows["entry:quests:42"] and moduleStates.objectives.collapsedGroups.quests
     and tracker.config.collapsedGroups == nil,

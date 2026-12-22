@@ -420,6 +420,7 @@ local function LoadCollapseState(self)
     local state = S.ModuleState(ID) or {}
     if type(state.collapsedGroups) ~= "table" then state.collapsedGroups = {} end
     if type(state.collapsedEntries) ~= "table" then state.collapsedEntries = {} end
+    O.MergeQuestFolds(state.collapsedEntries)
     self.collapsedGroups, self.collapsedEntries = state.collapsedGroups, state.collapsedEntries
 end
 
