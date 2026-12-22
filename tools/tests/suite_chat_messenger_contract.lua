@@ -248,6 +248,43 @@ for key in pairs(saved) do
     assert(key == "tabs" or key == "clock" or key == "whispers", "the messenger added saved data: " .. tostring(key))
 end
 
+-- Display masking follows changes without replacing a conversation's reply target.
+do
+    local original, masked = ChatFrameUtil, false
+    ChatFrameUtil = {
+        GetWhisperDisplayName = function(kind, label, id)
+            assert((kind == "BN_WHISPER" or kind == "BN_WHISPER_INFORM") and id == 37)
+            return masked and "4711" or label
+        end,
+        GetMaskedMessageDisplayText = function(kind, body, guid)
+            assert(guid ~= "secret" and type(guid) ~= "table")
+            return masked and (kind == "BN_WHISPER" or kind == "WHISPER") and "*****" or body
+        end,
+        IsMaskingEnabled = function(key) return masked and key == "whisperMessageMasking" end,
+    }
+    M.config.showArchive = true
+    M:Refresh()
+    Fire("CHAT_MSG_BN_WHISPER", "hello", "Private", 950, Secret(), 37)
+    Fire("CHAT_MSG_BN_WHISPER_INFORM", "reply", "Private", 951, nil, 37)
+    Fire("CHAT_MSG_WHISPER", "another", "Old-Home", 952)
+    local peer, character = D.byKey["b:37"], D.byKey["c:old-home"]
+    assert(peer.label == "Private" and character.lines[1].archived)
+    masked = true
+    assert(Fire("CVAR_UPDATE", "streamerMode"), "the messenger missed a live masking change")
+    assert(peer.accountID == 37 and peer.label == "4711" and peer.lines[1].text:find("4711: *****", 1, true))
+    assert(peer.lines[2].text:find("reply", 1, true), "outgoing messages are not masked")
+    assert(#C.WhisperSnapshot() == 0 and #character.lines == 1 and not character.lines[1].text:find("another", 1, true))
+    Fire("CHAT_MSG_BN_WHISPER", "hello", "Private", 953, nil, 37)
+    assert(not peer.lines[3].text:find("hello", 1, true))
+    masked = false
+    Fire("CVAR_UPDATE", "WHISPERMESSAGEMASKING")
+    assert(peer.label == "Private" and peer.lines[1].text:find("Private: hello", 1, true))
+    assert(character.lines[1].archived and #C.WhisperSnapshot() == 2, "masking changed the saved archive")
+    ChatFrameUtil = original
+    D.Reset()
+    M.config.showArchive = false
+end
+
 ------------------------------------------------------------------ lifecycle
 M.config.battleNet = false
 M:Refresh()

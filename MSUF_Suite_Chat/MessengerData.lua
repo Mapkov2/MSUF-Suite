@@ -132,7 +132,8 @@ function D.BattleNetTab(accountID, label)
     local tab = D.byKey[key] or NewTab(key, "bnet")
     if not tab then return nil end
     tab.accountID = accountID
-    tab.label = PublicText(label) or tab.label or S.Text("Battle.net friend")
+    tab.accountName = PublicText(label) or tab.accountName
+    tab.label = C.WhisperLabel(tab.accountName, accountID) or S.Text("Battle.net friend")
     return tab
 end
 
@@ -207,8 +208,10 @@ local function Speaker(tab, outgoing)
 end
 
 -- A readable body as the line the window shows.
-function D.Render(tab, body, outgoing)
-    return STAMP_COLOR .. date("%H:%M") .. "|r " .. Speaker(tab, outgoing) .. ": " .. body
+local function Render(tab, entry)
+    local kind = tab.accountID and "BN_WHISPER" or "WHISPER"
+    local body = C.WhisperBody(kind, entry.body, entry.guid)
+    return entry.stamp .. Speaker(tab, false) .. ": " .. body
 end
 
 -- Adds one delivered whisper. lineID is the native line ID (a readable
@@ -216,18 +219,24 @@ end
 -- (Chat may archive it before this event reaches the messenger) becomes the
 -- live line in place. Returns true for a newly delivered line. Lines the
 -- player cannot see raise unread.
-function D.Receive(tab, body, outgoing, lineID, seen)
+function D.Receive(tab, body, outgoing, lineID, seen, guid)
     local id = string.format("%d", lineID)
-    local text = D.Render(tab, body, outgoing)
-    local existing = tab.ids[id]
-    if existing then
-        if not existing.archived then return false end
-        existing.text, existing.archived = text, nil
+    local entry = tab.ids[id]
+    if entry then
+        if not entry.archived then return false end
+        entry.archived = nil
     else
-        local entry = { id = id, text = text }
+        entry = { id = id }
         tab.lines[#tab.lines + 1] = entry
         tab.ids[id] = entry
         Trim(tab)
+    end
+    local stamp = STAMP_COLOR .. date("%H:%M") .. "|r "
+    if not outgoing and C.HasWhisperMasks() then
+        entry.stamp, entry.body, entry.guid = stamp, body, PublicText(guid)
+        entry.text = Render(tab, entry)
+    else
+        entry.text = stamp .. Speaker(tab, outgoing) .. ": " .. body
     end
     tab.used = Tick()
     if not outgoing and not seen then tab.unread = tab.unread + 1 end
@@ -279,7 +288,7 @@ end
 
 -- Chat's "Clear saved chat history" also clears what the messenger showed
 -- from it.
-function D.ArchiveCleared()
+local function DropArchive()
     for _, tab in ipairs(D.tabs) do
         local kept = {}
         for _, entry in ipairs(tab.lines) do
@@ -292,9 +301,29 @@ function D.ArchiveCleared()
         tab.lines = kept
         tab.seeded = nil
     end
+end
+
+function D.ArchiveCleared()
+    DropArchive()
     D.Changed()
 end
 C.WhisperArchiveCleared = D.ArchiveCleared
+
+function D.PrivacyChanged(_, _, name)
+    if not C.MaskSetting(name) then return end
+    for _, tab in ipairs(D.tabs) do
+        if tab.accountID then
+            tab.label = C.WhisperLabel(tab.accountName, tab.accountID) or S.Text("Battle.net friend")
+        end
+        for _, entry in ipairs(tab.lines) do
+            if entry.body then entry.text = Render(tab, entry) end
+        end
+    end
+    -- Pre-rendered archive rows have no reliable split between sender and body.
+    DropArchive()
+    for _, tab in ipairs(D.tabs) do D.Seed(tab) end
+    D.Window.Refresh()
+end
 
 ------------------------------------------------------------------ lifecycle
 function D.Configure(config)

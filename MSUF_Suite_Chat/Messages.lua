@@ -280,6 +280,7 @@ end
 local function NativeTimestampChanged(_, _, name)
     name = PublicText(name)
     if name and name:lower() == "showtimestamps" then C.RefreshNativeTimestamp() end
+    if C.HasWhisperMasks() and C.MaskSetting(name) then C.ClosePrivateViews() end
 end
 
 -- Once per second at most: the Suite stamp and the prefix Blizzard writes
@@ -778,7 +779,7 @@ end
 function C.MessagesRefresh(self)
     local c, context = self.config, self.context
     C.CompileMessages(c)
-    if tools.stamps then
+    if tools.stamps or (c.whisperToast or c.saveHistory) and C.HasWhisperMasks() then
         C.ListenInCombat(context, "CVAR_UPDATE", NativeTimestampChanged)
     else
         context:RemoveEvent("CVAR_UPDATE")

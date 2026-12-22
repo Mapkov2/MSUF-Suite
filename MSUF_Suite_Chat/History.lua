@@ -29,7 +29,7 @@ local CATEGORY_TYPES = {
     historyPublic = { CHANNEL = true, CHANNEL_JOIN = true, CHANNEL_LEAVE = true, CHANNEL_LIST = true,
         CHANNEL_NOTICE = true, CHANNEL_NOTICE_USER = true, SAY = true, YELL = true, EMOTE = true, TEXT_EMOTE = true },
 }
-local whisperTypes, allowedTypes = {}, {}
+local whisperTypes, allowedTypes, privateTypes = {}, {}, {}
 local allowSystem, whisperRing
 local RECENT_IDS = 2048
 local seen, recent, nextRecent = {}, {}, 1
@@ -129,7 +129,7 @@ local function Keepable(text)
 end
 
 -- Per added line: one row write. Rows are reused once the ring is full.
-local function StoreLine(ring, text, r, g, b)
+local function StoreLine(ring, text, r, g, b, chatTypeID)
     if #text > MAX_TEXT then return end
     local index, lines = ring.next, ring.lines
     local row = lines[index]
@@ -138,6 +138,8 @@ local function StoreLine(ring, text, r, g, b)
         lines[index] = row
     end
     row.text = Keepable(text)
+    -- Native links can be removed from a line before it is saved. Remember its category.
+    row.private = not Finite(chatTypeID) or privateTypes[chatTypeID] == true
     row.r, row.g, row.b = Finite(r) and r or 1, Finite(g) and g or 1, Finite(b) and b or 1
     ring.next = index % ring.limit + 1
     if ring.count < ring.limit then ring.count = ring.count + 1 end
@@ -147,10 +149,24 @@ local function StoreFilteredLine(ring, text, r, g, b, chatTypeID)
     if S.IsSecret(chatTypeID) then return end
     local allowed = allowedTypes[chatTypeID]
     if allowed == false or allowed == nil and not allowSystem then return end
-    return StoreLine(ring, text, r, g, b)
+    return StoreLine(ring, text, r, g, b, chatTypeID)
 end
 
 C.HistoryStore = StoreLine
+
+-- Backfills have no event formatter for Blizzard to re-mask later. Only mark our own
+-- private rows, after the ten native chat arguments. Never inspect another row's text.
+local privateFrames, replayMarker = {}, {}
+local function IsPrivateReplay(_, _, _, _, _, _, _, _, _, _, marker)
+    return not S.IsSecret(marker) and marker == replayMarker
+end
+
+function C.ClearPrivateReplays()
+    for frame in pairs(privateFrames) do
+        S.Dispatch(frame.RemoveMessagesByPredicate, frame, IsPrivateReplay)
+        privateFrames[frame] = nil
+    end
+end
 
 -- Native message delivery passes ChatTypeInfo[type].id after Blizzard's
 -- filtering. Compile the choices once; the default needs no ID inspection.
@@ -159,7 +175,12 @@ function C.CompileHistory(config)
     for id in pairs(whisperTypes) do whisperTypes[id] = nil end
     for id in pairs(allowedTypes) do allowedTypes[id] = nil end
     C.HistoryStore = StoreLine
-    if not config.saveHistory then return end
+    if not config.saveHistory then return C.ClearPrivateReplays() end
+    for id in pairs(privateTypes) do privateTypes[id] = nil end
+    for name in pairs(CATEGORY_TYPES.historyWhispers) do
+        local info = ChatTypeInfo[name]
+        if info and Finite(info.id) then privateTypes[info.id] = true end
+    end
     allowSystem = config.historySystem ~= false
     local filterTypes = not allowSystem
     for key in pairs(CATEGORY_TYPES) do
@@ -211,6 +232,48 @@ function C.HistoryCatchUp(frame, limit)
     end
 end
 
+
+-- Display only. The session account ID and the character reply target never change.
+local MASK_SETTINGS = {
+    streamermode = true, streamernamemasking = true, realidnamemasking = true,
+    battletagnamemasking = true, playerbattletagnamemasking = true, whispermessagemasking = true,
+}
+function C.MaskSetting(name)
+    return PublicText(name) and MASK_SETTINGS[name:lower()]
+end
+
+function C.WhisperLabel(name, id)
+    if not ChatFrameUtil or not ChatFrameUtil.GetWhisperDisplayName then return name end
+    if not Finite(id) or not name then return end
+    return PublicText(ChatFrameUtil.GetWhisperDisplayName("BN_WHISPER", name, id))
+end
+
+function C.WhisperBody(kind, body, guid)
+    if not ChatFrameUtil or not ChatFrameUtil.GetMaskedMessageDisplayText then return body end
+    -- Do not let the native Lua helper compare a restricted sender or player GUID.
+    local sender = PublicText(guid)
+    if sender and not PublicText(UnitGUID("player")) then sender = nil end
+    return PublicText(ChatFrameUtil.GetMaskedMessageDisplayText(kind, body, sender)) or ""
+end
+
+function C.HasWhisperMasks()
+    return ChatFrameUtil and ChatFrameUtil.GetMaskedMessageDisplayText and ChatFrameUtil.IsMaskingEnabled
+end
+
+local function MaskWhispers()
+    return C.HasWhisperMasks() and (ChatFrameUtil.IsMaskingEnabled("whisperMessageMasking")
+        or ChatFrameUtil.IsMaskingEnabled("realIDNameMasking")
+        or ChatFrameUtil.IsMaskingEnabled("battleTagNameMasking"))
+end
+
+-- Older saved lines without a category can contain plain text whispers with no link.
+local function ArchiveText(row, masked)
+    local text = type(row) == "table" and PublicText(row.text)
+    if not text or #text > MAX_TEXT then return end
+    if masked and row.private ~= false then return end
+    return text
+end
+
 -- Newest first, each saved line goes behind the lines already shown, as far
 -- as the window has room (a full window takes no back-filled line). Once per ring: a tab
 -- renamed back to an earlier title gets its ring again, with lines this session already shows.
@@ -220,16 +283,23 @@ function C.HistoryReplay(frame, ring)
     replayed[ring] = true
     local room = frame:GetMaxLines() - frame:GetNumMessages()
     local lines, size, newest = ring.lines, ring.limit, ring.next - 1
+    local masked = MaskWhispers()
     local keepStamp = LinkUtil.IsLinkHandlerRegistered(COPY_TIMESTAMP) == true
     for offset = 1, math.min(ring.count, room) do
         local row = lines[(newest - offset) % size + 1]
-        local text = type(row) == "table" and PublicText(row.text)
-        if text and #text <= MAX_TEXT then
+        local text = ArchiveText(row, masked)
+        if text then
             -- A stamp saved before reload can have no handler in this session.
             -- Replay only its label so Blizzard never sees it as an item link.
             if not keepStamp then text = text:gsub(COPY_STAMP, "%1", 1) end
-            frame:BackFillMessage(text, Finite(row.r) and row.r or 1,
-                Finite(row.g) and row.g or 1, Finite(row.b) and row.b or 1)
+            local r = Finite(row.r) and row.r or 1
+            local g, b = Finite(row.g) and row.g or 1, Finite(row.b) and row.b or 1
+            if row.private ~= false and C.HasWhisperMasks() then
+                frame:BackFillMessage(text, r, g, b, nil, nil, nil, nil, nil, nil, replayMarker)
+                privateFrames[frame] = true
+            else
+                frame:BackFillMessage(text, r, g, b)
+            end
         end
     end
 end
@@ -385,14 +455,15 @@ function C.HistorySnapshot()
         if PublicText(key) and type(ring) == "table" then tabs[#tabs + 1] = { key = key, ring = ring } end
     end
     table.sort(tabs, function(a, b) return a.key < b.key end)
-    local stamp = S.Text("Saved message")
+    local stamp, masked = S.Text("Saved message"), MaskWhispers()
     for _, tab in ipairs(tabs) do
         local ring = tab.ring
         Fit(ring, LineLimit())
         for offset = 1, ring.count do
             local row = ring.lines[(ring.next - offset - 1) % ring.limit + 1]
-            if type(row) == "table" and PublicText(row.text) and #row.text <= MAX_TEXT then
-                local text = C.PlainChatMessage(row.text)
+            local saved = ArchiveText(row, masked)
+            if saved then
+                local text = C.PlainChatMessage(saved)
                 rows[#rows + 1] = { key = tab.key .. ":" .. offset, label = text, text = text,
                     detail = tab.key .. " - " .. stamp .. "\n" .. text, search = tab.key .. " " .. text }
             end
@@ -407,7 +478,7 @@ end
 function C.WhisperSnapshot()
     local ring = Store().whispers
     local contacts = {}
-    if type(ring) ~= "table" then return contacts end
+    if MaskWhispers() or type(ring) ~= "table" then return contacts end
     local peers = {}
     Fit(ring, LineLimit())
     for offset = 1, ring.count do
@@ -432,7 +503,7 @@ end
 -- only; the messenger keeps no archive of its own.
 function C.WhisperLines(matches, limit)
     local ring, rows = Store().whispers, {}
-    if type(ring) ~= "table" or not Finite(limit) or limit < 1 then return rows end
+    if MaskWhispers() or type(ring) ~= "table" or not Finite(limit) or limit < 1 then return rows end
     Fit(ring, LineLimit())
     for offset = 1, ring.count do
         if #rows >= limit then break end

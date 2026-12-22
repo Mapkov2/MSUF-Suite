@@ -50,11 +50,11 @@ local function Arrived(self, tab)
     W.Show()
 end
 
-local function Delivered(self, tab, body, outgoing, lineID)
+local function Delivered(self, tab, body, outgoing, lineID, guid)
     if not tab then return NativeOnly(outgoing) end
     D.Seed(tab)
     local seen = W.IsShown() and D.selected == tab
-    if D.Receive(tab, body, outgoing, lineID, seen) and not outgoing then Arrived(self, tab) end
+    if D.Receive(tab, body, outgoing, lineID, seen, guid) and not outgoing then Arrived(self, tab) end
     W.Refresh()
 end
 
@@ -64,16 +64,16 @@ local function CharacterWhisper(self, event, text, sender, _, _, _, _, _, _, _, 
     local outgoing = CHARACTER_EVENTS[event]
     local body, name = PublicText(text), D.CharacterName(sender)
     if not (body and name and Readable(lineID)) then return NativeOnly(outgoing) end
-    Delivered(self, D.CharacterTab(name, not outgoing and guid or nil, not outgoing), body, outgoing, lineID)
+    Delivered(self, D.CharacterTab(name, not outgoing and guid or nil, not outgoing), body, outgoing, lineID, guid)
 end
 
 -- CHAT_MSG_BN_WHISPER(_INFORM): text, the friend's protected name, ..., the
 -- line ID (11th) and the friend's session account ID (13th).
-local function BattleNetWhisper(self, event, text, sender, _, _, _, _, _, _, _, _, lineID, _, accountID)
+local function BattleNetWhisper(self, event, text, sender, _, _, _, _, _, _, _, _, lineID, guid, accountID)
     local outgoing = BNET_EVENTS[event]
     local body = PublicText(text)
     if not (body and Finite(accountID) and Readable(lineID)) then return NativeOnly(outgoing) end
-    Delivered(self, D.BattleNetTab(accountID, sender), body, outgoing, lineID)
+    Delivered(self, D.BattleNetTab(accountID, sender), body, outgoing, lineID, guid)
 end
 
 ------------------------------------------------------------------ replies
@@ -190,6 +190,9 @@ function M:Refresh()
     D.Configure(self.config)
     Listen(self, CHARACTER_EVENTS, self.config.character, CharacterWhisper)
     Listen(self, BNET_EVENTS, self.config.battleNet, BattleNetWhisper)
+    if P.Chat.HasWhisperMasks() then
+        self.context:Event("CVAR_UPDATE", D.PrivacyChanged, IN_COMBAT)
+    end
     W.Apply(self.config)
 end
 

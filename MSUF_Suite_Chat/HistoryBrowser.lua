@@ -88,7 +88,14 @@ local function Status()
 end
 
 function C.HistoryDisable()
+    C.ClearPrivateReplays()
     S.ToolListWindow.Close(owner)
+end
+
+function C.ClosePrivateViews()
+    C.HistoryDisable()
+    C.HideCopyDialog(C.M.copyDialog)
+    if C.WhisperNotice then C.ChatNotices(C.M.config) end
 end
 
 function C.HistoryCleared()

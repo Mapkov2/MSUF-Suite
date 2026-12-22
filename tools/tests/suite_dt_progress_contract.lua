@@ -381,6 +381,31 @@ friendRows[1].connected = true
 lines = Tooltip(friendsButton, "Friends online")
 assert(lines[5] == "Friend1 | Level 70, Zone", "one character friend row: " .. tostring(lines[5]))
 assert(lines[6]:find("|cff3fc7ebChar2|r (Account2) | Level 80, Place", 1, true), "Battle.net row: " .. tostring(lines[6]))
+do
+    local info = bnetRows[2]
+    info.bnetAccountID, info.friendLevel = 42, 1
+    BNet_GetNameForDisplayByFriendLevel = function(name, level, frame, account)
+        if account == 42 then
+            assert(name == "Account2" and level == 1 and not frame)
+            return "4711"
+        end
+        return name
+    end
+    local oldSelf = BNIsSelf
+    BNIsSelf = function(id) return id == 42 end
+    BNet_GetBattleTagForDisplay = function(tag, isSelf)
+        assert(tag == "Tag2" and isSelf)
+        return "4822"
+    end
+    local function Account() return Tooltip(friendsButton, "Friends online")[6] end
+    assert(Account():find("(4711)", 1, true), "the friends tooltip leaked an account name")
+    info.accountName = ""
+    assert(Account():find("(4822)", 1, true), "the friends tooltip leaked a BattleTag")
+    info.accountName = "Account2"
+    BNet_GetNameForDisplayByFriendLevel = function() return nil end
+    assert(not Account():find("Account2", 1, true), "an unavailable label fell back to the real name")
+    BNet_GetBattleTagForDisplay, BNet_GetNameForDisplayByFriendLevel, BNIsSelf = nil, nil, oldSelf
+end
 -- A click opens the Friends panel through the secure panel button, or Blizzard's panel manager.
 friendsButton.source = friends
 NS.IsCombatLocked = function() return true end

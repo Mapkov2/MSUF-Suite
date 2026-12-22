@@ -100,11 +100,11 @@ local S = {
     RefreshOwnedMovers = function(id) if id == "chatMessenger" then moverRefreshes = moverRefreshes + 1 end end,
     Install = function(_, module) M = module end,
 }
-local P = { NS = NS, Suite = S, Chat = {
+local P = { NS = NS, Suite = S, Chat = { M = {},
     Fill = Widget, Tint = Noop, ShapeFill = Noop, ControlShape = Noop,
     ShowTooltip = function(_, text) tipText = text end, HideTooltip = Noop,
 } }
-for _, name in ipairs({ "MessengerData", "MessengerWindow", "Messenger" }) do
+for _, name in ipairs({ "History", "MessengerData", "MessengerWindow", "Messenger" }) do
     assert(loadfile(folder .. name .. ".lua"))("MSUF_Suite_Chat", P)
 end
 local events = {}

@@ -81,20 +81,38 @@ local function WowFriendRows(tooltip, rows)
     return rows
 end
 
+local function DisplayAccount(info)
+    local name, id = PublicText(info.accountName), info.bnetAccountID
+    if not Public(id) or not Public(info.friendLevel) then return end
+    if name and name ~= "" then
+        if BNet_GetNameForDisplayByFriendLevel then
+            return PublicText(BNet_GetNameForDisplayByFriendLevel(name, info.friendLevel, nil, id))
+        end
+        return name
+    end
+    local tag = PublicText(info.battleTag)
+    if tag and BNet_GetBattleTagForDisplay then
+        return PublicText(BNet_GetBattleTagForDisplay(tag, Finite(id) and BNIsSelf(id)))
+    end
+    return tag
+end
+
 -- A Battle.net friend playing WoW right now: name (account name) and place.
 local function BnetFriendRow(tooltip, info)
     local game = Table(info) and info.gameAccountInfo
     if not (Table(game) and True(game.isOnline) and PublicText(game.clientProgram) == BNET_CLIENT_WOW) then return false end
     local character = PublicText(game.characterName)
     if not character then return false end
-    local account = PublicText(info.accountName) or PublicText(info.battleTag)
+    local account = DisplayAccount(info)
     local name = Colored(character, game.classFilename)
     AddRow(tooltip, account and name .. " (" .. account .. ")" or name, Detail(game.characterLevel, game.areaName))
     return true
 end
 
-function Friends.Lines(tooltip)
+local lastFriendButton
+function Friends.Lines(tooltip, button)
     if NS.InCombat() then return end
+    lastFriendButton = button
     local wow, bnet = OnlineFriends()
     if not wow then return end
     tooltip:AddDoubleLine(TEXT.wowFriends, tostring(wow), 1, 1, 1, 1, 1, 1)
@@ -107,7 +125,21 @@ function Friends.Lines(tooltip)
     if rows <= 0 and wow + bnet > ROWS then tooltip:AddLine(TEXT.more, GRAY, GRAY, GRAY) end
 end
 
-Sources.Register("friends", Friends, { "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED" })
+local friendEvents = { "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED" }
+if BNet_GetNameForDisplayByFriendLevel then
+    friendEvents[#friendEvents + 1] = "CVAR_UPDATE"
+    function Friends.Event(event, name)
+        if event ~= "CVAR_UPDATE" then return end
+        local key = PublicText(name) and name:lower()
+        if lastFriendButton and key and (key == "streamermode" or key:find("namemasking", 1, true)) then
+            local owned = GameTooltip:IsOwned(lastFriendButton)
+            if Public(owned) and owned then GameTooltip:Hide() end
+            lastFriendButton = nil
+        end
+        return false
+    end
+end
+Sources.Register("friends", Friends, friendEvents)
 
 ------------------------------------------------------------------ guild
 local Guild = { delay = DELAY }

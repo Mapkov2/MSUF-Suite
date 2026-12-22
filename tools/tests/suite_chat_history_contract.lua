@@ -51,6 +51,51 @@ C.HistoryStore(ring, "guild line", 1, 1, 1, 3)
 assert(ring.count == 4 and ring.lines[3].text == "party line" and ring.lines[4].text == "guild line",
     "selected history categories were not saved")
 
+do
+    local old = ChatFrameUtil
+    ChatFrameUtil = {
+        GetMaskedMessageDisplayText = function() return "***" end,
+        IsMaskingEnabled = function(key) return key == "whisperMessageMasking" end,
+    }
+    local visible = C.HistorySnapshot()
+    assert(#visible == 2 and visible[1].text == "guild line" and visible[2].text == "party line",
+        "hidden whispers or unclassified legacy messages escaped the history filter")
+    local frame = { GetMaxLines = function() return 20 end, GetNumMessages = function() return 0 end }
+    local link, replay = LinkUtil, {}
+    LinkUtil = { IsLinkHandlerRegistered = function() return false end }
+    function frame:BackFillMessage(text) replay[#replay + 1] = text end
+    C.HistoryReplay(frame, ring)
+    assert(#replay == 2 and replay[1] == "guild line" and replay[2] == "party line")
+    local masked = false
+    ChatFrameUtil.IsMaskingEnabled = function(key) return masked and key == "whisperMessageMasking" end
+    local messages = { { "native", n = 1 }, { "foreign", [11] = secret, n = 11 } }
+    function frame:BackFillMessage(...)
+        messages[#messages + 1] = { n = select("#", ...), ... }
+    end
+    function frame:RemoveMessagesByPredicate(test)
+        for i = #messages, 1, -1 do
+            local row = messages[i]
+            if test(unpack(row, 1, row.n)) then table.remove(messages, i) end
+        end
+    end
+    suite.Dispatch = function(fn, ...) return fn(...) end
+    suite.ToolListWindow = { Close = function() end }
+    C.HideCopyDialog = function() end
+    C.HistoryReplay(frame, ring)
+    assert(#messages == 6 and messages[6][1] == "legacy row")
+    masked = true
+    C.ClosePrivateViews()
+    assert(#messages == 4 and messages[1][1] == "native" and messages[2][1] == "foreign"
+        and messages[3][1] == "guild line" and messages[4][1] == "party line",
+        "enabling masking left private backfills visible or removed unrelated chat")
+    masked = false
+    C.HistoryReplay(frame, ring)
+    C.CompileHistory({ saveHistory = false })
+    assert(#messages == 6, "turning off chat recording left unmonitored private backfills")
+    C.CompileHistory(config)
+    ChatFrameUtil, LinkUtil = old, link
+    assert(#C.HistorySnapshot() == 4, "a display setting deleted saved lines")
+end
 config.historyWhispers = true
 C.CompileHistory(config)
 local incoming = "|Hplayer:Ally Surname-Realm:10:WHISPER:Ally Surname-Realm|h[Ally Surname]|h: Hello"

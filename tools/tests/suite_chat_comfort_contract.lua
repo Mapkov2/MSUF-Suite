@@ -4,6 +4,7 @@
 -- Chat text can be a restricted value on 12.1: SECRET stands for one and
 -- raises on any string operation, so a gate that comes late fails here.
 local root = assert(arg[1])
+ChatTypeInfo = { WHISPER = { id = 5 }, BN_WHISPER = { id = 7 } }
 FCF_IsChatWindowIndexActive = function() return true end
 ChatFrameUtil = {
     AddMessageEventFilter = function() end,
