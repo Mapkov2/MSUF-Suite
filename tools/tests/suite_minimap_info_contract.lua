@@ -405,6 +405,49 @@ do
     check(reads == 2, "mouseover-only FPS sampled after hiding")
 end
 
+-- Texts that wait for the pointer leave the events' values alone and read them once when they appear.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local reads, worn, latency, zone = { gear = 0, net = 0, zone = 0 }, 80, 30, "Stormwind"
+    local W = H.New(root, client, { beforeModules = function(world)
+        local G = world.G
+        G.GetInventoryItemDurability = function(slot)
+            reads.gear = reads.gear + 1
+            if slot == 1 then return worn, 100 end
+        end
+        G.GetNetStats = function() reads.net = reads.net + 1; return 0, 0, latency, latency + 20 end
+        G.GetZoneText = function() reads.zone = reads.zone + 1; return zone end
+        G.GetSubZoneText = function() return "" end
+    end })
+    H.Enable(W, { infoDurability = true, infoDurabilityReveal = 1, infoLatency = true, infoLatencyReveal = 1,
+        infoLocation = true, infoLocationReveal = 1, infoClock = false, infoCalendarDay = false,
+        infoCoordinates = false, infoWeather = false, infoFPS = false, infoDifficulty = false })
+    local entries = W.M.infoEntries
+    W.Step()
+    reads.gear, reads.net, reads.zone = 0, 0, 0
+    worn, latency, zone = 40, 90, "Ironforge"
+    for _ = 1, 10 do
+        W.Advance(6)
+        W.Event("UPDATE_INVENTORY_DURABILITY")
+        W.Event("PLAYER_STARTED_MOVING")
+        W.Event("ZONE_CHANGED")
+    end
+    check(reads.gear + reads.net + reads.zone == 0, ("%s: hidden texts read gear %d, latency %d and zone %d times"):format(
+        client, reads.gear, reads.net, reads.zone))
+    W.Fire(W.MM.catcher, "OnEnter")
+    local gear = reads.gear
+    check(entries.Durability.label.text:find("40", 1, true) and entries.Latency.label.text:find("110", 1, true)
+        and entries.Location.label.text:find("Ironforge", 1, true), client .. ": the pointer revealed old values")
+    check(gear > 0 and reads.net == 1, client .. ": the reveal did not read each value once")
+    worn = 20
+    W.Event("UPDATE_INVENTORY_DURABILITY")
+    check(entries.Durability.label.text:find("20", 1, true) and reads.gear > gear, client .. ": a shown text missed its event")
+    W.Fire(W.MM.catcher, "OnLeave")
+    W.Advance(1)
+    gear = reads.gear
+    W.Event("UPDATE_INVENTORY_DURABILITY")
+    check(not entries.Durability.button:IsShown() and reads.gear == gear, client .. ": the text kept reading after the pointer left")
+end
+
 -- Event-only texts (durability, location), difficulty text and the invite mark.
 do
     local durabilityReads, zoneReads, current, zone, subzone, pvp = 0, 0, 10, "Stormwind", "Trade District", "friendly"

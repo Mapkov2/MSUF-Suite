@@ -409,7 +409,7 @@ local function EventField(key)
     local entry = M.infoEntries and M.infoEntries[key]
     if not entry or not entry.active then return end
     entry.dirty = true
-    if Visible() then Sample(entry, key) end
+    if entry.button:IsShown() and Visible() then Sample(entry, key) end -- a mouseover text reads when it appears
 end
 local function DurabilityChanged()
     S.InvalidateSharedData("durability")
@@ -424,8 +424,8 @@ local function ZoneChanged()
     UpdateDifficulty()
 end
 local function RefreshLatency(onDemand)
-    if not M.infoLatency or not Visible() then return end
-    local entry = M.infoEntries.Latency
+    local entry = M.infoLatency and M.infoEntries and M.infoEntries.Latency
+    if not entry or not entry.button:IsShown() or not Visible() then return end
     local now = GetTime()
     if not onDemand and entry.telemetryAt and now - entry.telemetryAt < entry.interval then return end
     entry.telemetryAt = now
@@ -778,7 +778,6 @@ end
 
 MM.OnHover(function(shown)
     if not M.active then return end
-    if shown then RefreshLatency(true) end
     local entries, woken = M.infoEntries, false
     if entries then
         for _, key in ipairs(keys) do
@@ -793,6 +792,7 @@ MM.OnHover(function(shown)
             end
         end
     end
+    if shown then RefreshLatency(true) end
     local label = M.difficultyActive and M.difficultyMouseover and M.difficultyLabel
     if label then
         label:SetShown(shown)
