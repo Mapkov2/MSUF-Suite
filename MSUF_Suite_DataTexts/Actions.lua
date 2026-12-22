@@ -4,10 +4,9 @@ local Sources = P.DataTextSources
 local NO_VALUE = P.NO_VALUE
 local CREST = NS.DataTextCrestMode
 
--- What clicks, the mouse wheel and tooltips of the additional DataText
--- sources do. DataText places are ordinary buttons, so bars may move and
--- resize in combat. A protected click runs on a secure button the Suite
--- never lays out in combat:
+-- Clicks, mouse wheel and tooltips for additional DataText sources.
+-- Ordinary place buttons let bars move and resize in combat. Protected clicks run
+-- on secure buttons that the Suite lays out only outside combat.
 --   * Hearthstone and Specialization places borrow one secure overlay while
 --     the pointer rests on them out of combat. It lives in UIParent above the
 --     place, never inside a bar, and runs its SecureActionButtonTemplate click

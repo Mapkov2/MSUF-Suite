@@ -630,8 +630,7 @@ local function Suspend(self)
     R.CancelGroupWork(self)
 end
 
--- Leaving combat: bag events only took note, so the item counts are read
--- once more (consumables used in combat).
+-- Bag events only flag changes during combat. Recount on resume to reflect items used during the fight.
 local function Resume(self)
     self.listen.suspended, self.listen.dead = false, nil
     R.ResumeTargetedAura(self)

@@ -6,9 +6,7 @@ P.InventoryModel = Model
 local S = P.Suite
 local VIEW, SORT = P.NS.BagsView, P.NS.BagsSort
 local BY_BAG, CATEGORIES = VIEW.BY_BAG, VIEW.CATEGORIES
--- Item classes, subclasses and qualities: Enum.ItemClass, Enum.ItemArmorSubclass,
--- Enum.ItemMiscellaneousSubclass and Enum.ItemQuality (ItemConstantsDocumentation,
--- ItemQualitiesDocumentation; Retail and Forever).
+-- Retail and Forever define these enums in ItemConstantsDocumentation and ItemQualitiesDocumentation.
 local CLASS, POOR = Enum.ItemClass, Enum.ItemQuality.Poor
 local MISC, COSMETIC = Enum.ItemMiscellaneousSubclass, Enum.ItemArmorSubclass.Cosmetic
 local REAGENT_CLASSES = { [CLASS.Reagent] = true, [CLASS.Tradegoods] = true, [CLASS.Gem] = true }
@@ -56,14 +54,11 @@ end
 
 Model.CATEGORY_ITEMS = 500
 
--- Group keys the profile keeps collapsed (Categories view), at most this many,
--- so the profile cannot grow without limit. Keys of groups that are gone (a
--- renamed equipment set, a custom category deleted) make room first.
+-- Cap the number of collapsed groups saved in Categories view to bound profile growth.
 Model.MAX_COLLAPSED = 64
 
--- Flips one group in the collapsed set. groups is the model's groupsByKey: a
--- full set drops the keys it does not hold, and only when every key is a live
--- group does the flip fail (false).
+-- At the cap, prune keys missing from groupsByKey after a set rename or category deletion.
+-- Refuse a new collapse only if live groups still fill the set.
 function Model.ToggleCollapsed(collapsed, key, groups)
     if collapsed[key] then
         collapsed[key] = nil
@@ -143,8 +138,7 @@ function Model.EncodeCategories(categories)
     return result
 end
 
--- Group keys of custom categories follow their names, not their position, so a
--- selected filter stays on its category when categories are reordered.
+-- Name-based keys keep the selected filter on its custom category when categories move.
 local function KeyCategories(model)
     local used = {}
     Clear(model.customIndex)
@@ -208,9 +202,8 @@ end
 
 Model.EnabledOptional = EnabledOptional
 
--- key, label, order, translate (label is Suite English text). optional is the
--- list of optional categories that are on (Model.EnabledOptional); without it only
--- the categories that are always on exist.
+-- Return key, label, order and whether the Suite should translate the English label.
+-- Pass the list from Model.EnabledOptional to include optional categories. Without it, skip those tests.
 function Model.Category(item, custom, optional)
     for i = 1, #custom do
         local category = custom[i]
@@ -236,8 +229,7 @@ function Model.Category(item, custom, optional)
     return "other", "Other items", 110, true
 end
 
--- A custom category that was deleted or renamed leaves its collapsed key
--- behind (also with an expansion suffix): drop the keys the list no longer holds.
+-- Drop collapsed keys for deleted or renamed custom categories, including their expansion suffixes.
 local function PruneCollapsed(model, collapsed)
     for key in pairs(collapsed) do
         local base = model.customIndex[key] and key or key:gsub(":exp:%d+$", "")
@@ -250,9 +242,8 @@ function Model.New()
         rowCount = 0, groupCount = 0, custom = {}, customText = false }
 end
 
--- translate: label is Suite English text; otherwise it is the player's own
--- text or a name the client already localized. expansionName is composed
--- with the label where it is shown (GridView.GroupLabel).
+-- Only Suite labels need translation. Player text and localized client names pass through unchanged.
+-- GridView.GroupLabel combines the label with expansionName for display.
 local function Group(model, key, label, order, expansion, translate, expansionName)
     local group = model.groupsByKey[key]
     if group then return group end

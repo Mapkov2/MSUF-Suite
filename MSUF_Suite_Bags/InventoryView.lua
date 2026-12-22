@@ -435,7 +435,8 @@ RegisterEvents = function()
     end
     for i = 1, #ITEM_EVENTS do
         local event = ITEM_EVENTS[i]
-        local lockRefresh = event == "ITEM_LOCK_CHANGED" and (Keyring or InventoryView.filterLocks or InventoryView.context.mergeJunk or M.config.desaturateJunk)
+        local lockRefresh = event == "ITEM_LOCK_CHANGED"
+            and (Keyring or InventoryView.filterLocks or InventoryView.context.mergeJunk or M.config.desaturateJunk)
         if (lockRefresh or M.config.desaturateInactiveQuestItems) and NS.Client.SupportsEvent(event) then
             events:RegisterEvent(event)
         else
@@ -549,7 +550,8 @@ function InventoryView.Release()
     P.BagWindowMotion.Cancel()
     P.BagResize.Cancel()
     M.combatScale = nil
-    InventoryView.active, InventoryView.layout, InventoryView.positionsDirty, InventoryView.splitPending, InventoryView.filterLocks = false, "native", true, false, nil
+    InventoryView.active, InventoryView.layout, InventoryView.positionsDirty,
+        InventoryView.splitPending, InventoryView.filterLocks = false, "native", true, false, nil
     Index.Reset(InventoryView.index)
     if Keyring then Keyring.Hide() end
     if InventoryView.events then InventoryView.events:UnregisterAllEvents() end

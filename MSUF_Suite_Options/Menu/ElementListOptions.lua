@@ -1,8 +1,7 @@
 local _, P = ...
 -- Element list options and presence controls for list rows and picker tiles.
 -- model.OPTIONS (optional; every option is off unless the page turns it on; Menu/ElementListOptions.lua builds them):
---   switches  a visible on/off switch per row instead of -/+ (rows without a
---             presence key have none; locked rows show a lock)
+--   switches  replace -/+ with a switch on rows with a presence key (locked rows show a lock)
 --   global    pins the whole object first (texts.global; model.SelectGlobal(ui);
 --             selected while model.Current(ui) returns nothing)
 --   dimOff    rows that are off stay in place, dimmed (no "off" group); the

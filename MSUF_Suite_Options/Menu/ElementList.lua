@@ -2,13 +2,11 @@ local _, P = ...
 -- Parts list next to the preview. Switches write the profile, eyes affect the sample.
 -- Left click selects, right click opens settings, Shift toggles a movable selection
 -- on models with ToggleSelection, IsMarked and SelectionHelp.
--- The owner (`ui`) is the preview: ui:LayerOn(key) / ui:LayerActive(key) say
--- whether a layer is switched on and shown in the sample. List.Build adds
--- ui.elementPanel (the frame; its fields stay readable) and ui.layerButtons
--- (the preview squares, which the owner refreshes while it paints).
--- The rows build with the layouts: a layout builds the rows that can show, the
--- queue (panel.queue) the rest over the next frames, and List.BuildRest all of
--- them at once where a row may be needed (the search, a jump, the keys).
+-- The preview (ui) exposes ui:LayerOn(key) for enabled state and ui:LayerActive(key) for visibility.
+-- List.Build adds ui.elementPanel (the frame with readable fields) and ui.layerButtons
+-- (the preview squares refreshed by the owner on paint).
+-- Layout builds visible rows first. panel.queue builds the rest over subsequent frames.
+-- Search, jumps and keyboard navigation can call List.BuildRest to build all rows immediately.
 --
 -- model: the owner's data and rules, all functions take (ui, def) unless noted.
 --   GROUPS { id, title }, LIST { key, group, locked?, presence?, parent? }.

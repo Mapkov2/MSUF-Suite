@@ -163,17 +163,13 @@ function HostBridge.NameFormatter()
 end
 
 ------------------------------------------------------------------ icon skins
--- MSUF's icon skins for the cooldown manager and action bars: the interface
--- MSUF 7.0 hands out through MSUF_HostAPI.GetIconSkins() (its own version 1,
--- Auras3/MSUF_Auras3_IconSkins_Host.lua; HOST_API_SPEC.md, icon skin addendum
--- of 2026-10-17). nil on older hosts: every icon keeps the Suite's own border,
--- as before. Resolved at the first use, like the core API.
--- A choice is "DEFAULT" (the Icon Skins page's default skin), "CUSTOM" (no
--- skin) or a skin id. Looks are compiled once per choice and kept until MSUF
--- reports that its default changed; MSUF reports that only out of combat (a
--- default edited in combat waits for the combat end there, as for its auras),
--- and the Suite's own choices change only out of combat, so every icon made
--- in a fight, also after a reload in combat, gets the look the others show.
+-- The cooldown manager and action bars resolve MSUF_HostAPI.GetIconSkins() on first use.
+-- MSUF 7.0 publishes this v1 interface in Auras3/MSUF_Auras3_IconSkins_Host.lua
+-- (see the icon skin addendum in HOST_API_SPEC.md). Older hosts keep the Suite's own border.
+-- DEFAULT follows the host default, CUSTOM disables the skin, and a skin ID selects it directly.
+-- Compile each look once per choice until the host reports a new default. The host defers combat edits
+-- until combat ends, and Suite choices also change only out of combat. Icons created during
+-- combat, even after a reload, therefore match the others.
 local ICON_SKINS_VERSION = 1
 local SQUARE = "RECTANGLE"
 local skinsResolved, iconSkins = false, nil
@@ -498,7 +494,6 @@ function HostBridge.RegisterPageResets(M, handlers)
     if M.RefreshToolbarPageReset then M.RefreshToolbarPageReset() end
     return mode
 end
-
 
 -- Read the same factory the installer applies, using the host's public codec.
 -- Cache successful decodes only: a late-loaded older host may publish it later.

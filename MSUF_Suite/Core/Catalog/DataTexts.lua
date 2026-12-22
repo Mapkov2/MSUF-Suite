@@ -767,8 +767,7 @@ function NS.DataTextPresetValues(id, bar, config)
     return values
 end
 
--- Resolve only on settings/profile transitions. Timed data updates use the
--- prepared style attached to each bar. bar nil: the shared bar style.
+-- Resolve on settings or profile changes. Timed updates reuse each bar's style. A nil bar selects the shared style.
 function NS.DataTextEffectiveStyle(config, bar)
     local prefix = bar and config["bar" .. bar .. "StyleOverride"] and "bar" .. bar or nil
     local function Value(key) return config[prefix and NS.DataTextBarStyleKey(bar, key) or key] end

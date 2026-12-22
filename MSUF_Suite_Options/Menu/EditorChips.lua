@@ -1,10 +1,7 @@
 local _, P = ...
--- The shortcut chips in an editor inspector's header (pattern v2 item 4: the
--- old page's Colors, Frame Outline and Layer shortcuts), as MSUF draws them on
--- every card: the color shortcut (three dots, :::) with MSUF's outline gear left
--- of it, then the Layer chip. Shown only when the selected part has something
--- for them; what a part offers is worked out once per part and scope and kept.
--- Colors have no rows of their own in the editor: the ::: is their one entry.
+-- The inspector header follows MSUF's card layout with the Frame Outline gear, Colors (:::), then Layer.
+-- Cache available shortcuts per part and scope. Show only those offered by the selected part.
+-- In pattern v2 the ::: shortcut is the editor's only entry point for colors.
 --   Colors   one picker with the part's color settings (P.OpenRuleColors);
 --            adapter.Colors(part, scope) -> rules, isRelevant, extraTargets
 --            replaces the default (Chips.DefaultColors: every color rule of

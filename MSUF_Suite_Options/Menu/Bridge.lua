@@ -31,10 +31,8 @@ function T.Font(parent, template, text, color, role)
     end
     return theme.Font(parent, template, text, color, role)
 end
--- Setting controls (labels, dropdown values, numbers) share the host's
--- settings role: card weight at the settings size. Hosts without it, and
--- plain action buttons, keep "card". Dropdown titles align left on every
--- host (HostBridgeMenu.lua StyleDropdownField).
+-- Settings use card weight at the host's settings size. Action buttons and older hosts keep "card".
+-- HostBridgeMenu.lua's StyleDropdownField left-aligns dropdown titles on every host.
 function P.SettingFontRole() return theme.SETTING_CARD_ROLE or "card" end
 function P.StyleMenuControl(widget, role)
     local title, label = HM.GetControlTitle(widget), HM.GetControlLabel(widget)
@@ -285,10 +283,8 @@ function P.SetMany(id, values, label)
         function() return S.SetMany(id, values) end, values)
 end
 
--- Module availability, kept for one menu refresh. Every control asks through
--- P.RuleEnabled, and each answer costs AddOn API calls (and a status string
--- while the AddOn is off). The first refresher of every Suite page and of the
--- Colors category (Register.lua, Controls.lua) starts a new pass.
+-- Cache availability per refresh so P.RuleEnabled avoids repeated AddOn calls and disabled status strings.
+-- Register.lua and Controls.lua start a fresh pass before each Suite page or Colors category refresh.
 local availableOk, availableWhy = {}, {}
 function P.ForgetAvailability() for id in pairs(availableOk) do availableOk[id], availableWhy[id] = nil, nil end end
 function P.Available(id)
@@ -549,10 +545,8 @@ function P.BindSectionSwitch(ctx, body, spec)
     return toggle
 end
 
--- Menu2's font strings and buttons translate what they are given (T.Font,
--- T.Button). Text that is in the reader's language already (translated,
--- composed or data) goes through their raw setter, so it is not looked up
--- a second time: T.SetTranslatedText where the host has it.
+-- Menu2's T.Font and T.Button translate text. Send translations, composed text and data through
+-- T.SetTranslatedText or the raw setter on older hosts to avoid a second lookup.
 function P.SetTranslatedText(fontString, text)
     if T.SetTranslatedText then return T.SetTranslatedText(fontString, text or "") end
     local raw = HM.GetRawSetText(fontString) or fontString.SetText

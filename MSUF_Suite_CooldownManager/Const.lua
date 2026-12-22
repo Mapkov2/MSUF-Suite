@@ -626,8 +626,7 @@ function K.CopySet(into, from)
     for id in pairs(from) do into[id] = true end
     return into
 end
--- Hex -> rgb for per-spell glow, keybind and stack colors; a hex in use is
--- decoded once, and a color picker drag keeps only two generations.
+-- Cache per-spell glow, keybind and stack colors by hex. Two generations bound the cache during picker drags.
 local hexCache = K.NewCache()
 function K.HexRGB(hex)
     local rgb = hexCache.young[hex] or Recall(hexCache, hex)

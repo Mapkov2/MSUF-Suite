@@ -104,8 +104,7 @@ function P.SkinColorTarget(skin, row, colorKey)
         local path = "color." .. colorKey
         target.captureState = function()
             local theme, micro = profile.theme, profile.icons and profile.icons.microMenu
-            -- A named Micro Menu preset displays its own palette over the
-            -- profile's Custom colors; DetachLook can also clear a waiting style.
+            -- Micro Menu presets mask Custom colors. DetachLook can also clear a pending style.
             local original = skin.MicroColorSources and skin.MicroColorSources[colorKey]
                 and { unpack(theme.colors[colorKey]) } or nil
             local priorBar = skin.Theme.MicroPresetBeforeClassColor()
@@ -220,10 +219,8 @@ function P.LayoutColorRows(parent, controls, rows, y, width, columns, ctx)
 end
 
 ------------------------------------------------------------------ MSUF Colors > Suite
--- A module whose editor owns its colors (pattern v2: each part's colors behind MSUF's ::: in its
--- inspector header) keeps its old section on MSUF's Colors page with a note and the way there
--- instead of a second copy of its color rows: one control per color, and search finds each color
--- once, in its editor. Skinning's palette ("Suite skin", colors_suite_skin) is one of them.
+-- Editors expose each color once through the inspector's ::: shortcut, so search finds a single control.
+-- The Colors page keeps a note and link for each such module, including Suite skin (colors_suite_skin).
 local function PageTitle(pageKey)
     for _, page in ipairs(P.pages) do
         if page.key == pageKey then return page.title end
