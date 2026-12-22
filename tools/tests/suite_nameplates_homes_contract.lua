@@ -857,6 +857,36 @@ do
     end
 end
 
+-- A heading whose bar look follows MSUF shows what the plates draw, and its first click keeps MSUF's other values.
+do
+    local general = assert(Suite.HostBridge.CurrentFrameProfile()).general
+    local function Heading(part, key)
+        Nav.SelectPart(part, { kind = "enemy", tab = "all" })
+        for _, group in pairs(Current().groups) do
+            if group.registry.switchKey == key then
+                P.EditorHomesList.PaintHeader(mod, group)
+                return group.header.homeSwitch
+            end
+        end
+    end
+    for part, key in pairs({ health = "enemyHealthGradientEnabled", enemyPower = "enemyPowerGradientEnabled" }) do
+        for _, shared in ipairs({ true, false }) do
+            general.enableGradient, general.enablePowerGradient, general.gradientStrength = shared, shared, 0.45
+            P.SetMany(ID, { enemyPowerEnabled = true, enemyBarsOverride = false, enemyBarsOverrideSaved = false,
+                [key] = not shared, enemyHealthGradientStrength = 10 })
+            local switch, steps = Heading(part, key), #M.historyUndo
+            Check(switch.on == shared and switch.enabled, ("%s heading does not show MSUF's %s"):format(key, tostring(shared)))
+            switch:GetScript("OnClick")(switch, "LeftButton")
+            Check(P.Get(ID, "enemyBarsOverride") == true and P.Get(ID, key) == not shared and switch.on == not shared
+                and P.Get(ID, "enemyHealthGradientStrength") == 45 and #M.historyUndo == steps + 1,
+                ("one click on the %s heading did not turn %s into a custom look"):format(key, tostring(shared)))
+            P.Set(ID, key, shared)
+            general.enableGradient, general.enablePowerGradient = not shared, not shared
+            Check(Heading(part, key).on == shared, key .. " heading ignores the custom look's own value")
+        end
+    end
+end
+
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end
     print(("%d failures"):format(#failures))

@@ -414,16 +414,28 @@ local function SwitchPart(mod, key, scope)
     end
 end
 
+-- A setting that is no part's switch: its real row, so the page's own read, write and gate of it hold in the heading too.
+local function HeadingRow(mod, header)
+    local key = header.homeKey
+    if header.homeRowKey ~= key then
+        local keyFn, proxy = mod.adapter.KeyFn, mod.rows.Proxy(mod.rows.Rule(key))
+        local row = P.RuleRow(mod.page, mod.id, proxy, keyFn)
+        row.isEnabled = function() return P.RuleEnabled(mod.id, proxy, keyFn) == true end
+        header.homeRow, header.homeRowKey = row, key
+    end
+    return header.homeRow
+end
+
 -- The heading switch's state: a part's switch goes through its presence (both keys of a two-key part, the gate), any
--- other on/off setting through its own value. Returns on, enabled.
+-- other on/off setting through its own row. Returns on, enabled.
 local function SwitchState(mod, header)
     local part, scope = header.homePart, header.homeScope
     if part then
         local keys, on = mod.rows.Presence(part, scope)
         return on == true, Writable(mod, keys)
     end
-    local rule = mod.rows.Rule(header.homeKey)
-    return P.Get(mod.id, header.homeKey) == true, not P.Combat() and rule ~= nil and P.RuleEnabled(mod.id, rule) == true
+    local row = HeadingRow(mod, header)
+    return row.get() == true, row.isEnabled()
 end
 
 local function HeaderSwitch(mod, header)
@@ -441,7 +453,8 @@ local function HeaderSwitch(mod, header)
         elseif part then
             done = mod.rows.SetPresence(part, header.homeScope, on == true)
         else
-            done = P.Set(mod.id, header.homeKey, on == true)
+            HeadingRow(mod, header).set(on == true)
+            done = SwitchState(mod, header) == (on == true)
         end
         List.PaintSwitch(header.homeSwitch, SwitchState(mod, header))
         return done
@@ -460,7 +473,7 @@ function HomesList.PaintHeader(mod, group)
     local header, key, scope = group.header, registry.switchKey, Scope(mod)
     local part = key and SwitchPart(mod, key, scope)
     local rule = key and not part and mod.rows.Rule(key)
-    local switch = part ~= nil or rule and type(rule.default) == "boolean"
+    local switch = part ~= nil or rule and type(rule.default) == "boolean" and not rule.choices
     if header.homeSwitch then header.homeSwitch:SetShown(switch == true) end
     if switch then
         if not header.homeSwitch then HeaderSwitch(mod, header) end
