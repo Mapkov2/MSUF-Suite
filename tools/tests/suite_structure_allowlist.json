@@ -5827,6 +5827,18 @@
    "kind": "state",
    "reason": "Notices.ChatNotices sets this field only for enabled whisper toasts. Dismiss an active private toast on a masking change without activating notices on a disabled chat module.",
    "symbol": "C.WhisperNotice"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWorkspace.lua",
+   "kind": "lod",
+   "reason": "The editor can reset growth direction after the optional Cooldown Manager fails to load. Its Exports.lua supplies this conversion only while loaded. Keep the saved setting editable without the converter.",
+   "symbol": "P.S.CooldownManagerConvertGrow"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWorkspace.lua",
+   "kind": "lod",
+   "reason": "The editor can reset bar orientation after the optional Cooldown Manager fails to load. Its Exports.lua supplies this conversion only while loaded. Keep the saved setting editable without the converter.",
+   "symbol": "P.S.CooldownManagerConvertVertical"
   }
  ]
 }
