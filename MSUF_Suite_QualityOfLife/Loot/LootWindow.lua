@@ -104,7 +104,14 @@ local function ReadSlot(slot)
         item, texture, quantity, quality = CurrencyContainerUtil.GetCurrencyContainerInfo(currency, quantity, item, texture, quality)
     end
     local entry = { slot = slot, kind = kind, currencyID = currency }
-    entry.icon = S.Public(texture) and (texture or View.FallbackIcon) or texture
+    local caps = NS.Client and NS.Client.SecretCaps
+    if S.Public(texture) then
+        entry.icon = texture or View.FallbackIcon
+    elseif caps and not NS.Client.HasSecretCaps(texture, caps.Asset) then
+        entry.icon = View.FallbackIcon
+    else
+        entry.icon = texture
+    end
     entry.locked = S.Public(locked) and locked == true
     if kind == "money" then
         entry.name, entry.amount = MONEY, CoinText(item)
