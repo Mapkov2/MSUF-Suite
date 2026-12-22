@@ -73,11 +73,11 @@ end
 
 -- The buttons the game's menu shows now; all of them without that menu.
 local function ShownButtons(micro, skin)
-    local Field, Read, Public = skin.Safety.Field, skin.Safety.Read, skin.Safety.Public
-    local menu, count = Field(_G, "MicroMenu"), 0
+    local ReadField, Read, Public = skin.Safety.Field, skin.Safety.Read, skin.Safety.Public
+    local menu, count = ReadField(_G, "MicroMenu"), 0
     if not Public(menu) then menu = nil end
     for _, button in ipairs(micro.buttons) do
-        local native = menu and Field(_G, button.name)
+        local native = menu and ReadField(_G, button.name)
         local visible = not menu
             or Public(native) and native ~= nil and Read(native, "GetParent") == menu and Read(native, "IsShown") == true
         button.frame:SetShown(visible)
@@ -86,7 +86,7 @@ local function ShownButtons(micro, skin)
             micro.shown[count] = button
         end
     end
-    local total = menu and Field(menu, "numButtons")
+    local total = menu and ReadField(menu, "numButtons")
     return count, Public(total) and total or count
 end
 
