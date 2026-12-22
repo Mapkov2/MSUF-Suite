@@ -145,8 +145,9 @@ C_TaxiMap = {
 C_Texture = { GetAtlasInfo = function() return true end }
 GetCVarBool = function() return filter end
 UnitFactionGroup = function() return "Alliance" end
-UnitLevel = function() calls = calls + 1; return 7 end
-GetQuestDifficultyColor = function() return { r = 1, g = 1, b = 0 } end
+local playerLevel = 7
+UnitLevel = function() calls = calls + 1; return playerLevel end
+GetQuestDifficultyColor = function(level) return { r = level, g = 1, b = 0 } end
 GameTooltip = { shown = false }
 function GameTooltip:IsOwned(pin) return self.owner == pin end
 function GameTooltip:SetOwner(pin) self.owner = pin end
@@ -393,8 +394,19 @@ Check(#deferred == 1 and #WorldMapFrame.activePins == 0, "marker paint waits unt
 Flush()
 Check(#WorldMapFrame.activePins > 0, "activation refreshes an already open map")
 Check(module.label:IsShown() and module.label.text == "Levels 1-10", "missing native ranges use known zone data")
-Check(events.TAXI_NODE_STATUS_CHANGED and events.PLAYER_LEVEL_UP,
+Check(events.TAXI_NODE_STATUS_CHANGED and events.PLAYER_LEVEL_CHANGED,
     "visible map owns its event registrations")
+do
+    -- PLAYER_LEVEL_UP comes before the new level is applied (Blizzard's MicroMenuContainer.lua), PLAYER_LEVEL_CHANGED after it.
+    local color, setColor = nil, module.label.SetTextColor
+    module.label.SetTextColor = function(self, r, ...) color = r return setColor(self, r, ...) end
+    for _, event in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED" }) do
+        if event == "PLAYER_LEVEL_CHANGED" then playerLevel = 11 end
+        if events[event] then events[event](module, event) end
+    end
+    Check(color == 8, "a level-up left the open map's zone levels in the old difficulty color: " .. tostring(color))
+    module.label.SetTextColor, playerLevel = setColor, 7
+end
 local count = #WorldMapFrame.activePins
 local beforeFrames = frameCreates
 local releasedPin = WorldMapFrame.activePins[1]
@@ -561,7 +573,7 @@ WorldMapFrame:Hide()
 beforeCalls = calls
 Refresh()
 Check(calls == beforeCalls + 1, "hidden map does not rebuild or query map data")
-Check(not events.TAXI_NODE_STATUS_CHANGED and not events.PLAYER_LEVEL_UP, "hidden map unregisters its events")
+Check(not events.TAXI_NODE_STATUS_CHANGED and not events.PLAYER_LEVEL_CHANGED, "hidden map unregisters its events")
 WorldMapFrame.id = 1429
 module.config.onlyOwnFaction = true
 combat = true
@@ -646,7 +658,7 @@ do
     Check(#WorldMapFrame.activePins == 2 and FindFlight(43), "standalone switch shows unlearned Aerie Peak")
     Check(not FindFlight(76) and nativeFlightPins[hordePin], "visible Blizzard pins keep priority without being modified")
     Check(FindFlight(998).title == "New client flight", "client-only node is shown once with the native name")
-    Check(not module.filters:IsShown() and not events.PLAYER_LEVEL_UP and events.TAXI_NODE_STATUS_CHANGED,
+    Check(not module.filters:IsShown() and not events.PLAYER_LEVEL_CHANGED and events.TAXI_NODE_STATUS_CHANGED,
         "standalone switch only activates flight markers")
 
     nativeFlightPins = { [secret] = true }

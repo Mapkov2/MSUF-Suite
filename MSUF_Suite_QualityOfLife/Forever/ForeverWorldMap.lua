@@ -213,7 +213,7 @@ end
 local function MapEvent(_, event, name)
     if event == "CVAR_UPDATE" and (not S.Public(name)
         or name ~= "showDungeonEntrancesOnMap" and name ~= "showdungeonentrancesonmap") then return end
-    if event == "PLAYER_LEVEL_UP" then Labels.Refresh(M) else QueueRefresh(M.map) end
+    if event == "PLAYER_LEVEL_CHANGED" then Labels.Refresh(M) else QueueRefresh(M.map) end
 end
 
 local FILTERS = {
@@ -357,7 +357,7 @@ local function MapShown(map)
         ShowMapButtons(map)
         mapContext:Event("PLAYER_REGEN_DISABLED", ButtonCombat, IN_COMBAT)
         mapContext:Event("PLAYER_REGEN_ENABLED", ButtonCombat, IN_COMBAT)
-        mapContext:Event("PLAYER_LEVEL_UP", MapEvent, IN_COMBAT)
+        mapContext:Event("PLAYER_LEVEL_CHANGED", MapEvent, IN_COMBAT)
         mapContext:Event("CVAR_UPDATE", MapEvent, IN_COMBAT)
         Layer.Sync(M)
     end
@@ -370,7 +370,7 @@ local function MapHidden(map)
     mapContext:RemoveEvent("PLAYER_REGEN_ENABLED")
     HideMapButtons()
     mapContext:RemoveEvent("TAXI_NODE_STATUS_CHANGED")
-    mapContext:RemoveEvent("PLAYER_LEVEL_UP")
+    mapContext:RemoveEvent("PLAYER_LEVEL_CHANGED")
     mapContext:RemoveEvent("CVAR_UPDATE")
     Layer.Stop(M)
     Pins.Release()
