@@ -49,7 +49,7 @@ local Layout = NS.OwnedMicroBarLayout
 local Settings = Layout.Settings
 local Clamp = NS.Clamp
 local ReadNumber = Layout.ReadNumber
-local PerLine = Layout.PerLine
+local OwnedScale = Layout.OwnedScale
 local LayoutButtons = Layout.LayoutButtons
 local AnchorCompanions = Layout.AnchorCompanions
 local AnchorQueueStatus = Layout.AnchorQueueStatus
@@ -66,14 +66,6 @@ local BAR_NAME = "MapkoSkinMicroBar"
 local HEALTH_GATE_NAME = "MapkoSkinMicroBarHealthGate"
 local MOVER_NAME = "MapkoSkinMicroBarMover"
 local REAPPLY_KEY = "micro-menu:owned-reapply"
-local FOREVER_PORTRAIT_SPACE = 48
-local PORTRAIT_LEFT_INSET = 9
-local RULE_LEFT_INSET = 62
-local FOREVER_RING = "Interface\\AddOns\\MSUF_Suite_Skin\\Media\\MicroMenu\\ForeverPortraitRing.tga"
-local MIDNIGHT_RING = "Interface\\AddOns\\MSUF_Suite_Skin\\Media\\MicroMenu\\MidnightPortraitRing.tga"
-local PORTRAIT_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local PORTRAIT_MATERIALS = { forever = true, modern = true, midnightDark = true }
-local PORTRAIT_ICON_STYLES = { bold = true, blizzardIcons = true }
 
 local bar, healthGate
 local mover
@@ -136,71 +128,22 @@ local function SetMoverVisible(visible)
     mover:SetShown(visible == true and not EditMode.registered and not NS.IsCombatLocked())
 end
 
--- The scale MicroMenuMixin:UpdateScale would give the owned size: its game
--- rule factor stays part of the result.
-local function OwnedScale(settings)
-    local scale = Clamp(settings.scale, 0.50, 1.50)
-    local factor = C_GameRules.GetGameRuleAsFloat(Enum.GameRule.MicrobarScale)
-    if type(factor) == "number" and factor ~= 0 then return scale * factor end
-    return scale
-end
-
 local function FittedScale(settings)
     local scale = OwnedScale(settings)
     return fitLimit and math.min(scale, fitLimit) or scale
 end
 
-local function ApplyShell(root, settings, horizontal, scale)
-    local barMaterial = settings.barMaterial
-    local buttonCount = Field(root, "numButtons")
-    local perLine = PerLine(settings)
-    if type(buttonCount) ~= "number" then buttonCount = perLine end
-    portraitEnabled = PORTRAIT_MATERIALS[barMaterial] == true
-        and PORTRAIT_ICON_STYLES[settings.iconStyle] == true
-        and horizontal and perLine >= buttonCount
-
-    local portraitSpace = portraitEnabled and FOREVER_PORTRAIT_SPACE or 0
+local function ApplyShell(root, settings)
+    local width, height, scale, portraitSpace
+    width, height, scale, portraitSpace, fitLimit = Layout.Shell(settings, ReadNumber(root, "GetWidth", 1),
+        ReadNumber(root, "GetHeight", 1), Field(root, "numButtons"))
+    portraitEnabled = portraitSpace > 0
     root:ClearAllPoints()
     root:SetPoint("CENTER", bar, "CENTER", portraitSpace / 2, 0)
-
-    local padding = math.floor(Clamp(settings.padding, 0, 16) + 0.5)
-    local rootWidth = math.max(1, ReadNumber(root, "GetWidth", 1))
-    local rootScale = ReadNumber(root, "GetScale", scale)
-    local shellWidth = horizontal and (settings.layoutWidth or 0) or 0
-    fitLimit = nil
-    if shellWidth > 0 then
-        local available = shellWidth - padding * 2 - portraitSpace
-        fitLimit = math.max(.5, available / rootWidth)
-        local fittedScale = FittedScale(settings)
-        if rootScale ~= fittedScale then root:SetScale(fittedScale) end
-        rootScale, scale = fittedScale, fittedScale
-    end
-    local width = math.max(shellWidth, math.max(1, rootWidth * rootScale) + padding * 2 + portraitSpace)
-    local height = math.max(1, ReadNumber(root, "GetHeight", 1) * rootScale)
-    local shellHeight = height + padding * 2
-    if portraitEnabled and barMaterial == "forever" then
-        -- Native button hit boxes are taller than our visible 32px plates.
-        -- Size the owned shell to the artwork so its frame stays compact.
-        shellHeight = math.max(42, Clamp(settings.buttonSize, 20, 32) * scale + padding * 2 + 2)
-    end
-    bar:SetSize(width, shellHeight)
-    portrait:SetShown(portraitEnabled)
-    portraitRing:SetShown(portraitEnabled)
-    -- The rules are part of the bar frame.
-    topRule:SetShown(portraitEnabled and settings.barFrame ~= false)
-    bottomRule:SetShown(portraitEnabled and settings.barFrame ~= false)
+    if fitLimit and ReadNumber(root, "GetScale", scale) ~= scale then root:SetScale(scale) end
+    bar:SetSize(width, height)
+    Layout.PaintPortrait(settings, portraitEnabled, portrait, portraitRing, topRule, bottomRule)
     if not portraitEnabled then return end
-
-    portraitRing:SetTexture(barMaterial == "forever" and FOREVER_RING or MIDNIGHT_RING)
-    portraitRing:SetDesaturated(barMaterial == "midnightDark")
-    if barMaterial == "midnightDark" then
-        portraitRing:SetVertexColor(0.84, 0.85, 0.82, 1)
-    else
-        portraitRing:SetVertexColor(1, 1, 1, 1)
-    end
-    local r, g, b, a = NS.Theme.GetColor("microBarBorder")
-    topRule:SetColorTexture(r, g, b, a * 0.82)
-    bottomRule:SetColorTexture(r, g, b, a * 0.52)
     if portraitDirty then
         SetPortraitTexture(portrait, "player")
         portraitDirty = false
@@ -212,7 +155,7 @@ end
 local function LayoutOwned(root, settings)
     if hookedRoots[root] and hookedRoots[root].CacheLayoutSettings then SyncCompanionHook(root, settings) end
     local horizontal = LayoutButtons(root, settings)
-    ApplyShell(root, settings, horizontal, Clamp(settings.scale, 0.50, 1.50))
+    ApplyShell(root, settings)
     AnchorCompanions(root, settings, horizontal, bar)
 end
 
@@ -281,34 +224,6 @@ local function OnMoverDragStop()
     if SavePosition() then ScheduleReapply() end
 end
 
-local function CreatePortrait()
-    portrait = bar:CreateTexture(nil, "OVERLAY", nil, 2)
-    portrait:SetSize(44, 44)
-    portrait:SetPoint("LEFT", bar, "LEFT", PORTRAIT_LEFT_INSET, 0)
-    local mask = bar:CreateMaskTexture(nil, "ARTWORK")
-    mask:SetTexture(PORTRAIT_MASK)
-    mask:SetAllPoints(portrait)
-    portrait:AddMaskTexture(mask)
-    portraitRing = bar:CreateTexture(nil, "OVERLAY", nil, 3)
-    portraitRing:SetTexture(FOREVER_RING)
-    portraitRing:SetSize(54, 54)
-    portraitRing:SetPoint("CENTER", portrait, "CENTER")
-    topRule = bar:CreateTexture(nil, "OVERLAY", nil, 1)
-    topRule:SetPoint("TOPLEFT", bar, "TOPLEFT", RULE_LEFT_INSET, -1)
-    topRule:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -4, -1)
-    topRule:SetHeight(1)
-    bottomRule = bar:CreateTexture(nil, "OVERLAY", nil, 1)
-    bottomRule:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", RULE_LEFT_INSET, 1)
-    bottomRule:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -4, 1)
-    bottomRule:SetHeight(1)
-    portrait:Hide()
-    portraitRing:Hide()
-    topRule:Hide()
-    bottomRule:Hide()
-    bar._msufForeverPortrait = portrait
-    bar._msufForeverPortraitRing = portraitRing
-end
-
 -- The mover is a UIParent sibling, not a child of the protected bar. It can
 -- disappear on combat start without mutating Blizzard controls.
 local function CreateMover()
@@ -349,7 +264,9 @@ local function EnsureFrames()
     Visibility.Attach(OwnedMicroBar, bar, healthGate)
     EditMode.Attach(OwnedMicroBar, bar, ApplyPosition, ApplyToActiveRoot)
 
-    CreatePortrait()
+    portrait, portraitRing, topRule, bottomRule = Layout.CreatePortrait(bar)
+    bar._msufForeverPortrait = portrait
+    bar._msufForeverPortraitRing = portraitRing
     CreateMover()
 
     -- Allocate the structural regions before the native MicroMenu becomes a

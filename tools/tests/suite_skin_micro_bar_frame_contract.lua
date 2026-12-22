@@ -246,6 +246,65 @@ if forever then
         and math.abs(menu:GetScale() - .85) < .01, "the compact bar kept native chrome or full scale")
 end
 
+-- The Skinning preview's sample has the live bar's size, or its width grip
+-- would start from another width: the buttons the game shows now in their
+-- native hit boxes, the portrait and a fixed width.
+local P = { Tr = function(text) return text end, Get = function() return nil end, SkinningStore = { Loaded = function() return NS end },
+    PreviewCanvas = { Button = function(parent) return CreateFrame("Button", nil, parent) end } }
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Appearance/SkinningPreviewSamples.lua"))("MSUF_Suite_Options", P)
+local function Noop() end
+NS.DB.skins.microMenu, NS.MicroMenuVisual.ApplyIcon = true, Noop
+local Samples, preview = P.SkinningPreviewSamples, { canvas = CreateFrame("Frame"), stage = "micro", AddHandle = Noop, Layout = Noop }
+menu:GetLayoutChildren()[3].shown = false
+local shownButtons = menu:GetLayoutChildren()
+for index, native in ipairs(shownButtons) do
+    function native:GetScaledRect()
+        local scale, vertical = menu:GetEffectiveScale(), settings.orientation == "vertical"
+        local line, slot = math.floor((index - 1) / settings.buttonsPerLine), (index - 1) % settings.buttonsPerLine
+        return (vertical and line or slot) * 30 * scale, (vertical and slot or line) * 38 * scale, 32 * scale, 40 * scale
+    end
+end
+settings.spacing, settings.padding, settings.scale, settings.buttonSize, settings.barFrame = -2, 6, 1, 28, true
+Samples.Build(preview, NS)
+for _, case in ipairs({ { "theme", "line", "horizontal", 0 }, { "theme", "line", "horizontal", 300 }, { "theme", "line", "horizontal", 700 },
+    { "forever", "bold", "horizontal", 0 }, { "midnightDark", "bold", "horizontal", 300 }, { "forever", "bold", "vertical", 300 },
+    { "forever", "bold", "horizontal", 0, 5 } }) do
+    settings.barMaterial, settings.iconStyle, settings.orientation, settings.layoutWidth = unpack(case)
+    settings.buttonsPerLine = case[5] or NS.MicroMenuMaxButtonsPerLine
+    Check(Skin.RefreshActive(), "the live bar did not apply")
+    for _, room in ipairs({ 1200, 120 }) do Samples.Layout(preview, 0, room) end
+    Samples.Paint(preview, NS)
+    local sample, label, drawn = preview.micro, table.concat(case, " "), 0
+    for _, button in ipairs(sample.buttons) do if button.frame:IsShown() then drawn = drawn + 1 end end
+    Check(drawn == #shownButtons, label .. ": the sample draws " .. drawn .. " of " .. #shownButtons .. " buttons")
+    Check(math.abs(sample.bar:GetWidth() - bar:GetWidth()) < .01 and math.abs(sample.bar:GetHeight() - bar:GetHeight()) < .01
+        and math.abs(sample.root:GetScale() - menu:GetScale()) < .001, ("%s: the sample is %.1f x %.1f, the bar %.1f x %.1f")
+        :format(label, sample.bar:GetWidth(), sample.bar:GetHeight(), bar:GetWidth(), bar:GetHeight()))
+    Check(math.abs(Samples.NaturalWidth(preview) - bar:GetWidth()) < .01, label .. ": the preview fits another width into its column")
+    Check(sample.portrait[1]:IsShown() == bar._msufForeverPortrait:IsShown(), label .. ": the sample missed the bar's portrait")
+end
+
+-- A fit only samples native buttons while enabled. Standalone placement must sample them afresh.
+local read, reads = NS.Safety.Read, 0
+NS.Safety.Read = function(frame, key, ...)
+    if key == "GetParent" or key == "IsShown" then reads = reads + 1 end
+    return read(frame, key, ...)
+end
+NS.DB.skins.microMenu = false
+local width, height = Samples.NaturalWidth(preview)
+Samples.Layout(preview, 0, 120, height)
+Check(reads == 0 and not width and not preview.micro.bar:IsShown(), "disabled preview read native buttons " .. reads .. " times")
+local first = preview.micro.buttons[1]
+NS.DB.skins.microMenu, _G[first.name].shown, reads = true, false, 0
+width, height = Samples.NaturalWidth(preview)
+local bottom = Samples.Layout(preview, 7, 120, height)
+Check(reads == 2 * #preview.micro.buttons and not first.frame:IsShown(), "fit and placement read native buttons " .. reads .. " times")
+Check(width == preview.micro.bar:GetWidth() and bottom == 7 + preview.micro.bar:GetHeight(), "placement lost the measured size")
+_G[first.name].shown = true
+Samples.Layout(preview, 0, 120)
+Check(first.frame:IsShown(), "standalone placement kept the previous fit's hidden button")
+NS.Safety.Read = read
+
 Skin.Disable()
 Check(menu.BorderArt:GetAlpha() == 1 and menu.BackgroundArt:GetAlpha() == 1, "disabling the skin kept Blizzard's art faded")
 print(("Suite Micro Bar frame (%s): %d checks passed"):format(flavor, checks))

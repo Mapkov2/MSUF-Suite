@@ -67,7 +67,8 @@ local function Load(addon, namespace)
     end
 end
 env.C_CVar.GetCVar = function() return "1" end
-env.C_GameRules = { IsGameRuleActive = function() return false end }
+env.C_GameRules = { IsGameRuleActive = function() return false end, GetGameRuleAsFloat = function() return 0 end }
+env.MicroMenu = false -- without the game's menu the Micro Bar sample draws every button of this client
 -- The checklists refresh open windows. An empty quest pool must finish enumerating.
 env.QuestFrameGreetingPanel = { titleButtonPool = { EnumerateActive = function() return next, {} end } }
 env.C_EventUtils = { IsEventValid = function() return true end }
@@ -543,6 +544,30 @@ if ui then
     if Check(spec and spec.edges, "the Micro Bar has no width grip") then
         spec.edges.write((spec.edges.clamp(320)))
         Check(micro.layoutWidth == 320, "the width grip did not write the Micro Bar width")
+        -- An automatic width starts from the live bar's own width: a drag outward never shrinks the bar.
+        local grips, cursorX, count = ui.grips, 100, skin.MicroMenuMaxButtonsPerLine
+        local getCursor, buttonDown = env.GetCursorPosition, env.IsMouseButtonDown
+        env.GetCursorPosition, env.IsMouseButtonDown = function() return cursorX, 100 end, function() return true end
+        micro.buttonsPerLine, micro.spacing, micro.padding, micro.scale = count, -2, 6, 1
+        for _, look in ipairs({ { "theme", "line", 0 }, { "forever", "bold", 48 } }) do
+            micro.barMaterial, micro.iconStyle, micro.layoutWidth = look[1], look[2], 0
+            P.Refresh()
+            preview.Paint()
+            grips:Attach(preview.micro.bar)
+            local grip
+            for _, candidate in ipairs(grips.grips) do
+                if candidate.gx == 1 and candidate.gy == .5 then grip = candidate end
+            end
+            cursorX = 100
+            grips:Begin(grip, "LeftButton")
+            cursorX = 100 + 20 * preview.micro.bar:GetEffectiveScale()
+            grips:Update()
+            grips:Finish(true)
+            local live = 32 * count - 2 * (count - 1) + 12 + look[3]
+            Check(math.abs(micro.layoutWidth - live - 20) <= 1, ("%s: a drag of 20 outward made a bar %d wide %s wide")
+                :format(look[1], live, tostring(micro.layoutWidth)))
+        end
+        env.GetCursorPosition, env.IsMouseButtonDown = getCursor, buttonDown
     end
     -- The Battle.net toast sample (while this page hosts the toast).
     if Store.ToastHere() then

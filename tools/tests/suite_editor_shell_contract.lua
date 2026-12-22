@@ -121,7 +121,7 @@ end
 env.C_CVar.GetCVar = function() return "1" end
 -- The client's global string the level-up sample names health with (every part now shows its sample).
 rawset(env, "HEALTH", "Health")
-env.C_GameRules = { IsGameRuleActive = function() return false end }
+env.C_GameRules = { IsGameRuleActive = function() return false end, GetGameRuleAsFloat = function() return 0 end }
 Load("MSUF_Suite", {})
 local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
@@ -162,6 +162,7 @@ local PREPARE = {
         env.QuestFrameGreetingPanel = { titleButtonPool = { EnumerateActive = function() return next, {} end } }
         env.C_EventUtils = { IsEventValid = function() return true end }
         env.LegacySystemFrame = false
+        env.MicroMenu = false -- the Micro Bar sample draws every button of this client
         -- The world's PixelUtil answers stubs; the window glyph layout needs a number.
         rawset(env.PixelUtil, "GetNearestPixelSize", function(value) return value end)
         Load("MSUF_Suite_Skin", {})

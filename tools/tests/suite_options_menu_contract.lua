@@ -278,7 +278,7 @@ local nativeNameplateCVars = {
     nameplateSelectedScale = "1.1",
 }
 C_CVar = { GetCVar = function(key) return nativeNameplateCVars[key] end }
-C_GameRules = { IsGameRuleActive = function() return false end }
+C_GameRules = { IsGameRuleActive = function() return false end, GetGameRuleAsFloat = function() return 0 end }
 end
 -- Blizzard_NamePlates is always loaded, and CvarUtil is SharedXMLBase.
 NamePlateSetupOptions = {}
@@ -4989,7 +4989,12 @@ skin.MicroMenuSkin = {
         return true
     end,
     SetPositionPreset = function(value) skin.DB.icons.microMenu.positionPreset = value; return true end,
+    BUTTON_NAMES = { "CharacterMicroButton", "MainMenuMicroButton" },
 }
+-- The Micro Bar sample is laid out with the owned bar's own code.
+Enum.GameRule = Enum.GameRule or { MicrobarScale = 1 }
+assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", skin)
+assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/OwnedMicroBarLayout.lua"))("MSUF_Suite_Skin", skin)
 skin.CharacterDetails = {
     SetView = function(value) skin.DB.characterDetails.view = value; return true end,
     SetOption = function(key, value) skin.DB.characterDetails[key] = value; return true end,

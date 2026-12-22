@@ -144,6 +144,103 @@ function Layout.LayoutButtons(root, settings)
     return horizontal
 end
 
+-- Shell -------------------------------------------------------------------------------
+-- Also the Skinning preview's Micro Bar sample (SkinningPreviewSamples.lua).
+
+local PORTRAIT_SPACE = 48
+local PORTRAIT_LEFT_INSET = 9
+local RULE_LEFT_INSET = 62
+local FOREVER_RING = "Interface\\AddOns\\MSUF_Suite_Skin\\Media\\MicroMenu\\ForeverPortraitRing.tga"
+local MIDNIGHT_RING = "Interface\\AddOns\\MSUF_Suite_Skin\\Media\\MicroMenu\\MidnightPortraitRing.tga"
+local PORTRAIT_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local PORTRAIT_MATERIALS = { forever = true, modern = true, midnightDark = true }
+local PORTRAIT_ICON_STYLES = { bold = true, blizzardIcons = true }
+
+-- The scale MicroMenuMixin:UpdateScale would give the owned size: its game
+-- rule factor stays part of the result.
+function Layout.OwnedScale(settings)
+    local scale = Clamp(settings.scale, 0.50, 1.50)
+    local factor = C_GameRules.GetGameRuleAsFloat(Enum.GameRule.MicrobarScale)
+    if type(factor) == "number" and factor ~= 0 then return scale * factor end
+    return scale
+end
+
+-- The bar around a grid of this natural size: its width and height, the
+-- grid's scale, the portrait's room at the left (0: no portrait) and the
+-- largest scale that fits a fixed width (nil: automatic width).
+function Layout.Shell(settings, gridWidth, gridHeight, buttonCount)
+    local horizontal, perLine = settings.orientation ~= "vertical", PerLine(settings)
+    local portrait = PORTRAIT_MATERIALS[settings.barMaterial] == true
+        and PORTRAIT_ICON_STYLES[settings.iconStyle] == true
+        and horizontal and (type(buttonCount) ~= "number" or perLine >= buttonCount)
+    local portraitSpace = portrait and PORTRAIT_SPACE or 0
+    local padding = math.floor(Clamp(settings.padding, 0, 16) + 0.5)
+    local fixedWidth = horizontal and settings.layoutWidth or 0
+    local scale, fitLimit = Layout.OwnedScale(settings), nil
+    gridWidth = math.max(1, gridWidth)
+    if fixedWidth > 0 then
+        fitLimit = math.max(.5, (fixedWidth - padding * 2 - portraitSpace) / gridWidth)
+        scale = math.min(scale, fitLimit)
+    end
+    local width = math.max(fixedWidth, math.max(1, gridWidth * scale) + padding * 2 + portraitSpace)
+    local height = math.max(1, gridHeight * scale) + padding * 2
+    if portrait and settings.barMaterial == "forever" then
+        -- Native button hit boxes are taller than our visible 32px plates.
+        -- Size the owned shell to the artwork so its frame stays compact.
+        height = math.max(42, Clamp(settings.buttonSize, 20, 32) * scale + padding * 2 + 2)
+    end
+    return width, height, scale, portraitSpace, fitLimit
+end
+
+-- The bar's portrait, its ring and the rules above and below, all hidden.
+function Layout.CreatePortrait(bar)
+    local portrait = bar:CreateTexture(nil, "OVERLAY", nil, 2)
+    portrait:SetSize(44, 44)
+    portrait:SetPoint("LEFT", bar, "LEFT", PORTRAIT_LEFT_INSET, 0)
+    local mask = bar:CreateMaskTexture(nil, "ARTWORK")
+    mask:SetTexture(PORTRAIT_MASK)
+    mask:SetAllPoints(portrait)
+    portrait:AddMaskTexture(mask)
+    local ring = bar:CreateTexture(nil, "OVERLAY", nil, 3)
+    ring:SetTexture(FOREVER_RING)
+    ring:SetSize(54, 54)
+    ring:SetPoint("CENTER", portrait, "CENTER")
+    local topRule = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+    topRule:SetPoint("TOPLEFT", bar, "TOPLEFT", RULE_LEFT_INSET, -1)
+    topRule:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -4, -1)
+    topRule:SetHeight(1)
+    local bottomRule = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+    bottomRule:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", RULE_LEFT_INSET, 1)
+    bottomRule:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -4, 1)
+    bottomRule:SetHeight(1)
+    portrait:Hide()
+    ring:Hide()
+    topRule:Hide()
+    bottomRule:Hide()
+    return portrait, ring, topRule, bottomRule
+end
+
+function Layout.PaintPortrait(settings, shown, portrait, ring, topRule, bottomRule)
+    portrait:SetShown(shown)
+    ring:SetShown(shown)
+    -- The rules are part of the bar frame.
+    topRule:SetShown(shown and settings.barFrame ~= false)
+    bottomRule:SetShown(shown and settings.barFrame ~= false)
+    if not shown then return end
+
+    local barMaterial = settings.barMaterial
+    ring:SetTexture(barMaterial == "forever" and FOREVER_RING or MIDNIGHT_RING)
+    ring:SetDesaturated(barMaterial == "midnightDark")
+    if barMaterial == "midnightDark" then
+        ring:SetVertexColor(0.84, 0.85, 0.82, 1)
+    else
+        ring:SetVertexColor(1, 1, 1, 1)
+    end
+    local r, g, b, a = NS.Theme.GetColor("microBarBorder")
+    topRule:SetColorTexture(r, g, b, a * 0.82)
+    bottomRule:SetColorTexture(r, g, b, a * 0.52)
+end
+
 -- Companions --------------------------------------------------------------------------
 
 -- left, bottom: which screen quadrant holds the frame's center. Without a

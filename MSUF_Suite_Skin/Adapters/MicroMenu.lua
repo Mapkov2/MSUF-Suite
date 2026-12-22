@@ -57,6 +57,7 @@ local BUTTON_NAMES = NS.Client.isForever and {
     "StoreMicroButton",
     "MainMenuMicroButton",
 }
+MicroMenuSkin.BUTTON_NAMES = BUTTON_NAMES -- the Skinning preview's sample
 
 -- Blizzard's MicroButton methods whose native state updates rewrite the
 -- button art. They are copied onto every button when it is created, so each

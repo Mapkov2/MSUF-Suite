@@ -4,23 +4,22 @@ local _, P = ...
 -- grips). Each is the preview's stage while its part is selected (preview.stage:
 -- micro, toast, meter), and only while it is on, drawn from the current
 -- settings with the skin's own painters on preview-owned frames: the Micro Bar
--- as MSUF_Suite_Skin/Adapters/OwnedMicroBar.lua ApplyShell lays it out
--- (Surface roles, MicroMenuVisual icons), the toast as
+-- as MSUF_Suite_Skin/Adapters/OwnedMicroBarLayout.lua sizes it (Surface roles,
+-- MicroMenuVisual icons, the buttons the game shows now), the toast as
 -- MSUF_Suite_QualityOfLife/BattleNetToast.lua PaintPreview draws its Edit Mode
 -- sample, the meter as MSUF_Suite_Skin/Adapters/DamageMeter.lua skins it (its
 -- window, its rows' plates, its details window; a part that is off shows the
 -- plain Blizzard look). Building or painting them never touches a game frame:
 -- the real Micro Bar, toast and meter are skinned by the engine, not here.
 -- Their screen positions stay in Edit Mode. Build a stage on first selection.
--- AppearancePreview.lua calls Shown(preview, skin), Layout(preview, top, width) -> bottom and
+-- AppearancePreview.lua calls Shown(preview, skin), Layout(preview, top, width, microHeight) -> bottom and
 -- Paint(preview, skin) on repaints.
 local Tr = P.Tr
 local K = P.PreviewCanvas
 local Samples = {}
 P.SkinningPreviewSamples = Samples
 local TOAST = "bnetToast"
-local MICRO_BUTTONS = { "CharacterMicroButton", "ProfessionMicroButton", "PlayerSpellsMicroButton", "QuestLogMicroButton",
-    "GuildMicroButton", "LFDMicroButton", "CollectionsMicroButton", "MainMenuMicroButton" }
+local CELL_WIDTH, CELL_HEIGHT = 32, 40 -- MainMenuBarMicroButton's size, whatever size its art has
 local BAR_ROLES = { forever = "microBarForever", modern = "microBarModern", midnightDark = "microBarDark" }
 local TOAST_WIDTH, TOAST_HEIGHT = 250, 63
 local NOTE_HEIGHT = 20
@@ -46,10 +45,12 @@ end
 ------------------------------------------------------------------ Micro Bar
 local function BuildMicro(preview, skin)
     local bar = K.Button(preview.canvas, 0, 0, 1, 1)
-    local micro = { bar = bar, spec = {}, buttons = {} }
+    local micro = { bar = bar, spec = {}, buttons = {}, shown = {} }
     preview.AddHandle(bar, "microBar")
     micro.root = CreateFrame("Frame", nil, bar)
-    for index, name in ipairs(MICRO_BUTTONS) do
+    micro.portrait = { skin.OwnedMicroBarLayout.CreatePortrait(bar) }
+    SetPortraitTexture(micro.portrait[1], "player")
+    for index, name in ipairs(skin.MicroMenuSkin.BUTTON_NAMES) do
         local button = K.Button(micro.root, 0, 0, 28, 28)
         button:SetFrameLevel(bar:GetFrameLevel() + 2)
         preview.AddHandle(button, "microButton")
@@ -70,36 +71,56 @@ local function MicroShown(skin)
     return db.enabled ~= false and db.blizzardWindowsEnabled ~= false and db.skins ~= nil and db.skins.microMenu == true
 end
 
--- OwnedMicroBar.lua ApplyShell: the grid of buttons at the bar's scale, the
--- padding around it; a set width (horizontal) fits the grid into it.
-local function LayoutMicro(micro, settings, width)
-    local count, horizontal = #micro.buttons, settings.orientation ~= "vertical"
-    local perLine = math.floor(Clamp(settings.buttonsPerLine, 1, count, count) + 0.5)
+-- The buttons the game's menu shows now; all of them without that menu.
+local function ShownButtons(micro, skin)
+    local menu, Read, count = _G.MicroMenu, skin.Safety.Read, 0
+    for _, button in ipairs(micro.buttons) do
+        local native = menu and _G[button.name]
+        local visible = not menu
+            or native ~= nil and Read(native, "GetParent") == menu and Read(native, "IsShown") == true
+        button.frame:SetShown(visible)
+        if visible then
+            count = count + 1
+            micro.shown[count] = button
+        end
+    end
+    return count, menu and skin.Safety.Field(menu, "numButtons") or count
+end
+
+-- The live bar's grid (each button's art is centered in its native hit box)
+-- and OwnedMicroBarLayout.lua's shell around it. Fit and placement share this pass.
+local function LayoutMicro(micro, skin)
+    local settings, layout = skin.DB.icons.microMenu, skin.OwnedMicroBarLayout
+    local count, buttonCount = ShownButtons(micro, skin)
+    local horizontal = settings.orientation ~= "vertical"
+    local perLine = math.max(1, math.min(layout.PerLine(settings), count))
     local lines = math.ceil(count / perLine)
     local size = math.floor(Clamp(settings.buttonSize, 20, 32, 28) + 0.5)
     local spacing = math.floor(Clamp(settings.spacing, -8, 16, -2) + 0.5)
-    local padding = math.floor(Clamp(settings.padding, 0, 16, 6) + 0.5)
     local columns, rows = horizontal and perLine or lines, horizontal and lines or perLine
     local growth = settings.growth
-    for index, button in ipairs(micro.buttons) do
+    for index = 1, count do
+        local button = micro.shown[index]
+        micro.shown[index] = nil
         local line, slot = math.floor((index - 1) / perLine), (index - 1) % perLine
         local column, row = horizontal and slot or line, horizontal and line or slot
         if growth == "LEFT_DOWN" or growth == "LEFT_UP" then column = columns - 1 - column end
         if growth == "LEFT_UP" or growth == "RIGHT_UP" then row = rows - 1 - row end
         button.frame:ClearAllPoints()
-        button.frame:SetPoint("TOPLEFT", micro.root, "TOPLEFT", column * (size + spacing), -row * (size + spacing))
+        button.frame:SetPoint("CENTER", micro.root, "TOPLEFT", column * (CELL_WIDTH + spacing) + CELL_WIDTH / 2,
+            -row * (CELL_HEIGHT + spacing) - CELL_HEIGHT / 2)
         button.frame:SetSize(size, size)
     end
-    local innerWidth, innerHeight = columns * size + (columns - 1) * spacing, rows * size + (rows - 1) * spacing
-    local scale = Clamp(settings.scale, 0.5, 1.5, 1)
-    local shell = horizontal and tonumber(settings.layoutWidth) or 0
-    if shell > 0 then scale = math.min(scale, math.max(0.5, (shell - padding * 2) / math.max(1, innerWidth))) end
-    micro.root:SetSize(math.max(1, innerWidth), math.max(1, innerHeight))
+    local gridWidth = math.max(1, columns * CELL_WIDTH + (columns - 1) * spacing)
+    local gridHeight = math.max(1, rows * CELL_HEIGHT + (rows - 1) * spacing)
+    local width, height, scale, portraitSpace = layout.Shell(settings, gridWidth, gridHeight, buttonCount)
+    micro.portraitShown = portraitSpace > 0
+    micro.root:SetSize(gridWidth, gridHeight)
     micro.root:SetScale(scale)
     micro.root:ClearAllPoints()
-    micro.root:SetPoint("CENTER", micro.bar, "CENTER")
-    local barWidth = math.max(shell, innerWidth * scale + padding * 2)
-    micro.bar:SetSize(math.min(barWidth, width), innerHeight * scale + padding * 2)
+    micro.root:SetPoint("CENTER", micro.bar, "CENTER", portraitSpace / 2, 0)
+    micro.bar:SetSize(width, height)
+    return width, height
 end
 
 local function GeometryOf(skin, settings)
@@ -113,6 +134,7 @@ local function PaintMicro(micro, skin)
     local framed = settings.barFrame ~= false
     Attach(skin, micro.bar, micro.spec, BAR_ROLES[settings.barMaterial] or "microBar", shape, radius,
         framed and settings.barBorder or 0, framed and settings.barBackground == true)
+    skin.OwnedMicroBarLayout.PaintPortrait(settings, micro.portraitShown, unpack(micro.portrait))
     local style = settings.iconStyle == "blizzard" and "blizzardIcons" or settings.iconStyle
     local size = math.floor(Clamp(settings.buttonSize, 20, 32, 28) + 0.5)
     local iconSize = math.floor(Clamp(settings.iconSize, 10, size - 4, 18) + 0.5)
@@ -395,7 +417,7 @@ local function PaintList(preview, skin, stage)
     end
 end
 
--- Whether the stage's sample is on (its part's own switch): the preview draws it, else says it is off.
+-- Measuring the Micro Bar also gives its height for placement within this layout.
 function Samples.NaturalWidth(preview)
     local stage = preview.stage
     if stage == "meter" then return METER_WIDTH end
@@ -403,12 +425,12 @@ function Samples.NaturalWidth(preview)
     if stage == "toast" then return TOAST_WIDTH * (P.Get(TOAST, "scale") or 100) / 100 end
     if LIST_STAGES[stage] then return 420 end
     if stage == "micro" and preview.micro then
-        local bar = preview.micro.bar
-        local width = bar:GetWidth() or 0
-        if width > 1 then return width * (bar:GetScale() or 1) end
+        local skin = P.SkinningStore.Loaded()
+        if skin and MicroShown(skin) then return LayoutMicro(preview.micro, skin) end
     end
 end
 
+-- Whether the stage's sample is on (its part's own switch).
 function Samples.Shown(preview, skin)
     local stage = preview.stage
     if stage == "window" then return false end
@@ -427,7 +449,7 @@ function Samples.Shown(preview, skin)
 end
 
 -- Places the stage's sample under `top` (px from the section top); returns the new bottom.
-function Samples.Layout(preview, top, width)
+function Samples.Layout(preview, top, width, microHeight)
     local skin, micro, toast, meter = P.SkinningStore.Loaded(), preview.micro, preview.toast, preview.meter
     local shown = skin ~= nil and preview.stage ~= "window" and Samples.Shown(preview, skin)
     if micro then micro.bar:SetShown(shown and preview.stage == "micro") end
@@ -456,10 +478,10 @@ function Samples.Layout(preview, top, width)
         return top + frame:GetHeight()
     end
     if preview.stage == "micro" then
-        LayoutMicro(micro, skin.DB.icons.microMenu, width)
+        local height = microHeight or select(2, LayoutMicro(micro, skin))
         micro.bar:ClearAllPoints()
         micro.bar:SetPoint("TOPLEFT", preview.canvas, "TOPLEFT", 0, -top)
-        return top + micro.bar:GetHeight()
+        return top + height
     elseif preview.stage == "toast" then
         local scale = toast.frame:GetScale()
         toast.frame:ClearAllPoints()
@@ -471,7 +493,8 @@ function Samples.Layout(preview, top, width)
 end
 
 -- What the samples' layout depends on: a change lays the stage out again.
-local LAYOUT_KEYS = { "orientation", "growth", "buttonsPerLine", "buttonSize", "spacing", "padding", "scale", "layoutWidth" }
+local LAYOUT_KEYS = { "orientation", "growth", "buttonsPerLine", "buttonSize", "spacing", "padding", "scale", "layoutWidth",
+    "barMaterial", "iconStyle" }
 local function LayoutSignature(preview, skin)
     local parts = { preview.stage, tostring(Samples.Shown(preview, skin)), tostring(P.Get(TOAST, "scale")) }
     if preview.stage == "lossOfControl" then parts[#parts + 1] = tostring(skin.DB.controlAlert.glow) end

@@ -221,7 +221,25 @@ if ui.mod == mod and ui.preview then
     Shell.PreviewHeight(ui, declared)
     -- Skinning and Tooltips declare their whole sample (a vertical micro bar and a toast, the stage
     -- and its fields).
-    if ID == "skinning" and ui.skinPreview then ui.skinPreview.Layout() end
+    if ID == "skinning" and ui.skinPreview then
+        local preview, db = ui.skinPreview, P.SkinningStore.Loaded().DB
+        local stage, title, enabled = preview.stage, preview.subject, db.skins.microMenu
+        db.skins.microMenu = true
+        preview.SetStage("micro")
+        local rule, reads = env.C_GameRules.GetGameRuleAsFloat, 0
+        env.C_GameRules.GetGameRuleAsFloat = function(...)
+            reads = reads + 1
+            return rule(...)
+        end
+        preview.Layout()
+        Check(reads == 1 and preview.micro.bar:IsShown(), "fitting and placing the Micro Bar ran " .. reads .. " layouts")
+        db.skins.microMenu, reads = false, 0
+        preview.Layout()
+        Check(reads == 0 and not preview.micro.bar:IsShown(), "the disabled Micro Bar ran " .. reads .. " layouts")
+        env.C_GameRules.GetGameRuleAsFloat, db.skins.microMenu = rule, enabled
+        preview.SetStage(stage, title)
+        preview.Layout()
+    end
     if ID == "skinning" or ID == "tooltipAppearance" then
         Check((ui.previewContentHeight or 0) > 0, ID .. ": the preview does not declare its height")
     end

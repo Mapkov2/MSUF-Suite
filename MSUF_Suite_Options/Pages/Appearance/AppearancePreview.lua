@@ -594,12 +594,12 @@ local function Layout(preview, fallbackWidth)
     local actual = section:GetWidth()
     local room = (actual and actual > 100 and actual or fallbackWidth) - 32
     local width = math.min(1000, math.max(120, room))
-    local fit = math.min(1.5, width / (preview.samples.NaturalWidth(preview) or STAGE_MAX))
+    local naturalWidth, microHeight = preview.samples.NaturalWidth(preview)
+    local fit = math.min(1.5, width / (naturalWidth or STAGE_MAX))
     local scale = preview.viewZoom and preview.viewZoom:Scale(fit) or 1
     local stageWidth = math.max(120, math.min(STAGE_MAX, width / scale))
     preview.inLayout = true
-    -- The toolbar starts 8 px from the left edge and takes the stage's margins; in a column narrower than the
-    -- smallest stage it keeps to the column and wraps.
+    -- The toolbar uses 8 px of each stage margin and wraps within narrow columns.
     if preview.toolbar then
         if preview.lastZoom ~= scale then
             preview.lastZoom = scale
@@ -640,7 +640,7 @@ local function Layout(preview, fallbackWidth)
         preview.laidOutTestWidth, preview.laidOutTestHeight = testWidth, testHeight
         if merchant then P.SkinningLooks.LayoutMerchant(preview, stageWidth) else LayoutWindow(preview, stageWidth) end
     end
-    local bottom = top + scale * preview.samples.Layout(preview, 0, stageWidth)
+    local bottom = top + scale * preview.samples.Layout(preview, 0, stageWidth, microHeight)
     if preview.stage == "window" then
         bottom = top + (preview.shellHeight + (merchant and 46 or 0)) * scale
     end
