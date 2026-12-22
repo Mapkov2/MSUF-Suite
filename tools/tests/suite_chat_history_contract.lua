@@ -126,6 +126,8 @@ do
     assert(saved.lines[1].text == archive, "replay rewrote the saved line")
     registered, lines = true, {}
     C.HistoryReplay(frame, saved)
+    assert(#lines == 0, "a ring replayed twice in one session")
+    C.HistoryReplay(frame, { lines = saved.lines, count = 4, limit = 20, next = 5 })
     assert(#lines == 3 and lines[3] == archive, "the registered timestamp copy link was stripped")
     assert(probes == 2, "replay did not check the link registry once per ring")
 end

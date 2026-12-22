@@ -992,6 +992,33 @@ do
     chat.MessagesDisable()
 end
 
+-- A tab renamed away and back finds its own ring again, whose lines the window still shows.
+do
+    local priorInfo, title = GetChatWindowInfo, "A"
+    GetChatWindowInfo = function() return title end
+    config.saveHistory, config.allTimestamps = true, false
+    local chat, module = LoadChat(nil)
+    local window = Frame(4)
+    local function Rename(name)
+        title = name
+        chat.MessagesRefresh(module)
+        chat.ApplyMessages(module, window)
+    end
+    Rename("A")
+    window:AddMessage("one")
+    window:AddMessage("two")
+    Rename("B")
+    window:AddMessage("between")
+    Rename("A")
+    eq(table.concat(window.lines, ","), "one,two,between", "a tab renamed back repeated its lines")
+    window:AddMessage("after")
+    local tabs = MSUFSuiteChatHistory.tabs
+    eq(tabs["ChatFrame4:A"].count, 3, "the renamed tab's own ring")
+    eq(tabs["ChatFrame4:B"].count, 1, "the other title's ring")
+    chat.MessagesDisable()
+    GetChatWindowInfo = priorInfo
+end
+
 -- "Only roll results": Blizzard asks its filters in the order they were added, and the first one that rewrites a line
 -- hands the rewritten text on. The roll filter must see the raw line, whichever option came first.
 do

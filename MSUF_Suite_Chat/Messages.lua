@@ -58,7 +58,7 @@ local SPEC_PATTERNS = {
 local CHANNELS = {
     "GUILD", "G", "PARTY", "P", "RAID", "R", "RAID_WARNING", "RW", "INSTANCE_CHAT", "I", "OFFICER", "O",
 }
--- frame -> { live, ring, key, replayed, source, rendered, matches, transform }
+-- frame -> { live, ring, key, source, rendered, matches, transform }
 local hooks = setmetatable({}, { __mode = "k" })
 -- Short group labels: linkLabels by the label of Blizzard's channel link,
 -- plainLabels (label, short, ...) for a label without one (the raid warning).
@@ -664,10 +664,7 @@ function C.ApplyMessages(_, frame, catchUp)
     local key = tools.history and HistoryKey(frame)
     if not key then return end
     record.ring = HistoryRing(key)
-    if record.replayed ~= key then
-        record.replayed = key
-        Dispatch(HistoryReplay, frame, record.ring)
-    end
+    Dispatch(HistoryReplay, frame, record.ring)
 end
 
 function C.MessagesDisable()

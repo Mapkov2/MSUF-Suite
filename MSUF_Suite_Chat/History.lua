@@ -212,8 +212,12 @@ function C.HistoryCatchUp(frame, limit)
 end
 
 -- Newest first, each saved line goes behind the lines already shown, as far
--- as the window has room (a full window takes no back-filled line).
+-- as the window has room (a full window takes no back-filled line). Once per ring: a tab
+-- renamed back to an earlier title gets its ring again, with lines this session already shows.
+local replayed = setmetatable({}, { __mode = "k" })
 function C.HistoryReplay(frame, ring)
+    if replayed[ring] then return end
+    replayed[ring] = true
     local room = frame:GetMaxLines() - frame:GetNumMessages()
     local lines, size, newest = ring.lines, ring.limit, ring.next - 1
     local keepStamp = LinkUtil.IsLinkHandlerRegistered(COPY_TIMESTAMP) == true
