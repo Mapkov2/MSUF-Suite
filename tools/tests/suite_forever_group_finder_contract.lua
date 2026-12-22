@@ -901,8 +901,71 @@ right, bottom = -6, 40
 boxScripts.OnSizeChanged(box)
 Drain()
 assert(right == -6 and bottom == 55, "scrollbar visibility overwrote the footer inset")
+assert(not state.listener.events.CVAR_UPDATE, "legacy whispers registered a masking listener")
 assert(adapter.Disable() and bottom == 40 and right == -6 and browse.SendMessageButton.width == 110,
     "disabling the skin did not restore native scrolling and footer geometry")
 assert(not view.extent and not next(state.contacts) and not next(state.listener.events) and #provider.byID[1].children == 0,
     "disabling left threads, their extents, or chat subscriptions behind")
+
+-- Older Forever has no masking API. Reopen with the newer client's display policy.
+do
+    local masked, player, calls = true, "player", 0
+    YOU = "You"
+    UnitGUID = function() return player end
+    ChatFrameUtil = {
+        IsMaskingEnabled = function(key) assert(key == "whisperMessageMasking") return masked end,
+        GetMaskedMessageDisplayText = function(kind, text, guid, chatFrame)
+            calls = calls + 1
+            assert(kind == "WHISPER" and not chatFrame, "the inline panel used a native chat window exemption")
+            assert(not guid or type(guid) == "string" and type(player) == "string", "a restricted GUID reached the formatter")
+            if text == "unreadable" then return inaccessible end
+            return masked and guid ~= player and text:gsub(".", "*") or text
+        end,
+    }
+    assert(adapter.Apply())
+    SelectResult(1)
+    SelectResult(2)
+    local a, b = state.contacts["example-realm"].widgets, state.contacts["other-realm"].widgets
+    local listener = state.listener
+    local function Deliver(event, text, id, guid)
+        listener.scripts.OnEvent(listener, event, text, "Other", nil, nil, nil, nil, nil, nil, nil, nil, id, guid)
+    end
+    local function Toggle(key, enabled)
+        assert(listener.events.CVAR_UPDATE, "open inline chat missed masking changes")
+        masked = enabled
+        listener.scripts.OnEvent(listener, "CVAR_UPDATE", key, enabled and "1" or "0")
+    end
+    Deliver("CHAT_MSG_WHISPER", "hi|x", 12, "peer")
+    assert(b.history.line == "Other: ****", "an incoming whisper bypassed masking before pipe escaping")
+    Deliver("CHAT_MSG_WHISPER", "censored", 10, "peer")
+    Receive("Unrelated", 11)
+    Deliver("CHAT_MSG_WHISPER_INFORM", "my|reply", 13, "peer")
+    assert(calls == 1 and b.history.line == "You: my||reply", "censored, unrelated or outgoing text reached masking")
+    Deliver("CHAT_MSG_WHISPER", "self", 14, player)
+    assert(b.history.line == "Other: self", "the native self-whisper exemption was lost")
+    Deliver("CHAT_MSG_WHISPER", "peer", 15, inaccessible)
+    assert(b.history.line == "Other: ****", "a restricted sender disabled masking")
+    player = inaccessible
+    Deliver("CHAT_MSG_WHISPER", "hello", 16, "peer")
+    assert(b.history.line == "Other: *****", "a restricted player GUID disabled masking")
+    player = "player"
+    Deliver("CHAT_MSG_WHISPER", "unreadable", 17, "peer")
+    assert(b.history.line == "Other: *****", "an unreadable display result exposed the raw body")
+    b.input:SetText("draft")
+    for _, key in ipairs({ "streamerMode", "STREAMERNAMEMASKING", "whisperMessageMasking" }) do
+        Toggle(key, false)
+        Receive("Example", 18)
+        Receive("Other", 19)
+        Toggle(key, false)
+        Toggle("Sound_EnableSFX", false)
+        assert(a.history.line == "Example: hello" and b.history.line == "Other: hello", "an unrelated setting lost chat")
+        Toggle(key, true)
+        assert(not a.history.line and not b.history.line, "masking left plaintext in an expanded or collapsed thread")
+        assert(b.input:GetText() == "draft" and state.expanded.widgets == b, "masking discarded the draft or selection")
+    end
+    a.close.scripts.OnClick()
+    b.close.scripts.OnClick()
+    assert(not next(listener.events), "closing the last thread left a privacy listener")
+    adapter.Disable()
+end
 print("Forever group finder cards, inline whispers, and dungeon shortcuts passed")

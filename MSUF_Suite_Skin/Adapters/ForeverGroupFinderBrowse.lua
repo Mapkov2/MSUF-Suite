@@ -93,8 +93,22 @@ local function WhisperKey(suite, name)
     return name:lower()
 end
 
-local function OnWhisper(state, event, body, sender, _, _, _, _, _, _, _, _, lineID)
+local function RefreshWhisperMask(state, name)
+    name = state.suite.PublicText(name)
+    if not name then return end
+    name = name:lower()
+    if name ~= "streamermode" and name ~= "streamernamemasking" and name ~= "whispermessagemasking" then return end
+    local masked = ChatFrameUtil.IsMaskingEnabled("whisperMessageMasking")
+    if state.masked == masked then return end
+    state.masked = masked
+    -- Inline history holds rendered lines only, never a second copy of private messages.
+    for _, thread in pairs(state.contacts) do thread.widgets.history:Clear() end
+end
+
+local function OnWhisper(state, event, body, sender, ...)
+    if event == "CVAR_UPDATE" then return RefreshWhisperMask(state, body) end
     local suite = state.suite
+    local lineID, guid = select(9, ...)
     body, sender = suite.PublicText(body), suite.PublicText(sender)
     if not state.active or not body or not sender or not suite.Finite(lineID) or lineID <= 0 or lineID % 1 ~= 0 then return end
     local key = WhisperKey(suite, sender)
@@ -103,7 +117,15 @@ local function OnWhisper(state, event, body, sender, _, _, _, _, _, _, _, _, lin
     local censored = C_ChatInfo.IsChatLineCensored(lineID)
     if not Safety.Public(censored) or censored ~= false then return end
     local from = sender
-    if event == "CHAT_MSG_WHISPER_INFORM" then from = YOU or suite.PublicText(UnitName("player")) end
+    if event == "CHAT_MSG_WHISPER_INFORM" then
+        from = YOU or suite.PublicText(UnitName("player"))
+    elseif state.maskWhisper then
+        -- The native formatter compares both GUIDs when a sender is supplied.
+        guid = suite.PublicText(guid)
+        if guid and not suite.PublicText(UnitGUID("player")) then guid = nil end
+        body = suite.PublicText(state.maskWhisper("WHISPER", body, guid))
+        if not body then return end
+    end
     local line = from and (from .. ": " .. body) or body
     thread.widgets.history:AddMessage((line:gsub("|", "||")))
 end
@@ -475,7 +497,13 @@ local function ListenForWhispers(state, listen)
     if listen then
         state.listener:RegisterEvent("CHAT_MSG_WHISPER")
         state.listener:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
+        if not state.maskWhisper and ChatFrameUtil and ChatFrameUtil.GetMaskedMessageDisplayText then
+            state.maskWhisper = ChatFrameUtil.GetMaskedMessageDisplayText
+            state.masked = ChatFrameUtil.IsMaskingEnabled("whisperMessageMasking")
+            state.listener:RegisterEvent("CVAR_UPDATE")
+        end
     else
+        state.maskWhisper, state.masked = nil, nil
         state.listener:UnregisterAllEvents()
     end
 end
