@@ -589,19 +589,20 @@ end
 
 local function RaidCombatEvent(self, event)
     self.focusCombat = NS.InCombat(event)
-    local paused = UpdateRaidCombatPause(self, event)
+    -- True while paused, and when this edge ended the pause: the list is then collected, bound and drawn again.
+    local handled = UpdateRaidCombatPause(self, event)
     if event == "PLAYER_REGEN_DISABLED" then
         local moving = O.StopQuestMotion(self)
-        if not paused and (moving or self.config.focusQuestInCombat) then Render(self) end
+        if not handled and (moving or self.config.focusQuestInCombat) then Render(self) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         self:SuppressNative()
-        if not paused and not self.mplusActive and not self.raidActive then
-            O.UpdateQuestItem(self)
-            if O.UpdateTravel and (self.routeAdvance or self.lastTurnIn) then Request(self, "quests") end
-        else
+        if self.pausedForRaidCombat or self.mplusActive or self.raidActive then
             O.UpdateQuestItem(self, true)
+        else
+            if not handled then O.UpdateQuestItem(self) end
+            if O.UpdateTravel and (self.routeAdvance or self.lastTurnIn) then Request(self, "quests") end
         end
-        if not paused and self.config.focusQuestInCombat then Render(self) end
+        if not handled and self.config.focusQuestInCombat then Render(self) end
     end
 end
 

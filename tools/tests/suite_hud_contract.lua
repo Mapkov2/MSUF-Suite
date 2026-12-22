@@ -2171,6 +2171,35 @@ assert(not tracker.pausedForRaidCombat and tracker.host.shown
     and tracker.context.events.QUEST_LOG_UPDATE
     and questUpdates == beforeRaidReads + 1,
     "leaving raid combat must register events and rebuild current objectives")
+-- The quest item leaves its key and its button with the pause and is back on the same combat edge.
+do
+    local quest = tracker.sources.quests[1].id
+    tracker.config.floatingQuestItem, tracker.config.questItemSize = true, 40
+    tracker.config.questItemX, tracker.config.questItemY = 150, -120
+    local function Bound(link, when)
+        local button = assert(tracker.questItemShortcut)
+        assert(button:GetAttribute("item1") == link and button.shown == (link ~= nil)
+            and tracker.boundQuest == (link and quest) and (tracker.context.events.BAG_UPDATE_COOLDOWN ~= nil) == (link ~= nil),
+            "the tracked quest item is wrong " .. when)
+    end
+    tracker:Refresh()
+    Bound("item:778", "before raid combat")
+    for _, pause in ipairs({ false, true }) do
+        tracker.config.pauseInRaidCombat = pause
+        tracker.context.events.PLAYER_REGEN_DISABLED(tracker, "PLAYER_REGEN_DISABLED")
+        combatLocked = true
+        Bound(not pause and "item:778" or nil, "in raid combat")
+        combatLocked = false
+        local reads = questUpdates
+        tracker.context.events.PLAYER_REGEN_ENABLED(tracker, "PLAYER_REGEN_ENABLED")
+        Bound("item:778", "after raid combat")
+        Drain()
+        Bound("item:778", "a frame after raid combat")
+        assert(questUpdates == reads + (pause and 1 or 0), "the end of raid combat collected the quests again")
+    end
+    tracker.config.floatingQuestItem = false
+    tracker:Refresh()
+end
 tracker.context.events.PLAYER_REGEN_DISABLED(tracker, "PLAYER_REGEN_DISABLED")
 combatLocked = true
 insideRaid, instanceKind = false, "none"
@@ -2274,6 +2303,8 @@ do
     combatLocked = false
     tracker.context.events.PLAYER_REGEN_ENABLED(tracker, "PLAYER_REGEN_ENABLED")
     assert(tracker.host.shown, "raid tracker stayed hidden after combat")
+    assert(tracker.raidActive and not tracker.boundQuest and not tracker.questItemShortcut:GetAttribute("item1"),
+        "the raid view got a quest item on its key after combat")
     if flavor == "Forever" then
         InputUtil = { IsGamepadUIEnabled = function() return true end }
         ObjectiveTrackerFrame:FocusGamepad()
