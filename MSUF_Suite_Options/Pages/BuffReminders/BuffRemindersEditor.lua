@@ -5,17 +5,20 @@ local Tr, Public = P.Tr, P.Suite.Public
 
 local function Positive(value)
     local id = tonumber(value)
-    if id and id == math.floor(id) and id > 0 and id < 2147483647 then return id end
+    if id and id == math.floor(id) and id > 0 and id < 10000000 then return id end
 end
 
 function Editor.Entries(config)
     local entries = {}
     for token in (config.spellIDs or ""):gmatch("%d+") do
-        entries[#entries + 1] = { kind = "spell", id = tonumber(token), token = tostring(tonumber(token)), key = "spellIDs" }
+        local id = Positive(token)
+        if id then entries[#entries + 1] = { kind = "spell", id = id, token = tostring(id), key = "spellIDs" } end
     end
-    for item, aura in (config.items or ""):gmatch("(%d+)%s*:%s*(%d+)") do
-        entries[#entries + 1] = { kind = "item", id = tonumber(item), aura = tonumber(aura),
-            token = tonumber(item) .. ":" .. tonumber(aura), key = "items" }
+    for item, aura in ("," .. (config.items or "") .. ","):gmatch("[,%s](%d+)%s*:%s*(%d+)%f[,%s]") do
+        local itemID, auraID = Positive(item), Positive(aura)
+        if itemID and auraID then
+            entries[#entries + 1] = { kind = "item", id = itemID, aura = auraID, token = itemID .. ":" .. auraID, key = "items" }
+        end
     end
     return entries
 end

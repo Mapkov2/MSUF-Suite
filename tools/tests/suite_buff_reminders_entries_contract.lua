@@ -211,6 +211,22 @@ kind=spell id=1010 aura=1010 slot=nil poison=nil poisonRank=nil restock=false ca
 kind=spell id=1011 aura=1011 slot=nil poison=nil poisonRank=nil restock=false category=personal group=nil notice=nil ranked=nil spellName=nil bit=nil present=nil actionID=nil count=nil aliases=- candidates=-]],
 }
 
+-- A configured pair may contain spaces, but a substring of a malformed token cannot activate a reminder.
+do
+    local function CheckConfigured(config, expected)
+        local rows = {}
+        for _, entry in ipairs(R.BuildEntries(Owner(config))) do
+            rows[#rows + 1] = entry.kind == "item" and entry.id .. ":" .. entry.aura or tostring(entry.id)
+        end
+        local actual = table.concat(rows, " ")
+        assert(actual == expected, "configured reminders ran as " .. actual .. ", expected " .. expected)
+    end
+    CheckConfigured({ items = "5512 : 123,456:789 , 12: 34" }, "5512:123 456:789 12:34")
+    CheckConfigured({ items = "-5512:123,xx456:789,11:22:33,8:9xx,2:4" }, "2:4")
+    CheckConfigured({ items = "0:1,1:0,10000000:2,3:10000000,4:7 5 : 9999999" }, "4:7 5:9999999")
+    CheckConfigured({ spellIDs = "0,10000000,1459" }, "1459")
+end
+
 local output = {}
 for index, scenario in ipairs(scenarios) do
     scenario.setup()

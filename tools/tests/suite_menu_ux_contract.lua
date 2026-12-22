@@ -3,7 +3,7 @@
 -- for Bags, Buff Reminders and Damage Meter.
 local root = assert(arg[1], "repository root required")
 local mutations = {
-    duplicate = { "Pages/BuffReminders/BuffRemindersEditor.lua", "tostring(tonumber(token))", "token" },
+    duplicate = { "Pages/BuffReminders/BuffRemindersEditor.lua", "token = tostring(id)", "token = token" },
     combat = { "Pages/BuffReminders/BuffRemindersEditor.lua", "if P.Combat() then return false end", "-- missing combat refusal" },
     inheritance = { "Pages/BuffReminders/BuffRemindersVisibility.lua", "values[rule.key] = true", "values[rule.key] = false" },
     inlineQoL = { "Pages/QualityOfLife/QualityOfLifeAccordions.lua", "record.details = body",
@@ -346,6 +346,7 @@ do
     assert(not editor.Add("spell", "1", "") and writes == 0, "leading zero bypassed duplicate validation")
     assert(not editor.Add("item", "20", nil) and writes == 0, "missing item wrote a malformed pair")
     assert(not editor.Add("spell", "Unknown buff", "") and writes == 0, "unknown spell name was accepted")
+    assert(not editor.Add("spell", "10000000", "") and writes == 0, "an ID the reminders never run was accepted")
     assert(editor.Add("spell", "Known buff", "") and config.spellIDs == "001,2,30", "spell name did not resolve")
     assert(editor.Add("item", "|Hspell:40|hBuff|h", "|Hitem:50|hItem|h") and config.items == "10:20,50:40",
         "item/aura links did not create a pair")
@@ -356,6 +357,15 @@ do
     assert(not editor.Add("spell", "60", "") and not editor.Remove(editor.Entries(config)[1]) and writes == before,
         "composer wrote settings in combat")
     locked = false
+    config.spellIDs, config.items = "0,10000000,1459", "-5512:123,xx456:789,11:22:33,8:9xx,2:4 5512 : 123"
+    local listed = editor.Entries(config)
+    assert(#listed == 3 and listed[1].token == "1459" and listed[2].token == "2:4" and listed[3].token == "5512:123",
+        "the composer listed a malformed pair or invalid spell")
+    assert(editor.Remove(listed[2]) and config.items == "5512:123", "removing a sibling activated a malformed pair")
+    config.spellIDs, config.items = "0,10000000,1,2,3,4,5,6,7,8,9,10,11", "0:1,1:0,10000000:2,3:10000000"
+    assert(editor.Add("item", "9999999", "20") and #editor.Entries(config) == 12, "invalid IDs consumed a reminder slot")
+    before = writes
+    assert(not editor.Add("spell", "60", "") and writes == before, "the composer allowed a thirteenth reminder")
     config.personal_showWorld, config.personal_showRaidNormal, config.class_showWorld = false, false, false
     assert(not P.ReminderVisibility.UsesGlobal("personalVisibility"))
     assert(P.ReminderVisibility.Inherit("personalVisibility") and config.personal_showWorld and config.personal_showRaidNormal

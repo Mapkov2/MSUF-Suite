@@ -393,8 +393,7 @@ local function ParseConfigured(c)
     if configured.itemText ~= c.items then
         local items, auras = configured.items, configured.itemAuras
         for index = #items, 1, -1 do items[index], auras[index] = nil, nil end
-        for token in c.items:gmatch("[^,%s]+") do
-            local item, aura = token:match("^(%d+):(%d+)$")
+        for item, aura in ("," .. c.items .. ","):gmatch("[,%s](%d+)%s*:%s*(%d+)%f[,%s]") do
             local itemID, auraID = ID(item), ID(aura)
             if itemID and auraID then
                 local index = #items + 1
