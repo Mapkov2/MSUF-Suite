@@ -51,12 +51,14 @@ end
 
 local function Character(contextData)
     if not S.Public(contextData) or type(contextData) ~= "table" or NotAPlayer(contextData.unit) then return end
-    local name = S.PublicText(contextData.name)
-    local realm = S.PublicText(contextData.server)
-    if not name then return end
+    local name, realm = S.PublicText(contextData.name), contextData.surname
+    if not name or not S.Public(realm) then return end
+    -- Blizzard's menus hand over the realm of a character from elsewhere as `surname`
+    -- (`server` on older clients), cut off the name. Without one it is the player's own.
+    realm = realm or contextData.server
     local splitName, splitRealm = name:match("^([^-]+)%-(.+)$")
     if splitName and splitRealm then name, realm = splitName, splitRealm end
-    if not realm then realm = S.PublicText(GetRealmName()) end
+    if not realm or realm == "" then realm = S.PublicText(GetRealmName()) end
     local region = S.PublicText(GetCurrentRegionName())
     if not realm or not region or not region:match("^[A-Z][A-Z]$")
         or name:find("[%c/\\]") or realm:find("[%c/\\]") then return end
