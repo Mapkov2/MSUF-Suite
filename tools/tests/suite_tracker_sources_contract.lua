@@ -1255,11 +1255,18 @@ do
     assert(focus == 42)
     focus = 0
     Fire("SUPER_TRACKING_CHANGED")
-    config.collapseInCity, zone = true, 84
-    tracker:Refresh()
-    assert(#tracker.previousFlat == 0 and tracker.host.shown)
-    Click(bar.all)
-    assert(#tracker.previousFlat > 0)
+    config.collapseInCity = true
+    -- Every capital by the client's own map IDs; the open country (1429, 10) keeps its list.
+    for _, capital in ipairs(forever and { 1453, 1454, 1455, 1456, 1457, 1458 } or { 84, 85, 87, 88, 89, 90 }) do
+        zone = forever and 1429 or 10
+        Fire("ZONE_CHANGED_NEW_AREA")
+        assert(O.ViewMode(tracker) == nil and #tracker.previousFlat > 0, "the list did not return outside the capital")
+        zone = capital
+        Fire("ZONE_CHANGED_NEW_AREA")
+        assert(#tracker.previousFlat == 0 and tracker.host.shown, "the list stayed open in capital " .. capital)
+        Click(bar.all)
+        assert(#tracker.previousFlat > 0)
+    end
     config.dungeonQuestsOnly, instance = true, "party"
     tracker:Refresh()
     assert(Row("entry:quests:42") and not Row("entry:quests:41"))

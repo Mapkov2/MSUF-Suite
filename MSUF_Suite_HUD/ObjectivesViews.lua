@@ -6,7 +6,9 @@ local trainingRoom = S.catalog.chamberControls
 local cities = { [84]=true, [85]=true, [87]=true, [88]=true, [89]=true, [90]=true,
     [103]=true, [110]=true, [111]=true, [125]=true, [126]=true, [381]=true, [382]=true,
     [321]=true, [322]=true, [393]=true, [394]=true, [627]=true, [628]=true, [1161]=true,
-    [1165]=true, [1670]=true, [1671]=true, [1672]=true, [1673]=true, [2112]=true, [2339]=true, [2393]=true }
+    [1165]=true, [1670]=true, [1671]=true, [1672]=true, [1673]=true, [2112]=true, [2339]=true, [2393]=true,
+    -- WoW Forever numbers its six capitals differently.
+    [1453]=true, [1454]=true, [1455]=true, [1456]=true, [1457]=true, [1458]=true }
 
 local function SetContext(self)
     local c = self.config
