@@ -646,6 +646,16 @@ NS.DB.skins.settings = false
 Load("Adapters/AddonSkinSettings.lua") Flush()
 Check(paints[nativeRow] == "native-addon-row" and NS.AddonSettings.IsApplied("oneForAll"),
     "native generated addon options did not follow their category")
+do
+    local rowLabel = Frame("FontString", nativeRow)
+    nativeRow.regions[1] = rowLabel
+    NS.AddonSettings.ReleaseAddon("oneForAll") Flush()
+    Check(labels[rowLabel], "a native addon settings row did not take the Suite font")
+    assert(NS.AddonSkins.SetLook("oneForAll", "nativeFont", true)) Flush()
+    Check(not labels[rowLabel], "a native addon settings row lost the addon's own font")
+    assert(NS.AddonSkins.SetLook("oneForAll", "reset")) Flush()
+    Check(labels[rowLabel], "resetting the addon's look left its font on a native settings row")
+end
 NS.AddonSkins.SetOption("oneForAll", false) Flush()
 Check(not NS.AddonSettings.IsApplied("oneForAll"), "native addon settings ignored their per-addon switch")
 -- Automatic narration constructs Spoken's player without a click or slash.

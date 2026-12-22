@@ -50,6 +50,7 @@ Refresh = function()
     local scrollBox = Safety.Field(list, "ScrollBox")
     if not NS.AddonSkinVisuals.Safe(scrollBox) or not Safety.HasMethod(scrollBox, "ForEachFrame") then return end
     state.scrollBox = scrollBox
+    NS.AddonSkinVisuals.UseLook(state.owner, Skins.GetLook(id))
     state.event = NS.AdapterKit.RegisterRowCallback(scrollBox, Row, state)
     scrollBox:ForEachFrame(function(row) Row(state, row) end)
 end
