@@ -347,6 +347,30 @@ do
     assert(not W.P.BagOffline.Active(), "the picker did not return to the live bags")
 end
 
+-- A cleared search box leaves "" or blanks behind: kept positions still survive a removal.
+do
+    local W = World({ inventoryView = 2, sortMode = 1, holdGrid = true, hideEmptySlots = true, mergeStacks = false,
+        showRecent = false })
+    local V = W.P.InventoryView
+    local function Column()
+        for _, cell in ipairs(V.model.layout) do
+            if cell.row and cell.row.item.itemID == 40 then return cell.column end
+        end
+    end
+    for slot, cleared in ipairs({ "", "  " }) do
+        Search(V.smartSearch, "Trinket")
+        W.Settle()
+        assert(Column() == 0, "an active search kept the gaps of its hidden items")
+        Search(V.smartSearch, cleared)
+        W.Settle()
+        local column = Column()
+        W.items[0][slot] = nil
+        W.BagChanged(0)
+        W.Settle()
+        assert(column > 0 and Column() == column, "a cleared search let the grid close the gap of a removed item")
+    end
+end
+
 do
     local W = World({ inventoryView = 1, showRecent = true })
     local V, index = W.P.InventoryView, W.P.InventoryIndex

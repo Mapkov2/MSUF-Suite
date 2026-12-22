@@ -626,6 +626,7 @@ local function FragmentPositions(index, text)
     return positions
 end
 
+-- A cleared search box leaves blank text behind, which is no query.
 local function QueryItems(model, items, query)
     if not query:find("%S") then return items end
     local rules = P.NS.InventoryRules
@@ -689,15 +690,15 @@ function Model.Build(model, items, config, state, context)
     end
     local selected = context and context.selected
     local mode = config.inventoryView
-    local hold = config.holdGrid and not config.listView and not (context and (context.query or context.searching or context.physicalSlots))
+    local query = context and context.query
+    local rules, rule
+    if query then items, query, rules, rule = QueryItems(model, items, query) end
+    local hold = config.holdGrid and not config.listView and not (query or context and (context.searching or context.physicalSlots))
     if not hold or model.holdMode ~= mode or model.holdSelection ~= selected or model.holdSort ~= config.sortMode then model.hold = nil end
     model.keepPositions, model.holdMode, model.holdSelection, model.holdSort = hold, mode, selected, config.sortMode
     local categories = mode == CATEGORIES
     model.flat = mode == VIEW.SINGLE
     local showSets = categories and config.groupEquipmentSets and config.category_equipment ~= false
-    local query = context and context.query
-    local rules, rule
-    if query then items, query, rules, rule = QueryItems(model, items, query) end
     -- searching: Blizzard's search marks non-matching slots isFiltered.
     local searching = context and context.searching
     local special = context and (context.hasKeyring or context.hasReagent)
