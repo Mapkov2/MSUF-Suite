@@ -597,7 +597,9 @@ end
 
 function D.Scroll(win, delta)
     if not Public(delta) or type(delta) ~= "number" or delta == 0 then return end
-    local offset = min(D.MaxOffset(win, win.count), max(0, win.offset + (delta > 0 and -2 or 2)))
+    local last = D.MaxOffset(win, win.count)
+    local step = min(2, win.count - last) -- A low window scrolls one row, so none is passed.
+    local offset = min(last, max(0, win.offset + (delta > 0 and -step or step)))
     if offset ~= win.offset then
         win.offset = offset
         D.HideTip()

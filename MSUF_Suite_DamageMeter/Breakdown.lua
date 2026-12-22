@@ -428,7 +428,8 @@ end
 function D.ScrollBreakdown(win, delta)
     local bd = win.bd
     if not bd.open or bd.blocked or not Public(delta) or type(delta) ~= "number" or delta == 0 then return end
-    local offset = max(0, bd.offset + (delta > 0 and -2 or 2))
+    local step = win.capacity > 2 and 2 or 1 -- The title takes a row; never pass one that has not shown.
+    local offset = max(0, bd.offset + (delta > 0 and -step or step))
     if offset ~= bd.offset then
         bd.offset = offset
         D.RenderBreakdown(win)

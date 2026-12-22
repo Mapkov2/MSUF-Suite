@@ -311,6 +311,48 @@ do
     Settings({ showPlayer = false, w1Height = height })
 end
 
+------------------------------------------------------------------ the wheel passes no rank or spell in a low window
+do
+    local list, height = {}, S.Config("damageMeter").w1Height
+    for i = 1, 9 do list[i] = { name = "P" .. i, class = "MAGE", guid = "Player-" .. i, total = 1000 - i, pps = 1, death = i, isLocal = i == 5 } end
+    local roster = api.roster
+    f.SetRoster(list)
+    -- Every index some row of the list showed on the way down (delta -1) or up (1).
+    local function Wheel(rows, scroll, delta, Index)
+        local seen, count = {}, 0
+        for _ = 1, 10 do
+            for _, row in pairs(rows) do
+                local index = row.shown and Index(row)
+                if index and not seen[index] then seen[index], count = true, count + 1 end
+            end
+            scroll(win, delta)
+        end
+        return count
+    end
+    local function Rank(row) return row.index end
+    for _, case in ipairs({ { 1, false }, { 2, true }, { 3, true } }) do
+        Settings({ showPlayer = case[2], w1Height = height })
+        win.capacity, win.offset = case[1], 0
+        Paint()
+        assert(Wheel(win.rows, D.Scroll, -1, Rank) == 9 and Wheel(win.rows, D.Scroll, 1, Rank) == 9,
+            "the wheel passed a rank in a window of " .. case[1] .. " rows")
+    end
+    -- Details keep one row for their title.
+    win.capacity = 2
+    D.OpenBreakdown(win, 1)
+    local spells = {}
+    for i = 1, 5 do spells[i] = { spellID = 700 + i, totalAmount = 10 - i, amountPerSecond = 1, creatureName = "" } end
+    win.bd.source = { combatSpells = spells, maxAmount = 9, totalAmount = 35 }
+    D.RenderBreakdown(win)
+    local function Spell(row) return row.spellID end
+    assert(Wheel(win.bdRows, D.ScrollBreakdown, -1, Spell) == 5 and Wheel(win.bdRows, D.ScrollBreakdown, 1, Spell) == 5,
+        "the wheel passed a spell in a window of two rows")
+    D.CloseBreakdown(win, true)
+    f.SetRoster(roster)
+    Settings({ showPlayer = false, w1Height = height })
+    Paint()
+end
+
 ------------------------------------------------------------------ options page sample timer
 do
     local c = S.Config("damageMeter")
