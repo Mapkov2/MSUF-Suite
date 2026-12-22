@@ -80,9 +80,33 @@ local function Sound(value)
     if value == "" then return true end
     return value:find("^lsm:.+") ~= nil or value:find("^kit:%d+$") ~= nil or value:find("^file:%d+$") ~= nil
 end
--- A bar's own name for the entry: up to 40 characters, no escape sequences
--- ("|") or control characters; "" is a specialization's explicit spell name.
+-- A saved bar style's name: no escape sequences ("|") or control characters.
 local function Label(value) return type(value) == "string" and #value <= 40 and not value:find("[|%c]") end
+-- A bar's own name for the entry: the same, up to 40 whole UTF-8 characters
+-- (its box counts letters, not bytes); "" is a specialization's explicit
+-- spell name. Older builds cut a name at 40 bytes, also inside a character:
+-- the second result is then the length of the part before it.
+local function BarName(value)
+    if type(value) ~= "string" or #value > 160 or value:find("[|%c]") then return false end
+    local i = value:find("[\128-\255]")
+    if not i then return #value <= 40 end
+    local count = i - 1
+    while i <= #value do
+        local lead = value:byte(i)
+        if count >= 40 or lead > 244 or lead >= 128 and lead < 194 then return false end
+        local more = lead < 128 and 0 or lead < 224 and 1 or lead < 240 and 2 or 3
+        for j = 1, more do
+            local b = value:byte(i + j)
+            if not b then return false, #value == 40 and i - 1 or nil end
+            if b < 128 or b > 191 then return false end
+            -- Overlong forms, surrogates and codes past the last character.
+            if j == 1 and (lead == 224 and b < 160 or lead == 237 and b > 159
+                or lead == 240 and b < 144 or lead == 244 and b > 143) then return false end
+        end
+        i, count = i + more + 1, count + 1
+    end
+    return true
+end
 -- The other buffs on this buff's place, as entry keys ("b12 a345"); "" is a
 -- specialization's explicit nobody.
 CDM.SHARE_MAX = 4
@@ -157,7 +181,7 @@ CDM.SPELL_FIELDS = {
     -- color and name of buff bars and timer bars ("": the bar's color, the
     -- spell's name); sounds when the cooldown starts and a charge returns.
     usableOnly = Bool01, procOnly = Bool01, activeBorder = OwnHex, missingGlow = Bool01, itemAura = Bool01,
-    barColor = OwnHex, barText = Label, usedSound = Sound, chargeSound = Sound,
+    barColor = OwnHex, barText = BarName, usedSound = Sound, chargeSound = Sound,
     -- Zero lets a specialization accept any replacement over a shared filter.
     hideCooling = Bool01, coolingGlow = Bool01, blackCooldown = Bool01, reserve = Range(1, 3),
     formRule = Range(0, 2147483647), formOutside = Bool01, activeSeconds = Range(0, 600),
@@ -291,9 +315,10 @@ local function CleanSpellMap(source)
             local clean, any = {}, false
             for field, value in pairs(fields) do
                 local valid = CDM.SPELL_FIELDS[field]
-                if valid and valid(value) then
-                    clean[field] = value
-                    any = true
+                if valid then
+                    local ok, whole = valid(value)
+                    if whole then value = value:sub(1, whole) end
+                    if ok or whole then clean[field], any = value, true end
                 end
             end
             if any then

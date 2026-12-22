@@ -51,7 +51,7 @@ local function InputValue(edit, text)
     -- A bar name: plain text, no escape sequences.
     if kind == "text" then
         if text:find("[|%c]") then return false, "A name cannot contain the | character." end
-        return true, text:sub(1, 40)
+        return true, text
     end
     if kind == "spell" then
         -- Replacements can share a name with their base spell. Keep an exact ID.

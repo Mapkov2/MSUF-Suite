@@ -41,6 +41,27 @@ BH3("catalog", function()
     end
     assert(F.barText("Big hit") and F.barText("") and not F.barText("|cffff0000x") and not F.barText(("x"):rep(41))
         and not F.barText("a\nb") and not F.barText(5), "a bar name: plain text up to 40 characters")
+    for _, letter in ipairs({ "\208\182", "\228\184\173", "\240\159\148\165" }) do
+        assert(F.barText(letter:rep(40)) and not F.barText(letter:rep(41)), "40 letters of " .. #letter .. " bytes")
+    end
+    assert(F.barText(("x"):rep(39) .. "\228\184\173") and not F.barText(("x"):rep(40) .. "\228\184\173"), "mixed scripts")
+    for _, letter in ipairs({ "\194\128", "\223\191", "\224\160\128", "\237\159\191", "\238\128\128", "\239\191\191",
+        "\240\144\128\128", "\244\143\191\191" }) do
+        assert(F.barText(letter), "the first and last letter of each length")
+        -- An older build cut a name at 40 bytes, also inside a letter.
+        for n = 1, #letter - 1 do
+            local whole = ("x"):rep(40 - n)
+            local cut = { b1 = { barText = whole .. letter:sub(1, n), usableOnly = false } }
+            local clean = CDMNS.CleanSpells({ e = cut, s = { [62] = cut } })
+            assert(not F.barText(cut.b1.barText) and clean.e.b1.barText == whole and clean.s[62].b1.barText == whole
+                and clean.e.b1.usableOnly == false, "a cut name keeps its whole letters")
+        end
+    end
+    for _, broken in ipairs({ ("\128"):rep(160), ("x"):rep(40) .. "\128", "\192\175", "\224\159\191", "\237\160\128",
+        "\240\143\191\191", "\244\144\128\128", "\245\128\128\128", "a\255b", "a\228b", "\228\184" }) do
+        local clean = CDMNS.CleanSpells({ e = { b1 = { barText = broken, stackGlow = 3 } } }).e.b1
+        assert(not F.barText(broken) and clean.barText == nil and clean.stackGlow == 3, "broken text is no name")
+    end
     assert(F.usedSound(KIT) and F.chargeSound("") and F.chargeSound("file:123") and not F.usedSound("bogus"), "sound values")
     do
         local clean = CDMNS.CleanSpells({ e = { b1 = { usableOnly = true, barColor = "ff0000", barText = "Kick", chargeSound = KIT } },
