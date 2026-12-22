@@ -1,6 +1,13 @@
 local _, P = ...
 local V, W, HM, Tr = P.QoLView, P.W, P.HM, P.Tr
 local RESET_SEARCH = "qolSectionReset"
+-- Picker and placement controls own hidden rules excluded from allRules.
+local SECTION_RESET_EXTRAS = {
+    cursorEffects = { "gcdOutside" },
+    fishingComfort = { "rod", "lure" },
+    groupFinderTools = { "activities" },
+    dungeonPortals = { "customPortals" },
+}
 
 local function ResetMeta(group, sectionId)
     return P.Meta(V.GetFeaturePage(group), group.id, "action.reset." .. group.switch, "action", sectionId)
@@ -132,9 +139,7 @@ local function BuildAccordion(ui, panel, record)
         if #record.allRules > 0 then
             -- The detail rules leave the feature switch out of the reset.
             local more = P.AttachSectionReset(ui.ctx, body, V.FeatureTitle(group), function()
-                -- The cursor's position dropdown also owns a hidden flag.
-                local extra = group.id == "cursorEffects" and { "gcdOutside" } or nil
-                return P.ResetRules(group.id, record.allRules, nil, extra)
+                return P.ResetRules(group.id, record.allRules, nil, SECTION_RESET_EXTRAS[group.id])
             end)
             if more then
                 local meta = ResetMeta(group, record.sectionId)

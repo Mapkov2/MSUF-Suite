@@ -1410,4 +1410,52 @@ do
     Check(#foreign.settings == 0 and #foreign.otherKinds == 0 and #foreign.parts == 0,
         "the bags search result was visible in the HUD page")
 end
+-- Picker-owned hidden rules must clear with Reset section and restore in one undo step.
+do
+    local cases = {
+        { id = "fishingComfort", keys = { rod = "19970", lure = "6533" } },
+        { id = "groupFinderTools", keys = { activities = "123,456" } },
+        { id = "dungeonPortals", keys = { customPortals = "445414" } },
+    }
+    for _, case in ipairs(cases) do
+        if P.Available(case.id) then
+            local group = Feature(case.id)
+            local page = P.QoLView.GetFeaturePage(group)
+            Select(page)
+            P.QoLView.RevealFeature(group, M.cache[page], true)
+            Settle()
+            P.Set(case.id, "enabled", true)
+            for key, value in pairs(case.keys) do P.Set(case.id, key, value) end
+            Settle()
+            local more = assert(Native(case.id)._msufSuiteResetButton, "missing section reset for " .. case.id)
+            more._msufSuiteOpenSectionPopup()
+            local popup = assert(more._msuf2GetSectionPopup())
+            MenuWorld.FireVisibilityScripts(popup)
+            local confirm, accept = P.Confirm
+            P.Confirm = function(_, _, callback) accept = callback end
+            for _, child in ipairs({ popup:GetChildren() }) do
+                if child:GetObjectType() == "Button" and child:GetText() == P.Tr("Reset section") then
+                    MenuWorld.FireScript(child, "OnClick", "LeftButton")
+                    break
+                end
+            end
+            P.Confirm = confirm
+            Check(accept ~= nil, "reset confirmation missing for " .. case.id)
+            accept()
+            Settle()
+            Check(S.Config(case.id).enabled == true, "section reset changed enabled for " .. case.id)
+            for key in pairs(case.keys) do
+                Check(S.Config(case.id)[key] == "", "section reset retained " .. case.id .. "." .. key)
+            end
+            Check(M.Undo(), "section reset undo failed for " .. case.id)
+            Settle()
+            for key, value in pairs(case.keys) do
+                Check(S.Config(case.id)[key] == value, "undo failed to restore " .. case.id .. "." .. key)
+                P.Set(case.id, key, "")
+            end
+            P.Set(case.id, "enabled", false)
+            Settle()
+        end
+    end
+end
 print("independent_native_accordion_acceptance: "..flavor.." "..checks.." checks")
