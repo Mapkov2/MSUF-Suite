@@ -732,9 +732,11 @@ local function Run(forever)
             end,
         },
         CharacterPanelMode = { BASIC = 1, SUITE = 2 },
+        SuiteProfiles = { Names = function() return {} end }, CharacterData = function() end,
     }
     local build = setmetatable({}, { __index = function() return function() return {} end end })
     MSUFSuite.CatalogBuild = { ForAddon = function() return build end }
+    assert(loadfile(root .. "/MSUF_Suite/Core/EquipmentProfiles.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(root .. "/MSUF_Suite/Core/CharacterTabs.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(root .. "/MSUF_Suite/Core/CharacterBindings.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/CharacterPanel.lua"))("MSUF_Suite", MSUFSuite)

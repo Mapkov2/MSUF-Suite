@@ -377,7 +377,13 @@ local function PaintPane(pane, session, style)
     local list = pane.list
     local reset = list.session ~= session
     if not reset and pane.revision == session.revision then return end
-    if reset and pane.editor then CloseEditor(pane.editor) end
+    if reset then
+        if pane.editor then CloseEditor(pane.editor) end
+        -- No game event follows an assigned profile, and only Equip depends on it: the rows and the revision stay.
+        session.repaint = function()
+            if list.session == session then PaintControls(pane) end
+        end
+    end
     list.session, pane.revision = session, session.revision
     local count = #session.rows
     local content = math.max(1, count * STEP - GAP)
