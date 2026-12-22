@@ -561,14 +561,15 @@ function Effects.GateUsable(entry, queries)
     Regate(entry, nil, queries)
 end
 
--- The first answers of an entry's show conditions, or letting go of them:
--- Time's curves ask when the entry's choices or bar behavior changed (cold).
+local function SeedProc(entry, spell)
+    local shown = IsOverlayed(spell)
+    entry.procOn = (Public(shown) and shown) and true or false
+end
+-- The first answers of an entry's show conditions, or letting go of them (cold):
+-- Time's curves ask when its choices or bar behavior changed, Update when its spell did.
 function Effects.SeedGate(entry, queries)
     local ov, spell = entry.ov or EMPTY, entry.spell
-    if ov.procOnly and spell then
-        local shown = IsOverlayed(spell)
-        entry.procOn = (Public(shown) and shown) and true or false
-    end
+    if ov.procOnly and spell then SeedProc(entry, spell) end
     if ov.usableOnly then return Effects.GateUsable(entry, queries) end
     Regate(entry)
 end
@@ -596,10 +597,7 @@ local function Bind(entry, icon, view, queries)
     icon.fxEntry, icon.fxOv, icon.fxGen, icon.fxSpell = entry, entry.ov, view.behaviorGen, entry.spell
     if entry.src == "p" then return end
     local spell = entry.spell
-    if spell then
-        local shown = IsOverlayed(spell)
-        entry.procOn = (Public(shown) and shown) and true or false
-    end
+    if spell then SeedProc(entry, spell) end
     -- Entries bound after the last suggestion change still match it.
     local assist = assistSpell
     entry.assistOn = assist ~= nil and (spell == assist or entry.base == assist or entry.override == assist)
@@ -618,7 +616,9 @@ function Effects.Update(entry, queries)
     local view = C.views[entry.slot]
     if not view then return end
     if icon.fxEntry ~= entry or icon.fxOv ~= entry.ov or icon.fxGen ~= view.behaviorGen or icon.fxSpell ~= entry.spell then
+        local respelled = icon.gate and icon.fxEntry == entry and icon.fxSpell ~= entry.spell
         Bind(entry, icon, view, queries)
+        if respelled then Effects.SeedGate(entry, queries) end
     elseif entry.usablePending and (not entry.hidden or C.state.preview) then
         SeedUsable(entry, queries)
     end

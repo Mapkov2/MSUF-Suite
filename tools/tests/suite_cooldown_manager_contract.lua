@@ -1894,6 +1894,28 @@ Run()
 cdSpells[1040]=nil
 Fire("SPELL_UPDATE_COOLDOWN",1040)
 assert(cdSpells[1040]==1,"override IDs route cooldown events")
+-- A replacement's spell alert or usability can be there before it: the show
+-- conditions follow the spell shown, without another alert or usable event.
+do
+    local spells=config.spellsData
+    config.spellsData=assert(Codec.EncodeSpells({e={b21={procOnly=true},b22={usableOnly=true}}}))
+    module:Refresh();Run(1)
+    assert(e21.hidden and e22.icon.shown,"fixture did not apply the show conditions")
+    overlayed[2010],usable[2020]=true,false
+    Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",201,2010)
+    Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",202,2020)
+    Run()
+    assert(e21.spell==2010 and e21.icon.shown,"a replacement with a running spell alert stayed hidden")
+    assert(e22.spell==2020 and not e22.icon.shown,"an unusable replacement stayed visible")
+    assert(usable.calls[2020]==1,"a replacement's icon and show condition asked twice for its usability")
+    Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",201,nil)
+    Fire("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED",202,nil)
+    Run()
+    assert(e21.spell==201 and not e21.icon.shown,"the base spell kept the alert of its replacement")
+    assert(e22.spell==202 and e22.icon.shown and e22.icon.tint==1,"the base spell kept the usability of its replacement")
+    overlayed[2010],usable[2020],config.spellsData=nil,nil,spells
+    module:Refresh();Run(1)
+end
 
 ------------------------------------------------------------------ settings: incremental refresh
 -- The assisted icon's size and place repaint it and re-register no event;
