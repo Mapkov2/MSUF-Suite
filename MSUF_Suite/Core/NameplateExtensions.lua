@@ -422,15 +422,17 @@ function X.Plan(c)
     return plan
 end
 
+-- The last result tells whether the plate's place shows it, whatever the casting rule says.
 function X.Visibility(plan, kind, context, casting)
     local entry = plan.kinds[kind]
-    if not entry or not plan.contextEnabled then return true, 1, 1 end
+    if not entry or not plan.contextEnabled then return true, 1, 1, true end
     -- An unknown context/cast does not satisfy a hide rule.
-    local visible = not entry.hidden and entry[context] ~= false
+    local placed = not entry.hidden and entry[context] ~= false
     if casting ~= nil and entry.castVisibility > 1 then
-        visible = visible and (entry.castVisibility == 2 and casting or entry.castVisibility == 3 and not casting)
+        return placed and (entry.castVisibility == 2 and casting or entry.castVisibility == 3 and not casting),
+            entry.alpha, entry.scale, placed
     end
-    return visible, entry.alpha, entry.scale
+    return placed, entry.alpha, entry.scale, placed
 end
 
 -- No enemy school-lockout duration or per-unit spell line-of-sight query

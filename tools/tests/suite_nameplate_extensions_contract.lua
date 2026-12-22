@@ -1219,4 +1219,88 @@ do
     UnitExists = exists
     Select("focus", nil, true, "a readable missing focus did not bring the reminder back")
 end
+-- Casts happen in combat, where an addon may change a plate's click area only on the tick the plate gets its unit
+-- (FrameAPINamePlateDocumentation, CanChangeHitTestPoints). The casting rule shows and hides the plate at once and leaves
+-- the click area alone: an area it took away could not come back with the cast. A plate that turns visible never waits;
+-- only a place rule, which cannot change in a fight, keeps a plate until the area can go with it.
+for _, forever in ipairs({ false, true }) do
+    NS.Client.isForever = forever
+    P.SkinScopes = { suppressed = {}, OnHitTest = function() end }
+    P.PlatePrefix = function(frame) return frame.isFriend and "friendly" or "enemy" end
+    M.active, M.unitEvents = true, function() end
+    local native, unit = { { point = "TOPLEFT" }, { point = "BOTTOMRIGHT" } }, "nameplate2"
+    local outer, frame, bar, castingBar
+    local function Appear(kind, inCombat, rules)
+        combat, target, focus, reaction, fighting, casts[unit] = false, nil, nil, 4, false, nil
+        rules.enemy, rules.friendly, rules.look, rules.enemyContextEnabled = true, true, 3, true
+        M.config = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, rules)
+        X.Configure(M)
+        outer, frame, bar, castingBar = Plate(unit)
+        P.UnitKinds[frame] = kind
+        local assigned = true
+        function outer:CanChangeHitTestPoints() return not combat or assigned end
+        outer.hitPoints, combat = native, inCombat
+        hooks.UpdateHitTestArea(frame)
+        Apply(frame, bar, castingBar, "enemy", unit)
+        assigned = false
+    end
+    local function Casting(on)
+        casts[unit] = on or nil
+        X.OnCast(M, on and "UNIT_SPELLCAST_START" or "UNIT_SPELLCAST_STOP", unit, "cast-1", 100, 1)
+        return frame.alpha
+    end
+    -- Skin.lua OnCombatEnded: the extensions first, then the plates a held-back write named.
+    local function EndCombat()
+        combat = false
+        X.OnCombatEnded()
+        local pending = M.pendingPlates[frame]
+        M.pendingPlates[frame] = nil
+        if pending then Apply(frame, bar, castingBar, "enemy", unit) end
+    end
+    for _, inCombat in ipairs({ false, true }) do
+        local where = inCombat and " in combat" or " out of combat"
+        for mode, name in pairs({ [2] = "Visible while casting", [3] = "Visible while not casting" }) do
+            local idle, during = mode == 3 and 1 or 0, mode == 2 and 1 or 0
+            Appear("enemyNpc", inCombat, { enemyNpcCastVisibility = mode })
+            for _ = 1, 2 do
+                assert(frame.alpha == idle and outer.hitPoints == native, name .. ": wrong picture or click area while idle" .. where)
+                assert(Casting(true) == during and outer.hitPoints == native,
+                    name .. ": the cast did not change the plate, or took its click area" .. where)
+                assert(Casting(false) == idle, name .. ": the end of the cast did not change the plate" .. where)
+            end
+            assert(not M.pendingPlates[frame], name .. ": a cast waits for the click area" .. where)
+            if inCombat then EndCombat() end
+            assert(frame.alpha == idle and outer.hitPoints == native, name .. ": wrong after the casts" .. where)
+            X.Restore(frame)
+        end
+        -- A load condition that hides the enemies wins over a cast, and a place rule still takes the click area.
+        mounted = true
+        Appear("enemyNpc", inCombat, { enemyNpcCastVisibility = 2, enemyHideMounted = true })
+        assert(Casting(true) == 0 and #outer.hitPoints == 0, "a cast showed an enemy that a load condition hides" .. where)
+        X.Restore(frame)
+        mounted = false
+        Appear("enemyNpc", inCombat, { enemyNpcCastVisibility = 2, enemyNpcWorldVisible = false })
+        assert(Casting(true) == 0 and #outer.hitPoints == 0, "a cast showed an enemy that is hidden outside" .. where)
+        X.Restore(frame)
+        -- An engaged neutral counts as an enemy (NameplateExtensions PlateKind).
+        Appear("neutralNpc", inCombat, { neutralContextEnabled = true, neutralNpcWorldVisible = false })
+        assert(frame.alpha == 0, "a hidden neutral shows" .. where)
+        fighting = true
+        X.NeutralHandler()(M, "UNIT_FLAGS", unit)
+        assert(frame.alpha == 1, "a neutral that joined the fight stayed hidden like the neutrals" .. where)
+        if inCombat then EndCombat() end
+        assert(frame.alpha == 1 and outer.hitPoints == native, "a neutral that joined the fight has no click area" .. where)
+        X.Restore(frame)
+        Appear("neutralNpc", inCombat, { neutralContextEnabled = true, enemyNpcWorldVisible = false })
+        fighting = true
+        X.NeutralHandler()(M, "UNIT_FLAGS", unit)
+        if inCombat then
+            assert(frame.alpha == 1 and outer.hitPoints == native, "a place rule hid a plate that still takes clicks")
+            EndCombat()
+        end
+        assert(frame.alpha == 0 and #outer.hitPoints == 0, "a place rule did not hide the plate" .. where)
+        X.Restore(frame)
+    end
+end
+NS.Client.isForever = false
 print("nameplate extensions contract passed: lifecycle, pooling, secrets, layout, click permission, range budget, text, restoration, visibility and opacity")
