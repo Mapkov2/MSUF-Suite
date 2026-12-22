@@ -372,6 +372,22 @@ local function Run(flavor)
     local visual = M.visuals[ChatFrame1]
     visual.fadeCallback(); eq(M.toolbar:GetAlpha(), 0, "header survived idle fade")
     C.ChatActivity(ChatFrame1); eq(M.toolbar:GetAlpha(), 1, "header did not wake")
+    -- A second window's hover and input line never light the tools of the faded dock window.
+    local other = { frame = Frame(UIParent) }
+    M.visuals[other.frame] = other
+    local function ToolsAt(alpha, label)
+        for _, tool in ipairs({ M.toolbar, M.toolbarDrag, M.toolbarResize }) do eq(tool:GetAlpha(), alpha, label) end
+    end
+    for _, idle in ipairs({ 0, 20 }) do
+        config.idleAlpha = idle
+        visual.fadeCallback()
+        C.HoverStarted(other.frame); ToolsAt(idle / 100, "another window's hover lit the faded header")
+        C.HoverEnded(other.frame); ToolsAt(idle / 100, "another window's hover end lit the faded header")
+        C.UpdateMinimalChrome(other, true); ToolsAt(idle / 100, "typing in another window lit the faded header")
+        C.UpdateMinimalChrome(other, false); ToolsAt(idle / 100, "another window's input lit the faded header")
+        C.ChatActivity(ChatFrame1); ToolsAt(1, "the header did not wake with its window")
+    end
+    config.idleAlpha, M.visuals[other.frame] = 0, nil
     config.minimalChrome = true
     C.UpdateMinimalChrome(visual, false); eq(M.toolbar:GetAlpha(), 0)
     -- Suite.ChatState reports Blizzard's chrome fade (hasBeenFaded).

@@ -141,6 +141,8 @@ function C.UpdateMinimalChrome(visual, focused)
     end
     if M.toolbar then
         local selected = M.visuals[C.DockSelection() or ChatFrame1]
+        -- Another window's hover or input leaves the tools at the idle alpha of the faded window that owns them.
+        if selected and selected ~= visual and selected.faded and selected.fadeParts[4] == M.toolbar then return end
         local focus
         if selected == visual then focus = focused end
         local toolsAlpha = ChromeAlpha(selected, focus, true)
