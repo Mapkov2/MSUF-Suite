@@ -10,12 +10,17 @@ local ForeverGroupFinder = { active = false, owner = OWNER }
 NS.ForeverGroupFinder = ForeverGroupFinder
 local Safety = NS.Safety
 
+-- Category and role hooks need only the listing pane, which can load or change later.
+local function CurrentListing()
+    local listing = _G.LFGListingFrame
+    if Safety.Public(listing) then return listing end
+end
+
 -- The listing tree and its scrollbar are owned by Blizzard, including all
 -- disclosure layout, recycling, scrolling, and selection.
 function ForeverGroupFinder.IsActivityList(target)
     if not NS.Client.isForever or not Safety.Public(target) or target == nil then return false end
-    local listing = Safety.Field(_G, "LFGListingFrame")
-    if not Safety.Public(listing) then return false end
+    local listing = CurrentListing()
     local activity = Safety.Field(listing, "ActivityView")
     if not Safety.Public(activity) then return false end
     local box, bar = Safety.Field(activity, "ScrollBox"), Safety.Field(activity, "ScrollBar")
@@ -196,19 +201,9 @@ local function SkinCategoryEdge(view, button)
     NS.BlizzardYellow.TrackFrame(button)
 end
 
--- Resolve the native objects on each load or selection. No pane identity
--- is retained across the load-on-demand boundary.
-local function CurrentPanes()
-    local listing = _G.LFGListingFrame
-    local browse = _G.LFGBrowseFrame
-    local who = _G.LFGWhoListFrame
-    return listing, browse, who
-end
-
 local function SkinCategoryCards()
     if not Enabled() then return end
-    local listing = CurrentPanes()
-    if not Safety.Public(listing) then return end
+    local listing = CurrentListing()
     local view = listing and listing.CategoryView
     local buttons = view and view.CategoryButtons
     if not buttons or not CanPaintTarget(view) then return end
@@ -401,7 +396,7 @@ end
 
 local function OnGroupRoleUpdated(button)
     if not Enabled() or not Safety.Public(button) or not button then return end
-    if button == Kit.Path(_G.LFGListingFrame, "GroupRoleButtons", "RoleIcon") then SkinRoleButton(button) end
+    if button == Kit.Path(CurrentListing(), "GroupRoleButtons", "RoleIcon") then SkinRoleButton(button) end
 end
 
 local function SkinRoleButtons(listing)
@@ -569,8 +564,8 @@ end
 SkinLoadedWindow = function()
     if not Enabled() then return false, "disabled" end
     local parent = _G.LFGParentFrame
-    local listing, browse, who = CurrentPanes()
-    if not Safety.Public(parent) or not Safety.Public(listing) or not Safety.Public(browse)
+    local listing, browse, who = CurrentListing(), _G.LFGBrowseFrame, _G.LFGWhoListFrame
+    if not Safety.Public(parent) or not Safety.Public(browse)
         or not parent or not listing or not browse then return false, "missing" end
     if NS.IsCombatLocked() and not (Safety.CanCreateRegions(parent) and Safety.CanCreateRegions(listing)
         and Safety.CanCreateRegions(browse)) then return false, "combat" end
