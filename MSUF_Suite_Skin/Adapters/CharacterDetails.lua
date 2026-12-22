@@ -277,14 +277,10 @@ local function ProviderElement(v, slot)
     return element
 end
 
--- Reads one slot, or reuses its snapshot when only other slots changed
--- (dirtySlots is then the set of changed slot ids).
--- Returns itemLevel, enchanted, gems, durability, pending.
+-- Reads one slot, or keeps its snapshot when dirtySlots names only other slots.
 local function ReadRow(v, row, slot, dirtySlots)
     local id = slot[1]
-    if dirtySlots and not dirtySlots[id] and row.audit then
-        return row.audit.itemLevel, row.audit.enchanted, row.audit.gems, row.durability, row.audit.pending
-    end
+    if dirtySlots and not dirtySlots[id] and row.audit then return end
     local link = Text(Read(GetInventoryItemLink, v.unit, id))
     local info = NS.EquipmentInfo.Read(link, v.unit, id, row.audit, v.guid)
     row.audit = info
@@ -297,8 +293,7 @@ local function ReadRow(v, row, slot, dirtySlots)
         NS.EquipmentInfo.RequestMissingLink(v.unit, id, row, v.pending)
     else row.pendingItemID = nil end
     row.link = link
-    local itemName, itemLevel, pending = info.name, info.itemLevel, info.pending
-    SetLabel(row.name, itemName or ((link or texture) and NS.L.DOSSIER_LOADING or NS.L.DOSSIER_EMPTY))
+    SetLabel(row.name, info.name or ((link or texture) and NS.L.DOSSIER_LOADING or NS.L.DOSSIER_EMPTY))
     local qualityColor = quality and ITEM_QUALITY_COLORS[quality]
     if Accessible(qualityColor) and Accessible(qualityColor.r) and Accessible(qualityColor.g) and Accessible(qualityColor.b) then
         Tint(row.name, row.name.SetTextColor, qualityColor.r, qualityColor.g, qualityColor.b, 1)
@@ -315,9 +310,8 @@ local function ReadRow(v, row, slot, dirtySlots)
     end
     row.baseMeta = details
     EQoLMetadata(v, row, ProviderElement(v, slot))
-    local durability = Durability(v, row)
+    Durability(v, row)
     NS.GearAnnotations.Update(v, row, slot[2])
-    return itemLevel, enchanted, gems, durability, pending or (texture ~= nil and not link)
 end
 
 local function Paint(v)
@@ -383,12 +377,18 @@ local function PaintRows(v, dirtySlots)
     local loaded, enchantCount, gemCount, lowest, waiting = 0, 0, 0, nil, false
     for id in pairs(v.pending) do v.pending[id] = nil end
     for index, slot in ipairs(v.slots or slots) do
-        local itemLevel, enchanted, gems, durability, pending = ReadRow(v, v.rows[index], slot, dirtySlots)
-        if itemLevel then loaded = loaded + 1 end
-        if enchanted then enchantCount = enchantCount + 1 end
-        gemCount = gemCount + (gems or 0)
-        if durability then lowest = math.min(lowest or 1, durability) end
-        waiting = waiting or pending
+        local row = v.rows[index]
+        ReadRow(v, row, slot, dirtySlots)
+        local audit = row.audit
+        if audit.itemLevel then loaded = loaded + 1 end
+        if audit.enchanted then enchantCount = enchantCount + 1 end
+        gemCount = gemCount + (audit.gems or 0)
+        if row.durability then lowest = math.min(lowest or 1, row.durability) end
+        if audit.pending or (row.inventoryTexture ~= nil and not row.link) then
+            waiting = true
+            -- On Retail the check summary tracks the late ids of all rows.
+            if v.forever then NS.EquipmentInfo.Summarize(audit, v.pending, row.pendingItemID) end
+        end
     end
     if v.forever then
         SetLabel(v.summary, string.format(NS.L.DOSSIER_SIMPLE_SUMMARY, loaded, enchantCount))

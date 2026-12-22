@@ -4,7 +4,7 @@ local file=assert(io.open(root .. "/tools/tests/suite_character_stats_dr_contrac
 local source=file:read("*a"); file:close()
 local stop=assert(source:find('details.Apply(characterFrame, "character", "details")',1,true))
 local H=assert(loadstring(source:sub(1,stop-1) .. [[
-return { NS=NS, Details=details, root=characterFrame, Object=Object,
+return { NS=NS, Details=details, root=characterFrame, Object=Object, timers=timers,
     Reads=function() return reads end, SetCombat=function(value) combatLocked=value end,
     RunNext=function() assert(table.remove(timers, 1))() end }
 ]],"@character_details_combat_fixture"))()
@@ -201,4 +201,67 @@ Check(dossier.bySlot[18] and not dossier.averageLabel:IsShown() and dossier.side
     "Forever Inspect overlapped its tabs or painted a Retail header")
 H.Details.Disable(inspect, "details")
 Check(not dossier.host:IsShown() and not dossier.registered, "Forever Inspect retained hidden work")
+
+-- Item data that arrives after the window opened settles its row, also when
+-- another slot was read again while it was still on its way.
+do
+    local ready, scenario
+    local link = "|Hitem:4242:0:0:0:0:0:0:0:60|h[Helmet]|h"
+    GetInventoryItemTexture = function(_, slot) return slot == 1 and 42 or nil end
+    GetInventoryItemID = function(_, slot) return slot == 1 and 4242 or nil end
+    GetInventoryItemQuality = function(_, slot) return slot == 1 and 3 or nil end
+    GetInventoryItemLink = function(_, slot)
+        return slot == 1 and (ready or scenario ~= "link") and link or nil
+    end
+    MSUFSuite.Skin, ITEM_QUALITY_COLORS = {}, {}
+    C_TooltipInfo = { GetInventoryItem = function() return { lines = {} } end }
+    Enum = Enum or {}
+    Enum.TooltipDataLineType = Enum.TooltipDataLineType or {}
+    local function HasItem() return ready or scenario ~= "item" end
+    C_Item = {
+        RequestLoadItemDataByID = function() end,
+        GetItemInfo = function() if HasItem() then return "Helmet", link, 3, 60 end end,
+        GetDetailedItemLevelInfo = function() return HasItem() and 60 or nil end,
+        GetItemNumSockets = function() return scenario == "gem" and 1 or 0 end,
+        GetItemGemID = function() return 5252 end,
+        GetItemGem = function() if ready then return "Gem", "item:5252:" end end,
+        GetItemIconByID = function() return ready and 10 or nil end,
+        GetItemUpgradeInfo = function() end,
+        GetItemStats = function() end,
+    }
+    C_PaperDollInfo.GetInspectItemLevel = function() end
+    assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/EquipmentInfo.lua"))("MSUF_Suite_Skin", H.NS)
+    local function Drain()
+        local count = #H.timers
+        for _ = 1, count do H.RunNext() end
+        return count
+    end
+    for _, forever in ipairs({ true, false }) do
+        H.NS.Client.modernEquipment, H.NS.Client.isForever = not forever, forever
+        for _, case in ipairs({ "item", "gem", "link" }) do
+            ready, scenario = false, case
+            local name = (forever and "Forever " or "Retail ") .. case
+            local window = H.Object()
+            H.Details.Apply(window, "character", "details")
+            local late = H.Details.views[window]
+            local host, row = late.host, late.bySlot[1]
+            local function Fire(event, id) host.scripts.OnEvent(host, event, id, true) end
+            Drain()
+            Fire("PLAYER_EQUIPMENT_CHANGED", 2)
+            Drain()
+            Check(late.footer:GetText() == H.NS.L.DOSSIER_PENDING, name .. ": another slot ended the wait")
+            Fire("GET_ITEM_INFO_RECEIVED", 7)
+            Check(#H.timers == 0, name .. ": an unrelated item refreshed the dossier")
+            ready = true
+            local id = case == "gem" and 5252 or 4242
+            Fire("GET_ITEM_INFO_RECEIVED", id)
+            Fire("ITEM_DATA_LOAD_RESULT", id)
+            Check(Drain() == 1, name .. ": late item data did not refresh the dossier once")
+            Check(row.name:GetText() == "Helmet" and row.level:GetText():find("60", 1, true) and not row.audit.pending
+                and late.footer:GetText() ~= H.NS.L.DOSSIER_PENDING, name .. ": the row kept waiting")
+            Check(next(late.pending) == nil, name .. ": settled items stayed tracked")
+            H.Details.Disable(window, "details")
+        end
+    end
+end
 print("Character dossier combat and Forever: " .. checks .. " checks")
