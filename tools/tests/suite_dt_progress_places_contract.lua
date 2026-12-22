@@ -83,6 +83,38 @@ eq(slots[1].text, "Time: 2:03 PM", "and the clock waits for the minute")
 assert(S.Set("dataTexts", "clock24Hour", true))
 eq(slots[1].text, "Time: 14:03", "back to 24 hours")
 
+-- Local time schedules its minute boundary from the local second, not the
+-- server timestamp; switching back to Realm reschedules without toggling seconds.
+do
+    local G = W.G
+    local start, origDate, origServer, origGame = W.now, G.date, G.GetServerTime, G.GetGameTime
+    local localBase = 12 * 3600 + 50 -- 12:00:50 local
+    G.date = function(fmt)
+        local t = localBase + math.floor(W.now - start)
+        if fmt == "%H" then return string.format("%02d", math.floor(t / 3600) % 24) end
+        if fmt == "%M" then return string.format("%02d", math.floor(t / 60) % 60) end
+        if fmt == "%S" then return string.format("%02d", t % 60) end
+        return origDate(fmt)
+    end
+    -- Server time starts at second 00 (60s away from its next minute).
+    G.GetServerTime = function() return 1700000040 + math.floor(W.now - start) end
+    G.GetGameTime = function()
+        local elapsed = math.floor(W.now - start)
+        return 14, 3 + math.floor(elapsed / 60)
+    end
+    assert(S.Set("dataTexts", "clockSource", Suite.DataTextClockSource.LOCAL))
+    W.Advance(0.1)
+    eq(slots[1].text, "Time: 12:00", "local clock initial minute")
+    W.Advance(11)
+    eq(slots[1].text, "Time: 12:01", "local clock stayed on old minute until server boundary")
+    -- Switch back to Realm while local is at :01 and server is at :11 (49s left).
+    assert(S.Set("dataTexts", "clockSource", Suite.DataTextClockSource.REALM))
+    W.Advance(0.1)
+    local realmDue = M.due.clock - W.now
+    assert(realmDue > 45 and realmDue < 52, "switching back to Realm kept the local minute boundary: " .. tostring(realmDue))
+    G.date, G.GetServerTime, G.GetGameTime = origDate, origServer, origGame
+end
+
 -- Friends: the place shows the count, refreshes once per burst of events.
 eq(slots[2].text, "Friends: 5", "online friends")
 assert(Listening("FRIENDLIST_UPDATE") and Listening("BN_FRIEND_INFO_CHANGED"), "friends need their events")

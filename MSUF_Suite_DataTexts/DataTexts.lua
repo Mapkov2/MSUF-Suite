@@ -24,7 +24,7 @@ local FPS, TELEMETRY, LATENCY_KEYS = Standard.FPS, Standard.TELEMETRY, Standard.
 local NO_VALUE = P.NO_VALUE
 local floor = math.floor
 local Finite = S.Finite
-local VISIBILITY, LAYOUT, DOCK = NS.DataTextVisibility, NS.DataTextLayout, NS.DataTextDock
+local VISIBILITY, LAYOUT, DOCK, CLOCK = NS.DataTextVisibility, NS.DataTextLayout, NS.DataTextDock, NS.DataTextClockSource
 -- Rebind alternates between two active-source sets and reuses its event set.
 local activeSetA, activeSetB, wantedEvents = {}, {}, {}
 local targets, targetPool = {}, {}
@@ -148,6 +148,10 @@ function M:UpdateSource(key, force, refresh)
 end
 
 local function NextClock()
+    if M.config.clockSource == CLOCK.LOCAL then
+        local second = tonumber(date("%S"))
+        return Finite(second) and 60 - floor(second) % 60 or 60
+    end
     local stamp = S.ReadInfoSource("clockStamp")
     return Finite(stamp) and 60 - floor(stamp) % 60 or 60
 end
@@ -638,14 +642,14 @@ function M:Refresh(resample)
     if self.config.trackAltGold then GoldLedger.Capture() end
     RefreshLayout(self)
     self:UpdateVisibility(resample)
-    -- A clock that now shows (or no longer shows) seconds samples again at
-    -- once, not at its old deadline.
-    local seconds = self.config.clockSeconds == true
-    if self.clockSeconds ~= nil and self.clockSeconds ~= seconds then
+    -- A clock whose seconds or time source changed reschedules at once,
+    -- not at the old source's minute boundary.
+    local seconds, source = self.config.clockSeconds == true, self.config.clockSource
+    if self.clockSeconds ~= nil and (self.clockSeconds ~= seconds or self.clockSource ~= source) then
         self.due.clock = nil
         self:Schedule()
     end
-    self.clockSeconds = seconds
+    self.clockSeconds, self.clockSource = seconds, source
     -- Every source can change while its secure overlay still holds the pointer.
     if not Extra.PrepareHearths() then Actions.Refresh() end
     P.DataTextCombatMenu.Sync(self)
@@ -722,7 +726,7 @@ function M:Enable()
             self:Rebind()
             PrimeCombatBars(self, true)
             P.DataTextCombatMenu.Sync(self)
-            self.clockSeconds = self.config.clockSeconds == true
+            self.clockSeconds, self.clockSource = self.config.clockSeconds == true, self.config.clockSource
         else
             self.refreshAfterCombat = true
         end
