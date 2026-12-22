@@ -825,6 +825,20 @@ do
     Click(panel.sharedBack)
     Check(P.EditorRegistry.Scope(mod) == "bar1" and not panel.sharedBack:IsShown() and panel.offset == 64, "return lost bar")
     panel.clip:SetHeight(height)
+    local key = "bar1Visibility"
+    local saved, baseline = P.Get("actionbars", key), mod.rows.LookValue(key)
+    local other = baseline == 1 and 2 or 1
+    P.Set("actionbars", key, other)
+    list.Layout(panel)
+    local row = byHome.shown
+    local help = row.changedKeys and panel.model.ChangeHelp(row.changedKeys)
+    Check(row.hasDot and help and help:find(mod.rows.Format(key, baseline) .. " → " .. mod.rows.Format(key, other), 1, true),
+        "visibility change lost its marker or comparison")
+    P.Set("actionbars", key, baseline)
+    list.Layout(panel)
+    for _, changed in ipairs(row.changedKeys or {}) do Check(changed ~= key, "reset visibility still marked") end
+    P.Set("actionbars", key, saved)
+    list.Layout(panel)
 end
 -- Maximize builds a second copy of the page, Restore shows the first again: a tab picked in the maximized copy is
 -- the tab of the restored one too, so its looks give way to its settings (else a search there shows no inspector).

@@ -50,16 +50,29 @@ local function ResetGuard(mod, keys)
     end
 end
 
-local function ResetLine(mod, key, label)
+local function ResetLine(mod, key, label, comparison)
     local value, default, rule = ResetValues(mod, key)
     if P.Suite.IsSecret(value) or P.Suite.IsSecret(default) or default == nil then return label end
     local from, to
     if rule then from, to = P.EditorSettingRows.FormatValue(rule, value), P.EditorSettingRows.FormatValue(rule, default)
     else from, to = mod.rows.Format(key, value), mod.rows.Format(key, default) end
     if from and to and from ~= to and #from + #to <= 36 and not (from .. to):find("|", 1, true) then
+        if comparison then return label .. "   " .. to .. " → " .. from end
         return label .. "   " .. from .. " > " .. to
     end
     return label
+end
+
+-- Show the same pair as Reset, in the order baseline → current.
+function TopBar.ChangeHelp(mod, keys)
+    local lines = {}
+    for i = 1, math.min(3, #keys) do
+        local key = keys[i]
+        local name = P.EditorInspector.SettingLabel(mod, key) or Tr("Default")
+        lines[i] = ResetLine(mod, key, name, true)
+    end
+    if #keys > 3 then lines[4] = Tr("and %d more"):format(#keys - 3) end
+    return table.concat(lines, "\n")
 end
 
 function TopBar.ResetQuestion(mod, part, kind, keys, ui, settingLabel)

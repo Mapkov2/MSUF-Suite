@@ -231,11 +231,15 @@ local function Row(panel, def)
     BindRowHover(panel, row, def)
     List.ReleaseKeys(panel, row)
     List.BindDrag(panel, row, def)
-    if M.AddTooltip and (row.detail or not def.quiet) then
+    if M.AddTooltip and (model.ChangeHelp or row.detail or not def.quiet) then
         M.AddTooltip(row, function() return Tr(row.label) end, function(self)
             if self.lock and self.lock:IsShown() then return self.reason or Tr("This part cannot be switched off.") end
             local help = RightClickDiffers(panel, def) and Tr(texts.rowHelp) or nil
             if self.detail then help = help and self.detail .. "\n" .. help or self.detail end
+            if self.changedKeys then
+                local changes = model.ChangeHelp(self.changedKeys)
+                help = help and changes .. "\n\n" .. help or changes
+            end
             local drag = List.DragHelp(panel, def)
             if drag then help = help and (help .. "\n" .. drag) or drag end
             local hint = model.SelectionHelp and model.SelectionHelp(ui, def)
@@ -353,6 +357,19 @@ local function StatusText(panel, row, presenceKey, active)
     return ""
 end
 
+local function MarkChanges(row, keys)
+    row.changedKeys = keys
+    if (keys ~= nil) == (row.hasDot == true) then return end
+    if not row.dot then
+        row.dot = row:CreateTexture(nil, "OVERLAY")
+        row.dot:SetSize(6, 6)
+        row.dot:SetColorTexture(1, 0.79, 0.23, 1)
+    end
+    row.hasDot = keys ~= nil
+    row.dot:SetShown(row.hasDot)
+    row.labelInset = row.labelInset + (row.hasDot and 11 or -11)
+end
+
 -- A row is on only while the element shows (model.On). Returns whether it is on.
 local function RowState(panel, row)
     local ui, model = panel.ui, panel.model
@@ -374,6 +391,7 @@ local function RowState(panel, row)
         row.status:SetTextColor(color[1], color[2], color[3], 1)
         row.shared = shared
     end
+    if model.Changes then MarkChanges(row, panel.changes and panel.changes[def.home or def.part]) end
     if row._lastStatusText ~= nextStatus then row._lastStatusText = nextStatus P.SetTranslatedText(row.status, nextStatus) end
     local marked = model.IsMarked and model.IsMarked(ui, def)
     List.PaintSelection(panel, row, model.Current(ui) == def or marked, active)
@@ -472,6 +490,10 @@ local function PlaceValue(row, width)
     status:ClearAllPoints()
     label:SetJustifyV("TOP") status:SetJustifyV("TOP")
     label:SetPoint("TOPLEFT", row, "TOPLEFT", row.labelLeft, (row.sub or stacked) and -3 - pad or (nameHeight - height) / 2)
+    if row.hasDot then
+        row.dot:ClearAllPoints()
+        row.dot:SetPoint("LEFT", label, "LEFT", math.ceil(math.min(nameWidth, nameSpace)) + 5, 0)
+    end
     if row.sub then row.sub:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, 0) end
     local valueY = stacked and -3 - nameHeight - subHeight or row.sub and -3 - pad or (valueHeight - height) / 2
     status:SetPoint("TOPRIGHT", row, "TOPRIGHT", -8 - controlWidth, valueY)
@@ -691,6 +713,7 @@ function List.Layout(panel)
     local off, onCount = panel.offRows, 0
     for index = #off, 1, -1 do off[index] = nil end
     List.FollowSelection(panel)
+    panel.changes = not panel.query and panel.model.Changes and panel.model.Changes() or nil
     if panel.model.BackLink then panel.model.BackLink(panel) end
     if panel.query then
         -- The results show the list's own rows (by def.key): the queued ones build first.

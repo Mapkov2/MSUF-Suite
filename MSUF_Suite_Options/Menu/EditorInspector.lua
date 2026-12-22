@@ -313,6 +313,7 @@ function SettingLabel(mod, key)
     local host = labels and labels[key]
     return host and Tr(host) or nil
 end
+EditorInspector.SettingLabel = SettingLabel
 
 -- A part whose switch is off and cannot be turned on: the switch it waits for ("Turn on <setting> ›", a link to it)
 local function LockedReason(mod, model, ui, def, locked, label)
