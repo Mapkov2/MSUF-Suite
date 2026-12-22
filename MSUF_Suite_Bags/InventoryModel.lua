@@ -662,7 +662,10 @@ end
 local function KeepPositions(model, config, context, merged, query)
     local hold = config.holdGrid and not config.listView and not (query or context and (context.searching or context.physicalSlots))
     model.keepPositions = hold
-    if not hold then model.hold = nil return end
+    if not hold then
+        model.hold = nil
+        return
+    end
     local mode, selected, order, empty = config.inventoryView, context and context.selected, config.sortMode, config.hideEmptySlots
     if model.holdMode ~= mode or model.holdSelection ~= selected or model.holdSort ~= order
         or model.holdEmpty ~= empty or model.holdMerged ~= merged then model.hold = nil end
