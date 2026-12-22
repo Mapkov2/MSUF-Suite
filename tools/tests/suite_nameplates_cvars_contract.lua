@@ -532,4 +532,28 @@ for key in pairs(NEW) do
     end
 end
 
+-- The health text and the rarity icon share one array CVar. After a reload it still holds the Suite's flags while the
+-- module starts new: Keep means the flag under them, for either control.
+do
+    local before = module
+    local function Reloaded(native, chosen, kept)
+        Reset()
+        live.nameplateInfoDisplay = string.char(1, 64 + native)
+        for _ = 1, 2 do
+            module = { context = S.NewContext("nameplates") }
+            Apply(chosen)
+        end
+        if kept.offline then module = { context = S.NewContext("nameplates") } end
+        Apply(kept)
+        return live.nameplateInfoDisplay:byte(2) - 64
+    end
+    assert(Reloaded(4, { enemyTextMode = 4, enemyRarityIcon = 3 }, { enemyTextMode = 4, enemyRarityIcon = 1 }) == 7,
+        "Keep after a reload left Blizzard's rarity icon hidden")
+    assert(Reloaded(0, { enemyTextMode = 4, enemyRarityIcon = 2 }, { enemyTextMode = 4, enemyRarityIcon = 1 }) == 3,
+        "Keep after a reload left Blizzard's rarity icon shown")
+    assert(Reloaded(2, { enemyTextMode = 4, enemyRarityIcon = 3 }, { enemyTextMode = 1, enemyRarityIcon = 3, offline = true }) == 2,
+        "a profile that keeps Blizzard's health text got the text of the profile before it")
+    module = before
+end
+
 print("Suite nameplates: distance, fade, stacking and unit visibility CVars, Keep, release, combined minions and missing CVars passed")

@@ -122,7 +122,9 @@ local function InfoDisplay(module, c)
     local rarityMode = c.enemy and Skinned.hostile and c.enemyRarityIcon or KEEP
     if textMode == KEEP and (rarityMode == KEEP or module.infoTextApplied) then Restore("nameplateInfoDisplay") end
     if textMode ~= KEEP or rarityMode ~= KEEP then
-        local flags = Style.CVarFlags(C_CVar.GetCVar("nameplateInfoDisplay"))
+        local current = C_CVar.GetCVar("nameplateInfoDisplay")
+        -- After a reload the CVar still holds the Suite's own flags: Keep reads the ones under them.
+        local flags = Style.CVarFlags(S.CVarBaseline("nameplates", "nameplateInfoDisplay", current)) or Style.CVarFlags(current)
         if flags ~= nil then
             local textBits = textMode == KEEP and flags % 4 or (textMode - 1) % 4
             local currentRarity = flags % 8 - flags % 4
