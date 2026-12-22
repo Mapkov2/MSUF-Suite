@@ -112,7 +112,10 @@ local function SidebarClick(button, mouseButton)
             S.Print(P.NS.RestrictedNotice())
             return
         end
-        if definition.option == "sidebarGear" then return S.TogglePanel("character") end
+        if definition.option == "sidebarGear" then
+            if S.GamepadUI() then return AttachDelegate(button) end
+            return S.TogglePanel("character")
+        end
         if S.TogglePortalFlyout and S.TogglePortalFlyout(button) then return end
         return S.Open("dungeonPortals")
     end
@@ -300,8 +303,9 @@ end
 
 function AttachDelegate(button)
     local definition = button.entry.definition
-    if not definition.panel or P.NS.InCombat() then return end
-    local native = Native(definition)
+    local gear = definition.option == "sidebarGear" and S.GamepadUI()
+    if not (definition.panel or gear) or P.NS.InCombat() then return end
+    local native = gear and S.PanelButton("character") or Native(definition)
     if not native then return end
     local frame = PanelDelegate()
     frame.owner = button
@@ -430,7 +434,8 @@ local function GearShown(button)
     PaintDurability(M)
 end
 
-local function GearHidden()
+local function GearHidden(button)
+    if delegate and delegate.owner == button then ReleaseDelegate() end
     M.durabilityLabel = nil
     M.context:RemoveEvent("UPDATE_INVENTORY_DURABILITY")
     M.context:RemoveEvent("PLAYER_EQUIPMENT_CHANGED")

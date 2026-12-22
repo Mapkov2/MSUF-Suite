@@ -991,7 +991,48 @@ assert(not ChatFrameMenuButton:IsMenuOpen() and ChatFrameMenuButton.menuOpens ==
 -- would run MenuProxy.OnShow's focus code tainted: the icon opens nothing.
 InputUtil = { IsGamepadUIEnabled = function() return true end }
 HardwareClick(menuIcon, "LeftButton")
-InputUtil = nil
+-- Gamepad UI hides the micro menu, but its character button still accepts secure clicks.
+do
+    MSUFSuite = { Suite = S, Safety = NS.Safety, IsCombatLocked = NS.IsCombatLocked }
+    dofile(root .. "/MSUF_Suite_Modules/MicroMenu.lua")
+    MSUFSuite = nil
+    CharacterMicroButton = Frame("CharacterMicroButton")
+    function CharacterMicroButton:IsVisible() return false end
+    function CharacterMicroButton:IsEnabled() return not self.disabled end
+    CharacterMicroButton:SetScript("OnClick", PanelOnClick)
+    S.ReadInfoSource = function() return .75 end
+    module.config.sidebarGear = true
+    module:Refresh()
+    local gear, cover = sidebar.buttons[7].button, module.panelDelegate
+    assert(gear.shown)
+    gear.scripts.OnEnter(gear)
+    assert(cover.shown and cover.owner == gear and cover:GetAttribute("clickbutton") == CharacterMicroButton,
+        "Durability did not offer a secure character click under the Gamepad UI")
+    SecureClick(cover, "LeftButton")
+    assert(CharacterMicroButton.clicks == 1 and panelOpens[#panelOpens].secure)
+    cover.scripts.OnLeave(cover)
+    gear:Click("LeftButton")
+    assert(cover.shown and cover.owner == gear and CharacterMicroButton.clicks == 1)
+    gear.scripts.OnHide(gear)
+    assert(not cover.shown and not cover.owner, "a hidden Durability icon kept its secure click target")
+    CharacterMicroButton.disabled = true
+    gear.scripts.OnEnter(gear)
+    assert(not cover.shown, "Durability targeted a disabled character button")
+    CharacterMicroButton.disabled = false
+    inCombat = true
+    gear.scripts.OnEnter(gear)
+    gear:Click("LeftButton")
+    assert(not cover.shown and CharacterMicroButton.clicks == 1 and printed[#printed] == NS.RestrictedNotice())
+    inCombat, InputUtil = false, nil
+    local toggled, toggle = nil, S.TogglePanel
+    S.TogglePanel = function(panel) toggled = panel end
+    gear.scripts.OnEnter(gear)
+    gear:Click("LeftButton")
+    assert(not cover.shown and toggled == "character", "Durability lost its mouse opener")
+    gear.scripts.OnLeave(gear)
+    S.TogglePanel, S.ReadInfoSource, module.config.sidebarGear = toggle, nil, false
+    module:Refresh()
+end
 assert(not ChatFrameMenuButton:IsMenuOpen() and ChatFrameMenuButton.menuOpens == 1,
     "the chat menu icon opened Blizzard's menu from the Suite's call under the Gamepad UI")
 -- Hovering a sidebar button lights its glyph in the accent color and names it.
