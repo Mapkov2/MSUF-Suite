@@ -37,8 +37,14 @@ local function Preset(button)
     SetAmount(button.half and math.floor(Splitter.stack / 2) or button.amount)
 end
 
+-- A bank button stays when another stack enters its slot: the panel closes instead of splitting that one.
 local function Source()
-    return Splitter.owner and P.SplitInventory.Source(Splitter.owner)
+    local source = Splitter.owner and P.SplitInventory.Source(Splitter.owner)
+    if source and Splitter.link and P.SplitInventory.Read(source) ~= Splitter.link then
+        Close()
+        return nil
+    end
+    return source
 end
 
 -- Like Blizzard's Okay: the chosen amount goes onto the cursor. Placing it on
@@ -62,6 +68,7 @@ local function Explain(reason)
 end
 
 local function Auto()
+    if not Source() then return end
     local started, reason = P.AutoSplit.Start(Splitter.owner, Splitter.amount)
     if not started then Explain(reason) end
 end
@@ -133,7 +140,7 @@ end
 
 local function Show(owner, stack, attached)
     if not Splitter.frame then Create() end
-    Splitter.owner, Splitter.stack, Splitter.attached = owner, math.max(1, stack), attached
+    Splitter.owner, Splitter.stack, Splitter.attached, Splitter.link = owner, math.max(1, stack), attached, nil
     local frame = Splitter.frame
     frame:ClearAllPoints()
     if attached then
@@ -181,6 +188,7 @@ end
 function Splitter.OpenFor(owner, stack)
     if not M.active or NS.IsCombatLocked() or not S.Finite(stack) or stack < 2 then return false end
     Show(owner, stack, false)
+    Splitter.link = P.SplitInventory.Read(Source())
     SetAmount(1)
     return true
 end

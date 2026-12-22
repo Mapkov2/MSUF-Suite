@@ -162,6 +162,33 @@ do
     assert(not tab.shown and #tab.points == 0, "a closed bank kept the tab overlay")
 end
 
+---------------------------------------------------------------- a replaced stack
+-- The slot keeps its button while another stack enters it: the open panel
+-- must not split that one.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    for _, action in ipairs({ "take", "auto" }) do
+        local W = Bank({ client = client, config = { bankView = 2, bankHideEmptySlots = false, sortMode = 1 } })
+        W.Define(11, { name = "Tonic", class = 0, maxStack = 20 })
+        W.Put(6, 2, 11, 3)
+        W.Fire("BAG_UPDATE", 6)
+        W.Settle()
+        local panel, first = W.P.StackSplitter, Button(W, 6, 1)
+        W.ShiftClick(first)
+        assert(panel.frame:IsVisible() and panel.stack == 4, "the split panel did not open")
+        for _, slot in ipairs({ 2, 1, 2 }) do
+            Click(W, Button(W, 6, slot))
+            W.Settle()
+        end
+        assert(not W.cursor and first.record.itemID == 11 and panel.frame:IsVisible(), "the stacks did not change places")
+        Click(W, panel[action])
+        W.Settle()
+        assert(#W.calls.splits == 0 and not W.cursor and W.Item(6, 1).count == 3,
+            client .. ": the split panel split the stack that replaced its own (" .. action .. ")")
+        assert(not panel.frame:IsShown(), "the split panel of a replaced stack stayed open")
+        assert(#W.taint == 0, "closing the split panel tainted: " .. table.concat(W.taint, ", "))
+    end
+end
+
 ---------------------------------------------------------------- incremental bank reads
 do
     local W = Bank({ config = { bankView = 4 } })
@@ -188,4 +215,4 @@ do
     assert(named, "a renamed bank tab kept its old name in the sidebar")
 end
 
-print("bank view client model: mode switch, item actions, refunds, splits, incremental reads and tab names passed")
+print("bank view client model: mode switch, item actions, refunds, splits, replaced stacks, incremental reads and tab names passed")
