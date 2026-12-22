@@ -427,6 +427,20 @@ local object = broker:NewDataObject("TrueshotLodge", { OnClick = function()
 end })
 object.OnClick() Flush()
 Check(paints[launched] == "shell", "late LibDataBroker launcher missed its window")
+do
+    -- The minimap button exists before its skin is switched on.
+    assert(NS.AddonSkins.SetOption("lootTriage", false)) Flush()
+    local opened
+    local launcher = broker:NewDataObject("LootTriage", { OnClick = function()
+        opened = Frame("Frame", UIParent, "@Interface/AddOns/LootTriage/SettingsWindow.lua:27")
+    end })
+    NS.AddonSkins.InstallTriggers()
+    launcher.OnClick() Flush()
+    Check(not paints[opened], "a switched-off addon was skinned from its minimap button")
+    assert(NS.AddonSkins.SetOption("lootTriage", true)) Flush()
+    launcher.OnClick() Flush()
+    Check(paints[opened] == "shell", "switching a skin on missed the addon's existing minimap button")
+end
 -- DoesItDie builds its Advanced action rows once and lazily constructs the
 -- named tick viewer from a private View callback, outside all addon launchers.
 local viewButton

@@ -189,6 +189,7 @@ end
 function Skins.InstallTriggers(id)
     if id then
         InstallEntry(Skins.byID[id])
+        InstallBroker()
         if id == "restedXP" then Skins.ObserveRestedXP() end
         if id == "addonProfiler" then ObserveProfiler() end
         return
