@@ -134,7 +134,14 @@ local function Positions()
     local state = S.ModuleState("minimap")
     if not state then return nil end
     if type(state.detachedButtons) ~= "table" then state.detachedButtons = {} end
-    return state.detachedButtons
+    local positions = state.detachedButtons
+    -- A button with a damaged entry counts as collected.
+    for name, position in pairs(positions) do
+        if type(position) ~= "table" or not S.Finite(position.x or 0) or not S.Finite(position.y or 0) then
+            positions[name] = nil
+        end
+    end
+    return positions
 end
 
 -- A detached button keeps the minimap's roleset (UI modes hide it with the

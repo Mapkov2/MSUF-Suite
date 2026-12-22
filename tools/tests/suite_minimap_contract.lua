@@ -1008,6 +1008,29 @@ do
     At("B", 85, 10); At("D", 35, 0); At("E", 140, 0)
 end
 
+
+-- Detached addon buttons: a damaged saved entry costs its own place, never the map.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local reports, icons, positions = {}, {}, { LibDBIcon10_A = 42, LibDBIcon10_B = { x = "left" },
+        LibDBIcon10_C = { x = 0, y = math.huge }, LibDBIcon10_D = { x = 10, y = 20 }, LibDBIcon10_E = { y = 60 } }
+    local W = H.New(root, client, { dispatchErrors = reports })
+    W.editModeReady = true
+    for name in pairs(positions) do icons[name:sub(-1)] = W.Button(name, W.map, 32, 32) end
+    W.Suite.DB.suite.moduleState = { minimap = { detachedButtons = positions } }
+    H.Enable(W, { captured = true })
+    W.Step()
+    check(#reports == 0 and W.M.active, "a damaged button position stopped the minimap: " .. tostring(reports[1]))
+    for id, place in pairs({ A = false, B = false, C = false, D = { 10, 20 }, E = { 0, 60 } }) do
+        local holder = icons[id]:GetParent()
+        if place then
+            check(holder ~= W.MM.panel and select(4, Anchor(holder)) == place[1] and select(5, Anchor(holder)) == place[2],
+                "a valid button position was lost: " .. id)
+        else
+            check(holder == W.MM.panel and positions["LibDBIcon10_" .. id] == nil, "a damaged position was kept: " .. id)
+        end
+    end
+end
+
 -- MBB collects and locks addon buttons itself. Its presence must not disable
 -- the map, and loading it after the Suite must release our drawer ownership.
 do
