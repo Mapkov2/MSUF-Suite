@@ -75,6 +75,23 @@ function C.ShapeStrip(holder, owner, strip, panel, geometry)
     if box then holder.stripMask = NS.Skin.MaskOwnedWindow(box, holder.stripMask, geometry, strip) end
 end
 
+-- The chosen border texture on four painted edges, in their colour. It sits on the vertices, where it would multiply
+-- the next plain colour, so the first paint without a texture takes it off.
+function C.TextureEdges(edges, key, hex, alpha)
+    if key and key ~= "" then
+        local path = S.ResolveTexture(key) or key
+        local r, g, b = S.RGB(hex)
+        for i = 1, 4 do
+            edges[i]:SetTexture(path)
+            edges[i]:SetVertexColor(r, g, b, alpha / 100)
+        end
+        edges.textured = true
+    elseif edges.textured then
+        for i = 1, 4 do edges[i]:SetVertexColor(1, 1, 1, 1) end
+        edges.textured = nil
+    end
+end
+
 -- A tab's own background and edges (Individual tab backgrounds), in the control shape while one is set.
 function C.PaintTabFill(visual, c, selected)
     local panels = c.tabIndividualPanels and c.tabPanel and c.panelAlpha > 0
@@ -88,12 +105,8 @@ function C.PaintTabFill(visual, c, selected)
     local size = panels and (c.tabBorderSize or 0) or 0
     for i, edge in ipairs(visual.tabEdges) do
         C.ApplyEdge(edge, visual.tabFill, i, geometry and 0 or size, 0, 0, border, c.borderAlpha)
-        if textured then
-            edge:SetTexture(S.ResolveTexture(c.borderTexture) or c.borderTexture)
-            local r, g, b = S.RGB(selected and c.tabActiveBorder or c.tabInactiveBorder)
-            edge:SetVertexColor(r, g, b, c.borderAlpha / 100)
-        end
     end
+    if textured or visual.tabEdges.textured then C.TextureEdges(visual.tabEdges, c.borderTexture, border, c.borderAlpha) end
     local r, g, b = S.RGB(border)
     C.ShapeOutline(visual.tabEdges, visual.tabFill, geometry, size > 0 and c.borderAlpha > 0, r, g, b, c.borderAlpha / 100)
 end
