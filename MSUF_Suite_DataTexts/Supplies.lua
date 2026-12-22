@@ -84,8 +84,11 @@ local function Read()
         end
     end
     if active then
-        if next(requested) then events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-        else events:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
+        if next(requested) then
+            events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+        else
+            events:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+        end
     end
     for i = #rows, used + 1, -1 do rows[i] = nil end
     value = used > 0 and table.concat(pieces, " / ") or P.NO_VALUE
