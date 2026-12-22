@@ -319,6 +319,13 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
     if Suite.InCombat() then return false, "Finish combat before restoring settings" end
     snapshot = Canonical(snapshot)
     if not snapshot then return false, "Invalid skin restore point" end
+    if historyReason == nil and snapshot.activeProfile ~= Suite.Database.GetActiveProfileName() then
+        -- MSUF offers a point only in the profile it saved it in, but the Suite can still have been on another one then, or the
+        -- profile got a new name. One MSUF took just now names the Suite's profile, also while MSUF is on another one: it stays there.
+        local name = Suite.HostBridge.ActiveFrameProfileName()
+        if not Suite.Database.HasProfile(name) then name = Suite.Database.GetActiveProfileName() end
+        snapshot.activeProfile, snapshot.skinProfileName = name, name
+    end
     if snapshot.activeProfile ~= nil and not Suite.Database.IsProfileName(snapshot.activeProfile) then return false, "Missing suite profile" end
     if snapshot.suite then
         local clean, why = IO.PrepareTable({ suite = snapshot.suite, nameplateCVars = snapshot.nameplateCVars,
