@@ -25394,6 +25394,14 @@
       "evidence": "MSUF_Suite_Options/Menu/Bridge.lua, DataTextPaletteColors and tools/tests/suite_datatexts_homes_contract.lua",
       "reason": "Picking a color activates custom colors and preserves the palette. Per-bar colors require an independent style.",
       "date": "2026-12-20"
+    },
+    {
+      "category": "rule_traits",
+      "item": "[\"*:damageMeter.spellTooltips\",\"enableKey\",\"hoverTooltip\"]",
+      "basis": "dead",
+      "evidence": "MSUF_Suite_DamageMeter/Breakdown.lua and tools/tests/suite_cooldown_text_gates_contract.lua",
+      "reason": "The breakdown reads spellTooltips independently. The unrelated hoverTooltip switch controls target damage. Both settings and saved values remain available.",
+      "date": "2026-12-22"
     }
   ]
 }
