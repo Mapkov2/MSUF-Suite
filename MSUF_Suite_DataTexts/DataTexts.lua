@@ -228,7 +228,7 @@ local function OnBarHealth(self, _, unit)
     local changed
     for i = 1, #healthBars do
         local bar = healthBars[i]
-        if GateHealth(bar, alpha, enabled) and (bar.hasFPS or not self.paused and bar.hasCompass) then
+        if GateHealth(bar, alpha, enabled) and (bar.hasFPS or not self.paused and (bar.hasCompass or bar.hasCoordinates)) then
             changed = true
         end
     end
@@ -358,7 +358,8 @@ local function BindBar(self, active, bar)
         local key = button.source
         if FPS[key] then
             if fpsVisible and button:IsShown() then BindTarget(active, key, button) end
-        elseif key and not self.paused and (key ~= "compass" or bar.mouseEnabled ~= false) then
+        elseif key and not self.paused
+            and (key ~= "compass" and key ~= "coordinates" or bar.mouseEnabled ~= false) then
             BindTarget(active, key, button)
         end
     end
@@ -527,12 +528,13 @@ local function RefreshBar(index, mapAnchor)
     Appearance.Paint(bar, c[bar.heightKey])
     local style = bar.style
     local font = S.ResolveFont(style.font) or S.GlobalFontPath()
-    bar.hasCompass, bar.hasFPS, bar.fpsLayoutDirty = nil, nil, nil
+    bar.hasCompass, bar.hasCoordinates, bar.hasFPS, bar.fpsLayoutDirty = nil, nil, nil, nil
     for slot = 1, #bar.slots do
         local button = bar.slots[slot]
         S.ApplyOwnedChildLayer(button, frame, layer, 2, restored)
         RefreshSlot(button, c, index, slot, style, font)
         if button.source == "compass" then bar.hasCompass = true end
+        if button.source == "coordinates" then bar.hasCoordinates = true end
         if FPS[button.source] then bar.hasFPS = true end
     end
     Bars.SetVisibilityCallbacks(bar, not M.paused or bar.hasFPS)

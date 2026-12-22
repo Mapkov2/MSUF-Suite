@@ -276,6 +276,48 @@ do
     Rest(first, 2, false)
 end
 
+-- Full-health injured-only bars stop polling Coordinates until injury reveals them,
+-- while another visible bar with Coordinates continues sampling.
+do
+    local mapReads, px, py = 0, 0.42, 0.58
+    local pos = { GetXY = function() return px, py end }
+    G.C_Map = {
+        GetBestMapForUnit = function() mapReads = mapReads + 1; return 37 end,
+        GetPlayerMapPosition = function() return pos end,
+    }
+    health = 0
+    assert(S.SetMany("dataTexts", {
+        bar1Slot1 = W.Suite.DataTextSourceIndex.coordinates, bar2Enabled = false,
+    }))
+    mapReads = 0
+    for _ = 1, 20 do W.Advance(0.51) end
+    assert(mapReads == 0 and not M.due.coordinates,
+        "a health-hidden Coordinates place polled the map " .. mapReads .. " times")
+    px, py, health = 0.61, 0.24, 1
+    W.Event("UNIT_HEALTH", "player")
+    assert(mapReads == 1 and M.due.coordinates and first.slots[1].text == "Coords: 61.0, 24.0",
+        "health reveal did not sample Coordinates immediately: " .. tostring(mapReads) .. " / " .. tostring(first.slots[1].text))
+    health = 0
+    W.Event("UNIT_HEALTH", "player")
+    local afterHeal = mapReads
+    for _ = 1, 20 do W.Advance(0.51) end
+    assert(mapReads == afterHeal and not M.due.coordinates,
+        "healing to full did not stop Coordinates polling")
+    assert(S.SetMany("dataTexts", {
+        bar2Enabled = true, bar2LoadCondHideInCombat = false,
+        bar2Slot1 = W.Suite.DataTextSourceIndex.coordinates,
+    }))
+    local withVisible = mapReads
+    W.Advance(0.51)
+    assert(mapReads > withVisible and M.due.coordinates,
+        "a visible second bar stopped polling Coordinates while bar 1 was hidden")
+    assert(S.SetMany("dataTexts", {
+        bar1Slot1 = W.Suite.DataTextSourceIndex.gold, bar2Enabled = false,
+        bar2Slot1 = W.Suite.DataTextSourceIndex.none,
+    }))
+    assert(not first.hasCoordinates, "bar.hasCoordinates stayed set after changing slot")
+end
+
 -- Combat startup before lockdown must also keep the player health gate active.
 assert(S.Set("dataTexts", "enabled", false))
 health = 0
