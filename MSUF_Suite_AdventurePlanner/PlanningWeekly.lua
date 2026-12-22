@@ -337,7 +337,7 @@ function Weekly.Detail(entry, fresh)
 end
 
 function Weekly.Request()
-    if not Plan.CanEdit() then return end
+    if not Plan.CanEdit() or not Plan.owner.config.weekly then return end
     Weekly.lockoutsReady = nil
     RequestRaidInfo()
     if not NS.Client.isForever then

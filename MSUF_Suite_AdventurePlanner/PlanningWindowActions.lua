@@ -184,8 +184,9 @@ end
 function W.Actions(tab)
     if tab == "loot" then return LootActions() end
     if tab == "characters" then
-        return { W.Action("Refresh current character", function() Plan.Weekly.Request() Plan.Weekly.Capture() end, false, "primary"),
-            W.Action("Forget character", function(_, row) W.Remove("characters", row) end, true, "danger") }
+        local refresh = W.Action("Refresh current character", function() Plan.Weekly.Request() Plan.Weekly.Capture() end, false, "primary")
+        refresh.enabled = function(owner) return Plan.CanEdit() and owner.config.weekly == true end
+        return { refresh, W.Action("Forget character", function(_, row) W.Remove("characters", row) end, true, "danger") }
     end
     if tab == "preparation" then
         local settings = W.Action("Open settings", function(_, row) S.Open(row.module) end, true)

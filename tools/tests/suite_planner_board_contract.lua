@@ -908,6 +908,15 @@ do
     account.characters = savedChars
     Plan.Changed()
 end
+-- Refresh current character disables when weekly tracking is off and re-enables with it.
+do
+    owner.config.weekly = false
+    Plan.Window.Open("characters")
+    Equal(window.actions[1].enabled, false, "Refresh current character must disable when weekly tracking is off")
+    owner.config.weekly = true
+    window:Refresh()
+    Equal(window.actions[1].enabled, true, "Refresh current character re-enables when weekly tracking is on")
+end
 -- Final clean overview for an optional offline preview export.
 Plan.Window.Open("characters")
 if arg[3] and arg[3] ~= "-" then

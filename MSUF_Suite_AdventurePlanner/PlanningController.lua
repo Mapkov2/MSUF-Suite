@@ -43,7 +43,7 @@ local function Queue(self, event, unit)
         self.contextDirty = true
     end
     -- A finished key changes season bests; Blizzard sends them after a request.
-    if event == "CHALLENGE_MODE_COMPLETED" and not NS.Client.isForever then C_MythicPlus.RequestMapInfo() end
+    if event == "CHALLENGE_MODE_COMPLETED" and self.config.weekly and not NS.Client.isForever then C_MythicPlus.RequestMapInfo() end
     -- The server's lockout and map data is asked for on entering the world and
     -- once when the planner starts; a pull changes none of it, and a request
     -- would turn every known lockout into a question mark until the reply.

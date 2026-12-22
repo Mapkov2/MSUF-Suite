@@ -173,9 +173,19 @@ local function WeeklyDisabled()
     st.Event("PLAYER_REGEN_ENABLED")
     st.Flush()
     Equal(st.requests, 0, "disabled weekly tracking never requests lockouts")
+    Equal(st.mapRequests or 0, 0, "disabled weekly tracking never requests Mythic+ maps")
+    Plan.Weekly.Request()
+    st.Event("CHALLENGE_MODE_COMPLETED")
+    st.Flush()
+    Equal(st.requests, 0, "manual refresh and challenge completion cannot request lockouts while weekly is off")
+    Equal(st.mapRequests or 0, 0, "manual refresh and challenge completion cannot request maps while weekly is off")
     local account = NS.RootDB.suitePlanning
     Equal(account == nil or account.characters == nil or next(account.characters) == nil, true,
         "disabled weekly tracking creates no character snapshots")
+    owner.config.weekly = true
+    Plan.Weekly.Request()
+    Equal(st.requests, 1, "re-enabling weekly restores raid lockout requests")
+    Equal(st.mapRequests, 1, "re-enabling weekly restores Mythic+ map requests")
 end
 CombatLifecycle(false)
 CombatLifecycle(true)
