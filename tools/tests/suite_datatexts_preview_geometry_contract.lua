@@ -13,6 +13,15 @@ local PAGE, ID = "suite_dataTexts", "dataTexts"
 local mod = assert(P.EditorRegistry.Modules()[ID], "DataTexts has no editor module")
 local config = P.S.Config(ID)
 config.barIds = "1,2"
+-- The text must stand on its own with source names and icons disabled.
+local sampleStyle = P.Suite.DataTextEffectiveStyle(config, 1)
+sampleStyle.showLabels, sampleStyle.sourceIcons = false, false
+for _, source in ipairs(P.Suite.DataTextSourceKeys) do
+    if source and source ~= "compass" then
+        local text = P.DataTextsPreviewData.Text(source, sampleStyle, config, "bar1Slot1")
+        assert(text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("%S"), "empty sample for " .. source)
+    end
+end
 assert(M.SelectPage(PAGE))
 mw:RunTimers(1000)
 local ui = assert(M.cache[PAGE] and mod.nav.ui, "the DataTexts editor did not attach")

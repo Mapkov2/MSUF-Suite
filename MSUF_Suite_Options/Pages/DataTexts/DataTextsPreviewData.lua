@@ -18,6 +18,8 @@ local SAMPLES = {
     specialization = { "Specialization", "Specialization" }, audio = { "Volume", "75%" },
     hearth = { "Hearthstone", "Ready" }, progress = { "XP", "64%" },
     portals = { "Dungeon portals", "Open" },
+    mail = { "Mail", "New mail" }, timePlayed = { "Time played", "12:45:30" },
+    equipmentSet = { "Equipment set", "Default" }, talentLoadout = { "Talent loadout", "Default" },
     specLoot = { "Specialization / loot", "Specialization" }, travel = { "Travel cooldowns", "Ready" },
     friends = { "Friends", "6" }, guild = { "Guild", "14" }, secondaryStat = { "Crit", "28.5%" },
     mythicRating = { "Mythic+ rating", "2850" }, keystone = { "Keystone", "+12" },
@@ -26,7 +28,7 @@ local SAMPLES = {
 local STAT_SAMPLES = { { "Crit", "28.5%" }, { "Haste", "21.3%" }, { "Mastery", "34.2%" }, { "Vers", "6.8%" },
     { "Leech", "3.1%" } }
 local WORD_VALUES = { location = "Location", specialization = "Specialization", hearth = "Ready",
-    portals = "Open" }
+    portals = "Open", mail = "New mail", equipmentSet = "Default", talentLoadout = "Default" }
 
 -- The Time place at 20:45:30 in the chosen format (Standard.lua): the
 -- client's 12-hour format (TIME_TWELVEHOURPM) puts the PM word where the
