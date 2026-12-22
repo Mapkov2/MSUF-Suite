@@ -542,10 +542,18 @@ local function RefreshBar(index, mapAnchor)
     Visibility.Cache(c, bar)
 end
 
+-- The places of one kind on hidden bars share one read per pass.
+local function PrimeKind(self, kind)
+    if invalidated[kind] == invalidationMark then return end
+    invalidated[kind] = invalidationMark
+    Extra.Prime(self, kind)
+end
+
 -- Drivers can show a bar after sampling pauses. On combat reload, prime
 -- every enabled bar, including ones whose target or other conditions change.
 local function PrimeCombatBars(self, initialSnapshot)
     local c = self.config
+    invalidationMark = invalidationMark + 1
     for _, bar in pairs(self.bars) do
         local prefix = bar.prefix .. "LoadCond"
         if c[bar.enabledKey] and (initialSnapshot or not bar.frame:IsVisible()
@@ -553,7 +561,10 @@ local function PrimeCombatBars(self, initialSnapshot)
                 or c[prefix .. "HideOutOfCombatNoTarget"])) then
             for _, button in ipairs(bar.slots) do
                 local key = button.source
-                if key and key ~= "compass" and not FPS[key] then PaintSlot(bar, button, key, Format(key)) end
+                if key and key ~= "compass" and not FPS[key] then
+                    if button.extra then PrimeKind(self, button.extra.kind) end
+                    PaintSlot(bar, button, key, Format(key))
+                end
             end
             Layout(bar)
         end

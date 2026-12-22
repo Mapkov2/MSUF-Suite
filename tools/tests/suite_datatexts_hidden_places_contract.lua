@@ -4,9 +4,11 @@
 --   * a Hearthstone place has its Hearthstone: the text names it and the
 --     secure overlay uses it (hovering a Mouseover bar only rebinds);
 --   * Retail: a Crests place observes the season's upgrade stages.
+-- Bars that only combat shows, and every bar of a reload in combat, show
+-- the current data, read once for all places of a source.
 local root = assert(arg[1], "repository root required")
 local H = dofile(root .. "/tools/tests/suite_minimap_harness.lua")
-local MOUSEOVER = 4
+local IN_COMBAT, MOUSEOVER = 3, 4
 
 local function Choice(NS, key)
     for index, value in ipairs(NS.DataTextSourceKeys) do
@@ -123,4 +125,84 @@ do
     Hover(W, bar, crests, true)
     assert(crests.text == "Crests: 1500 / 45", "the hovered Crests place shows " .. tostring(crests.text))
     print("Suite DataTexts hidden Crests place passed: Mainline")
+end
+
+------------------------------------------------------------------ first shown in combat
+-- One bar per entry of bars: its visibility mode and the source keys of its places.
+local function CombatWorld(flavor, reload, bars, extra)
+    local errors, reads = {}, {}
+    local function Read(name, ...)
+        reads[name] = (reads[name] or 0) + 1
+        return ...
+    end
+    local W = H.New(root, flavor, { clientSecurity = true, dispatchErrors = errors, beforeModules = function(world)
+        extra(world.G, Read)
+    end })
+    W.LoadAddon("MSUF_Suite_DataTexts")
+    local S, NS = W.S, W.Suite
+    for _, key in ipairs(NS.SuiteOrder) do S.Config(key).enabled = false end
+    local config = S.Config("dataTexts")
+    config.enabled = true
+    for index, bar in ipairs(bars) do
+        config["bar" .. index .. "Enabled"], config["bar" .. index .. "Visibility"] = true, bar[1]
+        for slot = 1, 6 do config["bar" .. index .. "Slot" .. slot] = bar[slot + 1] and Choice(NS, bar[slot + 1]) or 1 end
+    end
+    if reload then
+        W.G.UnitAffectingCombat = function() return true end
+        NS.startingBeforeLockdown = true
+    end
+    S.Start()
+    NS.startingBeforeLockdown = nil
+    local M = S.instances.dataTexts
+    return W, M, reads, errors, function(bar, slot) return M.bars[bar].slots[slot].text end
+end
+
+local function Providers(G, Read)
+    G.HasNewMail = function() return Read("mail", true) end
+    G.C_EquipmentSet = {
+        GetEquipmentSetIDs = function() return Read("equipmentSet", { 77 }) end,
+        GetEquipmentSetInfo = function(id) return "Test Gear", 1, id, true end,
+    }
+    G.C_ClassTalents = {
+        GetLastSelectedSavedConfigID = function() return Read("talentLoadout", 111) end,
+        GetStarterBuildActive = function() return false end,
+    }
+    G.C_Traits = { GetConfigInfo = function() return { name = "Previous" } end }
+    G.C_SpecializationInfo = { GetSpecialization = function() return 1 end,
+        GetSpecializationInfo = function() return 63 end }
+    G.C_MythicPlus = { GetOwnedKeystoneLevel = function() return Read("keystone", 11) end,
+        GetOwnedKeystoneChallengeMapID = function() return 140 end }
+    G.C_ChallengeMode = { GetMapUIInfo = function() return "Test Map" end }
+end
+
+local PROVIDERS = {
+    Mainline = { "mail", "equipmentSet", "talentLoadout", "keystone" },
+    Forever = { "mail", "equipmentSet" },
+}
+local PROVIDER_TEXT = { mail = "Mail: New mail", equipmentSet = "Equipment set: Test Gear",
+    talentLoadout = "Talent loadout: Previous", keystone = "Mythic+ Keystone: +11 Test Map" }
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local kinds = PROVIDERS[flavor]
+    for _, reload in ipairs({ false, true }) do
+        local mode = reload and 1 or IN_COMBAT
+        local W, M, reads, errors, Text = CombatWorld(flavor, reload, { { mode, unpack(kinds) }, { mode, unpack(kinds) } },
+            Providers)
+        if not reload then W.SetCombat(true) end
+        for slot, kind in ipairs(kinds) do
+            for bar = 1, 2 do
+                assert(Text(bar, slot) == PROVIDER_TEXT[kind], ("%s in combat shows %s: %s%s"):format(kind,
+                    tostring(Text(bar, slot)), flavor, reload and " reload" or ""))
+            end
+            assert(reads[kind] == 1, kind .. " was read once per place: " .. flavor)
+        end
+        assert(#errors == 0, errors[1])
+        -- The one read is no subscription: a bar shown after combat reads again.
+        W.SetCombat(false)
+        if not reload then
+            local before = reads.mail
+            M.bars[1].frame:SetShown(true)
+            assert(reads.mail == before + 1, "a bar shown after combat kept the old mail state: " .. flavor)
+        end
+    end
+    print("Suite DataTexts places first shown in combat passed: " .. flavor)
 end

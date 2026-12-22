@@ -191,9 +191,10 @@ end
 local FORMAT = {}
 local providers = {}
 -- provider: Format(binding, config) -> label, value (required); optional
--- Rebind(module, wanted) and Disable() manage what it owns, Lines(tooltip,
--- button) adds the detail lines of its tooltip, and delay (seconds) folds a
--- burst of its events into one refresh.
+-- Rebind(module, wanted) and Disable() manage what it owns, Sample() reads
+-- what Format shows, Prime(module) does so once for an unwanted kind (Sample
+-- unless it has its own), Lines(tooltip, button) adds the detail lines of its
+-- tooltip, and delay (seconds) folds a burst of its events into one refresh.
 local function Nothing() end
 
 function Sources.Register(kind, provider, events)
@@ -201,6 +202,7 @@ function Sources.Register(kind, provider, events)
     provider.Rebind, provider.Disable, provider.Lines = provider.Rebind or Nothing, provider.Disable or Nothing,
         provider.Lines or Nothing
     provider.Click = provider.Click or Nothing
+    provider.Prime = provider.Prime or provider.Sample or Nothing
     for _, event in ipairs(events) do
         EVENTS[event] = EVENTS[event] or {}
         EVENTS[event][kind] = true
@@ -500,6 +502,12 @@ function Sources.PruneConfigured(module, sources)
         end
     end
     Sources.Prune(module, configuredSources, sources)
+end
+
+-- One read for the places of a hidden bar. The kind counts as unsampled: its next activation reads again.
+function Sources.Prime(module, kind)
+    local provider = providers[kind]
+    if provider and not provider.sampled then provider.Prime(module) end
 end
 
 local wantedKinds = {}
