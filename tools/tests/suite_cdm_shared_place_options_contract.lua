@@ -65,7 +65,7 @@ assert(not (row and row:IsShown()), "a cooldown cannot share its place")
 row = Open("b10")
 assert(row and row:IsShown() and Place(row) == "b10" and row.add:IsShown(), "a buff alone on its place")
 assert(row.field.section.label == "Quick settings" and row.field.section.fields[1] == row.field, "the row comes first")
-assert(row.note:GetText():find("the one ending first shows", 1, true) and row.noteHeight > 0, "the row explains itself")
+assert(row.note:GetText() == "Buffs share this spot, with the one that expires first shown while several are active." and row.noteHeight > 0, "the row explains itself")
 local lone = Open("d589")
 assert(not (lone and lone:IsShown()), "a debuff alone on its bar has nobody to share with")
 
