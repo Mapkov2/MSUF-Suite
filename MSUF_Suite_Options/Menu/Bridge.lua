@@ -667,20 +667,18 @@ function P.Button(ctx, parent, label, x, y, width, onClick, enabled, meta, optio
     return button
 end
 
--- A page button whose click runs one line of Blizzard's macro commands, such
--- as /editmode, from secure code. The pages stay insecure: while the pointer
--- rests on an enabled button out of combat, one SecureActionButtonTemplate
--- overlay in UIParent covers it, and the hardware click runs the macro there
--- (SecureActionButton_OnClick, Blizzard_FrameXML/SecureTemplates.lua). The
--- overlay never lives inside the menu. PLAYER_REGEN_DISABLED arrives before
--- the lockdown and releases it; a "[combat] hide" state driver backs that up.
--- The same overlay clicks a Blizzard button instead (type "click") for a page
--- button set up by P.SecureClick, or runs the macro its function gives for
--- the moment of the click.
+-- One SecureActionButtonTemplate in UIParent covers the hovered page button.
+-- The hardware click uses fixed text (/editmode), a native target or its
+-- fallback macro resolved at PreClick. PLAYER_REGEN_DISABLED detaches before
+-- lockdown and the "[combat] hide" driver backs it up.
+local function BindSecureMacro(button, macro)
+    button.secureMacro = Suite.PublicFunction(macro) or false
+    button.secureMacroText = not button.secureMacro and Suite.PublicText(macro) or false
+end
 local secure
 local function SecureDetach()
     if not secure or InCombatLockdown() then return end
-    secure.owner = nil
+    secure.owner, secure.target, secure.macro, secure.macroText = nil, nil, nil, nil
     secure:Hide()
     secure:ClearAllPoints()
 end
@@ -719,7 +717,7 @@ local function SecureOverlay()
         SecureForward(owner, "OnLeave")
     end)
     secure:SetScript("PreClick", function(self)
-        if type(self.macro) == "function" and not InCombatLockdown() then self:SetAttribute("macrotext1", self.macro()) end
+        if self.macro and not InCombatLockdown() then self:SetAttribute("macrotext1", self.macro()) end
     end)
     -- The covered button's own pick follows, so a menu row closes its menu.
     secure:SetScript("PostClick", function(self)
@@ -740,16 +738,17 @@ local function SecureAttach(button)
     end
     local target = button.secureClick and button.secureClick()
     local macro = not target and button.secureMacro or nil
-    if not (target or macro) then
+    local text = not target and button.secureMacroText or nil
+    if not (target or macro or text) then
         if secure and secure.owner == button then SecureDetach() end
         return
     end
     local overlay = SecureOverlay()
-    if overlay.owner == button and overlay:IsShown() and overlay.target == target and overlay.macro == macro then return end
-    overlay.owner, overlay.target, overlay.macro = button, target, macro
+    if overlay.owner == button and overlay:IsShown() and overlay.target == target and overlay.macro == macro and overlay.macroText == text then return end
+    overlay.owner, overlay.target, overlay.macro, overlay.macroText = button, target, macro, text
     overlay:SetAttribute("type1", target and "click" or "macro")
     overlay:SetAttribute("clickbutton1", target)
-    overlay:SetAttribute("macrotext1", type(macro) == "string" and macro or nil)
+    overlay:SetAttribute("macrotext1", text)
     overlay:SetFrameStrata(button:GetFrameStrata())
     overlay:SetFrameLevel(button:GetFrameLevel() + 5)
     overlay:ClearAllPoints()
@@ -760,7 +759,7 @@ function P.ReconcileSecure(button) if secure and secure.owner == button then Sec
 function P.SecureMacroButton(ctx, parent, label, x, y, width, macro, enabled, meta)
     local button = T.Button(parent, label, width or 180, 26)
     button:SetPoint("TOPLEFT", x, y)
-    button.secureMacro = macro
+    BindSecureMacro(button, macro)
     button.secureReady = function() return not enabled or enabled() and true or false end
     button:HookScript("OnEnter", SecureAttach)
     button:HookScript("OnHide", function(self) if secure and secure.owner == self then SecureDetach() end end)
@@ -772,7 +771,8 @@ function P.SecureMacroButton(ctx, parent, label, x, y, width, macro, enabled, me
     return button
 end
 function P.SecureClick(button, target, hover, macro)
-    button.secureClick, button.secureMacro = target, macro or false
+    button.secureClick = target
+    BindSecureMacro(button, macro)
     if hover and button.secureReady then SecureAttach(button) return end
     button.secureReady = function() return button:IsEnabled() == true end
     if hover then SecureAttach(button) else button:HookScript("OnEnter", SecureAttach) end
