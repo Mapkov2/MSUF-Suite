@@ -61,6 +61,15 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local full = NS.DataTextPresetSources("infoTop")
     assert(#full == count and #NS.DataTextPresets == 7, "preset gallery lost a starting purpose")
     assert(NS.DataTextSourceAvailable("specLoot") == (flavor == "Mainline"))
+    -- A bar that hung below the minimap lets go of it with every other preset.
+    local map, mapAnchor = W.G.CreateFrame("Frame"), S.MinimapDock.Anchor
+    S.MinimapDock.Anchor = function() return map end
+    assert(S.SetMany("dataTexts", NS.DataTextPresetValues("minimap", 1, c)))
+    assert(select(2, M.bars[1].frame:GetPoint()) == map, "the minimap preset did not attach the bar")
+    for _, preset in ipairs(NS.DataTextPresets) do
+        assert(NS.DataTextPresetValues(preset.id, 1, c).bar1MinimapDock == (preset.id == "minimap"),
+            preset.id .. " kept the bar below the minimap")
+    end
     local beforeName, beforeSource = c.bar1Name, c.bar1Slot1
     local values = NS.DataTextPresetValues("infoTop", 1, c)
     assert(c.bar1Name == beforeName and c.bar1Slot1 == beforeSource, "previewing a preset changed saved configuration")
@@ -68,6 +77,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         "top information preset must dock across the screen")
     assert(S.SetMany("dataTexts", values))
     local bar = M.bars[1]
+    assert(select(2, bar.frame:GetPoint()) == W.G.UIParent and bar.frame:GetPoint() == "TOP",
+        "the top preset stayed below the minimap")
+    S.MinimapDock.Anchor = mapAnchor
     assert(#bar.slots == count, "extended runtime slots were not created on demand")
     for slot, key in ipairs(full) do
         local button = bar.slots[slot]

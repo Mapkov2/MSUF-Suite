@@ -728,6 +728,7 @@ function NS.DataTextPresetValues(id, bar, config)
     values[prefix .. "Name"] = id == "microMenu" and NS.Text("Menu bar") or NS.Text(preset.title)
     values[prefix .. "Enabled"], values[prefix .. "Vertical"] = true, false
     values[prefix .. "FullScreen"], values[prefix .. "Dock"] = false, NS.DataTextDock.FREE
+    values[prefix .. "MinimapDock"] = false
     values[prefix .. "Width"], values[prefix .. "Height"] = 390, 28
     values[prefix .. "Layout"], values[prefix .. "StyleOverride"] = NS.DataTextLayout.EQUAL, false
     if id == "infoTop" or id == "infoBottom" or id == "modern" then
