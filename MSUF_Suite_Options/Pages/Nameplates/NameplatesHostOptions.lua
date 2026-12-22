@@ -141,13 +141,16 @@ local function DeferredRow(row)
         return get()
     end
     row.set = function(...)
-        if edit.active and edit.current() or edit.isActive and edit.isActive() then
+        if edit.active then
+            if not edit.current() then return end
+        elseif edit.isActive and edit.isActive() then
             edit.Begin()
-            edit.values = { ... }
-        else set(...) end
+        else return set(...) end
+        edit.values = { ... }
     end
     return edit
 end
+UI.DeferredRow = DeferredRow
 
 local function DeferredRows(rows)
     local edits = {}

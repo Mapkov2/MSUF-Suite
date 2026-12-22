@@ -223,6 +223,55 @@ local function CheckFirstTextEdit(mw, MenuWorld, P, Suite)
     Start()
 end
 
+-- A drag of one of the inspector's text sliders writes once, at its end: each write applies the whole module.
+local function CheckTextSliderDrag(mw, MenuWorld, P, Suite)
+    local db, apply, writes = mw.M.EnsureDB(), Suite.Suite.Apply, 0
+    Suite.Suite.Apply = function(id, ...)
+        if id == "nameplates" then writes = writes + 1 end
+        return apply(id, ...)
+    end
+    db.nameplates = { fontOverride = true, nameFormat = "CUT" }
+    P.Refresh()
+    for key, last in pairs({ fontTextAlpha = .8, fontShadowOpacity = .5, shortenNameMaxChars = 20 }) do
+        local slider = HostControl(mw, P, "nameplates." .. key)
+        local start = P.NameplatesHostOptions.HostRow("nameplates." .. key, {}).get()
+        local function Drag(value)
+            writes = 0
+            MenuWorld.FireScript(slider, "OnMouseDown", "LeftButton")
+            for tick = 1, 10 do MenuWorld.FireScript(slider, "OnValueChanged", start + (value - start) * tick / 10) end
+            assert(writes == 0, "a drag of " .. key .. " applied the module " .. writes .. " times before its end")
+        end
+        local function Release()
+            MenuWorld.FireScript(slider, "OnMouseUp", "LeftButton")
+            mw:RunTimers(1000)
+        end
+        Drag(last)
+        Release()
+        assert(writes == 1 and db.nameplates[key] == last, "the end of a drag did not write " .. key .. " once")
+        start = last
+        Drag(last)
+        Release()
+        assert(writes == 0, "a drag back to the start wrote " .. key)
+        local moved = last + (last < 1 and .1 or 5)
+        for _, late in ipairs({ false, true }) do
+            Drag(moved)
+            Suite.Registry.profiles = Suite.Registry.profiles + 1
+            if late then MenuWorld.FireScript(slider, "OnMouseUp", "LeftButton") end
+            MenuWorld.FireScript(slider, "OnValueChanged", moved)
+            if late then mw:RunTimers(1000) else Release() end
+            assert(writes == 0 and db.nameplates[key] == last, "a drag wrote " .. key .. " into the profile chosen meanwhile")
+        end
+        Drag(last + (last < 1 and .1 or 5))
+        MenuWorld.FireScript(slider, "OnHide")
+        mw:RunTimers(1000)
+        assert(writes == 1 and db.nameplates[key] ~= last, "a slider hidden in a drag lost " .. key)
+        Release()
+    end
+    Suite.Suite.Apply, db.nameplates = apply, nil
+    P.Refresh()
+    mw:RunTimers(1000)
+end
+
 local function Verify(host, flavor)
     local mw, P, Suite, MenuWorld = Open(host, flavor)
     local env, M = mw.env, mw.M
@@ -318,6 +367,7 @@ local function Verify(host, flavor)
     local config = Suite.Suite.Config("nameplates")
     if P.NameplateFonts.HasLinks() then
         CheckFirstTextEdit(mw, MenuWorld, P, Suite)
+        CheckTextSliderDrag(mw, MenuWorld, P, Suite)
         assert(Suite.HostBridge.OpenNameplateFonts(M, "fonts_global_font"), "native Fonts scope is unreachable")
         assert(M.activeKey == "opt_fonts")
         print("PASS Nameplates menu, typography linked to the host's Fonts " .. flavor .. " " .. host:match("([^/]+)$"))

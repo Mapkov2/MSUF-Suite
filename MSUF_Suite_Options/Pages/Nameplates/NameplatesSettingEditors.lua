@@ -299,5 +299,9 @@ function Rows.HostRow(env, row, spec)
         return Rows.NumberField(env, row, { label = data.label, get = data.get, set = data.set, min = data.min,
             max = data.max, step = data.step or 1 })
     end
-    return HostRows(env, row, { data }, spec.keys)
+    -- A slider writes once, when the drag ends: every write applies the whole nameplate module.
+    local edit = data.kind == "slider" and host.DeferredRow(data)
+    local bottom = HostRows(env, row, { data }, spec.keys)
+    if edit then edit.isActive = HM.TrackControlInteraction(row.widgets[1], data.kind, edit.Begin, edit.Finish) end
+    return bottom
 end
