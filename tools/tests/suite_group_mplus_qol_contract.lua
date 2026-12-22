@@ -261,7 +261,7 @@ for _, file in ipairs({ "MPlusKeystoneSources", "MPlusKeystoneTeleport", "MPlusK
     assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", keysAddon)
 end
 local keys = assert(installed.mythicKeyShare)
-keys.active, keys.context = true, context()
+keys.active, keys.context = true, support.ModuleTimers(root, suite, ns)("mythicKeyShare", keys, context())
 keys:Enable()
 assert(SLASH_MSUFSUITEKEYS1 == "/msufkeys" and SLASH_MSUFSUITEKEYS2 == "/keys")
 assert(slash.Type("/keys"), "the typed /keys alias did not run")
