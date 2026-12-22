@@ -1342,6 +1342,9 @@ class Extractor:
                 return {1: {STR}}
             if call.resolved == "P.CDMPage.Label":
                 return {2: {STR}}  # T.Font(parent, template, text, color)
+            if (f.rel == "MSUF_Suite_Options/Pages/Appearance/SkinningPreviewSamples.lua"
+                    and call.resolved == "skin.Safety.Field"):
+                return {}  # Safety.Field takes a table and a field key, including global frame names.
             if (f.rel in ("MSUF_Suite_Options/Pages/Appearance/SkinningColorFocus.lua",
                           "MSUF_Suite_Options/Pages/Appearance/SkinningPreviewSamples.lua")
                     and call.resolved in ("skin.Safety.Read", "active.skin.Safety.Read", "safe.Read")):

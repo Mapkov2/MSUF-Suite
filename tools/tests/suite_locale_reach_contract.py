@@ -106,6 +106,7 @@ PRIVATE = [
     ("OUTLINE", OPTIONS + "ActionBars/ActionBarsPreview.lua"),
     ("GetEffectiveScale", OPTIONS + "Appearance/SkinningColorFocus.lua"),
     ("IsShown", OPTIONS + "Appearance/SkinningPreviewSamples.lua"),
+    ("MicroMenu", OPTIONS + "Appearance/SkinningPreviewSamples.lua"),
     ("whispers", OPTIONS + "Chat/Chat.lua"),
     ("NumberFontNormalSmall", OPTIONS + "CooldownManager/CooldownManagerTools.lua"),
     ("HidePvP", OPTIONS + "DamageMeter/DamageMeterWindows.lua"),
