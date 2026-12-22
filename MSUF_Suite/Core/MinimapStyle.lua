@@ -483,7 +483,11 @@ local function PaintBackdrop(self, c, scale, width, height, layerOn)
             Assign(self.backdrop, art)
             self.backdrop:SetVertexColor(r, g, b, alpha)
         else
-            self.backdrop._msufStyleTexture = nil
+            -- The art branch tinted this texture; a plain plate draws its own color.
+            if Stored(self.backdrop, "_msufStyleTexture") then
+                self.backdrop._msufStyleTexture = nil
+                self.backdrop:SetVertexColor(1, 1, 1, 1)
+            end
             self.backdrop:SetColorTexture(r, g, b, alpha)
         end
         self.backdrop:SetSize(width + pad * 2, height + pad * 2)

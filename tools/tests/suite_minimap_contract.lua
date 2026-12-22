@@ -1484,3 +1484,26 @@ do
         "a catalog section's settings did not reach its apply category")
     print("Minimap apply categories derived from the catalog sections passed")
 end
+
+-- Switching the minimap backdrop from shaped art to a plain rectangle resets
+-- the art tint once on the edge and skips SetVertexColor on repeated plain paints.
+do
+    local W = H.New(root, "Mainline")
+    H.Enable(W, { captured = true, styleBackdrop = true, shape = W.Suite.MinimapShape.CIRCLE,
+        styleBackdropAlpha = 50, styleBackdropColor = "808080" })
+    W.Step()
+    local backdrop = assert(W.MM.style and W.MM.style.backdrop, "missing minimap backdrop")
+    local origVertex, vertexCalls, vr, vg, vb, va = backdrop.SetVertexColor, 0, 0.5, 0.5, 0.5, 0.5
+    backdrop.SetVertexColor = function(self, r, g, b, a)
+        vertexCalls, vr, vg, vb, va = vertexCalls + 1, r, g, b, a
+        if origVertex then return origVertex(self, r, g, b, a) end
+    end
+    assert(W.S.Set("minimap", "shape", W.Suite.MinimapShape.SQUARE))
+    W.Step()
+    assert(vr == 1 and vg == 1 and vb == 1 and va == 1 and vertexCalls == 1,
+        ("plain backdrop kept art tint (%s,%s,%s,%s, calls=%d)"):format(tostring(vr), tostring(vg), tostring(vb), tostring(va), vertexCalls))
+    assert(W.S.Set("minimap", "styleBackdropAlpha", 80))
+    W.Step()
+    assert(vertexCalls == 1, "repeated plain backdrop paint reset vertex color again: " .. vertexCalls)
+    print("Minimap backdrop art-to-plain vertex color reset passed")
+end
