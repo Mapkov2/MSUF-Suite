@@ -10,6 +10,26 @@ local TEXT = { name = "name", type = "className", subtype = "subclassName", set 
 local COMPARISONS = { ["="] = true, [":"] = true, [">"] = true, ["<"] = true, [">="] = true, ["<="] = true }
 local MAX_NUMBER = 10000000
 
+-- string.lower folds ASCII only; precompute accented Latin-1 and Cyrillic uppercase folds once.
+local UTF_LOWER = {}
+for byte = 128, 158 do
+    if byte ~= 151 then UTF_LOWER["\195" .. string.char(byte)] = "\195" .. string.char(byte + 32) end
+end
+for byte = 128, 175 do
+    UTF_LOWER["\208" .. string.char(byte)] = byte < 144 and ("\209" .. string.char(byte + 16))
+        or byte < 160 and ("\208" .. string.char(byte + 32))
+        or ("\209" .. string.char(byte - 32))
+end
+
+function Rules.Fold(text)
+    if type(text) ~= "string" then return "" end
+    if text:find("[A-Z]") then text = text:lower() end
+    if text:find("\195[\128-\158]") or text:find("\208[\128-\175]") then
+        text = text:gsub("[\195\208][\128-\175]", UTF_LOWER)
+    end
+    return text
+end
+
 -- Enum.ItemBind (ItemConstantsDocumentation, Retail and Forever) and
 -- Enum.ItemQuality.Poor. SlotCache supplies the current binding for live items;
 -- callers with only metadata retain the generic enum fallback.
@@ -68,19 +88,19 @@ local function Token(value)
         if FIELDS[field] then
             local term = NumberTerm(field, operator, argument, negate)
             if not term and NAMED[field] and text then
-                return { field = NAMED[field], value = argument:lower(), negate = negate }
+                return { field = NAMED[field], value = Rules.Fold(argument), negate = negate }
             end
             return term
         end
         if TEXT[field] and text then
-            return { field = TEXT[field], value = argument:lower(), negate = negate }
+            return { field = TEXT[field], value = Rules.Fold(argument), negate = negate }
         end
         local flag = field == "is" and operator == ":" and argument:lower()
         if flag and FLAGS[flag] then return { flag = flag, negate = negate } end
         return nil
     end
     if value == "" then return nil end
-    return { field = "search", value = value:lower(), negate = negate }
+    return { field = "search", value = Rules.Fold(value), negate = negate }
 end
 
 function Rules.Compile(text)
@@ -120,6 +140,19 @@ function Rules.HasTerms(compiled)
     return false
 end
 
+-- Categories repeatedly test the same item strings. Keep typed queries out of this cache.
+local MAX_CANDIDATES = 2048
+local cached, size = {}, 0
+local function FoldCandidate(text)
+    if size == MAX_CANDIDATES then
+        for key in pairs(cached) do cached[key] = nil end
+        size = 0
+    end
+    local folded = Rules.Fold(text)
+    cached[text], size = folded, size + 1
+    return folded
+end
+
 local function TermMatches(item, term)
     if term.flag then return FLAGS[term.flag](item) end
     local value = item[term.field]
@@ -135,14 +168,17 @@ local function TermMatches(item, term)
     end
     if type(value) == "table" then
         for i = 1, #value do
-            if value[i]:lower():find(term.value, 1, true) then return true end
+            local entry = value[i]
+            if type(entry) == "string" and (cached[entry] or FoldCandidate(entry)):find(term.value, 1, true) then
+                return true
+            end
         end
         return false
     end
-    return type(value) == "string" and value:lower():find(term.value, 1, true) ~= nil
+    return type(value) == "string" and (cached[value] or FoldCandidate(value)):find(term.value, 1, true) ~= nil
 end
 
--- Accept sanitized inventory records only. Compile on text changes, evaluate without allocations.
+-- Accept sanitized inventory records only. Compile on text changes and reuse folded candidates.
 function Rules.Matches(compiled, item)
     if not compiled then return false end
     for i = 1, #compiled do

@@ -62,7 +62,7 @@ function Data.Item(bag, slot)
     if not info then return nil, known end
     local id, link = info.itemID, S.PublicText(info.hyperlink)
     local item = { bag = bag, slot = slot, itemID = id, count = info.stackCount, name = Data.Name(id), link = link }
-    item.search = item.name:lower() .. " " .. id
+    item.search = NS.InventoryRules.Fold(item.name) .. " " .. id
     item.quality = S.Finite(info.quality) and info.quality or nil
     item.locked = not S.Public(info.isLocked) or info.isLocked ~= false
     item.bound = not S.Public(info.isBound) or info.isBound ~= false

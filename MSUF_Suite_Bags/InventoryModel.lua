@@ -571,7 +571,7 @@ local function RebuildNameIndex(index, items, field)
         local name = items[i][field]
         local kind = type(name)
         raw[i] = name
-        names[i] = kind == "string" and name:lower() or ""
+        names[i] = kind == "string" and P.NS.InventoryRules.Fold(name) or ""
         -- Generic inventory records may have a list of values for a text field.
         if kind == "table" then indexable = false end
     end

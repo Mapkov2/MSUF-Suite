@@ -98,6 +98,58 @@ end
 config.hideEmptySlots = true
 Model.Build(model, items, config, state, { query = "helm" })
 equal(model.rowCount, 1, "search removes other items and empty slots")
+-- Smart search and custom category rules fold Cyrillic and accented Latin capitals too.
+do
+    local utfModel = Model.New()
+    local utfItems = {
+        { bag = 0, slot = 1, itemID = 5512, link = "item:5512", count = 1, maxStack = 1,
+            name = "Камень здоровья", search = "Камень здоровья", classID = 0 },
+        { bag = 0, slot = 2, itemID = 5513, link = "item:5513", count = 1, maxStack = 1,
+            name = "Öl", search = "Öl", classID = 0 },
+        { bag = 0, slot = 3, itemID = 5514, link = "item:5514", count = 1, maxStack = 1,
+            name = "Healthstone", search = "healthstone", classID = 0 },
+    }
+    local utfConfig = { inventoryView = 1 }
+    local utfState = { pinned = {}, recent = {} }
+    for _ = 1, 2 do
+        Model.Build(utfModel, utfItems, utfConfig, utfState, { query = "камень" })
+        equal(utfModel.rowCount, 1, "lowercase Cyrillic search must match capitalized Cyrillic item")
+        Model.Build(utfModel, utfItems, utfConfig, utfState, { query = "name:камень" })
+        equal(utfModel.rowCount, 1, "name: filter must fold Cyrillic case")
+        Model.Build(utfModel, utfItems, utfConfig, utfState, { query = "!камень" })
+        equal(utfModel.rowCount, 2, "negated Cyrillic search must exclude matching capitalized item")
+        Model.Build(utfModel, utfItems, utfConfig, utfState, { query = "öl" })
+        equal(utfModel.rowCount, 1, "lowercase umlaut search must match capitalized umlaut item")
+        Model.Build(utfModel, utfItems, utfConfig, utfState, { query = "healthstone" })
+        equal(utfModel.rowCount, 1, "ASCII search control")
+    end
+    local ruleEncoded = assert(Model.EncodeCategories({ { name = "Stones", enabled = true, query = "камень" } }))
+    Model.Build(utfModel, utfItems, { inventoryView = 3, customCategories = ruleEncoded }, utfState, {})
+    assert(utfModel.groupsByKey["custom:Stones"] and #utfModel.groupsByKey["custom:Stones"].rows == 1,
+        "custom category rule must match capitalized Cyrillic items with lowercase query")
+    local Rules = P.NS.InventoryRules
+    local origFold, folds = Rules.Fold, 0
+    Rules.Fold = function(text)
+        folds = folds + 1
+        return origFold(text)
+    end
+    local setItem = { name = "Déjà enchantée", setNames = { "Élite", "Ёлка" } }
+    local compiled = assert(Rules.Compile("set:ёлка name:déjà"))
+    assert(Rules.Matches(compiled, setItem), "set and name rules must fold Cyrillic Ё and accented Latin capitals")
+    folds = 0
+    assert(Rules.Matches(compiled, setItem), "repeated match must include the same item")
+    Rules.Fold = origFold
+    equal(folds, 0, "second matching pass on the same strings must not fold them again")
+    local origGsub, gsubs = string.gsub, 0
+    string.gsub = function(...)
+        gsubs = gsubs + 1
+        return origGsub(...)
+    end
+    local foldedLower = Rules.Fold("déjà enchantée cuirassée")
+    string.gsub = origGsub
+    equal(foldedLower, "déjà enchantée cuirassée", "lowercase accented Latin unchanged")
+    equal(gsubs, 0, "already-lowercase accented Latin must not run gsub")
+end
 Model.Build(model, items, config, state, { selected = "recent" })
 equal(model.groupsByKey.pinned.visible, false, "sidebar filters groups")
 local layout = Model.Layout(model, 8, true)
@@ -165,7 +217,7 @@ setConfig.category_equipment = false
 Model.Build(model, { shared, unique }, setConfig, setState, {})
 assert(not model.groupsByKey["set:Damage:exp:10"], "disabled equipment category does not reappear through aliases")
 local requests, late = 0, false
-P.NS = { RootDB = {}, loginKind = "login", BagsView = catalog.BagsView }
+P.NS = { RootDB = {}, loginKind = "login", BagsView = catalog.BagsView, InventoryRules = P.NS.InventoryRules }
 P.Suite = { Public = function() return true end, Finite = function(v) return type(v) == "number" end,
     PublicText = function(v) return type(v) == "string" and v ~= "" and v or nil end }
 UnitGUID = function() return "Player-1" end
@@ -228,6 +280,16 @@ assert(Index.ReadButton(index, button, nil, false, 6, 0, 1) == record and reques
 late = true
 assert(Index.ItemDataReceived(index, 202) and Index.Refresh(index, 202) and record.name == "Potion" and record.loaded,
     "arriving item data must patch the waiting record without reading the slot")
+do
+    local prevInfo = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(link)
+        if link == "item:5512" then return "Камень здоровья", link, 1, 1, 0, "Consumable", "Other", 1, "", 0, 0, 0, 0, 0, 0 end
+        return prevInfo(link)
+    end
+    local ru = Index.ReadButton(index, {}, { itemID = 5512, hyperlink = "item:5512", stackCount = 1 }, false, 7, 0, 1)
+    C_Item.GetItemInfo = prevInfo
+    equal(ru.search, "камень здоровья", "InventoryIndex must fold Cyrillic item names into search")
+end
 Index.Reset(index)
 assert(index.loads.count == 0 and next(index.pending) == nil and next(index.records) == nil,
     "disable releases runtime item references and request state")

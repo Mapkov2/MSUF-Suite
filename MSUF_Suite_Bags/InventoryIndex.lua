@@ -27,7 +27,7 @@ local function Metadata(index, link, itemID)
         return nil
     end
     name = pet or name
-    data = { name = name, search = name:lower(), maxStack = S.Finite(maxStack) and maxStack or 1,
+    data = { name = name, search = NS.InventoryRules.Fold(name), maxStack = S.Finite(maxStack) and maxStack or 1,
         classID = S.Finite(classID) and classID or nil,
         subclassID = S.Finite(subclassID) and subclassID or nil,
         className = S.PublicText(className), itemLevel = S.Finite(level) and level or nil,

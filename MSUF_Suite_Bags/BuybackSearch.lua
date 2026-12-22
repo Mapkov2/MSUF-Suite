@@ -14,7 +14,7 @@ local function Filter(term)
     filtered = term ~= nil
     for i, row in ipairs(rows) do
         local name = i <= count and NS.PublicText(GetBuybackItemInfo(i))
-        local dim = name and not name:lower():find(term, 1, true)
+        local dim = name and not NS.InventoryRules.Fold(name):find(term, 1, true)
         for _, region in ipairs(row) do
             if dim then
                 context:Alpha(region, .22)
@@ -27,7 +27,7 @@ end
 
 local function TextChanged(box)
     local text = NS.PublicText(box:GetText())
-    query = text and NS.PublicText(text:match("^%s*(.-)%s*$"):lower())
+    query = text and NS.PublicText(NS.InventoryRules.Fold(text:match("^%s*(.-)%s*$")))
     if box:IsVisible() then Filter(query) end
 end
 

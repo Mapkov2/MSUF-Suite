@@ -67,11 +67,11 @@ local function Apply(record)
         subclassID, bindType, expansion = C_Item.GetItemInfo(record.link or id)
     if not S.Public(name) or type(name) ~= "string" then
         record.loaded, record.name = false, S.Text("Item %d"):format(id)
-        record.search, record.icon = record.name:lower(), record.icon or Icon(id)
+        record.search, record.icon = NS.InventoryRules.Fold(record.name), record.icon or Icon(id)
         if Loads.Request(Offline.loads, id) then Offline.pending[id] = true end
         return
     end
-    record.name, record.search, record.loaded = name, name:lower(), true
+    record.name, record.search, record.loaded = name, NS.InventoryRules.Fold(name), true
     if record.location then record.name = record.location .. "  " .. name end
     record.quality = S.Finite(quality) and quality or nil
     record.itemLevel = S.Finite(level) and level or nil
