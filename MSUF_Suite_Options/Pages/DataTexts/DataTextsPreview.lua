@@ -535,12 +535,7 @@ local function Paint(ui)
     local bar = ui.barId
     if type(bar) == "function" then bar = bar() end
     if ui.options.scopeInfo then ui.options.scopeInfo(ui, bar) end
-    if not bar then
-        ui.sample:Hide()
-        PaintNote(ui)
-        P.PreviewInteraction.Select(ui.selection, nil)
-        return
-    end
+    if not bar then return HideBar(ui) end
     ui.note:Hide()
     ui.bar = bar
     ui.rawConfig = ui.options.config ~= nil and ReadConfig(ui) or P.PreviewConfig(ID, ui.host, Paint, ui)

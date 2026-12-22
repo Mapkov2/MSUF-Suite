@@ -818,4 +818,21 @@ do
     assert(built.values[3].value == "bar3", "a replacement kept the old tab target")
     P.W.SegmentTabs = segment
 end
+
+-- Opening the shared inspector when every bar has its own style must clear preview entries and disarm sample motion.
+do
+    local prev1, prev2 = Get("bar1StyleOverride"), Get("bar2StyleOverride")
+    local prevSlot1 = Get("bar1Slot1")
+    assert(P.S.SetMany(ID, { bar1StyleOverride = true, bar2StyleOverride = true,
+        bar1Slot1 = P.Suite.DataTextSourceIndex.clock }))
+    SetScope("bar1")
+    assert(UI().preview.entries and UI().dataTextMotion.armed, "own-style bar with clock did not arm sample motion")
+    SetScope("allBars")
+    Click(Looks().wide)
+    assert(not UI().preview.sample:IsShown() and UI().preview.entries == nil and not UI().dataTextMotion.armed,
+        "hidden shared sample kept entries or live motion armed when all bars use own styles")
+    SetScope("bar1")
+    assert(UI().preview.entries and UI().dataTextMotion.armed, "returning to own-style clock bar did not rearm motion")
+    assert(P.S.SetMany(ID, { bar1StyleOverride = prev1, bar2StyleOverride = prev2, bar1Slot1 = prevSlot1 }))
+end
 print("Data Bars looks, presets, places, undo and navigation PASS", arg[2], arg[3])
