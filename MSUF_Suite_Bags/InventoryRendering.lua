@@ -99,6 +99,25 @@ local function Available()
     return height - CONTAINER_OFFSET_Y / frame:GetScale(), UIParent:GetWidth() / frame:GetScale(), height
 end
 
+-- A window held by its top edge (BagWindow.lua PinBagResizeCorner) grows down
+-- to the bottom of the screen. The side panel always has the whole height.
+local function Room(c, available)
+    local corner = M.resizeCorner
+    local top = corner and corner.top and not Presentation.IsPanel(c) and InventoryView.frame:GetTop()
+    return S.Finite(top) and top or available
+end
+
+-- Whether the settings put the window at another place since its size was last
+-- measured: it still has its old size there, so none of its corners counts.
+local function PlaceChanged(g, c)
+    if g.measureProfile == P.NS.DB and g.measureMoved == c.windowMoved and g.measureX == c.windowX
+        and g.measureY == c.windowY and g.measureScale == c.windowScale
+        and g.measurePresentation == c.windowPresentation then return false end
+    g.measureProfile, g.measureMoved = P.NS.DB, c.windowMoved
+    g.measureX, g.measureY, g.measureScale = c.windowX, c.windowY, c.windowScale
+    return true
+end
+
 -- Height of Blizzard's money row above the window bottom, tracked currency
 -- rows included.
 local function MoneyTop()
@@ -110,7 +129,6 @@ end
 local function SetWindowSize(width, height)
     local frame = InventoryView.frame
     if frame:GetWidth() == width and frame:GetHeight() == height then return end
-    M:PinBagResizeCorner()
     frame:SetSize(width, height)
     M:RefreshWindowLayout()
 end
@@ -272,7 +290,13 @@ local function Measure(c, listed)
         and g.measureCollapsed == c.collapseCategorySidebar and g.measureCompact == c.compactGroups then
         g.rows, g.height = g.baseRows, g.baseHeight
     else
-        MeasureViewport(g, c, width, available, money, nil, drawer)
+        local room = available
+        if c.keepResizeCorner then
+            -- As while the bag opens: take the new size at once, from the saved place.
+            if PlaceChanged(g, c) then InventoryView.layout = "native" end
+            room = Room(c, available)
+        end
+        MeasureViewport(g, c, width, room, money, nil, drawer)
         InventoryView.measureConfig = not resizing and c or nil
         g.measureWidth, g.measureHeight, g.measureMoney, g.measureDrawer = width, available, money, drawer
         g.measureColumns, g.measureRows, g.measureMode = c.inventoryColumns, c.inventoryRows, c.inventoryView

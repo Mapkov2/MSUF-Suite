@@ -418,9 +418,14 @@ end
 
 -- Choose the nearest screen edges from the old rectangle, before any
 -- size change. Anchor points retain those edges while the viewport changes.
+-- Only a rectangle of the Suite layout counts: while the bag opens and after a
+-- fight the window has another size, and the saved place decides.
+-- A window that reaches above the screen loses rows: its bottom edge stays.
+-- Returns true when it takes hold of the top edge.
 function M:PinBagResizeCorner()
     local c, frame = self.config, self.frame
-    if not c.keepResizeCorner or self.nativeMaximized or not frame or not frame:IsShown() or NS.InCombat() then return end
+    if not c.keepResizeCorner or self.nativeMaximized or not frame or not frame:IsShown() or NS.InCombat()
+        or Private.InventoryView.layout ~= "suite" then return end
     if ResizeCorner(self) then return end
     local left, bottom, width, height = frame:GetScaledRect()
     local screenX, screenY, screenW, screenH = UIParent:GetScaledRect()
@@ -429,12 +434,13 @@ function M:PinBagResizeCorner()
         and Finite(screenY) and Finite(screenW) and Finite(screenH) and Finite(scale)) or scale <= 0 then return end
     local x, y = left - screenX, bottom - screenY
     local right, top = x + width - screenW, y + height - screenH
-    local atLeft, atTop = math.abs(x) < math.abs(right), math.abs(top) < math.abs(y)
+    local atLeft, atTop = math.abs(x) < math.abs(right), top < 1 and math.abs(top) < math.abs(y)
     local point = (atTop and "TOP" or "BOTTOM") .. (atLeft and "LEFT" or "RIGHT")
     x, y = atLeft and x or right, atTop and top or y
-    self.resizeCorner = { point = point, x = x, y = y, profile = NS.DB, moved = c.windowMoved,
+    self.resizeCorner = { point = point, left = atLeft, top = atTop, x = x, y = y, profile = NS.DB, moved = c.windowMoved,
         windowX = c.windowX, windowY = c.windowY, scale = c.windowScale }
     Layout.Position(self.context, frame, point, x / scale, y / scale)
+    return atTop
 end
 
 function M:BeginWindowDrag(frame)
@@ -472,6 +478,16 @@ local function PanelOffset(frame, x, y)
     local reserve = companion > 0 and companion + 8 or 0
     local height = companion > 0 and math.max(frame:GetHeight(), ContainerFrame6:GetHeight()) or frame:GetHeight()
     return ScreenOffset(frame, x, y, frame:GetWidth() + reserve, height)
+end
+
+-- A side panel that grew beyond the screen from its held corner slides back
+-- in, as at its saved place.
+local function HeldPanelOffset(frame, corner, x, y, scale)
+    local ratio = UIParent:GetEffectiveScale() / scale
+    local right = corner.left and x + frame:GetWidth() - UIParent:GetWidth() * ratio or x
+    local bottom = corner.top and y + UIParent:GetHeight() * ratio - frame:GetHeight() or y
+    local toRight, toBottom = PanelOffset(frame, right, bottom)
+    return x + (toRight - right), y + (toBottom - bottom)
 end
 
 local function NativeFitScale(frame)
@@ -587,7 +603,9 @@ function M:ApplyWindowLayout()
         if fit then
             Layout.Position(self.context, frame, "CENTER", 0, 0)
         elseif Finite(effective) and effective > 0 then
-            Layout.Position(self.context, frame, corner.point, corner.x / effective, corner.y / effective)
+            local x, y = corner.x / effective, corner.y / effective
+            if panel then x, y = HeldPanelOffset(frame, corner, x, y, effective) end
+            Layout.Position(self.context, frame, corner.point, x, y)
         elseif c.windowMoved then
             local x, y = c.windowX, c.windowY
             if panel or combat then x, y = PanelOffset(frame, x, y) end
