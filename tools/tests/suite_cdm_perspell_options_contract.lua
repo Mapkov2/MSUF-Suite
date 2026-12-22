@@ -198,6 +198,33 @@ do
     assert(pop:IsShown() and pop.key == "b2", "the next entry opens its popover")
     Expect(pop, "customized cooldown without a buff", { stackGlow = false, auraUnit = false })
 end
+-- Every number a field's steps and its box can give is one the catalog stores,
+-- the maximum too: 99 is no step of Glow below health.
+do
+    config.spellsData = ""
+    pop = Open("b1", "ess", CDM.FAMILY.COOLDOWN, true)
+    local health = pop.rows.glowHealth
+    assert(Page.SetSpellField("b1", "glowHealth", 95))
+    Fire(health.plus, "OnClick")
+    assert(Page.SpellField("b1", "glowHealth") == 99, "+ at 95 reaches the maximum")
+    Fire(health.minus, "OnClick")
+    assert(Page.SpellField("b1", "glowHealth") == 95, "- returns to the step below")
+    for text, value in pairs({ ["97"] = 95, ["98"] = 99, ["99"] = 99, ["500"] = 99 }) do
+        Fire(health.value, "OnClick")
+        health.edit:SetText(text)
+        Fire(health.edit, "OnTextChanged", true)
+        Fire(health.edit, "OnEnterPressed")
+        assert(Page.SpellField("b1", "glowHealth") == value, "typed " .. text)
+    end
+    for _, field in ipairs(Page.FIELDS) do
+        if field.kind == "number" then
+            for value = 0, field.max, field.step do
+                assert(CDM.SPELL_FIELDS[field.key](Page.BoundPopoverNumber(field, value)), field.key .. " refuses its step " .. value)
+            end
+            assert(Page.BoundPopoverNumber(field, field.max) == field.max, field.key .. ": its maximum")
+        end
+    end
+end
 config.spellsData = ""
 pop:Hide()
 print("suite_cdm_perspell_options_contract: ok")

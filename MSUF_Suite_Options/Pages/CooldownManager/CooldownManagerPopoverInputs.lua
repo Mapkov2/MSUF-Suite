@@ -11,7 +11,8 @@ local floor, max, min = math.floor, math.max, math.min
 
 function Page.BoundPopoverNumber(field, value)
     local units = 1 / field.step
-    return floor(max(0, min(field.max, value)) * units + .5) / units
+    -- The cap comes last: a maximum may lie between two steps.
+    return min(field.max, floor(max(0, value) * units + .5) / units)
 end
 
 local function StoredText(edit)
