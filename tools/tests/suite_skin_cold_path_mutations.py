@@ -12,7 +12,7 @@ CASES = [
      'and Kit.DeferHidden(root, spec, ApplyGroupForOwners, spec, nil, nil, 10) then', 'and false then',
      "hidden major window performed initial cosmetic traversal", False),
     ("hidden-catalog", "GenericWindowsCatalog.lua",
-     'and Kit.DeferHidden(frame, request, entry.id == "mail"\n            and QueueEntryFrame or DeferredEntryFrame, request, index) then', 'and false then',
+     'and Kit.DeferHidden(frame, request,', 'and false and Kit.DeferHidden(frame, request,',
      "hidden catalog frame did not prepare motion before its deferred tree pass", False),
     ("protected-catalog-root", "GenericWindowsCatalog.lua",
      ' and CanSkin(frame)\n', '\n',
