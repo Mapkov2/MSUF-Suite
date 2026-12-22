@@ -259,7 +259,8 @@ function S.CooldownManagerGroupKeys(plain, family, currentCharacter)
                 local id = ids[i]
                 local base = Fill.KeySpell(id)
                 if Fill.Known(id) or Fill.Known(base) then
-                    local key = tracked[id] or tracked[base] or "s" .. base
+                    -- Blizzard may list the spell only as the replacement a specialization brings.
+                    local key = not plain and (tracked[id] or tracked[base] or tracked[Fill.OverrideOf(base)]) or "s" .. base
                     if not listed[key] then
                         listed[key] = true
                         keys[#keys + 1] = key

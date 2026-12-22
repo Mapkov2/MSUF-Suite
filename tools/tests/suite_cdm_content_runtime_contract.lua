@@ -232,6 +232,30 @@ Check(List(S.CooldownManagerGroupKeys().interrupts) == "b9992", "sacrifice group
 records[9992], order[#order] = nil, nil
 mine = { [19647] = true }
 Check(List(S.CooldownManagerGroupKeys().interrupts) == "s19647", "pet Spell Lock lost or unknown sacrifice added")
+-- Crowd control of one specialization, known on its own.
+for classID, id in pairs({ [3] = 474421, [10] = 198898, [12] = 1234195 }) do
+    UnitClass = function() return nil, nil, classID end
+    mine = { [id] = true }
+    Check(List(S.CooldownManagerGroupKeys().crowdcontrol) == "s" .. id, "the crowd control group misses spell " .. id)
+end
+-- As the replacement of the listed spell it stays one entry, Blizzard's own.
+local baseOf, overrideOf = C_Spell.GetBaseSpell, C_SpellBook.FindSpellOverrideByID
+C_Spell.GetBaseSpell = function(id) return id == 474421 and 19577 or id end
+local asked = 0
+C_SpellBook.FindSpellOverrideByID = function(id)
+    asked = asked + 1
+    return id == 19577 and 474421 or id
+end
+UnitClass = function() return "Hunter", "HUNTER", 3 end
+mine = { [19577] = true, [474421] = true }
+records[9992] = { id = 9992, key = "b9992", spell = 474421, linked = C.EMPTY, family = 1, known = true }
+order[#order + 1] = 9992
+Check(List(S.CooldownManagerGroupKeys().crowdcontrol) == "b9992", "a replaced spell is listed beside Blizzard's entry")
+asked = 0
+Check(List(S.CooldownManagerGroupKeys(true).crowdcontrol) == "s19577", "shared groups list a replaced spell once")
+Check(asked == 0, "shared groups ask for replacements they never use")
+records[9992], order[#order] = nil, nil
+C_Spell.GetBaseSpell, C_SpellBook.FindSpellOverrideByID = baseOf, overrideOf
 UnitClass = originalClass
 -- A client that knows none of them (WoW Forever) adds nothing.
 for id in pairs(mine) do mine[id] = nil end

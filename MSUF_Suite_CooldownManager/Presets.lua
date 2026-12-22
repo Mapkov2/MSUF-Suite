@@ -495,8 +495,8 @@ local CATEGORY_CLASS = {
     crowdcontrol = {
         [1] = { 5246, 46968, 107570 },     -- Intimidating Shout, Shockwave, Storm Bolt
         [2] = { 853, 115750, 20066, 10326 }, -- Hammer of Justice, Blinding Light, Repentance, Turn Evil
-        -- Freezing Trap, Binding Shot, Intimidation, Scatter Shot, Bursting Shot, Implosive Trap, Tar Trap
-        [3] = { 187650, 109248, 19577, 213691, 186387, 462031, 187698 },
+        -- Freezing Trap, Binding Shot, Intimidation (also Marksmanship's), Scatter Shot, Bursting Shot, Implosive Trap, Tar Trap
+        [3] = { 187650, 109248, 19577, 474421, 213691, 186387, 462031, 187698 },
         [4] = { 408, 1833, 1776, 2094, 6770 }, -- Kidney Shot, Cheap Shot, Gouge, Blind, Sap
         [5] = { 8122, 64044, 88625, 9484, 108920, 205364 }, -- Psychic Scream, Psychic Horror, Holy Word: Chastise, Shackle Undead, Void Tendrils, Dominate Mind
         [6] = { 108194, 221562, 207167, 49576 }, -- Asphyxiate (two), Blinding Sleet, Death Grip
@@ -504,10 +504,10 @@ local CATEGORY_CLASS = {
         -- Polymorph, Frost Nova, Ring of Frost, Dragon's Breath, Supernova, Blast Wave, Mass Polymorph, Snowdrift
         [8] = { 118, 122, 113724, 31661, 157980, 157981, 383121, 389794 },
         [9] = { 5782, 30283, 5484, 6789, 710, 6358 }, -- Fear, Shadowfury, Howl of Terror, Mortal Coil, Banish, Seduction
-        [10] = { 115078, 116844, 119381 }, -- Paralysis, Ring of Peace, Leg Sweep
+        [10] = { 115078, 116844, 119381, 198898 }, -- Paralysis, Ring of Peace, Leg Sweep, Song of Chi-Ji
         -- Mighty Bash, Incapacitating Roar, Mass Entanglement, Typhoon, Cyclone, Entangling Roots, Hibernate, Ursol's Vortex, Maim
         [11] = { 5211, 99, 102359, 132469, 33786, 339, 2637, 102793, 22570 },
-        [12] = { 179057, 217832, 211881, 202138, 207684 }, -- Chaos Nova, Imprison, Fel Eruption, Sigil of Chains, Sigil of Misery
+        [12] = { 179057, 1234195, 217832, 211881, 202138, 207684 }, -- Chaos Nova, Void Nova, Imprison, Fel Eruption, Sigil of Chains, Sigil of Misery
         [13] = { 360806, 358385, 372048 }, -- Sleep Walk, Landslide, Oppressing Roar
     },
     movement = P.NS.CDM.MovementSpells, -- core Catalog/CooldownManagerData.lua
