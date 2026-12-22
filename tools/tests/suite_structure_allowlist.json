@@ -3369,12 +3369,6 @@
    "symbol": "edit.SetFocus"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Chat/ChatEditorPreview.lua",
-   "kind": "addon",
-   "reason": "The selected preview region can be an icon or a font region. Only the latter supplies a font descriptor.",
-   "symbol": "region.GetFont"
-  },
-  {
    "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewPaint.lua",
    "kind": "lod",
    "reason": "2026-10-31: ChatPaintMenuPreview is exported by the optional MSUF_Suite_Chat addon, not Options. Cold combat can defer that addon; the preview retries after combat and never enables the module.",
@@ -4973,12 +4967,6 @@
   {
    "file": "MSUF_Suite_Skin/Adapters/GearAnnotations.lua",
    "kind": "addon",
-   "reason": "foreign object (a Blizzard or other addon's frame, pool or color); per the Suite's safety rule a method is checked with type(obj.Method) before it is called on a foreign object",
-   "symbol": "frame.SetPropagateMouseClicks"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Adapters/GearAnnotations.lua",
-   "kind": "addon",
    "reason": "EnhanceQoL export (another addon)",
    "symbol": "provider (= EnhanceQoL)"
   },
@@ -5743,6 +5731,42 @@
    "kind": "lod",
    "reason": "Quality of Life supplies the Retail portal flyout only when loaded. The minimap can also open its settings.",
    "symbol": "S.TogglePortalFlyout"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Appearance/SkinningPreviewGrips.lua",
+   "kind": "lod",
+   "reason": "The Skinning preview is available before MSUF_Suite_QualityOfLife loads BattleNetToast.lua. Use saved offsets until the live toast exports its position.",
+   "symbol": "Spot (= P.S.BattleNetToastSpot)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Bags/BagsPreviewFields.lua",
+   "kind": "lod",
+   "reason": "MSUF_Suite_Options can open before MSUF_Suite_Modules loads EditMode.lua. Use the saved value until its mover exports live coordinates.",
+   "symbol": "P.S.MoverPosition"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/MajorWindowsHousing.lua",
+   "kind": "client",
+   "reason": "Blizzard_HousingDashboard supplies this optional dialog on Retail 12.2. SkinDialog skips absent frames on earlier Retail and Forever clients.",
+   "symbol": "HousingSubmitShowcaseFrame"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/MajorWindowsHousing.lua",
+   "kind": "client",
+   "reason": "Blizzard_HousingDashboard supplies this optional dialog on Retail 12.2. SkinDialog skips absent frames on earlier Retail and Forever clients.",
+   "symbol": "HousingViewShowcaseSubmissionFrame"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/MajorWindowsHousing.lua",
+   "kind": "client",
+   "reason": "Blizzard_HousingDashboard supplies this optional dialog on Retail 12.2. SkinDialog skips absent frames on earlier Retail and Forever clients.",
+   "symbol": "HousingVisitCodeFrame"
+  },
+  {
+   "file": "MSUF_Suite/Core/ForeverTalents.lua",
+   "kind": "client",
+   "reason": "Forever supplies the display order for its three trees. Retail 12.1.0 and 12.1.5 have no display query. Missing metadata keeps the class fallback.",
+   "symbol": "C_Traits.GetGroupDisplayInfoByTreeID"
   }
  ]
 }
