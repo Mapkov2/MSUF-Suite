@@ -6,9 +6,15 @@ local MAX_AURAS = 32
 local FILTER = "HARMFUL|PLAYER"
 local IN_COMBAT = { inCombat = true }
 local Finite = S.Finite
+local function Hide(self)
+    if not self.shadeOpacity then return end
+    self.shade:Hide()
+    self.shadeOpacity = nil
+end
+
 local function Clear(self)
     self.count = 0
-    if self.shade then self.shade:Hide() end
+    Hide(self)
 end
 
 -- Read a single explicit total and duration. Skip mixed damage and ranges.
@@ -48,14 +54,16 @@ local function Spell(self, id)
 end
 
 local function BindFill(self, bar, event)
-    local fill, reverse = bar:GetStatusBarTexture(), bar:GetReverseFill()
-    if not S.Public(fill) or not fill or not S.Public(reverse) then return false end
-    if fill == self.fill and reverse == self.reverse then return true end
+    local fill, reverse, axis = bar:GetStatusBarTexture(), bar:GetReverseFill(), bar:GetOrientation()
+    if not S.Public(fill) or not fill or not S.Public(reverse) or not S.Public(axis) then return false end
+    if fill == self.fill and reverse == self.reverse and axis == self.axis then return true end
     if NS.InCombat(event) or not NS.Safety.CanAnchor(fill) then return false end
-    local edge = reverse and "LEFT" or "RIGHT"
+    -- The shade covers the health that is left and grows from its moving edge.
     self.shade:ClearAllPoints()
-    self.shade:SetPoint(edge, fill, edge)
-    self.fill, self.reverse = fill, reverse
+    self.shade:SetAllPoints(fill)
+    self.shade:SetOrientation(axis)
+    self.shade:SetReverseFill(not reverse)
+    self.fill, self.reverse, self.axis = fill, reverse, axis
     return true
 end
 
@@ -63,12 +71,16 @@ local shades = setmetatable({}, { __mode = "k" })
 local function Prepare(self)
     local bar = NS.HostBridge.TargetHealthAnchor()
     if bar ~= self.bar then
-        if self.shade then self.shade:Hide() end
+        Hide(self)
         self.bar, self.fill, self.shade = nil, nil, nil
         if not bar or not NS.Safety.CanAnchor(bar) then return end
         local shade = shades[bar]
         if not shade then
-            shade = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+            shade = S.CreateFrame("StatusBar", nil, bar)
+            shade:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+            -- Over the health fill, under the host's absorb bars and texts (one level up and higher).
+            shade:SetFrameLevel(bar:GetFrameLevel())
+            shade:GetStatusBarTexture():SetDrawLayer("OVERLAY", 1)
             shades[bar] = shade
         end
         self.bar, self.shade = bar, shade
@@ -79,21 +91,18 @@ local function Prepare(self)
 end
 
 local function Paint(self, event)
-    local shade, bar = self.shade, self.bar
+    local shade = self.shade
     if not shade or self.count == 0 then return end
     local restricted = C_Secrets.ShouldAurasBeSecret()
     if not S.Public(restricted) or restricted ~= false then
-        shade:Hide()
+        Hide(self)
         return
     end
-    local health, maximum = UnitHealth("target"), UnitHealthMax("target")
-    if not Finite(health) or not Finite(maximum) or health <= 0 or maximum <= 0 then
-        shade:Hide()
-        return
-    end
-    local width, height = bar:GetWidth(), bar:GetHeight()
-    if not Finite(width) or width <= 0 or not Finite(height) or height <= 0 then
-        shade:Hide()
+    -- Only the native status bar can divide by restricted health.
+    local health = UnitHealth("target")
+    local readable = S.Public(health)
+    if readable and not (Finite(health) and health > 0) then
+        Hide(self)
         return
     end
     local now, estimate = GetTime(), 0
@@ -101,18 +110,21 @@ local function Paint(self, event)
         local effect = self.effects[index]
         estimate = estimate + effect.rate * math.max(0, math.min(effect.duration, effect.expires - now))
     end
-    if estimate <= 0 or not BindFill(self, bar, event) then
-        shade:Hide()
+    if estimate <= 0 or not BindFill(self, self.bar, event) then
+        Hide(self)
         return
     end
-    shade:SetSize(math.max(.5, width * math.min(health, estimate) / maximum), height)
-    local opacity = self.config.opacity / 100
-    if estimate >= health then
-        shade:SetColorTexture(.96, .46, .30, opacity)
+    shade:SetMinMaxValues(0, health)
+    shade:SetValue(estimate)
+    local opacity, lethal = self.config.opacity / 100, readable and estimate >= health
+    if self.shadeOpacity == opacity and self.lethal == lethal then return end
+    if lethal then
+        shade:SetStatusBarColor(.96, .46, .30, opacity)
     else
-        shade:SetColorTexture(1, .78, .37, opacity * .67)
+        shade:SetStatusBarColor(1, .78, .37, opacity * .67)
     end
-    shade:Show()
+    if not self.shadeOpacity then shade:Show() end
+    self.shadeOpacity, self.lethal = opacity, lethal
 end
 
 local function AddEffect(self, aura)
