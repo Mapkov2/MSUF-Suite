@@ -40,6 +40,16 @@ for _,client in ipairs({"Mainline", "Forever"}) do
     G.C_Calendar.GetNumPendingInvites = function() return 0 end
     W.Event("CALENDAR_UPDATE_PENDING_INVITES")
     assert(c.symbolBadge.icon:IsShown())
+    -- Without any information text the symbol still knows an invitation that was pending before it was chosen.
+    assert(S.SetMany("minimap", {infoLocation=false,infoWeather=false,infoDifficulty=false,calendarIcon=1}))
+    W.Step()
+    assert(not W.M.infoActive, "a text is still on")
+    G.C_Calendar.GetNumPendingInvites = function() return 1 end
+    set("calendarIcon",2)
+    assert(not c.symbolBadge.icon:IsShown(), client .. ": the symbol covers a pending invitation")
+    G.C_Calendar.GetNumPendingInvites = function() return 0 end
+    W.Event("PLAYER_ENTERING_WORLD")
+    assert(c.symbolBadge.icon:IsShown(), client .. ": the symbol missed the answered invitation on world entry")
     set("infoCalendarDay",true)
     assert(not c:IsShown())
     set("infoCalendarDay",false)

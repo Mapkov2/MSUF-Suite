@@ -641,7 +641,7 @@ local function SyncTextEvents(c)
     Listen(TELEMETRY_EVENTS, TelemetryChanged, M.infoLatency, "infoTelemetry")
     ListenOne(INVITE_EVENT, UpdateInvite, M.inviteWanted or M.customCalendar)
     ListenOne("PLAYER_ENTERING_WORLD", WorldChanged,
-        durability or location or coordinates or weather or difficulty or M.inviteWanted)
+        durability or location or coordinates or weather or difficulty or M.inviteWanted or M.customCalendar)
     return difficulty
 end
 
@@ -758,6 +758,7 @@ function MM.RefreshTexts()
     end
     M.difficultyActive = difficulty
     if not any or not MM.host then
+        if M.customCalendar then MM.CalendarInvite(Invites()) end
         M.infoActive = false
         if M.infoFrame and not NS.Safety.IsForbidden(M.infoFrame) then M.infoFrame:Hide() end
         MM.SetExtent("texts", 0, 0, 0, 0)
