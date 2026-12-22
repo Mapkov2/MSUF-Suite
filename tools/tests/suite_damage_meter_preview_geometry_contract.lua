@@ -423,6 +423,7 @@ do
         end
     end
     mod.adapter.SetScope("all")
+    if P.DamageMeterLooks.Active() then P.DamageMeterLooks.Leave() end
     mw:RunTimers()
     Screen(true, "All windows did not put every window on the sample")
     mod.adapter.SetScope("w1")
