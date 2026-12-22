@@ -49,4 +49,18 @@ m:Test()
 assert(reads == before, "the ability check must stay out of combat")
 fixture:Combat(false)
 assert(m:SetDungeonAbilities("0") and m.config.dungeonAbilities == "")
+
+-- Inside the dungeon only the player's own specialization re-checks the rule.
+IsInInstance = function() return true, "party" end
+m.config.onInstanceEntry, learned = true, true
+assert(m:SetDungeonAbilities("Utility"))
+m:Refresh()
+fixture:Emit(m, "PLAYER_ENTERING_WORLD")
+assert(m.host:IsShown(), "entering the dungeon showed no reminder")
+m.host:Hide()
+fixture:Emit(m, "PLAYER_SPECIALIZATION_CHANGED", "party1")
+assert(not m.host:IsShown(), "a party member's new specialization showed the reminder again")
+learned = false
+fixture:Emit(m, "PLAYER_SPECIALIZATION_CHANGED", "player")
+assert(m.host:IsShown() and m.detail.text == "Missing abilities: Utility", "the own new specialization was not checked")
 print("suite_loadout_reminder_abilities_contract: ok")

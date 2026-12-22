@@ -259,7 +259,8 @@ local function SyncEvents(self)
     end
     for _, event in ipairs(INSTANCE_EVENTS) do
         if watchInstance then
-            context:Event(event, OnZone, IN_COMBAT)
+            -- The client sends the specialization event for other group members too.
+            context:Event(event, OnZone, IN_COMBAT, event == "PLAYER_SPECIALIZATION_CHANGED" and "player" or nil)
         else
             context:RemoveEvent(event)
         end

@@ -75,8 +75,8 @@ function F.New(root, forever)
     local E = { S = S, NS = NS, P = P, modules = modules, frames = frames, secret = secret, Frame = Frame }
     function E:Combat(value) combat = value end
     function E:Context()
-        local ctx = { events = {} }
-        function ctx:Event(event, fn) self.events[event] = fn end
+        local ctx = { events = {}, units = {} }
+        function ctx:Event(event, fn, _, unit) self.events[event], self.units[event] = fn, unit end
         function ctx:RemoveEvent(event) self.events[event] = nil end
         function ctx:Skin() return self.skin end
         function ctx:Coalesce(_, fn)
@@ -93,8 +93,8 @@ function F.New(root, forever)
         for _, job in pairs(jobs) do if job.pending then job.pending = false; job.fn() end end
     end
     function E:Emit(m, event, ...)
-        local fn = m.context.events[event]
-        if fn then fn(m, event, ...) end
+        local fn, unit = m.context.events[event], m.context.units[event]
+        if fn and (not unit or unit == (...)) then fn(m, event, ...) end
     end
     function E:NativeEvent(event, ...)
         for _, frame in ipairs(frames) do
