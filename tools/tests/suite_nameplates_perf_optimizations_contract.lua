@@ -64,6 +64,7 @@ local function NewRegion(kind, parent)
     end
     function r:GetFont() return self.fontPath, self.fontSize, self.fontFlags end
     function r:SetTextHeight(h) self.textHeight = h end
+    function r:SetWordWrap(on) self.wordWrap = on end
     function r:SetText(t) self.setTextCalls = self.setTextCalls + 1 self.text = t end
     function r:SetFormattedText(fmt, ...) self.setTextCalls = self.setTextCalls + 1 self.text = fmt end
     function r:GetText() return self.text end

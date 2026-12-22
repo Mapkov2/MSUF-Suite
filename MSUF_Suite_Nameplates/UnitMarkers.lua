@@ -40,18 +40,17 @@ function Markers.Context(plan)
     local changed = arena ~= plan.inArena or battle ~= plan.inBattle
     plan.inArena, plan.inBattle = arena, battle
     if not plan.arena or not arena then return changed end
-    local specAPI = GetArenaOpponentSpec or (C_PvP.GetArenaOpponentSpec)
+    local specInfo = plan.arenaSpec and UnitFrameUtil and UnitFrameUtil.GetArenaOpponentSpecDisplayInfo
     for i = 1, #arenaUnits do
         local text = plan.arenaNumber and tostring(i) or nil
-        if plan.arenaSpec and specAPI then
-            local id = specAPI(i)
-            if S.Finite(id) and id > 0 then
-                local _, name = GetSpecializationInfoByID(id)
-                name = Text(name)
-                if name then
-                    local abbreviation = NS.NameplatePortableText.Format(formatCache, name, "CUT", 4, false, "RIGHT")
-                    text = text and (text .. " " .. abbreviation) or abbreviation
-                end
+        if specInfo then
+            local name = specInfo(i).specName
+            -- A secret name stays whole; only the label's own setters can take it.
+            if NS.IsSecret(name) then
+                text = name
+            elseif Text(name) then
+                local abbreviation = NS.NameplatePortableText.Format(formatCache, name, "CUT", 4, false, "RIGHT")
+                text = text and (text .. " " .. abbreviation) or abbreviation
             end
         end
         plan.labels[i] = text
@@ -72,6 +71,7 @@ local function Glyph(marker, key, x, height)
     if not label then
         label = marker.frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         label:SetSize(64, 20)
+        label:SetWordWrap(false)
         label:SetPoint("BOTTOM", marker.frame, "TOP", x, 0)
         marker.labels[key] = label
     end
@@ -122,11 +122,12 @@ end
 local function ArenaLabels(state, marker, plan, show, size)
     for i, token in ipairs(arenaUnits) do
         local text = show and plan.labels[i]
-        local match = text and UnitIsUnit(state.unit, token)
+        local hidden = NS.IsSecret(text)
+        local match = (hidden or text) and UnitIsUnit(state.unit, token)
         local restricted = NS.IsSecret(match)
-        if text and (restricted or match == true) then
+        if restricted or match == true then
             local label = Glyph(marker, i, 0, size)
-            label:SetText(text)
+            if hidden and plan.arenaNumber then label:SetFormattedText("%d %s", i, text) else label:SetText(text) end
             if restricted then label:SetAlphaFromBoolean(match, 1, 0) else label:SetAlpha(1) end
             label:Show()
         elseif marker.labels[i] then

@@ -34,6 +34,8 @@ local function Region()
     function data:SetAlphaFromBoolean(value) Count() self.alphaArgument = value end
     function data:SetParent(value) Count() self.parent = value end
     function data:SetText(text) Count() self.text = text end
+    function data:SetFormattedText(format, ...) Count() self.text = { format, ... } end
+    function data:SetWordWrap(on) Count() self.wordWrap = on end
     function data:SetTextColor() Count() end
     function data:SetTextHeight() Count() end
     function data:SetTexture(value) Count() self.texture = value end
@@ -62,6 +64,8 @@ IsInInstance = function() return instance ~= "none", instance end
 UnitPvpClassification = function() return 4 end
 Enum = { PvPUnitClassification = { FlagCarrierHorde = 4 } }
 GetArenaOpponentSpec = function(slot) return slot == 2 and secret or nil end
+local specName
+UnitFrameUtil = { GetArenaOpponentSpecDisplayInfo = function(slot) return { specName = slot == 2 and specName or "" } end }
 C_Spell = { GetSpellName = function() return "Ember Ward" end, GetSpellTexture = function() return 887 end }
 
 Module("MSUF_Suite/Core/SuiteCatalog.lua", NS)
@@ -102,6 +106,22 @@ for _, forever in ipairs({ false, true }) do
     marks.Paint(state, arena)
     assert(state.unitMarker.labels[2].text == "2" and state.unitMarker.labels[2].alphaArgument == secret,
         "arena labels did not paint a restricted comparison through an alpha sink")
+    specName = secret
+    marks.Context(arena)
+    marks.Paint(state, arena)
+    local label = state.unitMarker.labels[2]
+    assert(type(label.text) == "table" and label.text[1] == "%d %s" and label.text[2] == 2 and label.text[3] == secret
+        and label.alphaArgument == secret and label.wordWrap == false,
+        "a restricted specialization name did not reach its arena label")
+    arena.arenaNumber = false
+    marks.Context(arena)
+    marks.Paint(state, arena)
+    assert(label.text == secret, "a specialization label without the number did not paint the restricted name")
+    arena.arenaNumber, specName = true, "Restoration"
+    marks.Context(arena)
+    marks.Paint(state, arena)
+    assert(label.text == "2 Rest" and arena.labels[1] == "1", "a readable specialization did not follow its arena number")
+    specName = nil
     instance = "pvp"
     marks.Context(arena)
     state.uf.ClassificationFrame = Region()

@@ -2483,8 +2483,8 @@
   {
    "file": "MSUF_Suite_Nameplates/UnitMarkers.lua",
    "kind": "client",
-   "reason": "Retail 12.1.0, 12.1.5 lacks C_PvP.GetArenaOpponentSpec. Arena markers fall back without a readable opponent specialization.",
-   "symbol": "C_PvP.GetArenaOpponentSpec"
+   "reason": "Retail 12.1.0 lacks UnitFrameUtil. Arena markers keep the opponent number without its specialization.",
+   "symbol": "UnitFrameUtil"
   },
   {
    "file": "MSUF_Suite_Options/Menu/BasicsPanel.lua",
