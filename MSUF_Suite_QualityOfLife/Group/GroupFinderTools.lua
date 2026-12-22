@@ -168,10 +168,12 @@ local function Event(_, event, id, status, old)
     else
         if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then
             Data.Clear()
-            return M.listings:Request()
+            if Rows.Active(M.config) then return M.listings:Request() end
+            return
         elseif event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
             Data.Drop(id)
-            return M.listings:Request()
+            if Rows.Active(M.config) then return M.listings:Request() end
+            return
         elseif event == "LFG_LIST_SEARCH_FAILED" then
             Filters.Failed()
         elseif PARTY_EVENTS[event] then

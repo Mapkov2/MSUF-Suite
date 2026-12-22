@@ -443,9 +443,58 @@ listings[1].info = Guard({ leaderOverallDungeonScore = secret, numMembers = 3 })
 Toggle("battleRes"); e:Emit(m, "LFG_LIST_SEARCH_RESULTS_RECEIVED"); e:Flush()
 Check(one.shown and not one.score.shown and not one.veil.shown and not one.battleRes.shown, "secret fields never dim or mark")
 Toggle("battleRes")
-m.config.listingMarks = false; m:Refresh(); e:Flush()
-Check(not two.score.shown and two.shown, "the listing setting hides score and marks")
-m.config.listingMarks = true; m:Refresh(); e:Flush()
+m.config.listingMarks = false
+hooks.LFGListSearchEntry_Update(rows[2])
+Check(not two.shown and not one.shown, "the first idle hook left other listing overlays visible")
+m:Refresh(); e:Flush()
+Check(not two.shown and not one.shown, "idle listing marks without active local rules kept empty overlays shown")
+Toggle("battleRes"); e:Flush()
+Check(not two.score.shown and two.shown, "the listing setting hides score and marks while keeping filter veils")
+Toggle("battleRes"); e:Flush()
+-- Statistics-only mode (filters off, listingMarks off) must do zero listing reads or overlay work.
+do
+    local prevFilters = m.config.filters
+    m.config.filters = false; m:Refresh(); e:Flush()
+    Check(not one.shown and not two.shown, "statistics-only mode left row overlays visible")
+    reads = 0
+    local beforeRepaints, createdFrames = repaints, 0
+    local origCreateFrame = S.CreateFrame
+    S.CreateFrame = function(...)
+        createdFrames = createdFrames + 1
+        return origCreateFrame(...)
+    end
+    local hide, show, visibilityWrites = two.Hide, two.Show, 0
+    two.Hide = function(self)
+        visibilityWrites = visibilityWrites + 1
+        hide(self)
+    end
+    two.Show = function(self)
+        visibilityWrites = visibilityWrites + 1
+        show(self)
+    end
+    local freshRow = Guard({ resultID = 2, isApplication = false, GetFrameLevel = function() return 5 end })
+    for _ = 1, 20 do
+        e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 2)
+        e:Flush()
+        hooks.LFGListSearchEntry_Update(freshRow)
+        hooks.LFGListSearchEntry_Update(rows[2])
+    end
+    e:Emit(m, "LFG_LIST_SEARCH_RESULTS_RECEIVED"); e:Flush()
+    S.CreateFrame = origCreateFrame
+    two.Hide, two.Show = hide, show
+    Check(visibilityWrites == 0, "statistics-only mode kept writing visibility on a pooled row")
+    Check(reads == 0 and createdFrames == 0 and repaints == beforeRepaints,
+        "statistics-only mode read listings, traversed rows, or built empty row overlays")
+    -- Re-enabling marks reads fresh invalidated listing data.
+    local oldScore = listings[2].info.leaderOverallDungeonScore
+    listings[2].info = Guard({ leaderOverallDungeonScore = 3150, numMembers = 3 })
+    m.config.filters = prevFilters
+    m.config.listingMarks = true; m:Refresh(); e:Flush()
+    Check(two.shown and two.score.shown and two.score.text == 3150,
+        "re-enabling listing marks after idle period missed updated listing data")
+    listings[2].info = Guard({ leaderOverallDungeonScore = oldScore, numMembers = 3 })
+    e:Emit(m, "LFG_LIST_SEARCH_RESULTS_RECEIVED"); e:Flush()
+end
 
 -- The slider waits for Search; Search saves first, then clicks Blizzard's button.
 Check(Panel.search.label.text == "Search", "nothing pending after a search")

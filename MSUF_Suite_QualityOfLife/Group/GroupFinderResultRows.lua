@@ -9,6 +9,7 @@ local Rules, Data = P.GroupFinderRules, P.GroupFinderResultData
 local Rows = { state = {} }
 P.GroupFinderResultRows = Rows
 local overlays = setmetatable({}, { __mode = "k" })
+local visible = false
 local ICONS = { battleRes = "Interface\\Icons\\Spell_Nature_Reincarnation", bloodlust = "Interface\\Icons\\Spell_Nature_BloodLust" }
 -- The panel's battle res and Bloodlust filters show the same marks.
 Rows.ICONS = ICONS
@@ -71,6 +72,12 @@ local function Paint(row, state)
     end
     overlay.veil:SetShown(state.config.filters and Rules.Fails(data, state.config, state.me))
     overlay:Show()
+    visible = true
+end
+
+-- True while either marks or a client-side filter rule can paint onto rows.
+function Rows.Active(config)
+    return config ~= nil and (config.listingMarks == true or (config.filters == true and Rules.Active(config)))
 end
 
 -- Recomputes the shared paint state: one lockdown check per batch repaint and
@@ -90,11 +97,21 @@ local function PaintPrepared(row) Paint(row, Rows.state) end
 -- row. Pooled rows start hidden in 12.2, so the row's shown state is not asked.
 function Rows.Paint(row)
     if not Rows.shown then return end
+    if not Rows.Active(Rows.state.config) then
+        if visible then Rows.HideAll() end
+        return
+    end
     Prepare(Rows.state.config)
     Paint(row, Rows.state)
 end
 
 function Rows.Repaint(config)
+    Rows.state.config = config
+    if not Rows.Active(config) then
+        if visible then Rows.HideAll() end
+        Rows.state.off, Rows.state.me = true, nil
+        return
+    end
     Prepare(config)
     LFGListFrame.SearchPanel.ScrollBox:ForEachFrame(PaintPrepared)
 end
@@ -114,5 +131,6 @@ function Rows.Count()
 end
 
 function Rows.HideAll()
+    visible = false
     for _, overlay in pairs(overlays) do overlay:Hide() end
 end
