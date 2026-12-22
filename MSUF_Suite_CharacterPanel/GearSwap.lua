@@ -93,6 +93,8 @@ end
 
 function Swap.EquipItem(entry)
     if not entry or Busy() then return false end
+    -- The place is all Blizzard's swap takes: another item may lie there by now.
+    if String(C_Container.GetContainerItemLink(entry.bag, entry.bagSlot)) ~= entry.link then return false end
     if type(EquipmentManager_EquipItemByLocation) == "function" and type(EquipmentManager_RunAction) == "function"
         and entry.packed then
         Suite.Dispatch(RunEquipAction, entry.packed, entry.slot)

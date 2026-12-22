@@ -133,6 +133,7 @@ local function Paint(event)
         SyncStatsEvents(tab == ATTRIBUTES or not listView and not Module.setManager and #details == 0, combat)
     end
     Pages.SyncCustomEvents(Module.custom, combat, SetEvents)
+    SetEvents(GearActions.BagEvents, Module.kind == PLAYER and not combat and (gearTab and Module.slot or Module.setManager))
     if listView then
         local report = Gear.ListReport(groups, details, model, Module.reader)
         if showSets and report == groups then Pages.EquipmentSets(report, Module.setName, 1) end
@@ -309,7 +310,6 @@ local function SyncSets()
     if not GearActions.Sync(Module) then return end
     Subscribe(SET_EVENTS)
     Subscribe(ATTRIBUTE_EVENTS)
-    if Module.setManager then Subscribe(GearActions.BagEvents) end
 end
 
 local function SelectTab(tab, preserveSlot, showAudit)
@@ -390,7 +390,6 @@ local function ClickSlot(slot, button, mouse)
     local combat, player = Host.InCombat(), Module.kind == PLAYER
     if GearSwap.HandleClick(player, slot, button, mouse, Module.gear.bySlot[slot], combat) then return end
     Module.slot = Module.slot ~= slot and slot or nil
-    if player and not combat then SetEvents(GearActions.BagEvents, Module.slot ~= nil or Module.wantsSetManager) end
     Paint()
 end
 
@@ -401,7 +400,6 @@ local function ToggleSetManager()
     if Module.setManager then GearActions.CloseManager(Module)
     elseif not GearActions.OpenManager(Module) then return end
     Module.wantsSetManager = Module.setManager ~= nil
-    SetEvents(GearActions.BagEvents, Module.wantsSetManager or Module.slot ~= nil)
     PaintContextAction()
     Paint()
 end

@@ -1348,6 +1348,45 @@ local function Run(forever)
     actions.contextAction({})
     assert(not runtime.view.setManager and not callbacks.BAG_UPDATE_DELAYED and not equipmentSets.setQuestion
         and lastContext == "Equipment set: PvP")
+    do -- a selected slot keeps its bag list current, whatever selected or suspended it
+        local slot, bagItem = runtime.gear.rows[1].slot, "First helm"
+        local oldContainer, oldItem = C_Container, C_Item
+        GetInventoryItemsForSlot = function(wanted, items) if wanted == slot then items[42] = true end end
+        EquipmentManager_GetLocationData = function() return { isBags = true, bag = 0, slot = 3 } end
+        C_Container = { GetContainerItemLink = function() return "item:1:[" .. bagItem .. "]" end }
+        C_Item = { GetItemInfo = function(link) return link:match("%[(.-)%]") end }
+        local function Follows(name, stage)
+            bagItem = name
+            Event(runtime, "BAG_UPDATE_DELAYED")
+            Flush()
+            assert(lastRail[#lastRail].rows[1].label == name, "'Equip from bags' went stale after " .. stage)
+        end
+        actions.slot(slot)
+        Follows("Second helm", "a slot click")
+        locked = true
+        Event(runtime, "PLAYER_REGEN_DISABLED")
+        assert(not callbacks.BAG_UPDATE_DELAYED, "a selected slot listened to bags in combat")
+        locked = false
+        Event(runtime, "PLAYER_REGEN_ENABLED")
+        Follows("Third helm", "combat")
+        actions.slot(slot)
+        assert(not callbacks.BAG_UPDATE_DELAYED, "a deselected slot kept its bag listener")
+        actions.group(slot)
+        Follows("Fourth helm", "a row click")
+        actions.tab("overview")
+        assert(not callbacks.BAG_UPDATE_DELAYED, "leaving the tab kept the bag listener")
+        actions.slot(slot)
+        for _, shown in ipairs({ false, true }) do
+            runtime.config.showEquipmentSetsInOverview = shown
+            runtime:Refresh()
+            Flush()
+            Follows("Helm " .. tostring(shown), "a settings change")
+        end
+        runtime.config.showEquipmentSetsInOverview = nil
+        GetInventoryItemsForSlot, EquipmentManager_GetLocationData, C_Container, C_Item = nil, nil, oldContainer, oldItem
+        actions.tab("gear")
+        actions.contextAction({})
+    end
     pendingSave()
     assert(not equipmentSets.sets[1].saved, "a stale save mutated a set after closing the manager")
     assert(FindRow("Active set", lastRail) == "PvP", "the report did not retain the active set")
@@ -2050,7 +2089,10 @@ local function Run(forever)
     Press("C")
     assert(runtime.view == hostedView and hostedView.frame:IsShown() and runtime.layoutRoot == CharacterFrame,
         "the Suite geometry did not return after visiting a stock subframe")
+    actions.slot(1)
+    assert(callbacks.BAG_UPDATE_DELAYED)
     Press("C")
+    assert(not callbacks.BAG_UPDATE_DELAYED, "closing the panel kept the bag listener")
     Press("TokenFrame")
     assert(runtime.view == hostedView and lastTab == "currency" and lastGroup == "currency" and not nativeModel:IsVisible(),
         "opening Currency directly did not start the Suite report")

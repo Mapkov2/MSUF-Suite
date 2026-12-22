@@ -217,6 +217,10 @@ local function TestGearSwap()
     equippedAction = nil
     openedMenu[1].fn(openedMenu[1].arg)
     assert(equippedAction and equippedAction.packed == 102, "context menu entry did not equip item")
+    equippedAction = nil
+    C_Container.GetContainerItemLink = function() return "|cff0070dd|Hitem:103|h[Another Helm]|h|r" end
+    openedMenu[1].fn(openedMenu[1].arg)
+    assert(not equippedAction, "an open menu equipped the item that moved into the bag slot")
 end
 
 -- 2. Retail Glass compositing, Retail model overlay suppression, Flyout z-order, and Shell-first skin order.
