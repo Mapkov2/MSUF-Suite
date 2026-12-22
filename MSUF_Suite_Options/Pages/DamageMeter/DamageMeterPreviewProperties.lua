@@ -57,9 +57,11 @@ function R.Fields(preview, handle)
 end
 
 -- The drawn value of a key: a size of 0 reads its inherited setting, capped as the runtime does.
+-- A button's own positive size is drawn as stored (D.StyleHeader).
 function R.Read(entry)
     local value = P.Get(ID, entry.key) or 0
-    if value == 0 and entry.inherit then value = P.Get(ID, entry.inherit) or 0 end
+    if value ~= 0 and entry.inherit then return value end
+    if entry.inherit then value = P.Get(ID, entry.inherit) or 0 end
     if entry.cap and entry.field == "size" then value = math.min(value, P.Get(ID, entry.cap) or value) end
     return value
 end

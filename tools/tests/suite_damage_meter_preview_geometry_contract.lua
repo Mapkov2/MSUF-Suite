@@ -232,6 +232,29 @@ assert(spec.write(19) and c.titleSize == 19, "the title grip did not write title
 c.headerHeight, c.settingsSize = 20, 0
 spec = assert(Geometry.Spec(preview, targets.buttons.settings), "a header button has no resize spec")
 assert(select(1, spec.clamp(40)) == 20, "a header button grows past the header height")
+-- An explicit button size above headerHeight is drawn as stored; the field and + stepper must read it uncapped.
+do
+    local prevHeight, prevIcon = c.headerHeight, c.headerIconSize
+    c.headerHeight, c.headerIconSize, c.settingsSize = 22, 18, 0
+    E.Select(preview, targets.buttons.settings)
+    preview.properties:PaintFields()
+    local btnField = assert(preview.properties.fields.settingsSize, "settingsSize field missing")
+    assert(btnField.box:GetText() == P.Tr("Auto") and btnField.data.get() == 18,
+        "inherited header button size did not read Auto from headerIconSize")
+    btnField.box:SetText("40")
+    MenuWorld.FireScript(btnField.box, "OnEditFocusLost")
+    preview.properties:PaintFields()
+    assert(c.settingsSize == 40 and btnField.box:GetText() == "40",
+        "explicit header button size above headerHeight was capped in the field: " .. tostring(btnField.box:GetText()))
+    MenuWorld.FireScript(btnField.plus, "OnClick", "LeftButton")
+    preview.properties:PaintFields()
+    assert(c.settingsSize == 41 and btnField.box:GetText() == "41",
+        "stepping + on an explicit header button size shrank it to headerHeight + 1: " .. tostring(c.settingsSize))
+    c.headerHeight, c.headerIconSize, c.settingsSize = 16, 30, 0
+    preview.properties:PaintFields()
+    assert(btnField.data.get() == 16, "inherited header button size lost its headerHeight cap")
+    c.headerHeight, c.headerIconSize, c.settingsSize = prevHeight, prevIcon, 0
+end
 E.Select(preview, targets.rows[1].barHit)
 assert(preview.grips and preview.grips.handle == targets.rows[1].barHit, "the grips did not follow the selection")
 E.Select(preview, targets.details)
