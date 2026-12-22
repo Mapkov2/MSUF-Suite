@@ -35,13 +35,14 @@ local function Queue(self, event, unit)
     local ready = READY_EVENTS[event]
     if ready then Plan.Weekly[ready] = true end
     if self.suspended or NS.InCombat(event) then return end
+    local context = not event or not WEEK_EVENTS[event] and not VITAL_ONLY[event] and event ~= "BAG_UPDATE_DELAYED"
+        or event == "PLAYER_ENTERING_WORLD"
+    -- Money, level, bag and server-reply events drive weekly snapshots only; skip scheduling while weekly is off.
+    if not self.config.weekly and not context then return end
     if not event or WEEK_EVENTS[event] then self.weeklyDirty = true end
     if VITAL_EVENTS[event] then self.vitalsDirty = true end
     if event == "BAG_UPDATE_DELAYED" then self.keyDirty = true end
-    if not event or not WEEK_EVENTS[event] and not VITAL_ONLY[event] and event ~= "BAG_UPDATE_DELAYED"
-        or event == "PLAYER_ENTERING_WORLD" then
-        self.contextDirty = true
-    end
+    if context then self.contextDirty = true end
     -- A finished key changes season bests; Blizzard sends them after a request.
     if event == "CHALLENGE_MODE_COMPLETED" and self.config.weekly and not NS.Client.isForever then C_MythicPlus.RequestMapInfo() end
     -- The server's lockout and map data is asked for on entering the world and

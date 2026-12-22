@@ -179,6 +179,12 @@ local function WeeklyDisabled()
     st.Flush()
     Equal(st.requests, 0, "manual refresh and challenge completion cannot request lockouts while weekly is off")
     Equal(st.mapRequests or 0, 0, "manual refresh and challenge completion cannot request maps while weekly is off")
+    local beforeGen = Plan.generation
+    st.Event("PLAYER_MONEY")
+    st.Event("PLAYER_LEVEL_UP")
+    st.Event("BAG_UPDATE_DELAYED")
+    Equal(st.pending, nil, "money, level and bag events must not schedule refreshes while weekly is off")
+    Equal(Plan.generation, beforeGen, "money, level and bag events must not bump generation while weekly is off")
     local account = NS.RootDB.suitePlanning
     Equal(account == nil or account.characters == nil or next(account.characters) == nil, true,
         "disabled weekly tracking creates no character snapshots")
@@ -186,6 +192,12 @@ local function WeeklyDisabled()
     Plan.Weekly.Request()
     Equal(st.requests, 1, "re-enabling weekly restores raid lockout requests")
     Equal(st.mapRequests, 1, "re-enabling weekly restores Mythic+ map requests")
+    owner:Refresh()
+    st.Flush()
+    st.money = 9876543
+    st.Event("PLAYER_MONEY")
+    Equal(st.Flush(), true, "re-enabling weekly resumes money updates")
+    Equal(Plan.Account().characters[st.guid].money, 9876543, "re-enabled money update saves the new balance")
 end
 CombatLifecycle(false)
 CombatLifecycle(true)
