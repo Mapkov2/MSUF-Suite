@@ -75,6 +75,48 @@ AB.SyncSpecialButtons()
 assert(calls == count and writes == prior and pending == 0 and cancelled == 1, "disabled special adapter kept working")
 assert(extra._msuf == nil and extra.border == nil, "addon state leaked onto native button")
 
+-- Blizzard pools the zone buttons (ManagedLayoutFrame.lua). A styled spare gets its own look back when the styling goes
+-- off, also while the artwork stays hidden, so it cannot return styled.
+do
+    local pool, shown, borders = {}, 2, {}
+    for index = 1, 2 do
+        local text = Region()
+        pool[index] = { text = text, HookScript = Hook, GetFrameLevel = extra.GetFrameLevel,
+            Cooldown = { HookScript = Hook, GetCountdownFontString = function() return text end } }
+    end
+    zone.SpellButtonContainer.EnumerateActive = function()
+        local index = 0
+        return function() index = index + 1 return index <= shown and pool[index] or nil end
+    end
+    S.CreateFrame = function(_, _, button)
+        borders[button] = setmetatable({ Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end },
+            { __index = function() return function() end end })
+        return borders[button]
+    end
+    AB.ENUM, AB.M.active = { BUTTON_SHAPE = { SQUARE = 1 } }, true
+    config.styleSpecialButtons, config.hideSpecialArtwork, config.borderSize = true, true, 1
+    AB.SyncSpecialButtons()
+    local spare = pool[2]
+    assert(spare.text.size == 17 and borders[spare].shown == true, "the second zone button was not styled")
+    shown = 1
+    AB.SyncSpecialButtons()
+    config.styleSpecialButtons = false
+    AB.SyncSpecialButtons()
+    assert(spare.text.size == 11 and spare.text.font == "original" and borders[spare].shown == false,
+        "a spare zone button kept the Suite style after it was switched off")
+    assert(pool[1].text.size == 11 and borders[pool[1]].shown == false and zone.Style.alpha == 0,
+        "switching the style off kept a shown button's style or brought the hidden artwork back")
+    shown, prior = 2, writes
+    hooks[spare].OnShow(spare)
+    AB.SyncSpecialButtons()
+    assert(writes == prior and borders[spare].shown == false, "an unstyled zone button was written again")
+    config.styleSpecialButtons = true
+    AB.SyncSpecialButtons()
+    assert(spare.text.size == 17 and borders[spare].shown == true, "the style did not return to a restored button")
+    AB.StopSpecialButtons()
+    assert(spare.text.size == 11 and zone.Style.alpha == 1, "stopping kept a style or the hidden artwork")
+end
+
 -- Execute the real selector, then exercise it with the persisted runtime.
 local f = assert(io.open(root .. "/MSUF_Suite_ActionBars/Controller.lua", "rb"))
 local source = f:read("*a"); f:close()

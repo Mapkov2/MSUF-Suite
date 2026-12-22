@@ -3,7 +3,7 @@ local NS, S, AB = P.NS, P.Suite, P.ActionBars
 local M = AB.M
 local records, art, hooked = {}, {}, setmetatable({}, { __mode = "k" })
 local shownRecords = setmetatable({}, { __mode = "k" })
-local job, jobContext, zoneHooked, active
+local job, jobContext, zoneHooked, active, styled
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local function Wanted()
@@ -41,6 +41,11 @@ local function RestoreText(rec)
     rec.keyAlpha = nil
     rec.styleEpoch = nil
     if rec.border then rec.border:Hide() end
+end
+
+local function RestoreButtons()
+    for _, rec in pairs(records) do RestoreText(rec) end
+    styled = nil
 end
 
 local function Font(rec, region, kind, size, r, g, b)
@@ -102,12 +107,9 @@ local function HookShown(frame, rec)
 end
 
 local function StyleButton(button, isExtra)
-    local rec = records[button]
     local c, style = M.config, AB.style
-    if not c.styleSpecialButtons then
-        if rec and rec.styleEpoch ~= nil then RestoreText(rec) end
-        return
-    end
+    if not c.styleSpecialButtons then return end
+    local rec = records[button]
     if not rec then
         rec = { texts = {} }
         records[button] = rec
@@ -167,6 +169,9 @@ function AB.SyncSpecialButtons()
         jobContext = M.context
         job = M.context:Coalesce(0, AB.SyncSpecialButtons)
     end
+    -- Blizzard pools the zone buttons: a styled spare is not among the active ones below.
+    if styled and not M.config.styleSpecialButtons then RestoreButtons() end
+    styled = M.config.styleSpecialButtons
     local extra, zone = rawget(_G, "ExtraActionButton1"), rawget(_G, "ZoneAbilityFrame")
     if extra then
         StyleButton(extra, true)
@@ -185,7 +190,7 @@ function AB.SyncSpecialButtons()
 end
 
 function AB.StopSpecialButtons()
-    for _, rec in pairs(records) do RestoreText(rec) end
+    RestoreButtons()
     for texture, alpha in pairs(art) do
         texture:SetAlpha(alpha)
         art[texture] = nil
