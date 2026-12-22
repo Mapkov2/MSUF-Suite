@@ -3,7 +3,8 @@ local NS, S = P.NS, P.Suite
 local AB = P.ActionBars
 local M = AB.M
 local Public = S.Public
-local requiresQuantityTag = NS.Client.requiresQuantityTag
+local requiresQuantityTag = NS.Client.requiresQuantityTag and not NS.Client.SecretCaps
+local DurationAlpha = NS.Client.DurationAlpha
 local BAR, VIS = AB.ENUM.BAR.INDEPENDENT, AB.ENUM.VISIBILITY
 local Virtual = {}
 AB.VirtualPaint = Virtual
@@ -97,7 +98,12 @@ end
 
 local function Visuals(action, spell)
     local texture, name = Texture(action, spell)
-    if not NS.IsSecret(texture) and not texture then texture = UNKNOWN_ICON end
+    if NS.IsSecret(texture) then
+        local caps = NS.Client.SecretCaps
+        if caps and not NS.Client.HasSecretCaps(texture, caps.Asset) then texture = UNKNOWN_ICON end
+    elseif not texture then
+        texture = UNKNOWN_ICON
+    end
     return texture, name
 end
 
@@ -185,7 +191,11 @@ local function Feedback(rec, spell, replace)
         button.icon:SetDesaturation(0)
     end
     if alpha and object then
-        button:SetAlpha(object:EvaluateRemainingDuration(AB.alphaCurve))
+        if DurationAlpha then
+            button:SetAlpha(DurationAlpha(object, AB.alphaCurve))
+        else
+            button:SetAlpha(object:EvaluateRemainingDuration(AB.alphaCurve))
+        end
     else
         button:SetAlpha(1)
     end

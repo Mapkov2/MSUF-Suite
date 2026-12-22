@@ -47,13 +47,15 @@ for _ in range(integer()):
 upnames = [string() for _ in range(integer())]
 quantity_upvalues = {'feedbackDesaturate', 'feedbackAlpha', 'feedbackDuration', 'requiresQuantityTag',
                      'feedbackDesatCurve', 'IsSecret', 'feedbackAlphaCurve'}
-assert set(upnames) in ({'M','api','AB'}, {'feedbackDesaturate','feedbackAlpha','api','AB'}, quantity_upvalues), upnames
+assert set(upnames) in ({'M','api','AB'}, {'feedbackDesaturate','feedbackAlpha','api','AB'}, quantity_upvalues,
+                        quantity_upvalues | {'DurationAlpha'}), upnames
 assert pos == len(DATA), 'unparsed bytecode tail'
 assert source and 'MSUF_Suite_ActionBars/Paint.lua' in source, source
 
 class Secret:
     pass
 SECRET = Secret()
+COLOR = Secret()
 class SecretTestError(RuntimeError):
     pass
 def public(value):
@@ -61,7 +63,7 @@ def public(value):
         raise SecretTestError('attempt to perform boolean test on a secret value')
     return value is not None and value is not False
 
-def run(desaturate=True, cooldown_alpha=100, result=SECRET, active=True, duration=True, feedback=None, quantity_tag=False):
+def run(desaturate=True, cooldown_alpha=100, result=SECRET, active=True, duration=True, feedback=None, quantity_tag=False, capabilities=False):
     writes = []
     icon = {'SetDesaturation': lambda self, v: writes.append(('desaturation', v))}
     button = {'icon': icon, 'SetAlpha': lambda self, v: writes.append(('alpha', v))}
@@ -69,7 +71,10 @@ def run(desaturate=True, cooldown_alpha=100, result=SECRET, active=True, duratio
     config = {'desaturateCooldown': desaturate, 'cooldownAlpha': cooldown_alpha}
     # The real compiled function's upvalue ordering, as verified by luac -l.
     def cooldown_duration(slot, ignore): return obj if duration else None
-    byname = {'M': {'config': config}, 'api': {'CooldownDuration': cooldown_duration},
+    def duration_alpha(timer, curve):
+        assert timer is obj and curve == 'alpha'
+        return COLOR if isinstance(result, Secret) else result
+    byname = {'DurationAlpha': duration_alpha if capabilities else None, 'M': {'config': config}, 'api': {'CooldownDuration': cooldown_duration},
            'AB': {'desatCurve': 'desat', 'alphaCurve': 'alpha'},
            'feedbackDesaturate': desaturate, 'feedbackAlpha': cooldown_alpha < 100,
            'feedbackDuration': cooldown_duration, 'requiresQuantityTag': quantity_tag,
@@ -143,6 +148,13 @@ if 'requiresQuantityTag' in upnames:
         ('12.2 plain desaturation', {'quantity_tag': True}, 1, [('desaturation', 1), ('alpha', 1)]),
         ('12.2 restricted desaturation', {'quantity_tag': True, 'cooldown_alpha': 50}, SECRET,
          [('desaturation', 0), ('alpha', SECRET)]),
+    ])
+if 'DurationAlpha' in upnames:
+    cases.extend([
+        ('71601 distinct Scalar and Color', {'capabilities': True, 'cooldown_alpha': 50}, SECRET,
+         [('desaturation', SECRET), ('alpha', COLOR)]),
+        ('71601 public zero', {'capabilities': True, 'cooldown_alpha': 50}, 0,
+         [('desaturation', 0), ('alpha', 0)]),
     ])
 failures=[]
 for name,args,result,expected in cases:

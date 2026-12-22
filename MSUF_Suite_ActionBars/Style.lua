@@ -186,7 +186,7 @@ end
 -- the template (Blizzard_ActionBar/Shared/ActionButtonSpellAlerts.xml).
 local ALERT_TEMPLATE = "ActionButtonSpellAlertTemplate"
 local interface = GetBuildInfo and select(4, GetBuildInfo())
-local restrictedAlert = type(interface) == "number" and interface >= 120200
+local restrictedAlert = type(interface) == "number" and interface >= 120200 and not (NS.Client and NS.Client.SecretCaps)
 local ShouldAurasBeSecret = restrictedAlert and C_Secrets.ShouldAurasBeSecret
 -- Work the client denied while auras are secret: suite alerts to hide and
 -- reused buttons whose alert opacity is still to write.

@@ -1,8 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 -- Paint the Suite's buttons and maintain the slot map and filled lists.
--- Flush, Events and NativeButtons resolve AB.Painter once at load.
--- Secret durations, text and curve results go straight to native sinks.
 local AB = P.ActionBars
 local M, Virtual = AB.M, AB.VirtualPaint
 local ENUM = AB.ENUM
@@ -10,8 +8,9 @@ local INDEPENDENT = ENUM.BAR.INDEPENDENT
 local PROC_BLIZZARD, PROC_PIXEL, PROC_NONE = ENUM.PROC_GLOW.BLIZZARD, ENUM.PROC_GLOW.PIXEL, ENUM.PROC_GLOW.NONE
 local USABLE = S.USABLE
 local USABLE_OK, NO_POWER, UNUSABLE, OUT_OF_RANGE = USABLE.USABLE, USABLE.NO_POWER, USABLE.UNUSABLE, USABLE.OUT_OF_RANGE
-local IsSecret = NS.IsSecret
-local requiresQuantityTag = NS.Client.requiresQuantityTag
+local IsSecret, UNKNOWN_ICON = NS.IsSecret, 134400
+local requiresQuantityTag = NS.Client.requiresQuantityTag and not NS.Client.SecretCaps
+local DurationAlpha = NS.Client.DurationAlpha
 local UpdateAssist = AB.UpdateAssist
 local api = {}
 local slotMap = {}
@@ -226,7 +225,6 @@ local function Equipped(rec)
     end
 end
 
--- Feed the GCD-free curves directly into desaturation and alpha.
 local function CooldownFeedback(rec, active)
     local button = rec.button
     local desaturate, alpha = feedbackDesaturate, feedbackAlpha
@@ -250,22 +248,21 @@ local function CooldownFeedback(rec, active)
         button:SetAlpha(1)
         return
     end
-    -- A curve result can be secret: even `or 0` would test it before the sink.
-    if desaturate then
-        if requiresQuantityTag then
-            local value = object:EvaluateRemainingDuration(feedbackDesatCurve)
-            if IsSecret(value) then value = 0 end
-            button.icon:SetDesaturation(value)
-        else
-            button.icon:SetDesaturation(object:EvaluateRemainingDuration(feedbackDesatCurve))
-        end
-    else
+    if not desaturate then
         button.icon:SetDesaturation(0)
-    end
-    if alpha then
-        button:SetAlpha(object:EvaluateRemainingDuration(feedbackAlphaCurve))
+    elseif requiresQuantityTag then
+        local value = object:EvaluateRemainingDuration(feedbackDesatCurve)
+        if IsSecret(value) then value = 0 end
+        button.icon:SetDesaturation(value)
     else
+        button.icon:SetDesaturation(object:EvaluateRemainingDuration(feedbackDesatCurve))
+    end
+    if not alpha then
         button:SetAlpha(1)
+    elseif DurationAlpha then
+        button:SetAlpha(DurationAlpha(object, feedbackAlphaCurve))
+    else
+        button:SetAlpha(object:EvaluateRemainingDuration(feedbackAlphaCurve))
     end
 end
 
@@ -635,6 +632,9 @@ local function Paint(rec, slotPaint)
     local icon = rec.button.icon
     local texture = api.Texture(slot)
     local secret = IsSecret(texture)
+    if secret and NS.Client.SecretCaps and not NS.Client.HasSecretCaps(texture, NS.Client.SecretCaps.Asset) then
+        texture, secret = UNKNOWN_ICON, false
+    end
     if secret or texture == nil or rec.tex ~= texture then
         icon:SetTexture(texture)
         rec.tex = not secret and texture or nil
