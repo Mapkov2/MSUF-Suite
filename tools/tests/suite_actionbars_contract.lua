@@ -979,6 +979,7 @@ function quick:OnKeyDown(input)
 end
 function quick:OnMouseWheel(delta) self:OnKeyDown(delta>0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN") end
 SpellFlyout=NewFrame("Frame","SpellFlyout",UIParent)
+SpellFlyout:SetScript("OnHide",function() end) -- SpellFlyout.xml gives it one on every client
 SpellFlyout.shown=false
 
 ------------------------------------------------------------------ load the suite
@@ -3129,6 +3130,38 @@ Fire(h3,"OnEnter",true)
 assert(h3.alpha==.8 and h4.alpha==1,"show-all reveals every mouseover bar")
 Fire(h3,"OnLeave",true)
 assert(h4.alpha==.3)
+-- A spell flyout keeps its mouseover bar up until it closes. Retail 12.2 puts
+-- the popup 9 px off the button, so the pointer is over neither on its way.
+do
+    local button,parent=Button(3,2).button,SpellFlyout.parent
+    local function Leave(owner)
+        SpellFlyout:SetParent(owner)
+        Fire(button,"OnEnter",true)
+        SpellFlyout:Show()
+        Fire(button,"OnLeave",true)
+    end
+    for _,showAll in ipairs({true,false}) do
+        assert(S.Set("actionbars","mouseoverShowAll",showAll))
+        local shared=showAll and 1 or .3
+        Leave(button)
+        assert(h3.alpha==.8 and h4.alpha==shared,"the gap before an open spell flyout hid its mouseover bar")
+        SpellFlyout:Hide()
+        assert(h3.alpha==.1 and h4.alpha==.3,"a closed spell flyout left its mouseover bar revealed")
+        Leave(button)
+        h3.mouseOver=true
+        SpellFlyout:Hide()
+        assert(h3.alpha==.8 and h4.alpha==shared,"closing the spell flyout over its bar hid the bar")
+        h3.mouseOver=false
+        Fire(button,"OnLeave",true)
+        assert(h3.alpha==.1 and h4.alpha==.3)
+        Leave(Button(4,1).button)
+        assert(h3.alpha==.1 and h4.alpha==.3,"another bar's spell flyout kept this bar revealed")
+        SpellFlyout:Hide()
+    end
+    assert(#SpellFlyout.hooks.OnHide==1,"the spell flyout is hooked again on every start")
+    SpellFlyout:SetParent(parent)
+    assert(S.Set("actionbars","mouseoverShowAll",true))
+end
 assert(S.SetMany("actionbars",{bar3Visibility=2}))
 assert(drivers[h3].vis=="[petbattle][vehicleui] hide; [combat] show; hide" and not h3.shown)
 conditions.combat=true;combat=true;Drivers()

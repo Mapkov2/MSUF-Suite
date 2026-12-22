@@ -25,7 +25,7 @@ GetNumShapeshiftForms=function() return 0 end
 CreateFrame=function() return {SetScript=function() end,RegisterEvent=function() end} end
 UIParent={GetEffectiveScale=function() return 1 end,GetWidth=function() return 1024 end,GetHeight=function() return 768 end}
 GetPhysicalScreenSize=function() return 1024,768 end
-SpellFlyout={IsShown=function() return false end}
+SpellFlyout={IsShown=function() return false end,HookScript=function() end}
 -- Tooltip: who owns it, what it was asked to show, and every Hide.
 local tip={actions={},hides=0}
 GameTooltip={GetOwner=function() return tip.owner end,

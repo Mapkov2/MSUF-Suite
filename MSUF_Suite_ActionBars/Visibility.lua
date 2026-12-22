@@ -268,12 +268,11 @@ function AB.UpdateAllAlpha()
     end
 end
 
-local function FlyoutOpen(bar)
-    local flyout = SpellFlyout
-    if not flyout:IsShown() then return false end
-    local parent = flyout:GetParent()
+-- The bar whose button Blizzard's spell flyout hangs on, open or just closed.
+local function FlyoutBar()
+    local parent = SpellFlyout:GetParent()
     local rec = parent and AB.records[parent]
-    return rec ~= nil and rec.bar == bar and flyout:IsMouseOver()
+    return rec and rec.bar
 end
 
 local function SetHover(bar, on)
@@ -327,12 +326,22 @@ local function Leave(frame)
     local bar = rec and rec.bar or AB.headers[frame]
     if not bar then return end
     if rec and rec.owned and not rec.native and GameTooltip:GetOwner() == frame then GameTooltip:Hide() end
-    -- Only a mouseover bar needs to stay open for its flyout. Always-visible
+    -- Only a mouseover bar needs to stay open for its flyout, also while the
+    -- pointer crosses the gap to it (FlyoutClosed ends that). Always-visible
     -- bars get no further leave event when the pointer exits a gap or popup.
-    SetHover(bar, bar.tracksHeaderHover and (bar.header:IsMouseOver() or FlyoutOpen(bar)) or false)
+    SetHover(bar, bar.tracksHeaderHover and (bar.header:IsMouseOver() or SpellFlyout:IsShown() and FlyoutBar() == bar) or false)
+end
+local function FlyoutClosed()
+    local bar = M.active and FlyoutBar()
+    if bar and bar.hover and bar.tracksHeaderHover then
+        SetHover(bar, bar.header:IsVisible() and bar.header:IsMouseOver())
+    end
 end
 function AB.HookHover(frame)
-    AB.hovered = AB.hovered or {}
+    if not AB.hovered then
+        AB.hovered = {}
+        NS.Safety.HookScript(SpellFlyout, "OnHide", FlyoutClosed)
+    end
     if AB.hovered[frame] then return end
     AB.hovered[frame] = true
     frame:HookScript("OnEnter", Enter)
