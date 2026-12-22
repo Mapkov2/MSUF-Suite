@@ -229,6 +229,7 @@ assert(reads == before and compassButton.label:IsShown() and not view.frame:IsSh
 -- Healing to full under a resting pointer leaves nothing of the faded bar behind: no secure click target, hover,
 -- tooltip or popup.
 do
+    local previousVisibility = M.config.bar1Visibility
     local Actions, Index, tooltip = W.private.DataTextActions, W.Suite.DataTextSourceIndex, G.GameTooltip
     G.CharacterMicroButton = G.CreateFrame("Button", nil, G.UIParent)
     G.CharacterMicroButton.layoutIndex = 1
@@ -274,6 +275,7 @@ do
     W.Advance(.3)
     assert(not Actions.popup:IsShown(), "the faded bar kept its popup open")
     Rest(first, 2, false)
+    assert(S.Set("dataTexts", "bar1Visibility", previousVisibility))
 end
 
 -- Full-health injured-only bars stop polling Coordinates until injury reveals them,
