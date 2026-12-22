@@ -192,6 +192,7 @@ function Looks.SampleConfig(ui, preview, c)
         preview.equipment:Hide()
         for _, header in ipairs(preview.groups) do header.plate:SetAlpha(1) end
         preview.session:SetJustifyH("LEFT")
+        preview.cleanup:Show()
     end
     preview.showcase = ui.showcase
     if ui.showcase then
