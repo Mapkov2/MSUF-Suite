@@ -59,6 +59,8 @@ function Text.Line(tip, label, value, format, own, badgeIcon)
     local secretValue = NS.IsSecret(value)
     if not secretValue and value == nil then return end
     local secretOwn = NS.IsSecret(own)
+    local caps = NS.Client and NS.Client.SecretCaps
+    if secretOwn and caps and not NS.Client.HasSecretCaps(own, caps.Toggle) then own, secretOwn = nil, false end
     if not secretValue and not secretOwn then
         local display = format and format:format(value) or tostring(value)
         if own then display = "<" .. S.Text("You") .. "> " .. display end

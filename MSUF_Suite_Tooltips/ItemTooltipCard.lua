@@ -18,12 +18,9 @@ local spellLabels = {
     [dataTypes.Totem] = "Totems", [dataTypes.Flyout] = "Spell", [dataTypes.Macro] = "Macros",
 }
 local events, installed, active, comparisonHooked
-local views = {}
-local appliedStyle = {}
+local views, appliedStyle = {}, {}
 local corePanel, panelStyle, unifiedCard, cardBackingMode, cardShape
-local panelLinked = false
-
-local Setting = Card.Setting
+local panelLinked, Setting = false, Card.Setting
 
 local function ReleaseBacking(view)
     if not view.nativeTitle then return end
@@ -112,14 +109,21 @@ function Card.ReadItem(key)
 end
 
 local function DisplayTexture(texture)
-    if not Safety.Public(texture) then return texture end
+    if not Safety.Public(texture) then
+        local client = NS.SuiteCore().Client
+        if not client or not client.SecretCaps or client.HasSecretCaps(texture, client.SecretCaps.Asset) then return texture end
+        return nil
+    end
     if type(texture) == "string" and texture ~= "" then return texture end
     return PositiveNumber(texture)
 end
 
 local function ReadIcon(region)
     if not Safety.Public(region) or region == nil or Safety.Read(region, "IsShown") == false then return end
-    return DisplayTexture(Safety.Call(region, "GetTexture"))
+    local texture = Safety.Call(region, "GetTexture")
+    local icon = DisplayTexture(texture)
+    if Safety.Public(texture) or not Safety.Public(icon) or icon ~= nil then return icon end
+    return DisplayTexture(Safety.Call(region, "GetTextureFileID"))
 end
 
 local function OwnerIcon(tip)
