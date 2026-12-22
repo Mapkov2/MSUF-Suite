@@ -113,10 +113,13 @@ local function OnRowInitialized(state, row)
 end
 
 local function RegisterScrollBox(state, scrollBox)
-    if not scrollBox or state.scrollBoxes[scrollBox] then return false end
-    local event = Kit.RegisterRowCallback(scrollBox, OnRowInitialized, state)
-    if not event then return false end
+    if not scrollBox then return false end
+    local old, rows = state.scrollBoxes[scrollBox], NS.DB.hud.damageMeterRows ~= false
+    if old ~= nil and (old ~= false) == rows then return false end
+    if old then Kit.UnregisterRowCallback(scrollBox, old, state) end
+    local event = Kit.RegisterRowCallback(scrollBox, rows and OnRowInitialized or nil, state)
     state.scrollBoxes[scrollBox] = event
+    if not event then return false end
     -- ForEachRow waits for the list view Blizzard builds on initialization.
     if not NS.IsCombatLocked() then Kit.ForEachRow(scrollBox, state.skinRow) end
     return true
@@ -145,7 +148,7 @@ local function SkinSessionWindow(state, window)
     end
 
     RegisterScrollBox(state, Field(minimize, "ScrollBox"))
-    SkinRow(Field(minimize, "LocalPlayerEntry"), owner)
+    if NS.DB.hud.damageMeterRows ~= false then SkinRow(Field(minimize, "LocalPlayerEntry"), owner) end
     SkinSourceWindow(state, Field(minimize, "SourceWindow"))
 end
 

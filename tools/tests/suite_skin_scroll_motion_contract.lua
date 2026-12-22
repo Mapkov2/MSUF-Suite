@@ -761,6 +761,12 @@ do
     NS.GenericWindows.IsPrivateMenuBranch = Noop
     Load("Rendering/MenuMotion.lua")
     Load("Adapters/DamageMeter.lua")
+    NS.DB.hud.damageMeterRows = false
+    Check(NS.DamageMeterSkin.Apply(meter, "damageMeter"), "Damage Meter did not bind motion alone")
+    for _, list in ipairs({ sessionList, sourceList }) do
+        Check(not next(list.callbacks.initialized or {}) and next(list.callbacks.scroll), "disabled row skin retained row callbacks")
+    end
+    NS.DB.hud.damageMeterRows = true
     for _ = 1, 2 do
         Check(NS.DamageMeterSkin.Apply(meter, "damageMeter"), "Damage Meter adapter did not bind its lists")
         for _, list in ipairs({ sessionList, sourceList }) do

@@ -278,14 +278,14 @@ function AdapterKit.ForEachActive(pool, limit, callback, a, b)
     return count
 end
 
--- Registers callback(owner, row) for initialized rows: the event fires after
--- Blizzard's row initializer, for new and for recycled rows. Returns the event
--- name needed for unregistration, or nil when the ScrollBox cannot register.
+-- Register callback(owner, row) after native initialization of new or recycled rows.
+-- Returns the event name, false for motion alone or nil if registration is unavailable.
 function AdapterKit.RegisterRowCallback(scrollBox, callback, owner)
     if Safety.IsForbidden(scrollBox) or type((Field(scrollBox, "RegisterCallback"))) ~= "function" then
         return nil
     end
     TrackMotionTarget(scrollBox, owner)
+    if not callback then return false end -- motion only
     local event = ScrollBoxListMixin.Event.OnInitializedFrame
     scrollBox:RegisterCallback(event, callback, owner)
     return event
