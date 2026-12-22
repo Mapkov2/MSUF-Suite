@@ -303,7 +303,8 @@ local function EnsureTypePanel()
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
     panel:SetScript("OnEvent", TypeOutside)
-    panel:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
+    -- Also when the whole UI hides around it: the picker would come back deaf to a click elsewhere.
+    panel:SetScript("OnHide", D.HideTypeMenu)
     panel.buttons, panel.headings = {}, {}
     panel.sessionButtons = {
         SessionTile(panel, D.SESSION.CURRENT, "C", TYPE_PAD),

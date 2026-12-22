@@ -529,6 +529,10 @@ assert(typePanel.shown,"inside click closed type picker")
 typePanel.mouseOver=false
 typePanel.scripts.OnEvent(typePanel,"GLOBAL_MOUSE_DOWN","LeftButton")
 assert(not typePanel.shown,"outside click failed to close type picker")
+D.OpenTypeMenu(win,win.header)
+typePanel.scripts.OnHide(typePanel)
+assert(not typePanel.shown and not typePanel.events.GLOBAL_MOUSE_DOWN and not typePanel.win,
+    "type picker stayed open without its dismissal event after the UI was hidden")
 local client=MSUFSuite.Client
 local wasForever=client.isForever
 client.isForever=true
