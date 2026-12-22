@@ -94,6 +94,10 @@ Check(reloaded.chatHistory == history and reloaded.profiles.Default ~= saved.pro
 
 local oldRoot = Suite.RootDB
 oldRoot.suiteGold = { ["Realm-Player"] = 1000 }
+oldRoot.suiteCharacters = {
+    ["Player-1"] = { equipmentProfiles = { [1] = { setName = "Raid", profile = "Raid" } }, runSummary = { count = 3 } },
+    ["Player-2"] = { equipmentProfiles = { [2] = { setName = "PvP", profile = "Raid" } }, runSummary = { count = 1 } },
+}
 oldRoot.installation, oldRoot.skinEnabled = { status = "complete" }, false
 oldRoot.characterInstallations = { Player = "complete", Alt = "skipped" }
 oldRoot.quarantinedProfiles = { { name = "Old", profile = {} } }
@@ -122,4 +126,9 @@ Check(oldRoot.suiteRecovery and Suite.RootDB.suiteRecovery == oldRoot.suiteRecov
 Check(Suite.RootDB.installation == nil and Suite.RootDB.characterInstallations == nil
     and Suite.RootDB.skinEnabled == nil and Suite.RootDB.migration == nil
     and Suite.RootDB.quarantinedProfiles == nil, "factory reset kept the old settings")
+Check(Suite.RootDB.suiteCharacters["Player-1"].equipmentProfiles == nil
+    and Suite.RootDB.suiteCharacters["Player-2"].equipmentProfiles == nil
+    and Suite.RootDB.suiteCharacters["Player-1"].runSummary.count == 3
+    and Suite.RootDB.suiteCharacters["Player-2"].runSummary.count == 1,
+    "factory reset kept stale equipment profile bindings or lost character history")
 print("Standalone suite database: " .. checks .. " checks passed")

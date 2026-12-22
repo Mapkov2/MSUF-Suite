@@ -295,6 +295,12 @@ function Database.StageFactoryReset()
     for key, value in pairs(Suite.RootDB) do
         if root[key] == nil and not settings[key] then root[key] = value end
     end
+    -- Equipment set bindings name Suite profiles that the reset removes.
+    if type(root.suiteCharacters) == "table" then
+        for _, character in pairs(root.suiteCharacters) do
+            if type(character) == "table" then character.equipmentProfiles = nil end
+        end
+    end
     -- The skin addon is load-on-demand and may be disabled when this runs.
     -- Its SavedVariables might therefore not be loaded or written this session.
     root.pendingSkinFactoryReset = true
