@@ -13,6 +13,7 @@ local ID = "dataTexts"
 local HUD = NS.HUDVisibility
 local healthCurve
 
+local HealthAlpha = NS.Client and NS.Client.HealthAlpha
 local function Clear(t)
     for key in pairs(t) do t[key] = nil end
 end
@@ -36,7 +37,7 @@ local function ReadHealthAlpha()
         healthCurve:AddPoint(0, 1)
         healthCurve:AddPoint(1, 0)
     end
-    local alpha = UnitHealthPercent("player", false, healthCurve)
+    local alpha = (HealthAlpha or UnitHealthPercent)("player", false, healthCurve)
     -- Secret alpha goes to SetAlpha unchanged and keeps the pointer enabled.
     return alpha, not Finite(alpha) or alpha > 0
 end

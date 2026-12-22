@@ -2,6 +2,7 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local R = P.BuffReminders
 local Public = S.Public
+local PowerAlpha = NS.Client and NS.Client.PowerAlpha
 local PREP_EVENTS = { "CHALLENGE_MODE_START", "CHALLENGE_MODE_RESET", "CHALLENGE_MODE_COMPLETED" }
 local READY_NOTE_GAP = 8
 
@@ -237,7 +238,7 @@ local function ShowProtectedMana(self, unit, index, limit)
         text:SetFormattedText("%s  %d%%", HealerName(unit),
             UnitPowerPercent(unit, mana, false, CurveConstants.ScaleTo100))
     end
-    text:SetAlpha(UnitPowerPercent(unit, mana, false, ManaCurve(ready, limit)))
+    text:SetAlpha((PowerAlpha or UnitPowerPercent)(unit, mana, false, ManaCurve(ready, limit)))
     text:Show()
 end
 

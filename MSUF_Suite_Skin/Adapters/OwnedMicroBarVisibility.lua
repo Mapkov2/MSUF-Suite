@@ -10,6 +10,7 @@ NS.OwnedMicroBarVisibility = Visibility
 local Call = NS.Safety.Call
 local Public = NS.Safety.Public
 local Settings = NS.OwnedMicroBarLayout.Settings
+local client = NS.SuiteCore().Client
 
 local VISIBILITY_DRIVERS = {
     combat = "[combat] show; hide",
@@ -39,6 +40,7 @@ function Visibility.Attach(ownedBar, barFrame, gateFrame)
     owner, bar, healthGate = ownedBar, barFrame, gateFrame
 end
 
+local HealthAlpha = client and client.HealthAlpha
 local function IsTrue(value)
     return Public(value) and value == true
 end
@@ -118,7 +120,7 @@ function Visibility.RefreshHealthGate()
     end
     -- Keep Midnight's secret health in Blizzard's curve and pass its result
     -- directly to native alpha, independently of mouseover alpha.
-    healthGate:SetAlpha(UnitHealthPercent("player", false, healthCurve))
+    healthGate:SetAlpha((HealthAlpha or UnitHealthPercent)("player", false, healthCurve))
 end
 local RefreshHealthGate = Visibility.RefreshHealthGate
 

@@ -9,6 +9,7 @@ local events = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERI
     "PLAYER_TARGET_CHANGED", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" }
 local disabled = {}
 
+local HealthAlpha = NS.Client and NS.Client.HealthAlpha
 local function Cancel(self)
     if self.timer then self.timer:Cancel() end
     self.timer = nil
@@ -17,7 +18,7 @@ end
 -- Only player health reaches this path, never a raid-wide UNIT_HEALTH stream.
 -- The curve result may be secret. Its sole consumer is the native alpha setter.
 local function PaintHealth(self)
-    self.warning:SetAlpha(UnitHealthPercent("player", false, self.healthCurve))
+    self.warning:SetAlpha((HealthAlpha or UnitHealthPercent)("player", false, self.healthCurve))
 end
 
 local function HealthMarks(host)
