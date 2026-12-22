@@ -108,7 +108,7 @@ end
 function Board.Close(owner)
     local window = Board.window
     if window and window.restoreBar and window.restoreBar.owner == owner then Board.ClearRestore(window) end
-    if window and window.owner == owner then window:Hide() end
+    if window and window.owner == owner then Board.Shut(window) end
 end
 
 -- A close the user asked for plays MSUF's popup exit first.

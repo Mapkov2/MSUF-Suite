@@ -7,20 +7,36 @@ local FOOTER_TOP = -594
 local EndScaleDrag
 
 -- Hiding stops every animation and scroller, so a closed or combat-hidden
--- planner runs no script until the next open.
+-- planner runs no script until the next open. A hidden UI (Alt+Z, a movie)
+-- runs this too: the window itself stays shown then and keeps its page.
 local function Closed(window)
+    if window.plannerClosing and window:IsShown() then return B.FinishClose(window) end
     EndScaleDrag(window, false)
+    B.FinishAccordion(window, true)
     B.StopMotion(window)
     window.listScroll:Stop()
     window.detailScroll:Stop()
+    window.matrix.scroller:Stop()
+    Plan.Matrix.HideTooltip()
+    window.search:ClearFocus()
+    if window:IsShown() then return end
     Plan.Matrix.Clear(window)
-    window.owner, window.spec, window.profile, window.selected = nil, nil, nil, nil
+    window.owner, window.spec, window.profile, window.selected, window.refreshPending = nil, nil, nil, nil, nil
     window.statsRows, window.statsGeneration, window.statsReset = nil, nil, nil
     for i = #window.items, 1, -1 do window.items[i] = nil end
     for i = #window.filtered, 1, -1 do window.filtered[i] = nil end
     window.details:SetText("")
     window.status:SetText("")
-    window.search:ClearFocus()
+end
+
+-- Under a hidden UI Hide runs no OnHide, so the close finishes here.
+function B.Shut(window)
+    window:Hide()
+    if window.owner and not window:IsShown() then Closed(window) end
+end
+
+local function Returned(window)
+    if window.refreshPending then window.refreshPending = nil B.Update(window) end
 end
 
 local function CloseButton(window)
@@ -321,6 +337,7 @@ local function Create()
     Plan.Matrix.Create(window)
     B.CreateMotion(window)
     B.CreateKeyboard(window)
+    window:HookScript("OnShow", Returned)
     window:SetScript("OnHide", Closed)
     window:Hide()
     return window

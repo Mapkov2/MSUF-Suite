@@ -44,23 +44,21 @@ local function Opened(group)
     group:GetParent():SetAlpha(1)
 end
 
-local function Closed(group)
-    local window = group:GetParent()
-    if window.plannerClosing then
-        local after = window.plannerAfterClose
-        window.plannerAfterClose = nil
-        window.plannerClosing = nil
-        if not after then B.ClearRestore(window) end
-        window:Hide()
-        if after then after(window) end
-    end
+-- The end of an exit: its motion is over, or nobody can see it.
+function B.FinishClose(window)
+    if not window.plannerClosing then return end
+    local after = window.plannerAfterClose
+    window.plannerClosing, window.plannerAfterClose = nil, nil
+    if not after then B.ClearRestore(window) end
+    B.Shut(window)
+    if after then after(window) end
 end
 
 function B.CreateMotion(window)
     window.openMotion = Group(window, true)
     window.openMotion:SetScript("OnFinished", Opened)
     window.closeMotion = Group(window, true)
-    window.closeMotion:SetScript("OnFinished", Closed)
+    window.closeMotion:SetScript("OnFinished", function() B.FinishClose(window) end)
     window.pageMotion = Group(window.body, false)
     window.resizeMotion = Group(window, true)
     window.foldMotion, window.foldRegions = Group(window, false), {}
@@ -91,14 +89,9 @@ end
 function B.PlayClose(window, after)
     if window.plannerClosing then window.plannerAfterClose = after return end
     B.StopMotion(window)
-    if B.Reduced() then
-        if not after then B.ClearRestore(window) end
-        window:Hide()
-        if after then after(window) end
-        return
-    end
     window.plannerAfterClose = after
     window.plannerClosing = true
+    if B.Reduced() or not window:IsVisible() then return B.FinishClose(window) end
     Play(window.closeMotion, 1, 0, CLOSE, "IN", 1, CLOSE_SCALE)
 end
 

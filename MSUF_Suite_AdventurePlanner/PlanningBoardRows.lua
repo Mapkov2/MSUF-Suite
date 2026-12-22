@@ -186,7 +186,10 @@ local function Stats(window)
 end
 
 function B.Update(window)
-    if not window:IsShown() then return end
+    if not window:IsVisible() then
+        if window:IsShown() then window.refreshPending = true end -- drawn when the UI returns
+        return
+    end
     if not B.Valid(window) then
         window:Hide()
         return
