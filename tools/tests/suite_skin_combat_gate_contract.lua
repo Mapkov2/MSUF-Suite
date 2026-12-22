@@ -251,8 +251,15 @@ assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/Commerce.lua"))("MSUF_Suite_S
 local Commerce = NS.Commerce
 AuctionHouseFrame = nil
 Commerce.Apply("combat-load")
+for i = 1, 5 do
+    Commerce.Disable("combat-load")
+    Commerce.Apply("combat-load")
+end
+Check(#loadContinuations == 1, "auction load registered again after a skin toggle")
 Commerce.Apply("disabled-in-combat")
-Check(#loadContinuations == 2 and Commerce.GetStatus("combat-load").auctionWaiting,
+Commerce.Apply("disabled-before-load")
+Commerce.Disable("disabled-before-load")
+Check(#loadContinuations == 3 and Commerce.GetStatus("combat-load").auctionWaiting,
     "the skin did not wait for the Auction House UI")
 locked = true
 AuctionHouseFrame = {}
@@ -261,7 +268,7 @@ Check(skinnedControls == 0 and not Commerce.GetStatus("combat-load").auction,
     "the Auction House was skinned during combat")
 Commerce.Disable("disabled-in-combat")
 EndCombat()
-Check(skinnedControls > 0 and Commerce.GetStatus("combat-load").auction,
+Check(skinnedControls == 8 and Commerce.GetStatus("combat-load").auction,
     "the Auction House UI loaded during combat was never skinned")
 Check(not Commerce.GetStatus("disabled-in-combat").auction and Gate.GetPendingCount() == 0,
     "a disabled owner's Auction House skin ran after combat")

@@ -409,14 +409,13 @@ end
 
 -- The Auction House UI can load during combat (another addon or a binding
 -- loads it); its skin then follows once combat ends instead of being lost.
+local auctionWaiting = {}
 local function ScheduleAuction(parentOwner)
-    local state = Commerce.owners[parentOwner]
-    if not state or state.auctionWaiting then return end
-    state.auctionWaiting = true
+    if auctionWaiting[parentOwner] then return end
+    auctionWaiting[parentOwner] = true
     EventUtil.ContinueOnAddOnLoaded(AUCTION_ADDON, function()
-        local current = Commerce.owners[parentOwner]
-        if not current then return end
-        current.auctionWaiting = nil
+        auctionWaiting[parentOwner] = nil
+        if not Commerce.owners[parentOwner] then return end
         NS.CombatGate.RunOrDefer(AuctionKey(parentOwner), function()
             local owner = Commerce.owners[parentOwner]
             if owner and owner.active and NS.DB.skinCategories.economy ~= false then
@@ -452,7 +451,7 @@ function Commerce.Apply(parentOwner)
     else
         DisableGroup(state.auctionOwner)
     end
-    return applied or state.auctionWaiting == true, applied and "applied" or "waiting"
+    return applied or auctionWaiting[parentOwner] == true, applied and "applied" or "waiting"
 end
 
 function Commerce.Disable(parentOwner)
@@ -468,12 +467,13 @@ function Commerce.Disable(parentOwner)
 end
 
 function Commerce.GetStatus(parentOwner)
-    local state = Commerce.owners[parentOwner or DEFAULT_OWNER]
+    parentOwner = parentOwner or DEFAULT_OWNER
+    local state = Commerce.owners[parentOwner]
     return {
         active = state and state.active == true or false,
         mail = state and Commerce.groups[state.mailOwner] ~= nil or false,
         auction = state and Commerce.groups[state.auctionOwner] ~= nil or false,
-        auctionWaiting = state and state.auctionWaiting == true or false,
+        auctionWaiting = state and auctionWaiting[parentOwner] == true or false,
     }
 end
 
