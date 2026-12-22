@@ -126,7 +126,7 @@ local function World()
 end
 
 -- With login preload off, loading the host alone should still leave the companion cold.
--- Opening the menu warms it before the user navigates to a Suite page.
+-- The first show starts the session immediately. Its quiet editor work waits until the next frame.
 local function CheckMenuOpen()
     local P, menu = World()
     local runtime = menu.M.MenuRuntime
@@ -143,17 +143,35 @@ local function CheckMenuOpen()
     P.Combat = function() return true end
     runtime:Resume("menu-show")
     assert(attempts == 0, "preloaded while in combat")
+    menu:RunTimers(1000)
     P.Combat = combat
     runtime:Resume("menu-show")
-    assert(attempts == 1 and not rawget(P, "NameplatesRegistry"), "did not try a quiet preload on menu open")
+    assert(P.Suite.Options.RefreshAll and attempts == 0, "editor loading blocked the first menu show")
+    P.Combat = function() return true end
+    menu:RunTimers(1000)
+    assert(attempts == 0, "editor loading ran after combat started")
+    P.Combat = combat
     runtime:Resume("menu-show")
+    runtime:Quiesce("menu-hide")
+    menu:RunTimers(1000)
+    assert(not P.Suite.Options.RefreshAll and attempts == 0, "a closed menu still loaded its editors")
+    runtime:Resume("menu-show")
+    runtime:Resume("menu-show")
+    assert(attempts == 0, "a repeated resume loaded the editors synchronously")
+    menu:RunTimers(1000)
+    assert(attempts == 1 and not rawget(P, "NameplatesRegistry"), "the quiet preload was lost or duplicated")
+    runtime:Resume("menu-show")
+    menu:RunTimers(1000)
     assert(attempts == 2 and rawget(P, "NameplatesRegistry"), "menu open did not retry the failed preload")
     local built = Indexes(P)
     assert(built.registry and built.legacyOf and built.plans, "menu open missed the indexes")
     assert(not P.NameplatesWorkspace.ui, "preload built a hidden editor")
     local build = P.NameplatesRegistry.BuildIndexes
     P.NameplatesRegistry.BuildIndexes = function() error("repeated preload") end
+    local pending = runtime:PendingTaskCount()
     runtime:Resume("menu-show")
+    assert(runtime:PendingTaskCount() == pending, "a warm resume queued more editor work")
+    menu:RunTimers(1000)
     P.NameplatesRegistry.BuildIndexes = build
     FirstClick(P, menu)
     assert(attempts == 2, "first editor click loaded the companion again")
@@ -161,6 +179,22 @@ local function CheckMenuOpen()
     for key, value in pairs(built) do assert(clicked[key] == value, key) end
 end
 CheckMenuOpen()
+
+-- A Suite page can load immediately while the first Home warm-up is pending.
+do
+    local P, menu = World()
+    local addons, attempts = menu.env.C_AddOns, 0
+    local load = addons.LoadAddOn
+    addons.LoadAddOn = function(name, ...)
+        if name == "MSUF_Suite_EditorContent" then attempts = attempts + 1 end
+        return load(name, ...)
+    end
+    menu.M.MenuRuntime:Resume("menu-show")
+    assert(attempts == 0 and menu.M.SelectPage("suite_minimap"), "a cold Suite page failed to open")
+    assert(attempts == 1, "an on-demand page waited for preload")
+    menu:RunTimers(1000)
+    assert(attempts == 1 and Indexes(P).registry, "a direct page load lost the indexes or loaded twice")
+end
 
 -- Without either preload, the first visits to Enemy and All still build all three.
 local P, menu = World()

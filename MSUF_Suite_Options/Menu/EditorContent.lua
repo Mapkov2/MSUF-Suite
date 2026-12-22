@@ -28,6 +28,21 @@ function P.PreloadEditors()
     prepared = true
 end
 
+local pending
+local function WarmEditors()
+    pending = nil
+    P.Suite.Dispatch(P.PreloadEditors)
+end
+
+-- Keep the loading screen and direct page loads synchronous, but let Home paint first.
+function P.EditorSession(open)
+    if not open then
+        if pending then pending:Cancel() pending = nil end
+    elseif not prepared and not pending and not P.Combat() then
+        pending = P.MenuTimer.NewTimer(0, WarmEditors)
+    end
+end
+
 -- The companion publishes its search callback after its routing code has loaded.
 function P.LoadEditorSearchRows()
     if P.LoadEditors() then return P.AppendEditorSearchRows end

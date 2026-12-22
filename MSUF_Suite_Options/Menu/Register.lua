@@ -701,10 +701,13 @@ local runtime = M.MenuRuntime
 local sessions = runtime and runtime.Resume and runtime.SetQuiesceSettler
 if sessions then
     hooksecurefunc(runtime, "Resume", function()
-        Suite.Dispatch(P.PreloadEditors)
         Session(true)
+        P.EditorSession(true)
     end)
-    runtime:SetQuiesceSettler("MSUF_Suite_Options", function() Session(false) end)
+    runtime:SetQuiesceSettler("MSUF_Suite_Options", function()
+        P.EditorSession(false)
+        Session(false)
+    end)
 end
 Session(not sessions or M.frame ~= nil and M.frame:IsShown())
 Suite.Menu.attached = true
