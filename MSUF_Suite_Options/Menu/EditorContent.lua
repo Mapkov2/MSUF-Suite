@@ -91,9 +91,9 @@ function P.EditorPageAction(key, method)
 end
 
 P.EditorTargets = {}
-local function Target(name, owner)
+local function Target(name, owner, also)
     P.Suite.HostBridge.RegisterSearchTargetResolver(P.M, "MSUF_Suite." .. name, function(page, target)
-        if not target or owner and page ~= owner then return end
+        if not target or owner and page ~= owner and page ~= also then return end
         if not owner and not (type(target.controlId) == "string" and target.controlId:find("action", 1, true)) then return end
         if not P.LoadEditors() then return end
         local resolve = P.EditorTargets[name]
@@ -102,5 +102,5 @@ local function Target(name, owner)
 end
 Target("HUDOverflowAction", "suite_hud")
 Target("NavigationPreviewViews", "suite_qualityOfLife")
-Target("QoLCombinedValues", "suite_qualityOfLife")
+Target("QoLCombinedValues", "suite_qualityOfLife", "gameplay")
 Target("QoLAccordions")

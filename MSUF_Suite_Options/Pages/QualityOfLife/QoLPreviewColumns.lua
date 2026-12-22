@@ -233,7 +233,7 @@ end
 
 -- Bookmarks and cold searches for the old value key land on the merged control.
 local function ResolvePair(page, target)
-    if page ~= "suite_qualityOfLife" or type(target) ~= "table" then return end
+    if page ~= "suite_qualityOfLife" and page ~= "gameplay" or type(target) ~= "table" then return end
     local id, key = (target.settingKey or ""):match("^msufsuite%.([^.]+)%.(.+)$")
     id = id or target.suiteModuleId or (target.sectionId or ""):match("^suite_qualityOfLife_([^_]+)_")
     if not (id and PAIRS[id]) then return end

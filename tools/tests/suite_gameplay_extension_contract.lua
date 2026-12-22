@@ -332,6 +332,36 @@ ok, focused, exact = api.OpenSearchTarget(detail.pageKey, detail.label, nil, nil
 Settle()
 Check(ok and focused and exact and Widget(detail.settingKey), "detail failed exact navigation")
 
+-- Merged switch+value controls relocated from Quality of Life to Gameplay must resolve
+-- their value setting keys to the merged switch widget on Gameplay as well as old QoL bookmarks.
+do
+    local byKey = {}
+    for _, row in pairs(rows) do
+        if row.settingKey then byKey[row.settingKey] = row end
+    end
+    local pairsToCheck = { { "msufsuite.procAlerts.pulseSpeed", "msufsuite.procAlerts.pulse" } }
+    if flavor == "Mainline" then
+        pairsToCheck[#pairsToCheck + 1] = { "msufsuite.cursorEffects.dotSize", "msufsuite.cursorEffects.showDot" }
+    end
+    for _, pair in ipairs(pairsToCheck) do
+        local row = byKey[pair[1]]
+        Check(row, "missing Gameplay search row for " .. pair[1])
+        Check(row.pageKey == "gameplay", "expected Gameplay pageKey for " .. pair[1])
+        Select("home")
+        ok, focused, exact = api.OpenSearchTarget(row.pageKey, row.label, nil, nil, nil, row)
+        Settle()
+        Check(ok and focused and exact, "merged Gameplay value failed exact navigation: " .. pair[1])
+        Check(Widget(pair[2]), "merged switch widget missing after navigating to " .. pair[1])
+    end
+    if flavor == "Mainline" then
+        local oldBookmark = { pageKey = "suite_qualityOfLife", settingKey = "msufsuite.cursorEffects.dotSize" }
+        Select("home")
+        ok, focused, exact = api.OpenSearchTarget(oldBookmark.pageKey, "Dot size", nil, nil, nil, oldBookmark)
+        Settle()
+        Check(ok and focused and exact and M.activeKey == "gameplay", "old QoL merged value bookmark failed")
+    end
+end
+
 -- QoL reset preserves the moved settings; Gameplay reset includes both stores.
 S.Config("actionTracker").enabled = not P.catalog.actionTracker.rules.enabled.default
 local saved = S.Config("actionTracker").enabled
