@@ -253,7 +253,7 @@ end
 local OPTION_KEYS = {
     "foreverRaidFlask", "foreverRaidElixirs",
     "foreverMagicalAwareness", "foreverWeaponImbues", "foreverWeaponItems",
-    "foreverGatherTracking", "foreverFindTreasure",
+    "foreverGatherTracking", "foreverFindTreasure", "foreverShadowProtection",
 }
 for _, stat in ipairs(STATS) do OPTION_KEYS[#OPTION_KEYS + 1] = stat.key end
 

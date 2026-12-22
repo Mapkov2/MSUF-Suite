@@ -160,6 +160,26 @@ for key, value in pairs(config) do assert(snapshot[key] == value, "class sample 
 S.BuffRemindersDrawPreview(stage, config, false, Open)
 assert(#state.list.entries == 0 and not state.view.buttons[1].shown, "returning to character kept class samples")
 assert(secureWrites == writes and sounds == 0, "class preview used runtime actions or sounds")
+-- The Shadow Protection switch changes a Forever Priest's selection at once; a size change still builds nothing.
+local priest = { [1243] = true, [14752] = true, [10958] = true }
+C_SpellBook.IsSpellKnown = function(id) return priest[id] == true end
+UnitClass = function() return "Priest", "PRIEST" end
+local function Icons(shadow, size)
+    config.foreverShadowProtection, config.size = shadow, size
+    local _, _, shown = S.BuffRemindersDrawPreview(stage, config, false, Open)
+    return shown
+end
+config.classBuff = true
+local plain = Icons(false, 48)
+priorBuilds = builds
+if NS.Client.isForever then
+    assert(plain == 2, "fixture must show Fortitude and Divine Spirit")
+    assert(Icons(true, 48) == 3 and builds == priorBuilds + 1, "the preview did not add Shadow Protection")
+    assert(Icons(true, 52) == 3 and builds == priorBuilds + 1, "a size change rebuilt the selection")
+    assert(Icons(false, 52) == 2 and builds == priorBuilds + 2, "the preview kept Shadow Protection after the switch went off")
+else
+    assert(Icons(true, 48) == plain and builds == priorBuilds, "a Forever switch rebuilt the Retail preview")
+end
 R.BuildEntries = compile
 S.editMode = false
 module:Disable()
