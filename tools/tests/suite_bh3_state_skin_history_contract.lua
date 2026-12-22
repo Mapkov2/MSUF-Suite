@@ -1,5 +1,7 @@
 dofile(arg[1] .. "/tools/tests/suite_bh3_state_support.lua").Run("suite_skin_profile_import_contract.lua", [=[
 BH3("S06-A2",function()
+    MSUFSuiteSkinDB = { activeProfile = "Default", profiles = { Default = Profile(0.11), Other = Profile(0.33) } }
+    Database.Initialize()
     assert(Database.SetActiveProfile("Default"));O.ClearHistory()
     assert(O.BeginUserChange("BH3 edit"));NS.DB.theme.colors.accent[1]=0.123;assert(O.CommitUserChange())
     assert(Database.SetActiveProfile("Other"));assert(Database.SetActiveProfile("Default"))
