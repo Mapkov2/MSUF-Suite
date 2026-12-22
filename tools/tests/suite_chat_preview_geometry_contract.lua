@@ -146,6 +146,11 @@ adapter.Hover(ui, "input", false)
 Check(Marked() == nil, "the hover mark stayed after leaving the row")
 adapter.Hover(ui, "noSuchPart", true)
 Check(Marked() == nil, "an unknown part marked an element")
+-- The Chat addon cannot be loaded here: the typing state still shows, without its animation.
+local showMe = chat.showMeRow.buttons
+showMe.typing:Click()
+Check(chat.showMe == "typing", "the typing state needs the Chat module")
+showMe.normal:Click()
 
 ------------------------------------------------------------------ (c) grips
 local function SpecOf(handle) return chat.grips.opts.spec(handle) end

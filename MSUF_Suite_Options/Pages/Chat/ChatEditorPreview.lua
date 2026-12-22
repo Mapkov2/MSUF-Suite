@@ -396,7 +396,9 @@ end
 
 function Preview.PlayInput()
     local chat = current
-    if chat and not P.Combat() then P.S.ChatPreviewInputAnimation(chat.parts.input, P.S.Config(ID), chat.parts) end
+    if chat and not P.Combat() and P.PreviewCanvas.Runtime("MSUF_Suite_Chat", "ChatPreviewInputAnimation") then
+        P.S.ChatPreviewInputAnimation(chat.parts.input, P.S.Config(ID), chat.parts)
+    end
 end
 
 ------------------------------------------------------------------ show me
