@@ -214,7 +214,14 @@ local function Test(forever)
     for _, entry in ipairs(ns.BlizzardCatalog.entries) do entries[entry.id] = entry end
     local itemRef = entries["item-reference-tooltips"]
     Check(not entries["core-tooltips"] and itemRef, "native tooltip chrome still belongs to Skinning")
-    ns.ItemTooltipCard = { HasVisibleHeader = function() return false end }
+    local tintChanges = 0
+    ns.ItemTooltipCard = {
+        HasVisibleHeader = function() return false end,
+        TintChanged = function(frame)
+            assert(frame == tooltip, "tint notification went to another tooltip")
+            tintChanges = tintChanges + 1
+        end,
+    }
     local chrome = ns.TooltipChrome
     for _, frame in ipairs({ tooltip, embedded, mainCompare, linkCompare }) do
         Check(chrome.Apply(frame, "test"), "standalone tooltip did not acquire its native slice")
@@ -232,7 +239,7 @@ local function Test(forever)
     NextFrame()
     Check(fill.rgba[1] == 0.12 and #timers == 0, "style reset left the tooltip native or kept polling")
     Check(materialReads == reads, "a native style reset resolved immutable popup materials")
-    ns.ItemTooltipCard = { HasVisibleHeader = function() return true end }
+    ns.ItemTooltipCard.HasVisibleHeader = function() return true end
     local edgeWrites = edge.vertexWrites
     nativeStyle(tooltip, fill, 0.19)
     Check(fill.rgba[1] == 0.12 and #timers == 0, "a visible card flashed native chrome before the next frame")
@@ -271,10 +278,13 @@ local function Test(forever)
     Check(replacementColors.rgba[1] == 0.7, "a replacement native edge kept the old handle")
     tooltip.NineSlice.TopEdge = originalEdge
     Check(chrome.TintEdge(tooltip, 0.26, 0.51, 0.92), "QoL border request no longer has a skin target")
+    Check(tintChanges == 1, "the card missed the immediate tint change")
     NextFrame()
     Check(edge.rgba[1] == 0.26 and edge.rgba[4] == 0.3, "quality/class color lost opacity")
     chrome.TintEdge(tooltip)
+    Check(tintChanges == 1, "the card cleared its tint before the pending paint")
     NextFrame()
+    Check(tintChanges == 2, "the card missed the settled tint clear")
     Check(edge.rgba[1] == 0.7, "cleared quality/class color did not return to theme")
 
     ns.DB.theme.gradient = true

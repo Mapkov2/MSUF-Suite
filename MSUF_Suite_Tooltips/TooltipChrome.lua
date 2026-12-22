@@ -364,8 +364,7 @@ local function Flush()
             if repaint then Safety.Dispatch(Paint, frame, state) end
             if state.tintCleared then
                 state.tintCleared = nil
-                local card = NS.ItemTooltipCard
-                if card and card.TintChanged then card.TintChanged(frame) end
+                NS.ItemTooltipCard.TintChanged(frame)
             end
         end
     end
@@ -462,9 +461,7 @@ function TooltipChrome.TintEdge(frame, r, g, b)
         return false
     end
     RequestPaint(frame)
-    if state.tint and NS.ItemTooltipCard and NS.ItemTooltipCard.TintChanged then
-        NS.ItemTooltipCard.TintChanged(frame)
-    end
+    if state.tint then NS.ItemTooltipCard.TintChanged(frame) end
     return true
 end
 
