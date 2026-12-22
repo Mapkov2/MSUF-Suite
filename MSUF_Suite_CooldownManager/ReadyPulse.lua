@@ -88,12 +88,22 @@ local function Remove(at)
     old.slot, old.icon, old.name, old.charges = nil, nil, nil, nil
 end
 
+-- No pulse starts in Edit Mode, nor outside combat while "only in combat" is on.
+local function Refused()
+    local state = C.state
+    return S.editMode or state.pulseCombat and not state.inCombat
+end
+
 -- The next waiting icon starts when the one on screen has faded.
 local function Finished()
     playing = false
     frame.slot = nil
     frame:Hide()
     if count == 0 then return end
+    if Refused() then
+        while count > 0 do Remove(count) end
+        return
+    end
     local nextIcon = waiting[1]
     local slot, icon, name, charges = nextIcon.slot, nextIcon.icon, nextIcon.name, nextIcon.charges
     Remove(1)
@@ -139,8 +149,7 @@ end
 -- A cooldown on a bar with the pulse switched on became ready (entry: the
 -- plan's entry; its texture is a plain value).
 function Pulse.Ready(entry, charges)
-    local state = C.state
-    if S.editMode or state.pulseCombat and not state.inCombat then return end
+    if Refused() then return end
     -- Different bars can receive the same spell update in one frame.
     -- Keep distinct spells (even with identical artwork) and separate gains.
     local spell = entry.spell

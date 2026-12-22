@@ -362,6 +362,17 @@ Check(not frame.shown and not frame.group.playing, "the queue ran dry: the frame
 Check(frame.calls.SetSize == sizeCalls and frame.calls.SetPoint == placeCalls and frame.hold.calls.SetDuration == 1,
     "size, place and hold time are written once while they stay the same")
 Check(select(2, Pulse()) == 1, "pulses reuse the frame")
+-- What still waits when the fight ends is dropped like a pulse that arrives after it, also for the next fight.
+for _, id in ipairs({ 321, 322, 323 }) do Ready(id) end
+Combat(false)
+Check(frame.shown and frame.icon.tex == 321, "the pulse on screen at the combat end finishes")
+Finish()
+Check(not frame.shown and not frame.group.playing, "a waiting pulse started out of combat")
+Combat(true)
+Ready(324)
+Check(frame.icon.tex == 324, "the first pulse of the next fight plays at once")
+Finish()
+Check(not frame.shown, "a pulse of the last fight waited for the next one")
 -- A change of the settings applies to the next pulse, and only then.
 config.pulseSize, config.pulseY, config.pulseHold = 120, 40, 0.25
 module:Refresh()
@@ -391,6 +402,9 @@ Run()
 Combat(false)
 Ready(309)
 Check(frame.shown and frame.icon.tex == 309, "'Pulse only in combat' off: pulses out of combat too")
+Ready(325)
+Finish()
+Check(frame.shown and frame.icon.tex == 325, "'Pulse only in combat' off: the waiting pulse follows out of combat")
 Finish()
 C.Alerts.Ready({ slot = "ess", family = 2, texture = 310, ov = C.EMPTY })
 Check(not frame.shown, "buffs do not pulse")
