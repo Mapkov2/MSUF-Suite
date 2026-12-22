@@ -108,8 +108,8 @@ end
 
 -- Blizzard's openers record each call and whether it came from secure code
 -- (W.secure: a secure click's own handler) or from the Suite's.
-local function World(client, gamepad, fixture)
-    local W = H.New(root, client, { clientSecurity = true, beforeModules = function(world)
+local function World(client, gamepad, fixture, modules)
+    local W = H.New(root, client, { clientSecurity = true, modules = modules, beforeModules = function(world)
         local G = world.G
         world.opened = {}
         local function Record(name)
@@ -877,6 +877,48 @@ Case("minimap", function()
         if gamepad then
             assert(InsecureCalls(W) == "", "the Gamepad UI minimap ran Blizzard openers: " .. InsecureCalls(W))
         end
+    end
+end)
+
+-- The quick actions bar below the map: World map and Equipment offer the secure click under the Gamepad UI.
+Case("minimap-quick-bar", function()
+    local modules = { unpack(H.MODULES) }
+    table.insert(modules, #modules, "Shortcuts") -- before the Controller, as in the TOC
+    for _, gamepad in ipairs({ true, false }) do
+        local W = World("Forever", gamepad, function(world)
+            local F = getmetatable(world.UIParent).__index
+            function F:GetNormalTexture()
+                self.normalRegion = self.normalRegion or self:CreateTexture()
+                return self.normalRegion
+            end
+            world.G.wipe = function(t) for key in pairs(t) do t[key] = nil end end
+        end, modules)
+        W.editModeReady = true
+        H.Enable(W, { captured = true, quickStrip = true })
+        W.Step()
+        local bar
+        for _, frame in ipairs(W.MM.host.children) do
+            if frame.height == 28 and frame.points[1] and frame.points[1][3] == "BOTTOM" then bar = frame end
+        end
+        assert(bar and bar:IsVisible(), "the quick actions bar is not shown")
+        for _, case in ipairs({ { 2, "ZoneTextButton:Click", "WorldMapFrame" }, { 3, "CharacterMicroButton:Click", "CharacterFrame" } }) do
+            local opened, panels = #W.opened, #W.panelCalls
+            W.Click(bar.children[case[1]], "LeftButton")
+            local rows, flyout = {}, W.MM.microMenu
+            for _, child in ipairs(flyout and flyout.shown and flyout.children or {}) do
+                if child.shown and child:GetAttribute("type") == "click" then rows[#rows + 1] = child end
+            end
+            if gamepad then
+                assert(#rows == 1 and #W.panelCalls == panels, case[3] .. ": the quick bar offers no secure click under the Gamepad UI")
+                W.Click(rows[1])
+                assert(#W.opened == opened + 1 and W.opened[#W.opened].name == case[2] and W.opened[#W.opened].secure,
+                    case[3] .. ": the quick bar's row did not click Blizzard's button securely")
+            else
+                assert(#rows == 0 and #W.panelCalls == panels + 1 and W.panelCalls[#W.panelCalls].frame == W.G[case[3]],
+                    case[3] .. ": the quick bar no longer opens its window with the mouse UI")
+            end
+        end
+        if gamepad then assert(InsecureCalls(W) == "", "the quick bar ran Blizzard openers: " .. InsecureCalls(W)) end
     end
 end)
 

@@ -4,10 +4,14 @@ local cells, order, strip = {}, {}
 local function Travel(button)
     if not S.TogglePortalFlyout or not S.TogglePortalFlyout(button) then S.Open("dungeonPortals") end
 end
+-- Under the Gamepad UI a window opens only through a secure click on Blizzard's own button (MicroMenu.lua).
+local function Window(panel, label)
+    if S.GamepadUI() then MM.OpenWindowFlyout(panel, S.Text(label)) else S.TogglePanel(panel) end
+end
 local actions = {
     { "Micro menu", "INV_Misc_Book_09", function() MM.OpenMicroMenu() end },
-    { "World map", "INV_Misc_Map_01", function() S.TogglePanel("worldMap") end },
-    { "Equipment", "INV_Chest_Plate04", function() S.TogglePanel("character") end },
+    { "World map", "INV_Misc_Map_01", function() Window("worldMap", "World map") end },
+    { "Equipment", "INV_Chest_Plate04", function() Window("character", "Equipment") end },
     { "Quick actions", "INV_Misc_Spyglass_03", function() NS.ToggleQuickActions() end },
 }
 if not NS.Client.isForever then actions[#actions + 1] = { "Dungeon portals", "Spell_Arcane_TeleportStormWind", Travel } end
