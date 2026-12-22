@@ -407,4 +407,26 @@ local layout = layoutTheme.tooltipLayout
 Check(layout.itemStyle == "custom" and layout.spellStyle == "suite" and layout.unitStyle == "custom"
     and layout.borderMode == "custom" and layout.borderWidth == 3 and layout.borderColor[4] == .8,
     "tooltip type choices or custom frame were lost in export and import")
+
+------------------------------------------------------------------ archives
+-- "Import all" keeps every stored name as it is: names that differ by their
+-- outer spaces are two profiles. A repaired name never replaces another one.
+MSUFSuiteSkinDB = { activeProfile = " Raid ", profiles = {
+    Default = Profile(0.11), Raid = Profile(0.22), [" Raid "] = Profile(0.33) } }
+Database.Initialize()
+local archive = assert(IO.ExportAll())
+Database.SetActiveProfile("Raid")
+ok, name = IO.ImportAll(archive)
+Check(ok and name == " Raid " and Database.GetActiveProfileName() == " Raid " and #Database.GetProfileNames() == 3,
+    "an archive import merged profiles that differ by outer spaces: " .. table.concat(Database.GetProfileNames(), "|"))
+Check(math.abs(Accent("Raid") - 0.22) < 1e-9 and math.abs(Accent(" Raid ") - 0.33) < 1e-9,
+    "an archive import mixed up the settings of two profiles")
+blobs[#blobs + 1] = { addon = "MapkoSkin", format = 1, kind = "database", activeProfile = "Raid",
+    payload = { Raid = Profile(0.5), ["Raid\1"] = Profile(0.6) } }
+ok, reason = IO.ImportAll(IO.prefix .. "cbor:" .. #blobs)
+Check(not ok and reason == "profile-exists" and #Database.GetProfileNames() == 3 and math.abs(Accent("Raid") - 0.22) < 1e-9,
+    "an archive with two profiles of one repaired name was imported: " .. tostring(reason))
+blobs[#blobs].payload.Raid = nil
+ok, name = IO.ImportAll(IO.prefix .. "cbor:" .. #blobs)
+Check(ok and name == "Raid" and math.abs(Accent("Raid") - 0.6) < 1e-9, "an archive name was not repaired: " .. tostring(name))
 print("Suite skin profile import: " .. checks .. " checks passed")

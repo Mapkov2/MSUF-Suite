@@ -280,11 +280,16 @@ function Database.ReplaceProfiles(profiles, activeName)
     if not allowed then return false, reason end
     local clean = {}
     for rawName, profile in pairs(profiles) do
-        local name = Database.NormalizeProfileName(rawName)
-        if name and type(profile) == "table" then clean[name] = Database.SanitizeProfile(profile) end
+        -- Two stored names may differ by their outer spaces only; a name that
+        -- breaks the rule is repaired, but never onto another profile.
+        local name = ExactName(rawName) or Database.NormalizeProfileName(rawName)
+        if name and type(profile) == "table" then
+            if clean[name] then return false, "profile-exists" end
+            clean[name] = Database.SanitizeProfile(profile)
+        end
     end
     if not next(clean) then return false, "empty-profiles" end
-    activeName = Database.NormalizeProfileName(activeName)
+    activeName = ExactName(activeName) or Database.NormalizeProfileName(activeName)
     if not activeName or not clean[activeName] then
         activeName = clean.Default and "Default" or next(clean)
     end
