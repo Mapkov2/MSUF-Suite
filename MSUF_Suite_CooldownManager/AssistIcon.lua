@@ -68,17 +68,19 @@ function Effects.RecommendationPlace(overrideX, overrideY)
     if not frame or not frame.layShown then return false end
     local state = C.state
     local x, y = overrideX or state.assistIconX or 0, overrideY or state.assistIconY or -180
-    local parent = UIParent
+    local parent, followed = UIParent
     if state.assistIconAnchor == 2 then
         local bar = C.bars.ess
         if bar then parent = bar.frame end
     elseif state.assistIconAnchor == 3 then
-        local left, bottom, right, top = C.Layout.FrameRect("player")
+        local left, bottom, right, top, player = C.Layout.FrameRect("player")
         if left then
+            followed = player
             local cx, cy = UIParent:GetCenter()
             x, y = x + (left + right) / 2 - cx, y + (bottom + top) / 2 - cy
         end
     end
+    frame._msufFollows = followed
     if frame.layX ~= x or frame.layY ~= y or frame.layParent ~= parent or S.editMode then
         frame.layX, frame.layY, frame.layParent = x, y, parent
         frame:ClearAllPoints()

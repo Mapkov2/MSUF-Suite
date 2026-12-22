@@ -1599,6 +1599,7 @@ local defBar=C.bars.def
 assert(defBar.frame.w==66 and defBar.frame.h==29,"def size "..tostring(defBar.frame.w).."x"..tostring(defBar.frame.h))
 assert(defBar.anchorFrame==nil,"no MSUF anchor frame for def")
 CheckPoint(defBar.frame,"BOTTOMRIGHT",UIParent,"BOTTOMLEFT",420,344,"def above the player frame, right edges aligned")
+assert(defBar.frame._msufFollows==player,"MSUF Edit Mode cannot see that def moves with the player frame")
 assert(#Probes(player)==0,"no probe created in combat")
 combat=false
 L.Apply("def")
@@ -1816,7 +1817,10 @@ c1.side,c1.align=1,1; Touch("c1"); L.Apply("c1")
 CheckPoint(C.bars.c1.frame,"TOP",UIParent,"BOTTOMLEFT",552,115,"target frame at UI scale 1")
 c1.x,c1.y=30,-50
 -- (each change is reported through the probes, as the client does)
-local function Free(label) L.Apply("c1"); CheckPoint(C.bars.c1.frame,"TOP",UIParent,"CENTER",30,-50,label) end
+local function Free(label)
+    L.Apply("c1"); CheckPoint(C.bars.c1.frame,"TOP",UIParent,"CENTER",30,-50,label)
+    assert(C.bars.c1.frame._msufFollows==nil,label..": still named as a follower")
+end
 for i=1,4 do
     local keep=target.rect[i]
     target.rect[i]=Secret(); Moved(target); Free("secret rectangle value "..i)

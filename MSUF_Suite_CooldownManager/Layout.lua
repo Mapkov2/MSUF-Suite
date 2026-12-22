@@ -207,8 +207,9 @@ function Layout.Parent(slot)
     return parent
 end
 
-local function SetAnchor(bar, point, rel, relPoint, x, y)
+local function SetAnchor(bar, point, rel, relPoint, x, y, followed)
     local frame = bar.frame
+    frame._msufFollows = followed -- Edit Mode needs the measured anchor even when its coordinates did not change.
     if bar.aPoint == point and bar.aRel == rel and bar.aRelPoint == relPoint then
         if bar.aX == x and bar.aY == y then return end
     else
@@ -250,8 +251,10 @@ Frames.OnMoved(FrameMoved)
 -- bottom, right, top; nil when the frame is missing or unreadable (a missing
 -- named frame makes the bar wait for its add-on).
 local function Rect(unit, view)
-    if unit == "other" then return Frames.Rect(Frames.Named(view.anchorFrame, view.key)) end
-    return Frames.Rect(_G[UNIT_FRAME[unit]])
+    local frame
+    if unit == "other" then frame = Frames.Named(view.anchorFrame, view.key) else frame = _G[UNIT_FRAME[unit]] end
+    local left, bottom, right, top = Frames.Rect(frame)
+    return left, bottom, right, top, left and frame
 end
 Layout.FrameRect = Rect
 -- MSUF's "follow the cooldown bars" toggle (foreign saved data, so every
@@ -358,8 +361,8 @@ local function Anchor(slot)
         return
     end
     local target = Layout.FrameTarget(slot, standIn)
-    local left, bottom, right, top
-    if target then left, bottom, right, top = Rect(target, pv) end
+    local left, bottom, right, top, followed
+    if target then left, bottom, right, top, followed = Rect(target, pv) end
     -- Blizzard's invisible Essential bar carries MSUF's frames: sit on it,
     -- growth edge on growth edge, centered (also for a bar standing in for
     -- a switched-off Essential bar: its x/y count from Blizzard's bar too).
@@ -375,7 +378,7 @@ local function Anchor(slot)
         local rx, ry = POINT_X[rel], POINT_Y[rel]
         local x = rx < 0 and left or rx > 0 and right or (left + right) / 2
         local y = ry < 0 and bottom or ry > 0 and top or (bottom + top) / 2
-        SetAnchor(bar, attach[1], UIParent, "BOTTOMLEFT", x + SIDE_X[side] * gap + ox, y + SIDE_Y[side] * gap + oy)
+        SetAnchor(bar, attach[1], UIParent, "BOTTOMLEFT", x + SIDE_X[side] * gap + ox, y + SIDE_Y[side] * gap + oy, followed)
     else
         local point = Point(pv)
         SetAnchor(bar, point, UIParent, "CENTER", ox, oy)
@@ -415,12 +418,8 @@ local function Reanchor()
     for i = 1, #SLOTS do
         local view = views[SLOT_KEYS[i]]
         local gen = false
-        if view then
-            gen = view.layoutGen
-            if gen == nil then
-                stale = true
-            end
-        end
+        if view then gen = view.layoutGen end
+        if gen == nil then stale = true end
         if seenGen[i] ~= gen then
             seenGen[i] = gen
             stale = true

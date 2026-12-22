@@ -154,6 +154,7 @@ assert(not icon:IsShown(), "target loss failed to hide assisted icon")
 config.assistIconVis, config.assistIconAnchor = CDM.VIS.ALWAYS, 2
 module:Refresh(); Run()
 assert(icon.point[2] == C.bars.ess.frame, "assisted icon did not attach to Essential cooldowns")
+assert(icon._msufFollows == nil, "a really attached icon also names a followed frame")
 module:RegisterMovers()
 local assist = elements.assistIcon
 local capture = assist.captureState()
@@ -166,12 +167,14 @@ assert(icon.point[2] == C.bars.ess.frame and icon.point[4] == capture.values.ass
     "attached icon commit changed its anchor or offset")
 local rect = C.Layout.FrameRect
 local center = UIParent.GetCenter
-C.Layout.FrameRect = function(unit) assert(unit == "player"); return 100, 200, 300, 400 end
+local measured = {}
+C.Layout.FrameRect = function(unit) assert(unit == "player"); return 100, 200, 300, 400, measured end
 UIParent.GetCenter = function() return 50, 50 end
 config.assistIconAnchor, config.assistIconX, config.assistIconY = 3, 0, 0
 module:Refresh(); Run()
 assert(icon.point[2] == UIParent and icon.point[4] == 150 and icon.point[5] == 250,
     "player attachment must stay outside the protected frame's anchor family")
+assert(icon._msufFollows == measured, "MSUF Edit Mode cannot see that the icon moves with the player frame")
 capture = assist.captureState()
 assert(assist.movePosition({ state = capture, deltaX = 12, deltaY = -7, phase = "drag" }))
 assert(icon.point[2] == UIParent and icon.point[4] == 162 and icon.point[5] == 243,
@@ -179,6 +182,9 @@ assert(icon.point[2] == UIParent and icon.point[4] == 162 and icon.point[5] == 2
 assert(assist.movePosition({ state = capture, deltaX = 12, deltaY = -7, phase = "commit" }))
 module:Refresh(); Run()
 assert(icon.point[4] == 162 and icon.point[5] == 243, "player-attached commit jumped after refresh")
+config.assistIconAnchor = 2
+module:Refresh(); Run()
+assert(icon.point[2] == C.bars.ess.frame and not icon._msufFollows, "assisted icon kept a stale player attachment")
 C.Layout.FrameRect, UIParent.GetCenter = rect, center
 
 -- Native FontStrings reject text before a font is initialized.
