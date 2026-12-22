@@ -81,7 +81,11 @@ do
     suite.Dispatch = function(fn, ...) return fn(...) end
     suite.ToolListWindow = { Close = function() end }
     C.HideCopyDialog = function() end
-    C.HistoryReplay(frame, ring)
+    -- Each window can replay its own history once per session.
+    local function ReplayNewRing()
+        C.HistoryReplay(frame, { lines = ring.lines, count = ring.count, limit = ring.limit, next = ring.next })
+    end
+    ReplayNewRing()
     assert(#messages == 6 and messages[6][1] == "legacy row")
     masked = true
     C.ClosePrivateViews()
@@ -89,7 +93,7 @@ do
         and messages[3][1] == "guild line" and messages[4][1] == "party line",
         "enabling masking left private backfills visible or removed unrelated chat")
     masked = false
-    C.HistoryReplay(frame, ring)
+    ReplayNewRing()
     C.CompileHistory({ saveHistory = false })
     assert(#messages == 6, "turning off chat recording left unmonitored private backfills")
     C.CompileHistory(config)
