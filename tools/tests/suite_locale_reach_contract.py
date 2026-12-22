@@ -59,7 +59,77 @@ SINKS = [
     ("MSUF style", OPTIONS + "DataTexts/DataTextsPresets.lua"),
     ("Set a hostile focus", "MSUF_Suite_Nameplates/ExtensionEffects.lua"),
     ("Interrupted by %s", "MSUF_Suite_Nameplates/ExtensionEffects.lua"),
+    ("Game bars", OPTIONS + "CooldownManager/CooldownManagerHomesData.lua"),
+    ("+ Add bar", OPTIONS + "CooldownManager/CooldownManager.lua"),
+    ("Pick talent", OPTIONS + "CooldownManager/CooldownManagerTools.lua"),
+    ("Glow & Sound", OPTIONS + "CooldownManager/CooldownManagerPopoverFields.lua"),
+    ("Save bar style…", OPTIONS + "CooldownManager/CooldownManagerTools.lua"),
+    ("Stop adding Blizzard buff bars here", OPTIONS + "CooldownManager/CooldownManagerTools.lua"),
+    ("Time Spiral", CORE + "Catalog/CooldownManagerData.lua"),
+    ("Test AFK", OPTIONS + "HUD/HUD.lua"),
+    ("Macros", "MSUF_Suite_Tooltips/ItemTooltipCard.lua"),
 ]
+check(not reached("+Game bars", OPTIONS + "CooldownManager/CooldownManagerHomesData.lua"),
+      "the editor's section marker became part of the translation key")
+# Exercise both halves of mixed records. The displayed captions must survive
+# even when a style, tab, lookup key or native method has an English-looking name.
+SINKS += [
+    ("Combat information", OPTIONS + "QualityOfLife/QualityOfLifeCatalog.lua"),
+    ("Map overlay and compass", OPTIONS + "QualityOfLife/QualityOfLifeCatalog.lua"),
+    ("Window behavior", OPTIONS + "DamageMeter/DamageMeterWindows.lua"),
+    ("Shorten protected names", OPTIONS + "Nameplates/NameplatesHostOptions.lua"),
+    ("Whisper windows", OPTIONS + "Chat/Chat.lua"),
+    ("Speech bubbles", OPTIONS + "Chat/Chat.lua"),
+    ("On aura gain", OPTIONS + "CooldownManager/CooldownManagerReady.lua"),
+    ("Reset field order", OPTIONS + "HUD/HUD.lua"),
+    ("Border texture", CORE + "Catalog/CooldownManager.lua"),
+    ("Border texture", CORE + "Catalog/QualityOfLifeIndicators.lua"),
+    ("Solid", "MSUF_Suite_Options/Menu/MediaValues.lua"),
+    ("Buttons and switches", CORE + "Catalog/Shapes.lua"),
+]
+PRIVATE = [
+    ("ARTWORK", CORE + "ShapeArt.lua"),
+    ("BORDER", CORE + "ShapeArt.lua"),
+    ("Dispel", CORE + "NameplateAuraDisplay.lua"),
+    ("StackX", CORE + "NameplateAuraDisplay.lua"),
+    ("FULL", CORE + "NameplateProfiles.lua"),
+    ("Module", CORE + "NameplateProfiles.lua"),
+    ("OUTLINE,SLUG", CORE + "NameplatePortableText.lua"),
+    ("THICKOUTLINE", CORE + "Catalog/HUD.lua"),
+    ("^buttonShape$", CORE + "Catalog/Shapes.lua"),
+    ("SOLID", CORE + "Catalog/CooldownManager.lua"),
+    ("SOLID", CORE + "Catalog/QualityOfLifeIndicators.lua"),
+    ("SOLID", "MSUF_Suite_CooldownManager/Settings.lua"),
+    ("SOLID", "MSUF_Suite_Options/Menu/MediaValues.lua"),
+    ("Interface/ICONS/INV_POTION_114", "MSUF_Suite_CooldownManager/Const.lua"),
+    ("Point", OPTIONS + "ActionBars/ActionBars.lua"),
+    ("OUTLINE", OPTIONS + "ActionBars/ActionBarsPreview.lua"),
+    ("GetEffectiveScale", OPTIONS + "Appearance/SkinningColorFocus.lua"),
+    ("IsShown", OPTIONS + "Appearance/SkinningPreviewSamples.lua"),
+    ("whispers", OPTIONS + "Chat/Chat.lua"),
+    ("NumberFontNormalSmall", OPTIONS + "CooldownManager/CooldownManagerTools.lua"),
+    ("HidePvP", OPTIONS + "DamageMeter/DamageMeterWindows.lua"),
+    ("StatusAFK", OPTIONS + "Nameplates/NameplatesHomesData.lua"),
+    ("Member targets", OPTIONS + "Nameplates/NameplatesHomesData.lua"),
+    ("Border and shape", OPTIONS + "Nameplates/NameplatesHomesData.lua"),
+    ("CUT", OPTIONS + "Nameplates/NameplatesHostOptions.lua"),
+    ("StatusDead shown", OPTIONS + "Nameplates/NameplatesRegistry.lua"),
+    ("Kampftext", OPTIONS + "QualityOfLife/QualityOfLifeCatalog.lua"),
+    ("dailyComfort soundProfiles", OPTIONS + "QualityOfLife/QualityOfLifeCatalog.lua"),
+]
+for english, rel in PRIVATE:
+    check(not reached(english, rel), "%r is metadata in %s" % (english, rel))
+for rel in ("ForeverFrames.lua", "ClassicFramesFactory.lua"):
+    check(not any(k.startswith("MSUF3:") and reached(k, CORE + rel) for k in by_english),
+          "compressed factory data reached translation in " + rel)
+for sample in ("Ace, Spoken, RestedXP", "Ctrl+C", "18 ms", "120 / 24 ms", "Elara", "2. Jainara"):
+    check(not tool.check_entry("zhTW", sample, sample), "proper name or unit rejected: " + sample)
+for caption in ("Ace, Spoken, RestedXP settings", "Press Ctrl+C", "Wait 18 ms", "Elara is offline", "2. More"):
+    check(tool.check_entry("zhTW", caption, caption), "untranslated prose accepted: " + caption)
+# The old host reads this dropdown through the same shared translation table.
+if (tool.HOST_MAIN / ".git").exists():
+    SINKS.append(("Modifier key", "../_repo_backups/6.22/MidnightSimpleUnitFrames_Options/"
+                  "Shell/Menu2/Pages/MSUF_Menu2_GlobalMisc.lua"))
 # The nameplate preview names its sample plate after the previewed role.
 style = (ROOT / CORE / "NameplateStyle.lua").read_text(encoding="utf-8")
 roles = style[style.index("Style.Roles = {"):style.index("Style.RoleLabels")]

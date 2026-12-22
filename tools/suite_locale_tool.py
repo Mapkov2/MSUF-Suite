@@ -250,6 +250,7 @@ class LuaFile:
         self._calls()
         self._fields()
         self._private_table_fields()
+        self._schema_fields()
         # Token ownership and enclosure are only needed while building the index.
         del self.owner, self.inside
 
@@ -587,6 +588,24 @@ class LuaFile:
                        if not any(owner is table_owner and self.inside[rng[0]] == ("bracket", a)
                                   for table_owner, a, _ in private)]
 
+    def _schema_fields(self):
+        """Keep private layout and routing data out of addon-wide field inference.
+        Only the named declaration owns these columns. Its other columns and
+        direct calls to translators still go through the ordinary scanner."""
+        rules = SCHEMA_TABLES.get(self.rel)
+        if not rules:
+            return
+        spans = []
+        for name, columns in rules.items():
+            for rng in self.main.locals.get(name, ()):
+                spans.append((rng[0], rng[1], columns))
+            for field, rng, owner in self.fields:
+                if owner is None and field == name:
+                    spans.append((rng[0], rng[1], columns))
+        self.fields = [(key, rng, owner) for key, rng, owner in self.fields
+                       if not any(start <= rng[0] < end and (columns is None or key in columns)
+                                  for start, end, columns in spans)]
+
     # calls
     def _calls(self):
         tokens = self.tokens
@@ -603,6 +622,10 @@ class LuaFile:
             close = self.pair[k]
             call.args = [] if close == k + 1 else self.split(k + 1, close, (",",))
             call.resolved = self.resolve_path(callee, call.owner)
+            if self.addon == "MSUF_Suite_Tooltips" and callee == "<expr>.Text":
+                opening = self.open_of.get(k - 3)
+                if opening == k - 4 and callee_before(tokens, opening) == "NS.SuiteCore":
+                    call.resolved = "Suite.Text"
             self.calls.append(call)
             self.call_at[k] = call
 
@@ -771,9 +794,25 @@ BASE_SINKS = [
     # literals count, so runtime values are never followed.
     ("MSUF_Suite_Options", re.compile(r":SetText$"), {0: "t"}),
 ]
+# Owner-local fields that hold setting suffixes, native art, encoded profiles
+# or part symbols. None marks a table used only for lookups, including its keys.
+SCHEMA_TABLES = {
+    "MSUF_Suite/Core/ShapeArt.lua": {"BORDER_PLACES": None},
+    "MSUF_Suite/Core/NameplateAuraDisplay.lua": {"NativeFields": {"style"}, "ToolFields": {"style"}},
+    "MSUF_Suite/Core/Catalog/Shapes.lua": {"ShapeTargets": {"legacy"}},
+    "MSUF_Suite/Core/ForeverFrames.lua": {"ForeverFactoryFramesCompact": None},
+    "MSUF_Suite/Core/ClassicFramesFactory.lua": {"ClassicFactoryFramesCompact": None},
+    "MSUF_Suite_CooldownManager/Const.lua": {"CATEGORY_ICONS": None},
+    "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua": {"COPY_GROUPS": {"layout"}},
+    "MSUF_Suite_Options/Pages/Nameplates/NameplatesHomesData.lua": {"homes": {"parts"}, "symbols": None},
+}
+
 # These declarations carry an identifier beside the corresponding visible label.
 # A fuzzy method/field match must not reinterpret their saved setting or section keys.
 IDENTIFIER_PARAMETERS = {
+    ("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua", "Subgroup"): {"keys"},
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesHostOptions.lua", "Set"): {"value"},
+    ("MSUF_Suite/Core/Catalog/CooldownManager.lua", "BorderTexture"): {"default"},
     ("MSUF_Suite_Options/Menu/Bridge.lua", "P.Meta"): {"sectionId"},
     ("MSUF_Suite_Options/Menu/Controls.lua", "P.RuleRow"): {"sectionId"},
     ("MSUF_Suite_Options/Menu/AnchorGrid.lua", "P.RuleRow"): {"sectionId"},
@@ -851,6 +890,13 @@ VALUE_LOOKUP_RESULTS = {
 # The options use summary both for prose and a numeric display rank.
 # This function returns the rank, so it cannot introduce text paths.
 NON_TEXT_RESULTS = {
+    # Home navigation maps old routes to part/group IDs, and presets return encoded settings.
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesRegistry.lua", "LegacyTable"),
+    ("MSUF_Suite/Core/Presets.lua", "Presets.Layout"),
+    # Native font flags and border texture keys are consumed by rendering.
+    ("MSUF_Suite/Core/NameplatePortableText.lua", "Portable.Resolve"),
+    ("MSUF_Suite/Core/Catalog/HUD.lua", "NS.HUDTextArgs"),
+    ("MSUF_Suite_CooldownManager/Settings.lua", "BorderTexture"),
     ("MSUF_Suite_Options/Menu/Controls.lua", "P.SummaryPriority"),
     # Four geometry values (size, anchor enum, x, y), consumed by native layout.
     ("MSUF_Suite/Core/NameplateAuraDisplay.lua", "Display.Text"),
@@ -951,8 +997,6 @@ def not_text(text, sink, rel):
     if sink == "field:fontKey" and rel.endswith("/NameplateProfiles.lua"):
         return True
     if sink == "field:tooltipLayout" and text in {"HORIZONTAL", "VERTICAL"}:
-        return True
-    if sink == "field:QualityOfLifeSearchFeatures" and text == "FCT":
         return True
     if sink == "field:text" and rel.endswith("/ActionBars.lua") and re.fullmatch(r"(?:Keybind|Macro|Count|Cooldown)[XY]", text):
         return True  # COPY_GROUPS.text lists saved coordinate suffixes. Its caption belongs to COPY_CATEGORIES.
@@ -1107,7 +1151,8 @@ class Extractor:
                         if d.local and d.name == f.tokens[start].value and d not in self.defs_by_last.get(field, ()):
                             self.defs_by_last.setdefault(field, []).append(d)
         self.param_sinks = {}      # FuncDef -> {index: set(shape)}
-        self.field_sinks = {}      # addon -> {field: set(shape)}
+        # CDM translates each aura group's name. Most name fields are private identifiers.
+        self.field_sinks = {CORE: {"AURA_GROUPS": {LIST(FIELD("name", STR))}}}
         self.why = {}              # sink -> first place that made it one
         self.found = {}            # text -> list of (rel, line, sink)
         self.dynamic = []          # (rel, line, sink, expression)
@@ -1252,7 +1297,9 @@ class Extractor:
         text = DISPLAY_ENUM_LABELS.get((f.rel, sink), {}).get(text, text)
         # A homes page's section names carry a style mark (+ title, ~ caption) that EditorHomes.Parse drops before
         # translating the name.
-        if sink == "field:sections" and re.match(r"[+~]\S", text):
+        section = sink == "field:sections" or (
+            sink == "Home#4" and f.rel == "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerHomesData.lua")
+        if section and re.match(r"[+~]\S", text):
             text = text[1:]
         if not is_translatable(text):
             return
@@ -1280,11 +1327,30 @@ class Extractor:
                 sinks.setdefault(index - shift, set()).update(shapes)
         if self.catalog_rule(f, call):
             sinks.pop(0, None)
+        if call.resolved == "NS.Presets.Layout":
+            return {}  # Both arguments form the name of a compressed preset.
+        if (f.rel == "MSUF_Suite/Core/Catalog/QualityOfLifeIndicators.lua"
+                and call.resolved == "NS.CatalogBuild.String" and call.args
+                and f.tokens[call.args[0][0]].value == "borderTexture"):
+            sinks.pop(2, None)  # Saved border style. The label is argument 1.
         # Editor adapters assign callbacks to fields. Name matching alone also finds
         # unrelated Register/Add/Bind methods: read the actual interface at these calls.
         if f.addon == OPTIONS:
             name = call.callee
-            if name == "panel.model.Register":
+            # The CDM wrapper forwards to T.Button. The unrelated DataTexts Page.Button takes its label one slot later.
+            if call.resolved == "P.CDMPage.Button":
+                return {1: {STR}}
+            if call.resolved == "P.CDMPage.Label":
+                return {2: {STR}}  # T.Font(parent, template, text, color)
+            if (f.rel in ("MSUF_Suite_Options/Pages/Appearance/SkinningColorFocus.lua",
+                          "MSUF_Suite_Options/Pages/Appearance/SkinningPreviewSamples.lua")
+                    and call.resolved in ("skin.Safety.Read", "active.skin.Safety.Read", "safe.Read")):
+                return {}  # Safety.Read takes a region and a method name.
+            # OpenBarMenu passes MenuItem(index, value, text) into BarTools.
+            if (name == "item" and call.owner and call.owner.name == "Page.BarTools"
+                    and f.rel == "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerTools.lua"):
+                sinks[2] = {STR}
+            elif name == "panel.model.Register":
                 sinks.pop(1, None)  # widget, control identity, caption
                 sinks[2] = {STR}
             elif name == "sink:Layer":
@@ -1611,6 +1677,13 @@ class Extractor:
             return
         if kind == "[":
             index_tokens = f.tokens[value[0]:value[1]]
+            # TabBar walks the alternating tab IDs and captions in steps of two.
+            if (f.rel == "MSUF_Suite_Options/Pages/Chat/Chat.lua" and owner and owner.name == "TabBar"
+                    and name == "TABS" and not suffixes[:-1] and [t.value for t in index_tokens] == ["index", "+", "1"]):
+                for a, b in f.main.locals.get(name, ()):
+                    for item in f.split(a + 1, b - 1, (",", ";"))[1::2]:
+                        self.apply(shape, f, item, None, sink, direct=False)
+                return
             if len(index_tokens) == 1 and index_tokens[0].kind == "num":
                 inner = IDX(int(float(index_tokens[0].value)), shape)
             elif len(index_tokens) == 1 and index_tokens[0].kind == "str":
@@ -1660,6 +1733,9 @@ class Extractor:
             for expression, _, _ in around:
                 self.apply(LIST(shape), f, expression, scope_owner, sink, direct=False)
             return
+        if (name == "OUTLINES" and scope_owner is None and sink == "field:outline"
+                and f.rel == "MSUF_Suite_Options/Pages/ActionBars/ActionBarsPreview.lua"):
+            return  # Native SetFont flags.
         for value in scope.locals.get(name, ()):
             self.apply(shape, f, value, scope_owner, sink, direct=False)
         if shape[0] == "l":
@@ -1685,6 +1761,20 @@ class Extractor:
                 start = f.pair[start] + 2
             else:
                 position += 1
+            # Wildcard reads of editor records also reach their private search words,
+            # copy suffixes and media IDs. Keep the title, label and text projections.
+            if (sink == "field:QualityOfLifeSearchFeatures" and keyed in ("aliases", "keywords")
+                    and f.rel == "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua"):
+                continue
+            if (sink == "field:homes" and keyed == "parts"
+                    and f.rel == "MSUF_Suite_Options/Pages/Nameplates/NameplatesHomesData.lua"):
+                continue
+            if (sink == "field:CATEGORIES" and keyed == "suffixes"
+                    and f.rel == "MSUF_Suite_Options/Pages/DamageMeter/DamageMeterWindows.lua"):
+                continue
+            if (sink == "field:values" and keyed == "value" and owner and owner.name == "BorderStyleValues"
+                    and f.rel == "MSUF_Suite_Options/Menu/MediaValues.lua"):
+                continue
             kind = shape[0]
             if kind == "l":
                 # Any value: X[k] reads positional and keyed entries alike.
@@ -1700,6 +1790,12 @@ class Extractor:
         self.projecting, self.projecting_sink = source, None
 
     def run(self):
+        # HUDPage splits the action factories' rows between buttons and overflow. Both use the first column.
+        for f in self.files:
+            if f.rel == "MSUF_Suite_Options/Pages/HUD/HUD.lua":
+                for rng in f.main.locals.get("ACTIONS", ()):
+                    self.current = (f.rel, f.tokens[rng[0]].line, "HUD action")
+                    self.apply(LIST(RET(0, LIST(IDX(1, STR)))), f, rng, None, "HUD action")
         for _ in range(MAX_PROJECTION_ROUNDS):
             self.changed = False
             self.group_sinks()
@@ -1730,6 +1826,9 @@ class Extractor:
                         merged.setdefault(field, set()).update(core.get(field, ()))
                     table = merged
                 for field, rng, owner in f.fields:
+                    if (field == "nameFormat" and owner and owner.name == "DefaultTypography"
+                            and f.rel == "MSUF_Suite/Core/NameplateProfiles.lua"):
+                        continue  # The host's stored name-format enum.
                     if field == "summary" and f.rel.startswith("MSUF_Suite/Core/Catalog/"):
                         continue  # Catalog summary ranks setting keys; it is not displayed prose.
                     if field == "label" and f.rel == "MSUF_Suite/Core/AddonSkinCatalog.lua":
@@ -1865,6 +1964,25 @@ class Record:
         return "; ".join("%s %s:%d" % (sink, rel, line) for rel, line, sink in self.uses[:limit])
 
 
+def legacy_tooltip_label(root):
+    """The Suite's shared locale table fills a dropdown missing from the
+    frozen host packs. Read the label from the owning call, as for Suite UI."""
+    if not (root / "MSUF_Suite/Core/Platform.lua").is_file():
+        return []
+    rel = "MidnightSimpleUnitFrames_Options/Shell/Menu2/Pages/MSUF_Menu2_GlobalMisc.lua"
+    source = host_file_source("main", rel)
+    if not source:
+        return []
+    tokens = lex(source)
+    for i, t in enumerate(tokens):
+        if t.kind == "name" and t.value == "tooltipModifier" and i + 8 < len(tokens):
+            args = tokens[i + 1:i + 9]
+            if ([v.value for v in args[:5]] == ["=", "BindMiscDropdown", "(", "tooltips", ","]
+                    and args[5].kind == "str" and args[6].op(",") and args[7].value == "TOOLTIP_MODIFIERS"):
+                return [(args[5].value, "../_repo_backups/6.22/" + rel, args[5].line, "BindMiscDropdown#1")]
+    return []
+
+
 def extract(root=ROOT):
     """Records sorted by English text, plus the extractor for reports."""
     ex = Extractor(root).run()
@@ -1873,7 +1991,7 @@ def extract(root=ROOT):
             uses = ex.found.setdefault(text, [])
             if (SKIN_STRINGS, line, "skin") not in uses:
                 uses.append((SKIN_STRINGS, line, "skin"))
-    for text, rel, line, sink in row_labels(root) + editor_text(root):
+    for text, rel, line, sink in row_labels(root) + editor_text(root) + legacy_tooltip_label(root):
         # Addon names in CamelCase (BugSack, RareScanner) stay as they are.
         if is_translatable(text) and not identifier_like(text):
             uses = ex.found.setdefault(text, [])
@@ -1916,7 +2034,10 @@ def pack_entries(source):
 def host_pack_source(host, locale):
     """A host pack as latin-1 text: the Classic checkout's file, or the Main
     (frozen 6.22) repository's committed file, read with `git show` only."""
-    rel = "MidnightSimpleUnitFrames/Locales/%s.lua" % locale
+    return host_file_source(host, "MidnightSimpleUnitFrames/Locales/%s.lua" % locale)
+
+
+def host_file_source(host, rel):
     if host == "classic":
         path = HOST_CLASSIC / rel
         return path.read_bytes().decode("latin-1") if path.is_file() else None
@@ -1932,7 +2053,7 @@ def host_pack_source(host, locale):
         run = subprocess.run(["git", "-C", str(repository), "show", commit + ":" + rel], capture_output=True)
         if run.returncode == 0:
             return run.stdout.decode("latin-1")
-    raise RuntimeError(f"Cannot read frozen locale {rel} at {commit} from {HOST_MAIN} or {HOST_CLASSIC}")
+    raise RuntimeError(f"Cannot read frozen input {rel} at {commit} from {HOST_MAIN} or {HOST_CLASSIC}")
 
 
 _COVERAGE = {}
@@ -2141,6 +2262,11 @@ def english_problems(english):
 
 
 def proper_noun_like(english):
+    # Player names in the chat, tooltip and ranked meter samples, the addon
+    # list, a literal copy shortcut and latency samples may retain their spelling.
+    if english in {"Elara", "Kaelith", "Lyria", "Thrynn", "2. Jainara", "3. Sylvia", "4. Thrynn",
+                   "Ace, Spoken, RestedXP", "Ctrl+C"} or re.fullmatch(r"[0-9]+(?: / [0-9]+)? ms", english):
+        return True
     # Exact profile names stay stable across locales, including the legacy name.
     if english in {"MSUF Forever Glass", "ModernUI2010", "MSUF Smooth v2", "Visibility State Driver", "Pre-Midnight",
                    "Modern Raid UI", "Centered UI", "Steam Deck", "Portrait Focused Glow", "Cinematic", "Yulu Style", "Sha Season 1"} \
