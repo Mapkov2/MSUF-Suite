@@ -19,14 +19,20 @@ end
 local LocalDay = Gold.LocalDay
 Finance.LocalDay = LocalDay
 
--- Days that left the 30-day window leave the history. A character keeps
--- its last recorded balance; one without a balance and without a day in the
--- window is removed.
+-- Days that left the 30-day window or lost their date leave the history; a lost
+-- amount counts as zero. A character keeps its last recorded balance; one
+-- without a balance and without a day in the window is removed.
 local function Prune(characters, today)
     for guid, record in pairs(characters) do
         local days = type(record) == "table" and type(record.days) == "table" and record.days or {}
-        while days[1] and (type(days[1]) ~= "table" or not S.Finite(days[1].day) or days[1].day < today - 29) do
-            table.remove(days, 1)
+        for i = #days, 1, -1 do
+            local row = days[i]
+            if type(row) ~= "table" or not S.Finite(row.day) or row.day < today - 29 or row.day > today or row.day % 1 ~= 0 then
+                table.remove(days, i)
+            else
+                if not S.Finite(row.earned) then row.earned = 0 end
+                if not S.Finite(row.spent) then row.spent = 0 end
+            end
         end
         if type(record) ~= "table" or (#days == 0 and not (S.Finite(record.money) and type(record.name) == "string")) then
             characters[guid] = nil
@@ -34,6 +40,16 @@ local function Prune(characters, today)
             record.days = days
         end
     end
+end
+
+-- The saved characters, checked once per session before their first use.
+local function Characters()
+    local characters = Gold.Characters()
+    if characters and not Finance.pruned then
+        Prune(characters, LocalDay(GetServerTime()))
+        Finance.pruned = true
+    end
+    return characters
 end
 
 -- The first amount of a recording session, or of a new record (after a
@@ -48,11 +64,8 @@ function Finance.Record()
     local record, money, guid, created = Gold.Record("bags")
     if not record then return end
     if created then Finance.observed = nil end
+    if not Finance.pruned then Characters() end
     local day = LocalDay(record.updated)
-    if not Finance.pruned then
-        Prune(Gold.Characters(), day)
-        Finance.pruned = true
-    end
     local days = type(record.days) == "table" and record.days or {}
     record.days = days
     local current = days[#days]
@@ -150,7 +163,7 @@ function Finance.BuildRows()
         local currency = Finance.currencies[i]
         Line(currency.name, tostring(currency.quantity))
     end
-    local characters = M.config.showGoldHistory and Gold.Characters()
+    local characters = M.config.showGoldHistory and Characters()
     if characters then
         Line(" ")
         local rows, total = Balances(characters)

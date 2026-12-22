@@ -81,7 +81,11 @@ end
 assert(loadfile(root .. "/MSUF_Suite_Bags/Finance.lua"))("Bags", P)
 local F = P.BagFinance
 F.Record()
+local getCharacters, fetchCount = NS.GoldLedger.Characters, 0
+NS.GoldLedger.Characters = function() fetchCount = fetchCount + 1 return getCharacters() end
 money = 150; F.Record()
+NS.GoldLedger.Characters = getCharacters
+assert(fetchCount == 1, "one subsequent money change fetched the ledger " .. fetchCount .. " times")
 money = 125; F.Record()
 local one = NS.RootDB.suiteBagGold.characters.one
 assert(one.days[1].earned == 50 and one.days[1].spent == 25 and one.money == 125)
@@ -172,6 +176,26 @@ assert(NS.RootDB.suiteBagGold.characters.stale == nil and NS.RootDB.suiteBagGold
 assert(away and away.money == 900 and #away.days == 0, "a character away for 30 days lost its last balance")
 seen = Rows()
 assert(seen["Away - Realm=900"], "the Gold history does not list a character away for 30 days")
+-- Damaged saved days stop neither the history window nor the recording, even
+-- when the window opens before the money is readable.
+do
+    local damaged = { name = "two - Realm", money = 820, bags = true, days = { { day = 139, earned = 7, spent = 3 },
+        { day = 141, earned = 50, spent = 1 }, { day = 99999999999, earned = 888, spent = 5 },
+        { day = 139.5, earned = 8, spent = 1 }, { earned = 5, spent = 5 }, false, { day = 140, spent = 4 } } }
+    NS.RootDB.suiteBagGold.characters.two = damaged
+    assert(loadfile(root .. "/MSUF_Suite_Bags/Finance.lua"))("Bags", P)
+    F = P.BagFinance
+    money = "secret"; F.Record()
+    seen, daily = Rows()
+    assert(daily == 2 and seen["Income recorded in the last 30 days=7"] and seen["Spending recorded in the last 30 days=7"],
+        "the history window lost the readable saved days")
+    money = 820; F.Record()
+    money = 830; F.Record()
+    money = 825; F.Record()
+    local days = damaged.days
+    assert(#days == 2 and days[1].earned == 7 and days[1].spent == 3 and days[2].earned == 10 and days[2].spent == 9,
+        "a damaged saved day lost later income or spending")
+end
 -- Days follow the local calendar: a client eight hours behind UTC.
 do
     local saved, savedNow = date, now
