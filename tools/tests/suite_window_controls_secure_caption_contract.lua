@@ -190,6 +190,24 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Fire(delegate, "OnDragStop")
     Check(not map.shown and not state.restore.moving and not delegate.shown and state.restore.shown,
         flavor .. ": a drag without a click did not end on the tab")
+    -- Combat hides the proxy with the button held: the plain tab stops at once,
+    -- the secure bookkeeping waits (a secure attribute write asserts above).
+    Hover(state.restore)
+    Fire(delegate, "OnDragStart")
+    local tabStops, stopTab = 0, state.restore.StopMovingOrSizing
+    function state.restore:StopMovingOrSizing() tabStops = tabStops + 1; stopTab(self) end
+    _G.combat = true
+    delegate:Hide()
+    Check(not state.restore.moving and tabStops == 1, flavor .. ": the tab followed the pointer into combat")
+    Fire(delegate, "OnDragStop")
+    Check(tabStops == 1 and not map.shown and delegate:GetAttribute("type1") == nil,
+        flavor .. ": the release in combat stopped the tab twice or rearmed its opener")
+    _G.combat = false
+    local releaseDrag = H.jobs["windowControls:releaseDelegate"]
+    H.jobs["windowControls:releaseDelegate"], state.restore.StopMovingOrSizing = nil, stopTab
+    releaseDrag()
+    Check(not delegate.owner and not delegate.point and state.restore.shown and tabStops == 1,
+        flavor .. ": the interrupted tab drag kept its delegate after combat")
     Hover(state.restore)
     SecureClick(delegate, "RightButton")
     Check(not map.shown and not state.minimized and not state.restore.shown,

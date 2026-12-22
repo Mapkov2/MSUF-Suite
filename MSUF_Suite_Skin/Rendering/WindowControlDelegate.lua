@@ -37,17 +37,17 @@ local function Forward(owner, script, ...)
 end
 
 -- In combat only the bookkeeping waits: the state driver has hidden it. A
--- drag of the tab ends with it, whichever of the drag and click ends first.
+-- drag of the plain tab ends with it, whichever of the drag and click ends first.
 local function Release()
     local owner = secure and secure.owner
     if not owner then return end
-    if NS.IsCombatLocked() then
-        NS.CombatGate.RunOrDefer(RELEASE_KEY, Release)
-        return
-    end
     if secure.dragging then
         secure.dragging = nil
         Forward(owner, "OnDragStop")
+    end
+    if NS.IsCombatLocked() then
+        NS.CombatGate.RunOrDefer(RELEASE_KEY, Release)
+        return
     end
     secure.owner = nil
     secure:Hide()
