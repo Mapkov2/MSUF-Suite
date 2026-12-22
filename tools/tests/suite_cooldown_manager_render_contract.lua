@@ -53,7 +53,8 @@ local function Plain(value,what) if IsSecret(value) then error("secret value rea
 for _,name in ipairs({"SetAllPoints","ClearAllPoints","SetPoint","SetColorTexture","SetHeight","SetWidth","SetClipsChildren",
     "SetJustifyH","SetWordWrap","SetSwipeColor","SetFlipBookRows","SetFlipBookColumns","SetFlipBookFrames",
     "SetFlipBookFrameWidth","SetFlipBookFrameHeight","SetDuration","SetFromAlpha","SetToAlpha","SetLooping","SetOwner",
-    "SetItemByID","SetInventoryItem","SetSpellByID","SetDesaturation","SetAlpha","SetStatusBarTexture","SetStatusBarColor","SetMinMaxValues","SetValue"}) do Record(name) end
+    "SetItemByID","SetInventoryItem","SetSpellByID","SetDesaturation","SetAlpha","SetStatusBarTexture","SetStatusBarColor","SetMinMaxValues","SetValue",
+    "SetOrientation","SetReverseFill"}) do Record(name) end
 -- In game a FontString without a font raises on SetText.
 Record("SetText",function(self) if self.kind=="FontString" and not self.font then error("SetText before SetFont",3) end end)
 -- Sinks documented AllowedWhenUntainted must never see a secret.
@@ -2044,6 +2045,45 @@ do
     local geometry=Calls(bar.recharge,"SetPoint")
     C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=SECRET_NUM,isActive=true},duration)
     assert(Calls(bar.recharge,"SetPoint")==geometry,"unchanged charge geometry was rebuilt on a cooldown event")
+    -- A new width, a matched width and a turned bar move the segments with
+    -- the style pass: no time event, no count and no timer written again.
+    local setPoint=Widget.SetPoint
+    Record("SetPoint",function(self,a,b,c,d,e) self.pt={a,b,c,d,e} end)
+    local function Resized(message)
+        local count,timer=Calls(bar.countFill,"SetValue"),Calls(bar.recharge,"SetTimerDuration")
+        ess.styleGen=ess.styleGen+1
+        I.StyleIcon(icon,ess)
+        local tall=ess.fillAxis==4
+        for n=1,2 do
+            local x,y=K.Snap(bar.innerWidth*n/3),-K.Snap(bar.innerHeight*n/3)
+            local mark=bar.separators[n]
+            assert(mark.shown and mark.pt and mark.pt[4]==(tall and 0 or x) and mark.pt[5]==(tall and y or 0),
+                message..": divider "..n.." kept its old place")
+        end
+        assert(bar.recharge.w==(tall and bar.innerWidth or bar.innerWidth/3) and bar.recharge.h==(tall and bar.innerHeight/3
+            or bar.innerHeight) and bar.recharge.shown and bar.segmentMode,message..": recharge")
+        assert(Calls(bar.countFill,"SetValue")==count and Calls(bar.recharge,"SetTimerDuration")==timer
+            and bar:GetStatusBarTexture().last.SetAlpha==0,message..": the running segments started again")
+    end
+    ess.barWidth=310
+    Resized("wider")
+    assert(bar.innerWidth==310-24-2*icon.border,"the bar kept its old width")
+    ess.barW=160
+    Resized("matched width")
+    ess.barW,ess.fillAxis,ess.barHeight=nil,4,30
+    Resized("vertical")
+    ess.fillAxis,ess.barWidth,ess.barHeight=nil,220,22
+    Resized("back")
+    -- A readable count keeps its fast path across a resize; full charges stay without a recharge.
+    C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=3,isActive=false},nil)
+    local values=Calls(bar.countFill,"SetValue")
+    ess.barWidth,ess.styleGen=250,ess.styleGen+1
+    I.StyleIcon(icon,ess)
+    C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=3,isActive=false},nil)
+    assert(Calls(bar.countFill,"SetValue")==values and not bar.recharge.shown and bar.separators[2].pt[4]==K.Snap(bar.innerWidth*2/3),
+        "full charges: a resize wrote the count again or left the dividers")
+    ess.barWidth,ess.styleGen,Widget.SetPoint=220,ess.styleGen+1,setPoint
+    I.StyleIcon(icon,ess)
     C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=SECRET_NUM,isActive=false},nil)
     assert(not bar.recharge.shown and bar.separators[1].shown,"full charges lost separators")
     C.TrackingBars.Charges(icon,nil,nil)

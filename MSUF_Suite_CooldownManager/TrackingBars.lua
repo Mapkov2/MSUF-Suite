@@ -121,6 +121,37 @@ local function PlaceCountdowns(icon, view)
     if icon.chargeCd then TrackingBars.PlaceCountdown(icon, icon.chargeCd, view) end
 end
 
+-- The look and place of the charge segments on the bar as it is now. The
+-- count and a running recharge stay (a count can be secret: never replayed).
+local function PlaceSegments(bar)
+    local recharge, maximum, axis = bar.recharge, bar.segmentMode, bar.fillAxis or 1
+    bar.segmentStyle = maximum
+    bar:GetStatusBarTexture():SetAlpha(0)
+    bar.countFill:SetStatusBarTexture(bar.texture)
+    bar.countFill:SetStatusBarColor(bar.r, bar.g, bar.b)
+    recharge:ClearAllPoints()
+    TrackingBars.Axis(bar.countFill, bar)
+    TrackingBars.Axis(recharge, bar)
+    recharge:SetPoint(FROM[axis], bar.countFill:GetStatusBarTexture(), TO[axis], 0, 0)
+    recharge:SetSize(axis > 2 and bar.innerWidth or bar.innerWidth / maximum,
+        axis > 2 and bar.innerHeight / maximum or bar.innerHeight)
+    recharge:SetStatusBarTexture(bar.texture)
+    local shade = bar.chargeDim and .5 or 1
+    recharge:SetStatusBarColor(bar.r * shade, bar.g * shade, bar.b * shade)
+    for n = 1, math.max(#bar.separators, maximum - 1) do
+        local mark = bar.separators[n]
+        if not mark then
+            mark = S.CreateTexture(bar.countFill, nil, "OVERLAY")
+            bar.separators[n] = mark
+        end
+        mark:SetShown(n < maximum)
+        if n < maximum then
+            TrackingBars.Mark(mark, bar, bar.innerWidth, bar.innerHeight, n / maximum, K.Px())
+            mark:SetColorTexture(0, 0, 0, .8)
+        end
+    end
+end
+
 -- Presentation of the existing cooldown entry; the native duration, event
 -- routing, ownership, binding and tooltip stay with the icon owner.
 function TrackingBars.Style(icon, view)
@@ -159,11 +190,12 @@ function TrackingBars.Style(icon, view)
     if bar.spark or view.barSpark then TrackingBars.Spark(bar, view.barSpark == true, bar, true, bar, h - 2 * (icon.border or 0), K.Px()) end
     if bar.spark and bar.segmentMode then bar.spark:Hide() end
     bar.chargeSegments, bar.chargeDim = view.barChargeSegments == true, view.barChargeDim ~= false
-    bar.segmentStyle, bar.emptyTimer = nil, nil
+    bar.emptyTimer = nil
     bar.bg:SetColorTexture(0, 0, 0, (view.barBgAlpha or K.BAR_BG_ALPHA) / 100)
     NS.ShapeArt.ShapeBar(bar, view.barMaterial, bar:GetStatusBarTexture(), bar.bg)
     bar.direction = view.barFill == K.BAR_FILL.FILL and Enum.StatusBarTimerDirection.ElapsedTime
         or Enum.StatusBarTimerDirection.RemainingTime
+    if bar.segmentMode then PlaceSegments(bar) end
     local label = bar.name
     S.SetStyledFont(label, C.state.font, K.TextSize(nil, K.FONT.barText, h), C.state.fontFlags,
         C.state.fontRendering, C.state.fontShadow, C.state.fontShadowOpacity, C.state.fontShadowDistance)
@@ -237,37 +269,11 @@ local function SegmentStyle(icon, bar, maximum)
         bar.separators = {}
     end
     if bar.spark and not bar.segmentMode then bar.spark:Hide() end
-    bar.segmentMode = true
-    bar:GetStatusBarTexture():SetAlpha(0)
+    bar.segmentMode = maximum
     bar.countFill:Show()
     bar.countFill:SetMinMaxValues(0, maximum)
     bar.lastValue, bar.rechargeOn = nil, nil
-    local recharge = bar.recharge
-    bar.segmentStyle = maximum
-    bar.countFill:SetStatusBarTexture(bar.texture)
-    bar.countFill:SetStatusBarColor(bar.r, bar.g, bar.b)
-    recharge:ClearAllPoints()
-    local axis = bar.fillAxis or 1
-    TrackingBars.Axis(bar.countFill, bar)
-    TrackingBars.Axis(recharge, bar)
-    recharge:SetPoint(FROM[axis], bar.countFill:GetStatusBarTexture(), TO[axis], 0, 0)
-    recharge:SetSize(axis > 2 and bar.innerWidth or bar.innerWidth / maximum,
-        axis > 2 and bar.innerHeight / maximum or bar.innerHeight)
-    recharge:SetStatusBarTexture(bar.texture)
-    local shade = bar.chargeDim and .5 or 1
-    recharge:SetStatusBarColor(bar.r * shade, bar.g * shade, bar.b * shade)
-    for n = 1, math.max(#bar.separators, maximum - 1) do
-        local mark = bar.separators[n]
-        if not mark then
-            mark = S.CreateTexture(bar.countFill, nil, "OVERLAY")
-            bar.separators[n] = mark
-        end
-        mark:SetShown(n < maximum)
-        if n < maximum then
-            TrackingBars.Mark(mark, bar, bar.innerWidth, bar.innerHeight, n / maximum, K.Px())
-            mark:SetColorTexture(0, 0, 0, .8)
-        end
-    end
+    PlaceSegments(bar)
 end
 
 function TrackingBars.Charges(icon, charges, duration, maximum)
