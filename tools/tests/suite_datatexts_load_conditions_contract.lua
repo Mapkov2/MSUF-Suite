@@ -194,6 +194,56 @@ before = reads
 W.Advance(.2)
 assert(reads == before and compassButton.label:IsShown() and not view.frame:IsShown(), "changing sources left a live compass behind")
 
+-- Healing to full under a resting pointer leaves nothing of the faded bar behind: no secure click target, hover,
+-- tooltip or popup.
+do
+    local Actions, Index, tooltip = W.private.DataTextActions, W.Suite.DataTextSourceIndex, G.GameTooltip
+    G.CharacterMicroButton = G.CreateFrame("Button", nil, G.UIParent)
+    G.CharacterMicroButton.layoutIndex = 1
+    health = 1
+    assert(S.SetMany("dataTexts", { bar1Slot1 = Index.durability, bar1Slot2 = Index.microMenu, bar1Visibility = 4,
+        bar2Enabled = true, bar2LoadCondHideInCombat = false, bar2Slot1 = Index.durability }))
+    local function Rest(bar, slot, over)
+        bar.slots[slot].mouseOver, bar.frame.mouseOver = over, over
+        if over then W.Fire(bar.slots[slot], "OnEnter") end
+    end
+    local function Heal()
+        health = 0
+        W.Event("UNIT_HEALTH", "player")
+        assert(first.visual.alpha == 0 and LetsPointerThrough(first), "the bar did not fade")
+    end
+    Rest(first, 1, true)
+    assert(Actions.Owner() == first.slots[1] and Actions.overlay:IsShown() and tooltip:IsOwned(first.slots[1]))
+    Heal()
+    assert(not Actions.overlay:IsShown() and not Actions.Owner(), "the faded bar kept its secure click target")
+    assert(not Actions.hovered and not first.hover and not tooltip:IsShown(), "the faded bar stayed hovered")
+    W.SetCombat(true)
+    W.SetCombat(false)
+    assert(not Actions.overlay:IsShown() and not Actions.Owner(), "leaving combat put the click target back")
+    Rest(first, 1, false)
+
+    health = 1
+    W.Event("UNIT_HEALTH", "player")
+    local other = M.bars[2].slots[1]
+    Rest(M.bars[2], 1, true)
+    Heal()
+    assert(Actions.overlay:IsShown() and Actions.Owner() == other and tooltip:IsOwned(other),
+        "the faded bar took another bar's click target")
+    Rest(M.bars[2], 1, false)
+    W.Fire(Actions.overlay, "OnLeave")
+
+    health = 1
+    W.Event("UNIT_HEALTH", "player")
+    Rest(first, 2, true)
+    W.Fire(first.slots[2], "OnClick", "LeftButton")
+    W.Advance(.3)
+    assert(Actions.popup:IsShown(), "the popup of a hovered place closed")
+    Heal()
+    W.Advance(.3)
+    assert(not Actions.popup:IsShown(), "the faded bar kept its popup open")
+    Rest(first, 2, false)
+end
+
 assert(S.Set("dataTexts", "enabled", false))
 assert(first.visibilityDriver == nil and not first.frame:IsShown(), "disable kept the visibility driver")
 print("Suite DataTexts load conditions passed: " .. flavor)

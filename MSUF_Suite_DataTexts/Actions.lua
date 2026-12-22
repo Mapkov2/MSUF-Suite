@@ -180,9 +180,11 @@ Actions.ClosePopup = ClosePopup
 
 -- Leaving the popup, one of its rows or its place closes it once the pointer
 -- rests on none of them: rows and the gaps between them belong to the popup.
+-- The place of a faded bar takes no pointer and does not count.
 local function CheckLeave()
     if not popup or not popup:IsShown() or Locked() then return end
-    if popup:IsMouseOver() or popup.owner and popup.owner:IsMouseOver() then return end
+    local owner = popup.owner
+    if popup:IsMouseOver() or owner and owner.bar.mouseEnabled ~= false and owner:IsMouseOver() then return end
     ClosePopup()
 end
 

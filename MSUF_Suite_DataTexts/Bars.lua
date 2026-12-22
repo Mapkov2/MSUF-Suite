@@ -162,6 +162,13 @@ local function SlotHidden(button)
     if hovered or GameTooltip:IsOwned(button) then HideTooltip(button) end
 end
 
+-- A faded bar stays shown, so no OnHide takes the secure overlay and tooltip from a pointer at rest.
+function Bars.ReleasePointer(bar)
+    SetHover(bar, false)
+    SlotHidden(bar.badge)
+    for i = 1, #bar.slots do SlotHidden(bar.slots[i]) end
+end
+
 local function BarEnter(frame)
     SetHover(frame.bar, true)
     M:SampleTelemetry()

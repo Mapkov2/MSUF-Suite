@@ -51,6 +51,7 @@ local function SetBarMouse(bar, enabled)
         button:EnableMouse(enabled)
         button:EnableMouseWheel(enabled and button.extra ~= nil and button.extra.kind == "audio")
     end
+    if not enabled then P.DataTextBars.ReleasePointer(bar) end
 end
 
 -- The bars shown only below full health, listed by Visibility.Apply (none
