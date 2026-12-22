@@ -166,7 +166,7 @@ local function MoreFields()
           help = "While the item's buff lasts, the icon shows its duration and stacks." },
         { key = "potionItem", label = "Potion or item", kind = "choice", cd = true, dynamic = true,
           values = { { 0, "Default" }, { CDM.POTION_BEST, "Best in bags" } },
-          help = "Icon, count and tooltip show this one. If it runs out, another rank of it shows." },
+          help = "The icon, count and tooltip switch to another rank when this one runs out." },
         { key = "barColor", label = "Bar color", kind = "color", cd = true, aura = true, bars = true,
           help = "Click the chosen color again to follow the bar." },
         { key = "barText", label = "Bar name (Enter)", kind = "text", cd = true, aura = true, bars = true,
@@ -202,7 +202,7 @@ local function MoreFields()
           anySpell = true, help = "Enter the new spell's name or ID, or leave blank for any replacement." },
         -- dynamic: only where another buff of the bar fits (CooldownManagerPlaces.lua).
         { key = "share", label = "Share this place", kind = "share", aura = true, dynamic = true,
-          help = "Buffs that take turns here. If several are active, the one ending first shows." },
+          help = "Buffs share this spot, with the one that expires first shown while several are active." },
         { key = "stackIcon", label = "Change icon at stacks", kind = "number", stack = true, off = true, step = 1, max = 99,
           op = "stackIconOp", offRule = "The icon change is off.", help = "Enter the stack count for the icon below, or 0 to keep the original." },
         { key = "stackIconFile", label = "Icon file ID at stacks (Enter)", kind = "icon", stack = true,
