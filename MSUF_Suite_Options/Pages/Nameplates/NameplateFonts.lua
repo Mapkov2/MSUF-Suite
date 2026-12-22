@@ -297,7 +297,21 @@ function Fonts.NameColorRows()
         NameModeRow("hostNpcNameColor", "NPC / Boss Name Color", "npc") }
 end
 
-local NAME_COLOR_FIELDS = { "nameColorMode", "nameColorR", "nameColorG", "nameColorB" }
+-- A first edit seeds every inherited field. Cancel must also remove fields absent before that edit.
+local function CaptureColor(fields)
+    local current, _, exact = Bridge.CaptureNameplateSettings()
+    if not exact then return end
+    local values, clear, stored = {}, {}, exact.nameplates or {}
+    local function Save(field)
+        if stored[field] == nil then clear[#clear + 1] = "nameplates." .. field else values[field] = stored[field] end
+    end
+    if stored.fontOverride ~= true then
+        for field in pairs(current.nameplates) do if not fields[field] then Save(field) end end
+    end
+    for field in pairs(fields) do Save(field) end
+    return { values = values, clear = clear }
+end
+local NAME_COLOR_FIELDS = { nameColorMode = true, nameColorR = true, nameColorG = true, nameColorB = true }
 
 -- The custom player name color for the part's ::: palette. Like MSUF's color picker it is offered only while the
 -- player name color is Custom, and picking it sets that mode.
@@ -313,17 +327,7 @@ function Fonts.NameColorTarget()
         set = function(r, g, b)
             return WriteHostText(HostValues({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b }))
         end,
-        captureState = function()
-            local _, _, exact = Bridge.CaptureNameplateSettings()
-            if not exact then return end
-            local values, clear, stored = {}, {}, exact.nameplates or {}
-            -- Without an override of its own the first pick stores the whole text (HostValues): Cancel takes it all back.
-            local fields = stored.fontOverride == true and NAME_COLOR_FIELDS or P.Suite.NameplateHostSettings.Keys("nameplates")
-            for _, field in ipairs(fields) do
-                if stored[field] == nil then clear[#clear + 1] = "nameplates." .. field else values[field] = stored[field] end
-            end
-            return { values = values, clear = clear }
-        end,
+        captureState = function() return CaptureColor(NAME_COLOR_FIELDS) end,
         restoreState = function(saved)
             if P.Combat() then return false end
             local ok = Bridge.ApplyNameplateSettings({ version = 1, nameplates = saved.values, clear = saved.clear })
@@ -375,7 +379,7 @@ local function ColorRules(ctx, body, y, width, sectionId)
     return P.RuleGrid(ctx, body, PAGE, ID, rules, y, width, nil, sectionId, width >= 720 and 2 or 1, grid)
 end
 
-local HOST_COLOR_FIELDS = { "fontColorR", "fontColorG", "fontColorB" }
+local HOST_COLOR_FIELDS = { fontColorR = true, fontColorG = true, fontColorB = true }
 
 local function DefaultColorTarget()
     if not Bridge.HasNameplateFontSettings() then return end
@@ -398,18 +402,9 @@ local function DefaultColorTarget()
             return color.r, color.g, color.b
         end,
         set = function(r, g, b)
-            return Apply({ fontColorR = r, fontColorG = g, fontColorB = b })
+            return Apply(HostValues({ fontColorR = r, fontColorG = g, fontColorB = b }))
         end,
-        captureState = function()
-            local _, _, exact = Bridge.CaptureNameplateSettings()
-            if not exact then return end
-            local values, clear = {}, {}
-            local stored = exact.nameplates or {}
-            for _, field in ipairs(HOST_COLOR_FIELDS) do
-                if stored[field] == nil then clear[#clear + 1] = "nameplates." .. field else values[field] = stored[field] end
-            end
-            return { values = values, clear = clear }
-        end,
+        captureState = function() return CaptureColor(HOST_COLOR_FIELDS) end,
         restoreState = function(saved) return Apply(saved.values, saved.clear) end,
     }, enabled, function()
         return P.WithHistory("Use custom settings for this scope", "suite:nameplates.fontOverride", function() return Apply({ fontOverride = true }) end)

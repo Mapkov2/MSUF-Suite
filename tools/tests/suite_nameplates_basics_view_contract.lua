@@ -459,6 +459,20 @@ if Fonts.HostTypography() then
         assert(P.NameplatesSettingRows.EDITORS[record.editor], key .. " has no editor row")
     end
     local GP, db = M.GlobalPage, M.EnsureDB()
+    do
+        local saved = db.nameplates
+        db.nameplates = { fontColorG = .75 }
+        local target = assert(Fonts.DefaultColorTarget())
+        local before = target.captureState()
+        assert(target.set(.125, .375, .625))
+        local red, green, blue = target.get()
+        assert(db.nameplates.fontOverride and red == .125 and green == .375 and blue == .625,
+            "default font color still inherited after editing RGB")
+        assert(target.restoreState(before))
+        assert(db.nameplates.fontColorG == .75 and next(db.nameplates) == "fontColorG" and not next(db.nameplates, "fontColorG"),
+            "Cancel left seeded nameplate typography behind")
+        db.nameplates = saved
+    end
     GP.ScopeSetOverride("nameplates", "fontOverride", true)
     local KEYS = { "nameColorMode", "nameClassColor", "npcNameRed", "nameNpcClassColor" }
     local function Stored()
