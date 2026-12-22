@@ -279,12 +279,6 @@ function CloseCheck()
     if not panel or not panel:IsShown() then return end
     if PointerInside() then ArmClose() else ClosePanel() end
 end
-local function OpenPanel()
-    panel:Show()
-    -- Registered only while the panel is open.
-    MM.Listen("GLOBAL_MOUSE_DOWN", "drawer", ClickAway)
-    ArmClose()
-end
 local function TogglePanel(self, button)
     if button == "RightButton" then
         S.MinimapButtonLayoutMenu(self)
@@ -295,7 +289,7 @@ local function TogglePanel(self, button)
         ClosePanel()
         return
     end
-    OpenPanel()
+    panel:Show()
 end
 -- The key binding opens and closes the drawer like a click on its button.
 function MM.ToggleDrawer()
@@ -325,7 +319,7 @@ end
 local function ToggleEnter(self)
     ShowTip(self)
     PointerEntered()
-    if M.active and M.config.drawerOpenOnHover and not panel:IsShown() then OpenPanel() end
+    if M.active and M.config.drawerOpenOnHover and not panel:IsShown() then panel:Show() end
 end
 local function ToggleLeave(self)
     HideTip(self)
@@ -366,8 +360,16 @@ local function EnsureDrawer()
         MM.HoverLeave()
         PointerLeft()
     end)
+    -- An open drawer also leaves and returns with the map or the whole UI: it listens and counts down only on screen.
+    panel:SetScript("OnShow", function()
+        MM.Listen("GLOBAL_MOUSE_DOWN", "drawer", ClickAway)
+        ArmClose()
+    end)
     panel:SetScript("OnHide", function()
-        if M.context then MM.Unlisten("GLOBAL_MOUSE_DOWN", "drawer") end
+        if M.context then
+            MM.Unlisten("GLOBAL_MOUSE_DOWN", "drawer")
+            M.context:Cancel(CloseCheck)
+        end
         if M.active then MM.NotifyHover() end
     end)
     panel:Hide()

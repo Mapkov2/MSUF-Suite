@@ -18,7 +18,9 @@ local rows, entries = {}, {}
 -- The flyout carries secure rows, so it is protected: it moves, shows and
 -- hides out of combat only.
 local function Close()
-    if flyout and flyout:IsShown() and not NS.IsCombatLocked() then flyout:Hide() end
+    if not flyout or not flyout:IsShown() or NS.IsCombatLocked() then return end
+    flyout:Hide()
+    MM.Unlisten("PLAYER_REGEN_DISABLED", "micro")
 end
 MM.CloseMicroMenu = Close
 
@@ -65,12 +67,10 @@ local function Build()
     for i = 1, 4 do flyout.edges[i] = S.CreateTexture(flyout, nil, "BORDER") end
     flyout.title = S.CreateFontString(flyout, nil, "OVERLAY")
     flyout.title:SetPoint("TOPLEFT", flyout, "TOPLEFT", PAD + 6, -PAD - 4)
-    flyout:SetScript("OnHide", function()
-        if not M.context then return end
-        MM.Unlisten("GLOBAL_MOUSE_DOWN", "micro")
-        MM.Unlisten("PLAYER_REGEN_DISABLED", "micro")
-    end)
     flyout:Hide()
+    -- Both also run when the whole UI hides and returns around an open flyout.
+    flyout:SetScript("OnShow", function() MM.Listen("GLOBAL_MOUSE_DOWN", "micro", ClickAway) end)
+    flyout:SetScript("OnHide", function() MM.Unlisten("GLOBAL_MOUSE_DOWN", "micro") end)
     MM.microMenu = flyout
 end
 
@@ -115,7 +115,7 @@ local function Open(collect, title)
     flyout:ClearAllPoints()
     flyout:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
     flyout:Show()
-    MM.Listen("GLOBAL_MOUSE_DOWN", "micro", ClickAway)
+    -- Until Close, not OnHide: a fight can start while the UI is hidden, and the lockdown then keeps the flyout up.
     MM.Listen("PLAYER_REGEN_DISABLED", "micro", Close)
 end
 

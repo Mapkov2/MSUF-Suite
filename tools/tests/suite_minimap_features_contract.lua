@@ -278,6 +278,27 @@ do
     W.Advance(60)
     check(panel.shown, "0 seconds must keep the drawer open")
     check(W.M:ToggleDrawer() and not panel.shown, "the drawer shortcut did not close the drawer")
+    -- An open drawer hides and returns with the UI or the map: it still
+    -- closes on a click elsewhere and after its seconds.
+    local function UICycle() W.UIParent:Hide(); W.UIParent:Show() end
+    local function MapCycle() assert(W.M:ToggleShown() and W.M:ToggleShown()) end
+    for name, cycle in pairs({ UI = UICycle, map = MapCycle }) do
+        check(W.M:ToggleDrawer() and panel.shown, "the drawer did not open before the " .. name .. " hid")
+        cycle()
+        W.Step()
+        check(panel:IsVisible(), "the drawer did not return with the " .. name)
+        W.Event("GLOBAL_MOUSE_DOWN", "LeftButton")
+        check(not panel.shown, "a click elsewhere kept the drawer open after the " .. name .. " was hidden once")
+    end
+    assert(S.Set("minimap", "drawerAutoClose", 3))
+    W.Click(toggle)
+    W.UIParent:Hide()
+    W.Advance(5)
+    W.UIParent:Show()
+    check(panel:IsVisible(), "the drawer's seconds ran while the UI was hidden")
+    W.Advance(3.5)
+    check(not panel.shown, "the drawer did not close after its seconds once the UI returned")
+    assert(S.Set("minimap", "drawerAutoClose", 0))
     -- Hidden buttons wait in the hidden park and come back.
     assert(S.Set("minimap", "drawerHide", "LibDBIcon10_Beta"))
     check(beta:GetParent() == MM.park and alpha:GetParent() == panel and gamma:GetParent() == panel,
