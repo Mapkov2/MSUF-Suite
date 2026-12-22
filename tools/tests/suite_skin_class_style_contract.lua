@@ -41,7 +41,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         Client = { isMainline = true, isForever = flavor == "Forever" },
         IsCombatLocked = function() return false end,
         Registry = { AddListener = Noop, QueueRefresh = Noop, NotifyListeners = Noop, RefreshAll = Noop },
-        Safety = { Dispatch = function(callback, ...) return callback(...) end },
+        Safety = { Dispatch = function(callback, ...) return callback(...) end, Public = function() return true end },
         SpellLearning = { SyncTrainerNotice = Noop },
         Typography = { Restore = Noop, ApplyConfigured = Noop },
         Adapters = { ApplyAll = Noop, PrepareCombatWindows = Noop },
@@ -276,6 +276,26 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(theme.SetClassColor("microIcon", false))
     assert(ns.DB.icons.microMenu.preset == "modern",
         "turning off the last Micro Bar class color did not restore micro.preset")
+
+    -- Login and profile changes rebuild the colors of a dynamic look; the choices that keep the look stay as saved.
+    assert(theme.ApplyLook("classColor") and theme.SetAppearance("flatBlizzardButtons", false)
+        and theme.SetAppearance("iconBorderStyle", "theme"))
+    local outline = { 0.83, 0.21, 0.11, 0.9 }
+    theme.SetColor("windowOutline", unpack(outline))
+    token = "WARRIOR"
+    assert(theme.RefreshDynamicLook() and ns.DB.theme.look == "classColor", "Class Style was not refreshed")
+    SameColor(theme.GetColorTable("accent"), classes.WARRIOR, "Class Style kept the previous class")
+    assert(ns.DB.theme.flatBlizzardButtons == false and ns.DB.theme.iconBorderStyle == "theme",
+        "login reset the button or item border choice made on Class Style")
+    SameColor(theme.GetColorTable("windowOutline"), outline, "login reset the picked window outline color")
+    theme.SetClassColor("windowOutline", true)
+    theme.RefreshDynamicLook()
+    SameColor(theme.GetColorTable("windowOutline"), classes.WARRIOR, "login dropped the outline's class color")
+    theme.SetClassColor("windowOutline", false)
+    SameColor(theme.GetColorTable("windowOutline"), outline, "login lost the outline color under the class color")
+    assert(theme.ApplyLook("classColor") and ns.DB.theme.flatBlizzardButtons == true
+        and ns.DB.theme.iconBorderStyle == "quality", "picking Class Style again did not install its own values")
+    SameColor(theme.GetColorTable("windowOutline"), ns.BaseColors.windowOutline, "picking a look kept the old outline")
 end
 
 print("Class Style: login, profile/installer, 13 classes, Micro Bar switches and cached reads passed")

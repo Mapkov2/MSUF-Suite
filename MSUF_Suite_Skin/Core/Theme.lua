@@ -772,17 +772,15 @@ function Theme.ApplyLook(lookName, preserveModules)
 end
 
 local function RefreshDynamicPalette()
-    local look = NS.LookPresets[NS.DB.theme.look]
-    if NS.DB.theme.preset == "classColor" and (not look or not look.dynamicPalette) then
-        InstallPalette(NS.DB, ResolvePaletteOverrides("classColor", true))
-        return true
-    end
-    if not look or not look.dynamicPalette or not Theme.ValidateLook(NS.DB.theme.look) then
-        return false
-    end
-    InstallPalette(NS.DB, ResolvePaletteOverrides(look.palette, true, look.dynamicPalette))
-    InstallLookValues(NS.DB, look)
-    NS.DB.theme.preset = look.palette
+    local theme = NS.DB.theme
+    local look = NS.LookPresets[theme.look]
+    local dynamic = look and look.dynamicPalette
+    if not dynamic and theme.preset ~= "classColor" or dynamic and not Theme.ValidateLook(theme.look) then return false end
+    local palette = ResolvePaletteOverrides(dynamic and look.palette or "classColor", true, dynamic)
+    -- No look owns the window outline (SetColor): a picked color stays, also the one under its class color.
+    palette.windowOutline = (Theme.IsClassColor("windowOutline") and theme.classColorBase or theme.colors).windowOutline
+    InstallPalette(NS.DB, palette)
+    if dynamic then theme.preset = look.palette end
     return true
 end
 
