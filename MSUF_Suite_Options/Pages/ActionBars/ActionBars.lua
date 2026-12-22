@@ -472,6 +472,12 @@ P.Gates[ID] = function(_, key)
     return Available(index)
 end
 
+-- A bar fades by the mode in effect: the shared one while it follows All bars.
+P.ChoiceKeys[ID] = function(rule, key)
+    local index = tonumber(rule.key:match("^bar(%d+)Fade"))
+    return index and Suite.ActionBarVisibilityPrefix(S.Config(ID), index) .. "Visibility" or key
+end
+
 -- An exact search hit shows its tab first: a bar's own setting that bar's tab,
 -- a shared setting All bars.
 P.SearchPreparers[ID] = function(rule)

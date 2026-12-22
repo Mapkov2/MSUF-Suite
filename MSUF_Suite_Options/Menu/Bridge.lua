@@ -449,6 +449,8 @@ function P.StatusLine(form, name)
     return Tr(STATUS_FORMS[form])
 end
 P.Requires, P.Gates, P.SearchPreparers, P.ChoiceGates = {}, {}, {}, {}
+-- [id](rule, key): the setting that decides a rule's requiresChoice now, where the page can put another one in its place.
+P.ChoiceKeys = {}
 
 -- Enable is a stored preference; other rules require an available, enabled
 -- module and satisfied presentation dependencies. `resolve` maps a
@@ -484,18 +486,19 @@ function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     if rule.disabledBy and P.Get(id, RuleKey(resolve, rule.disabledBy)) then
         return Blocked(explain, "Turn off \"%s\" to change this.", explain and RuleLabel(id, rule.disabledBy), RuleKey(resolve, rule.disabledBy), true)
     end
-    local choice = rule.requiresChoice
+    local choice, live = rule.requiresChoice, P.ChoiceKeys[id]
+    local choiceKey = choice and (live and live(rule, choice.key) or choice.key)
     -- orKey: a second choice that may hold one of the values instead.
-    if choice and not choice.values[P.Get(id, RuleKey(resolve, choice.key))]
+    if choice and not choice.values[P.Get(id, RuleKey(resolve, choiceKey))]
         and not (choice.orKey and choice.values[P.Get(id, RuleKey(resolve, choice.orKey))]) then
         if not explain then return false end
-        local choices, labels = P.catalog[id].rules[choice.key], {}
+        local choices, labels = P.catalog[id].rules[choiceKey], {}
         for value, label in ipairs(choices and choices.choices or {}) do
             if choice.values[value] then labels[#labels + 1] = Tr(label) end
         end
         if #labels > 0 then
             local want = table.concat(labels, " / ")
-            return false, Tr("Choose %s for \"%s\"."):format(want, RuleLabel(id, choice.key)), RuleKey(resolve, choice.key), "choice", want
+            return false, Tr("Choose %s for \"%s\"."):format(want, RuleLabel(id, choiceKey)), RuleKey(resolve, choiceKey), "choice", want
         end
         return Blocked(explain, "Unavailable with the current settings.")
     end

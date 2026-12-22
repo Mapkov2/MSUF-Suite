@@ -89,4 +89,23 @@ do
     P.Set(ID, "inputTop", false)
     Needs(ID, "inputPushMessages", true, "message lift locked")
 end
+
+-- Action bars: the fade of a bar that follows All bars depends on the shared mode, else on its own.
+do
+    local ID, VIS = "actionbars", P.Suite.ActionBarEnum.VISIBILITY
+    local function Fades(own, shared, follows, want, key)
+        P.SetMany(ID, { enabled = true, bar1Visibility = own, globalVisibility = shared, bar1UseGlobalVisibility = follows })
+        for _, name in ipairs({ "bar1FadeAlpha", "bar1FadeDuration" }) do
+            local on, reason, need = P.RuleEnabled(ID, P.catalog[ID].rules[name], nil, true)
+            assert(on == want and need == key, ("%s with own mode %d, shared %d: %s (%s)"):format(name, own, shared, tostring(on), tostring(need)))
+            assert(want or reason:find(P.Tr(P.catalog[ID].rules[key].label), 1, true), name .. " names the wrong setting")
+        end
+    end
+    Fades(VIS.ALWAYS, VIS.MOUSEOVER, true, true)
+    Fades(VIS.COMBAT, VIS.CUSTOM, true, true)
+    Fades(VIS.MOUSEOVER, VIS.ALWAYS, true, false, "globalVisibility")
+    Fades(VIS.MOUSEOVER, VIS.ALWAYS, false, true)
+    Fades(VIS.ALWAYS, VIS.MOUSEOVER, false, false, "bar1Visibility")
+    Fades(VIS.NEVER, VIS.MOUSEOVER, true, false, "bar1Visibility")
+end
 print("PASS menu setting rules " .. tostring(arg[2]))
