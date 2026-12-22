@@ -264,4 +264,37 @@ do
         end
     end
 end
+do
+    local ns, config, frame = H.NS, H.NS.DB.characterDetails, H.Object()
+    local dir = root .. "/MSUF_Suite_Skin/Adapters/"
+    ns.ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end }
+    ns.Theme.IsSolidScope = function() return false end
+    ns.GearGeometry.CanLayout = function(widget) return widget ~= nil end
+    assert(loadfile(dir .. "PaperDollChrome.lua"))("MSUF_Suite_Skin", ns)
+    assert(loadfile(dir .. "GearAnnotations.lua"))("MSUF_Suite_Skin", ns)
+    CharacterChestSlot = H.Object()
+    local read = ns.EquipmentInfo.Read
+    ns.EquipmentInfo.Read = function(...)
+        local info = read(...)
+        info.enchanted, info.sockets, info.gems = true, 2, 1
+        return info
+    end
+    config.view, config.inlineGear, config.showUpgradeTrack = "classic", true, true
+    config.showItemLevel, config.showDurability = false, false
+    local function Detail(enchants, gems)
+        config.showEnchants, config.showGems = enchants, gems
+        H.Details.Apply(frame, "character", "details")
+        return H.Details.views[frame]
+    end
+    local v = Detail(true, false)
+    local badge = v.bySlot[5].levelBadge
+    Check(badge and badge.detailFrame:IsShown() and badge.detailText.text:find("checkmark"), "Forever hid the enchant badge")
+    Detail(false, true)
+    Check(badge.detailText.text == "1/2", "Forever hid the socket count or kept the enchant")
+    local before = H.Reads()
+    Detail(false, false)
+    Check(not v.registered and not badge.detailFrame:IsShown() and H.Reads() == before, "unsupported upgrades kept Forever gear work")
+    Detail(true, true)
+    Check(v.registered and badge.detailFrame:IsShown() and badge.detailText.text:find("1/2"), "Forever badges did not resume")
+end
 print("Character dossier combat and Forever: " .. checks .. " checks")

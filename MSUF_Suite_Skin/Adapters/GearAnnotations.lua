@@ -669,7 +669,7 @@ function Gear.Update(v, row, slotName)
     local inline = config.inlineGear ~= false and (v.kind == "inspect" or config.view ~= "list")
     local canDraw = inline and NS.Safety.CanCreateRegions(slot, not NS.IsCombatLocked())
     if v.forever then
-        NS.PaperDollChrome.UpdateBadge(row, slot, canDraw and row.audit or nil, config, row.durability)
+        NS.PaperDollChrome.UpdateBadge(row, slot, canDraw and row.audit or nil, config, row.durability, rightSide[row.slot])
         return
     end
     if not canDraw then
@@ -727,10 +727,7 @@ function Gear.Hide(v)
     for _, row in ipairs(v.rows) do
         HideAnnotation(row.annotation)
         local badge = row.levelBadge
-        if badge and CanLayout(badge.frame) then
-            badge.frame:Hide()
-            if badge.durFrame then badge.durFrame:Hide() end
-        end
+        if badge and CanLayout(badge.frame) then NS.PaperDollChrome.UpdateBadge(row) end
     end
 end
 

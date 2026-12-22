@@ -131,6 +131,7 @@ function Chrome.PaintBadge(badge, info, durability)
             end
         end
         if badge.durText then badge.durText:SetFont(path, 9, "") end
+        if badge.detailText then badge.detailText:SetFont(path, 10, "") end
         badge.path = path
     end
     local color = info and info.quality and ITEM_QUALITY_COLORS[info.quality]
@@ -143,15 +144,19 @@ function Chrome.PaintBadge(badge, info, durability)
     local badgeAlpha = NS.Theme.IsSolidScope("windows") and 1 or .88
     badge.fill:SetColorTexture(r, g, b, badgeAlpha)
     if badge.durFill then badge.durFill:SetColorTexture(r, g, b, badgeAlpha) end
+    if badge.detailFill then
+        badge.detailFill:SetColorTexture(r, g, b, badgeAlpha)
+        badge.detailText:SetTextColor(NS.Theme.GetColor("text"))
+    end
     if badge.durText and durability then
         badge.durText:SetTextColor(NS.Theme.GetColor(durability < .25 and "danger" or durability < .6 and "warning" or "success"))
     end
 end
 
-local function NewBadgeFrame(slot, width, height, point, x, y)
+local function NewBadgeFrame(slot, width, height, point, x, y, relative)
     local frame = NS.Safety.CreateChildFrame("Frame", slot)
     frame:SetSize(width, height)
-    frame:SetPoint(point, slot, point, x, y)
+    frame:SetPoint(point, slot, relative or point, x, y)
     frame:SetFrameLevel(slot:GetFrameLevel() + 2)
     frame:EnableMouse(false)
     local fill = frame:CreateTexture(nil, "BACKGROUND")
@@ -161,14 +166,25 @@ local function NewBadgeFrame(slot, width, height, point, x, y)
     return frame, fill, text
 end
 
-function Chrome.UpdateBadge(row, slot, info, config, durability)
+local function DetailBadge(badge, id, right)
+    local point, relative, x, y = "LEFT", "RIGHT", 2, 0
+    if id and id >= 16 then point, relative, x, y = "BOTTOM", "TOP", 0, 2
+    elseif right then point, relative, x = "RIGHT", "LEFT", -2 end
+    badge.detailFrame, badge.detailFill, badge.detailText = NewBadgeFrame(badge.slot, 34, 13, point, x, y, relative)
+    badge.path = nil
+end
+
+function Chrome.UpdateBadge(row, slot, info, config, durability, right)
     local badge = row.levelBadge
     local showLevel = info and info.itemLevel and (not config or config.showItemLevel ~= false)
     local showDur = info and durability ~= nil and (not config or config.showDurability ~= false)
-    if not showLevel and not showDur then
+    local enchant = info and info.enchanted and config and config.showEnchants ~= false
+    local sockets = info and info.sockets and info.sockets > 0 and config and config.showGems ~= false and info.sockets
+    if not showLevel and not showDur and not enchant and not sockets then
         if badge and Safety.CanDecorate(badge.frame, not NS.IsCombatLocked()) then
             badge.frame:Hide()
             if badge.durFrame then badge.durFrame:Hide() end
+            if badge.detailFrame then badge.detailFrame:Hide() end
         end
         return
     end
@@ -181,7 +197,21 @@ function Chrome.UpdateBadge(row, slot, info, config, durability)
     if showDur and not badge.durFrame then
         badge.durFrame, badge.durFill, badge.durText = NewBadgeFrame(slot, 27, 11, "BOTTOMLEFT", 1, 1)
     end
+    if (enchant or sockets) and not badge.detailFrame then DetailBadge(badge, row.slot, right) end
     Chrome.PaintBadge(badge, info, durability)
+    if badge.detailFrame then
+        if enchant or sockets then
+            if badge.enchant ~= enchant or badge.sockets ~= sockets or badge.gems ~= info.gems then
+                local mark = enchant and "|A:checkmark-minimal:10:10|a" or ""
+                local count = sockets and (info.gems or "?") .. "/" .. sockets or ""
+                badge.detailText:SetText(mark .. count)
+                badge.enchant, badge.sockets, badge.gems = enchant, sockets, info.gems
+            end
+            badge.detailFrame:Show()
+        else
+            badge.detailFrame:Hide()
+        end
+    end
     if showLevel then
         if badge.level ~= info.itemLevel then
             badge.text:SetText(string.format("%d", info.itemLevel))

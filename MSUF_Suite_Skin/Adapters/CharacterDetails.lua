@@ -62,7 +62,7 @@ end
 
 local function HasSlotDetails(config)
     return config.inlineGear ~= false and (config.showItemLevel ~= false or config.showEnchants ~= false
-        or config.showGems ~= false or config.showUpgradeTrack ~= false or config.showDurability ~= false)
+        or config.showGems ~= false or config.showDurability ~= false or (not NS.Client.isForever and config.showUpgradeTrack ~= false))
 end
 
 -- Whether this view shows item data (and needs events and reads).
