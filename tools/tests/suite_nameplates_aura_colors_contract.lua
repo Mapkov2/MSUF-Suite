@@ -25,6 +25,7 @@ local NS = {
         return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
     end,
     HostBridge = {},
+    Client = { isForever = false },
 }
 -- Forever with a gamepad panel open: SmartNavigation's CreateFrame hook walks
 -- each new aura slot's private parent from addon code and throws (see the
@@ -613,6 +614,24 @@ cfg.look, cfg.auraColorsData = 4, ""
 C.Configure(plateSupport.NameplateConfig(NS, cfg))
 C.Apply(uf, "nameplate2", true)
 assert(VisibleColor() == nil and not wrapper.shown, "zero selected DoTs retained aura helpers")
+
+-- WoW Forever: the saved list ends at A.LIMIT IDs (NPC spells of the same name among them), the native filter tracks
+-- every rank the host knows. 29228 is the level 60 Flame Shock, 13th of the host's group.
+do
+    local group = { 8050, 8052, 8053, 10447, 10448, 13729, 15039, 15096, 15616, 16804, 22423, 23038, 29228 }
+    MSUF_NS = { MSUF_Auras3 = { AuraSpellIDAliases = { [8050] = group }, CompileCustomAuraAliases = function() end } }
+    NS.Client.isForever = true
+    cfg.auraColorsData = "1|102=8050,1,659ad2,0,8050.8052.8053.10447.10448.13729.15039.15096,M;777,1,ccddee,0,777,M"
+    C.Configure(plateSupport.NameplateConfig(NS, cfg))
+    C.Apply(uf, "nameplate2", true)
+    NativePass({ [29228] = true, [777] = true })
+    assert(VisibleColor() == cfg.auraColorsAll, "the level 60 rank of a tracked DoT did not count")
+    NativePass({ [777] = true })
+    assert(VisibleColor() == "ccddee", "the ranks of one DoT entered another DoT's filter")
+    MSUF_NS, NS.Client.isForever, cfg.auraColorsData = nil, false, ""
+    C.Configure(plateSupport.NameplateConfig(NS, cfg))
+    C.Apply(uf, "nameplate2", true)
+end
 
 -- Maximal selections remain isolated for every public synthetic aura subset.
 local many = {}

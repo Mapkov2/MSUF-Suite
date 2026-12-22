@@ -331,6 +331,9 @@ local function ConfigureSet(set, c, kind, force)
         for _, row in ipairs(selected) do
             local ids = {}
             for _, id in ipairs(row.ids) do ids[id] = true end
+            -- WoW Forever: every rank counts. The saved list holds at most A.LIMIT IDs.
+            local ranks = NS.Client.isForever and NS.HostBridge.ForeverAuraAliases(row.id)
+            for _, id in ipairs(ranks or {}) do ids[id] = true end
             row.filter = { includeSpellIDs = ids }
         end
         set.rows = selected
