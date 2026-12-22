@@ -208,7 +208,8 @@ local function WindowsReported(self)
     C.ScanFloatingClosures()
     if not self.active then return end
     ApplyAll(self, true)
-    if not C.LayoutLocked() then ForEachChatFrame(ApplyOpenWhisper, self) end
+    -- Also in combat: the message hook changes no layout, and the restyle that would add it waits.
+    ForEachChatFrame(ApplyOpenWhisper, self)
     C.CheckWindowPosition()
 end
 

@@ -617,9 +617,9 @@ function C.SuspendMessages(frame)
 end
 
 -- A temporary window is reported one frame after Blizzard opened it inside
--- the whisper event (Suite.ChatState), so it already holds its first lines:
--- those are formatted once here, as a delivered line would be. A copied
--- line Blizzard took from another window is formatted already.
+-- the whisper event (Suite.ChatState), so it already holds its first lines: those are formatted
+-- and archived once here, as a delivered line would be. A recycled window has its hook, but it slept
+-- since the window closed. A copied line Blizzard took from another window is formatted already.
 local CATCH_UP = 64
 local catchUpVisits = 0
 local function CatchUpLine(text)
@@ -635,9 +635,9 @@ local function CatchUpFormat(text, ...)
 end
 
 local function CatchUp(frame)
-    if not tools.format then return end
     catchUpVisits = 0
-    frame:TransformMessages(CatchUpLine, CatchUpFormat)
+    if tools.format then frame:TransformMessages(CatchUpLine, CatchUpFormat) end
+    if tools.conversations then C.HistoryCatchUp(frame, CATCH_UP) end
 end
 
 -- The combat log (ChatFrame2) takes the hook only for the idle fade.
@@ -652,12 +652,12 @@ function C.ApplyMessages(_, frame, catchUp)
         C.SuspendMessages(frame)
         return
     end
+    if catchUp and not (record and record.live) then Dispatch(CatchUp, frame) end
     if not record then
         record = NewRecord()
         hooks[frame] = record
         -- Never replace the native AddMessage: post-hook its elevation barrier.
         hooksecurefunc(frame, "AddMessage", MessageAdded)
-        if catchUp then Dispatch(CatchUp, frame) end
     end
     record.live, record.ring, record.wakeOnly = true, nil, combatLog
     if combatLog then return end

@@ -200,6 +200,17 @@ function C.HistoryWhisper(text, chatTypeID)
     whisperRing.lines[index].peer = peer
 end
 
+-- The newest lines a whisper window received before its message hook ran, oldest first.
+function C.HistoryCatchUp(frame, limit)
+    local count = frame:GetNumMessages()
+    if not Finite(count) then return end
+    for index = math.max(1, count - limit + 1), count do
+        local text, _, _, _, chatTypeID = frame:GetMessageInfo(index)
+        text = PublicText(text)
+        if text then C.HistoryWhisper(text, chatTypeID) end
+    end
+end
+
 -- Newest first, each saved line goes behind the lines already shown, as far
 -- as the window has room (a full window takes no back-filled line).
 function C.HistoryReplay(frame, ring)

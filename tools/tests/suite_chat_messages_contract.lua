@@ -992,4 +992,96 @@ do
     chat.MessagesDisable()
 end
 
+-- Whispers in their own tab (whisperMode popout): Blizzard opens or recycles a window and fires the event into it
+-- at once, a frame before Suite.ChatState reports it (FloatingChatFrame.lua). Real Controller, Floating and timers.
+do
+    local function noop() end
+    local function Never() return false end
+    config.saveHistory, config.historyWhispers, config.historyConversations, config.historyLines = true, true, true, 200
+    config.allTimestamps, config.idleSeconds, config.coloredUnreadTabs, config.inputKeepLinksClear = true, 0, false, false
+    ChatTypeInfo = { SYSTEM = { id = 1 }, WHISPER = { id = 7 }, WHISPER_INFORM = { id = 8 } }
+    NS.InCombat = function() return combat end
+    S.Queue, S.Install, context.Property, context.RestoreProperty = noop, noop, noop, noop
+    local chat, module = LoadChat(nil)
+    chat.ApplyWindow, chat.ReleaseWindow = noop, noop
+    local private = { NS = NS, Suite = S, Chat = chat }
+    for _, file in ipairs({ "Floating.lua", "Controller.lua" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Chat/" .. file))("MSUF_Suite_Chat", private)
+    end
+    for _, name in ipairs({ "SpamFilterRefresh", "BubblesRefresh", "NoteNativeWindowPosition", "ApplyClockSettings",
+        "DockGeometry", "RefreshClocks", "UpdateWindowMoverBounds", "CheckWindowPosition" }) do chat[name] = noop end
+    chat.SyncStoredFontSizes, chat.UpdateFloatingMoverBounds = Never, Never
+    local function Window(id)
+        local frame = Frame(id)
+        function frame:GetMessageInfo(index)
+            return self.lines[index], unpack(self.payloads[index], 1, self.payloads[index].n)
+        end
+        _G["ChatFrame" .. id] = frame
+        return frame
+    end
+    local main = Window(1)
+    DEFAULT_CHAT_FRAME, CHAT_FRAMES = main, { "ChatFrame1", "ChatFrame11" }
+    local tab
+    local function Text(id) return "|Hplayer:Ally:" .. id .. ":WHISPER:ALLY|h[Ally]|h whispers: line " .. id end
+    local function Whisper(frame, id) frame:AddMessage(Text(id), 1, .5, 1, 7, 100, id, "CHAT_MSG_WHISPER") end
+    local function Open(id)
+        tab = tab or Window(11)
+        tab.lines, tab.payloads, tab.inUse, tab.isTemporary = {}, {}, true, true
+        Whisper(tab, id)
+    end
+    local function NextFrame()
+        NS.ChatState.Report("windows")
+        RunTimers(now)
+    end
+    local function Close()
+        tab.inUse = false
+        NextFrame()
+    end
+    local archived = 0
+    local function Check(id, stamped, label)
+        eq(tab.lines[#tab.lines], (stamped and "[12:34] " or "") .. Text(id), label .. ", the line")
+        archived = archived + 1
+        local ring = MSUFSuiteChatHistory.whispers
+        eq(ring.count, archived, label .. ", archived lines")
+        assert(ring.lines[archived].text:find(":" .. id .. ":WHISPER", 1, true), label .. " was archived out of order")
+    end
+    module:Enable()
+    RunTimers(now)
+    Open(101)
+    NextFrame()
+    Check(101, true, "the first whisper of a new window")
+    Whisper(tab, 102)
+    Check(102, true, "the next whisper")
+    NextFrame()
+    eq(tab.lines[1], "[12:34] " .. Text(101), "a later window report stamped the line again")
+    Close()
+    Open(103)
+    NextFrame()
+    Check(103, true, "the first whisper of a recycled window")
+    Close()
+    config.allTimestamps = false
+    module:Refresh()
+    RunTimers(now)
+    Open(104)
+    NextFrame()
+    Check(104, false, "the first whisper with the archive alone")
+    Close()
+    Whisper(main, 105) -- popout_and_inline
+    Open(105)
+    NextFrame()
+    Check(105, false, "a whisper shown in two windows")
+    config.allTimestamps = true
+    module:Refresh()
+    RunTimers(now)
+    Close()
+    combat = true
+    Open(106)
+    NextFrame()
+    Check(106, true, "the first whisper of a window opened in combat")
+    Whisper(tab, 107)
+    Check(107, true, "the next whisper in combat")
+    combat = false
+    chat.MessagesDisable()
+end
+
 print("chat messages PASS")
