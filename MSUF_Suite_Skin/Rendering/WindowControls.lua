@@ -418,9 +418,10 @@ local function EndMove(state)
     -- Protected movement waits for combat end; safe panels stop and save at once.
     if IsCombat() and Safety.GetProtection(frame) then
         if not state.stopPending then
-            state.stopPending = true
+            local function Stop() if state.stopPending == Stop then EndMove(state) end end
+            state.stopPending = Stop
             state.stopPoint = Policy.ScreenPosition(frame) or (not state.dock and StoredPoint(state))
-            NS.CombatGate.RunOrDefer("windowControls:move:" .. state.name, function() EndMove(state) end)
+            NS.CombatGate.RunOrDefer("windowControls:move:" .. state.name, Stop)
         end
         return
     end
@@ -440,6 +441,9 @@ end
 
 local function BeginMove(state)
     if IsCombat() or not Controlled(state) or not SafeControls(state) or Maximized(state) or state.fit then return end
+    -- Input can unlock before the combat gate finishes draining.
+    if state.stopPending then EndMove(state) end
+    if state.moving then return end
     if state.inventory and not state.customScale and not state.customPosition then Policy.CaptureNativeBagLayout(state) end
     local frame = state.frame
     local movable = Safety.Read(frame, "IsMovable")
@@ -459,13 +463,9 @@ local function BeginMove(state)
     state.titleDrag:RegisterEvent("PLAYER_REGEN_DISABLED")
 end
 
-local function OnTitleDragStart(strip)
-    BeginMove(controlStates[strip])
-end
+local function OnTitleDragStart(strip) BeginMove(controlStates[strip]) end
 
-local function OnTitleRelease(strip)
-    EndMove(controlStates[strip])
-end
+local function OnTitleRelease(strip) EndMove(controlStates[strip]) end
 
 local function CreateTitleDrag(state)
     -- Keep the title drag clear of portraits and buttons on both clients.

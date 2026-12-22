@@ -1071,6 +1071,31 @@ do
             pending()
             Check(not panel.moving and not panel.movable
                 and NS.DB.windowControls.positions[name].x == stoppedX, "native combat reflow overwrote the interrupted drag")
+            -- Another drag can start before the combat gate has drained its previous stop.
+            local strip, key = controls.titleDrag, "windowControls:move:PlayerSpellsFrame"
+            for _, movable in ipairs({ false, true }) do
+                panel:SetMovable(movable)
+                strip.scripts.OnDragStart(strip)
+                panel.left = 415
+                combatEdge = true
+                strip.scripts.OnDragStop(strip)
+                local late = assert(combatJobs[key])
+                combatEdge = false
+                strip.scripts.OnDragStart(strip)
+                Check(panel.moving and not controls.stopPending and NS.DB.windowControls.positions[name].x == stoppedX,
+                    "starting a second drag did not settle the interrupted position")
+                local writes = panel.geometryWrites
+                strip.scripts.OnDragStart(strip)
+                Check(panel.geometryWrites == writes, "a duplicate drag start overwrote native movability")
+                panel.left = 660
+                combatJobs[key] = nil
+                late()
+                Check(controls.moving and panel.moving, "a delayed stop ended a newer drag")
+                strip.scripts.OnDragStop(strip)
+                Check(not controls.moving and panel.movable == movable
+                    and NS.DB.windowControls.positions[name].x == math.floor(660 * panel:GetEffectiveScale() + 0.5),
+                    "a new drag reused the interrupted position or movability")
+            end
             Check(page.AssistedCombatRotationSpellFrame.Button.geometryWrites == nil,
                 "spellbook controls mutated the native secure button")
         end
