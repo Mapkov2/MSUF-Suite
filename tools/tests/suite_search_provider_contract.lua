@@ -1190,6 +1190,7 @@ do
         P.BuildNameplatesPreview = function(ctx, builder, sections)
             local editor = P.NameplatesEditor.Create(ctx, builder, sections)
             function editor:EnsureSample(side) requested[side] = true end
+            P.BuildNameplatesAuraSamples(editor)
             return editor
         end
         for _, query in ipairs({ "DoTs by specialization", "Add a DoT from MSUF", "Custom aura ID", "Preview DoT state" }) do
