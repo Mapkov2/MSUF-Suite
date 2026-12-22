@@ -24,7 +24,7 @@ MUTANTS = (
      'elseif Names.nameOnlyEnabled and Names.IsNameOnly(uf) or styled and not visual then\n                    Paint(uf)\n                    if auraColors then AuraColors.Apply(uf, unit, prefix == "enemy") end'),
     (SKIN, CONTEXT_TEST, "cold friendly name queries", "elseif Names.nameOnlyEnabled and Names.IsNameOnly(uf) or styled and not visual then\n                    Paint(uf)",
      "elseif Names.nameOnlyEnabled and Names.IsNameOnly(uf) or styled and not visual then\n                    FilterFriendlyName(uf, prefix)\n                    Paint(uf)"),
-    (SKIN, CONTEXT_TEST, "level transition", "PLAYER_LEVEL_UP = true", "PLAYER_LEVEL_UP = false"),
+    (SKIN, CONTEXT_TEST, "level transition", "PLAYER_LEVEL_CHANGED = true", "PLAYER_LEVEL_CHANGED = false"),
     (SKIN, CONTEXT_TEST, "specialization kick-ready", 'if event == "PLAYER_SPECIALIZATION_CHANGED" then CastTime.Repaint() end', ""),
     (TEXT, TEXT_TEST, "no-write font read", "    elseif original.appliedShadow == shadowKey then\n        return",
      "    elseif original.appliedShadow == shadowKey then\n        region:GetFont()\n        return"),

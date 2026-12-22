@@ -387,7 +387,33 @@ for _, forever in ipairs({ false, true }) do
     Replay("PLAYER_ROLES_ASSIGNED")
     module.config.look, module.config.enemyLook, module.config.neutralLook, module.config.friendlyLook, module.config.friendlyNpcLook = 1, 1, 1, 1, 1
     module:Refresh()
-    for _, event in ipairs({ "PLAYER_LEVEL_UP", "ZONE_CHANGED_NEW_AREA" }) do
+    -- PLAYER_LEVEL_UP comes before the new level is applied (Blizzard's MicroMenuContainer.lua), PLAYER_LEVEL_CHANGED after it.
+    do
+        local mob, oldReference, oldInstance = units.nameplate1, reference, instance
+        local level, maximum = mob.level, GetInstanceInfo
+        mob.level, reference, instance = 21, 20, "party"
+        Event("PLAYER_ENTERING_WORLD")
+        local onePass, paints = counts.Paint, 0
+        for _, event in ipairs({ "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED" }) do
+            if event == "PLAYER_LEVEL_CHANGED" then reference = 21 end
+            if events[event] then
+                Event(event)
+                paints = paints + (counts.Paint or 0)
+            end
+        end
+        assert(private.Roles.reference == 21 and module.facts[plates[1].UnitFrame.HealthBarsContainer.healthBar].kind == "Melee",
+            "a level-up kept the old player level: " .. tostring(private.Roles.reference))
+        assert(paints == onePass, "a level-up is not one full paint: " .. paints .. " instead of " .. onePass)
+        -- A group finder dungeon keeps its own maximum level.
+        GetInstanceInfo = function() return nil, instance, nil, nil, nil, nil, nil, nil, nil, true end
+        GetMaximumExpansionLevel, GetMaxLevelForExpansionLevel = function() return 1 end, function() return 90 end
+        Event("PLAYER_LEVEL_CHANGED")
+        assert(private.Roles.reference == 90, "a level-up lost the group finder's maximum level")
+        GetInstanceInfo, GetMaximumExpansionLevel, GetMaxLevelForExpansionLevel = maximum, nil, nil
+        mob.level, reference, instance = level, oldReference, oldInstance
+        Event("PLAYER_ENTERING_WORLD")
+    end
+    for _, event in ipairs({ "PLAYER_LEVEL_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
         Event(event)
         assert(counts.Paint and counts["Level.Paint"] and counts["Layout.Apply"], event .. " skipped native level/geometry work")
     end
