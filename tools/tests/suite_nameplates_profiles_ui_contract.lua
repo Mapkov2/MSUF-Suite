@@ -272,6 +272,46 @@ local function CheckTextSliderDrag(mw, MenuWorld, P, Suite)
     mw:RunTimers(1000)
 end
 
+-- Cancel in the picker of the custom player name color takes back everything its first pick stored.
+local function CheckNameColorCancel(mw, P)
+    local db, general = mw.M.EnsureDB(), mw.M.EnsureDB().general
+    local saved = { general.nameColorMode, general.nameColorR, general.nameColorG, general.nameColorB, general.boldText }
+    general.nameColorMode, general.nameColorR, general.nameColorG, general.nameColorB = "CUSTOM", 1, .5, 0
+    local function Text() return mw.core.UF.Config.ResolveNameplateFont({}) end
+    local function Pick(stored)
+        db.nameplates = P.Suite.CopyValue(stored)
+        local target = assert(P.NameplateFonts.NameColorTarget(), "the custom name color is not offered")
+        local state = target.captureState()
+        assert(target.set(0, 1, 0) and target.set(0, 0, 1), "the picker did not reach MSUF")
+        assert(db.nameplates.fontOverride == true and db.nameplates.nameColorB == 1)
+        return target, state
+    end
+    for _, stored in ipairs({ false, { fontOverride = false, noOutline = false, fontTextAlpha = .8 },
+        { fontOverride = true, nameColorMode = "CUSTOM", nameColorR = .1, noOutline = false } }) do
+        stored = stored or nil
+        db.nameplates = P.Suite.CopyValue(stored)
+        local before = P.Suite.CopyValue(Text().text.nameCustomColor)
+        local target, state = Pick(stored)
+        assert(target.restoreState(state) and Equal(db.nameplates, stored), "Cancel kept a part of the nameplate text")
+        assert(before and Equal(Text().text.nameCustomColor, before), "Cancel lost the custom name color")
+        if not (stored and stored.fontOverride) then
+            general.boldText = true
+            assert(Text().fontFlags == "THICKOUTLINE", "after Cancel the nameplates no longer follow the shared font")
+            general.boldText = saved[5]
+        end
+    end
+    -- With an override of its own the picker owns the color alone: another row's edit made meanwhile stays.
+    local target, state = Pick({ fontOverride = true, nameColorMode = "CUSTOM" })
+    db.nameplates.fontTextAlpha = .9
+    assert(target.restoreState(state) and db.nameplates.fontTextAlpha == .9, "Cancel took back another text setting")
+    Pick()
+    assert(Text().text.nameCustomColor, "an accepted color did not stay")
+    db.nameplates = nil
+    general.nameColorMode, general.nameColorR, general.nameColorG, general.nameColorB = unpack(saved, 1, 4)
+    P.Refresh()
+    mw:RunTimers(1000)
+end
+
 local function Verify(host, flavor)
     local mw, P, Suite, MenuWorld = Open(host, flavor)
     local env, M = mw.env, mw.M
@@ -368,6 +408,7 @@ local function Verify(host, flavor)
     if P.NameplateFonts.HasLinks() then
         CheckFirstTextEdit(mw, MenuWorld, P, Suite)
         CheckTextSliderDrag(mw, MenuWorld, P, Suite)
+        CheckNameColorCancel(mw, P)
         assert(Suite.HostBridge.OpenNameplateFonts(M, "fonts_global_font"), "native Fonts scope is unreachable")
         assert(M.activeKey == "opt_fonts")
         print("PASS Nameplates menu, typography linked to the host's Fonts " .. flavor .. " " .. host:match("([^/]+)$"))

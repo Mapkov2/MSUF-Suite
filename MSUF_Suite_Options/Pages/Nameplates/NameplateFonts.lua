@@ -317,7 +317,9 @@ function Fonts.NameColorTarget()
             local _, _, exact = Bridge.CaptureNameplateSettings()
             if not exact then return end
             local values, clear, stored = {}, {}, exact.nameplates or {}
-            for _, field in ipairs(NAME_COLOR_FIELDS) do
+            -- Without an override of its own the first pick stores the whole text (HostValues): Cancel takes it all back.
+            local fields = stored.fontOverride == true and NAME_COLOR_FIELDS or P.Suite.NameplateHostSettings.Keys("nameplates")
+            for _, field in ipairs(fields) do
                 if stored[field] == nil then clear[#clear + 1] = "nameplates." .. field else values[field] = stored[field] end
             end
             return { values = values, clear = clear }
