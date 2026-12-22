@@ -311,7 +311,7 @@ local function ListOf(i, specLists, presets, defaultsOnly)
     if def.key == "ess" or def.preset == "defensives" then return presets[def.key], false end
     if presets.ess then return def.key == "uti" and presets.uti or Catalog.defaultByBar[def.key], false end
 end
--- Shared rows own native aliases; listed spells still suppress duplicates on their own bar.
+-- Shared rows own native aliases. Ordinary lists suppress only unclaimed automatic additions.
 local sharedClaims, hasSharedClaims = {}, false
 local function ClaimKey(key, shared)
     local src, id = Parse(key)
@@ -353,9 +353,7 @@ local function Claim(specLists, presets)
             local i = CDM.SLOT_INDEX.def
             local list, explicit = ListOf(i, specLists, presets, true)
             local view = C.views.def
-            if list and not explicit and view and view.on then
-                ClaimList(list, "def", KIND_FAMILY[KindOf(i)])
-            end
+            if list and not explicit and view and view.on then ClaimList(list, "def", KIND_FAMILY[KindOf(i)]) end
         end
         for i = 1, #SLOTS do
             local def = SLOTS[i]
@@ -394,13 +392,15 @@ local function Offer(rec, slot, hidden, out, n)
     end
     return n
 end
-local function CollectList(list, explicit, slot, hidden, out, n)
+local function CollectList(list, explicit, def, hidden, out, n)
+    local slot, aliases = def.key, hasSharedClaims or explicit and def.builtin
     for j = 1, #list do
         local key = Canon(list[j])
         local claim, native = key, nil
-        if hasSharedClaims or type(key) == "string" and key:byte(1) == 115 then claim, native = ClaimKey(key) end
-        if claimed[claim] == slot and not used[claim] and not (native and used[native]) and (explicit or not hidden[key]) then
-            used[claim], used[native or claim] = true, true
+        if aliases then claim, native = ClaimKey(key) end
+        if claimed[claim] == slot and not used[claim] and (explicit or not hidden[key]) then
+            used[claim] = true
+            if native and not claimed[native] then used[native] = true end
             n = n + 1
             out[n] = key
             local id = type(key) == "string" and key:byte(1) == 101 and select(2, Parse(key)) or nil
@@ -483,8 +483,8 @@ local function Collect(i, kind, specLists, hidden, replaced, preview, out, prese
     local list, explicit = ListOf(i, specLists, presets)
     local inherited
     if explicit and list.inherit then inherited = ListOf(i, specLists, presets, true) end
-    if inherited then n = CollectList(inherited, false, slot, hidden, out, n) end
-    if list then n = CollectList(list, explicit, slot, hidden, out, n) end
+    if inherited then n = CollectList(inherited, false, def, hidden, out, n) end
+    if list then n = CollectList(list, explicit, def, hidden, out, n) end
     -- Suite spec defaults and explicitly imported Blizzard lists are complete
     -- selections. Other user lists retain the older append-new-spells rule.
     local strict = inherited ~= nil or (list ~= nil and not explicit and

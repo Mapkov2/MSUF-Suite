@@ -62,6 +62,11 @@ assert(copied.bars.def[1].key == 'b101' and copied.bars.def[#copied.bars.def].ke
 Parity({specs={[71]={ess={}}}, replace={[71]={ess=true}}}, true, true)
 config[CDM.KEYS.c1.shareContents], config[CDM.KEYS.c1.kind] = true, CDM.KIND.COOLDOWN
 C.views.c1.shareContents, C.views.c1.kind = true, CDM.KIND.COOLDOWN
+-- Only an automatic native addition is redundant. Both saved keys keep their order.
+for _, list in ipairs({{'s871'}, {'s871','b101'}, {'b101','s871'}}) do
+    local ctx = Parity({specs={[71]={ess=list}}}, false, false)
+    assert(Keys(ctx.bars.ess) == table.concat(list, ','), 'explicit Essential aliases changed: ' .. Keys(ctx.bars.ess))
+end
 local shared = Parity({specs={[71]={ess={'s871'}}}, shared={c1={'s871'}}}, false, true)
 assert(shared.bars.c1[1].key == 's871', 'shared list lost claim precedence')
 print('CDM editor defaults: real resolver parity, native identity, aura metadata, enable invalidation, inherit, replace, hidden and shared claims passed')
