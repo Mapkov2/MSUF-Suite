@@ -83,6 +83,11 @@ function List.Focus(window, id)
     for key, group in pairs(window.moduleGroups) do
         for _, row in ipairs(group) do
             if row.id == id then
+                -- A filter that does not match would keep the chosen row hidden: the click wins.
+                if not MatchesFilter(row, (window.moduleFilterText or ""):lower()) then
+                    window.moduleFilterText = ""
+                    window.moduleFilter:SetText("")
+                end
                 window.moduleTab, window.moduleFocus, window.moduleFocusPending = key, id, true
                 return true
             end
@@ -103,8 +108,11 @@ local function BuildFilterBar(window, panel, label, navButton, scroll, onReset)
     window.moduleFilterText = ""
     local function Sync()
         local raw = input:GetText()
-        window.moduleFilterText = raw:match("^%s*(.-)%s*$") or ""
-        hint:SetShown(window.moduleFilterText == "")
+        local text = raw:match("^%s*(.-)%s*$") or ""
+        hint:SetShown(text == "")
+        -- Focus stores the cleared query itself: only a changed query relists and returns to the top.
+        if text == window.moduleFilterText then return end
+        window.moduleFilterText = text
         if scroll:IsShown() then
             List.Show(window, true)
             scroll:SetVerticalScroll(0)

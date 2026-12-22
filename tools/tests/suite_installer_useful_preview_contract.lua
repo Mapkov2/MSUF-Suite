@@ -100,6 +100,23 @@ for _, forever in ipairs({ false, true }) do
         "clicking the minimap did not navigate to its staged module choice")
     local mapRow = Row(window, "minimap")
     assert(mapRow:IsShown() and mapRow.focus:IsShown(), "the clicked module is not identified in the list")
+    -- Clicking a preview module while a non-matching filter is active clears the filter and scrolls to it
+    -- even if EditBox:SetText fires OnTextChanged after the refresh; a matching filter stays.
+    window.moduleFilter:SetText("actionbars")
+    window.moduleFilter.scripts.OnTextChanged(window.moduleFilter)
+    assert(not mapRow:IsShown(), "non-matching filter did not hide the minimap row")
+    map.scripts.OnClick()
+    window.moduleFilter.scripts.OnTextChanged(window.moduleFilter)
+    assert(mapRow:IsShown() and mapRow.focus:IsShown() and window.moduleFilter:GetText() == ""
+        and window.moduleFilterText == "" and rawget(window, "moduleFocusPending") == nil,
+        "a non-matching filter hid the module chosen in the preview")
+    window.moduleFilter:SetText("mini")
+    window.moduleFilter.scripts.OnTextChanged(window.moduleFilter)
+    map.scripts.OnClick()
+    assert(window.moduleFilter:GetText() == "mini" and mapRow:IsShown(),
+        "a matching filter was cleared by a preview click")
+    window.moduleFilter:SetText("")
+    window.moduleFilter.scripts.OnTextChanged(window.moduleFilter)
     mapRow.scripts.OnClick()
     assert(not Region(panel, "minimap") and panel.info:GetText():find("Off", 1, true),
         "disabled module remains visible or its selected state is lost")
