@@ -227,6 +227,10 @@ local function CDMBarLabel(config, slot)
     return Tr(CDM_SLOT_TITLES[slot] or slot)
 end
 
+local function PublicID(value)
+    return Public(value) and type(value) == "number" and value > 0 and value or nil
+end
+
 local function ResolveCDMEntryInfo(entryKey)
     local cdm = Suite.CDM
     if not cdm.ValidEntryKey(entryKey) then return nil, nil end
@@ -239,6 +243,16 @@ local function ResolveCDMEntryInfo(entryKey)
         return SafeSpellName(id), id
     end
     if kind == "i" then return SafeItemName(id), id end
+    if kind == "b" then
+        local info = C_CooldownViewer and C_CooldownViewer.GetCooldownViewerCooldownInfo
+            and C_CooldownViewer.GetCooldownViewerCooldownInfo(id)
+        if not Public(info) or type(info) ~= "table" then return nil, nil end
+        local tooltip = PublicID(info.overrideTooltipSpellID)
+        local override = PublicID(info.overrideSpellID)
+        local base = PublicID(info.spellID)
+        local shown = tooltip or override or base
+        return shown and SafeSpellName(shown) or nil, base or shown, override, tooltip
+    end
     return nil, id
 end
 
@@ -251,7 +265,7 @@ local function ActiveSpecKey()
     return nil
 end
 
-local function PushCDMEntry(rows, page, config, tracked, slot, key, name, id)
+local function PushCDMEntry(rows, page, config, tracked, slot, key, name, id, extra1, extra2)
     if not (slot and key and name and name ~= "") then return end
     local dedupe = slot .. "\031" .. key
     if tracked[dedupe] then return end
@@ -261,6 +275,8 @@ local function PushCDMEntry(rows, page, config, tracked, slot, key, name, id)
     local kw, seen = {}, {}
     AddUnique(kw, seen, name)
     if id then AddUnique(kw, seen, tostring(id)) end
+    if extra1 then AddUnique(kw, seen, tostring(extra1)) end
+    if extra2 then AddUnique(kw, seen, tostring(extra2)) end
     AddUnique(kw, seen, barName)
     AddBoth(kw, seen, "Cooldown Manager")
     AddUnique(kw, seen, "cdm")
@@ -284,8 +300,8 @@ local function AppendCDMTrackedRows(rows, page, cdm, config, tracked, checkpoint
             for i = 1, type(entries) == "table" and #entries or 0 do
                 local entry = entries[i]
                 local name = PlainString(entry and entry.name)
-                local _, id = ResolveCDMEntryInfo(entry and entry.key)
-                PushCDMEntry(rows, page, config, tracked, slot, entry and entry.key, name, id)
+                local _, id, extra1, extra2 = ResolveCDMEntryInfo(entry and entry.key)
+                PushCDMEntry(rows, page, config, tracked, slot, entry and entry.key, name, id, extra1, extra2)
             end
         end
         return
@@ -301,8 +317,8 @@ local function AppendCDMTrackedRows(rows, page, cdm, config, tracked, checkpoint
         local list = lists and lists[slot]
         for i = 1, type(list) == "table" and #list or 0 do
             local key = list[i]
-            local name, id = ResolveCDMEntryInfo(key)
-            PushCDMEntry(rows, page, config, tracked, slot, key, name, id)
+            local name, id, extra1, extra2 = ResolveCDMEntryInfo(key)
+            PushCDMEntry(rows, page, config, tracked, slot, key, name, id, extra1, extra2)
         end
     end
 end
@@ -321,10 +337,12 @@ local function AppendCDMCatalogRows(rows, page, cdm, tracked, checkpoint)
             if key and name and not tracked[key] and not entry.slot and catalogAdded < 80 then
                 tracked[key] = true
                 catalogAdded = catalogAdded + 1
-                local _, id = ResolveCDMEntryInfo(key)
+                local _, id, extra1, extra2 = ResolveCDMEntryInfo(key)
                 local kw, seen = {}, {}
                 AddUnique(kw, seen, name)
                 if id then AddUnique(kw, seen, tostring(id)) end
+                if extra1 then AddUnique(kw, seen, tostring(extra1)) end
+                if extra2 then AddUnique(kw, seen, tostring(extra2)) end
                 AddBoth(kw, seen, "Cooldown Manager")
                 AddBoth(kw, seen, "Add spells")
                 AddUnique(kw, seen, "cdm")

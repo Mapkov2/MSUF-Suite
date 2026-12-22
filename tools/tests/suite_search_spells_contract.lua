@@ -116,4 +116,54 @@ for _, change in ipairs({ { reminders, "spellIDs", "465" }, { reminders, "items"
     assert(P.SpellSearchContextChanged() == true, change[2] .. " left the old spell rows")
     assert(P.SpellSearchContextChanged() == false, change[2] .. " builds the rows more than once")
 end
-print("suite spell search specialization, bar ownership, saved DoTs and row changes passed")
+
+-- Blizzard Cooldown Manager records (b keys) index their public spell and override IDs
+-- instead of the cooldown ID, while keeping the b key as the navigation target.
+do
+    local function HasWord(row, word)
+        for _, kw in ipairs(row.keywords or {}) do if kw == word then return true end end
+        return false
+    end
+    local cdInfos = {
+        [9991] = { spellID = 2139 },
+        [9992] = { spellID = 119910, overrideSpellID = 132409, overrideTooltipSpellID = 19647 },
+        [9993] = { equipSlot = 13 },
+        [9994] = { spellID = secret },
+    }
+    C_CooldownViewer = { GetCooldownViewerCooldownInfo = function(id) return cdInfos[id] end }
+    -- Cold path before the runtime loads: saved b keys resolve their name and spell IDs.
+    P.S.CooldownManagerBarEntries = nil
+    Suite.Client.isForever, spec, group, config.c1_shareContents = false, 62, 1, false
+    lists.specs[62] = { ess = { "b9991", "b9992", "b9994" } }
+    local rows = {}
+    P.AppendSpellSearchRows(rows, { suite_cooldownManager = { key = "suite_cooldownManager" } })
+    assert(#rows == 2, "cold b keys produced " .. #rows .. " rows, expected 2")
+    assert(rows[1].prepareValue == "ess:b9991" and rows[1].label == "Spell 2139"
+        and HasWord(rows[1], "2139") and not HasWord(rows[1], "9991"),
+        "cold b9991 did not index spell ID 2139 without cooldown ID 9991")
+    assert(rows[2].prepareValue == "ess:b9992" and rows[2].label == "Spell 19647"
+        and HasWord(rows[2], "119910") and HasWord(rows[2], "132409") and HasWord(rows[2], "19647")
+        and not HasWord(rows[2], "9992"),
+        "cold b9992 did not prefer tooltip name and index base/override/tooltip spell IDs")
+    -- Warm tracked and picker paths: index spell IDs and drop bare cooldown IDs (including equipment records).
+    Suite.CDM.FAMILY = { COOLDOWN = 1, AURA = 2 }
+    P.S.CooldownManagerBarEntries = function(slot)
+        if slot == "ess" then
+            return { { key = "b9991", name = "Counterspell" }, { key = "b9993", name = "Trinket" } }
+        end
+    end
+    P.S.CooldownManagerCatalogEntries = function(family)
+        if family == 1 then return { { key = "b9992", name = "Spell Lock" } } end
+    end
+    rows = {}
+    P.AppendSpellSearchRows(rows, { suite_cooldownManager = { key = "suite_cooldownManager" } })
+    assert(#rows == 3, "warm b keys produced " .. #rows .. " rows, expected 3")
+    assert(rows[1].prepareValue == "ess:b9991" and HasWord(rows[1], "2139") and not HasWord(rows[1], "9991"),
+        "warm tracked b9991 indexed cooldown ID instead of spell ID")
+    assert(rows[2].prepareValue == "ess:b9993" and not HasWord(rows[2], "9993"),
+        "equipment record b9993 leaked its cooldown ID keyword")
+    assert(rows[3].prepareValue == "b9992" and HasWord(rows[3], "119910") and HasWord(rows[3], "132409")
+        and HasWord(rows[3], "19647") and not HasWord(rows[3], "9992"),
+        "picker b9992 did not index spell/override IDs without cooldown ID")
+end
+print("suite spell search specialization, cooldown ownership, saved DoTs and row changes passed")
