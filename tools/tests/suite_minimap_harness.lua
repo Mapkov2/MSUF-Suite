@@ -499,8 +499,9 @@ function H.New(root, client, options)
     -- button is protected, and SecureActionButton_OnClick acts on the press
     -- while its useOnKeyDown (default: the ActionButtonUseKeyDown CVar, on by
     -- default) is set, else on the release. It performs the action types the
-    -- Suite sets (item, toy, spell, click), each recorded in W.secureActions;
-    -- the "click" action clicks its clickbutton from secure code.
+    -- Suite sets (item, toy, spell, click, macro), each recorded in
+    -- W.secureActions; the "click" action clicks its clickbutton from secure
+    -- code, as do the /click lines of a macro's text.
     W.secureActions = {}
     -- SecureButton_GetModifiedAttribute: the client's GetAttribute(prefix,
     -- name, suffix) tries prefix..name..suffix, "*"..name..suffix,
@@ -538,6 +539,10 @@ function H.New(root, client, options)
         W.secureActions[#W.secureActions + 1] = record
         local target = kind == "click" and record.clickbutton
         if target then W.Blizzard(function() target:Click(button) end) end
+        record.macrotext = kind == "macro" and ModifiedAttribute(frame, "macrotext", button) or nil
+        for name in (record.macrotext or ""):gmatch("/click (%w+)") do
+            if G[name] then W.Blizzard(function() G[name]:Click("LeftButton") end) end
+        end
     end
     -- Restricted handlers have a hardware click or secure driver entry point.
     -- The fixture runs their snippets with a small explicit environment.
@@ -675,6 +680,9 @@ function H.New(root, client, options)
         end
     end
     G.InCombatLockdown = function() return W.combat end
+    G.IsAnyBagOpen = function() return W.bagOpen == true end
+    G.CursorHasItem = function() return W.cursorItem == true end
+    G.IsModifiedClick = function() return next(W.modifiers) ~= nil end
     G.SlashCmdList = {}
     G.issecretvalue = function(value) return rawequal(value, W.secret) end
     G.hasanysecretvalues = function(...)

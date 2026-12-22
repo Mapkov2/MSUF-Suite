@@ -756,12 +756,17 @@ Case("datatexts", function()
             end
             assert(InsecureCalls(W) == "", "a Gamepad UI place opened a window from Suite code: " .. InsecureCalls(W))
         else
-            -- Retail and Forever's mouse UI keep their openers on these places.
+            -- The bags open through Blizzard's bag buttons, not OpenAllBags.
             W.Fire(gold, "OnEnter")
-            assert(not (A.overlay and A.overlay.shown and A.overlay.points[1][2] == gold),
-                mode .. ": the gold place took the Gamepad UI overlay")
-            W.Fire(gold, "OnLeave")
-            for _, case in ipairs({ { gold, "OpenAllBags" }, { date, "ToggleCalendar" }, { clock, "ToggleCalendar" },
+            W.HardwareClick(assert(A.overlay, mode .. ": the gold place has no secure overlay"))
+            assert(Calls(W) == "Backpack:Click" and W.opened[1].secure,
+                mode .. ": the gold place did not click the backpack button securely")
+            W.Fire(A.overlay, "OnLeave")
+            W.Click(gold)
+            assert(#W.opened == 1, mode .. ": a click that reached the gold place opened the bags from Suite code")
+            W.Fire(A.overlay, "OnLeave")
+            -- Retail and Forever's mouse UI keep their openers on these places.
+            for _, case in ipairs({ { date, "ToggleCalendar" }, { clock, "ToggleCalendar" },
                 { professions, "ToggleProfessionsBook" } }) do
                 W.Click(case[1])
                 assert(W.opened[#W.opened].name == case[2], mode .. ": the " .. tostring(case[1].source)

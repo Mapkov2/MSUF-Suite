@@ -39,14 +39,13 @@ Sources.kinds = {
 }
 -- Built-in places that borrow the same secure overlay, and the window the
 -- Blizzard button it clicks opens (S.PanelButton).
-Sources.panelSources = { durability = "character", coordinates = "worldMap", location = "worldMap" }
--- Under WoW Forever's Gamepad UI the bag, date and clock places and the
--- Professions place borrow it too: they otherwise open their windows from
--- the Suite's own code (OpenAllBags, ToggleCalendar, ToggleProfessionsBook),
--- which leaves Blizzard's gamepad focus state tainted there
--- (MSUF_Suite_Modules/Dialogs.lua, S.GamepadUI).
-Sources.gamepadPanelSources = { gold = "bags", sessionGold = "bags", todayGold = "bags", bags = "bags", date = "calendar",
-    clock = "calendar" }
+Sources.panelSources = { durability = "character", coordinates = "worldMap", location = "worldMap",
+    gold = "bags", sessionGold = "bags", todayGold = "bags", bags = "bags" }
+-- Under WoW Forever's Gamepad UI the date, clock and Professions places
+-- borrow it too: they otherwise open their windows from the Suite's own code
+-- (ToggleCalendar, ToggleProfessionsBook), which leaves Blizzard's gamepad
+-- focus state tainted there (MSUF_Suite_Modules/Dialogs.lua, S.GamepadUI).
+Sources.gamepadPanelSources = { date = "calendar", clock = "calendar" }
 Sources.gamepadPanelKinds = { professions = "professions" }
 
 local function Text(value)

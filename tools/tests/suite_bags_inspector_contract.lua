@@ -256,14 +256,14 @@ else
     local open = Action("open")
     if Check(open, "the top bar has no Open bags action") then
         Check(open.secureClick ~= nil, "Open bags has no secure click for the Gamepad UI")
-        local gamepad, openAll, opens = P.S.GamepadUI, env.OpenAllBags, 0
+        local previous, openAll, opens = P.S.OpenBagsMacro, env.OpenAllBags, 0
+        P.S.OpenBagsMacro = function() return "/click Probe" end
+        Check(type(open.secureMacro) == "function" and open.secureMacro() == "/click Probe",
+            "Open bags does not run the shared macro of Blizzard's bag buttons")
         env.OpenAllBags = function() opens = opens + 1 end
         Click(open)
-        Check(opens == 1, "Open bags did not open the bags")
-        P.S.GamepadUI = function() return true end
-        Click(open)
-        Check(opens == 1, "Open bags ran OpenAllBags from the page under the Gamepad UI")
-        P.S.GamepadUI, env.OpenAllBags = gamepad, openAll
+        Check(opens == 0, "Open bags ran OpenAllBags from the page")
+        P.S.OpenBagsMacro, env.OpenAllBags = previous, openAll
     end
     -- Bag windows move in MSUF Edit Mode: the menu's own toolbar button is the one way in (owner D2,
     -- as on Damage Meter), so the page has no Move in Edit Mode of its own.

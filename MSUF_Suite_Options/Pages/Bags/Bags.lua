@@ -6,13 +6,12 @@ local _, P = ...
 local S, M, W, Tr = P.S, P.M, P.W, P.Tr
 local PAGE, ID = "suite_bags", "bags"
 
--- OpenAllBags from these buttons runs in the Suite's call. Under WoW
--- Forever's Gamepad UI that would run Blizzard's frame controls manager in it
--- (ContainerFrame.OpenBag; S.GamepadUI, MSUF_Suite_Modules/Dialogs.lua, which
--- an enabled Bags module has loaded). There Open bags clicks Blizzard's own
--- backpack button from the page's secure overlay instead (S.PanelButton,
--- MicroMenu.lua; P.SecureClick, Menu/Bridge.lua), which needs a pointer
--- click: the pad's A on the page button is an addon call and opens nothing.
+-- Bags opened from the Suite's call leave their item buttons tainted, so Open
+-- bags clicks Blizzard's own bag buttons from the page's secure overlay
+-- (S.OpenBagsMacro, MicroMenu.lua, which an enabled Bags module has loaded;
+-- P.SecureClick, Menu/Bridge.lua). Under WoW Forever's Gamepad UI that is the
+-- backpack button (S.PanelButton). It needs a pointer click: the pad's A or
+-- the keyboard on the page button is an addon call and opens nothing.
 local function OpensBags()
     return not (S.GamepadUI and S.GamepadUI())
 end
@@ -20,6 +19,9 @@ end
 local function BagButton()
     return not OpensBags() and S.PanelButton("bags") or nil
 end
+
+local function BagsMacro() return S.OpenBagsMacro() end
+local function SecureOpen(button, hover) P.SecureClick(button, BagButton, hover, BagsMacro) end
 
 -- The built-in category switches, the equipment set grouping and the hiding of
 -- empty categories act in the Categories view of the bags and, on Retail, in
@@ -102,7 +104,7 @@ local function Ready() return P.Get(ID, "enabled") and S.Availability(ID) end
 -- favourites and search hits of "Open bags" land). The bag windows move in
 -- MSUF Edit Mode (the menu's own Edit Mode button, top right).
 local ACTIONS = {
-    { "Open bags", "open", function() if OpensBags() then OpenAllBags() end end,
+    { "Open bags", "open", function() end,
         function() return Ready() and (OpensBags() or BagButton() ~= nil) end },
     { "Edit categories", "categories", function() if S.OpenBagCategoryEditor then S.OpenBagCategoryEditor() end end,
         function() return P.Get(ID, "enabled") and S.OpenBagCategoryEditor ~= nil end },
@@ -114,8 +116,8 @@ local function More(menu)
             if not P.Combat() and action[4]() then action[3]() end
         end)
         item:SetEnabled(action[4]() == true)
-        if action[2] == "open" and not OpensBags() and item.SetOnEnter then
-            item:SetOnEnter(function(row) P.SecureClick(row, BagButton, true) end)
+        if action[2] == "open" and action[4]() and item.SetOnEnter then
+            item:SetOnEnter(function(row) SecureOpen(row, true) end)
         end
     end
 end
@@ -127,7 +129,7 @@ local function TopActions()
         buttons[index] = { id = action[2], label = action[1], click = action[3], enabled = action[4],
             meta = P.Meta(PAGE, ID, "action." .. action[2], "action", PAGE .. "_more_" .. action[2]),
             shown = function() return false end,
-            after = action[2] == "open" and function(button) P.SecureClick(button, BagButton) end or nil }
+            after = action[2] == "open" and SecureOpen or nil }
     end
     buttons[#buttons + 1] = { id = "resetBags", label = "Reset Bags", role = "destructive",
         click = function() M.ShowPageResetConfirm(PAGE) end,

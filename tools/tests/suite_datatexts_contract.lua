@@ -450,19 +450,58 @@ assert(S.Set("dataTexts", "trackAltGold", true))
 local ledger = W.Suite.RootDB.suiteBagGold and W.Suite.RootDB.suiteBagGold.characters
 assert(ledger and ledger["Player-1"] and ledger["Player-1"].money == 112345 and ledger["Player-1"].account
     and W.Suite.RootDB.goldLedger == nil, "gold ledger did not capture the current character when enabled")
--- A slot opens Blizzard's matching window out of combat (bags for gold, the
--- character sheet for durability; FPS has none) and explains its value.
+-- Bag places open the bags with Blizzard's own bag buttons, clicked from
+-- secure code: bags generated in the Suite's call leave their item buttons
+-- tainted, and the next right-click on an item is refused.
+local bagClicks = {}
+G.OpenAllBags = function() error("OpenAllBags ran from the addon's code") end
+for _, name in ipairs({ "MainMenuBarBackpackButton", "CharacterReagentBag0Slot", "CharacterBag0Slot" }) do
+    W.New("Button", name, W.UIParent):SetScript("OnClick", function()
+        assert(W.secure, name .. " was clicked from the addon's code")
+        bagClicks[#bagClicks + 1] = name
+    end)
+end
+local ALL_BAGS = "MainMenuBarBackpackButton CharacterReagentBag0Slot CharacterBag0Slot"
+local function BagClicks(place, mouse)
+    bagClicks = {}
+    W.Fire(place, "OnEnter")
+    local overlay = W.private.DataTextActions.overlay
+    assert(overlay and overlay.shown and overlay.owner == place, "a bag place has no secure overlay")
+    W.HardwareClick(overlay, mouse)
+    W.Fire(overlay, "OnLeave")
+    return table.concat(bagClicks, " ")
+end
+do
+    local gold = M.bars[1].slots[1]
+    assert(BagClicks(gold) == ALL_BAGS and BagClicks(gold, "RightButton") == ALL_BAGS, "the gold place did not open every bag")
+    G.C_CVar.SetCVar("combinedBags", "1")
+    assert(BagClicks(gold) == "MainMenuBarBackpackButton CharacterReagentBag0Slot",
+        "the combined window was opened and closed again by an equipped bag's button")
+    G.C_CVar.SetCVar("combinedBags", "0")
+    -- The bag buttons toggle, put a held item away and follow modifiers.
+    for _, case in ipairs({ "bagOpen", "cursorItem" }) do
+        W[case] = true
+        assert(BagClicks(gold) == "", "a bag place clicked a bag button with " .. case)
+        W[case] = nil
+    end
+    W.modifiers.shift = true
+    assert(BagClicks(gold) == "", "a shift-click on a bag place reached a bag button")
+    W.modifiers.shift = nil
+    assert(BagClicks(gold) == ALL_BAGS, "a refused click left the bag place dead")
+end
+-- A slot opens Blizzard's matching window out of combat (the character sheet
+-- for durability; FPS has none) and explains its value.
 -- Without Blizzard's character micro button the durability place opens the
 -- window through the panel manager: ToggleCharacter would run
 -- CharacterFrame's tab code inside the addon's call.
 do
-    local opened, slots = {}, M.bars[1].slots
-    W.G.OpenAllBags = function() opened[#opened + 1] = "bags" end
+    local slots = M.bars[1].slots
+    bagClicks = {}
     W.G.ToggleCharacter = function() error("ToggleCharacter ran from the addon's code") end
     for i = 1, 3 do W.Fire(slots[i], "OnClick", "LeftButton") end
     local panel = W.panelCalls[#W.panelCalls]
-    assert(#opened == 1 and opened[1] == "bags" and #W.panelCalls == 1 and panel.frame == W.G.CharacterFrame
-        and panel.shown and W.G.CharacterFrame.shown, "DataText clicks did not open the gold and durability windows")
+    assert(#bagClicks == 0 and #W.panelCalls == 1 and panel.frame == W.G.CharacterFrame
+        and panel.shown and W.G.CharacterFrame.shown, "a DataText click did not open the durability window alone")
     W.Fire(slots[2], "OnClick", "LeftButton")
     assert(#W.panelCalls == 2 and not W.panelCalls[2].shown and not W.G.CharacterFrame.shown,
         "a second durability click did not close the character window")
@@ -474,7 +513,7 @@ do
     W.Fire(slots[1], "OnClick", "LeftButton")
     W.Fire(slots[2], "OnClick", "LeftButton")
     W.combat = false
-    assert(#opened == 1 and #W.panelCalls == 2, "a DataText click opened a window in combat")
+    assert(#bagClicks == 0 and #W.panelCalls == 2, "a DataText click opened a window in combat")
     local tip = W.G.GameTooltip
     W.Fire(slots[1], "OnEnter")
     assert(tip.shown and tip.owner == slots[1] and tip.lines[1] == W.Suite.DataTextSources[slots[1].sourceIndex]
@@ -745,11 +784,16 @@ do
     assert(ornate.slots[1].points[1][4] == 46 and ornate.accent.points[1][1] == "TOPLEFT"
         and ornate.dividers[1]:IsShown() and ornate.dividers[2]:IsShown(),
         "antique footer badge spacing, top line or separators did not render")
-    local opens = 0
-    G.OpenAllBags = function() opens = opens + 1 end
-    W.Fire(ornate.badge, "OnClick", "LeftButton")
-    assert(opens == 1 and ornate.badge.text == "Bags 60%",
+    assert(BagClicks(ornate.badge) == ALL_BAGS and ornate.badge.text == "Bags 60%",
         "antique footer badge did not open bags or show the current usage")
+    -- On WoW Forever a right-click on the bags then lists the cheapest items.
+    local listed
+    local previous = S.instances.cheapestItem
+    S.instances.cheapestItem = { active = true, OpenCandidates = function() listed = #bagClicks end }
+    assert(BagClicks(ornate.slots[1]) == ALL_BAGS and not listed, "a left-click listed the cheapest items")
+    assert(BagClicks(ornate.slots[1], "RightButton") == ALL_BAGS and listed == (flavor == "Forever" and #bagClicks or nil),
+        "a right-click on the bags did not list the cheapest items of the opened bags on Forever alone")
+    S.instances.cheapestItem = previous
     assert(S.Set("dataTexts", "bar2Slot1", 1))
     assert(M.activeSources.bags and ornate.badge.text == "Bags 60%",
         "bag badge stopped updating after its text slot was removed")

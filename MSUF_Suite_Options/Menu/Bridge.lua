@@ -681,7 +681,8 @@ end
 -- overlay never lives inside the menu. PLAYER_REGEN_DISABLED arrives before
 -- the lockdown and releases it; a "[combat] hide" state driver backs that up.
 -- The same overlay clicks a Blizzard button instead (type "click") for a page
--- button set up by P.SecureClick.
+-- button set up by P.SecureClick, or runs the macro its function gives for
+-- the moment of the click.
 local secure
 local function SecureDetach()
     if not secure or InCombatLockdown() then return end
@@ -723,6 +724,13 @@ local function SecureOverlay()
         SecureDetach()
         SecureForward(owner, "OnLeave")
     end)
+    secure:SetScript("PreClick", function(self)
+        if type(self.macro) == "function" and not InCombatLockdown() then self:SetAttribute("macrotext1", self.macro()) end
+    end)
+    -- The covered button's own pick follows, so a menu row closes its menu.
+    secure:SetScript("PostClick", function(self)
+        if self.owner and self.owner.secureClick then SecureForward(self.owner, "OnClick") end
+    end)
     secure:SetScript("OnEvent", SecureCombat)
     secure:HookScript("OnShow", function(self) self:RegisterEvent("PLAYER_REGEN_DISABLED") end)
     secure:HookScript("OnHide", function(self) self:UnregisterEvent("PLAYER_REGEN_DISABLED") end)
@@ -747,7 +755,7 @@ local function SecureAttach(button)
     overlay.owner, overlay.target, overlay.macro = button, target, macro
     overlay:SetAttribute("type1", target and "click" or "macro")
     overlay:SetAttribute("clickbutton1", target)
-    overlay:SetAttribute("macrotext1", not target and button.secureMacro or nil)
+    overlay:SetAttribute("macrotext1", type(macro) == "string" and macro or nil)
     overlay:SetFrameStrata(button:GetFrameStrata())
     overlay:SetFrameLevel(button:GetFrameLevel() + 5)
     overlay:ClearAllPoints()
@@ -769,8 +777,8 @@ function P.SecureMacroButton(ctx, parent, label, x, y, width, macro, enabled, me
     end)
     return button
 end
-function P.SecureClick(button, target, hover)
-    button.secureClick, button.secureMacro = target, false
+function P.SecureClick(button, target, hover, macro)
+    button.secureClick, button.secureMacro = target, macro or false
     if hover and button.secureReady then SecureAttach(button) return end
     button.secureReady = function() return button:IsEnabled() == true end
     if hover then SecureAttach(button) else button:HookScript("OnEnter", SecureAttach) end

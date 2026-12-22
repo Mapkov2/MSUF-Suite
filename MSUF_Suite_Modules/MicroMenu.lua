@@ -140,6 +140,24 @@ function S.PanelButton(panel)
     if Ready(button, panel, gamepad) then return button end
 end
 
+-- Bags generated in the Suite's call keep tainted item buttons, and the next
+-- right-click on an item is refused. These lines click Blizzard's own bag
+-- buttons instead, which toggle one bag each; the combined window holds the
+-- equipped bags already.
+local OPEN_COMBINED = "/click MainMenuBarBackpackButton\n/click CharacterReagentBag0Slot"
+local OPEN_SEPARATE = OPEN_COMBINED .. "\n/click CharacterBag0Slot\n/click CharacterBag1Slot"
+    .. "\n/click CharacterBag2Slot\n/click CharacterBag3Slot"
+
+-- The macro a secure button runs to open every bag, asked for in its PreClick.
+-- Nil while a bag is open (OpenAllBags did nothing then either), or while a
+-- held item or a modifier would make the bag buttons do something else.
+function S.OpenBagsMacro()
+    if S.GamepadUI() or IsAnyBagOpen() then return nil end
+    local held, modified = CursorHasItem(), IsModifiedClick()
+    if not S.Public(held) or held or not S.Public(modified) or modified then return nil end
+    return C_CVar.GetCVar("combinedBags") == "1" and OPEN_COMBINED or OPEN_SEPARATE
+end
+
 -- Whether the Suite's own code may open or close a Blizzard window now: the
 -- panel manager refuses addon calls in combat lockdown
 -- (CheckProtectedFunctionsAllowed, UIParentPanelManager.lua on every client:

@@ -48,10 +48,6 @@ Standard.EVENT_SOURCES = {
     MAJOR_FACTION_RENOWN_LEVEL_CHANGED = { "progressBar" },
     HONOR_XP_UPDATE = { "progressBar" },
 }
-local CLICK = {
-    gold = "OpenAllBags", sessionGold = "OpenAllBags", todayGold = "OpenAllBags",
-    bags = "OpenAllBags", date = "ToggleCalendar",
-}
 -- Windows S.TogglePanel opens through Blizzard's panel manager.
 local PANELS = { durability = "character", coordinates = "worldMap", location = "worldMap" }
 local LABELS = {
@@ -337,32 +333,19 @@ end
 -- (Actions.lua), which clicks Blizzard's own button; this runs only when that
 -- button is missing, and opens the window through Blizzard's panel manager
 -- (S.TogglePanel). ToggleCalendar loads Blizzard_Calendar and shows the
--- calendar through ShowUIPanel (Calendar_Toggle). OpenAllBags has no Blizzard
--- button with the same effect: the backpack button puts a held item into the
--- bag or toggles the backpack alone (BaseBagSlotButtonMixin:BagSlotOnClick).
--- Under WoW Forever's Gamepad UI every built-in window place carries the
--- overlay (Sources.gamepadPanelSources) and nothing opens from here: a click
--- that reaches the place found it detached and attaches it for the next one.
-function Standard.Click(button, mouse)
+-- calendar through ShowUIPanel (Calendar_Toggle). The bags open only through
+-- the overlay (S.OpenBagsMacro), and under WoW Forever's Gamepad UI every
+-- built-in window place carries it (Sources.gamepadPanelSources): a click that
+-- reaches such a place found it detached and attaches it for the next one.
+function Standard.Click(button)
+    local source = button.source
     if S.GamepadUI() then
         P.DataTextActions.Attach(button)
-        return
-    end
-    if mouse == "RightButton" and NS.Client.isForever and button.source == "bags" then
-        local cheapest = S.instances and S.instances.cheapestItem
-        if cheapest and cheapest.active and not NS.InCombat() then
-            if cheapest:OpenCandidates(button) then return end
-            OpenAllBags()
-            cheapest:OpenCandidates(button)
-            return
-        end
-    end
-    local name = CLICK[button.source]
-    if name then
-        _G[name]()
-    elseif PANELS[button.source] then
-        S.TogglePanel(PANELS[button.source])
-    elseif button.source == "clock" then
+    elseif PANELS[source] then
+        S.TogglePanel(PANELS[source])
+    elseif source == "date" or source == "clock" then
         ToggleCalendar()
+    else
+        P.DataTextActions.Attach(button)
     end
 end

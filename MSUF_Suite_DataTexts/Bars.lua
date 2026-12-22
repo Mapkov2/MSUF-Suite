@@ -123,7 +123,7 @@ local function Click(button, mouse)
             if GameTooltip:IsOwned(button) then Tooltip(button) end
         end
     elseif not NS.IsCombatLocked() then
-        Standard.Click(button, mouse)
+        Standard.Click(button)
     end
 end
 

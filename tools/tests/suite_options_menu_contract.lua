@@ -1312,21 +1312,17 @@ do
     end
     C_AddOns.LoadAddOn, S.ContextMenu, _G.MenuUtil = previousLoad, previousContext, previousMenuUtil
     _G.StaticPopup_ShowCustomGenericConfirmation, S.Confirm = previousGeneric, previousConfirm
-    -- WoW Forever's Gamepad UI: OpenAllBags from the page's call would run
-    -- Blizzard's frame controls manager in it (ContainerFrame.OpenBag); there
-    -- the gamepad's bag button opens the bags and Open bags stays off.
+    -- OpenAllBags from the page's call would leave the bags' item buttons
+    -- tainted: Open bags works through its secure overlay alone.
     -- Open bags is a top bar action of the editor shell; a fixture host without MSUF's
     -- scope bar builds no top bar (suite_bags_inspector_contract checks it on the real menu).
     local open = registeredControls["menu2.suite_bags.bags.action.open"]
     if open then
-        local previousGamepad, previousOpenAll, bagOpens = S.GamepadUI, _G.OpenAllBags, 0
+        local previousOpenAll, bagOpens = _G.OpenAllBags, 0
         _G.OpenAllBags = function() bagOpens = bagOpens + 1 end
         open.scripts.OnClick(open)
-        assert(bagOpens == 1, "Open bags stopped opening the bags outside the Gamepad UI")
-        S.GamepadUI = function() return true end
-        open.scripts.OnClick(open)
-        assert(bagOpens == 1, "Open bags ran OpenAllBags from the Suite's call under the Gamepad UI")
-        S.GamepadUI, _G.OpenAllBags = previousGamepad, previousOpenAll
+        assert(bagOpens == 0, "Open bags ran OpenAllBags from the Suite's call")
+        _G.OpenAllBags = previousOpenAll
     end
     -- disabledCategories was read but never written; per-category switches cover it.
     assert(S.catalog.bags.rules.disabledCategories == nil, "the dead disabledCategories setting returned")
@@ -3404,13 +3400,14 @@ do
     assert(not overlay.shown and #overlay.points == 0, "a hidden menu kept the secure overlay")
     EditModeManagerFrame = lockedEditMode
     RefreshBars()
-    -- The Bags page's Open bags: under WoW Forever's Gamepad UI the same
-    -- overlay clicks Blizzard's backpack button (P.SecureClick; S.PanelButton,
-    -- MSUF_Suite_Modules/MicroMenu.lua), so the bags open from secure code;
-    -- elsewhere the page keeps OpenAllBags and takes no overlay.
+    -- The Bags page's Open bags: the same overlay runs the macro that clicks
+    -- Blizzard's bag buttons (S.OpenBagsMacro), asked for at the click, or
+    -- under WoW Forever's Gamepad UI clicks the backpack button
+    -- (S.PanelButton; both MSUF_Suite_Modules/MicroMenu.lua), so the bags open
+    -- from secure code.
     local open = assert(registeredControls["menu2.suite_bags.bags.action.open"], "the Bags page has no Open bags action")
     local status, availability, gamepadUI, panelButton = S.Status, S.Availability, S.GamepadUI, S.PanelButton
-    local bagsEnabled, openAll, previous = S.Config("bags").enabled, OpenAllBags, current
+    local bagsEnabled, openAll, previous, openMacro = S.Config("bags").enabled, OpenAllBags, current, S.OpenBagsMacro
     S.Status, S.Availability = function() return "Active" end, function() return true end
     S.Config("bags").enabled = true
     local gamepad, backpack, bagOpens = false, Widget("Button"), 0
@@ -3444,9 +3441,20 @@ do
     RefreshBags()
     assert(open.enabled, "Open bags is off outside the Gamepad UI")
     Hover(open)
-    assert(not (overlay.shown and rawget(overlay, "owner") == open), "Open bags took the secure overlay outside the Gamepad UI")
-    open.scripts.OnClick(open)
-    assert(bagOpens == 1, "Open bags stopped opening the bags outside the Gamepad UI")
+    assert(overlay.shown and rawget(overlay, "owner") == open and overlay.attributes.type1 == "macro"
+        and overlay.attributes.macrotext1 == nil and overlay.attributes.clickbutton1 == nil,
+        "Open bags does not take the secure overlay outside the Gamepad UI")
+    local macro, picks = "/click MainMenuBarBackpackButton", 0
+    S.OpenBagsMacro = function() return macro end
+    overlay.scripts.PreClick(overlay)
+    assert(overlay.attributes.macrotext1 == macro, "the click on Open bags has no macro")
+    macro = nil
+    overlay.scripts.PreClick(overlay)
+    assert(overlay.attributes.macrotext1 == nil, "the macro of an earlier click stayed on the overlay")
+    local pick = open.scripts.OnClick
+    open.scripts.OnClick = function(...) picks = picks + 1; return pick(...) end
+    overlay.scripts.PostClick(overlay)
+    assert(picks == 1 and bagOpens == 0, "the pick behind the overlay did not run, or it ran OpenAllBags")
     gamepad = true
     RefreshBags()
     assert(open.enabled, "Open bags stayed off although Blizzard's backpack button opens the bags")
@@ -3456,12 +3464,13 @@ do
         "Open bags does not click Blizzard's backpack button from the secure overlay")
     -- The pad's A on the page button is the page's own (addon) call.
     open.scripts.OnClick(open)
-    assert(bagOpens == 1, "Open bags ran OpenAllBags from the Suite's call under the Gamepad UI")
+    assert(bagOpens == 0, "Open bags ran OpenAllBags from the Suite's call under the Gamepad UI")
     overlay.scripts.OnLeave(overlay)
     -- The macro buttons keep their macro on the same overlay.
     EditModeManagerFrame = { CanEnterEditMode = function() return true end }
     RefreshBars()
     extra.scripts.OnEnter(extra)
+    overlay.scripts.PreClick(overlay)
     assert(rawget(overlay, "owner") == extra and overlay.attributes.type1 == "macro" and overlay.attributes.clickbutton1 == nil
         and overlay.attributes.macrotext1 == "/editmode", "the click delegate stayed on the overlay of a macro button")
     overlay.scripts.OnLeave(overlay)
@@ -3473,7 +3482,7 @@ do
     Hover(open)
     assert(not open.enabled and not overlay.shown, "Open bags offered a click with no Blizzard button to take it")
     S.Status, S.Availability, S.GamepadUI, S.PanelButton = status, availability, gamepadUI, panelButton
-    S.Config("bags").enabled, OpenAllBags = bagsEnabled, openAll
+    S.Config("bags").enabled, OpenAllBags, S.OpenBagsMacro = bagsEnabled, openAll, openMacro
     RefreshBags()
     current = previous
     local handle = assert(io.open(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua", "rb"))

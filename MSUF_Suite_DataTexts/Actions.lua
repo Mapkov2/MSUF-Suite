@@ -12,7 +12,7 @@ local CREST = NS.DataTextCrestMode
 --     the pointer rests on them out of combat. It lives in UIParent above the
 --     place, never inside a bar, and runs its SecureActionButtonTemplate click
 --     (item, toy or a click on Blizzard's talent micro button); the Suite only
---     adds PostClick.
+--     adds PreClick and PostClick.
 --   * The built-in Durability, Coordinates and Zone places and the Currency,
 --     Crests, Friends and Guild places borrow it too: it clicks the Blizzard
 --     button that opens their window (S.PanelButton), so the character
@@ -20,10 +20,12 @@ local CREST = NS.DataTextCrestMode
 --     window open from secure code. Without that button the place opens the
 --     window through Blizzard's panel manager (S.TogglePanel; Standard.Click
 --     for the built-in places).
---   * Under WoW Forever's Gamepad UI (S.GamepadUI) the Gold, Session, Bags,
---     Date, Time and Professions places borrow it as well
---     (Sources.gamepadPanelSources): no window opens from the Suite's own
---     code there, and a place without its Blizzard button opens nothing.
+--   * The Gold, Session, Today and Bags places run the macro that opens every
+--     bag through Blizzard's bag buttons (S.OpenBagsMacro).
+--   * Under WoW Forever's Gamepad UI (S.GamepadUI) the bag places click the
+--     backpack button, and the Date, Time and Professions places borrow the
+--     overlay as well (Sources.gamepadPanelSources): no window opens from the
+--     Suite's own code there, and a place without its button opens nothing.
 --   * Dungeon portals and the micro menu open a popup of secure rows.
 -- PLAYER_REGEN_DISABLED releases the out-of-combat overlays and popup.
 -- CombatMenu.lua prepares a separate, detached micro menu for lockdown.
@@ -58,6 +60,7 @@ end
 local function SecureAction(button)
     local binding, panel = button.extra, PanelOf(button)
     if panel then
+        if panel == "bags" and not S.GamepadUI() then return "macro" end
         local target = S.PanelButton(panel)
         if target then return "click", nil, nil, target end
         return nil
@@ -83,10 +86,23 @@ local function OverlayLeave(self)
     if owner then Actions.leave(owner) end
 end
 
--- The next random Hearthstone variant after a use.
-local function OverlayPostClick(self)
-    local binding = self.owner and self.owner.extra
-    if binding and binding.kind == "hearth" then Sources.PrepareHearths() end
+-- Which bag buttons open the bags depends on the moment of the click.
+local function OverlayPreClick(self)
+    if self:GetAttribute("type1") == "macro" and not Locked() then self:SetAttribute("macrotext", S.OpenBagsMacro()) end
+end
+
+-- The next random Hearthstone variant after a use. On WoW Forever a
+-- right-click on the bags also lists the cheapest items; that list needs the
+-- backpack the click just opened.
+local function OverlayPostClick(self, mouse)
+    local owner = self.owner
+    if not owner then return end
+    if owner.extra then
+        if owner.extra.kind == "hearth" then Sources.PrepareHearths() end
+    elseif mouse == "RightButton" and owner.source == "bags" and NS.Client.isForever and not S.GamepadUI() then
+        local cheapest = S.instances.cheapestItem
+        if cheapest and cheapest.active and not NS.InCombat() then cheapest:OpenCandidates() end
+    end
 end
 
 local function Overlay()
@@ -96,6 +112,7 @@ local function Overlay()
     overlay:SetAttribute("useOnKeyDown", false)
     overlay:SetScript("OnEnter", OverlayEnter)
     overlay:SetScript("OnLeave", OverlayLeave)
+    overlay:SetScript("PreClick", OverlayPreClick)
     overlay:SetScript("PostClick", OverlayPostClick)
     overlay:Hide()
     RegisterStateDriver(overlay, "visibility", "[combat] hide")
@@ -121,13 +138,11 @@ function Actions.Attach(button, force)
     frame:SetAttribute("item1", item)
     frame:SetAttribute("toy1", toy)
     frame:SetAttribute("clickbutton1", target)
-    -- Every mouse button of a Specialization, Currency, Crests or window
-    -- place opens its window, as the place did and Blizzard's buttons do
-    -- (their OnClick ignores the button); the unsuffixed attributes cover
-    -- the others.
-    local any = kind == "click" and target or nil
-    frame:SetAttribute("type", any and kind)
-    frame:SetAttribute("clickbutton", any)
+    -- Every mouse button of a window place opens its window, as Blizzard's
+    -- buttons do (their OnClick ignores the button); the unsuffixed
+    -- attributes cover the others.
+    frame:SetAttribute("type", (target or kind == "macro") and kind or nil)
+    frame:SetAttribute("clickbutton", target)
     frame:SetFrameStrata(button:GetFrameStrata())
     frame:SetFrameLevel(button:GetFrameLevel() + 5)
     frame:ClearAllPoints()
