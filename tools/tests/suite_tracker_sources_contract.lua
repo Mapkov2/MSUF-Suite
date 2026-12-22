@@ -1129,6 +1129,25 @@ do
     tracker:Refresh()
     Fire("QUEST_LOG_UPDATE")
     assert(tracker.boundQuest == 41 and tracker.questItemShortcut.shown)
+    -- The heading counts the entries of a collapsed group, also while its row shows no progress and stays the same.
+    do
+        local watches, watched = C_QuestLog.GetNumQuestWatches, 1
+        C_QuestLog.GetNumQuestWatches = function() return watched end
+        config.collapsedProgress = false
+        Fire("QUEST_LOG_UPDATE")
+        Click(Row("section:quests"))
+        local flat, others = tracker.previousFlat, tracker.count.text - 1
+        assert(not Row("entry:quests:41") and not config.showQuestLogCount)
+        for _, now in ipairs({ 2, 3, 1 }) do
+            watched = now
+            Fire("QUEST_WATCH_LIST_CHANGED")
+            assert(tracker.count.text == tostring(others + now), "the heading counts " .. tracker.count.text .. " entries")
+        end
+        assert(tracker.previousFlat == flat, "an unchanged tracker was laid out again")
+        Click(Row("section:quests"))
+        C_QuestLog.GetNumQuestWatches, config.collapsedProgress = watches, true
+        Fire("QUEST_LOG_UPDATE")
+    end
     config.questItemSize = 48
     tracker:Refresh()
     assert(tracker.questItemShortcut.itemSize == 48)

@@ -773,9 +773,12 @@ Render = function(self, finishMotion)
     local themeChanged = self.retheme or not self.font
     local questSource = c.showQuestLogCount and self.sources.quests
     local logUsage = questSource and questSource.logUsage
+    -- A collapsed heading can stay the same while its group gains or loses entries.
+    local countChanged = c.showQuestLogCount or self.countTotal ~= totalEntries
+    self.countTotal = totalEntries
     if not LayoutChanged(self, c, flat, flatCount, previous, themeChanged, motion) then
         self.flatWork = flat
-        if c.showQuestLogCount then self.count:SetText(logUsage or tostring(totalEntries)) end
+        if countChanged then self.count:SetText(logUsage or tostring(totalEntries)) end
         -- An unwatched quest can make Zone available without changing any All rows.
         if totalEntries == 0 and c.quickViews then UpdateVisibility(self, c, totalEntries) end
         return
