@@ -2,6 +2,8 @@ local root = assert(arg[1], "Suite root required")
 local hooks, walks, reads = 0, 0, 0
 local combat = false
 local gold, gray = { 1, 0.82, 0, 1 }, { 0.5, 0.5, 0.5, 1 }
+local white = { 1, 1, 1, 1 }
+local disabled = { 0.3, 0.33, 0.37, 1 }
 local desired = { 0.2, 0.7, 0.9, 1 }
 local function Noop() end
 InCombatLockdown = function() return combat end
@@ -21,7 +23,8 @@ ButtonGroupBaseMixin = { Event = { Selected = "selected" } }
 
 local NS = { Client = { hasSecrets = false }, Public = function() return true end,
     DB = { enabled = true }, IsCombatLocked = InCombatLockdown,
-    Theme = { GetColor = function() return unpack(desired) end },
+    Theme = { GetColor = function(role) return unpack(role == "disabled" and disabled or desired) end },
+    AdapterKit = { textOwners = {} }, QuestText = { colors = {} },
     Registry = { AddListener = Noop }, BlizzardFontNames = {},
     WindowActionSkin = { HasOwnedStates = Noop, GetExplicitKind = Noop, IsApplied = Noop, DisableOwner = Noop },
 }
@@ -30,13 +33,16 @@ for _, path in ipairs({ "Safety", "BlizzardYellow", "Checkmarks", "NativeMenuRow
 end
 
 local function Label()
-    local label = { color = { unpack(gold) } }
+    local label = { color = { unpack(gold) }, vertex = { unpack(white) } }
     function label:GetObjectType() return "FontString" end
     function label:GetTextColor() return unpack(self.color) end
     function label:SetTextColor(r, g, b, a)
         self.color[1], self.color[2], self.color[3], self.color[4] = r, g, b, a or 1
     end
-    label.SetVertexColor = label.SetTextColor
+    function label:GetVertexColor() return unpack(self.vertex) end
+    function label:SetVertexColor(r, g, b, a)
+        self.vertex[1], self.vertex[2], self.vertex[3], self.vertex[4] = r, g, b, a or 1
+    end
     return label
 end
 
@@ -62,13 +68,19 @@ local function Control(hasSlider)
     return row
 end
 
-local function Matches(label, color)
-    return label.color[1] == color[1] and label.color[2] == color[2]
-        and label.color[3] == color[3] and label.color[4] == color[4]
+local function Same(a, b)
+    return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
 end
+local function Matches(label, color) return Same(label.color, color) end
 
 local music, checkbox, independent = Control(true), Control(false), Control(true)
 local slider = music.SliderWithSteppers
+local function CheckSlider(text, vertex)
+    for _, label in ipairs({ slider.LeftText, slider.RightText }) do
+        assert(Matches(label, text), "unexpected slider text color")
+        assert(Same(label.vertex, vertex), "native slider tint still multiplies the theme or was lost on release")
+    end
+end
 local scroll = {
     RegisterCallback = function(self, _, callback, state) self.init, self.state = callback, state end,
     UnregisterCallback = function(self) self.init, self.state = nil, nil end,
@@ -90,27 +102,30 @@ for _ = 1, 20 do
     music:EvaluateState(true)
     checkbox:EvaluateState(true)
     assert(Matches(music.Text, desired), "dependent slider name returned to Blizzard gold")
-    assert(Matches(slider.LeftText, desired) and Matches(slider.RightText, desired),
-        "dependent slider values returned to Blizzard gold")
+    CheckSlider(desired, white)
     assert(Matches(checkbox.Text, desired), "dependent checkbox name returned to Blizzard gold")
 end
 assert(walks == initialWalks and hooks == 3, "slider updates walked the list or installed more hooks")
-assert(reads - initialReads == 20 * 3, "an enabled-state update visited more than its own regions")
+assert(reads == initialReads, "an enabled-state update enumerated regions instead of using the named labels")
 
 local before = reads
 music:EvaluateState(false)
-assert(Matches(music.Text, gray) and Matches(slider.RightText, gray) and reads == before,
-    "disabled state should stay gray without visiting regions")
+CheckSlider(disabled, white)
+assert(Matches(music.Text, disabled) and Matches(slider.RightText, disabled) and reads == before,
+    "disabled state should use its own theme color without visiting regions")
 desired = { 0.8, 0.4, 0.6, 1 }
 music:EvaluateState(true)
+CheckSlider(desired, white)
 assert(Matches(music.Text, desired) and Matches(slider.RightText, desired), "stale theme color after re-enable")
 slider:SetEnabled(false)
-assert(Matches(music.Text, desired) and Matches(slider.RightText, gray),
+CheckSlider(disabled, white)
+assert(Matches(music.Text, desired) and Matches(slider.RightText, disabled),
     "disabling just the slider should retain the enabled row color")
 
 combat, music.protected, slider.protected = true, true, true
 music:EvaluateState(true)
-assert(Matches(music.Text, gold) and Matches(slider.RightText, gold), "protected control repainted in combat")
+CheckSlider(disabled, gold)
+assert(Matches(music.Text, gold), "protected control repainted in combat")
 combat, music.protected, slider.protected = false, false, false
 independent:EvaluateState(true)
 assert(Matches(independent.Text, gold), "untracked row was recolored")
@@ -125,10 +140,12 @@ assert(Matches(music.Text, desired) and Matches(slider.RightText, desired) and h
     "recycled control lost its tint or was hooked twice")
 NS.DB.enabled = false
 music:EvaluateState(true)
-assert(Matches(music.Text, gold) and Matches(slider.RightText, gold), "disabled skin repainted")
+CheckSlider(desired, gold)
+assert(Matches(music.Text, gold), "disabled skin repainted")
 NS.DB.enabled = true
 music:EvaluateState(true)
 assert(yellow.Restore())
+CheckSlider(gold, gold)
 assert(Matches(music.Text, gold) and Matches(slider.RightText, gold), "global restore lost the native colors")
 -- Blizzard places the scrollbar at the right edge of the category viewport,
 -- with its lower anchor one UI unit to the left of that edge.
