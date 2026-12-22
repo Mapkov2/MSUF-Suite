@@ -178,7 +178,7 @@ function Visibility.Apply(settings)
     CancelHoverTimer()
     local editing = editSession or nativeEditSession
     local mode = editing and "always" or (settings and settings.visibility) or "always"
-    local blocked = not editing and (MenuHiddenByBlizzard() or settings and (settings.loadHideInInstance
+    local blocked = not editing and mode ~= "never" and (MenuHiddenByBlizzard() or settings and (settings.loadHideInInstance
         and InInstance() or settings.loadHideInHousing and InHousing()))
     local driver = mode ~= "never" and not editing and ConditionalDriver(settings, mode) or nil
     if blocked and driver then driver = "hide" end
@@ -196,7 +196,7 @@ function Visibility.Apply(settings)
     elseif not driver then
         bar:Show()
     end
-    showWhenInjured = not not (settings and settings.loadShowWhenInjured)
+    showWhenInjured = mode ~= "never" and not not (settings and settings.loadShowWhenInjured)
     RefreshHealthGate()
     return true
 end

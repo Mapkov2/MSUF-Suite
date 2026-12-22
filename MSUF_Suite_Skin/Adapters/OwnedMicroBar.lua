@@ -576,6 +576,8 @@ local eventsRegistered, addonListening = false, false
 local loadEventsRegistered = {}
 
 local function SyncLoadEvents(settings)
+    -- A bar that is never shown follows no load condition.
+    if settings and settings.visibility == "never" then settings = nil end
     local housing = settings and settings.loadHideInHousing
     local zone = settings and (settings.loadHideInInstance or housing)
     local health = settings and settings.loadShowWhenInjured

@@ -1561,7 +1561,9 @@ do
         return { SetType = function(self, value) self.kind = value end,
             AddPoint = function(self, x, y) self[x] = y end }
     end }
+    local healthReads = 0
     _G.UnitHealthPercent = function(unit, includeAbsorbs, curve)
+        healthReads = healthReads + 1
         assert(unit == "player" and includeAbsorbs == false and curve.kind == 1
             and curve[0] == 1 and curve[1] == 0)
         return healthValue
@@ -1609,6 +1611,23 @@ do
     housingEventFrame.scripts.OnEvent(housingEventFrame, "HOUSE_PLOT_EXITED")
     assert(bar.visibilityDriver == "[mounted] hide; show",
         "housing exit did not restore the Micro Bar rule")
+    -- A bar set to Never reads neither health nor places; showing it again follows them again.
+    local readsBeforeNever = healthReads
+    settings.visibility = "never"
+    namespace.OwnedMicroBar.Apply(root, settings)
+    for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "ZONE_CHANGED_NEW_AREA", "HOUSE_PLOT_ENTERED", "HOUSE_PLOT_EXITED" }) do
+        assert(not housingEventFrame.events[event], "a Micro Bar that is never shown still listens to " .. event)
+    end
+    registeredElement.onSessionChanged(true)
+    assert(bar:IsShown() and healthGate.alpha == 1, "Edit Mode did not show a Micro Bar set to Never")
+    registeredElement.onSessionChanged(false)
+    assert(not bar:IsShown(), "leaving Edit Mode kept a Micro Bar set to Never")
+    assert(healthReads == readsBeforeNever, "a Micro Bar set to Never still read player health")
+    settings.visibility = "always"
+    namespace.OwnedMicroBar.Apply(root, settings)
+    assert(housingEventFrame.unitEvents.UNIT_HEALTH == "player" and housingEventFrame.events.HOUSE_PLOT_ENTERED
+        and healthReads > readsBeforeNever and healthGate.alpha == 0,
+        "a Micro Bar shown again lost its load conditions")
     settings.loadHideMounted, settings.loadHideNoTarget = false, false
     settings.loadShowWhenInjured, settings.loadHideInHousing = false, false
     namespace.OwnedMicroBar.Apply(root, settings)
