@@ -324,8 +324,9 @@ local function PaintMarker(self, entry)
     local marker = entry.row.marker
     local index = self.config.showMarkers and GetRaidTargetIndex(entry.unit)
     local public = Public(index)
-    -- Restricted raid indices lack the Quantity tag required by 12.2 sprite cells.
-    if (public and not index) or (not public and NS.Client.requiresQuantityTag) then
+    local caps = NS.Client.SecretCaps
+    if (public and not index) or (not public and NS.Client.requiresQuantityTag
+        and not (caps and NS.Client.HasSecretCaps(index, caps.Index))) then
         marker:Hide()
         return
     end
