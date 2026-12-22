@@ -62,6 +62,14 @@ P.Gates[ID] = function(rule)
     if rule.key == "combineReagentBag" and not OpensBags() then
         return false, Tr("Not available while the Gamepad UI is on.")
     end
+    if rule.key == "markReagentBagOrigin" and not ReagentPositionBlocker() then
+        if not OpensBags() then return false, Tr("Not available while the Gamepad UI is on.") end
+        if P.Get(ID, "inventoryView") == P.Suite.BagsView.BLIZZARD_GRID then
+            return false, Choose("All items", "Default inventory view"), "inventoryView", "choice"
+        end
+        return false, Tr("Turn on \"%s\" to change this."):format(Tr(P.catalog[ID].rules.combineReagentBag.label)),
+            "combineReagentBag", false
+    end
     if rule.section == "reagentWindow" then
         local blocker = ReagentPositionBlocker()
         if blocker == "combineReagentBag" then

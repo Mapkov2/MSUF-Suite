@@ -284,7 +284,6 @@ local customBorder = { key = "backpackBorderStyle", values = { [NS.BagsBorderSty
 rules.backpackBorderColor.requiresChoice = customBorder
 rules.backpackBorderOpacity.requiresChoice = customBorder
 rules.markReagentBagOrigin.hidden = NS.Client.isForever
-rules.markReagentBagOrigin.enableKey = "combineReagentBag"
 rules.recentNewTypesOnly.enableKey = "showRecent"
 rules.showRecentGains.enableKey = "showRecent"
 rules.combineReagentBag.requiresChoice = { key = "inventoryView", values = {

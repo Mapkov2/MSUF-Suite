@@ -215,6 +215,32 @@ else
     Check(mod.adapter.Blocker(ui, reagentPart) == "combineReagentBag", "the reagent window part is not blocked by the merge setting")
     local _, mergeHome = homes.Place(Registry.Part("items"), "combineReagentBag")
     Check(mergeHome == homes.HomeOf(reagentPart), "the merge setting is not in the reagent window's home")
+    local markRule = P.catalog.bags.rules.markReagentBagOrigin
+    if client == "retail" then
+        for _, v in ipairs({ Suite.BagsView.ALL, Suite.BagsView.BY_BAG, Suite.BagsView.CATEGORIES,
+            Suite.BagsView.BLIZZARD_GRID, Suite.BagsView.SINGLE, Suite.BagsView.REAGENT_SECTION }) do
+            for _, combine in ipairs({ false, true }) do
+                bags.inventoryView, bags.combineReagentBag = v, combine
+                local want = v ~= Suite.BagsView.BLIZZARD_GRID and (Suite.BagsViewsWithReagents[v] == true or combine)
+                local ok, _, needKey = P.RuleEnabled("bags", markRule, nil, true)
+                Check(ok == want, ("markReagentBagOrigin view=%d combine=%s: got %s, want %s"):format(
+                    v, tostring(combine), tostring(ok), tostring(want)))
+                if not want then
+                    local wantKey = v == Suite.BagsView.BLIZZARD_GRID and "inventoryView" or "combineReagentBag"
+                    Check(needKey == wantKey, ("markReagentBagOrigin blocker view=%d combine=%s: got %s, want %s"):format(
+                        v, tostring(combine), tostring(needKey), wantKey))
+                end
+            end
+        end
+        bags.inventoryView, bags.combineReagentBag = Suite.BagsView.SINGLE, false
+        local gamepad = P.S.GamepadUI
+        P.S.GamepadUI = function() return true end
+        Check(P.RuleEnabled("bags", markRule, nil, true) == false,
+            "markReagentBagOrigin stayed enabled under the Gamepad UI")
+        P.S.GamepadUI = gamepad
+    else
+        Check(markRule.hidden == true, "markReagentBagOrigin is not hidden on Forever")
+    end
     bags.inventoryView, bags.combineReagentBag = view, merged
 
     ------------------------------------------------------------------ (e) actions
