@@ -171,10 +171,17 @@ end
 local function ObservePanel(panel, unit)
     local list = callbacks.Unit
     if not list then return end
-    if not panelView or panelView.panel ~= panel then panelView = CreatePanelView(panel) end
+    local first
+    for i = 1, #list do
+        if list[i].module.active then first = i break end
+    end
+    if not panelView or panelView.panel ~= panel then
+        if not first then return end
+        panelView = CreatePanelView(panel)
+    end
     local view = panelView
     if not view then return end
-    if not ClearPanel(view) then
+    if not ClearPanel(view) or not first then
         view:Hide()
         return
     end
@@ -185,7 +192,7 @@ local function ObservePanel(panel, unit)
     color[1], color[2], color[3], color[4] = NS.AppearancePrimitives.Safety.ReadColor(panel.name, "GetTextColor")
     view.data = PanelData(panel, unit)
     view:Show()
-    for i = 1, #list do
+    for i = first, #list do
         local entry = list[i]
         if entry.module.active then S.Dispatch(entry.callback, view, view.data) end
     end

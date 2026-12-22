@@ -141,7 +141,8 @@ ids:Enable()
 -- A detail whose value the client keeps secret, the way Tooltip details paints a unit's target.
 local secretTarget = Strict.New("string")
 local Text = P.TooltipDetailText
-S.TooltipLines.Add({ active = true }, "Unit", function(tip, data)
+local detail = { active = true }
+S.TooltipLines.Add(detail, "Unit", function(tip, data)
     Text.Clear(tip)
     if S.TooltipLines.UnitName(data) == "party1" then Text.Line(tip, "Target", secretTarget) end
 end)
@@ -220,4 +221,14 @@ Hover("party1")
 rows = Rows()
 Check(#rows == 1 and rows[1].left.text == "Target", "an off module still wrote to the MSUF panel")
 
+local before, reads, guid = vitals, 0, UnitGUID
+UnitGUID = function(unit) reads = reads + 1 return guid(unit) end
+detail.active, ids.active, modules.tooltipClassColors.active = false, false, false
+Hover("target")
+Check(reads == 0 and not view.shown and #Rows() == 0 and panel.height == 90, "idle panel still collected unit data")
+Check(vitals == before + 1, "disabling the line helpers also stopped vitals")
+detail.active = true
+Hover("party1")
+Check(reads == 1 and #Rows() == 1 and view.shown, "the once-registered detail helper missed its next hover")
+UnitGUID = guid
 print("Suite tooltip unit panel: " .. checks .. " checks passed")
