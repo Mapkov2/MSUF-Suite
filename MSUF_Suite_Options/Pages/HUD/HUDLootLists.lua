@@ -255,6 +255,7 @@ end
 
 -- Icon, name in the item's quality color ("Loading item…" until the client has it) and the ID.
 local function PaintLine(state, line, entry, usable)
+    local rebound = not line.entry or line.entry.id ~= entry.id
     line.entry = entry
     local name, icon = P.ReminderEditor.Identity({ kind = "item", id = entry.id })
     line.icon:SetTexture(icon)
@@ -271,7 +272,8 @@ local function PaintLine(state, line, entry, usable)
     line.remove:SetEnabled(usable)
     if line.amount then
         line.amount:EnableMouse(usable)
-        if not line.amount:HasFocus() then line.amount:SetText(tostring(entry.amount)) end
+        -- A repaint keeps the amount being typed, but never carries it to another item.
+        if rebound or not line.amount:HasFocus() then line.amount:SetText(tostring(entry.amount)) end
     end
 end
 

@@ -179,6 +179,22 @@ do
     assert(#remaining == 99 and remaining[1].amount == 10, "removal changed another goal")
 end
 
+-- Shift+click on Remove leaves the focus in an amount field: its number never lands on the item that moves up.
+for focused = 1, 2 do
+    assert(S.Set(ID, "itemGoals", "4304:10,19019:20,6948:30"))
+    Refresh()
+    local box, hasFocus = goalList.lines[focused].amount, true
+    box.HasFocus = function() return hasFocus end
+    box:SetText("77")
+    Refresh()
+    assert(box:GetText() == "77", "a repaint of the same item dropped the amount being typed")
+    before = writes
+    goalList.lines[1].remove.scripts.OnClick(goalList.lines[1].remove)
+    hasFocus = false
+    box.scripts.OnEditFocusLost(box)
+    assert(P.Get(ID, "itemGoals") == "19019:20,6948:30" and writes == before + 1,
+        ("removing the first goal with line %d focused stored %s"):format(focused, P.Get(ID, "itemGoals")))
+end
 mod.allSettings.Current, mod.allSettings.Layout = current, layout
 assert(S.Set(ID, "itemIDs", "") and S.Set(ID, "itemGoals", "") and S.Set(ID, "enabled", false))
 print("HUD loot notice item lists: model, rows, validation, drop, late names, undo steps and search identity passed")
