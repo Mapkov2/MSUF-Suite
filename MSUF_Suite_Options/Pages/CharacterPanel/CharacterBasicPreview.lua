@@ -97,7 +97,7 @@ local function SkinState(override)
         return default
     end
     return {
-        enabled = override and override.enabled ~= nil and override.enabled or P.Get("characterPanel", "enabled") ~= false,
+        enabled = Pick("enabled", nil, P.Get("characterPanel", "enabled") ~= false),
         view = Pick("view", d, "modern"),
         detailsEnabled = Pick("detailsEnabled", { detailsEnabled = d.enabled }, true),
         inlineGear = Pick("inlineGear", d, true),

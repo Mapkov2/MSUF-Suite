@@ -547,6 +547,16 @@ local function TestPresetsAndBasicPreview(isForever)
     cardHost:SetSize(250, 136)
     spec.paint(nil, cardHost, spec.values("basicEnhanced"))
     assert(cardHost.characterBasicMini and cardHost.characterBasicMini:IsShown(), "Basic preset mini card did not paint")
+    -- While the module is enabled, the Blizzard card's explicit enabled=false paints Blizzard's own palette.
+    suiteCfg.enabled = true
+    spec.paint(nil, cardHost, spec.values("blizzard"))
+    local mini = cardHost.characterBasicMini
+    assert(mini and mini:IsShown() and mini.bg.color[1] > 0.05 and not mini.slots[1].ilvl:IsShown(),
+        "Blizzard preset card painted the skinned window while Character Panel was enabled")
+    suiteCfg.enabled = false
+    spec.paint(nil, cardHost, spec.values("basicEnhanced"))
+    assert(math.abs(mini.bg.color[1] - 0.02) < 0.001,
+        "Basic Enhanced card lost its explicit enabled=true while Character Panel was disabled")
     spec.paint(nil, cardHost, spec.values("suite"))
     assert(cardHost.characterSuiteMini and cardHost.characterSuiteMini:IsShown(), "Suite preset mini card did not paint")
 end
