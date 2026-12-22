@@ -659,6 +659,27 @@ do
     open.actions[5].run(lists, open.rows()[1])
     confirm()
     Check(1, 3, "a removal")
+    -- The place activated there is the destination: a plan leads to it, and an older turn-in route ends.
+    local function Activate() open.actions[4].run(lists, open.rows()[1], { SetStatus = function() end }) end
+    local function Planned()
+        assert(navigation.PlanRoute(), "the test's route provider refused a plan")
+        return navigation.travel.steps[1].x
+    end
+    config.pathfinding = 2
+    navigation.Select({ map = 84, x = .2, y = .3 }, "manual")
+    C_Map.CanSetUserWaypointOnMap = function() return false end
+    Activate()
+    C_Map.CanSetUserWaypointOnMap = canPlace
+    assert(Planned() == .2, "a refused activation replaced the destination")
+    Activate()
+    assert(world.x == .51 and Planned() == .51, "a planned route ignored the activated waypoint")
+    local complete, focus = C_QuestLog.IsComplete, C_SuperTrack.SetSuperTrackedQuestID
+    C_QuestLog.IsComplete = function() return true end
+    C_SuperTrack.SetSuperTrackedQuestID = function() end
+    assert(navigation.RouteQuests({ 11, 13 }, 2) and not navigation.quests.pinned)
+    Activate()
+    assert(not navigation.quests, "an older turn-in route could take tracking back from the activated waypoint")
+    C_QuestLog.IsComplete, C_SuperTrack.SetSuperTrackedQuestID = complete, focus
     Suite.ToolListWindow, Suite.WaypointPoints = tools, stored
 end
 -- The sleeping bag follows quest progress rather than arrival or mere turn-in.
