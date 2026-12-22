@@ -481,10 +481,7 @@ function Matrix.Draw(window, query)
 end
 
 function Matrix.Clear(window)
-    Matrix.HideTooltip()
     local view = window.matrix
-    if not view then return end
-    view.scroller:Stop()
     view.model, view.columns, view.rows, view.matched, view.query = nil, nil, nil, nil, nil
     for _, header in ipairs(view.headers) do header.character = nil end
     for row, cells in ipairs(view.cells) do
