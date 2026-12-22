@@ -83,7 +83,7 @@ local function Fixture()
     _G.C_DateAndTime = { GetWeeklyResetStartTime = function() return state.reset end }
     _G.Enum = { WeeklyRewardChestThresholdType = { Raid = 1, Activities = 2, World = 3 } }
     _G.DifficultyUtil = { ID = { PrimaryRaidLFR = 17, PrimaryRaidNormal = 14,
-        PrimaryRaidHeroic = 15, PrimaryRaidMythic = 16 } }
+        PrimaryRaidHeroic = 15, PrimaryRaidMythic = 16, DungeonHeroic = 2, DungeonMythic = 23 } }
     _G.C_WeeklyRewards = { GetActivities = function() return state.activities or { { type = 2, index = 1, progress = 2, threshold = 4 } } end,
         HasAvailableRewards = function() return state.reward or false end }
     _G.C_LFGList = { GetOwnedKeystoneActivityAndGroupAndLevel = function() return 1, 1, 10 end,

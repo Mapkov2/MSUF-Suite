@@ -186,7 +186,10 @@ function Matrix.SlotLabel(row)
     local kinds = Enum.WeeklyRewardChestThresholdType
     if row.kind == kinds.Raid then return RaidLabel(row.level) end
     if row.kind == kinds.World then return "T" .. row.level end
-    if row.kind == kinds.Activities then return row.level > 0 and "+" .. row.level or "H" end
+    if row.kind == kinds.Activities then
+        if row.level > 0 then return "+" .. row.level end
+        return row.difficulty == DifficultyUtil.ID.DungeonMythic and "M0" or "H"
+    end
     return tostring(row.level)
 end
 

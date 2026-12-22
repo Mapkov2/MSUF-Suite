@@ -19,6 +19,18 @@ function Weekly.Freshness(entry, reset)
     if entry.reset < reset then return "past", entry.reset == reset - WEEK end
 end
 
+-- An unlocked Heroic and Mythic dungeon slot both report level 0; only the
+-- difficulty of the tier tells them apart. A tier without a known difficulty
+-- keeps no level.
+local function SlotReward(a)
+    local level = S.Finite(a.level) and a.level or nil
+    if level ~= 0 or a.type ~= Enum.WeeklyRewardChestThresholdType.Activities or a.progress < a.threshold then return level end
+    local ids = DifficultyUtil.ID
+    local difficulty = S.Finite(a.activityTierID) and C_WeeklyRewards.GetDifficultyIDForActivityTier(a.activityTierID)
+    if not S.Finite(difficulty) or difficulty ~= ids.DungeonHeroic and difficulty ~= ids.DungeonMythic then return nil end
+    return level, difficulty
+end
+
 local function Vault()
     if NS.Client.isForever then return nil end
     local activities = C_WeeklyRewards.GetActivities()
@@ -28,8 +40,9 @@ local function Vault()
         local a = activities[i]
         if S.Public(a) and type(a) == "table" and S.Finite(a.type) and S.Finite(a.index)
             and S.Finite(a.progress) and S.Finite(a.threshold) then
+            local level, difficulty = SlotReward(a)
             rows[#rows + 1] = { kind = a.type, index = a.index, progress = a.progress, threshold = a.threshold,
-                level = S.Finite(a.level) and a.level or nil }
+                level = level, difficulty = difficulty }
         end
     end
     local ready = C_WeeklyRewards.HasAvailableRewards()

@@ -120,6 +120,28 @@ if not NS.Client.isForever then
     Reward(4, false, 1, S.Text("Ready"), 1, "a slot unlocked last week waits")
     Reward(3, false, 1, Matrix.Value(lock, two, st.time), 0, "a week without a slot or reward leaves nothing")
     Reward(0, true, 2, "?", 0, "a reward two resets old is unknown")
+    -- Captured slots: level 0 is Heroic or Mythic, told apart by the tier. Only
+    -- an unlocked level 0 asks the client.
+    local tiers, asked = { [410] = 2, [411] = 23 }, 0
+    C_WeeklyRewards.GetDifficultyIDForActivityTier = function(tier) asked = asked + 1 return tiers[tier] end
+    local function Slot(level, tier, progress)
+        st.activities = { { type = 2, index = 1, progress = progress or 1, threshold = 1, level = level, activityTierID = tier } }
+        Check(Plan.Weekly.Capture(), "vault captured")
+        local rows = Plan.Weekly.Rows(false)
+        Matrix.Build(rows, st.time)
+        return (Matrix.Value(grouped, rows[1], st.time))
+    end
+    local neutral = Matrix.SlotLabel({ kind = 2 })
+    Equal(Slot(0, 410), "H", "a Heroic dungeon slot reads as Heroic")
+    Equal(Slot(0, 411), "M0", "a Mythic dungeon slot without a keystone is not named Heroic")
+    Equal(Slot(0, 412), neutral, "a tier the client does not know names no difficulty")
+    Equal(asked, 3, "each unlocked level 0 slot asks once")
+    Equal(Slot(0, nil), neutral, "a level 0 slot without a tier names no difficulty")
+    Equal(Slot(5, 411), "+5", "a keystone slot reads as its level")
+    Equal(Slot(0, 411, 0), S.Text("%d / %d"):format(0, 1), "a locked slot shows its progress")
+    Equal(asked, 3, "keystone and locked slots need no tier lookup")
+    Equal(Matrix.SlotLabel({ kind = 2, level = 0 }), "H", "a slot saved before tiers were read keeps its label")
+    st.activities = nil
     Equal(Matrix.Value(Row("runs"), stale, st.time), "0", "offline since the reset means no runs this week")
     Equal(Matrix.Value(Row("runs"), unknown, st.time), "?", "missing run history stays unknown")
     Check(Row("dungeon") == nil, "no dungeon rows without season records")
