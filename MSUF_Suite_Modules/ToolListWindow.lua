@@ -77,6 +77,12 @@ local function Valid(window)
         and window.owner.active ~= false and (not window.spec.valid or window.spec.valid(window.owner))
 end
 
+-- Under a hidden UI (Alt+Z, a movie) Hide runs no OnHide, so the close finishes here.
+local function Shut(panel)
+    panel:Hide()
+    if panel.owner and not panel:IsShown() then panel:GetScript("OnHide")(panel) end
+end
+
 -- Only a row the search leaves in the list counts: details and actions never act on a hidden one.
 local function Selected(window)
     if not Valid(window) then return nil end
@@ -147,9 +153,10 @@ end
 local function Refresh(window)
     if not window:IsShown() then return end
     if not Valid(window) then
-        window:Hide()
+        Shut(window)
         return
     end
+    if not window:IsVisible() then window.refreshPending = true return end -- drawn when the UI returns
     local input = S.PublicText(window.search:GetText()) or ""
     local query = input:lower()
     window.items = window.spec.rows(window.owner, query, input) or {}
@@ -183,16 +190,17 @@ local function Refresh(window)
 end
 
 local function Closed(window)
+    window.search:ClearFocus()
+    if window:IsShown() then return end -- only the UI around it was hidden
     local owner, spec = window.owner, window.spec
     if spec and spec.gamepad then
         window:EnableGamePadButton(false)
         window:SetScript("OnGamePadButtonDown", nil)
     end
-    window.owner, window.spec, window.profile, window.selected = nil, nil, nil, nil
+    window.owner, window.spec, window.profile, window.selected, window.refreshPending = nil, nil, nil, nil, nil
     window.items, window.filtered = {}, {}
     window.details:SetText("")
     window.status:SetText("")
-    window.search:ClearFocus()
     if spec and spec.onHide then spec.onHide(owner) end
 end
 
@@ -360,8 +368,11 @@ local function Create()
     window.SetStatus = function(self, text) self.status:SetText(text or "") end
     CreateRows(window)
     CreateNavigation(window)
+    window:SetScript("OnShow", function()
+        if window.refreshPending then window.refreshPending = nil Refresh(window) end
+    end)
     window:SetScript("OnHide", Closed)
-    window:SetScript("OnEvent", function() window:Hide() end)
+    window:SetScript("OnEvent", Shut)
     window:RegisterEvent("PLAYER_REGEN_DISABLED")
     window:Hide()
     return window
@@ -396,7 +407,7 @@ end
 function Tools.Open(owner, spec, query)
     if NS.InCombat() or owner.active == false then return end
     if not current then current = Create() end
-    if current:IsShown() then current:Hide() end
+    if current:IsShown() then Shut(current) end
     current.owner, current.spec, current.profile = owner, spec, NS.DB
     current.selected, current.offset = nil, 0
     SetCompact(current, spec.activate ~= nil)
@@ -425,8 +436,8 @@ function Tools.Refresh(owner)
 end
 
 function Tools.Close(owner)
-    if current and current.owner == owner then current:Hide() end
-    if editor and editor.owner == owner then editor:Hide() end
+    if current and current.owner == owner then Shut(current) end
+    if editor and editor.owner == owner then Shut(editor) end
 end
 
 function Tools.IsEditing(owner)
@@ -499,11 +510,12 @@ local function CreateEditor()
     panel.cancel = Button(panel, "Cancel", 110, function() panel:Hide() end)
     panel.cancel:SetPoint("BOTTOMRIGHT", -16, 12)
     panel:SetScript("OnHide", function()
-        panel.owner, panel.spec, panel.profile = nil, nil, nil
         panel.input:ClearFocus()
+        if panel:IsShown() then return end -- only the UI around it was hidden
+        panel.owner, panel.spec, panel.profile = nil, nil, nil
         panel.input:SetText("")
     end)
-    panel:SetScript("OnEvent", function() panel:Hide() end)
+    panel:SetScript("OnEvent", Shut)
     panel:RegisterEvent("PLAYER_REGEN_DISABLED")
     return panel
 end

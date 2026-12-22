@@ -8,6 +8,7 @@ local methods = getmetatable(sample).__index
 local function Noop() end
 for _, name in ipairs({"ClearAllPoints", "SetMovable", "SetClampedToScreen", "EnableMouse", "RegisterForDrag",
     "StartMoving", "StopMovingOrSizing"}) do methods[name] = Noop end
+function methods:GetScript(event) return self.scripts[event] end
 local checks, loads, paints, selected, watched = 0, 0, 0, {}, nil
 local function Check(ok, message) assert(ok, message); checks = checks + 1 end
 local colors = { text={.9,.9,.9,1}, danger={1,.4,.4,1} }
@@ -83,6 +84,70 @@ Check(editor.input.themeColor==colors.text,"typed editor text ignores palette ch
 Check(#E.frames==count,"appearance refresh rebuilt widgets")
 editor.cancel:Click()
 Check(not editor:IsShown() and saves==1,"Cancel saved or left editor visible")
+-- Alt+Z or a movie hides UIParent: OnHide runs on both windows while their own shown flags stay set.
+local Tools, other, closed, saved = S.ToolListWindow, {active=true}, 0, nil
+UIParent=S.CreateFrame("Frame")
+window.parent, editor.parent = UIParent, UIParent
+spec.onHide=function(old) Check(old==owner,"the cleanup went to another owner"); closed=closed+1 end
+local function OpenAndHideUI()
+    UIParent:Show()
+    Tools.Open(owner,spec)
+    Tools.Edit(owner,{title="Mail subject",text="Raid",onSave=function(_,text) saved=text end})
+    editor.input:SetText("Draft")
+    closed=0
+    UIParent:Hide()
+    window.scripts.OnHide(window)
+    editor.scripts.OnHide(editor)
+end
+OpenAndHideUI()
+local drawn=calls
+rows[1].label="Changed"
+for _=1,5 do Tools.Refresh(owner) end
+Check(Tools.IsOpen(owner) and closed==0,"a hidden UI closed the tool window")
+Check(calls==drawn,"a window nobody sees read its rows")
+UIParent:Show()
+window.scripts.OnShow(window)
+Check(calls==drawn+1 and window.buttons[1].text:GetText()=="Changed","the window came back with old rows")
+window.scripts.OnShow(window)
+Check(calls==drawn+1,"an unchanged window read its rows again")
+Check(Tools.IsEditing(owner) and editor.input:GetText()=="Draft","a hidden UI threw the typed text away")
+window.buttons[1]:Click()
+editor.save:Click()
+Check(window:Selected().key==1 and saved=="Draft","the windows are dead after a hidden UI")
+local function ClosedOnce(what)
+    Check(closed==1 and not window:IsShown() and window.owner==nil,what.." under a hidden UI left the tool window open")
+end
+OpenAndHideUI()
+Tools.Refresh(owner)
+Tools.Close(owner)
+ClosedOnce("Close")
+Check(not window.refreshPending,"a closed window kept a refresh for the next tool")
+Check(not editor:IsShown() and editor.owner==nil and editor.input:GetText()=="","Close under a hidden UI left the editor open")
+OpenAndHideUI()
+E.combat=true
+window.scripts.OnEvent(window,"PLAYER_REGEN_DISABLED")
+editor.scripts.OnEvent(editor,"PLAYER_REGEN_DISABLED")
+E.combat=false
+ClosedOnce("combat")
+Check(not editor:IsShown() and editor.owner==nil,"combat under a hidden UI left the editor open")
+OpenAndHideUI()
+Tools.Open(other,{title="Other",rows=function() return rows end})
+Check(closed==1 and Tools.IsOpen(other),"another tool under a hidden UI did not end the first one once")
+OpenAndHideUI()
+NS.DB={}
+Tools.Refresh(owner)
+ClosedOnce("a profile switch")
+UIParent:Show()
+Tools.Open(owner,spec)
+local focus
+function window.search:SetFocus() focus=true end
+function window.search:ClearFocus() focus=false end
+spec.onHide=function() Tools.Open(other,{title="Other",activate=Noop,rows=function() return rows end}) end
+Tools.Close(owner)
+Check(Tools.IsOpen(other),"closing one tool cleared the one its cleanup opened")
+Check(focus,"closing one tool took the focus of the one its cleanup opened")
+spec.onHide=nil
+Tools.Open(owner,spec)
 NS.DB={}
 S.ToolListWindow.Refresh(owner)
 Check(not window:IsShown(),"profile switch left stale window open")

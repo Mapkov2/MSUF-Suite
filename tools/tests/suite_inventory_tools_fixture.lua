@@ -54,11 +54,16 @@ function F.New(root, forever)
     end
     function methods:RegisterEvent(event) self.events[event] = true end
     function methods:SetEnabled(value) self.enabled = value end
-    function methods:Show() self.shown = true end
+    function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+    function methods:Show()
+        local visible = self:IsVisible()
+        self.shown = true
+        if not visible and self:IsVisible() and self.scripts.OnShow then self.scripts.OnShow(self) end
+    end
     function methods:Hide()
-        local shown = self.shown
+        local visible = self:IsVisible()
         self.shown = false
-        if shown and self.scripts.OnHide then self.scripts.OnHide(self) end
+        if visible and self.scripts.OnHide then self.scripts.OnHide(self) end
     end
     function methods:SetShown(value) if value then self:Show() else self:Hide() end end
     function methods:IsShown() return self.shown end
@@ -67,7 +72,9 @@ function F.New(root, forever)
         if self.enabled ~= false then self.scripts.OnClick(self, button or "LeftButton") end
         E.hardware = false
     end
-    S.CreateFrame, S.CreateTexture, S.CreateFontString = Frame, Frame, Frame
+    S.CreateFrame = Frame
+    S.CreateTexture = function(parent) return Frame("Texture", nil, parent) end
+    S.CreateFontString = function(parent) return Frame("FontString", nil, parent) end
     S.QoLLabel = function(parent, text) local f = Frame("FontString", nil, parent); f:SetText(text); return f end
     S.QoLWindow = function(w, h)
         local f = Frame("Frame"); f:SetSize(w, h)
