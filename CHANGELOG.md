@@ -1,5 +1,31 @@
 # MSUF Suite Changelog
 
+## 0.94 Beta - 2026-12-22
+
+Changes since 0.93 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Cooldown Manager on Retail
+
+- Let several buffs take turns in one slot with Share this place. Each buff keeps its own sound alerts.
+- Choose a potion rank or use the best one in your bags. Hide items that are out of stock and abilities with no charges ready.
+- Preview a spell or aura as you edit its settings, replay effects and check what the assisted icon will look like.
+- Set a border texture for all bars or override it on one bar. Glow effects now follow the edges of wide and tall icons more closely.
+- Choose whether a bar hides completely or fades to a target opacity. Adjust growth direction and fade duration in the editor.
+- Keep bar actions available in narrow windows. Undoing a bar deletion restores its links to other bars.
+
+### Setup and appearance
+
+- Choose modules and presets during quick setup with Core 8.0.0 Beta 5.
+- Customize Loss of Control alerts and preview them in Core 8 Edit Mode. Choose border textures for player auras.
+- Pick which corner of a tooltip follows the cursor. Item cards keep their position as their contents change.
+
+### Editing and fixes
+
+- Compare cooldown text sizes before copying them between action bars. Return to the last section you edited on each bar.
+- Reset prompts show the affected settings and close when you change your selection.
+- Find whisper tabs in the chat dock overflow menu. Improved search results for translated spell settings.
+- Reduced repeated work in the damage meter and action bars. Added safeguards for nameplate casts, cursor effects and native window controls.
+
 ## 0.93 Beta - 2026-12-21
 
 Changes since 0.92 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
