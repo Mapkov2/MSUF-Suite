@@ -620,6 +620,8 @@ local calls,rangeEnabled,ranges={cooldown=0,duration=0,charges=0,loc=0,usable=0,
 calls.chargesBySlot={}
 -- C_Spell.GetOverrideSpell answers the spell itself without an override.
 local spellOverrides={}
+-- SPELL_RANGE_CHECK_UPDATE comes only for the spells enabled here.
+local spellRanges={}
 C_Spell={
     GetOverrideSpell=function(id) assert(not IsSecret(id),"secret spell ID reached GetOverrideSpell");return spellOverrides[id] or id end,
     GetSpellTexture=function(id) return id+400 end,
@@ -631,6 +633,7 @@ C_Spell={
     GetSpellChargeDuration=function() end,
     IsSpellUsable=function() return true,false end,
     IsSpellInRange=function() return true end,
+    EnableSpellRangeCheck=function(id,on) spellRanges[id]=on or nil end,
     IsCurrentSpell=function() return false end,
     IsAutoRepeatSpell=function() return false end,
 }
@@ -987,7 +990,7 @@ MSUF_PixelLayoutRegion=function(frame) return frame end
 Suite.Shape={Applying=function() end,Pass=function() end}
 -- HostBridge: the bars ask it for MSUF's icon skin (none here: no MSUF_HostAPI).
 for _,file in ipairs({"Platform","HUDVisibility","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
-    "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","MinimizedWindows","HostBridge","HostBridgeRuntime","HostBridgeMenu","GlowBorder"}) do
+    "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","MinimizedWindows","HostBridge","HostBridgeRuntime","HostBridgeMenu","GlowBorder","SpellRange"}) do
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
 assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
@@ -4320,6 +4323,52 @@ do
     assert(AB.Virtual.SetSnapshotSpell(2, 4005, false))
     GetMacroInfo, GetMacroIndexByName, GetMacroSpell, PickupMacro = nil, nil, nil, nil
     GetCursorInfo, ClearCursor = oldCursor, oldClear
+end
+-- Bar 10 has no slots, so its range colors need the client's per-spell check for what each button shows now.
+do
+    local spell, macro, twin, set = Button(10, 2), Button(10, 3), Button(10, 4), AB.Virtual.SetSnapshotSpell
+    local inRange, outside = C_Spell.IsSpellInRange, {}
+    C_Spell.IsSpellInRange = function(id) return not outside[id] end
+    GetMacroInfo, GetMacroIndexByName = function() return "Burst", 4321 end, function() return 1 end
+    GetMacroSpell = function() return 4007 end
+    local function Walk(id, out)
+        outside[id] = out
+        if spellRanges[id] then Event("SPELL_RANGE_CHECK_UPDATE", id, not out, true) end
+    end
+    local function Red(rec) return rec.outOfRange == true and rec.button.icon.vertex[2] == AB.style.rg end
+    assert(set(2, false, 4006) and set(4, false, 4006) and AB.Virtual.SetFlyout(macro, "Burst"))
+    RunTimers()
+    assert(not Red(spell) and not Red(macro) and AB.style.rg ~= 1)
+    Walk(4006, true)
+    Walk(4007, true)
+    assert(Red(spell) and Red(twin) and Red(macro), "bar 10 missed its target leaving the range of a spell or a macro")
+    Walk(4006, nil)
+    assert(not Red(spell) and Red(macro), "bar 10 kept the range color of a target back in range")
+    assert(set(4, 4006, false))
+    RunTimers()
+    assert(spellRanges[4006], "clearing one of two buttons ended the other one's range check")
+    spellOverrides[4006] = 4008
+    Event("SPELL_UPDATE_ICON")
+    RunTimers()
+    assert(spellRanges[4008] and not spellRanges[4006], "the range check did not follow the spell's override")
+    AB.StopDispatcher()
+    assert(not next(spellRanges), "stopped bars kept a range check")
+    AB.StartDispatcher()
+    RunTimers()
+    assert(spellRanges[4008] and spellRanges[4007])
+    assert(S.Set("actionbars", "rangeColoring", false))
+    RunTimers()
+    assert(not next(spellRanges), "disabled range coloring kept a spell's range check")
+    assert(S.Set("actionbars", "rangeColoring", true))
+    RunTimers()
+    Bar(10).header:Hide()
+    assert(not next(spellRanges), "a hidden bar 10 kept its range checks")
+    Bar(10).header:Show()
+    assert(set(2, 4006, false) and AB.Virtual.SetFlyout(macro, nil))
+    RunTimers()
+    assert(not next(spellRanges), "an emptied button kept its range check")
+    spellOverrides[4006], C_Spell.IsSpellInRange = nil, inRange
+    GetMacroInfo, GetMacroIndexByName, GetMacroSpell = nil, nil, nil
 end
 bindings.ACTIONBUTTON3={"3"}
 assert(S.ActionBarsBindingForSpell(2075)=="3","form pages take bar 1's keys")

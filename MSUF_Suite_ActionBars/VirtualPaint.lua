@@ -247,13 +247,23 @@ local function TextureAndText(rec, spell)
     end
 end
 
+-- The client reports range changes only for requested spells. Each button requests the one it shows.
+function Virtual.WatchRange(rec, spell)
+    local previous = rec.rangeSpell
+    rec.rangeSpell, rec.outOfRange = spell, nil
+    if previous then S.SetNativeSpellRange(rec.name, previous, false) end
+    if spell then S.SetNativeSpellRange(rec.name, spell, true) end
+end
+
 local function Usability(rec, spell)
     local action = rec.virtualAction
     if not action then return false end
     if spell == nil then spell = VisualSpell(action) end
+    local ranged = M.config.rangeColoring and spell or nil
+    if rec.rangeSpell ~= ranged then Virtual.WatchRange(rec, ranged) end
     if spell then
-        local inRange = M.config.rangeColoring and C_Spell.IsSpellInRange(spell, "target")
-        rec.outOfRange = Public(inRange) and inRange == false and M.config.rangeColoring or nil
+        local inRange = ranged and C_Spell.IsSpellInRange(spell, "target")
+        rec.outOfRange = Public(inRange) and inRange == false or nil
         return C_Spell.IsSpellUsable(spell)
     end
     rec.outOfRange = nil
@@ -375,13 +385,11 @@ end
 
 local function RangeChanged(_, _, spell, inRange, checksRange)
     if not Number(spell) or not Public(inRange) or not Public(checksRange) then return end
-    local painter = AB.Painter
-    local buttons = painter.spellButtons[spell]
-    if not buttons then return end
+    local painter, buttons = AB.Painter, AB.bars[BAR].buttons
     local out = checksRange and not inRange or nil
     for i = 1, #buttons do
         local rec = buttons[i]
-        if rec.virtual and rec.filled and painter.Visible(rec.bar) and rec.outOfRange ~= out then
+        if rec.rangeSpell == spell and rec.outOfRange ~= out and painter.Visible(rec.bar) then
             rec.outOfRange = out
             painter.Tint(rec)
         end

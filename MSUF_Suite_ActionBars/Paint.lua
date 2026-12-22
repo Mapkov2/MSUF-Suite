@@ -86,7 +86,7 @@ end
 
 local function ReleaseRange(rec)
     local slot = rec.rangeSlot
-    if not slot then return end
+    if not slot then return rec.rangeSpell and Virtual.WatchRange(rec) end -- Bar 10 watches spells.
     rec.rangeSlot, rec.outOfRange = nil, nil
     if rec.native then return end
     local count = (rangeRefs[slot] or 1) - 1
