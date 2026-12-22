@@ -387,6 +387,15 @@ if next(nativeNormal) then
     GuildMicroButton.enabled = true
     GuildMicroButton.scripts.OnEnter(GuildMicroButton)
     Check(paintedStates[GuildMicroButton] ~= "disabled", "real input did not sample an external state change")
+    -- Blizzard's layout: no owned bar listens for combat end.
+    settings.layoutMode = "blizzard"
+    Skin.RefreshActive()
+    StartCombat()
+    GuildMicroButton.enabled = false
+    Fire(availability, "BN_DISCONNECTED")
+    EndCombat(true)
+    Check(paintedStates[GuildMicroButton] == "disabled", "Blizzard's layout missed the guild state of the fight")
+    GuildMicroButton.enabled = true
     Skin.Disable()
     Check(not availability.events.STORE_STATUS_CHANGED, "disabled skin kept availability events")
     print("Suite native Micro Menu signals: " .. checks .. " checks passed")
@@ -937,6 +946,53 @@ Reset()
 RunNextFrame()
 Check(not counts.prepare and not counts.grid, "reset expiry repainted after disable")
 Check(not Owned.active and menu.parent == container, "disable did not hand the menu back")
+
+------------------------------------------------------------------ Blizzard's layout
+-- The owned bar does not listen for combat end there: the first change a fight
+-- holds back asks the gate once, and combat end repaints only what changed.
+settings.layoutMode = "blizzard"
+Skin.Apply(menu, "blizzard-layout")
+Check(not Owned.active and not barEvents.events.PLAYER_REGEN_ENABLED, "Blizzard's layout kept the owned bar listening")
+local asked, runOrDefer = 0, Gate.RunOrDefer
+Gate.RunOrDefer = function(...) asked = asked + 1 return runOrDefer(...) end
+for fight = 1, 2 do
+    buttons[1]:SetPushed()
+    RunNextFrame()
+    Check(paintedStates[buttons[1]] == "pressed", "Blizzard's layout did not paint the open panel")
+    StartCombat()
+    Reset()
+    asked = 0
+    for _ = 1, 3 do
+        buttons[1]:SetNormal()
+        buttons[2].scripts.OnClick(buttons[2])
+    end
+    -- A button shown or hidden in the same fight must not hold the repaint back.
+    buttons[3].shown = fight == 2
+    container:Layout()
+    Check(Total(stateApplies) == 0, "Blizzard's layout repainted in combat")
+    EndCombat(true)
+    Check(paintedStates[buttons[1]] == "normal" and stateApplies[buttons[1]] == 1 and stateApplies[buttons[2]] == 1,
+        "a closed panel's button stayed pressed after combat in Blizzard's layout")
+    Check(Total(stateApplies) == 2 and not counts.grid and not counts.prepare and Gate.GetPendingCount() == 0,
+        "combat end in Blizzard's layout did more than repaint the changed buttons")
+    Check(asked == 1, "a fight asked for its repaint " .. asked .. " times, not once")
+end
+StartCombat()
+Reset()
+asked = 0
+EndCombat(true)
+Fire(gateFrame, "PLAYER_REGEN_ENABLED")
+Check(asked == 0 and Total(stateApplies) == 0, "a quiet fight in Blizzard's layout repainted")
+-- A full pass or a disable that runs first takes the queued repaint with it.
+for _, change in ipairs({ "RefreshActive", "Disable" }) do
+    StartCombat()
+    Skin[change]()
+    buttons[1]:SetNormal()
+    Reset()
+    EndCombat(true)
+    Check(Total(stateApplies) == 0 and Gate.GetPendingCount() == 0, change .. " left the queued repaint behind")
+end
+Gate.RunOrDefer, settings.layoutMode = runOrDefer, "owned"
 
 ------------------------------------------------------------------ overlay paint memo
 -- Real MicroMenuPerformance and MicroMenuVisual: a state-only repaint with

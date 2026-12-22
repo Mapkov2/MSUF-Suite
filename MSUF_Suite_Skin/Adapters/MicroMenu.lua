@@ -85,6 +85,7 @@ local desiredActive = false
 local desiredRoot
 local desiredOwner
 local DEFER_KEY = "micro-menu:state"
+local COMBAT_END_KEY = "micro-menu:combat-end"
 local visualSuspended = false
 local transitionInProgress = false
 local nativeButtonArt = false
@@ -156,8 +157,32 @@ local visualRefreshPending = false
 local visualTimer
 -- A MicroButton was shown or hidden while combat kept OnContainerLayout quiet.
 local layoutChangedInCombat = false
+local awaitingCombatEnd = false
+
+local function RefreshHeldBack()
+    awaitingCombatEnd = false
+    MicroMenuSkin.RefreshAfterCombat()
+end
+
+-- The owned bar asks for RefreshAfterCombat itself. In Blizzard's layout it
+-- does not listen, so the first change combat holds back asks once.
+local function AwaitCombatEnd()
+    if awaitingCombatEnd or NS.OwnedMicroBar.active then return end
+    awaitingCombatEnd = true
+    NS.CombatGate.RunOrDefer(COMBAT_END_KEY, RefreshHeldBack)
+end
+
+local function MarkStale(button)
+    if staleButtons[button] then return end
+    staleButtons[button] = true
+    AwaitCombatEnd()
+end
 
 local function ForgetCombatChanges()
+    if awaitingCombatEnd then
+        awaitingCombatEnd = false
+        NS.CombatGate.Cancel(COMBAT_END_KEY)
+    end
     if visualTimer then
         visualTimer:Cancel()
         visualTimer, visualRefreshPending = nil, false
@@ -181,7 +206,7 @@ end
 local function OnButtonInteraction(button)
     if nativeButtonArt or not MicroMenuSkin.active then return end
     if NS.IsCombatLocked() then
-        staleButtons[button] = true
+        MarkStale(button)
     elseif not SkinQuiet() then
         Dispatch(RefreshButtonState, button)
     end
@@ -257,7 +282,12 @@ local availabilityEvents = {
 }
 
 local function AvailabilityChanged()
-    if availabilityActive and not HooksQuiet() then QueueVisualFlush() end
+    if not availabilityActive then return end
+    if NS.IsCombatLocked() then
+        AwaitCombatEnd()
+    elseif not SkinQuiet() then
+        QueueVisualFlush()
+    end
 end
 
 local function SetAvailabilityActive(active)
@@ -280,7 +310,7 @@ end
 local function OnButtonVisualLifecycle(button)
     if nativeButtonArt or not MicroMenuSkin.active or not activeButtons[button] then return end
     if NS.IsCombatLocked() then
-        staleButtons[button] = true
+        MarkStale(button)
     elseif not SkinQuiet() then
         Dispatch(FadeCleanHighlight, button)
         pendingButtons[button] = true
@@ -671,7 +701,8 @@ end
 function MicroMenuSkin.RefreshAfterCombat()
     if HooksQuiet() then return false end
     if layoutChangedInCombat then
-        if not RefreshLayout() then return false end
+        -- Blizzard's layout has no owned grid to place again.
+        if NS.OwnedMicroBar.active and not RefreshLayout() then return false end
         layoutChangedInCombat = false
     end
     CollectAvailability(staleButtons)
