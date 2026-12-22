@@ -64,6 +64,29 @@ notice = Login()
 notice.MaybeShow()
 assert(Shown(), "Later did not ask again at the next login")
 
+-- Clicking the main button during combat or a refused open hides the window
+-- without consuming the one-time notice.
+H.combat = true
+buttons["Open the nameplate menu"]()
+assert(not Shown() and notice.Pending() and #opened == 0,
+    "clicking the button during combat settled the notice or opened the menu")
+H.combat = false
+notice = Login()
+notice.MaybeShow()
+local allowOpen = false
+local realOpen = suite.Menu.Open
+suite.Menu.Open = function(page)
+    if not allowOpen then return false end
+    return realOpen(page)
+end
+buttons["Open the nameplate menu"]()
+assert(not Shown() and notice.Pending() and #opened == 0,
+    "a refused Menu.Open settled the notice")
+allowOpen = true
+suite.Menu.Open = realOpen
+notice = Login()
+notice.MaybeShow()
+
 -- The main button opens the nameplate page and settles the notice.
 buttons["Open the nameplate menu"]()
 assert(not Shown() and opened[1] == "suite_nameplates", "the button did not open the nameplate menu")
