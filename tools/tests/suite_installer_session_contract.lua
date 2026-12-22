@@ -369,6 +369,7 @@ do
             "the recommendation is lost once a preset is selected")
         f:Hide()
     end
+    MSUF_DB.player = { enabled = true, width = 220, height = 40, offsetX = -200, offsetY = -120 }
     assert(Suite.API.OpenAfterUnitFrameSetup(function() end, presets[4].key))
     local f = MSUFSuiteInstallFrame
     assert(f.brand:GetText() == Suite.Text("Suite Setup"), "the way in from MSUF's card has its own header")
@@ -377,6 +378,22 @@ do
     f.next.scripts.OnClick()
     assert(f.wayfarer.mark:GetText() == selected and f.step:GetText() == "1 / 4" and not f.keepFrames:IsShown(),
         "the preset picked in MSUF's card was not selected after its unit frame setup")
+    local function FrameRegion(panel)
+        for _, region in ipairs(panel.regions) do
+            if region:IsShown() and region.module == "frames" then return region end
+        end
+    end
+    local titleBefore = f.title:GetText()
+    local frameRegion = assert(FrameRegion(f.layoutPreview), "continuation preview lost its frame region")
+    frameRegion.scripts.OnClick()
+    assert(f.step:GetText() == "1 / 4" and f.title:GetText() == titleBefore
+        and Suite.InstallerFrameColors.Choices() == nil,
+        "clicking a frame in a continuation preview opened the skipped color step")
+    f.layoutPreview.zoomIn.scripts.OnClick()
+    assert(FrameRegion(f.layoutPreview), "enlarged continuation preview lost its frame region").scripts.OnClick()
+    assert(f.step:GetText() == "1 / 4" and f.title:GetText() == titleBefore
+        and Suite.InstallerFrameColors.Choices() == nil,
+        "clicking a frame in the enlarged continuation preview opened the skipped color step")
     f:Hide()
 end
 

@@ -515,6 +515,8 @@ local function Build()
             plan = page == COLORS_STEP and InstallPlan() or nil }
     end, FramePreview, function(id)
         local target = id == "frames" and COLORS_STEP or MODULES_STEP
+        -- MSUF's unit frame setup already chose the frames and their colors: this way in has no color step.
+        if backToUnitFrames and target == COLORS_STEP then target = page end
         -- Back should retrace a preview shortcut, even when it skipped a step.
         if page ~= target then previewOrigin, page = page, target end
         if id and id ~= "frames" then Suite.InstallerModules.Focus(window, id) end
