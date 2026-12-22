@@ -163,6 +163,10 @@ local function Frame(name)
     function frame:GetFrameLevel() return self.level or 1 end
     function frame:EnableMouse(enabled) self.mouse = enabled end
     function frame:IsMouseEnabled() return self.mouse end
+    function frame:SetPassThroughButtons(button)
+        assert(not lockdown, "mouse pass-through changed in combat")
+        self.passThrough = button
+    end
     function frame:SetMouseClickEnabled(enabled) self.mouseClicks = enabled end
     function frame:IsMouseClickEnabled() return self.mouseClicks ~= false end
     function frame:SetMouseMotionEnabled(enabled) self.mouseMotion = enabled end
@@ -278,9 +282,16 @@ end
 -- menu closes on its next frame once the button is not visible.
 ChatFrameMenuButton = Frame("ChatFrameMenuButton")
 ChatFrameMenuButton.parent = ChatFrame1.buttonFrame
+ChatFrameMenuButton:SetSize(32, 32)
+ChatFrameMenuButton:SetScale(.8)
+ChatFrameMenuButton:SetFrameLevel(2)
+ChatFrameMenuButton:SetPoint("BOTTOM", ChatFrame1.buttonFrame, "BOTTOM", 0, 0)
+function ChatFrameMenuButton:IsProtected() return false end
+local physicalPress
 ChatFrameMenuButton:SetScript("OnClick", function() end)
 function ChatFrameMenuButton:IsMenuOpen() return self.menu ~= nil end
 function ChatFrameMenuButton:SetMenuOpen(open)
+    assert(physicalPress == self, "Suite generated the chat menu outside the native hardware press")
     if open and not self.menu then
         self.menu = {}
         self.menuOpens = (self.menuOpens or 0) + 1
@@ -289,6 +300,10 @@ function ChatFrameMenuButton:SetMenuOpen(open)
     end
 end
 function ChatFrameMenuButton:IsVisible() return self.shown and ChatFrame1.shown end
+local function NativeMenuDown(self)
+    if not IsShiftKeyDown() then self:SetMenuOpen(not self:IsMenuOpen()) end
+end
+ChatFrameMenuButton:SetScript("OnMouseDown", NativeMenuDown)
 local shiftDown = false
 IsShiftKeyDown = function() return shiftDown end
 -- A hardware click on a Suite button: the press first reaches Blizzard's menu
@@ -298,9 +313,27 @@ IsShiftKeyDown = function() return shiftDown end
 local function HardwareClick(button, mouseButton)
     local handled = button.HandlesGlobalMouseEvent and button:HandlesGlobalMouseEvent(mouseButton, "GLOBAL_MOUSE_DOWN")
     if not handled then ChatFrameMenuButton.menu = nil end
+    local guard = button.menuGuard
+    if guard and guard:IsShown() then
+        assert(guard:IsMouseClickEnabled() and not guard:IsMouseMotionEnabled()
+            and select(2, guard:GetPoint(1)) == button and select(2, guard:GetPoint(2)) == button)
+        button = guard
+    elseif button.passThrough == mouseButton then
+        local native = ChatFrameMenuButton
+        assert(native:IsVisible() and native:IsMouseEnabled() and native:GetAlpha() == 0
+            and native.scripts.OnMouseDown == NativeMenuDown and native:GetFrameLevel() < button:GetFrameLevel()
+            and native:GetFrameLevel() > button:GetParent():GetFrameLevel()
+            and select(2, native:GetPoint(1)) == button and native:GetNumPoints() == 1
+            and native:GetWidth() * native:GetEffectiveScale() == button:GetWidth() * button:GetEffectiveScale()
+            and native:GetHeight() * native:GetEffectiveScale() == button:GetHeight() * button:GetEffectiveScale(),
+            "a sidebar press missed the physical Blizzard dropdown target")
+        button = native
+    end
     local scripts = button.scripts or {}
     for _, script in ipairs({ "OnMouseDown", "OnMouseUp", "OnClick" }) do
+        physicalPress = script == "OnMouseDown" and button or nil
         if scripts[script] then scripts[script](button, mouseButton) end
+        physicalPress = nil
     end
 end
 ChatFrameToggleVoiceDeafenButton = Frame("ChatFrameToggleVoiceDeafenButton")
@@ -511,11 +544,11 @@ function ctx:RestorePoints(frame)
 end
 function ctx:HideControl(frame, hidden)
     if hidden then
-        if not self.hidden then self.hidden = {} end
-        if not self.hidden[frame] then self.hidden[frame] = { frame:GetAlpha(), frame:IsMouseEnabled() } end
-        frame:SetAlpha(0); frame:EnableMouse(false)
-    elseif self.hidden and self.hidden[frame] then
-        frame:SetAlpha(self.hidden[frame][1]); frame:EnableMouse(self.hidden[frame][2]); self.hidden[frame] = nil
+        self:Alpha(frame, 0)
+        self:Property(frame, "IsMouseEnabled", "EnableMouse", false)
+    else
+        self:RestoreProperty(frame, "SetAlpha")
+        self:RestoreProperty(frame, "EnableMouse")
     end
 end
 function ctx:Tuple(frame, getter, setter, ...)
@@ -968,6 +1001,8 @@ assert(ChatFrame1.scrolled == 1, "sidebar controls did not retain their actions"
 -- Shift (the icon's drag) and other mouse buttons leave it alone, as on
 -- Blizzard's own button.
 local menuIcon = sidebar.buttons[4].button
+NS.Client = { isForever = true }
+menuIcon.scripts.OnEnter(menuIcon)
 HardwareClick(menuIcon, "LeftButton")
 assert(ChatFrameMenuButton:IsMenuOpen() and ChatFrameMenuButton.menuOpens == 1,
     "the sidebar's chat menu icon did not open Blizzard's chat menu")
@@ -975,22 +1010,52 @@ HardwareClick(menuIcon, "LeftButton")
 assert(not ChatFrameMenuButton:IsMenuOpen() and ChatFrameMenuButton.menuOpens == 1,
     "a second click on the chat menu icon did not close the menu")
 shiftDown = true
+ctx.callbacks.MODIFIER_STATE_CHANGED(module, "MODIFIER_STATE_CHANGED")
 HardwareClick(menuIcon, "LeftButton")
+local guard = menuIcon.menuGuard
+assert(guard.shown and guard.dragButton == "LeftButton", "Shift did not reserve the menu icon for dragging")
+guard.scripts.OnDragStart(guard)
+assert(menuIcon.moving and not ChatFrameMenuButton.moving)
 shiftDown = false
+ctx.callbacks.MODIFIER_STATE_CHANGED(module, "MODIFIER_STATE_CHANGED")
+assert(guard.shown, "releasing Shift interrupted a menu drag")
+do
+    local commit = S.CommitEditPosition
+    menuIcon.GetCenter = function() return 23, 24 end
+    sidebar.sidebarFrame.GetCenter = function() return 3, 5 end
+    S.CommitEditPosition = function(_, offsets)
+        assert(offsets.sidebarButton4Moved and offsets.sidebarButton4X == 20 and offsets.sidebarButton4Y == 19)
+        menuIcon.saved = true
+    end
+    guard.scripts.OnDragStop(guard)
+    S.CommitEditPosition = commit
+end
+assert(menuIcon.saved and not menuIcon.moving and not guard.shown)
 HardwareClick(menuIcon, "RightButton")
 assert(not ChatFrameMenuButton:IsMenuOpen() and ChatFrameMenuButton.menuOpens == 1,
     "a Shift press or another mouse button opened the chat menu")
 -- Another docked tab hides ChatFrame1 and its menu button: Blizzard would
 -- close the menu at once, so the icon does not open it.
 ChatFrame1:Hide()
+menuIcon.scripts.OnLeave(menuIcon)
+menuIcon.scripts.OnEnter(menuIcon)
 HardwareClick(menuIcon, "LeftButton")
 ChatFrame1:Show()
+menuIcon.scripts.OnLeave(menuIcon)
+menuIcon.scripts.OnEnter(menuIcon)
+assert(not guard.shown)
 assert(not ChatFrameMenuButton:IsMenuOpen() and ChatFrameMenuButton.menuOpens == 1,
     "the chat menu opened for a hidden Blizzard menu button")
--- Under WoW Forever's Gamepad UI the menu, opened from the Suite's call,
--- would run MenuProxy.OnShow's focus code tainted: the icon opens nothing.
+-- A mode transition under the pointer must keep the Gamepad UI guard in combat.
 InputUtil = { IsGamepadUIEnabled = function() return true end }
+lockdown = true
+ctx.callbacks.INPUT_DEVICE_INTERFACE_TRANSITION(module, "INPUT_DEVICE_INTERFACE_TRANSITION")
 HardwareClick(menuIcon, "LeftButton")
+lockdown = false
+menuIcon.scripts.OnLeave(menuIcon)
+assert(not ctx.callbacks.MODIFIER_STATE_CHANGED and not ctx.callbacks.INPUT_DEVICE_INTERFACE_TRANSITION
+    and not ctx.callbacks.GAME_PAD_ACTIVE_CHANGED)
+NS.Client = nil
 -- Gamepad UI hides the micro menu, but its character button still accepts secure clicks.
 do
     MSUFSuite = { Suite = S, Safety = NS.Safety, IsCombatLocked = NS.IsCombatLocked }
@@ -1034,7 +1099,7 @@ do
     module:Refresh()
 end
 assert(not ChatFrameMenuButton:IsMenuOpen() and ChatFrameMenuButton.menuOpens == 1,
-    "the chat menu icon opened Blizzard's menu from the Suite's call under the Gamepad UI")
+    "the chat menu icon opened Blizzard's menu under the Gamepad UI")
 -- Hovering a sidebar button lights its glyph in the accent color and names it.
 local channels = sidebar.buttons[2]
 channels.button.scripts.OnEnter(channels.button)
@@ -1183,7 +1248,18 @@ module.config.sidebarPanel = false
 module:Refresh()
 assert(not sidebar.sidebarFrame.shown and QuickJoinToastButton.alpha == 1 and QuickJoinToastButton.mouse,
     "turning off the sidebar did not restore native buttons")
+assert(ChatFrameMenuButton:GetWidth() == 32 and ChatFrameMenuButton:GetHeight() == 32
+    and ChatFrameMenuButton:GetFrameLevel() == 2 and select(2, ChatFrameMenuButton:GetPoint(1)) == ChatFrame1.buttonFrame
+    and ChatFrameMenuButton.mouse and ChatFrameMenuButton.alpha == 1,
+    "turning off the sidebar did not give the native menu back its hit area")
+module.config.hideNativeButtons = true
+module:Refresh()
+assert(not ChatFrameMenuButton.mouse and ChatFrameMenuButton.alpha == 0)
 module.config.sidebarPanel = true
+module:Refresh()
+assert(ChatFrameMenuButton.mouse and ChatFrameMenuButton.alpha == 0
+    and select(2, ChatFrameMenuButton:GetPoint(1)) == menuIcon, "the native menu stayed muted on re-enable")
+module.config.hideNativeButtons = false
 module:Refresh()
 module.config.fontSize = 0
 module.config.fontRendering = 1

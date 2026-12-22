@@ -1,8 +1,7 @@
 local _, P = ...
 local S = P.Suite
 local C = P.Chat
--- The sidebar left of the primary chat window: suite glyph buttons that click
--- Blizzard's own chat buttons, which stay in place at alpha 0 without mouse.
+-- Suite glyphs over the primary chat controls. The dropdown keeps its native press.
 local M = C.M
 local GLYPHS = "Interface\\AddOns\\MSUF_Suite_Chat\\Media\\MSUFChatGlyphs.png"
 local SIDEBAR_BUTTONS = {
@@ -16,7 +15,7 @@ local SIDEBAR_BUTTONS = {
 }
 local NATIVE_BUTTONS = {
     "QuickJoinToastButton", "ChatFrameChannelButton", "TextToSpeechButton",
-    "ChatFrameMenuButton", "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton",
+    "ChatFrameToggleVoiceDeafenButton", "ChatFrameToggleVoiceMuteButton",
 }
 local Fill, Tint, ShowTooltip, HideTooltip = C.Fill, C.Tint, C.ShowTooltip, C.HideTooltip
 local OwnBorderedParts = C.OwnBorderedParts
@@ -70,16 +69,66 @@ local function UpdateFriendsCount(self)
 end
 C.UpdateFriendsCount = UpdateFriendsCount
 
--- Blizzard's buttons stay shown (their own logic keeps running); only their
--- alpha, mouse and the button frame's chrome are owned while the sidebar shows.
-local function SyncNativeControls(self, hidden)
-    local context = self.context
-    for i = 1, #NATIVE_BUTTONS do context:HideControl(_G[NATIVE_BUTTONS[i]], hidden) end
-    OwnBorderedParts(context, _G.ChatFrame1.buttonFrame, hidden)
+local hoveredMenu
+
+local function UpdateMenuInput()
+    local button = hoveredMenu
+    if not button then return end
+    local native = button.menuTarget
+    local blocked = button.dragging or IsShiftKeyDown() or S.GamepadUI() or not native or P.NS.Safety.IsForbidden(native)
+    if not blocked then
+        local visible, mouse = native:IsVisible(), native:IsMouseClickEnabled()
+        blocked = not S.Public(visible) or not visible or not S.Public(mouse) or not mouse
+    end
+    button.menuGuard:SetShown(blocked)
 end
 
-local function OwnNativeControls(self)
-    SyncNativeControls(self, true)
+local function StopMenuInput(button)
+    if not hoveredMenu or hoveredMenu ~= button then return end
+    hoveredMenu = nil
+    button.menuGuard:Show()
+    M.context:RemoveEvent("MODIFIER_STATE_CHANGED")
+    M.context:RemoveEvent("INPUT_DEVICE_INTERFACE_TRANSITION")
+    M.context:RemoveEvent("GAME_PAD_ACTIVE_CHANGED")
+end
+
+-- The dropdown builds its responders during the press, so Blizzard must receive it directly.
+local function PlaceMenuTarget(context, native, button)
+    if not P.NS.Safety.CanAnchor(native) then return end
+    local protected = native:IsProtected()
+    if not S.Public(protected) or protected then return end
+    local scale, nativeScale = button:GetEffectiveScale(), native:GetEffectiveScale()
+    if not S.Finite(scale) or not S.Finite(nativeScale) or scale <= 0 or nativeScale <= 0 then return end
+    context:Anchor(native, "CENTER", button, "CENTER", 0, 0)
+    local _, relative = native:GetPoint(1)
+    if not S.Public(relative) or relative ~= button then return end
+    local size = button:GetWidth() * scale / nativeScale
+    local level = button:GetParent():GetFrameLevel()
+    context:Tuple(native, "GetSize", "SetSize", size, size)
+    context:Property(native, "GetFrameLevel", "SetFrameLevel", level + 2)
+    context:Alpha(native, 0)
+    context:RestoreProperty(native, "EnableMouse")
+    button:SetFrameLevel(level + 3)
+    return native
+end
+
+local function SyncNativeControls(self, hidden, button)
+    local context, native = self.context, _G.ChatFrameMenuButton
+    for i = 1, #NATIVE_BUTTONS do context:HideControl(_G[NATIVE_BUTTONS[i]], hidden) end
+    OwnBorderedParts(context, _G.ChatFrame1.buttonFrame, hidden)
+    if button then
+        button.menuTarget = native and PlaceMenuTarget(context, native, button)
+        if hoveredMenu then UpdateMenuInput() end
+        if button.menuTarget then return end
+    else
+        StopMenuInput(hoveredMenu)
+    end
+    if native then
+        context:RestorePoints(native)
+        context:RestoreTuple(native, "SetSize")
+        context:RestoreProperty(native, "SetFrameLevel")
+        context:HideControl(native, hidden)
+    end
 end
 
 -- Hands the native buttons and the button frame's chrome back, and lets go
@@ -144,28 +193,6 @@ local function SidebarClick(button, mouseButton)
     if native then native:Click(mouseButton or "LeftButton") end
 end
 
--- Blizzard's chat menu button is a DropdownButton: its menu opens and closes
--- on the press (DropdownButtonMixin:OnMouseDown_Intrinsic), and its OnClick
--- (ChatFrameMenuButtonMixin) only hides a help tip, so Click() never opens
--- it. The sidebar icon presses it the way Blizzard's DropdownButtonProxyMixin
--- does (Blizzard_Menu/DropdownButton.lua, live and forever): a left press
--- without Shift (Shift drags the icon) toggles the menu, and the icon keeps
--- Blizzard's menu manager from closing the open menu on that press. Blizzard
--- closes the menu once its owner hides (another docked tab hides ChatFrame1
--- and the button with it), so the menu only opens while the button shows.
--- Under WoW Forever's Gamepad UI (S.GamepadUI) a menu opened from here would
--- run MenuProxy.OnShow's focus code in the Suite's call and leave the
--- gamepad's binding state tainted; no secure click reaches a DropdownButton's
--- press, so the icon opens nothing there.
-local function SidebarMenuPress(button, mouseButton)
-    if mouseButton ~= "LeftButton" or IsShiftKeyDown() or S.GamepadUI() then return end
-    local native = Native(button.entry.definition)
-    if not native then return end
-    local open = not native:IsMenuOpen()
-    if open and not native:IsVisible() then return end
-    native:SetMenuOpen(open)
-end
-
 local function MenuHandlesGlobalMouse(_, mouseButton, event)
     return event == "GLOBAL_MOUSE_DOWN" and mouseButton == "LeftButton"
 end
@@ -186,6 +213,7 @@ local function SidebarDragStop(button)
     if not button.dragging then return end
     button:StopMovingOrSizing()
     button.dragging = nil
+    if hoveredMenu == button then UpdateMenuInput() end
     if draggingIcon == button then draggingIcon = nil end
     local x, y = button:GetCenter()
     local sidebarX, sidebarY = button:GetParent():GetCenter()
@@ -330,12 +358,23 @@ local function SidebarEnter(button)
         if S.Finite(low) then title = title .. "  " .. math.floor(low * 100) .. "%" end
     end
     ShowTooltip(button, title)
-    AttachDelegate(button)
+    if button.menuGuard then
+        hoveredMenu = button
+        C.ListenInCombat(M.context, "MODIFIER_STATE_CHANGED", UpdateMenuInput)
+        if P.NS.Client.isForever then
+            C.ListenInCombat(M.context, "INPUT_DEVICE_INTERFACE_TRANSITION", UpdateMenuInput)
+            C.ListenInCombat(M.context, "GAME_PAD_ACTIVE_CHANGED", UpdateMenuInput)
+        end
+        UpdateMenuInput()
+    else
+        AttachDelegate(button)
+    end
 end
 
 -- The pointer moving onto the icon's own delegate is no leave.
 local function SidebarLeave(button)
     if Covered(button) then return end
+    if button.menuGuard then StopMenuInput(button) end
     if delegate and delegate.owner == button then ReleaseDelegate() end
     Unhover(button)
 end
@@ -454,8 +493,18 @@ local function CreateSidebarButton(sidebar, definition, index)
     button:SetScript("OnLeave", SidebarLeave)
     button:SetScript("OnClick", SidebarClick)
     if definition.menu then
-        button:SetScript("OnMouseDown", SidebarMenuPress)
+        -- Keep hover and non-left clicks on the glyph. The guard catches Shift-drags and disabled presses.
+        button:SetPassThroughButtons("LeftButton")
         button.HandlesGlobalMouseEvent = MenuHandlesGlobalMouse
+        button:SetScript("OnHide", StopMenuInput)
+        local guard = S.CreateFrame("Button", nil, button)
+        guard.owner, button.menuGuard = button, guard
+        guard:SetAllPoints(button)
+        guard:RegisterForDrag("LeftButton")
+        guard:SetScript("OnDragStart", DelegateDragStart)
+        guard:SetScript("OnDragStop", DelegateDragStop)
+        guard:SetMouseClickEnabled(true)
+        guard:SetMouseMotionEnabled(false)
     end
     button:SetMovable(true)
     button:RegisterForDrag("LeftButton")
@@ -493,6 +542,7 @@ function C.PlaceSidebar(self, sidebar, frame)
         sidebar:SetPoint("BOTTOMRIGHT", frame, "BOTTOMLEFT", -c.padding, -c.padding)
     end
     sidebar:SetWidth(c.sidebarWidth)
+    if hoveredMenu and self == M then UpdateMenuInput() end
 end
 local PlaceSidebar = C.PlaceSidebar
 
@@ -554,6 +604,6 @@ function C.ApplySidebar(self, visual, frame)
     sidebar:SetFrameLevel(frame:GetFrameLevel() + 3)
     LayoutButtons(self, sidebar, visual)
     sidebar:Show()
-    OwnNativeControls(self)
+    SyncNativeControls(self, true, visual.buttons[4].button)
     UpdateFriendsCount(self)
 end

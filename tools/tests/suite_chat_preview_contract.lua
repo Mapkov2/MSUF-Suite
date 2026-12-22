@@ -4,6 +4,7 @@ local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
 local mw = MenuWorld.Open(host, flavor, { locale = "deDE", beforeCore = function(world)
     local widgets = world.widgets.Methods
     widgets.IsProtected = widgets.IsProtected or function() return false end
+    widgets.SetPassThroughButtons = widgets.SetPassThroughButtons or function(self, ...) self.fixturePassThrough = { ... } end
     -- The host window draws caption glyphs with native Line methods.
     widgets.SetThickness = widgets.SetThickness or function(self, thickness) self.fixtureThickness = thickness end
     widgets.SetStartPoint = widgets.SetStartPoint or function(self, ...) self.fixtureStartPoint = { ... } end
