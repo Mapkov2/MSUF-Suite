@@ -183,6 +183,9 @@ pick:OnClick()
 assert(selection==1 and visible==1, "missing cost must not produce a profitable recipe")
 -- A cold item cache: GetItemInfo answers nothing and requests the item, GET_ITEM_INFO_RECEIVED names it later.
 do
+    local trade = C_TradeSkillUI
+    local inLine, schematic = trade.IsRecipeInSkillLine, trade.GetRecipeSchematic
+    local itemInfo, price = C_Item.GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID
     local cold, timers = {[101]=true,[102]=true,[121]=true}, {}
     C_Timer={After=function(_,fn) timers[#timers+1]=fn end}
     local function Flush()
@@ -265,6 +268,8 @@ do
     asked = 0
     Loaded(102, false)
     assert(rows[2] and asked==0 and not timers[1], "a failed item was requested again")
+    trade.IsRecipeInSkillLine, trade.GetRecipeSchematic = inLine, schematic
+    C_Item.GetItemInfo, Auctionator.API.v1.GetAuctionPriceByItemID = itemInfo, price
 end
 NS.ProfessionTools.Hide()
 
