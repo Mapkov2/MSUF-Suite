@@ -176,12 +176,8 @@ local function Paint(owner)
         SetText(view.elapsed, view.pull and Clock(GetTime() - view.pull.started)
             or view.lastTime and Clock(view.lastTime) or "--:--")
     end
-    local phase = L.phase:format(view.stage and (view.stage .. (view.stageSource and (SEPARATOR .. view.stageSource) or ""))
-        or "--")
-    local phases = record and record.bestPhases
-    local bestPhase = phases and (view.stageSource and phases[view.stageSource]
-        or phases.DBM or phases.BigWigs)
-    SetText(view.phase, phase)
+    local bestPhase = RaidRecords.BestPhase(record, view.stageSource or view.bestSource)
+    SetText(view.phase, L.phase:format(view.stage and (view.stage .. SEPARATOR .. view.stageSource) or "--"))
     PaintCurrent(view)
     if bestPhase then
         local best = L.bestPhase:format(bestPhase.stage)
@@ -251,54 +247,8 @@ end
 local function ClearEncounter(view)
     view.encounterID, view.difficultyID, view.encounterName, view.difficultyName = nil, nil, nil, nil
     view.stage, view.stageStep, view.stageSource = nil, nil, nil
-    view.lastTime, view.lastResult, view.instanceID = nil, nil, nil
-end
-
-local function BetterProgress(candidate, previous)
-    return candidate and (not previous or candidate.defeated > previous.defeated
-        or candidate.defeated == previous.defeated and candidate.remaining < previous.remaining)
-end
-
-local function BetterPhase(candidate, previous)
-    return not previous or candidate.step > previous.step
-        or candidate.step == previous.step and candidate.remaining
-            and (not previous.remaining or (candidate.defeated or 0) > (previous.defeated or 0)
-                or (candidate.defeated or 0) == (previous.defeated or 0) and candidate.remaining < previous.remaining)
-end
-
-local function MergeRecord(record, pending)
-    if Finite(pending.fastest) and (not Finite(record.fastest) or pending.fastest < record.fastest) then
-        record.fastest = pending.fastest
-    end
-    if Finite(pending.kills) then record.kills = (Finite(record.kills) and record.kills or 0) + pending.kills end
-    if BetterProgress(pending.best, record.best) then record.best = pending.best end
-    if pending.bestPhases then
-        record.bestPhases = record.bestPhases or {}
-        for source, phase in pairs(pending.bestPhases) do
-            if BetterPhase(phase, record.bestPhases[source]) then record.bestPhases[source] = phase end
-        end
-    end
-end
-
--- The character's raid records (RaidRecords.lua).
-local function BindRecords(view)
-    local records, data = RaidRecords.Store()
-    if not data then
-        view.records = view.records or {}
-        return view.recordOwner, false
-    end
-    -- Identity can become readable after the result. Merge pending bests once,
-    -- preserving stronger saved results and any already durable binding.
-    if view.records and not view.recordOwner and view.records ~= records then
-        for key, record in pairs(view.records) do
-            if records[key] then MergeRecord(records[key], record)
-            else records[key] = record end
-        end
-        if view.pendingEncounter then data.raidLastEncounter = view.pendingEncounter end
-    end
-    local changed = view.recordOwner ~= data
-    view.records, view.recordOwner, view.pendingEncounter = records, data, nil
-    return data, changed
+    view.bestSource = nil
+    view.lastTime, view.lastResult, view.instanceID, view.lastEnd = nil, nil, nil, nil
 end
 
 local function RaidScope()
@@ -316,8 +266,9 @@ local function RestoreEncounter(owner, view, data, changed)
     end
     local active = C_InstanceEncounter.IsEncounterInProgress()
     if not Public(active) or active ~= false then
+        if not changed and instance and RaidRecords.Recent(view, instance, difficulty) then return end
         ClearEncounter(view)
-        return
+        return Public(active) and active == true
     end
     if not changed and instance and view.instanceID == instance and view.difficultyID == difficulty then return end
     ClearEncounter(view)
@@ -329,6 +280,7 @@ local function RestoreEncounter(owner, view, data, changed)
     local key = saved.encounterID .. ":" .. difficulty
     if type(view.records[key]) ~= "table" then return end
     view.encounterID, view.difficultyID, view.instanceID = saved.encounterID, difficulty, instance
+    view.bestSource = Text(saved.bestSource)
     view.encounterName = Text(saved.encounterName) or L.encounter
     view.difficultyName = Text(GetDifficultyInfo(difficulty)) or L.difficulty:format(difficulty)
 end
@@ -337,7 +289,7 @@ local function RememberEncounter(view, data)
     local instance, difficulty = RaidScope()
     if not instance or instance ~= view.instanceID or difficulty ~= view.difficultyID then return end
     local selected = { encounterID = view.encounterID, difficultyID = difficulty,
-        encounterName = Text(view.encounterName), instanceID = instance }
+        encounterName = Text(view.encounterName), instanceID = instance, bestSource = view.stageSource or view.bestSource }
     if data then data.raidLastEncounter = selected else view.pendingEncounter = selected end
 end
 
@@ -362,15 +314,15 @@ end
 
 -- Records belong to the character (MSUF_Suite/Core/CharacterData.lua); the
 -- one-time move from profiles also converted old 0..1 wipe fractions.
-function H.Show(owner)
+function H.Show(owner, starting)
     if not H.Detect(owner) then return false end
     local view = Create(owner)
     H.PrepareClock(owner)
-    local data, changed = BindRecords(view)
-    RestoreEncounter(owner, view, data, changed)
+    local data, changed = RaidRecords.Bind(view)
+    local inProgress = RestoreEncounter(owner, view, data, changed)
     owner.raidActive = true
     view.frame:Show()
-    H.Bind(owner)
+    H.Bind(owner, inProgress and not starting)
     Paint(owner)
     return true
 end
@@ -533,6 +485,7 @@ function H.Stage(owner, source, stage, step)
     local view = owner.raid
     if not view or not view.pull or not Finite(stage) or stage <= 0 then return end
     if view.stageSource and view.stageSource ~= source then return end
+    view.bestSource = nil
     if view.stage ~= stage then
         view.stageStep = Finite(step) and step > 0 and step or (view.stageStep or 0) + 1
     elseif Finite(step) and step > (view.stageStep or 0) then
@@ -554,13 +507,14 @@ local function DBMMatchesEncounter(boss, reportedID, encounterID)
     return false
 end
 
-local function FindDBMPull(dbm)
+local function FindDBMPull(dbm, encounterID)
     local mods = dbm.Mods
     if not Public(mods) or type(mods) ~= "table" then return end
     local engaged
     for i = 1, #mods do
         local boss = mods[i]
-        if Public(boss) and type(boss) == "table" and Public(boss.inCombat) and boss.inCombat == true then
+        if Public(boss) and type(boss) == "table" and Public(boss.inCombat) and boss.inCombat == true
+            and (not encounterID or DBMMatchesEncounter(boss, boss.encounterId, encounterID)) then
             if engaged then return end
             engaged = boss
         end
@@ -587,7 +541,9 @@ local function SyncDBMPull(owner)
     local boss = view.dbmBoss
     view.dbmBoss = nil
     if not owner.raidActive or not view.dbm or (view.pull and view.stage) then return end
-    if not view.pull or not boss then boss = FindDBMPull(view.dbm) end
+    if not view.pull or not boss or not DBMMatchesEncounter(boss, boss.encounterId, view.encounterID) then
+        boss = FindDBMPull(view.dbm, view.pull and view.encounterID)
+    end
     if not boss then return end
     local engaged, inCombat = Ask(boss, "IsInCombat")
     if not engaged or not Public(inCombat) or inCombat ~= true then return end
@@ -596,30 +552,69 @@ local function SyncDBMPull(owner)
     if view.pull and not view.stage and DBMMatchesEncounter(boss, encounterID, view.encounterID) then
         local read, stage, totality = Ask(boss, "GetStage")
         if read and Finite(totality) and totality > 0 then H.Stage(owner, "DBM", stage, totality) end
+        if not view.stage then
+            view.bestSource = "health"
+            Paint(owner)
+        end
     end
 end
 
-function H.Bind(owner)
+-- A pull can precede encounter confirmation by more than a frame. Reconcile
+-- on the actual state transition, including when ENCOUNTER_START was missed.
+local function EncounterStateChanged(owner, _, active)
+    if not Public(active) or active ~= true then return end
+    local view = owner.raid
+    view.lastEnd = nil
+    if not view.pull and not view.dbmBoss then owner.context:After(0, SyncDBMPull) end
+end
+
+-- DBM fires its result callback before clearing stageTotality. Keep that
+-- snapshot for the corresponding native end, never as an independent result.
+local function DBMResult(boss, success)
+    if not Public(boss) or type(boss) ~= "table" then return end
+    local info = boss.combatInfo
+    if not Public(info) or type(info) ~= "table" or not Finite(info.pull) then return end
+    local ok, stage, step = Ask(boss, "GetStage")
+    local result = { boss = boss, success = success, started = info.pull, at = GetTime() }
+    if ok and Finite(stage) and stage > 0 and Finite(step) and step > 0 then
+        result.stage, result.step = stage, step
+    end
+    return result
+end
+
+function H.Bind(owner, inProgress)
     local view = owner.raid
     if not view then return end
     local dbm = _G.DBM
-    if not view.dbm and type(dbm) == "table" and type(dbm.RegisterCallback) == "function" then
+    if view.dbm and inProgress and not view.dbmBoss then
+        owner.context:After(0, SyncDBMPull)
+    elseif not view.dbm and Public(dbm) and type(dbm) == "table" and type(dbm.RegisterCallback) == "function" then
         view.dbmCallback = view.dbmCallback or function(_, boss, _, stage, encounterID, totality)
             if view.pull and DBMMatchesEncounter(boss, encounterID, view.encounterID) then
                 H.Stage(owner, "DBM", stage, totality)
+            elseif not view.pull and not view.dbmBoss then
+                view.dbmPullCallback(nil, boss)
             end
         end
         view.dbmPullCallback = view.dbmPullCallback or function(_, boss)
             if not owner.raidActive or (view.pull and view.stage) or not Public(boss) or type(boss) ~= "table" then return end
             view.dbmBoss = boss
-            -- Let the native start and DBM's own stage setup finish first.
+            -- DBM_Pull precedes OnLimitedCombatStart and the native start can arrive later.
             owner.context:After(0, SyncDBMPull)
+        end
+        view.dbmResultCallback = view.dbmResultCallback or function(event, boss)
+            if owner.raidActive and not view.pull and Public(event) then
+                view.dbmResult = DBMResult(boss, event == "DBM_Kill" and 1 or 0)
+            end
         end
         Ask(dbm, "RegisterCallback", "DBM_SetStage", view.dbmCallback)
         Ask(dbm, "RegisterCallback", "DBM_Pull", view.dbmPullCallback)
+        Ask(dbm, "RegisterCallback", "DBM_Kill", view.dbmResultCallback)
+        Ask(dbm, "RegisterCallback", "DBM_Wipe", view.dbmResultCallback)
         view.dbm = dbm
+        owner.context:Event("ENCOUNTER_STATE_CHANGED", EncounterStateChanged, IN_COMBAT)
         local active = C_InstanceEncounter.IsEncounterInProgress()
-        if Public(active) and active == true then owner.context:After(0, SyncDBMPull) end
+        if view.pull or Public(active) and active == true then owner.context:After(0, SyncDBMPull) end
     end
     local loader = _G.BigWigsLoader
     if not view.bigWigs and type(loader) == "table" and type(loader.RegisterMessage) == "function" then
@@ -638,12 +633,15 @@ function H.Unbind(owner)
     if view.dbm and type(view.dbm.UnregisterCallback) == "function" then
         Ask(view.dbm, "UnregisterCallback", "DBM_SetStage", view.dbmCallback)
         Ask(view.dbm, "UnregisterCallback", "DBM_Pull", view.dbmPullCallback)
+        Ask(view.dbm, "UnregisterCallback", "DBM_Kill", view.dbmResultCallback)
+        Ask(view.dbm, "UnregisterCallback", "DBM_Wipe", view.dbmResultCallback)
     end
     if view.bigWigs and type(view.bigWigs.UnregisterMessage) == "function" then
         Dispatch(Finish, view.bigWigs.UnregisterMessage, view.bigWigsListener, "BigWigs_SetStage")
     end
     view.dbm, view.bigWigs = nil, nil
-    view.dbmBoss = nil
+    view.dbmBoss, view.dbmResult = nil, nil
+    owner.context:RemoveEvent("ENCOUNTER_STATE_CHANGED")
     owner.context:Cancel(SyncDBMPull)
 end
 
@@ -682,6 +680,8 @@ local function ReadInitialStage(owner)
         -- DBM resets the phase counter between fights but can keep the old phase value.
         if ok and Finite(totality) and totality > 0 and Finite(encounterID) and encounterID == view.encounterID then
             H.Stage(owner, "DBM", stage, totality)
+        elseif ok and not view.dbmBoss and not view.pull.estimated and Finite(encounterID) then
+            owner.context:After(0, SyncDBMPull)
         end
     end
     if not view.stage then ReadBigWigsStage(owner, view) end
@@ -689,9 +689,10 @@ end
 
 function H.Start(owner, encounterID, encounterName, difficultyID, dbmStarted)
     if not H.Detect(owner) or not Finite(encounterID) or not Finite(difficultyID) then return false end
-    H.Show(owner)
+    H.Show(owner, true)
     local view = owner.raid
     StopTicker(owner)
+    view.dbmResult, view.lastEnd = nil, nil
     view.encounterID, view.difficultyID = encounterID, difficultyID
     local instance, difficulty = RaidScope()
     view.instanceID = difficulty == difficultyID and instance or nil
@@ -699,6 +700,7 @@ function H.Start(owner, encounterID, encounterName, difficultyID, dbmStarted)
     view.difficultyName = Text(GetDifficultyInfo(difficultyID)) or L.difficulty:format(difficultyID)
     view.lastTime, view.lastResult = nil, nil
     view.stage, view.stageStep, view.stageSource = nil, nil, nil
+    view.bestSource = nil
     view.live = {}
     view.liveText, view.secretSlotsDirty = nil, true
     for index in pairs(view.liveDirty) do view.liveDirty[index] = nil end
@@ -712,45 +714,42 @@ function H.Start(owner, encounterID, encounterName, difficultyID, dbmStarted)
     return true
 end
 
--- A later boss at 70% beats an earlier boss at 1%. EncounterUnitStatus is
--- evaluated only after a wipe, when Blizzard supplies every engaged unit.
-local function WipeProgress(status, live)
-    if not Public(status) or type(status) ~= "table" then return nil end
-    local defeated, remaining, boss, total = 0, nil, nil, 0
-    local activeNames, activeRemaining, activeBoss = {}, nil, nil
-    for i = 1, 10 do
-        local active = live[i]
-        if active and active.name then activeNames[active.name] = true end
+-- A tracker enabled mid-fight can receive the authoritative result without
+-- a start. Recover only the current raid/difficulty, never a timed record.
+local function EndWithoutStart(view, encounterID, name, difficultyID, success)
+    local instance, difficulty = RaidScope()
+    if not instance or difficulty ~= difficultyID or encounterID <= 0
+        or not Public(success) or (success ~= 0 and success ~= 1) then return end
+    if view.encounterID == encounterID and RaidRecords.Recent(view, instance, difficulty) then return end
+    local now, result = GetTime(), view.dbmResult
+    if view.dbm and (not result or result.at ~= now) then
+        result = DBMResult(FindDBMPull(view.dbm, encounterID), success)
     end
-    for i = 1, math.min(#status, 20) do
-        local unit = status[i]
-        if Public(unit) and type(unit) == "table" then
-            -- Encounter-end health is fractional; records and text use 0..100.
-            local fraction = unit.remainingHealthPercent
-            if Finite(fraction) and fraction >= 0 and fraction <= 1 then
-                local percent = fraction * 100
-                total = total + 1
-                if percent == 0 then
-                    defeated = defeated + 1
-                else
-                    local name = Text(unit.creatureName)
-                    if not remaining or percent > remaining then remaining, boss = percent, name end
-                    if name and activeNames[name] and (not activeRemaining or percent > activeRemaining) then
-                        activeRemaining, activeBoss = percent, name
-                    end
-                end
-            end
-        end
+    local matched = result and result.success == success and result.started >= 0 and result.started <= now
+        and DBMMatchesEncounter(result.boss, result.boss.encounterId, encounterID)
+    if not matched then
+        local active = C_InstanceEncounter.IsEncounterInProgress()
+        if not Public(active) or active ~= false then return end
     end
-    if activeRemaining then remaining, boss = activeRemaining, activeBoss end
-    if total == 0 or not remaining then return nil end
-    return { defeated = defeated, remaining = remaining, boss = boss, total = total }
+    ClearEncounter(view)
+    view.encounterID, view.difficultyID, view.instanceID = encounterID, difficultyID, instance
+    view.encounterName = Text(name) or L.encounter
+    view.difficultyName = Text(GetDifficultyInfo(difficultyID)) or L.difficulty:format(difficultyID)
+    view.live = {}
+    if matched then
+        view.stage, view.stageStep = result.stage, result.step
+        view.stageSource = result.stage and "DBM" or nil
+        view.bestSource = "health"
+        return { started = result.started, estimated = true }
+    end
+    return { estimated = true }
 end
 
-function H.End(owner, encounterID, _, difficultyID, _, success, status)
+function H.End(owner, encounterID, name, difficultyID, _, success, status)
     local view = owner.raid
-    local pull = view and view.pull
-    if not pull or not Finite(encounterID) or not Finite(difficultyID) then return end
+    if not view or not owner.raidActive or not Finite(encounterID) or not Finite(difficultyID) then return end
+    local pull = view.pull or EndWithoutStart(view, encounterID, name, difficultyID, success)
+    if not pull then return end
     if view.encounterID ~= encounterID or view.difficultyID ~= difficultyID then
         if pull.estimated then
             local active = C_InstanceEncounter.IsEncounterInProgress()
@@ -761,14 +760,16 @@ function H.End(owner, encounterID, _, difficultyID, _, success, status)
         end
         return
     end
-    ReadPending(view, true)
+    if view.pull then ReadPending(view, true) end
+    view.lastEnd, view.dbmResult, view.dbmBoss = GetTime(), nil, nil
+    if view.dbm then owner.context:Cancel(SyncDBMPull) end
     StopTicker(owner)
     owner.context:RemoveEvent("UNIT_HEALTH")
     owner.context:RemoveEvent("INSTANCE_ENCOUNTER_ENGAGE_UNIT")
-    local elapsed = GetTime() - pull.started
+    local elapsed = pull.started and view.lastEnd - pull.started
     view.lastTime = Finite(elapsed) and elapsed >= 0 and elapsed or nil
     view.pull = nil
-    local data = BindRecords(view)
+    local data = RaidRecords.Bind(view)
     local key = view.encounterID .. ":" .. view.difficultyID
     local record = view.records[key] or {}
     view.records[key] = record
@@ -779,27 +780,13 @@ function H.End(owner, encounterID, _, difficultyID, _, success, status)
         view.lastResult = L.kill
         RaidRecords.Kill(view.records, key, not pull.estimated and view.lastTime or nil)
     else
-        local progress = WipeProgress(status, view.live)
+        local progress = RaidRecords.Progress(status, view.live)
         view.lastResult = L.wipe:format(progress and ProgressText(progress) or L.hpUnavailable)
-        if view.stage and view.stageStep and view.stageSource then
-            record.bestPhases = record.bestPhases or {}
-            local previous = record.bestPhases[view.stageSource]
-            if not previous or view.stageStep > previous.step
-                or view.stageStep == previous.step and progress
-                    and (not previous.remaining or progress.defeated > (previous.defeated or 0)
-                        or progress.defeated == (previous.defeated or 0)
-                            and progress.remaining < previous.remaining) then
-                record.bestPhases[view.stageSource] = { stage = view.stage, step = view.stageStep,
-                    remaining = progress and progress.remaining or nil,
-                    defeated = progress and progress.defeated or nil,
-                    boss = progress and progress.boss or nil }
-            end
-        end
-        if BetterProgress(progress, record.best) then record.best = progress end
+        RaidRecords.Wipe(record, progress, view.stageSource, view.stage, view.stageStep)
     end
     if decided then RememberEncounter(view, data) end
     Paint(owner)
 end
 
-H.AttemptProgress = WipeProgress
+H.AttemptProgress = RaidRecords.Progress
 S.Raid = H

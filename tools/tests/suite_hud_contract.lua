@@ -2731,6 +2731,131 @@ do
         "opening the tracker mid-encounter must recover the DBM pull without waiting for another callback")
     inEncounter = false
     tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 800, "Twin Guardians", 16, 20, 0, {})
+    do
+        -- The Coiled Altar, Mythic. DBM can engage before Blizzard reports
+        -- the state change, even if the tracker missed ENCOUNTER_START.
+        tracker.config.showRaid = false
+        tracker:Refresh()
+        characterData.objectives.raidLastEncounter = nil
+        tracker.config.showRaid = true
+        tracker:Refresh()
+        local view, id = tracker.raid, 3429
+        assert(view.name.text == "Waiting for raid encounter" and tracker.count.text == "")
+        local reads, stage, step = 0, 1, 1
+        local boss = {
+            id = "2883", encounterId = id, inCombat = true, combatInfo = { pull = 500 },
+            IsInCombat = dbmBoss.IsInCombat, GetLocalizedStrings = function() return { name = "The Coiled Altar" } end,
+            GetStage = function() reads = reads + 1; return stage, step end,
+        }
+        local record = { fastest = 483, best = { defeated = 0, remaining = 46 },
+            bestPhases = { BigWigs = { stage = 2, step = 2, remaining = 46, defeated = 0 } } }
+        view.records["3429:16"] = record
+        dbm.Mods = { boss }
+        dbm.GetStage = function() reads = reads + 1; return stage, step, id end
+        clock = 500
+        dbmCallbacks.DBM_Pull("DBM_Pull", boss, 0, false, 90)
+        dbmStage("DBM_SetStage", boss, boss.id, 1, id, 1)
+        Drain()
+        assert(not view.pull, "an unconfirmed DBM pull started a raid")
+        clock, inEncounter = 502, true
+        assert(tracker.context.events.ENCOUNTER_STATE_CHANGED, "DBM missed Blizzard's later confirmation of combat")
+        tracker.context.events.ENCOUNTER_STATE_CHANGED(tracker, "ENCOUNTER_STATE_CHANGED", true)
+        Drain()
+        assert(view.pull and view.pull.started == 500 and view.name.text == "The Coiled Altar"
+            and tracker.count.text == "Mythic" and view.elapsed.text == "0:02" and view.phase.text == "PHASE  1  -  DBM"
+            and view.fastest.text == "FASTEST KILL  8:03", "confirmed DBM pull remained on Waiting for raid encounter")
+        local initialReads = reads
+        for i = 1, 200 do tracker.context.events.UNIT_HEALTH(tracker, "UNIT_HEALTH", "boss1") end
+        Drain()
+        raidTicker:Fire()
+        assert(reads == initialReads and reads <= 2, "clock or health updates queried DBM again")
+        stage, step = 3, 3
+        dbmStage("DBM_SetStage", boss, boss.id, stage, id, step)
+        assert(view.phase.text == "PHASE  3  -  DBM" and not view.best.text:find("PHASE 2", 1, true),
+            "a DBM pull borrowed a BigWigs phase")
+        clock, inEncounter, boss.inCombat = 961, false, false
+        local status = { { creatureName = "Hex Lord Malacrass", remainingHealthPercent = .358 } }
+        for i = 2, 5 do status[i] = { creatureName = "Add", remainingHealthPercent = 0 } end
+        dbmCallbacks.DBM_Wipe("DBM_Wipe", boss)
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", id, "The Coiled Altar", 16, 20, 0, status)
+        assert(not view.pull and view.elapsed.text == "7:41" and view.current.text:find("4 defeated", 1, true)
+            and view.current.text:find("Hex Lord Malacrass  35.8%", 1, true) and view.best.text:find("PHASE 3", 1, true)
+            and record.bestPhases.DBM.stage == 3 and record.bestPhases.BigWigs.stage == 2,
+            "the confirmed DBM wipe lost its duration, progress or phase record")
+        -- A stage alone can be the first observed signal after a missed pull.
+        clock, inEncounter, boss.inCombat, boss.combatInfo.pull = 990, true, true, 980
+        dbmStage("DBM_SetStage", boss, boss.id, stage, id, step)
+        Drain()
+        assert(view.pull.estimated and view.pull.started == 980 and view.stage == 3,
+            "a late DBM stage did not recover the confirmed raid")
+        clock, inEncounter, boss.inCombat = 1010, false, false
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", id, "The Coiled Altar", 16, 20, 1, {})
+        assert(record.kills == 1 and record.fastest == 483)
+        -- A complete native result is still authoritative when neither start
+        -- reached the view. DBM clears its phase counter after the wipe callback.
+        clock, inEncounter, boss.combatInfo.pull = 1500, true, 1039
+        dbmCallbacks.DBM_Wipe("DBM_Wipe", boss)
+        step = 0
+        status[1].remainingHealthPercent = .306
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", id, "The Coiled Altar", 16, 20, 0, status)
+        assert(view.elapsed.text == "7:41" and view.phase.text == "PHASE  3  -  DBM"
+            and view.best.text:find("30.6%", 1, true) and not tracker.context.events.UNIT_HEALTH,
+            "the DBM result snapshot was discarded before the matching native end")
+        tracker:Refresh()
+        assert(view.elapsed.text == "7:41" and view.stage == 3, "a late state change cleared the completed attempt")
+        inEncounter, clock = false, 1501
+        tracker.context.events.ENCOUNTER_STATE_CHANGED(tracker, "ENCOUNTER_STATE_CHANGED", false)
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", id, "The Coiled Altar", 16, 20, 0, status)
+        assert(view.elapsed.text == "7:41" and view.stage == 3, "a duplicate end erased the actual result")
+        -- DBM's global query names only the first active module and primary ID.
+        clock, inEncounter, boss.inCombat = 1550, true, true
+        boss.multiEncounterPullDetection = { id, 3446 }
+        dbm.Mods = { dbmBoss, boss }
+        stage, step = 2.5, 4
+        dbm.GetStage = function() return 2, 2, dbmBoss.encounterId end
+        tracker.context.events.ENCOUNTER_START(tracker, "ENCOUNTER_START", 3446, "Alternate", 16, 20)
+        Drain()
+        assert(view.phase.text == "PHASE  2.5  -  DBM" and view.stageStep == 4 and view.pull.started == 1550,
+            "the native encounter ID did not resolve DBM's missed multi-boss callback")
+        clock, inEncounter, boss.inCombat = 1575, false, false
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 3446, "Alternate", 16, 20, 1, {})
+        -- DBM also ships modules without SetStage. No invented phase, no stale record.
+        clock, inEncounter, boss.inCombat, boss.combatInfo.pull = 1600, true, true, 1590
+        reads, stage, step, boss.multiEncounterPullDetection = 0, 0, 0, nil
+        dbm.Mods = { boss }
+        dbm.GetStage = function() reads = reads + 1; return 0, 0, id end
+        dbmCallbacks.DBM_Pull("DBM_Pull", boss, 10)
+        Drain()
+        local recoveryReads = reads
+        Drain()
+        assert(view.pull.estimated and reads == recoveryReads and reads <= 2 and not view.stage,
+            "unphased DBM recovery scheduled a second module walk")
+        clock, inEncounter, boss.inCombat = 1625, false, false
+        status[1].remainingHealthPercent = .08
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", id, "The Coiled Altar", 16, 20, 0, status)
+        assert(view.best.text:find("8.0%", 1, true) and not view.best.text:find("PHASE", 1, true)
+            and record.bestPhases.BigWigs.stage == 2 and record.bestPhases.DBM.stage == 3,
+            "old phase records hid the new unphased best")
+        -- Native end before DBM's result callback. Resolve the matching
+        -- module while it is still engaged, without starting live jobs.
+        clock, inEncounter, boss.inCombat, boss.combatInfo.pull = 1800, true, true, 1650
+        stage, step = 3, 3
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", id, "The Coiled Altar", 16, 20, 1, {})
+        assert(view.elapsed.text == "2:30" and view.stage == 3 and record.kills == 2 and record.fastest == 483)
+        inEncounter, boss.inCombat = false, false
+        dbmCallbacks.DBM_Kill("DBM_Kill", boss)
+        Drain()
+        assert(record.kills == 2 and not view.pull and not tracker.context.events.UNIT_HEALTH)
+        -- A native result alone still identifies the encounter, even without
+        -- a DBM clock. A foreign difficulty or a secret result cannot.
+        clock = 1820
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 3421, "Other", 15, 20, 1, {})
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 3421, "Other", 16, 20, secret, {})
+        assert(view.encounterID == id and not view.records["3421:15"] and not view.records["3421:16"])
+        tracker.context.events.ENCOUNTER_END(tracker, "ENCOUNTER_END", 3421, "The Twin Fangs", 16, 20, 0, status)
+        assert(view.name.text == "The Twin Fangs" and view.elapsed.text == "--:--" and view.phase.text == "PHASE  --"
+            and view.current.text:find("8.0%", 1, true) and view.best.text:find("8.0%", 1, true))
+    end
     -- Re-entering another raid revalidates both the selected best and its
     -- enclosing difficulty label, even while the raid HUD stays active.
     local originalInstanceInfo = GetInstanceInfo
@@ -2744,7 +2869,9 @@ do
     tracker.config.showRaid = false
     tracker:Refresh()
     assert(not tracker.raidActive and not tracker.raid.frame.shown
-        and tracker.rows["entry:quests:43"].shown and dbmUnbound.DBM_SetStage and dbmUnbound.DBM_Pull and unboundBigWigs,
+        and tracker.rows["entry:quests:43"].shown and dbmUnbound.DBM_SetStage and dbmUnbound.DBM_Pull
+        and dbmUnbound.DBM_Kill and dbmUnbound.DBM_Wipe and not next(dbmCallbacks) and unboundBigWigs
+        and not tracker.context.events.ENCOUNTER_STATE_CHANGED,
         "disabling raid view must restore objectives without losing records")
     assert(not tracker.title.shown and not tracker.count.shown and tracker.headerHeight == 8)
     tracker.config.showHeader = true

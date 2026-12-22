@@ -152,6 +152,21 @@ assert(firstData.raidRecords["800:16"].best.remaining == 25
     and firstData.raidRecords["800:16"].bestPhases.DBM.stage == 3
     and firstData.raidRecords["800:16"].fastest == 20, "real encounter-end best writers did not run")
 local saved = Save(first)
+do
+    local switched = Session(saved)
+    local H, owner = switched.H, switched.owner
+    assert(H.Start(owner, 800, "Twin Guardians", 16))
+    H.Stage(owner, "BigWigs", 2)
+    switched.now = switched.now + 50
+    H.End(owner, 800, "Twin Guardians", 16, 20, 0,
+        { { remainingHealthPercent = .12, creatureName = "Guardian" } })
+    local restored = Session(Save(switched))
+    assert(restored.H.Show(restored.owner))
+    local raid = restored.owner.raid
+    assert(raid.best.text:find("PHASE 2", 1, true) and raid.best.text:find("12.0%", 1, true)
+        and raid.records["800:16"].bestPhases.DBM.stage == 3 and not raid.stage and not raid.pull,
+        "reload selected another boss mod's phase record")
+end
 -- An unreadable identity through encounter end retains only aggregate pending
 -- records. The first later show merges them without weakening saved bests.
 local pending = Session(saved)
