@@ -4827,6 +4827,58 @@ for _, case in ipairs({ { "actionbars", "look", 1, "borderColor" }, { "chat", "l
     for name in pairs(config) do config[name] = saved[name] end
     for name, value in pairs(saved) do config[name] = value end
 end
+-- The host's picker keeps a swatch's state as it opens and gives it back on Cancel, with everything a pick also writes:
+-- the look, the color source, a Data Bars style's own colors and the changed marks.
+do
+    local function Same(a, b)
+        for key, value in pairs(a) do if b[key] ~= value then return false, key end end
+        for key in pairs(b) do if a[key] == nil then return false, key end end
+        return true
+    end
+    local function Swatch(id, key)
+        local swatch = globalColors["msufsuite." .. id .. "." .. key]
+        assert(rawget(swatch, "_msuf2CaptureColorState"), id .. "." .. key .. " has no state for the picker's Cancel")
+        return swatch
+    end
+    for _, case in ipairs({ { "actionbars", "borderColor", "look" }, { "objectives", "backgroundColor", "colorStyle" },
+        { "announcements", "frameColor", "frameColorSource" }, { "dataTexts", "borderColor", "customColors", "labelColor" } }) do
+        local id, key, companion, second = unpack(case)
+        local config, state = S.Config(id), S.ModuleState(id)
+        local swatch, other = Swatch(id, key), Swatch(id, second or key)
+        config[companion] = Suite.SuiteCatalog[id].rules[companion].default
+        if second then config[second], state.edited = "123456", { [second] = true } end
+        local before, marks = Suite.CopyValue(config), Suite.CopyValue(state.edited or {})
+        local captured, otherCaptured = swatch:_msuf2CaptureColorState(), other:_msuf2CaptureColorState()
+        swatch.row.set(0.97, 0.03, 0.19)
+        other.row.set(0.03, 0.97, 0.19)
+        assert(config[companion] ~= before[companion], id .. " changed only its color")
+        swatch:_msuf2RestoreColorState(captured)
+        other:_msuf2RestoreColorState(otherCaptured)
+        local same, changed = Same(before, config)
+        assert(same, "Cancel left " .. id .. "." .. tostring(changed) .. " changed")
+        assert(Same(marks, state.edited or {}), "Cancel left changed marks on " .. id)
+    end
+    -- The three-dot shortcuts open the same state.
+    local open, chat, targets = W.OpenContextColors, S.Config("chat"), nil
+    W.OpenContextColors = function(_, _, list) targets = list end
+    optionsNS.OpenRuleColors(nil, "Colors", "chat", { Suite.SuiteCatalog.chat.rules.panelColor })
+    W.OpenContextColors = open
+    chat.look = Suite.SuiteCatalog.chat.rules.look.default
+    local before = Suite.CopyValue(chat)
+    local shortcutState = targets[1].captureState()
+    targets[1].set(0.97, 0.03, 0.19)
+    assert(chat.look == Suite.SuiteCatalog.chat.look.custom)
+    targets[1].restoreState(shortcutState)
+    assert(Same(before, chat), "Cancel in a color shortcut left the chat look changed")
+    -- A profile switched behind the open picker keeps its own colors.
+    local swatch, profile = Swatch("objectives", "backgroundColor"), Suite.DB
+    local captured = swatch:_msuf2CaptureColorState()
+    Suite.DB = Suite.CopyValue(profile)
+    S.Config("objectives").backgroundColor = "123456"
+    swatch:_msuf2RestoreColorState(captured)
+    assert(S.Config("objectives").backgroundColor == "123456", "Cancel wrote into another profile")
+    Suite.DB = profile
+end
 
 local barColor = globalColors["msufsuite.cooldownManager.c1_borderColor"]
 local previousBarColor = S.Config("cooldownManager").c1_borderColor

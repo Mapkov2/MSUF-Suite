@@ -4,7 +4,7 @@ local _, Suite = ...
 -- MSUF_Suite_Options/Menu/AnchorGrid*.lua), which Menu2 reads as one of its
 -- dropdowns (kind, title and search text, and the value handler its list rows
 -- and older runtime catalogs call), the row a dropdown's list has in focus,
--- and the click a fold plays. Every adapter
+-- a color swatch's Cancel, and the click a fold plays. Every adapter
 -- gets the same functions, on a v2 host and on the legacy field writes alike,
 -- and they stay out of HostBridge.MENU_NAMES, so a current v2 host keeps its
 -- host adapter.
@@ -78,6 +78,13 @@ local function FollowDropdownRows(widget)
     end
 end
 
+-- Menu2's color picker calls capture() for each swatch as it opens and restore(swatch, captured) for an edited one on
+-- Cancel. A picker without them writes only the color back.
+local function SetColorState(swatch, capture, restore)
+    swatch._msuf2CaptureColorState, swatch._msuf2RestoreColorState = capture, restore
+    return swatch
+end
+
 -- The click Menu2 plays when one of its folds opens or closes
 -- (MSUF_Menu2_Widgets.lua W.PlayMenuClickSound, which honours the host's
 -- "mute menu sounds" option), for the folds the Suite draws itself. A host
@@ -102,6 +109,7 @@ function HostBridge.Menu2(M)
         adapter.AdoptChoiceControl, adapter.SetChoiceHandler = AdoptChoiceControl, SetChoiceHandler
         adapter.SetDropdownFocus = SetDropdownFocus
         adapter.FollowDropdownRows = FollowDropdownRows
+        adapter.SetColorState = SetColorState
         adapter.PlayMenuClickSound = MenuClickSound(M)
     end
     return adapter

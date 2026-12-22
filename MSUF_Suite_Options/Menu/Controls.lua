@@ -181,7 +181,6 @@ function P.SummaryPriority(id, key)
     return ranks and ranks[(key or ""):gsub("^bar%d+", "bar"):gsub("^w%d+", "w")]
 end
 
-local RuleColorTarget
 local function PopulateColorRow(row, id, rule, Key)
     row.kind = "color"
     row.get = function() return RuleRGB(rule, P.Get(id, Key())) end
@@ -202,7 +201,7 @@ end
 
 -- One W.SettingsRows row for a catalog rule. `keyFn` maps the template key to the live key when shared controls edit the selected bar or window.
 function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
-    if rule.color and rule.pickerEnabled then return RuleColorTarget(id, rule, keyFn, rule.pickerEnabled) end
+    if rule.color and rule.pickerEnabled then return P.RuleColorTarget(id, rule, keyFn, rule.pickerEnabled) end
     if rule.color and pageKey ~= "colors" and not (rule.inlineColorPage and pageKey == rule.inlineColorPage) then return nil end
     local function Key() return keyFn and keyFn(rule.key) or rule.key end
     local row = P.Meta(pageKey, id, rule.key, "setting", sectionId)
@@ -361,6 +360,7 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
             local widget = grid.controls[rule.key]
             local data = rows[index]
             if data.offStep then P.MergedRows.FormatOffStep(widget, data.offStep) end
+            if data.kind == "color" and widget then P.BindSwatchState(widget, id, rule, keyFn) end
             local stateful = data.stateColor or (data.kind == "toggle" or data.offStep) and pageKey:match("^suite_")
                 and pageKey ~= "suite_cooldownManager" and pageKey ~= "suite_buffReminders"
             entries[#entries + 1] = { rule = rule, widget = widget, row = id == "nameplates" and data or nil,
@@ -437,7 +437,7 @@ function P.AttachRowsSummary(ctx, body, rows)
     end)
 end
 
-function RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
+function P.RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
     local key = keyFn and keyFn(rule.key) or rule.key
     local config, profile, epoch = S.Config(id), P.Suite.DB, P.ColorHistoryEpoch()
     local barIds = config.barIds
@@ -463,7 +463,7 @@ function RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
             return P.Set(id, key, value)
         end,
     }
-    if enableKey or rule.pickerEnabled then P.BindColorState(target, id, key, enableKey, Current) end
+    P.BindColorState(target, id, key, enableKey, Current)
     return target
 end
 
@@ -472,7 +472,7 @@ function P.OpenRuleColors(anchor, title, id, rules, isRelevant, extraTargets, ac
     local targets = extraTargets and extraTargets() or {}
     for _, rule in ipairs(rules) do
         if rule.color and not rule.hidden then
-            targets[#targets + 1] = RuleColorTarget(id, rule, nil, isRelevant, nil, activate)
+            targets[#targets + 1] = P.RuleColorTarget(id, rule, nil, isRelevant, nil, activate)
         end
     end
     local open = targets[1] and targets[1].openPicker or W.OpenContextColors
@@ -493,7 +493,7 @@ function P.AttachRuleColors(body, title, id, rules, keyFn, isRelevant, extraTarg
         getTargets = function()
             local targets = extraTargets and extraTargets() or {}
             for _, rule in ipairs(colors) do
-                targets[#targets + 1] = RuleColorTarget(id, rule, keyFn, isRelevant, getValue)
+                targets[#targets + 1] = P.RuleColorTarget(id, rule, keyFn, isRelevant, getValue)
             end
             return targets
         end,
@@ -508,7 +508,7 @@ function P.AttachRuleColors(body, title, id, rules, keyFn, isRelevant, extraTarg
             local focus = P.OutlineFocus(id, Key())
                 and function() return P.OutlineFocus(id, Key()) end
             if bridge.ConsiderOutlineColorShortcut(shortcut, setting, rule.label, function()
-                return RuleColorTarget(id, rule, keyFn, isRelevant, getValue)
+                return P.RuleColorTarget(id, rule, keyFn, isRelevant, getValue)
             end, focus) then break end
         end
     end

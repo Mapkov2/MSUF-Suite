@@ -33,17 +33,21 @@ end
 function P.BindColorState(target, id, key, enableKey, current)
     target.captureState = function()
         if P.Combat() or not current() then return end
-        local spec, records = P.catalog[id], P.Suite.DB.suite.moduleLooks
+        local spec, config, records = P.catalog[id], P.S.Config(id), P.Suite.DB.suite.moduleLooks
         local values = { [key] = P.Get(id, key) }
         local lookKey = spec.look and P.LookKeyOf(spec.look, key)
         if lookKey then values[lookKey] = P.Get(id, lookKey) end
         if spec.rules.classStyle then values.classStyle = P.Get(id, "classStyle") end
-        -- P.Set also selects the custom background when editing an active minimap text box.
-        -- A first Data Bars color turns on its style's own colors (P.Set).
-        local ownColors = id == "dataTexts" and P.DataTextColorKeys(key)
+        -- P.Set also selects an active minimap text box's own background and the announcement frame's own color.
         local modeKey = enableKey or id == "minimap" and key:match("^(info%a+Box)Color$")
-            or ownColors and ownColors("customColors")
+            or id == "announcements" and key == "frameColor" and "frameColorSource"
         if modeKey then values[modeKey] = P.Get(id, modeKey) end
+        -- A first Data Bars color turns on its style's own colors and stores the look's over all of them (P.Set).
+        local K = id == "dataTexts" and P.DataTextColorKeys(key)
+        if K then values[K("customColors")] = P.Get(id, K("customColors")) end
+        for color in pairs(K and P.Suite.DataTextPaletteColors or {}) do
+            values[K(color)] = config[K(color)] or spec.rules[K(color)].default
+        end
         local state = P.S.ModuleState(id, false)
         local edited, marks = state and state.edited, {}
         if edited then
@@ -65,6 +69,15 @@ function P.BindColorState(target, id, key, enableKey, current)
         end
         P.Refresh()
     end
+end
+
+-- A swatch's Cancel, for the setting it edits as the picker opens.
+function P.BindSwatchState(swatch, id, rule, keyFn)
+    HM.SetColorState(swatch, function()
+        local target = P.RuleColorTarget(id, rule, keyFn)
+        local saved = target.captureState()
+        return saved and { saved, target.restoreState }
+    end, function(_, state) state[2](state[1]) end)
 end
 
 function P.SkinColorTarget(skin, row, colorKey)

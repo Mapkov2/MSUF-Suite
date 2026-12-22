@@ -165,6 +165,7 @@ assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", P.Su
 local bridge = { HostBridge = {} }
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", bridge)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua"))("MSUF_Suite", bridge)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeChoice.lua"))("MSUF_Suite", bridge)
 P.HM = bridge.HostBridge.Menu2(P.M)
 function P.MoveToolbar(label) return bridge.HostBridge.MoveToolbar(P.M, label) end
 -- The pages reach the same bridge through P.Suite (the section colors' outline gear:
