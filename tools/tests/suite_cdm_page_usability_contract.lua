@@ -240,6 +240,35 @@ Case("U21", function()
         "U21: cooldown profiles still has no clear spell-list explanation")
 end)
 
+-- "Copy items, racials and buffs to": only a bar in use counts as having the entry.
+Case("U22", function()
+    local w, _, Page, config, CDM = World()
+    local function Copy(shared, action)
+        config.c1_on, config.c1_shareContents, config.c2_on, config.c2_shareContents = true, false, true, true
+        config.listsData = assert(CDM.Codec.EncodeLists({ shared = { c2 = shared }, specs = {
+            [62] = { c1 = { "e13" } }, [63] = { c2 = { "e13", "e14" } },
+        } }))
+        if action == "entry" then
+            assert(Page.CopyToSpecs("c1", "e13"))
+        elseif action == "list" then
+            assert(Page.CopyListToSpecs("c1"))
+        else
+            assert(Page.BarTool("shareExtras", "c1", w.ui.previewUndo))
+            w.Dropdown().onSelect(63)
+        end
+        return CDM.Codec.DecodeLists(config.listsData).specs[63]
+    end
+    local own = Copy({})
+    assert(own.c1 and own.c1[1] == "e13", "U22: a list set aside by sharing blocked the copy: " .. tostring(Page.note))
+    assert(own.c2 and own.c2[1] == "e13", "U22: the copy emptied the list that sharing set aside")
+    for _, action in ipairs({ "entry", "list" }) do
+        own = Copy({}, action)
+        assert(own.c1 and own.c1[1] == "e13", "U22: copy to all specializations missed the destination")
+        assert(own.c2 and table.concat(own.c2, ",") == "e13,e14", "U22: copying the " .. action .. " changed the parked list")
+    end
+    assert(not Copy({ "e13" }).c1 and Page.note == "All entries are already there.", "U22: an entry on a shared bar was copied again")
+end)
+
 Case("F02", function()
     local w, _, Page, config, CDM = World()
     local initial = assert(CDM.Codec.EncodePositions({ spec = 62, specs = {

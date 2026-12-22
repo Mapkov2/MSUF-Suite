@@ -221,9 +221,12 @@ local function Extras(slot)
 end
 
 -- Merge into a single selected destination without moving its existing entries.
+-- A bar that is shared does not use the specialization's own list.
 local function Exists(lists, spec, key)
-    for _, list in pairs(lists.specs[spec] or {}) do
-        for _, other in ipairs(list) do if other == key then return true end end
+    for slot, list in pairs(lists.specs[spec] or {}) do
+        if not Page.SharedList(slot) then
+            for _, other in ipairs(list) do if other == key then return true end end
+        end
     end
     for slot, list in pairs(lists.shared or {}) do
         if Page.SharedList(slot) then
