@@ -4795,6 +4795,38 @@ local ar, ag, ab = annSwatch.get()
 assert(math.abs(ar - 0xaa/255) < 0.01 and math.abs(ag - 0x55/255) < 0.01 and ab < 0.01,
     "Announcements editor change did not reflect in MSUF Colors swatch")
 S.Config("announcements").zoneColor, S.Config("announcements").colorStyle = prevAnnColor, prevAnnStyle
+-- A swatch counts as changed against its look, and a right-click puts the look's color back without leaving the look.
+for _, case in ipairs({ { "actionbars", "look", 1, "borderColor" }, { "chat", "look", 1, "panelColor" },
+    { "minimap", "stylePreset", 3, "borderColor" }, { "damageMeter", "look", 1, "trackColor" },
+    { "dataTexts", "look", 1, "borderColor", "customColors" },
+    { "dataTexts", "bar1Look", 1, "bar1BorderColor", "bar1CustomColors", "bar1StyleOverride" } }) do
+    local id, lookKey, look, key, ownColors, override = unpack(case)
+    local config, path = S.Config(id), id .. "." .. key
+    local saved = Suite.CopyValue(config)
+    local function RightClick()
+        for _, refresh in ipairs(colorContext.refreshers) do refresh() end
+        local swatch = globalColors["msufsuite." .. path]
+        assert(swatch:IsEnabled(), path .. " cannot be reset")
+        swatch.scripts.OnClick(swatch, "RightButton")
+        return swatch.row
+    end
+    config.enabled = true
+    if override then config[override], config.bar1Enabled = true, true end
+    assert(optionsNS.Set(id, lookKey, look))
+    local color, dormant = optionsNS.Get(id, key), config[key]
+    assert(not globalColors["msufsuite." .. path].row.isModified(), path .. " looks changed right after choosing a look")
+    RightClick()
+    assert(optionsNS.Get(id, key) == color and optionsNS.Get(id, lookKey) == look, path .. " lost its look on a right-click")
+    if ownColors then
+        assert(config[ownColors] == false and config[key] == dormant, path .. " turned on its own colors on a right-click")
+        globalColors["msufsuite." .. path].row.set(1, 0, 0)
+        assert(config[ownColors] == true and globalColors["msufsuite." .. path].row.isModified(), path .. " kept no own color")
+        assert(not RightClick().isModified() and optionsNS.Get(id, key) == color and config[ownColors] == true,
+            path .. " did not return to its look's color")
+    end
+    for name in pairs(config) do config[name] = saved[name] end
+    for name, value in pairs(saved) do config[name] = value end
+end
 
 local barColor = globalColors["msufsuite.cooldownManager.c1_borderColor"]
 local previousBarColor = S.Config("cooldownManager").c1_borderColor

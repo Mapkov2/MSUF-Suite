@@ -186,10 +186,8 @@ local function PopulateColorRow(row, id, rule, Key)
     row.kind = "color"
     row.get = function() return RuleRGB(rule, P.Get(id, Key())) end
     row.set = function(r, g, b) P.Set(id, Key(), RuleHex(rule, r, g, b)) end
-    if rule.default ~= nil then
-        row.isModified = function() return P.Get(id, Key()) ~= rule.default end
-        row.resetDefault = function() P.Set(id, Key(), rule.default) end
-    end
+    row.isModified = function() return P.Get(id, Key()) ~= P.LookValue(id, Key()) end
+    row.resetDefault = function() P.ResetRules(id, nil, nil, { Key() }) end
 end
 
 local function CooldownPercent(value)
@@ -595,22 +593,21 @@ function P.RuleSection(ctx, b, pageKey, id, sectionId, title, rules, opts)
 end
 
 -- Resetting a look puts back its whole preset; any other setting gets the value its current look (its plate type's) gives.
+-- A Data Bars style without own colors shows its look's already: its stored colors stay.
 local function ApplyLookPresets(id, values)
-    local look = P.catalog[id].look
+    local look, whole = P.catalog[id].look, {}
     if not look then return end
-    local whole, presets = {}, {}
     for key in pairs(values) do
-        local lookKey = P.LookKeyOf(look, key)
-        if lookKey and presets[lookKey] == nil then
-            local choice = values[lookKey]
-            whole[lookKey] = choice ~= nil
-            if choice == nil then choice = P.Get(id, lookKey) end
-            presets[lookKey] = look.presets and look.presets[choice] or false
-        end
+        local K = id == "dataTexts" and P.DataTextColorKeys(key)
+        local lookKey = K and K("look") or P.LookKeyOf(look, key)
+        local choice = lookKey and values[lookKey]
+        if choice ~= nil then whole[lookKey] = look.presets and look.presets[choice]
+        elseif K and values[K("customColors")] == nil and not P.Get(id, K("customColors")) then values[key] = nil
+        else values[key] = P.LookValue(id, key) end
     end
-    for lookKey, preset in pairs(presets) do
-        for key, value in pairs(preset or {}) do
-            if (whole[lookKey] or values[key] ~= nil) and P.LookKeyOf(look, key) == lookKey then values[key] = value end
+    for lookKey, preset in pairs(whole) do
+        for key, value in pairs(preset) do
+            if P.LookKeyOf(look, key) == lookKey then values[key] = value end
         end
     end
 end

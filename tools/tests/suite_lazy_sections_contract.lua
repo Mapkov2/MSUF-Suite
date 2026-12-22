@@ -136,6 +136,7 @@ P.Text = function(parent) return Frame(parent) end
 P.StyleMenuControl = Noop
 P.Combat = function() return combat end
 P.Get = function() return 1 end
+P.LookValue = function(id, key) return P.catalog[id].rules[key].default end
 P.Set = Noop
 P.RuleEnabled = function() return true end
 P.Meta = function(pageKey, id, key, _, sectionId) return { controlId = pageKey .. "." .. id .. "." .. key, sectionId = sectionId } end

@@ -120,15 +120,18 @@ function P.DataTextColorKeys(key)
     return function(other) return bar and bar .. other:sub(1, 1):upper() .. other:sub(2) or other end, shared
 end
 
+-- The color a Data Bars style's look gives a palette color.
+local function DataTextLookColor(K, shared)
+    local looks = Suite.DataTextLooks
+    local palette = looks[P.Get("dataTexts", K("look"))] or looks[P.catalog.dataTexts.rules.look.default]
+    return palette[Suite.DataTextPaletteColors[shared]]
+end
+
 function P.Get(id, key)
     local K, shared
     if id == "dataTexts" then K, shared = P.DataTextColorKeys(key) end
     -- Until the player picks colors, a Data Bars color is its look's (DataTextEffectiveStyle).
-    if K and not P.Get(id, K("customColors")) then
-        local looks = Suite.DataTextLooks
-        local palette = looks[P.Get(id, K("look"))] or looks[P.catalog[id].rules.look.default]
-        return palette[Suite.DataTextPaletteColors[shared]]
-    end
+    if K and not P.Get(id, K("customColors")) then return DataTextLookColor(K, shared) end
     local value = S.Config(id)[key]
     if value == nil then value = P.catalog[id].rules[key].default end
     return value
@@ -174,6 +177,20 @@ function P.LookKeyOf(look, key, editing)
     if editing and key == "allTimestamps" and look == P.catalog.chat.look then return nil end
     if look.keyFor then return look.keyFor(key) end
     return look.key
+end
+
+-- The value the active look gives a setting: its preset's, else the default.
+function P.LookValue(id, key)
+    if id == "dataTexts" then
+        local K, shared = P.DataTextColorKeys(key)
+        if K then return DataTextLookColor(K, shared) end
+    end
+    local look = P.catalog[id].look
+    local lookKey = look and P.LookKeyOf(look, key)
+    local preset = lookKey and look.presets and look.presets[P.Get(id, lookKey)]
+    local value = preset and preset[key]
+    if value == nil then return P.catalog[id].rules[key].default end
+    return value
 end
 
 -- Choosing a preset writes its own settings. Editing a visual setting selects Custom.
@@ -223,7 +240,7 @@ function P.Set(id, key, value)
         return P.SetMany(id, { frameColor = value, frameColorSource = 3 })
     end
     -- The first Data Bars color picked turns on own colors and keeps the look's others; only the picked
-    -- color counts as changed (its siblings' Reset would give the catalog default, not the look).
+    -- color counts as changed.
     local K = id == "dataTexts" and P.DataTextColorKeys(key)
     if K and not P.Get(id, K("customColors")) then
         local values = { [K("customColors")] = true }

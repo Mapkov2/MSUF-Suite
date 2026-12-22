@@ -45,17 +45,11 @@ function Impl.SuiteFont(mod)
 end
 
 ------------------------------------------------------------------ values
--- The value the active Look gives a setting (its preset value, else the default). A setting follows the look of
--- its own plate type where the module has one per type (look.keyFor).
+-- No Look governs an editor's own catalog (Skinning's).
 function Impl.LookValue(mod, key)
     local rule = Rule(mod, key)
-    if not rule then return nil end
-    local look = P.EditorRegistry.Catalog(mod).look
-    local lookKey = look and P.LookKeyOf(look, key)
-    local preset = lookKey and look.presets and look.presets[P.Get(mod.id, lookKey)]
-    local value = preset and preset[key]
-    if value == nil then return rule.default end
-    return value
+    if rule and P.catalog[mod.id] then return P.LookValue(mod.id, key) end
+    return rule and rule.default
 end
 
 local function SameValue(a, b)

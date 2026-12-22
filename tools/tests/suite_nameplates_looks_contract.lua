@@ -689,6 +689,11 @@ end
 local written
 P.S.ResetKeys = function(_, values) written = values; return true end
 P.LookKeyOf = function(look, key) return look.keyFor(key) end
+P.LookValue = function(_, key)
+    local value = spec.look.presets[4][key]
+    if value == nil then return spec.rules[key].default end
+    return value
+end
 P.Combat, P.Get = function() return false end, function(_, key) if key:match("Look$") then return 4 end end
 P.WithHistory, P.Refresh = function(_, _, fn) return fn() end, function() end
 assert(P.ResetRules("nameplates", {}, nil, auras), "the Blizzard auras reset wrote nothing")
