@@ -4,6 +4,7 @@ local C = P.Chat
 -- Suite glyphs over the primary chat controls. The dropdown keeps its native press.
 local M = C.M
 local GLYPHS = "Interface\\AddOns\\MSUF_Suite_Chat\\Media\\MSUFChatGlyphs.png"
+local MENU_INDEX = 4
 local SIDEBAR_BUTTONS = {
     { native = "QuickJoinToastButton", title = S.Text("Friends"), glyph = 0, panel = true },
     { native = "ChatFrameChannelButton", title = S.Text("Channels and voice"), glyph = 1, panel = true },
@@ -112,8 +113,13 @@ local function PlaceMenuTarget(context, native, button)
     return native
 end
 
+-- Load-on-demand parts (Blizzard_QuickJoin) may not have built theirs yet.
+local function Native(definition)
+    return definition.native and _G[definition.native]
+end
+
 local function SyncNativeControls(self, hidden, button)
-    local context, native = self.context, _G.ChatFrameMenuButton
+    local context, native = self.context, Native(SIDEBAR_BUTTONS[MENU_INDEX])
     for i = 1, #NATIVE_BUTTONS do context:HideControl(_G[NATIVE_BUTTONS[i]], hidden) end
     OwnBorderedParts(context, _G.ChatFrame1.buttonFrame, hidden)
     if button then
@@ -138,11 +144,6 @@ local function ReleaseNativeControls(self)
     C.ReleasePanelDelegate()
 end
 C.ReleaseNativeControls = ReleaseNativeControls
-
--- Load-on-demand parts (Blizzard_QuickJoin) may not have built theirs yet.
-local function Native(definition)
-    return definition.native and _G[definition.native]
-end
 
 function C.SidebarButtonAvailable(index, c)
     local definition = SIDEBAR_BUTTONS[index]
@@ -604,6 +605,6 @@ function C.ApplySidebar(self, visual, frame)
     sidebar:SetFrameLevel(frame:GetFrameLevel() + 3)
     LayoutButtons(self, sidebar, visual)
     sidebar:Show()
-    SyncNativeControls(self, true, visual.buttons[4].button)
+    SyncNativeControls(self, true, visual.buttons[MENU_INDEX].button)
     UpdateFriendsCount(self)
 end
