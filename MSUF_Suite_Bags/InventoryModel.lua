@@ -148,8 +148,10 @@ end
 local function KeyCategories(model)
     local used = {}
     Clear(model.customIndex)
+    model.categoryLock = nil
     for i = 1, #model.custom do
         local category = model.custom[i]
+        if category.enabled and category.rule and category.rule.usesLock then model.categoryLock = true end
         local key, n = "custom:" .. category.name, 1
         while used[key] do
             n = n + 1

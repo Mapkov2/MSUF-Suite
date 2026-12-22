@@ -111,6 +111,7 @@ function Rules.Compile(text)
         if word == "" then return true end
         local term = Token(word)
         if not term or terms >= 64 then return false end
+        if term.flag == "locked" then groups.usesLock = true end
         terms, group[#group + 1], word = terms + 1, term, ""
         return true
     end

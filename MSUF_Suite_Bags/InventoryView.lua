@@ -172,6 +172,12 @@ Render = function(delta)
     P.InventoryRendering.Suite()
 end
 
+local function FilterLocks(wanted)
+    if InventoryView.filterLocks == wanted then return end
+    InventoryView.filterLocks = wanted
+    RegisterEvents()
+end
+
 local function BuildModel(state)
     local config = M.config
     -- Only the sidebar can undo a filter.
@@ -182,6 +188,7 @@ local function BuildModel(state)
     -- its display records; the live index stays read for the way back.
     local recorded = Offline and Offline.Items()
     if recorded then
+        FilterLocks(nil)
         InventoryView.selected = Offline.Build(InventoryView, state, recorded)
         return
     end
@@ -193,6 +200,9 @@ local function BuildModel(state)
     InventoryView.context.hasKeyring = InventoryView.index.hasKeyring
     InventoryView.context.hasReagent = P.ReagentInventory.active
     InventoryView.selected = Grid.Build(Model, InventoryView.model, InventoryView.index.items, config, state, InventoryView.context, InventoryView.selected)
+    local model = InventoryView.model
+    FilterLocks(config.inventoryView == VIEW.CATEGORIES and model.categoryLock
+        or InventoryView.smartQuery == model.query and model.queryRule and model.queryRule.usesLock or nil)
 end
 
 -- event is the client event that asked for this pass, if any.
@@ -328,7 +338,7 @@ local function OnEvent(_, event, value, success)
     -- A lock can change which junk slots combine and clear Blizzard's slot tint.
     if event == "ITEM_LOCK_CHANGED" and not (Keyring and Keyring.OwnsBag(value)) then
         local item = IndexedItem(value, success)
-        if not item or not (InventoryView.context.mergeJunk and item.quality == POOR
+        if not item or not (InventoryView.filterLocks or (InventoryView.context.mergeJunk or M.config.desaturateJunk) and item.quality == POOR
             or M.config.desaturateInactiveQuestItems and P.InventoryRendering.InactiveQuest(item)) then return end
     end
     Request()
@@ -425,7 +435,7 @@ RegisterEvents = function()
     end
     for i = 1, #ITEM_EVENTS do
         local event = ITEM_EVENTS[i]
-        local lockRefresh = event == "ITEM_LOCK_CHANGED" and (Keyring or InventoryView.context.mergeJunk)
+        local lockRefresh = event == "ITEM_LOCK_CHANGED" and (Keyring or InventoryView.filterLocks or InventoryView.context.mergeJunk or M.config.desaturateJunk)
         if (lockRefresh or M.config.desaturateInactiveQuestItems) and NS.Client.SupportsEvent(event) then
             events:RegisterEvent(event)
         else
@@ -539,7 +549,7 @@ function InventoryView.Release()
     P.BagWindowMotion.Cancel()
     P.BagResize.Cancel()
     M.combatScale = nil
-    InventoryView.active, InventoryView.layout, InventoryView.positionsDirty, InventoryView.splitPending = false, "native", true, false
+    InventoryView.active, InventoryView.layout, InventoryView.positionsDirty, InventoryView.splitPending, InventoryView.filterLocks = false, "native", true, false, nil
     Index.Reset(InventoryView.index)
     if Keyring then Keyring.Hide() end
     if InventoryView.events then InventoryView.events:UnregisterAllEvents() end
