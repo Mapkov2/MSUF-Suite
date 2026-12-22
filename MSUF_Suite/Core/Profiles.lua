@@ -222,6 +222,9 @@ function P.EnsureRetailResourceStack(force)
         or type(module) ~= "table"
         or module.enabled == false then return false end
     if not force and installation.resourceStackRevision == 1 then return false end
+    -- A named receipt belongs only to its installed profile; another active profile must not consume it.
+    local bound = installation.frameProfileName
+    if not force and bound and bound ~= P.Active() then return false end
     local migrate = Suite.HostBridge.ResourceStackNeedsRepair(installation.profile, force)
     if migrate == nil then return false end
     installation.resourceStackRevision = 1

@@ -863,6 +863,20 @@ Suite.RootDB.installation = { status = "complete", profile = "forever" }
 assert(not P.EnsureRetailResourceStack(false) and MSUF_DB.bars.classPowerAnchorToCooldown == nil,
     "actual Forever client received a Retail-only resource migration")
 Suite.Client.isForever = false
+-- A named receipt must not alter or spend the migration on another active profile.
+do
+    local prevActive = P.Active()
+    MSUF_DB = { bars = { classPowerAnchorToCooldown = false, classPowerOffsetY = 137 },
+        player = { powerBarDetached = true, detachedPowerBarAnchorToClassPower = true } }
+    Suite.RootDB.installation = { status = "complete", profile = "suite", frameProfileName = "OtherProfile" }
+    assert(not P.EnsureRetailResourceStack(false) and MSUF_DB.bars.classPowerOffsetY == 137
+        and Suite.RootDB.installation.resourceStackRevision == nil,
+        "a named receipt modified or consumed the resource stack repair on another active profile")
+    Suite.RootDB.installation.frameProfileName = prevActive
+    assert(P.EnsureRetailResourceStack(false) and MSUF_DB.bars.classPowerOffsetY == 0
+        and Suite.RootDB.installation.resourceStackRevision == 1,
+        "activating the receipt's own profile did not run the pending resource stack repair once")
+end
 Suite.CDM = { DEFAULTS_VERSION = 3, FRAME_ANCHORS = { [14] = "player" } }
 local foreverCooldowns = { enabled = true, ext_anchor = 3, ext_y = -380, defaultsVersion = 0 }
 Suite.DB.suite.modules.cooldownManager = foreverCooldowns
