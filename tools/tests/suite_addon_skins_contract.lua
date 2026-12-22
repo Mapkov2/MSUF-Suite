@@ -252,6 +252,25 @@ do
     Flush()
     Check(surfaces[addon].visible and addon.Center.alpha == 0 and labels[title] and not labels[content],
         "the basic skin did not limit itself to the chrome")
+    local surface = surfaces[addon]
+    local function Restyled(why, expected)
+        Flush()
+        Check((labels[title] ~= nil) == expected and surfaces[addon] == surface, why)
+        labels[title] = nil
+    end
+    labels[title] = nil
+    addon:Show()
+    Restyled("an unchanged discovered window restyled its title", false)
+    NS.Registry.NotifyListeners("typography", "selection")
+    Restyled("a discovered window's title kept the old font", true)
+    addon:Hide()
+    NS.Registry.NotifyListeners("typography", "selection")
+    Restyled("a hidden discovered window was styled", false)
+    addon:Show()
+    Restyled("a discovered window closed during the font change kept the old title font", true)
+    NS.Registry.NotifyListeners("profile")
+    Restyled("a discovered window's title missed the profile change", true)
+    NS.Registry.NotifyListeners("typography", "selection") Flush()
     NS.PublicAPI.OnRegistrationChanged("NewWindow", true) Flush()
     Check(not surfaces[addon].visible and addon.Center.alpha == 1 and not labels[title],
         "explicit registration did not take ownership over discovery")

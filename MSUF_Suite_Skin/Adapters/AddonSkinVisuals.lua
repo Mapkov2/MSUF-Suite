@@ -142,6 +142,14 @@ function Visuals.Panel(frame, owner, role, allowImplicitProtected)
     Visuals.Surface(frame, owner, role or "panel", allowImplicitProtected)
 end
 
+function Visuals.Title(frame, owner)
+    local container = Safety.Field(frame, "TitleContainer")
+    local title
+    if Safety.Public(container) and not Safety.IsForbidden(container) then title = Safety.Field(container, "TitleText") end
+    if not Safety.Public(title) or not title then title = Safety.Field(frame, "TitleText") end
+    Visuals.Label(title, owner)
+end
+
 -- Unknown windows receive only backdrop chrome and an explicit title label.
 function Visuals.ApplyDiscovered(frame, owner)
     if not Visuals.Surface(frame, owner, "shell") then return false end
@@ -153,11 +161,7 @@ function Visuals.ApplyDiscovered(frame, owner)
         Visuals.Fade(Safety.Field(slice, key), owner)
         if hasBackdrop then Visuals.Fade(Safety.Field(frame, key), owner) end
     end
-    local container = Safety.Field(frame, "TitleContainer")
-    local title
-    if Safety.Public(container) and not Safety.IsForbidden(container) then title = Safety.Field(container, "TitleText") end
-    if not Safety.Public(title) or not title then title = Safety.Field(frame, "TitleText") end
-    Visuals.Label(title, owner)
+    Visuals.Title(frame, owner)
     return true
 end
 

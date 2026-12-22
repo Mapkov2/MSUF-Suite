@@ -426,6 +426,7 @@ NS.Registry.AddListener(Skins, function(_, domain, key)
         NS.Registry.QueueJob(Refresh)
     elseif domain == "theme" or domain == "color" or domain == "appearance"
         or domain == "geometry" or domain == "typography" then
+        if domain == "typography" then Skins.ReconcileDiscovered() end
         NS.Registry.QueueJob(Repaint)
     end
 end)

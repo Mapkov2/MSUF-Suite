@@ -79,16 +79,18 @@ local function Paint(frame, watch)
         Release(watch)
         return
     end
-    if watch.applied or Safety.Read(frame, "IsVisible") ~= true then return end
+    if watch.applied and not watch.dirty or Safety.Read(frame, "IsVisible") ~= true then return end
     local name = Folder(frame)
     if name ~= watch.name or not CanDiscover(name, frame) then return end
-    watch.applied = NS.AddonSkinVisuals.ApplyDiscovered(frame, watch.owner) == true
+    if watch.applied then NS.AddonSkinVisuals.Title(frame, watch.owner)
+    else watch.applied = NS.AddonSkinVisuals.ApplyDiscovered(frame, watch.owner) == true end
+    watch.dirty = false
 end
 
 local function Shown(frame)
     local watch = watched[frame]
     local prefs = Options()
-    if watch and prefs and not watch.applied and Skins.IsEnabled() and prefs[watch.name] then
+    if watch and prefs and (watch.dirty or not watch.applied) and Skins.IsEnabled() and prefs[watch.name] then
         NS.Registry.QueueJob(watch.paint)
     end
 end
@@ -234,8 +236,12 @@ function Skins.SetDiscovered(name, enabled)
     return true
 end
 
+-- Surfaces follow the theme themselves. The title keeps its font until it is styled again.
 function Skins.ReconcileDiscovered()
-    for _, watch in pairs(watched) do NS.Registry.QueueJob(watch.paint) end
+    for _, watch in pairs(watched) do
+        watch.dirty = true
+        NS.Registry.QueueJob(watch.paint)
+    end
 end
 
 function Skins.TransferDiscovered(name, status)
