@@ -360,17 +360,19 @@ local function ApplyPanel(self, visual, frame, top)
     -- into the dock row can cover native dynamic tabs in Retail.
     visual.panel:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding, header == 0 and c.tabPanel and 0 or top)
     visual.panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", c.padding, -c.padding)
-    local round = c.panelRound and not c.panelGradient and c.borderSize == 0 and (not c.panelTexture or c.panelTexture == "")
-    if round or visual.roundedPanel then
-        local r, g, b = RGB(c.panelColor)
-        visual.roundedPanel = NS.Skin.PaintPanelFill(visual.panel, round, visual.roundedPanel, r, g, b, c.panelAlpha / 100)
-    else
-        Tint(visual.panel, c.panelColor, c.panelAlpha)
-    end
+    -- A shape and a texture keep their colour on the vertices, where it would multiply the next plain colour.
+    local round = c.panelRound and not c.panelGradient and c.borderSize == 0
     if c.panelTexture and c.panelTexture ~= "" then
+        if visual.panelTint == "shape" then NS.Skin.ShapeOwnedTexture(visual.panel, nil) end
         visual.panel:SetTexture(S.ResolveTexture(c.panelTexture) or c.panelTexture)
         local r, g, b = RGB(c.panelColor)
         visual.panel:SetVertexColor(r, g, b, c.panelAlpha / 100)
+        visual.panelTint = "texture"
+    elseif round or visual.panelTint then
+        local r, g, b = RGB(c.panelColor)
+        visual.panelTint = NS.Skin.PaintPanelFill(visual.panel, round, visual.panelTint, r, g, b, c.panelAlpha / 100) and "shape"
+    else
+        Tint(visual.panel, c.panelColor, c.panelAlpha)
     end
     visual.panel:SetShown(c.panelAlpha > 0)
     C.PaintGradient(visual, visual.panel, c)
@@ -412,14 +414,9 @@ local function ApplyPanel(self, visual, frame, top)
         end
     end
     for side = 1, 4 do
-        local edge = visual.edges[side]
-        ApplyEdge(edge, frame, side, shaped and 0 or c.borderSize, c.padding, top, c.borderColor, c.borderAlpha)
-        if c.borderTexture and c.borderTexture ~= "" then
-            edge:SetTexture(S.ResolveTexture(c.borderTexture) or c.borderTexture)
-            local r, g, b = RGB(c.borderColor)
-            edge:SetVertexColor(r, g, b, c.borderAlpha / 100)
-        end
+        ApplyEdge(visual.edges[side], frame, side, shaped and 0 or c.borderSize, c.padding, top, c.borderColor, c.borderAlpha)
     end
+    C.TextureEdges(visual.edges, c.borderTexture, c.borderColor, c.borderAlpha)
 end
 
 local function InputWidth(c, frame)
