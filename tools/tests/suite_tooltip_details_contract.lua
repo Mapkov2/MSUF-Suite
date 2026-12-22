@@ -1012,6 +1012,10 @@ do
     BuildNamed("party3", "Keeper Mira Stone")
     Check(nameText.text == "Mira Stone", "Forever plain name duplicated an already merged surname")
     Leave()
+    Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR = "/"
+    BuildNamed("party2", "Keeper Mira/Stone")
+    Check(nameText.text == "Mira/Stone", "Forever plain name ignored the client surname separator")
+    Leave()
     UnitName, Constants = prevUnitName, prevConstants
     m.config = settings
     NS.Client.modernEquipment, NS.Client.isForever = true, false

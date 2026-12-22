@@ -50,7 +50,7 @@ end
 -- hyphen with or without spaces. Titles and the name stay.
 function H.Realm(unit, nameText, row)
     -- On Forever, UnitName's second return is the surname rather than a realm.
-    if NS and NS.Client and NS.Client.isForever then return end
+    if NS.Client.isForever then return end
     local text = nameText and S.PublicText(row.leftText)
     local realm = select(2, UnitName(unit))
     realm = S.PublicText(realm)
@@ -65,9 +65,8 @@ end
 -- public surname with the client's separator.
 function H.PlainName(name, second, hideRealm)
     if not second then return name end
-    if NS and NS.Client and NS.Client.isForever then
-        local consts = _G.Constants and _G.Constants.CharacterNameSeparatorConsts
-        local separator = consts and S.PublicText(consts.CHARACTERNAME_SURNAME_SEPARATOR) or " "
+    if NS.Client.isForever then
+        local separator = S.PublicText(Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR) or " "
         local suffix = separator .. second
         if name:sub(-#suffix) == suffix then return name end
         return name .. suffix
