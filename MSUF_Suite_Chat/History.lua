@@ -32,7 +32,8 @@ local CATEGORY_TYPES = {
 local whisperTypes, allowedTypes, privateTypes = {}, {}, {}
 local allowSystem, whisperRing
 local RECENT_IDS = 2048
-local seen, recent, nextRecent = {}, {}, 1
+local seen, recent = {}, {}
+C.whisperSequence = 0
 -- gsub replacement text: a translated "%" must stay a percent sign.
 local BATTLE_NET = S.Text("Battle.net friend"):gsub("%%", "%%%%")
 local store
@@ -212,10 +213,11 @@ function C.HistoryWhisper(text, chatTypeID)
     if not whisperRing or not Finite(chatTypeID) or not whisperTypes[chatTypeID] or #text > MAX_TEXT then return end
     local peer, lineID = text:match("|Hplayer:([^:|%c]+):(%d+):")
     if not peer or #peer > 160 or lineID == "0" or seen[lineID] then return end
+    local nextRecent = C.whisperSequence % RECENT_IDS + 1
     local old = recent[nextRecent]
     if old then seen[old] = nil end
     recent[nextRecent], seen[lineID] = lineID, true
-    nextRecent = nextRecent % RECENT_IDS + 1
+    C.whisperSequence = C.whisperSequence + 1
     local index = whisperRing.next
     StoreLine(whisperRing, text)
     whisperRing.lines[index].peer = peer
@@ -498,18 +500,21 @@ end
 
 -- One archived conversation for the whisper messenger (Messenger*.lua),
 -- oldest first: the newest `limit` lines whose peer passes matches, each
--- with its visible text and the native line ID of its player link. Read
--- only; the messenger keeps no archive of its own.
+-- with its visible text. Only this session's IDs can match live deliveries.
 function C.WhisperLines(matches, limit)
     local ring, rows = Store().whispers, {}
     if MaskWhispers() or type(ring) ~= "table" or not Finite(limit) or limit < 1 then return rows end
     Fit(ring, LineLimit())
+    local nextOrder = C.whisperSequence + 1
     for offset = 1, ring.count do
         if #rows >= limit then break end
         local row = ring.lines[(ring.next - offset - 1) % ring.limit + 1]
         if type(row) == "table" and PublicText(row.text) and #row.text <= MAX_TEXT and PublicText(row.peer)
             and matches(row.peer) then
-            rows[#rows + 1] = { text = C.PlainChatMessage(row.text), id = row.text:match("|Hplayer:[^:|%c]+:(%d+):") }
+            -- The ring holds the newest writes, even after a resize or wrap.
+            local order = nextOrder - offset
+            local id = order > 0 and row.text:match("|Hplayer:[^:|%c]+:(%d+):") or nil
+            rows[#rows + 1] = { text = C.PlainChatMessage(row.text), id = id, order = order }
         end
     end
     local count = #rows

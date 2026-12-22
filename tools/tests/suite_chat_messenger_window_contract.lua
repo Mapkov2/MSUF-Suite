@@ -295,14 +295,17 @@ do
         Check(actual == expected, "whisper order " .. actual .. " expected " .. expected)
         for _ in pairs(tab.ids) do count = count + 1 end
         Check(count == #tab.lines and count == #rendered, "stale or duplicate whisper ID")
+        for id in pairs(tab.savedThrough or {}) do
+            Check(tab.ids[id] and not tab.ids[id].archived, "stale whisper order after trim")
+        end
         for i, entry in ipairs(tab.lines) do
             Check(entry.id == rendered[i] and tab.ids[entry.id] == entry, "wrong whisper entry at " .. i)
         end
     end
-    local function Gap(id)
+    local function Gap(id, last)
         Configure(false, false)
         assert(not events.CHAT_MSG_WHISPER)
-        Save(id)
+        for i = id, last or id do Save(i) end
         Configure(true, true)
         W.Show()
     end
@@ -348,23 +351,59 @@ do
     Check(not tab.ids["1"] and tab.lines[1] == second and MSUFSuiteChatHistory.whispers.count == 21,
         "overflow evicted the wrong whisper or changed the archive")
 
+    -- Lose the last shared ID from the selected rows, then from the entire saved ring.
+    for _, missed in ipairs({ 19, 20, 21, 40 }) do
+        W.Hide()
+        Configure(true, false)
+        D.CloseAll()
+        C.ClearHistory()
+        local base, expected = missed * 100, {}
+        for i = 1, 20 do
+            Save(base + i)
+            Live(base + i)
+            expected[i] = base + missed + i
+        end
+        tab = D.selected
+        Gap(base + 21, base + 20 + missed)
+        Expect(tab, table.concat(expected, ","))
+        Check(MSUFSuiteChatHistory.whispers.count == math.min(20 + missed, 40), "seeding changed the saved ring")
+    end
+
     W.Hide()
     Configure(true, false)
     D.CloseAll()
     C.ClearHistory()
     Save(90)
     Save(40) Live(40)
-    Live(75) Live(26)
+    Live(75) Save(35) Live(26)
     Save(50) Live(50)
     Save(49)
     Save(41) Live(41)
     Live(22)
     Configure(true, true)
     W.Show()
-    Expect(D.selected, "90,40,75,26,50,49,41,22")
+    Expect(D.selected, "90,40,75,35,26,50,49,41,22")
     local lines = D.selected.lines
     W.Show()
     Check(D.selected.lines == lines, "showing a seeded tab merged the archive twice")
+    W.Hide()
+    D.CloseAll()
+
+    -- Only the saved ring survives a restart. Either listener may see a reused ID first.
+    C.ClearHistory()
+    Save(88) Save(89)
+    assert(loadfile(folder .. "History.lua"))("MSUF_Suite_Chat", P)
+    C.CompileHistory(C.M.config)
+    Save(88)
+    Incoming("Old-Home", 88, "new first")
+    Incoming("Old-Home", 89, "new second")
+    Save(89)
+    tab = D.selected
+    W.Show()
+    Check(#tab.lines == 4 and tab.lines[1].archived and tab.lines[2].archived
+        and tab.ids["88"] == tab.lines[3] and tab.ids["89"] == tab.lines[4]
+        and panel.text:GetText():find("msg88.*msg89.*new first.*new second"),
+        "a reused ID replaced a previous session's whisper")
     W.Hide()
     D.CloseAll()
     ChatFrameUtil = original

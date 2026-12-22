@@ -196,7 +196,10 @@ local function Trim(tab)
     local lines = tab.lines
     while #lines > maxLines do
         local old = table.remove(lines, 1)
-        if old.id and tab.ids[old.id] == old then tab.ids[old.id] = nil end
+        if old.id and tab.ids[old.id] == old then
+            tab.ids[old.id] = nil
+            if tab.savedThrough then tab.savedThrough[old.id] = nil end
+        end
     end
 end
 
@@ -241,6 +244,11 @@ function D.Receive(tab, body, outgoing, lineID, seen, guid)
     tab.used = Tick()
     if not outgoing and not seen then tab.unread = tab.unread + 1 end
     if outgoing then tab.unread = 0 end
+    -- Remember how far Chat had written when this delivery arrived.
+    if C.whisperSequence > 0 and not tab.accountID then
+        if not tab.savedThrough then tab.savedThrough = {} end
+        tab.savedThrough[id] = C.whisperSequence
+    end
     return true
 end
 
@@ -261,6 +269,7 @@ function D.Seed(tab)
     local rows = C.WhisperLines(Matcher(tab), maxLines)
     if #rows == 0 then return end
     local live, first, merged, positions = tab.lines, 1, {}, {}
+    local savedThrough = tab.savedThrough
     for i, entry in ipairs(live) do positions[entry.id] = i end
     for _, row in ipairs(rows) do
         local id = PublicText(row.id)
@@ -269,9 +278,15 @@ function D.Seed(tab)
             for i = first, anchor do merged[#merged + 1] = live[i] end
             first = anchor + 1
         elseif not (id and tab.ids[id]) then
-            local entry = { id = id, text = ARCHIVE_COLOR .. row.text .. "|r", archived = true }
-            merged[#merged + 1] = entry
-            if id then tab.ids[id] = entry end
+            -- A long listener gap can push every shared ID out of the ring.
+            while live[first] and (savedThrough and savedThrough[live[first].id] or 0) < row.order do
+                merged[#merged + 1] = live[first]
+                first = first + 1
+            end
+            row.text = ARCHIVE_COLOR .. row.text .. "|r"
+            row.archived, row.order = true, nil
+            merged[#merged + 1] = row
+            if id then tab.ids[id] = row end
         end
     end
     for i = first, #live do merged[#merged + 1] = live[i] end
