@@ -18,6 +18,8 @@ local function Capture(skin)
     local db, preset = skin.DB, skin.LookPresets[ORDER[1]]
     local theme = Fields(db.theme, preset.appearance)
     theme.look, theme.preset, theme.colors = db.theme.look, db.theme.preset, Suite.CopyValue(db.theme.colors)
+    -- An own style keeps the control shape of the look it came from: only another one counts as a hand edit.
+    if theme.look == "custom" then theme.lookControlShape = db.theme.lookControlShape end
     local live = db.icons.microMenu
     local micro = { preset = live.preset }
     for _, key in ipairs(skin.MicroMenuLookKeys) do micro[key] = live[key] end
@@ -95,6 +97,7 @@ local function Restore(skin, state, keep)
     db.keptLooks = Suite.SuiteLooks.KeptStyles(db, decisions)
     if not state.hadRecords and db.moduleLooks and not next(db.moduleLooks) then db.moduleLooks = nil end
     for field, value in pairs(saved.theme) do skin.DB.theme[field] = Suite.CopyValue(value) end
+    skin.DB.theme.lookControlShape = saved.theme.lookControlShape
     for field, value in pairs(saved.geometry) do skin.DB.geometry[field] = value end
     for field, value in pairs(saved.micro) do skin.DB.icons.microMenu[field] = value end
     Suite.Registry.NotifyListeners("look", db.globalLook)

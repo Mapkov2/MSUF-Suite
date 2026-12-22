@@ -675,6 +675,21 @@ do
     assert(M.Undo())
     page:Refresh(true)
     assert(page.cards[1].selected, "an undo lost the look the page opened with")
+    -- An own style based on a look: Current look also brings back which control shape that look has, so buttons that
+    -- followed the Suite's shape follow it again.
+    assert(profiles.SetActiveProfile(home) and profiles.DeleteProfile("Made anew") and Make())
+    local geometry, button = skin.Geometry, { useControlShape = true }
+    geometry.SetSuiteShapes(nil, "slanted", 3, 1, false, false)
+    assert(skin.Theme.ApplyLook("midnight") and skin.Theme.SetColor("accent", .9, .2, .3, 1))
+    page:Refresh(true)
+    local shape = geometry.Resolve(button).shape
+    assert(shape == "slantcap1" and M.SyncExternalHistoryState(), "the buttons do not follow the Suite's shape: " .. shape)
+    Click(page.cards[7])
+    assert(skin.Theme.SetColor("accent", .8, .7, .4, 1) and M.SyncExternalHistoryState())
+    Click(page.cards[1])
+    assert(skin.DB.theme.look == "custom" and geometry.Resolve(button).shape == shape,
+        "Current look turned the buttons' shape into a hand edit: " .. geometry.Resolve(button).shape)
+    geometry.SetSuiteShapes()
     autoAccept = false
     assert(profiles.SetActiveProfile(home) and profiles.DeleteProfile("Made anew"))
     assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
