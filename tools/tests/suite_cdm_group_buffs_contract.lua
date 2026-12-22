@@ -224,6 +224,23 @@ do (function()
     RunTimers()
     local ex = assert(C.AuraContainers.live.c5.aura["group:g102342"])
     assert(ex.unit == "party1" and ex.recipientText == "Ironbark on Ally", "outgoing bar lost its recipient")
+    -- While buttons are sealed in combat, a recipient change defers the label write instead of throwing.
+    COMBAT, ACCESS, AURAS_SECRET = true, false, true
+    recipients.party1 = nil
+    Fire("UNIT_AURA", "party1")
+    RunTimers()
+    assert(ex.recipientText == nil and C.Auras.pending.c5, "sealed recipient clear was not deferred")
+    COMBAT, ACCESS, AURAS_SECRET = false, true, false
+    A.FlushPending()
+    assert(ex.parts[1] and ex.parts[1].labelText == nil, "post-combat flush did not clear deferred recipient label")
+    COMBAT, ACCESS, AURAS_SECRET = true, false, true
+    recipients.party1 = true
+    Fire("UNIT_AURA", "party1")
+    RunTimers()
+    assert(ex.recipientText == "Ironbark on Ally" and C.Auras.pending.c5, "sealed recipient cast was not deferred")
+    COMBAT, ACCESS, AURAS_SECRET = false, true, false
+    A.FlushPending()
+    assert(ex.parts[1] and ex.parts[1].labelText == "Ironbark on Ally", "post-combat flush did not paint deferred recipient label")
     externalSecret = true
     Fire("ADDON_RESTRICTION_STATE_CHANGED")
     RunTimers()

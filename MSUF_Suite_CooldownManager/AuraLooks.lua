@@ -93,6 +93,11 @@ function AuraLooks.Apply(rec, part, ov, dry)
 end
 
 function AuraLooks.Recipient(rec)
+    -- Sealed aura buttons refuse descendant writes while auras are secret; defer until FlushPending.
+    if not C.AuraButtons.Mutable(rec) then
+        C.Auras.pending[rec.slot] = true
+        return
+    end
     for i = 1, #rec.parts do
         local part = rec.parts[i]
         local entry = rec.entry[part.pos]
