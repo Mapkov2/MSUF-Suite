@@ -7,7 +7,7 @@ local LIVE_EVENTS = { "MERCHANT_UPDATE", "MERCHANT_CLOSED", "PLAYER_EQUIPMENT_CH
 local NO_OFFERS = {}
 
 function M:Rows()
-    local _, bags, complete = Data.Bags()
+    local bags, complete = Data.Counts()
     local rows = Data.QuantityRows(Lists.Quantities(self.config.targets) or {}, bags)
     for i = 1, #rows do
         local row = rows[i]
@@ -70,7 +70,7 @@ local function MerchantRows(self)
     if not MerchantOpen(self) then return NO_OFFERS end
     local targets, ammo, slot = TargetQuantities(self)
     if not next(targets) then return NO_OFFERS end
-    local _, bags, complete = Data.Bags()
+    local bags, complete = Data.Counts()
     if ammo then
         local quantity = GetInventoryItemCount("player", slot)
         if S.Finite(quantity) then bags[ammo] = quantity else targets[ammo] = nil end

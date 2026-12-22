@@ -32,7 +32,7 @@ local function Archived(record, region)
 end
 
 local function Snapshot(bags)
-    local _, counts, complete = Data.Scan(bags, true)
+    local counts, complete = Data.Counts(bags)
     local now = GetServerTime()
     if not complete or not S.Finite(now) then return nil end
     return { counts = counts, at = now }
@@ -67,7 +67,7 @@ local function Capture()
     local store = Store()
     if not guid or not store then return end
     local row = CharacterRecord(store, guid, address, region)
-    local bags = Snapshot({ 0, 1, 2, 3, 4, 5 })
+    local bags = Snapshot()
     if bags then row.bags, row.at = bags, bags.at end
     if M.bankOpen then
         local characterBags = Data.BankBags(Enum.BankType.Character)

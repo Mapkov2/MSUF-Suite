@@ -102,7 +102,7 @@ function UI.Quantities(owner, title, get, set, back, valid, itemID)
         S.ToolListWindow.Open(owner, { title = title, valid = Valid,
             help = "Add items from your bags, then choose the quantity for each item.",
             empty = "Your list is empty. Choose Add item to begin.",
-            rows = function() local _, counts = S.InventoryData.Bags() return S.InventoryData.QuantityRows(get(), counts) end,
+            rows = function() local counts = S.InventoryData.Counts() return S.InventoryData.QuantityRows(get(), counts) end,
             actions = {
                 { label = "Add item", run = function(self) UI.PickItem(self, AddItem, Open, Valid) end,
                     drop = function(self, id) AddItem(self, id) end },

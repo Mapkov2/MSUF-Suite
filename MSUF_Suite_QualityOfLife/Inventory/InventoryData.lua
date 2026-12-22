@@ -57,9 +57,7 @@ local function SlotInfo(bag, slot)
     return info, true
 end
 
-function Data.Item(bag, slot)
-    local info, known = SlotInfo(bag, slot)
-    if not info then return nil, known end
+local function Item(bag, slot, info)
     local id, link = info.itemID, S.PublicText(info.hyperlink)
     local item = { bag = bag, slot = slot, itemID = id, count = info.stackCount, name = Data.Name(id), link = link }
     item.search = NS.InventoryRules.Fold(item.name) .. " " .. id
@@ -75,31 +73,41 @@ function Data.Item(bag, slot)
         item.quest = not S.Public(quest.isQuestItem) or quest.isQuestItem ~= false
             or not S.Public(quest.questID) or quest.questID ~= nil
     end
-    return item, true
+    return item
 end
 
--- countsOnly leaves the item rows, with their names and quest reads, out.
-function Data.Scan(bags, countsOnly)
-    local items, counts, complete = {}, {}, true
-    local Read = countsOnly and SlotInfo or Data.Item
+function Data.Item(bag, slot)
+    local info, known = SlotInfo(bag, slot)
+    return info and Item(bag, slot, info), known
+end
+
+local function Scan(bags, items)
+    local counts, complete = {}, true
     for i = 1, math.min(#bags, 20) do
         local bag, slots = bags[i], C_Container.GetContainerNumSlots(bags[i])
         if not S.Finite(slots) or slots < 0 or slots > 200 or slots % 1 ~= 0 then complete = false
         else
             for slot = 1, slots do
-                local item, known = Read(bag, slot)
+                local info, known = SlotInfo(bag, slot)
                 if not known then complete = false end
-                if item then
-                    if not countsOnly then items[#items + 1] = item end
-                    counts[item.itemID] = (counts[item.itemID] or 0) + (item.count or item.stackCount)
+                if info then
+                    local id = info.itemID
+                    counts[id] = (counts[id] or 0) + info.stackCount
+                    if items then items[#items + 1] = Item(bag, slot, info) end
                 end
             end
         end
     end
-    return items, counts, complete
+    return counts, complete
+end
+
+function Data.Scan(bags)
+    local items = {}
+    return items, Scan(bags, items)
 end
 
 local BAGS = { 0, 1, 2, 3, 4, 5 }
+function Data.Counts(bags) return Scan(bags or BAGS) end
 function Data.Bags() return Data.Scan(BAGS) end
 
 function Data.BankBags(bankType)

@@ -32,6 +32,10 @@ local function Answer()
 end
 
 ------------------------------------------------------------------ the archive
+local quest, name = C_Container.GetContainerItemQuestInfo, C_Item.GetItemNameByID
+local details = 0
+C_Container.GetContainerItemQuestInfo = function(...) details = details + 1 return quest(...) end
+C_Item.GetItemNameByID = function(...) details = details + 1 return name(...) end
 E:Item(0, 1, 12, 4)
 local archive = E:Start("inventoryArchive", { characters = 5, tooltips = true })
 E:Flush()
@@ -39,6 +43,22 @@ E.guid, E.name = "player-b", "Beta"
 E:Item(0, 1, 12, 1); E:Item(6, 1, 12, 8); E:Item(13, 1, 12, 10)
 BankFrame:Show(); E:Emit(archive, "BANKFRAME_OPENED"); E:Flush()
 local store = NS.RootDB.suiteInventoryArchive
+eq(details, 0, "recording bags and open banks fetched per-item details")
+E:Item(0, 2, 12, 3)
+E.bags[0][2].isLocked = true
+E:Emit(archive, "BAG_UPDATE_DELAYED"); E:Flush()
+local saved = store.characters["player-b"].bags
+eq(saved.counts[12], 4, "locked duplicate stack omitted")
+eq(details, 0, "bag event fetched quest data or names")
+C_Container.GetContainerItemQuestInfo, C_Item.GetItemNameByID = quest, name
+for _, bad in ipairs({ E.secret, { itemID = E.secret, stackCount = 1 }, { itemID = 12, stackCount = 0 } }) do
+    E.bags[0][2] = bad
+    E:Emit(archive, "BAG_UPDATE_DELAYED"); E:Flush()
+    eq(store.characters["player-b"].bags, saved, "incomplete bag replaced the saved snapshot")
+end
+E.bags[0][2] = nil
+E:Emit(archive, "BAG_UPDATE_DELAYED"); E:Flush()
+eq(store.characters["player-b"].bags.counts[12], 1, "an empty slot must be a complete result")
 eq(store.characters["player-a"] ~= nil and store.characters["player-b"] ~= nil, true, "both characters recorded")
 eq(store.account.EU ~= nil, true, "warband bank recorded")
 eq(table.concat(archive:Recipients(), ","), "Alpha-Realm", "the other character is a mail recipient")

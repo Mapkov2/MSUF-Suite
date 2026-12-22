@@ -113,7 +113,7 @@ function M:Rows()
     local recipes, materials, totals = self:Build()
     if self.tab == "recipes" then return recipes end
     if self.tab == "materials" then return materials end
-    local _, bags, complete = Data.Bags()
+    local bags, complete = Data.Counts()
     local rows = Data.QuantityRows(totals, bags)
     local sources = S.InventoryArchive:MaterialSources(totals)
     for i = 1, #rows do

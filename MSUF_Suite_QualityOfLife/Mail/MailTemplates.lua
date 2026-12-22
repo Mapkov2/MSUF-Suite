@@ -51,7 +51,7 @@ function M:Rows()
     end
     local entry = Selected()
     if not entry then return rows end
-    local _, bags, complete = Data.Bags()
+    local bags, complete = Data.Counts()
     local attached = Ready() and Attachments() or {}
     for id, quantity in pairs(Lists.Quantities(entry.items) or {}) do
         rows[#rows + 1] = { key = id, itemID = id, quantity = quantity, search = Data.Name(id) .. " " .. id,
