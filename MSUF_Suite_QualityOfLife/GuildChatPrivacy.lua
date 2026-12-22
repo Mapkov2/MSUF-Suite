@@ -179,7 +179,9 @@ function M:Sync()
         if self.control then
             self.control.label:SetText(S.Text(self.covered and "Guild privacy: ON" or "Guild privacy: OFF"))
         end
-        for _, overlay in pairs(self.overlays) do ShowCover(overlay, self.covered) end
+        for frame, overlay in pairs(self.overlays) do
+            ShowCover(overlay, self.covered and Affected(frame) == true)
+        end
         SyncClub(self)
         S.Queue("guildChatPrivacy")
         return

@@ -108,6 +108,18 @@ combat = true
 assert(slash.Type("/msufguildprivacy"))
 assert(not module.overlays[ChatFrame2].shown and queued == 2,
     "existing privacy cover did not toggle safely in combat")
+assert(slash.Type("/msufguildprivacy"))
+assert(not module.overlays[ChatFrame1].shown and module.overlays[ChatFrame2].shown,
+    "toggling privacy on in combat covered a chat window without guild or officer chat")
+ChatFrame1.groups.GUILD = true
+assert(slash.Type("/msufguildprivacy"))
+assert(slash.Type("/msufguildprivacy"))
+assert(module.overlays[ChatFrame1].shown and module.overlays[ChatFrame2].shown,
+    "re-added guild channel was not covered in combat")
+ChatFrame1.groups.GUILD = false
+assert(slash.Type("/msufguildprivacy"))
+assert(not module.overlays[ChatFrame1].shown and not module.overlays[ChatFrame2].shown,
+    "toggling privacy off in combat left a cover shown")
 combat = false
 module:Refresh()
 assert(not module.covered and module.control.label.text == "Guild privacy: OFF")
