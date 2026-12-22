@@ -393,6 +393,7 @@ local function PrepareModel(state)
         end
         items = BankInventory.filtered
     end
+    if tab ~= BankInventory.renderedTab then BankInventory.model.hold = nil end
     local built = Grid.Build(Model, BankInventory.model, items, BankInventory.config, state, BankInventory.context, not tab and BankInventory.selected or "all")
     if not tab and built ~= BankInventory.selected then BankInventory.selected, BankInventory.scroll = built, 0 end
     BankInventory.renderedTab = tab

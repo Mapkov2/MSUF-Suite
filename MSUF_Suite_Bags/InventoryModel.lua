@@ -657,6 +657,19 @@ local function QueryItems(model, items, query)
     return items, query, rules, rule
 end
 
+-- Held positions (GridHold.lua) serve one view: another selection, sort or set of shown slots drops them.
+-- merged is the grouping in effect: an open merchant splits combined stacks while the setting stays.
+local function KeepPositions(model, config, context, merged, query)
+    local hold = config.holdGrid and not config.listView and not (query or context and (context.searching or context.physicalSlots))
+    model.keepPositions = hold
+    if not hold then model.hold = nil return end
+    local mode, selected, order, empty = config.inventoryView, context and context.selected, config.sortMode, config.hideEmptySlots
+    if model.holdMode ~= mode or model.holdSelection ~= selected or model.holdSort ~= order
+        or model.holdEmpty ~= empty or model.holdMerged ~= merged then model.hold = nil end
+    model.holdMode, model.holdSelection, model.holdSort = mode, selected, order
+    model.holdEmpty, model.holdMerged = empty, merged
+end
+
 function Model.Build(model, items, config, state, context)
     if model.recentAnnotated then ClearRecentAnnotations(model) end
     Clear(model.groups)
@@ -693,9 +706,7 @@ function Model.Build(model, items, config, state, context)
     local query = context and context.query
     local rules, rule
     if query then items, query, rules, rule = QueryItems(model, items, query) end
-    local hold = config.holdGrid and not config.listView and not (query or context and (context.searching or context.physicalSlots))
-    if not hold or model.holdMode ~= mode or model.holdSelection ~= selected or model.holdSort ~= config.sortMode then model.hold = nil end
-    model.keepPositions, model.holdMode, model.holdSelection, model.holdSort = hold, mode, selected, config.sortMode
+    KeepPositions(model, config, context, merge, query)
     local categories = mode == CATEGORIES
     model.flat = mode == VIEW.SINGLE
     local showSets = categories and config.groupEquipmentSets and config.category_equipment ~= false

@@ -5,7 +5,10 @@ local _, P = ...
 local function Coordinates(state, cell)
     local group = state.groups[cell.group.key]
     if not group then return end
-    if not cell.row then return group.header end
+    if not cell.row then
+        local header = group.header
+        return header and header.collapsed == cell.group.collapsed and header
+    end
     local item = cell.row.item
     local saved = group[item.key]
     if saved and saved.link == item.link and saved.id == item.itemID then return saved end
@@ -34,7 +37,7 @@ local function Remember(state, model, columns, compact)
             group[item.key] = point
             point.id, point.link = item.itemID, item.link
         else
-            group.header = point
+            group.header, point.collapsed = point, cell.group.collapsed
         end
     end
 end
