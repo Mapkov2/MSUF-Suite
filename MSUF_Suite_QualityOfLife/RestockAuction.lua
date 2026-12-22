@@ -93,9 +93,7 @@ local function Price(o, unit, total)
         return
     end
     o.state = "confirm"
-    S.Confirm(BUY, { text = "%s", text_arg1 = S.Text("Buy %d × %s for %s?"):format(
-        o.quantity, S.InventoryData.Name(o.id), S.MoneyText(total)),
-        callback = function() Confirm(o) end, cancelCallback = Cancel })
+    S.Confirm(BUY, { text = "%s", text_arg1 = o.text, callback = function() Confirm(o) end, cancelCallback = Cancel })
 end
 
 local function Total(o)
@@ -112,14 +110,43 @@ local function Total(o)
     end
 end
 
-local function Quote(o)
+-- The search rows only price the order: the client accepts StartCommoditiesPurchase
+-- solely inside the player's own click, so the quote waits for Buy.
+local function Offer(o)
     local total, money = Total(o), GetMoney()
     if not total or not S.Finite(money) or money < total then
         Stop("Not enough stock within your price limit or not enough gold.")
         return
     end
-    o.state, o.total = "quote", total
+    o.state, o.total = "ready", total
+    o.text = S.Text("Buy %d × %s for %s?"):format(o.quantity, S.InventoryData.Name(o.id), S.MoneyText(total))
+    owner.context:Cancel(A.Timeout)
+    Tools.Refresh(A)
+end
+
+local function HouseFree()
+    local ready, remaining = AH.IsThrottledMessageSystemReady(), AH.GetQuoteDurationRemaining()
+    if S.Public(ready) and ready and S.Finite(remaining) and remaining <= 0 then return true end
+    S.Print(S.Text("Auction house busy. Try again shortly."))
+    return false
+end
+
+local function Ready(row)
+    return row ~= nil and order ~= nil and order.state == "ready" and order.id == row.itemID
+end
+
+-- Takes only the price on show; rows that changed since then need a new check.
+local function Buy(_, row)
+    if not Ready(row) then return end
+    local o, money = order, GetMoney()
+    if not Valid(o) or Total(o) ~= o.total or not S.Finite(money) or money < o.total then
+        Stop("Order changed or expired. Request a new price.")
+        return
+    end
+    if not HouseFree() then return end
+    o.state = "quote"
     owner.context:After(12, A.Timeout)
+    Tools.Refresh(A)
     if not S.QoLRestrictedCall(AH.StartCommoditiesPurchase, o.id, o.quantity) then Stop("Auction purchase failed.") end
 end
 
@@ -140,9 +167,10 @@ local function Response(_, event, first, second)
         Stop()
         return
     end
-    if o.state == "search" then
-        if event == "COMMODITY_SEARCH_RESULTS_UPDATED" and S.Finite(first) and first == o.id then Quote(o)
-        elseif event == "ITEM_SEARCH_RESULTS_UPDATED" and S.PublicField(first, "itemID") == o.id then
+    if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
+        if (o.state == "search" or o.state == "ready") and S.Finite(first) and first == o.id then Offer(o) end
+    elseif o.state == "search" then
+        if event == "ITEM_SEARCH_RESULTS_UPDATED" and S.PublicField(first, "itemID") == o.id then
             Stop("Only stackable auction commodities are supported.")
         end
     elseif event == "COMMODITY_PRICE_UPDATED" and o.state == "quote" then
@@ -153,17 +181,15 @@ local function Response(_, event, first, second)
     end
 end
 
+-- A priced order waits for the player only: other items and limits stay open.
+local function Busy() return order ~= nil and order.state ~= "ready" end
+
 local function Search(_, row)
-    if not row or order or not Idle() or bought[row.itemID] then return end
+    if not row or Busy() or not Idle() or bought[row.itemID] then return end
     local id = row.itemID
     local qty, cap = Missing(id), caps[id]
     if not qty or not Positive(cap) or cap > 100000000000 then return end
-    local ready = AH.IsThrottledMessageSystemReady()
-    local remaining = AH.GetQuoteDurationRemaining()
-    if not S.Public(ready) or not ready or not S.Finite(remaining) or remaining > 0 then
-        S.Print(S.Text("Auction house busy. Try again shortly."))
-        return
-    end
+    if not HouseFree() then return end
     order = { id = id, quantity = qty, cap = cap, state = "search", profile = NS.DB, targets = owner.config.targets }
     for _, event in ipairs(EVENTS) do owner.context:Event(event, Response) end
     owner.context:After(8, A.Timeout)
@@ -172,11 +198,11 @@ local function Search(_, row)
 end
 
 local function SetCap(_, row)
-    if not row or order or not Idle() then return end
+    if not row or Busy() or not Idle() then return end
     local id, profile = row.itemID, NS.DB
     S.AskText(CAP, { text = S.Text("Maximum gold per item (up to 4 decimals, 0 clears the limit)"),
         maxLetters = 13, acceptText = ACCEPT, cancelText = CANCEL, callback = function(text)
-            if not Idle() or NS.DB ~= profile or order or not S.PublicText(text) then return end
+            if not Idle() or NS.DB ~= profile or Busy() or not S.PublicText(text) then return end
             local raw = text:gsub(",", ".")
             local gold = raw:match("^%d+%.?%d?%d?%d?%d?$") and tonumber(raw)
             if not gold or gold > 10000000 then
@@ -184,6 +210,7 @@ local function SetCap(_, row)
                 return
             end
             caps[id] = gold > 0 and math.floor(gold * 10000 + .5) or nil
+            if order and not Valid(order) then return Stop() end
             A.rows = nil
             Tools.Refresh(A)
         end })
@@ -219,12 +246,17 @@ local function Open()
     Tools.Open(A, { title = "Auction house restocking", rows = Rows, valid = House, onHide = Hide,
         help = "Select a commodity, set a unit price limit, then review the total before buying.",
         empty = "No stock targets yet. Choose Edit targets to add your consumables or materials.",
-        status = function() return order and S.Text("Waiting for auction house confirmation") or "" end,
+        status = function()
+            if not order then return "" end
+            return order.state == "ready" and order.text or S.Text("Waiting for auction house confirmation")
+        end,
         actions = {
-            { label = "Set price limit", run = SetCap, enabled = function(_, row) return row and not order end },
+            { label = "Set price limit", run = SetCap, enabled = function(_, row) return row and not Busy() end },
             { label = "Check price", run = Search, enabled = function(_, row)
-                return row and not order and not bought[row.itemID] and Positive(caps[row.itemID]) and Missing(row.itemID) ~= nil
+                return row and not Busy() and not Ready(row) and not bought[row.itemID] and Positive(caps[row.itemID])
+                    and Missing(row.itemID) ~= nil
             end },
+            { label = "Buy", run = Buy, enabled = function(_, row) return Ready(row) end },
             { label = "Back", run = function() owner:Open() end },
         } })
 end
