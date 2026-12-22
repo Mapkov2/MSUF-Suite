@@ -192,7 +192,7 @@ end
 function D.ClearMemo(row)
     row.rank, row.rawName, row.class, row.iconKey, row.iconZoom, row.iconShown, row.spellID = nil, nil, nil, nil, nil, nil, nil
     row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
-    row.percentPainted, row.heatGen = nil, nil
+    row.percentPainted, row.heatGen, row.spellPet = nil, nil, nil
     row.mMax, row.mVal, row.full, row.mDeath = nil, nil, nil, nil
 end
 
@@ -733,7 +733,7 @@ function D.PaintSpell(row, spell, source, meterType, class, rank)
     row.unitSpellLabel = unitLabel
     local id = spell.spellID
     if Finite(id) then
-        local changed = id ~= row.spellID
+        local changed = id ~= row.spellID or not row.spellPet -- A death recap sets the spell only for its tooltip.
         if changed then
             row.spellID = id
             local texture, zoom = C_Spell.GetSpellTexture(id), (row.menuStyle or M.style).zoom

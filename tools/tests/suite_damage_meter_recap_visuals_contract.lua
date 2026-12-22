@@ -102,6 +102,18 @@ Paint("SPELL_DAMAGE", nil, 999, "Missing texture")
 assert(not row.icon:IsShown(), "a failed texture lookup left the previous icon visible")
 Paint("OTHER")
 assert(row.spellID == nil and not row.icon:IsShown(), "a reused row kept an old spell/icon")
+-- The breakdown shares its rows with the recap: the same spell gets its own name and icon crop back.
+row.icon.SetTexCoord = function(self, left) self.crop = left end
+C_Spell.GetSpellName = function(id) return "Spell" .. id end
+local spell = { spellID = 133, totalAmount = 5, amountPerSecond = 1, creatureName = "" }
+local function Breakdown()
+    D.PaintSpell(row, spell, { maxAmount = 5, totalAmount = 5 }, D.TYPE.DamageTaken, "", 1)
+    return row.nameText.text .. " " .. row.icon.crop
+end
+local plain = Breakdown()
+Paint("SPELL_DAMAGE", nil, 133, "Fireball")
+assert(row.nameText.text == "-0.0s Fireball" and row.icon.crop ~= M.style.zoom)
+assert(Breakdown() == plain, "a breakdown row kept the recap's text or crop: " .. row.nameText.text .. " " .. row.icon.crop)
 -- Native type(secret) can still be string; type checking alone is insufficient.
 local rawType = type
 type = function(value) return secrets[value] and "string" or rawType(value) end
