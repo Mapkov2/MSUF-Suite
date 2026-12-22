@@ -293,7 +293,7 @@ function Catalog.IsImportCategory(category)
     for _, value in pairs(CATEGORY) do
         if category == value then return true end
     end
-    return false
+    return category == HIDDEN_SPELL or category == HIDDEN_AURA -- "Not Displayed" in Blizzard's settings
 end
 
 local function SpecTag()
