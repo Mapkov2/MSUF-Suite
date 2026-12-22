@@ -92,9 +92,12 @@ local function Broker(library, name)
     Hook(object, "OnClick", callbacks[id])
 end
 
+local function OptionalLibrary(name)
+    return Safety.Call(rawget(_G, "LibStub"), "GetLibrary", name, true)
+end
+
 local function InstallBroker()
-    local stub = rawget(_G, "LibStub")
-    local library = Safety.Call(stub, "GetLibrary", "LibDataBroker-1.1", true)
+    local library = OptionalLibrary("LibDataBroker-1.1")
     if not library then return end
     Hook(library, "NewDataObject", Broker)
     if not Safety.HasMethod(library, "DataObjectIterator") then return end
@@ -162,7 +165,7 @@ end
 local function InstallEntry(entry)
     if not Skins.IsEnabled(entry.id) or Skins.cooperative[entry.id] then return end
     if entry.id == "auctionator" and NS.Client.IsAddOnLoaded("Auctionator") then
-        local tabs = Safety.Call(rawget(_G, "LibStub"), "GetLibrary", "LibAHTab-1-0", true)
+        local tabs = OptionalLibrary("LibAHTab-1-0")
         Hook(tabs, "CreateTab", AuctionTabCreated)
     end
     if entry.id == "questie" then NS.AddonSkinQuestie.Install() end
