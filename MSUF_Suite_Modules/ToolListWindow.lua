@@ -156,7 +156,10 @@ local function Refresh(window)
         Shut(window)
         return
     end
-    if not window:IsVisible() then window.refreshPending = true return end -- drawn when the UI returns
+    if not window:IsVisible() then
+        window.refreshPending = true -- drawn when the UI returns
+        return
+    end
     local input = S.PublicText(window.search:GetText()) or ""
     local query = input:lower()
     window.items = window.spec.rows(window.owner, query, input) or {}
