@@ -108,6 +108,10 @@ local methods = {
     SetColorTexture = function(self, ...) self.color = { ... } Write() end,
     SetTextColor = function(self, ...) self.color = { ... } Write() end,
     SetScript = function(self, event, handler) self.scripts[event] = handler end,
+    SetAttribute = function(self, name, value)
+        self.attributes = self.attributes or {}
+        self.attributes[name] = value
+    end,
     HookScript = function(self, event, handler)
         local original = self.scripts[event]
         self.scripts[event] = function(...)
@@ -220,7 +224,7 @@ local function PublicText(value)
 end
 local ns = { Text = function(value) return value end, Number = Number, RGB = suite.RGB, Suite = suite, Client = {},
     String = PublicText, IsSecret = Strict.IsSecret,
-    Routing = { HoverGearTab = function() end, ReleaseGearClick = function() end },
+    Routing = { HoverGearTab = function() end, ReleaseGearClick = function() end, PrepareClick = function() end },
     Host = { Client = {}, InCombat = function() return liveCombat end, Shape = { Family = function() return "square" end,
         IsExplicit = function() return false end } } }
 -- The Character target while Like everything (ShapeArt.WindowFor): the Skin's Round all windows, as before Shapes.
@@ -285,6 +289,18 @@ view:SetHeader("Name", "Level 22", "19", "player", "guid")
 view:SetTabs(tabs, "overview")
 view:ShowGear(item, empty, empty, groups, nil, empty, true)
 assert(modelReads == 0, "closed window tried to bind a model")
+local rowClicks, statCard = {}, view.rail.cards[1]
+view.callbacks.group = function(action) rowClicks[#rowClicks + 1] = action end
+for _, control in ipairs({ statCard.title, statCard.rows[1] }) do
+    assert(control.template == "InsecureActionButtonTemplate" and control.attributes.useOnKeyDown == false
+        and control.scripts.PreClick == ns.Routing.PrepareClick,
+        "a report row or header cannot click Blizzard's own buttons from secure code")
+    control.action = "pvp"
+    control.scripts.OnClick(control, "LeftButton")
+    control.action = nil
+end
+assert(#rowClicks == 2, "a report row or header lost its own click")
+view.callbacks.group = Noop
 view.frame:SetShown(true)
 view:RefreshModel()
 assert(modelReads == 1 and not view.model.shown, "unavailable model did not leave a retryable state")

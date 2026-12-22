@@ -210,12 +210,22 @@ function Window.HostNativeView(view)
     frame:HookScript("OnHide", view.refreshNativeGlass)
 end
 
-function Window.CreateChild(view, kind, parent)
-    if not view.nativeLayout then return NS.Suite.CreateFrame(kind, nil, parent) end
+function Window.CreateChild(view, kind, parent, template)
+    if not view.nativeLayout then return NS.Suite.CreateFrame(kind, nil, parent, template) end
     -- Forever's CreateFrame hook must not discover a native panel ancestor.
-    local child = NS.Suite.CreateFrame(kind)
+    local child = NS.Suite.CreateFrame(kind, nil, nil, template)
     child:SetParent(parent)
     return child
+end
+
+-- A report row or header. Its template can click Blizzard's own buttons from secure code (Routing.PrepareClick).
+function Window.CreateAction(view, parent, onClick)
+    local button = Window.CreateChild(view, "Button", parent, "InsecureActionButtonTemplate")
+    button.view = view
+    button:SetAttribute("useOnKeyDown", false)
+    button:SetScript("PreClick", NS.Routing.PrepareClick)
+    button:HookScript("OnClick", onClick)
+    return button
 end
 
 function Window.FitHosted(state, root)

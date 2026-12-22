@@ -546,7 +546,7 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
     local combat, gamepad, bagsOn, bagsAvail = false, false, false, true
     local bagConfig = { enabled = false, currencyIDs = "" }
     local charConfig = { currencyFavorites = "" }
-    local openedSkill, bookToggles, pvpCalls, nativeToggles, visCalls = nil, 0, {}, {}, {}
+    local openedSkill, bookToggles, nativeToggles, visCalls = nil, 0, {}, {}
     local openedMenu
 
     _G.wipe = Wipe
@@ -601,8 +601,9 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
             _G.ProfessionsBookFrame:Show()
         end
     end
-    _G.PVEFrame_ShowFrame = not isForever and function(name) pvpCalls[#pvpCalls + 1] = name end or nil
-    _G.TogglePVPUI, _G.TogglePVPFrame = nil, nil
+    -- Called by an addon, the PvP window keeps a tainted queue selection and Join Battle is blocked.
+    _G.PVEFrame_ShowFrame = not isForever and function() error("the Suite opened the PvP window from its own call") end or nil
+    _G.TogglePVPUI, _G.TogglePVPFrame = _G.PVEFrame_ShowFrame, nil
     _G.GetProfessions = function() return 1, nil, nil, 4, 5 end
     _G.GetProfessionInfo = function(idx)
         if idx == 1 then return "Tailoring", nil, 50, 75, nil, nil, isForever and 2948 or 197 end
@@ -715,21 +716,52 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
     assert(ns.Routing.OpenAction(tailoringRow.action) and openedSkill == nil, "Profession opened during combat")
     combat = false
 
-    -- PvP click action (Retail -> PVEFrame_ShowFrame("PVPUIFrame"), Forever -> native PVPRankFrame handoff).
+    -- PvP click action (Retail -> a secure click on Blizzard's own buttons, Forever -> native PVPRankFrame handoff).
     local pvpGroups = ns.Pages.Read("pvp", {}, {})
     assert(pvpGroups[1].action and pvpGroups[1].action.openKind == "pvp"
         and pvpGroups[1].rows[1].action and pvpGroups[1].rows[1].action.openKind == "pvp",
         "PvP group/rows missing PvP open action")
     assert(ns.Routing.OpenAction(pvpGroups[1].rows[1].action))
+    local function Prepared(action, mouse, embedded)
+        local row = { action = action, view = { embedded = embedded }, attributes = { type = "old", macrotext = "old" } }
+        function row:SetAttribute(name, value) self.attributes[name] = value end
+        ns.Routing.PrepareClick(row, mouse or "LeftButton")
+        assert(row.attributes.type == (row.attributes.macrotext and "macro" or nil), "a report row kept an old click")
+        return row.attributes.macrotext
+    end
     if isForever then
+        assert(not Prepared(pvpGroups[1].action), "Forever has no group finder window to click")
         assert(#nativeToggles == 1 and nativeToggles[1][1] == "PVPRankFrame" and nativeToggles[1][2] == true
             and visCalls[#visCalls] == false and ns.Routing.Shown() == nil,
             "Forever PvP click did not hand off cleanly to native PVPRankFrame")
         root:ShowSubFrame("PaperDollFrame")
         assert(ns.Routing.Shown() == root, "Returning from Forever native PVPRankFrame did not restore Suite routing")
     else
-        assert(#pvpCalls == 1 and pvpCalls[1] == "PVPUIFrame",
-            "Retail PvP click did not open PVPUIFrame")
+        local window, finder, tab, locked = MakeRegion("Frame"), MakeRegion("Button"), MakeRegion("Button"), false
+        function finder:IsEnabled() return not locked end
+        _G.PVEFrame, _G.LFDMicroButton, _G.PVEFrameTab2 = window, finder, tab
+        window:Hide()
+        local pvp = pvpGroups[1].action
+        for _, action in ipairs({ pvp, pvpGroups[1].rows[1].action }) do
+            assert(Prepared(action) == "/click LFDMicroButton\n/click PVEFrameTab2",
+                "a Retail PvP row or header does not click Blizzard's own buttons")
+        end
+        window:Show()
+        assert(Prepared(pvp) == "/click PVEFrameTab2", "the click would close an open group finder")
+        window:Hide()
+        assert(not Prepared(pvp, "RightButton") and not Prepared(pvp, nil, true) and not Prepared(tailoringRow.action),
+            "a right click, the options preview or another row opens the PvP window")
+        locked = true
+        assert(not Prepared(pvp), "a player without the group finder was sent into it")
+        locked = false
+        tab:Hide()
+        assert(not Prepared(pvp), "the click used a PvP tab that Blizzard hides")
+        tab:Show()
+        combat = true
+        assert(not Prepared(pvp), "a PvP click was prepared in combat")
+        combat, gamepad = false, true
+        assert(not Prepared(pvp), "a PvP click was prepared under the Gamepad UI")
+        gamepad = false
     end
 
     -- Currency right-click -> "Track this currency in bag" gated on Bags module enabled.

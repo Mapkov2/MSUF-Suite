@@ -372,21 +372,26 @@ function Routing.ShowNativePane(subframe)
     return true
 end
 
-local function OpenPvP()
-    if PVEFrame_ShowFrame then
-        Suite.Dispatch(Suite.Finish, PVEFrame_ShowFrame, "PVPUIFrame")
-        return true
-    end
-    if TogglePVPUI then
-        Suite.Dispatch(Suite.Finish, TogglePVPUI)
-        return true
-    end
-    if TogglePVPFrame then
-        Suite.Dispatch(Suite.Finish, TogglePVPFrame)
-        return true
-    end
-    if NS.Host.Client.isForever then return Routing.ShowNativePane("PVPRankFrame") end
-    return false
+local SHOW_PVP = "/click PVEFrameTab2"
+local OPEN_PVP = "/click LFDMicroButton\n" .. SHOW_PVP
+
+local function Yes(value) return NS.Public(value) and value == true end
+
+-- Blizzard hides the tab where PvP is not offered and disables the micro button while the group finder is locked.
+local function PvPMacro()
+    if not Yes(PVEFrameTab2:IsShown()) then return end
+    if Yes(PVEFrame:IsShown()) then return SHOW_PVP end
+    return Yes(LFDMicroButton:IsEnabled()) and OPEN_PVP or nil
+end
+
+-- PreClick of every report row. Opened from the Suite's own call, Retail's PvP window keeps a tainted queue
+-- selection and Join Battle is blocked, so the row's template clicks Blizzard's buttons instead.
+function Routing.PrepareClick(button, mouse)
+    local action = mouse == "LeftButton" and button.action
+    local macro = type(action) == "table" and action.openKind == "pvp" and not NS.Host.Client.isForever
+        and not button.view.embedded and CanOpenWindow() and PvPMacro() or nil
+    button:SetAttribute("type", macro and "macro")
+    button:SetAttribute("macrotext", macro)
 end
 
 function Routing.OpenAction(action)
@@ -394,6 +399,6 @@ function Routing.OpenAction(action)
     if not CanOpenWindow() then return true end
     if action.openKind == "profession" then return OpenProfession(action) end
     if action.openKind == "professionsBook" then return OpenProfessionsBook() end
-    if action.openKind == "pvp" then return OpenPvP() end
+    if action.openKind == "pvp" then return not NS.Host.Client.isForever or Routing.ShowNativePane("PVPRankFrame") end
     return false
 end

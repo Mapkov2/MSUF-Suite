@@ -340,13 +340,11 @@ end
 
 local function NewCard(list)
     local card = Surface(list.view, list.canvas, PANEL, nil, CARD)
-    local title = Window.CreateChild(list.view, "Button", card)
-    title.view = list.view
+    local title = Window.CreateAction(list.view, card, GroupClick)
     title:SetPoint("TOPLEFT", 7, -1)
     title:SetPoint("TOPRIGHT", -7, -1)
     title:SetHeight(GROUP_HEADER - 1)
     title:EnableMouse(false)
-    title:SetScript("OnClick", GroupClick)
     Fill(list.view, title, "HIGHLIGHT", HOVER, 1)
     title.label = Font(list.view, title, 12, GOLD)
     GroupLayout.Wrap(title.label)
@@ -358,11 +356,9 @@ local function NewCard(list)
 end
 
 local function NewValueRow(list, card)
-    local row = Window.CreateChild(list.view, "Button", card)
-    row.view = list.view
+    local row = Window.CreateAction(list.view, card, GroupClick)
     row:EnableMouse(false)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row:SetScript("OnClick", GroupClick)
     Stats.BindTooltip(row)
     Fill(list.view, row, "HIGHLIGHT", HOVER, 1)
     local size = GroupLayout.ValueSize
