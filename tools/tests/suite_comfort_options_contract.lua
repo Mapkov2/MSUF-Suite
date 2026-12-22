@@ -28,7 +28,9 @@ end
 Enum = { ItemClass = { Weapon = 2, Consumable = 0 }, ItemWeaponSubclass = { Fishingpole = 20 }, LFGListFilter = { PvE = 1 } }
 NUM_BAG_SLOTS, GROUP_FINDER_CATEGORY_ID_DUNGEONS = 0, 2
 C_Container = { GetContainerNumSlots = function() calls = calls + 1; return 3 end, GetContainerItemID = function(_, slot) return 40 + slot end }
-e.S.Print = function() end
+local printed = {}
+e.NS.Print = function(message) printed[#printed + 1] = message end
+e.S.Print = nil
 C_Item = { GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id == 41 and 2 or 0, id == 41 and 20 or 0 end,
     GetItemInfo = function(id)
     assert(id > 0 and id < 2147483647, "invalid native item id")
@@ -44,7 +46,12 @@ assert(menu.entries.Item41 and not menu.entries.Item42, "rod picker contains act
 menu.entries.Item41.click(); assert(settings.fishingComfort.rod == "41")
 P.ComfortItemMenu({}, "fishingComfort", "rod", "rod")
 menu.entries["Advanced: enter item ID or link"].click(); prompt("42")
-assert(settings.fishingComfort.rod == "41", "expert rod choice cannot silently select a potion")
+assert(settings.fishingComfort.rod == "41" and printed[#printed] == "Choose a valid fishing rod.",
+    "expert rod choice cannot silently select a potion")
+P.ComfortItemMenu({}, "fishingComfort", "rod", "rod")
+menu.entries["Advanced: enter item ID or link"].click(); prompt("not-an-item")
+assert(settings.fishingComfort.rod == "41" and printed[#printed] == "Enter a valid item ID or item link.",
+    "malformed expert rod input did not warn or changed the rod")
 local getItemInfo = C_Item.GetItemInfo
 C_Item.GetItemInfo = function(id) if id ~= 41 then return getItemInfo(id) end end
 P.ComfortItemMenu(owner, "fishingComfort", "rod", "rod")

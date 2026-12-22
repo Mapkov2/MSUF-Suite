@@ -75,14 +75,14 @@ local function Expert(kind, valid, read, save, multiple)
             if kind == "rod" then
                 local _, _, _, _, _, class, subclass = C_Item.GetItemInfoInstant(item)
                 if not Rod(class, subclass) then
-                    P.S.Print(Tr("Choose a valid fishing rod."))
+                    NS.Print(Tr("Choose a valid fishing rod."))
                     return
                 end
             end
             local _, seen = IDs(read())
             if not seen[item] then Toggle(item, multiple, read, save) end
         else
-            P.S.Print(Tr("Enter a valid item ID or item link."))
+            NS.Print(Tr("Enter a valid item ID or item link."))
         end
     end, 260)
 end
