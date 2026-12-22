@@ -2,6 +2,7 @@
 local menu = assert(arg[1]) .. "/MSUF_Suite_Options/Menu/"
 local P = { Suite = {}, SetTranslatedText = function(font, text) font.text = text end }
 assert(loadfile(menu .. "ElementList.lua"))("Options", P)
+assert(loadfile(menu .. "ElementListLayout.lua"))("Options", P)
 assert(loadfile(menu .. "EditorHomesList.lua"))("Options", P)
 local function Noop() end
 local function Region(text)

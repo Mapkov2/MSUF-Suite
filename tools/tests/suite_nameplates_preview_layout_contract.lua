@@ -673,7 +673,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(loadfile(arg[3] or root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesEditorLayers.lua"))("Options", P)
         P.catalog = { nameplates = { rules = {} } }
         P.RuleEnabled = function() return true end
-        for _, file in ipairs({ "BasicsView", "BasicsPanel", "ElementList", "ElementListOptions", "ElementListSearch",
+        for _, file in ipairs({ "BasicsView", "BasicsPanel", "ElementList", "ElementListLayout", "ElementListOptions", "ElementListSearch",
             "ElementInspector", "PreviewFields", "EditorRegistry", "EditorSettingRows", "EditorAllSettings", "EditorHomes", "EditorHomesList", "EditorChips",
             "EditorInspector", "EditorOverlay", "EditorNav", "EditorSearch", "EditorSearchHost", "EditorTopBar",
             "EditorShell" }) do

@@ -1,6 +1,5 @@
 local _, P = ...
--- The inspector header follows MSUF's card layout with the Frame Outline gear, Colors (:::), then Layer.
--- Cache available shortcuts per part and scope. Show only those offered by the selected part.
+-- Cache the selected part's outline, color and layer shortcuts by part and scope.
 -- In pattern v2 the ::: shortcut is the editor's only entry point for colors.
 --   Colors   one picker with the part's color settings (P.OpenRuleColors);
 --            adapter.Colors(part, scope) -> rules, isRelevant, extraTargets

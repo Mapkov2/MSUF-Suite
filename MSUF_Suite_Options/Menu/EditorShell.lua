@@ -254,34 +254,6 @@ local function ShowPreviewMarks(ui)
     end
 end
 
--- Only index edited keys. Composite stores own their change tracking and
--- provide ResetValues, so use their registered keys and the same Changed check as Reset.
-local function ListChanges(mod, model)
-    local scope = Scope(mod) or "all"
-    local state = P.catalog[mod.id] and P.S.ModuleState(mod.id)
-    local keys = mod.rows.ResetValues and mod.index.owner or state and state.edited
-    if type(keys) ~= "table" or not next(keys) then model.changeMap, model.changeSource = nil, nil return end
-    if model.changeMap and model.changeRevision == P.dataRevision and model.changeScope == scope
-        and model.changeSource == keys and model.changeIndex == mod.index then return model.changeMap end
-    local changes, registry = {}, mod.registry
-    for key in pairs(keys) do
-        local record, bits = registry.Setting(key)
-        if record and registry.HasScope(bits, scope) and not registry.Dropped(key) and mod.rows.Changed(key) then
-            local part = registry.HomeOf(key)
-            local target = part
-            if part and mod.homes then target = select(2, mod.homes.Place(part, key)) end
-            if target then
-                local list = changes[target] or {}
-                changes[target], list[#list + 1] = list, key
-            end
-        end
-    end
-    for _, list in pairs(changes) do table.sort(list) end
-    model.changeMap, model.changeRevision, model.changeScope = changes, P.dataRevision, scope
-    model.changeSource, model.changeIndex = keys, mod.index
-    return changes
-end
-
 local function Model(mod)
     local model = { GROUPS = ListGroups(mod), LIST = ListDefs(mod), FOLD_STATE = "MSUF_Suite_EditorParts_" .. mod.id,
         SEARCH = mod.search.List(), GROUP_BUTTONS = mod.adapter.groupButtons,
@@ -350,7 +322,7 @@ local function Model(mod)
     -- A homes page lists its homes (EditorHomesList.lua) around this parts model.
     local homes = P.EditorHomes.Of(mod)
     local result = homes and homes.ListModel(model) or model
-    function result.Changes() return ListChanges(mod, result) end
+    function result.Changes() return P.EditorTopBar.ListChanges(mod, result) end
     function result.ChangeHelp(keys) return P.EditorTopBar.ChangeHelp(mod, keys) end
     return result
 end

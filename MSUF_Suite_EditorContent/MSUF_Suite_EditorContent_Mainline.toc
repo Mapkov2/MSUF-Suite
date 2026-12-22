@@ -28,6 +28,7 @@ Bootstrap.lua
 ..\MSUF_Suite_Options\Menu\LookSlider.lua
 ..\MSUF_Suite_Options\Menu\ShapeRow.lua
 ..\MSUF_Suite_Options\Menu\ElementList.lua
+..\MSUF_Suite_Options\Menu\ElementListLayout.lua
 ..\MSUF_Suite_Options\Menu\ElementListOptions.lua
 ..\MSUF_Suite_Options\Menu\ElementListSearch.lua
 ..\MSUF_Suite_Options\Menu\ElementInspector.lua

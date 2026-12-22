@@ -63,6 +63,34 @@ local function ResetLine(mod, key, label, comparison)
     return label
 end
 
+-- Only index edited keys. Composite stores own their change tracking and
+-- provide ResetValues, so use their registered keys and the same Changed check as Reset.
+function TopBar.ListChanges(mod, model)
+    local scope = P.EditorRegistry.Scope(mod) or "all"
+    local state = P.catalog[mod.id] and P.S.ModuleState(mod.id)
+    local keys = mod.rows.ResetValues and mod.index.owner or state and state.edited
+    if type(keys) ~= "table" or not next(keys) then model.changeMap, model.changeSource = nil, nil return end
+    if model.changeMap and model.changeRevision == P.dataRevision and model.changeScope == scope
+        and model.changeSource == keys and model.changeIndex == mod.index then return model.changeMap end
+    local changes, registry = {}, mod.registry
+    for key in pairs(keys) do
+        local record, bits = registry.Setting(key)
+        if record and registry.HasScope(bits, scope) and not registry.Dropped(key) and mod.rows.Changed(key) then
+            local part = registry.HomeOf(key)
+            local target = part
+            if part and mod.homes then target = select(2, mod.homes.Place(part, key)) end
+            if target then
+                local list = changes[target] or {}
+                changes[target], list[#list + 1] = list, key
+            end
+        end
+    end
+    for _, list in pairs(changes) do table.sort(list) end
+    model.changeMap, model.changeRevision, model.changeScope = changes, P.dataRevision, scope
+    model.changeSource, model.changeIndex = keys, mod.index
+    return changes
+end
+
 -- Show the same pair as Reset, in the order baseline → current.
 function TopBar.ChangeHelp(mod, keys)
     local lines = {}

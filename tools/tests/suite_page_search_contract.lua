@@ -229,6 +229,7 @@ local P = {
 
 assert(loadfile(menu .. "BasicsPanel.lua"))("Options", P)
 assert(loadfile(menu .. "ElementList.lua"))("Options", P)
+assert(loadfile(menu .. "ElementListLayout.lua"))("Options", P)
 assert(loadfile(menu .. "ElementListSearch.lua"))("Options", P)
 assert(loadfile(menu .. "PageSearch.lua"))("Options", P)
 

@@ -4,9 +4,7 @@ local _, P = ...
 --   switches  replace -/+ with a switch on rows with a presence key (locked rows show a lock)
 --   global    pins the whole object first (texts.global; model.SelectGlobal(ui);
 --             selected while model.Current(ui) returns nothing)
---   dimOff    rows that are off stay in place, dimmed (no "off" group); the
---             group header counts on/total; the inspector says why a part
---             that is on does not show (the row's tooltip names it too)
+--   dimOff    keep disabled rows in place and explain blockers in the inspector and tooltip
 --   filter    "All | On" in the heading, a two-part switch
 --   fold      a click on a group's header folds its rows, as MSUF's sidebar
 --             categories (the caret left of the title; the count stays); per page in
