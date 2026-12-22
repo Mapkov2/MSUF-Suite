@@ -15,6 +15,7 @@ local actions = {
     { "Quick actions", "INV_Misc_Spyglass_03", function() NS.ToggleQuickActions() end },
 }
 if not NS.Client.isForever then actions[#actions + 1] = { "Dungeon portals", "Spell_Arcane_TeleportStormWind", Travel } end
+local WIDTH, HEIGHT = 4 + #actions * 25, 28
 
 local function Place()
     for i, key in ipairs(order) do
@@ -70,18 +71,28 @@ local function Cell(key, action)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() if GameTooltip:IsOwned(button) then GameTooltip:Hide() end end)
+    MM.HookHover(button)
     cells[key] = button
+end
+
+-- The bar hangs below the map's bottom center; a hovered map must cover it at its current size.
+function MM.UpdateStripExtent()
+    local c = MM.M.config
+    local left, bottom = (MM.width - WIDTH) / 2 + c.quickX, c.quickY - HEIGHT
+    MM.SetExtent("strip", math.max(0, -left), math.max(0, left + WIDTH - MM.width),
+        math.max(0, c.quickY - MM.height), math.max(0, -bottom))
 end
 
 function MM.QuickStrip(c)
     MM.M.stripVisible = c and c.quickStrip
     if not c or not c.quickStrip then
         if strip then strip:Hide() end
+        MM.SetExtent("strip", 0, 0, 0, 0)
         return
     end
     if not strip then
         strip = S.CreateFrame("Frame", nil, MM.host)
-        strip:SetSize(4 + #actions * 25, 28)
+        strip:SetSize(WIDTH, HEIGHT)
         strip.bg = S.CreateTexture(strip, nil, "BACKGROUND")
         strip.bg:SetAllPoints()
         for key, action in ipairs(actions) do Cell(key, action) end
@@ -89,6 +100,7 @@ function MM.QuickStrip(c)
     NS.MinimapStyle.PaintPlate(strip.bg, NS.MinimapStyle.PlateShape(), .04, .05, .07, .94)
     strip:ClearAllPoints()
     strip:SetPoint("TOP", MM.host, "BOTTOM", c.quickX, c.quickY)
+    MM.UpdateStripExtent()
     wipe(order)
     local state, seen = S.ModuleState("minimap"), {}
     local saved = state and state.quickOrder

@@ -34,7 +34,7 @@ H.Float32 = Float32
 
 -- Runtime files in load order across the shared and minimap AddOns.
 H.MODULES = { "Bootstrap", "Host", "Input", "MicroMenu", "DungeonShortcut", "Elements", "DielSky", "Drawer",
-    "InfoInput", "Info", "Tooltips", "Specialization", "Controller" }
+    "InfoInput", "Info", "Tooltips", "Specialization", "Shortcuts", "Controller" }
 
 function H.New(root, client, options)
     options = options or {}
@@ -365,7 +365,11 @@ function H.New(root, client, options)
     function F:IsEnabled() return self.enabled end
     function F:Enable() self:SetEnabled(true) end
     function F:Disable() self:SetEnabled(false) end
-    function F:SetNormalTexture(value) self.normal = value end
+    function F:SetNormalTexture(value)
+        self.normal = value
+        self.normalRegion = self.normalRegion or self:CreateTexture()
+    end
+    function F:GetNormalTexture() return self.normalRegion end
     function F:SetHighlightTexture(value) self.highlight = value end
     function F:SetAttribute(key, value)
         if options.clientSecurity then Guard(self, "SetAttribute") end
@@ -703,6 +707,7 @@ function H.New(root, client, options)
     end
     G.C_Timer = { After = function(delay, callback) Schedule(delay, callback) end, NewTimer = Schedule }
     G.GetTime = function() return W.now end
+    G.wipe = function(list) for key in pairs(list) do list[key] = nil end return list end
     -- Client APIs Retail and WoW Forever always have, with neutral values (open
     -- world, no invites, no keystone). Scenarios replace the ones they test.
     G.date = os.date

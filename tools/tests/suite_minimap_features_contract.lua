@@ -175,6 +175,55 @@ do
     print("Minimap north marker passed")
 end
 
+-- Quick actions bar beside a mouseover map: hovering an icon keeps the map
+-- shown and the hover catcher covers the bar at every offset and map size.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, client)
+    H.Enable(W, { captured = true, visibility = 4, size = 200 })
+    W.Step()
+    local S, MM = W.S, W.MM
+    local host, catcher = MM.host, MM.catcher
+    local function Reach()
+        W.Step()
+        local _, _, _, left, top = catcher:GetPoint(1)
+        local _, _, _, right, bottom = catcher:GetPoint(2)
+        return -left, right, top, -bottom
+    end
+    local plain = { Reach() }
+    assert(S.Set("minimap", "quickStrip", true))
+    local strip
+    for _, child in ipairs(host.children) do if child.bg and child.height == 28 then strip = child end end
+    local cell = assert(strip and strip.children[1], "the quick actions bar is missing")
+    local half = strip.width / 2
+    check(select(4, Reach()) >= 64, client .. ": the hover area does not reach the quick actions bar")
+    W.Fire(catcher, "OnEnter")
+    check(host.shown, client .. ": hovering did not show the map")
+    W.Fire(catcher, "OnLeave")
+    W.Fire(cell, "OnEnter")
+    W.Advance(0.2)
+    check(host.shown, client .. ": the map hid while the pointer was on the quick actions bar")
+    W.Fire(cell, "OnLeave")
+    W.Advance(0.2)
+    check(not host.shown, client .. ": the map stayed after the pointer left the quick actions bar")
+    assert(S.SetMany("minimap", { quickX = -400, quickY = 250 }))
+    local left, right, top, bottom = Reach()
+    check(left == 300 + half and top == 50 and right == plain[2] and bottom == plain[4],
+        client .. ": a bar above and left of the map is not covered")
+    assert(S.SetMany("minimap", { quickX = 400, hoverResize = true, hoverWidth = 400, hoverHeight = 300 }))
+    check(select(2, Reach()) == 300 + half, client .. ": a bar right of the map is not covered")
+    W.Fire(catcher, "OnEnter")
+    left, right, top = Reach()
+    check(MM.width == 400 and right == 200 + half and top == plain[3],
+        client .. ": the hover area kept the bar's place beside the smaller map")
+    W.Fire(catcher, "OnLeave")
+    W.Advance(0.2)
+    assert(S.SetMany("minimap", { quickStrip = false, hoverResize = false }))
+    left, right, top, bottom = Reach()
+    check(left == plain[1] and right == plain[2] and top == plain[3] and bottom == plain[4],
+        client .. ": the removed bar still widens the hover area")
+    print(client .. " minimap quick actions bar on a mouseover map passed")
+end
+
 -- Drawer: opens on mouseover and closes after the pointer left; the timed
 -- close; the key binding; hidden buttons wait in the park.
 do

@@ -147,6 +147,7 @@ MM.flushers.hoverSize = function()
     MM.LayoutElements()
     MM.LayoutDrawer()
     MM.ApplySpecialization()
+    if M.stripVisible then MM.UpdateStripExtent() end
 end
 MM.OnHover(function()
     if M.active and M.config.hoverResize then MM.Queue("hoverSize") end
