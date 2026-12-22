@@ -36,7 +36,7 @@ function Overrides.Open(anchor)
                 if Page.selected ~= slot or Page.Spec() ~= spec or P.S.Config(Page.ID) ~= config then return end
                 Page.spellSpecScope = row.personal == true
                 Page.TogglePopover({ key = key, name = name, texture = entry.texture,
-                    family = Page.Family(Page.selected), aura = entry.aura, unit = entry.unit }, anchor)
+                    family = Page.Family(Page.selected), aura = Page.Plain(entry.hasAura) == true, unit = entry.unit }, anchor)
             end)
         end
     end)

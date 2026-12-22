@@ -177,6 +177,27 @@ do
     CDM.SPEC_SPELLS[base] = saved
 end
 config.ess_cooldownDuration = false
+-- "Customized spells" opens a cooldown with the rows its tile offers: the
+-- buff and stack rows only where the cooldown has a buff.
+do
+    local P = world.P
+    config.spellsData = assert(CDM.Codec.EncodeSpells({ e = { b1 = { stackGlow = 3 }, b2 = { stackGlow = 3 } } }))
+    Page.selected = "ess"
+    pop:Hide()
+    local menu, items = P.ContextMenu, {}
+    P.ContextMenu = function(_, build)
+        build(nil, { CreateTitle = function() end, SetScrollMode = function() end,
+            CreateButton = function(_, label, run) items[label:match("^%a+")] = run end })
+    end
+    P.CDMOverrides.Open(CreateFrame("Frame"))
+    P.ContextMenu = menu
+    items.Fireball()
+    assert(pop:IsShown() and pop.key == "b1", "the entry opens its popover")
+    Expect(pop, "customized cooldown with a buff", { stackGlow = true, auraUnit = true })
+    items.Frostbolt()
+    assert(pop:IsShown() and pop.key == "b2", "the next entry opens its popover")
+    Expect(pop, "customized cooldown without a buff", { stackGlow = false, auraUnit = false })
+end
 config.spellsData = ""
 pop:Hide()
 print("suite_cdm_perspell_options_contract: ok")
