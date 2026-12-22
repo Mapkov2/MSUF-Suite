@@ -49,6 +49,10 @@ local function Acquire(pool, index, parent)
         pin:SetScript("OnClick", Click)
         pin:SetScript("OnEnter", Enter)
         pin:SetScript("OnLeave", Leave)
+        if pool == Pins.world then
+            -- Above the art of the explored areas, which covers the whole canvas; below quest and player pins.
+            pin:SetFrameLevel(hookedMap:GetPinFrameLevelsManager():GetValidFrameLevel("PIN_FRAME_LEVEL_FLIGHT_POINT"))
+        end
         pool[index] = pin
     end
     return pin
