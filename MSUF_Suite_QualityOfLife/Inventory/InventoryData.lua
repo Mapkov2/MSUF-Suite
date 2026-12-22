@@ -47,12 +47,19 @@ function Data.Name(id)
     return S.Text("Item %d"):format(id)
 end
 
-function Data.Item(bag, slot)
+-- The client's info of a filled slot. The second value is false for an unreadable slot.
+local function SlotInfo(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if not S.Public(info) then return nil, false end
     if info == nil then return nil, true end
     if type(info) ~= "table" or not S.Finite(info.itemID) or info.itemID < 1
         or not S.Finite(info.stackCount) or info.stackCount < 1 then return nil, false end
+    return info, true
+end
+
+function Data.Item(bag, slot)
+    local info, known = SlotInfo(bag, slot)
+    if not info then return nil, known end
     local id, link = info.itemID, S.PublicText(info.hyperlink)
     local item = { bag = bag, slot = slot, itemID = id, count = info.stackCount, name = Data.Name(id), link = link }
     item.search = item.name:lower() .. " " .. id
@@ -71,18 +78,20 @@ function Data.Item(bag, slot)
     return item, true
 end
 
-function Data.Scan(bags)
+-- countsOnly leaves the item rows, with their names and quest reads, out.
+function Data.Scan(bags, countsOnly)
     local items, counts, complete = {}, {}, true
+    local Read = countsOnly and SlotInfo or Data.Item
     for i = 1, math.min(#bags, 20) do
         local bag, slots = bags[i], C_Container.GetContainerNumSlots(bags[i])
         if not S.Finite(slots) or slots < 0 or slots > 200 or slots % 1 ~= 0 then complete = false
         else
             for slot = 1, slots do
-                local item, known = Data.Item(bag, slot)
+                local item, known = Read(bag, slot)
                 if not known then complete = false end
                 if item then
-                    items[#items + 1] = item
-                    counts[item.itemID] = (counts[item.itemID] or 0) + item.count
+                    if not countsOnly then items[#items + 1] = item end
+                    counts[item.itemID] = (counts[item.itemID] or 0) + (item.count or item.stackCount)
                 end
             end
         end

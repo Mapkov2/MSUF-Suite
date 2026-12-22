@@ -90,6 +90,18 @@ eq(NS.RootDB.suiteInventoryArchive.characters["player-a"].bank, nil, "closed ban
 BankFrame:Show(); E:Emit(archive, "BANKFRAME_OPENED"); E:Flush()
 local bankCount, bankAt, warCount = archive:Supply(12)
 eq(bankCount, 8, "bank captured"); eq(bankAt, 1000, "real timestamp"); eq(warCount, 10, "warbank once")
+-- A transfer right before the bank closes keeps both sides, and the pending capture is not run again.
+local function Transfer(bags, bank, label)
+    E:Emit(archive, "PLAYER_REGEN_ENABLED"); E:Emit(archive, "BAG_UPDATE_DELAYED")
+    local scans = E.calls.scan
+    BankFrame:Hide(); E:Emit(archive, "BANKFRAME_CLOSED"); E:Flush()
+    local record = NS.RootDB.suiteInventoryArchive.characters["player-a"]
+    eq(record.bags.counts[12], bags, label .. ": bags"); eq(record.bank.counts[12], bank, label .. ": bank")
+    eq(E.calls.scan, scans, label .. ": one capture")
+    BankFrame:Show(); E:Emit(archive, "BANKFRAME_OPENED"); E:Flush()
+end
+E.bags[0][1] = nil; E:Item(6, 2, 12, 4); Transfer(nil, 12, "deposit")
+E.bags[6][2] = nil; E:Item(0, 1, 12, 4); Transfer(4, 8, "withdrawal")
 BankFrame:Hide(); E:Emit(archive, "BANKFRAME_CLOSED")
 E.now = 2000; E.bags[0][1] = E.secret; E:Emit(archive, "BAG_UPDATE_DELAYED"); E:Flush()
 eq(NS.RootDB.suiteInventoryArchive.characters["player-a"].bags.at, 1000, "unreadable scan preserves complete snapshot")

@@ -32,7 +32,7 @@ local function Archived(record, region)
 end
 
 local function Snapshot(bags)
-    local _, counts, complete = Data.Scan(bags)
+    local _, counts, complete = Data.Scan(bags, true)
     local now = GetServerTime()
     if not complete or not S.Finite(now) then return nil end
     return { counts = counts, at = now }
@@ -614,6 +614,11 @@ local function Event(self, event)
     if event == "BANKFRAME_CLOSED" then
         self.bankOpen = false
         return
+    end
+    -- A bank that closes takes its slots with it: its changes are recorded at once.
+    if event == "BAG_UPDATE_DELAYED" and self.bankOpen then
+        self.job:Cancel()
+        return Capture()
     end
     if event == "BANKFRAME_OPENED" then self.bankOpen = true end
     self.job:Request()
