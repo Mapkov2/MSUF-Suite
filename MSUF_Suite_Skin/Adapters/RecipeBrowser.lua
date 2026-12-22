@@ -215,7 +215,8 @@ local function Batch()
     panel.list = scan.list
     panel.empty:SetShown(#scan.list == 0)
     panel.empty:SetText(S.Text("No matching recipes"))
-    Paint(panel.page)
+    Paint(scan.page or panel.page)
+    scan.page = nil
 end
 
 -- GET_ITEM_INFO_RECEIVED: a loaded item colors its rows, and the recipes held back for it go through the scan once
@@ -246,12 +247,13 @@ local function Lookup()
     if type(lookup) == "function" then return lookup end
 end
 
-local function Start(profit)
+local function Start(profit, page)
     if Blocked() then return end
     local profession = strip.root:GetProfessionInfo()
     if not profession or not profession.professionID or profession.professionID == 0 then return end
     local lookup = Lookup()
     panel.line, panel.list, panel.profit = profession.professionID, {}, profit
+    panel.level, panel.cap = profession.skillLevel, profession.maxSkillLevel
     Paint(1)
     panel.all.text:SetTextColor(1, 1, 1)
     panel.sales.text:SetTextColor(1, 1, 1)
@@ -267,7 +269,7 @@ local function Start(profit)
     end
     panel.empty:SetText(S.Text("Loading recipes…"))
     local scan = { lookup = profit and lookup, ids = Trade.GetAllRecipeIDs(), line = panel.line, profession = profession,
-        next = 1, prices = {}, missing = {}, list = {}, profit = profit }
+        next = 1, prices = {}, missing = {}, list = {}, profit = profit, page = page or 1 }
     if not scan.ids then return panel:Hide() end
     job, panel.scan = scan, scan
     panel:RegisterEvent("GET_ITEM_INFO_RECEIVED")
@@ -371,7 +373,13 @@ function Tools.Attach(root)
     end
     local current = root:GetProfessionInfo()
     if not current then return Tools.Hide() end
-    if strip.line == current.professionID and strip:IsVisible() then return end
+    if strip.line == current.professionID and strip:IsVisible() then
+        -- The estimates belong to the skill the list was read at.
+        if panel and panel:IsShown() and (panel.level ~= current.skillLevel or panel.cap ~= current.maxSkillLevel) then
+            Start(panel.profit, panel.page)
+        end
+        return
+    end
     strip.line = current.professionID
     if panel and panel.line ~= current.professionID then panel:Hide() end
     local count = 0

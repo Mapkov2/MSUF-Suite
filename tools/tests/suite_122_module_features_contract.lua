@@ -267,6 +267,40 @@ do
     assert(rows[2] and asked==0 and not timers[1], "a failed item was requested again")
 end
 NS.ProfessionTools.Hide()
+
+-- A skill gain while the list is open reads its estimates again, on the same page; a refresh without one does not.
+local level, cap = 80, 100
+function window:GetProfessionInfo() return {professionID=10,skillLevel=level,maxSkillLevel=cap} end
+C_TradeSkillUI.GetRecipeInfo=function(id)
+    return {recipeID=id,learned=true,name="Recipe "..id,icon=12,canSkillUp=level<cap,numSkillUps=1,skillLineAbilityID=60410,relativeDifficulty=1}
+end
+C_Timer={After=function(_,fn) fn() end}
+local many = {}
+for i=1,40 do many[i]=i end
+C_TradeSkillUI.GetAllRecipeIDs=function() scans=scans+1; return many end
+NS.ProfessionTools.Attach(window)
+Click("Recipes")
+Click(">")
+local function Shown(expected, chance)
+    local page
+    for _, label in ipairs(labels) do page = page or type(label.value)=="string" and label.value:match("^(%d+) / %d+$") end
+    assert(page=="2" and scans==expected, "skill "..level..": page "..tostring(page)..", scan "..scans)
+    for _, button in ipairs(buttons) do
+        if button.recipe then assert(button.chance.value==chance, "skill "..level.." still shows "..button.chance.value) end
+    end
+end
+local first = scans
+Shown(first, "~50%")
+NS.ProfessionTools.Attach(window)
+Shown(first, "~50%")
+level = 81
+NS.ProfessionTools.Attach(window)
+Shown(first+1, "~48%")
+NS.ProfessionTools.Attach(window)
+level = 100
+NS.ProfessionTools.Attach(window)
+Shown(first+2, "")
+NS.ProfessionTools.Hide()
 -- Recheck the item when the click arrives, even if the same item link
 -- has moved into the same bag slot. Never arm on a stale or locked slot.
 local action,shield,delegate,slotGUID="","",nil,"item-a"
