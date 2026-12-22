@@ -49,6 +49,10 @@ BH3("S03-A5",function()
     assert(Page.RemoveEntry("ess","s998877"))
     assert(CDM.Codec.DecodeLists(Config().listsData).hidden[62].s998877,
         "S03-A5: an implicit preset-only spell was not hidden by Remove")
+    assert(Page.RemoveEntry("uti","s475"))
+    assert(CDM.Codec.DecodeLists(Config().listsData).hidden[62].s475,
+        "S03-A5: an implicit default Utility spell was not hidden by Remove")
+    assert(not Page.RemoveEntry("uti","i5512"),"S03-A5: an item that is not on Utility was hidden")
 end)
 BH3("S03-K2",function()
     Config().ess_anchor=CDM.ANCHOR.FREE;Config().ess_on=true

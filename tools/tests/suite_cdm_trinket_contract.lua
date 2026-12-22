@@ -153,6 +153,45 @@ if selected == "all" or selected == "foreign" then
     for _, row in ipairs(context.bars.buf) do if row.key == "b31" then buff = true end end
     assert(buff, "hiding a cooldown slot must preserve its separate buff entry")
 end
+if selected == "all" or selected == "utility" then
+    -- WoW Forever's default Utility holds spells that Blizzard's list lacks.
+    config.raidEssentials, C.Presets.UTILITY[spec], known[475] = true, { 475 }, true
+    local function OnUtility()
+        for _, value in ipairs(C.Resolve.Keys("uti")) do if value == "s475" then return true end end
+        return false
+    end
+    Edit(nil)
+    assert(OnUtility(), "the fixture's default Utility spell must show")
+    assert(Page.RemoveWithUndo("uti", "s475"), "a default Utility spell must be removable")
+    Settle()
+    assert(not OnUtility(), "a removed default Utility spell must stay off the bar")
+    Page.RunUndo()
+    Settle()
+    assert(OnUtility() and config.listsData == "", "Undo must bring the default Utility spell back")
+    Edit({ "b11", "s475" }, nil, "uti")
+    assert(Page.RemoveEntry("uti", "s475"))
+    Settle()
+    assert(not OnUtility() and not Page.ListsView().hidden[spec], "a listed spell only leaves its list")
+    -- Overflow shows the icon on Utility while Essential's own list holds it.
+    config.ess_overflow, config.uti_on, config.uti_maxIcons = Suite.CDM.OVERFLOW.OFF + Suite.CDM.SLOT_INDEX.uti, true, 0
+    assert(S.CooldownManagerSetPreview(true, function() end, function() end))
+    Edit({ "b11", "s9001" }, true)
+    local live, drawn, stored = { items = {}, keys = {}, tiles = {} }, false, config.listsData
+    assert(S.CooldownManagerEditorBar("uti", live))
+    for i = 1, live.count do drawn = drawn or live.keys[i] == "s9001" end
+    assert(drawn and Page.WhereIs("s9001") == "ess", "the fixture's listed spell must overflow to Utility")
+    assert(not Page.RemoveWithUndo("uti", "s9001") and config.listsData == stored,
+        "a spell another bar lists must not be hidden from the bar it overflows to")
+    -- A bar switched to buffs keeps its list but releases the spell to Utility.
+    config.ess_overflow, config.c1_on, config.c1_kind = Suite.CDM.OVERFLOW.OFF, true, Suite.CDM.KIND.AURA_ICON
+    Edit({ "s475" }, nil, "c1")
+    assert(OnUtility() and Page.WhereIs("s475") == "c1", "a buff bar's list must not claim the spell")
+    assert(Page.RemoveEntry("uti", "s475"), "a spell only a buff bar lists must be removable from Utility")
+    Settle()
+    assert(not OnUtility(), "the released spell must stay off Utility")
+    config.c1_on, config.c1_kind = false, Suite.CDM.KIND.COOLDOWN
+    config.raidEssentials, C.Presets.UTILITY[spec], known[475] = false, nil, nil
+end
 S.CooldownManagerReleasePreview(stage)
 S.CooldownManagerSetPreview(false)
 Run()

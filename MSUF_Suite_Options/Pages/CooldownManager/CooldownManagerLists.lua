@@ -468,9 +468,9 @@ function Page.OpenShamanSetup()
     end, Tr("Add"), Tr("Cancel"))
 end
 
--- Built-in bars refill from Blizzard's list, so a Blizzard entry removed there
--- is hidden for this specialization. Elsewhere it only leaves the list (a
--- Blizzard entry then returns to its own bar).
+-- Built-in bars refill from Blizzard's list and the Suite's spec defaults, so
+-- an entry removed there is hidden for this specialization. Elsewhere it only
+-- leaves the list (a Blizzard entry then returns to its own bar).
 function Page.RemoveEntry(slot, key)
     return EditLists(function(lists, spec)
         local slots = ListSlots(lists, spec, slot)
@@ -484,10 +484,16 @@ function Page.RemoveEntry(slot, key)
                 at = i
             end
         end
+        local default = slot == "ess"
+        if slot == "uti" and CDM.EntryKind(key) == "s" then
+            -- Overflow also shows spells here that another cooldown bar lists.
+            local owner = Page.WhereIs(key)
+            default = not owner or Page.Family(owner) ~= FAMILY.COOLDOWN
+        end
         -- Both names must stay hidden when the built-in list fills again.
         local info = Page.SlotInfo(slot)
         if not info.custom and (aliases or CDM.EntryKind(key) == "b" or info.preset
-            or not at and slot == "ess" and SpecDefaults(spec)) then
+            or not at and default and SpecDefaults(spec)) then
             local hidden = lists.hidden[spec] or {}
             local count = 0
             for _ in pairs(hidden) do count = count + 1 end
