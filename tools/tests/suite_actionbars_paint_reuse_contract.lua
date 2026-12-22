@@ -69,6 +69,7 @@ local function New()
         end
     end
     ab.NativeButtons={Feedback=Native,State=Native,Count=Native,Color=Native,Retint=Other}
+    ab.RefreshNativeBar=Native
     ab.Execute=Other;ab.SNIPPET={GRID="grid"};ab.UpdateRouting=Other
     local env=setmetatable({GetTime=function() return w.now end,
         C_Timer={After=function(delay,fn) w.timers[#w.timers+1]={fn=fn,at=w.now+delay} end}}, {__index=_G})

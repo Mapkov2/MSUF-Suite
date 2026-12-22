@@ -2632,6 +2632,38 @@ if nativeReuse then
     assert(calls.texture==painted,"suite repainted a native button")
     now=now+.2;Event("ACTIONBAR_UPDATE_COOLDOWN");RunTimers()
     assert(calls.texture==painted,"native cooldown event repainted textures through suite")
+    -- A custom paged reused bar follows its page: the range check, the tint and the spell glow move with the slot.
+    do
+        local rec=Button(2,1)
+        local saves={bar2Visibility=c.bar2Visibility,bar9Visibility=c.bar9Visibility,bar2Paging=c.bar2Paging,procGlow=c.procGlow}
+        local action,near,far=actions[13],ranges[13],ranges[61]
+        actions[13],ranges[13],ranges[61]={kind="spell",id=902,texture=1},true,false
+        -- Bar 9 owns page 2 while it is in use.
+        assert(S.SetMany("actionbars",{bar2Visibility=1,bar9Visibility=6,bar2Paging="[mod:shift] 2",procGlow=2}))
+        AB.MarkAll();RunTimers()
+        assert(rec.slot==61 and rec.rangeSlot==61 and rec.outOfRange,"paged native fixture did not start out of range")
+        local refresh,refreshed=AB.RefreshNativeBar,{}
+        AB.RefreshNativeBar=function(bar) refreshed[bar.index]=(refreshed[bar.index] or 0)+1 return refresh(bar) end
+        overlayed[902]=true
+        conditions["mod:shift"]=true;Drivers();RunTimers()
+        assert(rec.slot==13 and rec.rangeSlot==13 and not rec.outOfRange and rec.button.icon.vertex[1]==1,
+            "a page flip left the old page's range tint on a native button")
+        assert(rec.glow,"a page flip did not read the new action's spell glow")
+        overlayed[902]=nil
+        Event("ACTION_RANGE_CHECK_UPDATE",13,false,true)
+        assert(rec.outOfRange and rec.button.icon.vertex[1]==AB.style.rr,"a paged native button ignored its new slot's range")
+        assert(refreshed[2]==1 and not refreshed[3],"a page flip refreshed more than its own bar once")
+        refreshed[2]=nil;AB.MarkAll();RunTimers()
+        assert(not refreshed[2] and not refreshed[3],"a full pass refreshed the reused bars twice")
+        ranges[61]=true
+        assert(S.Set("actionbars","bar2Paging",""));AB.MarkAll();RunTimers()
+        assert(rec.slot==61 and rec.rangeSlot==61 and not rec.outOfRange and rec.button.icon.vertex[1]==1,
+            "clearing the page text kept the paged slot's range")
+        assert(refreshed[2],"a full pass in the same frame absorbed the page change")
+        AB.RefreshNativeBar=refresh
+        actions[13],ranges[13],ranges[61],conditions["mod:shift"]=action,near,far,nil
+        Drivers();assert(S.SetMany("actionbars",saves));AB.MarkAll();RunTimers()
+    end
     do
         local rec=Button(1,1)
         local saves={}

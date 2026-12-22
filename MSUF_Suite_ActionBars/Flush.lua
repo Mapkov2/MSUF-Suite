@@ -220,7 +220,8 @@ local function ExpandFull()
     for rec in pairs(spellCooldowns) do spellCooldowns[rec] = nil end
     for index = 1, AB.BAR_COUNT do
         local bar = AB.bars[index]
-        if bar then dirtyBars[bar] = true end
+        -- NativeFullWalk covers bars 2-8; their own pending mark stays.
+        if bar and (not bar.native or index == AB.ENUM.BAR.MAIN) then dirtyBars[bar] = true end
     end
     dirty.keys = true
     -- Suite paint skips native buttons, so their optional effects still
@@ -233,7 +234,7 @@ end
 local function PaintVisibleBar(bar)
     if not Visible(bar) then return end
     if bar.native then
-        if bar.index == AB.ENUM.BAR.MAIN then AB.RefreshNativeBar(bar) end
+        AB.RefreshNativeBar(bar)
         return
     end
     PaintBar(bar)
