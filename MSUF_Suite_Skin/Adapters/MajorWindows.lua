@@ -36,6 +36,7 @@ local MajorWindows = {
     -- HouseUpgradeFrame instances whose SetRewards is post-hooked
     rewardHooks = setmetatable({}, { __mode = "k" }),
     scoutingHooks = setmetatable({}, { __mode = "k" }),
+    popupHooks = setmetatable({}, { __mode = "k" }),
 }
 NS.MajorWindows = MajorWindows
 
@@ -166,6 +167,10 @@ local PVP_POPUP_FIELDS = {
     "LeftBorder", "RightBorder", "LeftHide", "LeftHide2",
     "RightHide", "RightHide2", "BottomHide", "BottomHide2",
     "TopLeftFiligree", "TopRightFiligree",
+}
+-- The dark parchment inks of the season popup; 12.2 replaced the reward line.
+local PVP_POPUP_TEXTS = {
+    "SeasonDescriptionHeader", "SeasonRewardText", "SeasonJourneyDescription", "SeasonJourneyRewardLabel",
 }
 local PVP_BONUS_BUTTONS = {
     "RandomBGButton", "RandomEpicBGButton", "Arena1Button",
@@ -388,10 +393,32 @@ local function SkinPVPActivity(state, button)
     SkinControl(state, button, PVP_ACTIVITY)
 end
 
+local function ColorPVPPopup(state, popup)
+    Kit.SetTextColor(state.textColors, Field(popup, "NewSeason"), "title")
+    for index = 1, #PVP_POPUP_TEXTS do
+        Kit.SetTextColor(state.textColors, Field(popup, PVP_POPUP_TEXTS[index]), "text")
+    end
+    local descriptions = Field(popup, "SeasonDescriptions")
+    if type(descriptions) ~= "table" then return end
+    for index = 1, #descriptions do Kit.SetTextColor(state.textColors, descriptions[index], "text") end
+end
+
+-- Blizzard creates the description lines when the popup first shows.
+local function OnPVPPopupShown(popup)
+    if not CategoryEnabled("group") then return end
+    for _, state in pairs(MajorWindows.owners) do
+        if state.active then ColorPVPPopup(state, popup) end
+    end
+end
+
 local function SkinPVPPopup(state, popup)
     if not popup then return end
     Attach(state, popup, POPUP)
     FadeFields(state, popup, PVP_POPUP_FIELDS)
+    ColorPVPPopup(state, popup)
+    if MajorWindows.popupHooks[popup] then return end
+    MajorWindows.popupHooks[popup] = true
+    NS.Safety.HookScript(popup, "OnShow", NS.Safety.Isolated(OnPVPPopupShown))
 end
 
 local function SkinInsetCard(state, inset)

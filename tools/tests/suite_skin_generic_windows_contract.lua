@@ -3528,6 +3528,52 @@ local function CheckNavigationSelection(button, panel, observer)
     Expect(observer.scripts.OnShow and observer.scripts.OnHide, button.name .. " lost panel visibility changes")
 end
 
+-- The season popup prints black and dark red on parchment, which the dark card
+-- replaces. Live has a reward line, 12.2 two journey lines (Blizzard_PVPUI.xml).
+Section("major windows pvp season popup", function()
+    Load("MajorWindows.lua")
+    Load("MajorWindowsItems.lua")
+    local function Popup(keys)
+        local popup = Frame("NewSeasonPopup")
+        popup.NewSeason = Text(0, 0, 0)
+        for _, key in ipairs(keys) do popup[key] = Text(0.28, 0.02, 0.02) end
+        function popup:HookScript(script, callback)
+            assert(script == "OnShow" and not self.shown, "the season popup hook was installed twice")
+            self.shown = callback
+        end
+        -- NewPvpSeasonMixin:OnShow creates the lines, then the post-hook runs.
+        function popup:Show()
+            self.SeasonDescriptions = self.SeasonDescriptions or { Text(0.28, 0.02, 0.02), Text(0.28, 0.02, 0.02) }
+            self.shown(self)
+        end
+        return popup
+    end
+    local clients = {
+        live = { "SeasonDescriptionHeader", "SeasonRewardText" },
+        ["12.2"] = { "SeasonDescriptionHeader", "SeasonJourneyDescription", "SeasonJourneyRewardLabel" },
+    }
+    _G.PVPUIFrame, _G.PVPQueueFrame = Frame("PVPUIFrame"), Frame("PVPQueueFrame")
+    for client, keys in pairs(clients) do
+        local popup = Popup(keys)
+        _G.PVPQueueFrame.NewSeasonPopup = popup
+        NS.MajorWindows.Apply("popup")
+        local roles = NS.MajorWindows.owners.popup.textColors.roles
+        Expect(roles[popup.NewSeason] == "title", client .. " season popup kept its black title")
+        for _, key in ipairs(keys) do
+            Expect(roles[popup[key]] == "text", client .. " season popup kept dark ink on " .. key)
+        end
+        popup:Show()
+        local lines = popup.SeasonDescriptions
+        Expect(roles[lines[1]] == "text" and roles[lines[2]] == "text" and Near(lines[2].color[1], 1),
+            client .. " season popup kept dark ink on the lines Blizzard adds on show")
+        NS.MajorWindows.Apply("popup")
+        NS.MajorWindows.Disable("popup")
+        popup:Show()
+        Expect(popup.NewSeason.color[1] == 0 and Near(lines[1].color[1], 0.28) and Near(popup[keys[2]].color[1], 0.28),
+            client .. " season popup lost Blizzard's inks after disable")
+    end
+    _G.PVPUIFrame, _G.PVPQueueFrame = nil, nil
+end)
 Section("major windows pvp categories", function()
     Load("MajorWindows.lua")
     Load("MajorWindowsItems.lua")
