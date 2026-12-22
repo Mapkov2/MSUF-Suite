@@ -220,15 +220,17 @@ local function Flush()
     if repaint then Paint() end
 end
 
+local function FitWindow()
+    Module.view:CancelWindowGestures()
+    if Module.view.nativeLayout and not Host.InCombat() then
+        Module.layoutGeometry.WindowAction(Module.layoutRoot, "prepare")
+    end
+    return Module.view:FitScreen()
+end
+
 function Dirty(_, event, first, success)
     if not Module.kind then return end
-    if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
-        Module.view:CancelWindowGestures()
-        if Module.view.nativeLayout and not Host.InCombat() then
-            Module.layoutGeometry.WindowAction(Module.layoutRoot, "prepare")
-        end
-        return Module.view:FitScreen()
-    end
+    if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then return FitWindow() end
     if event == "UNIT_PORTRAIT_UPDATE" or event == "PORTRAITS_UPDATED" then
         if Module.kind == INSPECT and not Inspect.Same(Module.unit, Module.guid) then return end
         return PaintHeader(true)
