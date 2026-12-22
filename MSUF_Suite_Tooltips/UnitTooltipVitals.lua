@@ -324,7 +324,7 @@ local function PaintMirrorText(view, value, restyle)
     local show = view.mirrorPercent and MirrorPercent(view.healthText, value, config)
     if restyle or view.mirrorText ~= show then
         view.mirrorText = show
-        Paint(view, true, false, false, nil, nil, not show)
+        SetDepth(view, Paint(view, true, false, false, nil, nil, not show))
     end
 end
 
@@ -338,6 +338,7 @@ local function EndMirror(view)
     view.mirror, view.mirrorDirty, view.mirrorPending, view.mirrorValue = nil, nil, nil, nil
     HideBar(view.healthShape)
     FadeNative(view, false)
+    SetDepth(view, 0)
 end
 
 local function StartMirror(view)

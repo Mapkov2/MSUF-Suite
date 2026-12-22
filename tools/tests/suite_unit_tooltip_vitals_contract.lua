@@ -361,6 +361,8 @@ assert(unitCalls == before and native.alpha == 0 and unitBar.shown and unitBar.v
     and unitBar.min == 0 and unitBar.max == 1 and unitBar.texture == "Fill.tga" and frames[4].path == "Track.tga"
     and unitBar.height == 20 and not label:IsShown() and not powerBar.shown and not next(event.events),
     "restricted identity lost the SharedMedia bar or tried to resolve an unknown unit")
+assert(vitals.Depth(GameTooltip) == 23 and reached[#reached] == GameTooltip,
+    "a mirrored health bar did not publish its depth to a corner-held tooltip")
 local newerHealth = Secret()
 native:SetValue(newerHealth)
 assert(unitBar.value == newerHealth and resolves == mediaBefore and unitCalls == before,
@@ -392,7 +394,8 @@ assert(unitBar.value == .31 and unitBar.valueWrites == valueWrites + 1 and nativ
     "the mirror did not catch up once a new unit tooltip was confirmed")
 assert(vitals.NativeCleared(GameTooltip))
 vitals.FinishNativeClear(GameTooltip)
-assert(not unitBar.shown and native.alpha == 1, "a tooltip cleared without a replacement retained the mirror")
+assert(not unitBar.shown and native.alpha == 1 and vitals.Depth(GameTooltip) == 0,
+    "a tooltip cleared without a replacement retained the mirror or its depth")
 GameTooltip:Hide()
 local writes = unitBar.valueWrites
 native:SetValue(.5)
@@ -402,12 +405,13 @@ GameTooltip.data = Secret()
 native:Hide()
 vitals.Native(GameTooltip, GameTooltip.data)
 GameTooltip:Show()
-assert(not unitBar.shown, "the mirror was shown before the native health source")
+assert(not unitBar.shown and vitals.Depth(GameTooltip) == 0, "the mirror was shown before the native health source")
 native:Show()
-assert(unitBar.shown and unitBar.value == .5 and native.alpha == 0,
-    "the native bar showing after opaque unit data did not start the mirror")
+assert(unitBar.shown and unitBar.value == .5 and native.alpha == 0 and vitals.Depth(GameTooltip) == 23,
+    "the native bar showing after opaque unit data did not start the mirror or publish its depth")
 native:Hide()
-assert(not unitBar.shown and native.alpha == 1, "the mirror outlived its native source")
+assert(not unitBar.shown and native.alpha == 1 and vitals.Depth(GameTooltip) == 0,
+    "the mirror outlived its native source or retained its depth")
 GameTooltip:Hide()
 combat = false
 native:Show()
@@ -512,11 +516,12 @@ vitals.Refresh()
 vitals.Native(GameTooltip, { type = 2, guid = Secret() })
 native:SetValue(.45)
 GameTooltip:Show()
-assert(unitBar.shown and native.alpha == 0, "a public value should still use the Suite appearance")
+assert(unitBar.shown and native.alpha == 0 and vitals.Depth(GameTooltip) == 23,
+    "a public value should still use the Suite appearance and publish mirror depth")
 local writes = unitBar.valueWrites
 native:SetValue(Secret())
-assert(unitBar.valueWrites == writes and not unitBar.shown and native.alpha == 1,
-    "a secret transition must hand the native health bar back to Blizzard")
+assert(unitBar.valueWrites == writes and not unitBar.shown and native.alpha == 1 and vitals.Depth(GameTooltip) == 0,
+    "a secret transition must hand the native health bar back to Blizzard and clear mirror depth")
 GameTooltip:Hide()
 vitals.Native(GameTooltip, { type = 2, guid = Secret() })
 GameTooltip:Show()
