@@ -3754,6 +3754,33 @@ Section("major windows pvp categories", function()
         and dpsCheck.surfaceSpec.inset == 6 and dpsCheck.surfaceSpec.useControlShape == true
         and dpsCheck.pushed.alpha == 0,
         "PvP role checkbox did not receive inset-6 button surface and pushed fade")
+    -- A card or specific battleground chosen in combat, and a row first created there,
+    -- follow in one deferred pass; the pass reads the choice that is current then.
+    local runOrDefer, deferred = NS.CombatGate.RunOrDefer, {}
+    NS.CombatGate.RunOrDefer = function(key, callback)
+        if not locked then return runOrDefer(key, callback) end
+        deferred[key] = callback
+        return false, "combat"
+    end
+    local newRow = Frame("SpecificBGRow2")
+    newRow.bgID, newRow.SelectedTexture = 9, Tex(newRow, 1, false)
+    function specBox:ForEachFrame(fn) fn(specRow); fn(newRow) end
+    locked = true
+    _G.HonorFrameBonusFrame_SelectButton(skirmish)
+    _G.HonorFrameBonusFrame_SelectButton(randBG)
+    specBox.cb(specBox.cbOwner, newRow)
+    _G.HonorFrameSpecificBattlegroundButton_OnClick(newRow)
+    Expect(activeStates[skirmish] == true and not controlApplied[newRow], "PvP buttons were painted in combat")
+    locked = false
+    local pass = deferred["major-windows:pvp-buttons"]
+    Expect(pass, "a PvP choice made in combat queued no pass")
+    if pass then pass() end
+    Expect(activeStates[randBG] == true and activeStates[skirmish] == false,
+        "the flat PvP cards still mark the activity chosen before combat")
+    Expect(controlApplied[newRow] and activeStates[newRow] == true and activeStates[specRow] == false,
+        "a specific battleground row created and chosen in combat stayed native or unmarked")
+    NS.CombatGate.RunOrDefer = runOrDefer
+    _G.HonorFrameBonusFrame_SelectButton(skirmish)
     -- Turning the option off restores native Blizzard art cleanly and disables flat button skins.
     NS.DB.theme.flatBlizzardButtons = false
     NS.MajorWindows.RefreshPVPButtons()

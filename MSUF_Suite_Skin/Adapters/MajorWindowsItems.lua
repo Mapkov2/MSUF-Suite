@@ -371,7 +371,8 @@ local function WalkSpecificBox(state, scrollBox, honorBox, trainingSpecific, fla
 end
 
 local function OnSpecificRowInitialized(state, row)
-    if not state or not state.active or not FlatButtonsEnabled() or NS.IsCombatLocked() then return end
+    if not state or not state.active or not FlatButtonsEnabled() then return end
+    if NS.IsCombatLocked() then return MajorWindows.RefreshPVPButtons() end
     if not CategoryEnabled("group") then return end
     local honor, _, training = ResolvePVPFrames()
     SkinSpecificRow(state, row, Field(honor, "SpecificScrollBox"), Field(training, "SpecificTrainingGroundList"), true)
@@ -423,7 +424,9 @@ local function SyncSpecificSelectionRow(row)
 end
 
 local function SyncPVPSelection()
-    if MajorWindows.activeOwnerCount == 0 or not FlatButtonsEnabled() or NS.IsCombatLocked() then return end
+    if MajorWindows.activeOwnerCount == 0 or not FlatButtonsEnabled() then return end
+    -- The native marker is hidden, so a choice made in combat needs the pass after it.
+    if NS.IsCombatLocked() then return MajorWindows.RefreshPVPButtons() end
     if not CategoryEnabled("group") then return end
     local honor, conquest, training = ResolvePVPFrames()
     local bonus = Field(honor, "BonusFrame")
