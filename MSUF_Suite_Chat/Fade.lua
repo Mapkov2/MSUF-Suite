@@ -188,6 +188,7 @@ function C.ApplyInactivity(self, visual)
     local seconds = self.config.idleSeconds
     local idle = Finite(seconds) and seconds > 0
     local trackFade = idle or visual.nativeFadeBefore or self.config.minimalChrome
+        or self.config.headerToolbar and self.config.toolbarHoverOnly
     if trackFade or self.config.headerToolbar then TrackInput(visual) end
     if not trackFade then
         C.ReleaseFade(visual)
@@ -219,10 +220,11 @@ function C.ApplyInactivity(self, visual)
     C.ChatActivity(frame)
 end
 
--- Idle fade, minimal chrome and message fade react to Blizzard's hover.
+-- Idle fade, minimal chrome, message fade and hover-only header tools react to Blizzard's hover.
 function C.HoverWanted()
     local c = M.config
     return c.minimalChrome == true or (c.idleSeconds or 0) > 0 or c.messageFading == true
+        or c.headerToolbar == true and c.toolbarHoverOnly == true
 end
 
 function C.FadeDisable()
