@@ -315,12 +315,14 @@ local function HookAuction(self)
 end
 
 local function AuctionLoaded(self, _, addon)
-    if addon == "Blizzard_AuctionHouseUI" then HookAuction(self) end
+    if addon == "Blizzard_AuctionHouseUI" and self.config.auctionExpansionHint then HookAuction(self) end
 end
 
 local function SyncAuction(self)
     if self.config.auctionExpansionHint and not self.auctionHooked then
         if _G.AuctionHouseFrame then HookAuction(self) else self.context:Event("ADDON_LOADED", AuctionLoaded) end
+    elseif not self.auctionHooked then
+        self.context:RemoveEvent("ADDON_LOADED")
     end
     if self.auctionHooked then AuctionHint() end
 end

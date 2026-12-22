@@ -225,6 +225,12 @@ AuctionHouseFrame = nil
 module.config.auctionExpansionHint = true
 module:Refresh()
 assert(module.context.events.ADDON_LOADED and not auction.hooks.OnShow, "the auction house hint did not wait for its window")
+module.config.auctionExpansionHint = false
+module:Refresh()
+assert(not module.context.events.ADDON_LOADED, "turning off the auction hint before load kept its ADDON_LOADED listener")
+module.config.auctionExpansionHint = true
+module:Refresh()
+assert(module.context.events.ADDON_LOADED and not auction.hooks.OnShow, "re-enabling the auction hint did not re-register ADDON_LOADED")
 AuctionHouseFrame = auction
 module.context.events.ADDON_LOADED(module, "ADDON_LOADED", "Blizzard_AuctionHouseUI")
 AuctionHouseFrame.hooks.OnShow()
