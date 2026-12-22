@@ -46,7 +46,7 @@ function Client.ForeverBuild(event)
     local info = traits.GetConfigInfo(config)
     local tree = Readable(info) and Readable(info.treeIDs) and info.treeIDs[1]
     if not finite(tree) or tree <= 0 then return end
-    local groups = traits.GetGroupDisplayInfoByTreeID and traits.GetGroupDisplayInfoByTreeID(tree)
+    local groups = C_Traits.GetGroupDisplayInfoByTreeID and C_Traits.GetGroupDisplayInfoByTreeID(tree)
     if not Readable(groups) or #groups ~= 3 then return end
     local ids = {}
     for i, display in ipairs(groups) do
