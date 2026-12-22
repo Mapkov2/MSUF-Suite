@@ -192,7 +192,7 @@ local function SpellLinks(grid, frame, width)
         -- fall back to Blizzard alert unless this spell has its own style.
         local styleKey = CDM.KEYS[Page.selected].glowStyle
         if styleKey and (not style or style == 0) then style = P.Get(ID, styleKey) end
-        Page.SetRaw(grid.glow.value, Tr(glows[style] or glows[1]))
+        Page.SetRaw(grid.glow.value, Page.PlaceOwner(tile.key) and Page.PlaceText(tile) or Tr(glows[style] or glows[1]))
         local sound = type(ov) == "table" and ov.sound
         Page.SetRaw(grid.sound.value, type(sound) == "string" and sound ~= "" and sound or Tr("None"))
         Page.SetRaw(grid.move.value, Page.ShortName(Page.selected))

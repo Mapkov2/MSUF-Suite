@@ -183,7 +183,7 @@ function Page.PlayOverviewPulse(ui)
         local slot = info.key
         local button = ui.overview[slot]
         local frame = button and button.rendered and Get(CDM.KEYS[slot].readyPulse) and Available(slot) and button.holder
-        if frame and render then
+        if frame then -- drawn by the runtime, which also brings render
             local host = ui.pulseHost or CreateFrame("Frame", nil, ui.overviewGroup)
             ui.pulseHost = host
             host:SetFrameLevel(ui.canvas:GetFrameLevel() + 46)

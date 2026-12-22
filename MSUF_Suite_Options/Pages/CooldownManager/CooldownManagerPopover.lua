@@ -698,7 +698,7 @@ local function PaintSection(section, fields, kind, barKind, hasAura, search)
     end
     for _, field in ipairs(section.fields) do
         local row = pop.rows[field.key]
-        local redundant = pop.resources and field.key == "readyResources" or field.resources and not pop.resources
+        local redundant = pop.resources and field.key == "readyResources" or field.resources and not pop.resources or Page.SetByOwner(field, fields)
         local shown = not field.inline and not redundant
             and Applies(field, pop.family, kind, hasAura, barKind, pop.bars, pop.key)
         if shown and section.add and not (fields and fields[field.key]) then
@@ -739,7 +739,7 @@ function Page.PaintPopover()
     local kind = CDM.EntryKind(pop.key)
     local barKind = Page.Kind(pop.slot)
     pop.bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
-    pop.item = kind == "i" or kind == "e"
+    pop.item, pop.placeOwner = kind == "i" or kind == "e", Page.PlaceOwner(pop.key)
     pop.resources = pop.family == FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
     SetIcon(pop.icon, pop.texture)
     SetRaw(pop.title, Public(pop.entryName) and pop.entryName or pop.key)

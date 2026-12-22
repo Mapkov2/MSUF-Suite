@@ -63,11 +63,28 @@ assert(Keys(plan.entries) == "a101 a102 a103 d589 a104", "an absent owner took p
 local choices = { a101 = { share = "a103 d589" } }
 Build(choices)
 local keys = C.Resolve.Keys("buf")
-local hosts, kinds = C.Resolve.Places(keys, C.views.buf, choices)
+local hosts, kinds, refused, away = C.Resolve.Places(keys, C.views.buf, choices)
+assert(not next(refused) and not next(away), "a buff that can share has a reason against it")
+-- An owner its talent conditions keep off the bar is away: the build and the menu agree.
+local allow = C.Resolve.ConditionsAllow
+C.Resolve.ConditionsAllow = function(ov) return not (ov and ov.requireSpell1) end
+choices = { a101 = { share = "a103", requireSpell1 = 77 } }
+Build(choices)
+assert(Keys(plan.entries) == "a102 a103 d589 a104" and #plan.guests == 0, "an owner that is off kept its follower")
+hosts, kinds, refused, away = C.Resolve.Places(keys, C.views.buf, choices)
+assert(hosts.a103 == "a101" and away.a101 and not away.a103, "the menu does not know that the owner is off")
+C.Resolve.ConditionsAllow = allow
+choices = { a101 = { share = "a103 d589" } }
+Build(choices)
+hosts, kinds, refused, away = C.Resolve.Places(keys, C.views.buf, choices)
 assert(hosts.a103 == "a101" and hosts.a101 == "a101" and not hosts.d589 and not hosts.a102, "options and build disagree")
 assert(kinds.a101 == kinds.a102 and kinds.d589 and kinds.d589 ~= kinds.a101, "buffs and debuffs look alike to the menu")
 assert(table.concat(C.Resolve.PlaceKeys("buf"), " ") == "a101 a102 d589 a104", "the preview draws the follower twice")
--- One container has to pick: no buff on two units, no sound of its own button.
+-- One container has to pick: no buff on two units, no sound of its own button. The menu gets the reason.
+choices = { a101 = { auraUnit = 4 }, a102 = { auraUnit = 5 }, a103 = { sound = "kit:1234" } }
+hosts, kinds, refused = C.Resolve.Places(keys, C.views.buf, choices)
+assert(refused.a101 == "both" and refused.a102 == "group" and refused.a103 == "sound" and not refused.a104 and kinds.a104
+    and not (kinds.a101 or kinds.a102 or kinds.a103), "the menu cannot say why a buff does not fit")
 Build({ a101 = { share = "a102 a103" }, a102 = { auraUnit = 4 } })
 assert(C.entries.a102.unit == "both" and Keys(plan.guests) == "a103", "a buff on player and target took one place of both")
 Build({ a101 = { share = "a102 a103" }, a103 = { sound = "kit:1234" } })

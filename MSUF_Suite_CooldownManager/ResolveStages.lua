@@ -67,13 +67,16 @@ end
 -- shows the one ending first and picks the next by itself, also in combat.
 local KIND, FAMILY = CDM.KIND, CDM.FAMILY
 local at, host = {}, {}
--- Whether one container can pick the entry for a place: one unit (no group
--- buff, no "Player and target"), no own timer row (AuraTimers.lua) and no
--- sound that listens to the entry's own button (Alerts.lua).
-local function OnPlace(entry, view)
-    local ids = entry.auraIDs
-    return entry.family == FAMILY.AURA and entry.src ~= "p" and (entry.unit == "player" or entry.unit == "target")
-        and ids ~= nil and next(ids) ~= nil and not C.AuraTimers.Wants(entry, view) and not C.Alerts.AuraSensor(entry)
+-- Why one container cannot pick the entry for a place, nil when it can: it
+-- watches one unit ("group" buffs and "both" need more), an own "timer" row
+-- (AuraTimers.lua) and a "sound" that listens to the entry's own button
+-- (Alerts.lua) are not its. "none": no buff at all. The menu words them.
+local function Refusal(entry, view)
+    local ids, unit = entry.auraIDs, entry.unit
+    if entry.family ~= FAMILY.AURA or entry.src == "p" or not (ids and next(ids)) then return "none" end
+    if unit ~= "player" and unit ~= "target" then return unit == "both" and unit or "group" end
+    if C.AuraTimers.Wants(entry, view) then return "timer" end
+    if C.Alerts.AuraSensor(entry) then return "sound" end
 end
 -- host[entry]: whose place it takes, itself for a leader. The first leader
 -- of the bar wins, and a buff on another one's place leads none.
@@ -84,10 +87,10 @@ local function Assign(list, view)
     for i = 1, #list do
         local entry = list[i]
         local keys = entry.ov and entry.ov.share
-        if keys and not host[entry] and OnPlace(entry, view) then
+        if keys and not host[entry] and not Refusal(entry, view) then
             for key in keys:gmatch("%S+") do
                 local mate = at[key]
-                if mate and mate ~= entry and not host[mate] and OnPlace(mate, view)
+                if mate and mate ~= entry and not host[mate] and not Refusal(mate, view)
                     and mate.unit == entry.unit and mate.auraHelpful == entry.auraHelpful then
                     host[entry], host[mate] = entry, entry
                 end
@@ -138,9 +141,11 @@ function Resolve.Share(plans)
 end
 -- The same rule on a bar's keys under `choices` for the options and
 -- previews. hosts[key]: the key whose place it takes; kinds[key]: equal for
--- buffs that can share one, nil for one that cannot.
+-- buffs that can share one, nil for one that cannot; refused[key]: why not.
+-- away[key]: not on the bar now (not learned, its talent conditions), so in
+-- play the buffs on its place have their own.
 function Resolve.Places(keys, view, choices)
-    local list, hosts, kinds = {}, {}, {}
+    local list, hosts, kinds, refused, away = {}, {}, {}, {}, {}
     for i = 1, view.kind ~= KIND.COOLDOWN and #keys or 0 do
         local key = keys[i]
         local entry = Resolve.Describe(key)
@@ -150,12 +155,14 @@ function Resolve.Places(keys, view, choices)
             entry.unit = entry.unit and EntryFill.ChosenUnit(entry.ov.auraUnit, entry.auraHelpful) or entry.unit
             C.AuraTimers.Classify(entry)
             list[#list + 1] = entry
-            if OnPlace(entry, view) then kinds[key] = entry.unit .. (entry.auraHelpful and "+" or "-") end
+            refused[key] = Refusal(entry, view)
+            away[key] = entry.known == false or not Resolve.ConditionsAllow(entry.ov) or nil
+            if not refused[key] then kinds[key] = entry.unit .. (entry.auraHelpful and "+" or "-") end
         end
     end
     Assign(list, view)
     for entry, leader in pairs(host) do hosts[entry.key] = leader.key end
-    return hosts, kinds
+    return hosts, kinds, refused, away
 end
 -- hosts of a bar as it is now; nil while no buff of it shares a place.
 function Resolve.Hosts(keys, view, choices)

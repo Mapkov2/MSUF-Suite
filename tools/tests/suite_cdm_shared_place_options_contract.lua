@@ -17,7 +17,7 @@ local Page, P, CDM, S, Fire = world.Page, world.P, world.CDM, world.S, world.Fir
 local config = world.Config()
 
 -- The runtime's rule in short: the first owner in bar order wins.
-local reads, generation = 0, 0
+local reads, generation, refusals, away = 0, 0, {}, {}
 S.CooldownManagerGeneration = function() return generation end
 S.CooldownManagerPlaces = function(slot, choices)
     reads = reads + 1
@@ -25,12 +25,12 @@ S.CooldownManagerPlaces = function(slot, choices)
     for _, entry in ipairs(S.CooldownManagerBarEntries(slot)) do on[entry.key] = entry.family == CDM.FAMILY.AURA end
     for _, entry in ipairs(S.CooldownManagerBarEntries(slot)) do
         local key = entry.key
-        if on[key] then kinds[key] = key == "d589" and "target-" or "player+" end
+        if on[key] and not refusals[key] then kinds[key] = key == "d589" and "target-" or "player+" end
         for mate in (on[key] and not hosts[key] and (choices[key] or {}).share or ""):gmatch("%S+") do
             if on[mate] and not hosts[mate] then hosts[key], hosts[mate] = key, key end
         end
     end
-    return hosts, kinds
+    return hosts, kinds, refusals, away
 end
 local spec = Page.Spec()
 config.listsData = CDM.Codec.EncodeLists({ shared = {}, hidden = {}, specs = { [spec] = { buf = { "b10", "b11", "b20", "a1126", "a77", "a78", "d589" } } } })
@@ -52,11 +52,21 @@ local function Place(row)
     for _, tile in ipairs(row.tiles) do if tile:IsShown() then keys[#keys + 1] = tile.key end end
     return table.concat(keys, " ")
 end
+-- What the + menu offers, and what it only explains: "header: keys" per reason.
 local function Items(row)
     Fire(row.add, "OnClick")
-    local menu, keys = world.Dropdown(), {}
-    for _, item in ipairs(menu.values) do keys[#keys + 1] = item.value end
-    return menu, table.concat(keys, " ")
+    local menu, keys, grey = world.Dropdown(), {}, {}
+    for _, item in ipairs(menu.values) do
+        if item.header then grey[#grey + 1] = item.text .. ":"
+        elseif item.disabled then
+            assert(#grey > 0 and item.tooltip and item.tooltip ~= "", "a grey buff has no reason")
+            grey[#grey + 1] = item.value
+        else
+            assert(#grey == 0, "a buff that fits is below the ones that do not")
+            keys[#keys + 1] = item.value
+        end
+    end
+    return menu, table.concat(keys, " "), table.concat(grey, " ")
 end
 
 -- The row belongs to buffs, first under Quick settings.
@@ -66,13 +76,26 @@ row = Open("b10")
 assert(row and row:IsShown() and Place(row) == "b10" and row.add:IsShown(), "a buff alone on its place")
 assert(row.field.section.label == "Quick settings" and row.field.section.fields[1] == row.field, "the row comes first")
 assert(row.note:GetText() == "Buffs share this spot, with the one that expires first shown while several are active." and row.noteHeight > 0, "the row explains itself")
+assert(not row.gold:IsShown() and not row.look:IsShown(), "a place of one buff explains whose look it has")
+-- A debuff between buffs on you: the row stays, and + says why nobody fits.
 local lone = Open("d589")
-assert(not (lone and lone:IsShown()), "a debuff alone on its bar has nobody to share with")
+assert(lone and lone:IsShown() and lone.add:IsShown(), "the row hides instead of saying why")
+local _, fits, grey = Items(lone)
+assert(fits == "" and grey == "Can't share: buff on you: b10 b11 b20 a1126 a77 a78", grey)
 
 -- + lists the other buffs of the bar that fit; picking adds one Undo step.
 row = Open("b10")
-local menu, offered = Items(row)
+local menu, offered, refused = Items(row)
 assert(offered == "b11 b20 a1126 a77 a78", "the menu offers the bar's other buffs: " .. offered)
+assert(refused == "Can't share: debuff on your target: d589", "the menu hides why a debuff is missing: " .. refused)
+refusals = { b11 = "group", b20 = "both", a77 = "timer", a78 = "sound", a1126 = "none" }
+row = Open("b10")
+menu, offered, refused = Items(row)
+assert(offered == "" and refused == "Can't share: group buff: b11 Can't share: on you and your target: b20 "
+    .. "Can't share: own timer: a77 Can't share: sound needs its own place: a78 Can't share: debuff on your target: d589", refused)
+refusals = {}
+row = Open("b10")
+menu = Items(row)
 local writes = world.Writes()
 menu.onSelect("b11")
 assert(Stored("b10") == "b11" and world.Writes() == writes + 1, "one pick, one Undo step")
@@ -129,9 +152,56 @@ assert(Place(row) == "b11" and Stored("b11") == "a999", "a buff with its own pla
 -- The popover of a follower says whose look the place has.
 config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" } } })
 row = Open("b11")
-assert(row.note:GetText():find("Look and text come from Arcane Intellect.", 1, true), row.note:GetText())
-row = Open("b10")
-assert(not row.note:GetText():find("Look and text", 1, true))
+local owner = "Arcane Intellect"
+assert(row.gold:IsShown() and row.look:IsShown() and row.look.text:GetText() == "Shows on the place of " .. owner
+    .. ". Look, glow and text are set there." and row.note:GetText() == "", tostring(row.look.text:GetText()))
+assert(row.look.edit:IsShown() and row.look.own:IsShown() and row.noteHeight == row.look:GetHeight(), "no way out of another one's place")
+-- Only what still works there: sounds, action-bar glows and talents; nothing under Display.
+local pop, tabs = Page.popover, Page.popover.tabs
+local function On(key) return pop.rows[key] ~= nil and pop.rows[key]:IsShown() end
+assert(On("share") and On("sound") and On("lossSound") and On("actionGlowSpell"), "a setting that works on the place is gone")
+for _, key in ipairs({ "timeText", "auraGlow", "swipe", "stackText", "threshold", "auraUnit", "glowStyle", "glowColor", "stackGlow", "missingGlow" }) do
+    assert(not On(key), key .. " has no effect on another one's place")
+end
+assert(not tabs.display:IsEnabled() and pop.pages.glow:IsShown() and not pop.pages.display:IsShown(), "an empty Display tab opened")
+-- An action-bar glow of its own keeps its style, color and stacks.
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" }, b11 = { actionGlowSpell = 1459 } } })
+Open("b11")
+assert(On("glowStyle") and On("glowColor") and On("stackGlow") and not On("auraGlow") and not On("threshold"),
+    "the action-bar glow lost its look")
+-- So does its countdown there, also when the bar itself shows none; a hidden glow has no look.
+config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" }, b11 = { actionGlowSpell = 1459, timeText = 3,
+    actionAuraDisplay = CDM.ACTION_AURA.FULL, actionAuraGlow = CDM.ACTION_AURA_GLOW.HIDE } } })
+Open("b11")
+assert(On("threshold") and On("tenthsSeconds") and pop.rows.threshold.value:IsEnabled() and tabs.display:IsEnabled()
+    and not On("glowStyle") and not On("stackGlow") and not On("timeText"), "the action-bar countdown lost its settings")
+away.b10 = true
+Open("b11")
+assert(not pop.placeOwner and On("timeText") and pop.rows.threshold.value:IsEnabled() and pop.rows.tenthsSeconds.value:IsEnabled(),
+    "a buff on its own place lost the action-bar countdown's settings")
+away.b10 = nil
+-- An owner that is off (not learned, its talent conditions) gives everyone their own place: the
+-- settings work, and the row says so.
+away.b10 = true
+row = Open("b11")
+assert(On("timeText") and On("swipe") and tabs.display:IsEnabled() and row.look:IsShown()
+    and row.look.text:GetText() == owner .. " is off with your current talents. Until it is back, each buff has its own place and look.",
+    "an owner that is off hid settings that work: " .. tostring(row.look.text:GetText()))
+assert(not Page.PlaceOwner("b11"), "the Spells page still names the owner's glow")
+away.b10 = nil
+-- Edit goes to the owner, Own place again takes the buff off the place.
+row = Open("b11")
+Fire(row.look.edit, "OnClick")
+assert(pop:IsShown() and pop.key == "b10" and not Page.pendingSpellEntry, "Edit did not open the owner: " .. tostring(pop.key))
+row = pop.rows.share
+assert(row.look:IsShown() and row.look.text:GetText() == "All of them use the look, glow and text of " .. owner .. "."
+    and not row.look.edit:IsShown() and not row.look.own:IsShown() and row.note:GetText() ~= "", "the owner does not say that its look counts")
+assert(On("timeText") and On("swipe") and On("glowStyle") and tabs.display:IsEnabled() and pop.pages.display:IsShown(), "the owner lost settings")
+row = Open("b11")
+writes = world.Writes()
+Fire(row.look.own, "OnClick")
+assert(Stored("b10") == nil and Place(row) == "b11" and world.Writes() == writes + 1, "Own place again left the buff there")
+assert(On("timeText") and On("swipe") and tabs.display:IsEnabled() and not row.look:IsShown(), "its settings did not come back")
 -- Followers that are not on this bar now (another specialization's) stay stored, and they count.
 config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11 a999" }, a77 = { share = "a998" } }, specs = {} })
 row = Open("b10")

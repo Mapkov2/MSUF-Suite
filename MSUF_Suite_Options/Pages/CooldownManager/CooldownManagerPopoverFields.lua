@@ -250,7 +250,7 @@ function Page.GateSpellRow(row, fields, barValue, barSetting, item)
     elseif key == "textTop" then
         enabled = Shown(fields, timeField, barValue) and Shown(fields, stacksField, barValue)
     elseif key == "threshold" or key == "tenthsSeconds" then
-        enabled = Shown(fields, timeField, barValue)
+        enabled = Shown(fields, timeField, barValue) or Page.OnActionBars(key, fields)
     elseif key == "readyAlpha" then
         enabled = not Effective(fields, "hideReady", barSetting)
     elseif key == "readyResources" then
@@ -379,6 +379,7 @@ function Page.PreparePopoverFields()
             end
         end
     end
+    -- onPlace: still works for a buff on another one's place (CooldownManagerPlaces.lua).
     local sections = {
         { tab = "quick", label = "Quick settings", keys = "share timeText readyGlow auraGlow" },
         { tab = "display", label = "Appearance",
@@ -393,15 +394,15 @@ function Page.PreparePopoverFields()
         { tab = "display", label = "Custom timer", keys = "timerDuration timerSpell" },
         { tab = "glow", label = "Glow",
           keys = "glowStyle glowColor procGlow coolingGlow activeSeconds missingGlow readyResources fullChargeGlow stackGlow stackGlowOp" },
-        { tab = "glow", label = "Sound",
+        { tab = "glow", label = "Sound", onPlace = true,
           keys = "sound lossSound usedSound chargeSound castSound castUnit castAny procSound overrideSound overrideSoundSpell tts" },
-        { tab = "glow", label = "Action bars",
+        { tab = "glow", label = "Action bars", onPlace = true,
           keys = "actionUsableGlow actionGlowSpell actionGlowUnit actionGlowMode actionGlowRequireSpell "
               .. "glowWithout glowHealth glowAbove glowHero actionAuraDisplay "
               .. "actionAuraGlow" },
-        { tab = "talents", label = "Show only if I know all of these", add = "+ Add requirement",
+        { tab = "talents", label = "Show only if I know all of these", add = "+ Add requirement", onPlace = true,
           keys = "requireSpell1 requireSpell2 requireSpell3" },
-        { tab = "talents", label = "Hide if I know any of these", add = "+ Add exclusion",
+        { tab = "talents", label = "Hide if I know any of these", add = "+ Add exclusion", onPlace = true,
           keys = "excludeSpell1 excludeSpell2 excludeSpell3" },
     }
     Sort(sections)
@@ -479,7 +480,10 @@ function Page.LayoutSpellTabs(pop, width, limit)
     local count = hasGlow and 3 or 2
     local x, y = 12, pop.quickTop + pages.quick.rowsHeight + 5
     local w = (width - 24 - (count - 1) * TAB_GAP) / count
-    local active = not hasGlow and pop.tab == "glow" and "display" or pop.tab
+    -- A buff on another one's place has nothing under Display.
+    local noDisplay = pop.placeOwner and pages.display.rowsHeight == 0
+    local active = not hasGlow and pop.tab == "glow" and "display" or noDisplay and pop.tab == "display" and "glow" or pop.tab
+    pop.tabs.display:SetEnabled(not noDisplay)
     local r, g, b = Page.Accent()
     for _, key in ipairs(TAB_ORDER) do
         local button, selected = pop.tabs[key], key == active
