@@ -100,17 +100,17 @@ end
 -- decides combat, and PLAYER_REGEN_DISABLED fires before lockdown starts.
 local function MacroVisibility(c, bar)
     local rules, n = {}, 0
-    local injured = c[bar.injuredKey] == true
+    local injured, mode = c[bar.injuredKey] == true, c[bar.visibilityKey]
+    local decided = NS.DataTextDecidedConditions[mode]
     for _, condition in ipairs(NS.DataTextLoadConditions) do
         local suffix, macro = condition[1], condition[3]
-        if macro and c[bar.prefix .. "LoadCond" .. suffix] == true
+        if macro and c[bar.prefix .. "LoadCond" .. suffix] == true and not (decided and decided[suffix])
             and not (injured and (suffix == "HideNoTarget" or suffix == "HideOutOfCombat"
                 or suffix == "HideOutOfCombatNoTarget")) then
             n = n + 1
             rules[n] = macro
         end
     end
-    local mode = c[bar.visibilityKey]
     if n == 0 and mode ~= VISIBILITY.OUT_OF_COMBAT and mode ~= VISIBILITY.IN_COMBAT then return nil end
     if mode == VISIBILITY.OUT_OF_COMBAT then
         table.insert(rules, 1, "[combat] hide")

@@ -57,6 +57,24 @@ assert(second.visibilityDriver == "[combat] hide; show"
     and first.visibilityDriver == "[mounted] hide; show", "bar conditions leaked across bars")
 assert(S.Set("dataTexts", "bar2Enabled", false))
 assert(second.visibilityDriver == nil and not second.frame:IsShown(), "disabled bar kept a driver")
+-- A combat Visibility decides the combat boxes (the menu greys them): a box still checked must not hide the bar in
+-- the other state too. Always applies it again.
+do
+    local mode = W.Suite.DataTextVisibility
+    local function Driver(values, expected)
+        assert(S.SetMany("dataTexts", values))
+        local driver = M.bars[2].visibilityDriver
+        assert(driver == expected, "decided conditions reached the driver: " .. tostring(driver))
+    end
+    Driver({ bar2Enabled = true, bar2Visibility = mode.IN_COMBAT, bar2LoadCondHideMounted = true },
+        "[nocombat] hide; [mounted] hide; show")
+    Driver({ bar2Visibility = mode.OUT_OF_COMBAT, bar2LoadCondHideOutOfCombat = true, bar2LoadCondHideOutOfCombatNoTarget = true },
+        "[combat] hide; [mounted] hide; [nocombat,@target,noexists] hide; show")
+    Driver({ bar2Visibility = mode.ALWAYS },
+        "[combat] hide; [mounted] hide; [nocombat] hide; [nocombat,@target,noexists] hide; show")
+    Driver({ bar2Enabled = false, bar2LoadCondHideInCombat = false, bar2LoadCondHideMounted = false,
+        bar2LoadCondHideOutOfCombat = false, bar2LoadCondHideOutOfCombatNoTarget = false }, nil)
+end
 
 assert(S.SetMany("dataTexts", { bar1LoadCondHideNoTarget = true,
     bar1LoadCondHideOutOfCombat = true, bar1LoadCondHideOutOfCombatNoTarget = true,

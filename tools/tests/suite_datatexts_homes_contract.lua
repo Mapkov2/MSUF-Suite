@@ -276,6 +276,14 @@ for i, button in ipairs(view.samples) do
     Click(button)
     assert(view.sampleMode == i and view.sample:GetAlpha() == (i == 3 and 1 or .2))
 end
+-- A checked box that the Visibility decides does not hide the sample either.
+assert(P.S.SetMany(ID, { bar2Visibility = P.Suite.DataTextVisibility.IN_COMBAT, bar2LoadCondHideInCombat = true }))
+for i = 1, 2 do
+    Click(view.samples[i])
+    assert(view.sample:GetAlpha() == (i == 2 and 1 or .2), "a greyed Hide when box dimmed the In combat sample")
+end
+assert(P.S.SetMany(ID, { bar2Visibility = P.Suite.DataTextVisibility.MOUSEOVER, bar2LoadCondHideInCombat = false }))
+Click(view.samples[3])
 SetScope("allBars")
 -- Check the displayed size as the preset grid wraps and reuses its pictures.
 do

@@ -83,6 +83,10 @@ NS.DataTextLoadConditions = {
     { "HideStealthed", "Stealthed", "[stealth] hide" },
     { "ShowWhenInjured", "Show only below 100% health" },
 }
+NS.DataTextDecidedConditions = { -- Greyed conditions are ignored until the visibility mode changes.
+    [NS.DataTextVisibility.OUT_OF_COMBAT] = { HideInCombat = true, HideOutOfCombat = true },
+    [NS.DataTextVisibility.IN_COMBAT] = { HideInCombat = true, HideOutOfCombat = true, HideOutOfCombatNoTarget = true },
+}
 NS.DataTextLooks = {
     { background = "0a1220", border = "41627a", accent = "57c7df", label = "a9ccdf",
       value = "f4f7fb", separator = "41627a", warning = "ff7575" },

@@ -168,14 +168,9 @@ local function HoldsSource(key, sources)
     return type(source) == "string" and (" " .. sources .. " "):find(" " .. source .. " ", 1, true) ~= nil
 end
 
-local VISIBILITY = P.Suite.DataTextVisibility
-local DECIDED = {
-    [VISIBILITY.OUT_OF_COMBAT] = { HideInCombat = true, HideOutOfCombat = true },
-    [VISIBILITY.IN_COMBAT] = { HideInCombat = true, HideOutOfCombat = true, HideOutOfCombatNoTarget = true },
-}
 function Shell.Decided(key)
     local prefix, suffix = key:match("^(bar%d+)LoadCond(%w+)$")
-    local decided = prefix and DECIDED[P.Get(ID, prefix .. "Visibility")]
+    local decided = prefix and P.Suite.DataTextDecidedConditions[P.Get(ID, prefix .. "Visibility")]
     return decided ~= nil and decided[suffix] == true
 end
 P.Gates[ID] = function(_, key)

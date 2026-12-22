@@ -602,9 +602,13 @@ local function Sample(view, choice)
     local prefix = "bar" .. bar
     local visibility = P.Get(ID, prefix .. "Visibility")
     local combat = choice == 2
+    local function Hides(condition)
+        local key = prefix .. "LoadCond" .. condition
+        return P.Get(ID, key) and not P.DataTextsShell.Decided(key)
+    end
     local hidden = visibility == mode.MOUSEOVER and choice ~= 3
-        or combat and (visibility == mode.OUT_OF_COMBAT or P.Get(ID, prefix .. "LoadCondHideInCombat"))
-        or not combat and (visibility == mode.IN_COMBAT or P.Get(ID, prefix .. "LoadCondHideOutOfCombat")
+        or combat and (visibility == mode.OUT_OF_COMBAT or Hides("HideInCombat"))
+        or not combat and (visibility == mode.IN_COMBAT or Hides("HideOutOfCombat")
             and not P.Get(ID, prefix .. "LoadCondShowWhenInjured"))
     view.sampleMode = choice
     view.sample:SetAlpha(hidden and .2 or 1)
