@@ -1,5 +1,6 @@
 local _, NS = ...
 local Number, String, Public = NS.Number, NS.String, NS.Public
+local Forever = NS.Host.Client.isForever
 
 local Statistics = {}
 NS.Statistics = Statistics
@@ -40,14 +41,19 @@ local function ReadRow(job)
     local name = same and not job.reloadNames and prior.label or String(select(2, GetAchievementInfo(id)))
     if not name then return end
     local text = String(quantity)
-    local amount = Number(quantity) or (text and Number(tonumber(text)))
-    local value = amount and amount > 0 and amount or "—"
+    local value = Number(quantity) or (text and Number(tonumber(text)))
+    if not value then
+        -- Retail's own list prints texts such as sums of money and names. WoW Forever's shows numbers only.
+        value = text and text ~= "--" and not Forever and text or "—"
+    elseif value <= 0 then
+        value = "—"
+    end
     if same and prior.label == name and prior.value == value then
         rows[index] = prior
     else
         rows[index] = { label = name, value = value, statistic = id }
         job.changed = true
-        if not same or prior.label ~= name or type(prior.value) ~= type(value) then job.reflow = true end
+        if not same or prior.label ~= name or type(prior.value) == "string" or type(value) == "string" then job.reflow = true end
     end
 end
 
@@ -60,8 +66,8 @@ local function FinishCategory(job)
     if previous and not job.changed and #rows == #previous.rows then
         groups[#groups + 1] = previous
     else
-        -- Numeric values have the same fixed column. New labels, extra
-        -- rows and switches to or from the empty mark need a fresh measure.
+        -- Numeric values have the same fixed column. New labels, extra rows
+        -- and changed texts, the empty mark included, need a fresh measure.
         local reuse = previous and not job.reflow and #rows == #previous.rows
         groups[#groups + 1] = { title = job.title, rows = rows, category = job.category,
             statisticLayouts = reuse and previous.statisticLayouts or setmetatable({}, WEAK) }
