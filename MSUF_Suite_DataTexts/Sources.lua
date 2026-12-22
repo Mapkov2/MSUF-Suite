@@ -275,12 +275,44 @@ FORMAT.audio = function(_, c)
     return S.Text("Volume"), Number(value) and math.floor(value * 100 + .5) .. "%" or NO_VALUE
 end
 
+-- A Hearthstone without item data yet has no name or icon: it is asked for once, and its places paint again then.
+local ITEM_LOADED = "ITEM_DATA_LOAD_RESULT"
+local hearthLoads = {} -- item ID -> true while its data loads, false after the answer
+
+local function HearthLoaded(module, event, id)
+    if not S.Public(id) or not hearthLoads[id] then return end
+    hearthLoads[id] = false
+    local waiting = false
+    for _, loading in pairs(hearthLoads) do waiting = waiting or loading end
+    if not waiting then module.context:RemoveEvent(event) end
+    Sources.Refresh("hearth")
+end
+
+local function StopHearthLoads(module, clearFailed)
+    if not module or not next(hearthLoads) then return end
+    local pending = false
+    for id, loading in pairs(hearthLoads) do
+        if loading then pending = true end
+        if clearFailed or loading then hearthLoads[id] = nil end
+    end
+    if pending then module.context:RemoveEvent(ITEM_LOADED) end
+end
+
+local function LoadHearth(id)
+    if not owner or owner.paused or hearthLoads[id] ~= nil then return end
+    hearthLoads[id] = true
+    owner.context:Event(ITEM_LOADED, HearthLoaded, true)
+    C_Item.RequestLoadItemDataByID(id)
+end
+
 FORMAT.hearth = function(binding)
     local item = binding.hearth
     if not item then return S.Text("Hearthstone"), NO_VALUE end
     local name, _, _, _, _, _, _, _, _, texture = C_Item.GetItemInfo(item.id)
     AddIcon(binding, texture)
-    return S.Text("Hearthstone"), Text(name) or tostring(item.id)
+    name = Text(name)
+    if not name then LoadHearth(item.id) end
+    return S.Text("Hearthstone"), name or NO_VALUE
 end
 
 FORMAT.progress = function()
@@ -518,6 +550,7 @@ function Sources.Rebind(module, resample)
         local binding = Sources.bindings[key]
         if binding then wantedKinds[binding.kind] = true end
     end
+    if not wantedKinds.hearth then StopHearthLoads(module) end
     if module.config.crestMode ~= CREST.SELECTED
         and (wantedKinds.crests and not Sources.seasonCosts or resample and ConfiguredKind("crests")) then
         Sources.ObserveSeasonCosts()
@@ -700,5 +733,6 @@ function Sources.Disable()
     end
     if broker and Sources.brokerRegistered then broker.UnregisterAllCallbacks(Sources) end
     Sources.brokerRegistered = nil
+    StopHearthLoads(owner, true)
     owner = nil
 end

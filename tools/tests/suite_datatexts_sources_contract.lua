@@ -313,6 +313,49 @@ itemQuantity = 1
 X.Changed(M, "BAG_UPDATE_DELAYED")
 assert(rolls == 1 and X.bindings[hearth].hearth ~= toy, "a regained Hearthstone was not offered again")
 math.random = random
+-- A Hearthstone without item data shows the placeholder and asks for the data once. The answer names it and gives its
+-- icon, without choosing again; a failed load does not ask in a loop.
+local uncached, asked, listener = true, 0, nil
+C_Item.GetItemInfo = function(id)
+    if not uncached then return "Stone " .. id, nil, nil, nil, nil, nil, nil, nil, nil, 123 end
+end
+C_Item.RequestLoadItemDataByID = function(id) asked = asked + 1; eq(id, chosen.id, "requested Hearthstone") end
+M.context.Event = function(_, event, callback) listener = callback; eq(event, "ITEM_DATA_LOAD_RESULT") end
+M.context.RemoveEvent = function(_, event) listener = nil; eq(event, "ITEM_DATA_LOAD_RESULT") end
+chosen = X.bindings[hearth].hearth
+eq(select(2, X.Format(hearth)), DASH, "a Hearthstone without item data")
+X.Format(hearth)
+assert(asked == 1 and listener, "a Hearthstone without item data was not asked for once")
+local hearthPaints = #M.updates
+listener(M, "ITEM_DATA_LOAD_RESULT", 1, true)
+assert(#M.updates == hearthPaints and listener, "another item's data repainted the Hearthstone place")
+uncached = false
+listener(M, "ITEM_DATA_LOAD_RESULT", chosen.id, true)
+assert(#M.updates == hearthPaints + 1 and M.updates[#M.updates] == hearth and not listener,
+    "loaded item data did not repaint the Hearthstone place")
+eq(select(2, X.Format(hearth)), "Stone " .. chosen.id, "the name of the loaded Hearthstone")
+assert(X.bindings[hearth].icons[1] == 123 and X.bindings[hearth].hearth == chosen, "the loaded Hearthstone has no icon or changed")
+uncached = true
+eq(select(2, X.Format(hearth)), DASH, "a Hearthstone whose load failed")
+assert(asked == 1 and not listener, "a failed load asked again")
+X.Disable()
+X.Rebind(M)
+X.Format(hearth)
+assert(asked == 2 and listener, "a new start did not ask for the missing item data")
+M.activeSources[hearth] = nil
+X.Rebind(M)
+eq(listener, nil, "removing the last Hearthstone place kept listening for item data")
+M.activeSources[hearth] = true
+X.Rebind(M)
+X.Format(hearth)
+assert(asked == 3 and listener, "a re-added Hearthstone place did not ask again")
+X.Disable()
+eq(listener, nil, "a stopped place kept waiting for item data")
+X.Rebind(M)
+M.paused = true
+X.Format(hearth)
+assert(asked == 3 and not listener, "a paused place asked for item data or registered ITEM_DATA_LOAD_RESULT")
+M.paused = nil
 M.values, M.due = {}, {}
 local recycled = Button()
 local dynamicSources = {}
