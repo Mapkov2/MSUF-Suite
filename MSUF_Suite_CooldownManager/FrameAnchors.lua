@@ -95,6 +95,17 @@ function Frames.GridSize(bar, width, height, unit)
     return follow
 end
 
+-- Whether `bar` still hangs from the bar of `slot` on screen. A new layout can
+-- turn two bars around, and the client refuses an anchor to a frame that
+-- depends on the anchored one.
+function Frames.HangsFrom(bar, slot)
+    while bar do
+        if bar.key == slot then return true end
+        bar = C.bars[bar.parent]
+    end
+    return false
+end
+
 -- A solved corner or half-pixel center must not have its offset rounded again.
 local function MatchAnchorRounding(bar, exact)
     if not bar.frame.GetRoundLayoutToNearestPixel then return end
