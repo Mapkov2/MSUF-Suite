@@ -206,13 +206,32 @@ for _, card in ipairs((Gallery("addBar"))) do
 end
 P.DataTextPage.CloseGallery()
 P.Suite.DataTextNextBarID = nextBar
--- A preset adds a bar and opens it; its preview shows the compass sample.
+-- A preset adds a bar and opens it; its preview shows the compass sample. The new bar starts in the
+-- shared style its card shows; a preset with a style of its own (Modern) keeps that one.
+assert(P.S.SetMany(ID, { look = 1, fontSize = 18, gap = 9, backgroundOpacity = 40 }))
 Click(Shell().topActions.addBar)
 local gallery = Gallery("addBar")
+local function Style(card)
+    local own = "bar" .. card.bar
+    return card.config[own .. "Look"], card.config[own .. "FontSize"], card.config[own .. "Gap"], card.config[own .. "BackgroundOpacity"]
+end
+for _, card in ipairs(gallery) do
+    local look, size, gap, opacity = Style(card)
+    if card.preset.id == "modern" or card.preset.id == "microMenu" then
+        assert(look == 5 and size == 12 and gap == 0 and opacity == 92, card.preset.id .. " lost its own style")
+    elseif card.preset.id ~= "antique" then
+        assert(look == 1 and size == 18 and gap == 9 and opacity == 40, card.preset.id .. " ignores the shared style")
+    end
+end
 local previousShell = Shell()
 Click(gallery[1].button)
 local created = P.Suite.DataTextBarIDs(config)[3]
 assert(created and Scope() == "bar" .. created and Shell(), "adding a preset did not open the new bar editor")
+do
+    local own = "bar" .. created
+    assert(config[own .. "Look"] == 1 and config[own .. "FontSize"] == 18 and config[own .. "Gap"] == 9
+        and config[own .. "BackgroundOpacity"] == 40, "the new bar did not take the shared style")
+end
 -- The host can deliver already queued native size events after detaching the old page wrapper.
 -- Only the new shell lays out its inspector and builds fields for the newly created bar.
 do

@@ -8,8 +8,7 @@ local CARD_PAD, CARD_GAP, PREVIEW_HEIGHT = 12, 18, 94
 
 local function Values(preset, bar, look, target)
     local config = P.S.Config(ID)
-    local values = target and P.Suite.DataTextPresetValues(preset, bar, config)
-        or P.Suite.DataTextBarCreationValues(config, bar, preset)
+    local values = P.Suite.DataTextPresetValues(preset, bar, config)
     if preset ~= "antique" then
         values["bar" .. bar .. "StyleOverride"] = true
         for _, key in ipairs(P.Suite.DataTextStyleKeys) do
@@ -21,7 +20,11 @@ local function Values(preset, bar, look, target)
         if values[lookKey] == 4 then values[lookKey] = P.Suite.Client.isForever and 3 or 2 end
         values["bar" .. bar .. "CustomColors"] = false
     end
-    return values
+    if target then return values end
+    -- A new bar takes the defaults only where neither the preset nor the shared style decides.
+    local created = P.Suite.DataTextBarCreationValues(config, bar)
+    for key, value in pairs(values) do created[key] = value end
+    return created
 end
 
 function Presets.Apply(id, target, look)
