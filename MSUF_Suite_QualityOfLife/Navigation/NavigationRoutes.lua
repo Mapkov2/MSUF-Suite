@@ -64,9 +64,25 @@ function Navigation.NextStep()
     return true
 end
 
+-- Where a plan leads. A running plan keeps its goal, its own pin is only the
+-- next stop. Another pin is the player's newer choice only while it is followed:
+-- pins also stay on the map after an arrival or Stop navigation.
+local function Destination()
+    local pin, travel = C_Map.GetUserWaypoint(), Navigation.travel
+    if not Suite.Public(pin) then return nil end
+    if not pin or Navigation.IsSelectedPoint(pin) then return travel and travel.goal or Navigation.selected end
+    local kind = C_SuperTrack.GetHighestPrioritySuperTrackingType()
+    if not Suite.Public(kind) or kind ~= Enum.SuperTrackingType.UserWaypoint then return nil end
+    local map, position = pin.uiMapID, pin.position
+    if not Suite.Finite(map) or not Suite.Public(position) or not position then return nil end
+    local x, y = position.x, position.y
+    if Suite.Finite(x) and Suite.Finite(y) then return { map = map, x = x, y = y, name = Suite.Text("Map waypoint") } end
+end
+
 function Navigation.PlanRoute()
-    local owner, target = Navigation.owner, Navigation.selected
-    if not owner or not target or owner.config.pathfinding == 1 then return false end
+    local owner = Navigation.owner
+    local target = owner and owner.config.pathfinding ~= 1 and Destination()
+    if not target then return false end
     local steps = {}
     local planner = owner.config.pathfinding == 2 and Farstrider or Mapzeroth
     local ok, planned = Suite.Dispatch(NS.Finish, planner, target, steps)
@@ -75,7 +91,7 @@ function Navigation.PlanRoute()
         return false
     end
     if not Navigation.Select(steps[1], "route") then return false end
-    Navigation.travel = { steps = steps, index = 1 }
+    Navigation.travel = { steps = steps, index = 1, goal = target }
     return true
 end
 

@@ -537,6 +537,120 @@ navigation.ObservePin(module)
 world.noPin, world.kind = false, nil
 navigation.ObservePin(module)
 assert(world.kind == 2, "re-adding the same cleared map pin did not start tracking")
+-- "Plan current route" leads to the place the player chose, also when it is pressed again on the way, and to his own
+-- newer pin on the world map before that. Both providers lead over the flight master at 10, 10.
+do
+    local projection, place, travel, asked = C_Navigation, C_Map.SetUserWaypoint, FarstriderLib_API, nil
+    C_Map.SetUserWaypoint = function(point)
+        world.noPin = false
+        return place(point)
+    end
+    local function At() return world.noPin and "no pin" or ("%.2f %.2f"):format(world.x, world.y) end
+    local function Ask(x, y, name)
+        asked = ("%.2f %.2f %s"):format(x, y, name or "")
+        return not world.refused
+    end
+    local providers = { [2] = function()
+        FarstriderLib_API = { FindTrailTo = function(map, x, y)
+            if not Ask(x, y) then return nil end
+            local function Node(nx, ny) return { getLocation = function() return { mapId = map, isUI = true, pos = { x = nx, y = ny } } end } end
+            return 1, { Node(.55, .55), Node(.1, .1), Node(x, y) }
+        end }
+        return ""
+    end, [3] = function()
+        MapzerothAddon = { Journey = { PlanFromHere = function(_, entry)
+            local place = entry.dest
+            if not Ask(place.x, place.y, entry.name) then return nil end
+            return { steps = { { text = "Fly", path = { { mapID = place.mapID, x = .1, y = .1 } } },
+                { text = "Walk", path = { { mapID = place.mapID, x = place.x, y = place.y } } } } }
+        end } }
+        return "Far place"
+    end }
+    -- As the world map places a pin: unfollowed, until "Follow a newly placed map pin" sees it.
+    local function PlacePin(x, y)
+        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(84, x, y))
+        C_SuperTrack.SetSuperTrackedUserWaypoint(false)
+        events.USER_WAYPOINT_UPDATED(module, "USER_WAYPOINT_UPDATED")
+    end
+    local function Plan(goal, when)
+        asked = nil
+        assert(navigation.PlanRoute() and asked == goal and At() == "0.10 0.10",
+            ("a route planned %s asked for %s and led to %s"):format(when, tostring(asked), At()))
+        assert(navigation.NextStep() and At() == goal:sub(1, 9) and not navigation.NextStep() and not navigation.travel,
+            ("a route planned %s ended at %s"):format(when, At()))
+    end
+    local function PlanNothing(pin, when)
+        asked = nil
+        assert(not navigation.PlanRoute() and not asked and At() == pin and not navigation.travel,
+            ("a plan %s asked for %s and led to %s"):format(when, tostring(asked), At()))
+    end
+    for _, client in ipairs({ projection, { GetNextWaypointForMap = function() end } }) do
+        C_Navigation = client
+        for provider, Arm in pairs(providers) do
+            config.pathfinding = provider
+            local name = Arm()
+            local chosen = "0.50 0.50 " .. name
+            local function Choose()
+                assert(navigation.Select({ map = 84, x = .5, y = .5, name = "Far place" }, "manual"))
+                events.USER_WAYPOINT_UPDATED(module, "USER_WAYPOINT_UPDATED")
+            end
+            Choose()
+            Plan(chosen, "once")
+            Choose()
+            assert(navigation.PlanRoute() and navigation.PlanRoute())
+            Plan(chosen, "again on the way")
+            Choose()
+            assert(navigation.PlanRoute())
+            world.noPin = true
+            events.USER_WAYPOINT_UPDATED(module, "USER_WAYPOINT_UPDATED")
+            Plan(chosen, "again without its pin on the map")
+            -- A refused second plan leaves the first one as it is.
+            Choose()
+            assert(navigation.PlanRoute())
+            world.refused = true
+            assert(not navigation.PlanRoute() and At() == "0.10 0.10", "a refused plan moved the pin")
+            world.refused = nil
+            assert(navigation.NextStep() and At() == "0.50 0.50", "a refused plan ended the running route")
+            local own = "0.80 0.80 " .. (name ~= "" and "Map waypoint" or "")
+            Choose()
+            PlacePin(.8, .8)
+            Plan(own, "after the player's newer pin")
+            Choose()
+            assert(navigation.PlanRoute())
+            PlacePin(.8, .8)
+            Plan(own, "after the player left the running route for his own pin")
+            navigation.Clear()
+            PlacePin(.7, .7)
+            Plan(own:gsub("0.80", "0.70"), "to the player's own pin alone")
+            -- A pin that only remains on the map is no destination: the last stop after Stop navigation, a reached one of
+            -- the player's, or one he chose not to follow.
+            Choose()
+            assert(navigation.PlanRoute())
+            navigation.Clear()
+            PlanNothing("0.10 0.10", "after Stop navigation")
+            PlacePin(.8, .8)
+            C_SuperTrack.ClearAllSuperTracked()
+            PlanNothing("0.80 0.80", "to a pin the player reached")
+            Choose()
+            config.autoTrackPins = false
+            PlacePin(.8, .8)
+            PlanNothing("0.80 0.80", "to a pin nobody follows")
+            config.autoTrackPins = true
+            -- A pin the client keeps to itself could be the newer one: nothing is planned over it.
+            Choose()
+            PlacePin(.8, .8)
+            local read = C_Map.GetUserWaypoint
+            for _, hidden in ipairs({ secret, { uiMapID = secret }, { uiMapID = 84, position = secret },
+                { uiMapID = 84, position = { x = secret, y = .8 } } }) do
+                asked, C_Map.GetUserWaypoint = nil, function() return hidden end
+                assert(not navigation.PlanRoute() and not asked and At() == "0.80 0.80", "a plan replaced a pin it could not read")
+            end
+            C_Map.GetUserWaypoint = read
+            navigation.Clear()
+        end
+    end
+    C_Navigation, C_Map.SetUserWaypoint, FarstriderLib_API, MapzerothAddon, config.pathfinding = projection, place, travel, nil, 2
+end
 -- Turn-in route from the XP bar: nearest ready quest first, a map pin where the
 -- quest's position is readable, the focused quest otherwise; the next stop
 -- follows a hand-in, and any other destination ends the route.
@@ -588,6 +702,8 @@ do
     navigation.Clear()
     assert(not navigation.quests, "stopping navigation kept the route armed")
     assert(navigation.RouteQuests({ 11 }, 1))
+    assert(not navigation.PlanRoute() and navigation.quests and focused == 11 and world.kind == Enum.SuperTrackingType.Quest
+        and world.x == .25, "a plan to the pin of an earlier stop ended the turn-in route")
     navigation.FocusQuest(100)
     assert(not navigation.quests, "another focused quest kept the route armed")
     ready[11] = nil
