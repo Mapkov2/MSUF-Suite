@@ -269,6 +269,32 @@ Case("U22", function()
     assert(not Copy({ "e13" }).c1 and Page.note == "All entries are already there.", "U22: an entry on a shared bar was copied again")
 end)
 
+-- The spell tiles follow the sharing switch; the stored lists stay as they are.
+Case("U23", function()
+    local w, P, Page, config, CDM = World()
+    local own, reads = P.S.CooldownManagerBarEntries, 0
+    P.S.CooldownManagerBarEntries = function(slot)
+        reads = reads + 1
+        if slot ~= "c1" then return own(slot) end
+        return config.c1_shareContents and {} or { { key = "e13", name = "Trinket", texture = 3001, known = true, family = 1 } }
+    end
+    config.c1_on = true
+    config.listsData = assert(CDM.Codec.EncodeLists({ specs = { [62] = { c1 = { "e13" } } } }))
+    Page.Select("c1")
+    local grid = w.ui.grid
+    assert(grid:Tile("e13"), "U23: the fixture's trinket has no tile")
+    config.c1_shareContents = true; P.Refresh()
+    assert(grid.count == 0 and not grid:Tile("e13"), "U23: the old list stayed clickable after sharing was switched on")
+    config.c1_shareContents = false; P.Refresh()
+    assert(grid:Tile("e13"), "U23: the own list did not come back")
+    reads = 0
+    config.raidEssentials = false; P.Refresh()
+    assert(reads > 0, "U23: the tiles kept the cooldown profile's list after the option was switched off")
+    reads = 0
+    config.c1_size = 44; P.Refresh()
+    assert(reads == 0, "U23: a size change asked for the bar's entries again")
+end)
+
 Case("F02", function()
     local w, _, Page, config, CDM = World()
     local initial = assert(CDM.Codec.EncodePositions({ spec = 62, specs = {

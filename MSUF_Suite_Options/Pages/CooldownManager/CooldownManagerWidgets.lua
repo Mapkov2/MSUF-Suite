@@ -504,16 +504,18 @@ function Grid:NextKey(key)
 end
 
 -- What the tiles depend on: bar, spec, lists, per-spell choices, Blizzard's
--- catalog, which bars are on and their types, the bar's cap and ready rule,
+-- catalog, cooldown profiles, the bars on with type and sharing, the bar's cap and ready rule,
 -- and where its excess cooldowns go (its overflow and that bar's own). A
 -- settings write that changes none of these (a slider tick of the look or
 -- layout) asks the runtime for nothing and moves no tile.
 local function BarsSignature()
-    local sig = 0
+    local sig = P.Get(ID, "raidEssentials") == false and 1 or 0
     for i = 1, #SLOTS do
         local info = SLOTS[i]
         sig = sig * 2 + (Page.IsOn(info.key) and 1 or 0)
-        if info.custom then sig = sig * 4 + (tonumber(P.Get(ID, KEYS[info.key].kind)) or 1) end
+        if info.custom then
+            sig = sig * 8 + (tonumber(P.Get(ID, KEYS[info.key].kind)) or 1) * 2 + (Page.SharedList(info.key) and 1 or 0)
+        end
     end
     return sig
 end
