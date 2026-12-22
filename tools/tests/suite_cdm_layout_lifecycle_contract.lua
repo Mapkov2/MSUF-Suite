@@ -77,6 +77,33 @@ local legacyX, legacyY = config.c1_x, config.c1_y
 Spec(2)
 assert(config.c1_x == legacyX and config.c1_y == legacyY,
     "F02: a new bar jumped to an old bar's geometry after a specialization switch")
+-- Bars the other specialization attached to a deleted bar take its place there;
+-- a new bar in the slot must not get them.
+local FREE = Suite.CDM.ANCHOR.FREE
+local linked = FREE + Suite.CDM.SLOT_INDEX.c1
+assert(S.SetMany(ID, { c1_on = true, c1_name = "Parent", c1_anchor = FREE, c1_x = 210, c1_y = -90,
+    c2_on = true, c2_name = "Child", c2_anchor = linked, c2_x = 23, c2_y = -14, c2_size = 41,
+    c3_on = true, c3_name = "Second", c3_anchor = linked, c3_x = 0, c3_y = 0 }))
+Settle()
+Spec(1)
+assert(S.SetMany(ID, { c2_anchor = FREE, c2_x = 500, c2_size = 30, c3_anchor = FREE }))
+Settle()
+local attached = config.positionsData
+assert(Page.DeleteBar("c1"))
+Settle()
+Page.RunUndo()
+Settle()
+assert(config.positionsData == attached and Codec.DecodePositions(attached).specs[63].c2.anchor == linked,
+    "F02: Undo did not restore the other specialization's attachment")
+assert(Page.DeleteBar("c1"))
+Settle()
+assert(Page.AddBar(1) and Page.selected == "c1")
+Settle()
+Spec(2)
+assert(config.c2_anchor == FREE and config.c3_anchor == FREE,
+    "F02: another specialization's bars follow the new bar in a deleted bar's slot")
+assert(config.c2_x == 210 and config.c2_y == -90 and config.c3_x == 210 and config.c3_y == -138 and config.c2_size == 41,
+    "F02: a released bar did not take the deleted bar's place")
 module.active = false
 module:Disable()
 module.context:Release()

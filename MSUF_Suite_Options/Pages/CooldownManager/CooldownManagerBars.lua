@@ -223,12 +223,30 @@ local function FreeSpot(slot, x, y)
     end
     return x, y
 end
+-- Bars a saved layout attaches to the slot take its place there, as they do
+-- while the bar is off, each further one a step lower.
+local PLACE = { "anchor", "anchorFrame", "side", "gap", "x", "y" }
+local function ReleasePlaces(slots, slot)
+    local gone, count = slots[slot] or {}, 0
+    for i = 1, #SLOTS do
+        local other = SLOTS[i].key
+        local place = slots[other]
+        if other ~= slot and place and place.anchor == FREE + CDM.SLOT_INDEX[slot] then
+            for _, suffix in ipairs(PLACE) do place[suffix] = gone[suffix] end
+            if place.anchor == FREE + i then place.anchor = FREE end
+            if place.y then place.y = place.y - 48 * count end
+            count = count + 1
+        end
+    end
+    return count > 0
+end
 -- The slot's saved layout of every specialization. An older build left them
 -- behind when it deleted a bar, so even an unnamed slot may still hold some.
 local function DropPositions(slot, values)
     local positions = CDM.Codec.DecodePositions(P.Get(ID, "positionsData"))
     local changed = false
     for spec, slots in pairs(positions.specs) do
+        if ReleasePlaces(slots, slot) then changed = true end
         if slots[slot] then
             slots[slot], changed = nil, true
             if next(slots) == nil then positions.specs[spec] = nil end
