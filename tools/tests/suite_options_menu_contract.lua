@@ -2314,6 +2314,9 @@ do
         defaultShape, defaultSkin = nil, nil
     end
     sets = 0
+    assert(essential.asks("ROUND1") and not essential.asks("CUSTOM") and not byKey.suite_cdm_def.asks("ROUND1")
+        and not byKey.suite_actionbars.asks("ROUND1") and not confirmSkin and sets == 0,
+        "a row must say that a pick needs its border question without asking it")
     assert(not essential.write("ROUND1") and confirmSkin and sets == 0 and cdm.ess_iconSkin == "DEFAULT"
         and not essential.setShape("CIRCLE"), "a skin must wait for the border confirmation, including its shape")
     confirmSkin = nil -- Cancel.

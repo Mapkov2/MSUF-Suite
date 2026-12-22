@@ -523,6 +523,7 @@ local function SkinArea(key, group, label, order, id, skinKeys, shapeKeys, ids, 
             end
             return P.Get(id, skinKeys[1])
         end,
+        asks = function(value) return NeedsSkinBorder(id, borderKeys, value) end,
         write = function(value)
             if NeedsSkinBorder(id, borderKeys, value) then
                 -- The host also tries to match the shape during this gesture.
