@@ -164,7 +164,36 @@ local function TestVantus()
     assert(not commands["/msufvantus"])
 end
 
+local function TestCopy()
+    local data, chosen, binding, button = { type = 1, id = 345, lines = { { leftText = "Flask" } } }
+    Enum.TooltipDataType = { Item = 1, Unit = 2, Spell = 3 }
+    S.TooltipLines = { Add = function() end, Open = function() return {}, data end }
+    GetBindingAction = function() return "" end
+    S.CreateFrame = function(_, name)
+        button = { RegisterForClicks = function() end, GetName = function() return name end,
+            SetScript = function(_, _, fn) button.click = fn end }
+        return button
+    end
+    SetOverrideBindingClick = function(_, _, key) binding = key end
+    ClearOverrideBindings = function() binding = nil end
+    local function row() return { label = { SetText = function() end }, Show = function() end, SetShown = function() end } end
+    S.QoLCopyDialog = function() return { rows = { row(), row() } } end
+    S.QoLShowCopy = function(_, v) chosen = v end
+    S.QoLClearCopy = function() end
+    loadModule("TooltipSpellCopy", "Tooltips")
+    local m = start("tooltipSpellCopy", { copyKey = 2 })
+    assert(binding == "CTRL-SHIFT-C")
+    button.click()
+    assert(chosen == "345" and m.chooser.rows[2].message == "Flask")
+    chosen, data.id, data.lines = nil, secret, secret
+    button.click()
+    assert(not chosen)
+    m:Disable()
+    assert(not binding and not commands["/msufcopy"])
+end
 TestHistory()
 TestBonus()
 TestPrey()
 TestVantus()
+TestCopy()
+print("Retail history, bonus rolls, hunts, Vantus and tooltip copy passed")

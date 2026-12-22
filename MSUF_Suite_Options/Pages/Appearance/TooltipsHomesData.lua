@@ -24,7 +24,7 @@ local LINES = "tooltipDetails:titles tooltipDetails:hideRealm tooltipDetails:hid
     .. "tooltipMPlusScore:enabled auctionPriceTooltip:enabled gatheringTooltips:enabled tooltipDetails:*ContentOrder"
 local LINE_OPTIONS = "tooltipDetails:inspectHovered tooltipDetails:selfTarget tooltipClassColors:enabled "
     .. "tooltipIDs:showQuestCurrency tooltipIDs:showSpellIcon tooltipIDs:showTempEnchant tooltipIDs:showAccountCurrency "
-    .. "tooltipSpellCopy:enabled itemCounts:byLocation gatheringTooltips:skillColors gatheringTooltips:worldTooltips "
+    .. "tooltipSpellCopy:enabled tooltipSpellCopy:copyKey itemCounts:byLocation gatheringTooltips:skillColors gatheringTooltips:worldTooltips "
     .. "gatheringTooltips:minimapTooltips"
 
 P.TooltipsHomesData = {

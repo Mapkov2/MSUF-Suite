@@ -263,7 +263,12 @@ Tooltips.Module("tooltipSpellCopy", {
     title = "Copy spell ID",
     description = "Select the last public spell tooltip ID for copying with /msufcopyspell.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
-}).rules.enabled.label = "Copy spell ID"
+}).rules.enabled.label = NS.Client.isForever and "Copy spell ID" or "Copy Anything"
+
+B.Section("tooltipSpellCopy", "copy_spell_id", "Copy Anything", {
+    B.Choice("copyKey", "Copy Anything shortcut", 1, { "Off", "Ctrl-Shift-C", "Alt-Shift-C", "Ctrl-Alt-C" }),
+})
+if NS.Client.isForever then NS.SuiteCatalog.tooltipSpellCopy.rules.copyKey.hidden = true end
 
 Tooltips.Module("tooltipMPlusScore", {
     title = "Mythic+ score in tooltips",

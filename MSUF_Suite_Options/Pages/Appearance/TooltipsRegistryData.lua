@@ -146,6 +146,7 @@ Data[#Data + 1] = function(B)
             { "tooltipIDs:showTempEnchant", I, IDS, basics = true },
             { "tooltipIDs:showAccountCurrency", I, IDS },
             { "tooltipSpellCopy:enabled", S, "suite_qualityOfLife_tooltipSpellCopy_copy_spell_id" },
+            { "tooltipSpellCopy:copyKey", S, "suite_qualityOfLife_tooltipSpellCopy_copy_spell_id", client = "retail" },
             { "itemCounts:byLocation", I, "suite_qualityOfLife_itemCounts_item_counts", basics = true },
             { "gatheringTooltips:skillColors", Q, "suite_qualityOfLife_gatheringTooltips_gathering_tooltips", basics = true,
                 client = "forever" },
