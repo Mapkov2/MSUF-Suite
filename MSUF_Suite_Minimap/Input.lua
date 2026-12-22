@@ -446,6 +446,7 @@ local function NeedsHover(c)
         or (MM.CollectsButtons() and c.drawerMouseover)
         or MM.TextsNeedHover(c)
         or (c.showLanding == NS.MinimapLanding.MOUSEOVER and S.MinimapElementAvailable("Landing"))
+        or (c.dungeonButton and c.dungeonShow == NS.MinimapGroupFinderShow.MOUSEOVER)
 end
 -- In mouseover visibility the host is hidden, so the catcher cannot be its child.
 local function ApplyCatcher()

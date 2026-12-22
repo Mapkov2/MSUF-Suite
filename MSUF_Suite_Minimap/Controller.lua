@@ -21,7 +21,7 @@ local CATEGORIES = {
         extra = { "size" } },
     { name = "input", sections = { "behavior" }, extra = { "visibility", "hoverResize", "showLanding", "collectButtons",
         "drawerMouseover", "infoCoordinates", "infoCoordinatesMode", "showTracking", "trackingMouseover",
-        "infoDifficulty", "infoDifficultyReveal" } },
+        "infoDifficulty", "infoDifficultyReveal", "dungeonButton", "dungeonShow" } },
     { name = "elements", sections = { "elements", "landing", "dungeon" }, extra = { "infoDifficulty", "borderSize", "stylePreset",
         "infoCalendarDay", "collectButtons" } },
     { name = "drawer", sections = { "addons" }, extra = { "elementRow", "elementSize", "elementSpacing",
