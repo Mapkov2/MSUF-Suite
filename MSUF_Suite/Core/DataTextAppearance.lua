@@ -149,8 +149,9 @@ function NS.DataTextDynamicHex(key, value, severity)
         if fps < 60 or ms > 50 then return "ffd447" end
         return "4cd964"
     elseif key == "sessionGold" or key == "todayGold" then
+        if severity == "bad" then return "ff5252" end
         if value:sub(1, 1) == "+" then return "4cd964" end
-        if value:sub(1, 1) == "-" then return "ff5252" end
+        if value:sub(1, 1) == "-" or value:sub(1, 3) == "\226\136\146" then return "ff5252" end
     elseif key == "bags" then
         local free, total = value:match("^(%d+)/(%d+)")
         free, total = tonumber(free), tonumber(total)

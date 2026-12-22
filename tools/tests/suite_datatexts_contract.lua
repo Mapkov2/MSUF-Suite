@@ -1168,6 +1168,24 @@ if flavor == "Mainline" then
     assert(controller.Set("dataTexts", "enabled", false))
 end
 
+-- Dynamic color mode for Session gold and Gold today paints losses in dynamic
+-- red (ff5252), not the bar's warningColor, while preserving non-dynamic mode.
+do
+    local NS = W.Suite
+    local dynStyle = { showLabels = false, valueColor = "f5f5f5", warningColor = "ed8d80", dynamicColor = true }
+    local plainStyle = { showLabels = false, valueColor = "f5f5f5", warningColor = "ed8d80" }
+    for _, key in ipairs({ "sessionGold", "todayGold" }) do
+        local _, lossDyn = NS.FormatDataText(nil, "\226\136\1461G", "bad", dynStyle, key)
+        local _, lossPlain = NS.FormatDataText(nil, "\226\136\1461G", "bad", plainStyle, key)
+        local _, gainDyn = NS.FormatDataText(nil, "+1G", nil, dynStyle, key)
+        local _, zeroDyn = NS.FormatDataText(nil, "0K", nil, dynStyle, key)
+        assert(lossDyn == "|cffff5252\226\136\1461G|r", key .. " dynamic loss fell back to warningColor: " .. lossDyn)
+        assert(lossPlain == "|cffed8d80\226\136\1461G|r", key .. " non-dynamic loss lost warningColor: " .. lossPlain)
+        assert(gainDyn == "|cff4cd964+1G|r", key .. " dynamic gain color wrong: " .. gainDyn)
+        assert(zeroDyn == "|cfff5f5f50K|r", key .. " dynamic zero color wrong: " .. zeroDyn)
+    end
+end
+
 -- Retail and WoW Forever always have the APIs DataTexts calls. The one
 -- client-specific hook target (Forever's MainActionBar_InitializeMKB) is a
 -- plain existence check, not a type guard.
