@@ -168,7 +168,7 @@ local function Value(key)
     return P.Get(ID, key)
 end
 
-Textures.OutlineValue = Value
+Textures.OutlineValue, Textures.Value = Value, Value
 
 -- The first custom look of a plate type starts from MSUF's shared values; barsOverrideSaved keeps that one copy.
 -- The settings that are not split keep what a custom type already uses.
@@ -196,6 +196,13 @@ local function OverrideValues(scope, enabled, changes)
         Snapshot(values, scope)
     end
     for key, value in pairs(changes or {}) do values[key] = value end
+    return values
+end
+
+function Textures.BarEdits(key, values)
+    local entry = inherited[key]
+    local scope = entry and ScopeOf(entry)
+    if scope and not Custom(scope) and Shared() then return OverrideValues(scope, true, values) end
     return values
 end
 

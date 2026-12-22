@@ -119,28 +119,34 @@ local function Meta(widget, mod, key, sectionId, label, kind)
     end
 end
 
-function Editors.numberOff(env, row, spec)
+function Editors.numberOff(env, row, spec, read, edits)
     local mod = env.ui.mod
     local switch, valueKey = spec.keys[1], spec.keys[2]
     local rule = mod.rows.Rule(valueKey)
     if not rule then return 0 end
     local proxy, record = Ungated(mod, rule, switch), spec.record
+    local function Get(key)
+        if read then return read(key) end
+        return P.Get(mod.id, key)
+    end
     local off = record.off or 0
     local label = Tr(record.label or rule.label)
     local offLabel = Tr(record.offLabel or "Off")
     local function Enabled(explain) return P.RuleEnabled(mod.id, proxy, mod.adapter.KeyFn, explain) end
     local y = mod.rows.NumberField(env, row, { label = label, min = math.min(off, rule.min or off),
         max = math.max(off, rule.max or off), step = rule.step or 1, off = off, offLabel = offLabel,
-        isOff = function() return not P.Get(mod.id, switch) end,
+        isOff = function() return not Get(switch) end,
         enabled = function() return Enabled() == true end,
-        get = function() return P.Get(mod.id, switch) and P.Get(mod.id, valueKey) or off end,
+        get = function() return Get(switch) and Get(valueKey) or off end,
         set = function(value)
             if value == off then
-                if P.Get(mod.id, switch) then P.Set(mod.id, switch, false) end
-                return
+                if not Get(switch) then return end
+                if edits then return P.SetMany(mod.id, edits(switch, { [switch] = false })) end
+                return P.Set(mod.id, switch, false)
             end
             local clamped = math.max(rule.min or value, math.min(rule.max or value, value))
-            P.SetMany(mod.id, { [switch] = true, [valueKey] = clamped })
+            local values = { [switch] = true, [valueKey] = clamped }
+            return P.SetMany(mod.id, edits and edits(switch, values) or values)
         end })
     Meta(row.box, mod, valueKey, env.sectionId, label, "textinput")
     P.EditorChips.BindNumberReason(row, mod, proxy, mod.adapter.KeyFn)

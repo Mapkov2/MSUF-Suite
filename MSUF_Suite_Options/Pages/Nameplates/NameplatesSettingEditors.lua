@@ -9,8 +9,11 @@ local _, P = ...
 local M, Tr, HM = P.M, P.Tr, P.HM
 local Rows = P.NameplatesSettingRows
 local PAGE, ID = Rows.PAGE, Rows.ID
-local Editors = { choice = P.MergedRows.Editors.choice, numberOff = P.MergedRows.Editors.numberOff,
-    sliderOff = P.MergedRows.Editors.sliderOff }
+local Editors = { choice = P.MergedRows.Editors.choice, sliderOff = P.MergedRows.Editors.sliderOff }
+function Editors.numberOff(env, row, spec)
+    local bars = P.NameplateBarTextures
+    return P.MergedRows.Editors.numberOff(env, row, spec, bars.Value, bars.BarEdits)
+end
 Rows.EDITORS = Editors
 
 -- One checkbox row with a swatch. Opening the picker binds its cancel/undo state to the current profile.

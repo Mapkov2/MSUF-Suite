@@ -263,6 +263,30 @@ end
 local shared, sharedBars = Bridge.SharedNameplateBars, { nativeHealthFillTexture = "Shared Fill" }
 Bridge.SharedNameplateBars = function() return sharedBars end
 assert(P.SetMany(ID, { enemyBarsOverride = false, neutralBarsOverride = false, friendlyBarsOverride = false, friendlyNpcBarsOverride = false, enemyBarsOverrideSaved = false, neutralBarsOverrideSaved = false, friendlyBarsOverrideSaved = false, friendlyNpcBarsOverrideSaved = false }))
+do
+    local rows, mod = P.NameplatesSettingRows, P.EditorRegistry.Module(ID)
+    local field, original, bind, meta = mod.rows.NumberField, mod.rows.NumberField, P.EditorChips.BindNumberReason, M.RegisterControlMetadata
+    mod.rows.NumberField = function(_, _, data) field = data end
+    P.EditorChips.BindNumberReason, M.RegisterControlMetadata = function() end, nil
+    for _, kind in ipairs({ "health", "power" }) do
+        local prefix = "enemy" .. kind:sub(1, 1):upper() .. kind:sub(2) .. "Gloss"
+        sharedBars[kind .. "GlossEnabled"], sharedBars[kind .. "GlossStrength"] = false, 60
+        rows.EDITORS.numberOff({ ui = { mod = mod } }, {}, { keys = { prefix .. "Enabled", prefix .. "Strength" }, record = {} })
+        field.set(75)
+        local kinds, style = P.Suite.NameplateKinds, P.Suite.NameplateStyle
+        kinds.Resolve(P.S.Config(ID))
+        local plan = style.Gradient.Plan(style.BarSettings(kinds.Views.enemy, sharedBars), kind)
+        assert(P.Get(ID, "enemyBarsOverride") and P.Get(ID, "enemyBarsOverrideSaved") and plan and plan.gloss == 75
+            and not P.Get(ID, "neutralBarsOverride"), "the first gloss edit did not reach the active bar look")
+        assert(P.SetMany(ID, { enemyBarsOverride = false, enemyBarsOverrideSaved = false }))
+        sharedBars[kind .. "GlossEnabled"] = true
+        assert(field.get() == 60 and not field.isOff(), "inherited gloss field ignored the shared strength")
+        field.set(0)
+        assert(P.Get(ID, "enemyBarsOverride") and not P.Get(ID, prefix .. "Enabled"), "Off did not override shared gloss")
+        assert(P.SetMany(ID, { enemyBarsOverride = false, enemyBarsOverrideSaved = false }))
+    end
+    mod.rows.NumberField, P.EditorChips.BindNumberReason, M.RegisterControlMetadata = original, bind, meta
+end
 local texture = rules.enemyNativeHealthFillTexture
 local proxy = setmetatable({ autoOverride = true }, { __index = texture })
 assert(not P.RuleEnabled(ID, texture) and P.RuleEnabled(ID, proxy),
