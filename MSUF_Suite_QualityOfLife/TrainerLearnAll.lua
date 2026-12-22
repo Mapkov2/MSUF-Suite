@@ -460,7 +460,7 @@ function M:Enable()
     self.context:Event("TRAINER_UPDATE", OnTrainer, IN_COMBAT)
     self.context:Event("TRAINER_CLOSED", OnTrainer, IN_COMBAT)
     self.context:Event("PLAYER_REGEN_DISABLED", OnCombat, IN_COMBAT)
-    Attach(self)
+    if self.button then self:UpdateButton() else Attach(self) end
 end
 
 function M:Refresh()

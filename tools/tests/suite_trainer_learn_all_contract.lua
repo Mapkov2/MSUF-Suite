@@ -177,6 +177,8 @@ BuyTrainerService = function(index)
     Emit("TRAINER_UPDATE")
 end
 module:Enable()
+assert(module.button:IsShown() and module.button.enabled,
+    "started again at an open trainer, the Learn all button stayed hidden")
 module:UpdateButton()
 Click()
 local before = #buys
