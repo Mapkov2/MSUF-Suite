@@ -56,7 +56,7 @@ local runtime = {
     IsCombatLocked = function() return blocked == "combat" end,
     HideQuestion = function() end,
 }
-suite.Suite = runtime
+suite.Suite, suite.InCombat = runtime, runtime.InCombat
 -- The host bridge's getters read MSUF's codec globals at call time, as in the client.
 suite.HostBridge = {}
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", suite)
@@ -85,6 +85,10 @@ local keysUnreadable
 function native.CaptureKeys()
     if keysUnreadable then return nil, "unavailable" end
     return Copy(active.keys), active.scope
+end
+function native.SlotUnchanged(slot, stored)
+    Called("slotRead")
+    return type(slot) == "number" and slot > 0 and stored[slot] == active.slots[slot]
 end
 function native.Capture()
     assert(not blocked, "capture ran while blocked")
@@ -235,6 +239,51 @@ active.slots[73] = 373
 for _ = 1, 500 do if bar.snapshotChanged then bar.snapshotChanged() end end
 Drain()
 assert(calls.capture == reads + 1, "action updates did not coalesce to one capture")
+-- A macro that evaluates its conditions again names its slot, which holds no
+-- spell; nothing is read beyond that slot.
+do
+    local savedRow = suite.RootDB.actionBarTransfers.saved["source-druid/resto-source"]
+    local identities, requests, slotReads = calls.identity, calls.request, calls.slotRead or 0
+    for _ = 1, 5 do bar.snapshotChanged(2) end
+    bar.snapshotChanged(73)
+    Drain()
+    assert(calls.capture == reads + 1 and calls.identity == identities and calls.request == requests
+        and suite.RootDB.actionBarTransfers.saved["source-druid/resto-source"] == savedRow,
+        "an unchanged slot captured the whole setup again")
+    assert(calls.slotRead == slotReads + 6)
+    active.slots[2] = 402
+    for _ = 1, 5 do bar.snapshotChanged(2) end
+    Drain()
+    assert(calls.capture == reads + 2, "a changed spell was not captured exactly once")
+    assert(calls.slotRead == slotReads + 7, "a waiting capture still compared slots")
+    active.slots[2] = nil
+    bar.snapshotChanged(2)
+    Drain()
+    assert(calls.capture == reads + 3
+        and suite.RootDB.actionBarTransfers.saved["source-druid/resto-source"].slots[2] == nil,
+        "a spell replaced by a macro stayed saved")
+    -- In combat the change is only remembered.
+    blocked, identities, requests, slotReads = "combat", calls.identity, calls.request, calls.slotRead
+    for _ = 1, 5 do bar.snapshotChanged(2) end
+    Drain()
+    assert(calls.identity == identities and calls.request == requests and calls.slotRead == slotReads,
+        "a slot event in combat read the setup")
+    blocked = nil
+    Event()
+    Event()
+    assert(calls.capture == reads + 4, "the end of combat did not capture exactly once")
+    -- Another specialization's row is written even when no slot differs.
+    assert(bar.snapshotSetupChanged, "automatic capture must watch specialization changes")
+    local setup = active.identity.setup
+    active.identity.setup = "guardian-source"
+    bar.snapshotSetupChanged()
+    Drain()
+    assert(suite.RootDB.actionBarTransfers.saved["source-druid/guardian-source"], "a new setup was not captured")
+    suite.RootDB.actionBarTransfers.saved["source-druid/guardian-source"] = nil
+    active.identity.setup = setup
+    bar.snapshotSetupChanged()
+    Drain()
+end
 assert(api.SetCapture(false))
 Login(sourceWarrior)
 assert(#api.Status().saved == 3, "account storage lost an offline source character")

@@ -111,14 +111,16 @@ function Native.BindingScope()
 end
 
 -- False is a known empty slot. Nil is an occupied unsupported slot or an
--- unreadable result. It must never be used as permission to overwrite.
+-- unreadable result (second value true). It must never be used as permission
+-- to overwrite.
 local function ReadSlot(slot)
     local has = C_ActionBar.HasAction(slot)
-    if not S.Public(has) then return nil end
+    if not S.Public(has) then return nil, true end
     if has == false then return false end
-    if has ~= true then return nil end
+    if has ~= true then return nil, true end
     local kind, id, subtype = GetActionInfo(slot)
-    if not S.Public(kind) or kind ~= "spell" or not PositiveInteger(id) or not S.Public(subtype) then return nil end
+    if not S.Public(kind) or not S.Public(id) or not S.Public(subtype) then return nil, true end
+    if kind ~= "spell" or not PositiveInteger(id) then return nil end
     -- The assisted-combat action can present a spell ID without storing an
     -- ordinary spell. It has no reversible representation in this format.
     if subtype == nil or subtype == "" or subtype == "spell" then return id end
@@ -164,6 +166,16 @@ local function CaptureSpell(record, output, slot, spell)
     elseif spell ~= false then
         record.unsupportedSlots = record.unsupportedSlots + 1
     end
+end
+
+-- Whether a capture would find in this slot what `stored` (a saved record's
+-- slots) holds for it. False for a slot nobody named or that is unreadable.
+function Native.SlotUnchanged(slot, stored)
+    if not PositiveInteger(slot) then return false end
+    if not slots[slot] then return true end
+    local spell, unreadable = ReadSlot(slot)
+    if unreadable then return false end
+    return stored[slot] == (spell and KnownSpell(spell) and spell or nil)
 end
 
 -- The keyboard keys of every action bar command in the binding set this

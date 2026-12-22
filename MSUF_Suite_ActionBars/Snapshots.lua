@@ -10,6 +10,9 @@ local LIMIT, MAX_BYTES, MAX_KEYS = 64, 200000, 256
 local IN_COMBAT = { inCombat = true }
 local LOADOUT_EVENT, LOGOUT_EVENT = "SELECTED_LOADOUT_CHANGED", "PLAYER_LOGOUT"
 local context, job, store, target, watching, dirty, busy, pendingIdentity
+-- The row the last capture wrote: what the current setup's bars held while
+-- nothing is dirty.
+local captured
 -- The imported profile's action bars this session already asked about
 -- (RootDB.actionBarOffer, profile strings below); AskOffer is set there.
 local asked, AskOffer
@@ -158,7 +161,7 @@ local function WriteCapture(data, identity)
     if row.scope == "account" then
         data.accountKeys, row.keys = row.keys, nil
     end
-    data.saved[id] = row
+    data.saved[id], captured = row, row
     return true
 end
 
@@ -253,11 +256,6 @@ local function Request()
     job:Request()
 end
 
-local function CaptureChanged()
-    dirty = true
-    Request()
-end
-
 local function OfferWaiting()
     local offer = NS.RootDB and NS.RootDB.actionBarOffer
     return type(offer) == "table" and offer ~= asked
@@ -265,6 +263,19 @@ end
 
 local function Ready()
     if dirty or pendingIdentity or (target and store and store.pending[target]) or OfferWaiting() then Request() end
+end
+
+-- slot: the action slot of an ACTIONBAR_SLOT_CHANGED, nil for any other
+-- change. The client also sends that event when a macro only evaluates its
+-- conditions again, on every pointer move over a unit. In combat nothing can
+-- be captured: the end of combat asks again.
+local function CaptureChanged(slot)
+    if NS.InCombat() then
+        dirty = true
+        return
+    end
+    if not dirty then dirty = not (captured and Native.SlotUnchanged(slot, captured.slots)) end
+    Ready()
 end
 
 function Transfers.Retry()
@@ -290,7 +301,7 @@ local function Sync(data, identity)
     AB.snapshotChanged = capture and CaptureChanged or nil
     AB.snapshotReady = (capture or pending or pendingIdentity or OfferWaiting()) and Ready or nil
     local shouldWatch = capture or pending ~= nil or pendingIdentity == true
-    AB.snapshotSetupChanged = shouldWatch and NS.Client.isForever and LoadoutChanged or nil
+    AB.snapshotSetupChanged = (capture or shouldWatch and NS.Client.isForever) and LoadoutChanged or nil
     if watching ~= shouldWatch then
         watching = shouldWatch
         if shouldWatch then
@@ -404,7 +415,7 @@ function AB.StopSnapshots()
     -- Closed unanswered: the offer waits for the next start.
     S.HideQuestion(OFFER_QUESTION)
     AB.snapshotChanged, AB.snapshotReady, AB.snapshotSetupChanged = nil, nil, nil
-    context, job, store, target, asked = nil, nil, nil, nil, nil
+    context, job, store, target, asked, captured = nil, nil, nil, nil, nil, nil
     watching, dirty, busy, pendingIdentity = nil, nil, nil, nil
 end
 

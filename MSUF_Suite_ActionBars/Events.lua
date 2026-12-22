@@ -55,7 +55,7 @@ local function GridChanged(slot, kind, id)
 end
 
 local function SlotChanged(_, _, slot)
-    if AB.snapshotChanged then AB.snapshotChanged() end
+    if AB.snapshotChanged then AB.snapshotChanged(slot) end
     if not Public(slot) or type(slot) ~= "number" or slot == 0 then
         AB.MarkAll()
         return

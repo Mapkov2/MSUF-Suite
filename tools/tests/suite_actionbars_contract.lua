@@ -1463,7 +1463,10 @@ local function TestSlotChangeDedupe()
         print(("slot change, native: %d plans in 12 unchanged events"):format(ran))
         do
             local snapshot, snapshots = AB.snapshotChanged, 0
-            AB.snapshotChanged = function() snapshots = snapshots + 1 end
+            AB.snapshotChanged = function(slot)
+                assert(slot==62,"the snapshot was not told which slot changed")
+                snapshots = snapshots + 1
+            end
             local timersBefore = #timers
             Event("ACTIONBAR_SLOT_CHANGED",62)
             assert(#timers==timersBefore and snapshots==1, "stable native-only slot queued painter or skipped snapshot")

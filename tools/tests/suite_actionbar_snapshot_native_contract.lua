@@ -210,6 +210,20 @@ assert(captured.scope == "account" and captured.slots[1] == 101 and captured.slo
 assert(captured.slots[145] == 102 and captured.slots[180] == 103 and captured.slots[121] == nil)
 assert(captured.unsupportedSlots == 4 and captured.slots[2] == nil and captured.slots[3] == nil
     and captured.slots[4] == nil and captured.slots[5] == nil)
+-- One slot against the saved ones: the answer is that of a whole capture.
+for slot = 1, 181 do
+    assert(N.SlotUnchanged(slot, captured.slots) == (slot ~= 3), "unchanged slot reported as changed, or unreadable as unchanged: " .. slot)
+end
+assert(not N.SlotUnchanged(nil, captured.slots) and not N.SlotUnchanged(0, captured.slots) and not N.SlotUnchanged(SECRET, captured.slots),
+    "an event without a slot was taken for an unchanged slot")
+for _, action in ipairs({ 102, 104, "macro", "assisted", SECRET, false }) do
+    actions[1] = action or nil
+    assert(not N.SlotUnchanged(1, captured.slots), "a replaced or emptied spell was missed: " .. tostring(action ~= SECRET and action))
+end
+actions[1], actions[2] = 101, 102
+assert(not N.SlotUnchanged(2, captured.slots), "a spell over a macro was missed")
+learned[101] = nil
+assert(not N.SlotUnchanged(1, captured.slots), "a spell the player lost stayed saved")
 assert(captured.keys["1"] == "ACTIONBUTTON1" and captured.keys["ALT-1"] == "ACTIONBUTTON1"
     and captured.keys["CTRL-1"] == "ACTIONBUTTON1" and captured.keys.Y == "MSUFSUITE_BAR9_BUTTON1")
 assert(captured.keys.PAD1 == nil and captured.keys["SHIFT-pad2"] == nil and captured.keys.Z == nil and captured.keys.X == nil)
