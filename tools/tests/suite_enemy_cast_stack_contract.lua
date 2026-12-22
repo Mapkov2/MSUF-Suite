@@ -530,6 +530,22 @@ assert(rowB.alpha == 1, "a secret range answer dimmed a cast")
 ranges[unitB] = { [2139] = false }
 ticker.callback()
 assert(rowB.alpha == .45, "moving out of range did not dim")
+local beforeSpells = rangeReads
+for _ = 1, 20 do
+    Fire("SPELLS_CHANGED")
+    Fire("PET_BAR_UPDATE")
+end
+assert(rangeReads == beforeSpells and not ticker.cancelled, "unchanged interrupts triggered extra range checks")
+-- Losing the last interrupt stops the range ticker and must clear existing dim state.
+known = {}
+Fire("SPELLS_CHANGED")
+assert(#module.candidates == 0 and not module.rangeTicker:Running() and rowB.alpha == 1,
+    "losing the last interrupt left an existing cast dimmed")
+known = { [2139] = true }
+Fire("SPELLS_CHANGED")
+ticker = tickers[#tickers]
+assert(#module.candidates == 1 and module.rangeTicker:Running() and rowB.alpha == .45,
+    "regaining an interrupt did not restore range dimming")
 -- Dimming scales the importance fade; hiding unmarked casts wins over fading.
 module.config.fadeMinor = true; module:Refresh()
 rowB = module.ordered[2].row

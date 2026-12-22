@@ -577,9 +577,11 @@ local function ListenCooldowns(self)
 end
 
 local function OnSpells(self)
+    local wasEmpty = #self.candidates == 0
     Candidates(self)
     ListenCooldowns(self)
     if self.visible > 0 and self.config.readyStripe and SampleReady(self) then PaintStripes(self) end
+    if wasEmpty ~= (#self.candidates == 0) and self.visible > 0 and self.config.dimOutOfRange then RangeTick(self) end
     SyncRangeTicker(self)
 end
 
