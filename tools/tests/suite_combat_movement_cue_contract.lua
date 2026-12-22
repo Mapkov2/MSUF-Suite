@@ -156,6 +156,10 @@ assert(cue.host:IsShown() and cue.icon.texture == 1101 and clock.Queued() == 1,
 clock.Advance(2.6)
 assert(not cue.host:IsShown(), "the cue did not expire")
 
+-- The menu's class buttons (Pages/QualityOfLife/QualityOfLife.lua) count to the same limit.
+config.spellIDs = "0,1,2,3,3,4,5,6,7,8,9"
+cue:Refresh()
+assert(#cue.ids == 8 and cue.ids[8] == 8, "the cue reads the first eight unique IDs")
 config.spellIDs = ""
 cue:Refresh()
 assert(not events.PLAYER_STARTED_MOVING, "empty configuration removes movement listener")

@@ -286,11 +286,19 @@ end
 -- Movement ability cue: the player's class's movement spells (core CDM.MovementSpells, the Cooldown Manager's
 -- Movement group) as switches, two a row, that add or drop their ID in "Movement spell IDs".
 local MOVEMENT = "combatMovementCue"
-local function HasMovementSpell(spell)
+-- The IDs the cue reads: the first eight valid ones (ParseIDs in Combat/CombatMovementCue.lua).
+local function MovementSpells()
+    local read, count = {}, 0
     for token in (P.Get(MOVEMENT, "spellIDs") or ""):gmatch("%d+") do
-        if tonumber(token) == spell then return true end
+        local id = tonumber(token)
+        if count < 8 and id > 0 and id < 10000000 and not read[id] then read[id], count = true, count + 1 end
     end
-    return false
+    return read, count
+end
+
+local function CanToggleMovementSpell(spell)
+    local read, count = MovementSpells()
+    return read[spell] == true or count < 8
 end
 
 local function ToggleMovementSpell(spell)
@@ -298,7 +306,10 @@ local function ToggleMovementSpell(spell)
     for token in (P.Get(MOVEMENT, "spellIDs") or ""):gmatch("%d+") do
         if tonumber(token) == spell then found = true else kept[#kept + 1] = token end
     end
-    if not found then kept[#kept + 1] = tostring(spell) end
+    if not found then
+        if not CanToggleMovementSpell(spell) then return end
+        kept[#kept + 1] = tostring(spell)
+    end
     P.Set(MOVEMENT, "spellIDs", table.concat(kept, ", "))
 end
 
@@ -314,8 +325,9 @@ local function AddMovementChoices(ctx, details, y, width)
         if name then
             local label = P.Suite.Public(icon) and icon and ("|T" .. icon .. ":16:16|t " .. name) or name
             local button = P.Button(ctx, details, label, 16 + column * (half + 8), y, half,
-                function() ToggleMovementSpell(spell) end)
-            P.M.TrackRefresh(ctx, function() button:SetActive(HasMovementSpell(spell)) end)
+                function() ToggleMovementSpell(spell) end,
+                function() return CanToggleMovementSpell(spell) end)
+            P.M.TrackRefresh(ctx, function() button:SetActive(MovementSpells()[spell] == true) end)
             column = 1 - column
             if column == 0 then y = y - BUTTON_STEP end
         end

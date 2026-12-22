@@ -968,13 +968,52 @@ if P.Available("combatMovementCue") then
         icons = icons + 1
         return icons == 2 and secretSpell or 123
     end
+    local makeButton, buttons = P.Button, {}
+    P.Button = function(ctx, parent, label, ...)
+        local button = makeButton(ctx, parent, label, ...)
+        local spell = type(label) == "string" and label:match("Movement (%d+)")
+        if spell then
+            local setActive = button.SetActive
+            buttons[#buttons + 1] = { id = spell, button = button }
+            button.SetActive = function(self, on, ...)
+                self.testActive = on
+                return setActive(self, on, ...)
+            end
+        end
+        return button
+    end
     local group = Feature("combatMovementCue")
     local page = P.QoLView.GetFeaturePage(group)
     Select(page)
     P.QoLView.RevealFeature(group, M.cache[page], true)
     Settle()
-    env.C_Spell = spells
+    env.C_Spell, P.Button = spells, makeButton
     Check(not loaded.MSUF_Suite_Modules and names > 1 and icons == names, "movement choices not built cold")
+    -- The cue reads eight IDs: a full list refuses a ninth spell, but still gives one back.
+    local first, second = buttons[1], buttons[2]
+    local config = S.Config("combatMovementCue")
+    local function Fill(text)
+        P.Set("combatMovementCue", "spellIDs", text)
+        P.Refresh()
+        Settle()
+    end
+    local function Click()
+        MenuWorld.FireScript(first.button, "OnClick", "LeftButton")
+        Settle()
+    end
+    local seven = "0, 11, 12, 13, 14, 15, 15, 16, 17"
+    Fill(seven)
+    Check(first.button:IsEnabled() and not first.button.testActive, "seven spells and a repeat counted as a full list")
+    Click()
+    Check(config.spellIDs == seven .. ", " .. first.id and first.button.testActive and first.button:IsEnabled(),
+        "the eighth movement spell was not added")
+    Check(not second.button:IsEnabled() and not second.button.testActive, "a full movement list offers a ninth spell")
+    Fill(config.spellIDs .. ", " .. second.id)
+    Check(not second.button.testActive, "a spell the cue never reads shows as chosen")
+    Fill(seven .. ", " .. first.id)
+    Click()
+    Check(config.spellIDs == seven and second.button:IsEnabled(), "a full movement list kept its spell")
+    Fill("")
     Select("gameplay")
 end
 -- Warm native headers must not displace the feature master aliases.
