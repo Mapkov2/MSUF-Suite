@@ -15,6 +15,15 @@ local function World(client, extra)
         W.Define(10 + i, { name = "Item " .. i, class = i == 5 and 7 or 0, quality = 1, maxStack = 20 })
         W.Put(0, i, 10 + i)
     end
+    if config.full then -- no empty slot; pins covers every item of the first bag
+        W.sizes[1] = 2
+        for i = 6, 12 do
+            W.Define(10 + i, { name = "More " .. i, class = 7 })
+            W.Put(i > 10 and 1 or 0, i > 10 and i - 10 or i, 10 + i)
+        end
+        W.moduleState.pinned = {}
+        for id = 11, config.pins and 20 or 0 do W.moduleState.pinned[id] = true end
+    end
     return W
 end
 
@@ -36,6 +45,55 @@ end
 local function Click(W, button)
     assert(button:IsVisible(), "a click needs a visible button")
     W.Insecure(button.scripts.OnClick, button, "LeftButton"); W.Settle()
+end
+
+local function Sell(W, slot)
+    W.items[0][slot] = nil
+    W.BagChanged(0); W.Settle()
+end
+
+-- Selling the second item keeps every other item in place, with the empty slot shown or hidden.
+local function Removal(client)
+    for title, extra in pairs({ shown = {}, hidden = { hideEmptySlots = true }, first = { full = true },
+        bands = { compactGroups = true }, byBag = { inventoryView = 2, sortMode = 2 },
+        pinned = { inventoryView = 2, sortMode = 2, full = true, pins = true },
+        -- Forever shows its physical slots in this view, which hold no positions.
+        pinnedAll = client == "Mainline" and { inventoryView = 1, sortMode = 2, full = true, pins = true } or nil }) do
+        local W, view = OpenBag(client, extra)
+        local groups = view.model.groupsByKey
+        assert(not extra.full or not groups.empty and not groups["bag:0"] and (groups.pinned ~= nil) == (extra.pins == true))
+        local sold, third, places = Place(view, 12), Place(view, 13), {}
+        for id = 11, 22 do places[id] = Place(view, id) end
+        assert(sold and third and places[15] and (not extra.full or places[21]))
+        Sell(W, 2)
+        for id, place in pairs(places) do
+            assert(id == 12 or Place(view, id) == place, title .. ": a sold item moved the items after it")
+        end
+        Sell(W, 5)
+        assert(Place(view, 13) == third, title .. ": the last item of a group moved the others when it was sold")
+        local slots = {}
+        for _, cell in ipairs(view.model.layout) do
+            local place = cell.line .. "," .. cell.column
+            assert(not slots[place], title .. ": two cells share one place")
+            slots[place] = cell.row and cell.row.item.slot or "heading"
+        end
+        assert(slots[sold] == (not extra.hideEmptySlots and 2 or nil), title .. ": the empty slot is not where the sold item was")
+        -- A new item in that slot lays everything out again, as Close gaps does.
+        W.Define(40, { name = "Item 0", class = 0, quality = 1 })
+        W.Put(0, 2, 40); W.BagChanged(0); W.Settle()
+        local new, moved, lines = Place(view, 40), Place(view, 13), view.model.lineCount
+        view.model.hold = nil; view.Request(); W.Settle()
+        assert(new and new == Place(view, 40) and moved == Place(view, 13) and lines == view.model.lineCount,
+            title .. ": a new item left the old gaps")
+    end
+end
+
+-- An item put back into its emptied slot is new: the other gap closes too.
+local function Refill(client, hideEmpty)
+    local W, view = OpenBag(client, { hideEmptySlots = hideEmpty })
+    Sell(W, 2); Sell(W, 3)
+    W.Put(0, 3, 13); W.BagChanged(0); W.Settle()
+    assert(Place(view, 13) == "1,1", "a refilled slot left the old gaps")
 end
 
 local function Collapse(client)
@@ -105,8 +163,11 @@ local function Bank(client)
 end
 
 for _, client in ipairs({ "Mainline", "Forever" }) do
+    Removal(client)
+    Refill(client, false)
+    Refill(client, true)
     Collapse(client)
     ShownSlots(client)
     Bank(client)
 end
-print("bag grid hold: collapse, shown slots, combined stacks and bank tabs lay out again on both clients")
+print("bag grid hold: sold items keep the grid; collapse, shown slots, combined stacks and bank tabs lay out again on both clients")

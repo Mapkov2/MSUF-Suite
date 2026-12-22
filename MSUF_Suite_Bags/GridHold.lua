@@ -1,30 +1,29 @@
 local _, P = ...
 
 -- Coordinates are independent of pooled layout records. A removal may leave
--- a hole, but a new slot, resort, filter or view change always repacks.
+-- a hole, but a new slot, resort, filter or view change always repacks. A
+-- shown empty slot stays where its item was.
 local function Coordinates(state, cell)
-    local group = state.groups[cell.group.key]
-    if not group then return end
     if not cell.row then
-        local header = group.header
+        local header = state.headers[cell.group.key]
         return header and header.collapsed == cell.group.collapsed and header
     end
     local item = cell.row.item
-    local saved = group[item.key]
-    if saved and saved.link == item.link and saved.id == item.itemID then return saved end
+    local saved = state.slots[item.key]
+    if not item.itemID then
+        if saved and saved.id then saved.id, saved.link = nil, nil end -- refilled, it counts as a new item
+        return saved
+    end
+    if saved and saved.group == cell.group.key and saved.link == item.link and saved.id == item.itemID then return saved end
 end
 
 local function Remember(state, model, columns, compact)
     state.columns, state.compact, state.lines = columns, compact, model.lineCount
     state.count = #model.layout
-    state.groups = {}
-    local pool = state.pool
+    local pool, slots, headers = state.pool, state.slots, state.headers
+    for key in pairs(slots) do slots[key] = nil end
+    for key in pairs(headers) do headers[key] = nil end
     for i, cell in ipairs(model.layout) do
-        local group = state.groups[cell.group.key]
-        if not group then
-            group = {}
-            state.groups[cell.group.key] = group
-        end
         local point = pool[i] or {}
         pool[i] = point
         point.line, point.column, point.width, point.height = cell.line, cell.column, cell.width, cell.height
@@ -34,10 +33,10 @@ local function Remember(state, model, columns, compact)
                 model.hold = nil
                 return
             end
-            group[item.key] = point
-            point.id, point.link = item.itemID, item.link
+            slots[item.key] = point
+            point.group, point.id, point.link = cell.group.key, item.itemID, item.link
         else
-            group.header, point.collapsed = point, cell.group.collapsed
+            headers[cell.group.key], point.collapsed = point, cell.group.collapsed
         end
     end
 end
@@ -45,22 +44,33 @@ end
 function P.HoldGrid(model, columns, compact)
     local state, layout = model.hold, model.layout
     if not state then
-        state = { pool = {} }
+        state = { pool = {}, slots = {}, headers = {} }
         model.hold = state
     end
-    if state.columns == columns and state.compact == compact and #layout <= state.count and #layout > 0 then
-        local i = 1
-        while i <= #layout and Coordinates(state, layout[i]) do i = i + 1 end
-        if i > #layout then
-            for j = 1, #layout do
-                local cell = layout[j]
-                local saved = Coordinates(state, cell)
-                cell.line, cell.column = saved.line, saved.column
-                if not cell.row then cell.width, cell.height = saved.width, saved.height end
-            end
-            model.lineCount = state.lines
-            return
+    if state.columns ~= columns or state.compact ~= compact or #layout == 0 then
+        return Remember(state, model, columns, compact)
+    end
+    for i = 1, #layout do
+        local cell = layout[i]
+        -- The heading of a group's first empty slots has no place: they stand among the items.
+        if not Coordinates(state, cell) and (cell.row or cell.group.collapsed or state.headers[cell.group.key]) then
+            return Remember(state, model, columns, compact)
         end
     end
-    Remember(state, model, columns, compact)
+    local skipped = 0
+    for i = 1, #layout do
+        local cell = layout[i]
+        local saved = cell.row and state.slots[cell.row.item.key] or state.headers[cell.group.key]
+        if saved then
+            layout[i - skipped] = cell
+            cell.line, cell.column = saved.line, saved.column
+            if not cell.row then cell.width, cell.height = saved.width, saved.height end
+        else
+            skipped = skipped + 1
+        end
+    end
+    for i = #layout, #layout - skipped + 1, -1 do layout[i] = nil end
+    model.lineCount = state.lines
+    -- A hidden vacancy has no cell to clear its old item identity.
+    if model.holdEmpty and #layout < state.count then Remember(state, model, columns, compact) end
 end
