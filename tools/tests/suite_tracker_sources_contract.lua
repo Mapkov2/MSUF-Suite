@@ -1175,6 +1175,32 @@ do
     assert(tracker.boundQuest == 41 and not tracker.questPinOrder[42])
     Click(Entry("quests", 42).pinButton)
     assert(tracker.boundQuest == 42 and tracker.questPinOrder[42])
+    -- A watched pin goes without a new collection. An unwatched one also leaves the list and its item the shortcut.
+    do
+        local shows, watches, watchID = QuestUtil.QuestShowsItemByIndex, C_QuestLog.GetNumQuestWatches,
+            C_QuestLog.GetQuestIDForQuestWatchIndex
+        count = 0
+        Click(Entry("quests", 42).pinButton)
+        clock.Frame()
+        assert(count == 0 and Row("entry:quests:42"), "unpinning a watched quest read the quests again")
+        Click(Entry("quests", 42).pinButton)
+        QuestUtil.QuestShowsItemByIndex = function(id) return id == 42 end
+        C_QuestLog.GetNumQuestWatches = function() return 19 end
+        C_QuestLog.GetQuestIDForQuestWatchIndex = function(i) return i == 1 and 41 or 41 + i end
+        Fire("QUEST_WATCH_LIST_CHANGED", 42, false)
+        local shortcut = tracker.questItemShortcut
+        assert(tracker.boundQuest == 42 and shortcut:GetAttribute("item1") == "item:42"
+            and tracker.sources.quests.count == 20, "a pin lost its quest with Blizzard's watch")
+        Click(Entry("quests", 42).pinButton)
+        clock.Frame()
+        assert(not Row("entry:quests:42") and tracker.boundQuest == nil and shortcut:GetAttribute("item1") == nil
+            and not shortcut.shown and tracker.sources.quests.count == 19,
+            "an unpinned quest outside the tracker kept its item on the shortcut")
+        QuestUtil.QuestShowsItemByIndex, C_QuestLog.GetNumQuestWatches, C_QuestLog.GetQuestIDForQuestWatchIndex = shows, watches, watchID
+        Fire("QUEST_LOG_UPDATE")
+        Click(Entry("quests", 42).pinButton)
+        assert(tracker.boundQuest == 42)
+    end
     Click(bar.zone)
     assert(Row("entry:quests:42"), "pin lost in zone view")
     Click(bar.pins)

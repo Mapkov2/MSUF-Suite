@@ -70,9 +70,9 @@ function O.ToggleQuestPin(self, id)
     if not self.active or NS.InCombat() then return end
     local source = self.sources.quests
     if O.RemoveQuestPin(self, id) then
-        -- A pinned quest outside Blizzard's watches may have been collected
-        -- before the Zone pass. Re-evaluate its location when the pin goes.
-        if source and source.scannedZone then
+        -- A pinned quest outside Blizzard's watches was collected for its pin
+        -- only. Collect again so that it leaves the list, or stays as a Zone entry.
+        if source then
             for i = 1, source.count do
                 local entry = source[i]
                 if entry.id == id and not entry.tracked and not entry.zoneOnly then
