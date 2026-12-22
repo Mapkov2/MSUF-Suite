@@ -2255,6 +2255,18 @@ do
     S.editMode = false
     tracker:Refresh()
     assert(not tracker.host.shown and not tracker.context.hidden[ObjectiveTrackerFrame])
+    do -- a profile switch that ends the pause: one refresh binds the new profile's folds
+        local old, new = moduleStates.objectives, { collapsedEntries = {}, collapsedGroups = {} }
+        old.collapsedEntries["quests:777"] = true
+        moduleStates.objectives, tracker.config.nativeOutsideRaids = new, false
+        tracker:Refresh()
+        assert(tracker.host.shown and tracker.collapsedEntries == new.collapsedEntries
+            and tracker.collapsedGroups == new.collapsedGroups, "the tracker kept the previous profile's folds")
+        assert(old.collapsedEntries["quests:777"], "the tracker deleted folds of the previous profile")
+        old.collapsedEntries["quests:777"] = nil
+        moduleStates.objectives, tracker.config.nativeOutsideRaids = old, true
+        tracker:Refresh()
+    end
     insideRaid, instanceKind, combatLocked = true, "raid", true
     tracker.context.events.PLAYER_ENTERING_WORLD(tracker, "PLAYER_ENTERING_WORLD")
     assert(tracker.raidActive and not tracker.host.shown and not tracker.context.hidden[ObjectiveTrackerFrame],

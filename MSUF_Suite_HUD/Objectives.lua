@@ -672,6 +672,8 @@ function M:Refresh()
     if Raid then Raid.PrepareClock(self) end
     UpdateMinimapDock(self)
     self.retheme = true
+    -- A profile switch swaps the folds: bind them before any path below draws or returns.
+    LoadCollapseState(self)
     if UpdateRaidCombatPause(self) then return end
     SyncCollectedEvents(self, not self.pausedForRaidCombat)
     SyncWorkEvents(self)
@@ -699,7 +701,6 @@ function M:Refresh()
         self:SuppressNative()
         return
     end
-    LoadCollapseState(self)
     local signature = ContentSignature(c)
     if self.contentSignature ~= signature or stoppedMythicPlus or stoppedRaid then
         self.contentSignature = signature
