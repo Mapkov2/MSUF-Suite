@@ -162,7 +162,7 @@ end
 -- The buttons: "Pick a frame" under the frame name, and the copy button with
 -- its menu (all other specializations, or one of them) in the Layout section.
 function Page.ButtonTools(tools)
-    local S, W, HM, Tr, Public = P.S, P.W, P.HM, P.Tr, Page.Public
+    local S, W, HM, Tr = P.S, P.W, P.HM, P.Tr
     local ID, PAGE = Page.ID, Page.PAGE
     local items = {}
     local function Pick(value) tools.Copy(value ~= 0 and value or nil) end
@@ -177,8 +177,7 @@ function Page.ButtonTools(tools)
                 n = n + 1
                 local item = items[n] or {}
                 items[n] = item
-                local _, name = GetSpecializationInfoByID(spec)
-                item.value, item.text, item.translate = spec, Public(name) and name or tostring(spec), false
+                item.value, item.text, item.translate = spec, Page.SpecTitle(spec) or tostring(spec), false
             end
         end
         for i = n + 1, #items do items[i] = nil end

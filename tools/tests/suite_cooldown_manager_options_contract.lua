@@ -3866,7 +3866,16 @@ do
     Page.PaintTargetPicker(forever)
     assert(select(2, Page.Spec()) == "Spec 62 - Secondary" and secondary.active and secondary.live:IsShown()
         and not primary.live:IsShown(), "the dot follows the group active in the game")
+    -- "Copy layout to other specializations" names the other group; its storage key is no game ID.
+    GetSpecializationInfoByID = function(spec) if spec < CDM.SECONDARY_SPEC then return spec, "Spec " .. spec end end
+    local function CopyTitle(spec)
+        Page.Tools().OpenCopy(forever.strip)
+        for _, item in ipairs(lastDropdown.values) do if item.value == spec then return item.text end end
+    end
+    assert(CopyTitle(62) == "Spec 62 - Primary" and not CopyTitle(50062), "the copy menu does not name the primary group")
     runtime.specID = 62
+    assert(CopyTitle(50062) == "Spec 62 - Secondary" and not CopyTitle(62), "the copy menu does not name the second group")
+    GetSpecializationInfoByID = nil
     -- Usable spells only: a known spell, a listed unknown one, never an unlisted unknown one.
     Page.Select("ess")
     Page.RebuildPicker()

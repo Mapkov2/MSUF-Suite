@@ -17,7 +17,6 @@ C_AddOns = { DoesAddOnExist = function() return true end, GetAddOnEnableState = 
         or name == "Masque" and masqueLoaded end }
 UnitGUID = function() return "Player-1-1" end
 GetNumSpecializations = function() return 3 end
-GetSpecializationInfoByID = function(id) return id, "Spec" .. id end
 S.started = true
 assert(S.Set(ID, "enabled", true))
 S.Apply(ID)
@@ -48,6 +47,7 @@ end
 local Page = options.CDMPage
 Page.CommitFocus, Page.ClosePopups = function() end, function() end
 Page.PlayerSpec, Page.ForeignSpec = Page.Spec, function() return false end
+Page.SpecTitle = function(id) return "Spec" .. id end
 local tools = Page.Tools()
 assert(Page.Tools() == tools, "the tools are built once")
 local OTHER = CDM.OTHER_ANCHOR
