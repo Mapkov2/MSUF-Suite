@@ -820,6 +820,30 @@ Equal(captures, 0, "combat editor never captures data")
 st.Event("PLAYER_REGEN_ENABLED")
 st.Flush()
 Plan.Weekly.Capture = capture
+-- Ticking a checklist task that hides the selected note from search must not
+-- leave Edit or Delete enabled for that hidden note.
+do
+    Plan.Notes.Save("custom:alpha", "Alpha", "[ ] Pull boss", 0)
+    Plan.Notes.Save("custom:beta", "Beta", "[ ] Check food", 0)
+    Plan.Window.Open("notes")
+    window.search:SetText("[ ]")
+    window.selected = "custom:alpha"
+    window:Refresh()
+    Equal(window:Selected().key, "custom:alpha", "matching note is selected before toggle")
+    Check(Plan.Notes.Toggle("custom:alpha", 1), "toggle last open task on Alpha")
+    Equal(#window.filtered, 1, "only Beta still matches the search")
+    Equal(window:Selected(), nil, "a note hidden by search must not remain selected")
+    Equal(window.actions[4].enabled, false, "Edit note must disable when the selected note leaves search")
+    Equal(window.actions[5].enabled, false, "Delete note must disable when the selected note leaves search")
+    Plan.Board.RunAction(window.actions[5])
+    Check(Plan.Bucket("notes")["custom:alpha"] ~= nil, "Delete action must not target a note hidden from search")
+    window.buttons[1]:Click("LeftButton")
+    Equal(window:Selected().key, "custom:beta", "selecting the remaining visible note works")
+    Equal(window.actions[5].enabled, true, "Delete note re-enables for the visible selection")
+    window.search:SetText("")
+    Plan.Delete("notes", "custom:alpha")
+    Plan.Delete("notes", "custom:beta")
+end
 -- Final clean overview for an optional offline preview export.
 Plan.Window.Open("characters")
 if arg[3] and arg[3] ~= "-" then

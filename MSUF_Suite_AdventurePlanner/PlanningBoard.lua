@@ -57,7 +57,8 @@ end
 
 function Board.Selected(window)
     if not Board.Valid(window) then return nil end
-    for _, row in ipairs(window.items) do if row.key == window.selected then return row end end
+    -- Actions must target only rows currently visible under the active search filter.
+    for _, row in ipairs(window.filtered) do if row.key == window.selected then return row end end
 end
 
 function Board.RunAction(button)
