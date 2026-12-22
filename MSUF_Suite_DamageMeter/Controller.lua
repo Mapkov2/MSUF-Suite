@@ -457,7 +457,8 @@ local function Roster()
         for i = 1, M.config.windowCount do
             local win, rows = D.windows[i], M.config[D.KEYS[i].RaidRows]
             if win and rows and rows > 0 then
-                D.StyleWindowLayout(win)
+                -- An outdated window waits for its next show, which also sets the title.
+                if win.styleGen == M.styleGen then D.StyleWindowLayout(win) end
                 win.dirty, resized = true, true
             end
         end

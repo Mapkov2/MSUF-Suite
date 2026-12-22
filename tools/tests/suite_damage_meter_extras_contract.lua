@@ -507,6 +507,21 @@ do
     assert(hidden.shown and hidden.title.text == "Damage Done", "the first show has no title")
     Settings({ windowCount = 1, w4CombatType = 1, w1SyncSession = false, w4SyncSession = false })
     f.Region.SetText = setText
+    -- The group that shows a window for the first time is the raid that brings its own row count.
+    local isInRaid = IsInRaid
+    Settings({ windowCount = 5, w5Type = TYPE.DamageDone + 1, w5GroupCondition = 3, w5RaidRows = 10 })
+    local late = D.windows[5]
+    assert(not late.shown and not late.styleGen, "the fifth window was styled before its first show")
+    IsInRaid = function() return true end
+    f.SetGroup(true)
+    f.Event("GROUP_ROSTER_UPDATE")
+    assert(late.shown and late.capacity == 10 and late.title.text == "Damage Done", "a raid window came up without its title")
+    f.RunPaint()
+    assert(late.paintedRows == 3, "a raid window came up empty")
+    IsInRaid = isInRaid
+    f.SetGroup(false)
+    f.Event("GROUP_ROSTER_UPDATE")
+    Settings({ windowCount = 1, w5RaidRows = 0, w5GroupCondition = 1 })
 end
 Settings({ enabled = false })
 print("Damage meter extras: instance reset, group total, my spells, spell markers, combat/wipe overlays and work budget passed")
