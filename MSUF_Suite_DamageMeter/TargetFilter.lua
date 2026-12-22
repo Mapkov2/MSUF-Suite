@@ -123,6 +123,7 @@ end
 local function Chosen(data) D.SelectTarget(data.win, data.target) end
 
 local function TargetMenu(_, root, win)
+    root:SetScrollMode(280) -- Blizzard's menu scrolls only on request; the list has every enemy of the fight.
     root:CreateTitle(S.Text("Filter damage by target"))
     if Restricted() then
         local item = root:CreateButton(S.Text("Targets after combat"))

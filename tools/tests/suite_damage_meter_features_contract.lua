@@ -72,6 +72,7 @@ local add = { name = "Add", guid = "Creature-0-100", creature = 100 }
 -- Actual header action -> native choice -> ranked target-only rows.
 assert(win.buttons.target.shown, "Damage Done lacks its direct target selector")
 D.HeaderButtonClick(win.buttons.target)
+assert(f.GetMenu().scrollExtent, "a long list of enemies runs off the screen")
 f.Pick(f.GetMenu(), "Boss")
 assert(win.damageTarget and win.damageTarget.creature == 99, "target menu did not select the enemy")
 assert(win.session.totalAmount == 2300 and win.session.combatSources[1].totalAmount == 1600

@@ -184,6 +184,7 @@ end
 local function PullMenu(_, root, side)
     local segments = panel.segments
     if not segments then return end
+    root:SetScrollMode(280)
     for i = 1, #segments do
         local segment = segments[i]
         root:CreateRadio(segment.label, PullSelected, PickPull, { segment = segment, side = side, segments = segments })

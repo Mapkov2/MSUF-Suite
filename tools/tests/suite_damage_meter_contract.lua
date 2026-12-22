@@ -239,6 +239,7 @@ local function Description()
     function node:IsSelected() return self.selected and self.selected(self.data) or false end
     function node:SetEnabled(enabled) self.enabled=enabled end
     function node:SetTooltip(initializer) self.tooltip=initializer end
+    function node:SetScrollMode(extent) self.scrollExtent=extent end
     return node
 end
 MenuUtil={CreateContextMenu=function(owner,generator,...) local rootNode=Description();rootNode.owner=owner;generator(owner,rootNode,...);lastMenu=rootNode;return rootNode end}
