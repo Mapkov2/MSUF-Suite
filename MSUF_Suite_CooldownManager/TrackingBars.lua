@@ -291,9 +291,10 @@ function TrackingBars.Charges(icon, charges, duration, maximum)
     end
     local current = charges.currentCharges
     local plain = S.Public(current)
-    -- Only a public count can be cached or compared. On quantity-tag clients
-    -- keep the native duration running until the charge count is public again.
-    if plain and type(current) ~= "number" or not plain and NS.Client.requiresQuantityTag then
+    -- A charge is a bar value only when the producer supplied Scalar.
+    local caps = NS.Client.SecretCaps
+    if plain and type(current) ~= "number" or not plain and NS.Client.requiresQuantityTag
+        and not (caps and NS.Client.HasSecretCaps(current, caps.Scalar)) then
         return SingleTimer(icon, bar, duration)
     end
     if bar.segmentStyle ~= maximum then SegmentStyle(icon, bar, maximum) end

@@ -11,7 +11,8 @@ local TrackingBars, views = C.TrackingBars, C.views
 local Time = {}
 C.Time = Time
 local issecret = NS.IsSecret
-local requiresQuantityTag = NS.Client.requiresQuantityTag
+local requiresQuantityTag = NS.Client.requiresQuantityTag and not NS.Client.SecretCaps
+local ScalarColor = NS.Client.ScalarColor
 local Dispatch = S.Dispatch
 local EMPTY = C.EMPTY
 local wipe = C.wipe
@@ -101,20 +102,18 @@ local function Feedback(icon, duration, low, deferBar)
     local desat = duration and icon.desatCurve
     local alpha = icon.alphaCurve
     if desat then
-        if requiresQuantityTag then
-            local value = duration:EvaluateRemainingDuration(desat)
-            if issecret(value) then value = 0 end
-            icon.tex:SetDesaturation(value)
-        else
-            icon.tex:SetDesaturation(duration:EvaluateRemainingDuration(desat))
-        end
+        local value = duration:EvaluateRemainingDuration(desat)
+        if requiresQuantityTag and issecret(value) then value = 0 end
+        icon.tex:SetDesaturation(value)
         icon.fbDesat = nil
     elseif icon.fbDesat ~= 0 then
         icon.fbDesat = 0
         icon.tex:SetDesaturation(0)
     end
     if alpha and duration then
-        icon:SetAlpha(duration:EvaluateRemainingDuration(alpha))
+        local value = duration:EvaluateRemainingDuration(alpha)
+        if ScalarColor then value = ScalarColor(value) end
+        icon:SetAlpha(value)
         icon.fbAlpha = nil
     else
         local value = alpha and icon.readyAlpha or 1
@@ -216,7 +215,9 @@ local function ChargeState(entry, icon, spell, cooling, exact, reads, reason)
     if chargeCurve and maximum > 1 and not C.state.preview then
         local duration = icon.mainDuration
         if duration then
-            icon:SetAlpha(duration:EvaluateRemainingDuration(chargeCurve))
+            local value = duration:EvaluateRemainingDuration(chargeCurve)
+            if ScalarColor then value = ScalarColor(value) end
+            icon:SetAlpha(value)
         else
             icon:SetAlpha(0)
         end

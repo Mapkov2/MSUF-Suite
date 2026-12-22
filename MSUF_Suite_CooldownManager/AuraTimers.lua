@@ -302,7 +302,9 @@ function Timers.SourceBar(item, bind)
     end
     if not list then return end
     local active = item.isActive
-    if Public(active) and active ~= true then
+    local caps = NS.Client.SecretCaps
+    local plain = Public(active)
+    if plain and active ~= true or not plain and caps and not NS.Client.HasSecretCaps(active, caps.Toggle) then
         RetireBar(item, list)
         source.list = nil
         return

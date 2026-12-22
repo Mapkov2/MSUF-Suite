@@ -2,6 +2,7 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local C = P.CDM
 -- Optional icon rules and their samples in the settings canvas.
+local HealthAlpha = NS.Client and NS.Client.HealthAlpha
 local Rules = {}
 C.DisplayRules = Rules
 
@@ -316,7 +317,7 @@ local function PaintGate(rec)
     if rec.blocked then
         rec.frame:SetAlpha(0)
     elseif rec.hpCurve then
-        rec.frame:SetAlpha(UnitHealthPercent("player", false, rec.hpCurve))
+        rec.frame:SetAlpha((HealthAlpha or UnitHealthPercent)("player", false, rec.hpCurve))
     else
         rec.frame:SetAlpha(1)
     end
@@ -348,7 +349,7 @@ local function GateChanged(_, event)
         for rec in pairs(group.members) do
             if rec.on ~= false and not rec.blocked then
                 if not read then
-                    alpha = UnitHealthPercent("player", false, group.curve)
+                    alpha = (HealthAlpha or UnitHealthPercent)("player", false, group.curve)
                     read = true
                 end
                 rec.frame:SetAlpha(alpha)
