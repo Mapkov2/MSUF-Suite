@@ -433,6 +433,21 @@ Check(mod.rows.Reset(changedKeys), "the reset did not run")
 M.RunWithHistory = run
 Check(steps == 1, ("one reset made %d undo steps"):format(steps))
 for _, key in ipairs(changedKeys) do Check(not mod.rows.Changed(key), "the reset left " .. key) end
+-- Settings the factory profile leaves unset reset to the value their row shows then; a factory
+-- profile that sets them wins.
+for key, edit in pairs({ ["skin:theme.windowAnimations"] = "extended", ["skin:theme.readableValues"] = true }) do
+    local row, path = Store.Row(key), key:match("^skin:theme%.(.+)$")
+    skin.DB.theme[path] = nil
+    local default = row.get()
+    row.set(edit)
+    Check(row.get() == edit and mod.rows.Changed(key), "an edited setting has no changed mark: " .. key)
+    Check(mod.rows.Reset({ key }) and row.get() == default and not mod.rows.Changed(key),
+        ("the reset of %s left %s, not %s"):format(key, tostring(row.get()), tostring(default)))
+end
+local Default = P.SkinPageKit.SkinDefault
+Check(Default({ theme = { menuAnimations = false } }, "theme.windowAnimations") == "off"
+    and Default({ theme = { windowAnimations = "extended", menuAnimations = false } }, "theme.windowAnimations") == "extended"
+    and Default({ theme = { readableValues = true } }, "theme.readableValues") == true, "a factory choice was ignored")
 -- Retail: a Micro Bar moved off the look's panel spot resets its scale and
 -- buttons per line to the Retail look's values (0.7 and 6), not the style's.
 if not Suite.Client.isForever then

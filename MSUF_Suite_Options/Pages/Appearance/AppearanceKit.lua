@@ -222,6 +222,10 @@ local function SkinDefault(defaults, id)
     if id == "theme.menuAnimations" or id == "theme.dropdownDimming"
         or id == "theme.windowFocusDimming" or id == "theme.smoothScrolling" or id == "theme.scrollEdgeBounce" then return true end
     if id == "theme.reduceMotion" then return false end
+    -- The factory profile may leave these two unset; their rows then read this.
+    if id == "theme.windowAnimations" then
+        return defaults.theme.windowAnimations or defaults.theme.menuAnimations == false and "off" or "subtle"
+    end
     if id == "theme.readableValues" then return defaults.theme.readableValues == true end
     if id == "suiteEnabled" then return true end
     if id == "enabled.windows" then return defaults.blizzardWindowsEnabled ~= false end
@@ -248,6 +252,8 @@ local function ResetSkinSection(skin, id, rows, contextRows)
             if not seen[row.id] then
                 seen[row.id] = true
                 local value = SkinDefault(defaults, row.id)
+                -- Written straight to the profile here: unset keeps following Menu animations.
+                if row.id == "theme.windowAnimations" then value = defaults.theme.windowAnimations end
                 if value ~= nil or row.id == "theme.windowAnimations" then
                     changes[#changes + 1] = { row = row, value = value }
                 end
