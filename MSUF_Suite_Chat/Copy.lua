@@ -166,9 +166,13 @@ function C.PlainChatMessage(text)
     return plain
 end
 
--- Also clears the chosen text, so a closed dialog keeps no chat content.
+-- Also clears the chosen text, so a closed dialog keeps no chat content. Under
+-- a hidden UI (Alt+Z, a movie) Hide runs no OnHide, so the page is reset here.
+local ResetCopyDialog
 local function HideCopyDialog(panel)
-    if panel then S.QoLClearCopy(panel) end
+    if not panel then return end
+    S.QoLClearCopy(panel)
+    if panel.chatFrame or panel.allView and panel.allView:IsShown() then ResetCopyDialog(panel) end
 end
 C.HideCopyDialog = HideCopyDialog
 
@@ -358,7 +362,7 @@ local function AddNavigation(panel)
     panel.counter:SetPoint("LEFT", panel.next, "RIGHT", 12, 0)
 end
 
-local function ResetCopyDialog(panel)
+function ResetCopyDialog(panel)
     panel.chatFrame, panel.lines, panel.matches, panel.searchLines, panel.allOpen = nil, nil, nil, nil, nil
     panel.search:ClearFocus()
     panel.search:SetText("")
@@ -372,6 +376,14 @@ local function ResetCopyDialog(panel)
     end
 end
 
+-- A hidden UI runs this too: the window itself stays shown then and keeps its page.
+local function CopyDialogHidden(panel)
+    if not panel:IsShown() then return ResetCopyDialog(panel) end
+    panel.search:ClearFocus()
+    panel.edit:ClearFocus()
+    if panel.allView then panel.allView.EditBox:ClearFocus() end
+end
+
 local function CreateCopyDialog()
     local panel = C.NewChatCopyDialog("Copy chat message (drag to move)", "Choose a line, then press Ctrl+C", WIDTH, CHOOSER)
     panel.copyAll = CreateActionButton(panel, TEXT.copyAll, ALL_BUTTON_WIDTH, function() CopyAll(panel) end)
@@ -379,7 +391,7 @@ local function CreateCopyDialog()
     panel.hint:SetPoint("TOPRIGHT", panel.copyAll, "TOPLEFT", -12, 0)
     AddSearch(panel)
     AddNavigation(panel)
-    panel:SetScript("OnHide", ResetCopyDialog)
+    panel:SetScript("OnHide", CopyDialogHidden)
     return panel
 end
 
