@@ -682,6 +682,18 @@ do
     geometry.SetSuiteShapes(nil, "slanted", 3, 1, false, false)
     assert(skin.Theme.ApplyLook("midnight") and skin.Theme.SetColor("accent", .9, .2, .3, 1))
     page:Refresh(true)
+    -- One picture draws every profile's style: a switch repaints it and builds nothing.
+    local window, regions, children = picture.window, select("#", picture.window:GetRegions()), select("#", picture:GetChildren())
+    local function Repainted()
+        page.spec.paint(page.cards[1].card, picture)
+        local accent = skin.DB.theme.colors.accent
+        for _, region in ipairs({ window:GetRegions() }) do
+            if region.GetText and region:GetText() == "x" then assert(region:GetTextColor() == accent[1], "the picture kept old colors") end
+        end
+        return picture.window == window and window:IsShown() and select("#", window:GetRegions()) == regions
+            and select("#", picture:GetChildren()) == children
+    end
+    assert(Repainted(), "another profile's Current look built a second picture")
     local shape = geometry.Resolve(button).shape
     assert(shape == "slantcap1" and M.SyncExternalHistoryState(), "the buttons do not follow the Suite's shape: " .. shape)
     Click(page.cards[7])
@@ -694,6 +706,7 @@ do
     assert(profiles.SetActiveProfile(home) and profiles.DeleteProfile("Made anew"))
     assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
     page:Refresh(true)
+    assert(Repainted(), "going back to a profile built another picture")
 end
 P.AnchoredContextMenu = anchored
 local combat = P.Combat

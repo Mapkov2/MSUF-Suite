@@ -354,8 +354,19 @@ local ITEMS = {
     { 134952, "Oak Shield", "7 g", 1, 1, 1 },
     { 133345, "Rune Ring", "41 g", 0, 0.55, 1 },
 }
+
+-- The picture's next texture or label: every paint draws them in one order, so a later one takes the first
+-- one's again. A parent without a list (a merchant row) is drawn once.
+local function Next(parent, make, ...)
+    local list = parent.drawn
+    if not list then return make(parent, ...) end
+    list.at = list.at + 1
+    list[list.at] = list[list.at] or make(parent, ...)
+    return list[list.at]
+end
+
 local function Box(parent, x, y, width, height, color)
-    local texture = parent:CreateTexture(nil, "ARTWORK")
+    local texture = Next(parent, parent.CreateTexture, nil, "ARTWORK")
     texture:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
     texture:SetSize(width, height)
     texture:SetColorTexture(unpack(color))
@@ -363,7 +374,8 @@ local function Box(parent, x, y, width, height, color)
 end
 
 local function Caption(parent, text, x, y, width, color)
-    local label = P.T.Font(parent, "GameFontHighlightSmall", "", color)
+    local label = Next(parent, P.T.Font, "GameFontHighlightSmall", "", color)
+    label:SetTextColor(color[1], color[2], color[3], color[4] or 1)
     label:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
     label:SetWidth(width)
     label:SetWordWrap(false)
@@ -382,14 +394,16 @@ local function Plate(parent, x, y, w, h, fill, border, geometry, opacity)
     local painter = Store.Loaded().Geometry
     local shape = painter.Resolve({ shape = geometry.family, radius = geometry.radius, border = geometry.border })
     local function Layer(asset, color, level, alpha)
-        local texture = parent:CreateTexture(nil, "ARTWORK", nil, level)
+        local texture = Next(parent, parent.CreateTexture, nil, "ARTWORK", nil, level)
+        texture:SetShown(asset ~= nil)
+        if not asset then return end
         texture:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
         texture:SetSize(w, h)
         painter.ConfigureShape(texture, asset, shape)
         texture:SetVertexColor(color[1], color[2], color[3], (color[4] or 1) * (alpha or 1))
     end
     Layer(shape.fill, fill, -3, opacity)
-    if shape.edge then Layer(shape.edge, border, -2) end
+    Layer(shape.edge, border, -2)
 end
 
 local function ScalePicture(frame, width, height)
@@ -399,9 +413,14 @@ end
 local function Picture(frame, profile)
     local theme, geometry = profile.theme, profile.geometry
     local colors = theme.colors
-    local panel = CreateFrame("Frame", nil, frame)
-    panel:SetSize(220, 138)
-    panel:SetPoint("CENTER")
+    local panel = frame.window
+    if not panel then
+        panel = CreateFrame("Frame", nil, frame)
+        panel:SetSize(220, 138)
+        panel:SetPoint("CENTER")
+        panel.drawn = {}
+    end
+    panel.drawn.at = 0
     Plate(panel, 0, 0, 220, 138, colors.background, colors.border, geometry, theme.shellOpacity)
     Box(panel, 1, 27, 218, 1, colors.border)
     local accent = colors.accent
@@ -440,8 +459,7 @@ local function Paint(card, frame, values)
         profile = card.profile
     end
     if frame.theme == profile.theme then return end
-    if frame.window then frame.window:Hide()
-    else
+    if not frame.window then
         Stone(frame)
         frame:HookScript("OnSizeChanged", ScalePicture)
     end
