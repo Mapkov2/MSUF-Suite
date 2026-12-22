@@ -11,7 +11,7 @@ local OVERVIEW, EQUIPMENT, COMPARE, ATTRIBUTES, REPUTATION = "overview", "gear",
 local CURRENCY = "currency"
 local IN_COMBAT = { inCombat = true }
 local ITEM_EVENTS = { "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }
-local SCREEN_EVENTS = { "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }
+local WINDOW_EVENTS = { "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED", "UNIT_PORTRAIT_UPDATE", "PORTRAITS_UPDATED" }
 local INSPECT_IDENTITY_EVENTS = { "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE" }
 local MODEL_EVENTS = { "UNIT_MODEL_CHANGED" }
 local SET_EVENTS = { "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED" }
@@ -20,7 +20,8 @@ local ZONE_EVENTS = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_
 local CancelInspect, ClearPendingPaint, Close, HideTooltip,
     Identity, OnClose, OnEnter, OnLeave,
     SuspendPaint, Unsubscribe = NS.BindPanelLifecycle(Module, PLAYER, INSPECT)
-local function PaintHeader()
+local function PaintHeader(newPortrait)
+    if newPortrait then Module.view.header:ForgetPortrait() end
     local average = Module.average
     if not average and Module.kind == INSPECT and not Module.gear.missingLinks then average = Module.gear.visibleAverage end
     local shownAverage = Pages.FormatItemLevel(average) or "—"
@@ -40,7 +41,7 @@ local function ReadHeaderExtras()
     if showZone then data.zone = NS.String(GetMinimapZoneText()) end
 end
 
-local function Header()
+local function Header(newPortrait)
     local unit, kind = Module.unit, Module.kind
     local level = NS.Number(UnitLevel(unit))
     local class = NS.String(UnitClass(unit))
@@ -53,7 +54,7 @@ local function Header()
     end
     Module.name, Module.level, Module.class = name, level, class
     Module.header.level, Module.header.class = level and level > 0 and level or nil, class
-    PaintHeader()
+    PaintHeader(newPortrait)
 end
 
 local function InspectSpeedChanged(relayout)
@@ -227,8 +228,11 @@ function Dirty(_, event, first, success)
         if Module.view.nativeLayout and not Host.InCombat() then
             Module.layoutGeometry.WindowAction(Module.layoutRoot, "prepare")
         end
-        Module.view:FitScreen()
-        return
+        return Module.view:FitScreen()
+    end
+    if event == "UNIT_PORTRAIT_UPDATE" or event == "PORTRAITS_UPDATED" then
+        if Module.kind == INSPECT and not Inspect.Same(Module.unit, Module.guid) then return end
+        return PaintHeader(true)
     end
     if event == "PLAYER_TARGET_CHANGED" or event == "GROUP_ROSTER_UPDATE" then
         if not Inspect.Same(Module.unit, Module.guid, event) then Close() end
@@ -236,13 +240,11 @@ function Dirty(_, event, first, success)
     end
     if event == "PLAYER_GUILD_UPDATE" then
         Module.header.guild = NS.String((GetGuildInfo(Module.unit)))
-        PaintHeader()
-        return
+        return PaintHeader()
     end
     if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then
         Module.header.zone = NS.String(GetMinimapZoneText())
-        PaintHeader()
-        return
+        return PaintHeader()
     end
     if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
         if Module.kind == INSPECT and Inspect.Waiting() then return end
@@ -250,8 +252,7 @@ function Dirty(_, event, first, success)
         if not id or not Module.gear.pending[id] then return end
         if NS.Public(success) and success == false then
             Module.gear.pending[id] = nil
-            ReleaseResolvedItems()
-            return
+            return ReleaseResolvedItems()
         end
         if Module.kind == INSPECT then Module.inspectItems[id] = true
         else Module.dirtyAll, Module.dirtyHeader = true, true end
@@ -334,7 +335,7 @@ local function SelectTab(tab, preserveSlot, showAudit)
     end
     Module.tab, Module.dirtyPage, Module.reputationKey = tab, nil, Pages.ReputationKey(tab, config, Module.custom)
     Unsubscribe()
-    Subscribe(SCREEN_EVENTS)
+    Subscribe(WINDOW_EVENTS)
     if Module.kind == PLAYER then
         local custom = Module.custom
         if custom then
@@ -372,7 +373,7 @@ local function OnMinimized(minimized, tab)
     if Module.kind ~= INSPECT then return end
     if minimized then
         SuspendPaint()
-        Subscribe(SCREEN_EVENTS)
+        Subscribe(WINDOW_EVENTS)
         Subscribe(INSPECT_IDENTITY_EVENTS)
         return
     end
@@ -583,7 +584,7 @@ local function Open(kind, unit, guid, tab, nativeRoot, nativeTab)
     view:ApplyWindowPreferences(Suite.ModuleState("characterPanel"))
     view:FitScreen()
     ReadHeaderExtras()
-    Header()
+    Header(true)
     SelectTab(tab)
     view.frame:Show()
     if view.nativeLayout then Module.layoutGeometry.Present(nativeRoot, view.frame) end

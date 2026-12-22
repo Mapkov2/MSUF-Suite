@@ -921,6 +921,26 @@ do
                 reputationFill = config.showReputationBars and .25 or nil },
         } }
     end
+    do
+        local drawn = {}
+        SetPortraitTexture = function(_, unit) drawn[#drawn + 1] = unit end
+        view:ApplyHeaderSettings({})
+        view:SetHeader("Mapko", nil, "19", "player", "A")
+        local first = #drawn
+        view:SetHeader("Mapko", nil, "20", "player", "A")
+        assert(#drawn == first, "new header text drew the portrait again")
+        view.header:ForgetPortrait()
+        view:SetHeader("Mapko", nil, "20", "player", "A")
+        view:SetHeader("Hayato", nil, "20", "target", "B")
+        assert(#drawn == first + 2 and drawn[#drawn] == "target", "one opening did not draw one portrait")
+        view:ApplyHeaderSettings({ headerPortraitVisible = false })
+        view.header:ForgetPortrait()
+        view:ReflowText()
+        assert(#drawn == first + 2, "a hidden portrait was drawn")
+        view:ApplyHeaderSettings({})
+        assert(#drawn == first + 3, "a portrait shown again kept its old look")
+        SetPortraitTexture = Write
+    end
     assert(loadfile(path .. "Preview.lua"))("MSUF_Suite_CharacterPanel", ns)
     local preview = suite.CharacterPanelPreview.New(parent, {
         own = { name = "Sample", portrait = "player", itemLevel = "12" },
@@ -1056,6 +1076,14 @@ do
     preview:Paint(config, "own", order, "reputation", {}, 800)
     preview:VisitContent(function() error("built-in report retained custom handles") end)
     preview:Paint(config, "own", order, last.id, {}, 800)
+    local portraits = 0
+    SetPortraitTexture = function() portraits = portraits + 1 end
+    preview:Paint(config, "own", order, last.id, {}, 800)
+    assert(portraits == 0, "a warm preview paint drew the portrait again")
+    preview:Hide()
+    assert(portraits == 0, "the closing preview drew the portrait")
+    preview:Paint(config, "own", order, last.id, {}, 800)
+    assert(portraits == 1, "the reopened preview kept its old portrait")
     preview:Hide()
     preview:VisitContent(function() error("hidden preview retained content targets") end)
     Strict.Install()

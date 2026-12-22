@@ -851,7 +851,12 @@ local function Run(forever)
                             assert(visible.skills and visible.pvp and visible.statistics)
                         end
                     end,
-                    SetHeader = function(_, _, _, itemLevel, unit, _, data)
+                    header = { ForgetPortrait = function() runtime.view.portraitUnit = nil end },
+                    SetHeader = function(self, _, _, itemLevel, unit, identity, data)
+                        if self.portraitUnit ~= unit or self.portraitIdentity ~= identity then
+                            self.portraitUnit, self.portraitIdentity = unit, identity
+                            context.portraits = (context.portraits or 0) + 1
+                        end
                         lastUnit, lastHeader, shownItemLevel = unit, data, itemLevel
                     end,
                     SetContextAction = function(_, label) lastContext = label end,
@@ -1003,7 +1008,14 @@ local function Run(forever)
     assert(appearancePaints == closedAppearance, "a settings refresh painted the closed hosted view")
     armorReads = 0
     local beforeSounds, beforeOpenReads, beforeTabSounds = openSounds, gearReads, tabSounds
+    assert(not callbacks.UNIT_PORTRAIT_UPDATE and not callbacks.PORTRAITS_UPDATED, "the closed panel listens for portraits")
+    context.portraits = 0
     Press("C")
+    assert(context.portraits == 1, "the reopened panel kept the portrait of the last opening")
+    Event(runtime, "UNIT_PORTRAIT_UPDATE", "player")
+    assert(context.portraits == 2, "the open panel missed a changed look")
+    Event(runtime, "PORTRAITS_UPDATED")
+    assert(context.portraits == 3, "the open panel missed reloaded portraits")
     assert(runtime.view == hostedView and runtime.view.frame:IsShown() and lastTab == "overview"
         and lastKind == "character" and lastWithModel)
     assert(actions.windowAction("maximize") and lastWindowAction == "maximize", "Suite caption lost its native window owner")
@@ -1070,6 +1082,7 @@ local function Run(forever)
         "live header settings, order or secret fallback not applied")
     Event(runtime, "ZONE_CHANGED")
     assert(zoneReads == 2 and guildReads == 1 and callbacks.PLAYER_GUILD_UPDATE)
+    assert(context.portraits == 3, "a tab, settings or zone change drew the portrait again")
     runtime.config.headerNameSize = 25
     runtime:Refresh()
     Flush()
@@ -1672,7 +1685,12 @@ local function Run(forever)
     assert(lastGearSummary[3].value == "100%" and next(tickers), "returning to Overview did not resume mounted speed")
     runtime.view:SetMinimized(true)
     assert(not callbacks.UNIT_AURA and not next(tickers), "minimized Inspect retained travel work")
+    context.portraits = 0
+    Event(runtime, "UNIT_PORTRAIT_UPDATE", "target")
+    assert(context.portraits == 1, "minimized Inspect missed a changed look")
     units.target = "B"
+    Event(runtime, "PORTRAITS_UPDATED")
+    assert(context.portraits == 1, "Inspect drew another player's portrait")
     Event(runtime, "PLAYER_TARGET_CHANGED")
     assert(not runtime.view.frame:IsShown(), "stale Inspect remained")
     units.target = "A"
@@ -1680,6 +1698,7 @@ local function Run(forever)
     InspectFrame:Show()
     Event(runtime, "INSPECT_READY", "A")
     Flush()
+    assert(context.portraits == 2, "Inspect kept the portrait of the last opening")
     assert(next(tickers), "reopening Inspect did not resume mounted speed")
     -- Hiding the UI (Alt+Z, cinematics) hides UIParent: the view hears OnHide but keeps its own shown flag.
     runtime.view.frame.scripts.OnHide(runtime.view.frame)

@@ -190,6 +190,11 @@ local function DrawPortrait(renderer, button, unit, identity)
     return MARGIN + button.size + 11
 end
 
+-- The same character can look different by now, so the next paint draws it again.
+function Render:ForgetPortrait()
+    self.buttons.portrait.unit = nil
+end
+
 local function DrawItemLevel(renderer, button, value, right, compact)
     if not Present(button, not compact and value ~= nil) then return right end
     Text(button.text, value)

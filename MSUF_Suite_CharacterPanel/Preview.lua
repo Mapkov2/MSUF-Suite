@@ -227,6 +227,7 @@ function Preview:Hide()
     if self.tab == "statistics" then NS.Statistics.Detach(self) end
     self.view.frame:Hide()
     self.view:RefreshAppearance(nil)
+    self.view.header:ForgetPortrait()
     self.reopen = true
     self:ContentChanged()
 end
