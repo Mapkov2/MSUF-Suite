@@ -69,10 +69,12 @@ assert(height > 110 and height <= 118, "character sample does not fit the pictur
 local function Click(button) button:GetScript("OnClick")(button, "LeftButton") end
 local function Orders()
     if not ui.expandedLayout then return end
-    print("Checking all six column orders and stacked layout", page.active and "Looks" or "Style")
+    local paired = page.active and P.HM.EditorShell and P.HM.EditorShell.PairPosition
     local view = M.GetPersistentMenuStateTable("editorView")
     local saved, before, dropdown = view.order, view.beforePreview, M.Widgets.OpenDropdown
-    local orders = { "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }
+    local orders = paired and { "right", "center" }
+        or { "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }
+    print("Checking column orders at both widths", page.active and "Looks" or "Style", #orders)
     for _, width in ipairs({ 1340, 612 }) do
         ui.body:SetSize(width, 870)
         ui:Layout()
@@ -81,7 +83,7 @@ local function Orders()
             M.Widgets.OpenDropdown = function(_, items, _, callback) choices, choose = items, callback end
             Click(assert(ui.layoutButton, "Layout button missing"))
             M.Widgets.OpenDropdown = dropdown
-            assert(choices and choices[i].value == order, "missing layout " .. order)
+            assert(choices and #choices == #orders and choices[i].value == order, "missing layout " .. order)
             choose(order)
             local driver = ui.orderMotion
             if driver and driver.order then
@@ -98,7 +100,8 @@ local function Orders()
                 assert(columns.order == order and not columns.stacked and columns.preview > 0, "layout " .. order .. " at " .. width)
                 if page.active then
                     assert(x + page.frame:GetWidth() <= px or px + columns.preview <= x, "overlap " .. order)
-                    assert((px == 0) == (i >= 5), "Looks ignored preview order " .. order)
+                    local previewFirst = paired and order == "center" or i >= 5
+                    assert((px == 0) == previewFirst, "Looks ignored preview order " .. order)
                 else
                     local _, _, _, list = ui.elementPanel:GetPoint(1)
                     local _, _, _, inspector = ui.inspector:GetPoint(1)
@@ -728,6 +731,7 @@ assert(not preview.merchant:IsShown() and preview.panel:IsShown(), "detail previ
 assert(not page.active and ui.inspector:IsShown() and ui.elementPanel:IsShown(), "wide button did not open Style")
 Orders()
 local tabs = assert(ui.skinTabs)
+local descriptions = { style = "Style, palette, motion", windows = "Window controls and layout", addons = "Integrations and addon windows" }
 for index, value in ipairs({ "looks", "style", "windows", "addons" }) do
     Click(tabs.buttons[index])
     assert(tabs:GetValue() == value, "wrong tab " .. value)
@@ -737,12 +741,18 @@ for index, value in ipairs({ "looks", "style", "windows", "addons" }) do
         if P.ElementList.BuildRest(panel) then P.ElementList.Layout(panel) end
         local first = assert(panel.order[1], "empty visible list on " .. value).def
         assert(first.home == mod.homes.HomeOf("skin"), "wrong first home on " .. value)
+        assert(first.sub == descriptions[value], "wrong master row description on " .. value)
         local listed = {}
         for _, row in ipairs(panel.order) do
             local home = row.def.home
             assert(home and not listed[home.key], "duplicate visible home on " .. value)
             listed[home.key] = true
-            assert(row.sub and row.sub:IsShown(), "missing sub-line " .. home.key)
+            if P.T.editorType and row.def.sub ~= "All plates" then
+                assert(row.def.sub and row.detail == P.Tr(row.def.sub) and not rawget(row, "sub"),
+                    "wrong tooltip detail for " .. home.key .. " on " .. value)
+            else
+                assert(row.sub and row.sub:IsShown(), "missing sub-line " .. home.key)
+            end
             if home.switch then assert(row.switch and row.switch:IsShown(), "missing switch " .. home.key) end
         end
         for _, home in ipairs(mod.homes.List()) do

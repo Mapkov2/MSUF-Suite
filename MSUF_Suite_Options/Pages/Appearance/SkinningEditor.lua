@@ -226,7 +226,7 @@ local function SelectInPreview(mod, partKey, key, ui)
 end
 
 -- The whole row keeps one name on every tab: its switch turns all of Skinning on or off (skin:enabled), so a
--- tab name ("All windows") would promise less than it does. Its sub-line and the sample window's title follow the tab.
+-- tab name ("All windows") would promise less than it does. Its description and the sample window's title follow the tab.
 local GLOBAL_SUB = { style = "Style, palette, motion", windows = "Window controls and layout", addons = "Integrations and addon windows" }
 local SUBJECTS = { windows = "Blizzard window", addons = "Addon window" }
 
@@ -240,7 +240,7 @@ local function ShowStage(mod, ui, part)
     preview.SetStage(row.stage or "window", row.subject or SUBJECTS[P.EditorRegistry.Scope(mod)])
 end
 
--- The tab changed, or the page was built on one: the preview's tab and its stage, and the whole row's sub-line.
+-- Keep the preview and whole row description in sync when building or switching tabs.
 local function Sync(mod, ui)
     local scope = P.EditorRegistry.Scope(mod)
     local preview = ui and ui.skinPreview
@@ -250,8 +250,10 @@ local function Sync(mod, ui)
     if def and def.home and def.home.key == "skin" then
         def.sub = GLOBAL_SUB[scope]
         local row = panel.rowByKey[def.key]
-        -- The list paints the sub-line from row.subText on its next layout.
-        if row and row.sub then
+        -- Current hosts read the detail on hover. Older hosts lay out a visible subtitle.
+        if row and row.detail then
+            row.detail = Tr(def.sub)
+        elseif row and row.sub then
             row.subText, row._placeW = Tr(def.sub), nil
             P.ElementList.Layout(panel)
         end
