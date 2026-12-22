@@ -102,7 +102,6 @@ local themeListener = {}
 local achievementRowHooks = Kit.WeakSet()
 local categoryRowHooks = Kit.WeakSet()
 local comparisonRowHooks = Kit.WeakSet()
-local statRowHooks = Kit.WeakSet()
 local filterArrows = Kit.WeakSet()
 local RefreshAchievementRows
 
@@ -452,10 +451,6 @@ local function ConcealStatTexture(region, group, surface)
     end
 end
 
-local SkinStatRow
-
-local function OnStatRowInit(row) RunOrDeferRows(SkinStatRow, row) end
-
 local function RefreshStatBox(group, box)
     local paint = box and group.lists[box]
     if paint then Kit.ForEachRow(box, paint) end
@@ -466,7 +461,7 @@ local function StatsUpdated()
     RunOrDeferRows(RefreshStatBox, Kit.Path(Global("AchievementFrameComparison"), "StatContainer", "ScrollBox"))
 end
 
-SkinStatRow = function(group, row)
+local function SkinStatRow(group, row)
     local header = Field(row, "isHeader")
     if not NS.Safety.Public(header) then return end
     if group.surfaces[row] and OwnsSurface(row) then
@@ -485,10 +480,6 @@ SkinStatRow = function(group, row)
         Kit.SetTextColor(group.textColors, title, "accentBright", true)
     elseif title then
         Kit.ForgetTextColor(group.textColors, title)
-    end
-    if not statRowHooks[row] then
-        statRowHooks[row] = true
-        Kit.HookFunction(row, "Init", OnStatRowInit)
     end
 end
 
@@ -727,12 +718,6 @@ local function SkinRetailAchievements(root, group, state)
     end
     if not statHooks.compStats then
         statHooks.compStats = Kit.HookGlobal("AchievementFrameComparison_UpdateStatsDataProvider", StatsUpdated)
-    end
-    if not statHooks.statMixin then
-        statHooks.statMixin = Kit.HookFunction(Global("AchievementStatTemplateMixin"), "Init", OnStatRowInit)
-    end
-    if not statHooks.compMixin then
-        statHooks.compMixin = Kit.HookFunction(Global("AchivementComparisonStatMixin"), "Init", OnStatRowInit)
     end
     RefreshAchievementRows(state)
 end

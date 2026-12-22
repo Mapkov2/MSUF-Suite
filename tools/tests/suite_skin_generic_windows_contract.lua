@@ -2418,7 +2418,11 @@ Section("Retail first open tabs and recycled statistics headers", function()
     local extraTex = { GetObjectType = function() return "Texture" end }
     subHeader.isHeader, subHeader.Left, subHeader.Middle, subHeader.Right, subHeader.Background = false, {}, {}, {}, {}
     subHeader.Title = Text(1, 0.82, 0)
-    function subHeader:GetRegions() return self.Left, self.Middle, self.Right, self.Background, extraTex end
+    local scans = 0
+    function subHeader:GetRegions()
+        scans = scans + 1
+        return self.Left, self.Middle, self.Right, self.Background, extraTex
+    end
     stats.rows[1], stats.rows[2] = header, subHeader
     ready()
     Check(painted[AchievementFrame.Tab1] and painted[AchievementFrame.Tab2] and painted[AchievementFrame.Tab3], "cold open missed a bottom tab")
@@ -2428,9 +2432,12 @@ Section("Retail first open tabs and recycled statistics headers", function()
     Check(faded[subHeader.Left] and faded[subHeader.Middle] and faded[subHeader.Right]
         and faded[subHeader.Background] and faded[extraTex],
         "value row skipped concealing reusable header plates or native textures")
-    -- Recycling a value row into a subcategory header via Init or UpdateDataProvider keeps plates concealed.
+    -- ScrollBox invokes the row initializer immediately before OnInitializedFrame.
     faded[subHeader.Left], faded[subHeader.Middle], faded[subHeader.Right] = nil, nil, nil
+    scans = 0
     AchievementStatTemplateMixin.Init(subHeader, { header = true })
+    stats:Initialize(subHeader)
+    Expect(scans == 1, "stat row decorated repeatedly in one native initialization")
     Check(faded[subHeader.Left] and faded[subHeader.Middle] and faded[subHeader.Right]
         and subHeader.Title:GetTextColor() == 1,
         "recycled subcategory header (Dastardly Duos / Legion Remix) kept its Blizzard header plate")
