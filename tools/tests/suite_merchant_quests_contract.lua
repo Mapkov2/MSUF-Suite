@@ -169,6 +169,8 @@ local accountDone, trivial, logIndex, questInfo = {}, {}, {}, {}
 local active, available = {}, {}
 GetQuestMoneyToGet = function() return questCost end
 GetQuestID = function() return questID end
+local pvpQuest
+QuestFlagsPVP = function() return pvpQuest end
 AcceptQuest = function() accepted = accepted + 1 end
 IsQuestCompletable = function() return completable end
 CompleteQuest = function() completed = completed + 1 end
@@ -230,6 +232,20 @@ assert(completed == 2, "a quest that became completable was not retried")
 Fire(quests, "QUEST_FINISHED")
 Fire(quests, "QUEST_DETAIL")
 assert(accepted == 2, "a finished dialog did not allow the next quest")
+
+-- Blizzard's Accept button confirms a quest that flags the player for PvP: the
+-- offer stays open for it, also when the flag is unreadable.
+Fire(quests, "QUEST_FINISHED")
+for _, flag in ipairs({ true, secret }) do
+    pvpQuest = flag
+    Fire(quests, "QUEST_DETAIL")
+    Fire(quests, "QUEST_DETAIL")
+    assert(accepted == 2 and not quests.handled.QUEST_DETAIL, "a PvP quest was accepted without Blizzard's confirmation")
+end
+pvpQuest = false
+Fire(quests, "QUEST_DETAIL")
+assert(accepted == 3, "a quest without a PvP flag stayed manual")
+accepted, pvpQuest = 2, nil
 
 -- Reward choices and quests that cost money stay manual; so does Shift.
 questChoices = 2

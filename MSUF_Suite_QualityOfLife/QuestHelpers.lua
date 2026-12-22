@@ -168,6 +168,9 @@ local function Quest(self, event)
     if not Allowed(self, questID, info) or self.handled[event] == questID then return end
     local c = self.config
     if event == "QUEST_DETAIL" and c.accept then
+        -- Blizzard's own Accept button asks first when the quest flags the player for PvP.
+        local flags = QuestFlagsPVP()
+        if not Public(flags) or flags then return end
         self.handled[event] = questID
         AcceptQuest()
     elseif event == "QUEST_PROGRESS" and c.complete then
