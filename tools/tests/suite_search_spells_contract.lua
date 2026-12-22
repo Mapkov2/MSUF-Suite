@@ -133,6 +133,8 @@ do
     C_CooldownViewer = { GetCooldownViewerCooldownInfo = function(id) return cdInfos[id] end }
     -- Cold path before the runtime loads: saved b keys resolve their name and spell IDs.
     P.S.CooldownManagerBarEntries = nil
+    P.Available = function(id) return id == "cooldownManager" end
+    config.listsData = "stored"
     Suite.Client.isForever, spec, group, config.c1_shareContents = false, 62, 1, false
     lists.specs[62] = { ess = { "b9991", "b9992", "b9994" } }
     local rows = {}
