@@ -158,6 +158,7 @@ end
 
 local function Load(forever, saved)
     local suite = {
+        Suite = {},
         Client = { isForever = forever },
         RootDB = saved or {},
         CreateFrame = CreateFrame,
@@ -295,8 +296,8 @@ local latestOutput = table.concat(lines, "\n")
 Check(reads == reading and latestOutput:find("/61/", 1, true) and not latestOutput:find("2846", 1, true),
     "the latest report lost the unsettled attempt or selected the older pinned failure")
 local dialog, copied = {}, nil
-reload.QoLCopyDialog = function() return dialog end
-reload.QoLShowCopy = function(panel, content)
+reload.Suite.QoLCopyDialog = function() return dialog end
+reload.Suite.QoLShowCopy = function(panel, content)
     Check(panel == dialog, "report used an unrelated copy panel")
     copied = content
 end

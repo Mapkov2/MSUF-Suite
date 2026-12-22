@@ -258,13 +258,13 @@
    "file": "MSUF_Suite/Core/DevQuestTurnIn.lua",
    "kind": "lod",
    "reason": "The report also works before the load-on-demand Suite Modules copy dialog is available, using local chat in that case.",
-   "symbol": "Suite.QoLCopyDialog"
+   "symbol": "S.QoLCopyDialog"
   },
   {
    "file": "MSUF_Suite/Core/DevQuestTurnIn.lua",
    "kind": "lod",
    "reason": "The report also works before the load-on-demand Suite Modules copy dialog is available, using local chat in that case.",
-   "symbol": "Suite.QoLShowCopy"
+   "symbol": "S.QoLShowCopy"
   },
   {
    "file": "MSUF_Suite/Core/Extensions.lua",

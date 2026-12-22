@@ -41,10 +41,10 @@ local function CopyText(text)
         local loaded = C_AddOns.LoadAddOn("MSUF_Suite_Modules")
         if not loaded then return end
     end
-    copyDialog = copyDialog or Suite.QoLCopyDialog("Copy", "Ctrl+C", 620, { height = 190 })
+    copyDialog = copyDialog or P.S.QoLCopyDialog("Copy", "Ctrl+C", 620, { height = 190 })
     copyDialog.edit:SetMultiLine(true)
     copyDialog.edit:SetHeight(114)
-    Suite.QoLShowCopy(copyDialog, text)
+    P.S.QoLShowCopy(copyDialog, text)
 end
 
 local function ShowReport(skin)

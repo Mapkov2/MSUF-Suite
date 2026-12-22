@@ -309,9 +309,10 @@ local function Report(latest)
     end
     local header = "QuestDiag/" .. SCHEMA .. " stored build/suite/quest/skin/reason/settled="
         .. Columns(report.build, report.suite, report.quest, report.skin, report.reason, report.settled == true)
-    if not Suite.InCombat() and Suite.QoLCopyDialog and Suite.QoLShowCopy then
-        copyDialog = copyDialog or Suite.QoLCopyDialog("Copy", "Ctrl+C", 560)
-        Suite.QoLShowCopy(copyDialog, header .. " | " .. table.concat(report.rows, " | "))
+    local S = Suite.Suite
+    if not Suite.InCombat() and S.QoLCopyDialog and S.QoLShowCopy then
+        copyDialog = copyDialog or S.QoLCopyDialog("Copy", "Ctrl+C", 560)
+        S.QoLShowCopy(copyDialog, header .. " | " .. table.concat(report.rows, " | "))
     else
         Suite.Print(header)
         for _, row in ipairs(report.rows) do Suite.Print(row) end
