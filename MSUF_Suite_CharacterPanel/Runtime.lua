@@ -163,6 +163,10 @@ local function Paint(event)
     elseif tab == ATTRIBUTES then
         view:ShowGroups(Pages.Overview(groups, true, combat), combat)
     elseif tab == COMPARE then
+        if Module.dirtyOwn then
+            Module.dirtyOwn = nil
+            Gear.Read(Module.reader, Module.ownGear, "player", Identity("player"), NS.Number(UnitLevel("player")))
+        end
         wipe(groups)
         Gear.Compare(groups, Module.ownGear, model)
         view:ShowGroups(groups, combat)
@@ -173,12 +177,7 @@ local function Paint(event)
 end
 
 local function ReleaseResolvedItems()
-    if Module.kind ~= INSPECT or next(Module.gear.pending) then return end
-    for i = 1, #ITEM_EVENTS do
-        local event = ITEM_EVENTS[i]
-        Module.context:RemoveEvent(event)
-        Module.subscriptions[event] = nil
-    end
+    if Module.kind == INSPECT and not next(Module.gear.pending) then SetEvents(ITEM_EVENTS, false) end
 end
 
 local function Flush()
@@ -256,6 +255,8 @@ function Dirty(_, event, first, success)
         end
         if Module.kind == INSPECT then Module.inspectItems[id] = true
         else Module.dirtyAll, Module.dirtyHeader = true, true end
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" and Module.kind == INSPECT then
+        Module.dirtyOwn = true
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         local slot = NS.Number(first)
         if not slot or not Module.gear.bySlot[slot] then return end
@@ -360,8 +361,8 @@ local function SelectTab(tab, preserveSlot, showAudit)
         Subscribe(MODEL_EVENTS)
         if next(Module.gear.pending) then Subscribe(ITEM_EVENTS) end
         if tab == COMPARE then
-            local own = Module.ownGear
-            Gear.Read(Module.reader, own, "player", Identity("player"), NS.Number(UnitLevel("player")))
+            Module.dirtyOwn = true
+            Subscribe(ATTRIBUTE_EVENTS, true)
         end
     end
     PaintTabs()

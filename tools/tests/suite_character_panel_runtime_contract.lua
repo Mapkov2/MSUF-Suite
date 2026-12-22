@@ -1666,6 +1666,29 @@ local function Run(forever)
     assert(#lastReport == 1 and lastReport[1].rows[1].value == "18 > 24 - +6"
         and lastReport[1].rows[2].value == "20 > —", "comparison lost aligned slots or treated unknown as zero")
     assert(openSounds == beforeSounds + 1, "Inspect handoff replayed the native opening sound")
+    do
+        -- The player swaps the helm while the comparison is open.
+        local read, ownReads, level = ns.Gear.Read, 0, 30
+        ns.Gear.Read = function(reader, gear, unit, ...)
+            read(reader, gear, unit, ...)
+            if unit == "player" then gear.rows[1].level, ownReads = level, ownReads + 1 end
+        end
+        local before = snapshotReads
+        Event(runtime, "PLAYER_EQUIPMENT_CHANGED", 1, true)
+        Event(runtime, "PLAYER_EQUIPMENT_CHANGED", 16, false)
+        Flush()
+        assert(lastReport[1].rows[1].value == "30 > 24 - -6", "the comparison kept the old own item: " .. lastReport[1].rows[1].value)
+        assert(ownReads == 1 and snapshotReads == before, "one swap read the own gear more than once or touched the snapshot")
+        Event(runtime, "UNIT_MODEL_CHANGED", "target")
+        Flush()
+        assert(ownReads == 1, "an unrelated update read the own gear again")
+        actions.tab("overview")
+        assert(not callbacks.PLAYER_EQUIPMENT_CHANGED, "leaving the comparison kept its equipment listener")
+        level = 18
+        actions.tab("compare")
+        assert(lastReport[1].rows[1].value == "18 > 24 - +6" and ownReads == 2)
+        ns.Gear.Read = read
+    end
     actions.slot(1, nil, "RightButton")
     assert(not usedSlot, "right clicking an inspected item used the player's slot")
     local beforeSnapshot = snapshotReads
