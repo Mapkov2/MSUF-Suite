@@ -515,4 +515,23 @@ do
     Check(edited == live, "editor Utility differed from live after catalog load: " .. edited)
 end
 
+-- Forever form/stance rules must keep matching after training a higher rank
+-- (Devotion Aura 465 -> 10290, Bear Form 5487 -> Dire Bear Form 9634).
+do
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/DisplayRules.lua"))("MSUF_Suite_CooldownManager",
+        { NS = W.NS, Suite = W.S, CDM = C })
+    local prevForm, prevFormInfo = _G.GetShapeshiftForm, _G.GetShapeshiftFormInfo
+    local activeSpell = 10290
+    rawset(_G, "GetShapeshiftForm", function() return 1 end)
+    rawset(_G, "GetShapeshiftFormInfo", function() return nil, nil, nil, activeSpell end)
+    Check(not C.DisplayRules.FormHidden({ formRule = 465 }), "rank 2 Devotion Aura must match saved rank 1 form rule")
+    Check(C.DisplayRules.FormHidden({ formRule = 465, formOutside = true }), "outside rule must hide on higher rank")
+    activeSpell = 9634
+    Check(not C.DisplayRules.FormHidden({ formRule = 5487 }), "Dire Bear Form must match saved Bear Form rule")
+    activeSpell = 768
+    Check(C.DisplayRules.FormHidden({ formRule = 5487 }), "Cat Form must stay hidden under Bear Form rule")
+    rawset(_G, "GetShapeshiftForm", prevForm)
+    rawset(_G, "GetShapeshiftFormInfo", prevFormInfo)
+end
+
 print(("CDM Forever spell ranks: %d checks passed"):format(checks))

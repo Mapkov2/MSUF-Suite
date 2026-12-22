@@ -378,6 +378,7 @@ function S.CooldownManagerGeneration() return C.Catalog.generation end
 -- first rank first (Ranks); elsewhere id and nil. The picker files a typed
 -- rank under its family and finds Blizzard's entry by any rank.
 function S.CooldownManagerSpellRanks(id) return C.Ranks.Canon(id), C.Ranks.Family(id) end
+function S.CooldownManagerFormKey(spell) return C.DisplayRules.FormKey(spell) end
 
 function S.CooldownManagerConsumableCatalog()
     return C.Presets.PICKER_POTIONS, C.Presets.PICKER_RACIALS

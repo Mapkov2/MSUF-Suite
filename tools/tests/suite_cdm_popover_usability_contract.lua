@@ -162,6 +162,31 @@ function tests.F01_choice()
     Fire(pop.rows.glowStyle.choice, "OnClick")
     assert(world.Dropdown().current == 1 and pop.rows.glowStyle.choice.text == "Blizzard alert",
         "F01: a shared Blizzard alert must not read as the bar setting")
+    -- Forever: a saved earlier rank of a form still names that form in the popover and sample label.
+    local prevForever = world.P.Suite.Client.isForever
+    local prevFormKey = world.P.S.CooldownManagerFormKey
+    local prevSpellName = C_Spell.GetSpellName
+    world.P.Suite.Client.isForever = true
+    world.P.S.CooldownManagerFormKey = function(spell)
+        if spell == 10290 then return 465 end
+        if spell == 9634 then return 5487 end
+        return spell
+    end
+    C_Spell.GetSpellName = function(id)
+        if id == 10290 then return "Devotion Aura" end
+        return prevSpellName(id)
+    end
+    rawset(env, "GetShapeshiftFormInfo", function() return 1, true, true, 10290 end)
+    pop = Fresh()
+    assert(Page.SetSpellField(key, "formRule", 465))
+    Page.PaintPopover()
+    assert(pop.rows.formRule.choice.text == "Devotion Aura",
+        "Forever form rule lost its dropdown label after training rank 2: " .. tostring(pop.rows.formRule.choice.text))
+    assert(Page.SampleLabel(pop.rows.formRule.field, 465, "Form or stance") == "Devotion Aura",
+        "Forever form sample label lost its name after training rank 2")
+    world.P.Suite.Client.isForever = prevForever
+    world.P.S.CooldownManagerFormKey = prevFormKey
+    C_Spell.GetSpellName = prevSpellName
 end
 -- "Potion or item": the entry's own way, the best held, then every item with
 -- the mark of its rank and its bag count; no row for other entries.

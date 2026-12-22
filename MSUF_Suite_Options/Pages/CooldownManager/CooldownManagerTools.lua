@@ -4,7 +4,7 @@ if not Page then return end
 
 -- Extra choices are built only in the editor. Store the form spell, not the
 -- transient position it occupies on the player's stance bar.
-function Page.DynamicChoices(field, key)
+function Page.DynamicChoices(field, key, value)
     if field.key == "share" then return Page.CanShare(key) end
     local menu = field.menu
     if menu and field.key == "potionItem" then return Page.PotionChoices(menu, key) end
@@ -12,11 +12,11 @@ function Page.DynamicChoices(field, key)
     local hero = field.key == "glowHero"
     if hero and P.Suite.Client.isForever then return false end
     local n = 1
-    local function Offer(value, label)
-        if not Page.Public(value) or not Page.Public(label) or not value or not label then return end
+    local function Offer(choice, label)
+        if not Page.Public(choice) or not Page.Public(label) or not choice or not label then return end
         n = n + 1
         local item = menu[n] or {}
-        item.value, item.text, item.translate = value, label, false
+        item.value, item.text, item.translate = choice, label, false
         menu[n] = item
     end
     if hero then
@@ -33,10 +33,17 @@ function Page.DynamicChoices(field, key)
     elseif GetNumShapeshiftForms then
         local count = GetNumShapeshiftForms()
         if not Page.Public(count) or type(count) ~= "number" then return false end
+        local stored = value or key and Page.SpellField(key, field.key)
+        local formKey = P.Suite.Client.isForever and type(stored) == "number" and stored > 2
+            and P.S.CooldownManagerFormKey
+        local storedKey = formKey and formKey(stored)
         if count > 0 then Offer(1, Tr("No form")) end
         for i = 1, count do
             local _, _, _, spell = GetShapeshiftFormInfo(i)
-            if Page.Public(spell) and spell then Offer(spell, C_Spell.GetSpellName(spell)) end
+            if Page.Public(spell) and spell then
+                local offered = storedKey and spell ~= stored and formKey(spell) == storedKey and stored or spell
+                Offer(offered, C_Spell.GetSpellName(spell))
+            end
         end
         local _, class = UnitClass("player")
         if Page.Public(class) and class == "ROGUE" then Offer(2, C_Spell.GetSpellName(1784)) end
@@ -379,7 +386,7 @@ function Page.SampleLabel(field, value, label, fields)
             for _, item in ipairs(field.values) do if item[1] == value then return Tr(item[2]) end end
             return label
         end
-        if field.dynamic and not Page.DynamicChoices(field) then return label end
+        if field.dynamic and not Page.DynamicChoices(field, nil, value) then return label end
         for _, item in ipairs(field.menu) do
             if item.value == value or item.value == 0 and value == field.zero then
                 return item.translate == false and item.text or Tr(item.text)

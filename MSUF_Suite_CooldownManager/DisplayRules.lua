@@ -15,6 +15,13 @@ function Rules.NoCharges(charges, maximum, primary)
     return primary == true
 end
 
+-- Forever: forms gain new rank spell IDs (Devotion Aura, Stealth) and Dire Bear Form
+-- replaces Bear Form. Compare saved form rules by canonical form identity on mismatch.
+function Rules.FormKey(spell)
+    if spell == 9634 then return 5487 end
+    return C.Ranks.Canon(spell)
+end
+
 function Rules.FormHidden(ov)
     local key = ov.formRule
     if not key or key == 0 then return false end
@@ -29,7 +36,7 @@ function Rules.FormHidden(ov)
     elseif index and index > 0 then
         local _, _, _, spell = GetShapeshiftFormInfo(index)
         if not S.Public(spell) then return false end
-        match = spell == key
+        match = spell == key or C.Ranks.on and Rules.FormKey(spell) == Rules.FormKey(key)
     end
     return (match == true) == (ov.formOutside == true)
 end
