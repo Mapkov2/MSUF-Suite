@@ -284,23 +284,36 @@ local function ApplyIconSource(texture, buttonName, iconStyle)
     texture:SetTexCoord(cell / ICON_SLOTS, (cell + 1) / ICON_SLOTS, 0, 1)
 end
 
--- Only our four textures follow the AFK fade. Never toggle the protected
--- button, its parent or its visibility driver. New buttons read the same state.
+-- The overlay paints its own disabled opacity, so it ignores the alpha
+-- Blizzard gives a disabled button. It follows the AFK fade and a bar hidden
+-- by alpha. Only our four textures change: never toggle the protected button,
+-- its parent or its visibility driver. New buttons read the same state.
 local core = NS.SuiteCore()
-if not NS.migrationOnly then
-    core.afkCoverListeners = core.afkCoverListeners or {}
-    function core.afkCoverListeners.microBar(covered)
-        for _, state in pairs(states) do
-            Safety.Invoke(state.plate, "SetIgnoreParentAlpha", not covered)
-            Safety.Invoke(state.fill, "SetIgnoreParentAlpha", not covered)
-            Safety.Invoke(state.edge, "SetIgnoreParentAlpha", not covered)
-            Safety.Invoke(state.icon, "SetIgnoreParentAlpha", not covered)
-        end
+local followsBar = false
+
+local function SyncParentAlpha()
+    local ignore = not (core.afkCoverVisible or followsBar)
+    for _, state in pairs(states) do
+        Safety.Invoke(state.plate, "SetIgnoreParentAlpha", ignore)
+        Safety.Invoke(state.fill, "SetIgnoreParentAlpha", ignore)
+        Safety.Invoke(state.edge, "SetIgnoreParentAlpha", ignore)
+        Safety.Invoke(state.icon, "SetIgnoreParentAlpha", ignore)
     end
 end
 
+if not NS.migrationOnly then
+    core.afkCoverListeners = core.afkCoverListeners or {}
+    core.afkCoverListeners.microBar = SyncParentAlpha
+end
+
+-- OwnedMicroBarVisibility.lua: follow while the bar's alpha may hide it.
+function MicroMenuVisual.FollowBarAlpha(follow)
+    followsBar = follow
+    SyncParentAlpha()
+end
+
 local function PrepareOverlayRegion(region)
-    Safety.Invoke(region, "SetIgnoreParentAlpha", not core.afkCoverVisible)
+    Safety.Invoke(region, "SetIgnoreParentAlpha", not (core.afkCoverVisible or followsBar))
     Safety.Invoke(region, "SetIgnoreParentScale", false)
     region:Hide()
     return region

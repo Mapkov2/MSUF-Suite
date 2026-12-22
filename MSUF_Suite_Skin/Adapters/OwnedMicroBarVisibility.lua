@@ -26,6 +26,8 @@ local INJURED_OVERRIDES = {
 
 local owner, bar, healthGate, healthCurve
 local showWhenInjured = false
+-- True while mouseover keeps the bar at alpha 0.
+local mouseHidden, overlaysFollow = false, false
 local visibilityDriver, editSession, hoverTimer
 local nativeEditSession, nativeCallbacks = false, false
 local nativeRegistry = EventRegistry
@@ -64,14 +66,30 @@ local function MouseoverActive()
         and settings and settings.visibility == "mouseover"
 end
 
+-- Mouseover and the health rule hide the bar by alpha alone, which the
+-- buttons' overlays normally ignore. The health alpha can be secret, so they
+-- follow for as long as that rule is on.
+local function SyncOverlays()
+    local follow = mouseHidden or showWhenInjured
+    if follow == overlaysFollow then return end
+    overlaysFollow = follow
+    NS.MicroMenuVisual.FollowBarAlpha(follow)
+end
+
+local function SetMouseHidden(hidden)
+    mouseHidden = hidden
+    bar:SetAlpha(hidden and 0 or 1)
+    SyncOverlays()
+end
+
 function Visibility.HoverEnter()
     CancelHoverTimer()
-    if MouseoverActive() then bar:SetAlpha(1) end
+    if mouseHidden and MouseoverActive() then SetMouseHidden(false) end
 end
 
 local function HideAfterGrace()
     hoverTimer = nil
-    if MouseoverActive() and not MouseInside() then bar:SetAlpha(0) end
+    if MouseoverActive() and not MouseInside() then SetMouseHidden(true) end
 end
 
 function Visibility.HoverLeave()
@@ -190,13 +208,13 @@ function Visibility.Apply(settings)
         end
     end
     bar:EnableMouse(mode == "mouseover")
-    bar:SetAlpha(mode == "mouseover" and (MouseInside() and 1 or 0) or 1)
+    showWhenInjured = mode ~= "never" and not not (settings and settings.loadShowWhenInjured)
+    SetMouseHidden(mode == "mouseover" and not MouseInside())
     if mode == "never" or blocked and not driver then
         bar:Hide()
     elseif not driver then
         bar:Show()
     end
-    showWhenInjured = mode ~= "never" and not not (settings and settings.loadShowWhenInjured)
     RefreshHealthGate()
     return true
 end
@@ -214,7 +232,8 @@ end
 function Visibility.Reset()
     CancelHoverTimer()
     Visibility.ClearDriver()
-    showWhenInjured = false
+    showWhenInjured, mouseHidden = false, false
+    SyncOverlays()
     editSession = false
     nativeEditSession = false
     if nativeCallbacks then

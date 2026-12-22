@@ -22,7 +22,9 @@ end
 local settings = { visibility = "mouseover", loadShowWhenInjured = true }
 local bar, gate, menu = Frame(), Frame(), { IsShown = function() return true end }
 local owner = { active = true, GetRoot = function() return menu end }
+local overlaysFollow = false
 local NS = {
+    MicroMenuVisual = { FollowBarAlpha = function(follow) overlaysFollow = follow end },
     IsCombatLocked = function() return combat end,
     Safety = { Public = function() return true end, Call = function(object, method, ...)
         if object and object[method] then return object[method](object, ...) end
@@ -44,7 +46,7 @@ assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/OwnedMicroBarVisibility.lua")
 local V = NS.OwnedMicroBarVisibility
 V.Attach(owner, bar, gate)
 V.Apply(settings)
-assert(bar.alpha == 0 and gate.alpha == .5)
+assert(bar.alpha == 0 and gate.alpha == .5 and overlaysFollow, "a faded bar left its button overlays behind")
 nativeOpen = true
 Trigger("EditMode.Enter")
 assert(bar.alpha == 1 and bar.shown and gate.alpha == 1, "native editor left the menu faded")
@@ -59,6 +61,7 @@ V.Apply(settings)
 assert(bar.alpha == 0 and gate.alpha == .5, "normal mouseover/health settings did not return")
 V.Reset()
 assert(not callbacks["EditMode.Enter"] and not callbacks["EditMode.Exit"], "disable leaked callbacks")
+assert(not overlaysFollow, "the disabled bar still fades the button overlays")
 nativeOpen = true
 V.Apply(settings)
 assert(bar.alpha == 1, "enabling the skin inside an already open editor left it hidden")
