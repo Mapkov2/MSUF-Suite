@@ -522,7 +522,7 @@ local function Configure(state, record, c, excluded)
         for index = 1, styled do StylePart(record, record.parts[index]) end
     end
     record.sig, record.style, record.iconLook, record.iconShape = c.sig, c.look.style, plan.iconLook, plan.iconShape
-    record.excluded = excluded
+    record.excluded, record.fontRevision = excluded, plan.fontRevision
 end
 
 -- Sealed aura regions refuse edits in combat and while auras are secret.
@@ -553,7 +553,7 @@ local function ConfigureSide(state, kind, target)
         local skinChanged = record and (c.iconSkin and record.iconLook ~= plan.iconLook or record.iconShape ~= plan.iconShape)
         local excluded = exclusions and exclusions[c.key]
         if record and (record.sig ~= c.sig or record.style ~= c.look.style or skinChanged
-            or not SameIDs(record.excluded, excluded)) then
+            or record.fontRevision ~= plan.fontRevision or not SameIDs(record.excluded, excluded)) then
             if record.sig or record.parts[1] then
                 if mutable == nil then mutable = Mutable(side) end
                 if not mutable then return false end
@@ -739,7 +739,7 @@ function Display.Configure(config, spellDataChanged)
     end
     local nextPlan = Model.Plan(config, nil, true)
     local bridge = NS.HostBridge
-    nextPlan.iconShape = NS.ShapeArt.Follow("nameplates") or SQUARE
+    nextPlan.iconShape, nextPlan.fontRevision = NS.ShapeArt.Follow("nameplates") or SQUARE, S.FontRevision
     if bridge and nextPlan.iconSkin then
         nextPlan.iconLook = bridge.IconSkinLook(nil, nextPlan.iconShape, nil, true)
         bridge.WatchIconSkins("nameplates", true)
@@ -747,7 +747,7 @@ function Display.Configure(config, spellDataChanged)
         bridge.WatchIconSkins("nameplates", false)
     end
     if plan and nextPlan.signature == plan.signature and nextPlan.iconLook == plan.iconLook
-        and nextPlan.iconShape == plan.iconShape then
+        and nextPlan.iconShape == plan.iconShape and nextPlan.fontRevision == plan.fontRevision then
         -- Identical rows can belong to a different spec or depend on different talents.
         plan.liveSpec, plan.liveDots = nextPlan.liveSpec, nextPlan.liveDots
         if spellDataChanged and next(plan.artIDs) and Filter.SeedArt(plan) then

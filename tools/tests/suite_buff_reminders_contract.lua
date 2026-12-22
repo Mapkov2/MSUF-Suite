@@ -434,6 +434,24 @@ assert(attributeWrites == beforeAttributes and auraReads == before,
     "position-only change rebuilt actions or queried auras")
 module.config.x = 0
 module:Refresh()
+-- Another MSUF font, or a font file that loaded late, raises S.FontRevision (Core/FontBridge.lua): each count is
+-- drawn again although no setting changed, once, and no secure action is written.
+do
+    local count, writes = module.view.buttons[3].count, 0
+    local SetFont = S.SetFont
+    S.SetFont = function(label, ...)
+        if label == count then writes = writes + 1 end
+        return SetFont(label, ...)
+    end
+    module:Refresh()
+    assert(writes == 0, "an unchanged refresh wrote a count font")
+    S.FontRevision = 1
+    module:Refresh()
+    assert(writes == 1, "a new MSUF font did not reach the item count")
+    module:Refresh()
+    assert(writes == 1 and attributeWrites == beforeAttributes, "a new font kept writing or rewrote secure actions")
+    S.SetFont = SetFont
+end
 module:Disable()
 assert(undriven == module.view.host and not module.view.host.shown and not next(eventFrame.events))
 before = auraReads

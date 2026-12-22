@@ -368,7 +368,8 @@ do
     load(out .. "/MSUF_Suite/Core/Catalog/NameplateAuras.lua", "MSUF_Suite", NS)
     load(out .. "/MSUF_Suite/Core/Database.lua", "MSUF_Suite", NS)
     load(out .. "/MSUF_Suite/Core/Catalog/NameplateKinds.lua", "MSUF_Suite", NS)
-    local S = { SetFont = function() end, ResolveFont = function() return nil end, GlobalFontPath = function() return "font" end }
+    local S = { fonts = {}, ResolveFont = function() return nil end, GlobalFontPath = function() return "font" end }
+    S.SetFont = function(label, path) S.fonts[label] = path end
     NS.PublicFunction = function(value) return NS.Public(value) and type(value) == "function" end
     local private = { NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 },
         CanAccessContext = function(f)
@@ -583,6 +584,7 @@ do
     -- enemy dots, fixed slots
     config.auraEnemyDotsVisible, config.auraEnemyDotsSource, config.auraEnemyDotsIDsRetail = true, 2, "589,34914"
     Configure(config)
+    S.fonts = {}
     active[uf] = { "nameplate1", true }
     local r = D.Apply(uf, "nameplate1", true)
     assert(r == true and Containers() == 1)
@@ -619,6 +621,30 @@ do
     Configure(config)
     assert(D.Apply(uf, "nameplate2", true) and custom.groups.auras.candidate.includeSpellIDs[339],
         "restoring the whitelist did not narrow the native group")
+    -- Another MSUF font, or a font file that loaded late, raises S.FontRevision (Core/FontBridge.lua): every text
+    -- takes it at the next refresh, a chosen font stays and an unchanged plan writes none.
+    local function Fonts(path, what)
+        S.FontRevision = (S.FontRevision or 0) + 1
+        Configure(config)
+        assert(D.Apply(uf, "nameplate2", true))
+        local labels = 0
+        for _, written in pairs(S.fonts) do
+            assert(written == path, what .. ": an aura text keeps " .. written)
+            labels = labels + 1
+        end
+        assert(labels >= 6, what .. ": only " .. labels .. " aura texts were written")
+    end
+    S.GlobalFontPath = function() return "other font" end
+    Fonts("other font", "another MSUF font")
+    S.ResolveFont = function() return "chosen font" end
+    Fonts("chosen font", "a chosen font")
+    S.GlobalFontPath = function() return "font" end
+    Fonts("chosen font", "another MSUF font under a chosen one")
+    S.fonts = {}
+    Configure(config)
+    assert(D.Apply(uf, "nameplate2", true) and not next(S.fonts), "an unchanged aura plan wrote a font")
+    S.ResolveFont = function() return nil end
+    Fonts("font", "the MSUF font again")
     -- combat: an edit waits, the old plan keeps showing, then applies
     combat = true
     config.auraEnemyDotsSize = 40

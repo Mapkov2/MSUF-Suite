@@ -287,6 +287,7 @@ local function ReadLayoutChanges(layout, c)
     changed.color = not layout or layout.borderColor ~= c.borderColor
     changed.text = not layout or layout.countFont ~= c.countFont or layout.countSize ~= c.countSize
         or layout.countPosition ~= c.countPosition or layout.countX ~= c.countX or layout.countY ~= c.countY
+        or layout.fontRevision ~= S.FontRevision
     local shape, look = R.IconLook(c)
     changed.skin = not layout or layout.look ~= look or layout.shape ~= shape
     changed.look, changed.shape = look, shape
@@ -300,7 +301,7 @@ local function RememberLayout(layout, c)
     layout.borderColor = c.borderColor
     layout.look, layout.shape = changed.look, changed.shape
     layout.countFont, layout.countSize, layout.countPosition = c.countFont, c.countSize, c.countPosition
-    layout.countX, layout.countY = c.countX, c.countY
+    layout.countX, layout.countY, layout.fontRevision = c.countX, c.countY, S.FontRevision
     return layout
 end
 
