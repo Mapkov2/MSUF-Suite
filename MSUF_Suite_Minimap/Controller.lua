@@ -144,6 +144,7 @@ MM.flushers.hoverSize = function()
     MM.ApplyHost()
     if M.mapOwned then MM.ApplyMap(true) end
     MM.ApplyBorder()
+    if M.config.showNorth then MM.ApplyNorth() end
     MM.LayoutElements()
     MM.LayoutDrawer()
     MM.ApplySpecialization()
