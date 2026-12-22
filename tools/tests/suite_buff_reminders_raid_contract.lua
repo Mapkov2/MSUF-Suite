@@ -196,6 +196,29 @@ local function Check(forever)
     Event("GROUP_ROSTER_UPDATE")
     Flush()
 
+    -- A second player of the same class joining or leaving in combat: no class changed, but the group did.
+    local full, members = {}, 0
+    for unit, class in pairs(roster) do full[unit], roster[unit] = class, nil end
+    roster.player = "PRIEST"
+    IsInRaid, GetNumSubgroupMembers = function() return false end, function() return members end
+    Event("GROUP_ROSTER_UPDATE")
+    Flush()
+    assert(#module.raid.rows == 0, "a solo player has no coverage")
+    for _, class in ipairs({ "PRIEST", false }) do
+        Event("PLAYER_REGEN_DISABLED")
+        combat = true
+        roster.party1, members = class or nil, class and 1 or 0
+        Event("GROUP_ROSTER_UPDATE")
+        combat = false
+        Event("PLAYER_REGEN_ENABLED")
+        assert(#module.raid.rows == members and module.raid.buttons[1].shown == (members == 1),
+            (class and "joining" or "leaving") .. " in combat left the wrong coverage: " .. #module.raid.rows .. " rows")
+    end
+    for unit, class in pairs(full) do roster[unit] = class end
+    IsInRaid, GetNumSubgroupMembers = function() return true end, function() return 0 end
+    Event("GROUP_ROSTER_UPDATE")
+    Flush()
+
     -- Additions/removals rebuild the provider row without duplicate players.
     roster.raid6, roster.raid5 = nil, nil
     GetNumGroupMembers = function() return 4 end

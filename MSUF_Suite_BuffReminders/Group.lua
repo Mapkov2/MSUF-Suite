@@ -142,14 +142,18 @@ end
 
 -- Combat end after a roster change in combat (Controller.lua
 -- CompileAfterCombat): reads the roster and tells whether a class another
--- class's buff notice depends on (otherClassBuffs) came or went, the only
--- roster input of the reminder list.
+-- class's buff notice depends on (otherClassBuffs) came or went, or the group
+-- itself, which the coverage row needs (raidBuffOverview): the only roster
+-- inputs of the reminder list.
 local hadClass = {}
 function R.RosterChanged(self)
     local watched, classes = self.config.otherClassBuffs == true or self.config.raidBuffOverview == true, self.group.classes
+    local overview = self.config.raidBuffOverview == true
+    local grouped = overview and #self.group.unitList > 1
     for i = 1, #CLASSES do hadClass[i] = classes ~= nil and classes[CLASSES[i]] == true end
     R.GroupRoster(self)
     if not watched then return false end
+    if overview and (#self.group.unitList > 1) ~= grouped then return true end
     classes = self.group.classes
     for i = 1, #CLASSES do
         if (classes[CLASSES[i]] == true) ~= hadClass[i] then return true end
