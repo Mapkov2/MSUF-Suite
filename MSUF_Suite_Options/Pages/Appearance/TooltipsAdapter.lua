@@ -102,18 +102,12 @@ local function ModuleLook(key)
     return value, module, name
 end
 
-local function SameValue(a, b)
-    if type(a) == "string" and type(b) == "string" then return a:lower() == b:lower() end
-    if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 0.0001 end
-    return a == b
-end
-
 function rows.Changed(key)
     -- The preset writes the layout with it: no marker that would reset one without the other.
     if Own(key) then return key ~= PRESET_KEY and baseChanged(key) end
     local look, module, name = ModuleLook(key)
     if not module or P.Available(module) ~= true or not P.Edited(module, name) then return false end
-    return not SameValue(P.Get(module, name), look)
+    return not P.EditorSettingRows.SameValue(P.Get(module, name), look, P.catalog[module].rules[name])
 end
 function rows.ResetValues(key)
     if Own(key) then return P.Get(ID, key), baseLook(key) end

@@ -52,20 +52,20 @@ function Impl.LookValue(mod, key)
     return rule and rule.default
 end
 
-local function SameValue(a, b)
-    if type(a) == "string" and type(b) == "string" then return a:lower() == b:lower() end
+-- Hex colors and media paths are the same in any letter case, typed text ("%M" and "%m") is not.
+function EditorRows.SameValue(a, b, rule)
+    if type(a) == "string" and type(b) == "string" and rule and (rule.color or rule.font or rule.texture or rule.border) then return a:lower() == b:lower() end
     if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 0.0001 end
     return a == b
 end
 
--- Changed: a catalog setting the player changed in the options (P.Edited) whose value now differs
--- from the active Look. What a fresh, installed or imported profile ships is never "changed", however
--- far it is from the catalog default or the Look.
+-- Changed: a catalog setting the player changed in the options (P.Edited) whose value now differs from the active Look.
+-- What a fresh, installed or imported profile ships is never "changed", however far it is from its default or the Look.
 function Impl.Changed(mod, key)
     local look = P.EditorRegistry.Catalog(mod).look
     local lookKey = look and P.LookKeyOf(look, key)
     if key == (lookKey or "look") or not Rule(mod, key) or not P.Edited(mod.id, key) then return false end
-    return not SameValue(P.Get(mod.id, key), Impl.LookValue(mod, key))
+    return not EditorRows.SameValue(P.Get(mod.id, key), Impl.LookValue(mod, key), Rule(mod, key))
 end
 
 local function FileName(path)

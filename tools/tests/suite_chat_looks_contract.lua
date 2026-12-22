@@ -246,6 +246,25 @@ local chat = assert(P.ChatEditorPreview.Current(), "the Chat page has no preview
 ui.body:SetSize(1500, 700)
 ui:Layout()
 local adapter = mod.adapter
+-- A typed format that differs only in its letter case is a change ("%m" is the month); a hex color is not.
+do
+    local rows, steps, key = mod.rows, #M.historyUndo, "timestampFormat"
+    local default = rows.LookValue(key)
+    P.SetMany(ID, { allTimestamps = true, [key] = (default:gsub("%%M", "%%m")) })
+    Check(P.Get(ID, key) ~= default and rows.Changed(key), "a format changed by its letter case shows no reset")
+    local part, held = mod.registry.PartOf(key), false
+    for _, changed in ipairs(mod.inspector.ChangedKeys(part, nil, ui)) do held = held or changed == key end
+    Check(held, "the Time reset leaves the changed format out")
+    Check(rows.Reset({ key }) and P.Get(ID, key) == default and not rows.Changed(key), "the format did not reset")
+    -- Twice: the first own color can leave the look.
+    for _ = 1, 2 do
+        local color = rows.LookValue("accentColor")
+        P.Set(ID, "accentColor", color == color:upper() and color:lower() or color:upper())
+    end
+    Check(P.Edited(ID, "accentColor") and P.Get(ID, "accentColor") ~= rows.LookValue("accentColor")
+        and not rows.Changed("accentColor"), "a color in another letter case counts as changed")
+    while #M.historyUndo > steps do Check(M.Undo(), "the typed values did not undo") end
+end
 for _, width in ipairs({ 790, 650 }) do
     ui.head:SetWidth(width)
     F.MenuWorld.FireScript(ui.head, "OnSizeChanged", width, 56)
