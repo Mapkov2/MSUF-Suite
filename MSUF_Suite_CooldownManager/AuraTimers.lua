@@ -431,6 +431,16 @@ local function Style(row, entry, view)
     Show(row)
 end
 
+local moved = {}
+-- Preserve running manual duration objects across cell reorders when cast and length match.
+local function Vacate(row)
+    local clock = row.manual
+    if clock and row.active and row.duration == clock and not row.totemSlot and row.key then
+        moved[row.key], row.manual = { clock, row.cast, row.seconds }, nil
+    end
+    Stop(row)
+end
+
 function Timers.Sync(slot, view, plan, fixed)
     if not plan.hasTimers and not slots[slot] then return end
     serial = serial + 1
@@ -442,14 +452,14 @@ function Timers.Sync(slot, view, plan, fixed)
             local cell = C.Layout.Cell(slot, i)
             local row = rows[entry.key]
             if row and (row.slot ~= slot or row.cell ~= cell) then
-                Stop(row)
+                Vacate(row)
                 rows[entry.key] = nil
                 row = nil
             end
             if not row then
                 row = pool[cell]
                 if row then
-                    Stop(row)
+                    Vacate(row)
                     if row.key and rows[row.key] == row then rows[row.key] = nil end
                 end
             end
@@ -471,9 +481,15 @@ function Timers.Sync(slot, view, plan, fixed)
             rows[entry.key] = row
             row.mark = serial
             row.held = fixed and C.AuraButtons.Held(entry, view, false) or false
+            local from = moved[entry.key]
+            if from then row.manual = from[1] end
             Style(row, entry, view)
+            if from and row.cast == from[2] and row.seconds == from[3] then
+                Paint(row, from[1])
+            end
         end
     end
+    C.wipe(moved)
     for key, row in pairs(rows) do
         if row.slot == slot and row.mark ~= serial then Stop(row) rows[key] = nil end
     end

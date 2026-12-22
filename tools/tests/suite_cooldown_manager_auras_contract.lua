@@ -4801,7 +4801,17 @@ do (function()
     local other=Aura("bar","a9992","a","player",Set(9992),{base=9992,ov={timerDuration=6,timerSpell=8882}})
     custom.ov.timerDuration=7
     Plan("bar",3,{custom,other});A.Sync("bar")
+    T.Cast(nil,nil,"player",nil,8881);T.Cast(nil,nil,"player",nil,8882)
+    local started1,started2=Timer(1).duration.start,Timer(2).duration.start
+    assert(Timer(1).active and Timer(2).active,"both custom timers run before reordering")
+    local create, allocations = C_DurationUtil.CreateDuration, 0
+    C_DurationUtil.CreateDuration = function(...) allocations = allocations + 1 return create(...) end
     Plan("bar",3,{other,custom});A.Sync("bar")
+    C_DurationUtil.CreateDuration = create
+    assert(allocations == 0, "reorder allocated replacement manual durations")
+    assert(Timer(1).active and Timer(2).active and Timer(1).duration.length==6 and Timer(2).duration.length==7
+        and Timer(1).duration.start==started2 and Timer(2).duration.start==started1,
+        "reordering running custom timers must preserve their active countdowns")
     T.Cast(nil,nil,"player",nil,8881);T.Cast(nil,nil,"player",nil,8882)
     assert(Timer(1).active and Timer(2).active,"reordering two timer cells preserves both spell routes")
     C_Spell.GetSpellCooldown=oldCooldown
