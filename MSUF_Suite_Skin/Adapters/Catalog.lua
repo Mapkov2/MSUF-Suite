@@ -117,7 +117,7 @@ local entries = {
             "GuildRegistrarFrame",
             "MasterLooterFrame",
         },
-        -- Shared/TaxiFrame.lua uses InsetBg for SetTaxiMap on both clients.
+        -- The taxi map is a root texture: InsetBg on Forever 1.60.1, MapTexture on newer clients.
         frameModes = { TaxiFrame = flightMapMode, MasterLooterFrame = "dialog" },
     },
     {

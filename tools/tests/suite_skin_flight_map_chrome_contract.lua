@@ -386,4 +386,53 @@ taxi.TitleBg:SetAlpha(.44)
 top:SetAlpha(.45)
 Expect(GenericWindows.GetStatus(entry.id) == "disabled" and taxi.TitleBg.alpha == .44 and top.alpha == .45,
     "category-disabled flight skin reclaimed native art")
+-- Newer clients moved the taxi map into MapTexture and the window art into a
+-- NineSlice, which also holds the title and the gamepad focus frames.
+NS.DB.skinCategories.npc = true
+local framed = Widget("TaxiFrame", UIParent)
+framed.width, framed.height = 590, 608
+local framedMap = Tex(framed, "MapTexture")
+framedMap:SetTexture("world/taxi-map/outland")
+local slice = Field(framed, "NineSlice")
+slice.Text = Field(slice, "Text", "FontString")
+slice.Text.text = "Flight Map"
+slice.FrameGlow = Field(slice, "FrameGlow")
+local glow = Tex(slice.FrameGlow, "Glow")
+local pieces = {
+    "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge", "BottomEdge",
+    "LeftEdge", "RightEdge"
+}
+for _, key in ipairs(pieces) do Tex(slice, key).alpha = .9 end
+framed.CloseButton = Field(framed, "CloseButton", "Button")
+framed.CloseButton.scripts.OnClick = function() framed:Hide() end
+local framedRoutes = Widget("TaxiRouteMap", framed)
+local framedNode = Pin(framedRoutes, "Button", 4)
+framedNode.NormalTexture = Tex(framedNode, "NormalTexture")
+local function MapUntouched()
+    return framedMap.texture == "world/taxi-map/outland" and not Covered(framedMap) and
+               not NS.Cosmetics.GetOwner(framedMap) and not Covered(slice) and not Covered(slice.Text) and
+               not Covered(slice.FrameGlow) and not Covered(glow) and not Covered(framed.CloseButton) and
+               not Covered(framedNode.NormalTexture) and framedRoutes.childReads == 0 and RunNode(framedNode)
+end
+SetCombat(true)
+Expect(not NS.FlightMapChrome.Apply(framed, owner) and #framed.regions == 1 and not Covered(slice.TopEdge),
+    "the newer flight map was painted in combat")
+EndCombat()
+GenericWindows.ApplyEntry(Entry("TaxiFrame"), owner)
+NoErrors()
+header, edges = TitleAndTrim(framed)
+Expect(header == 1 and edges >= 3, "newer flight map is missing the Suite title band or frame trim")
+for _, key in ipairs(pieces) do Expect(Covered(slice[key]), "newer flight map keeps Blizzard's border: " .. key) end
+Expect(StaysOutsideMap(framed, 24, 10, 6, 5), "Suite trim overlaps the newer flight map")
+Expect(MapUntouched(), "newer flight map, title, focus glow, close button or flight choice changed")
+slice.TopEdge:SetAlpha(.7)
+Expect(Covered(slice.TopEdge), "late write exposed the newer flight map's border")
+framed.CloseButton:Fire("OnClick")
+framed:Show()
+Expect(MapUntouched() and Painted(framed, "ink") == 1, "reopening the newer flight map lost its chrome")
+GenericWindows.Disable(owner)
+NoErrors()
+header, edges = TitleAndTrim(framed)
+Expect(header + edges == 0 and slice.TopEdge.alpha == .7 and slice.LeftEdge.alpha == .9 and MapUntouched(),
+    "disable left Suite chrome on the newer flight map or lost Blizzard's border")
 print("suite_skin_flight_map_chrome_contract (" .. flavor .. "): " .. Finish() .. " flight-map checks passed")

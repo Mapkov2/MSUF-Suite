@@ -5,7 +5,7 @@ NS.FlightMapChrome = Chrome
 local Kit, Safety = NS.AdapterKit, NS.Safety
 local states = Kit.WeakSet()
 
--- Shared TaxiFrame.lua writes the live map into InsetBg. Its similarly named
+-- Forever 1.60.1's TaxiFrame.lua writes the live map into InsetBg. Its similarly named
 -- InsetBorder pieces all belong to the surrounding BasicFrameTemplateWithInset.
 local taxiArt = {
     "TopLeftCorner", "TopRightCorner", "BotLeftCorner", "BotRightCorner",
@@ -84,9 +84,16 @@ function Chrome.Apply(frame, owner)
     if NS.IsCombatLocked() or not Safety.CanCreateRegions(frame) then return end
     if frame == TaxiFrame then
         local map = Direct(frame, "InsetBg", "Texture")
-        if not map or not Direct(frame, "TopBorder", "Texture") then return end
-        local state = State(frame, owner, 24, 4, 6, 4)
-        FadePieces(frame, taxiArt, state, map)
+        if map then
+            if not Direct(frame, "TopBorder", "Texture") then return end
+            FadePieces(frame, taxiArt, State(frame, owner, 24, 4, 6, 4), map)
+        else
+            -- Newer clients show the map in MapTexture; the NineSlice also holds
+            -- the title and the gamepad focus frames, so only its pieces fade.
+            local nineSlice = Direct(frame, "NineSlice", "Frame")
+            if not nineSlice or not Direct(frame, "MapTexture", "Texture") then return end
+            FadePieces(nineSlice, nineSliceArt, State(frame, owner, 24, 10, 6, 5))
+        end
     elseif frame == FlightMapFrame then
         local host = Direct(frame, "BorderFrame", "Frame")
         if not host or not Safety.CanCreateRegions(host) then return end
