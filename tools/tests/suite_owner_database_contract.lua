@@ -92,6 +92,7 @@ local reloaded = assert(DB.Prepare(saved, nil))
 Check(reloaded.chatHistory == history and reloaded.profiles.Default ~= saved.profiles.Default,
     "login copies the profiles but carries runtime history over without copying it")
 
+assert(loadfile(root .. "/MSUF_Suite/Core/ProfileIO.lua"))("MSUF_Suite", Suite)
 local oldRoot = Suite.RootDB
 oldRoot.suiteGold = { ["Realm-Player"] = 1000 }
 oldRoot.suiteCharacters = {
@@ -107,9 +108,11 @@ MSUF_GlobalDB = { profiles = { Raid = { player = "untouched" } } }
 locked = true
 Check(not DB.StageFactoryReset() and MSUFSuiteDB == oldRoot and MSUFSuiteSkinDB == oldSkin,
     "factory reset refuses combat without changing saved variables")
+Check(Suite.ProfileIO.unappliedProfile == nil, "combat marked a profile as pending reset")
 locked = false
 Check(DB.StageFactoryReset() and Suite.RootDB == MSUFSuiteDB and Suite.RootDB ~= oldRoot,
     "factory reset replaces all Suite profiles")
+Check(Suite.ProfileIO.unappliedProfile == Suite.DB, "logout could overwrite the staged factory profile")
 Check(Suite.RootDB.activeProfile == "Default" and Suite.RootDB.profiles.Raid == nil
     and Suite.RootDB.profiles.Default.suite.modules.chat == nil and Suite.RootDB.pendingSkinFactoryReset == true,
     "factory reset stages a fresh Suite profile")

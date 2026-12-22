@@ -310,7 +310,7 @@ function Database.StageFactoryReset()
     Suite.DB = root.profiles[root.activeProfile]
     if Storage then Storage.Pin(Suite.DB) end
     -- The next load applies its Blizzard nameplate values: this session's logout must not save the live ones over them.
-    if Suite.ProfileIO then Suite.ProfileIO.unappliedProfile = Suite.DB end
+    Suite.ProfileIO.unappliedProfile = Suite.DB
     return true
 end
 
