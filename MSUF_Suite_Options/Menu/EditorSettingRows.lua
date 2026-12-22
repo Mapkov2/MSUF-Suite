@@ -152,14 +152,6 @@ function Impl.Presence(mod, part, scope)
     return keys, on, differ
 end
 
-local function OnValue(mod, key, record)
-    if record.on ~= nil then return record.on end
-    local off, default = OffValue(record), Rule(mod, key).default
-    if off == false then return true end
-    if default ~= off and default ~= 1 then return default end
-    return 2
-end
-
 -- A choice switch remembers the mode it had for the session (per profile),
 -- so off and on again keeps it; never "Keep Blizzard setting", which may
 -- keep the part off.
@@ -167,6 +159,14 @@ local modes = setmetatable({}, { __mode = "k" })
 local function Inherits(mod, key)
     local first = Rule(mod, key).choices and Rule(mod, key).choices[1]
     return first == "Keep Blizzard setting" or first == "Keep Blizzard settings"
+end
+
+local function OnValue(mod, key, record)
+    if record.on ~= nil then return record.on end
+    local off, default = OffValue(record), Rule(mod, key).default
+    if off == false then return true end
+    if default ~= off and not (default == 1 and Inherits(mod, key)) then return default end
+    return 2
 end
 
 local function SwitchValue(mod, key, record, on)

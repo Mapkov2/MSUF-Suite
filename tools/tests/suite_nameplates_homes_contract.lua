@@ -887,6 +887,31 @@ do
     end
 end
 
+-- Re-enabling a choice switch after a /reload restores default 1 when 1 is not "Keep Blizzard setting".
+do
+    local origConfig = P.S.Config
+    local fresh = P.Suite.CopyValue(P.S.Config(ID))
+    P.S.Config = function(id) return id == ID and fresh or origConfig(id) end
+    local borderPart = assert(mod.registry.PartOf("enemyOutlineMode"))
+    for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+        local key = scope .. "OutlineMode"
+        fresh[key] = 4
+        Check(mod.rows.SetPresence(borderPart, scope, true) and fresh[key] == 1,
+            ("%s re-enabled to %s, not default 1"):format(key, tostring(fresh[key])))
+    end
+    -- A choice whose 1 is "Keep Blizzard setting" still picks 2 so turning it on enables MSUF's control.
+    local castPart = mod.registry.PartOf("enemyCastBarMode")
+    if castPart then
+        local rule = P.catalog[ID].rules.enemyCastBarMode
+        if rule and rule.choices and rule.choices[1] == "Keep Blizzard setting" then
+            fresh.enemyCastBarMode = 3
+            Check(mod.rows.SetPresence(castPart, "enemy", true) and fresh.enemyCastBarMode == 2,
+                "Keep Blizzard setting part did not switch on to 2: " .. tostring(fresh.enemyCastBarMode))
+        end
+    end
+    P.S.Config = origConfig
+end
+
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end
     print(("%d failures"):format(#failures))

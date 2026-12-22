@@ -1151,6 +1151,23 @@ do
         assert(not Open(target), "a stale saved reload opened Whole minimap")
     end
 end
+-- Re-enabling a choice part without a remembered mode restores its default (even 1) unless 1 inherits Blizzard.
+do
+    local saved = P.Get(ID, "zoomButtons")
+    -- Fresh config table simulates a /reload with no session memory in EditorSettingRows.
+    local origConfig = P.S.Config
+    local fresh = P.Suite.CopyValue(config)
+    fresh.zoomButtons = 3
+    P.S.Config = function(id) return id == ID and fresh or origConfig(id) end
+    assert(mod.rows.SetPresence(mod.registry.Part("zoom"), nil, true))
+    assert(fresh.zoomButtons == 1, "re-enabling Zoom buttons after reload wrote " .. tostring(fresh.zoomButtons) .. ", not default 1")
+    fresh.zoomButtons = 2
+    assert(mod.rows.SetPresence(mod.registry.Part("zoom"), nil, false) and fresh.zoomButtons == 3)
+    assert(mod.rows.SetPresence(mod.registry.Part("zoom"), nil, true) and fresh.zoomButtons == 2,
+        "remembered Zoom mode 2 was not preserved")
+    P.S.Config = origConfig
+    assert(P.Set(ID, "zoomButtons", saved))
+end
 ran[#ran + 1] = "stable calendar, visible Reset, skin source and pending reload"
 
 print("P3 checks: " .. table.concat(ran, ", "))
