@@ -23,16 +23,12 @@ local function List(input)
     return true
 end
 
-local function ValidCategory(category)
-    return Whole(category, 0) and Catalog.IsImportCategory(category)
-end
-
 local function Moves(layout)
     local input, byID, total = layout[2], {}, 0
     if input == nil then return byID end
     if type(input) ~= "table" then return end
     for category, list in pairs(input) do
-        if not ValidCategory(category) or not List(list) then return end
+        if not Catalog.IsImportCategory(category) or not List(list) then return end
         total = total + #list
         if total > MAX_ROWS then return end
         for index = 1, #list do
