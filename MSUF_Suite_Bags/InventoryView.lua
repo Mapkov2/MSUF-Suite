@@ -174,9 +174,9 @@ end
 
 local function BuildModel(state)
     local config = M.config
-    local mode = config.inventoryView
-    if ONE_BAG[mode] or mode == VIEW.CATEGORIES and config.collapseCategorySidebar then
-        InventoryView.selected = "all"
+    -- Only the sidebar can undo a filter.
+    if InventoryView.selected ~= "all" and not P.BagPresentation.HasSidebar(config) then
+        InventoryView.selected, InventoryView.scroll = "all", 0
     end
     -- A recorded inventory (OfflineInventory.lua) builds the same model from
     -- its display records; the live index stays read for the way back.

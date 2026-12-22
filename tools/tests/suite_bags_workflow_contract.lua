@@ -318,6 +318,43 @@ for _, presentation in ipairs({ 1, 2 }) do
     assert(V.sidebar:IsVisible() and V.tabs[modes.CATEGORIES]:IsVisible(), "could not restore the category sidebar")
 end
 
+-- The settings can change the view under a sidebar filter: without the sidebar
+-- nothing could undo it.
+do
+    local W = World({ inventoryView = 3, showPinned = true, showRecent = true, hideEmptySlots = false })
+    local V, modes, recent = W.P.InventoryView, W.NS.BagsView, W.P.InventoryIndex.Recent()
+    W.moduleState.pinned[40] = true
+    recent.items[10], recent.order[1] = GetServerTime(), 10
+    for _, view in ipairs({ modes.BY_BAG, modes.ALL }) do
+        for _, key in ipairs({ "pinned", "recent" }) do
+            assert(W.S.Set("bags", "inventoryView", modes.CATEGORIES))
+            W.Settle()
+            local row
+            for _, button in ipairs(V.buttons) do
+                if button:IsShown() and button.categoryKey == key then row = button end
+            end
+            Click(W, assert(row, "the sidebar has no " .. key))
+            W.Settle()
+            W.BagChanged(0)
+            W.Settle()
+            assert(V.selected == key, "a refresh dropped the filter of a shown sidebar")
+            assert(W.S.Set("bags", "inventoryView", view))
+            W.Settle()
+            for _, why in ipairs({ "after the view change", "after reopening" }) do
+                local hidden = 0
+                for _, button in W.CF:EnumerateValidItems() do
+                    if not button:IsShown() then hidden = hidden + 1 end
+                end
+                assert(V.selected == "all" and hidden == 0, key .. " still filters view " .. view .. " " .. why .. ": "
+                    .. hidden .. " slots hidden")
+                W.CloseBags()
+                W.OpenBags()
+                W.Settle()
+            end
+        end
+    end
+end
+
 do
     local W = World({ inventoryView = 5 })
     local V = W.P.InventoryView
