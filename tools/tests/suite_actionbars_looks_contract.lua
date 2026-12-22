@@ -280,6 +280,22 @@ Click(barChip)
 Check(Adapter.BarOff(3) == wasOn, "the bar 3 chip did not switch bar 3")
 Click(barChip)
 Check(Adapter.BarOff(3) ~= wasOn, "the bar 3 chip did not switch bar 3 back")
+do
+    -- A shared Never hides the bars that follow it: one click brings bar 3 back, and only bar 3.
+    local VIS = P.Suite.ActionBarEnum.VISIBILITY
+    local old = { globalVisibility = P.Get(ID, "globalVisibility"), bar3Visibility = P.Get(ID, "bar3Visibility"),
+        bar3UseGlobalVisibility = P.Get(ID, "bar3UseGlobalVisibility"), bar4UseGlobalVisibility = P.Get(ID, "bar4UseGlobalVisibility") }
+    P.SetMany(ID, { globalVisibility = VIS.NEVER, bar3Visibility = VIS.ALWAYS, bar3UseGlobalVisibility = true, bar4UseGlobalVisibility = true })
+    page:Refresh()
+    Check(Adapter.BarOff(3) and Adapter.BarOff(4), "fixture: the shared Never does not hide bars 3 and 4")
+    Click(barChip)
+    Check(not Adapter.BarOff(3), "the bar 3 chip did not show a bar hidden by the shared rule")
+    Check(P.Get(ID, "bar3Visibility") == VIS.ALWAYS and P.Get(ID, "globalVisibility") == VIS.NEVER and Adapter.BarOff(4),
+        "the bar 3 chip changed more than bar 3")
+    Check(M.Undo() and Adapter.BarOff(3) and P.Get(ID, "bar3UseGlobalVisibility") == true, "Undo did not bring the shared rule back")
+    P.SetMany(ID, old)
+    page:Refresh()
+end
 
 -- 4. the wide button, the tab and a search hit.
 Click(page.wide)

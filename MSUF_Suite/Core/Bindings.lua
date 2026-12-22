@@ -144,10 +144,17 @@ end
 -- toggle bindings (ActionBars/Visibility.lua) and the options page switches.
 function NS.ActionBarSwitchValues(config, index, on)
     local key, resume = "bar" .. index .. "Visibility", "bar" .. index .. "ResumeVisibility"
+    local shared = "bar" .. index .. "UseGlobalVisibility"
     local NEVER = NS.ActionBarEnum.VISIBILITY.NEVER
     local mode = config[key]
-    if on == nil then on = mode == NEVER end
-    if on then return mode == NEVER and { [key] = config[resume] } or nil end
+    -- A bar that follows a shared Never is off too: on takes it out of that rule.
+    local follows = config[shared] and config.globalVisibility == NEVER
+    if on == nil then on = mode == NEVER or follows end
+    if on then
+        local values = mode == NEVER and { [key] = config[resume] } or follows and {} or nil
+        if follows then values[shared] = false end
+        return values
+    end
     return mode ~= NEVER and { [key] = NEVER, [resume] = mode } or nil
 end
 

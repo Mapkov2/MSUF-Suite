@@ -4013,6 +4013,13 @@ do
     local old=c.bar2Visibility
     assert(S.ToggleActionBar(2) and c.bar2Visibility==6 and c.bar2ResumeVisibility==old)
     assert(S.ToggleActionBar(2) and c.bar2Visibility==old,"bar toggle lost resume mode")
+    -- Under a shared Never the key shows its own bar and leaves the shared rule alone.
+    assert(S.SetMany("actionbars",{globalVisibility=6,bar2UseGlobalVisibility=true,bar3UseGlobalVisibility=true}))
+    assert(Bar(2).visDriver=="hide" and S.ToggleActionBar(2) and Bar(2).visDriver~="hide" and c.bar2Visibility==old,
+        "the toggle key did not show a bar hidden by the shared rule")
+    assert(c.globalVisibility==6 and c.bar3UseGlobalVisibility and Bar(3).visDriver=="hide","the toggle key reached another bar")
+    assert(S.ToggleActionBar(2) and Bar(2).visDriver=="hide" and S.ToggleActionBar(2) and c.bar2Visibility==old)
+    assert(S.SetMany("actionbars",{globalVisibility=4,bar3UseGlobalVisibility=false}))
     combat=true
     assert(not S.ToggleActionBar(2) and c.bar2Visibility==old,"bar toggle changed protected state in combat")
     assert(printed[#printed] and printed[#printed]:find("Action bar 2 switches when combat ends.",1,true),
