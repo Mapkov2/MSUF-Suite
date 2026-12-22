@@ -154,4 +154,14 @@ Check(second.fontSize == 26 and second.fontFlags == "THICKOUTLINE" and second.fo
 exported = IO.CaptureNameplateShared()
 Check(exported.nameplates.fontSize == 26 and exported.nameplates.nameFontSize == 19,
     "partial portable export lost the host's inherited settings")
+-- A staged factory reset reloads at once: the logout must not save this session's live values over the factory ones.
+live.nameplateDebuffPadding = "31"
+Check(DB.StageFactoryReset() and Suite.DB ~= upgrade, "the factory reset was refused")
+Suite.DB.nameplateCVars = { nameplateDebuffPadding = "6" }
+frames.Fire("PLAYER_LOGOUT")
+Check(Suite.DB.nameplateCVars.nameplateDebuffPadding == "6", "logout replaced the staged factory nameplate settings")
+Check(IO.StartNameplateProfile() and live.nameplateDebuffPadding == "6", "the next load did not apply the factory nameplate settings")
+live.nameplateDebuffPadding = "9"
+frames.Fire("PLAYER_LOGOUT")
+Check(Suite.DB.nameplateCVars.nameplateDebuffPadding == "9", "a later logout no longer captured the player's change")
 print("Suite nameplate startup: " .. checks .. " checks passed")

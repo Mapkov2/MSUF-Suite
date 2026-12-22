@@ -314,7 +314,7 @@ function IO.ActivateNameplateProfile(profile, force, transition)
     return false, reason or "Nameplate settings could not be applied"
 end
 
-local nameplateSaveFrame, pendingNameplateStartup
+local nameplateSaveFrame
 function IO.StartNameplateProfile(transition)
     local profile = Suite.DB
     if not profile then return true end
@@ -323,22 +323,22 @@ function IO.StartNameplateProfile(transition)
         nameplateSaveFrame:RegisterEvent("PLAYER_LOGOUT")
         nameplateSaveFrame:SetScript("OnEvent", function(_, event)
             if event == "PLAYER_LOGOUT" then
-                -- A combat reload has not applied its stored baseline yet.
-                if pendingNameplateStartup ~= Suite.DB then IO.RememberNameplateCVars() end
-            elseif pendingNameplateStartup then
+                -- A combat reload or a staged factory reset has not applied its stored baseline yet.
+                if IO.unappliedProfile ~= Suite.DB then IO.RememberNameplateCVars() end
+            elseif IO.unappliedProfile then
                 local ran, ok, reason = Suite.Dispatch(Suite.Finish, IO.StartNameplateProfile, event)
                 if not ran or not ok then Suite.Dispatch(Suite.Print, reason or "Nameplate settings could not be applied") end
             end
         end)
     end
     if Suite.InCombat(transition) or Suite.IsCombatLocked() then
-        pendingNameplateStartup = profile
+        IO.unappliedProfile = profile
         nameplateSaveFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
         return true
     end
     local ok, reason = IO.ActivateNameplateProfile(profile, nil, transition)
     if not ok then return false, reason end
-    pendingNameplateStartup = nil
+    IO.unappliedProfile = nil
     nameplateSaveFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
     IO.RememberNameplateCVars(profile)
     return true
