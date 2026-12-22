@@ -707,7 +707,7 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
     end
     empty = empty and icon.checkStock or false
     local hide = icon.hideReady and not cooling and (not entry.resourceMode or entry.resourcesAvailable)
-    local was, primaryChanged = entry.cooling
+    local was, primaryChanged, away = entry.cooling
     if icon.mainRule then
         local main = icon.primary
         icon.primary = nil
@@ -715,8 +715,9 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         primaryChanged = entry.mainCooling ~= main
         entry.mainCooling = main
         if icon.blackMode then C.DisplayRules.Black(entry, icon, main) end
-        if icon.hideCooling then hide = main end
-        if icon.checkCharges then empty = icon.noCharges end
+        if icon.hideCooling then hide, away = main, true end
+        if icon.checkCharges then empty, away = icon.noCharges, true end
+        if away and (main or icon.waking) then C.DisplayRules.Away(icon, main and (hide or empty), reason) end
     end
     entry.empty = empty
     local hidden = (hide or empty or icon.gate and entry.gated) and not C.state.preview or false

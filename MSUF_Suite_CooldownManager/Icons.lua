@@ -565,7 +565,7 @@ end
 -- Returns an icon to its bar's pool. Points stay with the layout layer.
 local function Recycle(pool, icon)
     if icon.readyFlash or icon.readyBling then C.Pulse.StopFlash(icon) end
-    if icon.afterCast or icon.quality or icon.hideStock then C.DisplayRules.Recycle(icon) end
+    if icon.afterCast or icon.quality or icon.hideStock or icon.waking then C.DisplayRules.Recycle(icon) end
     if icon.totemPulseClock then C.TotemPulse.Release(icon) end
     if icon.entry and icon.entry.src == "t" and TotemCoverage.Retire then TotemCoverage.Retire(icon) end
     local entry = icon.entry
