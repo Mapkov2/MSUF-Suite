@@ -385,8 +385,7 @@ local function OnTargetChanged(self)
     self.nameOnlyTargetUF = current and RefreshTarget(current, true, "target") and current or nil
 end
 
--- Faction changes repaint the plate. Level, classification and power display
--- refresh facts, flags refresh the base role, and threat checks only threat rules.
+-- Faction repaints the plate, flags refresh the base role and threat checks only threat rules.
 local FACT_EVENTS = { UNIT_LEVEL = true, UNIT_CLASSIFICATION_CHANGED = true, UNIT_DISPLAYPOWER = true }
 
 local function OnUnitChanged(module, event, unit)
@@ -432,8 +431,8 @@ local function OnUnitChanged(module, event, unit)
         AfterClassify(module)
         if event ~= "UNIT_DISPLAYPOWER" then -- level or classification: the number and its elite ring
             Level.Paint(uf, Prefix(uf), unit)
-            -- The target arrows keep clear of a level badge that came or went.
-            if M.targetUF == uf then RefreshTarget(uf) end
+            if event == "UNIT_CLASSIFICATION_CHANGED" and Extensions.inUse then Extensions.RefreshMarkers(module, event, unit) end
+            if M.targetUF == uf then RefreshTarget(uf) end -- the target arrows keep clear of a level badge that came or went
         end
     elseif facts.colored then
         if event == "UNIT_FLAGS" then Roles.Base(facts, unit, uf, kind) end
@@ -616,7 +615,7 @@ local function OnCombatEnded(module)
 end
 
 local UNIT_EVENTS = { "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE",
-    "UNIT_FACTION", "UNIT_FLAGS", "UNIT_CLASSIFICATION_CHANGED", "UNIT_LEVEL", "UNIT_DISPLAYPOWER" }
+    "UNIT_FACTION", "UNIT_FLAGS", "UNIT_LEVEL", "UNIT_DISPLAYPOWER" }
 local CONTEXT_EVENTS = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_CHANGED",
     "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_SPECIALIZATION_CHANGED", "ZONE_CHANGED" }
 local function Listen(self, event, callback) self.context:Event(event, callback, IN_COMBAT) end
@@ -632,6 +631,7 @@ local function AuraListeners()
 end
 
 local function ConfigureUnitEvents(module)
+    Listeners.Classification(module, IN_COMBAT)
     local handler = scopedSkins and OnScopedUnitChanged or OnUnitChanged
     local neutral, aggro, prevAggro = Extensions.NeutralHandler(module.config), Selection.aggroEnabled, module.aggroEvents
     if handler == module.unitEvents and neutral == module.neutralHandler and aggro == prevAggro then return end

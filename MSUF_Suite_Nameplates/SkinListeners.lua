@@ -138,6 +138,27 @@ function Listeners.OnHighlightThreat(owner, event, unit)
     RefreshAggro(owner, unit, uf, health)
 end
 
+local classificationUnits
+local function ClassificationChanged(owner, event, unit)
+    if not Public(unit) then return end
+    if unit == "target" then return Extensions.RefreshMarkers(owner, event, unit) end
+    return owner.unitEvents(owner, event, unit)
+end
+
+-- Keep one classification listener while the skin switches between scoped and plain handlers.
+function Listeners.Classification(owner, options)
+    local targets = Extensions.objectives == true
+    if owner.unitEvents and owner.classificationTargets == targets then return end
+    local event = "UNIT_CLASSIFICATION_CHANGED"
+    if owner.unitEvents then owner.context:RemoveEvent(event) end
+    if targets and not classificationUnits then
+        classificationUnits = { unpack(S.NameplateUnits) }
+        classificationUnits[#classificationUnits + 1] = "target"
+    end
+    owner.classificationTargets = targets
+    owner.context:Event(event, ClassificationChanged, options, targets and classificationUnits or S.NameplateUnits)
+end
+
 -- Unit events reach Lua for the plate tokens only (Status.lua and CastTime.lua do the same): raid, party, boss
 -- and mouseover deliveries never do. The aggro route also reads player (own threat on SITUATION) and target/focus.
 local AGGRO_EVENTS = { UNIT_THREAT_SITUATION_UPDATE = true, UNIT_THREAT_LIST_UPDATE = true, UNIT_FLAGS = true }

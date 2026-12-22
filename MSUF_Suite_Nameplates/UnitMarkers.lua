@@ -236,16 +236,18 @@ end
 function Markers.Refresh(plan, event, unit, states, activeUnits, restores, paint)
     if not plan then return end
     if event == "UNIT_CLASSIFICATION_CHANGED" then
-        if not plan.inBattle then return end
+        if not (plan.objectives and plan.inBattle) then return end
         local state = unit and states[activeUnits[unit]]
-        if state and (state.kind == "friendlyPlayer" or state.kind == "enemyPlayer")
+        if state and state.unit and (state.kind == "friendlyPlayer" or state.kind == "enemyPlayer")
             and not restores[state] and Safe(state.uf) then
             Markers.Paint(state, plan)
         end
         return
     end
-    Markers.Context(plan)
-    local wantedKind = event == "GROUP_ROSTER_UPDATE" and "friendlyPlayer" or "enemyPlayer"
+    local roster = event == "GROUP_ROSTER_UPDATE"
+    if roster and not plan.group then return end
+    if not roster then Markers.Context(plan) end
+    local wantedKind = roster and "friendlyPlayer" or "enemyPlayer"
     for _, state in pairs(states) do
         if state.unit and state.kind == wantedKind and not restores[state]
             and Safe(state.uf) then
@@ -254,9 +256,8 @@ function Markers.Refresh(plan, event, unit, states, activeUnits, restores, paint
     end
 end
 
-function Markers.Events(subscribe, refresh, plan, units)
-    subscribe("UNIT_CLASSIFICATION_CHANGED", refresh, plan and plan.objectives, units)
-    subscribe("GROUP_ROSTER_UPDATE", refresh, plan and plan.group)
+-- An event keeps one callback: the skin owns the roster and classification events and passes them on to Refresh.
+function Markers.Events(subscribe, refresh, plan)
     subscribe("ARENA_OPPONENT_UPDATE", refresh, plan and plan.arena)
     subscribe("ARENA_PREP_OPPONENT_SPECIALIZATIONS", refresh, plan and plan.arena)
 end

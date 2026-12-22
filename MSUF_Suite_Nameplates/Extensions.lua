@@ -445,8 +445,8 @@ local function NameEvent(module, event, unit)
     if needsNameData then DataEvent(module, event, unit) end
 end
 
-local function RefreshMarkers(module, event, unit)
-    Markers.Refresh(plan.markers, event, BoundUnit(module, unit), states, module.activeUnits, restores, Presentation)
+function Extensions.RefreshMarkers(module, event, unit)
+    if plan.markers then Markers.Refresh(plan.markers, event, BoundUnit(module, unit), states, module.activeUnits, restores, Presentation) end
 end
 
 function Extensions.OnUnit(_, event, unit, powerToken)
@@ -587,6 +587,7 @@ function Extensions.OnContext(changed, event)
     local loadChanged = ReadContext(event)
     if event == "PLAYER_ENTERING_WORLD" then ReseedTarget() end
     local markersChanged = plan.markers and Markers.Context(plan.markers)
+    if event == "GROUP_ROSTER_UPDATE" then Extensions.RefreshMarkers(M, event) end
     if changed == false and not loadChanged and not markersChanged and oldContext == context and oldFocus == hasFocus then return end
     for _, state in pairs(states) do
         if state.unit and not restores[state] and Safe(state.uf) then
@@ -704,14 +705,13 @@ local function Subscriptions()
     local managed = M.active and P.FriendlyNames.managedNames
     -- The router retains the first native unit filter until unregistration.
     -- Both consumers share this stable filter when a setting changes.
-    local markers = enabled and plan.markers
-    if (managed or needsNameData or markers and markers.objectives) and not nameEventUnits then
+    if (managed or needsNameData) and not nameEventUnits then
         nameEventUnits = { unpack(S.NameplateUnits) }
         nameEventUnits[#nameEventUnits + 1] = "target"
         nameEventUnits[#nameEventUnits + 1] = "player"
     end
     Subscribe("UNIT_NAME_UPDATE", NameEvent, managed or needsNameData, nameEventUnits)
-    if Markers then Markers.Events(Subscribe, RefreshMarkers, markers, nameEventUnits) end
+    if Markers then Markers.Events(Subscribe, Extensions.RefreshMarkers, enabled and plan.markers) end
     Subscribe("UNIT_POWER_UPDATE", DataEvent, enabled and sources[8])
     P.Power.SetExtraTextEvents(enabled and sources[8])
     Subscribe("UNIT_ABSORB_AMOUNT_CHANGED", DataEvent, enabled and sources[9])
@@ -778,7 +778,7 @@ function Extensions.Configure(module)
     end
     Extensions.inUse = plan.enabled or next(restores) ~= nil
     Extensions.usesRange = plan.enabled and plan.range
-    Extensions.usesCasts = NeedsCasts()
+    Extensions.usesCasts, Extensions.objectives = NeedsCasts(), plan.markers and plan.markers.objectives
     if not hooked and (P.IsSkinSuppressed or plan.enabled and (plan.contextEnabled or plan.enemyLoad or plan.clickbox))
         and type(NamePlateUnitFrameMixin.UpdateHitTestArea) == "function" then
         hooked = true
@@ -797,7 +797,7 @@ end
 function Extensions.Disable()
     if not M then return end
     plan.enabled, plan.range = false, false
-    Extensions.usesRange, Extensions.usesCasts, Extensions.unitEvents = nil, nil, nil
+    Extensions.usesRange, Extensions.usesCasts, Extensions.unitEvents, Extensions.objectives = nil, nil, nil, nil
     Subscriptions()
     for uf in pairs(states) do Extensions.Restore(uf) end
     targetState, focusState = nil, nil

@@ -234,6 +234,7 @@ local function Region()
     function r:SetText(value) self.text = value end
     function r:SetFormattedText(format, ...) self.text = format:format(...) end
     function r:SetTextHeight(value) self.textHeight = value end
+    function r:SetWordWrap(value) self.wordWrap = value end
     function r:SetTextColor(...) self.textColor = { ... } end
     function r:GetTextColor() return unpack(self.textColor or { 1, 1, 1, 1 }) end
     function r:SetJustifyH(value) self.justify = value end
@@ -4117,4 +4118,73 @@ do
     module.config.enemyRaidRelativeAnchor, module.config.enemyHealthOffsetY = savedAnchor, savedOffset
     module:Refresh()
     events.NAME_PLATE_UNIT_ADDED(module, "NAME_PLATE_UNIT_ADDED", "nameplate1")
+end
+-- An event keeps one callback (Runtime.lua Context:Event): the group arrow and the battleground icons get the
+-- skin's roster and classification events passed on. An own registration would take them from the skin for good.
+do
+    local markers, skinUnits, skinRoster = private.UnitMarkers, events.UNIT_CLASSIFICATION_CHANGED, events.GROUP_ROSTER_UPDATE
+    local config, state, pvp, member = module.config, nil, nil, false
+    local saved = { UnitPvpClassification, UnitClass, RAID_CLASS_COLORS, UnitInParty, UnitReaction, UnitCanAttack,
+        UnitIsFriend, markers.Paint, uf.ClassificationFrame, config.friendly }
+    local paint, wasPlayer, wasGrouped = markers.Paint, uf.isPlayer, grouped
+    UnitPvpClassification = function() return pvp end
+    UnitClass, RAID_CLASS_COLORS = function() return "Mage", "MAGE" end, { MAGE = { r = 0.2, g = 0.8, b = 1 } }
+    markers.Paint = function(target, plan) state = target return paint(target, plan) end
+    for _, option in ipairs({ { true, false }, { false, true }, { true, true } }) do
+        for _, on in ipairs({ true, true, false }) do
+            config.nameplateGroupPointer, config.enemyNameplateObjectives = on and option[1], on and option[2]
+            module:Refresh()
+            assert(events.UNIT_CLASSIFICATION_CHANGED == skinUnits and events.GROUP_ROSTER_UPDATE == skinRoster,
+                "a marker option took the skin's roster or classification event away")
+            local units = eventUnits.UNIT_CLASSIFICATION_CHANGED
+            local targets = units[#units] == "target"
+            assert(targets == (on and option[2]), "classification target filter did not follow battleground objectives")
+        end
+    end
+    local function Fire(event, unit) events[event](module, event, unit) end
+    local function Shown(region) return region and region:IsShown() and state.unitMarker.frame:IsShown() or false end
+    config.nameplateGroupPointer, config.enemyNameplateObjectives = true, true
+    uf.isPlayer, uf.ClassificationFrame, instanceType = true, nil, "pvp"
+    module:Refresh()
+    Fire("PLAYER_ENTERING_WORLD")
+    Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    pvp = 1
+    local oldTarget, plateAccess, unitAccess = targetUnit, plate.CanBeAccessedInContext, uf.CanBeAccessedInContext
+    targetUnit = "nameplate1"
+    plate.CanBeAccessedInContext = function() return true end
+    uf.CanBeAccessedInContext = function() return false end
+    Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+    assert(not Shown(state.unitMarker and state.unitMarker.objective), "a restricted target was used for its flag")
+    uf.CanBeAccessedInContext = function() return true end
+    Fire("UNIT_CLASSIFICATION_CHANGED", "target")
+    assert(Shown(state.unitMarker and state.unitMarker.objective), "the target alias lost the battleground objective")
+    targetUnit, plate.CanBeAccessedInContext, uf.CanBeAccessedInContext = oldTarget, plateAccess, unitAccess
+    pvp = nil
+    Fire("UNIT_CLASSIFICATION_CHANGED", "nameplate1")
+    assert(not Shown(state.unitMarker.objective), "the plate token did not clear the target's flag")
+    pvp = 1
+    Fire("UNIT_CLASSIFICATION_CHANGED", "nameplate1")
+    assert(state.unitMarker and state.unitMarker.objectiveAtlas == "nameplates-icon-flag-horde" and Shown(state.unitMarker.objective),
+        "a flag picked up in sight got no icon")
+    pvp = nil
+    Fire("UNIT_CLASSIFICATION_CHANGED", "nameplate1")
+    assert(not Shown(state.unitMarker.objective), "a dropped flag kept its icon")
+
+    UnitInParty = function(unit) if unit == "player" then return true end return member end
+    UnitReaction, UnitCanAttack, UnitIsFriend = function() return 5 end, function() return false end, function() return true end
+    uf.isFriend, config.friendly, instanceType = true, true, "none"
+    module:Refresh()
+    Fire("PLAYER_ENTERING_WORLD")
+    Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    for _, joined in ipairs({ true, false, true }) do
+        member = joined
+        Fire("GROUP_ROSTER_UPDATE")
+        assert(state.kind == "friendlyPlayer" and Shown(state.unitMarker and state.unitMarker.labels.group) == joined,
+            "the group arrow did not follow a player who joined or left")
+    end
+    UnitPvpClassification, UnitClass, RAID_CLASS_COLORS, UnitInParty, UnitReaction, UnitCanAttack, UnitIsFriend,
+        markers.Paint, uf.ClassificationFrame, config.friendly = unpack(saved, 1, 10)
+    uf.isPlayer, uf.isFriend, grouped = wasPlayer, false, wasGrouped
+    config.nameplateGroupPointer, config.enemyNameplateObjectives = nil, nil
+    module:Refresh()
 end
