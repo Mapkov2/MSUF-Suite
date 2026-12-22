@@ -313,12 +313,13 @@ function D.SnapshotIdentities()
     for i = 1, D.Count(sources) do
         local source = sources[i]
         local guid, class, spec = source.sourceGUID, source.classFilename, source.specIconID
-        if Public(class) and type(class) == "string" and Finite(spec) and spec > 0 then
+        -- A combat row has only its class to go by, so every source of a class counts, whatever its icon.
+        if Public(class) and type(class) == "string" then
             if identities[class] ~= nil then
                 identities[class] = false
             elseif Public(guid) and type(guid) == "string"
                 and rosterClasses[class] == guid and rosterGUIDs[guid] == class then
-                identities[class] = { guid = guid, spec = spec }
+                identities[class] = { guid = guid, spec = Finite(spec) and spec or nil }
             else
                 identities[class] = false
             end
@@ -333,9 +334,11 @@ function D.GroupIdentity(source, win)
     local _, kind = IsInInstance()
     if kind ~= "party" then return nil end
     local class, spec = source.classFilename, source.specIconID
-    if not Public(class) or type(class) ~= "string" or not Finite(spec) then return nil end
-    local entry = identities[class]
-    if entry and entry.spec == spec then return entry.guid end
+    if not Public(class) or type(class) ~= "string" then return nil end
+    -- A creature shown with a player class is not the party member. Its ID can be secret; nil may be compared.
+    local entry = source.sourceCreatureID == nil and identities[class]
+    -- The spec icon is secret in combat; a readable one must still match.
+    if entry and (NS.IsSecret(spec) or entry.spec == spec) then return entry.guid end
 end
 
 function D.PositionTip(frame, win, row)

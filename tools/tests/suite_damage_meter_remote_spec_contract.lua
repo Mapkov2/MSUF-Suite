@@ -97,7 +97,8 @@ f.SetCombat(true)
 api.secret = true
 f.Event("PLAYER_REGEN_DISABLED")
 f.Event("INSPECT_READY", "Player-Rogue")
-assert(Icon(current, 1) == recordedIcon and #requests == 5, "restricted rows must use the native icon and defer inspection")
+assert(rawequal(Icon(current, 1), forever and recordedIcon or current.session.combatSources[1].specIconID)
+    and #requests == 5, "restricted rows must use the native icon and defer inspection")
 f.SetCombat(false)
 api.secret = false
 f.Event("PLAYER_REGEN_ENABLED")

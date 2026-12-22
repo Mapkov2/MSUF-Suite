@@ -258,7 +258,7 @@ MSUF_EM2={ExternalElements={GetRecord=function(key) return key=="external:msuf.b
 
 ------------------------------------------------------------------ meter data
 local api={secret=false,available=true,reason="",duration=42,resets=0,fetch=0,fetchID=0,source=0}
-local function V(value,label) if api.secret then return Secret(label) end;return value end
+local function V(value,label) if api.secret and not IsSecret(value) then return Secret(label) end;return value end
 local roster={
     {name="Tank-Realm",class="WARRIOR",guid="Player-Tank",total=1500000,pps=15000,death=17},
     {name="Me",class="MAGE",guid="Player-1",total=900000,pps=9000,death=34,isLocal=true,spec=135932},
@@ -268,7 +268,7 @@ api.roster=roster
 local function Session(meterType)
     if api.empty then return {combatSources={},maxAmount=0,totalAmount=0} end
     if meterType==10 then
-        local enemies={{name=V("Boss","bossname"),classFilename="",specIconID=0,sourceGUID=V("Creature-0-99","bossguid"),
+        local enemies={{name=V("Boss","bossname"),classFilename="",specIconID=V(0,"bossspec"),sourceGUID=V("Creature-0-99","bossguid"),
             sourceCreatureID=V(99,"bossid"),totalAmount=V(2300,"bosstotal"),amountPerSecond=V(23,"bosspps"),isLocalPlayer=false,
             deathRecapID=0,deathTimeSeconds=V(0,"bossdeath")}}
         if api.targetMode then enemies[2]={name="Add",classFilename="",sourceGUID="Creature-0-100",
@@ -277,7 +277,7 @@ local function Session(meterType)
     end
     local list,sum={},0
     for i,unit in ipairs(api.roster) do
-        list[i]={name=V(unit.name,"name"..i),classFilename=unit.class,specIconID=unit.spec or 0,sourceGUID=V(unit.guid,"guid"..i),
+        list[i]={name=V(unit.name,"name"..i),classFilename=unit.class,specIconID=V(unit.spec or 0,"spec"..i),sourceGUID=V(unit.guid,"guid"..i),
             totalAmount=V(unit.total,"total"..i),amountPerSecond=V(unit.pps,"pps"..i),isLocalPlayer=unit.isLocal==true,
             deathRecapID=unit.recap or 0,deathTimeSeconds=V(unit.death,"death"..i)}
         sum=sum+unit.total
@@ -289,7 +289,7 @@ local function Detail(meterType, creature)
         local function Heal(id,amount,unit,class)
             return {spellID=V(id,"healspell"),totalAmount=V(amount,"healtotal"),amountPerSecond=V(amount/100,"healpps"),
                 creatureName="",combatSpellDetails={unitName=V(unit,"healunit"),unitClassFilename=class,
-                    amount=V(amount,"healamount"),specIconID=0}}
+                    amount=V(amount,"healamount"),specIconID=V(0,"healspec")}}
         end
         return {combatSpells={Heal(2061,600,"Me","MAGE"),Heal(2061,400,"Me","MAGE"),
             Heal(2060,300,"Healer-Realm","PRIEST")},maxAmount=600,totalAmount=1300}
@@ -297,7 +297,7 @@ local function Detail(meterType, creature)
     if meterType==10 then
         local function Hit(id,amount,unit,class,detailAmount) return {spellID=V(id,"spell"),totalAmount=V(amount,"hit"),amountPerSecond=V(amount/100,"hitpps"),
             creatureName="",combatSpellDetails={unitName=V(unit,"unit"),unitClassFilename=class,
-                amount=V(detailAmount or amount,"detail"),specIconID=0}} end
+                amount=V(detailAmount or amount,"detail"),specIconID=V(0,"detailspec")}} end
         if api.targetMode and creature==100 then
             return {combatSpells={Hit(133,400,"Tank","WARRIOR"),Hit(116,300,"Me","MAGE")},maxAmount=400,totalAmount=700}
         end

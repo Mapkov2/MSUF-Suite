@@ -195,8 +195,13 @@ do
     Settings({ w1Type = 1, w1MythicSwap = false, w1MythicType = 1 })
     D.SnapshotIdentities()
     local secretRow = { sourceGUID = f.Secret("guid"), sourceCreatureID = nil,
-        classFilename = "WARRIOR", specIconID = 132355, isLocalPlayer = false }
+        classFilename = "WARRIOR", specIconID = f.Secret("spec"), isLocalPlayer = false }
     assert(D.Identity(secretRow, win) == "Player-Tank", "unique verified party identity did not resolve")
+    assert(D.Identity({ sourceGUID = f.Secret("guid"), classFilename = "WARRIOR", specIconID = 132354 }, win) == nil,
+        "a readable icon of another specialization resolved to the party member")
+    assert(D.Identity({ sourceGUID = f.Secret("guid"), sourceCreatureID = f.Secret("creature"),
+        classFilename = "WARRIOR", specIconID = f.Secret("spec") }, win) == nil,
+        "an unreadable creature borrowed the party member's GUID")
     assert(D.Identity(secretRow, { meterType = D.TYPE.HealingDone }) == nil,
         "damage identity snapshot resolved an untracked healing source")
     assert(D.Identity(secretRow, { meterType = D.TYPE.DamageDone, sessionID = 7 }) == nil,
@@ -216,11 +221,18 @@ do
     D.SnapshotIdentities()
     assert(D.Identity(secretRow, win) == nil, "duplicate current class guessed a player")
     units.party3 = nil
-    roster[4] = { name = "OldTank", class = "WARRIOR", spec = 132355,
-        guid = "Player-Old", total = 500, pps = 5 }
-    D.SnapshotIdentities()
-    assert(D.Identity(secretRow, win) == nil, "departed source row resolved to a replacement player")
+    for _, spec in ipairs({ 132355, 0, f.Secret("old spec") }) do
+        roster[4] = { name = "OldTank", class = "WARRIOR", spec = spec,
+            guid = "Player-Old", total = 500, pps = 5 }
+        D.SnapshotIdentities()
+        assert(D.Identity(secretRow, win) == nil, "departed source row resolved to a replacement player")
+    end
     roster[4] = nil
+    for _, spec in ipairs({ 0, f.Secret("tank spec"), 132355 }) do
+        roster[1].spec = spec
+        D.SnapshotIdentities()
+        assert(D.Identity(secretRow, win) == "Player-Tank", "a party member without a readable icon did not resolve")
+    end
     f.SetZone("raid")
     D.SnapshotIdentities()
     assert(D.Identity(secretRow, win) == nil, "party identity inference escaped into raids")
