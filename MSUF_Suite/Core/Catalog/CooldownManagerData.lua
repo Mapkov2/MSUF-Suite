@@ -342,7 +342,8 @@ function CDM.CleanSpells(data)
             if count >= CDM.LIMITS.specs then break end
             if ValidSpec(spec) then
                 local clean = CleanSpellMap(fields)
-                if next(clean) then out.s[spec], count = clean, count + 1 end
+                -- A secondary group keeps its emptied map, else it would be copied from the primary one again.
+                if next(clean) or CDM.SpecGroup(spec) == 2 then out.s[spec], count = clean, count + 1 end
             end
         end
     end
@@ -415,15 +416,18 @@ local function Copy(value)
     for key, item in pairs(value) do out[key] = Copy(item) end
     return out
 end
--- The secondary group starts as a copy of the primary one: lists, removed
--- spells, replaced bars and spell choices, while it has none of its own.
--- lists and spells: decoded copies the caller owns. True when it copied.
+-- A secondary group starts as a copy of the primary one. Its spell map marks first use.
+-- Return true when the caller needs to save the decoded copies, even for an older list-only group.
 function CDM.SeedGroup(lists, spells, spec)
     local base = CDM.BaseSpec(spec)
-    if base == spec or lists.specs[spec] or lists.hidden[spec] or lists.replace[spec] or spells.s[spec] then return false end
+    if base == spec or spells.s[spec] then return false end
+    if lists.specs[spec] or lists.hidden[spec] or lists.replace[spec] then
+        spells.s[spec] = {}
+        return true
+    end
     if not (lists.specs[base] or lists.hidden[base] or lists.replace[base] or spells.s[base]) then return false end
     lists.specs[spec], lists.hidden[spec] = Copy(lists.specs[base]), Copy(lists.hidden[base])
-    lists.replace[spec], spells.s[spec] = Copy(lists.replace[base]), Copy(spells.s[base])
+    lists.replace[spec], spells.s[spec] = Copy(lists.replace[base]), Copy(spells.s[base]) or {}
     return true
 end
 

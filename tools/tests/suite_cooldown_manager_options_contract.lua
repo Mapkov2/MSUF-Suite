@@ -3861,6 +3861,42 @@ do
     Click(secondary, "LeftButton")
     assert(CDM.Codec.DecodeLists(Config().listsData).specs[50062].c1[1] == "i5512", "a group with its own lists is never copied over")
     Click(primary, "LeftButton")
+    -- The copy happens once: a copied choice or list the player clears stays cleared when the group opens again.
+    do
+        local listsData, spellsData = Config().listsData, Config().spellsData
+        Config().listsData, Config().spellsData = "", ""
+        assert(Page.SetSpellField("s133", "readyGlow", true))
+        Click(secondary, "LeftButton")
+        assert(Page.OwnSpellFields("s133").readyGlow and Page.ResetSpell("s133"), "the primary choice was not copied")
+        Click(primary, "LeftButton")
+        Click(secondary, "LeftButton")
+        assert(not Page.OwnSpellFields("s133"), "a cleared copy of the primary choice came back")
+        Click(primary, "LeftButton")
+        assert(Page.OwnSpellFields("s133").readyGlow, "clearing the secondary choice changed the primary one")
+        Config().listsData = assert(CDM.Codec.EncodeLists({ v = 1, specs = { [62] = { c1 = { "s133" } } } }))
+        Config().spellsData = ""
+        Click(secondary, "LeftButton")
+        local own = CDM.Codec.DecodeLists(Config().listsData)
+        assert(own.specs[50062].c1[1] == "s133", "a fresh secondary group was not copied")
+        own.specs[50062] = nil
+        Config().listsData = assert(CDM.Codec.EncodeLists(own))
+        Click(primary, "LeftButton")
+        Click(secondary, "LeftButton")
+        assert(not CDM.Codec.DecodeLists(Config().listsData).specs[50062], "a cleared copy of the primary list came back")
+        Click(primary, "LeftButton")
+        -- Older saves can have their own secondary list without any spell choices.
+        Config().listsData = assert(CDM.Codec.EncodeLists({ specs = { [62] = { c1 = { "s133" } }, [50062] = { c1 = { "i5512" } } } }))
+        Config().spellsData = ""
+        Click(secondary, "LeftButton")
+        assert(CDM.Codec.DecodeLists(Config().listsData).specs[50062].c1[1] == "i5512", "the legacy list was overwritten")
+        assert(Page.ClearList("c1") and not CDM.Codec.DecodeLists(Config().listsData).specs[50062], "the legacy list did not clear")
+        Click(primary, "LeftButton")
+        Click(secondary, "LeftButton")
+        local reopened = CDM.Codec.DecodeLists(Config().listsData)
+        assert(not reopened.specs[50062] and reopened.specs[62].c1[1] == "s133", "a cleared legacy secondary list came back")
+        Click(primary, "LeftButton")
+        Config().listsData, Config().spellsData = listsData, spellsData
+    end
     assert(Page.targetSpec == nil and Page.Spec() == 62 and not Page.ForeignSpec(), "the active group follows the game")
     runtime.specID = 50062
     Page.PaintTargetPicker(forever)
