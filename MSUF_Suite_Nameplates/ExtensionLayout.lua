@@ -86,6 +86,17 @@ local function InjuredAlpha(state, alpha, inRange, outMultiplier)
     end
 end
 
+-- Blizzard writes the same alpha: CompactUnitFrame_UpdateCenterStatusIcon sets it back to 1 when the unit's flags,
+-- phase or summons change. Raid and party frames share that function, so only faded plates are looked up.
+local faded, nativeHooked = setmetatable({}, { __mode = "k" }), false
+local function OnNativeAlpha(uf)
+    local state = faded[uf]
+    if not state then return end
+    state.alpha = nil
+    -- A switched-off plate type (Modes.lua) has no visible state and stays at 0 there.
+    if P.CanAccessContext(uf) then P.Extensions.ApplyAlpha(state) else state.owner.pendingPlates[uf] = true end
+end
+
 -- Alpha and scale are captured only when first changed. Blizzard's native
 -- distance/selection alpha lives on the outer nameplate and still applies.
 function L.Alpha(state, alpha, inRange, outMultiplier, injured)
@@ -96,7 +107,11 @@ function L.Alpha(state, alpha, inRange, outMultiplier, injured)
     if state.baseAlpha == nil then
         local native = uf:GetAlpha()
         if not S.Finite(native) then return end
-        state.baseAlpha = native
+        state.baseAlpha, faded[uf] = native, state
+        if not nativeHooked then
+            nativeHooked = true
+            hooksecurefunc("CompactUnitFrame_UpdateCenterStatusIcon", OnNativeAlpha)
+        end
     end
     local value = state.baseAlpha * alpha
     if injured and value > 0 then
@@ -109,7 +124,7 @@ function L.Alpha(state, alpha, inRange, outMultiplier, injured)
         return
     end
     if state.alpha ~= value then uf:SetAlpha(value) state.alpha = value end
-    if alpha == 1 then state.baseAlpha, state.alpha = nil, nil end
+    if alpha == 1 then state.baseAlpha, state.alpha, faded[uf] = nil, nil, nil end
 end
 
 local PREDICTION = { "totalAbsorb", "totalAbsorbOverlay",

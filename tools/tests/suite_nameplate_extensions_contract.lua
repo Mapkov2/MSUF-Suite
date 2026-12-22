@@ -165,7 +165,9 @@ C_TooltipInfo = { GetUnit = function()
 end }
 NamePlateSetupOptions = { useClassicCastBar = false, spellNameInsideCastBar = false, castIconHeight = 12, horizontalScale = 1 }
 NamePlateUnitFrameMixin = { UpdateHitTestArea = function() end }
+CompactUnitFrame_UpdateCenterStatusIcon = function(frame) frame:SetAlpha(1) end
 hooksecurefunc = function(object, method, callback)
+    if type(object) == "string" then object, method, callback = _G, object, method end
     local original = object[method]
     object[method] = function(...) original(...) callback(...) end
 end
