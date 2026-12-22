@@ -113,7 +113,8 @@ end
 
 -- One bar's reset: its visibility keys are its only on/off switch (Never =
 -- off), so the reset of its other settings never brings a switched-off bar back.
-local KEEP_ON_BAR_RESET = { Visibility = true, ResumeVisibility = true }
+-- A bar on the All bars rule stays on it: its own mode never ran while it did.
+local KEEP_ON_BAR_RESET = { Visibility = true, ResumeVisibility = true, UseGlobalVisibility = true }
 function Adapter.ResetBar(index)
     local prefix = "bar" .. index
     return P.ResetRules(ID, P.SectionRules(ID, prefix, function(rule)
