@@ -70,12 +70,12 @@ local function Suspend()
     Module.frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 end
 
-local function OnEvent(_, event)
+local function OnEvent(_, event, itemID, success)
     if event == "PLAYER_REGEN_DISABLED" then
         Suspend()
     elseif event == "PLAYER_REGEN_ENABLED" or event == "UPDATE_MACROS" then
         Module:Refresh()
-    else
+    elseif event ~= "ITEM_DATA_LOAD_RESULT" or Consumables.ItemLoaded(itemID, success) then
         Queue()
     end
 end

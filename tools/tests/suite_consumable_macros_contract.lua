@@ -109,19 +109,19 @@ local function Run(flavor)
         frames[#frames + 1] = frame
         return frame
     end
-    local function Event(event)
+    local function Event(event, ...)
         for _, frame in ipairs(frames) do
-            if frame.events[event] then frame.scripts.OnEvent(frame, event) end
+            if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
         end
     end
-    local S = { CreateFrame = Frame, Text = function(text) return text end }
+    local S = { Finite = NS.Finite, CreateFrame = Frame, Text = function(text) return text end }
     local module
     S.Install = function(id, instance) Check(id == "macroBuilder", "module id changed") module = instance end
     CatalogMacros(NS)
     -- The Forever cooked food list belongs to the core (action bar flyouts share it).
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/ActionBarFlyouts.lua"))("MSUF_Suite", NS)
     local P = { NS = NS, Suite = S }
-    for _, file in ipairs({ "MacroConsumableData", "MacroConsumables", "MacroBuilder" }) do
+    for _, file in ipairs({ "SharedItems", "MacroConsumableData", "MacroConsumables", "MacroBuilder" }) do
         assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("QoL", P)
     end
     Check(scans == 0 and #frames == 0, "load time scanned bags or allocated a frame")
@@ -246,6 +246,60 @@ local function Run(flavor)
     Event("BAG_UPDATE_DELAYED")
     Tick()
     Check(edits == before, "an unchanged macro was rewritten")
+
+    do
+        local loaded, potion, requests = "ITEM_DATA_LOAD_RESULT", items[858], 0
+        local perScan = NS.Client.isForever and 5 or 6
+        local reads = scans
+        Event(loaded, 999999, true)
+        Tick()
+        Check(scans == reads, "an unrelated item load scanned the bags")
+
+        bag, items[858] = { 5512, 118, 858, 858 }, nil
+        C_Item.RequestLoadItemDataByID = function(id)
+            Check(id == 858, "a cached item was requested")
+            requests = requests + 1
+        end
+        Event("BAG_UPDATE_DELAYED")
+        Tick()
+        Check(requests == 1 and macros[index].body:find("item:118", 1, true), "the cold potion displaced the ready one")
+        reads = scans
+        Event(loaded, 858, false)
+        Check(#timers == 0, "a failed item load scheduled another request")
+        Event(loaded, 118, true)
+        Event(loaded, secret, true)
+        Event(loaded, 858, secret)
+        Tick()
+        Check(scans == reads and requests == 1, "an unrelated or unreadable result retried the cold item")
+        items[858] = potion
+        Event(loaded, 858, true)
+        Event(loaded, 858, true)
+        Tick()
+        Check(scans == reads + perScan and macros[index].body:find("item:858", 1, true), "the loaded potion missed its one refresh")
+        Event(loaded, 858, true)
+        Check(#timers == 0, "a duplicate success scanned warm bags")
+
+        items[858] = nil
+        Event("BAG_UPDATE_DELAYED")
+        Tick()
+        bag = { 5512, 118 }
+        Event("BAG_UPDATE_DELAYED")
+        Tick()
+        Event(loaded, 858, true)
+        Check(requests == 2 and #timers == 0, "a removed item still triggered bag work")
+
+        -- A request can answer inside the call, while the scan is still running.
+        C_Item.RequestLoadItemDataByID = function(id)
+            items[id] = potion
+            Event(loaded, id, true)
+        end
+        bag = { 5512, 858 }
+        Event("BAG_UPDATE_DELAYED")
+        Tick()
+        Check(#timers == 1, "synchronous item completion missed its refresh")
+        Tick()
+        Check(#timers == 0 and macros[index].body:find("item:858", 1, true), "synchronous item completion did not settle")
+    end
     bag = {}
     Event("BAG_UPDATE_DELAYED")
     Tick()

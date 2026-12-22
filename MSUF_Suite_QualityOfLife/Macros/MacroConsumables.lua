@@ -3,6 +3,7 @@ local NS = P.NS
 local Consumables = {}
 P.MacroConsumables = Consumables
 local Data = P.MacroConsumableData
+local requests
 local CONSUMABLE_CLASS, MISCELLANEOUS_CLASS, HOLIDAY_SUBCLASS = 0, 15, 3
 
 local function Known(value)
@@ -82,7 +83,8 @@ local function AddBag(result, seen, bag, health, mana)
                 if entry then
                     result[#result + 1] = entry
                 elseif reason == "pending" then
-                    C_Item.RequestLoadItemDataByID(id)
+                    requests = requests or P.Suite.QoLItemRequests()
+                    requests:Request(id)
                 end
             end
         end
@@ -97,6 +99,7 @@ end
 
 function Consumables.Scan()
     if NS.InCombat() then return {} end
+    if requests then requests:Reset() end
     local result, seen = {}, {}
     local health = UnitHealthMax("player")
     local mana = UnitPowerMax("player", 0)
@@ -106,6 +109,11 @@ function Consumables.Scan()
     for bag = 0, last do AddBag(result, seen, bag, health, mana) end
     table.sort(result, Sort)
     return result
+end
+
+-- A failed load can still succeed later, but must never trigger its own retry.
+function Consumables.ItemLoaded(itemID, success)
+    return requests and Known(success) and success == true and requests:Arrived(itemID)
 end
 
 local STATS = { "any", "haste", "criticalStrike", "mastery", "versatility" }
