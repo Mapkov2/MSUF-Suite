@@ -16,8 +16,7 @@ do
     end
 end
 
--- Adopt only Suite-owned regions at creation. Older hosts can still use the
--- native flag on the new region when the shared host helper is unavailable.
+-- Adopt Suite-owned regions at creation, including on hosts without the shared helper.
 function Suite.PixelLayoutRegion(region, policy, ...)
     local host = MSUF.PublicGlobals and MSUF.PublicGlobals.MSUF_PixelLayoutRegion
     if host then return host(region, policy, ...) end
@@ -91,14 +90,10 @@ function Suite.ApplyOwnedChildLayer(frame, parent, layer, detail, parentRestored
     return false
 end
 
--- The Suite runs on Retail and on WoW Forever, which runs Blizzard's Mainline
--- code from the _Mainline.toc. Classic MSUF (the multi-client build that hosts
--- the Suite on Forever) publishes MSUF.Client; Main (Retail-only) MSUF does
--- not, so the suite derives the same facts itself under that host.
+-- Use the host flavor when available. Forever also loads the Mainline TOC.
 local host = type(MSUF.Client) == "table" and MSUF.Client or nil
 
--- Blizzard_Game defines this camelot marker before any addon loads, and only
--- on Forever (same probe as Classic MSUF).
+-- Blizzard_Game only registers Camelot events on Forever.
 local function HasForeverMarker()
     local gameEvent = _G.GameEvent
     return type(gameEvent) == "table" and type(gameEvent.RegisterCamelotEvents) == "function"
@@ -127,25 +122,38 @@ end
 local interface = GetBuildInfo and select(4, GetBuildInfo())
 local is1202OrLater = type(interface) == "number" and interface >= 120200
 local hasSecrets = type(issecretvalue) == "function"
+-- Both secret systems use interface 120200.
+local caps = is1202OrLater and hasallsecretcaps and Enum.SecretCapability
 Suite.Client = {
-    -- "Mainline" (Retail), "Forever", or "Unknown" for an unidentified client.
     flavor = isForever and "Forever" or isMainline and "Mainline" or "Unknown",
     isMainline = isMainline,
     isForever = isForever,
-    -- Retail's own items and equipment rules; Forever has its own.
     modernEquipment = isMainline and not isForever,
     hasSecrets = hasSecrets,
     requiresQuantityTag = is1202OrLater,
-    restrictsCooldownViewerItems = is1202OrLater,
+    restrictsCooldownViewerItems = is1202OrLater and not caps,
+    SecretCaps = caps or nil,
+    HasSecretCaps = caps and hasallsecretcaps or nil,
     SupportsEvent = host and type(host.SupportsEvent) == "function" and host.SupportsEvent or SupportsEvent,
 }
 
--- Forever's Gamepad interface: Suite windows use Classic MSUF's pad navigation
--- (MSUF_PadNavigation, Game/Forever/PadNavigation.lua there), the same one the
--- MSUF menu uses. Blizzard's frame controls manager is never called: an addon
--- window registered there leaves the gamepad input state tainted, and
--- SmartNavigation rescans the window on every CreateFrame below it. Native
--- pointer mode uses the same open-edge cursor API as Blizzard's own panels.
+-- Alpha requires Color. Only secret 0..1 numbers need the native conversion.
+if caps then
+    local client, ramp = Suite.Client, C_CurveUtil.CreateColorCurve()
+    ramp:AddPoint(0, CreateColor(0, 0, 0, 0))
+    ramp:AddPoint(1, CreateColor(1, 1, 1, 1))
+    local function ScalarColor(value)
+        if issecretvalue(value) then return ramp:Evaluate(value).r end
+        return value
+    end
+    client.ScalarColor = ScalarColor
+    function client.HealthAlpha(unit, predicted, curve) return ScalarColor(UnitHealthPercent(unit, predicted, curve)) end
+    function client.PowerAlpha(unit, power, unmodified, curve) return ScalarColor(UnitPowerPercent(unit, power, unmodified, curve)) end
+    function client.DurationAlpha(timer, curve) return ScalarColor(timer:EvaluateRemainingDuration(curve)) end
+end
+
+-- Use the host navigation on Forever. Registering addon windows with Blizzard's
+-- controls manager taints input and triggers SmartNavigation on every child creation.
 local function ForeverGamepadUI()
     local input = _G.InputUtil
     return isForever and input and type(input.IsGamepadUIEnabled) == "function"
@@ -158,7 +166,6 @@ local function PadNavigation()
     return type(navigation) == "table" and navigation or nil
 end
 
--- True on a host whose pad navigation can reach Suite-owned windows.
 function Suite.Client.HasControllerNavigation()
     return PadNavigation() ~= nil
 end
@@ -188,16 +195,9 @@ function Suite.Client.RaiseControllerCursor()
     end
 end
 
--- Forever's gamepad navigation (Blizzard_GamepadSmartNavigation; Retail
--- 12.1.0 and 12.1.5 do not ship it) post-hooks CreateFrame and, while a
--- gamepad panel is registered, walks the parent chain of every new frame in
--- the caller's execution (SmartNavigation.lua:203-209, :1652-1656,
--- :921-934). An AuraContainer makes its buttons with its private object as
--- parent (AuraContainerFrameProviders.lua:76, from AddAuraSlot and
--- AddAuraGroup); walked from addon code, indexing that object throws
--- (:929, once per button). True while that walk would run: aura containers
--- add no group or slot then (AfterAuraBuild). A read of Blizzard's panel
--- list; nothing is written.
+-- Forever SmartNavigation.lua:929 walks every new frame's parent chain during
+-- gamepad navigation. AuraContainerFrameProviders.lua:76 creates buttons with
+-- private parents. Delay slot creation until the panel list is empty.
 function Suite.Client.AuraBuildBlocked()
     if not Suite.Client.isForever then return false end
     local navigation = SmartNavigation
