@@ -24,6 +24,7 @@ function Object:EnableMouseWheel() end
 function Object:SetScript(script,callback) self.scripts[script]=callback end
 function Object:HookScript(script,callback) self.hooks[script]=callback end
 function Object:IsShown() return self.shown end
+function Object:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function Object:IsForbidden() return false end
 function Object:SetShown(shown) self.shown=shown end
 function Object:SetEnabled(enabled) self.enabled=enabled end
@@ -37,6 +38,7 @@ local function New() return setmetatable({shown=true,scripts={},hooks={}},Object
 UIParent=New()
 LFGListFrame=New()
 LFGListFrame.ApplicationViewer=New()
+LFGListFrame.ApplicationViewer.parent=LFGListFrame
 LFGListFrame.ApplicationViewer.applicants={101,102}
 LE_PARTY_CATEGORY_HOME,MAX_PARTY_MEMBERS,MAX_RAID_MEMBERS=1,4,40
 UNKNOWN,INVITE,DECLINE,LFG_LIST_CONVERT_TO_RAID_WARNING="Unknown","Invite","Decline","Convert?"
@@ -181,6 +183,25 @@ elseif scenario=="reopen" or scenario=="reenable_reopen" then
     viewer:Show()
     Event("drain_only")
     assert(View.frame:IsShown(),"reopened viewer depended on a native data-change event")
+elseif scenario=="closed_window" then
+    -- The closed window hides through its parents: the viewer stays shown and only hears OnHide and OnShow.
+    local viewer=LFGListFrame.ApplicationViewer
+    local updates={native_update=NativeRefresh,module_refresh=function() M:Refresh() end}
+    for _,event in ipairs({"LFG_LIST_APPLICANT_UPDATED","LFG_LIST_ACTIVE_ENTRY_UPDATE","GROUP_ROSTER_UPDATE",
+        "PLAYER_REGEN_ENABLED"}) do
+        updates[event]=function() Event(event,101) end
+    end
+    for name,update in pairs(updates) do
+        LFGListFrame.shown=false
+        viewer.hooks.OnHide(viewer)
+        update()
+        assert(viewer:IsShown() and not View.frame:IsShown(),name.." showed own panel without the window")
+        assert(not M:CanAct(),name.." allowed applicant actions without the window")
+        LFGListFrame.shown=true
+        viewer.hooks.OnShow(viewer)
+        Event("drain_only")
+        assert(View.frame:IsShown() and M:CanAct(),name.." kept own panel closed in the reopened window")
+    end
 elseif scenario=="paging" then
     local first=View.rows[1]
     View.frame.scripts.OnMouseWheel(View.frame,-3)

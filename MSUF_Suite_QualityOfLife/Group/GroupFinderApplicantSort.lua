@@ -43,8 +43,9 @@ local function VisibleViewer(viewer)
     if viewer ~= LFGListFrame.ApplicationViewer then return false end
     local forbidden = viewer:IsForbidden()
     if not S.Public(forbidden) or forbidden == true then return false end
-    local shown = viewer:IsShown()
-    return S.Public(shown) and shown == true
+    -- Closing the window hides only its parents; the viewer itself stays shown.
+    local visible = viewer:IsVisible()
+    return S.Public(visible) and visible == true
 end
 
 function M:CanAct()
