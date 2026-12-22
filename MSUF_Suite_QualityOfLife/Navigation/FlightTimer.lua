@@ -47,14 +47,19 @@ end
 -- A FlightMapFrame node (Blizzard_FlightMap, FM_FlightPathDataProvider.lua
 -- OnMouseEnter) fills the shared tooltip and then shows it, so the tooltip's
 -- OnShow is where the line joins it: its owner is the pin, its slotIndex the
--- number TakeTaxiNode takes. Only a reachable node leads anywhere.
+-- number TakeTaxiNode takes. Only a reachable node leads anywhere. A TaxiFrame
+-- node does the same with its ID, unless its global handler is hooked (Enable).
 local FLIGHT_PIN = "FlightMap_FlightPointPinTemplate"
-local function FlightPinShown(self, tooltip)
+local function NodeShown(self, tooltip)
     if not self.mapOpen or not self.active or not self.config.routePreview then return end
     local owner = tooltip:GetOwner()
-    if not owner or NS.Safety.IsForbidden(owner) or owner.pinTemplate ~= FLIGHT_PIN or owner.isMapLayerTransition then
+    if not owner or NS.Safety.IsForbidden(owner) then return end
+    if not TaxiNodeOnButtonEnter and owner:GetParent() == TaxiRouteMap then
+        local index = owner:GetID()
+        if S.Finite(index) then AddRoute(self, index) end
         return
     end
+    if owner.pinTemplate ~= FLIGHT_PIN or owner.isMapLayerTransition then return end
     local data = owner.taxiNodeData
     if type(data) == "table" and data.state == Enum.FlightPathState.Reachable and S.Finite(data.slotIndex) then
         AddRoute(self, data.slotIndex)
@@ -710,7 +715,6 @@ function M:Enable()
         self.context:After(REQUEST_WINDOW, ExpireRequest)
     end
     if not self.hooked then
-        self.hooked = true
         hooksecurefunc("TakeTaxiNode", function(index)
             if self.active then Takeoff(self, index) end
         end)
@@ -728,8 +732,12 @@ function M:Enable()
                 self:TaxiState()
             end
         end)
-        hooksecurefunc("TaxiNodeOnButtonEnter", function(button) AddRoute(self, button:GetID()) end)
-        GameTooltip:HookScript("OnShow", function(tooltip) FlightPinShown(self, tooltip) end)
+        -- Forever 1.60.2 replaced the global with a method of each button.
+        if TaxiNodeOnButtonEnter then
+            hooksecurefunc("TaxiNodeOnButtonEnter", function(button) AddRoute(self, button:GetID()) end)
+        end
+        GameTooltip:HookScript("OnShow", function(tooltip) NodeShown(self, tooltip) end)
+        self.hooked = true
     end
     self.context:Event("TAXIMAP_OPENED", MapOpened, IN_COMBAT)
     self.context:Event("TAXIMAP_CLOSED", MapClosed, IN_COMBAT)

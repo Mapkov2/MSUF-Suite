@@ -70,6 +70,7 @@ local function Widget(parent)
     end
     function w:SetFormatter(v) self.formatter,self.textFormat,self.components=v,nil,nil end
     function w:GetID() return 3 end
+    function w:GetParent() return self.parent end
     return w
 end
 local now,taxi=100,false
@@ -92,7 +93,12 @@ TaxiGetDestX=function(i,part) return nodes[part+1][2] end
 TaxiGetDestY=function(i,part) return nodes[part+1][3] end
 TaxiGetNodeSlot=function(i,part) return part+1 end
 local hooks,events={},{}
-hooksecurefunc=function(name,fn) hooks[name]=fn end
+-- The client's rule: a name without a function raises.
+hooksecurefunc=function(name,fn)
+    assert(type(_G[name])=="function","hooksecurefunc(): "..name.." is not a function")
+    hooks[name]=fn
+end
+TakeTaxiNode,TaxiNodeOnButtonEnter=function() end,function() end
 local early=0
 TaxiRequestEarlyLanding=function() early=early+1;hooks.TaxiRequestEarlyLanding() end
 GameTooltip=Widget();GameTooltip.AddLine=function(self,line) self.line=line end
@@ -1062,6 +1068,55 @@ do
     UnitFactionGroup=function() return "Horde" end
     m.flightTimes=nil
     entries,NumTaxiNodes=previousEntries,previousCount
+end
+
+-- TaxiFrame's nodes: Forever 1.60.1 fills their tooltip in the global TaxiNodeOnButtonEnter, 1.60.2 in the
+-- button's own OnEnter. Both own the tooltip by the button and show it; the route joins it once.
+do
+    TaxiRouteMap,expectedMap=Widget(),202
+    local node,lines=Widget(TaxiRouteMap),0
+    local AddLine=GameTooltip.AddLine
+    GameTooltip.AddLine=function(...) lines=lines+1;return AddLine(...) end
+    local function Hover(owner)
+        lines,GameTooltip.line,GameTooltip.owner=0,nil,owner
+        GameTooltip.scripts.OnShow(GameTooltip)
+        if TaxiNodeOnButtonEnter and owner==node then hooks.TaxiNodeOnButtonEnter(owner) end
+    end
+    local handler=TaxiNodeOnButtonEnter
+    for _,global in ipairs({handler,false}) do
+        TaxiNodeOnButtonEnter=global or nil
+        Boot(6000,CopySaved(state),nil,false)
+        events.TAXIMAP_OPENED(m,"TAXIMAP_OPENED",Enum.UIMapSystem.Taxi)
+        local label=global and "with" or "without"
+        Hover(node)
+        assert(lines==1 and GameTooltip.line:find(m.routes[3].key,1,true)==1,
+            "a TaxiFrame node "..label.." the global handler got "..lines.." route lines")
+        Hover(Widget())
+        assert(lines==0,"another frame's tooltip got a route line")
+        node.forbidden=true
+        GameTooltip.line,lines=nil,0
+        GameTooltip.scripts.OnShow(GameTooltip)
+        assert(lines==0,"a forbidden owner was read")
+        node.forbidden=nil
+        m.config.routePreview=false
+        Hover(node)
+        assert(lines==0,"the preview switch ignored the TaxiFrame node")
+        m.config.routePreview=true
+        events.TAXIMAP_CLOSED(m)
+        GameTooltip.ownerReads=0
+        GameTooltip.owner=node
+        GameTooltip.scripts.OnShow(GameTooltip)
+        assert(GameTooltip.ownerReads==0,"a tooltip with no taxi map open was read")
+        FlushDeadlines()
+        TakeOff(6100)
+        assert(m.host.shown and m.current==m.routes[3],"the chosen TaxiFrame route did not start "..label.." the handler")
+        Landed(6101)
+    end
+    local before=hooks.TakeTaxiNode
+    m:Disable();m:Enable()
+    assert(hooks.TakeTaxiNode==before,"switching the module on again hooked the client twice")
+    TaxiNodeOnButtonEnter=handler
+    GameTooltip.AddLine,GameTooltip.owner=AddLine,nil
 end
 
 local Strict=dofile(root.."/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")

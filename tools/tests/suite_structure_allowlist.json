@@ -4581,6 +4581,12 @@
    "symbol": "manager.barContainers (= StatusTrackingBarManager)"
   },
   {
+   "file": "MSUF_Suite_QualityOfLife/Navigation/FlightTimer.lua",
+   "kind": "client",
+   "reason": "Forever 1.60.2 and Retail 12.1.7 and later fill a TaxiFrame node's tooltip in the button's own OnEnter. Only a client that still defines the global handler gets its hook.",
+   "symbol": "TaxiNodeOnButtonEnter"
+  },
+  {
    "file": "MSUF_Suite_QualityOfLife/Navigation/Navigation.lua",
    "kind": "client",
    "reason": "Retail 12.1.0 and 12.1.5 can lack a usable mapped-device reader. Only enable native stick input when both the frame and input service offer it.",
