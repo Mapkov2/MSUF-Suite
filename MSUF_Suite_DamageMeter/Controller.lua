@@ -7,21 +7,17 @@ local D = P.DamageMeter
 local M = D.M
 -- Window.lua D.SyncWatch keeps this table for the lifetime of the meter.
 local watchTypes = M.watchTypes
--- Context:Event's named option: the meter's events also run in combat.
 local IN_COMBAT = { inCombat = true }
 -- The session event storm (22,487 in 60 s of the 2026-10-07 raid trace, 375
 -- per second) reaches SessionUpdated straight from its own frame, without
 -- the Dispatch per event (options.direct, MSUF_Suite_Modules/Runtime.lua).
 local DIRECT = { inCombat = true, direct = true, single = true }
 local Public = S.Public
--- The client's secret test (Platform.lua) for the session event storm.
 local IsSecret = NS.IsSecret
 local max, format = math.max, string.format
 local HOST_KEY = "external:msuf.blizzard:damagemeter"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
--- Delves report the instance type "scenario", like every scenario. D.ZoneKey
--- gives the Delves their own switch; the other scenarios stay with Hide in
--- dungeons, as they did before Hide in Delves existed.
+-- D.ZoneKey separates Delves from other scenarios, which follow Hide in dungeons.
 local ZONES = { party = "HideDungeon", scenario = "HideDungeon", raid = "HideRaid", pvp = "HidePvP", arena = "HidePvP" }
 local TEXT_STYLE, SESSION = D.TEXT_STYLE, D.SESSION
 local OUTLINED = { [TEXT_STYLE.OUTLINE] = "OUTLINE", [TEXT_STYLE.OUTLINE_SHADOW] = "OUTLINE",
