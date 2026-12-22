@@ -312,6 +312,48 @@ local function CheckNameColorCancel(mw, P)
     mw:RunTimers(1000)
 end
 
+-- The DoT samples show only on a tab whose plates have DoT colors, and change the DoTs of its plate alone.
+local function CheckDotSamples(mw, P, Suite, preview)
+    local config, D, cells = Suite.Suite.Config("nameplates"), P.NameplatesAuraDraft, preview.samplesByPrefix
+    local saved = { config.enemyAuraColorsEnabled, config.neutralAuraColorsEnabled, D.sample }
+    local bar, buttons = nil, {}
+    for _, child in ipairs({ preview.canvas:GetChildren() }) do
+        for _, button in ipairs({ child:GetChildren() }) do
+            local sample = tostring(button._msuf2RuntimeControlId):match("%.aura%.sample%.(%a+)$")
+            if sample then bar, buttons[sample] = child, button end
+        end
+    end
+    local function Open(kind)
+        assert(P.NameplatesWorkspace.Open(kind))
+        mw:RunTimers(1000)
+    end
+    assert(P.SetMany("nameplates", { enemyAuraColorsEnabled = true, neutralAuraColorsEnabled = true }))
+    for _, kind in ipairs({ "enemy", "neutral" }) do
+        Open(kind)
+        assert(bar:IsShown(), kind .. " lost its DoT samples")
+        for _, sample in ipairs({ "none", "partial", "all" }) do
+            buttons[sample]:GetScript("OnClick")(buttons[sample], "LeftButton")
+            mw:RunTimers(1000)
+            assert(D.sample == sample and preview.sampleKind == "enemy" and preview.scope == kind
+                and cells.enemy.cell:IsShown(), "a DoT sample changed the plate of the " .. kind .. " tab")
+        end
+    end
+    for _, kind in ipairs({ "friendly", "friendlyNpc" }) do
+        Open("enemy")
+        Open(kind)
+        assert(not bar:IsShown() and cells.friendly.cell:IsShown(), kind .. " shows the DoT samples of enemy plates")
+        P.Refresh()
+        mw:RunTimers(1000)
+        assert(not bar:IsShown(), "a refresh brought the DoT samples to " .. kind)
+    end
+    Open("neutral")
+    assert(P.Set("nameplates", "neutralAuraColorsEnabled", false))
+    mw:RunTimers(1000)
+    assert(not bar:IsShown(), "the DoT samples stayed with the DoT colors off")
+    D.sample = saved[3]
+    assert(P.SetMany("nameplates", { enemyAuraColorsEnabled = saved[1], neutralAuraColorsEnabled = saved[2] }))
+    Open("enemy")
+end
 local function Verify(host, flavor)
     local mw, P, Suite, MenuWorld = Open(host, flavor)
     local env, M = mw.env, mw.M
@@ -409,6 +451,7 @@ local function Verify(host, flavor)
         CheckFirstTextEdit(mw, MenuWorld, P, Suite)
         CheckTextSliderDrag(mw, MenuWorld, P, Suite)
         CheckNameColorCancel(mw, P)
+        CheckDotSamples(mw, P, Suite, preview)
         assert(Suite.HostBridge.OpenNameplateFonts(M, "fonts_global_font"), "native Fonts scope is unreachable")
         assert(M.activeKey == "opt_fonts")
         print("PASS Nameplates menu, typography linked to the host's Fonts " .. flavor .. " " .. host:match("([^/]+)$"))

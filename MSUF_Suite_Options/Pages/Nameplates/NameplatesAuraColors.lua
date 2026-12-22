@@ -313,11 +313,14 @@ function P.BuildNameplatesAuraSamples(editor)
     for i, spec in ipairs({ { "none", "No DoTs" }, { "partial", "Some DoTs" }, { "all", "All DoTs" } }) do
         DraftButton(editor.ctx, bar, spec[2], (i - 1) * 78, 0, 74, function()
             D.sample = spec[1]
-            editor.sampleKind = D.Scope()
             editor:Paint()
         end, "action.auraSample." .. spec[1])
     end
-    local function Shown() return D.Get(D.Key("auraColorsEnabled")) end
-    M.TrackRefresh(editor.ctx, function() bar:SetShown(Shown()) end)
-    bar:SetShown(Shown())
+    -- D.Scope falls back to the first type with DoT colors: a type without them shows no samples.
+    local function Refresh()
+        bar:SetShown(D.Scope() == P.NameplatesWorkspace.Kind() and D.Get(D.Key("auraColorsEnabled")))
+    end
+    M.TrackRefresh(editor.ctx, Refresh)
+    editor.renderers[#editor.renderers + 1] = Refresh -- A new tab paints its sample without a page refresh.
+    Refresh()
 end
