@@ -388,7 +388,12 @@ NS.DB.skins.microMenu = true
 NS.MicroMenuSkin.active = true
 NS.MicroMenuSkin.SetOption = function(key, value)
     settings[key] = value
-    if key == "layoutMode" and settings.preset == "blizzard" then settings.preset = "custom" end
+    local base = NS.DB.theme and NS.DB.theme.classColorBase
+    if key == "layoutMode" and value ~= "blizzard"
+        and (settings.preset == "blizzard" or base and base.microPreset == "blizzard") then
+        settings.preset = "custom"
+        if base then base.microPreset = "" end
+    end
     return NS.MicroMenuSkin.RefreshActive()
 end
 menuMethods.GetCenter = function() return 900, 40 end -- scale 1.1, the screen's center is 500, 100
@@ -431,6 +436,17 @@ Check(element.extraControls[2].set(5) and settings.spacing == 5 and State(menu).
     and State(bar).shown, "a popup control had no effect in Blizzard's layout or left the bar hidden")
 Check(element.restoreState(before), "undo of a popup control failed")
 Native("undo of a popup control did not hand the menu back")
+NS.DB.theme = NS.DB.theme or {}
+NS.DB.theme.classColorBase = { microPreset = "blizzard" }
+settings.preset = "custom"
+local classedBefore = element.captureState()
+Check(element.movePosition({ state = classedBefore, deltaX = 40, deltaY = 12, phase = "commit" })
+    and settings.layoutMode == "owned" and NS.DB.theme.classColorBase.microPreset == "",
+    "taking over a classed Blizzard layout kept the waiting Blizzard style")
+Check(element.restoreState(classedBefore) and settings.layoutMode == "blizzard" and settings.preset == "custom"
+    and NS.DB.theme.classColorBase.microPreset == "blizzard",
+    "undo of a Blizzard layout takeover lost the waiting Blizzard style")
+settings.preset, NS.DB.theme.classColorBase = "blizzard", nil
 combat = true
 Check(not element.movePosition({ state = before, deltaX = 40, deltaY = 12, phase = "commit" })
     and not element.restoreState(after), "the menu changed hands in combat")

@@ -264,10 +264,11 @@ function MicroMenuSkin.SetOption(key, value)
     if not accepted then return false, "invalid value" end
 
     settings[key] = value
-    if VISUAL_OPTION_KEYS[key] then
+    local base = NS.DB.theme and NS.DB.theme.classColorBase
+    if VISUAL_OPTION_KEYS[key] or key == "layoutMode" and value ~= "blizzard"
+        and (settings.preset == "blizzard" or base and base.microPreset == "blizzard") then
         settings.preset = "custom"
-    elseif key == "layoutMode" and settings.preset == "blizzard" and value ~= "blizzard" then
-        settings.preset = "custom"
+        if base then base.microPreset = "" end
     elseif POSITION_KEYS[key] then
         settings.positionPreset = "custom"
     end

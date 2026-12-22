@@ -131,6 +131,7 @@ local function EditState()
         epoch = ProfileEpoch(),
         layoutMode = settings.layoutMode,
         preset = settings.preset,
+        priorBar = NS.DB and NS.DB.theme and NS.DB.theme.classColorBase and NS.DB.theme.classColorBase.microPreset,
         nativeX = nativeX,
         nativeY = nativeY,
         point = settings.layoutPoint,
@@ -219,6 +220,8 @@ local editElement = {
         -- TakeOver turned the Blizzard look into a custom one with the engine.
         if settings.layoutMode ~= state.layoutMode then
             settings.layoutMode, settings.preset = state.layoutMode, state.preset
+            local base = NS.DB and NS.DB.theme and NS.DB.theme.classColorBase
+            if base and state.priorBar ~= nil then base.microPreset = state.priorBar end
         end
         settings.layoutPoint, settings.layoutRelativePoint = state.point, state.relativePoint
         settings.layoutX, settings.layoutY = state.x, state.y

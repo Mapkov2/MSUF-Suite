@@ -333,6 +333,26 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     ns.MicroMenuSkin, ns.MicroMenuShared = {}, { Settings = function() return ns.DB.icons.microMenu end,
         RefreshAfterSetting = function() return true end }
     Load("../Adapters/MicroMenuSettings", ns)
+    -- Visual edits and leaving a waiting Blizzard layout end the waiting bar style; mere movement keeps it.
+    assert(theme.ApplyLook("midnight") and ns.MicroMenuSkin.ApplyPreset("forever"))
+    assert(theme.SetClassColor("microIcon", true) and ns.MicroMenuSkin.SetOption("normalOpacity", 0.51))
+    Reload()
+    assert(theme.SetClassColor("microIcon", false))
+    assert(ns.DB.icons.microMenu.preset == "custom" and math.abs(ns.DB.icons.microMenu.normalOpacity - 0.51) < 1e-6,
+        "a visual edit under a class color revived the prior named Micro Bar style")
+    assert(ns.MicroMenuSkin.ApplyPreset("blizzard") and theme.SetClassColor("microIcon", true))
+    assert(ns.MicroMenuSkin.SetOption("layoutMode", "owned"))
+    Reload()
+    assert(theme.SetClassColor("microIcon", false))
+    assert(ns.DB.icons.microMenu.preset == "custom" and ns.DB.icons.microMenu.layoutMode == "owned",
+        "leaving Blizzard layout under a class color revived the Blizzard Micro Bar style")
+    assert(ns.MicroMenuSkin.ApplyPreset("forever") and theme.SetClassColor("microIcon", true))
+    assert(ns.MicroMenuSkin.SetOption("layoutX", 42) and ns.MicroMenuSkin.SetOption("scale", 1.1))
+    Reload()
+    assert(theme.SetClassColor("microIcon", false))
+    assert(ns.DB.icons.microMenu.preset == "forever" and ns.DB.icons.microMenu.layoutX == 42,
+        "moving or scaling the Micro Bar lost the waiting named style")
+    assert(theme.SetClassColor("accent", true))
     for name, pick in pairs({ forever = function() return ns.MicroMenuSkin.ApplyPreset("forever") end,
         [ns.Defaults.icons.microMenu.preset] = ns.MicroMenuSkin.ResetRecommended }) do
         assert(theme.SetClassColor("microIcon", true) and pick() and ns.DB.icons.microMenu.preset == name)
