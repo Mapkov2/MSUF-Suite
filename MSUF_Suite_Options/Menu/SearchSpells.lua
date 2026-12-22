@@ -48,6 +48,9 @@ local CDM_SLOT_TITLES = {
     bar = "Buff Bars", ext = "Received Buffs",
 }
 
+-- The plate types with DoT health colors.
+local DOT_KINDS = { "enemy", "neutral" }
+
 local function PlainString(value)
     if Public(value) and type(value) == "string" and value ~= "" then return value end
     return nil
@@ -356,7 +359,7 @@ local function AppendNameplatesAuraRows(rows, pagesByKey, checkpoint)
     local config = S.Config("nameplates")
     local sectionId = "suite_nameplates_auraWorkspace"
     local auraTitle = Tr("Auras")
-    local dotRule = Suite.NameplateKinds.Key("enemy", "auraColorsEnabled") or "auraColorsEnabled"
+    local Key = Suite.NameplateKinds.Key
     local seenIDs = {}
     local function PushAura(id, english, ruleKey, extraWord)
         id = tonumber(id)
@@ -381,15 +384,18 @@ local function AppendNameplatesAuraRows(rows, pagesByKey, checkpoint)
             keywords = kw,
         }
     end
+    -- Saved DoTs come first: a suggestion saved only for neutral plates opens the neutral colors.
+    for _, kind in ipairs(DOT_KINDS) do
+        for _, bucket in pairs(colors.Decode(config[Key(kind, "auraColorsData")])) do
+            for _, entry in ipairs(bucket) do
+                if checkpoint then checkpoint() end
+                PushAura(entry.id, nil, Key(kind, "auraColorsEnabled"), "dot")
+            end
+        end
+    end
     for _, item in ipairs(colors.Suggestions()) do
         if checkpoint then checkpoint() end
-        if type(item) == "table" then PushAura(item.id, item.name, dotRule, "dot") end
-    end
-    local saved = colors.Decode(config.auraColorsData)
-    for _, bucket in pairs(type(saved) == "table" and saved or {}) do
-        for _, entry in ipairs(type(bucket) == "table" and bucket or {}) do
-            if type(entry) == "table" then PushAura(entry.id, entry.name, dotRule, "dot") end
-        end
+        if type(item) == "table" then PushAura(item.id, item.name, Key("enemy", "auraColorsEnabled"), "dot") end
     end
     for _, scope in ipairs(display.Scopes) do
         for _, container in ipairs(display.Containers) do

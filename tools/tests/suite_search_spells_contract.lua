@@ -60,4 +60,42 @@ P.S.CooldownManagerBarEntries = function(slot)
     if slot == "c1" then return { { key = "s106", name = "Live" } } end
 end
 Check("c1:s106")
-print("suite spell search specialization and bar ownership passed")
+
+-- Nameplates: the DoTs saved for the health colors, by plate type and for every specialization.
+Load("MSUF_Suite/Core/NameplateExtensions.lua", Suite)
+Load("MSUF_Suite/Core/Catalog/NameplateKindData.lua", Suite)
+Load("MSUF_Suite/Core/NameplateKinds.lua", Suite)
+Load("MSUF_Suite/Core/NameplateAuraColors.lua", Suite)
+Load("MSUF_Suite/Core/NameplateAuraDisplay.lua", Suite)
+UnitClass = function() return "Shaman", "SHAMAN" end
+C_CooldownViewer = { GetCooldownViewerCategorySet = function() return {} end }
+Suite.HostBridge.TargetDotCatalog = function() return { { id = 188389, name = "Flame Shock" }, { id = 980, name = "Agony" } } end
+local plates = {}
+P.S.Config = function(id) return id == "nameplates" and plates or config end
+P.catalog = { nameplates = {}, cooldownManager = Suite.SuiteCatalog.cooldownManager }
+P.Available = function(id) return id == "nameplates" end
+local function Dots()
+    local rows, found = {}, {}
+    P.AppendSpellSearchRows(rows, { suite_nameplates = { key = "suite_nameplates" } })
+    for _, row in ipairs(rows) do
+        assert(not found[row.label], row.label .. " is listed twice")
+        assert(row.prepareValue == "nameplates:" .. row.suiteRuleKey .. ":suite_nameplates_auraWorkspace")
+        found[row.label] = row.suiteRuleKey
+    end
+    return found, #rows
+end
+local function Saved(...)
+    local data = {}
+    for i, id in ipairs({ ... }) do data[261 + i] = { { id = id } } end
+    return Suite.NameplateAuraColors.Encode(data)
+end
+local found, count = Dots()
+assert(count == 2 and found["Spell 188389"] == "enemyAuraColorsEnabled")
+plates.enemyAuraColorsData, plates.neutralAuraColorsData = Saved(172, 348), Saved(589, 348, 980)
+found, count = Dots()
+assert(found["Spell 172"] == "enemyAuraColorsEnabled", "a DoT saved for enemy plates is not found")
+assert(found["Spell 589"] == "neutralAuraColorsEnabled", "a DoT saved for neutral plates is not found")
+assert(found["Spell 348"] == "enemyAuraColorsEnabled", "a DoT of another specialization is not found")
+assert(found["Spell 980"] == "neutralAuraColorsEnabled", "a suggestion saved for neutral plates opens the enemy colors")
+assert(count == 5 and found["Spell 188389"] == "enemyAuraColorsEnabled")
+print("suite spell search specialization, bar ownership and saved DoTs passed")
