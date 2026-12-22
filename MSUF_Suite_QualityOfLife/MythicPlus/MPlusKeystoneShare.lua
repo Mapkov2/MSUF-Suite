@@ -302,6 +302,23 @@ local function Take(self, peer, mapID, level, source, now)
     if changed and self.announce then S.Print(string.format(S.Text("%s: %s +%d"), peer, dungeon, level)) end
 end
 
+local SendLateKey
+local function SendKey(self, channel, now)
+    self.lateChannel = nil
+    self.context:Cancel(SendLateKey)
+    local _, mapID, level = OwnKeystone()
+    if not mapID then return end
+    self.lastResponseAt = now
+    C_ChatInfo.SendAddonMessage(PREFIX, string.format("K:%d:%d", mapID, math.floor(level)), channel)
+end
+
+-- The player can leave the group or guild that asked while the answer waits.
+SendLateKey = function(self)
+    local channel = self.lateChannel
+    self.lateChannel = nil
+    if channel and (channel == GroupChannel() or channel == GuildChannel()) then SendKey(self, channel, GetTime()) end
+end
+
 local function OnAddonMessage(self, _, prefix, payload, channel, sender)
     if not self.active or not S.PublicText(prefix) or prefix ~= PREFIX
         or not S.PublicText(payload) or not S.PublicText(channel)
@@ -315,11 +332,11 @@ local function OnAddonMessage(self, _, prefix, payload, channel, sender)
     local now = GetTime()
     if not S.Finite(now) then return end
     if payload == "Q" then
-        if self.lastResponseAt and now - self.lastResponseAt < RESPONSE_COOLDOWN then return end
-        local _, mapID, level = OwnKeystone()
-        if not mapID then return end
-        self.lastResponseAt = now
-        C_ChatInfo.SendAddonMessage(PREFIX, string.format("K:%d:%d", mapID, math.floor(level)), channel)
+        local wait = self.lastResponseAt and self.lastResponseAt + RESPONSE_COOLDOWN - now or 0
+        if wait <= 0 then return SendKey(self, channel, now) end
+        -- The one who asks again has cleared the list: the answer comes late, never not at all.
+        self.lateChannel = channel
+        self.context:After(wait, SendLateKey)
         return
     end
     if not self.requestExpiresAt or now > self.requestExpiresAt or channel ~= self.requestChannel then return end
@@ -496,7 +513,7 @@ function M:Disable()
     self.rows, self.entries, self.rowCount, self.requestChannel, self.requestMode = {}, {}, 0, nil, nil
     self.context:RemoveEvent("CHAT_MSG_ADDON")
     self.context:RemoveEvent("ADDON_LOADED")
-    self.requestExpiresAt, self.sourcesExpireAt, self.lastResponseAt, self.lastRequestAt = nil, nil, nil, nil
+    self.requestExpiresAt, self.sourcesExpireAt, self.lastResponseAt, self.lastRequestAt, self.lateChannel = nil, nil, nil, nil, nil
     Sources.Detach()
     S.UnregisterSlash(COMMAND, Command)
 end

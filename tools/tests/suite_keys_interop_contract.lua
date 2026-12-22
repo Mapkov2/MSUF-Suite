@@ -95,6 +95,9 @@ local function Context()
     function ctx:Event(event, callback) self.events[event] = callback end
     function ctx:RemoveEvent(event) self.events[event] = nil end
     function ctx:After(delay, callback) self.afterDelay, self.afterCallback = delay, callback end
+    function ctx:Cancel(callback)
+        if self.afterCallback == callback then self.afterDelay, self.afterCallback = nil, nil end
+    end
     return ctx
 end
 
@@ -375,6 +378,37 @@ Check(#messages == sent and #log == 2, "a second request inside the cooldown wen
 now = 202
 command("group")
 Check(#messages == sent + 1, "the cooldown never ends")
+
+-- A request inside the answer cooldown is answered once, when the cooldown ends.
+now = 203
+Answer("Bob-Realm", "Q")
+sent = #messages
+keys.context.afterDelay = nil
+now = 206
+Answer("Bob-Realm", "Q")
+Check(#messages == sent and keys.context.afterDelay == 2, "a request inside the answer cooldown was dropped or answered at once")
+now, own.level = 208, 13
+keys.context.afterCallback(keys)
+Check(#messages == sent + 1 and messages[#messages][2] == "K:161:13" and messages[#messages][3] == "PARTY",
+    "the late answer is not the current key in the asking group")
+own.level = 12
+Answer("Bob-Realm", "Q")
+grouped = false
+keys.context.afterCallback(keys)
+Check(#messages == sent + 1, "the late answer went out after the player left the group")
+Check(keys.lateChannel == nil, "a skipped late answer left its channel behind")
+grouped = true
+now = 209
+keys.context.afterCallback = nil
+Answer("Bob-Realm", "Q")
+local pendingLate = Check(keys.context.afterCallback, "a cooled-down request did not arm the late timer")
+now, sent = 213, #messages
+Answer("Bob-Realm", "Q")
+Check(#messages == sent + 1, "a request at cooldown end did not answer immediately")
+Check(keys.context.afterCallback == nil and keys.lateChannel == nil,
+    "an immediate answer left the pending late timer armed")
+pendingLate(keys)
+Check(#messages == sent + 1, "the pending late timer sent a second answer right after an immediate one")
 
 ------------------------------------------------------------------ option off: no library is touched
 keys.config = { otherAddons = false }
@@ -664,9 +698,14 @@ keys.host:Hide()
 Check(not keys.context.events.CHALLENGE_MODE_MAPS_UPDATE and not keys.context.events.BAG_UPDATE_DELAYED,
     "the hidden window keeps its data-readiness events")
 LeaveCombat()
+Answer("Bob-Realm", "Q")
+now = 351
+Answer("Bob-Realm", "Q")
+Check(keys.lateChannel == "PARTY", "a pending late channel was not armed before disable")
 keys:Disable()
 Check(not keys.context.events.CHALLENGE_MODE_MAPS_UPDATE and not keys.context.events.BAG_UPDATE_DELAYED,
     "disable left the data-readiness events behind")
+Check(keys.lateChannel == nil, "disable left a pending late channel behind")
 
 print("Keys interop: Suite protocol unchanged, LibKeystone and LibOpenRaid merged by player, " ..
     "throttled and optional, teleports for learned portals over a plain window that closes, moves and scales in combat passed")
