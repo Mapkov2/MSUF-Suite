@@ -98,7 +98,7 @@ local function RefreshWhisperMask(state, name)
     if not name then return end
     name = name:lower()
     if name ~= "streamermode" and name ~= "streamernamemasking" and name ~= "whispermessagemasking" then return end
-    local masked = ChatFrameUtil.IsMaskingEnabled("whisperMessageMasking")
+    local masked = state.maskEnabled("whisperMessageMasking")
     if state.masked == masked then return end
     state.masked = masked
     -- Inline history holds rendered lines only, never a second copy of private messages.
@@ -499,11 +499,14 @@ local function ListenForWhispers(state, listen)
         state.listener:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
         if not state.maskWhisper and ChatFrameUtil and ChatFrameUtil.GetMaskedMessageDisplayText then
             state.maskWhisper = ChatFrameUtil.GetMaskedMessageDisplayText
-            state.masked = ChatFrameUtil.IsMaskingEnabled("whisperMessageMasking")
-            state.listener:RegisterEvent("CVAR_UPDATE")
+            if ChatFrameUtil.IsMaskingEnabled then
+                state.maskEnabled = ChatFrameUtil.IsMaskingEnabled
+                state.masked = state.maskEnabled("whisperMessageMasking")
+                state.listener:RegisterEvent("CVAR_UPDATE")
+            end
         end
     else
-        state.maskWhisper, state.masked = nil, nil
+        state.maskWhisper, state.maskEnabled, state.masked = nil, nil, nil
         state.listener:UnregisterAllEvents()
     end
 end

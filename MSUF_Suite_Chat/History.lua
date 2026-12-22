@@ -261,9 +261,8 @@ function C.HasWhisperMasks()
 end
 
 local function MaskWhispers()
-    return C.HasWhisperMasks() and (ChatFrameUtil.IsMaskingEnabled("whisperMessageMasking")
-        or ChatFrameUtil.IsMaskingEnabled("realIDNameMasking")
-        or ChatFrameUtil.IsMaskingEnabled("battleTagNameMasking"))
+    local enabled = C.HasWhisperMasks()
+    return enabled and (enabled("whisperMessageMasking") or enabled("realIDNameMasking") or enabled("battleTagNameMasking"))
 end
 
 -- Older saved lines without a category can contain plain text whispers with no link.

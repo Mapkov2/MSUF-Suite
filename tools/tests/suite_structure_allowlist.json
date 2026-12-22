@@ -5767,6 +5767,66 @@
    "kind": "client",
    "reason": "Forever supplies the display order for its three trees. Retail 12.1.0 and 12.1.5 have no display query. Missing metadata keeps the class fallback.",
    "symbol": "C_Traits.GetGroupDisplayInfoByTreeID"
+  },
+  {
+   "file": "MSUF_Suite_Chat/History.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack the new whisper masking helpers. Use the native formatter and mask settings on Retail 12.2 and Forever PTR when present.",
+   "symbol": "ChatFrameUtil"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/ForeverGroupFinderBrowse.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack the new whisper masking helpers. Use the native formatter and mask settings on Retail 12.2 and Forever PTR when present.",
+   "symbol": "ChatFrameUtil"
+  },
+  {
+   "file": "MSUF_Suite_Chat/History.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack the new whisper masking helpers. Use the native formatter and mask settings on Retail 12.2 and Forever PTR when present.",
+   "symbol": "ChatFrameUtil.GetMaskedMessageDisplayText"
+  },
+  {
+   "file": "MSUF_Suite_Chat/History.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack the new whisper masking helpers. Use the native formatter and mask settings on Retail 12.2 and Forever PTR when present.",
+   "symbol": "ChatFrameUtil.IsMaskingEnabled"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/ForeverGroupFinderBrowse.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack the new whisper masking helpers. Use the native formatter and mask settings on Retail 12.2 and Forever PTR when present.",
+   "symbol": "ChatFrameUtil.GetMaskedMessageDisplayText"
+  },
+  {
+   "file": "MSUF_Suite_Skin/Adapters/ForeverGroupFinderBrowse.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack the new whisper masking helpers. Use the native formatter and mask settings on Retail 12.2 and Forever PTR when present.",
+   "symbol": "ChatFrameUtil.IsMaskingEnabled"
+  },
+  {
+   "file": "MSUF_Suite_Chat/History.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack the new whisper masking helpers. Use the native formatter and mask settings on Retail 12.2 and Forever PTR when present.",
+   "symbol": "ChatFrameUtil.GetWhisperDisplayName"
+  },
+  {
+   "file": "MSUF_Suite_DataTexts/Social.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack this display helper. Newer clients mask the account label through the native Battle.net formatter.",
+   "symbol": "BNet_GetBattleTagForDisplay"
+  },
+  {
+   "file": "MSUF_Suite_DataTexts/Social.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0, 12.1.5 and Forever live lack this display helper. Newer clients mask the account label through the native Battle.net formatter.",
+   "symbol": "BNet_GetNameForDisplayByFriendLevel"
+  },
+  {
+   "file": "MSUF_Suite_Chat/HistoryBrowser.lua",
+   "kind": "state",
+   "reason": "Notices.ChatNotices sets this field only for enabled whisper toasts. Dismiss an active private toast on a masking change without activating notices on a disabled chat module.",
+   "symbol": "C.WhisperNotice"
   }
  ]
 }
