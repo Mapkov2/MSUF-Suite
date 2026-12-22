@@ -270,6 +270,23 @@ else
     assert(Icons(true, 48) == plain and builds == priorBuilds, "a Forever switch rebuilt the Retail preview")
 end
 R.BuildEntries = compile
+-- Forever: Magical Awareness censer shows in the character preview even when no
+-- live instance type is set, while the live open-world list still excludes it.
+do
+    local origForever, origInst = NS.Client.isForever, GetInstanceInfo
+    NS.Client.isForever = true
+    GetInstanceInfo = function() return "Elwynn", "none" end
+    config.foreverMagicalAwareness = true
+    local _, _, foreverCount = S.BuffRemindersDrawPreview(stage, config, true, Open)
+    local found = false
+    for i = 1, foreverCount do
+        local id = state.list.entries[i] and state.list.entries[i].id
+        if id == 281371 or id == 275730 then found = true break end
+    end
+    assert(found, "Magical Awareness censer missing from the character preview")
+    config.foreverMagicalAwareness = false
+    NS.Client.isForever, GetInstanceInfo = origForever, origInst
+end
 S.editMode = false
 module:Disable()
 print("Buff reminder preview: real runtime selection, geometry, count fonts, category effects and isolated lifecycle passed")

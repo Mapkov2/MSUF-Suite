@@ -227,7 +227,7 @@ end
 
 local function ConsumableStock(self, class, picks, addItem)
     local c = self.config
-    if c.foreverMagicalAwareness and self.environment.instanceType == "party" then
+    if c.foreverMagicalAwareness and (self.environment.instanceType == "party" or self.menuPreview.buffer) then
         local item = Stocked(CENSERS)
         if UpdatePick(picks, "censer", item, addItem) then return true end
         if addItem and item then addItem("foreverMagicalAwareness", item, MAGICAL_AWARENESS) end
