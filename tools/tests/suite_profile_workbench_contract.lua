@@ -120,8 +120,10 @@ Case("E2 old restore point without store", function()
     local rootDB, db = Suite.RootDB, Suite.DB
     Suite.RootDB, Suite.DB = nil, nil
     local done, ok, why = pcall(provider.Restore, point)
+    local olderHost = provider.Restore(point, true)
     Suite.RootDB, Suite.DB = rootDB, db
     assert(done and ok, "a restore point with Suite settings failed without the Suite store: " .. tostring(ok or why))
+    assert(olderHost, "MSUF 7's restore point with Suite settings failed without the Suite store")
 end)
 
 Case("E2 skin addon disabled since", function()
@@ -165,7 +167,7 @@ end)
 
 -- MSUF calls the provider with a reason from its history and its guided tour;
 -- a skin store changed since keeps its profiles, as in the Suite's own history
--- provider. A restore point (no reason) restores them.
+-- provider. A restore point (no reason; MSUF 7 passes true) restores them.
 Case("E3 history epoch", function()
     engine, skinProfile, epoch = fakeSkin, { accent = 1 }, 0
     local point = assert(provider.Capture())
@@ -174,6 +176,9 @@ Case("E3 history epoch", function()
     assert(skinProfile.accent == 2, "an undo wrote the skin profile over a skin store changed since")
     assert(provider.Restore(Suite.CopyValue(point)))
     assert(skinProfile.accent == 1, "a restore point did not restore its skin profile")
+    skinProfile = { accent = 2 }
+    assert(provider.Restore(Suite.CopyValue(point), true))
+    assert(skinProfile.accent == 1, "MSUF 7's restore point did not restore its skin profile")
     engine = nil
 end)
 
@@ -310,7 +315,7 @@ Case("Blizzard nameplate settings transfer and restore", function()
     cvars.nameplateDebuffPadding, cvars.UnitSurnameOwn = "8", "1"
     local prepared = assert(provider.PrepareImport(module))
     assert(cvars.nameplateDebuffPadding == "8", "preparing a module import wrote the native value")
-    assert(provider.Restore(prepared.provider))
+    assert(provider.Restore(prepared.provider, true))
     assert(cvars.nameplateDebuffPadding == "3" and cvars.UnitSurnameOwn == "0",
         "applying a prepared module lost the native values")
     cvars.nameplateDebuffPadding = "9"
@@ -481,8 +486,8 @@ Case("Action bars in profile strings", function()
             "the offer is not one value of the prepared snapshot: " .. tostring(key))
     end
     assert(type(prepared.provider.importedActionBars) == "string", "the prepared import lost its offer")
-    -- MSUF's workbench restores with true as the second argument (its copy's
-    -- second result); its history passes a reason text.
+    -- MSUF 7's workbench restores with true as the second argument (its copy's
+    -- second result); MSUF's history passes a reason text.
     assert(provider.Restore(prepared.provider, true))
     assert(asked == 0 and Offered() == nil, "the import offered before the workbench committed it")
     NextFrame()

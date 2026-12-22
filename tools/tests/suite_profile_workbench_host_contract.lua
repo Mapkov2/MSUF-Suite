@@ -1,12 +1,12 @@
--- Profile strings through MSUF 7.0's real profile workbench (State/
+-- Profile strings through MSUF's real profile workbench (State/
 -- MSUF_ProfileWorkbench.lua: review, "Keep positions", commit, history) with
 -- the Suite's provider (Core/ProfileWorkbenchBridge.lua).
 --
---   lua tools/tests/suite_profile_workbench_host_contract.lua <Suite root> <MSUF 7.0 root>
+--   lua tools/tests/suite_profile_workbench_host_contract.lua <Suite root> <MSUF root>
 --
 -- The workbench reviews every value of a provider snapshot as its own
--- change, and calls the provider's Restore with true as the second argument
--- (its history passes a reason text). An import's action bars are one
+-- change, and MSUF 7 calls the provider's Restore with true as the second
+-- argument (the history passes a reason text). An import's action bars are one
 -- reviewed value, keep keys such as X and Y under "Keep positions", are
 -- offered one frame after the commit and never by a history step; Retail
 -- and WoW Forever keep their own cooldown manager and action bars
@@ -138,6 +138,55 @@ assert(core.History.Undo())
 NextFrame()
 assert(Cooldowns().listsData ~= "R9-lists" and asked == 2 and Suite.RootDB.actionBarOffer == nil,
     "undo did not step back or it offered action bars")
+
+-- A nameplate string and a restore point through the host: Blizzard's values, the text MSUF
+-- itself keeps and a skin profile whose store changed since. MSUF 7 commits its old text over the import.
+do
+    local plates, native = { nameplateDebuffPadding = "3" }, env.C_CVar
+    env.C_CVar = setmetatable({ SetCVar = function(key, value) plates[key] = tostring(value) end,
+        GetCVar = function(key) return plates[key] or native.GetCVar(key) end }, { __index = native })
+    local skin, epoch = { accent = 1 }, 0
+    P.WorkbenchSkinEngine = function()
+        return { Database = { GetHistoryEpoch = function() return epoch end, GetActiveProfileName = function() return "Default" end,
+            SetProfile = function(_, profile) skin = profile return true end, SetActiveProfile = function() return true end } }
+    end
+    P.WorkbenchSkinSnapshot = function() return Suite.CopyValue(skin) end
+    local keepsText = core.NameplateSettings.Stage ~= nil
+    local function Change(size, padding)
+        env.MSUF_DB.nameplates, plates.nameplateDebuffPadding = { fontOverride = true, fontSize = size }, padding
+    end
+    local function Has(size, padding)
+        return plates.nameplateDebuffPadding == padding and (not keepsText
+            or env.MSUF_DB.nameplates.fontSize == size and Suite.DB.nameplateShared.nameplates.fontSize == size)
+    end
+    local function Import(code, keep)
+        local plateReview = assert(W.ReviewImport(code))
+        for _, change in ipairs(plateReview.changes) do change.selected = change.path[#change.path] ~= keep end
+        assert(W.CommitReview(plateReview))
+    end
+    Change(35, "8")
+    local wide = assert(P.ExportModule("nameplates"))
+    Change(23, "3")
+    local text = assert(P.ExportModule("nameplates"))
+    local saved, id = W.Checkpoint("Nameplates")
+    assert(saved)
+    Import(wide)
+    assert(plates.nameplateDebuffPadding == "8", "the reviewed import skipped Blizzard's nameplate settings")
+    assert(Has(35, "8"), "the host's commit dropped the reviewed nameplate font")
+    Import(text)
+    assert(Has(23, "3"), "a second reviewed import was not applied")
+    assert(core.History.Undo() and Has(35, "8"), "undo did not bring the nameplate settings back")
+    assert(core.History.Redo() and Has(23, "3"), "redo lost the imported nameplate settings")
+    Import(wide, "fontSize")
+    assert(Has(23, "8"), "an unticked nameplate font was imported or the rest was not")
+    Change(39, "9")
+    skin, epoch = { accent = 2 }, 1
+    assert(W.Restore(id) and plates.nameplateDebuffPadding == "3" and env.MSUF_DB.nameplates.fontSize == 23,
+        "the restore point skipped nameplate settings")
+    assert(skin.accent == 1, "the restore point did not bring its skin profile back")
+    P.WorkbenchSkinEngine, P.WorkbenchSkinSnapshot, env.C_CVar = function() end, function() end, native
+end
+
 -- What an MSUF profile variant sets of the cooldown manager belongs to its
 -- client: a WoW Forever bundle brings Retail's parked fields back into the
 -- variant of the same name and parks its own, through MSUF's own variant

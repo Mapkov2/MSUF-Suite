@@ -298,6 +298,8 @@ local function OfferAfterCommit(setup)
 end
 
 function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
+    -- MSUF 7's workbench passes its copy's second result here; only text is a history reason.
+    if historyReason == true then historyReason = nil end
     offerWaiting = nil
     -- Without its store the Suite captured nothing, the skin included: a
     -- point's parts wait in it, and a skin write here could not be undone.
@@ -329,13 +331,10 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
     IO.lastNameplateReport = nil
     local ran, ok, reason = Suite.Dispatch(Suite.Finish, ApplyWorkbenchSnapshot, snapshot, historyReason, source)
     if ran and ok then
-        if historyReason == nil then IO.ReportNameplateImport() end
-        -- Only a prepared import carries an offer (PrepareWorkbenchImport):
-        -- this client's action bars, applied once the player agrees. MSUF's
-        -- workbench passes true here (State/MSUF_ProfileWorkbench.lua passes
-        -- Fields.CopySnapshot's two results to Restore), its history a reason
-        -- text: a history step never offers.
-        if historyReason == nil or historyReason == true then
+        if historyReason == nil then
+            IO.ReportNameplateImport()
+            -- Only a prepared import carries an offer (PrepareWorkbenchImport): this
+            -- client's action bars, applied once the player agrees. A history step never offers.
             local setup = UnpackOffer(snapshot)
             if setup then OfferAfterCommit(setup) end
         end
@@ -387,6 +386,8 @@ end
 -- PrepareWorkbenchImport reads (a full Suite profile only inside a bundle).
 Bridge.Register({
     OwnsRoots = { suiteModules = true },
+    -- MSUF keeps these settings itself: it takes a reviewed change of them into its own profile too.
+    NameplateSettings = "nameplateShared",
     OwnsSnapshot = OwnsSnapshot,
     MergeRoots = MergeRoots,
     HistoryAliases = { "MSUF_Suite" },
