@@ -402,7 +402,9 @@ local function BlockedLayer(ui, key)
     if key == "name" and c.look ~= 2 and c[side] and Value(ui, side .. "NameVisible") == false then
         return Key(ui, side .. "NameVisible")
     end
-    if key == "healthText" and side == "enemy" and c.look ~= 2 and c.enemyTextMode == 5 then return "enemyTextMode" end
+    if key == "healthText" and P.Get(ID, "enemy")
+        and (P.Get(ID, "enemyLook") ~= 2 or P.Get(ID, "neutralLook") ~= 2)
+        and P.Get(ID, "enemyTextMode") == 5 then return "enemyTextMode" end
     if CAST_KEYS[key] and c.look ~= 2 and c.enemyCastEnabled == 3 then return "enemyCastEnabled" end
     local nameOnly = NameOnlySetting(ui, key)
     if nameOnly then return nameOnly end

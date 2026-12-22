@@ -498,7 +498,11 @@ local function RenderHealth(editor, s, m)
     local showAggro = editor:LayerOn("status") and (State.Get(editor, "aggro") or editor.allStatusSamples)
     s.aggro:SetShown(prefix == "enemy" and showAggro and editor:LayerOn("threatHighlight") and highlightOn)
     s.aggroFlash:SetShown(prefix == "enemy" and showAggro and editor:LayerOn("threatFlash") and flashOn)
-    local mode = prefix == "enemy" and (Get(m, "look") == 2 and 1 or Get(m, "enemyTextMode")) or 2
+    -- CVars.InfoDisplay writes enemyTextMode into shared nameplateInfoDisplay
+    -- whenever hostile styling is active, so friendly health bars follow it too.
+    local mode = Global("enemy")
+        and (State.Setting("enemy", "look") ~= 2 or State.Setting("neutral", "look") ~= 2)
+        and Global("enemyTextMode") or 1
     local health = s.state.health
     local showPercent = mode == 1 and NativeBit("nameplateInfoDisplay", 1, true) or mode == 2 or mode == 4
     local showValue = mode == 1 and NativeBit("nameplateInfoDisplay", 2, false) or mode == 3 or mode == 4

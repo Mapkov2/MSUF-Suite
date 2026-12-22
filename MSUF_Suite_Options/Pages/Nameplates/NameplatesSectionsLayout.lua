@@ -218,13 +218,18 @@ local function TextSample(ctx, card, side, tab, width, y)
             model.PaintFont(sample, config, side, 12, P.Suite.GlobalFontPath(), P.StylePreviewFont)
             model.Paint(sample, state, model.Sample(side), model.Compile(config, side, P.NameplatesWorkspace.Kind()))
         elseif tab.id == "hp" then
-            local mode = side == "enemy" and P.Get(ID, "enemyTextMode") or 2
+            local mode = P.Get(ID, "enemy") and (P.Get(ID, "enemyLook") ~= 2 or P.Get(ID, "neutralLook") ~= 2)
+                and P.Get(ID, "enemyTextMode") or 1
+            local showPercent = mode == 1 and P.Suite.NameplateStyle.NativeBit("nameplateInfoDisplay", 1, true)
+                or mode == 2 or mode == 4
+            local showValue = mode == 1 and P.Suite.NameplateStyle.NativeBit("nameplateInfoDisplay", 2, false)
+                or mode == 3 or mode == 4
             model.PaintFont(sample, config, side, 12, P.Suite.GlobalFontPath(), P.StylePreviewFont, true)
             local shared = model.Shared(config)
             local color = shared and shared.textColor
             if color then sample:SetTextColor(color.r, color.g, color.b, color.a)
             else sample:SetTextColor(unpack(P.T.colors.text)) end
-            sample:SetText(mode == 3 and "630k" or mode == 4 and "630k 63%" or "63%")
+            sample:SetText(showValue and ("630k" .. (showPercent and " 63%" or "")) or (showPercent and "63%" or ""))
         else
             local power = P.Suite.NameplateStyle.EnemyPower
             local _, _, format = power.TextValue(P.Get(ID, "enemyPowerTextMode"))

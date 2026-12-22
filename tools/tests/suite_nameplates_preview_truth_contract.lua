@@ -55,6 +55,7 @@ env.IsAltKeyDown = function() return altDown end
 env.GetCursorPosition = function() return cursorX, cursorY end
 env.IsMouseButtonDown = function() return mouseDown end
 env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
+env.AbbreviateLargeNumbers = function(value) return math.floor((tonumber(value) or 0) / 1000) .. "K" end
 env.C_AddOns = {
     GetAddOnMetadata = function() end,
     IsAddOnLoaded = function(name)
@@ -556,6 +557,47 @@ do
     assert(P.Set(ID, "enemyAuraColorsEnabled", false))
     mw:RunTimers(1000)
     assert(not dotBar:IsShown(), "DoT sample bar stayed visible after disabling Enemy DoT colors")
+end
+-- Friendly and Friendly NPC health bars share nameplateInfoDisplay with hostile styling:
+-- value only (3), value+percent (4), Name only (5, hiding the handle), and native CVar flags in Keep mode (1).
+do
+    local ui = Workspace.ui.preview
+    local savedNamesOnly, savedNPCs, savedMode = P.Get(ID, "friendlyNamesOnly"), P.Get(ID, "friendlyNPCs"), P.Get(ID, "enemyTextMode")
+    local origGetCVar = env.C_CVar.GetCVar
+    local nativeInfo = "1B" -- Blizzard array CVar byte 2 = 64 + 2 (value only, no percent)
+    env.C_CVar.GetCVar = function(name)
+        if name == "nameplateInfoDisplay" then return nativeInfo end
+        return origGetCVar(name)
+    end
+    assert(P.SetMany(ID, { friendlyNamesOnly = 4, friendlyNPCs = 2 }))
+    for _, scope in ipairs({ "friendly", "friendlyNpc" }) do
+        Workspace.PickTab(scope)
+        local sample = ui.samplesByPrefix.friendly
+        assert(P.Set(ID, "enemyTextMode", 3))
+        ui:Paint()
+        local text3 = sample.value:GetText()
+        assert(sample.healthText:IsShown() and text3 ~= "" and not text3:find("%", 1, true),
+            scope .. " mode 3 still showed percent: " .. tostring(text3))
+        assert(P.Set(ID, "enemyTextMode", 4))
+        ui:Paint()
+        local text4 = sample.value:GetText()
+        assert(sample.healthText:IsShown() and text4:find("%%", 1) and text4 ~= "100%",
+            scope .. " mode 4 omitted health value: " .. tostring(text4))
+        assert(P.Set(ID, "enemyTextMode", 5))
+        ui:Paint()
+        assert(not sample.healthText:IsShown(), scope .. " mode 5 (Name only) still offered a healthText handle")
+        assert(P.NameplatesEditorLayers.Blocked(ui, "healthText") == "enemyTextMode",
+            scope .. " mode 5 did not report enemyTextMode as the healthText disabled reason")
+        assert(P.Set(ID, "enemyTextMode", 1))
+        ui:Paint()
+        local text1 = sample.value:GetText()
+        assert(sample.healthText:IsShown() and text1 ~= "" and not text1:find("%", 1, true),
+            scope .. " Keep mode ignored native nameplateInfoDisplay flags: " .. tostring(text1))
+    end
+    env.C_CVar.GetCVar = origGetCVar
+    assert(P.SetMany(ID, { friendlyNamesOnly = savedNamesOnly, friendlyNPCs = savedNPCs, enemyTextMode = savedMode }))
+    Workspace.PickTab("enemy")
+    ui:Paint()
 end
 -- A selected handle and the canvas receive the same press before the window.
 -- A preview that consumes it leaves the whole settings window stuck open.
