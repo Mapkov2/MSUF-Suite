@@ -13,6 +13,7 @@ local suite = {
 }
 local slash = Support.SlashRegistry()
 local placed, tracked, mapOpened = nil, false, false
+suite.ShowPanel = function(panel) mapOpened = panel == "worldMap" and not combat end
 WorldMapFrame = { shown = true,
     IsShown = function(self) return self.shown end,
     GetMapID = function() return 11 end,
@@ -26,7 +27,7 @@ UiMapPoint = { CreateFromCoordinates = function(mapID, x, y)
     return { mapID = mapID, x = x, y = y }
 end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(value) tracked = value end }
-ToggleWorldMap = function() mapOpened = true end
+ToggleWorldMap = function() error("/way ran Blizzard's world map opener from the Suite's call") end
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SlashCommands.lua"))("MSUF_Suite_QualityOfLife", { Suite = suite })
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/Waypoints.lua"))("MSUF_Suite_QualityOfLife",
     { Suite = suite, NS = { InCombat = function() return combat end } })
@@ -81,7 +82,7 @@ WorldMapFrame.shown = false
 tracked = false
 assert(slash.Type("/msufway 22 75 20") and placed.mapID == 22 and placed.x == .75 and placed.y == .2
     and tracked and mapOpened, "explicit map waypoint was not tracked")
--- In combat Blizzard's panel manager refuses the Suite's ToggleWorldMap:
+-- In combat Blizzard's panel manager refuses the Suite's call:
 -- the waypoint is placed and the map is left alone.
 mapOpened, combat = false, true
 assert(slash.Type("/msufway 22 50 50") and placed.x == .5 and not mapOpened,

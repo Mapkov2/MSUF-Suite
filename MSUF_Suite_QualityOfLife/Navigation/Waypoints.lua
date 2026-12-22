@@ -69,10 +69,9 @@ local function Place(message)
     if not S.Public(placed) or placed ~= true then return Refuse() end
     if named then S.Navigation.Remember(named, "manual") end
     if M.config.superTrack then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-    -- The world map is a panel of Blizzard's panel manager, which refuses the
-    -- Suite's ToggleWorldMap in combat lockdown ("Interface action failed
-    -- because of an AddOn"): the waypoint is placed and the map stays shut.
-    if M.config.openMap and not mapShown and S.CanOpenNativeWindow() then ToggleWorldMap() end
+    -- ToggleWorldMap would run the map's display-state code in this call
+    -- (S.ShowPanel). In combat the waypoint is placed and the map stays shut.
+    if M.config.openMap and not mapShown then S.ShowPanel("worldMap") end
 end
 
 local function MakeChatLink(command, explicitMap, x, y)
