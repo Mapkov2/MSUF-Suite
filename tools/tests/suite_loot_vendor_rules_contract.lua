@@ -135,6 +135,23 @@ assert(#sold == 1 and sold[1][1] == 1 and sold[1][2] == 1,
     "confirmation sold a changed slot or skipped its still-matching item")
 assert(#printed == 1, "sale request was not reported")
 
+-- A tab click fires no event: the merchant watcher hides the button on Buyback and brings it back.
+local slotReads, slots = 0, C_Container.GetContainerNumSlots
+C_Container.GetContainerNumSlots = function(bag) slotReads = slotReads + 1 return slots(bag) end
+local repaint = merchantListeners[module]
+local function Tab(index)
+    MerchantFrame.selectedTab = index
+    repaint(module)
+    return module.button.shown
+end
+assert(Tab(1), "the first repaint hid the sale button")
+assert(not Tab(2), "the sale button stayed on the Buyback tab")
+context.events.BAG_UPDATE_DELAYED(module)
+assert(Tab(1) and module.button.enabled, "the sale button did not return from the Buyback tab")
+slotReads = 0
+assert(Tab(1) and slotReads == 0, "a repaint of the same tab scanned the bags")
+C_Container.GetContainerNumSlots = slots
+
 combat = true
 module:UpdateButton()
 assert(not module.button.shown and context.events.PLAYER_REGEN_ENABLED,

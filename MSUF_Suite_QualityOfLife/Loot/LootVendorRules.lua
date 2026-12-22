@@ -118,7 +118,13 @@ function M:CanSellMatches()
     return MerchantOpen(self) and next(self.ids) ~= nil and not S.QoLItemUseWindow("MerchantFrame")
 end
 
+-- Runs after every merchant repaint; only a changed tab may cost a bag scan.
 local function MerchantTabChanged(self)
+    local tab = MerchantFrame.selectedTab
+    if self.shownTab ~= tab then
+        self.shownTab = tab
+        self:UpdateButton()
+    end
     local ready = self:CanSellMatches()
     if self.quickReady == ready then return end
     self.quickReady = ready
@@ -222,7 +228,7 @@ end
 
 local function StopWatching(self)
     S.UnwatchMerchant(self)
-    self.quickReady = nil
+    self.quickReady, self.shownTab = nil, nil
     self.context:RemoveEvent("MERCHANT_SHOW")
     self.context:RemoveEvent("MERCHANT_CLOSED")
     self.context:RemoveEvent("BAG_UPDATE_DELAYED")
