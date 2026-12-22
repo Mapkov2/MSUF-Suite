@@ -90,10 +90,13 @@ profession.skillLevel=100
 assert(not chance(info, profession))
 -- Exercise the real profession UI callbacks with two recipes. No prices or
 -- recipes should be read until a user opens the browser or the profit tab.
-local buttons, labels = {}, {}
+local buttons, labels, frames = {}, {}, {}
 local function Noop() end
 local function Widget()
-    local w = {shown=true}
+    local w = {shown=true, events={}}
+    function w:RegisterEvent(event) self.events[event]=true end
+    function w:UnregisterEvent(event) self.events[event]=nil end
+    function w:SetTextColor(...) self.color={...} end
     function w:SetScript(key, fn) self[key]=fn end
     function w:SetText(value) self.value=value end
     function w:IsShown() return self.shown end
@@ -102,12 +105,13 @@ local function Widget()
     function w:Show() self.shown=true end
     function w:Hide() self.shown=false; if self.OnHide then self:OnHide() end end
     for _, key in ipairs({"SetPoint","SetWidth","SetHeight","ClearAllPoints","SetSize","SetColorTexture","SetTexture",
-        "SetAllPoints","SetTextColor","SetFrameStrata","EnableMouse","EnableMouseWheel","SetClampedToScreen",
+        "SetAllPoints","SetFrameStrata","EnableMouse","EnableMouseWheel","SetClampedToScreen",
         "SetEnabled","SetAlpha","SetWordWrap","SetTexCoord","SetJustifyH"}) do w[key]=Noop end
     return w
 end
 S.CreateFrame = function(kind)
     local f = Widget()
+    frames[#frames+1]=f
     if kind=="Button" then buttons[#buttons+1]=f end
     return f
 end
@@ -177,6 +181,91 @@ for _, button in ipairs(buttons) do
 end
 pick:OnClick()
 assert(selection==1 and visible==1, "missing cost must not produce a profitable recipe")
+-- A cold item cache: GetItemInfo answers nothing and requests the item, GET_ITEM_INFO_RECEIVED names it later.
+do
+    local cold, timers = {[101]=true,[102]=true,[121]=true}, {}
+    C_Timer={After=function(_,fn) timers[#timers+1]=fn end}
+    local function Flush()
+        for _=1,20 do
+            if not timers[1] then return end
+            table.remove(timers,1)()
+        end
+        error("the recipe scan never ends")
+    end
+    local function Loaded(item, success)
+        if success then cold[item]=nil end
+        for _, frame in ipairs(frames) do
+            if frame.events.GET_ITEM_INFO_RECEIVED then frame:OnEvent("GET_ITEM_INFO_RECEIVED", item, success) end
+        end
+    end
+    local function Rows()
+        local rows, count = {}, 0
+        for _, button in ipairs(buttons) do
+            if button.shown and button.recipe then rows[button.recipe.id], count = button, count+1 end
+        end
+        return rows, count
+    end
+    -- Two batches; recipe 4 makes a bound item.
+    C_TradeSkillUI.GetAllRecipeIDs=function()
+        local ids={}
+        for id=1,21 do ids[id]=id end
+        return ids
+    end
+    C_TradeSkillUI.IsRecipeInSkillLine=function(id) return id<=4 or id==21 end
+    C_TradeSkillUI.GetRecipeSchematic=function(id)
+        return {outputItemID=100+id,quantityMin=1,reagentSlotSchematics={{required=true,quantityRequired=1,reagents={{itemID=11}}}}}
+    end
+    local asked = 0
+    C_Item.GetItemInfo=function(id)
+        asked = asked+1
+        if not cold[id] then return "item",nil,3,nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,id==104 and 1 or 2 end
+    end
+    priceCount, Auctionator.API.v1.GetAuctionPriceByItemID = 0, function(_,id)
+        priceCount=priceCount+1
+        return id==11 and 100 or 1000
+    end
+    Click("Profitable recipes")
+    Loaded(101, true) -- between the two batches
+    Loaded(102, false)
+    Flush()
+    local rows, count = Rows()
+    assert(count==2 and rows[1] and rows[3], "a recipe whose item loaded during the scan is missing")
+    Loaded(121, true) -- after the scan
+    Loaded(121, true)
+    Flush()
+    rows, count = Rows()
+    assert(count==3 and rows[21], "a recipe whose item loaded after the scan is missing")
+    assert(priceCount==4, "a late recipe asked for prices the scan already had")
+    -- In combat a late item neither closes nor rescans the list.
+    cold[121]=true
+    Click("Profitable recipes")
+    Flush()
+    locked=true
+    Loaded(121, true)
+    Flush()
+    rows, count = Rows()
+    assert(count==2 and rows[3], "a late item in combat changed the list")
+    locked=false
+    -- Closing drops the wait and the scan under way.
+    cold[121]=true
+    Click("Profitable recipes")
+    NS.ProfessionTools.Hide()
+    for _, frame in ipairs(frames) do assert(not next(frame.events), "the closed list still waits for items") end
+    Loaded(121, true)
+    Flush()
+    assert(select(2, Rows())==0, "a closed list was filled")
+    -- The plain list shows a name at once and colors it when its item arrives.
+    cold[101]=true
+    Click("Recipes")
+    Flush()
+    rows, count = Rows()
+    assert(count==5 and rows[1].name.color[1]==1 and rows[3].name.color[1]==0, "the recipe list lost a name or its color")
+    Loaded(101, true)
+    assert(rows[1].name.color[1]==0 and rows[1].name.color[3]==1, "a late item left its recipe name white")
+    asked = 0
+    Loaded(102, false)
+    assert(rows[2] and asked==0 and not timers[1], "a failed item was requested again")
+end
 NS.ProfessionTools.Hide()
 -- Recheck the item when the click arrives, even if the same item link
 -- has moved into the same bag slot. Never arm on a stale or locked slot.

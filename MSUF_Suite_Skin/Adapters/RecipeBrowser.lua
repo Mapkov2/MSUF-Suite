@@ -43,6 +43,17 @@ local function Profit(scan, schematic, output)
     return math.floor(.95 * sell * schematic.quantityMin) - cost
 end
 
+-- GetItemInfo answers nothing for an item the client has not loaded, and requests it: the recipe waits in
+-- scan.missing[item] for the one answer (ItemLoaded). false: it came.
+local function Hold(scan, item, id)
+    local held = scan.missing[item]
+    if held == nil then
+        held = {}
+        scan.missing[item] = held
+    end
+    if held then held[#held + 1] = id end
+end
+
 local function Recipe(scan, id)
     if not Trade.IsRecipeInSkillLine(id, scan.line) then return end
     local info = Trade.GetRecipeInfo(id)
@@ -50,17 +61,18 @@ local function Recipe(scan, id)
     local schematic = Trade.GetRecipeSchematic(id, false)
     if not schematic then return end
     local output = info.qualityItemIDs and info.qualityItemIDs[1] or schematic.outputItemID
-    local quality, margin
-    if output then
-        local _, _, rarity, _, _, _, _, _, _, _, _, _, _, bind = C_Item.GetItemInfo(output)
-        if S.Finite(rarity) then quality = rarity end
+    local margin
+    if scan.profit then
+        if not output then return end
+        local name, _, _, _, _, _, _, _, _, _, _, _, _, bind = C_Item.GetItemInfo(output)
+        if not name then return Hold(scan, output, id) end
         if S.Finite(bind) and (bind == 0 or bind == Enum.ItemBind.OnEquip or bind == Enum.ItemBind.OnUse) then
             margin = Profit(scan, schematic, output)
         end
+        if not margin or margin <= 0 then return end
     end
-    if scan.profit and (not margin or margin <= 0) then return end
     local list = scan.list
-    list[#list + 1] = { id = id, name = info.name, icon = info.icon, quality = quality, output = output,
+    list[#list + 1] = { id = id, name = info.name, icon = info.icon, output = output,
         chance = Tools.Chance(info, scan.profession), margin = margin }
 end
 
@@ -148,6 +160,14 @@ local function Row(index)
     return row
 end
 
+-- White until the client has loaded the item (ItemLoaded).
+local function Tint(row)
+    local output = row.recipe.output
+    local quality = output and select(3, C_Item.GetItemInfo(output))
+    local color = S.Finite(quality) and ITEM_QUALITY_COLORS[quality]
+    if color then row.name:SetTextColor(color.r, color.g, color.b) else row.name:SetTextColor(1, 1, 1) end
+end
+
 local function Paint(page)
     local list = panel.list
     local pages = math.max(1, math.ceil(#list / PAGE))
@@ -162,11 +182,7 @@ local function Paint(page)
         if entry then
             button.icon:SetTexture(entry.icon)
             button.name:SetText(entry.name)
-            local color = entry.quality and ITEM_QUALITY_COLORS[entry.quality]
-            if color then button.name:SetTextColor(color.r, color.g, color.b)
-            else
-                button.name:SetTextColor(1, 1, 1)
-            end
+            Tint(button)
             button.chance:SetText(entry.chance and ("~" .. entry.chance .. "%") or "")
             local amount = entry.margin
             if amount and amount > 0 then
@@ -199,7 +215,29 @@ local function Batch()
     panel.list = scan.list
     panel.empty:SetShown(#scan.list == 0)
     panel.empty:SetText(S.Text("No matching recipes"))
-    Paint(1)
+    Paint(panel.page)
+end
+
+-- GET_ITEM_INFO_RECEIVED: a loaded item colors its rows, and the recipes held back for it go through the scan once
+-- more. A failed one is not read again, which would only request it again.
+local function ItemLoaded(_, _, item, success)
+    local scan = panel.scan
+    local held = scan.missing[item]
+    if held then scan.missing[item] = false end
+    if not success then return end
+    for _, row in ipairs(panel.rows) do
+        if row.recipe and row.recipe.output == item then Tint(row) end
+    end
+    if not held then return end
+    for _, id in ipairs(held) do scan.ids[#scan.ids + 1] = id end
+    if job or Blocked() then return end
+    job = scan
+    C_Timer.After(0, scan.step)
+end
+
+local function Stop()
+    job, panel.scan = nil, nil
+    panel:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
 end
 
 local function Lookup()
@@ -222,22 +260,23 @@ local function Start(profit)
     panel:Show()
     panel.empty:Show()
     panel.help:SetText(lookup and S.Text("Auctionator • Minimum yield, required materials and 5% fee") or S.Text("Auctionator prices unavailable"))
-    job = nil
+    Stop()
     if profit and not lookup then
         panel.empty:SetText(S.Text("Auctionator prices unavailable"))
         return
     end
     panel.empty:SetText(S.Text("Loading recipes…"))
     local scan = { lookup = profit and lookup, ids = Trade.GetAllRecipeIDs(), line = panel.line, profession = profession,
-        next = 1, prices = {}, list = {}, profit = profit }
+        next = 1, prices = {}, missing = {}, list = {}, profit = profit }
     if not scan.ids then return panel:Hide() end
-    job = scan
+    job, panel.scan = scan, scan
+    panel:RegisterEvent("GET_ITEM_INFO_RECEIVED")
     scan.step = function() if job == scan then Batch() end end
     Batch()
 end
 
 local function Close()
-    job = nil
+    Stop()
     panel.list = {}
     for _, row in ipairs(panel.rows) do
         Leave(row)
@@ -275,6 +314,7 @@ local function CreateBrowser()
     panel.help:SetPoint("BOTTOM", 0, 6)
     panel.help:SetTextColor(.68, .77, .85)
     panel:SetScript("OnHide", Close)
+    panel:SetScript("OnEvent", ItemLoaded)
     panel:SetScript("OnMouseWheel", function(_, d) if not job then Paint(panel.page - d) end end)
 end
 
