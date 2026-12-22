@@ -736,7 +736,7 @@ local function MatchWidth(slot, view, bar)
     end
     C.Settings.MatchWidth(slot, bar.matchInner)
 end
-function Layout.Apply(slot)
+function Layout.Apply(slot, batch)
     Layout.dirty[slot] = nil
     local view, plan = C.views[slot], C.plans[slot]
     if not view or not view.on or not plan then
@@ -768,11 +768,7 @@ function Layout.Apply(slot)
         end
     end
     Reanchor()
-    local bar = C.bars[slot]
-    if bar and (bar.following or view and view.followCursor) then
-        bar.following = view and view.followCursor
-        C.DisplayRules.Follow()
-    end
+    if not batch then C.DisplayRules.Follow() end
 end
 -- Roots before attached children, so parents exist and carry their size.
 local depths = {}
@@ -789,9 +785,10 @@ function Layout.ApplyAll()
     end
     for depth = 0, deepest do
         for i = 1, #SLOTS do
-            if depths[i] == depth then Layout.Apply(SLOTS[i].key) end
+            if depths[i] == depth then Layout.Apply(SLOTS[i].key, true) end
         end
     end
+    C.DisplayRules.Follow()
 end
 -- Relayout request from runtime paths (hideReady edges); the controller's
 -- flush calls Flush once per frame with its runner, which isolates each

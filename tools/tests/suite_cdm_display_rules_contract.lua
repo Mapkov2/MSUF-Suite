@@ -254,6 +254,34 @@ do (function()
     assert(LiveTickers()==1 and C.bars.ess.aRel==C.DisplayRules.Cursor())
     Step(keys.followCursor,false)
     assert(LiveTickers()==0,"cursor listener released")
+    -- An empty cursor bar with a visible attached child must keep the cursor ticker running.
+    do
+        local c1Keys, extKeys = Suite.CDM.KEYS.c1, Suite.CDM.KEYS.ext
+        local c1Anchor
+        for i = 1, #Suite.CDM.SLOTS do
+            if Suite.CDM.SLOTS[i].key == "c1" then c1Anchor = C.Const.ANCHOR.FREE + i break end
+        end
+        assert(c1Anchor, "c1 anchor index missing")
+        local prevAnchor = config[extKeys.anchor]
+        Step(c1Keys.on, true)
+        Step(c1Keys.followCursor, true)
+        assert(C.bars.c1 and C.bars.c1.empty and LiveTickers() == 0, "empty cursor bar alone must stay idle")
+        Step(extKeys.anchor, c1Anchor)
+        assert(C.bars.ext.parent == "c1" and not C.bars.ext.empty, "ext must attach to empty cursor bar")
+        assert(LiveTickers() == 1, "attached visible bar stopped following when its cursor parent was empty")
+        local follow, calls = C.DisplayRules.Follow, 0
+        C.DisplayRules.Follow = function(...) calls = calls + 1 return follow(...) end
+        C.Layout.ApplyAll()
+        C.DisplayRules.Follow = follow
+        assert(calls == 1 and LiveTickers() == 1, "full layout must decide cursor tracking once")
+        Step(extKeys.on, false)
+        assert(LiveTickers() == 0, "cursor ticker stayed active after attached child turned off")
+        Step(extKeys.on, true)
+        Step(extKeys.anchor, prevAnchor)
+        Step(c1Keys.followCursor, false)
+        Step(c1Keys.on, false)
+        assert(LiveTickers() == 0, "cursor ticker released after cleanup")
+    end
     Cooldown(nil)
     local results = {}
     rawset(_G,"UnitCanAttack",function(_,who) return who == "focus" or who == "target" end)

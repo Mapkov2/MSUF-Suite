@@ -2039,7 +2039,7 @@ end
 do
     local chunk=assert(loadfile(root.."/MSUF_Suite_CooldownManager/Layout.lua"))
     local Cx={EMPTY={},views={},plans={},bars={},entries={},Diagnostics={},state={px=1},Auras={TargetRow=A.TargetRow},AuraTimers=C.AuraTimers,Const=C.Const,Grid=C.Grid,
-        Visibility={Paint=function() end}}
+        Visibility={Paint=function() end},DisplayRules={Follow=function() end}}
     assert(loadfile(root.."/MSUF_Suite_CooldownManager/FrameAnchors.lua"))("MSUF_Suite_CooldownManager",{NS=NS,Suite=S,CDM=Cx})
     chunk("MSUF_Suite_CooldownManager",{NS=NS,Suite=S,CDM=Cx})
     local L2=Cx.Layout
@@ -2388,7 +2388,7 @@ do
     local chunk=loadfile(root.."/MSUF_Suite_CooldownManager/Layout.lua")
     if chunk then
         local C3={EMPTY={},views={c2=both},plans={c2=C.plans.c2},bars={},entries={},Diagnostics={},state={px=1},Auras={TargetRow=A.TargetRow},AuraTimers=C.AuraTimers,Const=C.Const,Grid=C.Grid,
-            Visibility={Paint=function() end}}
+            Visibility={Paint=function() end},DisplayRules={Follow=function() end}}
         assert(loadfile(root.."/MSUF_Suite_CooldownManager/FrameAnchors.lua"))("MSUF_Suite_CooldownManager",{NS=NS,Suite=S,CDM=C3})
         chunk("MSUF_Suite_CooldownManager",{NS=NS,Suite=S,CDM=C3})
         C3.Layout.Apply("c2")

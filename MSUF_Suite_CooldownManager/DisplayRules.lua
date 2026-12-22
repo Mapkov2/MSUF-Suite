@@ -78,12 +78,22 @@ function Rules.Cursor()
     end
     return cursor
 end
+local function OnCursor(slot)
+    local seen, limit = 0, #NS.CDM.SLOTS
+    while slot and seen <= limit do
+        local view = C.views[slot]
+        if view and view.followCursor then return true end
+        local bar = C.bars[slot]
+        slot, seen = bar and bar.parent, seen + 1
+    end
+    return false
+end
 function Rules.Follow(stop)
     if not cursor then return end
     if not stop and not C.state.preview then
         for slot, bar in pairs(C.bars) do
             local view = C.views[slot]
-            if view and view.followCursor and view.on and bar.shown and not bar.hidden and not bar.empty then
+            if view and view.on and bar.shown and not bar.hidden and not bar.empty and OnCursor(slot) then
                 if not ticker then
                     Move()
                     ticker = C_Timer.NewTicker(1 / 60, Move)

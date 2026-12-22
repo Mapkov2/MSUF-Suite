@@ -107,7 +107,7 @@ local TotemPulse = C.TotemPulse
 local function Flip(slot, bar, hidden)
     local wasHidden = bar.hidden
     bar.hidden = hidden
-    if C.views[slot] and C.views[slot].followCursor then C.DisplayRules.Follow() end
+    C.DisplayRules.Follow()
     if TotemPulse and wasHidden ~= hidden then TotemPulse.BarVisibility(slot, hidden) end
     Mouse(slot, not hidden)
     if C.M.active and wasHidden == true and not hidden then
