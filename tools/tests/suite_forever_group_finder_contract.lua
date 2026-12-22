@@ -259,6 +259,9 @@ for index, role in ipairs(_G.LFGListingFrame.SoloRoleButtons.RoleButtons) do
     role.roleID = ({ "TANK", "HEALER", "DAMAGER" })[index]
     role.CreateTexture = CreateOwnedTexture
 end
+local grouped = _G.LFGListingFrame.GroupRoleButtons.RoleIcon
+grouped.roleID, grouped.CreateTexture = "TANK", CreateOwnedTexture
+_G.LFGListingRoleIcon_UpdateRoleTexture = function() end
 local newPlayerButton = _G.LFGListingFrame.NewPlayerFriendlyButton
 local newcomerBadge = Texture("newplayerchat-chaticon-newcomer")
 newPlayerButton.CheckButton, newPlayerButton.CreateTexture = {}, CreateOwnedTexture
@@ -316,6 +319,13 @@ for _, role in ipairs(listingFrame.SoloRoleButtons.RoleButtons) do
     assert(checked[role], "role checkbox kept Blizzard's yellow check")
 end
 assert(faded[listingFrame.GroupRoleButtons.RoleIcon.Background], "group role halo stayed visible")
+do
+    local icon = assert(flatIcons[grouped])
+    assert(icon.atlas == expectedAtlas.TANK)
+    grouped.roleID = "HEALER"
+    if hooks.LFGListingRoleIcon_UpdateRoleTexture then hooks.LFGListingRoleIcon_UpdateRoleTexture(grouped) end
+    assert(flatIcons[grouped] == icon and icon.atlas == expectedAtlas.HEALER, "grouped role stayed Tank after assignment")
+end
 local newcomerIcon = flatIcons[newPlayerButton]
 assert(newcomerIcon and newcomerIcon.atlas == "newplayerchat-chaticon-newcomer" and newcomerIcon.visible
     and faded[newPlayerButton:GetNormalTexture()] and faded[newcomerBadge] and not faded[newcomerIcon],
@@ -489,6 +499,9 @@ inCombat = false
 for key, callback in pairs(deferred) do deferred[key] = nil callback() end
 assert(surfaces[browseTab].active == true, "post-combat replay missed side-tab selection")
 assert(adapter.Disable() and next(frames) == nil)
+grouped.roleID = "TANK"
+hooks.LFGListingRoleIcon_UpdateRoleTexture(grouped)
+assert(flatIcons[grouped].atlas == expectedAtlas.HEALER, "disabled grouped role hook repainted")
 for _, icon in pairs(adapter.flatIcons) do assert(icon.visible == false, "disable left a flat role icon visible") end
 assert(bezel.shown == false, "disable left the eye bezel visible")
 for _, band in ipairs(installedBands) do

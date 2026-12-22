@@ -399,6 +399,11 @@ local function SkinNewPlayerButton(button)
     if check then NS.Checkmarks.TrackFrame(check, OWNER) end
 end
 
+local function OnGroupRoleUpdated(button)
+    if not Enabled() or not Safety.Public(button) or not button then return end
+    if button == Kit.Path(_G.LFGListingFrame, "GroupRoleButtons", "RoleIcon") then SkinRoleButton(button) end
+end
+
 local function SkinRoleButtons(listing)
     local buttons = Kit.Path(listing, "SoloRoleButtons", "RoleButtons")
     if type(buttons) == "table" then
@@ -552,6 +557,9 @@ local function InstallHooks()
     local hooks = ForeverGroupFinder.hooks
     if not hooks.category then
         hooks.category = Kit.HookGlobal("LFGListingCategorySelection_UpdateCategoryButtons", OnCategoryButtonsUpdated)
+    end
+    if not hooks.role then
+        hooks.role = Kit.HookGlobal("LFGListingRoleIcon_UpdateRoleTexture", Safety.Isolated(OnGroupRoleUpdated))
     end
     if not hooks.selection then
         hooks.selection = Kit.HookGlobal("LFGBrowseSearchEntry_SetSelection", Safety.Isolated(OnSelectionChanged))
