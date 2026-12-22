@@ -254,5 +254,5 @@ end
 
 function Snapper:End()
     self.active = false
-    for _, guide in ipairs(self.guides) do guide:Hide() end
+    self:ShowGuides()
 end

@@ -115,6 +115,18 @@ assert(dx == 89 and not guide:IsShown(), "Alt must place freely")
 altDown = false
 snapper:End()
 assert(not guide:IsShown(), "End must hide the guides")
+for _ = 1, 2 do
+    snapper:Begin(region)
+    snapper:Apply(88.5, 0, 2)
+    assert(guide:IsShown(), "a second drag along the same line lost its guide")
+    snapper:End()
+end
+local flat = Snap.New({ layer = layer, targets = function() return { other } end })
+flat:Begin(region)
+flat:Apply(45, 39, 2)
+assert(not flat.guides[1] and flat.guides[2]:IsShown())
+flat:End()
+assert(not flat.guides[2]:IsShown(), "End left a lone horizontal guide")
 
 Snap.SetEnabled(false)
 assert(not Snap.Enabled() and states.MSUF_Suite_PreviewSnap.off == true, "the switch must persist in the menu state")
