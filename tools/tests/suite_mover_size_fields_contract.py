@@ -34,6 +34,7 @@ SIZE_FIELDS = {
     'MSUF_Suite_Chat/Messenger.lua:"launcher"': (),
     'MSUF_Suite_CooldownManager/Exports.lua:SLOTS[i].key': ("size", "height", "barWidth", "barHeight"),
     'MSUF_Suite_CooldownManager/Exports.lua:"assistIcon"': ("size",),
+    'MSUF_Suite_CooldownManager/Exports.lua:"readyPulse"': ("size",),
     'MSUF_Suite_DamageMeter/Controller.lua:list[i].elementID': ("width", "height", "scale"),
     'MSUF_Suite_DamageMeter/Controller.lua:"timer"': ("size",),
     'MSUF_Suite_DataTexts/Movers.lua:"bar" .. i': ("width", "height"),
@@ -90,6 +91,8 @@ BUILT = {
         ("MSUF_Suite_CooldownManager/Exports.lua", "local ICON_CONTROLS", "local function AssistMover()"),
     'MSUF_Suite_CooldownManager/Exports.lua:"assistIcon"':
         ("MSUF_Suite_CooldownManager/Exports.lua", "local function AssistMover()", "local function TimerMover("),
+    'MSUF_Suite_CooldownManager/Exports.lua:"readyPulse"':
+        ("MSUF_Suite_CooldownManager/Exports.lua", "movers.pulse = ", 'S.RegisterOwnedMover(ID, "readyPulse"'),
     'MSUF_Suite_DamageMeter/Controller.lua:list[i].elementID':
         ("MSUF_Suite_DamageMeter/Controller.lua", "movers[i] = {", "movers.timer = {"),
     'MSUF_Suite_DamageMeter/Controller.lua:"timer"':
