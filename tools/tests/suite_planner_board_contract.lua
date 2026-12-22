@@ -844,6 +844,70 @@ do
     Plan.Delete("notes", "custom:alpha")
     Plan.Delete("notes", "custom:beta")
 end
+-- Weekly tooltips must match cell validity: expired/pending lockouts, stale
+-- keystones, and previous-season dungeon scores cannot leak into tooltips.
+do
+    local savedChars = account.characters
+    local reset, region = Plan.Weekly.Reset(), Plan.Weekly.Region()
+    local curSeason = not forever and C_MythicPlus.GetCurrentSeason() or 16
+    local cur = {
+        name = "Current - Realm", at = st.time, reset = reset, region = region, season = curSeason,
+        key = { name = "Current Key", level = 12, activity = 1 },
+        dungeons = { { id = 500, level = 12, timed = true, score = 410 } },
+        lockouts = { { name = "Shared Raid", difficulty = 16, difficultyName = "Mythic", raid = true,
+            bosses = 3, defeated = 3, expires = st.time + 3600,
+            encounters = { { name = "Live Boss", killed = true } } } },
+    }
+    local old = {
+        name = "Stale - Realm", at = st.time - 9000, reset = reset and (reset - 604800) or nil, region = region, season = curSeason - 1,
+        key = { name = "Old Week Key", level = 10, activity = 1 },
+        dungeons = { { id = 500, level = 10, timed = true, score = 321 } },
+        lockouts = { { name = "Shared Raid", difficulty = 16, difficultyName = "Mythic", raid = true,
+            bosses = 3, defeated = 2, expires = st.time - 10,
+            encounters = { { name = "Expired Boss", killed = true } } } },
+    }
+    account.characters = { cur = cur, old = old }
+    Plan.Changed()
+    Plan.Window.Open("characters")
+    window.search:SetText("")
+    local function Hover(kind, field, value, charKey)
+        for r = 1, #view.rows do
+            local act = view.rows[r]
+            if act.kind == kind and (not field or act[field] == value) then
+                Plan.Matrix.Place(window, (r - 1) * Plan.Matrix.ROW_HEIGHT, true)
+                for c = 1, #view.columns do
+                    local cell = view.cells[1][c]
+                    if cell and cell.character and cell.character.key == charKey then
+                        cell.scripts.OnEnter(cell)
+                        local text = table.concat(GameTooltip.lines, "\n")
+                        cell.scripts.OnLeave(cell)
+                        return text
+                    end
+                end
+            end
+        end
+    end
+    local staleLock = assert(Hover("lockout", "name", "Shared Raid", "old"), "stale lockout cell missing")
+    Check(staleLock:find("Expired Boss", 1, true) == nil, "expired lockout tooltip must not list old boss kills")
+    local liveLock = assert(Hover("lockout", "name", "Shared Raid", "cur"), "live lockout cell missing")
+    Check(liveLock:find("Live Boss", 1, true) ~= nil, "active lockout tooltip keeps boss kills")
+    cur.lockoutsPending = true
+    local pendingLock = assert(Hover("lockout", "name", "Shared Raid", "cur"), "pending lockout cell missing")
+    Check(pendingLock:find("Live Boss", 1, true) == nil, "pending lockout tooltip must not list superseded boss kills")
+    cur.lockoutsPending = nil
+    if not forever then
+        local staleKey = assert(Hover("summary", "field", "key", "old"), "stale key cell missing")
+        Check(staleKey:find("Old Week Key", 1, true) == nil, "stale keystone tooltip must not name previous week's key")
+        local liveKey = assert(Hover("summary", "field", "key", "cur"), "live key cell missing")
+        Check(liveKey:find("Current Key", 1, true) ~= nil, "fresh keystone tooltip keeps key name")
+        local staleDungeon = assert(Hover("dungeon", "map", 500, "old"), "stale dungeon cell missing")
+        Check(staleDungeon:find("321", 1, true) == nil, "previous-season dungeon tooltip must not show old season rating")
+        local liveDungeon = assert(Hover("dungeon", "map", 500, "cur"), "live dungeon cell missing")
+        Check(liveDungeon:find("410", 1, true) ~= nil, "current-season dungeon tooltip keeps rating")
+    end
+    account.characters = savedChars
+    Plan.Changed()
+end
 -- Final clean overview for an optional offline preview export.
 Plan.Window.Open("characters")
 if arg[3] and arg[3] ~= "-" then

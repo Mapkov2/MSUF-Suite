@@ -31,9 +31,11 @@ local function RunsTip(character)
 end
 
 -- Every boss of the saved instance; defeated ones are green.
-local function LockoutTip(activity, character)
+local function LockoutTip(activity, character, now)
+    local entry = character.snapshot
+    if entry.lockouts == nil or entry.lockoutsPending then return end
     local lockout = Matrix.FindLockout(character, activity.lockKey)
-    if not lockout then return end
+    if not lockout or not S.Finite(lockout.expires) or lockout.expires <= now then return end
     for _, boss in ipairs(lockout.encounters or {}) do
         if boss.killed then GameTooltip:AddLine(boss.name, .3, .9, .5) else GameTooltip:AddLine(boss.name, .55, .55, .55) end
     end
@@ -41,20 +43,24 @@ local function LockoutTip(activity, character)
 end
 
 local function DungeonTip(activity, character)
-    for _, best in ipairs(character.snapshot.dungeons or {}) do
+    local entry = character.snapshot
+    if not activity.season or entry.season ~= activity.season then return end
+    for _, best in ipairs(entry.dungeons or {}) do
         if best.id == activity.map and S.Finite(best.score) and best.score > 0 then
             GameTooltip:AddDoubleLine(S.Text("Mythic+ rating"), tostring(math.floor(best.score + .5)), .8, .8, .8, 1, 1, 1)
         end
     end
 end
 
-local function Details(activity, character)
+local function Details(activity, character, now)
     local kind, entry = activity.kind, character.snapshot
     if kind == "vault" then return VaultTip(activity, character) end
     if kind == "runs" then return RunsTip(character) end
-    if kind == "lockout" then return LockoutTip(activity, character) end
+    if kind == "lockout" then return LockoutTip(activity, character, now) end
     if kind == "dungeon" then return DungeonTip(activity, character) end
-    if activity.field == "key" and entry.key and not entry.keyPending then GameTooltip:AddLine(entry.key.name, .8, .8, .8, true) end
+    if activity.field == "key" and character.week == "fresh" and entry.key and not entry.keyPending then
+        GameTooltip:AddLine(entry.key.name, .8, .8, .8, true)
+    end
     if activity.field == "seen" and entry.zone then GameTooltip:AddLine(entry.zone, .8, .8, .8, true) end
 end
 
@@ -66,7 +72,7 @@ local function Tooltip(cell)
     GameTooltip:SetText(activity.label)
     GameTooltip:AddLine(character.label, 1, 1, 1)
     GameTooltip:AddLine(text, 1, 1, 1)
-    Details(activity, character)
+    Details(activity, character, cell.window.now)
     if text == "?" then
         GameTooltip:AddLine(S.Text(character.snapshot.lockoutsPending and activity.kind == "lockout"
             and "Lockout data is waiting for the server." or "Old or unknown reset; log in to refresh."), 1, .8, .4, true)
