@@ -223,7 +223,7 @@ end
 -- entered stays through the open world, so a corpse run back in keeps the
 -- data; the first entry after a login or reload only notes it. Its difficulty
 -- is no part of that: a keystone start changes it inside the running instance.
-local function NoteInstance()
+function D.NoteInstance()
     local inside = IsInInstance()
     if not S.Public(inside) or not inside then return false end
     local instance = select(8, GetInstanceInfo())
@@ -238,18 +238,7 @@ local function NoteInstance()
 end
 
 function D.EnteredWorld(event, isInitialLogin, isReloadingUi)
-    if event ~= "PLAYER_ENTERING_WORLD" or not NoteInstance() or not M.config.instanceReset then return end
+    if event ~= "PLAYER_ENTERING_WORLD" or not D.NoteInstance() or not M.config.instanceReset then return end
     if S.Public(isInitialLogin) and isInitialLogin or S.Public(isReloadingUi) and isReloadingUi then return end
     C_DamageMeter.ResetAllCombatSessions()
-end
-
--- Whether a world entry serves instanceReset. The first ask (the meter's start,
--- which a deferred start can hold past the login's world entry) notes the
--- instance the player is already in.
-function D.WantsInstanceReset()
-    if not M.instanceNoted then
-        M.instanceNoted = true
-        NoteInstance()
-    end
-    return M.config.instanceReset
 end

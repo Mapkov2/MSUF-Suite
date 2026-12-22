@@ -555,7 +555,10 @@ function D.UpdateEvents()
     Want("PLAYER_REGEN_DISABLED", D.Overlays(possible) or clock or M.compareOpen, CombatStart)
     Want("PLAYER_REGEN_ENABLED", clock or M.inCombat, CombatEnd)
     local roles = D.WantsRoleMeters()
-    Want("PLAYER_ENTERING_WORLD", clock or roles or M.compareOpen or D.WantsInstanceReset(), World)
+    local entries = clock or roles or M.compareOpen or c.instanceReset
+    -- A watch that starts inside an instance has missed the entry into it.
+    if entries and not M.events.PLAYER_ENTERING_WORLD then D.NoteInstance() end
+    Want("PLAYER_ENTERING_WORLD", entries, World)
     Want("PLAYER_SPECIALIZATION_CHANGED", roles or remoteSpecs, SpecChanged, not remoteSpecs and "player" or nil)
     Want("INSPECT_READY", remoteSpecs, D.RemoteSpecReady)
     Want("ZONE_CHANGED_NEW_AREA", possible, World)

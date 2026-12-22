@@ -34,6 +34,13 @@ do
         f.Event("PLAYER_ENTERING_WORLD", login == true, reload == true)
         return api.resets - resets
     end
+    -- A deferred start inside an instance hears only the entries after it.
+    Settings({ enabled = false })
+    f.SetZone("raid")
+    f.SetInstance(50, 16)
+    Settings({ enabled = true })
+    Enter("none", 0, 0)
+    assert(Enter("raid", 50, 16) == 0, "running back into the instance the meter started in reset the data")
     assert(Enter("raid", 100, 16, true) == 0, "the login inside an instance reset the data")
     assert(Enter("none", 0, 0) == 0, "leaving to the open world reset the data")
     assert(Enter("raid", 100, 16) == 0, "a corpse run back into the same raid reset the data")
@@ -46,6 +53,14 @@ do
     assert(Enter("party", 500, 1) == 1, "the reset ran with its setting off")
     Settings({ instanceReset = true })
     assert(Enter("party", 500, 1) == 1, "an entry heard while the setting was off was not remembered")
+    Settings({ instanceReset = false, visibility = 5, timer = false })
+    assert(not f.Registered("PLAYER_ENTERING_WORLD"), "a meter that never shows hears world entries")
+    f.SetZone("raid")
+    f.SetInstance(600, 16)
+    Settings({ instanceReset = true })
+    Enter("none", 0, 0)
+    assert(Enter("raid", 600, 16) == 1, "the instance the setting was turned on in counted as another one")
+    Settings({ visibility = 1, timer = true })
     f.SetZone("none")
 end
 
