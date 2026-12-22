@@ -550,6 +550,22 @@ local function CheckMenuKeys(client, palette)
     assert(state.check and panel.keyRow == Row(panel, "Check") and panel.keyRow.mark:IsShown() and S.IsMenuDialogOpen())
     Key("ESCAPE")
     assert(not S.IsMenuDialogOpen() and not panel.keyRow)
+    -- A row may open the next menu; the key that picked it does not reach the game.
+    for _, key in ipairs({ "ENTER", "SPACE" }) do
+        S.StyledContextMenu(owner, palette, function(_, menu)
+            menu:CreateButton("Next", function()
+                S.StyledContextMenu(owner, palette, function(_, nextMenu) nextMenu:CreateButton("Last", function() end) end)
+            end)
+        end)
+        assert(panel.propagate, "a new menu took the keys before one of its own was pressed")
+        Key("END")
+        Key(key)
+        assert(Row(panel, "Last") and not panel.propagate, key .. " opened the next menu and reached the game as well")
+        Key("END")
+        assert(panel.keyRow == Row(panel, "Last") and not panel.propagate, "the next menu does not take the keys")
+        Key("ESCAPE")
+        assert(not S.IsMenuDialogOpen())
+    end
     local entered, left, picked = 0, 0, 0
     S.StyledContextMenu(owner, palette, function(_, menu)
         for i = 1, 60 do

@@ -585,10 +585,8 @@ function S.StyledContextMenu(owner, palette, generator, ...)
     local pad = PadList()
     if not pad and S.GamepadUI() then return S.ContextMenu(owner, generator, ...) end
     local panel = StyledMenuPanel()
-    if panel:IsShown() and panel.owner == owner then
-        panel:Hide()
-        return
-    end
+    -- A second click on the owner closes its menu; a row of it may open the next one there.
+    if panel:IsShown() and panel.owner == owner and not panel.picking then return panel:Hide() end
     if menuPanel then menuPanel:Hide() end
     panel.palette = palette
     panel:SetScale(palette.scale or 1)
@@ -619,13 +617,15 @@ function S.StyledContextMenu(owner, palette, generator, ...)
 end
 
 -- As MenuElementDescriptionProxyMixin:Pick, a disabled entry never runs.
+-- Every opening has its own args: a row never closes the menu its callback opened.
 local function PickMenuRow(panel, element)
     if not element.callback or not ElementEnabled(element) then return end
-    local response = element.response
+    local response, args = element.response, panel.args
+    panel.picking = true
     local ok, answer = S.Dispatch(Finish, element.callback, element.data, PICK_INPUT, nil)
+    panel.picking = nil
     if ok and answer ~= nil then response = answer end
-    if not panel:IsShown() then return end
-    if KeepsMenu(response) and panel.generator and BuildPadMenu(panel) > 0 then return end
+    if panel.args ~= args or KeepsMenu(response) and BuildPadMenu(panel) > 0 then return end
     panel:Hide()
 end
 

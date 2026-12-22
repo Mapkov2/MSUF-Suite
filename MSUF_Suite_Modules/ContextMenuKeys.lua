@@ -134,5 +134,6 @@ function Keys.Bind(panel, pad)
     end
     panel:SetScript("OnKeyDown", KeyDown)
     panel:EnableKeyboard(true)
-    panel:SetPropagateKeyboardInput(true)
+    -- A menu that a picked row opens leaves the key which picked the row to KeyDown.
+    if not panel.picking then panel:SetPropagateKeyboardInput(true) end
 end
