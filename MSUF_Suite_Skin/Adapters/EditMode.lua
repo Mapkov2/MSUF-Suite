@@ -104,6 +104,7 @@ local function HookInstance(frame, method, callback)
 end
 
 local Owners = Kit.NewOwners({
+    prefix = "edit-mode",
     surfaces = true,
     init = function(state)
         state.callbackRegistered = false

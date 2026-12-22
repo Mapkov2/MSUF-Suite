@@ -273,4 +273,50 @@ for _, entry in ipairs(adapters) do
         name .. " did not disable once after combat")
 end
 
+------------------------------------------------------------------ Edit Mode dialog
+-- A hidden dialog waits for its OnShow. Shown in combat, its pass moves on to
+-- the combat gate: one repaint after combat, none once the skin is disabled.
+local enterEditMode
+EventRegistry = {
+    RegisterCallback = function(_, _, callback, owner) enterEditMode = function() callback(owner) end end,
+    UnregisterCallback = Noop,
+}
+local passes = {}
+NS.GenericWindows = { Disable = Noop, ApplyFrame = function(frame)
+    passes[frame] = (passes[frame] or 0) + 1
+    return true
+end }
+local function Window()
+    local window = { shown = false, OnShow = Noop }
+    function window:IsShown() return self.shown end
+    function window:GetScript(name) return self[name] end
+    function window:HookScript(name, callback)
+        local native = self[name]
+        self[name] = function(frame) native(frame) callback(frame) end
+    end
+    return window
+end
+local manager, dialog = Window(), Window()
+EditModeManagerFrame, EditModeSystemSettingsDialog = manager, dialog
+assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/EditMode.lua"))("MSUF_Suite_Skin", NS)
+local function ShowInCombat()
+    dialog.shown = false
+    enterEditMode()
+    locked, dialog.shown = true, true
+    dialog.OnShow(dialog)
+end
+local before = #reported
+NS.EditModeSkin.Apply(manager, "editMode")
+Check(passes[dialog] == 1, "Edit Mode did not skin its settings dialog")
+ShowInCombat()
+Check(#reported == before and Gate.GetPendingCount() == 1 and passes[dialog] == 1,
+    "the settings dialog shown in combat raised or was not queued: " .. tostring(reported[before + 1]))
+EndCombat()
+Check(passes[dialog] == 2 and Gate.GetPendingCount() == 0, "the settings dialog was not skinned once after combat")
+ShowInCombat()
+locked = false
+NS.EditModeSkin.Disable(manager, "editMode")
+EndCombat()
+Check(#reported == before and passes[dialog] == 2, "a disabled Edit Mode skin still repainted its dialog")
+
 print("Suite skin owner registry: " .. checks .. " checks passed")
