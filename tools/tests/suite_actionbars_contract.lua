@@ -624,7 +624,8 @@ local spellOverrides={}
 local spellRanges={}
 C_Spell={
     GetOverrideSpell=function(id) assert(not IsSecret(id),"secret spell ID reached GetOverrideSpell");return spellOverrides[id] or id end,
-    GetSpellTexture=function(id) return id+400 end,
+    -- iconID, originalIconID, conditionalIconID.
+    GetSpellTexture=function(id) return id+400,id+500 end,
     GetSpellDisplayCount=function() return "" end,
     GetSpellCharges=function() end,
     GetSpellCooldownDuration=function() end,
@@ -4155,8 +4156,21 @@ do
     local spell
     GameTooltip.SetSpellByID = function(_, id) spell = id end
     local action = { kind = "outfit", id = 0 }
-    local tile = { name = { SetText = function() end }, cooldown = { Clear = function() end } }
+    local tile = { name = { SetText = function(self, text) self.text = text end }, cooldown = { Clear = function() end } }
     assert(AB.VirtualPaint.Preview(action, tile, {}) == 1247917 + 400, "clear outfit preview uses an invalid spell")
+    assert(tile.name.text == nil, "the preview named an outfit by an icon ID")
+    AB.VirtualPaint.Preview({ kind = "spell", id = 4001 }, tile, {})
+    assert(tile.name.text == nil, "the preview named a spell by an icon ID")
+    local rec, set = Button(10, 3), AB.Virtual.SetSnapshotSpell
+    assert(set(3, false, 4001))
+    RunTimers()
+    assert(rec.button.icon.texture == 4401 and rec.button.Name.text == nil, "bar 10 named a spell by an icon ID")
+    assert(set(3, 4001, false))
+    GetMacroInfo, GetMacroIndexByName = function() return "Burst", 4321 end, function() return 1 end
+    GetMacroSpell = function() end
+    AB.VirtualPaint.Preview({ kind = "macro", id = "Burst" }, tile, {})
+    assert(tile.name.text == "Burst", "the preview lost a macro's name")
+    GetMacroInfo, GetMacroIndexByName, GetMacroSpell = nil, nil, nil
     AB.VirtualPaint.Tooltip({ virtualAction = action })
     assert(spell == 1247917, "clear outfit tooltip uses an invalid spell")
     GameTooltip.SetSpellByID = old

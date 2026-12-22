@@ -64,6 +64,7 @@ local function FlyoutIcon(id)
     end
 end
 
+-- The icon, and a macro's name. GetSpellTexture returns further icon IDs in the name's place.
 local function Texture(action, spell)
     local kind, id = action.kind, action.id
     if kind == "macro" then
@@ -82,7 +83,7 @@ local function Texture(action, spell)
         return icon
     elseif kind == "outfit" then
         if id == 0 then
-            return C_Spell.GetSpellTexture(SHOW_EQUIPPED_GEAR_SPELL_ID)
+            return (C_Spell.GetSpellTexture(SHOW_EQUIPPED_GEAR_SPELL_ID))
         end
         local info = C_TransmogOutfitInfo.GetOutfitInfo(id)
         if Public(info) and info then return info.icon end
@@ -90,7 +91,7 @@ local function Texture(action, spell)
         local icon = select(9, C_PetJournal.GetPetInfoByPetID(id))
         return icon
     elseif spell then
-        return C_Spell.GetSpellTexture(spell)
+        return (C_Spell.GetSpellTexture(spell))
     end
 end
 
