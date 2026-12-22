@@ -137,6 +137,11 @@ local function FactoryValue(skin, path)
     -- Color rows, including Micro Menu, use the factory palette. Only
     -- icons.microMenu settings below take their defaults from the bar preset.
     local micro = path:match("^icons%.microMenu%.(.+)$")
+    -- Beside the damage meter that look also aligns the bar's gaps to the panel.
+    if micro == "spacing" or micro == "padding" then
+        local aligned = setmetatable({}, { __index = live })
+        if skin.AlignRetailPanelMicroBar(aligned) then return aligned[micro] end
+    end
     local preset = micro and skin.MicroMenuPresetValues[factory.icons.microMenu.preset]
     if preset and preset[micro] ~= nil then return preset[micro] end
     return Kit.SkinDefault(factory, path)
@@ -229,16 +234,19 @@ local function KeepStyle(skin)
     end
 end
 
+-- The look and palette reset last: they set the colors and materials the other keys reset to, and a color
+-- write marks the look custom. The Micro Bar's gaps depend on the placement its other keys reset to.
+local LAST = { ["skin:theme.look"] = true, ["skin:theme.preset"] = true,
+    ["skin:icons.microMenu.spacing"] = true, ["skin:icons.microMenu.padding"] = true }
+
 -- Resets skin keys to the factory profile through their own rows, as one
 -- history step with one repaint; more() runs inside it (the toast rules).
 function Store.Reset(keys, more)
     local skin = Store.Loaded()
     if P.Combat() or not skin then return false end
-    -- The look and palette go last: they set the colors and materials the
-    -- other keys reset to, and a color write marks the look custom.
     local ordered, last = {}, {}
     for _, key in ipairs(keys) do
-        local list = (key == "skin:theme.look" or key == "skin:theme.preset") and last or ordered
+        local list = LAST[key] and last or ordered
         list[#list + 1] = key
     end
     table.sort(last, function(a, b) return a > b end)

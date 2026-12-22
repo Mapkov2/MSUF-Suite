@@ -788,4 +788,29 @@ do
     Resets("theme.windowAnimations", "off", "subtle")
     theme.menuAnimations = animations
 end
+-- The Micro Bar's gaps: beside the damage meter (the Retail factory placement) they reset to the ones aligned to
+-- that panel, on a moved bar to the style's; a bar that resets its place too gets the aligned ones back.
+do
+    local Store, micro = P.SkinningStore, skin.DB.icons.microMenu
+    local saved = P.Suite.CopyValue(micro)
+    local factory = skin.Database.CreateFactoryProfile().icons.microMenu
+    local style = skin.MicroMenuPresetValues[factory.preset]
+    for key, value in pairs(factory) do micro[key] = value end
+    local function Resets(wanted, placed)
+        for _, name in ipairs({ "spacing", "padding" }) do
+            local key = "skin:icons.microMenu." .. name
+            Store.Row(key).set(8)
+            assert(Store.Changed(key) and Store.Reset({ key, placed }) and micro[name] == wanted[name] and not Store.Changed(key),
+                "the Micro Bar's " .. name .. " reset to " .. micro[name])
+        end
+    end
+    Resets(flavor == "Mainline" and factory or style)
+    micro.layoutX = factory.layoutX + 100
+    Resets(style)
+    if flavor == "Mainline" then
+        assert(factory.spacing ~= style.spacing and factory.padding ~= style.padding)
+        Resets(factory, "skin:icons.microMenu.layoutX")
+    end
+    for key, value in pairs(saved) do micro[key] = value end
+end
 print("Skinning cards and chips", #order, chips)
