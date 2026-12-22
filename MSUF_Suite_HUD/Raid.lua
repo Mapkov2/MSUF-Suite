@@ -56,16 +56,21 @@ local function Line(parent, size, y)
 end
 
 -- Separately cache the public format and the slots that supply live secret args.
+-- A slot is a boss row and the field of that row to show.
 local secretArgs = {}
 local function SecretSlots(view)
-    local slots = view.secretSlots
+    local slots, fields = view.secretSlots, view.secretFields
     if not view.secretSlotsDirty then return slots end
     local count = 0
     for i = 1, #BOSS_UNITS do
         local boss = view.live[i]
+        if boss and boss.hidden then
+            count = count + 1
+            slots[count], fields[count] = i, "unitName"
+        end
         if boss and boss.secret then
             count = count + 1
-            slots[count] = i
+            slots[count], fields[count] = i, "secretPercent"
         end
     end
     for i = count + 1, #slots do slots[i] = nil end
@@ -78,7 +83,7 @@ local function BuildLiveText(view, secret)
     for i = 1, #BOSS_UNITS do
         local boss = view.live[i]
         if boss then
-            local label = secret and boss.escapedLabel or boss.label
+            local label = boss.hidden and "%s" or secret and boss.escapedLabel or boss.label
             if boss.secret then
                 label = label .. " %.1f%%"
             elseif boss.percent then
@@ -103,12 +108,12 @@ local function PaintCurrent(view)
         return
     end
     view.current.cachedText = nil
-    local live = view.live
+    local live, fields = view.live, view.secretFields
     if count == 1 then
-        view.current:SetFormattedText(view.liveText, live[slots[1]].secretPercent)
+        view.current:SetFormattedText(view.liveText, live[slots[1]][fields[1]])
         return
     end
-    for i = 1, count do secretArgs[i] = live[slots[i]].secretPercent end
+    for i = 1, count do secretArgs[i] = live[slots[i]][fields[i]] end
     view.current:SetFormattedText(view.liveText, unpack(secretArgs, 1, count))
     for i = 1, count do secretArgs[i] = nil end
 end
@@ -127,7 +132,7 @@ local function Create(owner)
     panel:SetPoint("TOPLEFT", owner.content, "TOPLEFT", 0, 0)
     panel:SetPoint("TOPRIGHT", owner.content, "TOPRIGHT", 0, 0)
     panel:SetHeight(230)
-    local view = { frame = panel, height = 230, live = {}, liveDirty = {}, secretSlots = {} }
+    local view = { frame = panel, height = 230, live = {}, liveDirty = {}, secretSlots = {}, secretFields = {} }
     view.name = Line(panel, 16, 5)
     view.elapsed = Line(panel, 23, 34)
     view.phase = Line(panel, 13, 72)
@@ -436,14 +441,17 @@ local function ReadBoss(view, index, unit, keepMissing)
         view.liveText, view.secretSlotsDirty = nil, true
         return true
     end
-    local name = Text(UnitName(unit))
+    local unitName = UnitName(unit)
+    local name = Text(unitName)
+    local hidden = not name and IsSecret(unitName)
     local percent, secret, secretPercent = ReadPercent(unit)
-    if before and not secret and not before.secret and before.name == name and before.percent == percent then
+    if before and not secret and not before.secret and not hidden and not before.hidden
+        and before.name == name and before.percent == percent then
         return false
     end
     -- name and percent are readable (or nil); a secret reading's own value
     -- stays out of the comparison.
-    if not name and not percent and not secret then
+    if not name and not percent and not secret and not hidden then
         if not before then return false end
         view.live[index] = nil
         view.liveText, view.secretSlotsDirty = nil, true
@@ -459,12 +467,13 @@ local function ReadBoss(view, index, unit, keepMissing)
         boss.label, boss.escapedLabel = label, label:gsub("%%", "%%%%")
         view.liveText = nil
     end
-    if boss.secret ~= secret then
+    if boss.secret ~= secret or boss.hidden ~= hidden then
         view.liveText, view.secretSlotsDirty = nil, true
     elseif boss.percent ~= percent then
         view.liveText = nil
     end
     boss.name, boss.percent, boss.secret, boss.secretPercent = name, percent, secret, secretPercent
+    boss.unitName, boss.hidden = unitName, hidden
     return true
 end
 

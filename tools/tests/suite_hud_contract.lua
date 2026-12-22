@@ -335,9 +335,10 @@ S.GlobalFontPath = function() return SUITE_FONT end
 -- The modules capture the readers when they load; this value stands in for a
 -- secret one.
 local secret = {}
-S.Public = function(value) return value ~= secret end
+secret.name = {}
+S.Public = function(value) return value ~= secret and value ~= secret.name end
 -- Platform.lua's IsSecret: the client's issecretvalue.
-suite.IsSecret = function(value) return value == secret end
+suite.IsSecret = function(value) return value == secret or value == secret.name end
 -- Readable-number helpers as defined by MSUF_Suite_Modules/Runtime.lua.
 S.Number = function(value) return S.Public(value) and type(value) == "number" and value == value end
 S.Finite = function(value) return S.Number(value) and value > -math.huge and value < math.huge end
@@ -2409,6 +2410,31 @@ do
         tracker.context.events.UNIT_HEALTH(tracker, "UNIT_HEALTH", "boss1")
         table.remove(scheduled)()
         assert(current.format == "ACTIVE BOSSES  First Guardian %.1f%%", "the restored boss name was not drawn")
+    end
+    -- The client hides a boss name in a pull; the row hands it to the C sink too.
+    do
+        local exists, name, health = UnitExists, UnitName, UnitHealthPercent
+        local names, percents = { boss1 = secret.name }, { boss1 = secret }
+        UnitExists = function(unit) return names[unit] ~= nil end
+        UnitName = function(unit) return names[unit] end
+        UnitHealthPercent = function(unit) return percents[unit] end
+        local function Shows(format, ...)
+            tracker.context.events.INSTANCE_ENCOUNTER_ENGAGE_UNIT(tracker, "INSTANCE_ENCOUNTER_ENGAGE_UNIT")
+            assert(current.format == "ACTIVE BOSSES  " .. format and current.formatArgs.n == select("#", ...),
+                "a hidden boss name is missing from the row: " .. tostring(current.format or current.text))
+            for i = 1, current.formatArgs.n do
+                assert(current.formatArgs[i] == select(i, ...), "boss names and health went to the wrong places")
+            end
+        end
+        Shows("%s %.1f%%", secret.name, secret)
+        Shows("%s %.1f%%", secret.name, secret)
+        names.boss2, percents.boss2 = "100% Guard", 40
+        names.boss3, percents.boss3 = secret.name, 25
+        Shows("%s %.1f%% - 100%% Guard 40.0%% - %s 25.0%%", secret.name, secret, secret.name)
+        names.boss1 = nil
+        Shows("100%% Guard 40.0%% - %s 25.0%%", secret.name)
+        UnitExists, UnitName, UnitHealthPercent = exists, name, health
+        Shows("First Guardian %.1f%%", secret)
     end
     UnitHealthPercent = function(_, _, curve) return HealthPercent(35, curve) end
     tracker.context.events.UNIT_HEALTH(tracker, "UNIT_HEALTH", "boss1")
