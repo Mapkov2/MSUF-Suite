@@ -225,6 +225,50 @@ do
         end
     end
 end
+-- An emptied name or replacement buff counts for the specialization, over a
+-- shared one; Reset and the shared scope clear.
+do
+    config.spellsData = ""
+    config.ess_cooldownDuration = true
+    pop = Open("b1", "ess", CDM.FAMILY.COOLDOWN, true)
+    local name, buff = pop.rows.barText, pop.rows.replaceAura
+    local function Enter(row, value)
+        row.edit:SetText(value)
+        Fire(row.edit, "OnTextChanged", true)
+        Fire(row.edit, "OnEnterPressed")
+    end
+    Enter(name, "Shared")
+    Enter(buff, "Arcane Intellect")
+    local text = buff.edit:GetText()
+    Fire(pop.spec, "OnClick")
+    assert(Page.spellSpecScope and name.edit:GetText() == "Shared" and buff.edit:GetText() == text and text ~= "", "the shared choices show first")
+    Enter(name, "")
+    Enter(buff, "")
+    local shared = Page.SpellOverrides().e.b1
+    assert(Effective("b1").barText == "" and Effective("b1").replaceAura == 0, "emptied for this specialization")
+    assert(shared.barText == "Shared" and shared.replaceAura == 1459, "the shared choices stay")
+    local spellName, asked = C_Spell.GetSpellName, 0
+    C_Spell.GetSpellName = function(id)
+        if id == 0 then asked = asked + 1 end
+        return spellName(id)
+    end
+    Page.PaintPopover()
+    assert(name.edit:GetText() == "" and buff.edit:GetText() == "" and buff.reset:IsShown(), "both boxes stay empty")
+    assert(Page.CustomLine("b1"):find("Replacement buff", 1, true) and asked == 0, "no spell is looked up for an emptied box")
+    C_Spell.GetSpellName = spellName
+    buff.edit:SetText("x")
+    Fire(buff.edit, "OnEscapePressed")
+    assert(buff.edit:GetText() == "", "Escape returns to the empty box")
+    Fire(name.reset, "OnClick")
+    Fire(buff.reset, "OnClick")
+    assert(Effective("b1").barText == "Shared" and Effective("b1").replaceAura == 1459 and buff.edit:GetText() == text,
+        "Reset inherits the shared choices")
+    Fire(pop.all, "OnClick")
+    Enter(name, "")
+    Enter(buff, "")
+    assert(Page.SpellOverrides().e.b1 == nil, "the shared scope clears")
+    config.ess_cooldownDuration = false
+end
 config.spellsData = ""
 pop:Hide()
 print("suite_cdm_perspell_options_contract: ok")

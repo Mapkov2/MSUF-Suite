@@ -515,7 +515,7 @@ local function PaintRow(row, fields)
     elseif kind == "text" then
         Page.PaintPopoverInput(row.edit, value or "")
     elseif kind == "icon" or kind == "spell" then
-        if field.anySpell and value == 0 then value = nil end
+        if value == 0 then value = nil end
         if field.section.add then value = CDM.TalentParts(value) or value end
         local name = value and kind == "spell" and C_Spell.GetSpellName(value)
         Page.PaintPopoverInput(row.edit, value and (Public(name) and name or tostring(value)) or "")

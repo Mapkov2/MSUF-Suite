@@ -382,7 +382,7 @@ function Page.SampleLabel(field, value, label, fields)
                 return item.translate == false and item.text or Tr(item.text)
             end
         end
-    elseif field.kind == "spell" and value then
+    elseif field.kind == "spell" and value and value ~= 0 then
         local name = C_Spell.GetSpellName(CDM.TalentParts(value) or value)
         if Page.Public(name) and name then return label .. " (" .. name .. ")" end
     end

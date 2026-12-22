@@ -17,7 +17,7 @@ end
 
 local function StoredText(edit)
     local value = Page.SpellField(Page.popover.key, edit.row.field.key)
-    if value == nil or (value == 0 and edit.row.field.anySpell) then return "" end
+    if value == nil or (value == 0 and edit.inputKind ~= "number") then return "" end
     if edit.inputKind == "spell" then value = CDM.TalentParts(value) or value end
     local name = edit.inputKind == "spell" and C_Spell.GetSpellName(value)
     return Page.Public(name) and name or tostring(value)
@@ -42,7 +42,10 @@ local function InputValue(edit, text)
         return true, value
     end
     if text == "" then
-        if field.anySpell and Page.StoresOff(Page.popover.key, field.key) then return true, 0 end
+        -- Cleared, or stored as an explicit "none" where the catalog has one
+        -- and a clear would fall back to an on value (Page.StoresOff).
+        local none = kind == "text" and "" or 0
+        if CDM.SPELL_FIELDS[field.key](none) and Page.StoresOff(Page.popover.key, field.key) then return true, none end
         return true, nil
     end
     -- A bar name: plain text, no escape sequences.
