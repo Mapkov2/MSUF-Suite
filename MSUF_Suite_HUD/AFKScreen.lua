@@ -299,14 +299,14 @@ local function RefreshModel(self)
     CheckModel(self, actor)
 end
 
+-- All layouts follow the character sheet. Retail 12.1.0 and 12.1.5 lack the query.
+function P.AFKUsesAmmo()
+    local ammo = UnitUsesAmmo and UnitUsesAmmo("player")
+    return Public(ammo) and ammo == true
+end
+
 local function RefreshEquipment(self)
-    -- The character sheet shows the ammunition slot while the player's ranged
-    -- weapon uses ammunition (PaperDollFrame_OnShow: UnitUsesAmmo, which
-    -- Retail 12.1.0 and 12.1.5 lack).
-    if self.ammoSlot then
-        local ammo = UnitUsesAmmo and UnitUsesAmmo("player")
-        self.ammoSlot:SetShown(Public(ammo) and ammo == true)
-    end
+    if self.ammoSlot then self.ammoSlot:SetShown(P.AFKUsesAmmo()) end
     for index = 1, self.slotCount do
         local slot = SLOTS[index]
         -- A texture ID (or nil for an empty slot) goes straight to the sink.

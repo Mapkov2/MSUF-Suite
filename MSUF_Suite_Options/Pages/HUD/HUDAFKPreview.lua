@@ -36,7 +36,7 @@ end
 -- (UnitUsesAmmo, which only Forever has).
 local function PaintSlot(ui, afk, index, spacing)
     if index == Suite.AFK_AMMO_ROW then
-        local ammo = UnitUsesAmmo("player")
+        local ammo = UnitUsesAmmo and UnitUsesAmmo("player")
         if Suite.IsSecret(ammo) or ammo ~= true then return end
     end
     local slot = Suite.AFKSlots[index]

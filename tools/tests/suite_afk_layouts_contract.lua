@@ -40,6 +40,8 @@ end
 Load("AFKView")
 Load("AFKLayouts")
 Load("AFKVariants")
+S.Install = function(id) assert(id == "afkScreen") end
+Load("AFKScreen")
 local A = NS.AFKView
 local Page = P.HUDMenu
 local originalSwitch = P.W.SwitchAt
@@ -276,6 +278,34 @@ assert(not P.AFKEditor.Test() and menu.frame:IsShown())
 
 C_Timer.NewTimer, C_Timer.NewTicker = NewTimer, NewTimer
 local view = A.Create(F.Widget("Frame"))
+-- Only a public true from the ammunition query adds a slot to the equipment rails.
+do
+    local ranged, ammo = C_PaperDollInfo.IsRangedSlotShown, UnitUsesAmmo
+    C_PaperDollInfo.IsRangedSlotShown = function() return true end
+    local calls = 0
+    local function Slots(sample, expected)
+        inventory, calls = 0, 0
+        A.Paint(view, { layout = 5, armoryFields = 17 }, "Example", sample)
+        assert(inventory == expected and view.count == expected, "wrong AFK equipment count: " .. inventory)
+        assert(not view.icons[expected + 1] or not view.icons[expected + 1]:IsShown(), "AFK kept a stale ammunition icon")
+        A.Hide(view)
+    end
+    for _, sample in ipairs({ false, true }) do
+        UnitUsesAmmo = function(unit)
+            assert(unit == "player")
+            calls = calls + 1
+            return true
+        end
+        Slots(sample, NS.Client.isForever and 20 or 18)
+        assert(calls == (NS.Client.isForever and 1 or 0), "unexpected ammunition query count")
+        F.actionPreview.secret = true
+        Slots(sample, NS.Client.isForever and 19 or 18)
+        F.actionPreview.secret = nil
+        UnitUsesAmmo = nil
+        Slots(sample, NS.Client.isForever and 19 or 18)
+    end
+    C_PaperDollInfo.IsRangedSlotShown, UnitUsesAmmo = ranged, ammo
+end
 local classic = { layout = 1, classicFields = 4095, classicMessage = "Test" }
 A.Paint(view, classic, nil, false)
 assert(view.clock and view.timer and not view.loaded and view.count == 0)

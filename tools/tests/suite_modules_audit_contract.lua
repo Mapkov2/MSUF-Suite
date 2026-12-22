@@ -413,7 +413,7 @@ end
 
 ------------------------------------------------------------------ 11. AFK preview slots
 do
-    local rangedShown, usesAmmo = false, false
+    local rangedShown, usesAmmo, hiddenAmmo = false, false, false
     C_PaperDollInfo = { IsRangedSlotShown = function() return rangedShown end }
     UnitUsesAmmo = function() return usesAmmo end
     UnitName = function() return "Tester" end
@@ -437,7 +437,7 @@ do
     local function Shown(client)
         local config, ns = Support.CatalogDefaults(root, "afkScreen", "HUD", client)
         ns.PrepareIconTexture = function(icon) return icon end
-        ns.IsSecret = function() return false end
+        ns.IsSecret = function(value) return hiddenAmmo and rawequal(value, true) end
         ns.RGB, ns.PublicText = Rgb, ns.Text
         ns.Number = function(value) return type(value) == "number" end
         local V = { Render = {}, Label = function() return Widget() end, Fill = function() return Widget() end,
@@ -467,6 +467,15 @@ do
     count, textures = Shown(FOREVER)
     Check(count == 20 and textures[20] == 1000, "the Forever AFK preview lacks the ammunition slot of an ammunition user")
     Check(Shown(RETAIL) == 18, "the ranged slot leaked into the Retail AFK preview")
+    hiddenAmmo = true
+    Check(Shown(FOREVER) == 19, "restricted ammunition state showed an extra slot")
+    hiddenAmmo = false
+    local query = UnitUsesAmmo
+    UnitUsesAmmo = nil
+    count, textures = Shown(FOREVER)
+    Check(count == 19 and textures[19] == 1018 and not textures[20], "missing ammunition query hid the ranged weapon or showed ammo")
+    Check(Shown(RETAIL) == 18, "the Retail preview depended on the ammunition query")
+    UnitUsesAmmo = query
 end
 
 ------------------------------------------------------------------ 12. windows opened by rows

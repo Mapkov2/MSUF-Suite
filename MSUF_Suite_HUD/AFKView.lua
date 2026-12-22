@@ -168,12 +168,7 @@ local function Equipment(v)
     local count = NS.AFKSlotCount()
     local used = 0
     for i = 1, count do
-        local take = true
-        if i == NS.AFK_AMMO_ROW then
-            local ammo = UnitUsesAmmo("player")
-            take = S.Public(ammo) and ammo == true
-        end
-        if take then
+        if i ~= NS.AFK_AMMO_ROW or P.AFKUsesAmmo() then
             local texture = GetInventoryItemTexture("player", NS.AFKSlots[i])
             if S.Public(texture) and texture then
                 used = used + 1
