@@ -393,7 +393,7 @@ local function Stands(category, pick)
     local other = presets.OTHER_RANK[pick]
     return other and (ItemCount(other) or 0) > 0 and other or pick, true
 end
--- Icon, tooltip and quality mark follow that item (categoryItem).
+-- Icon, tooltip, quality mark and keybind follow that item (categoryItem).
 local function ShowItem(entry, icon, item)
     if entry.categoryItem == item then return end
     entry.categoryItem = item
@@ -401,6 +401,7 @@ local function ShowItem(entry, icon, item)
     entry.categoryTexture = not issecret(texture) and texture or nil
     C.Icons.Texture(entry)
     if view.itemQuality and not view.numbers then C.DisplayRules.Quality(icon, item) end
+    if entry.src == "i" and view.keybind and not view.numbers then C.Keybinds.Request() end
 end
 -- Visibility also needs totals when count text is off.
 local function CategoryCount(icon, category, entry)

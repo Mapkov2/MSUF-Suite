@@ -1168,12 +1168,22 @@ do
     local quiet,queries=writes,countQueries
     T.Refresh(family,"item");T.Refresh(native,"item")
     assert(writes==quiet and countQueries==queries,"an unchanged family repainted or recounted")
-    -- The stronger rank is used up: the rank that is left takes over.
+    -- The stronger rank is used up: the rank that is left takes over, and a
+    -- keyed item family requests a keybind refresh only when the shown rank changes.
+    local keyRequests, prevKB, prevKeybind = 0, C.Keybinds, uti.keybind
+    C.Keybinds = { Request = function() keyRequests = keyRequests + 1 end }
+    uti.keybind = true
+    bag[9421] = 1
+    T.BagsChanged()
+    T.Refresh(family, "item")
+    assert(keyRequests == 0, "a count change within the same rank must not request a keybind refresh")
     bag[9421]=nil
     T.BagsChanged()
     T.Refresh(family,"item")
     assert(family.categoryItem==5511 and icon.tex.last.SetTexture==105511 and icon.count.last.SetText==1
         and family.cooling==true,"the remaining rank takes over")
+    assert(keyRequests == 1, "changing the shown item family rank must request a keybind refresh")
+    uti.keybind, C.Keybinds = prevKeybind, prevKB
     -- The last one goes: hidden, the family's own icon again.
     bag[5511]=nil
     T.BagsChanged()
