@@ -92,7 +92,7 @@ local function TextSize(preview)
     local stored = Card(preview).Setting("unitHealthTextSize")
     if tonumber(stored) and stored > 0 then return stored end
     local text = preview.vitals and preview.vitals.healthText
-    local _, size = text and text:GetFont()
+    local size = text and select(2, text:GetFont())
     return math.floor((size or 12) + 0.5)
 end
 

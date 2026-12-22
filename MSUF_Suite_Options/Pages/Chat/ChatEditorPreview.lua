@@ -277,8 +277,7 @@ local function FontSpec(handle, key, resize)
     local region = Preview.FontRegion(handle)
     return { mode = "uniform", live = "scale", grow = { P.PreviewResize.Fraction(resize.grow) },
         read = function()
-            local _, size = region.GetFont and region:GetFont()
-            return Stored(key, size)
+            return Stored(key, region.GetFont and select(2, region:GetFont()))
         end,
         clamp = function(a) local value, limit = Clamp(key, a) return value, nil, limit end,
         text = function(a) return Tr("Font %d"):format(a or 0) end,

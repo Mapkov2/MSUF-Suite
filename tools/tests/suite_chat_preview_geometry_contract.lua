@@ -181,6 +181,33 @@ Check(input.grow[2] == (P.Get("chat", "inputTop") and 0 or 1), "the input grip i
 assert(P.SetMany("chat", { inputTop = not P.Get("chat", "inputTop") }))
 local line
 for _, handle in ipairs(chat.messageHandles) do if handle.hitVisible then line = handle break end end
+-- An automatic font size (0) starts the corner drag from the drawn size, for a message line and a tab alike.
+do
+    local grips, saved, cursor, tab = chat.grips, {}, env.GetCursorPosition, nil
+    env.GetCursorPosition = function() return 100, 100 end
+    for _, handle in ipairs(chat.handles) do
+        if handle.spec.prefix == "tab" and handle.region ~= chat.parts.tabGroup then tab = tab or handle end
+    end
+    for key, handle in pairs({ fontSize = assert(chat.messageHandles[1], "no message line"), tabFontSize = assert(tab, "no single tab") }) do
+        saved[key] = P.Get("chat", key)
+        for _, size in ipairs({ 0, 14 }) do
+            assert(P.SetMany("chat", { [key] = size }))
+            chat.runtimeRefresh()
+            local region = P.ChatEditorPreview.FontRegion(handle)
+            local path, _, flags = region:GetFont()
+            region:SetFont(path, 16, flags)
+            assert(grips:Attach(handle), key .. " has no grips")
+            grips:Begin(grips.grips[1], "LeftButton")
+            local start = grips.active and grips.active.a0
+            grips:Cancel()
+            Check(start == (size == 0 and 16 or size), key .. " " .. size .. " starts its drag from " .. tostring(start))
+        end
+    end
+    env.GetCursorPosition = cursor
+    assert(P.SetMany("chat", saved))
+    chat.runtimeRefresh()
+    grips:Attach(Selected())
+end
 if line then
     local font = SpecOf(line)
     Check(font and font.mode == "uniform", "a message line has no font grip")

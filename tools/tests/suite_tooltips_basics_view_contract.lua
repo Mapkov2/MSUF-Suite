@@ -407,10 +407,14 @@ do
     card.Set("unitHealthTextFormat", "value")
     Refresh()
     local text = assert(Grips.Spec(preview, preview.handles.healthText), "the health text has no font size grip")
-    assert((text.read() or 0) >= 6, "the health text grip does not start from the drawn size")
+    -- Automatic (0): the drag starts from the drawn size; an own size starts from itself.
+    local label, stored = preview.vitals.healthText, card.Setting("unitHealthTextSize")
+    local path, _, flags = label:GetFont()
+    label:SetFont(path, 16, flags)
+    assert(stored == 0 and text.read() == 16, "the health text grip does not start from the drawn size: " .. tostring(text.read()))
     assert(text.clamp(2) == 6, "the health text grip goes below a readable size")
     text.write(14)
-    assert(card.Setting("unitHealthTextSize") == 14, "the health text grip did not write the font size")
+    assert(card.Setting("unitHealthTextSize") == 14 and text.read() == 14, "the health text grip did not write the font size")
     Kind("item")
 end
 
