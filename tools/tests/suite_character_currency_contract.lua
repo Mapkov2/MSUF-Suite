@@ -197,6 +197,34 @@ local function Client(forever)
     currency.Paint(module, false)
     assert(Value("Crests") == "14" and blockedWrites == 0 and filter == defaultFilter,
         "refresh or restriction changes lost known balances or changed Blizzard's protected filter")
+
+    -- Reports > All currencies on a custom tab reads the open native list beside a single currency row.
+    ns.Client, ns.IsSecret = ns.Host.Client, function(value) return not Public(value) end
+    setfenv(assert(loadfile(root .. "/MSUF_Suite/Core/CharacterTabs.lua")), env)("MSUF_Suite", ns)
+    ns.Host.CharacterTabs, ns.Stats, ns.Reputation = ns.CharacterTabs, {}, { OptionsKey = function() end }
+    setfenv(assert(loadfile(root .. "/MSUF_Suite_CharacterPanel/Pages.lua")), env)("MSUF_Suite_CharacterPanel", ns)
+    local plan = ns.Pages.CustomPlan({ cards = { { title = "Wallet", rows = {
+        { source = "currencyReport", label = "" }, { source = "currency:1", label = "Single" } } } } })
+    local groups, viewer = {}, { config = {} }
+    local function Report()
+        ns.Pages.InvalidateCustom(plan, "CURRENCY_DISPLAY_UPDATE", nil, 1)
+        local out = {}
+        for _, row in ipairs(ns.Pages.Custom(groups, plan, viewer, false)[1].rows) do
+            out[#out + 1] = row.label .. "=" .. tostring(row.value)
+        end
+        return table.concat(out, "|")
+    end
+    open[outer], open[inner], before = true, true, #calls
+    local rest = "|Überreste=1|Coins=0|Secret amount=—|Single="
+    local text = Report()
+    assert(text == "All currencies=|Expansion=|Season=|Crests=8" .. rest .. "8", "All currencies on a custom tab: " .. text)
+    current.quantity = 12
+    text = Report()
+    assert(text == "All currencies=|Expansion=|Season=|Crests=12" .. rest .. "12", "a gained currency: " .. text)
+    assert(#calls == before, "the custom report opened or closed a category of Blizzard's list")
+    api.GetCurrencyListSize = function() return 0 end
+    text = Report()
+    assert(text == "All currencies=|No data available=|Single=12", "an empty currency list: " .. text)
 end
 
 Client(false)

@@ -580,6 +580,8 @@ local function ReadCustomData(plan, state, combat, config)
                             -- First open in combat uses the same visible rows as an ordinary report.
                             Pages.Read(domain, value, config)
                         end
+                    elseif domain == "currency" then
+                        Finish(NS.Currency.Report(Buffer(value), Group, Row), value)
                     else
                         Pages.Read(domain, value, config, nil, state)
                         if domain == "statistics" then entry.statisticsVersion = (entry.statisticsVersion or 0) + 1 end
@@ -602,8 +604,7 @@ local function AppendCustomData(group, row, state)
     local label = row.label or row.defaultLabel
     if not data.source.report then
         local value = state and data.value or data.preview
-        CopyCustomValue(group, value, row.label or value.label or row.defaultLabel, row)
-        return
+        return CopyCustomValue(group, value, row.label or value.label or row.defaultLabel, row)
     end
     local report = data.value
     Row(group, label, state and (#report > 0 and "" or NO_DATA) or REPORT, row)
@@ -783,8 +784,7 @@ function Pages.Read(tab, groups, config, catalog, observer)
         loading = pending
     end
     local buffer = Buffer(groups)
-    local reader = readers[tab]
-    if reader then reader(buffer, config, catalog) end
+    if readers[tab] then readers[tab](buffer, config, catalog) end
     if buffer.count == 0 then Group(buffer, loading and RETRIEVING_DATA or Text("No data available")) end
     return Finish(buffer, groups)
 end

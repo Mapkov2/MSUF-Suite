@@ -66,6 +66,23 @@ local function Read(state)
     if finished and read then return snapshot end
 end
 
+-- The "All currencies" report of a custom tab: Blizzard's list as it stands, without opening a collapsed category.
+function Currency.Report(buffer, Group, Row)
+    local group
+    for index = 1, Number(API.GetCurrencyListSize()) or 0 do
+        local info = Data(API.GetCurrencyListInfo(index))
+        local name = info and String(info.name)
+        if name and Yes(info.isHeader) then
+            group = Group(buffer, name)
+        elseif name then
+            group = group or Group(buffer, Text("Currencies"))
+            Row(group, name, Number(info.quantity))
+        end
+    end
+    if buffer.count == 0 then Group(buffer, Text("No data available")) end
+    return buffer
+end
+
 local function RequestAccount(state)
     local request, module = {}, state.module
     state.requested, state.waiting = request, true
