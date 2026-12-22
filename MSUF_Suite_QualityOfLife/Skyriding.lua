@@ -496,7 +496,7 @@ end
 
 local function SyncSpellEvents(self, visible, preview)
     local c, context = self.config, self.context
-    local watchCharges = visible and not preview and (c.showVigor or c.showSecondWind)
+    local watchCharges = visible and not preview and (c.showVigor or c.showSecondWind or c.chargeSound == true)
     local watchCooldown = visible and not preview and c.showWhirlingSurge
     if watchCharges ~= self.watchCharges then
         self.watchCharges = watchCharges
@@ -555,7 +555,11 @@ Update = function(self)
     local now = GetTime()
     local ticking = c.showSpeed and flying == true
     if c.showSecondWind then ticking = DrawRow(self, self.wind, preview, 4, now) or ticking end
-    if c.showVigor then ticking = DrawRow(self, self.vigor, preview, 8, now) or ticking end
+    if c.showVigor then
+        ticking = DrawRow(self, self.vigor, preview, 8, now) or ticking
+    elseif c.chargeSound and self.vigor.dirty and not preview then
+        ReadCharges(self.vigor)
+    end
     local state = preview and TEXT.preview or (flying and TEXT.flying or TEXT.ready)
     if c.showSpeed then state = DrawSpeed(self, flying, speed, preview) or state end
     SetText(self.state, state)

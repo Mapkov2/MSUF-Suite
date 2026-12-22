@@ -347,6 +347,29 @@ assert(sounds == 1, "Vigor refill sound duplicated or missed the native charge e
 charges[372610] = { currentCharges = 3, maxCharges = 6 }
 events.SPELL_UPDATE_CHARGES()
 assert(sounds == 1, "spending Vigor triggered a refill sound")
+-- Refill sound still listens and seeds its Vigor baseline while the Vigor row is hidden.
+module.config.showVigor, module.config.showSecondWind = false, false
+module:Refresh()
+assert(events.SPELL_UPDATE_CHARGES ~= nil, "the refill sound lost its charge event with both charge rows hidden")
+charges[372610] = { currentCharges = 4, maxCharges = 6 }
+events.SPELL_UPDATE_CHARGES()
+assert(sounds == 2, "Vigor refill sound did not fire with both charge rows hidden")
+module.config.showSecondWind = true
+module:Refresh()
+charges[372610] = { currentCharges = 2, maxCharges = 6 }
+events.SPELL_UPDATE_CHARGES()
+capable = false
+events.PLAYER_CAN_GLIDE_CHANGED()
+charges[372610] = { currentCharges = 6, maxCharges = 6 }
+capable = true
+events.PLAYER_CAN_GLIDE_CHANGED()
+charges[372610] = { currentCharges = 5, maxCharges = 6 }
+events.SPELL_UPDATE_CHARGES()
+assert(sounds == 2, "stale hidden Vigor baseline triggered a refill sound on spending after remount")
+module.config.chargeSound, module.config.showSecondWind = false, false
+module:Refresh()
+assert(events.SPELL_UPDATE_CHARGES == nil, "charge listener stayed active without any row or sound consumer")
+module.config.showVigor, module.config.showSecondWind = true, true
 module:Disable()
 assert(not module.host:IsShown() and not module.host.OnUpdate,
     "Disabling the module left its frame or tick active")
