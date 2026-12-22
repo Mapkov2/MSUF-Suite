@@ -214,6 +214,8 @@ function Start(transition)
         Suite.startingModules = true
         Step(Suite.Suite, "Start")
         Suite.startingModules = nil
+        -- The start filled the missing defaults of the login profile.
+        Step(Suite.ProfileVariants, "Start", true)
         local ran, ok, reason = Suite.Dispatch(Suite.Finish, Suite.ProfileIO.StartNameplateProfile, transition)
         if ran and not ok and reason then Suite.Print(Suite.Text(reason)) end
     end

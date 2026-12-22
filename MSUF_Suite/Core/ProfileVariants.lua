@@ -371,20 +371,21 @@ function P.LayOverlay()
     V.ResolveCurrent()
 end
 
-function P.OnActivated(name)
+-- settled: the profile came in and is complete; the sync members get only the edits made from here on.
+function P.OnActivated(name, settled)
     if Suite.suppressProfileSync or not P.Register() then return end
     if name ~= Suite.HostBridge.ActiveFrameProfileName() then return end
-    if HasVariants(FrameProfile(name)) or V.IsMaterialized(Suite.HostBridge.CurrentFrameProfile()) then
+    if not settled and (HasVariants(FrameProfile(name)) or V.IsMaterialized(Suite.HostBridge.CurrentFrameProfile())) then
         -- Migrations and repairs belong to the stored settings: lift the
         -- overlay, normalize the base, then let the core lay it again.
         V.Restore()
         Suite.Suite.Normalize(Suite.Database.GetProfile(name))
         runtime.Apply("SUITE_PROFILE_VARIANT_ACTIVATE", false)
     end
-    S.RebaseExternal("suiteModules")
+    S.RebaseExternal("suiteModules", settled)
 end
 
-function P.Start()
+function P.Start(settled)
     if not P.Register() then return end
-    P.OnActivated(Suite.Database.GetActiveProfileName())
+    P.OnActivated(Suite.Database.GetActiveProfileName(), settled)
 end

@@ -155,6 +155,11 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", owner)
+    local rebased = 0
+    owner.ProfileVariants.Start = function(complete)
+        assert(starts == (complete and 1 or 0), "the login profile was reported complete at the wrong time")
+        if complete then rebased = rebased + 1 end
+    end
     SlashCmdList = {}
     assert(loadfile(root .. "/MSUF_Suite/Core/InstallerProfiles.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/InstallerModules.lua"))("MSUF_Suite", owner)
@@ -229,6 +234,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         assert(opened == 1 and starts == 1, "combat retry failed or restarted the Suite modules")
     end
     assert(#afterWorldEntry == 0, "startup queued repeated automatic setup attempts")
+    assert(rebased == starts, "defaults filled at module startup count as edits for the linked profiles")
     assert(tooltipRepairs == starts, "tooltip repair did not run exactly once after module startup")
     assert(minimapRepairs == starts, "minimap repair did not run exactly once after module startup")
     assert(cdmRepairs == starts, "Pre-Midnight repair did not run exactly once after module startup")

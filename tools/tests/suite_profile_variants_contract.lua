@@ -143,6 +143,24 @@ target.dataTexts.bar123Enabled=true;target.dataTexts.bar123Name="Added"
 assert(provider.Restore(target,projected))
 assert(target.dataTexts.bar123Name==nil and target.dataTexts.bar99Name=="Custom",
     "restoring a base removes documented dynamic settings created during recording")
+-- A profile that comes in gets missing defaults and migrations. The sync takes them over once the profile is complete;
+-- the same profile again (a rename) keeps its open edits for the linked profiles.
+local order={}
+core.ProfileSync.RebaseExternal=function(rootName,settled) order[#order+1]=rootName..(settled and " settled" or "") end
+Suite.OnProfileChanged=function() order[#order+1]="complete" end
+C_CVar={GetCVar=function() end}
+MSUF_GlobalDB.profiles.Visit={general={}}
+assert(Suite.Database.Create("Visit"))
+MSUF_DB,MSUF_ActiveProfile=MSUF_GlobalDB.profiles.Visit,"Visit"
+assert(Suite.Database.Activate("Visit"))
+assert(table.concat(order,",")=="suiteModules,complete,suiteModules settled",
+    "defaults of a profile that came in count as edits: "..table.concat(order,","))
+order={}
+assert(Suite.Database.Activate("Visit"))
+assert(table.concat(order,",")=="suiteModules,complete","open edits left the sync: "..table.concat(order,","))
+order={}
+Suite.ProfileVariants.Start(true)
+assert(order[1]=="suiteModules settled","defaults of the login profile count as edits")
 -- On an older core the optional adapter stays inactive and existing APIs work.
 MSUF_NS={}
 local old={SuiteCatalog=Suite.SuiteCatalog,Suite=Suite.Suite,Database=Suite.Database,CopyValue=Suite.CopyValue}

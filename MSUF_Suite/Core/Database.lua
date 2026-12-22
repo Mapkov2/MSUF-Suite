@@ -422,6 +422,8 @@ function Database.Activate(name, forceNative)
     end
     if attempt.profileIO then Suite.Dispatch(attempt.profileIO.RememberNameplateCVars) end
     Suite.Dispatch(Suite.OnProfileChanged, name)
+    -- A rename keeps the profile table: its open edits still belong to the sync members.
+    if previous ~= profile then Suite.Dispatch(Suite.ProfileVariants.OnActivated, name, true) end
     Database.CompactInactive(attempt.previousName)
     return true
 end
