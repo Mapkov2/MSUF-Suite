@@ -465,8 +465,13 @@ assert(not bar.shown and fill.shown, "a restricted cast time did not hide only t
 unitCast.duration = Duration(10, 13)
 OnCast("UNIT_SPELLCAST_START")
 assert(not bar.shown and fill.shown, "PTR rebuilt a hidden time projection for a readable cast")
-NS.Client.requiresQuantityTag = nil
 bar.SetMinMaxValues, bar.SetValue = originalSetMinMaxValues, originalSetValue
+NS.Client.SecretCaps = { Scalar = 2 }
+counterspell.endTime = Secret(120)
+OnCast("UNIT_SPELLCAST_START")
+assert(bar.shown and bar.low == 10 and Reveal(bar.value) == 120, "71601 lost the native Scalar marker")
+counterspell.endTime = 104
+NS.Client.requiresQuantityTag, NS.Client.SecretCaps = nil, nil
 OnCast("UNIT_SPELLCAST_START")
 assert(bar.shown and bar.low == 10, "an older client failed to restore the marker")
 unitCast.notInterruptible = Secret(true)

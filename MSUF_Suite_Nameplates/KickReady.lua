@@ -31,10 +31,14 @@ local BOX_SIDE = { RIGHT = "LEFT", LEFT = "RIGHT", TOP = "BOTTOM", BOTTOM = "TOP
 local showingCount, showingCasts = 0, {}
 -- registered: the engine knows this module; shown: MSUF's nameplate switch.
 local registered, shown = false, false
+local function CanProject()
+    -- Duration timestamps carry Scalar starting with the capability build.
+    return not NS.Client.requiresQuantityTag or NS.Client.SecretCaps ~= nil
+end
 local projectionColor
 
 local function PrepareProjection(look)
-    projectionColor = not NS.Client.requiresQuantityTag and look and (look.marker or look.segment) and {
+    projectionColor = CanProject() and look and (look.marker or look.segment) and {
         r = look.readyR, g = look.readyG, b = look.readyB, a = look.readyA, shade = .25 * look.readyA,
     } or nil
 end
@@ -284,7 +288,7 @@ end
 
 local function PaintProjections(cast, state, engine, look, showing, notInterruptible, rawSecret)
     local duration = state.duration
-    local count = not NS.Client.requiresQuantityTag and showing and (look.marker or look.segment)
+    local count = CanProject() and showing and (look.marker or look.segment)
         and duration and engine.SlotCount() or 0
     local list = state.projections
     if count > 0 then
