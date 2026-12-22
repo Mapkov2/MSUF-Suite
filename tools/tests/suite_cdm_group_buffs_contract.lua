@@ -169,6 +169,40 @@ do (function()
     Fire("PLAYER_TARGET_CHANGED")
     RunTimers()
     assert(Current().unit == "party1", "retargeting discarded the group recipient")
+    -- Retargeting or refocusing between two buffed non-party allies keeps the token
+    -- and must refresh the native container once without firing on ordinary UNIT_AURA.
+    do
+        recipients.party1, recipients.target, present.target = nil, true, true
+        Fire("UNIT_AURA", "party1")
+        Fire("UNIT_AURA", "target")
+        RunTimers()
+        local rec = Current()
+        assert(rec.unit == "target", "target should become the recipient when no party member has the buff")
+        local beforeUpdates = R[rec.frame].updates or 0
+        Fire("PLAYER_TARGET_CHANGED")
+        RunTimers()
+        assert((R[rec.frame].updates or 0) == beforeUpdates + 1,
+            "same-token retarget between two buffed allies did not refresh the native aura container")
+        Fire("UNIT_AURA", "target")
+        RunTimers()
+        assert((R[rec.frame].updates or 0) == beforeUpdates + 1,
+            "ordinary UNIT_AURA must not trigger an extra UpdateAllAuras refresh")
+        recipients.target, recipients.focus, present.focus = nil, true, true
+        Fire("UNIT_AURA", "target")
+        Fire("UNIT_AURA", "focus")
+        RunTimers()
+        assert(rec.unit == "focus", "focus should become the recipient when target loses the buff")
+        beforeUpdates = R[rec.frame].updates or 0
+        Fire("PLAYER_FOCUS_CHANGED")
+        RunTimers()
+        assert((R[rec.frame].updates or 0) == beforeUpdates + 1,
+            "same-token refocus between two buffed allies did not refresh the native aura container")
+        recipients.focus, recipients.party1 = nil, true
+        Fire("UNIT_AURA", "focus")
+        Fire("UNIT_AURA", "party1")
+        RunTimers()
+        assert(rec.unit == "party1", "party1 restored as recipient after target/focus check")
+    end
     recipients.party1, recipients.party2 = nil, true
     Fire("UNIT_AURA", "party1")
     Fire("UNIT_AURA", "party2")
@@ -219,6 +253,8 @@ do (function()
     C_Secrets.ShouldSpellAuraBeSecret = function(id) return id == 102342 and externalSecret end
     local external = Aura("c5", "g102342", "g", "group", Set(102342), { auraHelpful = true, name = "Ironbark" })
     C.views.c5 = View("c5", 3)
+    C.views.c5.barStacks, C.views.c5.barStackMax = true, 8
+    C.views.c5.barStackColorAt, C.views.c5.barStackColor = 4, "ff6633"
     Plan("c5", 3, { external })
     A.Sync("c5")
     RunTimers()
@@ -241,6 +277,26 @@ do (function()
     COMBAT, ACCESS, AURAS_SECRET = false, true, false
     A.FlushPending()
     assert(ex.parts[1] and ex.parts[1].labelText == "Ironbark on Ally", "post-combat flush did not paint deferred recipient label")
+    do
+        recipients.party1, recipients.target, present.target = nil, true, true
+        Fire("UNIT_AURA", "party1")
+        Fire("PLAYER_TARGET_CHANGED")
+        RunTimers()
+        local child = assert(ex.parts[1].color)
+        assert(ex.unit == "target" and child.unit == ex.unit and R[child.frame].unit == ex.unit, "stack sensor kept old recipient")
+        local updates = R[child.frame].updates or 0
+        COMBAT, ACCESS, AURAS_SECRET = true, false, true
+        Fire("PLAYER_TARGET_CHANGED")
+        RunTimers()
+        assert(C.Auras.pending.c5 and (R[child.frame].updates or 0) == updates, "sealed stack sensor was not deferred")
+        COMBAT, ACCESS, AURAS_SECRET = false, true, false
+        A.FlushPending()
+        assert(R[child.frame].updates == updates + 1 and not C.Auras.pending.c5, "stack sensor replay did not settle once")
+        recipients.party1, recipients.target = true, nil
+        Fire("UNIT_AURA", "party1")
+        Fire("UNIT_AURA", "target")
+        RunTimers()
+    end
     externalSecret = true
     Fire("ADDON_RESTRICTION_STATE_CHANGED")
     RunTimers()

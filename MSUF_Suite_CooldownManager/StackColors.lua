@@ -213,15 +213,24 @@ function StackColors.Apply(rec, part, entry, dry)
     return false
 end
 
+local function RetargetChild(child, unit)
+    if child.unit == unit then
+        child.frame:UpdateAllAuras()
+    else
+        child.frame:SetUnit(unit)
+        child.unit = unit
+    end
+end
+
 function StackColors.Retarget(rec)
     local parts = rec.parts
     for i = 1, #parts do
         local part = parts[i]
         local color, sensor = part.color, part.stackSensor
         if color then
-            for rank = 1, rec.colorCount or 1 do part[KEYS[rank]].frame:UpdateAllAuras() end
+            for rank = 1, rec.colorCount or 1 do RetargetChild(part[KEYS[rank]], rec.unit) end
         end
-        if sensor and sensor.enabled then sensor.frame:UpdateAllAuras() end
+        if sensor and sensor.enabled then RetargetChild(sensor, rec.unit) end
     end
 end
 

@@ -93,11 +93,25 @@ local function Select(rec, state)
     local unit = rec.unit
     if state.matches[unit] ~= true then unit = FirstMatch(state) end
     local active = state.matches[unit] == true
-    if rec.unit ~= unit then
+    local moved = rec.unit ~= unit
+    if moved then
         if state.active and active then C.AuraButtons.Hush(rec) end
         rec.unit = unit
         rec.frame:SetUnit(unit)
+    elseif state.renamed and active then
+        -- Same-token retarget/refocus fires no UNIT_AURA: refresh the native container once.
+        C.AuraButtons.Hush(rec)
+        rec.frame:UpdateAllAuras()
     end
+    if (moved or state.renamed and active or state.sensorsPending) and (rec.color or rec.stackExtra) then
+        if C.AuraButtons.Mutable(rec) then
+            C.StackColors.Retarget(rec)
+            state.sensorsPending = nil
+        else
+            C.Auras.pending[rec.slot], state.sensorsPending = true, true
+        end
+    end
+    state.renamed = nil
     state.active = active
     local displayUnit = active and unit or false
     if state.named and state.displayUnit ~= displayUnit then
@@ -145,9 +159,10 @@ end
 
 local function ResetUnit(unit)
     local index = QueueUnit(unit)
-    for _, state in pairs(records) do
+    for rec, state in pairs(records) do
         SetMatch(state, index, false)
         if state.displayUnit == unit then state.displayUnit = nil end
+        if rec.unit == unit then state.renamed = true end
     end
 end
 
