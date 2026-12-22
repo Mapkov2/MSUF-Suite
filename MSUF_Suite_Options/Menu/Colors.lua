@@ -3,9 +3,7 @@ local W, Tr, HM = P.W, P.Tr, P.HM
 
 function P.AttachSectionColors(ctx, body, title, id, rules)
     -- Match the feature grid: settings can be edited while off, subject to their own dependencies.
-    local function Enabled(rule)
-        return P.RuleEnabled(id, rule, nil, false, true)
-    end
+    local function Enabled(rule) return P.RuleEnabled(id, rule, nil, false, true) end
     local shortcut = P.AttachRuleColors(body, title, id, rules, nil, Enabled)
     if shortcut then
         local function Usable(explain)
@@ -45,7 +43,8 @@ function P.BindColorState(target, id, key, enableKey, current)
         -- A first Data Bars color turns on its style's own colors and stores the look's over all of them (P.Set).
         local K = id == "dataTexts" and P.DataTextColorKeys(key)
         if K then
-            values[K("customColors")] = P.Get(id, K("customColors"))
+            local customKey = K("customColors")
+            values[customKey] = P.Get(id, customKey)
             for color in pairs(P.Suite.DataTextPaletteColors) do
                 local colorKey = K(color)
                 values[colorKey] = config[colorKey] or spec.rules[colorKey].default
@@ -87,9 +86,7 @@ function P.SkinColorTarget(skin, row, colorKey)
     local getEpoch = skin.Database and skin.Database.GetHistoryEpoch or P.ColorHistoryEpoch
     local profile, epoch = skin.DB, getEpoch()
     local r, g, b, a = row.get()
-    local function Current()
-        return skin.DB == profile and getEpoch() == epoch and not P.Combat()
-    end
+    local function Current() return skin.DB == profile and getEpoch() == epoch and not P.Combat() end
     local function Get()
         if Current() then return row.get() end
         return r, g, b, a
