@@ -160,13 +160,18 @@ local function ChipOf(key)
     for _, chip in ipairs(chips) do if chip.item.key == "chip." .. key then return chip end end
 end
 local queue = ChipOf("queueStatus")
+P.SetMany(ID, { queueStatusEnabled = false, dungeonButton = true, queueStatusHidden = false })
+Click(queue)
+Click(queue)
 P.SetMany(ID, { queueStatusEnabled = true, dungeonButton = false, queueStatusHidden = true })
 Check(queue and not queue.item.get(), "Queue reads on while the queue eye is hidden")
 local steps = #M.historyUndo
 Click(queue)
 Check(queue.item.get() and P.Get(ID, "queueStatusHidden") == false and #M.historyUndo == steps + 1,
     "turning Queue on left the queue eye hidden or took more than one step")
-Check(M.Undo() and P.Get(ID, "queueStatusHidden") == true, "undo did not hide the queue eye again")
+Check(P.Get(ID, "queueStatusEnabled") and not P.Get(ID, "dungeonButton"), "Queue restored an earlier group finder button")
+Check(M.Undo() and P.Get(ID, "queueStatusHidden") and P.Get(ID, "queueStatusEnabled") and not P.Get(ID, "dungeonButton"),
+    "undo did not hide the chosen queue eye again")
 P.SetMany(ID, { queueStatusHidden = false })
 
 -- 4. The tabs.

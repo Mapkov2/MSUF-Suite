@@ -178,7 +178,7 @@ local function Chip(entry)
             local hider = on and Hider(part)
             if not hider then return Module().rows.SetPresence(part, Scope(), on == true) end
             return P.WithHistory(Tr("%s, %s"):format(Tr("Minimap"), Tr(entry[2])), "suite:minimap.look", function()
-                Module().rows.SetPresence(part, Scope(), true)
+                if not select(2, Module().rows.Presence(part, Scope())) then Module().rows.SetPresence(part, Scope(), true) end
                 return P.Set(ID, hider, false)
             end)
         end }
