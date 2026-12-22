@@ -344,16 +344,22 @@ function D.PrivacyChanged(_, _, name)
 end
 
 ------------------------------------------------------------------ lifecycle
+local characterPaused
 function D.Configure(config)
     maxTabs = Clamp(config.maxTabs, TABS_MIN, TABS_MAX, 8)
     maxLines = Clamp(config.maxLines, LINES_MIN, LINES_MAX, 100)
     D.showArchive = config.showArchive ~= false
-    if not D.showArchive then D.ArchiveCleared() end
+    -- Chat keeps saving while delivery is paused. Discard only the rendered archive
+    -- before merging it again, including older sessions whose entries have no ID.
+    local resumed = characterPaused and config.character
+    characterPaused = not config.character
+    if not D.showArchive or resumed then DropArchive() end
     for index, tab in ipairs(D.tabs) do
         if index >= maxTabs then tab.pinned = nil end
         Trim(tab)
     end
     Evict()
+    if resumed then D.Seed(D.selected) end
 end
 
 -- A switched-off messenger keeps no conversation.

@@ -351,6 +351,22 @@ do
     Check(not tab.ids["1"] and tab.lines[1] == second and MSUFSuiteChatHistory.whispers.count == 21,
         "overflow evicted the wrong whisper or changed the archive")
 
+    -- With history still visible, resuming character delivery must also refresh a seeded tab.
+    W.Hide()
+    Configure(false, true)
+    Save(10022)
+    Configure(true, true)
+    W.Show()
+    Expect(tab, "3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,10022")
+    Configure(false, true)
+    for i = 10023, 10042 do Save(i) end
+    Configure(true, true)
+    Expect(tab, "10023,10024,10025,10026,10027,10028,10029,10030,10031,10032,10033,10034,10035,10036,10037,10038,10039,10040,10041,10042")
+    local resumed = tab.lines
+    Configure(true, true)
+    Check(tab.lines == resumed and MSUFSuiteChatHistory.whispers.count == 40,
+        "an unchanged listener rebuilt the tab or modified the archive")
+
     -- Lose the last shared ID from the selected rows, then from the entire saved ring.
     for _, missed in ipairs({ 19, 20, 21, 40 }) do
         W.Hide()
