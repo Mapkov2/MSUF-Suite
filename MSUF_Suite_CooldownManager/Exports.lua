@@ -225,7 +225,16 @@ local function ShamanGroup(fill, catalog)
     return keys
 end
 
-function S.CooldownManagerGroupKeys(plain, family, currentCharacter)
+-- A spell that an edited specialization knows by its own saved or guide catalog, never by this character's spellbook.
+local function TargetKey(target, id, base, plain)
+    local key = target.spellKey[id] or target.spellKey[base]
+    local known = target.knownSpells[id] == true
+    if key then known = target.records[key].known ~= false end
+    return known and (not plain and key or "s" .. base) or nil
+end
+
+-- target: the editor context of a specialization that is not the current one.
+function S.CooldownManagerGroupKeys(plain, family, currentCharacter, target)
     local _, classToken = UnitClass("player")
     local shaman = NS.Client.isForever and currentCharacter and S.Public(classToken) and classToken == "SHAMAN"
     if family == K.FAMILY.AURA then
@@ -239,7 +248,7 @@ function S.CooldownManagerGroupKeys(plain, family, currentCharacter)
     Cold()
     local Presets, Fill, Catalog = C.Presets, C.EntryFill, C.Catalog
     wipe(tracked)
-    for i = 1, plain and 0 or #Catalog.order do
+    for i = 1, (plain or target) and 0 or #Catalog.order do
         local rec = Catalog.records[Catalog.order[i]]
         if rec and rec.family == K.FAMILY.COOLDOWN then
             Track(rec.spell, rec.key)
@@ -248,6 +257,7 @@ function S.CooldownManagerGroupKeys(plain, family, currentCharacter)
         end
     end
     local out, classID, specID = {}, select(3, UnitClass("player")), CDM.BaseSpec(C.state.specID)
+    if target then classID, specID = target.classID, target.base end
     for _, name in ipairs(Presets.CATEGORY_ORDER) do
         local keys = {}
         out[name] = keys
@@ -257,15 +267,17 @@ function S.CooldownManagerGroupKeys(plain, family, currentCharacter)
             local ids = pass == 1 and byClass or bySpec
             for i = 1, #ids do
                 local id = ids[i]
-                local base = Fill.KeySpell(id)
-                if Fill.Known(id) or Fill.Known(base) then
+                local base, key = Fill.KeySpell(id), nil
+                if target then
+                    key = TargetKey(target, id, base, plain)
+                elseif Fill.Known(id) or Fill.Known(base) then
                     -- Blizzard may list the spell only as the replacement a specialization brings.
-                    local key = not plain and (tracked[id] or tracked[base] or tracked[Fill.OverrideOf(base)]) or "s" .. base
-                    if not listed[key] then
-                        listed[key] = true
-                        keys[#keys + 1] = key
-                        keys.icon = keys.icon or Catalog.SpellTexture(base)
-                    end
+                    key = not plain and (tracked[id] or tracked[base] or tracked[Fill.OverrideOf(base)]) or "s" .. base
+                end
+                if key and not listed[key] then
+                    listed[key] = true
+                    keys[#keys + 1] = key
+                    keys.icon = keys.icon or Catalog.SpellTexture(base)
                 end
             end
         end

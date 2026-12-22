@@ -213,6 +213,13 @@ Check(List(groups.movement) == "s1953" and #groups.dispels == 0 and #groups.batt
 local offensive = spec == 62 and "s365350" or spec == 63 and "s190319" or ""
 Check(List(groups.offensive) == offensive, "offensive cooldowns follow the specialization (" .. spec .. ": " .. List(groups.offensive) .. ")")
 Check(List(S.CooldownManagerGroupKeys(true).interrupts) == "s2139", "shared groups take spell keys only")
+-- An edited Warlock takes the spells of its own catalog, not the Mage's.
+local target = { classID = 9, base = 266, knownSpells = { [30283] = true, [710] = false }, spellKey = { [19647] = "b71", [5484] = "b72" },
+    records = { b71 = { known = true }, b72 = { known = false } } }
+groups = S.CooldownManagerGroupKeys(false, 1, false, target)
+Check(List(groups.interrupts) == "b71", "an edited class got another class's interrupts: " .. List(groups.interrupts))
+Check(List(groups.crowdcontrol) == "s30283", "an edited class takes the spells it is known to have: " .. List(groups.crowdcontrol))
+Check(List(S.CooldownManagerGroupKeys(true, 1, false, target).interrupts) == "s19647", "an edited class's shared bar takes spell keys only")
 -- A spell listed twice, or once as a replaced base and once as its
 -- replacement, counts once.
 local dispels = Presets.CATEGORY_CLASS.dispels[8]

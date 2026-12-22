@@ -617,8 +617,8 @@ function Page.RebuildPicker()
     local n, stockRows, groups = 0
     if family == FAMILY.COOLDOWN then n, stockRows = Stock.Add(n, picker, Item, RequestItemData, sorted) end
     if family == FAMILY.COOLDOWN or Page.ShowsShamanSetup() and not Page.ForeignSpec() then
-        local keys = P.S.CooldownManagerGroupKeys
-        groups = keys and keys(Page.SharedList(slot), family, not Page.ForeignSpec())
+        local keys, target, live = P.S.CooldownManagerGroupKeys, Page.TargetContext(), not Page.ForeignSpec()
+        groups = keys and (live or target) and keys(Page.SharedList(slot), family, live, target)
     end
     n = AddGroups(n, slot, family, groups)
     n = n + 1

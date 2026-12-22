@@ -19,15 +19,15 @@ local function Check(value, message)
     checks = checks + 1
     if not value then failures[#failures + 1] = message end
 end
-local groupCalls, plainAsked = 0, nil
+local groupCalls, plainAsked, liveAsked, targetAsked = 0, nil, nil, nil
 local fixture = {
     interrupts = { "s2139", icon = 1101 },
     crowdcontrol = { "b4", "s118", icon = 1102 },
     movement = {}, battlerez = {}, dispels = {},
     offensive = { "s190319", icon = 1103 },
 }
-S.CooldownManagerGroupKeys = function(plain)
-    groupCalls, plainAsked = groupCalls + 1, plain
+S.CooldownManagerGroupKeys = function(plain, _, live, target)
+    groupCalls, plainAsked, liveAsked, targetAsked = groupCalls + 1, plain, live, target
     return fixture
 end
 local function Rows(pick)
@@ -125,6 +125,23 @@ ok = Page.AddGroup("ess", { "s5" })
 Check(ok == false, "no edit in combat")
 combat = false
 fixture.movement = {}
+
+------------------------------------------------------------------ an edited specialization of another class
+-- Its groups come from its own catalog; this character's spells never reach its lists.
+local function Offline(spec)
+    Page.ClosePopups()
+    assert(Page.SelectSpec(spec))
+    Fire(grid.plus, "OnClick", "LeftButton")
+    return Row(Page.picker, "interrupts")
+end
+local getContext, context = S.CooldownManagerEditorContext, { bars = {}, order = {}, records = {} }
+S.CooldownManagerEditorContext = function(spec) context.spec = spec; return context end
+Offline(266)
+Check(targetAsked == context and context.spec == 266 and liveAsked == false, "the edited Warlock was offered this Mage's spells")
+S.CooldownManagerEditorContext = nil
+Check(Offline(266) == nil, "without the Warlock's catalog no group may be offered")
+S.CooldownManagerEditorContext = getContext
+Check(Offline(nil) and targetAsked == nil and liveAsked == true, "this character's groups are back")
 
 ------------------------------------------------------------------ shared groups and buff bars
 picker.set("c2")
