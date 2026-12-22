@@ -115,11 +115,14 @@ end
 -- off), so the reset of its other settings never brings a switched-off bar back.
 -- A bar on the All bars rule stays on it: its own mode never ran while it did.
 local KEEP_ON_BAR_RESET = { Visibility = true, ResumeVisibility = true, UseGlobalVisibility = true }
+-- Bar 1's own settings outside its catalog section (the registry's Bar 1 tab).
+local BAR1_OWN = { "pageArrows", "pageArrowSide", "disableFormPaging", "disableMoonkinPaging", "disableSkyridingPaging",
+    "pageFriendly", "pageHostile", "pageShift", "pageCtrl", "pageAlt" }
 function Adapter.ResetBar(index)
     local prefix = "bar" .. index
     return P.ResetRules(ID, P.SectionRules(ID, prefix, function(rule)
         return not KEEP_ON_BAR_RESET[rule.key:sub(#prefix + 1)]
-    end))
+    end), nil, index == 1 and BAR1_OWN or nil)
 end
 
 ------------------------------------------------------------------ rows

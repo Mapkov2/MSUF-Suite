@@ -90,6 +90,25 @@ for _, shared in ipairs({ ENUM.VISIBILITY.ALWAYS, ENUM.VISIBILITY.NEVER }) do
         and config.bar3Size == rules.bar3Size.default, "the bar reset took the bar off the All bars rule")
 end
 assert(S.SetMany("actionbars", ownRule))
+-- Bar 1's reset covers every setting of its tab, also the paging and arrow rows the catalog files under Behavior.
+do
+    local own, changed = {}, { pickupModifier = 3, savedPageShift = 5 }
+    for key, rule in pairs(rules) do
+        local record, bits = Registry.Setting(key)
+        if record and not record.keep and rule.section ~= "bar1" and Registry.HasScope(bits, "bar1") and not Registry.HasScope(bits, "all") then
+            own[#own + 1] = key
+            if type(rule.default) == "boolean" then changed[key] = not rule.default
+            else changed[key] = rule.default == 1 and 2 or 1 end
+        end
+    end
+    assert(#own >= 9, "fixture: the Bar 1 tab has " .. #own .. " settings of its own")
+    assert(S.SetMany("actionbars", changed) and Adapter.ResetBar(2))
+    for _, key in ipairs(own) do assert(config[key] == changed[key], "the reset of bar 2 cleared " .. key) end
+    assert(Adapter.ResetBar(1))
+    for _, key in ipairs(own) do assert(config[key] == rules[key].default, "the reset of bar 1 kept " .. key) end
+    assert(config.pickupModifier == 3 and config.savedPageShift == 5, "the reset of bar 1 reached a shared or a kept setting")
+    assert(S.SetMany("actionbars", { pickupModifier = rules.pickupModifier.default, savedPageShift = 0, pageArrows = true }))
+end
 -- The bar's switch (Whole action bar > When shown) still owns the way back.
 assert(S.SetMany("actionbars", { bar3Visibility = ENUM.VISIBILITY.NEVER }))
 assert(Rows.Reset({ "bar3Visibility" }))
