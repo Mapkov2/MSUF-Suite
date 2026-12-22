@@ -27,7 +27,8 @@ local function GroupRules(group, source)
 end
 
 -- A helper's Style list starts with "Same as Suite style (<style>)": chosen while the helper wears what the
--- Suite-wide style gives it, and picking it writes those values again. The stored choices stay as they are.
+-- Suite-wide style gives it; hovering it shows those values, picking it writes them again. The stored choices stay
+-- as they are.
 local SAME_STYLE = 0
 local function SuiteStyleValues(id)
     local suite, values = P.Suite.DB and P.Suite.DB.suite, {}
@@ -39,7 +40,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     local spec = P.catalog[id]
     local look = spec and spec.addon == "MSUF_Suite_QualityOfLife" and spec.look
     if not (row and look and rule.key == look.key and row.kind == "dropdown") then return row end
-    local base, get, set, list = row.values, row.get, row.set, {}
+    local base, get, list = row.values, row.get, {}
     row.values = function()
         local suite = SuiteStyleValues(id)
         local choice = suite and rule.choices[suite[rule.key]]
@@ -53,11 +54,11 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         local suite, value = SuiteStyleValues(id), get()
         return suite and value == suite[rule.key] and SAME_STYLE or value
     end
-    row.set = function(value)
-        if tonumber(value) ~= SAME_STYLE then return set(value) end
-        local suite = SuiteStyleValues(id)
-        if suite then P.SetMany(id, suite) end
-    end
+    P.MapDropdown(row, id, rule.key, function(value)
+        value = tonumber(value) or rule.default
+        if value == SAME_STYLE then return SuiteStyleValues(id) end
+        return { [rule.key] = value }, rule.key
+    end)
     return row
 end
 

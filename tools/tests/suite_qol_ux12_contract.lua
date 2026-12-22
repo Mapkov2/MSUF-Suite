@@ -80,6 +80,35 @@ look.set(4)
 assert(config.look == 4 and look.get() == 4, "a chosen style does not stay its own")
 look.set(0)
 assert(config.look == 2 and look.get() == 0, "Same as Suite style did not write the Suite style back")
+-- Hovering an entry of the open list draws exactly what picking it writes, colors included, and writes nothing.
+do
+    local id, widgets, supported = "actionTracker", M.Widgets, P.supportsDropdownPreview
+    local bind, paint = widgets.BindDropdownPreview, nil
+    widgets.BindDropdownPreview = function(_, hover) paint = hover end
+    P.supportsDropdownPreview = true
+    local rule, saved = P.catalog[id].rules.look, S.Config(id)
+    local row, frame, field = P.RuleRow("suite_gameplay", id, rule), CreateFrame("Frame"), CreateFrame("Frame")
+    frame.IsVisible = function() return true end
+    P.PreviewChoice(id, frame, function() end)
+    P.BindDropdownPreview(field, row)
+    local function Same(left, right)
+        for key in pairs(P.catalog[id].rules) do if left[key] ~= right[key] then return false, key end end
+        return true
+    end
+    for _, value in ipairs({ 0, 1, 2 }) do
+        row.set(value == 1 and 2 or 1)
+        local before = F.Suite.CopyValue(saved)
+        paint(value)
+        local shown = F.Suite.CopyValue(P.PreviewConfig(id))
+        assert(Same(saved, before), "hovering a style wrote it")
+        paint(nil)
+        assert(P.PreviewConfig(id) == saved, "closing the Style list kept the hovered style")
+        row.set(value)
+        local same, key = Same(shown, saved)
+        assert(same and not Same(saved, before), "hovering style " .. value .. " does not show what it writes: " .. tostring(key))
+    end
+    widgets.BindDropdownPreview, P.supportsDropdownPreview = bind, supported
+end
 
 -- SO-21: All lists the helpers of the other client after the others, muted, with the one N12 reason.
 local forever = F.Suite.Client.isForever
