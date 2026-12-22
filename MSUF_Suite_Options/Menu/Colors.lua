@@ -95,8 +95,7 @@ function P.SkinColorTarget(skin, row, colorKey)
             -- profile's Custom colors; DetachLook can also clear a waiting style.
             local original = skin.MicroColorSources and skin.MicroColorSources[colorKey]
                 and { unpack(theme.colors[colorKey]) } or nil
-            local priorBar = skin.Theme.MicroPresetBeforeClassColor
-                and skin.Theme.MicroPresetBeforeClassColor() or nil
+            local priorBar = skin.Theme.MicroPresetBeforeClassColor()
             return { color = { Get() }, original = original, priorBar = priorBar,
                 preset = theme.preset, look = theme.look, micro = micro and micro.preset,
                 classColor = theme.classColors and theme.classColors[colorKey] == true or false,

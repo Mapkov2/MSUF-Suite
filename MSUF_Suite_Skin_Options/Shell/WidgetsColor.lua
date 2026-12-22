@@ -49,7 +49,7 @@ local function CaptureColorState(colorKey)
         look = theme.look,
         micro = micro and micro.preset,
         classColor = NS.Theme.IsClassColor(colorKey),
-        priorBar = NS.Theme.MicroPresetBeforeClassColor and NS.Theme.MicroPresetBeforeClassColor() or nil,
+        priorBar = NS.Theme.MicroPresetBeforeClassColor(),
     }
 end
 

@@ -70,6 +70,10 @@ local NS = { SuiteCore = function() return suite end,
     WindowActionSkin = { Apply = function() end },
 }
 NS.Theme = {
+    MicroPresetBeforeClassColor = function()
+        local base = NS.DB.theme.classColorBase
+        return base and base.microPreset
+    end,
     IsClassColor = function() return false end,
     GetColor = function() return 1, 1, 1, 1 end,
     GetColorTable = function(key) return colors[key] end,
@@ -401,7 +405,6 @@ assert(restored and restored.key == "accent" and restored.look == "midnight"
 -- Standalone and embedded WidgetsColor pickers preserve a waiting Micro Bar preset on Cancel.
 NS.DB.theme.look, NS.DB.theme.preset = "cleanModern", "cleanModern"
 NS.DB.theme.classColorBase = { microPreset = "modern" }
-NS.Theme.MicroPresetBeforeClassColor = function() return NS.DB.theme.classColorBase.microPreset end
 colors.accent = { 0.2, 0.4, 0.6, 1 }
 pickR, pickG, pickB = 0.8, 0.2, 0.3
 swatch:GetScript("OnClick")(swatch)
@@ -431,7 +434,6 @@ assert(NS.DB.theme.classColorBase.microPreset == "modern" and NS.DB.theme.look =
     "embedded picker Cancel lost the waiting Micro Bar style")
 O.embeddedHost, _G.MSUF2 = nil, nil
 NS.DB.theme.look, NS.DB.theme.preset, NS.DB.theme.classColorBase = "midnight", "midnight", nil
-NS.Theme.MicroPresetBeforeClassColor = nil
 
 -- Dropdown: it does not open in combat, closes when combat starts, and its
 -- filter lowers each label once per open.
