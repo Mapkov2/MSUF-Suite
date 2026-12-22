@@ -236,4 +236,37 @@ distanceUnavailable = true
 spell, unit = Click(key, "LeftButton", false)
 assert(spell == 6673 and unit == "player", "Retail Battle Shout needs the instance group range fallback")
 module:Disable()
+
+-- The self-buff key casts what the reminder shows.
+local known, own = {}, {}
+C_SpellBook.IsSpellKnown = function(id) return known[id] == true end
+C_UnitAuras.GetPlayerAuraBySpellID = function(id) return own[id] end
+C_SpecializationInfo = { GetSpecialization = function() return 1 end, GetSpecializationInfo = function() return 259 end }
+local function StartSelf(forever, config)
+    NS.Client.isForever, NS.Client.modernEquipment = forever, not forever
+    config.selfBuffKey, config.remindBeforeMinutes = true, 1
+    config.spellIDs, config.items, config.mainHandItem, config.offHandItem = "", "", "", ""
+    config.size, config.spacing, config.columns, config.borderColor = 38, 5, 6, "e8b855"
+    config.point, config.x, config.y = 1, 0, 0
+    module.active, module.config = true, config
+    module:Enable()
+    return module.view.buttons[1], module.view.selfBuffButton
+end
+class = "ROGUE"
+for _, case in ipairs({
+    { "missing Amplifying", 381664, { [2823] = 3600 }, { 2823, 381664 } },
+    { "expiring Amplifying", 381664, { [2823] = 3600, [381664] = 20 }, { 2823, 381664 } },
+    { "missing Numbing", 5761, { [381637] = 3600 }, { 381637, 5761 } },
+}) do
+    known, own = { [381801] = true }, {}
+    for _, id in ipairs(case[4]) do known[id] = true end
+    for id, left in pairs(case[3]) do
+        own[id] = { spellId = id, auraInstanceID = id, duration = 3600, expirationTime = GetTime() + left }
+    end
+    local icon, selfKey = StartSelf(false, { autoRoguePoisons = true })
+    local pressed, target = Click(selfKey, "LeftButton", false)
+    assert(icon.shown and icon:GetAttribute("spell1") == case[2], case[1] .. ": the icon must offer the second poison")
+    assert(pressed == case[2] and target == "player", case[1] .. ": the key cast " .. tostring(pressed) .. " instead of the shown poison")
+    module:Disable()
+end
 print("Retail and Forever group buff casting selected fresh recipients without adding combat or timer work")

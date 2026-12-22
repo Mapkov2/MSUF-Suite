@@ -6,7 +6,8 @@ local function NextSelfBuff(self)
     for _, entry in ipairs(self.list.entries or {}) do
         if entry.kind == "spell" and not entry.dismissed and not entry.ally
             and not entry.slot and not entry.notice and not entry.unit then
-            if not entry.group and entry.present == false then return entry.spellName or entry.id end
+            -- A poison slot keeps its first candidate as id and casts the missing one.
+            if not entry.group and entry.present == false then return entry.spellName or entry.actionID or entry.id end
             if entry.castBuff and entry.group and self.config.classBuff
                 and R.GroupBuffOn("player", entry.aliases, entry.ranked, true) == false then
                 return entry.spellName or entry.id
