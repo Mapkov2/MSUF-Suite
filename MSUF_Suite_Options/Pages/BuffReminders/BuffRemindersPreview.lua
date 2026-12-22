@@ -43,9 +43,6 @@ local function BindPreviewEvents(viewport, stage, Activate, Changed)
 end
 
 ------------------------------------------------------------------ icon -> tile
--- The tile an icon of the sample belongs to (the registry part key); nil for an icon no tile owns.
-local function SameItem(entry, key) local value = P.Get(ID, key) return value ~= "" and tostring(entry.id) == tostring(value) end
-
 -- The player's own spells and items as a lookup ("spell:1459"); a repaint reads the lists once, not once per icon.
 local function OwnSet()
     local own = {}
@@ -58,20 +55,14 @@ function Pane.PartOf(entry, own)
     if entry.poison then return "autoRoguePoisons" end
     if entry.notice == "camp" then return "campfireBuff" end
     local forever = P.Suite.Client.isForever == true
-    if forever and entry.raidOption then return entry.raidOption end
     if entry.restock then return "restockNotice" end -- the gray reminder of an empty stack
+    if entry.option then return entry.option end -- the switch that asked for it
     if entry.kind == "food" then return forever and "foreverWellFed" or "autoFood" end
     if entry.notice == true then return "otherClassBuffs" end
     if entry.ally and entry.ally.key then return entry.ally.key end
     if entry.group == true then return "groupBuff" end
     if entry.kind == "weapon" then
         return forever and (entry.enchantLayer == "imbue" and "foreverWeaponImbues" or "foreverWeaponItems") or "autoWeapon"
-    end
-    for _, key in ipairs({ "mapPotionItem", "foodChoice", "flaskChoice", "runeChoice", "oilChoice" }) do
-        if entry.kind == "item" and SameItem(entry, key) then
-            return key == "mapPotionItem" and "mapPotion" or key == "foodChoice" and "autoFood"
-                or key == "flaskChoice" and "autoFlask" or key == "runeChoice" and "autoRune" or "autoWeapon"
-        end
     end
     if (own or OwnSet())[entry.kind .. ":" .. tostring(entry.id)] then return "ownReminders" end
     local reminder = entry.kind == "spell" and P.BuffRemindersTiles.ClassReminderOf(entry.id)

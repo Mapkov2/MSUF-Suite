@@ -148,7 +148,7 @@ local function Append(kind, id)
     entry.kind, entry.id, entry.aura, entry.slot = kind, id, nil, nil
     entry.aliases, entry.poison, entry.poisonRank, entry.candidates = nil, nil, nil, nil
     entry.restock = false
-    entry.category, entry.raidOption = buildingCategory, nil
+    entry.category, entry.option = buildingCategory, nil
     entry.group, entry.notice, entry.missingCount, entry.castBuff = nil, nil, nil, nil
     entry.ranked, entry.spellName, entry.ownAura = nil, nil, nil
     entry.remember, entry.memory, entry.rememberedAura, entry.missingOnly = nil, nil, nil, nil
@@ -174,10 +174,11 @@ local function AddSpell(spellID, auraID, aliases)
 end
 
 -- An item the player uses; its aura (or one of the aliases) satisfies it.
-local function AddItem(itemID, auraID, restock, aliases, sharedAliases)
+-- option is the switch that asked for it, nil for the player's own list.
+local function AddItem(option, itemID, auraID, restock, aliases, sharedAliases)
     if not itemID or Full() or not ClaimAura(auraID, not sharedAliases and aliases) then return end
     local entry = Append("item", itemID)
-    entry.aura, entry.aliases, entry.restock = auraID, aliases, restock == true
+    entry.option, entry.aura, entry.aliases, entry.restock = option, auraID, aliases, restock == true
     return entry
 end
 
@@ -225,7 +226,7 @@ function R.SameEntries(left, right)
             or a.requiredStacks ~= b.requiredStacks or a.castBuff ~= b.castBuff then
             return false
         end
-        if forever and (a.raidOption ~= b.raidOption or a.ownAura ~= b.ownAura or a.tracking ~= b.tracking or a.unit ~= b.unit
+        if forever and (a.option ~= b.option or a.ownAura ~= b.ownAura or a.tracking ~= b.tracking or a.unit ~= b.unit
             or a.enchantLayer ~= b.enchantLayer or a.blockingAuras ~= b.blockingAuras or a.suppressAura ~= b.suppressAura
             or a.groupTarget ~= b.groupTarget or a.manaOnly ~= b.manaOnly or a.auraUnit ~= b.auraUnit) then
             return false
@@ -423,7 +424,7 @@ local function AddConfigured(c)
     end
     for index = 1, #spells do AddSpell(spells[index], spells[index]) end
     buildingCategory = "consumable"
-    for index = 1, #items do AddItem(items[index], auras[index]) end
+    for index = 1, #items do AddItem(nil, items[index], auras[index]) end
     local mainID, offID = ID(c.mainHandItem), ID(c.offHandItem)
     local forever = NS.Client.isForever
     if mainID then AddWeapon(mainID, 16, false, forever and R.ForeverItemLayer(mainID) or nil) end
@@ -637,7 +638,7 @@ local function AddForeverConsumables(self, c)
         if Public(maxLevel) and maxLevel == false then
             self.stock.sleepingBag = HasSleepingBag()
             if self.stock.sleepingBag then
-                local entry = AddItem(R.SLEEPING_BAG, R.WELL_RESTED)
+                local entry = AddItem("foreverSleepingBag", R.SLEEPING_BAG, R.WELL_RESTED)
                 if entry then entry.requiredStacks, entry.suppressAura = R.WELL_RESTED_STACKS, R.SleepingBagResting end
             end
         end
@@ -650,12 +651,12 @@ end
 local function AddStocked(self, c, mainID, offID)
     if c.autoFlask and not Full() then
         local itemID, restock = Pick(self, c, STOCK[1])
-        if itemID then AddItem(itemID, FLASK_AURAS[1], restock, FLASK_AURAS) end
+        AddItem("autoFlask", itemID, FLASK_AURAS[1], restock, FLASK_AURAS)
     end
     if c.autoFood and not Full() then AddFoodReminder(self, c) end
     if c.autoRune and not Full() then
         local itemID, restock = Pick(self, c, STOCK[2])
-        if itemID then AddItem(itemID, RUNE_AURAS[1], restock, RUNE_AURAS) end
+        AddItem("autoRune", itemID, RUNE_AURAS[1], restock, RUNE_AURAS)
     end
     if c.autoWeapon and not Full() and (not mainID or not offID) then
         local itemID, restock = Pick(self, c, STOCK[3])
@@ -707,7 +708,7 @@ local function AddMapPotion(self, c)
     if count then stock.potion = count > 0 end
     if count and (count > 0 or c.restockNotice == true) then
         buildingCategory = "consumable"
-        AddItem(itemID, aura, count == 0)
+        AddItem("mapPotion", itemID, aura, count == 0)
     end
 end
 

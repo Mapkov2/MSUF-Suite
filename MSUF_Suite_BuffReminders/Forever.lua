@@ -218,8 +218,8 @@ local function RaidStock(self, class, picks, addItem)
             local item, pos = Stocked(family.ids, true)
             if UpdatePick(picks, family, item, addItem) then return true end
             if addItem and item then
-                local entry = addItem(item, family.auras[pos], false, family.aliases or family.auras, true)
-                if entry then entry.raidOption = i == 1 and "foreverRaidFlask" or "foreverRaidElixirs" end
+                addItem(i == 1 and "foreverRaidFlask" or "foreverRaidElixirs", item, family.auras[pos], false,
+                    family.aliases or family.auras, true)
             end
         end
     end
@@ -230,7 +230,7 @@ local function ConsumableStock(self, class, picks, addItem)
     if c.foreverMagicalAwareness and self.environment.instanceType == "party" then
         local item = Stocked(CENSERS)
         if UpdatePick(picks, "censer", item, addItem) then return true end
-        if addItem and item then addItem(item, MAGICAL_AWARENESS) end
+        if addItem and item then addItem("foreverMagicalAwareness", item, MAGICAL_AWARENESS) end
     end
     if RaidStock(self, class, picks, addItem) then return true end
     for _, stat in ipairs(STATS) do
@@ -242,7 +242,7 @@ local function ConsumableStock(self, class, picks, addItem)
             end
             if UpdatePick(picks, stat.key, item, addItem) then return true end
             if addItem and item then
-                local entry = addItem(item, stat.auras[position], false, stat.auras, true)
+                local entry = addItem(stat.key, item, stat.auras[position], false, stat.auras, true)
                 if entry then entry.blockingAuras = equivalent and equivalent.auras end
             end
         end
@@ -365,11 +365,11 @@ function R.AddForeverSpells(self, class, addSpell)
     if c.foreverGatherTracking then
         local spell = Known(GATHER[1]) and GATHER[1] or Known(GATHER[2]) and GATHER[2]
         local entry = spell and addSpell(spell, GATHER[1], GATHER)
-        if entry then entry.tracking = "gathering" end
+        if entry then entry.tracking, entry.option = "gathering", "foreverGatherTracking" end
     end
     if c.foreverFindTreasure and Known(TREASURE) then
         local entry = addSpell(TREASURE, TREASURE)
-        if entry then entry.tracking = "treasure" end
+        if entry then entry.tracking, entry.option = "treasure", "foreverFindTreasure" end
     end
 end
 

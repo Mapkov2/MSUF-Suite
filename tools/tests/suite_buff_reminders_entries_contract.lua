@@ -227,6 +227,44 @@ do
     CheckConfigured({ spellIDs = "0,10000000,1459" }, "1459")
 end
 
+-- An icon of the menu's preview opens the tile of the switch that asked for it (the real options files on the
+-- compiled list), also when the switch picked the item without a typed preference.
+local options = { Tr = S.Text, NS = NS, PreviewToolbar = {}, PreviewInteraction = {}, EditorRegistry = {}, T = {},
+    Suite = { Public = S.Public, Client = NS.Client, BuffReminderClassReminders = NS.BuffReminderClassReminders }, S = {} }
+for _, name in ipairs({ "Editor", "Tiles", "Preview" }) do
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/BuffReminders/BuffReminders" .. name .. ".lua"))("", options)
+end
+local function Tiles(overrides)
+    local owner, tiles = Owner(overrides), {}
+    owner.environment.instanceType = "party"
+    options.S.Config = function() return owner.config end
+    options.Get = function(_, key) return owner.config[key] end
+    for index, entry in ipairs(R.BuildEntries(owner)) do
+        local tile = options.BuffRemindersPreview.PartOf(entry)
+        tiles[index] = tostring(tile)
+    end
+    return table.concat(tiles, " ")
+end
+local function Opens(name, overrides, expected)
+    local tiles = Tiles(overrides)
+    assert(tiles == expected, name .. " open " .. tiles .. ", not " .. expected)
+end
+do
+    class, inventory, itemSpells = "WARRIOR", { [241324] = 1, [259085] = 1, [124640] = 1 }, { [124640] = 185394 }
+    Opens("a flask and a rune without a preference", { autoFlask = true, autoRune = true }, "autoFlask autoRune")
+    Opens("the player's own item and the map potion", { items = "241324:999", mapPotion = true, mapPotionMaps = "300",
+        mapPotionItem = "124640" }, "ownReminders mapPotion")
+    inventory = {}
+    Opens("empty stacks", { autoFlask = true, autoRune = true, restockNotice = true }, "restockNotice restockNotice")
+    NS.Client.isForever, NS.Client.modernEquipment = true, false
+    known, inventory = { [2383] = true, [2481] = true }, { [211527] = 1, [275730] = 1, [9206] = 1 }
+    GameRulesUtil, C_Item.IsUsableItem = { IsPlayerAtEffectiveMaxLevel = function() return false end }, function() return true end
+    Opens("tracking, bag, censer and stat elixir", { foreverGatherTracking = true, foreverFindTreasure = true,
+        foreverSleepingBag = true, foreverMagicalAwareness = true, foreverStrength = true },
+        "foreverGatherTracking foreverFindTreasure foreverSleepingBag foreverMagicalAwareness foreverStrength")
+    NS.Client.isForever, NS.Client.modernEquipment, inventory, itemSpells = false, true, {}, {}
+end
+
 local output = {}
 for index, scenario in ipairs(scenarios) do
     scenario.setup()

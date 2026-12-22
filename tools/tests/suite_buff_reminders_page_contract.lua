@@ -640,7 +640,7 @@ local have = {}
 for _, part in ipairs(mod.registry.PartsFor(scope)) do have[part.key] = true end
 for _, key in ipairs({ "foreverRaidFlask", "foreverRaidElixirs" }) do
     Check((have[key] == true) == forever, "wrong client for " .. key)
-    if forever then Check(PartOf({ kind = "item", id = 13512, raidOption = key }) == key, "raid item tile " .. key) end
+    if forever then Check(PartOf({ kind = "item", id = 13512, option = key }) == key, "raid item tile " .. key) end
 end
 Check((have.autoFood == true) == (flavor ~= "Forever"), "the Retail consumables are not on exactly the Retail client")
 Check((have.foreverWellFed == true) == (flavor == "Forever"), "the Forever consumables are not on exactly the Forever client")
