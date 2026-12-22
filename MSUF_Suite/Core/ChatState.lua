@@ -280,6 +280,14 @@ function ChatState.GeometryRepaired()
     Notify("settled")
 end
 
+-- A forced dock pass can replace the tab anchors and colors without a
+-- selection change or a pending leftTab. Use the same deferred layout report.
+function ChatState.RequestLayout()
+    if not follower or not next(owners) then return end
+    layoutDue = true
+    follower:Show()
+end
+
 local function FollowDock(dock)
     local selected, chat = dock and dock.selected or false, _G.SELECTED_CHAT_FRAME or false
     if selected ~= lastSelected or chat ~= lastChat then

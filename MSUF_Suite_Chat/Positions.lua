@@ -240,6 +240,35 @@ function C.OffsetNative(self, region, x, y)
     end
 end
 
+-- The first dynamic tab is centered again by FCFDock_UpdateTabs. Measure
+-- its extent from the scroll child so scrolling the row never wakes us.
+local leadBounds, leadChild
+local function DockLeadChanged()
+    local tab = C.M.alignedDockLead
+    if not tab or NS.Safety.IsForbidden(tab) then return end
+    local point, parent, edge = tab:GetPoint(1)
+    if S.Public(point) and S.Public(parent) and S.Public(edge)
+        and point == "LEFT" and parent == leadChild and edge == "LEFT" then
+        NS.ChatState.RequestLayout()
+    end
+end
+
+function C.TrackDockLead(tab, child)
+    local previous = C.M.alignedDockLead
+    if previous == tab and leadChild == child then return end
+    if leadBounds then
+        leadBounds:SetScript("OnSizeChanged", nil)
+        leadBounds:ClearAllPoints()
+    end
+    if previous and previous ~= tab then C.M.context:RestorePoints(previous) end
+    C.M.alignedDockLead, leadChild = tab, child
+    if not tab then return end
+    leadBounds = leadBounds or S.CreateFrame("Frame", nil, UIParent)
+    leadBounds:SetPoint("BOTTOMLEFT", child, "BOTTOMLEFT")
+    leadBounds:SetPoint("TOPRIGHT", tab, "TOPRIGHT")
+    leadBounds:SetScript("OnSizeChanged", DockLeadChanged)
+end
+
 function C.PositionTabs(self)
     local c = self.config
     if not self.preview and C.LayoutLocked() then

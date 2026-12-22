@@ -694,10 +694,7 @@ function C.ReleaseWindow(self, visual)
         self.context:RestoreTuple(visual.tabLabel, "SetTextColor")
         self.context:RestoreTuple(visual.tabLabel, "SetFont")
     end
-    if self.alignedDockLead == tab then
-        self.context:RestorePoints(tab)
-        self.alignedDockLead = nil
-    end
+    if self.alignedDockLead == tab then C.TrackDockLead() end
     M.tabs[tab] = nil
     ReleaseTabAlpha(self.context, tab, visual)
 end
@@ -724,13 +721,10 @@ end
 local function AlignDynamicDockLead(dock)
     local tab = M.config.tabPanel and DynamicDockLead(dock) or nil
     local previous = M.alignedDockLead
-    if previous and previous ~= tab then
-        M.context:RestorePoints(previous)
-        M.alignedDockLead = nil
-    end
+    if previous and previous ~= tab then C.TrackDockLead() end
     local scrollFrame = dock.scrollFrame
     local child = tab and M.tabs[tab] and scrollFrame and scrollFrame.GetScrollChild and scrollFrame:GetScrollChild()
-    if not child or not NS.Safety.CanAnchor(tab) then return end
+    if not S.Public(child) or not child or NS.Safety.IsForbidden(child) or not NS.Safety.CanAnchor(tab) then return end
     if spacedTabs[tab] then
         M.context:RestorePoints(tab)
         spacedTabs[tab] = nil
@@ -749,7 +743,7 @@ local function AlignDynamicDockLead(dock)
     local offset = (dockBottom * dockScale - childBottom * childScale) / tabScale
     if native or math.abs(y - offset) > .01 then
         M.context:Anchor(tab, "BOTTOMLEFT", child, "BOTTOMLEFT", x, offset)
-        M.alignedDockLead = tab
+        C.TrackDockLead(tab, child)
     end
 end
 

@@ -250,5 +250,79 @@ C.StopToolbarGesture(true)
 Settle()
 Check(not M.toolbarRefreshPending and not M.toolbarRefreshContext and AtSaved(), "committed drag lost its deferred refresh")
 PreviewParity()
+
+-- A forced FCFDock_UpdateTabs can finish while the follower sleeps. No
+-- selection, leftTab, window event, mouse input or whisper accompanies it.
+if mode ~= "toolbar" then
+    local dock, child = GENERAL_CHAT_DOCK, F.Frame("GeneralDockScrollChild")
+    function dock:GetBottom() return 100 end
+    function child:GetBottom() return 102.5 end
+    dock.scrollFrame = { GetScrollChild = function() return child end }
+    local loot, tab = F.Frame("ChatFrame4"), F.Frame("ChatFrame4Tab")
+    ChatFrame4, ChatFrame4Tab = loot, tab
+    loot.isDocked, loot.editBox = 1, F.Frame("ChatFrame4EditBox")
+    CHAT_FRAMES[2], dock.DOCKED_CHAT_FRAMES[2] = "ChatFrame4", loot
+    tab.Text = tab:CreateFontString()
+    tab.Text:SetText("Loot / Trade")
+    c.tabPanel, c.tabHeight, c.tabPadding = true, 18, 8
+    c.headerToolbar, c.tabClassColor = false, false
+    -- Deliver size changes only to frames spanning the child and tab.
+    local function BoundsChanged(height)
+        for _, region in ipairs(created) do
+            local changed = region:GetScript("OnSizeChanged")
+            if changed and select(2, region:GetPoint(1)) == child and select(2, region:GetPoint(2)) == tab then
+                changed(region, tab:GetWidth(), height)
+            end
+        end
+    end
+    local function NativeTabs()
+        tab:ClearAllPoints()
+        tab:SetPoint("LEFT", child, "LEFT", 0, -1)
+        tab:SetWidth(90)
+        tab.Text:SetTextColor(1, .82, 0)
+        ChatFrame1Tab.Text:SetTextColor(1, .82, 0)
+        BoundsChanged(21)
+    end
+    NativeTabs()
+    M:Refresh()
+    Settle()
+    local function Aligned()
+        local p, parent, edge, _, y = tab:GetPoint(1)
+        return p == "BOTTOMLEFT" and parent == child and edge == p and child:GetBottom() + y == dock:GetBottom()
+    end
+    Check(Aligned() and not follower:IsShown(), "fixture did not settle on the joined header")
+    local width = tab:GetWidth()
+    NativeTabs()
+    Check(not Aligned() and tab.Text.color[2] == .82, "chat was restyled inside the native layout")
+    Step()
+    Check(Aligned() and tab:GetWidth() == width, "idle native layout left Loot / Trade above the shared row")
+    Check(tab.Text.color[2] == select(2, S.RGB(c.tabInactiveColor))
+        and ChatFrame1Tab.Text.color[2] == select(2, S.RGB(c.tabActiveColor)), "native yellow survived the dock layout")
+    Settle()
+    BoundsChanged(15.5)
+    Check(not follower:IsShown(), "the applied row woke its own layout observer")
+    dock.leftTab = 1
+    NativeTabs()
+    Step()
+    Check(not Aligned(), "the tab moved during a pending native resize")
+    dock.leftTab = nil
+    Step()
+    Check(Aligned(), "the second native layout was missed")
+    local deferred = false
+    S.Queue = function(id) if id == "chat" then deferred = true end end
+    F.combat(true)
+    NativeTabs()
+    Settle()
+    Check(not Aligned() and deferred, "the native tab reset bypassed combat deferral")
+    F.combat(false)
+    M:Refresh()
+    Settle()
+    Check(Aligned(), "combat replay did not recover the dock")
+    c.tabPanel = false
+    M:Refresh()
+    Settle()
+    NativeTabs()
+    Check(not follower:IsShown() and not Aligned(), "the released row still watched native tab changes")
+end
 Check(#F.reports == 0, "a geometry callback raised an isolated error")
 print("Chat geometry event recovery and immediate input preview parity: " .. checks .. " checks (" .. flavor .. ")")
