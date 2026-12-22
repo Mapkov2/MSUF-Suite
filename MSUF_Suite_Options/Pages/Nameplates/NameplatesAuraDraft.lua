@@ -41,6 +41,10 @@ end
 
 function D.Key(name, scope) return Kinds.Key(D.Scope(scope), name) end
 
+function D.Enabled(scope)
+    return DOT_SCOPE[scope] == true and D.Get(Kinds.Key(scope, "auraColorsEnabled")) == true
+end
+
 -- key: a stored key.
 function D.Get(key)
     if draft and not Owns() then draft = nil end

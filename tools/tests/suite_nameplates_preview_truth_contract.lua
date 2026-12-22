@@ -531,6 +531,32 @@ do
     for _, spec in ipairs(P.NameplateSections) do if spec.key == "classResources" then section = spec end end
     assert(section and section.scopes.enemy and section.scopes.neutral, "Class resources missing from the Neutral options")
 end
+-- DoT sample buttons follow the active tab's DoT-color switch immediately on
+-- scope changes (Enemy <-> Neutral <-> Friendly), before any setting refresh.
+do
+    local ui = Workspace.ui.preview
+    local dotBar
+    for _, child in ipairs({ ui.canvas:GetChildren() }) do
+        if child:GetWidth() == 234 and child:GetHeight() == 26 then dotBar = child break end
+    end
+    assert(dotBar, "DoT sample bar missing from Nameplates preview canvas")
+    Workspace.PickTab("enemy")
+    assert(P.SetMany(ID, { enemyAuraColorsEnabled = true, neutralAuraColorsEnabled = false }))
+    mw:RunTimers(1000)
+    assert(dotBar:IsShown(), "DoT sample bar stayed hidden on Enemy with Enemy DoT colors enabled")
+    Workspace.PickTab("neutral")
+    assert(not dotBar:IsShown(), "DoT sample bar stayed visible on Neutral with Neutral DoT colors off")
+    P.Refresh()
+    mw:RunTimers(1000)
+    Workspace.PickTab("enemy")
+    assert(dotBar:IsShown(), "DoT sample bar stayed hidden returning to Enemy after Neutral refresh")
+    Workspace.PickTab("friendly")
+    assert(not dotBar:IsShown(), "DoT sample bar showed on Friendly which has no DoT health colors")
+    Workspace.PickTab("enemy")
+    assert(P.Set(ID, "enemyAuraColorsEnabled", false))
+    mw:RunTimers(1000)
+    assert(not dotBar:IsShown(), "DoT sample bar stayed visible after disabling Enemy DoT colors")
+end
 -- A selected handle and the canvas receive the same press before the window.
 -- A preview that consumes it leaves the whole settings window stuck open.
 do

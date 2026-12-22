@@ -316,11 +316,12 @@ function P.BuildNameplatesAuraSamples(editor)
             editor:Paint()
         end, "action.auraSample." .. spec[1])
     end
-    -- D.Scope falls back to the first type with DoT colors: a type without them shows no samples.
     local function Refresh()
-        bar:SetShown(D.Scope() == P.NameplatesWorkspace.Kind() and D.Get(D.Key("auraColorsEnabled")))
+        local scope = editor.scope or (P.NameplatesWorkspace and P.NameplatesWorkspace.Kind()) or editor.sampleKind
+        bar:SetShown(D.Enabled(scope))
     end
+    editor.auraSamplesBar, editor.RefreshAuraSamples = bar, Refresh
     M.TrackRefresh(editor.ctx, Refresh)
-    editor.renderers[#editor.renderers + 1] = Refresh -- A new tab paints its sample without a page refresh.
+    editor.renderers[#editor.renderers + 1] = Refresh
     Refresh()
 end

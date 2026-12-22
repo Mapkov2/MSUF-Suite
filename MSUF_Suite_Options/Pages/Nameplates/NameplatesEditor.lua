@@ -455,6 +455,7 @@ function Editor:ShowSample(kind, scope, deferPaint)
     if self.title then
         P.SetTranslatedText(self.title, Tr("Preview – %s"):format(Tr(SAMPLE_LABELS[scope] or SAMPLE_LABELS[kind])))
     end
+    if self.RefreshAuraSamples then self.RefreshAuraSamples() end
     self:Select(nil)
     if not deferPaint then self:Paint() end
 end
