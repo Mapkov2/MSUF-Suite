@@ -24,10 +24,13 @@ local function Capture(skin)
     return { theme = theme, geometry = Fields(db.geometry, preset.geometry), micro = micro }
 end
 
+-- The epoch tells a profile made anew under an old name from the one the page saw; undo keeps it.
 local function Memory(skin)
     local profile, name = Suite.Database.GetActiveProfileName(), skin.Database.GetActiveProfileName()
-    if not memory or profile ~= memory.profile or name ~= memory.name then
-        memory = { profile = profile, name = name, original = Capture(skin), modules = {}, originalKept = Suite.DB.suite.keptLooks,
+    local epoch = skin.Database.GetHistoryEpoch()
+    if not memory or profile ~= memory.profile or name ~= memory.name or epoch ~= memory.epoch then
+        memory = { profile = profile, name = name, epoch = epoch,
+            original = Capture(skin), modules = {}, originalKept = Suite.DB.suite.keptLooks,
             named = {}, globalLook = Suite.DB.suite.globalLook, hadRecords = Suite.DB.suite.moduleLooks ~= nil }
     end
     return memory

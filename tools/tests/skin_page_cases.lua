@@ -652,6 +652,34 @@ do
     assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
     page:Refresh(true)
 end
+-- A profile deleted and made anew under its name while the page is closed is another profile: Current look
+-- goes back to the new one, never to the deleted one. An undo keeps the look the page opened with.
+do
+    local profiles, home = skin.Database, skin.Database.GetActiveProfileName()
+    local saved = assert(P.CaptureHistoryState())
+    local function Make()
+        assert(profiles.CreateProfile("Made anew", false) and profiles.SetActiveProfile("Made anew"))
+        return skin.DB.theme.look
+    end
+    Make()
+    assert(skin.Theme.ApplyLook("midnightDark"))
+    page:Refresh(true)
+    assert(profiles.SetActiveProfile(home) and profiles.DeleteProfile("Made anew"))
+    local fresh = Make()
+    assert(fresh ~= "midnightDark" and M.SyncExternalHistoryState())
+    autoAccept = true
+    Click(page.cards[7])
+    Click(page.cards[1])
+    assert(skin.DB.theme.look == fresh, "Current look brought back a deleted profile's look: " .. skin.DB.theme.look)
+    Click(page.cards[7])
+    assert(M.Undo())
+    page:Refresh(true)
+    assert(page.cards[1].selected, "an undo lost the look the page opened with")
+    autoAccept = false
+    assert(profiles.SetActiveProfile(home) and profiles.DeleteProfile("Made anew"))
+    assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
+    page:Refresh(true)
+end
 P.AnchoredContextMenu = anchored
 local combat = P.Combat
 P.Combat = function() return true end

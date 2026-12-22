@@ -139,6 +139,7 @@ end }
 skin.Database = {
     GetProfileNames = function() return { "Default" } end,
     GetActiveProfileName = function() return "Default" end,
+    GetHistoryEpoch = function() return 0 end,
     CreateFactoryProfile = function() return skin.CopyValue(skin.Defaults) end,
     ResetAll = function(profile) skin.DB = profile or skin.CopyValue(skin.Defaults); return skin.DB end,
 }
