@@ -1,5 +1,5 @@
 local _, P = ...
-local S = P.Suite
+local NS, S = P.NS, P.Suite
 local MODULE = "keywordAlerts"
 local MAX_RULES, MAX_PHRASE, MAX_HITS = 20, 80, 100
 local MAX_CHANNEL, MAX_MEDIA_NAME, MAX_SCOPES = 128, 116, 8
@@ -150,7 +150,7 @@ local function Compile()
         phrase.sound = choice and choice.sound or DEFAULT
         ConfigureChannels(phrase, choice and choice.channels or DEFAULT, config)
         if phrase.party or phrase.raid then Route(phrase, INSTANCE) end
-        if MediaName(phrase.sound) and shared == nil then shared = S.SharedMedia() or false end
+        if MediaName(phrase.sound) and shared == nil then shared = NS.SharedMedia() or false end
         phrase.kit, phrase.path = SoundValue(phrase.sound, config.sound, shared)
         phrase.title = S.Text("Keyword: %s"):format(phrase.label)
         phrase.noticeKey = "keyword:" .. phrase.key
@@ -350,7 +350,7 @@ local function ChannelChoices(encoded)
 end
 local function SoundChoices(selected)
     local rows, seen = Choices(SOUNDS, selected), {}
-    local shared = S.SharedMedia()
+    local shared = NS.SharedMedia()
     local names = shared and shared:List("sound")
     if names then
         for _, value in ipairs(names) do
@@ -435,7 +435,7 @@ local function ChooseSound(_, row)
                 ApplyChoice(rules, row.index, "sound", item.key, window)
             end },
             { label = "Play", enabled = Selected, run = function(_, item)
-                local kit, path = SoundValue(item.key, M.config.sound, S.SharedMedia())
+                local kit, path = SoundValue(item.key, M.config.sound, NS.SharedMedia())
                 Play(kit, path)
             end },
             { label = "Back", run = Back },

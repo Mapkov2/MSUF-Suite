@@ -161,7 +161,7 @@ do
         module:Refresh()
         return true
     end
-    S.SharedMedia = function() return {
+    NS.SharedMedia = function() return { -- the core's; the controller has none, as in the client
         List = function() return { "Signal" } end,
         Fetch = function(_, kind, name, silent)
             assert(kind == "sound" and name == "Signal" and silent, "sound is resolved through SharedMedia")

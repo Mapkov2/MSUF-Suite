@@ -26,7 +26,7 @@ function S.QoLWarningSound(choice)
     end
     if kind == "file" and id then return PlaySoundFile(id, "Master") end
     if kind == "lsm" then
-        local media = S.SharedMedia()
+        local media = suite.SharedMedia()
         local path = media and media:Fetch("sound", arg, true)
         if path then return PlaySoundFile(path, "Master") end
     end
