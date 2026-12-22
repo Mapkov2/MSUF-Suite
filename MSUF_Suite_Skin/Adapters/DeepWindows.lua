@@ -27,7 +27,7 @@ local _, NS = ...
 local DeepWindows = {
     waiting = {},
     hooks = {},
-    warbandCallbacks = setmetatable({}, { __mode = "k" }),
+    pagedCallbacks = setmetatable({}, { __mode = "k" }),
     warbandSurfaces = setmetatable({}, { __mode = "k" }),
 }
 NS.DeepWindows = DeepWindows
@@ -62,6 +62,7 @@ local BANK_SLOT_SPEC = {
 local BANK_PAGE_SPEC = Kit.SurfaceSpec("navigation", 6, 1, false, false, true, "navigationActive")
 BANK_PAGE_SPEC.selectionEdge = true
 local BANK_MONEY_SPEC = Kit.SurfaceSpec("status", 4)
+local BANK_STRIP_ART = { "TopBackgroundStrip", "TopBackgroundStripBottomEdge" }
 
 local WARBAND_CARD_SPEC = {
     role = "card",
@@ -200,6 +201,15 @@ local function HookMixin(key, mixinName, methodName, callback)
     return true
 end
 
+-- Paged content fires OnUpdate after each page change and content rebuild.
+local function RegisterPagedCallback(frame, callback)
+    if not frame or DeepWindows.pagedCallbacks[frame] then return end
+    local event = Path(_G.PagedContentFrameBaseMixin, "Event", "OnUpdate")
+    if type(event) == "string" and Safety.Invoke(frame, "RegisterCallback", event, callback, DeepWindows) then
+        DeepWindows.pagedCallbacks[frame] = true
+    end
+end
+
 
 -- A post-hook on Blizzard's function: the bag renderer is its own error
 -- boundary so a raising pass never reaches ContainerFrame_GenerateFrame's caller.
@@ -296,6 +306,11 @@ local function SkinBankSlot(state, button, parent)
     return true
 end
 
+-- The grid keeps its entries on the page view and docks headers on itself.
+local function SkinBankGridSlot(state, button, grid)
+    return SkinBankSlot(state, button, Kit.ParentIs(button, grid) and grid or Field(grid, "View1"))
+end
+
 local function SkinBankPage(state, tab, bank)
     if not Kit.ParentIs(tab, bank) then return false end
     local selected = Field(tab, "SelectedTexture")
@@ -312,10 +327,11 @@ local function SkinBankPage(state, tab, bank)
 end
 
 -- Skins at most limit active pool objects; returns how many were skinned.
-local function SkinPool(state, pool, panel, limit, skin)
-    if type((Field(pool, "EnumerateActive"))) ~= "function" then return 0 end
+local function SkinPool(state, pool, panel, limit, skin, enumerate)
+    enumerate = enumerate or "EnumerateActive"
+    if type((Field(pool, enumerate))) ~= "function" then return 0 end
     local visited, decorated = 0, 0
-    for object in pool:EnumerateActive() do
+    for object in pool[enumerate](pool) do
         if visited >= limit then break end
         visited = visited + 1
         if skin(state, object, panel) then decorated = decorated + 1 end
@@ -326,7 +342,11 @@ end
 local function SkinBankChrome(state, bank, panel)
     if state.bankChrome == bank then return end
     state.bankChrome = bank
-    if NS.Client.isForever then Kit.FadeAtlas(state, bank, "bank-divider") end
+    if NS.Client.isForever then
+        Kit.FadeAtlas(state, bank, "bank-divider")
+        Fade(state, Field(panel, "BankDivider"))
+        Kit.FadeFields(state, Field(panel, "TopBackgroundStripHost"), BANK_STRIP_ART)
+    end
     local border = Path(panel, "MoneyFrame", "Border")
     if Kit.Ensure(state, border, BANK_MONEY_SPEC) then Kit.FadeNativeTextures(state, border) end
     NS.WindowActionSkin.Apply(Field(bank, "CloseButton"), state.owner, "close")
@@ -346,6 +366,9 @@ local function ApplyBank(state)
     if NS.Client.isForever then
         decorated = decorated + SkinPool(state, Field(bank, "itemButtonBagPool"), bank, BANK_TAB_LIMIT, SkinBankSlot)
         decorated = decorated + SkinPool(state, Field(bank, "bankPageTabPool"), bank, BANK_TAB_LIMIT, SkinBankPage)
+        local grid = Field(panel, "PaginatedContainerGrid")
+        decorated = decorated + SkinPool(state, grid, grid, BANK_ITEM_LIMIT, SkinBankGridSlot, "EnumerateValidEntries")
+        decorated = decorated + SkinPool(state, grid, grid, BANK_TAB_LIMIT, SkinBankGridSlot, "EnumerateValidHeaders")
     end
     if SkinBankTab(state, Field(panel, "PurchaseTab"), panel) then decorated = decorated + 1 end
     decorated = decorated + SkinPool(state, Field(panel, "bankTabPool"), panel,
@@ -386,6 +409,8 @@ local function InstallBankHooks()
     if NS.Client.isForever then
         HookBankRebuild(bank, "RefreshBagButtons")
         HookBankRebuild(bank, "RefreshPageTabs")
+        -- 1.60.2 builds the slots in one paged grid instead (Camelot/BankPanel.lua).
+        RegisterPagedCallback(Path(bank, "BankPanel", "PaginatedContainerGrid"), QueueBankPaint)
     end
     HookMixin("bank-tab-init", "BankPanelTabMixin", "Init", RefreshBankTab)
     -- RefreshAllItemsForSelectedTab refreshes each button's border in place.
@@ -442,23 +467,11 @@ function DeepWindows:OnWarbandSceneUpdate()
     if icons then ForActiveOwners("journal", ApplyWarbandCards, icons) end
 end
 
-local function RegisterWarbandCallback(icons)
-    if DeepWindows.warbandCallbacks[icons] then return true end
-    local event = Path(_G.PagedContentFrameBaseMixin, "Event", "OnUpdate")
-    if type(event) ~= "string" or not NS.Safety.Invoke(icons, "RegisterCallback",
-        event, DeepWindows.OnWarbandSceneUpdate, DeepWindows) then
-        return false
-    end
-    DeepWindows.warbandCallbacks[icons] = event
-    return true
-end
-
-
 local function ApplyCollections(state)
     if not CategoryEnabled("journal") then return true, "disabled" end
     local icons = WarbandIcons()
     if not icons then return false, "missing" end
-    RegisterWarbandCallback(icons)
+    RegisterPagedCallback(icons, DeepWindows.OnWarbandSceneUpdate)
     return ApplyWarbandCards(state, icons)
 end
 

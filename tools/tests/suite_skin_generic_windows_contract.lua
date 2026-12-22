@@ -1513,6 +1513,87 @@ end
 Section("Forever bank chrome", function() CheckBankChrome(true) end)
 Section("Retail bank chrome", function() CheckBankChrome(false) end)
 
+-- WoW Forever 1.60.2: one paged grid of pooled entries and headers replaces
+-- the slot pools, and the divider moved onto BankPanel (Camelot/BankFrame.xml).
+Section("Forever paged bank grid", function()
+    local client = setmetatable({ isForever = true }, { __index = NS.Client })
+    local deepNS = setmetatable({ Client = client }, { __index = NS })
+    Load("DeepWindows.lua", deepNS)
+    local bank, panel, grid, view = Frame("BankFrame"), Frame("BankPanel"), Frame(nil), Frame(nil)
+    bank.BankPanel, panel.PaginatedContainerGrid, grid.View1 = panel, grid, view
+    function bank:IsShown() return self.shown end
+    local strip, edge, foreignArt = {}, {}, {}
+    panel.BankDivider = {}
+    panel.TopBackgroundStripHost = { TopBackgroundStrip = strip, TopBackgroundStripBottomEdge = edge, Other = foreignArt }
+    local function Slot(parent)
+        local button = Frame(nil)
+        button.icon, button.IconBorder, button.Background, button.NormalTexture = {}, {}, {}, {}
+        button.parent, button.DisabledOverlay = parent, {}
+        function button:GetParent() return self.parent end
+        function button:GetNormalTexture() return self.NormalTexture end
+        return button
+    end
+    local entries, headers, registrations, onUpdate, updateOwner = {}, {}, 0, nil, nil
+    local function Active(list)
+        local set = {}
+        for index = 1, #list do set[list[index]] = true end
+        return next, set
+    end
+    function grid:EnumerateValidEntries() return Active(entries) end
+    function grid:EnumerateValidHeaders() return Active(headers) end
+    function grid:RegisterCallback(event, callback, owner)
+        assert(event == "OnUpdate" and type(owner) == "table", "the bank grid got a wrong registration")
+        registrations, onUpdate, updateOwner = registrations + 1, callback, owner
+    end
+    local oldBank, oldPaged = BankFrame, PagedContentFrameBaseMixin
+    PagedContentFrameBaseMixin = { Event = { OnUpdate = "OnUpdate" } }
+    local fade, restore, attach = NS.Cosmetics.Fade, NS.Cosmetics.RestoreOwner, NS.Surface.Attach
+    local queue, iconApply = NS.Registry.QueueJob, NS.IconSkin.Apply
+    local faded, jobs, attached = {}, {}, {}
+    NS.Cosmetics.Fade = function(region, owner) faded[region] = owner return true end
+    NS.Cosmetics.RestoreOwner = function(owner)
+        for region, painter in pairs(faded) do if painter == owner then faded[region] = nil end end
+    end
+    NS.Surface.Attach = function(target, spec)
+        attached[target] = (attached[target] or 0) + 1
+        return attach(target, spec)
+    end
+    NS.IconSkin.Apply = function() return {} end
+    NS.Registry.QueueJob = function(job) jobs[job] = true end
+    -- One native rebuild: both pools hold their new page before OnUpdate.
+    local function Rebuild(newEntries, newHeaders)
+        entries, headers = newEntries, newHeaders
+        onUpdate(updateOwner)
+        for job in pairs(jobs) do jobs[job] = nil job() end
+    end
+
+    BankFrame, bank.shown = bank, false
+    deepNS.DeepWindows.Apply("bank")
+    deepNS.DeepWindows.Apply("bank")
+    Expect(registrations == 1, "the paged bank grid got no single rebuild callback")
+    if registrations == 1 then
+        local first, second, below, inline, foreign = Slot(view), Slot(view), Slot(grid), Slot(view), Slot(bank)
+        bank.shown = true
+        Rebuild({ first, foreign }, { below })
+        Expect(attached[first] == 1 and attached[below] == 1 and faded[first.NormalTexture] and faded[below.Background],
+            "paged bank slots kept their native plates")
+        Expect(not attached[foreign], "the bank grid skinned a button outside its views")
+        Expect(not faded[below.DisabledOverlay], "a paged bank bag slot lost its lock indicator")
+        Expect(faded[panel.BankDivider] and faded[strip] and faded[edge] and not faded[foreignArt],
+            "the paged bank kept its divider or strip")
+        Rebuild({ first, second }, { below, inline })
+        Expect(attached[first] == 1 and attached[second] == 1 and attached[below] == 1 and attached[inline] == 1,
+            "a bank page change left unskinned or twice skinned slots")
+        deepNS.DeepWindows.Disable("bank")
+        Expect(not next(faded) and first.surfaceVisible == false and below.surfaceVisible == false,
+            "disabling the paged bank skin failed to restore its art")
+    end
+
+    BankFrame, PagedContentFrameBaseMixin = oldBank, oldPaged
+    NS.Cosmetics.Fade, NS.Cosmetics.RestoreOwner, NS.Surface.Attach = fade, restore, attach
+    NS.Registry.QueueJob, NS.IconSkin.Apply = queue, iconApply
+end)
+
 Section("common menus", function()
     Load("DeepWindows.lua")
     Load("DeepWindowsProfessions.lua")
