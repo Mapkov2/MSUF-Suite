@@ -958,12 +958,45 @@ do
         if name == "PlayerSpellsFrame" then
             controls.grip.scripts.OnMouseDown(controls.grip, "LeftButton")
             local beforeCombatScale, beforeCombatWrites = panel.scale, panel.geometryWrites
+            combatJobs[controls.replayKey] = nil
             combat = true
             cursorX, cursorY = 900, 100
             controls.grip.scripts.OnUpdate(controls.grip)
             Check(panel.scale == beforeCombatScale and panel.geometryWrites == beforeCombatWrites
                 and not controls.grip.scripts.OnUpdate, "combat did not stop the protected spellbook scale drag")
             combat = false
+            Check(not combatJobs[controls.replayKey], "a motionless combat scale drag queued work")
+            -- A size dragged before combat is kept, for a first and for an earlier saved size.
+            for _, start in ipairs({ 1, savedScale }) do
+                NS.DB.windowControls.scales[name] = start ~= 1 and start or nil
+                NS.WindowControls.Refresh()
+                Check(panel.scale == start, "the spellbook did not start at its stored size")
+                cursorX, cursorY = 900, 100
+                controls.grip.scripts.OnMouseDown(controls.grip, "LeftButton")
+                cursorX, cursorY = 860, 140
+                controls.grip.scripts.OnUpdate(controls.grip)
+                local dragged, draggedWrites = panel.scale, panel.geometryWrites
+                local getScale, hiddenScale = panel.GetScale, {}
+                secretValues[hiddenScale] = true
+                if start ~= 1 then panel.GetScale = function() return hiddenScale end end
+                combat = true
+                controls.grip.scripts.OnUpdate(controls.grip)
+                controls.grip.scripts.OnMouseUp(controls.grip)
+                Check(dragged ~= start and panel.geometryWrites == draggedWrites and not controls.drag
+                    and NS.DB.windowControls.scales[name] == dragged,
+                    "combat during a spellbook scale drag lost its size or wrote protected geometry")
+                combat = false
+                panel.GetScale, secretValues[hiddenScale] = getScale, nil
+                local replay = combatJobs[controls.replayKey]
+                combatJobs[controls.replayKey] = nil
+                replay()
+                Check(panel.scale == dragged, "the interrupted spellbook size did not survive combat")
+                Check(NS.WindowControls.SetEnabled(false) and panel.scale == 1
+                    and NS.WindowControls.SetEnabled(true) and panel.scale == dragged,
+                    "turning the controls off kept the interrupted spellbook size")
+            end
+            NS.DB.windowControls.scales[name] = savedScale
+            NS.WindowControls.Refresh()
             panel:SetMovable(false)
             controls.titleDrag.scripts.OnDragStart(controls.titleDrag)
             Check(panel.moving and panel.movable, "implicit spellbook root could not move outside combat")

@@ -294,11 +294,11 @@ local function EndDrag(state)
     if not drag then return end
     state.drag, state.dragGrip = nil, nil
     GeometryInteraction(state.frame, false)
-    if not CanChangeFrameGeometry(state.frame) or not Safety.CanDecorate(grip, not IsCombat()) then return end
-    if grip:IsMouseOver() then grip:SetButtonState("NORMAL") end
-    local scale = state.frame:GetScale()
-    -- Clicks or gamepad presses without movement leave no history.
-    if not PublicNumber(scale) or scale == drag.scale then return end
+    local writable = CanChangeFrameGeometry(state.frame) and Safety.CanDecorate(grip, not IsCombat())
+    if writable and grip:IsMouseOver() then grip:SetButtonState("NORMAL") end
+    local scale = state.dragScale
+    -- The frame may no longer be readable when combat interrupts a drag.
+    if not scale or scale == drag.scale then return end
     if NS.DB and NS.DB.windowControls and NS.DB.windowControls.scales then
         local value = math.floor(scale * 100 + 0.5) / 100
         if NS.DB.windowControls.scales[state.name] ~= value then
@@ -309,6 +309,7 @@ local function EndDrag(state)
         end
         state.customScale = true
         InstallPanelPositionHook()
+        if not writable then NS.CombatGate.RunOrDefer(state.replayKey, state.replayShow) return end
         if state.customPosition or state.dock then ApplyStoredPosition(state) end
         if SafeControls(state) and not state.suitePresentation then
             if HasCaption(state) then Chrome.ShowCaption(state, Chrome.Level(state) + CONTROL_LEVEL_OFFSET) end
@@ -319,19 +320,19 @@ local function EndDrag(state)
 end
 
 local function UpdateDrag(state)
-    local drag = state.drag
+    local drag, frame = state.drag, state.frame
     if not drag then return end
     if not IsMouseButtonDown("LeftButton") then
         EndDrag(state)
         return
     end
-    if not CanChangeFrameGeometry(state.frame) or not state.frame:IsShown() then
+    if not CanChangeFrameGeometry(frame) or not frame:IsShown() then
         EndDrag(state)
         return
     end
     local x, y = GetCursorPosition()
     if type(x) ~= "number" or type(y) ~= "number" then return end
-    local current = state.frame:GetScale()
+    local current = frame:GetScale()
     if not PublicNumber(current) then return end
     local delta = ((x - drag.x) + (drag.y - y)) * 0.5
     local scale = ClampScale(drag.scale + delta / drag.pixels)
@@ -339,7 +340,8 @@ local function UpdateDrag(state)
     local fit = state.suiteBounds and Policy.FitGeometry(state)
     if fit then scale = math.min(scale, fit) end
     if scale ~= current then
-        state.frame:SetScale(scale)
+        frame:SetScale(scale)
+        state.dragScale = scale
         if state.name == "BankFrame" and SafeControls(state) then Chrome.PlaceGrip(state.grip, state) end
     end
 end
@@ -369,7 +371,7 @@ local function BeginDrag(state, grip)
     local drag = state.dragStart or {}
     state.dragStart = drag
     drag.x, drag.y = x, y
-    drag.scale, drag.pixels = scale, pixels
+    drag.scale, drag.pixels, state.dragScale = scale, pixels, nil
     grip = grip or state.grip
     controlStates[grip] = state
     state.drag, state.dragGrip = drag, grip
@@ -757,7 +759,6 @@ local function SuspendPositionHook(suspended)
 end
 NS.BindWindowControlUpdates(WindowControls, activeStates, SafeControls, IsCombat, RefreshHiddenClamps, CanChangeFrameGeometry,
     EndMove, ApplyStoredPosition, SuspendPositionHook)
-
 
 function WindowControls.SetSuitePresentation(frame, visible)
     local state = WindowControls.states[frame]
