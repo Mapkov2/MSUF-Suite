@@ -124,7 +124,7 @@ local function CopyCategory(rule, field)
     if field:match("^Health[WH].*Delta$") then return "dimensions" end
     -- The side sections hold settings of both types of the side (friendly target arrows sit in "enemy").
     if FIELD_SECTIONS[section] or section == "enemy" or section == "friendly" then
-        if field:match("Offset[XY]$") then return "positions" end
+        if field:match("Offset[XY]$") or field:match("^FocusMarker[XY]$") or field == "TargetClassResourceY" then return "positions" end
         if field:match("^Cast") then return "cast" end
         if section == "plateStatus" or field:match("^Raid") then return "status" end
         if section == "plateTextDisplay" or section == "nameText" or field:match("^Name") or field:match("^HealthText")

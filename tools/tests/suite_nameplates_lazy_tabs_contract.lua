@@ -1101,6 +1101,17 @@ do
         end
         for key in pairs(config) do config[key] = nil end
         for key, value in pairs(before) do config[key] = value end
+        -- The places of the focus diamond and the class resource go with Position, not with Style.
+        for _, pair in ipairs({ { "enemy", "neutral" }, { "neutral", "enemy" }, { "friendly", "friendlyNpc" }, { "friendlyNpc", "friendly" } }) do
+            local style = P.NameplatesWorkspace.CopyValues(pair[1], pair[2], { style = true })
+            local place = P.NameplatesWorkspace.CopyValues(pair[1], pair[2], { positions = true })
+            for _, field in ipairs({ "FocusMarkerX", "FocusMarkerY", "TargetClassResourceY" }) do
+                local key = pair[2] .. field
+                local rule = P.catalog.nameplates.rules[key]
+                assert(style[key] == nil and (place[key] ~= nil) == (rule ~= nil), "Copy To put " .. key .. " under the wrong category")
+            end
+            assert(style[pair[2] .. "TargetClassResourceWidth"] ~= nil, "Copy To lost the class resource's size under Style")
+        end
         all.auras = nil
         assert(P.NameplatesWorkspace.CopyValues("neutral", "enemy", all).auraEnemyDotsAlpha == nil,
             "Copy To copied aura rows with Auras off")
