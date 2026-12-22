@@ -65,9 +65,12 @@ local function Top(region) return select(5, region:GetPoint()) end
 
 -- Default: the readout line, owner coordinates in the first row (-104).
 local f = Popup("readout")
+-- The 420-pixel shell has a dedicated toggle row above the footer on 8.0.
+local footerRow = host:find("MidnightSimpleUnitFrames-8.0", 1, true) and 40 or 0
+Check((f._onlyThisBtn ~= nil) == (footerRow > 0), "unexpected footer controls for the host")
 Check(f._summaryFS:IsShown() and f._summaryFS:GetText():find("W ", 1, true) ~= nil, "default readout missing")
 Check(Top(f._activeControlSet.rows[1]) == -104, "default owner rows moved")
-Check(f:GetHeight() == 304 and Top(f._settingsBtn) == -190, "default popup geometry changed")
+Check(f:GetHeight() == 304 + footerRow and Top(f._settingsBtn) == -190, "default popup geometry changed")
 local readoutSet = f._activeControlSet
 
 -- Opted out: no readout; rows, buttons and height move up by its line.
@@ -78,7 +81,7 @@ Check(Top(f._activeControlSet.rows[1]) == -76 and Top(f._activeControlSet.rows[2
     "the rows did not move into the readout line")
 -- MSUF 8.0 has "Reset position" in the footer (_resetPosBtn); MSUF 7.0 keeps its reset beside the settings button.
 local resetInPlace = f._resetPosBtn and f._resetPosBtn:IsShown() or f._resetBtn and Top(f._resetBtn) == -162
-Check(f:GetHeight() == 276 and Top(f._settingsBtn) == -162 and resetInPlace,
+Check(f:GetHeight() == 276 + footerRow and Top(f._settingsBtn) == -162 and resetInPlace,
     "the popup kept the readout's height")
 
 -- Opted out without owner coordinates: the generic row moves up as well.
@@ -90,6 +93,6 @@ Check(Top(f._activeControlSet.rows[1]) == -116, "the controls overlap the lifted
 f = Popup("readout")
 Check(f._summaryFS:IsShown() and Top(f._positionRow) == -104, "the default popup kept the lift")
 Check(f._activeControlSet == readoutSet and Top(readoutSet.rows[1]) == -104, "the default rows were moved")
-Check(f:GetHeight() == 304, "the default popup kept the lifted height")
+Check(f:GetHeight() == 304 + footerRow, "the default popup kept the lifted height")
 Check(em.State.CancelAll() ~= false, "discard failed")
 print("Mover popup summary: " .. checks .. " checks passed (" .. flavor .. ")")
