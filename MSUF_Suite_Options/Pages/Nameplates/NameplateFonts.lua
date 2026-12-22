@@ -197,15 +197,39 @@ local function HostValues(changes, trial)
     return values
 end
 
-local function WriteHostText(values)
+local colorRevision = 0
+local function PaintColor()
+    local module = P.S.instances[ID]
+    if module and module.active then
+        colorRevision = colorRevision + 1
+        P.Suite.Dispatch(module.RefreshTextColors, module, true)
+    end
+    P.Refresh()
+end
+
+local function OpenPalette(anchor, options, targets)
+    local before = colorRevision
+    return P.W.OpenContextColors(anchor, options, targets, function()
+        if colorRevision ~= before then P.S.Apply(ID) end
+    end)
+end
+
+local function ApplyColor(values, clear)
+    local ok = P.S.ApplyNameplateColor({ version = 1, nameplates = values, clear = clear })
+    if ok then PaintColor() end
+    return ok
+end
+
+local function WriteHostText(values, color)
     local settings = HostSettings()
     if not values or not settings or P.Combat() then return false end
     local ok
     P.WithHistory(P.Tr("Nameplate font"), "suite:nameplates.hostFont", function()
-        ok = settings.Apply({ version = 1, nameplates = values })
+        if color then ok = ApplyColor(values)
+        else ok = settings.Apply({ version = 1, nameplates = values }) end
         return ok
     end)
-    P.Refresh()
+    if not color then P.Refresh() end
     return ok
 end
 
@@ -319,20 +343,18 @@ function Fonts.NameColorTarget()
     if not (NativeScope() and HostSettings()) then return end
     if NameMode("player") ~= "CUSTOM" then return nil, P.Tr("Choose Custom Color for player names first.") end
     return {
-        label = P.Tr("Custom name color"), settingKey = "nameplates.nameColorR",
+        label = P.Tr("Custom name color"), settingKey = "nameplates.nameColorR", openPicker = OpenPalette,
         get = function()
             local text = HostText()
             return text.nameColorR or 1, text.nameColorG or 1, text.nameColorB or 1
         end,
         set = function(r, g, b)
-            return WriteHostText(HostValues({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b }))
+            return WriteHostText(HostValues({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b }), true)
         end,
         captureState = function() return CaptureColor(NAME_COLOR_FIELDS) end,
         restoreState = function(saved)
             if P.Combat() then return false end
-            local ok = Bridge.ApplyNameplateSettings({ version = 1, nameplates = saved.values, clear = saved.clear })
-            if ok then P.Refresh() end
-            return ok
+            return ApplyColor(saved.values, saved.clear)
         end,
     }
 end
@@ -391,12 +413,10 @@ local function DefaultColorTarget()
     local function Apply(values, clear)
         if P.Combat() or profile ~= Bridge.CurrentFrameProfile() or suiteProfile ~= P.Suite.DB
             or not Fonts.UsesSharedFont() then return false end
-        local ok = Bridge.ApplyNameplateSettings({ version = 1, nameplates = values, clear = clear })
-        if ok then P.Refresh() end
-        return ok
+        return ApplyColor(values, clear)
     end
     return {
-        label = P.Tr("Default font color"), settingKey = "nameplates.fontColorR",
+        label = P.Tr("Default font color"), settingKey = "nameplates.fontColorR", openPicker = OpenPalette,
         get = function()
             local color = provider.Nameplates({}).textColor
             return color.r, color.g, color.b
@@ -566,7 +586,7 @@ function Fonts.FriendlyNPCColorTarget()
     if not colors or not colors.GetNPCColor or not colors.SetNPCColor then return end
     local profile = Bridge.CurrentFrameProfile()
     return {
-        label = P.Tr("Friendly NPC Color"),
+        label = P.Tr("Friendly NPC Color"), openPicker = OpenPalette,
         settingKey = "colors.npc.color.friendly",
         get = function() return colors.GetNPCColor("friendly") end,
         set = function(r, g, b)
@@ -574,8 +594,7 @@ function Fonts.FriendlyNPCColorTarget()
             P.WithHistory(P.Tr("Friendly NPC Color"), "colors.npc.color.friendly", function()
                 colors.SetNPCColor("friendly", r, g, b)
             end)
-            P.S.Apply("nameplates")
-            P.Refresh()
+            PaintColor()
             return true
         end,
     }

@@ -509,6 +509,35 @@ if Fonts.HostTypography() then
     assert(not Fonts.NameColorTarget(), "the custom name color is offered while the player name color is not Custom")
     GP.FontTextColorModeSetFor("nameplates", "player", "CUSTOM")
     local target = assert(Fonts.NameColorTarget(), "no custom name color while the player name color is Custom")
+    do
+        local S, counts, paints = P.S, {}, 0
+        local apply, started, instance, open = S.Apply, S.started, S.instances.nameplates, P.W.OpenContextColors
+        local active, done = {}
+        for _, id in ipairs({ "nameplates", "bags", "characterPanel" }) do
+            active[id], S.states[id].active = S.states[id].active, true
+        end
+        S.started = true
+        S.instances.nameplates = { active = true, RefreshTextColors = function(_, paint) if paint then paints = paints + 1 end end }
+        S.Apply = function(id) counts[id] = (counts[id] or 0) + 1 end
+        P.W.OpenContextColors = function(_, _, _, finish) done = finish return true end
+        for _, owner in ipairs({ target, Fonts.DefaultColorTarget(), (Fonts.FriendlyNPCColorTarget()) }) do
+            local restore = owner.captureState and owner.captureState()
+            local r, g, b = owner.get()
+            counts, paints = {}, 0
+            P.OpenRuleColors(nil, "Colors", ID, {}, nil, function() return { { label = "Other" }, owner } end)
+            for i = 1, 10 do assert(owner.set(i / 20, .2, .1)) end
+            assert(not counts.bags and not counts.characterPanel and not counts.nameplates and paints == 10,
+                "palette drag reapplied modules instead of repainting active nameplates")
+            if restore then assert(owner.restoreState(restore)) else assert(owner.set(r, g, b)) end
+            done(true)
+            assert(counts.nameplates == 1 and not counts.bags and not counts.characterPanel, "picker finish did not settle once")
+        end
+        counts = {}
+        S.ApplyGlobalFont(true)
+        assert(counts.bags == 1 and counts.characterPanel == 1, "full font recovery was suppressed")
+        for _, id in ipairs({ "nameplates", "bags", "characterPanel" }) do S.states[id].active = active[id] end
+        S.Apply, S.started, S.instances.nameplates, P.W.OpenContextColors = apply, started, instance, open
+    end
     local before = target.captureState()
     assert(target.set(.2, .4, .6), "the custom name color did not reach MSUF")
     assert(GP.FontScopeGetFor("nameplates", "nameColorR", 1) == .2 and GP.FontScopeGetFor("nameplates", "nameColorG", 1) == .4

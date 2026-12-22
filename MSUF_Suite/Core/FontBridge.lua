@@ -43,8 +43,17 @@ local function ApplyModules()
         if S.states[id].active then S.Apply(id) end
     end
 end
+-- The host synchronously requests global font recovery even for a plate-only color write.
+local plateColor
+function S.ApplyNameplateColor(payload)
+    if plateColor then return false end
+    plateColor = true
+    local ok = NS.Dispatch(NS.HostBridge.ApplyNameplateSettings, payload)
+    plateColor = nil
+    return ok
+end
 function S.ApplyGlobalFont(force)
-    if not S.started then return end
+    if plateColor or not S.started then return end
     local path, epoch = NS.GlobalFontPath(), _G.MSUF_FontApplyEpoch
     if not force and path == lastPath and epoch == lastEpoch then return end
     lastPath, lastEpoch = path, epoch

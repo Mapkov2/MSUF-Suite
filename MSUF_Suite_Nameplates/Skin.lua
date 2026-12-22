@@ -3,9 +3,8 @@ local NS, S = private.NS, private.Suite
 local IsSecret = NS.IsSecret or function(value) return not S.Public(value) end
 local Mode, Key, RoleKey = private.Mode, private.Key, private.RoleKey
 local LOOK_BLIZZARD = Mode.LOOK_BLIZZARD
-local Style = NS.NameplateStyle
+local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
 local Gradient = Style.Gradient
-local Kinds = NS.NameplateKinds
 local Views, Side = Kinds.Views, Kinds.Side
 -- By plate type: the border size and the health gradient plan of its plates.
 local outlineSizes, gradients = {}, {}
@@ -15,10 +14,8 @@ local KickReady, Selection, AuraColors = private.KickReady, private.Selection, p
 local Decor, Mouseover, Names = private.Decor, private.Mouseover, private.FriendlyNames
 local FilterFriendlyName, RestoreFriendlyName = Names.Filter, Names.Restore
 local PaintPlain, RestorePlain, plain = Names.PaintPlain, Names.RestorePlain, Names.plain
-local NameText = private.NameText
-local AuraDisplay, Extensions = private.AuraDisplay, private.Extensions
-local Textures = private.Textures
-local Listeners = private.SkinListeners
+local NameText, AuraDisplay, Extensions = private.NameText, private.AuraDisplay, private.Extensions
+local Textures, Listeners = private.Textures, private.SkinListeners
 local CoverPlate, coveredHooks, plateHooks = Listeners.CoverPlate, Listeners.coveredHooks, Listeners.plateHooks
 local IN_COMBAT = { inCombat = true }
 local NO_SETTINGS = {}
@@ -693,8 +690,7 @@ function M:Enable()
     self:Refresh()
 end
 
--- Every plate type has its own bar settings, castbar style, border size, gradient and target marker; the plates
--- of a type read these by PlateScope(uf).
+-- PlateScope selects the bar settings, castbar style, border, gradient and target marker.
 local function ConfigureTypes(module)
     local shared = Textures.SharedBars()
     for _, scope in ipairs(Kinds.List) do
@@ -709,6 +705,12 @@ local function ConfigureTypes(module)
     end
 end
 
+function M:RefreshTextColors(paint)
+    Text.Configure(self.config, self.castbarStyle)
+    NameText.Configure()
+    Names.ConfigureNameOnly()
+    if paint then RefreshActive(self) end
+end
 function M:Refresh()
     CancelQuestRefresh(self)
     local c = self.config
@@ -726,9 +728,7 @@ function M:Refresh()
     Decor.Configure(self)
     Layout.Configure(self.config)
     Roles.Configure(self.config)
-    Text.Configure(self.config, self.castbarStyle)
-    NameText.Configure()
-    Names.ConfigureNameOnly()
+    self:RefreshTextColors()
     Power.ConfigureEnemy()
     Auras.Configure(c)
     CVars.Apply(self)

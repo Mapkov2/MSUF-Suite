@@ -475,7 +475,8 @@ function P.OpenRuleColors(anchor, title, id, rules, isRelevant, extraTargets, ac
             targets[#targets + 1] = P.RuleColorTarget(id, rule, nil, isRelevant, nil, activate)
         end
     end
-    local open = targets[1] and targets[1].openPicker or W.OpenContextColors
+    local open = W.OpenContextColors
+    for _, target in ipairs(targets) do if target.openPicker then open = target.openPicker break end end
     return open(anchor, { title = Tr(title), maxTargets = #targets }, targets)
 end
 
