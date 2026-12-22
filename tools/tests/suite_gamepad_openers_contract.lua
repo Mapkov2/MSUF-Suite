@@ -459,6 +459,16 @@ Case("menus", function()
     end
     panel:Hide()
 
+    log.plain = nil
+    S.ContextMenu(owner, Generator(log))
+    W.UIParent:Hide()
+    W.UIParent:Show()
+    assert(not panel.shown and not S.IsMenuDialogOpen(), "a hidden UI brought the menu back without entries")
+    S.ContextMenu(owner, Generator(log))
+    assert(panel.events.GLOBAL_MOUSE_DOWN and W.padNavigation.Top() == panel, "reopened menu lost pad or click-away")
+    W.Click(Row(panel, "Plain"))
+    assert(log.plain == "plain-data" and not panel.shown, "reopened menu lost its callback")
+
     -- A menu taller than the screen scrolls: its rows sit in a scroll frame's
     -- child (Classic MSUF's ScrollIntoView walks a row's parents to the
     -- ScrollFrame), the panel fits the screen, the wheel scrolls the rest

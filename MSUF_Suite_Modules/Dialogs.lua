@@ -509,7 +509,7 @@ local function MenuClickAway(panel, event)
 end
 
 local function ClearMenu(panel)
-    panel:Hide() -- one the whole UI hid would come back without its entries
+    if panel:IsShown() then panel:Hide() end -- a hidden parent leaves the list marked as shown
     if panel.keyRow then Private.ContextMenuKeys.Clear(panel) end
     panel:UnregisterAllEvents()
     if panel.hoveredRow then HideRowTooltip(panel.hoveredRow) end
@@ -518,7 +518,6 @@ local function ClearMenu(panel)
     for _, row in ipairs(panel.rows) do row.entry = nil end
     panel.entries = nil
 end
-
 local function MenuPanel(name)
     local panel = PadPanel(name)
     panel:SetScript("OnEvent", MenuClickAway)
