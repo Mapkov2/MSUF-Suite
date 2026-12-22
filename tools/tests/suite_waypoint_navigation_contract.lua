@@ -342,6 +342,33 @@ assert(module.view.root:IsShown() and SuperTrackedFrame.Icon:GetAlpha() == 0,
 module:Disable()
 assert(not Ticking() and SuperTrackedFrame.Icon:GetAlpha() == 1)
 assert(taxi.disabled == 1, "disabling navigation left the flight map markers")
+-- Forever 1.60.2: C_Navigation belongs to Blizzard's secure code, addons keep GetNextWaypointForMap alone.
+-- The Suite marker cannot follow a destination there; everything else of the module works.
+do
+    local full, slash, command = C_Navigation, Suite.RegisterSlash, nil
+    C_Navigation = { GetNextWaypointForMap = function() end }
+    Suite.RegisterSlash = function(_, fn, name) command = name == "/msufnav" and fn end
+    assert(NS.SuiteCatalog.navigation.available(), "navigation is unavailable without the native projection")
+    local function NativeMarker(when)
+        assert(not module.running and not Ticking() and not module.view.root:IsShown()
+            and SuperTrackedFrame.Icon:GetAlpha() == 1, when .. " did not leave the destination to Blizzard's marker")
+    end
+    module:Enable()
+    assert(module.supported, "the tracked map pin was not read")
+    NativeMarker("a destination tracked at login")
+    events.SUPER_TRACKING_CHANGED(module, "SUPER_TRACKING_CHANGED")
+    Advance(1)
+    NativeMarker("a destination tracked later")
+    assert(navigation.Select({ map = 84, x = .7, y = .8, name = "Place" }, "saved") and world.x == .7,
+        "a saved place could not be tracked")
+    command("20 30 A spot")
+    assert(world.x == .2 and world.y == .3, "/msufnav stopped working")
+    C_Navigation, Suite.RegisterSlash = full, slash
+    events.SUPER_TRACKING_CHANGED(module, "SUPER_TRACKING_CHANGED")
+    assert(module.running and module.view.root:IsShown() and SuperTrackedFrame.Icon:GetAlpha() == 0,
+        "the public projection no longer drives the Suite marker")
+    module:Disable()
+end
 local point = navigation.Parse("/way 84 12.3,45.6 A place", 1)
 assert(point and point.map == 84 and math.abs(point.x - .123) < .00001 and math.abs(point.y - .456) < .00001)
 assert(not navigation.Parse("/way 84 120 5", 1))

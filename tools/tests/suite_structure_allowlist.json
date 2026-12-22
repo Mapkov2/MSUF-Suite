@@ -4589,6 +4589,12 @@
   {
    "file": "MSUF_Suite_QualityOfLife/Navigation/Navigation.lua",
    "kind": "client",
+   "reason": "Forever 1.60.2 gives addons only GetNextWaypointForMap of C_Navigation. Without the projection frame Blizzard's own marker stays; saved places, routes and commands keep working.",
+   "symbol": "C_Navigation.GetFrame"
+  },
+  {
+   "file": "MSUF_Suite_QualityOfLife/Navigation/Navigation.lua",
+   "kind": "client",
    "reason": "Retail 12.1.0 and 12.1.5 can lack a usable mapped-device reader. Only enable native stick input when both the frame and input service offer it.",
    "symbol": "C_GamePad.GetDeviceMappedState"
   },

@@ -533,6 +533,8 @@ local function Visible(self, visible)
 end
 
 local function Native(self)
+    -- Forever 1.60.2 keeps the projection to Blizzard's secure code, whose own marker then stays.
+    if not C_Navigation.GetFrame then return false end
     local frame = C_Navigation.GetFrame()
     if not Suite.Public(frame) or not frame or NS.Safety.IsForbidden(frame) then return false end
     local native = _G.SuperTrackedFrame
