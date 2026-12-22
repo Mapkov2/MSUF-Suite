@@ -100,6 +100,49 @@ do
     HB.IconSkinLook, HB.PaintIconSkin, S.ClassRGB = look, paint, color
     C.Cold()
 end
+-- The preview copy of another spec follows a live view that drops a field:
+-- a matched bar width, a bar shape.
+do
+    local keys, follow = CDM.KEYS.bar, NS.ShapeArt.Follow
+    local saved = { config[keys.barWidth], config[keys.fillAxis] }
+    local ctx = S.CooldownManagerEditorContext(266, 9, "WARLOCK")
+    local widget, material = getmetatable(stage)
+    function widget:SetOrientation(value) self.orientation = value end
+    function widget:SetReverseFill(value) self.reversed = value end
+    NS.ShapeArt.Follow = function() return nil, material end
+    local function Copy(width)
+        config[keys.barWidth] = width
+        C.Cold()
+        assert(S.CooldownManagerEditorContext(266, 9, "WARLOCK") == ctx, "a bar width rebuilt the editor context")
+        local live = C.views.bar
+        local copy = C.Editor.View(ctx, "bar", live)
+        for field in pairs(copy) do
+            assert(live[field] ~= nil or field:find("^editor"), "the preview of another spec keeps the dropped " .. field)
+        end
+        assert(copy.barW == live.barW and copy.matchW == live.matchW and copy.barMaterial == material)
+    end
+    -- Sizes land on whole pixels.
+    local function Drawn(axis, length)
+        local drawn = S.CooldownManagerRenderPreview(stage, "bar", 1000, 400, ctx)
+        return math.abs((axis > 2 and drawn.pvH or drawn.pvW) - length) < 1
+    end
+    for _, axis in ipairs({ 1, 3 }) do
+        config[keys.fillAxis] = axis
+        Copy(0)
+        C.Settings.MatchWidth("bar", 62)
+        assert(Drawn(axis, 62), "the preview of another spec missed the matched width")
+        Copy(300)
+        assert(Drawn(axis, 300), "a fixed bar width kept the matched size")
+        Copy(0)
+        assert(Drawn(axis, assert(C.views.bar.barW)), "a bar back at width 0 does not match again")
+    end
+    material = "DEFAULT"
+    Copy(300)
+    material = nil
+    Copy(300)
+    NS.ShapeArt.Follow, config[keys.barWidth], config[keys.fillAxis] = follow, saved[1], saved[2]
+    C.Cold()
+end
 -- Hover borrows the exact canvas sample, even in a different spec or with
 -- normal glows off. It must not replace its choices or its held timer.
 do
