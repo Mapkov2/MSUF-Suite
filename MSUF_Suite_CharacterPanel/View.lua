@@ -674,6 +674,7 @@ function View:ShowCurrency(state, combat, reset)
     end
     reset = reset or self.contentTab ~= self.tab
     Visible(self.report.scroll, false)
+    NS.GearSetsView.Hide(self, SET_STYLE)
     if self.combatReport then Visible(self.combatReport.canvas, false) end
     ShowReport(self)
     local groups = state.groups or GROUP_EMPTY

@@ -1860,6 +1860,14 @@ do
     assert(full.setPane == pane and pane.parent == full.report.parent and pane:IsShown()
         and full.setReport.scroll:IsShown() and not full.report.scroll:IsShown(), "the list view did not fit slots beside the manager")
     assert(full.setReport.width < full.report.width)
+    full.setManager, full.tab = nil, "currency"
+    CURRENCY_FILTER_TYPE_CHARACTER, UnitName = "%s Only", function() return "Player" end
+    full:ShowCurrency({ query = "", groups = groups, module = { tab = "currency", view = full, config = {} } }, false)
+    assert(full.currencyReport.scroll:IsShown() and not pane:IsShown() and not full.setReport.scroll:IsShown()
+        and not pane.list.session, "the equipment manager and its report stayed on the Currency tab")
+    full.setManager, full.tab = session, "overview"
+    full:ShowGroups(groups)
+    assert(pane:IsShown() and full.setReport.scroll:IsShown(), "the manager did not come back after Currency")
     full.setManager = nil
     full:ShowGroups(groups)
     assert(not pane:IsShown() and not full.setReport.scroll:IsShown() and full.report.scroll:IsShown(),

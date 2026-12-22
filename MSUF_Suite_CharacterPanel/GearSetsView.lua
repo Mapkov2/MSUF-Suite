@@ -398,16 +398,19 @@ local function HidePane(view, style)
     pane.list.session = nil
 end
 
+function SetView.Hide(view, style)
+    if view.setReport then style.Visible(view.setReport.scroll, false) end
+    HidePane(view, style)
+end
+
 function SetView.ShowList(list, fixed, groups, reset, combat, style)
     local view, show = list.view, style.Visible
     local rail, session = list == view.rail, not combat and list.view.setManager
     if rail and view.detailSlot then session = nil end
     local split = view.setReport
-    if rail or not session then
-        if split then show(split.scroll, false) end
-    end
+    if rail and split then show(split.scroll, false) end
     if not session then
-        HidePane(view, style)
+        SetView.Hide(view, style)
         return Layout.ShowList(list, fixed, groups, reset, combat, show)
     end
     show(list.scroll, false)
