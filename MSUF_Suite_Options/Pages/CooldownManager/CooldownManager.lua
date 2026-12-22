@@ -621,13 +621,13 @@ local CLEAR_TIPS = {
 local SHARED_CLEAR = { "Empties this shared group for all specializations.", "Remove every spell from %s for all specializations?", "Remove" }
 local function PasteBlizzardLayout()
     if Page.EditorBlocked() or Page.ForeignSpec() or not S.CooldownManagerReadBlizzardString then return end
-    local spec, profile = Page.Spec(), S.Database.GetActiveProfileName()
+    local spec, profile = Page.Spec(), Suite.Database.GetActiveProfileName()
     P.AskText("suite.cdm.pasteBlizzard", Tr("Paste a Blizzard Cooldown Manager export"), function(blob)
         local bars, reason, count = S.CooldownManagerReadBlizzardString(blob)
         if not bars then S.Print(Tr(reason)) return end
         local message = Tr("Import %d Blizzard cooldowns into this specialization's built-in Suite bars?"):format(count)
         P.Confirm("suite.cdm.applyBlizzardPaste", message, function()
-            if Page.Spec() ~= spec or S.Database.GetActiveProfileName() ~= profile then
+            if Page.Spec() ~= spec or Suite.Database.GetActiveProfileName() ~= profile then
                 S.Print(Tr("The specialization or profile changed. Paste the layout again."))
                 return
             end

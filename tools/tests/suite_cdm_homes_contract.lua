@@ -1415,6 +1415,40 @@ do
     assert(Page.undo and not ui.renameBar:IsShown() and not ui.deleteBar:IsShown())
 end
 assert(not Page.IsOn("c1") and ui.scope ~= "c1")
+-- List actions > Paste Blizzard layout asks for the text, then imports once into the specialization and profile it was opened for.
+do
+    local W, S, Database = P.W, P.S, P.Suite.Database
+    local old = { W.OpenDropdown, P.AskText, P.Confirm, S.CooldownManagerReadBlizzardString, Page.ImportBlizzardWithUndo, S.Print,
+        Page.Spec, Database.GetActiveProfileName }
+    local bars, imported, notices, answer, accept = {}, 0, 0, nil, nil
+    W.OpenDropdown = function(_, choices, _, picked)
+        for _, item in ipairs(choices) do
+            if item.value == "paste" then assert(not item.disabled) picked("paste") end
+        end
+    end
+    P.AskText = function(key, _, callback) assert(key == "suite.cdm.pasteBlizzard") answer = callback end
+    P.Confirm = function(_, _, callback) accept = callback end
+    S.CooldownManagerReadBlizzardString = function(text) assert(text == "1|export") return bars, nil, 3 end
+    Page.ImportBlizzardWithUndo = function(pasted) assert(pasted == bars) imported = imported + 1 end
+    S.Print = function() notices = notices + 1 end
+    local function Paste()
+        Page.OpenListActions(ui.copy)
+        answer("1|export")
+    end
+    Paste()
+    accept()
+    assert(imported == 1 and notices == 0, "the pasted Blizzard layout was not imported")
+    Paste()
+    Page.Spec = function() return -1 end
+    accept()
+    Page.Spec = old[7]
+    Paste()
+    Database.GetActiveProfileName = function() return "another profile" end
+    accept()
+    assert(imported == 1 and notices == 2, "a paste reached another specialization or profile")
+    W.OpenDropdown, P.AskText, P.Confirm, S.CooldownManagerReadBlizzardString, Page.ImportBlizzardWithUndo, S.Print,
+        Page.Spec, Database.GetActiveProfileName = unpack(old, 1, 8)
+end
 -- Exercise real navigation through all sections of each built-in catalog
 -- shape. The other cooldown slots use the same family. spellsData belongs to
 -- the popover above and deliberately has no independent string control.
