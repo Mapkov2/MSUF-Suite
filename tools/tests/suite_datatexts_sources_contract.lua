@@ -380,6 +380,20 @@ GetLatestThreeSenders = function()
     return "secret", "Sender", nil
 end
 NS.InCombat = function() return false end
+local starter, lastBuild, buildMenu = false, 11, nil
+C_ClassTalents = { GetStarterBuildActive = function() return starter end,
+    GetLastSelectedSavedConfigID = function() return lastBuild end, GetConfigIDsBySpecID = function() return { 11 } end,
+    SwitchToLoadoutByName = function(name) buildMenu.switched = name end }
+C_SpecializationInfo = { GetSpecialization = function() return 1 end, GetSpecializationInfo = function() return 71 end }
+C_Traits = { GetConfigInfo = function(id) return id == 11 and { name = "Raid" } or nil end }
+strcmputf8i = function(a, b) return a == b and 0 or 1 end
+TALENT_FRAME_DROP_DOWN_STARTER_BUILD = "Starter Build"
+S.ContextMenu = function(_, build)
+    build(nil, { CreateTitle = function() end, CreateRadio = function(_, _, selected, switch, entry)
+        buildMenu = { selected = selected(entry), Switch = function() switch(entry) end }
+        return { SetEnabled = function() end }
+    end })
+end
 Load("UtilitySources", bare)
 local first = Y.Bind(Button(), c, 2, 1, "mail")
 local second = Y.Bind(Button(), c, 2, 2, "mail")
@@ -404,4 +418,25 @@ module.activeSources = {}
 Y.Rebind(module)
 Y.Changed(module, "UPDATE_PENDING_MAIL")
 eq(mailReads, 2, "no source sample while hidden")
+
+-- The starter build has no saved loadout; the one selected before it may still be on record.
+local build = Y.Bind(Button(), c, 2, 3, "talentLoadout")
+local function BuildName(active, last)
+    starter, lastBuild = active, last
+    module.activeSources = {}
+    Y.Rebind(module)
+    module.activeSources = { [build] = true }
+    Y.Rebind(module)
+    Y.Click("talentLoadout", nil, "LeftButton")
+    return select(2, Y.Format(build)), buildMenu.selected
+end
+local shown, marked = BuildName(false, 11)
+eq(shown, "Raid", "the selected loadout")
+eq(marked, true, "the menu marks the selected loadout")
+eq(BuildName(true, nil), "Starter Build", "the starter build without a loadout on record")
+shown, marked = BuildName(true, 11)
+eq(shown, "Starter Build", "the starter build after a loadout")
+eq(marked, false, "the menu marks the loadout before the starter build")
+buildMenu.Switch()
+eq(buildMenu.switched, "Raid", "the menu leaves the starter build")
 print("datatext sources PASS")

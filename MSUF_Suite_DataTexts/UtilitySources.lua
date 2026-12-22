@@ -88,13 +88,19 @@ local function CurrentBuild(spec)
     return Talents.GetLastSelectedSavedConfigID(spec)
 end
 
+local function StarterActive()
+    local starter = Talents.GetStarterBuildActive()
+    return Public(starter) and starter == true
+end
+
+-- The last selected loadout can outlive the switch to the starter build.
 function Builds.Sample()
+    if StarterActive() then
+        buildName = PublicText(TALENT_FRAME_DROP_DOWN_STARTER_BUILD)
+        return
+    end
     local spec = SpecID()
     buildName = spec and ConfigName(CurrentBuild(spec)) or nil
-    if not buildName then
-        local starter = Talents.GetStarterBuildActive()
-        if Public(starter) and starter == true then buildName = PublicText(STARTER_BUILD) end
-    end
 end
 
 function Builds.Format()
@@ -103,7 +109,7 @@ end
 
 local function BuildSelected(entry)
     local spec = SpecID()
-    if spec ~= entry.spec then return false end
+    if spec ~= entry.spec or StarterActive() then return false end
     local id = CurrentBuild(spec)
     return Finite(id) and id == entry.id
 end
