@@ -104,7 +104,8 @@ local function Total(o)
         local row = AH.GetCommoditySearchResultInfo(o.id, i)
         local price, qty = S.PublicField(row, "unitPrice"), S.PublicField(row, "quantity")
         if S.PublicField(row, "itemID") ~= o.id or not Positive(price) or price > o.cap or not Positive(qty) then return end
-        local take = math.min(qty, left)
+        -- The row counts the player's own listings too; the auction house never sells them back.
+        local take = math.min(qty - (S.PublicField(row, "numOwnerItems") or 0), left)
         total, left = total + take * price, left - take
         if left <= 0 then return total end
     end

@@ -98,10 +98,10 @@ local function New(forever)
     end
     function T.Emit(event, ...) E:Emit(T.planner, event, ...) end
     function T.Listening() return T.planner.context.events.COMMODITY_SEARCH_RESULTS_UPDATED ~= nil end
-    -- The answer to a search: rows of { unit price, quantity }, cheapest first.
+    -- The answer to a search: rows of { unit price, quantity, of these the player's own }, cheapest first.
     function T.Answer(id, ...)
         local rows = {}
-        for i, row in ipairs({ ... }) do rows[i] = { itemID = id, unitPrice = row[1], quantity = row[2] } end
+        for i, row in ipairs({ ... }) do rows[i] = { itemID = id, unitPrice = row[1], quantity = row[2], numOwnerItems = row[3] or 0 } end
         T.rows[id] = rows
         T.Emit("COMMODITY_SEARCH_RESULTS_UPDATED", id)
     end
@@ -174,6 +174,20 @@ T = New(false).Priced()
 AuctionHouseFrame.BuyDialog:Show()
 T.Click("Buy")
 assert(Quiet(T) and Idle(T), "Buy asked for a quote over an order in Blizzard's own dialog")
+-- The auction house never sells the player his own listings (AuctionHouseUtil.AggregateSearchResultsByQuantity).
+T = New(false).Priced()
+T.Answer(FLASK, { UNIT - 1000, 5, 5 }, { UNIT, 50 })
+assert(T.Status() == READY, "the player's own listing was priced in: " .. T.Status())
+T.Click("Buy")
+T.Emit("COMMODITY_PRICE_UPDATED", UNIT, 3 * UNIT)
+assert(T.Question() and T.Question().text == READY, "the auction house's own total was refused")
+T = New(false).Priced()
+T.Answer(FLASK, { UNIT - 1000, 5, 4 }, { UNIT, 50 })
+assert(T.Status() == "Buy 3 × Item 11 for 35000?", "a shared row was not split: " .. T.Status())
+T.Answer(FLASK, { UNIT - 1000, 5, 5 })
+assert(Quiet(T) and Idle(T) and T.prints[1] == "Not enough stock within your price limit or not enough gold.",
+    "the player's own listing passed as stock")
+
 -- A busy auction house takes no quote; the price stays for the next click.
 T = New(false).Priced()
 for _, busy in ipairs({ { throttled = true, quoteLeft = 0 }, { throttled = false, quoteLeft = 5 } }) do
