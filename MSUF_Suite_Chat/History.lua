@@ -18,7 +18,7 @@ local MAX_TABS = 16
 local MAX_TEXT = 8192
 local COPY_TIMESTAMP = "msufline"
 local COPY_STAMP = "^|H" .. COPY_TIMESTAMP .. ":[^|]+|h(.-)|h"
-local PublicText, Finite = S.PublicText, S.Finite
+local PublicText, Finite, IsSecret = S.PublicText, S.Finite, NS.IsSecret
 local CATEGORY_TYPES = {
     historyWhispers = { WHISPER = true, SMART_WHISPER = true, WHISPER_INFORM = true, BN_WHISPER = true,
         BN_WHISPER_INFORM = true, BN_WHISPER_PLAYER_OFFLINE = true, AFK = true, DND = true },
@@ -147,7 +147,7 @@ local function StoreLine(ring, text, r, g, b, chatTypeID)
 end
 
 local function StoreFilteredLine(ring, text, r, g, b, chatTypeID)
-    if S.IsSecret(chatTypeID) then return end
+    if IsSecret(chatTypeID) then return end
     local allowed = allowedTypes[chatTypeID]
     if allowed == false or allowed == nil and not allowSystem then return end
     return StoreLine(ring, text, r, g, b, chatTypeID)
