@@ -3480,12 +3480,6 @@
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerColumn.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
-   "symbol": "S.CooldownManagerPreviewState"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerColumn.lua",
-   "kind": "lod",
-   "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerReleasePreview"
   },
   {
@@ -3541,6 +3535,18 @@
    "kind": "lod",
    "reason": "The Cooldown Manager runtime may be unloaded when the stock picker reads the consumable catalog.",
    "symbol": "catalog (= P.S.CooldownManagerConsumableCatalog)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPickerStock.lua",
+   "kind": "lod",
+   "reason": "The Cooldown Manager runtime may be unloaded when a popover asks which items an entry can stand for; without it the row stays away.",
+   "symbol": "choices (= P.S.CooldownManagerPotionChoices)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPickerStock.lua",
+   "kind": "lod",
+   "reason": "The Cooldown Manager runtime may be unloaded when an item is named; without it the name carries no rank mark.",
+   "symbol": "quality (= P.S.CooldownManagerItemQuality)"
   },
   {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPopover.lua",
@@ -3600,6 +3606,12 @@
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
+   "symbol": "S.CooldownManagerPreviewState"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerPreview.lua",
+   "kind": "lod",
+   "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerReleasePreview"
   },
   {
@@ -3631,6 +3643,12 @@
    "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "chrome.ApplyPreviewChrome"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerSamples.lua",
+   "kind": "lod",
+   "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
+   "symbol": "S.CooldownManagerPreviewAssist"
   },
   {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerScreen.lua",
