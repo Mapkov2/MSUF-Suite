@@ -1741,6 +1741,51 @@ for i=1,#all do
 end
 assert(targetContainers>=1,"target containers refresh on retarget")
 inRange[202]=nil
+-- "Show only when usable": the sweep that brings the icon back also ends its
+-- unusable tint, from the one answer it asked for. A hidden bar's icon waits
+-- for the bar, range tint stays on top, a spell alert's reveal reads once.
+do
+    local spells, vis, E = config.spellsData, config.uti_vis, C.Effects
+    local function Choose(ov)
+        config.spellsData=assert(Codec.EncodeSpells({e={b21=ov}}))
+        module:Refresh();Run(1)
+    end
+    local function Sweep(answer)
+        usable[201]=answer
+        local before=usable.calls[201] or 0
+        assert(Fire("SPELL_UPDATE_USABLE"));Run(1)
+        assert(usable.calls[201]==before+1,"a gated sweep asked the client more than once")
+    end
+    Choose({usableOnly=true})
+    for _, answer in ipairs({ true, SECRET_BOOL }) do
+        Sweep(false);Sweep(false)
+        assert(e21.hidden and not e21.icon.shown and e21.icon.tint==3 and e21.usablePending,"fixture did not hide the unusable icon")
+        Sweep(answer)
+        assert(e21.icon.shown and e21.icon.tint==1 and e21.icon.tex.vc[1]==1 and not e21.usablePending,
+            "the icon came back with its unusable tint")
+    end
+    Sweep(false);Sweep(false)
+    e21.outOfRange=true;E.Tint(e21)
+    Sweep(nil)
+    assert(e21.icon.shown and e21.icon.tint==S.USABLE.OUT_OF_RANGE,"the reveal painted over the range tint")
+    e21.outOfRange=nil;E.Usable(e21)
+    Sweep(false);Sweep(false)
+    config.uti_vis=4;module:Refresh();Run(1)
+    Sweep(nil)
+    assert(bars.uti.hidden and not e21.hidden and e21.icon.tint==3,"a hidden bar's icon was painted")
+    config.uti_vis=vis;module:Refresh();Run(1)
+    assert(not bars.uti.hidden and e21.icon.tint==1 and not e21.usablePending,"the bar came back with the unusable tint")
+    Choose({procOnly=true})
+    usable[201]=false;assert(Fire("SPELL_UPDATE_USABLE"));Run(1)
+    assert(e21.hidden and e21.usablePending,"fixture did not hide the icon without a spell alert")
+    local before=usable.calls[201]
+    assert(Fire("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",201));Run()
+    assert(e21.icon.shown and e21.icon.tint==3 and usable.calls[201]==before+1,"a spell alert showed an unusable spell as usable")
+    Fire("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",201)
+    config.spellsData,usable[201]=spells,nil
+    module:Refresh();Run(1)
+    assert(e21.icon.shown and e21.icon.tint==1,"fixture did not restore the icon")
+end
 
 ------------------------------------------------------------------ bag counts
 -- Potion and healthstone entries show the bag count of every rank behind

@@ -513,10 +513,9 @@ end
 -- cooldown icons): entry.gated, which the time layer folds into
 -- entry.hidden (Time.Refresh, icon.gate). Usability comes from the usable
 -- sweep's shared answers (Index.gated, GateUsable below), the alert from
--- the proc events; Time's curves seed both (SeedGate). A flip of the
--- hidden state relayouts the bar like a hideReady edge; unchanged answers
--- write nothing.
-local function Regate(entry, resourcesChanged)
+-- the proc events; Time's curves seed both (SeedGate). A flip relayouts the
+-- bar like a hideReady edge and a revealed icon takes the tint it skipped.
+local function Regate(entry, resourcesChanged, queries)
     local ov, icon = entry.ov or EMPTY, entry.icon
     local gated = entry.formHidden == true or (ov.usableOnly == true and entry.unusable == true) or (ov.procOnly == true and entry.procOn ~= true)
     if entry.gated == gated and not resourcesChanged then return end
@@ -527,6 +526,7 @@ local function Regate(entry, resourcesChanged)
     if (entry.hidden == true) == hidden then return end
     entry.hidden = hidden
     C.Layout.Request(entry.slot)
+    if entry.usablePending and not hidden and not resourcesChanged then Effects.Usable(entry, queries, true) end
     Effects.RefreshReady(entry)
 end
 Effects.Regate = Regate
@@ -558,7 +558,7 @@ function Effects.GateUsable(entry, queries)
         usable = reader(id)
     end
     entry.unusable = (not issecret(usable) and usable == false) or nil
-    Regate(entry)
+    Regate(entry, nil, queries)
 end
 
 -- The first answers of an entry's show conditions, or letting go of them:

@@ -203,6 +203,26 @@ do
     C.bars.b.hidden, entries, C.Index.usable = false, all, all
 end
 
+-- "Show only when usable": a revealed icon paints from the answer that showed
+-- it, and an item never paints from the spell of the same ID.
+do
+    local all, spell, both = entries, Entry(105, "a"), Entry(105, "a", "i")
+    entries = { spell, both }
+    C.Index.usable, C.Index.gated = entries, entries
+    for i = 1, 2 do entries[i].ov, entries[i].icon.gate = { usableOnly = true }, true end
+    C.Flush.Gated(true)
+    answer, power, itemAnswer, itemPower = false, false, false, true
+    Pass(false, true)
+    Check(spell.hidden and both.hidden and spell.icon.tint == 3 and both.icon.tint == 4, "unusable icons did not hide")
+    answer, itemAnswer, itemPower = true, true, false
+    local spells, items = calls.spell, calls.item
+    Pass(false, true)
+    Check(not spell.hidden and not both.hidden and spell.icon.tint == 1 and both.icon.tint == 1, "revealed icons kept the unusable tint")
+    if not measureOnly then Check(calls.spell == spells + 1 and calls.item == items + 1, "a reveal repeated its query") end
+    C.Flush.Gated(false)
+    itemAnswer, itemPower, entries, C.Index.usable, C.Index.gated = false, true, all, all, nil
+end
+
 -- The same no-power answer drives both resource and tint state.
 answer, power = false, true
 originalUsable(e)
