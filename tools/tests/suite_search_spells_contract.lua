@@ -130,15 +130,23 @@ do
         [9993] = { equipSlot = 13 },
         [9994] = { spellID = secret },
     }
-    C_CooldownViewer = { GetCooldownViewerCooldownInfo = function(id) return cdInfos[id] end }
-    -- Cold path before the runtime loads: saved b keys resolve their name and spell IDs.
-    P.S.CooldownManagerBarEntries = nil
     P.Available = function(id) return id == "cooldownManager" end
     config.listsData = "stored"
+    local reads = 0
+    local function Info(id) return cdInfos[id] end
+    C_CooldownViewer = setmetatable({}, { __index = function(_, name)
+        assert(name == "GetCooldownViewerCooldownInfo")
+        reads = reads + 1
+        return Info
+    end })
+    -- Cold path before the runtime loads: saved b keys resolve their name and spell IDs.
+    P.S.CooldownManagerBarEntries = nil
     Suite.Client.isForever, spec, group, config.c1_shareContents = false, 62, 1, false
-    lists.specs[62] = { ess = { "b9991", "b9992", "b9994" } }
+    -- A valid cooldown ID can have no entry in the viewer yet.
+    lists.specs[62] = { ess = { "b9991", "b9992", "b9994", "b9995" } }
     local rows = {}
     P.AppendSpellSearchRows(rows, { suite_cooldownManager = { key = "suite_cooldownManager" } })
+    assert(reads <= #lists.specs[62].ess, "redundant viewer lookups for cold b keys: " .. reads)
     assert(#rows == 2, "cold b keys produced " .. #rows .. " rows, expected 2")
     assert(rows[1].prepareValue == "ess:b9991" and rows[1].label == "Spell 2139"
         and HasWord(rows[1], "2139") and not HasWord(rows[1], "9991"),

@@ -244,8 +244,7 @@ local function ResolveCDMEntryInfo(entryKey)
     end
     if kind == "i" then return SafeItemName(id), id end
     if kind == "b" then
-        local info = C_CooldownViewer and C_CooldownViewer.GetCooldownViewerCooldownInfo
-            and C_CooldownViewer.GetCooldownViewerCooldownInfo(id)
+        local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(id)
         if not Public(info) or type(info) ~= "table" then return nil, nil end
         local tooltip = PublicID(info.overrideTooltipSpellID)
         local override = PublicID(info.overrideSpellID)
