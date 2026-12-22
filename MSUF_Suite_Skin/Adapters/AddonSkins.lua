@@ -344,6 +344,7 @@ function Skins.SetLook(id, key, enabled)
         known = true
         Safety.Dispatch(Release, state)
     end
+    NS.AddonMenus.ReleaseAddon(id)
     -- An appearance edit has no new launcher. Rebind the named roots and
     -- repaint every known anonymous root. Launch, retry and enable still scan.
     if known and Skins.IsEnabled(id) and not Skins.cooperative[id] then Skins.RefreshAddon(id)

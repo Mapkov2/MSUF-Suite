@@ -600,6 +600,26 @@ for _ = 1, 100 do config.frame:Show() end
 NS.Registry.NotifyListeners("quests", "layout") Flush()
 Check(paintCounts[config.frame] == menuPaints and childReads == menuChildren,
     "unchanged Ace window or unrelated setting repeated its widget tree")
+do
+    local function Look(own, why)
+        local scale = paintModes[config.frame].fillAlphaScale
+        Check((labels[title] == nil) == own and scale == (own and 0.65 or nil), why)
+    end
+    local function Reopen(name)
+        gui:Release(config) config:OnAcquire()
+        dialog:Open(name, config) Flush()
+    end
+    assert(NS.AddonSkins.SetLook("bugSack", "nativeFont", true))
+    assert(NS.AddonSkins.SetLook("bugSack", "softerWindow", true)) Flush()
+    Look(true, "an open Ace window ignored the addon's own look")
+    Reopen("BugSack")
+    Look(true, "a reopened Ace window lost the addon's own look")
+    Reopen("OpenMap")
+    Look(false, "a pooled Ace window kept the look of the addon that used it before")
+    Reopen("BugSack")
+    assert(NS.AddonSkins.SetLook("bugSack", "reset")) Flush()
+    Look(false, "resetting the addon's look left it on an open Ace window")
+end
 NS.AddonSkins.SetOption("bugSack", false) Flush()
 Check(config.frame.Center.alpha == 1 and not labels[title], "per-addon disable retained Ace decoration")
 NS.AddonSkins.SetOption("bugSack", true) Flush()

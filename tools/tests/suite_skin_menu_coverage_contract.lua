@@ -496,7 +496,9 @@ local function Widget(kind)
 end
 local existing = Widget("Frame")
 dialog.OpenFrames.Existing = existing
-NS.AddonSkins = { IsEnabled = function() return NS.DB.enabled end, ResolveApp = Noop, Origin = Noop, cooperative = {} }
+NS.AddonSkins = { IsEnabled = function() return NS.DB.enabled end, ResolveApp = Noop, Origin = Noop, cooperative = {},
+    GetLook = Noop, WindowMode = function(_, mode) return mode end }
+NS.AddonSkinVisuals = { UseLook = Noop }
 NS.AceWidgets = { Apply = Noop, Release = Noop }
 Load("Adapters/AddonMenus.lua")
 Flush()

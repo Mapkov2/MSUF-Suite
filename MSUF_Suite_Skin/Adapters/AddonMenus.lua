@@ -48,6 +48,7 @@ local function PaintWidget(widget, root, budget, depth)
     state.rootState = root
     root.members[widget] = true
     state.hasWidgetArt = true
+    NS.AddonSkinVisuals.UseLook(state.owner, NS.AddonSkins.GetLook(root.addonID))
     NS.AceWidgets.Apply(widget, state.owner)
     local children = Safety.Field(widget, "children") or Safety.Field(widget, "items")
     if type(children) == "table" then
@@ -72,7 +73,7 @@ local function Paint(state)
         or Safety.Read(frame, "IsVisible") ~= true or NS.Motion.combat or NS.IsCombatLocked() then return end
     -- An interrupted first paint may already have acquired a visual lease.
     paintedRoots[state] = true
-    NS.GenericWindows.ApplyFrame(frame, state.owner, mode)
+    NS.GenericWindows.ApplyFrame(frame, state.owner, NS.AddonSkins.WindowMode(state.addonID, mode))
     state.members = state.members or setmetatable({}, { __mode = "k" })
     PaintWidget(state.widget, state, 512, 0)
     local content = Safety.Field(state.widget, "content")
