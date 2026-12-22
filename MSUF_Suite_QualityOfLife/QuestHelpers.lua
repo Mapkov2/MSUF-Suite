@@ -176,7 +176,7 @@ local function Quest(self, event)
             self.handled[event] = questID
             CompleteQuest()
         end
-    elseif event == "QUEST_COMPLETE" and c.reward then
+    elseif event == "QUEST_COMPLETE" and c.complete and c.reward then
         local choices = GetNumQuestChoices()
         if Public(choices) and type(choices) == "number" and choices >= 0 and choices <= 1 then
             self.handled[event] = questID
@@ -202,15 +202,19 @@ function M:Refresh()
     for id in c.onlyIDs:gmatch("%d+") do self.only[tonumber(id)] = true end
     for id in c.skipIDs:gmatch("%d+") do self.skip[tonumber(id)] = true end
     self.hasOnly = next(self.only) ~= nil
-    local gossip = c.gossip and (c.accept or c.complete)
+    local acts = c.accept or c.complete
+    local gossip = c.gossip and acts
     WantEvent(context, "GOSSIP_SHOW", gossip, Gossip)
     WantEvent(context, "GOSSIP_CLOSED", gossip, Gossip)
     WantEvent(context, "QUEST_GREETING", gossip, Greeting)
     if not gossip then self.gossipChosen, self.greetingChosen = nil, nil end
     WantEvent(context, "QUEST_DETAIL", c.accept, Quest)
     WantEvent(context, "QUEST_PROGRESS", c.complete, Quest)
-    WantEvent(context, "QUEST_COMPLETE", c.reward, Quest)
-    WantEvent(context, "QUEST_FINISHED", c.accept or c.complete or c.reward, Quest)
+    -- The reward option belongs to completing: the menu locks it without that.
+    WantEvent(context, "QUEST_COMPLETE", c.complete and c.reward, Quest)
+    WantEvent(context, "QUEST_FINISHED", acts, Quest)
+    -- Without the listener the end of an open dialog would go unnoticed.
+    if not acts then Quest(self, "QUEST_FINISHED") end
 end
 
 function M:Enable()

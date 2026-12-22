@@ -372,9 +372,24 @@ quests.config.gossip = false
 quests:Refresh()
 assert(not registered.QUEST_GREETING, "dialogue selection off kept the native greeting event")
 
--- Turning the actions off releases their events.
-quests.config.accept, quests.config.complete, quests.config.reward = false, false, false
+-- The menu locks the reward option while completing is off, so it must do nothing then.
+quests.config.skipDaily = false
+Fire(quests, "QUEST_COMPLETE")
+assert(#rewards == 2, "a ready quest was not handed in before completing was switched off")
+Fire(quests, "QUEST_FINISHED")
+local late = registered.QUEST_COMPLETE
+quests.config.complete = false
+quests:Refresh()
+assert(not registered.QUEST_COMPLETE and registered.QUEST_FINISHED, "reward collection still listened without completing")
+late(quests, "QUEST_COMPLETE")
+assert(#rewards == 2, "a quest was handed in with completing switched off")
+
+-- Turning the actions off releases their events, also with the reward option left on, and ends the open dialog.
+Fire(quests, "QUEST_DETAIL")
+assert(quests.handled.QUEST_DETAIL == 704)
+quests.config.accept = false
 quests:Refresh()
 assert(not next(quests.context.events), "disabled quest actions kept their events")
+assert(not next(quests.handled) and not quests.selectedQuestInfo, "a dialog open while the actions went off was kept")
 quests:Disable()
 print("Suite quest helpers: accept, complete, single rewards, manual costs, filters, gossip and events passed")
