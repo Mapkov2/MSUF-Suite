@@ -81,6 +81,12 @@ assert(not logOn and not module.startedBySuite and #calls == 2)
 logOn = true
 Place("raid", 14)
 assert(not module.startedBySuite)
+-- Stopping that log inside the raid is the player's choice too.
+logOn = false
+Fire("UPDATE_INSTANCE_INFO")
+Fire("UPDATE_INSTANCE_INFO")
+assert(not logOn and module.manualStop and #calls == 2, "a log the player started and stopped by hand came back")
+logOn = true
 Place("none")
 assert(logOn and waits == 2 and #calls == 2)
 

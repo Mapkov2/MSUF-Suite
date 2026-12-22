@@ -90,11 +90,13 @@ end
 local function StartLogging(self, current)
     CancelStop(self)
     -- A manual stop during a selected instance wins until the player
-    -- leaves that category. No combat-log event stream is sampled.
-    if self.startedBySuite and not current then
+    -- leaves that category, whoever started the log. No combat-log event
+    -- stream is sampled.
+    if (self.startedBySuite or self.seenOn) and not current then
         self.startedBySuite = false
         self.manualStop = true
     end
+    self.seenOn = current
     if current or self.manualStop then return end
     LoggingCombat(true)
     if LoggingState() == true then
@@ -123,7 +125,7 @@ local function Evaluate(self)
         return
     end
 
-    self.manualStop = nil
+    self.manualStop, self.seenOn = nil, nil
     if not self.startedBySuite or not current then
         self.startedBySuite = false
         CancelStop(self)
@@ -159,7 +161,7 @@ end
 function M:Disable()
     CancelStop(self)
     StopOwned(self)
-    self.manualStop = nil
+    self.manualStop, self.seenOn = nil, nil
 end
 
 S.Install("combatLog", M)
