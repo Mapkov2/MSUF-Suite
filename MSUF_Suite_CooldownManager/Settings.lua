@@ -705,7 +705,7 @@ local function Swap(config, data, from, to, values)
 end
 -- WoW Forever: the secondary talent group starts as a copy of the primary
 -- one's lists and spell choices the first time it is active; its bar layout
--- stays the current one until it has its own (Swap). Once per spec key.
+-- stays the current one until it has its own (Swap). Once per spec key and profile.
 local seededKey
 local function SeedGroup(config)
     local spec = C.state.specID
@@ -784,7 +784,7 @@ end
 -- bars; on a fresh login the capture waits for Blizzard's data.
 function Settings.BeginCapture(config)
     if captureConfig == config then return end
-    captureConfig = config
+    captureConfig, seededKey = config, nil
     captureWait, pendingCapture = false, nil
     if config.captured ~= true or Outdated(config) then
         if C.Catalog.Ready() then

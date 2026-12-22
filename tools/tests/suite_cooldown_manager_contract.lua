@@ -2566,6 +2566,30 @@ do
     local seeded=config.listsData
     assert(C.state.specID==50062 and C.plans.c1.entries[1].key=="i9002" and config.listsData==seeded,
         "a secondary group with its own data is never copied over")
+    -- A profile change keeps the talent group: the new settings get their own copy, and only while they lack one.
+    do
+        local modules=Suite.DB.suite.modules
+        local first,copied=modules[ID],0
+        local function Switch(profile) modules[ID]=profile;module.config=S.Config(ID);module:Refresh();Run() end
+        local other={}
+        for key,value in pairs(first) do other[key]=value end
+        other.listsData=assert(Codec.EncodeLists({specs={[62]={c1={"i9002","s9001"}}}}))
+        other.spellsData=assert(Codec.EncodeSpells({s={[62]={b11={hideReady=true}}}}))
+        Switch(other)
+        assert(C.state.specID==50062 and #C.plans.c1.entries==2 and C.plans.c1.entries[1].key=="i9002"
+            and C.entries.b11.ov.hideReady==true,"the other profile's secondary group starts as a copy of its primary one")
+        Run(1)
+        local saved=Codec.DecodeLists(other.listsData).specs
+        assert(saved[50062].c1[1]=="i9002" and saved[62].c1[1]=="i9002"
+            and Codec.DecodeSpells(other.spellsData).s[50062].b11.hideReady==true,"the other profile stores its copy")
+        assert(first.listsData==seeded,"the profile switched away from is not written")
+        local write=S.SetMany
+        S.SetMany=function(...) copied=copied+1;return write(...) end
+        Switch(first);Run(1)
+        S.SetMany=write
+        assert(#C.plans.c1.entries==1 and C.plans.c1.entries[1].key=="i9002" and first.listsData==seeded and copied==0,
+            "a profile change back keeps the secondary group's own list")
+    end
     reads=0
     combat=true
     Fire("PLAYER_REGEN_DISABLED")
