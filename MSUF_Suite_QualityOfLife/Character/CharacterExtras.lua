@@ -353,8 +353,14 @@ local function Slots(self)
     CropIcons(self, "Character")
     if _G.InspectFrame then CropIcons(self, "Inspect") end
     SlotArrows(self)
-    if self.active and self.config.slotIconCrop > 0 and not self.inspectHooked then
-        if _G.InspectFrame then HookInspect(self) else self.context:Event("ADDON_LOADED", AddonLoaded) end
+    if self.inspectHooked then return end
+    -- Only a crop needs the Inspect window: without one nothing waits for it to load.
+    if not self.active or self.config.slotIconCrop == 0 then
+        self.context:RemoveEvent("ADDON_LOADED")
+    elseif _G.InspectFrame then
+        HookInspect(self)
+    else
+        self.context:Event("ADDON_LOADED", AddonLoaded)
     end
 end
 
@@ -374,7 +380,6 @@ end
 function M:Disable()
     SheetHidden()
     Slots(self)
-    self.context:RemoveEvent("ADDON_LOADED")
     if self.panel then self.panel:Hide() end
     if self.modelText then self.modelText:Hide() end
     for _, label in pairs(self.flyoutLabels) do label:Hide() end

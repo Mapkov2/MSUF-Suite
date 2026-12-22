@@ -252,6 +252,12 @@ local icon, arrow = CharacterHeadSlot.icon, CharacterHeadSlot.popoutButton
 Check(icon.coords[1] == .1 and icon.coords[7] == .9 and arrow.alpha == 0 and not arrow.mouse and arrow.shown,
     "slot icons were not cropped or the arrows were hidden instead of faded")
 Check(m.events.ADDON_LOADED, "the Inspect sheet is not waited for")
+m.config.slotIconCrop = 0
+m:Refresh()
+Check(not m.events.ADDON_LOADED, "the Inspect sheet is still waited for after the crop went back to 0")
+m.config.slotIconCrop = 10
+m:Refresh()
+Check(m.events.ADDON_LOADED, "the Inspect sheet is not waited for after the crop came back")
 InspectFrame = Widget(UIParent)
 InspectFrame.shown = false
 Slots("Inspect", InspectFrame)
@@ -316,6 +322,32 @@ Check(not panel.shown and not model.shown and not m.flyoutLabels[flyoutButton].s
 CharacterFrame:Hide()
 CharacterFrame:Show()
 Check(not panel.shown, "the disabled module came back with the sheet")
+
+-- The Inspect window can load while no crop is set (a fresh login: the file loads again). It stays untouched, and a crop
+-- set beside the open window reaches it at once.
+local hooks = 0
+InspectFrame = nil
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Character/CharacterExtras.lua"))("test", { NS = NS, Suite = S })
+local later = modules.characterExtras
+later.active, later.config, later.events = true, m.config, {}
+later.context = setmetatable({ Event = function(_, event, callback) later.events[event] = callback end,
+    RemoveEvent = function(_, event) later.events[event] = nil end }, { __index = m.context })
+m.config.slotIconCrop = 10
+later:Enable()
+Check(later.events.ADDON_LOADED, "the Inspect sheet is not waited for at login")
+m.config.slotIconCrop = 0
+later:Refresh()
+InspectFrame = Widget(UIParent)
+function InspectFrame:HookScript() hooks = hooks + 1 end
+if later.events.ADDON_LOADED then later.events.ADDON_LOADED(later, "ADDON_LOADED", "Blizzard_InspectUI") end
+Check(hooks == 0, "the Inspect window was hooked without a crop")
+m.config.slotIconCrop = 10
+later:Refresh()
+Check(hooks == 1 and InspectHeadSlot.icon.coords[1] == .1 and not later.events.ADDON_LOADED,
+    "a crop set beside the open Inspect window did not reach it")
+later.active = false
+later:Disable()
+Check(InspectHeadSlot.icon.coords[1] == 0 and not next(later.events), "disable left the Inspect crop or a listener")
 Check(parentedCreates == 0, "the character sheet additions created frames with a parent inside Blizzard's window")
 for _, frame in ipairs(createdFrames) do
     Check(frame.kind == "Button" or (frame:GetScript("OnMouseUp") == nil and frame:GetScript("OnMouseDown") == nil),
