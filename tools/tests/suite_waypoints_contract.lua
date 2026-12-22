@@ -18,8 +18,9 @@ WorldMapFrame = { shown = true,
     IsShown = function(self) return self.shown end,
     GetMapID = function() return 11 end,
 }
+local mapReads = 0
 C_Map = {
-    GetBestMapForUnit = function() return 22 end,
+    GetBestMapForUnit = function() mapReads = mapReads + 1 return 22 end,
     CanSetUserWaypointOnMap = function(mapID) return mapID == 11 or mapID == 22 end,
     SetUserWaypoint = function(point) placed = point; return true end,
 }
@@ -142,6 +143,20 @@ local _, linked = Chat("Try /way 42.6, 31.8 here", 1)
 assert(linked and linked:find("|Hmsufway:22 42.6 31.8|h", 1, true))
 local _, explicit = Chat("/way #11 12,5 30", 2)
 assert(explicit and explicit:find("|Hmsufway:11 12,5 30|h", 1, true))
+mapReads = 0
+local _, mapTriple = Chat("go /way 1411 45 60 now", 5)
+assert(mapTriple == "go |Hmsufway:1411 45 60|h[/way 1411 45 60]|h now",
+    "/way mapID x y, the form the usage line names, is no link in chat: " .. tostring(mapTriple))
+assert(mapReads == 0, "an explicit map link read the local map")
+local _, pairWithNote = Chat("/way 45 60 3 mobs", 6)
+assert(pairWithNote == "|Hmsufway:22 45 60|h[/way 45 60]|h 3 mobs",
+    "a local /way pair followed by a number in the note changed meaning: " .. tostring(pairWithNote))
+local _, mixed = Chat("/way #37 40 60 and /way 2248 12,5 30", 7)
+assert(mixed == "|Hmsufway:37 40 60|h[/way #37 40 60]|h and |Hmsufway:2248 12,5 30|h[/way 2248 12,5 30]|h",
+    "a line with two explicit maps lost or nested one of its links")
+local _, border = Chat("/way 100 30 4 mobs and /way 101 30 4", 8)
+assert(border == "|Hmsufway:22 100 30|h[/way 100 30]|h 4 mobs and |Hmsufway:101 30 4|h[/way 101 30 4]|h",
+    "a boundary coordinate became a map or an unambiguous map stayed a coordinate")
 assert(Chat("/way 150 30", 3) == nil and Chat("/way 30 30", 99) == nil)
 assert(Chat("|Hitem:1|h[Item]|h /way 30 30", 4) == nil)
 -- LinkUtil.ProcessLink calls handler(link, text, { type, options }, contextData).

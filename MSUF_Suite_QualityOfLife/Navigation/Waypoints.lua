@@ -75,11 +75,20 @@ local function Place(message)
 end
 
 local function MakeChatLink(command, explicitMap, x, y)
-    local mapID = explicitMap ~= "" and tonumber(explicitMap) or C_Map.GetBestMapForUnit("player")
     local nx, ny = tonumber((x:gsub(",", "."))), tonumber((y:gsub(",", ".")))
-    if not S.Finite(mapID) or mapID < 1 or mapID > 2147483647 or mapID % 1 ~= 0
-        or not S.Finite(nx) or nx > 100 or not S.Finite(ny) or ny > 100 then return command end
+    if not S.Finite(nx) or nx > 100 or not S.Finite(ny) or ny > 100 then return command end
+    local mapID = explicitMap ~= "" and tonumber(explicitMap) or C_Map.GetBestMapForUnit("player")
+    if not S.Finite(mapID) or mapID < 1 or mapID > 2147483647 or mapID % 1 ~= 0 then return command end
     return ("|H%s:%d %s %s|h[%s]|h"):format(LINK, mapID, x, y, command)
+end
+
+local function MapLink(command, prefix, map, x, y)
+    -- A small first number can be a local coordinate followed by a numeric note.
+    if prefix == "#" or tonumber(map) > 100 then return MakeChatLink(command, map, x, y) end
+end
+
+local function LocalLink(command, x, y)
+    return MakeChatLink(command, "", x, y)
 end
 
 local function LinkChat(_, _, message, ...)
@@ -89,9 +98,8 @@ local function LinkChat(_, _, message, ...)
     if not S.Finite(lineID) or lineID <= 0 then return end
     local censored = C_ChatInfo.IsChatLineCensored(lineID)
     if not S.Public(censored) or censored ~= false then return end
-    local linked = message:gsub("(%f[/%w_]/way%s+#(%d+)%s+(%d+[.,]?%d*),?%s+(%d+[.,]?%d*)%f[%W])", MakeChatLink)
-    linked = linked:gsub("(%f[/%w_]/way%s+(%d+[.,]?%d*),?%s+(%d+[.,]?%d*)%f[%W])",
-        function(command, x, y) return MakeChatLink(command, "", x, y) end)
+    local linked = message:gsub("(%f[/%w_]/way%s+(#?)(%d+)%s+(%d+[.,]?%d*),?%s+(%d+[.,]?%d*)%f[%W])", MapLink)
+    linked = linked:gsub("(%f[/%w_]/way%s+(%d+[.,]?%d*),?%s+(%d+[.,]?%d*)%f[%W])", LocalLink)
     if linked ~= message then return false, linked, ... end
 end
 
