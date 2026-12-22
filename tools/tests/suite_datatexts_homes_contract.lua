@@ -423,6 +423,30 @@ confirm()
 assert(Get("bar2Width") == P.catalog[ID].rules.bar2Width.default and Get("bar1Width") == other)
 assert(Get("bar2Name") == beforeName and Get("bar2Enabled") == beforeOn, "reset changed the bar identity")
 assert(M.Undo() and Get("bar2Width") == 725, "reset did not undo")
+-- Bars 1 to 3 return to their standard contents; an added bar keeps what each place shows and hides.
+do
+    local source = P.Suite.DataTextSourceIndex
+    assert(P.Set(ID, "bar2Slot1Broker", "Details"))
+    Press("resetBar")
+    confirm()
+    assert(Get("bar2Slot1Broker") == "" and M.Undo() and M.Undo())
+    local added = P.Suite.DataTextBarCreationValues(config, 4)
+    local content = { bar4Slot1 = source.broker, bar4Slot1Broker = "Details", bar4Slot2 = source.currency, bar4Slot2Currency = 1191,
+        bar4Slot3 = source.secondaryStat, bar4Slot3Stat = P.Suite.DataTextStat.CRIT + 1, bar4Slot3Hidden = true,
+        bar4Slot9 = source.broker, bar4Slot9Broker = "Skada" }
+    for key, value in pairs(content) do added[key] = value end
+    added.bar4Width, added.bar4Slot1Scale = 725, 150
+    P.DataTextPage.ChangeBars(added, 4)
+    assert(Get("barIds") == "1,2,4" and mod.scope == "bar4")
+    Press("resetBar")
+    confirm()
+    local rules = P.catalog[ID].rules
+    assert(Get("bar4Width") == rules.bar4Width.default and Get("bar4Slot1Scale") == rules.bar4Slot1Scale.default,
+        "the added bar was not reset")
+    for key, value in pairs(content) do assert(Get(key) == value, "reset emptied " .. key) end
+    assert(M.Undo() and Get("bar4Width") == 725 and Get("bar4Slot1Scale") == 150, "reset did not undo")
+    assert(M.Undo() and Get("barIds") == "1,2")
+end
 P.Confirm = oldConfirm
 SetScope("bar2")
 Press("copyBar")

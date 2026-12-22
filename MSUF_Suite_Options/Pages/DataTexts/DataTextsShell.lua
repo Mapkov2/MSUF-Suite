@@ -546,6 +546,8 @@ function Adapter.OverlayVariant(id, scope) return id == "addBar" and "add" or sc
 
 ------------------------------------------------------------------ top bar
 -- Left to right as on every page: the page's own buttons, then the module switch.
+-- What a place shows. Only bars 1 to 3 have standard contents (Catalog PhysicalDefault); an added bar keeps its own.
+local CONTENT = { [""] = true, Broker = true, Currency = true, Stat = true, Hidden = true }
 local function ResetBar()
     local bar, current = Registry.Bar(), P.ProfileGuard()
     if not bar or P.Combat() then return end
@@ -556,8 +558,7 @@ local function ResetBar()
         local prefix = "bar" .. bar
         P.ResetRules(ID, P.Suite.DataTextBarControls(config, bar), nil, nil, function(values)
             values[prefix .. "Enabled"], values[prefix .. "Name"] = nil, nil
-            -- Only bars 1 to 3 have standard contents (Catalog PhysicalDefault); an added bar keeps its own.
-            for key in pairs(values) do if bar > 3 and key:find("^" .. prefix .. "Slot%d+$") then values[key] = nil end end
+            for key in pairs(values) do if bar > 3 and CONTENT[key:match("^" .. prefix .. "Slot%d+(%a*)$")] then values[key] = nil end end
         end)
     end, Tr("Reset"))
 end
