@@ -97,8 +97,12 @@ local function ApplySkinValues(skin, values)
         s.diminishingReturns, changed = values.diminishingReturns, true
     end
     if changed then
-        if skin.CharacterPanel and skin.CharacterPanel.Apply then skin.CharacterPanel.Apply("blizzardWindows") end
-        if skin.InspectPanel and skin.InspectPanel.Apply then skin.InspectPanel.Apply("blizzardWindows") end
+        local db = skin.DB
+        if db.enabled and db.blizzardWindowsEnabled ~= false and db.skins.blizzardWindows ~= false
+            and skin.GenericWindows.IsCategoryEnabled("character") then
+            skin.CharacterPanel.Apply("blizzardWindows")
+            skin.InspectPanel.Apply("blizzardWindows")
+        end
         if skin.Registry and skin.Registry.NotifyListeners then
             skin.Registry.NotifyListeners("characterDetails", "preset")
         end

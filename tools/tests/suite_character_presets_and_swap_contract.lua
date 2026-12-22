@@ -448,6 +448,7 @@ local function TestPresetsAndBasicPreview(isForever)
     _G.GetInventoryItemTexture = function() return 134400 end
     local suiteCfg = { enabled = true, mode = 2, showFullStats = true, showEquipmentSetsInOverview = true }
     local skinDB = {
+        enabled = true, skins = {},
         theme = { solidSurfaces = false, shellOpacity = 0.92 },
         characterDetails = {
             enabled = true, view = "modern", inlineGear = true, wideLayout = true,
@@ -456,13 +457,14 @@ local function TestPresetsAndBasicPreview(isForever)
         characterStats = { enabled = true, diminishingReturns = true },
     }
     local skinColors = { background = { .02, .02, .03, .82 }, surface = { .04, .05, .06, .78 }, card = { .05, .06, .07, .66 } }
-    local applies, refreshes = 0, 0
+    local applies, refreshes, notices = 0, 0, 0
     local engine = {
         DB = skinDB,
         Theme = { GetColor = function(k) local c = skinColors[k] if c then return c[1], c[2], c[3], c[4] end end },
         CharacterPanel = { Apply = function() applies = applies + 1 end },
-        InspectPanel = { Apply = function() end },
-        Registry = { NotifyListeners = function() end },
+        InspectPanel = { Apply = function() applies = applies + 1 end },
+        GenericWindows = { IsCategoryEnabled = function(category) return category == "character" end },
+        Registry = { NotifyListeners = function() notices = notices + 1 end },
     }
     local P = {
         Tr = function(s) return s end,
@@ -510,6 +512,14 @@ local function TestPresetsAndBasicPreview(isForever)
     durChip.set(false)
     assert(skinDB.characterDetails.showDurability == false and skinDB.characterDetails.showItemLevel == true,
         "Durability chip did not toggle independently")
+    -- With Skin Blizzard windows off a chip stores its value and leaves the native windows alone.
+    skinDB.blizzardWindowsEnabled, applies, notices = false, 0, 0
+    durChip.set(true)
+    assert(skinDB.characterDetails.showDurability == true and notices == 1 and applies == 0,
+        "a chip skinned the Blizzard windows although their skin is off")
+    skinDB.blizzardWindowsEnabled = true
+    durChip.set(false)
+    assert(applies == 2, "a chip did not reach the skinned Character and Inspect windows")
     -- Apply Blizzard preset.
     assert(spec.write("Blizzard", spec.values("blizzard")))
     assert(suiteCfg.enabled == false, "Blizzard preset did not disable Character Panel")
