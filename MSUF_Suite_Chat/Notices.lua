@@ -80,24 +80,24 @@ end
 
 -- Blizzard's streamer switches, which hide these texts in its chat windows (a client without them answers nil). Its
 -- own check caches the switches in a table its chat reads, so the alert never calls it.
-local function Masked(cvar)
-    return GetCVarBool("streamerMode") and GetCVarBool("streamerNameMasking") and GetCVarBool(cvar)
-end
-
 local function WhisperNotice(event, message, sender)
     if not Present(sender) then return end
-    if event == "CHAT_MSG_BN_WHISPER" and (Masked("battleTagNameMasking") or Masked("realIDNameMasking")) then
-        sender = S.Text("Battle.net whisper")
+    local battleNet = event == "CHAT_MSG_BN_WHISPER"
+    local body = config.whisperBody and Present(message)
+    if (battleNet or body) and GetCVarBool("streamerMode") and GetCVarBool("streamerNameMasking") then
+        if battleNet and (GetCVarBool("battleTagNameMasking") or GetCVarBool("realIDNameMasking")) then
+            sender = S.Text("Battle.net whisper")
+        end
+        if body and GetCVarBool("whisperMessageMasking") then body = false end
     end
-    local body = config.whisperBody and Present(message) and not Masked("whisperMessageMasking")
     toast = toast or CreateToast()
     toast.fade:Stop()
     toast:SetSize(330, body and 72 or 36)
     toast:ClearAllPoints()
     toast:SetPoint("CENTER", UIParent, "CENTER", config.whisperX, config.whisperY)
     toast.sender:SetText(sender)
-    toast.body:SetText("")
-    if body then toast.body:SetText(message) end
+    if not body then message = "" end
+    toast.body:SetText(message)
     toast.alpha:SetStartDelay(config.whisperSeconds)
     toast:Show()
     toast.fade:Play()

@@ -785,6 +785,17 @@ do
     assert(Whisper("CHAT_MSG_WHISPER", "", "Bob") and toast.body.text == "" and toast.height == 36, "the alert kept the former whisper")
     assert(not Whisper("CHAT_MSG_WHISPER", "hi", nil) and not Whisper("CHAT_MSG_WHISPER", "hi", ""), "an alert without a sender")
     ChatFrameUtil.IsMaskingEnabled = function() error("the alert filled Blizzard's switch cache") end
+    local reads, writes, set = 0, 0, toast.body.SetText
+    GetCVarBool = function(name) reads = reads + 1 return switches[name] end
+    toast.body.SetText = function(self, value) writes = writes + 1 set(self, value) end
+    for _, enabled in ipairs({ false, true }) do
+        switches.streamerMode, switches.streamerNameMasking = enabled, enabled
+        reads, writes = 0, 0
+        assert(Whisper("CHAT_MSG_BN_WHISPER", SECRET, SECRET) and toast.body.text == SECRET)
+        eq(reads, enabled and 5 or 1, "Battle.net alert checked the same streamer switch twice")
+        eq(writes, 1, "Battle.net alert wrote the body twice")
+    end
+    switches.streamerMode = false
     switches.battleTagNameMasking, switches.whisperMessageMasking, switches.streamerNameMasking = true, true, true
     assert(Whisper("CHAT_MSG_BN_WHISPER", "hi", "|Kq1|k") and toast.sender.text == "|Kq1|k" and toast.body.text == "hi",
         "the alert masked a whisper outside Streamer Mode")
