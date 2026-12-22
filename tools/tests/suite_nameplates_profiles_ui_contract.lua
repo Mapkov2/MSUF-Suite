@@ -354,6 +354,54 @@ local function CheckDotSamples(mw, P, Suite, preview)
     assert(P.SetMany("nameplates", { enemyAuraColorsEnabled = saved[1], neutralAuraColorsEnabled = saved[2] }))
     Open("enemy")
 end
+
+-- Reset position puts a part where the look of its plate has it, and leaves the look and every other setting alone.
+local function CheckResetPosition(mw, P, Suite, preview)
+    local id, look = "nameplates", P.catalog.nameplates.look
+    local rules = P.catalog[id].rules
+    local function Config() return Suite.CopyValue(Suite.Suite.Config(id)) end -- Undo replaces the stored table.
+    local function Is(values) return Equal(Suite.Suite.Config(id), values) end
+    local start = Config()
+    -- Stored without the look logic: a moved part would otherwise select Custom.
+    local function Store(values)
+        assert(P.WithHistory("Test", "test", function() return Suite.Suite.ResetKeys(id, values) end))
+    end
+    assert(P.NameplatesWorkspace.Open("enemy"))
+    for _, choice in ipairs({ 1, 4, 3 }) do
+        assert(P.Set(id, "enemyLook", choice))
+        Store({ enemyNameSize = 17 })
+        local before = Config()
+        for _, part in ipairs({ "CastTime", "CastText", "Auras", "ControlAura", "RaidIcon" }) do
+            local handle = assert(preview.kit.entries["enemy." .. part], part .. " has no handle").region
+            local x, y, preset = handle.keyX, handle.keyY, look.presets[choice] or {}
+            local home = Suite.CopyValue(before)
+            home[x], home[y] = preset[x] or rules[x].default, preset[y] or rules[y].default
+            local where = part .. " with look " .. choice
+            assert(Equal(home, before), where .. " does not start in its place")
+            preview:Select(handle) -- The preview shows no auras here: their handles stay unselected.
+            local selected = preview.body._selectedHandle
+            assert(preview:ResetHandle(handle) == true and Is(home), "Reset position moved the untouched " .. where)
+            Store({ [x] = home[x] + 7, [y] = home[y] + 9 })
+            local moved, steps = Config(), #P.M.historyUndo
+            local combat = P.Combat
+            P.Combat = function() return true end
+            assert(preview:ResetHandle(handle) == false and Is(moved), "Reset position wrote in combat")
+            P.Combat = combat
+            local half = Suite.CopyValue(moved)
+            half[y] = home[y]
+            assert(preview:ResetHandle({ keyY = y }) and Is(half), "a part with one axis did not reset it alone: " .. where)
+            assert(#P.M.historyUndo == steps + 1 and P.M.Undo() and Is(moved), "Undo lost the moved " .. where)
+            mw.world.widgets:ClearTimers() -- Undo also redraws the host's HUD, which has no scene here.
+            assert(preview:ResetHandle(handle) and Is(home) and preview.body._selectedHandle == selected,
+                "Reset position did not bring back the moved " .. where)
+            mw:RunTimers(1000)
+        end
+    end
+    Store(start)
+    P.Refresh()
+    mw:RunTimers(1000)
+end
+
 local function Verify(host, flavor)
     local mw, P, Suite, MenuWorld = Open(host, flavor)
     local env, M = mw.env, mw.M
@@ -452,6 +500,7 @@ local function Verify(host, flavor)
         CheckTextSliderDrag(mw, MenuWorld, P, Suite)
         CheckNameColorCancel(mw, P)
         CheckDotSamples(mw, P, Suite, preview)
+        CheckResetPosition(mw, P, Suite, preview)
         assert(Suite.HostBridge.OpenNameplateFonts(M, "fonts_global_font"), "native Fonts scope is unreachable")
         assert(M.activeKey == "opt_fonts")
         print("PASS Nameplates menu, typography linked to the host's Fonts " .. flavor .. " " .. host:match("([^/]+)$"))

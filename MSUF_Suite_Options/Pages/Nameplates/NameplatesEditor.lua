@@ -367,19 +367,13 @@ function Editor:Paint()
     P.NameplatesPreviewMotion.Refresh(self)
 end
 
--- Position back to its defaults (the selection bar's Reset and
+-- Position back to where the plate's look puts it (the selection bar's Reset and
 -- the inspector share it).
 function Editor:ResetHandle(handle)
     if Layers.NPCWorldNames(self) or P.Combat() then return false end
-    local rules = P.catalog[ID].rules
-    local values = {}
-    for _, key in ipairs({ handle.keyX or false, handle.keyY or false }) do
-        if key and rules[key] then values[key] = rules[key].default end
-    end
-    if not next(values) then return false end
-    local ok = P.SetMany(ID, values)
+    local ok = P.ResetRules(ID, nil, nil, { handle.keyX or false, handle.keyY or false })
     self:Paint()
-    return ok ~= false
+    return ok == true
 end
 
 local function BuildSelection(ui)
