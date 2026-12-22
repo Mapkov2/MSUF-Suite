@@ -1323,12 +1323,6 @@
    "symbol": "journal (= EncounterJournal)"
   },
   {
-   "file": "MSUF_Suite_AdventurePlanner/PlanningLoot.lua",
-   "kind": "lod",
-   "reason": "Retail's Encounter Journal is a Blizzard load-on-demand addon. Import is available once its native loot list exists.",
-   "symbol": "journal.LootContainer (= EncounterJournal)"
-  },
-  {
    "file": "MSUF_Suite_AdventurePlanner/PlanningWeekly.lua",
    "symbol": "GetSavedInstanceEncounterInfo",
    "kind": "client",

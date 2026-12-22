@@ -119,8 +119,8 @@ end
 function Loot.JournalRows()
     if not Plan.CanEdit() or NS.Client.isForever then return end
     local journal = EncounterJournal
-    if not journal or not journal.LootContainer then return end
-    local visible = journal.LootContainer:IsVisible()
+    if not journal then return end
+    local visible = journal.encounter.info.LootContainer:IsVisible()
     if not S.Public(visible) or visible ~= true then return end
     local instance, difficulty = JournalSource(journal)
     local count = instance and EJ_GetNumLoot()

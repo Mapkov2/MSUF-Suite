@@ -142,8 +142,9 @@ local function BrowseLoot(_, _, window)
         end
         return out
     end
-    S.ToolListWindow.Open(Plan.owner, { title = "Adventure Guide", help = "Select an item to save as a loot goal.",
-        rows = GuideRows, valid = Plan.CanEdit,
+    local list
+    list = S.ToolListWindow.Open(Plan.owner, { title = "Adventure Guide", help = "Select an item to save as a loot goal.",
+        rows = GuideRows, valid = Plan.CanEdit, onHide = function() list:SetFrameStrata("DIALOG") end,
         actions = { W.Action("Save", function(_, row, picker)
             if Plan.Loot.Save(row.loot) then
                 W.Refresh()
@@ -153,6 +154,8 @@ local function BrowseLoot(_, _, window)
                 picker:SetStatus(S.Text("The loot list is full."))
             end
         end, true, "primary") } })
+    -- The planner is a DIALOG window too: there its nested content would cover the shared list.
+    list:SetFrameStrata("FULLSCREEN")
 end
 
 local function LootActions()
