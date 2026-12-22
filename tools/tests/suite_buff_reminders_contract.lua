@@ -888,6 +888,29 @@ namedAuras["Well Fed"], auras[990002] = nil, nil
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { removedAuraInstanceIDs={ 701 } })
 assert(module.view.mask == 1 and not next(module.food.ids), "a removed Well Fed aura kept the food satisfied")
 module:Disable()
+-- Food auras are followed only while the list has the food reminder: back in
+-- the list it reads them again, whether or not another entry kept the listener.
+for _, other in ipairs({ "", "777" }) do
+    local fed = { spellId=104280, icon=133950, auraInstanceID=702 }
+    local function Shown() return module.view.buttons[#module.list.entries].shown end
+    local function Food(on) module.config.autoFood = on; module:Refresh() end
+    auras[104280], module.config.spellIDs = fed, other
+    module.active = true
+    module:Enable()
+    assert(not Shown(), "Well Fed did not hide the food reminder")
+    Food(false)
+    auras[104280] = nil
+    eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { removedAuraInstanceIDs={ 702 } })
+    Food(true)
+    assert(Shown(), "the food reminder came back with the Well Fed buff that was gone")
+    Food(false)
+    auras[104280] = fed
+    eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { addedAuras={ fed } })
+    Food(true)
+    assert(not Shown(), "the food reminder came back without the new Well Fed buff")
+    module:Disable()
+end
+auras[104280], module.config.spellIDs = nil, ""
 -- With "instances only", no rescan runs in the open world; a food aura eaten
 -- there is still learned and still counts after entering a dungeon.
 module.config.instancesOnly = true

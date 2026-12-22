@@ -259,6 +259,7 @@ local function IndexEntries(self, entries)
         end
     end
     list.hasAura, list.hasFood, list.hasWeapon = hasAura, hasFood, hasWeapon
+    if not hasFood then self.food.known = nil end -- nobody follows the food auras until it is back
     SyncUnitEvents(self)
 end
 
