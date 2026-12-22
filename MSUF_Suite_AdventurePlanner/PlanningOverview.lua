@@ -74,14 +74,16 @@ function Overview.Detail(row, now)
 end
 
 -- true when a vault reward waits. A snapshot from exactly the previous reset
--- counts its unlocked slots: the character was offline since and has not
--- claimed them. Older or unknown snapshots answer nil.
+-- counts its waiting reward and its unlocked slots: the character was offline
+-- since and has not claimed them. Older or unknown snapshots answer nil.
 function Overview.RewardReady(entry, week, lastWeek)
     if week == "fresh" then
         if entry.reward == nil then return nil end
         return entry.reward == true
     end
-    if week ~= "past" or not lastWeek or type(entry.vault) ~= "table" then return nil end
+    if week ~= "past" or not lastWeek then return nil end
+    if entry.reward == true then return true end
+    if type(entry.vault) ~= "table" then return nil end
     for _, row in ipairs(entry.vault) do
         if S.Finite(row.progress) and S.Finite(row.threshold) and row.threshold > 0 and row.progress >= row.threshold then
             return true

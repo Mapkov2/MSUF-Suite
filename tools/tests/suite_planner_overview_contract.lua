@@ -98,6 +98,28 @@ if not NS.Client.isForever then
     end
     Equal(Matrix.Value(Row("summary", "reward"), stale, st.time), S.Text("Ready"),
         "a slot unlocked before the reset waits in the vault")
+    -- A reward left unclaimed before the reset still waits after it, also
+    -- without a slot of that week. After a second reset it is unknown.
+    local function Waiting(progress, reward, resets)
+        local character = Character("waiting", false, Snapshot(progress, {}))
+        character.snapshot.reward, character.snapshot.reset = reward, st.reset - resets * 7 * 24 * 60 * 60
+        local build = Matrix.Build({ character }, st.time)
+        for _, row in ipairs(build.rows) do
+            if row.field == "reward" then
+                return (Matrix.Value(row, character, st.time)), (select(3, Plan.Overview.Stats({ character })))
+            end
+        end
+    end
+    local function Reward(progress, reward, resets, cell, count, message)
+        local shown, counted = Waiting(progress, reward, resets)
+        Equal(shown, cell, message)
+        Equal(counted, count, message .. ", counted")
+    end
+    Reward(0, true, 1, S.Text("Ready"), 1, "an unclaimed reward waits over the reset")
+    Reward(4, true, 1, S.Text("Ready"), 1, "an unclaimed reward and a new slot are one waiting character")
+    Reward(4, false, 1, S.Text("Ready"), 1, "a slot unlocked last week waits")
+    Reward(3, false, 1, Matrix.Value(lock, two, st.time), 0, "a week without a slot or reward leaves nothing")
+    Reward(0, true, 2, "?", 0, "a reward two resets old is unknown")
     Equal(Matrix.Value(Row("runs"), stale, st.time), "0", "offline since the reset means no runs this week")
     Equal(Matrix.Value(Row("runs"), unknown, st.time), "?", "missing run history stays unknown")
     Check(Row("dungeon") == nil, "no dungeon rows without season records")
