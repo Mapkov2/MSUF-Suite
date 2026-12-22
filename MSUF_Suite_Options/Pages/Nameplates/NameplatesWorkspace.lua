@@ -347,7 +347,7 @@ P.Gates[ID] = function(rule, key)
         and not P.Suite.NameplateStyle.AggroHighlightEnabled(P.NameplatesPreviewState.View(scope)) then
         return false, Tr("Turn on \"%s\" to change this."):format(Tr("Aggro")), scope .. "HighlightAggro", false
     end
-    if rule.section and rule.section:match("^auraEnemy") then skin = "enemy" end
+    if rule.section and (rule.section:match("^auraEnemy") or rule.section:match("^auraNeutral")) then skin = "enemy" end
     if rule.section and rule.section:match("^auraFriendly") then skin = "friendly" end
     if rule.section == "plateTextDisplay" or rule.section == "castPresentation" or rule.section == "plateStatus" then
         skin = side or "friendly"

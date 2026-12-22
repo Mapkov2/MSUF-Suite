@@ -772,6 +772,16 @@ do
     assert(P.SetMany(ID, { enemy = true }))
     assert(P.Gates[ID](P.catalog[ID].rules.neutralPlateSize, "neutralPlateSize") == true,
         "neutralPlateSize must be editable under a Suite look with side enabled")
+    -- Neutral aura rows follow the same two gates as Enemy's, and the reason leads to Neutral's own setting.
+    for _, field in ipairs({ "BuffScale", "DebuffAlpha", "ControlLayer", "DotsVisible", "Custom1Visible", "Custom1Size" }) do
+        local key = "auraNeutral" .. field
+        for _, case in ipairs({ { { neutralLook = 2 }, false, "neutralLook" }, { { neutralLook = 4, enemy = false }, false, "enemy" },
+            { { enemy = true }, true } }) do
+            assert(P.SetMany(ID, case[1]))
+            local ok, _, need = P.Gates[ID](assert(P.catalog[ID].rules[key], key), key)
+            assert(ok == case[2] and need == case[3], key .. " is " .. (ok and "editable" or "gated") .. " by " .. tostring(need))
+        end
+    end
 
     -- 4. Copy between plate types copies *PlateSize in dimensions without touching nativeSize or other types.
     local copied = Workspace.CopyValues("friendly", "neutral", { dimensions = true })
