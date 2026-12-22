@@ -347,7 +347,7 @@ function Samples.Build(preview, skin)
         preview.lossOfControl = sample
         preview.AddHandle(sample, stage)
         P.Suite.HostBridge.BindMoveToolbar(P.M, "suite_skin", sample, "Move in Edit Mode",
-            skin.SemanticHUD.EnterAlertEditMode, skin.SemanticHUD.AlertActive)
+            skin.SemanticHUD.EnterAlertEditMode, skin.SemanticHUD.CanMoveAlert)
     end
 end
 

@@ -724,6 +724,8 @@ do
     end
     frame.AbilityName:SetText("Stunned")
     frame.TimeLeft.NumberText:SetText("4.2")
+    frame.TimeLeft.NumberText:SetPoint("LEFT", frame.TimeLeft, "LEFT", 0, 0)
+    frame.TimeLeft.SecondsText:SetPoint("LEFT", frame.TimeLeft, "CENTER", -64, 0)
     local function Untouched() error("alert skin accessed Blizzard timing or animation") end
     frame.Cooldown, frame.Anim = setmetatable({}, { __index = Untouched }), setmetatable({}, { __index = Untouched })
     skin.DB.skinCategories.hud = true
@@ -791,7 +793,22 @@ do
         Set("countdownSize", values[3])
         for _, target in ipairs({ frame, preview, edit }) do Sizes(target, unpack(values)) end
     end
+    for _, target in ipairs({ frame, preview, edit }) do
+        local time = target.TimeLeft
+        local point, parent, side, x, y = time.NumberText:GetPoint(1)
+        assert(point == "LEFT" and parent == target.AbilityName and side == "LEFT" and x == 0)
+        assert(math.abs(y * 14 / 20 + 11 * 24 / 22 + 12 * 14 / 20) < .001)
+        local _, number, edge = time.SecondsText:GetPoint(1)
+        assert(number == time.NumberText and edge == "RIGHT")
+    end
+    for _, scale in ipairs({ .5, 2, 1 }) do
+        frame:SetScale(scale)
+        assert(Suite.API.GetLossOfControlPreview():GetScale() == scale)
+    end
     assert(hud.SetLossOfControlEnabled(false))
+    local _, clock = frame.TimeLeft.NumberText:GetPoint(1)
+    local _, unit, side, dx = frame.TimeLeft.SecondsText:GetPoint(1)
+    assert(clock == frame.TimeLeft and unit == clock and side == "CENTER" and dx == -64)
     Sizes(frame, 48, 22, 20)
     assert(hud.SetLossOfControlEnabled(true))
     Sizes(frame, 34, 24, 14)
@@ -824,7 +841,17 @@ do
     local combat, api = Suite.InCombat, env.MSUF_EditModeAPI
     local entered
     env.MSUF_EditModeAPI = { EnterEditMode = function(owner, id) entered = owner .. "." .. id return true end }
+    assert(not hud.CanMoveAlert() and not hud.EnterAlertEditMode() and not entered)
+    local mock, refreshes = env.MSUF_EditModeAPI, 0
+    mock.GetElementCapabilities = function() return { available = hud.AlertActive(), drag = true } end
+    mock.IsActive = function() return true end
+    mock.RefreshOwner = function(owner)
+        assert(owner == "MSUF.Blizzard")
+        refreshes = refreshes + 1
+    end
     assert(hud.EnterAlertEditMode() and entered == "MSUF.Blizzard.lossOfControl")
+    assert(hud.SetLossOfControlEnabled(false) and not hud.CanMoveAlert())
+    assert(hud.SetLossOfControlEnabled(true) and hud.CanMoveAlert() and refreshes == 2)
     env.MSUF_EditModeAPI = api
     Suite.InCombat = function() return true end
     assert(not hud.SetAlertOption("iconSize", 28) and skin.DB.controlAlert.iconSize == 48)

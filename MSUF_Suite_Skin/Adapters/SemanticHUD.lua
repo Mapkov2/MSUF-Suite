@@ -283,64 +283,22 @@ end
 local editPreview
 local samples = WeakMap()
 
--- Blizzard's FadingFrame rewrites text heights while animating. Region
--- scales persist through that pulse and through SetUpDisplay's new points.
--- Keep the original values outside the widgets and release only our writes.
-local Read = NS.Safety.Read
-local function SizeProperty(alert, key, region, getter, setter, value)
-    local sizes = alert.sizes
-    local entry = sizes and sizes[key]
-    if not value and not entry then return end
-    -- A slider tick or a color change must not rewrite unrelated geometry.
-    if value and entry and entry.region == region and entry.applied == value then return end
-    if not Kit.CanPaint(region) or not HasMethod(region, setter) then return end
-    local current = Read(region, getter)
-    if type(current) ~= "number" then return end
-    if entry and (entry.region ~= region or math.abs(current - entry.applied) > .001) then
-        sizes[key], entry = nil, nil
-    end
-    if not value then
-        if entry then
-            region[setter](region, entry.original)
-            sizes[key] = nil
-        end
-    elseif math.abs(current - value) > .001 then
-        if not entry then
-            if not sizes then sizes = {} alert.sizes = sizes end
-            entry = { region = region, original = current }
-            sizes[key] = entry
-        end
-        entry.applied = value
-        region[setter](region, value)
-    end
-end
+local Read, SizeAlert = NS.Safety.Read, NS.SizeControlAlert
 
-local function SizeAlert(alert, root, settings)
-    local base = NS.Defaults.controlAlert
-    local label = settings.fontSize / base.fontSize
-    local timer = settings.countdownSize / base.countdownSize
-    if label == 1 and timer == 1 and settings.iconSize == base.iconSize and not alert.sizes then return end
-    local field = NS.SuiteCore().Safety.Field
-    local icon = field(root, "Icon")
-    -- Center offsets are in the region's own units. Move the icon with
-    -- the larger line but keep its rendered diameter independent of it.
-    local scale = math.max(1, label, timer)
-    local size = settings.iconSize / scale
-    if size == base.iconSize then size = nil end
-    SizeProperty(alert, "icon", icon, "GetScale", "SetScale", scale ~= 1 and scale)
-    SizeProperty(alert, "width", icon, "GetWidth", "SetWidth", size)
-    SizeProperty(alert, "height", icon, "GetHeight", "SetHeight", size)
-    SizeProperty(alert, "label", field(root, "AbilityName"), "GetScale", "SetScale", label ~= 1 and label)
-    SizeProperty(alert, "timer", field(root, "TimeLeft"), "GetScale", "SetScale", timer ~= 1 and timer)
-    if alert.sizes and not next(alert.sizes) then alert.sizes = nil end
+local function RefreshAlertMover()
+    local api = NS.SuiteCore().HostBridge.EditModeAPI()
+    if api and api.IsActive() then api.RefreshOwner("MSUF.Blizzard") end
 end
 
 local function RestoreAlert(state)
     if not state.alert then return true end
-    if state.alert.sizes then SizeAlert(state.alert, LossOfControlFrame, NS.Defaults.controlAlert) end
+    if state.alert.sizes or state.alert.numberPoint or state.alert.secondsPoint then
+        SizeAlert(state.alert, LossOfControlFrame, NS.Defaults.controlAlert)
+    end
     if not RestoreGroup(state.alert) then return false end
     state.alert = nil
     if editPreview then editPreview:Hide() end
+    RefreshAlertMover()
     return true
 end
 
@@ -465,7 +423,7 @@ function SemanticHUD.CreateAlertPreview(parent)
     icon:SetPoint("CENTER", sample, "CENTER", -(6 + width) / 2, 0)
     name:SetPoint("CENTER", sample, "CENTER", 27 + (nameWidth - width) / 2, 11)
     clock:SetPoint("CENTER", sample, "CENTER", 27 + (200 - width) / 2, -12)
-    time:SetPoint("LEFT", clock, "LEFT")
+    time:SetPoint("LEFT", clock, "LEFT", 0, 0)
     seconds:SetPoint("LEFT", time, "RIGHT", 6, 0)
     sample.Icon, sample.AbilityName, sample.blackBg = icon, name, sample:CreateTexture(nil, "BACKGROUND")
     clock.NumberText, clock.SecondsText = time, seconds
@@ -497,13 +455,25 @@ function SemanticHUD.GetAlertEditPreview()
         editPreview = SemanticHUD.CreateAlertPreview(UIParent)
         editPreview:SetAllPoints(LossOfControlFrame)
     end
+    local scale = Read(LossOfControlFrame, "GetScale")
+    if type(scale) == "number" and scale > 0 and scale ~= editPreview:GetScale() then editPreview:SetScale(scale) end
     return editPreview
 end
 
-function SemanticHUD.EnterAlertEditMode()
-    if not SemanticHUD.AlertActive() or NS.IsCombatLocked() then return false end
+local function AlertMover()
+    if not SemanticHUD.AlertActive() or NS.IsCombatLocked() then return end
     local api = NS.SuiteCore().HostBridge.EditModeAPI()
-    return api and api.EnterEditMode and api.EnterEditMode("MSUF.Blizzard", "lossOfControl") == true
+    local caps = api and api.GetElementCapabilities and api.GetElementCapabilities("MSUF.Blizzard", "lossOfControl")
+    if caps and caps.available and caps.drag and api.EnterEditMode then return api end
+end
+
+function SemanticHUD.CanMoveAlert()
+    return AlertMover() ~= nil
+end
+
+function SemanticHUD.EnterAlertEditMode()
+    local api = AlertMover()
+    return api ~= nil and api.EnterEditMode("MSUF.Blizzard", "lossOfControl") == true
 end
 
 -- Prepare even the hidden alert before combat. Its own owner lets the switch
@@ -523,6 +493,7 @@ local function SkinLossOfControl(state)
         or not CosmeticOwnerAvailable(top, owner) or not CosmeticOwnerAvailable(bottom, owner) then
         return false
     end
+    local first = not state.alert
     local alert = state.alert or { active = true, skinOwner = owner, surfaces = WeakMap(), textColors = Kit.NewTextColors() }
     state.alert = alert
     -- The shadow is the native backplate. IconSkin replaces it with the
@@ -535,6 +506,7 @@ local function SkinLossOfControl(state)
     end
     NS.Surface.Refresh(root)
     NS.Registry.WatchSettings(RefreshAlertColors, alertSettings)
+    if first then RefreshAlertMover() end
     return true
 end
 
@@ -547,8 +519,8 @@ function SemanticHUD.SetAlertOption(key, value)
     settings[key] = resolved
     local state = SemanticHUD.owners[DEFAULT_OWNER]
     if key == "iconSize" or key == "fontSize" or key == "countdownSize" then
-        if state and state.active and state.alert then SizeAlert(state.alert, LossOfControlFrame, settings) end
-        for sample, alert in pairs(samples) do SizeAlert(alert, sample, settings) end
+        if state and state.active and state.alert then SizeAlert(state.alert, LossOfControlFrame, settings, key) end
+        for sample, alert in pairs(samples) do SizeAlert(alert, sample, settings, key) end
     else
         if state and state.active then Dispatch(SkinLossOfControl, state) end
         RefreshAlertSamples()

@@ -93,7 +93,7 @@ local data = { homes = {
         parts = { "windows" }, sections = {
             "+Windows",
         } },
-    { key = "lossOfControl", label = "Loss of control alerts", sub = "Move in Edit Mode",
+    { key = "lossOfControl", label = "Loss of control alerts", sub = "Blizzard HUD and alerts",
         parts = { "lossOfControl" }, sections = { "+Blizzard HUD and alerts", "+Size", "+Background", "+Colors" } },
     { key = "worldMap", label = "World Map and Quest Log", sub = "Quest list layout",
         parts = { "worldMap" }, switch = "worldMap", sections = {

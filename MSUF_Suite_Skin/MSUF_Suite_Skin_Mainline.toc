@@ -89,6 +89,7 @@ Adapters\CarrierFrames.lua
 Adapters\SkillRanks.lua
 Adapters\RecipeBrowser.lua
 Adapters\DeepWindowsProfessions.lua
+Adapters\ControlAlertSizing.lua
 Adapters\SemanticHUD.lua
 Adapters\EquipmentInfo.lua
 Adapters\GearGeometry.lua
