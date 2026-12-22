@@ -200,7 +200,8 @@ end
 ------------------------------------------------------------------ entries
 local function ExcludeGenerated(flyout, entry)
     for _, saved in ipairs(flyout.entries) do
-        if (entry.kind == "item" and saved.kind == "bag") or (entry.kind == "spell" and saved.kind == "spellbook") then
+        if (entry.kind == "item" and saved.kind == "bag") or (entry.kind == "spell" and saved.kind == "spellbook")
+            or (entry.kind == "mount" and saved.kind == "favoriteMounts") then
             local field = Data.ExclusionField(saved)
             flyout[field] = flyout[field] or {}
             flyout[field][entry.id] = true

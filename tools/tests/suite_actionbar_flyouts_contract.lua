@@ -950,10 +950,10 @@ local function UtilityPresetCases(S, AB, forever)
         "the engineering teleporter used the wrong action type for the client")
 end
 
-local function FavoriteMountCases(S, AB)
-    local favorites = { [11] = true, [12] = false, [13] = true }
+local function FavoriteMountCases(Suite, S, AB)
+    local favorites, ids = { [11] = true, [12] = false, [13] = true }, { 11, 12, 13, 14 }
     canaccesstable = function(value) return value ~= SECRET end
-    C_MountJournal.GetMountIDs = function() return { 11, 12, 13, 14 } end
+    C_MountJournal.GetMountIDs = function() return ids end
     C_MountJournal.GetMountInfoByID = function(id)
         return "Mount " .. id, 1000 + id, 2000 + id, false, true, 1,
             favorites[id] or false, false, nil, id == 13, id ~= 14
@@ -964,6 +964,27 @@ local function FavoriteMountCases(S, AB)
     favorites[11], favorites[12], favorites[14] = false, true, true
     AB.Flyouts.Prepare(id)
     assert(box.count == 1 and box.entries[1].attrs.spell == 1012, "favorite mount list did not follow the journal")
+    -- Dragging one mount out takes that mount, not the saved source behind all of them.
+    local function Mounts()
+        local list = {}
+        for index = 1, box.count do list[index] = box.entries[index].entry.id end
+        return table.concat(list, ",")
+    end
+    ids, favorites[11], favorites[15] = { 11, 12, 15 }, true, true
+    AB.Flyouts.Prepare(id)
+    Run(box.entries[2], "OnDragStart")
+    assert(World.cursor and World.cursor.id == 12 and Mounts() == "11,15",
+        "dragging one favorite mount out left the flyout with: " .. Mounts())
+    ClearCursor()
+    local clean = Suite.ActionBarFlyouts.CleanFlyout(AB.Flyouts.Find(id))
+    assert(#clean.entries == 1 and clean.excludedMounts and clean.excludedMounts[12], "a removed favorite mount was not saved")
+    ids, favorites[16] = { 11, 12, 15, 16 }, true
+    AB.Flyouts.Prepare(id)
+    assert(Mounts() == "11,15,16", "the flyout stopped following the journal after a mount left it: " .. Mounts())
+    assert(S.ActionBarFlyouts.AddEntry(id, { kind = "mount", id = 12 }) and Mounts() == "11,15,16,12")
+    Run(box.entries[4], "OnDragStart")
+    assert(Mounts() == "11,15,16", "dragging a mount added by hand did not remove just that one: " .. Mounts())
+    ClearCursor()
 end
 
 local function BagWorkCases(AB, API)
@@ -1278,7 +1299,7 @@ for _, forever in ipairs({ false, true }) do
     AB.Flyouts.Start()
     AB.BuildStyle()
     UtilityPresetCases(S, AB, forever)
-    FavoriteMountCases(S, AB)
+    FavoriteMountCases(Suite, S, AB)
     KeyPresetCases(S, AB, forever)
     if not forever then SeasonalPresetCases(S, AB) end
 end

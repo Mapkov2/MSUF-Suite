@@ -248,10 +248,13 @@ local function AddBookEntries(list, seen, flyout, source, position)
 end
 
 -- What a flyout shows now, in its order.
-local function AddFavoriteMounts(list, seen, source, position)
+local function AddFavoriteMounts(list, seen, flyout, source, position)
+    local excluded = flyout.excludedMounts
     for _, mount in ipairs(Sources.FavoriteMounts()) do
         if #list >= Data.MAX_SHOWN then break end
-        Add(list, seen, SpellEntry("mount", mount.id, mount.spell, mount.icon, mount.name), source, position)
+        if not (excluded and excluded[mount.id]) then
+            Add(list, seen, SpellEntry("mount", mount.id, mount.spell, mount.icon, mount.name), source, position)
+        end
     end
 end
 
@@ -266,7 +269,7 @@ local function Shown(flyout)
             if saved.id == "dungeonSeason" then tracksSeason = true end
             AddBookEntries(list, seen, flyout, saved, position)
         elseif saved.kind == "favoriteMounts" then
-            AddFavoriteMounts(list, seen, saved, position)
+            AddFavoriteMounts(list, seen, flyout, saved, position)
         else
             if flyout.owned and saved.kind == "item" then tracksBags = true end
             Add(list, seen, Resolve(saved, flyout.owned), saved, position)

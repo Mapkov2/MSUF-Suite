@@ -241,6 +241,7 @@ Flyouts.SameEntry = SameEntry
 function Flyouts.ExclusionField(entry)
     if entry.kind == "bag" then return entry.id == "food" and "excludedFood" or "excludedItems" end
     if entry.kind == "spellbook" then return "excludedSpells" end
+    if entry.kind == "favoriteMounts" then return "excludedMounts" end
 end
 
 local function CleanExclusions(saved)
@@ -263,6 +264,7 @@ function Flyouts.CleanFlyout(flyout)
     clean.excludedFood = CleanExclusions(flyout.excludedFood)
     clean.excludedItems = CleanExclusions(flyout.excludedItems)
     clean.excludedSpells = CleanExclusions(flyout.excludedSpells)
+    clean.excludedMounts = CleanExclusions(flyout.excludedMounts)
     if type(flyout.entries) == "table" then
         for _, entry in ipairs(flyout.entries) do
             local valid = Flyouts.CleanEntry(entry)
