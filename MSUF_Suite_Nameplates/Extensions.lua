@@ -541,7 +541,7 @@ function Extensions.OnSelection(kind)
     if not plan or not plan.enabled or not M.active then return end
     local loadChanged = plan.enemyLoad ~= nil and ReadEnemyLoad()
     local oldFocus = hasFocus
-    hasFocus = plan.focusReminder and FocusPresent() or nil
+    if plan.focusReminder then hasFocus = FocusPresent() else hasFocus = nil end
     local reminderChanged = plan.focusReminder and hasFocus ~= oldFocus
     local prevTarget, newTarget, prevFocus, newFocus = targetState, targetState, focusState, focusState
     if plan.range and kind ~= "focus" then

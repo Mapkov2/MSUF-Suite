@@ -1193,4 +1193,30 @@ do
     X.Configure(M)
     assert(not ctx.callbacks.UNIT_NAME_UPDATE, "hidden full-bar names kept the name-cache subscriber")
 end
+-- The focus reminder follows the focus through every target and focus change; only a hostile or unknown focus hides it.
+do
+    focus = nil
+    M.config = { enemy = true, look = 3, focusReminderEnabled = true }
+    local _, caster, bar, castingBar = Plate("nameplate8")
+    P.UnitKinds[caster] = "enemyNpc"
+    dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, M.config)
+    X.Configure(M)
+    Apply(caster, bar, castingBar, "enemy", "nameplate8")
+    local reminder = assert(caster.labels[1], "a caster without a hostile focus got no reminder")
+    local exists = UnitExists
+    local function Select(kind, unit, shown, message)
+        if kind == "focus" then focus = unit else target = unit end
+        X.OnSelection(kind)
+        assert(reminder.shown == shown, message)
+    end
+    assert(reminder.shown and reminder.text == "Set a hostile focus")
+    Select("target", "nameplate2", true, "a target change hid the focus reminder")
+    Select("target", nil, true, "clearing the target hid the focus reminder")
+    Select("focus", "nameplate8", false, "a hostile focus kept the reminder")
+    Select("focus", nil, true, "clearing the focus did not bring the reminder back")
+    UnitExists = function(unit) if unit == "focus" then return secret end return exists(unit) end
+    Select("focus", nil, false, "an unknown focus showed the reminder")
+    UnitExists = exists
+    Select("focus", nil, true, "a readable missing focus did not bring the reminder back")
+end
 print("nameplate extensions contract passed: lifecycle, pooling, secrets, layout, click permission, range budget, text, restoration, visibility and opacity")
