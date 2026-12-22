@@ -170,6 +170,11 @@ local function Changed(self, event)
     self.context:After(0, Rebuild)
 end
 
+-- A chat line held the keyboard: the dialog behind it takes its keys back.
+local function ChatClosed(self)
+    if Visible(QuestFrame) or Visible(GossipFrame) then Changed(self) end
+end
+
 function Keys:Enable()
     if not self.owner then
         local owner = S.CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
@@ -190,14 +195,15 @@ function Keys:Enable()
         end
         hooksecurefunc("QuestInfo_Display", Refresh)
         hooksecurefunc("QuestInfoItem_OnClick", Refresh)
-        hooksecurefunc("ChatEdit_ActivateChat", Closed)
-        hooksecurefunc("ChatEdit_DeactivateChat", Refresh)
         self.hooked = true
     end
     if self.scroll then
         self.scroll:RegisterCallback(ScrollBoxListMixin.Event.OnUpdate, function() Changed(self) end, self)
     end
     for _, event in ipairs(EVENTS) do self.context:Event(event, Changed, IN_COMBAT) end
+    -- Blizzard's own notices; a hook on its chat functions would taint the chat line (Core/ChatState.lua).
+    self.context:Callback("ChatFrame.OnEditBoxFocusGained", Clear)
+    self.context:Callback("ChatFrame.OnEditBoxFocusLost", ChatClosed)
     if NS.Client.isForever then self.context:Event("INPUT_DEVICE_INTERFACE_TRANSITION", Changed, IN_COMBAT) end
     self:Refresh()
 end

@@ -210,9 +210,40 @@ local function DialogKeys(forever)
     focus = nil
     env:Emit(keys, "GOSSIP_SHOW")
     assert(bindings.SPACE, "reopening grants the keys")
+
+    -- Blizzard's edit boxes report their focus through EventRegistry.
+    local function Chat(event, box)
+        focus = box
+        env:Emit(keys, "ChatFrame.OnEditBox" .. event)
+    end
+    local box, other = Frame("EditBox"), Frame("EditBox")
+    Chat("FocusGained", box)
+    assert(not bindings.SPACE and not bindings["1"] and not keys.labels[1].shown, "typing in chat releases the dialog keys")
+    env:Emit(keys, "GOSSIP_SHOW")
+    env:Flush()
+    assert(not bindings.SPACE, "a dialog that updates while the player types took the keys")
+    Chat("FocusLost", other)
+    env:Flush()
+    assert(not bindings.SPACE, "another chat line has the keyboard")
+    Chat("FocusLost")
+    env:Flush()
+    assert(bindings.SPACE and bindings["1"] and keys.labels[1].shown, "the dialog keys did not come back after chat closed")
+    Chat("FocusGained", box)
+    env.combat = true
+    Chat("FocusLost")
+    env:Flush()
+    assert(not bindings.SPACE, "combat refuses the dialog keys")
+    env.combat = false
+    env:Emit(keys, "PLAYER_REGEN_ENABLED")
+    assert(bindings.SPACE)
+
     GossipFrame:Hide()
     env:Emit(keys, "GOSSIP_CLOSED")
     assert(not bindings.SPACE and not attrs.MSUFSuiteQuestContinue.clickbutton1, "hide clears delegates")
+    env:Flush()
+    Chat("FocusGained", box)
+    Chat("FocusLost")
+    assert(not next(env.timers), "closing chat without a dialog rebuilt the keys")
 
     QuestFrame:Show()
     QuestFrameRewardPanel, QuestFrameCompleteQuestButton = Frame("Frame"), Frame("Button")
