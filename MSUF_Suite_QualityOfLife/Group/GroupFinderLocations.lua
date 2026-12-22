@@ -7,7 +7,7 @@ if not NS.Client.isForever then return end
 -- with it; nothing floats beside the Group Finder. Forever 1.60.1 returns no
 -- name or area for non-leader members (GetSearchResultPlayerInfo index > 1),
 -- so group rows mark the area with the native leader crown.
-local Locations = { labels = {} }
+local Locations = { labels = {}, watched = {} }
 local ADDON = "Blizzard_GroupFinder_VanillaStyle"
 local VIEW_EVENTS = {
     "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "ZONE_CHANGED_NEW_AREA",
@@ -70,6 +70,24 @@ local function NativeRowUpdated(row)
     S.Dispatch(NS.Finish, PaintRow, row)
 end
 
+-- Forever 1.60.2 rows carry their own Update (LFGBrowseSearchEntryMixin), only its
+-- category headers without a result do not; 1.60.1 rows refresh through the global.
+local function WatchRow(row)
+    if not Locations.rowUpdates or Locations.watched[row] or not S.Finite(row.resultID) then return false end
+    hooksecurefunc(row, "Update", NativeRowUpdated)
+    Locations.watched[row] = true
+    return true
+end
+
+local function RowInitialized(_, row)
+    if Locations.active and WatchRow(row) then NativeRowUpdated(row) end
+end
+
+local function SyncRow(row)
+    WatchRow(row)
+    PaintRow(row)
+end
+
 local function HideAll()
     for row in pairs(Locations.labels) do HideRow(row) end
 end
@@ -92,7 +110,7 @@ local function Sync(_, event)
         and not NS.InCombat(event) and S.InstanceKind() == "world"
     if not Locations.eligible then return HideAll() end
     local scroll = Locations.browse.ScrollBox
-    if scroll:GetView() then scroll:ForEachFrame(PaintRow) end
+    if scroll:GetView() then scroll:ForEachFrame(SyncRow) end
 end
 
 local function BrowseChanged()
@@ -102,12 +120,17 @@ end
 local function Attach()
     if Locations.browse then return true end
     local browse = _G.LFGBrowseFrame
-    if not browse or not browse.ScrollBox or type(_G.LFGBrowseSearchEntry_Update) ~= "function" then return false end
+    if not browse or not browse.ScrollBox then return false end
     Locations.browse = browse
     -- Forever LFGBrowseFrame has no native OnHide (Blizzard_LFGVanilla_Browse.xml).
     NS.Safety.HookScript(browse, "OnShow", BrowseChanged)
     NS.Safety.HookScript(browse, "OnHide", BrowseChanged)
-    hooksecurefunc("LFGBrowseSearchEntry_Update", NativeRowUpdated)
+    if type(_G.LFGBrowseSearchEntry_Update) == "function" then
+        hooksecurefunc("LFGBrowseSearchEntry_Update", NativeRowUpdated)
+    else
+        Locations.rowUpdates = true
+        browse.ScrollBox:RegisterCallback(ScrollBoxListMixin.Event.OnInitializedFrame, RowInitialized, Locations)
+    end
     Locations.context:RemoveEvent("ADDON_LOADED")
     return true
 end

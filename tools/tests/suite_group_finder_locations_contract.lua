@@ -99,7 +99,17 @@ function ns.InCombat(event)
     return combat
 end
 local hooks = 0
-hooksecurefunc = function(name, fn)
+hooksecurefunc = function(name, fn, rowHook)
+    if rowHook then
+        Check(type(name) == "table" and fn == "Update", "unexpected native row hook")
+        local update = name.Update
+        name.Update = function(...)
+            update(...)
+            return rowHook(...)
+        end
+        hooks = hooks + 1
+        return
+    end
     Check(name == "LFGBrowseSearchEntry_Update", "unexpected native hook")
     local original = _G[name]
     _G[name] = function(...)
@@ -270,6 +280,63 @@ collectgarbage("restart")
 Check(instructions < 30000 and allocated < 2, "warm LFG update exceeded its instruction/allocation budget")
 print(string.format("LFG locations: %d checks; warm update %.0f instructions, %.2f KiB / 100 updates",
     checks, instructions / 100, allocated))
+
+-- Forever 1.60.2: no global. Each pooled row carries Update from its mixin, and
+-- Blizzard's row initializer calls it before the ScrollBox reports the row.
+module.active = false
+module:Disable()
+LFGBrowseSearchEntry_Update = nil
+ScrollBoxListMixin = { Event = { OnInitializedFrame = "initialized" } }
+browser = Frame(parent, true)
+scroll = Frame(browser, true)
+browser.ScrollBox, LFGBrowseFrame = scroll, browser
+local initialized
+function scroll:RegisterCallback(event, fn, owner)
+    Check(event == "initialized" and not initialized, "wrong or second row registration")
+    initialized = function(row) fn(owner, row) end
+end
+function scroll:GetView() return true end
+function scroll:ForEachFrame(fn) for _, row in ipairs(rows) do if fn(row) then return end end end
+local function Initialize(row, id)
+    row.resultID, row.isDelisted = id, false
+    if row.Update then row:Update() end
+    initialized(row)
+end
+local function MethodRow()
+    local row = Frame(scroll, true)
+    row.Update = Noop
+    return row
+end
+local early, later, header, cold = MethodRow(), MethodRow(), Frame(scroll, true), MethodRow()
+early.resultID, early.isDelisted = 1, false
+answers[1], answers[2] = { areaName = "Darkshire" }, { areaName = "Lakeshire" }
+rows, hooks = { early }, 0
+assert(loadfile(runtime))("MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
+module = installed
+module.active = true
+module:Enable()
+Check(module.visible and hooks == 1 and module.labels[early].label.text == "Darkshire", "1.60.2 rows show no location")
+answers[1].areaName = "Raven Hill"
+early:Update()
+Check(module.labels[early].label.text == "Raven Hill", "a 1.60.2 row update did not refresh its location")
+rows, beforeReads = { early, header, later }, reads
+Initialize(later, 2)
+Initialize(header)
+Check(module.labels[later].label.text == "Lakeshire" and not module.labels[header] and hooks == 2 and reads == beforeReads + 1,
+    "a new 1.60.2 row was missed or read twice")
+Initialize(later, 1)
+Check(module.labels[later].label.text == "Raven Hill" and hooks == 2 and reads == beforeReads + 2,
+    "a recycled 1.60.2 row kept its location, was hooked again or read twice")
+module.active = false
+module:Disable()
+rows[4], beforeReads = cold, reads
+Initialize(cold, 2)
+early:Update()
+Check(hooks == 2 and reads == beforeReads and not module.labels[early].label:IsShown(), "a disabled module worked on 1.60.2 rows")
+module.active = true
+module:Enable()
+Check(module.labels[cold].label.text == "Lakeshire" and module.labels[early].label:IsShown() and hooks == 3,
+    "re-enable missed a 1.60.2 row")
 
 -- Use the real catalog to check availability and the opt-in default after integration.
 if not arg[2] then
