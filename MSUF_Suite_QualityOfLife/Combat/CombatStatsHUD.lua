@@ -115,6 +115,8 @@ end
 -- Cold: placement and the sampling ticker follow the settings, the session
 -- toggle and Edit Mode, never a stat repaint.
 local function UpdateFPS(self)
+    -- A new FPS choice replaces the session override, also one made while the module was off.
+    if self.fpsChoice ~= self.config.fps then self.fpsChoice, self.fpsSession = self.config.fps, nil end
     local placement = FPSPlacement(self)
     if not placement then
         self.context:Cancel(PaintFPS)
@@ -292,7 +294,6 @@ end
 
 function M:Enable()
     self.statsJob = self.context:Coalesce(STATS_DELAY, Repaint)
-    self.fpsChoice = self.config.fps
     Create(self)
     Layout(self)
     self.context:Event("PLAYER_ENTERING_WORLD", OnGate, IN_COMBAT)
@@ -304,8 +305,6 @@ function M:Enable()
 end
 
 function M:Refresh()
-    -- A new FPS choice in the options replaces the session override.
-    if self.fpsChoice ~= self.config.fps then self.fpsChoice, self.fpsSession = self.config.fps, nil end
     Layout(self)
     SyncListeners(self)
     Update(self)

@@ -484,6 +484,25 @@ combat = false
 hud.config.fps = 1
 hud:Refresh()
 assert(not hud.fpsHost.shown, "a new FPS choice did not replace the session override")
+-- A stop between two starts: the override survives it with the same choice and goes with a new one.
+local function Restart(choice)
+    hud:Disable()
+    hud.context, hud.config.fps = TimerContext("combatStatsHUD", hud, Context()), choice
+    hud:Enable()
+end
+suite.ToggleCombatStatsFPS()
+Restart(1)
+assert(hud.fpsHost.shown, "a restart with the same FPS choice lost the session override")
+Restart(3)
+suite.ToggleCombatStatsFPS()
+assert(not hud.fpsHost.shown)
+Restart(1)
+Restart(3)
+assert(hud.fpsHost.shown, "an old hotkey override hid the readout chosen while the module was off")
+suite.ToggleCombatStatsFPS()
+suite.ToggleCombatStatsFPS()
+Restart(1)
+assert(not hud.fpsHost.shown, "an old hotkey override showed the readout hidden while the module was off")
 hud:Disable()
 hud.active = false
 local printed
