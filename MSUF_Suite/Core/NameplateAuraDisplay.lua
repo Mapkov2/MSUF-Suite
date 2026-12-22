@@ -304,7 +304,27 @@ function Display.Rows(values, scope, container, preview)
         end
     end
     if container.kind == "dots" and not scope.helpful and values.auraSunder and NS.Client.isForever then
-        AddRow(rows, used, SUNDER[1], SUNDER, true)
+        -- Host aliases can split Sunder across rows. Keep the first slot and all its ranks.
+        local listed, index = nil, 1
+        while index <= #rows do
+            local row, sunder = rows[index]
+            for _, id in ipairs(SUNDER) do
+                if row.ids[id] then sunder = true break end
+            end
+            if sunder and listed then
+                for id in pairs(row.ids) do listed.ids[id] = true end
+                table.remove(rows, index)
+            else
+                if sunder then listed = row end
+                index = index + 1
+            end
+        end
+        if listed then
+            listed.any = true
+            for _, id in ipairs(SUNDER) do listed.ids[id] = true end
+        else
+            AddRow(rows, used, SUNDER[1], SUNDER, true)
+        end
     end
     return rows
 end

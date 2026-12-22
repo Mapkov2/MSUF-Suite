@@ -155,6 +155,38 @@ do
     fdots = C(Plan(config, F), "enemy", "dots")
     assert(fdots.groupCount == 8 and fdots.anyCount == 1 and fdots.anyCandidate.includeSpellIDs[7386]
         and fdots.candidate.includeSpellIDs[11] and fdots.candidate.includeSpellIDs[12], "Forever rank was not tracked")
+    -- A Sunder rank in the player's own list: that row is the every-player slot, the other DoTs stay his own.
+    local ranks = { 7386, 7405, 8380, 11596, 11597, 11971 }
+    F.HostBridge.ForeverAuraAliases = function(id) return (id == 7386 or id == 11597) and ranks or nil end
+    config.auraEnemyDotsDisplay, config.auraEnemyDotsIDsForever = 1, "589,11597"
+    fdots = C(Plan(config, F), "enemy", "dots")
+    local own, sunder = fdots.rows[1], fdots.rows[2]
+    assert(#fdots.rows == 2 and own.id == 589 and own.filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY"
+        and sunder.id == 11597 and sunder.filter == "HARMFUL|INCLUDE_NAME_PLATE_ONLY", "a listed Sunder rank stayed player-only")
+    for _, id in ipairs(ranks) do assert(sunder.candidate.includeSpellIDs[id], "the every-player slot lost rank " .. id) end
+    config.auraEnemyDotsDisplay = 2
+    fdots = C(Plan(config, F), "enemy", "dots")
+    assert(fdots.anyCandidate.includeSpellIDs[11597] and not fdots.candidate.includeSpellIDs[11597]
+        and fdots.candidate.includeSpellIDs[589], "packed icons kept a listed Sunder rank player-only")
+    -- The host aliases 11971 to 7386, but omits the Suite ranks 25225 and 47467.
+    for _, ids in ipairs({ "25225,7386", "7386,25225", "47467,25225,11597" }) do
+        config.auraEnemyDotsDisplay, config.auraEnemyDotsIDsForever = 1, ids .. ",589"
+        fdots = C(Plan(config, F), "enemy", "dots")
+        sunder, own = fdots.rows[1], fdots.rows[2]
+        assert(#fdots.rows == 2 and sunder.any and sunder.id == tonumber(ids:match("^%d+"))
+            and own.id == 589 and own.filter == fdots.filter, "duplicate or misplaced Sunder slot for " .. ids)
+        config.auraEnemyDotsDisplay = 2
+        local packed = C(Plan(config, F), "enemy", "dots")
+        local mine, any = packed.candidate.includeSpellIDs, packed.anyCandidate.includeSpellIDs
+        assert(mine[589] and not any[589], "Sunder changed another DoT's filter")
+        for _, rank in ipairs({ 7386, 7405, 8380, 11596, 11597, 11971, 25225, 47467 }) do
+            assert(sunder.candidate.includeSpellIDs[rank] and not own.candidate.includeSpellIDs[rank]
+                and any[rank] and not mine[rank], ids .. " lost or duplicated rank " .. rank)
+        end
+    end
+    config.auraSunder, config.auraEnemyDotsIDsForever = false, "589,11597"
+    fdots = C(Plan(config, F), "enemy", "dots")
+    assert(fdots.anyCount == 0 and fdots.candidate.includeSpellIDs[11597], "a listed Sunder rank needs the switch to count from everyone")
     -- migration
     local NSm = { Client = { isForever = false }, SuiteCatalog = NS.SuiteCatalog }
     load(out .. "/MSUF_Suite/Core/SuiteMigrations.lua", "MSUF_Suite", NSm)
