@@ -295,12 +295,14 @@ end
 -- A line that already starts with a Suite stamp keeps it: Blizzard copies
 -- a window's rendered lines into a temporary whisper window through
 -- AddMessage (FCF_OpenTemporaryWindow, live and forever), and a reused
--- window still has its message hook.
+-- window still has its message hook. Blizzard's own stamp can match our pattern too, and is still replaced.
 local function Stamp(text)
-    if text:find(stampPattern) or stampLinkRegistered and text:find("|Hmsufline:", 1, true) == 1 then return text end
     local now = time()
     if now ~= stampSecond then RefreshStamps(now) end
-    if nativePrefix and text:find(nativePrefix, 1, true) == 1 then text = text:sub(#nativePrefix + 1) end
+    local _, own = text:find(stampPattern)
+    local native = nativePrefix and #nativePrefix >= (own or 0) and text:find(nativePrefix, 1, true) == 1
+    if not native and (own or stampLinkRegistered and text:find("|Hmsufline:", 1, true) == 1) then return text end
+    if native then text = text:sub(#nativePrefix + 1) end
     if tools.copyStamp and stampSession and stampLabel ~= "" then
         stampSerial = stampSerial + 1
         return "|H" .. COPY_LINK .. ":" .. stampSession .. "-" .. stampSerial .. "|h" .. stampLabel .. "|h " .. text

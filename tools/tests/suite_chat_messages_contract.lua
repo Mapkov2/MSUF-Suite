@@ -105,9 +105,11 @@ C_CVar = { GetCVar = function(key)
 end }
 local clock = 1000
 time = function() return clock end
+local dates = { ["%H:%M"] = "12:34", ["%H:%M "] = "12:34 ", ["%I:%M "] = "12:34 ",
+    ["%I:%M %p"] = "12:34 PM", ["%I:%M %p "] = "12:34 PM " }
 date = function(format)
     if format:find("%Q", 1, true) or format:sub(-1) == "%" then error("invalid date format") end
-    return format == "%H:%M " and "12:34 " or "[12:34]"
+    return dates[format] or "[12:34]"
 end
 TimeUtil = { BetterDate = function(format) return date(format) end }
 local now = 0
@@ -356,6 +358,16 @@ do
     eq(cvarReads, readCount, "the timestamp clock re-read an unchanged CVar")
     clock = previous
 end
+-- Also when Blizzard's stamp fits the Suite's own pattern; a line with the Suite's longer stamp stays as it is.
+for _, case in ipairs({ { "%H:%M", "%I:%M %p ", "12:34 PM hello", "12:34 hello" },
+    { "%H:%M", "%H:%M ", "12:34 hello", "12:34 hello" },
+    { "%I:%M %p", "%I:%M ", "12:34 hello", "12:34 PM hello" } }) do
+    config.timestampFormat, nativeStamp = case[1], case[2]
+    C.CompileMessages(config)
+    eq(Rendered(case[3]), case[4], "Blizzard's " .. case[2] .. "stamp next to the Suite's " .. case[1])
+    eq(Rendered(case[4]), case[4], "a stamped line handed in again")
+end
+config.timestampFormat = "[%H:%M]"
 -- Blizzard reuses a closed temporary whisper window and copies the source
 -- window's rendered lines into it through AddMessage
 -- (FCF_OpenTemporaryWindow): a line that already starts with a Suite stamp,
@@ -847,6 +859,17 @@ do
     eq(picked, nil, "right click copied a message")
     handlers.msufline(link, nil, nil, { button = "LeftButton", frame = window })
     eq(picked, line, "timestamp lookup did not use the native source frame")
+    config.timestampFormat, nativeStamp = "%H:%M", "%H:%M "
+    chat.MessagesRefresh(module)
+    window:AddMessage("12:34 hello", 1, 1, 1)
+    line = window.lines[#window.lines]
+    handlers.msufline(assert(line:match("^|H(msufline:[^|]+)|h12:34|h hello$"), "Blizzard's equal stamp was not clickable: " .. line),
+        nil, nil, { button = "LeftButton", frame = window })
+    eq(picked, line, "the replaced stamp did not copy its line")
+    window:AddMessage(line, 1, 1, 1)
+    eq(window.lines[#window.lines], line, "a copied clickable line got a second timestamp")
+    config.timestampFormat, nativeStamp = "[%H:%M]", "none"
+    chat.MessagesRefresh(module)
     chat.MessagesDisable()
     eq(senderFilter, nil, "disabled chat left its native sender filter registered")
     picked = nil
