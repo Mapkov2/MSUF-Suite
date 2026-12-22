@@ -202,8 +202,7 @@ local function EachPlate(callback)
     for i = 1, #plates do callback(plates[i]) end
 end
 
--- Group/role changes affect facts, colors and name filtering, not presentation
--- (2026-10-26 M+ trace: 60 Paint and 380 Text.Apply in one roster burst).
+-- Group/role changes affect facts, colors and name filtering, not presentation: one roster burst can reach every plate.
 local function RefreshActive(self, contextOnly, auraColors)
     for unit, uf in pairs(self.activeUnits) do
         if Safe(uf) then
@@ -220,6 +219,7 @@ local function RefreshActive(self, contextOnly, auraColors)
                 else
                     FilterFriendlyName(uf, prefix)
                     if styled then PaintHealth(uf, health, visual, scope) end
+                    if styled and self.extras then private.EasyFeatures.Role(uf, self.roles[health]) end
                     if auraColors then AuraColors.Apply(uf, unit, prefix == "enemy") end
                 end
             elseif not contextOnly or Safe(health) then

@@ -510,6 +510,48 @@ for _, forever in ipairs({ false, true }) do
     module.config.neutralPlateNameOnly, module.config.neutralPlateNameTypeColor = nil, nil
     module:Disable()
 end
+-- The threat name color and threat frame follow a role that only a context pass changed.
+do
+    local mocked, writes, threat = private.EasyFeatures, 0, {}
+    NS.Public = Public
+    Component("TargetResource", "Configure Attach Restore")
+    Style.PaintBorder = function(border, health, size, hex)
+        writes = writes + 1
+        if hex then threat[health] = border end
+        border.size = size
+    end
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/EasyFeatures.lua"))("nameplates", private)
+    local frameKey, nameKey = NS.NameplateKinds.Key("enemy", "threatFrameColor"), NS.NameplateKinds.Key("enemy", "threatNameColor")
+    module.config[frameKey], module.config[nameKey] = true, true
+    local oldInstance, frame = instance, plates[1].UnitFrame
+    local health = frame.HealthBarsContainer.healthBar
+    for _, forever in ipairs({ false, true }) do
+        NS.Client.isForever = forever
+        tank, instance, grouped = false, "none", true
+        module.active = true
+        module:Enable()
+        Event("PLAYER_ENTERING_WORLD")
+        assert(module.roles[health] == "ThreatLost" and threat[health].size > 0 and frame.name.textR == .85,
+            "the threat fixture shows no threat colors")
+        for _, group in ipairs({ false, true }) do
+            grouped = group
+            Event("GROUP_ROSTER_UPDATE")
+            assert(not counts.Paint and not counts["Text.Apply"], "a roster change repeated presentation")
+            local size, tint = threat[health].size, frame.name.textR
+            writes = 0
+            Event("GROUP_ROSTER_UPDATE")
+            assert(writes == 0, "an unchanged role wrote the threat frame again")
+            Event("PLAYER_ENTERING_WORLD")
+            assert(module.roles[health] == (group and "ThreatLost" or "Boss"), "the roster fixture kept its role")
+            assert(size == threat[health].size and tint == frame.name.textR,
+                "leaving or joining a group kept the old threat name color and frame")
+        end
+        module:Disable()
+    end
+    module.config[frameKey], module.config[nameKey] = nil, nil
+    private.EasyFeatures, Style.PaintBorder, NS.Public = mocked, Nothing, nil
+    instance, grouped, tank = oldInstance, true, true
+end
 -- The native driver can handle the raw event after the Suite, including at
 -- the upper end of Forever's public token pool. No targeting or retry fires.
 do

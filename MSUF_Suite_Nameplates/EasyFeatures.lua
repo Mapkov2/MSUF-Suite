@@ -412,7 +412,7 @@ end
 
 function Features.Role(uf, role)
     local state = states[uf]
-    if state and state.enabled and Mutable(state) then Threat(state, role) end
+    if state and state.enabled and state.role ~= role and Mutable(state) then Threat(state, role) end
 end
 
 function Features.NativeName(uf)
