@@ -1267,6 +1267,29 @@ do
         C_Spell.GetSpellTexture = original
         Configure({ auraDisplayEnabled = false })
     end
+    -- A plate that shows only its name has no aura row, selected or not.
+    do
+        local first, uf = #frames + 1, Plate()
+        local function Rows()
+            local found = 0
+            for i = first, #frames do
+                local frame = frames[i]
+                if frame.kind == "AuraContainer" and frame.enabled and frame:IsVisible() then found = found + 1 end
+            end
+            return found
+        end
+        uf.unit, targetUnit = "nameplate1", "nameplate1"
+        private.FriendlyNames = { nameOnlyEnabled = true, IsNameOnly = function(frame) return frame == uf end }
+        Configure({ auraDisplayEnabled = true, auraEnemyDotsVisible = true, auraEnemyDotsSource = 2,
+            auraEnemyDotsIDsRetail = "589,34914" })
+        D.TargetChanged(uf)
+        assert(Rows() == 0, "selecting a name-only plate showed its aura row")
+        private.FriendlyNames.nameOnlyEnabled = false
+        D.TargetChanged(uf)
+        assert(Rows() == 1, "the selected plate lost its aura row with its health bar")
+        private.FriendlyNames, targetUnit = nil, nil
+        Configure({ auraDisplayEnabled = false })
+    end
 end
 
 -- Options workspace and preview

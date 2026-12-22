@@ -692,6 +692,8 @@ end
 local function RefreshTarget(uf)
     if private.IsSkinSuppressed and private.IsSkinSuppressed(uf) then return end
     if not Accessible(uf) then return end
+    local names = private.FriendlyNames
+    if names and names.nameOnlyEnabled and names.IsNameOnly(uf) then return end
     local unit, friendly = uf.unit, uf.isFriend
     if NS.Public(unit) and NS.Public(friendly) then Display.Apply(uf, unit, friendly == false) end
 end
