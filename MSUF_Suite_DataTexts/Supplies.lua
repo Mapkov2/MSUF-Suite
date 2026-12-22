@@ -70,21 +70,22 @@ local function Read()
         local count = id == ammoID and GetInventoryItemCount("player", ammoSlot)
             or C_Item.GetItemCount(id, false, false, false, false)
         if S.PublicText(name) and S.Finite(count) then
+            if requested[id] then requested[id] = nil end
             used = used + 1
             local row = rows[used] or {}
             rows[used] = row
             row.id, row.name, row.count = id, name, count
             row.icon = S.Finite(icon) and icon or 134400
             pieces[used] = tostring(count)
-        elseif not attempted[id] then
+        elseif active and not attempted[id] then
             attempted[id], requested[id] = true, true
             events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
             C_Item.RequestLoadItemDataByID(id)
         end
     end
-    if next(requested) then events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-    else
-        events:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+    if active then
+        if next(requested) then events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+        else events:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
     end
     for i = #rows, used + 1, -1 do rows[i] = nil end
     value = used > 0 and table.concat(pieces, " / ") or P.NO_VALUE

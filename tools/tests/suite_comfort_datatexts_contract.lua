@@ -56,13 +56,31 @@ counts[999] = 17
 supplies.Rebind(owner, true)
 _, value = supplies.Format({ icons = {} })
 assert(value:find("17", 1, true), "repeated custom tokens cannot crowd out later unique supplies")
-owner.config.suppliesLearn, owner.config.suppliesItems = false, "1001"
-meta[1001] = false
+owner.config.suppliesLearn, owner.config.suppliesItems = false, "1001 1002 1003"
+meta[1001], meta[1002] = false, false
 supplies.Rebind(owner, true); supplies.Format({ icons = {} })
-supplies.Disable(); supplies.Rebind(owner, true); supplies.Format({ icons = {} })
+supplies.Disable()
+meta[1002] = true
+e:NativeEvent("GET_ITEM_INFO_RECEIVED", 1002, true)
+supplies.Rebind(owner, true); supplies.Format({ icons = {} })
 local previousFormats = formats
 meta[1001] = true; e:NativeEvent("GET_ITEM_INFO_RECEIVED", 1001, true); e:Flush()
 assert(formats == previousFormats + 1, "reopening while item data is pending must restore the completion listener")
+local function NoItemListener(reason)
+    for _, frame in ipairs(e.frames) do assert(not frame.events.GET_ITEM_INFO_RECEIVED, reason) end
+end
+NoItemListener("cached item retained its listener after a missed completion")
+meta[1003] = false
+e:NativeEvent("BAG_UPDATE_DELAYED")
+supplies.Disable()
+supplies.Format({ icons = {} })
+NoItemListener("inactive snapshot revived the item listener")
+assert(not requests[1003], "inactive snapshot requested another item")
+supplies.Rebind(owner, true); supplies.Format({ icons = {} })
+assert(requests[1003] == 1, "reactivation missed an uncached item")
+meta[1003] = true
+e:NativeEvent("GET_ITEM_INFO_RECEIVED", 1003, true); e:Flush()
+NoItemListener("resolved item did not release its listener")
 GetInventoryItemID = function() return 2001 end
 owner.config.ammoWarning = 100
 e:NativeEvent("PLAYER_EQUIPMENT_CHANGED")
