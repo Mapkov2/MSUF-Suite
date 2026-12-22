@@ -71,7 +71,7 @@ local function ClassSample(state, sample, config)
             count = count + 1
             local entry = entries[count] or {}
             entries[count] = entry
-            entry.kind, entry.category, entry.id = "spell", "class", SampleSpell(plan)
+            entry.kind, entry.category, entry.id, entry.option = "spell", "class", SampleSpell(plan), def.key
             entry.previewTexture, entry.group = sample[6], false
         end
     end

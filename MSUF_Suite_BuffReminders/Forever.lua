@@ -347,7 +347,7 @@ local function AddSacrifice(self, class, addSpell)
     if spell then
         local entry = addSpell(spell, SACRIFICE_AURAS[1], SACRIFICE_AURAS)
         if entry then
-            entry.category = "class"
+            entry.category, entry.option = "class", "classDemonicSacrifice"
             if spell == SACRIFICE then entry.unit = "pet" end
         end
     end

@@ -59,7 +59,6 @@ function Pane.PartOf(entry, own)
     if entry.option then return entry.option end -- the switch that asked for it
     if entry.kind == "food" then return forever and "foreverWellFed" or "autoFood" end
     if entry.notice == true then return "otherClassBuffs" end
-    if entry.ally and entry.ally.key then return entry.ally.key end
     if entry.group == true then return "groupBuff" end
     if entry.kind == "weapon" then
         return forever and (entry.enchantLayer == "imbue" and "foreverWeaponImbues" or "foreverWeaponItems") or "autoWeapon"

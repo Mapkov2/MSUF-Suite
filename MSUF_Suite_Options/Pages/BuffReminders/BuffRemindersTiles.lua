@@ -48,8 +48,8 @@ local function PlanSpell(def)
     return plan.casts and plan.casts[1]
 end
 
--- The class reminder (its tile's part key) whose plan casts `spell` on this client: the preview icon of Shadowform opens
--- its own tile, not My class buff. Built on the first ask (the definitions are fixed for the session).
+-- The class reminder (its tile's part key) whose plan casts `spell` on this client: a fixed icon of a class sample
+-- (Preview.lua) names no switch. Built on the first ask (the definitions are fixed for the session).
 local byCast
 function Tiles.ClassReminderOf(spell)
     if not byCast then

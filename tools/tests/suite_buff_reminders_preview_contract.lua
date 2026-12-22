@@ -155,6 +155,11 @@ local priorBuilds = builds
 local _, _, sampleCount = S.BuffRemindersDrawPreview(stage, config, false, Open, classSample)
 assert(sampleCount == 3 and builds == priorBuilds, "class sample compiled the character's reminder selection")
 assert(state.view.buttons[1].entry.id == 6673, "class sample did not use the selected class buff")
+config.classReminders = true
+S.BuffRemindersDrawPreview(stage, config, false, Open, classSample)
+assert(state.view.buttons[4].entry.option == "classWarriorStance", "a reminder of the class sample does not name its switch")
+config.classReminders = snapshot.classReminders
+S.BuffRemindersDrawPreview(stage, config, false, Open, classSample)
 assert(module.list.entries == liveEntries, "class sample replaced live reminder entries")
 for key, value in pairs(config) do assert(snapshot[key] == value, "class sample changed saved reminders") end
 S.BuffRemindersDrawPreview(stage, config, false, Open)

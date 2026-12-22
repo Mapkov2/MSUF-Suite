@@ -234,12 +234,13 @@ local options = { Tr = S.Text, NS = NS, PreviewToolbar = {}, PreviewInteraction 
 for _, name in ipairs({ "Editor", "Tiles", "Preview" }) do
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/BuffReminders/BuffReminders" .. name .. ".lua"))("", options)
 end
+local menuBuffer = R.NewEntryBuffer()
 local function Tiles(overrides)
     local owner, tiles = Owner(overrides), {}
     owner.environment.instanceType = "party"
     options.S.Config = function() return owner.config end
     options.Get = function(_, key) return owner.config[key] end
-    for index, entry in ipairs(R.BuildEntries(owner)) do
+    for index, entry in ipairs(R.BuildEntries(owner, menuBuffer)) do
         local tile = options.BuffRemindersPreview.PartOf(entry)
         tiles[index] = tostring(tile)
     end
@@ -262,6 +263,25 @@ do
     Opens("tracking, bag, censer and stat elixir", { foreverGatherTracking = true, foreverFindTreasure = true,
         foreverSleepingBag = true, foreverMagicalAwareness = true, foreverStrength = true },
         "foreverGatherTracking foreverFindTreasure foreverSleepingBag foreverMagicalAwareness foreverStrength")
+    -- Every rank a class reminder can cast, known alone.
+    inventory = {}
+    for _, def in ipairs(NS.BuffReminderClassReminders) do
+        local plan, spells = def.forever, {}
+        for _, id in ipairs(plan and plan.casts or {}) do
+            for _, rank in ipairs(plan.ranks and plan.ranks[id] or { id }) do spells[#spells + 1] = rank end
+        end
+        for _, id in ipairs(plan and plan.imbues and plan.imbues[1].spells or {}) do spells[#spells + 1] = id end
+        for _, id in ipairs(spells) do
+            class, known = def.class, { [id] = true }
+            Opens("spell " .. id, { classReminders = not def.standalone, [def.key] = true }, def.key)
+        end
+    end
+    class, known = "WARLOCK", { [18788] = true, [688] = true }
+    UnitIsDeadOrGhost, UnitCreatureFamily = function() return false end, function() return "Imp", 23 end
+    for _, pet in ipairs({ true, false }) do
+        UnitExists = function() return pet end
+        Opens("Demonic Sacrifice", { classReminders = true, classDemonicSacrifice = true }, "classDemonicSacrifice")
+    end
     NS.Client.isForever, NS.Client.modernEquipment, inventory, itemSpells = false, true, {}, {}
 end
 -- Without food the food reminder is the Well Fed spell, so its label is the spell's name.

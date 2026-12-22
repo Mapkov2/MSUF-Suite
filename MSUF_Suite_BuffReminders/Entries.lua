@@ -331,13 +331,13 @@ local function AddClassSpell(def, plan, specID, preview)
         entry.ranked, entry.spellName, entry.ownAura = true, R.RankName(cast), plan.own
     end
     if entry then
-        entry.remember, entry.memory, entry.missingOnly = plan.remember and plan, memory, plan.missingOnly
+        entry.option, entry.remember, entry.memory, entry.missingOnly = def.key, plan.remember and plan, memory, plan.missingOnly
         if plan.auraUnit then entry.auraUnit, entry.unit = plan.auraUnit, plan.unit end
     end
     if entry and plan.kind == "ally" then entry.ally, entry.group = def, true end
 end
 
-local function AddImbues(plan, specID)
+local function AddImbues(def, plan, specID)
     for _, rule in ipairs(plan.imbues) do
         local spell = rule.spells and FirstKnown(rule.spells) or rule.spell
         local slots = rule.layer == "imbue" and seenImbues or seenSlots
@@ -345,7 +345,7 @@ local function AddImbues(plan, specID)
             and not Full() and not slots[rule.slot] and (rule.spells or ClaimAura(spell)) then
             slots[rule.slot] = true
             local entry = Append("spell", spell)
-            entry.slot, entry.enchantLayer = rule.slot, rule.layer
+            entry.option, entry.slot, entry.enchantLayer = def.key, rule.slot, rule.layer
             if plan.ranked then entry.spellName = R.RankName(spell) end
         end
     end
@@ -359,7 +359,7 @@ local function AddClassReminders(c, class, preview)
             specID, specRead = SpecID(), true
         end
         if plan and SpecFits(plan.specs, specID) then
-            if plan.kind == "imbue" then AddImbues(plan, specID) else AddClassSpell(def, plan, specID, preview) end
+            if plan.kind == "imbue" then AddImbues(def, plan, specID) else AddClassSpell(def, plan, specID, preview) end
         end
     end
 end
