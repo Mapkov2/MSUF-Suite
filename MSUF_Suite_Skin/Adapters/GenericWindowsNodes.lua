@@ -512,12 +512,13 @@ end
 -- Auctionator 360 uses anonymous InsetFrameTemplate panels inside the
 -- auction house. Check the actual background and border before fading either.
 local function IsAuctionInset(frame, bg)
-    local slice, house = frame.NineSlice, _G.AuctionHouseFrame
-    if not Safety.Public(slice) or not Safety.Public(house) or not house
-        or Kit.ObjectType(bg) ~= "Texture" or not Kit.ParentIs(bg, frame) or not Kit.ParentIs(slice, frame) then return false end
+    local slice = frame.NineSlice
+    if not Safety.Public(slice) or not slice then return false end
+    local house = Field(_G, "AuctionHouseFrame")
+    if not Safety.Public(house) or not house or Kit.ObjectType(bg) ~= "Texture" then return false end
     local atlas = Safety.Read(bg, "GetAtlas")
     return (atlas == "auctionhouse-background-index" or atlas == "auctionhouse-background-sell-right")
-        and Kit.IsDescendantOf(frame, house, 6)
+        and Kit.ParentIs(bg, frame) and Kit.ParentIs(slice, frame) and Kit.IsDescendantOf(frame, house, 6)
 end
 
 local function SkinPanel(frame, owner, metrics, name)
