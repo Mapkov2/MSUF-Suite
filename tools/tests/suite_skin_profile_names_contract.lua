@@ -109,6 +109,20 @@ end
 Check(Skin.NormalizeProfileName("  Typed\1 name  ") == "Typed name"
     and #Skin.NormalizeProfileName(string.rep("y", 100)) == DB.MAX_PROFILE_NAME_BYTES,
     "a typed or imported name was not trimmed to a valid name")
+-- Cutting to the 80-byte limit never leaves a partial UTF-8 character, while an exact fit stays whole.
+local two, three, four = "\195\164", "\228\184\173", "\240\159\152\128"
+Check(Skin.NormalizeProfileName(string.rep(two, 40)) == string.rep(two, 40),
+    "an exact 80-byte two-byte UTF-8 name was cut")
+Check(Skin.NormalizeProfileName("a" .. string.rep(two, 40)) == "a" .. string.rep(two, 39),
+    "a two-byte UTF-8 name split a character at 80 bytes")
+Check(Skin.NormalizeProfileName("ab" .. string.rep(three, 26)) == "ab" .. string.rep(three, 26),
+    "an exact 80-byte three-byte UTF-8 name was cut")
+Check(Skin.NormalizeProfileName(string.rep(three, 27)) == string.rep(three, 26),
+    "a three-byte UTF-8 name stored a partial character at 80 bytes")
+Check(Skin.NormalizeProfileName(string.rep(four, 20)) == string.rep(four, 20),
+    "an exact 80-byte four-byte UTF-8 name was cut")
+Check(Skin.NormalizeProfileName("a" .. string.rep(four, 20)) == "a" .. string.rep(four, 19),
+    "a four-byte UTF-8 name split a character at 80 bytes")
 
 ------------------------------------------------------------------ earlier cut names
 -- Saved by a build that cut names to 40 bytes and trimmed outer spaces.

@@ -95,20 +95,6 @@ function ProfileIO.PrepareProfile(text)
     return profile, envelope.name
 end
 
--- The first maxBytes bytes of text without a cut-off UTF-8 sequence.
-local function LeadingBytes(text, maxBytes)
-    text = text:sub(1, maxBytes)
-    local last = #text
-    local start = last
-    while start > 0 and text:byte(start) >= 128 and text:byte(start) < 192 do
-        start = start - 1
-    end
-    local lead = start > 0 and text:byte(start) or 0
-    local size = lead >= 240 and 4 or lead >= 224 and 3 or lead >= 192 and 2 or 1
-    if start > 0 and last - start + 1 < size then text = text:sub(1, start - 1) end
-    return text
-end
-
 -- name, or "name (2)", "name (3)" ... for the first one no profile uses.
 local function FreeName(name)
     if not NS.Database.GetProfile(name) then return name end
@@ -116,7 +102,7 @@ local function FreeName(name)
     for number = 2, limit + 1 do
         local suffix = " (" .. number .. ")"
         local candidate = NS.Database.NormalizeProfileName(
-            LeadingBytes(name, NS.Database.MaxProfileNameBytes() - #suffix) .. suffix)
+            NS.Database.LeadingBytes(name, NS.Database.MaxProfileNameBytes() - #suffix) .. suffix)
         if candidate and not NS.Database.GetProfile(candidate) then return candidate end
     end
     return nil

@@ -42,11 +42,26 @@ local function Trimmed(name)
     return name:gsub("[%z\1-\31]", ""):match("^%s*(.-)%s*$") or ""
 end
 
+-- The first maxBytes bytes of text without a cut-off UTF-8 sequence.
+local function LeadingBytes(text, maxBytes)
+    text = text:sub(1, maxBytes)
+    local last = #text
+    local start = last
+    while start > 0 and text:byte(start) >= 128 and text:byte(start) < 192 do
+        start = start - 1
+    end
+    local lead = start > 0 and text:byte(start) or 0
+    local size = lead >= 240 and 4 or lead >= 224 and 3 or lead >= 192 and 2 or 1
+    if start > 0 and last - start + 1 < size then text = text:sub(1, start - 1) end
+    return text
+end
+Database.LeadingBytes = LeadingBytes
+
 -- A name a player typed or an import string carries: control characters
 -- removed, outer spaces trimmed, cut to the longest name. nil without one.
 function Database.NormalizeProfileName(name)
     if type(name) ~= "string" then return nil end
-    name = Trimmed(name):sub(1, Database.MaxProfileNameBytes())
+    name = LeadingBytes(Trimmed(name), Database.MaxProfileNameBytes())
     return Database.IsProfileName(name) and name or nil
 end
 
