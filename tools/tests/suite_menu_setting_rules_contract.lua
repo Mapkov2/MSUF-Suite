@@ -108,4 +108,22 @@ do
     Fades(VIS.ALWAYS, VIS.MOUSEOVER, false, false, "bar1Visibility")
     Fades(VIS.NEVER, VIS.MOUSEOVER, true, false, "bar1Visibility")
 end
+
+-- Damage meter: the shadow settings serve every text, so a text with a shadow of its own opens them.
+do
+    local ID, SHADOW, OUTLINE, SMOOTH, SLUG = "damageMeter", 1, 2, 1, P.Suite.FontRendering.SLUG
+    local function Shadows(values, want, key)
+        P.SetMany(ID, values)
+        for _, name in ipairs({ "shadowOpacity", "shadowDistance" }) do
+            local on, _, need = P.RuleEnabled(ID, P.catalog[ID].rules[name], nil, true)
+            assert(on == want and need == key, ("%s: %s (%s), expected %s (%s)"):format(name, tostring(on), tostring(need), tostring(want), tostring(key)))
+        end
+    end
+    Shadows({ enabled = true, outline = OUTLINE, rendering = SMOOTH }, false, "outline")
+    Shadows({ namesFontCustom = true, namesOutline = SHADOW, namesRendering = SMOOTH }, true)
+    Shadows({ outline = SHADOW, rendering = SLUG }, true)
+    Shadows({ namesRendering = SLUG }, false, "rendering")
+    Shadows({ namesFontCustom = false, namesRendering = SMOOTH }, false, "rendering")
+    Shadows({ rendering = SMOOTH }, true)
+end
 print("PASS menu setting rules " .. tostring(arg[2]))

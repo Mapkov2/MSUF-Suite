@@ -191,6 +191,21 @@ local function Actions(ctx, head, shell)
     end)
 end
 
+-- A text whose own font draws a shadow, whatever the meter's font does.
+local function ShadowRole()
+    local shadowed = P.catalog[ID].rules.shadowOpacity.requiresChoice.values
+    for role in pairs(FONT_ROLES) do
+        if P.Get(ID, role .. "FontCustom") and shadowed[P.Get(ID, role .. "Outline")]
+            and P.Get(ID, role .. "Rendering") ~= Suite.FontRendering.SLUG then return role end
+    end
+end
+
+-- The shadow settings serve every text, so one text with a shadow of its own opens them.
+P.ChoiceKeys[ID] = function(_, key)
+    local role = key == "outline" and ShadowRole()
+    return role and role .. "Outline" or key
+end
+
 -- Windows above the configured count keep their settings but stay hidden.
 local function Gate(rule, key)
     if rule.key == "glossEnabled" or rule.key == "glossStrength" then
@@ -204,7 +219,7 @@ local function Gate(rule, key)
         return true
     end
     if rule.key == "shadowOpacity" or rule.key == "shadowDistance" then
-        if P.Get(ID, "rendering") == P.Suite.FontRendering.SLUG then
+        if P.Get(ID, "rendering") == Suite.FontRendering.SLUG and not ShadowRole() then
             return false, Tr("Choose %s for \"%s\"."):format(
                 Tr("Smooth") .. " / " .. Tr("Sharp / pixel"), Tr("Font rendering")), "rendering", "choice"
         end
