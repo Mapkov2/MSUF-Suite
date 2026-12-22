@@ -2746,6 +2746,18 @@
   },
   {
    "file": "MSUF_Suite_Options/Menu/ElementList.lua",
+   "kind": "state",
+   "reason": "EditorShell supplies the changed settings index. Plain element pickers without editable settings have no comparison markers.",
+   "symbol": "panel.model.Changes"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementList.lua",
+   "kind": "state",
+   "reason": "Only a homes list can jump to another scope and return to it. Plain parts lists and search popups have no shared origin.",
+   "symbol": "panel.model.BackLink"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementList.lua",
    "kind": "addon",
    "reason": "Optional Menu2 tooltip export. Element list selection, visibility and profile controls work without hover help.",
    "symbol": "M.AddTooltip"
@@ -2803,6 +2815,18 @@
    "kind": "addon",
    "reason": "The keyboard sink depends on the host edit-box implementation and uses its optional modifier-arrow handling.",
    "symbol": "sink.SetAltArrowKeyMode"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementListSearch.lua",
+   "kind": "addon",
+   "reason": "Optional Menu2 hover help for Clear search. The page search host in suite_page_search_contract.lua works without it.",
+   "symbol": "P.M.AddTooltip"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/ElementListSearch.lua",
+   "kind": "addon",
+   "reason": "Core 8 supplies the shared search button. Core 7 needs the local clear control tested by suite_actionbars_looks_contract.lua.",
+   "symbol": "T.SearchClearButton"
   },
   {
    "file": "MSUF_Suite_Options/Menu/ElementListSearch.lua",
