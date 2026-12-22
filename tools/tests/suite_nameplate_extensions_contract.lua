@@ -415,6 +415,26 @@ local texts = {}
 for _, label in ipairs(uf.labels) do if not IsSecret(label.text) then texts[label.text or ""] = true end end
 assert(texts["2/8 enemies defeated"] and texts["Test Guild"] and texts["Enemy title"] and texts["+1.25%"]
     and texts["-30"], "metadata and threat indicators can run together")
+-- In a keystone the client hides the share of an enemy NPC. The label takes it unread; a known zero, no value and a
+-- plate that gets another unit show nothing.
+do
+    local scope, label = { sources = { [10] = true }, slots = { { source = 10 } } }, NewFrame()
+    local state = { unit = "nameplate1", kind = "enemyNpc", interaction = scope, textPlan = scope, labels = { [10] = label } }
+    local readForces = C_ScenarioInfo.GetUnitCriteriaProgressValues
+    local function Share(...)
+        local values = { n = select("#", ...), ... }
+        C_ScenarioInfo.GetUnitCriteriaProgressValues = function() return unpack(values, 1, values.n) end
+        state.metadataReady = nil
+        P.ExtensionText.Apply(state)
+        return label.shown and label.text
+    end
+    assert(Share(5, 1.25, "1.25%") == "+1.25%", "a readable enemy forces share is not shown")
+    assert(IsSecret(Share(secret, secret, secret)), "a hidden enemy forces share did not reach the plate label")
+    assert(Share() == false, "the plate kept the share of its former unit")
+    assert(IsSecret(Share(5, secret)) and Share(0, secret) == false and Share(0, 0, "0%") == false,
+        "a known zero contribution shows a share")
+    C_ScenarioInfo.GetUnitCriteriaProgressValues = readForces
+end
 local oldTooltip = reads.tooltip
 X.OnUnit(M, "UNIT_THREAT_SITUATION_UPDATE", "nameplate1")
 assert(reads.tooltip == oldTooltip, "threat updates never rescan tooltips")

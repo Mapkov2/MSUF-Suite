@@ -217,7 +217,9 @@ local function Metadata(state)
         if not NS.IsSecret(active) and active == true and NS.NameplateExtensions.Capability("forces")
             and state.kind == "enemyNpc" then
             local actual, percent = C_ScenarioInfo.GetUnitCriteriaProgressValues(state.unit)
-            if S.Finite(actual) and S.Finite(percent) and actual > 0 and percent > 0 and percent <= 100 then
+            -- The client hides the share of an enemy NPC; the label takes it unread.
+            local counts = NS.IsSecret(actual) or S.Finite(actual) and actual > 0
+            if counts and (NS.IsSecret(percent) or S.Finite(percent) and percent > 0 and percent <= 100) then
                 values.forces = percent
             end
         end
