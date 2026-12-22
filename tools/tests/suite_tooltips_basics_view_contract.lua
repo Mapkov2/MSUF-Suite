@@ -397,7 +397,32 @@ do
     M.RunWithHistory = history
     assert(card.Setting("height") == low and entries == 1, "the header grip did not write its height once")
     header.write(nil, height)
-    local icon = assert(Grips.Spec(preview, preview.handles.icon), "the icon has no grip")
+    Refresh()
+    -- The mouse on the header's lower grip: a plain press writes nothing, a drag writes the height once.
+    local bottom
+    for _, grip in ipairs(preview.grips.grips) do if grip:IsShown() and grip.gy == 0 then bottom = grip end end
+    assert(bottom and preview.grips.handle == preview.handles.header, "the header has no height grip")
+    local y, cursor, down = 200, env.GetCursorPosition, env.IsMouseButtonDown
+    env.GetCursorPosition = function() return 200, y end
+    env.IsMouseButtonDown = function() return true end
+    entries, M.RunWithHistory = 0, function(label, source, fn)
+        if not (M.IsHistoryCapturing and M.IsHistoryCapturing()) then entries = entries + 1 end
+        return history(label, source, fn)
+    end
+    local function Drag(distance)
+        bottom:GetScript("OnMouseDown")(bottom, "LeftButton")
+        y = y - distance
+        bottom:GetScript("OnUpdate")(bottom, 0.016)
+        bottom:GetScript("OnMouseUp")(bottom, "LeftButton")
+    end
+    Drag(0)
+    assert(card.Setting("height") == height and entries == 0, "a press on the header grip changed the height")
+    Drag(height < high and 2 or -2)
+    assert(card.Setting("height") ~= height and entries == 1, "dragging the header grip did not write the height once")
+    M.RunWithHistory, env.GetCursorPosition, env.IsMouseButtonDown = history, cursor, down
+    header.write(nil, height)
+    Refresh()
+    local icon =assert(Grips.Spec(preview, preview.handles.icon), "the icon has no grip")
     local size = icon.read()
     icon.write(24)
     assert(card.Setting("iconSize") == 24, "the icon grip did not write the icon size")

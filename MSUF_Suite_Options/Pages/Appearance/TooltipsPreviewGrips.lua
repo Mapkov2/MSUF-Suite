@@ -23,9 +23,9 @@ end
 local function HeaderSpec(preview)
     return { mode = "wh", axes = "y", grow = { .5, 1 },
         read = function() return nil, Card(preview).Setting("height") end,
-        clamp = function(_, b)
+        clamp = function(a, b)
             local value, limit = Clamp(preview, "height", b)
-            return nil, value, limit
+            return a, value, limit
         end,
         text = function(_, b) return Tr("H %d"):format(b or 0) end,
         write = function(_, b) return Keys.SetCard("height", b) end }
