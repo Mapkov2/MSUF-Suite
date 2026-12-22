@@ -1095,6 +1095,10 @@ def schema_identifier(f, sink, literals):
     if sink in SCHEMA_KEY_ARGS.get("/".join(f.rel.rsplit("/", 2)[-2:]), ()):
         return True
     # These concatenations build lookup keys. The editor translates the rule's label separately.
+    if sink == "field:ChoiceKeys":
+        # These callbacks choose the saved rule to read. Its label is translated separately.
+        return (f.rel == "MSUF_Suite_Options/Pages/ActionBars/ActionBars.lua" and literals == ["Visibility"]
+                or f.rel == "MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua" and literals == ["Outline"])
     if sink == "model.On#2":
         return (f.rel.endswith("/ActionBarsAdapter.lua") and literals == [":enabled"]
                 or f.rel.endswith("/CharacterPanelEditors.lua") and literals == ["tabVisible."])
@@ -1780,8 +1784,12 @@ class Extractor:
                 continue
             kind = shape[0]
             if kind == "l":
-                # Any value: X[k] reads positional and keyed entries alike.
-                self.apply(shape[1], f, (start, end), owner, sink, direct=False)
+                # Preserve the storage-key identity when a wildcard read reaches a color picker row.
+                field_sink = sink
+                if (sink == "field:rows" and keyed in ("settingKey", "sourceSettingKey")
+                        and f.rel == "MSUF_Suite_Options/Menu/Controls.lua"):
+                    field_sink = "field:settingKey"
+                self.apply(shape[1], f, (start, end), owner, field_sink, direct=False)
             elif kind == "i" and keyed is None and position == shape[1]:
                 self.apply(shape[2], f, (start, end), owner, sink, direct=False)
             elif kind == "f" and keyed == shape[1]:

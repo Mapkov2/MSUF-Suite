@@ -121,6 +121,26 @@ with tempfile.TemporaryDirectory() as directory:
     preview.write_text('local function Get(config, key) NS.Text(key) end\n'
                        'Get(config, scope .. "OffsetX")\nGet(config, scope .. " visible label")\n', encoding="utf-8")
     extractor = tool.Extractor(tree).run()
+    # A wildcard read of a control row must distinguish storage keys from a visible caption.
+    controls = tree / "MSUF_Suite_Options/Menu/Controls.lua"
+    controls.parent.mkdir(parents=True, exist_ok=True)
+    controls.write_text('local row = { sourceSettingKey = "msufsuite." .. id .. "." .. rule.key, '
+                        'settingKey = "msufsuite." .. id .. "." .. key, '
+                        'label = "msufsuite." .. label .. " is active" }', encoding="utf-8")
+    page = tool.LuaFile(tree, controls)
+    extractor.apply_table(tool.LIST(tool.STR), page, next(i for i, t in enumerate(page.tokens) if t.op("{")),
+                          page.main, "field:rows")
+    hits = [row for row in extractor.dynamic if row[0] == page.rel]
+    check(len(hits) == 1 and "is active" in hits[0][3], "confused a picker setting key with a visible caption")
+    for module, suffix in (("ActionBars", "Visibility"), ("DamageMeter", "Outline")):
+        path = tree / ("MSUF_Suite_Options/Pages/%s/%s.lua" % (module, module))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('local key = role .. "' + suffix + '"', encoding="utf-8")
+        page = tool.LuaFile(tree, path)
+        check(tool.schema_identifier(page, "field:ChoiceKeys", [suffix]), "lost choice key for " + module)
+        check(not tool.schema_identifier(page, "field:label", [suffix])
+              and not tool.schema_identifier(page, "field:ChoiceKeys", ["Visible " + suffix]),
+              "a choice key hid a label in " + module)
     lookups = [row for row in extractor.dynamic if row[2] == "Get#1"]
     check(len(lookups) == 1 and "visible label" in lookups[0][3], "confused a preview lookup with a caption")
     found = extractor.found
