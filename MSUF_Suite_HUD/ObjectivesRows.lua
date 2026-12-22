@@ -74,7 +74,7 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     section.collapseKey, section.collapsed = groupKey, collapsedGroups[groupKey] == true
     if focusPinned then section.collapsed = zone.compact end
     section.text = zone and zone.title or groups[group][1]
-    if group == "recipes" then section.recipeSearch = O.RecipeSearchAction() ~= nil end
+    section.recipeSearch = group == "recipes" and O.RecipeSearchAction() ~= nil
     local compact = c.compactQuestRows
     section.height = math.max(compact and 18 or 23, (c.sectionSize or 14) + (compact and 6 or 12))
     if c.illustratedGroupHeadings then section.height = math.max(26, section.height) end

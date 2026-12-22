@@ -2874,6 +2874,26 @@ if flavor == "Mainline" then
         RecipeEvent("TRACKED_RECIPE_UPDATE", 42, true)
         assert(tracker.rows["section:recipes"].recipeSearch == search and search.shown)
         assert(recipeReads == startRecipeReads + 4, "auction and addon events unnecessarily rescanned recipes")
+        -- A quest heading that takes the first place from Professions does not take its search button along.
+        local watches, config = C_QuestLog.GetNumQuestWatches, tracker.config
+        C_QuestLog.GetNumQuestWatches = function() return 0 end
+        config.showScenario, config.showWorldQuests, config.showAchievements = false, false, false
+        tracker:Refresh()
+        assert(tracker.previousFlat[1].key == "section:recipes" and search.shown)
+        AuctionHouseFrame:Hide()
+        RecipeEvent("AUCTION_HOUSE_CLOSED")
+        C_QuestLog.GetNumQuestWatches = watches
+        RecipeEvent("QUEST_WATCH_LIST_CHANGED")
+        local flat = tracker.previousFlat
+        assert(flat[1].kind == "section" and flat[1].group ~= "recipes")
+        for _ = 1, 3 do
+            for key, row in pairs(tracker.rows) do
+                assert(not row.recipeSearch or not row.recipeSearch.shown, "a recipe search shows on " .. key)
+            end
+            RecipeEvent("BAG_UPDATE_DELAYED")
+            assert(tracker.previousFlat == flat, "an unchanged tracker was laid out again")
+        end
+        config.showScenario, config.showWorldQuests, config.showAchievements = true, true, true
         Auctionator, AuctionHouseFrame = oldAuctionator, oldAuctionHouse
         RecipeEvent("AUCTION_HOUSE_CLOSED")
         tracker.config.compactQuestRows = compact
