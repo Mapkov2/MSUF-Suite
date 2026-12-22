@@ -53,7 +53,7 @@ end
 local function Paint(row, state)
     local overlay, applied = overlays[row], row.isApplication
     -- Own sign-ups keep Blizzard's spinner and cancel button uncovered.
-    local data = not state.off and S.Public(applied) and not applied and Data.Read(row.resultID)
+    local data = not state.off and S.Public(applied) and not applied and Data.Read(row.resultID, state.historyOnly)
     if not data then
         if overlay then overlay:Hide() end
         return
@@ -70,14 +70,23 @@ local function Paint(row, state)
     for kind in pairs(ICONS) do
         overlay[kind]:SetShown(details and Rules.Brings(data.classes, data.complete, kind) == true)
     end
-    overlay.veil:SetShown(state.config.filters and Rules.Fails(data, state.config, state.me))
+    if state.config.history and not overlay.history then
+        local mark = S.CreateTexture(overlay, nil, "OVERLAY")
+        mark:SetPoint("TOPLEFT", 3, -3)
+        mark:SetPoint("BOTTOMLEFT", 3, 3)
+        mark:SetWidth(3)
+        mark:SetColorTexture(1, .72, .12, 1)
+        overlay.history = mark
+    end
+    if overlay.history then overlay.history:SetShown(state.config.history == true and P.GroupFinderStatistics.Previous(data.guid) ~= nil) end
+    overlay.veil:SetShown(not state.historyOnly and state.config.filters and Rules.Fails(data, state.config, state.me))
     overlay:Show()
     visible = true
 end
 
 -- True while either marks or a client-side filter rule can paint onto rows.
 function Rows.Active(config)
-    return config ~= nil and (config.listingMarks == true or (config.filters == true and Rules.Active(config)))
+    return config ~= nil and (config.history == true or config.listingMarks == true or (config.filters == true and Rules.Active(config)))
 end
 
 -- Recomputes the shared paint state: one lockdown check per batch repaint and
@@ -88,7 +97,8 @@ local function Prepare(config)
     state.config = config
     state.off = NS.ChatLocked()
         or LFGListFrame.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS
-    state.me = not state.off and Data.Me() or nil
+    state.historyOnly = config.history and not config.listingMarks and not (config.filters and Rules.Active(config))
+    state.me = not state.off and not state.historyOnly and Data.Me() or nil
 end
 
 local function PaintPrepared(row) Paint(row, Rows.state) end

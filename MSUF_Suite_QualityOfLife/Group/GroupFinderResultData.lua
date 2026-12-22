@@ -39,11 +39,13 @@ local function Left(counts)
     return left
 end
 
-local function Read(id)
+local function Read(id, historyOnly)
     local info = C_LFGList.GetSearchResultInfo(id)
     if not S.Public(info) or type(info) ~= "table" then return UNREADABLE end
+    local data = { guid = S.PublicText(info.partyGUID) }
+    if historyOnly then return data end
+    data.score = Count(S.PublicField(info, "leaderOverallDungeonScore"))
     local counts = C_LFGList.GetSearchResultMemberCounts(id)
-    local data = { score = Count(S.PublicField(info, "leaderOverallDungeonScore")) }
     if S.Public(counts) and type(counts) == "table" then
         data.left = Left(counts)
         data.classes, data.complete = Classes(counts, Count(S.PublicField(info, "numMembers")))
@@ -54,11 +56,11 @@ local function Read(id)
 end
 
 -- The listing's readable values, or nil when it cannot be read.
-function Data.Read(id)
+function Data.Read(id, historyOnly)
     if not S.Finite(id) then return nil end
     local data = Data.cache[id]
-    if not data then
-        data = Read(id)
+    if not data or not historyOnly and data ~= UNREADABLE and not data.classes then
+        data = Read(id, historyOnly)
         Data.cache[id] = data
     end
     if data ~= UNREADABLE then return data end

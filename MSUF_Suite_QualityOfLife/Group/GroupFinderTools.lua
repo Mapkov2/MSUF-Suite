@@ -88,9 +88,22 @@ local function Draw()
         M.stats:SetPoint("TOPLEFT", G.inset, y)
         y = y - Statistics(c.scope) - G.section
     end
+    if c.history and not M.history then
+        M.history = Panel.Control(M.frame, "pill", G.pill, Stats.ShowHistory)
+        M.history.label:SetText(S.Text("Mythic+ application history"))
+        M.history:SetWidth(G.width)
+        Stats.repaint = Listings
+        Shape()
+    end
+    if M.history then M.history:SetShown(c.history == true) end
+    if c.history then
+        M.history:ClearAllPoints()
+        M.history:SetPoint("TOPLEFT", G.inset, y)
+        y = y - G.pill - G.section
+    end
     Paint(S.QoLStyle(c))
     M.frame:SetHeight(G.inset - G.section - y)
-    M.frame:SetShown(c.filters or c.statistics)
+    M.frame:SetShown(c.filters or c.statistics or c.history == true)
 end
 local function CycleScope()
     if M.active and not NS.InCombat() then S.Set(ID, "scope", M.config.scope % 3 + 1) end
@@ -162,7 +175,7 @@ local function Build()
 end
 local function Event(_, event, id, status, old)
     if event == "LFG_LIST_APPLICATION_STATUS_UPDATED" then
-        if M.config.statistics and Stats.Changed(id, status, old) then M.job:Request() end
+        if Stats.Changed(id, status, old, M.config) and Rows.shown then M.job:Request() end
     elseif event == "ADDON_LOADED" then
         M:Refresh()
     else
@@ -236,8 +249,9 @@ function M:Refresh()
     Attach()
     if self.frame then Shape() end
     if self.attached then self.context:RemoveEvent("ADDON_LOADED") end
-    if self.config.statistics then
-        if not self.tracking then Stats.Start() end
+    Stats.HistoryEnabled(self.config.history)
+    if self.config.statistics or self.config.history then
+        if not self.tracking then Stats.Start(self.config) end
         self.tracking = true
         self.context:Event("LFG_LIST_APPLICATION_STATUS_UPDATED", Event, IN_COMBAT)
     else
@@ -257,6 +271,7 @@ function M:Enable()
     self:Refresh()
 end
 function M:Disable()
+    Stats.HistoryEnabled(false)
     self.tracking = nil
     Hidden()
     Rows.HideAll()

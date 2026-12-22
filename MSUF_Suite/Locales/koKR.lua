@@ -10058,3 +10058,8 @@ T("Your character macros are full.", "캐릭터 전용 매크로를 더 만들 �
 T("Your class's movement spells", "내 직업의 이동 주문")
 T("Your hits", "내 공격 적중")
 T("Editing and fixes", "편집 및 오류 수정")
+T("Clear this character's application history?", "이 캐릭터의 지원 기록을 지울까요?")
+T("Mythic+ application history", "쐐기돌 지원 기록")
+T("Newest first. A gold line marks a previous application in the Group Finder.", "최신순입니다. 파티 찾기에서 이전 지원은 금색 선으로 표시됩니다.")
+T("No applications recorded yet.", "아직 지원 기록이 없습니다.")
+T("Remember the last 500 Mythic+ applications on this character", "이 캐릭터의 최근 쐐기돌 지원 500건 저장")

@@ -10050,3 +10050,8 @@ T("Your character macros are full.", "Нет свободных ячеек дл�
 T("Your class's movement spells", "Заклинания передвижения вашего класса")
 T("Your hits", "Ваши попадания")
 T("Editing and fixes", "Редактирование и исправления")
+T("Clear this character's application history?", "Очистить историю заявок этого персонажа?")
+T("Mythic+ application history", "История заявок в Мифик+")
+T("Newest first. A gold line marks a previous application in the Group Finder.", "Сначала новые. Золотая черта в поиске групп отмечает прежние заявки.")
+T("No applications recorded yet.", "Заявок пока нет.")
+T("Remember the last 500 Mythic+ applications on this character", "Хранить последние 500 заявок персонажа в Мифик+")

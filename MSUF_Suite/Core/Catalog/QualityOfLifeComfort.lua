@@ -49,6 +49,7 @@ B.Section("groupFinderTools", "group_finder_tools", "Search filters", {
 })
 B.Section("groupFinderTools", "group_finder_statistics", "Application statistics", {
     B.Bool("statistics", "Count Mythic+ applications", true),
+    B.Bool("history", "Remember the last 500 Mythic+ applications on this character", false),
     B.Choice("scope", "Statistics scope", 1, { "Session", "Character", "Account" }),
 })
 B.Module("bonusRollConfirm", {

@@ -980,6 +980,40 @@ Check(type(asked) == "table" and type(asked.text) == "string" and #resets == 0, 
 asked.callback()
 Check(#resets == 1 and resets[1] == m.config.scope, "the confirmed statistics Reset did not reset the shown scope")
 
+-- Real panel, opt-in independently of the aggregate counter. Recycled
+-- listings may not retain the old party's application stripe.
+do
+    local kept, opened = {}, nil
+    NS.CharacterData = function(k) assert(k == "applicationHistory") return kept end
+    S.ToolListWindow = { Open = function(_, spec) opened = spec end, Refresh = function() end,
+        Close = function() opened = nil end }
+    time = function() return 1700000000 end
+    date = os.date
+    C_LFGList.GetActivityInfoTable = function() return { isMythicPlusActivity = true, fullName = "Test" } end
+    listings[1].info = Guard({ partyGUID = "party-test", activityIDs = { 7 }, numMembers = 3 })
+    local countMembers = C_LFGList.GetSearchResultMemberCounts
+    C_LFGList.GetSearchResultMemberCounts = function() error("history alone read group composition") end
+    m.config.history, m.config.statistics, m.config.filters, m.config.listingMarks = true, false, false, false
+    m:Refresh()
+    e:Emit(m, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    e:Flush()
+    Check(m.history.shown and not one.history.shown, "history enabled without a previous sign-up")
+    e:Emit(m, "LFG_LIST_APPLICATION_STATUS_UPDATED", 1, "applied", "none")
+    e:Flush()
+    Check(one.history.shown and kept.head == 1, "previous group marked after the sign-up")
+    Click(m.history)
+    Check(opened and #opened.rows() == 1, "panel opens the character's history")
+    listings[1].info = Guard({ partyGUID = "another-party", activityIDs = { 7 } })
+    e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    e:Flush()
+    Check(not one.history.shown, "result ID reuse cannot mark a different party")
+    C_LFGList.GetSearchResultMemberCounts = countMembers
+    m.config.history, m.config.statistics, m.config.filters, m.config.listingMarks = false, true, true, true
+    m:Refresh()
+    e:Flush()
+    Check(not m.history.shown and not opened, "disabling history releases its view")
+end
+
 -- Closing stops everything; disabling clears the marks.
 panel.shown = false; panel.scripts.OnHide(panel)
 Check(not m.context.events.LFG_LIST_SEARCH_RESULTS_RECEIVED and not m.context.events.GROUP_ROSTER_UPDATE, "closed: no events")
