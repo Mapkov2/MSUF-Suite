@@ -21,6 +21,7 @@ function UI.Text(owner, title, value, limit, save, valid)
         end })
 end
 
+-- pick(owner, id) returns false and the reason when it refuses the item.
 function UI.PickItem(owner, pick, back, valid)
     local items = S.InventoryData.Bags()
     local rows, seen = {}, {}
@@ -37,13 +38,16 @@ function UI.PickItem(owner, pick, back, valid)
         empty = "No items found in your bags. Enter an item link or ID to add an item.", rows = function() return rows end, valid = valid,
         actions = {
             { label = "Choose item", enabled = function(_, row) return row ~= nil end,
-                run = function(self, row) pick(self, row.itemID) end },
+                run = function(self, row, window)
+                    local picked, why = pick(self, row.itemID)
+                    if picked == false then window:SetStatus(why) end
+                end },
             { label = "Item link or ID", run = function(self)
                 S.ToolListWindow.Edit(self, { title = "Item link or ID", label = "Paste an item link or enter its item ID.", maxBytes = 1024, valid = valid,
                     onSave = function(module, text)
                         local id = tonumber(text:match("item:(%d+)")) or tonumber(text)
                         if not id or id % 1 ~= 0 or id < 1 or id > 9999999 then return false, S.Text("Enter a valid item link or ID.") end
-                        pick(module, id)
+                        return pick(module, id)
                     end })
             end },
             { label = "Back", run = back },

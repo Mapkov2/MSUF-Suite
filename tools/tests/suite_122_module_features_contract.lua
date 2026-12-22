@@ -322,4 +322,18 @@ delegate:PreClick()
 assert(delegate.type1=="spell" and delegate.spell==13262 and delegate["target-slot"]==1)
 delegate:PostClick()
 assert(not delegate.type1 and not delegate:IsShown())
+-- A full lock list says so instead of dropping the click.
+assert(loadfile(root.."/MSUF_Suite/Core/InventoryLists.lua"))("MSUF_Suite",NS)
+local lines,printed={},nil
+for id=1,200 do lines[id]=(id+10).."=1" end
+P.BagsModule.active=true
+S.Config=function() return {items=table.concat(lines,"\n")} end
+S.SetMany=function() error("a full list was saved") end
+S.Print=function(text) printed=text end
+actions.Menu({CreateButton=function(_,label,callback)
+    if label=="Lock or unlock items" then callback() end
+    return Widget()
+end})
+shield:OnClick()
+assert(printed=="This list is full.", "a refused lock gave no message")
 print("12.2 roll filters, held slots, bank lifecycle and skill estimates passed")

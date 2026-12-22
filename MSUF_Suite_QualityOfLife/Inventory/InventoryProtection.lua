@@ -57,7 +57,9 @@ function M:Open()
                     local items = Lists.Quantities(M.config.items) or {}
                     items[id] = 1
                     local text = Lists.EncodeQuantities(items)
-                    if text then S.Set(M.id, "items", text) M:Open() end
+                    if not text then return false, S.Text("This list is full.") end
+                    S.Set(M.id, "items", text)
+                    M:Open()
                 end, function() M:Open() end)
             end },
             { label = "Remove", enabled = function(_, row) return row ~= nil end, run = function(_, row)

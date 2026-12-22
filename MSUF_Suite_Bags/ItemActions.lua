@@ -20,7 +20,7 @@ local function Change(id, enabled)
     local items = NS.InventoryLists.Quantities(config.items) or {}
     items[id] = enabled and 1 or nil
     local data = NS.InventoryLists.EncodeQuantities(items)
-    if not data then return end
+    if not data then return S.Print(S.Text("This list is full.")) end
     if S.SetMany("inventoryProtection", { items = data, enabled = true }) then
         P.InventoryView.Request()
     end

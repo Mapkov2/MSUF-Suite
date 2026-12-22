@@ -84,4 +84,27 @@ list.buttons[1]:Click()
 list.actions[3]:Click()
 S.ToolListWindow.Refresh(owner)
 eq(list:IsShown(), true, "a refusing saver closed the list")
+
+-- The never sell list refuses its 201st item where the player adds it; a listed one passes.
+E:Item(0, 1, 555, 1, 0)
+lines[200] = nil
+local protection = E:Start("inventoryProtection", { items = table.concat(lines, "\n"), sets = false })
+local function Add(id)
+    protection:Open()
+    list = OpenList(protection)
+    list.actions[1]:Click()
+    if id then list.actions[2]:Click(); editor.input:SetText(id); save:Click() else list.buttons[1]:Click(); list.actions[1]:Click() end
+end
+Add("200")
+eq(editor:IsShown(), false, "the 200th item kept its editor open")
+eq(protection:IsProtected(200), true, "the 200th item was not listed")
+Add("555")
+eq(editor:IsShown(), true, "a refused item closed its editor")
+eq(editor.error:GetText(), "This list is full.", "a full never sell list gave no message in the editor")
+editor:Hide()
+Add()
+eq(list.status:GetText(), "This list is full.", "a full never sell list gave no message in the picker")
+eq(protection:IsProtected(555), false, "a refused item counts as listed")
+Add("200")
+eq(editor:IsShown(), false, "a full list refused an item it holds")
 print("inventory data: " .. checks .. " behavior checks")
