@@ -28,9 +28,10 @@ local S = { Public = function(value) return value ~= secret end, Finite = functi
     RegisterSlash = function(key, handler) slash[key] = handler end,
     UnregisterSlash = function(key, handler) if slash[key] == handler then slash[key] = nil end end,
     ToolListWindow = { Open = function(_, spec) tool = spec end, Refresh = Noop, Close = Noop },
-    ChatLocked = function() return locked end,
 }
-local NS = { InCombat = function() return combat end }
+-- The combat and chat lock rules are the core's; the controller above has neither, as in the client.
+local NS = dofile(root .. "/tools/tests/suite_test_support.lua").Platform(root, {
+    InCombatLockdown = function() return combat end, C_ChatInfo = { InChatMessagingLockdown = function() return locked end } })
 local function Load(name)
     assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", name) .. ".lua"))(
         "MSUF_Suite_QualityOfLife", { Suite = S, NS = NS })
@@ -50,8 +51,18 @@ Load("ManualRolls")
 local rolls = installed.manualRolls
 rolls:Enable()
 slash.MSUFSUITEMANUALROLLS("")
-tool.actions[1].run(rolls)
-question.callback("|Hitem:12|h[Item]|h")
+local function Ask()
+    tool.actions[1].run(rolls)
+    question.callback("|Hitem:12|h[Item]|h")
+end
+locked = true
+Ask()
+assert(notices[1]:find("cannot start while system chat is restricted", 1, true), "a refused round does not say why")
+assert(not rolls.running and not rolls.context.events.CHAT_MSG_SYSTEM and not next(rolls.context.timers),
+    "a round started while the client locks chat")
+locked = false
+Ask()
+assert(rolls.running and notices[2]:find("Roll now for", 1, true), "a round did not start after the chat lock")
 local function Chat(text) rolls.context.events.CHAT_MSG_SYSTEM(rolls, "CHAT_MSG_SYSTEM", text) end
 Chat(secret)
 Chat("(1-100) Outside rolls 100")
@@ -68,7 +79,7 @@ Chat("(1-100) Roller-Azeroth rolls 99")
 local results = tool.rows(rolls)
 assert(#results == 3 and results[1].checked and results[2].checked and results[3].value == 46)
 tool.actions[2].run(rolls)
-assert(not rolls.context.events.CHAT_MSG_SYSTEM and notices[2]:find("Marco, Roller%-Kalimdor"))
+assert(not rolls.context.events.CHAT_MSG_SYSTEM and notices[3]:find("Marco, Roller%-Kalimdor"))
 rolls:Disable()
 assert(slash.MSUFSUITEMANUALROLLS == nil, "switching Manual rolls off left /msufrolls bound")
 
