@@ -93,6 +93,11 @@ function M:SetDungeonAbilities(text, expectedZone, expectedGuid, expectedConfig)
         if #spells == 0 then return false end
     end
     local others = AbilityData(self, guid) or {}
+    if #spells == 0 and not others[zone] then
+        -- Nothing to clear: the stored rules can belong to another character.
+        self:Test()
+        return true
+    end
     local keys, parts = {}, { guid .. ";" }
     for id in pairs(others) do if id ~= zone then keys[#keys + 1] = id end end
     if #spells > 0 and #keys >= MAX_DUNGEONS then return false end

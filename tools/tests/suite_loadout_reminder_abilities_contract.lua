@@ -42,7 +42,14 @@ assert(reads == before and not m.detail.text:find("Missing", 1, true), "another 
 zone, guid = 101, "Player-1-0002"
 m:Test()
 assert(reads == before, "another character must not inherit the rule")
-guid = "Player-1-0001"
+zone = 103
+local rules = m.config.dungeonAbilities
+assert(m:SetDungeonAbilities("0") and m.config.dungeonAbilities == rules,
+    "clearing a dungeon without a rule erased the other character's rules")
+zone, guid = 102, "Player-1-0001"
+assert(m:SetDungeonAbilities("1000") and m:SetDungeonAbilities("0") and m.config.dungeonAbilities == rules,
+    "clearing one dungeon must keep the character's other rules")
+zone, before = 101, reads
 fixture:Combat(true)
 assert(not m:SetDungeonAbilities("0"))
 m:Test()
