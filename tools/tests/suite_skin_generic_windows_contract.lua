@@ -4819,6 +4819,34 @@ Section("housing catalog and blueprint category rails", function()
     NS.Cosmetics.Fade, _G.HousingDashboardFrame = previousFade, nil
 end)
 
+Section("housing load after disable", function()
+    Load("MajorWindows.lua")
+    Load("MajorWindowsHousing.lua")
+    Load("MajorWindowsItems.lua")
+    local loaded, enabled, events, registry = NS.Client.IsAddOnLoaded, GenericWindows.IsCategoryEnabled, EventUtil, EventRegistry
+    local ready, listener, category = nil, nil, true
+    NS.Client.IsAddOnLoaded = function(name) return name ~= "Blizzard_HousingDashboard" end
+    GenericWindows.IsCategoryEnabled = function(key) return key == "housing" and category end
+    EventUtil = { ContinueOnAddOnLoaded = function(_, callback) ready = callback end }
+    EventRegistry = {
+        RegisterCallback = function(_, event, callback) if event == "HousingUpgradeFrame.Shown" then listener = callback end end,
+        UnregisterCallback = function(_, event) if event == "HousingUpgradeFrame.Shown" then listener = nil end end,
+    }
+    NS.MajorWindows.Apply("late")
+    NS.MajorWindows.Disable("late")
+    _G.HousingDashboardFrame = Frame("HousingDashboardFrame")
+    ready()
+    Expect(not listener, "late housing load attached a listener after disable")
+    NS.MajorWindows.Apply("late")
+    Expect(listener, "housing listener was not restored")
+    category = false
+    NS.MajorWindows.Apply("late")
+    Expect(not listener, "disabled housing category retained its listener")
+    NS.MajorWindows.Disable("late")
+    NS.Client.IsAddOnLoaded, GenericWindows.IsCategoryEnabled, EventUtil, EventRegistry = loaded, enabled, events, registry
+    _G.HousingDashboardFrame = nil
+end)
+
 Section("housing reward cards", function()
     Load("MajorWindows.lua")
     Load("MajorWindowsHousing.lua")

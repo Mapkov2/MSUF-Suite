@@ -269,17 +269,20 @@ local function SkinHousingPools(state, upgrade)
 end
 
 local RefreshHousingRewards
+local function HousingEnabled()
+    return MajorWindows.activeOwnerCount > 0 and CategoryEnabled("housing")
+end
 
 -- HousingUpgradeFrameMixin:SetRewards (Blizzard_HousingDashboardHouseUpgrade.lua)
 -- releases both pools and acquires, fills and shows the cards of the selected
 -- level; its post-hook skins them before they are drawn. Each owner's pass is
 -- its own error boundary.
 local function OnHousingRewardsSet(upgrade)
+    if not HousingEnabled() then return end
     if NS.IsCombatLocked() then
         NS.CombatGate.RunOrDefer("major-windows:housing-rewards", RefreshHousingRewards)
         return
     end
-    if not CategoryEnabled("housing") then return end
     for _, state in pairs(MajorWindows.owners) do
         if state.active then Dispatch(SkinHousingPools, state, upgrade) end
     end
@@ -666,12 +669,13 @@ ApplyGroupForOwners = function(spec)
 end
 
 RefreshHousingRewards = function()
+    if not HousingEnabled() then return end
     if NS.IsCombatLocked() then
         NS.CombatGate.RunOrDefer("major-windows:housing-rewards", RefreshHousingRewards)
         return
     end
     local root = _G.HousingDashboardFrame
-    if not root or not CategoryEnabled("housing") then return end
+    if not root then return end
     for _, state in pairs(MajorWindows.owners) do
         if state.active then SkinHousingRewards(root, state) end
     end
@@ -683,6 +687,7 @@ local function Schedule(spec)
     MajorWindows.waiting[spec.id] = true
     EventUtil.ContinueOnAddOnLoaded(spec.addon, function()
         MajorWindows.waiting[spec.id] = nil
+        if MajorWindows.activeOwnerCount == 0 or not GroupEnabled(spec) then return end
         ApplyGroupForOwners(spec)
         if spec.id == "housing-dashboard" then MajorWindows.RegisterHousingCallbacks() end
     end)
@@ -695,19 +700,23 @@ local function OnHousingUpgradeShown()
     RefreshHousingRewards()
 end
 
+local function UnregisterHousingCallbacks()
+    if not MajorWindows.housingCallbacksRegistered then return end
+    EventRegistry:UnregisterCallback(HOUSING_SHOWN_CALLBACK, MajorWindows)
+    MajorWindows.housingCallbacksRegistered = false
+end
+
 function MajorWindows.RegisterHousingCallbacks()
+    if not HousingEnabled() then
+        UnregisterHousingCallbacks()
+        return false
+    end
     if MajorWindows.housingCallbacksRegistered or not _G.HousingDashboardFrame then
         return false
     end
     EventRegistry:RegisterCallback(HOUSING_SHOWN_CALLBACK, OnHousingUpgradeShown, MajorWindows)
     MajorWindows.housingCallbacksRegistered = true
     return true
-end
-
-local function UnregisterHousingCallbacks()
-    if not MajorWindows.housingCallbacksRegistered then return end
-    EventRegistry:UnregisterCallback(HOUSING_SHOWN_CALLBACK, MajorWindows)
-    MajorWindows.housingCallbacksRegistered = false
 end
 
 local function RefreshOwnerTextColors()
