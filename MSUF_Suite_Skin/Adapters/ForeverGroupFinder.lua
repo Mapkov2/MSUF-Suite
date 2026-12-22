@@ -258,6 +258,8 @@ local function SkinResultRow(row, kind, selectionBehavior)
     if kind == "browse" and row.ResultBG and (row.Name or row.CategoryLabel) then
         NS.ControlSkin.ApplyButton(row, OWNER, row.CategoryLabel and RESULT_HEADER_SPEC or RESULT_SPEC)
         SkinButton(Kit.Path(row, "DataDisplay", "DelistButton"))
+        -- Forever 1.60.2 selects through the row, 1.60.1 through the global of InstallHooks.
+        HookSelection(row, "SetSelection")
     elseif kind == "who" and row.Background and row.Name then
         NS.ControlSkin.ApplyButton(row, OWNER, WHO_SPEC)
         SkinButton(row.InviteButton)

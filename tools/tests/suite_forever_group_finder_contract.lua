@@ -450,6 +450,21 @@ assert(surfaces[browseRow].active == false and browseRow.Selected:IsShown()
 browse.ScrollBox:Initialize(browseRow, selectedElement)
 assert(surfaces[browseRow].active == true, "selected browse result lost its selection after scrolling back")
 
+-- Forever 1.60.2 has no global: a row carries its own SetSelection
+-- (LFGBrowseSearchEntryMixin), one hook per pooled row.
+local methodRow = { ResultBG = {}, Selected = Texture(), Highlight = {}, Name = {}, SetSelection = function(self, selected)
+    browse.selectionBehavior.selections[self:GetElementData()] = selected
+    self.Selected:SetShown(selected)
+end }
+browse.ScrollBox:Initialize(methodRow)
+methodRow:SetSelection(true)
+assert(surfaces[methodRow].active == true, "a 1.60.2 result row did not show the clicked group")
+methodRow:SetSelection(false)
+assert(surfaces[methodRow].active == false, "a 1.60.2 result row kept the previous group selected")
+browse.ScrollBox:Initialize(methodRow, {})
+methodRow:SetSelection(true)
+assert(surfaces[methodRow].active == true, "a recycled 1.60.2 result row lost its selection")
+
 -- Rows initialized while locked down must receive their skin after combat.
 -- Reapplying visits existing registrations too; registering alone cannot
 -- recover a visible row which was skipped by OnInitializedFrame.
