@@ -233,7 +233,8 @@ local function OnBarHealth(self, _, unit)
     local changed
     for i = 1, #healthBars do
         local bar = healthBars[i]
-        if GateHealth(bar, alpha, enabled) and (bar.hasFPS or not self.paused and (bar.hasCompass or bar.hasCoordinates)) then
+        local hovered = bar.hover
+        if GateHealth(bar, alpha, enabled) and (bar.hasFPS or not self.paused and (hovered or bar.hasCompass or bar.hasCoordinates)) then
             changed = true
         end
     end

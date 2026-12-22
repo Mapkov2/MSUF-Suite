@@ -130,11 +130,11 @@ end
 local TELEMETRY = Standard.TELEMETRY
 
 -- Mouseover bars: only a real hover change rebinds the sampled sources.
-local function SetHover(bar, hovered)
+local function SetHover(bar, hovered, defer)
     if M.config[bar.visibilityKey] ~= VISIBILITY.MOUSEOVER or bar.hover == hovered then return end
     bar.hover = hovered
     P.DataTextBarVisibility.PaintAlpha(M.config, bar)
-    M:Rebind()
+    if not defer then M:Rebind() end
 end
 
 -- Read latency before the tooltip shows its value. FPS follows the bar's timer.
@@ -164,7 +164,8 @@ end
 
 -- A faded bar stays shown, so no OnHide takes the secure overlay and tooltip from a pointer at rest.
 function Bars.ReleasePointer(bar)
-    SetHover(bar, false)
+    -- The health pass rebinds once after all its bars have released the pointer.
+    SetHover(bar, false, true)
     SlotHidden(bar.badge)
     for i = 1, #bar.slots do SlotHidden(bar.slots[i]) end
 end

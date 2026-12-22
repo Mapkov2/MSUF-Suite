@@ -398,6 +398,40 @@ do
     G.UnitHealthPercent = read
 end
 
+-- Fading a hovered bar drops its pointer and all its sources in the same health pass.
+do
+    local source, previous = W.Suite.DataTextSourceIndex, M.Rebind
+    local values = W.Suite.DataTextAntiqueFooterValues(1, config)
+    values.bar1Visibility, values.bar1LoadCondShowWhenInjured, values.bar1LoadCondHideMounted = 4, true, false
+    values.bar1Slot1, values.bar1Slot2, values.bar1Slot3 = source.none, source.none, source.none
+    values.bar1Slot7, values.bar1Slot12 = source.microMenu, source.coordinates
+    health = 1
+    assert(S.SetMany("dataTexts", values))
+    local rebinds = 0
+    M.Rebind = function(...) rebinds = rebinds + 1 return previous(...) end
+    local function CheckFade(coordinates)
+        first.frame.mouseOver = true
+        W.Fire(first.frame, "OnEnter")
+        local extra = first.slots[7].source
+        assert(first.badge:IsShown() and first.badge.mouse and first.slots[7].mouse
+            and M.activeSources.bags and M.activeSources[extra], "the hovered bar lost its badge or extra place")
+        assert((M.due.coordinates ~= nil) == coordinates, "wrong Coordinates state on pointer entry")
+        rebinds, health = 0, 0
+        W.Event("UNIT_HEALTH", "player")
+        assert(rebinds == 1, "fading a hovered bar rebound its sources " .. rebinds .. " times")
+        assert(not first.hover and LetsPointerThrough(first) and not M.activeSources.bags
+            and not M.activeSources[extra] and not M.due.coordinates, "a faded bar kept a source or the pointer")
+        first.frame.mouseOver = false
+        health = 1
+        W.Event("UNIT_HEALTH", "player")
+        assert(not M.due.coordinates, "taking damage polled Coordinates before pointer entry")
+    end
+    CheckFade(true)
+    assert(S.Set("dataTexts", "bar1Slot12", source.none))
+    CheckFade(false)
+    M.Rebind = previous
+end
+
 assert(S.Set("dataTexts", "enabled", false))
 assert(first.visibilityDriver == nil and not first.frame:IsShown(), "disable kept the visibility driver")
 print("Suite DataTexts load conditions passed: " .. flavor)
