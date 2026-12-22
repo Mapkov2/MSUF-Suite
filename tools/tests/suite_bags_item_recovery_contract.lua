@@ -174,9 +174,10 @@ local function Equipment(client)
         client .. ": unknown equipped metadata was treated as an empty slot")
     assert(W.requested[25] == 1 and W.requested[27] == 1 and W.requested[29] == 1,
         client .. ": unresolved equipped items were not requested once each")
-    -- Cold trade: 16 links, with one ID read only for each unavailable level
-    -- (14 here: 11 empty slots plus three occupied, unresolved slots).
-    assert(links == 16 and ids == 14, client .. ": unbounded cold equipment discovery")
+    -- Cold trade: 16 links (17 with Forever's ranged slot), with one ID read only for each
+    -- unavailable level (three occupied, unresolved slots and every empty one).
+    local slots = client == "Forever" and 17 or 16
+    assert(links == slots and ids == slots - 2, client .. ": unbounded cold equipment discovery")
     local beforeLinks, beforeIDs, beforeLevels = links, ids, levels
     for _ = 1, 3 do Repaint(W) end
     W.Fire("GET_ITEM_INFO_RECEIVED", 9999, true)
@@ -205,7 +206,7 @@ local function Equipment(client)
     W.Fire("ITEM_DATA_LOAD_RESULT", 27, true)
     W.Fire("GET_ITEM_INFO_RECEIVED", 29, true)
     W.Settle()
-    assert(links == beforeLinks + 16 and not Arrow(W, 21) and not Arrow(W, 22),
+    assert(links == beforeLinks + slots and not Arrow(W, 21) and not Arrow(W, 22),
         client .. ": completed equipment loads did not coalesce into one rebuild")
     local events = W.P.UpgradeMarker.events
     assert(not events:IsEventRegistered("GET_ITEM_INFO_RECEIVED") and not events:IsEventRegistered("ITEM_DATA_LOAD_RESULT"),

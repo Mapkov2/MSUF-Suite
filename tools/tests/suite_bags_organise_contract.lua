@@ -685,6 +685,47 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
         equal(links, before, client .. ": worn equipment read while the marker is off")
         GetInventoryItemLink = read
     end
+
+    ---------------------------------------------------------------- ranged weapons and the upgrade marker
+    -- Forever wears them in slot 18, Retail in the main hand; there is no thrown weapon or relic to wear on Retail.
+    for _, melee in ipairs({ 30, 70 }) do
+        local W = Bags(client, { config = { inventoryView = 1, mergeStacks = false, showUpgradeMarker = true } })
+        W.Define(50, { name = "Worn staff", class = 2, subclass = 10, equipLoc = "INVTYPE_2HWEAPON", level = melee })
+        W.Define(51, { name = "Worn bow", class = 2, subclass = 2, equipLoc = "INVTYPE_RANGED", level = 50 })
+        W.worn[16], W.worn[18], W.sizes[0] = "item:50", "item:51", 6
+        local arrows = {
+            { 52, "INVTYPE_RANGED", 40, false }, { 53, "INVTYPE_RANGED", 50, false }, { 54, "INVTYPE_RANGED", 60, true },
+            { 55, "INVTYPE_RANGEDRIGHT", 60, true }, { 56, "INVTYPE_THROWN", 60, true }, { 57, "INVTYPE_RELIC", 60, true },
+        }
+        for slot, row in ipairs(arrows) do
+            W.Define(row[1], { name = row[2] .. row[3], class = row[2] == "INVTYPE_RELIC" and 4 or 2, subclass = 11,
+                equipLoc = row[2], level = row[3] })
+            W.Put(0, slot, row[1], 1)
+        end
+        W.Apply()
+        W.OpenBags()
+        W.Settle()
+        for _, row in ipairs(arrows) do
+            local expected = row[4]
+            if client == "Mainline" then expected = row[3] > melee and row[2]:find("^INVTYPE_RANGED") ~= nil end
+            equal(ArrowShown(W, row[1]), expected, client .. ": " .. row[2] .. " " .. row[3] .. " beside a staff of " .. melee)
+        end
+        if client == "Forever" then
+            -- A worn weapon the client has not loaded yet is no empty slot, an empty one is.
+            W.data[51].level = 0
+            W.Fire("PLAYER_EQUIPMENT_CHANGED", 18, true)
+            W.Settle()
+            assert(not ArrowShown(W, 54), "an unloaded ranged weapon counted as an empty slot")
+            W.data[51].level = 65
+            W.Fire("ITEM_DATA_LOAD_RESULT", 51, true)
+            W.Settle()
+            assert(not ArrowShown(W, 54), "a bow of 60 got an arrow over a worn 65")
+            W.worn[18] = nil
+            W.Fire("PLAYER_EQUIPMENT_CHANGED", 18, false)
+            W.Settle()
+            assert(ArrowShown(W, 52) and ArrowShown(W, 57), "an empty ranged slot was not filled by a ranged weapon")
+        end
+    end
 end
 
 ---------------------------------------------------------------- the category editor

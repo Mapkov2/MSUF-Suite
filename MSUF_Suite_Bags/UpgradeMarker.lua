@@ -11,18 +11,25 @@ P.UpgradeMarker = Marker
 -- Equip location -> the inventory slots (INVSLOT_*) it can fill. Rings and
 -- trinkets are compared with the lower worn item and an empty slot counts as
 -- level 0 (filled). A one-hand weapon can compete for the off hand only
--- while the player can dual wield.
+-- while the player can dual wield. Forever keeps ranged weapons and relics in
+-- a slot of their own; Retail wears a ranged weapon in the main hand.
+local FOREVER = NS.Client.isForever
 local MAIN_HAND = { 16 }
+local RANGED = FOREVER and { 18 } or MAIN_HAND
 local SLOTS = {
     INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 },
     INVTYPE_ROBE = { 5 }, INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 },
     INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 }, INVTYPE_CLOAK = { 15 },
     INVTYPE_FINGER = { 11, 12, filled = true }, INVTYPE_TRINKET = { 13, 14, filled = true },
     INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = MAIN_HAND, INVTYPE_WEAPONMAINHAND = MAIN_HAND,
-    INVTYPE_RANGED = MAIN_HAND, INVTYPE_RANGEDRIGHT = MAIN_HAND, INVTYPE_SHIELD = { 17 },
+    INVTYPE_RANGED = RANGED, INVTYPE_RANGEDRIGHT = RANGED, INVTYPE_SHIELD = { 17 },
     INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_HOLDABLE = { 17 },
 }
 local WORN = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
+if FOREVER then
+    SLOTS.INVTYPE_THROWN, SLOTS.INVTYPE_RELIC = RANGED, RANGED
+    WORN[#WORN + 1] = 18
+end
 
 -- PlayerGear owns shared class armor and tracks proficiency changes.
 local dualWieldRevision, dualWield
