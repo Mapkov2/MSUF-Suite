@@ -45,7 +45,9 @@ local PERCENT_SCALES = { windowScale = true, bankWindowScale = true }
 -- Both axes a typed X/Y starts from, in the whole units the settings keep: an unmoved
 -- window's are where it stands, not the saved pair.
 local function Position(key)
-    local values = P.S.MoverPosition and P.S.MoverPosition(ID, key) or { [key] = P.Get(ID, key) }
+    -- The shared runtime can load after this editor opens. Resolve its mover on each edit.
+    local moverPosition = P.S.MoverPosition
+    local values = moverPosition and moverPosition(ID, key) or { [key] = P.Get(ID, key) }
     for axis, offset in pairs(values) do values[axis] = math.floor(offset + 0.5) end
     return values
 end
