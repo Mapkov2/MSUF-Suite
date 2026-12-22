@@ -169,7 +169,7 @@ T.ApplyButtonRole = function(button, role) button.role = role end
 T.SkinSuccessButton = function(button) return T.ApplyButtonRole(button, "success") end
 M.pages = {}
 M.Tr = function(text) return L[text] end
-T.colors = { muted = {}, text = {}, dim = {} }
+T.colors = { muted = { .6, .7, .8 }, text = { .9, .9, .9 }, dim = {}, accent = { .23, .51, .96 }, title = { 1, 1, 1 } }
 T.navIconGrid = { home = { 0, 0 }, gameplay = { 7, 1 } }
 T.navIconColors = { home = { 1 }, gameplay = { 2 }, profiles = { 3 } }
 T.Font = function(parent, _, text)
@@ -224,9 +224,15 @@ M.BindBoolWidget = function(ctx, widget, get, set, meta) return Bind(ctx, widget
 M.BindDropdownAt = function(ctx, _, label, _, _, _, _, get, set, meta)
     return Bind(ctx, Widget("Dropdown"), get, set, meta, label)
 end
+W.SwitchAt = function(parent, label)
+    local switch = CreateFrame("CheckButton", nil, parent)
+    switch.text = T.Font(switch, nil, label)
+    return switch
+end
 M.BindSwitchAt = function(ctx, _, label, _, _, _, get, set, meta)
     return Bind(ctx, Widget("Switch"), get, set, meta, label)
 end
+M.BindSliderAt = function(ctx, _, label, _, _, _, _, _, _, get, set) return Bind(ctx, Widget("Slider"), get, set, nil, label) end
 M.BindTextInputAt = function(ctx, _, label, _, _, _, get, set, _, meta) return Bind(ctx, Widget("EditBox"), get, set, meta, label) end
 W.SectionSwitch = function(section, label) local s = Widget("Switch"); s.label = label; section.headerSwitch = s; return s end
 W.SetControlEnabled = function(widget, enabled) widget.enabled = enabled and true or false end
@@ -488,6 +494,7 @@ local hudTabs = {
     { id = "lootToastFilter", label = "Loot notice", modules = { "lootToastFilter" } },
 }
 local hudSettings = {
+    afkScreen = { key = "layout", value = 3 },
     objectives = { key = "width", value = 345 },
     announcements = { key = "duration", value = 6 },
     characterPanel = { key = "reputationBarHeight", value = 6 },
@@ -498,12 +505,11 @@ local hudSettings = {
 }
 if P.catalog.reputationBar then hudSettings.reputationBar = { key = "factionID", value = 76 } end
 
-local hudShell
+local attachShell = P.EditorShell.Attach
 local function BuildHUD()
     local ctx = { key = "suite_hud", width = 720, wrapper = Widget("Page"), refreshers = {}, widgets = {}, sections = {} }
     function ctx:SetContentHeight(value) self.height = value end
-    local preview, character = P.HUDPreview.Build, P.CharacterPanelEditor.Build
-    local pageBuilder, helpers = W.PageBuilder, P.QoLView.BuildSelected
+    local pageBuilder, preview = W.PageBuilder, P.HUDPreview.Build
     W.PageBuilder = function(pageCtx)
         local builder = pageBuilder(pageCtx)
         function builder:Section(title, height)
@@ -516,23 +522,24 @@ local function BuildHUD()
         end
         return builder
     end
-    P.HUDPreview.Build = function() return { Select = function() end } end
-    P.CharacterPanelEditor.Build = function() return Widget("CharacterPreview") end
-    P.QoLView.BuildSelected = function() end
-    -- The tabs' editor shells need the real MSUF host; this contract checks the page's tab and reset
-    -- scope only, so each tab gets a stand-in shell (restored after the HUD block).
-    hudShell = { attach = P.EditorShell.Attach, layout = P.EditorShell.Layout }
-    P.EditorShell.Attach = function(_, spec) return { body = spec.body, module = spec.module, Layout = P.EditorShell.Layout } end
-    P.EditorShell.Layout = function() end
+    P.HUDPreview.Build = function() return { Select = function() end, canvas = Widget("Frame") } end
+    -- AFK attaches its own controls to the shell and the preview's parent.
+    P.EditorShell.Attach = function(_, spec)
+        local shell = { body = spec.body, module = spec.module, Layout = function() end }
+        if spec.module == "afkScreen" then
+            shell.elementPanel, shell.inspector = Widget("Frame"), Widget("Frame")
+            shell.preview = spec.preview(shell, spec.body)
+        end
+        return shell
+    end
     M.pages.suite_hud.build(ctx)
     local workspace = assert(P.HUDMenu.ui, "the HUD page has no tabs")
-    -- The first visit opens All HUD, which has no reset of its own.
     assert(workspace.selected == "all" and not M.PageHasReset("suite_hud"), "HUD did not open on All HUD")
     workspace.selector = { set = function(id) P.HUDMenu.Choose(workspace, id) end }
     workspace.selector.set("characterPanel")
+    workspace.selector.set("afkScreen")
     workspace.selector.set("objectives")
-    P.HUDPreview.Build, P.CharacterPanelEditor.Build = preview, character
-    W.PageBuilder, P.QoLView.BuildSelected = pageBuilder, helpers
+    W.PageBuilder, P.HUDPreview.Build = pageBuilder, preview
     return workspace
 end
 
@@ -636,7 +643,7 @@ do
         "failure to load the Character Panel skin started a partial reset")
 
     MapkoSkin, Suite.Skin.EnsureEngine = oldSkin, engineLoad
-    P.EditorShell.Attach, P.EditorShell.Layout = hudShell.attach, hudShell.layout
+    P.EditorShell.Attach = attachShell
 end
 
 ------------------------------------------------------------------ overview API
