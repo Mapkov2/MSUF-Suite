@@ -159,6 +159,46 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     listeners[F](F, "appearance", "windowOutline")
     Check(F.records[a].outline == outline and outline[1].height == 2 and outline[4].width == 2,
         "changing thickness did not resize the existing outline")
+    -- Outline work of a fight waits in the real gate. The player's combat flag
+    -- can outlast the regen event: the work then waits for the flag.
+    local function AfterFight(change)
+        local stub, timer, waits = NS.CombatGate, C_Timer.NewTimer, {}
+        local gateNS = { IsCombatLocked = NS.IsCombatLocked, Safety = NS.Safety }
+        assert(loadfile(root .. "/MSUF_Suite/Appearance/CombatGate.lua"))("MSUF_Suite", gateNS)
+        local gateFrame = H.frames[#H.frames]
+        NS.CombatGate = gateNS.CombatGate
+        C_Timer.NewTimer = function(_, callback)
+            waits[#waits + 1] = callback
+            return { Cancel = function() end }
+        end
+        _G.combat = true
+        change()
+        _G.combat, _G.combatEdge = false, true
+        for _, frame in ipairs({ driver, gateFrame }) do
+            if frame.events and frame.events.PLAYER_REGEN_ENABLED then
+                frame.scripts.OnEvent(frame, "PLAYER_REGEN_ENABLED")
+            end
+        end
+        for _ = 1, 3 do if waits[1] then table.remove(waits, 1)() end end
+        _G.combatEdge = false
+        while waits[1] do table.remove(waits, 1)() end
+        Check(NS.CombatGate.GetPendingCount() == 0, "outline work still waits after the fight")
+        NS.CombatGate, C_Timer.NewTimer = stub, timer
+    end
+    AfterFight(function()
+        a:Hide()
+        a:Show()
+        Check(not outline:IsShown(), "an outline was painted in combat")
+    end)
+    Check(outline:IsShown(), "a window opened in combat has no outline after the fight")
+    Check(not driver.events.PLAYER_REGEN_ENABLED, "the outline waits for the end of another fight")
+    AfterFight(function() a:Hide(); a:Show(); a:Hide() end)
+    Check(not outline:IsShown(), "a window closed in combat got its outline back")
+    a:Show()
+    AfterFight(function() a:Hide(); a:Show(); F.ReleaseOwner("windows") end)
+    Check(not outline:IsShown(), "a released window got its outline back after the fight")
+    F.Track(a, "windows")
+    Check(outline:IsShown(), "a window tracked again has no outline")
     -- The base look can already paint rounded corners with Round all windows
     -- off. Focus is registered before the adapter supplies its first shell.
     do
@@ -292,6 +332,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         NS.Registry.surfaceObservers[a](shell, a)
         a:SetScale(1)
         Check(record.roundOutline:IsShown() and record.roundOutline:GetScale() == 1, "restored child lost its scale")
+        AfterFight(function() a:SetScale(1.2) end)
+        Check(record.roundOutline:GetScale() == 1.2, "a window scaled in combat kept the ring's old size")
+        a:SetScale(1)
         shell.target, shell.spec.parentShell = a, nil
         shell.spec.radius = 12
         Paint()
@@ -551,8 +594,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         Check(hook[1] ~= slot and hook[1] ~= bag and hook[1] ~= c, "focus replaced a native action or window method " .. hook[2])
     end
     Check(F.active.frame == bag, "Suite bag geometry ownership suppressed focus tracking")
-    -- Only the four explicit SetScale calls above wrote to the native root.
-    Check(a.geometryWrites == 4 and not b.geometryWrites and not c.geometryWrites and not bag.geometryWrites,
+    -- Only the six explicit SetScale calls above wrote to the native root.
+    Check(a.geometryWrites == 6 and not b.geometryWrites and not c.geometryWrites and not bag.geometryWrites,
         "focus changed native geometry")
     _G.combatEdge = false
 

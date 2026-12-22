@@ -67,6 +67,14 @@ end
 
 local fallbackShell = { role = "shell" }
 
+-- Combat holds every repaint: one job then serves the windows that are still open.
+local OUTLINE_JOB = "windowFocus:outlines"
+local function RefreshOutlines()
+    for _, state in pairs(visible) do
+        if not mailOutlines[state] then UpdateOutline(state) end
+    end
+end
+
 UpdateOutline = function(state, knownVisible)
     local db, frame = NS.DB, state.frame
     local theme = db and db.theme
@@ -78,7 +86,7 @@ UpdateOutline = function(state, knownVisible)
         return
     end
     if NS.IsCombatLocked() then
-        driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+        NS.CombatGate.RunOrDefer(OUTLINE_JOB, RefreshOutlines)
         return
     end
     if not Safety.CanCreateRegions(frame) or not Geometry.Layer(state) then
@@ -425,10 +433,7 @@ local function MouseDown()
 end
 
 driver:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" then
-        driver:UnregisterEvent(event)
-        for _, state in pairs(visible) do UpdateOutline(state) end
-    elseif event == "GLOBAL_MOUSE_DOWN" then MouseDown()
+    if event == "GLOBAL_MOUSE_DOWN" then MouseDown()
     elseif event == "GLOBAL_MOUSE_UP" then
         local state, control = inputWindow, inputControl
         StopDriver()
@@ -522,7 +527,7 @@ local function RescaleOutline(state, same)
         return
     end
     if NS.IsCombatLocked() then
-        driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+        NS.CombatGate.RunOrDefer(OUTLINE_JOB, RefreshOutlines)
         return
     end
     if not Safety.CanCreateRegions(frame) or Safety.ReadableScalar(frame, "IsVisible") ~= true then
