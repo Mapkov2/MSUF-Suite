@@ -5833,6 +5833,18 @@
    "kind": "client",
    "reason": "Forever 1.60.2 uses BNIsSelf and lacks C_BattleNet.IsSelf. Retail 12.1.7 and 12.2 use C_BattleNet.IsSelf because loadDeprecationFallbacks can disable the global alias.",
    "symbol": "C_BattleNet.IsSelf"
+  },
+  {
+   "file": "MSUF_Suite/Core/HostBridgeRuntime.lua",
+   "kind": "addon",
+   "reason": "The host Edit Mode group export can be absent while the public mover API is available. Do not compensate for another mover unless the host reports a shared Shift selection.",
+   "symbol": "em (= MSUF_EM2)"
+  },
+  {
+   "file": "MSUF_Suite/Core/Menu.lua",
+   "kind": "addon",
+   "reason": "The host can register or remove the options slash handler after the Suite loads. Use the public opener when this handler is absent.",
+   "symbol": "queue (= SlashCmdList.MSUF2OPTIONS)"
   }
  ]
 }
