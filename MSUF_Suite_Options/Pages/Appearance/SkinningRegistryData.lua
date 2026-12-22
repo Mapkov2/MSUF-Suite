@@ -404,9 +404,11 @@ Data[#Data + 1] = function(B)
 end
 
 ------------------------------------------------------------------ Addon skins
-local SWITCH_ONLY = { "aceGUI", "spoken", "restedXP" }
+-- Skins with a switch only: a font or opacity look has nothing to act on (Auctionator fills Blizzard's auction window).
+local SWITCH_ONLY = { "aceGUI", "spoken", "restedXP", "auctionator" }
 function Data.AddonPart(id)
-    if id ~= "aceGUI" and id ~= "spoken" and id ~= "restedXP" then return "addon" .. id:gsub("^%l", string.upper) end
+    for _, other in ipairs(SWITCH_ONLY) do if other == id then return end end
+    return "addon" .. id:gsub("^%l", string.upper)
 end
 
 Data[#Data + 1] = function(B)

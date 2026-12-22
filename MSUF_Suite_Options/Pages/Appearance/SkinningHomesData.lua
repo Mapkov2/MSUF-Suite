@@ -235,7 +235,7 @@ local data = { homes = {
         ["Shadow"] = "bnetToast:fontShadow bnetToast:fontShadowOpacity bnetToast:fontShadowDistance",
     },
     addons = {
-        ["Supported addons"] = "skin:addonSkins.aceGUI skin:addonSkins.spoken skin:addonSkins.restedXP",
+        ["Supported addons"] = "skin:addonSkins.aceGUI skin:addonSkins.spoken skin:addonSkins.restedXP skin:addonSkins.auctionator",
     },
 } }
 

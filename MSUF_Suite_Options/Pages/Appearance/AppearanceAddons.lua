@@ -71,7 +71,7 @@ local function EntryMenu(menu, skin, entry, valid)
     if status == "error" then
         item:CreateButton(Tr("Retry"), function() if valid() then engine.RetryAddon(id) end end)
     end
-    if id == "restedXP" or id == "spoken" or status == "registered" then
+    if status == "registered" or not P.SkinningRegistryData.AddonPart(id) then
         item:CreateTitle(label)
         return
     end

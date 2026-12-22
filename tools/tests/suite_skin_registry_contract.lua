@@ -225,6 +225,10 @@ for id, label in pairs({ spoken = "Skin Spoken", restedXP = "Skin RestedXP", ace
     local key = "skin:addonSkins." .. id
     Check(mod.adapter.HostLabels[key] == label and Store.Row(key).label == label, key .. " is not labelled " .. label)
 end
+-- Auctionator only fills Blizzard's auction house window: it has a switch and no look of its own.
+Check(Registry.PartOf("skin:addonSkins.auctionator").key == "addons" and not Registry.Setting("skin:addonSkins.looks.auctionator.nativeFont")
+    and not Registry.Setting("skin:addonSkins.looks.auctionator.softerWindow"), "Auctionator offers looks that change nothing")
+Check(Registry.Setting("skin:addonSkins.looks.highFidelityMap.nativeFont"), "an addon with windows of its own lost its looks")
 -- Old links to the groups that were "When shown" land on the group that holds those settings now.
 local formerShown = { skin_shown = "skin", window_shown = "look", menus_shown = "look", categories_shown = "skin",
     windows_shown = "skin", addons_shown = "skin", worldMap_shown = "skin", damageMeter_shown = "skin" }
@@ -375,6 +379,9 @@ end
 -- The Data Texts "Micro Bar skin" link names the Micro Bar part's switch key.
 Check(Lands(P.Meta(mod.page, "skin", "skins.microMenu", "setting", "suite_skin_micro")), "the Data Texts Micro Bar link did not land")
 Check(mod.nav.Current and select(2, mod.nav.Current()) == "microBar", "the Data Texts Micro Bar link did not select the Micro Bar")
+-- A saved favourite of a former Auctionator look opens its switch.
+local formerLook = P.Meta(mod.page, "skin", "addonSkins.looks.auctionator.nativeFont", "setting", "suite_skin_addonAuctionator_look")
+Check(Lands(formerLook) and select(2, mod.nav.Current()) == "addons", "a saved link to an Auctionator look did not open its switch")
 
 ------------------------------------------------------------------ UX12: a reset of more than one setting asks first
 -- SO-11 / N10: "Reset style" names what is replaced and waits for "Reset" / "Cancel" before it applies the style.

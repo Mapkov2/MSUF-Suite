@@ -11758,7 +11758,6 @@ msufsuite.skin.addonSkins.looks.addonProfiler.nativeFont	4291
 msufsuite.skin.addonSkins.looks.allTheThings.nativeFont	4291
 msufsuite.skin.addonSkins.looks.altoholic.nativeFont	4291
 msufsuite.skin.addonSkins.looks.atlasLoot.nativeFont	4291
-msufsuite.skin.addonSkins.looks.auctionator.nativeFont	4291
 msufsuite.skin.addonSkins.looks.bugSack.nativeFont	4291
 msufsuite.skin.addonSkins.looks.campingKit.nativeFont	4291
 msufsuite.skin.addonSkins.looks.details.nativeFont	4291
@@ -11791,7 +11790,6 @@ msufsuite.skin.addonSkins.looks.addonProfiler.softerWindow	4292
 msufsuite.skin.addonSkins.looks.allTheThings.softerWindow	4292
 msufsuite.skin.addonSkins.looks.altoholic.softerWindow	4292
 msufsuite.skin.addonSkins.looks.atlasLoot.softerWindow	4292
-msufsuite.skin.addonSkins.looks.auctionator.softerWindow	4292
 msufsuite.skin.addonSkins.looks.bugSack.softerWindow	4292
 msufsuite.skin.addonSkins.looks.campingKit.softerWindow	4292
 msufsuite.skin.addonSkins.looks.details.softerWindow	4292

@@ -319,7 +319,13 @@ local function InstallActionRoutes(mod)
         return routes
     end
     local prefix = mod.prefix .. "action_"
-    mod.adapter.Redirect = function(target)
+    mod.adapter.Redirect = function(target, key)
+        -- A saved link to a look its addon no longer has opens the addon's switch.
+        local addon = key and key:match("^skin:addonSkins%.looks%.([^.]+)%.")
+        local part, group = mod.registry.PartOf("skin:addonSkins." .. (addon or ""))
+        if part then
+            return mod.page, P.Meta(mod.page, "skin", "addonSkins." .. addon, "setting", mod.registry.SectionId(part, group))
+        end
         local route = target.controlId and Index()[target.controlId]
         if not route or not P.Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then return end
         return mod.page, { pageKey = mod.page, controlId = route.control, sectionId = prefix .. route.control, label = target.label }
