@@ -296,7 +296,14 @@ Check(not m.flyoutLabels[flyoutButton].shown, "turning flyout levels off kept a 
 m.config.choiceItemLevels = true
 EquipmentFlyout_UpdateItems()
 
-m.config.summaryFontSize = 16
+-- The size also belongs to the equipment choices and the model durability: the summary off and never built, the sheet closed.
+m.config.summaryPanel, m.config.summaryFontSize, m.panel = false, 14, nil
+PaperDollFrame:Hide()
+m:Refresh()
+Check(m.flyoutLabels[flyoutButton].font[2] == 14 and model.font[2] == 14 and not m.panel,
+    "with the summary off a text size change left the item levels or the model durability at the old size")
+PaperDollFrame:Show()
+m.config.summaryPanel, m.config.summaryFontSize, m.panel = true, 16, panel
 m:Refresh()
 Check(panel.title.font[2] == 16 and m.flyoutLabels[flyoutButton].font[2] == 16 and model.font[2] == 16,
     "a text size change was ignored")

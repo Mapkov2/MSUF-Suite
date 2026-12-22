@@ -115,9 +115,11 @@ local function Restyle(self)
     if self.fontPath == path and self.fontSize == size then return end
     self.fontPath, self.fontSize = path, size
     local panel = self.panel
-    for _, text in ipairs({ panel.title, panel.durability, panel.pvp, panel.sockets,
-        panel.vault.label, panel.expansion.label }) do
-        S.SetFont(text, path, size, "OUTLINE")
+    if panel then
+        for _, text in ipairs({ panel.title, panel.durability, panel.pvp, panel.sockets,
+            panel.vault.label, panel.expansion.label }) do
+            S.SetFont(text, path, size, "OUTLINE")
+        end
     end
     for _, row in ipairs(self.rows) do S.SetFont(row.text, path, size, "OUTLINE") end
     for _, label in pairs(self.flyoutLabels) do S.SetFont(label, path, size, "OUTLINE") end
@@ -230,13 +232,12 @@ function M:Update()
     local open = self.active and PaperDollFrame:IsVisible()
     local durability = open and DurabilityPercent()
     ModelDurability(self, durability or nil)
+    Restyle(self)
     if not open or not self.config.summaryPanel then
         if self.panel then self.panel:Hide() end
         return
     end
-    local panel = Build(self)
-    Restyle(self)
-    PaintSummary(self, panel, durability or nil)
+    PaintSummary(self, Build(self), durability or nil)
 end
 
 -- Item data and gear events arrive in bursts: each requests the one repaint
