@@ -513,7 +513,6 @@ end
 -- The threat name color and threat frame follow a role that only a context pass changed.
 do
     local mocked, writes, threat = private.EasyFeatures, 0, {}
-    NS.Public = Public
     Component("TargetResource", "Configure Attach Restore")
     Style.PaintBorder = function(border, health, size, hex)
         writes = writes + 1
@@ -549,7 +548,7 @@ do
         module:Disable()
     end
     module.config[frameKey], module.config[nameKey] = nil, nil
-    private.EasyFeatures, Style.PaintBorder, NS.Public = mocked, Nothing, nil
+    private.EasyFeatures, Style.PaintBorder = mocked, Nothing
     instance, grouped, tank = oldInstance, true, true
 end
 
