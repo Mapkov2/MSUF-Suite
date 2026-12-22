@@ -383,6 +383,7 @@ function M:Compile()
     end
     if changed.anchor then R.PlaceAnchor(self) end
     LayoutButtons(self, entries)
+    if changed.entries then R.CarryAlerts(self, entries) end
     if self.raid.rows then R.LayoutRaidOverview(self) end
     return changed.entries
 end

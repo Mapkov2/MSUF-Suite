@@ -93,6 +93,25 @@ function R.PlayReminderAlert(self)
     end
 end
 
+-- Keeps visible alert identities across list changes that shift pooled buttons.
+function R.CarryAlerts(self, entries)
+    local buttons, shown = self.view.buttons, {}
+    for _, button in ipairs(buttons) do
+        if button.alertKind then
+            shown[button.alertKind .. ":" .. tostring(button.alertID) .. ":" .. tostring(button.alertSlot)] = true
+        end
+    end
+    for index, button in ipairs(buttons) do
+        local entry = entries[index]
+        local slot = entry and (entry.slot or entry.poisonRank or 0)
+        if entry and shown[entry.kind .. ":" .. tostring(entry.id) .. ":" .. tostring(slot)] then
+            button.alertKind, button.alertID, button.alertSlot = entry.kind, entry.id, slot
+        else
+            button.alertKind, button.alertID, button.alertSlot = nil, nil, nil
+        end
+    end
+end
+
 -- Forgets every identity and border state, so a later reminder starts fresh.
 function R.StopReminderAlerts(self)
     local view = self.view

@@ -1318,6 +1318,39 @@ end
 BR.StopReminderAlerts(alertOwner)
 assert(not alertButton.alertPulse.playing and alertButton.alertKind == nil and alertButton.alertID == nil,
     "alert teardown leaked")
+-- Removing the first visible reminder shifts the surviving one onto another
+-- pooled button without replaying the new-reminder sound; a genuinely new
+-- reminder still plays once.
+do
+    local savedInv, savedAuras, savedSound, savedChan = inventory, auras, module.config.reminderSound, module.config.reminderSoundChannel
+    local savedFlask, savedRune, savedFood, savedWeapon, savedClass, savedRestock = module.config.autoFlask, module.config.autoRune,
+        module.config.autoFood, module.config.autoWeapon, module.config.classBuff, module.config.restockNotice
+    inventory, auras = { [241324] = 1, [259085] = 1 }, {}
+    module.config.autoFlask, module.config.autoRune, module.config.restockNotice = true, true, false
+    module.config.autoFood, module.config.autoWeapon, module.config.classBuff = false, false, false
+    module.config.reminderSound, module.config.reminderSoundChannel = 2, 3
+    module.active = true
+    local beforeSounds = sounds
+    module:Enable()
+    assert(sounds == beforeSounds + 1 and #module.list.entries == 2,
+        "initial flask + rune batch did not play one sound")
+    inventory[241324] = nil
+    eventFrame.OnEvent(eventFrame, "BAG_UPDATE_DELAYED")
+    assert(#module.list.entries == 1 and module.list.entries[1].id == 259085 and module.view.buttons[1].shown,
+        "surviving rune did not shift to button 1")
+    assert(sounds == beforeSounds + 1,
+        "removing the first reminder replayed the sound for the surviving one")
+    module.config.autoWeapon = true
+    inventory[243733] = 1
+    enchant[16] = nil
+    module:Refresh()
+    assert(sounds == beforeSounds + 2, "adding a genuinely new reminder did not play one sound")
+    module:Disable()
+    module.active = false
+    inventory, auras, module.config.reminderSound, module.config.reminderSoundChannel = savedInv, savedAuras, savedSound, savedChan
+    module.config.autoFlask, module.config.autoRune = savedFlask, savedRune
+    module.config.autoFood, module.config.autoWeapon, module.config.classBuff, module.config.restockNotice = savedFood, savedWeapon, savedClass, savedRestock
+end
 
 -- Group coverage uses eligible roster members and targeted aura reads. An
 -- invisible/disconnected unit and a restricted lookup cannot imply absence.
