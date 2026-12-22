@@ -308,6 +308,25 @@ mapTable = secret
 module.config.portalSet = SET.SEASON
 module:Refresh()
 assert(module.shown == module.spells and requests == 1, "a secret season must list every learned portal")
+-- A closed join-only menu needs the next list on demand, not on every spell override.
+module.config.showMinimap = false
+module:Refresh()
+before = scans
+Fire("SPELLS_CHANGED"); clock.Frame()
+assert(scans == before and module.dirty and not module.rescanJob:Pending(), "join-only mode scanned a closed book")
+Fire("LFG_LIST_JOINED_GROUP", 1)
+assert(scans == before + 1 and not module.dirty, "joining did not consume the pending change")
+module.config.showMinimap, module.config.travelHearths = true, true
+module:Refresh()
+before = scans
+Fire("SPELLS_CHANGED"); clock.Frame()
+assert(scans == before and module.dirty, "hearth toggle rescanned a closed book")
+assert(#S.LearnedDungeonPortals() > 0 and scans == before + 1 and not module.dirty, "Data Bar read missed the change")
+module.config.travelHearths, module.config.showMinimap = false, false
+module.flyout:Show()
+Fire("SPELLS_CHANGED"); clock.Frame()
+assert(scans == before + 2 and not module.dirty, "a visible flyout kept stale spells")
+module.flyout:Hide()
 module.config.showMinimap, module.config.joinPopup = false, false
 before = scans
 module:Refresh()

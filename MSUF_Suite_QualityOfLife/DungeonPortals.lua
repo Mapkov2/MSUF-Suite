@@ -388,7 +388,10 @@ end
 
 local function SpellsChanged(self)
     self.dirty = true
-    self.rescanJob:Request()
+    -- The minimap button depends on known portals only when it has no hearthstones.
+    if (self.config.showMinimap ~= false and not self.config.travelHearths) or self.flyout:IsShown() then
+        self.rescanJob:Request()
+    end
 end
 
 local function GroupChanged(self, event)
@@ -404,7 +407,10 @@ end
 local function SeasonChanged(self)
     if not self.active then return end
     local _, key = Season()
-    if key ~= self.seasonKey then SpellsChanged(self) end
+    if key ~= self.seasonKey then
+        self.dirty = true
+        self.rescanJob:Request()
+    end
 end
 
 local function Observe(self, on)
