@@ -2653,6 +2653,12 @@ if nativeReuse then
             "a Blizzard highlight frame created between recommendations showed instead of the ring")
         Recommend(nil)
         assert(not nativeRec.assist.shown,"the ring outlived Blizzard's recommendation")
+        -- The button is a candidate already: Blizzard updates it before it reports the first spell after none.
+        Recommend(61)
+        assert(frame.shown and frame.alpha==0 and nativeRec.assist.shown,
+            "the first recommendation after none showed neither highlight")
+        Recommend(nil)
+        assert(not nativeRec.assist.shown,"the ring outlived a repeated recommendation")
         assert(S.Set("actionbars","assistStyle",1) and frame.alpha==1,"the Blizzard style did not restore Blizzard's highlight")
         Recommend(61)
         assert(frame.shown and frame.alpha==1 and not nativeRec.assist.shown,"the Blizzard style drew the Suite ring")

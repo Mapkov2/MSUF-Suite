@@ -528,14 +528,14 @@ local function ShowAssist(rec, show)
 end
 -- Whether a button carries the current recommendation.
 local function Recommended(rec)
-    local spell = assistedSpell
-    if not spell then return false end
+    -- Blizzard updates its buttons before it reports the new spell.
     if rec.native or not rec.owned then
         local frame = rec.button.AssistedCombatHighlightFrame
         local shown = CanAccessFrame(frame) and frame:IsShown()
         return S.Public(shown) and shown == true
     end
-    if not rec.filled then return false end
+    local spell = assistedSpell
+    if not spell or not rec.filled then return false end
     local Pa = AB.Painter
     if not rec.procPending and rec.glowKind == Pa.GLOW_SPELL then
         return rec.glowID == spell or rec.glowOverride == spell
