@@ -887,7 +887,7 @@ do
     actions = {}; S.MinimapButtonLayoutMenu(); actions["Detach: Alpha"](); W.Step()
     check(holder.shown, "the button did not detach again")
     S.ModuleState("minimap").detachedButtons = {}
-    check(S.MinimapRescanButtons(), "rescan after restored positions"); W.Step()
+    W.Suite.OnProfileChanged("Undo"); W.Step()
     check(alpha:GetParent() == panel and not holder.shown, "a restored collected button kept its empty holder")
     assert(S.ApplyGlobalLook("midnightDark"))
     check(badge.texture == media .. "SuiteIconDark.tga" and highlight.texture == badge.texture,
@@ -907,6 +907,53 @@ do
     end
     check(#lib.refreshed == 2 and created == nil and not toggle.shown, "icons not refreshed or callback leaked")
     print("Minimap drawer collection/exclusion, owner visibility, single button, debounced rescans and restore passed")
+end
+
+-- Detached buttons and the quick bar's order belong to the profile. A switch to a
+-- profile with equal settings lays both out again, also right after a drag.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local modules = {}
+    for i, name in ipairs(H.MODULES) do modules[i] = name end
+    table.insert(modules, #modules, "Shortcuts")
+    local W = H.New(root, client, { modules = modules, beforeModules = function(W)
+        local widget = getmetatable(W.UIParent)
+        function widget:GetNormalTexture()
+            self.normalRegion = self.normalRegion or self:CreateTexture()
+            return self.normalRegion
+        end
+        function W.G.wipe(target)
+            for key in pairs(target) do target[key] = nil end
+            return target
+        end
+        setfenv(assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua")), W.G)("MSUF_Suite", W.Suite)
+    end })
+    local S, database = W.S, W.Suite.Database
+    local alpha = W.Button("LibDBIcon10_Alpha", W.map, 31, 31)
+    W.Button("LibDBIcon10_Beta", W.map, 31, 31)
+    H.Enable(W, { captured = true, quickStrip = true })
+    W.Step()
+    local panel, strip = W.MM.panel, nil
+    for _, child in ipairs(W.MM.host.children) do
+        if child.height == 28 and child.points[1] and child.points[1][1] == "TOP" then strip = child end
+    end
+    local first = strip.children[1]
+    check(alpha:GetParent() == panel and first.points[1][4] == 3, "profile fixture did not start in order")
+    assert(database.Create("Copy", true))
+    local actions = {}
+    W.G.MenuUtil = { CreateContextMenu = function(_, generator)
+        generator(nil, { CreateTitle = function() end, CreateButton = function(_, label, callback) actions[label] = callback end })
+    end }
+    assert(S.MinimapButtonLayoutMenu()); actions["Detach: Alpha"](); W.Step()
+    local holder, source = alpha:GetParent(), database.GetActiveProfileName()
+    strip.rect, first.center = { 0, 0, 120, 28 }, { 32, 12 }
+    W.Fire(first, "OnDragStart"); W.Fire(first, "OnDragStop")
+    check(holder ~= panel and first.points[1][4] == 28, "profile fixture did not detach and reorder")
+    assert(database.Activate("Copy")); W.Step()
+    check(alpha:GetParent() == panel and not holder.shown, client .. ": the old profile's detached button stayed on screen")
+    check(first.points[1][4] == 3, client .. ": the old profile's quick bar order stayed")
+    assert(database.Activate(source)); W.Step()
+    check(alpha:GetParent() == holder and holder.shown and first.points[1][4] == 28,
+        client .. ": the profile's detached button and quick bar order did not return")
 end
 
 -- MBB collects and locks addon buttons itself. Its presence must not disable

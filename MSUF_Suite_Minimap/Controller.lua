@@ -96,6 +96,7 @@ local function Commit(self)
     for key, value in pairs(self.config) do self.applied[key] = value end
     self.applied.__fontPath, self.applied.__fontEpoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
     self.applied.__shape, self.applied.__shapeRevision = ShapeKey(self.applied), NS.Shape.Revision()
+    self.applied.__profiles = NS.Registry.profiles
 end
 
 local function AddonLoaded(_, _, name)
@@ -197,10 +198,12 @@ function M:Refresh()
     if dirty.input then MM.ApplyInput() end
     if dirty.input or dirty.geometry or dirty.border then MM.ApplyNorth() end
     if dirty.elements or dirty.geometry then MM.LayoutElements() end
-    if (dirty.drawer or dirty.geometry) and (self.config.quickStrip or self.stripVisible) then
+    -- Detached buttons and the quick bar's order are profile state, not settings.
+    local relayout = dirty.geometry or self.applied.__profiles ~= NS.Registry.profiles
+    if (dirty.drawer or relayout) and (self.config.quickStrip or self.stripVisible) then
         MM.QuickStrip(self.config)
     end
-    if dirty.drawer then MM.ApplyDrawer() elseif dirty.geometry then MM.LayoutDrawer() end
+    if dirty.drawer then MM.ApplyDrawer() elseif relayout then MM.LayoutDrawer() end
     if dirty.portals then
         local portals = S.instances.dungeonPortals
         if portals and portals.active then portals:PlaceButton(self.config) end
