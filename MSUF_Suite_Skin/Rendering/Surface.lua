@@ -321,12 +321,12 @@ local function RefreshButtonState(state, geometry)
     ConfigureShape(state.highlight, hoverAsset, geometry, forceShape)
     ConfigureShape(state.pushed, geometry.fill, geometry, forceShape)
     ConfigureShape(state.disabled, geometry.fill, geometry, forceShape)
-    local getColor = Theme.GetColorTable
-    local hover = getColor("hover")
-    state.highlight:SetVertexColor(hover[1], hover[2], hover[3], hover[4] * hoverScale)
-    local pressed = getColor("pressed")
+    local hover = Theme.GetColorTable("hover")
+    state.highlightAlpha = hover[4] * hoverScale
+    state.highlight:SetVertexColor(hover[1], hover[2], hover[3], state.highlightAlpha)
+    local pressed = Theme.GetColorTable("pressed")
     state.pushed:SetVertexColor(pressed[1], pressed[2], pressed[3], pressed[4] * visibleScale)
-    local disabled = getColor("ink")
+    local disabled = Theme.GetColorTable("ink")
     -- PanelTemplates_SelectTab disables the selected button. Its selection
     -- material already supplies the contrast. A locked tab remains tinted.
     local dim = state.spec.panelTab and state.active and 0 or 0.62

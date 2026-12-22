@@ -21,9 +21,11 @@ CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 C_Timer = { After = function(_, callback) callback() end }
 dofile(root .. "/tools/tests/skin_registry_timer_fixture.lua")(C_Timer)
 
+-- In the client a texture's vertex alpha and its region alpha are one value.
+local sharedAlpha = false
 local function Texture()
     textures = textures + 1
-    local region = { alpha = 1, shown = true, points = {}, color = { 1, 1, 1, 1 } }
+    local region = { alpha = 1, shown = true, points = {}, color = { 1, 1, 1, 1 }, shared = sharedAlpha }
     for _, method in ipairs({ "SetTexture", "SetGradient", "ClearTextureSlice", "SetTextureSliceMargins",
         "SetTextureSliceMode", "SetDrawLayer", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetTexCoord" }) do region[method] = Noop end
     function region:ClearAllPoints() for key in pairs(self.points) do self.points[key] = nil end end
@@ -34,9 +36,13 @@ local function Texture()
     end
     function region:SetVertexColor(r, g, b, a)
         self.color[1], self.color[2], self.color[3], self.color[4] = r, g, b, a
+        if self.shared then self.alpha = a end
     end
     function region:GetVertexColor() return unpack(self.color) end
-    function region:SetAlpha(alpha) self.alpha = alpha end
+    function region:SetAlpha(alpha)
+        self.alpha = alpha
+        if self.shared then self.color[4] = alpha end
+    end
     function region:GetAlpha() return self.alpha end
     function region:SetSize(width, height) self.width, self.height = width, height end
     function region:SetRotation(rotation) self.rotation = rotation end
@@ -383,7 +389,46 @@ Tick(3)
 Surface.Refresh(button)
 button:Fire("OnLeave")
 Tick()
-Check(state.highlight:GetAlpha() == 1, "material repaint lost static highlight opacity")
+local function HighlightOpacity(surface)
+    local _, scale = Surface.HoverStyle(surface.geometry, NS.Theme.GetMaterialOpacity({ opacity = "control" }))
+    return select(4, NS.Theme.GetColor("hover")) * scale
+end
+Check(HighlightOpacity(state) > 0 and state.highlight:GetAlpha() == HighlightOpacity(state),
+    "material repaint lost static highlight opacity")
+-- A new Hover highlight reaches a button that is already skinned, with motion on and off.
+do
+    sharedAlpha = true
+    local function Skinned(native)
+        local target = Target("Button", parent)
+        if native then target:SetHighlightTexture(Texture()) end
+        NS.ControlSkin.ApplyButton(target, "native", { role = "button" })
+        return target, NS.Registry.GetSurface(target)
+    end
+    local hovered, surface = Skinned(true)
+    local outline = HighlightOpacity(surface)
+    Check(outline > 0 and surface.highlight:GetAlpha() == outline, "a fresh button misses its highlight")
+    hovered:Fire("OnEnter"); Tick()
+    Surface.Refresh(hovered)
+    hovered:Fire("OnLeave"); Tick()
+    Check(surface.highlight:GetAlpha() == outline, "a repaint during hover left the highlight hidden")
+    NS.DB.theme.hoverStyle = "off"
+    Surface.Refresh(hovered)
+    Check(surface.highlight:GetAlpha() == 0, "Hover highlight Off kept the first highlight on a skinned button")
+    hovered:Fire("OnEnter"); Tick(); hovered:Fire("OnLeave"); Tick()
+    Check(surface.highlight:GetAlpha() == 0, "a hover brought the switched-off highlight back")
+    local fresh, freshSurface = Skinned(true)
+    Check(freshSurface.highlight:GetAlpha() == 0, "a button skinned with Off shows a highlight")
+    NS.DB.theme.hoverStyle, NS.DB.theme.menuAnimations = "outline", false
+    Surface.Refresh(fresh)
+    Check(freshSurface.highlight:GetAlpha() == outline, "Outline without animations never reached a button skinned with Off")
+    NS.DB.theme.menuAnimations = true
+    for _, native in ipairs({ true, false }) do
+        local target, plate = Skinned(native)
+        NS.ControlSkin.Disable(target)
+        Check(plate.highlight:GetAlpha() == 0, "a button without its skin kept Suite's highlight")
+    end
+    sharedAlpha = false
+end
 local a, b = Target("Button", parent, 10, 10), Target("Button", parent, 120, 10, 120, 24)
 local nav = { role = "navigation", activeRole = "navigationActive" }
 Surface.SkinOwnedButton(a, nav, true)

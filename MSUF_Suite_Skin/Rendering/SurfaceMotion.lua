@@ -70,8 +70,9 @@ local function Paint(record)
     if record.paintedEdgeAlpha ~= edgeAlpha then state.edge:SetAlpha(edgeAlpha) end
     if state.depth and record.paintedDepthAlpha ~= depthAlpha then state.depth:SetAlpha(depthAlpha) end
     record.paintedFillAlpha, record.paintedEdgeAlpha, record.paintedDepthAlpha = fillAlpha, edgeAlpha, depthAlpha
-    if state.kind == "button" and record.nativeHighlightAlpha ~= nil then
-        local highlightAlpha = (channels[5].value > 0 or channels[5].target > 0) and 0 or record.nativeHighlightAlpha
+    -- The overlay draws a running hover; otherwise the highlight keeps the opacity the last paint gave it.
+    if state.kind == "button" and state.highlightAlpha then
+        local highlightAlpha = (channels[5].value > 0 or channels[5].target > 0) and 0 or state.highlightAlpha
         if record.paintedHighlightAlpha ~= highlightAlpha then state.highlight:SetAlpha(highlightAlpha) end
         record.paintedHighlightAlpha = highlightAlpha
     end
@@ -340,10 +341,7 @@ local function HoverPaint(record)
     record.hoverR, record.hoverG, record.hoverB, record.hoverAlpha = NS.Theme.GetColor("hover")
     record.hoverAlpha = record.hoverAlpha * scale
     state.hoverEnabled = record.hoverAlpha > 0
-    if state.kind == "button" then
-        record.nativeHighlightAlpha = record.nativeHighlightAlpha or tonumber(Safety.Read(state.highlight, "GetAlpha")) or 1
-        record.paintedHighlightAlpha = Safety.Read(state.highlight, "GetAlpha")
-    end
+    if state.kind == "button" then record.paintedHighlightAlpha = Safety.Read(state.highlight, "GetAlpha") end
 end
 
 function SurfaceMotion.Refresh(state)
