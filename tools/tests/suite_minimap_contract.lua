@@ -956,6 +956,37 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
         client .. ": the profile's detached button and quick bar order did not return")
 end
 
+-- Detaching takes the first free place: collecting an earlier button or dragging one never stacks two icons.
+do
+    local W, icons = H.New(root, "Mainline"), {}
+    W.editModeReady = true
+    for id in ("ABCDE"):gmatch(".") do icons[id] = W.Button("LibDBIcon10_" .. id, W.map, 32, 32) end
+    H.Enable(W, { captured = true })
+    W.Step()
+    local function Choose(label)
+        local actions = {}
+        W.G.MenuUtil = { CreateContextMenu = function(_, generator)
+            generator(nil, { CreateTitle = function() end, CreateButton = function(_, title, run) actions[title] = run end })
+        end }
+        assert(W.S.MinimapButtonLayoutMenu())
+        assert(actions[label], label)()
+        W.Step()
+    end
+    local function At(id, x, y)
+        local holder = icons[id]:GetParent()
+        check(holder ~= W.MM.panel and select(4, Anchor(holder)) == x and select(5, Anchor(holder)) == y,
+            ("detached button %s is at %s, %s"):format(id, tostring(select(4, Anchor(holder))), tostring(select(5, Anchor(holder)))))
+    end
+    Choose("Detach: A"); Choose("Detach: B")
+    At("A", 0, 0); At("B", 35, 0)
+    Choose("Collect: A"); Choose("Detach: C")
+    At("B", 35, 0); At("C", 0, 0)
+    -- A button dragged across two grid places blocks both.
+    W.S.ModuleState("minimap").detachedButtons.LibDBIcon10_B = { x = 85, y = 10 }
+    Choose("Detach: D"); Choose("Detach: E")
+    At("B", 85, 10); At("D", 35, 0); At("E", 140, 0)
+end
+
 -- MBB collects and locks addon buttons itself. Its presence must not disable
 -- the map, and loading it after the Suite must release our drawer ownership.
 do

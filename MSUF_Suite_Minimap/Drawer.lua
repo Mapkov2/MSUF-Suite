@@ -200,6 +200,19 @@ local function PlaceDetached(button, position)
     MM.Place(button, holder, "CENTER", holder, "CENTER", 0, 0, MM.Fit(button, 32), "MEDIUM", holder:GetFrameLevel() + 2)
 end
 
+-- The first grid place no detached button covers: collecting one leaves a gap.
+local function FreePosition(positions)
+    local n, x, y, taken = 0
+    repeat
+        x, y, taken = n % 8 * 35, -math.floor(n / 8) * 35, false
+        for _, position in pairs(positions) do
+            taken = taken or math.abs((position.x or 0) - x) < 32 and math.abs((position.y or 0) - y) < 32
+        end
+        n = n + 1
+    until not taken
+    return { x = x, y = y }
+end
+
 function S.MinimapButtonLayoutMenu(anchor)
     if not M.active or not MM.CollectsButtons() or NS.IsCombatLocked() then return false end
     local positions = Positions()
@@ -218,9 +231,7 @@ function S.MinimapButtonLayoutMenu(anchor)
                         positions[name] = nil
                         if detached[button] then detached[button]:Hide() end
                     else
-                        local n = 0
-                        for _ in pairs(positions) do n = n + 1 end
-                        positions[name] = { x = n % 8 * 35, y = -math.floor(n / 8) * 35 }
+                        positions[name] = FreePosition(positions)
                     end
                     MM.Queue("drawer")
                 end)
