@@ -118,6 +118,30 @@ do
     assert(rows[2].label:find("Plain",1,true),"a plain macro lost its name: "..rows[2].label)
     GetActionInfo,GetMacroInfo,C_ActionBar.GetActionText=actionInfo,nil,actionText
 end
+-- Bar 10 holds saved actions and no slots; the button of the clear-outfit action has "clear" in its action attribute.
+do
+    AB.owned={}
+    local bar={index=10,key=AB.KEYS[10],count=5}
+    local saved={{kind="spell",id=7},{kind="macro",id="Burst"},{kind="outfit",id=0},[5]={kind="mount",id=55},
+        [6]={kind="spell",id=7}}
+    for index=1,6 do
+        AB.owned[index]={bar=bar,index=index,command="BUTTON10_"..index,virtual=true,virtualAction=saved[index],
+            button={GetAttribute=function() return index==3 and "clear" or nil end}}
+    end
+    C_MountJournal={GetMountInfoByID=function(id) return id==55 and "Swift Horse" or nil,303 end}
+    local visibility,bindingKey=config.bar10Visibility,GetBindingKey
+    config.bar10Visibility=VIS.ALWAYS
+    rows=Runtime.ActionKeyAuditRows(true)
+    assert(#rows==4 and rows[1].unbound and #Runtime.ActionKeyAuditRows(false)==4,"the review skipped actions on bar 10: "..#rows)
+    for index,name in ipairs({"Heal","Burst","Action 3","Swift Horse"}) do
+        assert(rows[index].label:find(name,1,true),"bar 10 has no "..name..": "..rows[index].label)
+    end
+    GetBindingKey=function(command) return command=="BUTTON10_1" and "F5" or nil end
+    assert(#Runtime.ActionKeyAuditRows(true)==3 and #Runtime.ActionKeyAuditRows(false)==4,"a bound bar 10 button is no issue")
+    config.bar10Visibility=VIS.NEVER
+    assert(#Runtime.ActionKeyAuditRows(false)==0,"a switched off bar 10 was audited")
+    config.bar10Visibility,GetBindingKey,C_MountJournal=visibility,bindingKey,nil
+end
 AB.owned={}
 
 ------------------------------------------------------------------ reused button, stale usability

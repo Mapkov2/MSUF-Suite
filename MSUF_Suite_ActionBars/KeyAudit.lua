@@ -10,10 +10,16 @@ function S.ActionKeyAuditRows(onlyIssues)
     local rows = {}
     if not AB.M.active or NS.InCombat() then return rows end
     for _, rec in ipairs(AB.owned) do
-        local slot = rec.button:GetAttribute("action")
-        if Drawn(rec) and S.Finite(slot) and S.PublicText(rec.command) then
-            local kind, id, sub = GetActionInfo(slot)
-            if S.PublicText(kind) and S.Finite(id) then
+        -- Bar 10 has no slots, only saved actions.
+        local action, slot = rec.virtualAction, not rec.virtual and rec.button:GetAttribute("action")
+        if Drawn(rec) and (action or S.Finite(slot)) and S.PublicText(rec.command) then
+            local kind, id, sub
+            if action then
+                kind, id = action.kind, action.id
+            else
+                kind, id, sub = GetActionInfo(slot)
+            end
+            if S.PublicText(kind) and (action or S.Finite(id)) then
                 local first, second = GetBindingKey(rec.command)
                 local hasFirst = S.PublicText(first) and first ~= ""
                 local hasSecond = S.PublicText(second) and second ~= ""
@@ -23,15 +29,19 @@ function S.ActionKeyAuditRows(onlyIssues)
                     if kind == "spell" then
                         local info = C_Spell.GetSpellInfo(id)
                         name = S.Public(info) and type(info) == "table" and S.PublicText(info.name)
-                    elseif kind == "item" then
+                    elseif kind == "item" or kind == "toy" then
                         name = S.PublicText(C_Item.GetItemNameByID(id))
+                    elseif kind == "mount" then
+                        name = S.PublicText(C_MountJournal.GetMountInfoByID(id))
+                    elseif kind == "macro" and action then
+                        name = id
                     elseif kind == "macro" and S.Public(sub) and (sub == "spell" or sub == "item") then
                         -- Such a macro reports its spell or item, not its index.
                         name = S.PublicText(C_ActionBar.GetActionText(slot))
                     elseif kind == "macro" then
                         name = S.PublicText(GetMacroInfo(id))
                     end
-                    name = name or S.Text("Action %d"):format(slot)
+                    name = name or S.Text("Action %d"):format(slot or rec.index)
                     local keys = hasFirst and hasSecond and (first .. ", " .. second) or (hasFirst and first or second)
                     rows[#rows + 1] = { key = "slot:" .. rec.command, unbound = not bound,
                         label = S.Text("%s · %s · Button %d", true):format(name, S.Text(NS.ActionBarTitles[rec.bar.index]), rec.index),
