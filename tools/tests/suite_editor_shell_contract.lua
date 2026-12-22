@@ -337,7 +337,16 @@ if M.EditorShell and M.EditorShell.LayoutButton then
     local header = ui.layoutButton and ui or (ID == "nameplates" and P.NameplatesWorkspace.ui or P.HUDMenu.ui.head)
     local button = assert(header.layoutButton, "missing editor layout selector")
     local state, dropdown = M.GetPersistentMenuStateTable("editorView"), M.Widgets.OpenDropdown
-    local order, previous, choices, choose = state.order, state.beforePreview
+    local order, previous = state.order, state.beforePreview
+    local function LayoutMenu()
+        local choices, choose
+        M.Widgets.OpenDropdown = function(_, items, _, callback) choices, choose = items, callback end
+        Click(button)
+        M.Widgets.OpenDropdown = dropdown
+        return choices, choose
+    end
+    local startsPaired = ID == "damageMeter" or ID == "dataTexts" or ID == "cooldownManager"
+        or (ID == "buffReminders" and firstHome ~= nil)
     local orders = { "right", "center", "first", "settingsPreviewParts", "previewPartsSettings", "previewSettingsParts" }
     local function X(frame) return select(4, frame:GetPoint(1)) end
     local function Tick(left)
@@ -349,10 +358,17 @@ if M.EditorShell and M.EditorShell.LayoutButton then
     for _, width in ipairs({ 1500, 612, 1220 }) do
         ui.body:SetSize(width, 700)
         ui:Layout()
+        -- Looks and the Reminders picker share the list's space. Selecting the global part opens the full editor.
+        if width == 1500 and startsPaired then
+            local pair = LayoutMenu()
+            assert(not panel:IsShown() and pair and #pair == 2 and pair[1].value == "right" and pair[2].value == "center",
+                ID .. " is missing the two paired layouts")
+            assert(Nav.SelectPart(), ID .. " could not open its global part")
+            mw:RunTimers(200)
+            assert(panel:IsVisible() and inspector:IsVisible(), ID .. " did not show Parts and Settings")
+        end
         for index, expected in ipairs(orders) do
-            M.Widgets.OpenDropdown = function(_, items, _, callback) choices, choose = items, callback end
-            Click(button)
-            M.Widgets.OpenDropdown = dropdown
+            local choices, choose = LayoutMenu()
             assert(choices and #choices == 6, "missing editor layouts")
             local row = choices[index]
             assert(row.value == expected and (row.dividerBefore == true) == (index == 3 or index == 5))
@@ -384,7 +400,6 @@ if M.EditorShell and M.EditorShell.LayoutButton then
                 M.Widgets.IsDropdownOpen = isOpen
             end
             choose(row.value)
-            choices, choose = nil, nil
             cols = ui.columns
             local settingsFirst = index == 3 or index == 4 or index == 6
             Check(cols.order == expected and (cols.inspectorX < cols.listX) == settingsFirst,
