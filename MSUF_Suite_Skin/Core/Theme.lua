@@ -15,7 +15,6 @@ local presetOverrides, baseColors = NS.PresetOverrides, NS.BaseColors
 local WHITE = { 1, 1, 1 }
 
 local cachedClassToken, cachedClassName, cachedClassColor
-local microBeforePreset, microBeforeProfile
 
 local function Mix(first, second, amount)
     return Clamp(first + (second - first) * amount, 0, 1)
@@ -229,7 +228,6 @@ local function InstallPalette(profile, overrides)
         end
     end
     profile.theme.colors = colors
-    if profile == NS.DB then microBeforePreset, microBeforeProfile = nil, nil end
     ApplyClassColors(profile, true)
 end
 
@@ -246,7 +244,9 @@ local function InstallMicroStyle(profile, look)
     for _, key in ipairs(NS.MicroMenuLookKeys) do
         if preset[key] ~= nil then micro[key] = preset[key] end
     end
+    local base = profile.theme.classColorBase -- a style probe has none
     micro.preset = look.microStyle
+    if base then base.microPreset = "" end
     NS.AlignRetailPanelMicroBar(micro)
 end
 
@@ -387,8 +387,10 @@ local lookMicroColors = { cleanModern = true, classColor = true, modernUI2010 = 
 local function DetachLook()
     local theme = NS.DB.theme
     local micro = NS.DB.icons and NS.DB.icons.microMenu
-    if micro and micro.preset == "modern" and lookMicroColors[theme.look] then
-        micro.preset = "custom"
+    if lookMicroColors[theme.look] then
+        local base = theme.classColorBase
+        if micro and micro.preset == "modern" then micro.preset = "custom" end
+        if base and base.microPreset == "modern" then base.microPreset = "" end
     end
     -- Custom keeps the look's control shape as the one that counts as no hand edit (Geometry.LookControlShape).
     theme.lookControlShape = NS.Geometry.LookControlShape()
@@ -426,7 +428,7 @@ function Theme.SetColor(key, r, g, b, a)
     if key == "windowOutline" then return NS.Registry.NotifyListeners("color", key) end
     if microColorSources[key] and NS.DB.icons and NS.DB.icons.microMenu then
         NS.DB.icons.microMenu.preset = "custom"
-        microBeforePreset, microBeforeProfile = nil, nil
+        NS.DB.theme.classColorBase.microPreset = ""
     end
     NS.DB.theme.preset = "custom"
     DetachLook()
@@ -459,16 +461,17 @@ function Theme.SetClassColor(key, on)
         CopyChannels(color, base)
         theme.classColorBase[key], theme.classColors[key] = base, true
         color[1], color[2], color[3] = ResolvePlayerClassColor(false)
-        -- A named Micro Bar style paints its own colors (GetColorTable): the class color needs the custom one.
+        -- A named Micro Bar style paints its own colors (GetColorTable): it waits, saved, until the class color is off.
         if micro and microColorSources[key] and micro.preset ~= "custom" then
-            microBeforePreset, microBeforeProfile, micro.preset = micro.preset, NS.DB, "custom"
+            theme.classColorBase.microPreset, micro.preset = micro.preset, "custom"
         end
     else
         theme.classColors[key] = false
         if base[1] then CopyChannels(base, color) end
-        if micro and microColorSources[key] and microBeforePreset and microBeforeProfile == NS.DB
+        local named = theme.classColorBase.microPreset
+        if micro and microColorSources[key] and IsListed(NS.MicroMenuPresets, named)
             and micro.preset == "custom" and not AnyMicroClassColor(theme.classColors) then
-            micro.preset, microBeforePreset, microBeforeProfile = microBeforePreset, nil, nil
+            micro.preset, theme.classColorBase.microPreset = named, ""
         end
     end
     if key ~= "windowOutline" then NS.Registry.QueueRefresh(key) end
@@ -477,7 +480,7 @@ function Theme.SetClassColor(key, on)
 end
 
 function Theme.MicroPresetBeforeClassColor()
-    return microBeforeProfile == NS.DB and microBeforePreset or false
+    return NS.DB.theme.classColorBase.microPreset
 end
 
 -- Undo a picker edit including the preset underneath any class override.
@@ -491,7 +494,7 @@ function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classCol
     NS.DB.theme.preset = preset or NS.DB.theme.preset
     NS.DB.theme.look = look or NS.DB.theme.look
     if microPreset and NS.DB.icons and NS.DB.icons.microMenu then NS.DB.icons.microMenu.preset = microPreset end
-    if priorBar ~= nil then microBeforePreset, microBeforeProfile = priorBar or nil, priorBar and NS.DB or nil end
+    if priorBar then NS.DB.theme.classColorBase.microPreset = priorBar end
     NS.Registry.QueueRefresh(key)
     NS.Registry.NotifyListeners("color", key)
     return true
@@ -744,7 +747,7 @@ end
 
 function Theme.PaletteProfile(profile, name)
     InstallPalette(profile, ResolvePaletteOverrides(name, name == "classColor"))
-    profile.theme.preset = name
+    profile.theme.preset, profile.theme.classColorBase.microPreset = name, ""
 end
 function Theme.ApplyPreset(presetName)
     if NS.IsCombatLocked() or not NS.PresetOverrides[presetName] then return false end
@@ -796,7 +799,6 @@ end
 function Theme.ResetColors()
     if NS.IsCombatLocked() then return false end
     DetachLook()
-    microBeforePreset, microBeforeProfile = nil, nil
     NS.Database.ResetColors()
     NS.Registry.QueueRefresh()
     NS.Registry.NotifyListeners("theme", "colors")

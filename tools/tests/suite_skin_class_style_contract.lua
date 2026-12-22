@@ -40,6 +40,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         SuiteCore = function() return _G.MSUFSuite end,
         Client = { isMainline = true, isForever = flavor == "Forever" },
         IsCombatLocked = function() return false end,
+        FontFaces = { "friz", "arial", "morpheus", "skurri", "sharedMedia", "custom" }, -- Typography.lua
         Registry = { AddListener = Noop, QueueRefresh = Noop, NotifyListeners = Noop, RefreshAll = Noop },
         Safety = { Dispatch = function(callback, ...) return callback(...) end, Public = function() return true end },
         SpellLearning = { SyncTrainerNotice = Noop },
@@ -296,6 +297,38 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(theme.ApplyLook("classColor") and ns.DB.theme.flatBlizzardButtons == true
         and ns.DB.theme.iconBorderStyle == "quality", "picking Class Style again did not install its own values")
     SameColor(theme.GetColorTable("windowOutline"), ns.BaseColors.windowOutline, "picking a look kept the old outline")
+
+    -- The named Micro Bar style under a class color is saved with the profile: off brings it back after /reload too.
+    local function Reload()
+        ns.DB = ns.Database.SanitizeProfile(ns.DB)
+        Load("Theme", ns)
+        theme = ns.Theme
+        theme.RefreshDynamicLook()
+    end
+    for _, lookName in ipairs({ "midnight", "classColor" }) do
+        assert(theme.ApplyLook(lookName))
+        ns.DB.icons.microMenu.preset = "forever"
+        local bar = {}
+        for key in pairs(ns.MicroColorSources) do bar[key] = ns.CopyValue(theme.GetColorTable(key)) end
+        assert(theme.SetClassColor("microIcon", true) and ns.DB.icons.microMenu.preset == "custom")
+        Reload()
+        SameColor(theme.GetColorTable("microIcon"), classes.WARRIOR, lookName .. ": /reload dropped the icon's class color")
+        assert(theme.SetClassColor("microIcon", false))
+        assert(ns.DB.icons.microMenu.preset == "forever", lookName .. ": the bar style under a class color was lost by /reload")
+        for key, color in pairs(bar) do
+            SameColor(theme.GetColorTable(key), color, lookName .. ": the bar did not return to its style: " .. key)
+        end
+    end
+    -- The Look page asks what a style installs with a bare profile (SkinningLooks AlreadyApplied): it gains no class colors.
+    local probe = { theme = {}, geometry = {}, icons = { microMenu = {} } }
+    assert(theme.StyleProfile(probe, "midnight") and probe.icons.microMenu.preset == "modern" and not probe.theme.classColorBase)
+    -- A look's own bar colors do not outlive a hand edit under the class color, as without one.
+    assert(theme.ApplyLook("cleanModern"))
+    local fill = ns.CopyValue(theme.GetColorTable("microBarFill"))
+    assert(theme.SetClassColor("microIcon", true) and theme.SetAppearance("panelOpacity", 0.9))
+    Reload()
+    assert(theme.SetClassColor("microIcon", false))
+    SameColor(theme.GetColorTable("microBarFill"), fill, "class color off flipped an edited Clean Modern bar to another palette")
 end
 
 print("Class Style: login, profile/installer, 13 classes, Micro Bar switches and cached reads passed")
