@@ -13,6 +13,7 @@ end
 
 local function Public(value) return not issecretvalue(value) end
 local Suite = {
+    Client = {},
     IsSecret = issecretvalue, Public = Public,
     PublicText = function(value) return Public(value) and type(value) == "string" and value end,
     Finite = function(value) return Public(value) and type(value) == "number" end,
@@ -307,6 +308,20 @@ MSUF_NS.PublicGlobals.MSUF_UnitPreviewActive = false
 assert(A.Start("swing"))
 A.Stop()
 assert(not A.IsRunning() and next(driver.events) == nil and driver.scripts.OnUpdate == nil)
+-- A tainted preview must leave the live bar alone if its alpha lost Color.
+Suite.Client.SecretCaps = { Color = 32 }
+local qualified = false
+Suite.Client.HasSecretCaps = function(value, cap)
+    assert(issecretvalue(value) and cap == 32)
+    return qualified
+end
+A.Start("health")
+assert(not health.overlay.shown and not health.fill.playing, "opaque alpha hid the live bar")
+A.Stop()
+qualified = true
+assert(A.Start("health"))
+assert(health.overlay.shown and health.fill.playing, "qualified color lost")
+A.Stop()
 local violations = stopWatching()
 assert(#violations == 0, table.concat(violations, "\n"))
 print("Live unit-frame bar animation, category/sequence, secret guards and inactive lifecycle passed")

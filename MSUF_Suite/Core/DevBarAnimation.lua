@@ -92,7 +92,10 @@ local function Asset(fill)
 end
 
 local function CanPaintChannel(value, allowSecret)
-    return Suite.Finite(value) or (allowSecret and Suite.IsSecret(value))
+    if Suite.Finite(value) then return true end
+    if not allowSecret or not Suite.IsSecret(value) then return false end
+    local caps = Suite.Client.SecretCaps
+    return not caps or Suite.Client.HasSecretCaps(value, caps.Color)
 end
 
 local function MirrorStyle(surface, source, fill, alpha, hasHealthTint, allowSecret)
