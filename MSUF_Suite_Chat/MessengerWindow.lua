@@ -322,13 +322,14 @@ local function HeaderButton(label, x, width, action)
     return button
 end
 
--- The player's unsent draft stays; the shown conversation does not.
+-- The player's unsent draft stays; the shown conversations do not (a hidden window repaints on show).
 local function WindowHidden()
     EndDrag(panel, "window")
     panel.input:ClearFocus()
     SetDraftTab(nil)
     panel.text:SetText("")
     panel.renderedTab = nil
+    for _, button in ipairs(panel.tabs) do button.tab = nil end
 end
 
 local function CreateWindow()

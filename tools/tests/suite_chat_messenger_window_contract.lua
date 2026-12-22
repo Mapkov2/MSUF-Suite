@@ -267,6 +267,25 @@ M:Refresh()
 Check(spec.getFrame() == launcher, "re-showing the launcher did not restore its Edit Mode mover")
 S.editMode = false
 
+-- The pooled tab buttons hold a conversation only while the window shows it.
+local function HeldTabs()
+    local count = 0
+    for _, button in ipairs(panel.tabs) do if button.tab then count = count + 1 end end
+    return count
+end
+M.config.openOnWhisper = true
+M:Refresh()
+Incoming("Alice", 20)
+Incoming("Bob", 21)
+input:SetText("Unsent")
+Check(W.IsShown() and HeldTabs() == 2, "two conversations did not paint two tabs")
+W.CombatStarted(true)
+Check(HeldTabs() == 0, "a hidden window kept conversations in its tab buttons")
+W.CombatEnded()
+Check(HeldTabs() == 2 and panel.tabs[2].tab == D.tabs[2] and input:GetText() == "Unsent",
+    "the reopened window lost its tabs or the draft")
+
 M:Disable()
+Check(HeldTabs() == 0, "a disabled messenger kept conversations in its tab buttons")
 assert(#failures == 0, table.concat(failures, "\n"))
 print("PASS messenger draft recipient, active profile placement, drag ownership, open count, and Edit Mode mover")
