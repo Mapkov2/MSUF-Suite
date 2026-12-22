@@ -106,6 +106,18 @@ assert(#Runtime.ActionKeyAuditRows(true)==0,"every bar off must leave nothing to
 shown.count=nil
 config.bar1Visibility=VIS.ALWAYS
 assert(#Runtime.ActionKeyAuditRows(true)==3,"a bar that was never laid out hides its buttons")
+-- A macro that casts reports its spell (Blizzard's ActionButton.lua), a plain one its own index.
+do
+    local actionInfo,actionText=GetActionInfo,C_ActionBar.GetActionText
+    GetActionInfo=function(slot) if slot==1 then return "macro",133,"spell" end return "macro",slot,"" end
+    GetMacroInfo=function(index) return ({[2]="Plain",[133]="Unrelated"})[index] end
+    C_ActionBar.GetActionText=function(slot) return slot==1 and "MyFireball" or nil end
+    AB.owned={Owned(shown,1),Owned(shown,2)}
+    rows=Runtime.ActionKeyAuditRows(true)
+    assert(rows[1].label:find("MyFireball",1,true),"a casting macro was named after its spell ID: "..rows[1].label)
+    assert(rows[2].label:find("Plain",1,true),"a plain macro lost its name: "..rows[2].label)
+    GetActionInfo,GetMacroInfo,C_ActionBar.GetActionText=actionInfo,nil,actionText
+end
 AB.owned={}
 
 ------------------------------------------------------------------ reused button, stale usability

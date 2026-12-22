@@ -12,7 +12,7 @@ function S.ActionKeyAuditRows(onlyIssues)
     for _, rec in ipairs(AB.owned) do
         local slot = rec.button:GetAttribute("action")
         if Drawn(rec) and S.Finite(slot) and S.PublicText(rec.command) then
-            local kind, id = GetActionInfo(slot)
+            local kind, id, sub = GetActionInfo(slot)
             if S.PublicText(kind) and S.Finite(id) then
                 local first, second = GetBindingKey(rec.command)
                 local hasFirst = S.PublicText(first) and first ~= ""
@@ -25,6 +25,9 @@ function S.ActionKeyAuditRows(onlyIssues)
                         name = S.Public(info) and type(info) == "table" and S.PublicText(info.name)
                     elseif kind == "item" then
                         name = S.PublicText(C_Item.GetItemNameByID(id))
+                    elseif kind == "macro" and S.Public(sub) and (sub == "spell" or sub == "item") then
+                        -- Such a macro reports its spell or item, not its index.
+                        name = S.PublicText(C_ActionBar.GetActionText(slot))
                     elseif kind == "macro" then
                         name = S.PublicText(GetMacroInfo(id))
                     end
