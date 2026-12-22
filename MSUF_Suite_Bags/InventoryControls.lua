@@ -12,10 +12,19 @@ local function State() return InventoryView.State() end
 local function Request() InventoryView.Request() end
 local function MoveScroll(delta) InventoryView.MoveScroll(delta) end
 
+-- The number of the custom category behind a sidebar row. Grouping by
+-- expansion adds a suffix to its key (InventoryModel.lua ItemGroup).
+local function CustomNumber(key)
+    local model = InventoryView.model
+    local group = model.groupsByKey[key]
+    if group and group.expansion then key = key:sub(1, -#(":exp:" .. group.expansion) - 1) end
+    return model.customIndex[key]
+end
+
 local ClearRecent
 local function CategoryMenu(button)
     local key = button.categoryKey
-    local index = InventoryView.model.customIndex[key]
+    local index = CustomNumber(key)
     local saved, profile = M.config.customCategories, NS.DB
     local function Active()
         return M.active and NS.DB == profile and not NS.InCombat()
@@ -77,7 +86,7 @@ local function DropCategory(button)
     if button.categoryKey == "pinned" then
         state.pinned[itemID] = true
     else
-        local number = InventoryView.model.customIndex[button.categoryKey]
+        local number = CustomNumber(button.categoryKey)
         local categories = Model.DecodeCategories(M.config.customCategories)
         local category = number and categories[number]
         if not category then return end

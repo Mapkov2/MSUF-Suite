@@ -505,6 +505,61 @@ do
     assert(W.cursor and W.GameTooltip:Has("500 items"), "the refused drop must say why and keep the cursor item")
 end
 
+---------------------------------------------------------------- custom categories grouped by expansion
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, { client = client, config = { inventoryView = 3, groupExpansions = true, showRecent = false,
+        customCategories = "1|Gear|101\n1|Gear|102\n1|Raid:exp:1|103\n1|Old:exp:1|104\n1|Gear:exp:1|106" } })
+    W.sizes[0] = 6
+    for id, expansion in pairs({ [101] = 1, [102] = 1, [103] = 2, [104] = "unknown", [105] = 1, [106] = "unknown" }) do
+        W.Define(id, { name = "Item " .. id, class = 15, expansion = expansion })
+        W.Put(0, id - 100, id, 1)
+    end
+    W.S.ContextMenu = function(anchor, generator) W.menu = { anchor = anchor, generator = generator } end
+    W.Apply()
+    W.OpenBags()
+    W.Settle()
+    local state = W.P.InventoryView.State()
+    state.collapsed["custom:Old:exp:1"] = true
+    local Editor, Model = W.P.InventoryEditor, W.P.InventoryModel
+    local keys = { "custom:Gear:exp:1", "custom:Gear#2:exp:1", "custom:Raid:exp:1:exp:2", "custom:Old:exp:1", "custom:Gear:exp:1#2" }
+    assert(#W.P.InventoryView.model.groupsByKey["custom:Gear:exp:1"].rows == 1
+        and #W.P.InventoryView.model.groupsByKey["custom:Gear:exp:1#2"].rows == 1,
+        client .. ": an expansion row swallowed a literal custom category")
+    for index, key in ipairs(keys) do
+        local row
+        for _, button in ipairs(W.P.InventoryView.buttons) do
+            if button.shown and button.categoryKey == key then row = button end
+        end
+        assert(row, client .. ": the sidebar has no " .. key)
+        W.cursor = { id = 105, link = "item:105" }
+        W.Insecure(row.scripts.OnReceiveDrag, row)
+        W.Settle()
+        assert(not W.cursor, client .. ": a drop on " .. key .. " stays on the cursor")
+        for number, category in ipairs(Model.DecodeCategories(W.config.customCategories)) do
+            assert((category.items[105] == true) == (number <= index), client .. ": a drop on " .. key .. " went to another category")
+        end
+        W.Insecure(row.scripts.OnClick, row, "RightButton")
+        local rename
+        W.menu.generator(row, { CreateButton = function(_, label, action)
+            if label == "Rename this category" then rename = action end
+        end })
+        assert(rename, client .. ": " .. key .. " cannot be renamed")()
+        assert(Editor.selected == index, client .. ": Rename on " .. key .. " opened another category")
+        Editor.Hide()
+    end
+    assert(state.collapsed["custom:Old:exp:1"] == true, client .. ": PruneCollapsed dropped a literal :exp:1 category")
+    -- The first literal also reserves the base that a later collision would pick as its first free suffix.
+    assert(W.S.Set("bags", "customCategories", "1|Gear:exp:1#2:exp:1|104\n1|Gear|101\n1|Gear:exp:1|102"))
+    W.Settle()
+    local model = W.P.InventoryView.model
+    for index, id in ipairs({ 104, 101, 102 }) do
+        local base = model.custom[index].key
+        local group = model.groupsByKey[id == 104 and base or base .. ":exp:1"]
+        assert(group and #group.rows == 1 and group.rows[1].item.itemID == id and model.customIndex[base] == index,
+            client .. ": nested expansion keys merged categories at " .. base)
+    end
+end
+
 ---------------------------------------------------------------- disable in combat
 do
     local W = FullBags()

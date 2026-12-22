@@ -157,6 +157,19 @@ local function KeyCategories(model)
         end
         used[key], category.key, model.customIndex[key] = true, key, i
     end
+    -- A literal name can spell another category's generated expansion key.
+    for i = 1, #model.custom do
+        local category = model.custom[i]
+        local key = category.key
+        local base = key:match("^(.*):exp:%d+$")
+        if base then used[base] = true end
+        if base and model.customIndex[base] then
+            local choice, n = key, 1
+            repeat n = n + 1 choice = key .. "#" .. n until not used[choice]
+            used[choice] = true
+            model.customIndex[key], category.key, model.customIndex[choice] = nil, choice, i
+        end
+    end
 end
 
 -- What each optional category holds. Collectibles: pets, mounts, toys (the
@@ -225,7 +238,7 @@ end
 -- behind (also with an expansion suffix): drop the keys the list no longer holds.
 local function PruneCollapsed(model, collapsed)
     for key in pairs(collapsed) do
-        local base = key:gsub(":exp:%d+$", "")
+        local base = model.customIndex[key] and key or key:gsub(":exp:%d+$", "")
         if base:sub(1, 7) == "custom:" and not model.customIndex[base] then collapsed[key] = nil end
     end
 end
