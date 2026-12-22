@@ -653,6 +653,18 @@ do
     Check(paints[own] == "shell", "an addon's own window was no longer discovered")
     NS.AddonSkins.SetOption("bugSack", true) Flush()
 end
+do
+    -- An options group opened as its own window goes back to the pool and becomes a child.
+    local group, window = Widget("SimpleGroup"), Widget("Frame")
+    dialog:Open("OpenMap", group) Flush()
+    Check(paintCounts[group.frame] == 1, "an options group opened as a window was not skinned")
+    gui:Release(group) group:OnAcquire()
+    window:AddChild(group) Flush()
+    Check(paintCounts[group.frame] == 1, "a reused options group got its own window skin")
+    local painted = paintCounts[window.frame]
+    gui:Release(window) window:OnAcquire() Flush()
+    Check(paintCounts[window.frame] == painted + 1, "a pooled Ace window lost its skin")
+end
 local fontless, fontlessOwner = Widget("CustomElement"), {}
 fontless.button = Frame("Button")
 NS.AceWidgets.Apply(fontless, fontlessOwner)

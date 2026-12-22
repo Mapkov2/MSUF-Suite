@@ -175,7 +175,11 @@ local function Released(_, widget)
         NS.ContentMotion.Unwatch(state.contentOwner, Safety.Field(widget, "content"))
         state.contentOwner = nil
     end
-    if state and state.root then Release(state) end
+    if state and state.root then
+        Release(state)
+        -- An opened options group is an ordinary child again once it is back in the pool.
+        state.root = roots[Safety.Field(widget, "type")] == true
+    end
 end
 
 local function Opened(dialog, name, container)
