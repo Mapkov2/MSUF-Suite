@@ -323,6 +323,21 @@ end
 
 -- An old section id on another tab opens that tab, its part and group (preview clicks and favourites).
 Page.Choose(ui, "objectives")
+do
+    local tracker = ui.hudPreviews.objectives.preview
+    local saved = { showQuestLogCount = P.Get("objectives", "showQuestLogCount"), showHeader = P.Get("objectives", "showHeader") }
+    P.HUDPreview.SetMode(tracker, "quests")
+    assert(P.SetMany("objectives", { showHeader = true, showQuestLogCount = false }))
+    tracker:Paint()
+    local tracked = tracker.labels[2]:GetText()
+    assert(tonumber(tracked) and P.Set("objectives", "showQuestLogCount", true))
+    tracker:Paint()
+    assert(tracker.labels[2]:GetText():match("^%d+/%d+$"), "quest log usage preview still shows the tracked count")
+    assert(P.Set("objectives", "showQuestLogCount", false))
+    tracker:Paint()
+    assert(tracker.labels[2]:GetText() == tracked)
+    assert(P.SetMany("objectives", saved))
+end
 local announcements = P.EditorRegistry.Modules().announcements
 assert(announcements.nav.RevealSection("suite_hud_announcements_frame"), "the old banner frame section did not land")
 local part = announcements.inspector.Part(ui.shells.announcements)

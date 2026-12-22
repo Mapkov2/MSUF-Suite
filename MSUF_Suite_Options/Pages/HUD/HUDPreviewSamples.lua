@@ -197,7 +197,7 @@ local function Tracker(ui, mode)
     if view and not c[VIEW_SWITCH[mode]] then view = nil end
     local questing = mode == "quests" or mode == "complete" and c.groupReadyQuests
     local count = questing and 1 + (c.groupReadyQuests and 1 or 0) + (c.showWorldQuests and 1 or 0) or 1
-    local y = Header(ui, view and view.title or "OBJECTIVES", view and view.count or tostring(count))
+    local y = Header(ui, view and view.title or "OBJECTIVES", view and view.count or c.showQuestLogCount and "12/25" or tostring(count))
     local id = TRACKER_GROUPS[mode] and mode or "quests"
     if questing then id = "quests" end
     local group = TRACKER_GROUPS[id]
