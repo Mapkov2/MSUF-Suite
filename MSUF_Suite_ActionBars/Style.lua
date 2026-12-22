@@ -176,18 +176,6 @@ local function Hide(region)
     if region then region:SetAlpha(0) end
 end
 
--- Blizzard's proc alerts on a reused button. ActionButtonSpellAlertManager
--- puts the alert of the assisted-combat rotation action on the button's
--- AssistedCombatRotationFrame instead of the button itself.
-function AB.SetNativeAlertAlpha(button, alpha)
-    if not CanAccessFrame(button) then return end
-    local alert = button.SpellActivationAlert
-    if CanAccessFrame(alert) then alert:SetAlpha(alpha) end
-    local rotation = button.AssistedCombatRotationFrame
-    alert = CanAccessFrame(rotation) and rotation.SpellActivationAlert
-    if CanAccessFrame(alert) then alert:SetAlpha(alpha) end
-end
-
 -- Blizzard's proc alert on a suite button, played exactly as
 -- ActionButtonSpellAlertManager plays a default alert on a button without
 -- a bar or action field (template, 1.4x size, start animation, then loop).
@@ -200,7 +188,9 @@ local ALERT_TEMPLATE = "ActionButtonSpellAlertTemplate"
 local interface = GetBuildInfo and select(4, GetBuildInfo())
 local restrictedAlert = type(interface) == "number" and interface >= 120200
 local ShouldAurasBeSecret = restrictedAlert and C_Secrets.ShouldAurasBeSecret
-local pendingAlertHides = {}
+-- Work the client denied while auras are secret: suite alerts to hide and
+-- reused buttons whose alert opacity is still to write.
+local pendingAlertHides, pendingNativeAlerts = {}, {}
 local alertWatcher
 
 local function StopAlert(alert)
@@ -211,9 +201,45 @@ local function StopAlert(alert)
     return true
 end
 
-local function ResumeAlertHides(watcher)
+local function ResumeAlerts(watcher)
     for alert in pairs(pendingAlertHides) do StopAlert(alert) end
-    if not next(pendingAlertHides) then watcher:UnregisterAllEvents() end
+    for button in pairs(pendingNativeAlerts) do
+        AB.SetNativeAlertAlpha(button, M.active and M.config.procGlow ~= PROC_BLIZZARD and 0 or 1)
+    end
+    if not next(pendingAlertHides) and not next(pendingNativeAlerts) then watcher:UnregisterAllEvents() end
+end
+
+local function WatchAlerts()
+    if not alertWatcher then
+        alertWatcher = CreateFrame("Frame")
+        alertWatcher:SetScript("OnEvent", ResumeAlerts)
+    end
+    alertWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    if NS.Client.SupportsEvent("ADDON_RESTRICTION_STATE_CHANGED") then
+        alertWatcher:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    end
+end
+
+-- Writes the opacity, or answers the alert the client denies for now.
+local function FadeAlert(alert, alpha)
+    if not CanAccessFrame(alert) then return S.Public(alert) and alert end
+    alert:SetAlpha(alpha)
+end
+
+-- Blizzard's proc alerts on a reused button. ActionButtonSpellAlertManager
+-- puts the alert of the assisted-combat rotation action on the button's
+-- AssistedCombatRotationFrame instead of the button itself.
+function AB.SetNativeAlertAlpha(button, alpha)
+    if not CanAccessFrame(button) then return end
+    local rotation = button.AssistedCombatRotationFrame
+    local denied = FadeAlert(button.SpellActivationAlert, alpha)
+    denied = FadeAlert(CanAccessFrame(rotation) and rotation.SpellActivationAlert, alpha) or denied
+    if denied and not pendingNativeAlerts[button] then
+        pendingNativeAlerts[button] = true
+        WatchAlerts()
+    elseif not denied and pendingNativeAlerts[button] then
+        pendingNativeAlerts[button] = nil
+    end
 end
 
 function AB.AlertAvailable(alert)
@@ -241,14 +267,7 @@ function AB.HideAlert(button)
     local alert = button.SpellActivationAlert
     if StopAlert(alert) or not S.Public(alert) or not alert then return end
     pendingAlertHides[alert] = true
-    if not alertWatcher then
-        alertWatcher = CreateFrame("Frame")
-        alertWatcher:SetScript("OnEvent", ResumeAlertHides)
-    end
-    alertWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
-    if NS.Client.SupportsEvent("ADDON_RESTRICTION_STATE_CHANGED") then
-        alertWatcher:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
-    end
+    WatchAlerts()
 end
 
 -- Icon crop, hidden template art and the empty-slot fill behind the icon

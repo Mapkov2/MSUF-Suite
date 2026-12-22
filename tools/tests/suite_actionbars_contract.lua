@@ -2569,6 +2569,57 @@ if nativeReuse then
     c.procGlow=1;M:Refresh()
     assert(rotation.AssistedCombatRotationFrame.SpellActivationAlert.alpha==1,
         "the Blizzard glow mode did not restore the rotation frame's spell alert")
+    -- 12.2's alert template denies addon code while auras are secret. The
+    -- opacity follows once access returns: without another proc, in the mode
+    -- of that moment, and Blizzard's own again when the module stopped.
+    do
+        local denied
+        local function Watchers()
+            local list={}
+            for _,frame in ipairs(allFrames) do
+                if frame.events.ADDON_RESTRICTION_STATE_CHANGED then list[#list+1]=frame end
+            end
+            return list
+        end
+        local idle=#Watchers()
+        local function Proc(button,host)
+            denied=true
+            local alert=NewFrame("Frame",nil,host)
+            function alert:CanBeAccessedInContext() return not denied end
+            function alert:SetAlpha(alpha)
+                assert(not denied,"wrote a restricted Blizzard proc alert")
+                Frame.SetAlpha(self,alpha)
+            end
+            host.SpellActivationAlert=alert
+            ActionButtonSpellAlertManager:ShowAlert(button)
+            assert(alert.shown and alert.alpha==1)
+            return alert
+        end
+        local function Release()
+            denied=false
+            for _,frame in ipairs(Watchers()) do Fire(frame,"OnEvent","ADDON_RESTRICTION_STATE_CHANGED") end
+            assert(#Watchers()==idle,"the alert watcher kept its events without waiting work")
+        end
+        for mode=2,3 do
+            c.procGlow=mode;M:Refresh()
+            local alert,rotationAlert=Proc(late,late),Proc(rotation,rotation.AssistedCombatRotationFrame)
+            Release()
+            assert(alert.alpha==0,"a proc alert created while auras were secret stayed visible with glow mode "..mode)
+            assert(rotationAlert.alpha==0,"the rotation frame's restricted proc alert stayed visible with glow mode "..mode)
+        end
+        local alert=Proc(late,late)
+        c.procGlow=1;M:Refresh();Release()
+        assert(alert.alpha==1,"a waiting opacity overrode the later switch to the Blizzard glow")
+        denied=true
+        c.procGlow=2;M:Refresh();Release()
+        assert(alert.alpha==0,"a glow mode chosen while auras were secret did not reach the alert")
+        denied=true
+        c.procGlow=1;M:Refresh();M.active=false;Release();M.active=true
+        assert(alert.alpha==1,"a stopped module left Blizzard's proc alert invisible")
+        Proc(late,late)
+        assert(#Watchers()==idle,"the Blizzard glow queued work for Blizzard's proc alert")
+        denied=false
+    end
     assistedAction[rotation]=nil
     -- Post-hooks inside Blizzard's call chains run isolated: an error is
     -- reported and never reaches the alert manager's caller.
