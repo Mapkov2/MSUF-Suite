@@ -86,7 +86,7 @@ local function TopSpec(ui)
         { id = "resetMap", label = "Reset Minimap", role = "destructive", click = function()
             if P.Combat() then return end
             P.Confirm("minimap-reset", Tr("Reset the minimap settings to their defaults?"), function()
-                local keys = {}
+                local keys = { "drawerKeep", "drawerHide" } -- The picker edits these hidden text fields.
                 for key, rule in pairs(P.catalog[ID].rules) do
                     if key ~= "enabled" and not rule.hidden then keys[#keys + 1] = key end
                 end

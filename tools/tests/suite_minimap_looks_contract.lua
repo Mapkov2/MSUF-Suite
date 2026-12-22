@@ -190,6 +190,19 @@ end
 Check(listed and listed.switch and listed.switch.on == not was, "the flat list missed a chip switched on Looks")
 Click(chip)
 Check(chip.item.get() == was, "the chip did not switch back")
+do
+    local confirm, enabled = P.Confirm, P.Get(ID, "enabled")
+    P.Confirm = function(_, _, accept) accept() end
+    P.SetMany(ID, { drawerKeep = "LibDBIcon10_Alpha", drawerHide = "LibDBIcon10_Beta", drawerColumns = 7 })
+    local before = #M.historyUndo
+    Click(ui.topActions.resetMap)
+    P.Confirm = confirm
+    Check(P.Get(ID, "drawerKeep") == "" and P.Get(ID, "drawerHide") == "" and P.Get(ID, "drawerColumns") == 4,
+        "Reset Minimap left kept or hidden addon buttons")
+    Check(P.Get(ID, "enabled") == enabled and #M.historyUndo == before + 1 and M.Undo()
+        and P.Get(ID, "drawerKeep") == "LibDBIcon10_Alpha" and P.Get(ID, "drawerHide") == "LibDBIcon10_Beta"
+        and P.Get(ID, "drawerColumns") == 7, "minimap reset was not one reversible step")
+end
 -- Compass and arrows: Quality of Life's Travel features (map overlay and compass, and navigation next to it),
 -- opened through Menu.Open (it builds the page when it is not cached); the Minimap tab stays.
 Click(Tab("compass"))
