@@ -62,6 +62,7 @@ local function Label()
     function label:SetTextColor(...) self.color = { ... } end
     return label
 end
+local locked, deferred = false, {}
 local NS = {
     DB = { enabled = true },
     QuestText = { colors = {} },
@@ -69,7 +70,9 @@ local NS = {
         ApplySearchBox = function(input, owner, spec) specs[input] = spec return true end,
         ApplyButton = function(button, owner, spec) specs[button] = spec return true end,
     },
-    IsCombatLocked = function() return false end,
+    IsCombatLocked = function() return locked end,
+    -- Holds the jobs of a fight until the contract drains them.
+    CombatGate = { RunOrDefer = function(key, callback) deferred[key] = callback return false, "combat" end },
     Cosmetics = {
         Fade = function(region) if region then faded[region] = true; region:SetAlpha(0) end end,
         FadeNineSlice = function(region) if region then faded[region] = true end end,
@@ -301,6 +304,14 @@ assert(active[one] == true and active[two] == false and scrollBox.callback,
 frame:SelectMacro(2)
 assert(active[one] == false and active[two] == true,
     "Macro selection did not follow Blizzard's click result")
+locked = true
+frame:SelectMacro(1)
+assert(active[one] == false and active[two] == true, "a Macro slot was painted in combat")
+locked = false
+assert(deferred["macro-window:selection"], "a macro picked in combat queued no selection pass")
+deferred["macro-window:selection"]()
+assert(active[one] == true and active[two] == false, "the macro picked in combat was not marked after it")
+frame:SelectMacro(2)
 local three = Button(false)
 rows[#rows + 1] = three
 scrollBox.callback(scrollBox.owner, three)

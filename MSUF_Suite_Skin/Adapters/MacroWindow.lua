@@ -249,7 +249,9 @@ local function SyncSelection(state, button)
 end
 
 local function RefreshVisibleSelection(state)
-    if not state.active or NS.IsCombatLocked() then return end
+    if not state.active then return end
+    -- The native marker is hidden, so a macro picked in combat is marked after it.
+    if NS.IsCombatLocked() then return NS.CombatGate.RunOrDefer("macro-window:selection", state.refreshSelection) end
     Kit.ForEachRow(state.scrollBox, state.syncSelection)
 end
 
