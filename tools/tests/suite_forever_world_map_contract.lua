@@ -394,7 +394,7 @@ Check(#deferred == 1 and #WorldMapFrame.activePins == 0, "marker paint waits unt
 Flush()
 Check(#WorldMapFrame.activePins > 0, "activation refreshes an already open map")
 Check(module.label:IsShown() and module.label.text == "Levels 1-10", "missing native ranges use known zone data")
-Check(events.TAXI_NODE_STATUS_CHANGED and events.PLAYER_LEVEL_CHANGED,
+Check(events.TAXI_NODE_STATUS_CHANGED and events.PLAYER_LEVEL_CHANGED and not events.PLAYER_LEVEL_UP,
     "visible map owns its event registrations")
 do
     -- PLAYER_LEVEL_UP comes before the new level is applied (Blizzard's MicroMenuContainer.lua), PLAYER_LEVEL_CHANGED after it.
@@ -406,6 +406,26 @@ do
     end
     Check(color == 8, "a level-up left the open map's zone levels in the old difficulty color: " .. tostring(color))
     module.label.SetTextColor, playerLevel = setColor, 7
+end
+
+do
+    -- PLAYER_LEVEL_CHANGED fires after UnitLevel reflects the new level so a hovered zone recolors without pointer motion.
+    local savedLevel, savedColor = UnitLevel, GetQuestDifficultyColor
+    local currentLevel = 7
+    UnitLevel = function() calls = calls + 1; return currentLevel end
+    GetQuestDifficultyColor = function()
+        return currentLevel < 8 and { r = 1, g = .1, b = .1 } or { r = 1, g = .5, b = .25 }
+    end
+    local prevText = nativeName:GetText()
+    nativeName:SetText("Elwynn")
+    events.PLAYER_LEVEL_CHANGED(module, "PLAYER_LEVEL_CHANGED", 7, 7)
+    Check(module.label.color[2] == .1, "initial hovered zone color did not reflect level 7")
+    currentLevel = 8
+    events.PLAYER_LEVEL_CHANGED(module, "PLAYER_LEVEL_CHANGED", 7, 8)
+    Check(module.label.color[2] == .5, "hovered zone label kept its previous level difficulty color")
+    UnitLevel, GetQuestDifficultyColor = savedLevel, savedColor
+    nativeName:SetText(prevText)
+    events.PLAYER_LEVEL_CHANGED(module, "PLAYER_LEVEL_CHANGED", 8, 7)
 end
 local count = #WorldMapFrame.activePins
 local beforeFrames = frameCreates
