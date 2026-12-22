@@ -78,7 +78,8 @@ local function PaintSlot(bar, button, key, label, value, severity, alternate, re
         button.text = bar.display(label, value, severity, bar.style, key, alternate)
         return false
     end
-    local text, display = bar.display(label, value, severity, button.slotStyle or bar.style, key, alternate)
+    local text, display = bar.display(label, value, severity, button.slotStyle or bar.style,
+        button.extra and button.extra.kind or key, alternate)
     local changed = button.display ~= display
     local previousWidth = button.layoutTextWidth
     if changed then

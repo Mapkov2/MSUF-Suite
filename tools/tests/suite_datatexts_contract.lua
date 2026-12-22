@@ -1118,6 +1118,56 @@ do
     assert(controller.MinimapDock.Anchor(true) == world.MM.host, "disabled bars remained the tracker anchor")
 end
 
+-- Retail extra places (Mythic+ rating, Keystone, Great Vault) use their bare kind for dynamic rating/difficulty
+-- colors while keeping separate bindings and styles across multiple copies.
+if flavor == "Mainline" then
+    local world = H.New(root, flavor, { beforeModules = function(w)
+        SetupSources(w)
+        w.G.C_ChallengeMode = {
+            GetOverallDungeonScore = function() return 2850 end,
+            GetDungeonScoreRarityColor = function() return nil end,
+            GetKeystoneLevelRarityColor = function() return nil end,
+            GetMapUIInfo = function() return "Ara-Kara" end,
+        }
+        w.G.C_MythicPlus = {
+            GetOwnedKeystoneLevel = function() return 12 end,
+            GetOwnedKeystoneChallengeMapID = function() return 503 end,
+        }
+        w.G.C_WeeklyRewards = {
+            HasAvailableRewards = function() return false end,
+            GetActivities = function() return { { progress = 1, threshold = 1, type = 1, index = 1 } } end,
+        }
+        local hasAddOn = w.Suite.Client.HasAddOn
+        w.Suite.Client.HasAddOn = function(name) return name == "Blizzard_WeeklyRewards" or hasAddOn(name) end
+    end })
+    world.LoadAddon("MSUF_Suite_DataTexts")
+    local controller, NS = world.S, world.Suite
+    local idx, mode = NS.DataTextSourceIndex, NS.DataTextPlaceColorMode
+    H.Enable(world, { infoFPS = false, infoClock = false, infoLocation = false })
+    assert(controller.SetMany("dataTexts", {
+        enabled = true, showLabels = false, valueColor = "f5f5f5",
+        bar1Slot1 = idx.mythicRating, bar1Slot1TextColorMode = mode.DYNAMIC,
+        bar1Slot2 = idx.keystone, bar1Slot2TextColorMode = mode.DYNAMIC,
+        bar1Slot3 = idx.vault, bar1Slot3TextColorMode = mode.DYNAMIC,
+        bar1Slot4 = idx.mythicRating, bar1Slot4TextColorMode = mode.BAR_DEFAULT,
+        bar1Slot5 = idx.none, bar1Slot6 = idx.none,
+    }))
+    local bar = controller.instances.dataTexts.bars[1]
+    local slots = bar.slots
+    local _, expectRating = bar.display(nil, "2850", nil, slots[1].slotStyle, "mythicRating")
+    local _, expectKey = bar.display(nil, "+12 Ara-Kara", nil, slots[2].slotStyle, "keystone")
+    local _, expectVault = bar.display(nil, slots[3].text, nil, slots[3].slotStyle, "vault")
+    assert(slots[1].display == expectRating and slots[1].display:find("|cffa335ee", 1, true),
+        "Mythic+ rating dynamic color ignored: " .. tostring(slots[1].display))
+    assert(slots[2].display == expectKey and slots[2].display:find("|cffff8000", 1, true),
+        "Keystone dynamic color ignored: " .. tostring(slots[2].display))
+    assert(slots[3].display == expectVault and slots[3].display:find("|cff1eff00", 1, true),
+        "Great Vault dynamic color ignored: " .. tostring(slots[3].display))
+    assert(slots[4].display:find("|cfff5f5f5", 1, true),
+        "second Mythic+ rating copy did not keep its own bar-default color: " .. tostring(slots[4].display))
+    assert(controller.Set("dataTexts", "enabled", false))
+end
+
 -- Retail and WoW Forever always have the APIs DataTexts calls. The one
 -- client-specific hook target (Forever's MainActionBar_InitializeMKB) is a
 -- plain existence check, not a type guard.
