@@ -629,6 +629,7 @@ local function PrepareActive()
     local profile, reason = IO.PrepareTable(source, false)
     if not profile then return nil, reason end
     profile.suite.resetPreset = Suite.CopyValue(source.suite.resetPreset)
+    profile.suite.keptLooks = Suite.SuiteLooks.KeptStyles(profile.suite, source.suite.keptLooks)
     profile.nameplateCVars = IO.NameplateSnapshot(source.nameplateCVars)
     profile.nameplateShared = IO.CaptureNameplateShared()
     local state = source.suite.moduleState

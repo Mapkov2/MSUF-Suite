@@ -149,9 +149,15 @@ end
 Suite.DB.suite.modules.qol.repair = true
 Suite.DB.suite.modules.combatLog.enabled = true
 Suite.DB.suite.modules.minimap.enabled = true
+Suite.DB.suite.modules.chat.look = 1
+Suite.DB.suite.keptLooks = Suite.SuiteLooks.KeptStyles(Suite.DB.suite, { chat = true })
+local sourceKept = Suite.DB.suite.keptLooks
 assert(P.SaveAs(" Raid "))
 assert(P.Active() == "Raid" and Suite.DB.suite.modules.qol.repair)
 assert(Suite.DB ~= DB.GetProfile("Default"))
+assert(Suite.DB.suite.keptLooks and Suite.DB.suite.keptLooks.chat
+    and Suite.DB.suite.keptLooks ~= sourceKept and Suite.DB.suite.keptLooks.chat ~= sourceKept.chat,
+    "SaveAs must copy saved module style exceptions independently")
 Suite.DB.suite.modules.objectives.enabled = true
 Suite.DB.suite.modules.objectives.titleSize = 21
 Suite.DB.suite.modules.objectives.objectiveSize = 14
