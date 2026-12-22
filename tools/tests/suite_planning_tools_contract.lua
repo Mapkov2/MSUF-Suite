@@ -553,7 +553,13 @@ local function LootChecks()
     equal(st.editor.onSave(nil, dropped), true, "the item editor saves an explicit confirmation")
     equal(Plan.Loot.Rows()[1].loot.source, "My source", "manual source saved from editor")
     NS.Client.isForever = false
-    _G.EncounterJournal = { instanceID = 15, LootContainer = { IsVisible = function() return st.journal end } }
+    equal(Plan.Loot.JournalRows(), nil, "a guide that was never opened is not read")
+    -- Blizzard_EncounterJournal.xml keeps the Loot page two frames below the window.
+    local lootPage = { IsVisible = function() return st.journal end }
+    _G.EncounterJournal = { instanceID = 15, encounter = { info = { LootContainer = lootPage } } }
+    for _, name in ipairs({ "EJ_SelectInstance", "EJ_SelectEncounter", "EJ_SetDifficulty", "EJ_SetLootFilter" }) do
+        _G[name] = function() error("the import changes the page the player has open") end
+    end
     _G.EJ_GetInstanceInfo = function(id) return id == 15 and "Raid" end
     _G.EJ_GetDifficulty = function() return 16 end
     _G.EJ_GetNumLoot = function() return 2 end
@@ -563,6 +569,7 @@ local function LootChecks()
     equal(Plan.Loot.JournalRows(), nil, "hidden loot page is not read")
     st.journal = true
     local rows = Plan.Loot.JournalRows()
+    equal(rows ~= nil, true, "the visible loot page is read")
     equal(#rows, 1, "current journal loot is deduplicated")
     equal(rows[1].loot.source, "Raid — Boss — Difficulty 16", "native source includes boss and difficulty")
     equal(Plan.Loot.Save(rows[1].loot), true, "explicit save of selected journal loot")

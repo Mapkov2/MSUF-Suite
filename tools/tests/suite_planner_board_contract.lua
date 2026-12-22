@@ -820,6 +820,74 @@ Equal(captures, 0, "combat editor never captures data")
 st.Event("PLAYER_REGEN_ENABLED")
 st.Flush()
 Plan.Weekly.Capture = capture
+-- "Import guide loot" lists the open Adventure Guide page in a second window. The client
+-- draws by strata, then by frame level, and every child starts one level above its parent:
+-- on the planner's own strata that list would lie under the planner's nested content.
+do
+    local ORDER = { MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7 }
+    local function Strata(node) return node.strata or node.parent and Strata(node.parent) or "MEDIUM" end
+    local function Level(node) return node == UIParent and 0 or node.level or Level(node.parent) + 1 end
+    local function Layer(node) return ORDER[Strata(node)] * 65536 + Level(node) end
+    local function Top(root)
+        local top = 0
+        for _, node in ipairs(E.frames) do
+            if node.kind ~= "FontString" and node.kind ~= "Texture" and Descendant(node, root) and Visible(node) then
+                top = math.max(top, Layer(node))
+            end
+        end
+        return top
+    end
+    Plan.Window.Open("loot")
+    local import
+    for _, button in ipairs(window.actions) do
+        if button:IsShown() and button.text:GetText() == S.Text("Import guide loot") then import = button end
+    end
+    Equal(import ~= nil, not forever, "only Retail offers the guide import")
+    if import then
+        local page = { IsVisible = function(self) return self.open == true end }
+        local link, loot = "|cffa335ee|Hitem:4321::::::::80:::::|h[Guide Sword]|h|r", 1
+        _G.EncounterJournal = { instanceID = 15, encounter = { info = { LootContainer = page } } }
+        _G.EJ_GetInstanceInfo = function() return "Raid" end
+        _G.EJ_GetDifficulty = function() return 16 end
+        _G.EJ_GetNumLoot = function() return loot end
+        _G.EJ_GetNumEncountersForLootByIndex = function() return 1 end
+        _G.EJ_GetEncounterInfo = function() return "Boss" end
+        _G.C_EncounterJournal = { GetLootInfoByIndex = function() return { link = link, encounterID = 20 } end }
+        import:Click()
+        Equal(window.status:GetText(), S.Text("Open an instance's Loot tab in the Adventure Guide first."),
+            "a hidden loot page is asked for")
+        Check(not S.ToolListWindow.IsOpen(owner), "a hidden loot page opens no list")
+        page.open, loot = true, 0
+        import:Click()
+        Equal(window.status:GetText(), S.Text("No loot is available from the current Adventure Guide page."),
+            "an empty loot page is named")
+        loot = 1
+        import:Click()
+        Check(S.ToolListWindow.IsOpen(owner), "the visible loot page opens its list")
+        local list
+        for _, node in ipairs(E.frames) do
+            if node.owner == owner and node.buttons and node ~= window then list = node end
+        end
+        Check(Layer(list) > Top(window), "the loot list opens above everything the planner shows")
+        import:Click()
+        Check(Layer(list) > Top(window), "a second import keeps the list above the planner")
+        list.buttons[1]:Click("LeftButton")
+        list.actions[1]:Click()
+        Check(Plan.Bucket("loot")["4321"] ~= nil, "a listed item is saved as a loot goal")
+        Equal(list.status:GetText(), S.Text("Saved to loot goals."), "the list confirms the saved goal")
+        Equal(window.filtered[1] and window.filtered[1].label, "Guide Sword", "the planner behind the list shows the goal")
+        OpenEditor()
+        Check(Layer(editor) > Top(list), "a text prompt stays above the loot list")
+        editor.cancel:Click()
+        -- The window is shared: other tools open copy dialogs from their own lists.
+        local tool, copy = { active = true }, S.QoLCopyDialog("Copy message", "", 620)
+        S.ToolListWindow.Open(tool, { title = "Keyword matches", rows = function() return {} end })
+        Check(Layer(copy) >= Layer(list), "another tool's list does not cover its copy dialog")
+        S.ToolListWindow.Close(tool)
+        Plan.Delete("loot", "4321")
+        _G.EncounterJournal = nil
+    end
+end
 -- Ticking a checklist task that hides the selected note from search must not
 -- leave Edit or Delete enabled for that hidden note.
 do
