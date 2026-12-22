@@ -171,7 +171,10 @@ local function Layout(self)
             self.compass = compass
         end
         compass.frame:SetPoint("TOP", UIParent, "TOP", config.compassX, config.compassY)
+        local revision, markers = compass.fontRevision, self.markerState
         Compass.Layout(compass, config.compassWidth, 1 / pixelScale, S.GlobalFontPath(), config.accentColor, config.compassStyle)
+        -- The marker text caches the path, which stays the same when a refused font file is ready.
+        if markers and compass.fontRevision ~= revision then markers.focusFont = nil end
     end
 end
 

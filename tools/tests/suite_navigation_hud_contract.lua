@@ -185,7 +185,7 @@ local hud, movers, msg, ctx
 local S = {
     CreateFrame = function(_, _, parent) return NewFrame(parent) end,
     CreateTexture = NewFrame,
-    SetFont = function(label, font) label.font = font end,
+    SetFont = function(label, font) label.font = font end, FontRevision = 0,
     GlobalFontPath = function() return "font" end,
     Text = function(text) return text == "N E S W" and "N O S W" or text end,
     Public = Public, Finite = Finite, RGB = function() return .4, .8, .9 end,
@@ -671,6 +671,26 @@ assert(eastPin.point == anchor and calls.positions == positionCalls and calls.he
     "turning alone must reuse position and heading samples and keep the marker anchored")
 local northA, northB = NS.Compass.MarkerOffsets(hud.compass, 0)
 assert(northA < northB and math.abs(northB - northA - hud.compass.periodPixels * hud.compass.unitsPerPixel) < .000001)
+do
+    -- A refused font file leaves the native font on the text. The next font revision brings the same path.
+    local texts, setFont, writes = { [markers.focus] = "the marker text" }, S.SetFont, 0
+    for _, label in pairs(hud.compass.cardinals) do texts[label] = "a compass letter" end
+    for text in pairs(texts) do text.font = "native" end
+    S.SetFont = function(text, ...)
+        if texts[text] then writes = writes + 1 end
+        return setFont(text, ...)
+    end
+    S.FontRevision = S.FontRevision + 1
+    hud:Refresh()
+    MarkerTick()
+    for text, name in pairs(texts) do assert(text.font == "font", name .. " kept the fallback font") end
+    local settled = writes
+    hud:Refresh()
+    Tick()
+    MarkerTick()
+    assert(markers.focus.shown and writes == settled, "an unchanged layout, heading or marker tick wrote the fonts again")
+    S.SetFont = setFont
+end
 saved[1] = { map = 1, x = .49, y = .49, name = "Saved place" }
 EventRegistry:TriggerEvent("MSUF_Suite.SavedWaypointsChanged")
 MarkerTick()

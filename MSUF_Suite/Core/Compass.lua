@@ -143,8 +143,8 @@ function Compass.Layout(view, width, unitsPerPixel, font, color, style)
             mark.tick:SetPoint("BOTTOM", view.rail, "BOTTOMLEFT", (mark.degree - TICK_MIN) * view.step, view.baseline)
         end
     end
-    if view.font ~= font or not view.fontSet then
-        view.font, view.fontSet = font, true
+    if view.font ~= font or view.fontRevision ~= S.FontRevision then
+        view.font, view.fontRevision = font, S.FontRevision
         for _, label in pairs(view.cardinals) do S.SetFont(label, font, view.compact and 10 or 12, "OUTLINE") end
     end
     if view.color ~= color or not view.colorSet then
