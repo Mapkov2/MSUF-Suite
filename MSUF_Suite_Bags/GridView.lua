@@ -27,6 +27,23 @@ function GridView.Font(parent, size)
     return text
 end
 
+-- A font file that loaded late keeps its path: each text drops the path it
+-- drew with, so the views write the font again at their next pass.
+function GridView.ForgetFonts()
+    local finance = P.BagFinance
+    for text in pairs(GridView.texts) do
+        text.suiteFontPath = nil
+        if text.plate then text.plate.font = nil end
+    end
+    for _, saved in pairs(P.InventoryView.nativeCountFonts) do saved.path = nil end
+    for _, record in pairs(P.InventoryDetails.overlays) do
+        record.name.font, record.upgrade.font, record.keyLevel.font, record.keyMap.font = nil, nil, nil, nil
+    end
+    for _, button in ipairs(P.BankInventory.buttons) do button.font = nil end
+    for _, label in ipairs(finance.labels) do label.font = nil end
+    finance.font = nil
+end
+
 -- Runs on every module refresh, which a global MSUF font change triggers.
 function GridView.RefreshFonts()
     P.BagAppearance.Refresh()

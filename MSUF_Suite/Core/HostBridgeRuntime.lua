@@ -6,11 +6,6 @@ local HostBridge = Suite.HostBridge
 -- every host version keeps its behavior; nil means this host does not publish
 -- it. suite_host_globals_contract.py keeps new direct reads out of the addons.
 
--- Changes whenever MSUF applies its fonts again.
-function HostBridge.FontApplyEpoch()
-    return _G.MSUF_FontApplyEpoch
-end
-
 -- MSUF's profile string codec: decode, encode. Older hosts may lack either.
 function HostBridge.CompactCodec()
     return _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable

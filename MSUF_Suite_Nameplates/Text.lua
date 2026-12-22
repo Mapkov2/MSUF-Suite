@@ -19,6 +19,8 @@ function Text.Bind(module) Text.module = module end
 --   Suite, 2 = native held and written: the release owes it back. A slot of
 --   an earlier lease is never read, its state went false on that release.
 --   fontSet, fontScale: the font this lease wrote and the scale it ran.
+--   fontRevision: S.FontRevision at that write; a file that loaded since is
+--   written again under the same path.
 --   A value the Suite never wrote is still Blizzard's and is not written back
 --   (2026-11-16 trace: 150 restore font/shadow pairs and 125 tints per 25 plates).
 local Accessible = private.CanAccess
@@ -157,7 +159,7 @@ function Text.Apply(region, style, size, tint)
         if type(path) ~= "string" or path == "" or type(nativeSize) ~= "number" or nativeSize - nativeSize ~= 0 then return end
         if not original then
             original = { false, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                restored = true, fontSet = false, fontScale = false, shadowState = false, offsetState = false,
+                restored = true, fontSet = false, fontScale = false, fontRevision = false, shadowState = false, offsetState = false,
                 colorState = false, appliedColor = false, appliedPath = false, appliedSize = false,
                 appliedFlags = false, appliedShadow = false, reqFace = false, reqHeight = false, reqFlags = false }
             originals[region] = original
@@ -179,9 +181,10 @@ function Text.Apply(region, style, size, tint)
     if tint then ApplyTint(region, original, style.color, Finite) end
     local face, height, styleFlags = style.font or original[1], size > 0 and size or original[2], style.flags or original[3]
     local shadowKey = style.shadowKey or style.shadow
-    if (fontChanged or original.reqFace ~= face or original.reqHeight ~= height or original.reqFlags ~= styleFlags)
+    if original.fontSet and original.fontRevision ~= S.FontRevision
+        or (fontChanged or original.reqFace ~= face or original.reqHeight ~= height or original.reqFlags ~= styleFlags)
         and (path ~= face or nativeSize ~= height or flags ~= styleFlags) then
-        original.fontSet = true
+        original.fontSet, original.fontRevision = true, S.FontRevision
         local scale = style.fontScale
         if scale then
             scale(region, styleFlags)

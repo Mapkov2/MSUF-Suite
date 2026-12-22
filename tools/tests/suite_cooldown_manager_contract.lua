@@ -1943,6 +1943,14 @@ do
     C.Settings.ReadGlobals(config,false)
     assert(C.state.readableValues==nil,"Settings.ReadGlobals adopted skin readableValues")
     MapkoSkin=savedSkin
+    -- A font file that loaded after its first use keeps its path: S.FontRevision moves (Core/FontBridge.lua).
+    local gen=C.views.ess.styleGen
+    module:Refresh()
+    assert(C.views.ess.styleGen==gen,"an unchanged refresh restyled the bars")
+    S.FontRevision=S.FontRevision+1
+    module:Refresh()
+    assert(C.views.ess.styleGen>gen,"the texts were not drawn again once their font had loaded")
+    Run()
 end
 local ess=C.views.ess
 local styleGen,layoutGen,behaviorGen=ess.styleGen,ess.layoutGen,ess.behaviorGen

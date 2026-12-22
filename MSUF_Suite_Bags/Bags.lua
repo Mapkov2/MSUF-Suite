@@ -286,9 +286,9 @@ local function PaintBindBadge(self, button, pending, info)
         end
         record.bindBadge = OverlayText(button, "BOTTOMLEFT", 2, 2, "LEFT")
     end
-    if not record.bindStyled or record.bindFontEpoch ~= self.fontEpoch then
+    if not record.bindStyled then
         S.SetFont(record.bindBadge, nil, 10, "OUTLINE")
-        record.bindStyled, record.bindFontEpoch = true, self.fontEpoch
+        record.bindStyled = true
     end
     -- A refresh repaints only a badge whose text changed.
     if record.bindText ~= text then
@@ -696,12 +696,13 @@ function M:Refresh()
     windowChanged = windowChanged or self.defaultBorder ~= border or self.windowShape ~= shape
     slotChanged = slotChanged or self.slotShape ~= Private.BagAppearance.shapes.slot
     self.defaultBorder, self.windowShape, self.slotShape = border, shape, Private.BagAppearance.shapes.slot
-    local fontPath, fontEpoch = S.ResolveFont(c.font) or S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
+    local fontPath, fontRevision = S.ResolveFont(c.font) or S.GlobalFontPath(), S.FontRevision
     local readable = S.ReadableValues and S.ReadableValues() or false
-    if self.fontPath ~= fontPath or self.fontEpoch ~= fontEpoch or self.readableValues ~= readable then
+    if self.fontPath ~= fontPath or self.fontRevision ~= fontRevision or self.readableValues ~= readable then
         self.readableValues = readable
-        self.fontPath, self.fontEpoch = fontPath, fontEpoch
+        self.fontPath, self.fontRevision = fontPath, fontRevision
         labelChanged = true
+        Private.GridView.ForgetFonts()
         for _, record in pairs(self.overlays) do record.bindStyled = nil end
     end
     local deferredWindow = self.needsStandaloneWindow or self.needsRoundedWindow

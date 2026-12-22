@@ -3981,6 +3981,13 @@ do
         "independent keybind anchor failed")
     assert(S.SetMany("actionbars", { bar2CooldownAutoSize=false }))
     assert(text.font[2]==30,"explicit font size was not restored when auto fit was off")
+    -- A font file that loaded after its first use keeps its path: S.FontRevision moves (Core/FontBridge.lua).
+    local drawn=text.font
+    M:Refresh()
+    assert(text.font==drawn,"an unchanged refresh wrote a font")
+    S.FontRevision=S.FontRevision+1
+    M:Refresh();RunTimers()
+    assert(text.font~=drawn and text.font[1]==drawn[1],"the bar texts were not drawn again once their font had loaded")
     assert(S.SetMany("actionbars", { bar2Size=40, bar2CooldownAutoSize=true, bar2CooldownPoint=1,
         bar2CooldownX=0, bar2CooldownY=0, bar2KeybindPoint=1, bar2KeybindX=0 }))
     local old=c.bar2Visibility

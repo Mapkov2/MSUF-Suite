@@ -354,10 +354,11 @@ state.PublicText = function(value) return S.Public(value) and type(value) == "st
 state.Shape = dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape()
 assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", state)
 state.Skin = { LoadedEngine = function() end, GetWindowShape = function() end }
--- The host bridge's getters (font epoch) read MSUF's globals at call time.
+-- The host bridge's getters read MSUF's globals at call time.
 dofile(root .. "/tools/tests/suite_test_support.lua").HostBridgeGetters(root, state)
 assert(loadfile(root .. "/MSUF_Suite/Core/SessionGold.lua"))("MSUF_Suite", state)
 local bagsPrivate = { NS = state, Suite = S, BagWidgets = {Refresh=function() end}, BagResize = {active=false}, BagWindowMotion = {active=false},
+    GridView = { ForgetFonts = function() end }, -- its own fonts: suite_bags_text_contract.lua
     ChildFrame = dofile(root .. "/tools/tests/suite_test_support.lua").BagsChildFrame(root, S) }
 -- The Bags catalog (always loaded): its sections, the gold ledger and the
 -- session gold baseline (MSUF_Suite/Core/Catalog/Bags.lua).

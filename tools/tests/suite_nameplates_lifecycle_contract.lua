@@ -1062,6 +1062,25 @@ do
     Wrote(held, 1, 1, 1, 1, "the release of a refused font")
     assert(IsBlizzard(held), "a refused font was not released to the natives")
 
+    -- A font file the client accepted before it had loaded keeps its path: S.FontRevision moves
+    -- (Core/FontBridge.lua) and each label the Suite wrote gets one more write. A native one gets none.
+    Text.Apply(held, enemy, 12, true)
+    Wrote(held, 1, 1, 1, 1, "a font that has not loaded")
+    NS.FontRevision = NS.FontRevision + 1
+    Text.Apply(held, enemy, 12, true)
+    Wrote(held, 1, 1, 1, 0, "a font that loaded late")
+    Text.Apply(held, enemy, 12, true)
+    Wrote(held, 0, 0, 0, 0, "the refresh after a font loaded late")
+    Text.Restore(held)
+    Wrote(held, 1, 1, 1, 1, "the release of a font that loaded late")
+    assert(IsBlizzard(held), "a font that loaded late was not released to the natives")
+    local native = Label()
+    Equal(native)
+    Text.Apply(native, enemy, 12, true)
+    NS.FontRevision = NS.FontRevision + 1
+    Text.Apply(native, enemy, 12, true)
+    Wrote(native, 0, 0, 0, 0, "a native label after a font loaded late")
+
     -- A forbidden label is never written; one that turns forbidden keeps
     -- what its release still owes. A style switched off releases.
     held.forbidden = true

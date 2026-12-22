@@ -89,7 +89,7 @@ function Text.Source(view, xp)
     view.details:SetShown(not xp)
 end
 
-local function Configure(view, state, path, epoch)
+local function Configure(view, state, path, revision)
     local spec, config = state.spec, view.config
     local prefix = spec.prefix
     local font = S.ResolveFont(config[prefix .. "Font"]) or path
@@ -97,9 +97,9 @@ local function Configure(view, state, path, epoch)
     if size == 0 then size = spec.id == "percent" and config.displayStyle == 2 and 20 or 11 end
     local outline = OUTLINES[config[prefix .. "Outline"] or 1]
     if not outline then outline = spec.toggle and "" or "OUTLINE" end
-    if state.font ~= font or state.size ~= size or state.outline ~= outline or state.epoch ~= epoch then
+    if state.font ~= font or state.size ~= size or state.outline ~= outline or state.fontRevision ~= revision then
         S.SetFont(state.region, font, size, outline)
-        state.font, state.size, state.outline, state.epoch = font, size, outline, epoch
+        state.font, state.size, state.outline, state.fontRevision = font, size, outline, revision
     end
     local format = config[prefix .. "Format"] or 1
     local number = config[prefix .. "Numbers"] == 3 and Text.Exact or Text.Compact
@@ -122,11 +122,11 @@ function Text.Layout(view)
         for _, state in pairs(view.xpTexts) do state.dirty = true end
     end
     view.singleRow = single
-    local path, epoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
-    for _, spec in ipairs(Shared.Texts) do Configure(view, view.xpTexts[spec.id], path, epoch) end
-    if view.detailFont ~= path or view.detailFontEpoch ~= epoch then
+    local path, revision = S.GlobalFontPath(), S.FontRevision
+    for _, spec in ipairs(Shared.Texts) do Configure(view, view.xpTexts[spec.id], path, revision) end
+    if view.detailFont ~= path or view.detailFontRevision ~= revision then
         S.SetFont(view.details, path, 11, "")
-        view.detailFont, view.detailFontEpoch = path, epoch
+        view.detailFont, view.detailFontRevision = path, revision
     end
     view.details:SetWidth(view.config.width)
     view.textLayoutRevision = (view.textLayoutRevision or 0) + 1

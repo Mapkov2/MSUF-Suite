@@ -134,6 +134,45 @@ do
     assert(#timers == 0 and #applied == before, "a font that never loads kept its timer")
     S.SetStyledFont(fs, "Never.ttf", 12, "OUTLINE", 1, false)
     assert(#timers == 0, "a given-up font was watched again")
+
+    -- The redraw reaches a text that remembers what it drew: the XP bar's line leaves the fallback once its own
+    -- font has loaded, writes nothing at an unchanged layout and does not run on for a file that never loads.
+    NS.ExperienceBarLayout = { SINGLE_ROW = 9, Texts = { { id = "xp", prefix = "xpText", region = "xp", point = "LEFT",
+        relative = "LEFT", x = 0, y = 0 } } }
+    NS.AnchorPoints, NS.HostBridge = {}, {}
+    S.Text = function(text) return text end
+    S.ResolveFont = function(key) return key and key .. ".ttf" end
+    local writes = 0
+    S.CreateFontString = function()
+        return setmetatable({ SetFont = function(self, file)
+            writes = writes + 1
+            if cold[file] then return false end
+            self.file = file
+        end }, { __index = function() return function() end end })
+    end
+    local P = { NS = NS, Suite = S }
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Experience/ExperienceBarText.lua"))("MSUF_Suite_QualityOfLife", P)
+    local view = { bar = {}, host = {}, config = { xpTextFont = "Own", width = 300 } }
+    local apply = S.Apply
+    S.Apply = function(id) if id == "helper" then P.ExperienceBarText.Layout(view) end end
+    cold["Own.ttf"] = true
+    P.ExperienceBarText.Create(view)
+    P.ExperienceBarText.Layout(view)
+    local text = view.xpTexts.xp.region
+    assert(text.file == "Native.ttf", "a refused font did not fall back")
+    cold["Own.ttf"] = nil
+    Fire()
+    assert(text.file == "Own.ttf", "a text kept the fallback although its own font had loaded")
+    writes = 0
+    P.ExperienceBarText.Layout(view)
+    assert(writes == 0, "an unchanged layout wrote a font")
+    view.config.xpTextFont, cold["Lost.ttf"] = "Lost", true
+    P.ExperienceBarText.Layout(view)
+    writes = 0
+    for _ = 1, 6 do Fire() end
+    P.ExperienceBarText.Layout(view)
+    assert(#timers == 0 and writes == 0 and text.file == "Native.ttf", "a font that never loads was drawn again and again")
+    S.Apply = apply
 end
 
 -- Blizzard's own damage numbers (Your hits in a group) take the combat text font at login.

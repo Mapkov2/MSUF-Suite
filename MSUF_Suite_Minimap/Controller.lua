@@ -84,8 +84,7 @@ local function Dirty(self)
         end
         dirty[category.name], force[category.name] = changed, nil
     end
-    local fontPath, fontEpoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
-    if applied.__fontPath ~= fontPath or applied.__fontEpoch ~= fontEpoch then
+    if applied.__fontPath ~= S.GlobalFontPath() or applied.__fontRevision ~= S.FontRevision then
         dirty.texts = true
     end
     -- A new shape re-cuts the map, its rings and every plate.
@@ -94,7 +93,7 @@ local function Dirty(self)
 end
 local function Commit(self)
     for key, value in pairs(self.config) do self.applied[key] = value end
-    self.applied.__fontPath, self.applied.__fontEpoch = S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
+    self.applied.__fontPath, self.applied.__fontRevision = S.GlobalFontPath(), S.FontRevision
     self.applied.__shape, self.applied.__shapeRevision = ShapeKey(self.applied), NS.Shape.Revision()
     self.applied.__profiles = NS.Registry.profiles
 end

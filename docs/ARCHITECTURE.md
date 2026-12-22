@@ -50,9 +50,9 @@ named runtime reader.
 - `Core/HostBridge.lua` and `HostBridgeMenu.lua` provide the shared boundary for
   host settings and Menu2 services, including late Options loading. New callers
   belong here. Feature addons read MSUF globals only through the bridge's
-  named getters (`Core/HostBridgeRuntime.lua`: font epoch, profile codec,
-  edit mode API, target frame, bar textures), which read the same globals at
-  call time. Existing compatibility reads in platform, font and nameplate
+  named getters (`Core/HostBridgeRuntime.lua`: profile codec, edit mode API,
+  target frame, bar textures), which read the same globals at call time.
+  Existing compatibility reads in platform, font and nameplate
   helpers, and the shared runtime's edit mode, runtime and surface reads
   (many test fixtures load it with a stand-in Suite that has no bridge), still
   need case-by-case migration; moving them must preserve their

@@ -209,8 +209,8 @@ function Settings.ReadGlobals(config, all)
     local raid = config.raidEssentials ~= false
     if all or state.raidEssentials ~= raid then state.raidEssentials, dirty.resolve = raid, true end
     local font, flags = S.ResolveFont(config.font) or S.GlobalFontPath(), OUTLINE[config.fontOutline] or "OUTLINE"
-    if state.fontEpoch ~= NS.HostBridge.FontApplyEpoch() then
-        state.fontEpoch = NS.HostBridge.FontApplyEpoch()
+    if state.fontRevision ~= S.FontRevision then
+        state.fontRevision = S.FontRevision
         text = true
     end
     if state.font ~= font or state.fontFlags ~= flags or state.fontRendering ~= config.fontRendering

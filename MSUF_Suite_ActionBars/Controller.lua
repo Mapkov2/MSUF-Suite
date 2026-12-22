@@ -330,9 +330,9 @@ local function Collect(config)
         Merge(work, FULL)
         for index = 1, AB.BAR_COUNT do Merge(barWork[index], FULL_BAR) end
     end
-    local fontPath, fontEpoch = S.ResolveFont(config.font) or S.GlobalFontPath(), NS.HostBridge.FontApplyEpoch()
-    if applied.__fontPath ~= fontPath or applied.__fontEpoch ~= fontEpoch then
-        applied.__fontPath, applied.__fontEpoch = fontPath, fontEpoch
+    local fontPath, fontRevision = S.ResolveFont(config.font) or S.GlobalFontPath(), S.FontRevision
+    if applied.__fontPath ~= fontPath or applied.__fontRevision ~= fontRevision then
+        applied.__fontPath, applied.__fontRevision = fontPath, fontRevision
         work.style = true
     end
     -- MSUF's icon skin follows the choice and MSUF's default skin

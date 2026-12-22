@@ -1390,6 +1390,26 @@ do
     print("Minimap calls the client APIs both clients have without existence checks passed")
 end
 
+-- A font file that loaded after its first use keeps its path: S.FontRevision moves (Core/FontBridge.lua)
+-- and the next refresh draws the texts once more.
+do
+    local W = H.New(root, "Mainline")
+    W.editModeReady = true
+    H.Enable(W)
+    W.Step()
+    local S, writes = W.S, 0
+    local SetStyledFont = S.SetStyledFont
+    S.SetStyledFont = function(...) writes = writes + 1 return SetStyledFont(...) end
+    S.Apply("minimap")
+    check(writes == 0, "an unchanged refresh wrote " .. writes .. " minimap fonts")
+    S.FontRevision = S.FontRevision + 1
+    S.Apply("minimap")
+    check(writes > 0, "the minimap texts were not drawn again once their font had loaded")
+    writes = 0
+    S.Apply("minimap")
+    check(writes == 0, "a loaded font was drawn at every refresh")
+end
+
 -- The apply categories come from the catalog sections: every setting the
 -- module reads re-runs at least one category, and a section's settings join
 -- its category without a hand-kept list.

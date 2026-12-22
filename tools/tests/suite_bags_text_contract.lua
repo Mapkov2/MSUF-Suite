@@ -69,6 +69,57 @@ do
         "view text must follow a changed global MSUF font")
 end
 
+-- A font file that loaded after its first use keeps its path (Core/FontBridge.lua raises S.FontRevision): one
+-- refresh writes every text of the open windows again, and the next one writes none.
+for _, asList in ipairs({ false, true }) do
+    local W = H.New(root, { config = { inventoryView = 1, bankView = 4, listView = asList, bankListView = asList,
+        windowPresentation = 2, font = "Cold", showEquipmentSetNames = true, showUpgradeTrack = true, showGoldHistory = true } })
+    W.S.ResolveFont = function(key) if key == "Cold" then return "Cold.ttf" end end
+    local written, Widget = {}, getmetatable(W.frames[1])
+    local SetFont = Widget.SetFont
+    function Widget:SetFont(path, ...)
+        if path == "Cold.ttf" then written[self] = true end
+        return SetFont(self, path, ...)
+    end
+    local loaded = false
+    function Widget:GetStringWidth() return loaded and #tostring(self.text) * 6 or 0 end
+    W.sizes[0], W.sizes[6] = 4, 6
+    W.bankTabs[Enum.BankType.Character] = { { ID = 6, name = "Bank tab" } }
+    W.Define(10, { name = "Potion", class = 0, maxStack = 20 })
+    W.Define(20, { name = "Helm", class = 4, equipLoc = "INVTYPE_HEAD", level = 650 })
+    W.Put(0, 1, 10, 4)
+    W.Put(0, 2, 20, 1)
+    W.Put(6, 1, 10, 6)
+    W.equipmentSets[5] = { name = "Tank", locations = { 1002 } }
+    W.locations[1002] = { isBags = true, bag = 0, slot = 2 }
+    W.upgrades["item:20"] = { currentLevel = 3, maxLevel = 8, trackString = "Hero" }
+    W.Apply()
+    W.OpenBags()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    W.P.BagFinance.Show()
+    local seen, drawn = {}, {}
+    for region in pairs(written) do
+        if region:IsVisible() then drawn[region], seen[tostring(region.text)] = true, true end
+    end
+    for _, text in ipairs({ "4", "6", "650", "Tank", "3/8", "Gold history", "Recorded character gold", asList and "Vendor value" or nil }) do
+        assert(seen[text], "the font check does not reach the bag text " .. text)
+    end
+    written, loaded = {}, true
+    W.S.FontRevision = W.S.FontRevision + 1
+    W.Apply()
+    W.Settle()
+    for region in pairs(drawn) do
+        assert(written[region], "a bag text kept the font it drew before the file had loaded: " .. tostring(region.text))
+    end
+    local heading = W.P.InventoryView.labels[1]
+    assert(asList or heading.plate.edge.points[1][4] == 12 + #heading.text * 6, "a heading's rule crosses the loaded text")
+    written = {}
+    W.Apply()
+    W.Settle()
+    assert(not next(written), "a refresh with the same fonts wrote a bag text again")
+end
+
 ---------------------------------------------------------------- one copy of the view helpers
 do
     local function Source(file)
