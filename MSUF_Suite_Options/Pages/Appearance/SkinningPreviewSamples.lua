@@ -73,18 +73,21 @@ end
 
 -- The buttons the game's menu shows now; all of them without that menu.
 local function ShownButtons(micro, skin)
-    local menu, Read, count = _G.MicroMenu, skin.Safety.Read, 0
+    local Field, Read, Public = skin.Safety.Field, skin.Safety.Read, skin.Safety.Public
+    local menu, count = Field(_G, "MicroMenu"), 0
+    if not Public(menu) then menu = nil end
     for _, button in ipairs(micro.buttons) do
-        local native = menu and _G[button.name]
+        local native = menu and Field(_G, button.name)
         local visible = not menu
-            or native ~= nil and Read(native, "GetParent") == menu and Read(native, "IsShown") == true
+            or Public(native) and native ~= nil and Read(native, "GetParent") == menu and Read(native, "IsShown") == true
         button.frame:SetShown(visible)
         if visible then
             count = count + 1
             micro.shown[count] = button
         end
     end
-    return count, menu and skin.Safety.Field(menu, "numButtons") or count
+    local total = menu and Field(menu, "numButtons")
+    return count, Public(total) and total or count
 end
 
 -- The live bar's grid (each button's art is centered in its native hit box)
