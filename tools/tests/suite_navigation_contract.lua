@@ -229,9 +229,7 @@ W.SwitchAt = function(parent, label)
     switch.text = T.Font(switch, nil, label)
     return switch
 end
-M.BindSwitchAt = function(ctx, _, label, _, _, _, get, set, meta)
-    return Bind(ctx, Widget("Switch"), get, set, meta, label)
-end
+M.BindSwitchAt = function(ctx, _, label, _, _, _, get, set, meta) return Bind(ctx, Widget("Switch"), get, set, meta, label) end
 M.BindSliderAt = function(ctx, _, label, _, _, _, _, _, _, get, set) return Bind(ctx, Widget("Slider"), get, set, nil, label) end
 M.BindTextInputAt = function(ctx, _, label, _, _, _, get, set, _, meta) return Bind(ctx, Widget("EditBox"), get, set, meta, label) end
 W.SectionSwitch = function(section, label) local s = Widget("Switch"); s.label = label; section.headerSwitch = s; return s end
@@ -264,7 +262,8 @@ end
 
 -- Use the actual Menu2 reset dispatcher and provider on the current host.
 local function LoadHostResets()
-    local menuPath = hostRoot .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/"
+    local menuPath, profile = hostRoot .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/", {}
+    function M.EnsureDB() return profile end
     function M.WordList(words)
         local list = {}
         for word in words:gmatch("%S+") do list[#list + 1] = word end
@@ -621,6 +620,7 @@ do
         assert(loads - before == (tab.id == "characterPanel" and 1 or 0),
             tab.label .. " reset loaded the Character Panel skin outside its scope")
     end
+    CheckHUDReset(workspace, hudTabs[3], hudTabs[1], skin)
     CheckHUDReset(workspace, hudTabs[5], hudTabs[1], skin)
 
     workspace.selector.set("characterPanel")
