@@ -110,35 +110,39 @@ do
     end
     assert(control and control.rowKind == "toggle" and control.meta.sectionId == "suite_chat_messages_colors")
     assert(control.tooltip.body == "Uses Blizzard yellow for system messages, including guild login messages.")
-    local previous, theme = _G.MapkoSkin, { nativeSystemChatColor = false }
+    local previous, status = _G.MapkoSkin, "applied"
+    local skin = { addonName = "MSUF_Suite_Skin", Client = P.Suite.Client, path = "",
+        IsCombatLocked = P.Combat, Safety = P.Suite.AppearancePrimitives.Safety }
+    for _, file in ipairs({ "Core/Defaults", "Core/DefaultsLooks", "Core/Registry", "Core/Theme", "Rendering/Geometry" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file .. ".lua"))(skin.addonName, skin)
+    end
+    skin.DB = skin.CopyValue(skin.Defaults)
+    _G.MapkoSkin = skin
+    local theme, micro = skin.DB.theme, skin.DB.icons.microMenu
     local yellow = { .8, .7, .1, 1 }
-    _G.MapkoSkin = { addonName = "MSUF_Suite_Skin", DB = { theme = theme }, Theme = {
-        SetAppearance = function(key, value) theme[key] = value end,
-        GetColorTable = function(key) assert(key == "blizzardYellow") return yellow end,
-        SetColor = function(key, ...) assert(key == "blizzardYellow") yellow = { ... } return true end,
-    } }
+    theme.colors.blizzardYellow, theme.preset = yellow, "dark"
     assert(control.get() == false)
     local key = "skin:color.blizzardYellow"
     local mod = P.EditorRegistry.Modules().chat
     local entry = assert(mod.search.EntryFor(key))
     assert(entry.sectionId == control.meta.sectionId and entry.key == key)
-    local skin, status = _G.MapkoSkin, "applied"
-    theme.preset, theme.look = "dark", "modern"
-    skin.DB.icons = { microMenu = { preset = "dark" } }
-    skin.Theme.RestoreColor = function(id, r, g, b, a, preset, look, micro)
-        assert(id == "blizzardYellow")
-        yellow, theme.preset, theme.look, skin.DB.icons.microMenu.preset = { r, g, b, a }, preset, look, micro
-        return true
-    end
     skin.Adapters = { GetStatus = function(id) assert(id == "chatFrames") return status end }
     local cancel = assert(mod.adapter.HostColor(key))
-    local saved = cancel.captureState and cancel.captureState()
+    local saved = assert(cancel.captureState())
     cancel.set(.2, .4, .6, .5)
-    theme.preset, theme.look, skin.DB.icons.microMenu.preset = "custom", "custom", "custom"
-    if saved then cancel.restoreState(saved) else cancel.set(.8, .7, .1, 1) end
-    assert(yellow[1] == .8 and yellow[4] == 1 and theme.preset == "dark" and theme.look == "modern"
-        and skin.DB.icons.microMenu.preset == "dark" and skin.DB.menuEdits == nil,
+    assert(yellow[1] == .2 and yellow[4] == .5 and theme.preset == "custom" and theme.look == "custom" and micro.preset == "custom",
+        "editing the shared yellow did not detach the look")
+    cancel.restoreState(saved)
+    assert(yellow[1] == .8 and yellow[4] == 1 and theme.preset == "dark" and theme.look == "cleanModern"
+        and micro.preset == "modern" and skin.DB.menuEdits == nil,
         "Cancel detached the skin look or left an edit marker")
+    assert(skin.Theme.SetClassColor("microIcon", true) and micro.preset == "custom")
+    local pending = assert(cancel.captureState())
+    assert(theme.classColorBase.microPreset == "modern", "class color did not retain the Micro Bar preset")
+    cancel.set(.2, .4, .6, .5)
+    assert(theme.classColorBase.microPreset == "")
+    cancel.restoreState(pending)
+    assert(skin.Theme.SetClassColor("microIcon", false) and micro.preset == "modern", "Cancel lost the waiting Micro Bar preset")
     status = "disabled"
     local unavailable, why = mod.adapter.HostColor(key)
     assert(not unavailable and why and why:lower():find("chat"), "inactive chat skin exposed the shared yellow")

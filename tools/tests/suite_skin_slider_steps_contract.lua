@@ -69,6 +69,8 @@ local NS = { SuiteCore = function() return suite end,
     Checkmarks = { TrackButton = function() end },
     WindowActionSkin = { Apply = function() end },
 }
+assert(loadfile("MSUF_Suite_Skin/Core/Client.lua"))("MSUF_Suite_Skin", NS)
+assert(loadfile("MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", NS)
 NS.Theme = {
     MicroPresetBeforeClassColor = function()
         local base = NS.DB.theme.classColorBase
