@@ -766,4 +766,48 @@ do
         and Get("bar2LabelColor") == palette.label, "own style color")
     assert(M.Undo() and M.Undo() and not Get("customColors") and Get("borderColor") == palette.border, "undo")
 end
+-- MSUF's Colors page keeps one tab per bar: they follow a rename, a deleted bar, a reused id and Undo.
+do
+    local built
+    local segment = P.W.SegmentTabs
+    P.W.SegmentTabs = function(ctx, body, opts)
+        if opts.values[1].value == "shared" then built = opts end
+        return segment(ctx, body, opts)
+    end
+    local function Tabs(expected, why)
+        M.SetMenuStateValue("colorsPainterCategory", "suite")
+        assert(M.SelectPage("opt_colors"))
+        P.EnsureSectionContent(assert(M.cache.opt_colors.sections.colors_suite_dataTexts))
+        local names = {}
+        for i, tab in ipairs(built.values) do names[i] = tab.text end
+        names = table.concat(names, ",")
+        assert(names == expected, why .. ": " .. names)
+        return M.cache.opt_colors
+    end
+    assert(P.SetMany(ID, { barIds = "1,2", bar1Name = "Mint", bar2Name = "Cherry", bar2StyleOverride = true }))
+    local page = Tabs("Shared,Mint,Cherry", "first tabs")
+    local clean, cleaned = P.Suite.DataTextCleanBarName, 0
+    P.Suite.DataTextCleanBarName = function(...)
+        cleaned = cleaned + 1
+        return clean(...)
+    end
+    assert(P.Set(ID, "bar2BorderColor", "00ff00"))
+    P.Suite.DataTextCleanBarName = clean
+    assert(cleaned == 0, "a color write cleaned " .. cleaned .. " bar names")
+    assert(Tabs("Shared,Mint,Cherry", "a color write") == page, "a color write rebuilt the page")
+    assert(P.Set(ID, "bar2Name", "Berry") and Tabs("Shared,Mint,Berry", "a rename") ~= page)
+    assert(M.Undo())
+    Tabs("Shared,Mint,Cherry", "an undone rename")
+    assert(M.SelectPage("suite_dataTexts"))
+    assert(P.SetMany(ID, P.Suite.DataTextBarRemovalValues(P.S.Config(ID), 2)))
+    Tabs("Shared,Mint", "a deleted bar")
+    local again = P.Suite.DataTextBarCreationValues(P.S.Config(ID), 2)
+    again.bar2Name = "Mango"
+    assert(M.SelectPage("suite_dataTexts") and P.SetMany(ID, again))
+    Tabs("Shared,Mint,Mango", "a new bar under the old id")
+    assert(P.SetMany(ID, { barIds = "1,3", bar2Enabled = false, bar3Enabled = true, bar3Name = "Mango" }))
+    Tabs("Shared,Mint,Mango", "a replacement with the same name")
+    assert(built.values[3].value == "bar3", "a replacement kept the old tab target")
+    P.W.SegmentTabs = segment
+end
 print("Data Bars looks, presets, places, undo and navigation PASS", arg[2], arg[3])

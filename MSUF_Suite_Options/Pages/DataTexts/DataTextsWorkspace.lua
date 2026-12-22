@@ -71,16 +71,36 @@ function Page.Button(ctx, body, label, x, y, width, click, key, section, _, enab
         P.Meta(PAGE, ID, key, "action", section))
 end
 
+-- Both lists follow bar ID order. Compare the raw names without formatting labels on every color write.
+local function ColorTabsChanged(tabs, bars)
+    if #tabs ~= #bars then return true end
+    local config = P.S.Config(ID)
+    for i = 1, #bars do
+        local tab = tabs[i]
+        if tab.bar ~= bars[i] or tab.name ~= config[tab.key] then return true end
+    end
+end
+
+local function Rebuild(page)
+    local rebuilt = M.activeKey == page and M.RebuildPageKeepingScroll and M.RebuildPageKeepingScroll(page)
+    if not rebuilt and M.InvalidatePage then M.InvalidatePage(page) end
+end
 -- The configured bars changed (added, removed, another profile, a bar's own style, the places a
 -- bar lists): the registry registers its scopes again and the open page rebuilds with them.
+-- MSUF's Colors page follows the bars and names its tabs were built for (Menu/Colors.lua).
 function P.RefreshDataTextPageShape()
     local registry = P.DataTextsRegistry
-    if P.Combat() or not (registry and registry.Sync()) then return end
+    if P.Combat() or not registry then return end
+    local changed = registry.Sync()
+    if Page.colorTabs and ColorTabsChanged(Page.colorTabs, registry.Bars()) then
+        Page.colorTabs = nil
+        Rebuild("opt_colors")
+    end
+    if not changed then return end
     barRevision = barRevision + 1
     -- The part the editor shows stays selected (an own style switched on, data added to a place).
     P.DataTextsShell.Remember()
-    local rebuilt = M.activeKey == PAGE and M.RebuildPageKeepingScroll and M.RebuildPageKeepingScroll(PAGE)
-    if not rebuilt and M.InvalidatePage then M.InvalidatePage(PAGE) end
+    Rebuild(PAGE)
 end
 
 function Page.ChangeBars(values, bar)

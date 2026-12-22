@@ -644,18 +644,25 @@ local function ModuleSubTabs(id, rules)
             return "general"
         end)
     elseif id == "dataTexts" then
-        local order, buckets, labels, config = {}, {}, {}, P.S.Config("dataTexts")
+        local order, buckets, labels, config = {}, {}, {}, P.S.Config(id)
+        local tabs = {}
         for _, rule in ipairs(rules) do
             local bar = rule.key:match("^bar(%d+)")
             local tabId = bar and ("bar" .. bar) or "shared"
             if not buckets[tabId] then
                 order[#order + 1] = tabId
                 buckets[tabId] = {}
-                local name = bar and config and config["bar" .. bar .. "Name"]
-                labels[tabId] = bar and ((type(name) == "string" and name ~= "") and name or (Tr("Bar %d"):format(tonumber(bar)))) or Tr("Shared")
+                if bar then
+                    local index, key = tonumber(bar), tabId .. "Name"
+                    tabs[#tabs + 1] = { bar = index, key = key, name = config[key] }
+                    labels[tabId] = P.Suite.DataTextBarName(config, index)
+                else
+                    labels[tabId] = Tr("Shared")
+                end
             end
             buckets[tabId][#buckets[tabId] + 1] = rule
         end
+        P.DataTextPage.colorTabs = tabs
         local out = {}
         for _, tabId in ipairs(order) do
             out[#out + 1] = { id = tabId, label = labels[tabId], translated = true, rules = buckets[tabId] }
