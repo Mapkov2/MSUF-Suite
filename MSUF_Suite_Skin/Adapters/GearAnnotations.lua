@@ -304,7 +304,6 @@ local function LayoutWide(a, row)
     a.qualityRail:ClearAllPoints()
     a.qualityRail:SetPoint(right and "TOPRIGHT" or "TOPLEFT", right and -1 or 1, -4)
     a.qualityRail:Show()
-    a.upgradeBack:Show()
     a.enchant:SetJustifyH("LEFT")
     a.track:SetJustifyH("LEFT")
     for index, gem in ipairs(a.gems) do
@@ -323,6 +322,7 @@ local function LayoutCompact(a, row, legacy)
     a.upgradeMark:Hide()
     a.upgradeCheck:Hide()
     a.upgradeBack:Hide()
+    a.backShown = false
     a.upgradeFill:Hide()
     a.host:SetFrameLevel(a.slot:GetFrameLevel() + 10)
     a.status:SetFrameLevel(a.host:GetFrameLevel() + 1)
@@ -650,8 +650,12 @@ local function ApplyWideToggles(a, showEnchants, showUpgrade)
     if not showUpgrade then
         a.upgradeMark:Hide()
         a.upgradeCheck:Hide()
-        a.upgradeBack:Hide()
         a.upgradeFill:Hide()
+    end
+    -- WideState never touches the bar background, so it has to come back here.
+    if a.backShown ~= showUpgrade then
+        a.backShown = showUpgrade
+        a.upgradeBack:SetShown(showUpgrade)
     end
 end
 

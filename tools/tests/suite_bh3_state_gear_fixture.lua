@@ -96,4 +96,41 @@ Gear.Update(view, noteRow, "HeadSlot")
 HoverOnly(note, false)
 EnhanceQoL = nil
 
+-- One wide row keeps its annotation while the upgrade bar comes and goes: by the
+-- "Upgrade track" setting, by a provider's own label, and through the compact layout.
+do
+    NS.IsCombatLocked = function() return false end
+    NS.DB = NS.CopyValue(NS.Defaults)
+    local config = NS.DB.characterDetails
+    config.view, config.wideLayout, config.inlineGear, config.showUpgradeTrack = "modern", true, true, true
+    local v = { kind = "character", host = Mock("host"), rows = {}, unit = "player", wide = true }
+    local row = { slot = 1, slotName = "HeadSlot", audit = { link = "item:1::", name = "Helm", itemLevel = 700,
+        quality = 4, enchantApplicable = true, upgradeCurrent = 2, upgradeMax = 8, upgradeText = "2/8" } }
+    local function Bar(expected, label)
+        Gear.Update(v, row, "HeadSlot")
+        local a = row.annotation
+        assert(a.upgradeBack:IsShown() == expected and a.upgradeFill:IsShown() == expected, label)
+        return a
+    end
+    local a = Bar(true, "the wide row drew no upgrade bar")
+    config.showUpgradeTrack = false
+    Bar(false, "Upgrade track off kept the bar")
+    config.showUpgradeTrack = true
+    assert(Bar(true, "Upgrade track on again left the bar without its background") == a)
+    CharacterHeadSlot.enchant, CharacterHeadSlot.ilvl, CharacterHeadSlot.gems = false, false, false
+    CharacterHeadSlot.trackLabel = { IsShown = function() return true end, GetText = function() return "2/8" end }
+    EnhanceQoL = { variables = { itemSlots = { CharacterHeadSlot } } }
+    Bar(false, "the bar was drawn under a provider's label")
+    EnhanceQoL = nil
+    Bar(true, "the bar came back without its background after the provider's label")
+    v.wide = false
+    Bar(false, "the compact row drew an upgrade bar")
+    v.wide = true
+    Bar(true, "the wide row lost the bar after the compact layout")
+    local writes, setShown = 0, a.upgradeBack.SetShown
+    a.upgradeBack.SetShown = function(...) writes = writes + 1 return setShown(...) end
+    Bar(true, "an unchanged row lost the bar")
+    assert(writes == 0, "an unchanged row wrote the bar background again")
+end
+
 end)
