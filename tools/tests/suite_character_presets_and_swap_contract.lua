@@ -466,8 +466,13 @@ local function TestPresetsAndBasicPreview(isForever)
         GenericWindows = { IsCategoryEnabled = function(category) return category == "character" end },
         Registry = { NotifyListeners = function() notices = notices + 1 end },
     }
+    local sampleText = {
+        Intellect = "Intelligenz", DR = "DR*", ["40 rating"] = "40 Wertung", ["(0% DR)"] = "(0% DR*)",
+        ["Crystalline Helm"] = "Kristalliner Helm", ["Ench. +"] = "VZ +", MAX = "MAX*", Mapko = "Mapko*",
+        Mageko = "Do not translate player names",
+    }
     local P = {
-        Tr = function(s) return s end,
+        Tr = function(s) return sampleText[s] or s end,
         T = {
             colors = { title = { 1, 1, 1, 1 }, accent = { .3, .6, 1, 1 } },
             ApplyBackdrop = function() end,
@@ -529,14 +534,24 @@ local function TestPresetsAndBasicPreview(isForever)
     ui.host:SetSize(700, 460)
     local h1 = P.CharacterBasicPreview.Paint(ui, { enabled = true, mode = 1 }, 680)
     local glassAlpha = ui.basicWindow.bg.color[4]
+    local win = ui.basicWindow
+    assert(win.title:GetText() == "Mageko" and win.statRows[1].label:GetText() == "Intelligenz",
+        "Basic preview must localize stat labels and leave the sample player name alone")
     if not isForever then
+        assert(win.drPill:GetText() == "DR*" and win.statRows[4].sub:GetText() == "40 Wertung"
+            and win.statRows[4].dr:GetText() == "(0% DR*)", "Basic stats kept English annotations")
+        assert(win.slots[1].track:GetText() == "4/8"
+            and win.slots[4].track:GetText() == "MAX*", "Basic gear labels or numeric upgrade steps changed")
         local saved = skinDB.characterDetails.view
         local trial = { enabled = true, mode = 1, previewCharacterView = "list" }
         P.CharacterBasicPreview.Paint(ui, trial, 680)
         assert(not ui.basicWindow.model:IsShown() and skinDB.characterDetails.view == saved, "list hover missed Basic")
+        assert(win.slots[1].name:IsShown() and win.slots[1].name:GetText() == "Kristalliner Helm",
+            "list hover kept English gear names")
         trial.previewCharacterView = "classic"
         P.CharacterBasicPreview.Paint(ui, trial, 680)
         assert(ui.basicWindow.model:IsShown() and skinDB.characterDetails.view == saved, "classic hover missed Basic")
+        assert(win.slots[1].ench:GetText() == "VZ +", "compact enchant sample kept English annotation")
     end
     skinDB.theme.solidSurfaces = true
     local h2 = P.CharacterBasicPreview.Paint(ui, { enabled = true, mode = 1 }, 680)
@@ -547,6 +562,7 @@ local function TestPresetsAndBasicPreview(isForever)
     cardHost:SetSize(250, 136)
     spec.paint(nil, cardHost, spec.values("basicEnhanced"))
     assert(cardHost.characterBasicMini and cardHost.characterBasicMini:IsShown(), "Basic preset mini card did not paint")
+    assert(cardHost.characterBasicMini.title:GetText() == "Mapko*", "preset card skipped the localized sample name")
     -- While the module is enabled, the Blizzard card's explicit enabled=false paints Blizzard's own palette.
     suiteCfg.enabled = true
     spec.paint(nil, cardHost, spec.values("blizzard"))

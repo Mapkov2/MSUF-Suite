@@ -246,7 +246,7 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
         widget.name:SetPoint(rightWide and "TOPRIGHT" or "TOPLEFT", rightWide and (-size - 6) or (size + 6), -1)
         widget.name:SetWidth(list and 210 or 142)
         widget.name:SetJustifyH(rightWide and "RIGHT" or "LEFT")
-        widget.name:SetText(entry[8])
+        widget.name:SetText(Tr(entry[8]))
         if q then widget.name:SetTextColor(q[1], q[2], q[3], 1) else SetTextColor(widget.name, pal.text) end
     end
     local showEnch = allowOverlay and state.showEnchants and entry[5] ~= nil and (not compact or side ~= "weapon")
@@ -255,7 +255,7 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
         widget.ench:ClearAllPoints()
         local isMissing = entry[5] == "No ench."
         SetTextColor(widget.ench, isMissing and pal.danger or pal.success)
-        widget.ench:SetText(wide and (isMissing and "! " .. Tr("Missing enchant") or Tr("Enchanted")) or entry[5])
+        widget.ench:SetText(wide and (isMissing and "! " .. Tr("Missing enchant") or Tr("Enchanted")) or Tr(entry[5]))
         local rightSide = side == "right"
         widget.ench:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", rightSide and (-size - 5) or (size + 5), wide and -14 or -2)
         widget.ench:SetJustifyH(rightSide and "RIGHT" or "LEFT")
@@ -266,7 +266,7 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
     if showTrack then
         widget.track:ClearAllPoints()
         SetTextColor(widget.track, entry[6] == "MAX" and pal.success or pal.muted)
-        widget.track:SetText(entry[6])
+        widget.track:SetText(entry[6] == "MAX" and Tr("MAX") or entry[6])
         local rightSide = side == "right"
         widget.track:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", rightSide and (-size - 5) or (size + 5), wide and -25 or -14)
         widget.track:SetJustifyH(rightSide and "RIGHT" or "LEFT")
@@ -338,7 +338,7 @@ local function PaintStats(win, state, pal, x, y, w, h, shown)
     local showDR = state.enabled and state.statsEnabled and state.diminishingReturns and not P.Suite.Client.isForever
     win.drPill:SetShown(showDR)
     if showDR then
-        win.drPill:SetText("DR")
+        win.drPill:SetText(Tr("DR"))
         SetTextColor(win.drPill, pal.accent)
     end
     local ry = 72
@@ -346,7 +346,7 @@ local function PaintStats(win, state, pal, x, y, w, h, shown)
         local row = win.statRows[i]
         row.label:ClearAllPoints()
         row.label:SetPoint("TOPLEFT", 10, -ry)
-        row.label:SetText(item[1])
+        row.label:SetText(Tr(item[1]))
         SetTextColor(row.label, pal.muted)
         row.val:ClearAllPoints()
         row.val:SetPoint("TOPRIGHT", -10, -ry)
@@ -358,11 +358,11 @@ local function PaintStats(win, state, pal, x, y, w, h, shown)
         if subOn then
             row.sub:ClearAllPoints()
             row.sub:SetPoint("TOPLEFT", 10, -(ry + 12))
-            row.sub:SetText(item[3])
+            row.sub:SetText(Tr(item[3]))
             SetTextColor(row.sub, pal.muted)
             row.dr:ClearAllPoints()
             row.dr:SetPoint("TOPRIGHT", -10, -(ry + 12))
-            row.dr:SetText(item[4])
+            row.dr:SetText(Tr(item[4]))
             SetTextColor(row.dr, pal.muted)
             ry = ry + 30
         else
@@ -426,7 +426,7 @@ local function Render(win, state, isInspect, sampleName)
     T.ApplyBackdrop(win.border, { 0, 0, 0, 0 }, pal.border)
     SetColor(win.header, pal.panel)
     SetColor(win.headerRule, pal.accent, .45)
-    win.title:SetText(sampleName or "Mapko")
+    win.title:SetText(sampleName or Tr("Mapko"))
     SetTextColor(win.title, pal.title)
     win.subtitle:SetText(isInspect and Tr("Level 80 Arcane Mage (Inspect)") or Tr("Level 80 Arcane Mage"))
     SetTextColor(win.subtitle, pal.accent)
@@ -519,7 +519,7 @@ function Basic.PaintMini(frame, values)
         frame.characterBasicMini = mini
     end
     local state = SkinState(values)
-    local w, h = Render(mini, state, false, "Mapko")
+    local w, h = Render(mini, state, false)
     local fw, fh = frame:GetWidth() or 0, frame:GetHeight() or 0
     if fw > 0 and fh > 0 then
         mini:SetScale(math.max(.08, math.min((fw - 8) / w, (fh - 8) / h)))
