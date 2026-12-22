@@ -458,32 +458,44 @@ function P.AppendSpellSearchRows(rows, pagesByKey, checkpoint)
     AppendQoLSpellRows(rows, pagesByKey, checkpoint)
 end
 
-local lastSpellStamp
-local function BuildSpellStamp()
-    local br = P.catalog.buffReminders and S.Config("buffReminders") or nil
-    local cdm = P.catalog.cooldownManager and S.Config("cooldownManager") or nil
-    local np = P.catalog.nameplates and S.Config("nameplates") or nil
-    return table.concat({
-        ActiveSpecKey() or "",
-        br and (br.spellIDs or "") or "",
-        br and (br.items or "") or "",
-        cdm and tostring(#(cdm.listsData or "")) or "",
-        cdm and tostring(#(cdm.spellsData or "")) or "",
-        np and tostring(#(np.auraColorsData or "")) or "",
-    }, "\031")
+-- Every setting the rows above are built from, by module.
+local function SpellSettings()
+    local list, catalog = {}, P.catalog
+    if catalog.buffReminders then list[1] = { id = "buffReminders", keys = { "spellIDs", "items" }, seen = {} } end
+    if catalog.cooldownManager then
+        local keys = { "listsData", "spellsData", "variantLists", "raidEssentials" }
+        for _, bar in pairs(Suite.CDM.KEYS) do
+            for _, suffix in ipairs({ "name", "on", "kind", "shareContents" }) do keys[#keys + 1] = bar[suffix] end
+        end
+        list[#list + 1] = { id = "cooldownManager", keys = keys, seen = {} }
+    end
+    if catalog.nameplates then
+        local keys, display = {}, Suite.NameplateAuraDisplay
+        for _, kind in ipairs(DOT_KINDS) do keys[#keys + 1] = Suite.NameplateKinds.Key(kind, "auraColorsData") end
+        for _, scope in ipairs(display.Scopes) do
+            for _, container in ipairs(display.Containers) do keys[#keys + 1] = display.ListKey(scope, container) end
+        end
+        list[#list + 1] = { id = "nameplates", keys = keys, seen = {} }
+    end
+    return list
 end
 
+local spellSettings, lastSpec, lastFeed
+-- Compares the values themselves: equal strings are one object in Lua, so a long list costs one comparison.
 function P.SpellSearchContextChanged()
-    local stamp = BuildSpellStamp()
-    if lastSpellStamp == nil then
-        lastSpellStamp = stamp
-        return false
+    local first = not spellSettings
+    if first then spellSettings = SpellSettings() end
+    local spec, feed = ActiveSpecKey(), S.CooldownManagerBarEntries
+    local changed = spec ~= lastSpec or feed ~= lastFeed
+    lastSpec, lastFeed = spec, feed
+    for _, module in ipairs(spellSettings) do
+        local config, keys, seen = S.Config(module.id), module.keys, module.seen
+        for i = 1, #keys do
+            local value = config[keys[i]]
+            if seen[i] ~= value then seen[i], changed = value, true end
+        end
     end
-    if stamp ~= lastSpellStamp then
-        lastSpellStamp = stamp
-        return true
-    end
-    return false
+    return changed and not first
 end
 
 local function ResolveSpellTarget(pageKey, target)

@@ -98,4 +98,22 @@ assert(found["Spell 589"] == "neutralAuraColorsEnabled", "a DoT saved for neutra
 assert(found["Spell 348"] == "enemyAuraColorsEnabled", "a DoT of another specialization is not found")
 assert(found["Spell 980"] == "neutralAuraColorsEnabled", "a suggestion saved for neutral plates opens the enemy colors")
 assert(count == 5 and found["Spell 188389"] == "enemyAuraColorsEnabled")
-print("suite spell search specialization, bar ownership and saved DoTs passed")
+
+-- Every setting the rows show asks for new rows once, an equally long text too.
+Load("MSUF_Suite_Options/Menu/SearchSpells.lua", P)
+P.catalog.buffReminders = {}
+local reminders = {}
+P.S.Config = function(id) return id == "nameplates" and plates or id == "buffReminders" and reminders or config end
+assert(P.SpellSearchContextChanged() == false, "the first question has nothing to compare")
+local listKey = Suite.NameplateAuraDisplay.ListKey({ id = "Enemy" }, { id = "Custom1", list = "Spells" })
+for _, change in ipairs({ { reminders, "spellIDs", "465" }, { reminders, "items", "6262:1" }, { config, "listsData", "STORED" }, { config, "spellsData", "choice" }, { config, "variantLists", "filled" },
+    { config, "raidEssentials", false }, { config, "c1_name", "New bar" }, { config, "c1_shareContents", false },
+    { config, "c1_on", true }, { config, "c1_kind", 2 }, { plates, "enemyAuraColorsData", Saved(173, 348) },
+    { plates, "neutralAuraColorsData", Saved(590, 348, 980) }, { plates, listKey, "17" }, { plates, listKey, "18" },
+    { P.S, "CooldownManagerBarEntries", function() end } }) do
+    assert(change[1][change[2]] ~= change[3])
+    change[1][change[2]] = change[3]
+    assert(P.SpellSearchContextChanged() == true, change[2] .. " left the old spell rows")
+    assert(P.SpellSearchContextChanged() == false, change[2] .. " builds the rows more than once")
+end
+print("suite spell search specialization, bar ownership, saved DoTs and row changes passed")
