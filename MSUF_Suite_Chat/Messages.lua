@@ -723,7 +723,7 @@ end
 -- among its arguments; it is no cue. A restricted guid cannot be compared, and
 -- the line plays.
 local function ChannelSound(_, event, ...)
-    if C.WhisperNotice and (event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER") then C.WhisperNotice(...) end
+    if C.WhisperNotice and (event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER") then C.WhisperNotice(event, ...) end
     local sound, now = channelSounds[event], GetTime()
     if not sound or now < sound.nextAt then return end
     local guid = select(SOUND_GUID, ...)

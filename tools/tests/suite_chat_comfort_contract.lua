@@ -727,6 +727,56 @@ do
     eq(#Keys(events), 0, "silencing every channel left an event registered")
 end
 
+------------------------------------------------------------------ whisper alert
+-- The client hides whispers in dungeons, raids and matches, and a Battle.net name is always a protected |K text. Both
+-- show in the alert unread. Blizzard's streamer switches (12.x and WoW Forever 1.60.2) hold for the alert too.
+do
+    C, M = LoadChat(nil)
+    local toast, shows, switches = nil, 0, {}
+    GetCVarBool = function(name) return switches[name] end
+    local create = Suite.CreateFrame
+    Suite.CreateFrame = function(...)
+        toast = create(...)
+        local group = { CreateAnimation = Widget, SetScript = function() end, Stop = function() end, Play = function() end }
+        function toast:CreateAnimationGroup() return group end
+        function toast:SetSize(_, height) self.height = height end
+        function toast:Show() shows = shows + 1 end
+        return toast
+    end
+    for _, name in ipairs({ "SetFromAlpha", "SetToAlpha", "SetDuration", "SetStartDelay" }) do NO_OPS[#NO_OPS + 1] = name end
+    assert(loadfile(root .. "/MSUF_Suite_Chat/Notices.lua"))("MSUF_Suite_Chat", { NS = NS, Suite = Suite, Chat = C })
+    config.whisperToast, config.whisperBody = true, false
+    C.MessagesRefresh(M)
+    local function Whisper(event, text, sender)
+        local before = shows
+        events[event](M, event, text, sender, "", "", "", "", 0, 0, "", 0, 7, "Player-1-BOB")
+        return shows > before
+    end
+    assert(Whisper("CHAT_MSG_WHISPER", "hi", "Bob") and toast.sender.text == "Bob" and toast.body.text == "" and toast.height == 36,
+        "a readable whisper lost its alert or showed its hidden body")
+    assert(Whisper("CHAT_MSG_BN_WHISPER", "hi", "|Kq1|k") and toast.sender.text == "|Kq1|k", "a Battle.net whisper showed no alert")
+    assert(Whisper("CHAT_MSG_WHISPER", SECRET, SECRET) and toast.sender.text == SECRET and toast.body.text == "",
+        "a whisper in a dungeon showed no alert")
+    config.whisperBody = true
+    assert(Whisper("CHAT_MSG_WHISPER", SECRET, SECRET) and toast.body.text == SECRET and toast.height == 72, "a hidden whisper text was dropped")
+    assert(Whisper("CHAT_MSG_WHISPER", "", "Bob") and toast.body.text == "" and toast.height == 36, "the alert kept the former whisper")
+    assert(not Whisper("CHAT_MSG_WHISPER", "hi", nil) and not Whisper("CHAT_MSG_WHISPER", "hi", ""), "an alert without a sender")
+    ChatFrameUtil.IsMaskingEnabled = function() error("the alert filled Blizzard's switch cache") end
+    switches.battleTagNameMasking, switches.whisperMessageMasking, switches.streamerNameMasking = true, true, true
+    assert(Whisper("CHAT_MSG_BN_WHISPER", "hi", "|Kq1|k") and toast.sender.text == "|Kq1|k" and toast.body.text == "hi",
+        "the alert masked a whisper outside Streamer Mode")
+    switches.streamerMode = true
+    for _, value in ipairs({ "|Kq1|k", SECRET }) do
+        assert(Whisper("CHAT_MSG_BN_WHISPER", value, value) and toast.sender.text == "Battle.net whisper"
+            and toast.body.text == "" and toast.height == 36, "the alert showed what the streamer switches hide")
+    end
+    assert(Whisper("CHAT_MSG_WHISPER", "hi", "Bob") and toast.sender.text == "Bob", "a character name was masked")
+    ChatFrameUtil.IsMaskingEnabled, GetCVarBool = nil, nil
+    config.whisperToast, config.whisperBody, Suite.CreateFrame = false, false, create
+    C.MessagesRefresh(M)
+    eq(#Keys(events), 0, "the alert kept its whisper events")
+end
+
 ------------------------------------------------------------------ keyword highlight
 do
     local COLOR = "|cffffd100"
