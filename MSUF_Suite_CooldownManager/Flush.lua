@@ -138,8 +138,11 @@ end
 -- After a resolve: bars whose plan appeared, went or changed its list
 -- sync, lay out and repaint; entries that kept their place but changed on
 -- refill refresh alone (their aura containers sync when their aura IDs
--- moved). Routing, sounds and keybind texts follow only a real change.
+-- moved). Routing, sounds and keybind texts follow only a real change. A
+-- talent build with other potions changes no field of the potion entry.
+local preferred
 local function Resolved(any)
+    if preferred ~= C.Presets.preferredPotions then preferred, dirty.bags = C.Presets.preferredPotions, true end
     local plans = C.plans
     for i = 1, #SLOTS do
         local slot = SLOTS[i].key

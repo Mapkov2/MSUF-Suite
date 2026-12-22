@@ -130,6 +130,8 @@ local function PresetLists()
     end
     local Presets = C.Presets
     if C.FOREVER_PRESETS and Presets.RAID_ESSENTIALS[specID] then Presets.SelectBuild(raid) end
+    -- The unit's combat flag can outlast the lockdown: the next build asks again.
+    if Presets.buildHeld and not NS.IsCombatLocked() then presetGen = nil end
     for i = 1, #SLOTS do
         local def = SLOTS[i]
         local ids = def.key == "ess" and raid and Presets.RaidEssentials(specID, C.state.foreverBuild)
@@ -194,6 +196,7 @@ function Resolve.SpellsChanged()
     C.Ranks.Invalidate()
     if NS.IsCombatLocked() then
         conditionsPending, learnedStale = true, true
+        C.Presets.buildHeld = C.FOREVER_PRESETS ~= nil
         return true
     end
     if C.FOREVER_PRESETS then presetGen = nil end
@@ -237,19 +240,16 @@ function Resolve.RefillChanged()
     learnedStale = false
     return false
 end
--- The end of combat reads the conditions the fight held back again; a build
--- follows only when one of them or a refill input moved (2026-10-26 M+ trace:
--- every combat end after a spellbook change built, about 2 ms raw, unchanged).
+-- The end of combat reads the conditions and the talent build the fight held
+-- back again; a build follows only when one of them or a refill input moved
+-- (2026-10-26 M+ trace: every combat end after a spellbook change built, about
+-- 2 ms raw, unchanged).
 function Resolve.ResumeConditions()
-    if not conditionsPending then return false end
+    local moved = C.Presets.BuildMoved()
+    if moved then presetGen = nil end
+    if not conditionsPending then return moved end
     conditionsPending = false
-    local moved = false
-    for id, known in pairs(conditionKnown) do
-        if Selected(id) ~= known then
-            moved = true
-            break
-        end
-    end
+    for id, known in pairs(conditionKnown) do moved = moved or Selected(id) ~= known end
     wipe(conditionKnown)
     if moved or RefillMoved() then return true end
     learnedStale = false

@@ -55,7 +55,7 @@ local function Load(forever)
     end
     if forever then
         W.NS.Client.isForever = true
-        UnitAffectingCombat = function() return W.combat or false end
+        UnitAffectingCombat = function() return W.combat or W.flagged or false end
         assert(loadfile(root .. "/MSUF_Suite/Core/ForeverTalents.lua"))("MSUF_Suite", W.NS)
         W.infos[101], W.sets[0] = Info(101, 0, 5001), { 101 }
         for _, file in ipairs(DATA) do
@@ -380,6 +380,90 @@ do
     Check(c.Presets.StockedPotion(c.Presets.preferredPotions, Mixed) == 250938, "lowest Frenzy before Mender's")
     c.state.raidEssentials = false
     Check(Keys(c.Resolve.Build().ext.entries):find("i2455", 1, true), "opt-out lost a stock family")
+
+    -- A /reload in combat: the first build stages on the class fallback and
+    -- the end of the fight brings the talent build's list and its potion.
+    class, tree, c.state.specID, c.state.raidEssentials = "MAGE", 1, 1482, true
+    c.state.foreverBuild, c.Presets.preferredPotions = nil, nil
+    c.Resolve.SpellsChanged()
+    world.combat = true
+    c.Resolve.Build(true, true)
+    local staged
+    while not staged do staged = c.Resolve.Build(true, false) end
+    Check(Keys(staged.ess.entries) == "s12042,s11129,b101" and not c.Presets.preferredPotions, "combat reads no talents")
+    -- The unit's combat flag can still be set in PLAYER_REGEN_ENABLED.
+    world.combat, world.flagged = false, true
+    Check(c.Resolve.ResumeConditions() == true, "the end of combat did not ask for the talent build's list")
+    Check(Keys(c.Resolve.Build().ess.entries) == "s12042,b101" and c.Presets.preferredPotions[1] == 250937,
+        "the end of combat kept the class fallback")
+    -- A build under the lingering flag keeps the known talents, and the next one reads them.
+    tree = 2
+    c.Resolve.SpellsChanged()
+    Check(Keys(c.Resolve.Build().ess.entries) == "s12042,b101", "the combat flag alone erased the known talent build")
+    world.flagged = false
+    Check(Keys(c.Resolve.Build().ess.entries) == "s11129,b101", "the build after the combat flag kept the old talents")
+    -- An unchanged fight builds nothing; a respec event in combat waits for its end.
+    world.combat = true
+    c.Resolve.SpellsChanged()
+    c.Resolve.Build()
+    world.combat = false
+    Check(c.Resolve.ResumeConditions() == false and c.Resolve.ResumeConditions() == false, "an unchanged fight asked for a build")
+    world.combat = true
+    c.Resolve.SpellsChanged()
+    world.combat, tree = false, 1
+    Check(c.Resolve.ResumeConditions() == true and Keys(c.Resolve.Build().ess.entries) == "s12042,b101", "a respec in combat was lost")
+    -- An own list and the opt-out stay as they are.
+    local own = world.CDM.CleanLists({ specs = { [1482] = { ess = { "s2139" } } }, replace = { [1482] = { ess = true } } })
+    for _, case in ipairs({ { own, true, "s2139" }, { world.CDM.CleanLists(nil), false, "b101" } }) do
+        c.lists, c.state.raidEssentials, c.state.foreverBuild = case[1], case[2], nil
+        world.combat = true
+        c.Resolve.SpellsChanged()
+        Check(Keys(c.Resolve.Build().ess.entries) == case[3], "in combat: " .. case[3])
+        world.combat = false
+        c.Resolve.ResumeConditions()
+        Check(Keys(c.Resolve.Build().ess.entries) == case[3], "after combat: " .. case[3])
+    end
+    c.lists, c.state.raidEssentials = world.CDM.CleanLists(nil), true
+
+    -- The new preference reaches the shown potion: its entry changes no
+    -- field, so the flush refreshes the item entries once.
+    local noop, queue, refreshed = function() end, {}, {}
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    local function Frame()
+        local fns = queue
+        queue = {}
+        for i = 1, #fns do fns[i]() end
+    end
+    world.S.NewUnitRunner = function() return function(_, _, _, fn, a, b) fn(a, b) end, noop, noop end
+    world.S.Dispatch = function(fn, ...) return fn(...) end
+    c.Layout = { dirty = {}, Request = noop, Flush = noop, ApplyAll = noop, Apply = noop }
+    c.Preview, c.ActionGlows, c.ActionUsableGlows = { Decorate = noop }, { Refresh = noop }, {}
+    c.Icons = { Texture = noop, Sync = function(slot)
+        for _, entry in ipairs(c.plans[slot] and c.plans[slot].entries or {}) do entry.icon = entry.icon or {} end
+    end }
+    c.Auras, c.Native, c.Visibility = { Sync = noop, Restyle = noop }, { Apply = noop }, { ApplyAll = noop, Apply = noop }
+    c.Time = { Refresh = function(entry, reason) refreshed[entry.key] = reason end, BeginQueries = noop, EndQueries = noop }
+    c.Effects = { Update = noop, Usable = noop, CombatChanged = noop }
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Flush.lua"))("MSUF_Suite_CooldownManager", world.P)
+    local F = c.Flush
+    F.BindDataUnits(noop, c.Index.Rebuild, noop, noop, noop)
+    local function Resolved()
+        for key in pairs(refreshed) do refreshed[key] = nil end
+        F.dirty.resolve = true
+        F.Schedule()
+        Frame()
+    end
+    Resolved()
+    Resolved()
+    Check(c.entries.i2459.icon and next(refreshed) == nil, "an unchanged build refreshed an entry")
+    tree = 3
+    c.Resolve.SpellsChanged()
+    Resolved()
+    Check(next(refreshed) == nil, "a build with the same potions refreshed an entry")
+    class, tree, c.state.specID = "DRUID", 3, 1484
+    c.Resolve.SpellsChanged()
+    Resolved()
+    Check(c.Presets.preferredPotions[1] == 250949 and refreshed.i2459 == "item", "the shown potion missed the new talent build")
 end
 
 print(("CDM Forever spell ranks: %d checks passed"):format(checks))

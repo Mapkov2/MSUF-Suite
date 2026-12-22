@@ -30,10 +30,11 @@ local function BearBuild()
     end
 end
 
--- Called at a rebuild outside combat. A tie, an unavailable group or an
--- unspent tree leaves the caller on its class fallback.
-function Client.ForeverBuild()
-    if Suite.InCombat() then return end
+-- Called at a rebuild outside combat, or for a combat event (Suite.InCombat).
+-- A tie, an unavailable group or an unspent tree leaves the caller on its
+-- class fallback.
+function Client.ForeverBuild(event)
+    if Suite.InCombat(event) then return end
     local _, class = UnitClass("player")
     local row = Suite.Public(class) and trees[class]
     local spec, traits, finite = C_SpecializationInfo, C_Traits, Suite.Finite

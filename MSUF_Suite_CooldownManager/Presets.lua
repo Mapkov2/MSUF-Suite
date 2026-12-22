@@ -307,12 +307,19 @@ function Presets.StockedPotion(preferred, count)
     end
 end
 
+-- buildHeld: a fight held the talent read back; its end reads (BuildMoved).
 function Presets.SelectBuild(enabled)
     local state = C.state
-    if not P.NS.IsCombatLocked() then
-        state.foreverBuild = P.NS.Client.ForeverBuild()
-    end
+    Presets.buildHeld = P.NS.InCombat()
+    if not Presets.buildHeld then state.foreverBuild = P.NS.Client.ForeverBuild() end
     Presets.preferredPotions = enabled and preferences[state.foreverBuild] or nil
+end
+-- For PLAYER_REGEN_ENABLED only. Whether the held read found another build.
+function Presets.BuildMoved()
+    if not Presets.buildHeld then return false end
+    local state, before = C.state, C.state.foreverBuild
+    Presets.buildHeld, state.foreverBuild = false, P.NS.Client.ForeverBuild("PLAYER_REGEN_ENABLED")
+    return state.foreverBuild ~= before
 end
 
 -- Active racial abilities, appended to the Potions and racials bar. Retail's
