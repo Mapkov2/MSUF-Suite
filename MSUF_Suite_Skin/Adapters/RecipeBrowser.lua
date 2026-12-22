@@ -376,7 +376,7 @@ function Tools.Attach(root)
     if strip.line == current.professionID and strip:IsVisible() then
         -- The estimates belong to the skill the list was read at.
         if panel and panel:IsShown() and (panel.level ~= current.skillLevel or panel.cap ~= current.maxSkillLevel) then
-            Start(panel.profit, panel.page)
+            Start(panel.profit, job and job.page or panel.page)
         end
         return
     end

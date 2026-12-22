@@ -300,6 +300,17 @@ NS.ProfessionTools.Attach(window)
 level = 100
 NS.ProfessionTools.Attach(window)
 Shown(first+2, "")
+-- Two skill changes before the first delayed batch finishes keep the user's page.
+local queue = {}
+C_Timer.After = function(_, fn) queue[#queue + 1] = fn end
+level = 80
+NS.ProfessionTools.Attach(window)
+level = 81
+NS.ProfessionTools.Attach(window)
+assert(#queue == 2, "two consecutive skill updates did not queue two batches")
+for _, fn in ipairs(queue) do fn() end
+Shown(first+4, "~48%")
+C_Timer.After = function(_, fn) fn() end
 NS.ProfessionTools.Hide()
 -- Recheck the item when the click arrives, even if the same item link
 -- has moved into the same bag slot. Never arm on a stale or locked slot.
