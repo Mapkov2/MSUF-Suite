@@ -390,7 +390,8 @@ function Workspace.Select(ui, kind)
     P.Suite.HostBridge.SetMenuFlowEntries(ui.builder, {})
     changed = changed or tab ~= requested
     tab = requested
-    if personal then P.NameplatesOverlay.Close() end
+    -- An open overlay holds the rows of the plate type it opened on.
+    if personal or changed then P.NameplatesOverlay.Close() end
     if ui.preview and ui.preview.personalPreviewEnabled and not personal then P.NameplatesPersonal.Leave(ui.preview) end
     if ui.selector then ui.selector:Refresh() end
     if changed and ui.copyPopup then ui.copyPopup.Hide() end

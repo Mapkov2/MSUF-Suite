@@ -230,6 +230,29 @@ do
         "searching a setting on the same part left its control behind the stacking overlay")
 end
 
+-- Another plate type's tab closes the open overlay: its rows write the type it opened on.
+do
+    local overlay = P.NameplatesOverlay
+    for _, pair in ipairs({ { "enemy", "neutral" }, { "friendly", "friendlyNpc" } }) do
+        local from, to = pair[1], pair[2]
+        Workspace.PickTab(from)
+        assert(overlay.Open(preview, "clickAndRange", "plate"), "no click area overlay on " .. from)
+        Workspace.PickTab(to)
+        assert(Workspace.Tab() == to and not overlay.IsOpen() and preview.inspector:IsVisible(),
+            "the " .. to .. " tab kept the overlay of " .. from)
+        local row = assert(overlay.Open(preview, "clickAndRange", "plate")).rowByKey[to .. "ClickboxEnabled"]
+        local box, before = assert(row and row.frame:IsVisible() and row.widgets[1]), P.Get(ID, from .. "ClickboxEnabled")
+        box:SetChecked(true)
+        Click(box)
+        assert(P.Get(ID, to .. "ClickboxEnabled") == true and P.Get(ID, from .. "ClickboxEnabled") == before,
+            "the overlay opened on " .. to .. " edits another plate type")
+        assert(P.Set(ID, to .. "ClickboxEnabled", false))
+        overlay.Close()
+    end
+    Workspace.PickTab("enemy")
+    assert(Nav.SelectPart("plate", { tab = "basics" }))
+end
+
 -- Keep the inspector at 360 while the list first narrows to 200. At the narrowest width both rails
 -- remain docked and only then do the gaps shrink. Preserve a 600-wide preview whenever there is room.
 local EXPECTED = {
