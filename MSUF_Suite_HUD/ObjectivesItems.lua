@@ -57,8 +57,18 @@ function O.RowItem(self, button, id)
 end
 
 function O.RefreshItems(self, event, watched)
-    if event == "UPDATE_BINDINGS" then self.itemKey = nil end
     local shortcut = self.questItemShortcut
+    if event == "GAME_PAD_ACTIVE_CHANGED" or event == "UPDATE_BINDINGS" then
+        self.itemKey = nil
+        local key = Key(self)
+        if shortcut and shortcut.hotkey then shortcut.hotkey:SetText(key) end
+        if self.itemButtons then
+            for button, id in pairs(self.itemButtons) do
+                if id == self.boundQuest and shortcut and shortcut.itemLink == button.itemLink then button.hotkey:SetText(key) end
+            end
+        end
+        return
+    end
     if shortcut and shortcut:IsShown() and shortcut.hotkey and (not watched or watched == self.boundQuest) then
         Paint(shortcut, self.boundQuest, Key(self))
     end

@@ -2262,6 +2262,16 @@ do
     end
     tracker:Refresh()
     Bound("item:778", "before raid combat")
+    local binding, text, style = GetBindingKey, S.KeyText, "Generic"
+    GetBindingKey = function() return "PAD1" end
+    S.KeyText = function(key) assert(key == "PAD1") return style end
+    tracker.context.events.UPDATE_BINDINGS(tracker, "UPDATE_BINDINGS")
+    assert(tracker.questItemShortcut.hotkey.text == "Generic")
+    style = "Letter"
+    tracker.context.events.GAME_PAD_ACTIVE_CHANGED(tracker, "GAME_PAD_ACTIVE_CHANGED", true)
+    assert(tracker.questItemShortcut.hotkey.text == "Letter", "item key retained the old pad label")
+    GetBindingKey, S.KeyText = binding, text
+    tracker.context.events.UPDATE_BINDINGS(tracker, "UPDATE_BINDINGS")
     for _, pause in ipairs({ false, true }) do
         tracker.config.pauseInRaidCombat = pause
         tracker.context.events.PLAYER_REGEN_DISABLED(tracker, "PLAYER_REGEN_DISABLED")

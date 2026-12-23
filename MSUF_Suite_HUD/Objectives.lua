@@ -508,6 +508,8 @@ end
 -- collectibles are shown and the tracker works.
 function O.ItemEvents(self, enabled)
     SetSingleEvent(self, "itemCooldowns", "BAG_UPDATE_COOLDOWN", enabled, O.RefreshItems)
+    SetSingleEvent(self, "itemPad", "GAME_PAD_ACTIVE_CHANGED", enabled, O.RefreshItems)
+    if not enabled then self.itemKey = nil end
 end
 
 local function SyncCollectedEvents(self, enabled)
@@ -542,7 +544,7 @@ SyncWorkEvents = function(self)
     if MythicPlus then SetEventGroup(self, "mplus", MYTHIC_PLUS_EVENTS, working) end
     local show = listMode and c.showQuestItems ~= false
     SetSingleEvent(self, "itemKeys", "UPDATE_BINDINGS", show, O.RefreshItems)
-    SetSingleEvent(self, "itemCooldowns", "BAG_UPDATE_COOLDOWN", show and self.boundQuest ~= nil, O.RefreshItems)
+    O.ItemEvents(self, show and self.boundQuest ~= nil)
     SetSingleEvent(self, "rewards", "QUEST_DATA_LOAD_RESULT", listMode and c.questDetails == true, O.RewardLoaded)
     O.SyncJourney(self, not listMode)
     if not listMode then O.UpdateQuestItem(self, true) end
