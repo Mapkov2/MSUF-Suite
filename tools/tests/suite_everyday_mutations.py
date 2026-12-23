@@ -22,6 +22,7 @@ mutations = [
 ]
 # The fixture takes STYLE > Shapes from the shared square stub (suite_test_support.lua) and the real ShapeArt.lua.
 files = [test, "tools/tests/comfort_fixture.lua", "tools/tests/suite_test_support.lua", "MSUF_Suite/Core/ShapeArt.lua",
+         "MSUF_Suite/Core/InventoryRules.lua",
          "MSUF_Suite_Modules/SuiteNotices.lua", "MSUF_Suite_QualityOfLife/SharedItems.lua"]
 # Quality of Life groups its files in domain folders; copy each from where it lives.
 files += [next((root / "MSUF_Suite_QualityOfLife").rglob(name)).relative_to(root).as_posix()
