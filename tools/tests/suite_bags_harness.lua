@@ -484,6 +484,7 @@ function H.BuildClient(W, env)
     -- UpdateUIPanelPositions (Blizzard_UIParentPanelManager): a pass anchors the
     -- left panel, the bank, at the top left of the screen in its own scale. A
     -- closed bank is no panel of the manager's, unless the pass is for it.
+    UpdateScaleForFitForOpenPanels = function() W.BankFrame:SetScale(1) end
     UpdateUIPanelPositions = function(frame)
         W.panelPasses = (W.panelPasses or 0) + 1
         local bank = W.BankFrame

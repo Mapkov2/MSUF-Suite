@@ -35,9 +35,25 @@ local function MoverStateChanged()
     if M.active and S.editMode then S.RefreshOwnedMovers("bags") end
 end
 
+-- The delegate's viewport pass resets open panel scales and bypasses the
+-- global position function. Re-apply custom scale before anchoring again.
+local function AfterFit()
+    if not M.active or not BankFrame:IsShown() then return end
+    if NS.InCombat() then
+        BankWindow.applied.scale = nil
+        S.Queue("bags")
+    elseif M.config.bankWindowScale ~= 1 then
+        M.context:Scale(BankFrame, M.config.bankWindowScale)
+        PanelPass()
+    else
+        Place()
+    end
+end
+
 local function InstallHooks()
     if BankWindow.hooked then return end
     hooksecurefunc("UpdateUIPanelPositions", AfterPanelPass)
+    hooksecurefunc("UpdateScaleForFitForOpenPanels", AfterFit)
     BankFrame:HookScript("OnShow", MoverStateChanged)
     BankFrame:HookScript("OnHide", MoverStateChanged)
     BankWindow.hooked = true
