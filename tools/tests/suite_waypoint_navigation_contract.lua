@@ -152,7 +152,7 @@ local NS = { Defaults = {}, Client = {}, Public = Public, Finite = Finite, Publi
     Safety = { IsForbidden = function() return false end,
         HookScript = function(frame, script, callback) return frame:HookScript(script, callback) end } }
 NS.Finish = function(fn, ...) return true, fn(...) end
-local Suite = { Public = Public, Finite = Finite, PublicText = PublicText, Text = function(text) return text end,
+local Suite = { instances = modules, Public = Public, Finite = Finite, PublicText = PublicText, Text = function(text) return text end,
     Install = function(id, module) modules[id] = module end, CreateFrame = function(_, _, parent) return Frame(parent) end,
     CreateTexture = function(parent) return Frame(parent) end, RGB = function() return .5, .7, .9 end,
     ResolveFont = function() return nil end, GlobalFontPath = function() return "font" end,
@@ -160,7 +160,7 @@ local Suite = { Public = Public, Finite = Finite, PublicText = PublicText, Text 
     PlaceEdges = function() counters.writes = counters.writes + 1 end,
     Print = function() end, Dispatch = function(fn, ...) return fn(...) end,
     RegisterSlash = function() end, UnregisterSlash = function() end,
-    WaypointPoints = function() return points end, ToolListWindow = { Refresh = function() end } }
+    WaypointPoints = function() return points end, ToolListWindow = { Refresh = function() end, Close = function() end } }
 private.NS, private.Suite = NS, Suite
 assert(loadfile(base .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Navigation.lua"))("MSUF_Suite", NS)
@@ -804,7 +804,7 @@ do
     Suite.CharacterData = function() return store end
     Suite.BlizzardText = function(_, fallback) return fallback end
     Suite.Confirm = function(_, question) confirm = question.callback end
-    Suite.ToolListWindow = { Refresh = function() end, Open = function(_, spec) open = spec end,
+    Suite.ToolListWindow = { Refresh = function() end, Close = function() end, Open = function(_, spec) open = spec end,
         Edit = function(_, spec) edit = spec end }
     EventRegistry.TriggerEvent = function(_, event)
         assert(event == "MSUF_Suite.SavedWaypointsChanged")

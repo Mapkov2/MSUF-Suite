@@ -51,7 +51,6 @@ local function RestoreArt(self)
     self.ownsArt, self.restorePending = false, false
     if not self.distanceHandle then self.publicArt = nil end
 end
-
 -- Whether the native art can be taken over, without touching it.
 local function Ownable(self)
     if self.ownsArt then return true end
@@ -59,7 +58,6 @@ local function Ownable(self)
     local protected = self.native:IsProtected()
     return Suite.Public(protected) and not protected
 end
-
 -- Blizzard's marker stays unprotected in the open world, so a destination
 -- that appears in combat (a reload, a new guide step) is taken over too.
 local function OwnArt(self)
@@ -84,7 +82,6 @@ local function OwnArt(self)
     end
     return true
 end
-
 -- No sampling and no marker. The native art stays as it is: a marker that
 -- was taken over stays hidden. Accepted trade for a pause: a destination the
 -- Suite does not follow that becomes current meanwhile gets Blizzard's marker
@@ -103,13 +100,11 @@ local function Halt(self)
     self.settled = false
     self.model.valid, self.model.mode = false, nil
 end
-
 local function Stop(self)
     Halt(self)
     RestoreArt(self)
     Navigation.ReleaseDistance(self)
 end
-
 local function Proximity(self, distance)
     local near = distance <= self.config.soundDistance
     if self.model.near == near then return end
@@ -122,7 +117,6 @@ local function Proximity(self, distance)
     end
     self.model.near = near
 end
-
 local function ReadPosition(self)
     local valid = C_Navigation.HasValidScreenPosition()
     if not Public(valid) or valid ~= true then return false end
@@ -151,7 +145,6 @@ local function ReadPosition(self)
     if not config.showInCombat and NS.InCombat() then model.mode = nil end
     return true
 end
-
 -- The parent's centre, size and scales change with the UI scale, the window
 -- size or the parent itself. Those are announced (UI_SCALE_CHANGED,
 -- DISPLAY_SIZE_CHANGED, Module:Refresh), and the geometry is read then. Every
@@ -187,7 +180,6 @@ local function ReadScreen(self)
     screen.valid, screen.age = true, 0
     return true
 end
-
 -- The second result says that the marker's place on screen may have changed
 -- (a new anchor, or parent geometry that was read anew): whether the pointer
 -- is over the marker must then be asked after this, not before.
@@ -232,13 +224,11 @@ local function Position(self, sample)
     self.projectionX, self.projectionY = x0, y0
     return true, moved
 end
-
 local function Lost(self)
     self.model.valid, self.model.mode = false, nil
     Navigation.Hide(self.view)
     RestoreArt(self)
 end
-
 -- A completed sample of a player who is not moving stays true until the
 -- projection moves, the pointer changes the hover fade or an event arrives.
 -- x and y are the projection centre when this tick has read it already.
@@ -249,7 +239,6 @@ local function Settle(self, x, y)
     end
     self.sampleX, self.sampleY, self.settled, self.quiet = x, y, true, 0
 end
-
 -- Places and paints what ReadPosition found. A marker that cannot show is not
 -- placed. The native art is taken over only once the marker is placed, so an
 -- unreadable position writes no native alpha. x and y are what this tick has
@@ -281,7 +270,6 @@ local function Show(self, x, y, hovered)
         Settle(self, x, y)
     end
 end
-
 -- A full sample: an event, a refresh, and every tick of a marker that is not
 -- settled (a moving player's, a hidden one that cannot show).
 local function Paint(self)
@@ -777,6 +765,7 @@ end
 
 function Module:Refresh()
     if not self.view then return end
+    Suite.ToolListWindow.Refresh(self)
     self.model.rounded, self.anchor = nil, nil
     if not self.distanceHandle then self.host:SetParent(self.config.showWithHiddenUI and WorldFrame or UIParent) end
     self.screenAnchored, self.screen.valid, self.projectionX = false, false, nil
@@ -791,6 +780,8 @@ function Module:Refresh()
 end
 
 function Module:Disable()
+    Suite.ToolListWindow.Close(self)
+    Navigation.SetQuests(nil)
     if self.arrivalHandle then
         self.arrivalHandle:Unregister()
         self.arrivalHandle = nil

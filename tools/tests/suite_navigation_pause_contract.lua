@@ -173,7 +173,7 @@ local Suite = { Public = Public, Finite = Finite, PublicText = PublicText, Text 
     PlaceEdges = function() counters.writes = counters.writes + 1 end,
     Print = function() end, Dispatch = function(fn, ...) return fn(...) end,
     RegisterSlash = function() end, UnregisterSlash = function() end,
-    WaypointPoints = function() return points end, ToolListWindow = { Refresh = function() end } }
+    WaypointPoints = function() return points end, ToolListWindow = { Refresh = function() end, Close = function() end } }
 private.NS, private.Suite = NS, Suite
 assert(loadfile(base .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Navigation.lua"))("MSUF_Suite", NS)

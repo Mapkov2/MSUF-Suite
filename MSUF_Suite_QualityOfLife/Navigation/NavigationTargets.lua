@@ -24,8 +24,10 @@ function Navigation.EnableLinks()
     hooksecurefunc("SetItemRef", FollowLink)
 end
 
+-- Every edit of the saved places, wherever it is made: the lists that show them and the map follow.
 function Navigation.Changed()
     EventRegistry:TriggerEvent("MSUF_Suite.SavedWaypointsChanged")
+    Suite.ToolListWindow.Refresh(Suite.instances.waypointLists)
     local owner = Navigation.owner
     if owner then
         Suite.ToolListWindow.Refresh(owner)
@@ -130,8 +132,8 @@ end
 
 local function Rows()
     local rows = {}
-    for index, point in ipairs(Suite.WaypointPoints() or {}) do
-        rows[#rows + 1] = { key = index, point = point, label = point.name,
+    for _, point in ipairs(Suite.WaypointPoints() or {}) do
+        rows[#rows + 1] = { key = point, point = point, label = point.name,
             detail = Suite.Text("%s · %.1f, %.1f", true):format(point.list, point.x * 100, point.y * 100) }
     end
     return rows

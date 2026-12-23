@@ -17,18 +17,13 @@ local function Store()
 end
 local function Rows()
     local rows = {}
-    for i, point in ipairs(Store() or {}) do
+    for _, point in ipairs(Store() or {}) do
         local info = C_Map.GetMapInfo(point.map)
         local zone = S.Public(info) and type(info) == "table" and S.PublicText(info.name) or S.Text("Unknown map")
-        rows[#rows + 1] = { key = i, point = point, label = point.list .. " - " .. point.name,
+        rows[#rows + 1] = { key = point, point = point, label = point.list .. " - " .. point.name,
             detail = S.Text("%s · %.1f, %.1f", true):format(zone, point.x * 100, point.y * 100) }
     end
     return rows
-end
-
-local function PointsChanged()
-    S.ToolListWindow.Refresh(M)
-    S.Navigation.Changed()
 end
 
 local function SavePoint(point)
@@ -46,7 +41,7 @@ local function SavePoint(point)
                     if #points >= 100 then return false, S.Text("Keep at most 100 saved waypoints.") end
                     point.list, M.lastList = list, list
                     points[#points + 1] = point
-                    PointsChanged()
+                    S.Navigation.Changed()
                     return true
                 end })
             return true
@@ -98,7 +93,7 @@ local function Remove(_, row)
         acceptText = S.Text("Remove"), cancelText = S.BlizzardText("CANCEL", "Cancel"), callback = function()
             if NS.DB ~= profile or NS.InCombat() or not M.active then return end
             for i, p in ipairs(Store() or {}) do if p == point then table.remove(Store(), i) break end end
-            PointsChanged()
+            S.Navigation.Changed()
         end })
 end
 
@@ -163,7 +158,7 @@ local function SaveImport(points, imports, window)
         end
     end
     M:Open()
-    PointsChanged()
+    S.Navigation.Changed()
 end
 
 local function PreviewImport(points, imports, summary)
