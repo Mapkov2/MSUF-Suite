@@ -98,7 +98,7 @@ end
 -- MSUF owns the selected profile in the unified UI. A Suite profile with the
 -- same name is created from current settings on the first switch; older Suite
 -- profiles are retained, never renamed or discarded.
-function P.SyncActive(name)
+function P.SyncActive(name, starting)
     if Suite.suppressProfileSync or not Suite.RootDB or not DB.IsProfileName(name) then return false end
     local installation = Suite.RootDB.installation
     if installation and installation.status == "complete" and installation.profile == "suite"
@@ -108,11 +108,11 @@ function P.SyncActive(name)
     end
     if DB.GetActiveProfileName() ~= name then
         if not DB.HasProfile(name) then
-            local base, why = Suite.ProfileVariants.BaseProfile(DB.GetActiveProfileName())
+            local base, why = Suite.ProfileVariants.BaseProfile(DB.GetActiveProfileName(), starting ~= true)
             if not base then return false, why end
             if not DB.CreateFromProfile(name, base) then return false end
         end
-        local ok, reason = DB.Activate(name)
+        local ok, reason = DB.Activate(name, nil, starting == true)
         if not ok then return false, reason end
     end
     local skin = SkinEngine()

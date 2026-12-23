@@ -152,7 +152,14 @@ local function PrepareProfiles(transition)
     Step(Suite.Skin, "SetEnabled", Suite.RootDB.skinEnabled ~= false)
     Step(profiles, "EnsureNewCharacterProfile")
     Step(Suite.ProfileVariants,"Register")
-    Step(profiles, "SyncActive", Suite.HostBridge.ActiveFrameProfileName() or "Default")
+    -- Bind the correct profile first. StartNameplateProfile owns the startup
+    -- CVar transaction, including deferral through a combat reload.
+    local name = Suite.HostBridge.ActiveFrameProfileName() or "Default"
+    local ran, synced, why = Suite.Dispatch(Suite.Finish, profiles.SyncActive, name, true)
+    if not ran or synced == false then
+        Suite.Print(Suite.Text(why or "Profile switch failed"))
+        return false
+    end
     Step(Suite.ProfileVariants,"Start")
     Step(Suite.EquipmentProfiles, "Start")
     Step(profiles, "EnsureRetailForeverCooldownLayout")

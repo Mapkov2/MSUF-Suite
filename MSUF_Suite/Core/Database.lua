@@ -422,7 +422,7 @@ local function RestoreProfile(attempt)
     return variantRestored and nativeRestored
 end
 
-function Database.Activate(name, forceNative)
+function Database.Activate(name, forceNative, deferNative)
     if Suite.IsCombatLocked() then return false, "combat" end
     local checked, allowed, why = Suite.Dispatch(Suite.Finish, Suite.ProfileVariants.CanMutate)
     if not checked or not allowed then return false, why or "Profile switch failed" end
@@ -434,6 +434,7 @@ function Database.Activate(name, forceNative)
         previousName = Database.GetActiveProfileName(), previous = previous,
         previousNative = previous and Copy(previous.nameplateCVars),
     }
+    if deferNative then attempt.profileIO = nil end
     local ran, ok, reason = Suite.Dispatch(Suite.Finish, ApplyProfile, attempt, forceNative)
     if not ran or not ok then
         if not RestoreProfile(attempt) then return false, "Profile switch failed; restore the previous profiles manually" end
