@@ -73,8 +73,8 @@ end
 -- keep: the jump that asked brings its own part.
 local function ShowTab(page, tab, keep)
     local state = TabState()
-    local changed = state.tab ~= tab
-    state.tab = tab
+    local changed = page.tab ~= tab
+    state.tab, page.tab = tab, tab
     if page.selector then page.selector:Refresh() end
     local ui = page.ui
     if not ui or not changed and not keep then return end
@@ -141,7 +141,11 @@ local function Build(ctx)
             paint(self, ...)
             self.preview:ShowFields()
         end
-        ui.body:HookScript("OnShow", function() Adapter.page = page end)
+        page.tab = CurrentTab()
+        ui.body:HookScript("OnShow", function()
+            Adapter.page = page
+            if not P.Combat() and page.tab ~= CurrentTab() then ShowTab(page, CurrentTab()) end
+        end)
         ui.inspectedKey = CurrentTab() == "reminders" and (TabState().tile or DEFAULT_TILE) or FIRST[CurrentTab()]
         ui.preview:Select(ui.inspectedKey)
         ui:Layout()
