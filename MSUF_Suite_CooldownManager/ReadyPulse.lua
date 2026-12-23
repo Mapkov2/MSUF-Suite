@@ -148,6 +148,17 @@ end
 
 -- A cooldown on a bar with the pulse switched on became ready (entry: the
 -- plan's entry; its texture is a plain value).
+function Pulse.FirstEntry(plan)
+    for i = 1, plan and #plan.entries or 0 do
+        if not plan.entries[i].blank then return plan.entries[i] end
+    end
+end
+local function Art(entry)
+    if entry.family == K.FAMILY.COOLDOWN then
+        return entry.ov and entry.ov.icon or entry.categoryTexture or entry.texture
+    end
+    return entry.texture
+end
 function Pulse.Ready(entry, charges)
     if Refused() then return end
     -- Different bars can receive the same spell update in one frame.
@@ -162,7 +173,7 @@ function Pulse.Ready(entry, charges)
         if shown[spell] and shown[spell] ~= entry then return end
         shown[spell] = entry
     end
-    local icon = entry.texture or K.QUESTION_ICON
+    local icon = Art(entry) or K.QUESTION_ICON
     if not frame then frame = New() end
     if not playing then return Play(entry.slot, icon, entry.name, charges) end
     if count == QUEUE then Remove(1) end
@@ -294,9 +305,9 @@ function Pulse.Edit()
     Pulse.Place(state.pulseX, state.pulseY)
     for slot, plan in pairs(C.plans) do
         local view = C.views[slot]
-        local entry = view and view.on and view.readyPulse and plan.entries[1]
-        if entry and entry.texture then
-            return Draw(target, state, entry.texture, entry.name, 1, state.pulseSize, state.pulseMotion)
+        local entry = view and view.on and view.readyPulse and Pulse.FirstEntry(plan)
+        if entry and Art(entry) then
+            return Draw(target, state, Art(entry), entry.name, 1, state.pulseSize, state.pulseMotion)
         end
     end
     Draw(target, state, K.QUESTION_ICON, S.Text("Ready pulse"), 1, state.pulseSize, state.pulseMotion)
