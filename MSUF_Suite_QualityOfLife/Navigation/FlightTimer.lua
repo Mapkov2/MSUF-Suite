@@ -31,7 +31,8 @@ local BAR_LOOKS = {
 }
 -- The route line under a node's tooltip (setting routePreview).
 local function AddRoute(self, index)
-    local route = self.active and self.config.routePreview and self.routes[index]
+    local node = S.Finite(index) and self.nodes[index]
+    local route = node and node.reachable and self.active and self.config.routePreview and self.routes[index]
     if route and not NS.Safety.IsForbidden(GameTooltip) then
         local estimate, approximate = Flight.Estimate(self, route)
         local line = route.key
@@ -566,7 +567,7 @@ local function ExpireLandingEstimate(self)
 end
 
 local function Forget(self)
-    self.plannedStop = nil
+    self.plannedStop, self.interrupted = nil, nil
     if self.landingDeadline then self.context:Cancel(ExpireLandingEstimate) end
     if self.onTaxi or self.resume then self.context:RemoveEvent("PLAYER_LOGOUT") end
     self.departed, self.current, self.earlyLanding, self.requested, self.onTaxi = nil, nil, nil, nil, nil
@@ -622,7 +623,7 @@ end
 -- Only a whole journey on a known route teaches its time.
 local function Land(self, now)
     local elapsed = now - self.departed
-    if self.current and self.onTaxi and not self.earlyLanding and not self.resumed and elapsed > 3 then
+    if self.current and self.onTaxi and not self.earlyLanding and not self.resumed and not self.interrupted and elapsed > 3 then
         local times = self.timings
         if not times[self.current.key] then
             local count = 0
@@ -642,6 +643,7 @@ end
 -- Control can be lost before the taxi flag appears. Sample the flag once per
 -- event and read the clock only when starting or ending a flight.
 function M:TaxiState(event)
+    if self.departed and event == "PLAYER_ENTERING_WORLD" then self.interrupted = true end
     local taxi = UnitOnTaxi("player")
     if not S.Public(taxi) then
         if not event then Update(self, false, true) end
@@ -717,6 +719,9 @@ function M:Enable()
     if not self.hooked then
         hooksecurefunc("TakeTaxiNode", function(index)
             if self.active then Takeoff(self, index) end
+        end)
+        hooksecurefunc(C_SummonInfo, "ConfirmSummon", function()
+            if self.onTaxi then self.interrupted = true end
         end)
         hooksecurefunc("TaxiRequestEarlyLanding", function()
             if not self.active or self.earlyLanding then return end

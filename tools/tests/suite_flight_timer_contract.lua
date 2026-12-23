@@ -94,7 +94,13 @@ TaxiGetDestY=function(i,part) return nodes[part+1][3] end
 TaxiGetNodeSlot=function(i,part) return part+1 end
 local hooks,events={},{}
 -- The client's rule: a name without a function raises.
-hooksecurefunc=function(name,fn)
+C_SummonInfo = { ConfirmSummon = function() end }
+hooksecurefunc=function(name,fn,post)
+    if name == C_SummonInfo then
+        assert(fn == "ConfirmSummon" and type(post) == "function")
+        hooks[fn] = post
+        return
+    end
     assert(type(_G[name])=="function","hooksecurefunc(): "..name.." is not a function")
     hooks[name]=fn
 end
