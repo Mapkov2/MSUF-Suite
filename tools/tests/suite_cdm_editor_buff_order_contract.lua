@@ -87,19 +87,22 @@ print('Independent resolver matrix passed')
 assert(C.GuideProfiles[259].moves[105493]==2,"missing Envenom")
 NS.RootDB.cdmEditorCatalog[profile][259]=nil
 local recs,ord,buf={},{},{}
-for _,id in ipairs({42046,105492,31054,105493}) do
-
+for _,id in ipairs({42046,105492,31054,105493,91850,105314}) do
  recs[id]={id=id,key='b'..id,spell=400000+id,family=2,bar='buf',category=2,defaultCategory=2,known=true}
  ord[#ord+1]=id
  buf[#buf+1]='b'..id
 end
+recs[91850].spell,recs[105314].spell=703,1943
 C.Catalog.records,C.Catalog.order=recs,ord
+assert(C.AddPresetAuras(C.GuideProfiles[259],buf,recs)==2 and buf[1]=='a1249810' and buf[2]=='a1248775',
+ 'Finish the Job and Unshakeable Drive must precede the viewer rows')
 C.Catalog.defaultByBar={ess={},uti={},buf=buf,bar={}}
 C.Catalog.content=C.Catalog.content+1
 C.Catalog.generation=C.Catalog.generation+1
 C_CooldownViewer.GetCooldownViewerCooldownInfo=function(id)
+ if id==109474 then return {spellID=8680,category=2,flags=2} end
  local rec=recs[id]
- return rec and {spellID=rec.spell,category=2,linkedSpellIDs={}}
+ return rec and {spellID=rec.spell,category=2,flags=2,linkedSpellIDs={}}
 end
 C.state.specID,C.state.raidEssentials=259,true
 C.views.buf={kind=CDM.KIND.AURA_ICON,on=true}
@@ -108,7 +111,9 @@ config.listsData,config.raidEssentials,config.buf_on='',true,true
 local actual=table.concat(C.Resolve.Keys('buf'),',')
 -- A native record hidden by Blizzard has no assigned bar. It is still
 -- valid metadata for the default list saved by the live catalog.
-local saved={defaults={buf=buf}}
+-- A cached observation from before the guide update still has the old
+-- three-icon list, but it contains metadata for all six native auras.
+local saved={defaults={buf={'b42046','b105492','b31054'},bar={'b105493'}}}
 for _,id in ipairs(ord) do
  local rec=recs[id]
  saved[#saved+1]={key=rec.key,slot=id==105492 and 'buf' or nil,family=2,spell=rec.spell,known=true}
@@ -116,9 +121,25 @@ end
 NS.RootDB.cdmEditorCatalog[profile][259]=saved
 local observed=C.Editor.Context(259,4,config)
 assert(Keys(observed.bars.buf)==actual,'SAVED_GUIDE_DROPS_NATIVE_HIDDEN_AURAS')
+assert(#observed.bars.bar==0 and #saved.defaults.buf==3,'stale guide changed saved metadata or duplicated a timer')
 NS.RootDB.cdmEditorCatalog[profile][259]=nil
 C.Catalog.generation=C.Catalog.generation+1
 local editor=C.Editor.Context(259,4,config)
-assert(editor.catalogCount==4,'missing client metadata created a phantom guide entry')
+assert(editor.catalogCount==6,'missing client metadata created a phantom guide entry')
 print('priority guide buff order','runtime='..actual,'editor='..Keys(editor.bars.buf))
 assert(Keys(editor.bars.buf)==actual,'OFFLINE_GUIDE_BUFF_ICONS_ORDER_DIFFERS')
+
+-- Earlier Modern Raid UI exports used plain target aura keys. Keep the
+-- explicit DoT row and omit its implicit native twin on both paths.
+local function CheckDots(on, explicit, expected)
+ C.views.c3={kind=CDM.KIND.AURA_ICON,on=on}
+ config.c3_on,config.c3_kind,config.c3_shareContents=on,CDM.KIND.AURA_ICON,false
+ C.lists=CDM.CleanLists({specs={[259]={c3={'d703','d1943'},buf=explicit}},replace={[259]={buf=explicit~=nil}}})
+ config.listsData=assert(CDM.Codec.EncodeLists(C.lists))
+ local runtime=table.concat(C.Resolve.Keys('buf'),',')
+ local offline=Keys(C.Editor.Context(259,4,config).bars.buf)
+ assert(runtime==expected and offline==runtime,'DoT aliases '..runtime..' / '..offline)
+end
+CheckDots(true,nil,'a1249810,a1248775,b42046,b105492,b31054,b105493')
+CheckDots(false,nil,actual)
+CheckDots(true,{'b91850'},'b91850')

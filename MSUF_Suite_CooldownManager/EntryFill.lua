@@ -249,15 +249,15 @@ local function Harmful(id)
     return known
 end
 -- The same viewer ID can name a different effect on another client.
-local playerAuraIDs = NS.Client.isForever and {
+local FOREVER_PLAYER_AURAS = {
     [199342] = { [400573] = true, [1337226] = true }, -- Arcane Blast stacks
     [200237] = { [14278] = true }, -- Ghostly Strike dodge
-} or C.Const.PLAYER_AURA_IDS
+}
 local function AuraUnit(base, override, tooltip, linked, recordID, ids)
     -- A cast can damage enemies while every aura it supplies is on its caster.
     -- Apply audited native metadata only while the complete identity set agrees;
     -- a changed override, tooltip or linked alias falls back to the normal route.
-    local player = playerAuraIDs[recordID]
+    local player = (NS.Client.isForever and FOREVER_PLAYER_AURAS or C.Const.PLAYER_AURA_IDS)[recordID]
     if player and C.Const.SameSet(player, ids) then return "player" end
     if Harmful(base) or Harmful(override) or Harmful(tooltip) then return "target" end
     for i = 1, #(linked or EMPTY) do

@@ -269,6 +269,17 @@ do
             end
         end
     end
+    -- These 21-point talents are reachable with 30 points in a different tree.
+    for build, extra in pairs({arms={12328}, fury={12292}, protWarrior={12292,12328}}) do
+        for _, spell in ipairs(extra) do
+            Check(Has(C.Presets.RaidEssentials(1491, build), spell), build .. " lost a hybrid talent")
+        end
+    end
+    Check(Has(C.Presets.RaidEssentials(1487, "holyPriest"), 724), "Holy lost Lightwell")
+    Check(Has(C.Presets.RaidEssentials(1487), 724), "Priest fallback lost Lightwell")
+    Check(C.GuideProfiles[1482].moves[199308] == 2, "Pyroblast ranks need a target timer")
+    Check(C.GuideProfiles[1486].moves[200383] == 2, "Iron Creed missing")
+    Check(C.GuideProfiles[1489].moves[200335] == 2, "Water Shield missing")
     Check(Ranks.Canon(1285372) == 1856, "Vanish must include rank 3")
     Check(Ranks.Canon(1325758) == 1316709 and Ranks.Canon(1329549) == 1329283, "missing rogue ranks")
     for _, item in ipairs({ 250937, 250943, 250949, 250954 }) do
@@ -509,6 +520,20 @@ do
     c.Resolve.SpellsChanged()
     Resolved()
     Check(c.Presets.preferredPotions[1] == 250949 and refreshed.i2459 == "item", "the shown potion missed the new talent build")
+
+    -- Check the learned cast rank even without a native viewer record.
+    class, tree, c.state.specID, world.classID = "WARRIOR", 3, 1491, 1
+    world.known = { [1240289] = true, [1329555] = true }
+    c.Resolve.SpellsChanged()
+    c.Resolve.Build()
+    Check(c.entries.s100 and c.entries.s100.spell == 1240289 and c.entries.s100.slot == "uti",
+        "Defensive Stance Charge must share the Charge timer")
+    Check(c.entries.s1329555 and c.entries.s1329555.slot == "ess", "Protection lost Reckless Swings")
+    class, tree, c.state.specID, world.classID = "HUNTER", 2, 1485, 3
+    world.known = { [14266] = true }
+    c.Resolve.SpellsChanged()
+    c.Resolve.Build()
+    Check(c.entries.s2973 and c.entries.s2973.spell == 14266, "Marksmanship lost Raptor Strike")
 end
 
 -- Offline reorder of an unobserved Forever class stores plain spell keys on Utility;

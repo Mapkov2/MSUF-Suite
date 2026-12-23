@@ -8,9 +8,7 @@ local type, pairs = type, pairs
 local EMPTY = C.EMPTY
 local wipe = C.wipe
 local CDM = NS.CDM
--- The per-spell choices in effect for the current specialization (shared
--- choices with this specialization's on top). The one accessor the build,
--- the options rows and the previews read; cached per data and spec.
+-- Shared choices with this specialization's overrides, cached per data and spec.
 local choiceData, choiceSpec, choiceMap
 function C.Choices()
     local spec = C.state.specID
@@ -83,7 +81,6 @@ end
 -- covered and standIn pair each learned category with its fallback item.
 local presetKeys, presetGen, presetSpec, presetRaid, presetSeen, spellKey, presetSpell = {}, nil, nil, nil, {}, {}, {}
 local covered, standIn = {}, {}
--- Appends key to a preset list once.
 local function AddPreset(out, n, key)
     if not presetSeen[key] then
         presetSeen[key] = true
@@ -142,6 +139,9 @@ local function PresetLists()
             local out = presetKeys[def.key] or {}
             wipe(presetSeen)
             local n = def.preset == "racials" and Consumables(out, specID, raid) or 0
+            if def.key == "uti" and not C.FOREVER_PRESETS then
+                for _, key in ipairs(Catalog.defaultByBar.uti) do n = AddPreset(out, n, key) end
+            end
             for j = 1, #ids do
                 local id = ids[j]
                 local key = spellKey[id]
@@ -156,7 +156,7 @@ local function PresetLists()
                 end
                 n = AddPreset(out, n, key)
             end
-            if def.key == "uti" then
+            if def.key == "uti" and C.FOREVER_PRESETS then
                 for _, key in ipairs(Catalog.defaultByBar.uti) do n = AddPreset(out, n, key) end
             end
             for j = #out, n + 1, -1 do out[j] = nil end
@@ -255,19 +255,21 @@ function Resolve.ResumeConditions()
     learnedStale = false
     return false
 end
--- Healthstone item/native keys share the learned record or its stand-in,
--- retaining one list place. Needs PresetLists.
+-- Share one healthstone key. Return a known family to avoid parsing a preset or viewer key twice.
 local function Canon(key)
+    if presetSpell[key] then return key, nil, FAMILY.COOLDOWN end
     local category = itemCategory[key]
     if category then
         local rec = covered[category]
         return rec and rec.key or key
     end
     local src, id = Parse(key)
+    if src == "e" then return key, id end
     if src == "b" then
         local rec = Catalog.records[id]
         local stand = rec and not rec.known and rec.spellCategory and standIn[rec.spellCategory]
         if stand then return stand end
+        if rec then return key, nil, rec.family end
     end
     return key
 end
@@ -302,14 +304,13 @@ end
 -- defaults for Essential, Utility, Defensives and both buff rows.
 local function ListOf(i, specLists, presets, defaultsOnly)
     local def = SLOTS[i]
-    local view = C.views[def.key]
-    if def.custom and view and view.shareContents then
-        return C.lists and C.lists.shared and C.lists.shared[def.key] or EMPTY, true
-    end
-    local list = specLists and specLists[def.key]
-    if type(list) == "table" and not (defaultsOnly and list.inherit) then return list, true end
-    if def.key == "ess" or def.preset == "defensives" then return presets[def.key], false end
-    if presets.ess then return def.key == "uti" and presets.uti or Catalog.defaultByBar[def.key], false end
+    local slot = def.key
+    local view = def.custom and C.views[slot]
+    if view and view.shareContents then return C.lists and C.lists.shared and C.lists.shared[slot] or EMPTY, true end
+    local list = specLists and specLists[slot]
+    if list and type(list) == "table" and not (defaultsOnly and list.inherit) then return list, true end
+    if slot == "ess" or def.preset == "defensives" then return presets[slot], false end
+    if presets.ess then return slot == "uti" and presets.uti or Catalog.defaultByBar[slot], false end
 end
 -- Shared rows own native aliases. Ordinary lists suppress only unclaimed automatic additions.
 local sharedClaims, hasSharedClaims = {}, false
@@ -321,13 +322,12 @@ local function ClaimKey(key, shared)
 end
 local function ClaimList(list, slot, family, shared)
     for j = 1, #list do
-        local key = Canon(list[j])
-        local fam = FamilyOf(key)
+        local key, equip, fam = Canon(list[j])
+        fam = fam or FamilyOf(key)
         local claim = (shared or hasSharedClaims) and ClaimKey(key, shared and fam == family) or key
         if claimed[claim] == nil and fam == family then
             claimed[claim] = slot
-            local id = type(key) == "string" and key:byte(1) == 101 and select(2, Parse(key)) or nil
-            if id and slotHome[id] == nil then slotHome[id] = slot end
+            if equip and slotHome[equip] == nil then slotHome[equip] = slot end
         end
     end
 end
@@ -350,6 +350,7 @@ local function Claim(specLists, presets)
         local defaultsOnly = pass == 2
         local explicitPass = not defaultsOnly
         if defaultsOnly then
+            if presets.ess then C.Presets.ClaimTargetDots(CDM.BaseSpec(C.state.specID), claimed) end
             local i = CDM.SLOT_INDEX.def
             local list, explicit = ListOf(i, specLists, presets, true)
             local view = C.views.def
@@ -395,7 +396,7 @@ end
 local function CollectList(list, explicit, def, hidden, out, n)
     local slot, aliases = def.key, hasSharedClaims or explicit and def.builtin
     for j = 1, #list do
-        local key = Canon(list[j])
+        local key, equip = Canon(list[j])
         local claim, native = key, nil
         if aliases then claim, native = ClaimKey(key) end
         if claimed[claim] == slot and not used[claim] and (explicit or not hidden[key]) then
@@ -403,8 +404,7 @@ local function CollectList(list, explicit, def, hidden, out, n)
             if native and not claimed[native] then used[native] = true end
             n = n + 1
             out[n] = key
-            local id = type(key) == "string" and key:byte(1) == 101 and select(2, Parse(key)) or nil
-            if id then usedSlot[id] = true end
+            if equip then usedSlot[equip] = true end
         end
     end
     return n
@@ -466,7 +466,7 @@ local function FillEssential(slot, family, hidden, out, n)
     local order, records = Catalog.order, Catalog.records
     for j = 1, #order do
         local rec = records[order[j]]
-        if rec and rec.bar == slot and rec.family == family and rec.equipSlot then
+        if rec and rec.equipSlot and rec.bar == slot and rec.family == family then
             n = Offer(rec, slot, hidden, out, n)
         end
     end

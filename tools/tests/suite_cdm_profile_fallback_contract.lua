@@ -62,12 +62,11 @@ for _, slot in ipairs({ "ess", "uti", "buf", "bar" }) do
 end
 
 ------------------------------------------------------------------ Retail rows
--- Fire Mage has a row: Utility and both buff rows keep the stock defaults
--- (the guide and Blizzard's categories), not the saved layout. These are
--- the bars before this change, for this fixture.
+-- Fire's two guide effects precede the native defaults. The saved
+-- Blizzard layout still controls the bars with raid presets disabled.
 local retail = Bars(63, nil)
 Check(retail.uti == "b111,b112" and retail.ess == "b101,b102,b103", "a Retail profile row changed: " .. retail.ess .. " / " .. retail.uti)
-Check(retail.buf == "b201,b202" and retail.bar == "b301", "Retail buff defaults changed: " .. retail.buf .. " / " .. retail.bar)
+Check(retail.buf == "a383637,d468655,a1244092,b201,b202" and retail.bar == "b301", "Retail buff defaults changed: " .. retail.buf .. " / " .. retail.bar)
 local retailOff = Bars(63, false)
 Check(retailOff.uti == "b102,b111,b112" and retailOff.ess == "b101,b103", "Retail with the profile option off left Blizzard's layout")
 

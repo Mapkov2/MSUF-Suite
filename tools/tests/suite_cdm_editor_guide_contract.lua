@@ -121,9 +121,27 @@ C.Catalog.generation=C.Catalog.generation+1
 local warrior=C.Editor.Context(71,1,config,'WARRIOR')
 assert(warrior.catalogCount==2,'Unresolved guide entries must be omitted')
 assert(table.concat(warrior.defaultByBar.ess,',')=='b27','Arms essential native category lost')
-assert(table.concat(warrior.defaultByBar.uti,',')=='b28','Arms utility native category lost')
+assert(table.concat(warrior.defaultByBar.uti,',')=='b28,s57755,s386208','Arms utility must keep native priority before optional spells')
 assert(arms.moves==nil,'Editor must not mutate the shipped guide')
 assert(C.Editor.Context(71,1,config,'WARRIOR')==warrior,'Repeated selection must reuse the context')
+
+-- Replacements belong to the observed specialization. A different
+-- character's spellbook must not create another copy of a native entry.
+local nativeBase=C_Spell.GetBaseSpell
+C_Spell.GetBaseSpell=function(id) if id==57755 then return 10002 end return nativeBase(id) end
+C.Catalog.records={[28]={id=28,key='b28',spell=10002,family=1,bar='uti',category=1,defaultCategory=1,known=true}}
+C.Catalog.order={28}
+C.Catalog.defaultByBar={ess={},uti={'b28'},buf={},bar={}}
+C.Catalog.content=C.Catalog.content+1
+C.state.specID=71
+C.Editor.Remember()
+C_Spell.GetBaseSpell=function() error("foreign editor consulted the current base spell") end
+C.Catalog.generation=C.Catalog.generation+1
+local savedWarrior=C.Editor.Context(71,1,config,'WARRIOR')
+assert(NS.RootDB.cdmEditorCatalog[profile][71].presetBases[57755]==10002,"base not captured")
+assert(table.concat(savedWarrior.defaultByBar.uti,',')=='b28','duplicate utility replacement')
+C_Spell.GetBaseSpell=nativeBase
+NS.RootDB.cdmEditorCatalog[profile][71]=nil
 
 -- No native entries are available, as can happen for an unobserved spec.
 C_CooldownViewer.GetCooldownViewerCooldownInfo=function() end

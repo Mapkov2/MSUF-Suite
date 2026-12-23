@@ -542,13 +542,46 @@ Catalog.Rebuild()
 Same("Assassination absent client buff",Keys(Catalog.defaultByBar.buf),"b42046,b31054,b105493,b201,b202,b801,b601")
 for _=1,#assaIDs do sets[2][#sets[2]]=nil end
 for _,id in ipairs(assaIDs) do infos[id]=nil end
+-- Moving a native timer onto the icon row must not also show its icon twin.
+for spec,pair in pairs({[254]={199881,199880,1319011},[268]={10486,10489,132578},[263]={13936,82618,201900}}) do
+    local timer,icon,spell=unpack(pair)
+    sets[3][#sets[3]+1],sets[2][#sets[2]+1]=timer,icon
+    infos[timer],infos[icon]=Info(timer,3,spell),Info(icon,2,spell)
+    C.state.specID=spec
+    Catalog.Rebuild()
+    Same("one native timer per effect "..spec,Keys(Catalog.defaultByBar.buf),"b"..timer..",b201,b202,b801,b601")
+    assert(recs[icon].category==2 and recs[timer].category==3,"preserve the Blizzard layout")
+    sets[3][#sets[3]],sets[2][#sets[2]],infos[timer],infos[icon]=nil,nil,nil,nil
+end
+-- A low play rate is not a reason to omit a hero tree's actionable proc.
+for spec,required in pairs({
+    [62]={90831,81415}, [63]={90821,81306}, [64]={161182},
+    [259]={108723,108676}, [260]={90341,115111}, [261]={197811},
+    [253]={96354}, [254]={96405}, [255]={96444,83630}, [266]={172289,172288}, [267]={171412,171413},
+}) do
+    local guide=C.GuideProfiles[spec]
+    for _,id in ipairs(required) do assert(guide.moves[id]==2,"missing alternate-build aura "..spec.."/"..id) end
+end
+
 -- Tier effects without native viewer rows only exist on clients with spell data.
-for spec,key in pairs({[250]="d1326609",[256]="a1327562",[261]="a1330620"}) do
+for spec,key in pairs({[250]="d1326609",[256]="a1327562",[261]="a1330620",[270]="g1325195"}) do
     local id=tonumber(key:sub(2))
     names[id],C.state.specID="Tier proc",spec
     Catalog.Rebuild()
     assert(Catalog.defaultByBar.buf[1]==key,"missing tier effect "..key)
     names[id]=nil
+end
+-- A second proc without a viewer record must coexist with a set effect.
+-- A client which starts supplying the same aura should get just one icon.
+do
+    names[1330620],names[393969],C.state.specID="Unveiled Secret","Danse Macabre",261
+    Catalog.Rebuild()
+    Same("both procs",Keys(Catalog.defaultByBar.buf),"a1330620,a393969,b201,b202,b801,b601")
+    local oldLinks=infos[201].linkedSpellIDs
+    infos[201].linkedSpellIDs={393969}
+    Catalog.Rebuild()
+    Same("native linked proc wins",Keys(Catalog.defaultByBar.buf),"a1330620,b201,b202,b801,b601")
+    names[1330620],names[393969],infos[201].linkedSpellIDs=nil,nil,oldLinks
 end
 C.state.specID=nil
 Catalog.Rebuild()
@@ -1659,6 +1692,31 @@ for spec,classID in pairs(classForSpec) do
     checked=checked+1
 end
 assert(checked==40,"all 40 raid specs must keep the defensive row")
+
+-- A less common talent can be learned without a viewer record. Changing
+-- talents on the same spec must update the automatic rows immediately.
+do
+    UnitClass=function() return "Mage","MAGE",8 end
+    C.state.specID=64
+    Catalog.Rebuild()
+    local snap,pet=235219,31687
+    names[snap],names[pet]="Cold Snap","Summon Water Elemental"
+    textures[snap],textures[pet]={snap,snap},{pet,pet}
+    known[snap],known[pet]=true,false
+    Resolve.SpellsChanged()
+    Resolve.Build()
+    assert(E.s235219 and E.s235219.slot=="uti" and not E.s31687,"Frost utility talent missing or unlearned pet shown")
+    known[snap],known[pet]=false,true
+    Resolve.SpellsChanged()
+    Resolve.Build()
+    assert(not E.s235219 and E.s31687 and E.s31687.slot=="uti","same-spec talent swap kept stale utility")
+    C.lists=CDM.CleanLists({specs={[64]={uti={}}}})
+    Resolve.Build()
+    assert(not E.s31687,"explicit utility list regained a preset-only talent")
+    C.lists=CDM.CleanLists(nil)
+    known[pet]=nil
+    Resolve.SpellsChanged()
+end
 
 -- A user can still deliberately move a defensive to Utility through an
 -- imported row; the Suite default must not override that explicit choice.

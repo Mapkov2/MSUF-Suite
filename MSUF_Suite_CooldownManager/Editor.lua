@@ -165,7 +165,15 @@ function Editor.Remember()
     local presets = { C.Presets.RaidEssentials(base, rememberedBuild) or EMPTY, C.Presets.Defensives(classID),
         C.Presets.RACIALS, C.Presets.UTILITY[base] or EMPTY }
     for _, ids in ipairs(presets) do
-        for i = 1, #ids do rows.knownSpells[ids[i]] = C.EntryFill.Known(ids[i]) == true end
+        for i = 1, #ids do
+            local id = ids[i]
+            local spell = C.EntryFill.KeySpell(id)
+            rows.knownSpells[id] = C.EntryFill.Known(spell) == true
+            if spell ~= id then
+                rows.presetBases = rows.presetBases or {}
+                rows.presetBases[id] = spell
+            end
+        end
     end
     root.cdmEditorCatalog = root.cdmEditorCatalog or {}
     local mine = root.cdmEditorCatalog[profile] or {}
@@ -248,6 +256,44 @@ local function Add(context, key, slot, family, saved, info)
     end
     return row
 end
+-- Cached observations may predate the current guide. Reapply priority
+-- moves to the observed records without rewriting the snapshot or user lists.
+local function SavedDefaults(context, defaults)
+    local guide = C.GuideProfiles[context.base]
+    local original, moved = {}, {}
+    if guide and guide.moves then
+        for slot, list in pairs(defaults) do
+            if CDM.SLOT_INDEX[slot] and type(list) == "table" then
+                for i = 1, math.min(#list, 600) do
+                    local key = Plain(list[i])
+                    if context.records[key] then original[key] = slot end
+                end
+            end
+        end
+        for _, id in ipairs(guide.order or EMPTY) do
+            local key, move = "b" .. id, guide.moves[id]
+            local slot = move == nil and original[key] or CATEGORY[move]
+            if context.records[key] and (slot or move) then
+                moved[key] = true
+                if slot then
+                    local list = context.defaultByBar[slot] or {}
+                    list[#list + 1] = key
+                    context.defaultByBar[slot] = list
+                end
+            end
+        end
+    end
+    for slot, list in pairs(defaults) do
+        if CDM.SLOT_INDEX[slot] and type(list) == "table" then
+            local copy = context.defaultByBar[slot] or {}
+            for i = 1, math.min(#list, 600) do
+                local key = Plain(list[i])
+                if context.records[key] and not moved[key] then copy[#copy + 1] = key end
+            end
+            context.defaultByBar[slot] = copy
+        end
+    end
+end
 local function SavedCatalog(context)
     local root = NS.RootDB
     local all = root and root.cdmEditorCatalog
@@ -260,7 +306,7 @@ local function SavedCatalog(context)
         local family = type(row) == "table" and Plain(row.family)
         if family == 1 or family == 2 then
             local slot = Plain(row.slot)
-            if shared and shared[row] and slot then
+            if shared and shared[row] then
                 row = NS.CopyValue(row)
                 rows[i] = row
             end
@@ -270,16 +316,8 @@ local function SavedCatalog(context)
     context.observed = #context.order > 0
     context.foreverBuild = Text(rows.foreverBuild)
     context.knownSpells = type(rows.knownSpells) == "table" and rows.knownSpells or EMPTY
-    local defaults = type(rows.defaults) == "table" and rows.defaults or EMPTY
-    for slot, list in pairs(defaults) do
-        if CDM.SLOT_INDEX[slot] and type(list) == "table" then
-            local copy = {}
-            for i = 1, math.min(#list, 600) do
-                if context.records[list[i]] then copy[#copy + 1] = list[i] end
-            end
-            context.defaultByBar[slot] = copy
-        end
-    end
+    context.presetBases = type(rows.presetBases) == "table" and rows.presetBases or EMPTY
+    if type(rows.defaults) == "table" then SavedDefaults(context, rows.defaults) end
 end
 local function GuideCatalog(context)
     local guide = C.GuideProfiles[context.base]
@@ -289,7 +327,9 @@ local function GuideCatalog(context)
         local id = order[i]
         local info = Plain(C_CooldownViewer.GetCooldownViewerCooldownInfo(id))
         if type(info) == "table" then
-            local category = moves[id] or Plain(info.category)
+            local flags = Number(info.flags)
+            local hidden = flags and math.floor(flags / 2) % 2 == 1
+            local category = moves[id] or not hidden and Plain(info.category)
             local slot = CATEGORY[category]
             if slot then Add(context, "b" .. id, slot, AURA_CATEGORY[category] and 2 or 1, nil, info) end
         end
@@ -297,15 +337,23 @@ local function GuideCatalog(context)
 end
 local function Preset(context, ids, slot, spellKey)
     if not ids then return end
+    local bases = context.presetBases or EMPTY
     local list, seen = {}, {}
     context.presets[slot] = list
+    if slot == "uti" and not C.FOREVER_PRESETS then
+        for _, key in ipairs(context.defaultByBar.uti or EMPTY) do
+            list[#list + 1], seen[key] = key, true
+        end
+    end
     for i = 1, #ids do
         local id = ids[i]
-        local key = spellKey[id] or "s" .. id
+        local base = spellKey[id] and id or Number(bases[id]) or id
+        local key = spellKey[base] or "s" .. base
         local row = Add(context, key, slot, 1)
-        if row and not row.unavailable and not seen[key]
-            and (spellKey[id] or context.knownSpells[id] ~= false)
-            and (slot ~= "ext" or context.knownSpells[id] == true) then
+        local known = Plain(context.knownSpells[id])
+        local needsKnown = slot == "ext" or slot == "uti" and context.observed and not spellKey[base]
+        if row and not row.unavailable and not seen[key] and (spellKey[base] or known ~= false)
+            and (not needsKnown or known == true) then
             row.preset = true
             seen[key] = true
             list[#list + 1] = key
@@ -340,11 +388,11 @@ local function Defaults(context)
             end
         end
     end
-    local tier = C.Catalog.TierAura(context.base)
-    if tier then
-        Add(context, tier, "buf", 2)
+    local guide = C.GuideProfiles[context.base]
+    if guide and guide.auras then
         local buffs = context.defaultByBar.buf or {}
-        table.insert(buffs, 1, tier)
+        local count = C.AddPresetAuras(guide, buffs, context.records)
+        for i = 1, count do Add(context, buffs[i], "buf", 2) end
         context.defaultByBar.buf = buffs
     end
     if context.config.raidEssentials ~= false then
@@ -352,7 +400,9 @@ local function Defaults(context)
         Preset(context, C.Presets.UTILITY[context.base], "uti", spellKey)
         local utility = context.presets.uti
         if utility then
-            for _, key in ipairs(context.defaultByBar.uti or EMPTY) do utility[#utility + 1] = key end
+            if C.FOREVER_PRESETS then
+                for _, key in ipairs(context.defaultByBar.uti or EMPTY) do utility[#utility + 1] = key end
+            end
             context.defaultByBar.uti = utility
         end
     end
@@ -439,6 +489,7 @@ local function Claims(context)
         local list, explicit = ListOf(context, def)
         if explicit then Claim(context, list, def.key) end
     end
+    if context.presets.ess then C.Presets.ClaimTargetDots(context.base, context.claims, context) end
     local list, explicit = ListOf(context, CDM.SLOTS[CDM.SLOT_INDEX.def], true)
     if not explicit and context.config[CDM.KEYS.def.on] then Claim(context, list, "def") end
     for _, def in ipairs(CDM.SLOTS) do
