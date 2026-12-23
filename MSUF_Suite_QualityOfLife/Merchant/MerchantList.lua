@@ -395,6 +395,7 @@ local function Fill(row, index, info)
         if entry then name, texture, available = entry.name, entry.icon, entry.displayAmount end
     end
     local link, itemID = S.PublicText(GetMerchantItemLink(index)), GetMerchantItemID(index)
+    local changed = row.index ~= index or row.link ~= link
     row.index, row.link = index, link
     row.icon:SetTexture(texture)
     name = S.PublicText(name) or ""
@@ -416,6 +417,7 @@ local function Fill(row, index, info)
     row.level:SetText(level or "")
     row.level:SetShown(level and true or false)
     row:Show()
+    if changed and not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(row) then RowEnter(row) end
     if loading or level == false then return itemID end
 end
 
