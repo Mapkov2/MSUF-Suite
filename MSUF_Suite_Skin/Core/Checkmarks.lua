@@ -312,14 +312,7 @@ function Checkmarks.UntrackTexture(texture, owner)
     return RestoreTexture(texture, state)
 end
 
--- True when UntrackTexture followed by TrackTexture with the same owner and
--- role would leave the texture exactly as it is: the skin owns it for that
--- owner and role and is enabled out of combat, the texture still shows the
--- applied colour (within COLOR_OWN, as RestoreTexture judges it) and the
--- skin's desaturation, and the applied colour is the theme's current one.
--- nativeDesaturated, when not nil, is the desaturation the caller rebases
--- to between the two; the stored original must agree. Anything unreadable
--- or secret answers false, so the caller takes the round trip.
+-- A no-op rebind still needs the same owner, role, theme, applied color and desaturation, including the native state.
 function Checkmarks.StillApplied(texture, owner, colorRole, nativeDesaturated)
     local state = texture and Checkmarks.states[texture]
     if not state or state.owner ~= owner or state.boundRole ~= colorRole or state.colorRole ~= colorRole
@@ -417,15 +410,7 @@ end
 -- TrackButton reads its fields directly for the same reason.
 local ButtonGetter = CheckedCall
 
--- Most buttons in a pooled row show no art TrackButton knows, and Blizzard
--- initializes the row again on every scroll. AssetRole and DetectAction see
--- nothing of the ten art slots (the six getters, then the four fields) but
--- each slot's texture identity and, when readable, its atlas, file path and
--- texture strings (ReadString: missing or secret as nil). A button
--- whose last pass found no role keeps those readings; while they read the
--- same, the next pass would find no role either and is skipped. False marks
--- one such pass, so only buttons visited again keep readings. The getters
--- return no secrets (no secret aspect in the 12.1 API documentation).
+-- Recycled buttons cache negative art matches by texture identity, atlas and path. False records the first miss.
 local buttonArt = setmetatable({}, { __mode = "k" })
 local ART_SLOTS = #buttonArtSlots
 
@@ -786,12 +771,24 @@ local ownedColorKeys = {
     blizzardCloseDisabled = true, disabled = true,
 }
 
--- One full pass per frame of settings writes (Registry.QueueJob).
-local function ApplyQueued() Checkmarks.Apply() end
+-- A picker can change several roles before the next frame. The registry defers jobs through combat.
+local pendingRoles, fullPass = {}, false
+local function ApplyQueued()
+    if fullPass then
+        fullPass = false
+        Checkmarks.Apply()
+    else
+        for texture, state in pairs(Checkmarks.states) do
+            if pendingRoles[state.boundRole] then ApplyTexture(texture, state.owner, state.boundRole) end
+        end
+    end
+    for role in pairs(pendingRoles) do pendingRoles[role] = nil end
+end
 
 function Checkmarks:OnThemeChanged(domain, key)
-    if domain == "color" and not ownedColorKeys[key] then return end
-    if domain ~= "color" and domain ~= "theme" and domain ~= "profile" then return end
+    if domain == "color" and key and not ownedColorKeys[key] then pendingRoles[key] = true
+    elseif domain == "theme" or domain == "profile" or domain == "color" and ownedColorKeys[key] then fullPass = true
+    else return end
     NS.Registry.QueueJob(ApplyQueued)
 end
 

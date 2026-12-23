@@ -111,9 +111,7 @@ function Theme.GetClassLookLabel()
     return NS.L["Class: %s"]:format(className)
 end
 
--- Midnight remains the readability base; the class hue progressively enters
--- raised layers, borders, controls, and finally the exact accent.
--- { key, amount, alpha }; a missing alpha keeps the base color's alpha.
+-- Midnight base with increasing class tint. Entries are key, amount and optional alpha.
 local CLASS_TINTS = {
     { "background", 0.035 }, { "ink", 0.045 }, { "surface", 0.065 }, { "raised", 0.100 },
     { "card", 0.075 }, { "popup", 0.025 }, { "input", 0.030 }, { "buttonFill", 0.100 },
@@ -193,9 +191,7 @@ local function CopyChannels(source, target)
     target[1], target[2], target[3], target[4] = source[1], source[2], source[3], source[4]
 end
 
--- Colors set to the class color take the player's class color (alpha kept). Runs on palette installs, at login and
--- on profile changes only: color reads stay plain table reads. A new palette (capture) also becomes the color the
--- switch returns to when it is turned off (theme.classColorBase).
+-- Install class RGB at login or profile/palette changes. Capture the underlying colors for later restoration.
 local function ApplyClassColors(profile, capture)
     local theme = profile.theme
     local flags, colors = theme.classColors, theme.colors
@@ -219,13 +215,9 @@ Theme.ApplyClassColors = ApplyClassColors
 -- Full palettes seed missing Micro Bar colors from their base roles.
 local function InstallPalette(profile, overrides)
     local colors = NS.CopyValue(NS.BaseColors)
-    for key, value in pairs(overrides) do
-        colors[key] = NS.CopyValue(value)
-    end
+    for key, value in pairs(overrides) do colors[key] = NS.CopyValue(value) end
     for target, source in pairs(NS.MicroColorSources) do
-        if not overrides[target] and colors[source] then
-            colors[target] = NS.CopyValue(colors[source])
-        end
+        if not overrides[target] and colors[source] then colors[target] = NS.CopyValue(colors[source]) end
     end
     profile.theme.colors = colors
     ApplyClassColors(profile, true)
@@ -288,9 +280,7 @@ function Theme.GetColorTable(key)
             if db.theme.look == "cleanModern" or db.theme.look == "modernUI2010" then
                 paletteName = db.theme.look
             elseif db.theme.look == "classColor" then
-                -- The look installed these tokens at login or style/profile
-                -- changes. Color reads reuse them without class API calls or
-                -- palette allocations; independently selected styles still win.
+                -- Reuse the installed class tokens without allocating palettes or querying class colors.
                 paletteName = nil
             end
         end
