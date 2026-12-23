@@ -153,7 +153,6 @@ local function NativeSizeChanged()
         and not P.BagResize.active and not P.BagWindowMotion.active and InventoryView.layout ~= "combat"
         and S.ModuleState("bags") and not SplitOwnerShown()
         and (frame:GetWidth() ~= g.width or frame:GetHeight() ~= g.height) then
-        M:PinBagResizeCorner()
         frame:SetSize(g.width, g.height)
     end
     Request()
@@ -294,6 +293,14 @@ local function IndexedItem(bag, slot)
     return index.records[button]
 end
 
+local function ScreenChanged()
+    -- Another screen: measure again and take the new size from the saved place.
+    M.resizeCorner, InventoryView.measureConfig, InventoryView.geometry.measureX = nil, nil, nil
+    P.BagWindowMotion.Cancel()
+    P.BagResize.Cancel()
+    M:RefreshWindowLayout()
+end
+
 local function OnEvent(_, event, value, success)
     if not InventoryView.active then
         if InventoryView.restorePending and event == "PLAYER_REGEN_ENABLED" then RestoreLayout() end
@@ -301,7 +308,8 @@ local function OnEvent(_, event, value, success)
     end
     if event == "PLAYER_REGEN_DISABLED" then
         if M.itemToolsActive then P.ItemActions.Clear(true) end
-        M.resizeCorner = nil
+        -- Rows measured for the room below a held top edge do not count at the saved place.
+        if M.resizeCorner then M.resizeCorner, InventoryView.measureConfig = nil, nil end
         -- This frame may get the combat edge before the Bags context does.
         if M.config.showTransmogStatus then P.BagTransmog.Pause() end
         if Offline then Offline.Leave(true) end
@@ -336,10 +344,7 @@ local function OnEvent(_, event, value, success)
         P.InventoryRendering.AllowNextHint(true)
     end
     if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
-        M.resizeCorner = nil
-        P.BagWindowMotion.Cancel()
-        P.BagResize.Cancel()
-        M:RefreshWindowLayout()
+        ScreenChanged()
     end
     if event == "BAG_UPDATE_DELAYED" or event == "EQUIPMENT_SETS_CHANGED" or event == "PLAYER_EQUIPMENT_CHANGED" then
         P.InventoryDetails.Invalidate()

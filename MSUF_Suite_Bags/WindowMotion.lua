@@ -61,7 +61,12 @@ function Motion.Target(width, height)
         and not P.BagResize.active and not view.positionsDirty
     Motion.Cancel()
     if w == width and h == height then return end
-    M:PinBagResizeCorner()
+    local g = view.geometry
+    -- The rows were measured for the room above; held by its top edge the window grows down.
+    if M:PinBagResizeCorner() and not g.panel and g.capacity < M.config.inventoryRows then
+        view.measureConfig = nil
+        view.Request()
+    end
     if not animate then
         Resize(width, height)
         M:RefreshWindowLayout()

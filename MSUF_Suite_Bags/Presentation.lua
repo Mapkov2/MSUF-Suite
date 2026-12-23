@@ -27,7 +27,8 @@ function Presentation.CompanionWidth(c)
     if P.ReagentInventory.active then return 0 end
     if not Presentation.IsPanel(c) or c.reagentWindowMoved or not ContainerFrame6:IsShown()
         or not ContainerFrameCombinedBags:IsShown() then return 0 end
-    return ContainerFrame6:GetWidth()
+    local width = ContainerFrame6:GetWidth()
+    return P.Suite.Finite(width) and width or 0
 end
 
 local function Top(panel, drawer)
@@ -60,9 +61,11 @@ end
 
 function Presentation.Scale(c, companion)
     local drawer = P.EquippedBags.frame
-    return Presentation.ResolveScale(c, UIParent:GetWidth(), UIParent:GetHeight(),
-        Presentation.MoneyTop(ContainerFrameCombinedBags), drawer and drawer:IsShown(),
-        companion, companion > 0 and ContainerFrame6:GetHeight() or 0)
+    local width, height, otherHeight = UIParent:GetWidth(), UIParent:GetHeight(), 0
+    if companion > 0 then otherHeight = ContainerFrame6:GetHeight() end
+    if not (P.Suite.Finite(width) and P.Suite.Finite(height) and P.Suite.Finite(otherHeight)) then return c.windowScale end
+    return Presentation.ResolveScale(c, width, height,
+        Presentation.MoneyTop(ContainerFrameCombinedBags), drawer and drawer:IsShown(), companion, otherHeight)
 end
 
 -- Pure rectangles in frame units, shared by the renderer and menu sample.
