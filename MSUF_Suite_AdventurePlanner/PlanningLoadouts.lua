@@ -57,6 +57,12 @@ local function Differences(expected, current)
     local loot = expected.loot ~= current.loot or expected.lootPreference and current.lootPreference
         and expected.lootPreference ~= current.lootPreference
     local gear = current.equipmentKnown ~= false and expected.equipment and expected.equipment ~= current.equipment
+    -- Several saved sets may match the same worn items. Only recheck the
+    -- requested one when the first match had a different ID.
+    if gear and S.Finite(expected.equipment) then
+        local _, _, _, worn = C_EquipmentSet.GetEquipmentSetInfo(expected.equipment)
+        gear = S.Public(worn) and worn ~= true
+    end
     if not talents and not loot and not gear then return nil end
     local rows, fields = {}, {}
     if talents then

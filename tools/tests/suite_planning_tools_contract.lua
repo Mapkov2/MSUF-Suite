@@ -481,6 +481,12 @@ local function CorrectionChecks()
     equal(issues[1], "Talents: Fury — Build 0 → Arms — Build 0", "starter config IDs are distinct across specs")
     equal(issues[3], "Equipment: Set 2 → Set 1", "equipment delta shows both sets")
     equal(Plan.Loadouts.Rows()[1].differences.talents, true, "different talents get a correction action")
+    local setInfo = C_EquipmentSet.GetEquipmentSetInfo
+    C_EquipmentSet.GetEquipmentSetInfo = function(id) return "Set " .. id, nil, id, true end
+    C_EquipmentSet.GetEquipmentSetIDs = function() return { 2, 1 } end
+    equal(#S.PlanningLoadoutIssues(), 2, "another matching set hid the saved equipment")
+    C_EquipmentSet.GetEquipmentSetInfo = setInfo
+    C_EquipmentSet.GetEquipmentSetIDs = function() return { 1, 2 } end
     local setIDs = C_EquipmentSet.GetEquipmentSetIDs
     C_EquipmentSet.GetEquipmentSetIDs = function() return secret end
     equal(#S.PlanningLoadoutIssues(), 2, "unknown equipment does not claim a mismatch")
