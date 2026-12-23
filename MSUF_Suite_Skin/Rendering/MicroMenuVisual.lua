@@ -571,7 +571,9 @@ local function RefreshState(state, settings, stateName, stateOnly)
     end
     local performanceOk = ApplyPerformanceRegion(state, visualSize)
     local masksOk = ApplyNativeStateMasks(state)
-    local wasDisabled = state.currentState == "disabled"
+    local previous = state.currentState
+    if previous == stateName then return performanceOk and masksOk end
+    local wasDisabled = previous == "disabled"
     state.currentState = stateName
     if wasDisabled ~= (stateName == "disabled") then
         disabledStates[state] = stateName == "disabled" or nil
