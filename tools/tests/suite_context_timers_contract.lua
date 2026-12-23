@@ -27,12 +27,12 @@ end
 InCombatLockdown = function() return locked end
 local clock = Support.Clock()
 local files = Support.TocFiles(root, "MSUF_Suite_Modules")
-local runtimeAt, timersAt
+local runtimeAt
 for i, file in ipairs(files) do
     if file == "Runtime.lua" then runtimeAt = i end
-    if file == "Timers.lua" then timersAt = i end
 end
-assert(runtimeAt and timersAt == runtimeAt + 1, "Timers.lua must load right after Runtime.lua")
+assert(runtimeAt and files[runtimeAt + 1] == "SlashCommands.lua" and files[runtimeAt + 2] == "Timers.lua",
+    "the shared runtime must load Runtime, SlashCommands and Timers in order")
 local private = Support.Load(root, "MSUF_Suite_Modules", {}, "Timers.lua")
 assert(private.Context and S.NewContext and S.Debounce, "the timer primitives did not load")
 
