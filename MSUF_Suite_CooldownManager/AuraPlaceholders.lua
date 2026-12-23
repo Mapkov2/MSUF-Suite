@@ -50,7 +50,7 @@ function AuraButtons.SampleProgress(row, value, phase, count)
     else
         part.bar:SetStatusBarColor(lk.fr, lk.fg, lk.fb, 1)
     end
-    part.icon:SetTexture(C.AuraGlows.SwapIcon(ov, amount) or row.sampleTexture or QUESTION)
+    part.icon:SetTexture(not row.liveTimer and C.AuraGlows.SwapIcon(ov, amount) or row.sampleTexture or QUESTION)
     local threshold, tenths, r, g, b = K.CountdownSettings(ov)
     part.dur:SetText(tenths > remaining and remaining .. ".0" or tostring(remaining))
     local state = C.state
@@ -82,7 +82,7 @@ function AuraButtons.SampleRows(holder, value, tick)
     end
 end
 
-function AuraButtons.Sample(parent, row, view, ov, texture, name)
+function AuraButtons.Sample(parent, row, view, ov, texture, name, liveTimer)
     if not row then
         row = S.CreateFrame("Frame", nil, parent)
         row.rec = { role = "bar", lk = {} }
@@ -122,6 +122,7 @@ function AuraButtons.Sample(parent, row, view, ov, texture, name)
     part.bar:SetMinMaxValues(0, rec.stackFill and rec.lk.smax or 1)
     if view.barSmooth then part.bar:SetValue(0, Enum.StatusBarInterpolation.Immediate) end
     row.sampleAmount = nil
+    row.liveTimer = liveTimer
     AuraButtons.SampleProgress(row)
 
     local level, menu = row:GetFrameLevel(), parent.menuSample == true
@@ -284,7 +285,10 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
         return
     end
     if h.sample then h.sample:Hide() end
-    if h.shown and h.e == entry and h.tex == tex and h.look == barMeta.look and h.dim == dim then return end
+    local label = barMeta.role == "bar" and C.Const.EntryLabel(entry)
+    if h.shown and h.e == entry and h.tex == tex and h.look == barMeta.look and h.dim == dim
+        and h.label == label and h.barName == view.barName then return end
+    h.label, h.barName = label, view.barName
     h.shown, h.e, h.tex, h.look, h.dim = true, entry, tex, barMeta.look, dim
     local lk, icon = barMeta.lk, h.icon
     local bw = lk.bw
@@ -312,7 +316,7 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
         local lead = lk.icon and lk.h or 0
         name:SetPoint("LEFT", cell, "LEFT", (left and lead or 0) + 4 * lk.px, 0)
         name:SetPoint("RIGHT", cell, "RIGHT", -(left and 0 or lead) - 4 * lk.px, 0)
-        name:SetText(C.Const.EntryLabel(entry))
+        name:SetText(label)
         name:SetShown(view.barName ~= false and not lk.tall)
         PlaceEdges(cell, h, lk, dim, view.borderArt, view.borderArt ~= nil)
     else

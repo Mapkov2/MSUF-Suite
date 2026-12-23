@@ -45,12 +45,19 @@ Timers.hasManual = false
 local direction = Enum.StatusBarTimerDirection
 local immediate = Enum.StatusBarInterpolation.Immediate
 
+local function Trigger(id)
+    return C.Ranks.on and C.Ranks.Canon(id) or id
+end
+local function QuerySpell(id)
+    return C.Ranks.on and C.Ranks.Learned(id) or id
+end
+
 local function Summon(entry)
     -- Follow the current talent override, as Blizzard's GetSpellID does.
-    local id = CAST[entry.tooltip] or CAST[entry.spell] or CAST[entry.base]
+    local id = CAST[Trigger(entry.tooltip)] or CAST[Trigger(entry.spell)] or CAST[Trigger(entry.base)]
     if id then return id end
     for spell in pairs(entry.auraIDs or C.EMPTY) do
-        id = CAST[spell]
+        id = CAST[Trigger(spell)]
         if id then return id end
     end
 end
@@ -133,6 +140,11 @@ local function Paint(row, duration)
     Show(row)
 end
 
+local function AddRoute(row, cast)
+    local list = routes[cast]
+    if not list then list = {} routes[cast] = list end
+    list[#list + 1] = row
+end
 local function RebuildRoutes()
     C.wipe(routes)
     C.wipe(manualRoutes)
@@ -142,11 +154,10 @@ local function RebuildRoutes()
         local cast = row.cast
         if cast then
             if not NS.Client.restrictsCooldownViewerItems and CAST[cast] == cast then sourceWanted = true end
-            local list = routes[cast]
-            if not list then list = {} routes[cast] = list end
-            list[#list + 1] = row
+            AddRoute(row, cast)
+            if row.baseTrigger then AddRoute(row, row.baseTrigger) end
             if row.seconds > 0 then
-                manualRoutes[cast] = list
+                manualRoutes[cast] = routes[cast]
                 Timers.hasManual = true
             end
         end
@@ -156,7 +167,7 @@ local function RebuildRoutes()
     end
     for cast in pairs(manualRoutes) do
         if castStates[cast] == nil then
-            local info = C_Spell.GetSpellCooldown(cast)
+            local info = C_Spell.GetSpellCooldown(QuerySpell(cast))
             castStates[cast] = Public(info) and type(info) == "table" and Public(info.isActive) and info.isActive == true
         end
     end
@@ -166,7 +177,7 @@ end
 function Timers.NeedsSources() return sourceWanted end
 
 local function ManualCooldown(cast, list)
-    local info = C_Spell.GetSpellCooldown(cast)
+    local info = C_Spell.GetSpellCooldown(QuerySpell(cast))
     if not Public(info) or type(info) ~= "table" then return end
     local active, gcd, enabled = info.isActive, info.isOnGCD, info.isEnabled
     if not Public(active) or not Public(gcd) or not Public(enabled) then return end
@@ -197,6 +208,7 @@ function Timers.Cooldown(spell, base)
         for cast, list in pairs(manualRoutes) do ManualCooldown(cast, list) end
         return
     end
+    spell, base = Trigger(spell), Public(base) and Trigger(base) or nil
     local cast = manualRoutes[spell] and spell or (Public(base) and manualRoutes[base] and base)
     if cast then ManualCooldown(cast, manualRoutes[cast]) end
 end
@@ -219,7 +231,7 @@ local function SourceRows(item)
     if not spell then
         spell = CAST[rec.tooltip] and rec.tooltip or CAST[rec.override] and rec.override or rec.spell
     end
-    local cast = CAST[spell]
+    local cast = CAST[Trigger(spell)]
     return cast and routes[cast], cast ~= nil and (spell == cast or rec.tooltip == cast or rec.override == cast or rec.spell == cast)
 end
 
@@ -344,7 +356,7 @@ function Timers.Totem(_, _, slot)
     if not Public(slot) or type(slot) ~= "number" or slot < 1 then return end
     local have, _, start, _, _, _, spell = GetTotemInfo(slot)
     if not Public(have) or not Public(spell) then return end
-    local cast = have == true and CAST[spell] or nil
+    local cast = have == true and CAST[Trigger(spell)] or nil
     for _, row in pairs(rows) do
         if row.totemSlot == slot and row.cast ~= cast then Stop(row) end
     end
@@ -366,7 +378,7 @@ end
 
 function Timers.Cast(_, _, unit, _, spell)
     if not Public(unit) or unit ~= "player" or not Public(spell) then return end
-    local list = routes[spell]
+    local list = routes[Trigger(spell)]
     if not list then return end
     for i = 1, #list do
         local row = list[i]
@@ -394,11 +406,14 @@ local function Style(row, entry, view)
         row.frame.sampleStyle = nil
     end
     local seconds = ov.timerDuration or 0
-    local cast = ov.timerSpell or Summon(entry) or entry.base
+    local fixed = ov.timerSpell or Summon(entry)
+    local cast = Trigger(fixed or entry.override or entry.spell or entry.base)
+    local base = not fixed and Trigger(entry.base)
+    row.baseTrigger = base ~= cast and base or nil
     if row.cast ~= cast or row.seconds ~= seconds then Stop(row) end
     row.cast, row.seconds = cast, seconds
     if seconds > 0 and not row.manual then row.manual = C_DurationUtil.CreateDuration() end
-    C.AuraButtons.Sample(row.frame:GetParent(), row.frame, view, ov, ov.icon or entry.texture, C.Const.EntryLabel(entry))
+    C.AuraButtons.Sample(row.frame:GetParent(), row.frame, view, ov, ov.icon or entry.texture, C.Const.EntryLabel(entry), true)
     -- Leave native aura stacks, glows, sounds and mouse/tooltip ownership
     -- intact. The matching static icon/name also serve a summon without an
     -- aura. Only the duration regions have an independent clock owner.
@@ -466,7 +481,7 @@ function Timers.Sync(slot, view, plan, fixed)
                 end
             end
             if not row then
-                local frame = C.AuraButtons.Sample(cell, nil, view, entry.ov, entry.texture, C.Const.EntryLabel(entry))
+                local frame = C.AuraButtons.Sample(cell, nil, view, entry.ov, entry.texture, C.Const.EntryLabel(entry), true)
                 frame:SetAllPoints(cell)
                 frame:Hide()
                 local gate = S.CreateFrame("Cooldown", nil, frame)
