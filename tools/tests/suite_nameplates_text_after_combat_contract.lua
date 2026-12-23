@@ -109,7 +109,7 @@ local function Load(client, settings)
         Power = { SetExtraTextEvents = Nothing, EnemyBar = Nothing }, Text = { styles = {} }, Geometry = { Point = Nothing },
         Roles = { Quest = function(unit) return units[unit].quest ~= nil end, TakeTooltip = Nothing, Classify = function() return "Caster" end,
             QuestObjectiveIncomplete = function() return true end } }
-    for _, file in ipairs({ "FriendlyNames", "ExtensionLayout", "ExtensionText", "ExtensionEffects", "Extensions" }) do
+    for _, file in ipairs({ "Modes", "FriendlyNames", "ExtensionLayout", "ExtensionText", "ExtensionEffects", "Extensions" }) do
         assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. file .. ".lua"))("MSUF_Suite_Nameplates", P)
     end
     P.FriendlyNames.Bind(module)

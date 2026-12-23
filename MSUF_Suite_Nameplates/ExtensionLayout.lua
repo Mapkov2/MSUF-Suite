@@ -247,13 +247,19 @@ function L.Scale(state, scale)
     if scale == 1 then state.baseScale, state.scale = nil, nil end
 end
 
+local function WritableName(state, name)
+    if P.CanAccessContext(name) and L.Mutable(state, name) then return true end
+    state.owner.pendingPlates[state.uf] = true
+    return false
+end
+
 function L.Name(state, force)
     local uf, side = state.uf, state.plan[state.scope]
     if not side then return end
     local alpha = state.casting == true and (side.nameCast == 3 and 0 or side.nameCast == 2 and side.nameAlpha) or 1
     local fade = state.layerFade
     if fade then
-        L.RestoreName(state)
+        if not L.RestoreName(state) or not WritableName(state, uf.name) then return end
         P.Mouseover.SetOpacity(state.uf, state.health, state.prefix, fade.text, fade.powerText, alpha, force)
         return
     end
@@ -262,9 +268,9 @@ function L.Name(state, force)
         return
     end
     local name = uf.name
-    if state.nameAlphaRegion and state.nameAlphaRegion ~= name then L.RestoreName(state) end
+    if not WritableName(state, name) then return end
+    if state.nameAlphaRegion and state.nameAlphaRegion ~= name and not L.RestoreName(state) then return end
     if state.owner.friendlyNames and state.owner.friendlyNames[name] ~= nil then return end
-    if not Safe(name) then return end
     if state.baseNameAlpha == nil then
         local native = name:GetAlpha()
         if not S.Finite(native) then return end
@@ -276,8 +282,11 @@ end
 
 function L.RestoreName(state)
     local name = state.nameAlphaRegion
-    if name and Safe(name) then name:SetAlpha(state.baseNameAlpha) end
+    if not name then return true end
+    if not WritableName(state, name) then return false end
+    name:SetAlpha(state.baseNameAlpha)
     state.nameAlphaRegion, state.baseNameAlpha, state.nameAlpha = nil, nil, nil
+    return true
 end
 
 local function Foreground(state, enabled)
@@ -508,7 +517,7 @@ function L.Restore(state, releasing)
     L.Layers(state)
     L.Alpha(state, 1)
     state.healthAlphaValue, state.healthAlphaCurve, state.healthRangeCurve = nil, nil, nil
-    L.RestoreName(state)
+    if state.nameAlphaRegion and not L.RestoreName(state) then return false end
     if state.baseScale ~= nil or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then
         if not LayoutMutable(state) then return false end
         L.Scale(state, 1)

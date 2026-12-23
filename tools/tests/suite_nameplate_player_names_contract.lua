@@ -1,0 +1,304 @@
+-- What a player sets for a whole friendly plate and for its name also holds while Blizzard shows only the name, the
+-- shipped display: where it shows, opacity, scale, the casting rules, range and click area. The same plate with its bar
+-- is the control. Bars, icons and extra texts stay off, and without such a rule a names-only plate gets no extra work.
+-- Client stubs and load order: suite_nameplates_contract.lua up to module:Enable().
+local root = assert(arg[1], "usage: lua5.1 suite_nameplate_player_names_contract.lua <suite-root>")
+local file = assert(io.open(root .. "/tools/tests/suite_nameplates_contract.lua", "rb"))
+local code = file:read("*a"):gsub("\r", "")
+file:close()
+local ENABLE = "\nmodule:Enable()\n"
+code = code:sub(1, assert(code:find(ENABLE, 1, true), "the nameplate harness lost its start") + #ENABLE - 1)
+
+local checks = [==[
+do
+    local enemyReaction, enemyAttack = UnitReaction, UnitCanAttack
+    -- Extensions keeps an independent regeneration listener while a released frame cannot be restored.
+    S.CreateFrame = function()
+        local frame = CreateFrame("Frame")
+        function frame:RegisterEvent(event) self.event = event end
+        function frame:UnregisterEvent(event) if self.event == event then self.event = nil end end
+        return frame
+    end
+    local function Friendly(on)
+        UnitReaction = on and function() return 5 end or enemyReaction
+        UnitCanAttack = on and function() return false end or enemyAttack
+        UnitIsFriend = function() return on end
+        badgeUnit.player, uf.isFriend, uf.isPlayer = on, on, on
+    end
+    UnitClass, GetGuildInfo = function() return "Mage", "MAGE" end, function() return "Guild" end
+    canaccesstable = function() return true end
+    local inRange = true
+    C_Spell = { DoesSpellExist = function() return true end, GetOverrideSpell = function(spell) return spell end,
+        IsSpellInRange = function() return inRange end }
+    for _, region in pairs({ name, bar.Text, bar.LeftText, bar.RightText }) do
+        function region:CanBeAccessedInContext() return true end
+    end
+    function uf:GetScale() return self.scale or 1 end
+    function uf:SetScale(value) self.scale = value end
+    -- Blizzard clears the click area of a names-only plate itself (NamePlateUnitFrameMixin:UpdateHitTestArea).
+    local area, areaCalls = nil, 0
+    function plate:CanChangeHitTestPoints() areaCalls = areaCalls + 1 return not combat end
+    function plate:GetHitTestPoints() return area end
+    function plate:SetHitTestPoints(points) assert(not combat) area = points end
+    function plate:ClearAllHitTestPoints() assert(not combat) area = {} end
+    local labels, createLabel = 0, uf.CreateFontString
+    function uf:CreateFontString(...) labels = labels + 1 return createLabel(self, ...) end
+
+    local plain, base, names = private.FriendlyNames.plain, {}, nil
+    for key, value in pairs(module.config) do base[key] = value end
+    local function Fire(event, ...) if events[event] then events[event](module, event, ...) end end
+    local shown = true
+    C_NamePlate.GetNamePlates = function() return shown and { plate } or {} end
+    local function Remove() Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1") shown = false end
+    local function Add() shown = true Fire("NAME_PLATE_UNIT_ADDED", "nameplate1") end
+    local function Setup(rules)
+        module.config = {}
+        for key, value in pairs(base) do module.config[key] = value end
+        for key, value in pairs(rules) do module.config[key] = value end
+        module.config.friendlyNamesOnly = names and 2 or 4
+        uf.showOnlyName, badgeUnit.namesOnly, area = names, names, names and {} or { { point = "CENTER" } }
+        NS.NameplateKinds.Resolve(module.config)
+        shown = true
+        module:Refresh()
+        Remove()
+        Add()
+        assert(private.UnitKinds[uf] == "friendlyPlayer" and (plain[uf] == true) == names, "the stub is not the wanted plate")
+    end
+    local function Expect(what, alpha, scale, label)
+        local got = ("%g %g %g"):format(uf:GetAlpha(), uf:GetScale(), name:GetAlpha())
+        local want = ("%g %g %g"):format(alpha or 1, scale or 1, label or 1)
+        assert(got == want, ("%s, %s: plate alpha, plate scale and name alpha are %s instead of %s"):format(
+            names and "only the name" or "with its bar", what, got, want))
+    end
+    local function Cast(on)
+        castDuration = on and {} or nil
+        Fire(on and "UNIT_SPELLCAST_START" or "UNIT_SPELLCAST_STOP", "nameplate1", "cast", 1, 7)
+    end
+    local function Combat(on)
+        combat = on
+        Fire(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+    end
+    local function Zone(kind)
+        instanceType = kind
+        Fire("ZONE_CHANGED_NEW_AREA")
+    end
+    local function Focus(unit)
+        focusUnit = unit
+        Fire("PLAYER_FOCUS_CHANGED")
+    end
+
+    local function Places()
+        Setup({ friendlyContextEnabled = true, friendlyPlayerWorldVisible = false })
+        areaCalls = 0
+        Expect("hidden outside", 0)
+        Zone("party")
+        Expect("hidden outside, now in a dungeon", 1)
+        Zone("none")
+        Expect("hidden outside, back outside", 0)
+        Remove()
+        Expect("a removed plate", 1)
+        Combat(true)
+        Add()
+        -- With its bar the plate waits: its click area can only go after the fight. A names-only plate has none.
+        if names then Expect("hidden outside, added in combat", 0) end
+        Remove()
+        Combat(false)
+        Expect("removed in combat", 1)
+        assert(not names or areaCalls == 0, "a names-only plate asked for the click area Blizzard already took away")
+        Setup({ friendlyContextEnabled = true, friendlyPlayerOpacity = 40, friendlyPlayerScale = 150 })
+        Expect("opacity and scale", .4, 1.5)
+        Setup({ enemyContextEnabled = true })
+        Expect("only enemies have rules")
+        Setup({ friendlyContextEnabled = true, friendlyPlayerOpacity = 40 })
+        Setup({})
+        Expect("no plate has rules")
+    end
+    local function Casting()
+        for mode, idle in pairs({ [2] = 0, [3] = 1 }) do
+            Setup({ friendlyContextEnabled = true, friendlyPlayerCastVisibility = mode })
+            for _, fight in ipairs(names and { false, true } or { false }) do
+                Combat(fight)
+                Expect("casting rule, idle", idle)
+                Cast(true)
+                Expect("casting rule, casting", 1 - idle)
+                Cast(false)
+                Expect("casting rule, after the cast", idle)
+            end
+            Combat(false)
+        end
+        Setup({ friendlyNameDuringCast = 3, friendlyCastingScaleEnabled = true, friendlyCastingScalePercent = 120 })
+        Expect("name while casting, idle")
+        Cast(true)
+        Expect("name hidden and plate scaled while casting", 1, 1.2, 0)
+        Cast(false)
+        Expect("name while casting, after the cast")
+        Setup({ friendlyCastingScaleEnabled = true, friendlyCastingScalePercent = 120 })
+        Cast(true)
+        Expect("only scaled while casting", 1, 1.2)
+        Cast(false)
+        Expect("only scaled while casting, after the cast")
+    end
+    -- Enemies follow casts here. The casts of a names-only plate, whose castbar stays Blizzard's, start work only for a
+    -- rule of its own that follows them: none of these does.
+    local function OtherCasts()
+        for rule, value in pairs({ friendlyPlayerOpacity = 40, friendlyPlayerScale = 150, friendlyPlayerWorldVisible = false,
+            friendlyFadeOutOfCombat = true, friendlyRangeEnabled = true, friendlyClickboxEnabled = true, friendlyFocusScaleEnabled = true }) do
+            Setup({ friendlyContextEnabled = true, [rule] = value, enemyCastTimeEnabled = true, enemyContextEnabled = true,
+                enemyNpcCastVisibility = 3 })
+            local extensions, castTimes, work = private.Extensions, module.castTimes, 0
+            local onCast = extensions.OnCast
+            function extensions.OnCast(...) work = work + 1 return onCast(...) end
+            module.castTimes = setmetatable({}, { __index = function(_, castbar) work = work + 1 return castTimes[castbar] end })
+            Cast(true)
+            Cast(false)
+            extensions.OnCast, module.castTimes = onCast, castTimes
+            assert(extensions.inUse and (not names or extensions.names), rule .. " is no rule of this plate")
+            assert(work == (names and 0 or 4), ("%s, %s: a cast started work %d times"):format(
+                names and "only the name" or "with its bar", rule, work))
+        end
+    end
+    local function Fades()
+        Setup({ friendlyFadeOutOfCombat = true, friendlyFadeOutOfCombatAlpha = 50 })
+        Expect("faded out of combat", .5)
+        Combat(true)
+        Expect("faded out of combat, in combat", 1)
+        Combat(false)
+        Expect("faded out of combat, after combat", .5)
+        Setup({ friendlyFadeHealth = 60, friendlyNameDuringCast = 2, friendlyNameCastAlpha = 50 })
+        Expect("the name follows the bar opacity", 1, 1, .6)
+        Cast(true)
+        Expect("the name follows the bar opacity and the cast", 1, 1, .3)
+        Cast(false)
+        Setup({ friendlyFadeHealth = 60, friendlyFadeKeepText = true, friendlyFocusScaleEnabled = true, friendlyFocusScalePercent = 130 })
+        Expect("the name keeps full opacity")
+        Focus("nameplate1")
+        Expect("focus scale", 1, 1.3)
+        Focus(nil)
+        Expect("focus lost")
+    end
+    local function RangeAndClicks()
+        targetUnit, inRange = "nameplate1", false
+        Setup({ friendlyRangeEnabled = true, friendlyRangeSpell = 5, friendlyRangeAlpha = 30 })
+        Expect("target out of range", .3)
+        targetUnit, inRange = nil, true
+        Fire("PLAYER_TARGET_CHANGED")
+        Expect("no target")
+        Setup({ friendlyClickboxEnabled = true, friendlyClickboxWidth = 200, friendlyClickboxHeight = 60 })
+        assert(area[1].offsetX == -100 and area[2].offsetY == -30, "the friendly click area has no effect")
+        Remove()
+        assert(#area == (names and 0 or 1), "a removed plate kept the friendly click area")
+        Add()
+    end
+    -- The bar comes and goes (UpdateShowOnlyName) and the rules stay. A pooled frame hands nothing to its next unit.
+    local function Switches()
+        Setup({ friendlyContextEnabled = true, friendlyPlayerOpacity = 40, friendlyPlayerScale = 150, friendlyRaidRelativeAnchor = 2 })
+        for _ = 1, 2 do
+            uf.showOnlyName = false
+            fontHook(uf)
+            assert(not plain[uf] and raidFrame.points[1][1] == "RIGHT", "the bar came back without its own layout rules")
+            Expect("the bar came back", .4, 1.5)
+            uf.showOnlyName = true
+            fontHook(uf)
+            assert(plain[uf] and raidFrame.points[1][1] == "BOTTOM", "a names-only plate kept the raid marker place of the bar")
+            Expect("the bar went away", .4, 1.5)
+        end
+        Remove()
+        uf.showOnlyName = false
+        Friendly(false)
+        Add()
+        assert(private.UnitKinds[uf] == "enemyNpc", "the stub is no enemy")
+        Expect("the next enemy on the frame")
+        Remove()
+        Friendly(true)
+    end
+    -- The menu lists arrows, guild texts and class icons as off while only the name shows.
+    local function OnlyTheName()
+        local before, created = labels, uf.created
+        grouped = true
+        Setup({ friendlyContextEnabled = true, friendlyPlayerOpacity = 40, nameplateGroupPointer = true,
+            friendlyExtraTextGuild = true, friendlyIdentityIcons = 2 })
+        grouped = false
+        Expect("opacity beside icons and texts", .4)
+        assert(labels == before and uf.created == created, "a names-only friendly player got an icon or an extra text")
+        Setup({ enemyContextEnabled = true, enemyPlayerOpacity = 40, enemyNameDuringCast = 3, enemyClickboxEnabled = true })
+        assert(not private.Extensions.names, "rules of other plates gave the names-only friendly players extra work")
+    end
+    local function RestrictedName()
+        Setup({ friendlyNameDuringCast = 3 })
+        local alpha, set = name.GetAlpha, name.SetAlpha
+        local blocked = true
+        function name:CanBeAccessedInContext() return not blocked end
+        function name:GetAlpha() assert(not blocked, "restricted name alpha read") return alpha(self) end
+        function name:SetAlpha(value) assert(not blocked, "restricted name alpha write") set(self, value) end
+        Cast(true)
+        assert(module.pendingPlates[uf], "the denied name got no retry")
+        blocked = false
+        Combat(false)
+        Expect("the held cast rule resumed", 1, 1, 0)
+        blocked = true
+        Cast(false)
+        blocked = false
+        Combat(false)
+        Expect("the held name alpha was restored")
+
+        Cast(true)
+        Expect("before release", 1, 1, 0)
+        blocked = true
+        Remove()
+        blocked = false
+        Combat(false)
+        Expect("released name after combat")
+        castDuration = nil
+        Add()
+        Cast(true)
+        blocked = true
+        uf.name = "secret"
+        Cast(false)
+        uf.name, blocked = name, false
+        Combat(false)
+        Expect("a secret replacement did not discard the old name")
+        uf.name = "secret"
+        Cast(true)
+        assert(module.pendingPlates[uf], "a secret cast name got no retry")
+        uf.name = name
+        Combat(false)
+        Expect("the cast resumed on the public name", 1, 1, 0)
+        blocked = true
+        local replacement = Region()
+        uf.name = replacement
+        Cast(false)
+        Cast(true)
+        assert(replacement:GetAlpha() == 1, "the new label displaced an unrestored original")
+        blocked = false
+        Combat(false)
+        assert(name:GetAlpha() == 1 and replacement:GetAlpha() == 0, "the replacement lost the old label's restore")
+        Cast(false)
+        assert(replacement:GetAlpha() == 1, "the replacement label stayed hidden")
+        uf.name = name
+        name.GetAlpha, name.SetAlpha = alpha, set
+    end
+    for _, forever in ipairs({ false, true }) do
+        NS.Client.isForever = forever
+        Friendly(true)
+        for _, only in ipairs({ false, true }) do
+            names = only
+            Places()
+            Casting()
+            OtherCasts()
+            Fades()
+            RangeAndClicks()
+        end
+        RestrictedName()
+        Switches()
+        OnlyTheName()
+        Setup({ friendlyContextEnabled = true, friendlyPlayerOpacity = 40, friendlyPlayerScale = 150 })
+        module.active = false
+        module:Disable()
+        Expect("the module switched off")
+        module.active = true
+        module:Enable()
+    end
+end
+print("Suite nameplates: whole-plate rules on names-only friendly players passed")
+]==]
+assert(loadstring(code .. checks, "@suite_nameplate_player_names_contract.lua"))(...)

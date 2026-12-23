@@ -117,7 +117,7 @@ function X.OpacityScope(kind)
     if X.IsEnemy(kind) then return "enemy" end
     if kind == "neutralNpc" then return "neutral" end
     if kind == "friendlyPlayer" then return "friendly" end
-    if kind == "friendlyNpc" then return kind end
+    if kind == "friendlyNpc" or kind == "friendlyName" then return kind end
 end
 
 function X.ContextKind(config, kind)
@@ -387,6 +387,30 @@ local function AddScopes(c, plan)
     end
 end
 
+-- A friendly player Blizzard shows as a name only ("friendlyName") takes the rules of its whole plate and of its name.
+-- What belongs to the bar, the castbar, icons and texts stays off, and without such a rule the plate gets no extension work.
+local function AddNames(c, plan)
+    local rule, side, own = plan.kinds.friendlyPlayer, plan.friendly, plan.interaction.friendly
+    local fade = plan.opacity and plan.opacity.friendly
+    if fade and fade.ooc == 1 and fade.text == 1 then fade = nil end
+    local casts = side.nameCast > 1 or side.castScale ~= 1 or rule.castVisibility > 1
+    local wanted = fade or casts or side.focusScale ~= 1 or own.clickbox or own.range or rule.alpha ~= 1 or rule.scale ~= 1
+    for _, context in ipairs(X.Contexts) do wanted = wanted or rule[context.key] == false end
+    if not wanted or not c.friendly then return end
+    plan.names, plan.nameCasts, plan.kinds.friendlyName = true, casts, rule
+    plan.friendlyName = { nameCast = side.nameCast, nameAlpha = side.nameAlpha, focusScale = side.focusScale, castScale = side.castScale,
+        raidAnchor = 1, iconAnchor = 1, identity = 1 }
+    local entry = { slots = {}, sources = {} }
+    for key, value in pairs(own) do if entry[key] == nil then entry[key] = value end end
+    entry.rangeText, entry.questSlot, entry.titleSlot = false, nil, nil
+    entry.nativeClicks = not own.clickbox -- Blizzard itself takes the click area away from a plate that shows only its name
+    plan.interaction.friendlyName = entry
+    if fade then
+        plan.opacity.friendlyName = { ooc = fade.ooc, text = fade.text, powerText = 1, health = 1, background = 1,
+            power = 1, powerBackground = 1, prediction = 1 }
+    end
+end
+
 function X.Plan(c)
     local plan = {
         interaction = {}, sources = {}, kinds = {}, enemyLoad = EnemyLoad(c),
@@ -409,6 +433,7 @@ function X.Plan(c)
     end
     Interaction(c, plan)
     AddOpacity(plan, c)
+    AddNames(c, plan)
     plan.neutralContext = X.ContextKind(c, "neutralNpc") == "neutralNpc"
         and (X.ContextEnabled(c, "neutralNpc") or X.ContextEnabled(c, "enemyNpc"))
     -- The plate kind can differ from the unit's: context rules promote an engaged neutral to enemy (PlateKind).

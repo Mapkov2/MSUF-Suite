@@ -21,14 +21,11 @@ local function Readable(uf, region)
     if not Safe(region) then return false end
     local check = region.CanBeAccessedInContext
     if not Public(check) then return false end
-    if check then
-        local accessible = check(region)
-        if not Public(accessible) or accessible ~= true then
-            if InCombat() then M.pendingPlates[uf] = true end
-            return false
-        end
-    end
-    return true
+    if not check then return true end
+    local accessible = check(region)
+    if Public(accessible) and accessible == true then return true end
+    if InCombat() then M.pendingPlates[uf] = true end
+    return false
 end
 
 local function Writable(uf, region, inCombat)
@@ -69,15 +66,9 @@ function Names.Filter(uf, prefix)
     end
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     local unit = health and M.units[health]
-    if not unit then
-        Names.Restore(name, uf)
-        return
-    end
+    if not unit then return Names.Restore(name, uf) end
     local party, raid = UnitInParty(unit), UnitInRaid(unit)
-    if not S.Public(party) or not S.Public(raid) then
-        Names.Restore(name, uf)
-        return
-    end
+    if not Public(party) or not Public(raid) then return Names.Restore(name, uf) end
     if party or raid then
         if M.friendlyNames[name] ~= nil and Names.Restore(name, uf) then
             local hover, extensions = private.Mouseover, private.Extensions
@@ -99,8 +90,7 @@ function Names.Filter(uf, prefix)
     end
 end
 
--- Blizzard's names-only friendly player shows just its name. plain[uf] marks the frame
--- after a full restore and this name-only pass, so bar and aura updates can skip it.
+-- A plain plate keeps its name and whole-plate rules. Bar and aura updates skip it.
 local plain = setmetatable({}, { __mode = "k" })
 Names.plain = plain
 
@@ -111,46 +101,55 @@ function Names.PaintPlain(uf, checked)
         plain[uf] = nil
         return false
     end
+    local extensions, label = private.Extensions, uf.name
+    if not Public(label) or extensions.names and not private.CanAccessContext(label) then
+        M.pendingPlates[uf] = true
+        return true
+    end
     if not plain[uf] then restorePlate(uf, true) end
-    local scope, text = "friendly", private.Text
-    local config, prefix = Kinds.Views.friendly, "friendly"
-    Names.Filter(uf, prefix)
-    local styled = config.look ~= private.Mode.LOOK_BLIZZARD and config[prefix] == true
-    if styled or text.sharedBy[scope] and config[prefix] then
-        local style = text.styles[scope]
-        text.Apply(uf.name, style, style.size, nil, NamePlateSetupOptions.healthBarFontHeight)
+    local text, config = private.Text, Kinds.Views.friendly
+    if M.config.friendlyNamesOnly == GROUP_NAMES_ONLY or M.friendlyNames[label] ~= nil then Names.Filter(uf, "friendly") end
+    local styled = config.look ~= private.Mode.LOOK_BLIZZARD and config.friendly == true
+    if styled or text.sharedBy.friendly and config.friendly then
+        local style = text.styles.friendly
+        text.Apply(label, style, style.size, nil, NamePlateSetupOptions.healthBarFontHeight)
     else
-        text.Restore(uf.name)
+        text.Restore(label)
     end
     local hover, names = private.Mouseover, private.NameText
-    if hover.textInUse or names.inUse then
-        local bars = uf.HealthBarsContainer
-        local health = bars and bars.healthBar
-        if hover.textInUse then hover.Apply(uf, health, prefix, styled) end
-        if names.inUse then names.Apply(uf, prefix, health and M.units[health], "friendlyPlayer") end
+    if hover.textInUse or names.inUse or extensions.names then
+        local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
+        if hover.textInUse then hover.Apply(uf, health, "friendly", styled) end
+        if names.inUse then names.Apply(uf, "friendly", health and M.units[health], "friendlyPlayer") end
+        if extensions.names then extensions.Apply(uf, health, nil, "friendly", health and M.units[health], styled, "friendlyName") end
     end
-    if private.Status.Paint then private.Status.Raid(uf, prefix) end -- Blizzard keeps the raid marker; its switch and size stay
-    private.Layout.Apply(uf, prefix, scope) -- the name keeps its place; free unless the plate's layout settings are changed
+    if private.Status.Paint then private.Status.Raid(uf, "friendly") end -- Blizzard keeps the raid marker; its switch and size stay
+    private.Layout.Apply(uf, "friendly", "friendly") -- the name keeps its place; free unless the plate's layout settings are changed
     return true
 end
 
--- RestorePlate of a plain plate: only its name was styled.
 function Names.RestorePlain(uf, keepUnit, recycled)
     if not keepUnit then
         private.UnitKinds[uf] = nil
         if M.extras then private.EasyFeatures.Restore(uf, true) end
     end
+    local extensions, hover = private.Extensions, private.Mouseover
+    if extensions.names then extensions.Restore(uf, true) end
     if private.Status.Restore then private.Status.Restore(uf) end
     private.Layout.Restore(uf, recycled)
     if keepUnit then private.NameText.Suspend(uf) else private.NameText.Release(uf) end
-    private.Mouseover.Restore(uf)
+    if hover.textInUse or hover.listening or extensions.names then hover.Restore(uf) end
     local name, health = uf.name, uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    if name and M.friendlyNames[name] ~= nil then Names.Restore(name, uf) end
+    if Public(name) and (not extensions.names or private.CanAccessContext(name)) then
+        if M.friendlyNames[name] ~= nil then Names.Restore(name, uf) end
+        private.Text.Restore(name)
+    else
+        M.pendingPlates[uf] = true
+    end
     if Safe(health) then
         M.roles[health] = nil
         if not keepUnit then M.units[health] = nil end
     end
-    private.Text.Restore(name)
 end
 
 -- A simplified plate processes PLAYER_TARGET_CHANGED before Blizzard updates
