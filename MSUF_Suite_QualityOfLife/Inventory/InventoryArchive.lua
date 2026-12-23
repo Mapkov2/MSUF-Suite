@@ -144,8 +144,8 @@ local function GuildID()
     return S.Finite(guild) and guild or S.PublicText(guild)
 end
 
-local function GuildTab()
-    if not GuildBankFrame or not GuildBankFrame:IsShown() then return end
+local function GuildTab(closing)
+    if not GuildBankFrame or not closing and not GuildBankFrame:IsShown() then return end
     local tab = GetCurrentGuildBankTab()
     if Whole(tab, MAX_GUILD_TABS) and tab > 0 then return tab end
 end
@@ -209,7 +209,7 @@ end
 local function MailShown() return MailFrame:IsShown() end
 local function AuctionsShown() return AuctionHouseFrame and AuctionHouseFrame:IsShown() end
 
-local function CaptureLocations(self)
+local function CaptureLocations(self, closing)
     local mail, auctions, guild = self.mailPending, self.auctionsPending, self.guildPending
     local permissions = self.guildPermissionsPending
     self.mailPending, self.auctionsPending, self.guildPending, self.guildPermissionsPending = nil, nil, nil, nil
@@ -217,9 +217,9 @@ local function CaptureLocations(self)
     local guid, address, region = Data.CurrentCharacter()
     local store, now = Store(), GetServerTime()
     if not guid or not store or not S.Finite(now) then return end
-    local mailCounts = mail and MailShown() and MailCounts()
+    local mailCounts = mail and (MailShown() or closing == "MAIL_CLOSED") and MailCounts()
     local auctionsCounts = auctions and AuctionsShown() and AuctionCounts()
-    local guildUpdated = guild and guild == GuildTab() and RecordGuild(store, guid, region, guild, now)
+    local guildUpdated = guild and guild == GuildTab(closing == "GUILDBANKFRAME_CLOSED") and RecordGuild(store, guid, region, guild, now)
     local permissionsUpdated = permissions and GuildTab() and ForgetDeniedGuildTabs(store, guid, region)
     if not mailCounts and not auctionsCounts and not guildUpdated and not permissionsUpdated then return end
     if mailCounts or auctionsCounts then
@@ -234,6 +234,14 @@ end
 
 local function LocationEvent(self, event)
     if NS.InCombat() then return end
+    -- Drain the last burst while the native source is still available.
+    if event == "MAIL_CLOSED" or event == "GUILDBANKFRAME_CLOSED" then
+        if self.mailPending or self.auctionsPending or self.guildPending or self.guildPermissionsPending then
+            self.locations:Cancel()
+            CaptureLocations(self, event)
+        end
+        return
+    end
     if event == "MAIL_INBOX_UPDATE" and MailShown() then
         self.mailPending = true
     elseif event == "OWNED_AUCTIONS_UPDATED" and AuctionsShown() then
@@ -322,13 +330,13 @@ local function AddRows(rows, owner, scope, snapshot, query, identity)
     if not Recorded(snapshot) then return end
     local title, label = S.Text(scope), S.Text("%s × %d — %s (%s)")
     local key = (identity or owner) .. ":" .. scope .. ":"
-    local suffix = query and " " .. (owner .. " " .. title):lower()
+    local suffix = query and " " .. NS.InventoryRules.Fold(owner .. " " .. title)
     local stamp
     for id, count in pairs(snapshot.counts) do
         if #rows >= 10000 then return end
         if S.Finite(id) and S.Finite(count) and id > 0 and count > 0 then
             local name = Data.Name(id)
-            if not query or (name:lower() .. " " .. id .. suffix):find(query, 1, true) then
+            if not query or (NS.InventoryRules.Fold(name) .. " " .. id .. suffix):find(query, 1, true) then
                 stamp = stamp or Stamp(snapshot)
                 rows[#rows + 1] = { key = key .. id, itemID = id,
                     label = label:format(name, count, owner, title), detail = stamp }
@@ -629,6 +637,8 @@ function M:Enable()
     self.job = self.context:Coalesce(.15, Capture)
     self.locations = self.context:Coalesce(.15, CaptureLocations)
     self.context:Event("MAIL_INBOX_UPDATE", LocationEvent)
+    self.context:Event("MAIL_CLOSED", LocationEvent)
+    self.context:Event("GUILDBANKFRAME_CLOSED", LocationEvent)
     self.context:Event("OWNED_AUCTIONS_UPDATED", LocationEvent)
     self.context:Event("GUILDBANKBAGSLOTS_CHANGED", LocationEvent)
     self.context:Event("GUILDBANK_UPDATE_TABS", LocationEvent)
