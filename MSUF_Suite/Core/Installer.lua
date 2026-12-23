@@ -301,7 +301,7 @@ local function CreateWindow()
         previewSession, defaultFrames, factoryFrames = nil, false, nil
         -- Release before onBack, which can synchronously reopen the installer.
         decodedFactories, window.quickProfile = {}, nil
-        if Suite.HostBridge.ReleaseFramePreviews then Suite.HostBridge.ReleaseFramePreviews() end
+        Suite.HostBridge.ReleaseFramePreviews()
         if session then
             if session.quick then Installer.deferred = true end
             if session.onBack and (session.quick or not Suite.InCombat()) then session.onBack() end

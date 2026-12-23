@@ -28,10 +28,10 @@ local function ResumeSpecInspects()
 end
 
 local function NativeInspectBusy()
-    local frame, spells = InspectFrame, PlayerSpellsFrame
+    local spells = PlayerSpellsFrame
     -- Even an old hidden token can name another player when INSPECT_READY arrives.
-    local unit = frame and frame.unit
-    return frame and (frame:IsShown() or not Public(unit) or unit ~= nil) or spells and spells:IsInspecting()
+    local unit = InspectFrame and InspectFrame.unit
+    return InspectFrame and (InspectFrame:IsShown() or not Public(unit) or unit ~= nil) or spells and spells:IsInspecting()
 end
 
 local function Requeue(guid, priority)
