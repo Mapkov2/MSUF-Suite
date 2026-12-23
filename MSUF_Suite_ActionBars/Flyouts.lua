@@ -143,7 +143,7 @@ local function SlotOwner(slot)
     if not Public(kind) or kind ~= "macro" or not Public(id) or not Public(sub) then return nil end
     if sub == "spell" or sub == "item" then return nil end
     if flyoutOfMacro[id] then return flyoutOfMacro[id] end
-    local name = GetActionText(slot)
+    local name = C_ActionBar.GetActionText(slot)
     return PublicText(name) and flyoutOfName[name] or nil
 end
 
@@ -198,7 +198,7 @@ local function Resolve(saved, owned)
         if owned and not Yes(PlayerHasToy(id)) then return nil end
         return ItemEntry(id, kind)
     elseif kind == "spell" then
-        if owned and not Yes(IsPlayerSpell(id)) then return nil end
+        if owned and not Yes(C_SpellBook.IsSpellKnown(id)) then return nil end
         return SpellEntry(kind, id, id)
     elseif kind == "mount" then
         local name, spell, icon, _, _, _, _, _, _, _, collected = C_MountJournal.GetMountInfoByID(id)

@@ -340,6 +340,7 @@ local function InstallClient()
         return action and action.macro and action.macro.name or nil
     end
     function HasAction(slot) return W.actions[slot] ~= nil end
+    C_ActionBar = { HasAction = HasAction, GetActionText = GetActionText }
     function PickupMacro(index) W.cursor = { kind = "macro", macro = ByIndex(index) } end
     function PickupAction(slot) W.cursor, W.actions[slot] = W.actions[slot], nil end
     function PlaceAction(slot)
@@ -1310,7 +1311,7 @@ local function MacroIndexCase(Suite, S, AB)
     AB.M.config.flyoutArrow = false
     AB.Flyouts.RefreshMarkerAppearance()
 
-    AB.SNIPPET, AB.VirtualPaint = { CLICK = "" }, { SyncEvents = function() end }
+    AB.SNIPPET, AB.VirtualPaint = { CLICK_MODE = "" }, { SyncEvents = function() end }
     AB.Execute, AB.MarkBar = function() end, function() end
     C_SpecializationInfo = {
         GetActiveSpecGroup = function() return 1 end,

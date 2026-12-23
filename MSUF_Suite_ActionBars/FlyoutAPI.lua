@@ -313,14 +313,14 @@ local function ButtonEntry(rec)
     end
     local slot = NativeSlot(rec)
     if not slot then return nil, true end
-    local filled = HasAction(slot)
+    local filled = C_ActionBar.HasAction(slot)
     if not Public(filled) then return nil, true end
     if not filled then return nil, false end
     local kind, id, sub = GetActionInfo(slot)
     if not Public(kind) or not Public(id) or not Public(sub) then return nil, true end
     if kind == "macro" then
         if sub == "spell" or sub == "item" then
-            id = PublicText(GetActionText(slot))
+            id = PublicText(C_ActionBar.GetActionText(slot))
         else
             local name = Finite(id) and PublicText(GetMacroInfo(id))
             id = name and GetMacroIndexByName(name) == id and name or nil
@@ -399,7 +399,7 @@ function API.Place(id, index)
     local slot, number
     for i = 1, math.min(bar.count or AB.BUTTONS, #bar.buttons) do
         local base = bar.buttons[i].base
-        local filled = base and HasAction(base)
+        local filled = base and C_ActionBar.HasAction(base)
         if base and Public(filled) and not filled then
             slot, number = base, i
             break

@@ -115,7 +115,7 @@ local function ShamanUtility(spells)
     if not Public(class) or class ~= "SHAMAN" then return end
     for _, ranks in ipairs(SHAMAN_UTILITY) do
         for _, spell in ipairs(ranks) do
-            local known = IsPlayerSpell(spell)
+            local known = C_SpellBook.IsSpellKnown(spell)
             if Public(known) and known == true then
                 spells[#spells + 1] = { id = spell }
                 break
@@ -133,7 +133,7 @@ function Sources.BookSpells(group)
         for _, id in ipairs(mageBooks) do ReadNative(spells, id) end
         if FOREVER then
             for _, id in ipairs(FOREVER_MAGE_SPELLS[group]) do
-                local known = IsPlayerSpell(id)
+                local known = C_SpellBook.IsSpellKnown(id)
                 if Public(known) and known == true then spells[#spells + 1] = { id = id } end
             end
         end

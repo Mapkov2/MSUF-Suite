@@ -638,6 +638,15 @@ C_Spell={
     IsCurrentSpell=function() return false end,
     IsAutoRepeatSpell=function() return false end,
 }
+C_SpellBook={IsSpellKnownOrInSpellBook=function() return true end}
+-- A loaded journal with an unrelated pet. The dedicated loss contract also tests login before load.
+C_PetJournal = {
+    GetNumPets = function() return 1, 1 end,
+    GetPetInfoByPetID = function(id)
+        if id == "BattlePet-0-00000ABCDEF1" then return 39, nil, 25, nil, nil, nil, nil, "Snowshoe Rabbit", 132762 end
+    end,
+}
+IsAnyIconSelectorPopupFrameShown = function() return false end
 local locCount=0
 C_LossOfControl={GetActiveLossOfControlDataCountByUnit=function(unit)
     assert(unit=="player")
