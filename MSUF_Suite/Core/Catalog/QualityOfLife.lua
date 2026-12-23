@@ -411,6 +411,7 @@ B.Section("uiErrorFilter", "ui_error_filter", "UI error messages", {
     Bool("spellCooldown", "Hide spell and ability cooldown errors"),
 })
 NS.SuiteCatalog.uiErrorFilter.rules.spellCooldown.hidden = not NS.Client.isForever
+NS.SuiteCatalog.uiErrorFilter.rules.resources.hidden = not NS.Client.isForever
 
 B.Module("cursorEffects", {
     title = "Cursor highlight",
