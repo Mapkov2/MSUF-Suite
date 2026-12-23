@@ -51,6 +51,12 @@ local function KeyText(key)
     return GetBindingText(key)
 end
 
+function AB.PaintKey(rec, label)
+    local key = GetBindingKey(rec.command)
+    if S.IsGamepadKey(key) then AB.padKeys = true end
+    label:SetText(KeyText(key))
+end
+
 -- The displayed key is also used by the cooldown icons. No range dot.
 function AB.BindingText(rec)
     return KeyText((GetBindingKey(rec.command)))
@@ -288,6 +294,8 @@ function AB.UpdateClickAttributes()
     if not grid or NS.IsCombatLocked() then return end
     local keydown = GetCVarBool("ActionButtonUseKeyDown") and true or false
     local unlocked = not GetCVarBool("lockActionBars")
+    local mode = GetCVarBool("enableMouseoverCast") and (GetModifiedClick("MOUSEOVERCAST") == "NONE" and "always" or "modified") or nil
+    if grid:GetAttribute("mouseovercast") ~= mode then grid:SetAttribute("mouseovercast", mode) end
     if grid:GetAttribute("keydown") ~= keydown then grid:SetAttribute("keydown", keydown) end
     if grid:GetAttribute("unlocked") ~= unlocked then grid:SetAttribute("unlocked", unlocked) end
 end

@@ -3081,6 +3081,20 @@ assert(S.SetMany("actionbars",restoreManualPages))
 assert(overrides["1"]=="MSUFSuiteBar1Button1","enabling fixed bars restores the safe click route")
 RunTimers()
 
+do
+    local previous, style, text = bindings.MSUFSUITE_BAR10_BUTTON3, "Generic", GetBindingText
+    GetBindingText = function(key) return key == "PAD1" and style or text(key) end
+    bindings.MSUFSUITE_BAR10_BUTTON3 = { "PAD1" }
+    Event("UPDATE_BINDINGS")
+    assert(Button(10,3).button.HotKey.text == "Generic")
+    combat, style = true, "Letter"
+    Event("GAME_PAD_ACTIVE_CHANGED", true)
+    assert(Button(10,3).button.HotKey.text == "Letter", "gamepad text must refresh in combat")
+    combat, bindings.MSUFSUITE_BAR10_BUTTON3, GetBindingText = false, previous, text
+    Event("UPDATE_BINDINGS")
+    assert(not M.context.frame.events.GAME_PAD_ACTIVE_CHANGED, "no pad labels remain")
+end
+
 ------------------------------------------------------------------ bindings in combat
 combat=true
 bindings.MSUFSUITE_BAR10_BUTTON3={"G"}

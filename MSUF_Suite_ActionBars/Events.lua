@@ -316,8 +316,10 @@ local function ScaleChanged()
     C_Timer.After(0, ApplyScale)
 end
 
-local function GamepadChanged()
-    if not M.active or not NS.Client.isForever then return end
+local function GamepadChanged(_, event)
+    if not M.active then return end
+    if AB.padKeys and event == "GAME_PAD_ACTIVE_CHANGED" then AllKeyTexts() end
+    if not NS.Client.isForever or not AB.AnyGamepadHidden() then return end
     if NS.IsCombatLocked() then
         AB.gamepadVisibilityPending = true
         S.Queue("actionbars")
@@ -437,6 +439,18 @@ local IN_COMBAT = { inCombat = true }
 local DIRECT = { inCombat = true, direct = true }
 local DIRECT_EVENTS = { ACTIONBAR_SLOT_CHANGED = DIRECT, SPELL_UPDATE_COOLDOWN = DIRECT, ACTIONBAR_UPDATE_COOLDOWN = DIRECT,
     CURRENT_SPELL_CAST_CHANGED = DIRECT, ACTIONBAR_UPDATE_STATE = DIRECT }
+local function WantsPadEvent(event)
+    return NS.Client.isForever and AB.AnyGamepadHidden() or event == "GAME_PAD_ACTIVE_CHANGED" and AB.padKeys
+end
+
+function AB.SyncPadEvent()
+    if WantsPadEvent("GAME_PAD_ACTIVE_CHANGED") then
+        M.context:Event("GAME_PAD_ACTIVE_CHANGED", GamepadChanged, IN_COMBAT)
+    else
+        M.context:RemoveEvent("GAME_PAD_ACTIVE_CHANGED")
+    end
+end
+
 function AB.SyncOptionalEvents()
     local context = M.context
     if Virtual then Virtual.SyncEvents(context) end
@@ -445,7 +459,7 @@ function AB.SyncOptionalEvents()
             or event == "GAME_PAD_DISCONNECTED" or event == "INPUT_DEVICE_INTERFACE_TRANSITION"
         local wanted = event == "ACTION_RANGE_CHECK_UPDATE" and M.config.rangeColoring
             or event ~= "ACTION_RANGE_CHECK_UPDATE" and M.config.procGlow ~= PROC_NONE
-        if gamepadEvent then wanted = NS.Client.isForever and AB.AnyGamepadHidden() end
+        if gamepadEvent then wanted = WantsPadEvent(event) end
         if wanted then
             context:Event(event, EVENTS[event], event == "ACTION_RANGE_CHECK_UPDATE" and DIRECT or IN_COMBAT)
         else

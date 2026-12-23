@@ -730,15 +730,18 @@ local function KeyTexts(bar)
     for i = 1, #bar.buttons do
         local rec = bar.buttons[i]
         local text = rec.keyText or (rec.owned and rec.button.HotKey)
-        if text then text:SetText(AB.BindingText(rec)) end
+        if text then AB.PaintKey(rec, text) end
     end
 end
 
 local function AllKeyTexts()
+    local previous = AB.padKeys
+    AB.padKeys = nil
     for index = 1, AB.BAR_COUNT do
         local bar = AB.bars[index]
         if bar then KeyTexts(bar) end
     end
+    if previous ~= AB.padKeys then AB.SyncPadEvent() end
 end
 
 local function PaintBar(bar)
