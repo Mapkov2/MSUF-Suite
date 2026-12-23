@@ -1,14 +1,7 @@
 local _, Suite = ...
 
--- The Suite's half of Menu2's widget protocol: the per-widget fields MSUF's
--- menu reads and writes on its own controls, sections and navigation (undo
--- checkpoints, combat clicks, exact search preparation, section header
--- reserves, layout cursors, nav icons). This file is the only place in the
--- Suite that knows those field names. A Menu2 with host API v2
--- (M.HOST_API_VERSION >= 2, MSUF_Menu2_HostProtocol.lua) owns them behind its
--- own functions; an older Menu2 gets the Suite's previous field writes, kept
--- here unchanged. Both give the same fields, so a page behaves the same on
--- every host. Menu/Bridge.lua requests one adapter per Menu2 table.
+-- Adapter for Menu2's widget protocol. Use its host API v2 functions where available.
+-- Older hosts receive the equivalent field writes here. Pages use one adapter per Menu2.
 local HostBridge = Suite.HostBridge
 Suite.HostBridge = HostBridge
 
@@ -22,28 +15,23 @@ function HostBridge.RefreshNavAvailability() local m = LoadedMenu() if m and m.R
 function HostBridge.SyncScrollRange(clip, limit)
     if clip._msuf2RefreshScrollBar and clip._msuf2MaxScroll ~= limit then clip:_msuf2RefreshScrollBar() end
 end
-
 function HostBridge.RegisterOutlineOverview(menu, id, collect)
     if menu.RegisterOutlineOverviewProvider then menu.RegisterOutlineOverviewProvider(id, collect) end
 end
-
 function HostBridge.RegisterOutlineSettingResolver(menu, id, resolve)
     if not menu.RegisterOutlineSettingResolver then return false end
     menu.RegisterOutlineSettingResolver(id, resolve)
     return true
 end
-
 function HostBridge.AttachOutlineOverview(menu, control, focus, besideControl)
     if menu.AttachOutlineOverview then return menu.AttachOutlineOverview(control, focus, besideControl) end
 end
-
 function HostBridge.ConsiderOutlineControl(control, label, key, anchor, offsetX, focus)
     local menu = LoadedMenu()
     if menu and menu.ConsiderOutlineOverview then
         return menu.ConsiderOutlineOverview(control, { label = label, settingKey = key, outlineFocus = focus }, anchor, offsetX)
     end
 end
-
 function HostBridge.ConsiderOutlineColorShortcut(control, key, label, getTarget, focus)
     local menu = LoadedMenu()
     if menu and menu.ConsiderOutlineColorShortcut then
@@ -51,7 +39,6 @@ function HostBridge.ConsiderOutlineColorShortcut(control, key, label, getTarget,
     end
     return HostBridge.ConsiderOutlineControl(control, label, key, control, -36, focus)
 end
-
 local MENU_API_VERSION = 2
 local pairs, rawget, tonumber, type = pairs, rawget, tonumber, type
 
@@ -125,7 +112,6 @@ function L.TrackControlInteraction(widget, kind, started, finished)
             or widget._msuf2ColorHistoryTransaction == true
     end
 end
-
 function L.IsWindowLayoutAnimating(window) return not not window._msuf2WindowLayoutAnim end
 function L.GetSectionEntry(frame) return frame._msuf2CollapsibleEntry end
 function L.SetSectionEntry(frame, entry) frame._msuf2CollapsibleEntry = entry end
@@ -154,7 +140,6 @@ function L.SetBuilderInsets(ctx, contentX, topInset)
     ctx._msuf2ContentX, ctx._msuf2TopInset = contentX, topInset
     return ctx
 end
-
 function L.SetSectionEnsureVisible(entry, ensure) entry._msuf2EnsureVisible = ensure end
 function L.GetSectionEnsureVisible(entry) return entry._msuf2EnsureVisible end
 function L.SetSectionRefreshState(entry, refresh) entry._msuf2RefreshState = refresh end
@@ -206,7 +191,6 @@ function L.SizeSwitch(switch, width, height, knob, pad)
     LeftLabelBounds(switch)
     switch:SetChecked(switch:GetChecked())
 end
-
 -- The HD atlas (version 2) has a cell per Suite page; older atlases keep
 -- the page's own cell. A key MSUF already styles keeps its icon and color.
 local function LegacyNavIcon(T, pageKey, spec)
@@ -226,7 +210,6 @@ local function LegacyNavIcon(T, pageKey, spec)
     end
     return added
 end
-
 -- A dropdown's title reads from the field's left edge and never wraps onto
 -- it. A host without the 26 px field (Widgets.DROPDOWN_FIELD_H) keeps its
 -- field 24 px below the title; 24 px instead of 22 still ends 48 px below it.
@@ -409,6 +392,21 @@ function HostBridge.WithMenuHistory(label, source, callback)
         return menu.RunWithHistory(label, source, callback)
     end
     return callback()
+end
+
+-- Only the outer write may advance Undo. Nested applies and confirmations can still roll back.
+local writing
+function Suite.ExternalWrite(callback, ...)
+    local menu = LoadedMenu()
+    if writing or not (menu and menu.SyncExternalHistoryState and menu.frame and menu.frame:IsShown())
+        or menu.IsHistoryCapturing()
+        or menu.SyncExternalHistoryState(false, "provider:MSUF_Suite", true) == false then return callback(...) end
+    writing = true
+    local ran, ok, reason = Suite.Dispatch(Suite.Finish, callback, ...)
+    writing = nil
+    menu.SyncExternalHistoryState(false, "provider:MSUF_Suite")
+    if not ran then return false, "Stopped after an error" end
+    return ok, reason
 end
 
 function HostBridge.MenuAppearance()

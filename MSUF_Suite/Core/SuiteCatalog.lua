@@ -455,13 +455,16 @@ end
 
 -- Refresh only modules that still select Class Style. Custom module palettes
 -- and DataText per-bar overrides survive login and profile activation.
+function Looks.ClassPreset(look, config)
+    if not look.global then return end
+    local choice = look.global == true and 6 or look.global[6]
+    if choice and config[look.key] == choice and look.presets then return look.presets[choice] end
+end
 function Looks.RefreshConfig(id, config)
     local look = catalog[id].look
     if not look then return end
     if look.global then
-        local choice = look.global == true and 6 or look.global[6]
-        if not choice or config[look.key] ~= choice then return end
-        local preset = look.presets and look.presets[choice]
+        local preset = Looks.ClassPreset(look, config)
         if preset then
             for key, value in pairs(preset) do
                 if catalog[id].rules[key] then config[key] = value end

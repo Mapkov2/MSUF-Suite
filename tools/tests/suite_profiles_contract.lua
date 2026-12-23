@@ -1392,6 +1392,27 @@ end
 do
     local S = Suite.Suite
     local layout, skins = "playerAuras", "playerAuraSkins"
+    -- A change made outside the open menu must not join either adjacent
+    -- undo step. While capturing a widget gesture the host owns both ends.
+    do
+        local menu, shown, busy, positions = MSUF2, true, false, {}
+        MSUF2 = { frame = { IsShown = function() return shown end },
+            SyncExternalHistoryState = function()
+                positions[#positions + 1] = S.Config(layout).x
+                return not busy
+            end }
+        local start = S.Config(layout).x
+        assert(S.Set(layout, "x", 41))
+        assert(S.SetMany(layout, { x = 42 }))
+        assert(S.CommitEditPosition(layout, { x = 43 }))
+        assert(#positions == 6 and positions[1] == start and positions[2] == 41 and positions[3] == 41
+            and positions[4] == 42 and positions[5] == 42 and positions[6] == 43, "history missed a write boundary")
+        busy = true
+        assert(S.Set(layout, "x", 44) and #positions == 7, "finished a refused history capture")
+        shown = false
+        assert(S.Set(layout, "x", start) and #positions == 7, "closed menu ran history")
+        MSUF2 = menu
+    end
     local exported = { buffSkin = "SHADOW1", debuffSkin = "DARK2", enabled = true,
         x = -43, y = 19, debuffX = 15, debuffOffset = -24, iconWidth = 47, iconZoom = 16, showDuration = false }
     assert(S.SetMany(layout, exported))

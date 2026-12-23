@@ -3,6 +3,8 @@ local _, NS = ...
 NS.FinalizeCatalog()
 local S = { states = {}, instances = {}, catalog = NS.SuiteCatalog, order = NS.SuiteOrder, started = false }
 NS.Suite = S
+-- HostBridgeMenu attaches the optional menu history adapter at load time.
+function NS.ExternalWrite(callback, ...) return callback(...) end
 
 S.ApplyOwnedLayer = NS.ApplyOwnedLayer
 S.OwnedElementLevel = NS.OwnedElementLevel
@@ -20,7 +22,6 @@ local function ValidText(rule, value)
         and not ((rule.spells or rule.items or rule.ids) and value:find("[^%d%s,]"))
         and not (rule.color and not (rule.inheritColor and value == "") and (#value ~= 6 or value:find("[^%x]")))
 end
-
 local Finite, IsSecret = NS.Finite, NS.IsSecret
 local max, min, floor = math.max, math.min, math.floor
 local RuleSchema, rawget = NS.RuleSchema, rawget
@@ -61,7 +62,6 @@ local function RepairedValue(rule, value)
     end
     return value
 end
-
 ------------------------------------------------------------------ saved data upgrades
 -- Append migrations in order. Never reorder or remove a step.
 -- ProfileIO preserves suite.revision across copies, exports and imports
@@ -146,18 +146,15 @@ function S.MigrationState(db)
     end
     return nil, flags
 end
-
 -- True when the step's legacy flag marks it as applied.
 local function LegacyDone(db, step)
     return step.legacy ~= nil and (tonumber(db[step.legacy]) or 0) >= (step.done or 1)
 end
-
 local function StepPending(db, revision, index, step)
     if step.forever and not NS.Client.isForever then return false end
     if revision and index <= revision then return false end
     return not LegacyDone(db, step)
 end
-
 -- A step that raises (reported), or returns false because it cannot finish
 -- yet, holds the revision before it: that step and the ones after it run
 -- again at the next normalization. The revision covers the legacy flags up
@@ -213,7 +210,6 @@ local function SuiteTable(profile)
     db.moduleLooks = NS.SuiteLooks.CleanRecords(db.moduleLooks)
     return db
 end
-
 function S.Normalize(profile)
     local db = SuiteTable(profile)
     if not db then return end
@@ -221,7 +217,6 @@ function S.Normalize(profile)
     for i = 1, #REPAIRS do Dispatch(REPAIRS[i], db.modules, db) end
     ApplyCatalogRules(db.modules)
 end
-
 ------------------------------------------------------------------ looks
 -- The Skinning look is a deliberate suite-wide gesture. Keep the choice in
 -- this profile so an optional module adopts it when it is enabled later.
@@ -229,8 +224,7 @@ end
 local Looks = NS.SuiteLooks
 local ApplyLookToConfig = Looks.ApplyToConfig
 
--- A module adopts a new global look on enable. Older profiles have no
--- record for HUD sources, so preserve their custom colors on first enable.
+-- Adopt the current global look only when a module still follows an older look.
 local function AdoptLook(db, id, config)
     if not Looks.Supports(id) then return false end
     local records = Looks.Records(db)
@@ -240,7 +234,6 @@ local function AdoptLook(db, id, config)
     if not prior and S.catalog[id].look.skinSource then return false end
     return ApplyLookToConfig(id, config, db.globalLook)
 end
-
 -- An explicit appearance (a colour, the module's own look choice or one of
 -- its visual settings) settles the module under the active global look.
 local function AppearanceKey(spec, key)
@@ -262,12 +255,10 @@ function S.SettleLook(db, id, values)
     end
     return false
 end
-
 S.StyleProfile = Looks.StyleProfile
 
 ------------------------------------------------------------------ profile access
--- Sharing a visual setup never authorizes spending or automation: the
--- catalog's automation switches arrive off (SuiteCatalog.lua).
+-- Imported automation switches stay off.
 S.SanitizeImport = NS.SanitizeAutomation
 
 local function ActiveSuite()
@@ -275,9 +266,7 @@ local function ActiveSuite()
     return db and db.schema == 1 and db or nil
 end
 
--- The catalog defaults only fill in, never get handed out: a profile that
--- lacks a module's settings gets its own copy, and without an active profile
--- readers see a copy too, so no setter can write into the shared defaults.
+-- Always give profiles and callers their own copy of catalog defaults.
 local defaultsCopies = {}
 function S.Config(id)
     local raw = NS.DB
@@ -498,9 +487,7 @@ local function ApplyOne(id)
         pendingFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
         pendingListening = false
     end
-    -- The skin lets go of a surface before its module starts and takes it back
-    -- after the module stopped, so neither side records the other's change as
-    -- Blizzard's original.
+    -- Release skins before starting modules and reapply them after stop.
     local surface = SURFACE_OWNERS[id]
     local dependent = id == "bags" and "bagBar" or id == "characterPanel" and "characterWindow" or nil
     if surface then Dispatch(NS.Skin.SurfacesChanged, "before", surface, dependent) end
@@ -584,6 +571,18 @@ function S.ApplyGlobalLook(lookName, preserveModules)
     return true
 end
 ------------------------------------------------------------------ settings
+local function SetOne(db, id, key, value, config, state, unchanged)
+    config[key] = value
+    if S.catalog[id].rules.classStyle and S.catalog[id].rules[key].color then config.classStyle = false end
+    if key == "enabled" and value == true and not unchanged then
+        AdoptLook(db, id, config)
+    elseif AppearanceKey(S.catalog[id], key) then
+        KeepLook(db, id)
+    end
+    state.error = nil
+    S.Apply(id)
+    return true
+end
 function S.Set(id, key, value)
     if NS.InCombat() then return false, "Not available in combat." end
     local db = ActiveSuite()
@@ -595,29 +594,22 @@ function S.Set(id, key, value)
     local unchanged = config[key] == value
     local needsStart = key == "enabled" and value == true and not state.active
     if unchanged and not needsStart and not state.error and not state.unavailable then return true end
-    config[key] = value
-    if S.catalog[id].rules.classStyle and S.catalog[id].rules[key].color then config.classStyle = false end
-    if key == "enabled" and value == true and not unchanged then
-        AdoptLook(db, id, config)
-    elseif AppearanceKey(S.catalog[id], key) then
-        KeepLook(db, id)
-    end
-    state.error = nil
-    S.Apply(id)
+    local ok, why = NS.ExternalWrite(SetOne, db, id, key, value, config, state, unchanged)
     Changed()
-    return true
+    return ok, why
 end
 
--- Checks every value against its rule before storing any: a batch is written
--- completely or not at all. Returns the config and the stored values, or nil
--- and why.
-local function StoreValues(spec, id, values)
+-- Validate the whole batch before capturing history or writing any settings.
+local function CheckValues(spec, values)
     local clean = {}
     for key, value in pairs(values) do
         local checked, reason = CheckedValue(spec.rules[key], value)
         if checked == nil then return nil, reason end
         clean[key] = checked
     end
+    return clean
+end
+local function StoreValues(spec, id, clean)
     local config = S.Config(id)
     for key, value in pairs(clean) do config[key] = value end
     if spec.rules.classStyle and clean.classStyle == nil then
@@ -628,12 +620,10 @@ local function StoreValues(spec, id, values)
             end
         end
     end
-    return config, clean
+    return config
 end
 
--- A confirmed batch is one change: the module's settings (restored in place, as
--- a running module keeps its config table), its look record and its CVar
--- records (kept by the load-on-demand runtime) as they were before it.
+-- Preserve config identity, the look record and CVar ownership on rollback.
 local function SaveBundle(db, id)
     local records = type(db.moduleLooks) == "table" and db.moduleLooks
     return { config = NS.CopyValue(S.Config(id)), looks = records and true, look = records and records[id],
@@ -652,19 +642,10 @@ local function RestoreBundle(db, id, bundle)
     end
 end
 
--- confirm (optional) runs after the module applied the batch, before the menu
--- repaints, and returns true, or false and why. A refusal or an error restores
--- the batch and applies the module again: the menu only sees what stayed.
-local function SetMany(id, values, confirm)
-    local db = ActiveSuite()
-    if not db or type(values) ~= "table" then return false, "Invalid settings" end
-    local spec = S.catalog[id]
-    if not spec then return false, "Unknown module" end
+local function ApplyBatch(db, spec, id, clean, confirm)
     local bundle = confirm and SaveBundle(db, id)
-    local config, clean = StoreValues(spec, id, values)
-    if not config then return false, clean end
-    -- A module import carries its own palette. The global look is only a
-    -- default for a newly enabled module without explicit appearance data.
+    local config = StoreValues(spec, id, clean)
+    -- An explicit imported palette takes precedence over the global look.
     if not S.SettleLook(db, id, clean) and clean.enabled == true then AdoptLook(db, id, config) end
     Looks.RefreshClassColor()
     Looks.RefreshConfig(id, config)
@@ -677,12 +658,33 @@ local function SetMany(id, values, confirm)
             S.Apply(id)
             -- The records from before the batch keep Blizzard's values under the overrides.
             if bundle.cvars then S.SetCVarRecords(id, bundle.cvars) end
-            Changed()
             return false, reason
         end
     end
-    Changed()
     return true
+end
+
+local function SetMany(id, values, confirm)
+    local db = ActiveSuite()
+    if not db or type(values) ~= "table" then return false, "Invalid settings" end
+    local spec = S.catalog[id]
+    if not spec then return false, "Unknown module" end
+    local clean, reason = CheckValues(spec, values)
+    if not clean then return false, reason end
+    -- Reapply even identical settings. Appearance, enabling and confirmation can also change the profile.
+    local config, look = S.Config(id), spec.look
+    local sync = confirm or clean.enabled or config.classStyle or look and Looks.ClassPreset(look, config)
+    if not sync then
+        local settled = db.moduleLooks and db.moduleLooks[id] == db.globalLook
+        for key, value in pairs(clean) do
+            if config[key] ~= value or not settled and AppearanceKey(spec, key) then sync = true break end
+        end
+    end
+    local ok, why
+    if sync then ok, why = NS.ExternalWrite(ApplyBatch, db, spec, id, clean, confirm)
+    else ok, why = ApplyBatch(db, spec, id, clean, confirm) end
+    Changed()
+    return ok, why
 end
 
 function S.SetMany(id, values, confirm)
@@ -690,11 +692,7 @@ function S.SetMany(id, values, confirm)
     return SetMany(id, values, confirm)
 end
 
--- MSUF Edit Mode commits a drag the player still holds when Edit Mode closes
--- for combat, inside PLAYER_REGEN_DISABLED and before lockdown, and gives a
--- refused commit its start state back (MSUF_Suite_Modules/EditMode.lua:
--- movePosition's commit and restoreState). Only lockdown refuses these
--- writes; the public setters refuse from the combat start.
+-- A held drag can finish at combat start, until lockdown. Public setters refuse earlier.
 function S.CommitEditPosition(id, values)
     if NS.IsCombatLocked() then return false, "Not available in combat." end
     return SetMany(id, values)
@@ -706,8 +704,9 @@ function S.ResetKeys(id, values)
     local db = ActiveSuite()
     local spec = S.catalog[id]
     if not db or not spec or type(values) ~= "table" then return false, "Invalid settings" end
-    local config, reason = StoreValues(spec, id, values)
-    if not config then return false, reason end
+    local clean, reason = CheckValues(spec, values)
+    if not clean then return false, reason end
+    StoreValues(spec, id, clean)
     local state = S.ModuleState(id, false)
     if state and type(state.edited) == "table" then for key in pairs(values) do state.edited[key] = nil end end
     S.states[id].error = nil

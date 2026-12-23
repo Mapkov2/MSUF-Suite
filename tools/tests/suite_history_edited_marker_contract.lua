@@ -49,4 +49,30 @@ Marked(false, "after Undo")
 Check(M.Redo() and M.Redo(), "Redo refused")
 Check(P.Get(ID, switch.key) == not was and P.Get(ID, number.key) == value, "Redo did not write the values again")
 Marked(true, "after Redo")
+-- A nested write can happen while applying an external batch. A failed
+-- confirmation restores its bundle. No intermediate values may reach Undo.
+do
+    local S, sync = P.S, M.SyncExternalHistoryState
+    local seconds, alpha = P.Get(ID, "idleSeconds"), P.Get(ID, "idleAlpha")
+    local nextSeconds, nextAlpha = seconds == 0 and 5 or 0, alpha == 20 and 21 or 20
+    local calls = 0
+    M.SyncExternalHistoryState = function(...)
+        calls = calls + 1
+        return sync(...)
+    end
+    assert(not S.SetMany(ID, { unknownOption = true }))
+    Check(calls == 0, "an invalid write synchronized the entire profile")
+    assert(S.SetMany(ID, { idleSeconds = seconds }))
+    Check(calls == 0, "an unchanged write synchronized the entire profile")
+    assert(not S.SetMany(ID, { idleSeconds = nextSeconds }, function()
+        assert(S.Set(ID, "idleAlpha", nextAlpha))
+        return false
+    end))
+    M.SyncExternalHistoryState = sync
+    Check(calls == 2, "nested settings advanced the undo cursor")
+    Check(P.Get(ID, "idleSeconds") == seconds and P.Get(ID, "idleAlpha") == alpha, "batch rollback")
+    assert(P.Set(ID, "fontSize", P.Get(ID, "fontSize") == 24 and 20 or 24))
+    assert(M.Undo())
+    Check(P.Get(ID, "idleSeconds") == seconds and P.Get(ID, "idleAlpha") == alpha, "Undo resurrected refused settings")
+end
 print(("suite history edited marks: ok (%s)"):format(arg[2] or "Mainline"))
