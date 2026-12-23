@@ -265,7 +265,9 @@ local function RowClick(row, button)
         if IsModifiedClick("SPLITSTACK") then AskQuantity(index) end
         return
     end
-    if GetCursorInfo() then
+    local cursor = GetCursorInfo()
+    if not S.Public(cursor) then return end
+    if cursor and cursor ~= "merchant" then
         SellCursorItem()
         return
     end
