@@ -2119,6 +2119,8 @@ activeKey = true
 C_ChallengeMode.GetMapUIInfo = function() return nil end
 C_Scenario.GetStepInfo = function() return nil end
 tracker.context.events.CHALLENGE_MODE_START(tracker, "CHALLENGE_MODE_START")
+assert(tracker.mplus.dungeon.fontSize == 23, "the second key kept a stale font")
+tracker.config.entrySize = nil
 assert(tracker.mplusActive and tracker.mplus.remaining.text == "WAITING FOR TIMER"
     and tracker.mplus.chests[1].label.text == "+3  --:--"
     and tracker.mplus.forces.text == "ENEMY FORCES  --"

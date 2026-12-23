@@ -223,6 +223,12 @@ local function ThemeBars(owner)
     end
 end
 
+local PaintBossTime
+local function SizeBossList(view)
+    view.height = -(view.bossY or -268) + 8 + math.max(1, view.bossCount or 0) * 21
+    view.frame:SetHeight(view.height)
+end
+
 function H.Theme(owner)
     local view = owner.mplus
     if not view then return end
@@ -265,7 +271,9 @@ function H.Theme(owner)
         StyleText(row.time, c, font, smallSize)
         row.name:SetTextColor(unpack(text))
         row.time:SetTextColor(unpack(muted))
+        if i <= (view.bossCount or 0) then PaintBossTime(owner, row) end
     end
+    SizeBossList(view)
 end
 
 ------------------------------------------------------------------ Blizzard data
@@ -476,6 +484,23 @@ local function SaveSplits(view, time)
     end
 end
 
+PaintBossTime = function(owner, row)
+    local criterion, split = row.criterion, row.split
+    local reference = Reference(owner, criterion)
+    local display = split and Clock(split) or ""
+    if reference then
+        if split then
+            local delta = split - reference
+            display = display .. "  " .. (delta >= 0 and "+" or "-") .. Clock(math.abs(delta))
+        elseif owner.config.bossTargets == true then
+            display = Clock(reference)
+        end
+    end
+    local compare = (owner.config.bossPace or PACE_OFF) ~= PACE_OFF
+    if row.paced ~= compare then PlaceBossColumns(row, compare) end
+    SetText(row.time, display)
+end
+
 local function PaintCriterion(owner, info, bossCount, elapsed)
     local view = owner.mplus
     if Field(info, "isWeightedProgress") == true then
@@ -517,19 +542,8 @@ local function PaintCriterion(owner, info, bossCount, elapsed)
             view.retrySplits = true
         end
     end
-    local reference = Reference(owner, criterion)
-    local display = split and Clock(split) or ""
-    if reference then
-        if split then
-            local delta = split - reference
-            display = display .. "  " .. (delta >= 0 and "+" or "-") .. Clock(math.abs(delta))
-        elseif owner.config.bossTargets == true then
-            display = Clock(reference)
-        end
-    end
-    local compare = (owner.config.bossPace or PACE_OFF) ~= PACE_OFF
-    if row.paced ~= compare then PlaceBossColumns(row, compare) end
-    SetText(row.time, display)
+    row.criterion, row.split = criterion, split
+    PaintBossTime(owner, row)
     row:Show()
     return bossCount, nil, created
 end
@@ -563,8 +577,7 @@ function H.UpdateObjectives(owner)
     end
     S.MythicPlusPull.Update(owner)
     SetText(view.bossHeader, bossCount > 0 and L.bosses or L.loading)
-    view.height = -(view.bossY or -268) + 8 + math.max(1, bossCount) * 21
-    view.frame:SetHeight(view.height)
+    SizeBossList(view)
     owner.content:SetHeight(view.height)
     local headerHeight = owner.headerHeight or 41
     owner.host:SetHeight(math.min(owner.config.height, math.max(headerHeight + 5, headerHeight + view.height + 5)))
