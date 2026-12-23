@@ -164,14 +164,14 @@ function C.PlaceHeaderPlus(owner, frame, last, c)
     local plus = owner.buttons[1]
     local x = frame:GetWidth()
     if not S.Finite(x) then return end
-    x = x - 10
+    -- The slot moves with the row; a tab's own edge has moved already.
+    x = x - 10 + (c.tabX or 0)
     if last and not NS.Safety.IsForbidden(last) and last:IsShown() then
         local right, left = last:GetRight(), frame:GetLeft()
         if S.Finite(right) and S.Finite(left) and right > left then x = math.min(x, right - left + 14) end
     end
     plus:ClearAllPoints()
-    plus:SetPoint("CENTER", frame, "TOPLEFT", x + (c.tabX or 0),
-        C.DockLift(c) + (c.tabY or 0) + (c.tabHeight or 24) / 2)
+    plus:SetPoint("CENTER", frame, "TOPLEFT", x, C.DockLift(c) + (c.tabY or 0) + (c.tabHeight or 24) / 2)
 end
 
 function C.PlaceToolbar(owner, frame, c, top)

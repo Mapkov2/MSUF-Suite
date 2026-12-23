@@ -25,7 +25,7 @@ local function Config() return P.PreviewConfig(ID) end
 -- Which samples run now.
 local function Features(c)
     return { fade = c.messageFading == true, idle = (c.idleSeconds or 0) > 0, unread = c.coloredUnreadTabs == true,
-        clock = c.headerClock == true, minimal = c.minimalChrome == true }
+        clock = c.headerClock == true, minimal = c.minimalChrome == true or c.headerToolbar and c.toolbarHoverOnly }
 end
 
 -- The loop's length: the demo line, the waits and the fades, then a pause.
@@ -90,7 +90,7 @@ local function Apply(ui, c, t, hovered)
         SetAlpha(visual.gradientRight, chrome)
     end
     SetAlpha(parts.strip, chrome * idle)
-    SetAlpha(parts.toolbar, chrome)
+    SetAlpha(parts.toolbar, not hovered and c.headerToolbar and c.toolbarHoverOnly and 0 or chrome)
     ui.liveState = { lines = lines, idle = idle, arrived = arrived, chrome = chrome }
 end
 
@@ -100,7 +100,7 @@ function Motion.Wake(ui)
     local c = Config()
     ui.liveTime = DEMO
     Apply(ui, c, DEMO, true)
-    if c.minimalChrome then Apply(ui, c, DEMO + (c.idleFadeIn or 0), false) end
+    if c.minimalChrome or c.headerToolbar and c.toolbarHoverOnly then Apply(ui, c, DEMO + (c.idleFadeIn or 0), false) end
 end
 
 -- "Show me: New message" plays the demo line even while the pointer is over the preview (its chips are there).

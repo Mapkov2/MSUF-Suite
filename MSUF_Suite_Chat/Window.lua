@@ -707,20 +707,20 @@ end
 
 function C.DockGeometry()
     if not M.active or M.toolbarLayingOut then return end
-    local padded = M.config.tabPadding and M.config.tabPadding > 0
+    local c = M.config
+    local padded = c.tabPadding and c.tabPadding > 0
     if C.LayoutLocked() then
         S.Queue("chat")
         return
     end
     -- A width change asks Blizzard to lay out tabs again before we space them.
     C.LayoutToolbarDock()
-    if M.config.tabPanel or M.alignedDockLead then AlignDynamicDockLead(GENERAL_CHAT_DOCK) end
+    if c.tabPanel or M.alignedDockLead then AlignDynamicDockLead(GENERAL_CHAT_DOCK) end
     if padded then
         for tab, visual in pairs(M.tabs) do ApplyTabWidth(M, visual, tab) end
     end
-    local context, gap = M.context, M.config.tabGap
-    local hidden
-    if M.config.hideCombatLogTab or M.hiddenCombatLogTab then hidden = C.UpdateCombatLogTab() end
+    local context, gap, hidden = M.context, c.tabGap
+    if c.hideCombatLogTab or M.hiddenCombatLogTab then hidden = C.UpdateCombatLogTab() end
     if hidden then spacedTabs[hidden] = nil end
     for tab in pairs(spacedTabs) do
         local visual = M.tabs[tab]
@@ -729,7 +729,9 @@ function C.DockGeometry()
             spacedTabs[tab] = nil
         end
     end
-    if gap <= 0 then
+    -- Without a gap the tabs keep Blizzard's anchors, but the separate header's plus still needs the last one.
+    local header = c.separateHeader and c.headerToolbar
+    if gap <= 0 and not header then
         C.PositionTabs(M)
         return
     end
@@ -741,7 +743,7 @@ function C.DockGeometry()
             local tab = ChatTab(frame)
             if not NS.Safety.IsForbidden(tab) and tab ~= hidden then
                 local last = frame.isStaticDocked and lastStatic or lastDynamic
-                if last then
+                if last and gap > 0 then
                     context:Anchor(tab, "LEFT", last, "RIGHT", 1 + gap, 0)
                     spacedTabs[tab] = true
                 end
@@ -750,9 +752,7 @@ function C.DockGeometry()
         end
     end
     C.PositionTabs(M)
-    if M.config.separateHeader and M.config.headerToolbar then
-        C.PlaceHeaderPlus(M.toolbar, ChatFrame1, lastDynamic or lastStatic, M.config)
-    end
+    if header then C.PlaceHeaderPlus(M.toolbar, ChatFrame1, lastDynamic or lastStatic, c) end
 end
 
 -- The menu paints owned sample regions with the runtime surface painters.
