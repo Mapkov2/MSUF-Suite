@@ -3,7 +3,7 @@ local root=assert(arg[1],"repository root required")
 -- this stand-in lets errors raise, so a failing callback fails the test.
 securecallfunction=function(callback,...) return callback(...) end
 -- Offline contract for the action bar runtime audit fixes: the key audit skips
--- hidden buttons, a reused Blizzard button keeps no stale usability state for
+-- hidden buttons and names mounts and pets on every bar, a reused Blizzard button keeps no stale usability state for
 -- the preview, a fading-out bar paints until its fade has ended, and a button
 -- that moves to an empty slot loses its checked decoration. The real core, the
 -- Suite modules and the action bar runtime load against plain stand-ins.
@@ -117,6 +117,35 @@ do
     assert(rows[1].label:find("MyFireball",1,true),"a casting macro was named after its spell ID: "..rows[1].label)
     assert(rows[2].label:find("Plain",1,true),"a plain macro lost its name: "..rows[2].label)
     GetActionInfo,GetMacroInfo,C_ActionBar.GetActionText=actionInfo,nil,actionText
+end
+-- GetActionInfo reports summonmount and summonpet where bar 10 saves mount and battlepet; a pet ID is a GUID string.
+do
+    local actionInfo=GetActionInfo
+    local PET,NAMED,ROLF="BattlePet-0-000000000001","BattlePet-0-000000000002","BattlePet-0-000000000003"
+    local slots={{"summonmount",55},{"summonpet",PET},{"summonpet",NAMED},{"equipmentset","Tank Gear"},
+        {"summonmount",268435455}} -- the random favorite mount is no journal entry
+    GetActionInfo=function(slot) return slots[slot][1],slots[slot][2] end
+    C_MountJournal={GetMountInfoByID=function(id) if id==55 then return "Swift Horse",303 end end}
+    C_PetJournal={GetPetInfoByPetID=function(id)
+        if id==PET then return 1,nil,25,0,100,1,false,"Squirrel",1 end
+        if id==NAMED then return 1,"Nutty",25,0,100,1,false,"Squirrel",1 end
+        if id==ROLF then return 2,"Rolf",25,0,100,1,false,"Dog",1 end
+    end}
+    AB.owned={}
+    for index=1,5 do AB.owned[index]=Owned({index=1,key=AB.KEYS[1]},index) end
+    rows=Runtime.ActionKeyAuditRows(true)
+    assert(#rows==5,"the review dropped a button whose action ID is a string: "..#rows)
+    for index,name in ipairs({"Swift Horse","Squirrel","Nutty","Tank Gear"}) do
+        assert(rows[index].label:find(name,1,true),"a normal bar slot has no "..name..": "..rows[index].label)
+    end
+    local bar={index=10,key=AB.KEYS[10]}
+    AB.owned={{bar=bar,index=1,command="BUTTON10_1",virtual=true,virtualAction={kind="battlepet",id=ROLF},
+        button={GetAttribute=function() end}}}
+    local visibility=config.bar10Visibility
+    config.bar10Visibility=VIS.ALWAYS
+    rows=Runtime.ActionKeyAuditRows(true)
+    assert(#rows==1 and rows[1].label:find("Rolf",1,true),"bar 10 does not name its battle pet: "..rows[1].label)
+    config.bar10Visibility,GetActionInfo,C_MountJournal,C_PetJournal=visibility,actionInfo,nil,nil
 end
 -- Bar 10 holds saved actions and no slots; the button of the clear-outfit action has "clear" in its action attribute.
 do

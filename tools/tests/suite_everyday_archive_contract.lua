@@ -76,6 +76,7 @@ NS.ActionBarTitles = { "Action bar 1" }
 GetActionInfo = function(slot) reads = reads + 1; assert(slot == 1); return "spell", 7 end
 GetBindingKey = function() return nil end
 C_Spell = { GetSpellInfo = function() return { name = "Heal" } end }
+NS.ActionBarVisibilityMode = function(config, index) return config["bar" .. index .. "Visibility"] end
 E:Load("MSUF_Suite_ActionBars/KeyAudit.lua")
 rows = S.ActionKeyAuditRows(true)
 assert(#rows == 1 and reads == 1 and rows[1].label:find("Heal"), "only public actual action slots inspected")
