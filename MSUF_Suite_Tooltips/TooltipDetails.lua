@@ -420,6 +420,7 @@ local function AnchorBlizzard(frame, nativeAnchor)
 end
 
 local function AnchorScales(frame)
+    P.PrepareTooltipScale(frame)
     local root, scale = UIParent:GetEffectiveScale(), frame:GetEffectiveScale()
     if S.Finite(root) and root > 0 and S.Finite(scale) and scale > 0 then return root, scale end
 end
@@ -491,10 +492,10 @@ local function AnchorAtOwner(t, owner, anchor, source)
     if not S.Public(secret) or secret ~= false or not S.Public(restricted) or restricted ~= false then return end
     local config = M.config
     local side = Positions.sides[config[source.side]] or Positions.sides[1]
-    local x, y = config[source.x], config[source.y]
-    if side[1] == "RIGHT" then x = -x end
-    if side[1] == "TOP" then y = -y end
-    return FixedPoint(t, side[1], side[2], x, y, anchor, owner)
+    local point, x, y = side[1], config[source.x], config[source.y]
+    if point == "RIGHT" then x = -x end
+    if point == "LEFT" or point == "RIGHT" then return FixedPoint(t, point, side[2], x, y, anchor, owner) end
+    return Card.HoldCorner(t, point, x, point == "TOP" and -y or y, anchor, FixedPoint, owner, side[2])
 end
 
 -- ANCHOR_CURSOR_RIGHT accepts offsets. SetAnchorType avoids clearing an in-progress tooltip build.

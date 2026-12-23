@@ -133,6 +133,10 @@ local function ScaleOwnedUnitTooltip(tooltip)
     if M.active then ApplyScale(tooltip) end
 end
 
+function P.PrepareTooltipScale(frame)
+    if M.active and (frame == GameTooltip or frame == nativeUnitTooltip) then ApplyScale(frame) end
+end
+
 local function BindOwnedUnitTooltip()
     local host = NS.HostBridge
     if not nativeUnitTooltip and host and host.UnitFrameNativeTooltip then

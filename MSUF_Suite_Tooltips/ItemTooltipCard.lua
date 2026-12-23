@@ -144,8 +144,7 @@ local function NativeIconSource(tip)
     local id = PositiveNumber(args[1])
     if not id then return end
     if getter == "GetSpellByID" then return id end
-    -- GetAction's argument is the slot used for this build, even when the
-    -- owner is an anchor frame and the payload cannot expose a spell ID.
+    -- GetAction supplies the slot even when an anchor owns the tooltip and no spell ID is public.
     if id % 1 == 0 then return nil, DisplayTexture(C_ActionBar.GetActionTexture(id)) end
 end
 
@@ -153,8 +152,7 @@ local function DataKey(tip, info, kind, link)
     if kind == ITEM then return link or ItemKey(info) end
     if nativeNames[kind] then return kind end
     if not spellLabels[kind] or not Setting("icon") then return end
-    -- Prefer the actual rendered icon. A spell lookup can return a different
-    -- asset for an override or have no usable result during a cooldown.
+    -- Use the rendered icon because spell lookups can miss overrides or fail during cooldowns.
     local icon = OwnerIcon(tip)
     local publicIcon = Safety.Public(icon)
     if publicIcon and icon ~= nil then return nil, icon end
@@ -260,8 +258,8 @@ local function HeaderInsets(tip, width, ratio)
     return -math.min(extra - grow, roomLeft), grow
 end
 
--- A corner-held tooltip keeps the whole card in its corner: the header can
--- reach above the native tooltip and the unit bars below it.
+-- A held tooltip keeps the whole card in its corner, or clear of the element it stands
+-- above or below: the header can reach above the native tooltip and the unit bars below it.
 local corners = {}
 
 local function Reach(tip)
@@ -274,16 +272,16 @@ end
 local function PlaceCorner(tip, corner, nativeAnchor)
     local top, bottom = Reach(tip)
     corner.placedY = corner.y + (corner.top and -top or bottom)
-    corner.place(tip, corner.point, corner.point, corner.x, corner.placedY, nativeAnchor, corner.relative)
+    return corner.place(tip, corner.point, corner.relativePoint, corner.x, corner.placedY, nativeAnchor, corner.relative)
 end
 
--- place(tip, point, relativePoint, x, y, nativeAnchor, relative) anchors to `relative` (default UIParent).
-function Card.HoldCorner(tip, point, x, y, nativeAnchor, place, relative)
-    local corner = corners[tip] or {}
-    corners[tip] = corner
+-- place(tip, point, relativePoint, x, y, nativeAnchor, relative) anchors to `relative` (default UIParent). relativePoint defaults to point.
+function Card.HoldCorner(tip, point, x, y, nativeAnchor, place, relative, relativePoint)
+    local corner = corners[tip]
+    if not corner then corner = {} corners[tip] = corner end
     corner.point, corner.x, corner.y, corner.place, corner.relative = point, x, y, place, relative or UIParent
-    corner.top = point == "TOPLEFT" or point == "TOPRIGHT"
-    PlaceCorner(tip, corner, nativeAnchor)
+    corner.top, corner.relativePoint = point == "TOPLEFT" or point == "TOPRIGHT" or point == "TOP", relativePoint or point
+    return PlaceCorner(tip, corner, nativeAnchor)
 end
 
 local function Holds(tip, corner)

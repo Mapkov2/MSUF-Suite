@@ -212,9 +212,9 @@ private.TooltipComparisonLayout = { OwnerMoved = function(frame)
 end }
 -- The card owns the corner hold (it knows the header and bar reach); here it adds none.
 local heldCorners = 0
-private.ItemTooltipCard = { HoldCorner = function(frame, point, x, y, nativeAnchor, place, relative)
+private.ItemTooltipCard = { HoldCorner = function(frame, point, x, y, nativeAnchor, place, relative, relativePoint)
     heldCorners = heldCorners + 1
-    place(frame, point, point, x, y, nativeAnchor, relative)
+    return place(frame, point, relativePoint or point, x, y, nativeAnchor, relative)
 end }
 NS.Suite = S
 NS.AppearancePrimitives = { CombatGate = { Initialize = function() return {} end } }
@@ -224,7 +224,7 @@ local previousSuite = MSUFSuite
 MSUFSuite = NS
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/Bootstrap.lua"))("MSUF_Suite_Tooltips", private)
 MSUFSuite = previousSuite
-for _, file in ipairs({ "TooltipIDs.lua", "TooltipBorder.lua", "TooltipHiddenLines.lua", "TooltipDetailText.lua",
+for _, file in ipairs({ "TooltipVisibility.lua", "TooltipIDs.lua", "TooltipBorder.lua", "TooltipHiddenLines.lua", "TooltipDetailText.lua",
     "TooltipUnitDetails.lua", "TooltipDetails.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_Tooltips/" .. file))("test", private)
 end
