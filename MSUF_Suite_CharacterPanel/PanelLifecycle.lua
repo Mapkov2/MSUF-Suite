@@ -128,7 +128,7 @@ local function OnClose()
         end
     end
     if Module.view.currencyControls then NS.CurrencyControls.Hide(Module.view) end
-    Module.currencies = nil
+    NS.Currency.Detach(Module)
     if Module.view.reputationSearch then NS.ReputationSearch.Hide(Module.view) end
     Module.view.tabSearch, Module.searchState = nil, nil
     if Module.reputations then Module.reputations.query = "" end

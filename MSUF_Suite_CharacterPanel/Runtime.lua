@@ -322,7 +322,7 @@ local function SelectTab(tab, preserveSlot, showAudit)
     local kind, config = TAB_KIND[Module.kind], Module.config
     if not CharacterHeader.TabVisible(config, kind, tab) then tab = CharacterHeader.HomeTab(config, kind) end
     if tab ~= Module.tab then NS.Statistics.Detach(Module) end
-    if tab ~= CURRENCY then Module.currencies = nil end
+    if tab ~= CURRENCY and Module.currencies then NS.Currency.Detach(Module) end
     local search = Module.searchState
     if Module.kind == PLAYER and tab ~= CURRENCY and CharacterHeader.TabSearchEnabled(config, tab) then
         if not search or search.tab ~= tab or search.config ~= config then search = { tab = tab, config = config, query = "" } end

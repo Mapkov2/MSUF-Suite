@@ -333,11 +333,27 @@ local function Client(forever)
     currency.Reload(state)
     local late = assert(PendingTimer(), "a refreshed request has no timer")
     local paintsBeforeCancel = paints
-    currency.CancelRequest(state)
-    module.currencies, module.tab = nil, "reputation"
+    currency.Detach(module)
+    assert(module.currencies == nil, "the currency tab retained a detached state")
+    module.tab = "reputation"
     now = late.deadline
     late.callback(module) -- A callback already queued at close or tab change is stale.
     assert(not late.pending and paints == paintsBeforeCancel, "a cancelled currency request repainted its closed tab")
+
+    module.tab = "currency"
+    for _ = 1, 5 do
+        currency.Paint(module, false)
+        currency.Detach(module)
+    end
+    currency.Paint(module, false)
+    local reopened = assert(PendingTimer())
+    assert(TimerHandles() == 1, "reopening currency retained another timeout")
+    ready = true
+    assert(currency.Invalidate(module.currencies, accountEvent))
+    currency.Paint(module, false)
+    local responsePaints = paints
+    FireAt(reopened.deadline)
+    assert(not PendingTimer() and paints == responsePaints, "the response left a duplicate timeout paint")
 end
 
 Client(false)

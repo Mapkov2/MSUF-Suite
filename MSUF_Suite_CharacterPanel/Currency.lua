@@ -83,15 +83,28 @@ function Currency.Report(buffer, Group, Row)
     return buffer
 end
 
+local function AccountTimeout(module)
+    local state = module.currencies
+    if not state or not state.waiting then return end
+    state.waiting = nil
+    if NS.CurrencyControls.Current(state) and state.mode ~= CHARACTER then Currency.Paint(module, false) end
+end
+
+local function CancelRequest(state)
+    if not state or not state.waiting then return end
+    state.waiting = nil
+    state.module.context:Cancel(AccountTimeout)
+end
+
+function Currency.Detach(module)
+    CancelRequest(module.currencies)
+    module.currencies = nil
+end
+
 local function RequestAccount(state)
-    local request, module = {}, state.module
-    state.requested, state.waiting = request, true
+    state.requested, state.waiting = true, true
+    state.module.context:After(8, AccountTimeout)
     Suite.Dispatch(API.RequestCurrencyDataForAccountCharacters)
-    module.context:After(8, function()
-        if state.requested ~= request or module.currencies ~= state or not state.waiting then return end
-        state.waiting = nil
-        if NS.CurrencyControls.Current(state) then Currency.Paint(module, false) end
-    end)
 end
 
 local function RefreshQuantities(snapshot)
@@ -105,7 +118,8 @@ end
 
 local function Refresh(state, mode)
     local ready = Yes(API.IsAccountCharacterCurrencyDataReady())
-    if ready then state.waiting = nil
+    if ready then
+        if state.waiting then CancelRequest(state) end
     elseif mode ~= CHARACTER and not state.requested then RequestAccount(state) end
     -- The native filter is protected. Read whichever list Blizzard exposes and
     -- apply the Suite's filters to the snapshot.
@@ -132,12 +146,17 @@ function Currency.Invalidate(state, event, id)
         return true
     end
     state.nativeList = nil
-    if event == "CURRENCY_TRANSFER_SUCCESS" then state.requested = nil end
+    if event == ACCOUNT_EVENT then CancelRequest(state) end
+    if event == "CURRENCY_TRANSFER_SUCCESS" then
+        CancelRequest(state)
+        state.requested = nil
+    end
     return true
 end
 
 function Currency.Reload(state)
-    state.nativeList, state.requested, state.waiting = nil, nil, nil
+    CancelRequest(state)
+    state.nativeList, state.requested = nil, nil
     Currency.Paint(state.module, false, true)
 end
 

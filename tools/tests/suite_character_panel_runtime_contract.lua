@@ -305,6 +305,9 @@ function context:Event(event, fn, _, unit)
 end
 function context:RemoveEvent(event) callbacks[event] = nil end
 function context:After(delay, fn) timers[fn] = delay end
+function context:CurrencyTimeout()
+    for fn, delay in pairs(timers) do if delay == 8 then return fn end end
+end
 function context:Ticker(interval, fn)
     assert(interval == 0.25 and not next(tickers), "mounted speed started a duplicate or hot ticker")
     tickers[fn] = true
@@ -2205,10 +2208,27 @@ local function Run(forever)
     assert(callbacks.BAG_UPDATE_DELAYED)
     Press("C")
     assert(not callbacks.BAG_UPDATE_DELAYED, "closing the panel kept the bag listener")
-    Press("TokenFrame")
-    assert(runtime.view == hostedView and lastTab == "currency" and lastGroup == "currency" and not nativeModel:IsVisible(),
-        "opening Currency directly did not start the Suite report")
-    actions.tab("reputation")
+    do
+        local api, requests = C_CurrencyInfo, 0
+        local ready, request = api.IsAccountCharacterCurrencyDataReady, api.RequestCurrencyDataForAccountCharacters
+        api.IsAccountCharacterCurrencyDataReady = function() return false end
+        api.RequestCurrencyDataForAccountCharacters = function() requests = requests + 1 end
+        Press("TokenFrame")
+        assert(runtime.view == hostedView and lastTab == "currency" and lastGroup == "currency" and not nativeModel:IsVisible(),
+            "opening Currency directly did not start the Suite report")
+        local timeout = context:CurrencyTimeout()
+        assert(timeout and requests == 1 and runtime.currencies.waiting, "missing currency timeout")
+        actions.tab("reputation")
+        assert(not context:CurrencyTimeout() and not runtime.currencies, "leaving Currency kept the request")
+        ToggleCharacter("TokenFrame", true)
+        Flush()
+        assert(requests == 2 and context:CurrencyTimeout() == timeout, "reopening Currency did not reuse its timeout")
+        actions.close()
+        assert(not context:CurrencyTimeout() and not runtime.currencies, "closing the panel kept the request")
+        api.IsAccountCharacterCurrencyDataReady, api.RequestCurrencyDataForAccountCharacters = ready, request
+        Press("TokenFrame")
+        actions.tab("reputation")
+    end
     ToggleCharacter("TokenFrame", true)
     Flush()
     assert(runtime.view == hostedView and lastTab == "currency", "an explicit link to the already-open native pane was ignored")
