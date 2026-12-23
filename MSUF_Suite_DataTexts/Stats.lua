@@ -36,7 +36,7 @@ function Stat.Lines(tooltip)
 end
 
 Sources.Register("secondaryStat", Stat,
-    { "COMBAT_RATING_UPDATE", "MASTERY_UPDATE", "UNIT_STATS", "UNIT_SPELL_HASTE" })
+    { "COMBAT_RATING_UPDATE", "MASTERY_UPDATE", "LIFESTEAL_UPDATE", "UNIT_STATS", "UNIT_SPELL_HASTE" })
 
 ------------------------------------------------------------------ Mythic+ rating
 local Rating = { delay = .2 }

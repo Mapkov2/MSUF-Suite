@@ -126,7 +126,7 @@ function Friends.Lines(tooltip, button)
     if rows <= 0 and wow + bnet > ROWS then tooltip:AddLine(TEXT.more, GRAY, GRAY, GRAY) end
 end
 
-local friendEvents = { "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED" }
+local friendEvents = { "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_LIST_SIZE_CHANGED", "BN_CONNECTED", "BN_DISCONNECTED" }
 if BNet_GetNameForDisplayByFriendLevel then
     friendEvents[#friendEvents + 1] = "CVAR_UPDATE"
     function Friends.Event(event, name)

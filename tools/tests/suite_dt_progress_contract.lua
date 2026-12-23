@@ -333,13 +333,18 @@ onlineWow = 3
 eq(calls.friendRow + calls.bnetRow + calls.friendTotal, 0, "the count read friend rows")
 local wanted = {}
 X.WantedEvents(M.activeSources, wanted)
-assert(wanted.FRIENDLIST_UPDATE and wanted.BN_FRIEND_INFO_CHANGED, "friends need their two events")
+assert(wanted.FRIENDLIST_UPDATE and wanted.BN_FRIEND_INFO_CHANGED and wanted.BN_FRIEND_LIST_SIZE_CHANGED
+    and wanted.BN_CONNECTED and wanted.BN_DISCONNECTED, "friends need reconnect and list size events")
+assert(wanted.LIFESTEAL_UPDATE, "leech effects change the secondary stat without a rating change")
 assert(wanted.GUILD_ROSTER_UPDATE and wanted.COMBAT_RATING_UPDATE and wanted.MASTERY_UPDATE and wanted.UNIT_STATS,
     "guild and stat events")
 assert(wanted.CHALLENGE_MODE_COMPLETED, "the rating event")
 -- A burst of events refreshes the place once, after the context's wait.
 M.updates = {}
 for _ = 1, 40 do X.Changed(M, "BN_FRIEND_INFO_CHANGED") end
+X.Changed(M, "BN_FRIEND_LIST_SIZE_CHANGED")
+X.Changed(M, "BN_DISCONNECTED")
+X.Changed(M, "BN_CONNECTED")
 eq(#M.updates, 0, "an event refreshed at once")
 Run()
 eq(#M.updates, 1, "a burst of events folds into one refresh")
