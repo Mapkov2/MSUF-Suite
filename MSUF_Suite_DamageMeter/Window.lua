@@ -1,9 +1,7 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
--- Meter windows: plain (non-secure) UIParent children, so showing, hiding and
--- painting stay legal in combat. Geometry is written to settings out of
--- combat only. Positions are BOTTOMRIGHT offsets against UIParent's
--- BOTTOMRIGHT, the same format MSUF Edit Mode writes.
+-- Unprotected UIParent children can repaint in combat. Save geometry only outside combat.
+-- Use Edit Mode's BOTTOMRIGHT offsets from UIParent.
 local D = P.DamageMeter
 local M = D.M
 local Public, Finite, IsSecret = S.Public, S.Finite, NS.IsSecret
@@ -119,13 +117,9 @@ function D.EnsureWindow(index)
     return win
 end
 
--- The session updates a shown window hears (Controller.lua SessionUpdated):
--- M.watchTypes[meter type][key] is true for every shown window, key being
--- its pinned fight's sessionID, else 0 (Current and Overall take the copy
--- with sessionID 0). The 2026-10-11 raid trace: 38,586 session events,
--- 4,092 (10.6 %) of them dirtied a window. Rebuilt wherever a window shows,
--- hides or changes its meter or fight. An entry left over only costs the
--- window walk; a missing one would lose an update.
+-- SessionUpdated uses M.watchTypes[meter type][sessionID] to skip unrelated events.
+-- Use 0 for Current and Overall. Rebuild when visibility, meter or pinned fight changes.
+-- A missing entry loses updates. A stale one only adds a window walk (4,092 of 38,586 events changed a window).
 function D.SyncWatch()
     local watch = M.watchTypes
     for _, sessions in pairs(watch) do
@@ -214,9 +208,10 @@ function D.ApplyScale(win)
     end
 end
 
+-- Half a unit counts as a whole one, as in the height a resize saves (D.SaveGeometry).
 function D.Capacity(height, style)
     style = style or M.style
-    local capacity = floor((height - style.headerSpace - 2 + style.spacing) / (style.barHeight + style.spacing))
+    local capacity = floor((height - style.headerSpace - 1.5 + style.spacing) / (style.barHeight + style.spacing))
     return capacity < 0 and 0 or capacity > 40 and 40 or capacity
 end
 
@@ -614,7 +609,7 @@ function D.Scroll(win, delta)
 end
 
 -- Hover state drives Mouseover visibility, header buttons on mouseover and
--- the resize grip. OnEnter/OnLeave plus IsMouseOver on leave; no polling.
+-- the resize grip, which stays while held. OnEnter/OnLeave plus IsMouseOver on leave; no polling.
 function D.HoverEnter(region)
     local win = region.win
     if win.hover then return end
@@ -662,7 +657,7 @@ function D.ApplyHover(win, deferred, opening)
         end
     end
     ApplyHeaderControls(win)
-    win.grip:SetShown(win.hover and D.CanMove(win))
+    win.grip:SetShown((win.hover or win.sizing) and D.CanMove(win))
 end
 
 -- Edit Mode and the preview unlock every window for placement.
@@ -725,7 +720,7 @@ function D.SaveGeometry(win, sized)
     local frame, keys = win.frame, D.KEYS[win.index]
     local x, y = D.ScreenOffsets(frame)
     if not x then
-        D.PlaceWindow(win)
+        D.RestoreWindow(win)
         return
     end
     local values = {}
@@ -737,7 +732,7 @@ function D.SaveGeometry(win, sized)
         if Finite(width) then values[keys.Width] = Round(width) end
         if Finite(height) and not D.RaidRows(win) then values[keys.Height] = Round(height) end
     end
-    if not next(values) or not S.SetMany(M.id, values) then D.PlaceWindow(win) end
+    if not next(values) or not S.SetMany(M.id, values) then D.RestoreWindow(win) end
 end
 
 function D.DragStart(header)
@@ -772,15 +767,25 @@ function D.GripUp(grip)
     D.SaveGeometry(win, true)
 end
 
+-- A frame that hides never hears the button go up, so a held drag ends here.
+-- Combat saves nothing: the window goes back to its settings.
+local function CancelDrag(win)
+    win.frame:StopMovingOrSizing()
+    D.PlaceWindow(win)
+    D.WindowSized(win.frame, nil, D.WindowHeight(win))
+    win.moving, win.sizing = false, false
+end
+function D.HeaderHidden(header) if header.win.moving then CancelDrag(header.win) end end
+function D.GripHidden(grip) if grip.win.sizing then CancelDrag(grip.win) end end
+
 -- Live resizing: recompute how many rows fit and repaint from the cache.
+-- Only a held corner counts. A placed window has the rows of its settings: whole pixels can
+-- make it a little lower, and the client reports that once D.PlaceWindow is over.
 function D.WindowSized(frame, _, height)
     local win = frame.win
-    if win.placing or win.styleGen ~= M.styleGen or not Finite(height) then return end
+    if not win.sizing or win.styleGen ~= M.styleGen or not Finite(height) then return end
     local capacity = D.Capacity(height)
-    if capacity == win.capacity then return end
-    win.capacity = capacity
-    if not win.shown then return end
-    if win.bd.open then D.RenderBreakdown(win) else D.Render(win) end
+    if capacity ~= win.capacity then D.SetCapacity(win, capacity) end
 end
 
 function D.HeaderClick(header, button) if button == "RightButton" then D.OpenTypeMenu(header.win, header) end end
@@ -792,10 +797,11 @@ function D.BodyMouseUp(body, button) if button == "RightButton" then D.OpenTypeM
 D.headerScripts = {
     OnDragStart = D.DragStart,
     OnDragStop = D.DragStop,
+    OnHide = D.HeaderHidden,
     OnClick = D.HeaderClick,
     OnEnter = D.HoverEnter,
     OnLeave =
         D.HoverLeave
 }
 D.bodyScripts = { OnMouseWheel = D.BodyWheel, OnMouseUp = D.BodyMouseUp, OnEnter = D.HoverEnter, OnLeave = D.HoverLeave }
-D.gripScripts = { OnMouseDown = D.GripDown, OnMouseUp = D.GripUp, OnEnter = D.HoverEnter, OnLeave = D.HoverLeave }
+D.gripScripts = { OnMouseDown = D.GripDown, OnMouseUp = D.GripUp, OnHide = D.GripHidden, OnEnter = D.HoverEnter, OnLeave = D.HoverLeave }

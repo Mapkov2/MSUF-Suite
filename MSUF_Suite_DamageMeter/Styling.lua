@@ -93,7 +93,6 @@ function D.PlaceWindow(win)
     local x, y, width, height, scale, parent, anchor, gap = WindowRect(win)
     local pixel = S.PixelUnit()
     local right, bottom = Snap(x, pixel), Snap(y, pixel)
-    win.placing = true
     frame:SetSize((right - Snap(x - width, pixel)) / scale, (Snap(y + height, pixel) - bottom) / scale)
     frame:ClearAllPoints()
     if parent then
@@ -105,8 +104,21 @@ function D.PlaceWindow(win)
     else
         frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", right / scale, bottom / scale)
     end
-    win.placing = nil
     win.placedConfig, win.placedX, win.placedY = c, c[keys.X], c[keys.Y]
+end
+
+-- Another row count repaints from the cache.
+function D.SetCapacity(win, capacity)
+    win.capacity = capacity
+    if not win.shown then return end
+    if win.bd.open then D.RenderBreakdown(win) else D.Render(win) end
+end
+
+-- A drag that saved nothing: the window goes back to its settings, and so does the row count of a resize.
+function D.RestoreWindow(win)
+    D.PlaceWindow(win)
+    local capacity = D.Capacity((D.WindowHeight(win)))
+    if capacity ~= win.capacity then D.SetCapacity(win, capacity) end
 end
 
 function D.PlaceWindows()
