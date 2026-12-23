@@ -11,6 +11,14 @@ function HostBridge.CompactCodec()
     return _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable
 end
 
+-- Core starts a new history before the Suite follows a profile change.
+-- Refresh the baseline once the matching modules and skin have committed.
+function HostBridge.RestartHistory()
+    local host = HostBridge.Namespace()
+    local history = host and host.History
+    if history and history.ClearHistory then history.ClearHistory() end
+end
+
 -- MSUF's edit mode element API.
 function HostBridge.EditModeAPI()
     return _G.MSUF_EditModeAPI

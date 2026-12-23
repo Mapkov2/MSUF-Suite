@@ -295,6 +295,7 @@ function Lifecycle.reset(source, _, skin)
         skin.Database.SetProfile(source, factory)
         if skin.Database.GetActiveProfileName() == source then skin.Database.SetActiveProfile(source) end
     end
+    if DB.GetActiveProfileName() == source then Suite.HostBridge.RestartHistory() end
     return true
 end
 
@@ -503,6 +504,8 @@ function P.Activate(name)
     if not captured then return false, "Profile switch failed" end
     local ran, ok, why = Dispatch(Finish, ActivateUnified, name)
     if ran and ok and Suite.HostBridge.ActiveFrameProfileName() == name and DB.GetActiveProfileName() == name then
+        -- Equipment sets and Setup suppress the host callback during SwitchFrames.
+        if frames ~= name or modules ~= name or skinName and skinName ~= name then Suite.HostBridge.RestartHistory() end
         return true, name
     end
     local restored = Restore(frames, modules, SwitchFrames)
@@ -598,6 +601,7 @@ local function Create(name, frames, profile, skinProfile, screenHeight, finish, 
     end
     if active then
         IO.ReportNameplateImport()
+        Suite.HostBridge.RestartHistory()
         return true, name
     end
     if skin and previousSkin and skin.Database.GetProfile(previousSkin) then

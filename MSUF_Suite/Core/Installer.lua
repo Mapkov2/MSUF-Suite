@@ -225,7 +225,10 @@ function Installer.Apply()
     end
     if not ok then return false, reason end
     switchedFrom, restorePointKept = created and previousFrames or nil, not created and Suite.HostBridge.ProfileWorkbench() ~= nil
+    -- New profiles already have a fresh baseline unless Setup also enables the skin.
+    local restartHistory = not created or enableSkin and Suite.RootDB.skinEnabled ~= true
     if enableSkin then Suite.Skin.SetEnabled(true) end
+    if restartHistory then Suite.HostBridge.RestartHistory() end
     Suite.SuiteProfiles.EnsureNewCharacterProfile()
     Suite.RootDB.installation = {
         revision = 4, status = "complete", profile = keepFrames and "suite" or selected, resetPresetRecorded = true,
