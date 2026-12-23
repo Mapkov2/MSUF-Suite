@@ -731,7 +731,7 @@ end
 local function Subtitle(kind)
     if kind == "t" or pop.item then return Page.Identity(pop.key) end
     if pop.family ~= FAMILY.AURA then return Tr("Cooldown") end
-    return Tr(pop.unit == "target" and "Debuff" or "Buff")
+    return Tr((pop.auraHelpful == false or pop.auraHelpful == nil and pop.unit == "target") and "Debuff" or "Buff")
 end
 function Page.PaintPopover()
     if not pop then return end
@@ -781,6 +781,7 @@ function Page.TogglePopover(tile, anchor)
     if pop:IsShown() and pop.anchor ~= anchor then Light(pop.anchor, false) end
     pop.key, pop.slot, pop.family, pop.hasAura = tile.key, Page.selected, tile.family, tile.aura == true
     if tile.key:sub(1, 1) == "x" then pop.tab = "talents" end
+    pop.auraHelpful = tile.auraHelpful
     pop.entryName, pop.texture, pop.unit = tile.name, tile.texture, tile.unit
     Page.PlacePopup(pop, anchor)
     pop.scroll:SetVerticalScroll(0)

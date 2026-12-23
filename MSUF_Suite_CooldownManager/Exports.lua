@@ -118,6 +118,7 @@ function S.CooldownManagerBarEntries(slot, starterAliases)
             if movedTo then hiddenBy = nil end
             local texture = ov.icon or C.DisplayRules.PotionTexture(ov, live) or desc.texture
             rows[#rows + 1] = { key = key, name = desc.name, texture = texture, known = desc.known ~= false, family = desc.family,
+                unit = desc.unit, auraHelpful = desc.auraHelpful,
                 hasAura = desc.hasAura == true, hidden = hiddenBy ~= nil, hiddenBy = hiddenBy, movedTo = movedTo }
             if starterAliases then rows[#rows].starterAuraKeys = StarterAuraKeys(desc) end
         end

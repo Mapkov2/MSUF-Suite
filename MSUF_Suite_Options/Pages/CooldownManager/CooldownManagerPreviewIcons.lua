@@ -601,7 +601,8 @@ local function FollowPopover(ui)
         if hit.key == pop.key then
             Page.MovePopover(hit)
             local tile = hit.liveTile
-            if tile and (pop.hasAura ~= tile.aura or pop.unit ~= tile.unit) then
+            if tile and (pop.hasAura ~= tile.aura or pop.unit ~= tile.unit or pop.auraHelpful ~= tile.auraHelpful) then
+                pop.auraHelpful = tile.auraHelpful
                 pop.hasAura, pop.unit = tile.aura, tile.unit
                 Page.PaintPopover()
             end

@@ -262,7 +262,7 @@ local function EditOwner()
         return
     end
     Page.TogglePopover({ key = key, name = entry.name, texture = entry.texture, family = Page.Family(Page.selected),
-        aura = entry.aura, unit = entry.unit }, Page.popover.anchor)
+        aura = entry.aura, unit = entry.unit, auraHelpful = entry.auraHelpful }, Page.popover.anchor)
 end
 local function OwnPlace()
     if Places() then Leave(Page.popover.key) end

@@ -551,6 +551,7 @@ local function PaintTile(tile, entry, key, slot, spells, lit)
     tile.known, tile.hidden, tile.family = Plain(entry.known) ~= false, Plain(entry.hidden) == true, EntryFamily(entry, slot)
     -- Optional runtime fields: the rule that hides it, and the unit
     -- "Automatic" tracks its buff on.
+    tile.auraHelpful = Plain(entry.auraHelpful)
     tile.hiddenBy, tile.unit, tile.movedTo = Plain(entry.hiddenBy), Plain(entry.unit), Plain(entry.movedTo)
     tile.placeOf, tile.guests, tile.guestTexture = Plain(entry.placeOf), Plain(entry.guests), entry.guestTexture
     Page.PaintPlaceBadge(tile, tile.guestTexture, tile.icon)

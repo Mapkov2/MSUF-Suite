@@ -1106,6 +1106,17 @@ assert(C.entries.b52.catSpell==431932 and C.entries.b52.catItem==212265,
 assert(C.entries.b32.unit=="target" and C.entries.b31.unit=="player" and e12.unit=="player" and C.entries.b41.unit=="player",
     "harmful Blizzard auras track on the target, the rest on the player")
 assert(e11.unit==nil and e21.unit==nil,"cooldowns without an aura track no unit")
+do
+    local found = 0
+    for _, row in ipairs(S.CooldownManagerBarEntries("buf")) do
+        if row.key == "b31" or row.key == "b32" then
+            assert(row.unit == C.entries[row.key].unit and row.auraHelpful == C.entries[row.key].auraHelpful,
+                "popover lost aura unit or helpfulness")
+            found = found + 1
+        end
+    end
+    assert(found == 2)
+end
 assert(C_Spell.harmChecks[302]==1 and C_Spell.harmChecks[301]==1 and C_Spell.harmChecks[102]==1,
     "the harmful check runs once per spell ID")
 assert(config.ess_keybind==false and (e12.icon.lastKey or "")=="","keybind text starts off on the Essential bar")
