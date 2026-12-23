@@ -313,12 +313,21 @@ do
         and calls == 3 and P.Active() == "FactoryScale",
         "the retry after a refused scale did not install under the same name")
     assert(P.Activate("Shared"))
+    local original = raid.suite.moduleState
+    local data = { bags = { pinned = { 71 }, edited = { x = true } }, nameplates = { beforeClassic = {} },
+        minimap = { detachedButtons = { "A" } } }
+    raid.suite.moduleState = data
     refused, why = P.InstallSuiteFactory("Raid", raid, nil, nil, Refuse)
     assert(not refused and why == "injected scale refusal" and calls == 4
         and DB.GetProfile("Raid") == raid and DB.GetActiveProfileName() == "Shared",
         "a refused scale kept the Modern install")
     assert(P.InstallSuiteFactory("Raid", raid, nil, nil, Accept) and calls == 5
         and DB.GetActiveProfileName() == "Raid", "the Modern retry after a refused scale did not install")
+    local kept = Suite.DB.suite.moduleState
+    assert(kept and kept.bags.pinned[1] == 71 and kept.bags.pinned ~= data.bags.pinned, "setup lost or aliased bag data")
+    assert(not kept.bags.edited and not kept.nameplates.beforeClassic and not kept.minimap.detachedButtons)
+    assert(data.bags.edited.x and data.nameplates.beforeClassic and data.minimap.detachedButtons[1] == "A")
+    raid.suite.moduleState = original
     Suite.RootDB.profiles.Raid = raid
     assert(P.Activate("Shared"))
 end

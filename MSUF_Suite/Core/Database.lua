@@ -361,6 +361,25 @@ local function StoreNewProfile(name, profile)
     if Storage then Storage.Queue(root, name) end
 end
 
+-- In-place setup replaces settings. Keep the player's data independent
+-- from the old profile so a failed activation can roll back untouched.
+function Database.CarryModuleState(profile, previous)
+    local states = previous and previous.suite and previous.suite.moduleState
+    if type(states) ~= "table" then return end
+    states = Copy(states)
+    for id, state in pairs(states) do
+        if type(state) == "table" then
+            state.edited = nil
+            if id == "nameplates" then state.beforeClassic = nil end
+            local keys = Database.PROFILE_LAYOUT_STATE[id]
+            if keys then
+                for _, key in ipairs(keys) do state[key] = nil end
+            end
+        end
+    end
+    profile.suite.moduleState = states
+end
+
 function Database.StoreProfile(name, profile)
     Suite.RootDB.profiles[name] = profile
     if Storage then Storage.Pin(profile) end
