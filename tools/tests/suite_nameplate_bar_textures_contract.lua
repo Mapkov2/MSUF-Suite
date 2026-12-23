@@ -112,6 +112,7 @@ plateSupport.SquareShape(root, private.NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("Suite", private.NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastSettings.lua"))("Nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateTextureRegions.lua"))("Nameplates", private)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/SlantedHealth.lua"))("Nameplates", private)
 assert(loadfile((arg and arg[2]) or root .. "/MSUF_Suite_Nameplates/Textures.lua"))("Nameplates", private)
 local T = private.Textures
 local function ConfigureTextures(config, style, perType)

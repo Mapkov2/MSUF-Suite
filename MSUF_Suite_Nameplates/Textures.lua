@@ -109,6 +109,12 @@ local function ApplySharedCastbar(module)
     if module.active and Textures.CastbarChanged(module) then RefreshNameplates() end
 end
 
+local function ApplySharedShape(module)
+    if module.active and (Slant.SharedChanged() or Textures.CastbarChanged(module)) then
+        RefreshNameplates()
+    end
+end
+
 function Textures.ObserveHostStyles(module)
     local bridge = NS.HostBridge
     if not bridge then return end
@@ -122,11 +128,7 @@ function Textures.ObserveHostStyles(module)
         end)
     end
     if Slant and bridge.ObserveSharedNameplateShape then
-        module.barShapeJob = module.context:Coalesce(0, function(owner)
-            if owner.active and (Slant.SharedChanged() or Textures.CastbarChanged(owner)) then
-                RefreshNameplates()
-            end
-        end)
+        module.barShapeJob = module.context:Coalesce(0, ApplySharedShape)
         bridge.ObserveSharedNameplateShape(function()
             if module.active then module.barShapeJob:Request() end
         end)
