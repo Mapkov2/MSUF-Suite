@@ -30,7 +30,7 @@ end
 local function Totals(out)
     for id in pairs(out) do out[id] = nil end
     if not wornSlots then ReadWornSlots() end
-    local last = NS.Client.isForever and Constants.InventoryConstants.NumBagSlots or Enum.BagIndex.ReagentBag
+    local last = Enum.BagIndex.ReagentBag
     for bag = 0, last do
         local count = Slots.Sync(bag)
         for slot = 1, count do
