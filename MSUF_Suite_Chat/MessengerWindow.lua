@@ -535,6 +535,10 @@ function W.Apply(settings)
     end
     -- The chat's control shape; the refresh below repaints the tabs' and launcher's own colours.
     for button, height in pairs(flatButtons) do
+        if button.fontRevision ~= S.FontRevision then
+            button.fontRevision = S.FontRevision
+            S.SetFont(button.label, nil, 12, "")
+        end
         if C.ShapeFill(button.fill, C.ControlShape(height, S.Config("chat"))) then C.Tint(button.fill, FLAT, 92) end
     end
     W.Refresh()
@@ -580,14 +584,20 @@ function W.CombatStarted(hide)
     end
 end
 
-function W.OpenAfterCombat()
-    openAfterCombat = true
+-- Of several whispers the first one gets the window, as out of combat, where
+-- the next ones find it open; another one only when its tab had to close.
+function W.OpenAfterCombat(tab)
+    local first = openAfterCombat
+    if not first or D.byKey[first.key] ~= first then openAfterCombat = tab end
 end
 
 function W.CombatEnded()
-    local show = hiddenForCombat or openAfterCombat
+    local returning, tab = hiddenForCombat, openAfterCombat
     hiddenForCombat, openAfterCombat = false, false
-    if show and not W.IsShown() then W.Show() end
+    if not (returning or tab) or W.IsShown() then return end
+    -- A window that was open before the fight keeps its conversation.
+    if not returning then D.Select(tab) end
+    W.Show()
 end
 
 function W.Release()

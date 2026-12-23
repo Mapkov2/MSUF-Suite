@@ -43,7 +43,7 @@ end
 local function Arrived(self, tab)
     if not self.config.openOnWhisper or W.IsShown() then return end
     if self.config.hideInCombat and NS.InCombat() then
-        W.OpenAfterCombat()
+        W.OpenAfterCombat(tab)
         return
     end
     D.Select(tab)
