@@ -277,7 +277,7 @@ local C={M={},EMPTY={},views={},plans={},bars={},entries={},Diagnostics={},wipe=
     px=1,font="Fonts\\TEST.TTF",fontFlags="OUTLINE",cdR=1,cdG=1,cdB=1,stackR=1,stackG=1,stackB=1,keyR=1,keyG=1,keyB=1,
     threshold=0,thR=1,thG=90/255,thB=60/255,showGCD=false,readyGlowCombat=true,inCombat=false,preview=false}}
 local P={NS=NS,Suite=S,CDM=C}
-local FILES={"Const.lua","Presets.lua","IconFrames.lua","Icons.lua","FrameAnchors.lua","TrackingBars.lua","CooldownQueryReads.lua","Time.lua","GlowLines.lua","Effects.lua","AssistIcon.lua"}
+local FILES={"Const.lua","Presets.lua","IconFrames.lua","Icons.lua","FrameAnchors.lua","TrackingBars.lua","CooldownQueryReads.lua","Time.lua","GlowLines.lua","Effects.lua","AssistIcon.lua","ReadyPulse.lua"}
 -- Presets.lua is plain data plus one class lookup: it needs only the CDM table.
 local HEADERS={["Presets.lua"]="^local _, P = %.%.%.\nlocal C = P%.CDM\n"}
 for _,file in ipairs(FILES) do
@@ -2105,9 +2105,22 @@ do
     assert(icon.timerBar.last.SetTimerDuration == duration, "timer bars take native secret duration objects directly")
     C.TrackingBars.Duration(icon, nil)
     assert(not icon.timerBar.last.SetTimerDuration:IsActive(), "ready state replaces the running native timer")
+    local shape, segmented = NS.ShapeArt.ShapeBar
+    NS.ShapeArt.ShapeBar = function(owner, material, fill, count, recharge)
+        if owner == icon.timerBar.countFill then
+            assert(count == owner:GetStatusBarTexture() and recharge == icon.timerBar.recharge:GetStatusBarTexture())
+            segmented = material
+        end
+    end
+    ess.barMaterial = "SLANTED"
     ess.barChargeSegments=true;ess.styleGen=ess.styleGen+1;I.StyleIcon(icon,ess)
     C.TrackingBars.Charges(icon,{maxCharges=3,currentCharges=SECRET_NUM,isActive=true},duration)
     local bar=icon.timerBar
+    assert(segmented == ess.barMaterial, "charge segments did not receive their track shape")
+    ess.barMaterial = nil
+    I.StyleIcon(icon,ess)
+    assert(segmented == nil, "charge segments retained masks on a square bar")
+    NS.ShapeArt.ShapeBar = shape
     -- Live timing already verified the limit and active recharge. The bar still
     -- owns the secret count and must never compare it or retain it as plain.
     local checked=setmetatable({currentCharges=SECRET_NUM}, {__index=function(_, key)

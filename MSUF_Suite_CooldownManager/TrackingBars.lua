@@ -91,7 +91,7 @@ end
 function TrackingBars.StyleChargeText(icon, view)
     local cd, state = icon.chargeCd, C.state
     local text = cd:GetCountdownFontString()
-    local h = (view.fillAxis or 1) > 2 and icon.w or icon.h or select(2, K.IconSize(view))
+    local h = icon.durationBar and (view.fillAxis or 1) > 2 and icon.w or icon.h or select(2, K.IconSize(view))
     local size = K.TextSize(view.cdSize, K.FONT.countdown, h)
     if text then
         S.SetStyledFont(text, state.font, size, state.fontFlags, state.fontRendering,
@@ -136,6 +136,15 @@ local function PlaceSegments(bar)
     recharge:SetSize(axis > 2 and bar.innerWidth or bar.innerWidth / maximum,
         axis > 2 and bar.innerHeight / maximum or bar.innerHeight)
     recharge:SetStatusBarTexture(bar.texture)
+    -- Both pieces share one full-track mask. Their internal boundary stays straight.
+    if bar.segmentMaterial or bar.segmentTrack then
+        if not bar.segmentTrack then
+            bar.segmentTrack = bar.countFill:CreateTexture()
+            bar.segmentTrack:SetAllPoints(bar)
+        end
+        NS.ShapeArt.ShapeBar(bar.countFill, bar.segmentMaterial, bar.segmentTrack,
+            bar.countFill:GetStatusBarTexture(), recharge:GetStatusBarTexture())
+    end
     local shade = bar.chargeDim and .5 or 1
     recharge:SetStatusBarColor(bar.r * shade, bar.g * shade, bar.b * shade)
     for n = 1, math.max(#bar.separators, maximum - 1) do
@@ -165,7 +174,6 @@ function TrackingBars.Style(icon, view)
         bar.name = S.CreateFontString(icon.over, nil, "OVERLAY")
         icon.timerBar = bar
     end
-    icon.durationBar = wanted
     if not bar then
         -- A plain icon keeps the native countdown until it has an X or Y, and gets the centre back after.
         local moved = (view.cdX or 0) ~= 0 or (view.cdY or 0) ~= 0
@@ -192,6 +200,7 @@ function TrackingBars.Style(icon, view)
     bar.chargeSegments, bar.chargeDim = view.barChargeSegments == true, view.barChargeDim ~= false
     bar.emptyTimer = nil
     bar.bg:SetColorTexture(0, 0, 0, (view.barBgAlpha or K.BAR_BG_ALPHA) / 100)
+    bar.segmentMaterial = view.barMaterial
     NS.ShapeArt.ShapeBar(bar, view.barMaterial, bar:GetStatusBarTexture(), bar.bg)
     bar.direction = view.barFill == K.BAR_FILL.FILL and Enum.StatusBarTimerDirection.ElapsedTime
         or Enum.StatusBarTimerDirection.RemainingTime

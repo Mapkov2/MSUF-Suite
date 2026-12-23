@@ -73,6 +73,8 @@ local function Initialize(color, part, rec, button)
     host:SetPoint("LEFT", sensor:GetStatusBarTexture(), "RIGHT", 0, 0)
     local texture = host:CreateTexture(nil, "ARTWORK")
     texture:SetAllPoints(host)
+    local mask = NS.ShapeArt.BarFillMask(part.bar)
+    if mask then texture:AddMaskTexture(mask) end
     color.gate, color.sensor, color.host, color.texture = gate, sensor, host, texture
     Shape(color, part, rec)
 end

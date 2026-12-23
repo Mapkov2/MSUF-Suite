@@ -62,6 +62,7 @@ function Rules.Sample(fake, key, view)
         icon.space:Hide()
         icon.count:Show()
         if icon.keyText then icon.keyText:SetShown(not view.numbers and view.keybind == true) end
+        C.Icons.KeyBadge(icon, view)
         icon.tex:SetShown(not view.numbers)
     end
     if view.numbers and not icon.simFx and icon.stackOn then C.Time.SimulateCount(fake, fake.id % 3 + 1) end

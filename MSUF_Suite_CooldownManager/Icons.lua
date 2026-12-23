@@ -122,6 +122,7 @@ local function KeyBadge(icon, view)
     border:SetColorTexture(r, g, b, 1)
 end
 
+Icons.KeyBadge = KeyBadge
 local function StyleKey(icon, view)
     local key = icon.keyText
     if not key then return end
@@ -186,6 +187,11 @@ local function StylePlain(icon, view, width, height, framed)
     local w, h = K.IconSize(view)
     if width and height then w, h = width, height end
     icon.w, icon.h = w, h
+    icon.durationBar = view.kind == KIND.COOLDOWN and view.cooldownDuration == true
+    if icon.quality then
+        local size = math.min(w, h) * .5
+        icon.quality:SetSize(size, size)
+    end
     icon:SetSize(w, h)
     local level = icon:GetFrameLevel()
     if icon.chargeCd then
@@ -327,7 +333,7 @@ local function Decorate(icon, view, decor)
             if cr then r, g, b = cr, cg, cb end
         end
         icon.rings = icon.rings or {}
-        K.PlaceRings(icon.rings, icon, tex, not (skin or view.borderArt) and icon.shape, math.floor(K.BorderWidth(view)), r, g, b)
+        K.PlaceRings(icon.rings, icon, tex, not (icon.masqued or skin or view.borderArt) and icon.shape, math.floor(K.BorderWidth(view)), r, g, b)
     end
     icon.decorated = (icon.skinned or icon.shape) and true or nil
     icon.decorRef, icon.decorGen = decor, view.styleGen
@@ -768,7 +774,7 @@ function Icons.ShowLayoutIcon(icon, view, bar, animate)
         SetMouse(icon, MouseWanted(view, bar), ping)
         SetPing(icon, ping)
     end
-    if animate then
+    if animate and not (icon.alphaCurve or icon.chargeAlphaCurve or (icon.lowAlpha or 1) < 1) then
         local group = icon.cdmAppearance
         if not group then
             group = Icons.NewIconFade(icon, 0, 1)
@@ -789,6 +795,7 @@ function Icons.FadeLayoutIcon(icon)
     SetMouse(icon, false, false)
     SetPing(icon, false)
     if icon.cdmAppearance then icon.cdmAppearance:Stop() end
+    if icon.alphaCurve or icon.chargeAlphaCurve or (icon.lowAlpha or 1) < 1 then return icon:Hide() end
     local exit = icon.cdmExit
     if not exit then
         exit = Icons.NewIconFade(icon, 1, 0)
