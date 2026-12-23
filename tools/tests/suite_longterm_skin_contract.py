@@ -10,14 +10,14 @@ def main():
     helper = Path(__file__).with_name("longterm_skin_cases.lua")
     lua = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-lua51\portable\lua.exe")
     reference = root.parent / "MapkoSkin"
-    legacy = root.parent / "_repo_backups" / "6.22"
+    retail = Path(os.environ.get("MSUF_SUITE_TEST_HOST") or root.parent / "_repo_backups" / "6.22")
     # Same standalone/host arguments as the existing absorption runner.
     assert (reference / "tests/MapkoSkin/run.lua").is_file(), "MapkoSkin test reference missing"
-    assert legacy.is_dir(), "legacy host missing"
+    assert retail.is_dir(), "Retail host missing"
     cases = [("public-fault", None), ("archive", None), ("level-help", None)]
     cases += [(case, host) for case in ("public-partial", "micro-preview", "checkmarks")
-              for host in (legacy, "Forever")]
-    cases += [("stats", legacy), ("model", "Forever")]
+              for host in (retail, "Forever")]
+    cases += [("stats", retail), ("model", "Forever")]
     cases += [("builder-" + case, None) for case in (
         "normal-embedded", "normal-window", "recovery-newpage", "context",
         "retry-embedded", "retry-window", "retry-direct-mode", "nested-context")]
