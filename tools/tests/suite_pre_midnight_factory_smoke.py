@@ -4,12 +4,14 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from suite_factory_profile_smoke import LUA, lua_literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from build_forever_factory_preview import decode
+from build_forever_factory_preview import decode, encode
 from build_modern_dark_factory import literal
+from build_pre_midnight_factory import factory_nameplates, forever_profiles
 
 
 CHECK = r'''
@@ -689,8 +691,24 @@ end
 '''
 
 
+def check_forever_build(factory):
+    """An authored export with its own UI scale builds into frames without one."""
+    frames, module, skin = (literal(factory, f"Suite.PreMidnightForever{part}Compact") for part in ("Frames", "Module", "Skin"))
+    authored = decode(frames, "MSUF3:")
+    for payload in (authored[b"payload"], authored[b"msuf6"][b"payload"]):
+        payload[b"general"].update({b"UIScale": {b"Enabled": True, b"Scale": 0.7}, b"globalUiScaleValue": 0.7})
+    with TemporaryDirectory() as folder:
+        source = Path(folder) / "export.txt"
+        source.write_text("MSUFS3:" + "\n".join((encode(authored, "MSUF3:"), module, skin)), encoding="utf-8")
+        built = decode(forever_profiles(source, factory_nameplates("ForeverFactory"))[0], "MSUF3:")
+    for payload in (built[b"payload"], built[b"msuf6"][b"payload"]):
+        general = payload[b"general"]
+        assert general[b"UIScale"][b"Enabled"] is False and b"globalUiScaleValue" not in general, "the build kept its author's UI scale"
+
+
 def main():
     root = Path(sys.argv[1]).resolve()
+    check_forever_build(root / "MSUF_Suite_Presets/PreMidnightForeverFactory.lua")
     fixtures = {}
     bundled = [*(root / "MSUF_Suite/Core").glob("*.lua"), *(root / "MSUF_Suite_Presets").glob("*.lua")]
     for path in bundled:
