@@ -133,9 +133,13 @@ function rows.Reset(keys)
             table.insert(modules[module], name)
         end
     end
-    local ok = #own > 0 and baseReset(own) or false
-    for _, module in ipairs(order) do ok = P.ResetRules(module, nil, nil, modules[module]) or ok end
-    return ok
+    local function Reset()
+        local ok = #own > 0 and baseReset(own) or false
+        for _, module in ipairs(order) do ok = P.ResetRules(module, nil, nil, modules[module]) or ok end
+        return ok
+    end
+    if #order + (#own > 0 and 1 or 0) < 2 then return Reset() end
+    return P.WithHistory(Tr("Reset"), "suite:tooltipAppearance.lines", Reset, "provider:MSUF_Suite")
 end
 
 -- A setting without its control here: its name, then MSUF's Misc tooltips page for a host
