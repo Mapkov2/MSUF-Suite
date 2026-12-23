@@ -11,23 +11,27 @@ local function Safe(record)
     return state.visible ~= false and Safety.ReadUnprotected(state.target, "IsVisible") == true
 end
 
+local function NewColors()
+    return { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+end
+
 local function Paint(record)
     local t, current = record.channels[1].value, record.current
     for index = 1, 12 do
         current[index] = record.from[index] + (record.to[index] - record.from[index]) * t
     end
-    record.colorFrom = Theme.ReuseColor(record.colorFrom, current[1], current[2], current[3], current[4])
-    record.colorTo = Theme.ReuseColor(record.colorTo, current[5], current[6], current[7], current[8])
+    current.colorFrom = Theme.ReuseColor(current.colorFrom, current[1], current[2], current[3], current[4])
+    current.colorTo = Theme.ReuseColor(current.colorTo, current[5], current[6], current[7], current[8])
     local state = record.state
     state.fill:SetVertexColor(1, 1, 1, 1)
-    state.fill:SetGradient(record.direction, record.colorFrom, record.colorTo)
+    state.fill:SetGradient(record.direction, current.colorFrom, current.colorTo)
     if state.patternActive then
         state.pattern:SetVertexColor(1, 1, 1, 1)
-        state.pattern:SetGradient(record.direction, record.colorFrom, record.colorTo)
+        state.pattern:SetGradient(record.direction, current.colorFrom, current.colorTo)
     end
     -- Record the installed gradient so non-shaded repaints (e.g. solidSurfaces)
     -- replace the per-corner alpha instead of leaving this gradient behind.
-    state.gradientFrom = record.colorFrom
+    state.gradientFrom = current.colorFrom
     state.edge:SetVertexColor(current[9], current[10], current[11], current[12])
 end
 
@@ -36,8 +40,8 @@ local function Reset(record)
     Motion.Restore(record)
 end
 
-local function ReadTarget(record, material)
-    local state, values = record.state, record.to
+local function ReadTarget(record, state, material)
+    local values = record.to
     local spec = state.spec
     local theme = NS.DB.theme
     local getColor = Theme.GetColorTable
@@ -65,14 +69,13 @@ local function ReadTarget(record, material)
         f4, t4 = f4 * opacity, t4 * opacity
     end
     local e1, e2, e3, e4 = edge[1], edge[2], edge[3], edge[4] * borderOpacity
-    local changed = values[1] ~= f1 or values[2] ~= f2 or values[3] ~= f3 or values[4] ~= f4
+    local changed = record.index and (values[1] ~= f1 or values[2] ~= f2 or values[3] ~= f3 or values[4] ~= f4
         or values[5] ~= t1 or values[6] ~= t2 or values[7] ~= t3 or values[8] ~= t4
-        or values[9] ~= e1 or values[10] ~= e2 or values[11] ~= e3 or values[12] ~= e4
+        or values[9] ~= e1 or values[10] ~= e2 or values[11] ~= e3 or values[12] ~= e4)
     values[1], values[2], values[3], values[4] = f1, f2, f3, f4
     values[5], values[6], values[7], values[8] = t1, t2, t3, t4
     values[9], values[10], values[11], values[12] = e1, e2, e3, e4
-    record.direction = theme.gradientDirection or "VERTICAL"
-    return changed
+    return changed, theme.gradientDirection or "VERTICAL"
 end
 
 local function Enabled(state)
@@ -85,31 +88,32 @@ local function Painted(state, material)
         if not Enabled(state) then return end
         -- Keep only the last painted colors until a palette change actually
         -- animates. Cold menu construction needs no spring or channel tables.
-        record = { state = state, to = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, palette = true }
-        record.current = record.to
-        record.policy = state.spec.paletteMotion == true and palettePolicy or nil
+        local colors = NewColors()
+        record = { current = colors, to = colors, epoch = Palette.epoch,
+            policy = state.spec.paletteMotion == true and palettePolicy or nil }
         state.paletteMotion = record
-        ReadTarget(record, material)
-        record.epoch = Palette.epoch
+        ReadTarget(record, state, material)
         return
     end
     -- Between palette changes, a direct paint is already displaying its target.
     -- The first transition needs both the displayed colors and a new destination.
     if record.current == record.to then
         if record.epoch == Palette.epoch then
-            ReadTarget(record, material)
+            ReadTarget(record, state, material)
             return
         end
-        record.to = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+        record.state, record.palette = state, true
+        record.to = NewColors()
     end
-    local targetChanged = ReadTarget(record, material)
+    local targetChanged, direction = ReadTarget(record, state, material)
+    record.direction = direction
     local changed = false
     for index = 1, 12 do changed = changed or record.current[index] ~= record.to[index] end
     local animate = changed and record.epoch ~= Palette.epoch and Enabled(state) and Safe(record)
     record.epoch = Palette.epoch
     if animate then
         Motion.New(state, Paint, Safe, Reset, record)
-        record.from = record.from or {}
+        record.from = record.from or NewColors()
         for index = 1, 12 do record.from[index] = record.current[index] end
         Motion.Set(record, 1, 1, 0)
         Motion.Play(record, 0.12)

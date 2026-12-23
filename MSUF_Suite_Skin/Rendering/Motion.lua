@@ -32,11 +32,13 @@ function Motion.New(state, paint, safe, reset, record)
     record = record or {}
     if record.channels then return record end
     record.state, record.paint, record.safe, record.reset = state, paint, safe, reset
-    record.channels = { moving = {} }
-    for index = 1, 7 do
-        record.channels[index] = { value = 0, target = 0, velocity = 0 }
+    -- Palette transitions interpolate every color from a single progress value.
+    local channels = { moving = {} }
+    for index = 1, record.palette and 1 or 7 do
+        channels[index] = { value = 0, target = 0, velocity = 0 }
     end
-    record.channels[7].value, record.channels[7].target = 1, 1
+    if not record.palette then channels[7].value, channels[7].target = 1, 1 end
+    record.channels = channels
     return record
 end
 
@@ -55,8 +57,11 @@ local function Remove(record)
     local index = record.index
     if not index then return end
     local last = Motion.active[Motion.count]
-    Motion.active[index], Motion.active[Motion.count] = last, nil
-    if last ~= record then last.index = index end
+    if last ~= record then
+        Motion.active[index] = last
+        last.index = index
+    end
+    Motion.active[Motion.count] = nil
     record.index = nil
     Motion.count = Motion.count - 1
     if Motion.count == 0 then
@@ -68,11 +73,12 @@ end
 
 local function FinishStop(record, first)
     Remove(record)
-    for index = first, #record.channels do
-        local channel = record.channels[index]
+    local channels = record.channels
+    for index = first, #channels do
+        local channel = channels[index]
         channel.value, channel.velocity = channel.target, 0
     end
-    if record.channels[5].target == 0 and record.channels[6].target == 0 then Motion.engaged[record] = nil end
+    if not record.palette and channels[5].target == 0 and channels[6].target == 0 then Motion.engaged[record] = nil end
     record.reset(record)
 end
 
@@ -81,12 +87,13 @@ function Motion.Stop(record)
 end
 
 function Motion.Clear(record)
-    for index = 1, 7 do
-        local channel, target = record.channels[index], index == 7 and 1 or 0
+    local channels = record.channels
+    for index = 1, record.palette and 1 or 7 do
+        local channel, target = channels[index], index == 7 and 1 or 0
         channel.target, channel.value, channel.velocity = target, target, 0
     end
     record.focused, record.state.hovered = false, false
-    -- The seven skin channels already reached their rest pose above.
+    -- Only extension channels still need to settle.
     FinishStop(record, 8)
 end
 
@@ -136,9 +143,10 @@ end
 -- Small residuals keep evolving; only exact rest is omitted. The list is
 -- prepared per gesture and reused without allocations during its frames.
 local function PrepareChannels(record)
-    local list, count, moving = record.channels.moving, 0, false
-    for index = 1, #record.channels do
-        local channel = record.channels[index]
+    local channels = record.channels
+    local list, count, moving = channels.moving, 0, false
+    for index = 1, #channels do
+        local channel = channels[index]
         channel.scheduled = channel.value ~= channel.target or channel.velocity ~= 0
         if channel.scheduled then
             count = count + 1
@@ -160,7 +168,7 @@ function Motion.Play(record, duration)
         return
     end
     record.age, record.duration = 0, duration or 0.14
-    if record.channels[5].target ~= 0 or record.channels[6].target ~= 0 then Motion.engaged[record] = true end
+    if not record.palette and (record.channels[5].target ~= 0 or record.channels[6].target ~= 0) then Motion.engaged[record] = true end
     if not record.index then
         Motion.count = Motion.count + 1
         record.index = Motion.count

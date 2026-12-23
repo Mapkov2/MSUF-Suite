@@ -113,7 +113,7 @@ end
 vm, kb, calls = Measure("palette-first-paint-100", function()
     for index = 1, #snapshots do painted(snapshots[index], material) end
 end, PrepareSnapshots)
-B.Limit(kb, 100, "lazy palette records")
+B.Limit(kb, 56, "lazy palette records")
 -- Real animation safety predicate, with fresh results on each object pass.
 probe:Fire("OnEnter")
 local safe = probeState.motion.safe
@@ -168,6 +168,9 @@ Surface.Refresh(menuTargets[1])
 assert(saved == menuStates[1].paletteMotion and saved.channels and saved.index)
 assert(saved.current[1] == initial, "lazy palette lost its pre-transition color")
 local channels = saved.channels
+if not os.getenv("SUITE_A4_MEASURE_ONLY") then
+    assert(#channels == 1, "palette retained unused gesture channels")
+end
 Tick()
 NS.Theme.ApplyPreset("midnight")
 Surface.Refresh(menuTargets[1])
@@ -221,9 +224,15 @@ local function PrepareTransition()
     end
     NS.Theme.ApplyPreset("glass")
 end
-Measure("first-palette-transition-100", function()
+vm, kb, calls = Measure("first-palette-transition-100", function()
     for index = 1, #snapshots do painted(snapshots[index], material) end
 end, PrepareTransition)
+B.Limit(kb, 210, "first palette transition")
 Motion.StopAll()
+for _, sample in ipairs(snapshots) do
+    local motion = sample.paletteMotion
+    assert(not motion.index and not Motion.engaged[motion] and motion.current[1] == motion.to[1],
+        "palette stop left an engaged gesture or an incomplete color")
+end
 ]]
 assert(loadstring(preamble .. source .. "\n" .. tail, "@a4-motion-world"))()

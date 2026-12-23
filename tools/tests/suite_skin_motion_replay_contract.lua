@@ -84,6 +84,9 @@ local function Tick(elapsed)
                 "intermediate spring pose differs from the previous integrator")
         end
     end
+    for slot, record in pairs(Motion.active) do
+        Check(slot <= active and record.index == slot, "motion driver retained a stopped record")
+    end
     Check(Motion.count == active and (clock.scripts.OnUpdate ~= nil) == (active > 0), "idle clock lifecycle changed")
 end
 
