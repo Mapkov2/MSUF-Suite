@@ -86,6 +86,7 @@ local function Setup(forever, prepare)
     } }
     RAID_CLASS_COLORS = { MAGE = { colorStr = "ff40c7eb" } }
     GetActiveLootRollIDs = function() return state.activeIDs end
+    C_Loot = { GetLootRollDuration = function(id) return state.records[id] and 60000 end }
     GetLootRollItemInfo = function(id)
         local record = state.records[id]
         if not record or not record.ready then return nil end

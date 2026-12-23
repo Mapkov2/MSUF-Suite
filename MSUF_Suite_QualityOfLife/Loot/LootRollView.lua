@@ -465,6 +465,11 @@ end
 
 local function PaintRow(self, row, entry, index)
     if row.entry ~= entry then
+        if row.entry then
+            HideTooltip(row.item)
+            HideTooltip(row.participants)
+            for _, control in ipairs(row.actions) do HideTooltip(control.button) end
+        end
         row.maximum, row.timerTick, row.timerSecond = nil, nil, nil
     end
     row.entry = entry

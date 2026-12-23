@@ -131,7 +131,10 @@ local function SeedRolls(self)
     local ids = GetActiveLootRollIDs()
     if not PublicTable(ids) then return end
     local now = GetTime()
-    for index = 1, math.min(#ids, MAX_TRACKED) do AddRoll(self, ids[index], nil, now) end
+    for index = 1, math.min(#ids, MAX_TRACKED) do
+        local id = ids[index]
+        if S.Finite(id) and id > 0 then AddRoll(self, id, C_Loot.GetLootRollDuration(id), now) end
+    end
 end
 
 local function IgnoreHistory(self, token)
@@ -615,6 +618,7 @@ function M:Preview(size)
 end
 
 function M:Enable()
+    List.Invalidate(self)
     self.rolls, self.order, self.pending = {}, {}, {}
     self.histories, self.historyOrder = {}, {}
     self.visibleEntries, self.keys, self.encounters = {}, {}, {}
