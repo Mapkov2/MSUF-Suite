@@ -59,7 +59,7 @@ C_CVar = {
     GetCVar = function(key) return cvarValues[key] end,
     SetCVar = function(key, value) cvarValues[key] = tostring(value) end,
 }
-UnitName = function() return "Tester" end
+UnitName = function() return "Tester", "Stone" end
 GetRealmName = function() return "Realm" end
 InCombatLockdown = function() return false end
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
@@ -84,6 +84,7 @@ assert(Suite.DB.suite.modules.partyEffects == retiredCelebrations, "normalizatio
 Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     ItemQuality = { Poor = 0, Common = 1, Uncommon = 2 }, BagIndex = { Backpack = 0 } }
 Constants = Constants or { InventoryConstants = { NumBagSlots = 4 } }
+Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " }
 C_SpellBook = {}
 local private = {}
 -- Blizzard builds its shared font objects at startup on every client.
@@ -450,7 +451,7 @@ end
 -- CVar ownership: a context sets only CVars its module declares, and a saved
 -- record is dropped only once it is resolved.
 local function Saved(id, key)
-    local recovery = Suite.RootDB.suiteRecovery and Suite.RootDB.suiteRecovery["Realm/Tester"]
+    local recovery = Suite.RootDB.suiteRecovery and Suite.RootDB.suiteRecovery["Realm/Tester Stone"]
     return recovery and recovery[id] and recovery[id][key]
 end
 -- Glimmer declares and restores every native interaction setting it owns.
@@ -539,7 +540,7 @@ cvarValues.rotateMinimap = "0"
 minimap:Release()
 assert(cvarValues.rotateMinimap == "0" and not Saved("minimap", "rotateMinimap"))
 -- Records of CVars no loaded code declares are kept for their owner.
-Suite.RootDB.suiteRecovery = { ["Realm/Tester"] = { bags = {
+Suite.RootDB.suiteRecovery = { ["Realm/Tester Stone"] = { bags = {
     combinedBags = { before = "0", applied = "1" }, unknownCVar = { before = "0", applied = "1" },
 } } }
 cvarValues.combinedBags = "1"
@@ -551,7 +552,7 @@ S.instances.bags = bagsModule
 cvarValues.unknownCVar = "1"
 S.RestoreSaved("bags")
 S.instances.bags = nil
-assert(cvarValues.unknownCVar == "0" and Suite.RootDB.suiteRecovery["Realm/Tester"] == nil,
+assert(cvarValues.unknownCVar == "0" and Suite.RootDB.suiteRecovery["Realm/Tester Stone"] == nil,
     "a module-level cvars declaration did not restore its record")
 -- An error in the skin engine during release is reported; the CVars are
 -- still handed back.

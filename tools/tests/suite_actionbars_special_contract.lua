@@ -161,7 +161,7 @@ assert(syncs == 1, "queued special styling was lost on an unchanged refresh")
 -- native CVar. The actual runtime must retain the first pre-override value.
 do
     local values, reads = { AutoPushSpellToActionBar = "0" }, 0
-    local runtimeNS = { RootDB = {}, Public = function() return true end,
+    local runtimeNS = { Client = { isForever = false }, RootDB = {}, Public = function() return true end,
         Dispatch = function(fn, ...) return fn(...) end, Skin = { Release = function() end } }
     local runtimeEnv = setmetatable({ MSUFSuite = runtimeNS,
         C_CVar = {

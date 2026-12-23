@@ -28,7 +28,9 @@ CreateFrame = function()
     function frame:UnregisterEvent() end
     return frame
 end
-UnitName = function() return "Tester" end
+UnitName = function() return "Tester", flavor == "Forever" and "Stone" or nil end
+Constants = Constants or {}
+Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " }
 GetRealmName = function() return "Realm" end
 UnitGUID = function() return "Player-Test" end
 Enum = Enum or {}

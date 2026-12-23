@@ -4,6 +4,11 @@ assert(flavor == "Mainline" or flavor == "Forever")
 dofile(root .. "/tools/tests/suite_bh3_state_support.lua").Run("suite_cooldown_manager_contract.lua", [=[
 do
     Suite.Client.isForever = arg[2] == "Forever"
+    if Suite.Client.isForever then
+        UnitName = function() return "Tester", "Stone" end
+        Constants = Constants or {}
+        Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " }
+    end
     local checks = 0
     local function Check(value, message)
         checks = checks + 1

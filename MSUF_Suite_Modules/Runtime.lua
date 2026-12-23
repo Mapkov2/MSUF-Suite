@@ -4,25 +4,19 @@ local S = NS.Suite
 Private.NS, Private.Suite = NS, S
 S.editMode = _G.MSUF_UnitEditModeActive == true
 
--- Module lifecycle helpers. Every change a module makes to a native frame or
--- a CVar goes through its context, so Release can undo exactly that change
--- and leave later changes by Blizzard or other addons alone.
+-- Release restores only the context's own native frame and CVar changes, preserving later external edits.
 local Context = {}
 Context.__index = Context
 -- Timers.lua adds the deferred-work methods (ctx:After, Coalesce, Ticker).
 Private.Context = Context
 
--- Secret-safe readers, the translation lookup and error isolation are
--- defined once in MSUF_Suite/Core/Platform.lua, which is always loaded.
+-- Platform.lua owns secret-safe reads, translation and error isolation.
 S.Public, S.Number, S.Finite = NS.Public, NS.Number, NS.Finite
 S.PublicText, S.ReadText, S.Text = NS.PublicText, NS.ReadText, NS.Text
 S.Dispatch, S.Finish, S.Print = NS.Dispatch, NS.Finish, NS.Print
 -- Records a character collects (MSUF_Suite/Core/CharacterData.lua).
 S.CharacterData = NS.CharacterData
--- The nameplate unit tokens, nameplate1 to nameplate150 on Retail and WoW
--- Forever (UnitSharedDocumentation: NamePlate1 to NamePlate150), built once
--- for every module: S.NameplateUnits[i] is a token, S.NameplateUnit[token]
--- is true.
+-- Share the 150 nameplate tokens and their reverse lookup on both clients (UnitSharedDocumentation).
 do
     local units, isUnit = {}, {}
     for i = 1, 150 do
@@ -37,16 +31,9 @@ local function Accessible(frame)
     return frame and not NS.Safety.IsForbidden(frame)
 end
 
------------------------------------------------------------------- isolated work units
--- A module's deferred work (its flush) as units, each marked in a table
--- (set[key] = value). The caller clears a mark before its unit runs, because
--- the unit may mark its own work again, then calls run(set, key, value, fn,
--- a, b): fn(a, b) runs isolated (Dispatch), so a raising unit is reported and
--- the caller goes on with the next one. settle(), after the pass, gives each
--- raising unit its mark back once (a restore inside a pairs() walk would be
--- undefined) and returns true when a unit raised; a unit that raises again on
--- that retry is dropped. reset() forgets both. Nothing allocates unless a
--- unit raises.
+-- Clear each mark before dispatch so a callback can queue itself again. A failure leaves other units runnable.
+-- After iteration, settle() restores failed marks once. A second failure drops the unit.
+-- Only failures allocate. reset() clears pending retries.
 function S.NewUnitRunner()
     local Finish = NS.Finish
     local failSets, failKeys, failValues, failCount = {}, {}, {}, 0
@@ -107,21 +94,31 @@ end
 -- Retail and Forever both have C_CVar; its functions are looked up per call.
 local CVars = C_CVar
 
--- Applied CVars are recorded per character in MSUFSuiteDB.suiteRecovery, so a
--- crash or a disabled module addon can still hand them back later.
-local recoveryKey
+-- Per-character recovery survives crashes and disabled module addons.
+local recoveryKey, legacyKey
 local function Recovery(create)
     local root = NS.RootDB
     if not root then return nil end
     if not recoveryKey then
-        local name, realm = UnitName("player"), GetRealmName()
-        if not Public(name) or not Public(realm) then return nil end
-        recoveryKey = tostring(realm) .. "/" .. tostring(name)
+        local name, surname = UnitName("player")
+        local realm = GetRealmName()
+        if not Public(name) or not Public(realm) or not name or not realm then return nil end
+        local key = realm .. "/" .. name
+        if NS.Client.isForever then
+            if not Public(surname) or not surname or surname == "" then return nil end
+            local suffix = Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR .. surname
+            if name:sub(-#suffix) ~= suffix then legacyKey, key = key, key .. suffix end
+        end
+        recoveryKey = key
     end
     if type(root.suiteRecovery) ~= "table" then
         if not create then return nil end
         root.suiteRecovery = {}
     end
+    if legacyKey and not root.suiteRecovery[recoveryKey] then
+        root.suiteRecovery[recoveryKey], root.suiteRecovery[legacyKey] = root.suiteRecovery[legacyKey], nil
+    end
+    legacyKey = nil
     local recovery = root.suiteRecovery[recoveryKey]
     if type(recovery) ~= "table" then
         if not create then return nil end
@@ -131,9 +128,7 @@ local function Recovery(create)
     return recovery
 end
 
--- A module owns the CVars its catalog entry declares (always loaded, so a
--- record can be restored while the module addon is disabled) plus the ones
--- its runtime lists in M.cvars.
+-- Ownership includes the always-loaded catalog and the runtime module's M.cvars.
 local function OwnsCVar(id, key)
     local spec = S.catalog[id]
     if spec and spec.cvars and spec.cvars[key] then return true end

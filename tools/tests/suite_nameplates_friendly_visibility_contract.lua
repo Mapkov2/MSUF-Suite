@@ -14,7 +14,10 @@ C_CVar = {
         if nativeEvent then nativeEvent(key) end
     end,
 }
-UnitName = function() return "Tester" end
+UnitName = function() return "Tester", flavor == "Forever" and "Stone" or nil end
+Constants = Constants or {}
+Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " }
+local character = flavor == "Forever" and "Realm/Tester Stone" or "Realm/Tester"
 GetRealmName = function() return "Realm" end
 Enum = { GameRule = {} }
 C_GameRules = { IsGameRuleActive = function() return false end }
@@ -41,6 +44,7 @@ for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "NameplateExtensions",
 end
 local S = { catalog = NS.SuiteCatalog, instances = {} }
 NS.Suite, MSUFSuite = S, NS
+Load(root .. "/MSUF_Suite/Core/Database.lua", "MSUF_Suite", NS)
 Load(arg[5] or root .. "/MSUF_Suite_Modules/Runtime.lua", "MSUF_Suite_Modules", {})
 dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
 local private = { NS = NS, Suite = S, Roles = { inInstance = false } }
@@ -157,7 +161,7 @@ Check(live.nameplateShowFriendlyPlayers == "0", "secret event argument changed f
 -- there too, without relying on any CVars.Apply call to clear them first.
 Reset()
 module.active = false
-NS.RootDB.suiteRecovery = { ["Realm/Tester"] = { nameplates = {
+NS.RootDB.suiteRecovery = { [character] = { nameplates = {
     nameplateShowFriendlyPlayers = { before = "1", applied = "0" },
     nameplateShowFriendlyNpcs = { before = "1", applied = "0" },
 } } }
@@ -167,7 +171,7 @@ Check(writes == 0 and next(NS.RootDB.suiteRecovery or {}) == nil,
     "cold recovery wrote or retained obsolete friendly visibility records")
 
 Reset()
-NS.RootDB.suiteRecovery = { ["Realm/Tester"] = { nameplates = {
+NS.RootDB.suiteRecovery = { [character] = { nameplates = {
     nameplateShowFriendlyPlayers = { before = "1", applied = "0" },
     nameplateShowFriendlyNpcs = { before = "1", applied = "0" },
 } } }
