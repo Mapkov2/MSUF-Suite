@@ -149,6 +149,7 @@ function P.BaseSettings(name, view)
     return out
 end
 
+local normalized = setmetatable({}, { __mode = "k" })
 local function Resolve(name, create)
     if not Suite.RootDB then return end
     local profile = Suite.Database.GetProfile(name)
@@ -159,14 +160,23 @@ local function Resolve(name, create)
         local source = P.BaseProfile(Suite.Database.GetActiveProfileName(), true)
         if source and Suite.Database.CreateFromProfile(name, source) then profile = Suite.Database.GetProfile(name) end
     end
+    -- Sync resolves one field at a time. Retry an unfinished migration on
+    -- the next login, never for every field in the same profile.
+    if profile and profile ~= Suite.DB and profile.suite and not normalized[profile] then
+        local suite = Suite.Suite
+        normalized[profile] = true
+        if suite.MigrationState and (suite.MigrationState(profile.suite) or 0) < suite.MigrationRevision then
+            suite.Normalize(profile)
+        end
+    end
     return profile and profile.suite and profile.suite.modules
 end
 
 -- A patch outside the variant layer is invalid, so a shared variant that
 -- names an automation setting is refused before it can be stored. Profile
--- data an older build recorded is not refused: DropProfileData takes it out
--- of the patch, and Allows keeps it from applying where the core has no
--- patch translators.
+-- data an older build recorded and settings this build does not have are not
+-- refused: CleanPatch takes them out of the patch, and Allows keeps them from
+-- applying where the core has no patch translators.
 local function Check(path, value, remove)
     local rule = #path == 3 and SnapshotRule(path[2], path[3])
     if not rule then return nil, false end
@@ -275,21 +285,31 @@ local function FactoryBars(value)
     return factory
 end
 
--- Profile data in a variant of an older build leaves the patch whenever the
--- core validates it: when a variant is applied, saved, imported or recorded.
--- The applied schema replaces the stored one, so stored variants lose it too.
-local function DropProfileData(patch)
+-- Whether a variant loses the field: profile data of an older build, or a
+-- setting that retired or that only the other client has. MSUF would refuse
+-- all variants of the profile, or its whole string, for one such field.
+-- Automation has a rule and stays, so Check refuses it.
+local function Dropped(id, key)
+    local spec = Suite.SuiteCatalog[id]
+    local rule = spec and spec.rules[key]
+    return not rule or rule.profileData == true
+end
+
+-- Dropped fields leave the patch whenever the core validates it: when a
+-- variant is applied, saved, imported or recorded. The applied schema
+-- replaces the stored one, so stored variants lose them too.
+local function CleanPatch(patch)
     local kept, bars, filled
     for i = 1, #patch do
         local path = patch[i].path
         local suite = #path == 3 and path[1] == "suiteModules"
-        local data = suite and ProfileData(path[2], path[3])
-        if data and path[2] == "cooldownManager" and path[3] == "listsData" then bars = FactoryBars(patch[i].value) end
+        local drop = suite and Dropped(path[2], path[3])
+        if drop and path[2] == "cooldownManager" and path[3] == "listsData" then bars = FactoryBars(patch[i].value) end
         if suite and path[2] == "cooldownManager" and path[3] == "variantLists" then filled = true end
-        if data and not kept then
+        if drop and not kept then
             kept = {}
             for j = 1, i - 1 do kept[j] = patch[j] end
-        elseif kept and not data then
+        elseif kept and not drop then
             kept[#kept + 1] = patch[i]
         end
     end
@@ -334,7 +354,7 @@ function P.Register()
         Restore = Restore,
         Apply = Apply,
     })
-    if F.RegisterPatchTranslator then F.RegisterPatchTranslator(DropProfileData) end
+    if F.RegisterPatchTranslator then F.RegisterPatchTranslator(CleanPatch) end
     for _, id in ipairs(Suite.SuiteOrder) do
         if Allowed(id) then
             local title = Suite.SuiteCatalog[id].title
@@ -376,6 +396,10 @@ function P.LayOverlay()
 end
 
 -- settled: the profile came in and is complete; the sync members get only the edits made from here on.
+function P.HasOverlay()
+    return V and V.HasExternalOverlay("suiteModules")
+end
+
 function P.OnActivated(name, settled)
     if Suite.suppressProfileSync or not P.Register() then return end
     if name ~= Suite.HostBridge.ActiveFrameProfileName() then return end
