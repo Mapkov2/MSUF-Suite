@@ -440,7 +440,11 @@ function Database.Activate(name, forceNative, deferNative)
         if not RestoreProfile(attempt) then return false, "Profile switch failed; restore the previous profiles manually" end
         return false, reason or "Profile switch failed"
     end
-    if attempt.profileIO then Suite.Dispatch(attempt.profileIO.RememberNameplateCVars) end
+    if attempt.profileIO then
+        -- The switch can apply native settings before the post-combat login retry runs.
+        attempt.profileIO.unappliedProfile = nil
+        Suite.Dispatch(attempt.profileIO.RememberNameplateCVars)
+    end
     Suite.Dispatch(Suite.OnProfileChanged, name)
     -- A rename keeps the profile table: its open edits still belong to the sync members.
     if previous ~= profile then Suite.Dispatch(Suite.ProfileVariants.OnActivated, name, true) end

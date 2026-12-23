@@ -160,7 +160,7 @@ function IO.RememberNameplateCVars(profile, imported)
     local values = CleanNameplateCVars(profile.nameplateCVars) or {}
     for key, value in pairs(CleanNameplateCVars(imported) or {}) do values[key] = value end
     local live = IO.CaptureNameplateCVars()
-    profile.nameplateCVars = MergeNameplateSnapshot(values, live)
+    if imported or profile ~= IO.unappliedProfile then profile.nameplateCVars = MergeNameplateSnapshot(values, live) end
     return live
 end
 
@@ -324,12 +324,11 @@ function IO.StartNameplateProfile(transition)
         nameplateSaveFrame:RegisterEvent("PLAYER_LOGOUT")
         nameplateSaveFrame:SetScript("OnEvent", function(_, event)
             if event == "PLAYER_LOGOUT" then
-                -- A combat reload or a staged factory reset has not applied its stored baseline yet.
-                if IO.unappliedProfile ~= Suite.DB then IO.RememberNameplateCVars() end
+                IO.RememberNameplateCVars()
             elseif IO.unappliedProfile then
                 local ran, ok, reason = Suite.Dispatch(Suite.Finish, IO.StartNameplateProfile, event)
                 if not ran or not ok then Suite.Dispatch(Suite.Print, reason or "Nameplate settings could not be applied") end
-            end
+            else nameplateSaveFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
         end)
     end
     if Suite.InCombat(transition) or Suite.IsCombatLocked() then
