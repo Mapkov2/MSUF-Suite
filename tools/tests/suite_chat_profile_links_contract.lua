@@ -66,7 +66,22 @@ assert(callbacks.MENU_UNIT_CHAT_ROSTER and callbacks.MENU_UNIT_PLAYER
 module:Refresh()
 module:Enable()
 
+-- What Blizzard's menu makes of the context data before an addon sees it (UnitPopupManager:OpenMenu,
+-- the same on Retail 12.1.7 and 12.2): the realm of a character from elsewhere leaves the name and
+-- comes as `surname`, from the unit or cut off a chat name. Nothing in the client fills a `server`.
+local units = {}
+UnitNameUnmodified = function(unit) return units[unit][1], units[unit][2] end
+local function OpenMenu(contextData)
+    if contextData.unit then
+        contextData.name, contextData.surname = UnitNameUnmodified(contextData.unit)
+        return
+    end
+    local name, surname = contextData.name:match("^([^-]+)%-(.*)")
+    if name then contextData.name, contextData.surname = name, surname end
+end
+
 local function Popup(contextData, tag, owner)
+    if contextData then OpenMenu(contextData) end
     local entries = {}
     local rootDescription = {
         CreateDivider = function() entries.divider = true end,
@@ -78,16 +93,39 @@ local function Popup(contextData, tag, owner)
 end
 -- TARGET is also the menu of a non-player target, FOCUS covers every focus
 -- unit: a unit menu offers profiles only while UnitIsPlayer publicly says so.
+units.target, units.focus, units.secret = { "Pmi" }, { "Hogger" }, { "Hogger" }
 local players = { target = true }
 UnitIsPlayer = function(unit) return players[unit] end
-assert(Popup({ name = "Pmi", server = "Tarren Mill", unit = "target" }, "MENU_UNIT_TARGET").divider,
-    "a player target lost its profile links")
+assert(Popup({ unit = "target" }, "MENU_UNIT_TARGET").divider, "a player target lost its profile links")
+-- The links of a character from another realm lead to that realm, from every menu.
+local function CheckLinks(contextData, tag, tail, what)
+    local menu = Popup(contextData, tag)
+    for label, base in pairs({ ["Copy Raider.IO URL"] = "https://raider.io/characters/eu/",
+        ["Copy Warcraft Logs URL"] = "https://www.warcraftlogs.com/character/eu/" }) do
+        assert(menu[label], what .. " has no profile links")()
+        assert(module.dialog.edit.text == base .. tail,
+            ("%s: copied %s instead of %s"):format(what, module.dialog.edit.text, base .. tail))
+    end
+end
+players.party1, players.focus = true, true
+units.target, units.party1, units.focus = { "Thrall", "Ravencrest" }, { "Anna", "TwistingNether" }, { "Local", "" }
+CheckLinks({ unit = "target" }, "MENU_UNIT_TARGET", "ravencrest/Thrall", "a target from another realm")
+CheckLinks({ unit = "party1" }, "MENU_UNIT_PARTY", "twisting-nether/Anna", "a party member from another realm")
+CheckLinks({ unit = "focus" }, "MENU_UNIT_FOCUS", "tarren-mill/Local", "a focus with an empty realm")
+CheckLinks({ name = "Jaina-Ravencrest" }, "MENU_UNIT_FRIEND", "ravencrest/Jaina", "a chat name from another realm")
+CheckLinks({ name = "Local" }, "MENU_UNIT_CHAT_ROSTER", "tarren-mill/Local", "a chat name without a realm")
+-- 12.1.0 and 12.1.5, still in the TOC, may name the field as the clients before them did.
+CheckLinks({ name = "Jaina", server = "Ravencrest" }, "MENU_UNIT_FRIEND", "ravencrest/Jaina", "a menu that names the realm `server`")
+units.target = { "Thrall", "secret" }
+assert(not Popup({ unit = "target" }, "MENU_UNIT_TARGET").divider, "a secret realm offered links to the player's own realm")
+module:Disable()
+module.dialog, units.target, units.focus = nil, { "Hogger" }, { "Hogger" }
 players.target, players.focus = false, "secret"
-assert(not Popup({ name = "Hogger", unit = "target" }, "MENU_UNIT_TARGET").divider,
+assert(not Popup({ unit = "target" }, "MENU_UNIT_TARGET").divider,
     "an NPC target offered character profile links")
-assert(not Popup({ name = "Hogger", unit = "focus" }, "MENU_UNIT_FOCUS").divider,
+assert(not Popup({ unit = "focus" }, "MENU_UNIT_FOCUS").divider,
     "a focus unit with a secret player answer offered character profile links")
-assert(not Popup({ name = "Hogger", unit = "secret" }, "MENU_UNIT_FOCUS").divider,
+assert(not Popup({ unit = "secret" }, "MENU_UNIT_FOCUS").divider,
     "a secret unit token offered character profile links")
 UnitIsPlayer = function() error("a menu without a unit asked UnitIsPlayer") end
 local entries = Popup({ name = "Pmi-TarrenMill" })
@@ -103,7 +141,7 @@ assert(module.dialog.edit.text ==
     "https://www.warcraftlogs.com/character/eu/tarren-mill/Pmi",
     "Warcraft Logs URL was malformed")
 module.config.raiderIO = false
-entries = Popup({ name = "Blûm", server = "Dun Modr" })
+entries = Popup({ name = "Blûm-Dun Modr" })
 assert(not entries["Copy Raider.IO URL"] and entries["Copy Warcraft Logs URL"],
     "disabled service kept its menu action")
 entries["Copy Warcraft Logs URL"]()
@@ -114,7 +152,7 @@ assert(module.dialog.edit.text:sub(-#encodedTail) == encodedTail,
 -- byte of Cyrillic "р" (D1 80). Spaces of the player's own realm come from
 -- its display name, since lowercase words cannot be guessed.
 module.config.raiderIO = true
-entries = Popup({ name = "Pmi", server = "Ревущий фьорд’s" })
+entries = Popup({ name = "Pmi-Ревущий фьорд’s" })
 entries["Copy Raider.IO URL"]()
 local cyrillicTail = "/%D0%A0%D0%B5%D0%B2%D1%83%D1%89%D0%B8%D0%B9-%D1%84%D1%8C%D0%BE%D1%80%D0%B4s/Pmi"
 assert(module.dialog.edit.text:sub(-#cyrillicTail) == cyrillicTail,
@@ -125,7 +163,11 @@ entries = Popup({ name = "Pmi-DerRatvonDalaran" })
 entries["Copy Raider.IO URL"]()
 assert(module.dialog.edit.text == "https://raider.io/characters/eu/der-rat-von-dalaran/Pmi",
     "the player's own realm lost the words its display name keeps")
-entries = Popup({ name = "secret", server = "Realm" })
+for _, invalid in ipairs({ "secret", 123, true, {} }) do
+    assert(not Popup({ name = "Jaina", server = invalid }, "MENU_UNIT_FRIEND").divider, "unsafe server accepted")
+    assert(not Popup({ name = "Jaina", surname = invalid }, "MENU_UNIT_FRIEND").divider, "unsafe surname accepted")
+end
+entries = Popup({ name = "secret" })
 assert(not entries.divider, "secret character name leaked to the context menu")
 -- The applicant menu has no contextData. Its member button supplies the IDs;
 -- capture that identity before Blizzard reuses the row for another applicant.
@@ -196,7 +238,7 @@ beforeInactive = lookups
 module.active = false
 assert(not Popup(nil, applicantTag, member).divider and lookups == beforeInactive,
     "disabled module still read applicant data")
-entries = Popup({ name = "Pmi", server = "Tarren Mill" })
+entries = Popup({ name = "Pmi-TarrenMill" })
 assert(not entries.divider, "disabled module kept adding menu entries")
 module:Disable()
 assert(not module.dialog.shown and module.dialog.edit.text == "",
