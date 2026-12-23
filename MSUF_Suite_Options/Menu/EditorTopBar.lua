@@ -57,7 +57,7 @@ local function ResetLine(mod, key, label, comparison)
     if rule then from, to = P.EditorSettingRows.FormatValue(rule, value), P.EditorSettingRows.FormatValue(rule, default)
     else from, to = mod.rows.Format(key, value), mod.rows.Format(key, default) end
     if from and to and from ~= to and #from + #to <= 36 and not (from .. to):find("|", 1, true) then
-        if comparison then return label .. "   " .. to .. " → " .. from end
+        if comparison then return label .. "   " .. to .. " -> " .. from end
         return label .. "   " .. from .. " > " .. to
     end
     return label
@@ -91,7 +91,7 @@ function TopBar.ListChanges(mod, model)
     return changes
 end
 
--- Show the same pair as Reset, in the order baseline → current.
+-- Show the same pair as Reset, in the order baseline -> current.
 function TopBar.ChangeHelp(mod, keys)
     local lines = {}
     for i = 1, math.min(3, #keys) do
