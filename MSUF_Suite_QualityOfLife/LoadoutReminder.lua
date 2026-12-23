@@ -30,11 +30,17 @@ end
 
 local function AbilityData(self, guid)
     local raw = self.config.dungeonAbilities or ""
-    if self.abilitySource ~= raw then
+    if self.abilitySource ~= raw or self.abilityOwner ~= guid then
         self.abilitySource = raw
-        self.abilityOwner, self.abilityRules = raw:match("^([%w%-]+);"), {}
+        self.abilityOwner, self.abilityRules = guid, {}
+        -- A single legacy block remains valid. Never parse another player's
+        -- rules into the cache, even when two characters use one profile.
+        local block = ""
+        for part in raw:gmatch("[^|]+") do
+            if part:match("^([%w%-]+);") == guid then block = part break end
+        end
         local count = 0
-        for zone, list in raw:gmatch("(%d+):([%d,]+);") do
+        for zone, list in block:gmatch("(%d+):([%d,]+);") do
             if count >= MAX_DUNGEONS then break end
             local spells = {}
             for id in list:gmatch("%d+") do
@@ -104,8 +110,14 @@ function M:SetDungeonAbilities(text, expectedZone, expectedGuid, expectedConfig)
     table.sort(keys)
     for _, id in ipairs(keys) do parts[#parts + 1] = id .. ":" .. table.concat(others[id], ",") .. ";" end
     if #spells > 0 then parts[#parts + 1] = zone .. ":" .. table.concat(spells, ",") .. ";" end
-    if #parts == 1 then parts[1] = "" end
-    local ok = S.SetMany("loadoutReminder", { dungeonAbilities = table.concat(parts) })
+    local groups = {}
+    for part in (config.dungeonAbilities or ""):gmatch("[^|]+") do
+        if part:match("^([%w%-]+);") ~= guid then groups[#groups + 1] = part end
+    end
+    if #parts > 1 then groups[#groups + 1] = table.concat(parts) end
+    local value = table.concat(groups, "|")
+    if #value > 2400 then return false end
+    local ok = S.SetMany("loadoutReminder", { dungeonAbilities = value })
     if ok then self:Test() end
     return ok
 end

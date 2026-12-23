@@ -46,6 +46,12 @@ zone = 103
 local rules = m.config.dungeonAbilities
 assert(m:SetDungeonAbilities("0") and m.config.dungeonAbilities == rules,
     "clearing a dungeon without a rule erased the other character's rules")
+assert(m:SetDungeonAbilities("1000"))
+zone, guid = 101, "Player-1-0001"
+m:Test()
+assert(m.detail.text == "Missing abilities: Utility", "saving another character erased this character's rules")
+zone, guid = 103, "Player-1-0002"
+assert(m:SetDungeonAbilities("0") and m.config.dungeonAbilities == rules, "clearing an alt removed the main's rules")
 zone, guid = 102, "Player-1-0001"
 assert(m:SetDungeonAbilities("1000") and m:SetDungeonAbilities("0") and m.config.dungeonAbilities == rules,
     "clearing one dungeon must keep the character's other rules")
