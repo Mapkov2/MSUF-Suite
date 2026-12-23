@@ -274,7 +274,31 @@ local function CheckTab(id)
     P.ElementList.BuildRest(panel)
     P.ElementList.Layout(panel)
     local want, got = {}, {}
-    for _, home in ipairs(homes.List()) do want[#want + 1] = home.label end
+    -- The grouped lists show Content before Text and put the Forever optimizer under Progress.
+    local sections
+    if id == "objectives" then
+        sections = { "tracker shown heading", flavor == "Forever" and "tracks order items raid"
+            or "tracks order items mythic raid", "titles objectives" }
+    elseif id == "xpBar" then
+        sections = { "whole whenShown bar background", flavor == "Forever" and "level xp percent questXP"
+            or "level xp percent", "session rate eta levelTime" }
+    end
+    if sections then
+        local byKey = {}
+        for _, home in ipairs(homes.List()) do byKey[home.key] = home end
+        for index, keys in ipairs(sections) do
+            for key in keys:gmatch("%S+") do
+                local home = assert(byKey[key], id .. ": missing home " .. key)
+                local row = panel.order[#want + 1]
+                Check(row and row.def.home == home and row.def.group == "section" .. index,
+                    id .. ": wrong section or position for " .. key)
+                want[#want + 1] = home.label
+            end
+        end
+        Check(#want == #homes.List(), id .. ": unaccounted homes")
+    else
+        for _, home in ipairs(homes.List()) do want[#want + 1] = home.label end
+    end
     for _, row in ipairs(panel.order) do
         got[#got + 1] = row.label
         panel.model.Inspect(ui, row.def, true)
