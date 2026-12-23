@@ -97,7 +97,8 @@ function Adapter.PartLabel(part, scope)
     if slot and bar then return Registry.PlaceLabel(slot, bar) end
 end
 
-function Adapter.OnScope(scope)
+-- shared: All bars opens on its settings instead of the looks.
+function Adapter.OnScope(scope, shared)
     P.DataTextsSourcePicker.Close()
     local bar = Registry.BarOf(scope)
     if bar then Page.selectedBar = bar end
@@ -115,7 +116,7 @@ function Adapter.OnScope(scope)
         if ui.preview then ui.preview.selectedSlot = filled and slot or nil end
     end
     if ui.detailButtons then ui.detailButtons() end
-    P.DataTextsLooks.Show(ui, scope == "allBars", true)
+    P.DataTextsLooks.Show(ui, scope == "allBars" and not shared, true)
     if ui.preview then ui.preview:Refresh() end
     P.DataTextsShellFields.Refresh(ui)
 end

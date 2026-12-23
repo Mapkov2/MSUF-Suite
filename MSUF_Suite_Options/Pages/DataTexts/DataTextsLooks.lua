@@ -678,6 +678,19 @@ function Looks.Show(ui, active, paintFollows)
     if active then RefreshTiles(page) end
 end
 
+-- Maximize builds a second copy of the page and Restore shows the first again: the bar tabs, "+" and the preview
+-- drive the copy on screen, which opens on the tab and the view the other copy was left on.
+local function Follow(ui)
+    local shell, mod = P.DataTextsShell, ui.mod
+    if shell.ui == ui then return end
+    local shared = Page.WorkspaceState().shared
+    shell.ui, ui.scope = ui, mod.scope
+    local part = ui.inspectedKey and mod.registry.Part(ui.inspectedKey)
+    if part and not mod.registry.HasScope(part.applies, mod.scope) then ui.inspectedKey = nil end
+    mod.adapter.OnScope(mod.scope, shared)
+    ui:Paint()
+end
+
 function Looks.Attach(ctx, ui)
     local model = ui.elementPanel.model
     local label = model.PresenceLabel
@@ -722,4 +735,12 @@ function Looks.Attach(ctx, ui)
         end
     end)
     Looks.Show(ui, not Registry.Bar() and not state.shared)
+    ui.body:HookScript("OnShow", function() Follow(ui) end)
+    -- Child OnShow invalidates the part after the restored body is painted.
+    -- Reset needs the visible selection even before another preview update.
+    ui.inspector:HookScript("OnShow", function(inspector)
+        if P.DataTextsShell.ui == ui and not inspector.part and not P.Combat() then
+            ui.mod.inspector.Refresh(ui)
+        end
+    end)
 end
