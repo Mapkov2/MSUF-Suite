@@ -13,13 +13,44 @@ local function Choices(text)
     return result
 end
 
-local function SaveChoice(key, id)
-    local values, lines = Choices(M.config.choices), {}
-    values[key] = id
+-- Only consult the tracker on overflow. A missing or restricted list
+-- must never be treated as an empty one.
+local function Prune(values, materials)
+    local tracked = {}
+    for _, recraft in ipairs({ false, true }) do
+        local ids = C_TradeSkillUI.GetRecipesTracked(recraft)
+        if not S.Public(ids) or type(ids) ~= "table" then return false end
+        for _, id in ipairs(ids) do
+            if not S.Finite(id) then return false end
+            tracked[id * 2 + (recraft and 1 or 0)] = true
+        end
+    end
+    for key in pairs(values) do
+        local recipe = key
+        if materials then
+            local id, flag = key:match("^(%d+):([01]):")
+            recipe = id and tonumber(id) * 2 + tonumber(flag)
+        end
+        if not tracked[recipe] then values[key] = nil end
+    end
+    return true
+end
+
+local function EncodeChoices(values)
+    local lines = {}
     for entry, itemID in pairs(values) do lines[#lines + 1] = entry .. "=" .. itemID end
+    if #lines > 400 then return end
     table.sort(lines)
     local text = table.concat(lines, "\n")
-    if #lines <= 400 and #text <= 12000 then S.Set(M.id, "choices", text) end
+    if #text <= 12000 then return text end
+end
+
+local function SaveChoice(key, id)
+    local values = Choices(M.config.choices)
+    values[key] = id
+    local text = EncodeChoices(values)
+    if not text and Prune(values, true) and values[key] then text = EncodeChoices(values) end
+    if text then S.Set(M.id, "choices", text) else S.Print(S.Text("This list is full.")) end
 end
 
 local function ReadSlot(slot)
@@ -156,7 +187,10 @@ function M:Open()
                     S.InventoryToolsUI.Number(self, "Craft quantity", row.quantity, function(_, quantity)
                         local values = Lists.Quantities(M.config.quantities) or {}
                         values[row.key] = quantity
-                        return S.Set(M.id, "quantities", Lists.EncodeQuantities(values))
+                        local text = Lists.EncodeQuantities(values)
+                        if not text and Prune(values, false) and values[row.key] then text = Lists.EncodeQuantities(values) end
+                        if not text then return false, S.Text("This list is full.") end
+                        return S.Set(M.id, "quantities", text)
                     end)
                 end },
             { label = "Choose material", enabled = function(self, row)
