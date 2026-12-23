@@ -248,6 +248,9 @@ collectgarbage("stop")
 local instructions = 0
 -- The hook is made before the memory is read: it is the test's, not navigation's.
 local function CountInside() if clock.inside then instructions = instructions + 1 end end
+-- Warm Lua's hook registry outside the measured interval (32 and 64 bit).
+debug.sethook(CountInside, "", 1)
+debug.sethook()
 local memory = collectgarbage("count")
 debug.sethook(CountInside, "", 1)
 for _ = 1, 1000 do Advance(1) end
@@ -260,7 +263,7 @@ assert(counters.writes == before, "unchanged navigation repaints native/widget s
 -- every instruction that counts while the ticker's callback runs), frame script 400000 -> ticker 385000,
 -- and 0.0625 KiB in the first 1000 samples.
 -- Keep the normal two-percent regression limit, including native distance reads.
-assert(allocated <= .0625 * 1.02, "unchanged navigation allocates: " .. allocated .. " KiB")
+assert(allocated == 0, "unchanged navigation allocates: " .. allocated .. " KiB")
 assert(instructions <= 385000 * 1.02, "unchanged navigation exceeds the instruction budget: " .. instructions)
 assert(counters.distance - nativeDistanceReads == 1000, "navigation reread native distance within one sample")
 print(("navigation warm budget: %.3f KiB, %d instructions / 1000 samples"):format(allocated, instructions))
