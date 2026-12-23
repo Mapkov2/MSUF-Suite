@@ -21,7 +21,7 @@ local function Restricted(event)
 end
 
 local function ClearCountdown(self)
-    self.endsAt, self.lastSecond, self.elapsed = nil, nil, nil
+    self.endsAt, self.lastSecond, self.elapsed, self.awaitingStart = nil, nil, nil, nil
     if self.panel then self.panel:SetScript("OnUpdate", nil) end
 end
 
@@ -93,7 +93,9 @@ local function PullClick(_, button)
         local seconds = button == "RightButton" and M.config.shortCountdownSeconds or M.config.countdownSeconds
         local now = GetTime()
         if not S.Finite(seconds) or seconds < 1 or seconds > 60 or not S.Finite(now) then return end
+        M.awaitingStart = true
         if not NativeCountdown(seconds) then
+            M.awaitingStart = nil
             S.Print(S.Text("Countdown could not be started"))
             return
         end
@@ -149,13 +151,19 @@ local function Close(self)
     for _, event in ipairs(EVENTS) do self.context:RemoveEvent(event) end
 end
 
-Refresh = function(self, event)
+Refresh = function(self, event, initiatedBy)
     if event == "READY_CHECK" then self.readyRunning = true end
     if event == "READY_CHECK_FINISHED" then self.readyRunning = nil end
-    -- WorldStateInfo's events are synchronous: our own start fires before
-    -- endsAt is set. A later start or cancellation supersedes our countdown.
-    -- Payloads may be secret; only the event itself is needed here.
-    if event == "START_PLAYER_COUNTDOWN" or event == "CANCEL_PLAYER_COUNTDOWN" then ClearCountdown(self) end
+    -- Acknowledge one start per click, whether it arrives inside DoCountdown
+    -- or after it returns. A later /countdown by the same player supersedes it.
+    if event == "START_PLAYER_COUNTDOWN" then
+        local pending = self.awaitingStart
+        self.awaitingStart = nil
+        local guid = pending and S.Public(initiatedBy) and initiatedBy and UnitGUID("player")
+        if not pending or S.Public(initiatedBy) and S.Public(guid) and initiatedBy ~= guid then ClearCountdown(self) end
+    elseif event == "CANCEL_PLAYER_COUNTDOWN" then
+        ClearCountdown(self)
+    end
     if event == "CHALLENGE_MODE_START" then
         Close(self)
         return
