@@ -183,9 +183,15 @@ local function CheckEventList()
         Check(not next(box.callbacks.scroll) and writes == 0, "map event-list release touched native state or kept its observer")
     end
     NS.Client.isForever = false
-    Check(Motion.Track(bar, "retail-event") and bar.canInterpolateScroll and box.canInterpolateScroll,
-        "Retail map event list lost native interpolation")
+    Check(Motion.Track(bar, "retail-event") and Motion.Track(box, "retail-event"),
+        "Retail map events lost their render-only observer")
+    Check(not bar.canInterpolateScroll and not box.canInterpolateScroll and writes == 0,
+        "Retail map events wrote native scroll state")
+    box:Trigger("scroll", 0.1, 0.5)
+    box:Trigger("scroll", 0.2, 0.5)
+    Check(content.group and content.group:IsPlaying(), "Retail event list lost render-only easing")
     Motion.ReleaseOwner("retail-event")
+    Check(not next(box.callbacks.scroll) and writes == 0, "Retail events release touched native scroll state")
     NS.Client.isForever = true
 end
 CheckEventList()

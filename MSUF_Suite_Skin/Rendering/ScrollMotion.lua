@@ -48,9 +48,13 @@ function NativeList.IsTarget(target)
     if target == Safety.Field(settings, "ScrollBox") or target == Safety.Field(categories, "ScrollBox") then
         return true
     end
-    local questPane = ForeverQuestPane()
+    -- The map's Events list reads its scroll position before the row Init stores
+    -- the event, and a click on that row opens the map; under the skin's taint its
+    -- pins are then blocked in combat. Retail's other pages of this pane are plain
+    -- scroll frames, and their bars keep the native easing.
+    local list, questPane = target, QuestMapFrame
     for _ = 1, 16 do
-        if questPane and target == questPane then return true end
+        if target == questPane then return NS.Client.isForever or Safety.HasMethod(list, "GetScrollTarget") end
         local name = Safety.Read(target, "GetName")
         if type(name) == "string" and nativeRoots[name] then return true end
         target = Safety.Read(target, "GetParent")
