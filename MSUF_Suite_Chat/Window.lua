@@ -512,45 +512,6 @@ function C.InputGeometryChanged(frame)
         or edge ~= record.relativePoint or math.abs(x - record.x) >= .01 or math.abs(y - record.y) >= .01
 end
 
--- Blizzard's tab menu stores a window's text size per character
--- (FCF_SetChatWindowFontSize writes SetChatWindowSize, live and forever) and
--- sends no event. A Suite size is kept in that store too, so Blizzard shows
--- it after a reload. A stored size that leaves it outside
--- UPDATE_CHAT_WINDOWS (Blizzard loading or resetting its windows: adopt is
--- false) is the player's choice in that menu and becomes the Suite size.
--- Only the store's own C write runs here, never an FCF_ function.
-local heldSizes = {}
-
--- Size 0 or a stopping module: each window's size goes back as the context
--- restores it (its saved original), the store with it.
-function C.ReleaseStoredFontSizes(self)
-    for id in pairs(heldSizes) do
-        local frame = _G["ChatFrame" .. id]
-        local _, size = frame:GetFont()
-        local owned, _, original = self.context:UpdateTupleBefore(frame, "SetFont", 2, size)
-        if owned and Finite(original) then SetChatWindowSize(id, original) end
-        heldSizes[id] = nil
-    end
-end
-
-function C.SyncStoredFontSizes(self, adopt)
-    local size = self.config.fontSize
-    if NS.InCombat() then return false end
-    if size <= 0 then
-        C.ReleaseStoredFontSizes(self)
-        return false
-    end
-    for id = 1, Constants.ChatFrameConstants.MaxChatWindows do
-        local _, stored = GetChatWindowInfo(id)
-        if Finite(stored) and stored ~= size then
-            if adopt and heldSizes[id] == size then return S.Set("chat", "fontSize", stored) end
-            SetChatWindowSize(id, size)
-        end
-        heldSizes[id] = size
-    end
-    return false
-end
-
 -- An empty Suite choice follows MSUF; Blizzard's chat font remains an
 -- explicit option and keeps its native ownership and size controls.
 local function ApplyFont(self, frame, chosenFont)

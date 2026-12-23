@@ -412,12 +412,13 @@ end
 -- (for example Blizzard's chat menu resizing a font we set), `current`
 -- replaces the saved original. Returns true and the saved original values,
 -- or false while this context does not own the tuple.
-function Context:UpdateTupleBefore(frame, setter, index, current)
+function Context:UpdateTupleBefore(frame, setter, index, current, explicit)
     local values = self.tuples and self.tuples[frame]
     local record = values and values[setter]
     if not record then return false end
     local before, applied = record.before, record.applied
-    if applied and Public(current) and Public(applied[index]) and current ~= applied[index] then
+    -- A saved pre-reload baseline can equal the current override.
+    if applied and Public(current) and Public(applied[index]) and (explicit or current ~= applied[index]) then
         before[index] = current
     end
     return true, unpack(before, 1, before.n)

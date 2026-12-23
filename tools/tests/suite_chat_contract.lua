@@ -573,10 +573,10 @@ function ctx:RestoreTuple(frame, setter)
 end
 -- The runtime's contract (MSUF_Suite_Modules/Runtime.lua): the module never
 -- reaches into the context's private tuple records.
-function ctx:UpdateTupleBefore(frame, setter, index, current)
+function ctx:UpdateTupleBefore(frame, setter, index, current, explicit)
     local record = self.original[frame] and self.original[frame][setter]
     if not record then return false end
-    if record.applied and current ~= record.applied[index] then record.before[index] = current end
+    if record.applied and (explicit or current ~= record.applied[index]) then record.before[index] = current end
     return true, unpack(record.before)
 end
 -- The shipped context timers (MSUF_Suite_Modules/Timers.lua) on the stub.
@@ -1306,6 +1306,11 @@ storedSizes[1] = 18
 Report("windows")
 assert(module.config.fontSize == 18 and ChatFrame1.font[2] == 18 and storedSizes[1] == 18,
     "a size picked in Blizzard's chat tab menu was not kept")
+module.config.fontSize = 0
+module:Refresh()
+assert(ChatFrame1.font[2] == 18 and storedSizes[1] == 18, "release undid a Blizzard tab menu choice")
+module.config.fontSize = 18
+module:Refresh()
 storedSizes[1] = 12
 ChatFrame1:SetFont(ChatFrame1.font[1], 12, ChatFrame1.font[3])
 ctx.callbacks.UPDATE_CHAT_WINDOWS(module, "UPDATE_CHAT_WINDOWS")
@@ -1317,6 +1322,27 @@ module:Refresh()
 assert(ChatFrame1.font[2] == 12 and storedSizes[1] == 12,
     "releasing the Suite size left Blizzard's store apart from the restored size")
 S.Set = setSize
+-- A reload recreates the history module and its context. Both the native
+-- store and the label initially hold the Suite size from the last session.
+for _, changed in ipairs({ 20, 22, 12 }) do
+    module.config.fontSize = 20
+    module:Refresh()
+    assert(MSUFSuiteChatHistory.fontSizes[1] == 12 and storedSizes[1] == 20)
+    local after = { NS = NS, Suite = S, Chat = { M = module, ChatWindow = private.Chat.ChatWindow } }
+    assert(loadfile(root .. "/MSUF_Suite_Chat/History.lua"))("MSUF_Suite_Chat", after)
+    after.Chat.SyncStoredFontSizes(module, false)
+    local record = ctx.original[ChatFrame1].SetFont
+    record.before[2] = 20
+    module.config.fontSize = changed
+    after.Chat.SyncStoredFontSizes(module, true)
+    ctx:Tuple(ChatFrame1, "GetFont", "SetFont", ChatFrame1.font[1], changed, ChatFrame1.font[3])
+    module.config.fontSize = 0
+    after.Chat.SyncStoredFontSizes(module, false)
+    assert(record.before[2] == 12 and storedSizes[1] == 12 and not MSUFSuiteChatHistory.fontSizes[1],
+        "reload lost the original chat size or retained its override")
+    module:Refresh()
+    assert(ChatFrame1.font[2] == 12)
+end
 ChatFrame1:SetFont(ChatFrame1.font[1], 16, ChatFrame1.font[3])
 module:Refresh()
 module.config.fontRendering = 3
@@ -1839,8 +1865,8 @@ GetTime = function() return 10 end
 for _, callback in ipairs(fadeTimers) do callback() end
 assert(math.abs(ChatFrame4Tab:GetAlpha() - 0.2) < 0.001 and math.abs(ChatFrame4:GetAlpha() - 0.2) < 0.001,
     "the idle fade did not fade the window and its tab")
--- The input line is a child of the window and fades with it, never twice.
-assert(ChatFrame4.editBox:GetAlpha() == 1, "the idle fade faded the input line on its own")
+-- Temporary whisper inputs are outside the Suite fade.
+assert(ChatFrame4.editBox:GetAlpha() == 1, "the idle fade touched a temporary input")
 -- A temporary whisper box holds a secret tell target: its focus is never
 -- followed, only the permanent windows' boxes are (ChatState box reports).
 Report("box", "focus", ChatFrame4.editBox)

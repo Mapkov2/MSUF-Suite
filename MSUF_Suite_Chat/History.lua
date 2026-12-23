@@ -51,6 +51,77 @@ local function Store()
     return saved
 end
 
+-- Native chat sizes are per character, independent of the current
+-- profile. Preserve their original values across a UI reload.
+local function ChatFontSizes()
+    local saved = Store()
+    if type(saved.fontSizes) ~= "table" then saved.fontSizes = {} end
+    return saved.fontSizes
+end
+
+-- Blizzard's tab menu stores a window's text size per character
+-- (FCF_SetChatWindowFontSize writes SetChatWindowSize, live and forever) and
+-- sends no event. A Suite size is kept in that store too, so Blizzard shows
+-- it after a reload. A stored size that leaves it outside
+-- UPDATE_CHAT_WINDOWS (Blizzard loading or resetting its windows: adopt is
+-- false) is the player's choice in that menu and becomes the Suite size.
+-- Only the store's own C write runs here, never an FCF_ function.
+-- A fresh context can have captured the previous session's Suite override.
+-- Its initial size stays distinct from later Suite edits and native menu choices.
+local heldSizes, reloadedSizes = {}, {}
+
+-- Size 0 or a stopping module: each window's size goes back as the context
+-- restores it (its saved original), the store with it.
+function C.ReleaseStoredFontSizes(self)
+    if NS.InCombat() then return end
+    local saved = store or MSUFSuiteChatHistory
+    saved = type(saved) == "table" and saved.fontSizes
+    if type(saved) ~= "table" then return end
+    for id = 1, Constants.ChatFrameConstants.MaxChatWindows do
+        if heldSizes[id] or Finite(saved[id]) then
+            local frame = C.ChatWindow(id)
+            local _, size = frame:GetFont()
+            local owned, _, original = self.context:UpdateTupleBefore(frame, "SetFont", 2, size)
+            if Finite(saved[id]) and (not owned or original == reloadedSizes[id]) then
+                original = saved[id]
+                if owned then
+                    self.context:UpdateTupleBefore(frame, "SetFont", 2, original, true)
+                else
+                    local path, _, flags = frame:GetFont()
+                    frame:SetFont(path, original, flags)
+                end
+            end
+            if Finite(original) then SetChatWindowSize(id, original) end
+            heldSizes[id], saved[id], reloadedSizes[id] = nil, nil, nil
+        end
+    end
+end
+
+function C.SyncStoredFontSizes(self, adopt)
+    local size = self.config.fontSize
+    if NS.InCombat() then return false end
+    if size <= 0 then
+        C.ReleaseStoredFontSizes(self)
+        return false
+    end
+    local saved = ChatFontSizes()
+    for id = 1, Constants.ChatFrameConstants.MaxChatWindows do
+        local _, stored = GetChatWindowInfo(id)
+        if not heldSizes[id] and Finite(saved[id]) and Finite(stored) then reloadedSizes[id] = stored end
+        if Finite(stored) and stored ~= size then
+            if heldSizes[id] and stored ~= heldSizes[id] then
+                saved[id], reloadedSizes[id] = stored, nil
+                if adopt and heldSizes[id] == size then return S.Set("chat", "fontSize", stored) end
+            elseif not Finite(saved[id]) then
+                saved[id] = stored
+            end
+            SetChatWindowSize(id, size)
+        end
+        heldSizes[id] = size
+    end
+    return false
+end
+
 local function LineLimit()
     local config = M.config or S.Config("chat")
     local value = config.historyLines
