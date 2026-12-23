@@ -280,26 +280,41 @@ local function ApplyTabWidth(self, visual, tab)
     end
 end
 
--- ChatTabTemplate centers ordinary text at -5. Temporary tabs hang their
--- title and conversation icon off the fixed-height left art instead.
+-- Blizzard anchors a whisper title at -6 on the bottom-aligned left art,
+-- and its icon to the title. Give the hidden art a center 1px higher than
+-- the tab's so the title lands at -5 even when its anchor is secret.
 local function ApplyWhisperBaseline(self, visual, tab)
-    local label = visual.tabLabel
-    if not (self.config.tabPanel and visual.frame.isDocked and tab.conversationIcon) then
-        if visual.whisperBaseline then self.context:RestorePoints(label) end
+    local joined = tab and tab.conversationIcon and self.config.tabPanel and visual.frame.isDocked
+    local art = joined and C.HasTabStyle(self.config) and tab.Left
+    local context, label = self.context, visual.tabLabel
+    if visual.whisperArt and visual.whisperArt ~= art then
+        context:RestoreProperty(visual.whisperArt, "SetHeight")
+        visual.whisperArt = nil
+    end
+    if visual.whisperBaseline and (not joined or art) then
+        context:RestorePoints(label)
         visual.whisperBaseline = nil
+    end
+    if not joined then return end
+    local tabHeight = tab:GetHeight()
+    if not Finite(tabHeight) then return end
+    if art then
+        context:Property(art, "GetHeight", "SetHeight", tabHeight + 2)
+        visual.whisperArt = art
         return
     end
+    -- With native artwork visible, leave its three slices intact.
     if not NS.Safety.CanAnchor(label) then return end
     local points = label:GetNumPoints()
     if not Finite(points) or points ~= 1 then return end
     local point, relative, edge, x, y = label:GetPoint(1)
     if not (S.Public(point) and S.Public(relative) and S.Public(edge) and Finite(x) and Finite(y)
         and point == "LEFT" and relative and relative == tab.Left and edge == "RIGHT") then return end
-    local artHeight, tabHeight = relative:GetHeight(), tab:GetHeight()
-    if not (Finite(artHeight) and Finite(tabHeight)) then return end
+    local artHeight = relative:GetHeight()
+    if not Finite(artHeight) then return end
     local baseline = (tabHeight - artHeight) * .5 - 5
     if y ~= baseline then
-        self.context:Anchor(label, point, relative, edge, x, baseline)
+        context:Anchor(label, point, relative, edge, x, baseline)
         visual.whisperBaseline = true
     end
 end
@@ -647,8 +662,7 @@ function C.ReleaseWindow(self, visual)
     local tab = ChatTab(frame)
     ReleaseNativeChrome(self, frame, tab)
     if visual.tabLabel then
-        if visual.whisperBaseline then self.context:RestorePoints(visual.tabLabel) end
-        visual.whisperBaseline = nil
+        ApplyWhisperBaseline(self, visual, nil)
         self.context:RestoreTuple(visual.tabLabel, "SetTextColor")
         self.context:RestoreTuple(visual.tabLabel, "SetFont")
     end

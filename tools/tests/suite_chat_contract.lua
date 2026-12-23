@@ -1739,12 +1739,31 @@ assert(#reports == 1 and module.visuals[ChatFrame4] and module.visuals[ChatFrame
 do
     local tab, label = ChatFrame4Tab, ChatFrame4Tab.Text
     local restoreHeight = module.config.tabHeight
+    -- One whisper exposes no usable title anchor. Its neighbour still does.
+    CHAT_FRAMES[11] = "ChatFrame11"
+    local other = ChatFrame11Tab
+    local getPoint = label.GetPoint
+    label.GetPoint = function() return "LEFT", tab.Left, "RIGHT", "secret", "secret" end
     module.config.tabHeight = 18
     temporaryHook()
+    label.GetPoint = getPoint
+    local function TitleY(button)
+        return button.Left:GetHeight() * .5 + select(5, button.Text:GetPoint(1))
+    end
+    assert(TitleY(other) == ChatFrame1Tab:GetHeight() * .5 - 5, "the readable whisper moved off the General row")
+    assert(TitleY(tab) == TitleY(other), "restricted whisper is above its neighbour by " .. (TitleY(tab) - TitleY(other)))
+    CHAT_FRAMES[11] = nil
     local point, relative, edge, x, y = label:GetPoint(1)
     assert(point == "LEFT" and relative == tab.Left and edge == "RIGHT" and x == 10
         and relative:GetHeight() * .5 + y == tab:GetHeight() * .5 - 5,
         "the new whisper title ignored the shared baseline or lost its icon spacing")
+    local alpha, minimal, hideArt = module.config.panelAlpha, module.config.minimalChrome, module.config.hideTabArt
+    module.config.panelAlpha, module.config.minimalChrome, module.config.hideTabArt = 0, false, false
+    module:Refresh()
+    assert(tab.Left:GetHeight() == 32 and TitleY(tab) == 4, "visible native art or its title shifted")
+    module.config.panelAlpha, module.config.minimalChrome, module.config.hideTabArt = alpha, minimal, hideArt
+    module:Refresh()
+    assert(TitleY(tab) == 4 and select(5, label:GetPoint(1)) == -6, "switching back applied the offset twice")
     local dock = GENERAL_CHAT_DOCK
     local oldScrollFrame, oldDocked = dock.scrollFrame, dock.DOCKED_CHAT_FRAMES
     local child, scrollFrame = Frame(), Frame()
@@ -1756,7 +1775,7 @@ do
     assert(tab:GetPoint(1) == "BOTTOMLEFT", "a whisper opening as the first dynamic tab stayed above the row")
     module.config.tabPanel = false
     module:Refresh()
-    assert(select(5, label:GetPoint(1)) == -6 and tab:GetPoint(1) == "LEFT",
+    assert(select(5, label:GetPoint(1)) == -6 and tab.Left:GetHeight() == 32 and tab:GetPoint(1) == "LEFT",
         "turning off the joined header did not restore the native whisper anchors")
     tab:ClearAllPoints()
     dock.scrollFrame, dock.DOCKED_CHAT_FRAMES = oldScrollFrame, oldDocked
@@ -1996,6 +2015,8 @@ end
 -- The controller (Suite.lua Stop) clears active before Disable.
 module.active = false
 module:Disable()
+assert(ChatFrame4Tab.Left:GetHeight() == 32 and ChatFrame11Tab.Left:GetHeight() == 32,
+    "disabling Chat left a whisper background resized")
 assert(#closedTools == 1 and type(closedTools[1]) == "table", "disabling Chat left the saved chat search open")
 assert(not module.panelDelegate.shown and not module.panelDelegate.owner and not ctx.callbacks.PLAYER_REGEN_DISABLED,
     "disabling Chat left the secure delegate on the sidebar")
