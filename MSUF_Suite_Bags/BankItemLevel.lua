@@ -132,7 +132,7 @@ local function HookBankButton(self, button)
     record.refreshHooked = true
 end
 
-function M:UpdateBank(searchChanged)
+function M:UpdateBank()
     if not self.active or self.organizedBankActive or not self.config.showBankItemLevel then
         self:HideBankLevels()
         return
@@ -141,12 +141,8 @@ function M:UpdateBank(searchChanged)
     if not panel:IsVisible() then return end
     for button in panel:EnumerateValidItems() do
         HookBankButton(self, button)
-        -- Native Refresh has already fetched itemInfo. A search change only
-        -- updates MatchesSearch, so ask for current filter state in that case.
-        local info = button.itemInfo
-        if searchChanged then
-            info = C_Container.GetContainerItemInfo(button:GetBankTabID(), button:GetContainerSlotID())
-        end
+        -- Blizzard updates MatchesSearch without replacing itemInfo.
+        local info = C_Container.GetContainerItemInfo(button:GetBankTabID(), button:GetContainerSlotID())
         PaintBankButton(self, button, info)
     end
     if next(self.bankPending) then self:ResumeItemInfo() end
@@ -160,7 +156,7 @@ end
 
 local function BankSearchUpdated(panel)
     if M.active and M.config.showBankItemLevel and panel == BankFrame.BankPanel then
-        M:UpdateBank(true)
+        M:UpdateBank()
     end
 end
 
