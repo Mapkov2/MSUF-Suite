@@ -99,6 +99,15 @@ local function SuspendPaint()
     ClearPendingPaint()
 end
 
+-- Mounts, sprints and forms are auras, but most auras leave the speed as it is.
+-- Hidden stats and combat end the subscription before a waiting check runs.
+local function FollowSpeed()
+    if not Module.subscriptions.UNIT_AURA or not NS.Stats.SpeedChanged() then return end
+    NS.Pages.InvalidateCustom(Module.custom, "UNIT_AURA")
+    Module.dirtyPage = true
+    Module.paintJob:Request()
+end
+
 local function StopRecovery()
     if not Module.recoverIdentity then return end
     Module.recoverIdentity = nil
@@ -345,7 +354,7 @@ function NS.BindPanelLifecycle(valueModule, valuePlayer, valueInspect)
         self.dirtyPage = true
         self.paintJob:Request()
     end
-    return Inspect.Cancel, ClearPendingPaint, Close, HideTooltip,
+    return Inspect.Cancel, ClearPendingPaint, Close, FollowSpeed, HideTooltip,
         Identity, OnClose, OnEnter, OnLeave,
         SuspendPaint, Unsubscribe
 end

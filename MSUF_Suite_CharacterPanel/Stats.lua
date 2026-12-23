@@ -293,18 +293,26 @@ local function ManaRegenTooltip(tip)
     if base then AddFormat(tip, MANA_REGEN_TOOLTIP, tostring(math.floor(base * 5))) end
 end
 
+-- The texts cut the fraction off, and a speed of 160% can arrive as 159.99999%.
 local function MovementTooltip(tip)
     local _, ground, flight, swim = GetUnitSpeed(PLAYER)
     ground, flight, swim = Number(ground), Number(flight), Number(swim)
-    if ground then AddFormat(tip, STAT_MOVEMENT_GROUND_TOOLTIP, ground / BASE_MOVEMENT_SPEED * 100) end
-    if flight and flight > 0 then AddFormat(tip, STAT_MOVEMENT_FLIGHT_TOOLTIP, flight / BASE_MOVEMENT_SPEED * 100) end
-    if swim then AddFormat(tip, STAT_MOVEMENT_SWIM_TOOLTIP, swim / BASE_MOVEMENT_SPEED * 100) end
+    if ground then AddFormat(tip, STAT_MOVEMENT_GROUND_TOOLTIP, ground / BASE_MOVEMENT_SPEED * 100 + .5) end
+    if flight and flight > 0 then AddFormat(tip, STAT_MOVEMENT_FLIGHT_TOOLTIP, flight / BASE_MOVEMENT_SPEED * 100 + .5) end
+    if swim then AddFormat(tip, STAT_MOVEMENT_SWIM_TOOLTIP, swim / BASE_MOVEMENT_SPEED * 100 + .5) end
+end
+
+local shownSpeed
+function Stats.SpeedChanged()
+    local _, run = GetUnitSpeed(PLAYER)
+    return Number(run) ~= shownSpeed
 end
 
 function Stats.General(group, row)
     if Forever then
         local _, run = GetUnitSpeed(PLAYER)
         run = Number(run)
+        shownSpeed = run
         if run then
             PercentRow(group, row, STAT_MOVEMENT_SPEED, run / BASE_MOVEMENT_SPEED * 100, MovementTooltip)
         end

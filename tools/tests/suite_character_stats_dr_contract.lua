@@ -49,9 +49,12 @@ local function RatingCore(forever)
         end,
         InCombat = function() return combatStarting or combatLocked end,
         Dispatch = securecallfunction,
-        Skin = {},
+        Skin = {}, Suite = {}, CharacterHeader = {},
+        Text = function(text) return text end,
+        PublicText = function(value) return not secretValue(value) and type(value) == "string" and value ~= "" and value or nil end,
     }
     assert(loadfile(ratingPath))("MSUF_Suite", core)
+    assert(loadfile(root .. "/MSUF_Suite/Core/CharacterHeader.lua"))("MSUF_Suite", core)
     return core
 end
 local suiteCore = RatingCore(false)

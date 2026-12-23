@@ -31,6 +31,16 @@ function Header.PickerColor(token)
     return Header.ThemeColor(token, Skin())
 end
 
+-- A unit's shown name from UnitName's results. WoW Forever's second one is the
+-- surname, which the first can already contain. Retail's is the realm.
+local function WithSurname(name, surname)
+    name, surname = NS.PublicText(name), NS.PublicText(surname)
+    if not name or not surname then return name end
+    local suffix = Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR .. surname
+    return name:sub(-#suffix) == suffix and name or name .. suffix
+end
+Header.Name = NS.Client.isForever and WithSurname or NS.PublicText
+
 local function Place(region, x, y, width, height)
     if region.x ~= x or region.y ~= y then
         region.x, region.y = x, y

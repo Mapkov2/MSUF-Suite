@@ -7,7 +7,7 @@ end
 local secret = newproxy()
 local hooks, units = {}, { player = "P", target = "A" }
 local locked, pad, disabled = false, false, false
-local context = { targetCombat = false, inspectEvents = {}, nativeHides = 0 }
+local context = { targetCombat = false, inspectEvents = {}, nativeHides = 0, names = {} }
 function UnitAffectingCombat(unit)
     if unit == "target" then return context.targetCombat end
     return locked
@@ -131,8 +131,10 @@ function UnitLevel() return 22 end
 function UnitSex() return 2 end
 function UnitName(unit)
     if unit == "target" and rawequal(units.target, secret) then return secret end
+    if context.names[unit] then return unpack(context.names[unit], 1, 2) end
     return unit
 end
+Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
 C_KeyBindings = { GetBindingContextForAction = function(command)
     assert(externalKeys[command], "Suite read an unrelated binding: " .. command)
     return 1
@@ -296,8 +298,10 @@ context.timers = timers
 local skinAcquires = 0
 function context:Skin() skinAcquires = skinAcquires + 1 end
 function context:Event(event, fn, _, unit)
-    if event == "UNIT_AURA" then assert(unit == "target", "mount aura subscription was not unit-filtered") end
-    callbacks[event] = fn
+    if event == "UNIT_AURA" then
+        assert(unit == "target" or unit == "player" and context.ownSpeed, "mount aura subscription was not unit-filtered")
+    end
+    callbacks[event] = type(fn) == "table" and function() fn:Request() end or fn
 end
 function context:RemoveEvent(event) callbacks[event] = nil end
 function context:After(delay, fn) timers[fn] = delay end
@@ -576,7 +580,8 @@ local function Run(forever)
     }
     function UnitHealthMax() return 595 end
     function UnitPowerType() return 0, "MANA" end
-    BASE_MOVEMENT_SPEED = 7
+    BASE_MOVEMENT_SPEED, STAT_MOVEMENT_SPEED = 7, "Movement Speed"
+    context.ownSpeed, context.ownSpeedReads = forever and 7 or nil, 0
     function GetManaRegen() return 0, secretStats and secret or 0 end
     function UnitPowerMax() return 1264 end
     function UnitStat(_, id) statReads = statReads + 1 return id, secretStats and secret or id * 10 end
@@ -600,7 +605,8 @@ local function Run(forever)
     function GetUnitSpeed(unit)
         if unit == "player" then
             assert(forever and not locked, "unexpected player speed read")
-            return 0, 7, 7, 7
+            context.ownSpeedReads = context.ownSpeedReads + 1
+            return 0, context.ownSpeed, context.ownSpeed, context.ownSpeed
         end
         TargetOnly(unit)
         speedReads = speedReads + 1
@@ -694,7 +700,7 @@ local function Run(forever)
             return MSUFSuite.Public(value) and type(value) == "number" and value == value
                 and value ~= math.huge and value ~= -math.huge
         end,
-        PublicText = function(value) return type(value) == "string" and value or nil end,
+        PublicText = function(value) return type(value) == "string" and value ~= "" and value or nil end,
         Skin = {
             GetCharacterView = function() return characterView end,
             Acquire = function(id) assert(id == "characterPanelInspect" or id == "characterPanelDock") end,
@@ -740,7 +746,7 @@ local function Run(forever)
     assert(loadfile(root .. "/MSUF_Suite/Core/CharacterTabs.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(root .. "/MSUF_Suite/Core/CharacterBindings.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/CharacterPanel.lua"))("MSUF_Suite", MSUFSuite)
-    controller.CharacterHeader = MSUFSuite.CharacterHeader
+    assert(loadfile(root .. "/MSUF_Suite/Core/CharacterHeader.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(root .. "/MSUF_Suite/Core/UnitMount.lua"))("MSUF_Suite", MSUFSuite)
     gearProxy = nil
     CharacterMicroButton = {
@@ -1043,6 +1049,42 @@ local function Run(forever)
     Event(runtime, statEvent)
     Flush()
     assert(FindRow("Armor") == 55 and armorReads == 2, "full-stat events did not coalesce and refresh the rail")
+    -- Mounts, sprints and forms are auras. Only one that changes the speed reads the stats again.
+    function context.CheckSpeed(groups)
+        local function Aura(speed)
+            context.ownSpeed = speed
+            for _ = 1, 20 do Event(runtime, "UNIT_AURA", "player", { isFullUpdate = false }) end
+            Flush()
+            Flush()
+            return FindRow("Movement Speed", groups and groups() or nil)
+        end
+        assert(Aura(7) == "100.00%")
+        local paints = armorReads
+        assert(Aura(11.2) == "160.00%" and armorReads == paints + 1, "mounting kept the old speed or painted it more than once")
+        assert(Aura(7) == "100.00%" and armorReads == paints + 2, "dismounting kept the mounted speed")
+        local reads = context.ownSpeedReads
+        assert(Aura(7) == "100.00%" and armorReads == paints + 2 and context.ownSpeedReads == reads + 1,
+            "auras that leave the speed alone read the stats again")
+        assert(Aura(secret) == nil and Aura(7) == "100.00%", "a restricted speed kept a stale value or did not return")
+        return paints
+    end
+    if forever then
+        armorReads = context.CheckSpeed()
+        -- Combat starts between the aura and the frame that would answer it.
+        Event(runtime, "UNIT_AURA", "player")
+        Event(runtime, "PLAYER_REGEN_DISABLED")
+        assert(not callbacks.UNIT_AURA, "auras are still followed in combat")
+        locked = true
+        Flush()
+        Flush()
+        locked = false
+        Event(runtime, "PLAYER_REGEN_ENABLED")
+        Flush()
+        assert(callbacks.UNIT_AURA and FindRow("Movement Speed") == "100.00%", "the speed was not followed again after combat")
+        armorReads, gearReads = 2, gearReads - 1
+    else
+        assert(not callbacks.UNIT_AURA and not FindRow("Movement Speed"), "Retail follows the player's auras for a row it does not have")
+    end
     NativeSlot(13, "OnClick")
     assert(usedSlot == 13 and not runtime.slot, "original right-click did not reach equipped trinket")
     usedSlot = nil
@@ -1050,7 +1092,7 @@ local function Run(forever)
     assert(runtime.view.ownRail == true, "the own window lost its Attributes and Equipment switcher")
     actions.railMode("equipment")
     assert(runtime.setManager and lastWithModel, "Overview Equipment rail switcher lost the 3D model or set manager")
-    assert(not callbacks[statEvent] and not callbacks.UNIT_STATS, "hidden stats kept event subscriptions")
+    assert(not callbacks[statEvent] and not callbacks.UNIT_STATS and not callbacks.UNIT_AURA, "hidden stats kept event subscriptions")
     Event(runtime, statEvent)
     Flush()
     assert(armorReads == 2, "hidden Overview stats were read behind the Equipment rail")
@@ -1066,7 +1108,8 @@ local function Run(forever)
     runtime.config.showFullStats = false
     runtime:Refresh()
     Flush()
-    assert(not callbacks[statEvent] and lastRail[1].title == "At a glance" and not FindRow("Armor") and FindRow("Durability"),
+    assert(not callbacks[statEvent] and not callbacks.UNIT_AURA
+        and lastRail[1].title == "At a glance" and not FindRow("Armor") and FindRow("Durability"),
         "turning full stats off did not restore the compact rail")
     assert(armorReads == 3 and gearReads == beforeStatsToggle, "option toggle reread full stats or equipment")
     runtime.config.showFullStats = true
@@ -1261,6 +1304,14 @@ local function Run(forever)
         assert(not callbacks.QUEST_TURNED_IN)
         actions.tab("overview")
         assert(not callbacks.UPDATE_FACTION, "an inactive custom report retained faction events")
+        if forever then
+            InstallCustom({ id = "custom4", name = "My stats", cards = {
+                { title = "Stats", rows = { { source = "attributesReport", label = "" } } },
+            } })
+            actions.tab("custom4")
+            armorReads = context.CheckSpeed(function() return lastReport end)
+            actions.tab("overview")
+        end
         InstallCustom(audit)
     end
 
@@ -1911,8 +1962,11 @@ local function Run(forever)
         pad = false
 
         slot.protected = true
+        context.names.target = { "Mira", "Stone" }
         InspectTarget("A")
         context.CheckCustom(runtime)
+        assert(runtime.name == (forever and "Mira Stone" or "Mira"), "Inspect shows " .. runtime.name .. " for Mira Stone")
+        context.names.target = nil
         InspectFrame:Hide()
         context.CheckRestored()
         actions.close()
@@ -1948,6 +2002,18 @@ local function Run(forever)
     end
     Press("C")
     assert(openSounds == beforeSounds + 2, "reopening the player window did not replay its sound")
+    -- The second value of UnitName is the surname on Forever and the realm on Retail.
+    for _, case in ipairs({
+        { "Torven", "Steinweg", "Torven Steinweg" }, { "Torven Steinweg", "Steinweg", "Torven Steinweg" }, { "Stein", "Stein", "Stein Stein" },
+        { "Torven", "", "Torven" }, { "Torven", secret, "Torven" }, { "Torven", nil, "Torven" }, { secret, secret, "Character" },
+    }) do
+        context.names.player = case
+        Event(runtime, "PLAYER_AVG_ITEM_LEVEL_UPDATE")
+        Flush()
+        local expected = (forever or rawequal(case[1], secret)) and case[3] or case[1]
+        assert(runtime.name == expected, ("the own header shows %s instead of %s"):format(runtime.name, expected))
+    end
+    context.names.player = nil
     local beforeCancel = cancelledGestures
     local beforeCombatStats, beforeCombatCrit = statReads, critReads
     Event(runtime, "PLAYER_REGEN_DISABLED")

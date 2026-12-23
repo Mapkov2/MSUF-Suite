@@ -23,7 +23,7 @@ local extraStatEvents = {
 if Forever then
     for index = 1, #ratingEvents do extraStatEvents[#extraStatEvents + 1] = ratingEvents[index] end
     local weaponEvents = { "UNIT_DAMAGE", "UNIT_ATTACK_SPEED", "UNIT_RANGEDDAMAGE", "UNIT_ATTACK_POWER",
-        "UNIT_RANGED_ATTACK_POWER", "SKILL_LINES_CHANGED" }
+        "UNIT_RANGED_ATTACK_POWER", "SKILL_LINES_CHANGED", "UNIT_AURA" }
     for index = 1, #weaponEvents do extraStatEvents[#extraStatEvents + 1] = weaponEvents[index] end
 else
     extraStatEvents[#extraStatEvents + 1] = "AVOIDANCE_UPDATE"

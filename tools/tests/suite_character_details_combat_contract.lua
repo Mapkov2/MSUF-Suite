@@ -4,7 +4,7 @@ local file=assert(io.open(root .. "/tools/tests/suite_character_stats_dr_contrac
 local source=file:read("*a"); file:close()
 local stop=assert(source:find('details.Apply(characterFrame, "character", "details")',1,true))
 local H=assert(loadstring(source:sub(1,stop-1) .. [[
-return { NS=NS, Details=details, root=characterFrame, Object=Object, timers=timers,
+return { NS=NS, Details=details, Core=RatingCore, root=characterFrame, Object=Object, timers=timers,
     Reads=function() return reads end, SetCombat=function(value) combatLocked=value end,
     RunNext=function() assert(table.remove(timers, 1))() end }
 ]],"@character_details_combat_fixture"))()
@@ -201,6 +201,25 @@ Check(dossier.bySlot[18] and not dossier.averageLabel:IsShown() and dossier.side
     "Forever Inspect overlapped its tabs or painted a Retail header")
 H.Details.Disable(inspect, "details")
 Check(not dossier.host:IsShown() and not dossier.registered, "Forever Inspect retained hidden work")
+-- The second value of UnitName is the surname on Forever and the realm on Retail.
+do
+    local unitName, header = UnitName, H.NS.SuiteCore().CharacterHeader
+    local retail = header.Name
+    Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
+    local second
+    UnitName = function() return "Mira", second end
+    for _, case in ipairs({ { "Stone", "Mira Stone" }, { "", "Mira" }, { nil, "Mira" } }) do
+        second = case[1]
+        for _, forever in ipairs({ true, false }) do
+            header.Name = forever and H.Core(true).CharacterHeader.Name or retail
+            H.Details.Apply(inspect, "inspect", "details")
+            local shown = dossier.identity:GetText()
+            Check(shown == (forever and case[2] or "Mira"), (forever and "Forever" or "Retail") .. " dossier shows " .. tostring(shown) .. " for Mira Stone")
+            H.Details.Disable(inspect, "details")
+        end
+    end
+    UnitName, header.Name = unitName, retail
+end
 
 -- Item data that arrives after the window opened settles its row, also when
 -- another slot was read again while it was still on its way.

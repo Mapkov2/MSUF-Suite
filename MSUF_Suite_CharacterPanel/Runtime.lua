@@ -17,7 +17,7 @@ local MODEL_EVENTS = { "UNIT_MODEL_CHANGED" }
 local SET_EVENTS = { "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED" }
 local GUILD_EVENTS = { "PLAYER_GUILD_UPDATE" }
 local ZONE_EVENTS = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }
-local CancelInspect, ClearPendingPaint, Close, HideTooltip,
+local CancelInspect, ClearPendingPaint, Close, FollowSpeed, HideTooltip,
     Identity, OnClose, OnEnter, OnLeave,
     SuspendPaint, Unsubscribe = NS.BindPanelLifecycle(Module, PLAYER, INSPECT)
 local function PaintHeader(newPortrait)
@@ -45,7 +45,7 @@ local function Header(newPortrait)
     local unit, kind = Module.unit, Module.kind
     local level = NS.Number(UnitLevel(unit))
     local class = NS.String(UnitClass(unit))
-    local name = NS.String(UnitName(unit)) or Text(kind == INSPECT and "Inspect" or "Character")
+    local name = CharacterHeader.Name(UnitName(unit)) or Text(kind == INSPECT and "Inspect" or "Character")
     local reader = Module.reader
     if kind == PLAYER or InspectFrame:IsShown() and NS.String(InspectFrame.unit) == unit then
         local spec = reader and NS.String(reader.SpecializationName(kind, unit))
@@ -71,7 +71,7 @@ local function Subscribe(events, isPage)
         if isPage then Module.pageEvents[event] = true end
         if not Module.subscriptions[event] then
             local unit = event:sub(1, 5) == "UNIT_" and Module.unit or nil
-            Module.context:Event(event, Dirty, IN_COMBAT, unit)
+            Module.context:Event(event, event == "UNIT_AURA" and Module.speedJob or Dirty, IN_COMBAT, unit)
             Module.subscriptions[event] = true
         end
     end
@@ -769,7 +769,7 @@ function Module:Refresh()
         return
     end
     self.running = true
-    self.paintJob = self.context:Coalesce(0, Flush)
+    self.paintJob, self.speedJob = self.context:Coalesce(0, Flush), self.context:Coalesce(0, FollowSpeed)
     self.inspectJob = self.context:Coalesce(0, HandoffInspect)
     self.appearanceJob = self.context:Coalesce(0, RefreshVisibleAppearance)
     self.nativeJob = self.context:Coalesce(0, OpenNativeCharacter)

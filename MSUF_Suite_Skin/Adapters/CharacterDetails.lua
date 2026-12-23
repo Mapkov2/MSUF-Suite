@@ -3,14 +3,14 @@ local _, NS = ...
 -- Read-only equipment dossier for Blizzard's PaperDoll and Inspect pages.
 -- Source: wow-ui-source upstream/live 8ea15b61e45c0ed4eba01439c90757f86eb78d34,
 -- InspectPaperDollFrame.lua, CharacterFrame.lua and Item/PaperDollInfo API docs.
--- Native item actions and inspection requests stay Blizzard-owned. The optional
--- wide Character layout is reversible and never applies to Inspect.
+-- Blizzard handles actions and inspection. Only Character supports the reversible wide layout.
 local Details = { views = setmetatable({}, { __mode = "k" }) }
 NS.CharacterDetails = Details
 
 -- Blizzard getters called with valid arguments; secret results read as nil.
 local Read = NS.AdapterKit.ReadValues
 local Accessible = NS.AdapterKit.PublicValue
+local CharacterHeader = NS.SuiteCore().CharacterHeader
 local After = C_Timer.After
 
 local ROW_HEIGHT = 28
@@ -363,7 +363,7 @@ end
 
 -- The unit's name, then its level and class.
 local function PaintIdentity(v, unit)
-    local name = Text(Read(UnitName, unit)) or NS.L.DOSSIER_LOADING
+    local name = CharacterHeader.Name(Read(UnitName, unit)) or NS.L.DOSSIER_LOADING
     local class = Text(Read(UnitClass, unit)) or ""
     local level = Number(Read(UnitLevel, unit))
     v.level = level
