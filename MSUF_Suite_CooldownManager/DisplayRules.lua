@@ -16,6 +16,45 @@ function Rules.NoCharges(charges, maximum, primary)
     return primary == true
 end
 
+-- "Hide on cooldown" and "Hide when no charges are ready" hide the icon while its swipe runs. A hidden swipe
+-- never reports its end and the client sends no event for it, so a transparent one on the bar brings the icon back.
+local function Return(wake)
+    local icon = wake.icon
+    -- The choice may be off by now, and a sample owns its icon.
+    if not icon.waking or icon.sim or not (icon.hideCooling or icon.checkCharges) then return end
+    icon.cdReal = true -- The icon's own swipe may show the global cooldown, this one ran for the real cooldown.
+    C.Time.Done(icon, icon.cd)
+end
+local function NewWake(icon)
+    local bar = icon:GetParent()
+    local wake = S.CreateFrame("Cooldown", nil, bar)
+    wake:SetPoint("TOPLEFT", bar, "TOPLEFT")
+    wake:SetSize(1, 1)
+    wake:SetAlpha(0)
+    wake:SetDrawSwipe(false)
+    wake:SetDrawBling(false)
+    wake:SetHideCountdownNumbers(true)
+    wake:SetScript("OnCooldownDone", Return)
+    wake.icon, icon.wake = icon, wake
+    return wake
+end
+-- away: one of the two choices hides the icon for its running cooldown. icon.waking: its return is arranged.
+function Rules.Away(icon, away, reason)
+    if not away then
+        if icon.waking then
+            icon.waking = nil
+            icon.wake:Clear()
+        end
+    elseif icon.cdSet and icon.mainDuration then
+        -- A public recharge can move the deadline in either direction. A
+        -- restricted one may describe only the GCD or an expired duration.
+        if reason == "recharge" and icon.waking and icon.mainDuration:HasSecretValues() then return end
+        local wake = icon.wake or NewWake(icon)
+        icon.waking = true
+        wake:SetCooldownFromDurationObject(icon.mainDuration, true)
+    end
+end
+
 -- Forever: forms gain new rank spell IDs (Devotion Aura, Stealth) and Dire Bear Form
 -- replaces Bear Form. Compare saved form rules by canonical form identity on mismatch.
 function Rules.FormKey(spell)
@@ -234,6 +273,7 @@ function Rules.Item(icon, entry, view)
 end
 function Rules.Recycle(icon)
     Rules.Clear(icon)
+    Rules.Away(icon, false)
     Count(icon, false)
     Rules.Quality(icon, nil)
 end
