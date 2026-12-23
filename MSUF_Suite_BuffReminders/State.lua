@@ -10,7 +10,7 @@ R.STATE = {
     -- UNIT_AURA registration ("group", "player" or false); weapon: the weapon
     -- events are registered; owed: what the combat end owes ("compile",
     -- "bags", "roster" set to true), emptied by every compile.
-    listen = { "suspended", "dead", "aura", "weapon", "owed", "watchTaxi", "petHappiness", "petAlive" },
+    listen = { "suspended", "dead", "aura", "weapon", "owed", "watchTaxi", "landing", "petHappiness", "petAlive" },
     -- The reminder list and its evaluation (Controller, Entries). entries:
     -- the compiled list; poisonStates: one record per Rogue poison group;
     -- hasAura, hasFood and hasWeapon: the event groups the list needs;

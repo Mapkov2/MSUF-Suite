@@ -327,13 +327,28 @@ do
     eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_GAINED")
     assert(module.view.mask == 14 and not module.view.buttons[1].shown, "landing did not rescan active buffs")
     assert(not eventFrame.events.UNIT_FLAGS, "solo reminders kept a flag listener on the ground")
+    -- Both control events can arrive before their taxi flag. Only deliver
+    -- UNIT_FLAGS while registered, as the client would.
+    eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_LOST")
+    eventFrame.OnEvent(eventFrame, "UNIT_FLAGS", "player")
+    assert(eventFrame.events.UNIT_FLAGS, "a flag before takeoff ended the taxi watch")
+    taxi = true
+    eventFrame.OnEvent(eventFrame, "UNIT_FLAGS", "player")
+    eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_GAINED")
+    assert(module.view.mask == 0 and eventFrame.events.UNIT_FLAGS, "early control gain dropped the landing listener")
+    eventFrame.OnEvent(eventFrame, "UNIT_FLAGS", "player")
+    assert(eventFrame.events.UNIT_FLAGS, "unrelated flags dropped the landing listener")
+    taxi = false
+    eventFrame.OnEvent(eventFrame, "UNIT_FLAGS", "player")
+    assert(module.view.mask == 14 and not eventFrame.events.UNIT_FLAGS, "late landing did not restore buffs and release flags")
     taxi = Secrets.New("boolean")
     rawset(taxi, "secret", true)
     local stop = Secrets.Watch(root .. "/MSUF_Suite_BuffReminders/Preparation.lua", { strict = true })
     eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_LOST")
+    eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_GAINED")
     local violations = stop()
     assert(#violations == 0, table.concat(violations, "\n"))
-    assert(module.view.mask == 0, "unknown taxi state exposed clickable reminders")
+    assert(module.view.mask == 0 and eventFrame.events.UNIT_FLAGS, "unknown taxi state exposed reminders or lost the watch")
     UnitOnTaxi, auras[1459], module.config.hideMounted = oldTaxi, nil, true
     eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_GAINED")
     assert(module.view.mask == 15, "reminders stayed hidden after landing")
@@ -1701,6 +1716,18 @@ do
         "group options did not limit UNIT_AURA to the player and the roster units")
     for _, event in ipairs({ "UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_PHASE" }) do
         assert(eventFrame.events[event] == list, event .. " is not limited to the roster units")
+    end
+    do
+        local oldTaxi, flying = UnitOnTaxi, true
+        UnitOnTaxi = function() return flying end
+        eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_LOST")
+        eventFrame.OnEvent(eventFrame, "PLAYER_CONTROL_GAINED")
+        assert(not module.view.allowed and eventFrame.events.UNIT_FLAGS == list, "taxi watch replaced the roster listener")
+        flying = false
+        eventFrame.OnEvent(eventFrame, "UNIT_FLAGS", "player")
+        RunAfter()
+        assert(module.view.allowed and eventFrame.events.UNIT_FLAGS == list, "landing did not preserve the roster listener")
+        UnitOnTaxi = oldTaxi
     end
     local updates, compiles = 0, 0
     local update, compile = module.Update, module.Compile

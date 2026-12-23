@@ -6,11 +6,13 @@ local PowerAlpha = NS.Client and NS.Client.PowerAlpha
 local PREP_EVENTS = { "CHALLENGE_MODE_START", "CHALLENGE_MODE_RESET", "CHALLENGE_MODE_COMPLETED" }
 local READY_NOTE_GAP = 8
 
--- Control can be lost before the taxi flag changes. The roster already
--- observes the player's flags. Solo, borrow that event until control returns.
-function R.WatchTaxi(self, callback)
+-- The roster already observes player flags. Solo, borrow the event until
+-- both control and the taxi flag have settled, in either order.
+function R.WatchTaxi(self, callback, landing)
     local listen = self.listen
     local previous = listen.watchTaxi
+    listen.landing = landing
+    if previous == callback then return end
     listen.watchTaxi = callback
     if listen.aura == "group" then return end
     if callback then
@@ -38,11 +40,6 @@ local function KeystoneLimit(instanceID)
 end
 
 function R.ReadEnvironment(self, event, onEvent)
-    if event == "PLAYER_CONTROL_LOST" then
-        R.WatchTaxi(self, onEvent)
-    elseif event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
-        R.WatchTaxi(self, nil)
-    end
     local environment = self.environment
     local _, kind, difficulty, _, _, _, _, instanceID = GetInstanceInfo()
     local instanceType = Public(kind) and kind or false
@@ -87,7 +84,15 @@ function R.ReadEnvironment(self, event, onEvent)
     local resting = self.config.hideResting == true and IsResting()
     -- A taxi flight is independent of the setting for ordinary mounts.
     local taxi = UnitOnTaxi("player")
-    environment.hidden = not Public(taxi) or taxi == true or instanceType == false or instanceType == "arena" or instanceType == "pvp"
+    local flying = not Public(taxi) or taxi == true
+    if event == "PLAYER_CONTROL_LOST" then
+        R.WatchTaxi(self, onEvent)
+    elseif event == "PLAYER_CONTROL_GAINED" then
+        R.WatchTaxi(self, flying and onEvent or nil, flying or nil)
+    elseif not flying and (self.listen.landing or event == "PLAYER_ENTERING_WORLD") then
+        R.WatchTaxi(self, nil)
+    end
+    environment.hidden = flying or instanceType == false or instanceType == "arena" or instanceType == "pvp"
         or Public(resting) and resting == true
 end
 
