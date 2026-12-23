@@ -217,6 +217,7 @@ local NS = {
     Surface = { Attach = function() return {} end, SetVisible = Noop },
     Theme = { GetColor = function() return 1, 1, 1, 1 end },
     MicroMenuVisual = {
+        HealthGate = function() end, FollowBarAlpha = function() end,
         Prepare = function() Count("prepare"); return true end,
         Apply = function(button, _, _, state, stateOnly)
             local applies = stateOnly and stateApplies or fullApplies

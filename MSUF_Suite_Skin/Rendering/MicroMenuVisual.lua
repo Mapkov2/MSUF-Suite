@@ -284,23 +284,57 @@ local function ApplyIconSource(texture, buttonName, iconStyle)
     texture:SetTexCoord(cell / ICON_SLOTS, (cell + 1) / ICON_SLOTS, 0, 1)
 end
 
--- Only our four textures follow the AFK fade. Never toggle the protected
--- button, its parent or its visibility driver. New buttons read the same state.
+-- The overlay paints its own disabled opacity, so it ignores the alpha
+-- Blizzard gives a disabled button. It follows the AFK fade and a bar hidden
+-- by alpha. Only our four textures change: never toggle the protected button,
+-- its parent or its visibility driver. New buttons read the same state.
 local core = NS.SuiteCore()
+local followsBar, healthActive, healthAlpha = false, false, 1
+local disabledStates = setmetatable({}, { __mode = "k" })
+
+-- The button's native disabled alpha must not multiply our configured dim.
+-- Only disabled overlays need the curve result passed to their own textures.
+local function ApplyGate(state, alpha)
+    state.plate:SetAlpha(alpha)
+    state.fill:SetAlpha(alpha)
+    state.edge:SetAlpha(alpha)
+    state.icon:SetAlpha(alpha)
+end
+
+local function SyncStateAlpha(state)
+    local follow = followsBar or core.afkCoverVisible or (healthActive and state.currentState ~= "disabled")
+    Safety.Invoke(state.plate, "SetIgnoreParentAlpha", not follow)
+    Safety.Invoke(state.fill, "SetIgnoreParentAlpha", not follow)
+    Safety.Invoke(state.edge, "SetIgnoreParentAlpha", not follow)
+    Safety.Invoke(state.icon, "SetIgnoreParentAlpha", not follow)
+end
+
+local function SyncParentAlpha()
+    for _, state in pairs(states) do SyncStateAlpha(state) end
+end
+
+function MicroMenuVisual.HealthGate(active, alpha)
+    if not active and not healthActive then return end
+    local changed = active ~= healthActive
+    healthActive, healthAlpha = active, alpha
+    if changed then SyncParentAlpha() end
+    for state in pairs(disabledStates) do ApplyGate(state, alpha) end
+end
+
 if not NS.migrationOnly then
     core.afkCoverListeners = core.afkCoverListeners or {}
-    function core.afkCoverListeners.microBar(covered)
-        for _, state in pairs(states) do
-            Safety.Invoke(state.plate, "SetIgnoreParentAlpha", not covered)
-            Safety.Invoke(state.fill, "SetIgnoreParentAlpha", not covered)
-            Safety.Invoke(state.edge, "SetIgnoreParentAlpha", not covered)
-            Safety.Invoke(state.icon, "SetIgnoreParentAlpha", not covered)
-        end
-    end
+    core.afkCoverListeners.microBar = SyncParentAlpha
+end
+
+-- OwnedMicroBarVisibility.lua: follow while the bar's alpha may hide it.
+function MicroMenuVisual.FollowBarAlpha(follow)
+    if followsBar == follow then return end
+    followsBar = follow
+    SyncParentAlpha()
 end
 
 local function PrepareOverlayRegion(region)
-    Safety.Invoke(region, "SetIgnoreParentAlpha", not core.afkCoverVisible)
+    Safety.Invoke(region, "SetIgnoreParentAlpha", not (core.afkCoverVisible or followsBar or healthActive))
     Safety.Invoke(region, "SetIgnoreParentScale", false)
     region:Hide()
     return region
@@ -537,7 +571,15 @@ local function RefreshState(state, settings, stateName, stateOnly)
     end
     local performanceOk = ApplyPerformanceRegion(state, visualSize)
     local masksOk = ApplyNativeStateMasks(state)
+    local wasDisabled = state.currentState == "disabled"
     state.currentState = stateName
+    if wasDisabled ~= (stateName == "disabled") then
+        disabledStates[state] = stateName == "disabled" or nil
+        if healthActive then
+            SyncStateAlpha(state)
+            if wasDisabled then ApplyGate(state, 1) else ApplyGate(state, healthAlpha) end
+        end
+    end
     return performanceOk and masksOk
 end
 
@@ -600,6 +642,13 @@ function MicroMenuVisual.Restore(button)
     success = RestorePerformanceRegion(state) and success
     HideOverlay(state)
     state.currentState = nil
+    if disabledStates[state] then
+        disabledStates[state] = nil
+        if healthActive then
+            ApplyGate(state, 1)
+            SyncStateAlpha(state)
+        end
+    end
     return success
 end
 

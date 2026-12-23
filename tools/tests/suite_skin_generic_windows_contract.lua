@@ -5184,6 +5184,7 @@ Section("owned micro bar", function()
             buttonBackground = true, buttonBorder = 1, barBackground = false, barBorder = 0,
         } } },
         MicroMenuVisual = {
+            HealthGate = function() end, FollowBarAlpha = function() end,
             Prepare = function() prepares = prepares + 1; return true end,
             Apply = function() return true end,
             Restore = function() return true end,

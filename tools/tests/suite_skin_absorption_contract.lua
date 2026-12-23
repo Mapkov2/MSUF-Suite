@@ -1026,7 +1026,7 @@ do
         IsProtected = function() return false, false end }
     for _, name in ipairs({ "ClearAllPoints", "SetPoint", "SetSize", "SetTexture", "SetTexCoord",
         "SetVertexColor", "SetGradient", "SetDesaturated", "SetShown", "Show", "Hide", "SetAtlas",
-        "SetIgnoreParentAlpha", "SetIgnoreParentScale", "SetAllPoints", "SetColorTexture",
+        "SetAlpha", "SetIgnoreParentAlpha", "SetIgnoreParentScale", "SetAllPoints", "SetColorTexture",
         "AddMaskTexture", "RemoveMaskTexture", "ClearTextureSlice", "SetTextureSliceMargins",
         "SetTextureSliceMode", "SetDrawLayer" }) do
         quiet[name] = Noop

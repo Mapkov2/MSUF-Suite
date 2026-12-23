@@ -27,6 +27,8 @@ local INJURED_OVERRIDES = {
 
 local owner, bar, healthGate, healthCurve
 local showWhenInjured = false
+-- True while mouseover keeps the bar at alpha 0.
+local mouseHidden = false
 local visibilityDriver, editSession, hoverTimer
 local nativeEditSession, nativeCallbacks = false, false
 local nativeRegistry = EventRegistry
@@ -66,14 +68,20 @@ local function MouseoverActive()
         and settings and settings.visibility == "mouseover"
 end
 
+local function SetMouseHidden(hidden)
+    mouseHidden = hidden
+    bar:SetAlpha(hidden and 0 or 1)
+    NS.MicroMenuVisual.FollowBarAlpha(hidden)
+end
+
 function Visibility.HoverEnter()
     CancelHoverTimer()
-    if MouseoverActive() then bar:SetAlpha(1) end
+    if mouseHidden and MouseoverActive() then SetMouseHidden(false) end
 end
 
 local function HideAfterGrace()
     hoverTimer = nil
-    if MouseoverActive() and not MouseInside() then bar:SetAlpha(0) end
+    if MouseoverActive() and not MouseInside() then SetMouseHidden(true) end
 end
 
 function Visibility.HoverLeave()
@@ -109,6 +117,7 @@ end
 function Visibility.RefreshHealthGate()
     if not healthGate then return end
     if editSession or nativeEditSession or not showWhenInjured then
+        NS.MicroMenuVisual.HealthGate(false, 1)
         healthGate:SetAlpha(1)
         return
     end
@@ -120,7 +129,9 @@ function Visibility.RefreshHealthGate()
     end
     -- Keep Midnight's secret health in Blizzard's curve and pass its result
     -- directly to native alpha, independently of mouseover alpha.
-    healthGate:SetAlpha((HealthAlpha or UnitHealthPercent)("player", false, healthCurve))
+    local alpha = (HealthAlpha or UnitHealthPercent)("player", false, healthCurve)
+    healthGate:SetAlpha(alpha)
+    NS.MicroMenuVisual.HealthGate(true, alpha)
 end
 local RefreshHealthGate = Visibility.RefreshHealthGate
 
@@ -192,13 +203,13 @@ function Visibility.Apply(settings)
         end
     end
     bar:EnableMouse(mode == "mouseover")
-    bar:SetAlpha(mode == "mouseover" and (MouseInside() and 1 or 0) or 1)
+    showWhenInjured = mode ~= "never" and not not (settings and settings.loadShowWhenInjured)
+    SetMouseHidden(mode == "mouseover" and not MouseInside())
     if mode == "never" or blocked and not driver then
         bar:Hide()
     elseif not driver then
         bar:Show()
     end
-    showWhenInjured = mode ~= "never" and not not (settings and settings.loadShowWhenInjured)
     RefreshHealthGate()
     return true
 end
@@ -216,7 +227,9 @@ end
 function Visibility.Reset()
     CancelHoverTimer()
     Visibility.ClearDriver()
-    showWhenInjured = false
+    showWhenInjured, mouseHidden = false, false
+    NS.MicroMenuVisual.HealthGate(false, 1)
+    NS.MicroMenuVisual.FollowBarAlpha(false)
     editSession = false
     nativeEditSession = false
     if nativeCallbacks then
