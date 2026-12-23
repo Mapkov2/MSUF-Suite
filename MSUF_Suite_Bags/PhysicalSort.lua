@@ -621,7 +621,7 @@ end
 
 function Sort.AddMenu(owner, root)
     if MerchantOpen() then root:CreateTitle(MerchantMessage()) end
-    local action = root:CreateButton(S.Text("Sort bag slots"), Sort.Start)
+    local action = root:CreateButton(S.Text("Sort bag slots"), function() Sort.Start() end)
     action:SetEnabled(not job and CanSort())
     local exclude = root:CreateButton(S.Text("Exclude slots from custom sort"), function()
         S.ContextMenu(owner, SlotsMenu)

@@ -185,9 +185,15 @@ function Actions.Paint(item)
     button:Show()
 end
 
+local function SetMode(value)
+    if mode == value then return end
+    mode = value
+    P.InventoryView.controlPanel = nil
+end
+
 function Actions.Clear(reset)
     M.itemToolsActive = nil
-    if reset then mode = nil end
+    if reset and mode then SetMode(nil) end
     Release()
     for i = 1, used do
         local button = shields[i]
@@ -203,7 +209,7 @@ function Actions.Begin(view)
     M.itemToolsActive = active
     if mode == "cast" then
         if view.TransactionOpen() then
-            mode = nil
+            SetMode(nil)
         else
             spell, lock = Known(DISENCHANT), Known(UNLOCK)
         end
@@ -215,8 +221,7 @@ end
 
 local function Select(nextMode)
     if NS.InCombat() then return end
-    mode = nextMode
-    P.InventoryView.controlPanel = nil
+    SetMode(nextMode)
     P.InventoryView.Request()
 end
 

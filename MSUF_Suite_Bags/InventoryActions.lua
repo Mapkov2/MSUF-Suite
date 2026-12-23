@@ -18,7 +18,7 @@ function Actions.Cleanup()
 end
 
 local function BuildSortMenu(owner, root)
-    root:CreateButton(S.Text("Clean up bags"), Actions.Cleanup)
+    root:CreateButton(S.Text("Clean up bags"), function() Actions.Cleanup() end)
     P.PhysicalSort.AddMenu(owner, root)
 end
 
