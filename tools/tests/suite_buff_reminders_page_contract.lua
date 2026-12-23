@@ -207,6 +207,16 @@ for _, part in ipairs(homes.PartsOn(home, scope)) do
 end
 Check(expected > 10 and expected == (function() local n = 0 for _ in pairs(tiles) do n = n + 1 end return n end)(),
     "tile count " .. expected)
+do
+    local reads, presence = 0, mod.rows.Presence
+    mod.rows.Presence = function(...)
+        reads = reads + 1
+        return presence(...)
+    end
+    picked.repaint()
+    mod.rows.Presence = presence
+    Check(reads == expected, "repainting read presence " .. reads .. " times for " .. expected .. " tiles")
+end
 Check(picked.caption and picked.caption:GetText() == "Choose which reminders to show.", "missing reminder caption")
 Check(ui.inspector.reminderTitle and ui.inspector.reminderTitle:IsShown(), "no large reminder title")
 Check(tiles.classBuff.tick.tick and tiles.classBuff.tick:GetWidth() == tiles.classBuff.tick:GetHeight(), "tile needs a square checkbox")

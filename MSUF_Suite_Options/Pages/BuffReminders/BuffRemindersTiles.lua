@@ -151,10 +151,10 @@ end
 
 -- Whether the tile's switch can be written now: out of combat, a reminder of the player's class, and its rule open
 -- (a class reminder waits for the master switch of the class reminders; the standalone Forever ones do not).
-local function Writable(mod, tile, scope)
+local function Writable(mod, tile, scope, keys)
     if P.Combat() then return false, P.StatusLine("combat") end
     if tile.otherClass then return false, Tr("This reminder belongs to another class.") end
-    local keys = mod.rows.Presence(tile.part, scope)
+    keys = keys or mod.rows.Presence(tile.part, scope)
     local rule = keys and keys[1] and mod.rows.Rule(keys[1])
     if not rule then return false, Tr("This reminder is unavailable.") end
     local enabled, reason, key = P.RuleEnabled(ID, rule, nil, true)
@@ -162,35 +162,47 @@ local function Writable(mod, tile, scope)
     return enabled == true, reason
 end
 
+-- Flat tile borders have no hover suppression. Inset the sides so translucent corners draw once.
+local function PaintBorder(tile, color, alpha)
+    local lines = tile._suiteTileEdges or P.PreviewInteraction.CreateEdges(tile, "_suiteTileEdges", 1, 1, "BORDER")
+    local r, g, b = color[1], color[2], color[3]
+    if lines.r == r and lines.g == g and lines.b == b and lines.a == alpha then return end
+    lines.r, lines.g, lines.b, lines.a = r, g, b, alpha
+    for i = 1, 4 do lines[i]:SetColorTexture(r, g, b, alpha) end
+end
+
 local function Paint(mod, tile, focus, scope)
     local accent = T.colors.accent or T.colors.text
     local part = tile.part
-    local on = select(2, mod.rows.Presence(part, scope)) == true
-    local enabled, reason = Writable(mod, tile, scope)
-    local dim = not on or tile.tick and not enabled
-    tile.fill:SetColorTexture(accent[1], accent[2], accent[3], part == focus and 0.22 or 0)
-    tile.icon:SetDesaturated(dim)
-    tile.icon:SetAlpha(dim and 0.5 or 1)
+    local keys, on = mod.rows.Presence(part, scope)
+    local enabled, reason = Writable(mod, tile, scope, keys)
+    local dim = on ~= true or (tile.tick ~= nil and not enabled)
+    local selected = part == focus
+    if tile.dim ~= dim then
+        tile.dim = dim
+        tile.icon:SetDesaturated(dim)
+        tile.icon:SetAlpha(dim and 0.5 or 1)
+    end
+    if tile.selected ~= selected or tile.accentR ~= accent[1] or tile.accentG ~= accent[2] or tile.accentB ~= accent[3] then
+        tile.selected, tile.accentR, tile.accentG, tile.accentB = selected, accent[1], accent[2], accent[3]
+        tile.fill:SetColorTexture(accent[1], accent[2], accent[3], selected and 0.22 or 0)
+    end
     local color = part == focus and T.colors.text or dim and T.colors.muted or T.colors.text
     if tile.text then tile.text:SetTextColor(color[1], color[2], color[3]) end
     if tile.tick then
         tile.tick.reason = reason
-        tile.tick.knob:SetDesaturated(not enabled)
+        if tile.tick.enabled ~= enabled then tile.tick.knob:SetDesaturated(not enabled) end
         List.PaintSwitch(tile.tick, on, enabled)
     end
-    if tile.SetBackdropBorderColor then
-        local edge = part == focus and accent or T.colors.border or T.colors.muted
-        tile:SetBackdropBorderColor(edge[1], edge[2], edge[3], part == focus and 1 or 0.6)
-    end
+    local edge = selected and accent or T.colors.border or T.colors.muted
+    PaintBorder(tile, edge, selected and 1 or 0.6)
 end
 
-local TILE_EDGE = { edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 }
 local function Tile(mod, env, row, part, width)
     local scope = env.scope
     -- Keep hover art inside the scrolling row, including while the pointer stands still.
-    local tile = CreateFrame("Button", nil, row.frame, "BackdropTemplate")
+    local tile = CreateFrame("Button", nil, row.frame)
     tile:SetSize(width, TILE_H)
-    tile:SetBackdrop(TILE_EDGE)
     tile.localHighlight = tile:CreateTexture(nil, "HIGHLIGHT")
     tile.localHighlight:SetAllPoints(tile)
     tile.localHighlight:SetColorTexture(1, 1, 1, 0.08)
