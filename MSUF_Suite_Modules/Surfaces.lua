@@ -155,10 +155,11 @@ local KEY_NAMES = {
 local KEY_MODIFIERS = { SHIFT = "S", CTRL = "C", ALT = "A", META = "M" }
 local keyTexts = {}
 
+function S.IsGamepadKey(key)
+    return type(key) == "string" and key:find("PAD", 1, true) and not key:find("NUMPAD", 1, true)
+end
+
 local function ShortKey(key)
-    if key:find("PAD", 1, true) and not key:find("NUMPAD", 1, true) then
-        return GetBindingText(key, true)
-    end
     local modifiers, base = "", key
     while true do
         local modifier, rest = base:match("^(%u+)%-(.+)$")
@@ -176,6 +177,8 @@ function S.KeyText(key)
     if type(key) ~= "string" or key == "" then return "" end
     local text = keyTexts[key]
     if not text then
+        -- The pad label style follows the active device and may change mid-session.
+        if S.IsGamepadKey(key) then return GetBindingText(key, true) end
         text = ShortKey(key)
         keyTexts[key] = text
     end
