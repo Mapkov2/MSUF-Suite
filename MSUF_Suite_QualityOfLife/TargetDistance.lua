@@ -265,6 +265,7 @@ function M:Enable()
     self.context:Event("PLAYER_ENTERING_WORLD", Rediscover, IN_COMBAT)
     self.context:Event("PLAYER_TARGET_CHANGED", Sync, IN_COMBAT)
     self.context:Event("UNIT_FACTION", Sync, nil, "target")
+    self.context:Event("UNIT_FLAGS", Sync, nil, "target")
     Discover(self)
     self:Refresh()
 end
