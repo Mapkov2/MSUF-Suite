@@ -12,8 +12,7 @@ local MAX_ROWS = 12
 local ID = "buffReminders"
 -- Shown on one client only now: the old page showed them greyed on the other client; sections the old page left
 -- out on a client (it skipped "recommended" without modern equipment, "foreverConsumables" off Forever).
-local OTHER_CLIENT = { retail = { campfireBuff = true, personalBuffWarningSeconds = true },
-    forever = { readyCheckRaidBuffNames = true } }
+local OTHER_CLIENT = { retail = { campfireBuff = true }, forever = { readyCheckRaidBuffNames = true } }
 local SKIPPED_SECTION = { retail = "foreverConsumables", forever = "recommended" }
 local TILE_GROUPS = { buffs = true, classes = true, consumables = true, helpers = true, ready = true }
 

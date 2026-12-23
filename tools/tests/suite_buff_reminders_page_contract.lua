@@ -47,7 +47,7 @@ do
         return frame
     end
 end
-env.C_SpecializationInfo = { GetSpecialization = function() return 1 end,
+env.C_SpecializationInfo = { GetSpecialization = function() return 1 end, GetActiveSpecGroup = function() return 1 end,
     GetSpecializationInfo = function() return flavor == "Forever" and 1482 or 71, "Fixture specialization" end }
 env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
 env.GetCurrentKeyBoardFocus = function() return nil end
@@ -590,6 +590,34 @@ Check(PotionField() and PotionField():IsEnabled(), "the potion item field stays 
 P.Set(ID, "mapPotion", potionWas)
 P.Refresh()
 mw:RunTimers(100)
+
+------------------------------------------------------------------ the class buffs' own warning time
+-- A setup can store a warning time for class buffs on either client (Modern Dark: 30 seconds). It replaces "Remind before
+-- expiration" for them, so the tile and the menu search have to lead to it and the player can return to the general time.
+do
+    local KEY = "personalBuffWarningSeconds"
+    local authored, was, found = {}, P.Get(ID, KEY), false
+    Suite.InstallerProfiles.SetupUtilities({ buffReminders = authored }, "modernDark")
+    Check((authored[KEY] or 0) > 0, "Modern Dark no longer stores a class buff warning: check another setup here")
+    P.Set(ID, KEY, authored[KEY])
+    P.Refresh()
+    Nav.SelectPart("classBuff", { view = true })
+    mw:RunTimers(100)
+    local row = mod.allSettings.Current(ui).rowByKey[KEY]
+    local slider = row and row.widgets[1]
+    if Check(slider and slider:IsVisible() and slider:IsEnabled(), "the class buff tile hides the warning time its setup stored") then
+        Check(slider:GetValue() == authored[KEY], "the class buff tile shows another warning time than the stored one")
+        slider:SetValue(0)
+        MenuWorld.FireScript(slider, "OnValueChanged", 0)
+        mw:RunTimers(100)
+        Check(P.Get(ID, KEY) == 0, "the class buffs cannot go back to the general warning time")
+    end
+    for _, entry in ipairs(P.SearchRows()) do found = found or entry.settingKey == "msufsuite.buffReminders." .. KEY end
+    Check(found, "the menu search does not know the class buff warning")
+    P.Set(ID, KEY, was)
+    P.Refresh()
+    mw:RunTimers(100)
+end
 
 ------------------------------------------------------------------ every setting lands in its row
 SizeInspector()

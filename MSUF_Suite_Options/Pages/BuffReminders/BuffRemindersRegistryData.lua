@@ -62,7 +62,8 @@ end
 Data[#Data + 1] = function(_, ALL)
     return Join(
         Tile(ALL, "classBuff", "My class buff", "buffs", nil,
-            { Row(ALL, "personalBuffWarningSeconds", { client = "forever" }), Row(ALL, "selfBuffKey"),
+            -- Setup layouts store this warning time on both clients, so both show it.
+            { Row(ALL, "personalBuffWarningSeconds"), Row(ALL, "selfBuffKey"),
                 Row(ALL, "foreverShadowProtection", { client = "forever" }) }),
         Tile(ALL, "groupBuff", "Buffs my group needs", "buffs", nil, { Row(ALL, "castGroupBuffs") }),
         Tile(ALL, "otherClassBuffs", "Buffs from other classes", "buffs", nil, { Row(ALL, "raidBuffOverview") }),
