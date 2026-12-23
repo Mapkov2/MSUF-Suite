@@ -1063,6 +1063,13 @@ Row(win,1).scripts.OnClick(Row(win,1),"LeftButton")
 assert(win.bd.open and api.lastCreature==99 and api.lastGUID=="Creature-0-99")
 assert(win.bdRows[1].nameText.text=="Tank" and win.bdRows[2].nameText.text=="Me" and not win.bdRows[3],"enemy damage not grouped per attacker")
 assert(win.bdRows[1].valueText.text=="1.6K (16) 70%","grouped value wrong: "..tostring(win.bdRows[1].valueText.text))
+do
+    local previous = api.duration
+    api.duration = 20
+    D.RefreshBreakdown(win)
+    assert(win.bdRows[1].valueText.text=="1.6K (80) 70%", "attackers kept the opening duration")
+    api.duration = previous
+end
 win.panel.scripts.OnClick(win.panel,"LeftButton")
 S.Set("damageMeter","w1Type",1)
 

@@ -155,7 +155,7 @@ function D.OpenBreakdown(win, index)
     bd.name, bd.duration, bd.listSource, bd.targetRevision = source.name, session.durationSeconds, source, nil
     bd.view = "spells"
     D.ShowPanel(win, not bd.guid and not bd.creature)
-    D.RefreshBreakdown(win)
+    D.RefreshBreakdown(win, true)
 end
 
 -- Blizzard's recap panel reads the recap in the calling (addon) context and
@@ -357,7 +357,7 @@ local function Unmark(rows)
 end
 
 -- Refetch with the stored plain identity (the window paint path while open).
-function D.RefreshBreakdown(win)
+function D.RefreshBreakdown(win, opening)
     local bd = win.bd
     if bd.recap then D.RefreshRecap(win) return end
     if bd.blocked then
@@ -366,7 +366,11 @@ function D.RefreshBreakdown(win)
         SetMessage(win.panel, D.Blocked())
         return
     end
-    if bd.view == "targets" then RefreshTargetSession(win) end
+    if bd.view == "targets" then
+        RefreshTargetSession(win)
+    elseif win.meterType == D.TYPE.EnemyDamageTaken and not opening and not bd.own then
+        bd.duration = win.sessionID and win.pinDuration or D.Duration(win.sessionType)
+    end
     bd.source = D.FetchSource(win, bd.guid, bd.creature)
     D.RenderBreakdown(win)
 end
