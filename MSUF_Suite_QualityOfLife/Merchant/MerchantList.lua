@@ -547,16 +547,19 @@ local function True(value)
     return S.Public(value) and value == true
 end
 
-local function KnownRecipe(index, itemID)
+local function KnownByTooltip(index, itemID)
     local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(itemID)
-    if not S.Finite(classID) or classID ~= Enum.ItemClass.Recipe then return false end
+    if not S.Finite(classID) then return false end
+    if classID ~= Enum.ItemClass.Recipe and not True(C_Item.IsCosmeticItem(itemID)) then return false end
     local data = C_TooltipInfo.GetMerchantItem(index)
     if not S.Public(data) or type(data) ~= "table" or not canaccesstable(data) then return false end
     local lines = data.lines
     if not S.Public(lines) or type(lines) ~= "table" or not canaccesstable(lines) then return false end
     for _, line in ipairs(lines) do
-        if S.Public(line) and type(line) == "table" and canaccesstable(line)
-            and S.PublicText(line.leftText) == ITEM_SPELL_KNOWN then return true end
+        if S.Public(line) and type(line) == "table" and canaccesstable(line) then
+            local text = S.PublicText(line.leftText)
+            if text and (text == ITEM_SPELL_KNOWN or text == ERR_COSMETIC_KNOWN) then return true end
+        end
     end
     return false
 end
@@ -572,7 +575,7 @@ local function KnownOffer(index)
         local count = C_PetJournal.GetNumCollectedInfo(pet)
         if S.Finite(count) and count > 0 then return true end
     end
-    return KnownRecipe(index, id)
+    return KnownByTooltip(index, id)
 end
 
 local function FilteredOffers(self, count)

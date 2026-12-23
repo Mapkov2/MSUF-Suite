@@ -479,6 +479,7 @@ Check(panel.shown and MerchantItem1.alpha == 0, "the list did not take over afte
 
 ITEM_SPELL_KNOWN = "Already known"
 Enum = { ItemClass = { Recipe = 9 } }
+C_Item.IsCosmeticItem = function() return false end
 C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id == 4 and 9 or 0 end
 C_TooltipInfo = { GetMerchantItem = function() return { lines = { { leftText = ITEM_SPELL_KNOWN } } } end }
 canaccesstable = function() return true end
@@ -494,6 +495,24 @@ list.config.hideKnownOffers = true
 list:Refresh()
 Check(rows[1].index == 5 and rows[2].index == 6 and panel.bar.high == 20,
     "the known-offer filter missed a collectible or recipe, or changed native offer indices")
+-- The separate localized cosmetic string also applies to weapons. Keep
+-- unrelated offers out of the tooltip path and keep the merchant indices.
+ERR_COSMETIC_KNOWN = "Bereits bekannt"
+C_Item.IsCosmeticItem = function(id) return id == 5 or id == 6 or id == 7 end
+local tooltipReads = 0
+C_TooltipInfo.GetMerchantItem = function(index)
+    tooltipReads = tooltipReads + 1
+    local text = index == 4 and ITEM_SPELL_KNOWN or index == 5 and ERR_COSMETIC_KNOWN or index == 6 and "secret" or "New"
+    return { lines = { {}, { leftText = text } } }
+end
+list:Refresh()
+Check(rows[1].index == 6 and rows[2].index == 7 and panel.bar.high == 19, "known cosmetic offer was not filtered correctly")
+Check(tooltipReads == 4, "ordinary offers should not need a tooltip")
+list:Paint()
+Check(tooltipReads == 4, "repainting discarded the known-offer cache")
+ERR_COSMETIC_KNOWN = nil
+list:Refresh()
+Check(rows[1].index == 5, "a missing cosmetic string matched an empty tooltip line")
 list.config.hideKnownOffers = false
 list:Refresh()
 Check(rows[1].index == 1 and panel.bar.high == 24, "disabling the filter did not restore the original offers")
