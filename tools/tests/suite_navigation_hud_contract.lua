@@ -55,6 +55,7 @@ function Frame:SetSize(w, h) self.width, self.height = w, h end
 function Frame:GetSize() return self.width, self.height end
 function Frame:SetWidth(w) self.width = w end
 function Frame:SetAtlas(atlas) self.atlas, self.coords = atlas, nil end
+function Frame:SetDrawLayer(layer, level) self.layer, self.sublevel = layer, level end
 function Frame:SetTexture(file)
     if file == 99999 then return false end
     self.file = file
@@ -162,6 +163,7 @@ local function Tiles(map)
     for index = 1, 25 do out[index] = map * 1000 + world.art * 100 + index end
     return out
 end
+C_MapExplorationInfo = { GetExploredMapTextures = function() return world.explored end }
 C_Map = {
     GetBestMapForUnit = function() return world.map end,
     GetMapArtID = function(map) assert(map == world.map); return world.art end,
@@ -338,6 +340,17 @@ assert(edge.visible and edge.texture.coords[2] == 26 / 256 and edge.texture.coor
 world.art = 2
 for _ = 1, 20 do Tick() end
 assert(hud.map.art.artID == 2 and calls.art == 2, "same-map phasing did not replace the tiles")
+world.explored = {
+    { textureWidth = 26, textureHeight = 22, offsetX = 1024, offsetY = 768, fileDataIDs = { 9001 }, isDrawOnTopLayer = true },
+    { textureWidth = 26, textureHeight = 22, offsetX = 1024, offsetY = 768, fileDataIDs = { 9002 }, isShownByMouseOver = true },
+}
+Fire("MAP_EXPLORATION_UPDATED")
+local piece = hud.map.tiles[10]
+assert(piece and piece.visible and piece.texture.file == 9001 and piece.texture.sublevel == 2 and not hud.map.tiles[11])
+assert(piece.texture.coords[2] == 26 / 32 and piece.texture.coords[4] == 22 / 32)
+world.explored = nil
+Fire("MAP_EXPLORATION_UPDATED")
+assert(not piece.visible, "an old exploration piece leaked to another map")
 world.heading = secret
 Tick()
 assert(hud.map.dot.shown and not hud.map.arrow.shown, "missing heading needs a live position dot")

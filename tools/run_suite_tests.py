@@ -146,6 +146,7 @@ EXTRA = {
     "suite_damage_meter_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_skin_registry_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
     "suite_tooltips_basics_view_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],
+    "suite_navigation_hud_options_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_tooltips_registry_contract.lua": [[flavor] for flavor in FLAVORS],
     # The Tooltips page's look tab (Pages/Appearance/TooltipsLooks.lua on Menu/LookPage.lua).
     "suite_tooltips_looks_contract.lua": [[flavor, str(host)] for flavor in FLAVORS for host in (MSUF_70, MSUF_80)],

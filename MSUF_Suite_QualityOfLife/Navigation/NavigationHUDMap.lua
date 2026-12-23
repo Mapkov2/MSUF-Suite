@@ -83,6 +83,7 @@ local function ReadArt(mapID, artID)
     local textures = C_Map.GetMapArtLayerTextures(mapID, 1)
     if not Public(textures) or type(textures) ~= "table" then return end
     return {
+        explored = C_MapExplorationInfo.GetExploredMapTextures(mapID),
         mapID = mapID, artID = artID, textures = textures, width = width, height = height, tileWidth = tileWidth,
         tileHeight = tileHeight, columns = ceil(width / tileWidth), rows = ceil(height / tileHeight),
     }
@@ -184,6 +185,44 @@ local function PaintTile(self, column, row, art, file)
     slot.visible, slot.generation = true, self.generation
 end
 
+-- MapExplorationDataProvider pads the last piece to a power of two.
+local function Extent(pixels)
+    local size = 16
+    while size < pixels do size = size * 2 end
+    return pixels / size
+end
+
+-- Slots 1..9 belong to the base map. Reuse the rest only when the visible
+-- tile rectangle changes, never during a pan inside the same rectangle.
+local function PaintExplored(self, art, left, top, right, bottom)
+    if not Public(art.explored) or type(art.explored) ~= "table" then return end
+    local tw, th, index = art.tileWidth, art.tileHeight, 9
+    for _, area in ipairs(art.explored) do
+        if not area.isShownByMouseOver and Positive(area.textureWidth) and Positive(area.textureHeight)
+            and Finite(area.offsetX) and Finite(area.offsetY) and area.offsetX < right and area.offsetY < bottom
+            and area.offsetX + area.textureWidth > left and area.offsetY + area.textureHeight > top then
+            local columns = ceil(area.textureWidth / tw)
+            for i, file in ipairs(area.fileDataIDs) do
+                local dx, dy = (i - 1) % columns * tw, floor((i - 1) / columns) * th
+                local x, y = area.offsetX + dx, area.offsetY + dy
+                local w, h = min(tw, area.textureWidth - dx), min(th, area.textureHeight - dy)
+                if Positive(file) and x < right and y < bottom and x + w > left and y + h > top then
+                    index = index + 1
+                    local slot = TileSlot(self, index)
+                    local texture = slot.texture
+                    texture:SetDrawLayer("ARTWORK", area.isDrawOnTopLayer and 2 or 1)
+                    texture:SetPoint("TOPLEFT", self.plane, "TOPLEFT", x * self.scale, -y * self.scale)
+                    texture:SetSize(w * self.scale, h * self.scale)
+                    texture:SetTexCoord(0, Extent(w), 0, Extent(h))
+                    if slot.file ~= file then texture:SetTexture(file, nil, nil, "TRILINEAR") end
+                    if not slot.visible then texture:Show() end
+                    slot.file, slot.visible, slot.generation = file, true, self.generation
+                end
+            end
+        end
+    end
+end
+
 function Map:PaintTiles(x, y)
     local art = self.art
     local firstCol = max(1, floor((x - self.halfX) / art.tileWidth) + 1)
@@ -205,6 +244,8 @@ function Map:PaintTiles(x, y)
             end
         end
     end
+    PaintExplored(self, art, (firstCol - 1) * art.tileWidth, (firstRow - 1) * art.tileHeight,
+        lastCol * art.tileWidth, lastRow * art.tileHeight)
     for _, slot in pairs(self.tiles) do
         if slot.visible and slot.generation ~= self.generation then
             slot.texture:Hide()

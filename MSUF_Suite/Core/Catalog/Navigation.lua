@@ -139,6 +139,7 @@ for _, key in ipairs({ "showWaypoint", "showMapMarkers", "showQuestOffers", "sho
     hud.rules[key].enableKey = "showMarkers"
 end
 Build.Tooltip(hud.rules.showQuestOffers, "Shows quest starts available on Blizzard's world map.")
+hud.rules.showMapServices.hidden = not NS.Client.isForever
 Build.Tooltip(hud.rules.showMapServices,
     "Auction houses, banks, innkeepers and trainers too, where data is available.")
 Build.Tooltip(hud.rules.showHandyNotes,

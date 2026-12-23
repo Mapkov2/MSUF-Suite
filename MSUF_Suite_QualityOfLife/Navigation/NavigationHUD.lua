@@ -14,7 +14,7 @@ local SHORTCUT_EVENTS = { "UPDATE_BINDINGS", "ACTIVE_GAME_MODE_UPDATED", "PLAYER
 local EVENT_NAMES = {
     "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "NEW_WMO_CHUNK",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED",
-    "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
+    "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "MAP_EXPLORATION_UPDATED",
 }
 
 local RecoverMap
@@ -179,6 +179,11 @@ local function Layout(self)
 end
 
 local function OnContextChanged(self, event)
+    if event == "MAP_EXPLORATION_UPDATED" then
+        self.map.art = nil
+        if self.mapLive then RefreshVisibility(self, event) end
+        return
+    end
     S.InvalidateSharedData("coordinates")
     if event == "ADDON_RESTRICTION_STATE_CHANGED" then
         Stop(self)

@@ -20,7 +20,7 @@ local GATHER_ICON = { "Interface\\Icons\\Trade_Herbalism", "Interface\\Icons\\Tr
 local POINT_ATLAS = { quest = "QuestNormal", trackedQuest = "QuestNormal" }
 local SAVED_WAYPOINTS_CHANGED = "MSUF_Suite.SavedWaypointsChanged"
 local POINT_EVENTS = {
-    "AREA_POIS_UPDATED", "QUEST_LOG_UPDATE", "SUPER_TRACKING_CHANGED",
+    "AREA_POIS_UPDATED", "QUEST_LOG_UPDATE", "QUEST_POI_UPDATE", "SUPER_TRACKING_CHANGED",
     "VIGNETTES_UPDATED", "VIGNETTE_MINIMAP_UPDATED", "TAXI_NODE_STATUS_CHANGED",
 }
 local PHASE_EVENTS = { "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "UNIT_PHASE" }
@@ -389,7 +389,7 @@ local function Hide(state)
 end
 
 local function Allowed(owner, event)
-    if not owner.active or not owner.driver:IsVisible() or S.editMode or NS.InCombat(event) then return false end
+    if not owner.active or not owner.driver:IsVisible() or S.editMode or (owner.config.hideInCombat and NS.InCombat(event)) then return false end
     local inside = IsInInstance()
     return Public(inside) and inside == false
 end
@@ -513,7 +513,7 @@ Tick = function(owner)
 end
 
 local function PointsChanged(owner, event)
-    if owner.markerState.general then Markers.Invalidate(owner, event == "QUEST_LOG_UPDATE" and "quests" or "map") end
+    if owner.markerState.general then Markers.Invalidate(owner, (event == "QUEST_LOG_UPDATE" or event == "QUEST_POI_UPDATE") and "quests" or "map") end
 end
 
 -- Quest transitions can change a flight network on the same map.
