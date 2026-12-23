@@ -559,21 +559,16 @@ local function SetCustomValueText(row, meterType, total, rate, denominator, styl
     row.valueText:SetFormattedText(plan.pattern, plan.args(totalText, rateText, percentText))
 end
 
--- Value formats: per second only, primary only, "a (b)", "a | b", or the
--- custom layout. The primary value is the rate for Dps/Hps; interrupts and
--- dispels show counts.
+-- DPS/HPS lead with the rate. Keep guards and formatters paired with the
+-- values, including the reversed second value. Interrupts and dispels are counts.
 function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPercent, secretTotal, palette)
     local style = palette or M.style
     local fmt = style.numberFormat
     if secretTotal == nil then secretTotal = IsSecret(total) end
     -- Same finite check as Suite.Finite, after the caller or this row classified the value.
-    if not secretTotal and (type(total) ~= "number" or total - total ~= 0) then
-        total = 0
-    end
+    if not secretTotal and (type(total) ~= "number" or total - total ~= 0) then total = 0 end
     local secretRate = IsSecret(perSecond)
-    if not secretRate and (type(perSecond) ~= "number" or perSecond - perSecond ~= 0) then
-        perSecond = 0
-    end
+    if not secretRate and (type(perSecond) ~= "number" or perSecond - perSecond ~= 0) then perSecond = 0 end
     if fmt == COLUMNS then
         if row.columns then
             return PaintValueColumns(row, meterType, total, perSecond, denominator, secretTotal, secretRate, style.percent)
@@ -582,18 +577,23 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     elseif fmt == CUSTOM then
         return SetCustomValueText(row, meterType, total, perSecond, denominator, style, alwaysPercent, secretTotal, secretRate)
     end
-    -- Keep each value with its own secret flag and formatter when swapping DPS/HPS.
     local numbers = row.menuStyle or D
     local a, secretA, fmtA = total, secretTotal, numbers.AbbreviateInteger
     local b, secretB, fmtB
     if not countOnly[meterType] then
-        if fmt == RATE_ONLY then
-            a, secretA, fmtA = perSecond, secretRate, numbers.AbbreviateRate
-        elseif perSecondType[meterType] then
-            if fmt ~= PRIMARY_ONLY then b, secretB, fmtB = a, secretA, fmtA end
-            a, secretA, fmtA = perSecond, secretRate, numbers.AbbreviateRate
+        if fmt == RATE_ONLY or perSecondType[meterType] then
+            if fmt ~= RATE_ONLY and fmt ~= PRIMARY_ONLY then
+                b = total
+                secretB = secretTotal
+                fmtB = fmtA
+            end
+            a = perSecond
+            secretA = secretRate
+            fmtA = numbers.AbbreviateRate
         elseif fmt ~= PRIMARY_ONLY then
-            b, secretB, fmtB = perSecond, secretRate, numbers.AbbreviateRate
+            b = perSecond
+            secretB = secretRate
+            fmtB = numbers.AbbreviateRate
         end
     end
     local percent
@@ -706,7 +706,8 @@ function D.PaintSource(row, source, index, session, win, secretMax, palette)
         return
     end
     row.mDeath = nil
-    local total, secretTotal = source.totalAmount, IsSecret(source.totalAmount)
+    local total = source.totalAmount
+    local secretTotal = IsSecret(total)
     local handlers = palette or D
     handlers.SetBar(row, session.maxAmount, total, false, index, secretMax, secretTotal)
     if style.showValues then SetValueText(row, meterType, total, source.amountPerSecond, session.totalAmount, false, secretTotal, style) end

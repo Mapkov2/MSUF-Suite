@@ -412,7 +412,7 @@ local function CheckRowBudget()
         dm.SetValueText(plain, TYPE.DamageDone, TOTAL, RATE, SHARE, false)
         debug.sethook()
         assert(formats + defaults == before and checks == 3, "public paint repeated work or missed a guard")
-        assert(instructions > 0 and instructions <= 91, "unchanged public row cost " .. instructions)
+        assert(instructions > 0 and instructions <= 89, "unchanged public row cost " .. instructions)
     end
     for _, english in ipairs({ false, true, false }) do
         dm.M.config = { englishNumbers=english }
@@ -437,7 +437,7 @@ local function CheckRowBudget()
             if fmt == FORMAT.PARENTHESES then
                 assert(sample.valueText.shown == prefix .. "12345 (" .. prefix .. "1250)")
                 -- 105 / 136 instructions before style selection and flag reuse.
-                assert(instructions > 0 and instructions <= (english and 92 or 82), "row cost " .. instructions)
+                assert(instructions > 0 and instructions <= (english and 90 or 80), "row cost " .. instructions)
             end
         end
     end
@@ -456,7 +456,7 @@ local function CheckRowBudget()
     debug.sethook(Trace, "", 1)
     dm.SetValueText(sample, TYPE.DamageDone, 12345, 1250, SHARE, false)
     debug.sethook()
-    assert(instructions > 0 and instructions <= 75 and formats + defaults == before, "unchanged row cost " .. instructions)
+    assert(instructions > 0 and instructions <= 65 and formats + defaults == before, "unchanged row cost " .. instructions)
 
     -- The target tooltip prints the amount and share even in DPS mode.
     dm.UnitIcon, dm.SetBar = function() end, function() end
