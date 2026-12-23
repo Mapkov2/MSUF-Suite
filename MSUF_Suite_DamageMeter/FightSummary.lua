@@ -4,6 +4,8 @@ local _, P = ...
 local D, S, NS = P.DamageMeter, P.Suite, P.NS
 local M, T = D.M, D.TYPE
 local WIDTH, HEIGHT, PAGE, CELL = 700, 394, 10, 69
+local UP = " |TInterface\\AddOns\\MidnightSimpleUnitFrames\\Media\\msuf_dropdown_chevron_down.tga:10:10:0:0:32:32:0:32:32:0|t"
+local DOWN = " |TInterface\\AddOns\\MidnightSimpleUnitFrames\\Media\\msuf_dropdown_chevron_down.tga:10:10|t"
 local COLUMNS = {
     { T.DamageDone, "Damage", "totalAmount" }, { T.Dps, "DPS", "amountPerSecond" },
     { T.HealingDone, "Healing", "totalAmount" }, { T.Hps, "HPS", "amountPerSecond" },
@@ -78,7 +80,7 @@ local function Paint()
         end
     end
     for column, header in ipairs(panel.columns) do
-        local suffix = panel.sortColumn == column and (panel.ascending and " ▲" or " ▼") or ""
+        local suffix = panel.sortColumn == column and (panel.ascending and UP or DOWN) or ""
         header:SetText(header.caption .. suffix)
     end
     panel.empty:SetShown(total == 0)

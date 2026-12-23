@@ -4,6 +4,7 @@ local M = D.M
 local WIDTH, HEIGHT = 600, 534
 local INSET, ROW_HEIGHT, PAGE_SIZE = 16, 23, 6
 local CELL_WIDTH = 88
+local DOWN = " |TInterface\\AddOns\\MidnightSimpleUnitFrames\\Media\\msuf_dropdown_chevron_down.tga:10:10|t"
 local EMPTY_VALUE = "—"
 local panel
 
@@ -168,8 +169,8 @@ local function PullSelected(data)
 end
 
 local function SetPullLabels()
-    panel.aButton:SetText(panel.pullA and panel.pullA.label .. " ▾" or EMPTY_VALUE)
-    panel.bButton:SetText(panel.pullB and panel.pullB.label .. " ▾" or EMPTY_VALUE)
+    panel.aButton:SetText(panel.pullA and panel.pullA.label .. DOWN or EMPTY_VALUE)
+    panel.bButton:SetText(panel.pullB and panel.pullB.label .. DOWN or EMPTY_VALUE)
 end
 
 local function PickPull(data)
