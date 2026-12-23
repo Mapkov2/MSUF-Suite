@@ -1,5 +1,6 @@
 local root, flavor = assert(arg[1]), arg[2] or "Mainline"
 local Harness = dofile(root .. "/tools/tests/suite_bags_harness.lua")
+local NO_SLOT = "INVTYPE_NON_EQUIP_IGNORE" -- what the client names as the slot of an item nobody can wear
 
 local function Click(W, button, mouseButton)
     W.Insecure(assert(button:GetScript("OnClick")), button, mouseButton or "LeftButton")
@@ -16,7 +17,7 @@ local function World(config, reagent)
     if reagent then W.sizes[Enum.BagIndex.ReagentBag] = 4 end
     W.bankTabs[Enum.BankType.Character] = { { ID = 6, name = "Bank tab" } }
     W.bankTabs[Enum.BankType.Account] = { { ID = 12, name = "Warband tab" } }
-    W.Define(10, { name = "Potion", class = 0, maxStack = 20 })
+    W.Define(10, { name = "Potion", class = 0, maxStack = 20, equipLoc = NO_SLOT })
     W.Define(40, { name = "Trinket", class = 2, equipLoc = "INVTYPE_WEAPON" })
     W.Put(0, 1, 10, 4)
     W.Put(0, 2, 10, 6)
@@ -618,7 +619,7 @@ do
     assert(recent.gains[10].fromTransfer and W.P.InventoryView.model.groupsByKey.recent,
         "an accepted transfer did not stay in Recent")
 
-    W.Define(11, { name = "Tonic", class = 0, maxStack = 20 })
+    W.Define(11, { name = "Tonic", class = 0, maxStack = 20, equipLoc = NO_SLOT })
     W.Put(0, 4, 11, 1)
     W.BagChanged(0)
     W.Settle()
@@ -645,6 +646,41 @@ do
     W.LeaveCombat()
     W.Settle()
     assert(recent.gains[11].added == 3, "the count did not reconcile after combat")
+end
+
+-- Loot with "Skip stacks I already carry" off and on: more of a carried stack is left out, everything else
+-- is not. The client may or may not flag a stack as new that only grew.
+for _, skip in ipairs({ false, true }) do
+    for _, flagged in ipairs({ true, false }) do
+        local W = World({ inventoryView = 3, showRecent = true, mergeStacks = true, recentNewTypesOnly = skip })
+        W.Define(11, { name = "Tonic", class = 0, maxStack = 20, equipLoc = NO_SLOT })
+        W.Define(12, { name = "Throwing axe", class = 2, maxStack = 200, equipLoc = "INVTYPE_THROWN" })
+        W.Define(13, { name = "Charm", class = 15, equipLoc = NO_SLOT })
+        W.Put(0, 4, 12, 50)
+        W.Put(0, 5, 13, 1)
+        W.BagChanged(0)
+        W.Settle()
+        W.P.InventoryIndex.ClearRecent(W.P.InventoryIndex.Recent())
+        W.BagChanged(0)
+        W.Settle()
+        assert(not W.P.InventoryView.model.groupsByKey.recent, "something was recent before the loot")
+
+        W.Put(0, 1, 10, 5)
+        W.Put(0, 4, 12, 51)
+        W.Put(0, 6, 13, 1)
+        W.Put(0, 7, 11, 1)
+        W.newItems[1], W.newItems[4], W.newItems[6], W.newItems[7] = flagged, flagged, true, true
+        W.BagChanged(0)
+        W.Settle()
+        local names = {}
+        for _, row in ipairs(W.P.InventoryView.model.groupsByKey.recent.rows) do names[row.item.name] = true end
+        local where = " (skip=" .. tostring(skip) .. ", grown stacks flagged as new=" .. tostring(flagged) .. ")"
+        assert(names.Tonic, "a new kind of item is not recent" .. where)
+        assert(names.Charm, "an item that does not stack is not recent" .. where)
+        assert((names.Potion == true) == (flagged and not skip), "one more potion: recent=" .. tostring(names.Potion) .. where)
+        assert(names["Throwing axe"] or not flagged, "stackable equipment is not recent" .. where)
+        assert(#W.errors == 0, W.errors[1])
+    end
 end
 
 -- What the player takes off is no pickup, on Retail also from the first and last profession slot.
@@ -683,7 +719,7 @@ end
 -- A pickup joins the earlier ones only as long as those are recent, also while the bag stays closed.
 for pause, text in pairs({ [3600] = "0 + 12", [3601] = "10 + 2" }) do
     local W = World({ inventoryView = 3, showRecentGains = true, showRecent = true, recentHours = 1 })
-    W.Define(11, { name = "Tonic", class = 0, maxStack = 20 })
+    W.Define(11, { name = "Tonic", class = 0, maxStack = 20, equipLoc = NO_SLOT })
     W.CloseBags()
     W.Put(0, 4, 11, 10)
     W.BagChanged(0)

@@ -1,6 +1,5 @@
 local _, P = ...
--- Pure layout data: no frame mutation, item movement, or client API calls.
--- The native slot remains the authority even when several stacks share a row.
+-- Pure layout data. Native slots own items even when several stacks share a row.
 local Model = {}
 P.InventoryModel = Model
 local S = P.Suite
@@ -12,8 +11,7 @@ local MISC, COSMETIC = Enum.ItemMiscellaneousSubclass, Enum.ItemArmorSubclass.Co
 local REAGENT_CLASSES = { [CLASS.Reagent] = true, [CLASS.Tradegoods] = true, [CLASS.Gem] = true }
 local COLLECTIBLE_MISC = { [MISC.CompanionPet] = true, [MISC.Mount] = true, [MISC.MountEquipment] = true }
 local floor, sort = math.floor, table.sort
--- key, label, order, optional. An optional category exists only while its
--- category_<key> setting is on, so a layout made without it does not move.
+-- key, label, order, optional. Only insert optional categories when category_<key> is on.
 local BUILTINS = {
     { "myArmorSlot", "My Armor Slot", 35, true, true },
     { "equipment", "Equipment", 40 }, { "professionGear", "Profession gear", 45, true },
@@ -402,7 +400,7 @@ local function RecentGain(state, id)
 end
 
 local function RecentVisible(item, state)
-    if (item.maxStack or 1) <= 1 or item.equipLoc and item.equipLoc ~= "" then return true end
+    if (item.maxStack or 1) <= 1 or item.equipLoc and item.equipLoc ~= "" and item.equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE" then return true end
     local gain = RecentGain(state, item.itemID)
     return not gain or gain.fromTransfer == true or gain.count == gain.added
 end
@@ -663,8 +661,7 @@ local function QueryItems(model, items, query)
     return items, query, rules, rule
 end
 
--- Held positions (GridHold.lua) serve one view: another selection, sort or set of shown slots drops them.
--- merged is the grouping in effect: an open merchant splits combined stacks while the setting stays.
+-- Keep positions for one view only. An open merchant can split stacks without changing settings.
 local function KeepPositions(model, config, context, merged, query)
     local hold = config.holdGrid and not config.listView and not (query or context and (context.searching or context.physicalSlots))
     model.keepPositions = hold
@@ -672,11 +669,14 @@ local function KeepPositions(model, config, context, merged, query)
         model.hold = nil
         return
     end
+    local reagent, keyring = context and context.hasReagent, context and context.hasKeyring
     local mode, selected, order, empty = config.inventoryView, context and context.selected, config.sortMode, config.hideEmptySlots
     if model.holdMode ~= mode or model.holdSelection ~= selected or model.holdSort ~= order
+        or model.holdReagent ~= reagent or model.holdKeyring ~= keyring
         or model.holdEmpty ~= empty or model.holdMerged ~= merged then model.hold = nil end
     model.holdMode, model.holdSelection, model.holdSort = mode, selected, order
     model.holdEmpty, model.holdMerged = empty, merged
+    model.holdReagent, model.holdKeyring = reagent, keyring
 end
 
 function Model.Build(model, items, config, state, context)
