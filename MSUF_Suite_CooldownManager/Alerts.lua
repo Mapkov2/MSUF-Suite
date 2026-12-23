@@ -165,7 +165,38 @@ local function EdgeSound(entry, value, seen)
     seen[entry] = now
     return Emit(value)
 end
-function Alerts.Used(entry) return EdgeSound(entry, entry.ov.usedSound, usedAt) end
+-- One cast can start the cooldown of other spells too (a Shaman's shocks):
+-- their icons follow it without the "used" sound. Two casts of one frame both
+-- run before the first event arrives, so a sound kept back here still plays
+-- when the entry's own event comes in that frame. Alerts.kept: its time.
+local keptAt = setmetatable({}, { __mode = "k" })   -- entry -> frame time of the "used" sound kept back
+local following = false                             -- event stamp of the entries that follow
+function Alerts.Follow(refresh, reads, list, mark)
+    following = mark
+    S.Dispatch(refresh, reads, list, mark)
+    following = false
+end
+function Alerts.Used(entry)
+    if entry.cdStamp ~= following then return EdgeSound(entry, entry.ov.usedSound, usedAt) end
+    local now = GetTime()
+    keptAt[entry], Alerts.kept = now, now
+    return false
+end
+local function PlayKept(list, now)
+    for i = 1, #list do
+        local entry = list[i]
+        if keptAt[entry] == now then EdgeSound(entry, entry.ov.usedSound, usedAt) end
+    end
+end
+function Alerts.Own(spells, bases)
+    local now = GetTime()
+    if Alerts.kept ~= now then
+        Alerts.kept = nil
+        return
+    end
+    PlayKept(spells or EMPTY, now)
+    PlayKept(bases or EMPTY, now)
+end
 function Alerts.Charge(entry) return EdgeSound(entry, entry.ov.chargeSound, chargeAt) end
 
 -- Unlike a cooldown, each glow and replacement has an explicit end. A new

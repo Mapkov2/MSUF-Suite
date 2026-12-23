@@ -19,15 +19,16 @@ local issecret = _G.issecretvalue
 local Ranks, EMPTY = C.Ranks, C.EMPTY
 
 -- countedSet: the counted entries by entry, for SPELL_UPDATE_USES routing.
+-- spells: cooldown entries that follow a spell, not an item or a potion category.
 -- gated: entries shown only while usable (asked by the usable sweep, Effects.GateUsable).
 -- byTotem/totems: totem slot entries, which follow PLAYER_TOTEM_UPDATE only.
 local Index = { bySpell = {}, byBase = {}, byCategory = {}, byItem = {}, byEquip = {}, byTotem = {}, countedSet = {},
-    cooldown = {}, gcd = {}, charged = {}, counted = {}, ranged = {}, usable = {}, proc = {}, ready = {},
+    cooldown = {}, spells = {}, gcd = {}, charged = {}, counted = {}, ranged = {}, usable = {}, proc = {}, ready = {},
     items = {}, bags = {}, aura = {}, overlay = {}, assist = {}, gated = {}, totems = {},
     fastUsable = {}, tintUsable = {}, overrideSounds = {} }
 C.Index = Index
 
-local ARRAYS = { "cooldown", "gcd", "charged", "counted", "ranged", "usable", "proc", "ready", "items", "bags", "aura", "overlay", "assist",
+local ARRAYS = { "cooldown", "spells", "gcd", "charged", "counted", "ranged", "usable", "proc", "ready", "items", "bags", "aura", "overlay", "assist",
     "gated", "totems", "fastUsable", "tintUsable" }
 local MAPS = { "bySpell", "byBase", "byCategory", "byItem", "byEquip", "byTotem" }
 local pool = {}
@@ -135,6 +136,7 @@ local function AddCooldown(entry, view)
     if not rules or rules.owner ~= entry or rules.view ~= view or entry.indexedGCDChoices ~= ov or rules.spell ~= spell then
         rules = PrepareRules(entry, view)
     end
+    if not item and not category then Push(Index.spells, entry) end
     if entry.indexedShowGCD then Push(Index.gcd, entry) end
     if entry.charges then Push(Index.charged, entry) end
     -- Use counts (SPELL_UPDATE_USES) only matter where spell counts show

@@ -127,13 +127,15 @@ local function RefreshMerged(reads, list, mark)
         end
     end
 end
-local function RefreshRoutes(reads, spells, bases, categories, gcd, items)
+local function RefreshRoutes(reads, spells, bases, categories, gcd, items, peers)
     stamp = stamp + 1
     local mark = stamp
-    if categories then RefreshMerged(reads, categories, mark) end
-    if gcd then RefreshMerged(reads, gcd, mark) end
+    if Alerts.kept then Alerts.Own(spells, bases) end
     if spells then RefreshMerged(reads, spells, mark) end
     if bases then RefreshMerged(reads, bases, mark) end
+    if peers then Alerts.Follow(RefreshMerged, reads, peers, mark) end
+    if categories then RefreshMerged(reads, categories, mark) end
+    if gcd then RefreshMerged(reads, gcd, mark) end
     if items then RefreshMerged(reads, items, mark) end
 end
 local function Shared(spells, bases, categories, gcd)
@@ -151,7 +153,8 @@ local function WithSharing(refresh, ...)
     sharing = false
 end
 
-local function OnCooldown(_, _, spellID, baseSpellID, category, recovery, itemID)
+local function OnCooldown(_, _, spellID, ...)
+    local baseSpellID, category, recovery, itemID = ...
     if sharing then sharedReads.invalidated = true end
     if AuraTimers.hasManual then
         AuraTimers.Cooldown(spellID, baseSpellID)
@@ -162,50 +165,52 @@ local function OnCooldown(_, _, spellID, baseSpellID, category, recovery, itemID
         spellID, baseSpellID, category, recovery, itemID = Scrub(spellID, baseSpellID, category, recovery, itemID)
     else
         if issecret(spellID) then spellID = nil end
-        if issecret(itemID) then itemID = nil end
-        if spellID then
+        -- A spell-only event has no optional values to inspect. Count arguments
+        -- rather than testing potentially restricted values for presence.
+        if select("#", ...) > 0 then
+            if issecret(itemID) then itemID = nil end
+            if issecret(category) then category = nil end
             if issecret(baseSpellID) then baseSpellID = nil end
             if issecret(recovery) then recovery = nil end
-        elseif itemID and issecret(baseSpellID) then baseSpellID = nil end
+        end
     end
     if state.assistIcon then
         if spellID == nil or spellID == GCD_SPELL or recovery == GCD then Effects.RecommendationGCD() end
         if not cooldownEntries[1] then return end
     end
-    local categories, items, bases, gcd
+    local merged, categories, items, bases, gcd, peers = Alerts.kept -- A sound kept back can be this spell's.
     if itemID then
         items = Index.byItem[itemID]
-        if (Scrub or not issecret(category)) and category and category ~= 0 then categories = Index.byCategory[category] end
-        if categories then
-            for i = 1, #categories do
-                local entry = categories[i]
-                entry.catSpell, entry.catItem = baseSpellID or spellID, itemID
-            end
+        if category and category ~= 0 then categories = Index.byCategory[category] end
+        merged = items or categories or merged
+        for i = 1, #(categories or EMPTY) do
+            categories[i].catSpell, categories[i].catItem = baseSpellID or spellID, itemID
         end
-    end
+    -- Other spells can share the category (a Shaman's shocks), and no event names them.
+    elseif category and category ~= 0 then peers, merged = Index.spells, true end
     if spellID == nil then
         if not Index.hasSharedTimeSpells or sharing then return RefreshAll(liveReads) end
         return WithSharing(RefreshAll)
     end
     local spells = bySpell[spellID]
     if baseSpellID and baseSpellID ~= spellID then bases = bySpell[baseSpellID] end
-    if recovery == GCD and Index.gcd[1] then gcd = Index.gcd end
-    if bases or categories or gcd or items then
-        if not Index.hasSharedTimeSpells or sharing or not Shared(spells, bases, categories, gcd) then
-            return RefreshRoutes(liveReads, spells, bases, categories, gcd, items)
+    if recovery == GCD and Index.gcd[1] then gcd, merged = Index.gcd, true end
+    if bases or merged then
+        if not Index.hasSharedTimeSpells or sharing or not Shared(spells, bases, categories or peers, gcd) then
+            return RefreshRoutes(liveReads, spells, bases, categories, gcd, items, peers)
         end
-        return WithSharing(RefreshRoutes, spells, bases, categories, gcd, items)
+        return WithSharing(RefreshRoutes, spells, bases, categories, gcd, items, peers)
     end
     if not spells then return end
-    stamp = stamp + 1
+    local entry, mark = spells[1], stamp + 1
+    stamp = mark
     if not spells[2] then
-        local entry = spells[1]
-        entry.cdStamp = stamp
+        entry.cdStamp = mark
         if Refresh(entry, "cooldown", nil, liveReads) then Request(entry.slot) end
     elseif not Index.hasSharedTimeSpells or sharing then
-        RefreshMerged(liveReads, spells, stamp)
+        RefreshMerged(liveReads, spells, mark)
     else
-        WithSharing(RefreshMerged, spells, stamp)
+        WithSharing(RefreshMerged, spells, mark)
     end
 end
 
