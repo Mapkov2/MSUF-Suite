@@ -702,7 +702,7 @@ local function OnRowInitialized(registration, row)
     end
     if ownerState.skinnedRows[row] == ownerState.generation then
         RefreshRecycledRow(row, registration)
-    elseif ApplyFrameNow(row, registration.owner, RowSkinMode(row, registration.mode)) then
+    elseif not Shared.IsSpacer(row) and ApplyFrameNow(row, registration.owner, RowSkinMode(row, registration.mode)) then
         ownerState.skinnedRows[row] = ownerState.generation
     end
 end

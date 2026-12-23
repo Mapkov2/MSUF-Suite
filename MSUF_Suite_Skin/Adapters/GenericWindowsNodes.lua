@@ -557,7 +557,14 @@ local function SkinPanel(frame, owner, metrics, name)
     return true
 end
 
+-- Pooled category dividers use the button template but have no hover or selection states.
+function Shared.IsSpacer(frame)
+    local flag = Field(frame, "isSpacer")
+    return Safety.Public(flag) and flag == true
+end
+
 local function SkinUnknownButton(frame, owner, metrics, name, objectType)
+    if Shared.IsSpacer(frame) then return end
     local iconName = name:find("Close", 1, true) or name:find("Minimize", 1, true)
         or name:find("Maximize", 1, true) or name:find("Next", 1, true)
         or name:find("Prev", 1, true)
