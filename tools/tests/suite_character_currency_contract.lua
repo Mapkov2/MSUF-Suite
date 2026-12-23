@@ -1,6 +1,6 @@
 local root = assert(arg[1], "Suite root required")
 local accountEvent = "ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED"
-local file = root .. "/MSUF_Suite_CharacterPanel/Currency.lua"
+local file = os.getenv("SUITE_CURRENCY_SOURCE") or root .. "/MSUF_Suite_CharacterPanel/Currency.lua"
 local secret = newproxy()
 local function Public(value) return not rawequal(value, secret) end
 
@@ -17,6 +17,7 @@ local function Client(forever)
     local ns, state, shown, noCombat, calls, failRead = {}, nil, nil, true, {}, false
     local defaultFilter = forever and 1 or 0
     local filter, ready, open, requests, rosterReads = defaultFilter, false, {}, 0, 0
+    local now, paints = 0, 0
     local blockedWrites = 0
     local outer, inner = Header("Expansion", 0), Header("Season", 1)
     local current = Row(1, "Crests", 4, true)
@@ -77,13 +78,44 @@ local function Client(forever)
             }
         end,
     }
-    local module = {
+    local module
+    local context = { timers = {} }
+    function context:After(delay, callback)
+        local timer = self.timers[callback]
+        if not timer then timer = { callback = callback }; self.timers[callback] = timer end
+        timer.pending, timer.deadline = true, now + delay
+        return timer
+    end
+    function context:Cancel(callback)
+        local timer = self.timers[callback]
+        if timer then timer.pending = false end
+    end
+    module = {
         tab = "currency",
         config = { currencyView = 1, currencyIcons = false, currencyShowInactive = true },
-        context = { After = function(self, _, callback) self.timeout = callback end },
-        view = { ShowCurrency = function(_, data) state, shown = data, data.groups end,
+        context = context,
+        view = { ShowCurrency = function(_, data) state, shown, paints = data, data.groups, paints + 1 end,
             frame = { IsShown = function() return true end }, IsMinimized = function() return false end },
     }
+    local function TimerHandles()
+        local count = 0
+        for _ in pairs(context.timers) do count = count + 1 end
+        return count
+    end
+    local function PendingTimer()
+        for _, timer in pairs(context.timers) do if timer.pending then return timer end end
+    end
+    local function FireAt(time)
+        now = time
+        local due = {}
+        for _, timer in pairs(context.timers) do
+            if timer.pending and timer.deadline <= now then
+                timer.pending = false
+                due[#due + 1] = timer
+            end
+        end
+        for _, timer in ipairs(due) do timer.callback(module) end
+    end
     local function Value(name)
         for _, group in ipairs(shown) do
             for _, row in ipairs(group.rows) do if row.label == name then return row.value end end
@@ -109,27 +141,38 @@ local function Client(forever)
     local currency = ns.Currency
     currency.Paint(module, false)
     assert(requests == 1 and shown[1].title == "Loading currency data")
+    assert(TimerHandles() == 1, "one account request should keep one stable timer handle")
     assert(Value("Crests") == "4" and not Value("Badges"))
     assert(filter == defaultFilter and next(open) == nil)
     local expectedWrites = "Expansion+|Season+|Season-|Expansion-"
     assert(table.concat(calls, "|") == expectedWrites)
     currency.Paint(module, false)
     assert(requests == 1 and #calls == 4, "pending data ignored cached rows")
-    module.context.timeout()
+    FireAt(8)
     assert(shown[1].title == "Warband currency data unavailable" and Value("Crests") == "4")
     module.config.currencyView = 2
     currency.Paint(module, false)
     assert(shown[1].title == "Warband currency data unavailable" and not Value("Crests"))
     module.config.currencyView = 1
     currency.Reload(state)
-    assert(requests == 2 and shown[1].title == "Loading currency data")
+    assert(requests == 2 and shown[1].title == "Loading currency data" and TimerHandles() == 1)
+    now = 12
+    currency.Reload(state)
+    assert(requests == 3 and TimerHandles() == 1, "a restarted request allocated another timer handle")
     module.tab = "reputation"
-    module.context.timeout()
-    assert(shown[1].title == "Loading currency data", "a currency timer repainted an inactive tab")
+    local paintsBeforeTimeout = paints
+    FireAt(16)
+    assert(state.waiting and shown[1].title == "Loading currency data", "a restarted request expired at its old deadline")
+    FireAt(20)
+    assert(shown[1].title == "Loading currency data" and paints == paintsBeforeTimeout,
+        "a currency timer repainted an inactive tab")
     module.tab = "currency"
+    currency.Reload(state)
+    assert(requests == 4 and PendingTimer(), "a new request did not schedule its full timeout")
 
     ready = true
     assert(currency.Invalidate(state, accountEvent))
+    assert(not PendingTimer(), "the account response left its timeout active")
     currency.Paint(module, false)
     assert(blockedWrites == 0, "opening Currency tried to change Blizzard's protected filter")
     assert(Value("Crests") == "4" and not Value("Badges"), "the native character list did not load")
@@ -285,6 +328,16 @@ local function Client(forever)
     api.GetCurrencyListSize = function() return 0 end
     text = Report()
     assert(text == "All currencies=|No data available=|Single=12", "an empty currency list: " .. text)
+
+    ready, module.config.currencyView, module.tab = false, 2, "currency"
+    currency.Reload(state)
+    local late = assert(PendingTimer(), "a refreshed request has no timer")
+    local paintsBeforeCancel = paints
+    currency.CancelRequest(state)
+    module.currencies, module.tab = nil, "reputation"
+    now = late.deadline
+    late.callback(module) -- A callback already queued at close or tab change is stale.
+    assert(not late.pending and paints == paintsBeforeCancel, "a cancelled currency request repainted its closed tab")
 end
 
 Client(false)
