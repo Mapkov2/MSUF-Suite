@@ -21,10 +21,13 @@ CreateFrame = function(...)
     return frame
 end
 P.M.SetMenuStateValue = function(field, value) P.M[field] = value end
+local legacyHost = root .. "/../_repo_backups/6.22"
+local selectedHost = os.getenv("MSUF_SUITE_TEST_HOST")
+local currentHost = selectedHost or root .. "/../MidnightSimpleUnitFrames-7.0"
 local function LoadHost(host)
-    local dir = root .. '/../' .. host .. '/MidnightSimpleUnitFrames_Options/Shell/Menu2/'
+    local dir = host .. '/MidnightSimpleUnitFrames_Options/Shell/Menu2/'
     local path = dir .. 'MSUF_Menu2_Widgets_PreviewDock.lua'
-    if host == "MidnightSimpleUnitFrames-7.0" then
+    if host == currentHost then
         P.M.Theme = P.T
         P.M.Widgets = P.W
         P.W.RegisterSearchObject = function() end
@@ -123,12 +126,12 @@ local function Build(width, host, mode)
     fixed:Deactivate()
     print('CDM compact lifecycle',host,mode,width,'passed')
 end
-for _,host in ipairs({'_repo_backups/6.22','MidnightSimpleUnitFrames-7.0'}) do
+for _, host in ipairs(selectedHost and { currentHost } or { legacyHost, currentHost }) do
     LoadHost(host)
     for _,mode in ipairs({'legacy','host'}) do
         P.M.HOST_API_VERSION=nil
         if mode=='host' then
-            assert(loadfile(root..'/../MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_HostProtocol.lua'))('MSUF',{MSUF2=P.M})
+            assert(loadfile(currentHost..'/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_HostProtocol.lua'))('MSUF',{MSUF2=P.M})
         end
         local suite={HostBridge={}}
         assert(loadfile(root..'/MSUF_Suite/Core/HostBridgeMenu.lua'))('MSUF_Suite',suite)
