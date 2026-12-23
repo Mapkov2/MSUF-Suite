@@ -7,7 +7,7 @@ local NativeBagBar = {}
 P.NativeBagBar = NativeBagBar
 local M = P.BagsModule
 local MODE = NS.BagsBarVisibility
-local driverFrame, driverWasShown, driver, deviceHooks
+local driverFrame, driverWasShown, driver
 local nativeBagShowHooks = setmetatable({}, { __mode = "k" })
 local hoverRoots = setmetatable({}, { __mode = "k" })
 local hoverFrame, hoverAlpha, hoverApplied, hoverTimer, hoverComplete
@@ -144,6 +144,9 @@ Sync = function()
         return
     end
     if events then events:UnregisterAllEvents() end
+    -- InputUtil stores function values at login. Later hooks on the globals
+    -- would miss transitions, so listen after Blizzard switches the bars.
+    if requested and NS.Client.isForever then WaitFor("INPUT_DEVICE_INTERFACE_TRANSITION") end
     local frame = _G.BagsBar
     if requested and not frame then WaitFor("ADDON_LOADED") end
     local config = requested and M.active and frame and not S.GamepadUI() and M.config
@@ -165,12 +168,6 @@ end
 
 function NativeBagBar.Refresh()
     requested = true
-    -- Forever swaps the native mouse and Gamepad bars outside this module.
-    if not deviceHooks and NS.Client.isForever and _G.MainActionBar_InitializeMKB and _G.MainActionBar_InitializeGamepad then
-        hooksecurefunc("MainActionBar_InitializeMKB", Sync)
-        hooksecurefunc("MainActionBar_InitializeGamepad", Sync)
-        deviceHooks = true
-    end
     Sync()
 end
 

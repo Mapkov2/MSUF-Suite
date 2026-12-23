@@ -75,16 +75,21 @@ function BagsBar:IsMouseMotionEnabled() return self.motion end
 function BagsBar:SetMouseMotionEnabled(enabled) self.motion = enabled end
 function BagsBar:GetAlpha() return self.alpha end
 function BagsBar:SetAlpha(alpha) self.alpha = alpha end
-local deviceHooks = {}
+local function DeviceTransition(callback)
+    callback()
+    local received
+    for _, frame in ipairs(frames) do
+        if frame.events.INPUT_DEVICE_INTERFACE_TRANSITION then
+            frame.scripts.OnEvent(frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
+            received = true
+        end
+    end
+    assert(received, "device change missed after InputUtil registered the original callbacks")
+end
 if flavor == "Forever" then
     assert(NS.Client.isForever, "expected Forever client metadata")
     MainActionBar_InitializeGamepad = function() gamepad = true; BagsBar:Hide() end
     MainActionBar_InitializeMKB = function() gamepad = false; BagsBar:Show() end
-    hooksecurefunc = function(name, callback)
-        local native = assert(_G[name])
-        _G[name] = function() native(); callback() end
-        deviceHooks[name] = (deviceHooks[name] or 0) + 1
-    end
 end
 local timer
 C_Timer = { NewTimer = function(_, callback)
@@ -176,8 +181,7 @@ assert(BagsBar.shown and not BagsBar.driver, "editing did not restore the bag ba
 S.editMode = nil
 S.Apply("bags")
 if flavor == "Forever" then
-    assert(deviceHooks.MainActionBar_InitializeGamepad == 1 and deviceHooks.MainActionBar_InitializeMKB == 1)
-    MainActionBar_InitializeGamepad()
+    DeviceTransition(MainActionBar_InitializeGamepad)
 else
     gamepad = true
     BagsBar:Hide()
@@ -185,7 +189,7 @@ else
 end
 assert(not BagsBar.shown and not BagsBar.driver, "keyboard visibility overrode the Gamepad layout")
 if flavor == "Forever" then
-    MainActionBar_InitializeMKB()
+    DeviceTransition(MainActionBar_InitializeMKB)
 else
     gamepad = false
     BagsBar:Show()

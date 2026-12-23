@@ -1401,18 +1401,6 @@
    "symbol": "shouldShow (= C_ActionBar.ShouldShowKeyring)"
   },
   {
-   "file": "MSUF_Suite_Bags/NativeBagBar.lua",
-   "kind": "client",
-   "reason": "Only WoW Forever defines MainActionBar_InitializeGamepad to switch off the keyboard bag bar; Retail lacks it.",
-   "symbol": "MainActionBar_InitializeGamepad"
-  },
-  {
-   "file": "MSUF_Suite_Bags/NativeBagBar.lua",
-   "kind": "client",
-   "reason": "Only WoW Forever defines MainActionBar_InitializeMKB to show its keyboard bag bar; Retail lacks it.",
-   "symbol": "MainActionBar_InitializeMKB"
-  },
-  {
    "file": "MSUF_Suite_Bags/PhysicalSort.lua",
    "kind": "addon",
    "reason": "The native merchant frame is supplied by Blizzard_MerchantUI only after the merchant UI loads.",
