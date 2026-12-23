@@ -334,15 +334,25 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled)
     state.relevant = E.Relevant(state)
     if plan.range then SeedRange(state) end
     if plan.castLayout or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then L.Anchors(state) end
+    -- E.Suspend hid the texts of a frame that left in combat. Every plate type shows them again, before the layers read their alpha.
+    if state.suspended and mutable then E.Resume(state) end
     PlateLayers(state, true)
     Presentation(state)
     if mutable then
-        if P.FriendlyNames.nameOnlyEnabled and P.FriendlyNames.IsNameOnly(uf) then
-            T.Apply(state) E.Hide(state)
-        else
-            E.Resume(state) T.Apply(state) E.Execute(state) E.Identity(state)
-        end
+        local names = P.FriendlyNames
+        T.Apply(state)
+        if names.nameOnlyEnabled and names.IsNameOnly(uf) then E.Hide(state) else E.Execute(state) E.Identity(state) end
     end
+end
+
+function Extensions.RefreshRole(uf)
+    if not plan.focusReminder then return end
+    local state = states[uf]
+    if not state or restores[state] then return end
+    local relevant = E.Relevant(state)
+    if relevant == state.relevant then return end
+    state.relevant = relevant
+    if L.Mutable(state, uf) then E.Reminder(state, hasFocus == false and (relevant or state.casting == true)) end
 end
 
 function Extensions.RepaintLayers(uf)

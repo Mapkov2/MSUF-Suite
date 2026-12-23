@@ -11,7 +11,7 @@ local npcHealthBars = private.ForcedNPCHealth or setmetatable({}, { __mode = "k"
 Names.npcHealthBars = npcHealthBars
 local nameHooked, colorRevision, friendlyR, friendlyG, friendlyB, friendlyOverride = nil, 0
 local visualFields = { "HealthBarsContainer", "CastBarsContainer", "AurasFrame", "RaidTargetFrame", "ClassificationFrame",
-    "PlayerLevelDiffFrame", "WidgetContainer" }
+    "PlayerLevelDiffFrame", "LevelFrame", "selectionHighlight", "WidgetContainer" }
 function Names.Bind(module, restore) M, restorePlate = module, restore end
 local IsForbidden, Public, InCombat = NS.Safety.IsForbidden, S.Public, NS.InCombat
 local function SafeBase(frame) return frame and not IsForbidden(frame) end
@@ -99,27 +99,26 @@ function Names.Filter(uf, prefix)
     end
 end
 
--- Blizzard's names-only friendly player (UpdateShowOnlyName: the CVar nameplateShowOnlyNameForFriendlyPlayerUnits)
--- shows its name and nothing else, so the skin styles that name alone: no bar, castbar, threat, status, level,
--- aura or extension work. plain[uf]: the plate carries no skin but its name (a whole RestorePlate, then this paint).
+-- Blizzard's names-only friendly player shows just its name. plain[uf] marks the frame
+-- after a full restore and this name-only pass, so bar and aura updates can skip it.
 local plain = setmetatable({}, { __mode = "k" })
 Names.plain = plain
 
 -- A true result means only the player's name was painted. Otherwise a full paint follows.
-function Names.PaintPlain(uf)
-    local only = M.active and Safe(uf) and uf.showOnlyName
+function Names.PaintPlain(uf, checked)
+    local only = (checked or M.active and Safe(uf)) and uf.showOnlyName
     if not Public(only) or only ~= true then
         plain[uf] = nil
         return false
     end
     if not plain[uf] then restorePlate(uf, true) end
-    local scope, text = private.PlateScope(uf), private.Text
-    local config, prefix = Kinds.Views[scope], Kinds.Side[scope]
+    local scope, text = "friendly", private.Text
+    local config, prefix = Kinds.Views.friendly, "friendly"
     Names.Filter(uf, prefix)
     local styled = config.look ~= private.Mode.LOOK_BLIZZARD and config[prefix] == true
     if styled or text.sharedBy[scope] and config[prefix] then
         local style = text.styles[scope]
-        text.Apply(uf.name, style, style.size)
+        text.Apply(uf.name, style, style.size, nil, NamePlateSetupOptions.healthBarFontHeight)
     else
         text.Restore(uf.name)
     end
@@ -253,20 +252,21 @@ local function SyncHealth(uf, kind, onlyName)
     local bar = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     local owned = npcHealthBars[uf]
     if not wanted and not owned then return end
-    -- SetShowOnlyName also updates native Show/Hide and component state.
+    -- Keep Blizzard's showOnlyName field secure across plate reuse. Own only visibility.
     if NS.InCombat() then
         M.pendingPlates[uf] = true
         return
     end
     if owned and (owned ~= bar or not wanted) then
         if not Writable(uf, owned) then return end
-        if owned == bar and native == true then owned:SetShowOnlyName(true) end
+        if owned == bar and native == true then owned:Hide() end
         npcHealthBars[uf] = nil
     end
     if not wanted or not Writable(uf, bar) then return end
     local hidden = bar:IsShowOnlyName()
-    if S.Public(hidden) and hidden == true then
-        bar:SetShowOnlyName(false)
+    local widgets, object = bar:IsWidgetsOnlyMode(), bar:IsGameObject()
+    if S.Public(hidden) and hidden and S.Public(widgets) and not widgets and S.Public(object) and not object then
+        bar:Show()
         npcHealthBars[uf] = bar
     end
 end

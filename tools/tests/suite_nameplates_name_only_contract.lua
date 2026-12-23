@@ -184,17 +184,25 @@ assert(not Paint(uf, "nameplate1") and uf.HealthBarsContainer.alpha == .8,
     "a friendly quest NPC retained the neutral name-only mode")
 local npcHealth = Region(1)
 function npcHealth:IsShowOnlyName() return self.nativeNames end
-function npcHealth:SetShowOnlyName(on) self.nativeNames = on end
+function npcHealth:SetShowOnlyName() error("insecure caller attempted to write the native component state") end
+function npcHealth:IsWidgetsOnlyMode() return self.widgets end
+function npcHealth:IsGameObject() return self.object end
+function npcHealth:Show() self.shown = true end
+function npcHealth:Hide() self.shown = false end
 function npcHealth:SetIsTarget() uf.name.glyphR, uf.name.glyphG, uf.name.glyphB = 1, 1, 1 end
 uf.HealthBarsContainer.healthBar, uf.showOnlyName, npcHealth.nativeNames = npcHealth, true, true
+npcHealth.widgets = true
 Names.SyncNPCHealth(uf, "friendlyNpc", false)
-assert(not npcHealth.nativeNames, "the friendly-player CVar still hid a friendly NPC's requested bar")
+assert(not npcHealth.shown)
+npcHealth.widgets = false
+Names.SyncNPCHealth(uf, "friendlyNpc", false)
+assert(npcHealth.shown and npcHealth.nativeNames, "the friendly-player CVar still hid a friendly NPC's requested bar")
 combat = true
 Names.SyncNPCHealth(uf, "friendlyPlayer", false)
-assert(not npcHealth.nativeNames and owner.pendingPlates[uf], "combat changed native component visibility")
+assert(npcHealth.shown and owner.pendingPlates[uf], "combat changed native component visibility")
 combat = false
 Names.SyncNPCHealth(uf, "friendlyPlayer", false)
-assert(npcHealth.nativeNames, "a recycled player lost Blizzard's native display")
+assert(not npcHealth.shown and npcHealth.nativeNames, "a recycled player lost Blizzard's native display")
 reaction = 4
 assert(Paint(uf, "nameplate1"))
 for _, selected in ipairs({true, false}) do
