@@ -203,10 +203,10 @@ local function NeutralDisplay(row)
         if not P.Get(ID, "neutralPlateNameOnly") then return 1 end
         return (P.Get(ID, "neutralNameOnlyMode") or 1) + 1
     end
-    row.set = function(value)
+    P.MapDropdown(row, ID, "neutralPlateNameOnly", function(value)
         local choice = tonumber(value) or 1
-        return P.SetMany(ID, { neutralPlateNameOnly = choice > 1, neutralNameOnlyMode = math.max(1, choice - 1) })
-    end
+        return { neutralPlateNameOnly = choice > 1, neutralNameOnlyMode = math.max(1, choice - 1) }
+    end)
     return row
 end
 
