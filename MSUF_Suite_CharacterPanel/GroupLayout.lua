@@ -620,6 +620,16 @@ local function UpdateOwnedScroll(list, content, reset)
     return list.offset
 end
 
+function Layout.ResizeList(list, height)
+    list.height = height
+    list.scroll:SetSize(list.width + (list.track and SCROLL_WIDTH or 0), height)
+    if list.track then
+        list.canvas:GetParent():SetSize(list.width, height)
+        list.bar:SetSize(SCROLL_WIDTH, height)
+        if list.content then UpdateOwnedScroll(list, list.content, false) end
+    end
+end
+
 function Layout.UpdateScroll(list, content, reset)
     if list.track then return UpdateOwnedScroll(list, content, reset) end
     local scroll = list.scroll

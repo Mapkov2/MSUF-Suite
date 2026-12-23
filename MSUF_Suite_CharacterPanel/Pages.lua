@@ -344,7 +344,7 @@ end
 
 local providers = {
     itemLevel = { ReadItemLevel, { "PLAYER_AVG_ITEM_LEVEL_UPDATE", "PLAYER_EQUIPMENT_CHANGED" }, header = "average" },
-    equipmentSets = { function(state) return state.setName or NO_SET end, {}, header = "sets", action = "equipmentSets" },
+    equipmentSets = { function(state) return state.setName == false and NO_SET or state.setName end, {}, header = "sets", action = "equipmentSets" },
     durability = { ReadDurability, { "UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED" }, durability = true },
     missingEnchants = { function(state) return Pages.AuditCount(state.gear, "missingEnchants") end, auditChange, audit = true },
     emptySockets = { function(state) return Pages.AuditCount(state.gear, "emptySockets") end, auditChange, audit = true },

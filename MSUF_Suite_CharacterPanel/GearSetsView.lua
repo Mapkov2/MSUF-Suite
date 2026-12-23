@@ -230,6 +230,16 @@ local function EditorInput(view, editor, available)
     return input
 end
 
+local function PlaceEditor(editor, height)
+    local style = editor.style
+    local available = style.width - 2 * INSET
+    local half = (available - GAP) / 2
+    editor.error:SetPoint("TOPLEFT", INSET, -(height - 68))
+    style.Place(editor.slots, INSET, height - 104, available, BUTTON)
+    style.Place(editor.accept, INSET, height - INSET - BUTTON, half, BUTTON)
+    style.Place(editor.cancel, INSET + half + GAP, height - INSET - BUTTON, half, BUTTON)
+end
+
 local function NewEditor(pane)
     local view, style = pane.list.view, pane.list.style
     local editor = NS.Window.CreateChild(view, "Frame", pane)
@@ -237,7 +247,6 @@ local function NewEditor(pane)
     editor:SetScript("OnHide", CloseEditor)
     editor.pane, editor.style, editor.icons = pane, style, {}
     local available = style.width - 2 * INSET
-    local half = (available - GAP) / 2
     editor.title = EditorLabel(view, editor, "", 30, style.title)
     EditorLabel(view, editor, NS.Text("Equipment set name"), 50, style.text)
     EditorLabel(view, editor, NS.Text("Set icon"), 98, style.text)
@@ -246,13 +255,11 @@ local function NewEditor(pane)
     editor.slots = Button(view, editor, style, NS.Text("Ignored equipment slots"), function(button)
         if editor.entry then Actions.NewSlots(button, editor.entry) end
     end)
-    style.Place(editor.slots, INSET, style.height - 104, available, BUTTON)
     editor.accept = Button(view, editor, style, NS.String(SAVE) or NS.Text("Save current equipment"), function()
         AcceptEditor(editor)
     end)
-    local cancel = Button(view, editor, style, NS.Text("Cancel"), function() CloseEditor(editor) end)
-    style.Place(editor.accept, INSET, style.height - INSET - BUTTON, half, BUTTON)
-    style.Place(cancel, INSET + half + GAP, style.height - INSET - BUTTON, half, BUTTON)
+    editor.cancel = Button(view, editor, style, NS.Text("Cancel"), function() CloseEditor(editor) end)
+    PlaceEditor(editor, style.height - (pane.topOffset or 0))
     return editor
 end
 
@@ -306,6 +313,7 @@ local function LayoutPane(pane, topOffset, style)
     pane.topOffset = topOffset
     local height = style.height - topOffset
     pane:SetSize(style.width, height)
+    if pane.editor then PlaceEditor(pane.editor, height) end
     pane:ClearAllPoints()
     pane:SetPoint("TOPRIGHT", 0, -topOffset)
     local available = style.width - 2 * INSET
@@ -314,10 +322,9 @@ local function LayoutPane(pane, topOffset, style)
     local startY = showTitle and START or 38
     local topButtonsY = showTitle and 29 or 6
     local listHeight = math.max(40, height - startY - 3 * BUTTON - 3 * GAP - INSET)
-    pane.list.height = listHeight
+    Layout.ResizeList(pane.list, listHeight)
     pane.list.scroll:ClearAllPoints()
     pane.list.scroll:SetPoint("TOPLEFT", INSET, -startY)
-    pane.list.scroll:SetSize(available, listHeight)
     pane.blank:ClearAllPoints()
     pane.blank:SetPoint("TOPLEFT", INSET, -topButtonsY)
     pane.blank:SetPoint("RIGHT", -INSET, 0)
@@ -488,10 +495,9 @@ function SetView.UpdateRailTabs(view, shown, equipmentActive, style)
     if view.railTopOffset ~= top then
         view.railTopOffset = top
         local height = style.height - top - 32
-        view.rail.height = height
+        Layout.ResizeList(view.rail, height)
         view.rail.scroll:ClearAllPoints()
         view.rail.scroll:SetPoint("TOPLEFT", 0, -top)
-        view.rail.scroll:SetSize(style.width, height)
     end
     if shown then
         PaintRailTab(view, bar.attributes, not equipmentActive, style)

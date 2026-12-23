@@ -55,6 +55,7 @@ local methods = {
     SetSnapToPixelGrid = Write, SetTexelSnappingBias = Write,
     SetFrameStrata = function(self, strata) self.strata = strata Write() end,
     GetFrameStrata = function(self) return self.strata or "MEDIUM" end,
+    GetParent = function(self) return self.parent end,
     SetParent = function(self, parent) self.parent = parent Write() end,
     SetHitRectInsets = function(self, left, right, top, bottom) self.insets = {left, right, top, bottom} Write() end,
     SetFrameLevel = function(self, level)
