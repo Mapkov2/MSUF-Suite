@@ -30,43 +30,51 @@ local function Offset(state, region, x, y, force)
     end
 end
 
--- Correct links for native regions anchored to two independently movable elements
--- (Blizzard_NamePlateUnitFrame:UpdateAnchors / CastingBar:ApplyStyleAndAnchoring).
-local function SaveLink(links, region, point, owner, relative, x, y, fixed)
-    -- XML points survive native rebuilds in combat. Keep a single restore
-    -- record for each, even if the offset is reapplied many times.
+-- Slots 1..count hold the native Point arguments in rollback order.
+-- XML points survive UpdateAnchors. Keep just one copy of each until restored.
+-- For dependent anchors, apply the compensation as soon as the slot is live.
+local function SaveLink(links, region, point, owner, relative, x, y, dx, dy, fixed)
+    if dx == 0 and dy == 0 then return end
     if fixed then
-        for i = 1, #links do
+        for i = 1, links.count do
             local old = links[i]
             if old.nativeFixed and old[1] == region and old[2] == point then return end
         end
+        links.hasFixed = true
     end
-    local link = links.spare
+    local i = links.count + 1
+    local link = links[i]
     if link then
-        links.spare = link[1]
-        link[1], link[2], link[3], link[4], link[5], link[6] = region, point, owner, relative, x, y
+        link[1] = region
+        link[2] = point
+        link[3] = owner
+        link[4] = relative
+        link[5] = x
+        link[6] = y
     else
         link = { region, point, owner, relative, x, y }
+        links[i] = link
     end
     link.nativeFixed = fixed
-    links[#links + 1] = link
+    links.count = i
+    if dx then Point(region, point, owner, relative, x - dx, y - dy) end
 end
 G.SaveLink = SaveLink
 
 local function Link(state, region, point, owner, relative, x, y, dx, dy)
     if dx == 0 and dy == 0 or not Accessible(region) or not owner then return end
-    SaveLink(state.links, region, point, owner, relative, x, y)
-    Point(region, point, owner, relative, x - dx, y - dy)
+    SaveLink(state.links, region, point, owner, relative, x, y, dx, dy)
 end
 
 G.Accessible, G.Offset, G.Link = Accessible, Offset, Link
 
 -- Both clients place the level badge beside the bar. Forever's display policy can precede its Show.
-function G.LevelBadgeShown(uf, unit)
+function G.LevelBadgeShown(uf, unit, combat)
     local badge = uf.PlayerLevelDiffFrame
-    if not Public(badge) then return nil end
+    if combat then
+        if not G.CombatWritable(badge, true) then return nil end
+    elseif not Public(badge) or badge and Safety.IsForbidden(badge) then return nil end
     if not badge then return false end
-    if Safety.IsForbidden(badge) then return nil end
     if not NS.Client.isForever then
         local shown = badge:IsShown()
         if Public(shown) then return shown end
@@ -85,7 +93,6 @@ function G.LevelBadgeShown(uf, unit)
 end
 
 local Writable = private.CanAccessContext
-
 G.Writable = Writable
 
 local spareAuraRows = setmetatable({}, { __mode = "k" })
@@ -631,31 +638,24 @@ function G.CastIconStyle(state, uf, plan)
     return true
 end
 
--- Link without the region checks: CastOffsets has checked the container, the cast and its icon.
-local function CastLink(state, region, point, owner, relative, x, y, dx, dy)
-    if dx == 0 and dy == 0 then return end
-    SaveLink(state.links, region, point, owner, relative, x, y)
-    Point(region, point, owner, relative, x - dx, y - dy)
-end
-
 -- Rebuild the native castbar edges with the configured width and position.
 -- Its parent anchors the health bar and keeps its own size.
 local function CastWidth(state, cast, container, setup, plan, delta)
-    local half = delta / 2
+    local links, half = state.links, delta / 2
     local x, y = plan.Cast[1], plan.Cast[2]
     if setup.useClassicCastBar then
         local h, baseY = setup.horizontalScale, .5 * setup.verticalScale
-        CastLink(state, cast, "TOPLEFT", container, "TOPLEFT", 20.75 * h, baseY, half - x, -y)
-        CastLink(state, cast, "BOTTOMRIGHT", container, "BOTTOMRIGHT", -3.5 * h, baseY, -half - x, -y)
+        SaveLink(links, cast, "TOPLEFT", container, "TOPLEFT", 20.75 * h, baseY, half - x, -y)
+        SaveLink(links, cast, "BOTTOMRIGHT", container, "BOTTOMRIGHT", -3.5 * h, baseY, -half - x, -y)
     elseif setup.spellNameInsideCastBar then
-        CastLink(state, cast, "TOPLEFT", container, "TOPLEFT", 0, 0, half - x, -y)
-        CastLink(state, cast, "BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0, -half - x, -y)
+        SaveLink(links, cast, "TOPLEFT", container, "TOPLEFT", 0, 0, half - x, -y)
+        SaveLink(links, cast, "BOTTOMRIGHT", container, "BOTTOMRIGHT", 0, 0, -half - x, -y)
     else
         local iconX, iconY = plan.CastIcon[1], plan.CastIcon[2]
-        CastLink(state, cast, "LEFT", container, "BOTTOMLEFT", 0, 0, half - x, -y)
-        CastLink(state, cast, "RIGHT", container, "BOTTOMRIGHT", 0, 0, -half - x, -y)
-        CastLink(state, cast.Icon, "BOTTOMLEFT", container, "BOTTOMLEFT", 0, 0, half - iconX, -iconY)
-        CastLink(state, cast, "BOTTOM", cast.Icon, "TOP", 0, 0, iconX - half - x, iconY - y)
+        SaveLink(links, cast, "LEFT", container, "BOTTOMLEFT", 0, 0, half - x, -y)
+        SaveLink(links, cast, "RIGHT", container, "BOTTOMRIGHT", 0, 0, -half - x, -y)
+        SaveLink(links, cast.Icon, "BOTTOMLEFT", container, "BOTTOMLEFT", 0, 0, half - iconX, -iconY)
+        SaveLink(links, cast, "BOTTOM", cast.Icon, "TOP", 0, 0, iconX - half - x, iconY - y)
     end
 end
 

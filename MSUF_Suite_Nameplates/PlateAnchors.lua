@@ -15,7 +15,7 @@ local function Defer(uf) module.pendingPlates[uf] = true end
 local function AuraAnchor(state, region, point, owner, relative, x, y, dx, dy, fixed)
     if dx == 0 and dy == 0 then return true end
     if not Public(region) or not Accessible(region) or not Public(owner) or not owner then return false end
-    Geometry.SaveLink(state.links, region, point, owner, relative, x, y, fixed)
+    Geometry.SaveLink(state.links, region, point, owner, relative, x, y, nil, nil, fixed)
     Point(region, point, owner, relative, x + dx, y + dy)
     return true
 end
@@ -226,7 +226,7 @@ function Parts.CanRelease(state, uf)
     for region in pairs(state.offsets) do
         if not CombatWritable(region) then return false end
     end
-    for i = 1, #state.links do
+    for i = 1, state.links.count do
         local link = state.links[i]
         if link.nativeFixed and (not CombatWritable(uf.AurasFrame)
             or not PointWritable(link[1]) or not CombatWritable(link[3])) then return false end

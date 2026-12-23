@@ -27,7 +27,7 @@ local function AcquireState(uf)
         spareStates[uf] = nil
         return state
     end
-    return { offsets = {}, links = {} }
+    return { offsets = {}, links = { count = 0 } }
 end
 local function RestoreLinks(state, uf, recycled)
     local links, moved = state.links, movedParts[uf]
@@ -37,20 +37,36 @@ local function RestoreLinks(state, uf, recycled)
         Defer(uf)
         return false
     end
-    for i = #links, 1, -1 do
+    links.restoring = true
+    for i = links.count, 1, -1 do
         local link = links[i]
-        if recycled and not link.nativeFixed then
-            table.remove(links, i)
-            link[1], link[3], links.spare = links.spare, nil, link
-        elseif Accessible(link[1]) then
-            local r, p, o, rel, x, y = link[1], link[2], link[3], link[4], link[5], link[6]
-            table.remove(links, i)
-            Point(r, p, o, rel, x, y)
-            link[1], link[3], links.spare = links.spare, nil, link
+        local restore = not recycled or link.nativeFixed
+        if not restore or Accessible(link[1]) then
+            local region, owner = link[1], link[3]
+            local last = links.count
+            if i < last then
+                -- Keep denied links in their original order for the next rollback.
+                for j = i, last - 1 do links[j] = links[j + 1] end
+                links[last] = link
+            end
+            links.count = last - 1
+            link[1], link[3] = nil, nil
+            if restore then
+                Point(region, link[2], owner, link[4], link[5], link[6])
+                if not links.restoring then
+                    -- A nested UpdateAnchors took over the stack. Only an unbound
+                    -- release may finish cleaning up the remaining offsets.
+                    if recycled == nil or states[uf] ~= state then return false end
+                    local unit = uf.unit
+                    return Public(unit) and (unit == nil or type(unit) == "string" and module.activeUnits[unit] ~= uf)
+                end
+            end
         else
             Defer(uf)
         end
     end
+    links.restoring = nil
+    if links.count == 0 then links.hasFixed = nil end
     return true
 end
 
@@ -224,7 +240,7 @@ local function Restore(uf, recycled)
         end
         if not state.retired or Safety.IsForbidden(uf) or not Parts.CanRelease(state, uf) then return end
     end
-    recycled = recycled or state.retired
+    if state.retired then recycled = true end
     if recycled then
         -- ApplyFrameOptions and UpdateAnchors rebuild these sizes, anchors
         -- and justification before the pooled frame represents a new unit.
@@ -248,7 +264,7 @@ local function Restore(uf, recycled)
             Defer(uf)
         end
     end
-    if not next(state.offsets) and #state.links == 0 and not state.healthSize and not state.geometry
+    if not next(state.offsets) and state.links.count == 0 and not state.healthSize and not state.geometry
         and not state.iconZoom and not (state.auraStyles and next(state.auraStyles)) then
         local offsets, links, auraList = state.offsets, state.links, state.spareAuraStyles
         for key in pairs(state) do state[key] = nil end
@@ -284,26 +300,25 @@ local function OnAnchors(uf)
         -- badge reservation. Restore only fixed XML links before applying
         -- saved offsets again; rebuilt anchors belong to Blizzard.
         local links, retained = state.links, 0
-        for index = 1, #links do
-            local link = links[index]
-            if link.nativeFixed then
-                if not locked and Accessible(link[1]) then
-                    Point(unpack(link))
-                else
-                    -- An inaccessible row keeps its original point even outside combat.
-                    -- Swap so the free list never gets a second reference to a retained record.
-                    if not locked then Defer(uf) end
+        links.restoring = nil
+        if links.hasFixed then
+            for index = 1, links.count do
+                local link = links[index]
+                if link.nativeFixed then
                     retained = retained + 1
                     links[index], links[retained] = links[retained], link
                 end
             end
+            links.hasFixed = retained > 0
         end
-        -- Only recycle after the writes above, which can re-enter the layout.
-        for index = retained + 1, #links do
+        -- Keep the slots, never the regions or their owners from the last binding.
+        for index = retained + 1, links.count do
             local link = links[index]
-            links[index] = nil
-            link[1], link[3], links.spare = links.spare, nil, link
+            link[1] = nil
+            link[3] = nil
         end
+        links.count = retained
+        if retained > 0 and not locked and not RestoreLinks(state, uf) then return end
         Geometry.NativeAnchorsReset(state, uf) -- Blizzard rebuilt the anchors and justification.
         state.nameWidthGeneration, state.healthTextApplied, state.generation = nil, nil, nil
         state.nativeReset, state.combatCastApplied = true, nil
@@ -317,13 +332,15 @@ local function OnAnchors(uf)
         return Layout.Restore(uf)
     end
     if active then
-        local prefix = private.PlatePrefix(uf)
+        -- Resolve once so the side and the settings view use the same binding.
+        local scope = PlateScope(uf)
+        local prefix = Kinds.Side[scope]
         if prefix then
             -- Blizzard can rebuild a recycled frame several times during SetUnit.
             -- OnAdded paints the settled frame once, after native setup.
             local unit = uf.unit
             if Public(unit) and type(unit) == "string" and module.activeUnits[unit] == uf then
-                Layout.Reapply(uf, prefix)
+                Layout.Reapply(uf, prefix, scope)
             end
         elseif not locked then
             return
@@ -514,8 +531,7 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
     if label and not CombatWritable(label) then return end
     local badge
     if NS.Client.isForever and config.barGeometry == Mode.SAME_GEOMETRY then
-        if not CombatWritable(uf.PlayerLevelDiffFrame, true) then return end
-        badge = Geometry.LevelBadgeShown(uf, unit)
+        badge = Geometry.LevelBadgeShown(uf, unit, true)
         if badge == nil or badge and (not Finite(setup.playerLevelDiffWidth) or not Geometry.CombatControlAuras(uf)) then return end
     end
     local width, height, delta = BarDimensions(uf, setup, config, plan)
@@ -664,7 +680,7 @@ local function Lay(uf, prefix, force, scope)
     force = force or state.nativeReset or movedParts[uf] ~= nil -- a part that was moved has lost its offset
     if state.nameAnchor and not RestoreNameAnchor(state, uf) then return end
     if not RestoreHeader(state, uf) then return end
-    if (state.links[1] or movedParts[uf]) and not RestoreLinks(state, uf) then return end
+    if (state.links.count > 0 or movedParts[uf]) and not RestoreLinks(state, uf) then return end
     local prevInset, prevHeight = state.geometry and state.geometry.inset,
         state.geometry and state.geometry.healthHeight or setup.healthBarHeight
     local width, height, delta = BarDimensions(uf, setup, config, plan)
@@ -697,8 +713,8 @@ end
 function Layout.Apply(uf, prefix, scope)
     if Lay(uf, prefix, false, scope) then Settle(uf) end
 end
-function Layout.Reapply(uf, prefix)
-    if Lay(uf, prefix, true) then Settle(uf) end
+function Layout.Reapply(uf, prefix, scope)
+    if Lay(uf, prefix, true, scope) then Settle(uf) end
 end
 function Layout.NameLimits()
     nameLimits = private.NameText.limits or {}

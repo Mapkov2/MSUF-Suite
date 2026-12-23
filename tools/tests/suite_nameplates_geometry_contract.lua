@@ -184,6 +184,50 @@ local function CheckCombatParts(uf, forever)
     assert(d.points.LEFT[3] == 0 and b.points.RIGHT[3] == -5 and cc.points.LEFT[3] == 5,
         "restoration compounded the native aura anchors")
 
+    -- A native rebuild can take over mid-rollback, including when a live
+    -- binding immediately refills the same number of slots.
+    local point, unit = b.SetPoint, uf.unit
+    local function RebuildOnRestore(self, anchor, ...)
+        point(self, anchor, ...)
+        if anchor == "BOTTOM" then return end
+        self.SetPoint = point
+        Rebuild()
+    end
+    for _, cleared in ipairs({ true, false }) do
+        Apply()
+        module.activeUnits[unit] = nil
+        if cleared then uf.unit = nil end
+        b.SetPoint = RebuildOnRestore
+        layout.Restore(uf, cleared)
+        assert(b.SetPoint == point and b.points.RIGHT[3] == -5 and d.points.LEFT[3] == 0
+            and h.y == 0 and uf.RaidTargetFrame.x == 0, "nested rebuild interrupted a retiring plate's rollback")
+        uf.unit, module.activeUnits[unit] = unit, uf
+        Apply()
+        CheckEnemy()
+        layout.Restore(uf)
+        assert(d.points.LEFT[3] == 0 and b.points.RIGHT[3] == -5 and cc.points.LEFT[3] == 5,
+            "a nested rebuild corrupted the next plate's restore records")
+    end
+    Apply()
+    point = d.SetPoint
+    d.SetPoint = RebuildOnRestore
+    layout.Restore(uf)
+    CheckEnemy()
+    layout.Restore(uf)
+    assert(d.points.LEFT[3] == 0 and b.points.RIGHT[3] == -5 and cc.points.LEFT[3] == 5,
+        "an interrupted rollback consumed the newly applied anchors")
+
+    -- A partial rollback leaves both a dynamic point and an XML point live.
+    -- Both must keep their own native coordinates until access returns.
+    Apply()
+    b.forbidden, cc.forbidden = true, true
+    layout.Restore(uf)
+    assert(b.points.RIGHT[3] == 5 and cc.points.LEFT[3] == -24 and d.points.LEFT[3] == 0,
+        "partial rollback lost a blocked anchor or skipped a writable one")
+    b.forbidden, cc.forbidden = nil, nil
+    layout.Restore(uf)
+    assert(b.points.RIGHT[3] == -5 and cc.points.LEFT[3] == 5, "a retained anchor used a recycled slot")
+
     -- Outside combat a single XML point can still be inaccessible during a native rebuild.
     -- The other row restores now. Its neighbour must keep its own rollback record.
     Apply()
@@ -492,17 +536,28 @@ for _, forever in ipairs({ false, true }) do
                 for _ = 1, 100 do uf.hook(uf) end
                 local growth = collectgarbage("count") - memory
                 collectgarbage("restart")
-                local writes, styleReads, instructions = calls - beforeWrites, reads, 0
-                debug.sethook(function() instructions = instructions + 1 end, "", 1)
-                uf.hook(uf)
-                debug.sethook()
+                local writes, styleReads = calls - beforeWrites, reads
+                local function RebuildCost(plate)
+                    local instructions = 0
+                    debug.sethook(function() instructions = instructions + 1 end, "", 1)
+                    plate.hook(plate)
+                    debug.sethook()
+                    return instructions
+                end
+                local instructions = RebuildCost(uf)
+                private.UnitKinds[uf] = "enemyNpc"
+                local bound = RebuildCost(uf)
+                private.UnitKinds[uf] = nil
                 C_CVar.GetCVar = getStyle
-                print(("100 combat cast rebuilds (%s): %d style reads, %d writes, %.2f KB; %d instructions/rebuild")
-                    :format(forever and "Forever" or "Retail", styleReads, writes, growth, instructions))
+                print(("100 combat cast rebuilds (%s): %d style reads, %d writes, %.2f KB; %d instructions/rebuild, %d bound")
+                    :format(forever and "Forever" or "Retail", styleReads, writes, growth, instructions, bound))
                 assert(writes == 1500, "unexpected combat geometry writes")
                 assert(styleReads == 100, "combat rebuild queried the native style again for the horizontal width")
                 assert(growth < 1, "combat anchor snapshots allocated on every rebuild")
-                assert(instructions <= (forever and 2960 or 2440), "cast rebuild exceeded the Lua instruction budget")
+                -- Keep the five-link combat rebuild within its original budget, including
+                -- Forever's badge, aura container and both control-region protection checks.
+                assert(instructions <= (forever and 2755 or 2428), "cast rebuild exceeded the Lua instruction budget")
+                assert(bound <= (forever and 2725 or 2398), "bound NPC cast rebuild exceeded the Lua instruction budget")
                 -- Out of combat a native rebuild and a release plus add reuse the anchor, offset and size records.
                 combat = false
                 local function Garbage(fn)
@@ -551,6 +606,13 @@ for _, forever in ipairs({ false, true }) do
                 uf.hook(uf)
                 assert(calls == beforeWrites and module.pendingPlates[uf], "secret optional cast region passed preflight")
                 cast.BorderShield = nil
+                if forever then
+                    local badge = uf.PlayerLevelDiffFrame
+                    uf.PlayerLevelDiffFrame, module.pendingPlates[uf] = "secret", nil
+                    uf.hook(uf)
+                    assert(calls == beforeWrites and module.pendingPlates[uf], "secret level badge passed the cast preflight")
+                    uf.PlayerLevelDiffFrame = badge
+                end
                 config.enemyCastWidthMode, config.enemyCastManualWidth = nil, nil
                 private.Layout.Configure(Views(config))
                 uf.hook(uf)
@@ -563,7 +625,12 @@ for _, forever in ipairs({ false, true }) do
                     { container, "restrictedScale" }, { cast.CastTargetNameText, "restrictedScale" },
                 }
                 if forever then
+                    denied[#denied + 1] = { uf.PlayerLevelDiffFrame, "protected" }
+                    denied[#denied + 1] = { uf.PlayerLevelDiffFrame, "forbidden" }
+                    denied[#denied + 1] = { uf.PlayerLevelDiffFrame, "restricted" }
+                    denied[#denied + 1] = { auras, "restricted" }
                     denied[#denied + 1] = { auras.CrowdControlListFrame, "protected" }
+                    denied[#denied + 1] = { auras.LossOfControlFrame, "restrictedScale" }
                 end
                 for _, deniedRegion in ipairs(denied) do
                     local region, flag = deniedRegion[1], deniedRegion[2]
