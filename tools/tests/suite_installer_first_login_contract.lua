@@ -7,7 +7,8 @@ local function Check(value, message)
     checks = checks + 1
 end
 
-for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
+do
+    local host = os.getenv("MSUF_SUITE_TEST_HOST") or root .. "/../MidnightSimpleUnitFrames-7.0"
     for _, forever in ipairs({ false, true }) do
         MSUF2, MSUF_UI, MSUF, MSUFSuiteInstallFrame = nil, nil, nil, nil
         local namespace = { Client = { Flavor = "Mainline", IsForever = forever,
@@ -15,12 +16,14 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
         local suite = H.Setup({ root = root, forever = forever, msuf = namespace })
         -- The host settles clean SavedVariables before the dependent Suite.
         MSUF_GlobalDB, MSUF_DB, MSUF_ActiveProfile = nil, nil, nil
-        local hostRoot = root .. "/../" .. host .. "/MidnightSimpleUnitFrames/"
+        local hostRoot = host .. "/MidnightSimpleUnitFrames/"
         assert(loadfile(hostRoot .. "Kernel/MSUF_SuiteLink.lua"))("MidnightSimpleUnitFrames", namespace)
         assert(loadfile(hostRoot .. "State/MSUF_FirstLoad.lua"))("MidnightSimpleUnitFrames", namespace)
         local firstLoad = namespace.FirstLoad6
         Check(firstLoad:GetInstallKind() == "fresh", host .. ": fixture is not a fresh host")
-        Check(firstLoad:IsFirstRunPending() == not forever, host .. ": wrong client onboarding policy")
+        -- 8.0 presents the fresh frame picker on Forever without onboarding scenes.
+        local pending = not forever or firstLoad.QuickSetup ~= nil
+        Check(firstLoad:IsFirstRunPending() == pending, host .. ": wrong client onboarding policy")
         Check(suite.Host.build == "Classic", host .. ": modern host guard was bypassed")
         Check(suite.Installer.MaybeShow("login") == true,
             host .. ": unloaded Options prevented the automatic installer")
@@ -36,9 +39,9 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
             host .. ": loaded but hidden Options prevented automatic setup")
         MSUFSuiteInstallFrame:Hide()
         MSUF2.frame:Show()
-        Check(suite.Installer.MaybeShow("login") == forever,
+        Check(suite.Installer.MaybeShow("login") == not pending,
             host .. ": visible host onboarding lost its existing priority")
-        if forever then MSUFSuiteInstallFrame:Hide() end
+        if not pending then MSUFSuiteInstallFrame:Hide() end
         if not forever then
             firstLoad:Start("guided_tour")
             Check(suite.Installer.MaybeShow("login") == false, "visible Quick Setup was interrupted")
@@ -115,6 +118,9 @@ for _, host in ipairs({ "MidnightSimpleUnitFrames-7.0" }) do
             afterOpen()
         end
         assert(loadfile(hostRoot .. "Runtime/MSUF_HostAPI.lua"))("MidnightSimpleUnitFrames", namespace)
+        -- Exercise the real frame launcher on the pre-QuickSetup interface.
+        -- QuickLogin below exercises the complete 8.0 interface separately.
+        namespace.HostAPI = { OpenUnitFrameSetup = assert(namespace.HostAPI.OpenUnitFrameSetup) }
         Check(suite.Installer.MaybeShow("login"), "loaded Core could not claim the setup")
         Check(coreOpens == (forever and 3 or 4) and not window:IsShown(), "loaded Core opened both setups")
 
