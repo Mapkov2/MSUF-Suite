@@ -214,16 +214,16 @@ local function SetAnchor(bar, point, rel, relPoint, x, y, followed)
         if bar.aX == x and bar.aY == y then return end
     else
         frame:ClearAllPoints()
-        bar.aPoint, bar.aRel, bar.aRelPoint = point, rel, relPoint
+        bar.aPoint, bar.aRel, bar.aRelPoint, bar.aX = point, rel, relPoint, nil
     end
-    bar.aX, bar.aY = x, y
-    x, y = Frames.SnapOrigin(bar, rel, relPoint, POINT_X[point] == 0, POINT_Y[point] == 0, x, y, px)
+    local atX, atY = Frames.SnapOrigin(bar, rel, relPoint, POINT_X[point] == 0, POINT_Y[point] == 0, x, y, px)
     if bar.attachSurface ~= frame and relPoint ~= "CENTER" then
         local side = POINT_X[point]
-        x = x + (side < 0 and bar.outsetL or side > 0 and -bar.outsetR or (bar.outsetL - bar.outsetR) * 0.5)
-        y = y - POINT_Y[point] * bar.outsetY
+        atX = atX + (side < 0 and bar.outsetL or side > 0 and -bar.outsetR or (bar.outsetL - bar.outsetR) * 0.5)
+        atY = atY - POINT_Y[point] * bar.outsetY
     end
-    frame:SetPoint(point, rel, relPoint, x, y)
+    frame:SetPoint(point, rel, relPoint, atX, atY)
+    bar.aX, bar.aY = x, y -- Last: the next pass repeats an anchor the client refused.
 end
 
 ------------------------------------------------------------------ frames
@@ -327,9 +327,10 @@ end
 Layout.ViewerPoint = ViewerPoint
 
 -- x/y of an attached bar are an offset from its attach point. A drag
--- preview passes its values in without writing settings.
+-- preview passes its values in without writing settings. above: the bars it
+-- hangs from take their places first, the topmost one before the others.
 local dragSlot, dragX, dragY
-local function Anchor(slot)
+local function Anchor(slot, above)
     local bar, view = C.bars[slot], C.views[slot]
     if not bar or not view or not view.on then return end
     local unit = px or Layout.PixelScale()
@@ -337,8 +338,10 @@ local function Anchor(slot)
         bar.parent = nil
         return SetAnchor(bar, "CENTER", C.DisplayRules.Cursor(), "CENTER", view.mouseX, view.mouseY)
     end
-    local parent, standIn = Layout.Parent(slot), nil
-    if not parent then
+    local parent, standIn, base = Layout.Parent(slot), nil, nil
+    if parent then
+        base = Layout.EnsureBar(parent)
+    else
         local _, off = Direct(slot)
         standIn = off
     end
@@ -346,7 +349,7 @@ local function Anchor(slot)
     local pv = standIn and C.views[standIn] or view
     local vx, vy = pv.x or 0, pv.y or 0
     if dragSlot == slot and not standIn then vx, vy = dragX, dragY end
-    if parent and C.bars[parent] and C.bars[parent].empty and not C.state.preview then
+    if base and base.empty and not C.state.preview then
         vx, vy = vx + (view.emptyX or 0), vy + (view.emptyY or 0)
     end
     local side, align = pv.side, pv.align
@@ -355,11 +358,12 @@ local function Anchor(slot)
     local attach = ATTACH[side][align]
     local gap = Round((pv.gap or 0) / unit) * unit
     local ox, oy = Round(vx / unit) * unit, Round(vy / unit) * unit
-    bar.parent = parent
-    if parent then
-        SetAnchor(bar, attach[1], Layout.EnsureBar(parent).attachSurface, attach[2], SIDE_X[side] * gap + ox, SIDE_Y[side] * gap + oy)
-        return
+    if base then
+        if above or bar.parent ~= parent and Frames.HangsFrom(base, slot) then Anchor(parent, true) end
+        bar.parent = parent
+        return SetAnchor(bar, attach[1], base.attachSurface, attach[2], SIDE_X[side] * gap + ox, SIDE_Y[side] * gap + oy)
     end
+    bar.parent = nil
     local target = Layout.FrameTarget(slot, standIn)
     local left, bottom, right, top, followed
     if target then left, bottom, right, top, followed = Rect(target, pv) end
