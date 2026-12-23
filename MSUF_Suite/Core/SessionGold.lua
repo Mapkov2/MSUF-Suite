@@ -1,4 +1,14 @@
 local _, Suite = ...
+-- Forever's second return is the surname. Some regions also include
+-- it in the first return. Never record a partial or secret identity.
+function Suite.PlayerFullName()
+    local first, last = UnitName("player")
+    first, last = Suite.PublicText(first), Suite.PublicText(last)
+    if not first or not last then return end
+    local suffix = Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR .. last
+    return first:sub(-#suffix) == suffix and first or first .. suffix
+end
+
 local Gold = {}
 Suite.GoldLedger = Gold
 -- The character gold of Bags and DataTexts. Each character's gold at login
@@ -105,7 +115,9 @@ end
 -- record is new, or nothing while the player or the money is unreadable
 -- (secret values are never stored).
 function Gold.Record(feature)
-    local guid, name = Suite.PublicText(UnitGUID("player")), Suite.PublicText(UnitName("player"))
+    local guid, name = Suite.PublicText(UnitGUID("player"))
+    if Suite.Client.isForever then name = Suite.PlayerFullName()
+    else name = Suite.PublicText(UnitName("player")) end
     local amount = GetMoney()
     if not guid or not name or not Suite.Finite(amount) or amount < 0 then return nil end
     local characters = Gold.Characters()

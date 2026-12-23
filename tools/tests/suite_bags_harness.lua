@@ -1138,7 +1138,7 @@ function H.New(root, options)
         return { 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 }
     end }
     C_ToyBox = { GetToyInfo = function(id) return W.data[id] and W.data[id].toy and id or nil end }
-    UnitName = function() return W.playerName or "Tester", nil end
+    UnitName = function() return W.playerName or "Tester", forever and "Stone" or nil end
     UnitFullName = function() return W.playerName or "Tester", W.realmShort or "TestRealm" end
     GetRealmName = function() return W.realm or "Test Realm" end
     GetMoney = function() return W.money end
@@ -1183,7 +1183,8 @@ function H.New(root, options)
     NUM_BAG_FRAMES = 4
     NUM_TOTAL_BAG_FRAMES = 5
     NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
-    Constants = { InventoryConstants = { NumBagSlots = 4, NumReagentBagSlots = 1 } }
+    Constants = { InventoryConstants = { NumBagSlots = 4, NumReagentBagSlots = 1 },
+        CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " } }
     Enum = { BankType = { Character = 1, Account = 2 }, TooltipDataType = { Item = 0 },
         BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2 },
         ItemBind = { None = 0, OnAcquire = 1, OnEquip = 2, OnUse = 3, Quest = 4, Unused1 = 5, Unused2 = 6,

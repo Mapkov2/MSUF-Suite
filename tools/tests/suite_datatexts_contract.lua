@@ -27,7 +27,11 @@ local function SetupSources(world)
     G.UnitXP = function() return 200 end
     G.UnitXPMax = function() return 1000 end
     G.UnitGUID = function() return "Player-1" end
-    G.UnitName = function() return "Alice" end
+    G.UnitName = function() return "Alice", flavor == "Forever" and "Stone" or nil end
+    if flavor == "Forever" then
+        G.Constants = G.Constants or {}
+        G.Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " }
+    end
     G.GetRealmName = function() return "Realm" end
     G.MSUF_ResolveStatusbarTextureKey = function(key)
         return key == "TestTexture" and "Interface\\AddOns\\Test\\Media\\bar.tga" or nil
@@ -450,6 +454,7 @@ assert(S.Set("dataTexts", "trackAltGold", true))
 local ledger = W.Suite.RootDB.suiteBagGold and W.Suite.RootDB.suiteBagGold.characters
 assert(ledger and ledger["Player-1"] and ledger["Player-1"].money == 112345 and ledger["Player-1"].account
     and W.Suite.RootDB.goldLedger == nil, "gold ledger did not capture the current character when enabled")
+if flavor == "Forever" then assert(ledger["Player-1"].name:find("Alice Stone", 1, true)) end
 -- Bag places open the bags with Blizzard's own bag buttons, clicked from
 -- secure code: bags generated in the Suite's call leave their item buttons
 -- tainted, and the next right-click on an item is refused.

@@ -126,8 +126,13 @@ end
 
 function Data.CurrentCharacter()
     local guid = S.PublicText(UnitGUID("player"))
-    local name, realm = UnitFullName("player")
-    name, realm = S.PublicText(name), S.PublicText(realm) or S.PublicText(GetNormalizedRealmName())
+    local name, realm
+    if NS.Client.isForever then
+        name, realm = NS.PlayerFullName(), S.PublicText(GetNormalizedRealmName())
+    else
+        name, realm = UnitFullName("player")
+        name, realm = S.PublicText(name), S.PublicText(realm) or S.PublicText(GetNormalizedRealmName())
+    end
     local region = S.PublicText(GetCurrentRegionName())
     if not guid or not name or not realm or not region then return end
     return guid, name .. "-" .. realm, region

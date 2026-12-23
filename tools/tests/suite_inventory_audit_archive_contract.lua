@@ -299,8 +299,8 @@ local function CheckNativeSources(forever)
 
     local tooltip = {}
     env.tooltip(tooltip, { id = 12 })
-    eq(tooltip[1][1], "Alpha-Realm (Mail)", "mail counts identify the recorded character in the tooltip")
-    eq(tooltip[2][1], "Alpha-Realm (Auction House)", "auction counts identify the recorded character in the tooltip")
+    eq(tooltip[1][1], forever and "Alpha Stone-Realm (Mail)" or "Alpha-Realm (Mail)", "mail counts identify the recorded character in the tooltip")
+    eq(tooltip[2][1], forever and "Alpha Stone-Realm (Auction House)" or "Alpha-Realm (Auction House)", "auction counts identify the recorded character in the tooltip")
 end
 
 CheckNativeSources(false)
