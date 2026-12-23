@@ -15,15 +15,35 @@ local EntryKey = Page.EntryKey
 ------------------------------------------------------------------ data
 -- Read-only decoded views, cached by the stored string.
 local cache = {}
-function Page.ListsView()
+local function StoredLists()
     local text = P.Get(ID, "listsData")
     if cache.listsText ~= text then cache.listsText, cache.lists = text, CDM.Codec.DecodeLists(text) end
     return cache.lists
 end
-function Page.SpellOverrides()
+local function StoredSpells()
     local text = P.Get(ID, "spellsData")
     if cache.spellsText ~= text then cache.spellsText, cache.spells = text, CDM.Codec.DecodeSpells(text) end
     return cache.spells
+end
+-- The offline editor previews the first copy even after Undo or a profile switch.
+-- Cache a separate view so checking a menu action never opens the group.
+local function Unopened(spec) return CDM.SpecGroup(spec) == 2 and not StoredSpells().s[spec] end
+local function Preview()
+    local spec = Page.targetSpec
+    if not spec or not Unopened(spec) or not Page.ForeignSpec() then return end
+    local lists, spells = P.Get(ID, "listsData"), P.Get(ID, "spellsData")
+    if cache.target ~= spec or cache.sourceLists ~= lists or cache.sourceSpells ~= spells then
+        cache.target, cache.sourceLists, cache.sourceSpells = spec, lists, spells
+        cache.previewLists, cache.previewSpells = CDM.Codec.DecodeLists(lists), CDM.Codec.DecodeSpells(spells)
+        CDM.SeedGroup(cache.previewLists, cache.previewSpells, spec)
+    end
+    return cache
+end
+function Page.ListsView()
+    return Preview() and cache.previewLists or StoredLists()
+end
+function Page.SpellOverrides()
+    return Preview() and cache.previewSpells or StoredSpells()
 end
 function Page.SpellField(key, field)
     local fields = Page.SpellFields(key)
@@ -260,7 +280,6 @@ end
 -- A secondary talent group nobody opened yet (CDM.SeedGroup). A write into it
 -- stores the primary group's copy it starts as, too: a group with data is not
 -- copied later. Fills lists and returns the spell choices to store with them.
-local function Unopened(spec) return CDM.SpecGroup(spec) == 2 and not Page.SpellOverrides().s[spec] end
 local function OpenGroup(lists, spec, spells)
     if not Unopened(spec) then return spells end
     local choices = spells or CDM.Codec.DecodeSpells(P.Get(ID, "spellsData"))

@@ -263,6 +263,8 @@ for title, arrive in pairs({ ["after a profile change"] = SwitchProfile, ["after
         arrive()
         assert(Page.Spec() == SECONDARY and Page.ForeignSpec() and Same(Stored(), primary), name .. ": wrong start")
         steps = {}
+        assert(Page.OwnSpellFields("b11") and Page.SpellField("b11", "readyGlow") == true, name .. ": reset disabled")
+        assert(Page.HasList("c1") and Page.HiddenCount() == 1, name .. ": list actions disabled")
         Do(edit[2]())
         assert(#steps == 1, name .. " is " .. #steps .. " history steps")
         local kept = Lists()
