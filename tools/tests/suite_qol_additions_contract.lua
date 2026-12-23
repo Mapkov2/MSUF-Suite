@@ -234,6 +234,8 @@ StopSound = function(handle) stopped[#stopped + 1] = handle end
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/QuietPopups.lua"))("MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 local quiet = modules.quietPopups
 quiet.context = Context()
+function quiet.context:Mute(frame) frame.parentMuted = true end
+function quiet.context:Unmute(frame) frame.parentMuted = false end
 quiet.config = { talkingHead = false, bossBanner = true, quickJoin = false }
 quiet.active = true
 quiet:Enable()
@@ -246,9 +248,11 @@ TalkingHeadFrame:Show()
 assert(BossBanner.shown and BossBanner.alpha == 0 and not BossBanner.mouse
     and TalkingHeadFrame.alpha == 1,
     "selective popup muting altered native playback or an unselected frame")
+BossBanner.alpha = 1
+assert(BossBanner.parentMuted, "the native fade-out could reveal the boss banner")
 quiet.config.bossBanner = false
 quiet:Refresh()
-assert(BossBanner.alpha == 1 and BossBanner.mouse,
+assert(not BossBanner.parentMuted and BossBanner.alpha == 1 and BossBanner.mouse,
     "turning off a popup option did not restore native visibility")
 quiet.config.bossBanner = true
 combat = true

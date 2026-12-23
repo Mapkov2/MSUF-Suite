@@ -470,7 +470,7 @@ function Context:Mute(frame)
     if parent == host then return true end
     if not parent or not KeepsVisibility(frame, host) then return false end
     self.muted = self.muted or {}
-    self.muted[frame] = parent
+    self.muted[frame] = { parent = parent, strata = frame:GetFrameStrata(), level = frame:GetFrameLevel() }
     frame:SetParent(host)
     return true
 end
@@ -479,11 +479,14 @@ end
 -- the move would change its visibility, it stays: Blizzard sets the parent
 -- of its pooled frames again when it shows them.
 function Context:Unmute(frame)
-    local parent = self.muted and self.muted[frame]
-    if not parent then return end
+    local saved = self.muted and self.muted[frame]
+    if not saved then return end
+    local parent = saved.parent
     self.muted[frame] = nil
     if Accessible(frame) and frame:GetParent() == muteHost and KeepsVisibility(frame, parent) then
         frame:SetParent(parent)
+        frame:SetFrameStrata(saved.strata)
+        frame:SetFrameLevel(saved.level)
     end
 end
 

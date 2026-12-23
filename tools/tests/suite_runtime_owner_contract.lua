@@ -325,7 +325,12 @@ assert(native.scale == 1.5, "release overwrote a later external change")
 local function Region(parent, shown)
     local region = { parent = parent, shown = shown ~= false, protected = false }
     function region:GetParent() return self.parent end
+    function region:GetFrameStrata() return self.strata or "HIGH" end
+    function region:GetFrameLevel() return self.level or 17 end
+    function region:SetFrameStrata(v) self.strata = v end
+    function region:SetFrameLevel(v) self.level = v end
     function region:SetParent(value)
+        self.strata, self.level = "LOW", 1
         local before = self:IsVisible()
         self.parent = value
         assert(self:IsVisible() == before, "muting changed a native frame's visibility")
@@ -366,7 +371,7 @@ assert(alpha == 0 and not mouse and context:Mute(Region(UIParent)),
     "unprotected native frames must be muted and hidden in combat as well")
 InCombatLockdown = function() return false end
 context:Unmute(alert)
-assert(alert:GetParent() == UIParent, "unmuting did not restore the native parent")
+assert(alert:GetParent() == UIParent and alert.strata == "HIGH" and alert.level == 17, "unmuting did not restore the native parent")
 context:Mute(alert)
 alert.parent = Region(UIParent)
 context:Release()

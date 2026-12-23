@@ -35,10 +35,14 @@ local function Suppress(frame, key)
             M.original[key] = { alpha = frame:GetAlpha(), mouse = frame:IsMouseEnabled() }
         end
         -- Keep Blizzard's OnUpdate and animation lifecycle running so queued
-        -- boss banners and Talking Head lines still complete normally.
+        -- Talking Head lines still complete normally.
+        -- BossBanner.AnimOut writes its own alpha. Keep the parent transparent
+        -- until Blizzard finishes the animation and advances its queue.
+        if key == "bossBanner" then M.context:Mute(frame) end
         frame:SetAlpha(0)
         frame:EnableMouse(false)
     elseif M.original[key] then
+        if key == "bossBanner" then M.context:Unmute(frame) end
         frame:SetAlpha(M.original[key].alpha)
         frame:EnableMouse(M.original[key].mouse)
         M.original[key] = nil
