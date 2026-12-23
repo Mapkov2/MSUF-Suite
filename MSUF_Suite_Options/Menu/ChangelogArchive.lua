@@ -4,6 +4,107 @@ local recent, cached = P.CreateChangelog, P.Suite.ReadChangelog
 P.CreateChangelog = nil
 local groups = {
     function(entries)
+        entries[#entries + 1] = { version = "0.1.16 Alpha", date = "2026-11-09", sections = {} }
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "Character Panel and Inspect", bullets = {
+            "Keep the Suite Character Panel interactive during combat, including its tabs and gear details.",
+            "Preserve the window layout when entering or leaving combat. Equipment changes continue to respect Blizzard's combat restrictions.",
+        } }
+        entries[#entries + 1] = { version = "0.1.15 Alpha", date = "2026-11-09", sections = {} }
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "Character Panel and Inspect", bullets = {
+            "Add an optional Suite Character and Inspect interface for Retail and WoW Forever under Interface > HUD > " ..
+                "Character Panel. Choose the Basic Blizzard skin or the Suite interface. Upgraded profiles keep the Basic view by default.",
+            "Add Overview, Equipment, Reputation, Skills or Professions, PvP, Currency, and Statistics pages where the " ..
+                "client provides the data. Inspect includes Overview, Equipment, and Compare with per-slot item-level differences.",
+            "Show item tooltips, equipment set actions, gear audit details, and character information in the Suite window. " ..
+                "Add model controls and show mounted movement speed when available.",
+            "Add persistent window placement, scaling, docking, minimize and maximize controls, and overflow for the tab " ..
+                "strip. Route character and inspect shortcuts to Blizzard when a native combat or gamepad path is needed.",
+            "Customize the Character and Inspect headers independently. Toggle and style portrait, name, level, class and " ..
+                "specialization, guild, zone, and item level. Reposition elements in the live preview with drag, arrow keys, " ..
+                "or numeric offsets.",
+            "Build custom Character tabs from presets or a blank layout. Search client-specific sources, add cards and " ..
+                "rows, rename, duplicate or remove tabs, reorder them, and move the contents in the preview.",
+            "Improve the Basic character and inspect skins with shared headers, tabs and action buttons. Keep Blizzard's " ..
+                "stats lists under native control and improve Equipment Manager, item-level badges, and gear details, " ..
+                "including Forever's ranged slot.",
+            "Fix Forever character tab selection and spacing when toggling the side panel, and preserve native detail and " ..
+                "inspection fallbacks when data is unavailable.",
+        } }
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "Gathering and Quality of Life", bullets = {
+            "Add Resource Routes for known herbs, ore, fishing pools, skinning spots, and Retail timber. Open the route panel from Quality of Life.",
+            "Guide to the nearest known location with a direction arrow and distance in meters, then select another spot " ..
+                "on arrival. Switch targets manually, place a Blizzard map waypoint, or stop guidance. The open-world arrow " ..
+                "continues in combat and pauses in instances.",
+            "Add an optional gathering radar with a configurable 50-300 meter range, profession filters and tracking status.",
+            "Use available GatherMate2 locations, save spots from the current position or map, and remove custom " ..
+                "locations. Optionally remember successful herb and ore harvests.",
+            "Add optional Current Zone and Other Zones groups for watched quests, including parent-zone matching for " ..
+                "submaps. Keep focused quests separate and preserve ordinary grouping for quests with unreadable locations.",
+            "Reduce repeated quest completion and log reads and reuse Objective Tracker rows. Quest reward actions still " ..
+                "check the current quest state when clicked.",
+            "Save up to six required spells per dungeon and character in Loadout Reminder. Enter names or spell IDs, see " ..
+                "which abilities are missing, and clear the current dungeon's saved rules.",
+            "Add an optional single-key fishing and bobber interaction on Forever. The Fishing key uses Blizzard's " ..
+                "Interact Key during a fishing channel and returns to its normal binding when the cast ends or combat starts.",
+            "Reuse the same mount lookup for character surfaces and unit tooltips, including checks for restricted aura data.",
+        } }
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "WoW Forever world map", bullets = {
+            "Add an optional Observed Layer ID based on nearby NPCs. Show an unknown state when a usable observation is " ..
+                "unavailable and reset it on a shard transfer. This is a local estimate that can differ between players on the same layer.",
+            "Keep the map-side quest list on its native wheel and scrollbar offsets. Limit quest-row styling to the " ..
+                "visible map and avoid redundant updates to hover artwork.",
+            "Release compact quest titles at combat entry and repaint the list when combat ends. Preserve quest rows " ..
+                "during collapse fades and Blizzard's row recycling.",
+        } }
+    end,
+    function(entries)
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "Nameplates, Action Bars, and Cooldown Manager", bullets = {
+            "Add an optional enemy power bar to supported Blizzard nameplate skins. Set its width, height, position, " ..
+                "smoothing, resource colors, fallback color, and background opacity. Select, drag and resize it in the preview.",
+            "Read power only for visible eligible enemy units, clear reused bars when plates change, and leave restricted " ..
+                "values with Blizzard's supported display path.",
+            "Add a Group Only visibility option to each action bar. It combines with existing per-bar visibility and gamepad rules.",
+            "Fix pressed and checked artwork for styled action buttons and restore the correct appearance when switching " ..
+                "button styles. Keep auto-repeat actions highlighted when the client exposes their state.",
+            "Add defensive auras cast by you to the Cooldown Manager aura picker on supported clients, including Ignore " ..
+                "Pain on Retail. Add Time Dilation to the group-buff choices.",
+            "Track your supported external defensives on their readable recipients and show the recipient name on aura " ..
+                "bars. Clear stale names on target, focus or roster changes and omit unverified recipient data.",
+            "Improve resource and usability refreshes on visible cooldown entries. Skip hidden bars and redundant checks " ..
+                "while keeping range tint and ready-glow behavior.",
+        } }
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "DataTexts and Chat", bullets = {
+            "Keep the DataTexts game menu button available in combat through a preconfigured secure popup. Restricted " ..
+                "actions stay disabled during combat and the popup closes after an action or when dismissed.",
+            "Apply the active skin to the game menu, including fonts, hover state, border and opacity. Use the full bar " ..
+                "width when the game menu is its only horizontal slot, and keep the popup within the screen.",
+            "Center new freely positioned DataText bars and reset their position when changing from a dock to free " ..
+                "placement. Open the selected bar's positioning popup directly from Move on Screen.",
+            "Improve Copy Chat with a larger, scrollable text area, native selection and a visible Copy All action. Match " ..
+                "the copy window, line picker, text input, and buttons to the active UI styling.",
+        } }
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "Settings, previews, and skinning", bullets = {
+            "Move HUD into Interface and add the Character Panel to its preview. Let the feature selector wrap in narrow " ..
+                "layouts and keep color shortcuts linked to the selected feature.",
+            "Open the relevant preview handle and X/Y field from minimap position search results. Route other minimap " ..
+                "results to their exact controls.",
+            "Preserve inherited header colors in the color picker and keep the Nameplates setting index lazy until the page or search needs it.",
+            "Keep Blizzard Settings and Keybindings scrolling native while easing the rendered content. Keep adaptive " ..
+                "wheel acceleration on the AddOn List.",
+            "Improve AddOn List collapse and expand animations with clipped copies of departing rows. Distinguish a real " ..
+                "collapse from row recycling and preserve rows that remain visible.",
+            "Avoid overlapping fades on nested menus and search results. Reuse menu discovery when reopening a skinned " ..
+                "window and preserve scroll state through content updates.",
+            "Refresh bundled Retail and Forever factory profiles, including Character Panel defaults. Update translations " ..
+                "and extend regression coverage for the new modules, previews, secure menus, quest refreshes, and skin transitions.",
+        } }
         entries[#entries + 1] = { version = "0.1.14 Alpha", date = "2026-11-08", sections = {} }
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Highlights", bullets = {
@@ -20,6 +121,8 @@ local groups = {
                 "DataText use the same daily total.",
             "Improve the native bag-bar takeover and the first layout of DataText bars after a reload or UI scale change.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Chat, Nameplates, and Cooldown Manager", bullets = {
             "Improve chat tab renaming, toolbar and detached-window previews, and the handling of saved screen positions on supported hosts.",
@@ -52,8 +155,6 @@ local groups = {
             "WoW Forever gains opt-in world map information and gathering skill tooltips. Skinning also offers a compact quest list layout.",
             "An opt-in Quality of Life tool keeps supported Blizzard windows open together. The merchant Buyback tab now has item search.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Chat", bullets = {
             "Organize settings into Basics, Appearance, Input Line, Messages, and Extras. Topic buttons wrap as the " ..
@@ -72,6 +173,8 @@ local groups = {
             "Move mouse-wheel scrolling, class-colored names, whisper window behavior, and message fading into Chat " ..
                 "Behavior under Messages. Existing profiles and legacy Daily UI Comforts imports carry their saved chat choices forward.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "DataTexts", bullets = {
             "Add the Modern data bar preset with a centered clock and slots for the game menu, progress, durability, " ..
@@ -112,8 +215,6 @@ local groups = {
                 "tooltips can be enabled independently and can color the requirement by your skill margin.",
             "Add an optional Glimmer highlight for skinnable corpses. Refresh the highlight after looting as the interaction changes.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Skinning and Blizzard windows", bullets = {
             "Add a Blizzard or Compact quest list selector under Skinning. Compact shows level, title, and objective " ..
@@ -128,6 +229,8 @@ local groups = {
             "Smooth AddOn List row and group transitions when filtering or rapidly toggling sections. Refine shared " ..
                 "control glyphs and menu transitions.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Nameplates", bullets = {
             "Use MSUF's existing Fonts > Nameplates scope when the host provides it. Nameplate settings and search link to " ..
@@ -176,8 +279,6 @@ local groups = {
             "Update localized labels and descriptions for the new settings and add automated coverage for the new runtime, " ..
                 "profile, and preview behavior.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Alpha issues carried forward", bullets = {
             "Automatic profile selection and installer appearance on alternate characters still need live verification.",
@@ -191,6 +292,8 @@ local groups = {
             "Add a category for equipment usable by your character and improve search, filters, category controls and bank presentation.",
             "Improve bag previews, native cleanup access, window resizing and native bag-bar ownership.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Cooldown Manager", bullets = {
             "Add group-buff tracking options and improve aura handling when targeting yourself or changing targets.",
@@ -235,8 +338,6 @@ local groups = {
             "Preserve merchant-window focus during updates and avoid restricted gamepad-button inspection.",
             "Defer hidden social-window styling and preserve native scrolling controls.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Menus and previews", bullets = {
             "Organize Quality of Life into directly selectable, wrapping groups with expandable feature settings.",
@@ -258,6 +359,8 @@ local groups = {
                 "screen no longer prevents the installer from appearing.",
             "Preserve priority for visible MSUF onboarding, combat deferral and completed or skipped installations.",
         } }
+    end,
+    function(entries)
         entries[#entries + 1] = { version = "0.1.9 Alpha", date = "2026-11-04", sections = {} }
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Previews, loading and compatibility", bullets = {
@@ -300,8 +403,6 @@ local groups = {
             "Improved shared cooldown ownership and editor identity when changing specialization or profile.",
             "Corrected delayed bag and bank item information, inventory indexing and stale upgrade markers.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Quality of life", bullets = {
             "Fixed battle-resurrection text initialization, merchant protection checks and asynchronous loot-container handling.",
@@ -322,6 +423,8 @@ local groups = {
         sections[#sections + 1] = { title = "Chat", bullets = {
             "Matched preview tabs, fonts, sidebar icons, message clipping and positioning more closely to the live chat window.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Cooldown Manager", bullets = {
             "Added replacement-buff tracking by spell name or ID while retaining the original spell cooldown.",
@@ -363,8 +466,6 @@ local groups = {
                 "mouse handlers to passive frames.",
             "Reload the interface after updating so previously installed mouse handlers are cleared.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Chat", bullets = {
             "Added an interactive Chat preview: select and drag the window, message text, tabs, input bar, copy button and " ..
@@ -376,6 +477,8 @@ local groups = {
             "Added saved offsets for message text, tabs and the input bar while preserving Blizzard's native chat interactions.",
         } }
         entries[#entries + 1] = { version = "0.1.5 Alpha", date = "2026-10-31", sections = {} }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "New Macro workshop", bullets = {
             "Added a dedicated Macro menu with Builder, Consumables, My macros and Code tabs, plus search links that open the matching editor.",
@@ -421,8 +524,6 @@ local groups = {
             "Added Retail bank-transfer previews, moving one selected stack per click, and mail templates for recorded " ..
                 "characters with saved subjects and item quantities. Sending mail stays manual.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Everyday helpers", bullets = {
             "Added Action and key review to inspect action slots, missing bindings and overridden keys without changing them.",
@@ -439,6 +540,8 @@ local groups = {
             "Added separate automatic-response choices for summons, resurrections, duels, pet duels and party invitations " ..
                 "from strangers, with optional chat feedback and combat restrictions.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Mythic+, groups and progression", bullets = {
             "Added saved native Group Finder filters for dungeon difficulty, leader rating, activities, role availability, " ..
@@ -488,8 +591,6 @@ local groups = {
             "Expanded the experience display to track experience, reputation, honor or an automatic choice; improved HUD, " ..
                 "AFK and module preview handling.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Chat, tooltips and DataTexts", bullets = {
             "Added saved typed-chat history, main-chat anchoring, configurable line limits, movable sidebar icons, " ..
@@ -501,6 +602,8 @@ local groups = {
             "Added realm or local clock time, 12/24-hour and seconds choices, configurable durability/FPS/latency warning " ..
                 "thresholds, coordinate precision and remembered or custom supplies.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Minimap and native Nameplates", bullets = {
             "Expanded Minimap difficulty-label colors and backgrounds, with sizing that follows the displayed text, and " ..
@@ -547,8 +650,6 @@ local groups = {
             "Action bar cooldown feedback and the group Bloodlust tracker do less work per update.",
         } }
         entries[#entries + 1] = { version = "0.1.3 Alpha", date = "2026-10-21", sections = {} }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Cooldown Manager", bullets = {
             "Automatically save and restore bar layouts for each specialization, including positions, attachments, growth, " ..
@@ -561,6 +662,8 @@ local groups = {
                 "overrides and combat updates.",
             "Added MSUF icon skins and icon shapes to Cooldown Manager bars, with host-compatible fallbacks.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Action Bars and player auras", bullets = {
             "Added MSUF icon-skin selection and Rounded, Diamond, Hexagon and Blizzard portrait button shapes alongside " ..
@@ -605,8 +708,6 @@ local groups = {
             "Distributed through the Beta channel on CurseForge and Wago. The Suite remains in Alpha and requires Midnight Simple Unit Frames.",
         } }
         entries[#entries + 1] = { version = "0.1.1 Alpha", date = "2026-10-14", sections = {} }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Changes", bullets = {
             "Fixed Envenom buff tracking and the same cast-target versus buff-target mismatch across native Retail Cooldown Manager entries.",
@@ -621,6 +722,8 @@ local groups = {
             "Distributed through the Beta channel on CurseForge and Wago. The Suite remains in Alpha and requires Midnight Simple Unit Frames.",
         } }
         entries[#entries + 1] = { version = "0.1 Alpha", date = "2026-10-13", sections = {} }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Changes", bullets = {
             "Requires Midnight Simple Unit Frames (MSUF), installed separately. Compatible with MSUF 6.5 (release 6.50) on " ..
