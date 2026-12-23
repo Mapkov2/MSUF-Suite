@@ -1,0 +1,295 @@
+-- Bags state changes on the two native clients. Each case starts with a fresh module.
+local root = assert(arg[1])
+local H = dofile(root .. "/tools/tests/suite_bags_harness.lua")
+local cases = {}
+
+local function World(client, config, protected)
+    local W = H.New(root, { client = client, catalogPresentation = true, reducedMotion = true,
+        unprotectedBags = not protected, config = config or {} })
+    W.sizes[0], W.sizes[5], W.sizes[6], W.sizes[12] = 16, 8, 8, 8
+    W.Define(1, { name = "Potion", class = 0, maxStack = 20 })
+    W.Define(2, { name = "Cloth", class = 7, maxStack = 200 })
+    W.Define(3, { name = "Helm", class = 4, equipLoc = "INVTYPE_HEAD", level = 600 })
+    W.Put(0, 1, 1, 10)
+    W.Put(0, 2, 3)
+    W.Put(5, 1, 2, 20)
+    W.Put(6, 1, 3)
+    W.Put(12, 1, 1)
+    W.bankTabs[Enum.BankType.Character] = { { ID = 6, name = "Mine" } }
+    W.bankTabs[Enum.BankType.Account] = { { ID = 12, name = "Shared" } }
+    return W
+end
+
+local function Open(W)
+    W.Apply()
+    W.OpenBags()
+    W.Settle()
+    return W.P.InventoryView
+end
+
+local function Set(W, key, value)
+    W.S.Set("bags", key, value)
+    W.Settle()
+end
+
+function cases.wide(client)
+    local W = World(client)
+    local rules = W.NS.SuiteCatalog.bags.rules
+    for _, key in ipairs({ "windowX", "windowY", "bankWindowX", "bankWindowY", "reagentWindowX", "reagentWindowY" }) do
+        assert(rules[key].min <= -11816 and rules[key].max >= 11816, "8K offset truncated for " .. key)
+    end
+end
+
+function cases.presentation(client)
+    local W = World(client, { inventoryView = 3 })
+    local V = Open(W)
+    local plate = V.labels[1].plate
+    local x = select(4, plate.edge:GetPoint(1))
+    Set(W, "windowPresentation", 1)
+    local marker = V.selectionView.tabSelection
+    assert(marker.frame:GetWidth() == marker.selected:GetWidth(), "selection width")
+    assert(select(3, V.manage:GetPoint(1)) == "TOPRIGHT", "settings must align with Previous")
+    Set(W, "windowPresentation", 2)
+    assert(select(4, plate.edge:GetPoint(1)) == x, "heading rule moved")
+    Set(W, "collapseCategorySidebar", true)
+    assert(math.abs(W.Rect(W.P.BagFinance.button) - W.Rect(V.previous)) < 1, "currency row retained a hidden rail")
+    Set(W, "inventoryView", 4)
+    assert(not plate:IsVisible(), "heading left behind")
+    for _, slot in pairs(V.slotState) do assert(not slot.x and not slot.y, "released slot has a remembered place") end
+end
+
+function cases.combat(client)
+    local W = World(client, { combineReagentBag = true }, true)
+    Open(W)
+    W.EnterCombat()
+    W.LeaveCombat()
+    W.Settle()
+    assert(W.P.BagCaption.states[W.CF].maximize:IsMouseEnabled(), "maximize disabled")
+    W.EnterCombat()
+    W.CloseBags()
+    W.Native(function() W.Reagent:Hide() end)
+    W.LeaveCombat()
+    if W.queuedApply then W.Apply() end
+    W.Settle()
+    assert(not W.P.ReagentInventory.active and W.Reagent:GetAlpha() == 1, "deferred handback")
+end
+
+function cases.reagents(client)
+    local W = World(client, { combineReagentBag = true, windowMoved = true, windowX = -2800, windowY = 100,
+        hideEmptySlots = true, showRecent = true, showRecentGains = true })
+    W.Reagent:SetSize(178, 430)
+    local open = OpenBag
+    OpenBag = function(bag) open(bag) UpdateContainerFrameAnchors() end
+    Open(W)
+    assert(math.abs(W.Rect(W.CF)) < 1, "merged panel reserved room for a companion")
+    W.items[5][1] = nil
+    W.Put(0, 3, 2, 20)
+    W.Fire("BAG_UPDATE", 5)
+    W.Fire("BAG_UPDATE", 0)
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.Settle()
+    assert(not W.P.InventoryIndex.Recent().items[2], "moving a stack was counted as loot")
+    Set(W, "combineReagentBag", false)
+    for _, button in W.Reagent:EnumerateValidItems() do
+        assert(button:GetParent() == W.Reagent and button:IsShown(), "handed back a hidden reagent slot")
+    end
+end
+
+function cases.positions(client)
+    local W = World(client, { inventoryView = 3, combineReagentBag = true, holdGrid = true, hideEmptySlots = false, showRecent = false })
+    local V = Open(W)
+    local hold = assert(V.model.hold)
+    Set(W, "combineReagentBag", false)
+    assert(V.model.hold ~= hold, "held positions include departed bags")
+end
+
+function cases.search(client)
+    local W = World(client)
+    local V = Open(W)
+    local edit = V.smartSearch
+    edit:SetText("potion || helm")
+    W.RunScript(edit, "OnTextChanged", true)
+    W.Settle()
+    assert(V.smartQuery == "potion | helm" and V.model.typedRule, "typed OR")
+    Set(W, "hideSearchBar", true)
+    assert(V.smartQuery == "" and not edit:IsShown(), "hidden filter")
+    local editor = W.P.InventoryEditor
+    editor.Show()
+    assert(editor.name.maxBytes == 65, "name exceeds storage limit")
+    assert(W.P.GridView.texts[editor.status], "status does not follow font changes")
+    W.RunScript(editor.add, "OnClick")
+    editor.rule:SetText("potion || helm")
+    W.RunScript(editor.save, "OnClick")
+    assert(W.P.InventoryModel.DecodeCategories(W.config.customCategories)[1].query == "potion | helm", "category OR")
+end
+
+function cases.sharedSearch(client)
+    local W = World(client)
+    Open(W)
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    BagItemSearchBox:SetText("cloth")
+    W.Fire("INVENTORY_SEARCH_UPDATE")
+    W.Settle()
+    assert(BagItemSearchBox:GetText() == "cloth", "cleared a usable native search")
+    W.CloseBank()
+    W.Settle()
+    assert(BagItemSearchBox:GetText() == "", "bank search left on covered bag box")
+end
+
+function cases.actions(client)
+    local W = World(client, { bagTools = true })
+    local V = Open(W)
+    local entries, menu = {}, {}
+    function menu:CreateButton(label, fn) entries[label] = fn return self end
+    function menu:CreateTitle() end
+    function menu:SetEnabled() end
+    W.P.ItemActions.Menu(menu)
+    entries["Lock or unlock items"]()
+    W.Settle()
+    assert(V.bagToolButton.bagTool == "Done")
+    W.CloseBags()
+    W.OpenBags()
+    W.Settle()
+    assert(V.bagToolButton.bagTool == "Quick actions")
+    W.S.ContextMenu = function(owner, build) build(owner, menu) end
+    W.P.InventoryActions.SortMenu(V.filterButton)
+    assert(entries["Clean up bags"]() == nil, "cleanup returned a menu response")
+    assert(entries["Sort bag slots"]() == nil, "sort returned a menu response")
+end
+
+function cases.bank(client)
+    local W = World(client, { bankView = 3 })
+    local B = W.P.BankInventory
+    W.Apply()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    assert(B.index.tabs[1].id == 6 and B.title:GetText() == "Combined bank", "hidden deposit target")
+    W.Native(W.BankFrame.BankPanel.SetBankType, W.BankFrame.BankPanel, Enum.BankType.Account)
+    W.Settle()
+    assert(B.index.tabs[1].id == 12 and B.title:GetText() == "Combined warbank", "ignored native tab")
+    W.CloseBank()
+    W.Settle()
+    W.bankAccess = { [Enum.BankType.Account] = false }
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    assert(B.index.tabs[1].id == 6 and W.config.bankView == 3, "single-type bank changed the profile")
+    W.CloseBank()
+    Set(W, "bankView", 1)
+    W.EnterCombat()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    W.LeaveCombat()
+    W.Settle()
+    assert(B.modeButton:GetText() == "Bank tabs" and not B.watching, "deferred bank controls")
+end
+
+function cases.switch(client)
+    if client ~= "Mainline" then return end
+    local W = World(client, { bankView = 2 })
+    local B = W.P.BankInventory
+    W.Apply()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    W.RunScript(B.modeButton, "OnEnter")
+    W.SecureClick(W.P.BankActions.tabOverlay, "LeftButton")
+    W.Settle()
+    assert(W.BankFrame:GetActiveBankType() == Enum.BankType.Account and B.index.tabs[1].id == 12)
+    assert(W.config.bankView == 3 and #W.taint == 0, "combined warbank needs a native tab click")
+end
+
+function cases.bankFilter(client)
+    local W = World(client, { bankView = 2 })
+    local B = W.P.BankInventory
+    W.Apply()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    local button = B.buttons[1]
+    button:Hide()
+    W.Fire("INVENTORY_SEARCH_UPDATE")
+    assert(not button.suiteVersion, "hidden button kept stale search")
+    Set(W, "bankView", 1)
+    local panel = W.BankFrame.BankPanel
+    local native = CreateFrame("ItemButton", nil, panel, "BankItemButtonTemplate")
+    function panel:EnumerateValidItems() return pairs({ [native] = true }) end
+    native:Init(Enum.BankType.Character, 6, 1)
+    W.M:UpdateBank()
+    local label = W.M.bankOverlays[native].label
+    assert(label:IsShown())
+    W.items[6][1].filtered = true
+    W.M:UpdateBank()
+    assert(not label:IsShown(), "native overlay read stale itemInfo")
+end
+
+function cases.fit(client)
+    if client ~= "Mainline" then return end
+    local W = World(client, { bankWindowScale = 1.25 })
+    UpdateScaleForFitForOpenPanels = function() W.BankFrame:SetScale(1) end
+    W.Apply()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    W.Native(UpdateScaleForFitForOpenPanels)
+    assert(W.BankFrame:GetScale() == 1.25, "lost custom bank scale")
+    UpdateScaleForFitForOpenPanels = nil
+end
+
+function cases.gamepad(client)
+    if client ~= "Forever" then return end
+    local W = World(client, { stackSplitter = true })
+    W.S.GamepadUI = function() return true end
+    local V = Open(W)
+    assert(not V.active and BagItemSearchBox:GetAlpha() == 1, "pad targets must remain in the native grid")
+    for _, button in W.CF:EnumerateValidItems() do
+        if button:GetBagID() == 0 and button:GetID() == 1 then
+            W.Native(function() W.StackSplitFrame:OpenStackSplitFrame(10, button, "BOTTOMRIGHT", "TOPRIGHT") end)
+        end
+    end
+    local panel = W.P.StackSplitter.frame
+    assert(W.StackSplitStore.shown and not (panel and panel:IsShown()), "covered split prompts")
+end
+
+function cases.vendor(client)
+    if client ~= "Forever" then return end
+    local W = World(client)
+    local V = Open(W)
+    local hit = V.labels[1].hit
+    for _, row in ipairs(hit.group.rows) do if row.item.itemID then row.item.sellPrice = 10 end end
+    local value
+    GameTooltip.AddLine = function(_, line) value = line end
+    W.RunScript(hit, "OnEnter")
+    assert(value and not value:find("Known", 1, true), "empty slot counted as missing vendor price")
+end
+
+function cases.archive(client)
+    if client ~= "Mainline" then return end
+    local slots = { { itemLink = "|Hbattlepet:42|h[Water Spirit]|h" }, { itemLink = "|Hkeystone:180653:1|h[Keystone]|h" } }
+    Syndicator = { API = {
+        IsReady = function() return true end,
+        GetAllCharacters = function() return { "Alt-Realm" } end,
+        GetByCharacterFullName = function() return { details = {}, bags = { { slots = slots } } } end,
+    } }
+    local W = World(client, { useSyndicator = true })
+    W.Define(82800, { name = "Pet Cage", class = 17 })
+    W.Define(180653, { name = "Keystone", class = 5 })
+    C_Item.GetItemIconByID = function() return 134400 end
+    local V, menu, open = Open(W), {}
+    function menu:CreateTitle() end
+    function menu:CreateDivider() end
+    function menu:SetEnabled() end
+    function menu:CreateButton(label, fn) if label:find("^Alt%-Realm") then open = fn end return self end
+    W.P.BagFilterMenu.Show = function(owner, build) build(owner, menu) end
+    W.RunScript(V.archiveButton, "OnClick")
+    open()
+    W.Settle()
+    local names = {}
+    for _, group in ipairs(V.model.groups) do
+        for _, row in ipairs(group.rows) do names[row.item.itemID] = row.item.name end
+    end
+    assert(names[82800]:find("Water Spirit") and names[180653], "recorded pet or keystone lost")
+    Syndicator = nil
+end
+
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    for name, run in pairs(cases) do if not arg[2] or arg[2] == name then run(client) end end
+end
+print("Bag layout, searches, handback and bank transitions passed")
