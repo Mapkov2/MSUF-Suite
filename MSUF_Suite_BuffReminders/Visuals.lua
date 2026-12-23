@@ -144,6 +144,8 @@ local function ShapeBorder(button, shape)
         button.border:SetTexture(art)
     else
         button.border:SetDrawLayer("BACKGROUND", 0)
+        -- The painters tint the ring art; the plain border draws its own color.
+        button.border:SetVertexColor(1, 1, 1, 1)
         button.border:SetColorTexture(1, .72, .34, 1)
     end
     button.alertColor = nil
