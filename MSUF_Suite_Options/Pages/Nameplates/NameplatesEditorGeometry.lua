@@ -124,19 +124,19 @@ local function WHSpec(ui, handle, first, second, labelX)
     local Size = P.NameplatesSize
     local wKey, hKey = labelX == "W" and first or nil, labelX == "H" and first or second
     return {
-        mode = "wh", axes = wKey and hKey and "xy" or wKey and "x" or "y", grow = handle._npGrow,
+        mode = "wh", apart = true, axes = wKey and hKey and "xy" or wKey and "x" or "y", grow = handle._npGrow,
         read = function()
             return wKey and Drawn(handle, wKey) or nil, hKey and Drawn(handle, hKey) or nil
         end,
         clamp = function(w, h, free, tolerance)
             local wLimit, hLimit, wLook, hLook
-            if wKey then w, wLimit, wLook = ClampAxis(handle, wKey, w, free, tolerance) end
-            if hKey then h, hLimit, hLook = ClampAxis(handle, hKey, h, free, tolerance) end
+            if wKey and w then w, wLimit, wLook = ClampAxis(handle, wKey, w, free, tolerance) end
+            if hKey and h then h, hLimit, hLook = ClampAxis(handle, hKey, h, free, tolerance) end
             return w, h, wLimit or hLimit, wLook or hLook
         end,
         text = function(w, h)
-            if wKey and hKey then return Tr("W %d · H %d", true):format(math.floor(w + .5), math.floor(h + .5)) end
-            return Tr(TAGS[wKey and "W" or "H"]):format(math.floor((wKey and w or h) + .5))
+            if w and h then return Tr("W %d · H %d", true):format(math.floor(w + .5), math.floor(h + .5)) end
+            return Tr(TAGS[w and "W" or "H"]):format(math.floor((w or h) + .5))
         end,
         write = function(w, h)
             ui.dragging = nil

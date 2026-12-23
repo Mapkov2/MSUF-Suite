@@ -22,6 +22,9 @@ local _, P = ...
 --   mode   "wh": width and/or height (bars); "uniform": one value (icon size,
 --          font size, size %), corner grips keep the shape
 --   axes   "xy" | "x" | "y" (wh): which sizes have a key
+--   apart  (wh, optional) each size is a setting of its own: a side grip passes nil
+--          for the size it does not drag to clamp, text and write, so what is
+--          stored there stays (a 0 = automatic, a value next to the Look's)
 --   grow   { fx, fy }: the point that stays fixed, as fractions of the handle
 --          (0 / .5 / 1). Default: the handle's first point (CENTER grows on
 --          both sides, no X/Y write). SetAllPoints proxies pass { .5, .5 }.
@@ -214,12 +217,13 @@ function Controller:Begin(grip, button)
     local points = {}
     for index = 1, handle:GetNumPoints() do points[index] = { handle:GetPoint(index) } end
     local fx, fy = Grow(handle, spec)
+    -- A side grip leaves the other dimension alone.
+    local ux, uy = grip.gx ~= .5 and grip.gx - fx or 0, grip.gy ~= .5 and grip.gy - fy or 0
+    if spec.apart then a0, b0 = ux ~= 0 and a0 or nil, uy ~= 0 and b0 or nil end
     -- l / bottom: the handle's screen rect; a / b are the spec's two values while dragging.
     local g = { grip = grip, handle = handle, spec = spec, x = x, y = y, l = l, bottom = b, w = w, h = h, es = es,
         pl = pl, pb = pb, points = points, width = handle:GetWidth(), height = handle:GetHeight(),
-        scale = handle:GetScale(), fx = fx, fy = fy, a0 = a0, b0 = b0,
-        -- A side grip leaves the other dimension alone.
-        ux = grip.gx ~= .5 and grip.gx - fx or 0, uy = grip.gy ~= .5 and grip.gy - fy or 0 }
+        scale = handle:GetScale(), fx = fx, fy = fy, a0 = a0, b0 = b0, ux = ux, uy = uy }
     g.ia, g.ib = spec.clamp(a0, b0, true, 0)
     self.active = g
     if self.opts.begin then self.opts.begin(handle) end
@@ -234,21 +238,22 @@ end
 -- part grows by twice the travel. Corner grips of a uniform part scale by the
 -- mean of both axes.
 local function Compute(g, x, y, free)
-    local spec, ux, uy = g.spec, g.ux, g.uy
-    local dx, dy = (x - g.x) / g.es, (y - g.y) / g.es
+    local spec, es, ux, uy = g.spec, g.es, g.ux, g.uy
+    local dx, dy = (x - g.x) / es, (y - g.y) / es
     local gw, gh = ux ~= 0 and dx / ux or 0, uy ~= 0 and dy / uy or 0
     if spec.mode == "uniform" then
         local sum, count = 0, 0
-        if ux ~= 0 then sum, count = sum + gw * g.es / g.w, count + 1 end
-        if uy ~= 0 then sum, count = sum + gh * g.es / g.h, count + 1 end
+        if ux ~= 0 then sum, count = sum + gw * es / g.w, count + 1 end
+        if uy ~= 0 then sum, count = sum + gh * es / g.h, count + 1 end
         local k = 1 + (count > 0 and sum / count or 0)
         local tolerance = g.a0 * LOOK_PIXELS / math.max(g.w, g.h)
         local value, _, limit, look = spec.clamp(g.a0 * k, nil, free, tolerance)
         local ratio = value / g.a0
         return g.w * ratio, g.h * ratio, value, nil, limit, look
     end
-    local a, b, limit, look = spec.clamp(g.a0 + (ux ~= 0 and gw or 0), g.b0 + (uy ~= 0 and gh or 0), free, LOOK_PIXELS / g.es)
-    return math.max(1, g.w + (a - g.a0) * g.es), math.max(1, g.h + ((b or g.b0) - g.b0) * g.es), a, b, limit, look
+    local a0, b0 = g.a0, g.b0
+    local a, b, limit, look = spec.clamp(a0 and a0 + gw, b0 and b0 + gh, free, LOOK_PIXELS / es)
+    return a and math.max(1, g.w + (a - a0) * es) or g.w, b and math.max(1, g.h + (b - b0) * es) or g.h, a, b, limit, look
 end
 
 -- The live drawing: the fixed point stays, the rest follows; no repaint.
@@ -358,7 +363,7 @@ function Controller:Finish(commit)
     self.tag:Hide()
     Restore(g)
     local wrote = false
-    if commit and g.started and g.a and not self:Blocked() and (g.a ~= g.ia or g.b ~= g.ib) then
+    if commit and g.started and not self:Blocked() and (g.a ~= g.ia or g.b ~= g.ib) then
         wrote = g.spec.write(g.a, g.b) ~= false
     end
     if self.opts.finish then self.opts.finish(g.handle, wrote) end

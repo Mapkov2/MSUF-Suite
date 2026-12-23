@@ -45,7 +45,7 @@ local function SampleSpec()
     if vertical then wKey, hKey = hKey, wKey end
     local axes = full and (vertical and "x" or "y") or "xy"
     if axes == "x" then hKey = nil elseif axes == "y" then wKey = nil end
-    return { mode = "wh", axes = axes, grow = { .5, .5 }, live = "size",
+    return { mode = "wh", apart = true, axes = axes, grow = { .5, .5 },
         read = function() return wKey and P.Get(ID, wKey) or nil, hKey and P.Get(ID, hKey) or nil end,
         clamp = function(a, b, free, tolerance)
             local w, wLimit, wLook = Clamp(wKey, a, free, tolerance)

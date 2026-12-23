@@ -273,13 +273,20 @@ function Preview.FontRegion(handle)
     return P.ChatPreviewExtras.fontRegions[handle] or handle.spec.prefix == "tab" and handle.region.Text or handle.region
 end
 
+-- Zero selects automatic sizing only in an explicit edit, never during a drag.
+local function GripSize(key, value)
+    local result, limit = Clamp(key, value)
+    if result and result <= 0 then return RuleOf(key).step or 1, true end
+    return result, limit
+end
+
 local function FontSpec(handle, key, resize)
     local region = Preview.FontRegion(handle)
     return { mode = "uniform", live = "scale", grow = { P.PreviewResize.Fraction(resize.grow) },
         read = function()
             return Stored(key, region.GetFont and select(2, region:GetFont()))
         end,
-        clamp = function(a) local value, limit = Clamp(key, a) return value, nil, limit end,
+        clamp = function(a) local value, limit = GripSize(key, a) return value, nil, limit end,
         text = function(a) return Tr("Font %d"):format(a or 0) end,
         write = function(a) return Preview.WriteSizes(resize, { [key] = a }) end }
 end
@@ -291,19 +298,20 @@ local function SizeSpec(handle, resize)
     if resize.grow == "side" then grow = { P.Get(ID, "sidebarSide") == 1 and 1 or 0, .5 }
     elseif resize.growInputTop and P.Get(ID, "inputTop") then grow = { P.PreviewResize.Fraction(resize.growInputTop) }
     else grow = { P.PreviewResize.Fraction(resize.grow) } end
-    return { mode = "wh", axes = width and height and "xy" or width and "x" or "y", grow = grow,
+    -- The write that turns the window's size lock on stores both sides, also from a side grip.
+    return { mode = "wh", apart = not unlocked, axes = width and height and "xy" or width and "x" or "y", grow = grow,
         read = function()
             return width and Stored(width, handle:GetWidth(), unlocked) or nil,
                 height and Stored(height, handle:GetHeight(), unlocked) or nil
         end,
         clamp = function(a, b)
-            local w, wl = Clamp(width, a)
-            local h, hl = Clamp(height, b)
+            local w, wl = GripSize(width, a)
+            local h, hl = GripSize(height, b)
             return w, h, wl or hl
         end,
         text = function(a, b)
-            if width and height then return Tr("W %d \194\183 H %d", true):format(a or 0, b or 0) end
-            return width and Tr("W %d"):format(a or 0) or Tr("H %d"):format(b or 0)
+            if a and b then return Tr("W %d \194\183 H %d", true):format(a, b) end
+            return a and Tr("W %d"):format(a) or Tr("H %d"):format(b or 0)
         end,
         write = function(a, b)
             local sizes = {}
