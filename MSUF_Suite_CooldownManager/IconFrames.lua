@@ -53,7 +53,7 @@ end
 -- Catalog/Resolve; an empty equipment slot has no item to ping.
 local function PingTarget(entry)
     if not entry then return end
-    local item = entry.itemID
+    local item = entry.src == "i" and entry.categoryItem or entry.itemID
     if item then return "itemID", item end
     local category = entry.spellCategory
     if category then return "spellCategoryID", category end
