@@ -1568,10 +1568,8 @@ do
         debug.sethook()
         return Fetches()-before,count
     end
-    -- Three seconds of raid combat in 0.1 s frames, both meters changing every
-    -- frame: a paint runs once its request is due (the interval after the
-    -- last paint). The default 1.5 s paints twice per window in the window,
-    -- a stored 1 s three times.
+    -- Three seconds of raid combat. Count the last refresh including
+    -- its next-frame completion, without moving the next interval.
     local function CombatWindow()
         combat=false;Event("PLAYER_REGEN_ENABLED");RunPaint();RunClock()
         combat=true;Event("PLAYER_REGEN_DISABLED");RunClock()
@@ -1582,10 +1580,12 @@ do
             if request and not requestedAt then requestedAt=now end
             now=now+.1
             if request and now>=requestedAt+request.delay-1e-6 then
-                requestedAt=nil
                 RunPaint()
+                requestedAt=PaintRequest() and now or nil
             end
         end
+        local pending=PaintRequest()
+        if pending and pending.delay==0 then now=now+1/60;RunPaint() end
         return Fetches()-before
     end
     local window=CombatWindow()
@@ -1601,8 +1601,19 @@ do
     -- in combat, so each painted value makes one (there is no memo).
     local formatter,abbreviated=AbbreviateNumbers,0
     AbbreviateNumbers=function(...) abbreviated=abbreviated+1;return formatter(...) end
-    local fetched,instructions=Measure(function() Storm({0,2,5});Second() end)
+    local firstFetch,firstCost=Measure(function() Storm({0,2,5});Second() end)
+    local firstCalls,deadline=abbreviated,M.nextPaint
+    local nextFrame=PaintRequest()
+    local secondFetch,secondCost=Measure(function() now=now+1/60;RunPaint() end)
+    local fetched,instructions=firstFetch+secondFetch,firstCost+secondCost
     AbbreviateNumbers=formatter
+    print(("damage meter frame budget: fetches %d + %d, formats %d + %d, instructions %d + %d"):format(
+        firstFetch,secondFetch,firstCalls,abbreviated-firstCalls,firstCost,secondCost))
+    assert(firstFetch==1 and secondFetch==1 and firstCalls==6 and abbreviated-firstCalls==6,
+        "independent combat windows must split native fetches and formatting across frames")
+    assert(firstCost<=1500 and secondCost<=1500,"a single combat paint exceeded its per-frame budget")
+    assert(nextFrame and nextFrame.delay==0 and M.nextPaint==deadline and not PaintRequest(),
+        "the second window must finish next frame without resetting the interval")
     local raidDelivered=delivered-sentBefore
     assert(fetched==2 and not damage.dirty and not healing.dirty,
         "a combat second fetched "..fetched.." sessions for two windows")
@@ -1616,6 +1627,38 @@ do
     -- and the in-combat target cache skip (the 2804 + 2 % ceiling stays).
     -- 2026-10-11: 2783 with the watched-meter return.
     assert(instructions<=math.floor(2804*1.02),"a combat second cost "..instructions.." instructions")
+    -- A new change to the first window between the two frames belongs to
+    -- the next regular refresh. The second still consumes its latest data.
+    do
+        local start=Fetches()
+        Send(0,0);Send(2,0);Second()
+        assert(not damage.dirty and healing.dirty and not M.sessionMuted and Fetches()==start+1)
+        Send(2,0);Send(0,0)
+        assert(M.sessionMuted and damage.dirty and healing.dirty)
+        local due=M.nextPaint
+        now=now+1/60;RunPaint()
+        assert(not M.sessionMuted and damage.dirty and not healing.dirty and Fetches()==start+2)
+        assert(PaintRequest() and math.abs(PaintRequest().delay-(due-now))<1e-6)
+        now=due;RunPaint()
+        assert(not damage.dirty and Fetches()==start+3 and not PaintRequest())
+        Send(0,0);Send(2,0);Second()
+        healing.faded=true
+        RunPaint()
+        assert(healing.dirty and Fetches()==start+4 and not PaintRequest(),"faded window painted next frame")
+        healing.faded=false
+        D.PaintDirty()
+        assert(Fetches()==start+5 and not healing.dirty)
+        Send(0,0);Send(2,0);Second()
+        local tick=Tick(D.paintJob)
+        D.MarkAll();D.PaintDirty()
+        assert(Fetches()==start+8 and not PaintRequest(),"immediate paint did not replace the split")
+        Send(0,0)
+        assert(PaintRequest().delay==c.refreshRate,"cancelled second frame stole a fresh request")
+        RunCalls(tick)
+        assert(damage.dirty and PaintRequest() and Fetches()==start+8,"stale callback repainted")
+        Second()
+        assert(not damage.dirty and Fetches()==start+9)
+    end
     -- Only the meter nobody shows changed: no fetch, no paint.
     fetched=Measure(function() Storm({5});Second() end)
     assert(fetched==0 and not PaintRequest(),"an unshown meter's update fetched "..fetched.." sessions")
@@ -1631,7 +1674,8 @@ do
     -- Two windows on the same meter and fight share one fetch.
     Reconfigure({w2Type=1})
     fetched=Measure(function() Storm({0});Second() end)
-    assert(fetched==1,"two windows on one meter fetched "..fetched.." sessions")
+    assert(fetched==1 and not PaintRequest() and not damage.dirty and not healing.dirty,
+        "two windows on one meter must share one fetch in one frame")
     -- A mouseover window that is faded fetches nothing until it is shown.
     Reconfigure({w2Type=3,visibility=Suite.DamageMeterVisibility.MOUSEOVER})
     assert(damage.faded and healing.faded,"mouseover windows did not fade")
@@ -1708,12 +1752,14 @@ do
     -- The hover target cache is out-of-combat only; combat end invalidates it.
     assert(M.targetRevision==revision,"combat session events invalidated the out-of-combat target cache")
     -- Skip session-ID checks only for meter types with no watch table in combat.
-    assert(perEvent<=21,"a delivered session event cost "..perEvent.." instructions")
-    -- The quiet window still repaints within one interval of its own update.
+    assert(perEvent<=18,"a delivered session event cost "..perEvent.." instructions")
+    -- The quiet window catches up on the next frame of the scheduled refresh.
     Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",9,0)
     assert(deaths.dirty,"the quiet window missed its update")
     now=now+c.refreshRate;RunPaint()
-    assert(not damage.dirty and not deaths.dirty,"the pending paint did not cover both windows")
+    assert(not damage.dirty and deaths.dirty and PaintRequest().delay==0)
+    now=now+1/60;RunPaint()
+    assert(not damage.dirty and not deaths.dirty and not PaintRequest(),"the pending paint did not cover both windows")
     combat=false;Event("PLAYER_REGEN_ENABLED");RunPaint();RunClock()
     assert(M.targetRevision>revision,"combat end kept the hover target cache of the fight")
     api.secret=false
@@ -1781,14 +1827,16 @@ do
         and M.targetRevision==revision,"an unwatched update dirtied a window or invalidated targets in combat")
     -- Measured 2026-10-11: 87 VM instructions for the three (direct
     -- frame and handler), 188 with the window walk.
-    assert(count<=87,"three unwatched updates cost "..count.." instructions")
+    assert(count<=53,"three unwatched updates cost "..count.." instructions")
     -- A watched update still dirties its window and asks for the paint.
     requests=Walks(function() Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",0,0) end)
     assert(requests==1 and damage.dirty and not win2.dirty and PaintRequest(),"a watched update missed its window")
     Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",2,0)
     assert(win2.dirty,"the Overall window missed the update with sessionID 0")
     now=now+c.refreshRate;RunPaint()
-    assert(not damage.dirty and not win2.dirty,"the paint did not cover both windows")
+    assert(not damage.dirty and win2.dirty and PaintRequest().delay==0)
+    now=now+1/60;RunPaint()
+    assert(not damage.dirty and not win2.dirty and not PaintRequest(),"the paint did not cover both windows")
     -- A meter pick (in combat it applies at once) rebuilds the watched set.
     D.SetWindowType(win2,5)
     assert(Watched()=="0:0,5:0","a meter pick did not rebuild the watched updates: "..Watched())

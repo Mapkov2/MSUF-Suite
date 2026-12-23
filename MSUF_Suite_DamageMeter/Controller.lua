@@ -7,6 +7,7 @@ local D = P.DamageMeter
 local M = D.M
 -- Window.lua D.SyncWatch keeps this table for the lifetime of the meter.
 local watchTypes = M.watchTypes
+local paintWindows = D.windows
 local IN_COMBAT = { inCombat = true }
 -- The session event storm (22,487 in 60 s of the 2026-10-07 raid trace, 375
 -- per second) reaches SessionUpdated straight from its own frame, without
@@ -80,40 +81,6 @@ function D.MarkAll()
     end
 end
 
--- Header timers: the options page's sample clock (Preview.lua), the stored
--- duration of a pinned fight, live Current duration (memoized per displayed
--- second), nothing for Overall.
-function D.UpdateTimers()
-    local c = M.config
-    local current, currentResolved
-    for i = 1, c.windowCount do
-        local win = D.windows[i]
-        if win and win.shown and not win.faded then
-            local seconds
-            if M.style.headerClock and not win.hideHeaderTimer then
-                if win.previewed and not win.overall then
-                    seconds = D.previewSample.durationSeconds
-                elseif win.sessionID then
-                    seconds = win.pinDuration
-                elseif not win.overall then
-                    if not currentResolved then
-                        if M.inCombat then
-                            current = D.LiveDuration()
-                        else
-                            current = D.Duration(D.CURRENT)
-                        end
-                        current = current or false
-                        currentResolved = true
-                    end
-                    seconds = current or nil
-                end
-            end
-            D.SetTimerText(win, seconds)
-        end
-    end
-    D.UpdateTimer(current, currentResolved and M.inCombat and not M.forced)
-end
-
 -- While all shown windows are dirty and a paint is pending, mute session
 -- updates. Paint reads fresh data. Restore events and invalidate targets
 -- before any window paints or the request clears.
@@ -137,27 +104,34 @@ end
 -- Coalesced jobs keep one timer in flight per paint, clock, tenths and
 -- late repaint. Clear forgets the request and a new one reuses the tick.
 -- Paint and clock jobs stay local for the per-event paths.
-local paintJob, clockJob
+local paintJob, clockJob, pendingSecond
 function D.CancelPaint()
-    if paintJob then paintJob:Clear() end
+    if pendingSecond then
+        -- A zero-delay tick must never serve the next regular refresh.
+        pendingSecond = nil
+        paintJob:Cancel()
+    elseif paintJob then
+        paintJob:Clear()
+    end
     D.ResumeSessionUpdates()
 end
 
-function D.PaintDirty()
-    D.CancelPaint()
-    local c = M.config
+local function PaintBatch(c, scheduled)
     -- A batch may contain several windows showing the same meter/session.
     -- Reuse that one API snapshot only within this paint pass; session data
     -- can change before the next event, and breakdowns fetch their own source.
-    local batch = (M.paintBatch or 0) + 1
-    M.paintBatch = batch
+    local batch
     for i = 1, c.windowCount do
-        local win = D.windows[i]
+        local win = paintWindows[i]
         if win and win.shown and win.dirty and not win.faded then
+            if not batch then
+                batch = (M.paintBatch or 0) + 1
+                M.paintBatch = batch
+            end
             local previous
             if not win.bd.open then
                 for j = 1, i - 1 do
-                    local candidate = D.windows[j]
+                    local candidate = paintWindows[j]
                     -- Threat reads the watched enemy whatever fight a window has picked. A window
                     -- on the options page's sample neither lends nor borrows live data.
                     if candidate and candidate.paintBatch == batch and candidate.meterType == win.meterType
@@ -181,8 +155,14 @@ function D.PaintDirty()
             if painted and not win.bd.open then win.paintBatch = batch end
         end
     end
+    if scheduled and not batch then return end
     D.UpdateTimers()
     if M.inCombat or M.inEncounter then M.nextPaint = GetTime() + max(.2, c.refreshRate) end
+end
+
+function D.PaintDirty()
+    D.CancelPaint()
+    PaintBatch(M.config)
 end
 
 -- Mouseover-only windows retain dirty data while faded. There is no data
@@ -190,22 +170,8 @@ end
 function D.HasDirtyVisible()
     if not M.anyShown then return false end
     for i = 1, M.config.windowCount do
-        local win = D.windows[i]
+        local win = paintWindows[i]
         if win and win.shown and win.dirty and not win.faded then return true end
-    end
-    return false
-end
-
--- Only Current headers and the separate combat timer need changing seconds.
--- Pinned durations and Overall have no live clock work.
-function D.NeedClock()
-    local c = M.config
-    if not M.active or not M.inCombat or not c.combatTime then return false end
-    if c.timer and D.TimerAnchorShown() and not (M.sessionHidden and c.toggleTimer) then return true end
-    if not M.style.headerClock or not M.anyShown then return false end
-    for i = 1, c.windowCount do
-        local win = D.windows[i]
-        if win and win.shown and not win.faded and not win.sessionID and not win.overall and not win.hideHeaderTimer then return true end
     end
     return false
 end
@@ -232,10 +198,40 @@ function D.SyncClock()
     clockJob:Request()
 end
 
--- The paint job: one paint for every request since the last one.
+-- Never carry a session snapshot across frames. Same-meter windows,
+-- previews and breakdowns keep the normal batch.
+local function CombatList(win)
+    return win.shown and not win.faded and not win.previewed and win.meterType ~= D.THREAT
+        and not win.bd.open and not win.bd.own and not win.ownSpells
+end
+
 function D.DeferredPaint()
     D.ResumeSessionUpdates()
-    if D.HasDirtyVisible() then D.PaintDirty() end
+    if pendingSecond then
+        local first, second = paintWindows[1], pendingSecond
+        pendingSecond = nil
+        if second.shown and second.dirty and not second.faded then
+            S.Dispatch(NS.Finish, D.Paint, second)
+        end
+        -- New data for the first list belongs to the regular deadline.
+        if first and first.dirty then D.RequestPaint() end
+        D.UpdateTimers()
+    elseif M.anyShown then
+        local c = M.config
+        if M.inCombat and c.windowCount == 2 and not M.forced then
+            local first, second = paintWindows[1], paintWindows[2]
+            if first and first.dirty and second and second.dirty and first.meterType ~= second.meterType
+                and CombatList(first) and CombatList(second) then
+                M.nextPaint = GetTime() + max(.2, c.refreshRate)
+                pendingSecond = second
+                paintJob.delay = 0
+                paintJob:Request()
+                S.Dispatch(NS.Finish, D.Paint, first)
+                return
+            end
+        end
+        PaintBatch(c, true)
+    end
 end
 
 function D.RequestPaint()
@@ -279,16 +275,16 @@ end
 -- registration only when a matching update could change a window.
 -- A pending paint can mute events only once every visible meter is dirty.
 SessionUpdated = function(frame, event, meterType, sessionID)
-    if not M.active or IsSecret(meterType) then return end
+    if IsSecret(meterType) then return end
     local heard = watchTypes[meterType]
     if not M.inCombat and not M.inEncounter then
-        if not frame.callbacks[event] or IsSecret(sessionID) then return end
+        if not M.active or not frame.callbacks[event] or IsSecret(sessionID) then return end
         D.InvalidateTargets()
         if not heard or not heard[sessionID] then return end
-    elseif not heard or IsSecret(sessionID) or not heard[sessionID] or not frame.callbacks[event] then return end
-    local windows, dirty, clean = D.windows, false, false
+    elseif not heard or IsSecret(sessionID) or not heard[sessionID] or not M.active or not frame.callbacks[event] then return end
+    local dirty, clean = false, false
     for i = 1, M.config.windowCount do
-        local win = windows[i]
+        local win = paintWindows[i]
         if win and win.shown then
             local kind = win.meterType
             if kind == meterType or (win.damageTarget and meterType == D.TYPE.EnemyDamageTaken) then

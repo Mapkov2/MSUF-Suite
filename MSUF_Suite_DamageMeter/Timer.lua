@@ -83,3 +83,51 @@ function D.UpdateTimer(liveDuration, liveResolved)
     if c.timerDecimals and M.inCombat and not M.forced then D.timerJob:Request() end
     if not frame:IsShown() then frame:Show() end
 end
+
+-- Header timers: the options page's sample clock (Preview.lua), the stored
+-- duration of a pinned fight, live Current duration (memoized per displayed
+-- second), nothing for Overall.
+function D.UpdateTimers()
+    local c = M.config
+    local current, currentResolved
+    for i = 1, c.windowCount do
+        local win = D.windows[i]
+        if win and win.shown and not win.faded then
+            local seconds
+            if M.style.headerClock and not win.hideHeaderTimer then
+                if win.previewed and not win.overall then
+                    seconds = D.previewSample.durationSeconds
+                elseif win.sessionID then
+                    seconds = win.pinDuration
+                elseif not win.overall then
+                    if not currentResolved then
+                        if M.inCombat then
+                            current = D.LiveDuration()
+                        else
+                            current = D.Duration(D.CURRENT)
+                        end
+                        current = current or false
+                        currentResolved = true
+                    end
+                    seconds = current or nil
+                end
+            end
+            D.SetTimerText(win, seconds)
+        end
+    end
+    D.UpdateTimer(current, currentResolved and M.inCombat and not M.forced)
+end
+
+-- Only Current headers and the separate combat timer need changing seconds.
+-- Pinned durations and Overall have no live clock work.
+function D.NeedClock()
+    local c = M.config
+    if not M.active or not M.inCombat or not c.combatTime then return false end
+    if c.timer and D.TimerAnchorShown() and not (M.sessionHidden and c.toggleTimer) then return true end
+    if not M.style.headerClock or not M.anyShown then return false end
+    for i = 1, c.windowCount do
+        local win = D.windows[i]
+        if win and win.shown and not win.faded and not win.sessionID and not win.overall and not win.hideHeaderTimer then return true end
+    end
+    return false
+end
