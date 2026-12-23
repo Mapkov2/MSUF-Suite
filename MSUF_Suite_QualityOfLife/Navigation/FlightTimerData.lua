@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if not NS.Client.isForever then return end
 local MAX_ROUTE_LEGS = 32
 local MAX_FLIGHT_AGE = 60 * 60
 -- Median of measured direct-leg speeds on Forever is about 30 yards per second.
@@ -89,7 +90,7 @@ local function BuildRoute(self, index, node, segments)
 end
 
 local function LoadFlightTimes(self)
-    if NS.Client.isForever and not self.flightTimes then
+    if not self.flightTimes then
         local faction = UnitFactionGroup("player")
         local loadTimes = Text(faction) and P.ForeverFlightTimes[faction]
         self.flightTimes = loadTimes and loadTimes()
@@ -101,7 +102,7 @@ local function ReadRoutes(self, system)
     wipe(self.routes)
     self.startNode = nil
     LoadFlightTimes(self)
-    if NS.Client.isForever and not self.flightDistances then
+    if not self.flightDistances then
         self.flightDistances = P.LoadForeverFlightDistances()
     end
     local count = NumTaxiNodes()

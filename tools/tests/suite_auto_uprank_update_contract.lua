@@ -84,6 +84,7 @@ function context:Coalesce(_, fn)
     return job
 end
 local ns = {
+    Client = { isForever = true },
     InCombat = function() return combat end,
     Print = function(text) prints[#prints + 1] = text end,
     Dispatch = function(fn, ...)

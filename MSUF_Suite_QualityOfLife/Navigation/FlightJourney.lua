@@ -1,4 +1,5 @@
 local _, P = ...
+if not P.NS.Client.isForever then return end
 local S, Flight = P.Suite, P.FlightTimerData
 local Journey = {}
 P.FlightJourney = Journey

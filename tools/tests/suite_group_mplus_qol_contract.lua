@@ -266,6 +266,7 @@ IsInRaid = function() return false end
 UnitFullName = function() return "Player", "Realm" end
 assert(loadfile(root .. "/MSUF_Suite_Modules/SlashCommands.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
+ns.Client = { isForever = false }
 local keysAddon = { NS = ns, Suite = suite }
 for _, file in ipairs({ "MPlusKeystoneSources", "MPlusKeystoneTeleport", "MPlusKeystoneShare" }) do
     assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", keysAddon)

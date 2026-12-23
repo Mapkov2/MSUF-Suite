@@ -116,7 +116,23 @@ table.sort(hud)
 for id in pairs(HUD) do assert(Suite.Suite.instances[id], "the HUD lost its module " .. id) end
 assert(#shared == 3 and #hud == 4, "shared: " .. table.concat(shared, ", ") .. " | hud: " .. table.concat(hud, ", "))
 assert(Suite.Suite.MythicPlus == nil, "Forever loaded the Mythic+ view")
-Support.Load(root, "MSUF_Suite_QualityOfLife", {})
+local qol = {}
+Support.Load(root, "MSUF_Suite_QualityOfLife", qol)
+for _, id in ipairs({ "battleRes", "skyriding", "mythicKeyShare" }) do
+    assert(Suite.Suite.catalog[id].available() == false and not Suite.Suite.instances[id],
+        "Retail-only runtime on Forever: " .. id)
+end
+assert(not qol.KeystoneSources and not qol.KeystoneTeleport and not Suite.Suite.DrawSkyridingPreview
+    and not Suite.Suite.DrawBattleResPreview, "Retail-only provider retained on Forever")
+assert(qol.FlightJourney and qol.FlightTimerData and qol.ExperienceOptimizer and Suite.Suite.DrawFlightTimerPreview)
+-- On Retail the shared Glimmer preview is still available without its live module.
+local retail = { NS = { Client = { isForever = false } }, Suite = { Install = function(id)
+    error("Forever-only runtime on Retail: " .. id)
+end } }
+for _, file in ipairs({ "AutoUprank", "TargetDotEstimate", "GlimmerVisuals", "Glimmer" }) do
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", retail)
+end
+assert(retail.GlimmerVisuals and retail.Suite.DrawGlimmerPreview, "missing shared Glimmer preview")
 Enum.TooltipDataType = { Item = 1, Spell = 2, Unit = 3, UnitAura = 4, PetAction = 5, Totem = 6, Flyout = 7, Macro = 8 }
 Enum.TooltipDataLineType = { UnitName = 1 }
 CurveConstants = { ScaleTo100 = {} }
@@ -144,12 +160,12 @@ for id in pairs(Suite.Suite.instances) do
 end
 -- The shared notice owner and supported QoL tools are available on Forever.
 -- Craft shopping and mail templates remain Retail-only.
-assert(count == 104 and Suite.Suite.instances.auctionPriceTooltip
+assert(count == 101 and Suite.Suite.instances.auctionPriceTooltip
     and Suite.Suite.instances.bnetToast and Suite.Suite.instances.cheapestItem
     and Suite.Suite.instances.lootRolls and Suite.Suite.instances.navigation and Suite.Suite.instances.foreverWorldMap and Suite.Suite.instances.gatheringTooltips
     and Suite.Suite.instances.groupFinderLocations
     and not Suite.Suite.instances.castbarArt and Suite.Suite.instances.glimmer and Suite.Suite.instances.autoResponses and Suite.Suite.instances.questRewardValue and Suite.Suite.instances.fishingComfort and Suite.Suite.instances.autoUprank and Suite.Suite.instances.playerAuras
-    and Suite.Suite.instances.playerAuraSkins and Suite.Suite.instances.selfCombatText and Suite.Suite.instances.actionTracker and Suite.Suite.instances.durabilityAlert and Suite.Suite.instances.battleRes
+    and Suite.Suite.instances.playerAuraSkins and Suite.Suite.instances.selfCombatText and Suite.Suite.instances.actionTracker and Suite.Suite.instances.durabilityAlert
     and Suite.Suite.instances.innervateCue and Suite.Suite.instances.merchantLevel
     and Suite.Suite.instances.vaultSpec and Suite.Suite.instances.tooltipIDs
     and Suite.Suite.instances.itemCounts and Suite.Suite.instances.loadoutReminder
@@ -157,7 +173,7 @@ assert(count == 104 and Suite.Suite.instances.auctionPriceTooltip
     and Suite.Suite.instances.dailyComfort and Suite.Suite.instances.groupDeathAlert and Suite.Suite.instances.releaseProtection
     and Suite.Suite.instances.tooltipVisibility and Suite.Suite.instances.uiErrorFilter
     and Suite.Suite.instances.groupFinderDoubleClick and Suite.Suite.instances.groupFinderApplicantSort
-    and Suite.Suite.instances.mythicKeyShare and not Suite.Suite.instances.mythicAutoQueue
+    and not Suite.Suite.instances.mythicAutoQueue
     and Suite.Suite.instances.groupBloodlust and Suite.Suite.instances.lootContainers
     and Suite.Suite.instances.lootVendorRules and Suite.Suite.instances.cursorEffects
     and not Suite.Suite.instances.mapQuickSwitch and Suite.Suite.instances.combatStatsHUD

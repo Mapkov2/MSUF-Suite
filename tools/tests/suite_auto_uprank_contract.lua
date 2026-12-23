@@ -16,7 +16,7 @@ function context:Coalesce(_, fn)
     return job
 end
 local module
-local ns = { InCombat = function() return combat end, Print = function() reports = reports + 1 end,
+local ns = { Client = { isForever = true }, InCombat = function() return combat end, Print = function() reports = reports + 1 end,
     Dispatch = function(fn, ...) return pcall(fn, ...) end }
 local suite = { Install = function(_, m) module = m end, Public = Public, Finite = Finite,
     PublicText = function(v) return Public(v) and type(v) == "string" and v ~= "" and v or nil end,

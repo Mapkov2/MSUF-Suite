@@ -127,7 +127,8 @@ local S = {
     Dispatch = support.Dispatcher(reported),
 }
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
-local NS = { IsCombatLocked = function() return combat end, ChatLocked = function() return false end,
+local NS = { Client = { isForever = false },
+    IsCombatLocked = function() return combat end, ChatLocked = function() return false end,
     Finish = function(callback, ...) return true, callback(...) end }
 
 GetTime = function() return now end

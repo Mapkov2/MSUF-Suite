@@ -60,6 +60,7 @@ local function Run(locale, description)
     wipe = function(value) for key in pairs(value) do value[key] = nil end end
 
     local ns = {
+        Client = { isForever = true },
         InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" or combat end,
         HostBridge = { TargetHealthAnchor = function() return bar end },
         Safety = { CanAnchor = Public },
@@ -152,7 +153,7 @@ local function Run(locale, description)
 
     -- Clients that report their aura restrictions: the module hears auras and health of an enemy only.
     -- The selected boss ends its speech in a running fight, then changes its flags with every stun.
-    ns.Client = { SupportsEvent = function() return true end }
+    ns.Client.SupportsEvent = function() return true end
     module.context.RemoveEvent = function(_, event) handlers[event] = nil end
     local function Tell(event) if handlers[event] then Fire(event) end end
     handlers, auras[1], health, attackable = {}, nil, 800, false

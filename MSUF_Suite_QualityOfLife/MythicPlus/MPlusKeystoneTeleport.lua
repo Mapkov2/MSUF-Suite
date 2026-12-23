@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if NS.Client.isForever then return end
 
 -- The dungeon teleports of the keystone window: a listed key whose dungeon
 -- the player has a learned portal for gets a secure spell button over its

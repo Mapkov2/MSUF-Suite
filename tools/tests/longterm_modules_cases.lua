@@ -410,7 +410,7 @@ local S = {
     CreateFrame = widget, CreateTexture = widget, CreateFontString = widget,
     SetStyledFont = function() end, GlobalFontPath = function() return "font" end,
 }
-local NS = { IsCombatLocked = function() return false end }
+local NS = { Client = { isForever = false }, IsCombatLocked = function() return false end }
 GetTime = function() return 20 end
 IsInGuild = function() if scenario=="guild" then return true elseif scenario=="secret_guild" then return "secret" end return false end
 LE_PARTY_CATEGORY_INSTANCE = 2

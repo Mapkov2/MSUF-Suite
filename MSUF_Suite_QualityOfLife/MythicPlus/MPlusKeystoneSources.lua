@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if NS.Client.isForever then return end
 
 -- The keystone lists of other addons, read through their public API and only
 -- when an addon has loaded them already (LibStub). The Suite embeds neither

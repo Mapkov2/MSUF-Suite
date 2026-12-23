@@ -169,7 +169,7 @@ S.RegisterOwnedMover=function(id,element,spec) assert(id=="flightTimer");movers[
 S.Install=function(id,m) assert(id=="flightTimer");S.module=m end
 dofile(root.."/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
 local qol=(arg[2] or root).."/MSUF_Suite_QualityOfLife/"
-local private={NS={Client={},Safety={IsForbidden=function(frame) return frame.forbidden==true end},
+local private={NS={Client={isForever=false},Safety={IsForbidden=function(frame) return frame.forbidden==true end},
     MSUFMedia={barTexture="msuf-bar.tga"}},Suite=S}
 canaccesstable=function(value) return not value.restricted end
 local function LoadTimer()
@@ -178,6 +178,22 @@ local function LoadTimer()
     assert(loadfile(qol.."Navigation/FlightTimer.lua"))("test",private)
     return S.module
 end
+assert(not LoadTimer() and not private.FlightTimerData and not private.FlightJourney
+    and not S.DrawFlightTimerPreview and not S.ExperienceSlotChanged, "Forever flight timer loaded on Retail")
+local loadTimes=assert(loadfile(qol.."Forever/ForeverFlightTimes.lua"))
+local loadDistances=assert(loadfile(qol.."Forever/ForeverFlightDistances.lua"))
+loadTimes("test",private)
+loadDistances("test",private)
+assert(not private.ForeverFlightTimes and not private.LoadForeverFlightDistances,"Forever flight data loaded on Retail")
+private.NS.Client.isForever=true
+loadTimes("test",private)
+loadDistances("test",private)
+
+-- Until taxi map IDs are available, fall back to the learned route.
+UnitFactionGroup=function() return nil end
+Enum.UIMapSystem={Taxi=1,Adventure=2}
+GetTaxiMapID=function() end
+C_Map={GetBestMapForUnit=function() end}
 local m=LoadTimer()
 m.active=true;m.config={width=340,scale=100,x=0,y=0,fontSize=12,showStops=true,routePreview=true,classColor=true,hideDisplay=false,
     displayStyle=1,barLook=1,barHeight=4,barColor="4a98f5",barTexture="",barSpark=true,replaceXPBar=true}
@@ -781,15 +797,6 @@ manifest:close()
 assert(contents:find("Forever\\ForeverFlightTimes.lua\nForever\\ForeverFlightDistances.lua\n"
         .. "Navigation\\FlightTimerData.lua\nNavigation\\FlightJourney.lua\nNavigation\\FlightTimer.lua",1,true),
     "flight timer dependencies are missing from the load graph")
-local loadTimes=assert(loadfile(qol.."Forever/ForeverFlightTimes.lua"))
-local loadDistances=assert(loadfile(qol.."Forever/ForeverFlightDistances.lua"))
-loadTimes("test",private)
-loadDistances("test",private)
-assert(not private.ForeverFlightTimes and not private.LoadForeverFlightDistances,"Forever flight data loaded on Retail")
-private.NS.Client.isForever=true
-loadTimes("test",private)
-loadDistances("test",private)
-
 -- Slots are per map, and labels are localized. Only native taxi IDs match
 -- the bundled routes. Capture a modern map without legacy enumeration.
 Enum.UIMapSystem={Taxi=1,Adventure=2}

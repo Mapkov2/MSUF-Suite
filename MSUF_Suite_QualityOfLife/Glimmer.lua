@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if not NS.Client.isForever then return end
 local Visuals = P.GlimmerVisuals
 local M = { cursors = {}, changedCVars = {} }
 local UNIT = "softinteract"

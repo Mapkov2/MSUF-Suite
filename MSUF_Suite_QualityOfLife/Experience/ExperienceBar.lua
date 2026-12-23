@@ -722,7 +722,7 @@ function M:Disable()
     self.sessionAttempts = 0
     self.sessionJob:Cancel()
     Native.Sync(self, false)
-    Optimizer.Stop(self)
+    if self.optimizer then Optimizer.Stop(self) end
     if self.questStripShown then Optimizer.Paint(self) end
     SyncLevelTime(self)
     if self.host then

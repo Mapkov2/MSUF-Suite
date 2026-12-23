@@ -7,24 +7,18 @@ local S = P.Suite
 -- while there is none to replace. A covered bar keeps its layout, events and
 -- place, so nothing anchored to it moves: it only draws nothing and takes no
 -- mouse until it is handed back.
--- The stand-in learns when the bar shows or hides (S.ExperienceSlotChanged,
--- after the bar's own OnShow/OnHide), so a bar that is switched off or hidden
--- at the level cap is handed back. The hooks join the host the first time a
--- slot is asked for; ExperienceBar.lua itself stays unaware of stand-ins.
+-- The stand-in subscribes when it first requests a slot. A plain lookup
+-- installs no hooks. Keep watching a hidden host so the bar can return.
 local watched
 
-local function Changed()
-    S.ExperienceSlotChanged()
-end
-
-function S.ExperienceBarSlot()
+function S.ExperienceBarSlot(onChange)
     local bar = S.instances.xpBar
     local host = bar.host
     if not host then return nil end
-    if watched ~= host then
+    if watched ~= host and onChange then
         watched = host
-        host:HookScript("OnShow", Changed)
-        host:HookScript("OnHide", Changed)
+        host:HookScript("OnShow", onChange)
+        host:HookScript("OnHide", onChange)
     end
     if bar.active and bar.hostVisible then return host end
 end

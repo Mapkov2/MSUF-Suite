@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if not NS.Client.isForever then return end
 local ID = "targetDotEstimate"
 local Module = { rates = {}, effects = {}, count = 0 }
 local MAX_AURAS = 32

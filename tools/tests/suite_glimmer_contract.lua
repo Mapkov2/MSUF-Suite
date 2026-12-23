@@ -93,7 +93,8 @@ local S = { CreateFrame = Region, CreateTexture = Region, Public = function(v) r
         if savedBefore[key] ~= nil then cvars[key] = savedBefore[key]; savedBefore[key] = nil end
     end,
     Install = function(_, value) module = value end }
-local P = { Suite = S, NS = { InCombat = function(event) return combat or event == "PLAYER_REGEN_DISABLED" end } }
+local P = { Suite = S, NS = { Client = { isForever = true },
+    InCombat = function(event) return combat or event == "PLAYER_REGEN_DISABLED" end } }
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/GlimmerVisuals.lua"))("test", P)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Glimmer.lua"))("test", P)
 module.active = true

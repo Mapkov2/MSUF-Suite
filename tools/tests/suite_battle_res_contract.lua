@@ -143,6 +143,7 @@ C_DurationUtil = { CreateDurationTextBinding = function()
 end }
 
 local NS = {
+    Client = { isForever = false },
     AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" },
     MSUFMedia = { font = "MSUF.ttf" },
     IsCombatLocked = function() return false end,

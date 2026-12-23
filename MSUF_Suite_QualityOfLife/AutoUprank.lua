@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if not NS.Client.isForever then return end
 local M = {}
 local IN_COMBAT = { inCombat = true }
 -- Forever's spellbook filters low ranks with IsSpellBookItemLowRank

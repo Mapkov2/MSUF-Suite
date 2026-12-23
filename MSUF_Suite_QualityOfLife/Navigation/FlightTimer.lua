@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if not NS.Client.isForever then return end
 local Flight, Journey = P.FlightTimerData, P.FlightJourney
 local IN_COMBAT = { inCombat = true }
 local ID, M = "flightTimer", { routes = {}, nodes = {} }
@@ -255,7 +256,7 @@ end
 -- is placed on its own. Nil without a shown MSUF experience bar.
 local function Slot(self, visible, taxi)
     if not (visible and taxi and self.config.displayStyle == BAR and self.config.replaceXPBar) or S.editMode then return nil end
-    return S.ExperienceBarSlot()
+    return S.ExperienceBarSlot(S.ExperienceSlotChanged)
 end
 
 -- Font/style choices are applied only on Enable and Refresh; taxi events

@@ -75,7 +75,7 @@ local function CheckOptimizer()
             aura = { spellId = options.incomplete and secret or 429959, applications = stacks,
                 expirationTime = options.expires or 1000 }
         end
-        local ns = { InCombat = function() return combat end }
+        local ns = { Client = { isForever = true }, InCombat = function() return combat end }
         local suite = {
             Text = function(value) return value end, Public = Public, Finite = Finite,
             InstanceKind = function() return kind end,

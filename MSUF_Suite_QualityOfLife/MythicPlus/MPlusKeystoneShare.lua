@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if NS.Client.isForever then return end
 local Sources, Teleport = P.KeystoneSources, P.KeystoneTeleport
 local IN_COMBAT = { inCombat = true }
 

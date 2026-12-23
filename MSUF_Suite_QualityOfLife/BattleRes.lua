@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if NS.Client.isForever then return end
 local ID, SPELL_ID = "battleRes", 20484 -- Rebirth exposes the shared combat-resurrection pool.
 local POINTS = NS.AnchorPoints
 local LABEL_FORMAT, ALWAYS_VISIBLE, DIVIDER_GAP = 2, 2, 3

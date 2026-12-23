@@ -65,7 +65,7 @@ C_Spell = {
 local events, movers = {}, {}
 -- MSUF's media comes from the suite's shared table (NS.MSUFMedia).
 local MEDIA = { font = "Interface\\AddOns\\Test\\Media\\MSUF.ttf", barTexture = "Interface\\AddOns\\Test\\Media\\MSUF.tga" }
-local suite = { ChatLookPresets = {}, MSUFMedia = MEDIA,
+local suite = { Client = { isForever = false }, ChatLookPresets = {}, MSUFMedia = MEDIA,
     AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" } }
 suite.Suite = { instances = {}, editMode = false }
 local S = suite.Suite

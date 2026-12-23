@@ -1,5 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
+if not NS.Client.isForever then return end
 local Optimizer = {}
 P.ExperienceOptimizer = Optimizer
 local Finite, Public = S.Finite, S.Public

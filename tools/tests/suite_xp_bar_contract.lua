@@ -218,6 +218,7 @@ local function Load(kind, forever)
         "ExperienceBarShape", "ExperienceBar", "ExperienceBarSlot" }) do
         assert(loadfile(dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)
     end
+    assert((private.ExperienceOptimizer ~= nil) == suite.Client.isForever, "XP optimizer loaded on the wrong client")
     local module = runtime.instances.xpBar
     local sync = private.NativeExperienceBar.Sync
     private.NativeExperienceBar.Sync = function(...)
@@ -1169,18 +1170,21 @@ do
     local view, xpRuntime = Load("login")
     eventFrames = false
     local changes = 0
+    assert(not xpRuntime.ExperienceSlotChanged and xpRuntime.ExperienceBarSlot() == view.host)
+    view.host:Hide()
+    view.host:Show()
     -- The stand-in places itself again; without a slot it hands the bar back (FlightTimer.lua, Place).
-    xpRuntime.ExperienceSlotChanged = function()
+    local function SlotChanged()
         changes = changes + 1
         if not xpRuntime.ExperienceBarSlot() then xpRuntime.CoverExperienceBar(false) end
     end
-    assert(xpRuntime.ExperienceBarSlot() == view.host, "a shown experience bar offers no slot")
+    assert(xpRuntime.ExperienceBarSlot(SlotChanged) == view.host, "a shown experience bar offers no slot")
     view.hovered = true
     tooltip.owner, tooltip.shown = view.host, true
     xpRuntime.CoverExperienceBar(true)
     assert(view.host.alpha == 0 and view.host.mouse == false and not tooltip.shown and not view.hovered,
         "a covered experience bar still draws, takes the mouse or keeps its tooltip")
-    assert(view.host:IsShown() and xpRuntime.ExperienceBarSlot() == view.host and changes == 0,
+    assert(view.host:IsShown() and xpRuntime.ExperienceBarSlot(SlotChanged) == view.host and changes == 0,
         "covering hid the experience bar, so what is anchored to it would move")
     view:Refresh()
     assert(view.host.alpha == 0 and view.host:IsShown(), "a layout uncovered the experience bar")
