@@ -424,8 +424,8 @@ local function ShowLayers(state, edgeAsset, hideFill)
     end
 end
 
+-- Only SetActive/SetVisible can reuse their immediately preceding guard.
 local function RefreshState(state, checked)
-    -- Only SetActive/SetVisible can reuse their immediately preceding guard.
     if not checked and not CanRefreshState(state) then return false end
     if state.syncNativeSelected then
         local selected = ReadNativeSelected(state.target)
@@ -483,8 +483,12 @@ local function RefreshState(state, checked)
         Geometry.PaintPattern(state, material, IsStructural(state))
     end
     state.filledGlassAncestor = filledGlassAncestor -- nil is independent, false must notice a later parent.
-    state.paintGeneration = state.tokens.paint
+    local overlay = state.hoverOverlay
     OnPainted(state)
+    if not overlay and state.hoverOverlay and state.kind ~= "button" then
+        Registry.RegisterSurface(state.target, state, SurfaceTokens(state), true)
+    end
+    state.paintGeneration = state.tokens.paint
     OnPalettePainted(state, material)
     local observers = Registry.surfaceObservers
     if observers then
@@ -782,11 +786,7 @@ function Surface.Refresh(target)
     return false
 end
 
--- A caller's color for the edge of target's surface (the Suite colors a
--- tooltip border by item quality or class), in place of the theme's border
--- until the next repaint. Without a color the theme's border is back. False
--- when target has no visible edge. Only the owned edge texture changes, so
--- combat does not matter.
+-- Override the owned visible edge until the next repaint. Passing no color restores the theme.
 function Surface.TintEdge(target, r, g, b)
     local public = NS.Safety.Public
     if not (public(target) and public(r) and public(g) and public(b)) then return false end
