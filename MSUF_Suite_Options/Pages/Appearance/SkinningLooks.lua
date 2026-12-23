@@ -635,7 +635,7 @@ function Looks.Prepare(ui)
 end
 
 function Looks.Show(ui, value)
-    tab = value
+    tab, ui.skinTab = value, value
     if ui.skinTabs then ui.skinTabs:SetValue(value) end
     if ui.skinLooks then
         local active = value == "looks"
@@ -701,4 +701,10 @@ function Looks.Attach(ctx, ui, skin)
     BindCards(page)
     P.M.TrackRefresh(ctx, function() if page.active then page:Refresh() end end)
     Looks.Show(ui, tab)
+    ui.body:HookScript("OnShow", function()
+        Looks.frame = ui.previewColumn
+        if ui.skinTab == tab or P.Combat() then return end
+        Looks.Show(ui, tab)
+        if tab ~= "looks" then ui:Layout() end
+    end)
 end
