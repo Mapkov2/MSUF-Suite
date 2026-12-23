@@ -435,14 +435,15 @@ end
 
 -- "Save bar layout per specialization" (runtime Settings.lua): spec is the
 -- specialization the flat settings hold now, specs[id] every other one's
--- layout per bar, by setting suffix ("assist": the assisted icon's x/y).
+-- layout per bar, by setting suffix ("assist": the assisted icon's x/y and anchor).
 -- The layout is where a bar sits and how it is arranged: attachment,
 -- growth, rows, spacing and size. r marks Essential x/y saved as an offset
 -- from Blizzard's bar (essOnViewer). Places of the first format (x, y and
 -- the attach target as a) read as that part of the layout.
 CDM.LAYOUT_SUFFIXES = { "x", "y", "anchor", "anchorFrame", "side", "gap", "align", "grow", "vertical", "perRow",
-    "spacing", "size", "height", "centerFirst", "laterPerRow", "laterSize", "barWidth", "barHeight" }
-CDM.PLACE_KEYS = { assist = { x = "assistIconX", y = "assistIconY" } }
+    "spacing", "size", "height", "centerFirst", "laterPerRow", "laterSize", "barWidth", "barHeight",
+    "followCursor", "mouseX", "mouseY", "emptyX", "emptyY" }
+CDM.PLACE_KEYS = { assist = { x = "assistIconX", y = "assistIconY", anchor = "assistIconAnchor" } }
 for _, slot in ipairs(CDM.SLOTS) do
     local keys, place = CDM.KEYS[slot.key], {}
     for _, suffix in ipairs(CDM.LAYOUT_SUFFIXES) do place[suffix] = keys[suffix] end

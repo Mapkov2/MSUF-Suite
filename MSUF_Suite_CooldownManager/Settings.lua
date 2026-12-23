@@ -599,14 +599,8 @@ local function RideToFree()
     if not (Finite(vx) and Finite(vy) and Finite(uiW) and Finite(uiH)) then return nil end
     return Clamp(keys.x, vx + (view.x or 0) - uiW / 2), Clamp(keys.y, vy + (view.y or 0) - uiH / 2)
 end
--- The Essential bar's x/y mean an offset from Blizzard's bar while the
--- layout rides it (Layout.RidesViewer: MSUF follows Blizzard's bar and the
--- Essential bar is not attached) and a screen position while it is free;
--- attached, they are an offset from its attach point and are never
--- rewritten here (only the flag follows). On each switch the values are
--- rewritten so the bar does not jump; when nothing is readable nothing is
--- written and the next Refresh tries again. Written a frame later with the
--- capture; a switch back before that drops the rewrite.
+-- Convert Essential between screen and viewer coordinates on a ride change. Attached bars keep their offsets.
+-- Defer unreadable positions and cancel pending conversions on a switch back.
 function Settings.SyncViewerOffset()
     local config = M.config
     if type(config) ~= "table" or NS.IsCombatLocked() then return end
@@ -642,15 +636,8 @@ function Settings.SyncViewerOffset()
 end
 
 ------------------------------------------------------------------ layout per specialization
--- "Save bar layout per specialization" (CDM.CleanPositions): the flat
--- settings hold the current specialization's bar layout, positionsData the
--- other ones. A spec change stores the outgoing layout and brings back the
--- incoming one: every bar's attachment, growth, rows and sizes together
--- with its x/y, so they always count from the same place. A specialization
--- without a saved layout keeps the current one. The views take it at once
--- (ReadViews through the pending values), the settings follow a frame
--- later with the capture. Switched off, the data forgets whose layout the
--- settings hold, so switching it on again claims the layout as it is then.
+-- Flat settings hold the active layout, positionsData the other specializations.
+-- Missing layouts inherit the current one. ReadViews sees swaps before they persist.
 local PLACES = CDM.PLACE_KEYS
 local seenPlaces, placesSpec
 -- A setting as it will be once the pending capture is written (declared
@@ -766,6 +753,8 @@ function Settings.SpecPositions()
         -- states held the other layout: their undo would write it here.
         Settings.ReadViews(Settings.Source(config), false, false)
         C.state.assistIconX, C.state.assistIconY = Upcoming(config, "assistIconX"), Upcoming(config, "assistIconY")
+        C.state.assistIconAnchor = Upcoming(config, "assistIconAnchor")
+        C.Effects.RecommendationWatchAnchor()
         C.Effects.Recommendation()
         S.InvalidateEditStates()
     end
