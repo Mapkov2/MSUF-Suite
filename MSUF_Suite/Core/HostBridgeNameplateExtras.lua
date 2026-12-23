@@ -3,7 +3,7 @@ local Bridge = Suite.HostBridge
 local attacks = {
     WARRIOR = { 6552, 1464 }, PALADIN = { 35395, 20271 }, HUNTER = { 185358, 193455, 75 },
     ROGUE = { 1752, 53 }, PRIEST = { 585, 589 }, DEATHKNIGHT = { 49998, 49184 },
-    SHAMAN = { 403 }, MAGE = { 133, 116 }, WARLOCK = { 686, 29722 },
+    SHAMAN = { 188196, 403 }, MAGE = { 133, 116 }, WARLOCK = { 686, 29722 },
     MONK = { 100780 }, DRUID = { 5176, 5221, 33917 }, DEMONHUNTER = { 162243, 203782 },
     EVOKER = { 361469 },
 }
