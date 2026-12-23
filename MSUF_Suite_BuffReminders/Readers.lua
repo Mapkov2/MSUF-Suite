@@ -269,10 +269,10 @@ end
 -- a food icon (R.FoodDelta), and a rescan runs targeted player lookups. An
 -- indexed aura read can itself raise under Midnight's secret/taint rules,
 -- before Public can inspect the result, so the rescan never scans by index.
--- A rescan (enable, combat end, zone change, full update) keeps what a delta
--- learned: it re-checks each known aura by spell ID and drops only the auras
--- that are gone. Instance-ID queries can raise on secret auras even before
--- Public can inspect the result. After a reload, the listed IDs
+-- A rescan (enable, combat end, zone change, full or unreadable update) keeps
+-- what a delta learned: it re-checks each known aura by spell ID and drops only
+-- the auras that are gone. Instance-ID queries can raise on secret auras even
+-- before Public can inspect the result. After a reload, the listed IDs
 -- and their spell name (Well Fed) find the usual variants, but no targeted
 -- lookup finds a food aura with another name and an unlisted ID, so such an
 -- aura reads as missing until its next UNIT_AURA delta.
@@ -376,8 +376,8 @@ local function ScanFood(self)
 end
 
 -- Removed and added food auras of one delta; false when a list is unreadable.
-local function ApplyFoodLists(ids, info)
-    local changed = false
+-- changed says whether the reminder must be re-evaluated anyway.
+local function ApplyFoodLists(ids, info, changed)
     local removed = IDList(info.removedAuraInstanceIDs)
     if removed == false then return false end
     if removed then
@@ -405,18 +405,15 @@ local function ApplyFoodLists(ids, info)
 end
 
 -- Applies one UNIT_AURA delta to the known food auras. Returns true when the
--- food reminder must be re-evaluated; foodKnown nil forces a rescan, false
--- keeps the reminder unknown. A delta is applied in every state: a pending
--- rescan re-checks what it learned instead of forgetting it.
+-- food reminder must be re-evaluated, also for any delta while a rescan is
+-- owed (food.known nil or false): none can run while auras are restricted. A
+-- delta is applied in every state: a pending rescan re-checks what it learned
+-- instead of forgetting it.
 function R.FoodDelta(self, info)
     if not self.list.hasFood then return false end
     local food = self.food
     if not Public(info) then
         food.known = false
-        return true
-    end
-    if info == nil then
-        food.known = nil
         return true
     end
     if type(info) ~= "table" or not Public(info.isFullUpdate) then
@@ -428,7 +425,7 @@ function R.FoodDelta(self, info)
         return true
     end
     local ids = food.ids
-    local readable, changed = ApplyFoodLists(ids, info)
+    local readable, changed = ApplyFoodLists(ids, info, not food.known)
     if not readable then
         food.known = false
         return true
@@ -456,7 +453,7 @@ end
 function R.FoodPresent(self)
     if R.AurasRestricted() then return nil end
     local food = self.food
-    if food.known == nil then ScanFood(self) end
+    if not food.known then ScanFood(self) end
     if not food.known then return nil end
     local present, expiresAt, totalDuration = false, nil, nil
     for _, aura in pairs(food.ids) do

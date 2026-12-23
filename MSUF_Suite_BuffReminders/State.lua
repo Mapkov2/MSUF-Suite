@@ -36,7 +36,7 @@ R.STATE = {
     -- The optional single-unit aura watcher (TargetedAura).
     targeting = { "entry", "frame" },
     -- The known food auras (Readers): ids holds one snapshot per aura
-    -- instance; known is nil until a rescan, false while unreadable;
+    -- instance; known is true after a rescan (nil or false: one is owed);
     -- scanKeys is the rescan's reused key list.
     food = { "ids", "known", "scanKeys" },
     -- The automatic consumable picks of the last compile (Entries): the
