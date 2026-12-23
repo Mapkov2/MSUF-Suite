@@ -656,13 +656,12 @@ local function Run(flavor)
     do
         local legend, seen = Frame(log), 0
         log.MapLegend = legend
-        local motionRoot = NS.Client.isForever and log or map
         NS.MenuMotion = { ActivateDeferredPane = function(owner, pane)
-            Check(owner == motionRoot and pane == legend, "legend was delivered to the wrong menu")
+            Check(owner == log and pane == legend, "legend was delivered to the wrong menu")
             seen = seen + 1
         end }
-        Check(NS.WorldMapSkin.WatchesLegend(motionRoot), "legend deferral lacks a display-mode observer")
-        Check(not NS.WorldMapSkin.WatchesLegend(NS.Client.isForever and map or log), "legend deferral claimed the wrong root")
+        Check(NS.WorldMapSkin.WatchesLegend(log), "legend deferral lacks a display-mode observer")
+        Check(not NS.WorldMapSkin.WatchesLegend(map), "legend deferral claimed the wrong root")
         HoldSkinJobs()
         legend:Show()
         EventRegistry:TriggerEvent("QuestLog.SetDisplayMode")

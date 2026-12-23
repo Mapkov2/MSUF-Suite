@@ -507,9 +507,8 @@ end
 function WorldMapSkin.WatchesLegend(root)
     if not callbacksRegistered then return false end
     for frame, state in pairs(activeFrames) do
-        local target = frame
-        if NS.Client.isForever then target = Field(frame, "QuestLog") end
-        if state.active and Safety.Public(target) and target == root then return true end
+        local log = Field(frame, "QuestLog")
+        if state.active and Safety.Public(log) and log == root then return true end
     end
     return false
 end
@@ -519,7 +518,7 @@ function WorldMapSkin:OnQuestLogModeChanged()
         local log = Field(frame, "QuestLog")
         local legend = Safety.Public(log) and not Safety.IsForbidden(log) and Field(log, "MapLegend")
         if state.active and Safety.Public(legend) and legend and Safety.Read(legend, "IsVisible") == true then
-            NS.MenuMotion.ActivateDeferredPane(NS.Client.isForever and log or frame, legend)
+            NS.MenuMotion.ActivateDeferredPane(log, legend)
         end
     end
     if NS.Client.isForever then NS.Registry.QueueJob(PaintQuestLogMode)
@@ -612,9 +611,8 @@ function WorldMapSkin.Apply(frame, owner)
         questLogUpdateHooked = Kit.HookGlobal("QuestLogQuests_Update", OnQuestLogUpdatedHook)
     end
     NS.QuestText.Activate(frame, owner)
-    -- The map is a native scroll canvas, not a menu list. Forever also owns
-    -- overscroll layers; keep root fades and scroll translations off that tree.
-    if NS.Client.isForever then NS.GenericWindows.TrackMenuMotion(Field(frame, "QuestLog"), owner) end
+    -- Blizzard loads the detail and exploration layers at zero alpha on first open.
+    NS.GenericWindows.TrackMenuMotion(Field(frame, "QuestLog"), owner)
     return true
 end
 
