@@ -6,6 +6,7 @@ local nativeSyncCalls = 0
 local function Widget(parent)
     local w = { shown = true, parent = parent }
     function w:SetFrameStrata(value) self.strata = value end
+    function w:AddRoleset(value) self.roleset = value end
     function w:EnableMouse(value) self.mouse = value end
     function w:GetAlpha() return self.alpha or 1 end
     function w:SetAlpha(value) self.alpha = value end
@@ -233,6 +234,7 @@ local function Load(kind, forever)
         callbacks[name] = dofile(root .. "/tools/tests/suite_test_support.lua").EventCallback(callback)
     end, RemoveEvent = function(_, name) callbacks[name] = nil end })
     module:Enable()
+    assert(module.host.roleset == "statusBars", "bar must follow native status bar visibility")
     module:RegisterMovers() -- the controller registers movers after Enable
     return module, runtime, callbacks, movers, suite
 end

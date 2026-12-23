@@ -14,6 +14,7 @@ local function Widget()
         self.red, self.green, self.blue = r, g, b
         self.colorWrites = (self.colorWrites or 0) + 1
     end
+    function w:AddRoleset(value) self.roleset = value end
     function w:EnableMouse(enabled) self.mouse = enabled end
     function w:SetSize(width, height) self.width, self.height = width, height end
     function w:GetSize() return self.width, self.height end
@@ -209,6 +210,7 @@ module.context = {
     RemoveEvent = function(_, event) events[event] = nil end,
 }
 module:Enable()
+assert(module.host.roleset == "statusBars", "bar must follow native status bar visibility")
 Equal(markedFaction, 47, "mark the tracked faction")
 Equal(module.host.y, 142.5, "below the scaled XP text")
 Equal(module.nameText.text, "Ironforge", "selected faction label")

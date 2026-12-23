@@ -31,6 +31,7 @@ end
 
 local function Create(self)
     local bar = S.CreateFrame("StatusBar", nil, UIParent)
+    bar:AddRoleset("statusBars")
     bar:Hide()
     bar:SetSize(WIDTH, HEIGHT)
     bar:SetFrameStrata("MEDIUM")

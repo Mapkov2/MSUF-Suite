@@ -364,6 +364,7 @@ end
 local function Create(self)
     if self.host then return end
     local host = S.CreateFrame("Frame", nil, self.previewParent or UIParent)
+    if not self.previewParent then host:AddRoleset("statusBars") end
     if not self.previewParent then host:SetFrameStrata("MEDIUM") end
     host:EnableMouse(not self.previewParent)
     if not self.previewParent then
@@ -652,10 +653,9 @@ local function CheckSession(self, track)
     local level, current, maximum = XP()
     if not level then
         QueueSession(self)
-    elseif self.session then
-        Track(self, level, current, maximum)
     else
         InitializeSession(self, level, current, maximum)
+        if self.session then Track(self, level, current, maximum) end
     end
 end
 

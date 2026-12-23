@@ -13,6 +13,7 @@ local function Widget(parent)
     local w = { shown = true, parent = parent }
     function w:SetFrameStrata() end
     function w:EnableMouse() end
+    function w:AddRoleset(value) self.roleset = value end
     function w:SetScript(key, callback) self[key] = callback end
     function w:CreateTexture() return Widget() end
     function w:CreateFontString() return Widget() end
