@@ -7,7 +7,32 @@ local SECTION_RESET_EXTRAS = {
     fishingComfort = { "rod", "lure" },
     groupFinderTools = { "activities" },
     dungeonPortals = { "customPortals" },
+    lootRolls = {}, lootWindow = {},
 }
+for _, element in ipairs(P.Suite.LootRollElements) do
+    local keys = SECTION_RESET_EXTRAS.lootRolls
+    keys[#keys + 1], keys[#keys + 2] = element.xKey, element.yKey
+end
+for _, layer in ipairs(P.catalog.lootWindow.layers) do
+    if not layer.fixed then
+        local keys = SECTION_RESET_EXTRAS.lootWindow
+        keys[#keys + 1], keys[#keys + 2] = layer[1] .. "X", layer[1] .. "Y"
+    end
+end
+-- Rows of another module drawn in the section (P.BuildQoLComfortActions). That module's switch stays, like the section's.
+local SECTION_RESET_GUESTS = {
+    dailyComfort = { id = "parallelWindows", keys = { "windowLimit" } },
+}
+
+local function ResetSection(group, rules)
+    local extras, guest = SECTION_RESET_EXTRAS[group.id], SECTION_RESET_GUESTS[group.id]
+    if not guest then return P.ResetRules(group.id, rules, nil, extras) end
+    -- One click: one undo step, and one refresh of the page after both.
+    return P.WithHistory("Reset section", "suite:" .. group.id .. ".section-reset", function()
+        return P.S.ResetKeys(guest.id, P.CollectResetValues(guest.id, nil, nil, guest.keys))
+            and P.ResetRules(group.id, rules, nil, extras)
+    end)
+end
 
 local function ResetMeta(group, sectionId)
     return P.Meta(V.GetFeaturePage(group), group.id, "action.reset." .. group.switch, "action", sectionId)
@@ -139,7 +164,7 @@ local function BuildAccordion(ui, panel, record)
         if #record.allRules > 0 then
             -- The detail rules leave the feature switch out of the reset.
             local more = P.AttachSectionReset(ui.ctx, body, V.FeatureTitle(group), function()
-                return P.ResetRules(group.id, record.allRules, nil, SECTION_RESET_EXTRAS[group.id])
+                return ResetSection(group, record.allRules)
             end)
             if more then
                 local meta = ResetMeta(group, record.sectionId)

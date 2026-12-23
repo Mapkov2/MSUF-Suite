@@ -1416,6 +1416,8 @@ do
         { id = "fishingComfort", keys = { rod = "19970", lure = "6533" } },
         { id = "groupFinderTools", keys = { activities = "123,456" } },
         { id = "dungeonPortals", keys = { customPortals = "445414" } },
+        { id = "lootRolls", keys = { nameOffsetX = 45, nameOffsetY = -12 } },
+        { id = "lootWindow", keys = { nameX = 45, nameY = -12 } },
     }
     for _, case in ipairs(cases) do
         if P.Available(case.id) then
@@ -1445,13 +1447,13 @@ do
             Settle()
             Check(S.Config(case.id).enabled == true, "section reset changed enabled for " .. case.id)
             for key in pairs(case.keys) do
-                Check(S.Config(case.id)[key] == "", "section reset retained " .. case.id .. "." .. key)
+                Check(S.Config(case.id)[key] == P.catalog[case.id].rules[key].default, "section reset retained " .. case.id .. "." .. key)
             end
             Check(M.Undo(), "section reset undo failed for " .. case.id)
             Settle()
             for key, value in pairs(case.keys) do
                 Check(S.Config(case.id)[key] == value, "undo failed to restore " .. case.id .. "." .. key)
-                P.Set(case.id, key, "")
+                P.Set(case.id, key, P.catalog[case.id].rules[key].default)
             end
             P.Set(case.id, "enabled", false)
             Settle()
