@@ -126,6 +126,7 @@ function Card.CreateOutline(parent, detached)
 end
 
 -- shape: the card's Shapes panel (Card.Shape): rings of that shape (the Skin's window outline) instead of the edges.
+-- mode "tint": r, g, b replace the color of the theme's border and keep its opacity, as on Blizzard's own border.
 function Card.PaintOutline(target, top, bottom, r, g, b, shape, mode)
     mode = mode or Setting("borderMode")
     if mode == "native" then
@@ -134,6 +135,7 @@ function Card.PaintOutline(target, top, bottom, r, g, b, shape, mode)
     end
     local a = 1
     if mode == "custom" then r, g, b, a = Card.BorderColor()
+    elseif mode == "tint" then a = select(4, NS.Theme.GetColor("border"))
     elseif mode ~= "title" or not r then r, g, b, a = NS.Theme.GetColor("border") end
     local width = Setting("borderWidth")
     for index, edge in ipairs(target.edges) do

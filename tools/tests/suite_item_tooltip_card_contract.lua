@@ -667,6 +667,56 @@ do
     assert(not (edge.color[1] == 0 and edge.color[2] == .44 and edge.color[3] == .87),
         "border tint overrode custom border mode")
     realChrome.TintEdge(GameTooltip)
+    -- The looks Minimal and Dense keep the frame "Suite style": the tint replaces the theme's color there, at its opacity.
+    local savedLayout, savedGetColor = NS.DB.theme.tooltipLayout, NS.Theme.GetColor
+    NS.Theme.GetColor = function(role)
+        if role == "border" then return .2, .3, .4, .5 end
+        return 1, 1, 1, 1
+    end
+    local function Border(message, r, g, b, a)
+        assert(outline:IsShown(), message)
+        for index = 1, 4 do
+            local color = outline.textures[index].color
+            assert(color[1] == r and color[2] == g and color[3] == b and color[4] == a, message)
+        end
+    end
+    for _, look in ipairs({ "minimal", "dense" }) do
+        for _, surface in ipairs({ "unified", "split" }) do
+            assert(API.SetPreset(look, true, true) and API.Setting("borderMode") == "suite" and API.Setting("tint"))
+            assert(API.Set("cardSurface", surface))
+            Build(1, { type = 1, hyperlink = "item:suite-a" })
+            Flush()
+            Border("Suite style without a tint left the theme border: " .. look, .2, .3, .4, .5)
+            -- The stubbed quality colors the card's title as well: the same color must still count as a change.
+            assert(realChrome.TintEdge(GameTooltip, .1, .4, 1))
+            Border("a border tint after the build did not reach Suite style: " .. look, .1, .4, 1, .5)
+            Flush()
+            Build(1, GameTooltip.current)
+            Flush()
+            Border("a rebuild dropped the border tint in Suite style: " .. look, .1, .4, 1, .5)
+            realChrome.TintEdge(GameTooltip)
+            Flush()
+            Border("a cleared border tint did not give the theme border back: " .. look, .2, .3, .4, .5)
+            assert(realChrome.TintEdge(GameTooltip, .64, .21, .93))
+            Build(1, { type = 1, hyperlink = "item:suite-b" })
+            Border("a border tint before the build did not reach Suite style: " .. look, .64, .21, .93, .5)
+            assert(API.Set("borderMode", "custom") and API.SetBorderColor(.9, .8, .7, .6))
+            Border("a border tint replaced the custom border color: " .. look, .9, .8, .7, .6)
+            assert(API.Set("borderMode", "native") and not outline:IsShown(), "a border tint drew over the native border")
+            assert(API.Set("borderMode", "suite"))
+            Border("Suite style lost the border tint after another frame was tried: " .. look, .64, .21, .93, .5)
+            realChrome.TintEdge(GameTooltip)
+            Build(2, { type = 2, id = 99 })
+            Border("the next spell kept the item's border tint in Suite style: " .. look, .2, .3, .4, .5)
+        end
+    end
+    -- Loot rows and MSUF's unit panel hand over their title's color: only the frame "Same as tooltip title" shows it.
+    local plain, anchor = API.CreateOutline(Widget()), Widget()
+    API.PaintOutline(plain, anchor, anchor, .1, .4, 1)
+    local plainColor = plain.edges[1].color
+    assert(plainColor[1] == .2 and plainColor[2] == .3 and plainColor[3] == .4 and plainColor[4] == .5,
+        "a title color replaced the border of Suite style")
+    NS.DB.theme.tooltipLayout, NS.Theme.GetColor = savedLayout, savedGetColor
     realChrome.DisableOwner("test")
     Flush()
     GameTooltip:Hide()

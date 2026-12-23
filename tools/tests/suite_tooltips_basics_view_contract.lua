@@ -785,9 +785,11 @@ do
     local low, high = card.Range("unitHealthHeight")
     local height = card.Setting("unitHealthHeight")
     local typed = height < high and height + 1 or height - 1
+    MenuWorld.FireScript(box, "OnEditFocusGained")
     box:SetText(tostring(typed))
     box:GetScript("OnEditFocusLost")(box)
     assert(card.Setting("unitHealthHeight") == typed and entries == 1, "a typed bar height is not one undo step")
+    MenuWorld.FireScript(box, "OnEditFocusGained")
     box:SetText(tostring(high + 50))
     box:GetScript("OnEditFocusLost")(box)
     assert(card.Setting("unitHealthHeight") == high and low < high, "the bar height field ignores its limit")
@@ -890,13 +892,50 @@ end
 -- 12. True preview: Tooltip details' border color, the hide rules, the ID extras, the cursor, the hover outline.
 do
     local card, visibility, ids = preview.card, Suite.Suite.Config("tooltipVisibility"), Suite.Suite.Config("tooltipIDs")
-    details.enabled, details.borderColor = true, 2
+    -- The sample's painted edge. "Tooltip border color" tints Blizzard's edge in the game (TooltipChrome.lua Paint): it
+    -- shows with every "Tooltip frame" of the Suite style, and on a card where no frame color of its own covers it.
+    local look, edge, painted = preview.skin.DB.theme.tooltipLayout, preview.outline.edges[1], nil
+    local palette, frameMode = look.palette, look.borderMode
+    local SetColorTexture = edge.SetColorTexture
+    edge.SetColorTexture = function(self, r, g, b, a)
+        painted = { r, g, b }
+        return SetColorTexture(self, r, g, b, a)
+    end
+    local function Edge(style, mode, choice)
+        details.borderColor = choice
+        card.SetTypeStyle(Preview.SAMPLES[preview.selected].id, style)
+        card.Set("borderMode", mode)
+        painted = nil
+        Refresh()
+        return preview.outline.frame:IsShown() and edge:IsShown() and painted and ("%.2f %.2f %.2f"):format(unpack(painted)) or "none"
+    end
+    details.enabled = true
+    local theme, own = ("%.2f %.2f %.2f"):format(preview.skin.Theme.GetColor("border")), ("%.2f %.2f %.2f"):format(card.BorderColor())
+    for _, case in ipairs({ { "item", "0.00 0.44 0.87", 2, 3 }, { "unit", "1.00 0.49 0.04", 3, 2 }, { "creature", "0.80 0.30 0.22", 4, 2 } }) do
+        local kind, tint, choice, other = unpack(case)
+        local index = Preview.KIND_SAMPLES[kind]
+        local id = Preview.SAMPLES[index].id
+        local saved = card.TypeStyleChoice(id)
+        Kind(id)
+        Preview.SelectSample(preview, index, id == "unit")
+        for _, mode in ipairs({ "suite", "title", "custom", "native" }) do
+            for _, palette in ipairs({ true, false }) do
+                look.palette = palette
+                local color = Edge("suite", mode, choice)
+                assert(color == tint, kind .. ", Suite style, frame " .. mode .. ": the tinted edge is " .. color)
+            end
+            assert(Edge("suite", mode, other) == "none" and Edge("suite", mode, 1) == "none", kind .. " draws an edge without its tint")
+        end
+        assert(Edge("custom", "title", choice) == tint and Edge("custom", "native", choice) == tint, kind .. " card lost its border color")
+        assert(Edge("custom", "custom", choice) == own, kind .. " card: the frame's own color does not win")
+        assert(Edge("custom", "suite", 1) == theme and Edge("custom", "native", 1) == "none", kind .. " card: no border color changed the frame")
+        card.SetTypeStyle(id, saved)
+    end
+    edge.SetColorTexture = SetColorTexture
+    details.borderColor = 1
+    look.palette, look.borderMode = palette, frameMode
     Kind("item")
     card.SetTypeStyle("item", "suite")
-    Refresh()
-    assert(P.TooltipPreviewBorderColor(preview, Preview.SAMPLES[preview.selected]) and preview.outline.frame:IsShown(),
-        "the item border color is not drawn")
-    details.borderColor = 1
     Refresh()
     visibility.enabled, visibility.hideItems, visibility.revealModifier = true, true, 2
     P.Refresh()
@@ -1099,6 +1138,14 @@ do
     assert(Rows.Changed(key) and Rows.LookValue(key) == default, "a changed Tooltip IDs setting shows no changed marker")
     assert(Rows.Reset({ key }) and P.Get("tooltipIDs", "showQuestCurrency") == default and not Rows.Changed(key),
         "the reset did not give the Tooltip IDs setting its Look value back")
+    local entries, history = 0, M.RunWithHistory
+    M.RunWithHistory = function(...)
+        if not M.IsHistoryCapturing() then entries = entries + 1 end
+        return history(...)
+    end
+    assert(Rows.Reset({ key, "tooltipDetails:target" }))
+    M.RunWithHistory = history
+    assert(entries == 1, "resetting a line list opened separate history steps per module")
 end
 -- 16. The toolbar's layer shortcut (two stacked squares, never three dots): off without a selection;
 -- with one it opens the shared layer popup listing the parts stacked with it as fixed, and a row

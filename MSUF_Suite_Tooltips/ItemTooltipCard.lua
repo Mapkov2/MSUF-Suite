@@ -19,7 +19,7 @@ local spellLabels = {
 }
 local events, installed, active, comparisonHooked
 local views, appliedStyle = {}, {}
-local corePanel, panelStyle, unifiedCard, cardBackingMode, cardShape
+local corePanel, panelStyle, unifiedCard, borderMode, cardBackingMode, cardShape
 local panelLinked, Setting = false, Card.Setting
 
 local function ReleaseBacking(view)
@@ -303,24 +303,26 @@ function Card.ReachChanged(tip)
     PlaceCorner(tip, corner)
 end
 
+-- Without a tint only the "title" frame has a color: in the others a tint in the title's color is a change too.
 local function OutlineColor(view)
     local chrome = NS.TooltipChrome
     if chrome and chrome.Tint then
         local r, g, b = chrome.Tint(view.tip)
-        if r then return r, g, b end
+        if r then return r, g, b, borderMode == "suite" and "tint" or borderMode end
     end
-    return view.header.r, view.header.g, view.header.b
+    if borderMode == "title" then return view.header.r, view.header.g, view.header.b, borderMode end
+    return nil, nil, nil, borderMode
 end
 
 function Card.TintChanged(tip)
     local view = views[tip]
     local outline = view and view.outline
     if not (outline and outline.top and outline.bottom and outline.frame:IsShown()
-        and Setting("borderMode") == "title") then return end
-    local r, g, b = OutlineColor(view)
+        and borderMode ~= "custom") then return end
+    local r, g, b, mode = OutlineColor(view)
     if outline.r == r and outline.g == g and outline.b == b then return end
     outline.r, outline.g, outline.b = r, g, b
-    Card.PaintOutline(outline, outline.top, outline.bottom, r, g, b, view.nativeTitle and cardShape or nil)
+    Card.PaintOutline(outline, outline.top, outline.bottom, r, g, b, view.nativeTitle and cardShape or nil, mode)
 end
 
 local function Present(view, title, width, offset, changed, ratio)
@@ -353,12 +355,11 @@ local function Present(view, title, width, offset, changed, ratio)
     local bottom = unified and view.backing or tip
     local top = unified and bottom or offset ~= nil and frame or tip
     if outline.frame:GetFrameLevel() ~= level + 9 then outline.frame:SetFrameLevel(level + 9) end
-    local r, g, b
-    if width then r, g, b = OutlineColor(view) end
+    local r, g, b, mode = OutlineColor(view)
     if changed or outline.top ~= top or outline.bottom ~= bottom or not outline.frame:IsShown()
         or outline.r ~= r or outline.g ~= g or outline.b ~= b then
         outline.r, outline.g, outline.b = r, g, b
-        Card.PaintOutline(outline, top, bottom, r, g, b, unified and cardShape or nil)
+        Card.PaintOutline(outline, top, bottom, r, g, b, unified and cardShape or nil, mode)
     end
     header.offset = offset
     local fitAnchor
@@ -748,7 +749,8 @@ function Card.Refresh()
     local db = NS.DB
     if not db then return end
     unifiedCard = Setting("cardSurface") == "unified"
-    cardBackingMode = Setting("borderMode") == "native" and "fill" or "all"
+    borderMode = Setting("borderMode")
+    cardBackingMode = borderMode == "native" and "fill" or "all"
     -- Only a card the Suite draws whole (its fill and edge) takes a shape; a native border stays square.
     cardShape = unifiedCard and cardBackingMode == "all" and Card.Shape() or nil
     appliedStyle[ITEM] = Card.TypeStyle("item") == "custom"

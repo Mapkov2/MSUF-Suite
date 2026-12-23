@@ -657,14 +657,15 @@ local function PaintCard(preview, sampling)
     end
     PlaceAnchor(preview)
     local outline = preview.outline
-    -- Tooltip details' border color (item quality, class, reaction) wins over the title's color.
+    -- Tooltip details' border color wins over the title's. The game tints Blizzard's edge, which only a card's own outline covers.
     local r, g, b = P.TooltipPreviewBorderColor(preview, sample)
     local outlined = rich or matching or not loot and preview.palette.IsActive() or r ~= nil
     if outlined then
-        if r then -- the border color above
+        local mode = Preview.Setting(preview, "borderMode")
+        if r then mode = rich and mode ~= "native" and mode or "title"
         elseif rich then r, g, b = header.r, header.g, header.b
         else r, g, b = preview.compact:GetTextColor() end
-        card.PaintOutline(outline, preview.frame, preview.frame, r, g, b, preview.cardShape, Preview.Setting(preview, "borderMode"))
+        card.PaintOutline(outline, preview.frame, preview.frame, r, g, b, preview.cardShape, mode)
     else outline.frame:Hide() end
     -- Tooltip visibility hides this kind in the game: the sample dims, the bar says why.
     local hidden, key = P.TooltipPreviewHidden(preview, sample)
