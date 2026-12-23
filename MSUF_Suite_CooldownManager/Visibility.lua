@@ -313,7 +313,8 @@ PaintFx = function(slot, bar, view)
     local alpha = full
     if not state.inCombat then alpha = Percent(view.oocAlpha, 1) end
     if hidden then alpha = min(alpha, Percent(view.hiddenAlpha, 0)) end
-    local concealed = view.hoverShow == true and not view.followCursor and alpha < full
+    local reveal = view.hoverShow == true and not view.followCursor
+    local concealed = reveal and (alpha < full or HUD and HUD.Factor("cooldownManager", false) < HUD.Factor("cooldownManager", true)) or false
     Probe(slot, bar, concealed)
     if concealed and bar.hover then alpha = full end
     if HUD then alpha = alpha * HUD.Factor("cooldownManager", bar.hover) end
