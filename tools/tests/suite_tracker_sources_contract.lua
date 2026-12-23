@@ -206,7 +206,8 @@ function ObjectiveTrackerUIWidgetContainer:HasAnyWidgetsShowing()
 end
 GetRealZoneText = function() return world.zone end
 -- Neutral answers of the sources the tests do not exercise.
-C_QuestLog = { GetNumQuestWatches = function() return 0 end, GetQuestsOnMap = function() end }
+C_Scenario = { IsInScenario = function() return false end }
+C_QuestLog = { IsFailed = function() return false end, GetNumQuestWatches = function() return 0 end, GetQuestsOnMap = function() end }
 C_TradeSkillUI = { GetRecipesTracked = function()
     assert(not forever, "Forever must not read Retail recipe tracking")
     return {}

@@ -243,7 +243,7 @@ C_QuestLog = {
 }
 C_SuperTrack = { GetSuperTrackedQuestID = function() return 0 end,
     SetSuperTrackedQuestID = function(id) superTracked = id end }
-C_Scenario = { GetInfo = function() return nil end }
+C_Scenario = { GetInfo = function() return nil end, IsInScenario = function() return false end }
 Enum = { ContentTrackingType = { Achievement = 1 }, ContentTrackingStopType = { Manual = 2 } }
 Enum.UIWidgetVisualizationType = { ScenarioHeaderTimer = 20 }
 Enum.WidgetShownState = { Hidden = 0, Shown = 1 }
@@ -262,6 +262,7 @@ C_ContentTracking = { GetTrackedIDs = function() return {} end }
 C_ContentTracking.StopTracking = function(_, id) stoppedAchievement = id end
 -- Neutral answers of the other quest APIs Retail and Forever both have: no
 -- timers, quest items, classification, tasks or achievement criteria.
+C_QuestLog.IsFailed = function() return false end
 C_QuestLog.GetTimeAllowed = function() return nil end
 GetQuestLogSpecialItemCooldown = function() return 0, 0, 0 end
 GetBindingKey = function() end
@@ -979,6 +980,18 @@ Drain()
 assert(tracker.rows["line:quests:42:1"].text.text == "Collect 4 items"
     and sectionRow.pointCalls == sectionPoints and entryRow.pointCalls == entryPoints,
     "changing one objective should leave unchanged row geometry alone")
+do
+    local oldFailed = FAILED
+    FAILED = "Failed"
+    C_QuestLog.IsFailed = function(id) return id == 42 end
+    tracker.context.events.QUEST_LOG_UPDATE(tracker, "QUEST_LOG_UPDATE")
+    Drain()
+    assert(tracker.rows["line:quests:42:1"].text.text == FAILED, "failed quests still displayed active objectives")
+    C_QuestLog.IsFailed, FAILED = function() return false end, oldFailed
+    tracker.context.events.QUEST_LOG_UPDATE(tracker, "QUEST_LOG_UPDATE")
+    Drain()
+    assert(tracker.rows["line:quests:42:1"].text.text == "Collect 4 items")
+end
 GetAchievementInfo = function(id) return id, "Heroic", 10, false end
 C_ContentTracking.GetTrackedIDs = function() return { 99 } end
 SCENARIO_STAGE_STATUS = "Stage %d of %d"
@@ -986,6 +999,29 @@ C_Scenario.GetInfo = function()
     return "Delve", 1, 2, nil, nil, nil, nil, nil, nil, nil, nil, nil, 123
 end
 C_Scenario.GetStepInfo = function() return "Stage one", "Do the thing", 0 end
+do
+    local main, done = C_Scenario.GetStepInfo, false
+    C_Scenario.IsInScenario = function() return true end
+    C_Scenario.GetBonusSteps = function() return { 5, 6, 7 } end
+    C_Scenario.GetSupersededObjectives = function() return { { 6, 5 } } end
+    C_Scenario.GetStepInfo = function(index)
+        if index then return "Bonus", "", 1, false, true, false, index ~= 7 end
+        return main()
+    end
+    C_ScenarioInfo.GetCriteriaInfoByStep = function(step)
+        return { description = "Collect", quantity = 2, totalQuantity = 4, completed = done and step == 5 }
+    end
+    tracker.context.events.SCENARIO_BONUS_VISIBILITY_UPDATE(tracker, "SCENARIO_BONUS_VISIBILITY_UPDATE")
+    Drain()
+    assert(tracker.rows["line:bonus:-5:1"].text.text == "2/4 Collect" and not tracker.rows["entry:bonus:-5"].questID)
+    assert(not tracker.rows["entry:bonus:-6"] and not tracker.rows["entry:bonus:-7"])
+    done = true
+    tracker.context.events.SCENARIO_CRITERIA_UPDATE(tracker, "SCENARIO_CRITERIA_UPDATE")
+    Drain()
+    assert(not tracker.rows["entry:bonus:-5"] and tracker.rows["entry:bonus:-6"])
+    C_Scenario.GetStepInfo, C_Scenario.IsInScenario = main, function() return false end
+    C_Scenario.GetBonusSteps, C_Scenario.GetSupersededObjectives, C_ScenarioInfo.GetCriteriaInfoByStep = nil, nil, nil
+end
 -- The event names the trackable type; achievements are one of two sources it feeds.
 tracker.context.events.CONTENT_TRACKING_UPDATE(tracker, "CONTENT_TRACKING_UPDATE",
     Enum.ContentTrackingType.Achievement, 99, true)
@@ -1480,6 +1516,18 @@ end
 UseQuestLogSpecialItem = function() error("addon called protected UseQuestLogSpecialItem") end
 QuestUtil.QuestShowsItemByIndex = function() return true end
 C_QuestLog.GetLogIndexForQuestID = function(id) return id end
+do
+    local tasks, area, names, world = GetTasksTable, GetTaskInfo, C_QuestLog.GetTitleForQuestID, QuestUtils_IsQuestWorldQuest
+    GetTasksTable = function() return { 43, 73 } end
+    GetTaskInfo = function(id) return id == 43, false, 1, "Bonus" end
+    C_QuestLog.GetTitleForQuestID = function(id) if id == 73 then return "Remote" end return names(id) end
+    QuestUtils_IsQuestWorldQuest = function(id) return id == 73 end
+    tracker.context.events.QUEST_LOG_UPDATE(tracker, "QUEST_LOG_UPDATE")
+    Drain()
+    assert(not tracker.rows["entry:world:73"], "a remote unwatched world quest remained visible")
+    assert(tracker.rows["entry:bonus:43"].itemButton.itemLink == questItemLink, "bonus quest item missing")
+    GetTasksTable, GetTaskInfo, C_QuestLog.GetTitleForQuestID, QuestUtils_IsQuestWorldQuest = tasks, area, names, world
+end
 C_QuestLog.GetTimeAllowed = function() return 120, clock - 70 end
 C_QuestLog.GetQuestObjectives = function()
     local lines = {}

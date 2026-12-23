@@ -45,7 +45,7 @@ do
     GetTime = function() return 1 end
     C_SuperTrack = { GetSuperTrackedQuestID = function() return 4 end }
     C_QuestInfoSystem = { GetQuestClassification = function() end }
-    C_QuestLog = {
+    C_QuestLog = { IsFailed = function() return false end,
         GetQuestsOnMap = function() end,
         GetNumQuestWatches = function() return #questMaps end,
         GetQuestIDForQuestWatchIndex = function(i) return i end,
@@ -140,7 +140,7 @@ local function Run(forever)
         return withheld
     end
     world.ids, world.titles, world.objectives = {}, {}, {}
-    C_QuestLog = {
+    C_QuestLog = { IsFailed = function() return false end,
         GetQuestsOnMap = function() end,
         GetNumQuestWatches = Counted("GetNumQuestWatches", function() return Answer(world.watches, QUESTS) end),
         GetQuestIDForQuestWatchIndex = Counted("GetQuestIDForQuestWatchIndex", function(index)

@@ -41,7 +41,7 @@ local function New(forever)
     GetTime = function() return 100 end
     C_SuperTrack = { GetSuperTrackedQuestID = function() return 1 end }
     C_QuestInfoSystem = { GetQuestClassification = function() end }
-    C_QuestLog = {
+    C_QuestLog = { IsFailed = function() return false end,
         GetNumQuestWatches = function() return 1 end,
         GetQuestIDForQuestWatchIndex = function() return 1 end,
         GetTitleForQuestID = function() return "Quest" end,

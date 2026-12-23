@@ -238,7 +238,12 @@ end
 
 local function AddQuest(list, c, id, title, group, tracked, task, complete)
     local entry = NextEntry(list, id, title, group)
-    entry.tracked, entry.zoneID = tracked, nil
+    entry.tracked, entry.zoneID, entry.autoComplete = tracked, nil, nil
+    entry.failed = not task and Detail(C_QuestLog.IsFailed, id) == true
+    if entry.failed then
+        AddLine(entry, FAILED, false)
+        return
+    end
     -- A missing group-search lookup must not discard the quest or its objectives.
     if not P.NS.Client.isForever then
         local activityID = Detail(C_LFGList.GetActivityIDForQuestID, id)
@@ -251,7 +256,6 @@ local function AddQuest(list, c, id, title, group, tracked, task, complete)
     local showIcon = c.questIconStyle == 3
     local frequency = showIcon and list.iconFrequencies and list.iconFrequencies[id]
     local index = (showItem or showCompletion or showIcon and frequency == nil) and QuestIndex(id)
-    entry.autoComplete = nil
     if showCompletion then
         entry.autoComplete = index and IsAutoComplete(index, id) or false
         if entry.autoComplete then AddLine(entry, QUEST_WATCH_CLICK_TO_COMPLETE, true)
@@ -363,6 +367,7 @@ end
 function O.RefreshProgress(entry, c)
     partial = false
     local ready = Detail(C_QuestLog.IsComplete, entry.id) == true
+    if entry.failed or Detail(C_QuestLog.IsFailed, entry.id) then return false end
     if partial or ready ~= entry.complete or ready then return false end
     entry.lines.count = 0
     AddObjectiveLines(entry, entry.id, c)
@@ -394,7 +399,8 @@ local function CollectWorld(list, c)
     if not tasks then return end
     for i = 1, math.min(#tasks, 30) do
         local id = tasks[i]
-        if Finite(id) and id > 0 and not seen[id] and Read(QuestUtils_IsQuestWorldQuest, id) == true then
+        if Finite(id) and id > 0 and not seen[id] and Read(QuestUtils_IsQuestWorldQuest, id) == true
+            and Read(GetTaskInfo, id) == true then
             seen[id] = true
             local title = Text(QuestTitle(id) or Read(taskInfo, id))
             if title then AddQuest(list, c, id, title, "world", false, true) end
@@ -426,6 +432,8 @@ local function CollectBonus(list, c)
                         end
                     end
                 end
+                local index = c.showQuestItems ~= false and QuestIndex(id)
+                if index then entry.itemIcon, entry.itemLink = QuestItem(index, Read(C_QuestLog.IsComplete, id) == true) end
                 if c.showTimers ~= false then entry.timeLeft = QuestTimeLeft(id, true) end
             end
         end
@@ -577,7 +585,7 @@ local function ScenarioWidgets(entry, c)
     end
 end
 
-local function ScenarioPercent(value)
+function O.ScenarioPercent(value)
     if not Finite(value) then return end
     local percent = math.max(0, math.min(100, value))
     return percent, string.format("%d%%", math.floor(percent + .5))
@@ -598,40 +606,15 @@ local function CollectScenario(list, c)
     local stageText = stageFormat and stageFormat:format(stage, total) or string.format("%d/%d", stage, total)
     local stepText, detail = Text(stepName), Text(description)
     if stepText then stageText = stageText .. ": " .. stepText end
-    local percent, percentText = ScenarioPercent(weightedProgress)
+    local percent, percentText = O.ScenarioPercent(weightedProgress)
     local separateDetail = detail and detail ~= stepText
     AddLine(entry, stageText .. (percent and not separateDetail and "  " .. percentText or ""), false,
         percent and not separateDetail and percent or nil)
     if separateDetail then AddLine(entry, detail .. (percent and "  " .. percentText or ""), false, percent) end
-    local criteriaInfo = C_ScenarioInfo.GetCriteriaInfo
     ScenarioWidgets(entry, c)
     -- A step-wide progress bar replaces its individual criteria in Blizzard's tracker.
     if percent or not Finite(criteriaCount) then return end
-    for i = 1, criteriaCount do
-        local info = Read(criteriaInfo, i)
-        if type(info) == "table" then
-            local line = Text(info.description)
-            if line then
-                local weightedState, formattedState = info.isWeightedProgress, info.isFormatted
-                local weighted = Public(weightedState) and weightedState == true
-                local done = Public(info.completed) and info.completed == true
-                local criteriaPercent, criteriaText
-                if weighted then
-                    criteriaPercent, criteriaText = ScenarioPercent(info.quantity)
-                    if criteriaPercent then line = line .. "  " .. criteriaText end
-                elseif Public(weightedState) and Public(formattedState) and formattedState ~= true
-                    and Finite(info.quantity) and Finite(info.totalQuantity) and info.totalQuantity > 0 then
-                    line = string.format("%d/%d %s", info.quantity, info.totalQuantity, line)
-                end
-                AddLine(entry, line, done, not done and criteriaPercent or nil)
-            end
-            if c.showTimers ~= false and Finite(info.duration) and Finite(info.elapsed)
-                and info.duration > info.elapsed then
-                local left = info.duration - info.elapsed
-                if not entry.timeLeft then entry.timeLeft = left end
-            end
-        end
-    end
+    O.AddScenarioCriteria(entry, c, criteriaCount)
 end
 
 ------------------------------------------------------------------ tracked recipes

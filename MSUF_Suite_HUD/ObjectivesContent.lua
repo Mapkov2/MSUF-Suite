@@ -153,6 +153,80 @@ local function CollectCollectibles(list)
     end
 end
 
+------------------------------------------------------------------ scenario bonus steps
+function O.AddScenarioCriteria(entry, c, criteriaCount, step)
+    for i = 1, criteriaCount do
+        local info
+        if step then info = Read(C_ScenarioInfo.GetCriteriaInfoByStep, step, i)
+        else info = Read(C_ScenarioInfo.GetCriteriaInfo, i) end
+        if type(info) == "table" then
+            local line = Text(info.description)
+            if line then
+                local weightedState, formattedState = info.isWeightedProgress, info.isFormatted
+                local weighted = Public(weightedState) and weightedState == true
+                local done = Public(info.completed) and info.completed == true
+                local criteriaPercent, criteriaText
+                if weighted then
+                    criteriaPercent, criteriaText = O.ScenarioPercent(info.quantity)
+                    if criteriaPercent then line = line .. "  " .. criteriaText end
+                elseif Public(weightedState) and Public(formattedState) and formattedState ~= true
+                    and Finite(info.quantity) and Finite(info.totalQuantity) and info.totalQuantity > 0 then
+                    line = string.format("%d/%d %s", info.quantity, info.totalQuantity, line)
+                end
+                AddLine(entry, line, done, not done and criteriaPercent or nil)
+            end
+            if c.showTimers ~= false and Finite(info.duration) and Finite(info.elapsed)
+                and info.duration > info.elapsed then
+                local left = info.duration - info.elapsed
+                if not entry.timeLeft then entry.timeLeft = left end
+            end
+        end
+    end
+end
+
+-- A successor replaces its predecessor only once all earlier criteria are done.
+local function Superseded(steps, pairsByStep, step)
+    if type(pairsByStep) ~= "table" then return end
+    for i = 1, #pairsByStep do
+        local pair = pairsByStep[i]
+        if Public(pair) and type(pair) == "table" and Finite(pair[1]) and Finite(pair[2])
+            and (pair[1] == step or pair[2] == step) then
+            local prior, nextStep = pair[2], pair[1]
+            local other = prior == step and nextStep or prior
+            for j = 1, #steps do
+                if Finite(steps[j]) and steps[j] == other then
+                    local _, _, count = C_Scenario.GetStepInfo(prior)
+                    if not Finite(count) then return step == nextStep end
+                    for index = 1, count do
+                        local info = Read(C_ScenarioInfo.GetCriteriaInfoByStep, prior, index)
+                        if type(info) ~= "table" or not Public(info.completed) or not info.completed then
+                            return step == nextStep
+                        end
+                    end
+                    return step == prior
+                end
+            end
+        end
+    end
+end
+
+local function CollectScenarioBonus(list, c)
+    if Read(C_Scenario.IsInScenario) ~= true then return end
+    local steps = Read(C_Scenario.GetBonusSteps)
+    if type(steps) ~= "table" or #steps == 0 then return end
+    local pairsByStep = Read(C_Scenario.GetSupersededObjectives)
+    for i = 1, #steps do
+        local step = steps[i]
+        if Finite(step) and step > 0 and not Superseded(steps, pairsByStep, step) then
+            local name, _, count, _, _, _, show = C_Scenario.GetStepInfo(step)
+            if Public(show) and show == true and Text(name) and Finite(count) then
+                -- As in Blizzard_BonusObjectiveTracker, negative IDs avoid quest actions and collisions.
+                O.AddScenarioCriteria(NextEntry(list, -step, name, "bonus"), c, count, step)
+            end
+        end
+    end
+end
+
 ------------------------------------------------------------------ zone widgets
 -- The widgets of the zone's objective set. Blizzard's container knows whether
 -- any are showing, one layout pass after the widget events; its module marks

@@ -28,7 +28,7 @@ end
 Enum = { QuestClassification = { Campaign = 1, Important = 2, Legendary = 3 } }
 C_SuperTrack = { GetSuperTrackedQuestID = function() return focus end }
 C_QuestInfoSystem = { GetQuestClassification = function() end }
-C_QuestLog = {
+C_QuestLog = { IsFailed = function() return false end,
     GetNumQuestWatches = function() return questCount end,
     GetQuestIDForQuestWatchIndex = function(index) return index end,
     GetTitleForQuestID = function(id) return titles[id] end,
