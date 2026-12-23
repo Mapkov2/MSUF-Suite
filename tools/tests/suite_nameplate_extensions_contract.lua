@@ -165,7 +165,9 @@ C_TooltipInfo = { GetUnit = function()
 end }
 NamePlateSetupOptions = { useClassicCastBar = false, spellNameInsideCastBar = false, castIconWidth = 12, castIconHeight = 12, horizontalScale = 1 }
 NamePlateUnitFrameMixin = { UpdateHitTestArea = function() end }
+CompactUnitFrame_UpdateCenterStatusIcon = function(frame) frame:SetAlpha(1) end
 hooksecurefunc = function(object, method, callback)
+    if type(object) == "string" then object, method, callback = _G, object, method end
     local original = object[method]
     object[method] = function(...) original(...) callback(...) end
 end
@@ -195,6 +197,7 @@ NS.NameplateStyle = {
 dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, NS)
 NS.GroupActionsRestricted = function() return false end
 local P = {
+    CanAccessContext = function(uf) return uf and not NS.Safety.IsForbidden(uf) end,
     NS = NS, Suite = S, PlateConfig = function(uf) return NS.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end, Mode = { LOOK_BLIZZARD = 2 },
     Mouseover = { SetOpacity = function() end }, AuraColors = { SetOpacity = function() end }, EasyFeatures = { SetOpacity = function() end },
     CastAppearance = { StopFeedback = function() end, ShakeFeedback = function() end },

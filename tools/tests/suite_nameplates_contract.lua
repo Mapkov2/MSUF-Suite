@@ -413,10 +413,10 @@ end
 local layoutCallbacks = {}
 -- The aura frame's RefreshList/RefreshLossOfControl post-hooks.
 local auraHooks = {}
-MSUF_UpdateCastbarVisuals = function() end
+MSUF_UpdateCastbarVisuals, CompactUnitFrame_UpdateCenterStatusIcon = function() end, function(frame) frame:SetAlpha(1) end
 hooksecurefunc = function(frame, method, callback)
     if type(frame) == "string" then
-        assert(frame == "MSUF_UpdateCastbarVisuals", "unexpected global nameplate hook")
+        assert(frame == "MSUF_UpdateCastbarVisuals" or frame == "CompactUnitFrame_UpdateCenterStatusIcon", "unexpected global nameplate hook")
         SecureWrap(_G, frame, method)
         return
     end

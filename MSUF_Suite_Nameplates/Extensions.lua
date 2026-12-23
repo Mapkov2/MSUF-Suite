@@ -640,7 +640,7 @@ local function NativeAnchors(uf)
     state.raidMoved, state.iconMoved, state.layoutPlan = nil, nil, nil
     L.Anchors(state, true)
 end
-Extensions.OnAnchors = NativeAnchors
+Extensions.OnAnchors, Extensions.ApplyAlpha = NativeAnchors, ApplyAlpha
 
 local function NativeHitTest(uf)
     if P.SkinScopes.OnHitTest(uf) then return end
