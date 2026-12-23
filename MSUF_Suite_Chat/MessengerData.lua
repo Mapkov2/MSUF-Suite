@@ -35,12 +35,22 @@ local function Tick()
 end
 
 ------------------------------------------------------------------ names
--- A character's full name ("Name-Realm"). Whisper events and the native
--- player link carry the realm; a typed name without one is on the player's
--- realm. Names never hold spaces, bars or control characters.
+-- A character's full name. Whisper events and the native player link carry it
+-- as "Name-Realm" on Retail; a typed name without a realm is on the player's
+-- realm. On WoW Forever it is "First Last", unique in its region, sometimes
+-- with a realm behind it, and the client also takes "First-Last". Names never
+-- hold bars, control characters or any other space.
+local isForever = P.NS.Client.isForever
+local FULL = "^[^%s|%c%-]+[ %-][^%s|%c%-]+$"
+local WITH_REALM = "^[^%s|%c%-]+[ %-][^%s|%c%-]+%-[^%s|%c%-]+$"
 function D.CharacterName(name)
     name = PublicText(name)
-    if not name or #name > MAX_NAME_BYTES or name:find("[%s|%c]") then return nil end
+    if not name or #name > MAX_NAME_BYTES then return nil end
+    if isForever then
+        if name:find(FULL) or name:find(WITH_REALM) then return name end
+        return nil
+    end
+    if name:find("[%s|%c]") then return nil end
     name = name:gsub("^%-+", ""):gsub("%-+$", "")
     if name == "" then return nil end
     if not name:find("-", 1, true) then
@@ -62,6 +72,17 @@ local function ShortName(name)
     local realmName = GetNormalizedRealmName
     local own = realmName and PublicText(realmName())
     return realm == own and base or name
+end
+
+-- WoW Forever: every spelling of a full name is the same person, on any realm.
+if isForever then
+    function ShortName(name)
+        local first, last = name:match("^([^ -]+)[ -]([^-]+)")
+        return first and first .. " " .. last or name
+    end
+    function CharacterKey(name)
+        return "c:" .. P.NS.InventoryRules.Fold(ShortName(name))
+    end
 end
 
 ------------------------------------------------------------------ tabs

@@ -84,7 +84,7 @@ C_BattleNet = { SendWhisper = function(id, text)
     return false
 end }
 local locked = false
-local NS = { InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" end,
+local NS = { Client = { isForever = false }, InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" end,
     ChatLocked = function() return locked end, HostBridge = { MenuEditBox = Noop } }
 local M, registeredMover, moverRefreshes = nil, nil, 0
 local first = { window = { x = 15, y = 125 }, launcher = { x = 35, y = 225 } }
