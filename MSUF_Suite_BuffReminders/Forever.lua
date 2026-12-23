@@ -286,9 +286,9 @@ function R.SyncForeverItemEvents(self, callback, onTalentChanged)
         R.StopForeverTalentEvents(self)
     end
     if c.foreverSleepingBag or HasItemOptions(c) then
-        R.Listen(self, "PLAYER_LEVEL_UP", callback)
+        R.Listen(self, "PLAYER_LEVEL_CHANGED", callback)
     else
-        self.context:RemoveEvent("PLAYER_LEVEL_UP")
+        self.context:RemoveEvent("PLAYER_LEVEL_CHANGED")
     end
 end
 

@@ -2352,13 +2352,15 @@ do
     inventory[item] = 1
     Fire("BAG_UPDATE_DELAYED")
     assert(#module.list.entries == 2, "acquiring a bag must restore the reminder")
-    maxLevel = true
     Fire("PLAYER_LEVEL_UP")
+    assert(#module.list.entries == 2, "the early event still sees the previous level")
+    maxLevel = true
+    Fire("PLAYER_LEVEL_CHANGED")
     assert(#module.list.entries == 1 and module.list.entries[1].id == food, "the reminder must stop at max level")
     module:Disable()
     NS.Client.isForever, NS.Client.modernEquipment = false, true
     module:Enable()
-    assert(#module.list.entries == 0 and not eventFrame.events.PLAYER_LEVEL_UP and not eventFrame.events.ITEM_DATA_LOAD_RESULT,
+    assert(#module.list.entries == 0 and not eventFrame.events.PLAYER_LEVEL_CHANGED and not eventFrame.events.ITEM_DATA_LOAD_RESULT,
         "Retail must ignore Forever reminders carried over in a profile")
     module:Disable()
     GameRulesUtil, C_Item, bagItems, module.config = oldGameRules, oldItem, oldBags, oldConfig

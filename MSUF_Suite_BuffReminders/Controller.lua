@@ -16,14 +16,14 @@ local DISPLAY_EVENTS = {
 local COMPILE_EVENTS = {
     SPELLS_CHANGED = true, PLAYER_REGEN_ENABLED = true, PLAYER_SPECIALIZATION_CHANGED = true,
     PLAYER_EQUIPMENT_CHANGED = true, WEAPON_SLOT_CHANGED = true,
-    PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true, PLAYER_LEVEL_UP = true,
+    PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true, PLAYER_LEVEL_CHANGED = true,
 }
 -- While suspended, remember which inputs CompileAfterCombat needs to
 -- revisit. Weapon swaps also send PLAYER_EQUIPMENT_CHANGED. Roster events
 -- are registered only when group options need them.
 local OWED = {
     SPELLS_CHANGED = "compile", PLAYER_SPECIALIZATION_CHANGED = "compile", PLAYER_EQUIPMENT_CHANGED = "compile",
-    PLAYER_ENTERING_WORLD = "compile", ZONE_CHANGED_NEW_AREA = "compile", PLAYER_LEVEL_UP = "compile",
+    PLAYER_ENTERING_WORLD = "compile", ZONE_CHANGED_NEW_AREA = "compile", PLAYER_LEVEL_CHANGED = "compile",
     BAG_UPDATE_DELAYED = "bags", GROUP_ROSTER_UPDATE = "roster",
 }
 local BAG_EVENTS = { BAG_UPDATE_DELAYED = true, PLAYER_ENTERING_WORLD = true }
@@ -783,7 +783,7 @@ function M:Disable()
     self.context:RemoveEvent("GROUP_ROSTER_UPDATE")
     for i = 1, #RETAINED_EVENTS do self.context:RemoveEvent(RETAINED_EVENTS[i]) end
     for i = 1, #DISPLAY_EVENTS do self.context:RemoveEvent(DISPLAY_EVENTS[i]) end
-    self.context:RemoveEvent("PLAYER_LEVEL_UP")
+    self.context:RemoveEvent("PLAYER_LEVEL_CHANGED")
     if NS.Client.isForever then R.StopForeverTalentEvents(self) end
     self.context:RemoveEvent("PLAYER_UPDATE_RESTING")
     SyncSubzoneEvents(self)
