@@ -223,6 +223,13 @@ assert(module.host:IsShown() and module.model and module.fallback.portraitUnit =
         .. tostring(module.model and module.model.kind) .. ", "
         .. tostring(module.fallback.portraitUnit) .. ", "
         .. tostring(module.name.text) .. ", " .. tostring(module.class.text))
+do
+    local getZone = GetZoneText
+    GetZoneText = function() return "Next zone" end
+    events.ZONE_CHANGED_NEW_AREA(module, "ZONE_CHANGED_NEW_AREA")
+    assert(module.zone.text == "Next zone", "an open AFK screen kept the previous flight zone")
+    GetZoneText = getZone
+end
 assert(module.name.fontPath == SUITE_FONT, "AFK text must use MSUF's shared font")
 local layoutWrites = fontWrites
 assert(events.PLAYER_STARTED_MOVING and layoutWrites > 0, "movement must dismiss an active screen")
@@ -274,6 +281,7 @@ local recheck = deferred
 deferred = nil
 recheck()
 assert(not module.host:IsShown(), "deferred check should dismiss a cleared AFK state")
+assert(not events.ZONE_CHANGED_NEW_AREA, "the zone watch survived AFK")
 assert(cameraStops == 1, "leaving AFK should stop the camera")
 assert(UIParent.alpha == .85, "leaving AFK should restore the previous UI alpha")
 assert(Minimap:IsShown(), "leaving AFK should restore the minimap")

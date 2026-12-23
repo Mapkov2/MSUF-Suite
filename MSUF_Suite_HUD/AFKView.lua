@@ -220,6 +220,7 @@ function A.Stat(v, title, value, x, y, width, size)
     local split = math.floor(width * (title == "Professions" and .32 or .46))
     A.Text(v, S.Text(title), x, y, split, size, A.Muted)
     A.Text(v, value, x + split, y, width - split, size, A.White, "RIGHT")
+    if title == "Zone" then v.zoneIndex = v.lines end
 end
 
 local function Stop(v)
@@ -287,6 +288,7 @@ function A.Paint(v, config, name, preview)
     -- A font change also outdates the labels this layout leaves unused.
     if v.revision ~= S.FontRevision then v.revision, v.fonts = S.FontRevision, {} end
     v.lines, v.blocks, v.count = 0, 0, 0
+    v.zoneIndex, v.journalWidth = nil, nil
     v.portrait, v.hasModel = false, false
     v.frame:Show()
     local data = Snapshot(config, name)

@@ -438,6 +438,7 @@ local function Hide(self)
         self.testFrame:UnregisterAllEvents()
         self.testFrame:Hide()
     elseif shown then
+        self.context:RemoveEvent("ZONE_CHANGED_NEW_AREA")
         self.context:RemoveEvent("GLOBAL_MOUSE_DOWN")
         self.context:RemoveEvent("GLOBAL_MOUSE_UP")
         self.context:Cancel(Attention)
@@ -566,6 +567,12 @@ local function PaintClassic(self, config)
     end
 end
 
+local function UpdateZone(self)
+    if NS.InCombat() or not self.host:IsShown() then return end
+    local zone = PublicText(GetZoneText()) or ""
+    if self.modern then NS.AFKView.RefreshZone(self.view, zone) else self.zone:SetText(zone) end
+end
+
 local function Show(self)
     Create(self)
     local config = S.Config(ID)
@@ -603,6 +610,9 @@ local function Show(self)
         NS.AFKView.Paint(self.view, config, name, false)
     else
         PaintClassic(self, config)
+    end
+    if not self.testing and (self.modern and self.view.zoneIndex or not self.modern and self.zone:IsShown()) then
+        self.context:Event("ZONE_CHANGED_NEW_AREA", UpdateZone, IN_COMBAT)
     end
     if config[NS.AFKLayouts[layout][1] .. "Camera"] ~= false then StartCamera(self) end
     return true
