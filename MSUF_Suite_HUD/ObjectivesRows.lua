@@ -50,6 +50,21 @@ function O.MergeQuestFolds(folds)
     for key, folded in pairs(moved) do folds[key] = folded end
 end
 
+-- Ignore another character's folds. Prune only an entry that disappeared
+-- from this character's list since the previous render of this profile.
+function O.PruneFolds(self)
+    local live, quests = self.liveEntries, self.sources.quests
+    for key in pairs(self.collapsedEntries) do
+        if live[key] == false then
+            if quests and not quests.known and type(key) == "string" and key:sub(1, 7) == "quests:" then
+                live[key] = true
+            else
+                self.collapsedEntries[key] = nil
+            end
+        end
+    end
+end
+
 -- Row keys are cached per entry so an unchanged tracker builds no strings.
 local function EntryCollapseKey(entry, group)
     if entry.keyGroup ~= group or entry.keyID ~= entry.id then
@@ -64,10 +79,7 @@ local function EntryCollapseKey(entry, group)
     return entry.collapseKey
 end
 
-local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedEntries, groups, sectionKeys, closingKey, zone)
-    if #items == 0 then return index end
-    index = index + 1
-    local section = FlatSlot(flat, index, "section")
+local function ProjectSection(section, group, c, collapsedGroups, groups, sectionKeys, zone)
     local groupKey = zone and zone.key or group
     local focusPinned = groupKey == "questFocus" or nil
     section.key, section.kind, section.group = zone and zone.rowKey or sectionKeys[group], "section", group
@@ -78,6 +90,15 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     local compact = c.compactQuestRows
     section.height = math.max(compact and 18 or 23, (c.sectionSize or 14) + (compact and 6 or 12))
     if c.illustratedGroupHeadings then section.height = math.max(26, section.height) end
+    return focusPinned
+end
+
+local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedEntries, groups, sectionKeys, closingKey, zone)
+    if #items == 0 then return index end
+    index = index + 1
+    local section = FlatSlot(flat, index, "section")
+    local focusPinned = ProjectSection(section, group, c, collapsedGroups, groups, sectionKeys, zone)
+    local compact = c.compactQuestRows
     if section.collapsed and not focusPinned then
         if c.collapsedProgress then O.GroupProgress(section, items) end
         return index
@@ -108,9 +129,13 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
         item.findGroup, item.questGroupSearch = entry.findGroup, entry.questGroupSearch
         local collapsed = collapsedEntries[collapseKey] == true and collapseKey ~= closingKey
         item.hasLines, item.collapsed, item.collapseKey = lines.count > 0, collapsed, collapseKey
-        item.questID, item.achievementID, item.scenarioID = questID, achievementID, scenarioID
-        item.recipeID, item.isRecraft = entry.recipeID, entry.isRecraft
-        item.contentID, item.contentType = entry.contentID, entry.contentType
+        -- A quest reused for another quest already has all non-quest action IDs cleared.
+        if not questID or not item.questID then
+            item.achievementID, item.scenarioID = achievementID, scenarioID
+            item.recipeID, item.isRecraft = entry.recipeID, entry.isRecraft
+            item.contentID, item.contentType = entry.contentID, entry.contentType
+        end
+        item.questID = questID
         if not collapsed then
             local lineKeys = entry.lineKeys
             for j = 1, lines.count do
@@ -126,9 +151,12 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
                 item.key, item.kind, item.group = key, "line", group
                 item.text, item.done, item.percent, item.progressText = line.text, line.done, line.percent, line.progressText
                 item.menuTitle, item.tracked = entry.title, entry.tracked
-                item.questID, item.achievementID, item.scenarioID = questID, achievementID, scenarioID
-                item.recipeID, item.isRecraft = entry.recipeID, entry.isRecraft
-                item.contentID, item.contentType = entry.contentID, entry.contentType
+                if not questID or not item.questID then
+                    item.achievementID, item.scenarioID = achievementID, scenarioID
+                    item.recipeID, item.isRecraft = entry.recipeID, entry.isRecraft
+                    item.contentID, item.contentType = entry.contentID, entry.contentType
+                end
+                item.questID = questID
                 item.height = line.percent and progressHeight or objectiveHeight
             end
         end
@@ -140,11 +168,9 @@ local function SameItem(a, b, ignoreDeadline)
     if not b or a.key ~= b.key or a.kind ~= b.kind or a.group ~= b.group
         or a.text ~= b.text or a.height ~= b.height then return false end
     if a.kind == "section" then return a.collapsed == b.collapsed and a.recipeSearch == b.recipeSearch end
-    if a.tracked ~= b.tracked or a.menuTitle ~= b.menuTitle
-        or a.questID ~= b.questID or a.achievementID ~= b.achievementID
-        or a.recipeID ~= b.recipeID or a.isRecraft ~= b.isRecraft
-        or a.contentID ~= b.contentID or a.contentType ~= b.contentType
-        or a.scenarioID ~= b.scenarioID then return false end
+    if a.tracked ~= b.tracked or a.menuTitle ~= b.menuTitle or a.questID ~= b.questID then return false end
+    if a.achievementID ~= b.achievementID or a.recipeID ~= b.recipeID or a.isRecraft ~= b.isRecraft
+        or a.contentID ~= b.contentID or a.contentType ~= b.contentType or a.scenarioID ~= b.scenarioID then return false end
     if a.kind == "line" then return a.done == b.done and a.percent == b.percent and a.progressText == b.progressText end
     return a.itemIcon == b.itemIcon and a.itemLink == b.itemLink
         and a.focusPinned == b.focusPinned and a.canPin == b.canPin

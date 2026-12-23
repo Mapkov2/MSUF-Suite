@@ -208,7 +208,7 @@ ToggleEntry = function(self, owner)
     local closing = not self.collapsedEntries[key]
     local animate = self.config.animateQuestCollapse ~= false and Finite(owner.questID)
         and not NS.InCombat() and self.host:IsVisible() and not self.host:IsProtected()
-        and (not S.HostBridge or not S.HostBridge.MenuReducedMotion())
+        and (not NS.HostBridge or not NS.HostBridge.MenuReducedMotion())
     local body = self.questMotion
     if animate and body and body.owner == owner then
         self.collapsedEntries[key] = closing or nil
@@ -494,14 +494,13 @@ local function GroupEntries(self)
         for j = #list, 1, -1 do list[j] = nil end
     end
     local liveEntries = self.liveEntries
-    if not liveEntries then
-        liveEntries = {}
-        self.liveEntries = liveEntries
+    for key in pairs(liveEntries) do
+        if liveEntries[key] then liveEntries[key] = false else liveEntries[key] = nil end
     end
-    for key in pairs(liveEntries) do liveEntries[key] = nil end
     for s = 1, #SOURCES do
         local key = SOURCES[s]
         local source = self.sources[key]
+        if source and source.pending then for id in pairs(source.pending) do liveEntries[id] = true end end
         local pinOrder = key == "quests" and self.questFocus and #self.questFocus > 0 and self.questPinOrder
         for i = 1, source and source.count or 0 do
             local entry = source[i]
@@ -516,9 +515,7 @@ local function GroupEntries(self)
             end
         end
     end
-    for key in pairs(self.collapsedEntries) do
-        if not liveEntries[key] then self.collapsedEntries[key] = nil end
-    end
+    O.PruneFolds(self)
     O.SortFavorites(self, grouped.achievements)
     return grouped
 end
@@ -801,6 +798,7 @@ Render = function(self, finishMotion)
     self.content:SetHeight(math.max(1, y))
     self.host:SetHeight(math.min(c.height, math.max(S.editMode and 160 or self.headerHeight + 5,
         visible + self.headerHeight + 5)))
+    O.ClampQuestScroll(self, y, self.host:GetHeight())
     self.count:SetText(logUsage or tostring(totalEntries))
     UpdateVisibility(self, c, totalEntries)
     UpdateTimers(self)

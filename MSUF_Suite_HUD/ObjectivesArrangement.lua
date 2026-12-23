@@ -42,7 +42,9 @@ function O.QuestFocusEvent(self, event, ...)
     elseif event == "QUEST_LOG_UPDATE" then
         self.questLogUpdated = true
     elseif event == "QUEST_REMOVED" or event == "QUEST_TURNED_IN" then
-        O.RemoveQuestPin(self, ...)
+        local id = ...
+        if self.collapsedEntries and S.Finite(id) then self.collapsedEntries["quests:" .. id] = nil end
+        O.RemoveQuestPin(self, id)
     end
 end
 
@@ -92,7 +94,7 @@ function O.ToggleQuestPin(self, id)
             end
         end
     end
-    if self.config.smartQuestItem then O.UpdateQuestItem(self) end
+    if self.config.smartQuestItem or source and source.hasZoneExtras then O.UpdateQuestItem(self) end
     O.Render(self)
 end
 

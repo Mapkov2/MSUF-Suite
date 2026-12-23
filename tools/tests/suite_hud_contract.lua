@@ -103,8 +103,9 @@ local function Widget(parent, fontString)
     function w:SetValue(value) self.value = value end
     function w:SetScrollChild() end
     function w:GetVerticalScrollRange() return 0 end
-    function w:GetVerticalScroll() return 0 end
-    function w:SetVerticalScroll() end
+    function w:GetVerticalScroll() return self.offset or 0 end
+    function w:SetVerticalScroll(value) self.offset = value end
+    function w:AddRoleset(value) self.roleset = value end
     function w:Show() self.shown = true end
     function w:Hide() self.shown = false end
     function w:SetShown(value) self.shown = value end
@@ -1668,6 +1669,12 @@ do
     motion.OnUpdate(motion, .25)
     assert(tracker.rows["line:quests:42:6"], "quest expansion must restore every objective")
 
+    local oldBridge = suite.HostBridge
+    suite.HostBridge = { MenuReducedMotion = function() return true end }
+    ToggleQuest()
+    assert(not motion.OnUpdate and not tracker.rows["line:quests:42:1"], "host reduced motion did not disable sliding")
+    ToggleQuest()
+    suite.HostBridge = oldBridge
     tracker.config.animateQuestCollapse = false
     ToggleQuest()
     assert(not motion.OnUpdate and not tracker.rows["line:quests:42:1"], "disabled motion should collapse instantly")
@@ -1724,8 +1731,11 @@ do
     folds["campaign:42"] = true
     tracker:Refresh()
     Folded("quests")
+    folds["quests:777"] = true
     watched = 0
     Update()
+    assert(folds["quests:777"], "this character deleted a fold from a different quest list")
+    folds["quests:777"] = nil
     assert(next(folds) == nil, "a quest that is no longer tracked kept its fold")
     local mixed = { ["important:7"] = true, ["world:7"] = true, ["achievements:7"] = true }
     private.Objectives.MergeQuestFolds(mixed)
@@ -1735,7 +1745,9 @@ do
     tracker.config.animateQuestCollapse = true
     Update()
 end
+tracker.scroll:SetVerticalScroll(900)
 tracker.rows["section:quests"].OnClick(tracker.rows["section:quests"])
+assert(tracker.scroll:GetVerticalScroll() < 900, "folding left the tracker scrolled past the end")
 assert(not tracker.rows["entry:quests:42"] and moduleStates.objectives.collapsedGroups.quests
     and tracker.config.collapsedGroups == nil,
     "group collapse must hide its entries and persist the group state")
@@ -2083,7 +2095,7 @@ tracker.context.events.SCENARIO_CRITERIA_UPDATE(tracker, "SCENARIO_CRITERIA_UPDA
 assert(tracker.mplus.bosses[1].time.text == "6:40  +0:20" and tracker.mplus.bosses[2].time.text == "",
     "a boss still alive showed a target time by default")
 tracker.config.bossTargets = true
-tracker.context.events.SCENARIO_CRITERIA_UPDATE(tracker, "SCENARIO_CRITERIA_UPDATE")
+tracker:Refresh()
 assert(tracker.mplus.bosses[1].time.text == "6:40  +0:20" and tracker.mplus.bosses[2].time.text == "16:30")
 tracker.config.bossPace = 4
 tracker.context.events.SCENARIO_CRITERIA_UPDATE(tracker, "SCENARIO_CRITERIA_UPDATE")
@@ -2164,6 +2176,8 @@ tracker.context.events.PLAYER_ENTERING_WORLD(tracker, "PLAYER_ENTERING_WORLD")
 assert(not tracker.mplusActive and not tracker.mplus.frame.shown
     and tracker.rows["entry:quests:43"].shown and questUpdates > beforeKeyUpdates,
     "leaving a completed key must restore normal objectives")
+tracker.config.entrySize = 23
+tracker:Refresh()
 activeKey = true
 C_ChallengeMode.GetMapUIInfo = function() return nil end
 C_Scenario.GetStepInfo = function() return nil end

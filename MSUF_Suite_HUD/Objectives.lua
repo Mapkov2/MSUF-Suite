@@ -111,6 +111,7 @@ local function StartMythicPlus(self, mapID)
     CancelPending(self)
     self.timedRows = nil
     self.previousFlat = nil
+    self.retheme = true
     MythicPlus.Start(self, mapID)
     SyncWorkEvents(self)
     self.scroll:SetVerticalScroll(0)
@@ -421,6 +422,7 @@ local function LoadCollapseState(self)
     if type(state.collapsedGroups) ~= "table" then state.collapsedGroups = {} end
     if type(state.collapsedEntries) ~= "table" then state.collapsedEntries = {} end
     O.MergeQuestFolds(state.collapsedEntries)
+    if not self.liveEntries or self.collapsedEntries ~= state.collapsedEntries then self.liveEntries = {} end
     self.collapsedGroups, self.collapsedEntries = state.collapsedGroups, state.collapsedEntries
 end
 

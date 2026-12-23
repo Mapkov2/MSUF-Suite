@@ -83,6 +83,13 @@ local function AnchorQuestRow(row, target, point, offset)
     row:SetPoint("TOPLEFT", target, point, 0, offset)
 end
 
+function O.ClampQuestScroll(self, contentHeight, hostHeight)
+    local scroll = self.scroll
+    if not scroll.GetVerticalScroll then return end
+    local limit = math.max(0, contentHeight - hostHeight + self.headerHeight + 5)
+    if scroll:GetVerticalScroll() > limit then scroll:SetVerticalScroll(limit) end
+end
+
 local function PaintQuestMotion(body, height)
     body.heightNow = height
     body:SetHeight(math.max(.01, height))
@@ -94,6 +101,7 @@ local function PaintQuestMotion(body, height)
         body.hostHeight = hostHeight
         self.host:SetHeight(hostHeight)
     end
+    O.ClampQuestScroll(self, contentHeight, hostHeight)
 end
 
 function O.StopQuestMotion(self, layoutChanged)

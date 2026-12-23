@@ -33,6 +33,12 @@ local function AddRequirementLines(entry, requirements)
     end
 end
 
+-- Keep a tracked ID alive while the client is still loading its label or target.
+local function Pending(list, group, id)
+    if not list.pending then list.pending = {} end
+    list.pending[group .. ":" .. id] = true
+end
+
 -- tracked is the client's { trackedIDs = { ... } } record; getInfo reads one
 -- id; nameKey is the field that holds its name. Completed ones are not listed.
 local function CollectRequirementEntries(list, group, tracked, getInfo, nameKey)
@@ -46,6 +52,8 @@ local function CollectRequirementEntries(list, group, tracked, getInfo, nameKey)
             local entry = NextEntry(list, id, name, group)
             entry.tracked, entry.contentID = true, id
             AddRequirementLines(entry, info.requirementsList)
+        elseif Finite(id) and not name then
+            Pending(list, group, id)
         end
     end
 end
@@ -93,8 +101,9 @@ local function AddCollectible(list, trackableType, trackableID)
     if not Finite(trackableID) then return end
     local targetType, targetID = C_ContentTracking.GetCurrentTrackingTarget(trackableType, trackableID)
     local title = Text(C_ContentTracking.GetTitle(trackableType, trackableID))
-    if not Public(targetType) or not Finite(targetID) or not title then return end
-    local entry = NextEntry(list, ContentTrackingUtil.MakeCombinedID(trackableType, trackableID), title, "collectibles")
+    local id = ContentTrackingUtil.MakeCombinedID(trackableType, trackableID)
+    if not Public(targetType) or not Finite(targetID) or not title then return Pending(list, "collectibles", id) end
+    local entry = NextEntry(list, id, title, "collectibles")
     entry.tracked, entry.contentID, entry.contentType = true, trackableID, trackableType
     -- Plain text: the rows draw no hyperlinks.
     local objective = Text(C_ContentTracking.GetObjectiveText(targetType, targetID, false))
@@ -245,10 +254,12 @@ end
 local function Register(source, collect, showKey)
     SOURCES[#SOURCES + 1] = source
     COLLECTORS[source] = function(list, c)
-        if c[showKey] then collect(list) end
+        if list.pending then for key in pairs(list.pending) do list.pending[key] = nil end end
+        if c[showKey] then collect(list, c) end
     end
 end
 
+Register("scenarioBonus", CollectScenarioBonus, "showBonus")
 Register("collectibles", CollectCollectibles, "showCollectibles")
 Register("zone", CollectZone, "showZoneEvents")
 if retail then
