@@ -53,8 +53,9 @@ local function Widget(parent, fontString)
         self.attributes[key] = value
     end
     function w:GetAttribute(key) return self.attributes and self.attributes[key] end
-    function w:SetColorTexture() end
-    function w:SetTexture(asset) self.texture = asset end
+    -- A region keeps its vertex color when its texture changes; the client multiplies both.
+    function w:SetColorTexture(red, green, blue) self.texture, self.solid = nil, { red, green, blue } end
+    function w:SetTexture(asset) self.texture, self.solid = asset, nil end
     function w:SetHighlightTexture() end
     function w:SetHideCountdownNumbers() end
     function w:SetDrawEdge() end
@@ -63,7 +64,7 @@ local function Widget(parent, fontString)
     function w:IsVisible() return self.shown end
     function w:SetAtlas(asset) self.atlas = asset end
     function w:SetTexCoord() end
-    function w:SetVertexColor() end
+    function w:SetVertexColor(red, green, blue) self.tint = { red, green, blue } end
     function w:SetText(text)
         assert(not self.fontString or self.font, "FontString text assigned before font")
         self.text = text
@@ -1170,6 +1171,17 @@ do
     local config, bar = tracker.config, assert(tracker.viewBar)
     local completed, focus, zone, count = {}, 0, 10, 0
     local instance, cooling, bind, charges = "none", 12, "F", 3
+    -- What the player sees on the route button: the green arrow starts a route, the orange square stops it.
+    local function RouteIcon(running, when)
+        local icon = bar.route.icon
+        local solid, tint = icon.solid, icon.tint or { 1, 1, 1 }
+        assert(bar.route.shown and bar.route.fill.shown == running and (solid ~= nil) == running
+            and (running or icon.texture == "Interface\\Minimap\\MinimapArrow"), "wrong route icon " .. when)
+        local drawn = {}
+        for i = 1, 3 do drawn[i] = ("%.2f"):format((solid and solid[i] or 1) * tint[i]) end
+        drawn = table.concat(drawn, " ")
+        assert(drawn == (running and "1.00 0.52 0.35" or "0.65 1.00 0.80"), "route icon drawn " .. drawn .. " " .. when)
+    end
     IsInInstance = function() return instance ~= "none", instance end
     C_Map.GetBestMapForUnit = function() return zone end
     C_QuestLog.GetNumQuestWatches = function() return 20 end
@@ -1302,13 +1314,17 @@ do
     Fire("QUEST_LOG_UPDATE")
     Click(bar.ready)
     assert(tracker.sources.quests.readyCount == 2 and Row("entry:complete:43") and not Row("entry:quests:41"))
+    RouteIcon(false, "before the route")
     Click(bar.route)
     assert(focus == 42 and not tracker.routeIDs[44], "route must skip click-to-complete quests")
+    RouteIcon(true, "after a click started the route")
     completed[42] = nil
     Fire("QUEST_TURNED_IN", 42)
     assert(focus == 43)
+    RouteIcon(true, "at the second stop")
     Click(bar.route)
     assert(focus == 0 and not tracker.routeIDs)
+    RouteIcon(false, "after a click stopped the route")
     Click(bar.route)
     C_Map.GetUserWaypoint = function() return { uiMapID = 10 } end
     Fire("SUPER_TRACKING_CHANGED")
@@ -1320,6 +1336,53 @@ do
     completed[43] = nil
     Fire("QUEST_TURNED_IN", 43)
     assert(focus == 42)
+    -- A place chosen through Navigation (/way, a saved place, the last stop of a turn-in route) holds the next quest
+    -- back while a pin is on the map; once the pin is gone the remembered place is no destination any more.
+    do
+        local read, tracking, pin = C_Map.GetUserWaypoint, Enum.SuperTrackingType, nil
+        Enum.SuperTrackingType = { Quest = 0, UserWaypoint = 1, Corpse = 2, Scenario = 3, Content = 4, PartyMember = 5, MapPin = 6, Vignette = 7 }
+        C_Map.GetUserWaypoint = function() return pin end
+        C_Map.CanSetUserWaypointOnMap = function() return true end
+        C_Map.SetUserWaypoint = function(point) pin = point return true end
+        C_Map.ClearUserWaypoint = function() pin = nil end
+        UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { uiMapID = map, position = { x = x, y = y } } end }
+        C_SuperTrack.SetSuperTrackedUserWaypoint = function() end
+        local navigationFiles = { NS = suite, Suite = S }
+        for _, file in ipairs({ "NavigationModel", "NavigationSources", "NavigationTargets", "NavigationRoutes" }) do
+            assert(loadfile(dofile(sourceRoot .. "/tools/tests/addon_file.lua")(sourceRoot, "MSUF_Suite_QualityOfLife", file) .. ".lua"))(
+                "MSUF_Suite_QualityOfLife", navigationFiles)
+        end
+        local navigation, place = S.Navigation, { map = 10, x = .3, y = .4, name = "Herb spot", list = "My places" }
+        local function HandIn(expected, when)
+            focus = 43
+            Fire("SUPER_TRACKING_CHANGED")
+            Fire("QUEST_TURNED_IN", 43)
+            assert(focus == expected, when .. " the next quest was " .. (expected == 42 and "not focused" or "focused"))
+        end
+        -- /way remembers the place also while the module Navigation is off (Waypoints.lua).
+        C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(place.map, place.x, place.y))
+        navigation.Remember(place, "manual")
+        HandIn(43, "with the chosen place on the map")
+        pin = secret
+        HandIn(43, "with a pin the client keeps to itself")
+        pin = nil
+        HandIn(42, "after the chosen place's pin was removed")
+        HandIn(42, "a second time after the pin was removed")
+        pin = UiMapPoint.CreateFromCoordinates(10, .8, .8)
+        HandIn(43, "with the player's own pin on the map")
+        -- A turn-in route is a destination until its last quest is handed in; it takes its own pin with it.
+        local quests = C_QuestLog.GetQuestsOnMap
+        C_QuestLog.GetQuestsOnMap = function() return { { questID = 41, x = .25, y = .75 } } end
+        navigation.owner = { config = {} }
+        completed[41] = true
+        assert(navigation.RouteQuests({ 41 }, 1) and navigation.quests.pinned and pin.position.x == .25)
+        HandIn(43, "during a turn-in route")
+        completed[41] = nil
+        navigation.AdvanceQuests()
+        assert(not navigation.quests and pin == nil, "the finished turn-in route kept its pin")
+        HandIn(42, "after a turn-in route")
+        C_QuestLog.GetQuestsOnMap, C_Map.GetUserWaypoint, Enum.SuperTrackingType, S.Navigation = quests, read, tracking, nil
+    end
     focus = 0
     Fire("SUPER_TRACKING_CHANGED")
     config.collapseInCity = true
@@ -1404,8 +1467,10 @@ do
     assert(count == 20 and tracker.sources.quests.readyCount == 1, "completion must refresh groups")
     Click(bar.route)
     assert(routeCount == 1 and S.Navigation.quests and not tracker.routeIDs)
+    RouteIcon(true, "on a route of the Suite's navigation")
     Click(bar.route)
     assert(not S.Navigation.quests)
+    RouteIcon(false, "after the Suite's navigation stopped")
     S.Navigation = nil
     local heading = { text = "Tasks" }
     O.GroupProgress(heading, { { standardQuest = true, complete = true }, { standardQuest = true } })

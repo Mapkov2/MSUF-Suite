@@ -341,6 +341,8 @@ local function RouteIcon(button, running)
     local icon = button.icon
     if running then
         icon:SetSize(10, 10)
+        -- The arrow's tint stays on the texture and would color the square too.
+        icon:SetVertexColor(1, 1, 1)
         icon:SetColorTexture(1, .52, .35, 1)
     else
         icon:SetSize(18, 18)

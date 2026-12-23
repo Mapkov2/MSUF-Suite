@@ -208,7 +208,8 @@ function O.UpdateTravel(self)
         self.lastTurnIn = nil
         if not self.config.autoNextQuest or O.RouteActive(self) or (focus and focus ~= 0 and focus ~= id) then return end
         local point = C_Map.GetUserWaypoint()
-        if not Public(point) or point or self.journeyStep or S.Navigation and S.Navigation.selected then return end
+        -- The pin is what counts: Navigation remembers a chosen place also after its pin is gone.
+        if not Public(point) or point or self.journeyStep then return end
         local nextID = Closest(list, nil, id)
         if nextID then C_SuperTrack.SetSuperTrackedQuestID(nextID) end
     end
