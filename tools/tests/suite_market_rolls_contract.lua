@@ -40,6 +40,7 @@ end
 RANDOM_ROLL_RESULT = "(%3$d-%4$d) %1$s rolls %2$d"
 strtrim = function(text) return text:match("^%s*(.-)%s*$") end
 GetNormalizedRealmName = function() return "Azeroth" end
+NS.Client = { isForever = false }
 GetNumGroupMembers = function() return 3 end
 IsInRaid = function() return false end
 UnitFullName = function(unit)

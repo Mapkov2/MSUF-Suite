@@ -3,6 +3,7 @@ local NS, S = P.NS, P.Suite
 local M = {}
 local COMMAND = "MSUFSUITEMANUALROLLS"
 local IN_COMBAT = { inCombat = true }
+local FOREVER = NS.Client.isForever
 
 -- The localized system format can reorder the player, roll and range.
 local function RollPattern(format)
@@ -23,8 +24,19 @@ local function PlayerKey(name)
     name = S.PublicText(name)
     if not name then return end
     name = (name:match("|Hplayer:([^:|]+)") or name):gsub("^%[", ""):gsub("%]$", "")
-    if name == "" or name:find("[%s|]") then return end
+    if name == "" or name:find(FOREVER and "[%c|]" or "[%s|]") then return end
+    -- WoW Forever: "First Surname" is unique without the realm that can follow it, and links can join both names with a hyphen.
+    if FOREVER then name = (name:match("^[^-]+ [^-]+") or name):gsub(" ", "-") end
     return name:lower()
+end
+
+-- WoW Forever returns the surname where Retail returns the realm, or both names at once.
+local function ForeverName(unit)
+    local name, surname = UnitNameUnmodified(unit)
+    name, surname = S.PublicText(name), S.PublicText(surname)
+    local separator = Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR
+    if name and surname and not name:find(separator, 1, true) then name = name .. separator .. surname end
+    return name
 end
 
 local function Roster()
@@ -32,12 +44,14 @@ local function Roster()
     local home = S.PublicText(GetNormalizedRealmName())
     local function Add(unit)
         local name, realm = UnitFullName(unit)
+        if FOREVER then name, realm = ForeverName(unit) or name end
         local short = PlayerKey(name)
         if not short then return end
         realm = S.PublicText(realm) or home
         local key = realm and PlayerKey(name .. "-" .. realm) or short
         if not key then return end
         roster[key] = realm and realm ~= home and name .. "-" .. realm or name
+        if FOREVER then short = short:match("^[^-]+") end
         if aliases[short] == nil then
             aliases[short] = key
         elseif aliases[short] ~= key then
