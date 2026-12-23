@@ -257,10 +257,16 @@ local function TabClick(button, mouseButton)
     if mouseButton == "RightButton" then button:Hide() end
 end
 
+-- Runs too when only the interface around the tab hides (Alt+Z, a movie): the
+-- tab returns with it, so it keeps its window then.
 local function TabHidden(button)
-    button.state = nil
+    if not button:IsShown() then button.state = nil end
     if delegate and delegate.owner == button then Detach() end
     SyncEvents()
+end
+
+local function TabShown(button)
+    SyncDelegate(button.state)
 end
 
 local function Tab()
@@ -291,6 +297,8 @@ local function Tab()
         if button.state and button:IsVisible() then SyncDelegate(button.state) end
     end)
     if NS.MinimizedWindows then NS.MinimizedWindows.Track(tab) end
+    -- After the taskbar's hook, so the secure click lies over the tab's final place.
+    NS.Safety.HookScript(tab, "OnShow", TabShown)
     return tab
 end
 
@@ -306,7 +314,6 @@ ShowTab = function(state)
         button:SetPoint("TOP", UIParent, "TOP", 0, -80)
     end
     button:Show()
-    SyncDelegate(state)
 end
 
 ------------------------------------------------------------------ cells
