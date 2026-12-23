@@ -25,8 +25,6 @@ local function Create(self)
     title:SetText(LABEL)
 
     local value = S.CreateFontString(host, nil, "OVERLAY")
-    value:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 8, 7)
-    value:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -8, 7)
     value:SetJustifyH("CENTER")
     S.SetFont(value, nil, 22, "OUTLINE")
     value:SetTextColor(1, .36, .33)
@@ -37,8 +35,19 @@ end
 
 local function Place(self)
     local c = self.config
-    local style = S.PaintQoLCard(ID, c, self.panel, self.edges)
-    S.QoLShapeCard("hud", self.host, self.panel, nil, self.edges, style.border, .9)
+    local style, border = S.PaintQoLCard(ID, c, self.panel, self.edges)
+    S.QoLShapeCard("hud", self.host, self.panel, nil, self.edges, style.border, border)
+    if self.valueOnly ~= c.valueOnly then
+        self.valueOnly = c.valueOnly
+        self.title:SetShown(not c.valueOnly)
+        self.value:ClearAllPoints()
+        if c.valueOnly then
+            self.value:SetPoint("CENTER", self.host, "CENTER")
+        else
+            self.value:SetPoint("BOTTOMLEFT", self.host, "BOTTOMLEFT", 8, 7)
+            self.value:SetPoint("BOTTOMRIGHT", self.host, "BOTTOMRIGHT", -8, 7)
+        end
+    end
     self.host:SetSize(c.width, c.height)
     S.PlaceHost(self.host, c)
 end

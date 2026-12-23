@@ -10,7 +10,6 @@ NS.QoLCardPalette = Palette
 -- The palette alpha of each module card's fill and frame lines, as each
 -- module has always drawn them. Stripes and accent lines are opaque.
 local CARD_ALPHA = {
-    durabilityAlert = { fill = .92, lines = .9 },
     groupBloodlust = { fill = .92, lines = .95 },
     innervateCue = { fill = .94 },
     combatMovementCue = { fill = .92 },
@@ -62,13 +61,20 @@ function Palette.Color(region, hex, alpha)
     region:SetColorTexture(r, g, b, alpha or 1)
 end
 
--- Paints the fill and, where the module's alphas name them, the four frame
--- lines in the module's palette; returns the palette for the rest.
+-- Return the same border opacity for the shaped outline as for the four lines.
 function Palette.Paint(id, config, fill, lines)
-    local style, alpha = Palette.Style(config), CARD_ALPHA[id]
-    Palette.Color(fill, style.background, alpha.fill)
-    if alpha.lines then
-        for i = 1, #lines do Palette.Color(lines[i], style.border, alpha.lines) end
+    local style = Palette.Style(config)
+    local background, border
+    if id == "durabilityAlert" then
+        background = config.textOnly and 0 or config.backgroundOpacity / 100
+        border = config.textOnly and 0 or config.borderOpacity / 100
+    else
+        local alpha = CARD_ALPHA[id]
+        background, border = alpha.fill, alpha.lines
     end
-    return style
+    Palette.Color(fill, style.background, background)
+    if border then
+        for i = 1, #lines do Palette.Color(lines[i], style.border, border) end
+    end
+    return style, border
 end

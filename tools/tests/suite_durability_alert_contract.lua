@@ -14,7 +14,10 @@ local function Widget(fontString)
     function w:SetFrameStrata() end
     function w:EnableMouse(value) self.mouse = value end
     function w:SetAllPoints() end
-    function w:SetColorTexture() end
+    function w:SetColorTexture(_, _, _, alpha) self.opacity = alpha end
+    function w:SetAlpha(alpha) self.alpha = alpha end
+    function w:SetVertexColor(_, _, _, alpha) self.tintAlpha = alpha end
+    function w:SetShown(shown) self.shown = shown end
     function w:SetPoint(...) self.point = { ... } end
     function w:ClearAllPoints() end
     function w:SetJustifyH() end
@@ -86,6 +89,7 @@ assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/DurabilityAlert.lua"))(
 local M = assert(registered.module)
 M.active = true
 M.config = { threshold = 40, width = 250, height = 62, scale = 100,
+    textOnly = false, valueOnly = false, backgroundOpacity = 92, borderOpacity = 90,
     point = 5, x = 10, y = 180 }
 local events = {}
 M.context = assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().ModuleTimers(root, S, NS)(
@@ -124,6 +128,30 @@ events.UPDATE_INVENTORY_ALERTS(M, "UPDATE_INVENTORY_ALERTS")
 assert(#timers == 1 and not M.host.shown, "same-frame inventory events were not coalesced")
 Drain()
 assert(M.host.shown and M.value.text == "25%", "low durability warning did not appear")
+
+assert(M.panel.opacity == .92 and M.edges[1].opacity == .9 and M.title.shown and M.value.point[1] == "BOTTOMRIGHT")
+S.Set("durabilityAlert", "backgroundOpacity", 0)
+assert(M.panel.opacity == 0 and M.edges[1].opacity == .9, "transparent fill changed the border")
+S.Set("durabilityAlert", "borderOpacity", 35)
+S.Set("durabilityAlert", "backgroundOpacity", 100)
+for _, edge in ipairs(M.edges) do assert(edge.opacity == .35 and M.panel.opacity == 1) end
+-- A shaped HUD swaps all four straight lines for one outline.
+local square, makeRing, ring = S.QoLShapePanel, S.QoLRing, Widget()
+S.QoLShapePanel = function() return true end
+S.QoLRing = function() return ring end
+M:Refresh()
+assert(ring.shown and ring.tintAlpha == .35 and M.edges[1].alpha == 0)
+S.Set("durabilityAlert", "textOnly", true)
+assert(M.panel.opacity == 0 and ring.tintAlpha == 0 and M.title.shown and M.value.shown)
+S.Set("durabilityAlert", "valueOnly", true)
+assert(not M.title.shown and M.value.point[1] == "CENTER" and M.value.text == "25%")
+S.QoLShapePanel, S.QoLRing = square, makeRing
+M:Refresh()
+assert(not ring.shown and M.edges[1].alpha == 1 and M.edges[1].opacity == 0, "square border leaked through text only")
+S.Set("durabilityAlert", "textOnly", false)
+assert(M.panel.opacity == 1 and M.edges[1].opacity == .35 and not M.title.shown, "opacity settings were lost")
+S.Set("durabilityAlert", "valueOnly", false)
+assert(M.title.shown and M.value.point[1] == "BOTTOMRIGHT", "two-line layout was not restored")
 
 combat = true
 events.PLAYER_REGEN_DISABLED(M, "PLAYER_REGEN_DISABLED")
@@ -191,12 +219,14 @@ assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/DurabilityAlert.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 local worded = assert(registered.module)
 worded.active = true
-worded.config = { threshold = 40, width = 250, height = 62, scale = 100, point = 5, x = 10, y = 180 }
+worded.config = { threshold = 40, width = 250, height = 62, scale = 100, point = 5, x = 10, y = 180,
+    textOnly = true, valueOnly = true, backgroundOpacity = 92, borderOpacity = 90 }
 worded.context = assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().ModuleTimers(root, S, NS)(
     "durabilityAlert", worded, { Event = function() end })
 S.editMode = true
 worded:Enable()
 assert(worded.value.text == "<Preview 25%>", "the durability preview was joined after translation")
+assert(not worded.title.shown and worded.value.point[1] == "CENTER" and worded.panel.opacity == 0)
 S.editMode = false
 worded:Disable()
 worded.active = false

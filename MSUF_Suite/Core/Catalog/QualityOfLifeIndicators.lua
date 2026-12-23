@@ -184,6 +184,10 @@ B.Module("durabilityAlert", {
 B.Section("durabilityAlert", "durability_warning", "Low durability warning", {
     Number("threshold", "Warn below (%)", 40, 1, 99),
     Bool("sound", "Play a warning sound"),
+    Bool("textOnly", "Text only"),
+    Bool("valueOnly", "Value only"),
+    Number("backgroundOpacity", "Background opacity (%)", 92, 0, 100),
+    Number("borderOpacity", "Border opacity (%)", 90, 0, 100),
     Number("width", "Warning width", 250, 180, 500),
     Number("height", "Warning height", 62, 56, 90),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
@@ -191,6 +195,9 @@ B.Section("durabilityAlert", "durability_warning", "Low durability warning", {
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 180, -3000, 3000),
 })
+
+NS.SuiteCatalog.durabilityAlert.rules.backgroundOpacity.disabledBy = "textOnly"
+NS.SuiteCatalog.durabilityAlert.rules.borderOpacity.disabledBy = "textOnly"
 
 -- Blizzard owns the shared charge countdown for keystones and encounters
 -- with a shared resurrection limit.

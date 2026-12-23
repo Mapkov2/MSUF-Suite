@@ -1450,6 +1450,9 @@ do
         RouteExact("msufsuite.releaseProtection.enabled", "groupRaid")
         RouteExact("msufsuite.releaseProtection.modifier", "groupRaid", "suite_qualityOfLife_releaseProtection_release_protection")
         RouteExact("msufsuite.actionTracker.rows", "combatInformation")
+        for _, key in ipairs({ "textOnly", "valueOnly", "backgroundOpacity", "borderOpacity" }) do
+            RouteExact("msufsuite.durabilityAlert." .. key, "gear", "suite_qualityOfLife_durabilityAlert_durability_warning")
+        end
         RouteExact("msufsuite.qol.junkReport", "merchants")
         if flavor == "Mainline" then
             RouteExact("msufsuite.tooltipDetails.unitMount", "unit")

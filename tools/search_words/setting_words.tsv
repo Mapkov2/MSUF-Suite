@@ -7554,3 +7554,7 @@ suite_buffReminders|suite_buffReminders_tracking|Shadow Protection	priest, praye
 suite_cooldownManager|suite_cooldownManager_spells|Sound on proc	proc sound, spell alert sound, glow sound, spell activation, proc audio
 suite_cooldownManager|suite_cooldownManager_spells|Sound on spell replacement	spell override, override sound, spell swap, heroic strike, slam
 suite_cooldownManager|suite_cooldownManager_spells|Only for this replacement	override spell id, replacement spell id, spell override filter
+msufsuite.durabilityAlert.textOnly	transparent, transparency, no background, no border, plain text, minimal
+msufsuite.durabilityAlert.valueOnly	percent only, percentage only, hide title, hide label, number only
+msufsuite.durabilityAlert.backgroundOpacity	transparent, transparency, see-through, alpha, fill, clear
+msufsuite.durabilityAlert.borderOpacity	transparent, transparency, alpha, frame, outline, hide border

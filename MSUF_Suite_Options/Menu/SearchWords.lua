@@ -4692,6 +4692,10 @@ priest, prayer, group boost, party boost, dark resist, dark resistance, resist, 
 proc sound, spell alert sound, glow sound, spell activation, proc audio
 spell override, override sound, spell swap, heroic strike, slam
 override spell id, replacement spell id, spell override filter
+transparent, transparency, no background, no border, plain text, minimal
+percent only, percentage only, hide title, hide label, number only
+transparent, transparency, see-through, alpha, fill, clear
+transparent, transparency, alpha, frame, outline, hide border
 ]==], [==[
 msufsuite.actionbars.look	1
 msufsuite.actionbars.font	2
@@ -12248,6 +12252,10 @@ suite_buffReminders|suite_buffReminders_tracking|Shadow Protection	4685
 suite_cooldownManager|suite_cooldownManager_spells|Sound on proc	4686
 suite_cooldownManager|suite_cooldownManager_spells|Sound on spell replacement	4687
 suite_cooldownManager|suite_cooldownManager_spells|Only for this replacement	4688
+msufsuite.durabilityAlert.textOnly	4689
+msufsuite.durabilityAlert.valueOnly	4690
+msufsuite.durabilityAlert.backgroundOpacity	4691
+msufsuite.durabilityAlert.borderOpacity	4692
 ]==] } }
 
 local keys

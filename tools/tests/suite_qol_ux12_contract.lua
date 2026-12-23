@@ -70,6 +70,21 @@ assert(landed, "a search for the warning's hidden position does not land on the 
 
 -- SO-17: the Style list of a helper that follows the Suite style.
 local look, config = Row("durabilityAlert", "look"), S.Config("durabilityAlert")
+do
+    local wasEnabled = config.enabled
+    config.enabled = true
+    assert(Row("durabilityAlert", "textOnly") and Row("durabilityAlert", "valueOnly"))
+    assert(not config.textOnly and not config.valueOnly and config.backgroundOpacity == 92 and config.borderOpacity == 90)
+    for _, key in ipairs({ "backgroundOpacity", "borderOpacity" }) do
+        local rule = P.catalog.durabilityAlert.rules[key]
+        assert(Row("durabilityAlert", key) and rule.min == 0 and rule.max == 100)
+        assert(P.RuleEnabled("durabilityAlert", rule))
+        config.textOnly = true
+        assert(not P.RuleEnabled("durabilityAlert", rule))
+        config.textOnly = false
+    end
+    config.enabled = wasEnabled
+end
 assert(look and look.rowKind == "dropdown", "the warning has no Style row")
 local values = look.row.values()
 assert(values[1].value == 0 and values[1].text == "Same as Suite style (Midnight Dark)", "the Style list lost its inherit entry")
