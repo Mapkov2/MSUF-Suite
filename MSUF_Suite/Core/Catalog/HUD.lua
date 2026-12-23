@@ -135,7 +135,7 @@ B.Section("objectives", "layout", "Size and position", {
     B.Number("width", "Tracker width", 310, 220, 520, 5),
     B.Number("height", "Maximum tracker height", 570, 220, 900, 10),
     B.Number("scale", "Scale (%)", 100, 60, 160, 5),
-    B.Number("x", "Horizontal position", -35, -4000, 4000),
+    B.Number("x", "Horizontal position", -35, -8000, 8000),
     B.Number("y", "Vertical position", -290, -3000, 3000),
 })
 B.Section("objectives", "type", "Tracker text", {

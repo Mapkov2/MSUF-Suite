@@ -25418,6 +25418,278 @@
       "evidence": "MSUF_Suite_DamageMeter/Breakdown.lua and tools/tests/suite_cooldown_text_gates_contract.lua",
       "reason": "The breakdown reads spellTooltips independently. The unrelated hoverTooltip switch controls target damage. Both settings and saved values remain available.",
       "date": "2026-12-22"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:bags.reagentWindowX\",\"number\",false,-4096,4096,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "Bag and reagent coordinates now allow -16384 to 16384 for wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:bags.reagentWindowY\",\"number\",false,-4096,4096,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "Bag and reagent coordinates now allow -16384 to 16384 for wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:bags.windowX\",\"number\",false,-4096,4096,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "Bag and reagent coordinates now allow -16384 to 16384 for wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:bags.windowY\",\"number\",false,-4096,4096,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "Bag and reagent coordinates now allow -16384 to 16384 for wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.bar_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.buf_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c1_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c2_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c3_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c4_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c5_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.c6_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.def_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.ess_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.ext_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:cooldownManager.uti_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:objectives.x\",\"number\",false,-4000,4000,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/HUD.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The tracker now allows horizontal positions from -8000 to 8000 on wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:bags.reagentWindowX\",\"number\",false,-4096,4096,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "Bag and reagent coordinates now allow -16384 to 16384 for wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:bags.reagentWindowY\",\"number\",false,-4096,4096,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "Bag and reagent coordinates now allow -16384 to 16384 for wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:bags.windowX\",\"number\",false,-4096,4096,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "Bag and reagent coordinates now allow -16384 to 16384 for wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:bags.windowY\",\"number\",false,-4096,4096,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "Bag and reagent coordinates now allow -16384 to 16384 for wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.bar_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.buf_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c1_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c2_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c3_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c4_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c5_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.c6_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.def_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.ess_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.ext_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:cooldownManager.uti_gap\",\"number\",false,0,60,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/CooldownManager.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The attachment gap now allows 0 to 100, matching the editor. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:objectives.x\",\"number\",false,-4000,4000,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/HUD.lua and tools/tests/suite_catalog_range_contract.lua",
+      "reason": "The tracker now allows horizontal positions from -8000 to 8000 on wide displays. All previous values remain valid at the same step.",
+      "date": "2026-12-23"
     }
   ]
 }

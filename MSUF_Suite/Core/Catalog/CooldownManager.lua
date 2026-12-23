@@ -382,7 +382,7 @@ local function InitCommonProtos()
     Reg("emptyY", Number("", "Extra Y when no slots remain", 0, -500, 500))
     Reg("anchorFrame", B.Tooltip(String("", "Frame name", "", 64), FRAME_NAME_TIP))
     Reg("side", Choice("", "Attach side", BELOW, SIDE_LABELS))
-    Reg("gap", Number("", "Attach gap", 4, 0, 60))
+    Reg("gap", Number("", "Attach gap", 4, 0, 100))
     Reg("alpha", Number("", "Opacity in combat (%)", 100, 0, 100, 5))
     Reg("oocAlpha", Number("", "Opacity out of combat (%)", 100, 0, 100, 5))
     Reg("vis", B.Tooltip(Choice("", "Show", CDM.VIS.ALWAYS, VIS_LABELS),

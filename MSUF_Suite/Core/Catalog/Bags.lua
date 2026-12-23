@@ -166,8 +166,8 @@ B.Section("bags", "window", "Combined bag window", {
     B.Number("windowScale", "Window size", 1, 0.65, 1.5, 0.05),
     B.Bool("windowMoved", "Use custom window position", false),
     B.Bool("keepResizeCorner", "Keep the nearest corner in place on resize", false),
-    B.Number("windowX", "Horizontal position", 0, -4096, 4096),
-    B.Number("windowY", "Vertical position", 0, -4096, 4096),
+    B.Number("windowX", "Horizontal position", 0, -16384, 16384),
+    B.Number("windowY", "Vertical position", 0, -16384, 16384),
 })
 B.Section("bags", "organisation", "Inventory organisation", {
     B.Choice("inventoryView", "Default inventory view", NS.BagsView.ALL, {
@@ -270,13 +270,13 @@ B.Section("bags", "bankWindow", "Bank window", {
     B.Choice("bankBackground", "Bank background", NS.BagsBankBackground.DARK, { "Dark panel", "Same as bag window" }),
     B.Number("bankWindowScale", "Bank window size", 1, 0.65, 1.5, 0.05),
     B.Bool("bankWindowMoved", "Use custom bank window position", false),
-    B.Number("bankWindowX", "Horizontal position", 0, -4096, 4096),
-    B.Number("bankWindowY", "Vertical position", 0, -4096, 4096),
+    B.Number("bankWindowX", "Horizontal position", 0, -16384, 16384),
+    B.Number("bankWindowY", "Vertical position", 0, -16384, 16384),
 })
 B.Section("bags", "reagentWindow", "Reagent bag window", {
     B.Bool("reagentWindowMoved", "Use custom reagent bag position", false),
-    B.Number("reagentWindowX", "Horizontal position", 0, -4096, 4096),
-    B.Number("reagentWindowY", "Vertical position", 0, -4096, 4096),
+    B.Number("reagentWindowX", "Horizontal position", 0, -16384, 16384),
+    B.Number("reagentWindowY", "Vertical position", 0, -16384, 16384),
 })
 
 local rules = NS.SuiteCatalog.bags.rules
