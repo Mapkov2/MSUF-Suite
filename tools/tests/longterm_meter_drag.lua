@@ -60,7 +60,10 @@ local preview = { selected = function() return 1 end, viewport = viewport, stage
 E.Build(preview)
 E.Handle(preview, handle, Frame(), 'headerOffset', 'Header', 'header', 'section', 'headerHeight')
 handle.scripts.OnMouseDown(handle, 'LeftButton')
-assert(preview.kit.drag and handle.moving, 'drag did not start')
+-- The handle follows the pointer once it crosses the preview kit's drag threshold.
+cursorX, cursorY = 105, 103
+assert(handle.scripts.OnUpdate, 'drag did not arm')(handle, .016)
+assert(preview.kit.drag and preview.kit.drag.moving and handle.dragToken, 'drag did not start')
 if scenario == 'profile' or scenario == 'profile_aba' then
     current, Suite.DB = b, b
     Suite.Registry.NotifyListeners('profile')
@@ -73,8 +76,8 @@ elseif scenario == 'hidden' then
     visible = false
 end
 E.Refresh(preview)
-cursorX, cursorY = 105, 103
 handle.scripts.OnMouseUp(handle, 'LeftButton')
+assert(not preview.kit.drag and not handle.scripts.OnUpdate, 'drag did not stop')
 if scenario == 'original' then
     assert(writes == 1 and a.headerOffsetX == 15 and a.headerOffsetY == 23, 'original drag stopped working')
 else

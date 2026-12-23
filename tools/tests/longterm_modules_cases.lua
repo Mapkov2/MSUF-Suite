@@ -608,7 +608,8 @@ GetCursorInfo = function() return cursor end
 IsModifiedClick = function(kind) if kind then return modifier == kind end return modifier ~= nil end
 HandleModifiedItemClick = function() return chatLink end
 local tooltip = {}
-GameTooltip = { SetOwner = function(_, owner) tooltip.owner = owner end,
+GameTooltip = { IsOwned = function(_, row) return tooltip.owner == row end,
+    SetOwner = function(_, owner) tooltip.owner = owner end,
     SetMerchantItem = function(_, index) tooltip.index = index end }
 GameTooltip_ShowCompareItem = function() end
 GameTooltip_HideResetCursor = function() end
