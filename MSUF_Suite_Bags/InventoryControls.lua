@@ -356,7 +356,8 @@ function Controls.Sidebar()
     end
     if InventoryView.sidebar:IsShown() then
         P.BagTabSelection.List(InventoryView, InventoryView.sidebarChild, InventoryView.buttons, selected, M.config,
-            InventoryView.categoryTransitionPending, InventoryView.categoryCount ~= n)
+            InventoryView.categoryTransitionPending, InventoryView.categoryCount ~= n or InventoryView.categoryPanel ~= InventoryView.controlPanel)
+        InventoryView.categoryPanel = InventoryView.controlPanel
     else
         P.BagTabSelection.HideList(InventoryView)
     end
@@ -501,7 +502,9 @@ local function WindowControls(g)
     end
     Place(view.equipped, frame, "TOPRIGHT", -12, -62, 116, 22)
     Place(view.listToggle, frame, "TOPLEFT", 288, -62, 52, 22)
-    Place(view.manage, frame.MoneyFrame, "BOTTOMRIGHT", -4, 13, 108, 22)
+    view.manage:ClearAllPoints()
+    view.manage:SetPoint("BOTTOMRIGHT", frame.MoneyFrame, "TOPRIGHT", -4, 13)
+    view.manage:SetSize(108, 22)
     Place(view.cleanup, view.manage, "TOPLEFT", -113, 0, 108, 22)
     view.free:ClearAllPoints()
     view.free:SetSize(0, 0)

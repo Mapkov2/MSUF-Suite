@@ -327,7 +327,7 @@ function Appearance.PaintSection(plate, anchor, x, y, width, height, config, lab
     local c = config or P.BagsModule.config
     local panel = P.BagPresentation.IsPanel(c)
     if plate.panel ~= panel then
-        plate.panel, plate.color = panel, nil
+        plate.panel, plate.color, plate.heading = panel, nil, nil
         plate.fill:SetShown(not panel)
         plate.edge:ClearAllPoints()
         plate.edge:SetPoint(panel and "BOTTOMLEFT" or "TOPLEFT")

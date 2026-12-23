@@ -296,7 +296,7 @@ end
 Finance.LINE = 18
 local function Place(combat)
     local offset = combat and 4 or 35
-    local rail = not combat and P.BagPresentation.IsPanel(M.config) and P.BagPresentation.RAIL or 0
+    local rail = not combat and P.BagPresentation.Rail(M.config) or 0
     if Finance.offset == offset and Finance.rail == rail or NS.IsCombatLocked() then return end
     Finance.offset, Finance.rail = offset, rail
     local money = M.frame.MoneyFrame
