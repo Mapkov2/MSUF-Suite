@@ -2311,10 +2311,39 @@ if not simulateForever then
     local function LoadMSUF(path)
         return assert(loadfile(msufRoot .. "/" .. path))("MidnightSimpleUnitFrames", msuf)
     end
+    local firstFrame = #created_frames + 1
     LoadMSUF("MidnightSimpleUnitFrames/Shell/UI/MSUF_MapkoSkin.lua")
+    for i = firstFrame, #created_frames do
+        local listener = created_frames[i]
+        if listener.events.PLAYER_LOGIN then listener.scripts.OnEvent(listener, "PLAYER_LOGIN") end
+    end
+    msuf.UI = { colors = {}, fontSizes = { control = 13 }, spacing = { optical = 2, xs = 4, sm = 8, md = 12, lg = 16 },
+        FontSize = function(_, fallback) return fallback or 13 end, NormalizeFontSize = tonumber,
+        Space = function(_, fallback) return fallback or 0 end }
+    msuf.GetEffectiveLocale = function() return "enUS" end
     LoadMSUF("MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme_Tokens.lua")
     LoadMSUF("MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme.lua")
     local theme = menu.Theme
+    if not theme.Button then
+        function menu.Assign(target, values)
+            for key, value in pairs(values) do target[key] = value end
+            return target
+        end
+        Frame.IsEnabled = Frame.IsEnabled or function(self) return self.enabled ~= false end
+        -- Observe the settled skin after each switch, outside any transition.
+        menu.Widgets = { HighlightMotion = function(owner, _, active, draw)
+            draw(owner, active and 1 or 0, true)
+        end }
+        function menu.RegisterSearchWidget() end
+        local function Identity(region) return region end
+        local providers = { PreparePixelLayoutLeaf = Identity, MSUF_PixelLayoutRegion = Identity,
+            MSUF_SetFontChecked = MSUF_SetFontChecked, MSUF_ResolveSafeFontPath = Identity,
+            MSUF_FontPathEquals = function(a,b) return a == b end, MSUF_ResolveFontKeyPath = function() end }
+        function msuf.Require(name) return assert(providers[name], name) end
+        for _, name in ipairs({ "Motion", "Surfaces", "Fonts", "Widgets", "Buttons" }) do
+            LoadMSUF("MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme_" .. name .. ".lua")
+        end
+    end
     local shell = new_frame("Frame", "SuiteSkinMenuShell", UIParent)
     local host = new_frame("Frame", "SuiteSkinMenuHost", shell)
     shell.host = host
@@ -2339,19 +2368,26 @@ if not simulateForever then
     local choice = theme.Button(host, "Debuffs", 96, 24)
     choice._msuf2SegmentChoice = true
     choice:SetActive(true)
-    assert(choice._msuf2SkinnedSelectionCue and choice._msuf2SkinnedSelectionCue.line:IsShown(),
-        "Suite Skin did not show the selected Debuffs cue")
+    -- Core 8 hands the tab rim to the skin. Older hosts draw their own line.
+    local function TabSelected()
+        local surface = namespace.Registry.GetSurface(choice)
+        if surface and surface.spec.selectionEdge then
+            return surface.active and surface.edge:IsShown()
+        end
+        return choice._msuf2SkinnedSelectionCue and choice._msuf2SkinnedSelectionCue.line:IsShown()
+    end
+    assert(TabSelected(), "Suite Skin did not show the selected Debuffs cue")
     choice:SetActive(false)
-    assert(not choice._msuf2SkinnedSelectionCue.line:IsShown(),
-        "Suite Skin kept the Debuffs cue after deselection")
+    assert(not TabSelected(), "Suite Skin kept the Debuffs cue after deselection")
     -- A selection change on a button the skin already applied repaints only
     -- the selection, exactly as a full reconcile paints it. A settings
     -- notification or a role change sends the next one through the full
     -- reconcile again (Perfy: the full pass was 80% of a menu selection).
-    local controlPasses, trackButton = 0, namespace.Checkmarks.TrackButton
-    namespace.Checkmarks.TrackButton = function(...)
-        controlPasses = controlPasses + 1
-        return trackButton(...)
+    -- Owned Menu2 buttons skip native art scans even during full reconciliation.
+    local controlPasses, applyButton = 0, namespace.ControlSkin.ApplyButton
+    namespace.ControlSkin.ApplyButton = function(button, ...)
+        if button == choice then controlPasses = controlPasses + 1 end
+        return applyButton(button, ...)
     end
     local function Paint(button)
         local surface = namespace.Registry.GetSurface(button)
@@ -2389,6 +2425,12 @@ if not simulateForever then
     -- A client that declares a button ownedArt (built without native state art
     -- or Blizzard-gold text; Classic MSUF does for Menu2 buttons) skips both
     -- scans on it; a button without that claim keeps them.
+    namespace.ControlSkin.ApplyButton = applyButton
+    local trackButton = namespace.Checkmarks.TrackButton
+    namespace.Checkmarks.TrackButton = function(...)
+        controlPasses = controlPasses + 1
+        return trackButton(...)
+    end
     local goldScans, trackFrame = 0, namespace.BlizzardYellow.TrackFrame
     namespace.BlizzardYellow.TrackFrame = function(...)
         goldScans = goldScans + 1
