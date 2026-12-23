@@ -62,7 +62,9 @@ function R.SyncCursor(self)
     local cursor = self.cursor
     local driver = cursor.driver
     if not driver then
-        driver = S.CreateFrame("Frame")
+        -- A child of the host reads only while the host is on screen: it pauses
+        -- in a fight and under a hidden UI (Alt+Z, a movie) and goes on after.
+        driver = S.CreateFrame("Frame", nil, self.view.host)
         driver.owner = self
         driver:SetScript("OnEvent", ScaleChanged)
         cursor.driver = driver

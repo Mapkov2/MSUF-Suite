@@ -720,7 +720,6 @@ function M:Enable()
     local view = self.view
     if not view.host then
         local host = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
-        host:SetScript("OnHide", function() R.StopCursor(self) end)
         view.host, view.buttons, self.food.ids = host, {}, {}
         view.preview = S.CreateFontString(host, nil, "OVERLAY", "GameFontHighlightSmall")
         view.preview:SetPoint("CENTER", host, "CENTER")
