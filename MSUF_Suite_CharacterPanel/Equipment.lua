@@ -15,6 +15,8 @@ local LEFT = { "HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", 
 local RIGHT = { "HandsSlot", "WaistSlot", "LegsSlot", "FeetSlot", "Finger0Slot", "Finger1Slot", "Trinket0Slot", "Trinket1Slot" }
 local WEAPONS = { "MainHandSlot", "SecondaryHandSlot" }
 local FOREVER_WEAPONS = { "MainHandSlot", "SecondaryHandSlot", "RangedSlot" }
+-- Both can carry an item level, but the client's own averages leave them out.
+local COSMETIC = { ShirtSlot = true, TabardSlot = true }
 
 local function AddSlots(model, output, names)
     for i = 1, #names do
@@ -25,7 +27,7 @@ local function AddSlots(model, output, names)
             local label = _G[token:upper()]
             local row = {
                 slot = id, token = token, label = String(label) or Text("Slot"),
-                emptyIcon = NS.Public(texture) and texture or nil, audit = {},
+                emptyIcon = NS.Public(texture) and texture or nil, audit = {}, cosmetic = COSMETIC[token],
             }
             output[#output + 1], model.rows[#model.rows + 1], model.bySlot[id] = row, row, row
         end
@@ -72,7 +74,8 @@ local function Summarize(reader, model)
         local row = model.rows[i]
         local missing, _, empty, unverified = reader.Summarize(row.audit, model.pending, row.pendingItemID)
         enchants, sockets, unknown = enchants + missing, sockets + empty, unknown + unverified
-        if row.level and row.level > 0 then total, count = total + row.level, count + 1 end
+        local level = row.level
+        if level and level > 0 and not row.cosmetic then total, count = total + level, count + 1 end
         if row.missingLink then missingLinks = true end
     end
     model.missingEnchants, model.emptySockets, model.unverified = enchants, sockets, unknown
