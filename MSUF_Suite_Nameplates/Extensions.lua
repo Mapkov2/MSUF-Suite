@@ -102,18 +102,6 @@ local function ReseedTarget()
     SeedRange(state)
 end
 
-local function Relevant(state)
-    if not plan.focusReminder or state.kind ~= "enemyNpc" then return false end
-    local facts = M.facts and M.facts[state.health]
-    local kind = facts and facts.kind
-    if not kind then
-        local classification = UnitClassification(state.unit)
-        if NS.IsSecret(classification) then return false end
-        kind = P.Roles.Classify(state.unit, classification)
-    end
-    return kind == "Caster" or kind == "Miniboss"
-end
-
 local function ApplyAlpha(state)
     local opacity = state.visible and state.opacity or 0
     local fade = state.layerFade
@@ -309,7 +297,7 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled)
     end
     if not Safe(uf) or not Safe(health) then return end
     local state = states[uf]
-    if state and state.unit and state.unit ~= unit then
+    if state and state.unit and (state.unit ~= unit or restores[state]) then
         Extensions.Restore(uf)
         if restores[state] then return end
     end
@@ -324,7 +312,8 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled)
         E.EndInterrupt(state) state.interruptExpired = nil
     end
     state.kind = plan.promotes and X.PlateKind(uf, unit, P.UnitKinds[uf]) or P.UnitKinds[uf] or X.UnitKind(uf, unit)
-    state.scope = X.OpacityScope(state.kind) or prefix
+    local scope = X.OpacityScope(state.kind) or prefix
+    if scope ~= state.scope then state.layoutPlan, state.scope = nil, scope end
     ObserveCast(state, state.cast ~= previousCast)
     state.focus = plan[state.scope].focusScale ~= 1 and Same(unit, "focus") or false
     if state.focus then
@@ -342,7 +331,7 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled)
     elseif targetState == state then
         targetState = nil
     end
-    state.relevant = Relevant(state)
+    state.relevant = E.Relevant(state)
     if plan.range then SeedRange(state) end
     if plan.castLayout or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then L.Anchors(state) end
     PlateLayers(state, true)
@@ -592,7 +581,7 @@ function Extensions.OnContext(changed, event)
     for _, state in pairs(states) do
         if state.unit and not restores[state] and Safe(state.uf) then
             state.metadataReady = nil
-            state.relevant = Relevant(state)
+            state.relevant = E.Relevant(state)
             Presentation(state)
             if L.Mutable(state, state.uf) then T.Apply(state) end
         end

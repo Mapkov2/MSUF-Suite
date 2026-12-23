@@ -625,7 +625,7 @@ do
     assert(loadfile(source .. "/ExtensionLayout.lua"))("Nameplates", P)
     local L = P.ExtensionLayout
     local setup = NamePlateSetupOptions
-    NamePlateSetupOptions = { castIconHeight = 12 }
+    NamePlateSetupOptions = { castIconHeight = 12, castIconWidth = 12 }
 
     local function Frame(name)
         local frame = { name = name, level = 3 }
@@ -666,7 +666,7 @@ do
         return table.concat(log, ", "), result
     end
     local ACQUIRED = "cast level, cast clear, cast BOTTOMLEFT>casts.BOTTOMLEFT, cast BOTTOMRIGHT>casts.BOTTOMRIGHT, "
-        .. "icon clear, icon RIGHT>cast.LEFT, text clear, text LEFT>cast.LEFT, raid clear, raid RIGHT>name.LEFT"
+        .. "icon clear, icon RIGHT>cast.LEFT, text clear, text LEFT>cast.BOTTOMLEFT, raid clear, raid RIGHT>name.LEFT"
     local RELEASED = "cast level, icon clear, icon BOTTOMLEFT>casts.BOTTOMLEFT, cast clear, cast BOTTOM>icon.TOP, "
         .. "cast LEFT>casts.BOTTOMLEFT, cast RIGHT>casts.BOTTOMRIGHT, text clear, text LEFT>icon.RIGHT, "
         .. "raid clear, raid RIGHT>health.LEFT"

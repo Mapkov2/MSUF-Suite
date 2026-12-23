@@ -21,6 +21,8 @@ local KEEP, CUSTOM, HIDE = Mode.KEEP, Mode.CUSTOMIZE, Mode.HIDE
 -- highlights[scope]: the plate type draws its outline here (its highlight plan exists).
 local Selection = { inUse = false, highlights = {} }
 private.Selection = Selection
+-- The fade owner updates the saved alpha while the outline hides this texture.
+Selection.hiddenBackground = setmetatable({}, { __mode = "k" })
 
 -- Styled regions and the native health backdrop opacity saved for restoration.
 local plates = setmetatable({}, { __mode = "k" })
@@ -193,6 +195,7 @@ local function PaintBackground(health, state, hide)
     if not Writable(texture) then return false end
     local alpha, applied = HiddenAlpha(texture, state.background, hide)
     state.background = alpha
+    Selection.hiddenBackground[texture] = alpha and state or nil
     return applied ~= false
 end
 

@@ -163,7 +163,7 @@ C_TooltipInfo = { GetUnit = function()
         { type = 17, leftText = "Quest" }, { type = 8, leftText = "2/8 enemies defeated" },
     } }
 end }
-NamePlateSetupOptions = { useClassicCastBar = false, spellNameInsideCastBar = false, castIconHeight = 12, horizontalScale = 1 }
+NamePlateSetupOptions = { useClassicCastBar = false, spellNameInsideCastBar = false, castIconWidth = 12, castIconHeight = 12, horizontalScale = 1 }
 NamePlateUnitFrameMixin = { UpdateHitTestArea = function() end }
 hooksecurefunc = function(object, method, callback)
     local original = object[method]
@@ -362,11 +362,24 @@ uf.name:SetAlpha(1)
 X.OnCast(M, "UNIT_SPELLCAST_STOP", "nameplate1", secret, secret, 47)
 M.config.enemyRaidRelativeAnchor, M.config.enemyCastIconRelativeAnchor, M.config.enemyCastForeground = 2, 3, true
 M.config.focusScaleEnabled, M.config.focusScalePercent = true, 120
+M.config.enemyCastTextOffsetX, M.config.enemyCastTextOffsetY = 7, 13
+M.config.neutralCastForeground = false
+cast2.level = 101
 focus = "nameplate1"
 Refresh()
 assert(uf.scale == 1.2 and cast.level == uf.level + 10, "focus scale and cast foreground")
 assert(uf.RaidTargetFrame.points[1][2] == uf.name and cast.Icon.points[1][2] == cast, "relative anchors target native regions")
 assert(cast.points[1][2] == uf.CastBarsContainer, "custom icon breaks native bar/icon anchor cycle")
+assert(cast.Text.points[1][3] == "BOTTOMLEFT" and cast.Text.points[1][4] == 21 and cast.Text.points[1][5] == 7,
+    "moving the icon displaced the spell name from its native row")
+assert(cast2.level == 111, "a high native castbar never moved to the foreground")
+P.UnitKinds[uf2] = "neutralNpc"
+Apply(uf2, health2, cast2, "enemy", "nameplate2")
+assert(cast2.level == 101, "a neutral unit retained enemy cast anchoring")
+P.UnitKinds[uf2] = "enemyNpc"
+Apply(uf2, health2, cast2, "enemy", "nameplate2")
+assert(cast2.level == 111, "a hostile unit did not acquire its cast anchoring")
+P.UnitKinds[uf2] = nil
 M.config.plateClickboxEnabled, M.config.plateClickboxWidth, M.config.plateClickboxHeight = true, 180, 50
 M.config.friendlyPlateClickThrough = true
 Refresh()
@@ -1210,6 +1223,14 @@ do
         assert(reminder.shown == shown, message)
     end
     assert(reminder.shown and reminder.text == "Set a hostile focus")
+    local facts = M.facts
+    M.facts = { [bar] = { kind = "Melee" } }
+    X.RefreshRole(caster)
+    assert(not reminder.shown, "the focus reminder kept a stale caster role")
+    M.facts[bar].kind = "Miniboss"
+    X.RefreshRole(caster)
+    assert(reminder.shown, "a newly classified lieutenant got no focus reminder")
+    M.facts = facts
     Select("target", "nameplate2", true, "a target change hid the focus reminder")
     Select("target", nil, true, "clearing the target hid the focus reminder")
     Select("focus", "nameplate8", false, "a hostile focus kept the reminder")

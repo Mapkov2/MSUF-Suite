@@ -149,6 +149,18 @@ function E.EndInterrupt(state)
     state.interruptUntil = nil
 end
 
+function E.Relevant(state)
+    if not state.plan.focusReminder or state.kind ~= "enemyNpc" then return false end
+    local facts = state.owner.facts and state.owner.facts[state.health]
+    local kind = facts and facts.kind
+    if not kind then
+        local classification = UnitClassification(state.unit)
+        if NS.IsSecret(classification) then return false end
+        kind = P.Roles.Classify(state.unit, classification)
+    end
+    return kind == "Caster" or kind == "Miniboss"
+end
+
 function E.Reminder(state, wanted)
     local show = wanted and not NameOnly(state) or false
     local label = state.focusLabel

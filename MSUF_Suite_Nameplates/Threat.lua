@@ -120,7 +120,7 @@ local function AddPulse(state, pulse)
     local group = pulse:CreateAnimationGroup()
     local alpha = group:CreateAnimation("Alpha")
     alpha:SetFromAlpha(0)
-    alpha:SetToAlpha(.45)
+    alpha:SetToAlpha(.45 * (state.opacity or 1))
     alpha:SetDuration(.45)
     group:SetLooping("BOUNCE")
     state.pulse, state.animation, state.alpha = pulse, group, alpha
@@ -138,6 +138,7 @@ local function BindLayers(uf, state, target)
     if state.paint then
         local fill = acquire(uf, health, "aggroFill", NewFill)
         if not fill then return false end
+        if state.fill ~= fill and state.opacity then fill:SetAlpha(state.opacity) end
         state.fill = fill
         if state.fillTarget ~= target then
             fill:ClearAllPoints()

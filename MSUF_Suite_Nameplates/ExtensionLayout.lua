@@ -116,7 +116,7 @@ end
 local PREDICTION = { "totalAbsorb", "totalAbsorbOverlay",
     "myHealAbsorb", "myHealAbsorbLeftShadow", "myHealAbsorbRightShadow", "overAbsorbGlow", "overHealAbsorbGlow" }
 
-local function Layer(records, region, alpha)
+local function Layer(records, region, alpha, hidden)
     if not Safe(region) then return end
     local record = records[region]
     if not record and alpha == 1 then return end
@@ -127,13 +127,15 @@ local function Layer(records, region, alpha)
         if not NS.Public(accessible) or accessible ~= true then return end
     end
     if not record then
-        local base = region:GetAlpha()
+        local base = hidden and hidden.background or region:GetAlpha()
         if not S.Finite(base) then return end
         record = { base = base }
         records[region] = record
     end
     local value = record.base * alpha
-    if record.value ~= value then region:SetAlpha(value) end
+    if record.value ~= value then
+        if hidden then hidden.background = value else region:SetAlpha(value) end
+    end
     record.value = value
     if alpha == 1 then records[region] = nil end
 end
@@ -154,7 +156,8 @@ end
 local function RestoreLayers(state)
     local records = state.layers
     if records then
-        for region in pairs(records) do Layer(records, region, 1) end
+        local hidden = P.Selection.hiddenBackground
+        for region in pairs(records) do Layer(records, region, 1, hidden and hidden[region]) end
         if not next(records) then state.layers = nil end
     end
     P.Mouseover.SetOpacity(state.uf, state.health, state.prefix)
@@ -186,7 +189,8 @@ function L.Layers(state, fade, force, hideHeals)
     if state.layerFill and state.layerFill ~= fill then Layer(records, state.layerFill, 1) end
     state.layerFill = fill
     Layer(records, fill, fade.health)
-    Layer(records, health.bgTexture, fade.background)
+    local background, hidden = health.bgTexture, P.Selection.hiddenBackground
+    if not NS.IsSecret(background) then Layer(records, background, fade.background, hidden and hidden[background]) end
     if visual then
         Layer(records, visual.fill, fade.health)
         Layer(records, visual.back, fade.background)
@@ -268,7 +272,7 @@ local function Foreground(state, enabled)
             state.baseCastLevel = level
         end
         local level = state.uf:GetFrameLevel()
-        if S.Finite(level) then cast:SetFrameLevel(math.max(state.baseCastLevel, level + 10)) end
+        if S.Finite(level) then cast:SetFrameLevel(math.max(state.baseCastLevel, level) + 10) end
     elseif state.baseCastLevel ~= nil then
         cast:SetFrameLevel(state.baseCastLevel)
         state.baseCastLevel = nil
@@ -361,21 +365,16 @@ local function Icon(state, choice)
     local c, prefix = views[state.scope], state.prefix
     if not c then return end
     local x, y = c[prefix .. "CastIconOffsetX"] or 0, c[prefix .. "CastIconOffsetY"] or 0
+    local rowWidth, rowHeight
     if not setup.useClassicCastBar and not setup.spellNameInsideCastBar then
         -- Break the native cast -> icon link before making icon -> cast.
         -- Its original bottom lies one public icon height above the container.
-        if not S.Finite(setup.castIconHeight) then return end
         local cx, cy = c[prefix .. "CastOffsetX"] or 0, c[prefix .. "CastOffsetY"] or 0
-        local half = P.Layout.CastWidthDelta(state.uf, c, prefix) / 2
-        local height = c[prefix .. "CastIconSize"] or 0
-        if height <= 0 then
-            local style = NS.NameplateStyle
-            height = setup.castIconHeight
-            if c.plateSize and c.plateSize > 1 and style.HasPlateSize(c) and S.Finite(setup.verticalScale) and setup.verticalScale > 0 then
-                local _, targetV = style.PlateScale(c, setup.useClassicHealthBar == true, setup.horizontalScale, setup.verticalScale)
-                height = height * targetV / setup.verticalScale
-            end
-        end
+        local delta, width, height = P.Layout.CastWidthDelta(state.uf, c, prefix)
+        width, height = width or setup.castIconWidth, height or setup.castIconHeight
+        if not S.Finite(width) or not S.Finite(height) then return end
+        local half = delta / 2
+        rowWidth, rowHeight = width, height
         cast:ClearAllPoints()
         Point(cast, "BOTTOMLEFT", state.uf.CastBarsContainer, "BOTTOMLEFT", cx - half, cy + height)
         Point(cast, "BOTTOMRIGHT", state.uf.CastBarsContainer, "BOTTOMRIGHT", cx + half, cy + height)
@@ -386,7 +385,13 @@ local function Icon(state, choice)
     Point(cast.Icon, right and "LEFT" or "RIGHT", target, right and "RIGHT" or "LEFT", x + (right and 3 or -3), y)
     if not setup.useClassicCastBar and Safe(cast.Text) then
         cast.Text:ClearAllPoints()
-        Point(cast.Text, "LEFT", cast, "LEFT", 2 + (c[prefix .. "CastTextOffsetX"] or 0), c[prefix .. "CastTextOffsetY"] or 0)
+        local tx, ty = 2 + (c[prefix .. "CastTextOffsetX"] or 0), c[prefix .. "CastTextOffsetY"] or 0
+        if rowHeight then
+            -- The native text origin is the center of the old icon row below the progress bar.
+            Point(cast.Text, "LEFT", cast, "BOTTOMLEFT", tx + rowWidth, ty - rowHeight / 2)
+        else
+            Point(cast.Text, "LEFT", cast, "LEFT", tx, ty)
+        end
     end
     state.iconMoved = true
 end
@@ -485,6 +490,14 @@ function L.Restore(state, releasing)
     state.layoutPlan = nil
     if state.hitOriginal then
         if not Safe(state.plate) then return false end
+        -- Blizzard replaces hit-test points on assignment. Restoring a
+        -- released frame's anchors would steal the next occupant's clicks.
+        local current = state.plate.UnitFrame
+        if NS.IsSecret(current) then return false end
+        if current ~= state.uf then
+            L.NativeHitTest(state)
+            return true
+        end
         local allowed = state.plate:CanChangeHitTestPoints()
         if NS.IsSecret(allowed) or allowed ~= true then return false end
         state.plate:SetHitTestPoints(state.hitOriginal)
