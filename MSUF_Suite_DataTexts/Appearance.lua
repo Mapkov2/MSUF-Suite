@@ -31,12 +31,18 @@ function Appearance.Paint(bar, thickness)
         bar.gradient:SetGradient("VERTICAL", CreateColor(fr, fg, fb, alpha), CreateColor(r, g, b, alpha))
     elseif style.backgroundEnabled then
         local path = style.backgroundTexture ~= "" and S.ResolveTexture(style.backgroundTexture)
+        local r, g, b = S.RGB(style.backgroundColor)
         if path then
             background:SetTexture(path)
-            local r, g, b = S.RGB(style.backgroundColor)
             background:SetVertexColor(r, g, b, style.backgroundOpacity / 100)
+            bar.backgroundTinted = true
         else
-            Color(background, style.backgroundColor, style.backgroundOpacity / 100)
+            -- The tint of a removed texture stays on the region and would multiply the plain color.
+            if bar.backgroundTinted then
+                bar.backgroundTinted = nil
+                background:SetVertexColor(1, 1, 1, 1)
+            end
+            background:SetColorTexture(r, g, b, style.backgroundOpacity / 100)
         end
     end
     for i = 1, 4 do
