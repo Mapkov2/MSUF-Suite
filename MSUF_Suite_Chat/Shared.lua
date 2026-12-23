@@ -72,24 +72,16 @@ function S.ChatCanCreateTab()
     return not NS.InCombat() and FCF_CanOpenNewWindow()
 end
 
+-- Blizzard opens and closes its chat windows only from a secure click. Run
+-- from Suite code, FCF_OpenNewWindow and FCF_PopInWindow would leave the last
+-- used edit box and the windows' channel lists tainted: replies and channel
+-- lines then fail in dungeons and raids until a reload. This macro opens the
+-- menu of Blizzard's General tab, which creates a tab and asks for its name.
+S.ChatTabMenuMacro = "/click ChatFrame1Tab RightButton"
+
 local function FilterPanel()
     local panel = ChatConfigFrame
     if panel and not NS.Safety.IsForbidden(panel) then return panel end
-end
-
-local function OpenTabFilters(index)
-    -- In Gamepad UI the player opens Settings from Blizzard's tab menu.
-    if NS.InCombat() or not S.CanOpenNativeWindow() then return false end
-    local panel = FilterPanel()
-    if not panel then return false end
-    if panel:IsShown() then
-        panel.ChatTabManager:UpdateTabDisplay()
-    else
-        ShowUIPanel(panel)
-        if not panel:IsShown() then return false end
-    end
-    panel.ChatTabManager:UpdateSelection(index)
-    return true
 end
 
 function C.RefreshTabFilters(selectedClosed)
@@ -99,20 +91,6 @@ function C.RefreshTabFilters(selectedClosed)
     local manager = panel.ChatTabManager
     if selectedClosed then manager:UpdateSelection(DEFAULT_CHAT_FRAME:GetID()) end
     manager:UpdateTabDisplay()
-end
-
-function S.ChatCreateTab(onConfigured)
-    if not S.ChatCanCreateTab() then return false end
-    -- Mirror NAME_CHAT's native defaults and use the exact returned slot for filters.
-    S.AskText("chat-new-tab", { text = NAME_CHAT_WINDOW, maxLetters = 31, callback = function(name)
-        if not S.ChatCanCreateTab() then return end
-        local frame, index = FCF_OpenNewWindow(name)
-        if not frame then return end
-        FCF_CopyChatSettings(frame, DEFAULT_CHAT_FRAME)
-        FCF_DockUpdate()
-        if S.Finite(index) and OpenTabFilters(index) and onConfigured then onConfigured() end
-    end })
-    return true
 end
 
 -- Chat moves frames (a geometry module), so a listener waits for the end of

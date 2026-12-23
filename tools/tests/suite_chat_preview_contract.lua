@@ -32,7 +32,7 @@ env.MOVING_CHATFRAME = false
 env.GetCurrentKeyBoardFocus = function() return nil end
 env.IsControlKeyDown, env.IsShiftKeyDown = function() return false end, function() return false end
 env.GetCursorPosition = function() return cursorX, cursorY end
-local tabDialogs, tabSlot, tabPrompt = 0, true
+local tabSlot = true
 env.FCF_CanOpenNewWindow = function() return tabSlot end
 env.FCF_IsChatWindowIndexReserved = function(index) return index <= 3 end
 env.FCF_IsChatWindowIndexActive = function(index)
@@ -110,7 +110,6 @@ end
 Load("MSUF_Suite", {})
 local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
-Suite.Suite.AskText = function(_, data) tabDialogs, tabPrompt = tabDialogs + 1, data.callback end
 Suite.Suite.CanOpenNativeWindow = function() return not combat end
 local c = Suite.Suite.Config("chat")
 c.enabled, c.lockWindowPosition, c.copyMessages = true, true, true
@@ -1104,7 +1103,8 @@ do
         P.AnchoredContextMenu = function(owner, generator)
             Check(owner == more and owner:IsVisible(), "tab actions have no visible anchor")
             generator(owner, { CreateButton = function(_, label, click)
-                local item = { click = click, SetEnabled = function(self, on) self.enabled = on end }
+                local item = { click = click, SetEnabled = function(self, on) self.enabled = on end,
+                    SetOnEnter = function(self, enter) self.enter = enter end }
                 items[label] = item
                 return item
             end })
@@ -1127,32 +1127,26 @@ do
     end
     Refresh()
     Check(rail.create.enabled, "preview lacks a green native tab action")
+    -- The hovered row borrows the secure click that opens Blizzard's tab menu; its own click only closes the menu.
+    env.FCF_OpenNewWindow = function() error("a chat tab was created from Suite code") end
+    do
+        local secureClick, row, secured = P.SecureClick, {}, nil
+        P.SecureClick = function(button, target, hover, macro) secured = { button, hover, macro, target = target() } end
+        rail.create.enter(row)
+        P.SecureClick = secureClick
+        Check(secured[1] == row and secured[2] and secured[3] == "/click ChatFrame1Tab RightButton" and not secured.target,
+            "preview create does not open Blizzard's tab menu")
+    end
     rail.create.click()
-    Check(tabDialogs == 1, "preview create did not open the naming dialog")
     Check(not rail.delete.enabled and not rail.rename.enabled,
         "preview tab actions are active with reserved tabs only")
     tabSlot = false
     Refresh()
-    rail.create.click()
-    Check(not rail.create.enabled and tabDialogs == 1, "preview create bypassed native tab capacity")
+    Check(not rail.create.enabled and not rail.create.enter, "preview create bypassed native tab capacity")
     tabSlot = true
-    local openedName, filters
     env.ChatConfigFrame = env.CreateFrame("Frame", nil, env.UIParent)
     env.ChatConfigFrame:Hide()
-    env.ChatConfigFrame.ChatTabManager = { UpdateSelection = function(_, index) filters = index end }
-    env.ShowUIPanel = function(frame) frame:Show() end
-    env.FCF_OpenNewWindow = function(name) openedName = name; return {}, 5 end
-    env.FCF_CopyChatSettings, env.FCF_DockUpdate = function() end, function() end
-    combat = true
-    tabPrompt("Guild")
-    Check(not openedName and not filters and P.M.frame:IsShown(), "combat acceptance changed a tab or hid Suite")
-    combat = false
-    rail.create.click()
-    tabPrompt("Guild")
-    Check(openedName == "Guild" and filters == 5 and env.ChatConfigFrame:IsShown(), "preview opened the wrong native filters")
-    Check(not P.M.frame:IsShown(), "Suite obscures the native filters")
-    env.ChatConfigFrame:Hide()
-    P.M.frame:Show()
+    env.FCF_DockUpdate = function() end
 
     local guild = env.CreateFrame("Frame", nil, env.UIParent)
     local loot = env.CreateFrame("Frame", nil, env.UIParent)
@@ -1234,22 +1228,32 @@ do
         ui.runtimeRefresh()
         P.AnchoredContextMenu, P.AskText = oldMenu, oldAsk
     end
-    local confirm, question
-    local popped = {}
+    local popped, now = {}, env.GetTime()
+    env.GetTime = function() return now end
     local context, confirmDialog, openPicker = P.ContextMenu, P.Confirm, P.OpenDeletePicker
     local popup
     P.OpenDeletePicker = function(...)
         popup = openPicker(...) or popup
     end
     P.ContextMenu = function() error("Delete chat tabs opened a Blizzard context menu") end
-    P.Confirm = function(_, text, callback) question, confirm = text, callback end
-    env.FCF_GetCurrentChatFrameID = function() return filters end
-    env.FCF_PopInWindow = function(frame)
-        popped[#popped + 1] = frame
-        frame.isDocked = false
-        frame:Hide()
-    end
+    P.Confirm = function() error("Delete chat tabs asked in a dialog that cannot run its macro") end
+    env.FCF_GetCurrentChatFrameID = function() return 5 end
+    env.FCF_PopInWindow = function() error("a chat tab was deleted from Suite code") end
     local function OpenDelete() rail.delete.click() end
+    local function Press() popup.apply:GetScript("OnClick")(popup.apply) end
+    -- The secure click: Blizzard closes the tabs its macro names, then the button's own pick follows.
+    local function Answer(delay)
+        now = now + (delay or 1)
+        local macro = popup.apply.secureMacro()
+        for index in (macro or ""):gmatch("/click ChatFrame(%d+)Tab MiddleButton") do
+            local frame = env["ChatFrame" .. index]
+            popped[#popped + 1] = frame
+            frame.isDocked = false
+            frame:Hide()
+        end
+        Press()
+        return macro
+    end
     Check(rail.delete.enabled and not popup, "delete popup was missing or was built eagerly")
     OpenDelete()
     assert(popup)
@@ -1259,8 +1263,9 @@ do
         "delete popup did not use Menu2 checkbox and action styles")
     Check(P.HM.GetControlLabel(first):GetText() == "Loot  #4" and P.HM.GetControlLabel(second):GetText() == "Trade  #5",
         "delete picker missed a docked or floating user tab")
-    popup.apply:GetScript("OnClick")(popup.apply)
-    Check(not popup.apply:IsEnabled() and not confirm, "empty selection asked for confirmation")
+    local title = popup.title:GetText()
+    Press()
+    Check(not popup.apply:IsEnabled() and popup.title:GetText() == title, "empty selection asked for confirmation")
     first:GetScript("OnClick")(first)
     Check(first:GetChecked() and popup.apply:IsEnabled(), "checking a row did not enable deletion")
     first:GetScript("OnClick")(first)
@@ -1286,11 +1291,12 @@ do
     first:GetScript("OnClick")(first)
     second:GetScript("OnClick")(second)
     Check(first:GetChecked() and second:GetChecked() and popup.apply:IsEnabled(), "multi-selection lost checked rows")
-    popup.apply:GetScript("OnClick")(popup.apply)
-    Check(not popup:IsShown() and #popped == 0 and question:find("Loot  #4", 1, true) and question:find("Trade  #5", 1, true),
-        "delete did not confirm both selected tabs")
-    confirm()
-    Check(popped[1] == loot and popped[2] == trade and #Detached() == 0,
+    Press()
+    Check(popup:IsShown() and #popped == 0 and popup.title:GetText() == P.Tr("Delete these chat tabs?"),
+        "delete did not ask before it closed the selected tabs")
+    Check(not Answer(.1) and popup:IsShown(), "a double click answered the question it opened")
+    Answer()
+    Check(not popup:IsShown() and popped[1] == loot and popped[2] == trade and #Detached() == 0,
         "delete did not use Blizzard's close action for both selected windows")
     -- Reserved slot 2 uses a profile preference, even when no ordinary tab can be created or removed.
     local previous, active = P.S.ChatCanHideCombatLog, true
@@ -1303,20 +1309,21 @@ do
         Check(#popup.snapshot == 1 and P.HM.GetControlLabel(first):GetText() == P.Tr("Combat Log (hide only)"),
             "combat log is missing or presented as a destructive operation")
         first:GetScript("OnClick")(first)
-        popup.apply:GetScript("OnClick")(popup.apply)
-        return confirm
+        Press()
     end
-    local stale = PickLog()
+    PickLog()
     active = false
-    stale()
+    Answer()
     Check(not P.Get("chat", "hideCombatLogTab"), "stale confirmation hid a detached combat log")
     active = true
-    local blocked = PickLog()
+    PickLog()
     combat = true
-    blocked()
+    Answer()
     combat = false
+    popup:Hide()
     Check(not P.Get("chat", "hideCombatLogTab"), "confirmation hid the log in combat")
-    PickLog()()
+    PickLog()
+    Answer()
     Refresh()
     Check(P.Get("chat", "hideCombatLogTab") and #popped == 2 and not rail.delete.enabled and not rail.rename.enabled,
         "hide did not preserve the native combat log")
@@ -1335,8 +1342,8 @@ do
     Check(#popup.snapshot == 2, "mixed picker omitted the log or a user tab")
     first:GetScript("OnClick")(first)
     second:GetScript("OnClick")(second)
-    popup.apply:GetScript("OnClick")(popup.apply)
-    confirm()
+    Press()
+    Answer()
     Check(#popped == 3 and popped[3] == trade and P.Get("chat", "hideCombatLogTab"),
         "mixed selection must delete only the user tab and preserve the log")
     P.ChatPreviewWindows.RestoreLog(ui)

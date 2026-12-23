@@ -14,8 +14,18 @@ local function OpenDetached(index)
     P.M.frame:Hide()
 end
 
+-- The picked tabs to delete, and whether the Combat Log is picked too: it is only hidden.
+local function Split(picks)
+    local close, hide = {}, false
+    for _, row in ipairs(picks) do
+        if row.hideLog then hide = true else close[#close + 1] = row end
+    end
+    return close, hide
+end
+
 local DELETE_TABS = { title = Tr("Delete chat tabs"), action = Tr("Delete selected tabs"),
-    key = "chat-delete-tabs", question = Tr("Delete these chat tabs?") }
+    question = Tr("Delete these chat tabs?"),
+    macro = function(picks) return S.ChatDeleteTabsMacro((Split(picks))) end }
 
 local function CanHideLog()
     if S.ChatCanHideCombatLog and not P.Get("chat", "hideCombatLogTab") then return S.ChatCanHideCombatLog() end
@@ -40,11 +50,8 @@ function E.OpenDeleteMenu(ui, button)
     if #rows == 0 then return end
     P.OpenDeletePicker(button, rows, DELETE_TABS, function(picks)
         if Busy(ui) then return end
-        local close, hide = {}, false
-        for _, row in ipairs(picks) do
-            if row.hideLog then hide = true else close[#close + 1] = row end
-        end
-        if #close > 0 then S.ChatDeleteTabs(close) end
+        local close, hide = Split(picks)
+        if #close > 0 and not S.ChatTabsDeleted(close) then return false end
         if hide then
             local eligible, selected = CanHideLog()
             if eligible and P.Set("chat", "hideCombatLogTab", true) and selected and P.M.ShowStatusFeedback then
@@ -104,12 +111,9 @@ end
 function E.CanCreate() return not P.Combat() and S.ChatCanCreateTab ~= nil and S.ChatCanCreateTab() and true or false end
 function E.CanEdit() return not P.Combat() and S.ChatDeletableTabs ~= nil and S.ChatDeletableTabs() > 0 end
 
-function E.CreateTab(ui)
-    if Busy(ui) or not S.ChatCreateTab then return end
-    S.ChatCreateTab(function()
-        if ui and ui.header and ui.header:IsVisible() then P.M.frame:Hide() end
-    end)
-end
+-- The hovered row's click opens Blizzard's tab menu, which creates the tab.
+local function NoTarget() end
+function E.SecureCreate(row) P.SecureClick(row, NoTarget, true, S.ChatTabMenuMacro) end
 
 -- Detached (floating) chat windows: a menu of them; a click opens its mover.
 local detached = {}

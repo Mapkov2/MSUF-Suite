@@ -14,8 +14,12 @@ function C.FloatingMoverID(index)
     return "floating" .. index
 end
 
+function C.ChatWindow(index)
+    return _G["ChatFrame" .. index]
+end
+
 local function Floating(index)
-    local frame = _G["ChatFrame" .. index]
+    local frame = C.ChatWindow(index)
     if frame and not NS.Safety.IsForbidden(frame) and frame:IsShown()
         and not frame.isDocked and not frame.isTemporary and not frame.minimized then return frame end
 end
@@ -106,7 +110,7 @@ function C.UpdateCombatLogTab()
 end
 
 local function Editable(index)
-    local frame = _G["ChatFrame" .. index]
+    local frame = C.ChatWindow(index)
     if frame and not NS.Safety.IsForbidden(frame) and not frame.isTemporary
         and not FCF_IsChatWindowIndexReserved(index) and not IsBuiltinChatWindow(frame)
         and FCF_IsChatWindowIndexActive(index) then return frame end
@@ -139,19 +143,27 @@ function S.ChatDeletableTabs(rows)
     return count
 end
 
-function S.ChatDeleteTabs(rows)
+-- The macro a secure button runs to delete tabs: a middle click on a tab is
+-- Blizzard's own close (S.ChatTabMenuMacro has the reason). Only windows 4 to
+-- 10 can be deleted, so the lines stay below a macro's 255 characters.
+function S.ChatDeleteTabsMacro(rows)
     if NS.InCombat() then return end
-    local selected = FCF_GetCurrentChatFrameID()
-    local closed, selectedClosed
+    local lines = {}
     for _, row in ipairs(rows) do
-        local frame = CurrentTab(row)
-        if frame then
-            FCF_PopInWindow(frame)
-            closed = true
-            if selected == row.index then selectedClosed = true end
-        end
+        if CurrentTab(row) then lines[#lines + 1] = "/click ChatFrame" .. row.index .. "Tab MiddleButton" end
     end
-    if closed then C.RefreshTabFilters(selectedClosed) end
+    return lines[1] and table.concat(lines, "\n")
+end
+
+-- Follows that click: false while one of the tabs is still there.
+function S.ChatTabsDeleted(rows)
+    local selected, selectedClosed = FCF_GetCurrentChatFrameID(), false
+    for _, row in ipairs(rows) do
+        if CurrentTab(row) then return false end
+        if selected == row.index then selectedClosed = true end
+    end
+    C.RefreshTabFilters(selectedClosed)
+    return true
 end
 
 function S.ChatRenameTab(row, name)

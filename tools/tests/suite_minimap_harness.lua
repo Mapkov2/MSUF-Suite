@@ -540,8 +540,8 @@ function H.New(root, client, options)
         local target = kind == "click" and record.clickbutton
         if target then W.Blizzard(function() target:Click(button) end) end
         record.macrotext = kind == "macro" and ModifiedAttribute(frame, "macrotext", button) or nil
-        for name in (record.macrotext or ""):gmatch("/click (%w+)") do
-            if G[name] then W.Blizzard(function() G[name]:Click("LeftButton") end) end
+        for name, pressed in (record.macrotext or ""):gmatch("/click (%w+) ?(%a*)") do
+            if G[name] then W.Blizzard(function() G[name]:Click(pressed ~= "" and pressed or "LeftButton") end) end
         end
     end
     -- Restricted handlers have a hardware click or secure driver entry point.

@@ -137,20 +137,8 @@ local function Run(flavor)
         OpenChat = function() error("the chat header opened Blizzard's input from Suite code") end,
         DeactivateChat = function() error("the chat header closed Blizzard's input from Suite code") end,
     }
-    local canCreate, canOpenPanel = true, true
-    FCF_CanOpenNewWindow = function() return canCreate end
-    local prompt, createdTab, filters, copiesFromDefault = nil, 0, nil, 0
-    NAME_CHAT_WINDOW, DEFAULT_CHAT_FRAME = "Name chat window", ChatFrame1
-    ChatConfigFrame = Frame()
-    ChatConfigFrame:Hide()
-    ChatConfigFrame.ChatTabManager = { UpdateSelection = function(_, index) filters = index end }
-    ShowUIPanel = function(panel) eq(panel, ChatConfigFrame); panel:Show() end
-    local nativeTab = Frame()
-    FCF_OpenNewWindow = function(name) eq(name, "Guild"); createdTab = createdTab + 1; return nativeTab, 4 end
-    FCF_CopyChatSettings = function(frame, source)
-        eq(frame, nativeTab); eq(source, ChatFrame1); copiesFromDefault = copiesFromDefault + 1
-    end
-    FCF_DockUpdate = function() end
+    DEFAULT_CHAT_FRAME = ChatFrame1
+    FCF_OpenNewWindow = function() error("the chat header opened a chat window from Suite code") end
     -- Run from Suite code, Blizzard's dock layout would show and hide chat
     -- frames and write the dock's fields in the Suite's taint.
     FCFDock_UpdateTabs = function()
@@ -171,11 +159,7 @@ local function Run(flavor)
         CreateTexture = function(parent) return Frame(parent) end,
         CreateFontString = function(parent) return Frame(parent) end,
         Print = function() end, Queue = function() end, Open = function(id) eq(id, "chat") end,
-        CanOpenNativeWindow = function() return canOpenPanel end,
-        AskText = function(key, data)
-            eq(key, "chat-new-tab"); eq(data.maxLetters, 31)
-            opened, prompt = opened + 1, data.callback
-        end,
+        CanOpenNativeWindow = function() return true end,
         Set = function(_, key, value) config[key] = value end,
     }
     S.CommitEditPosition = function(id, values)
@@ -309,22 +293,11 @@ local function Run(flavor)
     eq(#sample.buttons, 4); eq(sample.buttons[1].scripts.OnClick, nil, "preview has live actions")
     eq(sample.buttons[1].strokes[1].width, M.toolbar.buttons[1].strokes[1].width)
     local buttons = M.toolbar.buttons
+    -- New tab is Blizzard's: a click that finds no secure delegate asks for one
+    -- (Sidebar.lua; suite_chat_tab_secure_contract.lua holds the click itself).
+    C.AttachPanelDelegate = function(button) eq(button, buttons[1]); opened = opened + 1 end
     buttons[1].scripts.OnClick(buttons[1]); eq(opened, 1)
-    canCreate = false
-    prompt("Guild"); eq(createdTab, 0, "tab capacity was not rechecked when naming finished")
-    buttons[1].scripts.OnClick(buttons[1]); eq(opened, 1, "tab dialog opened without a native slot")
-    canCreate = true
-    prompt("Guild")
-    eq(createdTab, 1, "the name did not reach native tab creation")
-    eq(copiesFromDefault, 1, "new tab lost native copy-settings behavior")
-    eq(filters, 4, "native filters opened the wrong tab")
-    canOpenPanel = false
-    ChatConfigFrame:Hide()
-    filters = nil
-    prompt("Guild")
-    eq(createdTab, 2, "Gamepad mode could not create a native tab")
-    eq(filters, nil, "Gamepad mode tried to open the native filter panel")
-    eq(ChatConfigFrame:IsShown(), false, "Gamepad mode showed the native filter panel")
+    eq(buttons[1].macro, "/click ChatFrame1Tab RightButton", "New tab does not open the General tab's menu")
     for _, button in ipairs(buttons) do assert(button.action ~= "input", "the header kept an input tool") end
     eq(inputs, 0)
     combat = true

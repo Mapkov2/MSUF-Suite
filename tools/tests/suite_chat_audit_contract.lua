@@ -470,7 +470,7 @@ do
     module:RegisterMovers()
     local legacy = registered["MSUFSuite.chat/floating5"]
     assert(legacy.extraControls and #legacy.extraControls == 2, "legacy host has no numeric detached position fields")
-    local nativeDeleted, renames, layouts, title = 0, 0, 0, "Loot"
+    local renames, layouts, title = 0, 0, "Loot"
     function suite.PublicText(value) return type(value) == "string" end
     function GetChatWindowInfo(index) return index == 4 and title or "Guild" end
     function FCF_SetWindowName(frame, name)
@@ -482,24 +482,22 @@ do
     function FCF_IsChatWindowIndexActive(index) return _G["ChatFrame" .. index]:IsShown() end
     function IsBuiltinChatWindow() return false end
     function FCF_GetCurrentChatFrameID() return CURRENT_CHAT_FRAME_ID end
-    function FCF_PopInWindow() nativeDeleted = nativeDeleted + 1 end
+    function FCF_PopInWindow() error("a chat window was closed from Suite code") end
     ChatFrame5.isTemporary = true
     local choices = {}
     eq(suite.ChatDeletableTabs(choices), 1, "reserved/temporary chat is deletable")
     eq(choices[1].index, 4, "wrong native tab eligible for deletion")
     combat = true
-    suite.ChatDeleteTabs(choices)
+    eq(suite.ChatDeleteTabsMacro(choices), nil, "delete accepted in combat")
     assert(not suite.ChatRenameTab(choices[1], "Raid"), "rename accepted in combat")
     combat = false
-    eq(nativeDeleted, 0, "delete accepted in combat")
     assert(not suite.ChatRenameTab(choices[1], "  "), "rename accepted a blank name")
     assert(suite.ChatRenameTab(choices[1], "Loot") and renames == 0 and layouts == 0, "same name caused a native write")
     title = "Renamed elsewhere"
     assert(not suite.ChatRenameTab(choices[1], "Raid"), "rename used a stale name snapshot")
     title = "Loot"
     chat.FloatingWindowClosed(loot)
-    suite.ChatDeleteTabs(choices)
-    eq(nativeDeleted, 0, "delete accepted a reused native slot")
+    eq(suite.ChatDeleteTabsMacro(choices), nil, "delete accepted a reused native slot")
     assert(not suite.ChatRenameTab(choices[1], "Raid"), "rename accepted a reused slot with the same title")
     suite.ChatDeletableTabs(choices)
     assert(suite.ChatRenameTab(choices[1], "  Raid Loot  "), "valid native rename was refused")
@@ -514,8 +512,11 @@ do
         },
     }
     suite.ChatDeletableTabs(choices)
-    suite.ChatDeleteTabs(choices)
-    eq(nativeDeleted, 1, "confirmed native close did not run")
+    eq(suite.ChatDeleteTabsMacro(choices), "/click ChatFrame4Tab MiddleButton", "the confirmed close missed Blizzard's tab")
+    eq(suite.ChatTabsDeleted(choices), false, "an open tab counts as deleted")
+    eq(rebuilt, 0, "filter panel rebuilt although no tab was closed")
+    loot.shown = false
+    eq(suite.ChatTabsDeleted(choices), true, "a closed tab does not count as deleted")
     eq(CURRENT_CHAT_FRAME_ID, 1, "filter panel still points at a closed tab")
     eq(rebuilt, 1, "filter panel did not rebuild after closing a tab")
     ChatConfigFrame = nil
@@ -554,7 +555,7 @@ local keywordSuite = {
 }
 assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/KeywordAlerts.lua"))("MSUF_Suite_QualityOfLife",
-    { NS = {}, Suite = keywordSuite })
+    { NS = Suite, Suite = keywordSuite })
 local listening = {}
 local function Start(settings)
     local base = { words = "ready", party = false, raid = false, guild = false, say = false, channels = false,

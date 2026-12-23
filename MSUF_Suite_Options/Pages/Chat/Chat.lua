@@ -212,7 +212,7 @@ local function Build(ctx)
     local function Windows() return P.ChatPreviewWindows end
     local tabs = {
         { label = "+ " .. Tr("Create new chat tab"), role = "success", enabled = Windows().CanCreate,
-            press = Windows().CreateTab },
+            press = function() end, hover = Windows().SecureCreate },
         { label = Tr("Rename chat tab"), enabled = Windows().CanEdit, press = Windows().OpenRenameMenu },
         { label = Tr("Delete chat tabs"), role = "destructive", enabled = Windows().CanDelete, press = Windows().OpenDeleteMenu },
     }
@@ -238,6 +238,7 @@ local function Build(ctx)
                 item.press(CurrentPreview(), page.ui.topActions.more)
             end)
             entry:SetEnabled(item.enabled())
+            if item.hover and item.enabled() then entry:SetOnEnter(item.hover) end
         end
         if CurrentTab() == "looks" then
             menu:CreateButton(Tr("MSUF Forever"), function()

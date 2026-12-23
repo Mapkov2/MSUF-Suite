@@ -8,7 +8,8 @@ local CONTROL_GAP = 2
 -- runs ChatFrameUtil.OpenChat/DeactivateChat in the Suite's taint, which
 -- writes the box's chatType attribute that every later send reads.
 local TOOLS = {
-    { title = S.Text("New tab"), action = "new" },
+    -- Blizzard's tab menu, through the sidebar's secure delegate.
+    { title = S.Text("New tab"), action = "new", macro = S.ChatTabMenuMacro },
     { title = S.Text("Copy chat"), action = "copy" },
     { title = S.Text("Lock chat movement and resizing"), action = "lock" },
     { title = S.Text("Chat settings"), action = "settings" },
@@ -83,7 +84,8 @@ local function Click(button)
         return
     end
     if action == "new" then
-        S.ChatCreateTab()
+        -- The delegate takes this click; when it was missing it takes the next one.
+        C.AttachPanelDelegate(button)
     elseif action == "lock" then
         S.Set("chat", "toolbarLocked", not M.config.toolbarLocked)
     elseif action == "settings" then
@@ -101,6 +103,21 @@ local function Leave(button)
     C.ToolbarHover(button, false)
     C.Tint(button.fill, button.config.panelColor, 0)
     C.HideTooltip(button)
+end
+
+local function EnterNewTab(button)
+    button.hovered = true
+    Enter(button)
+    C.AttachPanelDelegate(button)
+end
+
+-- The pointer moving onto the delegate is no leave.
+function C.LeaveNewTab(button)
+    if C.DelegateCovers(button) then return end
+    local delegate = M.panelDelegate
+    if delegate and delegate.owner == button then C.ReleasePanelDelegate() end
+    button.hovered = nil
+    Leave(button)
 end
 
 local function HeaderGlyph(button, search, config)
@@ -179,11 +196,11 @@ function C.PaintToolbar(owner, config, live)
             button.fill = C.Fill(button, "BACKGROUND")
             button.fill:SetAllPoints(button)
             Icon(button, index)
-            button.action, button.title = tool.action, tool.title
+            button.action, button.title, button.macro = tool.action, tool.title, tool.macro
             if live then
                 button:SetScript("OnClick", Click)
-                button:SetScript("OnEnter", Enter)
-                button:SetScript("OnLeave", Leave)
+                button:SetScript("OnEnter", tool.macro and EnterNewTab or Enter)
+                button:SetScript("OnLeave", tool.macro and C.LeaveNewTab or Leave)
             else
                 button:EnableMouse(false)
             end
@@ -396,6 +413,13 @@ end
 
 function C.ReleaseToolbar()
     C.StopToolbarGesture(false)
+    -- The secure button is parented to UIParent and would survive its hidden header.
+    local owner = M.panelDelegate and M.panelDelegate.owner
+    if owner and not owner.sidebarIndex then
+        C.ReleasePanelDelegate()
+        owner.hovered = nil
+        C.HideTooltip(owner)
+    end
     M.toolbarHoverCount = 0
     C.UpdateToolbarHover()
     if M.toolbar then

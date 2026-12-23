@@ -240,7 +240,8 @@ end
 -- in combat, so no protected frame may depend on it then:
 -- PLAYER_REGEN_DISABLED, before the lockdown, lets the delegate go and a
 -- "[combat] hide" state driver backs that up. The delegate passes Shift-drags
--- on to its icon and keeps the icon's hover look and tooltip.
+-- on to its icon and keeps the icon's hover look and tooltip. The header's
+-- "New tab" (Toolbar.lua) borrows it to run a macro instead.
 local delegate
 
 local function Unhover(button)
@@ -299,12 +300,13 @@ end
 local function Covered(button)
     return delegate ~= nil and delegate.owner == button and delegate:IsShown() and delegate:IsMouseOver() == true
 end
+C.DelegateCovers = Covered
 
 local function DelegateLeave(self)
     local owner = self.owner
     if not owner or owner.dragging then return end
     ReleaseDelegate()
-    Unhover(owner)
+    if owner.macro then C.LeaveNewTab(owner) else Unhover(owner) end
 end
 
 local function DelegateDragStart(self)
@@ -332,14 +334,25 @@ local function PanelDelegate()
     return delegate
 end
 
+-- button.macro: the delegate runs it instead of clicking a button of Blizzard's.
 function AttachDelegate(button)
-    local definition = button.entry.definition
-    local gear = definition.option == "sidebarGear" and S.GamepadUI()
-    if not (definition.panel or gear) or P.NS.InCombat() then return end
-    local native = gear and S.PanelButton("character") or Native(definition)
-    if not native then return end
+    local macro, native = button.macro, nil
+    if not macro then
+        local definition = button.entry.definition
+        local gear = definition.option == "sidebarGear" and S.GamepadUI()
+        if not (definition.panel or gear) or P.NS.InCombat() then return end
+        native = gear and S.PanelButton("character") or Native(definition)
+        if not native then return end
+    elseif P.NS.InCombat() then
+        return
+    end
     local frame = PanelDelegate()
     frame.owner = button
+    if frame.macro ~= macro then
+        frame.macro = macro
+        frame:SetAttribute("type", macro and "macro" or "click")
+        frame:SetAttribute("macrotext", macro)
+    end
     frame:SetAttribute("clickbutton", native)
     frame:SetFrameStrata(button:GetFrameStrata())
     frame:SetFrameLevel(button:GetFrameLevel() + 5)
@@ -348,6 +361,7 @@ function AttachDelegate(button)
     frame:Show()
     WatchCombat()
 end
+C.AttachPanelDelegate = AttachDelegate
 
 -- Sidebar buttons share these scripts; button.entry holds their definition.
 -- A header icon (no sidebarIndex) keeps the header awake as its other tools do.
@@ -471,8 +485,8 @@ local function GearShown(button)
         label:SetPoint("BOTTOM", button, "BOTTOM", 0, -3)
         button.durability, M.durabilityLabel = label, label
     end
-    M.context:Event("UPDATE_INVENTORY_DURABILITY", PaintDurability)
-    M.context:Event("PLAYER_EQUIPMENT_CHANGED", PaintDurability)
+    C.ListenInCombat(M.context, "UPDATE_INVENTORY_DURABILITY", PaintDurability)
+    C.ListenInCombat(M.context, "PLAYER_EQUIPMENT_CHANGED", PaintDurability)
     PaintDurability(M)
 end
 

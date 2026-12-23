@@ -4,6 +4,8 @@ local PixelLayoutRegion = suite and suite.PixelLayoutRegion or function(region) 
 local T, W, HM = P.T, P.W, P.HM
 local Controller = P.Suite.Client
 local WIDTH, ROW_HEIGHT, PAGE_SIZE = 320, 30, 8
+-- The second click of a double click must not answer the question the first one opened.
+local ANSWER_DELAY = .4
 local popup
 local anchors = setmetatable({}, { __mode = "k" })
 
@@ -14,8 +16,7 @@ local function SetHovered(self, item)
     hover(item and self.snapshot[item])
 end
 
-local function Confirm(self)
-    if not self:IsVisible() or not self.ready or not self.ready() or self.count == 0 then return end
+local function Picks(self)
     local picks, names = {}, {}
     for index, item in ipairs(self.snapshot) do
         if self.selected[index] then
@@ -24,7 +25,29 @@ local function Confirm(self)
         end
     end
     if #picks > #names then names[#names + 1] = "… +" .. (#picks - #names) end
-    local spec, accept = self.spec, self.accept
+    return picks, names
+end
+
+-- What only a secure click may delete (spec.macro) is asked for in the picker
+-- itself: Blizzard's dialog has no button that could run the macro.
+local function Ask(self, asked)
+    if self.asked == asked then return end
+    self.asked = asked
+    P.SetTranslatedText(self.title, asked and self.spec.question or self.spec.title)
+    P.SetButtonText(self.apply, asked and P.Tr("Delete") or self.spec.action)
+end
+
+local function Answered(self) return self.asked ~= nil and GetTime() - self.asked >= ANSWER_DELAY end
+local function DeleteMacro() return Answered(popup) and popup.spec.macro(Picks(popup)) or nil end
+
+local function Confirm(self)
+    if not self:IsVisible() or not self.ready or not self.ready() or self.count == 0 then return end
+    local spec, accept, picks, names = self.spec, self.accept, Picks(self)
+    if spec.macro then
+        if not self.asked then return Ask(self, GetTime()) end
+        if Answered(self) and accept(picks) ~= false then self:Hide() end
+        return
+    end
     self:Hide()
     P.Confirm(spec.key, spec.question .. "\n" .. table.concat(names, "\n"), function()
         if not P.Combat() then accept(picks) end
@@ -45,6 +68,7 @@ local function MakeRow(self, index)
             self.selected[item] = checked or nil
             self.count = self.count + (checked and 1 or -1)
             self.apply:SetEnabled(self.count > 0)
+            Ask(self)
         end
         toggle:SetChecked(self.selected and self.selected[item] == true)
     end)
@@ -118,6 +142,8 @@ local function Ensure()
     self.apply = T.RoleButton(self, "", "destructive", WIDTH - 28, 26)
     self.apply:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 14, 12)
     self.apply:SetScript("OnClick", function() Confirm(self) end)
+    P.SecureClick(self.apply, function() end, false, DeleteMacro)
+    self.apply.secureReady = function() return self.spec ~= nil and self.spec.macro ~= nil and self.apply:IsEnabled() == true end
     HM.SkipHistoryCheckpoint(self.apply)
     self.pager = PixelLayoutRegion(CreateFrame("Frame", nil, self))
     self.pager:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 14, 44)
@@ -135,6 +161,7 @@ local function Ensure()
     self:HookScript("OnHide", function()
         SetHovered(self)
         self.anchor, self.snapshot, self.ready, self.selected, self.spec, self.accept = nil, nil, nil, nil, nil, nil
+        self.asked = nil
     end)
     P.listeners[self] = function(_, domain)
         if domain == "profile" then self:Hide() end
