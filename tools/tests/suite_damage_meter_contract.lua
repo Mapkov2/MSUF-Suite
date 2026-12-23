@@ -1133,9 +1133,11 @@ local ok,reason=S.DamageMeterAvailability()
 assert(ok==false and reason=="Not available here")
 Event("PLAYER_ENTERING_WORLD");RunPaint()
 assert(win.status.text=="Not available here" and not Row(win,1).shown,"failure reason not shown in the body")
+assert(Registered("PLAYER_LEVEL_CHANGED"), "level gate does not notice unlocking the meter")
 api.available=true
-Event("PLAYER_ENTERING_WORLD");RunPaint()
-assert(win.status.text=="" and Row(win,1).shown)
+Event("PLAYER_LEVEL_CHANGED")
+RunPaint()
+assert(win.status.text=="" and Row(win,1).shown and not Registered("PLAYER_LEVEL_CHANGED"))
 
 ------------------------------------------------------------------ standalone timer and paint pacing
 assert(S.SetMany("damageMeter",{timer=true,refreshRate=2}))

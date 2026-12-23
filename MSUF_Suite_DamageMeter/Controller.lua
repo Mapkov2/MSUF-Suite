@@ -114,13 +114,9 @@ function D.UpdateTimers()
     D.UpdateTimer(current, currentResolved and M.inCombat and not M.forced)
 end
 
--- DAMAGE_METER_COMBAT_SESSION_UPDATED fires twice per change, hundreds of
--- times per second in raid combat. While a paint is pending and every shown
--- window is already dirty, further updates cannot change what that paint
--- draws: it fetches the session when it runs. The event is unregistered for
--- that span and registered again, with the target cache invalidated, as
--- soon as the pending paint clears or any window paints, before anything is
--- drawn. So a muted meter always has every shown window dirty.
+-- While all shown windows are dirty and a paint is pending, mute session
+-- updates. Paint reads fresh data. Restore events and invalidate targets
+-- before any window paints or the request clears.
 local SESSION_EVENT = "DAMAGE_METER_COMBAT_SESSION_UPDATED"
 local EVENT_OPTIONS = { [SESSION_EVENT] = DIRECT }
 local SessionUpdated
@@ -138,12 +134,9 @@ function D.ResumeSessionUpdates()
     if M.events[SESSION_EVENT] then M.context:Event(SESSION_EVENT, SessionUpdated, DIRECT) end
 end
 
--- Deferred paints, clock ticks, the timer's tenths and the late repaint are
--- ctx:Coalesce jobs (M:Enable makes them): at most one tick in flight each,
--- no timer object per paint or per second. A pending job is the request;
--- Clear forgets it, so a tick still in flight finds nothing to do, and a
--- newer request reuses that tick instead of scheduling another. The paint
--- and clock jobs are also kept as locals for the per-event paths.
+-- Coalesced jobs keep one timer in flight per paint, clock, tenths and
+-- late repaint. Clear forgets the request and a new one reuses the tick.
+-- Paint and clock jobs stay local for the per-event paths.
 local paintJob, clockJob
 function D.CancelPaint()
     if paintJob then paintJob:Clear() end
@@ -439,8 +432,15 @@ local function World(self, event, isInitialLogin, isReloadingUi)
     M.available, M.reason = S.DamageMeterAvailability()
     if Public(isInitialLogin) and isInitialLogin == true then ApplyLoginRole()
     elseif M.role == false then D.NoteRole() end
-    D.EvaluateVisibility()
+    D.EvaluateVisibility(true)
     D.PruneRemoteSpecs()
+    D.MarkAll()
+    D.RequestPaint()
+end
+local function LevelChanged()
+    M.available, M.reason = S.DamageMeterAvailability()
+    if not M.available then return end
+    D.EvaluateVisibility(true)
     D.MarkAll()
     D.RequestPaint()
 end
@@ -558,6 +558,7 @@ function D.UpdateEvents()
     Want("PLAYER_SPECIALIZATION_CHANGED", roles or remoteSpecs, SpecChanged, not remoteSpecs and "player" or nil)
     Want("INSPECT_READY", remoteSpecs, D.RemoteSpecReady)
     Want("ZONE_CHANGED_NEW_AREA", possible, World)
+    Want("PLAYER_LEVEL_CHANGED", not M.available, LevelChanged)
     Want("UI_SCALE_CHANGED", possible, D.PlaceWindows)
     Want("DISPLAY_SIZE_CHANGED", possible, D.PlaceWindows)
     Want("GROUP_ROSTER_UPDATE", (possible and M.load.group) or (shown and D.WantsGroupDetails())
@@ -577,7 +578,7 @@ end
 -- force every configured window; the preview of one window shows that window
 -- (Preview.lua S.DamageMeterPreview). Otherwise each window follows its own
 -- load conditions. Mouseover keeps windows shown and fades them (see D.ApplyHover).
-function D.EvaluateVisibility()
+function D.EvaluateVisibility(refreshParty)
     local c = M.config
     -- A window's preview ends with the window (a lower window count).
     if M.preview ~= true and M.preview and M.preview > c.windowCount then M.preview = false end
@@ -607,8 +608,8 @@ function D.EvaluateVisibility()
     local wasShown = M.anyShown
     M.anyShown = any
     if any and not wasShown and not M.inEncounter then M.inEncounter = D.EncounterActive() end
-    if any and not wasShown then D.SnapshotIdentities() elseif not any then D.ClearIdentities() end
     D.UpdateEvents()
+    if not any then D.ClearIdentities() elseif not wasShown or refreshParty then D.SnapshotIdentities() end
     if not D.HasDirtyVisible() then D.CancelPaint() end
     D.UpdateTimer()
     D.SyncClock()
@@ -682,9 +683,8 @@ function M:Refresh()
     end
     SyncHistoryAnchor(D.windows[1] and D.windows[1].header)
     D.HideTip()
-    D.EvaluateVisibility()
+    D.EvaluateVisibility(true)
     D.StyleTimer()
-    D.SnapshotIdentities()
     D.MarkAll()
     D.PaintDirty()
 end

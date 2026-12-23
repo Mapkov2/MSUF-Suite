@@ -198,6 +198,11 @@ do
     local secretRow = { sourceGUID = f.Secret("guid"), sourceCreatureID = nil,
         classFilename = "WARRIOR", specIconID = f.Secret("spec"), isLocalPlayer = false }
     assert(D.Identity(secretRow, win) == "Player-Tank", "unique verified party identity did not resolve")
+    S.ToggleDamageMeterViews()
+    S.ToggleDamageMeterViews()
+    assert(D.Identity(secretRow, win) == "Player-Tank", "visibility restored before the roster was ready")
+    f.Event("ZONE_CHANGED_NEW_AREA")
+    assert(D.Identity(secretRow, win) == "Player-Tank", "world change dropped the roster")
     assert(D.Identity({ sourceGUID = f.Secret("guid"), classFilename = "WARRIOR", specIconID = 132354 }, win) == nil,
         "a readable icon of another specialization resolved to the party member")
     assert(D.Identity({ sourceGUID = f.Secret("guid"), sourceCreatureID = f.Secret("creature"),
@@ -257,6 +262,7 @@ do
     D.OpenBreakdown(win, 1)
     assert(win.bd.recap and win.bdRows[1].nameText.text == "-0.0s Hit1", "inline recap omitted the killing event")
     assert(win.bdRows[1].valueText.text == "200 (50 overkill)", "inline recap lost overkill")
+    assert(win.panel.messageText == "" and win.panel.message.text == "", "inline recap left a stale blocked-row message memo")
     D.CloseBreakdown(win, true)
     D.ShowTip(win, win.rows[1])
     assert(M.tip.rows[1].nameText.text == "-0.0s Hit1" and M.tip.rows[3].nameText.text == "-2.0s Hit3",

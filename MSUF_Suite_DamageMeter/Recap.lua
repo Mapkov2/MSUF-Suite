@@ -146,7 +146,10 @@ function D.RenderRecap(win)
         elseif row then row:Hide() end
     end
     for slot, row in pairs(win.bdRows) do if slot > capacity then row:Hide() end end
-    panel.message:SetText("")
+    if panel.messageText ~= "" then
+        panel.messageText = ""
+        panel.message:SetText("")
+    end
     bd.paintedRecap = not bd.recap.restricted and bd.recap or nil
     bd.recapStyle, bd.recapOffset, bd.recapCapacity = M.styleGen, bd.offset, capacity
 end
