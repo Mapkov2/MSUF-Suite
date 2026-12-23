@@ -322,7 +322,7 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
     local db = Suite.Database
     if snapshot.activeProfile ~= nil and not db.IsProfileName(snapshot.activeProfile) then return false, "Missing suite profile" end
     if historyReason == nil and snapshot.suite and not snapshot.legacyOptions then
-        if snapshot.skinProfileName ~= nil and not db.IsProfileName(snapshot.skinProfileName) then return false, "Missing skin profile" end
+        if snapshot.skinProfileName ~= nil and not db.IsProfileName(snapshot.skinProfileName) then return false, "Invalid skin restore point" end
         -- Core owns the point after a rename or a new-profile import. Retarget
         -- only the detached snapshot and only when the stores agree. Rollback
         -- can restore the active profiles but cannot repair an inactive one.
