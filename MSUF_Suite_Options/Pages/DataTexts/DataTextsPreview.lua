@@ -662,7 +662,7 @@ local function BuildToolbar(ui)
         view.hand = nil
         PlaceCamera(ui, 0, 0)
     end
-    function view.Pan(x, y) PlaceCamera(ui, x, y) end
+    function view.Pan(x, y) if ui.viewZoom then PlaceCamera(ui, x, y) end end
     ui.view = view
 end
 

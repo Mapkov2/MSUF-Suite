@@ -130,8 +130,14 @@ function Data.Layout(entries, config, bar, style, pixel, screenLength)
     local gaps = math.max(0, count - 1) * gap
     local fit, total = config[prefix .. "Layout"] == Suite.DataTextLayout.FIT, 0
     for _, entry in ipairs(entries) do
-        entry.length = fit and math.max(44, math.ceil(entry.textWidth) + 2 * style.padding)
-            or entry.weight or 100
+        if fit then
+            local block = entry.block
+            local padding = block and config[block .. "Padding"] or style.padding
+            local scale = (block and config[block .. "Scale"] or 100) / 100
+            entry.length = math.ceil(math.max(44, (entry.textWidth + 2 * padding) * scale) / pixel) * pixel
+        else
+            entry.length = entry.weight or 100
+        end
         total = total + entry.length
     end
     if fit and not config[prefix .. "FullScreen"] then
