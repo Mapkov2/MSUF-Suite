@@ -22,8 +22,9 @@ local function Reported(text)
     return false
 end
 
-local function GeometryWrite(frame)
-    assert(not frame.explicitProtected and not (frame.protected and (_G.combat or _G.combatEdge)),
+local function GeometryWrite(frame, release)
+    local stopping = release and frame.receivingCombatStart
+    assert(not frame.explicitProtected and not (frame.protected and (_G.combat or _G.combatEdge and not stopping)),
         "contract: protected geometry write on " .. tostring(frame.name))
     frame.geometryWrites = (frame.geometryWrites or 0) + 1
 end
@@ -80,12 +81,12 @@ local function Frame(name, parent, kind)
     function frame:SetFrameStrata(value) self.strata = value end
     function frame:SetClampedToScreen(value) self.clamped = value end
     function frame:IsClampedToScreen() return self.clamped == true end
-    function frame:SetMovable(value) GeometryWrite(self); self.movable = value end
+    function frame:SetMovable(value) GeometryWrite(self, value == false); self.movable = value end
     function frame:IsMovable() return self.movable end
     function frame:RegisterForDrag() end
     function frame:EnableMouse(value) self.mouseEnabled = value end
     function frame:StartMoving() GeometryWrite(self); self.moving = true end
-    function frame:StopMovingOrSizing() GeometryWrite(self); self.moving = false end
+    function frame:StopMovingOrSizing() GeometryWrite(self, true); self.moving = false end
     function frame:RegisterForClicks() end
     function frame:SetButtonState() end
     function frame:SetNormalTexture(value) self.normalTexture = value end
@@ -1051,6 +1052,13 @@ do
             panel:SetMovable(false)
             controls.titleDrag.scripts.OnDragStart(controls.titleDrag)
             Check(panel.moving and panel.movable, "implicit spellbook root could not move outside combat")
+            -- Only the actual combat-start callback may release this drag
+            -- before native lockdown. A normal drag stop below must defer.
+            combatEdge, panel.receivingCombatStart = true, true
+            controls.titleDrag.scripts.OnEvent(controls.titleDrag, "PLAYER_REGEN_DISABLED")
+            Check(not panel.moving and not panel.movable and not controls.stopPending, "combat edge left the book attached")
+            combatEdge, panel.receivingCombatStart = false, nil
+            controls.titleDrag.scripts.OnDragStart(controls.titleDrag)
             local writes = panel.geometryWrites
             panel.left, panel.top = 415, 780
             local stoppedX = math.floor(panel.left * panel:GetEffectiveScale() + 0.5)

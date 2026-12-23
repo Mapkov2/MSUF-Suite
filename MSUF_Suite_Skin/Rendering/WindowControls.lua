@@ -412,11 +412,11 @@ local function CreateGrip(state)
     return grip
 end
 
-local function EndMove(state)
+local function EndMove(state, event)
     if not state.moving then return end
     local frame = state.frame
-    -- Protected movement waits for combat end; safe panels stop and save at once.
-    if IsCombat() and Safety.GetProtection(frame) then
+    -- The combat event is the final chance to release a protected drag before lockdown.
+    if IsCombat() and Safety.GetProtection(frame) and (event ~= "PLAYER_REGEN_DISABLED" or InCombatLockdown()) then
         if not state.stopPending then
             local function Stop() if state.stopPending == Stop then EndMove(state) end end
             state.stopPending = Stop
@@ -465,7 +465,7 @@ end
 
 local function OnTitleDragStart(strip) BeginMove(controlStates[strip]) end
 
-local function OnTitleRelease(strip) EndMove(controlStates[strip]) end
+local function OnTitleRelease(strip, event) EndMove(controlStates[strip], event) end
 
 local function CreateTitleDrag(state)
     -- Keep the title drag clear of portraits and buttons on both clients.
