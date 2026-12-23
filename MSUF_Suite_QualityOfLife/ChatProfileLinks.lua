@@ -43,8 +43,8 @@ end
 -- focus unit: a menu about a unit offers profiles only for a player, by a
 -- public answer. Chat, guild and friend menus name no unit.
 local function NotAPlayer(unit)
-    if unit == nil then return false end
     if not S.Public(unit) then return true end
+    if unit == nil then return false end
     local player = UnitIsPlayer(unit)
     return not S.Public(player) or player ~= true
 end
