@@ -64,6 +64,7 @@ end
 
 local visibilitySuffixes = { "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover",
     "CondFocus", "CondFlying", "CondGroup", "CondCasting", "CondSkyriding", "CondInstance", "CondHousing" }
+NS.ActionBarVisibilitySuffixes = visibilitySuffixes
 -- A direct mover edit detaches just this bar from shared rules, beginning
 -- with the effective values. Other bars and the saved shared rule stay put.
 function NS.ActionBarLocalVisibility(config, index)

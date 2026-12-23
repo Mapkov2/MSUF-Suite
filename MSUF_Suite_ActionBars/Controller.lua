@@ -46,6 +46,8 @@ local function ImportGeometry(values, index, frame)
             shown, rows = min(max(floor(shown), 1), 12), min(max(floor(rows), 1), 12)
             values[keys.Buttons] = shown
             values[keys.Vertical] = not horizontal
+            -- Blizzard's horizontal bars grow up from the bottom row.
+            values[keys.Start] = horizontal and ENUM.START.BOTTOM_LEFT or ENUM.START.TOP_LEFT
             -- Blizzard counts columns for vertical bars; the suite counts rows.
             values[keys.Rows] = horizontal and rows or ceil(shown / rows)
         end
@@ -162,8 +164,7 @@ Global({ "rangeColoring" }, { events = true, repaint = true, native = true })
 Global({ "rangeIndicator" }, { style = true, tint = true, native = true })
 Global({ "procGlow" }, { style = true, events = true, repaint = true, native = true })
 Global({ "mouseoverShowAll" }, { alpha = true })
-for _, suffix in ipairs({ "Visibility", "CondCombine", "CondCombat", "CondMounted", "CondTarget", "CondMouseover",
-    "CondFocus", "CondFlying", "CondGroup", "CondCasting", "CondSkyriding", "CondInstance", "CondHousing" }) do
+for _, suffix in ipairs(NS.ActionBarVisibilitySuffixes) do
     Global({ "global" .. suffix }, { visible = true })
 end
 Global({ "pageArrows", "pageArrowSide" }, { allLayout = true })
@@ -310,7 +311,11 @@ end
 local function CollectPages(config)
     for index = 1, AB.BAR_COUNT do
         local off = NS.ActionBarVisibilityMode(config, index) == VIS.NEVER
-        if applied[index] ~= off then applied[index], work.paging = off, true end
+        if applied[index] ~= off then
+            applied[index], work.paging = off, true
+            barWork[index].visible = true
+            if index == BAR.INDEPENDENT then work.events = true end
+        end
     end
 end
 
@@ -617,7 +622,8 @@ local function ButtonCountControl(keys)
     local control = NumberControl("buttons", keys.Buttons)
     control.set = function(value)
         local config = S.Config("actionbars")
-        if config[keys.Rows] >= config[keys.Buttons] then
+        local count = config[keys.Buttons]
+        if config[keys.Rows] >= count and (count > 1 or config[keys.Vertical]) then
             return S.SetMany("actionbars", { [keys.Buttons] = value, [keys.Rows] = value })
         end
         return S.Set("actionbars", keys.Buttons, value)
@@ -682,6 +688,8 @@ end
 local movers = {}
 local function Mover(index)
     local keys = AB.KEYS[index]
+    local history = { keys.Buttons, keys.Rows, keys.Size, keys.Spacing, keys.Vertical, keys.UseGlobalVisibility }
+    for _, suffix in ipairs(NS.ActionBarVisibilitySuffixes) do history[#history + 1] = keys[suffix] end
     return {
         label = NS.ActionBarTitles[index],
         openSettings = function() return NS.Menu.OpenActionBar(index) end,
@@ -692,7 +700,7 @@ local function Mover(index)
         xKey = keys.X, yKey = keys.Y, pointKey = keys.Point,
         point = function() return NS.ActionBarAnchorPoints[S.Config("actionbars")[keys.Point]] or "CENTER" end,
         isEnabled = function()
-            return AB.Available(index) and S.Config("actionbars")[keys.Visibility] ~= VIS.NEVER
+            return AB.Available(index) and NS.ActionBarVisibilityMode(S.Config("actionbars"), index) ~= VIS.NEVER
                 and (index ~= BAR.STANCE or AB.HasForms())
         end,
         order = 100 + index,
@@ -701,7 +709,7 @@ local function Mover(index)
             NumberControl("spacing", keys.Spacing), OrientationControl(keys, false), OrientationControl(keys, true),
             MouseoverControl(keys, index),
         },
-        historyKeys = { keys.Buttons, keys.Rows, keys.Size, keys.Spacing, keys.Vertical, keys.Visibility, keys.CondMouseover },
+        historyKeys = history,
     }
 end
 
