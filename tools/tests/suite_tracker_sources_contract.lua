@@ -23,6 +23,7 @@ local function Widget(parent, fontString)
     function w:SetPoint(...) self.point = { ... } end
     function w:ClearAllPoints() end
     function w:SetAllPoints() end
+    function w:AddRoleset(value) self.roleset = value end
     function w:SetSize(a, b) self.width, self.height = a, b end
     function w:SetWidth(a) self.width = a end
     function w:GetWidth() return self.width or 0 end

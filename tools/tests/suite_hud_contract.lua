@@ -537,6 +537,7 @@ local function NativeTrackerSuppressed()
     return true
 end
 tracker:Enable()
+assert(tracker.host.roleset == "objectives", "tracker must follow native visibility in pet battles")
 tracker:RegisterMovers() -- the controller registers movers after Enable
 assert(NativeTrackerSuppressed(),
     "native objective tracker must lose alpha, mouse and hit area without a parent or scale change")

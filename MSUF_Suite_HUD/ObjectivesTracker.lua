@@ -55,6 +55,7 @@ local LATE_RGB = { .92, .36, .36 }
 local function Create(self)
     if self.host then return end
     local host = S.CreateFrame("Frame", "MSUFSuiteObjectiveTracker", UIParent)
+    host:AddRoleset("objectives")
     host:SetFrameStrata("LOW")
     host:EnableMouse(true)
     local background = S.CreateTexture(host, nil, "BACKGROUND")
