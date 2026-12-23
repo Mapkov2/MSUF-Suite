@@ -70,7 +70,9 @@ local function Popup(key)
 end
 local f = Popup(owned)
 Check(not f._positionRow:IsShown(), "duplicate coordinate row remains")
-Check(f:GetHeight() == 264, "owner popup retains empty row space")
+-- Core 8 reserves a separate row for "Only show this". Only the coordinate row collapses.
+local ownerHeight = 264 + (em.QuickPopup.ONLY_THIS_ROW or 0)
+Check(f:GetHeight() == ownerHeight, "owner popup retains empty row space")
 Check(select(5, f._activeControlSet.rows[1]:GetPoint()) == -104, "owner controls not moved into first row")
 local ownerSet = f._activeControlSet
 Check(ownerSet.numbers[1].box:GetText() == "22" and ownerSet.numbers[2].box:GetText() == "84", "wrong owner coordinates")
@@ -89,7 +91,7 @@ end
 Check(values.x == 0.75 and values.y == 84 and xBox:GetText() == "0.75",
     "the owner X step rounded away the saved fractional offset")
 f = Popup(generic)
-Check(f._positionRow:IsShown() and f:GetHeight() == 304, "generic popup lost position row")
+Check(f._positionRow:IsShown() and f:GetHeight() == ownerHeight + 40, "generic popup lost position row")
 Check(f._activeControlSet ~= ownerSet, "different coordinate metadata reused cached rows")
 Check(select(5, f._activeControlSet.rows[1]:GetPoint()) == -144, "generic controls overlap position row")
 f.xBox.focused = true
