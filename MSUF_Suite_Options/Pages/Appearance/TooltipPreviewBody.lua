@@ -32,7 +32,7 @@ P.TooltipShowsNativePlayer = ShowsNativePlayerDetails
 function P.TooltipPreviewName(preview, sample)
     local name = sample.name()
     if not ShowsNativePlayerDetails(preview, sample) then return name end
-    if not P.Get("tooltipDetails", "hideRealm") then name = name .. "-Ysera" end
+    if not P.Suite.Client.isForever and not P.Get("tooltipDetails", "hideRealm") then name = name .. "-Ysera" end
     if P.Get("tooltipDetails", "titles") then name = name .. ", " .. Tr("Keeper of Trees") end
     return name
 end

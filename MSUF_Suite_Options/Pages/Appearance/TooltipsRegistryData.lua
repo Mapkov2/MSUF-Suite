@@ -110,7 +110,7 @@ Data[#Data + 1] = function(B)
             Detail("guildRank", U, "Guild rank", { needs = "tooltipDetails:hideGuild=false" }),
             Line("tooltipMPlusScore:enabled", U, "Mythic+ score", "suite_qualityOfLife_tooltipMPlusScore_mplus_score", RETAIL),
             Detail("unitMount", U, "Mount"),
-            Hide("hideRealm", U, "Realm"),
+            Detail("hideRealm", U, "Realm", { on = false, off = true, client = "retail" }),
             Detail("unitTargeters", U + C, "Who targets it", { off = 1 }),
             Detail("unitLocation", U, "Zone"),
             Detail("unitThreatPercent", C, "Threat"),

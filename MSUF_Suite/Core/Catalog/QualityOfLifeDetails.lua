@@ -241,6 +241,7 @@ do
     rules.fixedX.hidden, rules.fixedY.hidden = true, true
     -- One "Anchor point" row edits growth (fixed corner) or cursorPoint (cursor), whichever the position uses.
     rules.cursorPoint.hidden = true
+    rules.hideRealm.hidden = NS.Client.isForever == true
     rules.inspectHovered.enableKey = "itemLevel"
     -- Menu switches ask this before turning it on (Controls.lua P.RuleRow); imports and presets never ask.
     rules.inspectHovered.costly = "Inspect hovered players?\n\nEach time you hover another player, the Suite asks the server"
