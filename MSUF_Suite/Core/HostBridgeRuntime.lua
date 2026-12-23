@@ -16,7 +16,8 @@ end
 function HostBridge.RestartHistory()
     local host = HostBridge.Namespace()
     local history = host and host.History
-    if history and history.ClearHistory then history.ClearHistory() end
+    local clear = history and history.ClearHistory
+    if clear then clear() end
 end
 
 -- MSUF's edit mode element API.
