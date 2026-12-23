@@ -195,13 +195,31 @@ function Adapters.PrepareCombatWindows()
     if professions then PrepareProfessions() end
 end
 
+-- The categories (NS.DB.skinCategories) the window parts were last applied
+-- with, in or out of combat. A part only skips a category that is off: when a
+-- new profile or an Undo turned one off, the parts let go of their windows
+-- before the next apply, as they do for the category's own switch.
+local appliedCategories
+local function CategoryTurnedOff()
+    local current = NS.DB.skinCategories
+    if not appliedCategories or appliedCategories == current then return false end
+    for category, enabled in pairs(appliedCategories) do
+        if enabled and current[category] == false then return true end
+    end
+    return false
+end
+
+local RefreshDefinition
+
 local function ApplyDefinition(definition)
     local id = definition.id
+    local enabled = NS.DB.enabled and DefinitionEnabled(definition)
     if id == "blizzardWindows" then
-        if NS.DB.enabled and DefinitionEnabled(definition) then TrackCatalogFocus(true, focusRoots)
-        else StopCatalogFocus() end
+        if not enabled then StopCatalogFocus()
+        elseif CategoryTurnedOff() then return RefreshDefinition(definition)
+        else TrackCatalogFocus(true, focusRoots) end
     end
-    if not NS.DB.enabled or not DefinitionEnabled(definition) or SuiteOwned(definition) then
+    if not enabled or SuiteOwned(definition) then
         local previous = Adapters.status[id]
         local frame = previous and previous.frame
         local disabled, reason = DisableDefinition(definition, frame)
@@ -245,7 +263,7 @@ local function ApplyDefinition(definition)
     return true
 end
 
-local function RefreshDefinition(definition)
+RefreshDefinition = function(definition)
     local id = definition.id
     local previous = Adapters.status[id]
     local frame = previous and previous.frame
@@ -305,6 +323,7 @@ local function AttachCombatWindow(definition)
     elseif definition and definition.id == "worldMap" and NS.DB.enabled and DefinitionEnabled(definition) then
         NS.WorldMapSkin.AttachCombatQuestLog(NS.Safety.Field(_G, "WorldMapFrame"), definition.id)
     elseif definition and definition.id == "blizzardWindows" and NS.DB.enabled and DefinitionEnabled(definition) then
+        appliedCategories = NS.DB.skinCategories
         ApplyRetailGroupFinder(definition.id)
         RunPart("GenericWindows", "PrepareInteractionWindows", definition.id)
         if NS.GenericWindows.IsCategoryEnabled("social") then RunPart("SocialUISkin", "Apply", definition.id) end
@@ -510,6 +529,7 @@ Adapters.Register({
     labelKey = "SKIN_BLIZZARD_WINDOWS",
     resolve = function() return NS.BlizzardCatalog end,
     apply = function(_, owner)
+        appliedCategories = NS.DB.skinCategories
         -- Arm the precise Retail pass before walking the full catalog.
         local finderApplied, finderReason = ApplyRetailGroupFinder(owner)
         local genericApplied, genericReason = RunPart("GenericWindows", "ApplyAll", owner)
@@ -530,6 +550,7 @@ Adapters.Register({
         return true, genericReason
     end,
     disable = function(_, owner)
+        appliedCategories = nil
         local failed, combat = DisableWindowParts(owner)
         NS.Safety.Dispatch(NS.TutorialPointers.Disable)
         local finished, disabled, reason = NS.Safety.Dispatch(Finish, CallPart, "GenericWindows", "Disable", owner)
