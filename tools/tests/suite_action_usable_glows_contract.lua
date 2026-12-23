@@ -67,6 +67,8 @@ local function Run(flavor)
         end }
     local P = { Suite = S, NS = { Client = { isForever = flavor == "Forever" },
         InCombat = function() return locked end, IsCombatLocked = function() return locked end }, CDM = C }
+    P.NS.CDM, C.Presets, C.Catalog = {}, { CONSUMABLES = {} }, {}
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/EntryFill.lua"))("contract", P)
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/ActionUsableGlows.lua"))("contract", P)
     local U = C.ActionUsableGlows
     U.Refresh()

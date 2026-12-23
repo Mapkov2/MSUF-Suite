@@ -110,7 +110,15 @@ function Keybinds.Text(spell)
     if not Public(spell) or not spell then return "" end
     local text = Keybinds.map[spell]
     if text == nil then
-        text = Lookup(spell)
+        local family = C.Ranks.on and C.Ranks.Family(spell)
+        if family then
+            for i = #family, 1, -1 do
+                text = Lookup(family[i])
+                if text ~= "" then break end
+            end
+        else
+            text = Lookup(spell)
+        end
         Keybinds.map[spell] = text
     end
     return text

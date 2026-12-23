@@ -659,6 +659,8 @@ local function LoadRuntime(file,private)
 end
 LoadRuntime("Const.lua")
 LoadRuntime("Grid.lua")
+C.Catalog, C.Presets = {}, { CONSUMABLES = {} }
+LoadRuntime("EntryFill.lua")
 
 -- Events stand-in: a parked glow gate asks for the parked-work listener
 -- (the controller contract runs the real one). The main chunk is at the

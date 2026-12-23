@@ -112,6 +112,12 @@ function Ranks.Override(id)
     local rank = Ranks.Learned(id)
     if rank ~= id then return rank end
 end
+-- The action bar visitor resolves one slot ID at a time.
+function Ranks.Visit(visit, spell, callback)
+    local family = Ranks.on and Ranks.Family(spell)
+    if not family then return visit(spell, callback) end
+    for i = #family, 1, -1 do visit(family[i], callback) end
+end
 function Ranks.Invalidate() wipe(learned) end
 -- map[id] = key unless id is taken, and the same for every rank of its
 -- family: a preset, a picked ID or an event naming any rank of a spell

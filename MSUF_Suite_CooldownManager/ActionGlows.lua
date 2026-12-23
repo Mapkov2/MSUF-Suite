@@ -455,7 +455,7 @@ local function Visit(button)
     local secondChanged = rec.secondarySpell ~= secondary
     if secondChanged then
         C.wipe(rec.secondaryIDs)
-        rec.secondaryIDs[secondary] = true
+        C.Ranks.Claim(rec.secondaryIDs, secondary, true)
         rec.secondarySpell = secondary
     end
     if not bound then
@@ -513,7 +513,7 @@ local function Follow()
             if not rec.free then
                 local slot = ButtonSlot(rec.button)
                 local spell = slot and SlotSpell(slot) or not slot and ActionGlows.IndependentSpell(rec.button)
-                Switch(rec, spell == rec.spell)
+                Switch(rec, spell == rec.spell or C.Ranks.on and C.Ranks.Canon(spell) == C.Ranks.Canon(rec.spell))
             end
         end
     end
@@ -598,7 +598,7 @@ function ActionGlows.Refresh()
                 currentUnit = ov.actionGlowUnit == 2 and "target" or "player"
                 currentSecondary = not ov.glowWithout and ov.actionGlowRequireSpell or nil
                 currentGate = ov.glowHealth or ov.glowWithout
-                if currentView then visit(ov.actionGlowSpell, Visit) end
+                if currentView then C.Ranks.Visit(visit, ov.actionGlowSpell, Visit) end
             end
         end
     end

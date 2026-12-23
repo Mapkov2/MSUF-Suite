@@ -275,7 +275,7 @@ function U.Refresh()
     for _, entry in pairs(C.entries) do
         if Wants(entry) then
             current = entry
-            visit(entry.base or entry.spell, Visit)
+            C.Ranks.Visit(visit, entry.base or entry.spell, Visit)
         end
     end
     current = nil
