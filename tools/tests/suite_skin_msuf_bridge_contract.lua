@@ -29,7 +29,7 @@ local function Check(root, motionPolicy)
     local host = { UI = { colors = {} } }
     assert(loadfile(root .. "/MidnightSimpleUnitFrames/Shell/UI/MSUF_MapkoSkin.lua"))(
         "MidnightSimpleUnitFrames", host)
-    if motionPolicy then eventFrame.script(eventFrame, "PLAYER_LOGIN") end
+    if eventFrame.events.PLAYER_LOGIN then eventFrame.script(eventFrame, "PLAYER_LOGIN") end
     assert(eventFrame and eventFrame.events.ADDON_LOADED and registrations == 0,
         "MSUF connected to the data-only legacy bridge")
     eventFrame.script(eventFrame, "ADDON_LOADED", "MapkoSkin")
@@ -39,10 +39,12 @@ local function Check(root, motionPolicy)
     eventFrame.script(eventFrame, "ADDON_LOADED", "MSUF_Suite_Skin")
     assert(registrations == 1 and not eventFrame.events.ADDON_LOADED and host.MenuSkin.IsActive(),
         "MSUF did not connect to the Suite-owned skin engine")
-    if root ~= retail then
+    if motionPolicy or root ~= retail then
         local spec, applies, changes = nil, 0, 0
         function client:SkinButton(_, options)
-            spec, applies = options, applies + 1
+            -- Core shares specs between buttons. SetActive changes client state only.
+            spec, applies = {}, applies + 1
+            for key, value in pairs(options) do spec[key] = value end
             return true, "applied"
         end
         function client:SetActive(_, selected)
@@ -112,6 +114,7 @@ do
         assert(dropdownScroll.offset == 100, "in-flight dropdown scroll ignored smoothing off")
     ]]
     local namespace = { Client = {}, MSUF2 = { Theme = {
+        controlHeights = { input = 26 },
         ReducedMotionEnabled = function(scrolling) return scrolling == true end } } }
     local providers = { MSUF_PixelLayoutRegion = function(region) return region end }
     local function Unused(name)
