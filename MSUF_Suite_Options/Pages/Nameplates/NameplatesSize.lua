@@ -117,18 +117,24 @@ local function IsWidthDelta(key)
     return key:match("PowerWidth$") ~= nil or key:match("WidthDelta$") ~= nil
 end
 
-function Size.Value(handle, key)
+-- Fields display whole pixels. A grip still works in the sample's actual coordinates.
+local function Native(size, field)
+    if field then return math.floor((size or 0) + .5) end
+    return size or 0
+end
+
+function Size.Value(handle, key, field)
     local value = P.Get(ID, key)
     if value == 0 and key:match("SizeOverride$") then
         local settings = P.NameplateFonts.Settings(P.NameplatesRegistry.ScopeOf(key))
         return Text.ResolveSize(P.S.Config(ID), key:sub(1, -9), Text.Shared(settings))
     end
-    if IsWidthDelta(key) then return (handle._npNativeWidth or 0) + value end
+    if IsWidthDelta(key) then return Native(handle._npNativeWidth, field) + value end
     if key:match("PowerDetachedWidth$") and value == 0 then return handle:GetWidth() end
     if value == 0 and (key:match("CastHeight$") or key:match("CastIconSize$") or key:match("CastTimeSize$")) then
         return handle:GetHeight()
     end
-    if key:match("HealthHeightDelta$") then return (handle._npNativeHeight or 0) + value end
+    if key:match("HealthHeightDelta$") then return Native(handle._npNativeHeight, field) + value end
     return value
 end
 
@@ -168,15 +174,15 @@ end
 
 -- The stored value of a drawn size (and back): width/height deltas are the
 -- change from Blizzard's native bar.
-function Size.Stored(handle, key, value)
-    if IsWidthDelta(key) then return value - (handle._npNativeWidth or 0) end
-    if key:match("HealthHeightDelta$") then return value - (handle._npNativeHeight or 0) end
+function Size.Stored(handle, key, value, field)
+    if IsWidthDelta(key) then return value - Native(handle._npNativeWidth, field) end
+    if key:match("HealthHeightDelta$") then return value - Native(handle._npNativeHeight, field) end
     return value
 end
 
-function Size.Absolute(handle, key, stored)
-    if IsWidthDelta(key) then return stored + (handle._npNativeWidth or 0) end
-    if key:match("HealthHeightDelta$") then return stored + (handle._npNativeHeight or 0) end
+function Size.Absolute(handle, key, stored, field)
+    if IsWidthDelta(key) then return stored + Native(handle._npNativeWidth, field) end
+    if key:match("HealthHeightDelta$") then return stored + Native(handle._npNativeHeight, field) end
     return stored
 end
 
@@ -189,7 +195,7 @@ function Size.Snap(handle, key, value, gesture)
     local step = rule.step or 1
     local low = rule.min
     if gesture and low <= 0 and not IsWidthDelta(key) and not key:match("Delta$") then low = step end
-    local stored = math.floor(Size.Stored(handle, key, value) / step + 0.5) * step
+    local stored = math.floor(Size.Stored(handle, key, value, not gesture) / step + 0.5) * step
     local clamped = Clamp(stored, low, rule.max)
     return clamped, clamped ~= stored or clamped == low or clamped == rule.max
 end
@@ -227,7 +233,7 @@ local function SizeField(ui, bar, key, label)
         local data = P.PreviewFields.Rule(ID, key, { label = Tr(LABELS[label] or rule.label), unit = unit,
             get = function()
                 local handle = body._selectedHandle
-                return handle and Size.Value(handle, key) or P.Get(ID, key)
+                return handle and Size.Value(handle, key, true) or P.Get(ID, key)
             end,
             set = function(value) return Size.Write(ui, body._selectedHandle, key, value) end,
             enabled = function()
@@ -250,7 +256,7 @@ local function SizeField(ui, bar, key, label)
     end
     -- Health/castbar delta settings display absolute sizes, including the limits of the current native plate.
     local handle = body._selectedHandle
-    field.data.min, field.data.max = Size.Absolute(handle, key, rule.min), Size.Absolute(handle, key, rule.max)
+    field.data.min, field.data.max = Size.Absolute(handle, key, rule.min, true), Size.Absolute(handle, key, rule.max, true)
 end
 
 function Size.Build(ui, selection, body)

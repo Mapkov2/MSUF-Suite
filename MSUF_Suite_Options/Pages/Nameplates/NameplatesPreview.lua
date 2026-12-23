@@ -126,12 +126,14 @@ local function PreviewFont(region, view, prefix, nativeSize, nativeOnly, health)
     return nativeSize
 end
 
+local BASELINE_SHIFTED = { Name = true, HealthText = true, CastText = true, CastTime = true, CastTarget = true }
 local function Place(s, frame, point, owner, relative, x, y, key)
     local m = s.metrics
     frame:ClearAllPoints()
     if key and not m.skinDisabled then
         x = x + (Get(m, s.prefix .. key .. "OffsetX") or 0)
         y = y + (Get(m, s.prefix .. key .. "OffsetY") or 0)
+        if BASELINE_SHIFTED[key] then y = y + (m.textBaseline or 0) end
     end
     frame:SetPoint(point, owner, relative, x, y)
 end
@@ -556,7 +558,7 @@ local function CastText(s, m)
     if m.classicCast then
         Place(s, text, "TOPLEFT", cast, "TOPLEFT", 0, -m.vertical, "CastText")
         text:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", not m.skinDisabled and Get(m, s.prefix .. "CastTextOffsetX") or 0,
-            -m.vertical + (not m.skinDisabled and Get(m, s.prefix .. "CastTextOffsetY") or 0))
+            -m.vertical + (m.textBaseline or 0) + (not m.skinDisabled and Get(m, s.prefix .. "CastTextOffsetY") or 0))
     else
         Place(s, text, "LEFT", cast, m.castInside and "LEFT" or "BOTTOMLEFT",
             m.iconWidth + 2, m.castInside and 0 or -m.iconHeight / 2, "CastText")

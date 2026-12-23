@@ -680,8 +680,8 @@ function Preview.PaintMirroredHeader(s, m)
     if m.centerName or not Preview.HeaderMirrored(s, m) then return end
     s.healthText:SetWidth(math.max(1, s.value:GetStringWidth()))
     Style.PlaceMirroredHeader(s.name, s.healthText, s.bar, s.bar, m.nameSpacing,
-        Get(m, "enemyNameOffsetX"), Get(m, "enemyNameOffsetY"),
-        Get(m, "enemyHealthTextOffsetX"), Get(m, "enemyHealthTextOffsetY"),
+        Get(m, "enemyNameOffsetX"), Get(m, "enemyNameOffsetY") + m.textBaseline,
+        Get(m, "enemyHealthTextOffsetX"), Get(m, "enemyHealthTextOffsetY") + m.textBaseline,
         HeaderPoint)
     s.nameText:SetWidth(math.max(1, s.name:GetWidth()))
     s.nameText:SetJustifyH("RIGHT")

@@ -215,6 +215,7 @@ end
 -- UnitMarkers.Paint only draws markers on player plates: arena options on enemy,
 -- group pointer on friendly, and each player scope's own objective flag.
 local function MarkerOn(m)
+    if m.namesOnly and not m.nameOnlyScope then return false end
     if m.scope == "enemy" then
         return Get(m, "nameplateArenaNumbers") == true or Get(m, "nameplateArenaSpecs") == true
             or Get(m, "nameplateObjectives") == true

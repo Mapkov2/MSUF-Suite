@@ -312,6 +312,34 @@ for _, grip in ipairs(grips) do
 end
 assert(left:IsShown() and not right:IsShown(), "the health bar does not grow from the left (its right edge is fixed)")
 local widthKey = Size.Keys(s.bar)
+do
+    local drawn, old = P.Get(ID, widthKey), s.bar._npNativeWidth
+    for _, native in ipairs({ 154.5, 257.5 }) do
+        s.bar._npNativeWidth = native
+        local field = Size.Value(s.bar, widthKey, true)
+        assert(field == math.ceil(native) + drawn and Size.Value(s.bar, widthKey) == native + drawn)
+        assert(Size.Snap(s.bar, widthKey, field - 1) == drawn - 1 and Size.Snap(s.bar, widthKey, field + 1) == drawn + 1)
+        assert(Size.Snap(s.bar, widthKey, native + drawn, true) == drawn)
+    end
+    s.bar._npNativeWidth = old
+end
+do
+    local refresh, track, value = nil, M.TrackRefresh, 52
+    local row = { frame = env.CreateFrame("Frame", nil, preview.body), widgets = {} }
+    M.TrackRefresh = function(_, fn) refresh = fn end
+    P.EditorSettingRows.NumberField({ controlWidth = 210 }, row, { min = 0, max = 100, step = 5,
+        get = function() return value end, set = function(v) value = v end })
+    M.TrackRefresh = track
+    refresh()
+    MenuWorld.FireScript(row.box, "OnEditFocusGained")
+    MenuWorld.FireScript(row.box, "OnEditFocusLost")
+    assert(value == 52, "unchanged focus wrote the rounded gloss strength")
+    MenuWorld.FireScript(row.box, "OnEditFocusGained")
+    row.box:SetText("75")
+    MenuWorld.FireScript(row.box, "OnEditFocusLost")
+    assert(value == 75, "a real gloss strength edit did not commit")
+    row.frame:Hide()
+end
 local before = P.Get(ID, widthKey)
 local calls, setMany = {}, P.SetMany
 P.SetMany = function(id, values) calls[#calls + 1] = values return setMany(id, values) end
@@ -622,6 +650,9 @@ do
         enemyNameplateObjectives = false, friendlyNameplateObjectives = false,
     }))
     AssertOnly("group pointer only", "friendly")
+    assert(P.SetMany(ID, { friendlyNamesOnly = 2 }))
+    AssertOnly("native names only", nil)
+    assert(P.SetMany(ID, { friendlyNamesOnly = 4 }))
     assert(P.SetMany(ID, { nameplateGroupPointer = false, nameplateArenaNumbers = true }))
     AssertOnly("arena numbers only", "enemy")
     assert(P.SetMany(ID, { nameplateArenaNumbers = false, enemyNameplateObjectives = true }))
@@ -632,6 +663,28 @@ do
         friendlyNameplateObjectives = false, friendlyNamesOnly = savedNamesOnly, friendlyNPCs = savedNPCs,
     }))
     Workspace.PickTab("enemy")
+    ui:Paint()
+end
+do
+    local ui = Workspace.ui.preview
+    local sample = ui.samplesByPrefix.enemy
+    local shared = Suite.NameplateText.Shared
+    local baseline = 0
+    Suite.NameplateText.Shared = function(view)
+        local font = Suite.CopyValue(shared(view) or {})
+        font.fontBaselineOffset = baseline
+        return font
+    end
+    assert(P.SetMany(ID, { enemyLook = 4, enemyPlateNameOnly = true, enemyNameRelativeAnchor = 6, enemyCenterName = false,
+        enemyNameOffsetY = 0, enemyMirrorHeader = false }))
+    ui:Paint()
+    local point, _, rel, _, y = sample.name:GetPoint()
+    assert(sample.metrics.nameOnlyScope and point == Suite.AnchorPoints[5] and rel == point, "custom name-only anchor lost")
+    baseline = 4
+    ui:Paint()
+    assert(select(5, sample.name:GetPoint()) == y + baseline, "shared baseline lost")
+    Suite.NameplateText.Shared = shared
+    assert(P.SetMany(ID, { enemyPlateNameOnly = false, enemyNameRelativeAnchor = 1 }))
     ui:Paint()
 end
 -- A selected handle and the canvas receive the same press before the window.
