@@ -134,6 +134,7 @@ local function Session(forever)
         layoutX = 0, layoutY = 0, buttonSize = 30,
     }
     local NS = {
+        MicroMenuVisual = { HealthGate = function() end, FollowBarAlpha = function() end },
         L = setmetatable({}, { __index = function(_, key) return key end }),
         -- Core/Client.lua: C_EventUtils.IsEventValid(event) == true.
         Client = { isForever = forever, SupportsEvent = function(event) return known(event) end },

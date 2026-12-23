@@ -208,6 +208,7 @@ local settings = {
     layoutX = 0, layoutY = 0, buttonSize = 30,
 }
 local NS = {
+    MicroMenuVisual = { HealthGate = function() end, FollowBarAlpha = function() end },
     -- The skin's locale table (Locales/Localization.lua) is ready before
     -- any of this runs; here every key reads as itself.
     L = setmetatable({}, { __index = function(_, key) return key end }),

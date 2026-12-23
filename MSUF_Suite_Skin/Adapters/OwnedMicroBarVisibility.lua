@@ -122,10 +122,11 @@ function Visibility.RefreshHealthGate()
         return
     end
     if not healthCurve then
-        healthCurve = C_CurveUtil.CreateCurve()
-        healthCurve:SetType(Enum.LuaCurveType.Step)
-        healthCurve:AddPoint(0, 1)
-        healthCurve:AddPoint(1, 0)
+        local curve = C_CurveUtil.CreateCurve()
+        curve:SetType(Enum.LuaCurveType.Step)
+        curve:AddPoint(0, 1)
+        curve:AddPoint(1, 0)
+        healthCurve = curve
     end
     -- Keep Midnight's secret health in Blizzard's curve and pass its result
     -- directly to native alpha, independently of mouseover alpha.
