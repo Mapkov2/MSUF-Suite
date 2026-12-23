@@ -174,13 +174,6 @@ local function StyleBorder(icon, art, border, w, h, r, g, b)
     NS.ShapeArt.PaintBorder(surface, art, w, h, K.Px(), r, g, b, 1)
 end
 
--- Layout may already have written the new icon size before this style pass.
-local function UpdateMasqueSize(icon, pool, w, h)
-    if icon.masqueW == w and icon.masqueH == h then return end
-    icon.masqueW, icon.masqueH = w, h
-    if pool then pool.masqueDirty = true end
-end
-
 -- Full style pass; callers gate it on view.styleGen (the preview calls it directly).
 local function StylePlain(icon, view, width, height, framed)
     local state = C.state
@@ -224,7 +217,7 @@ local function StylePlain(icon, view, width, height, framed)
         PlaceSwipe(icon.cd, icon, tex, swipeInset)
         if icon.chargeCd then PlaceSwipe(icon.chargeCd, icon, tex, swipeInset) end
     else
-        UpdateMasqueSize(icon, pools[view.key], w, h)
+        C.Masque.Size(icon, pools[view.key], w, h)
         icon.cd.cdInset = nil
         -- Masque owns only the primary cooldown. The charge follows its texture.
         if icon.chargeCd then PlaceSwipe(icon.chargeCd, icon, tex, 0) end

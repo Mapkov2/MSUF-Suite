@@ -50,7 +50,6 @@ local function UnitMount(t, unit)
 end
 
 ------------------------------------------------------------------ inspect
--- InspectFrame.unit is assigned before the response, so hover requests yield to any observed inspect.
 local inspectCache, inspectOrder = {}, {}
 local INSPECT_QUIET, INSPECT_TIMEOUT, CACHE_SECONDS, CACHE_SIZE = 5, 10, 60, 16
 

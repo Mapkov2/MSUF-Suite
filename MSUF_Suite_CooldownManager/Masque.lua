@@ -38,6 +38,13 @@ local function Add(pool, icon)
     pool.group:AddButton(icon, set, "Item", true)
     icon.masqued, pool.masqueDirty = true, true
 end
+-- Layout may already have written the new icon size before this style pass.
+function Masque.Size(icon, pool, w, h)
+    if icon.masqueW == w and icon.masqueH == h then return end
+    icon.masqueW, icon.masqueH = w, h
+    if pool then pool.masqueDirty = true end
+end
+
 function Masque.Remove(pool, icon)
     icon.masqued = nil
     -- The next style pass places the art and the border again.
