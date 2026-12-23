@@ -1,18 +1,6 @@
 local _, P = ...
--- EditorAllSettings and EditorOverlay reuse each setting's row across scopes
--- to keep a single search identity. A row can represent several shared keys.
--- Geometry lives in the selection bar. The parts list owns visibility switches,
--- except checklist items shown as checkboxes on their parent. Number fields
--- keep the same catalog metadata as the other controls.
--- P.EditorSettingRows.New(mod) binds the module's rows to mod.rows.
--- Module hooks (mod.adapter, all optional): SuiteFont() (font = "suite"
--- rows), Presence(part, scope) -> on|nil and SetPresence(part, scope, on) ->
--- result|nil (the part's switch, REGISTRY_FORMAT), PresenceOn(key, record,
--- scope) -> on|nil and WritePresence(part, scope, on, keys) -> result|nil (per
--- switch setting), Gate(part) -> key, Proxy(proxy, rule), KeyFn(key),
--- LinkLabels[key], autoOverride (false: proxies do not turn overrides on).
--- The rows object also takes EDITORS[id] = builder(env, row, spec),
--- OVERLAY_TITLES[id], HostRow(env, row, spec) and Prepare(row, target).
+-- Shared editor and overlay rows. Hooks belong to mod.adapter, row builders to mod.rows.
+-- Keep the same search identity across scopes and let the parts list own presence switches.
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local EditorRows = {}
@@ -20,9 +8,7 @@ P.EditorSettingRows = EditorRows
 EditorRows.RESET_SLOT = 24
 -- A hint stands right under its controls' cell and HINT_BELOW above the row's end: nearer its own row than the next.
 local HINT_BELOW, ROW_GAP, BOX_WIDTH = T.spacing.xs, T.spacing.xs, 52
--- A number field's value cluster: -, the box, +, then the reset slot; the + ends on the controls' right edge.
--- PLUS_ROOM is the + with its gap; STEPPER_ROOM both steppers with theirs; FIELD_ROOM the whole cluster (a label
--- ends before it).
+-- Width of both step buttons, their gaps and the value box.
 local MINI, FIELD_H, STEP_GAP = T.controlHeights.buttonMini, T.controlHeights.inputCompact, T.spacing.optical
 local PLUS_ROOM = STEP_GAP + MINI
 -- A one-line field's content height: with the row's own gap, fields stand a box and one md gap apart. A button
@@ -170,8 +156,9 @@ local function OnValue(mod, key, record)
 end
 
 local function SwitchValue(mod, key, record, on)
-    local off, config = OffValue(record), P.S.Config(mod.id)
-    local remembered = modes[config]
+    local off, profile = OffValue(record), P.Suite.DB
+    local modules = modes[profile]
+    local remembered = modules and modules[mod.id]
     if on then
         local mode = remembered and remembered[key]
         if mode ~= nil and mode ~= off and not (mode == 1 and Inherits(mod, key)) then return mode end
@@ -180,7 +167,8 @@ local function SwitchValue(mod, key, record, on)
     local current = P.Get(mod.id, key)
     if type(off) == "number" and current ~= off then
         remembered = remembered or {}
-        remembered[key], modes[config] = current, remembered
+        modules = modules or {}
+        modes[profile], modules[mod.id], remembered[key] = modules, remembered, current
     end
     return off
 end
@@ -403,9 +391,7 @@ local function FieldButton(frame, text, side, box, commit)
     return button
 end
 
--- A number field (label, value box, - and +), no slider: line thickness and
--- whole-object scales or sizes the preview has no frame for. data: label,
--- get, set, min, max, step, enabled() (optional). Returns the next y.
+-- Editable numeric setting with step buttons.
 function Impl.NumberField(_, env, row, data)
     local frame = row.frame
     local boxWidth = BOX_WIDTH
@@ -437,17 +423,32 @@ function Impl.NumberField(_, env, row, data)
         P.EditorChips.SetNumberEnabled(row, box, enabled)
         frame:SetAlpha(enabled and not off and 1 or 0.55)
     end
-    local function Commit(value)
+    local function Commit(value, typed)
         value = data.offLabel and value == data.offLabel and data.off or tonumber(value)
         if value and not P.Combat() and (not data.enabled or data.enabled()) then
             value = Step(value, data)
-            if value ~= tonumber(data.get()) then data.set(value) end
+            if value ~= tonumber(data.get()) or typed and data.drawn and data.drawn() then data.set(value) end
         end
         Paint()
     end
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     box:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
-    box:SetScript("OnEditFocusLost", function(self) Commit(self:GetText()) end)
+    local initial, profile, text, typed
+    box:HookScript("OnEditFocusGained", function(self)
+        local drawn = data.drawn and data.drawn()
+        if drawn then self:SetText(tostring(drawn)) self:HighlightText() end
+        initial, profile, text, typed = data.get(), P.Suite.DB, self:GetText(), false
+    end)
+    box:HookScript("OnTextChanged", function(_, userInput) if userInput then typed = true end end)
+    box:SetScript("OnEditFocusLost", function(self)
+        local value = self:GetText()
+        if (typed or value ~= text) and profile == P.Suite.DB and initial == data.get() then
+            Commit(value, typed)
+        else
+            Paint()
+        end
+        initial, profile, text, typed = nil, nil, nil, nil
+    end)
     local step = tonumber(data.step) or 1
     row.minus = FieldButton(frame, "-", -1, box, function() Commit((tonumber(data.get()) or 0) - step) end)
     row.plus = FieldButton(frame, "+", 1, box, function() Commit((tonumber(data.get()) or 0) + step) end)

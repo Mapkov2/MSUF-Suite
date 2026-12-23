@@ -71,6 +71,7 @@ local function Wrap(field, data)
     local label = data.unit and ("%s (%s)"):format(data.label, data.unit) or data.label
     return { label = label, min = data.min, max = data.max, step = data.step or 1,
         get = function() return Drawn(field) or data.get(field) end,
+        drawn = function() return Drawn(field) end,
         set = function(value) return data.set(value, field) end,
         enabled = function() return not P.Combat() and (not data.enabled or data.enabled(field) == true) end }
 end
@@ -94,12 +95,8 @@ local function Decorate(field)
     field.flash:SetAlpha(0)
     local box = field.box
     -- Automatic: the box says so; focused, it holds the drawn size to edit.
-    box:HookScript("OnEditFocusGained", function(self)
-        local drawn = Drawn(field)
-        if drawn then
-            self:SetText(tostring(drawn))
-            self:HighlightText()
-        end
+    box:HookScript("OnEditFocusLost", function(self)
+        if Drawn(field) then self:SetText(Tr("Auto")) end
     end)
     field.paints[#field.paints + 1] = function()
         if not box:HasFocus() and Drawn(field) then box:SetText(Tr("Auto")) end

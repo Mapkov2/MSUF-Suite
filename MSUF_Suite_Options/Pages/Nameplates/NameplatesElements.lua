@@ -373,8 +373,8 @@ function Elements.SetPresence(ui, def, on)
     local spec = def.presence
     local off = Value(spec, "off", ui)
     local value = off
-    local config = P.S.Config(ID)
-    local remembered = restore[config]
+    local profile = P.Suite.DB
+    local remembered = restore[profile]
     if on then
         value = Value(spec, "on", ui)
         if value == nil then
@@ -392,7 +392,7 @@ function Elements.SetPresence(ui, def, on)
     if before then
         remembered = remembered or {}
         remembered[key] = before
-        restore[config] = remembered
+        restore[profile] = remembered
     end
     return true
 end

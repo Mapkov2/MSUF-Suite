@@ -60,7 +60,10 @@ for _, key in ipairs({ "markerSize", "beamHeight", "cardWidth", "fontSize", "nav
     assert(fields["msufsuite.navigation." .. key], key .. " has no exact field under the preview")
 end
 local size = fields["msufsuite.navigation.markerSize"]
+-- A real edit takes focus first. A delayed blur without that session must do nothing.
+size.scripts.OnEditFocusGained(size)
 size:SetText("42")
+size.scripts.OnTextChanged(size, true)
 size.scripts.OnEditFocusLost(size)
 assert(config.markerSize == 42 and config.enabled == false, "editing the disabled preview changed activation")
 assert(fixture.registeredControls["menu2.suite_qualityOfLife.navigation.action.colors.enabled"], "navigation colors are unreachable")

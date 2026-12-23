@@ -108,7 +108,7 @@ local client = Suite.Client.isForever and "forever" or "retail"
 local function ControlId(frame) return frame._msuf2RuntimeControlId or frame._msuf2ControlId end
 -- Control ids spell camelCase names as dotted lower case (currencyGoals -> currency.goals).
 local function Dotted(name) return (name:gsub("%u", function(c) return "." .. c:lower() end)) end
-local Shared = { env = env, M = M, P = P, Suite = Suite, mw = mw, mod = mod, ui = ui, Check = Check, Click = Click,
+local Shared = { fire = MenuWorld.FireScript, env = env, M = M, P = P, Suite = Suite, mw = mw, mod = mod, ui = ui, Check = Check, Click = Click,
     Walk = Walk, client = client, flavor = flavor, failures = failures }
 
 if arg[4] == "geometry" then

@@ -975,7 +975,7 @@ do
         local row, focused = assert(mod.allSettings.Current(ui).rowByKey.drawerButtonSize), false
         local box = row.box
         box.HasFocus = function() return focused end
-        box.SetFocus = function() focused = true end
+        box.SetFocus = function(self) focused = true MenuWorld.FireScript(self, "OnEditFocusGained") end
         box.ClearFocus = function(self)
             if focused then
                 focused = false
@@ -1004,6 +1004,11 @@ do
         box:SetText("33")
         MenuWorld.FireScript(box, "OnEscapePressed")
         Field(28, "Escape")
+        box:SetFocus()
+        -- A modified grip press leaves the edit box focused while the setting moves.
+        assert(P.Set(ID, "drawerButtonSize", 21))
+        Refresh()
+        Field(21, "Alt-resize while the field holds focus")
     end
     -- Model wrapped labels in a narrow inspector. This fixture has no text layout.
     local measure = world.widgets.Methods.GetStringHeight
@@ -1181,7 +1186,9 @@ end
 -- Re-enabling a choice part without a remembered mode restores its default (even 1) unless 1 inherits Blizzard.
 do
     local saved = P.Get(ID, "zoomButtons")
-    -- Fresh config table simulates a /reload with no session memory in EditorSettingRows.
+    -- A different profile starts with no session memory.
+    local active = P.Suite.DB
+    P.Suite.DB = P.Suite.CopyValue(active)
     local origConfig = P.S.Config
     local fresh = P.Suite.CopyValue(config)
     fresh.zoomButtons = 3
@@ -1190,9 +1197,10 @@ do
     assert(fresh.zoomButtons == 1, "re-enabling Zoom buttons after reload wrote " .. tostring(fresh.zoomButtons) .. ", not default 1")
     fresh.zoomButtons = 2
     assert(mod.rows.SetPresence(mod.registry.Part("zoom"), nil, false) and fresh.zoomButtons == 3)
+    fresh = P.Suite.CopyValue(fresh) -- Undo replaces module configs, keeping the active profile.
     assert(mod.rows.SetPresence(mod.registry.Part("zoom"), nil, true) and fresh.zoomButtons == 2,
         "remembered Zoom mode 2 was not preserved")
-    P.S.Config = origConfig
+    P.S.Config, P.Suite.DB = origConfig, active
     assert(P.Set(ID, "zoomButtons", saved))
 end
 ran[#ran + 1] = "stable calendar, visible Reset, skin source and pending reload"

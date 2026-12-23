@@ -293,10 +293,12 @@ Check(#fields == 2 and fields[1].key == "windowWidth" and fields[2].key == "wind
 Check(chat.properties:IsShown(), "the size fields are hidden for the selected window")
 local widthField = chat.properties.fields["windowWidth|width"]
 Check(widthField and widthField.box and Props.Read(widthField.entry) == 500, "the W field shows another value")
+MenuWorld.FireScript(widthField.box, "OnEditFocusGained")
 widthField.box:SetText("640")
 widthField.box:GetScript("OnEditFocusLost")(widthField.box)
 Check(P.Get("chat", "windowWidth") == 640, "the W field did not write windowWidth")
 assert(P.SetMany("chat", { lockWindowSize = false }))
+MenuWorld.FireScript(widthField.box, "OnEditFocusGained")
 widthField.box:SetText("600")
 widthField.box:GetScript("OnEditFocusLost")(widthField.box)
 Check(P.Get("chat", "windowWidth") == 600 and P.Get("chat", "lockWindowSize") == true,

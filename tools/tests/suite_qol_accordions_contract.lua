@@ -124,7 +124,7 @@ end
 -- The XP editor shares the menu fixture. The separate QoL contract covers its own page and search state.
 if arg[4] == "xp-editor" then
     assert(loadfile(suiteRoot .. "/tools/tests/xp_editor_acceptance.lua"))()(mw, P,
-        function() return P.HUDMenu.ui.indicatorPreviews.xpBar end, Settle)
+        function() return P.HUDMenu.ui.indicatorPreviews.xpBar end, Settle, MenuWorld.FireScript)
     return
 end
 local function Select(page)

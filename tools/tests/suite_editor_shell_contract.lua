@@ -1413,7 +1413,7 @@ if ID == "actionbars" then
 end
 -- Columns at every menu width, the preview column's scroll, the exact fields under the preview
 -- and the module's MSUF Colors section (editor_layout_checks.lua).
-assert(loadfile(root .. "/tools/tests/editor_layout_checks.lua"))({ env = env, P = P, M = M, mw = mw, mod = mod, ui = ui,
+assert(loadfile(root .. "/tools/tests/editor_layout_checks.lua"))({ fire = MenuWorld.FireScript, env = env, P = P, M = M, mw = mw, mod = mod, ui = ui,
     Check = Check, ID = ID, SetScope = SetScope })
 -- A homes page's colors behind each section's ::: (editor_homes_colors_checks.lua).
 assert(loadfile(root .. "/tools/tests/editor_homes_colors_checks.lua"))({ P = P, M = M, mod = mod, ui = ui, Check = Check, ID = ID })

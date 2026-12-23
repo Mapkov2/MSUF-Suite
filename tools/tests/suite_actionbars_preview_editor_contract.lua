@@ -90,6 +90,7 @@ assert(ui.selectedHandle == "key", "Select in preview selected " .. tostring(ui.
 local slot = ui.fields.visibleFields[1]
 assert(slot.id == "bar1KeybindX", "the first field is not the selected bar's keybind X")
 local rule = S.catalog.actionbars.rules.bar1KeybindX
+slot.box.scripts.OnEditFocusGained(slot.box)
 slot.box:SetText(tostring(rule.max + 50))
 slot.box.scripts.OnEditFocusLost(slot.box)
 assert(config.bar1KeybindX == rule.max, "the exact field did not clamp to the setting's maximum")

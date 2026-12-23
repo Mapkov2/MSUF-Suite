@@ -259,11 +259,11 @@ function Adapter.WritePresence(part, _, on, keys)
     end
     local record = keys[1] and Registry().Setting(keys[1])
     if not (record and record.choices) then return nil end
-    local config = P.S.Config(ID)
-    local remembered = lastChoice[config]
+    local profile = P.Suite.DB
+    local remembered = lastChoice[profile]
     if not remembered then
         remembered = {}
-        lastChoice[config] = remembered
+        lastChoice[profile] = remembered
     end
     if on and remembered[part.key] then return P.SetMany(ID, remembered[part.key]) end
     local written = {}

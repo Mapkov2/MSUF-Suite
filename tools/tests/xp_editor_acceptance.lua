@@ -2,7 +2,7 @@
 -- XPBarPreviewEditor's text handles, pattern v2): a click selects a text's part in the tab's inspector (owner
 -- rule 2), exact numbers live in the selection row under the preview (owner rule 3), the geometry row of the
 -- part resets its position.
-return function(mw, P, uiFor, settle)
+return function(mw, P, uiFor, settle, fireScript)
     local S, NS, M, env = P.S, P.Suite, P.M, mw.env
     local cursorX, cursorY = 400, 300
     local createFrame, frames = env.CreateFrame, 0
@@ -105,20 +105,23 @@ return function(mw, P, uiFor, settle)
                 function handle:ClearFocus()
                     local had = keyboardFocus == self
                     if had then keyboardFocus = nil end
-                    local lost = had and self:GetScript("OnEditFocusLost")
-                    if lost then lost(self) end
+                    if had then fireScript(self, "OnEditFocusLost") end
                     return clear(self)
                 end
                 function handle:HasFocus() return keyboardFocus == self end
                 handle.xpTestClearFocus = true
             end
-            -- A box may have no handler of its own for gaining the focus (the selection row's number fields).
-            local gained = handle:GetScript(name)
-            if gained then gained(handle, ...) end
+            -- GetScript only sees the base handler. The client also runs the field's post-hooks.
+            fireScript(handle, name, ...)
             return
         end
-        assert(handle:GetScript(name), name .. " missing")(handle, ...)
-        if name == "OnEditFocusLost" and keyboardFocus == handle then keyboardFocus = nil end
+        assert(handle:HasScript(name), name .. " missing")
+        if name == "OnEditFocusLost" then
+            if keyboardFocus == handle then keyboardFocus = nil end
+            fireScript(handle, name, ...)
+        else
+            handle:GetScript(name)(handle, ...)
+        end
     end
     local function Press(handle)
         cursorX, cursorY = 400, 300

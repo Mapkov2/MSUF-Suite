@@ -288,8 +288,9 @@ local function History(run)
 end
 
 local function Type(field, value)
+    c.fire(field.box, "OnEditFocusGained")
     field.box:SetText(tostring(value))
-    field.box:GetScript("OnEditFocusLost")(field.box)
+    c.fire(field.box, "OnEditFocusLost")
 end
 
 local function CheckField(field, key)

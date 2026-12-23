@@ -2878,6 +2878,7 @@ end
     selectionBar.scripts.OnSizeChanged()
     CheckSizeFields(785)
     ui.sizeBar.visibleFields[1].plus.scripts.OnClick()
+    ui.sizeBar.visibleFields[2].box.scripts.OnEditFocusGained(ui.sizeBar.visibleFields[2].box)
     ui.sizeBar.visibleFields[2].box:SetText(tostring(nativeHeight + 5))
     ui.sizeBar.visibleFields[2].box.scripts.OnEditFocusLost(ui.sizeBar.visibleFields[2].box)
     assert(plates.enemyHealthWidthDelta == 1 and plates.enemyHealthHeightDelta == 5
@@ -2920,6 +2921,7 @@ end
         and ui.sizeBar.visibleFields[2].box.text == optionsNS.Tr("Auto") and math.floor(ui.sizeBar.visibleFields[2].source.auto() + .5) == math.floor(baseCastHeight + .5),
         "castbar selection did not expose both current dimensions")
     ui.sizeBar.visibleFields[1].plus.scripts.OnClick()
+    ui.sizeBar.visibleFields[2].box.scripts.OnEditFocusGained(ui.sizeBar.visibleFields[2].box)
     ui.sizeBar.visibleFields[2].box:SetText("28")
     ui.sizeBar.visibleFields[2].box.scripts.OnEditFocusLost(ui.sizeBar.visibleFields[2].box)
     assert(plates.enemyCastWidthDelta == 1 and plates.enemyCastHeight == 28

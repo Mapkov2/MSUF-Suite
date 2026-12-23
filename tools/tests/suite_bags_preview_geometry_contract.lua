@@ -62,6 +62,7 @@ Check(view.selectedPart == "window" and view.preview.clicked == view.preview.win
 local set = view.fieldSets and view.fieldSets.window
 local field = set and set.rows.windowX
 if Check(field and field.box and view.focusedKey == "windowX", "the selection bar did not focus the X field") then
+    shared.fire(field.box, "OnEditFocusGained")
     field.box:SetText("120")
     field.box:GetScript("OnEditFocusLost")(field.box)
     Check(config.windowX == 120 and config.windowMoved == true, "a typed X did not place the window like a drag")
@@ -79,6 +80,7 @@ do
     env.MSUF_EditModeAPI, S.Text = { RegisterElement = function() return true end }, P.Tr
     assert(shared.mw.world:LoadFile(arg[1] .. "/MSUF_Suite_Modules/EditMode.lua", "MSUF_Suite_Modules", { NS = Suite, Suite = S }))
     local function Type(input, text)
+        shared.fire(input.box, "OnEditFocusGained")
         input.box:SetText(text)
         input.box:GetScript("OnEditFocusLost")(input.box)
     end
