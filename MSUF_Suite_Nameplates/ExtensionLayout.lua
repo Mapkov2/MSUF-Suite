@@ -96,7 +96,9 @@ local function OnNativeAlpha(uf)
     if not state or not state.owner.active then return end
     if state.unit then
         if state.owner.activeUnits[state.unit] ~= uf then return end
-    elseif not P.IsSkinSuppressed or not P.IsSkinSuppressed(uf) then return end
+    elseif not P.IsSkinSuppressed or not P.IsSkinSuppressed(uf) then
+        return
+    end
     state.alpha = nil
     -- A switched-off plate type (Modes.lua) has no visible state and stays at 0 there.
     if P.CanAccessPublic(uf) then P.Extensions.ApplyAlpha(state) else state.owner.pendingPlates[uf] = true end
