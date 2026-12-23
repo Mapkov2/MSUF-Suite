@@ -34,6 +34,9 @@ local function Queue(self, event, unit)
     if not self.active or self.leaving then return end
     local ready = READY_EVENTS[event]
     if ready then Plan.Weekly[ready] = true end
+    if event == "CHALLENGE_MODE_COMPLETED" and not NS.Client.isForever and self.config.weekly then
+        self.completedKey = true
+    end
     if self.suspended or NS.InCombat(event) then return end
     local context = not event or not WEEK_EVENTS[event] and not VITAL_ONLY[event] and event ~= "BAG_UPDATE_DELAYED"
         or event == "PLAYER_ENTERING_WORLD"
@@ -44,7 +47,10 @@ local function Queue(self, event, unit)
     if event == "BAG_UPDATE_DELAYED" then self.keyDirty = true end
     if context then self.contextDirty = true end
     -- A finished key changes season bests; Blizzard sends them after a request.
-    if event == "CHALLENGE_MODE_COMPLETED" and self.config.weekly and not NS.Client.isForever then C_MythicPlus.RequestMapInfo() end
+    if self.completedKey then
+        self.completedKey = nil
+        if self.config.weekly then C_MythicPlus.RequestMapInfo() end
+    end
     -- The server's lockout and map data is asked for on entering the world and
     -- once when the planner starts; a pull changes none of it, and a request
     -- would turn every known lockout into a question mark until the reply.
@@ -74,7 +80,7 @@ local function Arm(self)
     for _, event in ipairs(UPDATE_EVENTS) do
         if event ~= "PLAYER_ENTERING_WORLD" and not READY_EVENTS[event]
             and (event ~= "BAG_UPDATE_DELAYED" or not NS.Client.isForever) then
-            self.context:Event(event, Queue)
+            self.context:Event(event, Queue, event == "CHALLENGE_MODE_COMPLETED" and IN_COMBAT or nil)
         end
     end
     if NS.Client.isForever then self.context:Event("UNIT_NAME_UPDATE", Queue, nil, "player") end
@@ -85,7 +91,7 @@ local function CombatStart(self)
     self.suspended = true
     self.context:Cancel(Refresh)
     for _, event in ipairs(UPDATE_EVENTS) do
-        if event ~= "PLAYER_ENTERING_WORLD" and not READY_EVENTS[event] then self.context:RemoveEvent(event) end
+        if event ~= "PLAYER_ENTERING_WORLD" and not READY_EVENTS[event] and event ~= "CHALLENGE_MODE_COMPLETED" then self.context:RemoveEvent(event) end
     end
     if NS.Client.isForever then self.context:RemoveEvent("UNIT_NAME_UPDATE") end
     self.context:RemoveEvent("READY_CHECK")
@@ -119,7 +125,10 @@ function M:Enable()
     self.context:Event("PLAYER_LOGOUT", Leaving)
     self.context:Event("PLAYER_REGEN_DISABLED", CombatStart, IN_COMBAT)
     self.context:Event("PLAYER_REGEN_ENABLED", CombatEnd, IN_COMBAT)
-    if NS.InCombat() then CombatStart(self) else CombatEnd(self) end
+    if NS.InCombat() then
+        self.context:Event("CHALLENGE_MODE_COMPLETED", Queue, IN_COMBAT)
+        CombatStart(self)
+    else CombatEnd(self) end
 end
 
 function M:Refresh()
@@ -138,6 +147,7 @@ function M:Disable()
     Plan.Board.Close(self)
     S.ToolListWindow.Close(self)
     self.suspended, self.pull, self.requested, self.leaving = nil, nil, nil, nil
+    self.completedKey = nil
     Plan.owner = nil
 end
 
