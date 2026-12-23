@@ -257,7 +257,10 @@ end
 -- strips; the Blizzard border looks keep their art.
 function D.ShapeBorder(win, spec)
     local shape = (win.menuStyle or M.style).windowShape
-    if not shape or spec.size <= 0 or FILES[spec.style] then
+    -- A closed ring cannot omit a side. The Skins painter supports nine
+    -- nested two-unit rings. Keep straight strips for thicker borders.
+    if not shape or spec.size <= 0 or FILES[spec.style] or spec.size > 10
+        or not (spec[1] and spec[2] and spec[3] and spec[4]) then
         if win.outlined then win.outline:Hide() end
         win.outlined = nil
         return false
@@ -269,6 +272,12 @@ function D.ShapeBorder(win, spec)
     for _, texture in ipairs(win.border.materialEdges or {}) do texture:Hide() end
     win.outline = NS.Skin.PaintRoundedWindowOutline(win.frame, win.outline, spec.size, spec.r, spec.g, spec.b, spec.alpha,
         nil, win.border:GetFrameLevel(), true, true, shape)
+    -- The outer box tracks area and gap even on a memo hit. Its parent
+    -- stays the window because borderBox itself is a hidden texture.
+    if win.outline then
+        win.outline:ClearAllPoints()
+        win.outline:SetAllPoints(win.borderBox)
+    end
     win.outlined = { shape = shape, size = spec.size, r = spec.r, g = spec.g, b = spec.b, alpha = spec.alpha }
     return true
 end

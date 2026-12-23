@@ -117,6 +117,7 @@ assert(iconHost.drawnIconShape == "ICON rounded", "a row icon did not take the i
 local timer = win.sampleTimer
 assert(timer.shape == Geometry("control " .. (c.timerSize + 8) .. "rounded1") and timer.background.shapeGeometry
     == timer.shape and timer.ring:IsShown() and not timer.edges[1]:IsShown(), "the timer did not become a pill")
+assert(win.outline.allPoints == win.borderBox, "rounded border covers the content instead of the outer box")
 Quiet("an unchanged rounded redraw")
 Shape.Pass()
 Quiet("a new generation with the same shape")
