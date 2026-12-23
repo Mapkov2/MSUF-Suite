@@ -173,6 +173,13 @@ local function StyleBorder(icon, art, border, w, h, r, g, b)
     NS.ShapeArt.PaintBorder(surface, art, w, h, K.Px(), r, g, b, 1)
 end
 
+-- Layout may already have written the new icon size before this style pass.
+local function UpdateMasqueSize(icon, pool, w, h)
+    if icon.masqueW == w and icon.masqueH == h then return end
+    icon.masqueW, icon.masqueH = w, h
+    if pool then pool.masqueDirty = true end
+end
+
 -- Full style pass; callers gate it on view.styleGen (the preview calls it directly).
 local function StylePlain(icon, view, width, height, framed)
     local state = C.state
@@ -211,6 +218,7 @@ local function StylePlain(icon, view, width, height, framed)
         PlaceSwipe(icon.cd, icon, tex, swipeInset)
         if icon.chargeCd then PlaceSwipe(icon.chargeCd, icon, tex, swipeInset) end
     else
+        UpdateMasqueSize(icon, pools[view.key], w, h)
         icon.cd.cdInset = nil
         -- Masque owns only the primary cooldown. The charge follows its texture.
         if icon.chargeCd then PlaceSwipe(icon.chargeCd, icon, tex, 0) end
@@ -670,6 +678,7 @@ function Icons.Sync(slotKey)
     end
     -- Routing is built before icons. Seed an enabled kick layer only after
     -- this owner has attached and styled every acquired icon.
+    if pool.masqueDirty then Icons.MasqueFinish(slotKey) end
     if view.kickMark then C.KickMark.Rebuild() end
 end
 
@@ -686,6 +695,7 @@ function Icons.Style(slotKey)
         SetMouse(icon, mouse, ping)
         SetPing(icon, ping)
     end
+    if pool.masqueDirty then Icons.MasqueFinish(slotKey) end
 end
 
 -- Transparent bars give up hover and ping targets.
@@ -734,6 +744,14 @@ end
 
 ------------------------------------------------------------------ options preview
 -- Standalone icons live outside the pools; the preview styles and fills them.
+function Icons.MasqueFinish(slot)
+    local pool = pools[slot]
+    if pool and pool.masqueDirty then
+        pool.masqueDirty = nil
+        if pool.group then pool.group:ReSkin() end
+    end
+end
+
 function Icons.NewIconFade(icon, fromAlpha, toAlpha)
     local group = icon:CreateAnimationGroup()
     local alpha = group:CreateAnimation("Alpha")

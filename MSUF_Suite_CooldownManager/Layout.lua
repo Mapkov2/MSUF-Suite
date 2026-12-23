@@ -442,9 +442,7 @@ end
 local function Overlay(entry, on)
     C.Auras.OverlayShown(entry, on)
 end
--- Cooldown icons: visible entries (hideReady hides; preview shows all) up
--- to maxIcons. Icons that left the bar since the last pass lose their memo,
--- so a pooled icon coming back is always written again.
+-- Pooled cooldown icons lose their layout memo on leaving the bar.
 function Layout.KeepGap(entry, view)
     local mode = entry.ov and entry.ov.reserve
     return mode == 2 or view.cooldownFixed and mode ~= 3
@@ -507,6 +505,7 @@ local function PlaceIcons(bar, view, plan)
         local icon = last[i]
         if icon.layPass ~= pass then Forget(icon) end
     end
+    if view.masque then C.Icons.MasqueFinish(view.key) end
     bar.laid, bar.spare = current, last
     if bar.empty ~= (n == 0) then bar.empty, seenPx = n == 0, nil end
     return width, height

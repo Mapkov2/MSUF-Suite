@@ -265,6 +265,12 @@ for _, icon in ipairs(ess) do
         and held.kind == "Item", "every Essential icon is in the group with its art and its swipe")
 end
 assert(group.reskins >= 1, "the group is skinned once the icons are in")
+local skins = group.reskins
+Edit({ ess_size = views.ess.size + 2 })
+assert(group.reskins == skins + 1, "resize must update the group once for all icons")
+C.Icons.Sync("ess")
+C.Layout.Apply("ess")
+assert(group.reskins == skins + 1, "an unchanged bar must not reskin")
 Edit({ uti_masque = true, uti_showIconBorder = true })
 assert(#groups == 2 and groups[2].id == "uti" and groups[2].buttons[ess[1]] == nil, "another bar has its own group")
 Edit({ uti_masque = false })

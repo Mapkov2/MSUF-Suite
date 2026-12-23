@@ -36,7 +36,7 @@ local function Add(pool, icon)
         regions[icon] = set
     end
     pool.group:AddButton(icon, set, "Item", true)
-    icon.masqued = true
+    icon.masqued, pool.masqueDirty = true, true
 end
 function Masque.Remove(pool, icon)
     icon.masqued = nil
@@ -56,11 +56,9 @@ function Masque.Update(slot, pool, view)
         pool.group = group
     end
     if not group then return end
-    local changed = false
     for _, icon in pairs(pool.byKey) do
         if active and not icon.masqued then
             Add(pool, icon)
-            changed = true
         elseif not active and icon.masqued then
             Masque.Remove(pool, icon)
         end
@@ -75,8 +73,6 @@ function Masque.Update(slot, pool, view)
             group:Delete()
             pool.group = nil
         end
-    elseif changed then
-        group:ReSkin()
     end
     return active
 end
