@@ -329,7 +329,7 @@ local function PlaceWindow(self)
     local window, config = self.window, self.config
     PlaceFixed(window.host, config, "point", "x", "y")
     if config.position ~= CURSOR then return end
-    local x, y = GetCursorPosition()
+    local x, y = self.openX, self.openY
     local scale = window.host:GetEffectiveScale()
     if not S.Finite(x) or not S.Finite(y) or not S.Finite(scale) or scale <= 0 then return end
     local up, half = config.growth == GROW_UP, window.metrics.height / 2
@@ -341,7 +341,11 @@ end
 local function Reveal(self, immediate)
     if not self.session or not self.own or #self.entries == 0 then return end
     self.revealed = true
-    self.window.entries, self.window.first = self.entries, 0
+    if not immediate then
+        self.openX, self.openY = GetCursorPosition()
+        self.window.first = 0
+    end
+    self.window.entries = self.entries
     PlaceWindow(self)
     View.Paint(self.window, not immediate and self.config.fadeIn)
 end

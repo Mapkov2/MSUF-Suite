@@ -243,6 +243,7 @@ local function PaintText(owner, row, entry, red, green, blue)
 end
 
 local function PaintRow(owner, row, entry)
+    if owner.handlers and row.entry and row.entry ~= entry then owner.handlers.leave(row) end
     row.entry = entry
     local red, green, blue = QualityColor(entry)
     if owner.config.epicGlow or row.glowRed then
