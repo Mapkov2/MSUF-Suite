@@ -10,14 +10,16 @@ local function Bindings(rows)
     for i = 1, math.min(count, 3000) do
         local command, _, first, second = GetBinding(i)
         if S.PublicText(command) and (S.PublicText(first) or S.PublicText(second)) then
+            local context = C_KeyBindings.GetBindingContextForAction(command)
+            if not S.Public(context) then context = nil end
             local keys, overridden = {}, false
             for index = 1, 2 do
                 local key = index == 1 and first or second
                 if S.PublicText(key) then
-                    local effective = GetBindingAction(key, true)
+                    local effective = GetBindingAction(key, true, context)
                     local changed = S.PublicText(effective) and effective ~= "" and effective ~= command
                     overridden = overridden or changed
-                    keys[#keys + 1] = changed and S.Text("%s → %s"):format(key, BindingName(effective)) or key
+                    keys[#keys + 1] = changed and S.Text("%s -> %s"):format(key, BindingName(effective)) or key
                 end
             end
             if not M.onlyIssues or overridden then
