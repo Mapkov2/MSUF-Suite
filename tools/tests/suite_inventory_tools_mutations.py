@@ -31,7 +31,7 @@ mutations = [
 with tempfile.TemporaryDirectory(prefix="suite-inventory-mutations-") as directory:
     tree = Path(directory)
     paths = ["MSUF_Suite/Core/InventoryRules.lua", "MSUF_Suite/Core/InventoryLists.lua", "MSUF_Suite_Modules/ToolListWindow.lua",
-             "MSUF_Suite/Core/Platform.lua", "tools/tests/suite_test_support.lua",
+             "MSUF_Suite/Core/Platform.lua", "MSUF_Suite/Core/SessionGold.lua", "tools/tests/suite_test_support.lua",
              test, "tools/tests/suite_inventory_tools_fixture.lua"]
     # Quality of Life groups its files in domain folders; the fixture resolves them through its TOC.
     paths += [next((root / "MSUF_Suite_QualityOfLife").rglob(name + ".lua")).relative_to(root).as_posix()
