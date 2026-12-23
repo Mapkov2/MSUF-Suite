@@ -56,6 +56,20 @@ window.buttons[1]:Click()
 Check(selected[window.buttons[1]]==true and window:Selected().key==1,"selection is not painted by the native control")
 Check(window.buttons[2].enabled==false,"disabled template remained actionable")
 Check(window.buttons[1].text:GetText()=="Template 1","row label was lost")
+do
+    local button, activated = window.buttons[1], nil
+    spec.activate = function(_, row) activated = row.key end
+    button.scripts.OnClick(button, "LeftButton")
+    rows[1], rows[3] = rows[3], rows[1]
+    window:Refresh()
+    button.scripts.OnDoubleClick(button, "LeftButton")
+    Check(not activated, "double click activated a replacement row")
+    button.scripts.OnClick(button, "LeftButton")
+    button.scripts.OnDoubleClick(button, "LeftButton")
+    Check(activated == 3, "stable row no longer activates")
+    rows[1], rows[3], spec.activate = rows[3], rows[1], nil
+    window:Refresh()
+end
 window.search:SetText("Template 14")
 Check(window:Selected()==nil and window.actions[1].enabled==false,"filtered-out selection retained its action")
 Check(#window.filtered==1 and not window.search.Instructions:IsShown(),"the search hint covers the typed text")

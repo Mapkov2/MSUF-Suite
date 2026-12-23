@@ -107,8 +107,10 @@ end
 local function RowClicked(button, mouse)
     local window = current
     if not window or not Valid(window) then return end
+    window.clicked = nil
     local row = window.filtered[window.offset + button.index]
     if not row or row.disabled then return end
+    if mouse == "LeftButton" then window.clicked = row.key end
     window.selected = row.key
     if mouse == "RightButton" and window.spec.menu then
         window.spec.menu(window.owner, row, button)
@@ -270,7 +272,9 @@ local function CreateRows(window)
         row:SetScript("OnDoubleClick", function(button, mouse)
             if mouse ~= "LeftButton" or not Valid(window) or not window.spec.activate then return end
             local selected = window.filtered[window.offset + button.index]
-            if selected then window.selected = selected.key end
+            local clicked = window.clicked
+            window.clicked = nil
+            if not selected or selected.key ~= clicked or clicked ~= window.selected then return end
             Activate(window)
         end)
         window.buttons[i] = row
@@ -415,7 +419,7 @@ function Tools.Open(owner, spec, query)
     if not current then current = Create() end
     if current:IsShown() then Shut(current) end
     current.owner, current.spec, current.profile = owner, spec, NS.DB
-    current.selected, current.offset = nil, 0
+    current.selected, current.offset, current.clicked = nil, 0, nil
     SetCompact(current, spec.activate ~= nil)
     current.title:SetText(S.Text(spec.title))
     current.help:SetText(S.Text(spec.help or ""))

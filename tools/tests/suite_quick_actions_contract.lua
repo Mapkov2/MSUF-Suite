@@ -172,6 +172,7 @@ local function VerifyLaunch(forever)
     Check(1, calls.panels, "native result uses the shared panel owner")
     Check(true, WorldMapFrame:IsShown(), "map is shown")
     slash("world map")
+    window.buttons[1].scripts.OnClick(window.buttons[1], "LeftButton")
     window.buttons[1].scripts.OnDoubleClick(window.buttons[1], "LeftButton")
     Check(1, calls.panels, "running same action never hides an open native panel")
 
