@@ -189,7 +189,11 @@ end
 
 local function CloseWindow(frame, combat)
     if frame == bagFrames then
-        NS.Dispatch(CloseAllBags)
+        -- Close only the independent frames checked by CanCloseBags.
+        -- CloseAllBags also writes Blizzard's bag opener from addon code.
+        for bag, open in pairs(bagFrames) do
+            if open then NS.Dispatch(bag.Hide, bag) end
+        end
         if shownBags ~= 0 then return false end
         bagOrder = nil
         return true

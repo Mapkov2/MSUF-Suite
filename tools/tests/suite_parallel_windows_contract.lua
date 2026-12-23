@@ -65,6 +65,10 @@ local function Panel(name, area, protected)
         self.raised = (self.raised or 0) + 1
     end
     function frame:Hide()
+        if name:match("^ContainerFrame") then
+            assert(not combat and not self.protected and not self.attr[layout], "unsafe bag close")
+            return HideUIPanel(self)
+        end
         assert(combat and not self.protected and not self.attr[layout],
             "direct addon hide touched a protected or managed panel")
         directCombatCloses = directCombatCloses + 1
@@ -198,7 +202,8 @@ NS = {
     Public = function(value) return value ~= hiddenStack end,
     PublicText = function(value) return type(value) == "string" and value end,
     Dispatch = function(callback, ...)
-        if callback == HideUIPanel or callback == CloseAllBags then
+        assert(callback ~= CloseAllBags, "the cap tainted Blizzard's bag opener")
+        if callback == HideUIPanel then
             assert(not combat, "addon called a native managed close during combat")
         end
         if NS.Client.isForever and callback == HideUIPanel then
