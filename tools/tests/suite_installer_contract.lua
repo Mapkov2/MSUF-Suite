@@ -802,4 +802,12 @@ do
             "Not now did not skip a pending first run")
     end
 end
+Suite.Installer.Open()
+local previous = window.previewProfile("preMidnight")
+assert(previous and previous == window.previewProfile("preMidnight"), "open preview lost its cached profile")
+window:Hide()
+window.scripts.OnHide(window) -- This fixture's Hide only flips the visibility flag.
+Suite.Installer.Open()
+local reopened = window.previewProfile("preMidnight")
+assert(reopened and reopened ~= previous, "closed installer retained its decoded profiles")
 print("Suite installer: profiles, module selection, optional scaling, layout, localization and completion passed")

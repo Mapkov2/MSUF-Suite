@@ -257,7 +257,8 @@ local function RestorePickerWindow(picker)
     if session.window:IsShown() then Suite.Client.ResumeControllerWindow(session.window) end
 end
 
-function F.ClosePicker()
+function F.ClosePicker(releasePreview)
+    if releasePreview then cachedSource, cachedPreview = nil, nil end
     local session = pickerSession
     if not session then return end
     session.closed = true

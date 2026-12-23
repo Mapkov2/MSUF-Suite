@@ -85,23 +85,22 @@ local function SkinPreset()
     return Suite.Presets.Layout(selected, "Skin")
 end
 
--- Decoding a factory string is costly, so each one is decoded once. The
--- cached profile stays pristine: previews read it and installs copy it.
+-- Decode once per visible setup session. The source string is already
+-- interned. Keep it as a reference instead of copying it into every key.
 local decodedFactories = {}
 local function FactoryProfile(layout, authored)
     layout = layout or selected
     local look = Picker.HasPaletteChoice(layout) and not authored and chosenLook or nil
     local compact = Suite.Presets.Layout(layout, "Module")
     if type(compact) ~= "string" then return nil, "Suite factory profile unavailable" end
-    local cacheKey = layout .. (look or "authored") .. compact
-    local profile = decodedFactories[cacheKey]
-    if profile then return profile end
-    local reason
-    profile, reason = Suite.ProfileIO.PrepareProfile(compact, false)
+    local cacheKey = layout .. ":" .. (look or "authored")
+    local slot = decodedFactories[cacheKey]
+    if slot and slot.source == compact then return slot.profile end
+    local profile, reason = Suite.ProfileIO.PrepareProfile(compact, false)
     if not profile then return nil, reason end
     profile = Suite.Presets.SetupProfile(profile, layout)
     if look then Suite.Suite.StyleProfile(profile, look, true) end
-    decodedFactories[cacheKey] = profile
+    decodedFactories[cacheKey] = { source = compact, profile = profile }
     return profile
 end
 
@@ -292,11 +291,14 @@ local function CreateWindow()
     window.quickButtons = false
     window:SetScript("OnHide", function()
         if previewSession then Suite.InstallerFrameColors.Reset()
-        else Suite.InstallerFrameColors.ClosePicker() end
+        else Suite.InstallerFrameColors.ClosePicker(true) end
         window.existingProfilesOpen = false
         window.existingProfiles:Hide()
         local session = previewSession
         previewSession, defaultFrames, factoryFrames = nil, false, nil
+        -- Release before onBack, which can synchronously reopen the installer.
+        decodedFactories, window.quickProfile = {}, nil
+        if Suite.HostBridge.ReleaseFramePreviews then Suite.HostBridge.ReleaseFramePreviews() end
         if session then
             if session.quick then Installer.deferred = true end
             if session.onBack and (session.quick or not Suite.InCombat()) then session.onBack() end

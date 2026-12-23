@@ -100,6 +100,8 @@ end
 MSUF_NS.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT = "MSUF3:new-host"
 assert(bridge.FactoryFramePreview("classic") == frames and last == "MSUF3:new-host", "host factory was ignored")
 assert(bridge.FactoryFramePreview("classic") == frames and decodes == 1, "frame factory was decoded every refresh")
+bridge.ReleaseFramePreviews()
+assert(bridge.FactoryFramePreview("classic") == frames and decodes == 2, "closed preview kept the decoded frame factory")
 Suite.Client.isForever = true
 MSUF_NS.MSUF_FOREVER_FACTORY_DEFAULT_PROFILE_COMPACT = "MSUF3:forever-host"
 assert(bridge.FactoryFramePreview("forever") == frames and last == "MSUF3:forever-host", "Forever host factory was ignored")

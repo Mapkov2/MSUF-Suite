@@ -498,11 +498,11 @@ end
 -- Read the same factory the installer applies, using the host's public codec.
 -- Cache successful decodes only: a late-loaded older host may publish it later.
 local framePreviews = {}
+function HostBridge.ReleaseFramePreviews() framePreviews = {} end
 function HostBridge.CurrentFramePreview()
     local frames = _G.MSUF_DB
     return type(frames) == "table" and frames or nil
 end
-
 local LEVEL_UP_SOUND = 888
 
 function HostBridge.PlaySetupSuccess()
