@@ -98,7 +98,7 @@ local function InitEntries(owner)
         local row = owner.entries[action.key] or { key = action.key, action = action }
         local title = S.Text(action.title)
         row.title = title
-        row.search = (title .. " " .. action.title .. " " .. (action.search or "")):lower()
+        row.search = NS.InventoryRules.Fold(title .. " " .. action.title .. " " .. (action.search or ""))
         owner.entries[action.key] = row
     end
 end

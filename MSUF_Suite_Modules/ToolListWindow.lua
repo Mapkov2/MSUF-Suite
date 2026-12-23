@@ -164,7 +164,7 @@ local function Refresh(window)
         return
     end
     local input = S.PublicText(window.search:GetText()) or ""
-    local query = input:lower()
+    local query = NS.InventoryRules.Fold(input)
     window.items = window.spec.rows(window.owner, query, input) or {}
     local filtered, count = window.filtered, 0
     for i = 1, math.min(#window.items, 20000) do
@@ -173,7 +173,7 @@ local function Refresh(window)
         if not match then
             if window.spec.filter then match = window.spec.filter(window.owner, row, query)
             else
-                match = (row.search or row.label or ""):lower():find(query, 1, true) ~= nil
+                match = NS.InventoryRules.Fold(row.search or row.label or ""):find(query, 1, true) ~= nil
             end
         end
         if match then count = count + 1 filtered[count] = row end

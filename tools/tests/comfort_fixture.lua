@@ -70,6 +70,7 @@ function F.New(root, forever)
     local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
     Support.QoLSquareShapes(S)
     Support.SquareShape(root, NS)
+    assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
     local P = { NS = NS, Suite = S }
     function F.Load(name) return assert(loadfile(root .. "/" .. name))("test", P) end
     local E = { S = S, NS = NS, P = P, modules = modules, frames = frames, secret = secret, Frame = Frame }
