@@ -10,6 +10,7 @@ local house, combat, quantity, money, price, remaining = true, false, 1, 100000,
 local store, events, ctx = {}, {}, {}
 local spec, cap, confirm, shown, button, timeout
 local searches, quotes, purchases, parses = 0, 0, 0, 0
+local clicking = false
 local NS = { DB = {}, Client = { isForever = false },
     CharacterData = function(k) assert(k == "restockPriceLimits") return store end,
     InCombat = function() return combat end, Safety = { CanAccessFrame = function() return true end },
@@ -25,6 +26,7 @@ C_AuctionHouse = {
     GetNumCommoditySearchResults = function() return 1 end,
     GetCommoditySearchResultInfo = function(id) return { itemID = id, unitPrice = price, quantity = 50 } end,
     StartCommoditiesPurchase = function(id, n)
+        assert(clicking, "the client blocks a quote request outside the player's click")
         assert(id == 11 and n == 3)
         quotes, remaining = quotes + 1, 9
     end,
@@ -70,12 +72,16 @@ a.Refresh(m)
 assert(button.text == "Stock targets")
 button.click()
 local row = spec.rows()[1]
-local limit, check = spec.actions[1], spec.actions[2]
+local limit, check, buy = spec.actions[1], spec.actions[2], spec.actions[3]
+assert(buy.label == "Buy", "the quote needs a click of its own")
 local function fire(event, ...) assert(events[event], event)(m, event, ...) end
 local function search()
     check.run(nil, row)
     fire("COMMODITY_SEARCH_RESULTS_UPDATED", 12)
     fire("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
+    clicking = true
+    buy.run(nil, row)
+    clicking = false
 end
 local function ask()
     confirm = nil
