@@ -950,7 +950,8 @@ do
     assert(spec.actions[1].enabled())
     spec.actions[1].run()
     assert(world.map == 1436 and navigation.selected.step == 1, "Alliance start must be in Westfall")
-    navigation.QueueNext(module)
+    navigation.reached, world.kind = navigation.generation, nil
+    navigation.RefreshSleepingBag()
     assert(navigation.selected.step == 1, "arrival advanced without quest credit")
     active[79008] = true
     navigation.RefreshSleepingBag()

@@ -168,7 +168,21 @@ function Navigation.RefreshSleepingBag()
         local pin = C_Map.GetUserWaypoint()
         local followed = C_SuperTrack.IsSuperTrackingUserWaypoint()
         if not Suite.Public(pin) or not Suite.Public(followed) then return end
-        if followed ~= true or not Navigation.IsSelectedPoint(pin) then
+        -- Blizzard stops tracking on arrival and may focus the accepted
+        -- quest before the next refresh. A different target ends the guide.
+        local waiting = Navigation.reached == Navigation.generation
+        if waiting and not followed then
+            local kind = C_SuperTrack.GetHighestPrioritySuperTrackingType()
+            if not Suite.Public(kind) then return end
+            if kind == Enum.SuperTrackingType.Quest then
+                local id = C_SuperTrack.GetSuperTrackedQuestID()
+                if not Suite.Public(id) then return end
+                waiting = route and id == route[Navigation.selected.step].nextQuest
+            else
+                waiting = kind == nil
+            end
+        end
+        if not Navigation.IsSelectedPoint(pin) or not followed and not waiting then
             Navigation.StopSleepingBag()
         elseif index and index ~= Navigation.selected.step then
             if not route[index] then
