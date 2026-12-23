@@ -26,15 +26,15 @@ local function NameRows(rows)
     local changed = false
     for i = 1, #rows do
         local row = rows[i]
-        local name = S.InventoryData.Name(row.itemID)
-        if row.label ~= name then
-            row.label, row.search, changed = name, name .. " " .. row.itemID, true
+        local label = S.InventoryData.Label(row.itemID)
+        if row.label ~= label then
+            row.label, row.search, changed = label, S.InventoryData.Name(row.itemID) .. " " .. row.itemID, true
         end
     end
     return changed
 end
 
-local function ByLabel(a, b) return a.label < b.label end
+local function ByName(a, b) return a.search < b.search end
 
 -- pick(owner, id) returns false and the reason when it refuses the item.
 function UI.PickItem(owner, pick, back, valid)
@@ -51,7 +51,7 @@ function UI.PickItem(owner, pick, back, valid)
     S.ToolListWindow.Open(owner, { title = "Choose an item", help = "Search your bags by name. You can also enter an item link or ID.",
         empty = "No items found in your bags. Enter an item link or ID to add an item.", valid = valid,
         rows = function()
-            if NameRows(rows) then table.sort(rows, ByLabel) end
+            if NameRows(rows) then table.sort(rows, ByName) end
             return rows
         end,
         actions = {

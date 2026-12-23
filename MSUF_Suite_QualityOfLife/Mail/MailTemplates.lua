@@ -55,14 +55,14 @@ function M:Rows()
     local attached = Ready() and Attachments() or {}
     for id, quantity in pairs(Lists.Quantities(entry.items) or {}) do
         rows[#rows + 1] = { key = id, itemID = id, quantity = quantity, search = Data.Name(id) .. " " .. id,
-            label = S.Text("%s — wanted %d, attached %d, in bags %d"):format(Data.Name(id), quantity, attached[id] or 0, bags[id] or 0),
+            label = S.Text("%s — wanted %d, attached %d, in bags %d"):format(Data.Label(id), quantity, attached[id] or 0, bags[id] or 0),
             detail = S.Text("Attach selected adds at most one stack and never exceeds the template quantity. Review attachments and send manually.") }
         if not complete then
-            rows[#rows].label = S.Text("%s — need %d, bag quantity unavailable"):format(Data.Name(id), quantity)
+            rows[#rows].label = S.Text("%s — need %d, bag quantity unavailable"):format(Data.Label(id), quantity)
             rows[#rows].detail = S.Text("Some bag slots are unavailable. Refresh outside combat before using a missing amount.")
         end
     end
-    table.sort(rows, function(a, b) return a.label < b.label end)
+    table.sort(rows, function(a, b) return a.search < b.search end)
     return rows
 end
 

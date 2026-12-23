@@ -82,7 +82,7 @@ local function SlotRow(recipe, slot, index, choices, totals)
     local row = { key = key, recipeID = recipe.id, options = options, quantity = quantity, choice = valid and chosen or nil }
     if valid and quantity then
         totals[chosen] = (totals[chosen] or 0) + quantity * recipe.quantity
-        row.label = S.Text("%s — %s × %d"):format(recipe.name, Data.Name(chosen), quantity * recipe.quantity)
+        row.label = S.Text("%s — %s × %d"):format(recipe.name, Data.Label(chosen), quantity * recipe.quantity)
         row.detail = S.Text("This material choice is used for the shopping total. Crafting quality and optional reagents stay in the profession window.")
     else
         row.label = S.Text("%s — material choice required"):format(recipe.name)
@@ -149,11 +149,11 @@ function M:Rows()
     local sources = S.InventoryArchive:MaterialSources(totals)
     for i = 1, #rows do
         local row = rows[i]
-        row.label = S.Text("%s — need %d, missing %d"):format(Data.Name(row.itemID), row.quantity,
+        row.label = S.Text("%s — need %d, missing %d"):format(Data.Label(row.itemID), row.quantity,
             math.max(0, row.quantity - (bags[row.itemID] or 0)))
         row.detail = S.Text("Totals include only resolved required item slots. Review Material choices for unresolved slots; optional reagents are excluded.")
         if not complete then
-            row.label = S.Text("%s — need %d, bag quantity unavailable"):format(Data.Name(row.itemID), row.quantity)
+            row.label = S.Text("%s — need %d, bag quantity unavailable"):format(Data.Label(row.itemID), row.quantity)
             row.detail = S.Text("Some bag slots are unavailable. Refresh outside combat before using a missing amount.")
         end
         row.detail = MaterialDetails(row.detail, sources[row.itemID])
@@ -168,7 +168,7 @@ local function ChooseMaterial(self, row, window)
         menu:CreateTitle(S.Text("Choose material"))
         for i = 1, #row.options do
             local id = row.options[i]
-            menu:CreateButton(Data.Name(id), function()
+            menu:CreateButton(Data.Label(id), function()
                 if self.active and not NS.InCombat() and NS.DB == profile and self.config.choices == before then SaveChoice(row.key, id) end
             end)
         end
@@ -180,6 +180,8 @@ function M:Open()
         help = "Track recipes in the profession window, then set quantities and materials here.",
         empty = "No items to show. Track a recipe, then review Recipes and Material choices.",
         tabs = { { key = "shopping", label = "Shopping" }, { key = "recipes", label = "Recipes" }, { key = "materials", label = "Materials" } },
+        -- The quality icon inside a material row is no text a search can find.
+        filter = function(_, row, query) return (row.search or row.label:gsub(" |A.-|a", "")):lower():find(query, 1, true) ~= nil end,
         currentTab = function(self) return self.tab end, selectTab = function(self, key) self.tab = key end,
         actions = {
             { label = "Craft quantity", enabled = function(self, row) return self.tab == "recipes" and row ~= nil end,

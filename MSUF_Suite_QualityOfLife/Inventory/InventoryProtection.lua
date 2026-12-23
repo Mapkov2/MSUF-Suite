@@ -49,7 +49,7 @@ function M:Open()
         help = "Protect selected items and equipment sets from all Suite sale actions.",
         empty = "Your list is empty. Choose Add item to begin.", rows = function()
             local rows = S.InventoryData.QuantityRows(M.items)
-            for i = 1, #rows do rows[i].label = S.InventoryData.Name(rows[i].itemID) end
+            for i = 1, #rows do rows[i].label = S.InventoryData.Label(rows[i].itemID) end
             return rows
         end, actions = {
             { label = "Add item", run = function(owner)

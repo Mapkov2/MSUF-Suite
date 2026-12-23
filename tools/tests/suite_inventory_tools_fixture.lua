@@ -98,6 +98,9 @@ function F.New(root, forever)
     S.QoLRestrictedCall = function(fn, ...) assert(E.hardware, "native item write without user click"); if E.blocked then return false end; fn(...); return true end
     _G.UnitGUID = function() return E.guid end
     _G.UnitFullName = function() return E.name, "Realm" end
+    _G.UnitName = function() return E.name, "Stone" end
+    Constants = Constants or {}
+    Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " }
     _G.GetNormalizedRealmName = function() return "Realm" end
     _G.GetCurrentRegionName = function() return E.region end
     _G.GetServerTime = function() return E.now end
@@ -151,7 +154,8 @@ function F.New(root, forever)
     _G.C_EquipmentSet = { GetEquipmentSetIDs = function() return E.sets == E.secret and E.secret or next(E.sets) and { 1 } or {} end }
     _G.EquipmentManager_GetLocationData = function(location) return { isBags = true, bag = 0, slot = location } end
     _G.C_TradeSkillUI = { GetRecipesTracked = function(recraft) return recraft and E.recrafts or E.recipes end,
-        GetRecipeSchematic = function(id, recraft) return E.schematics[recraft and -id or id] end }
+        GetRecipeSchematic = function(id, recraft) return E.schematics[recraft and -id or id] end,
+        GetItemReagentQualityInfo = function() end } -- nil for an item without a reagent quality
     local P = { NS = NS, Suite = S }
     function E:Load(path, core) return assert(loadfile(root .. "/" .. path))("Test", core and NS or P) end
     function E:Start(id, config)
@@ -185,6 +189,8 @@ function F.New(root, forever)
         self.bags[bag][slot] = { itemID = id, stackCount = count or 1, quality = quality or 1, isLocked = false,
             isBound = false, hasNoValue = false, hasLoot = false, hyperlink = "item:" .. id, guid = bag .. ":" .. slot .. ":" .. id }
     end
+    NS.PublicText = S.PublicText
+    E:Load("MSUF_Suite/Core/SessionGold.lua", true)
     E:Load("MSUF_Suite/Core/InventoryRules.lua", true)
     E:Load("MSUF_Suite/Core/InventoryLists.lua", true)
     E:Load("MSUF_Suite_Modules/ToolListWindow.lua")

@@ -2,7 +2,7 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local Data = {}
 S.InventoryData = Data
-local names = {}
+local names, labels = {}, {}
 local nameCount = 0
 local EVENT = "GET_ITEM_INFO_RECEIVED"
 -- An item the client has not cached is asked for once; the item list that
@@ -39,12 +39,28 @@ function Data.Name(id)
     local name = S.PublicText(raw)
     if name then
         nameCount = nameCount + 1
-        if nameCount > 2048 then names, nameCount = {}, 1 end
+        if nameCount > 2048 then names, labels, nameCount = {}, {}, 1 end
         names[id] = name
         return name
     end
     if S.Public(raw) and raw == nil then Ask(id) end
     return S.Text("Item %d"):format(id)
+end
+
+-- The name a list shows. The quality tiers of a reagent share one name; as in
+-- the auction house, the client's icon tells them apart. The icon is markup:
+-- searching and sorting use Data.Name.
+function Data.Label(id)
+    local value = labels[id]
+    if value then return value end
+    value = Data.Name(id)
+    if not names[id] then return value end
+    local quality = C_TradeSkillUI.GetItemReagentQualityInfo(id)
+    if not S.Public(quality) then return value end
+    local atlas = quality and S.PublicText(quality.iconChat)
+    if atlas then value = ("%s |A:%s:15:17:1:0|a"):format(value, atlas) end
+    labels[id] = value
+    return value
 end
 
 -- The client's info of a filled slot. The second value is false for an unreadable slot.
@@ -147,9 +163,9 @@ function Data.QuantityRows(values, counts)
     local rows = {}
     for id, quantity in pairs(values) do
         rows[#rows + 1] = { key = id, itemID = id, quantity = quantity,
-            label = S.Text("%s — target %d, in bags %d"):format(Data.Name(id), quantity, counts and counts[id] or 0),
+            label = S.Text("%s — target %d, in bags %d"):format(Data.Label(id), quantity, counts and counts[id] or 0),
             detail = S.Text("Select an item to change its quantity or remove it."), search = Data.Name(id) .. " " .. id }
     end
-    table.sort(rows, function(a, b) return a.label < b.label end)
+    table.sort(rows, function(a, b) return a.search < b.search end)
     return rows
 end

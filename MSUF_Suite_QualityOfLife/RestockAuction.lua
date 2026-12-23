@@ -120,7 +120,7 @@ local function Offer(o)
         return
     end
     o.state, o.total = "ready", total
-    o.text = S.Text("Buy %d × %s for %s?"):format(o.quantity, S.InventoryData.Name(o.id), S.MoneyText(total))
+    o.text = S.Text("Buy %d × %s for %s?"):format(o.quantity, S.InventoryData.Label(o.id), S.MoneyText(total))
     owner.context:Cancel(A.Timeout)
     Tools.Refresh(A)
 end

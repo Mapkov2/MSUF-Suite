@@ -44,7 +44,7 @@ local tools = {
 }
 local S = { Public = public, Finite = number, PublicField = field,
     PublicText = function(x) return public(x) and type(x) == "string" and x end,
-    InventoryData = { Name = function() return "Flask" end }, MoneyText = tostring,
+    InventoryData = { Label = function() return "Flask |A:Tier2:15:17:1:0|a" end }, MoneyText = tostring,
     Text = function(t) return t end, Print = function() end,
     CreateFrame = function()
         button = { SetSize = function() end, SetPoint = function() end,
@@ -88,6 +88,7 @@ local function ask()
     search()
     fire("COMMODITY_PRICE_UPDATED", 12000, 36000)
     assert(confirm and confirm.text_arg1:find("36000") and purchases == 0)
+    assert(confirm.text_arg1:find("|A:Tier2", 1, true))
     return confirm.callback
 end
 check.run(nil, row)

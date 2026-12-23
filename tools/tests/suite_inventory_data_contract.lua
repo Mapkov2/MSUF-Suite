@@ -127,4 +127,24 @@ eq(list.status:GetText(), "This list is full.", "a full never sell list gave no 
 eq(protection:IsProtected(555), false, "a refused item counts as listed")
 Add("200")
 eq(editor:IsShown(), false, "a full list refused an item it holds")
+-- Stock totals need only item IDs and counts. Check an occupied slot,
+-- allowing the lists to look up the few names they actually display.
+local readQuest, slotReads = C_Container.GetContainerItemQuestInfo, 0
+C_Container.GetContainerItemQuestInfo = function(...)
+    slotReads = slotReads + 1
+    return readQuest(...)
+end
+E:Item(0, 1, 555, 3)
+restock:Rows()
+eq(slotReads, 0, "restock built detailed bag rows")
+local shopping = E:Start("craftShopping", { quantities = "", choices = "" })
+shopping:Rows()
+eq(slotReads, 0, "craft shopping built detailed bag rows")
+local mail = E:Start("mailTemplates", { templates = "Items|||555=1" })
+mail.selected, mail.preview = 1, true
+mail:Rows()
+eq(slotReads, 0, "mail preview built detailed bag rows")
+UI.Quantities(owner, "Targets", function() return { [555] = 2 } end, function() end, function() end)
+eq(slotReads, 0, "quantity editor built detailed bag rows")
+C_Container.GetContainerItemQuestInfo = readQuest
 print("inventory data: " .. checks .. " behavior checks")
