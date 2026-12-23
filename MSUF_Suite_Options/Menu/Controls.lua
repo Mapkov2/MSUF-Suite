@@ -596,7 +596,7 @@ end
 -- Resetting a look puts back its whole preset; any other setting gets the value its current look (its plate type's) gives.
 -- A Data Bars style without own colors shows its look's already: its stored colors stay.
 local function ApplyLookPresets(id, values)
-    local look, whole = P.catalog[id].look, {}
+    local look, whole, rules = P.catalog[id].look, {}, P.catalog[id].rules
     if not look then return end
     for key in pairs(values) do
         local K = id == "dataTexts" and P.DataTextColorKeys(key)
@@ -611,6 +611,14 @@ local function ApplyLookPresets(id, values)
             if P.LookKeyOf(look, key) == lookKey then values[key] = value end
         end
     end
+    local keepClass
+    -- A plate reset follows the shared bars. Only an explicit tile pick opts into its own skin.
+    for key in pairs(values) do
+        if id == "nameplates" and (key:match("BarsOverride$") or key:match("BarsOverrideSaved$") or key:match("HighlightAggroOverride$")) then
+            values[key] = rules[key].default
+        elseif rules.classStyle and rules[key].color then keepClass = true end
+    end
+    if keepClass and P.Get(id, "classStyle") then values.classStyle = true end
 end
 
 -- Collect default/look-aware values for a catalog rule list without writing yet.
@@ -672,8 +680,7 @@ function P.SectionRules(id, section, filter, checkpoint)
     return out
 end
 
--- Preserve catalog identity while giving warm exact search a way to reveal controls inside a selected workspace. The
--- fresh keyword list invalidates older hosts whose registry equality predates prepare-contract fields.
+-- A fresh keyword list invalidates older hosts' cached workspace resolvers.
 function P.RegisterWorkspaceSearch(widget, identity, rule, kind, reveal, label)
     if not M.RegisterControlMetadata then return end
     local meta, original = {}, HM.GetControlSearchMeta(widget) or {}
@@ -729,8 +736,7 @@ local function RefreshModuleStatus(card, id, available, opts)
     end
 end
 
--- Status line, actions and rules: the card's body. No paragraph under the header: the module's description is the
--- installer's tooltip and search text.
+-- Descriptions go in the installer's tooltip and search text.
 local function ModuleBody(ctx, b, body, pageKey, id, actions, opts, card)
     local sectionId = pageKey .. "_" .. id .. "_module"
     local title = opts.title or "Basics"
@@ -757,8 +763,7 @@ local function ModuleBody(ctx, b, body, pageKey, id, actions, opts, card)
     return y
 end
 
--- The card's refresher (switch, status once built, title suffix while the client cannot run it) and "...". The
--- preference stays editable on such a client; S.Apply still enforces availability before starting the module.
+-- Only an available module can start. Its switch stays editable.
 local function ModuleHeader(ctx, body, id, opts, card)
     local title = opts.title or "Basics"
     card.header = true
@@ -777,10 +782,7 @@ local function ModuleHeader(ctx, body, id, opts, card)
     end)
 end
 
--- Standard module header card: enable switch, live status and actions. actions: list of { label, onClick,
--- enabled(optional), key = id }. A lazy host builds a closed card's body on first open; switch, title suffix, summary
--- and "..." are there at once. opts: eager (the page adds to the card after this returns), reset, content(body) -> y,
--- buildBody(body, y, width) -> y, colorSections, setEnabled(on) (the switch's and the off line's write).
+-- Module card with switch and actions. Its body builds lazily unless the page sets opts.eager.
 function P.ModuleCard(ctx, b, pageKey, id, actions, opts)
     opts = opts or {}
     local sectionId = pageKey .. "_" .. id .. "_module"

@@ -456,5 +456,58 @@ store.c = 3
 Page.Forget("lookPageOwnStore")
 own:Refresh()
 Check(Page.Apply(own, Page.CURRENT) and store.a == 0 and store.b == 0 and store.c == 3,
-    "Current look forgot the first look after a key was added")own.frame:Hide()
+    "Current look forgot the first look after a key was added")
+do
+    local old = P.Suite.DB
+    P.Suite.DB = P.Suite.CopyValue(old)
+    store.a = 9
+    own:Refresh()
+    store.a = 2
+    Check(Page.Apply(own, Page.CURRENT) and store.a == 9, "a new profile with the same name inherited the old Current look")
+    P.Suite.DB = old
+end
+own.frame:Hide()
+do
+    local bag = P.S.Config("bags")
+    local variant = assert(M.pages.suite_bags.variantKey)
+    local before = bag.enabled
+    bag.enabled = false
+    local off = variant("suite_bags")
+    bag.enabled = true
+    Check(variant("suite_bags") ~= off, "module switch did not declare separate editor and card views")
+    assert(M.SelectPage("suite_bags"))
+    local editor = M.cache.suite_bags
+    bag.enabled = false
+    P.Refresh()
+    local card = M.cache.suite_bags
+    bag.enabled = true
+    P.Refresh()
+    Check(card ~= editor and M.cache.suite_bags == editor and not M.PageRebuildsItself("suite_bags"),
+        "switching off and on made ordinary Undo rebuild the editor")
+    bag.enabled = before
+end
+do
+    local defaults = P.CollectResetValues("nameplates", nil, nil, { "enemyLook" })
+    for _, key in ipairs({ "enemyBarsOverride", "enemyBarsOverrideSaved", "enemyHighlightAggroOverride" }) do
+        Check(defaults[key] == false, "reset opted into " .. key)
+    end
+    local db, looks = P.Suite.DB.suite, P.Suite.SuiteLooks
+    local records = looks.Records(db)
+    for id, key in pairs({ cooldownManager = "cdColor", actionbars = "bar1BackgroundColor",
+        flightTimer = "barColor", buffReminders = "borderColor", nameplates = "enemyBorderColor" }) do
+        local config = P.S.Config(id)
+        for _, name in ipairs({ "cleanModern", "classColor" }) do
+            looks.ApplyToConfig(id, config, name)
+            records[id] = name
+            local rule = assert(P.catalog[id].rules[key], key)
+            Check(P.LookValue(id, key) == config[key], id .. " did not report the Suite palette color")
+            local old = config[key]
+            config[key] = "ff00ff"
+            Check(P.ResetRules(id, { rule }) and config[key] == old, id .. " reset the swatch to the wrong palette")
+            if P.catalog[id].rules.classStyle and name == "classColor" then
+                Check(config.classStyle, id .. " reset disabled Class Style")
+            end
+        end
+    end
+end
 print(("suite look page contract (%s): %d checks"):format(arg[2] or "Mainline", checks))

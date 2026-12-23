@@ -13,10 +13,7 @@ P.catalog, P.order = Suite.SuiteCatalog, Suite.SuiteOrder
 -- listeners: owner -> profile callback, heard while the window is open (Register.lua). MenuTimer tasks end with it.
 P.pages, P.listeners, P.MenuTimer = {}, {}, M.MenuTimer or C_Timer
 local S, T, HM = P.S, P.T, P.HM
--- Layout tokens of the Suite's own controls, defined here only: the spacing scale (the host's), the one indent step
--- (a row's content from its card's edge), a slider's cell in a settings grid (the host's 48 and the 2 units a
--- switch and a dropdown have under them in their own cells) and the control heights with their denser variants
--- (compact: tools and chips; mini: steppers and glyph buttons; list: list rows).
+-- The Suite uses the host's spacing scale, one shared indent and compact heights for tools, steppers and list rows.
 T.spacing = theme.spacing or { hairline = 1, optical = 2, xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32 }
 T.indent, T.sliderRow = T.spacing.lg, 50
 T.controlHeights = { switch = 28, switchList = 16, slider = 24, input = 26, inputCompact = 20, tab = 24, button = 24,
@@ -135,9 +132,7 @@ function P.Get(id, key)
     return value
 end
 
--- The settings the player changed in the options, per module in the profile's module state (never
--- exported): the editors' "changed" marks and their Reset count only these, so a profile that was
--- never edited, however it was filled (defaults, installer, import), shows nothing changed.
+-- Editor marks live in the profile's module state. Only settings edited here count as changed.
 function P.MarkEdited(id, values)
     local state = S.ModuleState(id)
     if not state then return end
@@ -177,7 +172,20 @@ function P.LookKeyOf(look, key, editing)
     return look.key
 end
 
--- The value the active look gives a setting: its preset's, else the default.
+-- Suite looks paint extra colors after the module preset. All swatches share one read-only result per revision.
+local paletteCache = {}
+local function LookColor(id, look, key, choice)
+    local db = Suite.DB and Suite.DB.suite
+    local name = db and db.moduleLooks and db.moduleLooks[id]
+    if not name or look.custom and choice == look.custom then return end
+    local cached, config = paletteCache[id], S.Config(id)
+    if not cached or cached.name ~= name or cached.config ~= config or cached.revision ~= P.dataRevision then
+        cached = { name = name, config = config, revision = P.dataRevision, values = {} }
+        look.extra(cached.values, Suite.SuiteLooks.indexes[name], config)
+        paletteCache[id] = cached
+    end
+    if not look.key or not cached.values[look.key] or cached.values[look.key] == choice then return cached.values[key] end
+end
 function P.LookValue(id, key)
     if id == "dataTexts" then
         local K, shared = P.DataTextColorKeys(key)
@@ -185,9 +193,11 @@ function P.LookValue(id, key)
     end
     local look = P.catalog[id].look
     local lookKey = look and P.LookKeyOf(look, key)
-    local preset = lookKey and look.presets and look.presets[P.Get(id, lookKey)]
-    local value = preset and preset[key]
-    if value == nil then return P.catalog[id].rules[key].default end
+    local rule = P.catalog[id].rules[key]
+    local choice = lookKey and P.Get(id, lookKey)
+    local preset = choice and look.presets and look.presets[choice]
+    local value = look and look.extra and rule.color and LookColor(id, look, key, choice) or preset and preset[key]
+    if value == nil then return rule.default end
     return value
 end
 
@@ -408,9 +418,7 @@ function P.AnchoredContextMenu(owner, generator, reopen)
     return S.StyledContextMenu(owner, palette, generator)
 end
 
--- "Save setup as…": the MSUF frames, the Suite and the skin of the active
--- profiles saved together under a new profile name (SuiteProfiles.SaveAs).
--- Refused in combat, when asked and when the name comes back.
+-- Save the frames, Suite and skin together. Check combat both when asking and when the name comes back.
 function P.SaveSetupAs()
     if P.Combat() then return false end
     P.AskText("save-setup", Tr("Name for the new profile:"), function(name)
@@ -424,9 +432,7 @@ function P.SaveSetupAs()
     return true
 end
 
--- "Clear saved character gold" (Bags and DataTexts pages): the gold of every
--- character and this account's gold history are runtime data, outside undo,
--- so the clear asks first and cannot be taken back.
+-- Clearing all character gold and account history is outside Undo, so ask first.
 function P.ClearCharacterGold()
     P.Confirm("clear-character-gold",
         Tr("Clear the saved gold balances of all your characters and their gold history? This cannot be undone."),
@@ -448,10 +454,7 @@ P.Requires, P.Gates, P.SearchPreparers, P.ChoiceGates = {}, {}, {}, {}
 -- [id](rule, key): the setting that decides a rule's requiresChoice now, where the page can put another one in its place.
 P.ChoiceKeys = {}
 
--- Enable is a stored preference; other rules require an available, enabled
--- module and satisfied presentation dependencies. `resolve` maps a
--- template rule key to the live key when a page edits one of several bars or
--- windows through shared controls.
+-- Resolve maps a template key to the active bar/window. Only the enable preference survives unavailable modules.
 local function RuleKey(resolve, key) return resolve and resolve(key) or key end
 local function RuleLabel(id, key)
     local rule = P.catalog[id].rules[key]
@@ -558,11 +561,7 @@ function P.SetButtonText(button, text)
     return button:SetText(text or "")
 end
 
--- The menu fonts (Expressway, Friz Quadrata) lack arrows, triangles and
--- circles: such glyphs render as boxes, so these marks are textures.
--- P.FoldArrow paints MSUF's fold caret as the sidebar does (right: closed,
--- up: open); P.ArrowIcon puts the caret into a button, pointing up, down,
--- left or right; P.ResetIcon is MSUF's undo mark, in the accent.
+-- Expressway and Friz Quadrata lack these glyphs. Use textured carets and the accent-colored undo mark.
 local CARET = "Interface\\ChatFrame\\ChatFrameExpandArrow"
 local TURN = { right = 0, up = math.pi * 0.5, left = math.pi, down = math.pi * 1.5 }
 function P.FoldArrow(arrow, open)

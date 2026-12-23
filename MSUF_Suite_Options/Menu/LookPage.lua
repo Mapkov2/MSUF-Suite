@@ -17,7 +17,7 @@ local TITLE_ROOM, ROW_TITLE, WHEEL = 64, 30, 40
 -- replace the module tables but keep the profile).
 local memories = {}
 local function Memory(id)
-    local profile = P.Suite.Database.GetActiveProfileName()
+    local profile = P.Suite.DB
     local memory = memories[id]
     if not memory or memory.profile ~= profile then
         memory = { profile = profile }

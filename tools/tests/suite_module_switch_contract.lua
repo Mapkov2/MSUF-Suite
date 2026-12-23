@@ -144,6 +144,10 @@ do
     Switch.RefreshShape()
     assert(log.rebuilt[1] == "suite_chat" and log.invalidated[1] == "suite_cooldownManager",
         "open page rebuilt, the other invalidated")
+    enabled.chat = true
+    Switch.RefreshShape()
+    Switch.RefreshShape()
+    assert(#log.rebuilt == 2, "a cached off card could not return to its editor exactly once")
 end
 
 print("Module switch: lead and many-module pages, off lists, Undo and page rebuilds")

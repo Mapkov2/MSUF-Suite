@@ -283,9 +283,19 @@ local function PreferredEditorWidth(frame)
     return P.EditorPreviewUnits(frame) + 160 + 320 + 24 + 80
 end
 
+-- The host caches the editor and its off card independently, including each view's search registrations.
+local function ModuleView(key)
+    local switch = rawget(P, "ModuleSwitch")
+    if switch and switch.Has(key) and not switch.On(key) then return "off" end
+    return "on"
+end
+
 local function RegisterPages()
     for _, page in ipairs(P.pages) do
-        M.RegisterPage(page.key, { title = page.title, build = PageBuilder(page), version = 1,
+        local key = page.key
+        local switched = EDITOR_PAGES[key] and key ~= "suite_skin" or key == "suite_cooldownManager" or key == "suite_buffReminders"
+        M.RegisterPage(key, { title = page.title, build = PageBuilder(page), version = 1,
+            variantKey = switched and ModuleView or nil,
             preferredContentWidth = EDITOR_PAGES[page.key] and PreferredEditorWidth or nil })
     end
 end
