@@ -419,6 +419,11 @@ end
 local INPUT_LINES, MAX_INPUT_BYTES = 50, 1280
 -- Lines that run code or print values stay out of the file.
 local KEPT_OUT = { script = true, run = true, dump = true }
+-- Blizzard takes "/g " or "/w Bob " out of the box while the player types and
+-- keeps it as the box's chat type and target attributes (ParseText). A line is
+-- therefore saved as "/<chat type> <target><line break><text>", and both
+-- attributes come back with it. TARGETS names the one a chat's target is in.
+local TARGETS = { WHISPER = "tellTarget", BN_WHISPER = "tellTarget", CHANNEL = "channelTarget" }
 local recall = setmetatable({}, { __mode = "k" })
 
 local function InputLines()
@@ -432,12 +437,43 @@ local function SecureCommand(command)
     return not check or check("/" .. command) == true
 end
 
+local function JoinedChannel(name)
+    for number = 1, Constants.ChatFrameConstants.MaxChatChannels do
+        if GetChannelName(number) > 0 and C_ChatInfo.GetChannelShortcut(number) == name then return number end
+    end
+end
+
+-- The text of a typed or saved line, with the chat type and target of a saved
+-- one, or nil for a line that is not kept or offered. A slash command and the
+-- lines of older versions have no chat; a channel the player left leads nowhere.
 local function Typed(text)
     local line = PublicText(text)
     if not line or #line > MAX_INPUT_BYTES or not line:find("%S") then return end
+    local kind, target, message = line:match("^/(%S+) ?([^\n]*)\n(.*)$")
+    if kind == "CHANNEL" then target = JoinedChannel(target) end
+    if kind and not target then return end
+    line = message or line
     local command = line:match("^%s*/(%S+)")
     if command and (KEPT_OUT[command:lower()] or SecureCommand(command)) then return end
-    return line
+    return line, kind, target
+end
+
+-- The line as it is saved. One without a way back stays out, because its text
+-- alone would reach another chat: a Battle.net friend's name only resolves in
+-- this session, and a restricted name is not readable.
+local function Addressed(box, text)
+    if text:sub(1, 1) == "/" then return text end
+    local kind, target = PublicText(box:GetAttribute("chatType"))
+    if kind == "WHISPER" then
+        target = PublicText(box:GetAttribute("tellTarget"))
+    elseif kind == "CHANNEL" then
+        -- By name: later the number can belong to another channel.
+        local number = box:GetChannelTarget()
+        target = Finite(number) and number > 0 and PublicText(C_ChatInfo.GetChannelShortcut(number))
+    elseif kind and kind ~= "BN_WHISPER" then
+        return "/" .. kind .. "\n" .. text
+    end
+    return target and "/" .. kind .. " " .. target .. "\n" .. text
 end
 
 local function RecallLocked()
@@ -446,36 +482,50 @@ local function RecallLocked()
     return mythic ~= nil and mythic() == true
 end
 
-local function Record(box)
+-- Blizzard's name list under the box takes Enter and the arrow keys itself.
+local function ChoosingName(box)
     local autocomplete = AutoCompleteBox
-    if autocomplete and autocomplete:IsShown() and autocomplete.parent == box then return end
+    return autocomplete and autocomplete:IsShown() and autocomplete.parent == box
+end
+
+local function Record(box)
+    if ChoosingName(box) then return end
     local line, lines = Typed(box:GetText()), InputLines()
-    if not line or lines[#lines] == line then return end
+    line = line and Addressed(box, line)
+    if not line or #line > MAX_INPUT_BYTES or lines[#lines] == line then return end
     lines[#lines + 1] = line
     if #lines > INPUT_LINES then table.remove(lines, 1) end
 end
 
--- Up walks back from the draft, Down forward to it again.
+-- Up walks back from the draft, Down forward to it again. A walk starts only
+-- with a line to show: without one the text stays the player's own.
 local function Recall(box, older)
     local lines, state = InputLines(), recall[box]
+    if not (state or older) then return end
+    local step = older and 1 or -1
+    local index = (state and state.index or 0) + step
+    while index > 0 and index <= #lines and not Typed(lines[#lines - index + 1]) do index = index + step end
+    if index > #lines then return end
     if not state then
-        if not older then return end
         local draft = box:GetText()
-        if not S.Public(draft) then return end
+        local kind = box:GetAttribute("chatType")
+        local target = S.Public(kind) and TARGETS[kind] and box:GetAttribute(TARGETS[kind])
+        if not (S.Public(draft) and S.Public(kind) and S.Public(target)) then return end
         if type(draft) ~= "string" then draft = "" end
         -- SetText hands the draft back as addon text, which a secure command refuses.
         local command = draft:match("^%s*/(%S+)")
         if command and SecureCommand(command) then return end
-        state = { index = 0, draft = draft }
+        state = { index = 0, draft = draft, kind = kind, target = target }
         recall[box] = state
     end
-    local index = state.index + (older and 1 or -1)
-    while index > 0 and index <= #lines and not Typed(lines[#lines - index + 1]) do
-        index = index + (older and 1 or -1)
-    end
-    if index > #lines then return end
     state.index = math.max(0, index)
-    box:SetText(index > 0 and lines[#lines - index + 1] or state.draft)
+    local text, kind, target = Typed(lines[#lines - index + 1])
+    -- The draft and a line without a chat go where the draft did.
+    if not kind then kind, target = state.kind, state.target end
+    box:SetAttribute("chatType", kind)
+    if TARGETS[kind] then box:SetAttribute(TARGETS[kind], target) end
+    box:UpdateHeader()
+    box:SetText(text or state.draft)
     if index <= 0 then recall[box] = nil end
 end
 
@@ -485,7 +535,7 @@ function C.HistoryKey(box, key)
     if key == "ENTER" or key == "NUMPADENTER" then
         recall[box] = nil
         Record(box)
-    elseif (key == "UP" or key == "DOWN") and not IsAltKeyDown() and not RecallLocked() then
+    elseif (key == "UP" or key == "DOWN") and not (IsAltKeyDown() or ChoosingName(box) or RecallLocked()) then
         Recall(box, key == "UP")
     end
 end

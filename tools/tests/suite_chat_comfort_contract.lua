@@ -101,6 +101,10 @@ local function EditBox(id)
         self.text = text
         self.sets = self.sets + 1
     end
+    -- Everything here is typed in Say (suite_chat_input_destination_contract.lua covers the other chats).
+    function box:GetAttribute(key) return key == "chatType" and "SAY" or nil end
+    function box:SetAttribute() end
+    function box:UpdateHeader() end
     function box:GetAltArrowKeyMode() return self.altArrows end
     function box:SetAltArrowKeyMode(value) self.altArrows = value end
     function box:AddHistoryLine() error("the Suite wrote Blizzard's own input history") end
@@ -574,7 +578,7 @@ do
         "/scripts", "/cast Fireball", "/PING" }) do
         Enter(first.editBox, line)
     end
-    eq(table.concat(saved.input, "|"), "hello|/w Bob hi|typed once|/scripts",
+    eq(table.concat(saved.input, "|"), "hello|/w Bob hi|/SAY\ntyped once|/scripts",
         "typed lines: code, dump and secure commands stay out, a repeat is one line")
     Enter(first.editBox, SECRET)
     Enter(first.editBox, string.rep("x", 1281))
@@ -584,8 +588,8 @@ do
     eq(#saved.input, 4, "a restricted, oversized or autocompleting line was kept")
     for i = 1, 60 do Enter(first.editBox, "line " .. i) end
     eq(#saved.input, 50, "at most 50 lines are kept")
-    eq(saved.input[1], "line 11", "the oldest lines go first")
-    eq(saved.input[50], "line 60", "the newest line is last")
+    eq(saved.input[1], "/SAY\nline 11", "the oldest lines go first")
+    eq(saved.input[50], "/SAY\nline 60", "the newest line is last")
 
     -- Up walks back from the draft, Down returns to it.
     local box = first.editBox
@@ -650,9 +654,9 @@ do
     config.saveInputHistory = true
     Enter(box, "while disabled")
     M.active = true
-    eq(saved.input[50], "line 60", "a line was recorded while the module or the setting was off")
+    eq(saved.input[50], "/SAY\nline 60", "a line was recorded while the module or the setting was off")
     Enter(box, "while on")
-    eq(saved.input[50], "while on", "recording resumed")
+    eq(saved.input[50], "/SAY\nwhile on", "recording resumed")
 
     -- The next session, over the same saved variable.
     C, M = LoadChat(saved)
