@@ -632,6 +632,10 @@ end
 
 function M:Refresh(resample)
     if self.paused or NS.InCombat() then
+        if self.editVisible and not S.editMode and not NS.IsCombatLocked() then
+            self.editVisible = nil
+            Visibility.Apply(self)
+        end
         -- The before-lockdown startup already laid out its first snapshot.
         if not NS.startingBeforeLockdown then self.refreshAfterCombat = true end
         return
@@ -642,6 +646,7 @@ function M:Refresh(resample)
     Actions.ClosePopup()
     if self.config.trackAltGold then GoldLedger.Capture() end
     RefreshLayout(self)
+    self.editVisible = S.editMode
     self:UpdateVisibility(resample)
     -- A clock whose seconds or time source changed reschedules at once,
     -- not at the old source's minute boundary.

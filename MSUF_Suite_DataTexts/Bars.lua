@@ -131,10 +131,10 @@ local TELEMETRY = Standard.TELEMETRY
 
 -- Mouseover bars: only a real hover change rebinds the sampled sources.
 local function SetHover(bar, hovered, defer)
-    if M.config[bar.visibilityKey] ~= VISIBILITY.MOUSEOVER or bar.hover == hovered then return end
+    if bar.hover == hovered then return end
     bar.hover = hovered
     P.DataTextBarVisibility.PaintAlpha(M.config, bar)
-    if not defer then M:Rebind() end
+    if not defer and M.config[bar.visibilityKey] == VISIBILITY.MOUSEOVER then M:Rebind() end
 end
 
 -- Read latency before the tooltip shows its value. FPS follows the bar's timer.
@@ -182,6 +182,7 @@ end
 -- A bar that hides takes the secure overlay and popup of its places along.
 local function BarShownChanged(frame)
     if not frame:IsVisible() then
+        SetHover(frame.bar, false, true)
         local owner = Actions.Owner()
         if owner and owner.bar.frame == frame then Actions.Detach() end
         local popup = Actions.popup

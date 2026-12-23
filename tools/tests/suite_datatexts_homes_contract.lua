@@ -600,10 +600,11 @@ end
 do
     SetScope("bar1")
     assert(mod.nav.SelectPart("place2"))
-    local config = P.S.Config(ID)
-    config.barIds = "1,2,3"
-    local values = { bar3Enabled = true }
+    local values = { barIds = "1,2,3", bar3Enabled = true }
     for slot = 1, P.Suite.DataTextSlotLimit do values["bar3Slot" .. slot] = 1 end
+    -- Enabled bars are listed even when omitted from barIds. Restore every temporary value.
+    local previous = {}
+    for key in pairs(values) do previous[key] = Get(key) end
     assert(P.S.SetMany(ID, values))
     P.DataTextsRegistry.Sync()
     for _, fromLooks in ipairs({ false, true }) do
@@ -618,7 +619,7 @@ do
             "an empty bar opened on " .. tostring(ui.inspectedKey) .. (fromLooks and " from the looks" or " from bar 1"))
         SetScope("bar1")
     end
-    config.barIds = "1,2"
+    assert(P.S.SetMany(ID, previous))
     P.DataTextsRegistry.Sync()
     SetScope("bar1")
 end

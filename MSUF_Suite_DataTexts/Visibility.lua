@@ -189,7 +189,7 @@ function Visibility.Apply(module)
     Clear(healthBars)
     for i, bar in pairs(module.bars) do
         local mode = c[bar.visibilityKey]
-        if mode ~= VISIBILITY.MOUSEOVER then bar.hover = false end
+        if bar.lastHoverMode ~= mode then bar.lastHoverMode, bar.hover = mode, false end
         local enabled = module.presentIDs[i] and c[bar.enabledKey] == true
         local blocked = enabled and (c[bar.instanceKey] and InInstance()
             or c[bar.housingKey] and InHousing())
