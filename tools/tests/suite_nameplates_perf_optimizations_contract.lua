@@ -11,6 +11,24 @@ local function RGB(hex)
 end
 local support = dofile(root .. "/tools/tests/suite_test_support.lua")
 
+-- Resolve keeps flat snapshots for existing plates across mutable and replacement profiles.
+do
+    local kinds = support.NameplateKinds(root, {})
+    local enemy, neutral = kinds.Views.enemy, kinds.Views.neutral
+    local config = { enemyBorderSize = 3, neutralBorderSize = 4, shared = false, removed = 1 }
+    kinds.Resolve(config)
+    config.shared, config.removed, config.added = true, nil, false
+    assert(enemy.shared == false and neutral.removed == 1 and enemy.added == nil)
+    kinds.Resolve(config)
+    assert(neutral.removed == nil and rawget(enemy, "added") == false and neutral.shared == true)
+    assert(enemy.enemyBorderSize == 3 and neutral.enemyBorderSize == 4)
+    kinds.Resolve({ enemyBorderSize = 5, shared = false })
+    assert(enemy == kinds.Views.enemy and neutral == kinds.Views.neutral)
+    assert(enemy.enemyBorderSize == 5 and neutral.enemyBorderSize == nil and neutral.shared == false)
+    kinds.Resolve({})
+    for _, view in pairs(kinds.Views) do assert(next(view) == nil, "old setting survived an empty profile") end
+end
+
 -- Shared minimal frame factory
 local function NewRegion(kind, parent)
     local r = {

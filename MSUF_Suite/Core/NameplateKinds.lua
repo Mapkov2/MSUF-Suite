@@ -152,52 +152,65 @@ function Kinds.BuildPlans()
     end)
 end
 
--- Fills the views from the stored settings. Event-driven: the module's Refresh and the preview call it after the
--- settings loaded or changed; the view tables keep their identity, so a plate may keep a reference.
-local resolvedKeys, resolvedCount = {}, 0
+-- A dense list remembers the keys from the last snapshot without another full hash table.
+-- Iteration order can change. If a key moves or drops off the end, check the new config
+-- before clearing it from the views. The legacy overrides are applied after this pass.
+local resolvedKeys = {}
+local function RemoveMissing(config, key)
+    if config[key] ~= nil then return end
+    for i = 1, KIND_COUNT do viewList[i][key] = nil end
+end
+
+-- Refresh and the preview refill the same tables so plates can keep their view references.
 function Kinds.Resolve(config)
     if not plans then Kinds.BuildPlans() end
     local skinned, any, lookBlizzard = Kinds.Skinned, false, Kinds.LOOK_BLIZZARD
     local v1, v2, v3, v4 = viewList[1], viewList[2], viewList[3], viewList[4]
-    local count, added = 0, false
+    local previous, count = resolvedKeys, 0
+    local oldCount = #previous
     if KIND_COUNT == 4 then
         for key, value in pairs(config) do
             count = count + 1
-            if not resolvedKeys[key] then
-                resolvedKeys[key] = true
-                added = true
-            end
-            v1[key], v2[key], v3[key], v4[key] = value, value, value, value
-        end
-        -- A sparse replacement profile can omit a value the old profile supplied.
-        -- By pigeonhole, if no key was added and the count matches, the key set is identical.
-        if resolvedCount > 0 and (added or count ~= resolvedCount) then
-            for key in pairs(resolvedKeys) do
-                if config[key] == nil then
-                    resolvedKeys[key] = nil
-                    v1[key], v2[key], v3[key], v4[key] = nil, nil, nil, nil
+            local old = previous[count]
+            if old ~= key then
+                if old ~= nil and config[old] == nil then
+                    v1[old] = nil
+                    v2[old] = nil
+                    v3[old] = nil
+                    v4[old] = nil
                 end
+                previous[count] = key
             end
+            v1[key] = value
+            v2[key] = value
+            v3[key] = value
+            v4[key] = value
+        end
+        for i = count + 1, oldCount do
+            local old = previous[i]
+            if config[old] == nil then
+                v1[old] = nil
+                v2[old] = nil
+                v3[old] = nil
+                v4[old] = nil
+            end
+            previous[i] = nil
         end
     else
         for key, value in pairs(config) do
             count = count + 1
-            if not resolvedKeys[key] then
-                resolvedKeys[key] = true
-                added = true
+            local old = previous[count]
+            if old ~= key then
+                if old ~= nil then RemoveMissing(config, old) end
+                previous[count] = key
             end
             for i = 1, KIND_COUNT do viewList[i][key] = value end
         end
-        if resolvedCount > 0 and (added or count ~= resolvedCount) then
-            for key in pairs(resolvedKeys) do
-                if config[key] == nil then
-                    resolvedKeys[key] = nil
-                    for i = 1, KIND_COUNT do viewList[i][key] = nil end
-                end
-            end
+        for i = count + 1, oldCount do
+            RemoveMissing(config, previous[i])
+            previous[i] = nil
         end
     end
-    resolvedCount = count
     for i = 1, KIND_COUNT do
         local view, plan = viewList[i], planList[i]
         local n = #plan
