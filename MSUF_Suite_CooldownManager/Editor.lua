@@ -17,6 +17,114 @@ local function Text(value)
     if type(value) == "string" and #value <= 240 then return value end
 end
 
+-- Remember replaces the whole spec. Share only identical cold observations
+-- and detach them before handing their original linked list to an editor.
+-- The temporary key index dies after load. The markers never keep rows alive.
+local shared
+do
+    local function PlainTable(value)
+        if not Public(value) or type(value) ~= "table" then return end
+        local mt = getmetatable(value)
+        if not Public(mt) then return end
+        if mt == nil then return value end
+    end
+
+    local function ValidLinks(ids, size)
+        local index = next(ids)
+        while Public(index) do
+            if index == nil then return true end
+            if not Number(index) or index > size then return false end
+            index = next(ids, index)
+        end
+    end
+
+    local fields = { key = "string", name = "string", slot = "string", texture = "number", spell = "number",
+        override = "number", family = "number", equipSlot = "number", spellCategory = "number",
+        tail = "boolean", known = "boolean", hasAura = "boolean", linked = "table" }
+    local function SameRow(a, b)
+        -- Compare the whole schema, distinguishing absence from explicit false.
+        -- Reject unknown fields on either side, including extra linked keys.
+        local count = 0
+        local field, value = next(a)
+        while Public(field) do
+            if field == nil then break end
+            if not Public(value) or fields[field] ~= type(value) then return false end
+            if field ~= "linked" then
+                local other = b[field]
+                if not Public(other) then return false end
+                if value ~= other then return false end
+                if type(value) == "number" and not (value > 0 and value < 2147483648 and value == math.floor(value)) then return false end
+                if type(value) == "string" and #value > 240 then return false end
+            end
+            count = count + 1
+            field, value = next(a, field)
+        end
+        if not Public(field) then return false end
+        field = next(b)
+        while Public(field) do
+            if field == nil then break end
+            count = count - 1
+            if count < 0 then return false end
+            field = next(b, field)
+        end
+        if not Public(field) or count ~= 0 then return false end
+        local left, right = PlainTable(a.linked), PlainTable(b.linked)
+        if not left or not right then return false end
+        local size = #left
+        -- The native reader below captures at most 32 linked spells.
+        -- Leave larger or nonstandard arrays exactly as they arrived.
+        if size > 32 or size ~= #right then return false end
+        for i = 1, size do
+            local id = Number(left[i])
+            if not id or id ~= Number(right[i]) then return false end
+        end
+        return ValidLinks(left, size) and ValidLinks(right, size)
+    end
+    local function ShareRow(seen, rows, i)
+        local row = PlainTable(rows[i])
+        if not row then return end
+        local key, family, slot = Plain(row.key), Plain(row.family), row.slot
+        if not CDM.ValidEntryKey(key) or (family ~= 1 and family ~= 2) or not Public(slot) then return end
+        if slot ~= nil and (type(slot) ~= "string" or not CDM.SLOT_INDEX[slot]) then return end
+        local old = seen[key]
+        if not old then seen[key] = row
+        elseif SameRow(old, row) then
+            shared = shared or setmetatable({}, { __mode = "k" })
+            shared[old] = true
+            rows[i] = old
+        end
+    end
+    local function ShareCatalog(all)
+        local seen, remaining, containers = {}, 8192, 256
+        local profile, mine = next(all)
+        while Public(profile) do
+            if profile == nil then break end
+            containers = containers - 1
+            if containers < 0 then return end
+            if type(profile) == "string" and PlainTable(mine) then
+                local spec, rows = next(mine)
+                while Public(spec) do
+                    if spec == nil then break end
+                    containers = containers - 1
+                    if containers < 0 then return end
+                    if Number(spec) and PlainTable(rows) and #rows <= 600 then
+                        for i = 1, #rows do
+                            remaining = remaining - 1
+                            if remaining < 0 then return end
+                            ShareRow(seen, rows, i)
+                        end
+                    end
+                    spec, rows = next(mine, spec)
+                end
+            end
+            profile, mine = next(all, profile)
+        end
+    end
+    local root = PlainTable(NS.RootDB)
+    local all = root and PlainTable(root.cdmEditorCatalog)
+    if all and not NS.InCombat() then ShareCatalog(all) end
+end
+
 -- Metadata only, separate from profile settings and undo. Capture while the
 -- options page asks for data, never from a cooldown or combat event.
 local rememberedProfile, rememberedSpec, rememberedGeneration, rememberedBuild
@@ -147,9 +255,15 @@ local function SavedCatalog(context)
     local rows = type(mine) == "table" and (mine[context.spec] or mine[context.base])
     if type(rows) ~= "table" then return end
     for i = 1, math.min(#rows, 600) do
-        local row = rows[i]
-        if type(row) == "table" and (row.family == 1 or row.family == 2) then
-            Add(context, row.key, row.slot, row.family, row)
+        local row = Plain(rows[i])
+        local family = type(row) == "table" and Plain(row.family)
+        if family == 1 or family == 2 then
+            local slot = Plain(row.slot)
+            if shared and shared[row] and slot then
+                row = NS.CopyValue(row)
+                rows[i] = row
+            end
+            Add(context, Plain(row.key), slot, family, row)
         end
     end
     context.observed = #context.order > 0

@@ -11,6 +11,34 @@ assert(originalLoad(root .. '/tools/tests/suite_cooldown_manager_contract.lua'))
 loadfile = originalLoad
 local C, S, NS = assert(private).CDM, private.Suite, private.NS
 local CDM = NS.CDM
+do
+    -- Replay a saved catalog before the editor loads. Only exact, private
+    -- observations can share a row. Editor contexts may edit their own links.
+    local function Records()
+        local rows = {}
+        for i = 1, 7 do
+            rows[i] = { key = "b" .. i, family = 1, slot = "ess", spell = i, known = false, linked = { 7, 9 } }
+        end
+        return rows
+    end
+    local a, b = Records(), Records()
+    b[2].known = nil
+    b[3].linked[1] = 8
+    a[4].extra, b[4].extra = true, true
+    a[5].linked[1], b[5].linked[1] = nil, nil
+    b[6].hasAura = false
+    a[7].slot, b[7].slot = nil, nil
+    local prior, editor = NS.RootDB.cdmEditorCatalog, C.Editor
+    NS.RootDB.cdmEditorCatalog = { [NS.Database.GetActiveProfileName()] = { [71] = a, [72] = b } }
+    assert(originalLoad(root .. "/MSUF_Suite_CooldownManager/Editor.lua"))("MSUF_Suite_CooldownManager", private)
+    assert(a[1] == b[1] and a[7] == b[7], "duplicate observations stayed allocated")
+    for i = 2, 6 do assert(a[i] ~= b[i], "merged different or unsupported observations") end
+    local view = C.Editor.Context(71, 1, S.Config("cooldownManager")).records.b1
+    assert(a[1] ~= b[1] and view.linked == a[1].linked, "opened spec lost linked identity")
+    view.linked[1] = 123
+    assert(b[1].linked[1] == 7, "preview changed a different spec")
+    NS.RootDB.cdmEditorCatalog, C.Editor = prior, editor
+end
 UnitClass = function() return 'Warrior', 'WARRIOR', 1 end
 C_CooldownViewer.GetCooldownViewerCooldownInfo = function(id)
     if id == 101 then return {spellID=871} end
