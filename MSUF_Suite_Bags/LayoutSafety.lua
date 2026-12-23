@@ -83,3 +83,10 @@ function Layout.HideControl(context, frame, hidden)
         context:HideControl(frame, hidden)
     end
 end
+
+-- The native pad grid counts every button, even a mouse-only drag handle.
+function Layout.MouseOnly(button)
+    if NS.Client.isForever and SmartNavigation_MarkFrameIgnored and not NS.InCombat() then
+        SmartNavigation_MarkFrameIgnored(button)
+    end
+end

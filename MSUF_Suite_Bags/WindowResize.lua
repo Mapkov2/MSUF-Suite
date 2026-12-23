@@ -284,6 +284,7 @@ function Resize.Create(parent, native)
     button:SetScript("OnEnter", Enter)
     button:SetScript("OnLeave", Leave)
     S.WindowGrip.Bind(button, { grip }, grip)
+    P.BagLayout.MouseOnly(button)
     return button
 end
 

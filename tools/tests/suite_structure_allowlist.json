@@ -1407,6 +1407,12 @@
    "symbol": "shouldShow (= C_ActionBar.ShouldShowKeyring)"
   },
   {
+   "file": "MSUF_Suite_Bags/LayoutSafety.lua",
+   "kind": "client",
+   "reason": "Only Forever supplies SmartNavigation for the native bag grid. The Suite excludes its own mouse-only handles there.",
+   "symbol": "SmartNavigation_MarkFrameIgnored"
+  },
+  {
    "file": "MSUF_Suite_Bags/PhysicalSort.lua",
    "kind": "addon",
    "reason": "The native merchant frame is supplied by Blizzard_MerchantUI only after the merchant UI loads.",

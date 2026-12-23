@@ -58,7 +58,7 @@ end
 -- stay left of the caption the Suite drew there; nil: no Suite caption.
 function S.BagsTitleInset(frame)
     local state = states[frame]
-    if not state or not state.owned or not P.BagsModule.active then return nil end
+    if not state or not state.owned or not P.BagsModule.active or S.GamepadUI() then return nil end
     return Caption.Inset(state.maximize ~= nil)
 end
 

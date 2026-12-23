@@ -145,6 +145,7 @@ local function NewDragHandle(frame)
     handle:SetScript("OnHide", HandleHide)
     handle:SetScript("OnEnter", HandleEnter)
     handle:SetScript("OnLeave", HandleLeave)
+    Layout.MouseOnly(handle)
     return handle
 end
 
