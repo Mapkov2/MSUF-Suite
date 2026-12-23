@@ -627,6 +627,7 @@ function M:Enable()
     InstallHooks(self)
     self.context:Event("USE_COMBINED_BAGS_CHANGED", CombinedModeChanged, IN_COMBAT)
     self.context:Event("PLAYER_REGEN_ENABLED", CombatEnded, IN_COMBAT)
+    if NS.Client.isForever then self.context:Event("INPUT_DEVICE_INTERFACE_TRANSITION", M.Refresh) end
     self.context:Callback("ColorManager.OnColorDataUpdated", SlotColorsChanged)
     self:WatchBackpackBindings(true)
     self:ApplyBankLevels()

@@ -71,6 +71,7 @@ EXTRA = {
     "suite_trainer_learn_all_contract.lua": [[str(MSUF_70 / "tools/tests/classpower_secrets.lua")]],
     "suite_bags_audit_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_bank_item_level_contract.lua": [[flavor] for flavor in FLAVORS],
+    "suite_bags_native_search_overlay_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_editor_style_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_player_gear_contract.lua": [[flavor] for flavor in FLAVORS],
     "suite_bags_category_scroll_contract.lua": [[flavor] for flavor in FLAVORS],

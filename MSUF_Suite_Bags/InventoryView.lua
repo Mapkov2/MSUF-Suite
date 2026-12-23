@@ -504,7 +504,9 @@ function InventoryView.Refresh()
     end
     -- Blizzard grid: Blizzard's own layout, with the Suite window style and
     -- item levels of Bags.lua.
-    if M.config.inventoryView == VIEW.BLIZZARD_GRID then
+    -- The Gamepad UI grid owns the shoulder navigation targets, collapse
+    -- dividers and the search prompt bound to Blizzard's own edit box.
+    if M.config.inventoryView == VIEW.BLIZZARD_GRID or NS.Client.isForever and S.GamepadUI() then
         if InventoryView.active then InventoryView.Release() end
         return
     end
@@ -576,9 +578,11 @@ function InventoryView.Release()
     InventoryView.active, InventoryView.layout, InventoryView.positionsDirty,
         InventoryView.splitPending, InventoryView.filterLocks = false, "native", true, false, nil
     Index.Reset(InventoryView.index)
+    for _, slot in pairs(InventoryView.slotState) do slot.x, slot.y = nil, nil end
     if Keyring then Keyring.Hide() end
     if InventoryView.events then InventoryView.events:UnregisterAllEvents() end
     ShowChrome(false)
+    Grid.HideHeaders(InventoryView.labels)
     P.BagMotion.StopNextHint()
     P.BagMotion.StopAll()
     P.InventoryEditor.Hide()

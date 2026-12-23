@@ -160,7 +160,7 @@ end
 -- guild bank owners. Multi-stack merchant splits keep Blizzard's window alone.
 local function OpenAttached()
     local owner = StackSplitFrame.owner
-    if not M.active or not M.config.stackSplitter or NS.IsCombatLocked() or StackSplitFrame.minSplit ~= 1
+    if not M.active or not M.config.stackSplitter or NS.IsCombatLocked() or S.GamepadUI() or StackSplitFrame.minSplit ~= 1
         or not P.SplitInventory.Source(owner) then
         if Splitter.attached then Close() end
         return

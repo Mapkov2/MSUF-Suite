@@ -337,7 +337,12 @@ function Rendering.Suite(visualPass)
     end
     if c.showRecentGains or c.markReagentBagOrigin or InventoryView.reagentHints then PaintInventoryHints(c, InventoryView) end
     HideUnplaced()
+    local leftCombat = InventoryView.layout == "combat"
     InventoryView.layout = "suite"
+    if leftCombat then
+        local caption = P.BagCaption.states[InventoryView.frame]
+        if caption then P.BagCaption.Sync(caption) end
+    end
     InventoryView.ShowChrome(true)
     InventoryView.sidebar:SetShown(g.sidebarShown)
     InventoryView.previous:SetEnabled(InventoryView.scroll > 0)
