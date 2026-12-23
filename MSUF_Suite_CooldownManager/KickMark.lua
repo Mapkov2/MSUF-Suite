@@ -19,6 +19,11 @@ local castKind, rawNotInterruptible
 local solid, clear
 
 local function ReadCast()
+    local hostile = UnitCanAttack("player", "target")
+    if not Public(hostile) or not hostile or not marked[1] then
+        castKind, rawNotInterruptible = nil, nil
+        return
+    end
     local duration = UnitCastingDuration("target")
     if not Public(duration) or duration ~= nil then
         castKind, rawNotInterruptible = "cast", select(8, UnitCastingInfo("target"))
@@ -236,7 +241,7 @@ function Kick.Rebuild()
         end
     end
     for icon in pairs(seen) do Park(icon) end
-    if marked[1] == nil then return Kick.Release() end
+    -- A temporary form, pet or gear change may leave no matching slot. Keep listening.
     if not solid then solid, clear = CreateColor(1, 1, 1, 1), CreateColor(1, 1, 1, 0) end
     if fresh then Listen(true) end
     ReadCast()

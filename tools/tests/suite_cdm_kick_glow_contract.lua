@@ -42,6 +42,8 @@ end
 CreateColor = function(red, green, blue, alpha)
     return { GetRGBA = function() return red, green, blue, alpha end }
 end
+local hostile = true
+UnitCanAttack = function() return hostile end
 local raw, casting, channeling, restrictedDuration = false, false, false, false
 UnitCastingDuration = function()
     if not casting then return nil end
@@ -158,6 +160,15 @@ local stopKick = Strict.Watch(watchPath, { strict = true })
 casting = true
 Event("UNIT_SPELLCAST_START")
 assert(not Visible(first) and Visible(second), "secondary readiness incorrectly lit the recovering primary")
+hostile = false
+Event("PLAYER_TARGET_CHANGED")
+assert(not Visible(second) and not active, "friendly target lit an interrupt")
+hostile, resolvedSlots = true, 0
+Event("PLAYER_TARGET_CHANGED")
+assert(registered and not active and not Visible(second), "form change lost interrupt subscription")
+resolvedSlots = #ids
+Event("PLAYER_TARGET_CHANGED")
+assert(Visible(second), "returning to interrupt form did not restore the glow")
 local function Loops(glow)
     local anim, n = glow.anim, 0
     if not anim then return 0 end
