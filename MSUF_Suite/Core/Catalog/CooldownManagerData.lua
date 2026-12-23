@@ -425,7 +425,9 @@ function CDM.SeedGroup(lists, spells, spec)
         spells.s[spec] = {}
         return true
     end
-    if not (lists.specs[base] or lists.hidden[base] or lists.replace[base] or spells.s[base]) then return false end
+    local auto = lists.autoBars
+    if not (lists.specs[base] or lists.hidden[base] or lists.replace[base] or spells.s[base] or auto and auto[base]) then return false end
+    if auto and not auto[spec] then auto[spec] = auto[base] end
     lists.specs[spec], lists.hidden[spec] = Copy(lists.specs[base]), Copy(lists.hidden[base])
     lists.replace[spec], spells.s[spec] = Copy(lists.replace[base]), Copy(spells.s[base]) or {}
     return true
@@ -563,6 +565,13 @@ end
 function Codec.EncodeSpells(data)
     local clean = CDM.CleanSpells(data)
     return Encode(clean, next(clean.e) == nil and next(clean.s) == nil)
+end
+-- Runtime activation and in-place imports open the same pair of list and spell records.
+-- The third result distinguishes a group with no data to inherit from one already opened.
+function Codec.SeedTalentGroup(listsData, spellsData, spec)
+    local lists, spells = Codec.DecodeLists(listsData), Codec.DecodeSpells(spellsData)
+    if not CDM.SeedGroup(lists, spells, spec) then return nil, nil, spells.s[spec] == nil end
+    return Codec.EncodeLists(lists), (Codec.EncodeSpells(spells))
 end
 function Codec.EncodePositions(data)
     local clean = CDM.CleanPositions(data)

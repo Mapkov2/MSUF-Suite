@@ -511,15 +511,23 @@ end
 
 ------------------------------------------------------------------ first-run capture
 local captureWait, pendingCapture = false, nil
-local captureConfig
+local captureConfig, seededKey, seededLists, seededSpells, seedPending
+-- An in-place import or undo supersedes both halves of a pending talent-group copy.
+local function CheckSeed(config)
+    if seedPending and (config.listsData ~= seedPending.lists or config.spellsData ~= seedPending.spells) then
+        pendingCapture.listsData, pendingCapture.spellsData, seedPending = nil, nil, nil
+    end
+end
 local function PersistCapture()
+    if seedPending then CheckSeed(captureConfig) end
     local values = pendingCapture
     if not values or not M.active or M.config ~= captureConfig or S.Config(ID) ~= captureConfig then
-        pendingCapture = nil
+        pendingCapture, seedPending = nil, nil
         return
     end
     if NS.IsCombatLocked() then return end
-    pendingCapture = nil
+    pendingCapture, seedPending = nil, nil
+    if not next(values) then return end
     S.SetMany(ID, values)
 end
 -- Plain finite numbers; settings rounded and clamped to their rule (K.Clamp).
@@ -616,6 +624,7 @@ function Settings.SyncViewerOffset()
         Reposition(config[keys.x], config[keys.y])
         return
     end
+    if seedPending then CheckSeed(captureConfig) end
     local values = pendingCapture or {}
     -- Free again: the place the bar has now, unless a pending capture
     -- already holds a screen position.
@@ -703,21 +712,21 @@ local function Swap(config, data, from, to, values)
     data.specs[from] = outgoing
     return keep
 end
--- WoW Forever: the secondary talent group starts as a copy of the primary
--- one's lists and spell choices the first time it is active; its bar layout
--- stays the current one until it has its own (Swap). Once per spec key and profile.
-local seededKey
+-- An initially empty active group stays empty through edits to Primary. Imports supply their own copy.
 local function SeedGroup(config)
     local spec = C.state.specID
-    if seededKey == spec then return end
-    seededKey = spec
-    if CDM.SpecGroup(spec) ~= 2 then return end
-    local lists = CDM.Codec.DecodeLists(Upcoming(config, "listsData"))
-    local spells = CDM.Codec.DecodeSpells(Upcoming(config, "spellsData"))
-    if not CDM.SeedGroup(lists, spells, spec) then return end
-    local listsText, spellsText = CDM.Codec.EncodeLists(lists), CDM.Codec.EncodeSpells(spells)
+    if CDM.SpecGroup(spec) ~= 2 then
+        seededKey = nil
+        return
+    end
+    local a, b = Upcoming(config, "listsData"), Upcoming(config, "spellsData")
+    if seededKey == spec and (not seededLists or seededLists == a and seededSpells == b) then return end
+    local listsText, spellsText, empty = CDM.Codec.SeedTalentGroup(a, b, spec)
+    seededKey, seededLists, seededSpells = spec, not empty and a, b
     if not (listsText and spellsText) then return end
     pendingCapture = pendingCapture or {}
+    seedPending = { lists = config.listsData, spells = config.spellsData }
+    seededLists, seededSpells = listsText, spellsText
     pendingCapture.listsData, pendingCapture.spellsData = listsText, spellsText
     Settings.DecodeData(config)
     C_Timer.After(0, PersistCapture)
@@ -783,8 +792,9 @@ end
 -- Activation: Blizzard's layout is read before the takeover touches its
 -- bars; on a fresh login the capture waits for Blizzard's data.
 function Settings.BeginCapture(config)
-    if captureConfig == config then return end
-    captureConfig, seededKey = config, nil
+    if captureConfig == config then return CheckSeed(config) end
+    captureConfig = config
+    seededKey, seededLists, seededSpells, seedPending = nil, nil, nil, nil
     captureWait, pendingCapture = false, nil
     if config.captured ~= true or Outdated(config) then
         if C.Catalog.Ready() then
@@ -806,5 +816,6 @@ function Settings.CaptureAfterCombat()
 end
 function Settings.ForgetCapture()
     captureConfig = nil
+    seededKey, seededLists, seededSpells, seedPending = nil, nil, nil, nil
     captureWait, pendingCapture = false, nil
 end

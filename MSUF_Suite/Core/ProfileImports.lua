@@ -94,8 +94,19 @@ local function ApplySkin(skin, profile)
     return false, reason or "Profile import failed"
 end
 
+-- The running module keeps its config on import. Supply the active talent group's initial data in the same write.
+local function ImportTalentGroup(settings)
+    local playerSpec = Suite.Suite.CooldownManagerSpec
+    if not (Suite.Client.isForever and settings.listsData and playerSpec) then return end
+    local spec = playerSpec()
+    if Suite.CDM.SpecGroup(spec) ~= 2 then return end
+    local lists, spells = Suite.CDM.Codec.SeedTalentGroup(settings.listsData, settings.spellsData, spec)
+    if lists and spells then settings.listsData, settings.spellsData = lists, spells end
+end
+
 local function CommitModule(change)
     IO.lastNameplateReport = nil
+    if change.id == "cooldownManager" then ImportTalentGroup(change.settings) end
     local ok, reason = Suite.Suite.SetMany(change.id, change.settings)
     if ok and change.companion then
         ok, reason = Suite.Suite.SetMany(change.companion.id, change.companion.settings)
