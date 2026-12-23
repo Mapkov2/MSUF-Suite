@@ -55,6 +55,7 @@ local function ParseChoices(encoded)
     local choices = {}
     for line in (encoded or ""):gmatch("[^\r\n]+") do
         local key, channels, sound = line:match("^([^\t]+)\t([^\t]*)\t([^\t]*)$")
+        if key then key = NS.InventoryRules.Fold(key) end
         if key and not choices[key] then
             choices[key] = { channels = channels, sound = (soundByKey[sound] or MediaName(sound)) and sound or DEFAULT }
         end
@@ -66,7 +67,7 @@ local function ParsePhrases(words)
     local phrases, seen = {}, {}
     for text in words:gmatch("[^\r\n]+") do
         text = Trim(text)
-        local key = text:lower()
+        local key = NS.InventoryRules.Fold(text)
         if #text > 0 and Characters(text) <= MAX_PHRASE and not seen[key] then
             seen[key] = true
             phrases[#phrases + 1] = { key = key, label = text }
@@ -122,10 +123,8 @@ local function ConfigureChannels(phrase, encoded, config)
             local key = keys[i]
             local name = NamedChannel(key)
             if name then
-                local lower = name:lower()
                 if not phrase.publicNames then phrase.publicNames = {} end
-                phrase.publicNames[lower] = true
-                M.publicNames[lower] = true
+                phrase.publicNames[name:lower()] = true
                 M.hasNamedPublic = true
             elseif key ~= "channels" then
                 Route(phrase, key)
@@ -185,7 +184,22 @@ end
 
 local function PlainText(text)
     if not text:find("|", 1, true) then return text end
-    return text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
+    return text:gsub("|cn[%w_]+:", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+        :gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
+end
+
+-- The first message of a channel: the event names a zone channel with its zone
+-- ("Trade - City"), the channel list without it. Every phrase that watches it
+-- also keeps the event's own spelling, so later messages need one lookup.
+local function LearnChannel(channel)
+    local full, watched = channel:lower(), false
+    local name = full:gsub("%s%-%s.*", "")
+    for _, phrase in ipairs(M.phrases) do
+        local names = phrase.publicNames
+        if names and (names[full] or names[name]) then names[channel], watched = true, true end
+    end
+    M.publicNames[channel] = watched
+    return watched
 end
 
 local function Message(_, event, text, author, _, _, _, _, _, _, channelName)
@@ -196,8 +210,12 @@ local function Message(_, event, text, author, _, _, _, _, _, _, channelName)
     if scope == "channels" then
         channel = S.PublicText(channelName)
         if channel and #channel > MAX_CHANNEL then channel = nil end
-        if channel and M.hasNamedPublic then key = channel:lower() end
-        if not M.anyPublic and not (key and M.publicNames[key]) then return end
+        if channel and M.hasNamedPublic then
+            local watched = M.publicNames[channel]
+            if watched == nil then watched = LearnChannel(channel) end
+            if watched then key = channel end
+        end
+        if not M.anyPublic and not key then return end
     end
     local now = GetTime()
     if not S.Finite(now) then return end
@@ -206,7 +224,7 @@ local function Message(_, event, text, author, _, _, _, _, _, _, channelName)
         local phrase = phrases[i]
         local inChannel = scope ~= "channels" or phrase.allPublic or key and phrase.publicNames[key]
         if now >= phrase.nextAt and inChannel then
-            if not plain then plain = PlainText(text):lower() end
+            if not plain then plain = NS.InventoryRules.Fold(PlainText(text)) end
             if plain:find(phrase.key, 1, true) then
                 -- One native group query only when an instance message matches a phrase.
                 if scope == INSTANCE and not instanceScope then
@@ -261,7 +279,7 @@ local function EditPhrase(_, row)
             if not ValidField(text, MAX_PHRASE * 4) or Characters(text) > MAX_PHRASE then
                 return false, "Enter a phrase of 1 to 80 characters without formatting codes."
             end
-            local key = text:lower()
+            local key = NS.InventoryRules.Fold(text)
             for i, phrase in ipairs(rules) do
                 if i ~= index and phrase.key == key then return false, "That phrase is already watched." end
             end
@@ -274,7 +292,7 @@ end
 
 local function RemovePhrase(_, row)
     local current, rules = Current(), CopyRules()
-    S.Confirm("keywordRemovePhrase", { text = S.Text("Stop watching %s?"):format(row.label), callback = function()
+    S.Confirm("keywordRemovePhrase", { text = S.Text("Stop watching %s?"), text_arg1 = row.label, callback = function()
         if not current() then return end
         table.remove(rules, row.index)
         SavePhrases(rules)

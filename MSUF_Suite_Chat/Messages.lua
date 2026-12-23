@@ -1,19 +1,9 @@
 local _, P = ...
 local S = P.Suite
 local C = P.Chat
--- Optional message tools: clickable URLs, class-colored group names, keyword
--- highlight, short channel prefixes, a timestamp on every line, saved
--- history, channel sounds and the idle fade's wake-up. A secure post-hook on
--- a window's AddMessage sees each line; a line that changes is rewritten in
--- place through the window's own TransformMessages, so Blizzard's elevation
--- barrier keeps every access ID, event argument and censorship formatter and
--- nothing is delivered again.
--- The combat log (ChatFrame2, Blizzard_CombatLog's COMBATLOG) prints far
--- more lines than anyone reads: its lines only wake the idle fade. Its text
--- tools would rewrite the whole window per line, and Blizzard_CombatLog
--- rebuilds the window from the client's own entries; Blizzard's combat log
--- has its own Timestamp setting. Everything a line needs is compiled when
--- the settings change.
+-- Compile line formatting when settings change. The AddMessage post-hook rewrites changed lines in place
+-- with TransformMessages to retain access IDs, event arguments and censorship without redelivery.
+-- Blizzard rebuilds its combat log and owns its timestamps. Only wake the idle fade there.
 local NS = P.NS
 local PublicText, Public = S.PublicText, S.Public
 local HistoryRing, HistoryStore, HistoryReplay = C.HistoryRing, C.HistoryStore, C.HistoryReplay
@@ -41,14 +31,11 @@ local stampLinkRegistered, urlFilter
 local MAX_KEYWORDS, MAX_KEYWORD_BYTES = 20, 64
 local DEFAULT_HIGHLIGHT = "ffd100"
 local PIPE = 124
--- A channel's sound plays at most once per SOUND_GAP seconds, so a burst of
--- lines is one cue.
+-- Coalesce each channel's sound within SOUND_GAP seconds.
 local SOUND_GAP = 1
 local SOUND_GUID = 12
--- What date() writes for a specifier of DATE_SPEC, as a pattern: numbers by
--- default, the C library's names, %c, %x and %X as the Windows and macOS
--- runtimes write them, the zone (an offset or the system's zone name) and a
--- literal %. A stamp the pattern misses is stamped as before.
+-- Match numeric fields, locale names, platform date formats, time zones and literal percent signs.
+-- Unrecognized stamps keep the usual timestamp behavior.
 local SPEC_PATTERNS = {
     a = "%a+", A = "%a+", b = "%a+", B = "%a+", p = "%a+",
     c = "[%w/ ]-%d+:%d+:%d+[%w ]-", x = "%d+[/%.%-]%d+[/%.%-]%d+", X = "%d+:%d+:%d+",
@@ -60,8 +47,8 @@ local CHANNELS = {
 }
 -- frame -> { live, ring, key, source, rendered, matches, transform }
 local hooks = setmetatable({}, { __mode = "k" })
--- Short group labels: linkLabels by the label of Blizzard's channel link,
--- plainLabels (label, short, ...) for a label without one (the raid warning).
+-- Short labels: linkLabels by the label of Blizzard's channel link (a world channel's from its first line
+-- on), plainLabels (label, short, ...) for a label without one (the raid warning).
 local members, shortcuts, linkLabels, plainLabels = {}, {}, {}, {}
 -- Reused buffers of the formatting passes (the outer one splits around
 -- native links, the inner one around URLs, the last one around keyword hits).
@@ -94,10 +81,11 @@ local function WholeWord(run, start, finish)
     return before ~= PIPE and not WordByte(before) and not WordByte(run:byte(finish + 1))
 end
 
--- Wraps every whole-word hit of pattern in the highlight color. A run
--- without a hit comes back untouched, and nothing is allocated for it.
-local function MarkWord(run, pattern)
-    local start, finish = run:find(pattern)
+-- ASCII patterns avoid copying the line. The Latin and Cyrillic fold
+-- preserves byte offsets, so the colored substring keeps its original case.
+local function MarkWord(run, pattern, folded)
+    local target = folded or run
+    local start, finish = target:find(pattern, 1, folded ~= nil)
     if not start then return run end
     local count, index = 0, 1
     while start do
@@ -106,7 +94,7 @@ local function MarkWord(run, pattern)
             marks[count + 2] = keywordOpen .. run:sub(start, finish) .. "|r"
             count, index = count + 2, finish + 1
         end
-        start, finish = run:find(pattern, finish + 1)
+        start, finish = target:find(pattern, finish + 1, folded ~= nil)
     end
     if count == 0 then return run end
     marks[count + 1] = run:sub(index)
@@ -114,7 +102,17 @@ local function MarkWord(run, pattern)
 end
 
 local function Highlight(run)
-    for i = 1, #keywords do run = MarkWord(run, keywords[i]) end
+    local folded
+    for i = 1, #keywords do
+        local word, marked = keywords[i]
+        if type(word) == "table" then
+            folded = folded or P.NS.InventoryRules.Fold(run)
+            marked = MarkWord(run, word.literal, folded)
+        else
+            marked = MarkWord(run, word)
+        end
+        if marked ~= run then run, folded = marked, nil end
+    end
     return run
 end
 
@@ -218,12 +216,13 @@ local function SetMessageFilters(events, filter, enabled)
     for _, event in ipairs(events) do set(event, filter) end
 end
 
--- A world channel's "[2. Trade - City]" as its shortcut or "[2]".
+-- A world channel's "[2. Trade - City]" as its shortcut or "[2]". The list
+-- names a zone channel without its zone; a community is "Name - Stream" in full.
 local function ShortLabel(label)
-    local short = linkLabels[label]
-    if short then return short end
     local number, name = label:match("^%[(%d+)%. (.+)%]$")
-    if number then return "[" .. (shortcuts[name] or number) .. "]" end
+    local short = number and "[" .. (shortcuts[name] or shortcuts[name:gsub("%s%-%s.*", "")] or number) .. "]"
+    linkLabels[label] = short
+    return short
 end
 
 -- Prefix labels differ by client language. Only the line's own prefix
@@ -237,7 +236,7 @@ local function ShortChannels(text)
     if not first then return text end
     local _, _, open, label, close = text:find("^|Hchannel:[^|]*|h()(%b[])()|h", first)
     if label then
-        local short = ShortLabel(label)
+        local short = linkLabels[label] or ShortLabel(label)
         if not short then return text end
         return text:sub(1, open - 1) .. short .. text:sub(close)
     end
@@ -390,13 +389,13 @@ end
 
 local function AddKeyword(seen, word)
     word = word:match("^%s*(.-)%s*$")
-    local key = word:lower()
+    local key = P.NS.InventoryRules.Fold(word)
     if word == "" or #word > MAX_KEYWORD_BYTES or #keywords >= MAX_KEYWORDS or seen[key]
         or word:find("[%c|]") then
         return
     end
     seen[key] = true
-    keywords[#keywords + 1] = KeywordPattern(word)
+    keywords[#keywords + 1] = word:find("[\128-\255]") and { literal = key } or KeywordPattern(word)
 end
 
 -- Cold path: the words of highlightWords, and the player's own name when

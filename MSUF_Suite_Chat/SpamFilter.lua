@@ -67,6 +67,16 @@ local function IsRepeat(text, sender, channel)
     return false
 end
 
+-- The event names a zone channel with its zone ("Trade - City"), the player
+-- without it. The answer stays under the event's own spelling, so the next
+-- line of the channel needs one lookup.
+local function Listed(baseName)
+    local channels, name = rules.channels, baseName:lower()
+    local listed = channels[name] or channels[name:gsub("%s%-%s.*", "")] or false
+    channels[baseName] = listed
+    return listed
+end
+
 -- Both clients call this before the chat frame formats the event. The registry
 -- skips inaccessible text, and the fields used here are checked independently.
 local function Filter(_, _, text, sender, _, channel, _, _, _, _, baseName, _, lineID, guid)
@@ -79,8 +89,10 @@ local function Filter(_, _, text, sender, _, channel, _, _, _, _, baseName, _, l
     if cached == false then return false end
     if rules.scoped then
         if not PublicText(baseName) then return false end
-        if cached == nil and not rules.channels[baseName:lower()] then
-            return hasID and RememberDecision(lineID, false) or false
+        if cached == nil then
+            local listed = rules.channels[baseName]
+            if listed == nil then listed = Listed(baseName) end
+            if not listed then return hasID and RememberDecision(lineID, false) or false end
         end
     end
     if not PublicText(text) or #text > MESSAGE_LIMIT or not PublicText(sender)

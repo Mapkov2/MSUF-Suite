@@ -86,7 +86,7 @@ assert(Deliver(frameA, "cheap bOoSt!", 100) and Deliver(frameB, "cheap bOoSt!", 
 assert(Deliver(frameB, "deal: 50% [OFF] now", 101), "literal punctuation changed into a pattern")
 assert(not Deliver(frameB, "deal: 50x off now", 102), "pattern punctuation blocked an unrelated line")
 assert(Deliver(frameA, "take the Free Carry now", 103, nil, "4. LookingForGroup", "LookingForGroup"), "newline phrase")
-assert(not Deliver(frameA, "boost", 104, nil, "1. General - Stormwind", "General"), "non-selected channel was filtered")
+assert(not Deliver(frameA, "boost", 104, nil, "1. General - Stormwind", "General - Stormwind"), "non-selected channel was filtered")
 assert(not Deliver(frameA, "boost", 105, nil, nil, nil, "Player-self"), "own outgoing line was hidden")
 
 -- Native filters run on several frames. A distinct ID counts as a repeat
@@ -126,7 +126,7 @@ end
 
 now = 20
 assert(not Deliver(frameA, "sale", 204, nil, nil, nil, "Player-another"), "another sender was suppressed")
-assert(not Deliver(frameA, "sale", 205, nil, "2. Trade - Another Zone"), "another channel was suppressed")
+assert(not Deliver(frameA, "sale", 205, nil, "2. Trade - Another Zone", "Trade - Another Zone"), "another channel was suppressed")
 assert(Deliver(frameA, "sale", 206), "repeat inside interval was visible")
 Configure(true, " BOOST ; 50% [off]\nFree carry", 20, " Trade, LookingForGroup ")
 assert(adds == 1 and guidReads == 1 and Deliver(frameA, "sale", 207), "unchanged refresh reset repeat state")

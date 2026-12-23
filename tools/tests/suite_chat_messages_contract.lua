@@ -419,6 +419,27 @@ assert(shortened:find("|Hchannel:channel:2|h[Gen]|h |Hplayer:Mapko|h[Mapko]|h: h
     "a world channel shortcut was not applied")
 shortened = Rendered("|Hchannel:channel:5|h[5. Newcomers]|h |Hplayer:Mapko|h[Mapko]|h: hi")
 assert(shortened:find("|Hchannel:channel:5|h[5]|h", 1, true), "a world channel without a shortcut kept its name")
+-- The client writes a zone channel with its zone, which changes as the player travels ([arg4] in ChatFrameOverrides,
+-- "General - Ironforge" in ChatFrameUtil.lua); the field's own example names it without. A community is "Name - Stream".
+do
+    local example = catalogNS.SuiteCatalog.chat.rules.channelShortcuts.placeholder
+    local function Prefix(label)
+        return Rendered("|Hchannel:channel:2|h" .. label .. "|h |Hplayer:Bob|h[Bob]|h: Trade - City"):match("|h(%b[])|h")
+    end
+    for _, case in ipairs({ { example, "[2. Trade - City]", "[T]" }, { example, "[1. General - Elwynn Forest]", "[G]" },
+        { example, "[1. General - Stormwind City]", "[G]" }, { example, "[3. LocalDefense - Elwynn Forest]", "[3]" },
+        { example, "[4. LookingForGroup]", "[4]" }, { "Trade=Tr", "[2. Trade - City]", "[Tr]" }, { "", "[2. Trade - City]", "[2]" },
+        { "Raiders=R; Raiders - Loot=L", "[5. Raiders - Loot]", "[L]" },
+        { "Raiders=R; Raiders - Loot=L", "[6. Raiders - Talk - Two]", "[R]" } }) do
+        config.channelShortcuts = case[1]
+        C.CompileMessages(config)
+        stringReads = 0
+        for _ = 1, 2 do eq(Prefix(case[2]), case[3], "shortcuts '" .. case[1] .. "' for " .. case[2]) end
+        eq(stringReads, 0, "a line read Blizzard's channel labels")
+    end
+    config.channelShortcuts = "General=Gen"
+    C.CompileMessages(config)
+end
 -- Only the line's own prefix is shortened, never its text (ChatFrameOverrides:
 -- [timestamp]|Hchannel:...|h[label]|h sender: text; the raid warning's label
 -- has no link and stands before the sender's).
@@ -1066,7 +1087,7 @@ do
     local function noop() end
     local function Never() return false end
     config.saveHistory, config.historyWhispers, config.historyConversations, config.historyLines = true, true, true, 200
-    config.allTimestamps, config.idleSeconds, config.coloredUnreadTabs, config.inputKeepLinksClear = true, 0, false, false
+    config.allTimestamps, config.idleSeconds, config.coloredUnreadTabs, config.inputKeepLinksClear = true, 0, true, false
     ChatTypeInfo = { SYSTEM = { id = 1 }, WHISPER = { id = 7 }, WHISPER_INFORM = { id = 8 } }
     NS.InCombat = function() return combat end
     S.Queue, S.Install, context.Property, context.RestoreProperty = noop, noop, noop, noop
