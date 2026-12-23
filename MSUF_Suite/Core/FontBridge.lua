@@ -72,7 +72,17 @@ S.GlobalFontPath = NS.GlobalFontPath
 -- and no Blizzard Lua reads it.
 local damageFontProbe
 function S.ApplyDamageTextFont()
-    local c = S.Config("floatingCombatText")
+    -- During ADDON_LOADED the Suite may still point at the previous
+    -- character. Read the host's target without activating or editing it.
+    local name = NS.HostBridge.ActiveFrameProfileName()
+    local target = name and NS.Database.ReadProfile(name)
+    local c
+    if target then
+        local modules = target.suite and target.suite.modules
+        c = modules and modules.floatingCombatText
+    else
+        c = S.Config("floatingCombatText")
+    end
     if not (c and c.enabled and c.blizzardDamageFont) then return end
     local path = NS.ResolveFont(c.font) or NS.GlobalFontPath()
     damageFontProbe = damageFontProbe or CreateFrame("Frame"):CreateFontString()

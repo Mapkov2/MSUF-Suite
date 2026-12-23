@@ -178,6 +178,12 @@ end
 -- Blizzard's own damage numbers (Your hits in a group) take the combat text font at login.
 do
     local combatText = { enabled = true, blizzardDamageFont = true, font = "" }
+    local requested
+    NS.HostBridge.ActiveFrameProfileName = function() return requested end
+    NS.Database = { ReadProfile = function(name)
+        assert(name == "Other")
+        return { suite = { modules = { floatingCombatText = { enabled = true, blizzardDamageFont = true, font = "Picked" } } } }
+    end }
     local refused = {}
     S.Config = function(id) assert(id == "floatingCombatText"); return combatText end
     NS.ResolveFont = function(key) if key == "Picked" then return "Picked.ttf" end end
@@ -192,6 +198,10 @@ do
     path, DAMAGE_TEXT_FONT = "Global.ttf", "Fonts\\FRIZQT__.TTF"
     S.ApplyDamageTextFont()
     assert(DAMAGE_TEXT_FONT == "Global.ttf", "the inherited combat text font did not reach Blizzard's numbers")
+    requested = "Other"
+    S.ApplyDamageTextFont()
+    assert(DAMAGE_TEXT_FONT == "Picked.ttf" and combatText.font ~= "Picked", "the previous character supplied the font")
+    requested = nil
     combatText.font = "Picked"
     S.ApplyDamageTextFont()
     assert(DAMAGE_TEXT_FONT == "Picked.ttf" and probes == 1, "the chosen combat text font did not reach Blizzard's numbers")
