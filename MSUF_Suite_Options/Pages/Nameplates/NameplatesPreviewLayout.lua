@@ -36,10 +36,10 @@ end
 -- UpdateAnchors sets both edges against the container when the health
 -- value stays inside the bar. The badge then sits outside this text span.
 function Layout.NativeHeader(m, setup)
-    m.insideWhenAbove = setup("healthTextInsideBarWhenNameAboveHealthBar", m.forever)
-    local justify = NamePlateSetupOptions.nameJustificationWhenAboveHealthBar
-    m.aboveJustify = Public(justify) and (justify == "LEFT" or justify == "CENTER" or justify == "RIGHT")
-        and justify or (m.forever and "CENTER" or "LEFT")
+    local fallback = m.forever and "CENTER" or "LEFT"
+    m.insideWhenAbove = setup("healthTextInsideBarWhenNameAboveHealthBar", m.forever == true)
+    local justify = setup("nameJustificationWhenAboveHealthBar", fallback)
+    m.aboveJustify = (justify == "LEFT" or justify == "CENTER" or justify == "RIGHT") and justify or fallback
 end
 
 -- Measure the editor's own formatted value after its font has been applied.
@@ -137,8 +137,8 @@ function Layout.HealthTextAnchor(nameAnchor, insideWhenAbove, classicBar)
     return "RIGHT", "RIGHT", -4, nameAnchor == 3 and classicBar == true and -.5 or 0
 end
 
-function Layout.PlaceHealthText(s, m, SetupToggle, Place)
-    local point, relative, x, y = Layout.HealthTextAnchor(m.nameAnchor, m.insideWhenAbove, SetupToggle("useClassicHealthBar", m.classic))
+function Layout.PlaceHealthText(s, m, SetupOption, Place)
+    local point, relative, x, y = Layout.HealthTextAnchor(m.nameAnchor, m.insideWhenAbove, SetupOption("useClassicHealthBar", m.classic))
     s.value:SetJustifyH("RIGHT")
     s.value:SetJustifyV(point == "BOTTOMRIGHT" and "BOTTOM" or "MIDDLE")
     Place(s, s.healthText, point, s.bar, relative, x, y, "HealthText")

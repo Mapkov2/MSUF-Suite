@@ -41,9 +41,9 @@ local function SetupNumber(key, fallback)
     return fallback
 end
 
-local function SetupToggle(key, fallback)
+local function SetupOption(key, fallback)
     local value = NamePlateSetupOptions[key]
-    if P.Suite.Public(value) and type(value) == "boolean" then return value end
+    if P.Suite.Public(value) and type(value) == type(fallback) then return value end
     return fallback
 end
 
@@ -378,11 +378,11 @@ local function Metrics(editor, s, m)
     m.castHeight, m.iconWidth, m.iconHeight = Style.CastDimensions(
         m.styled and Get(m, prefix .. "CastHeight"), m.styled and Get(m, prefix .. "CastIconSize"),
         castBaseHeight, iconWidth, iconHeight)
-    m.classicCast = SetupToggle("useClassicCastBar", m.classic)
-    m.castInside = SetupToggle("spellNameInsideCastBar", style == 2 or style == 4)
+    m.classicCast = SetupOption("useClassicCastBar", m.classic)
+    m.castInside = SetupOption("spellNameInsideCastBar", style == 2 or style == 4)
     local fallbackAnchor = m.classic and 3 or (style == 0 or style == 2) and 1 or 2
     m.nameAnchor = SetupNumber("unitNameAnchorStyle", fallbackAnchor)
-    P.NameplatesPreviewLayout.NativeHeader(m, SetupToggle)
+    P.NameplatesPreviewLayout.NativeHeader(m, SetupOption)
     m.nameSpacing = SetupNumber("healthBarToNameAboveSpacing", (m.classic and 4 or 2) * barV)
     m.castSpacing = SetupNumber("castBarToHealthBarSpacing", (m.classic and 4 or 2) * barV)
     return m
@@ -744,7 +744,7 @@ local function Render(editor, s)
     RenderFonts(s, m)
     m.availableNameWidth = P.NameplatesPreviewLayout.NameRoom(s, m)
     P.NameplatesPreviewLayout.RenderName(s, m, SetupNumber, Place)
-    P.NameplatesPreviewLayout.PlaceHealthText(s, m, SetupToggle, Place)
+    P.NameplatesPreviewLayout.PlaceHealthText(s, m, SetupOption, Place)
     RenderNameText(editor, s, m)
     P.NameplatesPreviewDecor.PaintMirroredHeader(s, m)
     RenderCastAndAuras(editor, s, m)

@@ -41,9 +41,9 @@ local function Region()
     return region
 end
 -- The preview's own helpers, as NameplatesPreview.lua passes them.
-local function SetupToggle(key, fallback)
+local function SetupOption(key, fallback)
     local value = NamePlateSetupOptions[key]
-    if P.Suite.Public(value) and type(value) == "boolean" then return value end
+    if P.Suite.Public(value) and type(value) == type(fallback) then return value end
     return fallback
 end
 local function Place(s, frame, point, owner, relative, x, y, key)
@@ -62,9 +62,9 @@ for _, forever in ipairs({ false, true }) do
         NamePlateSetupOptions = { unitNameAnchorStyle = case[1], useClassicHealthBar = case[3] }
         if forever then NamePlateSetupOptions.healthTextInsideBarWhenNameAboveHealthBar = case[2] == true end
         local m = { nameAnchor = case[1], classic = false, skinDisabled = false, forever = forever }
-        Layout.NativeHeader(m, SetupToggle)
+        Layout.NativeHeader(m, SetupOption)
         local s = { prefix = "enemy", metrics = m, bar = Region(), healthText = Region(), value = Region() }
-        Layout.PlaceHealthText(s, m, SetupToggle, Place)
+        Layout.PlaceHealthText(s, m, SetupOption, Place)
         local point = s.healthText.point
         local inside = forever and case[2] == true
         local wantPoint, wantRelative, wantY = case[4], case[5], case[7]
@@ -77,16 +77,33 @@ for _, forever in ipairs({ false, true }) do
             "preview value text is not aligned to its native edge")
     end
 end
+-- Both header values belong to the same client setup. A retail client
+-- without the optional fields must keep its defaults after a Forever sample.
+do
+    local m = { nameAnchor = 2, forever = true }
+    Layout.NativeHeader(m, function(key)
+        if key == "nameJustificationWhenAboveHealthBar" then return "RIGHT" end
+        assert(key == "healthTextInsideBarWhenNameAboveHealthBar")
+        return false
+    end)
+    assert(m.aboveJustify == "RIGHT" and m.insideWhenAbove == false, "name and health did not read the same setup")
+    NamePlateSetupOptions = { nameJustificationWhenAboveHealthBar = "secret", healthTextInsideBarWhenNameAboveHealthBar = "secret" }
+    Layout.NativeHeader(m, SetupOption)
+    assert(m.aboveJustify == "CENTER" and m.insideWhenAbove == true, "restricted Forever header lost its defaults")
+    NamePlateSetupOptions, m.forever = {}, false
+    Layout.NativeHeader(m, SetupOption)
+    assert(m.aboveJustify == "LEFT" and m.insideWhenAbove == false, "missing retail options inherited the last header")
+end
 -- A restricted setup value falls back to the client's own default (outside).
 NamePlateSetupOptions = { unitNameAnchorStyle = 2, healthTextInsideBarWhenNameAboveHealthBar = "secret" }
 local s = { prefix = "enemy", metrics = { nameAnchor = 2, classic = false, skinDisabled = false }, bar = Region(), healthText = Region(), value = Region() }
-Layout.NativeHeader(s.metrics, SetupToggle)
-Layout.PlaceHealthText(s, s.metrics, SetupToggle, Place)
+Layout.NativeHeader(s.metrics, SetupOption)
+Layout.PlaceHealthText(s, s.metrics, SetupOption, Place)
 assert(s.healthText.point[1] == "BOTTOMRIGHT", "a secret setup flag moved the health text into the bar")
 -- A disabled skin ignores the saved offsets, as the live Blizzard plate does.
 s.metrics.skinDisabled = true
-Layout.NativeHeader(s.metrics, SetupToggle)
-Layout.PlaceHealthText(s, s.metrics, SetupToggle, Place)
+Layout.NativeHeader(s.metrics, SetupOption)
+Layout.PlaceHealthText(s, s.metrics, SetupOption, Place)
 assert(s.healthText.point[4] == -4 and s.healthText.point[5] == 2, "disabled skin applied saved offsets")
 
 -- The sample value uses the live formatter, once per sample percent.
@@ -103,7 +120,7 @@ assert(Layout.HealthValue(100) == "3500000 K" and #calls == 2)
 local file = assert(io.open(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreview.lua", "rb"))
 local source = file:read("*a")
 file:close()
-assert(source:find("P.NameplatesPreviewLayout.PlaceHealthText(s, m, SetupToggle, Place)", 1, true)
+assert(source:find("P.NameplatesPreviewLayout.PlaceHealthText(s, m, SetupOption, Place)", 1, true)
     and source:find("P.NameplatesPreviewLayout.HealthValue(health)", 1, true),
     "the preview no longer places or formats the health value like the live plate")
 assert(not source:find("%.1fM", 1, true), "the preview still invents its own number format")
