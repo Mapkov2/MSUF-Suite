@@ -289,7 +289,7 @@ do
     assert(#W.taint == 0 and #W.errors == 0, "modeled native failure: " .. table.concat(W.taint, ", "))
 end
 
-if flavor == "Forever" then
+do
     local W = World({ tool = { quality = 3 } })
     local dust = 413
     W.Define(dust, { name = "Strange Dust", quality = 1, sellPrice = 1, class = Enum.ItemClass.Tradegoods, subclass = 12 })

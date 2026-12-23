@@ -162,7 +162,7 @@ end
 -- The slower tests, for the cheapest few only. sets: ReadSets() succeeded.
 local function Allowed(record, sets)
     if QuestItem(record.bag, record.slot) then return false end
-    if NS.Client.isForever and M.config.keepEnchanting ~= false then
+    if M.config.keepEnchanting ~= false then
         local _, _, _, _, _, class, subclass = C_Item.GetItemInfoInstant(record.itemID)
         if not S.Finite(class) or (class == Enum.ItemClass.Tradegoods
             and (not S.Finite(subclass) or subclass == ENCHANTING_MATERIALS)) then return false end
