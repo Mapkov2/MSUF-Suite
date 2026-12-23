@@ -97,10 +97,13 @@ local function Restore(before, after, config)
 end
 -- text: the note, or a function of run's extra results that returns it.
 function Page.WithUndo(text, keys, run)
-    local before = Snapshot(keys)
+    local before, spells = Snapshot(keys), P.Get(ID, "spellsData")
     local ok, reason, extra, skipped = run()
     if not ok then return false, reason end
     local after, config = Snapshot(keys), S.Config(ID)
+    -- A list gesture that opens a talent group stores its spell choices too (Page.OpenGroup).
+    local choices = P.Get(ID, "spellsData")
+    if choices ~= spells then before.spellsData, after.spellsData = spells, choices end
     for key, value in pairs(after) do
         if before[key] ~= value then
             if type(text) == "function" then text = text(reason, extra, skipped) end
