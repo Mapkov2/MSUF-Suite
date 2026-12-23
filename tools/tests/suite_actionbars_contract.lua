@@ -332,6 +332,7 @@ SetModifiedClick = function(action, value)
 end
 local barPage=1
 local RENV={tonumber=tonumber,tostring=tostring,floor=math.floor,
+    SecureCmdOptionParse=function(test) assert(test=="[combat] 1") return combat and "1" or nil end,
     HasAction=function(slot) return actions[slot]~=nil end,
     GetActionInfo=function(slot) local a=actions[slot];if a then return a.kind,a.id,a.sub end end,
     IsPressHoldReleaseSpell=function(id) return pressHold[id]==true end,
@@ -394,7 +395,7 @@ TEMPLATES.SecureHandlerBaseTemplate=function(frame) frame.explicit=true end
 TEMPLATES.SecureHandlerStateTemplate=function(frame) frame.explicit=true;frame.scripts.OnAttributeChanged=StateHandler end
 TEMPLATES.SecureActionButtonTemplate=function(frame)
     frame.explicit=true
-    frame.scripts.OnClick=function(self,button,down) clicks[#clicks+1]={frame=self,button=button,down=down,keydown=self.attrs.useOnKeyDown} end
+    frame.scripts.OnClick=function(self,button,down) clicks[#clicks+1]={frame=self,button=button,down=down,keydown=self.attrs.useOnKeyDown,unit=self.attrs.unit} end
 end
 local function ActionRegions(frame)
     for _,key in ipairs({"icon","IconMask","NormalTexture","PushedTexture","HighlightTexture","CheckedTexture","SlotArt","SlotBackground",
@@ -482,10 +483,11 @@ SecureHandlerWrapScript=function(frame,script,header,pre,post)
     local wrapped
     if script=="OnClick" then
         wrapped=function(self,button,down)
-            local newbutton=RunSnippet(self,pre,{button=button,down=down},header)
+            local newbutton,message=RunSnippet(self,pre,{button=button,down=down},header)
             if newbutton==false then return end
             if newbutton then button=tostring(newbutton) end
             if original then original(self,button,down) end
+            if post and message~=nil then RunSnippet(self,post,{message=message},header) end
         end
     elseif script=="OnDragStart" or script=="OnReceiveDrag" then
         wrapped=function(self,button)
@@ -2893,7 +2895,7 @@ for index=1,10 do
         assert(button.name=="MSUFSuiteBar"..index.."Button"..i and button.explicit)
         assert(button.clickTypes[1]=="AnyDown" and button.clickTypes[2]=="AnyUp" and button.attrs.index==i)
         if index==10 then
-            assert(rec.virtual and not rec.slot and not button.attrs.action and not button.attrs.type and button.wraps==1,
+            assert(rec.virtual and not rec.slot and not button.attrs.action and button.attrs.type=="none" and button.wraps==1,
                 "independent bar borrowed a native action slot")
         else
             assert(button.attrs.type=="action" and button.attrs.typerelease=="actionrelease" and button.wraps==3)
@@ -4401,7 +4403,7 @@ do
     Drop()
     assert(held == nil and rec.button.attrs.type == "macro" and rec.button.attrs.macro == 1, "the free bar rejected a macro")
     Changed(1, nil)
-    assert(rec.button.attrs.type == nil and rec.button.attrs.independentfilled == false and not rec.virtualAction,
+    assert(rec.button.attrs.type == "none" and rec.button.attrs.independentfilled == false and not rec.virtualAction,
         "a deleted macro still occupies its bar 10 button")
     Changed(3, "Burst")
     assert(rec.button.attrs.macro == 3 and rec.button.attrs.independentfilled == true, "a macro that came back lost its button")

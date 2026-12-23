@@ -99,10 +99,14 @@ local function Apply(rec, action)
         button:SetAttribute(rec.virtualAttribute, nil)
     end
     if attribute and button:GetAttribute(attribute) ~= value then button:SetAttribute(attribute, value) end
-    if button:GetAttribute("type") ~= kind then button:SetAttribute("type", kind) end
+    -- A nil type falls back to action slot 1 in BaseActionButtonMixin:UpdateFlyout.
+    local actionType = kind or "none"
+    if button:GetAttribute("type") ~= actionType then button:SetAttribute("type", actionType) end
     -- A missing set or macro frees its button; the saved name still finds a macro that comes back.
     if not kind and action and (action.kind == "equipmentset" or action.kind == "macro") then action = nil end
     local filled = action ~= nil
+    local receiver = filled or nil
+    if button:GetAttribute("ping-receiver") ~= receiver then button:SetAttribute("ping-receiver", receiver) end
     if button:GetAttribute("independentfilled") ~= filled then button:SetAttribute("independentfilled", filled) end
     rec.virtualAttribute, rec.virtualAction = attribute, action
 end
@@ -294,6 +298,27 @@ local function Pickup(action)
     return cursor and cursor.kind == action.kind and cursor.id == action.id
 end
 
+-- A failed pickup alone cannot distinguish a lost action from a filtered
+-- mount, a cancelled pickup or pet data that has not loaded yet.
+local function Lost(action)
+    local kind, id = action.kind, action.id
+    if kind == "spell" then
+        local known = C_SpellBook.IsSpellKnownOrInSpellBook(id)
+        return S.Public(known) and known == false
+    elseif kind == "item" then
+        local count = C_Item.GetItemCount(id)
+        return S.Finite(count) and count == 0
+    elseif kind == "flyout" then
+        local known = select(4, GetFlyoutInfo(id))
+        return S.Public(known) and known == false
+    elseif kind == "battlepet" then
+        local _, owned = C_PetJournal.GetNumPets()
+        if not S.Finite(owned) or owned <= 0 then return end
+        local species = C_PetJournal.GetPetInfoByPetID(id)
+        return S.Public(species) and not species
+    end
+end
+
 local function Editable(button)
     local rec = AB.records[button]
     if not AB.M.active or NS.InCombat() or not assignments or activeSpec ~= SpecKey() then return end
@@ -354,7 +379,9 @@ local function Drag(button)
     local held = GetCursorInfo()
     if not S.Public(held) or held then return end
     if not (AB.grid:GetAttribute("unlocked") or IsModifiedClick("PICKUPACTION")) then return end
-    if Pickup(rec.virtualAction) then Set(rec, nil) end
+    local copy = IsAnyIconSelectorPopupFrameShown()
+    local picked = Pickup(rec.virtualAction)
+    if not copy and (picked or Lost(rec.virtualAction)) then Set(rec, nil) end
 end
 
 local function Drop(button)
@@ -367,23 +394,41 @@ local function Drop(button)
         -- Native pickup can decline, e.g. a mount hidden by journal filters.
         -- Keep the slot until the old action is safely on the cursor.
         if previous.kind == action.kind and previous.id == action.id then return end
-        if not Pickup(previous) then
+        if Pickup(previous) then
+            Set(rec, action)
+            return
+        elseif not Lost(previous) then
             local held = GetCursorInfo()
             if S.Public(held) and held == nil then Pickup(action) end
             return
         end
-        Set(rec, action)
-    else
-        Set(rec, action)
-        ClearCursor()
     end
+    Set(rec, action)
+    ClearCursor()
 end
 
 -- A click while holding an action places it, just like a release-drag.
 -- Suppress the direct secure cast for this click while the cursor is busy.
 local CLICK = [[
 if self:GetAttribute("independentdrop") then return false end
-]] .. AB.SNIPPET.CLICK
+local mode=control:GetAttribute("mouseovercast")
+local mouseover
+if mode and (mode=="always" or IsModifiedClick("MOUSEOVERCAST")) and UnitExists("mouseover") then
+    local kind=self:GetAttribute("type")
+    local friendly=PlayerCanAssist("mouseover")
+    if kind=="spell" then
+        local spell=self:GetAttribute("spell")
+        mouseover=(friendly and IsSpellHelpful(spell)) or (not friendly and PlayerCanAttack("mouseover") and IsSpellHarmful(spell))
+    elseif kind=="item" or kind=="toy" then
+        local item=self:GetAttribute(kind)
+        mouseover=(friendly and IsHelpfulItem(item)) or (not friendly and PlayerCanAttack("mouseover") and IsHarmfulItem(item))
+    end
+end
+if mouseover then self:SetAttribute("unit","mouseover") end
+]] .. AB.SNIPPET.CLICK_MODE .. [[
+return key and "LeftButton" or button,mouseover
+]]
+local AFTER_CAST = [[if message then self:SetAttribute("unit",nil) end]]
 local function BeforeClick(button, mouse, down)
     if mouse == "Keybind" or down or not Editable(button) then return end
     local held = GetCursorInfo()
@@ -411,7 +456,7 @@ function Virtual.Setup(rec)
     button:SetAttribute("_childupdate-grid", GRID)
     button:SetScript("PreClick", BeforeClick)
     button:SetScript("PostClick", AfterClick)
-    SecureHandlerWrapScript(button, "OnClick", AB.grid, CLICK)
+    SecureHandlerWrapScript(button, "OnClick", AB.grid, CLICK, AFTER_CAST)
     button:SetScript("OnDragStart", Drag)
     button:SetScript("OnReceiveDrag", Drop)
 end

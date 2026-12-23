@@ -163,6 +163,10 @@ if show and not bar:GetAttribute("showempty") and (bar:GetAttribute("gridmask") 
 if show then self:Show() else self:Hide() end
 ]]
 AB.SNIPPET.BUTTON = AB.SNIPPET.NATIVE_BUTTON .. [[
+if not SecureCmdOptionParse("[combat] 1") then
+    local receiver=action and HasAction(action) or nil
+    if self:GetAttribute("ping-receiver")~=receiver then self:SetAttribute("ping-receiver",receiver) end
+end
 if action and IsPressHoldReleaseSpell then
     local kind,id=GetActionInfo(action)
     local hold
@@ -193,12 +197,12 @@ end
 -- Mouse clicks act on release like Blizzard's buttons; key clicks (routed
 -- with the "Keybind" button) follow ActionButtonUseKeyDown. Press-and-hold
 -- spells still start on the press through SecureActionButton_OnClick.
-AB.SNIPPET.CLICK = [[
+AB.SNIPPET.CLICK_MODE = [[
 local key=button=="Keybind"
 local wanted=key and control:GetAttribute("keydown") and true or false
 if self:GetAttribute("useOnKeyDown")~=wanted then self:SetAttribute("useOnKeyDown",wanted) end
-if key then return "LeftButton" end
 ]]
+AB.SNIPPET.CLICK = AB.SNIPPET.CLICK_MODE .. [[if key then return "LeftButton" end]]
 -- Pickups mirror Blizzard's rule (unlocked bars or the pickup modifier)
 -- and reveal empty slots on every owned bar, also in combat.
 AB.SNIPPET.NATIVE_DRAG = [[
@@ -209,8 +213,8 @@ if pickup then
 end
 ]]
 AB.SNIPPET.DRAG = AB.SNIPPET.NATIVE_DRAG .. [[
-if pickup then return "action",action end
-return false
+if not pickup then return false end
+if SecureCmdOptionParse("[combat] 1") then return "action",action end
 ]]
 -- Drops place the cursor into the slot. Dropping on an empty slot ends the
 -- drag, so the reveal clears; the target itself stays shown for its action.
@@ -282,6 +286,42 @@ local function Own(rec)
     return rec
 end
 
+-- PickupAny cannot pass the copy flag. Outside combat the secure drag
+-- wrapper delegates to this handler after checking the pickup modifier.
+local function DragSlot(button)
+    if M.active and not NS.InCombat() then PickupAction(button:GetAttribute("action"), IsAnyIconSelectorPopupFrameShown()) end
+end
+
+local function HasButtonAction(button)
+    local rec = M.active and AB.records[button]
+    if not rec then return false end
+    if rec.virtual then return rec.virtualAction ~= nil end
+    local filled = C_ActionBar.HasAction(rec.slot)
+    return S.Public(filled) and filled == true
+end
+
+-- PingableType_ActionButtonMixin queries these on demand. A macro needs
+-- resolving here because Suite buttons do not own Blizzard's .action field.
+local function PingInfo(button)
+    local rec = M.active and AB.records[button]
+    if not rec then return end
+    local kind, id, sub
+    if rec.virtual then
+        local action = rec.virtualAction
+        if not action then return end
+        kind, id = action.kind, action.id
+        if kind == "macro" then kind, id = "spell", AB.VirtualPaint.Spell(action) end
+    else
+        kind, id, sub = GetActionInfo(rec.slot)
+        if not S.Public(kind) or not S.Public(sub) then return end
+        if kind == "macro" and sub == "spell" and C_ActionBar.IsMacroActionWithShowTooltip then
+            local shown = C_ActionBar.IsMacroActionWithShowTooltip(rec.slot)
+            if S.Public(shown) and shown then kind = "spell" end
+        end
+    end
+    if (kind == "spell" or kind == "item") and S.Finite(id) then return { actionType = kind, id = id } end
+end
+
 local function NewButton(bar, index)
     local name = "MSUFSuiteBar" .. bar.index .. "Button" .. index
     local firstSlot = AB.FIRST_SLOT[bar.index]
@@ -294,9 +334,10 @@ local function NewButton(bar, index)
         })
     end
     local button = S.CreateFrame("CheckButton", name, bar.header, "ActionButtonTemplate, SecureActionButtonTemplate")
+    button.UpdateTooltip = AB.UpdateButtonTooltip
+    button.HasAction, button.GetActionButtonInfo = HasButtonAction, PingInfo
     button:SetAttribute("checkselfcast", true)
     button:SetAttribute("checkfocuscast", true)
-    button:SetAttribute("checkmouseovercast", true)
     button:SetAttribute("index", index)
     button:RegisterForClicks("AnyDown", "AnyUp")
     button:RegisterForDrag("LeftButton", "RightButton")
@@ -307,11 +348,13 @@ local function NewButton(bar, index)
     if rec.virtual then
         AB.Virtual.Setup(rec)
     else
+        button:SetAttribute("checkmouseovercast", true)
         button:SetAttribute("type", "action")
         button:SetAttribute("typerelease", "actionrelease")
         button:SetAttribute("action", slot)
         button:SetAttribute("_childupdate-grid", AB.SNIPPET.BUTTON)
         SecureHandlerWrapScript(button, "OnClick", AB.grid, AB.SNIPPET.CLICK)
+        button:SetScript("OnDragStart", DragSlot)
         SecureHandlerWrapScript(button, "OnDragStart", AB.grid, AB.SNIPPET.DRAG)
         SecureHandlerWrapScript(button, "OnReceiveDrag", AB.grid, AB.SNIPPET.RECEIVE)
     end
@@ -367,7 +410,7 @@ function AB.FitBars()
     for i = 1, BAR_COUNT do
         local bar = AB.bars[i]
         if bar and bar.screenBox then
-            bar.screenBox.on = M.config[bar.key.Visibility] ~= AB.ENUM.VISIBILITY.NEVER
+            bar.screenBox.on = NS.ActionBarVisibilityMode(M.config, i) ~= AB.ENUM.VISIBILITY.NEVER
         end
     end
     NS.FitActionBars(AB.bars, sw, sh, 5)

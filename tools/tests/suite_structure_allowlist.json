@@ -45,6 +45,12 @@
    "symbol": "layers.SetHealthMotionFactor"
   },
   {
+   "file": "MSUF_Suite_ActionBars/Bars.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0 lacks the showtooltip macro query. Skip macro pings there and keep direct spell and item pings.",
+   "symbol": "C_ActionBar.IsMacroActionWithShowTooltip"
+  },
+  {
    "file": "MSUF_Suite_Chat/Copy.lua",
    "kind": "addon",
    "reason": "Skin.Acquire can return an external MapkoSkin client via GetAPI(2, 0). Only clients exposing target status can report an existing applied chat panel in combat.",

@@ -88,6 +88,7 @@ local function SlotChanged(_, _, slot)
             dirtySlots[slot] = true
             if rec.flyout ~= flyout then
                 rec.flyout = flyout
+                gridBars[rec.bar] = true
                 protected.routing = true
             end
         end
@@ -249,7 +250,12 @@ end
 
 -- Key texts are cosmetic and update at once, also in combat; routing waits
 -- for combat to end (Bindings.lua).
+local function ClickAttributes()
+    if NS.IsCombatLocked() then AB.attributesPending = true else AB.UpdateClickAttributes() end
+end
+
 local function Bindings()
+    ClickAttributes()
     if AB.snapshotChanged then
         AB.snapshotChanged()
     elseif AB.snapshotReady then
@@ -260,13 +266,8 @@ local function Bindings()
 end
 
 local function CVarChanged(_, _, name)
-    if name == "ActionButtonUseKeyDown" or name == "lockActionBars" or name == "LOCK_ACTIONBAR" then
-        if NS.IsCombatLocked() then
-            AB.attributesPending = true
-        else
-            AB.UpdateClickAttributes()
-        end
-    end
+    if Public(name) and (name == "ActionButtonUseKeyDown" or name == "lockActionBars"
+        or name == "LOCK_ACTIONBAR" or name == "enableMouseoverCast") then ClickAttributes() end
 end
 
 local function FormsChanged()
@@ -493,8 +494,12 @@ end
 -- Hooked only on cooldowns StartDispatcher recorded in AB.cooldownOwner.
 local function CooldownDone(frame)
     local rec = AB.cooldownOwner[frame]
-    if not (rec and M.active and rec.filled and Visible(rec.bar)) then return end
-    if rec.virtual then Virtual.Cooldown(rec) else Cooldown(rec) end
+    if not rec or not M.active then return end
+    if rec.native then
+        if not AB.directDuration and Visible(rec.bar) then AB.NativeButtons.Feedback(rec) end
+    elseif rec.filled and Visible(rec.bar) then
+        if rec.virtual then Virtual.Cooldown(rec) else Cooldown(rec) end
+    end
 end
 
 function AB.StartDispatcher()
