@@ -3,9 +3,8 @@ local S = P.Suite
 local C = P.Chat
 -- Idle fade (idleSeconds > 0): a chat window that got no new line and no
 -- pointer for that long fades to idleAlpha together with its tab and, for
--- the primary window, the sidebar. Its input line is a child of the window
--- (FloatingChatFrameTemplate's editBox, live and forever), so it fades with
--- the window and is never faded on its own. A new line or Blizzard's own
+-- the primary window, the sidebar. Permanent chat inputs are parented
+-- to UIParent and need their own fade. A new line or Blizzard's own
 -- mouse-over fade-in wakes it; optional loot/progress lines leave idle state
 -- alone. The countdown starts again when Blizzard fades
 -- its chrome out. Both arrive from Suite.ChatState (MSUF_Suite/Core), which
@@ -23,7 +22,7 @@ local M = C.M
 local Finite = S.Finite
 -- fadeParts: 1 the window, TAB its tab, 3 the sidebar (the window it sits
 -- on: the selected dock window, else the primary window; PlaceSidebar).
-local TAB, PARTS = 2, 7
+local TAB, PARTS = 2, 8
 local delay = 0
 -- Native AddMessage type IDs, compiled only when settings change. The
 -- notification stays in its window and history; only idle activity is skipped.
@@ -68,7 +67,7 @@ local function FadeOut(visual)
                 if Finite(current) then before[i] = current end
             end
             if before[i] ~= nil then
-                C.FadePart(visual, i, alpha)
+                C.FadePart(visual, i, i == 8 and before[i] * alpha or alpha)
             end
         end
     end
@@ -141,10 +140,22 @@ function C.HoverEnded(chatFrame)
 end
 
 -- The player starts typing into the window's input line.
-local function InputFocused(editBox)
+local function FocusOwner(editBox)
     local visual = inputs[editBox]
+    if visual and visual.frame == ChatFrame1 and S.Public(visual.frame.isDocked) and visual.frame.isDocked then
+        local selected = C.DockSelection()
+        if S.Public(selected) and selected then return M.visuals[selected] or visual end
+    end
+    return visual
+end
+
+local function InputFocused(editBox)
+    local visual = FocusOwner(editBox)
     if not visual then return end
-    visual.inputFocused = true
+    local owner = inputs[editBox]
+    owner.inputFocused = true
+    -- In Classic mode the General input fades with its own window, even while typing into another tab.
+    if M.active and owner ~= visual and owner.fadeArmed then Wake(owner) end
     if not (M.active and visual.fadeCallback) then return end
     C.MessageFadeFocus(visual, true)
     C.UpdateMinimalChrome(visual, true)
@@ -152,9 +163,11 @@ local function InputFocused(editBox)
 end
 
 local function InputReleased(editBox)
-    local visual = inputs[editBox]
+    local visual = FocusOwner(editBox)
     if not visual then return end
-    visual.inputFocused = false
+    local owner = inputs[editBox]
+    owner.inputFocused = false
+    if M.active and owner ~= visual then C.ChatActivity(owner.frame) end
     if not (M.active and visual.fadeCallback) then return end
     C.MessageFadeFocus(visual, visual.hovered == true)
     C.UpdateMinimalChrome(visual, false)
@@ -209,7 +222,9 @@ function C.ApplyInactivity(self, visual)
     local docked = (C.DockSelection() or ChatFrame1) == frame
     local sidebar = docked and primary and primary.sidebarFrame or nil
     parts[1], parts[TAB], parts[3] = frame, _G[frame:GetName() .. "Tab"], sidebar
-    local selected = docked and self.config.headerToolbar
+    local input = frame.editBox
+    parts[8] = input and inputs[input] == visual and input or nil
+    local selected = docked and self.config.headerToolbar and not (self.config.toolbarHoverOnly or self.config.minimalChrome)
     parts[4], parts[5], parts[6] = selected and M.toolbar or nil, selected and M.toolbarDrag or nil,
         selected and M.toolbarResize or nil
     parts[7] = docked and self.config.tabPanel

@@ -144,9 +144,7 @@ hooksecurefunc = function(frame, method, callback)
     securePostHooks[frame] = true
 end
 
--- A window's input line: FloatingChatFrameTemplate's editBox, a child of
--- the window (FloatingChatFrame.xml, live and forever), so the window's
--- alpha multiplies its own. The idle fade follows its focus through
+-- Blizzard reparents the input to UIParent. The idle fade follows its focus through
 -- Suite.ChatState's box reports (Blizzard's EventRegistry triggers), never
 -- through a script hook.
 local boxReport
@@ -154,7 +152,7 @@ local function EditBox(window)
     local box = { alpha = 1, window = window }
     function box:GetAlpha() return self.alpha end
     function box:SetAlpha(alpha) self.alpha = alpha end
-    function box:GetEffectiveAlpha() return self.alpha * self.window.alpha end
+    function box:GetEffectiveAlpha() return self.alpha end
     function box:HasFocus() return self.focused == true end
     function box:HookScript(script) error("the idle fade hooked the input line's " .. script) end
     -- ChatFrame.OnEditBoxFocusGained/Lost fire first in Blizzard's handlers.
@@ -562,8 +560,6 @@ eq(#timers, 1, "every line started its own timer")
 RunTimers(now + 5)
 eq(restored.alpha, .2, "idle fade")
 eq(tab.alpha, .2, "the tab did not fade with its window")
--- The input line fades with its window, once: its own alpha stays.
-eq(restored.editBox.alpha, 0.35, "the input line was faded on its own")
 assert(math.abs(restored.editBox:GetEffectiveAlpha() - .2 * 0.35) < 1e-9, "the input line did not fade with its window")
 combat = true
 restored:AddMessage("party message in combat")

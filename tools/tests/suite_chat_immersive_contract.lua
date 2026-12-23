@@ -64,7 +64,8 @@ local function Frame(name)
     function frame:HasFocus() return self.focus end
     -- Focus and hover arrive as Suite.ChatState reports: no script hook.
     function frame:HookScript(kind) error("unexpected native script hook " .. kind) end
-    frame.editBox = { focus = false, hooks = {}, HasFocus = frame.HasFocus, HookScript = frame.HookScript }
+    frame.editBox = { focus = false, hooks = {}, HasFocus = frame.HasFocus, HookScript = frame.HookScript,
+        alpha = 1, GetAlpha = frame.GetAlpha, SetAlpha = frame.SetAlpha, CreateAnimationGroup = frame.CreateAnimationGroup }
     return frame
 end
 ChatFrame1, ChatFrame2, ChatFrame3 = Frame("ChatFrame1"), Frame("ChatFrame2"), Frame("ChatFrame3")
@@ -262,19 +263,20 @@ config.idleSeconds, config.idleAlpha, config.idleFadeDuration = 12, 0, 0.35
 Chat.ApplyInactivity(module, visual)
 visual.fadeCallback()
 eq(ChatFrame3:GetAlpha(), 1, "idle alpha jumped before its animation")
-eq(#groups, 2, "more than one native group was allocated per fade part")
-assert(groups[1].playing and groups[2].playing)
+eq(#groups, 3, "more than one native group was allocated per fade part")
+assert(groups[1].playing and groups[2].playing and groups[3].playing)
 for _, group in ipairs(groups) do group:Finish() end
+eq(input:GetAlpha(), 0, "idle input still visible")
 eq(ChatFrame3:GetAlpha(), 0, "finished idle fade did not commit its final alpha")
 Chat.ChatActivity(ChatFrame3)
 eq(ChatFrame3:GetAlpha(), 1, "new activity did not restore visibility")
 visual.fadeCallback()
 Chat.FadeInput("focus", ChatFrame3.editBox)
-assert(not groups[1].playing and not groups[2].playing, "focus left an idle animation running")
+assert(not groups[1].playing and not groups[2].playing and not groups[3].playing, "focus left an idle animation running")
 eq(ChatFrame3:GetAlpha(), 1)
 input.focus = secretFocus
 visual.fadeCallback()
-assert(not groups[1].playing and not groups[2].playing, "restricted focus let idle fade hide the active input")
+assert(not groups[1].playing and not groups[2].playing and not groups[3].playing, "restricted focus let idle fade hide the active input")
 Chat.FadeInput("release", input)
 input.focus = false
 -- The whole window returns together, without replaying on every line.
@@ -294,7 +296,7 @@ for _, group in ipairs(groups) do
     group:Finish()
 end
 Chat.ChatActivity(ChatFrame3)
-assert(not groups[1].playing and not groups[2].playing, "a second line replayed the entrance")
+assert(not groups[1].playing and not groups[2].playing and not groups[3].playing, "a second line replayed the entrance")
 visual.fadeCallback()
 Chat.ChatActivity(ChatFrame3)
 assert(groups[1].playing and groups[1].alpha.from == .25, "mid-fade wake jumped to full opacity")
@@ -319,7 +321,7 @@ ChatFrame3:SetAlpha(1)
 config.idleFadeDuration, config.idleAlpha, config.idleFadeIn = .35, 0, 0
 Chat.ApplyMessageFade(visual, config)
 Chat.ApplyInactivity(module, visual)
-eq(#groups, 2, "wake allocated duplicate groups")
+eq(#groups, 3, "wake allocated duplicate groups")
 -- A later alpha owner wins even when a fade reaches its end.
 visual.fadeCallback()
 ChatFrame3:SetAlpha(0.6)
@@ -394,6 +396,27 @@ Chat.ReleaseFade(visual)
 for _, group in ipairs(groups) do assert(not group.playing, "disabled fade group kept running") end
 eq(ChatFrame3:GetAlpha(), 1)
 Chat.HideGradient(visual)
+-- Classic mode edits the selected tab through General's separate input.
+do
+    local primary = module.visuals[ChatFrame1]
+    GENERAL_CHAT_DOCK.selected = ChatFrame3
+    config.idleSeconds, config.idleAlpha, config.idleFadeDuration, config.idleFadeIn = 12, 0, 0, 0
+    Chat.ApplyInactivity(module, primary)
+    Chat.ApplyInactivity(module, visual)
+    primary.fadeCallback()
+    visual.fadeCallback()
+    eq(ChatFrame1.editBox:GetAlpha(), 0)
+    ChatFrame1.editBox.focus = true
+    Chat.FadeInput("focus", ChatFrame1.editBox)
+    eq(ChatFrame1.editBox:GetAlpha(), 1, "Classic typing stayed invisible on a secondary tab")
+    eq(ChatFrame3:GetAlpha(), 1, "the selected tab stayed invisible")
+    timers[primary.fadeCallback] = nil
+    primary.fadeCallback()
+    eq(ChatFrame1.editBox:GetAlpha(), 1)
+    ChatFrame1.editBox.focus = false
+    Chat.FadeInput("release", ChatFrame1.editBox)
+    eq(timers[primary.fadeCallback], 12, "the released Classic input never idles again")
+end
 for _, file in ipairs({ "Appearance.lua", "MinimalChrome.lua", "FadeAnimation.lua", "Unread.lua" }) do
     local handle = assert(io.open(root .. "/MSUF_Suite_Chat/" .. file, "rb"))
     local source = handle:read("*a")
