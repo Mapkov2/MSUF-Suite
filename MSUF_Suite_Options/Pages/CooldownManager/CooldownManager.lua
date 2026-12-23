@@ -159,12 +159,12 @@ local function PaintChoices()
     end
 end
 
--- Grow direction and orientation go through the runtime so the bar keeps its
--- place on screen (it returns the matching position change).
+-- Preserve the bar center when its growth edge changes.
 local function ConvertSet(suffix, value)
     local key = Page.Key(suffix)
     if not key or P.Combat() then return end
     local convert = suffix == "grow" and S.CooldownManagerConvertGrow or S.CooldownManagerConvertVertical
+    if suffix == "fillAxis" then convert = S.CooldownManagerConvertFill end
     local values = convert and convert(Page.selected, value)
     if type(values) == "table" and next(values) ~= nil then
         if values[key] == nil then values[key] = value end
@@ -248,6 +248,8 @@ local function RuleGrid(ctx, body, rules, y, width, sectionId)
                 row.set = function(value) ConvertSet("grow", tonumber(value) or rule.default) end
             elseif rule.suffix == "vertical" then
                 row.set = function(value) ConvertSet("vertical", value == true) end
+            elseif rule.suffix == "fillAxis" then
+                row.set = function(value) ConvertSet("fillAxis", tonumber(value) or rule.default) end
             elseif rule.suffix == "anchor" then
                 row.values = anchorValues
                 row.set = function(value) AnchorSet(tonumber(value) or rule.default) end

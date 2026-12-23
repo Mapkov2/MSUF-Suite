@@ -112,8 +112,8 @@ function S.CooldownManagerBarEntries(slot, starterAliases)
             if type(ov) ~= "table" then ov = EMPTY end
             local hide = ov.hideReady
             if hide == nil then hide = view.hideReady == true end
-            local hiddenBy = HiddenBy(placed, cap, hide, live, desc)
-            if desc.known ~= false then placed = placed + 1 end
+            local hiddenBy = HiddenBy(placed, cap, hide and not ov.hideCooling and not desc.blank, live, desc)
+            if desc.known ~= false and (moved or not live or not live.hidden or C.Layout.KeepGap(live, view)) then placed = placed + 1 end
             local movedTo = hiddenBy == "cap" and moved or nil
             if movedTo then hiddenBy = nil end
             local texture = ov.icon or C.DisplayRules.PotionTexture(ov, live) or desc.texture
@@ -459,9 +459,9 @@ end
 -- Extent cannot leave the live bar changed.
 local probeMeta = {}
 local probe = setmetatable({}, probeMeta)
-local function Probe(view, grow, vertical)
+local function Probe(view, grow, vertical, axis)
     probeMeta.__index = view
-    probe.grow, probe.vertical = grow, vertical
+    probe.grow, probe.vertical, probe.fillAxis = grow, vertical, axis
     return probe
 end
 
@@ -469,7 +469,7 @@ end
 -- keep the bar's center where it is now (free bars that are shown only;
 -- anyAnchor: attached bars too). The controller converts the riding
 -- Essential bar through this as well (SyncViewerOffset).
-local function Convert(slot, grow, vertical, anyAnchor)
+local function Convert(slot, grow, vertical, anyAnchor, axis)
     local keys = KEYS[slot]
     if not keys then return nil end
     local values = {}
@@ -480,7 +480,7 @@ local function Convert(slot, grow, vertical, anyAnchor)
     local left, bottom, w, h = bar.frame:GetRect()
     local uiW, uiH = UIParent:GetWidth(), UIParent:GetHeight()
     if not (Finite(left) and Finite(bottom) and Finite(w) and Finite(h) and Finite(uiW) and Finite(uiH)) then return values end
-    local converted = Probe(view, grow, vertical)
+    local converted = Probe(view, grow, vertical, axis)
     local nw, nh = Extent(converted, plan)
     local point = C.Layout.Point(converted)
     probeMeta.__index = nil
@@ -493,6 +493,13 @@ C.Convert = Convert
 function S.CooldownManagerConvertGrow(slot, grow, vertical)
     if grow ~= K.GROW.DOWN and grow ~= K.GROW.UP then return nil end
     return Convert(slot, grow, vertical)
+end
+function S.CooldownManagerConvertFill(slot, axis)
+    local view = C.views[slot]
+    if not view or ((view.fillAxis or 1) > 2) == (axis > 2) then return end
+    local values = Convert(slot, nil, nil, false, axis)
+    if values then values[KEYS[slot].fillAxis] = axis end
+    return values
 end
 function S.CooldownManagerConvertVertical(slot, vertical)
     return Convert(slot, nil, vertical == true)
@@ -575,7 +582,7 @@ local function MovePair(slot, child, x, y, request)
     if not (S.editMode and view and view.on and C.plans[child] and C.bars[child]) then return nil end
     local parent = layout.Parent(child)
     while parent and parent ~= slot do parent = layout.Parent(parent) end
-    if not parent or S.MoversGrouped(ID, slot, child) then return nil end
+    if not parent or not layout.Movable(child) or S.MoversGrouped(ID, slot, child) then return nil end
     local keys, childKeys = KEYS[slot], KEYS[child]
     local childX, childY
     x, childX = PairAxis(keys.x, childKeys.x, x, request.state.values)
