@@ -81,11 +81,39 @@ function A.Armory(v, d)
     A.Rails(v, d, inset, 2040 - inset - size, center, size, 8)
 end
 
+local function JournalSize(zone, width, maximum)
+    -- Count UTF-8 leading bytes, reserving extra width for CJK names.
+    local units = 0
+    for i = 1, #zone do
+        local byte = zone:byte(i)
+        if byte >= 224 then units = units + 1.5
+        elseif byte < 128 or byte >= 192 then units = units + 1 end
+    end
+    return math.floor(math.min(maximum, math.max(44, width * 1.5 / math.max(1, units))))
+end
+
+function A.RefreshZone(v, zone)
+    local index = v.zoneIndex
+    if not index then return end
+    local label = v.labels[index]
+    if v.journalWidth then
+        local size = JournalSize(zone, v.journalWidth, v.journalMax)
+        if size ~= v.fonts[index] then
+            P.Suite.SetFont(label, nil, size, "OUTLINE")
+            v.fonts[index] = size
+        end
+    end
+    label:SetText(zone)
+end
+
 local function JournalTitle(v, d, cx, y, width)
     local modern = d.variant == 2
-    local size = math.min(modern and 94 or 112, math.max(44, width * 1.5 / math.max(1, #d.zone)))
-    A.Text(v, d.zone, cx - width / 2, y, width, math.floor(size), A.White, "CENTER")
-    local line = y + math.floor(size * 1.4) + 8
+    local maximum = modern and 94 or 112
+    local size = JournalSize(d.zone, width, maximum)
+    local title = A.Text(v, d.zone, cx - width / 2, y, width, size, A.White, "CENTER")
+    v.zoneIndex, v.journalWidth, v.journalMax = v.lines, width, maximum
+    title:SetSize(width, math.ceil(maximum * 1.4))
+    local line = y + math.floor(maximum * 1.4) + 8
     if modern then
         A.Box(v, cx - 86, line, 172, 5, d.accent, 1)
     else

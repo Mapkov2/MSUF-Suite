@@ -328,6 +328,16 @@ for i = 2, 7 do
         assert(inventory == NS.AFKSlotCount() and view.count == inventory)
         local pending = assert(view.handle)
         assert(pending.delay == 1 and view.clock and view.timer)
+        local started = view.since
+        A.RefreshZone(view, string.rep("a", 21))
+        local size = view.fonts[view.zoneIndex]
+        A.RefreshZone(view, "Западные Чумные земли")
+        assert(view.handle == pending and view.since == started and inventory == NS.AFKSlotCount())
+        assert(view.fonts[view.zoneIndex] == size, "Cyrillic text was measured in bytes")
+        if i == 6 then
+            A.RefreshZone(view, string.rep("中", 21))
+            assert(view.fonts[view.zoneIndex] < size, "the journal no longer reserves extra width for CJK")
+        end
         config[prefix .. "Fields"] = 1024
         inventory = 0
         A.Paint(view, config, "Example", false)
