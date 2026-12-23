@@ -33,15 +33,25 @@ INDICATOR_DATA = """(function()
     end
     return result
 end)()"""
-# Each pair is an aura ID and the known cast that applies it. This keeps
-# missing-aura slots for spells the current specialization can actually use.
+# Claim the same viewer keys as GuideProfiles so a DoT has only one icon.
+# A learned cast gates each Retail reminder. Forever shares a spellbook across
+# builds, so class DoTs appear only while active (no off-role reminders).
 TARGET_DOTS = {
-    103: ((155722, 1822), (1079, 1079)),  # Feral
-    258: ((589, 589), (34914, 34914)),    # Shadow
-    259: ((703, 703), (1943, 1943)),      # Assassination
-    262: ((188389, 188389),),             # Elemental
-    263: ((188389, 188389),),             # Enhancement
-    265: ((980, 980),),                   # Affliction
+    103: ((91905, 1822), (91924, 1079)),    # Rake, Rip
+    258: ((108367, 589), (108366, 34914)),  # Shadow Word: Pain, Vampiric Touch
+    259: ((91850, 703), (105314, 1943)),    # Garrote, Rupture
+    262: ((142075, 470411),),               # Elemental Flame Shock
+    263: ((113506, 470411),),               # Enhancement Flame Shock
+    265: ((125986, 980),),                  # Agony
+}
+FOREVER_DOTS = {
+    1484: (199455, 199450, 199495, 199499),  # Moonfire, Insect Swarm, Rake, Rip
+    1485: (200418,),                         # Serpent Sting
+    1487: (199988, 199936),                  # Shadow Word: Pain, Devouring Plague
+    1488: (200242, 200247, 200554),          # Garrote, Rupture, Death Mark
+    1489: (200329,),                         # Flame Shock
+    1490: (199762, 199777, 199832, 199805, 200429),  # Corruption, Agony, Siphon Life, Immolate, Doom
+    1491: (199656,),                         # Rend
 }
 
 
@@ -298,27 +308,43 @@ def cooldowns(config):
     put(config, enabled=True, animateNewIcons=True, raidEssentials=True, potionStockIcon=True,
         listsData="", spellsData="", ess_x=0, ess_y=-152,
         ess_size=31, ess_perRow=9, ess_maxIcons=9,
-        uti_size=28, uti_perRow=5, uti_maxIcons=5,
         thresholdSeconds=5, thresholdColor="ff2222", tenthsSeconds=5,
         urgentSeconds=0, def_on=True, def_anchor=14, def_side=2, def_align=3,
         def_gap=0, def_x=0, def_y=0, def_vertical=False, def_grow=2,
-        def_size=24, def_perRow=4, def_maxIcons=5, def_cdText=True,
+        def_size=24, def_perRow=4, def_cdText=True,
         def_charges=True, def_readyAlpha=100, ext_on=True, ext_anchor=14,
         ext_side=1, ext_align=2, ext_gap=0, ext_size=25, ext_perRow=4,
-        buf_on=True, buf_size=24, buf_perRow=7, buf_maxIcons=7)
+        buf_on=True, buf_size=24)
     for index in range(1, 7):
         put(config, **{f"c{index}_on": False})
-    dots = {f"d{aura}".encode(): {b"missingGlow": True, b"glowStyle": 4,
-                                  b"glowColor": b"d9b454", b"requireSpell1": cast}
-            for spec_spells in TARGET_DOTS.values() for aura, cast in spec_spells}
-    specs = {spec: {b"c3": [f"d{aura}".encode() for aura, _ in spec_spells]}
-             for spec, spec_spells in TARGET_DOTS.items()}
+
+
+def rotation_rows(config, *, forever):
+    # Keep the nine-icon footprint used by the unit frames and resource bars.
+    # Utility also accepts excess essentials and trinkets. Twelve 23px icons
+    # plus eleven 1px gaps span exactly the same 287px as nine 31px icons.
+    put(config, raidEssentials=True, ess_maxIcons=9, ess_overflow=3,
+        uti_on=True, uti_size=23, uti_perRow=12, uti_maxIcons=0, uti_overflow=1,
+        def_maxIcons=0, buf_perRow=11, buf_maxIcons=0)
+    rows = ({spec: [(viewer, None) for viewer in ids] for spec, ids in FOREVER_DOTS.items()}
+            if forever else TARGET_DOTS)
+    specs, dots = {}, {}
+    for spec, entries in rows.items():
+        keys = []
+        for viewer, cast in entries:
+            key = f"b{viewer}".encode()
+            keys.append(key)
+            dots[key] = {b"auraUnit": 3}
+            if cast:
+                dots[key].update({b"missingGlow": True, b"glowStyle": 4,
+                                  b"glowColor": b"d9b454", b"requireSpell1": cast})
+        specs[spec] = {b"c3": keys}
     lists = {b"v": 1, b"specs": specs, b"hidden": {}, b"replace": {}, b"shared": {}}
     spells = {b"v": 1, b"e": dots, b"s": {}}
     put(config, listsData=encode(lists, FRAME_PREFIX), spellsData=encode(spells, FRAME_PREFIX),
         c3_on=True, c3_name="Target DoTs", c3_kind=2, c3_shareContents=False,
-        c3_anchor=2, c3_side=2, c3_align=1, c3_gap=60, c3_x=0, c3_y=0,
-        c3_size=24, c3_perRow=6, c3_maxIcons=6, c3_keepSlots=True, c3_showMissing=False)
+        c3_anchor=6, c3_side=2, c3_align=1, c3_gap=2, c3_x=0, c3_y=0,
+        c3_size=24, c3_perRow=6, c3_maxIcons=6, c3_keepSlots=not forever, c3_showMissing=False)
 
 
 def steady_cooldown_icons(entries):
@@ -456,6 +482,7 @@ def modules(nameplates):
     suite = profile[b"suite"]
     entries = suite[b"modules"]
     cooldowns(entries[b"cooldownManager"])
+    rotation_rows(entries[b"cooldownManager"], forever=False)
     steady_cooldown_icons(entries)
     hud_visibility(entries)
     action_bars(entries[b"actionbars"])
@@ -514,6 +541,7 @@ def forever_profiles(source, nameplates):
         target_power_and_threat(frames_data[b"target"], forever=True)
         boss_placement(frames_data[b"boss"])
     entries = profile[b"profile"][b"suite"][b"modules"]
+    rotation_rows(entries[b"cooldownManager"], forever=True)
     steady_cooldown_icons(entries)
     hud_visibility(entries)
     put(entries.setdefault(b"actionbars", {}), castAnimations=False)

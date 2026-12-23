@@ -65,6 +65,10 @@ local function CheckCooldownTint(modules)
             slot .. " can still darken its spell textures as availability or range changes")
     end
     assert(modules.hudVisibility.cooldownManager == false, "HUD visibility still dims the Cooldown Manager")
+    assert(cd.ess_maxIcons == 9 and cd.ess_overflow == 3 and cd.uti_on and cd.uti_overflow == 1
+        and cd.uti_maxIcons == 0 and cd.def_maxIcons == 0, "missing cooldown overflow destination")
+    assert(cd.uti_perRow == 12 and cd.buf_perRow == 11 and cd.buf_maxIcons == 0)
+    assert(cd.c3_anchor == 6 and cd.c3_gap == 2, "DoTs must follow every row of buffs")
     assert(cd.animateNewIcons and cd.ess_desat and cd.showGCD == false, "CDM animation or cooldown feedback changed")
 end
 local function CheckMenuDataText(Suite, modules, skin)
@@ -234,9 +238,9 @@ local function CheckRetailLayouts(Suite, preset, frames)
     local count = 0
     for spec, spells in pairs(cdm.Presets.RAID_ESSENTIALS) do
         count = count + 1
-        cd.ess_perRow = #spells
+        cd.ess_perRow = math.min(#spells, cd.ess_maxIcons)
         for _, width in ipairs({ 1280, 1920, 2560 }) do
-            for _, utility in ipairs({ 1, 5 }) do
+            for _, utility in ipairs({ 1, 5, 12 }) do
                 cd.uti_perRow = utility
                 local scene = Suite.InstallerPreviewModel.Build(variant, frames, "preMidnight", nil,
                     { width = width, height = width * 9 / 16 })
@@ -304,7 +308,7 @@ for _, forever in ipairs({ false }) do
     assert(frames.general.enablePlayerCastbar and frames.general.castbarPlayerMatchWidth == "utility"
         and frames.general.castbarPlayerAnchorToUtility,
         "Modern Raid UI Player Cast Bar must follow MSUF Utility")
-    assert(frames.general.castbarPlayerBarWidth == 144, "Player Cast Bar fallback differs from the preset Utility footprint")
+    assert(frames.general.castbarPlayerBarWidth == 144, "Player Cast Bar fallback without the Utility row changed")
     assert(frames.general.castbarPlayerIconSize == frames.general.castbarPlayerBarHeight,
         "Cast Bar icon protrudes beyond the flush top or bottom edge")
     assert(frames.gameplay.combatTimerBrackets and frames.gameplay.combatTimerKeepLast)
@@ -390,7 +394,7 @@ for _, forever in ipairs({ false }) do
     assert(scene.player.y == 692.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 451 and scene.focus.y + scene.focus.height < scene.party1.y)
     CheckUpperRightLayout(Suite, preset, frames)
     assert(scene.cooldowns.count == 9 and scene.cooldowns.y == 692)
-    assert(scene.utilityCooldowns.width == 144 and scene.playerCast.x == scene.utilityCooldowns.x
+    assert(scene.utilityCooldowns.width == 287 and scene.utilityCooldowns.width == scene.cooldowns.width and scene.playerCast.x == scene.utilityCooldowns.x
         and scene.playerCast.width == scene.utilityCooldowns.width
         and scene.playerCast.y == scene.utilityCooldowns.y + scene.utilityCooldowns.height)
     assert(scene.resource.width == scene.cooldowns.width and scene.resource.y == 671 and scene.resource.height == 7)
@@ -447,7 +451,7 @@ for _, forever in ipairs({ false }) do
     moved.suite.modules.chat.windowX, moved.suite.modules.chat.windowY = 30, 40
     local movedScene = Suite.InstallerPreviewModel.Build(moved, frames, "preMidnight", nil, {width = 1920, height = 1080})
     local shrink = (scene.cooldowns.width - movedScene.cooldowns.width) / 2
-    assert(movedScene.utilityCooldowns.width == 28 and movedScene.playerCast.width == movedScene.utilityCooldowns.width
+    assert(movedScene.utilityCooldowns.width == 23 and movedScene.playerCast.width == movedScene.utilityCooldowns.width
         and movedScene.playerCast.x == movedScene.utilityCooldowns.x
         and movedScene.playerCast.y == movedScene.utilityCooldowns.y + movedScene.utilityCooldowns.height)
     for _, key in ipairs({"player", "focus", "party1", "playerDefensives", "defensiveCooldowns"}) do
@@ -505,10 +509,10 @@ for _, forever in ipairs({ false }) do
         and m.chat.borderTexture == "")
     local cd = m.cooldownManager
     assert(cd.ess_anchor == 1 and not cd.essOnViewer and cd.uti_anchor == 2 and cd.buf_anchor == 2
-        and cd.c3_anchor == 2 and cd.ext_anchor == 14)
+        and cd.c3_anchor == 6 and cd.ext_anchor == 14)
     assert(cd.raidEssentials and cd.potionStockIcon and cd.ext_on and cd.ext_gap == 0)
     assert(cd.animateNewIcons and cd.buf_on and cd.def_on and cd.def_anchor == 14 and cd.def_side == 2
-        and cd.def_align == 3 and cd.def_gap == 0 and cd.def_maxIcons == 5)
+        and cd.def_align == 3 and cd.def_gap == 0 and cd.def_maxIcons == 0)
     local placed = defense.placed
     local activeWidth = placed.perRow * placed.size + (placed.perRow - 1) * placed.spacing
     assert(placed.x == -activeWidth)
@@ -516,17 +520,18 @@ for _, forever in ipairs({ false }) do
     assert(not cd.c1_on and cd.c3_on and cd.c3_kind == 2 and not cd.c3_shareContents)
     local lists = Suite.CDM.Codec.DecodeLists(cd.listsData)
     local dots = Suite.CDM.Codec.DecodeSpells(cd.spellsData)
-    assert(lists.specs[259].c3[1] == "d703" and lists.specs[259].c3[2] == "d1943")
-    assert(lists.specs[261] == nil and lists.specs[258].c3[1] == "d589" and lists.specs[265].c3[1] == "d980")
-    assert(lists.specs[103].c3[1] == "d155722" and lists.specs[103].c3[2] == "d1079")
-    assert(lists.specs[258].c3[2] == "d34914"
-        and lists.specs[262].c3[1] == "d188389" and lists.specs[263].c3[1] == "d188389")
+    assert(lists.specs[259].c3[1] == "b91850" and lists.specs[259].c3[2] == "b105314")
+    assert(lists.specs[261] == nil and lists.specs[258].c3[1] == "b108367" and lists.specs[265].c3[1] == "b125986")
+    assert(lists.specs[103].c3[1] == "b91905" and lists.specs[103].c3[2] == "b91924")
+    assert(lists.specs[258].c3[2] == "b108366"
+        and lists.specs[262].c3[1] == "b142075" and lists.specs[263].c3[1] == "b113506")
+    local casts = { b91850=703, b105314=1943, b108367=589, b108366=34914, b125986=980,
+        b91905=1822, b91924=1079, b142075=470411, b113506=470411 }
     for _, spec in pairs(lists.specs) do
         for _, key in ipairs(spec.c3) do
             local options = dots.e[key]
-            local cast = key == "d155722" and 1822 or Suite.CDM.EntryID(key)
-            assert(options.missingGlow and options.requireSpell1 == cast
-                and options.glowStyle == 4, "missing DoT marker needs a learned spell")
+            assert(options.auraUnit == 3 and options.missingGlow and options.requireSpell1 == casts[key]
+                and options.glowStyle == 4, "missing DoT marker needs a learned cast")
         end
     end
     assert(m.battleRes.textOnly and m.battleRes.textFormat == 2 and m.battleRes.visibility == 2
@@ -637,6 +642,14 @@ do
     assert(scene.playerPower.x == scene.resource.x + 246, "preview dropped the detached power offset")
     CheckNameplates(Suite.DB)
     CheckCooldownTint(modules)
+    local cd = modules.cooldownManager
+    local lists, dots = Suite.CDM.Codec.DecodeLists(cd.listsData), Suite.CDM.Codec.DecodeSpells(cd.spellsData)
+    assert(not lists.specs[259] and lists.specs[1488].c3[3] == "b200554" and not cd.c3_keepSlots)
+    for _, spec in pairs(lists.specs) do
+        for _, key in ipairs(spec.c3) do
+            assert(dots.e[key].auraUnit == 3 and not dots.e[key].missingGlow, "off-role Forever DoT reminder")
+        end
+    end
     CheckAuraBorders(fixtures[setup], modules)
     CheckTargetPower(fixtures[setup], true)
     assert(modules.nameplates.enabled and modules.nameplates.enemy and modules.nameplates.enemyQuestMarker,
@@ -717,7 +730,7 @@ def main():
             value = literal(path, "Suite." + name)
             if value.startswith("MSUFM1:MSUF3:"):
                 fixtures[value[7:]] = decode(value, "MSUFM1:MSUF3:")
-                if name == "PreMidnightModuleCompact":
+                if name in ("PreMidnightModuleCompact", "PreMidnightForeverModuleCompact"):
                     cd = fixtures[value[7:]][b"profile"][b"suite"][b"modules"][b"cooldownManager"]
                     for key in (b"listsData", b"spellsData"):
                         compact = cd[key].decode()

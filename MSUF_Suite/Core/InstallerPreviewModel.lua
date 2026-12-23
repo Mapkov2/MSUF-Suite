@@ -503,7 +503,8 @@ local function PreMidnightUtility(scene, frames, config)
     local essential = scene.cooldowns
     if not essential or not config.uti_on then return end
     local size, spacing = Number(config.uti_size, 28), Number(config.uti_spacing, 1)
-    local count = max(1, min(Number(config.uti_perRow, 5), Number(config.uti_maxIcons, 5)))
+    local count, cap = max(1, Number(config.uti_perRow, 5)), Number(config.uti_maxIcons, 0)
+    if cap > 0 then count = min(count, cap) end
     local width = count * size + (count - 1) * spacing
     local height = math.floor(size * Number(config.uti_height, 100) / 100 + .5)
     local x = essential.x + (essential.width - width) / 2 + Number(config.uti_x, 0)
