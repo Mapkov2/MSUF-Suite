@@ -61,7 +61,7 @@ module.config = { raiderIO = true, warcraftLogs = true }
 module.context = { Event = function() error("Menu should exist at login") end }
 module:Enable()
 assert(callbacks.MENU_UNIT_CHAT_ROSTER and callbacks.MENU_UNIT_PLAYER
-    and callbacks.MENU_UNIT_PARTY and callbacks.MENU_UNIT_GUILD,
+    and callbacks.MENU_UNIT_PARTY and callbacks.MENU_UNIT_COMMUNITIES_GUILD_MEMBER,
     "native UnitPopup tags were not registered")
 module:Refresh()
 module:Enable()
