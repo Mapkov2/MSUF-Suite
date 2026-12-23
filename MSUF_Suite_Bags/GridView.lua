@@ -92,7 +92,7 @@ local function HitEnter(hit)
         local total, complete = 0, true
         for i = 1, #hit.group.rows do
             local row = hit.group.rows[i]
-            if hit.group.includeAliases or not row.alias then
+            if row.item.itemID and (hit.group.includeAliases or not row.alias) then
                 local price = row.item.sellPrice
                 if S.Finite(price) then total = total + price * row.count else complete = false end
             end
