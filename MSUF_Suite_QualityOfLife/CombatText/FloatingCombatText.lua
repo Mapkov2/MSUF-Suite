@@ -12,7 +12,7 @@ local DAMAGE_CVAR = "floatingCombatTextCombatDamage_v2"
 local WORLD_TEXT_CVAR, HIDDEN_WORLD_TEXT_SCALE = Feed.WorldTextScale, 1000
 local WORLD_TEXT_EVENT_KEY = WORLD_TEXT_CVAR:lower()
 local DIRECT = { inCombat = true, direct = true }
-local FACTION_UNITS = { "target", "player" }
+local TARGET_UNITS = { "target", "player" }
 local M = {}
 
 -- The type is public only on the paths checked below. The amount is opaque
@@ -64,20 +64,37 @@ local function TargetChanged(self)
     self.targetPlate = self.trackPlates and GetPlate("target") or nil
 end
 
-local function WorldChanged(self)
-    self.display:Clear()
-    wipe(self.plates)
-    TargetChanged(self)
-    Gains.WorldChanged(self)
-    if not self.trackPlates then return end
+local function ReadPlates(self, keepEnemies)
     local plates = C_NamePlate.GetNamePlates()
     if not S.Public(plates) or type(plates) ~= "table" then return end
     for i = 1, #plates do
         local plate = plates[i]
         if AccessiblePlate(plate) and plate.GetUnit then
             local unit = plate:GetUnit()
-            if S.Public(unit) and type(unit) == "string" and IsEnemy(unit) then self.plates[unit] = plate end
+            if S.Public(unit) and type(unit) == "string" and not (keepEnemies and self.plates[unit]) then
+                self.plates[unit] = IsEnemy(unit) and plate or nil
+            end
         end
+    end
+end
+
+local function WorldChanged(self)
+    self.display:Clear()
+    wipe(self.plates)
+    TargetChanged(self)
+    Gains.WorldChanged(self)
+    if self.trackPlates then ReadPlates(self) end
+end
+
+-- A unit or the player turned: a duel, a charm, a boss after its speech. Nameplates and their lines stay.
+-- Flags only add enemies: one that turned immune still shows the last ticks on it.
+local function SideChanged(self, event, unit)
+    local keepEnemies = event == "UNIT_FLAGS"
+    if unit == "target" or unit == "player" then
+        if not (keepEnemies and self.targetEnemy) then TargetChanged(self) end
+        if unit == "player" and self.source == ALL_ENEMIES then ReadPlates(self, keepEnemies) end
+    elseif not (keepEnemies and self.plates[unit]) then
+        self.plates[unit] = IsEnemy(unit) and GetPlate(unit) or nil
     end
 end
 
@@ -143,19 +160,22 @@ local function Listen(self)
     local track = source ~= false and (source == ALL_ENEMIES or display:NeedsPlate()) or false
     if self.source == source and self.trackPlates == track then return end
     self.source, self.trackPlates = source, track
+    -- A registered event keeps its units, so the old listeners go first.
     context:RemoveEvent("UNIT_COMBAT")
+    context:RemoveEvent("UNIT_FACTION")
+    context:RemoveEvent("UNIT_FLAGS")
     if source == ALL_ENEMIES then
         context:Event("UNIT_COMBAT", EnemyCombat, DIRECT)
     elseif source then
         context:Event("UNIT_COMBAT", EnemyCombat, nil, "target")
     end
     if source then
+        local units = source == ALL_ENEMIES and { "target", "player", unpack(S.NameplateUnits) } or TARGET_UNITS
         context:Event("PLAYER_TARGET_CHANGED", TargetChanged)
-        -- The selected unit can change sides: a duel, a charm, an NPC that turns.
-        context:Event("UNIT_FACTION", TargetChanged, nil, FACTION_UNITS)
+        context:Event("UNIT_FACTION", SideChanged, nil, units)
+        context:Event("UNIT_FLAGS", SideChanged, nil, units)
     else
         context:RemoveEvent("PLAYER_TARGET_CHANGED")
-        context:RemoveEvent("UNIT_FACTION")
     end
     if track then
         context:Event("NAME_PLATE_UNIT_ADDED", PlateAdded)

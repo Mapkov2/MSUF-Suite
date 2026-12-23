@@ -10,6 +10,7 @@ local function Run(locale, description)
     local fill, reverse, axis, auras = {}, false, "HORIZONTAL", {}
     local health, maximum, shade, moves = 800, 1000, nil, 0
     local handlers, module = {}, nil
+    local attackable, auraReads = true, 0
     local bar = {}
     local function Public(value) return value ~= secret end
     local function CreateShade(kind, _, parent)
@@ -46,13 +47,14 @@ local function Run(locale, description)
     C_Secrets = { ShouldAurasBeSecret = function() return restricted end }
     C_UnitAuras = { GetUnitAuras = function(unit, filter, maximum)
         assert(not restricted and unit == "target" and filter == "HARMFUL|PLAYER" and maximum == 32)
+        auraReads = auraReads + 1
         return auras
     end }
     C_Spell = { GetSpellDescription = function() return description end }
     canaccesstable = Public
     GetLocale = function() return locale end
     GetTime = function() return 10 end
-    UnitCanAttack = function() return true end
+    UnitCanAttack = function() return attackable end
     UnitHealth = function() return health end
     UnitHealthMax = function() return maximum end
     wipe = function(value) for key in pairs(value) do value[key] = nil end end
@@ -76,7 +78,7 @@ local function Run(locale, description)
     module.config = { opacity = 55 }
     module.context = { Event = function(_, event, callback, options, unit)
         assert(options.inCombat == true)
-        if event == "UNIT_AURA" or event == "UNIT_HEALTH" then assert(unit == "target") end
+        if event:sub(1, 5) == "UNIT_" then assert(unit == "target") end
         handlers[event] = callback
     end }
 
@@ -145,6 +147,28 @@ local function Run(locale, description)
     combat, enteringCombat, fill = false, true, {}
     Fire("PLAYER_REGEN_DISABLED")
     assert(not shade.visible and moves == 2, "combat entry must defer anchoring even before the combat flag")
+    module:Disable()
+    assert(not shade.visible)
+
+    -- Clients that report their aura restrictions: the module hears auras and health of an enemy only.
+    -- The selected boss ends its speech in a running fight, then changes its flags with every stun.
+    ns.Client = { SupportsEvent = function() return true end }
+    module.context.RemoveEvent = function(_, event) handlers[event] = nil end
+    local function Tell(event) if handlers[event] then Fire(event) end end
+    handlers, auras[1], health, attackable = {}, nil, 800, false
+    enteringCombat, combat = false, false
+    module:Enable()
+    combat = true
+    Tell("PLAYER_REGEN_DISABLED")
+    assert(not handlers.UNIT_AURA and not handlers.UNIT_HEALTH, "a unit that cannot be attacked is watched")
+    attackable = true
+    Tell("UNIT_FLAGS")
+    ApplyDoT()
+    Tell("UNIT_AURA")
+    assert(Shades(800), "a target that can be attacked only now shows no estimate until it is selected again")
+    local reads = auraReads
+    Tell("UNIT_FLAGS")
+    assert(auraReads == reads, "the flags of an enemy read its auras again")
     module:Disable()
     assert(not shade.visible)
 end

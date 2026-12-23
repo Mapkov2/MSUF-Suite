@@ -179,6 +179,11 @@ Update = function(self, event)
     if self.count > 0 then Paint(self, event) else Clear(self) end
 end
 
+-- Flags can make the target attackable in a running fight: a boss after its speech.
+local function FlagsChanged(self, event)
+    if not self.watchAura then Update(self, event) end
+end
+
 local function SpellsChanged(self)
     wipe(self.rates)
     self.rateCount = 0
@@ -197,6 +202,7 @@ function Module:Enable()
     if self.dynamicEvents then
         self.context:Event("ADDON_RESTRICTION_STATE_CHANGED", Update, IN_COMBAT)
         self.context:Event("UNIT_FACTION", Update, IN_COMBAT, "target")
+        self.context:Event("UNIT_FLAGS", FlagsChanged, IN_COMBAT, "target")
     else
         self.context:Event("UNIT_AURA", Update, IN_COMBAT, "target")
         self.context:Event("UNIT_HEALTH", Paint, IN_COMBAT, "target")
