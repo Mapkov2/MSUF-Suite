@@ -596,6 +596,7 @@ end
 -- The list needs the faded offers; in combat it does not take them over.
 function M:Paint()
     local count = Showing(self) and GetMerchantNumItems()
+    if S.Finite(count) and not self.concealed and NS.IsCombatLocked() then S.Queue("merchantList") end
     if not S.Finite(count) or (not self.concealed and NS.IsCombatLocked()) then
         Leave(self)
         return

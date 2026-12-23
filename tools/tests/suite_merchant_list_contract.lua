@@ -209,6 +209,7 @@ dofile(root .. "/tools/tests/suite_inventory_tools_fixture.lua").DisabledProtect
 -- Context:HideControl as MSUF_Suite_Modules/Runtime.lua runs it: alpha and
 -- mouse are recorded and restored, never Show/Hide; in combat it only queues.
 local queued = false
+S.Queue = function(id) assert(id == "merchantList") queued = true end
 local function Context()
     local context = { events = {}, records = {} }
     function context:Event(name, callback) self.events[name] = callback end

@@ -102,7 +102,11 @@ local function Paint(self)
 end
 
 local function Rebuild(self)
-    if not self.open or NS.InCombat() then return end
+    if not self.open then return end
+    if NS.InCombat() then
+        S.Queue("merchantQuestNeeds")
+        return
+    end
     self.needed = ReadNeeds(ReadOffers())
     Paint(self)
     S.RepaintMerchant()
@@ -134,7 +138,7 @@ function M:Enable()
 end
 
 function M:Refresh()
-    if self.open then self.rebuild:Request() end
+    if MerchantFrame:IsShown() then Opened(self) end
 end
 
 function M:Disable()
