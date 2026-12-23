@@ -49,7 +49,7 @@ local host = {
     FirstLoad6 = { ResolveLiveGlobalDB = function(fallback)
         return MSUF_GlobalDB or fallback, MSUF_GlobalDB ~= nil
     end },
-    ProfileRuntime = { Apply = noop },
+    ProfileRuntime = { Apply = noop, CommitSelection = noop },
     Translate = function(text) return text end,
     ProfileNormalize = {}, DefaultsSchema = { RenameProfileRecovery = noop, CompactInactiveProfile = noop },
     Require = function(name)

@@ -389,10 +389,6 @@ local function CanImportFrames()
         or type(Suite.HostBridge.Profiles.Profiles_ImportExternal) == "function"
 end
 
-local function ImportFramesIntoNewProfile(name, frames)
-    return Suite.HostBridge.ImportFrameProfile(name, frames)
-end
-
 function P.Available()
     return Suite.RootDB ~= nil and Suite.HostBridge.HasFrameProfiles()
         and type(Suite.HostBridge.Profiles.Profiles_ExportSelectionToString) == "function"
@@ -435,20 +431,20 @@ local function NewName(name)
     return name
 end
 
-local function SwitchFrames(name)
+local function SwitchFrames(name, restore)
     -- The caller owns the Suite step, including rollback on older hosts.
     local previousSync = Suite.suppressProfileSync
     Suite.suppressProfileSync = true
-    local ran, ok, reason = Dispatch(Finish, Suite.HostBridge.Profiles.SwitchProfile, name)
+    local ran, ok, reason = Dispatch(Finish, restore or Suite.HostBridge.Profiles.SwitchProfile, name)
     Suite.suppressProfileSync = previousSync
     return ran and ok, reason
 end
 
-local function Restore(frames, modules, switchFrames)
+local function Restore(frames, modules, switchFrames, restore)
     local changed = Suite.HostBridge.ActiveFrameProfileName() ~= frames
     local framesRestored, modulesRestored = true, true
     if changed then
-        local ran, ok = Dispatch(Finish, switchFrames or Suite.HostBridge.Profiles.SwitchProfile, frames)
+        local ran, ok = Dispatch(Finish, switchFrames or Suite.HostBridge.Profiles.SwitchProfile, frames, restore)
         framesRestored = ran and ok
     end
     if DB.GetActiveProfileName() ~= modules then
@@ -485,15 +481,19 @@ local function Activate(name, switchFrames)
     local _, frames, modules = P.Active()
     local captured, skin, skinName = Dispatch(Finish, SkinSelection)
     if not captured then return false, "Profile switch failed" end
+    local restore
+    if switchFrames == SwitchFrames then frames, restore = Suite.HostBridge.CaptureFrameSelection(frames) end
     local activate = switchFrames == SwitchFrames and ActivateUnified or switchFrames or P.SyncActive
     local ran, ok, why = Dispatch(Finish, activate, name)
+    -- Core may have undone several pending switches, beyond the intermediate frame name seen here.
+    if ran and ok == false and switchFrames and switchFrames ~= SwitchFrames then return false, why end
     if ran and ok and Suite.HostBridge.ActiveFrameProfileName() == name and DB.GetActiveProfileName() == name then
         if switchFrames == SwitchFrames and (frames ~= name or modules ~= name or skinName and skinName ~= name) then
             Suite.HostBridge.RestartHistory()
         end
         return true, name
     end
-    local restored = Restore(frames, modules, switchFrames)
+    local restored = Restore(frames, modules, switchFrames, restore)
     local skinRestored = RestoreSkinSelection(skin, skinName)
     if not restored or not skinRestored then return false, "Profile switch failed; restore the previous profiles manually" end
     return false, why or "Profile switch failed"
@@ -535,8 +535,6 @@ function P.Export(options)
     return result
 end
 
--- Activates a stored Suite profile and publishes its skin profile. Activation
--- starts the profile's modules.
 local function ActivateProfiles(name, skin, skinProfile)
     local ok, reason = DB.Activate(name, true)
     if ok and skinProfile then ok, reason = skin.Database.SetProfile(name, skinProfile) end
@@ -544,7 +542,6 @@ local function ActivateProfiles(name, skin, skinProfile)
     return ok, reason
 end
 
--- The steps after MSUF created the frame profile.
 local function PublishCreated(name, profile, skin, skinProfile, screenHeight)
     if screenHeight and type(Suite.HostBridge.Profiles.SetCurrentProfileScreenReferenceHeight) == "function"
         and not Suite.HostBridge.Profiles.SetCurrentProfileScreenReferenceHeight(screenHeight) then
@@ -555,17 +552,13 @@ local function PublishCreated(name, profile, skin, skinProfile, screenHeight)
     return ActivateProfiles(name, skin, skinProfile)
 end
 
--- finish (optional): the last step of the transaction, run once the new
--- profiles are active (the installer's UI scale, which belongs to the new
--- MSUF profile); a refusal (false, reason) or an error rolls everything back
--- like a refused import.
 local function CommitFrameJob(_, job)
     local done, ok, reason = job:Step()
     if not done then return false, "Profile import failed" end
     return ok, reason
 end
 
-local function Create(name, frames, profile, skinProfile, screenHeight, finish, hostJob)
+local function CreateProfiles(name, frames, profile, skinProfile, screenHeight, finish, hostJob)
     IO.lastNameplateReport = nil
     local _, previousFrames, previousModules = P.Active()
     local previousProfile = DB.GetProfile(previousModules)
@@ -576,13 +569,11 @@ local function Create(name, frames, profile, skinProfile, screenHeight, finish, 
         return false, "Skin profile name already exists or skin engine is unavailable"
     end
     local previousSkin = skin and skin.Database.GetActiveProfileName()
-    -- Module settings have already been validated. MSUF validates its own
-    -- payload before creating a frame profile and reports a refusal as
-    -- false, reason. Neither import overwrites data. An error in any step is
-    -- reported and rolled back like a refusal; profile sync always resumes.
+    local restore
+    previousFrames, restore = Suite.HostBridge.CaptureFrameSelection(previousFrames, name)
     local previousSync = Suite.suppressProfileSync
     Suite.suppressProfileSync = true
-    local finished, ok, reason = Dispatch(Finish, hostJob and CommitFrameJob or ImportFramesIntoNewProfile, name, hostJob or frames)
+    local finished, ok, reason = Dispatch(Finish, hostJob and CommitFrameJob or Suite.HostBridge.ImportFrameProfile, name, hostJob or frames)
     Suite.suppressProfileSync = previousSync
     if finished and ok then
         finished, ok, reason = Dispatch(Finish, PublishCreated, name, profile, skin, skinProfile, screenHeight)
@@ -606,7 +597,7 @@ local function Create(name, frames, profile, skinProfile, screenHeight, finish, 
     if skin and previousSkin and skin.Database.GetProfile(previousSkin) then
         Dispatch(Finish, skin.Database.SetActiveProfile, previousSkin)
     end
-    local profilesRestored = Restore(previousFrames, previousModules)
+    local profilesRestored = Restore(previousFrames, previousModules, SwitchFrames, restore)
     local ran, nativeRestored = Dispatch(Finish, IO.ApplyNameplateCVars, previousLiveNative)
     if previousProfile then previousProfile.nameplateCVars = previousNative end
     if profilesRestored then
@@ -624,8 +615,18 @@ local function Create(name, frames, profile, skinProfile, screenHeight, finish, 
     return false, reason or "Profile import failed"
 end
 
--- The active Suite profile as a new profile starts from it: its stored
--- settings without the variant overlay MSUF may have laid over them.
+-- Keep host system changes provisional through the installer's final step and any rollback.
+local function Create(...)
+    local _, _, _, runtime = Suite.HostBridge.ProfileVariantServices()
+    if not runtime or not runtime.BeginProfileImport then return CreateProfiles(...) end
+    local outer = runtime.BeginProfileImport()
+    local ran, ok, why = Dispatch(Finish, CreateProfiles, ...)
+    runtime.EndProfileImport(outer)
+    if not ran then return false, "Profile import failed" end
+    return ok, why
+end
+
+-- Start with stored settings, without the active variant overlay.
 local function PrepareActive()
     local source, why = Suite.ProfileVariants.BaseProfile(DB.GetActiveProfileName())
     if not source then return nil, why end

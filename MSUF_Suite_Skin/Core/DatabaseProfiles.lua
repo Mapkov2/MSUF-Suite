@@ -6,6 +6,16 @@ local Database = NS.Database
 local MAX_ARCHIVE_PROFILES = 64
 local historyEpoch, historyTarget, previousHistoryEpoch = 0
 
+-- Track a live cursor by table identity. A Suite switch replaces true with
+-- the departure epoch. A standalone switch invalidates it.
+local historyProfiles = setmetatable({}, { __mode = "k" })
+function Database.TrackHistoryProfile(profile)
+    historyProfiles[profile] = true
+end
+function Database.CanRenewHistoryProfile(profile, epoch)
+    return type(epoch) == "number" and historyProfiles[profile] == epoch
+end
+
 function Database.GetHistoryEpoch() return historyEpoch end
 function Database.GetHistoryProfile() return historyTarget or Database.GetActiveProfileName() end
 function Database.BeginHistoryProfile(name)
@@ -251,7 +261,14 @@ function Database.SetActiveProfile(name)
     if not NS.RootDB then return false, "database-not-ready" end
     if not name or not NS.RootDB.profiles[name] then return false, "missing-profile" end
     NS.Typography.Restore()
-    if NS.RootDB.activeProfile ~= name and historyTarget ~= name then historyEpoch = historyEpoch + 1 end
+    if NS.RootDB.activeProfile ~= name then
+        local tracked = historyProfiles[NS.DB]
+        if tracked then
+            historyProfiles[NS.DB] = tracked == true and not historyTarget
+                and CoreNames().GetActiveProfileName() == name and historyEpoch or nil
+        end
+        if historyTarget ~= name then historyEpoch = historyEpoch + 1 end
+    end
     NS.RootDB.activeProfile = name
     NS.DB = NS.RootDB.profiles[name]
     ApplyActiveSettings("activate")

@@ -2,8 +2,8 @@
 --
 --   lua tools/tests/suite_profile_switch_undo_contract.lua <Suite root>
 --
--- MSUF starts its undo history over inside a profile change, before the Suite and its skin follow. The history must know
--- the Suite's new profile too: an Undo takes back the one change it names, both addons stay on the same profile, and the
+-- A committed change starts history on the new profile. A refusal keeps the old steps.
+-- An Undo takes back the one change it names, both addons stay on the same profile, and the
 -- profile from before is left alone. Runs MSUF's real profiles, menu and history with the real Suite core, its options and
 -- the real skin profile store, on Retail and on WoW Forever.
 local suiteRoot = assert(arg[1], "Suite root required")
@@ -299,9 +299,421 @@ local function Case(root, flavor)
     Check(Width("Default") == width, "a deletion: Undo kept the change or brought back the settings from before")
 end
 
+
+-- Exercise the real Core, Suite and Menu2 transactions on both clients.
+local transactionValues = {
+    Default = { width = 238, chat = 519, accent = 1, scale = "0.91", pad = "4" },
+    Guarded = { width = 346, chat = 647, accent = 7, scale = "1.25", pad = "18" },
+    Reserve = { width = 412, chat = 701, accent = 9, scale = "1.1", pad = "9" },
+}
+local function BindTransaction(w, name)
+    assert(w.Host.MSUF_SwitchProfile(name))
+    w.mw:RunTimers()
+    assert(w.env.MSUF_ActiveProfile == name and w.Suite.Database.GetActiveProfileName() == name
+        and w.skin.Database.GetActiveProfileName() == name, "accepted switch to " .. name)
+end
+local function SeedTransaction(w, name)
+    local e, s, t = w.env, w.Suite, transactionValues[name]
+    e.MSUF_DB.player.width = t.width
+    s.DB.suite.modules.chat.windowWidth = t.chat
+    w.skin.DB.accent = t.accent
+    s.DB.nameplateCVars = { nameplateAuraScale = t.scale, nameplateDebuffPadding = t.pad }
+    assert(w.mw.core.ProfileVariants.Replace(e.MSUF_DB, { version = 1, entries = { {
+        name = "Manual-" .. name, enabled = true, conditions = { manual = true },
+        patch = {
+            { path = { "player", "width" }, value = t.width + 19 },
+            { path = { "suiteModules", "chat", "windowWidth" }, value = t.chat + 21 },
+        },
+    } } }))
+    w.mw:RunTimers()
+end
+local function TransactionWorld(root, flavor, scenario)
+    local w = World(root, flavor)
+    local e, s, h = w.env, w.Suite, w.Host
+    w.char = assert(e.MSUF_GlobalDB.char[h.MSUF_GetCharKey()])
+    w.live = { nameplateAuraScale = "0.91", nameplateDebuffPadding = "4" }
+    w.denied, w.partial = 0, 0
+    e.C_CVar = {
+        GetCVar = function(key) return w.live[key] end,
+        GetCVarDefault = function(key) return key == "nameplateAuraScale" and "0.91" or "4" end,
+        SetCVar = function(key, value)
+            if key == "nameplateDebuffPadding" and value == w.blocked then
+                w.denied = w.denied + 1
+                if w.live.nameplateAuraScale == transactionValues.Guarded.scale then w.partial = w.partial + 1 end
+                return
+            end
+            w.live[key] = value
+        end,
+    }
+    -- The skin store is real; only its text codec is substituted in this harness.
+    w.skin.ProfileIO.ExportProfile = function() return "MSKIN1:test" end
+    assert(s.ProfileVariants.Register())
+    SeedTransaction(w, "Default")
+    for _, name in ipairs({ "Guarded", "Reserve" }) do
+        assert(h.MSUF_CopyProfile("Default", name))
+        local t = transactionValues[name]
+        s.Database.GetProfile(name).nameplateCVars = { nameplateAuraScale = t.scale, nameplateDebuffPadding = t.pad }
+        BindTransaction(w, name)
+        SeedTransaction(w, name)
+        if name == "Guarded" then
+            local ok, id = w.mw.core.ProfileWorkbench.Checkpoint("Existing guarded checkpoint")
+            assert(ok, tostring(id))
+            w.pointID = id
+            if scenario == "ui-full" or scenario == "capacity" then w.bundle = assert(s.SuiteProfiles.Export()) end
+            if scenario == "ui-module" or scenario == "checkpoint" then w.bundle = assert(s.ProfileIO.ExportModule("nameplates")) end
+        end
+        BindTransaction(w, "Default")
+    end
+    return w
+end
+local function ManualTransaction(w, name)
+    local v, t = w.mw.core.ProfileVariants, transactionValues[name]
+    assert(not v.GetManual() and v.SetManual("Manual-" .. name))
+    v.RequestApply("PROFILE_VARIANT_MANUAL", true)
+    w.mw:RunTimers()
+    assert(w.env.MSUF_DB.player.width == t.width + 19 and w.Suite.DB.suite.modules.chat.windowWidth == t.chat + 21,
+        "manual overlay was not applied")
+end
+local function PendingTransaction(w)
+    assert(w.env.MSUF_SetDefaultProfileForNewCharacters(nil))
+    w.char.pendingFrameSetup = true
+end
+local function ProfileNames(w)
+    local names = {}
+    for _, store in ipairs({ w.env.MSUF_GlobalDB.profiles, w.Suite.RootDB.profiles, w.skin.RootDB.profiles }) do
+        local keys = {}
+        for name in pairs(store) do keys[#keys + 1] = name end
+        table.sort(keys)
+        names[#names + 1] = table.concat(keys, "|")
+    end
+    return table.concat(names, "/")
+end
+local function Points(w) return w.env.MSUF_GlobalDB.global.profileWorkbench.points end
+local function ExistingPoint(w)
+    for _, point in ipairs(Points(w)) do
+        if point.id == w.pointID then return point end
+    end
+end
+local function PreservedTransaction(w, name, pending)
+    w.mw:RunTimers()
+    local e, s, v, skin, t = w.env, w.Suite, w.mw.core.ProfileVariants, w.skin.Database, transactionValues[name]
+    Check(e.MSUF_ActiveProfile == name and w.char.activeProfile == name
+        and s.Database.GetActiveProfileName() == name and skin.GetActiveProfileName() == name, "active profiles diverged")
+    Check(w.char.pendingFrameSetup == pending, "pending frame setup changed")
+    Check(v.GetManual() == "Manual-" .. name, "manual selection was lost")
+    Check(e.MSUF_DB.player.width == t.width + 19 and s.DB.suite.modules.chat.windowWidth == t.chat + 21,
+        "manual overlay was not restored")
+    Check(w.skin.DB.accent == t.accent and w.live.nameplateAuraScale == t.scale
+        and w.live.nameplateDebuffPadding == t.pad, "skin or native values were not restored")
+    for profile, expected in pairs(transactionValues) do
+        local entry = assert(e.MSUF_GlobalDB.profiles[profile], "missing Core profile " .. profile)
+        local core = w.mw.core.ProfileNormalize.ResolveStoredProfile(entry)
+        if entry == e.MSUF_DB and v.IsMaterialized(entry) then core = assert(v.BaseSnapshot(core, true)) end
+        local suite = assert(s.ProfileVariants.BaseProfile(profile))
+        Check(core.player.width == expected.width and suite.suite.modules.chat.windowWidth == expected.chat
+            and skin.GetProfile(profile).accent == expected.accent, "stored profile changed: " .. profile)
+    end
+    local point = ExistingPoint(w)
+    Check(point and point.profile == "Guarded", "existing checkpoint owner changed")
+end
+local function ProfileControls(w, root)
+    local M, mw = w.M, w.mw
+    local function widget(suffix)
+        for _, item in ipairs(M.cache.profiles.searchWidgets) do
+            local record = item._msuf2RuntimeControlRecord
+            if record and record.controlId:sub(-#suffix) == suffix then return item end
+        end
+        error("missing " .. suffix)
+    end
+    assert(mw:Select("profiles") ~= false)
+    mw:RunTimers()
+    return widget, assert(loadfile(root .. "/tools/tests/menu_core_world.lua"))()
+end
+local function PickerTransaction(w, root, scenario)
+    local e, s, h = w.env, w.Suite, w.mw.core.History
+    local widget, widgets = ProfileControls(w, root)
+    local prompts = 0
+    w.M.ShowReloadPrompt = function() prompts = prompts + 1 end
+    if scenario == "ui-picker" then
+        local selectProfile = widget("active.profile.select")._msuf2OnValueChanged
+        e.MSUF_DB.general._fontScopeKey = "focus"
+        h.ClearHistory()
+        assert(not h.GetHistoryState().canUndo)
+        w.blocked = transactionValues.Guarded.pad
+        selectProfile("Guarded")
+        w.mw:RunTimers()
+        Check(w.denied > 0 and e.MSUF_ActiveProfile == "Default" and prompts == 0, "picker accepted a refused profile")
+        Check(not h.GetHistoryState().canUndo and not h.GetHistoryState().canResetAll, "picker recorded a rejected switch")
+        Check(e.MSUF_DB.general._fontScopeKey == "focus", "a refused switch reset the font tab")
+        w.blocked = nil
+        selectProfile("Guarded")
+        Check(e.MSUF_ActiveProfile == "Guarded" and prompts == 1, "picker did not report an accepted switch")
+        return
+    end
+    local prior = s.DB.suite.modules.chat.windowWidth
+    assert(w.Pages.Set("chat", "windowWidth", prior + 4))
+    w.mw:RunTimers()
+    local step = assert(h.historyUndo[1])
+    local activate = s.ProfileIO.ActivateNameplateProfile
+    s.ProfileIO.ActivateNameplateProfile = function(profile, ...)
+        if profile == s.Database.GetProfile("Created") then return false, "refused" end
+        return activate(profile, ...)
+    end
+    local input = widget("draft.create.copy.name")
+    input:SetText("Created")
+    widgets.FireScript(input, "OnTextChanged", true)
+    widget(scenario == "ui-create" and "profile.create" or "profile.copy.current"):Click()
+    s.ProfileIO.ActivateNameplateProfile = activate
+    w.mw:RunTimers()
+    Check(e.MSUF_GlobalDB.profiles.Created and e.MSUF_ActiveProfile == "Default"
+        and s.Database.GetActiveProfileName() == "Default" and w.skin.Database.GetActiveProfileName() == "Default",
+        "refused activation discarded the created profile or split the selection")
+    Check(h.historyUndo[1] == step and w.M.Undo() and s.DB.suite.modules.chat.windowWidth == prior,
+        "an unsuccessful activation cleared the source profile's undo")
+    BindTransaction(w, "Created")
+    -- A successful action opens the new profile on All frames without recording
+    -- its saved font tab as an edit named after the Create or Copy button.
+    e.MSUF_DB.general._fontScopeKey = "focus"
+    input:SetText("Accepted")
+    widgets.FireScript(input, "OnTextChanged", true)
+    widget(scenario == "ui-create" and "profile.create" or "profile.copy.current"):Click()
+    w.mw:RunTimers()
+    Check(e.MSUF_ActiveProfile == "Accepted" and s.Database.GetActiveProfileName() == "Accepted"
+        and w.skin.Database.GetActiveProfileName() == "Accepted", "created profile did not become active")
+    Check(e.MSUF_DB.general._fontScopeKey == nil and not h.GetHistoryState().canUndo
+        and not h.GetHistoryState().canResetAll, "resetting the font tab recorded a bogus edit")
+end
+local function ImportTransaction(w, root, names, count)
+    local M, mw = w.M, w.mw
+    local widget, widgets = ProfileControls(w, root)
+    local section = M.cache.profiles.sections.profiles_io
+    assert(M.Widgets.FocusCollapsibleSection(section) and M.Widgets.EnsureSectionContent(section))
+    mw:RunTimers()
+    if not widget("import.create.new.mode"):GetChecked() then widget("import.create.new.mode"):Click(); mw:RunTimers() end
+    assert(M.profileImportCreateNew == true)
+    local prompts = 0
+    M.ShowReloadPrompt = function() prompts = prompts + 1 end
+    M.ShowPrompt = function() prompts = prompts + 1 end
+    local function put(id, text)
+        local field = widget(id)
+        field:SetText(text)
+        widgets.FireScript(field, "OnTextChanged", true)
+    end
+    local function click()
+        put("import.export.buffer", w.bundle)
+        put("import.new.profile.name", "Imported")
+        local button = widget("import.execute")
+        assert(button:Click() == true, "import was not queued")
+        for _ = 1, 20 do
+            mw:RunTimers(500)
+            if #mw.world.widgets.timers == 0 then break end
+        end
+        assert(button:IsEnabled(), "import did not settle")
+    end
+    click()
+    Check(not w.env.MSUF_GlobalDB.profiles.Imported and w.denied > 0 and w.partial > 0,
+        "CVar refusal after a partial write was not reported")
+    PreservedTransaction(w, "Default", true)
+    Check(ProfileNames(w) == names and #Points(w) == count and prompts == 0, "refusal left a profile, checkpoint or prompt")
+    w.blocked = nil
+    click()
+    Check(w.env.MSUF_ActiveProfile == "Imported" and w.Suite.Database.GetActiveProfileName() == "Imported"
+        and w.skin.Database.GetActiveProfileName() == "Imported" and w.live.nameplateDebuffPadding == "18"
+        and prompts == 1, "accepted import did not publish the profile")
+    local point = ExistingPoint(w)
+    Check(point and point.profile == "Guarded", "accepted import changed an existing checkpoint")
+end
+local function RetainedHistory(w, action)
+    local chat = w.Suite.DB.suite.modules.chat
+    local old, accent = chat.windowWidth, w.skin.DB.accent
+    assert(w.Pages.Set("chat", "windowWidth", old + 4))
+    w.mw:RunTimers()
+    assert(chat.windowWidth == old + 4 and w.mw.core.History.GetHistoryState().canUndo)
+    assert(w.Pages.WithHistory("Accent", "suite:accent", function()
+        w.skin.DB.accent = 0.875
+        return true
+    end))
+    w.mw:RunTimers()
+    assert(w.skin.DB.accent == 0.875 and accent ~= 0.875)
+    action()
+    w.mw:RunTimers()
+    Check(w.M.Undo(), "the rejected operation dropped the skin undo step")
+    w.mw:RunTimers()
+    Check(w.skin.DB.accent == accent and w.Suite.DB.suite.modules.chat.windowWidth == old + 4,
+        "skin undo after refusal expected " .. accent .. ", got " .. tostring(w.skin.DB.accent))
+    action()
+    w.mw:RunTimers()
+    Check(w.M.Redo(), "the second refusal dropped the skin redo step")
+    w.mw:RunTimers()
+    Check(w.skin.DB.accent == 0.875, "redo failed to restore the skin after a second refusal")
+    Check(w.M.Undo(), "the second refusal dropped the skin undo step")
+    w.mw:RunTimers()
+    Check(w.skin.DB.accent == accent, "the second skin undo left the edited accent")
+    Check(w.M.Undo(), "the rejected operation dropped the previous undo step")
+    w.mw:RunTimers()
+    Check(w.Suite.DB.suite.modules.chat.windowWidth == old, "undo failed to restore the previous profile")
+end
+local function TransactionCase(root, flavor, scenario)
+    local w = TransactionWorld(root, flavor, scenario)
+    local names, count = ProfileNames(w), #Points(w)
+    if scenario == "ui-picker" or scenario == "ui-create" or scenario == "ui-copy" then
+        return PickerTransaction(w, root, scenario)
+    elseif scenario == "checkpoint" then
+        local e, s, workbench = w.env, w.Suite, w.mw.core.ProfileWorkbench
+        local text = assert(e.MSUF_Profiles_ExportSelectionToString("all"))
+        local function direct() return e.MSUF_Profiles_ImportIntoNewProfile("RefusedPoint", text) end
+        assert(workbench.RegisterProvider("capture-test", { Capture = function()
+            if e.MSUF_ActiveProfile == "RefusedPoint" then return false, "refused capture" end
+            return {}
+        end }))
+        for _, import in ipairs({ direct, function() return s.SuiteProfiles.ImportModuleIntoNew("RefusedPoint", w.bundle) end }) do
+            RetainedHistory(w, function()
+                local ok, why = import()
+                Check(not ok and why == "refused capture", "checkpoint refusal was lost")
+            end)
+            Check(e.MSUF_ActiveProfile == "Default" and ProfileNames(w) == names and #Points(w) == count,
+                "checkpoint veto leaked a new binding")
+        end
+        local notify = s.OnMSUFProfileChanged
+        s.OnMSUFProfileChanged = function(name, reason)
+            if name == "Default" and reason == "PROFILE_SWITCH" then return false, "return switch refused" end
+            return notify(name, reason)
+        end
+        local ok, why, stage = direct()
+        Check(not ok and stage == "rollback" and why:find("return switch refused", 1, true),
+            "a rejected rollback was hidden behind the checkpoint refusal")
+        Check(e.MSUF_ActiveProfile == "RefusedPoint" and e.MSUF_GlobalDB.profiles.Default
+            and s.Database.GetActiveProfileName() == "RefusedPoint" and w.skin.Database.GetActiveProfileName() == "RefusedPoint",
+            "the incomplete rollback deleted a bound profile")
+        s.OnMSUFProfileChanged = notify
+        BindTransaction(w, "Default")
+        Check(w.Host.MSUF_DeleteProfile("RefusedPoint") and ProfileNames(w) == names, "recovery failed")
+        return
+    elseif scenario == "capacity" then
+        local workbench = w.mw.core.ProfileWorkbench
+        -- Either the byte limit or the count limit can evict the oldest point.
+        for i = 1, 12 do
+            assert(workbench.Checkpoint("Existing " .. i))
+            if not ExistingPoint(w) then break end
+        end
+        assert(not ExistingPoint(w), "the checkpoint budget was not reached")
+        local original = {}
+        for i, point in ipairs(Points(w)) do original[i] = point end
+        assert(#original > 0)
+        w.blocked = transactionValues.Guarded.pad
+        RetainedHistory(w, function()
+            Check(not w.Suite.SuiteProfiles.Import("Imported", w.bundle) and w.denied > 0, "missing import veto")
+        end)
+        Check(#Points(w) == #original and ProfileNames(w) == names, "rejected import displaced a checkpoint")
+        for i, point in ipairs(original) do Check(Points(w)[i] == point, "checkpoint changed at " .. i) end
+        return
+    elseif scenario == "late-delete" or scenario == "late-double" then
+        BindTransaction(w, "Guarded")
+        local lifecycle = w.Suite.OnMSUFProfileLifecycle
+        w.Suite.OnMSUFProfileLifecycle = function(kind, ...)
+            if kind == "delete" then return false, "refused" end
+            return lifecycle(kind, ...)
+        end
+        if scenario == "late-delete" then
+            RetainedHistory(w, function()
+                local deleted, why = w.Host.MSUF_DeleteProfile("Guarded")
+                Check(not deleted and why == "refused", "lifecycle did not refuse deletion")
+            end)
+            Check(w.env.MSUF_ActiveProfile == "Guarded" and w.Suite.Database.GetActiveProfileName() == "Guarded"
+                and w.skin.Database.GetActiveProfileName() == "Guarded" and ProfileNames(w) == names, "late veto lost profile")
+            return
+        end
+
+        -- The fallback is already active when the lifecycle callback vetoes
+        -- deletion. If its return switch also fails, all stores must keep the fallback.
+        local old = transactionValues.Guarded
+        assert(w.Pages.Set("chat", "windowWidth", old.chat + 4))
+        w.mw:RunTimers()
+        assert(w.mw.core.History.GetHistoryState().canUndo)
+        w.char.specProfileMap = { [999] = "Guarded" }
+        w.blocked = old.pad
+        local deleted, why = w.Host.MSUF_DeleteProfile("Guarded")
+        w.mw:RunTimers()
+        Check(deleted == false and why and why ~= "refused" and w.denied > 0, "return veto was hidden")
+        Check(w.env.MSUF_ActiveProfile == "Default" and w.char.activeProfile == "Default"
+            and w.Suite.Database.GetActiveProfileName() == "Default" and w.skin.Database.GetActiveProfileName() == "Default",
+            "return veto split the surviving selection")
+        Check(ProfileNames(w) == names and w.char.specProfileMap[999] == "Guarded" and ExistingPoint(w),
+            "return veto deleted data or changed a specialization")
+        Check(not w.M.Undo() and w.Suite.DB.suite.modules.chat.windowWidth == transactionValues.Default.chat
+            and w.live.nameplateDebuffPadding == transactionValues.Default.pad, "stale undo crossed into the fallback")
+        w.blocked = nil
+        BindTransaction(w, "Guarded")
+        Check(w.env.MSUF_DB.player.width == old.width and w.Suite.DB.suite.modules.chat.windowWidth == old.chat + 4
+            and w.skin.DB.accent == old.accent, "the failed deletion changed the original profile")
+        return
+    end
+    PendingTransaction(w)
+    ManualTransaction(w, "Default")
+    w.blocked = transactionValues.Guarded.pad
+    if scenario == "ui-full" or scenario == "ui-module" then
+        ImportTransaction(w, root, names, count)
+        return
+    end
+    if scenario == "direct" then
+        local ok = w.Host.MSUF_SwitchProfile("Guarded")
+        Check(ok == false and w.denied > 0 and w.partial > 0, "direct switch ignored the CVar refusal")
+        PreservedTransaction(w, "Default", true)
+    elseif scenario == "delete" then
+        w.blocked = nil
+        BindTransaction(w, "Guarded")
+        ManualTransaction(w, "Guarded")
+        PendingTransaction(w)
+        w.blocked, w.denied, w.partial = transactionValues.Default.pad, 0, 0
+        local deleted = w.Host.MSUF_DeleteProfile("Guarded")
+        Check(deleted == false and w.denied > 0, "active deletion ignored the fallback refusal")
+        PreservedTransaction(w, "Guarded", true)
+    else
+        w.client.locked = true
+        assert(w.Host.MSUF_SwitchProfile("Reserve"))
+        w.client.locked = false
+        local ok
+        if scenario == "legacy" then
+            -- v1 Suites suppressed both host callbacks and rolled back to the intermediate name.
+            w.Suite.suppressProfileSync = true
+            assert(w.Host.MSUF_SwitchProfile("Guarded"))
+            w.Suite.suppressProfileSync = nil
+            ok = w.Suite.SuiteProfiles.SyncActive("Guarded")
+            w.Suite.suppressProfileSync = true
+            assert(w.Host.MSUF_SwitchProfile("Reserve"))
+            w.Suite.suppressProfileSync = nil
+        elseif scenario == "core" then ok = w.Host.MSUF_SwitchProfile("Guarded")
+        elseif scenario == "installer" then ok = w.Suite.Installer.UseExistingProfile("Guarded")
+        else ok = w.Suite.SuiteProfiles.Activate("Guarded") end
+        Fire(w, "PLAYER_REGEN_ENABLED")
+        Check(ok == false and w.denied > 0 and w.partial > 0, "race ignored the CVar refusal")
+        PreservedTransaction(w, "Default", true)
+        w.blocked = nil
+        BindTransaction(w, "Guarded")
+        ManualTransaction(w, "Guarded")
+        w.blocked, w.denied = transactionValues.Default.pad, 0
+        local deleted = w.Host.MSUF_DeleteProfile("Guarded")
+        Check(deleted == false and w.denied > 0, "active deletion ignored the fallback refusal")
+        PreservedTransaction(w, "Guarded", nil)
+    end
+    Check(ProfileNames(w) == names and #Points(w) == count, "refusal left a profile or checkpoint")
+end
+
+local root = suiteRoot .. "/../MidnightSimpleUnitFrames-8.0"
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     label = flavor
-    Case(suiteRoot .. "/../MidnightSimpleUnitFrames-8.0", flavor)
+    if not arg[2] then Case(root, flavor) end
+    for _, scenario in ipairs({ "ui-full", "ui-module", "direct", "delete", "core", "suite", "installer",
+        "legacy", "late-delete", "late-double", "capacity", "checkpoint", "ui-picker", "ui-create", "ui-copy" }) do
+        if not arg[2] or arg[2] == scenario then
+            label = flavor .. " " .. scenario
+            local ok, why = pcall(TransactionCase, root, flavor, scenario)
+            if not ok then
+                regressionFailures[#regressionFailures + 1] = label .. ": " .. tostring(why)
+                print("REGRESSION: " .. regressionFailures[#regressionFailures])
+            end
+        end
+    end
 end
 if #regressionFailures > 0 then error(table.concat(regressionFailures, "; "), 0) end
 print("suite_profile_switch_undo_contract: " .. checks .. " checks passed")

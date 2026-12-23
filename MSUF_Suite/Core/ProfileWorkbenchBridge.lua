@@ -144,7 +144,8 @@ local function CaptureWorkbenchSkin(view)
     if not skin then result.present = false return result end
     local db = skin.Database
     local name = db.GetHistoryProfile and db.GetHistoryProfile() or db.GetActiveProfileName()
-    local profile = StoredSkinProfile(db, name)
+    local profile, active = StoredSkinProfile(db, name)
+    if view and active and profile and db.TrackHistoryProfile then db.TrackHistoryProfile(profile) end
     if profile then profile = Suite.CopyValue(profile) else profile, reason = P.WorkbenchSkinSnapshot(skin) end
     if not profile then return false, reason end
     result.present, result.profile, result.skinProfileName = true, profile, name
@@ -154,6 +155,21 @@ end
 
 -- Public callers, stored checkpoints and older hosts always get their own copy.
 function P.CaptureWorkbenchSkin() return CaptureWorkbenchSkin(false) end
+
+-- Core calls this only for the cursor retained after a rejected selection.
+-- Never roll the store epoch back: old pickers and detached points stay stale.
+local function RenewHistory(snapshot)
+    if not snapshot.present or snapshot.skinSession ~= session then return end
+    local skin = P.ImportOperations.PeekSkin()
+    local db = skin and skin.Database
+    if not db or not db.CanRenewHistoryProfile or snapshot.skinProfileName ~= snapshot.activeProfile
+        or snapshot.activeProfile ~= Suite.Database.GetActiveProfileName() then return end
+    local profile, active = StoredSkinProfile(db, snapshot.skinProfileName)
+    if active and db.CanRenewHistoryProfile(profile, snapshot.skinEpoch) and SameValue(profile, snapshot.profile) then
+        snapshot.skinEpoch = db.GetHistoryEpoch()
+        db.TrackHistoryProfile(profile)
+    end
+end
 
 -- MSUF passes a reason from its history and its guided tour. As in the
 -- Suite's own history provider (MSUF_Suite_Options/Menu/Bridge.lua), a skin
@@ -173,6 +189,7 @@ local function RestoreSkin(snapshot, historyReason)
     local ok, reason = skin.Database.SetProfile(name, Suite.CopyValue(snapshot.profile))
     if not ok then return false, reason end
     if not skin.Database.SetActiveProfile(name) then return false, "Skin profile unavailable" end
+    if historyReason and skin.Database.TrackHistoryProfile then skin.Database.TrackHistoryProfile(skin.DB) end
     return true
 end
 
@@ -426,6 +443,7 @@ Bridge.Register({
     PrepareImport = PrepareWorkbenchImport,
     Capture = P.CaptureWorkbenchSkin,
     CaptureHistoryView = function() return CaptureWorkbenchSkin(true) end,
+    RenewHistory = RenewHistory,
     Restore = P.RestoreWorkbenchSkin,
     Inspect = function() return Suite.Suite.CDMInspectionRows() end,
 })

@@ -20,6 +20,44 @@ function HostBridge.RestartHistory()
     if clear then clear() end
 end
 
+-- Early 8.0 stores the equipped entry index above 16 match bits. Older
+-- hosts report only the matches, which cannot identify an equipment choice.
+local function LegacyEquipmentVariant(variants)
+    if not variants or not variants.ApplyEquipmentVariant or not variants.MatchSignature then return end
+    local db = HostBridge.CurrentFrameProfile()
+    local schema = type(db) == "table" and db.profileVariants
+    local entries = type(schema) == "table" and schema.entries
+    if type(entries) ~= "table" or #entries == 0 or #entries > 16 then return end
+    local index = math.floor(variants.MatchSignature(db) / 65536)
+    local entry = index > 0 and entries[index]
+    if type(entry) == "table" then return entry.name end
+end
+
+-- A legacy host clears setup and variant choices on every switch.
+-- Only restore those after it has rebound the original name.
+function HostBridge.CaptureFrameSelection(name, target)
+    local _, variants, _, runtime = HostBridge.ProfileVariantServices()
+    if runtime and runtime.CaptureImportSelection then return runtime.CaptureImportSelection(target) end
+    local host = HostBridge.Namespace()
+    local key = host and host.GetCharacterProfileKey and host.GetCharacterProfileKey()
+    local chars = key and HostBridge.CharacterBindings()
+    local char = chars and chars[key]
+    local setup = type(char) == "table" and char.pendingFrameSetup
+    local manual = variants and variants.GetManual and variants.GetManual()
+    local equipped = not manual and LegacyEquipmentVariant(variants)
+    return name, function()
+        local ok, why = HostBridge.Profiles.SwitchProfile(name)
+        if not ok or HostBridge.ActiveFrameProfileName() ~= name then return false, why end
+        if type(char) == "table" and chars[key] == char then char.pendingFrameSetup = setup end
+        if equipped then return variants.ApplyEquipmentVariant(equipped) end
+        if manual and variants.GetManual() ~= manual then
+            if not variants.SetManual(manual) then return false end
+            variants.RequestApply("PROFILE_VARIANT_MANUAL", true)
+        end
+        return true
+    end
+end
+
 -- MSUF's edit mode element API.
 function HostBridge.EditModeAPI()
     return _G.MSUF_EditModeAPI

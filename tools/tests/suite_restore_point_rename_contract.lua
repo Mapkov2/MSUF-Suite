@@ -146,16 +146,25 @@ local function Case(root, flavor)
     Check(On("Main") and Has("Main", 555, 5) and Has("Raid", 666, 6), "a refused restore was not taken back")
     Check(Workbench.Restore(Point("Good setup")) and Has("Main", 444, 4) and w.cvars.value == "1", "the restore point was lost by the refusal")
 
-    -- Blizzard refuses a nameplate setting during a profile change: MSUF is on Main, the Suite still on New.
-    -- An import of MSUF settings carries the Suite settings of that moment along. They are New's, not Main's.
+    -- A refused CVar used to leave MSUF on Main while the Suite stayed on New.
+    -- Existing split profiles still need safe restores and imports after an upgrade.
     Change(555, 5)
     w.cvars.value = "0"
     assert(Host.MSUF_SwitchProfile("New"))
     local text = assert(Suite.HostBridge.Profiles.Profiles_ExportSelectionToString("castbar"))
     w.cvars.refused = true
-    Host.MSUF_SwitchProfile("Main")
+    local accepted = Host.MSUF_SwitchProfile("Main")
     w.cvars.refused = nil
-    Check(env.MSUF_ActiveProfile == "Main" and Suite.Database.GetActiveProfileName() == "New", "the Suite was to stay on New")
+    if root:match("MidnightSimpleUnitFrames%-8%.0$") then
+        Check(accepted == false and On("New"), "the refused switch split the three stores")
+        Check(Has("Main", 555, 5) and Has("New", 444, 4), "the refusal overwrote a profile")
+        -- Recreate the legacy split with a frame-only switch.
+        Suite.suppressProfileSync = true
+        assert(Host.MSUF_SwitchProfile("Main"))
+        Suite.suppressProfileSync = nil
+    end
+    Check(env.MSUF_ActiveProfile == "Main" and Suite.Database.GetActiveProfileName() == "New"
+        and skin.Database.GetActiveProfileName() == "New", "the split restore fixture is not active")
     local live = w.cvars.value
     w.cvars.value, w.cvars.refused = "0", true
     Check(not Suite.SuiteProfiles.RestoreWorkbenchSkin(saved), "a split restore was accepted")

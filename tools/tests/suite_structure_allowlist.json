@@ -927,6 +927,18 @@
    "symbol": "db.GetRoot"
   },
   {
+   "file": "MSUF_Suite/Core/ProfileWorkbenchBridge.lua",
+   "kind": "lod",
+   "reason": "Older skin stores expose GetHistoryProfile without cursor tracking. Capture their profile normally and only register a live history view with a store that supports renewal.",
+   "symbol": "db.TrackHistoryProfile"
+  },
+  {
+   "file": "MSUF_Suite/Core/ProfileWorkbenchBridge.lua",
+   "kind": "lod",
+   "reason": "A history restore can replace the active skin table. Register the replacement for later Undo only on skin versions that provide cursor tracking.",
+   "symbol": "skin.Database.TrackHistoryProfile"
+  },
+  {
    "file": "MSUF_Suite/Core/Profiles.lua",
    "kind": "addon",
    "reason": "Finite late-resolved legacy MSUF profile adapter. The host operation can be absent on older hosts; this is an external capability check, not a missing Suite dependency. Moved from the same pre-existing profile/installer guard; profile, rename, installer and old/new host contracts retain the behavior.",
@@ -5875,6 +5887,12 @@
    "kind": "client",
    "reason": "Forever 1.60.2 uses BNIsSelf and lacks C_BattleNet.IsSelf. Retail 12.1.7 and 12.2 use C_BattleNet.IsSelf because loadDeprecationFallbacks can disable the global alias.",
    "symbol": "C_BattleNet.IsSelf"
+  },
+  {
+   "file": "MSUF_Suite/Core/HostBridgeRuntime.lua",
+   "kind": "addon",
+   "reason": "Earlier MSUF hosts expose ProfileRuntime without CaptureImportSelection. The Suite restores the previous frame selection and pending setup itself on those hosts.",
+   "symbol": "runtime.CaptureImportSelection"
   },
   {
    "file": "MSUF_Suite/Core/HostBridgeRuntime.lua",

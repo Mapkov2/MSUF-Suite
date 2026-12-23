@@ -100,12 +100,14 @@ function HostBridge.ManagesAuraButton(frame)
     return managed and true or false
 end
 
--- Read-only profile assignments. A character without a spec binding still
--- appears, but its unknown class/spec is never guessed from the current player.
+function HostBridge.CharacterBindings()
+    local db = _G.MSUF_GlobalDB
+    return type(db) == "table" and type(db.char) == "table" and db.char or nil
+end
+-- Include characters without spec bindings without guessing their class or spec.
 function HostBridge.ProfileCharacters(profile)
-    local db, rows = _G.MSUF_GlobalDB, {}
-    local chars = type(db) == "table" and db.char
-    if type(chars) ~= "table" then return rows end
+    local chars, rows = HostBridge.CharacterBindings(), {}
+    if not chars then return rows end
     for name, entry in pairs(chars) do
         if type(name) == "string" and #name <= 160 and type(entry) == "table" then
             local any = false
