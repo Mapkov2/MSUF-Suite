@@ -756,6 +756,35 @@ do
     eq(#Keys(events), 0, "silencing every channel left an event registered")
 end
 
+-- The instance leader's lines are an event of their own (ChatTypeGroup in ChatTypeInfoConstants.lua, both clients), as
+-- the party's and the raid's leader have theirs. They play the instance sound, and a burst of both kinds is one cue.
+for _, forever in ipairs({ false, true }) do
+    local label = forever and "Forever: " or "Mainline: "
+    local _, catalog = Support.CatalogDefaults(root, "chat", nil, { isForever = forever })
+    NS.ChatSoundChannels = catalog.ChatSoundChannels
+    C, M = LoadChat(nil)
+    now = now + 5
+    local function Say(event)
+        local before = #plays
+        if events[event] then events[event](M, event, "pull now", "Bob", "", "", "", "", 0, 0, "", 0, 7, "Player-1-BOB") end
+        return plays[before + 1]
+    end
+    config.instanceSoundKit = 3083
+    C.MessagesRefresh(M)
+    eq(table.concat(Keys(events), " "), "CHAT_MSG_INSTANCE_CHAT CHAT_MSG_INSTANCE_CHAT_LEADER", label .. "the instance sound listens")
+    assert(combatEvents.CHAT_MSG_INSTANCE_CHAT_LEADER == true, label .. "the leader's lines must also arrive in combat")
+    local leader = Say("CHAT_MSG_INSTANCE_CHAT_LEADER")
+    eq(leader and leader.kit, 3083, label .. "the instance leader's line")
+    eq(Say("CHAT_MSG_INSTANCE_CHAT"), nil, label .. "a member's line in the same burst played again")
+    now = now + 1
+    eq(Say("CHAT_MSG_INSTANCE_CHAT").kit, 3083, label .. "a member's line after the gap")
+    C.MessagesRefresh(M)
+    eq(Say("CHAT_MSG_INSTANCE_CHAT_LEADER"), nil, label .. "a settings change ended the gap")
+    config.instanceSoundKit = 0
+    C.MessagesRefresh(M)
+    eq(#Keys(events), 0, label .. "silencing the instance channel left an event registered")
+end
+
 ------------------------------------------------------------------ whisper alert
 -- The client hides whispers in dungeons, raids and matches, and a Battle.net name is always a protected |K text. Both
 -- show in the alert unread. Blizzard's streamer switches (12.x and WoW Forever 1.60.2) hold for the alert too.

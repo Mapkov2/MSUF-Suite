@@ -384,7 +384,7 @@ NS.ChatSoundChannels = {
     { label = "Raid", events = { "CHAT_MSG_RAID" }, kit = "raidSoundKit", file = "raidSound" },
     { label = "Raid leader", events = { "CHAT_MSG_RAID_LEADER" },
       kit = "raidLeaderSoundKit", file = "raidLeaderSound" },
-    { label = "Instance", events = { "CHAT_MSG_INSTANCE_CHAT" },
+    { label = "Instance", events = { "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER" },
       kit = "instanceSoundKit", file = "instanceSound" },
 }
 local soundRules = {}

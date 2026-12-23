@@ -733,15 +733,15 @@ function C.ChannelSound(_, event, ...)
 end
 function C.HasChannelSound(event) return channelSounds[event] ~= nil end
 
--- Cold path: only the channels with a sound listen (and keep their throttle
--- across a settings change); the others have no event registered.
+-- Cold path: only the channels with a sound listen (and keep their throttle, one for all events of a
+-- channel, across a settings change); the others have no event registered.
 local function RefreshSounds(self)
     local config, context = self.config, self.context
     for _, channel in ipairs(NS.ChatSoundChannels) do
         local kit, file = config[channel.kit], config[channel.file]
         for _, event in ipairs(channel.events) do
             if file ~= "" or kit > 0 then
-                local sound = channelSounds[event] or { nextAt = 0 }
+                local sound = channelSounds[channel.events[1]] or { nextAt = 0 }
                 sound.kit, sound.file = kit, file
                 channelSounds[event] = sound
                 C.ListenInCombat(context, event, C.ChannelSound)
