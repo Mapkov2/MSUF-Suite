@@ -233,8 +233,11 @@ def modules():
         bar1Rows=1, bar1Buttons=12, bar1Spacing=2, bar1Keybind=True, bar1ShowEmpty=True,
         bar1LeftEndcap=4, bar1RightEndcap=4, bar1LeftEndcapSize=70, bar1RightEndcapSize=70,
         bar1LeftEndcapY=10, bar1RightEndcapY=10)
-    for i in range(2, 13):
+    for i in range(2, 11):
         put(entries[b"actionbars"], **{f"bar{i}Visibility": 6})
+    # Inside the main bar's endcaps, below the party's status labels even at 720 UI height.
+    put(entries[b"actionbars"], bar11Visibility=1, bar11Point=8, bar11X=-110, bar11Y=47, bar11Size=20, bar11Spacing=2,
+        bar12Visibility=1, bar12Point=8, bar12X=110, bar12Y=47, bar12Size=20, bar12Spacing=2)
     put(entries[b"cooldownManager"], enabled=True, captured=True, defaultsVersion=3,
         listsData="", spellsData="", positionsData="", specPositions=False, essOnViewer=False,
         # Pin the bottom of Essential above detached power. Extra rows grow away from party.

@@ -332,7 +332,14 @@ def hud_visibility(entries):
     put(entries.setdefault(b"hudVisibility", {}), cooldownManager=False, dataTexts=False)
 
 
+def class_bars(config):
+    # The menu ends at 75. At 720 UI height the player's cast starts at 130.
+    put(config, bar11Visibility=1, bar11Point=8, bar11X=0, bar11Y=103, bar11Size=22, bar11Spacing=1,
+        bar12Visibility=1, bar12Point=8, bar12X=0, bar12Y=78, bar12Size=22, bar12Spacing=1)
+
+
 def action_bars(config):
+    class_bars(config)
     put(config, enabled=True, look=4, buttonShape=1, borderArt=1, iconSkin="CUSTOM",
         borderSize=1, borderColor="0b0b0b", borderClassColor=False, mediaBorder="",
         slotColor="090909", slotAlpha=100, iconZoom=8, masque=False, castAnimations=False,
@@ -510,6 +517,7 @@ def forever_profiles(source, nameplates):
     steady_cooldown_icons(entries)
     hud_visibility(entries)
     put(entries.setdefault(b"actionbars", {}), castAnimations=False)
+    class_bars(entries[b"actionbars"])
     # Use the Modern timer bar with its blue fill and the authored free position.
     put(entries[b"flightTimer"], displayStyle=2, barLook=1, barColor="4a98f5", x=1, y=187)
     apply_nameplates(profile[b"profile"], nameplates)

@@ -169,7 +169,8 @@ local MODERN_ACTION_BARS = { 1, 2, 3, 4, 5, 12 }
 local function ActionBars(scene, config)
     if not config or config.enabled == false then return end
     local rowsToShow = (scene.layout == "yulu" or scene.layout == "wayfarer"
-        or scene.layout == "glow" or scene.layout == "cinematic") and WAYFARER_ACTION_BARS
+        or scene.layout == "glow" or scene.layout == "cinematic"
+        or scene.layout == "preMidnight" or scene.layout == "blizzard") and WAYFARER_ACTION_BARS
         or (scene.layout == "sha" or scene.layout == "nexus") and NEXUS_ACTION_BARS
         or scene.layout == "modernDark" and MODERN_ACTION_BARS or ACTION_BARS
     for _, index in ipairs(rowsToShow) do

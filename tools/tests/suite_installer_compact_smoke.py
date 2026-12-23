@@ -505,6 +505,20 @@ local function checkCatalog(S, layouts)
             for _, count in ipairs({false, 20, 40}) do
                 local view = {width=size[1], height=size[2], raid=count}
                 local scene = S.InstallerPreviewModel.Build(profile, frames, key, nil, view)
+                if key=="preMidnight" or key=="blizzard" then
+                    for _, id in ipairs({"bar11", "bar12"}) do
+                        local row = assert(scene[id], key.." missing "..id)
+                        assert(row.count==10 and row.config[id.."Visibility"]==1, key.." class bar disabled")
+                        if key=="blizzard" then
+                            local main = scene.bar1
+                            assert(row.x>=main.x and row.x+row.width<=main.x+main.width, id.." meets an endcap")
+                            if scene.party then
+                                local party = scene.party
+                                assert(row.y>party.y+party.height-party.config.statusOffsetY, id.." meets the party footer")
+                            end
+                        end
+                    end
+                end
                 assert(scene.focusCast and scene.boss5Cast and scene.targetCast, key.." missing castbar")
                 if profile.suite.modules.playerAuras.enabled then assert(scene.playerAuras and scene.playerDebuffs) end
                 if count then
