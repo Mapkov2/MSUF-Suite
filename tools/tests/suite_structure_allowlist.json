@@ -1395,6 +1395,30 @@
    "symbol": "shouldShow (= C_ActionBar.ShouldShowKeyring)"
   },
   {
+   "file": "MSUF_Suite_Bags/LayoutSafety.lua",
+   "kind": "client",
+   "reason": "Only WoW Forever's Gamepad UI has bag buttons inside the combined bag; Retail defines no GamepadBagBar.",
+   "symbol": "GamepadBagBar"
+  },
+  {
+   "file": "MSUF_Suite_Bags/LayoutSafety.lua",
+   "kind": "client",
+   "reason": "Forever's Gamepad UI walks the open bag with SmartNavigation; Retail 12.1.0 and 12.1.5 do not ship it.",
+   "symbol": "SmartNavigation"
+  },
+  {
+   "file": "MSUF_Suite_Bags/LayoutSafety.lua",
+   "kind": "client",
+   "reason": "Part of Blizzard_GamepadSmartNavigation, which Retail 12.1.0 and 12.1.5 do not ship; used only under Forever's Gamepad UI.",
+   "symbol": "SmartNavigation_ClearIgnoreStatus"
+  },
+  {
+   "file": "MSUF_Suite_Bags/LayoutSafety.lua",
+   "kind": "client",
+   "reason": "Part of Blizzard_GamepadSmartNavigation, which Retail 12.1.0 and 12.1.5 do not ship; without it no pad walks the window.",
+   "symbol": "SmartNavigation_MarkFrameIgnored"
+  },
+  {
    "file": "MSUF_Suite_Bags/NativeBagBar.lua",
    "kind": "client",
    "reason": "Only WoW Forever defines MainActionBar_InitializeGamepad to switch off the keyboard bag bar; Retail lacks it.",

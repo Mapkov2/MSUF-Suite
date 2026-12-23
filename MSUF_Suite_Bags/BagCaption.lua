@@ -55,10 +55,12 @@ function Caption.Inset(combined)
 end
 
 -- Quality of Life's buttons on a bag window's title (Delete cheapest item)
--- stay left of the caption the Suite drew there; nil: no Suite caption.
+-- stay left of the caption the Suite drew there; nil: no Suite caption, as on
+-- the Gamepad UI. There a button further left would stand between two columns
+-- of the grid the pad walks.
 function S.BagsTitleInset(frame)
     local state = states[frame]
-    if not state or not state.owned or not P.BagsModule.active then return nil end
+    if not state or not state.owned or not P.BagsModule.active or S.GamepadUI() then return nil end
     return Caption.Inset(state.maximize ~= nil)
 end
 

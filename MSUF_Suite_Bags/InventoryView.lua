@@ -102,6 +102,7 @@ local function ShowChrome(shown, closing)
     M:UpdatePresentation(closing)
     if InventoryView.chromeShown == shown then return end
     InventoryView.chromeShown = shown
+    if shown then P.BagLayout.FreePad(true) end
     P.BagFinance.Refresh()
 end
 
@@ -209,10 +210,11 @@ end
 Flush = function(event)
     if not InventoryView.active or not M.active or not InventoryView.frame:IsVisible() then return end
     local inCombat = NS.InCombat(event)
-    local canLayout = not inCombat or P.BagLayout.CanRender(event)
-    if NS.IsCombatLocked() and not canLayout then
-        -- A protected bag opened in combat shows Blizzard's own grid; the Suite controls
-        -- must not cover its rows. Everything else waits for the combat end.
+    local canLayout = not inCombat or not InventoryView.padGrid and P.BagLayout.CanRender(event)
+    if not canLayout and (InventoryView.padGrid or NS.IsCombatLocked()) then
+        -- A protected bag opened in combat shows Blizzard's own grid, and so does one the
+        -- pad opened there (BagLayout.FreePad); the Suite controls must not cover its rows.
+        -- Everything else waits for the combat end.
         if InventoryView.layout ~= "combat" then
             InventoryView.layout = "native"
             ShowChrome(false)
@@ -363,6 +365,7 @@ end
 
 local function WindowShown()
     if not InventoryView.active or not InventoryView.frame:IsVisible() then return end
+    InventoryView.padGrid = NS.Client.isForever and S.GamepadUI()
     RegisterEvents()
     P.InventoryDetails.Invalidate()
     if InventoryView.scroll > 0 and S.PublicText(BagItemSearchBox:GetText()) ~= InventoryView.closedSearch then
@@ -389,6 +392,7 @@ local function WindowHidden()
     M.resizeCorner = nil
     P.ReagentInventory.Release()
     P.PhysicalSort.Stop()
+    P.BagLayout.FreePad(false)
     if Offline then Offline.Leave(true) end
     if Keyring then Keyring.Close() end
     if not InventoryView.active then return end
@@ -523,7 +527,7 @@ RestoreLayout = function()
     if not InventoryView.active and InventoryView.events then InventoryView.events:UnregisterAllEvents() end
     local frame = InventoryView.frame
     -- Opening the bag generates its native buttons before laying them out.
-    if not frame:IsShown() then return end
+    if not frame:IsShown() then return P.BagLayout.FreePad(false) end
     -- The iterator uses the bag size, which can include a slot without a button.
     for _, button in frame:EnumerateValidItems() do
         if not button then return end
@@ -533,6 +537,7 @@ RestoreLayout = function()
     frame:UpdateItemLayout()
     frame:UpdateFrameSize()
     M.NativeAnchorPass()
+    P.BagLayout.FreePad(false)
 end
 
 -- Hands the combined bag back to Blizzard. Count fonts and the mouse wheel
