@@ -6,7 +6,7 @@ runtime = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-
 contract = root / "tools/tests/suite_nameplate_name_format_contract.lua"
 files = {"runtime": root / "MSUF_Suite_Nameplates/NameText.lua", "helper": root / "MSUF_Suite/Core/NameplateText.lua"}
 cases = [
-    ("secret restore", "runtime", "    if not S.Public(current) then\n        ForgetPlain(state)\n        return\n    end", ""),
+    ("secret restore", "runtime", "    if not S.Public(current) then\n        RestoreColor(state, label)\n        ForgetPlain(state)\n        return\n    end", ""),
     ("pooled identity", "runtime", "    Clear(state)\nend\n", "end\n"),
     ("deferred replay", "runtime", "M.pendingPlates[uf], state.look, state.tintRevision = true, nil, nil", "M.pendingPlates[uf], state.tintRevision = true, nil"),
     ("mapped owner", "runtime", "if not module.active or module.activeUnits[state.unit] ~= uf then return end", "if not module.active then return end"),

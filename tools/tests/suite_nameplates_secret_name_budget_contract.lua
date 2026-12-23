@@ -217,7 +217,7 @@ do
 end
 
 do
-    local w = Instance(text, "NameText.lua")
+    local w = Instance(text, "NameText.lua", { enemy = true, format = true })
     w.Apply(w.uf, "enemy", "nameplate1")
     Check(w.label.value == "<Ravenous Shadowcaster>", "the public name was not formatted")
     Check(w.textReads == 1, "initial application reread a public native name")
@@ -304,6 +304,38 @@ do
 end
 
 ------------------------------------------------------------------ mixed sides
+-- A withheld name still permits color work. A separate withheld color forbids it.
+for _, bulk in ipairs({ false, true }) do
+    local saved = hasanysecretvalues
+    hasanysecretvalues = bulk and function(...)
+        for i = 1, select("#", ...) do
+            if rawequal(select(i, ...), SECRET) then return true end
+        end
+        return false
+    end or nil
+    local w = Instance(text, "NameText.lua")
+    hasanysecretvalues = saved
+    local label = w.label
+    label.value, label.r = SECRET, SECRET
+    w.Apply(w.uf, "enemy", "nameplate1")
+    Check(w.writes == 0, "a withheld name color was overwritten")
+    label.r = .9
+    w.Native()
+    Check(label.r == .1 and rawequal(label.value, SECRET), "a public color on a withheld name was skipped")
+    local writes = w.writes
+    w.Native()
+    Check(w.writes == writes, "an unchanged withheld-name color was written twice")
+    label.a = SECRET
+    w.Native()
+    Check(w.writes == writes and rawequal(label.a, SECRET), "a withheld alpha was overwritten")
+    label.r, label.a = .6, 1
+    local reads = w.natives
+    w.Native()
+    Check(label.r == .1 and w.writes == writes + 1, "Blizzard's color refresh displaced the selected tint")
+    Check(w.natives - reads == 6, "a known custom tint was queried again after repaint")
+    w.Names.Release(w.uf)
+    Check(label.r == .6 and rawequal(label.value, SECRET), "release lost the last readable native color")
+end
 -- Only one side colors its names: the other side stays native and must not
 -- touch the plate at all, from the skin pass or from the native hook.
 do
@@ -472,7 +504,7 @@ end
 for _, sample in ipairs({ { "enemy", "enemy" }, { "neutral", "enemy" },
         { "friendly", "friendly" }, { "friendlyNpc", "friendly" } }) do
     local scope, side = sample[1], sample[2]
-    local w = Instance(text, "NameText.lua")
+    local w = Instance(text, "NameText.lua", { enemy = true, friendly = true, format = true })
     w.Apply(w.uf, side, "nameplate1", scope)
     Check(w.Names.states[w.uf].scope == scope, "missing " .. scope .. " mapping")
     w.label.value = SECRET

@@ -145,18 +145,6 @@ local function CaptureColor(state, label)
     end
 end
 
-local function Capture(state, label, raw, look)
-    state.raw, state.captured = raw, true
-    if look.customColor or look.shared then
-        CaptureColor(state, label)
-    else
-        -- A format-only look never writes color. A future color owner reads
-        -- its baseline from the live label when it first needs it.
-        state.colorDirty = true
-    end
-    state.formatted, state.tinted, state.nativeDirty = nil, nil, nil
-end
-
 local function RestoreColor(state, label)
     if state.tinted and state.r then
         local r, g, b, a = label:GetTextColor()
@@ -168,10 +156,24 @@ local function RestoreColor(state, label)
     state.tinted = nil
 end
 
+local function Capture(state, label, raw, look)
+    if state.colorOnly and state.tinted then RestoreColor(state, label) end
+    state.raw, state.captured, state.colorOnly = raw, true, nil
+    if look.customColor or look.shared then
+        CaptureColor(state, label)
+    else
+        -- A format-only look never writes color. A future color owner reads
+        -- its baseline from the live label when it first needs it.
+        state.colorDirty = true
+    end
+    state.formatted, state.tinted, state.nativeDirty = nil, nil, nil
+end
+
 local function Restore(state, label)
     if not state.formatted and not state.tinted then return end
     local current = label:GetText()
     if not S.Public(current) then
+        RestoreColor(state, label)
         ForgetPlain(state)
         return
     end
@@ -233,6 +235,37 @@ local function PaintTint(state, label, look, freshNativeColor)
     else
         state.tinted = nil
     end
+end
+
+-- A withheld name can still have an ordinary, independently writable color.
+-- Never pass its text to the formatter or retain it in the plate record.
+local function ColorOnly(uf, state, label, look)
+    if state.captured and not state.colorOnly then
+        RestoreColor(state, label)
+        ForgetPlain(state)
+    end
+    if private.FriendlyNames.OwnsColor(uf) then return end
+    local r, g, b, a = label:GetTextColor()
+    -- Captured and painted colors are already finite. Compare only after checking all channels.
+    local checked = state.tinted and HasSecret
+    if checked then
+        if HasSecret(r, g, b, a) then return end
+    elseif not (S.Finite(r) and S.Finite(g) and S.Finite(b) and S.Finite(a)) then
+        return
+    end
+    if state.tinted and r == state.paintR and g == state.paintG and b == state.paintB and a == state.paintA then
+        if state.look == look and not state.nativeDirty then return end
+    else
+        if checked and not (S.Finite(r) and S.Finite(g) and S.Finite(b) and S.Finite(a)) then return end
+        state.r, state.g, state.b, state.a = r, g, b, a
+        if state.tinted and state.look == look and look.customColor and not state.nativeDirty then
+            label:SetTextColor(state.paintR, state.paintG, state.paintB, state.paintA)
+            return
+        end
+        state.tinted = nil
+    end
+    state.look, state.captured, state.colorOnly, state.nativeDirty = look, true, true, nil
+    PaintTint(state, label, look, true)
 end
 
 local function Paint(uf, state, label, look, freshNativeColor)
@@ -324,9 +357,7 @@ local function OnNativeName(uf)
         if IsSecret(labelProtected) or labelProtected then return Defer(uf, state, label) end
     end
     if uf.UpdateNameOverride then return end
-    -- A matching look without a captured name has already seen a secret
-    -- FontString. A still-secret name needs no visibility read or state
-    -- update. A public name keeps the shown guard.
+    -- A settled text-only look skips visibility probes until the name is readable again.
     if state.look == look and not state.captured and not state.nativeDirty then
         local raw = label:GetText()
         if IsSecret(raw) then
@@ -346,7 +377,11 @@ local function OnNativeName(uf)
     if IsSecret(shown) or not shown then return end
     local raw = label:GetText()
     if IsSecret(raw) then
-        if state.captured then ForgetPlain(state) end
+        if look.colors then return ColorOnly(uf, state, label, look) end
+        if state.captured then
+            RestoreColor(state, label)
+            ForgetPlain(state)
+        end
         state.look, state.nativeDirty = look, nil
         if epoch > 0 then
             local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
@@ -389,6 +424,7 @@ end
 
 local function Owning(look, side)
     if not (look.displayName or look.customColor or look.shared ~= nil or look.npcNames) then return end
+    look.colors = look.customColor or look.shared or look.npcNames
     look.visualSide = side
     return look
 end
@@ -479,6 +515,8 @@ function Names.Apply(uf, prefix, unit, _, scope)
     if IsSecret(shown) or not shown then return end
     local current = label:GetText()
     if IsSecret(current) then
+        if look.colors then return ColorOnly(uf, state, label, look) end
+        if state.tinted then RestoreColor(state, label) end
         ForgetPlain(state)
         state.look = look
         return
