@@ -99,6 +99,8 @@ NS.BlizzardYellow = { TrackFrame = function() end }
 NS.MicroMenuPresetValues = { framed = { barBackground = true, barBorder = 1, barMaterial = "modern" } }
 -- Picking a bar style ends the bar's class colors; none is on here.
 NS.MicroColorSources = { microIcon = "text" }
+local priorPreset
+NS.Theme.NotifyColor = function(_, _, previous) priorPreset = previous end
 NS.Theme.SetClassColor = function(key, on) return NS.MicroColorSources[key] ~= nil and on == false end
 NS.IsRetailPanelMicroBar = function() return false end
 NS.AlignRetailPanelMicroBar = function() return false end
@@ -137,6 +139,7 @@ Check(menu.BorderArt:GetAlpha() == (forever and 0 or 1) and menu.BackgroundArt:G
 -- A look preset keeps the switch.
 Check(NS.MicroMenuSkin.ApplyPreset("framed") and settings.barFrame == false and not Surface(bar),
     "a look preset brought the frame back")
+Check(priorPreset == "modern", "changing a preset lost the previous color source")
 
 -- Blizzard's layout with Blizzard's icons: the frameless bar takes Blizzard's
 -- own art behind the menu away on Forever, and gives it back with the frame.
@@ -253,7 +256,7 @@ local P = { Tr = function(text) return text end, Get = function() return nil end
     PreviewCanvas = { Button = function(parent) return CreateFrame("Button", nil, parent) end } }
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Appearance/SkinningPreviewSamples.lua"))("MSUF_Suite_Options", P)
 local function Noop() end
-NS.DB.skins.microMenu, NS.MicroMenuVisual.ApplyIcon = true, Noop
+NS.DB.skins.microMenu, NS.MicroMenuVisual.ApplyIcon, NS.MicroMenuVisual.PaintPreviewPlate = true, Noop, Noop
 local Samples, preview = P.SkinningPreviewSamples, { canvas = CreateFrame("Frame"), stage = "micro", AddHandle = Noop, Layout = Noop }
 menu:GetLayoutChildren()[3].shown = false
 local shownButtons = menu:GetLayoutChildren()

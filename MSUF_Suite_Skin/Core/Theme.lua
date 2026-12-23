@@ -425,7 +425,16 @@ local function WriteColor(key, r, g, b, a)
     color[4] = math.max(0, math.min(1, tonumber(a) or color[4]))
 end
 
--- Slider and picker edits repaint once on the next frame (Registry.QueueRefresh).
+-- A named Micro Bar palette changes every micro token together, including on surfaces outside the bar.
+function Theme.NotifyColor(key, micro, previous)
+    if micro and micro.preset ~= previous then
+        for token in pairs(microColorSources) do NS.Registry.QueueRefresh(token) end
+        NS.Registry.NotifyListeners("color", "microBarFill")
+        if not key or microColorSources[key] then return end
+    end
+    if key ~= "windowOutline" then NS.Registry.QueueRefresh(key) end
+    NS.Registry.NotifyListeners("color", key)
+end
 function Theme.SetColor(key, r, g, b, a)
     if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
     WriteColor(key, r, g, b, a)
@@ -433,14 +442,15 @@ function Theme.SetColor(key, r, g, b, a)
     local flags = NS.DB.theme.classColors
     if flags and flags[key] then flags[key] = false end
     if key == "windowOutline" then return NS.Registry.NotifyListeners("color", key) end
-    if microColorSources[key] and NS.DB.icons and NS.DB.icons.microMenu then
-        NS.DB.icons.microMenu.preset = "custom"
+    local micro = NS.DB.icons and NS.DB.icons.microMenu
+    local previous = micro and micro.preset
+    if microColorSources[key] and micro then
+        micro.preset = "custom"
         NS.DB.theme.classColorBase.microPreset = ""
     end
     NS.DB.theme.preset = "custom"
     DetachLook()
-    NS.Registry.QueueRefresh(key)
-    NS.Registry.NotifyListeners("color", key)
+    Theme.NotifyColor(key, micro, previous)
     return true
 end
 
@@ -452,6 +462,7 @@ end
 function Theme.SetClassColor(key, on)
     if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
     local theme, micro = NS.DB.theme, NS.DB.icons and NS.DB.icons.microMenu
+    local previous = micro and micro.preset
     theme.classColors, theme.classColorBase = theme.classColors or {}, theme.classColorBase or {}
     local color, base = theme.colors[key], theme.classColorBase[key] or {}
     if (theme.classColors[key] == true) == (on == true) then return true end
@@ -473,8 +484,7 @@ function Theme.SetClassColor(key, on)
             micro.preset, theme.classColorBase.microPreset = named, ""
         end
     end
-    if key ~= "windowOutline" then NS.Registry.QueueRefresh(key) end
-    NS.Registry.NotifyListeners("color", key)
+    Theme.NotifyColor(key, micro, previous)
     return true
 end
 
@@ -492,10 +502,11 @@ function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classCol
     end
     NS.DB.theme.preset = preset or NS.DB.theme.preset
     NS.DB.theme.look = look or NS.DB.theme.look
-    if microPreset and NS.DB.icons and NS.DB.icons.microMenu then NS.DB.icons.microMenu.preset = microPreset end
+    local micro = NS.DB.icons and NS.DB.icons.microMenu
+    local previous = micro and micro.preset
+    if microPreset and micro then micro.preset = microPreset end
     if priorBar then NS.DB.theme.classColorBase.microPreset = priorBar end
-    NS.Registry.QueueRefresh(key)
-    NS.Registry.NotifyListeners("color", key)
+    Theme.NotifyColor(key, micro, previous)
     return true
 end
 

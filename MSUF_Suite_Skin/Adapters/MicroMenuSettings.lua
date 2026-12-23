@@ -233,6 +233,12 @@ local function EndClassColors()
     for key in pairs(NS.MicroColorSources) do NS.Theme.SetClassColor(key, false) end
 end
 
+local function SelectPreset(settings, preset)
+    local previous = settings.preset
+    settings.preset = preset
+    if previous ~= preset then NS.Theme.NotifyColor(nil, settings, previous) end
+end
+
 function MicroMenuSkin.ApplyPreset(presetName)
     if NS.IsCombatLocked() then return false, "combat" end
     if presetName == "recommended" or presetName == "default" then
@@ -247,7 +253,7 @@ function MicroMenuSkin.ApplyPreset(presetName)
     end
     if panelScale then settings.scale = panelScale end
     EndClassColors()
-    settings.preset = presetName
+    SelectPreset(settings, presetName)
     NS.AlignRetailPanelMicroBar(settings)
     return RefreshAfterSetting()
 end
@@ -267,7 +273,7 @@ function MicroMenuSkin.SetOption(key, value)
     local base = NS.DB.theme and NS.DB.theme.classColorBase
     if VISUAL_OPTION_KEYS[key] or key == "layoutMode" and value ~= "blizzard"
         and (settings.preset == "blizzard" or base and base.microPreset == "blizzard") then
-        settings.preset = "custom"
+        SelectPreset(settings, "custom")
         if base then base.microPreset = "" end
     elseif POSITION_KEYS[key] then
         settings.positionPreset = "custom"
@@ -284,7 +290,7 @@ function MicroMenuSkin.ResetRecommended()
         if defaults[key] ~= nil then settings[key] = defaults[key] end
     end
     EndClassColors()
-    settings.preset = defaults.preset
+    SelectPreset(settings, defaults.preset)
     return RefreshAfterSetting()
 end
 

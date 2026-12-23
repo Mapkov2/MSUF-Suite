@@ -281,6 +281,7 @@ local availabilityEvents = {
     "CHAT_DISABLED_CHANGED", "CHAT_DISABLED_CHANGE_FAILED", "STORE_STATUS_CHANGED",
     "TRIAL_STATUS_UPDATE",
 }
+if NS.Client.isForever then availabilityEvents[#availabilityEvents + 1] = "TRAIT_TREE_CURRENCY_INFO_UPDATED" end
 
 local function AvailabilityChanged()
     if not availabilityActive then return end
