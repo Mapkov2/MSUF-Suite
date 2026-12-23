@@ -26,6 +26,7 @@ local overlaysFollow = false
 local NS = {
     MicroMenuVisual = { FollowBarAlpha = function(follow) overlaysFollow = follow end },
     IsCombatLocked = function() return combat end,
+    SuiteCore = function() return {} end,
     Safety = { Public = function() return true end, Call = function(object, method, ...)
         if object and object[method] then return object[method](object, ...) end
     end },
