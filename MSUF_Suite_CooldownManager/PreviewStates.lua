@@ -303,7 +303,7 @@ end
 -- Whether buffs keep their places while others are missing, as on the live bar.
 local function Fixed(holder)
     local plan = C.plans[holder.slot]
-    return (C.Layout.FixedAuras(holder.layoutView, plan and plan.entries or EMPTY)) == true
+    return (C.Layout.FixedAuras(holder.layoutView, holder.editorRows or plan and plan.entries or EMPTY)) == true
 end
 
 ------------------------------------------------------------------ the whole bar
@@ -453,6 +453,7 @@ end
 function Preview.ClearState(fake)
     local icon = fake.icon
     icon.pvHold, icon.pvHoldOv, icon.pvHoldGen, icon.pvHoldStamp = nil, nil, nil, nil
+    icon.pvView, icon.pvStyle = nil, nil
     fake.pvHide, fake.pvKeep, fake.pvFixed, fake.pvSetting, fake.pvMarked = nil, nil, nil, nil, nil
     if fake.usableCode then
         fake.usableCode = nil
@@ -477,6 +478,7 @@ local function Hold(fake, state, n, marked, stamp, setting, fixed)
     fake.pvMarked, fake.pvSetting, fake.pvFixed = marked, setting, fixed
     Preview.Claim(fake, IsAura(fake))
     icon.pvHold, icon.pvHoldOv, icon.pvHoldGen, icon.pvHoldStamp = state, fake.ov, view.behaviorGen, stamp
+    icon.pvView, icon.pvStyle = view, view.styleGen
     if START[state] and not fake.blank then START[state](fake, n) end
     fake.outOfRange = state == "range" and view.range == true or nil
     C.Effects.Tint(fake)
@@ -484,6 +486,7 @@ end
 local function Same(fake, state, marked, stamp)
     local icon = fake.icon
     return icon.pvHold == state and icon.simReal == fake.real and icon.simSlot == fake.slot and icon.pvHoldOv == fake.ov
+        and icon.pvView == fake.sampleView and icon.pvStyle == fake.sampleView.styleGen
         and icon.pvHoldGen == fake.sampleView.behaviorGen and icon.pvHoldStamp == stamp and fake.pvMarked == marked
 end
 

@@ -413,7 +413,7 @@ function Settings.ReadViews(config, all, text)
         end
         ReadWidth(view)
         if ReadSkin(view) then hit.style, hit.overlay, hit.relook = true, true, true end
-        if text then hit.style = true end
+        if text then hit.style, hit.relook = true, true end
         if not def.builtin then
             local kind = view.kind
             if kind ~= KIND.COOLDOWN and kind ~= KIND.AURA_ICON and kind ~= KIND.AURA_BAR then
@@ -435,8 +435,7 @@ function Settings.ReadViews(config, all, text)
                 dirty.layout = true
             end
             if hit.style then
-                -- Resolve once per restyled bar. Live icons and preview copies
-                -- all consume the same inset, including the aura buttons.
+                -- Resolve the shared inset once for live icons, preview copies and aura buttons.
                 view.iconCrop = K.IconCrop(view)
                 view.styleGen = view.styleGen + 1
             end
@@ -450,6 +449,7 @@ function Settings.ReadViews(config, all, text)
                 behavior[slot] = true
             end
             if hit.index then C.Index.SettingsChanged(slot, view) end
+            if hit.visible or hit.restyle then view.previewGen = (view.previewGen or 0) + 1 end
             if hit.visible then visible[slot] = true end
             -- Structure: aura containers follow flow, aura and buff bar
             -- settings; cooldown bars only their aura overlays.

@@ -712,7 +712,7 @@ local function ReflowEnabled(view, slot, count, kind, holder)
     if kind == KIND.COOLDOWN then return Preview.NeedsLayout(view, slot, holder) end
     if kind ~= KIND.AURA_ICON then return false end
     local plan = C.plans[slot]
-    local fixed, _, split = C.Layout.FixedAuras(view, plan and plan.entries or EMPTY)
+    local fixed, _, split = C.Layout.FixedAuras(view, holder.editorRows or plan and plan.entries or EMPTY)
     return not fixed and not split
 end
 

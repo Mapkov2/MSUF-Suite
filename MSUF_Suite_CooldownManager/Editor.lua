@@ -126,6 +126,10 @@ local function Add(context, key, slot, family, saved)
     if not row then
         row = Describe(key, family, saved)
         context.records[key] = row
+        if row.unavailable and CDM.EntryKind(key) == "i" then
+            context.missingItems = context.missingItems or {}
+            context.missingItems[key] = CDM.EntryID(key)
+        end
         context.order[#context.order + 1] = key
         row.slot = slot
         if saved then
@@ -189,6 +193,7 @@ local function Preset(context, ids, slot, spellKey)
         if row and not row.unavailable and not seen[key]
             and (spellKey[id] or context.knownSpells[id] ~= false)
             and (slot ~= "ext" or context.knownSpells[id] == true) then
+            row.preset = true
             seen[key] = true
             list[#list + 1] = key
         end
@@ -355,7 +360,10 @@ local function CollectList(context, slot, list, explicit, seen, rows)
 end
 local function FillEssential(context, slot, seen, rows)
     local count = 0
-    for _, row in ipairs(rows) do if row.known ~= false and not row.equipSlot then count = count + 1 end end
+    for _, row in ipairs(rows) do
+        local src = CDM.EntryKind(row.key)
+        if row.known ~= false and not row.equipSlot and (src == "b" or src == "s" and row.preset) then count = count + 1 end
+    end
     for _, key in ipairs(context.defaultByBar.ess or EMPTY) do
         if count >= 4 then break end
         local row = context.records[key]
@@ -372,6 +380,11 @@ local function FillEssential(context, slot, seen, rows)
 end
 local function Bars(context)
     local replace = context.lists.replace[context.spec] or EMPTY
+    local route = context.lists.autoBars and context.lists.autoBars[context.spec]
+    local keys = route and CDM.KEYS[route]
+    if not keys or not context.config[keys.on] or context.config[keys.shareContents] or context.config[keys.kind] ~= CDM.KIND.AURA_BAR then
+        route = nil
+    end
     for _, def in ipairs(CDM.SLOTS) do
         local slot, rows, seen = def.key, {}, {}
         context.bars[slot] = rows
@@ -380,7 +393,12 @@ local function Bars(context)
         CollectList(context, slot, inherited, false, seen, rows)
         CollectList(context, slot, list, explicit, seen, rows)
         local strict = inherited ~= nil or list ~= nil and not explicit and (slot == "ess" or context.defaultByBar[slot] ~= nil) or replace[slot]
-        if def.builtin and not strict then
+        if route == slot then
+            for i = 1, context.catalogCount do
+                local key = context.order[i]
+                if context.records[key].slot == "bar" and not context.claims[key] then Offer(context, slot, key, seen, rows) end
+            end
+        elseif def.builtin and not strict and not (route and slot == "bar") then
             for pass = 1, 2 do
                 for i = 1, context.catalogCount do
                     local key = context.order[i]
@@ -412,7 +430,14 @@ function Editor.Context(spec, classID, config, classToken)
     if cache and cache.spec == spec and cache.classToken == classToken and cache.profile == profile and cache.config == config
         and cache.listsText == config.listsData and cache.spellsText == config.spellsData
         and cache.generation == C.Catalog.generation and cache.raid == config.raidEssentials
-        and cache.signature == signature then return cache end
+        and cache.signature == signature then
+        if cache.missingItems then
+            for _, item in pairs(cache.missingItems) do
+                if Text(C.Catalog.ItemName(item)) then cache = nil break end
+            end
+        end
+        if cache then return cache end
+    end
     cache = { spec = spec, classID = classID, classToken = Text(classToken), views = {}, profile = profile, config = config, generation = C.Catalog.generation,
         listsText = config.listsData, spellsText = config.spellsData, raid = config.raidEssentials,
         records = {}, order = {}, claims = {}, sharedClaims = {}, alias = {}, stand = {}, slotHome = {}, presets = {},
@@ -427,6 +452,11 @@ function Editor.Context(spec, classID, config, classToken)
     Aliases(cache)
     Claims(cache)
     Bars(cache)
+    -- Only construction uses the catalog's original slot. The picker needs actual homes.
+    for _, row in pairs(cache.records) do row.slot = nil end
+    for slot, rows in pairs(cache.bars) do
+        for _, row in ipairs(rows) do row.slot, row.ov = slot, cache.choices[row.key] end
+    end
     return cache
 end
 -- Preview-only view: native class coloring follows the selected class.
@@ -438,13 +468,14 @@ function Editor.View(context, slot, source)
         view = {}
         context.views[slot] = view
     end
-    if view.editorStyle ~= source.styleGen or view.editorLayout ~= source.layoutGen
+    if view.editorPreview ~= source.previewGen or view.editorStyle ~= source.styleGen or view.editorLayout ~= source.layoutGen
         or view.editorBehavior ~= source.behaviorGen or view.editorR ~= r or view.editorG ~= g or view.editorB ~= b then
         local restyle = view.editorStyle ~= source.styleGen or view.editorR ~= r or view.editorG ~= g or view.editorB ~= b
         local generation = (view.styleGen or 0) + (restyle and 1 or 0)
         for key, value in pairs(source) do view[key] = value end
-        view.styleGen = generation
+        view.styleGen, view.editorPreview = generation, source.previewGen
         if r then
+            if source.swipeClass then view.swipeClass, view.swipeR, view.swipeG, view.swipeB = false, r, g, b end
             if source.borderClass then view.borderClass, view.borderR, view.borderG, view.borderB = false, r, g, b end
             if source.barClass then view.barClass, view.barR, view.barG, view.barB = false, r, g, b end
         end

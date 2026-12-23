@@ -209,4 +209,14 @@ do
     S.CooldownManagerReleasePreview(stage)
     assert(not buff.gStyle and config.spellsData == saved and C.spells == spells, "release failed")
 end
+do
+    local profile = NS.Database.GetActiveProfileName()
+    NS.RootDB.cdmEditorCatalog = { [profile] = { [266] = {
+        { key = "b11", slot = "ess", family = 1, spell = 101, known = true },
+        { key = "b12", slot = "ess", family = 1, spell = 102, known = true },
+    } } }
+    config.listsData = assert(CDM.Codec.EncodeLists({specs = { [266] = { uti = { "b12" } } }, hidden = { [266] = { b11 = true } }}))
+    local updated = S.CooldownManagerEditorContext(266, 9)
+    assert(updated.records.b11.slot == nil and updated.records.b12.slot == "uti", "foreign picker used default homes")
+end
 print("CDM foreign runtime preview: saved order, aura family, selected overrides, isolation and warm cache passed")
