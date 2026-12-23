@@ -24,7 +24,7 @@ local _, Suite = ...
 --   MaybeShowInstaller(reason)                after MSUF's own first run
 --   IsInstallerPending() -> bool              setup not finished yet
 --   IsInstallerOpen() -> bool
---   OnMSUFProfileChanged(name, reason)        MSUF switched its profile
+--   OnMSUFProfileChanged(name, reason) -> ok, refusal   A skipped sync has no refusal.
 --   OnMSUFProfileLifecycle(kind, source, target) -> allowed
 --   ApplyFontsFromMSUF()                      MSUF's global font changed
 --   ApplyNameplateHighlightsFromMSUF()        MSUF's shared Aggro border changed
@@ -161,7 +161,7 @@ local function SharesMSUFBars(config)
 end
 function API.OnMSUFProfileChanged(name, reason)
     local same = Suite.Database.GetActiveProfileName() == name
-    local ok = Suite.OnMSUFProfileChanged(name, reason)
+    local ok, refusal = Suite.OnMSUFProfileChanged(name, reason)
     if same and ok then
         local controller = Suite.Suite
         local instance = controller.instances.nameplates
@@ -169,6 +169,7 @@ function API.OnMSUFProfileChanged(name, reason)
     elseif ok then
         Suite.HostBridge.RestartHistory()
     end
+    if ok == false then return false, refusal end
     return ok
 end
 function API.OnMSUFProfileLifecycle(kind, source, target)

@@ -88,10 +88,18 @@ local function Fire(w, event, ...)
     w.mw:RunTimers()
 end
 
+local regressionFailures = {}
 local function Case(root, flavor)
     local w = World(root, flavor)
     local env, client, M, Host, Suite, Pages, skin = w.env, w.client, w.M, w.Host, w.Suite, w.Pages, w.skin
     local DB = Suite.Database
+    local function Expect(value, reason)
+        if not value then
+            local failure = flavor .. ": " .. reason
+            regressionFailures[#regressionFailures + 1] = failure
+            print("REGRESSION: " .. failure)
+        end
+    end
     Check((Suite.Client.isForever == true) == (flavor == "Forever"), "the harness loaded the wrong client")
     local function Width(name) return DB.ReadProfile(name).suite.modules.chat.windowWidth end
     local function On(name)
@@ -196,14 +204,98 @@ local function Case(root, flavor)
     Check(Suite.Installer.Apply() and Width("Default") ~= 640 and Accent() == 7, "the setup did not install its preset")
     Verify("the setup's preset", "Default", "Mine")
     Check(Host.MSUF_SwitchProfile("Mine"), "the switch back was refused")
+    local defaultProfile, mineProfile = DB.GetProfile("Default"), DB.GetProfile("Mine")
+    defaultProfile.nameplateCVars = { nameplateDebuffPadding = "4" }
+    mineProfile.nameplateCVars = { nameplateDebuffPadding = "18" }
+    local mineCore = env.MSUF_GlobalDB.profiles.Mine
+    Check(type(mineCore.player) == "table", "the copied Core profile has no player settings")
+    mineCore.player.width = 411
+    mineProfile.suite.modules.chat.windowWidth = 733
+    skin.RootDB.profiles.Mine.accent = 955
+    skin.RootDB.profiles.Default.accent = 444
+    Check(Host.MSUF_CopyProfile("Mine", "Guarded"), "the guarded profile copy was refused")
+    local guardedCore = env.MSUF_GlobalDB.profiles.Guarded
+    local guardedProfile = DB.GetProfile("Guarded")
+    local guardedSkin = skin.RootDB.profiles.Guarded
+    Check(guardedCore and guardedProfile and guardedSkin, "the guarded profile is not present in every store")
+    guardedCore.player.width = 412
+    guardedProfile.suite.modules.chat.windowWidth = 738
+    guardedProfile.nameplateCVars = { nameplateDebuffPadding = "18" }
+    guardedSkin.accent = 958
+    local liveCVar, refusedValue, refusedWrites = "18", nil, 0
+    env.C_CVar = {
+        GetCVar = function(name)
+            if name == "nameplateDebuffPadding" then return liveCVar end
+        end,
+        SetCVar = function(name, value)
+            Check(name == "nameplateDebuffPadding", "the profile changed an unexpected CVar")
+            if value == refusedValue then
+                refusedWrites = refusedWrites + 1
+            else
+                liveCVar = value
+            end
+        end,
+    }
+    local char = env.MSUF_GlobalDB.char[Host.MSUF_GetCharKey()]
+    Check(type(char) == "table", "the current character profile row is missing")
+    char.specProfileMap = char.specProfileMap or {}
+    char.specProfileMap[999] = "Guarded"
+    env.MSUF_GlobalDB.global.defaultProfileForNewChars = "Guarded"
 
-    -- /msuf delete of the active profile: MSUF and the Suite fall back to another one.
-    Check(Host.MSUF_DeleteProfile("Mine"), "the deletion was refused")
+    Check(Host.MSUF_SwitchProfile("Default") == true and On("Default") and liveCVar == "4",
+        "the accepted native CVar control did not switch all stores to Default")
+    Check(Host.MSUF_SwitchProfile("Guarded") == true and On("Guarded") and liveCVar == "18",
+        "the accepted native CVar control did not switch all stores to Guarded")
+    Check(Host.MSUF_SwitchProfile("Default") == true and On("Default") and liveCVar == "4",
+        "the accepted return switch did not restore Default")
+
+    refusedValue, refusedWrites = "18", 0
+    local suiteSwitch = Suite.SuiteProfiles.Activate("Guarded")
+    Expect(suiteSwitch == false and On("Default") and liveCVar == "4" and refusedWrites > 0,
+        "Suite activation did not report and preserve the CVar readback refusal")
+    refusedValue = nil
+    Check(Host.MSUF_SwitchProfile("Default") == true and On("Default") and liveCVar == "4",
+        "the Suite refusal control did not leave a recoverable Default state")
+
+    refusedValue, refusedWrites = "18", 0
+    local coreSwitch = Host.MSUF_SwitchProfile("Guarded")
+    Expect(coreSwitch == false and On("Default") and liveCVar == "4" and refusedWrites > 0,
+        "Core reported success or changed an active store after Suite rejected the target CVar")
+    refusedValue = nil
+    Check(Host.MSUF_SwitchProfile("Default") == true and On("Default") and liveCVar == "4",
+        "the refused Core switch did not recover to Default")
+    Check(Host.MSUF_SwitchProfile("Guarded") == true and On("Guarded") and liveCVar == "18",
+        "an accepted switch after the refusal did not activate all stores")
+
+    refusedValue, refusedWrites = "4", 0
+    local deleteResult = Host.MSUF_DeleteProfile("Guarded")
+    Expect(deleteResult == false and On("Guarded") and liveCVar == "18" and refusedWrites > 0,
+        "Core reported success or switched stores after the active-profile fallback CVar was rejected")
+    Expect(env.MSUF_GlobalDB.profiles.Guarded == guardedCore and guardedCore.player.width == 412
+        and DB.GetProfile("Guarded") == guardedProfile and guardedProfile.suite.modules.chat.windowWidth == 738
+        and guardedProfile.nameplateCVars.nameplateDebuffPadding == "18"
+        and skin.RootDB.profiles.Guarded == guardedSkin and guardedSkin.accent == 958,
+        "a refused delete removed or changed guarded profile contents")
+    Expect(char.activeProfile == "Guarded" and char.specProfileMap[999] == "Guarded"
+        and env.MSUF_GlobalDB.global.defaultProfileForNewChars == "Guarded",
+        "a refused delete changed character, specialization or new-character profile links")
+
+    -- Recover from the pre-fix split so both supported clients record both refusals.
+    refusedValue = nil
+    Check(Host.MSUF_SwitchProfile("Mine") == true and On("Mine") and liveCVar == "18",
+        "the test could not restore Mine after the guarded-delete case")
+    char.specProfileMap[999] = "Mine"
+    env.MSUF_GlobalDB.global.defaultProfileForNewChars = "Mine"
+
+    -- Accepted active-profile deletion still moves every store to Default.
+    local deleted = Host.MSUF_DeleteProfile("Mine")
+    Check(deleted == true and On("Default") and liveCVar == "4", "the accepted deletion did not activate Default")
     w.mw:RunTimers()
     local width = Width("Default")
     Set(601)
     Undo(M.Undo)
-    Check(On("Default") and not DB.HasProfile("Mine"), "Undo brought a deleted profile back")
+    Check(On("Default") and not DB.HasProfile("Mine") and not skin.Database.GetProfile("Mine")
+        and not env.MSUF_GlobalDB.profiles.Mine, "Undo brought a deleted profile back or a store kept it")
     Check(Width("Default") == width, "a deletion: Undo kept the change or brought back the settings from before")
 end
 
@@ -211,4 +303,5 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     label = flavor
     Case(suiteRoot .. "/../MidnightSimpleUnitFrames-8.0", flavor)
 end
+if #regressionFailures > 0 then error(table.concat(regressionFailures, "; "), 0) end
 print("suite_profile_switch_undo_contract: " .. checks .. " checks passed")

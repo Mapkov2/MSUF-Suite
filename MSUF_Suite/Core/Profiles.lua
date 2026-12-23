@@ -25,8 +25,7 @@ local function SkinEngine()
     end
 end
 
--- A skin profile can outlive its MSUF twin: a rename or delete while the skin
--- addon was disabled never reaches the skin store.
+-- A skin profile can outlive its twin while the skin addon is disabled.
 function P.SkinProfileExists(name)
     local skin = SkinEngine()
     return skin ~= nil and skin.Database.GetProfile(name) ~= nil
@@ -95,9 +94,7 @@ local function StyleFactorySkin(skin, profile, look, options)
     return ok
 end
 
--- MSUF owns the selected profile in the unified UI. A Suite profile with the
--- same name is created from current settings on the first switch; older Suite
--- profiles are retained, never renamed or discarded.
+-- A first switch to a pre-Suite profile creates its twin from the current settings.
 function P.SyncActive(name, starting)
     if Suite.suppressProfileSync or not Suite.RootDB or not DB.IsProfileName(name) then return false end
     local installation = Suite.RootDB.installation
@@ -150,7 +147,6 @@ function P.SyncActive(name, starting)
     end
     return true
 end
-Suite.OnMSUFProfileChanged = P.SyncActive
 
 -- Recover the old centered information strip without moving edited profiles.
 -- This runs once at login, after module startup, through their normal setter.
@@ -269,10 +265,7 @@ function P.EnsureRetailForeverCooldownLayout()
     return true
 end
 
--- MSUF's native Profiles page owns names and copy operations. Keep the Suite
--- and optional skin profile stores aligned with those same actions. Each
--- handler gets the source and target names MSUF passed (checked below) and
--- the skin engine when it is loaded.
+-- MSUF owns names. Keep the Suite and its optional skin aligned with those actions.
 local Lifecycle = {}
 
 function Lifecycle.create(source, _, skin)
@@ -362,26 +355,25 @@ function Lifecycle.rename(source, target, skin)
 end
 
 function Lifecycle.delete(source, _, skin)
-    if DB.HasProfile(source) and DB.GetActiveProfileName() ~= source then DB.Delete(source) end
-    if skin and skin.Database.GetProfile(source)
-        and skin.Database.GetActiveProfileName() ~= source then skin.Database.DeleteProfile(source) end
+    if DB.GetActiveProfileName() == source or skin and skin.Database.GetActiveProfileName() == source then return false, "active-profile" end
+    if skin and skin.Database.GetProfile(source) then
+        local ok, why = skin.Database.DeleteProfile(source)
+        if ok == false then return false, why end
+    end
+    if DB.HasProfile(source) then return DB.Delete(source) end
     return true
 end
 
--- The kinds that name a second profile.
 local WITH_TARGET = { copy = true, rename = true }
-
--- A refusal names its reason; MSUF reports it.
 function P.OnLifecycle(kind, source, target)
-    -- Without its store (or inside its own import) the Suite has nothing to
-    -- keep aligned: MSUF's change goes ahead, as without the Suite.
+    -- During its own import the Suite manages its stores itself.
     if Suite.suppressProfileSync or not Suite.RootDB then return true end
     if Suite.IsCombatLocked() then return false, "combat" end
     local skin = SkinEngine()
     local handler = Lifecycle[kind]
-    -- A rename names one new profile: an old name the Suite cannot store (an
-    -- over-long name from older MSUF builds) has nothing here to move.
-    if not handler or kind ~= "rename" and kind ~= "copy" and not DB.IsProfileName(source)
+    -- Older MSUF profiles can have names the Suite cannot store.
+    if kind == "delete" and not DB.IsProfileName(source) then return true end
+    if not handler or not WITH_TARGET[kind] and not DB.IsProfileName(source)
         or WITH_TARGET[kind] and not DB.IsProfileName(target) then
         return false, "invalid-profile-name"
     end
@@ -391,10 +383,7 @@ function P.OnLifecycle(kind, source, target)
 end
 Suite.OnMSUFProfileLifecycle = P.OnLifecycle
 
--- Classic MSUF has a transactional import into a new profile. Main MSUF has
--- its external (Wago pack) import instead: it validates the string and stores
--- it under a new profile name without touching the active profile, so the
--- switch happens only after the import succeeded.
+-- Older hosts store the external import first and switch only after it succeeds.
 local function CanImportFrames()
     return type(Suite.HostBridge.Profiles.Profiles_ImportIntoNewProfile) == "function"
         or type(Suite.HostBridge.Profiles.Profiles_ImportExternal) == "function"
@@ -447,8 +436,7 @@ local function NewName(name)
 end
 
 local function SwitchFrames(name)
-    -- The host notifies the Suite during the switch but does not report what
-    -- that callback did. The caller performs the Suite step explicitly.
+    -- The caller owns the Suite step, including rollback on older hosts.
     local previousSync = Suite.suppressProfileSync
     Suite.suppressProfileSync = true
     local ran, ok, reason = Dispatch(Finish, Suite.HostBridge.Profiles.SwitchProfile, name)
@@ -493,30 +481,41 @@ local function ActivateUnified(name)
     return P.SyncActive(name)
 end
 
+local function Activate(name, switchFrames)
+    local _, frames, modules = P.Active()
+    local captured, skin, skinName = Dispatch(Finish, SkinSelection)
+    if not captured then return false, "Profile switch failed" end
+    local activate = switchFrames == SwitchFrames and ActivateUnified or switchFrames or P.SyncActive
+    local ran, ok, why = Dispatch(Finish, activate, name)
+    if ran and ok and Suite.HostBridge.ActiveFrameProfileName() == name and DB.GetActiveProfileName() == name then
+        if switchFrames == SwitchFrames and (frames ~= name or modules ~= name or skinName and skinName ~= name) then
+            Suite.HostBridge.RestartHistory()
+        end
+        return true, name
+    end
+    local restored = Restore(frames, modules, switchFrames)
+    local skinRestored = RestoreSkinSelection(skin, skinName)
+    if not restored or not skinRestored then return false, "Profile switch failed; restore the previous profiles manually" end
+    return false, why or "Profile switch failed"
+end
+
 function P.Activate(name)
     local ready, reason = Ready()
     if not ready then return false, reason end
     if not DB.IsProfileName(name) or not DB.GetProfile(name) or not Suite.HostBridge.FrameProfile(name) then
         return false, "Choose a profile that exists in both parts of the suite"
     end
-    local _, frames, modules = P.Active()
-    local captured, skin, skinName = Dispatch(Finish, SkinSelection)
-    if not captured then return false, "Profile switch failed" end
-    local ran, ok, why = Dispatch(Finish, ActivateUnified, name)
-    if ran and ok and Suite.HostBridge.ActiveFrameProfileName() == name and DB.GetActiveProfileName() == name then
-        -- Equipment sets and Setup suppress the host callback during SwitchFrames.
-        if frames ~= name or modules ~= name or skinName and skinName ~= name then Suite.HostBridge.RestartHistory() end
-        return true, name
-    end
-    local restored = Restore(frames, modules, SwitchFrames)
-    local skinRestored = RestoreSkinSelection(skin, skinName)
-    if not restored or not skinRestored then return false, "Profile switch failed; restore the previous profiles manually" end
-    return false, why or "Profile switch failed"
+    local _, _, _, runtime = Suite.HostBridge.ProfileVariantServices()
+    return Activate(name, runtime and runtime.handlesSuiteSwitch and Suite.HostBridge.Profiles.SwitchProfile or SwitchFrames)
 end
 
--- options.characterBound: the caller's explicit choice to keep
--- character-bound settings (ProfileIO.lua); without it each module's own
--- export choice decides.
+function Suite.OnMSUFProfileChanged(name, reason)
+    if reason ~= "PROFILE_SWITCH" then return P.SyncActive(name, reason) end
+    if Suite.suppressProfileSync or not Suite.RootDB or not DB.IsProfileName(name) then return false end
+    -- The host already bound its frames and owns their rollback. A missing twin is allowed here.
+    return Activate(name)
+end
+
 function P.Export(options)
     local ready, reason = Ready()
     if not ready then return nil, reason end
