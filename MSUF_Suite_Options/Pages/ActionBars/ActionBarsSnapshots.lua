@@ -87,6 +87,11 @@ local function HandleRow(ui, row)
         else
             SetTarget(ui, row.index, entry)
         end
+    elseif ui.view == "saved" and Api() then
+        local prompt = Tr("Delete %s (%s)? This cannot be undone.", true):format(Setup(entry), Character(entry))
+        P.Confirm("actionbar-transfer-delete", prompt, function()
+            if Api() and Api().RemoveSaved(entry.id) then Refresh(ui) end
+        end)
     elseif ui.view == "pending" and Api() then
         local ok = Api().Cancel(entry.id)
         if not ok then Feedback("The queued transfer could not be removed.", "danger") end
@@ -122,13 +127,13 @@ local function UpdateRow(ui, row, entry, index)
     row.entry, row.index = entry, index
     row.title:SetShown(entry ~= nil)
     row.detail:SetShown(entry ~= nil)
-    local action = entry and (ui.view == "preview" or ui.view == "pending")
+    local action = entry and (ui.view == "preview" or ui.view == "pending" or ui.view == "saved")
     row.action:SetShown(action == true)
     if not entry then return end
     row.title:SetText(Character(entry))
     row.detail:SetText(Detail(ui, entry, index))
     if action then
-        local label = ui.view == "pending" and "Cancel"
+        local label = ui.view == "saved" and "Delete" or ui.view == "pending" and "Cancel"
             or (ui.assignments[index] and "Clear target" or "Assign target")
         P.SetButtonText(row.action, Tr(label))
     end
@@ -198,7 +203,8 @@ local function BuildPackage(ui, y)
 
     local function Export(ui)
         local api = Api()
-        local value = api and api.Export()
+        if not api then return end
+        local value, reason = api.Export()
         if not value then
             Feedback("No action bar package could be exported.", "danger")
             return
@@ -208,7 +214,8 @@ local function BuildPackage(ui, y)
         ui.input:SetFocus()
         ui.input:HighlightText()
         Refresh(ui)
-        Feedback("Copy the selected action bar package.", "info")
+        if reason == "limit" then Feedback("The current setup could not be saved.", "danger")
+        else Feedback("Copy the selected action bar package.", "info") end
     end
 
     local width, half = ui.width, ui.half

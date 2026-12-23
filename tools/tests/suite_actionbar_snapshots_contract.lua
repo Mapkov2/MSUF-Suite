@@ -483,6 +483,35 @@ Drain()
 assert(calls.apply == loadoutBefore + 1 and destWarrior.slots[1] == 101,
     "named loadout did not receive the confirmed slot import")
 
+-- The native edit box escapes a typed pipe. A pending job from before
+-- decoding the separator must still select the same loadout.
+for _, legacy in ipairs({ false, true }) do
+    destWarrior.slots[1] = 985
+    Login(destWarrior, {})
+    assert(api.Queue(loadoutPacket, { "Swords || Raid" }, true, false))
+    if legacy then
+        local data = suite.RootDB.actionBarTransfers
+        data.targetsDecoded = nil
+        local _, queue = next(data.pending)
+        queue[1].loadout = "| Raid"
+    end
+    Drain()
+    assert(destWarrior.slots[1] == 101 and #api.Status().pending == 0, "escaped loadout did not apply")
+end
+
+do
+    Login(sourceWarrior, {})
+    for index = 1, 64 do
+        sourceWarrior.identity.setup = "capture-" .. index
+        assert(api.Capture())
+    end
+    sourceWarrior.identity.setup = "new"
+    local package, reason = api.Export()
+    assert(reason == "limit" and #api.Decode(package).records == 64, "full account export lost saved setups")
+    local id = api.Status().saved[1].id
+    assert(api.RemoveSaved(id) and not api.RemoveSaved(id) and api.Capture(), "could not free and refill one account slot")
+end
+
 -- Shared and character binding sets are not interchangeable. A pending
 -- keys-only import should survive switching the target's binding scope.
 local scopeSource = Character("source-scope", "Scoped", "PRIEST", 258, "scope-source", 601)

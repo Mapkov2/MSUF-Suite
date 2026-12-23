@@ -26,6 +26,18 @@ local function Store(create)
         data = { saved = {}, pending = {}, results = {}, backups = {}, serial = 0 }
         root.actionBarTransfers = data
     end
+    -- Older dialog assignments kept the second pipe of the escaped separator.
+    if data and not data.targetsDecoded then
+        for _, jobs in pairs(data.pending) do
+            for _, row in ipairs(jobs) do
+                local value = row.loadout
+                if value and value ~= row.record.loadout and value:match("^|%s*%S") then
+                    row.loadout = value:gsub("^|%s*", ""):gsub("||", "|")
+                end
+            end
+        end
+        data.targetsDecoded = true
+    end
     return data
 end
 
@@ -199,18 +211,26 @@ function Transfers.Capture()
     return ok, reason
 end
 
+function Transfers.RemoveSaved(id)
+    local data = Store()
+    if not data or busy or not data.saved[id] or NS.InCombat() then return false end
+    if captured == data.saved[id] then captured = nil end
+    data.saved[id] = nil
+    return true
+end
+
 function Transfers.Export()
     local _, encode = NS.HostBridge.CompactCodec()
     if not encode then return nil, "codec" end
     local ok, reason = Transfers.Capture()
     local data = Store()
-    if not ok then return nil, reason or "unavailable" end
+    if not ok and reason ~= "limit" then return nil, reason or "unavailable" end
     local records = {}
     for _, row in ipairs(Rows(data)) do records[#records + 1] = CleanRecord(row) end
     local encoded = encode({ kind = KIND, version = 1, flavor = Flavor(), records = records }, "MSUF3")
     if type(encoded) ~= "string" or encoded:sub(1, 6) ~= "MSUF3:" then return nil, "codec" end
     if #encoded + #PREFIX - 6 > MAX_BYTES then return nil, "limit" end
-    return PREFIX .. encoded:sub(7)
+    return PREFIX .. encoded:sub(7), reason
 end
 
 local function Match(row, identity)
@@ -423,7 +443,7 @@ end
 -- can supply the exact destination name after | when it differs.
 local function Destination(text, realm, sourceLoadout)
     if not Text(text, 285) then return end
-    local address, loadout = text:match("^([^|]+)|%s*(.-)%s*$")
+    local address, loadout = text:gsub("||", "|"):match("^([^|]+)|%s*(.-)%s*$")
     if not address then address, loadout = text, sourceLoadout end
     if loadout ~= nil and not Text(loadout, 120) then return end
     local name, destinationRealm = ParseTarget(address, realm)
