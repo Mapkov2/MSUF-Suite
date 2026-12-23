@@ -198,8 +198,10 @@ local function TypeLeft(button)
     if not panel.win then return end
     TypeTileStyle(button, panel.palette, panel.win.meterType == button.meterType, false)
 end
-local function TypeOutside(panel, event)
+local function TypeOutside(panel, event, button)
     if event == "GLOBAL_MOUSE_DOWN" and not panel:IsMouseOver() then
+        -- The header button toggles on release. Other owners open by right click.
+        if Public(button) and button == "LeftButton" and panel.owner == panel.win.buttons.type and panel.owner:IsMouseOver() then return end
         D.HideTypeMenu()
     end
 end
@@ -363,6 +365,10 @@ function D.OpenTypeMenu(win, owner)
     local x, y = GetCursorPosition()
     local scale = panel:GetEffectiveScale()
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()
+    if owner == win.buttons.type then
+        local gap = (owner:GetWidth() + 4) * owner:GetEffectiveScale()
+        if x + gap + panel:GetWidth() * scale < width * scale then x = x + gap else x = x - gap - panel:GetWidth() * scale end
+    end
     panel:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", max(8, min(x / scale, width - panel:GetWidth() - 8)),
         max(8, min(y / scale, height - panel:GetHeight() - 8)))
     panel:RegisterEvent("GLOBAL_MOUSE_DOWN")
@@ -446,6 +452,18 @@ local function RemovalValues(c, index, count)
     return values
 end
 
+local function ShiftEdited(index, count)
+    local state = S.ModuleState(M.id)
+    local edited = state and state.edited
+    if type(edited) ~= "table" then return end
+    for slot = index, count do
+        local to, from = "w" .. slot, "w" .. (slot + 1)
+        for _, suffix in ipairs(D.WindowSuffixes()) do
+            edited[to .. suffix] = slot < count and edited[from .. suffix] or nil
+        end
+    end
+end
+
 local windowRemovals = 0
 
 -- Refresh reuses these objects in their new slots, including their pinned fights.
@@ -470,6 +488,7 @@ function D.CloseWindow(win)
         list[index], win.index = win, index
         return false
     end
+    ShiftEdited(index, count)
     windowRemovals = windowRemovals + 1
     D.SetShown(win, false)
     win.cfgType, win.cfgSession, win.sessionID = nil, nil, nil

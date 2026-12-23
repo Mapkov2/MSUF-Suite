@@ -544,6 +544,11 @@ D.HideTypeMenu()
 client.isForever=wasForever
 D.HeaderButtonClick(win.buttons.type)
 assert(typePanel.shown and typePanel.owner==win.buttons.type,"header type button must open the tile picker")
+win.buttons.type.mouseOver = true
+typePanel.scripts.OnEvent(typePanel, "GLOBAL_MOUSE_DOWN", "LeftButton")
+D.HeaderButtonClick(win.buttons.type)
+win.buttons.type.mouseOver = false
+assert(not typePanel.shown, "the release reopened the picker after a press on its button")
 D.HideTypeMenu()
 assert(S.SetMany("damageMeter",{bgColor="14181b",headerColor="20272a",borderColor="9f8960",
     barColor="d8b66a",titleColor="f1e3c4"}))
@@ -1813,6 +1818,16 @@ do
         "a hidden window's meter is still watched: "..Watched())
     assert(S.Set("damageMeter","windowCount",2) and win2.shown and Watched()=="0:0,5:0",
         "a shown window's meter is not watched: "..Watched())
+    do
+        assert(S.Set("damageMeter", "windowCount", 3))
+        local state = S.ModuleState("damageMeter")
+        state.edited = { w2HideDungeon = true, w3RaidRows = true }
+        assert(D.CloseWindow(D.windows[2]))
+        assert(state.edited.w2RaidRows and not state.edited.w2HideDungeon and not state.edited.w3RaidRows,
+            "edited marks did not follow removed window")
+        win2 = D.windows[2]
+        S.Set("damageMeter", "w2Type", 6)
+    end
     -- Closing the last window resets its slot to the defaults (Healing
     -- Done, Current) and stops watching it.
     assert(D.CloseWindow(win2) and c.windowCount==1 and not win2.shown and Watched()=="0:0",
