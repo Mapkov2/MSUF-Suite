@@ -669,8 +669,7 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         local spell = entry.spell
         if icon.stackOn and spell then
             icon.count:SetText((timeReads or activeReads).displayCount(spell))
-            icon.countOff = false
-            icon.lastCount = nil
+            icon.countOff, icon.lastCount = false, nil
         end
         return false
     end
@@ -710,8 +709,7 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         icon.primary = nil
         if main == nil then main = cooling == true end
         if entry.charges and main and entry.mainCooling == false and entry.ov.usedSound then C.Alerts.Used(entry) end
-        primaryChanged = entry.mainCooling ~= main
-        entry.mainCooling = main
+        primaryChanged, entry.mainCooling = entry.mainCooling ~= main, main
         if icon.blackMode then C.DisplayRules.Black(entry, icon, main) end
         if icon.hideCooling then hide, away = main, true end
         if icon.checkCharges then empty, away = icon.noCharges, true end
