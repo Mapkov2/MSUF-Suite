@@ -16,6 +16,29 @@ local NS = World({}).Suite
 local rules = NS.SuiteCatalog.minimap.rules
 
 ------------------------------------------------------------------ button collectors
+-- An addon loaded during combat must not take buttons out of their protected layout.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local loaded = false
+    local W = H.New(root, client, { clientCombatOrder = true, beforeModules = function(world)
+        world.G.C_AddOns.IsAddOnLoaded = function(name) return loaded and name == "MinimapButtonButton" end
+    end })
+    local icon = W.Button("LibDBIcon10_CombatMBB", W.map, 31, 31)
+    H.Enable(W, { captured = true })
+    W.Step()
+    local parent = icon:GetParent()
+    check(parent ~= W.map, client .. " did not collect the icon before combat")
+    W.SetCombat(true)
+    loaded = true
+    W.Event("ADDON_LOADED", "MinimapButtonButton")
+    W.Step()
+    check(icon:GetParent() == parent, client .. " reparented the icon in combat")
+    W.SetCombat(false)
+    W.Step()
+    check(icon:GetParent() == W.map and W.M.active and W.M.mapOwned and not W.S.MinimapRescanButtons(),
+        client .. " did not yield the icon after combat")
+    check(W.M.config.collectButtons, client .. " forgot the drawer preference")
+end
+
 -- Every collector keeps the map ours and blocks the Suite drawer, whether it
 -- loaded before the module started or loads afterwards.
 do

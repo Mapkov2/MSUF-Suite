@@ -307,6 +307,17 @@ do
     P.S.MinimapDrawerPreviewSource = function() return true, nil, false end
     ui.Paint()
     assert(drawer:IsShown() and Full(drawer), "mouseover drawer toggle is not drawn in full")
+    -- A second collector can load after the preview has already drawn the Suite toggle.
+    local loaded = P.Suite.Client.IsAddOnLoaded
+    P.Suite.Client.IsAddOnLoaded = function(name)
+        if name == "MinimapButtonButton" then return true end
+        return loaded(name)
+    end
+    ui.Paint()
+    assert(not drawer:IsShown() and config.collectButtons, "MBB left a preview toggle or disabled the saved drawer")
+    P.Suite.Client.IsAddOnLoaded = loaded
+    ui.Paint()
+    assert(drawer:IsShown() and Full(drawer), "the drawer preview did not return without MBB")
     P.S.MinimapDrawerPreviewSource = function() return false end
     ui.Paint()
     assert(not drawer:IsShown(), "empty runtime drawer left a visible toggle")
