@@ -841,6 +841,14 @@ function H.New(root, client, options)
     function tracking.Button:CloseMenu() self.menuOpen = false end
     function tracking.Button:IsMenuOpen() return self.menuOpen == true end
     cluster.Tracking = tracking
+    -- Blizzard_Menu keeps at most one root menu open, which names the region it belongs to. A contract
+    -- that opens more than the tracking button's own menu brings its own manager.
+    local menu = { GetOwnerRegion = function() return cluster.Tracking.Button end }
+    local manager = { GetOpenMenu = function()
+        local owner = cluster.Tracking
+        return owner and owner.Button:IsMenuOpen() and menu or nil
+    end }
+    G.Menu = { GetManager = function() return manager end }
     local indicator = New("Frame", nil, cluster)
     cluster.IndicatorFrame = indicator
     indicator.MailFrame = Button(nil, indicator, 20, 15, true)

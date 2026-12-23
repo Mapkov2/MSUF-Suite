@@ -235,8 +235,26 @@ local function Inside()
     over = icon:IsMouseOver()
     return S.Public(over) and over == true
 end
+-- Blizzard closes a menu once the button it belongs to is no longer visible. A menu of a button on the
+-- map reaches past the hover area: the pointer counts as inside until the menu has closed.
+local MENU_CLOSED = "MenuProxy.OnClose"
+local function MenuOpen()
+    local menu = Menu.GetManager():GetOpenMenu()
+    if not menu then return false end
+    local frame = menu:GetOwnerRegion()
+    while NS.Safety.CanAccessFrame(frame) do
+        if frame == MM.host then return true end
+        frame = frame:GetParent()
+    end
+    return false
+end
+local function MenuClosed()
+    M.context:RemoveCallback(MENU_CLOSED)
+    MM.HoverLeave()
+end
 local function LeaveCheck()
-    if M.active and not Inside() then SetHovered(false) end
+    if not M.active or Inside() then return end
+    if MenuOpen() then M.context:Callback(MENU_CLOSED, MenuClosed) else SetHovered(false) end
 end
 function MM.HoverEnter(frame)
     if leaveJob then leaveJob:Cancel() end
