@@ -613,6 +613,7 @@ local function MessageWindowOpen(frame)
 end
 
 function C.SuspendMessages(frame)
+    C.DropPendingUnread(frame)
     local record = hooks[frame]
     if record then record.live, record.ring = nil, nil end
 end
@@ -638,7 +639,7 @@ end
 local function CatchUp(frame)
     catchUpVisits = 0
     if tools.format then frame:TransformMessages(CatchUpLine, CatchUpFormat) end
-    if tools.conversations then C.HistoryCatchUp(frame, CATCH_UP) end
+    if tools.conversations or tools.unread then C.HistoryCatchUp(frame, CATCH_UP, tools.unread) end
 end
 
 -- The combat log (ChatFrame2) takes the hook only for the idle fade.

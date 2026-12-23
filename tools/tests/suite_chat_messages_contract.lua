@@ -1087,6 +1087,10 @@ do
         _G["ChatFrame" .. id] = frame
         return frame
     end
+    local marked = 0
+    chat.MessageUnread = function(frame, kind)
+        if frame.isTemporary and kind == 7 then marked = marked + 1 end
+    end
     local main = Window(1)
     DEFAULT_CHAT_FRAME, CHAT_FRAMES = main, { "ChatFrame1", "ChatFrame11" }
     local tab
@@ -1118,6 +1122,7 @@ do
     Open(101)
     NextFrame()
     Check(101, true, "the first whisper of a new window")
+    eq(marked, 1, "the first whisper of a new tab should mark it once")
     Whisper(tab, 102)
     Check(102, true, "the next whisper")
     NextFrame()
