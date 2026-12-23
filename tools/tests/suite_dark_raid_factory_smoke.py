@@ -115,6 +115,10 @@ for _, flavor in ipairs({"Mainline", "Forever"}) do
         if fixtures[text] then return Copy(fixtures[text]) end
         return original(text)
     end)
+    -- Core 8 also decodes the shipped base profile when creating the import target.
+    if world.core.DecodeShippedCompactString then
+        world.core.DecodeShippedCompactString = world.core.PublicGlobals.MSUF_TryDecodeCompactString
+    end
     Public("MSUF_InitProfiles")()
     local ok, why = Public("MSUF_Profiles_ImportIntoNewProfile")("Dark Raid imported", "MSUF3:dark-raid-test")
     assert(ok, tostring(why))

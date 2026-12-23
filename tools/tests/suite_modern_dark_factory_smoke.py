@@ -224,6 +224,10 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         if fixtures[text] then return Copy(fixtures[text]) end
         return decode(text)
     end)
+    -- Core 8 also decodes the shipped base profile when creating the import target.
+    if world.core.DecodeShippedCompactString then
+        world.core.DecodeShippedCompactString = world.core.PublicGlobals.MSUF_TryDecodeCompactString
+    end
     public.MSUF_InitProfiles()
     local previousName, previousProfile = env.MSUF_ActiveProfile, Copy(env.MSUF_DB)
     local imported, why = public.MSUF_ImportIntoNewProfile("Modern Dark imported", "MSUF3:modern-dark-test")
