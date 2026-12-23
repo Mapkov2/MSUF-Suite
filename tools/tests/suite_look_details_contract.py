@@ -6,8 +6,10 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 pages = root / "MSUF_Suite_Options" / "Pages"
 checks = {
-    "../Menu/ElementList": ["PlaceSubtitle(row, space, width)", "or row.sub and -3"],
-    "../Menu/EditorHomesList": ["local wrap = rowWidth >= 190", "font:SetWordWrap(wrap)", "kind = def.home.sharedScope"],
+    "../Menu/ElementListLayout": ["PlaceSubtitle(row, space, width)", "or row.sub and -3 - pad"],
+    "../Menu/EditorHomesList": ["local wrap = rowWidth >= 190", "font:SetWordWrap(wrap)",
+                               "local panel, target = ui.elementPanel, def.home.sharedScope",
+                               "mod.nav.SelectPart(def.home.parts[1], { kind = target, show = show, view = show })"],
     "ActionBars/ActionBarsHomesData": ['"highlights", sharedScope = "all"', '"usable", sharedScope = "all"'],
     "ActionBars/ActionBarsAdapter": ['cooldownText = "cooldownNumbers", flyouts = "flyoutArrow"',
                                     'return -2 * (TILE_H + TILE_GAP)', 'scope == "all" or part.key ~= "actionBar"'],
@@ -58,7 +60,9 @@ local home = { key = "colors", sharedScope = "all", parts = { "colors" }, def = 
 local homes = { Data = function() return {} end, List = function() return { home } end,
     PartsOn = function() return {} end }
 local model = P.EditorHomesList.Model({ adapter = {}, homes = homes }, {})
-assert(model.PresenceLabel({}, model.LIST[1]) == "localized Shared")
+local text, shared = model.PresenceLabel({}, model.LIST[1])
+assert(text == "localized Shared" and shared == true)
 home.def.sharedLabel = "All bars"
-assert(model.PresenceLabel({}, model.LIST[1]) == "localized All bars")
+text, shared = model.PresenceLabel({}, model.LIST[1])
+assert(text == "localized All bars" and shared == true)
 """)
