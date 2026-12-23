@@ -163,6 +163,10 @@ entries = Popup({ name = "Pmi-DerRatvonDalaran" })
 entries["Copy Raider.IO URL"]()
 assert(module.dialog.edit.text == "https://raider.io/characters/eu/der-rat-von-dalaran/Pmi",
     "the player's own realm lost the words its display name keeps")
+for _, invalid in ipairs({ "secret", 123, true, {} }) do
+    assert(not Popup({ name = "Jaina", server = invalid }, "MENU_UNIT_FRIEND").divider, "unsafe server accepted")
+    assert(not Popup({ name = "Jaina", surname = invalid }, "MENU_UNIT_FRIEND").divider, "unsafe surname accepted")
+end
 entries = Popup({ name = "secret" })
 assert(not entries.divider, "secret character name leaked to the context menu")
 -- The applicant menu has no contextData. Its member button supplies the IDs;

@@ -55,7 +55,8 @@ local function Character(contextData)
     if not name or not S.Public(realm) then return end
     -- Blizzard's menus hand over the realm of a character from elsewhere as `surname`
     -- (`server` on older clients), cut off the name. Without one it is the player's own.
-    realm = realm or contextData.server
+    if realm == nil or realm == "" then realm = contextData.server end
+    if not S.Public(realm) or (realm ~= nil and type(realm) ~= "string") then return end
     local splitName, splitRealm = name:match("^([^-]+)%-(.+)$")
     if splitName and splitRealm then name, realm = splitName, splitRealm end
     if not realm or realm == "" then realm = S.PublicText(GetRealmName()) end
