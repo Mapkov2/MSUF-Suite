@@ -111,6 +111,10 @@ if NS.Client.isForever then
     end
 
     local function StartBudget(self)
+        if NS.IsCombatLocked() then
+            self.context:Event("PLAYER_REGEN_ENABLED", M.Refresh, IN_COMBAT)
+            return
+        end
         if not TrainerOpen(self) then return end
         local context = self.context
         context:Event("PLAYER_MONEY", PaintBudget, IN_COMBAT)
@@ -458,6 +462,7 @@ function M:Enable()
     self.context:Event("ADDON_LOADED", OnLoaded, IN_COMBAT)
     self.context:Event("TRAINER_SHOW", OnTrainer, IN_COMBAT)
     self.context:Event("TRAINER_UPDATE", OnTrainer, IN_COMBAT)
+    self.context:Event("TRAINER_SERVICE_INFO_NAME_UPDATE", OnTrainer, IN_COMBAT)
     self.context:Event("TRAINER_CLOSED", OnTrainer, IN_COMBAT)
     self.context:Event("PLAYER_REGEN_DISABLED", OnCombat, IN_COMBAT)
     if self.button then self:UpdateButton() else Attach(self) end
