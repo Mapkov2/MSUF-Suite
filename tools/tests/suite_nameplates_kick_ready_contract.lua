@@ -189,6 +189,8 @@ CreateFrame = function(kind, _, parent)
         return bar
     end
     return {
+        Hide = function(self) self.hidden = true end,
+        IsEventRegistered = function(_, event) return events[event] == true end,
         RegisterEvent = function(_, event) events[event] = true end,
         UnregisterEvent = function(_, event) events[event] = nil end,
         UnregisterAllEvents = function() for event in pairs(events) do events[event] = nil end end,
