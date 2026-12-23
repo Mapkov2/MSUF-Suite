@@ -617,10 +617,10 @@ do
         Client = { isForever = false },
     }, { __index = NS })
     dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, XNS)
-    local P = { NS = XNS, Suite = XNS,
+    local P = { NS = XNS, Suite = XNS, CanAccessContext = function(f) return f and not XNS.Safety.IsForbidden(f) end,
         PlateConfig = function(uf) return XNS.NameplateKinds.Views[uf.isFriend and "friendly" or "enemy"] end,
         Geometry = { Point = function(region, ...) region:SetPoint(...) end },
-        Layout = { Reapply = function() reapplied = reapplied + 1 end, CastWidthDelta = function() return 0 end,
+        Layout = { movedParts = {}, Reapply = function() reapplied = reapplied + 1 end, CastWidthDelta = function() return 0 end,
             Restore = function() error("an active module reapplies its layout") end } }
     assert(loadfile(source .. "/ExtensionLayout.lua"))("Nameplates", P)
     local L = P.ExtensionLayout

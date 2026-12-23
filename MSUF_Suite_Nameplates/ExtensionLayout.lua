@@ -342,13 +342,13 @@ local function Raid(state, choice)
     else
         Point(region, "CENTER", state.health, "CENTER", x, y)
     end
-    state.raidMoved = true
+    state.raidMoved, P.Layout.movedParts[uf] = true, state
 end
 
 local function NativeIcon(state)
     local cast, setup = state.cast, NamePlateSetupOptions
-    if not Safe(cast) or not Safe(cast.Icon) or NS.IsSecret(setup.useClassicCastBar)
-        or NS.IsSecret(setup.spellNameInsideCastBar) then return false end
+    if not P.CanAccessContext(cast) or not P.CanAccessContext(cast.Icon) or NS.IsSecret(setup.useClassicCastBar)
+        or NS.IsSecret(setup.spellNameInsideCastBar) or not setup.useClassicCastBar and not P.CanAccessContext(cast.Text) then return false end
     if setup.useClassicCastBar and not S.Finite(setup.horizontalScale) then return false end
     cast.Icon:ClearAllPoints()
     if setup.useClassicCastBar then
@@ -362,7 +362,7 @@ local function NativeIcon(state)
         Point(cast, "LEFT", state.uf.CastBarsContainer, "BOTTOMLEFT", 0, 0)
         Point(cast, "RIGHT", state.uf.CastBarsContainer, "BOTTOMRIGHT", 0, 0)
     end
-    if not setup.useClassicCastBar and Safe(cast.Text) then
+    if not setup.useClassicCastBar then
         cast.Text:ClearAllPoints()
         Point(cast.Text, "LEFT", cast.Icon, "RIGHT", 2, 0)
     end
@@ -371,16 +371,18 @@ end
 
 local function Icon(state, choice)
     if choice == 1 then
-        if state.iconMoved and NativeIcon(state) then
+        if state.iconMoved then
+            if not NativeIcon(state) then return false end
             state.iconMoved = nil
             P.Layout.Reapply(state.uf, state.prefix)
         end
         return
     end
     local cast, setup = state.cast, NamePlateSetupOptions
-    if not Safe(cast) or not Safe(cast.Icon) then return end
-    if NS.IsSecret(setup.useClassicCastBar) or NS.IsSecret(setup.spellNameInsideCastBar)
-        or NS.IsSecret(setup.useClassicHealthBar) then return end
+    if not cast then return end
+    if not P.CanAccessContext(cast) or not P.CanAccessContext(cast.Icon) or NS.IsSecret(setup.useClassicCastBar)
+        or NS.IsSecret(setup.spellNameInsideCastBar) or NS.IsSecret(setup.useClassicHealthBar)
+        or not setup.useClassicCastBar and not P.CanAccessContext(cast.Text) then return false end
     local c, prefix = views[state.scope], state.prefix
     if not c then return end
     local x, y = c[prefix .. "CastIconOffsetX"] or 0, c[prefix .. "CastIconOffsetY"] or 0
@@ -402,7 +404,7 @@ local function Icon(state, choice)
     local target = choice > 3 and state.health or cast
     local right = choice == 3 or choice == 5
     Point(cast.Icon, right and "LEFT" or "RIGHT", target, right and "RIGHT" or "LEFT", x + (right and 3 or -3), y)
-    if not setup.useClassicCastBar and Safe(cast.Text) then
+    if not setup.useClassicCastBar then
         cast.Text:ClearAllPoints()
         local tx, ty = 2 + (c[prefix .. "CastTextOffsetX"] or 0), c[prefix .. "CastTextOffsetY"] or 0
         if rowHeight then
@@ -412,7 +414,15 @@ local function Icon(state, choice)
             Point(cast.Text, "LEFT", cast, "LEFT", tx, ty)
         end
     end
-    state.iconMoved = true
+    state.iconMoved, P.Layout.movedParts[state.uf] = true, state
+end
+
+-- A layout pass (Layout.lua) works on Blizzard's own anchors, where the castbar hangs on its icon. Hand a moved icon
+-- back for it; L.Anchors moves the icon and the raid marker again after the pass.
+function L.Release(state)
+    if state.iconMoved and not NativeIcon(state) then return false end
+    state.iconMoved, state.layoutPlan, P.Layout.movedParts[state.uf] = nil, nil, nil
+    return true
 end
 
 function L.Anchors(state, force)
@@ -421,8 +431,16 @@ function L.Anchors(state, force)
     local side = state.plan[state.scope]
     if not side then return end
     Foreground(state, side.foreground)
-    Icon(state, side.iconAnchor)
-    Raid(state, side.raidAnchor)
+    -- A marker that returns to Blizzard's place lays the plate out again, which hands a moved icon back: the icon comes last.
+    local iconLast = side.raidAnchor == 1 and side.iconAnchor ~= 1
+    if iconLast then Raid(state, 1) end
+    local placed = Icon(state, side.iconAnchor)
+    if not iconLast then Raid(state, side.raidAnchor) end
+    if placed == false then
+        state.layoutPlan = nil
+        if not P.CanAccessContext(state.cast) or Safe(state.cast.Icon) then state.owner.pendingPlates[state.uf] = true end
+        return
+    end
     state.layoutPlan = state.plan
 end
 
