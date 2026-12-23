@@ -12,8 +12,11 @@ hooksecurefunc = function(object, method, callback)
     end
 end
 
+local tints = 0
 local function Texture(atlas)
     local region = { alpha = 1, atlas = atlas }
+    function region:GetVertexColor() return .7, .7, .7, 1 end
+    function region:SetVertexColor() tints = tints + 1 end
     function region:GetAlpha() return self.alpha end
     function region:SetAlpha(alpha) self.alpha = alpha end
     function region:GetAtlas() return self.atlas end
@@ -56,7 +59,7 @@ CreateFrame = function()
 end
 
 local surfaces, pending, tint, listeners, motions = {}, {}, {}, {}, {}
-local paints, allocations, controls, scrollbars, tints = 0, 0, 0, 0, 0
+local paints, allocations, controls, scrollbars = 0, 0, 0, 0
 local color = { 0.7, 0.7, 0.7, 1 }
 local material = { from = "background", to = "background", border = "border" }
 local NS = {
@@ -71,6 +74,7 @@ local NS = {
         Cancel = function(key) pending[key] = nil end,
     },
     Registry = {
+        QueueJob = function(fn) fn() end,
         AddListener = function(owner, callback) listeners[owner] = callback end,
         RemoveListener = function(owner) listeners[owner] = nil end,
         GetSurface = function(frame) return surfaces[frame] end,
@@ -100,12 +104,6 @@ local NS = {
         end,
     },
     BlizzardYellow = { TrackFrame = Noop },
-    Checkmarks = { TrackTexture = function(texture, _, role)
-        if not texture then return false end
-        tint[texture] = role
-        tints = tints + 1
-        return true
-    end },
     ContentMotion = { Watch = Noop },
     ScrollBarSkin = { Apply = function()
         scrollbars = scrollbars + 1
@@ -116,8 +114,14 @@ local NS = {
         ApplyDescendant = function() error("Legacy System used a generic traversal") end,
     },
 }
-for _, path in ipairs({ "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/Cosmetics.lua", "Adapters/AdapterKit.lua", "Adapters/AdapterTextColors.lua", "Rendering/Surface.lua" }) do
+for _, path in ipairs({ "../tools/fixtures/appearance_safety.lua", "../MSUF_Suite/Appearance/Cosmetics.lua", "Adapters/AdapterKit.lua", "Adapters/AdapterTextColors.lua", "Rendering/Surface.lua", "Core/Checkmarks.lua" }) do
     assert(loadfile(root .. path))("Suite", NS)
+end
+local track = NS.Checkmarks.TrackTexture
+NS.Checkmarks.TrackTexture = function(texture, owner, role)
+    if not track(texture, owner, role) then return false end
+    tint[texture] = role
+    return true
 end
 NS.AdapterKit.SetMotionProvider(function(frame, owner) motions[frame] = owner end, Noop, Noop)
 NS.GenericWindows.Disable = function(owner)

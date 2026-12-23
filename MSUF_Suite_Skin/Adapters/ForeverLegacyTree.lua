@@ -461,16 +461,9 @@ local function PaintTreePage(page, root)
     for button in panel:EnumerateAllTalentButtons() do PaintTalent(state, button) end
 end
 
-local function OnThemeChanged(_, domain, key)
+local function OnThemeChanged(_, domain)
     if domain == "theme" or domain == "color" or domain == "appearance" or domain == "profile" then
         Kit.RefreshTextColors(state.textColors)
-    end
-    -- The shared texture listener has a fixed set of widget color keys.
-    -- Local color edits also repaint the exact Legacy-only bindings.
-    if domain == "color" then
-        for region, role in pairs(state.tintRoles) do
-            if role == key then NS.Checkmarks.TrackTexture(region, OWNER, role) end
-        end
     end
 end
 
