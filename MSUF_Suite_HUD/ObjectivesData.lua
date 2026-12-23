@@ -357,6 +357,7 @@ local function CollectQuests(list, c, self)
         end
     end
     if self and self.questFocus and #self.questFocus > 0 then O.CollectQuestPins(list, c, self, seen, AddLogQuest) end
+    if self and self.popUps then O.CollectPopUps(self, list) end
     if self then O.PrepareQuests(self, list, c) end
     if self and c.quickViews and self.questView == "zone" then O.LoadZoneQuests(self) end
     if not list.hasZoneExtras then O.SortQuestGroups(list, c) end

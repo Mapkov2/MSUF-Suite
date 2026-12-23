@@ -393,6 +393,8 @@ local function HookNative(self, native)
     self.nativeModuleHook = true
     HookGuarded(native, "AddModule", NativeModuleAdded)
     HookGuarded(UIWidgetObjectiveTracker, "MarkDirty", NativeWidgetsChanged)
+    HookGuarded(QuestObjectiveTracker, "AddAutoQuestPopUp", O.PopUpsChanged)
+    HookGuarded(QuestObjectiveTracker, "RemoveAutoQuestPopUp", O.PopUpsChanged)
     if NS.Client.isForever then
         HookGuarded(native, "FocusGamepad", NativeFocused)
         HookGuarded(native, "UnfocusGamepad", NativeUnfocused)
@@ -411,6 +413,8 @@ function M:SuppressNative()
     end
     HookNative(self, native)
     local resumeRaid = self.raidActive and not self.nativeSuppressed
+    -- Quest pop-ups may wait in there already: from here on only this tracker can show them.
+    if not self.nativeSuppressed then O.PopUpsChanged() end
     self.nativeSuppressed = true
     self.context:HideControl(native, true)
     SuppressNativeChildren(self.context, native:GetChildren())

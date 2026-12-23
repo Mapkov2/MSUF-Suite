@@ -148,6 +148,9 @@ function O.AppendZoneQuests(self, seen, add, zoneGroup)
     for id in pairs(seen) do seen[id] = nil end
     local first = list.count + 1
     for i = 1, list.count do seen[list[i].id] = true end
+    -- A waiting pop-up already shows its quest.
+    local popUps = self.popUps
+    for i = 1, popUps and popUps.count or 0 do seen[popUps[i].id] = true end
     local now = GetTime()
     for i = 1, #ids do
         local id = ids[i]

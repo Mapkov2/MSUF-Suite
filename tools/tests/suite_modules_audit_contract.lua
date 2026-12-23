@@ -550,7 +550,9 @@ do
         end, Install = function(_, module) Installed = module end }
     local NS = { Client = RETAIL, IsCombatLocked = function() return false end,
         Safety = { IsForbidden = function() return false end } }
-    local O = { M = { dirty = {}, sources = {}, rows = {} }, SOURCES = {}, CONTENT_EVENTS = {}, COLLECTED_EVENTS = {} }
+    local O = { M = { dirty = {}, sources = {}, rows = {} }, SOURCES = {}, CONTENT_EVENTS = {}, COLLECTED_EVENTS = {},
+        -- The tracker's own first call, as it starts to hide Blizzard's, is no hook: it passes.
+        PopUpsChanged = function() if Installed.nativeSuppressed then error("boom") end end }
     hooksecurefunc = function(object, method, callback)
         local original = object[method]
         object[method] = function(self, ...)
@@ -561,19 +563,22 @@ do
     end
     ObjectiveTrackerFrame = { AddModule = function() end, GetChildren = function() end }
     UIWidgetObjectiveTracker = { MarkDirty = function() end }
+    QuestObjectiveTracker = { AddAutoQuestPopUp = function() end, RemoveAutoQuestPopUp = function() end }
     assert(loadfile(root .. "/MSUF_Suite_HUD/Objectives.lua"))("MSUF_Suite_Modules",
         { NS = NS, Suite = S, Objectives = O })
     local module = Installed
     local context = { HideControl = function() end, Scale = function() end }
     module.active, module.context, module.config = true, context, {}
     module:SuppressNative()
-    Check(#hooks == 2, "the tracker did not hook Blizzard's AddModule and MarkDirty")
+    Check(#hooks == 4, "the tracker did not hook Blizzard's AddModule, MarkDirty and the two quest pop-up methods")
     -- A raising handler is reported and never reaches Blizzard's caller.
     context.HideControl = function() error("boom") end
     ObjectiveTrackerFrame:AddModule()
     module.flushJob = { Request = function() error("boom") end }
     UIWidgetObjectiveTracker:MarkDirty()
-    Check(#reported == 2, "a raising hook handler reached Blizzard's code, or went unreported")
+    QuestObjectiveTracker:AddAutoQuestPopUp()
+    QuestObjectiveTracker:RemoveAutoQuestPopUp()
+    Check(#reported == 4, "a raising hook handler reached Blizzard's code, or went unreported")
 end
 
 ------------------------------------------------------------------ 14. collected items

@@ -177,6 +177,7 @@ local function Run(forever)
     O.Render = function() renders = renders + 1 end
     O.UpdateQuestItem, O.UpdateTimers = function() end, function() end
     O.StopQuestMotion = function() return false end
+    O.PopUpsChanged = function() O.M.dirty.quests = true O.M.flushJob:Request() end
     O.CONTENT_EVENTS, O.COLLECTED_EVENTS = {}, {}
     S.Dispatch = function(fn, ...) return fn(...) end
     S.ModuleState = function() return {} end

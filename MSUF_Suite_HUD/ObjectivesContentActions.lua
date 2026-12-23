@@ -1,5 +1,5 @@
 local _, P = ...
-local S = P.Suite
+local NS, S = P.NS, P.Suite
 local O = P.Objectives
 local Public, Finite = S.Public, S.Finite
 local OpenAchievement, WatchTogglePressed, Untrack = O.OpenAchievement, O.WatchTogglePressed, O.Untrack
@@ -109,8 +109,32 @@ function O.UntrackContent(button)
     end
 end
 
+-- Whether a row is a quest pop-up (O.CollectPopUps): no tracked quest, so it
+-- has no menu and nothing to stop tracking.
+function O.IsPopUp(button)
+    return button.contentType == "OFFER" or button.contentType == "COMPLETE"
+end
+
+-- The client opens Blizzard's quest window, as for a click on its own pop-up.
+-- The pop-up waits in combat, like every row that opens a window, and while the
+-- splash screen is up: Blizzard drops a quest then (QuestFrame_OnEvent). Only
+-- client functions run: the removal method of Blizzard's tracker would also
+-- mark it dirty inside this addon's call.
+local function OpenPopUp(button)
+    if NS.InCombat() or NS.IsCombatLocked() then
+        S.Print(NS.RestrictedNotice())
+        return
+    end
+    if SplashFrame:IsShown() then return end
+    if button.contentType == "OFFER" then ShowQuestOffer(button.contentID) else ShowQuestComplete(button.contentID) end
+    RemoveAutoQuestPopUp(button.contentID)
+    O.PopUpsChanged()
+end
+
 function O.OnContentClick(button)
-    if WatchTogglePressed() then
+    if O.IsPopUp(button) then
+        OpenPopUp(button)
+    elseif WatchTogglePressed() then
         Untrack(button)
     else
         Open(button)

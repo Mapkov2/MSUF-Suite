@@ -254,6 +254,8 @@ if forever then
 end
 UIWidgetObjectiveTracker = Widget(UIParent)
 function UIWidgetObjectiveTracker:MarkDirty() end
+QuestObjectiveTracker = { AddAutoQuestPopUp = function() end, RemoveAutoQuestPopUp = function() end }
+GetNumAutoQuestPopUps = function() return 0 end
 
 ------------------------------------------------------------------ the Suite's side
 local secret = {}

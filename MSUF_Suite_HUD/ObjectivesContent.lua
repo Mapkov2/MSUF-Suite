@@ -249,6 +249,59 @@ local function CollectZone(list)
     NextEntry(list, 0, zone, "zone").scenarioHeaderSetID = setID
 end
 
+------------------------------------------------------------------ quest pop-ups
+-- Blizzard opens no window for a quest that a looted item or an area offers:
+-- it closes the quest and adds a pop-up to its own tracker (QuestFrame_OnEvent,
+-- QuestFrame.lua; Blizzard_AutoQuestPopUpTracker.lua), which is hidden here. A
+-- finished quest that needs no NPC gets one too. Their rows stand above every
+-- group (ObjectivesRows.lua, AddPopUps). M.popUps is set only while a pop-up
+-- may wait, so the quest pass asks the client for none otherwise.
+local popUps = { count = 0 }
+
+-- No client event follows a new or a withdrawn pop-up. Blizzard's windows add
+-- and remove it through its quest module; Objectives.lua hooks both methods.
+function O.PopUpsChanged()
+    local self = O.M
+    if not self.active then return end
+    self.popUps, self.dirty.quests = popUps, true
+    self.flushJob:Request()
+end
+
+-- A watched or pinned quest has its own row to complete it.
+local function Listed(list, id)
+    for i = 1, list.count do
+        if list[i].id == id then return true end
+    end
+    return false
+end
+
+-- What a pop-up asks for, or nothing once its quest was accepted, turned in or
+-- abandoned. Like Blizzard's tracker it leaves out bounties and tasks.
+local function PopUpLine(list, id, kind)
+    if not Finite(id) or not Public(kind) or Read(C_QuestLog.IsQuestBounty, id) then return end
+    local onQuest = Read(C_QuestLog.IsOnQuest, id)
+    if kind == "OFFER" then
+        return not onQuest and QUEST_WATCH_POPUP_QUEST_DISCOVERED .. " " .. QUEST_WATCH_POPUP_CLICK_TO_VIEW
+    end
+    return kind == "COMPLETE" and onQuest and not Read(C_QuestLog.IsQuestTask, id) and not Listed(list, id) and QUEST_WATCH_CLICK_TO_COMPLETE
+end
+
+function O.CollectPopUps(self, list)
+    popUps.count = 0
+    local total = Read(GetNumAutoQuestPopUps) or 0
+    if total == 0 then self.popUps = nil end
+    for i = 1, total do
+        local id, kind = GetAutoQuestPopUp(i)
+        local line = PopUpLine(list, id, kind)
+        local title = line and Text(C_QuestLog.GetTitleForQuestID(id))
+        if title then
+            local entry = NextEntry(popUps, id, title, kind == "COMPLETE" and "complete" or "quests")
+            entry.contentID, entry.contentType = id, kind
+            AddLine(entry, line, true)
+        end
+    end
+end
+
 ------------------------------------------------------------------ registration
 -- A source is collected only while its show setting is on.
 local function Register(source, collect, showKey)

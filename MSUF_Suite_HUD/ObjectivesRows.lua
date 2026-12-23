@@ -164,6 +164,30 @@ local function AddFlat(flat, index, group, items, c, collapsedGroups, collapsedE
     return index
 end
 
+-- The quest pop-ups (ObjectivesContent.lua) come first and without a heading, so
+-- that no fold and no view hides a quest that only this row opens. Only the
+-- combat focus leaves them out: their click has to wait for its end as well.
+local function AddPopUps(flat, popUps, c)
+    local compact, index = c.compactQuestRows, 0
+    for i = 1, popUps.count do
+        local entry = popUps[i]
+        EntryCollapseKey(entry, "popUp")
+        local item = FlatSlot(flat, index + 1)
+        item.key, item.kind, item.text = entry.entryKey, "entry", entry.title
+        item.height = math.max(compact and 23 or 32, (c.entrySize or 15) + (compact and 8 or 19))
+        local line = FlatSlot(flat, index + 2)
+        line.key, line.kind, line.text, line.done = entry.base, "line", entry.lines[1].text, true
+        line.height = math.max(compact and 16 or 24, (c.objectiveSize or 13) + (compact and 5 or 13))
+        for row = index + 1, index + 2 do
+            item = flat[row]
+            item.group, item.menuTitle = entry.group, entry.title
+            item.contentID, item.contentType = entry.contentID, entry.contentType
+        end
+        index = index + 2
+    end
+    return index
+end
+
 local function SameItem(a, b, ignoreDeadline)
     if not b or a.key ~= b.key or a.kind ~= b.kind or a.group ~= b.group
         or a.text ~= b.text or a.height ~= b.height then return false end
@@ -241,17 +265,19 @@ function O.BuildFlat(self, c, grouped, closingKey, order, groups, sectionKeys)
         return flat, flatCount, 1
     end
     local compact, pinnedRows = ProjectPins(self)
+    local popUps = self.popUps
+    if popUps then flatCount, totalEntries = AddPopUps(flat, popUps, c), popUps.count end
     if mode == "city" then
-        for i = #flat, 1, -1 do flat[i] = nil end
-        return flat, 0, 0
+        for i = #flat, flatCount + 1, -1 do flat[i] = nil end
+        return flat, flatCount, totalEntries
     end
     local pins = pinnedRows and pinnedRows.entries
     if mode and pins then pins = O.FilterRows(self, pins, mode) end
     local pinnedCount = pins and #pins or 0
     if pinnedCount > 0 then
-        flatCount = AddFlat(flat, 0, "focused", pins, c, self.collapsedGroups,
+        flatCount = AddFlat(flat, flatCount, "focused", pins, c, self.collapsedGroups,
             self.collapsedEntries, groups, sectionKeys, closingKey, pinnedRows)
-        totalEntries = pinnedCount
+        totalEntries = totalEntries + pinnedCount
         if compact and mode ~= "dungeon" then
             for i = #flat, flatCount + 1, -1 do flat[i] = nil end
             return flat, flatCount, totalEntries

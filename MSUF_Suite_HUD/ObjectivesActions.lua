@@ -422,7 +422,7 @@ end
 local function ShowContextMenu(button, extra)
     local group, title = button.group, button.menuTitle or Tr("Objective")
     if not (Finite(button.questID) or Finite(button.achievementID) or Finite(button.recipeID)
-        or Finite(button.contentID) or group == "scenario") then return end
+        or Finite(button.contentID) or group == "scenario") or O.IsPopUp(button) then return end
     S.ContextMenu(button, function(_, root)
         root:CreateTitle(title)
         if Finite(button.contentID) then
