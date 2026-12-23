@@ -95,26 +95,29 @@ end
 
 local function GroupPointer(state, marker, show, size)
     if not show then
-        if marker.groupShown and marker.labels.group then
-            marker.labels.group:Hide()
+        if marker.groupShown and marker.group then
+            marker.group:Hide()
             marker.groupShown = false
         end
         return
     end
-    local label = Glyph(marker, "group", 0, size)
+    local pointer = Image(marker, "group", 0)
+    if not marker.groupSize then
+        pointer:SetTexture("Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\msuf_dropdown_chevron_down.tga")
+    end
+    if marker.groupSize ~= size then
+        pointer:SetSize(size, size)
+        marker.groupSize = size
+    end
     local _, token = UnitClass(state.unit)
     local key = Text(token) or ""
     if marker.groupClass ~= key then
         local color = key ~= "" and RAID_CLASS_COLORS[key]
-        if color then label:SetTextColor(color.r, color.g, color.b) else label:SetTextColor(1, 1, 1) end
+        if color then pointer:SetVertexColor(color.r, color.g, color.b) else pointer:SetVertexColor(1, 1, 1) end
         marker.groupClass = key
     end
-    if not marker.groupText then
-        label:SetText("▼")
-        marker.groupText = true
-    end
     if not marker.groupShown then
-        label:Show()
+        pointer:Show()
         marker.groupShown = true
     end
 end

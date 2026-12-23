@@ -4231,7 +4231,7 @@ do
     for _, joined in ipairs({ true, false, true }) do
         member = joined
         Fire("GROUP_ROSTER_UPDATE")
-        assert(state.kind == "friendlyPlayer" and Shown(state.unitMarker and state.unitMarker.labels.group) == joined,
+        assert(state.kind == "friendlyPlayer" and Shown(state.unitMarker and state.unitMarker.group) == joined,
             "the group arrow did not follow a player who joined or left")
     end
     UnitPvpClassification, UnitClass, RAID_CLASS_COLORS, UnitInParty, UnitReaction, UnitCanAttack, UnitIsFriend,
