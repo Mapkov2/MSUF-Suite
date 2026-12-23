@@ -80,6 +80,8 @@ end
 function Navigation.Parse(line, fallbackMap)
     if not Suite.PublicText(line) then return nil end
     line = line:gsub("^%s*/[%a]+%s+", ""):gsub("^%s+", "")
+    local explicitMap = line:match("^#%d")
+    if explicitMap then line = line:sub(2) end
     local values, name = {}, nil
     for token in line:gmatch("%S+") do
         token = token:gsub("^,+", ""):gsub(",+$", "")
@@ -97,7 +99,7 @@ function Navigation.Parse(line, fallbackMap)
         end
     end
     local map, x, y
-    if #values == 2 then map, x, y = fallbackMap, values[1], values[2]
+    if #values == 2 and not explicitMap then map, x, y = fallbackMap, values[1], values[2]
     elseif #values == 3 then
         map, x, y = values[1], values[2], values[3]
     end
