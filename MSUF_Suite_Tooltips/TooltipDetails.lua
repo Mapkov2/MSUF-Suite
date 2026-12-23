@@ -61,7 +61,9 @@ end
 
 local function NativeInspectBusy()
     local spells = _G.PlayerSpellsFrame
-    return _G.InspectFrame and (InspectFrame:IsShown() or S.PublicText(InspectFrame.unit))
+    -- A hidden window can still open if the target changes before INSPECT_READY.
+    local unit = _G.InspectFrame and InspectFrame.unit
+    return _G.InspectFrame and (InspectFrame:IsShown() or not S.Public(unit) or unit ~= nil)
         or spells and spells.IsInspecting and spells:IsInspecting()
 end
 
@@ -207,9 +209,8 @@ local function InspectReady(_, _, guid)
 end
 
 local function InspectWindowLevel(unit)
-    local window = _G.InspectFrame and S.PublicText(InspectFrame.unit)
-    if not window or not M.inspectGUID then return end
-    local matches = UnitIsUnit(unit, window)
+    local window = M.inspectGUID and S.PublicText(InspectFrame.unit)
+    local matches = window and UnitIsUnit(unit, window)
     if S.Public(matches) and matches and Identity(unit) == M.inspectGUID then return ReadInspect(unit) end
 end
 
@@ -221,7 +222,7 @@ local function UnitLevel(t, unit)
         local own = UnitIsUnit(unit, "player")
         if S.Public(own) and own then
             value, spec = select(2, GetAverageItemLevel()), M.config.spec and OwnSpec() or nil
-        elseif _G.InspectFrame and S.PublicText(InspectFrame.unit) then
+        elseif _G.InspectFrame and InspectFrame:IsShown() then
             value, spec = InspectWindowLevel(unit)
         elseif M.config.inspectHovered then
             -- The player confirmed the cost when turning it on: every hover asks, like the own tooltip shows it.
