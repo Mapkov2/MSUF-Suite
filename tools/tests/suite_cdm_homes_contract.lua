@@ -459,6 +459,28 @@ assert(ui.preview.frame:IsVisible() and ui.preview.frame:GetWidth() == ui.column
 assert(ui.previewW == ui.columns.preview and ui.previewH == 720, "first visit never repainted the preview at its settled size")
 assert(renderW > 200 and renderH > 200 and ui.zoom.current > 0.1, "unsettled canvas collapsed the preview to 1% scale")
 assert(not ui.cdmLayoutPending, "settled first Buffs visit kept polling")
+-- Reading a cold frame's dimensions can synchronously deliver its pending size
+-- change. The in-progress layout must consume that geometry and render once.
+do
+    local width, render = ui.previewBody.GetWidth, S.CooldownManagerRenderPreview
+    local paints, resized = 0, false
+    ui.canvas:SetSize(610, 470)
+    ui.previewBody.GetWidth = function(self)
+        if not resized then
+            resized = true
+            fire(self, "OnSizeChanged", width(self), self:GetHeight())
+        end
+        return width(self)
+    end
+    S.CooldownManagerRenderPreview = function(...)
+        paints = paints + 1
+        return render(...)
+    end
+    ui.PaintPreview()
+    ui.previewBody.GetWidth, S.CooldownManagerRenderPreview = width, render
+    assert(resized and paints == 1 and ui.canvasW == 610 and ui.canvasH == 470,
+        "reading preview geometry caused " .. paints .. " paints")
+end
 ui.canvas:SetSize(640, 480)
 fire(ui.canvas, "OnSizeChanged", 640, 480)
 assert(ui.canvasW == 640 and ui.canvasH == 480, "late canvas size change did not repaint the preview")

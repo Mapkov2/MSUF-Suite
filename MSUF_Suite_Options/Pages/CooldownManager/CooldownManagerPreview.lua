@@ -624,11 +624,7 @@ function Page.BuildColumn(ui, column)
     Page.BuildShowAs(ui)
     local function Resize()
         if not ui.live or ui.cdmChanging or not body:IsVisible() or P.Combat() then return end
-        local bw, bh = body:GetWidth() or 0, body:GetHeight() or 0
-        local fw, fh = wrapper:GetWidth() or 0, wrapper:GetHeight() or 0
-        local pw, ph = bw > 0 and bw or fw, bh > 0 and bh or fh
-        local cw, ch = ui.canvas:GetWidth() or 0, ui.canvas:GetHeight() or 0
-        if pw ~= ui.previewW or ph ~= ui.previewH or cw ~= ui.canvasW or ch ~= ui.canvasH then Paint(ui) end
+        if Page.PreviewSizeChanged(ui) then Paint(ui) end
     end
     wrapper:HookScript("OnSizeChanged", Resize)
     body:HookScript("OnSizeChanged", Resize)

@@ -501,14 +501,32 @@ function Page.PaintShowAs(ui, frame)
     end
 end
 
+local function PreviewSize(ui)
+    local w, h = ui.previewBody:GetWidth() or 0, ui.previewBody:GetHeight() or 0
+    local frame = ui.preview and ui.preview.frame
+    if w <= 0 and frame then w = frame:GetWidth() or 0 end
+    if h <= 0 and frame then h = frame:GetHeight() or 0 end
+    return w, h
+end
+
+-- Resolving anchors (even GetWidth) may synchronously fire OnSizeChanged.
+-- Let the outer measurement consume the result, including the final canvas size.
+function Page.PreviewSizeChanged(ui)
+    if ui.sizingPreview then return false end
+    ui.sizingPreview = true
+    local pw, ph = PreviewSize(ui)
+    local cw, ch = ui.canvas:GetWidth() or 0, ui.canvas:GetHeight() or 0
+    ui.sizingPreview = nil
+    return pw ~= ui.previewW or ph ~= ui.previewH or cw ~= ui.canvasW or ch ~= ui.canvasH
+end
+
+Page.PreviewSize = PreviewSize
+
 function Page.PaintColumn(ui)
     local all = ui.scope == "all"
     Page.MatchSample(ui)
-    local bw, bh = ui.previewBody:GetWidth() or 0, ui.previewBody:GetHeight() or 0
-    local frame = ui.preview and ui.preview.frame
-    local fw, fh = frame and frame:GetWidth() or 0, frame and frame:GetHeight() or 0
-    ui.previewW, ui.previewH = bw > 0 and bw or fw, bh > 0 and bh or fh
-    ui.canvasW, ui.canvasH = ui.canvas:GetWidth() or 0, ui.canvas:GetHeight() or 0
+    ui.sizingPreview = true
+    ui.previewW, ui.previewH = PreviewSize(ui)
     local w = max(180, floor(ui.previewW or 0) - 12)
     if ui.targets:IsShown() then Page.PaintTargetPicker(ui) end
     local narrow = w < 580
@@ -530,6 +548,8 @@ function Page.PaintColumn(ui)
     ui.canvasTop, ui.canvasBottom = top, bottom
     ui.canvas:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, -top)
     ui.canvas:SetPoint("BOTTOMRIGHT", ui.previewBody, "BOTTOMRIGHT", -6, bottom)
+    ui.canvasW, ui.canvasH = ui.canvas:GetWidth() or 0, ui.canvas:GetHeight() or 0
+    ui.sizingPreview = nil
     ui.status:SetWidth(w)
     ui.status:Hide()
     if ui.showingAll ~= all then
@@ -554,8 +574,7 @@ function Page.PaintColumn(ui)
     ui.bottomInset = 8 + ui.simulate:GetHeight()
     do
         Samples(ui)
-        local canvasW = ui.canvas:GetWidth() or 0
-        local room = max(1, floor((canvasW > 0 and canvasW or w) - 16))
+        local room = max(1, floor((ui.canvasW > 0 and ui.canvasW or w) - 16))
         if ui.showAs.room ~= room then LayShowAs(ui, room) end
         ui.bottomInset = max(ui.bottomInset, ui.showAs.inset)
     end

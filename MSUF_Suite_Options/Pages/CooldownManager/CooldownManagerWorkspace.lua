@@ -472,12 +472,6 @@ end
 -- Menu2 can reveal the page before its anchored editor has a visible
 -- rectangle. Keep the pending check tied to that page, including on resize.
 local Activate
-local function PreviewSize(ui)
-    local bw, bh = ui.previewBody:GetWidth() or 0, ui.previewBody:GetHeight() or 0
-    local frame = ui.preview and ui.preview.frame
-    local fw, fh = frame and frame:GetWidth() or 0, frame and frame:GetHeight() or 0
-    return bw > 0 and bw or fw, bh > 0 and bh or fh
-end
 local function Ready(ui)
     if not ui.columns or not ui.live or not ui.looks then return false end
     if ui.looks.active then return not ui.looks.built or (ui.looks.cardWidth ~= nil and not ui.looks.paintPending) end
@@ -491,12 +485,8 @@ local function SyncVisible(ui, needsLayout)
         P.ElementList.Layout(ui.elementPanel)
     end
     if ui.inspector:IsVisible() and not ui.inspector.part then ui.mod.inspector.Refresh(ui) end
-    local pw, ph = PreviewSize(ui)
-    local cw, ch = ui.canvas:GetWidth() or 0, ui.canvas:GetHeight() or 0
     if needsLayout or (ui.head:GetWidth() or 0) ~= ui.tabsHeadWidth then Page.PaintTabs(ui) end
-    if needsLayout or pw ~= ui.previewW or ph ~= ui.previewH or cw ~= ui.canvasW or ch ~= ui.canvasH then
-        ui.PaintPreview()
-    end
+    if needsLayout or Page.PreviewSizeChanged(ui) then ui.PaintPreview() end
 end
 local function PageOpen(ui)
     return not P.Combat() and P.EditorShell.PageAttached(ui) and ui.body:IsShown()
@@ -524,9 +514,13 @@ local function QueueLayoutCheck(ui)
         local width, height
         if visible then width, height = BodySize(ui.body) end
         if width and width >= 200 and height > 0 then
-            local pw, ph = PreviewSize(ui)
+            -- SyncVisible below owns the paint after a layout. Its wrapper can
+            -- deliver size notifications synchronously while fitting the columns.
+            ui.sizingPreview = true
+            local pw, ph = Page.PreviewSize(ui)
             local needsLayout = not ui.columns or width ~= ui.laidWidth or height ~= ui.laidHeight or pw <= 0 or ph <= 0
             if needsLayout then ui:Layout() end
+            ui.sizingPreview = nil
             if ui.previewBody:IsVisible() then
                 if not ui.live then Activate(ui) else SyncVisible(ui, needsLayout) end
                 if Ready(ui) then
