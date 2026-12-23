@@ -165,7 +165,7 @@ local function OnCooldown(_, _, spellID, baseSpellID, category, recovery, itemID
     else
         if issecret(spellID) then spellID = nil end
         if issecret(itemID) then itemID = nil end
-        if category and issecret(category) then category = nil end
+        if issecret(category) then category = nil end
         if issecret(baseSpellID) then baseSpellID = nil end
         if issecret(recovery) then recovery = nil end
     end

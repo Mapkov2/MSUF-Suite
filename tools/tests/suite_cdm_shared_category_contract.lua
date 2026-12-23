@@ -117,7 +117,7 @@ do (function()
                 end
                 Over()
             end
-            for _, none in ipairs({ false, 0 }) do
+            for _, none in ipairs({ false, 0, SECRET_NUM }) do
                 Cast(403, none or nil)
                 assert(showGCD or cdCalls == 1, "a cast without a category read " .. cdCalls .. where)
                 assert(not Cooling("s8050") and #played == 0, "the global cooldown counts as a shared one" .. where)
@@ -250,5 +250,7 @@ for _, client in ipairs(CLIENTS) do
     local code = before .. MODEL .. head .. client .. "=true," .. tail:sub(#"IsRetail=true," + 1) .. CHECKS
     assert(loadstring(code, "@shared_category:" .. client))()
     scrubsecretvalues = nil
+    local fallback = before .. MODEL .. "scrubsecretvalues = nil\n" .. head .. client .. "=true," .. tail:sub(#"IsRetail=true," + 1) .. CHECKS
+    assert(loadstring(fallback, "@shared_category_fallback:" .. client))()
 end
 print("CDM shared cooldown categories passed")
