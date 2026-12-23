@@ -153,7 +153,8 @@ local function WithSharing(refresh, ...)
     sharing = false
 end
 
-local function OnCooldown(_, _, spellID, baseSpellID, category, recovery, itemID)
+local function OnCooldown(_, _, spellID, ...)
+    local baseSpellID, category, recovery, itemID = ...
     if sharing then sharedReads.invalidated = true end
     if AuraTimers.hasManual then
         AuraTimers.Cooldown(spellID, baseSpellID)
@@ -164,10 +165,14 @@ local function OnCooldown(_, _, spellID, baseSpellID, category, recovery, itemID
         spellID, baseSpellID, category, recovery, itemID = Scrub(spellID, baseSpellID, category, recovery, itemID)
     else
         if issecret(spellID) then spellID = nil end
-        if issecret(itemID) then itemID = nil end
-        if issecret(category) then category = nil end
-        if issecret(baseSpellID) then baseSpellID = nil end
-        if issecret(recovery) then recovery = nil end
+        -- A spell-only event has no optional values to inspect. Count arguments
+        -- rather than testing potentially restricted values for presence.
+        if select("#", ...) > 0 then
+            if issecret(itemID) then itemID = nil end
+            if issecret(category) then category = nil end
+            if issecret(baseSpellID) then baseSpellID = nil end
+            if issecret(recovery) then recovery = nil end
+        end
     end
     if state.assistIcon then
         if spellID == nil or spellID == GCD_SPELL or recovery == GCD then Effects.RecommendationGCD() end
