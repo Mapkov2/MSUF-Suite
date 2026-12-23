@@ -152,6 +152,20 @@ local window=Widget()
 function window:GetProfessionInfo() return {professionID=10} end
 window.CraftingPage={SelectRecipe=function(_,data) selection=data.recipeID end}
 Load("Skin/Adapters/RecipeBrowser",NS)
+do
+    local create, addons, loads = S.CreateFrame, C_AddOns, 0
+    S.CreateFrame = nil
+    C_AddOns = { LoadAddOn = function(name)
+        assert(name == "MSUF_Suite_Modules")
+        loads = loads + 1
+        if loads == 2 then S.CreateFrame = create end
+    end }
+    NS.ProfessionTools.Attach(window)
+    assert(not S.CreateFrame and loads == 1, "disabled runtime")
+    NS.ProfessionTools.Attach(window)
+    assert(S.CreateFrame and loads == 2, "cold profession tools")
+    C_AddOns = addons
+end
 NS.ProfessionTools.Attach(window)
 NS.ProfessionTools.Attach(window)
 assert(scans==0 and #buttons==3, "skin refresh should not rescan or duplicate tabs")

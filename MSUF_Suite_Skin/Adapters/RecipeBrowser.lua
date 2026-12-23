@@ -359,6 +359,10 @@ function Tools.Attach(root)
     if not root:IsShown() or not root.CraftingPage or Blocked() then return end
     if Trade.IsTradeSkillLinked() or Trade.IsTradeSkillGuild() then return Tools.Hide() end
     S = NS.SuiteCore().Suite
+    if not S.CreateFrame then
+        C_AddOns.LoadAddOn("MSUF_Suite_Modules")
+        if not S.CreateFrame then return end
+    end
     if not strip then
         strip = S.CreateFrame("Frame", nil, root.CraftingPage)
         strip.root, strip.page, strip.tabs = root, root.CraftingPage, {}
