@@ -202,6 +202,26 @@ function Store.Changed(key)
     return not Same(row.get(), default)
 end
 
+-- Choosing a palette detaches the style. Recover its colors from the retained appearance and geometry.
+function Store.StylePalette(skin)
+    local theme = skin.DB.theme
+    local current = skin.LookPresets[theme.look]
+    if current and current.palette then return current.palette end
+    for _, name in ipairs(skin.LookOrder) do
+        local look, match = skin.LookPresets[name], true
+        for key, value in pairs(look.appearance or {}) do
+            if not Same(theme[key], value) then match = false break end
+        end
+        if match then
+            for key, value in pairs(look.geometry or {}) do
+                if not Same(skin.DB.geometry[key], value) then match = false break end
+            end
+        end
+        if match and look.palette then return look.palette end
+    end
+    return skin.LookPresets[skin.Defaults.theme.look].palette
+end
+
 -- Whether every value a style installs (palette, appearance, geometry) is the profile's own again.
 local function Wears(skin, name)
     local probe, theme = { theme = {}, geometry = {} }, skin.DB.theme

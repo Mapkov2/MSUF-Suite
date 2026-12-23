@@ -256,9 +256,8 @@ local function BuildLook(ctx, b, skin)
     local paletteValues = { { value = "style", text = Tr("Same as style"), disabled = true } }
     for _, entry in ipairs(Values(skin.PaletteOrder, skin.PaletteLabels)) do paletteValues[#paletteValues + 1] = entry end
     paletteValues[#paletteValues + 1] = { value = "custom", text = Tr("Custom"), disabled = true }
-    local function LookPalette(fallback)
-        local look = skin.LookPresets[skin.DB.theme.look] or fallback and skin.LookPresets[skin.Defaults.theme.look]
-        return look and look.palette
+    local function LookPalette()
+        return P.SkinningStore.StylePalette(skin)
     end
     -- The section's three dots edit the whole skin palette; MSUF Colors lists
     -- the same colors under Suite skin.
@@ -282,7 +281,7 @@ local function BuildLook(ctx, b, skin)
                     return preset == LookPalette() and "style" or preset
                 end,
                 function(value)
-                    local palette = value == "style" and LookPalette(true) or value
+                    local palette = value == "style" and LookPalette() or value
                     Change(skin, "Color palette", "palette", function() return skin.Theme.ApplyPreset(palette) end)
                 end, paletteValues),
         }, true, nil, paletteRows)

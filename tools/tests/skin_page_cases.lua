@@ -861,4 +861,17 @@ do
     end
     for key, value in pairs(saved) do micro[key] = value end
 end
+do
+    local store = P.SkinningStore
+    local saved = skin.CopyValue(skin.DB)
+    for _, name in ipairs({ "midnight", "midnightDark", "foreverGlass", "cleanModern", "classColor", "modernUI2010" }) do
+        assert(skin.Theme.StyleProfile(skin.DB, name))
+        store.Row("skin:theme.preset").set("ember")
+        assert(store.Changed("skin:theme.preset"), name .. " lost the palette change mark")
+        assert(store.Reset({ "skin:theme.preset" }))
+        assert(skin.DB.theme.preset == skin.LookPresets[name].palette and not store.Changed("skin:theme.preset"),
+            name .. " palette was not restored")
+    end
+    for key, value in pairs(saved) do skin.DB[key] = value end
+end
 print("Skinning cards and chips", #order, chips)
