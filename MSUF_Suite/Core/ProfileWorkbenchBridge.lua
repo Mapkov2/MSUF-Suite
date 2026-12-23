@@ -319,7 +319,25 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
     if Suite.InCombat() then return false, "Finish combat before restoring settings" end
     snapshot = Canonical(snapshot)
     if not snapshot then return false, "Invalid skin restore point" end
-    if snapshot.activeProfile ~= nil and not Suite.Database.IsProfileName(snapshot.activeProfile) then return false, "Missing suite profile" end
+    local db = Suite.Database
+    if snapshot.activeProfile ~= nil and not db.IsProfileName(snapshot.activeProfile) then return false, "Missing suite profile" end
+    if historyReason == nil and snapshot.suite and not snapshot.legacyOptions then
+        if snapshot.skinProfileName ~= nil and not db.IsProfileName(snapshot.skinProfileName) then return false, "Missing skin profile" end
+        -- Core owns the point after a rename or a new-profile import. Retarget
+        -- only the detached snapshot and only when the stores agree. Rollback
+        -- can restore the active profiles but cannot repair an inactive one.
+        local current = db.GetActiveProfileName()
+        if snapshot.activeProfile and snapshot.activeProfile ~= current then
+            if current ~= Suite.HostBridge.ActiveFrameProfileName() or not db.HasProfile(current) then
+                return false, "Choose a profile that exists in both parts of the suite"
+            end
+            snapshot.activeProfile, snapshot.skinProfileName = current, current
+        end
+        local skin = snapshot.present and P.WorkbenchSkinEngine()
+        if skin and snapshot.skinProfileName and snapshot.skinProfileName ~= skin.Database.GetActiveProfileName() then
+            return false, "Skin profile unavailable"
+        end
+    end
     if snapshot.suite then
         local clean, why = IO.PrepareTable({ suite = snapshot.suite, nameplateCVars = snapshot.nameplateCVars,
             nameplateShared = snapshot.nameplateShared }, false)
