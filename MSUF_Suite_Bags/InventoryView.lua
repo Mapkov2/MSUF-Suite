@@ -232,7 +232,8 @@ Flush = function(event)
     local canLayout = not inCombat or P.BagLayout.CanRender(event)
     if NS.IsCombatLocked() and not canLayout then
         -- A protected bag opened in combat shows Blizzard's own grid; the Suite controls
-        -- must not cover its rows. Everything else waits for the combat end.
+        -- must not cover its rows. A pre-existing combat grid keeps its physical slots.
+        if P.ReagentInventory.slots > 0 then P.ReagentInventory.RefreshContents() end
         if InventoryView.layout ~= "combat" then
             InventoryView.layout = "native"
             ShowChrome(false)
@@ -356,7 +357,7 @@ local function OnEvent(_, event, value, success)
         -- Arriving item data patches the waiting records; no slot is read again.
         local recorded = Offline and Offline.ItemDataReceived(value, success)
         if Index.ItemDataReceived(InventoryView.index, value, success) then
-            Index.Refresh(InventoryView.index, value)
+            if Index.Refresh(InventoryView.index, value) then P.ReagentInventory.ItemDataReceived(value) end
         elseif not recorded then
             return
         end
@@ -364,7 +365,7 @@ local function OnEvent(_, event, value, success)
     if event == "BAG_UPDATE_DELAYED" then P.EquippedBags.Refresh() end
     if event == "INVENTORY_SEARCH_UPDATE" then InventoryView.scroll = 0 end
     -- A lock can change which junk slots combine and clear Blizzard's slot tint.
-    if event == "ITEM_LOCK_CHANGED" and not (Keyring and Keyring.OwnsBag(value)) then
+    if event == "ITEM_LOCK_CHANGED" and not (Keyring and Keyring.OwnsBag(value)) and not P.ReagentInventory.OwnsBag(value) then
         local item = IndexedItem(value, success)
         if not item or not (InventoryView.filterLocks or (InventoryView.context.mergeJunk or M.config.desaturateJunk) and item.quality == POOR
             or M.config.desaturateInactiveQuestItems and P.InventoryRendering.InactiveQuest(item)) then return end
@@ -415,7 +416,7 @@ local function WindowHidden()
     if M.itemToolsActive then P.ItemActions.Clear(true) end
     InventoryView.model.hold = nil
     M.resizeCorner = nil
-    P.ReagentInventory.Release(true)
+    P.ReagentInventory.Close()
     P.PhysicalSort.Stop()
     if Offline then Offline.Leave(true) end
     if Keyring then Keyring.Close() end
@@ -464,7 +465,8 @@ RegisterEvents = function()
     for i = 1, #ITEM_EVENTS do
         local event = ITEM_EVENTS[i]
         local lockRefresh = event == "ITEM_LOCK_CHANGED"
-            and (Keyring or InventoryView.filterLocks or InventoryView.context.mergeJunk or M.config.desaturateJunk)
+            and (Keyring or P.ReagentInventory.slots > 0 or InventoryView.filterLocks
+                or InventoryView.context.mergeJunk or M.config.desaturateJunk)
         if (lockRefresh or M.config.desaturateInactiveQuestItems) and NS.Client.SupportsEvent(event) then
             events:RegisterEvent(event)
         else
@@ -482,6 +484,8 @@ RegisterEvents = function()
         end
     end
 end
+
+InventoryView.RegisterEvents = RegisterEvents
 
 -- CombatIdle pauses the optional closed-window observer for a fight.
 -- A protected handback registered by Release owns its own combat-end event.
@@ -558,8 +562,10 @@ RestoreLayout = function()
     for _, button in frame:EnumerateValidItems() do
         if not button then return end
     end
-    frame:UpdateItems()
-    for _, button in frame:EnumerateValidItems() do button:Show() end
+    for _, button in frame:EnumerateValidItems() do
+        P.InventoryRendering.RestoreSlot(button)
+        button:Show()
+    end
     frame:UpdateItemLayout()
     frame:UpdateFrameSize()
     M.NativeAnchorPass()

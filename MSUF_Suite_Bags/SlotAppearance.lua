@@ -109,6 +109,31 @@ function Slots.Native(module, button, record, empty, activating)
     record.strokeStyle, record.strokeEmpty, record.strokeQuality = module.slotStyle, empty, quality
 end
 
+-- The item of a button the Suite made from ContainerFrameItemButtonTemplate
+-- (keyring and reagent slots), painted as ContainerFrameMixin:UpdateItems does.
+-- The template shows its store highlight (BattlepayItemTexture) until
+-- UpdateNewItem hides it (upstream/forever Mainline/ContainerFrame.lua).
+-- quest: the slot's SlotCache.questInfo entry.
+function Slots.ItemIcon(button, info)
+    local icon = info and info.iconFileID
+    icon = S.Public(icon) and icon or nil
+    button:SetHasItem(icon)
+    if icon then button:SetItemButtonTexture(icon) end
+    button:SyncAppearanceWithHasItem()
+    return icon
+end
+
+function Slots.Contents(button, info, quest)
+    local icon = Slots.ItemIcon(button, info)
+    local quality = info and S.Finite(info.quality) and info.quality or nil
+    SetItemButtonQuality(button, quality, info and S.PublicText(info.hyperlink), false,
+        info and S.Public(info.isBound) and info.isBound == true)
+    button:SetReadable(info and S.Public(info.isReadable) and info.isReadable == true)
+    button:UpdateCooldown(icon)
+    button:UpdateQuestItem(quest and quest.isQuestItem, quest and quest.questID, quest and quest.isActive)
+    button:UpdateNewItem(quality)
+end
+
 -- The bags' item shape (Appearance.lua shapes.slot, MSUF's icon shapes; nil: square) over the whole slot: the icon,
 -- the plate and the stroke share one mask, and the item cooldown (Blizzard's parentKey Cooldown, where the button
 -- has one) swipes in the shape. Called when the slot's shape changed; a protected button in combat waits for the

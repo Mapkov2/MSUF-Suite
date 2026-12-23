@@ -14,7 +14,9 @@
 --   * Native code runs secure; addon code (Suite frames, post-hooks, timers)
 --     runs insecure. Addon writes to StackSplitFrame or bank state, and
 --     addon-driven Hide()/SetTab calls into Blizzard code, are recorded in
---     W.taint. Layout writes to Blizzard's bag frames from addon code during
+--     W.taint. So are OpenBag, ToggleBag and UpdateItems from addon code: they
+--     write fields every later click on a bag slot reads (ContainerFrame.lua
+--     CheckBagSetup, UpdateExtended), and the client then refuses item use. Layout writes to Blizzard's bag frames from addon code during
 --     combat lockdown are recorded in W.combatLayout.
 local Support = dofile(arg[1] .. "/tools/tests/suite_test_support.lua")
 local H = {}
@@ -43,11 +45,12 @@ local function ItemButton(W, env, parent, index, button)
     button.NewItemTexture = button:CreateTexture(nil, "OVERLAY")
     button.NewItemTexture:SetAlpha(0)
     button.BattlepayItemTexture = button:CreateTexture(nil, "OVERLAY")
+    button.IconQuestTexture = button:CreateTexture(nil, "OVERLAY")
     button.flashAnim, button.newitemglowAnim = button:CreateAnimationGroup(), button:CreateAnimationGroup()
     -- ContainerFrameItemButtonMixin:OnLoad.
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:RegisterForDrag("LeftButton")
-    function button:GetBagID() return self.bagID end
+    function button:GetBagID() return self.bagID or self:GetParent():GetID() end
     function button:HasItem() return self.hasItem end
     function button:SetItemButtonTexture(texture)
         if not texture then texture = self.emptyBackgroundAtlas or nil end
@@ -59,6 +62,8 @@ local function ItemButton(W, env, parent, index, button)
         if not self:HasItem() then self:SetItemButtonTexture(nil) end
     end
     function button:SetReadable(readable) self.readable = readable end
+    function button:SetMatchesSearch(matches) self.matchesSearch = matches end
+    function button:UpdateItemContextMatching() self.contextChecks = (self.contextChecks or 0) + 1 end
     function button:UpdateCooldown() self.cooldowns = (self.cooldowns or 0) + 1 end
     local function StopNewItem(self)
         self.NewItemTexture:Hide()
@@ -79,8 +84,17 @@ local function ItemButton(W, env, parent, index, button)
             self.newitemglowAnim:Play()
         end
     end
+    -- ContainerFrameItemButtonMixin:UpdateQuestItem.
+    function button:UpdateQuestItem(isQuestItem, questID, isActive)
+        local mark = self.IconQuestTexture
+        if questID or isQuestItem then
+            mark:SetTexture(questID and not isActive and TEXTURE_ITEM_QUEST_BANG or TEXTURE_ITEM_QUEST_BORDER)
+        end
+        mark:SetShown(questID ~= nil or isQuestItem == true)
+    end
+    -- Initialize also writes isExtended, which every click reads first.
     function button:Initialize(container, bag, slot)
-        self.containerFrame = container
+        self.containerFrame, self.addonFields = container, not W.secure
         self:SetAttribute("bagid", bag)
         self.bagID = bag
         self:SetID(slot)
@@ -113,6 +127,7 @@ local function ItemButton(W, env, parent, index, button)
             W.StackSplitFrame:Hide()
         else
             C_Container.UseContainerItem(self:GetBagID(), self:GetID(), nil, BankFrame and BankFrame:GetActiveBankType())
+            W.calls.uses[#W.calls.uses].refused = self.addonFields or not W.secure
             W.StackSplitFrame:Hide()
         end
     end
@@ -198,6 +213,7 @@ local function CombinedBag(W, env)
         end
     end
     function frame:UpdateItems()
+        env.Taint(self.name .. ":UpdateItems")
         for _, button in self:EnumerateValidItems() do
             local info = C_Container.GetContainerItemInfo(button:GetBagID(), button:GetID())
             button.hasItem = info and info.iconFileID
@@ -252,6 +268,7 @@ local function IndividualBag(W, env, name, bag, parent)
         end
     end
     function frame:UpdateItems()
+        env.Taint(self.name .. ":UpdateItems")
         for _, button in self:EnumerateValidItems() do
             local info = C_Container.GetContainerItemInfo(button:GetBagID(), button:GetID())
             button.hasItem = info and info.iconFileID
@@ -485,6 +502,12 @@ function H.BuildClient(W, env)
         if W.CF.shown then W.CF:Hide() else W.OpenBags() end
     end
     W.Backpack.scripts.OnClick = function() ToggleBackpack_Combined() end
+    -- CharacterReagentBag0Slot runs the same BagSlotOnClick for the reagent bag.
+    W.ReagentSlot = env.NewWidget("Button", "CharacterReagentBag0Slot", W.UIParent, true)
+    W.ReagentSlot.scripts.OnClick = function()
+        if IsModifiedClick() then return end
+        if CursorHasItem() then PutItemInBag(C_Container.ContainerIDToInventoryID(5)) else ToggleBag(5) end
+    end
     W.BankFrame = Bank(W, env)
     -- UpdateUIPanelPositions (Blizzard_UIParentPanelManager): a pass anchors the
     -- left panel, the bank, at the top left of the screen in its own scale. A
@@ -563,6 +586,7 @@ function H.BuildClient(W, env)
     end
     -- OpenAllBags -> ContainerFrame_GenerateFrame (native, also in combat).
     function OpenBag(bag)
+        env.Taint("OpenBag")
         assert(bag == 5, "reagent fixture only opens the reagent bag")
         if not W.sizes[5] or W.sizes[5] == 0 then return end
         local frame = W.Reagent
@@ -570,6 +594,10 @@ function H.BuildClient(W, env)
         frame:Show()
         frame:UpdateItems()
         frame:UpdateItemLayout()
+    end
+    function ToggleBag(bag)
+        env.Taint("ToggleBag")
+        if bag == 5 and W.Reagent.shown then W.Reagent:Hide() else OpenBag(bag) end
     end
     function W.OpenBags()
         W.Native(function()
@@ -979,6 +1007,8 @@ function H.New(root, options)
     _G.GetInventoryItemTexture = function(_, id) return 1000 + id end
     _G.SetItemButtonTexture = function(button, texture) button.icon:SetTexture(texture) end
     _G.SetItemButtonQuality = function(button, quality) button.quality = quality end
+    TEXTURE_ITEM_QUEST_BANG = "Interface\\ContainerFrame\\UI-Icon-QuestBang"
+    TEXTURE_ITEM_QUEST_BORDER = "Interface\\ContainerFrame\\UI-Icon-QuestBorder"
     _G.CreateColor = function(r,g,b,a) return {r=r,g=g,b=b,a=a} end
     W.UIParent.width, W.UIParent.height = W.screenWidth, W.screenHeight
     UIParent = W.UIParent
@@ -1274,7 +1304,7 @@ function H.New(root, options)
 
     ---------------------------------------------------------------- items
     -- W.data[id] = { name, class, subclass, subclassName, equipLoc, maxStack, quality, level, expansion,
-    -- bind, reagent, cached }; W.items[bag][slot] = { id, count, locked, bound, filtered, quest, link }
+    -- bind, reagent, cached }; W.items[bag][slot] = { id, count, locked, bound, filtered, quest, questID, questActive, link }
     function W.Define(id, fields)
         local data = { name = "Item " .. id, class = 15, subclass = 0, equipLoc = "", maxStack = 1, quality = 1,
             level = 0, cached = true }
@@ -1317,7 +1347,8 @@ function H.New(root, options)
         GetContainerItemQuestInfo = function(bag, slot)
             W.calls.quest = W.calls.quest + 1
             local item = W.Item(bag, slot)
-            return { isQuestItem = item and item.quest == true or false, isActive = false }
+            return { isQuestItem = item and item.quest == true or false, questID = item and item.questID,
+                isActive = item and item.questActive == true or false }
         end,
         GetBagName = function(bag) return bag == 0 and "Backpack" or "Bag " .. bag end,
         GetContainerItemLink = function(bag, slot) local item = W.Item(bag, slot); return item and item.link end,

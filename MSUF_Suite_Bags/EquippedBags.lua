@@ -6,7 +6,7 @@ local BAG_SLOTS = Constants.InventoryConstants.NumBagSlots
 local TOTAL = BAG_SLOTS + Constants.InventoryConstants.NumReagentBagSlots
 local EMPTY = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
 local REAGENT_BAG = Enum.BagIndex.ReagentBag
-local keyringClick
+local keyringClick, reagentClick
 local bindingOwner, firstKey, secondKey
 
 local function HasReagentBag()
@@ -53,23 +53,51 @@ function Equipped.BackpackStyleChanged(module, _, name)
     if S.Public(name) and name == "InputDeviceInterfaceStyle" then Equipped.RefreshBackpackBindings(module) end
 end
 
--- Leave the native bag's protection and the keyring's item actions with
--- Blizzard. A separate secure button covers the icon only while hovered.
-local function DetachKeyring()
-    if not keyringClick or not keyringClick.owner then return end
-    if GameTooltip:IsOwned(keyringClick) then GameTooltip_Hide() end
+-- Leave the native bags' protection and item actions with Blizzard: opened
+-- from addon code, their slots refuse potions, food and toys. A separate
+-- secure button covers the icon only while hovered and clicks Blizzard's own.
+local function Detach(cover)
+    if not cover or not cover.owner then return end
+    if GameTooltip:IsOwned(cover) or GameTooltip:IsOwned(cover.owner) then GameTooltip_Hide() end
     if NS.IsCombatLocked() then
-        if not keyringClick:IsEventRegistered("PLAYER_REGEN_ENABLED") then
-            keyringClick:UnregisterEvent("PLAYER_REGEN_DISABLED")
-            keyringClick:RegisterEvent("PLAYER_REGEN_ENABLED")
+        if not cover:IsEventRegistered("PLAYER_REGEN_ENABLED") then
+            cover:UnregisterEvent("PLAYER_REGEN_DISABLED")
+            cover:RegisterEvent("PLAYER_REGEN_ENABLED")
         end
         return
     end
-    keyringClick.owner = nil
-    keyringClick:UnregisterEvent("PLAYER_REGEN_DISABLED")
-    keyringClick:UnregisterEvent("PLAYER_REGEN_ENABLED")
-    keyringClick:Hide()
-    keyringClick:ClearAllPoints()
+    cover.owner = nil
+    cover:UnregisterEvent("PLAYER_REGEN_DISABLED")
+    cover:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    cover:Hide()
+    cover:ClearAllPoints()
+end
+
+-- action: the attribute that holds the click ("type1" leaves modified clicks out).
+local function CreateCover(action)
+    local cover = S.CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    cover:RegisterForClicks("LeftButtonUp")
+    cover:SetAttribute("useOnKeyDown", false)
+    cover:SetAttribute(action, "click")
+    cover:SetScript("OnLeave", Detach)
+    cover:SetScript("OnEvent", Detach)
+    cover:Hide()
+    RegisterStateDriver(cover, "visibility", "[combat] hide")
+    return cover
+end
+
+local function Attach(cover, button, target)
+    if not cover.owner then cover:RegisterEvent("PLAYER_REGEN_DISABLED") end
+    cover.owner = button
+    cover:SetAttribute("clickbutton", target)
+    cover:SetFrameStrata(button:GetFrameStrata())
+    cover:SetFrameLevel(button:GetFrameLevel() + 5)
+    cover:SetAllPoints(button)
+    cover:Show()
+end
+
+local function Covered(cover, button)
+    return cover ~= nil and cover.owner == button and cover:IsMouseOver()
 end
 
 local function KeyringTooltip(button)
@@ -79,23 +107,7 @@ local function KeyringTooltip(button)
 end
 
 local function KeyringLeave(button)
-    if keyringClick and keyringClick.owner == button and keyringClick:IsMouseOver() then return end
-    DetachKeyring()
-end
-
-local function KeyringClick()
-    if keyringClick then return keyringClick end
-    local button = S.CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-    button:RegisterForClicks("LeftButtonUp")
-    button:SetAttribute("useOnKeyDown", false)
-    button:SetAttribute("type", "click")
-    button:SetScript("OnEnter", KeyringTooltip)
-    button:SetScript("OnLeave", DetachKeyring)
-    button:SetScript("OnEvent", DetachKeyring)
-    button:Hide()
-    RegisterStateDriver(button, "visibility", "[combat] hide")
-    keyringClick = button
-    return button
+    if not Covered(keyringClick, button) then Detach(keyringClick) end
 end
 
 local function NativeKeyring()
@@ -112,16 +124,15 @@ local function KeyringEnter(button)
     if not P.BagsModule.active or S.editMode or NS.InCombat() then return end
     local target = NativeKeyring()
     if not target then return end
-    local click = KeyringClick()
-    if not click.owner then click:RegisterEvent("PLAYER_REGEN_DISABLED") end
-    click.owner = button
-    click:SetAttribute("clickbutton", target)
-    click:SetFrameStrata(button:GetFrameStrata())
-    click:SetFrameLevel(button:GetFrameLevel() + 5)
-    click:SetAllPoints(button)
-    click:Show()
-    KeyringTooltip(click)
+    if not keyringClick then
+        keyringClick = CreateCover("type")
+        keyringClick:SetScript("OnEnter", KeyringTooltip)
+    end
+    Attach(keyringClick, button, target)
+    KeyringTooltip(keyringClick)
 end
+
+local function KeyringHidden() Detach(keyringClick) end
 
 local function CreateKeyring(parent)
     local button = P.GridView.Button(parent, "", 34, nil, 34)
@@ -129,29 +140,13 @@ local function CreateKeyring(parent)
     button.bagTool = nil
     button:HookScript("OnEnter", KeyringEnter)
     button:HookScript("OnLeave", KeyringLeave)
-    button:HookScript("OnHide", DetachKeyring)
+    button:HookScript("OnHide", KeyringHidden)
     button:Hide()
     return button
 end
 
 local function CanChange()
     return P.BagsModule.active and not NS.InCombat()
-end
-
-local function Enter(button)
-    GameTooltip:SetOwner(button, "ANCHOR_TOP")
-    if not GameTooltip:SetInventoryItem("player", button.inventoryID) then
-        GameTooltip:SetText(S.Text(button.bagID > BAG_SLOTS and "Reagent bag" or "Empty bag slot"))
-    end
-    P.BagHover.Tooltip(button)
-    GameTooltip:AddLine(S.Text("Drop a bag here to equip it. Drag an equipped bag to replace it."), .72, .78, .85, true)
-    GameTooltip:Show()
-    P.BagHover.Enter(button)
-end
-
-local function Leave(button)
-    P.BagHover.Leave(button)
-    if GameTooltip:IsOwned(button) then GameTooltip_Hide() end
 end
 
 local function Drag(button)
@@ -168,13 +163,56 @@ local function Click(button)
     if not S.Public(kind) then return end
     if kind == "item" then
         PutItemInBag(button.inventoryID)
-    elseif kind == nil then
-        if IsModifiedClick("PICKUPITEM") then
-            PickupBagFromSlot(button.inventoryID)
-        elseif button.bagID == REAGENT_BAG and not IsModifiedClick() and not S.GamepadUI() and HasReagentBag() then
-            ToggleBag(REAGENT_BAG)
-        end
+    elseif kind == nil and IsModifiedClick("PICKUPITEM") then
+        PickupBagFromSlot(button.inventoryID)
     end
+end
+
+local function EndHover(button)
+    P.BagHover.Leave(button)
+    if GameTooltip:IsOwned(button) then GameTooltip_Hide() end
+    if button.bagID == REAGENT_BAG then Detach(reagentClick) end
+end
+
+local function Leave(button)
+    if not Covered(reagentClick, button) then EndHover(button) end
+end
+
+local function CoverLeave(cover)
+    P.BagHover.Leave(cover.owner)
+    Detach(cover)
+end
+
+-- The secure click equips a held bag or toggles the reagent window.
+local function CoverReagentBag(button)
+    if not CanChange() or S.GamepadUI() or not HasReagentBag() then
+        Detach(reagentClick)
+        return
+    end
+    if not reagentClick then
+        reagentClick = CreateCover("type1")
+        reagentClick:RegisterForDrag("LeftButton")
+        reagentClick:SetScript("OnLeave", CoverLeave)
+        reagentClick:SetScript("OnEvent", CoverLeave)
+        reagentClick:SetScript("OnDragStart", function(cover) Drag(cover.owner) end)
+        reagentClick:SetScript("OnReceiveDrag", function(cover) Receive(cover.owner) end)
+        reagentClick:SetScript("PostClick", function(cover)
+            if IsModifiedClick() then Click(cover.owner) end
+        end)
+    end
+    Attach(reagentClick, button, CharacterReagentBag0Slot)
+end
+
+local function Enter(button)
+    if button.bagID == REAGENT_BAG then CoverReagentBag(button) end
+    GameTooltip:SetOwner(button, "ANCHOR_TOP")
+    if not GameTooltip:SetInventoryItem("player", button.inventoryID) then
+        GameTooltip:SetText(S.Text(button.bagID > BAG_SLOTS and "Reagent bag" or "Empty bag slot"))
+    end
+    P.BagHover.Tooltip(button)
+    GameTooltip:AddLine(S.Text("Drop a bag here to equip it. Drag an equipped bag to replace it."), .72, .78, .85, true)
+    GameTooltip:Show()
+    P.BagHover.Enter(button)
 end
 
 local function CreateButton(parent, bag)
@@ -193,7 +231,7 @@ local function CreateButton(parent, bag)
     button:SetScript("OnReceiveDrag", Receive)
     button:SetScript("OnEnter", Enter)
     button:SetScript("OnLeave", Leave)
-    button:SetScript("OnHide", P.BagHover.Leave)
+    button:SetScript("OnHide", EndHover)
     return button
 end
 
@@ -270,6 +308,7 @@ end
 
 function Equipped.Close()
     P.BagHover.Clear()
-    DetachKeyring()
+    Detach(keyringClick)
+    Detach(reagentClick)
     if Equipped.frame then Equipped.frame:Hide() end
 end

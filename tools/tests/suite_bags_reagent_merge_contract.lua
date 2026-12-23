@@ -1,5 +1,11 @@
 local root = assert(arg[1])
 local H = dofile(root .. "/tools/tests/suite_bags_harness.lua")
+-- Open All Bags: Blizzard opens the backpack, then its own reagent window. The
+-- backpack alone is covered by suite_bags_reagent_taint_contract.lua.
+local function OpenAll(W)
+    W.OpenBags()
+    W.Native(OpenBag, Enum.BagIndex.ReagentBag)
+end
 -- 12.2 can restrict individual objects returned by native GetChildren/GetParent.
 do
     local secret = setmetatable({}, { __index = function() error("read a restricted bag relative") end })
@@ -13,7 +19,7 @@ do
     IncludeRestrictedChild(W.CF)
     IncludeRestrictedChild(W.Reagent)
     W.Apply()
-    W.OpenBags()
+    OpenAll(W)
     W.Settle()
     assert(#W.errors == 0, table.concat(W.errors, "\n"))
     assert(W.P.ReagentInventory.active and not W.P.ReagentInventory.controls[secret])
@@ -35,7 +41,7 @@ local function Ready(protected, combine)
 end
 local function World(protected)
     local W = Ready(protected, true)
-    W.OpenBags()
+    OpenAll(W)
     W.Settle()
     return W
 end
@@ -65,6 +71,7 @@ for _, protected in ipairs({ false, true }) do
     assert(not W.CF:IsShown() and not W.Reagent:IsShown(), "backpack toggle left a separate reagent window")
     assert(W.secureBagCloses == 1, "merged close did not use the secure delegate")
     W.Native(ToggleBackpack_Combined)
+    W.Native(OpenBag, Enum.BagIndex.ReagentBag)
     W.Settle()
     Merged(W)
     W.CloseBags()
@@ -73,12 +80,12 @@ for _, protected in ipairs({ false, true }) do
     W.Native(OpenBag, Enum.BagIndex.ReagentBag)
     W.Settle()
     assert(W.Reagent:IsVisible() and W.Reagent:GetAlpha() == 1, "a fresh separate bag was closed")
-    W.OpenBags()
+    OpenAll(W)
     W.Settle()
     Merged(W)
     W.Native(function() W.CF.CloseButton:Click("LeftButton") end)
     assert(not W.Reagent:IsShown() and W.secureBagCloses == 1, "overrode the native all-bags close")
-    W.OpenBags()
+    OpenAll(W)
     W.Settle()
     Merged(W)
     W.EnterCombat()
@@ -120,7 +127,7 @@ do
         W.Put(KEYRING_CONTAINER, 1, 103)
     end
     assert(W.S.Set("bags", "inventoryView", modes.REAGENT_SECTION))
-    W.OpenBags(); W.Settle()
+    OpenAll(W); W.Settle()
     local groups = view.model.groups
     assert(W.P.ReagentInventory.active and W.Reagent:GetAlpha() == 0 and not W.config.combineReagentBag,
         "the sectioned view did not integrate reagents independently")
@@ -210,11 +217,9 @@ do
     W.LeaveCombat(); W.Settle(); Merged(W)
     Clean(W)
 end
--- Blizzard opens the combined backpack before its separate reagent container.
 local function CombatOpenAll(W)
     W.EnterCombat()
-    W.OpenBags()
-    W.Native(OpenBag, Enum.BagIndex.ReagentBag)
+    OpenAll(W)
 end
 
 local function Separate(W)
@@ -240,8 +245,7 @@ do
     W.Native(function() W.Reagent:Hide() end)
     W.Settle()
     assert(not button:IsVisible(), "merged reagent slot stayed visible after Close All Bags")
-    W.OpenBags()
-    W.Native(OpenBag, Enum.BagIndex.ReagentBag)
+    OpenAll(W)
     W.Settle()
     Merged(W)
     Clean(W)
@@ -269,17 +273,11 @@ end
 
 do
     local W = Ready(false, true)
-    local openBag = OpenBag
-    OpenBag = function(bag)
-        assert(W.secure or not W.combat, "backpack-only combat opening called OpenBag from Suite")
-        openBag(bag)
-    end
     W.EnterCombat()
     W.OpenBags()
     W.Settle()
-    assert(not W.Reagent:IsShown() and not W.P.ReagentInventory.active,
-        "backpack-only combat opening activated the unopened reagent bag")
-    assert(#W.P.InventoryView.index.items == 8, "backpack-only combat opening exposed reagent slots")
+    assert(not W.Reagent:IsShown() and #W.P.InventoryView.index.items == 12,
+        "backpack-only combat opening lost the reagent slots or opened Blizzard's reagent window")
     Clean(W)
 
     W.Native(OpenBag, Enum.BagIndex.ReagentBag)
@@ -323,7 +321,7 @@ do
     local W = Ready(false, true)
     W.Define(104, { name = "Epic reagent", class = 7, quality = 4 })
     W.Put(5, 2, 104, 5)
-    W.OpenBags()
+    OpenAll(W)
     W.Settle()
     local first, second = W.Reagent.Items[1], W.Reagent.Items[2]
     assert(W.M.overlays[first].strokeQuality == 3 and W.M.overlays[second].strokeQuality == 4, "reagent strokes missing")
@@ -331,7 +329,7 @@ do
     W.Native(function() W.Reagent:Hide() end)
     W.Settle()
     W.reversePool = 2
-    W.OpenBags()
+    OpenAll(W)
     W.Settle()
     W.reversePool = nil
     assert(W.Reagent.Items[1] == second and W.Reagent.Items[2] == first, "the reagent pool did not reshuffle")
