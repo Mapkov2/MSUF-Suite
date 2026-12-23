@@ -52,15 +52,21 @@ local function Button()
     state._s = state
     return button, state
 end
-local PopupMethods = {}
+local PopupMethods, uiShown = {}, true
 function PopupMethods:GetButton1() return self._s.buttons[1] end
 function PopupMethods:GetWidth() return 360 end
 function PopupMethods:GetFrameStrata() return "DIALOG" end
 function PopupMethods:IsShown() return self._s.shown == true end
 function PopupMethods:HookScript(script, callback)
-    assert(script == "OnHide"); self._s.onHide = callback; hooks = hooks + 1
+    assert(script == "OnHide" or script == "OnShow"); self._s[script] = callback; hooks = hooks + 1
 end
-function PopupMethods:Hide() self._s.shown = false; if self._s.onHide then self._s.onHide() end end
+function PopupMethods:Run(script) if self._s.shown and self._s[script] then self._s[script](self) end end
+-- Hide on a dialog nobody sees runs no OnHide.
+function PopupMethods:Hide()
+    local callback = uiShown and self._s.OnHide
+    self._s.shown = false
+    if callback then callback(self) end
+end
 local function Popup()
     local container = Sealed({ MarkDirty = function() error("dirtied Blizzard's dialog layout") end }, {})
     local state = { buttons = {}, states = {}, ButtonContainer = container }
@@ -78,7 +84,16 @@ StaticPopup_Show = function(which)
     popupState.which, popupState.shown, visible = which, true, popup
     for _, button in ipairs(popupState.buttons) do button:SetShown(true) end
 end
-local hints = {}
+local hints, frames = {}, {}
+-- Alt+Z, a cinematic or a movie hides UIParent: the client runs OnHide on every visible frame below it and OnShow
+-- when it returns, while the frames' own shown flags stay set. The order of the frames is not documented.
+local function ShowUI(shown, popupLast)
+    local script = shown and "OnShow" or "OnHide"
+    uiShown = shown
+    if not popupLast then popup:Run(script) end
+    for _, frame in ipairs(frames) do if frame.scripts[script] then frame.scripts[script](frame) end end
+    if popupLast then popup:Run(script) end
+end
 UIParent = { name = "UIParent" }
 -- WoW Forever's Gamepad UI and the client's pad modifier CVars.
 local gamepadUI, padModifiers = false, { GamePadEmulateShift = "PADLTRIGGER", GamePadEmulateCtrl = "none" }
@@ -93,15 +108,17 @@ end
 local S = {
     CreateFrame = function(kind, name, parent)
         assert(kind == "Frame" and name == nil)
-        local frame = { parent = parent }
+        local frame = { parent = parent, scripts = {} }
         function frame:SetFrameStrata(strata) self.strata = strata end
+        function frame:SetScript(script, callback) self.scripts[script] = callback end
+        frames[#frames + 1] = frame
         return frame
     end,
     Install = function(id, module) assert(id == "releaseProtection"); installed = module end,
     Public = function(value) return value ~= secret end,
     Text = function(text)
         if text == "Hold %s to release spirit" then return "Halte %s zum Freilassen" end
-        if text == "Press %s, then %s to release spirit" then return "Drücke %s, dann %s zum Freilassen" end
+        if text == "Press %s, then %s to release spirit" then return "DrÃ¼cke %s, dann %s zum Freilassen" end
         return text
     end,
     SetFont = function() end,
@@ -289,7 +306,7 @@ local function PadPress(button)
     end
     return "hidden"
 end
-local PAD_HINT = "Drücke |A:Gamepad_PADLTRIGGER_32:14:14|a, dann |A:Gamepad_PAD1_32:14:14|a zum Freilassen"
+local PAD_HINT = "DrÃ¼cke |A:Gamepad_PADLTRIGGER_32:14:14|a, dann |A:Gamepad_PAD1_32:14:14|a zum Freilassen"
 M.active = true
 M.config.modifier = 1
 M:Enable()
@@ -408,4 +425,96 @@ M:Refresh()
 assert(Locked(popupState.states[1]) and #hints == 2)
 popup:Hide()
 assert(not Locked(popupState.states[1]) and not hints[2].shown)
+
+-- A hidden UI while dead: the dialog comes back by itself, so the protection has to come back with it.
+local function HiddenUI(forever, popupLast)
+    local where = (forever and "Forever" or "Mainline") .. (popupLast and ", dialog last: " or ", dialog first: ")
+    local function Check(value, message) assert(value, where .. message) end
+    local function Free(state)
+        return not Locked(state) and state.alpha == 1 and state.mouse and not M.context.events.MODIFIER_STATE_CHANGED
+            and next(M.context.timers) == nil
+    end
+    local function Return() ShowUI(true, popupLast) end
+    M.active = false
+    M:Disable()
+    NS.Client.isForever, gamepadUI = forever, false
+    M.context.events = {}
+    popup, popupState = Popup()
+    M.active = true
+    M:Enable()
+    StaticPopup_Show("DEATH")
+    local release, state, hint = popupState.buttons[1], popupState.states[1], hints[#hints]
+    local hookCount, hintCount = hooks, #hints
+    Check(Locked(state) and hint.shown, "fixture: the death dialog is not protected")
+    ShowUI(false)
+    Check(Free(state), "the protection listens or waits for a dialog nobody sees")
+    Return()
+    release:Click()
+    Check(Locked(state) and state.clicks == 0, "after a hidden UI a plain click releases the spirit")
+    Check(hint.shown and hint.text == "Halte Shift zum Freilassen", "after a hidden UI the hint is gone")
+    Modifier(1, true)
+    release:Click()
+    Check(state.clicks == 1, "after a hidden UI the modifier does not release")
+    ShowUI(false)
+    Return()
+    Check(not Locked(state), "a modifier held through the hidden UI was forgotten")
+    Modifier(1, false)
+    Check(Locked(state), "letting go of the modifier after a hidden UI left Release open")
+
+    -- The dialog ends or changes meanwhile, and the module goes off meanwhile.
+    ShowUI(false)
+    popup:Hide()
+    Return()
+    Check(Free(state) and not hint.shown, "a dialog that ended under a hidden UI is still protected")
+    StaticPopup_Show("DEATH")
+    ShowUI(false)
+    popup:Hide()
+    StaticPopup_Show("RECOVER_CORPSE")
+    Return()
+    Check(Free(state) and not hint.shown, "another dialog that opened under a hidden UI is protected")
+    popup:Hide()
+    ShowUI(false)
+    StaticPopup_Show("DEATH")
+    Return()
+    Check(Locked(state) and hint.shown, "a death under a hidden UI is not protected")
+    ShowUI(false)
+    popup:Hide()
+    StaticPopup_Show("DEATH")
+    popup:Hide()
+    Return()
+    Check(Free(state) and not hint.shown, "a death that began and ended under a hidden UI left its lock")
+    StaticPopup_Show("DEATH")
+    ShowUI(false)
+    M.active = false
+    M:Disable()
+    Return()
+    Check(Free(state) and not hint.shown, "the module went off under a hidden UI and still protects")
+    M.active = true
+    M:Enable()
+    Check(hooks == hookCount and #hints == hintCount, "a hidden UI adds hooks or hints")
+
+    if forever then
+        gamepadUI = true
+        M:Refresh()
+        local clicks = state.clicks
+        ShowUI(false)
+        Return()
+        Check(PadPress(release) == "hidden" and state.clicks == clicks and hint.text == PAD_HINT,
+            "after a hidden UI the pad's A releases the spirit")
+        Modifier(1, true)
+        Modifier(1, false)
+        Check(PadPress(release) == "clicked", "after a hidden UI the pad cannot release")
+        Elapse(3)
+        Check(not state.shown, "after a hidden UI the armed window did not end")
+        ShowUI(false)
+        Return()
+        Elapse(30)
+        Check(PadPress(release) == "clicked", "after a hidden UI the rescue for a pad-only player did not come")
+    end
+    popup:Hide()
+end
+for _, forever in ipairs({ false, true }) do
+    HiddenUI(forever, false)
+    HiddenUI(forever, true)
+end
 print("suite_release_protection_contract: ok")

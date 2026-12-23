@@ -140,6 +140,7 @@ local function UpdateGate(self)
     end
 end
 
+local Sync
 local function Dialog(self, popup)
     local record = self.dialogs[popup]
     if record then return record end
@@ -161,10 +162,15 @@ local function Dialog(self, popup)
     popup:HookScript("OnHide", function()
         if self.current == record then Release(self) end
     end)
+    -- A hidden UI (Alt+Z, a movie) runs that hook too, but the dialog stays
+    -- shown and comes back without a StaticPopup_Show.
+    holder:SetScript("OnShow", function()
+        if self.active then Sync(self) end
+    end)
     return record
 end
 
-local function Sync(self)
+function Sync(self)
     local popup = self.active and ZoneAllowed(self.config) and StaticPopup_FindVisible("DEATH")
     if not popup or NS.Safety.IsForbidden(popup) then
         Release(self)
