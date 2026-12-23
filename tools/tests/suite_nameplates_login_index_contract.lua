@@ -132,7 +132,9 @@ local function CheckMenuOpen()
     local runtime = menu.M.MenuRuntime
     local addons, combat = menu.env.C_AddOns, P.Combat
     local load, attempts = addons.LoadAddOn, 0
+    local presetLoads = 0
     addons.LoadAddOn = function(name, ...)
+        if name == "MSUF_Suite_Presets" then presetLoads = presetLoads + 1 end
         if name == "MSUF_Suite_EditorContent" then
             attempts = attempts + 1
             if attempts == 1 then return false, "DISABLED" end
@@ -142,11 +144,12 @@ local function CheckMenuOpen()
     assert(not rawget(P, "NameplatesRegistry"), "bare attach built editor code")
     P.Combat = function() return true end
     runtime:Resume("menu-show")
-    assert(attempts == 0, "preloaded while in combat")
+    assert(attempts == 0 and presetLoads == 0, "preloaded while in combat")
     menu:RunTimers(1000)
     P.Combat = combat
     runtime:Resume("menu-show")
     assert(P.Suite.Options.RefreshAll and attempts == 0, "editor loading blocked the first menu show")
+    assert(presetLoads == 1, "the first Looks click would still load the entire presets addon")
     P.Combat = function() return true end
     menu:RunTimers(1000)
     assert(attempts == 0, "editor loading ran after combat started")
@@ -175,6 +178,7 @@ local function CheckMenuOpen()
     P.NameplatesRegistry.BuildIndexes = build
     FirstClick(P, menu)
     assert(attempts == 2, "first editor click loaded the companion again")
+    assert(presetLoads == 1, "repeated menu opens reloaded the presets")
     local clicked = Indexes(P)
     for key, value in pairs(built) do assert(clicked[key] == value, key) end
 end

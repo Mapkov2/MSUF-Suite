@@ -34,12 +34,14 @@ local function WarmEditors()
     P.Suite.Dispatch(P.PreloadEditors)
 end
 
--- Keep the loading screen and direct page loads synchronous, but let Home paint first.
+-- Warm preset data on menu show, in a different frame from the editor companion.
+-- The loader handles missing or already loaded presets. No profiles are decoded here.
 function P.EditorSession(open)
     if not open then
         if pending then pending:Cancel() pending = nil end
-    elseif not prepared and not pending and not P.Combat() then
-        pending = P.MenuTimer.NewTimer(0, WarmEditors)
+    elseif not P.Combat() then
+        P.Suite.Presets.Load()
+        if not prepared and not pending then pending = P.MenuTimer.NewTimer(0, WarmEditors) end
     end
 end
 
