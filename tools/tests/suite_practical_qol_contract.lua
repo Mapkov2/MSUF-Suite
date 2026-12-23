@@ -164,6 +164,7 @@ local function DialogKeys(forever)
     UIParent = Frame("Frame")
     QuestFrame, GossipFrame = Frame("Frame"), Frame("Frame")
     QuestFrame:Hide()
+    QuestFrameAcceptButton = Frame("Button")
     local first, second = Frame("Button"), Frame("Button")
     first.y, second.y = 100, 80
     local scrollUpdate

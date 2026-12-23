@@ -195,6 +195,12 @@ function Keys:Enable()
         end
         hooksecurefunc("QuestInfo_Display", Refresh)
         hooksecurefunc("QuestInfoItem_OnClick", Refresh)
+        -- An open greeting page gives its buttons to other rows on every quest log update.
+        hooksecurefunc("QuestFrameGreetingPanel_OnShow", function() if self.active then Rebuild(self) end end)
+        -- Accept waits until the quest text has faded in, seconds after the quest event.
+        QuestFrameAcceptButton:HookScript("OnEnable", function()
+            if self.active then self.context:After(0, Rebuild) end
+        end)
         self.hooked = true
     end
     if self.scroll then
