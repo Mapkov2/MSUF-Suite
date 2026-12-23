@@ -16,7 +16,7 @@ local slots, items = {}, {}
 local BASE_SIZE = 21
 local landingBadge, landingButton, queueFrame
 local mailFallback, mailFallbackSource, mailFallbackAtlas
-local trackingButton
+local trackingButton, unseen
 local QUEUE = { key = "QueueStatus", frame = Native.QueueStatus }
 
 -- Retail and WoW Forever share these names: MinimapCluster's parent keys
@@ -246,6 +246,21 @@ local function Park(frame)
     local park = MM.park
     Own(frame, park, "CENTER", park, "CENTER", 0, 0)
 end
+-- Blizzard closes a menu whose button is not visible, and a click on the map
+-- still opens the tracking menu while its button is switched off (Input.lua).
+-- That button waits at the map's corner: shown, without a look or a hit area.
+local function ParkTracking(frame)
+    if not unseen then
+        unseen = S.CreateFrame("Frame", nil, MM.host)
+        unseen:SetSize(1, 1)
+        unseen:SetPoint("TOPLEFT", MM.host, "TOPLEFT")
+        unseen:SetAlpha(0)
+        unseen:SetScale(.001)
+    end
+    Own(frame, unseen, "CENTER", unseen, "CENTER", 0, 0)
+end
+for i = 1, #SPECS do SPECS[i].park = Park end
+Spec("Tracking").park = ParkTracking
 
 -- A plain book badge covers Blizzard's artwork without changing the native
 -- button or its click handler. Hiding the badge restores Blizzard's look.
@@ -311,7 +326,94 @@ function MM.SyncDielInset()
         MinimapUtil.UpdateInsetForFrame(ring, DIEL_INSET, DIEL_INSET_SCALAR, true)
     end
 end
-MM.flushers.inset = MM.SyncDielInset
+-- Blizzard publishes an arc for each button. The landing overlay assumes
+-- a fixed corner, and the event link republishes its old position on Refresh.
+local EVENT_INSET, LANDING_INSET = "ExternalEventURLMinimapButton", "ExpansionLandingPageOverlay"
+local eventHook, restoreEvent, restoreLanding
+local function HasButtonInsets()
+    return MinimapUtil.UpdateInsetForFrame and C_Minimap.SetMinimapInsetInfo and C_Minimap.ClearMinimapInsetInfo
+end
+
+local function Holds(frame)
+    local record = frame and mine[frame] and MM.owned[frame]
+    return record and record.want and record.want.parent == frame:GetParent()
+end
+
+local function LandingArc()
+    local page = ExpansionLandingPage
+    local overlay = page and page.overlay
+    if overlay and overlay.GetMinimapInsetInfo then return overlay.GetMinimapInsetInfo() end
+end
+
+local function CoversRim(frame)
+    if frame:GetParent() == MM.park then return false end
+    local x, y = Minimap:GetCenter()
+    local left, bottom, w, h = frame:GetRect()
+    if not Finite(x) or not Finite(y) or not Finite(left) or not Finite(bottom) or not Finite(w) or not Finite(h) then return false end
+    local mapScale, scale = Minimap:GetEffectiveScale(), frame:GetEffectiveScale()
+    if not Finite(mapScale) or not Finite(scale) then return false end
+    local dx = math.abs((left + w / 2) * scale - x * mapScale)
+    local dy = math.abs((bottom + h / 2) * scale - y * mapScale)
+    local width, height = MM.Dimensions()
+    local rx, ry = width * mapScale / 2, height * mapScale / 2
+    local nearX, nearY = math.max(0, dx - w * scale / 2), math.max(0, dy - h * scale / 2)
+    local farX, farY = dx + w * scale / 2, dy + h * scale / 2
+    if M.config.shape == SHAPE.CIRCLE then
+        return nearX * nearX + nearY * nearY <= rx * rx and farX * farX + farY * farY >= rx * rx
+    end
+    return nearX <= rx and nearY <= ry and (farX >= rx or farY >= ry)
+end
+
+local function Publish(frame, id, scalar)
+    if not MinimapUtil.UpdateInsetForFrame then return end
+    if CoversRim(frame) then
+        MinimapUtil.UpdateInsetForFrame(frame, id, scalar, true)
+    else
+        C_Minimap.ClearMinimapInsetInfo(id)
+    end
+end
+
+local function QueueInset()
+    MM.Queue("inset")
+end
+
+local function SyncButtonInsets()
+    if not HasButtonInsets() then return end
+    local landing, event = Native.Landing(), Native.ExternalEvent()
+    if Holds(landing) then
+        local _, _, scalar = LandingArc()
+        if Finite(scalar) then Publish(landing, LANDING_INSET, scalar) end
+    end
+    if Holds(event) then
+        if eventHook ~= event then
+            eventHook = event
+            hooksecurefunc(event, "UpdateTransform", QueueInset)
+        end
+        Publish(event, EVENT_INSET, .83)
+    end
+end
+
+function MM.WatchButtonInsets()
+    if not NS.Client.isForever and HasButtonInsets() then
+        M.context:Callback("ExpansionLandingPage.OverlayChanged", QueueInset)
+    end
+end
+
+function MM.RestoreButtonInsets()
+    if restoreLanding then
+        local low, high, scalar = LandingArc()
+        if Finite(low) and Finite(high) and Finite(scalar) then
+            C_Minimap.SetMinimapInsetInfo(LANDING_INSET, low, high, scalar, true)
+        end
+    end
+    if restoreEvent and MinimapUtil.UpdateInsetForFrame then MinimapUtil.UpdateInsetForFrame(restoreEvent, EVENT_INSET, .83, true) end
+    restoreLanding, restoreEvent = nil, nil
+end
+
+MM.flushers.inset = function()
+    MM.SyncDielInset()
+    SyncButtonInsets()
+end
 local function WatchDiel(ring)
     if insetRing == ring or not MinimapUtil.UpdateInsetForFrame then return end
     insetRing = ring
@@ -564,7 +666,7 @@ function MM.LayoutElements()
             mine[frame] = true
             Watch(frame)
         elseif not Wanted(spec, c) then
-            Park(frame)
+            spec.park(frame)
             HideSlot(spec.key)
         elseif spec.corner then
             PlaceCorner(spec, c, frame)
@@ -609,6 +711,7 @@ function MM.LayoutElements()
         if MM.CollectsButtons() and c.drawerRow == c.elementRow then MM.Queue("drawer") end
     end
     if c.showTracking then RevealTracking() end
+    SyncButtonInsets()
 end
 
 MM.flushers.rows = MM.LayoutElements
@@ -642,6 +745,11 @@ local function ReleaseDiel(ring)
 end
 
 function MM.ReleaseElements()
+    if HasButtonInsets() then
+        local event = Native.ExternalEvent()
+        restoreEvent = Holds(event) and event
+        restoreLanding = Holds(Native.Landing())
+    end
     ObserveTracking()
     MM.pendingInvite = nil
     if landingBadge then landingBadge:Hide() end

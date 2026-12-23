@@ -1382,6 +1382,43 @@ do
     print("Minimap presets, layered art, native rotation and release passed")
 end
 
+-- Client arcs belong to the button's current position while Suite owns it.
+do
+    local sent, id, url = {}, "ExpansionLandingPageOverlay", "ExternalEventURLMinimapButton"
+    local W = H.New(root, "Mainline", { beforeModules = function(world)
+        local g = world.G
+        g.C_Minimap = {
+            ClearMinimapInsetInfo = function(k) sent[k] = nil end,
+            SetMinimapInsetInfo = function(k, low, high, scalar)
+                assert(low == 2.10 and high == 2.54 and scalar == .8)
+                sent[k] = "fixed"
+            end,
+        }
+        g.MinimapUtil.UpdateInsetForFrame = function(frame, k) sent[k] = frame:GetParent() end
+        local link = world.Button(nil, world.backdrop, 42, 42, true)
+        world.backdrop.ExternalEventURLButton = link
+        function link:UpdateTransform() sent[url] = "fixed" end
+        g.ExpansionLandingPage = {}
+    end })
+    H.Enable(W, { captured = true, size = 300, shape = 2, showLanding = 3, showExternalEvent = false })
+    W.Step()
+    local link, landing = W.backdrop.ExternalEventURLButton, W.G.ExpansionLandingPageMinimapButton
+    W.G.ExpansionLandingPage.overlay = { GetMinimapInsetInfo = function() return 2.10, 2.54, .8 end }
+    sent[id] = "fixed"
+    W.G.EventRegistry:TriggerEvent("ExpansionLandingPage.OverlayChanged")
+    link:UpdateTransform()
+    W.Step()
+    check(not sent[id] and not sent[url], "late native writes left arcs for parked buttons")
+    assert(W.S.Set("minimap", "showLanding", 1))
+    local ratio = W.map:GetEffectiveScale() / landing:GetEffectiveScale()
+    local x, y = W.map:GetCenter()
+    landing.rect = { (x - 150) * ratio - 25, y * ratio - 25, 50, 50 }
+    W.MM.LayoutElements()
+    check(sent[id] == landing:GetParent(), "rim marker missed the new landing arc")
+    assert(W.S.Set("minimap", "enabled", false))
+    check(sent[id] == "fixed" and sent[url] == W.backdrop, "native insets were not restored")
+end
+
 -- Retail and WoW Forever always have the client APIs the minimap calls. Only
 -- the optional LibDBIcon library and C_Weather (not on 12.1.0) are checked first.
 do

@@ -2163,6 +2163,18 @@
    "symbol": "MinimapUtil.UpdateInsetForFrame"
   },
   {
+   "file": "MSUF_Suite_Minimap/Elements.lua",
+   "symbol": "page (= ExpansionLandingPage)",
+   "reason": "Retail creates ExpansionLandingPage only when its Blizzard UI loads. Forever has no such page.",
+   "kind": "client"
+  },
+  {
+   "file": "MSUF_Suite_Minimap/Elements.lua",
+   "symbol": "overlay.GetMinimapInsetInfo",
+   "reason": "Only some Retail expansion landing overlays publish an inset. Leave all other overlays untouched.",
+   "kind": "client"
+  },
+  {
    "file": "MSUF_Suite_Minimap/Host.lua",
    "kind": "client",
    "reason": "only WoW Forever's Camelot minimap has MinimapCompassTextureUnderlay (and its own mask); 12.1.0 and 12.1.5 lack it",
