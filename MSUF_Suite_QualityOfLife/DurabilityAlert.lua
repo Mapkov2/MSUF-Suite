@@ -2,11 +2,11 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local ID = "durabilityAlert"
 local POINTS = NS.AnchorPoints
-local IN_COMBAT = { inCombat = true }
 local M = {}
+local pending
 
 local LABEL = S.Text("Low durability")
-local PREVIEW = S.Text("Preview %d%%")
+local PREVIEW = S.Text("Preview %d%%"):format(25)
 
 local CARD = { width = 250, height = 62, fill = { .06, .07, .09, .92 }, edge = 1, line = { .7, .25, .22, .9 } }
 
@@ -52,74 +52,114 @@ local function Place(self)
     S.PlaceHost(self.host, c)
 end
 
--- The warning waits for combat to end. A refresh while MSUF Edit Mode
--- closes for combat runs before the lockdown starts (NS.InCombat).
-local function Update(self)
-    if not self.active then return end
-    if NS.InCombat() then
+-- Compare the actual fraction to the threshold, but only repaint a changed
+-- integer. The preview never replaces the last equipment sample.
+local function Paint(self, preview)
+    local value
+    if preview then
+        value = PREVIEW
+    elseif self.lowest and self.lowest < self.config.threshold / 100 then
+        value = math.floor(self.lowest * 100)
+    end
+    local previous = self.displayed
+    if previous == value then return end
+    if not value then
         self.host:Hide()
-        return
+    else
+        if preview then
+            self.value:SetText(PREVIEW)
+        else
+            self.value:SetFormattedText("%d%%", value)
+        end
+        if not previous then
+            if not preview and self.config.sound then S.QoLWarningSound() end
+            self.host:Show()
+        end
     end
-    if S.editMode then
-        self.value:SetText(PREVIEW:format(25))
-        self.host:Show()
-        return
-    end
+    self.displayed = value
+end
 
-    -- The shared reader ignores unreadable/secret durability values and is
-    -- already used by the Suite's minimap and DataTexts modules.
+local function Sample()
     local lowest = S.ReadInfoSource("durability")
-    if not S.Finite(lowest) or lowest < 0 or lowest >= self.config.threshold / 100 then
-        self.host:Hide()
+    M.lowest = S.Finite(lowest) and lowest >= 0 and lowest or nil
+    Paint(M, S.editMode)
+end
+
+local function Settled()
+    pending = nil
+    if M.active and not NS.InCombat() then Sample() end
+end
+
+local function Cancel()
+    if pending then
+        pending:Cancel()
+        pending = nil
+    end
+end
+
+local function Watch(host)
+    host:RegisterEvent("PLAYER_REGEN_DISABLED")
+    host:RegisterEvent("PLAYER_ENTERING_WORLD")
+    host:RegisterEvent("UPDATE_INVENTORY_DURABILITY")
+    host:RegisterEvent("UPDATE_INVENTORY_ALERTS")
+    host:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+end
+
+-- The card owns its event script. Only combat end can wake it in combat.
+local function OnEvent(host, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        host:UnregisterAllEvents()
+        host:RegisterEvent("PLAYER_REGEN_ENABLED")
+        Cancel()
+        if M.displayed == PREVIEW then Paint(M, false) end
         return
     end
-    self.value:SetText(("%d%%"):format(math.floor(lowest * 100)))
-    -- The sound marks the warning appearing, not a repaint of the shown one.
-    if self.config.sound and not self.host:IsShown() then S.QoLWarningSound() end
-    self.host:Show()
-end
-
--- Inventory and alert events can arrive together: one update per window.
--- Waiting past the shared reader's 0.05-second cache also ensures a repair
--- uses fresh values.
-local SETTLE = .06
-local function ScheduleUpdate(self)
-    self.updateJob:Request()
-end
-
-local function OnEvent(self, event)
-    if event == "PLAYER_REGEN_DISABLED" then
-        self.host:Hide()
-    elseif not NS.InCombat(event) then
-        ScheduleUpdate(self)
+    if event == "PLAYER_REGEN_ENABLED" then
+        host:UnregisterEvent(event)
+        Watch(host)
     end
+    -- One wait per burst, past the shared reader's 50 ms cache. The data
+    -- scheduler can cancel the native wait even on 12.1.0.
+    if not pending then pending = S.ScheduleDataTick(ID, .06, Settled) end
 end
 
 function M:Enable()
-    self.updateJob = self.context:Coalesce(SETTLE, Update)
     Create(self)
     Place(self)
-    local context = self.context
-    context:Event("PLAYER_ENTERING_WORLD", OnEvent, IN_COMBAT)
-    context:Event("UPDATE_INVENTORY_DURABILITY", OnEvent, IN_COMBAT)
-    context:Event("UPDATE_INVENTORY_ALERTS", OnEvent, IN_COMBAT)
-    context:Event("PLAYER_EQUIPMENT_CHANGED", OnEvent, IN_COMBAT)
-    context:Event("PLAYER_REGEN_DISABLED", OnEvent, IN_COMBAT)
-    context:Event("PLAYER_REGEN_ENABLED", OnEvent, IN_COMBAT)
-    Update(self)
-    ScheduleUpdate(self)
+    self.host:SetScript("OnEvent", OnEvent)
+    if NS.InCombat() then
+        self.host:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    Watch(self.host)
+    -- Events while disabled may have superseded another display's sample.
+    S.InvalidateSharedData("durability")
+    Sample()
+end
+
+function M:OnEditModeChanged(active)
+    Paint(self, active and not NS.InCombat())
 end
 
 function M:Refresh()
+    if NS.InCombat() then
+        if self.displayed == PREVIEW then Paint(self, false) end
+        return
+    end
     S.SetFont(self.title, nil, 14, "OUTLINE")
     S.SetFont(self.value, nil, 22, "OUTLINE")
     Place(self)
-    Update(self)
+    if self.displayed and not self.host:IsShown() then self.displayed = nil end
+    Paint(self, S.editMode)
 end
 
--- The context's Release drops an update still due.
 function M:Disable()
-    if self.host then self.host:Hide() end
+    Cancel()
+    self.lowest, self.displayed = nil, nil
+    if self.host then
+        self.host:UnregisterAllEvents()
+        self.host:Hide()
+    end
 end
 
 function M:RegisterMovers()

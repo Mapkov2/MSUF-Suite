@@ -436,6 +436,7 @@ end
 
 local function DurabilitySound()
     local w = World()
+    w.S.InvalidateSharedData = function(key) assert(key == "durability") end
     w.S.ReadInfoSource = function() return .2 end
     local config = Defaults("durabilityAlert")
     local module = w:Start("durabilityAlert", "DurabilityAlert", config)

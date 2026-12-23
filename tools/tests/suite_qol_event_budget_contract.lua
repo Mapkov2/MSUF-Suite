@@ -252,6 +252,43 @@ local function Settle()
     clock.Advance(1)
 end
 
+-- The warning keeps its last reading in combat. Pay the subscription changes
+-- once at the edges, including cancellation of an already scheduled sample.
+do
+    local slots, durability = 0, 22
+    GetInventoryItemDurability = function()
+        slots = slots + 1
+        return durability, 100
+    end
+    assert(loadfile(root .. "/MSUF_Suite_Modules/DataSources.lua"))("MSUF_Suite_Modules", private)
+    local config = Defaults("durabilityAlert", "QualityOfLifeIndicators")
+    config.enabled = true
+    local m = Start("durabilityAlert", "DurabilityAlert.lua", nil, config)
+    Settle()
+    Fire("UPDATE_INVENTORY_DURABILITY")
+    Fire("PLAYER_REGEN_DISABLED")
+    InCombatLockdown = function() return true end
+    durability = 100
+    local count = Instructions(function()
+        for _ = 1, 25 do
+            Fire("UPDATE_INVENTORY_DURABILITY")
+            Fire("UPDATE_INVENTORY_ALERTS")
+            Fire("PLAYER_EQUIPMENT_CHANGED")
+            Fire("PLAYER_ENTERING_WORLD")
+        end
+        Settle()
+    end)
+    assert(count == 0, "durability ran " .. count .. " Lua instructions in ongoing combat")
+    assert(slots == 19 and m.host:IsShown(), "combat discarded or rescanned the last warning")
+    InCombatLockdown = function() return false end
+    Fire("PLAYER_REGEN_ENABLED")
+    Fire("UPDATE_INVENTORY_ALERTS")
+    Settle()
+    assert(slots == 38 and not m.host:IsShown(), "durability did not resume with one scan")
+    Stop(m)
+    measured[#measured + 1] = "durabilityAlert 100 combat events 0 instr"
+end
+
 ------------------------------------------------------------------ CombatStatsHUD
 do
     GetCritChance, GetRangedCritChance = function() return 21 end, function() return 20 end

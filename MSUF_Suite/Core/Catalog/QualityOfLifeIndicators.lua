@@ -177,7 +177,7 @@ NS.SuiteCatalog.innervateCue.rules.targetName.personal = true
 -- position is stored in the active Suite profile and exposed to MSUF Edit Mode.
 B.Module("durabilityAlert", {
     title = "Low durability warning",
-    description = "Show a movable warning when your gear needs repair, outside combat.",
+    description = "Show a movable warning when your gear needs repair.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     editElement = "warning",
 })
