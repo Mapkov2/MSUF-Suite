@@ -14,7 +14,10 @@ local function Widget()
     return object
 end
 
-local ns = { GearActions = {}, GroupLayout = { UpdateScroll = function() return 0 end } }
+local bounds = { card = { x = 0, y = 0 }, row = { x = 0, y = 0 } }
+local ns = { GearActions = {}, Host = { CharacterTabs = { PositionBounds = bounds } }, Suite = {} }
+assert(loadfile(root .. "/MSUF_Suite_CharacterPanel/GroupLayout.lua"))("MSUF_Suite_CharacterPanel", ns)
+function ns.GroupLayout.UpdateScroll() return 0 end
 local selected, managed, equipped
 function ns.GearActions.HasProfile() return false end
 function ns.GearActions.Select(_, row) selected = row end
