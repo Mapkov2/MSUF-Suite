@@ -60,12 +60,26 @@ function methods:SetFormattedText(format, amount)
     if format == "%s" then assert(rawequal(amount, secret) or amount == wideAmount) end
     self.format, self.amount, paints = format, amount, paints + 1
 end
-function methods:SetText(text) self.label, paints = text, paints + 1 end
+local wrapped = {}
+C_StringUtil = {
+    TruncateWhenZero = function(amount) assert(rawequal(amount, secret)) return amount end,
+    WrapString = function(amount, before, after)
+        assert(rawequal(amount, secret) and before == "+" and (after == " Resource" or after == " Honor"))
+        wrapped.format = before .. "%s" .. after
+        return wrapped
+    end,
+}
+function methods:SetText(text)
+    if rawequal(text, wrapped) then self.format, self.amount = text.format, secret end
+    self.label, paints = text, paints + 1
+end
 
 UIParent = New()
 wipe = function(map) for key in pairs(map) do map[key] = nil end return map end
 GetTime = function() clockReads = clockReads + 1; return now end
-UnitName = function() return "Tester" end
+UnitName = function() return "Tester", "Stone" end
+Constants = Constants or {}
+Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " }
 GetRealmName = function() return "Test realm" end
 Enum = { PowerType = { Mana = 0, Rage = 1, ComboPoints = 4 } }
 local grouped = false

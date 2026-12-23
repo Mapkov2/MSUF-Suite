@@ -20,6 +20,8 @@ local XP_FORMAT = S.Text("+%s XP")
 local REP_FORMAT = S.Text("%s Reputation")
 local HONOR_FORMAT = S.Text("+%s Honor")
 local POWER_FORMAT = S.Text("+%s Resource")
+local HONOR_BEFORE, HONOR_AFTER = HONOR_FORMAT:match("^(.-)%%s(.*)$")
+local POWER_BEFORE, POWER_AFTER = POWER_FORMAT:match("^(.-)%%s(.*)$")
 local LEVEL_FORMAT = S.Text("Level %d")
 local COMBAT_START, COMBAT_END = S.Text("Entering combat"), S.Text("Leaving combat")
 
@@ -70,6 +72,16 @@ local function CombatText(self, _, messageType)
     if S.Public(amount) and amount == nil then return end
     if kind == "reputation" then
         self.display:Show("gain", false, REP_FORMAT, amount)
+        return
+    end
+    if not S.Public(amount) then
+        if NS.Client.SecretCaps and not NS.Client.HasSecretCaps(amount, NS.Client.SecretCaps.Format) then return end
+        local honor = kind == "honor"
+        local line = C_StringUtil.WrapString(C_StringUtil.TruncateWhenZero(amount),
+            honor and HONOR_BEFORE or POWER_BEFORE, honor and HONOR_AFTER or POWER_AFTER)
+        self.display:Show(honor and "gain" or "power", false, nil, line)
+    elseif not S.Finite(amount) or amount < 1 then
+        return
     elseif kind == "honor" then
         self.display:Show("gain", false, HONOR_FORMAT, amount)
     else
