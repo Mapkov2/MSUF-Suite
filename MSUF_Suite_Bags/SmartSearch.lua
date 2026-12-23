@@ -16,6 +16,13 @@ local function Shown(text)
     return (text:gsub("|", "||"))
 end
 
+-- EditBox escapes typed pipes. Presets and the visual builder use single pipes.
+function Search.Query(edit)
+    local text = S.PublicText(edit:GetText()) or ""
+    if not text:find("||", 1, true) then return text end
+    return (text:gsub("||", "|"))
+end
+
 local function Apply(edit, text)
     if edit:IsShown() and not NS.IsCombatLocked() then edit:SetText(text) end
 end
@@ -33,8 +40,8 @@ local function AddSaved(menu, edit)
             menu:CreateButton(Shown(text), function() Apply(edit, text) end)
         end
     end
-    local save = menu:CreateButton(S.Text("Save this search"), function() Saved.Add(list, edit:GetText()) end)
-    save:SetEnabled((Saved.CanAdd(list, edit:GetText())))
+    local save = menu:CreateButton(S.Text("Save this search"), function() Saved.Add(list, Search.Query(edit)) end)
+    save:SetEnabled((Saved.CanAdd(list, Search.Query(edit))))
     if #list > 0 then
         local remove = menu:CreateButton(S.Text("Remove a saved search"))
         for i = 1, #list do remove:CreateButton(Shown(list[i]), function() Saved.Remove(list, i) end) end
@@ -66,7 +73,7 @@ local function TransferSource(view, transfer)
     if not ready then return end
     local selected = view.selected
     if view ~= P.InventoryView then
-        local mode = P.BagsModule.config.bankView
+        local mode = view.modeButton and view.modeButton.mode or P.BagsModule.config.bankView
         if mode == NS.BagsBankView.CHARACTER and bankType ~= Enum.BankType.Character
             or mode == NS.BagsBankView.WARBANK and bankType ~= Enum.BankType.Account then return end
         local tab = view.renderedTab
@@ -137,7 +144,7 @@ function Search.UpdateQuickAction(view)
         end
         if button.searchAction ~= action then
             button.bagTool = QUICK_LABEL[action]
-            button:SetText(action == "sell" and "$" or "↔")
+            button:SetText(action == "sell" and "$" or action == "deposit" and ">" or "<")
         end
         button.searchAction, button.searchBankType = action, bankType
         if not shown then button:Show() end
@@ -188,7 +195,7 @@ function Search.Menu(button, edit, view)
             menu:CreateButton(S.Text(preset[1]), function() Apply(edit, preset[2]) end)
         end
         AddSaved(menu, edit)
-        local query = edit:GetText()
+        local query = Search.Query(edit)
         local compiled = NS.InventoryRules.Compile(query)
         local create = menu:CreateButton(S.Text("Create category from this search"), function() P.InventoryEditor.FromSearch(query) end)
         create:SetEnabled(compiled ~= nil and NS.InventoryRules.HasTerms(compiled)
@@ -217,7 +224,7 @@ function Search.Create(view, request, parent, place)
     -- Each view checks its native frames before rendering. Safe bag layouts
     -- can filter immediately; protected/bank layouts retain the query for later.
     edit:SetScript("OnTextChanged", function(self)
-        local query = self:GetText()
+        local query = Search.Query(self)
         -- This replaces the template's InputBoxInstructions_OnTextChanged
         -- (Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua), which hid the hint.
         self.Instructions:SetShown(query == "")
@@ -241,7 +248,14 @@ function Search.RefreshBagVisibility(view, hidden)
         if P.BagFilterMenu.owner == view.filterButton then P.BagFilterMenu.Close() end
         if P.QueryEditor.target == edit then P.QueryEditor.Close() end
         edit:ClearFocus()
-        if view.smartQuery and view.smartQuery ~= "" then edit:SetText("") end
+        if S.PublicText(edit:GetText()) then edit:SetText("") end
+        -- A hidden edit box may not deliver OnTextChanged until it shows again.
+        if view.smartQuery and view.smartQuery ~= "" then
+            view.model.typedQuery, view.model.typedRule = nil, nil
+            view.smartQuery, view.scroll = "", 0
+            edit.Instructions:Show()
+            edit:SetTextColor(1, 1, 1)
+        end
     end
     edit:SetShown(not hidden)
     view.filterButton:SetText(hidden and S.Text("Tools") or S.Text("Filters"))

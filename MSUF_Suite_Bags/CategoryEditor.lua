@@ -15,8 +15,7 @@ local function ProfileChanged(_, domain)
 end
 
 local function Label(parent, text, x, y)
-    local label = S.CreateFontString(parent, nil, "OVERLAY")
-    S.SetFont(label, S.GlobalFontPath(), 12, "OUTLINE")
+    local label = P.GridView.Font(parent, 12)
     label:SetPoint("TOPLEFT", x, y)
     label:SetText(S.Text(text))
     return label
@@ -169,7 +168,7 @@ local function SaveCategory()
         Editor.status:SetText(S.Text("Use up to 500 positive item IDs, separated by commas."))
         return
     end
-    local query = Editor.rule:GetText():match("^%s*(.-)%s*$")
+    local query = P.InventorySearch.Query(Editor.rule):match("^%s*(.-)%s*$")
     local compiled, why = NS.InventoryRules.Compile(query)
     if not compiled then
         Editor.status:SetText(S.Text(why))
@@ -226,6 +225,7 @@ local function Create()
     Label(frame, "Name", 18, -40)
     Editor.name = Input(frame, 24, -61, 357)
     Editor.name:SetMaxLetters(64)
+    Editor.name:SetMaxBytes(65)
     Label(frame, "Item IDs (or drop items onto the sidebar)", 18, -93)
     Editor.items = Input(frame, 24, -115, 357)
     Editor.items:SetMaxLetters(5500)

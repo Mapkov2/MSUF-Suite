@@ -130,6 +130,7 @@ do
     P.Suite = { Text = function(text) return text end, ModuleState = function() return state end,
         ContextMenu = function(owner, generator) menu = Node("root"); generator(owner, menu) end }
     P.BagFilterMenu = { Show = P.Suite.ContextMenu }
+    P.Suite.PublicText = function(text) return text end
     P.Suite.Config = function() return {customCategories=""} end
     P.InventoryModel = { DecodeCategories=function() return {} end }
     assert(loadfile(root .. "/MSUF_Suite_Bags/SmartSearch.lua"))("Bags", P)

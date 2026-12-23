@@ -304,7 +304,7 @@ end
 
 local function Import()
     if not Usable() then return end
-    Editor.root = Tree.Parse(Editor.text:GetText())
+    Editor.root = Tree.Parse(P.InventorySearch.Query(Editor.text))
     Editor.text:ClearFocus()
     Refresh()
 end
@@ -364,7 +364,7 @@ function Editor.Open(target)
     if not Editor.frame then Create() end
     Editor.target, Editor.profile, Editor.open = target, NS.DB, true
     NS.Registry.AddListener(Editor, ProfileChanged)
-    local text = target and target:GetText() or ""
+    local text = target and P.InventorySearch.Query(target) or ""
     Editor.root = Tree.Parse(text)
     Editor.text:SetText(text)
     Status(nil)
