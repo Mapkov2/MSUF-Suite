@@ -233,10 +233,12 @@ local function IsPrivateReplay(_, _, _, _, _, _, _, _, _, _, marker)
     return not IsSecret(marker) and marker == replayMarker
 end
 
-function C.ClearPrivateReplays()
+function C.ClearPrivateReplays(maskedOnly)
     for frame in pairs(privateFrames) do
-        S.Dispatch(frame.RemoveMessagesByPredicate, frame, IsPrivateReplay)
-        privateFrames[frame] = nil
+        if not maskedOnly or C.MaskWhispers(frame) then
+            S.Dispatch(frame.RemoveMessagesByPredicate, frame, IsPrivateReplay)
+            privateFrames[frame] = nil
+        end
     end
 end
 
@@ -295,11 +297,15 @@ function C.HistoryWhisper(text, chatTypeID)
 end
 
 -- The newest lines a whisper window received before its message hook ran, oldest first.
-function C.HistoryCatchUp(frame, limit)
+function C.HistoryCatchUp(frame, limit, unread)
     local count = frame:GetNumMessages()
     if not Finite(count) then return end
     for index = math.max(1, count - limit + 1), count do
         local text, _, _, _, chatTypeID = frame:GetMessageInfo(index)
+        if unread and Finite(chatTypeID) and (chatTypeID == ChatTypeInfo.WHISPER.id
+            or ChatTypeInfo.BN_WHISPER and chatTypeID == ChatTypeInfo.BN_WHISPER.id) then
+            C.MessageUnread(frame, chatTypeID)
+        end
         text = PublicText(text)
         if text then C.HistoryWhisper(text, chatTypeID) end
     end
@@ -308,6 +314,7 @@ end
 
 -- Display only. The session account ID and the character reply target never change.
 local MASK_SETTINGS = {
+    streamermodechatunchanged = true, streamermodedockedchat = true,
     streamermode = true, streamernamemasking = true, realidnamemasking = true,
     battletagnamemasking = true, playerbattletagnamemasking = true, whispermessagemasking = true,
 }
@@ -333,9 +340,13 @@ function C.HasWhisperMasks()
     return ChatFrameUtil.GetMaskedMessageDisplayText and ChatFrameUtil.IsMaskingEnabled
 end
 
-local function MaskWhispers()
+local function MaskWhispers(frame)
     local enabled = C.HasWhisperMasks()
-    return enabled and (enabled("whisperMessageMasking") or enabled("realIDNameMasking") or enabled("battleTagNameMasking"))
+    if not enabled then return false end
+    -- The client decides which chat windows the streamer setting exempts.
+    -- The browser and messenger never inherit an exemption.
+    return enabled("whisperMessageMasking", frame) or enabled("realIDNameMasking", frame)
+        or enabled("battleTagNameMasking", frame)
 end
 C.MaskWhispers = MaskWhispers
 
@@ -356,7 +367,7 @@ function C.HistoryReplay(frame, ring)
     replayed[ring] = true
     local room = frame:GetMaxLines() - frame:GetNumMessages()
     local lines, size, newest = ring.lines, ring.limit, ring.next - 1
-    local masked = MaskWhispers()
+    local masked = MaskWhispers(frame)
     local keepStamp = LinkUtil.IsLinkHandlerRegistered(COPY_TIMESTAMP) == true
     for offset = 1, math.min(ring.count, room) do
         local row = lines[(newest - offset) % size + 1]

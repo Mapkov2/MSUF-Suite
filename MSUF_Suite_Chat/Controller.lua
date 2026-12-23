@@ -136,6 +136,7 @@ end
 
 local function NativeWindowsUpdated(self)
     -- Blizzard (re)loaded its window store: its sizes are no menu choice.
+    C.ClearPrivateReplays(true)
     C.SyncStoredFontSizes(self, false)
     ApplyAll(self, true)
     if S.editMode and not NS.InCombat() then S.RefreshOwnedMovers("chat") end
