@@ -7,8 +7,11 @@ local function Entries()
     end
 end
 
+-- A group entry answers for the members. What concerns the player is their own
+-- copy: entry.own, or nothing to check while its reminder is off. An ally
+-- reminder has no such copy, its entry says whether the ally has the buff.
 local function PersonalState(entry)
-    if entry.group then return entry.own and entry.own.present end
+    if entry.group and not entry.ally then return not entry.own or entry.own.present end
     return entry.present
 end
 

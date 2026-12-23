@@ -544,11 +544,12 @@ end
 -- the player's own copy, as it does for the class buff without the group
 -- option; the member count alone has no expiration. entry.own is the
 -- player's aura record, kept apart so the group presence does not decide
--- which aura deltas need a fresh lookup.
+-- which aura deltas need a fresh lookup. It is there only while the class buff
+-- option keeps it current: ready checks read it (PreparationStatus.lua).
 function R.OwnGroupBuffTiming(self, entry, fullRefresh, updateInfo)
     if entry.ally then return end
     if not self.config.classBuff then
-        entry.expiresAt, entry.totalDuration = nil, nil
+        if entry.own then entry.own, entry.expiresAt, entry.totalDuration = nil, nil, nil end
         return
     end
     local own = entry.own
