@@ -566,6 +566,8 @@ for _, rule in ipairs({
 end
 
 local rules = NS.SuiteCatalog.minimap.rules
+-- Blizzard already blocks the minimap roleset in pet battles.
+rules.hidePetBattle.hidden = true
 rules.quickX.enableKey, rules.quickY.enableKey = "quickStrip", "quickStrip"
 rules.styleTexturePath.placeholder = "Interface\\Icons\\INV_Misc_Map_01 or 134269"
 -- "Use this style for all texts": the shared style settings of one text
