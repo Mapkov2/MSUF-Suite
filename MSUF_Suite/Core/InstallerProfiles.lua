@@ -47,6 +47,215 @@ function Picker.HasPaletteChoice(layout)
     return layout == "modernDark"
 end
 
+-- One column beside the loot stack, above both the party and the full
+-- five-row raid. Focus follows the player's top left, even on a short HUD.
+function Picker.RaidFocus(f, view, height)
+    local compact = view.width < 1500 or view.height < 850
+    local edge = (view.width < 1450 or view.height < 850) and 216 or 254
+    local playerLeft = (view.width - 287) / 2 - 20 - f.player.width
+    f.focus.offsetX = math.max(f.focus.offsetX, edge - playerLeft)
+    f.focus.offsetY = compact and 401 or 334 + 5 * (height - 46)
+    if height > 46 then f.gf_party.height = 46 end
+end
+
+-- A two-digit minute timer such as 30M can need 14 pixels even at size 6.
+-- Use the swipe on smaller icons and keep stacks clear of the timer.
+local function FitAuraText(style, size, timer)
+    local font = math.max(6, math.floor(size * .45))
+    style.cooldownSize, style.stackSize = math.min(style.cooldownSize or 10, font), math.min(style.stackSize or 10, font)
+    style.cooldownDecimalSeconds = 0
+    if style.showStacks ~= false then
+        style.stackAnchor, style.stackX, style.stackY = "BOTTOMRIGHT", 0, 0
+        style.cooldownAnchor, style.cooldownX, style.cooldownY = "TOP", 0, 0
+    end
+    if size < 14 then style[timer], style.showCooldownSwipe = false, true end
+end
+
+-- These are the authored Modern Raid UI indicator grids. Keep each spell
+-- in its own slot (including optional spells) and preserve squares/borders.
+local function FitHealerIcons(si, party, size, bottom)
+    FitAuraText(si.style, size, "showCooldownText")
+    local pitch = party and 15 or 16
+    for _, entries in pairs(si.specs) do
+        for _, entry in pairs(entries) do
+            local p = entry.placed
+            if p and (p.type == "square" or p.type == "icon") then
+                local col, row = math.floor(p.x / pitch), math.floor(p.y / pitch)
+                -- Timed icons use the cell their shared text was sized for.
+                p.size = p.type == "icon" and size or math.min(p.size, size)
+                local inset = math.floor((size - p.size) / 2)
+                p.anchor, p.x, p.y = "BOTTOMLEFT", 1 + col * (size + 1) + inset, bottom + row * (size + 1) + inset
+            end
+        end
+    end
+end
+
+local function FitGroupLane(lane, size, x, y)
+    lane.anchor, lane.growth, lane.x, lane.y = "BOTTOMLEFT", "RIGHTUP", x, y
+    lane.perRow, lane.size, lane.spacing, lane.iconScale = lane.max, size, 1, 100
+    FitAuraText(lane, size, "showCooldown")
+    return x + lane.max * (size + 1)
+end
+
+local function FitGroupHeader(g, power, font)
+    local role = g.roleIcon and font + 1 or 0
+    local lead = (g.leaderIcon or g.assistIcon) and font + 1 or 0
+    local health = g.showHPText and (g.textRight ~= "NONE" and g.textRight or g.textCenter)
+    local hp = math.min(font, g.width < 65 and 8 or 11)
+    local right = lead + 1
+    local y = math.floor((g.height - power - font) / 2) - 1
+    if health and health ~= "NONE" then
+        g.textRight, g.textCenter = health, "NONE"
+        g.hpOffsetX, g.hpOffsetY, g.hpTextRightFontSize = 0, 0, hp
+        g.hpTextRightOffsetX, g.hpTextRightOffsetY = -right, y
+        if g.width < 100 then
+            g.healthTextDecimals, g.hpTextDecimals = false, false
+            if g.width < 65 then g.hpTextRightHidePercentSymbol = true end
+        end
+        right = right + hp * (health == "DEFICIT" and 5 or g.width < 65 and 2 or g.healthTextDecimals and 4 or 3)
+    end
+    -- Some layouts inherit global font settings. Own just the cutoff so Core
+    -- does not replace the per-cell limit with the global name format.
+    g.fontStyle = g.fontStyle or {}
+    g.fontStyle.nameFormat, g.fontStyle.nameMaxChars = true, true
+    g.nameFontSize, g.nameRightInset = font, right
+    g.nameMaxChars = math.max(3, math.floor((g.width - role - right - 5) / (font * .8)))
+    g.nameShortenEnabled, g.nameNoEllipsis, g.nameFormat = true, true, "CUT"
+    if g.nameAnchor == "CENTER" and right == role + 1 then
+        g.nameOffsetX, g.nameOffsetY = 0, y
+    else
+        g.nameAnchor, g.nameOffsetX, g.nameOffsetY = "TOPLEFT", role + 1, -1
+    end
+    local icon = g.width < 55 and 8 or font
+    g.roleIconAnchor, g.roleIconX, g.roleIconY, g.roleIconSize = "TOPLEFT", 1, -1, icon
+    g.leaderIconAnchor, g.leaderIconX, g.leaderIconY, g.leaderIconSize = "TOPRIGHT", -1, -1, icon
+    g.assistIconAnchor, g.assistIconX, g.assistIconY, g.assistIconSize = "TOPRIGHT", -1, -1, icon
+end
+
+-- The marker and transient status icons use the free end of the aura row.
+-- Status labels stay in the header, never over a debuff or a healer icon.
+local function FitGroupStatus(g, x, y, size, font)
+    local badge = math.min(12, size)
+    if g.width - x >= 16 then badge = math.min(badge, math.floor((g.width - x) / 2) - 1) end
+    local slots = math.floor((g.width - x) / (badge + 1))
+    -- Keep the permanent subgroup number apart from a simultaneous raid marker.
+    local first = g.showGroupNumber and 1 or 0
+    if g.showGroupNumber then
+        g.groupNumberAnchor, g.groupNumberX, g.groupNumberY, g.groupNumberSize = "BOTTOMRIGHT", -1, y, badge
+        slots = slots - 1
+    end
+    local left = g.roleIcon and g.roleIconSize + 1 or 0
+    local right = (g.leaderIcon or g.assistIcon) and g.leaderIconSize + 1 or 0
+    local pitch = math.floor((g.width - 2 - left - right) / math.max(1, 6 - slots))
+    local topSize = math.min(font, pitch)
+    for index, key in ipairs({"raidMarker", "readyCheck", "resurrect", "summon", "phase", "pvpIcon"}) do
+        local field = (key == "resurrect" or key == "summon" or key == "phase") and key .. "IconSize" or key .. "Size"
+        if index <= slots then
+            g[key .. "Anchor"], g[key .. "X"], g[key .. "Y"] = "BOTTOMRIGHT", -1 - (first + index - 1) * (badge + 1), y
+            g[field] = badge
+        else
+            local col = index - slots - 1
+            g[key .. "Anchor"], g[key .. "X"], g[key .. "Y"] = "TOPRIGHT", -1 - right - col * pitch, -1
+            g[field] = topSize
+        end
+    end
+    for _, key in ipairs({"status", "statusGhost", "statusAFK", "statusDND", "statusAFKTimer", "statusConsumption"}) do
+        g[key .. "TextAnchor"], g[key .. "TextSize"] = "TOP", font
+        g[key .. "OffsetX"], g[key .. "OffsetY"] = 0, -1
+    end
+end
+
+local function FitGroup(g, party)
+    local a = g and g.auras
+    if not (a and a.buff and a.debuff and a.externals and g.height and g.width) then return end
+    -- The offsets already use the selected viewport. In particular Forever
+    -- must not scale them again from the factory capture's screen height.
+    g.screenPositionHeight, g.screenPositionMode = nil, nil
+    local buff, debuff, external = a.buff, a.debuff, a.externals
+    buff.max, debuff.max, external.max = math.max(1, buff.max), math.max(1, debuff.max), math.max(1, external.max)
+    local power = g.powerBarEnabled and g.powerHeight or 0
+    local font = math.min(g.nameFontSize, g.width < 65 and 9 or 12)
+    local header = g.nameBarEnabled and g.nameBarHeight or font + 1
+    local bottom = power + 1
+    local si = g.spellIndicators
+    local rows = si and si.enabled and (party and 1 or 2) or 0
+    local split = g.nameBarEnabled and g.height >= 31 or debuff.max >= 5
+    local columns = buff.max + debuff.max + external.max + 1
+    if split then
+        columns = g.nameBarEnabled and math.max(buff.max + 1, debuff.max + external.max) or math.max(debuff.max, buff.max + external.max + 1)
+    end
+    local height = math.floor((g.height - header - bottom) / (rows + (split and 2 or 1))) - 1
+    local size = math.min(height, math.floor((g.width - 1) / columns) - 1, party and 18 or 16)
+    if columns == 4 and (g.width < 55 or g.showGroupNumber) then size = math.min(size, math.floor((g.width - 17) / 3) - 1) end
+    if rows > 0 then
+        local icon = math.min(height, math.floor((g.width - 1) / (party and 10 or 5)) - 1)
+        FitHealerIcons(si, party, icon, bottom)
+        bottom = bottom + rows * (icon + 1)
+    end
+    local x = FitGroupLane(debuff, size, 1, bottom)
+    if split and not g.nameBarEnabled then x, bottom = 1, bottom + size + 1 end
+    x = FitGroupLane(external, size, x, bottom)
+    if split and g.nameBarEnabled then x, bottom = 1, bottom + size + 1 end
+    x = FitGroupLane(buff, size, x, bottom)
+    FitGroupHeader(g, g.powerBarDetached and 0 or power, font)
+    FitGroupStatus(g, x, bottom, size, font)
+end
+
+-- Native frame presets can also come from the host or a nested export.
+-- Normalize the private setup copy once. Never touch the current profile.
+local FONT_SCOPES = { "player", "target", "targettarget", "focus", "focustarget", "pet", "pettarget",
+    "boss", "arena", "nameplates", "gf_party", "gf_raid", "gf_mythicraid", "gf_priority" }
+function Picker.UseSharedFont(frames)
+    local general = frames.general
+    if general then general._fontScopeKey, general.menuFontKey = "shared", "GLOBAL" end
+    for _, key in ipairs(FONT_SCOPES) do
+        local unit = frames[key]
+        if unit then
+            -- A class-colored group name is part of the layout. It must not
+            -- take ownership of the font face, size, outline or shadow.
+            local classNames = unit.fontOverride and unit.nameColorMode == "CLASS" and key:sub(1, 3) == "gf_"
+            unit.fontKey, unit.fontOverride, unit.fontStyle = nil, false, nil
+            if classNames and general and not general.nameClassColor then unit.fontStyle = { nameColorMode = true } end
+        end
+    end
+end
+
+-- Older hosts couple each group's name cutoff to its entire font override.
+-- Keep the shared font and use the narrowest fitted header on those hosts.
+local function FitSharedNameLimit(frames)
+    local general = frames.general
+    if not general or Suite.HostBridge.HasScopedFrameFonts() then return end
+    local limit
+    for _, key in ipairs({ "gf_party", "gf_raid", "gf_mythicraid" }) do
+        local group = frames[key]
+        local count = group and group.nameShortenEnabled and group.nameMaxChars
+        if count and count > 0 and (not limit or count < limit) then limit = count end
+    end
+    if limit then
+        frames.shortenNames, general.shortenNameMaxChars = true, limit
+        general.shortenNameClipSide, general.shortenNameShowDots = "RIGHT", false
+    end
+end
+
+-- Apply the exact same final geometry to the setup card, preview and install.
+-- Wayfarer and full-scale Nexus can otherwise return the cached source itself.
+function Picker.FitFrames(source, request)
+    if not source then return end
+    local layout, view = request.layout, request.view or request
+    local transform, options = Suite.InstallerLayout.FrameFit(layout, view)
+    if layout == "nexus" then
+        transform, options = Suite.InstallerLayout.NexusFrames, request.scale or Suite.InstallerLayout.NexusScale(view)
+    end
+    local frames = transform and transform(source, options) or source
+    if frames == source then frames = Suite.CopyValue(source) end
+    Picker.UseSharedFont(frames)
+    FitGroup(frames.gf_party, true)
+    FitGroup(frames.gf_raid, false)
+    FitGroup(frames.gf_mythicraid, false)
+    FitSharedNameLimit(frames)
+    return frames
+end
+
 -- Only edit private setup copies, before the installer's module choices.
 local function SetupGroupTools(m, layout)
     local dark, raid = layout == "modernDark", layout == "preMidnight"
@@ -118,7 +327,23 @@ function Picker.DarkBossLeft(view)
     return math.min(506, view.width - 628)
 end
 
+-- Keep the expanded Modern Raid UI rows clear of the raid grid and class bars.
+local function FitRaidCooldowns(cd, view)
+    if not cd or not cd.ess_y then return end
+    -- The player frame is 209 wide. A second row fits above it except on the shortest screens.
+    cd.def_perRow, cd.def_laterSize = 8, 18
+    if view.height < 740 then cd.def_perRow, cd.def_size = 11, 18 end
+    -- At most three rows for 33 aura icons, clear of the last boss cast.
+    if view.width < 1840 then cd.buf_perRow, cd.buf_size = 11, 17 end
+    if view.height < 812 then
+        -- Two rows of 16 preserve the 287px width. Above stance reserve 130 + cast 18 + rows 35 + gap 4 + 31.
+        cd.uti_size, cd.uti_perRow = 17, 16
+        cd.ess_y = math.max(cd.ess_y, 218 - math.floor(view.height / 2))
+    end
+end
+
 function Picker.FitUtilities(m, view, layout)
+    if layout == "preMidnight" then return FitRaidCooldowns(m.cooldownManager, view) end
     local battle, data = m.battleRes, m.dataTexts
     if layout == "nexus" and battle and data and data.bar1Y and data.bar1Height and not Suite.Client.isForever then
         -- The loot rolls use the chat header. Follow the scaled footer instead.

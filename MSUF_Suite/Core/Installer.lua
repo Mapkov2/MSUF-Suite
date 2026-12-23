@@ -24,6 +24,7 @@ local function FrameSource(source)
     if source == "default" and not factoryFrames then
         factoryFrames = previewSession.factory()
         if not factoryFrames then return false end
+        Picker.UseSharedFont(factoryFrames)
     end
     keepFrames, defaultFrames = source == "current", source == "default"
     return true

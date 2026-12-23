@@ -324,7 +324,7 @@ def rotation_rows(config, *, forever):
     # Utility also accepts excess essentials and trinkets. Twelve 23px icons
     # plus eleven 1px gaps span exactly the same 287px as nine 31px icons.
     put(config, raidEssentials=True, ess_maxIcons=9, ess_overflow=3,
-        uti_on=True, uti_size=23, uti_perRow=12, uti_maxIcons=0, uti_overflow=1,
+        uti_on=True, uti_size=23, uti_perRow=12, uti_maxIcons=0, uti_overflow=1, uti_gap=4,
         def_maxIcons=0, buf_perRow=11, buf_maxIcons=0)
     rows = ({spec: [(viewer, None) for viewer in ids] for spec, ids in FOREVER_DOTS.items()}
             if forever else TARGET_DOTS)

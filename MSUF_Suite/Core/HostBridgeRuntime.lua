@@ -11,6 +11,11 @@ function HostBridge.CompactCodec()
     return _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable
 end
 
+function HostBridge.HasScopedFrameFonts()
+    local host = HostBridge.Namespace()
+    return host and host.UF and host.UF.FontKeyOwned ~= nil
+end
+
 -- Older hosts have no setup cue. Core owns the once-per-reload decision.
 function HostBridge.PlaySetupSound()
     local host = HostBridge.Namespace()

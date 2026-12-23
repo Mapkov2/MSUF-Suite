@@ -122,22 +122,16 @@ do
     local transforms = 0
     local origTransform = Suite.HostBridge.TransformFrameFactory
     Suite.HostBridge.TransformFrameFactory = function(compact, fn, options)
+        assert(fn == Suite.InstallerProfiles.FitFrames and options.view.width and options.layout)
         transforms = transforms + 1
-        return "MSUF3:xf:" .. tostring(transforms) .. ":" .. tostring(options and options.width or "")
+        return "MSUF3:xf:" .. tostring(transforms) .. ":" .. tostring(options.view.width)
     end
     local origEncode, origDecode = _G.MSUF_EncodeCompactTable, _G.MSUF_TryDecodeCompactString
     _G.MSUF_EncodeCompactTable = function() return "MSUF3:enc1" end
     _G.MSUF_TryDecodeCompactString = function() return { kind = "all", payload = {} } end
     local expectedLayouts = #Suite.InstallerProfiles.Layouts
-    local expectedTransforms = 0
-    for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
-        local id = entry[1]
-        if id == "nexus" then
-            if Suite.InstallerLayout.NexusScale(Suite.InstallerPreviewModel.Viewport()) ~= 1 then expectedTransforms = expectedTransforms + 1 end
-        elseif Suite.InstallerLayout.FrameFit(id, nil) ~= nil then
-            expectedTransforms = expectedTransforms + 1
-        end
-    end
+    -- Every layout fits its group auras once, including full-scale Nexus.
+    local expectedTransforms = expectedLayouts
     local keys = Suite.API.GetSetupFramePresetKeys()
     assert(type(keys) == "table" and #keys == expectedLayouts, "GetSetupFramePresetKeys returned wrong count")
     assert(transforms == 0, "GetSetupFramePresetKeys ran " .. transforms .. " transforms")
@@ -160,6 +154,12 @@ do
     _G.MSUF_EncodeCompactTable = function() return "MSUF3:enc2" end
     local yuluNewEnc = Suite.API.GetSetupFramePreset("yulu")
     assert(transforms == afterFull1 + 2 and yuluNewEnc.compact ~= yuluResized.compact, "codec swap kept stale cached preset")
+    local nexus = Suite.API.GetSetupFramePreset("nexus")
+    local beforeCodec = transforms
+    _G.MSUF_TryDecodeCompactString = function() return { kind = "all", payload = {} } end
+    local decoded = Suite.API.GetSetupFramePreset("nexus")
+    assert(transforms == beforeCodec + 1 and decoded.compact ~= nexus.compact, "Nexus reused a different codec's layout")
+    assert(Suite.API.GetSetupFramePreset("nexus").compact == decoded.compact and transforms == beforeCodec + 1)
     assert(Suite.API.GetSetupFramePreset("unknown_layout") == nil, "unknown layout returned a preset")
     -- Without a codec on Forever (where Nexus always transforms), nexus must not advertise as available.
     local SuiteForever = Boot({ root = root, forever = true })

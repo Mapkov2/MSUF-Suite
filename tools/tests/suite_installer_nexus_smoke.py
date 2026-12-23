@@ -42,7 +42,7 @@ local function CheckUnitText(db)
         assert(u.textCenter == mode, key .. " health text does not fit the side frame")
     end
 end
-local function CheckGroups(db, width, height)
+local function CheckGroups(db, width, height, fitted)
     for _, key in ipairs({ "gf_party", "gf_raid", "gf_mythicraid" }) do
         local g = db[key]
         local count = key == "gf_party" and 5 or key == "gf_raid" and 40 or 20
@@ -52,22 +52,37 @@ local function CheckGroups(db, width, height)
         assert(cols <= g.maxColumns and g.offsetX + w < width / 2, key .. " too wide")
         assert(height / 2 - g.offsetY - h / 2 > 32 and height / 2 - g.offsetY + h / 2 < height * .78, key .. " overlaps chat")
         assert(g.nameMaxChars > 0 and g.fontStyle.nameMaxChars and g.nameShortenEnabled, key .. " has no name limit")
-        local right = g.width + g.raidMarkerX - g.raidMarkerSize
-        assert(g.nameOffsetX + g.nameMaxChars * g.nameFontSize < right, key .. " name meets marker")
-        assert(g.raidMarkerX < g.leaderIconX - g.leaderIconSize)
         assert(g.roleIconStyle == "MSUF_ROLES" and g.roleIconShowTank and g.roleIconShowHealer and not g.roleIconShowDPS)
-        local edge = g.roleIconX + g.roleIconSize
-        local top = g.roleIconY + g.roleIconSize
-        for _, name in ipairs({ "externals", "debuff", "buff" }) do
-            local lane = g.auras[name]
-            assert(lane.anchor == "BOTTOMLEFT" and lane.x > edge and lane.y > g.powerHeight, key .. " " .. name)
-            edge = lane.x + lane.size
-            top = math.max(top, lane.y + lane.size)
+        if fitted then
+            assert(g.roleIconAnchor == "TOPLEFT" and g.leaderIconAnchor == "TOPRIGHT")
+            assert(g.nameOffsetX > g.roleIconSize and g.nameRightInset > g.leaderIconSize)
+            assert(g.nameOffsetX + g.nameMaxChars * g.nameFontSize * .8 < g.width - g.nameRightInset)
+            local edge = 0
+            for _, name in ipairs({ "debuff", "externals", "buff" }) do
+                local lane = g.auras[name]
+                assert(lane.anchor == "BOTTOMLEFT" and lane.x > edge and lane.y > g.powerHeight, key .. " " .. name)
+                edge = lane.x + (lane.size + lane.spacing) * lane.max - lane.spacing
+            end
+            assert(g.raidMarkerAnchor == "BOTTOMRIGHT" and edge < g.width + g.raidMarkerX - g.raidMarkerSize)
+            assert(g.statusTextAnchor == "TOP" and g.statusOffsetY == -1)
+        else
+            -- The original unscaled export is also imported directly below.
+            local right = g.width + g.raidMarkerX - g.raidMarkerSize
+            assert(g.nameOffsetX + g.nameMaxChars * g.nameFontSize < right, key .. " name meets marker")
+            assert(g.raidMarkerX < g.leaderIconX - g.leaderIconSize)
+            local edge = g.roleIconX + g.roleIconSize
+            local top = g.roleIconY + g.roleIconSize
+            for _, name in ipairs({ "externals", "debuff", "buff" }) do
+                local lane = g.auras[name]
+                assert(lane.anchor == "BOTTOMLEFT" and lane.x > edge and lane.y > g.powerHeight, key .. " " .. name)
+                edge = lane.x + lane.size
+                top = math.max(top, lane.y + lane.size)
+            end
+            assert(edge + (g.showGroupNumber and 20 or 2) <= g.width)
+            assert(top < g.height / 2 + g.readyCheckY - g.readyCheckSize / 2)
+            assert(g.readyCheckY + g.readyCheckSize / 2 < g.height / 2 - g.nameFontSize - 2)
+            assert(g.statusOffsetY == g.readyCheckY and g.readyCheckX - g.readyCheckSize / 2 > g.width * .25)
         end
-        assert(edge + (g.showGroupNumber and 20 or 2) <= g.width)
-        assert(top < g.height / 2 + g.readyCheckY - g.readyCheckSize / 2)
-        assert(g.readyCheckY + g.readyCheckSize / 2 < g.height / 2 - g.nameFontSize - 2)
-        assert(g.statusOffsetY == g.readyCheckY and g.readyCheckX - g.readyCheckSize / 2 > g.width * .25)
     end
 end
 local function CheckTracker(c)
@@ -290,9 +305,9 @@ for _, forever in ipairs({ false, true }) do
         local buffs = fitted.playerAuras
         local left = scene.minimap.x + buffs.x - 16 - buffs.perRow * (buffs.iconWidth + buffs.spacing) + buffs.spacing
         assert(left >= Right(scene.experience) + 4 and buffs.x <= -map.elementSize - map.elementDistance - 3)
-        local db = Suite.InstallerLayout.NexusFrames(frames, Suite.InstallerLayout.NexusScale(view))
+        local db = Suite.InstallerProfiles.FitFrames(frames, {layout="nexus", view=view})
         CheckUnitText(db)
-        CheckGroups(db, size[1], size[2])
+        CheckGroups(db, size[1], size[2], true)
         local b, q = fitted.announcements, fitted.questProgress
         local center = size[1]/2
         local zoneRight = center + 330*b.scale/100
@@ -579,7 +594,24 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
         end
         assert(env.MSUF_DB.general.castbarPlayerDetached and not env.MSUF_DB.general.anchorToCooldown)
         assert(not env.MSUF_DB.general.globalUiScaleValue)
-        CheckGroups(env.MSUF_DB, width == 121 and 1280 or 2134, width == 121 and 720 or 1200)
+        CheckGroups(env.MSUF_DB, width == 121 and 1280 or 2134, width == 121 and 720 or 1200, text == "MSUF3:fit")
+        local db = env.MSUF_DB
+        if text == "MSUF3:fit" then
+            local old = db.general.fontKey
+            for _, face in ipairs({ "FRIZQT", "EXPRESSWAY" }) do
+                db.general.fontKey = face
+                for _, key in ipairs({ "player", "target", "gf_party", "gf_raid", "nameplates" }) do
+                    local scope = db[key]
+                    if scope then
+                        assert(not scope.fontOverride, key .. " replaced the shared font")
+                        if core.UF.FontScopedValue then
+                            assert(core.UF.FontScopedValue(scope, db.general, "fontKey") == face, key .. " ignored Shared")
+                        end
+                    end
+                end
+            end
+            db.general.fontKey = old
+        end
         assert(core.Client.SupportsGroupKind("mythicraid") == (client == "Mainline"))
         for _, kind in ipairs({"party", "raid", "mythicraid"}) do
             if core.Client.SupportsGroupKind(kind) then
@@ -588,7 +620,13 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
                     local path = core.GF.GetRoleTexture(kind, role)
                     assert(path and path:find("MSUFRoles", 1, true), kind .. " " .. role .. " custom role missing")
                 end
-                assert(core.GF.ResolveNameTruncation(kind) == g.nameMaxChars, kind .. " name override lost")
+                local limit = core.GF.ResolveNameTruncation(kind)
+                if text == "MSUF3:fit" and not core.UF.FontKeyOwned then
+                    local narrowest = math.min(db.gf_party.nameMaxChars, db.gf_raid.nameMaxChars, db.gf_mythicraid.nameMaxChars)
+                    assert(limit == narrowest and limit > 0, kind .. " lost the shared name limit")
+                else
+                    assert(limit == g.nameMaxChars, kind .. " name override lost")
+                end
                 local count = kind == "party" and 5 or kind == "raid" and 40 or 20
                 local _, _, w, h = core.GF.GetGridMetrics(kind, count)
                 assert(w == (g.width + g.spacing) * math.ceil(count / g.unitsPerColumn) - g.spacing)

@@ -145,8 +145,10 @@ end
 local function CheckUpperRightLayout(Suite, profile, frames)
     assert(frames.boss.anchorFrameName == "UIParent" and frames.boss.point == "TOPRIGHT"
         and frames.boss.relativePoint == "TOPRIGHT" and not frames.boss.screenPositionHeight)
-    for _, viewport in ipairs({ { width = 1024, height = 768 }, { width = 1920, height = 1080 },
-        { width = 2560, height = 1440 } }) do
+    for _, viewport in ipairs({ { width = 1024, height = 768 }, { width = 1280, height = 720 },
+        { width = 1366, height = 768 }, { width = 1600, height = 900 },
+        { width = 1920, height = 1080 }, { width = 2560, height = 1440 } }) do
+        viewport.raid = 40
         local scene = Suite.InstallerPreviewModel.Build(profile, frames, "preMidnight", nil, viewport)
         local boss, menu, left, right = scene.boss, scene.data1, scene.bar1, scene.bar2
         assert(menu.x + menu.width / 2 == (left.x + right.x + right.width) / 2
@@ -157,6 +159,17 @@ local function CheckUpperRightLayout(Suite, profile, frames)
         assert(boss.y >= debuffBottom + 6 and boss.y < scene.quests.y and boss.x + boss.width + clearance == scene.quests.x,
             "the boss stack must clear player debuffs and reserve room for its buff row beside the quest tracker")
         assert(boss.y + boss.height + math.abs(frames.boss.spacing) * 4 < menu.y)
+        -- The preview samples one row. Allow a full catalog of 33 buffs, the DoT row and 11 defensives.
+        local cd, raid, last = scene.utilityCooldowns.config, scene.raid, scene.boss5Cast
+        local half = (cd.buf_perRow * (cd.buf_size + cd.buf_spacing) - cd.buf_spacing) / 2
+        local center = scene.cooldowns.x + scene.cooldowns.width / 2
+        local top = scene.cooldowns.y - cd.buf_gap - math.ceil(33 / cd.buf_perRow) * (cd.buf_size + cd.buf_spacing)
+            + cd.buf_spacing - cd.c3_gap - cd.c3_size
+        assert(center - half >= raid.x + raid.width, "buffs intersect the 40-player grid")
+        assert(center + half <= last.x or top >= last.y + last.height, "buffs or DoTs intersect boss casts")
+        local later = cd.def_laterSize > 0 and cd.def_laterSize or cd.def_size
+        local height = cd.def_size + (math.ceil(11 / cd.def_perRow) - 1) * (later + cd.def_spacing)
+        assert(scene.player.y - height >= raid.y + raid.height, "defensives intersect the 40-player grid")
     end
 end
 local function CheckObjectiveTracker(modules)
@@ -179,7 +192,7 @@ end
 local function CheckNameplates(profile)
     local settings = profile.suite.modules.nameplates
     local text = profile.nameplateShared.nameplates
-    assert(text.fontOverride and text.fontSize == 10 and text.nameFontSize == 10
+    assert(text.fontOverride == false and text.fontSize == 10 and text.nameFontSize == 10
         and not text.fontKey and text.fontSlug and text.nameFormat == "ABBREV")
     assert(text.nameColorMode == "CLASS" and text.nameClassColor and text.npcNameRed and not text.nameNpcClassColor,
         "friendly names must use class and reaction colors")
@@ -239,7 +252,7 @@ local function CheckRetailLayouts(Suite, preset, frames)
     for spec, spells in pairs(cdm.Presets.RAID_ESSENTIALS) do
         count = count + 1
         cd.ess_perRow = math.min(#spells, cd.ess_maxIcons)
-        for _, width in ipairs({ 1280, 1920, 2560 }) do
+        for _, width in ipairs({ 1280, 1366, 1440, 1536, 1920, 2560 }) do
             for _, utility in ipairs({ 1, 5, 12 }) do
                 cd.uti_perRow = utility
                 local scene = Suite.InstallerPreviewModel.Build(variant, frames, "preMidnight", nil,
@@ -250,6 +263,14 @@ local function CheckRetailLayouts(Suite, preset, frames)
                 assert(power.x == ess.x and class.x == ess.x and power.width == ess.width and class.width == ess.width)
                 assert(ext.x == p.x and ext.y == p.y + p.height, "potions detach from player: " .. spec)
                 local u, cast = scene.utilityCooldowns, scene.playerCast
+                -- Stress the factory configuration with 32 entries including overflow and trinkets.
+                assert(u.y >= p.y + p.height, "Utility clips the player frame")
+                local rows = utility == 12 and math.ceil(32 / u.columns) or 1
+                if utility == 12 then
+                    assert(u.width == 287 and u.columns == (scene.height < 812 and 16 or 12))
+                end
+                local bottom = u.y + rows * u.iconHeight + (rows - 1) * u.gap + cast.height
+                assert(bottom <= scene.height - 130, "Utility or player cast overlaps the stance bar")
                 assert(u.x + u.width / 2 == ess.x + ess.width / 2
                     and u.x == cast.x and u.width == cast.width and u.y + u.height == cast.y, "utility anchors: " .. spec)
             end
@@ -391,7 +412,9 @@ for _, forever in ipairs({ false }) do
     local scene = Suite.InstallerPreviewModel.Build(preset, frames, "preMidnight", nil, {width = 1920, height = 1080})
     assert(scene.player.width == 209 and scene.player.x + scene.player.width + 20 == scene.cooldowns.x)
     assert(scene.target.x == scene.cooldowns.x + scene.cooldowns.width + 19)
-    assert(scene.player.y == 692.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 451 and scene.focus.y + scene.focus.height < scene.party1.y)
+    local raidScene = Suite.InstallerPreviewModel.Build(preset, frames, "preMidnight", nil, {width = 1920, height = 1080, raid = 40})
+    assert(scene.player.y == 692.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 298.5
+        and scene.focus.y + scene.focus.height < scene.party1.y and scene.focus.y + scene.focus.height < raidScene.raid.y)
     CheckUpperRightLayout(Suite, preset, frames)
     assert(scene.cooldowns.count == 9 and scene.cooldowns.y == 692)
     assert(scene.utilityCooldowns.width == 287 and scene.utilityCooldowns.width == scene.cooldowns.width and scene.playerCast.x == scene.utilityCooldowns.x

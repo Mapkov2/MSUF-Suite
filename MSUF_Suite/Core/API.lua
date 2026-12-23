@@ -85,12 +85,7 @@ local function SetupPresetCompact(id)
         and slot.w == w and slot.h == h and slot.pw == pw and slot.ph == ph and slot.scale == scale then
         return slot.compact
     end
-    local host, presets = Suite.HostBridge, Suite.Presets
-    local compact = id == "modernDark" and source or host.LayoutFrameCompact(id)
-    if compact and forever and (id == "blizzard" or id == "modernDark"
-        or id == "preMidnight" or id == "wayfarer") then
-        compact = host.TransformFrameFactory(compact, presets.CopyCombatText, id) or compact
-    end
+    local compact = Suite.HostBridge.LayoutFrameCompact(id, view, source)
     if type(compact) == "string" and compact ~= "" then
         setupPresetCache[id] = {
             source = source, forever = forever, encode = encode, decode = decode,

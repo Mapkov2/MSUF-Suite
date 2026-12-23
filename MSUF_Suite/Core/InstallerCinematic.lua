@@ -50,7 +50,7 @@ function Cinematic.Frames(source, view)
     tot.offsetY = -g.castbarTargetBarHeight - 9
     pet.directNameWidth, tot.directNameWidth = pet.width - 6, tot.width - 6
     local party = f.gf_party
-    party.width, party.height, party.spacing, party.offsetX = Size(98, s, 84), Size(22, s, 19), Size(6, s, 5), 12
+    party.width, party.height, party.spacing, party.offsetX = Size(98, s, 84), Size(22, s, 28), Size(6, s, 5), 12
     local focus, boss = f.focus, f.boss
     focus.width, focus.height = Size(134, s, 104), Size(18, s, 16)
     boss.width, boss.height = Size(130, s, 104), focus.height

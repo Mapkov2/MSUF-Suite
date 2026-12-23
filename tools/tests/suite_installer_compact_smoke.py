@@ -434,6 +434,124 @@ local function checkUtilities(S,key,m)
     end
 end
 
+-- Check full lanes, including every simultaneous healer indicator of one
+-- spec. Coordinates here are local to the individual button, from below.
+local function checkGroup(g, label)
+    local power = g.powerBarEnabled and g.powerHeight or 0
+    if g.powerBarDetached and power>0 then
+        assert(g.detachedPowerBarOffsetY==power and g.detachedPowerBarHeight==power, label.." power cuts across auras")
+    end
+    assert(not g.screenPositionHeight and not g.screenPositionMode, label.." stale screen reference")
+    assert(g.nameMaxChars>=3 and g.fontStyle.nameFormat and g.nameFormat=="CUT", label.." unbounded name")
+    local top = g.height - (g.nameBarEnabled and g.nameBarHeight or g.nameFontSize + 1)
+    local boxes = {}
+    local function add(name, x, y, width, height, status)
+        local b = {name=name, x=x, y=y, width=width, height=height}
+        assert(x>=1 and y>=power+1 and x+width<g.width and y+height<(status and g.height or top),
+            label.." "..name.." outside group content: "..table.concat({x,y,width,height,g.width,g.height},","))
+        for _,other in ipairs(boxes) do
+            assert(separate(b,other), label.." "..name.." covers "..other.name)
+        end
+        boxes[#boxes+1] = b
+    end
+    assert(g.auras.enabled~=false and not g.auras.dynamicScale and not g.autoScaleAurasOnResize, label)
+    for _,key in ipairs({"buff","debuff","externals"}) do
+        local lane = assert(g.auras[key])
+        assert(lane.enabled~=false and lane.max>0 and lane.perRow>=lane.max, label.." missing "..key)
+        assert(lane.size>=8 and lane.iconScale==100, label.." small "..key)
+        assert(lane.cooldownDecimalSeconds==0, label.." decimals cover the icon")
+        if lane.size<14 then
+            assert(lane.showCooldown==false and lane.showCooldownSwipe, label.." minute timer wider than "..key)
+        end
+        if lane.showStacks~=false and lane.showCooldown~=false then
+            assert(lane.cooldownAnchor=="TOP" and lane.stackAnchor=="BOTTOMRIGHT"
+                and lane.cooldownSize+lane.stackSize<lane.size, label.." timer covers stacks")
+        end
+        local left = lane.anchor=="BOTTOMLEFT" and lane.growth=="RIGHTUP"
+        assert(left or lane.anchor=="BOTTOMRIGHT" and lane.growth=="LEFTUP", label.." unexpected "..key.." anchor")
+        local width = lane.max*(lane.size+lane.spacing)-lane.spacing
+        add(key, left and lane.x or g.width+lane.x-width, lane.y, width, lane.size)
+    end
+    assert(g.nameOffsetX>=0, label.." name span starts outside frame")
+    for _,key in ipairs({"raidMarker","readyCheck","resurrect","summon","phase","pvpIcon","groupNumber"}) do
+        if key~="groupNumber" or g.showGroupNumber then
+            local size = g[key.."Size"] or g[key.."IconSize"]
+            local anchor, dx, dy = g[key.."Anchor"], g[key.."X"], g[key.."Y"]
+            assert((anchor=="BOTTOMRIGHT" or anchor=="TOPRIGHT") and size>=5, label.." "..key.." "..size)
+            add(key, g.width+dx-size, anchor=="TOPRIGHT" and g.height+dy-size or dy, size, size, true)
+        end
+    end
+    if g.roleIcon then add("role",1,g.height-1-g.roleIconSize,g.roleIconSize,g.roleIconSize,true) end
+    if g.leaderIcon or g.assistIcon then
+        local size = g.leaderIconSize
+        add("leader",g.width-1-size,g.height-1-size,size,size,true)
+    end
+    local base = #boxes
+    local si = g.spellIndicators
+    if si and si.enabled then
+        assert(si.style.showCooldownSwipe and si.style.showStacks, label.." healer duration or stacks lost")
+        for spec,entries in pairs(si.specs) do
+            for i=#boxes,base+1,-1 do boxes[i]=nil end
+            for spell,entry in pairs(entries) do
+                local p = entry.placed
+                if p and p.type~="none" and entry.enabled~=false then
+                    assert(p.anchor=="BOTTOMLEFT" and p.size>=8, label.." "..spec.." "..spell)
+                    if p.type=="icon" and si.style.showCooldownText~=false then
+                        assert(p.size>=14 and si.style.cooldownSize+si.style.stackSize<p.size,
+                            label.." healer timer or stacks exceed icon "..spell)
+                    end
+                    add(spec.." "..spell, p.x, p.y, p.size, p.size)
+                end
+            end
+        end
+    end
+end
+
+local function checkSharedFont(frames, key)
+    local general = frames.general
+    assert(general._fontScopeKey=="shared" and general.menuFontKey=="GLOBAL", key.." starts outside Shared")
+    for unit,scope in pairs(frames) do
+        if type(scope)=="table" and scope~=general then
+            assert(not scope.fontOverride and not scope.fontKey, key.." owns a font on "..unit)
+            for field,on in pairs(scope.fontStyle or {}) do
+                assert(not on or field=="nameFormat" or field=="nameMaxChars" or field=="nameColorMode",
+                    key.." blocks Shared "..unit.." "..field)
+            end
+        end
+    end
+end
+
+local function checkGroupImports(S, key, profile, source)
+    local quick = assert(S.API.GetSetupFramePreset(key), key)
+    local frames = assert(fixtures[quick.compact],key).payload
+    checkSharedFont(frames,key)
+    for _,id in ipairs({"gf_party","gf_raid","gf_mythicraid"}) do
+        checkGroup(frames[id], key.." setup "..id)
+    end
+    -- Verify the installed and previewed copies from full HD to 4K.
+    for _,size in ipairs({{1920/1.15,1080/1.15},{1920,1080},{2560,1440},{3440,1440},{3840,2160}}) do
+        local view = {width=size[1],height=size[2]}
+        local compact = assert(S.HostBridge.LayoutFrameCompact(key,view))
+        local installed = assert(fixtures[compact],key).payload
+        checkSharedFont(installed,key)
+        for _,count in ipairs({false,20,40}) do
+            view.raid=count
+            local scene=S.InstallerPreviewModel.Build(profile,source,key,nil,view)
+            local group = assert(scene.raid or scene.party or scene.party1)
+            local g = count==20 and installed.gf_mythicraid
+            if not g or not g.enabled then g = count and installed.gf_raid or installed.gf_party end
+            local label = key.." "..view.width.."x"..view.height.." "..tostring(count or "party")
+            checkGroup(g,label)
+            assert(group.config.width==g.width and group.config.height==g.height
+                and group.config.offsetX==g.offsetX and group.config.offsetY==g.offsetY, label.." preview differs")
+            for _,name in ipairs({"buff","debuff","externals"}) do
+                local lane, authored = g.auras[name], source[count and "gf_raid" or "gf_party"].auras[name]
+                assert(lane.max>=authored.max and lane.size==group.config.auras[name].size, label.." lost "..name)
+            end
+        end
+    end
+end
+
 local function checkCatalog(S, layouts)
     local accents = {}
     for _, entry in ipairs(layouts) do
@@ -441,6 +559,7 @@ local function checkCatalog(S, layouts)
         local frames = assert(S.HostBridge.FactoryFramePreview(key))
         local original = assert(S.ProfileIO.PrepareProfile(S.Presets.Layout(key, "Module"), false))
         local profile = S.Presets.SetupProfile(original, key)
+        checkGroupImports(S,key,profile,frames)
         local choice = {layout=key,width=1280,height=720}
         local stagedProfile = S.CopyValue(profile)
         S.Presets.ApplyLayout(stagedProfile.suite.modules,choice)
@@ -505,6 +624,8 @@ local function checkCatalog(S, layouts)
             for _, count in ipairs({false, 20, 40}) do
                 local view = {width=size[1], height=size[2], raid=count}
                 local scene = S.InstallerPreviewModel.Build(profile, frames, key, nil, view)
+                local cell = assert(scene.raid or scene.party or scene.party1, key)
+                checkGroup(cell.config, key.." "..view.width.."x"..view.height.." "..tostring(count or "party"))
                 if key=="preMidnight" or key=="blizzard" then
                     for _, id in ipairs({"bar11", "bar12"}) do
                         local row = assert(scene[id], key.." missing "..id)
@@ -600,7 +721,8 @@ local function checkCatalog(S, layouts)
                     assert(scene.bar1.panelKey=="bar1" and scene.bar5.panelKey=="bar5")
                     assert(scene.player.plate and scene.target.plate and scene.playerValues.plateLabel)
                     if scene.party then
-                        assert(scene.party.barMask:find("YuluParty") and scene.party.config.nameAnchor=="CENTER")
+                        assert(scene.party.barMask:find("YuluParty") and scene.party.config.nameAnchor=="TOPLEFT"
+                            and scene.party.config.nameRightInset>scene.party.config.hpTextRightFontSize*4)
                     end
                     if view.width==2558 and view.height==1437 then
                         assert(math.abs(scene.playerPortrait.x-784)<2 and math.abs(scene.playerPortrait.y-1102)<2)
@@ -961,6 +1083,8 @@ print("Eleven presets, both clients, 71 shared viewports plus Sha 1440x810, Yulu
 def main():
     root = Path(sys.argv[1]).resolve()
     fixtures = {}
+    unit = literal(PRESETS / "ModernDarkFactory.lua", "Suite.ModernDarkUnitFramesCompact")
+    fixtures[unit] = decode(unit, "MSUF3:")
     for key in factory.LAYOUTS:
         file = PRESETS / (key + "Factory.lua")
         assert file.read_text(encoding="utf-8").strip() == factory.build(key).strip()

@@ -74,25 +74,16 @@ local function Groups(f, s, view)
     local scale = party.height / 56
     party.spacing, party.powerHeight = Size(13, scale, 7), Size(5, scale, 3)
     party.detachedPowerBarHeight, party.detachedPowerBarWidth = party.powerHeight, party.width - 6
-    party.detachedPowerBarOffsetY = Size(22, scale)
-    party.nameOffsetY, party.nameFontSize = -Size(19, scale), Size(10, scale, 8)
-    party.hpTextRightFontSize, party.hpTextRightOffsetY = Size(9, scale, 8), Size(11, scale)
+    party.detachedPowerBarOffsetY = party.detachedPowerBarHeight
+    party.nameFontSize = Size(10, scale, 8)
     party.offsetX, party.offsetY = max(Size(376, s), Size(21, s) + 230), Size(325, s)
-    for name, lane in pairs(party.auras) do
-        if name == "buff" or name == "debuff" or name == "externals" then
-            lane.size = Size(name == "debuff" and 26 or 21, s, 12)
-            lane.x = Size(8, s) * (name == "debuff" and -1 or 1)
-            lane.y = -Size(name == "externals" and 28 or name == "debuff" and 6 or 0, s)
-        end
-    end
     local tracker = Size(265, s, 220) + Size(35, s)
     for _, key in ipairs({ "gf_raid", "gf_mythicraid" }) do
         local g = f[key]
-        g.width, g.height, g.spacing = Size(50, s, 45), Size(36, s, 19), Size(5, s, 3)
+        g.width, g.height, g.spacing = Size(68, s, 45), Size(36, s, 26), Size(5, s, 3)
         g.offsetX = Size(76, s)
         g.offsetY = -min(Size(399, s), view.height - tracker - 8 * (g.height + g.spacing) - 6)
-        g.nameFontSize, g.nameOffsetY = Size(9, s, 7), -Size(8, s, 4)
-        g.hpTextCenterOffsetY, g.hpTextCenterFontSize = -g.nameOffsetY, g.nameFontSize
+        g.nameFontSize = Size(9, s, 8)
     end
 end
 

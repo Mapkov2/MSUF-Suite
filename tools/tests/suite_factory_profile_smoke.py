@@ -88,7 +88,8 @@ local function Check(profile, how)
         end
     end
     local shared = profile.nameplateShared
-    assert(not (shared and shared.nameplates and shared.nameplates.fontKey), how .. ": fixed nameplate face")
+    assert(not (shared and shared.nameplates and (shared.nameplates.fontKey or shared.nameplates.fontOverride)),
+    how .. ": fixed nameplate face")
     assert(m.cooldownManager.specPositions == true, how .. ": cooldown layouts do not save automatically")
     local cdm = m.cooldownManager
     assert(cdm.globalZoom == 8 and cdm.globalScale == 100 and cdm.assistIconZoom == Suite.CDM.INHERIT_ZOOM,
@@ -212,6 +213,10 @@ def check_setup_fonts(root):
                         continue
                     payload = frames[b"payload"]
                     assert payload[b"general"][b"fontKey"] and payload[b"general"][b"menuFontKey"] == b"GLOBAL", name
+                    general = payload[b"general"]
+                    for key, value in general.items():
+                        if key.endswith((b"SpellNameFont", b"TimeFont", b"TargetNameFont")):
+                            assert value == b"GLOBAL", (name, key)
                     for unit, config in payload.items():
                         if unit != b"general" and isinstance(config, dict):
                             assert not config.get(b"fontKey"), (name, unit)
@@ -227,6 +232,7 @@ def check_setup_fonts(root):
                             assert not value, (name, module, key)
                 shared = profile.get(b"nameplateShared", {})
                 if b"nameplates" in shared:
+                    assert shared[b"nameplates"].get(b"fontOverride") is False, name
                     assert b"fontKey" not in shared[b"nameplates"] and b"nameplates.fontKey" in shared[b"clear"], name
             elif name.endswith("SkinCompact"):
                 assert data[b"payload"][b"typography"][b"followMSUF"], name

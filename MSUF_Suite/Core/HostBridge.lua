@@ -558,36 +558,36 @@ function HostBridge.StyleFrameFactory(compact, modes)
     return HostBridge.TransformFrameFactory(compact, Suite.InstallerFrameColors.Apply, modes)
 end
 
--- A single cached encoding covers repeated requests from the Core setup
--- card. The Suite wizard may additionally be previewing a new global scale.
-local lastNexusSource, lastNexusScale, lastNexusCompact
+-- Share the fitted Nexus export between setup screens using the same scale and codec.
+local lastNexusSource, lastNexusScale, lastNexusCompact, lastNexusEncode, lastNexusDecode
 local function NexusCompact(compact, viewport)
-    if not compact then return nil end
-    local scale = Suite.InstallerLayout.NexusScale(viewport or Suite.InstallerPreviewModel.Viewport())
-    if scale == 1 and not Suite.Client.isForever then return compact end
-    if compact == lastNexusSource and scale == lastNexusScale then return lastNexusCompact end
-    local result = HostBridge.TransformFrameFactory(compact, Suite.InstallerLayout.NexusFrames, scale)
+    viewport = viewport or Suite.InstallerPreviewModel.Viewport()
+    local scale = Suite.InstallerLayout.NexusScale(viewport)
+    if compact == lastNexusSource and scale == lastNexusScale
+        and MSUF_EncodeCompactTable == lastNexusEncode and MSUF_TryDecodeCompactString == lastNexusDecode then return lastNexusCompact end
+    local result = HostBridge.TransformFrameFactory(compact, Suite.InstallerProfiles.FitFrames, {layout="nexus", scale=scale, view=viewport})
     if not result then return scale == 1 and compact or nil end
     lastNexusSource, lastNexusScale, lastNexusCompact = compact, scale, result
+    lastNexusEncode, lastNexusDecode = MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString
     return result
 end
 
 -- The optional layouts come from the setup presets (Core/Presets.lua); the
 -- standard Suite and Forever frames stay in the core.
-function HostBridge.LayoutFrameCompact(layout, viewport)
+local function FrameSource(layout)
     if not Suite.Presets.IsLayout(layout) then return HostBridge.FactoryFrameCompact(layout == "forever") end
-    local compact = layout == "modernDark" and HostBridge.ModernDarkFrameCompact() or Suite.Presets.Layout(layout, "Frames")
-    if not compact then return nil end
+    return layout == "modernDark" and HostBridge.ModernDarkFrameCompact() or Suite.Presets.Layout(layout, "Frames")
+end
+function HostBridge.LayoutFrameCompact(layout, viewport, source)
+    local compact = source or FrameSource(layout)
+    if not compact or not Suite.Presets.IsLayout(layout) then return compact end
     if layout == "nexus" then return NexusCompact(compact, viewport) end
-    local transform, options = Suite.InstallerLayout.FrameFit(layout, viewport)
-    if not transform then return compact end
-    return HostBridge.TransformFrameFactory(compact, transform, options) or compact
+    local options = {layout=layout, view=viewport or Suite.InstallerPreviewModel.Viewport()}
+    return HostBridge.TransformFrameFactory(compact, Suite.InstallerProfiles.FitFrames, options) or compact
 end
 
 function HostBridge.FactoryFramePreview(layout)
-    local compact = (layout == "sha" or layout == "yulu" or layout == "nexus" or layout == "glow"
-        or layout == "cinematic" or Suite.InstallerLayout.IsCompact(layout))
-        and Suite.Presets.Layout(layout, "Frames") or HostBridge.LayoutFrameCompact(layout)
+    local compact = FrameSource(layout)
     if type(compact) ~= "string" then return nil end
     if framePreviews[compact] then return framePreviews[compact] end
     local envelope = FrameEnvelope(compact)
@@ -627,8 +627,7 @@ function HostBridge.SuppressEditElement(owner, key, claim)
     if claim then HostBridge.RefreshSuppressedEditElements() end
 end
 
--- Profile references are read-only outside the host's variant adapter. Host
--- profile operations remain the host's own entry points on every generation.
+-- Profile references are read-only outside the host's variant adapter.
 local function FrameProfiles()
     local root = _G.MSUF_GlobalDB
     return type(root) == "table" and type(root.profiles) == "table" and root.profiles or nil
@@ -639,9 +638,7 @@ function HostBridge.FrameProfile(name)
     return profiles and profiles[name]
 end
 
-function HostBridge.HasFrameProfiles()
-    return FrameProfiles() ~= nil
-end
+function HostBridge.HasFrameProfiles() return FrameProfiles() ~= nil end
 
 function HostBridge.FrameProfileNames()
     local names = {}

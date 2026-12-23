@@ -220,9 +220,6 @@ function Layout.NexusFrames(source, scale)
             Fit(group, scale, "offsetX offsetY width height powerHeight spacing")
             Fit(group, scale, "nameFontSize", 10)
             group.width, group.height = math.max(96, group.width), math.max(54, group.height)
-            group.nameMaxChars = math.floor((group.width - 33) / group.nameFontSize)
-            local edge = math.floor(group.width / 2) - 9
-            group.readyCheckX, group.resurrectX, group.summonX = edge, -edge, edge - 14
             if key == "gf_party" and scale < .57 then group.offsetY = group.offsetY + 28 end
             if key == "gf_raid" and group.offsetX + group.width * 8 + group.spacing * 7 >= 1066 * scale then
                 Suite.Presets.NexusGrid(group)
@@ -447,23 +444,12 @@ function Layout.CompactScale(view)
 end
 local function FitCompactGroups(frames, view, scale, deck)
     Suite.Presets.RaidGrid(frames, view, deck and "deck" or "centered")
-    for _, key in ipairs({ "gf_party", "gf_raid", "gf_mythicraid" }) do
-        local group = frames[key]
-        local party = key == "gf_party"
-        if party then
-            Fit(group, scale, "offsetX offsetY spacing")
-            Fit(group, scale, "width", 91)
-            Fit(group, scale, "height", 34)
-            Fit(group, scale, "nameFontSize", 9)
-        end
-        group.nameMaxChars = math.max(3, math.floor((group.width - 30) / group.nameFontSize))
-        local edge = math.floor(group.width / 2) - 8
-        group.readyCheckX, group.summonX, group.resurrectX = edge, edge - 14, -edge
-        group.pvpIconX = group.width - 14
-        if not deck and party then
-            group.offsetX = math.floor(view.width / 2 - 300 * scale)
-        end
-    end
+    local party = frames.gf_party
+    Fit(party, scale, "offsetX offsetY spacing")
+    Fit(party, scale, "width", 91)
+    Fit(party, scale, "height", 34)
+    Fit(party, scale, "nameFontSize", 9)
+    if not deck then party.offsetX = math.floor(view.width / 2 - 300 * scale) end
 end
 
 function Layout.CompactFrames(source, view)
@@ -750,8 +736,8 @@ function Layout.PrepareNotices(m, view, layout)
         elseif layout == "blizzard" and (narrow or view.height < 860) then
             rolls.point, rolls.x, rolls.y, rolls.scale = 1, 208, -math.ceil((view.height / 2 + 5) / .8), 80
         elseif layout == "preMidnight" and (view.width < 1500 or view.height < 850) then
-            rolls.point, rolls.x, rolls.y, rolls.scale = 2, view.width < 1200 and -235 or narrow and -310 or -240, -338, 80
-            if view.width < 1100 then rolls.width, rolls.x, rolls.scale, rolls.y = 300, -304, 70, -387 end
+            rolls.point, rolls.x, rolls.scale, rolls.width = 1, narrow and 300 or 365, 70, 300
+            rolls.y = -math.floor((view.height / 2 - 216) / .7)
         elseif layout == "modernDark" and (view.width < 1820 or view.height < 900) then
             rolls.point, rolls.width, rolls.scale = 1, 300, view.width < 1120 and 55 or 70
             rolls.x, rolls.y = math.ceil((not Suite.Presets.CompactDark(view) and 25400 or 21400) / rolls.scale), -math.ceil(6500 / rolls.scale)
@@ -763,7 +749,7 @@ function Layout.PrepareNotices(m, view, layout)
         end
     end
     if toast then
-        toast.scale = narrow and 75 or 90
+        toast.scale = (narrow or layout == "blizzard" and view.height < 800 or layout == "preMidnight" and view.height < 850) and 75 or 90
         if deck then
             local y = chat and chat.enabled and chat.lockWindowSize and chat.windowHeight + 102 or 84
             toast.point, toast.x, toast.y = 1, 18, -math.ceil(y * 100 / toast.scale)

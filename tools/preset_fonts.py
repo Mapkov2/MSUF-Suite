@@ -27,6 +27,7 @@ def inherit_module_fonts(envelope):
     # An omitted key alone would leave the previous face pinned in that scope.
     shared = profile.get(b"nameplateShared")
     if shared and b"nameplates" in shared:
+        shared[b"nameplates"][b"fontOverride"] = False
         shared[b"nameplates"].pop(b"fontKey", None)
         clear = shared.setdefault(b"clear", [])
         if b"nameplates.fontKey" not in clear:

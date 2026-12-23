@@ -187,7 +187,10 @@ assert(not profiles.Delete("compact"), "built-in template was deleted")
 local distinct = {}
 for _, key in ipairs({ "compact", "tank", "dots", "pvp" }) do
     local builtin = Decode(assert(profiles.Read(key)))
-    assert(builtin.nameplateShared.nameplates.fontKey == "EXPRESSWAY" and builtin.nameplateShared.general.kickReadyShowNameplates == true)
+    local shared = builtin.nameplateShared
+    assert(shared.nameplates.fontOverride == false and not shared.nameplates.fontKey, "template overrides Shared fonts")
+    assert(shared.clear and shared.clear[1] == "nameplates.fontKey", "template kept the previous nameplate font")
+    assert(shared.general.kickReadyShowNameplates == true)
     assert(builtin.nameplateShared.general.kickReadyStyle == nil, "built-in replaced the shared castbar look")
     assert(builtin.nameplateCVars.nameplateDebuffPadding == "1", "built-in inherited a native setting")
     distinct[key] = builtin.settings
@@ -249,7 +252,7 @@ do
     local fontCapability = Suite.HostBridge.HasNameplateFontSettings
     Suite.HostBridge.HasNameplateFontSettings = function() return true end
     available = true
-    host.nameplates = { fontSize = 17 }
+    host.nameplates = { fontSize = 17, fontKey = "FRIZQT", fontOverride = true }
     host.general = { kickReadyStyle = "border" }
     Suite.DB.nameplateShared = nil
     Suite.DB.nameplateSharedPending = nil
@@ -261,15 +264,16 @@ do
     assert(profiles.Apply(assert(profiles.Read("compact"))))
     assert(S.Config("nameplates").protectImport and S.Config("nameplates").nativeProfileMode == 2,
         "template changed profile import preferences")
-    assert(profiles.CanRestore() and host.nameplates.fontKey == "EXPRESSWAY")
+    assert(profiles.CanRestore() and not host.nameplates.fontKey and host.nameplates.fontOverride == false)
     assert(DB.Create("UndoOther", true) and DB.Activate("UndoOther"))
     assert(not profiles.CanRestore() and not profiles.RestorePrevious(), "template undo crossed profile ownership")
     assert(DB.Activate(ownerName) and profiles.RestorePrevious())
-    assert(host.nameplates.fontSize == 17 and host.nameplates.fontKey == nil and host.general.kickReadyAutoSize == nil,
-        "template undo pinned inherited host settings")
+    assert(host.nameplates.fontSize == 17 and host.nameplates.fontKey == "FRIZQT" and host.nameplates.fontOverride == true
+        and host.general.kickReadyAutoSize == nil, "template undo lost the old font or pinned inherited cast settings")
     assert(Suite.DB.nameplateShared == nil and Suite.DB.nameplateSharedPending == nil
         and Suite.DB.suite.moduleLooks.nameplates == "midnightDark", "template undo retained added metadata")
-    assert(profiles.RestorePrevious() and host.nameplates.fontKey == "EXPRESSWAY", "template redo lost new settings")
+    assert(profiles.RestorePrevious() and not host.nameplates.fontKey and host.nameplates.fontOverride == false,
+        "template redo no longer follows Shared")
     assert(profiles.RestorePrevious())
     Suite.HostBridge.HasNameplateFontSettings = fontCapability
 end

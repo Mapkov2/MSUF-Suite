@@ -38,8 +38,7 @@ local function Groups(f, s)
     for _, key in ipairs({ "gf_raid", "gf_mythicraid" }) do
         local g = f[key]
         g.offsetY, g.spacing = -Size(155, s, 146), Size(4, s, 2)
-        g.width, g.height = Size(50, s, 45), Size(22, s, 18)
-        g.nameMaxChars = max(3, floor((g.width - 6) / g.nameFontSize))
+        g.width, g.height = Size(68, s, 45), Size(36, s, 28)
         if key == "gf_mythicraid" then
             g.width, g.height, g.maxColumns = Size(84, s, 68), Size(40, s, 28), 4
         end

@@ -354,25 +354,31 @@ function Presets.RaidGrid(f, view, layout)
         local room = width / 2 + f.player.offsetX - f.player.width / 2 - 22
         cols, y = room < 360 and 4 or 5, h - math.max(70, math.ceil(82 * scale))
         w = math.min(94, math.floor(room / cols) - 2)
-        height = math.min(39, math.floor((y - 110 - 278 * scale - (wide and 139 or 116)) / (40 / cols)) - 2)
-        y = y - (height + 2) * (40 / cols) + 2
+        height = math.max(22, math.min(39, math.floor((y - 110 - 278 * scale - (wide and 139 or 116)) / (40 / cols)) - 2))
+        y = y - (height + 2) * (40 / cols) + (height == 22 and 12 or 2)
     elseif layout == "centered" then
-        cols, y = h < 920 and 8 or 5, math.max(wide and 238 or 200, math.floor(h / 2) - 190)
+        cols, y = h < 920 and 8 or 5, math.max(wide and 238 or 200, math.floor(h / 2) - 250)
         w = math.min(94, math.floor((width / 2 + 120) / cols) - 2)
         height = math.min(39, math.floor((h / 2 + 32 - y) / (40 / cols)) - 2)
     elseif layout == "modernDark" then
-        cols = 5
         y = -f.focus.offsetY + 38
-        w = Presets.CompactDark(view) and math.min(91, math.floor((f.boss.offsetX - 20) / 5) - 2) or 94
-        height = math.min(42, math.floor((math.max(h - 490, math.min(412, h - 400)) - y - 6) / 8) - 2)
+        local room = math.max(h - 490, math.min(412, h - 400)) - y - 6
+        cols = room < 8 * 30 and 8 or 5
+        w = Presets.CompactDark(view) and math.min(91, math.floor((f.boss.offsetX - 20) / cols) - 2) or 94
+        height = math.max(26, math.min(42, math.floor(room / (40 / cols)) - 2))
     elseif layout == "preMidnight" then
-        y = math.max(368, math.floor(h / 2) - (width >= 1500 and h >= 850 and 48 or 0))
-        w = math.min(94, math.floor((width / 2 - 110) / 8) - 2)
-        height = math.floor((h / 2 + 108 - y) / 5) - 2
+        -- Two indicator rows, one aura row and a name strip. Keep the
+        -- bottom edge fixed above the player's defensives and resources.
+        height = width >= 1500 and h >= 900 and 58 or 46
+        y = math.floor(h / 2) + 108 - 5 * (height + 2)
+        w = math.max(46, math.min(94, math.floor((width / 2 - 110) / 8) - 2))
+        Suite.InstallerProfiles.RaidFocus(f, view, height)
     else
-        y = wide and 238 or 200
-        w = math.min(102, math.floor((width + f.boss.offsetX - f.boss.width - 22) / 8) - 2)
-        height = math.min(46, math.floor((h / 2 - y - 8) / 5) - 2)
+        y = wide and h >= 800 and 238 or 200
+        local room = width + f.boss.offsetX - f.boss.width - 22
+        cols = room < 8 * 82 and 10 or 8
+        w = math.min(102, math.floor(room / cols) - 2)
+        height = math.max(w < 73 and 31 or 22, math.min(46, math.floor((h / 2 - y - 8) / (40 / cols)) - 2))
     end
     w, height = math.max(45, w), math.max(17, height)
     for _, key in ipairs({"gf_raid", "gf_mythicraid"}) do
@@ -385,25 +391,17 @@ function Presets.RaidGrid(f, view, layout)
             if g.growth == "RIGHT" then g.maxColumns, g.unitsPerColumn = rows, cols
             else g.maxColumns, g.unitsPerColumn = cols, rows end
             g.nameFontSize = math.min(g.nameFontSize or 11, height < 26 and 9 or 11)
-            g.nameShortenEnabled, g.nameMaxChars = true, math.max(3, math.floor((w - 14) / g.nameFontSize))
         end
     end
 end
 
--- Keep the role, aura and ready icons on separate lines even at 4:3.
+-- Narrow Nexus screens use five columns, with space below the grid for the player.
 function Presets.NexusGrid(g)
     g.maxColumns, g.unitsPerColumn, g.offsetY, g.spacing = 5, 8, 36, 2
     g.height, g.nameFontSize, g.powerHeight = 38, 9, 3
-    g.readyCheckY, g.statusOffsetY, g.readyCheckSize = 1, 1, 8
-    g.roleIconY, g.roleIconSize = 4, 10
-    for _, key in ipairs({"externals", "debuff", "buff"}) do
-        local lane = g.auras[key]
-        lane.y, lane.size = 4, 10
-    end
 end
 
--- Fitted frame copies only. A Forever threat percentage can have more than
--- three digits. Its default bottom-left position is also used for HP.
+-- Leave room for Forever threat above 100% and the adjacent HP value.
 local function Threat(row, anchor, x, y, size)
     row.showThreatIndicator, row.threatIndicatorBackground = true, true
     row.threatIndicatorSize, row.threatIndicatorAnchor = size, anchor
@@ -473,7 +471,7 @@ function Presets.FitCombatText(f, layout)
         -- Both frames use the player's top left. Keep focus above the party column.
         local party = f.gf_party
         if party and party.anchorToFrame == "MSUF_player" and focus.anchorToUnitframe == "player" then
-            focus.offsetY = party.offsetY + focus.height + 8
+            focus.offsetY = math.max(focus.offsetY, party.offsetY + focus.height + 8)
         end
         InlineValues(focus, 5)
         InlineValues(boss, 5)
@@ -540,8 +538,11 @@ function Presets.RaidFrames(source, view)
     local f = view.width < 1200 and Suite.InstallerLayout.NarrowFrames(source, "preMidnight") or Suite.CopyValue(source)
     Presets.RaidGrid(f, view, "preMidnight")
     f.general.castbarFocusOffsetY = 8
+    if f.boss and view.width < 1410 and view.height < 860 then
+        f.boss.height, f.boss.spacing, f.general.bossCastbarHeight = 25, -41, 12
+    end
     if view.height < 760 then
-        f.general.castbarTargetOffsetY = view.width < 1270 and -49 or 32
+        f.general.castbarTargetOffsetY = view.width < 1270 and -49 or view.height < 740 and 22 or 32
         if view.width < 1270 then
             f.general.castbarTargetBarHeight = 13
             f.general.castbarTargetBarWidth = math.min(209, math.floor(view.width / 2 - 318))
@@ -563,8 +564,6 @@ function Presets.ModernParty(frames, view)
     p.height = h < 750 and 31 or h < 810 and 33 or h < 1020 and 41 or 55
 end
 
--- Keep the map's controls, the expand button and the full first aura row
--- clear of XP. The modern dark tracker sits beside the map on short screens.
 -- Match type to the fitted columns. These are private layout copies, so
 -- resizing a preview never ratchets down a saved font or the next preview.
 local function ColumnType(m, layout)
@@ -606,9 +605,7 @@ local function FitReading(m, view, layout)
         meter.w1X = meter.w1X + meter.w2Width - width
         meter.w1Width, meter.w2Width, meter.w3Width = width, width, width
     end
-    if meter.w1Width < 190 and meter.headerIconSize then
-        meter.headerIconSize = 14
-    end
+    if meter.w1Width < 190 and meter.headerIconSize then meter.headerIconSize = 14 end
 end
 
 function Presets.FitTopRows(m, view, layout)
@@ -653,7 +650,7 @@ function Presets.FitTopRows(m, view, layout)
         end
     end
     a.debuffX = -15
-    if raid and view.height < 850 and m.lootToastFilter then m.lootToastFilter.scale = 75 end
+
 end
 
 -- The native input is clamped to the screen. Give it a real slot even

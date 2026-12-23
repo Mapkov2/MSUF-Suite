@@ -153,16 +153,6 @@ function Profiles.List()
     return result
 end
 
-local function DefaultTypography()
-    return { fontOverride = true, fontKey = "EXPRESSWAY", fontSize = 12, nameFontSize = 12,
-        noOutline = false, boldText = false, fontMonochrome = false, fontSlug = false, textBackdrop = true,
-        fontShadowOpacity = 1, fontShadowDistance = 1, fontTextAlpha = 1, fontBaselineOffset = 0,
-        nameFormat = "FULL", shortenNames = false, shortenNameClipSide = "LEFT", shortenNameMaxChars = 12,
-        shortenNameShowDots = true, nameColorMode = "DEFAULT", nameClassColor = false, npcNameRed = false,
-        nameNpcClassColor = false, nameColorR = 1, nameColorG = 1, nameColorB = 1,
-        fontColorR = 1, fontColorG = 1, fontColorB = 1 }
-end
-
 -- A template turns interrupt readiness on for nameplates; its look stays the
 -- one MSUF's castbar menu sets for every castbar.
 local function DefaultInterrupts()
@@ -186,8 +176,10 @@ local function Builtin(entry)
             if catalog.rules[key] then settings[key] = value end
         end
     end
+    -- The host merges template values. Clear a previously pinned face as well.
     return NS.ProfileIO.EncodeNameplateProfile(settings, NS.ProfileIO.DefaultNameplateCVars(),
-        { version = 1, nameplates = DefaultTypography(), general = DefaultInterrupts() })
+        { version = 1, nameplates = { fontOverride = false }, clear = { "nameplates.fontKey" },
+            general = DefaultInterrupts() })
 end
 
 function Profiles.Read(key)

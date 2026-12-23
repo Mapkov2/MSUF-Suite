@@ -49,12 +49,13 @@ for _, forever in ipairs({ false, true }) do
     for _, preset in ipairs(Suite.API.GetSetupFramePresets()) do
         if preset.name == "Wayfarer" then offered = preset.compact end
     end
+    assert(offered == "MSUF3:wayfarer-fit" and not fixtures[frameCompact].payload.focus.threatIndicatorAnchor)
+    local fitted = fixtures[offered].payload
+    assert(fitted.gf_raid.auras.debuff.anchor == "BOTTOMLEFT" and fitted.gf_party.auras.buff.max == 3)
     if forever then
-        assert(offered == "MSUF3:wayfarer-fit" and not fixtures[frameCompact].payload.focus.threatIndicatorAnchor)
-        local fitted = fixtures[offered].payload
         assert(fitted.focus.threatIndicatorOffsetX < -fitted.focus.width and fitted.boss.directNameWidth >= 36)
     else
-        assert(offered == frameCompact)
+        assert(fitted.focus.threatIndicatorAnchor == frames.focus.threatIndicatorAnchor)
     end
     MSUF_Profiles_ImportIntoNewProfile = function(name, text)
         assert(text == offered, "Quick Setup and Suite Setup use different frames")
@@ -708,7 +709,8 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
         local _, _, width, height = groups.GetGridMetrics(kind, count, maxGroups)
         assert(width == expectedWidth and height == expectedHeight, kind .. " has the wrong runtime footprint")
         assert(conf.offsetX + width < 1024 + firstBoss.x - firstBoss.width and -conf.offsetY + height < 464)
-        assert(conf.nameNoEllipsis and conf.nameMaxChars == (kind == "party" and 0 or 8))
+        local limit = client == "Forever" and (kind == "party" and 12 or 7) or (kind == "party" and 0 or 8)
+        assert(conf.nameNoEllipsis and conf.nameMaxChars == limit, kind.." name limit "..conf.nameMaxChars)
         assert(conf.showPlayer == (kind ~= "party") and conf.preserveRaidGroups == (kind ~= "party"))
         assert(conf.auras.buff.enabled and conf.auras.debuff.enabled and conf.auras.externals.enabled)
         local sample = { _msufIsGroupFrame = true, _msufGFKind = kind }

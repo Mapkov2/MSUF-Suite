@@ -728,12 +728,8 @@ function Model.Build(profile, frames, layout, overrides, viewport)
         keepFrames = defaultFrames or viewport and viewport.keepFrames }
     scene.frameSettingsAvailable = frames ~= nil and (frames.player ~= nil or frames.target ~= nil or frames.focus ~= nil)
     local compact = Suite.InstallerLayout.IsCompact(layout)
-    if not scene.keepFrames then
-        local transform, options = Suite.InstallerLayout.FrameFit(layout, scene)
-        if transform then frames = transform(frames, options) end
-    end
-    if layout == "nexus" and not scene.keepFrames then
-        frames = Suite.InstallerLayout.NexusFrames(frames, Suite.InstallerLayout.NexusScale(scene))
+    if not scene.keepFrames and Suite.Presets.IsLayout(layout) then
+        frames = Suite.InstallerProfiles.FitFrames(frames, scene)
     end
     local modules = PreviewModules(profile, layout, overrides, scene)
     if not modules then return scene end

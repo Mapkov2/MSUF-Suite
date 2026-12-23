@@ -35,6 +35,13 @@ local authored = { general = { barMode = "dark", darkBarGray = .2,
     gf_party = { gfBarMode = "GLOBAL", width = 120 }, gf_raid = { gfBarMode = "CUSTOM", width = 80 },
     gf_mythicraid = { gfBarMode = "CLASS", gfUnifiedR = .8 }, bars = { classPowerWidth = 340 } }
 
+-- Exercise color choices on a preset already using Shared. The default-frame
+-- case below explicitly supplies legacy local typography.
+authored.general.menuFontKey, authored.general._fontScopeKey = "GLOBAL", "shared"
+for _, key in ipairs({ "player", "target", "targettarget", "gf_party", "gf_raid", "gf_mythicraid" }) do
+    authored[key].fontOverride = false
+end
+
 local function Setup(forever)
     local Suite = H.Setup({ root = root, forever = forever })
     ColorPickerFrame = H.Widget("Frame")
@@ -145,6 +152,8 @@ for _, forever in ipairs({ false, true }) do
         local profile = Copy(authored)
         profile.gf_raid.maxColumns = 8
         profile.player.width = 359
+        profile.general.menuFontKey, profile.general._fontScopeKey = "EXPRESSWAY", "target"
+        profile.player.fontOverride, profile.player.fontKey = true, "FRIZQT"
         profile.gf_party = { enabled = true, width = 165, height = 55, spacing = 1, offsetX = -476, offsetY = 129,
             point = "CENTER", growth = "DOWN", showPlayer = true }
         return profile
@@ -180,6 +189,8 @@ for _, forever in ipairs({ false, true }) do
     assert(commits == 1 and MSUF_ActiveProfile ~= oldProfile and MSUF_GlobalDB.profiles[oldProfile] == previous,
         "failure while installing default frames: " .. tostring(f.status.text))
     assert(MSUF_DB.player.width == 359 and MSUF_DB.gf_raid.maxColumns == 8 and MSUF_DB.gf_raid.gfBarMode == "CLASS")
+    assert(MSUF_DB.general._fontScopeKey == "shared" and MSUF_DB.general.menuFontKey == "GLOBAL")
+    assert(not MSUF_DB.player.fontOverride and not MSUF_DB.player.fontKey, "MSUF Default ignores Shared")
     f:Hide()
     assert(returns == 0, "successful setup went back to Dashboard")
     assert(suite.Installer.Open())

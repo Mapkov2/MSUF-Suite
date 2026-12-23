@@ -46,16 +46,9 @@ local function Groups(f, s)
     for _, key in ipairs({ "gf_party", "gf_raid", "gf_mythicraid" }) do
         local c, party = f[key], key == "gf_party"
         c.width = party and Size(144, s, 89) or Size(67, s, 45)
-        c.height = party and Size(43, s, 30) or Size(32, s, 20)
+        c.height = party and Size(43, s, 30) or Size(32, s, 25)
         c.spacing, c.offsetX, c.offsetY = Size(4, s, 2), Size(16, s), Size(30, s)
         c.nameFontSize, c.powerHeight = Size(11, s, 8), Size(4, s, 2)
-        c.nameMaxChars = party and 10 or 6
-        local size = min(floor((c.width - 6) / 4), c.height - c.powerHeight - c.nameFontSize - 3)
-        c.roleIconSize, c.roleIconY = size, c.powerHeight
-        for index, name in ipairs({ "debuff", "externals", "buff" }) do
-            local lane = c.auras[name]
-            lane.size, lane.x, lane.y = size, 2 + index * (size + 1), c.powerHeight
-        end
     end
 end
 
@@ -191,7 +184,7 @@ function Sha.Modules(m, view)
         r.scale, r.point, r.x, r.y = view.width < 1440 and 65 or 80, 1, 18, -99
     end
     if t then
-        t.scale, t.point, t.x = view.width < 1440 and 60 or 75, 7, 18
+        t.scale, t.point, t.x = (view.width < 1440 or view.height < 750) and 60 or 75, 7, 18
         t.y = ceil((Size(108, s, 80) + Size(36, s, 36) + 52) * 100 / t.scale)
     end
 end
