@@ -28,7 +28,7 @@ local function Apply(tooltip, state)
     if NS.Safety.IsForbidden(tooltip) then return end
     -- A scale another addon wrote replaces ours: nothing of the Suite applies
     -- then, and that scale is the one to compose with and to give back.
-    if native ~= nil and not ApproximatelyEqual(tooltip:GetScale(), state.applied) then native = nil end
+    if native ~= nil and not ApproximatelyEqual(tooltip:GetScale(), state.applied) then native, state.native = nil, nil end
     if percent == DEFAULT_PERCENT then
         if native ~= nil then tooltip:SetScale(native) end
         state.native, state.applied = nil, nil
@@ -39,9 +39,10 @@ local function Apply(tooltip, state)
         if not NS.Finite(scale) or scale <= 0 then return end
         native = scale
     end
-    state.native = native
-    state.applied = native * percent / DEFAULT_PERCENT
-    tooltip:SetScale(state.applied)
+    local applied = native * percent / DEFAULT_PERCENT
+    if state.native == native and state.applied == applied then return end
+    state.native, state.applied = native, applied
+    tooltip:SetScale(applied)
 end
 
 -- percent: this source's share of the scale; nil or 100 for none.

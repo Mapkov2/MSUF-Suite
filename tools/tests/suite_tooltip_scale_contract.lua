@@ -232,6 +232,20 @@ do
     Expect(world, NATIVE, "the hover alone left a scale")
 end
 
+-- A foreign reset to exactly the native value also invalidates the previous write.
+do
+    local world = NewWorld("reset to native")
+    EnableQoL(world, QOL)
+    world.tooltip:Show()
+    Expect(world, QOL_ONLY, "initial scale")
+    world.tooltip:SetScale(NATIVE)
+    world.qol:Refresh()
+    Expect(world, QOL_ONLY, "refresh skipped a foreign reset to the old native scale")
+    local writes = world.writes
+    world.qol:Refresh()
+    Check(world.writes == writes, "stable tooltip scale was written again")
+end
+
 -- A scale another addon wrote meanwhile stays, and the next scale starts
 -- from it.
 do
