@@ -468,6 +468,10 @@ end
 
 local function RefreshPanel(self)
     if NS.InCombat() then
+        if self.panel and self.config.showPanel and self.editDriver and not S.editMode and not NS.IsCombatLocked() then
+            RegisterStateDriver(self.panel, "visibility", "[group] show; hide")
+            self.editDriver = nil
+        end
         if self.config.showPanel or self.panel then S.Queue("groupRaidShortcuts") end
         return
     end
@@ -501,6 +505,7 @@ local function RefreshPanel(self)
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", (i - 1) % columns * PANEL_COLUMN + 2, -math.floor((i - 1) / columns) * PANEL_ROW - 2)
     end
+    self.editDriver = S.editMode
     RegisterStateDriver(self.panel, "visibility", S.editMode and "show" or "[group] show; hide")
 end
 
