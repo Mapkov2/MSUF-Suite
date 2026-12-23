@@ -7,6 +7,7 @@ import tempfile
 
 ROOT = Path(sys.argv[1]).resolve()
 LUA = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-lua51\portable\lua.exe")
+RETAIL = os.environ.get("MSUF_SUITE_TEST_HOST") or ROOT.parent / "_repo_backups/6.22"
 REL = "MSUF_Suite_Skin/Adapters/MicroMenuStates.lua"
 CASES = [
     ("warm-reseed", "    if NS.Registry.GetSurface(button) then", "    if false then",
@@ -30,7 +31,7 @@ def run(override, forever):
         env["SUITE_MICRO_SURFACE_BASELINE"] = str(override)
     return subprocess.run([LUA, str(ROOT / "tools/tests/suite_skin_absorption_contract.lua"), str(ROOT),
                            str(ROOT.parent / "MapkoSkin"),
-                           "Forever" if forever else str(ROOT.parent / "_repo_backups/6.22")],
+                           "Forever" if forever else str(RETAIL)],
                           cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
 
 
