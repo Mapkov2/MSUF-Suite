@@ -1683,18 +1683,6 @@
    "symbol": "GENERAL_CHAT_DOCK.selected"
   },
   {
-   "file": "MSUF_Suite_Chat/Sidebar.lua",
-   "kind": "state",
-   "reason": "Blizzard chat's current selection; nil until the chat UI selects a frame",
-   "symbol": "SELECTED_CHAT_FRAME"
-  },
-  {
-   "file": "MSUF_Suite_Chat/Sidebar.lua",
-   "kind": "state",
-   "reason": "Blizzard chat's current selection; nil until the chat UI selects a frame",
-   "symbol": "SELECTED_DOCK_FRAME"
-  },
-  {
    "file": "MSUF_Suite_Chat/Toolbar.lua",
    "kind": "addon",
    "reason": "Blizzard chat docking. The dock and the requested tab are created by the native chat-window layout.",

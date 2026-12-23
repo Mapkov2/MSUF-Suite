@@ -170,8 +170,10 @@ local function SidebarClick(button, mouseButton)
         return S.Open("dungeonPortals")
     end
     if definition.scroll then
-        local selected = _G.SELECTED_DOCK_FRAME or _G.SELECTED_CHAT_FRAME or _G.ChatFrame1
-        selected:ScrollToBottom()
+        -- The window the sidebar stands at. SELECTED_DOCK_FRAME follows only clicks on tabs, not a closed tab or the
+        -- dock's overflow list.
+        local shown = DockSelection() or _G.ChatFrame1
+        shown:ScrollToBottom()
         return
     end
     if definition.menu then return end
