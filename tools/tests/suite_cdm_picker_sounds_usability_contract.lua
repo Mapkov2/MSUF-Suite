@@ -38,7 +38,7 @@ end
 
 Run("U07", function()
     Enum.CooldownViewerCategory = { TrackedBuff = 2, TrackedBar = 3, SpecAgnosticTracked = 6, EquipSlotTracked = 7 }
-    local C = { EMPTY = {}, Catalog = { BAR_OF = {}, TAIL = {}, generation = 1 }, GuideProfiles = {},
+    local C = { EMPTY = {}, Catalog = { BAR_OF = {}, TAIL = {}, generation = 1, TierAura = function() end }, GuideProfiles = {},
         Const = { QUESTION_ICON = 134400 }, Presets = { RACIALS = {}, CONSUMABLES = {}, UTILITY = {},
             RaidEssentials = function() end, Defensives = function() end },
         Ranks = { Claim = function(map, id, key) if id and not map[id] then map[id] = key end end } }
