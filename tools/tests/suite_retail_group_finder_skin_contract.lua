@@ -4,6 +4,7 @@ local owner = "blizzardWindows"
 local combat, deferred = false, {}
 local nativeOpening, nativeLoaded, loader = false, false, nil
 local timers = {}
+Enum = { LFGListFilter = { PvE = 1, PvP = 2 } }
 
 securecallfunction = function(callback, ...) return callback(...) end
 InCombatLockdown = function() return combat end
@@ -40,6 +41,10 @@ local function Widget(kind)
         self.alpha = alpha
     end
     function widget:IsVisible() return self.shown end
+    function widget:IsShown()
+        self.shownReads = (self.shownReads or 0) + 1
+        return self.shown
+    end
     function widget:HookScript(event, fn) self.hooks[event] = fn end
     function widget:Show()
         self.shown = true
@@ -50,7 +55,10 @@ local function Widget(kind)
     function widget:GetHighlightTexture() return self.Highlight end
     function widget:GetPushedTexture() return self.Pushed end
     function widget:GetDisabledTexture() return self.Disabled end
-    function widget:SetHighlightTexture(texture) self.Highlight = texture end
+    function widget:SetHighlightTexture(texture)
+        self.Highlight = texture
+        self.highlightWrites = (self.highlightWrites or 0) + 1
+    end
     function widget:SetPushedTexture(texture) self.Pushed = texture end
     function widget:SetDisabledTexture(texture) self.Disabled = texture end
     function widget:CreateTexture() return Widget("Texture") end
@@ -65,10 +73,10 @@ end
 
 local function Paint(target, spec)
     assert(not combat, "finder skinned a control in combat")
-    assert(not nativeOpening, "finder styled the window inside Blizzard's opening stack")
+    assert(not nativeOpening or target.categoryID, "finder styled the window inside Blizzard's opening stack")
     target.paints = target.paints + 1
     local surface = target.surface or {}
-    surface.spec, surface.visible = spec, true
+    surface.spec, surface.visible, surface.stale = spec, true, false
     target.surface = surface
     return surface
 end
@@ -77,6 +85,7 @@ local NS = { TutorialPointers = { Enable = function() end, Disable = function() 
     Client = { isForever = false, IsAddOnLoaded = function() return nativeLoaded end },
     DB = { enabled = true, skins = {} },
     BlizzardCatalog = {},
+    BlizzardYellow = { TrackFrame = function() end },
     GenericWindows = {
         IsCategoryEnabled = function(category) return category == "group" end,
         ApplyAll = function() return false, "unavailable" end,
@@ -86,6 +95,10 @@ local NS = { TutorialPointers = { Enable = function() end, Disable = function() 
     Registry = { GetSurface = function(target) return target.surface end },
     Surface = {
         Attach = Paint, Ensure = Paint,
+        IsWarm = function(button, spec, active)
+            local surface = button.surface
+            return surface and surface.spec == spec and surface.visible and surface.active == active and not surface.stale
+        end,
         SkinOwnedButton = function(target, spec, active)
             local surface = Paint(target, spec)
             surface.kind, surface.active = "button", active
@@ -191,7 +204,33 @@ LFGDungeonReadyDialog = { background = Widget("Texture"), enterButton = Button()
 function GroupFinderFrame_ShowGroupFrame()
     assert(nativeOpening)
 end
-function LFGListCategorySelection_UpdateCategoryButtons() end
+-- Mainline/LFGList.xml captures updateAll before the addon hooks the global.
+-- The PvP stub reuses the PvE list and sets PvE filters first, then PvP.
+local pvpCategories = { 4, 7, 8, 9, 6 }
+function LFGListCategorySelection_UpdateCategoryButtons(selection)
+    if not selection.CategoryButtons then return end
+    local ids = LFGListFrame.baseFilters == Enum.LFGListFilter.PvP and pvpCategories or { 2 }
+    for index, id in ipairs(ids) do
+        local card = selection.CategoryButtons[index]
+        if not card then
+            card = Button()
+            card.Icon, card.Cover, card.SelectedTexture = Widget("Texture"), Widget("Texture"), Widget("Texture")
+            selection.CategoryButtons[index] = card
+        end
+        card.shown, card.categoryID, card.filters = true, id, 0
+    end
+    for index = #ids + 1, #selection.CategoryButtons do selection.CategoryButtons[index].shown = false end
+end
+category.updateAll = LFGListCategorySelection_UpdateCategoryButtons
+function LFGListFrame_SetBaseFilters(list, filters)
+    list.baseFilters = filters
+    list.activePanel.updateAll(list.activePanel)
+end
+local function OpenPremadePVP()
+    LFGListFrame.activePanel = category
+    LFGListFrame_SetBaseFilters(LFGListFrame, Enum.LFGListFilter.PvE)
+    LFGListFrame_SetBaseFilters(LFGListFrame, Enum.LFGListFilter.PvP)
+end
 
 local function OpenNativeFinder(shellAlreadyShown)
     nativeOpening = true
@@ -203,6 +242,20 @@ end
 nativeLoaded = true
 loader()
 assert(not findGroup.surface and #timers == 0, "native addon loading painted a closed finder")
+category.CategoryButtons = {}
+nativeOpening = true
+PVEFrame:Show()
+OpenPremadePVP()
+nativeOpening = false
+local cards = category.CategoryButtons
+assert(#cards == 5 and #timers == 1, "PvP must share the one deferred window pass")
+for _, card in ipairs(cards) do
+    assert(card.paints == 1 and card.Icon.alpha == 0 and card.Cover.alpha == 0,
+        "first PvP filter pass left native cards visible until a later refresh")
+end
+PVEFrame.shown = false
+RunTimers()
+assert(not findGroup.surface, "closing directly after the PvP click painted the hidden window")
 combat = true
 LFGDungeonReadyPopup:Show()
 -- The native page selection can follow an early shell show that already ran.
@@ -260,6 +313,8 @@ assert(followerBox.row.enableButton.surface, "combat row arrival missed the skin
 NS.CommonArt.Disable(owner)
 NS.ControlSkin.DisableOwner(owner)
 NS.Cosmetics.RestoreOwner(owner)
+OpenPremadePVP()
+assert(not cards[1].surface.visible and cards[1].Icon.alpha == 1, "PvP callback survived disabling the skin")
 assert(not specificBox.initialized and not followerBox.initialized and not search.ScrollBox.initialized
     and not next(deferred), "finder callbacks survived teardown")
 assert(not findGroup.surface.visible and findGroup.Middle.alpha == 1 and findGroup.Highlight == nativeHighlight
@@ -268,10 +323,41 @@ assert(not findGroup.surface.visible and findGroup.Middle.alpha == 1 and findGro
 
 PVEFrame.shown = false
 NS.Adapters.Apply(owner)
+category.CategoryButtons = {}
+LFGListFrame_SetBaseFilters(LFGListFrame, Enum.LFGListFilter.PvE)
 OpenNativeFinder(false)
 assert(#timers == 1 and findGroup.Middle.alpha == 1, "shell show and native page selection did not coalesce")
 RunTimers()
 assert(findGroup.Middle.alpha == 0, "normal first open did not paint the queue button")
+local queuePaints = findGroup.paints
+OpenPremadePVP()
+cards = category.CategoryButtons
+assert(cards[5].surface and cards[5].Icon.alpha == 0, "PvP cards added after the PvE pass waited for an availability event")
+for _ = 1, 10 do
+    OpenPremadePVP()
+    LFGListCategorySelection_UpdateCategoryButtons(category)
+end
+for _, card in ipairs(cards) do
+    assert(card.paints == 1 and card.highlightWrites == 1, "unchanged PvP cards repainted or rebound their textures")
+    assert(card.shownReads == 1, "current PvP cards queried native visibility again")
+end
+category.selectedCategory, category.selectedFilters = 7, 0
+LFGListCategorySelection_UpdateCategoryButtons(category)
+assert(cards[2].surface.active and cards[2].paints == 2 and cards[1].paints == 1,
+    "a selection change must repaint only its card")
+category.selectedFilters = 1
+OpenPremadePVP()
+assert(not cards[2].surface.active and cards[2].paints == 3, "the XML refresh missed a filter-only deselection")
+cards[3].surface.stale = true
+OpenPremadePVP()
+assert(cards[3].paints == 2 and cards[4].paints == 1, "a stale card failed to refresh independently")
+combat = true
+cards[5] = nil
+OpenPremadePVP()
+assert(next(deferred) and not cards[5].surface, "the PvP callback must defer new cards during combat")
+EndCombat()
+assert(cards[5].paints == 1 and cards[4].paints == 1, "combat catch-up missed a new card or repainted a current one")
+assert(findGroup.paints == queuePaints and #timers == 0, "PvP updates repainted or rescheduled the window")
 OpenNativeFinder(true)
 assert(#timers == 0, "a warm group selection scheduled a full paint")
 PVEFrame.shown = false
@@ -282,6 +368,7 @@ assert(not newCategory.surface and #timers == 0, "a hidden category update paint
 OpenNativeFinder(false)
 RunTimers()
 assert(newCategory.surface, "a category added while hidden missed its first visible paint")
+assert(findGroup.paints == queuePaints, "a hidden category update invalidated the entire finder")
 
 NS.Adapters.Apply(owner)
 assert(#timers == 1, "a visible refresh did not schedule a paint")

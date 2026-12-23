@@ -265,6 +265,7 @@ NS = {
     },
     ControlSkin = {
         MarkFixedButtonSpec = function(spec) return spec end,
+        IsWarm = function() return false end,
         GetOwner = function(target) return target.controlOwner end,
         DisableOwner = function() end,
         RefreshOwner = function() end,

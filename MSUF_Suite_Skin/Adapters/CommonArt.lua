@@ -21,12 +21,14 @@ local CommonArt = {
     scrollBoxes = setmetatable({}, { __mode = "k" }),
     navigationIndicators = setmetatable({}, { __mode = "k" }),
     categoryUpdateHooked = false,
+    baseFiltersHooked = false,
     groupShowHooked = false,
     waitingForGroupFinder = false,
 }
 NS.CommonArt = CommonArt
 
 local Field = NS.Safety.Field
+local Public = NS.Safety.Public
 local Dispatch = NS.Safety.Dispatch
 local Kit = NS.AdapterKit
 local Fade = Kit.Fade
@@ -208,25 +210,24 @@ local READY_ART = { "background", "bottomArt" }
 
 local NAVIGATION_SPEC = Kit.NavigationSpec(48, { "bg", "ring" })
 
--- CategorySelection cards are created dynamically by
--- LFGListCategorySelection_AddButton. Blizzard refreshes their category/filter
--- identity and selection texture in LFGListCategorySelection_UpdateCategoryButtons,
--- so that update is the single native lifecycle point we follow. The icon
--- strips are decorative; button identity, label, scripts, anchors, and enabled
--- state remain entirely Blizzard-owned.
-local CATEGORY_CARD_SPEC = {
-    role = "card",
-    activeRole = "navigationActive",
-    activeEdge = true,
-    useControlShape = true,
-    pillHeight = 46,
-    radius = 6,
-    inset = 2,
-    -- These are large navigation cards, not dense result rows. Keep the
-    -- themed fill visible while hover and active remain separate states.
-    listItem = false,
-    regions = { "Icon", "Cover", "SelectedTexture", "HighlightTexture" },
-}
+-- LFGListCategorySelection_AddButton reuses cards. It changes the label,
+-- icon atlas and selection visibility, leaving the skin and its bindings intact.
+local categoryCardSpecs = {}
+for _, active in ipairs({ false, true }) do
+    categoryCardSpecs[active] = NS.ControlSkin.MarkFixedButtonSpec({
+        role = "card",
+        activeRole = "navigationActive",
+        active = active,
+        activeEdge = true,
+        useControlShape = true,
+        pillHeight = 46,
+        radius = 6,
+        inset = 2,
+        listItem = false,
+        allowImplicitProtected = true,
+        regions = { "Icon", "Cover", "SelectedTexture", "HighlightTexture" },
+    }, true)
+end
 
 local function RowSpec(pillHeight, regions)
     return {
@@ -270,53 +271,48 @@ local Owners = Kit.NewOwners({
 })
 CommonArt.owners = Owners.owners
 
-local function CategoryCardSelected(selection, button)
-    local selectedCategory = Field(selection, "selectedCategory")
+local function CategoryCardSelected(button, selectedCategory, selectedFilters)
+    if selectedCategory == nil then return false end
     local categoryID = Field(button, "categoryID")
-    if selectedCategory == nil or categoryID == nil or selectedCategory ~= categoryID then
-        return false
-    end
-    return Field(selection, "selectedFilters") == Field(button, "filters")
+    if not Public(categoryID) or selectedCategory ~= categoryID then return false end
+    local filters = Field(button, "filters")
+    return Public(filters) and selectedFilters == filters
 end
 
-local function SkinCategoryCard(state, selection, button)
-    -- ControlSkin copies the spec synchronously, so the shared table can carry
-    -- this card's selection for exactly one call.
-    CATEGORY_CARD_SPEC.active = CategoryCardSelected(selection, button)
-    local skinned = Kit.SkinControl(state, button, CATEGORY_CARD_SPEC)
-    CATEGORY_CARD_SPEC.active = nil
-    return skinned
+local function SkinCategoryCard(state, button, selectedCategory, selectedFilters)
+    if not Public(button) or not button then return end
+    local spec = categoryCardSpecs[CategoryCardSelected(button, selectedCategory, selectedFilters)]
+    if NS.ControlSkin.IsWarm(button, state.owner, spec) or Read(button, "IsShown") == false then return end
+    SkinControl(state, button, spec)
 end
 
 local function SkinCategoryCards(selection, state)
-    if not selection or not state.active or NS.IsCombatLocked() then
-        return false
-    end
     local buttons = Field(selection, "CategoryButtons")
-    if type(buttons) ~= "table" then
-        return false
-    end
-    local applied = false
+    if not Public(buttons) or type(buttons) ~= "table" then return end
+    local selectedCategory, selectedFilters = Field(selection, "selectedCategory"), Field(selection, "selectedFilters")
+    if not Public(selectedCategory) or not Public(selectedFilters) then selectedCategory, selectedFilters = nil, nil end
     for index = 1, #buttons do
-        applied = SkinCategoryCard(state, selection, buttons[index]) or applied
+        SkinCategoryCard(state, buttons[index], selectedCategory, selectedFilters)
     end
-    return applied
 end
 
-local ApplyDeferred
+local ScheduleCategoryCards
 
 local function SkinCardsOf(state, selection)
     local root = Resolve("PVEFrame")
     if Kit.IsHidden(root) then
-        state.painted = false
-        Kit.DeferHidden(root, state, ApplyDeferred, state, nil, nil, 20)
+        -- A pending full pass already covers the cards. Otherwise only the
+        -- category list needs to catch up when the finder becomes visible.
+        if state.painted then
+            Kit.DeferHidden(root, state, ScheduleCategoryCards, selection, state, nil, 20)
+        end
         return
     end
     SkinCategoryCards(selection, state)
 end
 
-local function ScheduleCategoryCards(selection, state)
-    if not selection or not state.active then
+ScheduleCategoryCards = function(selection, state)
+    if not Public(selection) or not selection or not state.active then
         return false
     end
     return Owners.RunOrDefer(state, "category-cards", SkinCardsOf, selection)
@@ -332,12 +328,17 @@ local function OnCategoryButtonsUpdated(selection)
     end
 end
 
-local function InstallCategoryUpdateHook()
-    if not CommonArt.categoryUpdateHooked then
-        CommonArt.categoryUpdateHooked = Kit.HookGlobal(
-            "LFGListCategorySelection_UpdateCategoryButtons", OnCategoryButtonsUpdated)
+-- Mainline/PVEFrame.lua reparents the shared list and sets PvE, then PvP.
+-- LFGList.xml captured updateAll before our global hook. Catch the final
+-- filter pass even when it creates cards after CategorySelection's OnShow.
+local function OnBaseFiltersSet(list, filters)
+    if CommonArt.activeOwnerCount == 0 or not Public(filters) or filters ~= Enum.LFGListFilter.PvP then return end
+    if not Public(list) or list ~= LFGListFrame then return end
+    local selection = Field(list, "CategorySelection")
+    local panel = Field(list, "activePanel")
+    if Public(selection) and selection and Public(panel) and panel == selection and not Kit.IsHidden(selection) then
+        OnCategoryButtonsUpdated(selection)
     end
-    return CommonArt.categoryUpdateHooked
 end
 
 local usedIndicators = {}
@@ -556,6 +557,8 @@ local function RegisterScrollBox(scrollBox, kind)
     return true
 end
 
+local ApplyDeferred
+
 local function ApplyNow(state)
     if not state.active or state.painted then return end
 
@@ -571,7 +574,9 @@ local function ApplyNow(state)
     end
     SkinQueueControls(state)
     SkinPremadeControls(state, LFGListFrame)
-    InstallCategoryUpdateHook()
+    if not CommonArt.categoryUpdateHooked then
+        CommonArt.categoryUpdateHooked = Kit.HookGlobal("LFGListCategorySelection_UpdateCategoryButtons", OnCategoryButtonsUpdated)
+    end
     ScheduleCategoryCards(Resolve("LFGListFrame", { "CategorySelection" }), state)
     for index = 1, #scrollBoxSpecs do
         local spec = scrollBoxSpecs[index]
@@ -597,6 +602,10 @@ local function OnNativeGroupShown()
 end
 
 local function ArmFinder(state)
+    -- Direct PvP opens can finish populating the list before the shell's first deferred paint.
+    if not CommonArt.baseFiltersHooked then
+        CommonArt.baseFiltersHooked = Kit.HookGlobal("LFGListFrame_SetBaseFilters", NS.Safety.Isolated(OnBaseFiltersSet))
+    end
     if not CommonArt.groupShowHooked then
         -- PVEFrame_ShowFrame shows the shell before it selects and shows the
         -- group page. Queue the paint outside that native call stack.
