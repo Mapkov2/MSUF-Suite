@@ -464,7 +464,8 @@ local function PaintCategoryButton(button, locked)
     if type(locked) ~= "boolean" or not Attach(button, categorySpec) then return end
     FadeRegion(Field(button, "Highlight"))
     Surface.SetActive(button, locked)
-    SetRoleColor(Field(button, "NormalText") or Read(button, "GetFontString"), locked and "title" or "text")
+    local role = Read(button, "IsEnabled") == false and "disabled" or locked and "title" or "text"
+    SetRoleColor(Field(button, "NormalText") or Read(button, "GetFontString"), role)
 end
 
 local function PaintCategories(selected)
@@ -556,6 +557,15 @@ end
 local function OnCombatTabsUpdated(selectedID)
     if not activeOwner or not Public(selectedID) or type(selectedID) ~= "number" then return end
     selectedCombatTab = selectedID
+    -- Blizzard just rewrote every combat tab, including the selected tab's opaque white state.
+    for index = 1, COMBAT_TAB_COUNT do
+        local tab = Global("CombatConfigTab" .. index)
+        if Public(tab) and tab and not Safety.IsForbidden(tab) then
+            tabAlphas[tab] = nil
+            local label = Field(tab, "Text") or Read(tab, "GetFontString")
+            if Public(label) and label then tabVertexColors[label] = nil end
+        end
+    end
     if CanRefresh() then Safety.Dispatch(PaintCombatTabs) end
 end
 
@@ -602,6 +612,7 @@ local configHooks = {
     ChatConfig_UpdateTieredCheckboxes = OnTieredRowChanged,
     ChatConfigCategory_OnClick = OnCategoryClicked,
     ChatConfigCategoryFrame_Refresh = OnCategoryRefresh,
+    ChatConfigCategory_UpdateEnabled = OnCategoryRefresh,
     ChatConfig_UpdateCombatTabs = OnCombatTabsUpdated,
     ChatConfigCombat_InitButton = OnFilterListButtonInit,
 }

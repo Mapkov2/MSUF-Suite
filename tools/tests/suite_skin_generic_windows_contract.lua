@@ -519,6 +519,16 @@ Section("selected macro icon", function()
     Check(selected.Icon.alpha == 1 and ordinary.normal.alpha == 0, "selected macro icon faded like checkbox art")
 end)
 Check(GenericWindows.ApplyFrame(window, "contract", MODE), "generic window did not apply")
+do
+    local divider = Frame(nil)
+    divider.isSpacer = true
+    function divider:GetObjectType() return "Button" end
+    function divider:GetFontString() return self end
+    scrollBox:Initialize(divider)
+    Check(not divider.surfaceSpec, "a pooled divider acquired a row surface")
+    GenericWindows.ApplyFrame(Frame(nil, { divider }), "contract", MODE)
+    Check(not divider.surfaceSpec, "a divider acquired button hover art during a subtree pass")
+end
 Check(next(registered) ~= nil and rowOne.childReads == 1 and rowOne.surfaceSpec
     and rowOne.surfaceSpec.listItem == true,
     "visible pooled row did not receive its full skin pass at registration")
@@ -1373,6 +1383,20 @@ Section("deep windows", function()
     -- traits), and the customer-order window gets its pass.
     local customerOrders = Frame("ProfessionsCustomerOrdersFrame")
     _G.ProfessionsCustomerOrdersFrame = customerOrders
+    local category, list = Frame(nil), Frame(nil)
+    for _, key in ipairs({ "Text", "NormalTexture", "HighlightTexture", "SelectedTexture", "Lines", "SpacerLine" }) do
+        category[key] = Frame(nil)
+    end
+    category.isSpacer = true
+    function list:HasView() return true end
+    function list:ForEachFrame(visit) visit(category) end
+    customerOrders.BrowseOrders = { CategoryList = { ScrollBox = list } }
+    local decorated
+    deepNS.ControlSkin = setmetatable({
+        ApplyButton = function(button, owner) if button == category then decorated = owner end return true end,
+        GetOwner = function() return decorated end, IsApplied = function() return decorated ~= nil end,
+        Disable = function(button) assert(button == category) decorated = nil end,
+    }, { __index = NS.ControlSkin })
     local FAMILIES = {
         "Blizzard_UIPanels_Game", "Blizzard_Professions", "Blizzard_ProfessionsCustomerOrders",
         "Blizzard_Collections", "Blizzard_GenericTraitUI",
@@ -1393,6 +1417,13 @@ Section("deep windows", function()
     Expect(table.concat(order, ",") == table.concat(FAMILIES, ","),
         "the deep window families applied in another order: " .. table.concat(order, ","))
     Expect(calls[customerOrders] == 1, "the customer-order window was not skinned")
+    Expect(not decorated, "the fresh category divider acquired a control")
+    for _, spacer in ipairs({ false, true, false }) do
+        category.isSpacer = spacer
+        deepNS.DeepWindows.Apply("family-order")
+        Expect((decorated == nil) == spacer, "the recycled category did not release or reclaim its control")
+    end
+    deepNS.ControlSkin = nil
     deepNS.DeepWindows.Disable("family-order")
     _G.ProfessionsCustomerOrdersFrame = nil
 
@@ -6941,6 +6972,9 @@ Section("native chat configuration", function()
     _G.CombatConfigTab3 = CombatTab("CombatConfigTab3")
     _G.CombatConfigSettingsNameEditBox = nameEditBox
     _G.ChatConfigCategoryFrameButton1, _G.ChatConfigCategoryFrameButton2 = firstCategory, secondCategory
+    _G.ChatConfigCategory_UpdateEnabled = function(enabled)
+        secondCategory.IsEnabled = function() return enabled end
+    end
     _G.ChatConfigCategory_OnClick = function(button)
         firstCategory.locked, secondCategory.locked = button == firstCategory, button == secondCategory
     end
@@ -7029,6 +7063,10 @@ Section("native chat configuration", function()
     frame.ChatTabManager.Tabs[3] = thirdTab
     frame.ChatTabManager:UpdateSelection(3)
     _G.ChatConfigCategory_OnClick(secondCategory)
+    _G.ChatConfigCategory_UpdateEnabled(false)
+    Expect(secondCategory.NormalText.r == 0.45, "disabled category still looks available")
+    _G.ChatConfigCategory_UpdateEnabled(true)
+    Expect(secondCategory.NormalText.r == 0.95, "selected category did not recover its title color")
     local lateRow, unrelated = FilterRow(), FilterRow()
     _G.ChatConfig_CreateCheckboxes(group, lateRow)
     _G.ChatConfig_CreateCheckboxes(Panel(nil), unrelated)
@@ -7105,7 +7143,7 @@ Section("native chat configuration", function()
     _G.ChatConfigFrameOkayButton, _G.ChatConfigChannelSettingsAvailable = nil, nil
     _G.ChatConfigOtherSettingsAdditionalColors, _G.CombatConfigColorsHighlighting = nil, nil
     _G.CombatConfigTab1, _G.CombatConfigTab2, _G.CombatConfigSettingsNameEditBox = nil, nil, nil
-    _G.CombatConfigTab3 = nil
+    _G.CombatConfigTab3, _G.ChatConfigCategory_UpdateEnabled = nil, nil
     _G.ChatConfig_CreateColorSwatches, _G.ChatConfig_CreateBoxes, _G.ChatConfig_UpdateCombatTabs = nil, nil, nil
 end)
 
