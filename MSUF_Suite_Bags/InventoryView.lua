@@ -410,7 +410,7 @@ local function WindowHidden()
     if M.itemToolsActive then P.ItemActions.Clear(true) end
     InventoryView.model.hold = nil
     M.resizeCorner = nil
-    P.ReagentInventory.Release()
+    P.ReagentInventory.Release(true)
     P.PhysicalSort.Stop()
     if Offline then Offline.Leave(true) end
     if Keyring then Keyring.Close() end

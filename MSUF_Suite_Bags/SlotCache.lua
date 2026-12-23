@@ -194,6 +194,10 @@ local function OnEvent(_, event, bag, slot)
         SlotCache.MarkSlot(bag, slot)
     elseif event == "INVENTORY_SEARCH_UPDATE" then
         MarkSearched()
+        -- Blizzard changes the search overlay without UpdateItems. Paint
+        -- after invalidating our own cache, independent of event ordering.
+        local bags = P.BagsModule
+        if bags and bags.active and (bags.config.showItemLevel or bags.config.showBindBadge) then bags:UpdateVisible() end
     elseif event == "UNIT_QUEST_LOG_CHANGED" then
         if bag == "player" then SlotCache.MarkAll() end
     elseif MARK_ALL[event] then

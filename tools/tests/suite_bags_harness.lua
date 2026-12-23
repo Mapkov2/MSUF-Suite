@@ -122,8 +122,8 @@ end
 -- PortraitFrameFlatTemplate's X (UIPanelCloseButtonDefaultAnchors: 24 x 24 at
 -- TOPRIGHT 1, 0 on Retail, 28 x 28 at TOPRIGHT 0, 3 on WoW Forever's Camelot
 -- SharedUIPanelTemplates.lua; frameLevel 510). Its OnClick,
--- ContainerFrame_OnCloseButtonClicked, closes the bag (CloseBag ->
--- CloseBackpack_Combined for the combined bag).
+-- ContainerFrame_OnCloseButtonClicked, closes one bag by default. The
+-- combined bag has a CloseAllBags callback instead.
 function H.CloseButton(env, frame)
     local close = env.NewWidget("Button", nil, frame, true)
     close:SetSize(env.forever and 28 or 24, env.forever and 28 or 24)
@@ -158,6 +158,10 @@ local function CombinedBag(W, env)
         self.TitleContainer:SetPoint("TOPRIGHT", self, "TOPRIGHT", right or -24, -1)
     end
     frame.CloseButton = H.CloseButton(env, frame)
+    frame.CloseButton.scripts.OnClick = function()
+        frame:Hide()
+        W.Reagent:Hide()
+    end
     frame.MoneyFrame = env.NewWidget("Frame", nil, frame, true)
     frame.MoneyFrame.height = 16
     frame.MoneyFrame:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 8)
@@ -477,9 +481,10 @@ function H.BuildClient(W, env)
     -- MainMenuBarBackpackButton: BaseBagSlotButtonMixin:BagSlotOnClick runs
     -- ToggleBag(0), which toggles the combined bag.
     W.Backpack = env.NewWidget("Button", "MainMenuBarBackpackButton", W.UIParent, true)
-    W.Backpack.scripts.OnClick = function()
+    function ToggleBackpack_Combined()
         if W.CF.shown then W.CF:Hide() else W.OpenBags() end
     end
+    W.Backpack.scripts.OnClick = function() ToggleBackpack_Combined() end
     W.BankFrame = Bank(W, env)
     -- UpdateUIPanelPositions (Blizzard_UIParentPanelManager): a pass anchors the
     -- left panel, the bank, at the top left of the screen in its own scale. A
@@ -1062,6 +1067,26 @@ function H.New(root, options)
         end,
         InputBoxInstructionsTemplate = function(frame) frame.Instructions = frame:CreateFontString() end,
         BasicFrameTemplateWithInset = function(frame) frame.TitleText = frame:CreateFontString() end,
+        -- SecureHandlers.lua dispatches Execute through its own protected
+        -- attribute handler. RestrictedFrames.lua Hide(true) skips statehidden.
+        SecureHandlerBaseTemplate = function(frame)
+            frame.protected = true
+            function frame:SetFrameRef(id, target)
+                assert(not W.combat and target == W.Reagent)
+                self.refID, self.target = id, target
+            end
+            function frame:Execute(body)
+                assert(not W.combat and not W.fighting)
+                local handle = {}
+                function handle:Hide(skipAttr)
+                    assert(skipAttr, "changed statehidden on a native bag")
+                    W.secureBagCloses = (W.secureBagCloses or 0) + 1
+                    frame.target:Hide()
+                end
+                local owner = { GetFrameRef = function(_, id) return id == frame.refID and handle end }
+                W.Native(setfenv(assert(loadstring(body)), { self = owner }))
+            end
+        end,
         -- SecureActionButtonTemplate (Blizzard_FrameXML/SecureTemplates.lua): a
         -- protected button whose OnClick is Blizzard's secure code. An
         -- unprefixed type matches unmodified clicks only; "click" clicks its

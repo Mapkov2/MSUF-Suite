@@ -3,6 +3,7 @@ local NS, S, M = P.NS, P.Suite, P.BagsModule
 local Reagent = { buttons = {}, controls = {}, pooled = setmetatable({}, { __mode = "k" }) }
 P.ReagentInventory = Reagent
 local BAG = Enum.BagIndex.ReagentBag
+local closeDelegate, mergedOnHide
 
 function Reagent.Enabled(c)
     local view, modes = c.inventoryView, NS.BagsView
@@ -28,7 +29,30 @@ local function Property(frame, getter, setter, value)
     return set(ctx, frame, getter, setter, value)
 end
 
-function Reagent.Release()
+-- ToggleBackpack_Combined hides only the combined frame. Wait for its
+-- return: closing inside OnHide would steal a bag from ToggleAllBags'
+-- running count. The X and minimize already go through CloseAllBags.
+local function AfterToggle()
+    if not mergedOnHide then return end
+    mergedOnHide = nil
+    if not M.active or NS.InCombat() or M.frame:IsShown() or not Reagent.Enabled(M.config) then return end
+    if not NS.Safety.CanAccessFrame(ContainerFrame6) or not ContainerFrame6:IsShown() then return end
+    -- A direct Hide would rebuild Blizzard's bagsShown cache from addon
+    -- code. RestrictedFrames.lua Hide(true) skips the statehidden attribute.
+    if not closeDelegate then
+        closeDelegate = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+        closeDelegate:SetFrameRef("reagent", ContainerFrame6)
+    end
+    closeDelegate:Execute('self:GetFrameRef("reagent"):Hide(true)')
+end
+
+local function ReagentHidden()
+    mergedOnHide = nil
+    Changed()
+end
+
+function Reagent.Release(windowHidden)
+    mergedOnHide = nil
     if not Reagent.active then return end
     if NS.IsCombatLocked() then
         S.Queue("bags")
@@ -44,8 +68,11 @@ function Reagent.Release()
     end
     Reagent.context:HideControl(ContainerFrame6, false)
     Reagent.active = false
+    for _, button in ContainerFrame6:EnumerateValidItems() do button:Show() end
     ContainerFrame6:UpdateItemLayout()
+    if M.active and M.frame:IsShown() then M:ApplyWindowLayout() end
     Changed()
+    mergedOnHide = windowHidden and not M.frame:IsShown()
 end
 
 local function MuteChildren(...)
@@ -102,8 +129,11 @@ function Reagent.Prepare()
     end
     if not frame:IsShown() then return end
     if NS.IsCombatLocked() and not P.BagLayout.Frame(frame) then return end
-    if not Reagent.active then P.InventoryIndex.Invalidate(view.index) end
-    Reagent.active = true
+    if not Reagent.active then
+        P.InventoryIndex.Invalidate(view.index)
+        Reagent.active = true
+        if not inCombat then M:ApplyWindowLayout() end
+    end
     Property(frame, "GetAlpha", "SetAlpha", 0)
     Property(frame, "IsMouseEnabled", "EnableMouse", false)
     Reagent.generation = (Reagent.generation or 0) + 1
@@ -136,10 +166,11 @@ function Reagent.Refresh()
         hooksecurefunc(ContainerFrame6, "UpdateItems", Changed)
         -- A layout only re-anchors; Bags.lua restyles the slots UpdateItemSlots moved.
         hooksecurefunc(ContainerFrame6, "UpdateItemLayout", Changed)
-        ContainerFrame6:HookScript("OnHide", Changed)
+        ContainerFrame6:HookScript("OnHide", ReagentHidden)
+        hooksecurefunc("ToggleBackpack_Combined", AfterToggle)
         Reagent.hooked = true
     end
-    if not Reagent.Enabled(M.config) then Reagent.Release() end
+    if not Reagent.Enabled(M.config) or not M.frame:IsShown() then Reagent.Release() end
 end
 
 function Reagent.AppendButtons(buttons, order)

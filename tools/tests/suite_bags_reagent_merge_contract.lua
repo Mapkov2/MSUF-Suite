@@ -55,6 +55,54 @@ local function Merged(W)
     end
 end
 
+-- The backpack toggles only the combined frame. The X delegates to
+-- CloseAllBags, and the bag key still needs to count the reagent bag after
+-- closing the combined frame. Only an actual merged toggle needs a delegate.
+for _, protected in ipairs({ false, true }) do
+    local W = World(protected)
+    Merged(W)
+    W.Native(ToggleBackpack_Combined)
+    assert(not W.CF:IsShown() and not W.Reagent:IsShown(), "backpack toggle left a separate reagent window")
+    assert(W.secureBagCloses == 1, "merged close did not use the secure delegate")
+    W.Native(ToggleBackpack_Combined)
+    W.Settle()
+    Merged(W)
+    W.CloseBags()
+    assert(W.Reagent:IsShown(), "ToggleAllBags lost bag 5 before counting it")
+    W.Native(function() W.Reagent:Hide() end)
+    W.Native(OpenBag, Enum.BagIndex.ReagentBag)
+    W.Settle()
+    assert(W.Reagent:IsVisible() and W.Reagent:GetAlpha() == 1, "a fresh separate bag was closed")
+    W.OpenBags()
+    W.Settle()
+    Merged(W)
+    W.Native(function() W.CF.CloseButton:Click("LeftButton") end)
+    assert(not W.Reagent:IsShown() and W.secureBagCloses == 1, "overrode the native all-bags close")
+    W.OpenBags()
+    W.Settle()
+    Merged(W)
+    W.EnterCombat()
+    W.Native(ToggleBackpack_Combined)
+    W.Settle()
+    assert(W.Reagent:IsShown() and W.secureBagCloses == 1, "closed a reagent frame in combat")
+    W.LeaveCombat()
+    if W.queuedApply then W.Apply() end
+    W.Settle()
+    assert(W.Reagent:IsVisible() and W.Reagent:GetAlpha() == 1, "combat recovery left a muted reagent shell")
+    Clean(W)
+end
+
+do
+    local W = Ready(false, false)
+    W.OpenBags()
+    W.Native(OpenBag, Enum.BagIndex.ReagentBag)
+    W.Settle()
+    W.Native(ToggleBackpack_Combined)
+    W.Settle()
+    assert(W.Reagent:IsVisible() and not W.secureBagCloses, "closed an unmerged reagent bag")
+    Clean(W)
+end
+
 do
     local savedKeyring, savedSize = KEYRING_CONTAINER, GetKeyRingSize
     KEYRING_CONTAINER = -2
