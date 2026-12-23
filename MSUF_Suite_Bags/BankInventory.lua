@@ -76,7 +76,9 @@ end
 -- font: the bag font, read once per render (GridView.FontPath).
 local function StyleItem(button, item, font)
     local c = M.config
-    if c.showBankItemLevel and item.equipLoc and item.equipLoc ~= "" and item.link and item.level == nil then
+    -- An item nobody can wear has a level too, and a slot name of its own.
+    if c.showBankItemLevel and item.equipLoc and item.equipLoc ~= "" and item.link and item.level == nil
+        and item.equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE" then
         local level = C_Item.GetDetailedItemLevelInfo(item.link)
         if S.Finite(level) then item.level = level end
     end
