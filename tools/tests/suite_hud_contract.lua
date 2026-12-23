@@ -1170,17 +1170,16 @@ assert(movers.announcements.spec.extraControls[1].id == "scale"
     and banner.config.scale == 125,
     "announcements popup omitted its scale control")
 assert(movers.announcements.spec.extraControls[1].set(100))
-assert(SubZoneTextFrame:GetParent() == MutedHost and banner.context.hidden[EventToastManagerFrame])
+assert(SubZoneTextFrame:GetParent() == MutedHost and EventToastManagerFrame:GetParent() == UIParent)
 AchievementAlertSystem:ShowAlert()
 assert(achievement:GetParent() == UIParent, "unreadable achievement must retain its native fallback")
 -- Unreadable native achievements keep their fallback in combat too; other
 -- represented toasts remain suppressed alongside the owned banner.
 combatLocked = true
-banner.context.hidden[EventToastManagerFrame] = nil
 AchievementAlertSystem:ShowAlert()
 EventToastManagerFrame:DisplayToast(nil)
 combatLocked = false
-assert(achievement:GetParent() == UIParent and banner.context.hidden[EventToastManagerFrame] ~= nil,
+assert(achievement:GetParent() == UIParent and EventToastManagerFrame:GetParent() == UIParent,
     "combat lost the native fallback or restored a represented toast")
 banner.context.events.QUEST_ACCEPTED(banner, "QUEST_ACCEPTED", 42)
 assert(not banner.host.shown and #banner.queue == 0, "optional quest alerts must stay off")
@@ -1279,8 +1278,36 @@ assert(banner.expiresAt == expires and DismissPending() and banner.title.textCol
     "announcement color changes must repaint without restarting the display timer")
 EventToastManagerFrame:DisplayToast({ eventType = 25, eventToastID = 7,
     title = "Flight point discovered", subtitle = "Dornogal" })
-assert(banner.context.hidden[EventToastManagerFrame] and #banner.queue == 1,
+assert(EventToastManagerFrame:GetParent() == MutedHost and #banner.queue == 1,
     "native toast must be hidden and its content queued in MSUF")
+do
+    local manager = EventToastManagerFrame
+    manager.hideAutomatically = false
+    manager:DisplayToast({ title = "Final score", eventType = 25 })
+    assert(manager:GetParent() == UIParent and #banner.queue == 1, "the native score board lost its close button")
+    banner:ApplyNative()
+    assert(manager:GetParent() == UIParent, "settings muted an interactive score board")
+    manager.hideAutomatically = true
+    local types, oldClock, item, level = Enum.EventToastDisplayType, SecondsToClock, C_Item, ITEM_LEVEL
+    Enum.EventToastDisplayType = { ChallengeMode = 5, WeeklyRewardUpgrade = 6 }
+    SecondsToClock = function(time, hours) assert(time == 60 and hours) return "1:00" end
+    ITEM_LEVEL = "Level %d"
+    C_Item = { GetDetailedItemLevelInfo = function(link) if link == "item:1" then return 259 end end }
+    manager:DisplayToast({ title = "Record", displayType = 5, subtitle = "Time: %s", time = 60000 })
+    assert(manager:GetParent() == MutedHost and banner.queue[2].subtitle == "Time: 1:00")
+    manager:DisplayToast({ title = "Upgrade", displayType = 6, subtitle = "item:1" })
+    assert(banner.queue[3].subtitle == "Level 259")
+    manager:DisplayToast({ title = "Pending", displayType = 6, subtitle = "item:2" })
+    assert(not banner.queue[4].subtitle)
+    Enum.EventToastDisplayType, SecondsToClock, C_Item, ITEM_LEVEL = types, oldClock, item, level
+    for i = 4, 2, -1 do banner.queue[i] = nil end
+    banner.config.level = true
+    manager:DisplayToast({ title = "Level", eventType = Enum.EventToastEventType.LevelUp })
+    manager:DisplayToast({ title = "New spell", eventType = Enum.EventToastEventType.LevelUpSpell })
+    assert(#banner.queue == 2 and banner.queue[2].title == "New spell", "only the direct level banner is a duplicate")
+    banner.config.level = false
+    banner.queue[2] = nil
+end
 banner.config.quests, banner.config.scenario = true, true
 banner:Refresh()
 WorldQuestCompleteAlertSystem:ShowAlert({ taskName = "World task" })
@@ -1299,14 +1326,14 @@ assert(worldQuest:GetParent() == MutedHost
 banner.config.eventToasts, banner.config.achievements = false, false
 banner.config.quests, banner.config.scenario = false, false
 banner:Refresh()
-assert(banner.context.hidden[EventToastManagerFrame] == false
+assert(EventToastManagerFrame:GetParent() == UIParent
     and achievement:GetParent() == UIParent and worldQuest:GetParent() == UIParent
     and scenarioAlert:GetParent() == UIParent,
     "disabling replacements must restore Blizzard alerts")
 local mutedQueue = #banner.queue
 EventToastManagerFrame:DisplayToast({ eventType = 25, eventToastID = 8,
     title = "Muted toast", subtitle = "Dornogal" })
-assert(#banner.queue == mutedQueue and banner.context.hidden[EventToastManagerFrame] == false,
+assert(#banner.queue == mutedQueue and EventToastManagerFrame:GetParent() == UIParent,
     "a disabled toast replacement must leave Blizzard's toast alone")
 banner.config.eventToasts, banner.config.achievements = true, true
 banner:Refresh()

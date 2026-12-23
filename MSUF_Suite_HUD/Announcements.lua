@@ -284,18 +284,41 @@ local function ToastKind(eventType)
     return "notice"
 end
 
--- The toast info is a plain table; its fields may be secret.
-local function ToastData(frame)
-    if NS.Safety.IsForbidden(frame) then return nil end
-    local toast = frame.currentDisplayingToast
-    local info = type(toast) == "table" and toast.toastInfo
-    if not S.Public(info) or type(info) ~= "table" then return nil end
-    local id = info.eventToastID
-    return ToastKind(info.eventType), Text(info.title), Text(info.subtitle), Number(id) and id or nil
+-- Interactive scoreboards own Blizzard's queue until the player closes them.
+-- For automatic toasts the mute parent survives the manager's own fade and
+-- also shrinks the hit area of its mouse-enabled children.
+local function ApplyToast(self, frame)
+    if NS.Safety.IsForbidden(frame) then return end
+    local auto = frame.hideAutomatically
+    if self.config.eventToasts and S.Public(auto) and auto ~= false then
+        local toast = frame.currentDisplayingToast
+        local info = S.Public(toast) and type(toast) == "table" and toast.toastInfo
+        if S.Public(info) and type(info) == "table" then
+            local kind = ToastKind(info.eventType)
+            local allowed = kind == "notice" or self.config[kind == "quest" and "quests" or kind]
+            if allowed and Text(info.title) and self.context:Mute(frame) then return kind, info end
+        end
+    end
+    self.context:Unmute(frame)
 end
 
-local function ToastAllowed(self, kind)
-    return kind == nil or kind == "notice" or self.config[kind == "quest" and "quests" or kind]
+local function ToastSubtitle(info)
+    local subtitle = Text(info.subtitle)
+    local types, display = Enum.EventToastDisplayType, info.displayType
+    if not subtitle or not S.Public(display) then return end
+    if not Number(display) then return subtitle end
+    if types and display == types.ChallengeMode and subtitle:find("%s", 1, true) then
+        if S.Finite(info.time) and info.time >= 0 then
+            return (subtitle:gsub("%%s", SecondsToClock(info.time / 1000, true), 1))
+        end
+        return nil
+    end
+    if types and display == types.WeeklyRewardUpgrade then
+        local level = C_Item.GetDetailedItemLevelInfo(subtitle)
+        if S.Finite(level) and level > 0 then return ITEM_LEVEL:format(level) end
+        return nil
+    end
+    return subtitle
 end
 
 -- The banner frames Retail and Forever build (Blizzard_FrameXML ZoneText.xml,
@@ -332,12 +355,15 @@ end
 local function OnDisplayToast(manager)
     local self = M
     if not self.active or not self.context or not self.config.eventToasts then return end
-    local kind, title, subtitle, id = ToastData(manager)
-    local allowed = ToastAllowed(self, kind)
-    self.context:HideUnprotected(manager, allowed == true)
-    if not allowed or not title or RecentlyDirect(self, kind)
-        or (kind == "scenario" and not ActiveScenario()) then return end
-    Enqueue(self, kind, title, subtitle, "toast:" .. tostring(id or title))
+    local kind, info = ApplyToast(self, manager)
+    if not info or kind == "scenario" and not ActiveScenario() then return end
+    if kind == "level" then
+        if info.eventType == Enum.EventToastEventType.LevelUp then return end
+    elseif RecentlyDirect(self, kind) then
+        return
+    end
+    local title, id = Text(info.title), info.eventToastID
+    Enqueue(self, kind, title, ToastSubtitle(info), "toast:" .. tostring(Number(id) and id or title))
 end
 
 local function DisplayToastHook(manager)
@@ -347,9 +373,7 @@ end
 local function NativeToasts(self)
     local frame = _G.EventToastManagerFrame
     if not frame or NS.Safety.IsForbidden(frame) then return end
-    local enabled = false
-    if self.config.eventToasts then enabled = ToastAllowed(self, (ToastData(frame))) end
-    self.context:HideUnprotected(frame, enabled == true)
+    ApplyToast(self, frame)
     if not self.config.eventToasts then return end
     self.toastHooks = self.toastHooks or setmetatable({}, { __mode = "k" })
     -- hooksecurefunc raises when the hooked field is not a function.
