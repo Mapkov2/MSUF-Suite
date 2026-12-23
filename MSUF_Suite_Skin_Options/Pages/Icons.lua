@@ -522,6 +522,7 @@ local function PaintButton(item, settings, shape, radius)
     if UpdateSpec(spec, spec.role, shape, radius, settings.buttonBorder, settings.buttonBackground == true) then
         NS.Surface.Attach(item.frame, spec)
     end
+    NS.MicroMenuVisual.PaintPreviewPlate(item, settings, settings.buttonSize)
     local icon = item.icon
     if settings.iconStyle == "blizzard" then
         icon:SetAtlas(item.info.atlas, true)

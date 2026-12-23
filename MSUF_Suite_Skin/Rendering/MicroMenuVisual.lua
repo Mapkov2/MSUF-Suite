@@ -434,6 +434,17 @@ local function PaintPlate(state, settings)
     state.plate:SetShown(state.visible and decorated)
 end
 
+-- Preview buttons use the same material below Surface's fill.
+function MicroMenuVisual.PaintPreviewPlate(item, settings, size)
+    if not item.plate then
+        item.plate = item.frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+        item.plate:SetPoint("CENTER")
+    end
+    item.visible = true
+    item.plate:SetSize(size + 2, size + 2)
+    PaintPlate(item, settings)
+end
+
 -- Overlay paint memo. A native state hook (SetNormal, SetPushed, enable,
 -- hover; UpdateMicroButtons walks every button, often several times in one
 -- frame) keeps the overlay paint while everything it was made from is

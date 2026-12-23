@@ -146,7 +146,12 @@ local function PaintMicro(micro, skin)
     for _, button in ipairs(micro.buttons) do
         Attach(skin, button.frame, button.spec, "microButton", shape, radius, settings.buttonBorder,
             settings.buttonBackground == true)
-        if skin.MicroMenuVisual then skin.MicroMenuVisual.ApplyIcon(button.icon, button.name, style) end
+        local visual = skin.MicroMenuVisual
+        if visual then
+            visual.PaintPreviewPlate(button, settings, size)
+            visual.ApplyIcon(button.icon, button.name, style)
+        end
+        if skin.MicroMenuStates then button.icon:SetDesaturated(skin.MicroMenuStates.Desaturation(settings, false)) end
         button.icon:SetVertexColor(tonumber(r) or 1, tonumber(g) or 1, tonumber(b) or 1, tonumber(a) or 1)
         button.glyph:SetSize(iconSize, iconSize)
     end
