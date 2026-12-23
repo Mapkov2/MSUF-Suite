@@ -77,7 +77,8 @@ local function EditField(field, title, limit)
     end, function() return M.config.templates == before end)
 end
 
-local function Recipient(self, _, window)
+local function Recipient(self, row, window)
+    self.selected = row.index
     local before, index = M.config.templates, M.selected
     local profile = NS.DB
     if not index then return end
@@ -97,7 +98,8 @@ local function Recipient(self, _, window)
     end)
 end
 
-local function EditItems()
+local function EditItems(self, row)
+    self.selected = row.index
     if not Selected() then return end
     local index = M.selected
     local before = M.config.templates
@@ -195,9 +197,15 @@ local function NewTemplate(self)
         local entries = Entries()
         if #entries >= 24 then return false, S.Text("This list is full.") end
         entries[#entries + 1] = { name = text, subject = text, recipient = "", items = "" }
+        if not Save(entries) then return false end
         self.selected = #entries
-        return Save(entries)
+        self:Open()
+        return true
     end)
+end
+
+local function HasTemplate(_, row)
+    return row ~= nil
 end
 
 local function Actions(self)
@@ -210,19 +218,27 @@ local function Actions(self)
     end
     return {
         { label = "New template", run = NewTemplate },
-        { label = "Recipient", run = Recipient, enabled = function() return Selected() ~= nil end },
-        { label = "Subject", run = function() EditField("subject", "Mail subject", 120) end, enabled = function() return Selected() ~= nil end },
-        { label = "Materials", run = EditItems, enabled = function() return Selected() ~= nil end },
-        { label = "Preview", run = function() self.preview = true self:Open() end, enabled = function() return Selected() ~= nil end },
-        { label = "Delete", run = function()
-            local _, entries = Selected()
-            if self.selected then table.remove(entries, self.selected) self.selected = nil Save(entries) end
-        end, enabled = function() return Selected() ~= nil end },
+        { label = "Recipient", run = Recipient, enabled = HasTemplate },
+        { label = "Subject", enabled = HasTemplate, run = function(_, row)
+            self.selected = row.index
+            EditField("subject", "Mail subject", 120)
+        end },
+        { label = "Materials", run = EditItems, enabled = HasTemplate },
+        { label = "Preview", enabled = HasTemplate, run = function(_, row)
+            self.selected, self.preview = row.index, true
+            self:Open()
+        end },
+        { label = "Delete", enabled = HasTemplate, run = function(_, row, window)
+            local entries = Entries()
+            table.remove(entries, row.index)
+            self.selected, window.selected = nil, nil
+            Save(entries)
+        end },
     }
 end
 
 function M:Open()
-    S.ToolListWindow.Open(self, { title = self.preview and "Mail preview" or "Mail templates", rows = M.Rows,
+    local window = S.ToolListWindow.Open(self, { title = self.preview and "Mail preview" or "Mail templates", rows = M.Rows,
         help = "Choose an alt, subject and materials; apply and attach from the Send Mail tab.",
         empty = "Create a template, choose a recorded alt and add materials.",
         status = function() return M.status end,
@@ -231,6 +247,11 @@ function M:Open()
         end,
         onSelect = function(self, row) if not self.preview then self.selected = row.index end end,
         actions = Actions(self) })
+    if window and not self.preview and self.selected then
+        window.selected = self.selected
+        window.offset = math.floor((self.selected - 1) / window.pageRows) * window.pageRows
+        window:Refresh()
+    end
 end
 function M:Refresh() S.ToolListWindow.Refresh(self) end
 local function Event(self, event)
@@ -245,5 +266,5 @@ function M:Enable()
     self.context:Event("MAIL_SEND_INFO_UPDATE", Event)
     self.context:Event("BAG_UPDATE_DELAYED", Event)
 end
-function M:Disable() self.mailOpen = false S.ToolListWindow.Close(self) end
+function M:Disable() self.mailOpen, self.preview, self.selected = false, false, nil S.ToolListWindow.Close(self) end
 S.Install("mailTemplates", M)

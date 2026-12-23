@@ -360,6 +360,12 @@ E:Emit(mail, "MAIL_CLOSED"); E:Click(mail, mail.Attach, { itemID = 13 })
 eq(#E.writes, writes, "closed mail refuses")
 mail.preview = false; mail:Open()
 for _, frame in ipairs(E.frames) do if frame.owner == mail and frame.actions then window = frame end end
+window.buttons[1]:Click()
+window.search:SetText("no such template")
+local kept = mail.config.templates
+window.actions[6]:Click()
+eq(mail.config.templates, kept, "Delete ignored the filtered selection")
+window.search:SetText("")
 window.buttons[1]:Click(); window.actions[4]:Click(); window.buttons[1]:Click(); window.actions[2]:Click()
 local mailEditor
 for _, frame in ipairs(E.frames) do if frame.owner == mail and frame.input then mailEditor = frame end end
