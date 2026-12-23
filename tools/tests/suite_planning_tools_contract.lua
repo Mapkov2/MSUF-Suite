@@ -478,8 +478,8 @@ local function CorrectionChecks()
     st.spec, st.specName, st.lootPreference, st.equipment = 2, "Fury", st.loot, 2
     local issues = S.PlanningLoadoutIssues()
     equal(#issues, 3, "spec, loot mode and set differences all visible")
-    equal(issues[1], "Talents: Fury — Build 0 → Arms — Build 0", "starter config IDs are distinct across specs")
-    equal(issues[3], "Equipment: Set 2 → Set 1", "equipment delta shows both sets")
+    equal(issues[1], "Talents: Fury — Build 0 -> Arms — Build 0", "starter config IDs are distinct across specs")
+    equal(issues[3], "Equipment: Set 2 -> Set 1", "equipment delta shows both sets")
     equal(Plan.Loadouts.Rows()[1].differences.talents, true, "different talents get a correction action")
     local setInfo = C_EquipmentSet.GetEquipmentSetInfo
     C_EquipmentSet.GetEquipmentSetInfo = function(id) return "Set " .. id, nil, id, true end

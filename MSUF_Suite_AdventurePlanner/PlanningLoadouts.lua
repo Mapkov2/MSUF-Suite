@@ -48,7 +48,7 @@ end
 
 local function Delta(rows, fields, field, label, current, saved)
     fields[field] = true
-    rows[#rows + 1] = S.Text(label):format(S.Text("%s → %s"):format(current, saved))
+    rows[#rows + 1] = S.Text(label):format(S.Text("%s -> %s"):format(current, saved))
 end
 
 local function Differences(expected, current)
@@ -113,7 +113,7 @@ function Loadouts.Rows()
             local summary = S.Text("Talents: %s\nLoot: %s\nEquipment: %s"):format(Build(entry), entry.lootName or "--",
                 entry.equipmentName or S.Text("Any equipment"))
             if differences then
-                summary = summary .. "\n\n" .. S.Text("Current → saved") .. "\n" .. table.concat(differences, "\n")
+                summary = summary .. "\n\n" .. S.Text("Current -> saved") .. "\n" .. table.concat(differences, "\n")
             elseif current and (current.equipmentKnown or not entry.equipment) then
                 summary = summary .. "\n\n" .. S.Text("Current loadout matches.")
             end
