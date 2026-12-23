@@ -71,6 +71,11 @@ end
 ------------------------------------------------------------------ CVars
 local writes, restored = {}, {}
 local S = { CVarBaseline = function(_, _, current) return current end, RestoreCVar = function(_, key) restored[key] = true end, ForgetCVar = function() end }
+function S.CommitCVar(id, key, value)
+    assert(id == "nameplates" and spec.cvars[key] and not combat, "unowned or protected CVar write")
+    writes[key], live[key] = value, value
+    return true
+end
 NS.Suite = S
 NS.ActionBarTitles = {}
 for bar = 1, 12 do NS.ActionBarTitles[bar] = "Action bar " .. bar end
@@ -167,6 +172,10 @@ CheckNameDisplay({ neutralPlateNameOnly = true, neutralSkinEnabled = false })
 CheckNameDisplay({ enemyPlateNameOnly = true, enemySkinEnabled = false })
 CheckNameDisplay({ enemyTextMode = 4, enemySkinEnabled = false, neutralSkinEnabled = false })
 CheckNameDisplay({ friendlyNamesOnly = 4, friendlyNPCs = 4 })
+assert(writes.nameplateShowEnemies == "1", "turning enemies back on lost the shared native lane")
+live.nameplateShowEnemies = "0"
+Apply({ friendlyNamesOnly = 4, friendlyNPCs = 4 })
+assert(not writes.nameplateShowEnemies and live.nameplateShowEnemies == "0", "refresh undid the player's visibility toggle")
 
 -- On reload the stored CVar may already contain the former profile's full
 -- plate mask. Keep takes untouched categories from native recovery.

@@ -273,7 +273,17 @@ local function Names(module, c)
     local was = module.friendlyNpcNamesOnly ~= nil and module.npcLock or nil
     local lock = NpcLock(module, nameOnly, npcs, was)
     local worldNames = npcs and (c.friendlyNPCs == Mode.NPC_NAMES_ONLY or lock == "names")
-    Toggle(module, (c.enemySkinEnabled ~= false or c.neutralSkinEnabled ~= false) and SHOW or HIDE, "nameplateShowEnemies")
+    -- Only a deliberate change from Off to On enables the shared native lane.
+    -- Preserve the player's V key on refresh, login and instance changes.
+    local enemy, neutral = c.enemySkinEnabled ~= false, c.neutralSkinEnabled ~= false
+    if not enemy and not neutral then
+        Toggle(module, HIDE, "nameplateShowEnemies")
+    elseif enemy and module.enemyOn == false or neutral and module.neutralOn == false then
+        S.CommitCVar("nameplates", "nameplateShowEnemies", "1")
+    else
+        Restore("nameplateShowEnemies")
+    end
+    module.enemyOn, module.neutralOn = enemy, neutral
     if c.friendlySkinEnabled == false then
         Toggle(module, HIDE, "nameplateShowFriendlyPlayers")
     else

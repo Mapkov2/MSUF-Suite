@@ -77,6 +77,16 @@ function NS.SetFriendlyNameplates(scope, on, values)
         local value = on and not namesOnly and "1" or "0"
         module.friendlyVisibility = module.friendlyVisibility or {}
         module.friendlyVisibility[scope] = value
+        -- Instance world names temporarily mask a deliberate On. Keep
+        -- the native baseline without flashing the forbidden plates on.
+        if on and namesOnly then
+            if not module.context:CVar(spec.cvar, "0") or FriendlyNativeValue(spec.cvar) ~= "0" then return false end
+            local records = suite.CVarRecords("nameplates")
+            records[spec.cvar].before = "1"
+            suite.SetCVarRecords("nameplates", records)
+            NS.CaptureFriendlyNameplates(module)
+            return true
+        end
         local committed = suite.CommitCVar("nameplates", spec.cvar, value)
         NS.CaptureFriendlyNameplates(module)
         return committed
