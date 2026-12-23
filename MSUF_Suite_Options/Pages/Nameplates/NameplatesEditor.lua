@@ -89,7 +89,8 @@ local function Axis(rules, key, value)
     if rule then return Clamp(Round(value), rule.min, rule.max), P.Get(ID, key) end
 end
 
-local function Write(ui, handle, x, y, dragged)
+-- alone: only this handle moves, also while it is part of a group (an exact value in the selection bar).
+local function Write(ui, handle, x, y, dragged, alone)
     if P.Combat() or Layers.NPCWorldNames(ui) or ui.groupPreviewEnabled then return false end
     local rules = P.catalog[ID].rules
     if (handle.keyX and not rules[handle.keyX]) or (handle.keyY and not rules[handle.keyY])
@@ -97,6 +98,9 @@ local function Write(ui, handle, x, y, dragged)
     local center = CenteredNameKey(handle)
     local leaveCenter = center and Round(x) ~= 0
     if leaveCenter then
+        -- The name hangs on the health bar from now on. A bar that moves in the same group brings it along by itself.
+        local group = not alone and ui.kit.group
+        if group and group[handle.previewCenteredNameSample.bar] then x, y = Read(handle) end
         x, y = Layout.ManualNameOffsets(handle, x, y)
         if not x then return false end
     elseif center then
@@ -384,7 +388,7 @@ local function BuildSelection(ui)
             HandleLabel = function(handle) return handle._label end,
             IsPlaced = CanEdit,
             ReadOffsets = function(_, handle) return Read(handle) end,
-            WriteOffsets = function(_, handle, x, y) return Write(ui, handle, x, y) end,
+            WriteOffsets = function(_, handle, x, y) return Write(ui, handle, x, y, nil, true) end,
             SelectHandle = function(_, handle)
                 ui:Select(handle)
                 return true

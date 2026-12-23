@@ -39,6 +39,11 @@ local function NameTextWidth(m, width)
     return m.availableNameWidth
 end
 
+local function NameAnchor(m, prefix)
+    if m.skinDisabled or m.namesOnly and not m.nameOnlyScope or Get(m, "look") == 2 then return end
+    return P.Suite.NameplateText.NameAnchor(m.view, prefix)
+end
+
 function Layout.RenderName(s, m, SetupNumber, Place)
     local prefix, name, bar = s.prefix, s.name, s.bar
     name:EnableMouse(not m.npcWorldName and not s.static)
@@ -46,10 +51,11 @@ function Layout.RenderName(s, m, SetupNumber, Place)
     m.centerName = not (m.npcWorldName or m.skinDisabled) and Get(m, "look") ~= 2
         and Get(m, prefix) and Get(m, m.scope .. "CenterName")
     local shared = not (m.npcWorldName or m.skinDisabled) and Text.Shared(view)
+    m.textBaseline = shared and Get(m, "look") ~= 2 and shared.fontBaselineOffset or 0
     local textOn = shared or Get(m, prefix .. "TextEnabled")
     local rawSize = textOn and Text.ResolveSize(view, prefix .. "NameSize", shared) or 0
     local size = m.customPlateSize and P.Suite.NameplateStyle.ScaleFontSize(rawSize, view, m.classic, baseFont) or rawSize
-    local anchor = not (m.centerName or m.namesOnly or m.skinDisabled) and Get(m, "look") ~= 2 and Text.NameAnchor(view, prefix)
+    local anchor = not m.centerName and NameAnchor(m, prefix)
     name:SetHeight(not (m.npcWorldName or m.skinDisabled) and (textOn or m.customPlateSize) and size > 0 and size
         or (m.customPlateSize and baseFont * m.vertical or SetupNumber("healthBarFontHeight", baseFont * m.vertical)))
     name:ClearAllPoints()
@@ -60,7 +66,7 @@ function Layout.RenderName(s, m, SetupNumber, Place)
         if m.namesOnly and not m.nameOnlyScope then justify = "CENTER" end
     elseif m.centerName then
         local spacing = m.namesOnly and not m.nameOnlyScope and 2 or m.nameSpacing
-        local baseY = -4 + m.nativeBarHeight / 2 + m.heightDelta + spacing + (shared and shared.fontBaselineOffset or 0)
+        local baseY = -4 + m.nativeBarHeight / 2 + m.heightDelta + spacing + m.textBaseline
         name:SetPoint("BOTTOM", s.cell, "CENTER", 0, baseY + Get(m, prefix .. "NameOffsetY"))
         justify = "CENTER"
         if not s.static then
@@ -95,7 +101,7 @@ function Layout.ManualNameOffsets(name, x, y)
     if not (Public(cellX) and Public(cellY) and Public(barX) and Public(barY) and Public(barWidth) and Public(barHeight)
         and Public(nameHeight) and Public(stringWidth) and cellX and cellY and barX and barY and barWidth and barHeight
         and nameHeight and stringWidth) then return end
-    local anchor = not m.namesOnly and P.Suite.NameplateText.NameAnchor(m.view, s.prefix)
+    local anchor = NameAnchor(m, s.prefix)
     local point, relative, baseX, baseY, width, justify = ManualNamePlacement(m, anchor)
     -- Without auto center a mirrored header fills the room between the health value and the bar's right edge.
     local mirrored = P.NameplatesPreviewDecor.HeaderMirrored(s, m)
@@ -109,7 +115,7 @@ function Layout.ManualNameOffsets(name, x, y)
         + (textWidth - width) / 2
     local manualX = barX + barWidth * AxisAnchor(relative, "LEFT", "RIGHT") + baseX
         - width * AxisAnchor(point, "LEFT", "RIGHT") + textCenter
-    local manualY = barY + barHeight * AxisAnchor(relative, "BOTTOM", "TOP") + baseY
+    local manualY = barY + barHeight * AxisAnchor(relative, "BOTTOM", "TOP") + baseY + (m.textBaseline or 0)
         - nameHeight * AxisAnchor(point, "BOTTOM", "TOP")
     return cellX + x - manualX, cellY + name.previewCenteredNameBaseY + y + nameHeight / 2 - manualY
 end
