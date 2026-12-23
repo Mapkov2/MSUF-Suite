@@ -725,7 +725,8 @@ function Page.CopyListToSpecs(slot)
     if not spec then return false, err end
     if KEYS[slot].shareContents and P.Get(ID, KEYS[slot].shareContents) then return true, 0, 0 end
     local lists, spells = CDM.Codec.DecodeLists(P.Get(ID, "listsData")), nil
-    local own, keys = lists.specs[spec] and lists.specs[spec][slot], {}
+    local source = Page.ListsView().specs[spec]
+    local own, keys = source and source[slot], {}
     for i = 1, own and #own or 0 do
         if CDM.EntryKind(own[i]) ~= "b" then keys[#keys + 1] = own[i] end
     end
@@ -769,6 +770,7 @@ local function EditSpells()
     local lists = CDM.Codec.DecodeLists(P.Get(ID, "listsData"))
     return spells, CDM.SeedGroup(lists, spells, spec) and lists or nil
 end
+Page.EditSpells = EditSpells
 function Page.SetSpellField(key, field, value)
     if P.Combat() then return false, COMBAT end
     local valid = CDM.SPELL_FIELDS[field]

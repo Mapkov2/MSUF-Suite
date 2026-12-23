@@ -329,12 +329,14 @@ function Page.ApplyLook(slot, key)
     end
     if #targets == 0 then return end
     local text, spec, scope, config = P.Get(ID, "spellsData"), Page.Spec(), Page.spellSpecScope, P.S.Config(ID)
+    local sourceLists = P.Get(ID, "listsData")
     local label = scope and Tr("This specialization") or Tr("Shared")
     P.Confirm("suite.cdm.useLook", Tr("Apply this look to %d other spells on %s? (%s)"):format(#targets, Page.BarName(slot), label),
         function()
             if P.Combat() or spec ~= Page.Spec() or scope ~= Page.spellSpecScope or text ~= P.Get(ID, "spellsData")
                 or config ~= P.S.Config(ID) then return end
-            local spells = Codec.DecodeSpells(text)
+            if sourceLists ~= P.Get(ID, "listsData") then return end
+            local spells, lists = Page.EditSpells()
             local map = Page.SpellEditMap(spells, true)
             local count = 0
             for _ in pairs(map) do count = count + 1 end
@@ -343,8 +345,9 @@ function Page.ApplyLook(slot, key)
                 for field, value in pairs(look) do map[other][field] = value end
             end
             if count > CDM.LIMITS.spells then return Page.Fail("Too many spell choices.") end
-            local ok, why = Page.WithUndo(Tr("Applied the look to this bar."), { "spellsData" },
-                function() return Page.Commit("Apply spell look", nil, spells) end)
+            local keys = lists and { "listsData", "spellsData" } or { "spellsData" }
+            local ok, why = Page.WithUndo(Tr("Applied the look to this bar."), keys,
+                function() return Page.Commit("Apply spell look", lists, spells) end)
             if not ok then Page.Fail(why) end
         end, Tr("Apply"), Tr("Cancel"))
 end

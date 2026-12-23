@@ -121,6 +121,7 @@ local function SetUp()
     Do(Page.MoveEntry("b14", "ess", "b11"))  -- another order on Essential
     Do(Page.RemoveEntry("uti", "b22"))       -- one of Blizzard's spells removed
     Do(Page.SetSpellField("b11", "readyGlow", true))
+    Do(Page.SetSpellField("b11", "showGCD", true))
     return Stored()
 end
 local COPIES = {
@@ -271,6 +272,16 @@ for title, arrive in pairs({ ["after a profile change"] = SwitchProfile, ["after
         assert(Text(kept.specs[PRIMARY].ess) == Text(Codec.DecodeLists(primary.listsData).specs[PRIMARY].ess), name .. " changed the primary group")
         Opened(name, edit[3])
     end
+    arrive()
+    local ok, copied = Page.CopyListToSpecs("c1")
+    assert(ok and copied == 0 and Same(Stored(), primary), "an inherited bar already exists on Primary")
+    local confirm = P.Confirm
+    P.Confirm = function(_, _, accept) accept() end
+    Page.ApplyLook("ess", "b11")
+    P.Confirm = confirm
+    assert(Lists().specs[SECONDARY] and Lists().hidden[SECONDARY].b22 and Spells().s[SECONDARY].b11.readyGlow
+        and Spells().s[SECONDARY].b12.showGCD, "applying a look lost the inherited group")
+    assert(undo() and Same(Stored(), primary), "Undo of the look left the group open")
     -- The Undo line of a removed entry takes the opening back with it.
     arrive()
     assert(Page.RemoveWithUndo("c1", "i9002", "Healthstone") and undo() and Same(Stored(), primary),
