@@ -262,6 +262,9 @@ local function Measure(c, listed)
         available = screenHeight - 12
         local companion = Presentation.CompanionWidth(c)
         if companion > 0 then width = width - companion - 8 end
+    elseif c.windowMoved and not M.resizeCorner then
+        -- Measuring against the fitted bottom would lose another row on each open.
+        available = screenHeight - math.max(0, c.windowY)
     end
     local money, drawer = MoneyTop(), P.EquippedBags.frame:IsShown()
     local resizing = P.BagResize.active

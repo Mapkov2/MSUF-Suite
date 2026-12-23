@@ -467,7 +467,8 @@ local function ScreenOffset(frame, x, y, width, height)
     return math.max(-horizontal, math.min(0, x)), math.max(0, math.min(vertical, y))
 end
 
-local function PanelOffset(frame, x, y)
+local function FittedOffset(frame, x, y)
+    if frame ~= M.frame then return ScreenOffset(frame, x, y, frame:GetWidth(), frame:GetHeight()) end
     local companion = Private.BagPresentation.CompanionWidth(M.config)
     local reserve = companion > 0 and companion + 8 or 0
     local height = companion > 0 and math.max(frame:GetHeight(), ContainerFrame6:GetHeight()) or frame:GetHeight()
@@ -506,7 +507,7 @@ function M:EndWindowDrag(frame)
     end
     local x = floor((drag.x + (cursorX - drag.cursorX) / drag.scale) * 10 + 0.5) / 10
     local y = floor((drag.y + (cursorY - drag.cursorY) / drag.scale) * 10 + 0.5) / 10
-    if frame == self.frame and Private.BagPresentation.IsPanel(self.config) then x, y = PanelOffset(frame, x, y) end
+    if frame == self.frame and Private.BagPresentation.IsPanel(self.config) then x, y = FittedOffset(frame, x, y) end
     local values
     if frame == self.frame then
         values = { windowX = x, windowY = y, windowMoved = true }
@@ -527,7 +528,10 @@ end
 -- live window instead, or the first drag would jump to the saved position.
 -- A closed window's anchors are stale or missing: it starts where it opens.
 local function CaptureLiveOffset(values, frame, movedKey, xKey, yKey)
-    if M.config[movedKey] then return end
+    if M.config[movedKey] then
+        if frame and frame:IsShown() then values[xKey], values[yKey] = FittedOffset(frame, values[xKey], values[yKey]) end
+        return
+    end
     local x, y
     if frame and frame:IsShown() then
         x, y = WindowOffset(frame)
@@ -590,7 +594,7 @@ function M:ApplyWindowLayout()
             Layout.Position(self.context, frame, corner.point, corner.x / effective, corner.y / effective)
         elseif c.windowMoved then
             local x, y = c.windowX, c.windowY
-            if panel or combat then x, y = PanelOffset(frame, x, y) end
+            x, y = FittedOffset(frame, x, y)
             Layout.Position(self.context, frame, "BOTTOMRIGHT", x, y)
         elseif panel or combat then
             Layout.Position(self.context, frame, "BOTTOMRIGHT", PANEL_X, PANEL_Y)
@@ -607,7 +611,7 @@ function M:ApplyWindowLayout()
         Layout.RestoreProperty(self.context, reagent, "SetScale")
         Layout.RestorePoints(self.context, reagent)
         if reagent:IsShown() and c.reagentWindowMoved then
-            local x, y = ScreenOffset(reagent, c.reagentWindowX, c.reagentWindowY, reagent:GetWidth(), reagent:GetHeight())
+            local x, y = FittedOffset(reagent, c.reagentWindowX, c.reagentWindowY)
             Layout.Position(self.context, reagent, "BOTTOMRIGHT", x, y)
         end
     end

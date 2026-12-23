@@ -150,7 +150,9 @@ ContainerFrameCombinedBags = {
     GetScale = function(self) return self.scale end,
     SetScale = function(self, value) self.scale = value end,
     GetEffectiveScale = function(self) return self.scale end,
-    GetScaledRect = function(self) return BagRect(self, 430, 700) end,
+    GetWidth = function() return 430 end,
+    GetHeight = function() return 700 end,
+    GetScaledRect = function(self) return BagRect(self, self:GetWidth(), self:GetHeight()) end,
     IsMovable = function() return true end,
     StartMoving = function(self) self.moving = true end,
     StopMovingOrSizing = function(self) self.moving = false end,
@@ -663,6 +665,10 @@ reagentStart = { reagentWindowX = -300, reagentWindowY = 90 }
 movers.reagent.capture(reagentStart)
 assert(reagentStart.reagentWindowX == -300 and reagentStart.reagentWindowY == 90,
     "a moved reagent bag drag did not start from its saved position")
+reagentStart = { reagentWindowX = -2600, reagentWindowY = 5000 }
+movers.reagent.capture(reagentStart)
+assert(Near(reagentStart.reagentWindowX, 180 - 1000 / ContainerFrame6.scale)
+    and Near(reagentStart.reagentWindowY, 800 / ContainerFrame6.scale - 400), "drag origin ignored the fitted window")
 module.config.reagentWindowMoved = false
 assert(mover and mover.moveValues.windowMoved and mover.resetKeys[1] == "windowMoved"
     and mover.extraControls[1].id == "size" and mover.isEnabled(),
@@ -697,7 +703,7 @@ cursorX, cursorY = 590, 455
 combinedHandle.scripts.OnDragStop(combinedHandle)
 assert(not ContainerFrameCombinedBags.moving and not ContainerFrameCombinedBags.PortraitButton.menuOpen
     and module.config.windowMoved and module.config.windowX == 60 and module.config.windowY == -18
-    and ContainerFrameCombinedBags.point[4] == 60 and ContainerFrameCombinedBags.point[5] == -18
+    and ContainerFrameCombinedBags.point[4] == 0 and ContainerFrameCombinedBags.point[5] == 0
     and infoCalls == layoutInfoCalls and enumerations == layoutEnumerations,
     "combined bag drag did not persist its scaled position or opened the menu")
 module.config.windowMoved = false
@@ -747,7 +753,7 @@ module.config.windowX, module.config.windowY = -200, 150
 module:Refresh()
 assert(ContainerFrameCombinedBags.scale == 1.08
     and ContainerFrameCombinedBags.point[4] == -200
-    and ContainerFrameCombinedBags.point[5] == 150,
+    and Near(ContainerFrameCombinedBags.point[5], 800 / 1.08 - 700) and module.config.windowY == 150,
     "combined bag size or position did not reach the runtime")
 UpdateContainerFrameAnchors()
 assert(ContainerFrameCombinedBags.point[4] == -200 and ContainerFrameCombinedBags.scale == 1.08,
