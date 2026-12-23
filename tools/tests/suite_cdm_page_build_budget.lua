@@ -11,10 +11,13 @@ assert(originalLoad(root .. "/tools/tests/suite_cooldown_manager_options_contrac
 loadfile = originalLoad
 
 -- Use the real host scheduler and the Suite fixture's measurable section bodies.
-local locked = false
+local locked, now = false, 0
+GetTime = function() return now end
 local M = { Widgets = { _Shared = {} }, Theme = {}, cache = {}, IsConfigCombatLocked = function() return locked end }
-local host = root .. "/../MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames_Options/Shell/Menu2/"
-assert(loadfile(host .. "MSUF_Menu2_Widgets_PageBuilder.lua"))("MSUF", { MSUF2 = M, Require = function() end })
+local host = os.getenv("MSUF_SUITE_TEST_HOST") or root .. "/../MidnightSimpleUnitFrames-8.0"
+local ns = { MSUF2 = M, Require = function() end, ExportPublic = function() end }
+assert(loadfile(host .. "/MidnightSimpleUnitFrames/Kernel/MSUF_Boundary.lua"))("MSUF", ns)
+assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Widgets_PageBuilder.lua"))("MSUF", ns)
 local fixtureBuilder = P.W.PageBuilder
 P.W.EnsureSectionContent = M.Widgets.EnsureSectionContent
 P.W.PageBuilder = function(ctx)
@@ -45,6 +48,7 @@ local function Count(ctx)
     return total
 end
 local function Tick(ctx)
+    now = now + 0.016
     for _, frame in ipairs(ctx.wrapper.children or {}) do
         local update = frame:GetScript("OnUpdate")
         if update and frame:IsVisible() then update(frame, 0.016) end
@@ -68,8 +72,9 @@ for _, body in ipairs(ctx.sections) do
 end
 local last = ctx.sections[#ctx.sections]
 last._msuf2CollapsibleEntry.open = false
-assert(P.W.EnsureSectionContent(basics) and basics.finished == 1, "exact search did not build its target immediately")
-for i = 3, #ctx.sections - 1 do
+-- Ordinary navigation spreads the open bodies over separate frames.
+-- An exact search is synchronous and is exercised on its own page below.
+for i = 2, #ctx.sections - 1 do
     local before = Count(ctx)
     Tick(ctx)
     assert(Count(ctx) == before + 1, "expected exactly one open settings body on frame " .. i)
@@ -104,9 +109,10 @@ M.Lines = function(value) return value:gmatch("[^\r\n]+") end
 M.KeySetFromWords = function() return {} end
 M.Search = { _RoutingContext = { NormalizeSearchText = tostring, SearchCombatLocked = M.IsConfigCombatLocked,
     ContentWidth = function() return 720 end, ContentHeight = function() return 600 end } }
-assert(loadfile(host .. "Search/MSUF_Menu2_Search_Routing.lua"))("MSUF", { MSUF2 = M, History = {}, Require = function() end })
+assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/Search/MSUF_Menu2_Search_Routing.lua"))("MSUF", { MSUF2 = M, History = {}, Require = function() end })
 assert(M.Search._RoutingAPI.ScrollToSearchAnchor(key, nil, nil, nil, { sectionId = body.sectionId, controlId = "target" }))
-assert(body.finished, "lower search target was not available immediately")
+assert(body.finished == 1 and Count(search) == #search.sections,
+    "exact search must settle open bodies before scrolling to its target")
 for i = 1, #search.sections do Tick(search) end
 assert(M.scrollFrame.scroll == search.wrapper.top - target:GetTop() - 44, "search stopped at the placeholder position")
 print("CDM page build budget: navigation, individual visible frames, close, combat, exact search and hidden index passed")
