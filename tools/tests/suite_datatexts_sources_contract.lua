@@ -475,6 +475,9 @@ local function BuildName(active, last)
 end
 local shown, marked = BuildName(false, 11)
 eq(shown, "Raid", "the selected loadout")
+local loadoutEvents = {}
+Y.WantedEvents(module.activeSources, loadoutEvents)
+assert(loadoutEvents.SELECTED_LOADOUT_CHANGED, "changing to identical talents must update the loadout name")
 eq(marked, true, "the menu marks the selected loadout")
 eq(BuildName(true, nil), "Starter Build", "the starter build without a loadout on record")
 shown, marked = BuildName(true, 11)

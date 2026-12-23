@@ -18,7 +18,7 @@ end
 function Vault.Leave(button)
     if not button or button == owner then Leave() end
 end
-local function Draw()
+local function Draw(redraw)
     if not owner or not owner:IsVisible() or NS.Safety.IsForbidden(GameTooltip) or GameTooltip:GetOwner() ~= owner then
         Leave()
         return
@@ -26,6 +26,7 @@ local function Draw()
     GameTooltip:ClearLines()
     GameTooltip:AddLine(S.Text("Great Vault"), 1, .82, .36)
     ItemEvents(W.AppendTooltip(GameTooltip, true))
+    if redraw then P.DataTextClickHint(GameTooltip, owner) end
     GameTooltip:Show()
 end
 local function Changed(_, event)
@@ -33,7 +34,7 @@ local function Changed(_, event)
         W.Invalidate()
         Sources.Refresh("vault")
     end
-    if owner then Draw() end
+    if owner then Draw(true) end
 end
 function Vault.Tooltip(button)
     if not active or not W.Available() then return end

@@ -162,7 +162,7 @@ function Builds.Click(button, mouse)
 end
 
 if not NS.Client.isForever then
-    Sources.Register("talentLoadout", Builds, { "TRAIT_CONFIG_UPDATED", "TRAIT_CONFIG_LIST_UPDATED",
+    Sources.Register("talentLoadout", Builds, { "TRAIT_CONFIG_UPDATED", "TRAIT_CONFIG_LIST_UPDATED", "SELECTED_LOADOUT_CHANGED",
         "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_ENTERING_WORLD" })
 end
 
@@ -242,7 +242,7 @@ end
 local function PlayedText(seconds)
     if not seconds then return NO_VALUE end
     local elapsed = math.floor(seconds + math.max(0, GetTime() - sampledAt))
-    return SecondsToTime(elapsed, true, false, 2, true)
+    return SecondsToTime(elapsed, elapsed >= 60, false, 2)
 end
 
 function Played.Format()
