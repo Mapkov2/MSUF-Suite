@@ -544,21 +544,25 @@ local function Snapshot(e)
 end
 local function Compare(entry, live, stage)
     local old = stage and live or snapshot
-    -- A spec switch can change choices without changing the entry list.
-    -- Use the old bar when an icon could free a place for a later overlay.
+    -- Changed choices or charges can free a capped slot for an overlay.
     local choicesChanged = overrideScopeChanged and old.ov ~= entry.ov
     local view = choicesChanged and C.views[old.slot]
     local ids, previous = entry.auraIDs, old.auraIDs
     local aura = old.unit ~= entry.unit or old.hasAura ~= entry.hasAura
         or (ids ~= previous and not SameSet(ids or EMPTY, previous or EMPTY))
         or (choicesChanged and entry.hasAura) or (view and not view.cooldownFixed and (view.maxIcons or 0) > 0)
-    if aura then auraTouched[live] = true end
     if aura or choicesChanged or old.spell ~= entry.spell or old.base ~= entry.base or old.override ~= entry.override
         or old.tooltip ~= entry.tooltip or old.texture ~= entry.texture or old.name ~= entry.name
         or old.charges ~= entry.charges or old.hasRange ~= entry.hasRange or old.known ~= entry.known
         or old.selfAura ~= entry.selfAura or old.equipSlot ~= entry.equipSlot or old.itemID ~= entry.itemID
         or old.spellCategory ~= entry.spellCategory or old.linked ~= entry.linked or old.family ~= entry.family
         or old.category ~= entry.category then
+        if aura then
+            auraTouched[live] = true
+        elseif old.charges ~= entry.charges then
+            view = C.views[old.slot]
+            if view and view.hideNoCharges and not view.cooldownFixed and (view.maxIcons or 0) > 0 then auraTouched[live] = true end
+        end
         touched[#touched + 1] = live
     -- A field outside the refresh set can still require publication.
     elseif stage and old.ov == entry.ov and old.timer == entry.timer and old.slot == entry.slot and old.index == entry.index
@@ -567,11 +571,7 @@ local function Compare(entry, live, stage)
         stage.Keep(live)
     end
 end
------------------------------------------------------------------- build
--- Only what can show is filled: an unlearned Blizzard record (outside the
--- previews) and an unlearned preset-only spell are dropped before any entry
--- table is made or any spell data is read. A staged build (stage) fills a
--- shadow and returns the live entry, which takes it on landing.
+-- Stage only learned or preview entries. Shadow fields publish on landing.
 local function Materialize(key, slot, index, preview, spells, stage)
     if placed[key] then return nil end
     local ov = spells[key]

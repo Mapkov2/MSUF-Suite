@@ -189,6 +189,7 @@ P.CDM={M={},EMPTY={},Diagnostics={},state={raidEssentials=false},views={},plans=
 Enum.StatusBarTimerDirection={ElapsedTime=0,RemainingTime=1}
 Enum.StatusBarInterpolation={Immediate=0}
 local C=P.CDM
+C.Events = { RequestItem = function(id) assert(type(id) == "number" and id > 0) end }
 -- The shared constants and helpers load first, as in the TOC.
 assert(loadfile(root.."/MSUF_Suite_CooldownManager/Const.lua"))("MSUF_Suite_CooldownManager",P)
 assert(loadfile(root.."/MSUF_Suite_CooldownManager/AuraTimers.lua"))("MSUF_Suite_CooldownManager",P)

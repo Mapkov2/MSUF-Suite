@@ -224,12 +224,7 @@ local function MarkItem(entry) Mark(entry, "item") end
 -- SPELL_UPDATE_USES: the count alone (Time "count"), for entries that show
 -- counts; the cooldown stays with SPELL_UPDATE_COOLDOWN.
 local function OnUses(_, _, spellID, baseSpellID) ForSpell(spellID, baseSpellID, MarkCount) end
--- Item cooldowns: items and equipment slots only (the flush marks them,
--- dirty.bags). Potion and healthstone entries follow their category payload
--- in SPELL_UPDATE_COOLDOWN. The first event refreshes next frame; later
--- ones within ITEM_INTERVAL share one trailing refresh, which reads the
--- final state. Like the usable window, a disable leaves the callback to
--- find the module inactive.
+-- Item and equipment events share a trailing refresh. Potion categories follow SPELL_UPDATE_COOLDOWN.
 local function BagWindowDone()
     bagArmed = false
     if not M.active then return end
@@ -690,8 +685,7 @@ local function KeybindWatch()
     end
     return false
 end
--- Gear changes matter to shown bars holding a Blizzard equipment record or
--- a tracked custom equipment slot, and to custom item entries.
+-- Equipment records, custom slots and items follow gear changes.
 local function EquipWatch()
     local views = C.views
     for bar in pairs(C.Catalog.equipBars) do if views[bar] and views[bar].on then return true end end
@@ -755,6 +749,7 @@ end
 -- Disable: the poll stops, every event goes and routing work parked for the
 -- end of combat is dropped; parked driver work keeps its combat end.
 function Events.Release(context)
+    Events.ReleaseItems(context)
     C.KickMark.Release()
     C.DisplayRules.Release()
     primary.deadline, tint.deadline, bagNext = 0, 0, 0

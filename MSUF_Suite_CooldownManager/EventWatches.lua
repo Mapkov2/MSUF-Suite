@@ -67,3 +67,30 @@ function Events.WatchScale(on)
 end
 function Events.WatchingScale() return watchingScale == true end
 
+-- Item use spells may arrive after the icon. Re-resolve once on delivery.
+local waiting, failed = {}, {}
+local function Loaded(_, _, id, success)
+    if not Public(id) or not waiting[id] then return end
+    waiting[id] = nil
+    if not next(waiting) then C.M.context:RemoveEvent("ITEM_DATA_LOAD_RESULT") end
+    if not Public(success) or not success then
+        failed[id] = true
+        return
+    end
+    C.Flush.dirty.resolve = true
+    C.Schedule()
+end
+function Events.RequestItem(id)
+    if not C.M.active or waiting[id] or failed[id] then return end
+    local cached = C_Item.IsItemDataCachedByID(id)
+    if not Public(cached) or cached ~= false then return end
+    if not next(waiting) then C.M.context:Event("ITEM_DATA_LOAD_RESULT", Loaded, { inCombat = true }) end
+    waiting[id] = true
+    C_Item.RequestLoadItemDataByID(id)
+end
+function Events.ReleaseItems(context)
+    if next(waiting) then context:RemoveEvent("ITEM_DATA_LOAD_RESULT") end
+    C.wipe(waiting)
+    C.wipe(failed)
+end
+

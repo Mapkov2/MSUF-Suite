@@ -677,6 +677,7 @@ C_SpellBook={
 }
 C_SpellActivationOverlay={IsSpellOverlayed=function(spell) return overlayed[spell]==true end}
 C_Item={
+    IsItemDataCachedByID=function() return true end,
     GetItemIconByID=function(item) if item==9002 or item==7777 then return 5000+item end end,
     GetItemNameByID=function(item) if item==9002 then return "Healthstone" end if item==7777 then return "Trinket" end end,
     GetItemSpell=function(item) if item==9002 then return "Use Item",9102 end end,

@@ -243,6 +243,7 @@ function stage.Apply()
         local entry = order[i]
         local shadow = shadowOf[entry]
         if shadow then
+            if entry.override ~= shadow.override then C.EntryFill.SetOverride(entry, shadow.override) end
             CopyFill(entry, shadow)
             local ids, live = shadow.auraIDs, entry.auraIDs
             if ids and live then

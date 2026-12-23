@@ -692,8 +692,7 @@ Catalog.parts = { Copy = Copy, CopyLinked = CopyLinked, Start = Start, CAT_ORDER
 -- (every entry on a shown bar by base spell), so a base nothing tracks costs two lookups. No allocation
 -- beyond the client's own strings. A buff that may no longer fit its shared place (Resolve.Share) asks for a build.
 local function Override(entry, base, override)
-    entry.prevOverride = entry.override
-    entry.override = override
+    C.EntryFill.SetOverride(entry, override)
     entry.spell = override or base
     if entry.auraIDs then
         local unit, helpful, timer = entry.unit, entry.auraHelpful, entry.timer

@@ -204,6 +204,7 @@ local function SetOverride(entry, override)
     if entry.override ~= override then
         entry.prevOverride = entry.override
         entry.override = override
+        entry.cooling, entry.mainCooling, entry.coolStart = nil, nil, nil
     end
 end
 local function AuraSet(set, a, b, c, linked)
@@ -335,10 +336,21 @@ end
 -- item data only; the buff's presence and time stay in Blizzard's aura
 -- container.
 local function ItemAura(entry)
+    if entry.src ~= "i" and entry.src ~= "e" then return end
     local spell = entry.spell
-    if not spell or (entry.src ~= "i" and entry.src ~= "e") then return end
+    local category = entry.src == "i" and NS.Client.isForever and C.Presets.STOCK[entry.itemID]
+    if not spell and not category then return end
+    local ids = AuraSet(entry.auraIDs, spell)
+    if category then
+        -- A macro can consume any potion in the family. Build one static filter for them all.
+        for _, item in ipairs(C.Presets.CATEGORY_ITEMS[category]) do
+            local use = Catalog.ItemSpell(item)
+            if use then ids[use] = true else C.Events.RequestItem(item) end
+        end
+        if not next(ids) then return end
+    end
     entry.hasAura, entry.selfAura, entry.auraHelpful, entry.unit = true, true, true, "player"
-    entry.auraIDs = AuraSet(entry.auraIDs, spell)
+    entry.auraIDs = ids
 end
 local function OwnAura(entry, key)
     local ov = C.Choices()[key]
@@ -346,12 +358,16 @@ local function OwnAura(entry, key)
 end
 local function FillItem(entry, id, key)
     local icon = Catalog.ItemIcon(id)
-    if not icon then return false end
+    if not icon then
+        C.Events.RequestItem(id)
+        return false
+    end
     local spell = Catalog.ItemSpell(id)
     Clear(entry, "i", id, COOLDOWN_FAMILY)
     SetOverride(entry, nil)
     entry.base, entry.spell, entry.itemID, entry.known, entry.hideEmpty = spell, spell, id, true, hideItem[id] == true
     entry.texture, entry.name = icon, Catalog.ItemName(id)
+    if not entry.name or not spell then C.Events.RequestItem(id) end
     entry.auraIDs = nil
     OwnAura(entry, key)
     return true
@@ -398,6 +414,7 @@ local function FillEquip(entry, slot, key)
     entry.base, entry.spell, entry.equipSlot, entry.itemID, entry.known = spell, spell, slot, item, item ~= nil
     entry.texture = Catalog.EquipTexture(slot)
     entry.name = item and Catalog.ItemName(item) or SlotLabel(slot)
+    if not spell and item then C.Events.RequestItem(item) end
     entry.auraIDs = nil
     OwnAura(entry, key)
     return true
@@ -504,6 +521,7 @@ function C.EntryFill.HasTalent(value)
     if not node or not S.Public(config) or not config then return false end
     local info = C_Traits.GetNodeInfo(config, node)
     if not S.Public(info) or not info then return false end
+    if not S.Public(info.subTreeID) or info.subTreeID and (not S.Public(info.subTreeActive) or not info.subTreeActive) then return false end
     local rank, active = info.currentRank, info.activeEntry
     return S.Public(rank) and rank and rank > 0 and S.Public(active) and active
         and S.Public(active.entryID) and active.entryID == wanted or false
