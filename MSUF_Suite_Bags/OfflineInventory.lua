@@ -304,7 +304,7 @@ local function ExternalMenu(menu)
     if not api or not S.Dispatch(api.IsReady) then return false end
     local names = S.Dispatch(api.GetAllCharacters)
     if type(names) ~= "table" then return false end
-    menu:CreateTitle("Syndicator  ·  " .. S.Text("Recorded inventories (view only)"))
+    menu:CreateTitle(S.Text("Syndicator  ·  Recorded inventories (view only)"))
     if api.GetWarband then menu:CreateButton(S.Text("Warband bank"), function() ShowExternal(1, "warband") end) end
     for i = 1, math.min(#names, MAX_CHARACTERS) do
         local name = S.PublicText(names[i])

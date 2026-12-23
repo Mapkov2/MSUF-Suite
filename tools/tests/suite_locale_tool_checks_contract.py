@@ -141,6 +141,17 @@ with tempfile.TemporaryDirectory() as directory:
         check(not tool.schema_identifier(page, "field:label", [suffix])
               and not tool.schema_identifier(page, "field:ChoiceKeys", ["Visible " + suffix]),
               "a choice key hid a label in " + module)
+    for rel, sink, key in (("Core/CDMInspection.lua", "field:target", "msufsuite.cooldownManager."),
+                           ("Core/Catalog/HUD.lua", "B.String#0", "Message"),
+                           ("Core/ShapeArt.lua", "Art.RoundedMaterial#0", "rounded_clean_mask_s")):
+        path = tree / "MSUF_Suite" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+        page = tool.LuaFile(tree, path)
+        check(tool.schema_identifier(page, sink, [key]), "lost metadata classification in " + rel)
+        check(not tool.schema_identifier(page, "field:label", [key])
+              and not tool.schema_identifier(page, sink, ["Visible text "]),
+              "metadata hid a visible caption in " + rel)
     lookups = [row for row in extractor.dynamic if row[2] == "Get#1"]
     check(len(lookups) == 1 and "visible label" in lookups[0][3], "confused a preview lookup with a caption")
     found = extractor.found

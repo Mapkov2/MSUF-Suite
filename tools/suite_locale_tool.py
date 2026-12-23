@@ -976,6 +976,9 @@ def not_text(text, sink, rel):
         return True
     if rel.endswith(("/ChangelogData.lua", "/ChangelogArchive.lua")) and re.fullmatch(r"\d+(?:\.\d+)* (?:Alpha|Beta)(?: \d+)?", text):
         return True  # The host uses the literal release version as its selection and search identity.
+    if (sink == "field:fontFlags" and rel == "MSUF_Suite_CooldownManager/Settings.lua"
+            and text in {"OUTLINE", "THICKOUTLINE"}):
+        return True  # Native SetFont flags passed through the cooldown manager's rendering state.
     if sink == "field:file" and text == "<dynamic-or-native>":
         return True  # Dev trace marker, not a caption.
     if rel.endswith("/Core/Presets.lua") and sink.startswith("Theme#") and re.fullmatch(r"[a-fA-F0-9]{6}", text):
@@ -1019,6 +1022,12 @@ def not_text(text, sink, rel):
 # geometry in the same nested arrays as labels. Only the identifier-shaped entries in
 # these specific producers are non-text; a human caption in any of them still counts.
 SCHEMA_DYNAMIC_FIELDS = {
+    "Core/CDMInspection.lua": {"target"},
+    "Core/Catalog/Minimap.lua": {"disabledBy"},
+    "Core/Catalog/Shapes.lua": {"page"},
+    "Menu/EditorHomesList.lua": {"scope", "group"},
+    "Menu/OutlineOverview.lua": {"outline"},
+
     "Core/Catalog/ActionBarConditions.lua": {"disabledBy"},
     "Core/Catalog/ActionBars.lua": {"section", "custom"},
     "Core/Catalog/DataTexts.lua": {"prefix", "section", "sectionTitle"},
@@ -1028,14 +1037,14 @@ SCHEMA_DYNAMIC_FIELDS = {
     "Menu/Colors.lua": {"rows"},
     "Menu/SearchSpells.lua": {"prepareValue"},
     "Nameplates/NameplatesSize.lua": {"size"},
-    "Core/Catalog/Tooltips.lua": {"mode", "direction", "side"},
+    "Core/Catalog/Tooltips.lua": {"mode", "direction", "side", "point"},
     "Core/NameplateAuraDisplay.lua": {"prefix", "all", "anyFilter", "filter"},
     "Menu/EditorOverlay.lua": {"current"},
     "Menu/EditorRegistry.lua": {"page", "plan"},
     "Menu/EditorSettingRows.lua": {"plan"},
     "Menu/GraphicsPerformance.lua": {"plan"},
     "Appearance/SkinningRegistryData.lua": {"presence"},
-    "Appearance/TooltipsRegistryData.lua": {"TooltipsRegistryData", "presence"},
+    "Appearance/TooltipsRegistryData.lua": {"TooltipsRegistryData", "presence", "control"},
     "Appearance/AppearanceTooltipRows.lua": {"basicsSection"},
     "CharacterPanel/CharacterPanelRegistryData.lua": {"characterPanel"},
     "Chat/ChatPreviewPositions.lua": {"control", "prefix"},
@@ -1044,7 +1053,7 @@ SCHEMA_DYNAMIC_FIELDS = {
     "DataTexts/DataTextsRegistry.lua": {"scopes"},
     "DataTexts/DataTextsShell.lua": {"scope", "target"},
     "Nameplates/Nameplates.lua": {"tabs", "colors"},
-    "Nameplates/NameplatesElements.lua": {"textHandle"},
+    "Nameplates/NameplatesElements.lua": {"textHandle", "LIST"},
     "Nameplates/NameplatesInspector.lua": {"layer"},
     "Nameplates/NameplatesPreview.lua": {"size", "x", "y", "enabledKey"},
     "Nameplates/NameplatesSectionsLayout.lua": {"tabs", "enabledKey", "switch"},
@@ -1056,6 +1065,13 @@ SCHEMA_DYNAMIC_FIELDS = {
 # Helper arguments used as a rule lookup, distinct from the label of the resolved rule.
 # File-scoped because helpers such as Add and Get have unrelated definitions elsewhere.
 SCHEMA_KEY_ARGS = {
+    "Catalog/HUD.lua": {"B.String#0"},
+    "Core/CharacterTabs.lua": {"styles.Apply#0"},
+    "Core/ShapeArt.lua": {"Art.RoundedMaterial#0", "Art.RoundedMaterial#1"},
+    "ActionBars/ActionBarsLooks.lua": {"BindBar#2"},
+    "ActionBars/ActionBarsPreview.lua": {"Target#2"},
+    "DataTexts/DataTextsPlaces.lua": {"P.Set#1"},
+    "Nameplates/NameplatesSettingEditors.lua": {"P.NameplatesNav.Reveal#0"},
     "Catalog/DataTexts.lua": {"B.String#0"},
     "Catalog/NameplateExtensions.lua": {"Enabled#1"},
     "Catalog/Nameplates.lua": {"Add#1"},
@@ -1070,14 +1086,14 @@ SCHEMA_KEY_ARGS = {
     "Appearance/TooltipsAdapter.lua": {"mod.registry.Setting#0"},
     "Appearance/TooltipsPreviewGrips.lua": {"card.Setting#0"},
     "CharacterPanel/CharacterPanelBindings.lua": {"Button#2"},
-    "DataTexts/DataTextsShellEditors.lua": {"P.Set#1"},
+    "DataTexts/DataTextsShellEditors.lua": {"P.Set#1", "P.ChoiceEdits#1", "P.MapDropdown#3"},
     "DataTexts/DataTextsSourcePicker.lua": {"P.Set#1"},
     "DataTexts/DataTextsWorkspace.lua": {"P.Set#1"},
     "Nameplates/NameplateBarTextures.lua": {"Link#7"},
     "Nameplates/NameplatesAdvancedAuras.lua": {"P.NameplateFonts.OpenColors#0"},
     "Nameplates/NameplatesEditorLayers.lua": {"OpenSetting#0"},
     "Nameplates/NameplatesLayerRows.lua": {"Stored#1"},
-    "Nameplates/NameplatesPreview.lua": {"Get#1"},
+    "Nameplates/NameplatesPreview.lua": {"Get#1", "NativeToggle#1"},
     "Nameplates/NameplatesPreviewDecor.lua": {"Get#1", "State.Setting#1"},
     "Nameplates/NameplatesPreviewExtras.lua": {"Get#1"},
     "Nameplates/NameplatesPreviewLayout.lua": {"Get#1"},
@@ -1943,6 +1959,16 @@ def editor_text(root):
         for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
             for label in re.findall(r'\{\s*"[a-zA-Z]+"\s*,\s*"([A-Z][A-Z0-9 +\'\-]+)"\s*\}', line):
                 out.append((label, rel, number, "HUD sample"))
+    # The host renders the current release's bullets through Menu2 fonts.
+    rel = "MSUF_Suite_Options/Menu/ChangelogData.lua"
+    path = root / rel
+    if path.is_file():
+        source = read_source(path).split("entries[#entries + 1] = ", 2)
+        if len(source) > 1:
+            for number, line in enumerate(source[1].splitlines(), source[0].count("\n") + 1):
+                bullet = line.strip().removeprefix("{ text = ")
+                if bullet.startswith('"'):
+                    out.append((lex(bullet)[0].value, rel, number, "release note"))
     return out
 
 

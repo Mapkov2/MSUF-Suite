@@ -33,6 +33,12 @@ ALLOWED = (
 )
 # Match the exact expression reported by dynamic, since items and units also contain captions.
 OPTION_KEYS = {
+    # Legacy search aliases are separate from translated display names.
+    ("Pages/Appearance/SkinningRegistry.lua", "field:index", "part .. ' skin'"),
+    ("Pages/Chat/ChatRegistry.lua", "field:index", "'bubbles own' .. source"),
+    ("Pages/CooldownManager/CooldownManagerWorkspace.lua", "field:index", "key .. ' look'"),
+    # A sample character's realm suffix, as in Name-Realm.
+    ("Pages/Appearance/TooltipPreviewBody.lua", "preview.compact:SetText#0", "name .. '-Ysera'"),
     # Panel key, tile row ID and scoped picker row ID. Labels live separately.
     ("Menu/EditorHomes.lua", "field:panel", "'home:' .. def . key"),
     ("Menu/EditorHomes.lua", "OnceSaid#1", "'tiles:' .. section . id"),
@@ -59,9 +65,9 @@ OPTION_KEYS = {
     ("Pages/Appearance/TooltipsAdapter.lua", "field:needsKey", "module .. ':enabled'"),
     # Anchor, style, icon, health and border setting lists parsed by EditorHomes.Rules.
     ("Pages/Appearance/TooltipsHomesData.lua", "field:rules",
-     "( 'tooltipDetails:%sAnchor tooltipDetails:%sDirection%s' ) : format ( id , id , extra or '' )"),
+     "( 'tooltipDetails:%sAnchor tooltipDetails:%sDirection tooltipDetails:%sCursorPoint%s' ) : format ( id , id , id , extra or '' )"),
     ("Pages/Appearance/TooltipsHomesData.lua", "field:rules",
-     "Card ( '*Style lootSurface palette' ) .. ' itemTooltipStyle enabled'"),
+     "Card ( '*Style lootSurface palette' ) .. ' itemTooltipStyle uiShape enabled'"),
     ("Pages/Appearance/TooltipsHomesData.lua", "field:rules",
      "Card ( 'icon' ) .. ' tooltipVisibility:itemHeaderIcon'"),
     ("Pages/Appearance/TooltipsHomesData.lua", "field:rules",
