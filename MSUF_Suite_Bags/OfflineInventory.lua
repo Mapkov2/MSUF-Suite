@@ -64,13 +64,14 @@ end
 local function Apply(record)
     local id = record.itemID
     local name, _, quality, level, _, className, subclassName, maxStack, equipLoc, icon, sellPrice, classID,
-        subclassID, bindType, expansion = C_Item.GetItemInfo(record.link or id)
+        subclassID, bindType, expansion = C_Item.GetItemInfo(record.petName and id or record.link or id)
     if not S.Public(name) or type(name) ~= "string" then
         record.loaded, record.name = false, S.Text("Item %d"):format(id)
         record.search, record.icon = NS.InventoryRules.Fold(record.name), record.icon or Icon(id)
         if Loads.Request(Offline.loads, id) then Offline.pending[id] = true end
         return
     end
+    name = record.petName or name
     record.name, record.search, record.loaded = name, NS.InventoryRules.Fold(name), true
     if record.location then record.name = record.location .. "  " .. name end
     record.quality = S.Finite(quality) and quality or nil
@@ -254,11 +255,13 @@ end
 local function ExternalSlot(item, bag, slot)
     if not S.Public(item) or type(item) ~= "table" then return end
     local link = S.PublicText(item.itemLink)
-    local id = link and tonumber(link:match("item:(%d+)"))
+    local pet = link and link:find("|Hbattlepet:", 1, true)
+    local id = link and (pet and 82800 or tonumber(link:match("item:(%d+)") or link:match("|Hkeystone:(%d+)")))
     if not id then return end
     local record = { offline = true, itemID = id, bag = bag, slot = slot, key = bag * 1000 + slot, link = link,
         count = S.Finite(item.itemCount) and math.max(1, item.itemCount) or 1,
         location = ("%02d / %02d"):format(bag, slot) }
+    if pet then record.petName = link:match("|h%[(.+)%]|h") or S.Text("Item %d"):format(id) end
     Apply(record)
     return record
 end
