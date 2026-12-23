@@ -300,11 +300,16 @@ local function FadeProfessionChrome(state, root, changed)
 end
 
 SkinCustomerCategory = function(state, button)
-    if not state or not state.active or not button or Field(button, "isSpacer") == true
-        or NS.IsCombatLocked() or not CanCreateRegions(button)
-        or not Kit.HasFields(button, CUSTOMER_CATEGORY_FIELDS) then
+    if not state or not state.active or not button or NS.IsCombatLocked() or not CanCreateRegions(button) then return false end
+    local spacer = Field(button, "isSpacer")
+    if not Safety.Public(spacer) then return false end
+    if spacer then
+        if NS.ControlSkin.GetOwner(button) == state.owner and NS.ControlSkin.IsApplied(button) then
+            NS.ControlSkin.Disable(button)
+        end
         return false
     end
+    if not Kit.HasFields(button, CUSTOMER_CATEGORY_FIELDS) then return false end
     -- ControlSkin copies the spec synchronously, so the shared table can
     -- carry this row's selection for exactly one call.
     CUSTOMER_CATEGORY_SPEC.active = Kit.IsShown(Field(button, "SelectedTexture"))
