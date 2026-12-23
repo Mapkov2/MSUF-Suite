@@ -753,7 +753,10 @@ print("Native DoT masks, curated host IDs, spec/profile/combat lifecycle and war
 
 -- Use each real host's bindings, whose normal callbacks refuse combat.
 -- Feature-owned callbacks must reach the draft without touching the DB.
-for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) do
+local legacyHost = root .. "/../_repo_backups/6.22"
+local selectedHost = os.getenv("MSUF_SUITE_TEST_HOST")
+local currentHost = selectedHost or root .. "/../MidnightSimpleUnitFrames-7.0"
+for _, host in ipairs(selectedHost and { currentHost } or { legacyHost, currentHost }) do
     GetNumSpecializations = function() return 2 end
     C_Spell = { GetSpellName = function(id) return "Spell " .. id end, GetSpellTexture = function() return 1 end }
     local controls, metas, fonts = {}, {}, {}
@@ -807,20 +810,20 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         return values
     end
     CreateFrame = Widget
-    assert(loadfile(root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme.lua"))(
+    assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme.lua"))(
         "MSUF_Options", { MSUF2 = M, Translate = function(text) return text end, GetEffectiveLocale = function() return "enUS" end,
             UI = { fontSizes = { control = 13 }, FontSize = function(_, fallback) return fallback or 13 end,
-                spacing = {}, Space = function(_, fallback) return fallback or 0 end, NormalizeFontSize = tonumber } })
-    if host ~= "_repo_backups/6.22" then
+                spacing = { optical = 2, xs = 4, sm = 8 }, Space = function(_, fallback) return fallback or 0 end, NormalizeFontSize = tonumber } })
+    if host ~= legacyHost then
         local exports = { PreparePixelLayoutLeaf = function(region) return region end,
             MSUF_SetFontChecked = function(region, ...) return region:SetFont(...) end,
             MSUF_ResolveSafeFontPath = function(path) return path end, MSUF_FontPathEquals = function(a,b) return a == b end,
             MSUF_ResolveFontKeyPath = function() end }
-        assert(loadfile(root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme_Fonts.lua"))(
+        assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Theme_Fonts.lua"))(
             "MSUF_Options", { MSUF2 = M, Require = function(name) return assert(exports[name]) end,
                 MenuSkin = { TrackText = function() end }, UI = { NormalizeFontSize = tonumber } })
     end
-    local bindings = assert(loadfile(root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Bindings.lua"))
+    local bindings = assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Bindings.lua"))
     bindings("MSUF_Options", { MSUF2 = M, History = { ProfileSystemNeedsInit = function() return false end, EnsureDB = function() return {} end } })
     function M.RegisterControlMetadata(_, meta) metas[meta.key] = meta end
     function M.AddTooltip() end
@@ -828,8 +831,8 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
     local W = { _Shared = {} }
     M.Widgets = W
     M.Theme.Button = Widget
-    local widgetsFile = host == "_repo_backups/6.22" and "MSUF_Menu2_Widgets.lua" or "MSUF_Menu2_Widgets_ContextColors.lua"
-    assert(loadfile(root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/" .. widgetsFile))(
+    local widgetsFile = host == legacyHost and "MSUF_Menu2_Widgets.lua" or "MSUF_Menu2_Widgets_ContextColors.lua"
+    assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/" .. widgetsFile))(
         "MSUF_Options", { MSUF2 = M, Require = function(name)
             assert(name == "MSUF_PixelLayoutRegion")
             return function(region) return region end
