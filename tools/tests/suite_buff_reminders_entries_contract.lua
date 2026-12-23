@@ -30,6 +30,7 @@ C_Container = {
     GetContainerItemID = function(bag, slot) return bags[bag] and bags[bag][slot] end,
 }
 C_Item = {
+    IsItemDataCachedByID = function() return true end,
     GetItemCount = function(id) return inventory[id] or 0 end,
     GetItemIconByID = function(id) return id end,
     -- Food is a Food & Drink consumable; 900003 is a shield, every other

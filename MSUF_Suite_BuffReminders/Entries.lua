@@ -2,10 +2,7 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local R = P.BuffReminders
 local NO_RANKS = {}
--- The reminder list: class buff, class reminders, Rogue poisons, the configured
--- spells, items and weapon enchants, then the first owned consumable of each
--- enabled category. Selection runs on configuration, spell, spec, equipment and bag
--- events only, never on a timer.
+-- Build reminders on configuration, spell, spec, equipment and bag events only.
 local Public = S.Public
 local MAX_ENTRIES = 12
 local FLASKS, RUNES, OILS = R.FLASKS, R.RUNES, R.OILS
@@ -14,9 +11,7 @@ local LETHAL_POISONS, NONLETHAL_POISONS = R.LETHAL_POISONS, R.NONLETHAL_POISONS
 local ASSASSINATION_LETHAL_POISONS, OTHER_LETHAL_POISONS = R.ASSASSINATION_LETHAL_POISONS, R.OTHER_LETHAL_POISONS
 local Clear, Known, ItemCount = R.Clear, R.Known, R.ItemCount
 local PlayerClass, SpecID, ClassPlan = R.PlayerClass, R.SpecID, R.ClassPlan
--- The automatic consumable picks remembered by Compile (the stock state's
--- fields). A bag update only recompiles when one of these picks changed. A
--- choice is the item the player wants used first while it is in the bags.
+-- Recompile after a bag update only when a preferred stock pick changes.
 local STOCK = {
     { key = "flask", choice = "flaskChoice", items = FLASKS },
     { key = "rune", choice = "runeChoice", items = RUNES },
@@ -157,6 +152,11 @@ local function Append(kind, id)
     entry.blockingAuras, entry.suppressAura, entry.groupTarget, entry.boundUnit, entry.manaOnly = nil, nil, nil, nil, nil
     entry.bit, entry.present, entry.expiresAt, entry.totalDuration = nil, nil, nil, nil
     entry.auraInstanceID, entry.instanceIDs, entry.actionID, entry.count = nil, nil, nil, nil
+    -- Ready checks need the names even for items missing from the bags.
+    if (kind == "item" or kind == "weapon") and (building == buffers[1] or building == buffers[2]) then
+        local cached = C_Item.IsItemDataCachedByID(id)
+        if Public(cached) and cached == false then C_Item.RequestLoadItemDataByID(id) end
+    end
     list[count] = entry
     return entry
 end

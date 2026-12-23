@@ -123,6 +123,7 @@ C_Spell = {
     end,
 }
 C_Item = {
+    IsItemDataCachedByID = function() return true end,
     GetItemCount = function(id)
         itemReads = itemReads + 1
         return inventory and (inventory[id] or 0) or 2

@@ -178,7 +178,15 @@ C_Item.IsItemDataCachedByID = function(id) return itemData[id] ~= nil end
 do
     local potion = tonumber(config.mapPotionItem)
     eq(potion, 124640, "the map potion no longer suggests Inky Black Potion")
-    local owner = Owner({ classBuff = false, mapPotion = true, mapPotionMaps = "200, 300", restockNotice = true })
+    local custom = Owner({ classBuff = false, autoFlask = false, autoRune = false, autoWeapon = false, items = "900100:888" })
+    R.BuildEntries(custom)
+    eq(loadRequests[1], 900100, "missing item names must be requested before the first ready check")
+    itemData[900100] = {}
+    R.BuildEntries(custom)
+    eq(#loadRequests, 1, "a cached item was requested again")
+    loadRequests, itemData[900100] = {}, nil
+    local owner = Owner({ classBuff = false, mapPotion = true, mapPotionMaps = "200, 300", restockNotice = true,
+        autoFlask = false, autoRune = false, autoWeapon = false })
     currentMap = 300
     eq(Find(R.BuildEntries(owner), potion), nil, "a potion without item data became a reminder")
     eq(loadRequests[#loadRequests], potion, "the potion's item data was not requested")
