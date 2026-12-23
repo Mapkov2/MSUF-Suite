@@ -183,6 +183,26 @@ function Listeners.EventUnits(event, aggro)
     return aggroTargetUnits
 end
 
+local UNIT_EVENTS = { "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE",
+    "UNIT_FACTION", "UNIT_FLAGS", "UNIT_LEVEL", "UNIT_DISPLAYPOWER" }
+function Listeners.ConfigureUnitEvents(module, handler, options)
+    Listeners.Classification(module, options)
+    local neutral, aggro, prevAggro = Extensions.NeutralHandler(module.config), Selection.aggroEnabled, module.aggroEvents
+    if handler == module.unitEvents and neutral == module.neutralHandler and aggro == prevAggro then return end
+    local aggroFlipped = prevAggro ~= nil and aggro ~= prevAggro
+    module.unitEvents, module.neutralHandler, module.aggroEvents = handler, neutral, aggro
+    for _, event in ipairs(UNIT_EVENTS) do
+        local callback, isAggro = handler, false
+        if event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS" then
+            callback, isAggro = aggro and Listeners.OnHighlightThreat or neutral or handler, true
+        elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
+            callback, isAggro = aggro and Listeners.OnHighlightThreat or handler, true
+        end
+        if aggroFlipped and isAggro then module.context:RemoveEvent(event) end
+        module.context:Event(event, callback, options, Listeners.EventUnits(event, aggro))
+    end
+end
+
 -- owner: the nameplate module; on(owner, event, callback) listens in combat
 -- too; repaintColors(owner) repaints the aura colors of the shown plates.
 function Listeners.Bind(owner, on, repaintColors)

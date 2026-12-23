@@ -25,10 +25,29 @@ function Text.Bind(module) Text.module = module end
 --   (2026-11-16 trace: 150 restore font/shadow pairs and 125 tints per 25 plates).
 local Accessible = private.CanAccess
 
-function Text.Invalidate(region)
+function Text.Invalidate(region, cast)
     if IsSecret(region) or not region then return end
     local original = originals[region]
-    if original then original.appliedShadow, original.appliedColor, original.reqFace = nil, false, false end
+    if not original or original.restored then return end
+    original.appliedShadow, original.appliedColor, original.reqFace = nil, false, false
+    -- ApplyFrameOptions resets the font object on health/name, only the drawn height on cast labels.
+    if cast then
+        local height = NamePlateSetupOptions.castBarFontHeight
+        if Finite(height) then original.nativeHeight = height end
+        if original.fontSet and Accessible(region) then
+            local path, size, flags = region:GetFont()
+            if not IsSecret(path) and not IsSecret(flags) and Finite(size)
+                and path == original.appliedPath and flags == original.appliedFlags then
+                original.appliedSize, original.fontRevision = size, false
+            end
+        end
+    else
+        local height = NamePlateSetupOptions.healthBarFontHeight
+        if Finite(height) then
+            original.nativeHeight = height
+            if original.fontSet then original.fontRevision = false end
+        end
+    end
 end
 
 function Text.Restore(region)
@@ -43,7 +62,7 @@ function Text.Restore(region)
             original.fontScale = false
         end
         region:SetFont(original[1], original[2], original[3])
-        region:SetTextHeight(original[2])
+        region:SetTextHeight(original.nativeHeight or original[2])
         original.fontSet = false
     end
     if original.shadowState == 2 then region:SetShadowColor(original[4], original[5], original[6], original[7]) end
@@ -135,7 +154,7 @@ local function ApplyShadow(region, original, style, shadowRead, sr, sg, sb, sa, 
     original.appliedShadow = shadowKey
 end
 
-function Text.Apply(region, style, size, tint)
+function Text.Apply(region, style, size, tint, nativeHeight)
     if not style.enabled then
         if not IsSecret(region) and region then
             Text.Restore(region)
@@ -168,6 +187,7 @@ function Text.Apply(region, style, size, tint)
     end
     local shadowRead, sr, sg, sb, sa
     if fontChanged then
+        original.nativeHeight = Finite(nativeHeight) and nativeHeight or nil
         original[1], original[2], original[3] = path, nativeSize, flags or ""
         original.appliedPath, original.appliedSize, original.appliedFlags = path, nativeSize, flags
         original.appliedShadow, original.reqFace, original.restored = nil, false, false
@@ -179,7 +199,7 @@ function Text.Apply(region, style, size, tint)
         end
     end
     if tint then ApplyTint(region, original, style.color, Finite) end
-    local face, height, styleFlags = style.font or original[1], size > 0 and size or original[2], style.flags or original[3]
+    local face, height, styleFlags = style.font or original[1], size > 0 and size or original.nativeHeight or original[2], style.flags or original[3]
     local shadowKey = style.shadowKey or style.shadow
     if original.fontSet and original.fontRevision ~= S.FontRevision
         or (fontChanged or original.reqFace ~= face or original.reqHeight ~= height or original.reqFlags ~= styleFlags)
@@ -212,9 +232,10 @@ local watchedHealth = setmetatable({}, { __mode = "k" })
 
 local function PaintHealthFonts(health, style)
     local size = style.healthSize
-    local center = Text.Apply(health.Text, style, size, true)
-    local left = Text.Apply(health.LeftText, style, size, true)
-    local right = Text.Apply(health.RightText, style, size, true)
+    local height = NamePlateSetupOptions.healthBarFontHeight
+    local center = Text.Apply(health.Text, style, size, true, height)
+    local left = Text.Apply(health.LeftText, style, size, true, height)
+    local right = Text.Apply(health.RightText, style, size, true, height)
     return center and left and right
 end
 
@@ -262,8 +283,9 @@ local function PaintCastFonts(cast)
     if IsSecret(cast) or not cast then return end
     local style = castFonts[cast]
     if not style or not Accessible(cast) then return end
-    Text.Apply(cast.Text, style.spell or style, style.size, true)
-    Text.Apply(cast.CastTargetNameText, style, style.size, true)
+    local height = NamePlateSetupOptions.castBarFontHeight
+    Text.Apply(cast.Text, style.spell or style, style.size, true, height)
+    Text.Apply(cast.CastTargetNameText, style, style.size, true, height)
 end
 
 function Text.RestoreCast(cast)

@@ -19,7 +19,7 @@ local IN_COMBAT = { inCombat = true }
 local highlights = setmetatable({}, { __mode = "k" })
 -- The unit frame highlighted now, and the highlight settings of its plate type.
 local hovered, hoveredLook
-local listening = false
+Hover.listening = false
 -- By plate type: the text visibility plans, and the highlight and outline switches with the highlight color.
 local plans, looks = {}, {}
 local plates = setmetatable({}, { __mode = "k" })
@@ -315,10 +315,11 @@ local function OnMouseover()
     local plate = C_NamePlate.GetNamePlateForUnit("mouseover")
     local current = Safe(plate) and plate.UnitFrame or nil
     if current and not Styled(current) then current = nil end
-    if current == hovered then return end
+    if current == hovered and (not current or hoveredLook == looks[PlateScope(current)]) then return end
     if hovered then
         if hoveredLook.highlight then Hide(hovered) end
-        if hoveredLook.outline then private.Selection.HighlightMouseover(hovered, false) end
+        local look = looks[PlateScope(hovered)]
+        if hoveredLook.outline or look and look.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
     local previous = hovered
     hovered = current
@@ -332,10 +333,15 @@ local function OnMouseover()
     SetTextHovered(current)
 end
 
+function Hover.SyncUnit(uf)
+    if Hover.listening and (not hovered or hovered == uf) then OnMouseover() end
+end
+
 local function Clear()
     if hovered then
         Hide(hovered)
-        if hoveredLook.outline then private.Selection.HighlightMouseover(hovered, false) end
+        local look = looks[PlateScope(hovered)]
+        if hoveredLook.outline or look and look.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
     hovered, hoveredLook = nil, nil
 end
@@ -382,12 +388,12 @@ function Hover.Configure(hasPatterns)
         look.color = view.mouseoverHighlightColor or "ffffff"
         on = on or look.highlight or look.outline or Mouse(plans[scope])
     end
-    if on and not listening then
+    if on and not Hover.listening then
         M.context:Event("UPDATE_MOUSEOVER_UNIT", OnMouseover, IN_COMBAT)
-        listening = true
-    elseif not on and listening then
+        Hover.listening = true
+    elseif not on and Hover.listening then
         M.context:RemoveEvent("UPDATE_MOUSEOVER_UNIT")
-        listening = false
+        Hover.listening = false
     end
     Clear()
     if on then OnMouseover() end
@@ -416,7 +422,7 @@ function Hover.Disable()
     Clear()
     textHovered = nil
     for uf in pairs(plates) do Hover.Restore(uf) end
-    listening, visibilityActive = false, false
+    Hover.listening, visibilityActive = false, false
     for _, look in pairs(looks) do look.highlight, look.outline = false, false end
     Hover.textInUse = next(plates) ~= nil
 end

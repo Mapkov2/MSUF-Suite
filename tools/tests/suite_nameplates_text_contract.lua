@@ -1,5 +1,6 @@
 local root = assert(arg[1])
 local secret = {}
+NamePlateSetupOptions = {}
 local private = { NS = { NameplateStyle = {}, Safety = { IsForbidden = function() return false end } }, Suite = {
     Public = function(value) return not rawequal(value, secret) end,
     Finite = function(value) return type(value) == "number" end,
@@ -74,4 +75,27 @@ for _ = 1, 1000 do Text.Apply(region, style, 12, true) end
 assert(region.colorWrites == colorWrites, "steady text repaint repeated shared color writes")
 Text.Restore(region)
 assert(region.color[1] == .2 and region.color[4] == .5, "shared color release lost the native text color")
+-- Blizzard changes the drawn height independently of GetFont and only resets the cast text height.
+private.Suite.FontRevision = 1
+NamePlateSetupOptions = { healthBarFontHeight = 12, castBarFontHeight = 10 }
+region.path, region.size, region.flags = "blizzard", 9, ""
+style.enabled, style.font = true, "suite"
+Text.Apply(region, style, 14, nil, 12)
+NamePlateSetupOptions.healthBarFontHeight = 17
+region.path, region.size, region.textHeight = "blizzard", 9, 17
+Text.Invalidate(region)
+Text.Apply(region, style, 0, nil, 17)
+assert(region.size == 17 and region.textHeight == 17, "size zero ignored the client's drawn height")
+Text.Restore(region)
+assert(region.size == 9 and region.textHeight == 17, "font restore discarded Blizzard's independent text height")
+Text.Apply(region, style, 16, nil, 10)
+region.textHeight = 10
+Text.Invalidate(region, true)
+Text.Apply(region, style, 16, nil, 10)
+assert(region.textHeight == 16, "ApplyFrameOptions reset the spell name's drawn height")
+region.size, region.textHeight = 10, 10
+Text.Invalidate(region, true)
+Text.Apply(region, style, 16, nil, 10)
+Text.Restore(region)
+assert(region.path == "blizzard" and region.size == 9 and region.textHeight == 10, "Suite font survived a cast height reset")
 print("Suite nameplate text: one no-write GetFont; native resets, pool reuse, failed writes, shadows and restoration passed")

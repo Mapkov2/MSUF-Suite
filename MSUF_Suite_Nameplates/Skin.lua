@@ -61,7 +61,7 @@ end
 
 local function Paint(uf)
     if not M.active or not Safe(uf) then return end
-    if UnitKinds[uf] == "friendlyPlayer" and PaintPlain(uf) then return end
+    if UnitKinds[uf] == "friendlyPlayer" and PaintPlain(uf, true) then return end
     plain[uf] = nil
     local healthBars, castBars = uf.HealthBarsContainer, uf.CastBarsContainer
     local health = healthBars and healthBars.healthBar
@@ -199,7 +199,7 @@ local function EachPlate(callback)
     for i = 1, #plates do callback(plates[i]) end
 end
 
--- Group/role changes affect facts, colors and name filtering, not presentation: one roster burst can reach every plate.
+-- A roster burst can reach every plate. Update the changed role, reminder and name filter together.
 local function RefreshActive(self, contextOnly, auraColors)
     for unit, uf in pairs(self.activeUnits) do
         if Safe(uf) then
@@ -216,6 +216,7 @@ local function RefreshActive(self, contextOnly, auraColors)
                 else
                     FilterFriendlyName(uf, prefix)
                     if styled then PaintHealth(uf, health, visual, scope) end
+                    if Extensions.inUse then Extensions.RefreshRole(uf) end
                     if styled and self.extras then private.EasyFeatures.Role(uf, self.roles[health]) end
                     if auraColors then AuraColors.Apply(uf, unit, prefix == "enemy") end
                 end
@@ -252,7 +253,10 @@ local function OnAdded(self, _, unit)
     if self.extras then private.EasyFeatures.Added() end
     PaintAdded(uf)
     if uf.optionTable and Names.repairKinds[UnitKinds[uf]] then Names.RepairMissing(uf, unit) end
-    if not plain[uf] then ApplyAuras(uf) end
+    if not plain[uf] then
+        if Mouseover.listening then Mouseover.SyncUnit(uf) end
+        ApplyAuras(uf)
+    end
     if Roles.learnedLieutenant then AfterClassify(self) end
 end
 
@@ -399,7 +403,11 @@ local function OnUnitChanged(module, event, unit)
     if plain[uf] then -- a names-only player (Names.PaintPlain): like Blizzard, only a faction change (a duel) repaints it
         if event == "UNIT_FACTION" then
             local kind = UnitKind(uf, unit)
-            if kind ~= UnitKinds[uf] then SetRole(uf, unit, kind) Paint(uf) end
+            if kind ~= UnitKinds[uf] then
+                SetRole(uf, unit, kind)
+                Paint(uf)
+                if Mouseover.listening then Mouseover.SyncUnit(uf) end
+            end
         end
         return uf, health
     end
@@ -422,6 +430,7 @@ local function OnUnitChanged(module, event, unit)
         and Names.NeutralDisplayChanged(uf, unit, kind or UnitKinds[uf]) then
         SetRole(uf, unit, kind)
         Paint(uf)
+        if Mouseover.listening then Mouseover.SyncUnit(uf) end
         return uf, health
     end
     local role, marker, quest, typeRole = module.roles[health], facts.marker, facts.quest, facts.kind
@@ -429,6 +438,7 @@ local function OnUnitChanged(module, event, unit)
         if event == "UNIT_DISPLAYPOWER" and Power.enemyEnabled then Power.EnemyResourceChanged(uf, unit) end
         SetRole(uf, unit)
         AfterClassify(module)
+        if Extensions.inUse then Extensions.RefreshRole(uf) end
         if event ~= "UNIT_DISPLAYPOWER" then -- level or classification: the number and its elite ring
             if Names.IsNameOnly(uf) then Level.Hide(uf) else Level.Paint(uf, Prefix(uf), unit) end
             if event == "UNIT_CLASSIFICATION_CHANGED" and Extensions.inUse then Extensions.RefreshMarkers(module, event, unit) end
@@ -455,6 +465,7 @@ local function OnScopedUnitChanged(module, event, unit)
         if kind ~= UnitKinds[uf] then
             SetRole(uf, unit, kind)
             Paint(uf)
+            if Mouseover.listening then Mouseover.SyncUnit(uf) end
             return uf
         end
     end
@@ -520,6 +531,11 @@ local function OnContextChanged(module, event)
     if event == "PLAYER_SPECIALIZATION_CHANGED" then CastTime.Repaint() end
 end
 
+local function OnPlayerAuras(module, event)
+    local tank = PlayerUtil.IsPlayerEffectivelyTank()
+    if not IsSecret(tank) and (tank == true) ~= Roles.tank then OnContextChanged(module, event) end
+end
+
 local function OnFocusChanged(module)
     if module.extras then private.EasyFeatures.Selection("focus") end
     Extensions.OnSelection("focus")
@@ -542,8 +558,8 @@ local function OnFrameOptions(uf)
     Text.Invalidate(health.LeftText)
     Text.Invalidate(health.RightText)
     if cast then
-        Text.Invalidate(cast.Text)
-        Text.Invalidate(cast.CastTargetNameText)
+        Text.Invalidate(cast.Text, true)
+        Text.Invalidate(cast.CastTargetNameText, true)
     end
     Paint(uf)
 end
@@ -614,8 +630,6 @@ local function OnCombatEnded(module)
     end
 end
 
-local UNIT_EVENTS = { "UNIT_THREAT_SITUATION_UPDATE", "UNIT_THREAT_LIST_UPDATE",
-    "UNIT_FACTION", "UNIT_FLAGS", "UNIT_LEVEL", "UNIT_DISPLAYPOWER" }
 local CONTEXT_EVENTS = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_CHANGED",
     "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_SPECIALIZATION_CHANGED", "ZONE_CHANGED" }
 local function Listen(self, event, callback) self.context:Event(event, callback, IN_COMBAT) end
@@ -628,25 +642,6 @@ local function AuraListeners()
         if Kinds.Skinned[scope] and (view.auraColorsEnabled or NS.NameplateAuraDisplay.Active(M.config, scope)) then return true end
     end
     return false
-end
-
-local function ConfigureUnitEvents(module)
-    Listeners.Classification(module, IN_COMBAT)
-    local handler = scopedSkins and OnScopedUnitChanged or OnUnitChanged
-    local neutral, aggro, prevAggro = Extensions.NeutralHandler(module.config), Selection.aggroEnabled, module.aggroEvents
-    if handler == module.unitEvents and neutral == module.neutralHandler and aggro == prevAggro then return end
-    local aggroFlipped = prevAggro ~= nil and aggro ~= prevAggro
-    module.unitEvents, module.neutralHandler, module.aggroEvents = handler, neutral, aggro
-    for _, event in ipairs(UNIT_EVENTS) do
-        local callback, isAggro = handler, false
-        if event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS" then
-            callback, isAggro = aggro and Listeners.OnHighlightThreat or neutral or handler, true
-        elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
-            callback, isAggro = aggro and Listeners.OnHighlightThreat or handler, true
-        end
-        if aggroFlipped and isAggro then module.context:RemoveEvent(event) end
-        module.context:Event(event, callback, IN_COMBAT, Listeners.EventUnits(event, aggro))
-    end
 end
 
 function M:Enable()
@@ -683,8 +678,9 @@ function M:Enable()
     Listen(self, "PLAYER_FOCUS_CHANGED", OnFocusChanged)
     self.unitEvents, self.castListening, self.questListening, self.nameRestrictListening = nil, nil, nil, nil
     for _, event in ipairs(CONTEXT_EVENTS) do Listen(self, event, OnContextChanged) end
+    self.context:Event("UNIT_AURA", OnPlayerAuras, IN_COMBAT, "player")
     Listen(self, "PLAYER_REGEN_ENABLED", OnCombatEnded)
-    Listen(self, "CVAR_UPDATE", NS.SyncFriendlyNameplates)
+    Listen(self, "CVAR_UPDATE", Layout.OnCVarUpdate)
     Power.Enable(self)
     Threat.Enable(self)
     self:Refresh()
@@ -745,7 +741,7 @@ function M:Refresh()
     private.PersonalDisplay.Configure(self)
     CastTime.SyncEvents(self)
     Roles.SyncQuestEvents(self, OnQuestLogChanged, Extensions.usesQuestText)
-    ConfigureUnitEvents(self)
+    Listeners.ConfigureUnitEvents(self, scopedSkins and OnScopedUnitChanged or OnUnitChanged, IN_COMBAT)
     Listeners.Sync(self, AuraListeners())
     if repaintTextures then Textures.RestoreAll() end -- Release masks before painting the plain border.
     EachPlate(ApplyPlate)
@@ -753,7 +749,10 @@ function M:Refresh()
     AfterClassify(self)
 end
 
-function M:ResetCVarBaseline() self.rarityBefore, self.infoTextApplied, self.flagsBefore = nil, nil, nil end
+function M:ResetCVarBaseline()
+    self.rarityBefore, self.infoTextApplied, self.flagsBefore = nil, nil, nil
+    self.friendlyNpcNamesOnly, self.npcLock, self.enemyOn, self.neutralOn = nil, nil, nil, nil
+end
 
 function M:Disable()
     CancelQuestRefresh(self)
