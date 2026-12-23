@@ -112,12 +112,8 @@ local function RestoreHeader(state, uf)
     else
         Point(h.value, "BOTTOMRIGHT", h.health.RightText, "BOTTOMLEFT", 2, 0)
     end
-    Point(h.name, "BOTTOMLEFT", h.container, "TOPLEFT", h.forever and 0 or 4, h.spacing)
-    if not h.forever then
-        Point(h.name, "BOTTOMRIGHT", h.health.Text, "BOTTOMLEFT", -2, 0)
-    elseif h.badge then
-        Point(h.name, "RIGHT", uf.PlayerLevelDiffFrame, "RIGHT", 0, 0)
-    elseif h.inside then
+    Point(h.name, "BOTTOMLEFT", h.container, "TOPLEFT", 0, h.spacing)
+    if h.inside then
         Point(h.name, "RIGHT", h.container, "RIGHT", 0, 0)
     else
         Point(h.name, "RIGHT", h.health.Text, "LEFT", -2, 0)
@@ -142,22 +138,13 @@ local function MirrorHeader(state, uf, prefix, plan, setup, config, nameWidth)
         Defer(uf)
         return nil
     end
-    local forever, inside, justify, badge = NS.Client.isForever, false, "LEFT", false
-    if forever then
-        inside, justify = setup.healthTextInsideBarWhenNameAboveHealthBar, setup.nameJustificationWhenAboveHealthBar
-        if not Public(inside) or not Public(justify) or type(inside) ~= "boolean"
-            or type(justify) ~= "string" then
-            Defer(uf)
-            return nil
-        end
-        badge = Geometry.LevelBadgeShown(uf, uf.unit)
-        if badge == nil then
-            Defer(uf)
-            return nil
-        end
+    local inside, justify = setup.healthTextInsideBarWhenNameAboveHealthBar, setup.nameJustificationWhenAboveHealthBar
+    if not Public(inside) or not Public(justify) then
+        Defer(uf)
+        return nil
     end
     state.header = { name = name, value = value, health = health, container = container,
-        forever = forever, inside = inside, justify = justify, badge = badge, spacing = spacing }
+        inside = inside, justify = justify or "LEFT", spacing = spacing }
     name:SetPointsOffset(0, 0)
     value:SetPointsOffset(0, 0)
     state.offsets[name], state.offsets[value] = nil, nil
@@ -335,6 +322,22 @@ local function OnAnchors(uf)
     private.Extensions.OnAnchors(uf)
 end
 
+-- The CVar registry can retain an unhooked UpdateAnchors from the first SetUnit.
+-- Reconcile only observed plates once the native callbacks for that change have run.
+local function ReapplyPadding()
+    if not module.active then return end
+    for _, uf in pairs(module.activeUnits) do
+        if hooked[uf] and (not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf)) then OnAnchors(uf) end
+    end
+end
+
+function Layout.OnCVarUpdate(owner, event, key)
+    if not Public(key) or type(key) ~= "string" then return end
+    if key:lower() ~= "nameplatedebuffpadding" then return NS.SyncFriendlyNameplates(owner, event, key) end
+    if not owner.active or not next(owner.activeUnits) then return end
+    owner.context:Coalesce(0, ReapplyPadding):Request()
+end
+
 function Layout.Observe(uf)
     if hooked[uf] then return end
     hooksecurefunc(uf, "UpdateAnchors", OnAnchors)
@@ -364,39 +367,28 @@ end
 -- The name follows the health text when Blizzard anchors it there.
 -- NamePlateConstants.NAME_ANCHOR_STYLES (Blizzard_NamePlateConstants.lua).
 local INSIDE_BAR, ABOVE_BAR = 1, 2
-local function NameLinkPoint(uf, setup, badgeShown)
+local function NameLinkPoint(uf, setup)
     local anchor, showOnly = setup.unitNameAnchorStyle, uf.showOnlyName
-    if not Public(showOnly) or showOnly == true or (anchor ~= INSIDE_BAR and anchor ~= ABOVE_BAR) then return end
-    local inside = anchor == INSIDE_BAR
-    local point, relative = inside and "RIGHT" or "BOTTOMRIGHT", inside and "LEFT" or "BOTTOMLEFT"
-    if anchor == ABOVE_BAR and Public(setup.nameJustificationWhenAboveHealthBar)
-        and setup.nameJustificationWhenAboveHealthBar ~= nil then
-        -- Camelot can anchor the name to its level frame before that
-        -- frame becomes visible. Its endpoint is Blizzard-owned.
-        if NS.Client.isForever and uf.PlayerLevelDiffFrame or badgeShown ~= false then
-            point = nil
-        else
-            point, relative = "RIGHT", "LEFT"
-        end
-    end
-    return point, relative
+    if not Public(showOnly) or showOnly then return end
+    local inside = setup.healthTextInsideBarWhenNameAboveHealthBar
+    if anchor == INSIDE_BAR or anchor == ABOVE_BAR and Public(inside) and not inside then return "RIGHT", "LEFT" end
 end
 
 local function NameLink(state, uf, plan, setup, badgeShown)
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     if not health then return end
-    local point, relative = NameLinkPoint(uf, setup, badgeShown)
+    local point, relative = NameLinkPoint(uf, setup)
     local value = plan.HealthText
     if point then Link(state, uf.name, point, health.Text, relative, -2, 0, value[1], value[2]) end
 end
 
 local CombatWritable = Geometry.CombatWritable
 
-local function ConfiguredNameWidth(uf, limit, setup, config, badge, delta)
+local function ConfiguredNameWidth(uf, limit, setup, config, centered, delta)
     if not limit then return end
     local override = uf.UpdateNameOverride
     if not Public(override) or override then return end
-    return Geometry.NameWidthWithinPlate(limit.pixels, uf, setup, config, badge, delta, limit.healthSize)
+    return Geometry.NameWidthWithinPlate(limit.pixels, uf, setup, config, centered, delta, limit.healthSize)
 end
 
 local function NativeNameLayout(state, uf, plan, config, castApplied, limit, locked)
@@ -426,7 +418,7 @@ local function NativeNameLayout(state, uf, plan, config, castApplied, limit, loc
     if wanted then
         local badge = Geometry.LevelBadgeShown(uf, uf.unit)
         local delta = state.healthSize and state.healthSize[1] or 0
-        local width = ConfiguredNameWidth(uf, limit, setup, config, badge, delta)
+        local width = ConfiguredNameWidth(uf, limit, setup, config, center, delta)
         local castCurrent = state.combatCastApplied and not state.combatCastWriting
         local geometry = castCurrent and state.geometry
         if center or nameOnly or width then
@@ -478,30 +470,28 @@ local function ApplyCombatHealthText(state, uf, prefix, plan, config)
     Layout.Observe(uf)
 end
 
--- upstream/forever 70009: UpdateAnchors reserves the badge width plus its
--- 5px XML gap before the control aura lists. Use the public setup width,
--- never measure restricted regions.
-local function ControlAuraAnchors(state, uf, plan, setup, config, badgeShown)
+local CONTROL_REGIONS = { "CrowdControlListFrame", "LossOfControlFrame" }
+-- UpdateControlAnchors follows the shown level frame itself, including its
+-- Classic inset. A hidden badge no longer needs room in the portable layout.
+local function ControlAuraAnchors(state, uf, plan, config)
     local control, container, auraFrame = plan.ControlAura, uf.HealthBarsContainer, uf.AurasFrame
-    local baseX = 5
-    if NS.Client.isForever then
-        if badgeShown == nil then
-            baseX = nil
-        elseif badgeShown then
-            local width = setup.playerLevelDiffWidth
-            baseX = Finite(width) and baseX + width + 5 or nil
+    if not auraFrame then return end
+    local badge = uf.PlayerLevelDiffFrame
+    if badge and not Accessible(badge) then return Defer(uf) end
+    local shown = badge and badge:IsShown()
+    if not Public(shown) then return Defer(uf) end
+    local owner = shown and badge or container
+    local hide = shown and config.barGeometry == Mode.SAME_GEOMETRY and not private.Level.NativeBadgeVisible(uf)
+    if not hide and control[1] == 0 and control[2] == 0 then return end
+    for _, key in ipairs(CONTROL_REGIONS) do
+        local region = auraFrame[key]
+        if Accessible(region) then
+            Geometry.SaveLink(state.links, region, "LEFT", owner, "RIGHT", 5, 0)
+            Point(region, "LEFT", hide and container or owner, "RIGHT", 5 + control[1], control[2])
+        else
+            Defer(uf)
         end
     end
-    if not baseX then
-        if control[1] ~= 0 or control[2] ~= 0 then Defer(uf) end
-        return
-    end
-    local correction = config.barGeometry == Mode.SAME_GEOMETRY and baseX - 5 or 0
-    local nativeFixed = not NS.Client.isForever
-    AuraAnchor(state, uf, auraFrame and auraFrame.CrowdControlListFrame, "LEFT", container,
-        "RIGHT", baseX, 0, control[1] - correction, control[2], nativeFixed)
-    AuraAnchor(state, uf, auraFrame and auraFrame.LossOfControlFrame, "LEFT", container,
-        "RIGHT", baseX, 0, control[1] - correction, control[2], nativeFixed)
 end
 
 -- The debuff and buff lists at their fixed native anchors.
@@ -611,7 +601,7 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
     local baseHeight = Geometry.Apply(state, uf, setup, config, true, prefix, delta, nameOnly)
     if baseHeight and state.combatCastApplied then
         HealthSize(state, uf, setup, width, height, true, baseHeight)
-        if badge then ControlAuraAnchors(state, uf, plan, setup, config, badge) end
+        if badge then ControlAuraAnchors(state, uf, plan, config) end
         if CastOffsets(state, uf, plan, setup, true, delta, module.castTimes) then state.castWidth = delta end
     elseif not baseHeight then
         state.combatCastApplied = nil
@@ -710,14 +700,14 @@ local function Lay(uf, prefix, force, scope)
         force or prevHeight ~= baseHeight or prevInset ~= (state.geometry and state.geometry.inset), baseHeight)
     local badgeShown = lean and Geometry.LevelBadgeShown(uf, uf.unit)
     if not lean then badgeShown = LevelOffsets(state, uf, prefix, plan, setup, config, force) end
-    local nameWidth = ConfiguredNameWidth(uf, limit, setup, config, badgeShown, width)
+    local nameWidth = ConfiguredNameWidth(uf, limit, setup, config, plan.centerName, width)
     local placed, namePending = PlaceNameAndOffsets(state, uf, prefix, plan, setup, config, baseHeight,
         badgeShown, plan.centerName, nameWidth, force)
     if not placed then return true end
     state.nameWidthGeneration = generation
     if not lean then
         AuraAnchors(state, uf, plan)
-        ControlAuraAnchors(state, uf, plan, setup, config, badgeShown)
+        ControlAuraAnchors(state, uf, plan, config)
         DebuffPaddingAnchor(state, uf, plan, setup)
         if plan.auraStyles or state.auraStyles or state.auraPending then ApplyAuraStyles(state, uf, plan.auraStyles) end
         if not CastOffsets(state, uf, plan, setup, force, delta, module.castTimes)
@@ -747,7 +737,9 @@ function Layout.InvalidateName(uf)
 end
 function Layout.CastWidthDelta(uf, config, prefix)
     local state = states[uf]
-    return state and state.castWidth or config[prefix .. "CastWidthDelta"] or 0
+    local geometry = state and state.geometry
+    return state and state.castWidth or config[prefix .. "CastWidthDelta"] or 0,
+        geometry and geometry.iconWidth, geometry and geometry.iconHeight
 end
 function Layout.Bind(owner, plain) module, plainPlates = owner, plain or plainPlates end
 function Layout.RestoreAll()

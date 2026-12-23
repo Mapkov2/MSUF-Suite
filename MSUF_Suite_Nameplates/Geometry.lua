@@ -53,10 +53,7 @@ end
 
 G.Accessible, G.Offset, G.Link = Accessible, Offset, Link
 
--- Retail reserves space while PlayerLevelDiffFrame is shown. Forever keeps
--- the space even when temporarily hidden if NameplateLevelFrameMixin:ShouldDisplay
--- allows the badge (upstream/forever Blizzard_NamePlates/Camelot). Evaluate the
--- public predicates locally. A restricted result leaves the answer unknown.
+-- Both clients place the level badge beside the bar. Forever's display policy can precede its Show.
 function G.LevelBadgeShown(uf, unit)
     local badge = uf.PlayerLevelDiffFrame
     if not badge then return false end
@@ -76,16 +73,6 @@ function G.LevelBadgeShown(uf, unit)
         return not C_CVar.GetCVarBool("nameplateShowOnlyNameForFriendlyPlayerUnits")
     end
     return true
-end
-
--- Never measure restricted frames. These bases are public setup values from
--- Blizzard_NamePlateUnitFrame:UpdateAnchors on upstream/live and forever.
-function G.LevelReserve(uf, setup)
-    if not NS.Client.isForever then return 0 end
-    local shown = G.LevelBadgeShown(uf, uf.unit)
-    if shown == nil then return nil end
-    if not shown then return 0 end
-    if Finite(setup.playerLevelDiffWidth) then return setup.playerLevelDiffWidth + 5 end
 end
 
 local Writable = private.CanAccessContext
@@ -300,8 +287,7 @@ local INSIDE_NAME = { "LEFT", "LEFT", 4, "RIGHT", "RIGHT", -4, 0 }
 local ABOVE_NAME = { "BOTTOMLEFT", "TOPLEFT", 4, "BOTTOMRIGHT", "TOPRIGHT", -4, 2 }
 local INSIDE_BAR = { "LEFT", "LEFT", 4, "RIGHT", "LEFT", -2, 0 }
 local CENTER_ABOVE = { "BOTTOM", "TOP", 0 }
-local ABOVE_BAR = { "BOTTOMLEFT", "TOPLEFT", 4, "BOTTOMRIGHT", "BOTTOMLEFT", -2, 0 }
-local ABOVE_BADGE = { "BOTTOMLEFT", "TOPLEFT", 0, "RIGHT", "RIGHT", 0, 0 }
+local ABOVE_CONTAINER = { "BOTTOMLEFT", "TOPLEFT", 0, "RIGHT", "RIGHT", 0, 0 }
 local ABOVE_TEXT = { "BOTTOMLEFT", "TOPLEFT", 0, "RIGHT", "LEFT", -2, 0 }
 
 local function NamePoints(uf, shape, owner, right, y)
@@ -330,16 +316,9 @@ local function NativeNamePoints(uf, setup, badgeShown)
     if not Finite(spacing) then return end
     if style == 3 then return NamePoints(uf, CENTER_ABOVE, container, nil, spacing) end
     if style ~= 2 then return end
-    if not NS.Client.isForever then
-        return NamePoints(uf, ABOVE_BAR, container, healthText, spacing)
-    end
     local inside = setup.healthTextInsideBarWhenNameAboveHealthBar
-    if not Public(inside) or type(inside) ~= "boolean" or badgeShown == nil then return end
-    if badgeShown or inside then
-        local right = container
-        if badgeShown then right = uf.PlayerLevelDiffFrame end
-        return NamePoints(uf, ABOVE_BADGE, container, right, spacing)
-    end
+    if not Public(inside) then return end
+    if inside then return NamePoints(uf, ABOVE_CONTAINER, container, container, spacing) end
     return NamePoints(uf, ABOVE_TEXT, container, healthText, spacing)
 end
 
@@ -354,7 +333,7 @@ function G.LimitNativeName(uf, setup, badgeShown, plan, width)
     if shape[4] and justify == "RIGHT" and points.right ~= healthText then
         point, owner, relative, x, y = shape[4], points.right, shape[5], shape[6], shape[7]
     end
-    if uf.showOnlyName and justify == "CENTER" then
+    if points.right == points.owner and justify == "CENTER" then
         point, relative, x = setup.unitNameAnchorStyle == 1 and "CENTER" or "BOTTOM",
             setup.unitNameAnchorStyle == 1 and "CENTER" or "TOP", 0
     end
@@ -493,7 +472,7 @@ local function UniformWidth(config, scale)
     end
 end
 
-function G.NameWidthWithinPlate(width, uf, setup, config, badgeShown, delta, healthFontSize)
+function G.NameWidthWithinPlate(width, uf, setup, config, centered, delta, healthFontSize)
     local scale, inset, classic = setup.horizontalScale, setup.insetWidth, setup.useClassicHealthBar
     if not Finite(scale) or not Finite(inset) or not Public(classic) then return end
     local targetH = NS.NameplateStyle.PlateScale(config, classic == true, scale, setup.verticalScale)
@@ -505,14 +484,13 @@ function G.NameWidthWithinPlate(width, uf, setup, config, badgeShown, delta, hea
         size = native * targetH
     end
     local available = size - 2 * targetInset - 8 + delta
-    if badgeShown ~= false and NS.Client.isForever then
-        local badgeWidth = setup.playerLevelDiffWidth
-        if not Finite(badgeWidth) then return end
-        available = available - badgeWidth - 5
-    end
+    -- Neither client's badge consumes bar width: its XML relative point is TOPRIGHT,
+    -- while the native reserve applies only to RIGHT (UpdateAnchors).
     local style, mode, showOnly = setup.unitNameAnchorStyle, config.enemyTextMode, uf.showOnlyName
     if not Public(showOnly) then return end
-    if not showOnly and mode ~= 5 and (style == 1 or style == 2) then
+    local inside = setup.healthTextInsideBarWhenNameAboveHealthBar
+    if style == 2 and not Public(inside) then return end
+    if not showOnly and mode ~= 5 and (style == 1 and not centered or style == 2 and not inside) then
         -- Budget the neighboring HP column from the public text mode/size.
         -- The native word or number width can itself be restricted.
         local glyphs = mode == 2 and 5 or mode == 3 and 9 or 15
@@ -521,8 +499,7 @@ function G.NameWidthWithinPlate(width, uf, setup, config, badgeShown, delta, hea
     if available > 0 then return math.min(width, available) end
 end
 
--- Native cast and health share the horizontal insets. The health bar also
--- reserves the level badge and can have its own width delta.
+-- Matching the health bar includes its own width delta and any classic insets.
 function G.CastWidthDelta(uf, setup, config, plan)
     local style, scale = NS.NameplateStyle, setup.horizontalScale
     if not Finite(scale) or not Finite(setup.insetWidth) or not Finite(setup.verticalScale)
@@ -531,12 +508,11 @@ function G.CastWidthDelta(uf, setup, config, plan)
     local targetH = plateSize and plateSize > 1 and style.PlateScale(config, classic, scale, setup.verticalScale) or scale
     local targetInset = targetH == scale and setup.insetWidth or 12 * targetH
     local total = UniformWidth(config, targetH)
-    local reserve = total and 0 or G.LevelReserve(uf, setup)
     local nativeWidth = NativeWidth(classic)
-    if not reserve or not Finite(nativeWidth) then return end
+    if not Finite(nativeWidth) then return end
     local inner = (total or nativeWidth * targetH) - 2 * targetInset
     local base = inner - (setup.useClassicCastBar and 24.25 * scale or 0)
-    local health = inner - (classic and 24.25 * scale or 0) - reserve + plan.width
+    local health = inner - (classic and 24.25 * scale or 0) + plan.width
     return style.CastWidth(base, health, plan.castWidthMode, plan.castManualWidth, 0) - base
 end
 
@@ -731,13 +707,11 @@ function G.Restore(state, uf, setup)
     if not old then return true end
     local container, health, cast = Ready(uf, setup)
     if not container then return false end
-    local reserve = old.inset and G.LevelReserve(uf, setup)
-    if old.inset and not reserve then return false end
     if old.borderWidth and not CastBorderSize(cast, setup, 0, 0) then return false end
     if old.inset then
         G.Point(container, "BOTTOMLEFT", uf, "BOTTOMLEFT", setup.insetWidth, 0)
         G.Point(container, "BOTTOMRIGHT", uf, "BOTTOMRIGHT", -setup.insetWidth, 0)
-        G.Point(health, "BOTTOMRIGHT", container, "TOPRIGHT", -reserve, setup.castBarToHealthBarSpacing)
+        G.Point(health, "BOTTOMRIGHT", container, "TOPRIGHT", 0, setup.castBarToHealthBarSpacing)
         health:SetHeight(setup.healthBarHeight)
     end
     CastSize(container, cast, setup, setup.castBarHeight, setup.castIconWidth, setup.castIconHeight, old)
@@ -764,12 +738,12 @@ function G.Apply(state, uf, setup, config, force, prefix, width, nameOnly)
     end
     local container, health, cast = Ready(uf, setup)
     if not container then return end
-    local inset, healthHeight, castHeight, iconWidth, iconHeight, noReserve, borderDelta, borderHDelta =
+    local inset, healthHeight, castHeight, iconWidth, iconHeight, _, borderDelta, borderHDelta =
         nil, setup.healthBarHeight, setup.castBarHeight, setup.castIconWidth, setup.castIconHeight, false, nil, nil
     if sized then
         local nativeWidth = NativeWidth(setup.useClassicHealthBar == true)
         if not NS.Finite(nativeWidth) then return end
-        inset, healthHeight, castHeight, iconWidth, iconHeight, noReserve, borderDelta, borderHDelta =
+        inset, healthHeight, castHeight, iconWidth, iconHeight, _, borderDelta, borderHDelta =
             style.PlateGeometry(config, setup, nativeWidth, not customSize)
         if not inset and (not customCast or old and old.inset ~= nil) then
             if not G.Restore(state, uf, setup) then return end
@@ -777,14 +751,9 @@ function G.Apply(state, uf, setup, config, force, prefix, width, nameOnly)
             old = nil
         end
     end
-    local reserve = 0
-    if inset and not noReserve then
-        reserve = G.LevelReserve(uf, setup)
-        if not reserve then return end
-    end
     castHeight, iconWidth, iconHeight = style.CastDimensions(height, icon, castHeight, iconWidth, iconHeight)
     local borderWidth = (classicBorder or borderDelta or borderHDelta) and (width + (borderDelta or 0)) or nil
-    if force or not old or old.inset ~= inset or old.reserve ~= reserve or old.healthHeight ~= healthHeight
+    if force or not old or old.inset ~= inset or old.healthHeight ~= healthHeight
         or old.castHeight ~= castHeight or old.iconWidth ~= iconWidth or old.iconHeight ~= iconHeight
         or old.borderWidth ~= borderWidth then
         if (borderWidth or old and old.borderWidth)
@@ -795,13 +764,13 @@ function G.Apply(state, uf, setup, config, force, prefix, width, nameOnly)
         if inset then
             G.Point(container, "BOTTOMLEFT", uf, "BOTTOMLEFT", inset, 0)
             G.Point(container, "BOTTOMRIGHT", uf, "BOTTOMRIGHT", -inset, 0)
-            G.Point(health, "BOTTOMRIGHT", container, "TOPRIGHT", -reserve, setup.castBarToHealthBarSpacing)
+            G.Point(health, "BOTTOMRIGHT", container, "TOPRIGHT", 0, setup.castBarToHealthBarSpacing)
             if force or not old or old.inset == nil or old.healthHeight ~= healthHeight then health:SetHeight(healthHeight) end
         end
         CastSize(container, cast, setup, castHeight, iconWidth, iconHeight, old, force)
         old = old or geometryRecords[uf] or {}
         geometryRecords[uf] = old
-        old.inset, old.reserve, old.healthHeight, old.castHeight = inset, reserve, healthHeight, castHeight
+        old.inset, old.healthHeight, old.castHeight = inset, healthHeight, castHeight
         old.iconWidth, old.iconHeight, old.borderWidth = iconWidth, iconHeight, borderWidth
         state.geometry = old
     end

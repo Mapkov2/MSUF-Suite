@@ -10,9 +10,9 @@ local SHADOW_ALPHA, SHADOW_SOFT_ALPHA, GLOW_ALPHA, GLOW_SOFT_ALPHA = 0.35, 0.12,
 local THRESHOLD_WIDTH = 1
 
 local function Joined(c, prefix)
-    if NS.Client.isForever and c.barGeometry ~= 2 then return false end
+    if NS.Client.isForever and c.barGeometry ~= 2 or c[prefix .. "CastWidthMode"] == 3 then return false end
     for _, suffix in ipairs({ "HealthWidthDelta", "HealthOffsetX", "HealthOffsetY",
-        "CastOffsetX", "CastOffsetY", "CastIconOffsetX", "CastIconOffsetY" }) do
+        "CastWidthDelta", "CastOffsetX", "CastOffsetY", "CastIconOffsetX", "CastIconOffsetY" }) do
         if (c[prefix .. suffix] or 0) ~= 0 then return false end
     end
     return true

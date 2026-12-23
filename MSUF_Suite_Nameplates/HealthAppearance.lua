@@ -124,7 +124,7 @@ end
 -- The name style of a plate type is Text.styles[scope], its castbar style Text.styles[Key[scope].Cast].
 local function PaintFonts(uf, health, cast, scope)
     local nameStyle = Text.styles[scope]
-    Text.Apply(uf.name, nameStyle, nameStyle.size)
+    Text.Apply(uf.name, nameStyle, nameStyle.size, nil, NamePlateSetupOptions.healthBarFontHeight)
     Text.ApplyHealth(health, nameStyle, private.HealthNameOnly(uf))
     if cast then Text.ApplyCast(cast, Text.styles[Key[scope].Cast]) end
 end

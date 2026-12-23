@@ -27,6 +27,7 @@ local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
 plateSupport.NameplateKinds(root, NS)
 local function Views(config) return plateSupport.NameplateViews(NS, config) end
 local private = { NS = NS,
+    Level = { NativeBadgeVisible = function(uf) return uf.PlayerLevelDiffFrame:IsShown() end },
     Textures = { inUse = true, OnAnchors = function() textureAnchors = textureAnchors + 1 end,
         OnLayout = function(uf)
             layouts, layoutPlate = layouts + 1, uf
@@ -77,7 +78,7 @@ local function Native(uf)
     cast:SetPoint("BOTTOMLEFT", uf, "BOTTOMLEFT", setup.insetWidth, 0)
     cast:SetPoint("BOTTOMRIGHT", uf, "BOTTOMRIGHT", -setup.insetWidth, 0)
     health:SetPoint("BOTTOMLEFT", cast, "TOPLEFT", 0, setup.castBarToHealthBarSpacing)
-    health:SetPoint("BOTTOMRIGHT", cast, "TOPRIGHT", NS.Client.isForever and -33 or 0, setup.castBarToHealthBarSpacing)
+    health:SetPoint("BOTTOMRIGHT", cast, "TOPRIGHT", 0, setup.castBarToHealthBarSpacing)
     cast:SetHeight(setup.castBarHeight + (setup.spellNameInsideCastBar and 0 or setup.castIconHeight))
     cast.castBar:SetHeight(setup.castBarHeight)
     cast.castBar.Icon:SetSize(setup.castIconWidth, setup.castIconHeight)
@@ -98,7 +99,7 @@ local function Native(uf)
     end
     health:SetHeight(setup.healthBarHeight)
     for _, key in ipairs({ "CrowdControlListFrame", "LossOfControlFrame" }) do
-        uf.AurasFrame[key]:SetPoint("LEFT", health, "RIGHT", NS.Client.isForever and 38 or 5, 0)
+        uf.AurasFrame[key]:SetPoint("LEFT", health, "RIGHT", 5, 0)
     end
 end
 for _, forever in ipairs({ false, true }) do
@@ -302,7 +303,7 @@ for _, forever in ipairs({ false, true }) do
                 C_CVar.GetCVar = getStyle
                 print(("100 combat cast rebuilds (%s): %d style reads, %d writes, %.2f KB; %d instructions/rebuild")
                     :format(forever and "Forever" or "Retail", styleReads, writes, growth, instructions))
-                assert(writes == (forever and 1700 or 1500), "unexpected combat geometry writes")
+                assert(writes == 1500, "unexpected combat geometry writes")
                 assert(styleReads == 100, "combat rebuild queried the native style again for the horizontal width")
                 assert(growth < 1, "combat anchor snapshots allocated on every rebuild")
                 assert(instructions <= (forever and 2960 or 2440), "cast rebuild exceeded the Lua instruction budget")
@@ -599,7 +600,7 @@ for _, forever in ipairs({ false, true }) do
             Near(cast.castBar.height, setup.castBarHeight)
             CheckCastWidth(0)
             Near(cast.points.BOTTOMLEFT[3], setup.insetWidth)
-            assert(health.points.BOTTOMRIGHT[3] == (forever and -33 or 0))
+            assert(health.points.BOTTOMRIGHT[3] == 0)
             -- Native sizing keeps explicit cast and health overrides. Zero
             -- restores each cast dimension independently from Blizzard.
             private.Layout.Apply(uf, "enemy", config)

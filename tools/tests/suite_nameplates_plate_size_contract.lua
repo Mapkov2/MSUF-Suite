@@ -14,7 +14,7 @@
 --   4. Simultaneous Enemy, Neutral, Friendly, and Friendly NPC bar plates
 --      render at distinct sizes (symmetric insets, bar/cast/icon heights,
 --      fonts, cast-time sizes, level numbers, native aura rows, Classic
---      cast border width & height, Forever level reserve under Client
+--      cast border width & height, Forever level anchors under Client
 --      default, and Bar <-> Name-only transitions).
 --   5. Blizzard look (look == 2), disabled side, and reset (plateSize == 1)
 --      cleanly restore native geometry, auras, and fonts.
@@ -265,7 +265,7 @@ do
         cast:SetPoint("BOTTOMLEFT", uf, "BOTTOMLEFT", setup.insetWidth, 0)
         cast:SetPoint("BOTTOMRIGHT", uf, "BOTTOMRIGHT", -setup.insetWidth, 0)
         health:SetPoint("BOTTOMLEFT", cast, "TOPLEFT", 0, setup.castBarToHealthBarSpacing)
-        health:SetPoint("BOTTOMRIGHT", cast, "TOPRIGHT", isForever and -33 or 0, setup.castBarToHealthBarSpacing)
+        health:SetPoint("BOTTOMRIGHT", cast, "TOPRIGHT", 0, setup.castBarToHealthBarSpacing)
         health:SetHeight(setup.healthBarHeight)
         cast:SetHeight(setup.castBarHeight + (setup.spellNameInsideCastBar and 0 or setup.castIconHeight))
         cast.castBar:SetHeight(setup.castBarHeight)
@@ -495,9 +495,9 @@ do
     assert(private.Text.styles.enemyCast.time.size == 16 and private.Text.styles.neutralCast.time.size == 8,
         "Per-type CastTimeSize did not scale independently")
     if isForever then
-        assert(enemyUF.HealthBarsContainer.points.BOTTOMRIGHT[3] == -33
-            and neutralUF.HealthBarsContainer.points.BOTTOMRIGHT[3] == -33,
-            "Forever Client default lost PlayerLevelDiffFrame reserve under custom plateSize")
+        assert(enemyUF.HealthBarsContainer.points.BOTTOMRIGHT[3] == 0
+            and neutralUF.HealthBarsContainer.points.BOTTOMRIGHT[3] == 0,
+            "the external level badge took space from the resized health bar")
         enemyUF.PlayerLevelDiffFrame.alpha, enemyUF.LevelFrame.alpha = 0, 0
         neutralUF.PlayerLevelDiffFrame.alpha, neutralUF.LevelFrame.alpha = 0, 0
         private.Level.Paint(enemyUF, "enemy", "nameplate1", NS.NameplateKinds.Views.enemy)

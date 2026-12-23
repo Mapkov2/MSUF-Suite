@@ -63,7 +63,7 @@ local function Plate()
         -- its old offsets. Keep that reset outside the addon write counter.
         local above = not NS.Client.isForever
         health.LeftText.x, health.LeftText.y = -4, above and 2 or 0
-        self.name.points = above and { BOTTOMRIGHT = { health.Text, "BOTTOMLEFT", -2, 0 } } or {}
+        self.name.points = above and { RIGHT = { health.Text, "LEFT", -2, 0 } } or {}
         if self.onAnchors then self.onAnchors(self) end
     end
     uf:UpdateAnchors()
@@ -102,8 +102,8 @@ for _, forever in ipairs({ false, true }) do
     if forever then
         assert(not next(uf.name.points), "changed the Forever name's independent anchor")
     else
-        local anchor = uf.name.points.BOTTOMRIGHT
-        assert(anchor[1] == health.Text and anchor[2] == "BOTTOMLEFT" and anchor[3] == 4 and anchor[4] == 14,
+        local anchor = uf.name.points.RIGHT
+        assert(anchor[1] == health.Text and anchor[2] == "LEFT" and anchor[3] == 4 and anchor[4] == 14,
             "did not compensate the native name link")
     end
     local appliedWrites, appliedChecks = writes, checks
@@ -181,10 +181,10 @@ for _, forever in ipairs({ false, true }) do
     function neutral:UpdateAnchors()
         name.justify = forever and "CENTER" or "LEFT"
         name.points = {
-            BOTTOMLEFT = { self.HealthBarsContainer, "TOPLEFT", forever and 0 or 4, 2 },
+            BOTTOMLEFT = { self.HealthBarsContainer, "TOPLEFT", 0, 2 },
         }
-        if forever then name.points.RIGHT = { self.PlayerLevelDiffFrame, "RIGHT", 0, 0 }
-        else name.points.BOTTOMRIGHT = { neutralHealth.Text, "BOTTOMLEFT", -2, 0 } end
+        if forever then name.points.RIGHT = { self.HealthBarsContainer, "RIGHT", 0, 0 }
+        else name.points.RIGHT = { neutralHealth.Text, "LEFT", -2, 0 } end
         if self.onAnchors then self.onAnchors(self) end
     end
     neutral:UpdateAnchors()
@@ -245,8 +245,8 @@ for _, forever in ipairs({ false, true }) do
     config.neutralCenterName = false
     Layout.Configure(Views(config))
     Apply(neutral)
-    local restored = forever and name.points.RIGHT or name.points.BOTTOMRIGHT
-    assert(name.points.BOTTOMLEFT[1] == neutral.HealthBarsContainer and restored[1] == (forever and neutral.PlayerLevelDiffFrame or neutralHealth.Text)
+    local restored = name.points.RIGHT
+    assert(name.points.BOTTOMLEFT[1] == neutral.HealthBarsContainer and restored[1] == (forever and neutral.HealthBarsContainer or neutralHealth.Text)
         and name.justify == (forever and "CENTER" or "LEFT") and name.x == -32,
         "disabling centering did not restore both native anchors and the manual offset")
     config.neutralPlateNameOnly = true

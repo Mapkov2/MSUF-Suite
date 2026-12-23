@@ -2026,8 +2026,8 @@ debuffPadding = 6
 bar.LeftText = Region()
 aura.DebuffListFrame = Region()
 name:ClearAllPoints()
-name:SetPoint("BOTTOMLEFT", nativeAnchor, "TOPLEFT", 4, 2)
-name:SetPoint("BOTTOMRIGHT", bar.Text, "BOTTOMLEFT", -2, 0)
+name:SetPoint("BOTTOMLEFT", nativeAnchor, "TOPLEFT", 0, 2)
+name:SetPoint("RIGHT", bar.Text, "LEFT", -2, 0)
 aura.DebuffListFrame:ClearAllPoints()
 aura.DebuffListFrame:SetPoint("LEFT", nativeAnchor, "LEFT", 0, 0)
 aura.DebuffListFrame:SetPoint("BOTTOM", name, "TOP", 0, 6)
@@ -2042,6 +2042,16 @@ assert(Placed(aura.DebuffListFrame, 1, 4) == 2 and Placed(aura.DebuffListFrame, 
     and Placed(aura.DebuffListFrame, 2, 5) == 17)
 assert(aura.DebuffListFrame.offsetX == nil and aura.DebuffListFrame.offsetY == nil,
     "debuff positioning must preserve both native anchor bases")
+do
+    -- The CVar registry can call the function it copied before the plate's first hook.
+    local before = #queuedTimers
+    events.CVAR_UPDATE(module, "CVAR_UPDATE", "nameplateDebuffPadding")
+    events.CVAR_UPDATE(module, "CVAR_UPDATE", "nameplateDebuffPadding")
+    assert(#queuedTimers == before + 1, "padding updates did not coalesce")
+    name:SetPoint("RIGHT", bar.Text, "LEFT", -2, 0)
+    queuedTimers[#queuedTimers]()
+    assert(Placed(name, 2, 4) == 25, "first-unit CVar callback lost the name link")
+end
 module:Disable()
 assert(name.points[2][4] == -2 and name.points[2][5] == 0 and name.offsetX == 0
     and aura.DebuffListFrame.points[2][4] == 0 and aura.DebuffListFrame.points[2][5] == 6)
@@ -2050,16 +2060,17 @@ module.config.enemyNameOffsetX, module.config.enemyNameOffsetY = 0, 0
 module.config.enemyHealthTextOffsetX, module.config.enemyHealthTextOffsetY = 0, 0
 module.config.enemyAurasOffsetX, module.config.enemyAurasOffsetY = 0, 0
 
--- Forever uses RIGHT (not BOTTOMRIGHT) above the bar. A shown level frame
--- owns that dynamic endpoint; it must never be replaced with a guessed link.
+-- With health text inside the bar, the name spans the container independently.
+NamePlateSetupOptions.healthTextInsideBarWhenNameAboveHealthBar = true
 NamePlateSetupOptions.nameJustificationWhenAboveHealthBar = "LEFT"
 uf.PlayerLevelDiffFrame = Region()
 name:ClearAllPoints()
 name:SetPoint("BOTTOMLEFT", nativeAnchor, "TOPLEFT", 0, 2)
-name:SetPoint("RIGHT", uf.PlayerLevelDiffFrame, "RIGHT", 0, 0)
+name:SetPoint("RIGHT", nativeAnchor, "RIGHT", 0, 0)
 module.config.enemyHealthTextOffsetX = 10
 module:Refresh()
-assert(#name.points == 2 and name.points[2][2] == uf.PlayerLevelDiffFrame)
+assert(#name.points == 2 and name.points[2][2] == nativeAnchor)
+NamePlateSetupOptions.healthTextInsideBarWhenNameAboveHealthBar = false
 uf.PlayerLevelDiffFrame:Hide()
 name:ClearAllPoints()
 name:SetPoint("BOTTOMLEFT", nativeAnchor, "TOPLEFT", 0, 2)
@@ -2460,6 +2471,8 @@ do
     module.config.enemySoftTargetOffsetX = 0
     ConfigureLayout(module.config)
     aura.DebuffListFrame:SetPoint("BOTTOM", name, "TOP", 0, 6)
+    aura.CrowdControlListFrame:SetPoint("LEFT", uf.HealthBarsContainer, "RIGHT", 5, 0)
+    aura.LossOfControlFrame:SetPoint("LEFT", uf.HealthBarsContainer, "RIGHT", 5, 0)
     layoutHook(uf)
     module:Refresh()
     assert(aura.DebuffListFrame.points[1][4] == 0 and aura.BuffListFrame.points[1][4] == -5
@@ -2671,29 +2684,32 @@ do
     module.config, NS.Client.isForever = config, true
     NamesOnlyUnit(false)
     badge.ShouldDisplay = function() error("Blizzard's ShouldDisplay ran in addon code") end
-    badge:Hide() -- Camelot's display rule, not transient visibility, owns the reservation.
+    badge:Show()
+    config.barGeometry = 1
     NamePlateSetupOptions.playerLevelDiffWidth = 28
     ConfigureLayout(config)
     local function NativeAnchors()
-        local x = 5 + (display and NamePlateSetupOptions.playerLevelDiffWidth + 5 or 0)
-        aura.CrowdControlListFrame:SetPoint("LEFT", uf.HealthBarsContainer, "RIGHT", x, 0)
-        aura.LossOfControlFrame:SetPoint("LEFT", uf.HealthBarsContainer, "RIGHT", x, 0)
+        badge:SetShown(display)
+        local owner = display and badge or uf.HealthBarsContainer
+        aura.CrowdControlListFrame:SetPoint("LEFT", owner, "RIGHT", 5, 0)
+        aura.LossOfControlFrame:SetPoint("LEFT", owner, "RIGHT", 5, 0)
     end
     local function Check(x, y, message)
         for _, region in ipairs({ aura.CrowdControlListFrame, aura.LossOfControlFrame }) do
-            assert(region.points[1][4] == x and region.points[1][5] == y, message)
+            assert(region.points[1][2] == (display and badge or uf.HealthBarsContainer)
+                and region.points[1][4] == x and region.points[1][5] == y, message)
         end
     end
     NativeAnchors()
     private.Layout.Reapply(uf, "enemy", config)
-    Check(51, -7, "Forever moved CC auras into the native level badge")
+    Check(18, -7, "Forever moved CC auras into the native level badge")
     private.Layout.Restore(uf)
-    Check(38, 0, "Forever CC reset discarded the native level reservation")
+    Check(5, 0, "Forever CC reset discarded the native level reservation")
     private.Layout.Reapply(uf, "enemy", config)
     NamePlateSetupOptions.playerLevelDiffWidth = 40
     NativeAnchors()
     layoutHook(uf)
-    Check(63, -7, "Forever CC layout ignored the updated badge width")
+    Check(18, -7, "Forever CC layout ignored the updated badge width")
     display = false
     NamesOnlyUnit(true)
     NativeAnchors()
@@ -2706,11 +2722,11 @@ do
     combat = true
     ClearDeferred()
     layoutHook(uf)
-    Check(42, 0, "Forever CC hook changed protected anchors in combat")
+    Check(5, 0, "Forever CC hook changed protected anchors in combat")
     assert(DeferredPlate(uf), "Forever CC combat refresh was not deferred for its plate")
     combat = false
     private.Layout.Reapply(uf, "enemy", config)
-    Check(55, -7, "Forever CC layout did not recover after combat")
+    Check(18, -7, "Forever CC layout did not recover after combat")
     -- Removing the offset during a native rebuild must keep its new base.
     config.enemyControlAuraOffsetX, config.enemyControlAuraOffsetY = 0, 0
     ConfigureLayout(config)
@@ -2820,10 +2836,11 @@ do
     module.config.enemyHealthTextOffsetX = 10
     name:ClearAllPoints()
     name:SetPoint("BOTTOMLEFT", nativeAnchor, "TOPLEFT", 0, 2)
-    name:SetPoint("RIGHT", uf.PlayerLevelDiffFrame, "RIGHT", 0, 0)
+    name:SetPoint("RIGHT", nativeAnchor, "RIGHT", 0, 0)
+    NamePlateSetupOptions.healthTextInsideBarWhenNameAboveHealthBar = true
     module:Refresh()
-    assert(name.points[2][2] == uf.PlayerLevelDiffFrame,
-        "Forever preview offsets replaced Camelot's future level-frame name anchor")
+    assert(name.points[2][2] == nativeAnchor, "Forever health offsets displaced the name above the bar")
+    NamePlateSetupOptions.healthTextInsideBarWhenNameAboveHealthBar = nil
     NamePlateSetupOptions.unitNameAnchorStyle = 1
     NamePlateSetupOptions.nameJustificationWhenAboveHealthBar = nil
     module.config.enemyHealthTextOffsetX = 0

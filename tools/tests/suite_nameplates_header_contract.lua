@@ -96,10 +96,10 @@ for _, forever in ipairs({ false, true }) do
             assert(uf.name.points == placed, "forbidden header was changed")
             uf.name.forbidden = false
             config.enemyMirrorHeader = false; Apply()
-            assert(uf.name.justify == (forever and "CENTER" or "LEFT"), "native justification was not restored")
-            local restored = value.points[forever and inside and "RIGHT" or "BOTTOMRIGHT"]
+            assert(uf.name.justify == "CENTER", "native justification was not restored")
+            local restored = value.points[inside and "RIGHT" or "BOTTOMRIGHT"]
             assert(restored and restored[1] == health.RightText
-                and restored[2] == (forever and inside and "LEFT" or "BOTTOMLEFT")
+                and restored[2] == (inside and "LEFT" or "BOTTOMLEFT")
                 and restored[3] == 2 and restored[4] == 0, "native percent chain was not restored")
             assert(uf.name.x == 10 and uf.name.y == 7 and health.LeftText.x == 3 and health.LeftText.y == 2,
                 "mirror toggle lost cached element offsets")
