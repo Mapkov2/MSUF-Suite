@@ -286,6 +286,8 @@ end
 
 local function RegenEnabled()
     AB.Virtual.Resume()
+    if AB.qualityPending then AB.RestorePendingQuality() end
+    Virtual.RefreshMacros()
     if AB.flyoutMarkerPending then
         AB.flyoutMarkerPending = nil
         if AB.flyoutMarkers then AB.Flyouts.RefreshMarkers() end
@@ -366,6 +368,9 @@ local EVENTS = {
     ACTIONBAR_UPDATE_USABLE = function() Mark("unreported") end,
     PLAYER_MOUNT_DISPLAY_CHANGED = function() Mark("usable") end,
     ACTIONBAR_UPDATE_STATE = function() Mark("state") end,
+    COMPANION_UPDATE = function(_, _, kind) if Public(kind) and kind == "MOUNT" then Mark("state") end end,
+    PET_BAR_UPDATE = function() Mark("state") end,
+    ARCHAEOLOGY_CLOSED = function() Mark("state") end,
     CURRENT_SPELL_CAST_CHANGED = function() Mark("state") end,
     START_AUTOREPEAT_SPELL = function() Mark("state") end,
     STOP_AUTOREPEAT_SPELL = function() Mark("state") end,
@@ -536,7 +541,7 @@ function AB.StartDispatcher()
     for i = 1, #AB.owned do
         local rec = AB.owned[i]
         local cooldown = rec.button.cooldown
-        if not rec.native and cooldown and not AB.cooldownOwner[cooldown] then
+        if cooldown and not AB.cooldownOwner[cooldown] then
             AB.cooldownOwner[cooldown] = rec
             cooldown:HookScript("OnCooldownDone", CooldownDone)
         end

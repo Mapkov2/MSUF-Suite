@@ -12,7 +12,6 @@ local Dispatch = S.Dispatch
 local Painter = AB.Painter
 local api = Painter.api
 local PROC_BLIZZARD, PROC_PIXEL = AB.ENUM.PROC_GLOW.BLIZZARD, AB.ENUM.PROC_GLOW.PIXEL
-local OUT_OF_RANGE = S.USABLE.OUT_OF_RANGE
 local AcquireRange, Usable, CooldownFeedback = Painter.AcquireRange, Painter.Usable, Painter.CooldownFeedback
 local GlowCheck, SetGlow = Painter.GlowCheck, Painter.SetGlow
 local cooldownOwners = {}
@@ -84,7 +83,13 @@ local function NativeCount(rec)
 end
 
 local function NativeState(rec)
-    if not M.config.castHighlight then rec.button:SetChecked(false) end
+    if not M.config.castHighlight then
+        rec.button:SetChecked(false)
+        if rec.decorChecked then
+            rec.decorChecked = false
+            AB.UpdateDecorState(rec)
+        end
+    end
 end
 
 local function PaintNativeUsable(rec, usable, noMana)
@@ -192,9 +197,9 @@ local function HookNativeShared()
 end
 
 local function NativeColor(rec)
-    local wasRangeTint = rec.tint == OUT_OF_RANGE
+    local tinted = rec.tint ~= nil
     AcquireRange(rec)
-    if M.config.rangeColoring or wasRangeTint or AB.style.customTints or rec.keyRange == true then
+    if M.config.rangeColoring or tinted or AB.style.customTints or rec.keyRange == true then
         rec.tint = nil
         Usable(rec)
     end

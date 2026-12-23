@@ -119,6 +119,13 @@ local function SetLegacyCooldown(frame, start, duration, enable)
     if Number(start) and Number(duration) and Public(enable)
         and enable and enable ~= 0 and start > 0 and duration > 0 then
         frame:SetCooldown(start, duration)
+        -- The item API has no duration object or ignore-GCD flag.
+        if AB.directDuration or start + duration <= GetTime() then return false end
+        if duration > 1.5 then return true end
+        local gcd = C_Spell.GetSpellCooldown(61304)
+        if not Public(gcd) then return false end
+        if not gcd then return true end
+        return Number(gcd.startTime) and Number(gcd.duration) and (gcd.startTime ~= start or gcd.duration ~= duration)
     else
         frame:Clear()
     end
@@ -147,7 +154,7 @@ local function Cooldowns(action, spell, cooldown, charge, loc)
         if charge then charge:Clear() end
         local kind = action.kind
         if kind == "item" or kind == "toy" then
-            SetLegacyCooldown(cooldown, C_Item.GetItemCooldown(action.id))
+            return nil, SetLegacyCooldown(cooldown, C_Item.GetItemCooldown(action.id))
         else
             cooldown:Clear()
         end
@@ -176,9 +183,15 @@ local function SetCount(frame, action, spell, config)
     frame:SetAlpha(alpha)
 end
 
-local function Feedback(rec, spell, replace)
+local function Feedback(rec, spell, replace, itemActive)
     local config = M.config
     local desaturate, alpha = config.desaturateCooldown, config.cooldownAlpha < 100
+    if itemActive and (desaturate or alpha) then
+        rec.feedback = true
+        rec.button.icon:SetDesaturation(desaturate and 1 or 0)
+        rec.button:SetAlpha(config.cooldownAlpha / 100)
+        return
+    end
     local object = spell and not replace and (desaturate or alpha) and C_Spell.GetSpellCooldownDuration(spell, true)
     if not object and not rec.feedback then return end
     local button = rec.button
@@ -206,8 +219,8 @@ function Virtual.Cooldown(rec, spell)
     if not action then return end
     local button = rec.button
     if spell == nil then spell = VisualSpell(action) end
-    local replace = Cooldowns(action, spell, button.cooldown, button.chargeCooldown, button.lossOfControlCooldown)
-    Feedback(rec, spell, replace)
+    local replace, itemActive = Cooldowns(action, spell, button.cooldown, button.chargeCooldown, button.lossOfControlCooldown)
+    Feedback(rec, spell, replace, itemActive)
     return spell or false
 end
 
@@ -244,6 +257,8 @@ local function TextureAndText(rec, spell)
     local action = rec.virtualAction
     local button = rec.button
     local texture, name = Visuals(action, spell)
+    rec.macroSpell = action.kind == "macro" and spell or nil
+    rec.macroIcon = action.kind == "macro" and Public(texture) and texture or nil
     button.icon:SetTexture(texture)
     button.icon:Show()
     if button.Name then button.Name:SetText(name) end
@@ -408,7 +423,26 @@ local function RangeChanged(_, _, spell, inRange, checksRange)
 end
 
 local IN_COMBAT = { inCombat = true }
+local macroActive
+function Virtual.RefreshMacros()
+    local bar = macroActive and M.active and AB.bars[BAR]
+    if not bar or not AB.Painter.Visible(bar) then return end
+    for i = 1, #bar.filled do
+        local rec = bar.filled[i]
+        local action = rec.virtualAction
+        if action and action.kind == "macro" then
+            local spell = VisualSpell(action)
+            local texture = Visuals(action, spell)
+            if spell ~= rec.macroSpell or not Public(texture) or texture ~= rec.macroIcon then Virtual.Paint(rec) end
+        end
+    end
+end
+
 local EVENTS = {
+    PLAYER_REGEN_DISABLED = Virtual.RefreshMacros,
+    UPDATE_MOUSEOVER_UNIT = Virtual.RefreshMacros,
+    PLAYER_FOCUS_CHANGED = Virtual.RefreshMacros,
+    UPDATE_STEALTH = Virtual.RefreshMacros,
     BAG_UPDATE_COOLDOWN = Changed,
     MODIFIER_STATE_CHANGED = Changed,
     PLAYER_TARGET_CHANGED = Changed,
@@ -420,7 +454,7 @@ local registered = {}
 function Virtual.SyncEvents(context)
     local bar = AB.bars[BAR]
     local items, macro, spell
-    if bar and M.config[AB.KEYS[BAR].Visibility] ~= VIS.NEVER then
+    if bar and NS.ActionBarVisibilityMode(M.config, BAR) ~= VIS.NEVER then
         for i = 1, #bar.buttons do
             local action = bar.buttons[i].virtualAction
             local kind = action and action.kind
@@ -429,11 +463,13 @@ function Virtual.SyncEvents(context)
             spell = spell or kind == "spell" or kind == "mount"
         end
     end
+    macroActive = macro
     local range = (spell or macro) and M.config.rangeColoring
     for event, handler in pairs(EVENTS) do
         local wanted = (event == "BAG_UPDATE_COOLDOWN" and items)
             or (event == "MODIFIER_STATE_CHANGED" and macro)
-            or (event == "PLAYER_TARGET_CHANGED" and range)
+            or (event == "PLAYER_TARGET_CHANGED" and (range or macro))
+            or (handler == Virtual.RefreshMacros and macro)
             or (event == "SPELL_UPDATE_USES" and (spell or macro))
             or (event == "SPELL_RANGE_CHECK_UPDATE" and range)
         if wanted and not registered[event] then
@@ -447,6 +483,7 @@ function Virtual.SyncEvents(context)
 end
 
 function Virtual.StopEvents(context)
+    macroActive = nil
     for event in pairs(registered) do
         registered[event] = nil
         context:RemoveEvent(event)

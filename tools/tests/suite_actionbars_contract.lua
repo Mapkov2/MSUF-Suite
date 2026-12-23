@@ -1114,6 +1114,15 @@ end
 local function Bar(index) return assert(AB.bars[index],"bar "..index) end
 local function Button(index,i) return assert(Bar(index).buttons[i],"button "..index..":"..i) end
 
+if arg[3] == "interaction" then
+    return {
+        S=S, AB=AB, Suite=Suite, Event=Event, Fire=Fire, Click=Click, Button=Button, Bar=Bar, Run=RunTimers,
+        Frame=Frame, actions=actions, clicks=clicks, edits=editElements, modified=modified, cvars=cvars, secure=RENV,
+        FlyoutUpdates=function() return flyoutUpdates end, Combat=function(value) combat=value end,
+        Advance=function() now=now+1 end,
+    }
+end
+
 local function TestDragLayout()
     local saved, geometry = {}, {}
     local function Change(values)

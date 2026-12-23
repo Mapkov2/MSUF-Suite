@@ -308,7 +308,7 @@ function AB.LayoutStanceSlots(bar, count, size, columns, rows, rowCount, step)
             slot:ClearAllPoints()
             slot:SetPoint("TOPLEFT", bar.header, "TOPLEFT", col * step, -row * step)
             slot:SetSize(size, size)
-            slot:SetColorTexture(style.sr, style.sg, style.sb, style.slotAlpha)
+            AB.StyleStanceSlot(bar, slot, style)
             slot:Show()
         elseif slot then
             slot:Hide()

@@ -59,7 +59,7 @@ local CAP = 0.1
 -- buttons off the spell routes, six a flush on both sides. paintedIn is the
 -- last flush that painted a slot: a walk without one keeps its plain
 -- per-button function and its instruction budget.
-local pass, paintedIn = 0, 0
+local pass, paintedIn, feedbackPass = 0, 0, 0
 
 ------------------------------------------------------------------ flush
 -- Every unit of flush work (a paint kind, one bar, one slot, one bar's
@@ -121,7 +121,10 @@ local function CooldownWalk()
     else
         Walk(Cooldown)
     end
-    if not AB.directDuration then WalkNative(NativeFeedback) end
+    if not AB.directDuration then
+        WalkNative(NativeFeedback)
+        feedbackPass = pass
+    end
 end
 
 -- ACTIONBAR_UPDATE_COOLDOWN: the buttons SPELL_UPDATE_COOLDOWN does not
@@ -155,7 +158,10 @@ local function ActionbarCooldownWalk()
         if M.config.hideEmptyCharges then WalkNative(NativeCount) end
         dirty.count = false
     end
-    if not AB.directDuration then WalkNative(NativeFeedback) end
+    if not AB.directDuration then
+        WalkNative(NativeFeedback)
+        feedbackPass = pass
+    end
 end
 
 local function TypedCooldown(rec)
@@ -289,6 +295,8 @@ local function CountWalk()
 end
 local function IconWalk()
     Walk(Icon)
+    -- A successful cooldown walk already restored the same native icons in this flush.
+    if M.config.desaturateCooldown and feedbackPass ~= pass then WalkNative(NativeFeedback) end
     if AB.procRoutesStale then
         if M.config.procGlow == PROC_PIXEL then WalkNative(GlowCheck) end
         AB.procRoutesStale = nil

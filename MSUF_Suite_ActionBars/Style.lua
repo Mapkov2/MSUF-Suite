@@ -375,7 +375,7 @@ local function StyleTexts(rec, size, border, fontScale)
     if count then
         count:ClearAllPoints()
         AnchorText(count, rec, "Count", "BOTTOMRIGHT", -1 - border, 2 + border)
-        Text(count, config[keys.CountSize], style.cr, style.cg, style.cb, true, "count")
+        Text(count, config[keys.CountSize], style.cr, style.cg, style.cb, rec.nativeCountAlpha ~= 0, "count")
     end
     local name = button.Name
     if name then
@@ -388,6 +388,16 @@ local function StyleTexts(rec, size, border, fontScale)
     end
 end
 
+local function RestoreSwipe(cast)
+    if not M.active then return end
+    local button = cast:GetParent()
+    local rec = AB.records[button]
+    if rec and rec.native then
+        local style = AB.style
+        button.cooldown:SetSwipeColor(style.wr, style.wg, style.wb, style.swipeAlpha)
+    end
+end
+
 local function StyleCooldowns(rec, size, fontScale, border)
     local button, style, config = rec.button, AB.style, M.config
     -- Reuse the slot's inner rectangle for all three swipes under a flat stroke.
@@ -396,7 +406,12 @@ local function StyleCooldowns(rec, size, fontScale, border)
     if cooldown then
         cooldown:ClearAllPoints()
         cooldown:SetAllPoints(target)
-        cooldown:SetSwipeColor(style.wr, style.wg, style.wb, style.swipeAlpha)
+        local cast = rec.native and button.SpellCastAnimFrame
+        if cast and not rec.swipeHooked then
+            NS.Safety.HookScript(cast, "OnHide", RestoreSwipe)
+            rec.swipeHooked = true
+        end
+        if not cast or not cast:IsShown() then cooldown:SetSwipeColor(style.wr, style.wg, style.wb, style.swipeAlpha) end
         cooldown:SetDrawEdge(false)
         cooldown:SetDrawBling(false)
         cooldown:SetHideCountdownNumbers(not config.cooldownNumbers)
@@ -431,19 +446,20 @@ end
 local function StyleAnimations(rec, size)
     local button = rec.button
     local context, config = M.context, M.config
-    -- Keep Blizzard's animation callbacks running. The cast frame's OnHide
-    -- restores the cooldown swipe, and the finish animation clears cast state.
+    -- Keep Blizzard's animation callbacks running, including its cast state cleanup.
     if rec.owned then
-        local cast = button.SpellCastAnimFrame
-        if cast then
-            -- The centered art, masks and translation offsets were authored
-            -- for a 45-unit button. Scale the entire effect as one.
-            context:Scale(cast, size / NATIVE_CAST_BUTTON_SIZE)
-        end
         for _, key in ipairs(CAST_EFFECTS) do
-            StyleEffect(context, button[key], config.castAnimations)
+            local frame = button[key]
+            if frame then context:Scale(frame, size / NATIVE_CAST_BUTTON_SIZE) end
+            StyleEffect(context, frame, config.castAnimations)
+        end
+    elseif rec.bar.index == AB.ENUM.BAR.PET then
+        if button.Flash then
+            context:Property(button.Flash, "GetWidth", "SetWidth", 31.6 * size / 30)
+            context:Property(button.Flash, "GetHeight", "SetHeight", 30.9 * size / 30)
         end
     end
+    if button.AutoCastOverlay then context:Scale(button.AutoCastOverlay, size / (rec.owned and NATIVE_CAST_BUTTON_SIZE or 30)) end
     StyleEffect(context, button.CooldownFlash, config.cooldownReadyFlash)
     -- The main swipe already has bling disabled; charge recharges have their own cooldown.
     local charges = button.chargeCooldown
@@ -521,6 +537,54 @@ local function RoundLook()
     return circleLook
 end
 
+-- UpdateButtonArt runs again on layout changes, and the quality overlay
+-- may not exist until the first crafted item reaches the slot.
+local function NativeArt(button)
+    local rec = M.active and AB.records[button]
+    if not rec or rec.masqued then return end
+    Hide(button:GetNormalTexture())
+    Hide(button.SlotArt)
+    Hide(button.SlotBackground)
+    StyleInteraction(rec, "pushed", button:GetPushedTexture(), AB.style.pushed, .35)
+end
+
+local function NativeQuality(button)
+    local rec = M.active and AB.records[button]
+    local frame = rec and button.ProfessionQualityOverlayFrame
+    if frame and CanAccessFrame(frame) and (rec.qualityFrame ~= frame or rec.qualitySize ~= rec.bar.size) then
+        local scale = math.min(rec.bar.size, rec.bar.height or rec.bar.size) / NATIVE_CAST_BUTTON_SIZE
+        if not M.context:UnprotectedProperty(frame, "GetScale", "SetScale", scale) then
+            if NS.IsCombatLocked() then
+                rec.qualityPending = true
+                AB.qualityPending = true
+            end
+            return
+        end
+        rec.qualityFrame, rec.qualitySize = frame, rec.bar.size
+    end
+end
+
+function AB.RestorePendingQuality()
+    AB.qualityPending = nil
+    for _, rec in ipairs(AB.owned) do
+        if rec.qualityPending then
+            rec.qualityPending = nil
+            NativeQuality(rec.button)
+        end
+    end
+end
+
+local function StyleNative(rec)
+    local button = rec.button
+    if not rec.nativeArtHooks then
+        if button.UpdateButtonArt then hooksecurefunc(button, "UpdateButtonArt", NativeArt) end
+        if button.UpdateProfessionQuality then hooksecurefunc(button, "UpdateProfessionQuality", NativeQuality) end
+        rec.nativeArtHooks = true
+    end
+    rec.qualityFrame = nil
+    if button.ProfessionQualityOverlayFrame then NativeQuality(button) end
+end
+
 function AB.StyleButton(rec)
     local button, bar = rec.button, rec.bar
     local size = bar.size or M.config[bar.key.Size]
@@ -537,6 +601,7 @@ function AB.StyleButton(rec)
     StyleTexts(rec, size, border, fontScale)
     StyleCooldowns(rec, shortSide, fontScale, border)
     StyleAnimations(rec, shortSide)
+    if rec.native then StyleNative(rec) end
     if M.config.pressRipple or rec.pressRipple then StyleRipple(rec, look) end
     if AB.style.mediaBorder or rec.mediaBorderFrame then AB.StyleMediaBorder(rec) end
     -- The skin's layers are textures of the button around its icon, under
@@ -544,7 +609,10 @@ function AB.StyleButton(rec)
     -- whole style pass), never by a paint or an event.
     local skin = look.skin
     if masqued then
-        if rec.quality then AB.PlaceQuality(rec) end
+        if rec.quality then
+            AB.SizeQuality(rec, size)
+            AB.PlaceQuality(rec)
+        end
         rec.styleGen, rec.barStyleGen = AB.styleGen, bar.styleGen
         AB.RecolorGlow(rec)
         return
@@ -614,22 +682,49 @@ local function PreClick(button, mouse, down)
     local rec = AB.records[button]
     if rec and M.active and mouse == "Keybind" then AB.SetPushed(rec, down) end
 end
+-- CheckButton toggles on both edges. A cast-state event may land in between.
+local function RestoreChecked(button)
+    local rec = AB.records[button]
+    if rec and M.active then button:SetChecked(rec.decorChecked == true) end
+end
 function AB.HookPress(rec)
     if rec.pressHooked or not rec.owned then return end
     rec.pressHooked = true
     local button = rec.button
     button:HookScript("OnMouseDown", MouseDown)
     button:HookScript("OnMouseUp", MouseUp)
+    button:HookScript("OnDragStart", MouseUp)
+    if not rec.native then button:HookScript("PostClick", RestoreChecked) end
     button:HookScript("PreClick", PreClick)
 end
 
 -- Restyles the buttons whose look changed: every button after a global
 -- style change (rebuild set), else only those of bars whose styleGen moved.
+function AB.StyleStanceSlot(bar, slot, style)
+    slot:SetColorTexture(style.sr, style.sg, style.sb, style.slotAlpha)
+    local masks = bar.slotMasks
+    local mask = masks and masks[slot]
+    if style.fill then
+        if not mask then
+            mask = bar.header:CreateMaskTexture()
+            mask:SetAllPoints(slot)
+            bar.slotMasks = masks or {}
+            bar.slotMasks[slot] = mask
+        end
+        mask:SetTexture(style.fill, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        if not mask.attached then slot:AddMaskTexture(mask) end
+        mask.attached = true
+    elseif mask and mask.attached then
+        slot:RemoveMaskTexture(mask)
+        mask.attached = nil
+    end
+end
+
 local function StyleEmptySlots(bar, gen, barGen)
     if not bar.emptySlots or (bar.slotStyleGen == gen and bar.slotBarStyleGen == barGen) then return end
     local style = AB.style
     for _, slot in pairs(bar.emptySlots) do
-        slot:SetColorTexture(style.sr, style.sg, style.sb, style.slotAlpha)
+        AB.StyleStanceSlot(bar, slot, style)
     end
     bar.slotStyleGen, bar.slotBarStyleGen = gen, barGen
 end

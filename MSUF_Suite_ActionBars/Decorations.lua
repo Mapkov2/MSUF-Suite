@@ -294,7 +294,7 @@ end
 -- A crafted item's quality badge, as ActionBarActionButtonMixin:
 -- UpdateProfessionQuality shows it on Retail and Forever: item actions only.
 -- Native reused buttons own this overlay themselves.
-local function SizeQuality(rec, size)
+function AB.SizeQuality(rec, size)
     size = math.max(8, size * .4)
     if rec.qualitySize == size then return end
     rec.qualitySize = size
@@ -327,7 +327,7 @@ function AB.SetQuality(rec, info)
     if not texture then
         texture = S.CreateTexture(rec.button, nil, "OVERLAY", nil, 7)
         rec.quality = texture
-        SizeQuality(rec, rec.bar.size)
+        AB.SizeQuality(rec, rec.bar.size)
     end
     PlaceQuality(rec)
     if rec.qualityAtlas ~= atlas then
@@ -396,7 +396,7 @@ function AB.StyleDecoration(rec, size)
         AB.UpdateDecorState(rec)
     end
     if rec.quality then
-        SizeQuality(rec, size)
+        AB.SizeQuality(rec, size)
         PlaceQuality(rec)
     end
 end
@@ -547,6 +547,42 @@ local function Recommended(rec)
     return false
 end
 -- After a suite button's paint (its action or page changed).
+-- Like ActionBarButtonAssistedCombatRotationFrameMixin, update the slot
+-- without broadcasting events. Only the displayed recommendation can change.
+local function RotationUpdate(frame, elapsed)
+    local rec = frame.record
+    if not M.active or rec.bar.paintDormant or not rec.filled then
+        frame:Hide()
+        return
+    end
+    frame.remaining = frame.remaining - elapsed
+    if frame.remaining > 0 then return end
+    frame.remaining = AssistedCombatManager:GetUpdateRate()
+    C_ActionBar.ForceUpdateAction(rec.slot, true)
+    local kind, id, sub = GetActionInfo(rec.slot)
+    if not S.Public(kind) or not S.Public(id) or not S.Public(sub) then return end
+    if sub ~= "assistedcombat" or kind ~= "spell" then
+        frame:Hide()
+        return
+    end
+    if id ~= rec.glowID then AB.Painter.Paint(rec) end
+end
+
+function AB.Rotation(rec, assisted)
+    local frame = rec.rotation
+    if not assisted or NS.Client.isForever then
+        if frame then frame:Hide() end
+        return
+    end
+    if not frame then
+        frame = S.CreateFrame("Frame", nil, rec.button)
+        frame.record, rec.rotation = rec, frame
+        frame:SetScript("OnUpdate", RotationUpdate)
+    end
+    frame.remaining = AssistedCombatManager:GetUpdateRate()
+    frame:Show()
+end
+
 function AB.UpdateAssist(rec)
     if assistActive then ShowAssist(rec, Recommended(rec)) end
 end

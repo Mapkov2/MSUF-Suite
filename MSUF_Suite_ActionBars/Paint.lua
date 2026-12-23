@@ -126,7 +126,7 @@ end
 ------------------------------------------------------------------ paint parts
 local function Usable(rec, usable, noMana)
     -- Range masks usability. Consume payloads now and resolve unknown state at the range edge.
-    if usable == nil and rec.outOfRange then
+    if usable == nil and rec.outOfRange and AB.style.rangeIcon then
         Tint(rec)
         return
     end
@@ -390,6 +390,7 @@ local function CacheAction(rec)
         kind, id, sub = Virtual.ActionInfo(rec.virtualAction)
     else
         kind, id, sub = ReadAction(rec.slot)
+        if not rec.native and (sub == "assistedcombat" or rec.rotation) then AB.Rotation(rec, sub == "assistedcombat") end
     end
     rec.procPending, rec.glowOverride = nil, nil
     if kind == "spell" and not IsSecret(id) and type(id) == "number" then
@@ -593,8 +594,7 @@ local function Clear(rec)
     if button.Name then button.Name:SetText("") end
     if button.Border then button.Border:Hide() end
     button:SetChecked(false)
-    -- The checked frame art goes with it, also when the button had no action
-    -- state of its own to repaint.
+    if rec.rotation then rec.rotation:Hide() end
     if rec.decorChecked then
         rec.decorChecked = false
         AB.UpdateDecorState(rec)
@@ -611,10 +611,10 @@ local function Clear(rec)
     UnrouteSpell(rec)
     SetGlow(rec, false)
     ReleaseRange(rec)
+    if rec.keyRange then rec.outOfRange = nil AB.RangeKey(rec) end
 end
 
 local function ProfessionQuality(rec)
-    if rec.native then return end
     local item = api.IsItem(rec.slot)
     AB.SetQuality(rec, not IsSecret(item) and item and api.Quality(rec.slot))
 end
@@ -713,9 +713,7 @@ end
 
 local function Remap()
     for _, list in pairs(slotMap) do
-        for i = #list, 1, -1 do
-            list[i] = nil
-        end
+        for i = #list, 1, -1 do list[i] = nil end
     end
     for i = 1, #AB.owned do
         local rec = AB.owned[i]
@@ -724,8 +722,7 @@ local function Remap()
     end
 end
 
--- Key texts depend on bindings only (each button keeps its command), so
--- page flips and repaints never read them.
+-- Page flips keep their command. Only bindings and the active pad change a label.
 local function KeyTexts(bar)
     for i = 1, #bar.buttons do
         local rec = bar.buttons[i]

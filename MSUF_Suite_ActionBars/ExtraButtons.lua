@@ -75,10 +75,13 @@ local function Border(rec, button)
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", button, "TOPLEFT", -pad, pad)
     frame:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", pad, -pad)
-    rec.backdrop = rec.backdrop or {}
-    rec.backdrop.edgeFile = style.mediaBorder or WHITE
-    rec.backdrop.edgeSize = style.mediaBorder and config.mediaBorderSize or config.borderSize
-    frame:SetBackdrop(rec.backdrop)
+    local file = style.mediaBorder or WHITE
+    local size = style.mediaBorder and config.mediaBorderSize or config.borderSize
+    -- BackdropTemplate compares by identity and retains the supplied table.
+    if rec.edgeFile ~= file or rec.edgeSize ~= size then
+        frame:SetBackdrop({ edgeFile = file, edgeSize = size })
+        rec.edgeFile, rec.edgeSize = file, size
+    end
     -- While Button shape Square follows STYLE > Shapes, the plain border is that shape's ring (Blizzard's button keeps
     -- its icon); an own Button shape keeps the square border these buttons always had.
     local ring = not style.mediaBorder and config.buttonShape == AB.ENUM.BUTTON_SHAPE.SQUARE and style.ring

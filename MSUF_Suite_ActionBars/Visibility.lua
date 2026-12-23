@@ -154,6 +154,14 @@ local function FadeFinished(bar)
     if M.active then AB.UpdateAlpha(bar) end
 end
 
+local function StopFade(bar)
+    local fade = bar.fade
+    if fade and fade.startedAt then
+        fade.startedAt = nil
+        fade.group:Stop()
+    end
+end
+
 -- Out of combat: the header's animation group exists while the bar has a fade
 -- time, and its length follows the setting.
 local function PrepareFade(bar, seconds)
@@ -167,15 +175,7 @@ local function PrepareFade(bar, seconds)
     end
     if fade.seconds == seconds then return end
     fade.seconds = seconds
-    if seconds > 0 then fade.alpha:SetDuration(seconds) else fade.group:Stop() end
-end
-
-local function StopFade(bar)
-    local fade = bar.fade
-    if fade and fade.startedAt then
-        fade.startedAt = nil
-        fade.group:Stop()
-    end
+    if seconds > 0 then fade.alpha:SetDuration(seconds) else StopFade(bar) end
 end
 
 -- Moves the header from its last opacity to `alpha`, starting from wherever
@@ -209,7 +209,7 @@ function AB.UpdateAlpha(bar, instant)
     -- fading, so a fade state never means an open spellbook.
     local allowHover = not inContext or bar.contextHover and (not bar.contextRequiresHover or bar.contextPass)
     local contextShown = inContext and bar.contextPass and not bar.contextRequiresHover
-    local faded = inFade and not (S.editMode or AB.dragging or contextShown
+    local faded = inFade and not (S.editMode or (AB.dragging and config.showOnDrag) or contextShown
         or allowHover and (bar.hover or (config.mouseoverShowAll and AnyHover())))
     if faded then
         local fadeAlpha = allowHover and config[keys.FadeAlpha] / 100 or 0
@@ -234,7 +234,9 @@ function AB.UpdateAlpha(bar, instant)
     local wasDormant = bar.paintDormant
     local dormant = textAlpha == 0 or (state == "hide"
         and not bar.header:GetAttribute("forceshow"))
-    if fading and textAlpha == 0 then dormant = wasDormant == true end
+    local deferText = textAlpha == 0 and (fading or (bar.fade and bar.fade.startedAt and bar.alpha == alpha and not instant))
+    if instant then StopFade(bar) end
+    if deferText then dormant = wasDormant == true end
     bar.paintDormant = dormant
     if wasDormant ~= dormant then UpdateFeedbackVisibility() end
     if wasDormant and not dormant and M.active then
@@ -242,7 +244,7 @@ function AB.UpdateAlpha(bar, instant)
     end
     bar.inFade, bar.faded = inFade, faded
     -- The text of a fading-out bar goes with the end of its fade (FadeFinished).
-    if bar.textAlpha ~= textAlpha and not (fading and textAlpha == 0) then
+    if bar.textAlpha ~= textAlpha and not deferText then
         bar.textAlpha = textAlpha
         for i = 1, #bar.buttons do
             local overlay = bar.buttons[i].button.TextOverlayContainer
@@ -301,6 +303,12 @@ end
 -- own OnEnter, so where the setting says no, this post-hook takes it away
 -- again; Quick Keybind mode keeps Blizzard's binding tooltip. No tooltip
 -- method is hooked.
+function AB.UpdateButtonTooltip(button)
+    local rec = M.active and AB.records[button]
+    if not rec or NS.Safety.IsForbidden(GameTooltip) or GameTooltip:GetOwner() ~= button then return end
+    if rec.filled and TooltipAllowed(rec.bar) then AB.ShowTooltip(rec) else GameTooltip:Hide() end
+end
+
 local function ButtonTooltip(rec)
     local allowed = TooltipAllowed(rec.bar)
     if rec.owned and not rec.native then
