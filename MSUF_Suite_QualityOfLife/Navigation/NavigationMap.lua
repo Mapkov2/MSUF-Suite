@@ -1,5 +1,6 @@
 local _, Private = ...
 local NS, Suite, Navigation = Private.NS, Private.Suite, Private.Navigation
+local PLACEMENT_LEVEL = 20
 local Pins = { world = {}, mini = {} }
 local hookedMap, hookedMinimap
 local mapWorldSizes = {}
@@ -52,6 +53,8 @@ local function Acquire(pool, index, parent)
         if pool == Pins.world then
             -- Above the art of the explored areas, which covers the whole canvas; below quest and player pins.
             pin:SetFrameLevel(hookedMap:GetPinFrameLevelsManager():GetValidFrameLevel("PIN_FRAME_LEVEL_FLIGHT_POINT"))
+        else
+            pin:SetFrameLevel(Minimap:GetFrameLevel() + PLACEMENT_LEVEL + 1)
         end
         pool[index] = pin
     end
@@ -314,7 +317,7 @@ function Navigation.EnableMap(owner)
     if not owner.placement then
         owner.placement = Suite.CreateFrame("Button", nil, Minimap)
         owner.placement:SetAllPoints(Minimap)
-        owner.placement:SetFrameLevel(Minimap:GetFrameLevel() + 20)
+        owner.placement:SetFrameLevel(Minimap:GetFrameLevel() + PLACEMENT_LEVEL)
         owner.placement:RegisterForClicks("LeftButtonUp")
         owner.placement:SetScript("OnClick", PlaceOnMinimap)
         owner.placement:SetScript("OnSizeChanged", function()
