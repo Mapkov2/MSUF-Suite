@@ -55,6 +55,11 @@ end
 
 InventoryView.MoveScroll = MoveScroll
 
+local function VisibleBankSearch()
+    return NS.Safety.CanAccessFrame(GuildItemSearchBox) and GuildItemSearchBox:IsVisible()
+        or NS.Safety.CanAccessFrame(BankItemSearchBox) and BankItemSearchBox:IsVisible() and not M.organizedBankActive
+end
+
 -- Blizzard reuses this box for the combined bag and the individual backpack.
 -- Mainline/ContainerFrame.lua: Retail ab5cb850, Forever d9c22e32.
 local function UpdateNativeSearch(chromeShown)
@@ -66,7 +71,7 @@ local function UpdateNativeSearch(chromeShown)
     if hidden and not InventoryView.nativeSearchHidden and not locked then
         local focused, query = edit:HasFocus(), edit:GetText()
         if S.Public(focused) and focused then edit:ClearFocus() end
-        if S.Public(query) and type(query) == "string" and query ~= "" then edit:SetText("") end
+        if S.Public(query) and type(query) == "string" and query ~= "" and not VisibleBankSearch() then edit:SetText("") end
         M.context:Property(edit, "IsEnabled", "SetEnabled", false)
         InventoryView.nativeSearchHidden, InventoryView.nativeSearchIcon = true, frame.SearchBoxIcon
         if InventoryView.nativeSearchIcon then M.context:Alpha(InventoryView.nativeSearchIcon, 0) end
@@ -89,6 +94,17 @@ function InventoryView.NativeSearchMoved()
     if M.active and M.config.hideSearchBar then UpdateNativeSearch(false) end
 end
 
+-- Blizzard's BagSearch_OnHide keeps a shared filter while another native
+-- box is visible. A transparent bag box still counts as visible to it.
+function InventoryView.ClearCoveredSearch()
+    local edit = BagItemSearchBox
+    if not edit or NS.IsCombatLocked() or NS.Client.isForever and S.GamepadUI() or NS.Safety.IsForbidden(edit) then return end
+    if not (InventoryView.chromeShown or InventoryView.nativeSearchHidden) or not edit:IsVisible() then return end
+    if VisibleBankSearch() then return end
+    local text = S.PublicText(edit:GetText())
+    if text and text ~= "" then edit:SetText("") end
+end
+
 -- The Suite footer line of Finance.lua follows the chrome.
 -- Finance.lua reads its currencies when its line changes visibility only.
 local function ShowChrome(shown, closing)
@@ -100,8 +116,13 @@ local function ShowChrome(shown, closing)
     end
     P.BagLayout.HideControl(M.context, BagItemAutoSortButton, shown)
     M:UpdatePresentation(closing)
-    if InventoryView.chromeShown == shown then return end
+    local changed = InventoryView.chromeShown ~= shown
     InventoryView.chromeShown = shown
+    if shown and (changed or InventoryView.checkSearch) then
+        InventoryView.checkSearch = nil
+        InventoryView.ClearCoveredSearch()
+    end
+    if not changed then return end
     P.BagFinance.Refresh()
 end
 
@@ -283,7 +304,6 @@ local function OnEvent(_, event, value, success)
         M.resizeCorner = nil
         -- This frame may get the combat edge before the Bags context does.
         if M.config.showTransmogStatus then P.BagTransmog.Pause() end
-        -- A fight shows the live bags: every item button must be reachable.
         if Offline then Offline.Leave(true) end
         P.BagWindowMotion.Cancel()
         P.BagResize.Cancel()
@@ -307,6 +327,9 @@ local function OnEvent(_, event, value, success)
     if event == "BAG_UPDATE" then
         Index.InvalidateBag(InventoryView.index, value)
         return
+    end
+    if event == "BANKFRAME_CLOSED" or event == "GUILDBANKFRAME_CLOSED" or event == "PLAYER_REGEN_ENABLED" then
+        InventoryView.checkSearch = true
     end
     if event == "PLAYER_REGEN_ENABLED" then
         InventoryView.positionsDirty, InventoryView.measureConfig = true, nil

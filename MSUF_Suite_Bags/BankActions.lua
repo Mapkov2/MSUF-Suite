@@ -158,10 +158,14 @@ local function TabOverlay()
     tab:SetScript("PostClick", function(self, mouseButton)
         local owner = self.owner
         TabDetach()
-        if owner then BankActions.Click(owner, mouseButton) end
+        if owner and owner == P.BankInventory.modeButton then
+            if mouseButton == "LeftButton" then Forward(owner, "OnClick") end
+        elseif owner then
+            BankActions.Click(owner, mouseButton)
+        end
     end)
-    tab:SetScript("OnDragStart", function(self) if self.owner then BankActions.Drag(self.owner) end end)
-    tab:SetScript("OnReceiveDrag", function(self) if self.owner then BankActions.Receive(self.owner) end end)
+    tab:SetScript("OnDragStart", function(self) if self.owner and self.owner.record then BankActions.Drag(self.owner) end end)
+    tab:SetScript("OnReceiveDrag", function(self) if self.owner and self.owner.record then BankActions.Receive(self.owner) end end)
     tab:SetScript("OnEvent", TabDetach)
     tab:RegisterEvent("PLAYER_REGEN_DISABLED")
     tab:Hide()
@@ -170,19 +174,18 @@ local function TabOverlay()
     return tab
 end
 
--- A Suite bank item gained the pointer.
-function BankActions.Enter(button)
-    local record = button.record
-    if NS.InCombat() or not record or not record.itemID or record.bankType ~= ACCOUNT
-        or not BankFrame:IsShown() or BankFrame:GetActiveBankType() == ACCOUNT or not CanUse(ACCOUNT) then
+local function OfferTab(button, kind)
+    if NS.InCombat() or not BankFrame:IsShown() or not CanUse(kind) then
         return
     end
+    local current = BankFrame:GetActiveBankType()
+    if not S.Public(current) or current == kind then return end
     -- Camelot's side page tabs handle native OnMouseUp; there is no TabSystem click target.
     if NS.Client.isForever then return end
     -- 12.2 dropped BankFrame.accountBankTabID; the tab map exists on 12.1 and 12.2 (BankFrameTemplates.lua).
     local target
     for tabID, bankType in pairs(BankFrame.TabIDToBankType) do
-        if bankType == ACCOUNT then target = BankFrame:GetTabButton(tabID) break end
+        if bankType == kind then target = BankFrame:GetTabButton(tabID) break end
     end
     if not target then return end
     local overlay = TabOverlay()
@@ -194,6 +197,21 @@ function BankActions.Enter(button)
     overlay:ClearAllPoints()
     overlay:SetAllPoints(button)
     overlay:Show()
+end
+
+function BankActions.ModeEnter(button)
+    local mode = P.BagsModule.config.bankView
+    if mode == NS.BagsBankView.TABS then
+        OfferTab(button, Enum.BankType.Character)
+    elseif mode == NS.BagsBankView.CHARACTER then
+        OfferTab(button, ACCOUNT)
+    end
+end
+
+-- A Suite bank item gained the pointer.
+function BankActions.Enter(button)
+    local record = button.record
+    if record and record.itemID and record.bankType == ACCOUNT then OfferTab(button, ACCOUNT) end
 end
 
 -- A pooled item button left the page.

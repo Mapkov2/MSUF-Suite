@@ -152,8 +152,20 @@ local function Scroll(delta)
     Render()
 end
 
+-- Native bag right-click deposits always target Blizzard's active tab.
+-- Single-bank views follow that tab without writing BankPanel or the profile.
+local function CurrentMode()
+    local mode = M.config.bankView
+    if mode ~= BANK_VIEW.CHARACTER and mode ~= BANK_VIEW.WARBANK then return mode end
+    local kind = BankFrame:GetActiveBankType()
+    if not S.Public(kind) or not kind then return BANK_VIEW.TABS end
+    local available = C_Bank.CanViewBank(kind)
+    if not S.Public(available) or not available then return BANK_VIEW.TABS end
+    return kind == Enum.BankType.Account and BANK_VIEW.WARBANK or BANK_VIEW.CHARACTER
+end
+
 local function NextMode()
-    if NS.IsCombatLocked() then return end
+    if NS.InCombat() then return end
     BankInventory.selected, BankInventory.scroll = "all", 0
     S.Set("bags", "bankView", M.config.bankView % #MODES + 1)
 end
@@ -239,6 +251,10 @@ local function Create()
     -- Below the visible panel, opposite Retail's tabs. Forever's outer frame
     -- extends past the panel, so its right edge would detach the switches.
     BankInventory.modeButton = Button(BankFrame, MODES[BANK_VIEW.TABS], 142, NextMode)
+    if not NS.Client.isForever then
+        BankInventory.modeButton:HookScript("OnEnter", P.BankActions.ModeEnter)
+        BankInventory.modeButton:HookScript("OnHide", P.BankActions.Hidden)
+    end
     BankInventory.modeButton:SetPoint("TOPRIGHT", BankFrame.BankPanel, "BOTTOMRIGHT", -22, 2)
     BankInventory.listButton = Button(BankFrame, "Show as list", 112, ToggleList)
     BankInventory.listButton:SetPoint("RIGHT", BankInventory.modeButton, "LEFT", -6, 0)
@@ -370,7 +386,7 @@ Render = function()
     BankInventory.previous:SetEnabled(BankInventory.scroll > 0)
     BankInventory.next:SetEnabled(BankInventory.scroll < BankInventory.maxScroll)
     if M.config.showFreeSlots then FreeSlots.Paint(BankInventory.free, BankInventory.freeSlots) else BankInventory.free:Hide() end
-    BankInventory.title:SetText(S.Text(MODES[M.config.bankView]))
+    BankInventory.title:SetText(S.Text(MODES[BankInventory.modeButton.mode]))
     BankInventory.frame:Show()
 end
 
@@ -408,16 +424,19 @@ end
 Flush = function()
     if not BankInventory.enabled or not M.active or not BankFrame.BankPanel:IsVisible() then return end
     local nativeGamepad = NS.Client.isForever and S.GamepadUI()
-    local organize = M.config.bankView ~= BANK_VIEW.TABS and not nativeGamepad
-    WatchBank(organize or not BankInventory.frame)
-    if NS.InCombat() then return end
+    local mode = CurrentMode()
+    local organize = mode ~= BANK_VIEW.TABS and not nativeGamepad
+    local combat = NS.InCombat()
+    WatchBank(organize or not BankInventory.frame or combat)
+    if combat then return end
     if not BankInventory.frame then
         Create()
         if not organize then WatchBank(false) end
     end
     local modeButton = BankInventory.modeButton
-    local mode = M.config.bankView
     if modeButton.mode ~= mode then
+        BankInventory.model.hold, BankInventory.scroll = nil, 0
+        P.BankActions.Hidden(modeButton)
         modeButton.mode = mode
         modeButton:SetText(S.Text(MODES[mode]))
     end
@@ -427,6 +446,7 @@ Flush = function()
     local wasOrganized = BankInventory.active
     BankInventory.active = organize
     M.organizedBankActive = organize
+    if organize and not wasOrganized then P.InventoryView.ClearCoveredSearch() end
     if not NS.Client.isForever then BankInventory.nativeBackground:SetShown(not organize) end
     if not BankInventory.active then
         P.BankActions.Cancel()
@@ -438,7 +458,7 @@ Flush = function()
     local moduleState = S.ModuleState("bags")
     if not moduleState then return end
     local state = Index.State(moduleState, BankInventory.view, "bankCollapsed", M.config.personalPins)
-    Bank.Read(BankInventory.index, M.config.bankView)
+    Bank.Read(BankInventory.index, mode)
     P.InventoryDetails.Index(BankInventory.index, BankInventory.smartQuery)
     FreeSlots.Read(BankInventory.freeSlots, BankInventory.index, false)
     BankInventory.context.query = BankInventory.smartQuery
@@ -467,6 +487,9 @@ local function Event(_, event, value, success)
                         button:Refresh()
                         StyleItem(button, button.record, font)
                     end
+                else
+                    -- Hidden buttons missed search and cooldown changes. Refresh on reuse.
+                    button.suiteVersion = nil
                 end
             end
         end
@@ -522,6 +545,7 @@ function BankInventory.Refresh()
         BankInventory.events = S.CreateFrame("Frame")
         BankInventory.events:SetScript("OnEvent", Event)
         local panel = BankFrame.BankPanel
+        hooksecurefunc(panel, "SetBankType", Request)
         panel:HookScript("OnShow", Request)
         panel:HookScript("OnHide", PanelHidden)
         BankFrame:HookScript("OnShow", Request)

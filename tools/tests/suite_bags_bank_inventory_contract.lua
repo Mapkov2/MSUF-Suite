@@ -161,6 +161,7 @@ for _, file in ipairs({ "SlotCache", "ItemLoads", "InventoryModel", "InventoryIn
     "InventoryDetails", "SavedSearches", "SmartSearch", "FreeSlots", "BankIndex", "BankActions", "BankInventory" }) do
     assert(loadfile(root .. "/MSUF_Suite_Bags/" .. file .. ".lua"))("Bags", P)
 end
+P.InventoryView = { ClearCoveredSearch = function() end }
 local B = P.BankInventory
 -- Bags.lua runs the bank view from its sub-module list after its own refresh and stop.
 M.Refresh, M.Disable = function() B.Refresh() end, function() B.Disable() end
