@@ -481,6 +481,10 @@ assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationGuides.l
 config.guideTomTom, config.replaceManual = true, false
 navigation.RefreshGuides(module)
 assert(world.x == points[2].x, "a guide replaced a locked manual destination")
+world.x = .55
+navigation.RefreshGuides(module)
+assert(world.x == .55, "a guide replaced the player's map pin")
+world.x = points[2].x
 config.replaceManual = true
 navigation.RefreshGuides(module)
 assert(world.x == .8 and callbacks.ArrowTargetChanged, "enabling guide replacement did not seed the existing target")
@@ -698,6 +702,56 @@ do
     events.QUEST_LOG_UPDATE(module, "QUEST_LOG_UPDATE")
     assert(not navigation.quests and not focused and not world.noPin, "the route replaced or removed the player's own map pin")
     ready[12] = true
+    -- The same at a stop the client gives no map position for: the quest is only focused there. The pin placed on the
+    -- way ends the route, a pin from before it does not, and one the client keeps to itself says nothing.
+    do
+        local projection, far = C_Navigation, distances[11]
+        distances[11], ready[13] = 1, true
+        local function PlacePin(x)
+            world.map, world.x, world.y, world.noPin = 84, x, .8, false
+            events.USER_WAYPOINT_UPDATED(module, "USER_WAYPOINT_UPDATED")
+        end
+        local function HandIn()
+            ready[11] = nil
+            events.QUEST_LOG_UPDATE(module, "QUEST_LOG_UPDATE")
+            ready[11] = true
+        end
+        for _, client in ipairs({ projection, { GetNextWaypointForMap = function() end } }) do
+            C_Navigation = client
+            for _, nextStop in ipairs({ 12, 13 }) do
+                for _, follow in ipairs({ true, false }) do
+                    config.autoTrackPins = follow
+                    local function Start()
+                        PlacePin(.6)
+                        assert(navigation.RouteQuests({ 11, nextStop }, 2) and navigation.quests.current == 11
+                            and not navigation.quests.pinned and focused == 11)
+                        events.USER_WAYPOINT_UPDATED(module, "USER_WAYPOINT_UPDATED")
+                    end
+                    Start()
+                    HandIn()
+                    assert(navigation.quests and navigation.quests.current == nextStop, "a pin from before the route ended it")
+                    events.USER_WAYPOINT_UPDATED(module, "USER_WAYPOINT_UPDATED")
+                    assert(navigation.quests and navigation.quests.current == nextStop, "the route's own pin ended it")
+                    navigation.Clear()
+                    Start()
+                    local read = C_Map.GetUserWaypoint
+                    C_Map.GetUserWaypoint = function() return secret end
+                    PlacePin(.8)
+                    C_Map.GetUserWaypoint = read
+                    assert(navigation.quests, "a pin the client kept to itself ended the route")
+                    changes = 0
+                    PlacePin(.8)
+                    local kind = world.kind
+                    assert(kind == (follow and 2 or 1), "\"Follow a newly placed map pin\" was ignored on a route")
+                    HandIn()
+                    assert(not navigation.quests and changes == 1 and world.map == 84 and world.x == .8 and not world.noPin
+                        and world.kind == kind and focused == 11, "a focused stop led on over the player's own map pin")
+                end
+            end
+        end
+        C_Navigation, config.autoTrackPins, distances[11], ready[11], ready[13], focused = projection, true, far, true, nil, nil
+        changes = 0
+    end
     assert(navigation.RouteQuests({ 11, 12 }, 2))
     navigation.Clear()
     assert(not navigation.quests, "stopping navigation kept the route armed")

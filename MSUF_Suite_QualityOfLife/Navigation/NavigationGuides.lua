@@ -28,7 +28,12 @@ local function Offer(source, map, x, y, name)
     local sourceSelected = Navigation.selectedSource
     local manual = sourceSelected == "manual" or sourceSelected == "saved" or sourceSelected == "route"
         or sourceSelected == "sleepingBag"
-    if manual and Navigation.IsSelectedPoint(C_Map.GetUserWaypoint()) and not owner.config.replaceManual then return end
+    if not owner.config.replaceManual then
+        if Navigation.quests then return end
+        local pin = C_Map.GetUserWaypoint()
+        if not Suite.Public(pin) then return end
+        if pin and (not Navigation.IsSelectedPoint(pin) or manual and Navigation.reached ~= Navigation.generation) then return end
+    end
     if Navigation.Select({ map = map, x = x, y = y, name = Suite.PublicText(name) or Suite.Text("Guide destination"),
         list = source }, source) then
         previous = previous or {}
@@ -123,6 +128,8 @@ local function MapzerothVisibility()
 end
 
 function Navigation.RefreshGuides(owner)
+    if not owner.config.guideTomTom then ClearGuide("TomTom") end
+    if not owner.config.guideAPR then ClearGuide("Azeroth Pilot Reloaded") end
     local tomtom, rxp, apr, mapzeroth = _G.TomTom, _G.RXPG_ARROW, _G.APR, _G.MapzerothAddon
     local signature = tostring(owner.config.guideTomTom) .. tostring(owner.config.guideRestedXP)
         .. tostring(owner.config.guideAPR) .. tostring(owner.config.guideMapzeroth) .. tostring(owner.config.replaceManual)

@@ -585,7 +585,12 @@ local function RefreshSource(self)
 end
 
 local function Arrived(self, _, isWaypoint)
-    if Suite.Public(isWaypoint) and isWaypoint == false and (self.config.autoNext or Navigation.travel) then Navigation.QueueNext(self) end
+    if Suite.Public(isWaypoint) and isWaypoint == false and Navigation.tracking == Enum.SuperTrackingType.UserWaypoint then
+        if self.config.autoNext or Navigation.travel then Navigation.QueueNext(self) end
+        if Navigation.IsSelectedPoint(C_Map.GetUserWaypoint()) and not Navigation.travel and not self.nextPoint then
+            Navigation.reached = Navigation.generation
+        end
+    end
     self.refresh:Request()
 end
 
