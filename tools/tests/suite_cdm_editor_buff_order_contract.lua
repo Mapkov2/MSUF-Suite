@@ -83,10 +83,12 @@ local results={
  Case('equipment-slot-home',{specs={[71]={ess={'e13'}}}},false,true),
 }
 for _,result in ipairs(results) do assert(result,'OFFLINE_EDITOR_RESOLVER_MATRIX_MISMATCH') end
-print('Independent resolver matrix passed')local guide=assert(C.GuideProfiles[259])
+print('Independent resolver matrix passed')
+assert(C.GuideProfiles[259].moves[105493]==2,"missing Envenom")
 NS.RootDB.cdmEditorCatalog[profile][259]=nil
 local recs,ord,buf={},{},{}
-for _,id in ipairs(guide.buffIcons) do
+for _,id in ipairs({42046,105492,31054,105493}) do
+
  recs[id]={id=id,key='b'..id,spell=400000+id,family=2,bar='buf',category=2,defaultCategory=2,known=true}
  ord[#ord+1]=id
  buf[#buf+1]='b'..id
@@ -104,6 +106,19 @@ C.views.buf={kind=CDM.KIND.AURA_ICON,on=true}
 C.lists=CDM.CleanLists({})
 config.listsData,config.raidEssentials,config.buf_on='',true,true
 local actual=table.concat(C.Resolve.Keys('buf'),',')
+-- A native record hidden by Blizzard has no assigned bar. It is still
+-- valid metadata for the default list saved by the live catalog.
+local saved={defaults={buf=buf}}
+for _,id in ipairs(ord) do
+ local rec=recs[id]
+ saved[#saved+1]={key=rec.key,slot=id==105492 and 'buf' or nil,family=2,spell=rec.spell,known=true}
+end
+NS.RootDB.cdmEditorCatalog[profile][259]=saved
+local observed=C.Editor.Context(259,4,config)
+assert(Keys(observed.bars.buf)==actual,'SAVED_GUIDE_DROPS_NATIVE_HIDDEN_AURAS')
+NS.RootDB.cdmEditorCatalog[profile][259]=nil
+C.Catalog.generation=C.Catalog.generation+1
 local editor=C.Editor.Context(259,4,config)
-print('exact guide buff order','runtime='..actual,'editor='..Keys(editor.bars.buf))
+assert(editor.catalogCount==4,'missing client metadata created a phantom guide entry')
+print('priority guide buff order','runtime='..actual,'editor='..Keys(editor.bars.buf))
 assert(Keys(editor.bars.buf)==actual,'OFFLINE_GUIDE_BUFF_ICONS_ORDER_DIFFERS')

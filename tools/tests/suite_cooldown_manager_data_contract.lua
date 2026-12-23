@@ -509,7 +509,7 @@ assert(Catalog.Rebuild()==true and recs[502] and Keys(Catalog.byBar.ext)=="501,5
 -- profile remain authoritative in their own paths.
 local guideCount=0
 for spec in pairs(C.GuideProfiles) do guideCount=guideCount+1;assert(C.Presets.RAID_ESSENTIALS[spec]) end
-assert(guideCount==40 and next(C.GuideProfiles[256])==nil,"40 guide imports, Discipline stock fallback")
+assert(guideCount==40 and C.GuideProfiles[256].moves[77095]==2,"Discipline guide must include its proc row")
 local originalGuide=C.GuideProfiles[63]
 C.GuideProfiles[63]={order={203,103,202,111,999999},moves={[111]=-1,[103]=1,[202]=3,[203]=2}}
 C.state.specID=63
@@ -525,24 +525,31 @@ Same("guide fallback utility",Keys(Catalog.defaultByBar.uti),"b111,b112")
 Same("guide fallback buff icons",Keys(Catalog.defaultByBar.buf),"b201,b202,b801,b601")
 Same("guide fallback buff bars",Keys(Catalog.defaultByBar.bar),"b301")
 
--- CDMC's Assassination tracked-buff assignments form one short Suite default
--- row. Hidden-by-default entries are eligible there, while Blizzard's own
--- layout and absent client records remain authoritative in their paths.
-local assaIDs={42046,105492,31054}
+-- The three original priorities lead the row without dropping Envenom,
+-- newly added stock buffs or the user's explicit replacement.
+local assaIDs={105493,42046,105492,31054}
 for _,id in ipairs(assaIDs) do
     sets[2][#sets[2]+1]=id
     infos[id]=Info(id,2,id,{flags=id==105492 and 0 or 2})
 end
 C.state.specID=259
 Catalog.Rebuild()
-Same("Assassination CDMC buff row",Keys(Catalog.defaultByBar.buf),"b42046,b105492,b31054")
+Same("Assassination CDMC buff row",Keys(Catalog.defaultByBar.buf),"b42046,b105492,b31054,b105493,b201,b202,b801,b601")
 assert(recs[42046].category==-2 and recs[31054].category==-2,
     "the Suite default must not move the saved Blizzard layout")
 infos[105492]=nil
 Catalog.Rebuild()
-Same("Assassination absent client buff",Keys(Catalog.defaultByBar.buf),"b42046,b31054")
+Same("Assassination absent client buff",Keys(Catalog.defaultByBar.buf),"b42046,b31054,b105493,b201,b202,b801,b601")
 for _=1,#assaIDs do sets[2][#sets[2]]=nil end
 for _,id in ipairs(assaIDs) do infos[id]=nil end
+-- Tier effects without native viewer rows only exist on clients with spell data.
+for spec,key in pairs({[250]="d1326609",[256]="a1327562",[261]="a1330620"}) do
+    local id=tonumber(key:sub(2))
+    names[id],C.state.specID="Tier proc",spec
+    Catalog.Rebuild()
+    assert(Catalog.defaultByBar.buf[1]==key,"missing tier effect "..key)
+    names[id]=nil
+end
 C.state.specID=nil
 Catalog.Rebuild()
 
@@ -1150,15 +1157,29 @@ local function Unique(label,ids)
     end
 end
 for classID=1,13 do Unique("defensives "..classID,Presets.DEFENSIVES[classID]) end
-local raidSpecs={62,63,64,65,66,70,71,72,73,102,103,104,105,250,251,252,253,254,255,
-    256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,577,581,1467,1468,1473,1480}
+-- One rotation cooldown and one priority viewer ID per specialization.
+local rotation={
+    [62]={205025,91122}, [63]={31661,200613}, [64]={44614,161380}, [65]={114165,200569},
+    [66]={31935,139855}, [70]={184575,200543}, [71]={12294,200565}, [72]={23881,78775},
+    [73]={23922,79347}, [102]={1233346,200160}, [103]={1244258,200551}, [104]={33917,200547},
+    [105]={18562,200568}, [250]={50842,9039}, [251]={207230,50939}, [252]={343294,73542},
+    [253]={217200,200596}, [254]={53351,200615}, [255]={259489,200597}, [256]={17,77095},
+    [257]={33076,91099}, [258]={8092,200606}, [259]={703,105493}, [260]={315341,200537},
+    [261]={381623,92865}, [262]={51505,200567}, [263]={17364,200574}, [264]={73685,200573},
+    [265]={48181,200607}, [266]={264130,135102}, [267]={6353,200608}, [268]={121253,200546},
+    [269]={113656,120797}, [270]={115151,200595}, [577]={258920,90490}, [581]={204596,200602},
+    [1467]={360995,200384}, [1468]={360995,1129}, [1473]={396286,200545}, [1480]={1226019,200605},
+}
 local raidCount=0
-for _,spec in ipairs(raidSpecs) do
+for spec,required in pairs(rotation) do
     local ids=Presets.RaidEssentials(spec)
     Unique("raid spec "..spec,ids)
-    -- Mistweaver stores Revival/Restoral and Yu'lon/Chi-Ji alternatives;
-    -- only the learned choice from each pair is shown to a character.
-    assert(#ids<=(spec==270 and 7 or 6),"raid default is too crowded: "..spec)
+    local guide=C.GuideProfiles[spec]
+    local found=false
+    for _,id in ipairs(ids) do if id==required[1] then found=true end end
+    assert(found and #ids<=14,"missing rotation spell or oversized pool: "..spec)
+    assert(guide.moves[required[2]]==2,"priority aura outside icon row: "..spec)
+    Unique("guide order "..spec,guide.order)
     raidCount=raidCount+1
 end
 local actual=0
@@ -1648,7 +1669,7 @@ C.lists=CDM.CleanLists({specs={[259]={uti={"b200004"}}},replace={[259]={uti=true
 plans=Resolve.Build()
 assert(E.b200004 and E.b200004.slot=="uti","imported Rogue Feint move must remain in Utility")
 
--- The three CDMC assignments become the visible Suite row when Assassination
+-- The guide and stock buffs share the visible row when Assassination
 -- has no saved row. A deliberate per-spec Suite list still replaces it.
 for _,id in ipairs(assaIDs) do
     sets[2][#sets[2]+1]=id
@@ -1658,7 +1679,7 @@ end
 C.lists=CDM.CleanLists(nil)
 Catalog.Rebuild()
 plans=Resolve.Build()
-Same("Assassination visible CDMC row",Keys(plans.buf.entries),"b42046,b105492,b31054")
+Same("Assassination visible CDMC row",Keys(plans.buf.entries),"b42046,b105492,b31054,b105493,b201,b202,b801,b601")
 C.lists=CDM.CleanLists({specs={[259]={buf={"b201"}}},replace={[259]={buf=true}}})
 plans=Resolve.Build()
 Same("Assassination saved Suite row",Keys(plans.buf.entries),"b201")

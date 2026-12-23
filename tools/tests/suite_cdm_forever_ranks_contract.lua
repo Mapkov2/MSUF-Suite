@@ -212,6 +212,25 @@ do
 end
 
 do
+    -- Both attacks grant the caster a buff. Death Mark stays on the enemy.
+    local harmful = C_Spell.IsSpellHarmful
+    C_Spell.IsSpellHarmful = function(id) return id == 400573 or id == 14278 or id == 1316709 end
+    W.sets[2] = { 199342, 200237, 200554 }
+    W.infos[199342], W.infos[200237], W.infos[200554] = Info(199342, 2, 400573), Info(200237, 2, 14278), Info(200554, 2, 1316709)
+    W.infos[199342].linkedSpellIDs = { 1337226 }
+    Catalog.Rebuild()
+    local entry = {}
+    Check(Fill.Fill(entry, "b199342") and entry.unit == "player" and entry.auraIDs[1337226], "Arcane Blast stacks tracked on enemy")
+    Check(Fill.Fill(entry, "b200237") and entry.unit == "player", "Ghostly Strike dodge buff tracked on enemy")
+    Check(Fill.Fill(entry, "b200554") and entry.unit == "target", "Death Mark lost its target")
+    W.infos[199342].linkedSpellIDs = { 99133 }
+    Catalog.Rebuild()
+    Check(Fill.Fill(entry, "b199342") and entry.unit == "target", "new aliases must use native targeting")
+    C_Spell.IsSpellHarmful = harmful
+    W.sets[2], W.infos[199342], W.infos[200237], W.infos[200554] = {}, nil, nil, nil
+end
+
+do
     local expected = {
         [1482] = { arcane = 12042, fire = 11129, frost = 12472 },
         [1484] = { balance = 16914, feral = 1322605, guardian = 407995, restoDruid = 408120 },
@@ -223,11 +242,26 @@ do
         [1490] = { affliction = 18288, demonology = 18708, destruction = 1293817 },
         [1491] = { arms = 12294, fury = 23881, protWarrior = 23922 },
     }
+    local cooldown = {
+        arcane = 120, fire = 1318827, frost = 1312002,
+        balance = 16689, feral = 1238122, guardian = 1238122,
+        restoDruid = 16689, beasts = 19434, marks = 3044,
+        survival = 1495, holyPaladin = 26573, protPaladin = 879,
+        ret = 2812, discipline = 8092, holyPriest = 10060,
+        shadow = 17, assassination = 14185, combat = 14278,
+        subtlety = 13877, elemental = 408490, enhancement = 408490,
+        restoShaman = 408490, affliction = 6353, demonology = 6353,
+        destruction = 6353, arms = 1240193, fury = 1240193,
+        protWarrior = 12809,
+    }
     for spec, builds in pairs(expected) do
+        local guide = C.GuideProfiles[spec]
+        Check(guide and guide.moves[guide.order[1]] == 2, "missing Forever aura priorities " .. spec)
         for build, first in pairs(builds) do
             local row = C.Presets.RaidEssentials(spec, build)
             Check(row and row[1] == first, "missing Forever build: " .. build)
             Check(Has(C.Presets.RaidEssentials(spec), first), "no fallback for " .. build)
+            Check(Has(row, cooldown[build]), "missing rotation cooldown for " .. build)
             local unique = {}
             for _, spell in ipairs(row) do
                 Check(not unique[spell] and Ranks.Canon(spell) == spell, "duplicate or non-base preset " .. spell)
@@ -235,6 +269,7 @@ do
             end
         end
     end
+    Check(Ranks.Canon(1285372) == 1856, "Vanish must include rank 3")
     Check(Ranks.Canon(1325758) == 1316709 and Ranks.Canon(1329549) == 1329283, "missing rogue ranks")
     for _, item in ipairs({ 250937, 250943, 250949, 250954 }) do
         Check(Has(C.FOREVER_PRESETS.combatPotions, item), "missing combat potion " .. item)
@@ -360,6 +395,12 @@ do
     tree = 2
     c.Resolve.SpellsChanged()
     Check(c.Resolve.Build().ess.entries[1].key == "s11129", "same group respec")
+    tree, world.known[1240047] = 3, true
+    c.Resolve.SpellsChanged()
+    c.Resolve.Build()
+    Check(c.entries.s1312002 and c.entries.s1312002.spell == 1240047 and c.entries.s1312002.slot == "ess",
+        "learned Ice Lance rank missing without a native cooldown record")
+    world.known[1240047] = nil
     group, tree, c.state.specID = 2, 1, 51482
     Check(c.Resolve.Build().ess.entries[1].key == "s12042", "secondary group kept the old talent build")
     c.lists = world.CDM.CleanLists({ specs = { [51482] = { ess = { "s2139" } } }, replace = { [51482] = { ess = true } } })

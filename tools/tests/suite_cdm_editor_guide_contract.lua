@@ -106,11 +106,12 @@ local editor=C.Editor.Context(63,8,config)
 print('sparse guide fallback','runtime='..actual,'editor='..Keys(editor.bars.uti))
 assert(Keys(editor.bars.uti)==actual,'OFFLINE_SPARSE_GUIDE_DROPS_READABLE_NATIVE_CATEGORY')
 
--- Shipped guides may omit the entire move map or even the order. Exercise
+-- Guide data may omit the entire move map or even the order. Exercise
 -- the unobserved-spec path, before any character metadata has been saved.
-local arms=assert(C.GuideProfiles[71])
+local arms={order={27,28,29}}
+C.GuideProfiles[71]=arms
 assert(arms.moves==nil and arms.order[1]==27 and arms.order[2]==28,
- 'Arms guide must exercise the missing-move-map case')
+ 'Fixture must exercise the missing-move-map case')
 NS.RootDB.cdmEditorCatalog[profile][71]=nil
 C_CooldownViewer.GetCooldownViewerCooldownInfo=function(id)
  if id==27 then return {spellID=10001,category=0,hasAura=false} end
@@ -129,8 +130,9 @@ C_CooldownViewer.GetCooldownViewerCooldownInfo=function() end
 C.Catalog.generation=C.Catalog.generation+1
 assert(C.Editor.Context(71,1,config,'WARRIOR').catalogCount==0,
  'Missing native metadata must not fabricate guide entries')
-local disc=assert(C.GuideProfiles[256])
-assert(disc.order==nil and disc.moves==nil,'Discipline guide must exercise the empty-guide case')
+local disc={}
+C.GuideProfiles[256]=disc
+assert(disc.order==nil and disc.moves==nil,'Fixture must exercise the empty-guide case')
 NS.RootDB.cdmEditorCatalog[profile][256]=nil
 local priest=C.Editor.Context(256,5,config,'PRIEST')
 assert(priest.catalogCount==0,'Empty guide must not fabricate catalog entries')

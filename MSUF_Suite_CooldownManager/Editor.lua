@@ -173,7 +173,7 @@ function Editor.Remember()
     mine[spec] = rows
 end
 
-local function Describe(key, family, saved)
+local function Describe(key, family, saved, info)
     local kind, id = CDM.EntryKind(key), CDM.EntryID(key)
     local spell, base, override, linked, texture, name, hasAura
     saved = type(saved) == "table" and saved or EMPTY
@@ -183,7 +183,7 @@ local function Describe(key, family, saved)
         spell = override or base
         name, texture = Text(saved.name), Number(saved.texture)
     elseif kind == "b" then
-        local info = Plain(C_CooldownViewer.GetCooldownViewerCooldownInfo(id))
+        info = info or Plain(C_CooldownViewer.GetCooldownViewerCooldownInfo(id))
         if type(info) == "table" then
             base, override = Number(info.spellID), Number(info.overrideSpellID)
             spell = override or base
@@ -228,11 +228,12 @@ local CATEGORY = C.Catalog.BAR_OF
 local AURA = Enum.CooldownViewerCategory
 local AURA_CATEGORY = { [AURA.TrackedBuff] = true, [AURA.TrackedBar] = true,
     [AURA.SpecAgnosticTracked] = true, [AURA.EquipSlotTracked] = true }
-local function Add(context, key, slot, family, saved)
-    if not CDM.ValidEntryKey(key) or not CDM.SLOT_INDEX[slot] then return end
+local function Add(context, key, slot, family, saved, info)
+    -- Blizzard-hidden records have no slot but can belong to a Suite default.
+    if not CDM.ValidEntryKey(key) or not (CDM.SLOT_INDEX[slot] or saved and slot == nil) then return end
     local row = context.records[key]
     if not row then
-        row = Describe(key, family, saved)
+        row = Describe(key, family, saved, info)
         context.records[key] = row
         if row.unavailable and CDM.EntryKind(key) == "i" then
             context.missingItems = context.missingItems or {}
@@ -286,14 +287,12 @@ local function GuideCatalog(context)
     local order, moves = guide.order or EMPTY, guide.moves or EMPTY
     for i = 1, math.min(#order, 600) do
         local id = order[i]
-        local category = moves[id]
-        if category == nil then
-            local info = Plain(C_CooldownViewer.GetCooldownViewerCooldownInfo(id))
-            local value = type(info) == "table" and Plain(info.category)
-            if type(value) == "number" then category = value end
+        local info = Plain(C_CooldownViewer.GetCooldownViewerCooldownInfo(id))
+        if type(info) == "table" then
+            local category = moves[id] or Plain(info.category)
+            local slot = CATEGORY[category]
+            if slot then Add(context, "b" .. id, slot, AURA_CATEGORY[category] and 2 or 1, nil, info) end
         end
-        local slot = CATEGORY[category]
-        if slot then Add(context, "b" .. id, slot, AURA_CATEGORY[category] and 2 or 1) end
     end
 end
 local function Preset(context, ids, slot, spellKey)
@@ -341,15 +340,12 @@ local function Defaults(context)
             end
         end
     end
-    local guide = not context.observed and C.GuideProfiles[context.base]
-    if guide and guide.buffIcons then
-        local list = {}
-        context.defaultByBar.buf = list
-        for i = 1, #guide.buffIcons do
-            local key = "b" .. guide.buffIcons[i]
-            local row = context.records[key]
-            if row and row.slot == "buf" then list[#list + 1] = key end
-        end
+    local tier = C.Catalog.TierAura(context.base)
+    if tier then
+        Add(context, tier, "buf", 2)
+        local buffs = context.defaultByBar.buf or {}
+        table.insert(buffs, 1, tier)
+        context.defaultByBar.buf = buffs
     end
     if context.config.raidEssentials ~= false then
         Preset(context, C.Presets.RaidEssentials(context.base, context.foreverBuild), "ess", spellKey)

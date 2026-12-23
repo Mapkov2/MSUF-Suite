@@ -510,9 +510,20 @@ local function IndexBases()
     end
 end
 
+-- Eclipse set effects without a viewer record. Only offer the aura when
+-- this client has the spell. These are transient effects, not learned casts.
+local tierAuras = {
+    [250] = "d1326609", -- Void Erosion
+    [256] = "a1327562", -- Deathspeaker
+    [261] = "a1330620", -- Unveiled Secret
+}
+function Catalog.TierAura(spec)
+    local key = tierAuras[spec]
+    if key and SpellName(NS.CDM.EntryID(key)) then return key end
+end
+
 -- Stock bar contents for this spec (what a reset restores). Guide-authored
--- order/category moves refine Utility and both buff rows for this spec; one
--- profile can also choose the exact default Buffs row.
+-- order/category moves refine Utility and both buff rows for this spec.
 -- Current client records are authoritative: guide IDs that no longer exist
 -- disappear, while newly added client IDs append in stock order. The
 -- player's saved Blizzard layout is still an explicit import.
@@ -530,22 +541,10 @@ local function FillDefaults(records, guide)
     local guideOrder = guide and guide.order
     local guideMoves = guide and guide.moves
     wipe(defaultSeen)
+    local tier = Catalog.TierAura(NS.CDM.BaseSpec(C.state.specID))
+    if tier then defaultBars.buf[1] = tier end
     for i = 1, #(guideOrder or EMPTY) do AddDefault(records, guideMoves, guideOrder[i]) end
     for i = 1, #defaultOrder do AddDefault(records, guideMoves, defaultOrder[i]) end
-    -- A guide may name one exact tracked-buff row. This affects only Suite's
-    -- default contents: the saved Blizzard layout and user lists stay intact.
-    local buffIcons = guide and guide.buffIcons
-    if buffIcons then
-        local list = defaultBars.buf
-        wipe(list)
-        for i = 1, #buffIcons do
-            local id = buffIcons[i]
-            local rec = records[id]
-            if rec and BAR_OF[guideMoves and guideMoves[id] or rec.defaultCategory] == "buf" then
-                list[#list + 1] = rec.key
-            end
-        end
-    end
 end
 
 -- Category, family and bar of every record in the effective order; known
