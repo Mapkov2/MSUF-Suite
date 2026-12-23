@@ -21,6 +21,17 @@ for byte = 128, 175 do
         or ("\209" .. string.char(byte - 32))
 end
 
+local UTF_UPPER
+function Rules.Upper(text)
+    text = text:upper()
+    if not text:find("[\195\208\209]") then return text end
+    if not UTF_UPPER then
+        UTF_UPPER = {}
+        for upper, lower in pairs(UTF_LOWER) do UTF_UPPER[lower] = upper end
+    end
+    return (text:gsub("[\195\208\209][\128-\191]", UTF_UPPER))
+end
+
 function Rules.Fold(text)
     if type(text) ~= "string" then return "" end
     if text:find("[A-Z]") then text = text:lower() end

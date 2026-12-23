@@ -10,6 +10,7 @@ arg = { root, "--fixture" }
 local Fixture = assert(loadfile(root .. "/tools/tests/suite_planning_tools_contract.lua"))()
 arg = savedArgs
 local st, NS, S, Plan, owner, P = Fixture()
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
 NS.Client.isForever = forever
 local frame = E.S.CreateFrame("Frame")
 local methods = getmetatable(frame).__index

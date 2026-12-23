@@ -10,7 +10,7 @@ local S = { Public = function(v) return v ~= "secret" end, Finite = function(v) 
 local NS = { Client = { isForever = false }, RootDB = {}, IsCombatLocked = function() return combat end,
     Text = function(text) return text end, PublicText = S.PublicText, Finite = S.Finite }
 -- The one gold ledger of the Bags and DataTexts (MSUF_Suite/Core/SessionGold.lua).
-for _, file in ipairs({ "SessionGold", "SuiteCatalog", "Catalog/Bags" }) do
+for _, file in ipairs({ "SessionGold", "SuiteCatalog", "Catalog/Bags", "InventoryRules" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", NS)
 end
 local P = { NS = NS, Suite = S, BagsModule = M,

@@ -100,7 +100,7 @@ local function NameTag(name)
     else
         tag = Characters(chosen or longest or name, 3)
     end
-    return tag:upper()
+    return NS.InventoryRules.Upper(tag)
 end
 Details.NameTag = NameTag
 
