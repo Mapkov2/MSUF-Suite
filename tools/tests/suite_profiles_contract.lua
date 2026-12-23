@@ -1397,6 +1397,7 @@ do
     do
         local menu, shown, busy, positions = MSUF2, true, false, {}
         MSUF2 = { frame = { IsShown = function() return shown end },
+            IsHistoryCapturing = function() return false end,
             SyncExternalHistoryState = function()
                 positions[#positions + 1] = S.Config(layout).x
                 return not busy
