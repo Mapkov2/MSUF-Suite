@@ -85,9 +85,12 @@ local function Header(window)
 end
 
 local function SearchChanged(window, box)
-    local empty = box:GetText() == ""
+    local text, restored = box:GetText(), window.restoredQuery
+    window.restoredQuery = nil
+    local empty = text == ""
     box.hint:SetShown(empty and not box:HasFocus())
     window.clear:SetShown(not empty)
+    if restored == text then return end
     window.offset, window.selected = 0, nil
     window.listScroll:Reset()
     window.detailScroll:Reset()

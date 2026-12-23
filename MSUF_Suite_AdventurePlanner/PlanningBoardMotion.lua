@@ -205,7 +205,8 @@ local function RestorePlanner(bar)
     local query, selected, column, offset, maximized = bar.query, bar.selected, bar.column, bar.offset, bar.maximized
     local window = B.Open(owner, spec)
     if not window then return end
-    window.search:SetText(query or "")
+    window.restoredQuery = query or ""
+    window.search:SetText(window.restoredQuery)
     window.matrix.characterOffset, window.selected = column or 0, selected
     window:Refresh()
     if spec.currentTab(owner) == "characters" then window.matrix.scroller:SetOffset(offset or 0)
