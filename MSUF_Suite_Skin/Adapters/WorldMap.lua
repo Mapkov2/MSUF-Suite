@@ -109,7 +109,6 @@ local NAV_BUTTON_SPEC, ACTIVE_NAV_BUTTON_SPEC = NavButtonSpec(false), NavButtonS
 -- checks each current button, state texture, native label and selected slice.
 local MENU_ARROW_SPEC = NS.ControlSkin.MarkFixedButtonSpec({ role = "button", radius = 4, pillHeight = 20, inset = 4 }, true)
 local OVERFLOW_SPEC = { role = "button", radius = 4, inset = 3 }
-local NAV_OVERFLOW_SPEC = NS.ControlSkin.MarkFixedButtonSpec({ role = "button", radius = 4, inset = 3 }, true)
 local OVERLAY_SPEC = {
     role = "button",
     radius = 6,
@@ -308,10 +307,8 @@ local function SkinNavBar(state, navBar)
 
     local overflow = Field(navBar, "overflow")
     if Safety.Public(overflow) and not overflow then overflow = Field(navBar, "overflowButton") end
-    if Safety.Public(overflow) and overflow then
-        NavControl(state, overflow, NAV_OVERFLOW_SPEC)
-        Fade(state, Safety.Call(overflow, "GetNormalTexture"))
-    end
+    -- NavBarTemplate embeds the overflow glyph in its normal and pushed textures.
+    if Safety.Public(overflow) and overflow then Attach(state, overflow, OVERFLOW_SPEC) end
 end
 
 local function SkinOverlayControls(state, frame)

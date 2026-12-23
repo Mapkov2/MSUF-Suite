@@ -444,10 +444,13 @@ local function Run(flavor)
         for job in pairs(skinJobs) do job() end
         skinJobs = nil
     end
-    NS.Surface = { Attach = function(_, spec) return { spec = spec } end, SetVisible = Noop }
-    local searchSkins, buttonSkins = {}, {}
+    local surfaces, searchSkins, buttonSkins = {}, {}, {}
+    NS.Surface = { Attach = function(target, spec)
+        surfaces[target] = spec
+        return { spec = spec }
+    end, SetVisible = Noop }
     NS.Surface.Ensure = NS.Surface.Attach
-    NS.ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end,
+    NS.ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end, IsWarm = Noop,
         ApplySearchBox = function(box, _, spec) searchSkins[box] = spec return {} end,
         ApplyButton = function(button) buttonSkins[button] = true return {} end,
     }
@@ -519,6 +522,15 @@ local function Run(flavor)
     local searches = 0
     local nativeSearch = function() searches = searches + 1 end
     search:SetScript("OnTextChanged", nativeSearch)
+    -- NavBar_CheckLength shows this 44 px dropdown only when the path no longer fits.
+    -- Its textures carry the entire glyph. A regular breadcrumb has a separate label.
+    local nav = Frame(map)
+    local overflow, crumb = Frame(nav), Frame(nav)
+    local overflowArt, crumbArt = overflow:CreateTexture(), crumb:CreateTexture()
+    function overflow:GetNormalTexture() return overflowArt end
+    function crumb:GetNormalTexture() return crumbArt end
+    map.NavBar, nav.overflow, nav.navList = nav, overflow, { crumb }
+    overflow:Hide()
     map.BorderFrame = Frame(map)
     local actions = Frame(map.BorderFrame)
     map.BorderFrame.MaximizeMinimizeFrame = actions
@@ -586,6 +598,15 @@ local function Run(flavor)
         if nativePoolUpdate then nativePoolUpdate() end
     end
     Check(NS.WorldMapSkin.Apply(map, "map-quests"), "map skin did not apply")
+    Check(not overflow:IsShown() and overflowArt:GetAlpha() == 1, "hidden map overflow lost its only glyph")
+    Check(buttonSkins[crumb] and crumbArt:GetAlpha() == 0, "regular breadcrumb kept its tiled background")
+    overflow:Show()
+    surfaces[overflow] = nil
+    nav.overflow, nav.overflowButton = nil, overflow
+    NS.WorldMapSkin:OnWorldMapShown()
+    Check(overflow:IsShown() and overflowArt:GetAlpha() == 1 and not buttonSkins[overflow],
+        "collapsed path lost the native normal or pressed overflow art")
+    Check(surfaces[overflow] and surfaces[overflow].role == "button", "map overflow lost its backing")
     Check(searchSkins[search] and searchSkins[search].pillHeight == 28, "dedicated quest search skin missing")
     Check(buttonSkins[actions.MaximizeButton] and buttonSkins[actions.MinimizeButton], "native map size buttons omitted")
     Check(search.scripts.OnTextChanged == nativeSearch, "native search was replaced")
