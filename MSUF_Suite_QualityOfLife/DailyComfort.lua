@@ -339,11 +339,25 @@ local function SyncCinematics(self)
     self.cinematicHooked = true
 end
 
+-- Sound switches are shared by all characters on this client. Give them
+-- back before the next character can record our mute as its baseline.
+local function ReleaseSound(self)
+    for _, choice in ipairs(CVAR_CHOICES) do
+        local key = choice[2]
+        if key:sub(1, 6) == "Sound_" and self.appliedCVars[key] then S.RestoreCVar(self.id, key) end
+    end
+end
+
 local function Sync(self)
     SyncCVar(self, "showTutorials", self.config.hideTutorials, "0")
     for i = 1, #CVAR_CHOICES do
         local choice = CVAR_CHOICES[i]
         SyncCVar(self, choice[2], self.config[choice[1]], choice[3])
+    end
+    if self.config.muteMusic or self.config.muteAmbience or self.config.muteDialog or self.config.muteErrorSpeech then
+        self.context:Event("PLAYER_LOGOUT", ReleaseSound, { inCombat = true })
+    else
+        self.context:RemoveEvent("PLAYER_LOGOUT")
     end
     InstallDeleteHooks(self)
     SetScreenshotNotice(self)
