@@ -396,7 +396,7 @@ Answer("Bob-Realm", "Q")
 grouped = false
 keys.context.afterCallback(keys)
 Check(#messages == sent + 1, "the late answer went out after the player left the group")
-Check(keys.lateChannel == nil, "a skipped late answer left its channel behind")
+Check(next(keys.lateChannels) == nil, "a skipped late answer left its channel behind")
 grouped = true
 now = 209
 keys.context.afterCallback = nil
@@ -405,10 +405,50 @@ local pendingLate = Check(keys.context.afterCallback, "a cooled-down request did
 now, sent = 213, #messages
 Answer("Bob-Realm", "Q")
 Check(#messages == sent + 1, "a request at cooldown end did not answer immediately")
-Check(keys.context.afterCallback == nil and keys.lateChannel == nil,
+Check(keys.context.afterCallback == nil and next(keys.lateChannels) == nil,
     "an immediate answer left the pending late timer armed")
 pendingLate(keys)
 Check(#messages == sent + 1, "the pending late timer sent a second answer right after an immediate one")
+
+-- The group and the guild wait side by side: each gets one answer when the cooldown ends, whoever asked last.
+local function Answered(from)
+    local channels = {}
+    for i = from + 1, #messages do channels[#channels + 1] = messages[i][2] .. " " .. messages[i][3] end
+    table.sort(channels)
+    return table.concat(channels, ",")
+end
+for index, asked in ipairs({ { "GUILD", "PARTY", "GUILD" }, { "PARTY", "GUILD", "PARTY" }, { "PARTY", "PARTY", "GUILD" } }) do
+    now, sent = 210 + index * 10, #messages
+    for i, channel in ipairs(asked) do
+        now = now + (i - 1) * 1.5
+        Answer(i == 2 and "Ann-Realm" or "Cid-Realm", "Q", channel)
+    end
+    Check(#messages == sent + 1 and messages[#messages][3] == asked[1] and keys.context.afterDelay == .5,
+        "a request inside the cooldown was answered at once or waits longer than the cooldown")
+    now, sent = now + .5, #messages
+    keys.context.afterCallback(keys)
+    Check(Answered(sent) == "K:161:12 GUILD,K:161:12 PARTY", "a waiting group or guild was not answered once: " .. Answered(sent))
+    keys.context.afterCallback(keys)
+    Check(#messages == sent + 2, "a late answer went out twice")
+end
+-- An answer given at once the moment the cooldown ends leaves the other channel's answer waiting.
+now = 250
+Answer("Ann-Realm", "Q", "PARTY")
+now = 251
+Answer("Cid-Realm", "Q", "GUILD")
+now, sent = 255, #messages
+Answer("Ann-Realm", "Q", "PARTY")
+Check(Answered(sent) == "K:161:12 PARTY" and keys.context.afterCallback, "an immediate answer dropped the other channel's")
+keys.context.afterCallback(keys)
+Check(Answered(sent) == "K:161:12 GUILD,K:161:12 PARTY", "the guild lost its answer to an immediate one for the group")
+-- Leaving the group only drops the group's answer.
+now, sent = 256, #messages
+Answer("Ann-Realm", "Q", "PARTY")
+Answer("Cid-Realm", "Q", "GUILD")
+grouped = false
+keys.context.afterCallback(keys)
+Check(Answered(sent) == "K:161:12 GUILD", "the player left the group: " .. Answered(sent))
+grouped = true
 
 ------------------------------------------------------------------ option off: no library is touched
 keys.config = { otherAddons = false }
@@ -701,11 +741,11 @@ LeaveCombat()
 Answer("Bob-Realm", "Q")
 now = 351
 Answer("Bob-Realm", "Q")
-Check(keys.lateChannel == "PARTY", "a pending late channel was not armed before disable")
+Check(keys.lateChannels.PARTY, "a pending late channel was not armed before disable")
 keys:Disable()
 Check(not keys.context.events.CHALLENGE_MODE_MAPS_UPDATE and not keys.context.events.BAG_UPDATE_DELAYED,
     "disable left the data-readiness events behind")
-Check(keys.lateChannel == nil, "disable left a pending late channel behind")
+Check(next(keys.lateChannels) == nil, "disable left a pending late channel behind")
 
 print("Keys interop: Suite protocol unchanged, LibKeystone and LibOpenRaid merged by player, " ..
     "throttled and optional, teleports for learned portals over a plain window that closes, moves and scales in combat passed")

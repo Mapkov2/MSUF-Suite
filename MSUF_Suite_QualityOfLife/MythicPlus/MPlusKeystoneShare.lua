@@ -4,11 +4,12 @@ local Sources, Teleport = P.KeystoneSources, P.KeystoneTeleport
 local IN_COMBAT = { inCombat = true }
 
 -- rows maps a player to the listed text, entries to the answer behind it
--- (rowCount counts the answering players); layout is the window's geometry,
--- shared with the teleport buttons over the rows.
-local M = { rows = {}, entries = {}, rowMaps = {}, rowCount = 0, page = 1,
+-- (rowCount counts the answering players); lateChannels holds the channels
+-- whose request waits for the answer cooldown; layout is the window's
+-- geometry, shared with the teleport buttons over the rows.
+local M = { rows = {}, entries = {}, rowMaps = {}, lateChannels = {}, rowCount = 0, page = 1,
     layout = { rows = 12, top = 48, step = 27, inset = 16, iconRoom = 26 } }
-local Command, RefreshGroup, RefreshKeys
+local Command, RefreshGroup, RefreshKeys, OnRosterChanged
 local COMMAND = "MSUFSUITEKEYS"
 local PREFIX = "MSUFKEY1"
 -- Seconds, except MAX_ANSWERS.
@@ -153,6 +154,7 @@ end
 
 local function CreateWindow(self)
     local host = S.CreateFrame("Frame", "MSUFSuiteKeystones", UIParent)
+    host:Hide()
     host:SetSize(480, 414)
     host:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     host:SetFrameStrata("DIALOG")
@@ -169,10 +171,15 @@ local function CreateWindow(self)
         host:StopMovingOrSizing()
         Teleport.Follow(self)
     end)
-    host:SetScript("OnShow", function() Teleport.Follow(self) end)
-    -- The window listens to the roster and to the end of combat only while it
-    -- is shown; after a close in combat the end of combat still hides the
-    -- teleport layer (AfterCombat).
+    host:SetScript("OnShow", function()
+        self.context:Event("PLAYER_REGEN_ENABLED", AfterCombat, IN_COMBAT)
+        self.context:Event("CHALLENGE_MODE_MAPS_UPDATE", RefreshKeys, IN_COMBAT)
+        self.context:Event("BAG_UPDATE_DELAYED", RefreshKeys, IN_COMBAT)
+        if self.requestMode == "group" then self.context:Event("GROUP_ROSTER_UPDATE", OnRosterChanged, IN_COMBAT) end
+        RefreshKeys(self, "CHALLENGE_MODE_MAPS_UPDATE")
+        Teleport.Follow(self)
+    end)
+    -- AfterCombat must still hide the teleport layer when the window closes in combat.
     host:SetScript("OnHide", function()
         self.context:RemoveEvent("GROUP_ROSTER_UPDATE")
         self.context:RemoveEvent("CHALLENGE_MODE_MAPS_UPDATE")
@@ -221,12 +228,8 @@ end
 local function ShowWindow(self)
     if not self.host then CreateWindow(self) end
     Teleport.Reset(self)
-    self.context:Event("PLAYER_REGEN_ENABLED", AfterCombat, IN_COMBAT)
-    self.context:Event("CHALLENGE_MODE_MAPS_UPDATE", RefreshKeys, IN_COMBAT)
-    self.context:Event("BAG_UPDATE_DELAYED", RefreshKeys, IN_COMBAT)
     C_MythicPlus.RequestMapInfo()
-    PaintWindow(self)
-    self.host:Show()
+    if self.host:IsShown() then PaintWindow(self) else self.host:Show() end
 end
 
 local function AddOwn(self)
@@ -302,10 +305,14 @@ local function Take(self, peer, mapID, level, source, now)
     if changed and self.announce then S.Print(string.format(S.Text("%s: %s +%d"), peer, dungeon, level)) end
 end
 
-local SendLateKey
+-- An answer serves its own channel only: what the group or the guild waits for stays due.
+local SendLateKeys
 local function SendKey(self, channel, now)
-    self.lateChannel = nil
-    self.context:Cancel(SendLateKey)
+    local late = self.lateChannels
+    if late[channel] then
+        late[channel] = nil
+        if not next(late) then self.context:Cancel(SendLateKeys) end
+    end
     local _, mapID, level = OwnKeystone()
     if not mapID then return end
     self.lastResponseAt = now
@@ -313,10 +320,11 @@ local function SendKey(self, channel, now)
 end
 
 -- The player can leave the group or guild that asked while the answer waits.
-SendLateKey = function(self)
-    local channel = self.lateChannel
-    self.lateChannel = nil
-    if channel and (channel == GroupChannel() or channel == GuildChannel()) then SendKey(self, channel, GetTime()) end
+SendLateKeys = function(self)
+    for channel in pairs(self.lateChannels) do
+        self.lateChannels[channel] = nil
+        if channel == GroupChannel() or channel == GuildChannel() then SendKey(self, channel, GetTime()) end
+    end
 end
 
 local function OnAddonMessage(self, _, prefix, payload, channel, sender)
@@ -335,8 +343,8 @@ local function OnAddonMessage(self, _, prefix, payload, channel, sender)
         local wait = self.lastResponseAt and self.lastResponseAt + RESPONSE_COOLDOWN - now or 0
         if wait <= 0 then return SendKey(self, channel, now) end
         -- The one who asks again has cleared the list: the answer comes late, never not at all.
-        self.lateChannel = channel
-        self.context:After(wait, SendLateKey)
+        self.lateChannels[channel] = true
+        self.context:After(wait, SendLateKeys)
         return
     end
     if not self.requestExpiresAt or now > self.requestExpiresAt or channel ~= self.requestChannel then return end
@@ -355,7 +363,7 @@ end
 
 -- A roster change asks again after it settled; the cooldown of RequestKeys
 -- still holds.
-local function OnRosterChanged(self)
+OnRosterChanged = function(self)
     self.context:After(GROUP_SETTLE, RefreshGroup)
 end
 
@@ -510,10 +518,10 @@ end
 function M:Disable()
     -- Hiding the window drops its roster and combat events.
     if self.host then self.host:Hide() end
-    self.rows, self.entries, self.rowCount, self.requestChannel, self.requestMode = {}, {}, 0, nil, nil
+    self.rows, self.entries, self.lateChannels, self.rowCount, self.requestChannel, self.requestMode = {}, {}, {}, 0, nil, nil
     self.context:RemoveEvent("CHAT_MSG_ADDON")
     self.context:RemoveEvent("ADDON_LOADED")
-    self.requestExpiresAt, self.sourcesExpireAt, self.lastResponseAt, self.lastRequestAt, self.lateChannel = nil, nil, nil, nil, nil
+    self.requestExpiresAt, self.sourcesExpireAt, self.lastResponseAt, self.lastRequestAt = nil, nil, nil, nil
     Sources.Detach()
     S.UnregisterSlash(COMMAND, Command)
 end
