@@ -262,7 +262,7 @@ local function Paint(preview)
         P.SetTranslatedText(preview.footer, Tr("Preview is available outside combat."))
         return
     end
-    preview.painting = (preview.painting or 0) + 1
+    preview.painting = preview.painting + 1
     if preview.layout then preview.layout(preview) end
     local draft = P.PreviewChoice("damageMeter", preview.viewport, Paint, preview)
     local win = P.S.DamageMeterDrawMenuPreview(preview.stage, preview.selected(), preview.sample == "details", preview.sample,
@@ -300,7 +300,7 @@ function P.BuildMeterMenuPreview(pui, selected)
     stage:SetSize(width, 100)
     local footer = K.Text(pui.header, "", 0, -290, width)
     local preview = { stage = stage, viewport = viewport, footer = footer, center = center,
-        ui = pui, selected = selected, availableWidth = width, layerButtons = {} }
+        ui = pui, selected = selected, availableWidth = width, layerButtons = {}, painting = 0 }
     pui.meterPreview = preview
     preview.paint = function() if viewport:IsVisible() then Paint(preview) end end
     Layers.Build(preview)

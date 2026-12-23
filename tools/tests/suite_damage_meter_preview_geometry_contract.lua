@@ -190,6 +190,17 @@ if deps and deps.WriteOffsets then
         "the selection bar's X / Y did not write the offsets")
 end
 
+do
+    local snap = preview.snapper.Apply
+    preview.snapper.Apply = function(_, dx, dy) return dx + 4, dy end
+    handle:GetScript("OnMouseDown")(handle, "LeftButton")
+    x = x + 10
+    local before = c.nameOffsetX
+    handle:GetScript("OnMouseUp")(handle, "LeftButton")
+    assert(c.nameOffsetX == before + 24, "the snapped guide and committed offset disagree")
+    preview.snapper.Apply = snap
+end
+
 -- 4. Exact size and layer fields under the selection bar: number fields, never sliders.
 local function Walk(frame, visit, depth)
     depth = depth or 0
@@ -204,6 +215,7 @@ local fields = preview.properties.fields
 assert(fields.w1Width and fields.w1Height and not fields.w1Layer and preview.properties:IsShown(),
     "the window needs exact width/height and its separate layer shortcut")
 assert(fields.w1Width.box:GetObjectType() == "EditBox", "the width field is not a number field")
+MenuWorld.FireScript(fields.w1Width.box, "OnEditFocusGained")
 fields.w1Width.box:SetText("410")
 fields.w1Width.box:GetScript("OnEditFocusLost")(fields.w1Width.box)
 assert(c.w1Width == 410, "the width field did not write w1Width: " .. tostring(c.w1Width))
@@ -266,6 +278,14 @@ do
     local btnField = assert(preview.properties.fields.settingsSize, "settingsSize field missing")
     assert(btnField.box:GetText() == P.Tr("Auto") and btnField.data.get() == 18,
         "inherited header button size did not read Auto from headerIconSize")
+    MenuWorld.FireScript(btnField.box, "OnEditFocusGained")
+    MenuWorld.FireScript(btnField.box, "OnEditFocusLost")
+    assert(c.settingsSize == 0 and btnField.box:GetText() == P.Tr("Auto"), "blur detached the inherited size")
+    MenuWorld.FireScript(btnField.box, "OnEditFocusGained")
+    MenuWorld.FireScript(btnField.box, "OnTextChanged", true)
+    MenuWorld.FireScript(btnField.box, "OnEditFocusLost")
+    assert(c.settingsSize == 18, "typing the inherited value should store a fixed size")
+    MenuWorld.FireScript(btnField.box, "OnEditFocusGained")
     btnField.box:SetText("40")
     MenuWorld.FireScript(btnField.box, "OnEditFocusLost")
     preview.properties:PaintFields()

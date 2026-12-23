@@ -62,9 +62,16 @@ local function Visible(preview, id)
     end
 end
 
+-- Changes the selection for a caller that paints the parts list and the settings itself.
+local function Quietly(preview, change, ...)
+    preview.painting = preview.painting + 1
+    change(...)
+    preview.painting = preview.painting - 1
+end
+
 local function Reveal(preview, partKey, screen)
     Layers.Reveal(preview, REVEAL[partKey])
-    if preview.screenMode ~= (screen == true) then preview.showScreen(screen == true) end
+    if preview.screenMode ~= (screen == true) then Quietly(preview, preview.showScreen, screen == true) end
     preview.paint()
 end
 
@@ -117,12 +124,12 @@ function A.Select(ui, part, show)
     local handle = HandleFor(preview, part, show)
     preview.picked = handle and { handle = handle, part = part.key } or nil
     if not handle then
-        if preview.viewport._selectedHandle then E.Select(preview, nil) end
+        if preview.viewport._selectedHandle then Quietly(preview, E.Select, preview, nil) end
         P.NamePreviewPart(preview.viewport, Mod(), part.key)
         return false
     end
     ui.inspectedKey = nil
-    E.Select(preview, handle)
+    Quietly(preview, E.Select, preview, handle)
     ui:Paint()
     return true
 end
@@ -192,7 +199,7 @@ function A.SelectInPreview(partKey, key, ui)
     preview.picked = handle and { handle = handle, part = partKey } or nil
     ui = ui or mod.nav.ui
     if ui then ui.inspectedKey = not handle and partKey or nil end
-    E.Select(preview, handle)
+    Quietly(preview, E.Select, preview, handle)
     if not handle then P.NamePreviewPart(preview.viewport, mod, partKey) end
     if ui then ui:Paint() end
     if handle and key then
@@ -217,7 +224,7 @@ function Nav.OpenAll(preview, handle)
     local meta = HANDLES()[handle.metaId or ""]
     if not meta then return false end
     preview.picked = nil
-    E.Select(preview, handle)
+    Quietly(preview, E.Select, preview, handle)
     return Mod().nav.SelectPart(PartOf(meta), { tab = "all" })
 end
 
@@ -374,7 +381,11 @@ function Nav.Build(shell, parent)
     preview.onScreenMode = function() bar:Refresh() end
     preview.onSelect = function()
         bar:Refresh()
-        if not shell.building and shell.elementPanel then shell:Paint() end
+        -- A closing page drops its selection too; it paints when it shows again.
+        if shell.building or not shell.elementPanel or not preview.viewport:IsVisible() then return end
+        -- The element is the selection now, not a part picked in the list before it.
+        shell.inspectedKey = nil
+        shell:Paint()
     end
     P.LookPage.Stone(preview.viewport)
     preview.afterPaint = function(_, height)

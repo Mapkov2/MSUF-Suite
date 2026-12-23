@@ -110,7 +110,7 @@ local function Read(preview, handle)
 end
 
 -- What a selection changes besides the keyboard, which the kit hands over.
-local function Selected(preview, handle)
+local function Selected(preview, handle, previous)
     local owner = preview.viewport
     local chrome = M.PreviewHelpers
     if chrome and chrome.RefreshSelectedLayerButtons then chrome.RefreshSelectedLayerButtons(preview, handle) end
@@ -128,16 +128,15 @@ local function Selected(preview, handle)
     Properties.Refresh(preview)
     local geometry = P.DamageMeterPreviewGeometry
     if geometry then geometry.Refresh(preview) end
-    -- A part of the sample is the selection now: the inspector shows it, not a list row alone.
-    if handle then preview.inspectedKey = nil end
-    if preview.onSelect and not preview.painting then preview.onSelect(preview) end
+    -- The parts list and the settings follow a new selection, but not inside a paint or for a caller that paints them
+    -- itself (DamageMeterPreviewNav.lua): painting counts both.
+    if preview.painting == 0 and handle ~= previous and preview.onSelect then preview.onSelect(preview) end
     local selectionChanged = previousSelectionHeight ~= preview.selectionHeight
     if (previousHeight ~= preview.propertiesHeight or selectionChanged) and preview.ui.refreshPreview then preview.ui.refreshPreview() end
 end
 
-function E.Select(preview, handle, focus)
+function E.Select(preview, handle)
     preview.kit:Select(handle)
-    if focus and handle then E.Open(preview, handle) end
 end
 
 -- A drag that starts selects its element and remembers which window and
@@ -160,6 +159,20 @@ local function Dragged(preview, handle, phase, moved, pending)
     if phase == "stop" or phase == "cancel" then Anchor(handle, true) end
 end
 
+local function Follow(handle, dx, dy)
+    local token = handle.dragToken
+    if not token then return end
+    local ratio = token.scale / handle:GetEffectiveScale()
+    local region, point = handle.previewRegion, handle.textAnchor
+    handle:ClearAllPoints()
+    if point then
+        handle:SetPoint(point, region, point, dx * ratio, dy * ratio)
+    else
+        handle:SetPoint("TOPLEFT", region, "TOPLEFT", dx * ratio, dy * ratio)
+        handle:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", dx * ratio, dy * ratio)
+    end
+end
+
 function E.Handle(preview, handle, region, prefix, label, layer, section, controlKey)
     handle.meterPreview, handle.previewRegion = preview, region
     handle.offsetPrefix, handle._label, handle._previewLayerKey = prefix ~= "window" and prefix or nil, label, layer
@@ -176,7 +189,7 @@ function E.Handle(preview, handle, region, prefix, label, layer, section, contro
     Anchor(handle, true)
     preview.kit:Add(handle, handle, function() return Read(preview, handle) end,
         handle.canMove and function(x, y, dragged) return Write(preview, handle, x, y, dragged) end or nil,
-        { select = false, scale = function() return Scale(preview, handle) end,
+        { select = false, follow = handle.canMove and Follow or nil, scale = function() return Scale(preview, handle) end,
             can = function() return handle:IsVisible() and Keys(preview, handle) ~= nil end })
     HM.SkipHistoryCheckpoint(handle)
 end
@@ -283,7 +296,7 @@ function E.Build(preview)
         overlap = {
             label = function(handle) return handle._label end,
             groupKey = function(handle) return handle.metaId or handle end,
-            select = function(handle) E.Select(preview, handle, true) end,
+            select = function(handle) E.Open(preview, handle) end,
             hover = function(handle, entering)
                 local marked = entering or owner._selectedHandle == handle or preview.kit:Grouped(handle)
                 P.PreviewInteraction.Outline(handle, marked and handle:IsVisible())
@@ -308,7 +321,7 @@ function E.Build(preview)
             end
         end,
         drag = function(handle, phase, moved, pending) Dragged(preview, handle, phase, moved, pending) end,
-        select = function(handle) Selected(preview, handle) end,
+        select = function(handle, previous) Selected(preview, handle, previous) end,
     })
     preview.handles = preview.kit.list
     P.PreviewGroup.Hint(owner, true)
