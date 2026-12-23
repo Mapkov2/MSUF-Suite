@@ -11,6 +11,13 @@ function HostBridge.CompactCodec()
     return _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable
 end
 
+-- Older hosts have no setup cue. Core owns the once-per-reload decision.
+function HostBridge.PlaySetupSound()
+    local host = HostBridge.Namespace()
+    local api = host and host.HostAPI
+    if api and api.PlaySetupSound then api.PlaySetupSound() end
+end
+
 -- Core starts a new history before the Suite follows a profile change.
 -- Refresh the baseline once the matching modules and skin have committed.
 function HostBridge.RestartHistory()

@@ -5891,6 +5891,12 @@
   {
    "file": "MSUF_Suite/Core/HostBridgeRuntime.lua",
    "kind": "addon",
+   "reason": "MSUF 7.0 and earlier 8.0 builds have no PlaySetupSound export. The installer must open silently on those hosts.",
+   "symbol": "api.PlaySetupSound"
+  },
+  {
+   "file": "MSUF_Suite/Core/HostBridgeRuntime.lua",
+   "kind": "addon",
    "reason": "Earlier MSUF hosts expose ProfileRuntime without CaptureImportSelection. The Suite restores the previous frame selection and pending setup itself on those hosts.",
    "symbol": "runtime.CaptureImportSelection"
   },

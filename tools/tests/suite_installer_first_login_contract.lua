@@ -153,6 +153,11 @@ for _, forever in ipairs({ false, true }) do
     local existing = QuickLogin(forever, { profiles = { Default = { _msufProfileSchema = 600 } } })
     Check(not existing.Installer.MaybeShow("login"), "8.0 upgrade or alt prompted")
     local suite, first, ns = QuickLogin(forever)
+    local cues = 0
+    ns.HostAPI.PlaySetupSound = function()
+        Check(suite.Installer.IsOpen(), "setup cue before the window opened")
+        cues = cues + 1
+    end
     Check(first.ArmFirstOpen(), "fresh account did not arm")
     if forever then ns.FIRST_FRAME_RENDERED() else ns.PLAYER_ENTERING_WORLD() end
     Check(not ns.delayed, "first open scheduled before both login events")
@@ -163,7 +168,9 @@ for _, forever in ipairs({ false, true }) do
     Check(suite.Installer.MaybeShow("login"), "duplicate login dropped a queued setup")
     Check(not ns.delayed() and not first:GetState().firstOpenAt, "combat consumed first open")
     H.combat = false
+    Check(cues == 0, "queued or blocked setup played the greeting")
     Check(ns.PLAYER_REGEN_ENABLED(), "fresh setup missing")
+    Check(cues == 1, "the visible Suite setup did not call the host greeting")
     local w = MSUFSuiteInstallFrame
     Check(w.quick and w.step:GetText() == "1 / 2" and first:GetState().firstOpenAt, "missing two-step handoff")
     Check(not suite.Installer.MaybeShow("login"), "opened twice")
@@ -202,5 +209,6 @@ for _, forever in ipairs({ false, true }) do
     session.onInstall()
     Check(lifecycle.TakeMoveHint(), "preset import swallowed hint")
     Check(not lifecycle.TakeMoveHint() and not lifecycle.ArmFirstOpen(), "repeated move hint")
+    Check(cues == 1, "setup navigation repeated the greeting")
 end
 print("Suite first login: " .. checks .. " checks passed across both hosts and clients")

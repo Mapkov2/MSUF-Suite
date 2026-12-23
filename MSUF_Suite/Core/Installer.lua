@@ -781,6 +781,7 @@ function Installer.Open(onBack, preserveFrames, presetKey, preview)
     frame.moduleScroll:SetVerticalScroll(0)
     if not backToUnitFrames then Suite.HostBridge.CloseHostMenu() end
     frame:Show()
+    Suite.HostBridge.PlaySetupSound()
     Suite.Client.ResumeControllerWindow(frame)
     Suite.Client.RaiseControllerCursor()
     return true
