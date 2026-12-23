@@ -1,8 +1,11 @@
 local _, P = ...
 local NS, S, M = P.NS, P.Suite, P.BagsModule
-local Reagent = { buttons = {}, controls = {}, pooled = setmetatable({}, { __mode = "k" }) }
+-- attached: Blizzard's reagent window is open and its buttons sit in the bag.
+-- slots: how many buttons of the Suite's own stand in while it is closed.
+local Reagent = { buttons = {}, controls = {}, pooled = setmetatable({}, { __mode = "k" }), attached = false, slots = 0 }
 P.ReagentInventory = Reagent
 local BAG = Enum.BagIndex.ReagentBag
+local holder, own, versions = nil, {}, {}
 
 function Reagent.Enabled(c)
     local view, modes = c.inventoryView, NS.BagsView
@@ -28,24 +31,64 @@ local function Property(frame, getter, setter, value)
     return set(ctx, frame, getter, setter, value)
 end
 
-function Reagent.Release()
-    if not Reagent.active then return end
-    if NS.IsCombatLocked() then
-        S.Queue("bags")
-        return
-    end
+-- Blizzard's buttons go back to their own window.
+local function Detach()
+    local layout, context = P.BagLayout, Reagent.context
     for button in pairs(Reagent.buttons) do
-        Reagent.context:RestoreProperty(button, "SetParent")
+        layout.RestoreProperty(context, button, "SetParent")
         Reagent.buttons[button] = nil
     end
     for control in pairs(Reagent.controls) do
-        Reagent.context:HideControl(control, false)
+        layout.HideControl(context, control, false)
         Reagent.controls[control] = nil
     end
-    Reagent.context:HideControl(ContainerFrame6, false)
+    layout.HideControl(context, ContainerFrame6, false)
+    Reagent.attached = false
+end
+
+-- Keeps the first size own slots; the others are painted anew when they come
+-- back. Hiding the button Blizzard's stack split window belongs to would close
+-- that window from addon code.
+local function Trim(size)
+    local view, before = P.InventoryView, Reagent.slots
+    for slot = size + 1, before do
+        local button = own[slot]
+        versions[slot] = nil
+        if StackSplitFrame:IsShown() and StackSplitFrame.owner == button then
+            button:ClearAllPoints()
+            view.slotState[button] = nil
+        else
+            button:Hide()
+        end
+    end
+    Reagent.slots = size
+    -- Blizzard grays its own locked slots only: these need the lock event.
+    if (before > 0) ~= (size > 0) and view.frame:IsVisible() then view.RegisterEvents() end
+end
+
+function Reagent.Release()
+    if not Reagent.active then return end
+    if NS.IsCombatLocked() and (Reagent.attached or not P.BagLayout.Frame(P.InventoryView.frame)) then
+        S.Queue("bags")
+        return
+    end
     Reagent.active = false
-    ContainerFrame6:UpdateItemLayout()
+    Trim(0)
+    if Reagent.attached then
+        Detach()
+        ContainerFrame6:UpdateItemLayout()
+    end
     Changed()
+end
+
+-- Closing the bag ends the new state of its slots, as for Blizzard's own.
+function Reagent.Close()
+    for slot = 1, Reagent.slots do C_NewItems.RemoveNewItem(BAG, slot) end
+    Reagent.Release()
+end
+
+function Reagent.OwnsBag(bag)
+    return Reagent.slots > 0 and S.Finite(bag) and bag == BAG
 end
 
 local function MuteChildren(...)
@@ -58,15 +101,20 @@ local function MuteChildren(...)
     end
 end
 
+-- An open stack split keeps the button it belongs to until it is finished.
+local function SplitHolds(view)
+    local owner = StackSplitFrame:IsShown() and StackSplitFrame.owner
+    if not owner or not view.visibleButtons[owner] then return false end
+    view.splitPending = true
+    return true
+end
+
 local function CanAttach(frame, view, inCombat)
     local host, layout = view.frame, P.BagLayout
     if inCombat and (not layout.Frame(frame) or not layout.Frame(host)
         or not frame:IsVisible() or not host:IsVisible()) then return false end
+    if SplitHolds(view) then return false end
     local splitOwner = StackSplitFrame:IsShown() and StackSplitFrame.owner
-    if splitOwner and view.visibleButtons[splitOwner] then
-        view.splitPending = true
-        return false
-    end
     if not inCombat and not splitOwner then return true end
     for _, button in frame:EnumerateValidItems() do
         if button == splitOwner then
@@ -78,8 +126,60 @@ local function CanAttach(frame, view, inCombat)
     return true
 end
 
--- Keep the native reagent container shown and listening to its events. Only
--- its shell is muted; its own buttons retain Blizzard's bag/slot identity,
+-- Blizzard's code reads the bag from the parent's ID and nothing the Suite
+-- wrote, so a click uses the item like one on Blizzard's own slot. The
+-- template's Initialize would write fields that make the client refuse it.
+local function Slot(frame, slot)
+    local button = own[slot]
+    if not button then
+        if not holder then
+            holder = P.ChildFrame("Frame", frame)
+            holder:SetID(BAG)
+            -- The slots sit on the level of Blizzard's own, below the Suite's controls.
+            holder:SetFrameLevel(frame:GetFrameLevel())
+        end
+        button = P.ChildFrame("ItemButton", holder, "ContainerFrameItemButtonTemplate")
+        button:SetID(slot)
+        own[slot] = button
+    end
+    return button
+end
+
+-- Opening the backpack leaves Blizzard's reagent window closed. The Suite must
+-- not open it: OpenBag from addon code taints every bag slot, and the client
+-- then refuses potions, food and toys. Its own buttons show the slots instead.
+local function ShowOwn(view, size)
+    if Reagent.attached then Detach() end
+    if Reagent.slots ~= size then P.InventoryIndex.Invalidate(view.index) end
+    local cache = P.SlotCache
+    for slot = 1, size do
+        local button = Slot(view.frame, slot)
+        local info, _, version = cache.Get(BAG, slot)
+        if versions[slot] ~= version then
+            versions[slot] = version
+            P.BagSlotAppearance.Contents(button, info, cache.questInfo[BAG * cache.KEY + slot])
+            SetItemButtonCount(button, info and S.Finite(info.stackCount) and info.stackCount or 0)
+            button:SetMatchesSearch(not info or not S.Public(info.isFiltered) or info.isFiltered ~= true)
+            button:UpdateItemContextMatching()
+        end
+        M:StyleSlot(button)
+    end
+    Trim(size)
+    Reagent.active = true
+end
+
+-- The overlays (crafting quality, cosmetics) come from the item data. The next
+-- pass paints a slot again that was painted without it, as Blizzard's window
+-- does once its items are loaded (ContainerFrameMixin:AddItemsForRefresh).
+function Reagent.ItemDataReceived(itemID)
+    for slot = 1, Reagent.slots do
+        local info = P.SlotCache.Get(BAG, slot)
+        if info and S.Public(info.itemID) and info.itemID == itemID then versions[slot] = nil end
+    end
+end
+
+-- Keep an open native reagent container shown and listening to its events.
+-- Only its shell is muted; its own buttons retain Blizzard's bag/slot identity,
 -- item actions, cooldowns, search, tooltips and new-item handling.
 function Reagent.Prepare()
     local view, frame = P.InventoryView, ContainerFrame6
@@ -87,23 +187,25 @@ function Reagent.Prepare()
         Reagent.Release()
         return
     end
-    local inCombat = NS.InCombat()
+    local native = frame:IsShown()
     -- Blizzard's Open All Bags can show the reagent frame during combat. Check
     -- the whole pool before muting it, and let an open native stack split finish.
-    if not Reagent.active and not CanAttach(frame, view, inCombat) then return end
+    if native and not Reagent.attached and not CanAttach(frame, view, NS.InCombat()) then
+        if not Reagent.active then return end
+        native = false
+    elseif not native and Reagent.attached and SplitHolds(view) then
+        return
+    end
     local size = P.SlotCache.Sync(BAG)
     if not S.Finite(size) or size == 0 then
         Reagent.Release()
         return
     end
-    if not frame:IsShown() then
-        if inCombat then return end
-        OpenBag(BAG)
-    end
-    if not frame:IsShown() then return end
+    if not native then return ShowOwn(view, size) end
     if NS.IsCombatLocked() and not P.BagLayout.Frame(frame) then return end
-    if not Reagent.active then P.InventoryIndex.Invalidate(view.index) end
-    Reagent.active = true
+    if not Reagent.attached then P.InventoryIndex.Invalidate(view.index) end
+    Reagent.active, Reagent.attached = true, true
+    Trim(0)
     Property(frame, "GetAlpha", "SetAlpha", 0)
     Property(frame, "IsMouseEnabled", "EnableMouse", false)
     Reagent.generation = (Reagent.generation or 0) + 1
@@ -143,11 +245,15 @@ function Reagent.Refresh()
 end
 
 function Reagent.AppendButtons(buttons, order)
-    if not Reagent.active then return end
+    local base = BAG * P.SlotCache.KEY
+    for slot = 1, Reagent.slots do
+        buttons[base + slot], order[#order + 1] = own[slot], base + slot
+    end
+    if not Reagent.attached then return end
     for _, button in ContainerFrame6:EnumerateValidItems() do
         local slot = button:GetID()
         if S.Finite(slot) and slot > 0 and slot < P.SlotCache.KEY then
-            local key = BAG * P.SlotCache.KEY + slot
+            local key = base + slot
             if not buttons[key] then order[#order + 1] = key end
             buttons[key] = button
         end

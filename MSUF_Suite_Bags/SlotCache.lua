@@ -8,7 +8,8 @@ local S = P.Suite
 -- refresh on the same events (ContainerFrame.lua ContainerFrame_OnEvent).
 -- Slot keys are bag * KEY + slot (bank tabs hold 98 slots).
 -- bankTabs: the bank tab IDs read through the cache (BankIndex.lua).
-local SlotCache = { info = {}, quest = {}, version = {}, sizes = {}, dirtyBags = {}, dirtySlots = {}, bankTabs = {},
+-- questInfo: Blizzard's own quest values of a slot with a quest mark, for the slots the Suite draws itself.
+local SlotCache = { info = {}, quest = {}, questInfo = {}, version = {}, sizes = {}, dirtyBags = {}, dirtySlots = {}, bankTabs = {},
     KEY = 1000 }
 P.SlotCache = SlotCache
 local KEY = SlotCache.KEY
@@ -19,20 +20,27 @@ local Finite, Public = S.Finite, S.Public
 local bindings, bindLocation = {}, nil
 local BIND_NONE, BIND_ON_EQUIP, BIND_UNTIL_EQUIPPED = 0, 2, 9
 
+-- Lua 5.1 makes room for an absent key even to store nil: only a marked slot touches the table.
+local function KeepQuest(key, values)
+    if values or SlotCache.questInfo[key] then SlotCache.questInfo[key] = values end
+end
+
 local function Forget(key)
     SlotCache.info[key], SlotCache.quest[key], SlotCache.dirtySlots[key], bindings[key] = nil, nil, nil, nil
+    KeepQuest(key)
     SlotCache.version[key] = (SlotCache.version[key] or 0) + 1
 end
 
 -- Blizzard marks active quest objectives with isQuestItem and quest starters
 -- with questID. Only a readable, unmarked slot can hold an inactive quest item.
+-- Also returns the values of a marked slot, if all of them are readable.
 local function QuestState(quest)
-    if not Public(quest) or type(quest) ~= "table" or not Public(quest.isQuestItem) then return nil end
-    if quest.isQuestItem == true then return true end
-    local questID, active = quest.questID, quest.isActive
-    if quest.isQuestItem == false and Public(questID) and questID == nil and Public(active) and active == false then
-        return false
-    end
+    if not Public(quest) or type(quest) ~= "table" then return nil end
+    local objective, questID, active = quest.isQuestItem, quest.questID, quest.isActive
+    if not Public(objective) then return nil end
+    local readable = Public(questID) and Public(active)
+    if objective == false and readable and questID == nil and active == false then return false end
+    return objective == true or nil, readable and quest or nil
 end
 
 local function Read(bag, slot)
@@ -44,14 +52,18 @@ local function Read(bag, slot)
     if not Public(info) then
         -- Unreadable now: nothing is kept and the next pass reads it again.
         SlotCache.info[key], SlotCache.quest[key], SlotCache.dirtySlots[key] = nil, nil, true
+        KeepQuest(key)
         return
     end
     SlotCache.info[key] = info or false
     if not info then
         SlotCache.quest[key] = nil
+        KeepQuest(key)
         return
     end
-    SlotCache.quest[key] = QuestState(C_Container.GetContainerItemQuestInfo(bag, slot))
+    local quest, values = QuestState(C_Container.GetContainerItemQuestInfo(bag, slot))
+    SlotCache.quest[key] = quest
+    KeepQuest(key, values)
 end
 
 -- Brings one container up to date and returns its slot count.
@@ -170,7 +182,8 @@ end
 
 function SlotCache.Reset()
     for key in pairs(bindings) do bindings[key] = nil end
-    for _, t in ipairs({ SlotCache.info, SlotCache.quest, SlotCache.sizes, SlotCache.dirtyBags, SlotCache.dirtySlots, SlotCache.bankTabs }) do
+    for _, t in ipairs({ SlotCache.info, SlotCache.quest, SlotCache.questInfo, SlotCache.sizes, SlotCache.dirtyBags,
+        SlotCache.dirtySlots, SlotCache.bankTabs }) do
         for key in pairs(t) do t[key] = nil end
     end
 end

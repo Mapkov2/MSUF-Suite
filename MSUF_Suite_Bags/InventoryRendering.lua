@@ -26,6 +26,17 @@ local function PlaceSlot(button, x, y, row)
     if not button:IsShown() then button:Show() end
 end
 
+-- The physical stack's count and lock tint for Blizzard's own grid. Its
+-- UpdateItems would set both, but taints the slots' clicks from addon code.
+function Rendering.RestoreSlot(button)
+    local info = C_Container.GetContainerItemInfo(button:GetBagID(), button:GetID())
+    if not S.Public(info) then return end
+    local count = info and S.Finite(info.stackCount) and info.stackCount or 0
+    button.Count:SetText(count > 1 and tostring(GetFormattedItemQuantity(count, button.maxDisplayCount)) or "")
+    button.Count:SetShown(count > 1)
+    SetItemButtonDesaturated(button, info ~= nil and S.Public(info.isLocked) and info.isLocked == true)
+end
+
 -- Blizzard's SetItemButtonCount hides counts of one and shows "*" above its
 -- maximum; a merged total must be shown even where the shown stack holds one.
 -- path: the bag font, read once per render (Grid.FontPath).

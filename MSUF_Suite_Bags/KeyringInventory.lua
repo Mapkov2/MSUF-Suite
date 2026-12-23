@@ -47,21 +47,6 @@ local function SetClickable(button, slot, allowed)
     end
 end
 
--- The template shows its store highlight (BattlepayItemTexture) until
--- UpdateNewItem hides it; ContainerFrameMixin:UpdateItems runs that for every
--- slot of its own (upstream/forever Mainline/ContainerFrame.lua).
-local function Paint(button, item, info)
-    local icon = info and info.iconFileID
-    icon = S.Public(icon) and icon or nil
-    button:SetHasItem(icon)
-    if icon then button:SetItemButtonTexture(icon) end
-    button:SyncAppearanceWithHasItem()
-    SetItemButtonQuality(button, item.quality, item.link, false, item.bound)
-    button:SetReadable(info and S.Public(info.isReadable) and info.isReadable == true)
-    button:UpdateCooldown(icon)
-    button:UpdateNewItem(item.quality)
-end
-
 local function Trim(size)
     for slot = size + 1, shownSlots do buttons[slot]:Hide() end
     shownSlots = size
@@ -103,7 +88,7 @@ function Keyring.Append(index, frame, inCombat)
         item.keyring, item.bagName, item.mergeKey = true, KEYRING, item.key
         if versions[slot] ~= version then
             versions[slot] = version
-            Paint(button, item, info)
+            P.BagSlotAppearance.Contents(button, info, Slots.questInfo[item.key])
         end
         Bags:StyleSlot(button)
     end

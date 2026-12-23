@@ -94,6 +94,13 @@ do
     assert(not keys[2].BattlepayItemTexture:IsShown(), "a new key glows as a store item")
     assert(not Glows(keys[1]) and not Glows(keys[3]), "old keys glow with the new one")
 
+    -- A key that starts a quest carries Blizzard's mark.
+    W.Item(BAG, 1).questID = 9
+    W.BagChanged(BAG)
+    W.Settle()
+    assert(keys[1].IconQuestTexture:IsShown() and keys[1].IconQuestTexture:GetTexture() == TEXTURE_ITEM_QUEST_BANG
+        and not keys[2].IconQuestTexture:IsShown(), "a quest key has no quest mark")
+
     -- Closing the bag ends the new state, as Blizzard's UpdateNewItemList.
     W.CloseBags()
     W.Settle()

@@ -39,16 +39,22 @@ for bag, button in ipairs(E.buttons) do
     assert(drops[#drops] == button.inventoryID, "click equips the held bag")
     W.cursor = nil
 end
-local toggles, reagent = 0, E.buttons[Enum.BagIndex.ReagentBag]
-ToggleBag = function(bag)
-    assert(bag == Enum.BagIndex.ReagentBag)
-    toggles = toggles + 1
+-- The reagent bag's icon passes its click to Blizzard's own bag slot.
+local reagent, click = E.buttons[Enum.BagIndex.ReagentBag], nil
+W.GameTooltip.SetInventoryItem = function() return true end
+reagent:GetScript("OnEnter")(reagent)
+for _, frame in ipairs(W.frames) do
+    if frame:GetAttribute("clickbutton") == CharacterReagentBag0Slot then click = frame end
 end
-reagent:GetScript("OnClick")(reagent)
-assert(toggles == 1, "clicking the equipped reagent bag leaves its contents inaccessible")
+assert(click and click:IsShown(), "clicking the equipped reagent bag leaves its contents inaccessible")
+W.SecureClick(click)
+assert(W.Reagent:IsShown(), "clicking the equipped reagent bag leaves its contents inaccessible")
+W.SecureClick(click)
+reagent:GetScript("OnLeave")(reagent)
 W.sizes[5] = 0
-reagent:GetScript("OnClick")(reagent)
-assert(toggles == 1, "an empty reagent slot must not toggle a window")
+reagent:GetScript("OnEnter")(reagent)
+assert(not click:IsShown() and not W.Reagent:IsShown(), "an empty reagent slot must not toggle a window")
+reagent:GetScript("OnLeave")(reagent)
 local count = #pickups + #drops
 W.fighting = true
 W.Fire("PLAYER_REGEN_DISABLED")
