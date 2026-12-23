@@ -104,6 +104,9 @@ end
 -- The bar switches' reset ("..." menu): the module switch and every bar's switch.
 function Adapter.ResetQuick()
     local keys = { "enabled" }
+    if P.Get(ID, "globalVisibility") == Suite.ActionBarEnum.VISIBILITY.NEVER then
+        keys[#keys + 1] = "globalVisibility"
+    end
     for index = 1, Suite.ActionBarCount do
         keys[#keys + 1] = "bar" .. index .. "Visibility"
         keys[#keys + 1] = "bar" .. index .. "ResumeVisibility"

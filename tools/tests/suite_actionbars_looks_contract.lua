@@ -293,6 +293,8 @@ do
     Check(P.Get(ID, "bar3Visibility") == VIS.ALWAYS and P.Get(ID, "globalVisibility") == VIS.NEVER and Adapter.BarOff(4),
         "the bar 3 chip changed more than bar 3")
     Check(M.Undo() and Adapter.BarOff(3) and P.Get(ID, "bar3UseGlobalVisibility") == true, "Undo did not bring the shared rule back")
+    Check(Adapter.ResetQuick() and not Adapter.BarOff(3) and not Adapter.BarOff(4), "Reset switches left the shared Never active")
+    Check(M.Undo() and Adapter.BarOff(3) and Adapter.BarOff(4), "the shared reset was not one undo step")
     P.SetMany(ID, old)
     page:Refresh()
 end
@@ -832,7 +834,7 @@ do
     list.Layout(panel)
     local row = byHome.shown
     local help = row.changedKeys and panel.model.ChangeHelp(row.changedKeys)
-    Check(row.hasDot and help and help:find(mod.rows.Format(key, baseline) .. " → " .. mod.rows.Format(key, other), 1, true),
+    Check(row.hasDot and help and help:find(mod.rows.Format(key, baseline) .. " -> " .. mod.rows.Format(key, other), 1, true),
         "visibility change lost its marker or comparison")
     P.Set("actionbars", key, baseline)
     list.Layout(panel)
