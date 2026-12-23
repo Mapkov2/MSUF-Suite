@@ -324,7 +324,17 @@ for _, item in ipairs(ui.elementPanel.order) do
         Check(P.Get("chat", key) == before, "switch did not restore " .. key)
     end
     if not home.switch and not home.def.listSwitch then Check(not item.switch and item.status:GetText() == "", "counter " .. home.key) end
-    Check(item:GetHeight() >= 52 and item.def.quiet, "small row or redundant tooltip")
+    Check(item.def.quiet and home.sub, "missing Chat row description or quiet mode for " .. home.key)
+    if M.Theme.editorType then
+        local minimum = home.tab == "chat" and 40 or 52
+        Check(item.baseHeight == minimum and item:GetHeight() >= minimum, "wrong Chat row height for " .. home.key)
+        Check(not item.sub and item.detail == Tr(home.sub), "missing or duplicated tooltip for " .. home.key)
+    else
+        -- The older host keeps a visible subtitle and pads both edges of the row.
+        Check(item:GetHeight() >= 52 and item.sub and item.subText == Tr(home.sub),
+            "missing subtitle or small Chat row for " .. home.key)
+    end
+    Check(item:GetHeight() >= item.text:GetHeight() + 6, "clipped Chat label for " .. home.key)
 end
 local function Home()
     local current = mod.allSettings.Current(ui)
