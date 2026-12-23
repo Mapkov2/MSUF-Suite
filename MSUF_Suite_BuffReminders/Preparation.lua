@@ -4,6 +4,11 @@ local R = P.BuffReminders
 local Public = S.Public
 local PowerAlpha = NS.Client and NS.Client.PowerAlpha
 local PREP_EVENTS = { "CHALLENGE_MODE_START", "CHALLENGE_MODE_RESET", "CHALLENGE_MODE_COMPLETED" }
+-- The areas a difficulty decides between, and the switches each has: one for
+-- all reminders and one per category.
+local DIFFICULTY_AREAS = { "showDungeonNormal", "showDungeonHeroic", "showDungeonMythic", "showMythicPlus",
+    "showRaidNormal", "showRaidHeroic", "showRaidMythic", "showRaidFinder", "showTimewalking" }
+local AREA_SWITCHES = { "", "class_", "personal_", "consumable_" }
 local READY_NOTE_GAP = 8
 
 -- The roster already observes player flags. Solo, borrow the event until
@@ -80,7 +85,7 @@ function R.ReadEnvironment(self, event, onEvent)
     -- Nothing shows where the instance type is unreadable, in arenas and
     -- battlegrounds, or while resting with that option on. Resting is read for
     -- its own option only; PLAYER_UPDATE_RESTING keeps it current
-    -- (SyncPreparationEvents). Allowed asks this one flag.
+    -- (SyncEnvironmentEvents). Allowed asks this one flag.
     local resting = self.config.hideResting == true and IsResting()
     -- A taxi flight is independent of the setting for ordinary mounts.
     local taxi = UnitOnTaxi("player")
@@ -94,6 +99,34 @@ function R.ReadEnvironment(self, event, onEvent)
     end
     environment.hidden = flying or instanceType == false or instanceType == "arena" or instanceType == "pvp"
         or Public(resting) and resting == true
+end
+
+local function DifficultyMatters(config)
+    for _, area in ipairs(DIFFICULTY_AREAS) do
+        for _, switch in ipairs(AREA_SWITCHES) do
+            if config[switch .. area] == false then return true end
+        end
+    end
+    return false
+end
+
+local function FollowEnvironment(self, event, callback)
+    if callback then
+        R.Listen(self, event, callback)
+    else
+        self.context:RemoveEvent(event)
+    end
+end
+
+-- The resting event is followed only with "Hide while resting" on, the
+-- difficulty event (a keystone starts inside the dungeon) only while an area
+-- it can lead to is off. A fight does not release them: the rare events are
+-- ignored while suspended, and the combat end reads the environment again.
+-- Without a callback both are released.
+function R.SyncEnvironmentEvents(self, callback)
+    local c = self.config
+    FollowEnvironment(self, "PLAYER_UPDATE_RESTING", c.hideResting and callback)
+    FollowEnvironment(self, "PLAYER_DIFFICULTY_CHANGED", DifficultyMatters(c) and callback)
 end
 
 -- A profile saved before a setting existed lacks its key; the catalog default

@@ -35,7 +35,7 @@ local INSTANCE_EVENTS = { PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = 
 -- The environment is read again and the display only repainted (Preparation).
 local ENVIRONMENT_EVENT = { CHALLENGE_MODE_START = true, CHALLENGE_MODE_RESET = true,
     CHALLENGE_MODE_COMPLETED = true, PLAYER_UPDATE_RESTING = true, PLAYER_MOUNT_DISPLAY_CHANGED = true,
-    PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true, VEHICLE_UPDATE = true }
+    PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true, VEHICLE_UPDATE = true, PLAYER_DIFFICULTY_CHANGED = true }
 local EVENT_MODES = {
     UNIT_AURA = "aura", MINIMAP_UPDATE_TRACKING = "tracking",
     UNIT_INVENTORY_CHANGED = "weapon", WEAPON_ENCHANT_CHANGED = "weapon",
@@ -179,17 +179,6 @@ local function SyncRosterEvent(self)
         R.Listen(self, "GROUP_ROSTER_UPDATE", OnEvent)
     else
         self.context:RemoveEvent("GROUP_ROSTER_UPDATE")
-    end
-end
-
--- The resting event is followed only with "Hide while resting" on. A fight does
--- not release it: the rare event is ignored while suspended, and the combat end
--- reads the environment again.
-local function SyncRestingEvent(self)
-    if self.config.hideResting then
-        R.Listen(self, "PLAYER_UPDATE_RESTING", OnEvent)
-    else
-        self.context:RemoveEvent("PLAYER_UPDATE_RESTING")
     end
 end
 
@@ -753,7 +742,7 @@ function M:Refresh()
     ReadInstance(self)
     R.PrepareReadyCheck(self)
     R.SyncPreparationEvents(self, OnEvent)
-    SyncRestingEvent(self)
+    R.SyncEnvironmentEvents(self, OnEvent)
     RegisterEvents(self)
     if not self.readyCheck.enabled then R.HideReadyCheck(self) end
     R.RefreshSpecialControls(self)
@@ -785,7 +774,7 @@ function M:Disable()
     for i = 1, #DISPLAY_EVENTS do self.context:RemoveEvent(DISPLAY_EVENTS[i]) end
     self.context:RemoveEvent("PLAYER_LEVEL_CHANGED")
     if NS.Client.isForever then R.StopForeverTalentEvents(self) end
-    self.context:RemoveEvent("PLAYER_UPDATE_RESTING")
+    R.SyncEnvironmentEvents(self)
     SyncSubzoneEvents(self)
     listen.suspended, listen.dead = false, nil
     UnregisterStateDriver(view.host, "visibility")
