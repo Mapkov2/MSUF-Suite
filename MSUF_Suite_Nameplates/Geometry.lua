@@ -33,6 +33,14 @@ end
 -- Correct links for native regions anchored to two independently movable elements
 -- (Blizzard_NamePlateUnitFrame:UpdateAnchors / CastingBar:ApplyStyleAndAnchoring).
 local function SaveLink(links, region, point, owner, relative, x, y, fixed)
+    -- XML points survive native rebuilds in combat. Keep a single restore
+    -- record for each, even if the offset is reapplied many times.
+    if fixed then
+        for i = 1, #links do
+            local old = links[i]
+            if old.nativeFixed and old[1] == region and old[2] == point then return end
+        end
+    end
     local link = links.spare
     if link then
         links.spare = link[1]
@@ -56,6 +64,7 @@ G.Accessible, G.Offset, G.Link = Accessible, Offset, Link
 -- Both clients place the level badge beside the bar. Forever's display policy can precede its Show.
 function G.LevelBadgeShown(uf, unit)
     local badge = uf.PlayerLevelDiffFrame
+    if not Public(badge) then return nil end
     if not badge then return false end
     if Safety.IsForbidden(badge) then return nil end
     if not NS.Client.isForever then
@@ -100,10 +109,11 @@ local function HasAuraProperties(saved)
     return saved.scale or saved.alpha or saved.layer
 end
 
-function G.RestoreAuraStyles(state)
+function G.RestoreAuraStyles(state, writable)
     local complete = true
+    writable = writable or Writable
     for frame, saved in pairs(state.auraStyles) do
-        if not HasAuraProperties(saved) or Writable(frame) then
+        if not HasAuraProperties(saved) or writable(frame) then
             if saved.scale then frame:SetScale(saved.scale) end
             if saved.alpha then frame:SetAlpha(saved.alpha) end
             if saved.layer then frame:SetFrameLevel(saved.layer) end
@@ -136,7 +146,8 @@ local function AuraProperty(frame, saved, field, applied, value, get, set, relat
     return true
 end
 
-local function StyleAuraRow(state, frame, style)
+local function StyleAuraRow(state, frame, style, writable)
+    if not Public(frame) then return false end
     if not frame then return true end
     local previous = state.auraStyles and state.auraStyles[frame]
     if not style and not previous or style and previous and previous.plan == style then return true end
@@ -144,7 +155,7 @@ local function StyleAuraRow(state, frame, style)
         ReleaseAuraRow(state, frame, previous)
         return true
     end
-    if not Writable(frame) then return false end
+    if not writable(frame) then return false end
     if not previous then
         previous = spareAuraRows[frame] or {}
         if not state.auraStyles then
@@ -179,15 +190,16 @@ function G.AuraStyles(config, prefix)
     return styles
 end
 
-function G.ApplyAuraStyles(state, uf, styles)
-    if not styles then return not state.auraStyles or G.RestoreAuraStyles(state) end
+function G.ApplyAuraStyles(state, uf, styles, writable)
+    writable = writable or Writable
     local auras = uf.AurasFrame
-    if not Writable(auras) then return false end
+    if not writable(auras) then return false end
+    if not styles then return not state.auraStyles or G.RestoreAuraStyles(state, writable) end
     local complete = true
     for _, row in ipairs(NS.NameplateAuraDisplay.NativeRows) do
         local style = styles and styles[row.key]
-        if not StyleAuraRow(state, auras[row.frame], style) then complete = false end
-        if row.playerFrame and not StyleAuraRow(state, auras[row.playerFrame], style) then complete = false end
+        if not StyleAuraRow(state, auras[row.frame], style, writable) then complete = false end
+        if row.playerFrame and not StyleAuraRow(state, auras[row.playerFrame], style, writable) then complete = false end
     end
     ReleaseEmptyAuraList(state)
     return complete
@@ -257,6 +269,18 @@ local function SetNameSpan(label, point, owner, relative, x, y, width)
     label:SetPoint(edge .. "RIGHT", owner, relative, left + width, y)
 end
 
+local function WriteNameAnchor(label, owner, plan, width)
+    local anchor = plan.nameAnchor
+    label:ClearAllPoints()
+    if width then
+        SetNameSpan(label, anchor, owner, anchor, plan.Name[1], plan.Name[2], width)
+    else
+        Point(label, anchor, owner, anchor, plan.Name[1], plan.Name[2])
+    end
+    label:SetJustifyH(anchor:find("LEFT", 1, true) and "LEFT" or anchor:find("RIGHT", 1, true) and "RIGHT" or "CENTER")
+    return true
+end
+
 function G.ApplyNameAnchor(state, uf, plan, width)
     local anchor, label, owner = plan.nameAnchor, uf.name, uf.HealthBarsContainer.healthBar
     if not anchor or private.HealthNameOnly(uf) or not NameAnchorWritable(label) or not Accessible(owner) then return end
@@ -271,14 +295,7 @@ function G.ApplyNameAnchor(state, uf, plan, width)
         points[index] = { point, relative, relativePoint, x, y }
     end
     state.nameAnchor = { points = points, justify = justify }
-    label:ClearAllPoints()
-    if width then
-        SetNameSpan(label, anchor, owner, anchor, plan.Name[1], plan.Name[2], width)
-    else
-        Point(label, anchor, owner, anchor, plan.Name[1], plan.Name[2])
-    end
-    label:SetJustifyH(anchor:find("LEFT", 1, true) and "LEFT" or anchor:find("RIGHT", 1, true) and "RIGHT" or "CENTER")
-    return true
+    return WriteNameAnchor(label, owner, plan, width)
 end
 
 -- Blizzard's point names, horizontal offsets and the second vertical offset
@@ -300,8 +317,7 @@ local function NamePoints(uf, shape, owner, right, y)
     return saved
 end
 
--- The native name points from Blizzard_NamePlateUnitFrame:UpdateAnchors.
--- They can be restored even when FrameMeasurement is blocked for the label.
+-- Reconstruct Blizzard_NamePlateUnitFrame:UpdateAnchors without measuring the label.
 local function NativeNamePoints(uf, setup, badgeShown)
     local container = uf.HealthBarsContainer
     local health = container and container.healthBar
@@ -320,6 +336,21 @@ local function NativeNamePoints(uf, setup, badgeShown)
     if not Public(inside) then return end
     if inside then return NamePoints(uf, ABOVE_CONTAINER, container, container, spacing) end
     return NamePoints(uf, ABOVE_TEXT, container, healthText, spacing)
+end
+
+-- GetPoint is restricted during combat. Save the native shape just rebuilt
+-- by UpdateAnchors and use the same manual placement as the ordinary path.
+function G.CombatNameAnchor(state, uf, setup, plan, width)
+    local label = uf.name
+    if not NameAnchorWritable(label) then return end
+    local justify = label:GetJustifyH()
+    if not Public(justify) or type(justify) ~= "string" then return end
+    local points = NativeNamePoints(uf, setup)
+    if not points then return end
+    points.centered, points.justify, points.width = nil, justify, width
+    state.nameAnchor = points
+    Offset(state, label, 0, 0, true)
+    return WriteNameAnchor(label, uf.HealthBarsContainer.healthBar, plan, width)
 end
 
 function G.LimitNativeName(uf, setup, badgeShown, plan, width)
@@ -365,6 +396,7 @@ end
 local CombatWritable = is1202 and CombatWritable122 or CombatWritableBase
 G.CombatWritable = CombatWritable
 local function CombatPointWritable(region) return CombatWritable(region) and Finite(region:GetEffectiveScale()) end
+G.CombatPointWritable = CombatPointWritable
 local function OptionalCombatPointWritable(region)
     return CombatWritable(region, true) and (not region or Finite(region:GetEffectiveScale()))
 end
@@ -384,7 +416,7 @@ end
 
 function G.CombatControlAuras(uf)
     local auras = uf.AurasFrame
-    return Public(auras) and (not auras or OptionalCombatPointWritable(auras.CrowdControlListFrame)
+    return CombatWritable(auras, true) and (not auras or OptionalCombatPointWritable(auras.CrowdControlListFrame)
         and OptionalCombatPointWritable(auras.LossOfControlFrame))
 end
 

@@ -25,7 +25,7 @@ UnitIsPlayer = function() return false end
 for _, name in ipairs({ "NameplateStyle", "NameplateText", "NameplateAuraDisplay", "NameplateExtensions" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/" .. name .. ".lua"))("MSUF_Suite", NS)
 end
-for _, name in ipairs({ "Modes", "Geometry", "Layout" }) do
+for _, name in ipairs({ "Modes", "Geometry", "PlateAnchors", "Layout" }) do
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. name .. ".lua"))("MSUF_Suite_Nameplates", private)
 end
 
@@ -98,7 +98,7 @@ for _, forever in ipairs({ false, true }) do
     Apply(uf)
     assert(health.LeftText.x == -6 and health.LeftText.y == -14,
         "a writable nameplate acquired in combat left HP text at the native anchor")
-    assert(module.pendingPlates[uf] and not uf.SoftTargetFrame.y, "unrelated layout did not defer")
+    assert(module.pendingPlates[uf] and uf.SoftTargetFrame.y == 5, "a writable soft target missed the combat layout")
     if forever then
         assert(not next(uf.name.points), "changed the Forever name's independent anchor")
     else
@@ -122,6 +122,8 @@ for _, forever in ipairs({ false, true }) do
     Apply(uf)
     assert(health.LeftText.y == -14 and uf.SoftTargetFrame.y == 5, "normal replay did not finish the layout")
 
+    config.enemySoftTargetOffsetY = nil
+    Layout.Configure(Views(config))
     combat = true
     for i = 1, forever and 4 or 6 do
         local blocked, bar = Plate()
@@ -223,7 +225,7 @@ for _, forever in ipairs({ false, true }) do
         "health bars ignored the center setting")
     combat = true
     neutral:UpdateAnchors()
-    assert(name.points.BOTTOMLEFT[4] == 50, "a native combat rebuild reused the previous custom health height")
+    assert(name.points.BOTTOMLEFT[4] == 56, "a writable native rebuild dropped the configured health height")
 
     local cast = Region()
     cast.Icon, cast.Text = Region(), Region()
@@ -265,8 +267,57 @@ for _, forever in ipairs({ false, true }) do
     Apply(neutral)
     assert(name.points.TOPLEFT[1] == neutralHealth and name.points.TOPRIGHT[1] == neutralHealth and name.justify == "RIGHT",
         "a name-only plate lost the chosen manual alignment")
+    Layout.Restore(neutral)
+    config.neutralPlateNameOnly, config.enemyHealthHeightDelta = false, 0
+    Layout.Configure(Views(config))
+    combat = true
+    neutralHealth.protected = true
+    neutral:UpdateAnchors()
+    assert(not name.points.TOPRIGHT, "manual anchor used a protected owner")
+    neutralHealth.protected = false
+    Apply(neutral)
+    assert(name.points.TOPRIGHT and name.points.TOPRIGHT[1] == neutralHealth and name.points.TOPRIGHT[3] == -32
+        and name.justify == "RIGHT", "a new plate missed its manual combat anchor")
+    local pinnedWrites, pinnedChecks = writes, checks
+    for _ = 1, 100 do Apply(neutral) end
+    assert(writes == pinnedWrites and checks == pinnedChecks, "manual anchor repeated protected checks or writes")
+    neutral:UpdateAnchors()
+    assert(name.points.TOPRIGHT and name.points.TOPRIGHT[1] == neutralHealth, "native reset displaced the manual anchor")
+    combat = false
+    Layout.Restore(neutral)
+    assert(name.points.RIGHT[1] == (forever and neutral.HealthBarsContainer or neutralHealth.Text)
+        and name.justify == (forever and "CENTER" or "LEFT"), "manual combat anchor lost the native name shape")
+    -- A chosen name anchor takes priority over an otherwise valid mirrored
+    -- header. The ordinary HP label must still receive its own offset.
+    combat = true
+    config.enemyMirrorHeader, config.enemyTextMode, config.enemyHealthTextOffsetY = true, 2, 9
+    Layout.Configure(Views(config))
+    neutral:UpdateAnchors()
+    assert(name.points.TOPRIGHT and neutralHealth.LeftText.y == 9, "manual name suppressed the independent HP offset")
+    Layout.Restore(neutral)
+    config.enemyNameRelativeAnchor, config.enemyNameOffsetX, config.enemyNameOffsetY = nil, 0, 0
+    config.enemyHealthTextOffsetY = 0
     NS.AnchorPoints[5] = nil
     private.FriendlyNames = nil
+    private.NameText = { limits = { neutral = { pixels = 66, healthSize = 10 } } }
+    Layout.NameLimits()
+    NamePlateSetupOptions.horizontalScale, NamePlateSetupOptions.verticalScale, NamePlateSetupOptions.insetWidth = 1, 1, 12
+    NamePlateSetupOptions.unitNameAnchorStyle = 1
+    NamePlateConstants = { NAME_PLATE_WIDTH = forever and 190 or 230, CLASSIC_NAME_PLATE_WIDTH = 152 }
+    Layout.Configure(Views(config))
+    Apply(neutral)
+    assert(name.points.RIGHT and name.points.RIGHT[3] == 70, "inactive mirror setting defeated the name width limit")
+    module.activeUnits[neutral.unit] = nil
+    Layout.Restore(neutral, true)
+    config.enemyMirrorHeader = false
+    Layout.Configure(Views(config))
+    neutral:UpdateAnchors()
+    Apply(neutral)
+    assert(name.points.RIGHT and name.points.RIGHT[3] == 70, "recycled plate could not enter a width-only layout in combat")
+    combat = false
+    Layout.Restore(neutral)
+    private.NameText.limits = {}
+    Layout.NameLimits()
 end
 -- The native driver frequently reuses the same plate. The backing record can
 -- be retained after restore, but cannot keep an old frame or an obsolete edge.

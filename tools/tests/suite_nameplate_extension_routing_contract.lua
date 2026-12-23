@@ -56,6 +56,7 @@ NS.NameplateStyle.Elements = {}
 P.Geometry, P.Key = { Point = function() end }, {}
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("Plates", P)
 P.Extensions.OnAnchors = function() order[#order + 1] = "extensions" end
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateAnchors.lua"))("Plates", P)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Layout.lua"))("Plates", P)
 P.Layout.Bind(owner)
 P.Layout.Reapply = function(uf)

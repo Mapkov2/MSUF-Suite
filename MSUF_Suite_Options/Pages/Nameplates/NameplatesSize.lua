@@ -261,12 +261,12 @@ end
 
 function Size.Build(ui, selection, body)
     P.PreviewInteraction.DropOpenSettings(selection, nil, "Reset position")
-    selection.resetButton:Hide()
+    if selection.resetButton then selection.resetButton:Hide() end -- older hosts always create it
     local bar = P.PreviewFields.New(ui.ctx, body, { columns = P.PreviewFields.Columns, indent = 8 })
     ui.sizeBar = bar
     if ui.mod.spec.homes then
-        local reset = P.T.Button(selection, "Reset size", 92, 22)
-        reset:SetPoint("RIGHT", selection.resetButton, "LEFT", -6, 0)
+        local reset = P.PreviewCanvas.FitToolbarButton(P.T.Button(selection, "Reset size", 92, 22))
+        reset:SetPoint("TOPRIGHT", selection, "TOPRIGHT", -8, -3)
         reset:SetScript("OnClick", function()
             local handle = body._selectedHandle
             local width, height = Size.Keys(handle)

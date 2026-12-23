@@ -321,7 +321,8 @@ do
             MirrorHeader = function() return false end,
             ClassicNativePlate = function() return false end,
             NameOnlyExtraWidth = function() return 0 end,
-            Elements = { { key = "HealthText", section = "health" }, { key = "Name", section = "health" },
+            Elements = { { key = "Health" }, { key = "SoftTarget" }, { key = "RaidIcon" },
+                { key = "Auras" }, { key = "Buffs" }, { key = "Classification" }, { key = "HealthText", section = "health" }, { key = "Name", section = "health" },
                 { key = "Level", section = "health" }, { key = "Cast", section = "castbar" },
                 { key = "CastIcon", section = "castbar" }, { key = "ControlAura", section = "auras" } },
         },
@@ -360,6 +361,7 @@ do
         useClassicHealthBar = false, healthBarHeight = 20, castBarHeight = 10,
     }
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Geometry.lua"))("Plates", P)
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateAnchors.lua"))("Plates", P)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Layout.lua"))("Plates", P)
     local uf = BaseRegion()
     uf.showOnlyName = SECRET

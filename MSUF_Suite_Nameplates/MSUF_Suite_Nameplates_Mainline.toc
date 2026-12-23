@@ -11,6 +11,7 @@
 Bootstrap.lua
 Modes.lua
 Geometry.lua
+PlateAnchors.lua
 Layout.lua
 Roles.lua
 Text.lua

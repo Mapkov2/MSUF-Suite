@@ -554,7 +554,11 @@ end
 do
     local config = P.S.Config("nameplates")
     local prior, previousFriendly = config.enemyHealthTextVisible, config.friendlyHealthTextVisible
+    assert(P.Get("nameplates", "enemyLook") == saved.enemyLook, "cold navigation changed the Enemy look")
     assert(P.Set("nameplates", "enemyHealthTextVisible", true))
+    -- Editing the preset switches it to Custom. Subsequent navigation must preserve that look.
+    assert(P.Get("nameplates", "enemyLook") == 3, "editing Enemy HP text did not select Custom")
+    saved.enemyLook = 3
     assert(P.NameplatesNav.Reveal("enemyHealthTextMouseover", { kind = "enemy" }))
     mw:RunTimers(1000)
     local hp, mouseover = assert(PartSwitch(Registry.PartOf("enemyHealthTextVisible").key)), assert(EditorWidget("enemyHealthTextMouseover"))
@@ -1468,7 +1472,6 @@ do
         assert(selected and anchored and exact and M.activeKey == "suite_nameplates"
             and select(2, P.NameplatesNav.Current()) == Registry.PartOf(key).key, "search did not reveal " .. key .. " in its part")
     end
-    assert(not M.cache.opt_bars.sections.suite_nameplate_outline, "the Bars scope still builds Frame Outline")
     assert(not records["msufsuite.nameplates.hideHealthBarBorders"], "the replaced border switch remained searchable")
     assert(not records["msufsuite.nameplates.enemyBorderEnabled"], "the replaced border toggle remained searchable")
     local rule = P.catalog.nameplates.rules.enemyOutlineMode
@@ -1484,7 +1487,15 @@ do
     preview:ShowSample("enemy")
     preview:Paint()
     assert(Suite.NameplateStyle.OutlineOff(P.NameplatesPreviewState.Bars(preview, "enemy"), "enemy"), "Off did not reach the preview")
-    assert(M.SelectPage("opt_bars"))
+    -- Only the legacy Bars scope owns a section cache and a reset provider.
+    -- Core 8 hosts the shape presets and routes outline controls to Nameplates.
+    local textures = P.NameplateBarTextures
+    if M.RegisterSlantedPresetTarget then
+        assert(not textures.Specs.outline.registered, "the editor left Frame Outline registered on Bars")
+    else
+        assert(M.SelectPage("opt_bars"))
+        assert(not M.cache.opt_bars.sections.suite_nameplate_outline, "the Bars scope still builds Frame Outline")
+    end
     P.RuleRow("opt_bars", "nameplates", P.catalog.nameplates.rules.enemyBarsOverride).set(false)
     local before = P.Get("nameplates", "hideHealthBarBorders")
     local Shared = Suite.HostBridge.SharedNameplateBars
@@ -1511,8 +1522,21 @@ do
         "Custom outline reactivated a hidden saved Suite outline when leaving Shared")
     override.set(false)
     assert(P.Set("nameplates", "hideHealthBarBorders", true))
-    local scope = assert(M.BarsScopeResetProvider("opt_bars"), "the Nameplates scope lost its reset")
-    assert(scope.reset() and P.Get("nameplates", "hideHealthBarBorders") == false, "the scope reset left the saved outline on")
+    if M.RegisterSlantedPresetTarget then
+        local confirm, accept = P.Confirm
+        P.Confirm = function(key, _, callback)
+            assert(key == "nameplate-bars-reset")
+            accept = callback
+        end
+        assert(textures.ConfirmReset("bars"))
+        P.Confirm = confirm
+        assert(accept, "the Nameplates editor lost its bar reset confirmation")()
+        mw:RunTimers(1000)
+    else
+        local scope = assert(M.BarsScopeResetProvider("opt_bars"), "the Nameplates scope lost its reset")
+        assert(scope.reset())
+    end
+    assert(P.Get("nameplates", "hideHealthBarBorders") == false, "the reset left the saved outline on")
     assert(P.Set("nameplates", "hideHealthBarBorders", before))
     assert(M.SelectPage("suite_nameplates"))
     local configured = P.Get("nameplates", "enemyHighlightFocus")
@@ -1611,13 +1635,17 @@ do
     local arrow = assert(preview.kit.entries["enemy.target"]).region
     local bar = preview.selection
     -- Owner rule 2: no Open settings; Reset moved from the bar into the selected part's tools.
-    assert(not bar.openButton:IsShown() and bar.noOpen and not bar.resetButton:IsShown(), "Nameplates still shows Open settings")
+    assert(not bar.openButton:IsShown() and bar.noOpen, "Nameplates still shows Open settings")
+    assert(not bar.resetButton or not bar.resetButton:IsShown(), "Nameplates shows a second position reset")
+    local toolbarHeight = bar:GetHeight()
     assert(arrow:IsVisible() and bar:IsVisible(), "fixture target arrow or X/Y toolbar is hidden")
     arrow:GetScript("OnMouseDown")(arrow, "LeftButton")
     arrow:GetScript("OnMouseUp")(arrow, "LeftButton")
     arrow:GetScript("OnClick")(arrow, "LeftButton")
     mw:RunTimers(1000)
     assert(preview.selectedTools.reset:IsShown(), "the selected part's tools lack Reset")
+    assert((not bar.resetButton or not bar.resetButton:IsShown()) and bar:GetHeight() == toolbarHeight,
+        "selecting an element brought back the second reset or shifted the toolbar")
     assert(preview.body._selectedHandle == arrow and bar.editX:IsEnabled() and bar.editY:IsEnabled(),
         "same-page settings navigation dropped the preview selection and disabled X/Y")
     local x, y = P.Get("nameplates", arrow.keyX), P.Get("nameplates", arrow.keyY)
@@ -1914,8 +1942,19 @@ do
         "enemy castbar lost its interrupt settings link (kickReadyLink row not built)")
     if interruptLink and interruptLink:IsVisible() then
         interruptLink:GetScript("OnClick")(interruptLink, "LeftButton")
-        assert(M.activeKey == "opt_castbar", "cold interrupt settings link was deferred")
-        local _, toggle = M.RuntimeControlCatalog.FindBySettingKey("general.kickReadyShowNameplates", "opt_castbar")
+        local key, toggle = "general.kickReadyShowNameplates"
+        if host:match("8%.0$") then
+            assert(M.activeKey == "frame_defaults", "cold interrupt settings link was deferred")
+            local editor = M.cache.frame_defaults.editorUI
+            assert(editor.inspectedSetting.savedKey == key, "cold link selected the wrong Frame Defaults control")
+            -- A cold editor builds its widgets at the first layout with room for its columns.
+            editor.body:SetSize(1250, 760)
+            editor:Layout()
+            toggle = editor.unitEditorWidgets[editor.inspectedSetting.key]
+        else
+            assert(M.activeKey == "opt_castbar", "cold interrupt settings link was deferred")
+            toggle = select(2, M.RuntimeControlCatalog.FindBySettingKey(key, "opt_castbar"))
+        end
         assert(toggle and toggle:IsVisible(), "cold interrupt link did not open the nameplates toggle")
     end
     assert(M.SelectPage("home"))

@@ -27,20 +27,32 @@ local function ManualNamePlacement(m, anchor)
         local width = m.barWidth - 8 + (m.classic and m.classicInset or 0)
         return "BOTTOM", "TOP", m.classic and 8.625 * m.horizontal or 0, m.nameSpacing, width, "CENTER"
     elseif m.nameAnchor == 2 then
-        local width = m.nativeLevel and m.barWidth + m.reserve - 4 or m.availableNameWidth
-        return "BOTTOMLEFT", "TOPLEFT", 4, m.nameSpacing, width, "LEFT"
+        local width = m.insideWhenAbove and m.barWidth or m.availableNameWidth
+        return "BOTTOMLEFT", "TOPLEFT", 0, m.nameSpacing, width, m.aboveJustify or "LEFT"
     end
     return "LEFT", "LEFT", 4, 0, m.availableNameWidth, "LEFT"
 end
 
-local function NameTextWidth(m, width)
-    if m.centerName or m.namesOnly and not m.nameOnlyScope then return CenteredWidth(m) end
-    if m.nameAnchor == 3 then return width end
-    return m.availableNameWidth
+-- UpdateAnchors sets both edges against the container when the health
+-- value stays inside the bar. The badge then sits outside this text span.
+function Layout.NativeHeader(m, setup)
+    m.insideWhenAbove = setup("healthTextInsideBarWhenNameAboveHealthBar", m.forever)
+    local justify = NamePlateSetupOptions.nameJustificationWhenAboveHealthBar
+    m.aboveJustify = Public(justify) and (justify == "LEFT" or justify == "CENTER" or justify == "RIGHT")
+        and justify or (m.forever and "CENTER" or "LEFT")
+end
+
+-- Measure the editor's own formatted value after its font has been applied.
+-- Native text starts 4 in from the right and leaves 2 before the name.
+function Layout.NameRoom(s, m)
+    if m.namesOnly or m.nameAnchor == 3 or m.nameAnchor == 2 and m.insideWhenAbove then return m.barWidth end
+    local width = s.value:GetStringWidth()
+    if not Public(width) or not width then width = 0 end
+    return math.max(1, m.barWidth - (m.nameAnchor == 1 and 10 or 6) - width)
 end
 
 local function NameAnchor(m, prefix)
-    if m.skinDisabled or m.namesOnly and not m.nameOnlyScope or Get(m, "look") == 2 then return end
+    if not m.styled or m.namesOnly and not m.nameOnlyScope then return end
     return P.Suite.NameplateText.NameAnchor(m.view, prefix)
 end
 
@@ -48,10 +60,9 @@ function Layout.RenderName(s, m, SetupNumber, Place)
     local prefix, name, bar = s.prefix, s.name, s.bar
     name:EnableMouse(not m.npcWorldName and not s.static)
     local Text, view, baseFont = P.Suite.NameplateText, m.view, m.classic and 10 or m.forever and 14 or 12
-    m.centerName = not (m.npcWorldName or m.skinDisabled) and Get(m, "look") ~= 2
-        and Get(m, prefix) and Get(m, m.scope .. "CenterName")
+    m.centerName = m.styled and Get(m, m.scope .. "CenterName")
     local shared = not (m.npcWorldName or m.skinDisabled) and Text.Shared(view)
-    m.textBaseline = shared and Get(m, "look") ~= 2 and shared.fontBaselineOffset or 0
+    m.textBaseline = m.styled and shared and shared.fontBaselineOffset or 0
     local textOn = shared or Get(m, prefix .. "TextEnabled")
     local rawSize = textOn and Text.ResolveSize(view, prefix .. "NameSize", shared) or 0
     local size = m.customPlateSize and P.Suite.NameplateStyle.ScaleFontSize(rawSize, view, m.classic, baseFont) or rawSize
@@ -79,7 +90,7 @@ function Layout.RenderName(s, m, SetupNumber, Place)
         width, justify = manualWidth, manualJustify
     end
     name:SetWidth(width)
-    s.nameText:SetWidth(NameTextWidth(m, width))
+    s.nameText:SetWidth(width)
     s.nameText:SetJustifyH(justify)
 end
 
@@ -109,10 +120,7 @@ function Layout.ManualNameOffsets(name, x, y)
         point, relative, baseX, justify = "BOTTOMRIGHT", "TOPRIGHT", -4, "RIGHT"
         width = math.max(1, barWidth - 10 - s.value:GetStringWidth())
     end
-    local textWidth = m.namesOnly and not m.nameOnlyScope and CenteredWidth(m)
-        or (mirrored or m.nameAnchor == 3) and width or m.availableNameWidth
-    local textCenter = (textWidth - math.min(stringWidth, textWidth)) * AxisAnchor(justify, "LEFT", "RIGHT")
-        + (textWidth - width) / 2
+    local textCenter = (width - math.min(stringWidth, width)) * AxisAnchor(justify, "LEFT", "RIGHT")
     local manualX = barX + barWidth * AxisAnchor(relative, "LEFT", "RIGHT") + baseX
         - width * AxisAnchor(point, "LEFT", "RIGHT") + textCenter
     local manualY = barY + barHeight * AxisAnchor(relative, "BOTTOM", "TOP") + baseY + (m.textBaseline or 0)
@@ -130,9 +138,7 @@ function Layout.HealthTextAnchor(nameAnchor, insideWhenAbove, classicBar)
 end
 
 function Layout.PlaceHealthText(s, m, SetupToggle, Place)
-    local point, relative, x, y = Layout.HealthTextAnchor(m.nameAnchor,
-        SetupToggle("healthTextInsideBarWhenNameAboveHealthBar", false), SetupToggle("useClassicHealthBar", m.classic))
-    s.healthText:SetWidth(78)
+    local point, relative, x, y = Layout.HealthTextAnchor(m.nameAnchor, m.insideWhenAbove, SetupToggle("useClassicHealthBar", m.classic))
     s.value:SetJustifyH("RIGHT")
     s.value:SetJustifyV(point == "BOTTOMRIGHT" and "BOTTOM" or "MIDDLE")
     Place(s, s.healthText, point, s.bar, relative, x, y, "HealthText")

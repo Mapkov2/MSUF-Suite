@@ -4,7 +4,7 @@ local Public, Finite, Safety = NS.Public, NS.Finite, NS.Safety
 local Mode, Key = private.Mode, private.Key
 local Layout = {}
 private.Layout = Layout
-local Geometry = private.Geometry
+local Geometry, Parts = private.Geometry, private.PlateAnchors
 local Point, Offset, Link, Accessible = Geometry.Point, Geometry.Offset, Geometry.Link, Geometry.Accessible
 local CastOffsets, Writable = Geometry.CastOffsets, Geometry.Writable
 local states = setmetatable({}, { __mode = "k" })
@@ -29,18 +29,6 @@ local function AcquireState(uf)
     end
     return { offsets = {}, links = {} }
 end
--- Move each known native aura anchor from its own base; nativeFixed marks XML anchors.
-local NATIVE_FIXED = true
-local function AuraAnchor(state, uf, region, point, owner, relative, x, y, dx, dy, nativeFixed)
-    if dx == 0 and dy == 0 then return end
-    if not Accessible(region) or not owner then
-        Defer(uf)
-        return
-    end
-    Geometry.SaveLink(state.links, region, point, owner, relative, x, y, nativeFixed)
-    Point(region, point, owner, relative, x + dx, y + dy)
-end
-
 local function RestoreLinks(state, uf, recycled)
     local links, moved = state.links, movedParts[uf]
     -- A moved spell icon hangs on the castbar, the links below hang the castbar on the icon: the icon goes back first.
@@ -152,8 +140,10 @@ local function MirrorHeader(state, uf, prefix, plan, setup, config, nameWidth)
         Defer(uf)
         return nil
     end
-    state.header = { name = name, value = value, health = health, container = container,
-        inside = inside, justify = justify or "LEFT", spacing = spacing }
+    local header = state.headerRecord or {}
+    header.name, header.value, header.health, header.container = name, value, health, container
+    header.inside, header.justify, header.spacing = inside, justify or "LEFT", spacing
+    state.headerRecord, state.header = header, header
     name:SetPointsOffset(0, 0)
     value:SetPointsOffset(0, 0)
     state.offsets[name], state.offsets[value] = nil, nil
@@ -214,14 +204,27 @@ local function Settle(uf)
     if textures and textures.inUse then textures.OnLayout(uf) end
 end
 
+local function ResetParts(state)
+    state.partsStarted, state.partsDone, state.offsetsDone, state.levelDone = nil, nil, nil, nil
+    state.rowsDone, state.controlDone = nil, nil
+end
+
+-- During lockdown a retired frame has no owner. The next binding can
+-- restore its surviving XML points, styles and offsets after preflight.
 local function Restore(uf, recycled)
     local state = states[uf]
     if not state then return end
-    if recycled then state.nameWidthGeneration = nil end
     if NS.IsCombatLocked() or Safety.IsForbidden(uf) then
         Defer(uf)
-        return
+        -- OnRemoved supplies a boolean. False means ClearUnit is still to
+        -- come. Ordinary visible rollbacks omit the argument altogether.
+        if recycled ~= nil then
+            state.retired, state.nameWidthGeneration, state.generation = true, nil, nil
+            return
+        end
+        if not state.retired or Safety.IsForbidden(uf) or not Parts.CanRelease(state, uf) then return end
     end
+    recycled = recycled or state.retired
     if recycled then
         -- ApplyFrameOptions and UpdateAnchors rebuild these sizes, anchors
         -- and justification before the pooled frame represents a new unit.
@@ -281,33 +284,30 @@ local function OnAnchors(uf)
         -- badge reservation. Restore only fixed XML links before applying
         -- saved offsets again; rebuilt anchors belong to Blizzard.
         local links, retained = state.links, 0
-        for _, link in ipairs(links) do
+        for index = 1, #links do
+            local link = links[index]
             if link.nativeFixed then
-                if locked then
-                    retained = retained + 1
-                    links[retained] = link
-                elseif Accessible(link[1]) then
+                if not locked and Accessible(link[1]) then
                     Point(unpack(link))
                 else
-                    Defer(uf)
+                    -- An inaccessible row keeps its original point even outside combat.
+                    -- Swap so the free list never gets a second reference to a retained record.
+                    if not locked then Defer(uf) end
+                    retained = retained + 1
+                    links[index], links[retained] = links[retained], link
                 end
-            elseif locked then
-                -- No native writes run inside this loop during lockdown.
-                -- Release both native owners before reusing the record.
-                link[1], link[3], links.spare = links.spare, nil, link
             end
         end
+        -- Only recycle after the writes above, which can re-enter the layout.
         for index = retained + 1, #links do
             local link = links[index]
             links[index] = nil
-            if not locked then link[1], link[3], links.spare = links.spare, nil, link end -- only now: a write above can re-enter
+            link[1], link[3], links.spare = links.spare, nil, link
         end
         Geometry.NativeAnchorsReset(state, uf) -- Blizzard rebuilt the anchors and justification.
-        state.nameWidthGeneration = nil
-        state.healthTextApplied = nil
-        state.generation = nil
-        state.nativeReset = true
-        state.combatCastApplied = nil
+        state.nameWidthGeneration, state.healthTextApplied, state.generation = nil, nil, nil
+        state.nativeReset, state.combatCastApplied = true, nil
+        if state.partsStarted then ResetParts(state) end
     end
     local active = not forbidden and module.active
         and (not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf))
@@ -354,26 +354,6 @@ function Layout.Observe(uf)
     hooked[uf] = true
 end
 
--- The native level frames and the Suite's own level number. The badge is
--- evaluated once per layout pass: Blizzard's name anchor and the control
--- aura reservation below depend on it too.
-local function LevelOffsets(state, uf, prefix, plan, setup, config, force)
-    local level = plan.Level
-    local classic = Public(setup.useClassicHealthBar) and setup.useClassicHealthBar == true
-    local namesOnly = private.HealthNameOnly(uf)
-    namesOnly = Public(namesOnly) and namesOnly == true
-    local badgeShown = Geometry.LevelBadgeShown(uf, uf.unit)
-    local mode = NS.NameplateStyle.LevelMode(NS.Client.isForever, classic, true,
-        config[Key[prefix].LevelEnabled], config.levelAppearance, badgeShown, namesOnly)
-    local classicLevel = mode == "classic"
-    Offset(state, uf.LevelFrame, classicLevel and level[1] or 0, classicLevel and level[2] or 0, force)
-    local moveBadge = badgeShown == true and mode == "badge"
-    Offset(state, uf.PlayerLevelDiffFrame, moveBadge and level[1] or 0, moveBadge and level[2] or 0, force)
-    local ownLevel = mode == "number"
-    Offset(state, module.levelLabels[uf], ownLevel and level[1] or 0, ownLevel and level[2] or 0, force)
-    return badgeShown
-end
-
 -- The name follows the health text when Blizzard anchors it there.
 -- NamePlateConstants.NAME_ANCHOR_STYLES (Blizzard_NamePlateConstants.lua).
 local INSIDE_BAR, ABOVE_BAR = 1, 2
@@ -407,8 +387,13 @@ local function NativeNameLayout(state, uf, plan, config, castApplied, limit, loc
     local center = plan.centerName
     local nameOnly = plan.fitName and private.FriendlyNames.IsNameOnly(uf)
         or Public(uf.showOnlyName) and uf.showOnlyName == true and Geometry.NameOnlyExtra(config, NamePlateSetupOptions) > 0
-    if locked and limit and not center and not nameOnly and plan.nameAnchor then return state end
     local setup = NamePlateSetupOptions
+    if locked and not center and not nameOnly then
+        if plan.nameAnchor then return state end
+        if plan.mirror and Public(setup.unitNameAnchorStyle) and Public(uf.showOnlyName)
+            and NS.NameplateStyle.MirrorHeader(config.enemyMirrorHeader, config.enemyTextMode,
+                setup.unitNameAnchorStyle, uf.showOnlyName) then return state end
+    end
     local widthChanged = limit and (not state or state.nameWidthGeneration ~= generation)
     local wanted = center or nameOnly or limit
     if wanted and anchor and not widthChanged and not castApplied and anchor.generation == generation
@@ -445,14 +430,14 @@ end
 
 -- Native acquisition/rebuild can happen during lockdown. Place the ordinary
 -- HP text on writable plates now so it matches plates laid out before combat.
--- The rest of the layout still uses the existing post-combat replay.
-local function ApplyCombatHealthText(state, uf, prefix, plan, config)
+-- The post-combat replay remains responsible for any refused writes.
+local function ApplyCombatHealthText(state, uf, plan, config)
     local x, y = plan.HealthText[1], plan.HealthText[2]
-    if x == 0 and y == 0 or state and (state.healthTextApplied or state.header) then return end
+    if state and (state.healthTextApplied or state.header) then return end
     if not CombatWritable(uf) then return end
     local namesOnly, setup = private.HealthNameOnly(uf), NamePlateSetupOptions
     if not Public(namesOnly) or namesOnly ~= false or not Public(setup.unitNameAnchorStyle) then return end
-    if prefix == "enemy" and NS.NameplateStyle.MirrorHeader(config.enemyMirrorHeader,
+    if plan.mirror and not (state and state.nameAnchor) and NS.NameplateStyle.MirrorHeader(config.enemyMirrorHeader,
         config.enemyTextMode, setup.unitNameAnchorStyle, namesOnly) then return end
 
     local container = uf.HealthBarsContainer
@@ -480,87 +465,21 @@ local function ApplyCombatHealthText(state, uf, prefix, plan, config)
     Layout.Observe(uf)
 end
 
-local CONTROL_REGIONS = { "CrowdControlListFrame", "LossOfControlFrame" }
--- UpdateControlAnchors follows the shown level frame itself, including its
--- Classic inset. A hidden badge no longer needs room in the portable layout.
-local function ControlAuraAnchors(state, uf, plan, config)
-    local control, container, auraFrame = plan.ControlAura, uf.HealthBarsContainer, uf.AurasFrame
-    if not auraFrame then return end
-    local badge = uf.PlayerLevelDiffFrame
-    if badge and not Accessible(badge) then return Defer(uf) end
-    local shown = badge and badge:IsShown()
-    if not Public(shown) then return Defer(uf) end
-    local owner = shown and badge or container
-    local hide = shown and config.barGeometry == Mode.SAME_GEOMETRY and not private.Level.NativeBadgeVisible(uf)
-    if not hide and control[1] == 0 and control[2] == 0 then return end
-    for _, key in ipairs(CONTROL_REGIONS) do
-        local region = auraFrame[key]
-        if Accessible(region) then
-            Geometry.SaveLink(state.links, region, "LEFT", owner, "RIGHT", 5, 0)
-            Point(region, "LEFT", hide and container or owner, "RIGHT", 5 + control[1], control[2])
-        else
-            Defer(uf)
-        end
-    end
-end
-
--- The debuff and buff lists at their fixed native anchors.
-local function AuraAnchors(state, uf, plan)
-    local auras, auraFrame = plan.Auras, uf.AurasFrame
-    AuraAnchor(state, uf, auraFrame and auraFrame.DebuffListFrame, "LEFT", uf.HealthBarsContainer, "LEFT",
-        0, 0, auras[1], auras[2], NATIVE_FIXED)
-    local buff = plan.Buffs
-    AuraAnchor(state, uf, auraFrame and auraFrame.BuffListFrame, "RIGHT", uf.ClassificationFrame,
-        "LEFT", -5, 0, buff[1], buff[2], NATIVE_FIXED)
-end
-
--- The debuffs also follow the name or health bar through Blizzard's padding
--- CVar (GetCVarNumberOrDefault, Blizzard_SharedXMLBase/CvarUtil.lua).
-local function DebuffPaddingAnchor(state, uf, plan, setup)
-    local auras, name, anchor = plan.Auras, plan.Name, setup.unitNameAnchorStyle
-    local debuffs = uf.AurasFrame and uf.AurasFrame.DebuffListFrame
-    local centered = state.nameAnchor and state.nameAnchor.centered
-    local debuffX = auras[1] - (anchor ~= 1 and not centered and name[1] or 0)
-    local debuffY = auras[2] - (anchor ~= 1 and name[2] or 0)
-    if not debuffs or (debuffX == 0 and debuffY == 0) then return end
-    local padding = GetCVarNumberOrDefault(NamePlateConstants.DEBUFF_PADDING_CVAR)
-    if Finite(padding) then
-        local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-        AuraAnchor(state, uf, debuffs, "BOTTOM", anchor == 1 and health or uf.name, "TOP", 0, padding,
-            debuffX, debuffY)
-    else
-        Defer(uf)
-    end
-end
-
-local function ElementOffsets(state, uf, plan, force, anchored)
-    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    local name, value, raid = plan.Name, plan.HealthText, plan.RaidIcon
-    local namesOnly = private.HealthNameOnly(uf) == true
-    Offset(state, uf.HealthBarsContainer, plan.Health[1], plan.Health[2], force)
-    if not anchored then Offset(state, uf.name, name[1], name[2], force) end
-    local label = health and (health.LeftText or health.Text)
-    Offset(state, label, value[1], value[2], force)
-    state.healthTextApplied = state.offsets[label] ~= nil
-    Offset(state, uf.SoftTargetFrame, plan.SoftTarget[1], plan.SoftTarget[2], force)
-    local centered = state.nameAnchor and state.nameAnchor.centered
-    Offset(state, uf.RaidTargetFrame, raid[1] - (namesOnly and not centered and name[1] or 0),
-        raid[2] - (namesOnly and name[2] or 0), force)
-    Offset(state, uf.ClassificationFrame and uf.ClassificationFrame.classificationIndicator,
-        plan.Classification[1] - raid[1], plan.Classification[2] - raid[2], force)
-end
-
-local function PlaceNameAndOffsets(state, uf, prefix, plan, setup, config, height, badge, center, width, force)
+local function PlaceNameAndOffsets(state, uf, prefix, plan, setup, config, height, badge, width, force)
     local anchored, pending
     if plan.centerName or plan.fitName or plan.nameAnchor
         or uf.showOnlyName == true and NS.NameplateStyle.HasPlateSize(config) then
-        anchored, pending = AnchorName(state, uf, plan, center, setup, height, badge, width, config)
+        anchored, pending = AnchorName(state, uf, plan, plan.centerName, setup, height, badge, width, config)
     end
     if not anchored and width and not NS.NameplateStyle.MirrorHeader(config.enemyMirrorHeader,
         config.enemyTextMode, setup.unitNameAnchorStyle, uf.showOnlyName) then
         anchored, pending = PlaceNativeName(state, uf, plan, setup, height, badge, false, nil, width)
     end
-    ElementOffsets(state, uf, plan, force, anchored)
+    Parts.Offsets(state, uf, plan, force, anchored)
+    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
+    local label = health and (health.LeftText or health.Text)
+    Offset(state, label, plan.HealthText[1], plan.HealthText[2], force)
+    state.healthTextApplied = state.offsets[label] ~= nil
     if not anchored then
         local mirrored = MirrorHeader(state, uf, prefix, plan, setup, config, width)
         if mirrored == nil then return end
@@ -595,6 +514,7 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
     if label and not CombatWritable(label) then return end
     local badge
     if NS.Client.isForever and config.barGeometry == Mode.SAME_GEOMETRY then
+        if not CombatWritable(uf.PlayerLevelDiffFrame, true) then return end
         badge = Geometry.LevelBadgeShown(uf, unit)
         if badge == nil or badge and (not Finite(setup.playerLevelDiffWidth) or not Geometry.CombatControlAuras(uf)) then return end
     end
@@ -612,7 +532,7 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
     local baseHeight = Geometry.Apply(state, uf, setup, config, true, prefix, delta, nameOnly)
     if baseHeight and state.combatCastApplied then
         HealthSize(state, uf, setup, width, height, true, baseHeight)
-        if badge then ControlAuraAnchors(state, uf, plan, config) end
+        if badge and not plan.moveControl then Parts.Control(state, uf, plan, config) end
         if CastOffsets(state, uf, plan, setup, true, delta, module.castTimes) then state.castWidth = delta end
     elseif not baseHeight then
         state.combatCastApplied = nil
@@ -621,16 +541,63 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
     return baseHeight ~= nil
 end
 
+local function CombatHealthSize(state, uf, plan)
+    if state and (state.combatCastApplied or state.scope and not state.nativeReset) then return end
+    local unit, setup = uf.unit, NamePlateSetupOptions
+    if not Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf
+        or not CombatWritable(uf) or not Geometry.CombatPointWritable(uf.HealthBarsContainer)
+        or not CombatWritable(uf.CastBarsContainer) or not Finite(setup.castBarToHealthBarSpacing)
+        or not Finite(setup.healthBarHeight) then return end
+    state = state or AcquireState(uf)
+    states[uf], state.combatCastApplied = state, true
+    Layout.Observe(uf)
+    HealthSize(state, uf, setup, plan.width, plan.height, true, setup.healthBarHeight)
+    return true
+end
+
+local function CombatHeader(state, uf, prefix, plan, setup, config, limit)
+    if state.nameAnchor or state.header or plan.centerName or private.HealthNameOnly(uf) then return true end
+    local mirror = plan.mirror and NS.NameplateStyle.MirrorHeader(config.enemyMirrorHeader,
+        config.enemyTextMode, setup.unitNameAnchorStyle, uf.showOnlyName)
+    if not (plan.nameAnchor or mirror) then return true end
+    local container = uf.HealthBarsContainer
+    if not CombatWritable(container) or not Geometry.CombatPointWritable(uf.name) then return end
+    local health = container.healthBar
+    if not CombatWritable(health) or not Geometry.CombatPointWritable(health.Text) then return end
+    local delta = state.healthSize and state.healthSize[1] or 0
+    local width = ConfiguredNameWidth(uf, limit, setup, config, false, delta)
+    if plan.nameAnchor then return Geometry.CombatNameAnchor(state, uf, setup, plan, width) end
+    return MirrorHeader(state, uf, prefix, plan, setup, config, width)
+end
+
+local function CombatParts(state, uf, prefix, plan, config, limit)
+    if state and (state.partsDone or state.scope and not state.nativeReset) then return state end
+    local unit, setup = uf.unit, NamePlateSetupOptions
+    if not Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf
+        or not CombatWritable(uf) or not Public(uf.showOnlyName) or not Public(setup.unitNameAnchorStyle) then return state end
+    state = state or AcquireState(uf)
+    states[uf], state.partsStarted, state.partsDone = state, true, true
+    Layout.Observe(uf)
+    local lean = plainPlates[uf] and uf.showOnlyName == true
+    local ready = not (plan.nameAnchor or plan.mirror) or CombatHeader(state, uf, prefix, plan, setup, config, limit)
+    if ready and (state.header or plan.nameAnchor and state.nameAnchor) then state.nameWidthGeneration = generation end
+    if not Parts.Combat(state, uf, plan, setup, config, lean, ready) or not ready then state.partsDone = nil end
+    return state
+end
+
 local function ApplyCombatLayout(state, uf, prefix, plan, config, limit)
     local castApplied = ApplyCombatCast(state, uf, prefix, plan, config)
+    if plan.healthOnly then castApplied = CombatHealthSize(state, uf, plan) end
     state = states[uf]
     local anchor = state and state.nameAnchor
     local widthChanged = limit and (not state or state.nameWidthGeneration ~= generation)
-    if (plan.centerName or plan.fitName or widthChanged or anchor and anchor.native and (not anchor.width or castApplied or not limit))
+    if (plan.centerName or plan.fitName or widthChanged
+        or anchor and anchor.native and not plan.nameAnchor and (not anchor.width or castApplied or not limit))
         and not Safety.IsForbidden(uf) then
         state = NativeNameLayout(state, uf, plan, config, castApplied, limit, true)
     end
-    ApplyCombatHealthText(state, uf, prefix, plan, config)
+    if plan.parts then state = CombatParts(state, uf, prefix, plan, config, limit) end
+    if plan.moveHealthText then ApplyCombatHealthText(state, uf, plan, config) end
     return castApplied
 end
 
@@ -669,12 +636,16 @@ local function Lay(uf, prefix, force, scope)
     local enabled = plan and (plan.active or limit) and config.look ~= Mode.LOOK_BLIZZARD and config[prefix]
     if not enabled then return state and Restore(uf) end
     local locked, forbidden = NS.IsCombatLocked(), Safety.IsForbidden(uf)
+    if forbidden then return Defer(uf) end
+    if state and state.retired then
+        Restore(uf)
+        state = states[uf]
+        if state then return Defer(uf) end
+    end
     if not plan.active then
-        if forbidden then return Defer(uf) end
         if force and state then state.nameWidthGeneration = nil end
         return LimitNameOnly(state, uf, plan, config, limit, locked)
     end
-    if forbidden then return state and Defer(uf) end
     if state and state.generation == generation and LayUnchanged(state, uf, scope, plan, force, locked) then return end
     if locked then
         Defer(uf)
@@ -704,22 +675,22 @@ local function Lay(uf, prefix, force, scope)
     HealthSize(state, uf, setup, width, height,
         force or prevHeight ~= baseHeight or prevInset ~= (state.geometry and state.geometry.inset), baseHeight)
     local badgeShown = lean and Geometry.LevelBadgeShown(uf, uf.unit)
-    if not lean then badgeShown = LevelOffsets(state, uf, prefix, plan, setup, config, force) end
+    if not lean then badgeShown = Parts.Level(state, uf, prefix, plan, setup, config, force) end
     local nameWidth = ConfiguredNameWidth(uf, limit, setup, config, plan.centerName, width)
     local placed, namePending = PlaceNameAndOffsets(state, uf, prefix, plan, setup, config, baseHeight,
-        badgeShown, plan.centerName, nameWidth, force)
+        badgeShown, nameWidth, force)
     if not placed then return true end
     state.nameWidthGeneration = generation
     if not lean then
-        AuraAnchors(state, uf, plan)
-        ControlAuraAnchors(state, uf, plan, config)
-        DebuffPaddingAnchor(state, uf, plan, setup)
+        Parts.Rows(state, uf, plan, setup)
+        Parts.Control(state, uf, plan, config)
         if plan.auraStyles or state.auraStyles or state.auraPending then ApplyAuraStyles(state, uf, plan.auraStyles) end
         if not CastOffsets(state, uf, plan, setup, force, delta, module.castTimes)
             or (plan.castIconStyle or state.castIconStyle) and not Geometry.CastIconStyle(state, uf, plan) then return Defer(uf) or true end
     end
     state.generation, state.scope, state.lean, state.nameOnly = not namePending and generation or nil, scope, lean, nameOnly
-    state.nativeReset, state.combatCastApplied = nil, nil
+    state.nativeReset, state.combatCastApplied, state.appliedStyle = nil, nil, nil
+    if state.partsStarted then ResetParts(state) end
     Layout.Observe(uf)
     return true
 end
@@ -743,7 +714,10 @@ function Layout.CastWidthDelta(uf, config, prefix)
     return state and state.castWidth or config[prefix .. "CastWidthDelta"] or 0,
         geometry and geometry.iconWidth, geometry and geometry.iconHeight
 end
-function Layout.Bind(owner, plain) module, plainPlates = owner, plain or plainPlates end
+function Layout.Bind(owner, plain)
+    module, plainPlates = owner, plain or plainPlates
+    Parts.Bind(owner)
+end
 function Layout.RestoreAll()
     for uf in pairs(states) do Layout.Restore(uf) end
 end
@@ -786,7 +760,9 @@ local function Plan(config, scope, side, baseline)
     plan.castLayout = plan.castLayout or config.barGeometry == Mode.SAME_GEOMETRY or NS.NameplateStyle.HasPlateSize(config)
         or plan.castWidthMode or plan.castWidth ~= 0 or (config[Key[side].CastHeight] or 0) > 0
         or (config[Key[side].CastIconSize] or 0) > 0
-    plan.active = plan.active or plan.castLayout or plan.width ~= 0 or plan.height ~= 0 or plan.castIconStyle
+    plan.healthOnly = not plan.castLayout and (plan.width ~= 0 or plan.height ~= 0)
+    plan.active = plan.active or plan.castLayout or plan.healthOnly or plan.castIconStyle
+    Parts.Plan(plan, config, side)
     return plan
 end
 

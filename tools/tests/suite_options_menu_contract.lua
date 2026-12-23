@@ -1833,7 +1833,10 @@ do
     ui.sizeBar.visibleFields[2].plus.scripts.OnClick()
     assert(plates.enemyPowerWidth == 1 and plates.enemyPowerHeight == 5 and handle.height == 5,
         "the selected enemy power bar cannot be resized")
-    ui.body.selectionDeps.ResetOffsets(ui.body, handle)
+    assert(ui.body.selectionDeps.ResetOffsets == false and ui.selectedTools.reset:IsShown(),
+        "the selected part must own the only position reset")
+    ui.selectedTools.reset.scripts.OnClick(ui.selectedTools.reset, "LeftButton")
+    assert(plates.enemyPowerOffsetX == 0 and plates.enemyPowerOffsetY == 0, "Reset missed the selected bar's offsets")
     assert(plates.enemyPowerWidth == 1 and plates.enemyPowerHeight == 5,
         "Reset position changed the selected bar's size")
     for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
@@ -2884,7 +2887,7 @@ end
     assert(plates.enemyHealthWidthDelta == 1 and plates.enemyHealthHeightDelta == 5
         and health.width == nativeWidth + 1 and health.height == nativeHeight + 5,
         "selected health size controls did not change runtime settings and preview")
-    ui.body.selectionDeps.ResetOffsets(ui.body, health)
+    ui:ResetHandle(health)
     for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.enemyHealthWidthDelta == 0 and plates.enemyHealthHeightDelta == 0,
         "selected health reset did not restore its dimensions")
@@ -2903,7 +2906,7 @@ end
         "friendly health width did not update its preview and runtime setting: "
             .. tostring(plates.friendlyHealthWidthDelta) .. "/" .. tostring(friendlyHealth.width)
             .. "/" .. tostring(friendlyNativeWidth) .. "/" .. tostring(friendlyHealth:IsShown()))
-    ui.body.selectionDeps.ResetOffsets(ui.body, friendlyHealth)
+    ui:ResetHandle(friendlyHealth)
     for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.friendlyHealthWidthDelta == 0, "friendly health size reset failed")
     S.Set("nameplates", "friendlyNamesOnly", 2)
@@ -2927,7 +2930,7 @@ end
     assert(plates.enemyCastWidthDelta == 1 and plates.enemyCastHeight == 28
         and cast.width == baseCastWidth + 1 and cast.height == 28,
         "inline cast dimensions did not update the profile and preview")
-    ui.body.selectionDeps.ResetOffsets(ui.body, cast)
+    ui:ResetHandle(cast)
     for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.enemyCastWidthDelta == 0 and plates.enemyCastHeight == 0
         and cast.width == baseCastWidth and cast.height == baseCastHeight,
@@ -2951,7 +2954,7 @@ end
     ui.sizeBar.visibleFields[1].plus.scripts.OnClick()
     assert(plates.auraEnemyDebuffScale > auraScale and plates.auraScalePercent == sharedScale,
         "aura size control did not update the selected enemy debuff lane")
-    ui.body.selectionDeps.ResetOffsets(ui.body, Control("enemy.Auras"))
+    ui:ResetHandle(Control("enemy.Auras"))
     for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(plates.auraEnemyDebuffScale == castRules.auraEnemyDebuffScale.default,
         "aura reset did not restore the enemy debuff lane scale")
@@ -2965,7 +2968,7 @@ end
     elite.scripts.OnMouseUp(elite, "LeftButton")
     assert(S.Config("nameplates").enemyClassificationOffsetX == 20
         and S.Config("nameplates").enemyClassificationOffsetY == -9, "native elite icon drag did not save")
-    ui.body.selectionDeps.ResetOffsets(ui.body, elite)
+    ui:ResetHandle(elite)
     for _, field in ipairs(ui.sizeBar.visibleFields) do field.resetButton.scripts.OnClick(field.resetButton) end
     assert(S.Config("nameplates").enemyClassificationOffsetX == 0)
     local cx, cy = 100, 200
@@ -3125,7 +3128,7 @@ end
             "three pixels did not drag at UI scale " .. scale)
     end
     name.GetEffectiveScale = function() return 0.75 end
-    ui.body.selectionDeps.ResetOffsets(ui.body, name)
+    ui:ResetHandle(name)
     assert(S.Config("nameplates").enemyNameOffsetX == 0, "selected-element reset failed")
     local previousSampleKind, previousPersonal = ui.sampleKind, ui.personal
     ui.sampleKind, ui.personal = "enemy", false
@@ -3174,10 +3177,10 @@ end
     local savedPlates = savedRoot.profiles[savedRoot.activeProfile].suite.modules.nameplates
     assert(savedPlates.enemyTargetPrimaryOffsetX == 20 and savedPlates.enemyTargetMirrorOffsetX == 11,
         "independent arrow positions were lost while preparing a reload")
-    ui.body.selectionDeps.ResetOffsets(ui.body, target)
+    ui:ResetHandle(target)
     assert(plates.enemyTargetPrimaryOffsetX == 0 and plates.enemyTargetMirrorOffsetX == 11,
         "resetting one arrow moved the other")
-    ui.body.selectionDeps.ResetOffsets(ui.body, right)
+    ui:ResetHandle(right)
     assert(optionsNS.Set("nameplates", "enemyTargetLayout", 1))
     ui:Paint()
     assert(target:IsShown() and not right:IsShown(), "single layout retained an invisible second drag target")
@@ -3271,7 +3274,7 @@ end
         handle.scripts.OnMouseUp(handle, "LeftButton")
         assert(S.Config("nameplates")["friendlyNpc" .. kind .. "OffsetX"] == before + 9,
             "friendly marker drag did not write its runtime setting")
-        ui.body.selectionDeps.ResetOffsets(ui.body, handle)
+        ui:ResetHandle(handle)
         S.Set("nameplates", "friendlyNpc" .. kind .. "Marker", false)
     end
     S.Set("nameplates", "friendlyNPCs", npcMode)

@@ -136,6 +136,7 @@ do
     private.PlateConfig = function(uf) return NS.NameplateKinds.Views[private.PlateScope(uf)] end
     private.HealthNameOnly = function(uf) return uf.showOnlyName == true end
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Geometry.lua"))("MSUF_Suite_Nameplates", private)
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateAnchors.lua"))("MSUF_Suite_Nameplates", private)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Layout.lua"))("MSUF_Suite_Nameplates", private)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Text.lua"))("MSUF_Suite_Nameplates", private)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Level.lua"))("MSUF_Suite_Nameplates", private)

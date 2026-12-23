@@ -17,7 +17,7 @@ local private = { NS = NS, Extensions = { OnAnchors = function() end } }
 for _, file in ipairs({ "SuiteCatalog", "NameplateStyle", "NameplateText", "NameplateAuraDisplay" }) do
     assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", NS)
 end
-for _, file in ipairs({ "Modes", "Geometry", "Layout" }) do
+for _, file in ipairs({ "Modes", "Geometry", "PlateAnchors", "Layout" }) do
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. file .. ".lua"))("MSUF_Suite_Nameplates", private)
 end
 local function Frame()
@@ -32,6 +32,9 @@ local function Frame()
     function f:SetHeight(value) self.height = value end
     function f:SetSize(w, h) self.width, self.height = w, h end
     function f:IsShown() return true end
+    function f:IsProtected() return self.protected == true end
+    function f:GetEffectiveScale() return self.restricted and "secret" or 1 end
+    function f:CanBeAccessedInContext() return true end
     function f:GetPoint() error("restricted native anchor read") end
     function f:GetWidth() error("restricted native dimension read") end
     function f:GetStringWidth() error("restricted native text read") end
@@ -81,6 +84,19 @@ for _, forever in ipairs({ false, true }) do
                 enemyNameOffsetX = 10, enemyNameOffsetY = 7, enemyHealthTextOffsetX = 3, enemyHealthTextOffsetY = 2 }
             module.config = config
             local function Apply() private.Layout.Configure(Views(config)); private.Layout.Apply(uf, "enemy", config) end
+            combat = true
+            value.restricted = true
+            Apply()
+            assert(uf.name.justify == "LEFT" and not value.points.BOTTOMLEFT and module.pendingPlates[uf],
+                "mirror wrote half of a blocked combat header")
+            value.restricted = nil
+            private.Layout.Apply(uf, "enemy")
+            assert(uf.name.justify == "RIGHT" and value.points.BOTTOMLEFT and value.points.BOTTOMLEFT[1] == health,
+                "a combat acquisition missed the mirrored header")
+            local stable = uf.name.points
+            private.Layout.Apply(uf, "enemy")
+            assert(stable == uf.name.points, "settled mirrored combat header was placed twice")
+            combat = false
             Apply()
             assert(uf.name.justify == "RIGHT" and value.points.BOTTOMLEFT[1] == health,
                 "header did not mirror native name and percent")

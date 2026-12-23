@@ -229,9 +229,10 @@ for _, kind in ipairs(Registry.KINDS) do
     end
 end
 
--- Basics (owner rule 4): only a big part (more than 12 rows and some basics)
--- shows the Basics | All settings tabs, at most eight basics rows; every
--- other part is one page, its All settings. A part's child rows select the child.
+-- The shared Core 8 editor offers Basics above five rows. The standalone
+-- fallback uses twelve. Both cap the short page at eight rows.
+local splitLimit = P.HM.EditorShell and 5 or 12
+if P.HM.EditorShell then assert(P.HM.EditorShell.BasicLimit == splitLimit, "Core editor split threshold changed") end
 local split = 0
 for _, kind in ipairs(Registry.KINDS) do
     for _, part in ipairs(Registry.PartsFor(kind)) do
@@ -240,7 +241,7 @@ for _, kind in ipairs(Registry.KINDS) do
         Check(tabs == inspector.allTab:IsShown(), ("%s %s: one of the two tabs shows"):format(kind, part.key))
         if tabs then
             split = split + 1
-            Check(Registry.Count(InspectorHome(part), kind, suiteFont) > 12, ("%s %s: tabs on a part of %d rows"):format(kind, part.key,
+            Check(Registry.Count(InspectorHome(part), kind, suiteFont) > splitLimit, ("%s %s: tabs on a part of %d rows"):format(kind, part.key,
                 Registry.Count(part, kind, suiteFont)))
             local panel = inspector.current
             if Check(panel and panel:IsShown(), "no Basics for " .. part.key .. " " .. kind) then

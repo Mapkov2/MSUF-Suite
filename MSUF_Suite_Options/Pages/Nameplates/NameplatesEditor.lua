@@ -371,8 +371,7 @@ function Editor:Paint()
     P.NameplatesPreviewMotion.Refresh(self)
 end
 
--- Position back to where the plate's look puts it (the selection bar's Reset and
--- the inspector share it).
+-- The selected part's tools reset the position to the plate's look.
 function Editor:ResetHandle(handle)
     if Layers.NPCWorldNames(self) or P.Combat() then return false end
     local ok = P.ResetRules(ID, nil, nil, { handle.keyX or false, handle.keyY or false })
@@ -393,7 +392,7 @@ local function BuildSelection(ui)
                 ui:Select(handle)
                 return true
             end,
-            ResetOffsets = function(_, handle) return ui:ResetHandle(handle) end,
+            ResetOffsets = false, -- the part's own Reset stays in its tools through selection changes
             NudgeDelta = function(_, dx, dy) return ui.kit:Nudge(dx, dy) end,
         })
         bar:SetPoint("TOPLEFT", tools, "BOTTOMLEFT", 0, -5)

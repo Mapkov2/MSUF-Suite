@@ -127,7 +127,7 @@ local function Fixture(isForever)
     private.Text.styles = setmetatable({}, { __index = function() return { size = 10 } end })
     private.SlantedHealth.BindVisual = function() return true end
     private.NameText.Configure = function() private.Layout.NameLimits() end -- the width of a name follows its font
-    for _, file in ipairs({ "Modes", "Geometry", "Layout", "Level", "FriendlyNames", "ExtensionLayout", "ExtensionEffects", "Extensions",
+    for _, file in ipairs({ "Modes", "Geometry", "PlateAnchors", "Layout", "Level", "FriendlyNames", "ExtensionLayout", "ExtensionEffects", "Extensions",
         "SkinListeners", "HealthAppearance", "PlateVisualState", "Skin" }) do
         assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. file .. ".lua"))("MSUF_Suite_Nameplates", private)
     end

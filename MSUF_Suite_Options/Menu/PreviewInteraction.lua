@@ -394,10 +394,6 @@ local WIDE_MIN, AXIS_Y_END, ACTION_GAP, ACTION_EDGE, ACTION_ROW = 600, 395, 6, 8
 -- The host's X or Y cluster (-, title, box, +) and its left inset in the rows of a compact bar.
 local AXIS_WIDTH, AXIS_INSET, AXIS_ROW = 110, 10, 28
 
--- Damage Meter, Nameplates and the Tooltip preview share the same exact-offset bar. The
--- actions are as wide as their translated captions; where both do not fit side
--- by side, Open settings sits under Reset. A bar without Reset too (Nameplates: the
--- inspector resets) has no row of actions.
 -- MSUF's preview selection bar without its "Open settings" button: clicking an
 -- element already selects its part in the editor's inspector. Reset moves into
 -- the button's place (caption: the name of what it resets, "Reset position" where
@@ -422,6 +418,8 @@ function Interaction.DropOpenSettings(bar, box, caption)
     return bar
 end
 
+-- Stack long translated actions. Core 8 omits Reset on the Nameplates bar
+-- and older hosts hide it. Neither needs an action row.
 function Interaction.LayoutSelectionBar(bar, width)
     if not bar or bar.layoutWidth == width then return end
     -- A column narrower than one cluster has no size yet: the bar takes the width and keeps its layout.
@@ -429,12 +427,12 @@ function Interaction.LayoutSelectionBar(bar, width)
     bar.layoutWidth = width
     local fit = P.PreviewCanvas.FitToolbarButton
     local openWidth = bar.noOpen and -ACTION_GAP or fit(bar.openButton):GetWidth()
-    local resetWidth = fit(bar.resetButton):GetWidth()
+    local resetWidth = bar.resetButton and fit(bar.resetButton):GetWidth() or 0
     local actions = resetWidth + ACTION_GAP + openWidth
     local compact = width < math.max(WIDE_MIN, AXIS_Y_END + 2 * ACTION_EDGE + actions)
     local narrow, stacked = width < 260, compact and width < 10 + actions + ACTION_EDGE
     local height = compact and (narrow and 112 or 84) or 24
-    if compact and bar.noOpen and not bar.resetButton:IsShown() then height = height - AXIS_ROW end
+    if compact and bar.noOpen and not (bar.resetButton and bar.resetButton:IsShown()) then height = height - AXIS_ROW end
     local function Place(region, x, y, point)
         region:ClearAllPoints()
         region:SetPoint(point or "TOPLEFT", bar, point or "TOPLEFT", x, y)
@@ -449,7 +447,9 @@ function Interaction.LayoutSelectionBar(bar, width)
     Place(bar.axisX, compact and inset or 163, compact and -29 or -1)
     Place(bar.axisY, compact and (narrow and inset or 132) or 285, compact and (narrow and -57 or -29) or -1)
     local actionsY = compact and (narrow and -85 or -57) or -3
-    if stacked then
+    if not bar.resetButton then
+        if not bar.noOpen then Place(bar.openButton, -ACTION_EDGE, actionsY, "TOPRIGHT") end
+    elseif stacked then
         Place(bar.resetButton, 10, actionsY)
         Place(bar.openButton, 10, actionsY - ACTION_ROW)
     elseif compact then

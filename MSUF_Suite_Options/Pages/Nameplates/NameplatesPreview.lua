@@ -130,7 +130,7 @@ local BASELINE_SHIFTED = { Name = true, HealthText = true, CastText = true, Cast
 local function Place(s, frame, point, owner, relative, x, y, key)
     local m = s.metrics
     frame:ClearAllPoints()
-    if key and not m.skinDisabled then
+    if key and m.styled then
         x = x + (Get(m, s.prefix .. key .. "OffsetX") or 0)
         y = y + (Get(m, s.prefix .. key .. "OffsetY") or 0)
         if BASELINE_SHIFTED[key] then y = y + (m.textBaseline or 0) end
@@ -341,8 +341,8 @@ local function Metrics(editor, s, m)
             and Style.NativeToggle("nameplateShowOnlyNameForFriendlyPlayerUnits", false))
     local nativeScale = Style.PlateScaleData(Style.NativeSizeChoice(m.view), m.classic) or Style.PlateScaleData(3, m.classic)
     local nativeH, nativeV = SetupNumber("horizontalScale", nativeScale[1]), SetupNumber("verticalScale", nativeScale[2])
-    local ownScale = not (m.skinDisabled or m.npcWorldName) and Get(m, "look") ~= 2 and Get(m, prefix)
-        and Style.PlateScaleData(Get(m, "plateSize"), m.classic) or nil
+    m.styled = not (m.skinDisabled or m.npcWorldName) and Get(m, "look") ~= 2 and Get(m, prefix)
+    local ownScale = m.styled and Style.PlateScaleData(Get(m, "plateSize"), m.classic) or nil
     m.horizontal, m.vertical, m.customPlateSize = ownScale and ownScale[1] or nativeH, ownScale and ownScale[2] or nativeV, ownScale ~= nil
     local barH, barV = m.namesOnly and nativeH or m.horizontal, m.namesOnly and nativeV or m.vertical
     m.plateAuraRatio, m.classificationScale = ownScale and ownScale[4] / nativeScale[4] or 1, SetupNumber("classificationScale", barH)
@@ -351,21 +351,22 @@ local function Metrics(editor, s, m)
     m.nativeLevel = m.forever and not m.namesOnly
     m.levelMode = P.NameplatesPreviewDecor.LevelMode(editor, prefix, m.classic, m.namesOnly)
     m.nativeLevelWidth = m.nativeLevel and SetupNumber("playerLevelDiffWidth", 28 * m.classificationScale) or 0
-    m.reserve = m.nativeLevel and m.nativeLevelWidth + 5 or 0
     local contentWidth = (m.classic and 152 or m.forever and 190 or 230) * barH - 2 * inset
-    local geometry = not m.skinDisabled and Get(m, "look") ~= 2 and Get(m, prefix) and Get(m, "barGeometry") or 1
+    local geometry = m.styled and Get(m, "barGeometry") or 1
     local totalWidth, uniformHealth, uniformCast, uniformIcon = Style.BarDimensions(geometry, selectedStyle, barH, barV)
-    if totalWidth then contentWidth, m.reserve = totalWidth - 2 * inset, 0 end
+    if totalWidth then contentWidth = totalWidth - 2 * inset end
+    -- Forever anchors the badge outside the bar. Only the control rows follow it.
+    local badge = m.nativeLevel and (geometry ~= 2 or m.levelMode == "badge")
+    m.controlGap = badge and m.nativeLevelWidth + 5 or (m.classic and 20.75 * barH or 0)
     m.classicInset = m.classic and 24.25 * (m.namesOnly and barH or nativeH) or 0
-    m.widthDelta = not m.skinDisabled and Get(m, prefix .. "HealthWidthDelta") or 0
-    m.heightDelta = not m.skinDisabled and Get(m, prefix .. "HealthHeightDelta") or 0
-    m.barWidth = contentWidth - m.reserve - m.classicInset + m.widthDelta
-    local castEnabled = not m.skinDisabled and Get(m, "look") ~= 2 and Get(m, prefix)
+    m.widthDelta = m.styled and Get(m, prefix .. "HealthWidthDelta") or 0
+    m.heightDelta = m.styled and Get(m, prefix .. "HealthHeightDelta") or 0
+    m.barWidth = contentWidth - m.classicInset + m.widthDelta
     m.castBaseWidth = contentWidth - m.classicInset
-    m.castWidth = Style.CastWidth(m.castBaseWidth, m.barWidth, castEnabled and Get(m, prefix .. "CastWidthMode"),
-        Get(m, prefix .. "CastManualWidth") or 160, castEnabled and Get(m, prefix .. "CastWidthDelta") or 0)
+    m.castWidth = Style.CastWidth(m.castBaseWidth, m.barWidth, m.styled and Get(m, prefix .. "CastWidthMode"),
+        Get(m, prefix .. "CastManualWidth") or 160, m.styled and Get(m, prefix .. "CastWidthDelta") or 0)
     m.castWidthDelta = m.castWidth - m.castBaseWidth
-    m.healthX = -m.reserve / 2 - (m.classic and 8.625 * barH or 0) - m.widthDelta / 2
+    m.healthX = -(m.classic and 8.625 * barH or 0) - m.widthDelta / 2
     m.castX = m.classic and 8.625 * barH or 0
     local style = m.style
     local healthHeight = m.classic and 10 or (style == 0 or style == 2 or style == 3) and 20 or m.forever and 13 or 10
@@ -375,12 +376,13 @@ local function Metrics(editor, s, m)
     local iconHeight = uniformIcon or SetupNumber("castIconHeight", (m.classic and 14 or 12) * nativeV) * ratioV
     local iconWidth = uniformIcon or SetupNumber("castIconWidth", iconHeight / ratioV) * ratioV
     m.castHeight, m.iconWidth, m.iconHeight = Style.CastDimensions(
-        castEnabled and Get(m, prefix .. "CastHeight"), castEnabled and Get(m, prefix .. "CastIconSize"),
+        m.styled and Get(m, prefix .. "CastHeight"), m.styled and Get(m, prefix .. "CastIconSize"),
         castBaseHeight, iconWidth, iconHeight)
     m.classicCast = SetupToggle("useClassicCastBar", m.classic)
     m.castInside = SetupToggle("spellNameInsideCastBar", style == 2 or style == 4)
     local fallbackAnchor = m.classic and 3 or (style == 0 or style == 2) and 1 or 2
     m.nameAnchor = SetupNumber("unitNameAnchorStyle", fallbackAnchor)
+    P.NameplatesPreviewLayout.NativeHeader(m, SetupToggle)
     m.nameSpacing = SetupNumber("healthBarToNameAboveSpacing", (m.classic and 4 or 2) * barV)
     m.castSpacing = SetupNumber("castBarToHealthBarSpacing", (m.classic and 4 or 2) * barV)
     return m
@@ -392,15 +394,12 @@ local function RenderFrames(editor, s, m)
     local barHeight = m.nativeBarHeight + m.heightDelta
     bar:SetSize(m.barWidth, barHeight)
     bar._npNativeWidth, bar._npNativeHeight = m.barWidth - m.widthDelta, m.nativeBarHeight
-    bar:ClearAllPoints()
-    bar:SetPoint("CENTER", cell, "CENTER", m.healthX + Get(m, prefix .. "HealthOffsetX"),
-        -4 + m.heightDelta / 2 + Get(m, prefix .. "HealthOffsetY"))
+    Place(s, bar, "CENTER", cell, "CENTER", m.healthX, -4 + m.heightDelta / 2, "Health")
     if s.cast then
         s.cast:SetSize(m.castWidth, m.castHeight)
         s.cast._npNativeWidth = m.castBaseWidth
         s.castName:SetWidth(m.castWidth)
     end
-    m.availableNameWidth = math.max(20, m.barWidth - math.min(88, m.barWidth * .45))
     P.NameplatesPreviewDecor.ApplySampleOpacity(editor, s, m)
     local savedRole = prefix == "enemy" and Get(m, "enemyPreviewRole") or nil
     if prefix == "enemy" and editor.scope ~= "neutral" and editor.previewRole and editor.previewRoleSource ~= savedRole then
@@ -444,7 +443,7 @@ local function RenderVisibility(editor, s, m)
     local model, view = P.Suite.NameplateAuraDisplay, m.view
     local auraScale = AuraScale(m)
     local scope = model.Scope(prefix)
-    local styled = not m.skinDisabled and view.look ~= 2 and view[prefix]
+    local styled = m.styled
     for index, frame in ipairs({ s.buffs, s.auras, s.control }) do
         local key = model.Prefix(scope, model.NativeRows[index])
         frame:SetScale(auraScale * (m.plateAuraRatio or 1) * (styled and view[key .. "Scale"] or 100) / 100)
@@ -470,7 +469,7 @@ end
 
 local function RenderHealth(editor, s, m)
     local prefix = s.prefix
-    P.NameplatesPreviewLayout.PlaceHealthText(s, m, SetupToggle, Place)
+    s.healthText:SetWidth(78)
     local visible = m.skinDisabled or Get(m, "look") == 2 or Get(m, prefix .. "HealthTextVisible") ~= false
     Tint(s.back, Get(m, prefix .. "BackdropColor"), (Get(m, prefix .. "BackdropAlpha") or 100) / 100)
     s.back:SetShown(not m.skinDisabled and not s.healthBackgroundPath and Get(m, "look") ~= 2 and editor:LayerOn("backdrop")
@@ -514,7 +513,7 @@ local function RenderHealth(editor, s, m)
     s.healthText:SetShown(not m.namesOnly and editor:LayerOn("healthText")
         and (editor.textSample == "HealthText" or visible and (showPercent or showValue)))
     local c = m.barSettings
-    local styled = not m.skinDisabled and not m.namesOnly and Get(m, "look") ~= 2 and Get(m, prefix)
+    local styled = m.styled and not m.namesOnly
     local border = styled and editor:LayerOn("border") and Style.OutlineSize(c[prefix .. "OutlineMode"],
         c[prefix .. "BorderEnabled"], c[prefix .. "BorderSize"], c.hideHealthBarBorders)
     Extras().Border(s, border or 0, c[prefix .. "BorderColor"])
@@ -557,8 +556,8 @@ local function CastText(s, m)
     local cast, text = s.cast, s.castName
     if m.classicCast then
         Place(s, text, "TOPLEFT", cast, "TOPLEFT", 0, -m.vertical, "CastText")
-        text:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", not m.skinDisabled and Get(m, s.prefix .. "CastTextOffsetX") or 0,
-            -m.vertical + (m.textBaseline or 0) + (not m.skinDisabled and Get(m, s.prefix .. "CastTextOffsetY") or 0))
+        text:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", m.styled and Get(m, s.prefix .. "CastTextOffsetX") or 0,
+            -m.vertical + (m.textBaseline or 0) + (m.styled and Get(m, s.prefix .. "CastTextOffsetY") or 0))
     else
         Place(s, text, "LEFT", cast, m.castInside and "LEFT" or "BOTTOMLEFT",
             m.iconWidth + 2, m.castInside and 0 or -m.iconHeight / 2, "CastText")
@@ -591,8 +590,8 @@ local function RenderCastAndAuras(editor, s, m)
     Place(s, s.auras, "BOTTOMLEFT", s.bar, "TOPLEFT", m.classic and -3.5 * m.horizontal or 0,
         DebuffPadding(m) + (m.nameAnchor == 1 and 0 or m.nameSpacing + s.name:GetHeight()), "Auras")
     Place(s, s.buffs, "RIGHT", s.classificationBase, "LEFT", -5, 0, "Buffs")
-    Place(s, s.control, "LEFT", s.bar, "RIGHT", 5 + m.reserve + (m.classic and 20.75 * m.horizontal or 0), 0,
-        "ControlAura")
+    local badge = m.nativeLevel and m.levelMode == "badge" and s.level:IsShown()
+    Place(s, s.control, "LEFT", badge and s.level or s.bar, "RIGHT", badge and 5 or 5 + m.controlGap, 0, "ControlAura")
     -- Blizzard anchors this to the nameplate root, independently of a
     -- dragged health container.
     Place(s, s.softTarget, "BOTTOM", s.cell, "CENTER", 0, 34, "SoftTarget")
@@ -608,7 +607,7 @@ end
 
 local function RenderRaid(editor, s, m)
     local prefix, raid = s.prefix, s.raid
-    local styled = not m.skinDisabled and Get(m, "look") ~= 2 and Get(m, prefix)
+    local styled = m.styled
     P.NameplatesPreviewDecor.PlaceRaid(s, m, styled, Place)
     local status = editor.statusSample
     -- "~= false": the skull until the Sample menu picks another mark or none.
@@ -621,7 +620,7 @@ local function RenderRaid(editor, s, m)
     s.classificationBase:ClearAllPoints()
     s.classificationBase:SetPoint("RIGHT", raid, "LEFT", 0, 0)
     Place(s, s.classification, "CENTER", s.classificationBase, "CENTER",
-        -Get(m, prefix .. "RaidIconOffsetX"), -Get(m, prefix .. "RaidIconOffsetY"), "Classification")
+        styled and -Get(m, prefix .. "RaidIconOffsetX") or 0, styled and -Get(m, prefix .. "RaidIconOffsetY") or 0, "Classification")
     local role = m.role
     if role == 3 then s.nativeElite:SetAtlas("UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Star")
     else s.nativeElite:SetAtlas("nameplates-icon-elite-gold") end
@@ -645,8 +644,8 @@ local function RenderCastDetails(editor, s, m)
             -.5 * m.vertical, "CastIcon")
         s.shield:SetSize(0, 0)
         Place(s, s.shield, "TOPLEFT", cast, "TOPLEFT", -20 * m.horizontal, 11 * m.vertical, "CastShield")
-        s.shield:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", 13 * m.horizontal + Get(m, s.prefix .. "CastShieldOffsetX"),
-            -13 * m.vertical + Get(m, s.prefix .. "CastShieldOffsetY"))
+        s.shield:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", 13 * m.horizontal + (m.styled and Get(m, s.prefix .. "CastShieldOffsetX") or 0),
+            -13 * m.vertical + (m.styled and Get(m, s.prefix .. "CastShieldOffsetY") or 0))
     else
         local relative = m.castInside and "LEFT" or "BOTTOMLEFT"
         Place(s, s.castIcon, m.castInside and "LEFT" or "TOPLEFT", cast, relative, 0, 0, "CastIcon")
@@ -727,7 +726,6 @@ local function Render(editor, s)
     RenderFrames(editor, s, m)
     RenderSampleName(editor, s, m)
     RenderVisibility(editor, s, m)
-    P.NameplatesPreviewLayout.RenderName(s, m, SetupNumber, Place)
     Extras().Ring(editor, s, m)
     local bars = m.barSettings
     local enabled, direction, _, hover = Style.NameplateShapeSettings(bars)
@@ -744,6 +742,9 @@ local function Render(editor, s)
     RenderTarget(editor, s, m)
     Markers.Render(editor, s, m)
     RenderFonts(s, m)
+    m.availableNameWidth = P.NameplatesPreviewLayout.NameRoom(s, m)
+    P.NameplatesPreviewLayout.RenderName(s, m, SetupNumber, Place)
+    P.NameplatesPreviewLayout.PlaceHealthText(s, m, SetupToggle, Place)
     RenderNameText(editor, s, m)
     P.NameplatesPreviewDecor.PaintMirroredHeader(s, m)
     RenderCastAndAuras(editor, s, m)

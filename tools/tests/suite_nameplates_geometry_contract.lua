@@ -41,6 +41,7 @@ NS.NameplatePortableText = { Stored = function() end, Resolve = function() end }
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("MSUF_Suite_Nameplates", private)
 assert(loadfile(arg[2] or root .. "/MSUF_Suite_Nameplates/Geometry.lua"))("MSUF_Suite_Nameplates", private)
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/PlateAnchors.lua"))("MSUF_Suite_Nameplates", private)
 assert(loadfile(arg[3] or root .. "/MSUF_Suite_Nameplates/Layout.lua"))("MSUF_Suite_Nameplates", private)
 local function Frame()
     local f = { points = {} }
@@ -101,6 +102,200 @@ local function Native(uf)
     for _, key in ipairs({ "CrowdControlListFrame", "LossOfControlFrame" }) do
         uf.AurasFrame[key]:SetPoint("LEFT", health, "RIGHT", 5, 0)
     end
+end
+-- Match the native rebuild: it writes the vertical debuff point and both
+-- control rows. The horizontal debuff/buff points come from the XML once.
+local function CheckCombatParts(uf, forever)
+    local layout, auras, h = private.Layout, uf.AurasFrame, uf.HealthBarsContainer
+    local d, b = auras.DebuffListFrame, auras.BuffListFrame
+    local cc, loss = auras.CrowdControlListFrame, auras.LossOfControlFrame
+    uf.name, uf.RaidTargetFrame, uf.SoftTargetFrame, uf.ClassificationFrame = Frame(), Frame(), Frame(), Frame()
+    uf.ClassificationFrame.classificationIndicator = Frame()
+    uf.PlayerLevelDiffFrame.shown = false
+    h.healthBar.Text = Frame()
+    local savedPadding = GetCVarNumberOrDefault
+    GetCVarNumberOrDefault = function() return 2 end
+    d:SetPoint("LEFT", h, "LEFT", 0, 0)
+    b:SetPoint("RIGHT", uf.ClassificationFrame, "LEFT", -5, 0)
+    local function Rebuild()
+        Native(uf)
+        d:SetPoint("BOTTOM", h.healthBar, "TOP", 0, 2)
+        if uf.hook then uf.hook(uf) end
+    end
+    local cfg = { look = 3, enemy = true, friendly = true, barGeometry = 1,
+        enemyHealthOffsetY = 9, enemyNameOffsetX = -11, enemyRaidIconOffsetX = -20, enemySoftTargetOffsetY = 8,
+        enemyAurasOffsetX = 3, enemyAurasOffsetY = 1, enemyBuffsOffsetX = 10,
+        enemyControlAuraOffsetX = -29, enemyControlAuraOffsetY = 22,
+        enemyHealthHeightDelta = 6, enemyHealthWidthDelta = 18,
+        friendlyAurasOffsetX = -12, friendlyAurasOffsetY = 6 }
+    local function Apply()
+        layout.Apply(uf, uf.isFriend and "friendly" or "enemy")
+    end
+    local function CheckEnemy()
+        assert(cc.points.LEFT[3] == -24 and cc.points.LEFT[4] == 22 and loss.points.LEFT[4] == 22,
+            "a writable plate lost the control row in combat")
+        assert(d.points.LEFT[3] == 3 and d.points.BOTTOM[4] == 3 and b.points.RIGHT[3] == 5,
+            "native rows did not use both configured axes")
+        assert(h.y == 9 and uf.name.x == -11 and uf.RaidTargetFrame.x == -20 and uf.SoftTargetFrame.y == 8,
+            "a writable native region missed its offset")
+        assert(h.height == setup.healthBarHeight + 6 and h.points.BOTTOMLEFT[3] == -18,
+            "health dimensions depended on a cast setting")
+    end
+    local function Swap(friend, beforeClear)
+        module.activeUnits[uf.unit] = nil
+        layout.Restore(uf, not beforeClear)
+        uf.isFriend = friend
+        Rebuild()
+        module.activeUnits[uf.unit] = uf
+        Apply()
+    end
+    layout.Configure(Views(cfg))
+    combat = true
+    Rebuild()
+    Apply()
+    CheckEnemy()
+    local warm, check = calls, uf.IsProtected
+    function uf:IsProtected() error("unchanged combat layout queried protection") end
+    for _ = 1, 100 do Apply() end
+    assert(calls == warm, "an unchanged combat paint repeated native writes")
+    uf.IsProtected = check
+    Rebuild()
+    CheckEnemy()
+    collectgarbage("collect")
+    collectgarbage("stop")
+    local memory, before = collectgarbage("count"), calls
+    for _ = 1, 100 do uf.hook(uf) end
+    local growth = collectgarbage("count") - memory
+    collectgarbage("restart")
+    print(("100 combat anchor rebuilds (%s): %d writes, %.2f KB"):format(forever and "Forever" or "Retail", calls - before, growth))
+    assert(growth < 1 and calls - before == 1200, "native resets retained records or wrote an anchor more than once")
+    for _ = 1, 10 do
+        Swap(true)
+        assert(d.points.LEFT[3] == -12 and d.points.BOTTOM[4] == 8 and b.points.RIGHT[3] == -5,
+            "the last occupant still owns a fixed aura anchor")
+        assert(uf.RaidTargetFrame.x == 0 and h.y == 0 and uf.name.x == 0, "pooled offsets leaked to the new unit")
+        Swap(false)
+        CheckEnemy()
+    end
+    combat = false
+    Apply()
+    CheckEnemy()
+    layout.Restore(uf)
+    assert(d.points.LEFT[3] == 0 and b.points.RIGHT[3] == -5 and cc.points.LEFT[3] == 5,
+        "restoration compounded the native aura anchors")
+
+    -- Outside combat a single XML point can still be inaccessible during a native rebuild.
+    -- The other row restores now. Its neighbour must keep its own rollback record.
+    Apply()
+    module.activeUnits[uf.unit], module.pendingPlates[uf], b.forbidden = nil, nil, true
+    Rebuild()
+    assert(d.points.LEFT[3] == 0 and b.points.RIGHT[3] == 5 and module.pendingPlates[uf],
+        "a blocked row prevented the other fixed point from being restored")
+    b.forbidden = nil
+    layout.Restore(uf, true)
+    assert(b.points.RIGHT[3] == -5, "a native rebuild discarded an inaccessible fixed point")
+    module.activeUnits[uf.unit] = uf
+
+    -- A new binding can have no layout at all. Never restore through a
+    -- protected XML anchor, then restore once when access is back.
+    cfg.friendly, cfg.enemyCastIconZoom, cfg.auraEnemyBuffScale = false, 200, 125
+    layout.Configure(Views(cfg))
+    Apply()
+    local icon = uf.CastBarsContainer.castBar.Icon
+    assert(icon.coords[1] == .25 and b.scale == 1.25)
+    combat = true
+    d.protected = true
+    Swap(true)
+    assert(d.points.LEFT[3] == 3 and module.pendingPlates[uf], "retired layout touched a protected XML anchor")
+    d.protected = nil
+    Apply()
+    assert(d.points.LEFT[3] == 0 and b.points.RIGHT[3] == -5 and uf.RaidTargetFrame.x == 0,
+        "an unstyled successor inherited displacements")
+    assert(icon.coords[1] == 0 and b.scale == 1, "an unstyled successor inherited zoom or aura scale")
+    cfg.friendly, cfg.enemyCastIconZoom, cfg.auraEnemyBuffScale = true, nil, nil
+    layout.Configure(Views(cfg))
+    Swap(false)
+    CheckEnemy()
+    Swap(true, true)
+    assert(d.points.LEFT[3] == -12 and b.points.RIGHT[3] == -5 and uf.RaidTargetFrame.x == 0,
+        "an early removal event lost the pending rollback")
+    Swap(false)
+    CheckEnemy()
+    combat = false
+    layout.Restore(uf)
+    combat = true
+    for _, field in ipairs({ "protected", "forbidden", "restricted", "restrictedScale" }) do
+        d[field], cc[field] = true, true
+        Rebuild()
+        Apply()
+        assert(d.points.LEFT[3] == 0 and d.points.BOTTOM[4] == 2 and cc.points.LEFT[3] == 5 and loss.points.LEFT[3] == 5,
+            "blocked aura assignment made a partial write: " .. field)
+        assert(module.pendingPlates[uf], "missing combat replay")
+        d[field], cc[field] = nil, nil
+        Apply()
+        CheckEnemy()
+        combat = false
+        layout.Restore(uf)
+        combat = true
+    end
+    local padding = GetCVarNumberOrDefault
+    GetCVarNumberOrDefault = function() return "secret" end
+    uf.PlayerLevelDiffFrame.shown = "secret"
+    Rebuild()
+    Apply()
+    assert(d.points.LEFT[3] == 0 and d.points.BOTTOM[4] == 2 and cc.points.LEFT[3] == 5,
+        "an unavailable padding or badge allowed a partial row write")
+    GetCVarNumberOrDefault, uf.PlayerLevelDiffFrame.shown = padding, false
+    Apply()
+    CheckEnemy()
+    combat = false
+    layout.Restore(uf)
+    combat = true
+    uf.protected = true
+    Rebuild()
+    before = calls
+    Apply()
+    assert(calls == before and module.pendingPlates[uf], "a protected plate changed or was forgotten")
+    uf.protected, combat = nil, false
+    Apply()
+    CheckEnemy()
+    layout.Restore(uf)
+    -- Native rows can lose a style after a faction or configuration change.
+    -- The old row still needs protection checks even when the new plan omits it.
+    cfg.auraEnemyBuffScale = 150
+    layout.Configure(Views(cfg))
+    Apply()
+    assert(b.scale == 1.5)
+    cfg.auraEnemyBuffScale, cfg.auraEnemyDebuffScale = nil, 125
+    layout.Configure(Views(cfg))
+    combat, b.protected = true, true
+    Rebuild()
+    assert(b.scale == 1.5 and module.pendingPlates[uf], "protected old style was restored by a different style")
+    b.protected = nil
+    Apply()
+    assert(b.scale == 1 and d.scale == 1.25, "style transition did not recover")
+    cfg.auraEnemyDebuffScale = nil
+    combat = false
+    layout.Restore(uf)
+    assert(d.scale == 1, "debuff scale was not restored")
+    d.scale = nil
+    cfg.enemyNameOffsetY = 10
+    setup.unitNameAnchorStyle = 2
+    layout.Configure(Views(cfg))
+    combat, uf.SoftTargetFrame.protected = true, true
+    Rebuild()
+    Apply()
+    assert(uf.name.y == 0 and d.points.BOTTOM[4] == 2, "debuff compensated for a blocked name shift")
+    uf.SoftTargetFrame.protected = nil
+    Apply()
+    assert(uf.name.y == 10 and d.points.BOTTOM[4] == -7, "name and debuff compensation did not recover together")
+    combat = false
+    layout.Restore(uf)
+    setup.unitNameAnchorStyle = 1
+    module.pendingPlates[uf] = nil
+    uf.PlayerLevelDiffFrame.shown = true
+    uf.name, uf.RaidTargetFrame, uf.SoftTargetFrame, uf.ClassificationFrame = nil, nil, nil, nil
+    h.healthBar.Text, GetCVarNumberOrDefault = nil, savedPadding
 end
 for _, forever in ipairs({ false, true }) do
     NS.Client.isForever = forever
@@ -221,6 +416,7 @@ for _, forever in ipairs({ false, true }) do
                     "row reuse restored the previous occupant's native properties")
                 row.scale, row.alpha, row.layer = nil, nil, nil
                 module.pendingPlates[uf] = nil
+                CheckCombatParts(uf, forever)
             end
             local config = { look = 4, barGeometry = 2, nativeStyle = style + 2, enemy = true,
                 enemyHealthWidthDelta = 41, enemyHealthHeightDelta = 7 }

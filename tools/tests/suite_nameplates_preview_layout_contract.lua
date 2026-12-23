@@ -263,6 +263,7 @@ local function CheckCenteredNames(P)
     local m = { scope = "enemy", vertical = 1, nativeBarHeight = 20, heightDelta = 6, nameSpacing = 4,
         availableNameWidth = 65, nameAnchor = 1 }
     local function Render()
+        m.styled = not (m.npcWorldName or m.skinDisabled) and config[m.scope .. "Look"] ~= 2 and config[s.prefix]
         P.NameplatesPreviewLayout.RenderName(s, m, function(_, fallback) return fallback end,
             function(_, frame, point, anchor, relative, x, y, key)
                 frame:SetPoint(point, anchor, relative, x + (config[m.scope .. key .. "OffsetX"] or 0),
@@ -313,7 +314,7 @@ local function CheckCenteredNames(P)
             config[scope .. "HealthTextOffsetX"], config[scope .. "HealthTextOffsetY"] = 5, 0
         end
         CheckCenteredNameEdits(P, config, s, m, RenderHeader, false, case[1])
-        assert(not case[3] or P.NameplatesPreviewDecor.HeaderMirrored({ prefix = "enemy" }, { scope = "enemy", nameAnchor = 2, namesOnly = false }),
+        assert(not case[3] or P.NameplatesPreviewDecor.HeaderMirrored({ prefix = "enemy" }, { scope = "enemy", styled = true, nameAnchor = 2, namesOnly = false }),
             "the mirrored header was not part of the check")
     end
     P.S.Config = previousConfig
@@ -594,7 +595,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
                 return label
             end,
             -- NameplateText: MSUF's shared font in use (no Suite font rows), no text size overrides.
-            Suite = { PixelLayoutRegion = function(region) return region end, NameplateStyle = style, AnchorPoints = {}, AnchorLabels = {}, Client = {}, Public = function() return true end,
+            Suite = { DB = {}, PixelLayoutRegion = function(region) return region end, NameplateStyle = style, AnchorPoints = {}, AnchorLabels = {}, Client = {}, Public = function() return true end,
                 Dispatch = function(fn, ...) return fn(...) end,
                 NameplateText = { UsesSharedFont = function() return true end, SizeOverrides = {} },
                 PreviewKit = core.PreviewKit, NameplateExtensions = { SkinEnabled = function() return true end,
@@ -864,7 +865,8 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         ui.kit.Select = function(_, selected) assert(selected == nil, "NPC world name accepted a picker selection") end
         ui:Select(handle)
         ui.kit.Select = savedSelect
-        assert(ui.body.selectionOptions.ResetOffsets(nil, handle) == false, "NPC world-name reset changed nameplate offsets")
+        assert(ui.body.selectionOptions.ResetOffsets == false, "the preview requested a duplicate position reset")
+        assert(ui:ResetHandle(handle) == false and writes == before, "NPC world-name reset changed nameplate offsets")
         values.friendlyNPCs, ui.friendlyElite = 1, false
         assert(Upvalue(P.NameplatesEditor.Bind, "CanEdit")(handle), "switching back did not restore nameplate interaction")
         ui.sampleKind = "enemy"
@@ -1021,7 +1023,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         castSample.castTime, castSample.castName = Frame(castSample.castProgress), Frame(castSample.castProgress)
         castSample.castTimeText = Frame(castSample.castTime)
         local metrics = { scope = "enemy", castX = 0, nativeBarHeight = 20, castSpacing = 2, iconWidth = 14, iconHeight = 14,
-            nameAnchor = 1, reserve = 0 }
+            nameAnchor = 1, controlGap = 0, styled = true }
         castSample.metrics = metrics
         local previousCVar, previousLook = C_CVar, values.enemyLook
         local previousConstants, previousPadding = NamePlateConstants, GetCVarNumberOrDefault

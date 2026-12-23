@@ -1293,4 +1293,38 @@ do
     textures.Restore(uf)
     assert(shapeChecks == 3 and not bound, "Slanted texture release was skipped")
 end
+do
+    -- Context caches one timer handle per callback identity.
+    local bridge = private.NS.HostBridge
+    local bars, castbar, shape = bridge.ObserveSharedNameplateBars, bridge.ObserveSharedCastbarStyle, bridge.ObserveSharedNameplateShape
+    bridge.ObserveSharedNameplateBars, bridge.ObserveSharedCastbarStyle = nil, nil
+    local observers = {}
+    bridge.ObserveSharedNameplateShape = function(callback) observers[#observers + 1] = callback end
+    local context = { timers = {} }
+    function context:Coalesce(_, callback)
+        local job = self.timers[callback]
+        if not job then
+            job = { requests = 0 }
+            function job:Request() self.requests = self.requests + 1 end
+            self.timers[callback] = job
+        end
+        return job
+    end
+    local module = { active = true, context = context }
+    local job
+    for _ = 1, 20 do
+        T.ObserveHostStyles(module)
+        job = job or module.barShapeJob
+        assert(module.barShapeJob == job, "re-observing host shape created another coalesced job")
+    end
+    local handles = 0
+    for _ in pairs(context.timers) do handles = handles + 1 end
+    assert(handles == 1 and #observers == 20, "shape observation retained per-enable timer callbacks")
+    observers[#observers]()
+    assert(job.requests == 1, "an active host shape change did not request its job")
+    module.active = false
+    observers[#observers]()
+    assert(job.requests == 1, "a disabled nameplate module requested a shape repaint")
+    bridge.ObserveSharedNameplateBars, bridge.ObserveSharedCastbarStyle, bridge.ObserveSharedNameplateShape = bars, castbar, shape
+end
 print("Nameplate textures: native fills and backgrounds, scoped appearance, cast states, release and restriction passed")

@@ -335,10 +335,9 @@ function Preview.PlaceRaid(s, m, styled, place)
         place(s, raid, anchor[1], choice == 5 and s.bar or s.name, anchor[2], anchor[3], anchor[4], "RaidIcon")
     elseif m.namesOnly then
         -- Runtime subtracts the name displacement from this native link.
-        raid:ClearAllPoints()
-        raid:SetPoint("BOTTOM", s.name, "TOP",
-            Get(m, prefix .. "RaidIconOffsetX") - Get(m, prefix .. "NameOffsetX"),
-            10 + Get(m, prefix .. "RaidIconOffsetY") - Get(m, prefix .. "NameOffsetY"))
+        local x = styled and not m.centerName and Get(m, prefix .. "NameOffsetX") or 0
+        local y = styled and Get(m, prefix .. "NameOffsetY") + m.textBaseline or 0
+        place(s, raid, "BOTTOM", s.name, "TOP", -x, 10 - y, "RaidIcon")
     else place(s, raid, "RIGHT", s.bar, "LEFT", m.classic and -3.5 * m.horizontal or 0, 0, "RaidIcon") end
 end
 
@@ -672,7 +671,7 @@ end
 
 -- Whether the name and the health value change sides while the name is not centered.
 function Preview.HeaderMirrored(s, m)
-    return not m.skinDisabled and s.prefix == "enemy" and Get(m, "look") ~= 2 and Style.MirrorHeader(Get(m, "enemyMirrorHeader"),
+    return m.styled and s.prefix == "enemy" and Style.MirrorHeader(Get(m, "enemyMirrorHeader"),
         Get(m, "enemyTextMode"), m.nameAnchor, m.namesOnly) and not P.Suite.NameplateText.NameAnchor(m.view, s.prefix)
 end
 

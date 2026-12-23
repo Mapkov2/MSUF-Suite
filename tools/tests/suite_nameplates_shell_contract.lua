@@ -1,7 +1,7 @@
 -- Real-host shell of the Nameplates editor (plan D1, D5, D6, D7): the page is
 -- the editor (parts list | preview | inspector by page width, no accordion
 -- sections on show), the parts list (pinned Whole nameplate, switches that
--- write presence, off parts dimmed in place, All | On, keys), the preview
+-- write presence, readable off parts in place, All | On, keys), the preview
 -- (empty canvas, the true plate: no ghost, sample switches are states) and
 -- the top bar (Copy caption and ... menu) and the parts-list search.
 local root = assert(arg[1]):gsub("\\", "/")
@@ -253,10 +253,12 @@ do
     assert(Nav.SelectPart("plate", { tab = "basics" }))
 end
 
--- Keep the inspector at 360 while the list first narrows to 200. At the narrowest width both rails
--- remain docked and only then do the gaps shrink. Preserve a 600-wide preview whenever there is room.
+-- Core 8 puts settings before the preview and preserves the preview's
+-- comfortable width longer. The older editor owns its own column steps.
+local sharedLayout = P.HM.EditorShell and P.HM.EditorShell.DynamicLayoutButton
 local EXPECTED = {
     [1600] = { list = 240, inspector = 432, preview = 872, gap = 12 },
+    [1296] = { list = 240, inspector = 400, preview = 600, gap = 12 },
     [1220] = { list = 200, inspector = 360, preview = 604, gap = 12 },
     [1125] = { list = 240, inspector = 400, preview = 429, gap = 12 },
     [1100] = { list = 240, inspector = 360, preview = 444, gap = 12 },
@@ -265,6 +267,11 @@ local EXPECTED = {
     [960] = { list = 160, inspector = 320, preview = 424, gap = 12 },
     [900] = { list = 160, inspector = 320, preview = 380, gap = 4 },
 }
+if sharedLayout then
+    EXPECTED[1125] = { list = 200, inspector = 360, preview = 509, gap = 12 }
+    EXPECTED[1100] = { list = 200, inspector = 360, preview = 484, gap = 12 }
+    EXPECTED[1000] = { list = 160, inspector = 360, preview = 424, gap = 12 }
+end
 for page, want in pairs(EXPECTED) do
     preview.body:SetWidth(page - 2 * Layout.PAGE_PAD)
     preview:Layout()
@@ -274,8 +281,10 @@ for page, want in pairs(EXPECTED) do
     assert(preview.inspector:IsShown() and preview.inspector:GetWidth() == want.inspector, "inspector width at " .. page)
     assert(preview.canvas:GetWidth() == want.preview, "preview width at " .. page)
     assert(panel:IsShown() and panel:GetWidth() == want.list and OffsetX(panel) == 0, "list width or place at " .. page)
-    assert(OffsetX(preview.canvas) == want.list + want.gap, "the preview is not right of the list at " .. page)
-    assert(OffsetX(preview.inspector) == want.list + want.gap + want.preview + want.gap, "the inspector is not right of the preview at " .. page)
+    local middle = want.list + want.gap
+    local last = middle + (sharedLayout and want.inspector or want.preview) + want.gap
+    assert(OffsetX(preview.canvas) == (sharedLayout and last or middle), "unexpected preview position at " .. page)
+    assert(OffsetX(preview.inspector) == (sharedLayout and middle or last), "unexpected inspector position at " .. page)
 end
 preview.body:SetWidth(1600 - 2 * Layout.PAGE_PAD)
 preview:Layout()
@@ -283,7 +292,7 @@ preview:Layout()
 -- The inspector's two widths are its own (the columns place them). A new
 -- width builds the shown panel again at that width; the old panel's controls
 -- leave the search, so each setting keeps one identity.
-assert(EXPECTED[1600].inspector == Inspector.WIDTH and EXPECTED[1125].inspector == Inspector.NARROW_WIDTH,
+assert(EXPECTED[1600].inspector == Inspector.WIDTH and EXPECTED[1296].inspector == Inspector.NARROW_WIDTH,
     "the columns and the inspector disagree on its width")
 do
     assert(Nav.SelectPart("cast", { tab = "all" }))
@@ -390,7 +399,8 @@ local borderRow = Row("border")
 local savedY = borderRow.listY
 assert(borderRow.status:GetText() == "Current appearance" and borderRow.switch and not borderRow.switch:IsShown())
 P.ElementList.Place(borderRow, panel.content, savedY, 120)
-assert(borderRow:GetHeight() > borderRow.baseHeight
+local stackedHeight = 6 + borderRow.text:GetHeight() + borderRow.status:GetHeight()
+assert(borderRow:GetHeight() == math.max(borderRow.baseHeight, stackedHeight)
     and borderRow.text:GetWidth() >= 120 - borderRow.labelLeft - 8
     and borderRow.status:GetWidth() > 0, "the native value clipped the narrow Nameplates part title")
 local _, _, _, _, nameOffset = borderRow.text:GetPoint()
@@ -407,9 +417,10 @@ assert(P.Get(ID, "enemyNameVisible") ~= false, "the fixture starts with the name
 local nameY = name.listY
 Click(name.switch)
 assert(P.Get(ID, "enemyNameVisible") == false, "the switch did not take the name off")
--- 5. Off parts stay in place, dimmed; there is no "Not on the plate" group.
-assert(name:IsShown() and name.listY == nameY and name.text:GetAlpha() < 1 and not panel.offHeader,
-    "the name did not stay in place, dimmed")
+-- 5. The switch marks the part off. Its label stays readable in the same row.
+assert(name:IsShown() and name.listY == nameY and not panel.offHeader
+    and name.switch.on == false and name.switch.enabled and name.text:GetAlpha() == 1,
+    "the off switch or its readable name moved or changed state")
 assert(Row("castText").indent == 12 and Row("cast").indent == 0, "the castbar's details do not indent under it")
 assert(P.SetMany(ID, { enemyNpcAuraMode = 2, enemyPlayerAuraMode = 2, enemyNpcDebuffs = true, enemyPlayerDebuffs = true }))
 preview:Paint()

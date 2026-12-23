@@ -1,7 +1,7 @@
 local root = assert(arg[1])
 local support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local toc = support.TocFiles(root, "MSUF_Suite_Nameplates")
-assert(table.concat(toc, ",") == "Bootstrap.lua,Modes.lua,Geometry.lua,Layout.lua,Roles.lua,Text.lua,NameText.lua,Power.lua,Threat.lua,"
+assert(table.concat(toc, ",") == "Bootstrap.lua,Modes.lua,Geometry.lua,PlateAnchors.lua,Layout.lua,Roles.lua,Text.lua,NameText.lua,Power.lua,Threat.lua,"
     .. "Level.lua,CastTime.lua,KickReady.lua,CVars.lua,Auras.lua,AuraColors.lua,Selection.lua,"
     .. "Mouseover.lua,FriendlyNames.lua,Decor.lua,AuraFilter.lua,AuraDisplay.lua,ExtensionLayout.lua,PersonalDisplay.lua,ExtensionText.lua,ExtensionEffects.lua,UnitMarkers.lua,Extensions.lua,Status.lua,"
     .. "CastSettings.lua,CastAppearance.lua,CastOutline.lua,CastTextStyle.lua,CastGlowStyle.lua,Absorbs.lua,TargetResource.lua,EasyFeatures.lua,SlantedHealth.lua,PlateTextureRegions.lua,Textures.lua,HealthAppearance.lua,SkinListeners.lua,PlateVisualState.lua,Skin.lua",

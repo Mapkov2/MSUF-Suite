@@ -61,7 +61,8 @@ for _, forever in ipairs({ false, true }) do
     for _, case in ipairs(NATIVE) do
         NamePlateSetupOptions = { unitNameAnchorStyle = case[1], useClassicHealthBar = case[3] }
         if forever then NamePlateSetupOptions.healthTextInsideBarWhenNameAboveHealthBar = case[2] == true end
-        local m = { nameAnchor = case[1], classic = false, skinDisabled = false }
+        local m = { nameAnchor = case[1], classic = false, skinDisabled = false, forever = forever }
+        Layout.NativeHeader(m, SetupToggle)
         local s = { prefix = "enemy", metrics = m, bar = Region(), healthText = Region(), value = Region() }
         Layout.PlaceHealthText(s, m, SetupToggle, Place)
         local point = s.healthText.point
@@ -78,12 +79,14 @@ for _, forever in ipairs({ false, true }) do
 end
 -- A restricted setup value falls back to the client's own default (outside).
 NamePlateSetupOptions = { unitNameAnchorStyle = 2, healthTextInsideBarWhenNameAboveHealthBar = "secret" }
-local s = { prefix = "enemy", metrics = { skinDisabled = false }, bar = Region(), healthText = Region(), value = Region() }
-Layout.PlaceHealthText(s, { nameAnchor = 2, classic = false }, SetupToggle, Place)
+local s = { prefix = "enemy", metrics = { nameAnchor = 2, classic = false, skinDisabled = false }, bar = Region(), healthText = Region(), value = Region() }
+Layout.NativeHeader(s.metrics, SetupToggle)
+Layout.PlaceHealthText(s, s.metrics, SetupToggle, Place)
 assert(s.healthText.point[1] == "BOTTOMRIGHT", "a secret setup flag moved the health text into the bar")
 -- A disabled skin ignores the saved offsets, as the live Blizzard plate does.
 s.metrics.skinDisabled = true
-Layout.PlaceHealthText(s, { nameAnchor = 2, classic = false }, SetupToggle, Place)
+Layout.NativeHeader(s.metrics, SetupToggle)
+Layout.PlaceHealthText(s, s.metrics, SetupToggle, Place)
 assert(s.healthText.point[4] == -4 and s.healthText.point[5] == 2, "disabled skin applied saved offsets")
 
 -- The sample value uses the live formatter, once per sample percent.

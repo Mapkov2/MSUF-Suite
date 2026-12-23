@@ -727,4 +727,67 @@ do
     assert(ui.kit:Selected() == handle)
     CloseMenu(handle)
 end
+-- The Blizzard card preserves the user's layout for switching back. Only a
+-- styled plate uses it. The Forever badge sits outside the native bar.
+do
+    assert(Workspace.Open("enemy"))
+    local ui = Workspace.ui.preview
+    local sample = ui.samplesByPrefix.enemy
+    local savedSetup, setup = env.NamePlateSetupOptions, {}
+    env.NamePlateSetupOptions = setup
+    setup.horizontalScale, setup.verticalScale, setup.insetWidth = 1, 1, 12
+    setup.useClassicHealthBar, setup.useClassicCastBar = false, false
+    setup.unitNameAnchorStyle, setup.playerLevelDiffWidth = 1, 28
+    assert(P.SetMany(ID, { enemyLook = 3, enemy = true, enemyBarGeometry = 1, enemyPlateSize = 1,
+        enemyPlateNameOnly = false, enemyHealthOffsetY = 9, enemyHealthWidthDelta = 8, enemyHealthHeightDelta = 6,
+        enemyAurasOffsetX = 7, enemyRaidIconOffsetX = -15, enemyRaidRelativeAnchor = 1 }))
+    local function Check(styled)
+        ui:Paint()
+        local native = flavor == "Forever" and 166 or 206
+        assert(sample.bar:GetWidth() == native + (styled and 8 or 0), "the external badge consumed health width")
+        assert(select(5, sample.bar:GetPoint()) == (styled and 8 or -4), "preview applied the wrong health displacement")
+        assert(select(4, sample.auras:GetPoint()) == (styled and 7 or 0), "preview applied a stale debuff offset")
+        assert(select(4, sample.raid:GetPoint()) == (styled and -15 or 0), "preview applied a stale raid offset")
+    end
+    Check(true)
+    assert(P.SetMany(ID, P.NameplatesLooks.Values(2), "Blizzard"))
+    Check(false)
+    setup.unitNameAnchorStyle, setup.healthTextInsideBarWhenNameAboveHealthBar = 2, flavor == "Forever"
+    setup.nameJustificationWhenAboveHealthBar = flavor == "Forever" and "CENTER" or "LEFT"
+    ui:Paint()
+    local point, parent, relative, x = sample.name:GetPoint()
+    assert(point == "BOTTOMLEFT" and parent == sample.bar and relative == "TOPLEFT" and x == 0,
+        "an above-bar label inherited the inside-bar inset")
+    if flavor == "Forever" then
+        assert(sample.nameText:GetWidth() == sample.bar:GetWidth() and sample.name:GetWidth() == sample.bar:GetWidth(),
+            "a centered name above the bar still reserved space for the external badge or the health text")
+    end
+    -- A short percent and a longer localized health value leave different room.
+    local measure = sample.value.GetStringWidth
+    setup.healthTextInsideBarWhenNameAboveHealthBar = false
+    for _, width in ipairs({ 17, 61 }) do
+        sample.value.GetStringWidth = function() return width end
+        for anchor = 1, 2 do
+            setup.unitNameAnchorStyle = anchor
+            ui:Paint()
+            local span = sample.bar:GetWidth() - (anchor == 1 and 10 or 6) - width
+            assert(sample.nameText:GetWidth() == span and sample.name:GetWidth() == span,
+                "a native name reserved a fixed estimate for the sample's health value")
+        end
+    end
+    sample.value.GetStringWidth = measure
+    setup.unitNameAnchorStyle, setup.healthTextInsideBarWhenNameAboveHealthBar = 1, flavor == "Forever"
+    assert(P.Get(ID, "enemyHealthOffsetY") == 9 and P.Get(ID, "enemyRaidIconOffsetX") == -15)
+    assert(P.SetMany(ID, { enemyLook = 3 }))
+    Check(true)
+    if flavor == "Forever" then
+        assert(P.SetMany(ID, { enemyLevelEnabled = true, enemyLevelAppearance = 2,
+            enemyLevelOffsetX = 12, enemyLevelOffsetY = -7, enemyControlAuraOffsetX = 9, enemyControlAuraOffsetY = 4 }))
+        ui:Paint()
+        local _, owner, _, x, y = sample.control:GetPoint()
+        assert(sample.level:IsShown() and owner == sample.level and x == 14 and y == 4,
+            "control row did not follow the displaced native badge")
+    end
+    env.NamePlateSetupOptions = savedSetup
+end
 print("ok Nameplates true preview (" .. flavor .. ")")
