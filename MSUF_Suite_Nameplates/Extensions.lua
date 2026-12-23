@@ -139,14 +139,14 @@ end
 
 local function Presentation(state)
     local wasVisible = state.visible
-    local visible, opacity, scale = X.Visibility(plan, state.kind, context, state.casting)
+    local visible, opacity, scale, placed = X.Visibility(plan, state.kind, context, state.casting)
     local enemy = plan.enemyLoad and X.IsEnemy(state.kind)
     local loadHidden = enemy and hideEnemies
     if loadHidden then visible = false end
-    local clickable = L.HitTest(state, not visible)
-    -- Public load conditions still update alpha when Blizzard holds the click area.
-    if not clickable and not (loadHidden or state.loadHidden) then visible = state.visible ~= false end
-    state.visible, state.loadHidden = visible, loadHidden
+    -- Blizzard holds the click area back in combat: hiding by place waits for it, load conditions do not, and a cast leaves it alone,
+    -- because an area it took away could not come back in the fight.
+    if not (L.HitTest(state, loadHidden or not placed) or placed or loadHidden) then visible = wasVisible ~= false end
+    state.visible = visible
     if wasVisible and not visible then T.SuspendTooltip(state) end
     state.opacity, state.injured = opacity, enemy and plan.enemyLoad.enemyShowWhenInjured
     if plan.markers or state.unitMarker then Markers.Paint(state, plan.markers) end
@@ -201,7 +201,7 @@ local function Retire(state, releasing)
     state.watchesCast, state.castPresentation = nil, nil
     state.focus, state.relevant, state.range, state.rangeValue, state.visible = nil, nil, nil, nil, nil
     state.rangeSeed, state.rangeSpell, state.interaction = nil, nil, nil
-    state.opacity, state.injured, state.loadHidden = nil, nil, nil
+    state.opacity, state.injured = nil, nil
     if targetState == state then targetState = nil RangeSubscription() end
     if focusState == state then focusState = nil end
     return true
