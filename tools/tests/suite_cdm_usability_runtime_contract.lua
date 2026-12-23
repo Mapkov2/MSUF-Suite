@@ -137,6 +137,8 @@ assert(writes == before, "unchanged recommendations repeated widget writes")
 config.assistIconVis = CDM.VIS.COMBAT
 module:Refresh(); Run()
 assert(not icon:IsShown(), "combat-only icon appeared outside combat")
+-- Forever reads the real recommendation on entering combat and clears it on exit.
+if Suite.Client.isForever then nextCast = 133 end
 combat = true
 assert(Fire("PLAYER_REGEN_DISABLED"))
 assert(icon:IsShown(), "combat transition failed to show assisted icon")
@@ -145,6 +147,11 @@ assert(Fire("PLAYER_REGEN_ENABLED"))
 assert(not icon:IsShown(), "combat end failed to hide assisted icon")
 config.assistIconVis = CDM.VIS.COMBAT_OR_TARGET
 module:Refresh(); Run()
+if Suite.Client.isForever then
+    assert(LiveTickers() == 0, "assisted icon kept polling outside combat")
+    C.Effects.Assist(133)
+    assert(not icon:IsShown(), "a recommendation bypassed the target policy")
+end
 targetExists = true
 assert(Fire("PLAYER_TARGET_CHANGED"))
 assert(icon:IsShown(), "target transition failed to show assisted icon")

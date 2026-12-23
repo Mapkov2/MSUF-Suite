@@ -141,7 +141,7 @@ local function Look(frame, state, art)
     local zoom = state.assistIconZoom or 8
     if frame.layZoom ~= zoom then
         frame.layZoom = zoom
-        local crop = border == 0 and zoom < NS.CDM.DEFAULT_ZOOM and NS.CDM.IconCrop(zoom, false, true) or zoom / 100
+        local crop = NS.CDM.IconCrop(zoom, border > 0 and not art, true)
         frame.tex:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
     end
     local alpha = state.assistIconAlpha or 100
@@ -201,7 +201,7 @@ function Effects.RecommendationSample(parent, draft)
         frame = NewRecommendation(parent)
         samples[parent] = frame
     end
-    local first = C.plans.ess and C.plans.ess.entries[1]
+    local first = C.Pulse.FirstEntry(C.plans.ess)
     local art = state.assistIconArt
     if draft then
         local own = draft.assistIconBorderTexture
@@ -231,7 +231,8 @@ function Effects.Recommendation()
     end
     local edge = frame.layShown ~= show
     if edge then
-        frame.layShown = show
+        frame.layShown, state.recommendationShown = show, show
+        if state.assistIconAnchor == 2 then C.DisplayRules.Follow() end
         frame:SetShown(show)
     end
     if not show then
@@ -252,7 +253,7 @@ function Effects.ReleaseRecommendation()
         EventRegistry:UnregisterCallback(ANCHOR_EVENT, Effects)
     end
     if recommendation then
-        recommendation.layShown = false
+        recommendation.layShown, C.state.recommendationShown = false, false
         recommendation:Hide()
         recommendation.cd:Clear()
     end

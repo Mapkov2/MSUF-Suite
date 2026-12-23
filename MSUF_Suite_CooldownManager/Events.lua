@@ -184,7 +184,7 @@ local function OnCooldown(_, _, spellID, ...)
         if category and category ~= 0 then categories = Index.byCategory[category] end
         merged = items or categories or merged
         for i = 1, #(categories or EMPTY) do
-            categories[i].catSpell, categories[i].catItem = baseSpellID or spellID, itemID
+            Effects.CategorySource(categories[i], baseSpellID or spellID, itemID)
         end
     -- Other spells can share the category (a Shaman's shocks), and no event names them.
     elseif category and category ~= 0 then peers, merged = Index.spells, true end
@@ -469,13 +469,13 @@ local function OnEquipment(_, _, slot)
     dirty.catalog, dirty.resolve = true, true
     Schedule()
 end
+function Events.OnPadChanged() C.Keybinds.Request(true) end
 local function OnBindings()
     C.Keybinds.Request(true)
     C.ActionGlows.RouteChanged()
 end
 Events.OnBindings = OnBindings
--- The suite action bars started, stopped or changed their form pages: the
--- key texts they answered are stale, and their glows may start or stop.
+-- Re-read keys and glows after action bar or form page changes.
 function Events.OnActionBars()
     C.Keybinds.Request(true)
     C.ActionGlows.RouteChanged(true)
@@ -548,11 +548,7 @@ local function StartPoll()
     assistTicker = C_Timer.NewTicker(.2, Poll)
     Poll()
 end
--- Blizzard's highlight callback source is AssistedCombatManager. Forever
--- loads it too (its Blizzard_ActionBar.toc:21 lists the file for the mainline
--- game type, which includes Forever's camelot), but the Suite keeps the poll
--- as Forever's only source: it reads C_AssistedCombat itself and needs
--- neither that table nor the highlight CVar.
+-- Forever uses C_AssistedCombat directly, independent of the highlight CVar.
 local function HighlightOn()
     if NS.Client.isForever then return false end
     local value = C_CVar.GetCVar("assistedCombatHighlight")
@@ -560,7 +556,7 @@ local function HighlightOn()
 end
 local function UpdateAssist()
     local mode
-    if #Index.assist > 0 or C.state.assistIcon and HighlightOn() then
+    if #Index.assist > 0 or C.state.assistIcon and (NS.Client.isForever or HighlightOn()) then
         local available = C_AssistedCombat.IsAvailable()
         if Public(available) and available then mode = HighlightOn() and "callback" or "poll" end
     end
@@ -571,7 +567,7 @@ local function UpdateAssist()
             M.context:Callback("AssistedCombatManager.OnAssistedHighlightSpellChange", OnHighlight)
             OnHighlight()
         end
-        if not mode then Assist(nil) end
+        if not mode or mode == "poll" and not C.state.inCombat then Assist(nil) end
     end
     StartPoll()
 end
@@ -587,8 +583,7 @@ local function SeedCategories()
         if category and category ~= 0 and not entry.catItem then
             local spell, item = get(category)
             if Public(item) and type(item) == "number" and item > 0 then
-                entry.catItem = item
-                entry.catSpell = Public(spell) and type(spell) == "number" and spell > 0 and spell or nil
+                C.Effects.CategorySource(entry, Public(spell) and type(spell) == "number" and spell > 0 and spell or nil, item)
                 if entry.icon then Mark(entry, "full") end
             end
         end
@@ -730,10 +725,15 @@ local function UpdateEvents()
     Want("PLAYER_EQUIPMENT_CHANGED", EquipWatch(), OnEquipment)
     local keys = KeybindWatch()
     local actionGlows = C.ActionGlows.wanted or C.ActionUsableGlows.wanted
+    Want("GAME_PAD_ACTIVE_CHANGED", keys, Events.OnPadChanged)
     Want("UPDATE_BINDINGS", keys, OnBindings)
     Want("ACTIONBAR_SLOT_CHANGED", keys or actionGlows, OnBindings)
-    Want("ACTIONBAR_PAGE_CHANGED", keys and C.state.keybindStable == false or actionGlows, OnActionPage)
-    Want("UPDATE_SHAPESHIFT_FORM", C.DisplayRules.hasForms or keys and C.state.keybindStable == false or actionGlows, OnActionPage)
+    local dynamic = keys and C.state.keybindStable == false
+    Want("UPDATE_BONUS_ACTIONBAR", dynamic or C.DisplayRules.hasForms, OnActionPage)
+    Want("UPDATE_VEHICLE_ACTIONBAR", dynamic, OnActionPage)
+    Want("UPDATE_OVERRIDE_ACTIONBAR", dynamic, OnActionPage)
+    Want("ACTIONBAR_PAGE_CHANGED", dynamic or actionGlows, OnActionPage)
+    Want("UPDATE_SHAPESHIFT_FORM", C.DisplayRules.hasForms or dynamic or actionGlows, OnActionPage)
 end
 -- Catalog, combat, scale and loading-screen events while the module runs.
 local CATALOG_EVENTS = { "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",

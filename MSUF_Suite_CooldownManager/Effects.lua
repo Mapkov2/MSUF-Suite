@@ -217,7 +217,7 @@ function Effects.Shapes(any) Paint = any and PaintShaped or PaintPlain end
 -- usable/cooldown event creates no frames, regions or animation groups.
 function Effects.PrepareGlow(icon)
     local entry = icon.entry
-    local view = entry and C.views[entry.slot] or EMPTY
+    local view = entry and (entry.sampleView or C.views[entry.slot]) or EMPTY
     local style, r, g, b = GlowSpec(entry, view)
     Paint(EnsureGlow(icon), icon, K.GLOW[style], style, r, g, b, icon.w, icon.h)
 end
@@ -264,7 +264,7 @@ function Effects.SetGlow(icon, reason, on)
     if want == (icon.gStyle ~= nil) then return end
     if want then
         local entry = icon.entry
-        local view = entry and C.views[entry.slot] or EMPTY
+        local view = entry and (entry.sampleView or C.views[entry.slot]) or EMPTY
         ShowGlow(icon, GlowSpec(entry, view))
     else
         HideGlow(icon)
@@ -401,7 +401,7 @@ function Effects.Usable(entry, queries, shownOnly)
             end
         end
         if issecret(noPower) then noPower = nil end
-        entry.resourcesAvailable = noPower == false or nil
+        entry.resourcesAvailable = noPower == false or not id and (entry.equipSlot ~= nil or src == "e" or (entry.spellCategory or 0) > 0) or nil
         if entry.resourceMode and entry.resourceLow ~= noPower then C.Time.Resources(entry, noPower, shownOnly) end
         if view.usable and not issecret(usable) and usable == false then
             code = noPower and USABLE.NO_POWER or USABLE.UNUSABLE
@@ -500,6 +500,11 @@ local function ReadyRule(ov, view, cooling, full)
 end
 Effects.ReadyRule = ReadyRule
 
+function Effects.CategorySource(entry, spell, item)
+    local changed = entry.catSpell ~= spell
+    entry.catSpell, entry.catItem = spell, item
+    if changed and entry.icon and entry.cooldownRules and entry.cooldownRules.readyResources then Effects.Usable(entry) end
+end
 local function ReadyWanted(entry, view)
     if entry.hidden then return false end
     if entry.mainCooling and entry.ov.coolingGlow then return true end
@@ -520,12 +525,7 @@ local function ReadyWanted(entry, view)
 end
 
 ------------------------------------------------------------------ show conditions
--- "Show only when usable" and "Show only during a spell alert" (per-spell,
--- cooldown icons): entry.gated, which the time layer folds into
--- entry.hidden (Time.Refresh, icon.gate). Usability comes from the usable
--- sweep's shared answers (Index.gated, GateUsable below), the alert from
--- the proc events; Time's curves seed both (SeedGate). A flip relayouts the
--- bar like a hideReady edge and a revealed icon takes the tint it skipped.
+-- Gate changes relayout the bar and restore any tint deferred while hidden.
 local function Regate(entry, resourcesChanged, queries)
     local ov, icon = entry.ov or EMPTY, entry.icon
     local gated = entry.formHidden == true or (ov.usableOnly == true and entry.unusable == true) or (ov.procOnly == true and entry.procOn ~= true)
@@ -700,7 +700,7 @@ end
 -- Size changes from the icon style pass.
 function Effects.Refit(icon)
     local entry = icon.entry
-    local view = entry and C.views[entry.slot] or EMPTY
+    local view = entry and (entry.sampleView or C.views[entry.slot]) or EMPTY
     Restyle(icon, entry, view)
     if view.kickMark and icon.kickGlow then C.KickMark.Style(entry, view) end
     if icon.antsOn then SizeAnts(icon) end
@@ -740,13 +740,7 @@ function Effects.ResumeOwnedGlow(icon)
     if icon.parkedGlow then UnparkGlow(icon) end
 end
 
--- A shaped icon's new decoration (a new shape, pixel grid or look: Icons.lua's
--- StyleDecorated, out of combat) or one that lost its shape: the glow's paint
--- memos, which leave the shape out of the plain one and the size out of the
--- shaped one, are dropped; a running glow shows again, a hidden one is
--- painted now (also once the shape went: its plain memo) and a shaped icon's
--- missing one made, so its first show (also in combat) paints and makes
--- nothing.
+-- Refresh shape-dependent memos and prepare hidden glows before combat.
 function Effects.Reshaped(icon, view)
     local glow = icon.glow
     if glow then

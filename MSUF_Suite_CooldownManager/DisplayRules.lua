@@ -102,7 +102,8 @@ function Rules.Follow(stop)
     if not stop and not C.state.preview then
         for slot, bar in pairs(C.bars) do
             local view = C.views[slot]
-            if view and view.on and bar.shown and not bar.hidden and not bar.empty and OnCursor(slot) then
+            local assisted = slot == "ess" and C.state.assistIconAnchor == 2 and C.state.recommendationShown
+            if (assisted or view and view.on and bar.shown and not bar.hidden and not bar.empty) and OnCursor(slot) then
                 if not ticker then
                     Move()
                     ticker = C_Timer.NewTicker(1 / 60, Move)
@@ -287,9 +288,9 @@ function Rules.Watch(want, timers)
     end
     Rules.hasForms = #forms > 0
     want("UPDATE_STEALTH", Rules.hasForms, Rules.Forms)
-    want("UPDATE_BONUS_ACTIONBAR", Rules.hasForms, Rules.Forms)
     want("UNIT_SPELLCAST_SUCCEEDED", timers or active, active and Cast or C.AuraTimers.Cast, "player")
     want("UNIT_SPELLCAST_START", #target + #focus > 0, EnemyCast, ENEMIES)
+    want("UNIT_SPELLCAST_EMPOWER_START", #target + #focus > 0, EnemyCast, ENEMIES)
     want("UNIT_SPELLCAST_CHANNEL_START", #target + #focus > 0, EnemyCast, ENEMIES)
 end
 function Rules.Release()
@@ -308,11 +309,17 @@ local Public = S.Public
 -- tick. Duplicate buttons for the same spell or threshold share one read.
 local hpGroups, buffGroups = {}, {}
 local driver, health, absent
-local function Blocked(id)
+local function Present(id)
     local hidden = C_Secrets.ShouldSpellAuraBeSecret(id)
     if not Public(hidden) or hidden then return true end
     local aura = C_UnitAuras.GetPlayerAuraBySpellID(id)
     return not Public(aura) or aura ~= nil
+end
+local function Blocked(id)
+    local family = C.Ranks.on and C.Ranks.Family(id)
+    if not family then return Present(id) end
+    for i = #family, 1, -1 do if Present(family[i]) then return true end end
+    return false
 end
 local function PaintGate(rec)
     if rec.blocked then
@@ -403,6 +410,7 @@ function Rules.ConfigureGate(rec, ov)
     local threshold = ov.glowHealth or 0
     Threshold(rec, threshold > 0 and (ov.glowAbove and -threshold or threshold) or nil)
     local missing = ov.glowWithout and ov.actionGlowRequireSpell or nil
+    if missing and C.Ranks.on then missing = C.Ranks.Canon(missing) end
     if rec.missing ~= missing then
         if rec.missing then
             local old = buffGroups[rec.missing]

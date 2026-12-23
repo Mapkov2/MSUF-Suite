@@ -138,7 +138,11 @@ function M:Refresh()
         dirty.layout = true
     end
     Events.CoreEvents()
-    if Pending() then Schedule() end
+    if all and NS.startingBeforeLockdown and not NS.IsCombatLocked() then
+        Flush.Now()
+    elseif Pending() then
+        Schedule()
+    end
 end
 
 -- The next activation starts from a clean slate.
@@ -217,7 +221,10 @@ function S.CooldownManagerSetPreview(on, select, editor)
     C.Preview.LabelBars(on and select or nil, on and editor or nil)
     if optionsPreview ~= on then
         optionsPreview = on
-        if M.active then ApplyPreview() end
+        if M.active then
+            ApplyPreview()
+            C.Effects.Recommendation()
+        end
     end
     return M.active == true or not on
 end

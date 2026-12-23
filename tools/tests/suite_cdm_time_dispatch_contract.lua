@@ -51,6 +51,8 @@ do (function()
     local spells, charges = cdCalls, cdSpells.charges
     Cost(nil, 4195)
     assert(cdCalls - spells == 20 and cdSpells.charges - charges == 5)
+    -- One active charge spell used 248 instructions before the recharge text fix.
+    Cost(20001, 248)
     config.c1_stackText, config.c1_desat = false, false
     module:Refresh()
     Run()

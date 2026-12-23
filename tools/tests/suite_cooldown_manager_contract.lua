@@ -1133,7 +1133,7 @@ for _,event in ipairs({"SPELL_UPDATE_COOLDOWN","SPELL_UPDATE_CHARGES","SPELL_UPD
     "PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","UI_SCALE_CHANGED","PLAYER_ENTERING_WORLD"}) do
     assert(Registered(event),event.." not registered")
 end
-assert(not Registered("UPDATE_BINDINGS") and not Registered("ACTIONBAR_SLOT_CHANGED"),"no binding events while keybinds are off")
+assert(not Registered("UPDATE_BINDINGS") and not Registered("GAME_PAD_ACTIVE_CHANGED") and not Registered("ACTIONBAR_SLOT_CHANGED"),"no binding events while keybinds are off")
 assert(not Registered("UNIT_AURA"),"no Lua per UNIT_AURA: aura containers match auras on the client side")
 assert(Registered("UNIT_FACTION"),"target aura containers follow the target's disposition")
 assert(registry["CooldownViewerSettings.OnPendingChanges"] and registry["CooldownViewerSettings.OnHide"],
@@ -3778,7 +3778,7 @@ assert(math.abs(e11.icon.w-math.floor(44/px+.5)*px)<1e-9,"icons snap to the new 
 config.ess_keybind=true
 module:Refresh()
 Run()
-assert(Registered("UPDATE_BINDINGS") and Registered("ACTIONBAR_SLOT_CHANGED"),"keybinds on register the binding events")
+assert(Registered("UPDATE_BINDINGS") and Registered("GAME_PAD_ACTIVE_CHANGED") and Registered("ACTIONBAR_SLOT_CHANGED"),"keybinds on register the binding events")
 assert(not Registered("ACTIONBAR_PAGE_CHANGED") and not Registered("UPDATE_SHAPESHIFT_FORM"),"stable labels ignore page/form edges")
 assert(e12.icon.lastKey=="S2","keybind text on the Essential bar")
 assert(PendingTimers()==0,"turning keybinds on leaves no timer behind")
@@ -3790,6 +3790,21 @@ Run(.1)
 assert(e12.icon.lastKey=="S2")
 Run(.2)
 assert(e12.icon.lastKey=="CF","keybind text follows binding changes")
+do
+    local old, style = GetBindingText, "Generic"
+    GetBindingText = function(key) if key == "PAD1" then return style end return key end
+    bindings.ACTIONBUTTON2 = "PAD1"
+    assert(Fire("UPDATE_BINDINGS"))
+    Run(.3)
+    assert(e12.icon.lastKey == "Generic")
+    style = "Shape"
+    assert(Fire("GAME_PAD_ACTIVE_CHANGED", true))
+    Run(.3)
+    assert(e12.icon.lastKey == "Shape", "cooldown icon kept the first pad's symbol")
+    bindings.ACTIONBUTTON2, GetBindingText = "CTRL-F", old
+    assert(Fire("UPDATE_BINDINGS"))
+    Run(.3)
+end
 -- A resolve that brings a new spell pushes key texts through the coalesced
 -- request (cached texts, the new spell looked up once), never a rebuild.
 actionSlots[9001]={3}

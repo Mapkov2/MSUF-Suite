@@ -459,3 +459,4 @@ FlushNow = function()
     if Settle() then return end
     if Pending() or next(layoutRequests) then Schedule() end
 end
+Flush.Now = FlushNow

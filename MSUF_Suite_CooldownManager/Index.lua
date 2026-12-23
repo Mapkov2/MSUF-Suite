@@ -149,7 +149,7 @@ local function AddCooldown(entry, view)
     if entry.hasRange and view and view.range and not view.numbers then Push(Index.ranged, entry) end
     -- Equipment-slot entries have no usable query or tint state to refresh.
     -- Explicit item entries still use IsUsableItem, even with an equip slot.
-    if spell and view and (view.usable and not view.numbers or rules.readyResources)
+    if (spell or category and rules.readyResources) and view and (view.usable and not view.numbers or rules.readyResources)
         and (entry.src == "i" or not (entry.equipSlot or entry.src == "e")) then
         Push(Index.usable, entry)
         -- A visibility gate uses the same answer and deadline as its icon.

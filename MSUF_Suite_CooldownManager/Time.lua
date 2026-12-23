@@ -70,7 +70,7 @@ local function Curves(icon, entry, view, queries)
     icon.hideReady = hide and not icon.hideCooling
     icon.blackMode = not view.numbers and K.Pick(ov, view, "blackCooldown") == true
     icon.primary = nil
-    icon.mainRule = icon.blackMode or icon.hideCooling or icon.checkCharges or ov.coolingGlow or ov.castSound
+    icon.mainRule = icon.blackMode or icon.hideCooling or icon.checkCharges or ov.coolingGlow or ov.castSound or ov.usedSound and entry.charges
     if not icon.mainRule then entry.mainCooling = nil end
     if not icon.blackMode and icon.black then C.DisplayRules.Black(entry, icon, false) end
     -- Effects.Regate also hides unusable or inactive icons.
@@ -155,16 +155,14 @@ local function ShowCount(icon, count)
 end
 ------------------------------------------------------------------ spells
 -- Trust isOnGCD during SPELL_UPDATE_COOLDOWN, otherwise prefer a plain GCD-free duration or the last known state.
-local function Real(info, duration, reason, previous)
-    if reason ~= "cooldown" then
-        if duration and not duration:HasSecretValues() then
-            local active = duration:IsActive()
-            if not issecret(active) then return active == true, true end
-        end
-        if previous ~= nil then return previous, false end
+local function Real(info, duration, previous)
+    if duration and not duration:HasSecretValues() then
+        local active = duration:IsActive()
+        if not issecret(active) then return active == true, true end
     end
+    if previous ~= nil then return previous, false end
     local gcd = info.isOnGCD
-    return issecret(gcd) or not gcd, reason == "cooldown"
+    return issecret(gcd) or not gcd, false
 end
 -- Keep a running recharge independent of the main cooldown. If a GCD hid
 -- the last known cooldown state, a public "not recharging" settles it.
@@ -228,6 +226,10 @@ local function ChargeState(entry, icon, spell, cooling, exact, reads, reason)
 end
 local function GCDFeedback(entry, icon, spell, reason, reads, info, duration, charged)
     local cooling, exact
+    if not icon.cdSet and duration then
+        icon.cdSet = true
+        if icon.chargeTime then TrackingBars.UpdateChargeText(icon) end
+    end
     if reason == "cooldown" then
         local gcd = info.isOnGCD
         if issecret(gcd) then cooling = true
@@ -237,22 +239,22 @@ local function GCDFeedback(entry, icon, spell, reason, reads, info, duration, ch
         else cooling = not gcd end
         exact = true
     end
-    if reason ~= "cooldown" or icon.desatCurve or icon.alphaCurve or icon.chargeAlphaCurve then
+    if not exact or icon.desatCurve or icon.alphaCurve or icon.chargeAlphaCurve then
         duration = reads.duration(spell, true)
         if issecret(duration) then duration = nil end
     end
-    if not exact then cooling, exact = Real(info, duration, reason, entry.cooling) end
+    if not exact then cooling, exact = Real(info, duration, entry.cooling) end
     Feedback(icon, duration, entry.resourceLow and not cooling, charged)
     return cooling, exact
 end
 -- "recharge" needs only the charge and count when the main swipe is clear.
 local function SpellState(entry, icon, spell, reason, reads, bagCount)
     local cooling, exact
-    local charged = entry.charges
-    if charged == nil then charged = true end -- An unknown spell still needs a charge query.
+    local ov, charged = entry.ov, entry.charges
+    if charged == nil then charged = true end -- Unknown spells still need a charge query.
     if reason == "expired" then
         cooling, exact = false, true
-        if entry.ov.actionUsableGlow then C.ActionUsableGlows.Cooldown(entry, false) end
+        if ov.actionUsableGlow then C.ActionUsableGlows.Cooldown(entry, false) end
         ClearMain(icon)
         Feedback(icon, nil, entry.resourceLow, charged)
     elseif reason == "recharge" and icon.cdSet ~= true then
@@ -262,13 +264,13 @@ local function SpellState(entry, icon, spell, reason, reads, bagCount)
         local hidden = issecret(info)
         local active = not hidden and info and info.isActive
         if hidden or info and issecret(active) then
-            if entry.ov.actionUsableGlow then C.ActionUsableGlows.Cooldown(entry, true) end
+            if ov.actionUsableGlow then C.ActionUsableGlows.Cooldown(entry, true) end
             return nil
         end
         if active then
             local showGCD = entry.indexedShowGCD
-            if showGCD == nil or entry.indexedGCDChoices ~= entry.ov then
-                showGCD = entry.ov and entry.ov.showGCD
+            if showGCD == nil or entry.indexedGCDChoices ~= ov then
+                showGCD = ov and ov.showGCD
                 if showGCD == nil then showGCD = C.state.showGCD end
             end
             local ignoreGCD = showGCD ~= true
@@ -276,24 +278,26 @@ local function SpellState(entry, icon, spell, reason, reads, bagCount)
             if issecret(duration) then duration = nil end
             if duration then
                 icon.cd:SetCooldownFromDurationObject(duration, true)
-                icon.cdSet = true
                 icon.cdReal = ignoreGCD
-                if icon.chargeTime then TrackingBars.UpdateChargeText(icon) end
-            else
-                ClearMain(icon)
-            end
-            if ignoreGCD then -- Desaturation, opacity and the ready check ignore the GCD.
-                cooling, exact = Real(info, duration, reason, entry.cooling)
+            else ClearMain(icon) end
+            if ignoreGCD then
+                if reason == "cooldown" then
+                    local gcd = info.isOnGCD
+                    cooling, exact = issecret(gcd) or not gcd, true
+                else cooling, exact = Real(info, duration, entry.cooling) end
+                if duration then
+                    local previous = icon.cdSet
+                    icon.cdSet = not charged or cooling and (exact or previous ~= false)
+                    if previous ~= icon.cdSet and icon.chargeSet then TrackingBars.UpdateChargeText(icon) end
+                end
                 Feedback(icon, duration, entry.resourceLow and not cooling, charged)
-            else
-                cooling, exact = GCDFeedback(entry, icon, spell, reason, reads, info, duration, charged)
-            end
+            else cooling, exact = GCDFeedback(entry, icon, spell, reason, reads, info, duration, charged) end
         else
             cooling, exact = false, true
             ClearMain(icon)
             Feedback(icon, nil, entry.resourceLow, charged)
         end
-        if entry.ov.actionUsableGlow then C.ActionUsableGlows.Timing(entry, info, active, cooling, exact) end
+        if ov.actionUsableGlow then C.ActionUsableGlows.Timing(entry, info, active, cooling, exact) end
     end
     if icon.mainRule then -- Preserve the main answer before a recharge can hold it.
         icon.primary = cooling
@@ -313,9 +317,7 @@ local function SpellState(entry, icon, spell, reason, reads, bagCount)
         icon.count:SetText(reads.displayCount(spell))
         icon.countOff = false
         icon.lastCount = nil
-    elseif not icon.countOff then
-        CountOff(icon)
-    end
+    elseif not icon.countOff then CountOff(icon) end
     return cooling
 end
 ------------------------------------------------------------------ bag counts
@@ -449,6 +451,7 @@ local function NewItemCooldown(icon, start, length, gcd, rate)
             duration:SetTimeFromStart(start, length, rate)
             icon.cd:SetCooldownFromDurationObject(duration, true)
             icon.cdSet, icon.cdReal = true, true
+            if icon.bling then C.Icons.Bling(icon, false, not cooling) end
             Feedback(icon, cooling and duration or nil)
             return cooling
         end
@@ -558,15 +561,8 @@ local function CategoryState(entry, icon, reason, spell, reads)
     return cooling
 end
 ------------------------------------------------------------------ totem slots
--- A totem slot (EntryFill's src "t") counts as cooling while it holds a
--- totem: its duration object drives the swipe and a timer bar, never
--- desaturation (a placed totem is no cooldown). The slot's state is read
--- per PLAYER_TOTEM_UPDATE (Index.byTotem) and at the swipe's end, as no
--- event comes when a totem runs out (Blizzard's viewer does the same, and
--- treats a totem past its plain end as gone). While the game keeps the
--- slot secret (haveTotem secret) the icon stays in its place and the
--- client shows or hides it from the secret answer. Returns cooling and
--- whether the slot is plainly empty.
+-- Totem slots use their native duration for swipes and bars. The client owns restricted visibility.
+-- Check the slot on PLAYER_TOTEM_UPDATE and swipe end, since expiry sends no event.
 local TotemPulse = C.TotemPulse
 local function TotemState(entry, icon)
     local have, _, start, length, texture, _, spell = GetTotemInfo(entry.id)
@@ -636,7 +632,7 @@ local function Edge(entry, cooling, was, view)
     if cooling then
         if not was then
             entry.coolStart = GetTime()
-            if was == false and entry.ov.usedSound and (entry.src ~= "t" or entry.icon.totemKnown) then C.Alerts.Used(entry) end
+            if was == false and not entry.charges and entry.ov.usedSound and (entry.src ~= "t" or entry.icon.totemKnown) then C.Alerts.Used(entry) end
         end
     elseif was then
         local start = entry.coolStart
@@ -713,6 +709,7 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         local main = icon.primary
         icon.primary = nil
         if main == nil then main = cooling == true end
+        if entry.charges and main and entry.mainCooling == false and entry.ov.usedSound then C.Alerts.Used(entry) end
         primaryChanged = entry.mainCooling ~= main
         entry.mainCooling = main
         if icon.blackMode then C.DisplayRules.Black(entry, icon, main) end
