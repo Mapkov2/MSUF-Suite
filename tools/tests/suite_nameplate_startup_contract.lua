@@ -162,6 +162,9 @@ frames.Fire("PLAYER_LOGOUT")
 Check(Suite.DB.nameplateCVars.nameplateDebuffPadding == "6", "logout replaced the staged factory nameplate settings")
 Check(IO.StartNameplateProfile() and live.nameplateDebuffPadding == "6", "the next load did not apply the factory nameplate settings")
 live.nameplateDebuffPadding = "9"
+Check(DB.Create("CopyLive", true) and DB.ReadProfile("CopyLive").nameplateCVars.nameplateDebuffPadding == "9",
+    "profile copy used the login baseline")
+Check(Suite.DB.nameplateCVars.nameplateDebuffPadding == "6", "copy mutated the original baseline")
 frames.Fire("PLAYER_LOGOUT")
 Check(Suite.DB.nameplateCVars.nameplateDebuffPadding == "9", "a later logout no longer captured the player's change")
 print("Suite nameplate startup: " .. checks .. " checks passed")

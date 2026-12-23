@@ -306,7 +306,7 @@ function Lifecycle.copy(source, target, skin)
         local ok, why
         if DB.HasProfile(source) then
             local original
-            original, why = Suite.ProfileVariants.BaseProfile(source)
+            original, why = Suite.ProfileVariants.BaseProfile(source, true)
             if not original then return false, why end
             ok, why = DB.CreateFromProfile(target, original)
         else

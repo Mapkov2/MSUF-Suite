@@ -113,13 +113,17 @@ end
 
 -- A copy of a stored Suite profile without the variant overlay. A failed core
 -- snapshot never falls back to the overlaid values.
-function P.BaseProfile(name)
+function P.BaseProfile(name, forCopy)
     local source = Suite.Database.ReadProfile(name)
     if not source then return nil, "Missing suite profile" end
     local out = Suite.CopyValue(source)
     if Overlaid(name) then
         local ok, why = UseBase(out.suite.modules, name)
         if not ok then return nil, why end
+    end
+    local io = Suite.ProfileIO
+    if forCopy and source == Suite.DB and io and io.unappliedProfile ~= source then
+        out.nameplateCVars = io.NameplateSnapshot(out.nameplateCVars)
     end
     return out
 end
@@ -152,7 +156,7 @@ local function Resolve(name, create)
     -- Only the not-yet-published import target must stay unresolved.
     if Suite.suppressProfileSync and not profile then return end
     if not profile and create and not Suite.IsCombatLocked() then
-        local source = P.BaseProfile(Suite.Database.GetActiveProfileName())
+        local source = P.BaseProfile(Suite.Database.GetActiveProfileName(), true)
         if source and Suite.Database.CreateFromProfile(name, source) then profile = Suite.Database.GetProfile(name) end
     end
     return profile and profile.suite and profile.suite.modules

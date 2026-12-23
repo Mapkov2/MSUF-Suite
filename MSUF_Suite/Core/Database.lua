@@ -455,7 +455,7 @@ function Database.Create(name, copyCurrent)
     local profile
     if copyCurrent then
         local why
-        profile,why=Suite.ProfileVariants.BaseProfile(Database.GetActiveProfileName())
+        profile, why = Suite.ProfileVariants.BaseProfile(Database.GetActiveProfileName(), true)
         if not profile then return false,why end
     end
     StoreNewProfile(name, profile or NewProfile())

@@ -7,6 +7,7 @@ MSUF_NS=core
 MSUF_GlobalDB,MSUF_DB,MSUF_ActiveProfile={profiles={Default=frame}},frame,"Default"
 WOW_PROJECT_ID,WOW_PROJECT_MAINLINE=1,1
 SlashCmdList={}
+C_CVar={GetCVar=function() end}
 InCombatLockdown=function() return combat end
 C_AddOns={DoesAddOnExist=function() return false end,IsAddOnLoaded=function() return false end}
 Minimap={SetMaskTexture=function() end}
