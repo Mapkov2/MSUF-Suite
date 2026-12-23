@@ -3388,6 +3388,7 @@ do
     Config().listsData = listsWithC1
     Config().spellsData = assert(CDM.Codec.EncodeSpells({ e = { s133 = { showGCD = true } } }))
     Config().ess_size = 50
+    S.ModuleState(ID).edited = { spellsData = true }
     local before = {}
     for key, value in pairs(Config()) do before[key] = value end
     writes = historyWrites
@@ -3403,6 +3404,7 @@ do
         assert(Config()[key] == expected[key], "the page Reset left " .. key .. " changed")
     end
     Page.RunUndo()
+    assert(P.Edited(ID, "spellsData") and not P.Edited(ID, "ess_size"), "page Undo changed profile edit marks")
     for key in pairs(P.catalog[ID].rules) do
         assert(Config()[key] == before[key], "Undo of the page Reset lost " .. key)
     end

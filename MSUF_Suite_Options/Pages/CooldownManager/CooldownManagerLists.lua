@@ -1,8 +1,5 @@
 local _, P = ...
--- Cooldown manager page, lists and per-spell choices: read-only views decoded
--- from the stored strings (cached by string) and every list or spell edit,
--- one MSUF history entry per gesture (Page.Commit). Builds on the page state
--- of CooldownManagerData.lua, which loads first.
+-- Lists and per-spell choices are cached by stored string. Page.Commit records one history step per gesture.
 local Page = P.CDMPage
 local S, Tr = P.S, P.Tr
 local CDM = P.Suite.CDM
@@ -93,10 +90,7 @@ end
 function Page.SharedList(slot)
     return Page.SlotInfo(slot).custom and P.Get(ID, KEYS[slot].shareContents) == true
 end
--- The Suite's spec defaults (raid essentials, spec Utility and buff rows)
--- need the profile option and a profile row for the spec, as the runtime
--- resolves them; a spec without a row follows Blizzard's
--- layout on every built-in bar. Without the runtime the option decides.
+-- With runtime loaded, a spec without Suite defaults follows Blizzard's lists even when the option is on.
 local function SpecDefaults(spec)
     if P.Get(ID, "raidEssentials") == false then return false end
     local row = S.CooldownManagerProfileRow
@@ -372,10 +366,7 @@ function Page.AddEntry(slot, key, family)
     end)
 end
 
--- A spell group (the picker's group rows) in one history entry: the keys the
--- bar does not hold yet join its end, each leaving its old bar (one home per
--- entry); the rest stay where they are. A full bar takes none of them.
--- Returns true and how many joined.
+-- Move missing entries into this bar in one step and report the count. A full bar takes none.
 function Page.AddGroup(slot, keys, family)
     local added = 0
     local ok, reason = EditLists(function(lists, spec)
@@ -614,10 +605,7 @@ function Page.ClearList(slot)
     end)
 end
 
--- Transfer the active Blizzard CDM order and category assignments for the
--- current specialization. Other specs and Suite custom/defensive bars stay as
--- they are. A complete selection is marked so new Blizzard entries do not
--- silently append after import; the user can restore a Suite spec default later.
+-- Import Blizzard's order for the active spec. Mark complete lists to suppress later automatic additions.
 function Page.ImportBlizzard(pasted)
     if Page.ForeignSpec() then return false, "Log into this specialization to import its Blizzard layout." end
     local spec, err = Ready()

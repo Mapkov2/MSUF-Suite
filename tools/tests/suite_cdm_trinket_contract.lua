@@ -23,6 +23,10 @@ local options = { Suite = Suite, S = S, T = {}, M = {}, catalog = Suite.SuiteCat
     Combat = function() return combat == true end, Refresh = function() end,
     WithHistory = function(_, _, callback) return callback() end,
     Get = function(id, key) return S.Config(id)[key] end, Set = S.Set, SetMany = S.SetMany }
+function options.Edited(id, key)
+    local state = S.ModuleState(id)
+    return state and state.edited and state.edited[key] == true or false
+end
 local className, classFile, classID = UnitClass("player")
 C_CreatureInfo = { GetClassInfo = function(id)
     if id == classID then return { classID = id, className = className, classFile = classFile } end

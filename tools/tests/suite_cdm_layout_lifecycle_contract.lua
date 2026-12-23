@@ -24,6 +24,10 @@ local options = { Suite = Suite, S = S, T = {}, M = {}, W = {}, catalog = Suite.
     Gates = {}, SearchPreparers = {}, Tr = function(text) return text end,
     Combat = function() return false end, Refresh = function() end,
     WithHistory = function(_, _, callback) return callback() end }
+function options.Edited(id, key)
+    local state = S.ModuleState(id)
+    return state and state.edited and state.edited[key] == true or false
+end
 options.Get = function(id, key) return S.Config(id)[key] end
 options.SetMany, options.Set = S.SetMany, S.Set
 for _, name in ipairs({ "CooldownManagerData", "CooldownManagerLists", "CooldownManagerBars" }) do

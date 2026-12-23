@@ -68,7 +68,7 @@ local function Snapshot(keys)
     for i = 1, #keys do out[keys[i]] = P.Get(ID, keys[i]) end
     return out
 end
-local function Restore(before, after, config)
+local function Restore(before, after, config, marks)
     if P.Combat() then return false end
     if S.Config(ID) ~= config then
         Page.ClearNote()
@@ -91,23 +91,31 @@ local function Restore(before, after, config)
             if not P.Set(ID, "enabled", true) then return false end
         end
         restored = P.SetMany(ID, values)
+        if restored then
+            local state = S.ModuleState(ID)
+            local edited = state.edited or {}
+            for key, marked in pairs(marks) do edited[key] = marked or nil end
+            state.edited = next(edited) and edited or nil
+        end
         return restored
     end)
     return restored
 end
 -- text: the note, or a function of run's extra results that returns it.
 function Page.WithUndo(text, keys, run)
-    local before, spells = Snapshot(keys), P.Get(ID, "spellsData")
+    local spells, edited = P.Get(ID, "spellsData"), P.Edited(ID, "spellsData")
+    local before, marks = Snapshot(keys), {}
+    for _, key in ipairs(keys) do marks[key] = P.Edited(ID, key) end
     local ok, reason, extra, skipped = run()
     if not ok then return false, reason end
     local after, config = Snapshot(keys), S.Config(ID)
     -- A list gesture that opens a talent group stores its spell choices too (Page.OpenGroup).
     local choices = P.Get(ID, "spellsData")
-    if choices ~= spells then before.spellsData, after.spellsData = spells, choices end
+    if choices ~= spells then before.spellsData, after.spellsData, marks.spellsData = spells, choices, edited end
     for key, value in pairs(after) do
         if before[key] ~= value then
             if type(text) == "function" then text = text(reason, extra, skipped) end
-            Page.Note(text, function() return Restore(before, after, config) end)
+            Page.Note(text, function() return Restore(before, after, config, marks) end)
             break
         end
     end

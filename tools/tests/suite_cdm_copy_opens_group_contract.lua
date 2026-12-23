@@ -181,8 +181,11 @@ for _, case in ipairs(COPIES) do
     -- The Undo line takes the whole copy back, and the group still starts as one.
     if back then
         Restore(primary)
+        S.ModuleState(ID).edited = { listsData = true }
         run(SECONDARY)
+        assert(P.Edited(ID, "spellsData"), title .. ": missing spell edit mark")
         assert(undo() and Same(Stored(), primary), title .. ": Undo left something of the copy behind")
+        assert(P.Edited(ID, "listsData") and not P.Edited(ID, "spellsData"), title .. ": Undo changed edit marks")
         Settle()
         Opened(title .. " and Undo")
     end
