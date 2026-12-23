@@ -552,6 +552,7 @@ local keywordSuite = {
     ToolListWindow = { Close = function() end, Edit = function() end },
     Install = function(_, module) alerts = module end,
 }
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/KeywordAlerts.lua"))("MSUF_Suite_QualityOfLife",
     { NS = {}, Suite = keywordSuite })
 local listening = {}

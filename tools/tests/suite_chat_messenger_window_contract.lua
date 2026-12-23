@@ -101,6 +101,7 @@ local S = {
     RefreshOwnedMovers = function(id) if id == "chatMessenger" then moverRefreshes = moverRefreshes + 1 end end,
     Install = function(_, module) M = module end,
 }
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
 local P = { NS = NS, Suite = S, Chat = { M = {},
     Fill = Widget, Tint = Noop, ShapeFill = Noop, ControlShape = Noop,
     ShowTooltip = function(_, text) tipText = text end, HideTooltip = Noop,

@@ -245,11 +245,11 @@ local function SearchChanged(search)
     local panel = search:GetParent()
     search.Instructions:SetShown(search:GetText() == "")
     if not panel.lines then return end
-    local query, matches = search:GetText():lower(), panel.matches
+    local query, matches = NS.InventoryRules.Fold(search:GetText()), panel.matches
     local count = 0
     if query ~= "" and not panel.searchLines then
         panel.searchLines = {}
-        for i, line in ipairs(panel.lines) do panel.searchLines[i] = line:lower() end
+        for i, line in ipairs(panel.lines) do panel.searchLines[i] = NS.InventoryRules.Fold(line) end
     end
     for i, line in ipairs(panel.lines) do
         if query == "" or panel.searchLines[i]:find(query, 1, true) then

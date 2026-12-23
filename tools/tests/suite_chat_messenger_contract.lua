@@ -66,6 +66,7 @@ local suite = {
 local historyConfig = { saveHistory = true, historyLines = 40, historyConversations = true }
 local C = { M = { config = historyConfig } }
 C.ClassHex = function(class) return class == "MAGE" and "3fc7eb" or nil end
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
 local P = { Chat = C, Suite = suite, NS = NS }
 for _, name in ipairs({ "Copy.lua", "History.lua", "MessengerData.lua" }) do
     assert(loadfile(chatRoot .. name))("MSUF_Suite_Chat", P)

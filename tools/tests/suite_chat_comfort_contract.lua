@@ -262,6 +262,7 @@ local function LoadChat(saved)
         RegisterLinkHandler = function(name, handler) registered[name] = handler end,
         IsLinkHandlerRegistered = function(name) return registered[name] ~= nil end,
     }
+    assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
     local private = { NS = NS, Suite = Suite }
     for _, file in ipairs(FILES) do assert(loadfile(root .. "/MSUF_Suite_Chat/" .. file))("MSUF_Suite_Chat", private) end
     local module = private.Chat.M

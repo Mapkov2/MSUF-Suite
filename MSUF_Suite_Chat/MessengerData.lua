@@ -52,7 +52,7 @@ function D.CharacterName(name)
 end
 
 local function CharacterKey(name)
-    return "c:" .. name:lower()
+    return "c:" .. P.NS.InventoryRules.Fold(name)
 end
 
 -- The name a tab shows: the character without the player's own realm.

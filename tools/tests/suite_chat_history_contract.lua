@@ -23,6 +23,7 @@ local suite = { Text = function(s) return s end, Finite = Finite, PublicText = P
 local module = { config = config }
 local C = { M = module }
 local P = { Chat = C, Suite = suite, NS = { IsSecret = IsSecret } }
+assert(loadfile(repo .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", P.NS)
 for _, name in ipairs({ "Copy.lua", "History.lua", "HistoryBrowser.lua" }) do
     assert(loadfile(root .. name))("MSUF_Suite_Chat", P)
 end

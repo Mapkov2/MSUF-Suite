@@ -464,6 +464,7 @@ function S.Install(id, module)
     S.module = module
 end
 function S.Queue() error("chat update should not poll or queue out of combat") end
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
 local private = { NS = NS, Suite = S }
 -- The runtime files load in TOC order into one private table (Bootstrap only
 -- fills it from _G.MSUFSuite, which this fixture passes in directly).

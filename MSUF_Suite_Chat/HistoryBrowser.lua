@@ -41,7 +41,7 @@ local function Rows()
 end
 
 local function Matches(_, row, query)
-    if not row.searchLower then row.searchLower = (row.search or row.label):lower() end
+    if not row.searchLower then row.searchLower = P.NS.InventoryRules.Fold(row.search or row.label) end
     return row.searchLower:find(query, 1, true) ~= nil
 end
 
@@ -96,7 +96,8 @@ end
 -- its chat window only comes back in the next session.
 function C.ClosePrivateViews()
     if not C.MaskWhispers() then return end
-    C.HistoryDisable()
+    C.ClearPrivateReplays(true)
+    S.ToolListWindow.Close(owner)
     C.HideCopyDialog(C.M.copyDialog)
     if C.WhisperNotice then C.HideWhisperNotice() end
 end

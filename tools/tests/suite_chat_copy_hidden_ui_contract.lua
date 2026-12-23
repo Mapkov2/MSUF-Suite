@@ -90,6 +90,7 @@ local function World(flavor)
         HostBridge = { WatchMenuAppearance = function() end, MenuColor = function() end, MenuMaterial = function() end,
             MenuInput = function() end, MenuButton = function() end, MenuCloseButton = function() end },
         Shape = { Family = function() return "square" end } }
+    assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
     local P = { NS = NS, Suite = S }
     assert(loadfile(root .. "/MSUF_Suite_Modules/Dialogs.lua"))("MSUF_Suite_Modules", P)
     for _, file in ipairs({ "Shared.lua", "Copy.lua", "HistoryBrowser.lua" }) do

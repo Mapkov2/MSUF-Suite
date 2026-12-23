@@ -61,6 +61,7 @@ local function LoadChat(saved)
         assert(not handlers[kind], "a link handler was registered twice in one session")
         handlers[kind] = handler
     end, IsLinkHandlerRegistered = function(kind) return handlers[kind] ~= nil end }
+    assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
     local private = { NS = NS, Suite = S }
     local toc = Support.TocFiles(root, "MSUF_Suite_Chat")
     local position = {}
