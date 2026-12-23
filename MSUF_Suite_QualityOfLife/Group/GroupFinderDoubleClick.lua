@@ -137,10 +137,21 @@ local function ShowNote(self)
     self.notePanel:Show()
 end
 
+-- XML binds OnClick at creation. Each pooled row keeps one post-hook,
+-- including the rows already in use when this option is enabled.
+local hookedRows = setmetatable({}, { __mode = "k" })
+local function HookRow(row)
+    if hookedRows[row] or NS.Safety.IsForbidden(row) then return end
+    NS.Safety.HookScript(row, "OnClick", OnEntryClick)
+    hookedRows[row] = true
+end
+
 function M:Enable()
     if not self.hooked then
         self.hooked = true
-        hooksecurefunc("LFGListSearchEntry_OnClick", OnEntryClick)
+        local box = LFGListFrame.SearchPanel.ScrollBox
+        box:ForEachFrame(HookRow)
+        ScrollUtil.AddAcquiredFrameCallback(box, function(_, row) HookRow(row) end, self)
         NS.Safety.HookScript(LFGListApplicationDialog, "OnShow", function() ShowNote(self) end)
     end
     self:Refresh()

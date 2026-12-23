@@ -254,6 +254,10 @@ Case("group-note-profile", function()
         CreateFontString = Widget, SetStyledFont = function() end, GlobalFontPath = function() return "font" end,
         Text = function(v) return v end, Set = function(_, _, text) writes = writes + 1; module.config.note = text end }
     local opened
+    LFGListFrame = { SearchPanel = { ScrollBox = { ForEachFrame = function() end } } }
+    ScrollUtil = { AddAcquiredFrameCallback = function(box, callback, owner)
+        assert(box == LFGListFrame.SearchPanel.ScrollBox and type(callback) == "function" and owner == module)
+    end }
     LFGListApplicationDialog = { IsShown = function() return true end,
         HookScript = function(_, _, callback) opened = callback end }
     hooksecurefunc = function() end

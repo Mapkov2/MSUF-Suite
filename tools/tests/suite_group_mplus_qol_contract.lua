@@ -56,14 +56,20 @@ IsInGuild = function() return true end
 local hooked, opens, now = nil, 0, 10
 local dialogBroken = false
 local dialogHooks = {}
-hooksecurefunc = function(name, callback)
-    assert(name == "LFGListSearchEntry_OnClick")
+local acquired, pooled = nil, {}
+ns.Safety.IsForbidden = function() return false end
+function pooled:HookScript(name, callback)
+    assert(name == "OnClick" and not hooked, "a recycled result was hooked twice")
     hooked = callback
 end
+ScrollUtil = { AddAcquiredFrameCallback = function(_, callback, owner)
+    acquired = function(row) callback(owner, row) end
+end }
 GetTime = function() return now end
 local buttonEnabled = true
 local panelShown = true
 LFGListFrame = { SearchPanel = {
+    ScrollBox = { ForEachFrame = function(_, callback) callback(pooled) end },
     selectedResult = 11,
     SignUpButton = { IsEnabled = function() return buttonEnabled end },
     IsShown = function() return panelShown end,
@@ -89,6 +95,10 @@ assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupFinderDoubleClick.
 local finder = assert(installed.groupFinderDoubleClick)
 finder.context, finder.active, finder.config = context(), true, { note = "" }
 finder:Enable()
+acquired(pooled)
+local newHook
+acquired({ HookScript = function(_, key, fn) assert(key == "OnClick"); newHook = fn end })
+assert(newHook == hooked)
 assert(hooked and dialogHooks.OnShow and not finder.context.events.ADDON_LOADED,
     "double-click waited for an addon that loads with the UI")
 hooked({ resultID = 11 }, "LeftButton")
