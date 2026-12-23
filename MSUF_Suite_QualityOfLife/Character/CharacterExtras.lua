@@ -112,7 +112,8 @@ end
 
 local function Restyle(self)
     local path, size = S.GlobalFontPath(), self.config.summaryFontSize
-    if self.fontPath == path and self.fontSize == size then return end
+    if self.fontPath == path and self.fontSize == size and self.fontRevision == S.FontRevision then return end
+    self.fontRevision = S.FontRevision
     self.fontPath, self.fontSize = path, size
     local panel = self.panel
     if panel then

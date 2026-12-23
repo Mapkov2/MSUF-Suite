@@ -251,6 +251,10 @@ end
 
 function M:Refresh()
     PrepareScreen(self)
+    if self.screen and self.fontRevision ~= S.FontRevision then
+        self.fontRevision = S.FontRevision
+        S.SetFont(self.screen, nil, 36, "OUTLINE")
+    end
     Sync(self)
 end
 
@@ -275,10 +279,8 @@ end
 
 function M:Disable()
     StopWatching(self)
-    if self.screen then
-        self.screen:Clear()
-        self.screen:Hide()
-    end
+    self:HideEditPreview()
+    if self.screen then self.screen:Hide() end
 end
 
 S.Install("groupDeathAlert", M)

@@ -77,6 +77,10 @@ function M:Enable()
 end
 
 function M:Refresh()
+    if self.label and self.fontRevision ~= S.FontRevision then
+        self.fontRevision = S.FontRevision
+        S.SetFont(self.label, nil, 13, "OUTLINE")
+    end
     self:Draw()
 end
 

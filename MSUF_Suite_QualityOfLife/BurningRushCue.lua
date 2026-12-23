@@ -127,6 +127,11 @@ function M:Refresh()
         return
     end
     if not self.host then return end
+    if self.fontRevision ~= S.FontRevision then
+        self.fontRevision = S.FontRevision
+        if self.auraLabel then S.SetFont(self.auraLabel, nil, 14, "OUTLINE") end
+        if self.previewLabel then S.SetFont(self.previewLabel, nil, 14, "OUTLINE") end
+    end
     Paint(self.auraBackground, self.auraLabel, self.config)
     Paint(self.previewBackground, self.previewLabel, self.config)
     Place(self)

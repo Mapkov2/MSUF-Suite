@@ -72,6 +72,11 @@ local function StyleOf(config)
 end
 
 local function ApplyStyle(cue, style)
+    if cue.fontRevision ~= S.FontRevision then
+        cue.fontRevision = S.FontRevision
+        S.SetFont(cue.stacks, nil, 11, "OUTLINE")
+        S.SetFont(cue.text, nil, STYLES[style].font or 12, "OUTLINE")
+    end
     if cue.style == style then return end
     cue.style = style
     local spec, frame, icon, line, text = STYLES[style], cue.frame, cue.icon, cue.line, cue.text
