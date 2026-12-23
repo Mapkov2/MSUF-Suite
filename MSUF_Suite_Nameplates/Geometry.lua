@@ -1,7 +1,7 @@
 local _, private = ...
 local NS = private.NS
 local SAME_GEOMETRY, Key = private.Mode.SAME_GEOMETRY, private.Key
-local Safety, Public, Finite = NS.Safety, NS.Public, NS.Finite
+local Safety, Public, IsSecret, Finite = NS.Safety, NS.Public, NS.IsSecret, NS.Finite
 local G = {}
 private.Geometry = G
 -- Blizzard reuses the plate and its regions after the active layout has been restored.
@@ -73,7 +73,9 @@ function G.LevelBadgeShown(uf, unit, combat)
     local badge = uf.PlayerLevelDiffFrame
     if combat then
         if not G.CombatWritable(badge, true) then return nil end
-    elseif not Public(badge) or badge and Safety.IsForbidden(badge) then return nil end
+    elseif not Public(badge) or badge and Safety.IsForbidden(badge) then
+        return nil
+    end
     if not badge then return false end
     if not NS.Client.isForever then
         local shown = badge:IsShown()
@@ -384,47 +386,43 @@ function G.LimitNativeName(uf, setup, badgeShown, plan, width)
     return points
 end
 
-local function CombatWritableBase(region, optional)
-    if not Public(region) then return false end
+local function CombatWritableBase(region, optional, point)
+    if IsSecret(region) then return false end
     if not region then return optional == true end
     if Safety.IsForbidden(region) then return false end
     local accessible = region:CanBeAccessedInContext()
-    if not Public(accessible) or accessible ~= true then return false end
+    if IsSecret(accessible) or accessible ~= true then return false end
     local protected = region:IsProtected()
-    return Public(protected) and protected == false
+    return not IsSecret(protected) and protected == false and (not point or Finite(region:GetEffectiveScale()))
 end
-local function CombatWritable122(region, optional)
-    if not Public(region) then return false end
+local function CombatWritable122(region, optional, point)
+    if IsSecret(region) then return false end
     if not region then return optional == true end
-    if not Writable(region) then return false end
+    if not private.CanAccessPublic(region) then return false end
     local protected = region:IsProtected()
-    return Public(protected) and protected == false
+    return not IsSecret(protected) and protected == false and (not point or Finite(region:GetEffectiveScale()))
 end
 local CombatWritable = is1202 and CombatWritable122 or CombatWritableBase
 G.CombatWritable = CombatWritable
-local function CombatPointWritable(region) return CombatWritable(region) and Finite(region:GetEffectiveScale()) end
-G.CombatPointWritable = CombatPointWritable
-local function OptionalCombatPointWritable(region)
-    return CombatWritable(region, true) and (not region or Finite(region:GetEffectiveScale()))
-end
+function G.CombatPointWritable(region) return CombatWritable(region, false, true) end
 
 -- Cast sizing and placement share a container with the health bar.
 -- Preflight every region before applying either half of the layout.
 function G.CombatCast(uf)
     if not CombatWritable(uf) then return end
     local container = uf.CastBarsContainer
-    if not CombatPointWritable(container) or not CombatPointWritable(uf.HealthBarsContainer) then return end
+    if not CombatWritable(container, false, true) or not CombatWritable(uf.HealthBarsContainer, false, true) then return end
     local cast = container.castBar
-    if not CombatPointWritable(cast) or not CombatPointWritable(cast.Icon)
+    if not CombatWritable(cast, false, true) or not CombatWritable(cast.Icon, false, true)
         or not CombatWritable(cast.Text, true) or not CombatWritable(cast.Border, true)
-        or not CombatWritable(cast.BorderShield, true) or not OptionalCombatPointWritable(cast.CastTargetNameText) then return end
+        or not CombatWritable(cast.BorderShield, true) or not CombatWritable(cast.CastTargetNameText, true, true) then return end
     return cast
 end
 
 function G.CombatControlAuras(uf)
     local auras = uf.AurasFrame
-    return CombatWritable(auras, true) and (not auras or OptionalCombatPointWritable(auras.CrowdControlListFrame)
-        and OptionalCombatPointWritable(auras.LossOfControlFrame))
+    return CombatWritable(auras, true) and (not auras or CombatWritable(auras.CrowdControlListFrame, true, true)
+        and CombatWritable(auras.LossOfControlFrame, true, true))
 end
 
 function G.CenterName(uf, setup, healthHeight, offsetY, badgeShown, geometry, width, extra)

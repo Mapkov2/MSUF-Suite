@@ -1,6 +1,7 @@
 local root = assert(arg[1])
 local combat, object, persistOffsets = false, false, false
-local NS = { Client = { isMainline = true }, Public = function(v) return v ~= "secret" end,
+local function IsSecret(v) return v == "secret" end
+local NS = { Client = { isMainline = true }, IsSecret = IsSecret, Public = function(v) return not IsSecret(v) end,
     Finite = function(v) return type(v) == "number" and v == v end,
     IsCombatLocked = function() return combat end,
     HostBridge = { NameFormatter = function() end },

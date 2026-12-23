@@ -556,8 +556,8 @@ for _, forever in ipairs({ false, true }) do
                 assert(growth < 1, "combat anchor snapshots allocated on every rebuild")
                 -- Keep the five-link combat rebuild within its original budget, including
                 -- Forever's badge, aura container and both control-region protection checks.
-                assert(instructions <= (forever and 2755 or 2428), "cast rebuild exceeded the Lua instruction budget")
-                assert(bound <= (forever and 2725 or 2398), "bound NPC cast rebuild exceeded the Lua instruction budget")
+                assert(instructions <= (forever and 2725 or 2297), "cast rebuild exceeded the Lua instruction budget")
+                assert(bound <= (forever and 2710 or 2282), "bound NPC cast rebuild exceeded the Lua instruction budget")
                 -- Out of combat a native rebuild and a release plus add reuse the anchor, offset and size records.
                 combat = false
                 local function Garbage(fn)
