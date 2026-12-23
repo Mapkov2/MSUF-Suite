@@ -152,7 +152,15 @@ Suite.DB.suite.modules.minimap.enabled = true
 Suite.DB.suite.modules.chat.look = 1
 Suite.DB.suite.keptLooks = Suite.SuiteLooks.KeptStyles(Suite.DB.suite, { chat = true })
 local sourceKept = Suite.DB.suite.keptLooks
-assert(P.SaveAs(" Raid "))
+do
+    local fonts, capture = Suite.HostBridge.HasNameplateFontSettings, IO.CaptureNameplateShared
+    Suite.HostBridge.HasNameplateFontSettings = function() return true end
+    IO.CaptureNameplateShared = function() return { version = 1, nameplates = { fontOverride = true, fontSize = 31 } } end
+    assert(IO.ExportProfile() and not encodings[#encodings].profile.nameplateShared, "full export froze inherited typography")
+    assert(P.SaveAs(" Raid "))
+    assert(not Suite.DB.nameplateShared, "SaveAs froze inherited typography")
+    Suite.HostBridge.HasNameplateFontSettings, IO.CaptureNameplateShared = fonts, capture
+end
 assert(P.Active() == "Raid" and Suite.DB.suite.modules.qol.repair)
 assert(Suite.DB ~= DB.GetProfile("Default"))
 assert(Suite.DB.suite.keptLooks and Suite.DB.suite.keptLooks.chat

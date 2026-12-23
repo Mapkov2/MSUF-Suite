@@ -1,13 +1,10 @@
 local _, Suite = ...
--- MSUF's profile string box holds 200,000 characters (Menu2 W.TextInput), so
--- a longer export could never be pasted back (it also stays below MSUF's
--- 192 KiB decode cap). Imports keep maxBytes.
+-- Exports must fit Menu2's 200,000-character input and the host's 192 KiB decode limit. Imports keep maxBytes.
 local IO = { prefix = "MSUFM1:", modulePrefix = "MSUFM2:", maxBytes = 2 * 1024 * 1024, maxExportBytes = 200000 }
 Suite.ProfileIO = IO
 local NAMEPLATES = "nameplates"
 
--- Array CVars carry Blizzard's version byte and six-bit data bytes. Keep
--- their raw representation, including flags that the Suite does not edit.
+-- Preserve array CVars verbatim, including Blizzard's version byte and unedited six-bit flags.
 local NAMEPLATE_ARRAY_CVARS = {
     nameplateStackingTypes = true, nameplateSimplifiedTypes = true, nameplateInfoDisplay = true,
     nameplateCastBarDisplay = true, nameplateThreatDisplay = true, nameplateEnemyNpcAuraDisplay = true,
@@ -80,9 +77,8 @@ local function WriteNameplateValues(values)
     return true
 end
 
--- Imports and history may restore temporary baselines before writing their
--- intended native values. None of those intermediate events are a new user
--- action. Dispatch also guarantees that a rejected write releases this guard.
+-- Ignore intermediate CVar events during imports and history restores.
+-- Dispatch releases this guard even when a native setter fails.
 local function WriteGuardedNameplateValues(values)
     local instance = Suite.Suite.instances[NAMEPLATES]
     local previous = instance and instance.friendlyVisibilityWriting
@@ -192,6 +188,11 @@ function IO.CaptureNameplateShared(name)
             or Suite.CopyValue(stored.nameplates)
     end
     return shared, snapshot
+end
+
+-- Full setups already include base fonts and interrupts. Do not flatten a variant into them.
+function IO.SharedForSetup(name)
+    if not Suite.HostBridge.HasNameplateFontSettings() then return IO.CaptureNameplateShared(name) end
 end
 
 function IO.CaptureNameplateUndo()
@@ -591,7 +592,7 @@ function IO.ExportProfile(name, options)
     local keep = KeptModules(clean, options)
     ResetPersonal(clean, keep)
     if name == Suite.Database.GetActiveProfileName() then clean.nameplateCVars = IO.NameplateSnapshot(clean.nameplateCVars) end
-    clean.nameplateShared = IO.CaptureNameplateShared(name)
+    clean.nameplateShared = IO.SharedForSetup(name)
     local encoded = EncodeCompact(Stamp({ addon = "MSUF_Suite", format = 1, profile = clean, characterBound = keep }, true))
     if type(encoded) ~= "string" or #IO.prefix + #encoded > IO.maxExportBytes then return nil, "Suite profile is too large" end
     return IO.prefix .. encoded
