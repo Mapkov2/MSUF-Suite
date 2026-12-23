@@ -80,7 +80,8 @@ end
 
 -- The window's title, its pinned fight and the fight's length.
 local function Header(win, session)
-    local text = win.titleText or D.TypeName(win.meterType)
+    -- Reports rank combat sources even when the window shows My spells.
+    local text = D.WindowTitle(win, true)
     if win.sessionID then
         text = format("%s - %s", text, format(S.BlizzardText("DAMAGE_METER_COMBAT_NUMBER", "Fight %d"), win.sessionID))
     end
@@ -100,8 +101,9 @@ end
 -- is protected.
 local function BuildLines(win, count)
     local session = D.FetchSession(win)
+    if not Public(session) then return nil end
     if session == nil then return EMPTY end
-    if not Public(session) or type(session) ~= "table" then return nil end
+    if type(session) ~= "table" then return nil end
     -- Sample rows (Edit Mode, the options page's sample fight) are no fight to report.
     if D.IsSample(session) then return EMPTY end
     local sources = session.combatSources

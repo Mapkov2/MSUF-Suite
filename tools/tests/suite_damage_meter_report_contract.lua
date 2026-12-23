@@ -196,8 +196,16 @@ Settings({ numberFormat = 5, valueOrder = 3, valueSeparator = 4 })
 assert(D.SendReport(win, "PARTY") and Tick() and sent[2].text == "1. Tank 15K || 1.5M || 56%", "custom layout: chat takes a bar doubled")
 while Tick() do end
 Reset()
-Settings({ numberFormat = 3, w1Session = 2 })
+Settings({ numberFormat = 3, w1Session = 2, w1OwnSpells = true })
+assert(D.SendReport(win, "PARTY") and sent[1].text == "Damage Done (Overall) [1:40]", "group ranking claimed My spells")
+while Tick() do end
+Reset()
+Settings({ w1OwnSpells = false, w1RaidRows = 7 })
+group.raid = true
+f.Event("GROUP_ROSTER_UPDATE")
 assert(D.SendReport(win, "PARTY") and sent[1].text == "Damage Done (Overall) [1:40]", "overall header")
+group.raid = false
+f.Event("GROUP_ROSTER_UPDATE")
 while Tick() do end
 Reset()
 D.SetWindowSession(win, D.SESSION.CURRENT, 7, 65)

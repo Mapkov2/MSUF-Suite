@@ -401,9 +401,9 @@ function D.StyleWindow(win)
     D.ApplyHover(win)
 end
 
-function D.UpdateTitle(win)
+function D.WindowTitle(win, ranking)
     local text = D.TypeName(win.meterType)
-    local filter = D.WantsOwnSpells(win) and S.Text("My spells") or win.damageTarget and win.damageTarget.name
+    local filter = not ranking and D.WantsOwnSpells(win) and S.Text("My spells") or win.damageTarget and win.damageTarget.name
     if filter then text = format("%s: %s", text, filter) end
     if win.meterType == D.THREAT then
         -- Threat reads the watched enemy, never a fight session.
@@ -413,6 +413,11 @@ function D.UpdateTitle(win)
         local overall = S.BlizzardText("DAMAGE_METER_OVERALL_SESSION", "Overall")
         text = (win.menuConfig or M.config).overallTitlePrefix and format("%s %s", overall, text) or format("%s (%s)", text, overall)
     end
+    return text
+end
+
+function D.UpdateTitle(win)
+    local text = D.WindowTitle(win)
     if text ~= win.titleText then
         win.titleText = text
         win.title:SetText(text)
