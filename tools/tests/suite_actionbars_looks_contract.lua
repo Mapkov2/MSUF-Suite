@@ -72,7 +72,7 @@ do
         "AB-8 unchanged Current look displaced Clean Modern")
 end
 local overview = Adapter.preview and Adapter.preview.overview
-Check(overview and overview:IsShown() and not Adapter.preview.host:IsShown(), "the overview does not replace the bar preview")
+Check(overview and overview:IsVisible() and not Adapter.preview.host:IsVisible(), "the overview does not replace the bar preview")
 overview:SetSize(560, 600)
 MenuWorld.FireScript(overview, "OnSizeChanged")
 Check(overview.zoomBar and overview.zoomBar.actions.zoomFit, "overview has no Fit")
@@ -190,9 +190,15 @@ do
     MenuWorld.FireScript(two, "OnLeave")
     Check(two.rest:IsShown(), "leaving did not restore the idle state")
     config.bar1Visibility, config.bar3Visibility = V.MOUSEOVER, V.MOUSEOVER
+    local preview = Adapter.preview
+    preview.column:SetSize(812, 630)
+    MenuWorld.FireScript(preview.column, "OnSizeChanged", 812, 630)
     MenuWorld.FireScript(overview, "OnSizeChanged")
     Tick()
     Check(overview.demo == one, "mouseover sample started on the wrong bar")
+    Check(overview.status:IsVisible() and overview.status:GetText() == one.demoLabel, "missing Bar 1 mouseover status")
+    Check(not preview.showAs:IsVisible() and not preview.zoomBar:IsVisible() and not preview.fields.barLabel:IsVisible(),
+        "resizing All bars exposed single-bar controls over the overview")
     Tick()
     if overview.battle then Tick() Tick() end
     Tick()
@@ -329,6 +335,7 @@ end
 Click(overview.bars[first])
 Check(P.EditorRegistry.Scope(mod) == "bar" .. first and not page.active and not overview:IsShown(),
     "a click on a bar in the overview does not open its tab")
+Check(Adapter.preview.showAs:IsVisible() and Adapter.preview.zoomBar:IsVisible(), "bar toolbars did not return after Looks")
 
 do
     local preview = Adapter.preview
@@ -759,7 +766,7 @@ do
     for _, index in ipairs(others) do Adapter.SetBarOn(index, true) end
 end
 Finding(page.spec.stone, "missing card background")
-Finding(not Adapter.preview.showAs:IsShown(), "the bar sample chooser leaked onto Looks")
+Finding(not Adapter.preview.showAs:IsVisible(), "the bar sample chooser leaked onto Looks")
 local pic = page.cards[2].picture
 pic:SetSize(250, 118)
 local icon = P.ActionBarPreview.Icon

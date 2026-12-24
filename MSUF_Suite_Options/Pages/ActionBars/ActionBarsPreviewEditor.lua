@@ -288,20 +288,24 @@ end
 function P.ActionBarsPreviewHost(ctx, shell, parent)
     local column = CreateFrame("Frame", nil, parent)
     column:SetSize(420, 320)
-    Preview.Build(ctx, column, -PAD, 400, 300, Adapter.Bar)
+    -- Toolbars manage their own visibility during layout. Switch the whole single-bar view together.
+    local single = CreateFrame("Frame", nil, column)
+    single:SetAllPoints(column)
+    Preview.Build(ctx, single, -PAD, 400, 300, Adapter.Bar)
     local ui = ctx._msufSuiteActionBarPreview
+    ui.single, ui.column = single, column
     ui.host:ClearAllPoints()
     ui.host:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -PAD)
     Adapter.preview, ui.shell = ui, shell
     -- Maximize builds its own copy of the page: the copy that shows is the one the adapter drives.
     column:HookScript("OnShow", function() Adapter.preview = ui end)
     ui.zoom = P.PreviewToolbar.NewZoom(function() ui.Paint() end)
-    ui.zoomBar = P.PreviewToolbar.New(column, { actions = ui.zoom.actions })
+    ui.zoomBar = P.PreviewToolbar.New(single, { actions = ui.zoom.actions })
     ui.zoomBar:SetPoint("TOPLEFT", column, "TOPLEFT", PAD, -PAD)
-    ui.snap = P.PreviewSnap.Button(column)
+    ui.snap = P.PreviewSnap.Button(single)
     SampleNote(ui)
     ui.sampleBar = Adapter.Bar()
-    ui.showAs = P.PreviewToolbar.New(column, {
+    ui.showAs = P.PreviewToolbar.New(single, {
         views = { { id = "default", label = "Default" }, { id = "normal", label = "Normal" },
             { id = "cooldown", label = "On cooldown" }, { id = "range", label = "Out of range" },
             { id = "alert", label = "Spell alert" }, { id = "pressed", label = "Pressed" } },
@@ -340,7 +344,7 @@ function P.ActionBarsPreviewHost(ctx, shell, parent)
     P.PreviewToolbar.EscapeFits(ui.handleKit.opts, ui.zoom)
     Motion.Attach(ui)
     Freeze(ui)
-    P.ActionBarsPreviewFields.Build(ctx, ui, column)
+    P.ActionBarsPreviewFields.Build(ctx, ui, single)
     ui.onFields = function() FieldsChanged(ui, column) end
     column:SetScript("OnSizeChanged", function() Fit(ui, column) end)
     M.TrackRefresh(ctx, function() if ui.selectedHandle and column:IsVisible() then Show(ui, ui.selectedHandle) end end)

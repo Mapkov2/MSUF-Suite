@@ -470,14 +470,9 @@ local function ShowOverview(on, painted)
     -- The column can resize with the bar hidden. A scope change already refits the fields in OnScope.
     if not on and o:IsShown() and not painted and ui.selectedHandle and ui.column:IsVisible() and not P.Combat() then
         P.ActionBarsPreviewFields.Show(ui, ui.selectedHandle, Adapter.Bar())
-    elseif ui.fields then
-        ui.fields:SetShown(not on and ui.fieldsHeight > 0)
     end
     if o:IsShown() == on then return end
-    ui.host:SetShown(not on)
-    if ui.zoomBar then ui.zoomBar:SetShown(not on) end
-    if ui.showAs then ui.showAs:SetShown(not on) end
-    if ui.snap then ui.snap:SetShown(not on) end
+    ui.single:SetShown(not on)
     o:SetShown(on)
     if not on and not painted then ui.Paint() end
 end

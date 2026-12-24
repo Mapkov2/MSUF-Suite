@@ -53,15 +53,15 @@ local function Data(handle, entry)
         unit = Unit(entry.key), auto = Automatic(entry.key) })
 end
 
--- The fields under the preview column (column = the shell's preview frame).
-function Fields.Build(ctx, ui, column)
-    local bar = P.PreviewFields.New(ctx, column, { columns = function(width)
+-- The fields under the single-bar preview.
+function Fields.Build(ctx, ui, parent)
+    local bar = P.PreviewFields.New(ctx, parent, { columns = function(width)
         return width >= 450 and 3 or P.PreviewFields.Columns(width)
     end })
-    bar.barLabel = P.T.Font(column, "GameFontNormal", "", P.T.colors.accent, "editorLabel")
+    bar.barLabel = P.T.Font(parent, "GameFontNormal", "", P.T.colors.accent, "editorLabel")
     bar.barLabel:SetJustifyH("LEFT")
     bar.barLabel:SetWordWrap(false)
-    bar.resetBar = P.T.Button(column, "Reset size and position", 200, 22)
+    bar.resetBar = P.T.Button(parent, "Reset size and position", 200, 22)
     bar.barLabel:Hide()
     bar.resetBar:Hide()
     P.HM.SkipHistoryCheckpoint(bar.resetBar)
@@ -73,8 +73,8 @@ function Fields.Build(ctx, ui, column)
         end
         if #keys > 0 then P.ResetRules(ID, nil, nil, keys) end
     end)
-    bar:SetPoint("BOTTOMLEFT", column, "BOTTOMLEFT", PAD, PAD)
-    ui.fields, ui.column, ui.fieldsHeight = bar, column, 0
+    bar:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", PAD, PAD)
+    ui.fields, ui.fieldsHeight = bar, 0
     return bar
 end
 
