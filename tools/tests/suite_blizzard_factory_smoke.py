@@ -695,9 +695,13 @@ def main():
     skin = decode(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardSkinCompact'), 'MSKIN1:')
     for name in ('MidnightSimpleUnitFrames-7.0', 'MidnightSimpleUnitFrames-8.0'):
         path = default_factory_source(root.parent / name)
-        if path.exists() and 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT =' in path.read_text(encoding='utf-8-sig'):
-            text = literal(path, 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT')
-            fixtures[text] = decode(text, 'MSUF3:')
+        for source, field in (
+            (path, 'MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT'),
+            (path.with_name('MSUF_Defaults_ForeverFactory.lua'), 'MSUF.MSUF_FOREVER_FACTORY_DEFAULT_PROFILE_COMPACT'),
+        ):
+            if source.is_file() and field + ' =' in source.read_text(encoding='utf-8-sig'):
+                text = literal(source, field)
+                fixtures[text] = decode(text, 'MSUF3:')
     script = CHECK.replace('FIXTURES', lua_literal(fixtures), 1).replace('FRAMES', lua_literal(frame), 1)
     script = script.replace('SKIN', lua_literal(skin), 1)
     script = script.replace('SuiteModuleKey', lua_literal(literal(factory_file(root, 'BlizzardFactory.lua'), 'Suite.BlizzardModuleCompact')[7:]))
