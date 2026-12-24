@@ -113,11 +113,9 @@ function C.PaintDockGradient(strip, config)
 end
 
 local function ChromeAlpha(visual, focused, tools)
-    if not M.config.minimalChrome and not (tools and M.config.toolbarHoverOnly) then return 1 end
+    if not C.HoverChrome(visual) and not (tools and M.config.toolbarHoverOnly) then return 1 end
     if not visual then return 0 end
-    if visual.hovered or visual.toolbarHovered then return 1 end
-    if focused == nil then focused = C.InputHasFocus(visual.frame) end
-    return focused and 1 or 0
+    return C.ChatInUse(visual, focused) and 1 or 0
 end
 
 -- Background art appears only when the chat is in use. Incoming text keeps
@@ -125,27 +123,30 @@ end
 -- These are Suite-owned textures, so hover/focus can update them in combat.
 function C.UpdateMinimalChrome(visual, focused)
     local alpha = ChromeAlpha(visual, focused)
+    if M.config.compactChat and M.positionFrame then C.UpdateCompactHeight(visual, alpha == 1) end
     if visual.panel then visual.panel:SetAlpha(alpha) end
     if visual.gradientLeft then
         visual.gradientLeft:SetAlpha(alpha)
         visual.gradientRight:SetAlpha(alpha)
     end
+    if not (M.dockStrip or M.toolbar) then return end
+    local selected = M.visuals[C.DockSelection() or ChatFrame1]
+    local dockAlpha = selected == visual and alpha or ChromeAlpha(selected)
     if M.dockStrip then
-        local selected = M.visuals[C.DockSelection() or ChatFrame1]
-        local dockFocus
-        if selected == visual then dockFocus = focused end
         -- The selected window owns the strip until the idle fade is released.
         if not (selected and selected.faded and selected.fadeParts[7] == M.dockStrip) then
-            M.dockStrip:SetAlpha(ChromeAlpha(selected, dockFocus))
+            M.dockStrip:SetAlpha(dockAlpha)
         end
     end
     if M.toolbar then
-        local selected = M.visuals[C.DockSelection() or ChatFrame1]
         -- Another window's hover or input leaves the tools at the idle alpha of the faded window that owns them.
         if selected and selected ~= visual and selected.faded and selected.fadeParts[4] == M.toolbar then return end
-        local focus
-        if selected == visual then focus = focused end
-        local toolsAlpha = ChromeAlpha(selected, focus, true)
+        local toolsAlpha = dockAlpha
+        if M.config.toolbarHoverOnly and not C.HoverChrome(selected) then
+            local focus
+            if selected == visual then focus = focused end
+            toolsAlpha = ChromeAlpha(selected, focus, true)
+        end
         M.toolbar:SetAlpha(toolsAlpha)
         if M.toolbarDrag then M.toolbarDrag:SetAlpha(toolsAlpha) end
         if M.toolbarResize then M.toolbarResize:SetAlpha(toolsAlpha) end

@@ -567,16 +567,23 @@ end
 -- lockWindowSize keeps the primary window at the chosen size.
 local function ApplySizeLock(self, visual, frame, primary)
     local c, context = self.config, self.context
+    if visual.compactHeight then
+        local docked = frame.isDocked
+        if not c.compactChat or not primary and S.Public(docked) and docked then
+            visual.compactHeight = nil
+            if not (primary and c.lockWindowSize) then context:RestoreProperty(frame, "SetHeight") end
+        end
+    end
     if primary and c.lockWindowSize then
         context:Property(frame, "GetWidth", "SetWidth", c.windowWidth or 420)
-        context:Property(frame, "GetHeight", "SetHeight", c.windowHeight or 180)
+        context:Property(frame, "GetHeight", "SetHeight", visual.compactHeight or c.windowHeight or 180)
         context:Property(frame, "IsResizable", "SetResizable", false)
         visual.sizeLocked = true
     elseif visual.sizeLocked then
         context:RestoreProperty(frame, "SetWidth")
         context:RestoreProperty(frame, "SetHeight")
         context:RestoreProperty(frame, "SetResizable")
-        visual.sizeLocked = nil
+        visual.sizeLocked, visual.compactHeight = nil, nil
     end
 end
 -- Size and position settle before the input reads its followed width. The
@@ -656,6 +663,7 @@ end
 
 -- Hides the suite layers of one window and hands its chrome back.
 function C.ReleaseWindow(self, visual)
+    visual.compactHeight = nil
     C.ReleaseCompleteMessages(visual.frame)
     HideVisual(visual)
     local frame = visual.frame

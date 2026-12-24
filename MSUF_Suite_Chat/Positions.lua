@@ -51,6 +51,52 @@ local function WindowAtPosition(frame, x, y)
         and math.abs(px - x) < .01 and math.abs(py - y) < .01
 end
 
+-- Blizzard stretches every docked tab across ChatFrame1. Only resize that
+-- one owner (or a floating window), never the selected tab's two anchors.
+-- The context retains the user's unlocked height for conditional restoration.
+function C.UpdateCompactHeight(visual, expanded)
+    local m, frame = C.M, visual.frame
+    if not m.active or m.toolbarGesture or NS.ChatState.IsMoving() then return end
+    local docked = frame.isDocked
+    if not S.Public(docked) then return end
+    local primary = frame == ChatFrame1 or docked
+    if primary then
+        if frame ~= (C.DockSelection() or ChatFrame1) then return end
+        frame = ChatFrame1
+    end
+    local owner = m.visuals[frame]
+    if not owner or NS.Safety.IsForbidden(frame) then return end
+    local locked = primary and m.config.lockWindowSize
+    expanded = expanded or visual.frame == ChatFrame2 or S.editMode or EditModeManagerFrame:IsShown()
+    if expanded and not owner.compactHeight then return end
+    if C.LayoutLocked() then
+        S.Queue("chat")
+        return
+    end
+    local context = m.context
+    local full = locked and (m.config.windowHeight or 180)
+    if expanded then
+        owner.compactHeight = nil
+        if locked then
+            context:Property(frame, "GetHeight", "SetHeight", full)
+        else
+            context:RestoreProperty(frame, "SetHeight")
+        end
+        return
+    end
+    local current = frame:GetHeight()
+    if not S.Finite(current) or current <= 0 then return end
+    if not locked and owner.compactHeight then
+        if math.abs(current - owner.compactHeight) < .01 then return end
+        -- A native resize replaced our value. Adopt it as the next restore base.
+        context:RestoreProperty(frame, "SetHeight")
+    end
+    full = full or current
+    local height = math.min(full, math.max(64, math.min(112, math.floor(full * .5 + .5))))
+    owner.compactHeight = height
+    if math.abs(current - height) >= .01 then context:Property(frame, "GetHeight", "SetHeight", height) end
+end
+
 function C.WindowGeometryChanged(frame)
     local m = C.M
     if not frame or NS.Safety.IsForbidden(frame) then return false end
@@ -58,8 +104,10 @@ function C.WindowGeometryChanged(frame)
     if frame == m.positionFrame then
         if c.lockWindowPosition and not WindowAtPosition(frame, PinnedX(m, frame), c.windowY or 12) then return true end
         local width, height = frame:GetWidth(), frame:GetHeight()
+        local visual = m.visuals[frame]
+        local expected = visual and visual.compactHeight or c.windowHeight or 180
         if c.lockWindowSize and S.Finite(width) and S.Finite(height)
-            and (math.abs(width - (c.windowWidth or 420)) >= .01 or math.abs(height - (c.windowHeight or 180)) >= .01) then
+            and (math.abs(width - (c.windowWidth or 420)) >= .01 or math.abs(height - expected) >= .01) then
             return true
         end
     end

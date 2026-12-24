@@ -106,8 +106,7 @@ local function Wake(visual, skip, immediate)
 end
 
 local function Expired(visual)
-    if not (M.active and visual.fadeArmed) or visual.hovered or visual.toolbarHovered or M.toolbarGesture then return end
-    if C.InputHasFocus(visual.frame) then return end
+    if not (M.active and visual.fadeArmed) or M.toolbarGesture or C.ChatInUse(visual) then return end
     FadeOut(visual)
 end
 
@@ -169,7 +168,7 @@ local function InputReleased(editBox)
     owner.inputFocused = false
     if M.active and owner ~= visual then C.ChatActivity(owner.frame) end
     if not (M.active and visual.fadeCallback) then return end
-    C.MessageFadeFocus(visual, visual.hovered == true)
+    C.MessageFadeFocus(visual, false)
     C.UpdateMinimalChrome(visual, false)
     C.ChatActivity(visual.frame)
 end
@@ -224,11 +223,12 @@ function C.ApplyInactivity(self, visual)
     parts[1], parts[TAB], parts[3] = frame, _G[frame:GetName() .. "Tab"], sidebar
     local input = frame.editBox
     parts[8] = input and inputs[input] == visual and input or nil
-    local selected = docked and self.config.headerToolbar and not (self.config.toolbarHoverOnly or self.config.minimalChrome)
+    local hoverChrome = C.HoverChrome(visual)
+    local selected = docked and self.config.headerToolbar and not (self.config.toolbarHoverOnly or hoverChrome)
     parts[4], parts[5], parts[6] = selected and M.toolbar or nil, selected and M.toolbarDrag or nil,
         selected and M.toolbarResize or nil
     parts[7] = docked and self.config.tabPanel
-        and not self.config.minimalChrome and M.dockStrip or nil
+        and not hoverChrome and M.dockStrip or nil
     C.PrepareFadeAnimations(visual, self.config.idleFadeDuration, self.config.idleFadeIn)
     M.context:Cancel(visual.fadeCallback)
     visual.fadeArmed = true
@@ -238,7 +238,7 @@ end
 -- Idle fade, minimal chrome, message fade and hover-only header tools react to Blizzard's hover.
 function C.HoverWanted()
     local c = M.config
-    return c.minimalChrome == true or (c.idleSeconds or 0) > 0 or c.messageFading == true
+    return c.minimalChrome == true or (c.idleSeconds or 0) > 0 or c.messageFading == true or c.compactChat == true
         or c.headerToolbar == true and c.toolbarHoverOnly == true
 end
 

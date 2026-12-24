@@ -201,6 +201,12 @@ local function Frame(name)
     function frame:SetFocus() self.focused = true end
     function frame:ClearFocus() self.focused = false end
     function frame:HasFocus() return self.focused == true end
+    function frame:GetFading() return self.fading == true end
+    function frame:SetFading(value) self.fading = value end
+    function frame:GetTimeVisible() return self.timeVisible or 60 end
+    function frame:SetTimeVisible(value) self.timeVisible = value end
+    function frame:GetFadeDuration() return self.fadeDuration or 3 end
+    function frame:SetFadeDuration(value) self.fadeDuration = value end
     -- Blizzard dispatches a chat frame's or edit box's scripts from its own
     -- chat code (Show, SetFocus, SetText): chat follows Suite.ChatState.
     function frame:HookScript(script)

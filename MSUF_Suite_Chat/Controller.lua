@@ -331,6 +331,9 @@ function M:OnEditModeChanged()
         end
     end
     ForEachChatFrame(ApplyInputClamp, self)
+    if c.compactChat then
+        for _, visual in pairs(self.visuals) do C.UpdateMinimalChrome(visual) end
+    end
     C.UpdateWindowMoverBounds(self)
     if C.UpdateFloatingMoverBounds(self) then S.RefreshOwnedMovers("chat") end
     if not S.editMode then C.CheckWindowPosition() end

@@ -295,6 +295,7 @@ end
 B.Section(id, "text", "Message text", {
     B.Number("messageTextX", "Horizontal position", 0, -400, 400),
     B.Number("messageTextY", "Vertical position", 0, -300, 300),
+    B.Bool("compactChat", "Compact chat (expand on hover)", false),
     B.Bool("messageFading", "Fade individual messages", false),
     B.Number("messageTimeVisible", "Message visibility (seconds)", 20, 5, 120),
     B.Number("messageFadeDuration", "Message fade duration (seconds)", 3, 0.1, 10, 0.1),

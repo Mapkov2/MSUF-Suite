@@ -232,7 +232,8 @@ end
 
 function C.ApplyMessageFade(visual, config)
     -- Blizzard_CombatLog owns its own continuously rebuilt message display.
-    local whole = not config.messageFading and visual.frame ~= ChatFrame2
+    local lines = config.messageFading or config.compactChat
+    local whole = not lines and visual.frame ~= ChatFrame2
         and (config.idleSeconds or 0) > 0 and (config.idleFadeIn or 0) > 0
     if visual.wholeWindowFade and not whole then C.ReleaseMessageFade(visual) end
     if whole then
@@ -242,19 +243,19 @@ function C.ApplyMessageFade(visual, config)
         HoldFading(visual.frame, "fade", false)
         return
     end
-    if not config.messageFading or visual.frame == ChatFrame2 then
+    if not lines or visual.frame == ChatFrame2 then
         C.ReleaseMessageFade(visual)
         return
     end
     visual.nativeFadeBefore = visual.nativeFadeBefore or {}
     visual.nativeFadeApplied = visual.nativeFadeApplied or {}
     C.MessageFadeFocus(visual)
-    OwnFade(visual, 1, config.messageTimeVisible)
-    OwnFade(visual, 2, config.messageFadeDuration)
+    -- Compact mode keeps the full history. Positions owns the visible height.
+    OwnFade(visual, 1, config.messageFading and config.messageTimeVisible or 10)
+    OwnFade(visual, 2, config.messageFading and config.messageFadeDuration or 1)
 end
 
 function C.MessageFadeFocus(visual, focused)
     if not visual.nativeFadeBefore then return end
-    if focused == nil then focused = visual.hovered or C.InputHasFocus(visual.frame) end
-    HoldFading(visual.frame, "fade", not focused)
+    HoldFading(visual.frame, "fade", not C.ChatInUse(visual, focused))
 end

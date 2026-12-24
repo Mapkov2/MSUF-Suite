@@ -38,11 +38,22 @@ end
 function C.InputHasFocus(frame)
     if OwnFocus(frame) then return true end
     local primary = ChatFrame1
-    if primary ~= frame and S.Public(frame.isDocked) and frame.isDocked == true
-        and frame == C.DockSelection() and S.Public(primary.isDocked) and primary.isDocked == true then
-        return OwnFocus(primary)
+    if primary ~= frame and frame == C.DockSelection() then
+        local docked, mainDocked = frame.isDocked, primary.isDocked
+        if S.Public(docked) and docked and S.Public(mainDocked) and mainDocked then return OwnFocus(primary) end
     end
     return false
+end
+
+function C.ChatInUse(visual, focused)
+    if visual.hovered or visual.toolbarHovered then return true end
+    if focused ~= nil then return focused end
+    return C.InputHasFocus(visual.frame)
+end
+
+-- Idle fading must not take ownership of chrome that hover already controls.
+function C.HoverChrome(visual)
+    return M.config.minimalChrome or M.config.compactChat and visual and visual.frame ~= ChatFrame2
 end
 
 -- Cold presentation can use the reload's unlocked frame. Chat actions

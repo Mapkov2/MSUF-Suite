@@ -178,6 +178,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "fontShadowOpacity", ALL, "text", showWhen = "fontShadow=2" },
     },
     { "shown",
+        { "compactChat", ALL, "messageVisibility", basics = true },
         { "messageFading", ALL, "messageVisibility", basics = true },
         { "messageTimeVisible", ALL, "messageVisibility", showWhen = "messageFading=true" },
         { "messageFadeDuration", ALL, "messageVisibility", showWhen = "messageFading=true" },

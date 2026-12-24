@@ -115,6 +115,19 @@ module.context = {
 Chat.TabSelected = function(frame, _, dock) return not frame.isDocked or frame == dock end
 local visual = { frame = ChatFrame3 }
 module.visuals[ChatFrame3] = visual
+config.compactChat = true
+Chat.ApplyMessageFade(visual, config)
+Chat.ApplyInactivity(module, visual)
+eq(ChatFrame3.timeVisible, 10)
+eq(ChatFrame3.duration, 1)
+Chat.HoverStarted(ChatFrame3)
+eq(ChatFrame3.fading, false)
+Chat.HoverEnded(ChatFrame3)
+eq(ChatFrame3.fading, true)
+config.compactChat = false
+Chat.ApplyMessageFade(visual, config)
+eq(ChatFrame3.timeVisible, 60)
+eq(ChatFrame3.duration, 5)
 -- Settings, focus and hover use native setters even with idle fade disabled.
 config.messageFading, config.messageTimeVisible, config.messageFadeDuration = true, 20, 3
 Chat.ApplyMessageFade(visual, config)
@@ -258,6 +271,33 @@ eq(left.points[2][1], "BOTTOMRIGHT", "normal gradient retained minimal geometry"
 Chat.PlaceTabMarker(marker, ChatFrame3Tab, config)
 eq(marker.points[1][1], "BOTTOMLEFT")
 eq(marker.height, 2)
+-- Compact mode owns the dock strip and toolbar even when Minimal is off.
+do
+    local oldToolbar, oldPanel, oldTools = module.toolbar, config.tabPanel, config.headerToolbar
+    local oldDock = GENERAL_CHAT_DOCK.selected
+    GENERAL_CHAT_DOCK.selected = ChatFrame3
+    config.compactChat, config.tabPanel, config.headerToolbar = true, true, true
+    config.idleSeconds, config.idleAlpha, config.idleFadeDuration = 12, 20, 0
+    module.toolbar = Texture()
+    function module.toolbar:GetAlpha() return self.alpha end
+    function module.dockStrip:GetAlpha() return self.alpha end
+    Chat.ApplyMessageFade(visual, config)
+    Chat.ApplyInactivity(module, visual)
+    Chat.HoverEnded(ChatFrame3)
+    visual.fadeCallback()
+    eq(module.dockStrip.alpha, 0, "idle fade revealed the compact dock")
+    eq(module.toolbar.alpha, 0, "idle fade revealed the compact toolbar")
+    ChatFrame3Tab:SetAlpha(1) -- Blizzard wakes the hovered tab before reporting hover.
+    Chat.HoverStarted(ChatFrame3)
+    eq(module.dockStrip.alpha, 1, "hover did not restore the compact dock")
+    eq(module.toolbar.alpha, 1, "hover did not restore the compact toolbar")
+    Chat.HoverEnded(ChatFrame3)
+    Chat.ReleaseFade(visual)
+    GENERAL_CHAT_DOCK.selected = oldDock
+    module.toolbar, config.tabPanel, config.headerToolbar = oldToolbar, oldPanel, oldTools
+    config.compactChat, config.idleSeconds = false, 0
+    Chat.ApplyMessageFade(visual, config)
+end
 -- Smooth idle fade completes through native groups, and focus interrupts it.
 config.idleSeconds, config.idleAlpha, config.idleFadeDuration = 12, 0, 0.35
 Chat.ApplyInactivity(module, visual)

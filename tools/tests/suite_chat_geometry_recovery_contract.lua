@@ -33,6 +33,86 @@ Check(frame:GetWidth() == 496 and frame.editBox:GetWidth() == 504,
     "input followed the pre-lock width and needs a second refresh/reload: "
         .. frame:GetWidth() .. "/" .. frame.editBox:GetWidth() .. "; " .. tostring(F.reports[1]))
 
+do
+    c.compactChat = true
+    M:Refresh()
+    F.flush()
+    C.HoverEnded(frame)
+    local small = frame:GetHeight()
+    Check(small < 148 and small >= 64 and frame:GetWidth() == 496, "idle chat did not shrink")
+    Check(not C.WindowGeometryChanged(frame), "size lock fights compact chat")
+    C.HoverStarted(frame)
+    Check(frame:GetHeight() == 148, "hover did not expand the locked chat")
+    local tool = {}
+    C.ToolbarHover(tool, true)
+    C.HoverEnded(frame)
+    Check(frame:GetHeight() == 148 and not frame:GetFading(), "toolbar hover allowed messages to fade")
+    C.FadeInput("focus", frame.editBox)
+    C.FadeInput("release", frame.editBox)
+    Check(not frame:GetFading(), "losing input focus over the toolbar resumed fading")
+    C.ToolbarHover(tool, false)
+    Check(frame:GetHeight() == small and frame:GetFading(), "leaving toolbar kept idle chat active")
+    C.ToolbarHover(tool, true)
+    Check(frame:GetHeight() == 148 and not frame:GetFading(), "direct toolbar hover did not wake messages")
+    C.HoverStarted(frame)
+    C.ToolbarHover(tool, false)
+    Check(not frame:GetFading(), "returning from toolbar to text resumed fading")
+    C.FadeInput("focus", frame.editBox)
+    frame.editBox.focused = true
+    C.HoverEnded(frame)
+    Check(frame:GetHeight() == 148, "typing lost expanded chat")
+    frame.editBox.focused = false
+    C.FadeInput("release", frame.editBox)
+    Check(frame:GetHeight() == small, "input release did not collapse chat")
+    S.editMode = true
+    M:OnEditModeChanged()
+    Check(frame:GetHeight() == 148, "mover captured the collapsed height")
+    S.editMode = false
+    M:OnEditModeChanged()
+    Check(frame:GetHeight() == small, "edit mode exit did not collapse chat")
+    local tab, log = F.Frame("ChatFrame3"), F.Frame("ChatFrame2")
+    local previousLog = ChatFrame2
+    ChatFrame2 = log
+    tab.isDocked, log.isDocked = 1, 1
+    tab.editBox, log.editBox = F.Frame("TabInput"), F.Frame("LogInput")
+    M.visuals[tab], M.visuals[log] = { frame = tab }, { frame = log }
+    GENERAL_CHAT_DOCK.selected = log
+    C.UpdateMinimalChrome(M.visuals[log])
+    Check(frame:GetHeight() == 148, "combat log inherited a collapsed dock")
+    GENERAL_CHAT_DOCK.selected = tab
+    C.UpdateMinimalChrome(M.visuals[tab])
+    Check(frame:GetHeight() == small, "secondary dock tab did not compact")
+    C.HoverStarted(tab)
+    Check(frame:GetHeight() == 148, "docked tab did not expand the primary")
+    C.HoverEnded(tab)
+    M.visuals[log], ChatFrame2, GENERAL_CHAT_DOCK.selected = nil, previousLog, frame
+    tab.isDocked = nil
+    tab:SetHeight(212)
+    C.HoverEnded(tab)
+    Check(tab:GetHeight() == 106 and frame:GetHeight() == small, "floating window changed the primary chat")
+    tab.isDocked = "secret"
+    C.ApplyWindowGeometry(M, M.visuals[tab], tab, true)
+    Check(tab:GetHeight() == 106, "restricted dock status released the floating height")
+    tab.isDocked = nil
+    C.HoverStarted(tab)
+    Check(tab:GetHeight() == 212, "floating height was lost")
+    M.visuals[tab] = nil
+    c.compactChat = false
+    M:Refresh()
+    F.flush()
+    Check(frame:GetHeight() == 148 and c.windowHeight == 148, "compact mode overwrote the full height")
+    c.lockWindowSize, c.compactChat = false, true
+    M:Refresh()
+    F.flush()
+    Check(frame:GetHeight() == 90, "unlock lost the native height")
+    c.compactChat = false
+    M:Refresh()
+    F.flush()
+    Check(frame:GetHeight() == 180, "disabling compact mode did not restore the native height")
+    c.lockWindowSize = true
+    M:Refresh()
+    F.flush()
+end
 local function PreviewParity()
     local parts = preview.ui.parts
     parts.sample:SetSize(c.windowWidth, c.windowHeight)

@@ -97,7 +97,7 @@ local Data = {
         messages = {
             ["Font"] = "font fontOutline fontRendering fontShadow fontShadowDistance fontShadowOpacity",
             ["Space"] = "messageSpacing",
-            ["Fading"] = "messageFading messageTimeVisible messageFadeDuration",
+            ["Fading"] = "compactChat messageFading messageTimeVisible messageFadeDuration",
             ["What shows"] = "completeMessages cvar:guildMemberNotify skin:theme.nativeSystemChatColor skin:color.blizzardYellow",
         },
         behavior = {

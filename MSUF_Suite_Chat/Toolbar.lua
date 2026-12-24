@@ -49,11 +49,15 @@ function C.UpdateToolbarHover()
     if previous == visual then return end
     if previous then
         previous.toolbarHovered = nil
-        if M.active then C.ChatActivity(previous.frame) end
+        if M.active then
+            if not previous.hovered then C.MessageFadeFocus(previous) end
+            C.ChatActivity(previous.frame)
+        end
     end
     M.toolbarHoverVisual = visual
     if visual then
         visual.toolbarHovered = true
+        if not visual.hovered then C.MessageFadeFocus(visual) end
         C.ChatActivity(visual.frame)
     end
     if visual or previous then C.UpdateMinimalChrome(visual or previous) end
