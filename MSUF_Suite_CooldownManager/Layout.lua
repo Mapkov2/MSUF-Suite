@@ -485,6 +485,7 @@ local function PlaceIcons(bar, view, plan)
                     local iw, ih = Footprint(view, index, px or Layout.PixelScale())
                     if icon.w ~= iw or icon.h ~= ih then C.Icons.StyleIcon(icon, view, iw, ih) end
                 end
+                if was ~= true and entry.usablePending and not bar.hidden then C.Effects.Usable(entry) end
                 Place(icon, frame, out[2 * index - 1], out[2 * index])
                 if was ~= true then
                     Overlay(entry, true)

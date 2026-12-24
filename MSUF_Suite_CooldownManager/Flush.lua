@@ -218,14 +218,20 @@ local function EntryUnit(entry, reason)
     if not painted then C.Effects.Update(entry, usableQueries) end
 end
 local function UsableUnit(batch)
-    usableQueries.used = true
-    local list, fx, preview = batch or C.Index.usable, C.Effects, C.state.preview
+    local index = C.Index
+    -- A rebind may have seeded answers, and virtual buttons may still need them.
+    local spells
+    if index.directUsableCount ~= #index.usable or usableQueries.used or dirty.virtual then
+        spells = usableSpells
+        usableQueries.used = true
+    end
+    local list, usable, preview = batch or index.usable, C.Effects.Usable, C.state.preview
     for i = 1, #list do
         local entry = list[i]
         if entry.hidden and not entry.resourceMode and not preview then
             entry.usablePending = true
         else
-            fx.Usable(entry, entry.src == "i" and usableItems or usableSpells, true)
+            usable(entry, entry.src == "i" and usableItems or spells, true)
         end
     end
 end

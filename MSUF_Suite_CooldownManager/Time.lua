@@ -10,7 +10,7 @@ local DESAT = K.DESAT
 local TrackingBars, views = C.TrackingBars, C.views
 local Time = {}
 C.Time = Time
-local issecret = NS.IsSecret
+local issecret, AnySecret = NS.IsSecret, hasanysecretvalues
 local requiresQuantityTag = NS.Client.requiresQuantityTag and not NS.Client.SecretCaps
 local ScalarColor = NS.Client.ScalarColor
 local Dispatch = S.Dispatch
@@ -325,17 +325,15 @@ end
 local totals, counts, uncertain, countsStale = {}, {}, {}, true
 local selectedItems, heldItems = {}, {}
 function Time.BagsChanged() countsStale = true end
-local function Fresh()
-    if countsStale then
-        countsStale = false
-        wipe(totals)
-        wipe(uncertain)
-        wipe(counts)
-        wipe(heldItems)
-    end
+local function RefreshCounts()
+    countsStale = false
+    wipe(totals)
+    wipe(uncertain)
+    wipe(counts)
+    wipe(heldItems)
 end
 local function Total(category)
-    Fresh()
+    if countsStale then RefreshCounts() end
     local total = totals[category]
     if total then return total end
     total = 0
@@ -359,7 +357,7 @@ local function Total(category)
 end
 -- false when unreadable (never documented as secret, but guarded).
 local function ItemCount(item)
-    Fresh()
+    if countsStale then RefreshCounts() end
     local count = counts[item]
     if count == nil then
         count = GetItemCount(item, false, true)
@@ -374,7 +372,7 @@ local lastPreferred
 local function HeldItem(category)
     local items = C.Presets.CATEGORY_ITEMS[category]
     if #items == 1 then return nil end
-    Fresh()
+    if countsStale then RefreshCounts() end
     local preferred = category == K.SPELL_CATEGORY.FOREVER_COMBAT_POTION and C.Presets.preferredPotions
     if category == K.SPELL_CATEGORY.FOREVER_COMBAT_POTION and lastPreferred ~= preferred then
         heldItems[category], lastPreferred = nil, preferred
@@ -430,11 +428,8 @@ local function CategoryCount(icon, category, entry)
     return not last or ItemCount(last) == 0
 end
 ------------------------------------------------------------------ items
--- Item and equipment cooldowns have no duration API: plain numbers feed a
--- per-icon duration object that is reused, never recreated. The applied
--- start and length are memoized, so a repeated BAG_UPDATE_COOLDOWN with the
--- same cooldown writes nothing; the swipe's own OnCooldownDone ("expired")
--- or the plain end time retires it. A secret clears the swipe without a ready edge.
+-- Item times feed one reusable duration per icon. The swipe's OnCooldownDone
+-- or the public end time retires it. A secret clears it without a ready edge.
 -- A held cooldown (e.g. Healthstone in combat) counts as cooling without
 -- a swipe or ready alert until BAG_UPDATE_COOLDOWN starts its timer.
 local function NewItemCooldown(icon, start, length, gcd, rate)
@@ -460,12 +455,18 @@ local function NewItemCooldown(icon, start, length, gcd, rate)
     Feedback(icon, nil)
     return cooling
 end
-local function ItemTiming(entry, icon, reason, start, length, enable, item, rate)
+local function ItemTiming(entry, icon, reason, start, length, enable, item, rate, category)
+    local hidden
+    if AnySecret then hidden = AnySecret(start, length, enable)
+    else hidden = issecret(start) or issecret(length) or issecret(enable) end
+    -- Zero marks a cleared swipe. Curves, simulation and recycling reset it.
+    if hidden then
+        if category then return nil end
+    elseif length == 0 and icon.itemStart == 0 and not icon.durationBar then return false end
     local cooling = false
     rate = rate or 1
-    local hidden = issecret(start) or issecret(length) or issecret(enable)
-    local plain = not hidden and type(start) == "number" and type(length) == "number"
-    if plain and length > 0 and (enable == false or enable == 0) then
+    local plain = not hidden and type(length) == "number" and length > 0 and type(start) == "number"
+    if plain and (enable == false or enable == 0) then
         if not icon.itemLock then
             -- The item was used: its own count is read again.
             icon.itemLock, icon.itemStart = true, nil
@@ -474,7 +475,7 @@ local function ItemTiming(entry, icon, reason, start, length, enable, item, rate
         ClearMain(icon)
         Held(icon)
         cooling = true
-    elseif plain and start > 0 and length > 0 then
+    elseif plain and start > 0 then
         icon.itemLock = nil
         local gcd = entry.ov and entry.ov.showGCD
         if gcd == nil then gcd = C.state.showGCD == true end
@@ -495,6 +496,7 @@ local function ItemTiming(entry, icon, reason, start, length, enable, item, rate
         ClearMain(icon)
         Feedback(icon, nil)
         if hidden then return nil end
+        icon.itemStart = 0
     end
     return cooling
 end
@@ -518,13 +520,13 @@ local function ItemState(entry, icon, reason)
         start, length, enable = GetItemCooldown(item)
     end
     local cooling = ItemTiming(entry, icon, reason, start, length, enable, not slot and item or nil)
-    ClearCharge(icon)
+    if icon.chargeCd then ClearCharge(icon) end
     local count = not slot and (icon.stackOn or icon.checkStock) and (stock and Total(stock) or ItemCount(item))
     if count and (count ~= 1 or entry.hideEmpty) and icon.stackOn and not (count == 0 and entry.hideEmpty) then
         ShowCount(icon, count)
     else
         icon.lastCount = nil
-        CountOff(icon)
+        if not icon.countOff then CountOff(icon) end
     end
     return cooling, count == 0 and not uncertain[stock]
 end
@@ -547,9 +549,9 @@ local function CategoryState(entry, icon, reason, spell, reads)
     end
     local start, length, enable, rate = info.startTime, info.duration, info.isEnabled, info.modRate
     ClearCharge(icon)
-    if not issecret(start) and not issecret(length) and not issecret(enable) and not issecret(rate)
-        and (rate == nil or type(rate) == "number" and rate > 0) then
-        return ItemTiming(entry, icon, reason, start, length, enable, item, rate)
+    if not issecret(rate) and (rate == nil or type(rate) == "number" and rate > 0) then
+        local cooling = ItemTiming(entry, icon, reason, start, length, enable, item, rate, true)
+        if cooling ~= nil then return cooling end
     end
     -- Duration setters reject tainted secret numbers. Keep the public cooling
     -- state without timing; isActive/isEnabled/isOnGCD are NeverSecret.

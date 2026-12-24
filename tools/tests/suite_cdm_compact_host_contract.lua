@@ -21,9 +21,7 @@ CreateFrame = function(...)
     return frame
 end
 P.M.SetMenuStateValue = function(field, value) P.M[field] = value end
-local legacyHost = root .. "/../_repo_backups/6.22"
-local selectedHost = os.getenv("MSUF_SUITE_TEST_HOST")
-local currentHost = selectedHost or root .. "/../MidnightSimpleUnitFrames-7.0"
+local hosts, currentHost = dofile(root .. "/tools/tests/suite_test_support.lua").CompatibilityHosts(root)
 local function LoadHost(host)
     local dir = host .. '/MidnightSimpleUnitFrames_Options/Shell/Menu2/'
     local path = dir .. 'MSUF_Menu2_Widgets_PreviewDock.lua'
@@ -126,7 +124,7 @@ local function Build(width, host, mode)
     fixed:Deactivate()
     print('CDM compact lifecycle',host,mode,width,'passed')
 end
-for _, host in ipairs(selectedHost and { currentHost } or { legacyHost, currentHost }) do
+for _, host in ipairs(hosts) do
     LoadHost(host)
     for _,mode in ipairs({'legacy','host'}) do
         P.M.HOST_API_VERSION=nil

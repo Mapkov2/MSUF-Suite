@@ -1,6 +1,6 @@
 local root = assert(arg[1])
 local path = root .. "/MSUF_Suite_CooldownManager/TotemPulse.lua"
-local secret = assert(loadfile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua"))()
+local secret = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
 secret.Install()
 local unknown = secret.New("number")
 local watch = secret.Watch(path, { strict = true })

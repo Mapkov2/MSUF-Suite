@@ -79,7 +79,7 @@ local function PrepareRules(entry, view)
     local rules = entry.cooldownRules
     if not rules or rules.owner ~= entry then rules = { owner = entry } end
     local ov = entry.ov
-    rules.view = view
+    rules.view, rules.usableSpell = view, nil
     local showGCD = ov.showGCD
     if showGCD == nil then showGCD = C.state.showGCD end
     entry.indexedShowGCD, entry.indexedGCDChoices = showGCD == true, ov
@@ -136,6 +136,8 @@ local function AddCooldown(entry, view)
     if not rules or rules.owner ~= entry or rules.view ~= view or entry.indexedGCDChoices ~= ov or rules.spell ~= spell then
         rules = PrepareRules(entry, view)
     end
+    -- Compile the source only. The actual spell and its answers stay live.
+    rules.usableSpell = not item and not category and view and (view.usable or rules.readyResources)
     if not item and not category then Push(Index.spells, entry) end
     if entry.indexedShowGCD then Push(Index.gcd, entry) end
     if entry.charges then Push(Index.charged, entry) end
@@ -149,12 +151,17 @@ local function AddCooldown(entry, view)
     if entry.hasRange and view and view.range and not view.numbers then Push(Index.ranged, entry) end
     -- Equipment-slot entries have no usable query or tint state to refresh.
     -- Explicit item entries still use IsUsableItem, even with an equip slot.
-    if (spell or category and rules.readyResources) and view and (view.usable and not view.numbers or rules.readyResources)
-        and (entry.src == "i" or not (entry.equipSlot or entry.src == "e")) then
-        Push(Index.usable, entry)
-        -- A visibility gate uses the same answer and deadline as its icon.
-        Push((rules.readyResources or ov.usableOnly) and Index.fastUsable or Index.tintUsable, entry)
+    -- A saved resource condition alone has no output when its glows and
+    -- tint are off. Resource mode also owns opacity, visibility and alerts.
+    if (spell or category and rules.readyResources) and view and (entry.src == "i" or not (entry.equipSlot or entry.src == "e")) then
+        -- Preserve the existing deadline for other entries' visibility gates.
         if rules.readyResources then Index.usableInterval = .1 end
+        -- Dynamic bag and category sources also need catch-up on reveal.
+        local resources = rules.readyResources and (item or category or entry.resourceMode or rules.readyGlow or rules.fullChargeGlow or ov.usableOnly)
+        if view.usable and not view.numbers or resources then
+            Push(Index.usable, entry)
+            Push((rules.readyResources or ov.usableOnly) and Index.fastUsable or Index.tintUsable, entry)
+        end
     end
     if spell and rules.procGlow then Push(Index.proc, entry) end
     -- Ready glows flip on combat edges only where one is wanted.
@@ -226,6 +233,22 @@ local function RouteChoices()
     end
 end
 
+-- A plain spell sweep can stream native answers directly. Prove uniqueness
+-- from the existing binding index, including aliases. Dynamic item/category
+-- sources and gates always use the shared query scope.
+local function DirectUsable()
+    if #Index.gated > 0 then return false end
+    for i = 1, #Index.usable do
+        local entry = Index.usable[i]
+        if entry.src == "i" or (entry.spellCategory or 0) ~= 0 then return false end
+        local spell = entry.spell
+        if issecret(spell) or not spell then return false end
+        local owners = Index.bySpell[spell]
+        if not owners or owners[1] ~= entry or owners[2] then return false end
+    end
+    return true
+end
+
 local function ComputeSharedFlags()
     local bySpell, byCategory = Index.bySpell, Index.byCategory
     local sharedTime, sharedGCD = false, false
@@ -261,6 +284,7 @@ local function ComputeSharedFlags()
 end
 
 function Index.Rebuild()
+    Index.directUsableCount = nil
     local gcd = C.state.showGCD == true
     if indexedGlobalGCD ~= gcd then Index.RefreshGlobalGCD(gcd) end
     Index.hasSharedTimeSpells, Index.hasSharedGCDSpells = false, false
@@ -316,6 +340,7 @@ function Index.Rebuild()
     -- Aliases and categories can converge on the same current spell. Enable
     -- within-flush snapshots only when the cold routing plan has sharing.
     ComputeSharedFlags()
+    Index.directUsableCount = DirectUsable() and #Index.usable or nil
 end
 
 -- An override can turn a normal cooldown into a resource spell in combat.
@@ -323,6 +348,7 @@ end
 function Index.OverrideResources(entry)
     local rules = entry.cooldownRules
     if not rules or rules.spell == entry.spell then return end
+    Index.directUsableCount = nil
     local previous = entry.resourceMode
     PrepareRules(entry, C.views[entry.slot])
     if previous ~= entry.resourceMode then C.Flush.dirty.index = true end
@@ -335,6 +361,7 @@ function Index.AddSpell(entry, id)
     local list = Index.bySpell[id]
     if list then
         if #list > 1 or list[1] ~= entry then
+            Index.directUsableCount = nil
             Index.hasSharedTimeSpells = true
             if entry.indexedShowGCD or list[1].indexedShowGCD then Index.hasSharedGCDSpells = true end
         end

@@ -856,6 +856,46 @@ do
     assert(e13.cooling==false and ready.e13==beforeHidden+1,"the public trinket end notifies once")
     now=now-5
 end
+-- Validate every timer field independently with and without the native group
+-- predicate. A protected value clears the swipe without a false ready edge.
+do (function()
+    local host=os.getenv("MSUF_SUITE_TEST_HOST") or root.."/../MidnightSimpleUnitFrames-8.0"
+    local strict=dofile(host.."/tools/tests/classpower_secrets.lua")
+    local path=root.."/MSUF_Suite_CooldownManager/Time.lua"
+    local hidden, oldCheck, oldAny = strict.New("number"), NS.IsSecret, hasanysecretvalues
+    local singles, groups = 0, 0
+    local function Check(v) return strict.IsSecret(v) or IsSecret(v) end
+    NS.IsSecret=function(v) singles=singles+1;return Check(v) end
+    local function Any(a,b,c) groups=groups+1;return Check(a) or Check(b) or Check(c) end
+    for _, native in ipairs({false,true}) do
+        hasanysecretvalues=native and Any or nil
+        assert(loadfile(path))("MSUF_Suite_CooldownManager",P)
+        local time=C.Time
+        local stop=strict.Watch(path,{strict=true})
+        for _, field in ipairs({"start","length","enable"}) do
+            equip.start,equip.length,equip.enable=now,30,1
+            time.Refresh(e13,"item")
+            assert(e13.cooling and e13.icon.cd.running)
+            local before=ready.e13
+            equip[field]=hidden
+            time.Refresh(e13,"item")
+            assert(e13.cooling and not e13.icon.cd.running and ready.e13==before,"secret "..field.." announced ready")
+        end
+        local violations=stop()
+        assert(#violations==0,table.concat(violations,"\n"))
+        equip.start,equip.length,equip.enable=0,0,1
+        time.Refresh(e13,"item")
+        local oldWrites=writes
+        singles,groups=0,0
+        for _=1,20 do time.Refresh(e13,"item") end
+        assert(groups==(native and 20 or 0) and singles==(native and 0 or 60),"unguarded or repeated item checks")
+        assert(not e13.cooling and writes==oldWrites,"an idle item repainted")
+        time.Simulate(e13,NewDuration(false,now,15))
+        time.Simulate(e13,nil)
+        assert(not e13.icon.cd.running and not e13.cooling,"simulation leaked through the idle timer memo")
+    end
+    NS.IsSecret,hasanysecretvalues,C.Time=oldCheck,oldAny,T
+end)() end
 -- Bag items: the count waits for the bag change; a new cooldown (the item
 -- was used) reads the item's own count again.
 do

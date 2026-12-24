@@ -7,12 +7,14 @@ local function Check(value, message)
 end
 local noop = function() end
 local function wipe(t) for k in pairs(t) do t[k] = nil end end
+local idChecks = 0
 local secrets = setmetatable({}, { __mode = "k" })
 local secret = {}
 secrets[secret] = true
 local calls = { spell = 0, item = 0, secret = 0, overlay = 0, writes = 0, timers = 0 }
 issecretvalue = function(value)
     calls.secret = calls.secret + 1
+    if type(value) == "number" then idChecks = idChecks + 1 end
     return secrets[value] == true
 end
 local function Public(value) return not issecretvalue(value) end
@@ -44,7 +46,7 @@ local S = { Public = Public, USABLE = { USABLE = 1, OUT_OF_RANGE = 2, UNUSABLE =
 local C = { M = { active = true }, EMPTY = {}, wipe = wipe, plans = {}, views = {}, bars = {}, state = {},
     Const = { KIND = { COOLDOWN = 1 }, FAMILY = { AURA = 2 }, GLOW = {} },
     Index = { bags = {}, usable = {} }, Layout = { dirty = {}, Request = noop },
-    Time = { Refresh = function() return false end }, Icons = { Texture = noop },
+    Time = { BeginQueries = noop, Refresh = function() return false end }, Icons = { Texture = noop },
     Preview = { Glows = noop }, Diagnostics = {} }
 -- Execute the production choice provider, including strict true semantics.
 local source = assert(io.open(root .. "/MSUF_Suite_CooldownManager/Const.lua", "rb"))
@@ -154,6 +156,20 @@ local cache = { seen = {}, usable = {}, noPower = {} }
 before = calls.spell
 originalUsable(secretEntry, cache); originalUsable(secretEntry, cache)
 Check(calls.spell == before + 2 and Empty(cache), "secret identity was cached")
+do
+    local queries = { spells = cache, items = { seen = {}, usable = {}, noPower = {} } }
+    C.Effects.GateUsable(secretEntry, queries)
+    C.Effects.GateUsable(secretEntry, queries)
+    Check(calls.spell == before + 4 and Empty(cache), "gate cached a secret identity")
+    secretEntry.spell = nil
+    C.Effects.GateUsable(secretEntry, queries)
+    originalUsable(secretEntry, cache)
+    Check(calls.spell == before + 4 and Empty(cache), "missing identity caused a query")
+    secretEntry.spell = 101
+    C.Effects.GateUsable(secretEntry, queries)
+    originalUsable(secretEntry, cache)
+    Check(calls.spell == before + 5 and cache.seen[101], "gate and tint did not share the public answer")
+end
 -- Preserve tint and resource semantics for all combinations of answers.
 local values = { true, false, secret }
 local e = entries[1]
@@ -226,9 +242,12 @@ end
 -- The same no-power answer drives both resource and tint state.
 answer, power = false, true
 originalUsable(e)
-local secretBefore = calls.secret
+local secretBefore, idsBefore = calls.secret, idChecks
 originalUsable(e)
-if not measureOnly then Check(calls.secret == secretBefore + 2, "one answer repeated its no-power guard") end
+if not measureOnly then
+    Check(idChecks == idsBefore + 1, "an uncached ID needs a guard before its first test")
+    Check(calls.secret - secretBefore - (idChecks - idsBefore) == 2, "one answer repeated its no-power guard")
+end
 Check(e.usableCode == 4 and e.resourcesAvailable == nil, "no-power tint lost its resource state")
 
 -- The shared object contains raw native answers, never one bar's derived
@@ -282,7 +301,51 @@ local function PrepareMeasuredEntries()
         list[#list + 1] = entry
     end
     routingIndex.Rebuild()
+    C.Index = routingIndex
     C.plans = plans
+end
+
+-- A saved resource condition without a ready effect or a tint has no
+-- consumer. Re-enable, per-spell override and actual resource mode must
+-- repopulate the same arrays without depending on another login.
+do
+    local old, dormant, active = entries, Entry(61, "a"), Entry(62, "b")
+    entries = { dormant, active }
+    C.views.a = { readyResources = true, usable = false }
+    PrepareMeasuredEntries()
+    if not measureOnly then
+        Check(#C.Index.usable == 1 and C.Index.usable[1] == active, "dormant resource condition subscribed")
+        local count = calls.spell
+        Pass(false, true)
+        Check(calls.spell == count + 1, "inactive resource condition received an event")
+    end
+    dormant.spell, dormant.spellCategory, dormant.catSpell = nil, 4, 610
+    C.views.a.usable = true
+    PrepareMeasuredEntries()
+    Check(#C.Index.usable == 2, "visible category lost the dynamic spell tint")
+    dormant.spell, dormant.spellCategory, dormant.catSpell = 61, nil, nil
+    C.views.a.usable = false
+    active.ov = { usableOnly = true }
+    C.routedChoices = true
+    PrepareMeasuredEntries()
+    Check(#C.Index.gated == 1 and C.Index.usableInterval == .1, "dormant condition slowed an active visibility gate")
+    C.routedChoices, active.ov = nil, {}
+    dormant.ov = { fullChargeGlow = true }
+    PrepareMeasuredEntries()
+    Check(#C.Index.usable == 2 and #C.Index.fastUsable == 1, "full charge lost its resource check")
+    dormant.ov = { readyGlow = true, readyResources = false }
+    PrepareMeasuredEntries()
+    Check(#C.Index.usable == 1, "explicit false lost")
+    C_Spell.GetSpellPowerCost = function() return { { cost = 1 } } end
+    dormant.ov = {}
+    PrepareMeasuredEntries()
+    Check(dormant.resourceMode and #C.Index.fastUsable == 1, "automatic resource feedback omitted")
+    dormant.resourcesAvailable = true
+    local broken = setmetatable({}, { __index = function() error("interrupted native query") end })
+    Check(not pcall(originalUsable, dormant, { seen = broken }) and dormant.resourcesAvailable == nil,
+        "an interrupted lookup left the previous ready state active")
+    C_Spell.GetSpellPowerCost = function() end
+    entries, C.views.a = old, view
 end
 
 -- Product-only VM count; stubs have their native calls counted separately.
@@ -334,9 +397,9 @@ local function Measure(label, rebind, broadcast, invalidate)
         Check(reads == (traceShape and 1600 or broadcast and 1200 or 0), "native query budget exceeded")
         -- Indexed broadcasts read the ready-resource rule directly. The
         -- eight-spell case reuses the query map on a miss.
-        local budget = label == "rebind+broadcast" and 1012000
-            or label == "broadcast" and 284000
-            or traceShape and 204000
+        local budget = label == "rebind+broadcast" and 999000
+            or label == "broadcast" and 273000
+            or traceShape and 201000
             or label == "non-full" and 122400 or 489600
         Check(vm <= budget, "VM work budget exceeded")
         -- Exact query identities need one extra secret guard per rebind.
@@ -356,4 +419,86 @@ entries = {}
 for id = 1, 8 do entries[id] = Entry(id, "a") end
 C.Index.usable = entries
 Measure("eight-distinct", false, true)
+if not measureOnly then
+    Check(C.Index.directUsableCount == 8, "unique spells unnecessarily populate query maps")
+    entries[2].spell = entries[1].spell
+    C.Index.AddSpell(entries[2], entries[2].spell)
+    local count = calls.spell
+    Pass(false, true)
+    Check(calls.spell == count + 7, "combat override repeated a common query")
+    entries[2].spell = entries[2].base
+    PrepareMeasuredEntries()
+    Check(C.Index.directUsableCount == 8, "unique routing not restored")
+    C.Flush.dirty.virtual = true
+    C.ActionUsableGlows = { Virtual = function(queries)
+        Check(queries.seen[1] and queries.seen[8], "virtual glow did not share the broadcast")
+    end }
+    Pass(false, true)
+    count = calls.spell
+    Pass(true, true)
+    Check(calls.spell == count + 8, "unique spell rebind repeated broadcast queries")
+    entries = { Entry(72, "a"), Entry(72, "a"), Entry(73, "b") }
+    C_Spell.GetSpellPowerCost = function(id) if id == 73 then error("interrupted index") end end
+    Check(not pcall(PrepareMeasuredEntries), "fixture did not interrupt the rebuild")
+    count = calls.spell
+    Pass(false, true)
+    Check(calls.spell == count + 1, "incomplete index used old uniqueness proof")
+end
+-- A capped icon can still own automatic resource feedback, gate visibility or
+-- drive an action glow. Exercise the native scrubber and the older fallback.
+if not measureOnly then
+    local host = os.getenv("MSUF_SUITE_TEST_HOST") or root .. "/../MidnightSimpleUnitFrames-8.0"
+    local strict = dofile(host .. "/tools/tests/classpower_secrets.lua")
+    local path = root .. "/MSUF_Suite_CooldownManager/Effects.lua"
+    local protected, sanitized = strict.New("boolean"), 0
+    secrets[protected] = true
+    local function Scrub(value, low)
+        sanitized = sanitized + 1
+        if secrets[value] then value = nil end
+        if secrets[low] then low = nil end
+        return value, low
+    end
+    C.Time.Resources = function(entry, low, notify)
+        Check(not secrets[low] and notify, "unsafe or silent resource transition")
+        entry.resourceLow = low
+    end
+    C_Spell.GetSpellPowerCost = function(id) if id == 91 then return { { cost = 1 } } end end
+    for _, native in ipairs({ false, true }) do
+        scrubsecretvalues = native and Scrub or nil
+        assert(loadfile(path))("contract", P)
+        local entry = Entry(91, "a")
+        entries, entry.icon.layShown = { entry }, false
+        PrepareMeasuredEntries()
+        Check(entry.resourceMode, "fixture did not bind a resource spell")
+        local before, reads = sanitized, calls.spell
+        local stop = strict.Watch(path, { strict = true })
+        for _, pair in ipairs({ { false, true, 4 }, { protected, protected, 1 },
+            { false, protected, 3 }, { protected, false, 1 }, { true, false, 1 } }) do
+            answer, power = pair[1], pair[2]
+            Pass(false, true)
+            Check(entry.usableCode == pair[3] and entry.resourcesAvailable == (power == false or nil)
+                and not secrets[entry.resourceLow] and not entry.usablePending, "capped resource state drifted")
+        end
+        local violations = stop()
+        Check(#violations == 0, table.concat(violations, "\n"))
+        Check(calls.spell == reads + 5 and sanitized == before + (native and 5 or 0), "unexpected scrub or resource query count")
+        entry.spell, entry.base = 92, 92
+        PrepareMeasuredEntries()
+        Check(not entry.resourceMode, "rebind kept the old resource consumer")
+        reads = calls.spell
+        Pass(false, true)
+        Check(calls.spell == reads and entry.usablePending, "capped tint ran after rebind")
+        C.state.preview = true
+        Pass(false, true)
+        C.state.preview = nil
+        Check(calls.spell == reads + 1 and not entry.usablePending, "preview did not catch up")
+        for _, key in ipairs({ "usableOnly", "actionUsableGlow" }) do
+            entry.ov = { [key] = true }
+            PrepareMeasuredEntries()
+            reads = calls.spell
+            Pass(false, true)
+            Check(calls.spell == reads + 1, "capped icon lost " .. key)
+        end
+    end
+end
 print("CDM usable scope: " .. checks .. " checks passed")

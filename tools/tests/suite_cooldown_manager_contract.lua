@@ -2170,7 +2170,15 @@ do
     config.spellsData=assert(Codec.EncodeSpells({e={b12={showAura=true}}}))
     Step("ess_maxIcons",1)
     assert(not e12.icon.layShown and not Bound(),"the second cooldown starts covered")
+    local id = e12.spell
+    local reads, oldAnswer = usable.calls[id] or 0, usable[id]
+    usable[id] = false
+    C.Flush.dirty.usable=true;C.Schedule();Run()
+    assert((usable.calls[id] or 0)==reads and e12.usablePending, "a capped icon consumed the broadcast")
     Step("ess_maxIcons",2)
+    assert(usable.calls[id]==reads+1 and e12.icon.tint==3 and not e12.usablePending, "uncapping missed the current usability tint")
+    usable[id] = oldAnswer
+    C.Flush.dirty.usable=true;C.Schedule();Run()
     assert(e12.icon.layShown and Bound(),"raising Maximum icons lost the newly visible overlay")
     Step("ess_maxIcons",1)
     local oldFirst,oldSecond=cdState[e11.spell],cdState[e12.spell]
@@ -2311,6 +2319,12 @@ do
 end
 do
     local real,queries=C.Effects.Usable
+    -- Force actual sharing for the error-cleanup case, even if the current
+    -- profile consists entirely of distinct spells eligible for direct reads.
+    local list = C.Index.usable
+    local duplicate = {}
+    for key, value in pairs(list[1]) do duplicate[key] = value end
+    list[#list + 1] = duplicate
     local errors=#dispatch.errors
     C.Effects.Usable=function(entry,cache)
         real(entry,cache);queries=cache;error("usable batch failed")
@@ -2323,6 +2337,7 @@ do
         "a failed usability batch retained native answers")
     -- The ordinary isolated-unit retry must read fresh answers too.
     C.Schedule();Run()
+    list[#list] = nil
 end
 -- Unmarked flush steps are not entered (2026-10-11 raid trace: 1,097
 -- flushes; FlushStructure 4.0, FlushPlacement 3.3 and Pending 2.1 us each

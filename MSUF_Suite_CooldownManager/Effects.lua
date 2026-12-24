@@ -7,11 +7,12 @@ local C = P.CDM
 local K, bars, views = C.Const, C.bars, C.views
 local KIND = K.KIND
 local USABLE = S.USABLE
+local DEFAULT_USABLE = USABLE and USABLE.USABLE
 local USABLE_TINT = S.USABLE_TINT
 local Effects = {}
 C.Effects = Effects
 local Public = S.Public
-local issecret = _G.issecretvalue
+local issecret, Scrub = _G.issecretvalue, scrubsecretvalues
 local EMPTY = C.EMPTY
 local Lines = C.GlowLines
 local IsUsable = C_Spell.IsSpellUsable
@@ -358,61 +359,65 @@ function Effects.UsableShown(entry)
 end
 
 function Effects.Usable(entry, queries, shownOnly)
-    -- Check broadcast visibility without repeating the event's eligibility probe.
-    local slot, src = entry.slot, entry.src
+    local slot, icon = entry.slot, entry.icon
     if shownOnly then
-        if not entry.icon then return end
         local bar = bars[slot]
-        if not bar or bar.hidden == true then return end
+        if not icon or not bar or bar.hidden == true then return end
+    end
+    local view, rules = views[slot], entry.cooldownRules
+    local id, reader, resourceRule = entry.spell, IsUsable, rules and rules.readyResources
+    if not (rules and rules.usableSpell and rules.view == view) then
+        if not view then resourceRule, reader = nil, nil
+        else
+            if not rules then
+                resourceRule = (entry.ov or view).readyResources
+                if resourceRule == nil then resourceRule = view.readyResources end
+                resourceRule = resourceRule == true
+            end
+            local src = entry.src
+            if not (view.usable or resourceRule) or src == "p" then reader = nil
+            elseif src == "i" then id, reader = entry.categoryItem or entry.itemID or entry.id, IsUsableItem
+            elseif entry.equipSlot or src == "e" then id = nil
+            elseif (entry.spellCategory or 0) ~= 0 then id = entry.catSpell end
+        end
     end
     -- Range tint wins, but resource feedback still needs a fresh answer.
-    local view, rules = views[slot], entry.cooldownRules
-    local needResources = view and (rules or entry.ov or view).readyResources
-    if not rules and view then
-        if needResources == nil then needResources = view.readyResources end
-        needResources = needResources == true
-    end
-    if entry.outOfRange and not needResources then return end
-    local code = USABLE.USABLE
-    local previousResources = entry.resourcesAvailable
+    if entry.outOfRange and not resourceRule then return end
+    local previous, code = entry.resourcesAvailable, DEFAULT_USABLE
     entry.resourcesAvailable = nil
-    if view and (view.usable or needResources) and src ~= "p" then
-        local usable, noPower, id, reader
-        if src == "i" then
-            id, reader = entry.categoryItem or entry.itemID or entry.id, IsUsableItem
-        elseif not (entry.equipSlot or src == "e") then
-            local spell, category = entry.spell, entry.spellCategory
-            if category and category ~= 0 then spell = entry.catSpell end
-            id, reader = spell, IsUsable
-        end
-        if id and reader then
-            -- Per-flush spell and item maps use current override IDs.
-            if queries and not issecret(id) then
-                local seen = queries.seen
-                if seen[id] then
-                    usable, noPower = queries.usable[id], queries.noPower[id]
-                else
-                    usable, noPower = reader(id)
-                    seen[id] = true
-                    queries.usable[id], queries.noPower[id] = usable, noPower
-                end
-            else
-                usable, noPower = reader(id)
+    if reader then
+        local tint, usable, noPower = view.usable
+        if issecret(id) then usable, noPower = reader(id)
+        elseif not id then
+            if entry.equipSlot ~= nil or entry.src == "e" or (entry.spellCategory or 0) > 0 then entry.resourcesAvailable = true end
+        elseif queries and queries.seen[id] then
+            usable, noPower = queries.usable[id], queries.noPower[id]
+        elseif shownOnly and icon.layShown == false and not entry.resourceMode and not C.state.preview
+            and not (entry.ov and (entry.ov.usableOnly or entry.ov.actionUsableGlow)) then
+            -- A capped icon catches up before layout reveals it. Always consume a same-pass answer above.
+            entry.usablePending, entry.resourcesAvailable = true, previous
+            return
+        else
+            usable, noPower = reader(id)
+            if queries then
+                queries.seen[id] = true
+                queries.usable[id], queries.noPower[id] = usable, noPower
             end
         end
-        if issecret(noPower) then noPower = nil end
-        entry.resourcesAvailable = noPower == false or not id and (entry.equipSlot ~= nil or src == "e" or (entry.spellCategory or 0) > 0) or nil
+        if Scrub then usable, noPower = Scrub(usable, noPower)
+        else
+            if issecret(noPower) then noPower = nil end
+            if tint and issecret(usable) then usable = nil end
+        end
+        if noPower == false then entry.resourcesAvailable = true end
         if entry.resourceMode and entry.resourceLow ~= noPower then C.Time.Resources(entry, noPower, shownOnly) end
-        if view.usable and not issecret(usable) and usable == false then
+        if tint and usable == false then
             code = noPower and USABLE.NO_POWER or USABLE.UNUSABLE
         end
     end
     entry.usableCode = code
-    local icon = entry.icon
-    -- Keep the common unchanged tint path free of extra calls.
-    if icon and (icon.tint ~= code
-        or icon.tintGen ~= (view and view.behaviorGen or 0)) then Tint(entry) end
-    if needResources and (not (queries or shownOnly) or previousResources ~= entry.resourcesAvailable) then Effects.RefreshReady(entry) end
+    if icon and (icon.tint ~= code or icon.tintGen ~= (view and view.behaviorGen or 0)) then Tint(entry) end
+    if resourceRule and (not (queries or shownOnly) or previous ~= entry.resourcesAvailable) then Effects.RefreshReady(entry) end
     entry.usablePending = nil
 end
 
@@ -552,13 +557,14 @@ function Effects.GateUsable(entry, queries)
     if entry.src == "i" then
         id, reader, queries = entry.categoryItem or entry.itemID or entry.id, IsUsableItem, queries and queries.items
     else
-        local spell, category = entry.spell, entry.spellCategory
-        if category and category ~= 0 then spell = entry.catSpell end
-        id, reader, queries = spell, IsUsable, queries and queries.spells
+        local category = entry.spellCategory
+        if category and category ~= 0 then id = entry.catSpell else id = entry.spell end
+        reader, queries = IsUsable, queries and queries.spells
     end
-    if not id then return end
     local usable
-    if queries and not issecret(id) then
+    if issecret(id) then usable = reader(id)
+    elseif not id then return
+    elseif queries then
         if not queries.seen[id] then
             local noPower
             usable, noPower = reader(id)
