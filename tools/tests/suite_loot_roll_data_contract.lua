@@ -1,6 +1,6 @@
 local root = assert(arg[1], "repository root required")
 local path = arg[2] or root .. "/MSUF_Suite_QualityOfLife/Loot/LootRollData.lua"
-local Secrets = dofile(arg[3] or root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Secrets = arg[3] and dofile(arg[3]) or dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
 Secrets.Install()
 for _, name in ipairs({ "Public", "Finite", "Key", "Positive", "PublicTable", "True" }) do
     Secrets.GUARD_NAMES.falsy[name] = true

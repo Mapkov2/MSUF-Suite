@@ -753,10 +753,8 @@ print("Native DoT masks, curated host IDs, spec/profile/combat lifecycle and war
 
 -- Use each real host's bindings, whose normal callbacks refuse combat.
 -- Feature-owned callbacks must reach the draft without touching the DB.
-local legacyHost = root .. "/../_repo_backups/6.22"
-local selectedHost = os.getenv("MSUF_SUITE_TEST_HOST")
-local currentHost = selectedHost or root .. "/../MidnightSimpleUnitFrames-7.0"
-for _, host in ipairs(selectedHost and { currentHost } or { legacyHost, currentHost }) do
+local hosts, currentHost = plateSupport.CompatibilityHosts(root)
+for _, host in ipairs(hosts) do
     GetNumSpecializations = function() return 2 end
     C_Spell = { GetSpellName = function(id) return "Spell " .. id end, GetSpellTexture = function() return 1 end }
     local controls, metas, fonts = {}, {}, {}
@@ -814,7 +812,7 @@ for _, host in ipairs(selectedHost and { currentHost } or { legacyHost, currentH
         "MSUF_Options", { MSUF2 = M, Translate = function(text) return text end, GetEffectiveLocale = function() return "enUS" end,
             UI = { fontSizes = { control = 13 }, FontSize = function(_, fallback) return fallback or 13 end,
                 spacing = { optical = 2, xs = 4, sm = 8 }, Space = function(_, fallback) return fallback or 0 end, NormalizeFontSize = tonumber } })
-    if host ~= legacyHost then
+    if host == currentHost then
         local exports = { PreparePixelLayoutLeaf = function(region) return region end,
             MSUF_SetFontChecked = function(region, ...) return region:SetFont(...) end,
             MSUF_ResolveSafeFontPath = function(path) return path end, MSUF_FontPathEquals = function(a,b) return a == b end,
@@ -831,7 +829,7 @@ for _, host in ipairs(selectedHost and { currentHost } or { legacyHost, currentH
     local W = { _Shared = {} }
     M.Widgets = W
     M.Theme.Button = Widget
-    local widgetsFile = host == legacyHost and "MSUF_Menu2_Widgets.lua" or "MSUF_Menu2_Widgets_ContextColors.lua"
+    local widgetsFile = host ~= currentHost and "MSUF_Menu2_Widgets.lua" or "MSUF_Menu2_Widgets_ContextColors.lua"
     assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/" .. widgetsFile))(
         "MSUF_Options", { MSUF2 = M, Require = function(name)
             assert(name == "MSUF_PixelLayoutRegion")

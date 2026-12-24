@@ -9,12 +9,11 @@
 -- reaches native sinks only (a strict secret Watch). Bar textures and Suite
 -- cast colors stay retired (suite_nameplates_parity_contract.lua).
 local root = assert(arg[1], "repository root required")
-local classic = root .. "/../MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames"
 local support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local clock = support.Clock()
 
 ------------------------------------------------------------------ secrets
-local Secrets = assert(loadfile(classic .. "/../tools/tests/classpower_secrets.lua"))()
+local Secrets = support.StrictSecrets(root)
 Secrets.Install()
 Secrets.GUARD_NAMES.falsy.Public = true
 local revealed = setmetatable({}, { __mode = "k" })

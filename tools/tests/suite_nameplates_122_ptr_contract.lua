@@ -15,9 +15,9 @@
 --      SlantedHealth, Absorbs, PlateTextureRegions) + 12.2 SecretTag.Quantity enforcement.
 --   7. Options 12.2 FrameAPITooltip:SetText (IsProtectedFunction = true) combat guard.
 local root = assert(arg[1], "repository root required"):gsub("\\", "/")
-local Secrets = assert(loadfile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua"))()
-Secrets.Install()
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local Secrets = Support.StrictSecrets(root)
+Secrets.Install()
 
 local SECRET = Secrets.New("table")
 local SECRET_BOOL = Secrets.New("boolean")

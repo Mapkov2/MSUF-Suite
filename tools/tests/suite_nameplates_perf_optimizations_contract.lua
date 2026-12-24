@@ -1,6 +1,7 @@
 -- Performance & safety regression contract for Nameplates Stages 1-3 optimizations.
 local root = assert(arg[1])
-local Secrets = assert(loadfile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua"))()
+local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local Secrets = support.StrictSecrets(root)
 Secrets.Install()
 local secret = Secrets.New("number")
 local function Public(v) return not issecretvalue(v) end
@@ -9,7 +10,6 @@ local function RGB(hex)
     hex = hex or "ffffff"
     return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
 end
-local support = dofile(root .. "/tools/tests/suite_test_support.lua")
 
 -- Resolve keeps flat snapshots for existing plates across mutable and replacement profiles.
 do

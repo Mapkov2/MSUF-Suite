@@ -23,6 +23,12 @@ INTEGRATION = ("profile_rename", "profile_workbench_host", "profile_variants_hos
                "search_alive", "search_complete", "chat_homes", "chat_registry", "menu_ownership",
                "cdm_inspection_context")
 SHARED = {"MSUF_Suite", "MSUF_Suite_Modules", "MSUF_Suite_Options", "MSUF_Suite_EditorContent"}
+# This cross-module contract has no module prefix for module_tests to match.
+FEATURES_122 = {
+    "MSUF_Suite/Core/Platform.lua", "MSUF_Suite/Core/InventoryLists.lua", "MSUF_Suite_Chat/Notices.lua",
+    "MSUF_Suite_Bags/GridHold.lua", "MSUF_Suite_Bags/BankItemLevel.lua", "MSUF_Suite_Bags/ItemActions.lua",
+    "MSUF_Suite_Skin/Adapters/SkillRanks.lua", "MSUF_Suite_Skin/Adapters/RecipeBrowser.lua",
+}
 
 
 def catalog(client):
@@ -161,6 +167,10 @@ def impacted(paths, modules):
     ids, tests, shared = set(), set(), set()
     available = contracts()
     for path in paths:
+        if path in FEATURES_122:
+            tests.add("suite_122_module_features_contract.lua")
+        if path == "MSUF_Suite/Core/Platform.lua":
+            tests.update({"suite_platform_contract.lua", "suite_nameplates_122_ptr_contract.lua"})
         if path.startswith("tools/tests/") and Path(path).name in available:
             tests.add(Path(path).name)
             continue
@@ -278,15 +288,18 @@ def jobs(runner, names, integration, excluded):
         if name not in available:
             raise ValueError("Unknown contract: " + name)
         test = TOOLS / "tests" / name
-        source = test.read_text(encoding="utf-8-sig")
+        fixed_host = None
         for command in runner.commands(test):
             if str(runner.MSUF_LEGACY) in command or str(runner.BRANCH / "MapkoSkin") in command:
                 excluded.add(name + " (historical fixture)")
                 continue
             cmd = tuple(str(arg).replace(str(runner.MSUF_70), str(runner.MSUF_80)) for arg in command)
-            if runner.MSUF_70.name in source and not any(str(runner.MSUF_80) in a for a in cmd[2:]):
-                excluded.add(name + " (fixed 7.x path)")
-                continue
+            if not any(str(runner.MSUF_80) in a for a in cmd[2:]):
+                if fixed_host is None:
+                    fixed_host = runner.MSUF_70.name.encode() in test.read_bytes()
+                if fixed_host:
+                    excluded.add(name + " (fixed 7.x path)")
+                    continue
             if cmd not in seen:
                 seen.add(cmd)
                 yield name, cmd
@@ -303,7 +316,7 @@ def jobs(runner, names, integration, excluded):
                 yield name, tuple(map(str, cmd))
 
 
-def run_group(runner, group):
+def run_group(runner, group, verbose=False):
     try:
         excluded = set()
         names, integration, shared = plan(group)
@@ -318,18 +331,12 @@ def run_group(runner, group):
         print("Outside development scope:", reason)
     failed = 0
     for name, command in cases:
-        args = " ".join(Path(a).name for a in command[2:] if a != str(ROOT))
         result = subprocess.run(command, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace",
                                 env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1",
                                          MSUF_LUA51=runner.LUA, MSUF_SUITE_TEST_HOST=str(runner.MSUF_80)))
-        print(("FAIL " if result.returncode else "ok   ") + name, args)
+        runner.report_case(name, command, result, verbose)
         if result.returncode:
-            print(result.stdout + result.stderr)
             failed += 1
-        else:
-            for line in result.stdout.splitlines():
-                if "skipped" in line.lower():
-                    print("SKIPPED:", line)
     print(f"{len(cases) - failed} passed, {failed} failed, {len(excluded)} exclusions")
     return int(bool(failed) or not cases or bool(excluded and group == "integration"))
 
@@ -415,7 +422,12 @@ def main():
             excluded = set()
             names, integration, shared = plan(args.scope)
             cases = list(jobs(runner, names, integration, excluded))
-            report(dict(contracts=sorted(set(n for n, _ in cases)), cases=len(cases), excluded=sorted(excluded), shared_or_unmapped=shared), args.json)
+            selected = sorted({name for name, _ in cases})
+            compact = not args.json and len(selected) > 20
+            if compact:
+                print("Use suite_dev.py --json for all contract names.")
+            report(dict(contracts=len(selected) if compact else selected,
+                        cases=len(cases), excluded=sorted(excluded), shared_or_unmapped=shared), args.json)
             return int(not cases)
         check = ROOT.parent / "_local_workflows/tools/msuf_check.py"
         if not check.is_file():

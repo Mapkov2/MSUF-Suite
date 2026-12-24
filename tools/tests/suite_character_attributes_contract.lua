@@ -1,6 +1,6 @@
 local root = assert(arg[1], "repository root required")
 local panel = root .. "/MSUF_Suite_CharacterPanel/"
-local Strict = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Strict = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
 local secret = Strict.New("number")
 local Forever = false
 local statReads, ratingReads = 0, 0

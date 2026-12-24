@@ -3835,7 +3835,7 @@ do
     Update("ENERGY")
     assert(owned.value == 61 and created == 1, "an energy update failed or allocated a new bar")
 
-    local Strict = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+    local Strict = support.StrictSecrets(root)
     Strict.Install()
     Strict.GUARD_NAMES.falsy.Public = true
     NS.Public = function(value) return value ~= "secret" and not Strict.IsSecret(value) end

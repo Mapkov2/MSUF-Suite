@@ -400,7 +400,6 @@ actions.Menu({CreateButton=function(_,label,callback)
 end})
 shield:OnClick()
 assert(printed=="This list is full.", "a refused lock gave no message")
-print("12.2 roll filters, held slots, bank lifecycle and skill estimates passed")
 
 -- Same interface, two distinct PTR contracts. A native curve may convert
 -- a Scalar to Color, while an opaque number must never reach that curve.
@@ -409,7 +408,7 @@ do
     local caps = { Scalar = 2, Index = 4, Format = 8, Toggle = 16, Color = 32, Asset = 64 }
     local env = setmetatable({
         MSUF_NS = { Client = { Flavor = "Mainline" } }, Enum = {},
-        GetBuildInfo = function() return "12.2.0", "71601", "", 120200 end,
+        GetBuildInfo = function() return "12.2.0", "71509", "", 120200 end,
         issecretvalue = function(v) return type(v) == "table" end,
         UnitHealthPercent = function() return scalar end,
         UnitPowerPercent = function() return scalar end,
@@ -429,21 +428,25 @@ do
             end,
         }
     end
+    local loadPlatform = setfenv(assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua")), env)
     local function Platform()
         local ns = {}
-        setfenv(assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua")), env)("MSUF_Suite", ns)
+        loadPlatform("MSUF_Suite", ns)
         return ns.Client
     end
     assert(Platform().restrictsCooldownViewerItems and curves == 0, "earlier PTR access policy changed")
+    env.GetBuildInfo = function() return "12.2.0", "71601", "", 120200 end
     env.Enum.SecretCapability = caps
     env.hasallsecretcaps = function(v, cap)
         return (v == scalar and cap == caps.Scalar) or (v == index and cap == caps.Index)
     end
     local client = Platform()
-    assert(not client.restrictsCooldownViewerItems and client.SecretCaps, "71601 still blocks public viewer items")
+    assert(not client.restrictsCooldownViewerItems and client.SecretCaps == caps and client.HasSecretCaps == env.hasallsecretcaps,
+        "71601 must use native capabilities and allow public viewer items")
     assert(client.HealthAlpha("player", false, {}) == color and client.PowerAlpha("player", 0, false, {}) == color)
     local timer = { EvaluateRemainingDuration = function() return scalar end }
     assert(client.DurationAlpha(timer, {}) == color and curves == 1 and evaluations == 3)
     assert(client.HasSecretCaps(index, caps.Index) and not client.HasSecretCaps(opaque, caps.Index))
     assert(client.ScalarColor(.35) == .35 and evaluations == 3, "public numbers should not allocate native colors")
 end
+print("12.2 roll filters, held slots, bank lifecycle, skill estimates and secret capabilities passed")

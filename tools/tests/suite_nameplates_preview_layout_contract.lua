@@ -322,7 +322,7 @@ local function CheckCenteredNames(P)
 end
 
 local function LoadFixedHeaderAPI(host, M, W, T)
-    local dir = root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/"
+    local dir = host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/"
     local path = dir .. "MSUF_Menu2_Widgets_PreviewDock.lua"
     local file = io.open(path, "rb")
     if file then
@@ -427,9 +427,10 @@ local function CheckWindowResize(P, window, ui)
     layout.FitHeight = fit
 end
 
-for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) do
+local hosts, currentHost = dofile(root .. "/tools/tests/suite_test_support.lua").CompatibilityHosts(root)
+for _, host in ipairs(hosts) do
     local shared = { Fallbacks = { Identity = function(v) return v end } }
-    assert(loadfile(root .. "/../" .. host
+    assert(loadfile(host
         .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_PreviewHelpers.lua"))("MSUF", {
             MSUF2 = shared, UF = { Clamp01 = function(value, fallback) return value or fallback end },
         })
@@ -648,16 +649,16 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", bridge)
         bridge.HostBridge.MenuAction = function(menu, name) return type(menu[name]) == "function" end
         assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenuPages.lua"))("MSUF_Suite", bridge)
-        if host == "MidnightSimpleUnitFrames-7.0" then
+        if host == currentHost then
             M.Theme = T
-            local protocol = root .. "/../" .. host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_HostProtocol.lua"
+            local protocol = host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_HostProtocol.lua"
             assert(loadfile(protocol))("MSUF", { MSUF2 = M })
         end
         assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeChoice.lua"))("MSUF_Suite", bridge)
         M.Widgets = M.Widgets or W
         M.Widgets.PlayMenuClickSound = Noop
         P.HM = bridge.HostBridge.Menu2(M)
-        assert(P.HM.mode == (host == "MidnightSimpleUnitFrames-7.0" and "host" or "legacy"))
+        assert(P.HM.mode == (host == currentHost and "host" or "legacy"))
         M.frame = Frame()
         P.Suite.HostBridge = bridge.HostBridge
         P.PreviewConfig = function(id) return P.S.Config(id) end
@@ -1232,7 +1233,7 @@ for _, host in ipairs({ "_repo_backups/6.22", "MidnightSimpleUnitFrames-7.0" }) 
         ui.kit.opts.escape()
         assert(ui.inspectedKey == nil and not selectionTools:IsShown(), "Escape kept the inspected element or its toolbar")
         rules.enemyNameVisible, rules.enemyCastEnabled = nil, nil
-        if host == "MidnightSimpleUnitFrames-7.0" then
+        if host == currentHost then
             local click = expander.button:GetScript("OnClick")
             click()
             assert(ui.compact and section:GetHeight() == 162 and not section:DoesClipChildren())

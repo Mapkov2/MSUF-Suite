@@ -1,5 +1,6 @@
 local root = assert(arg[1])
-local Secrets = assert(loadfile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua"))()
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+local Secrets = plateSupport.StrictSecrets(root)
 Secrets.Install()
 Secrets.GUARD_NAMES.falsy.Public = true
 local secret = Secrets.New("number")
@@ -108,7 +109,6 @@ local p = { NS = ns, UnitKinds = {}, CanAccess = CanAccessContext, CanAccessCont
     SkinAllowed = function() return true end, RoleKey = { ThreatLost = { color = "enemyThreatLostColor", enabled = "enemyThreatLostEnabled" } } }
 local owner = { active = true, config = config, barSettings = {}, pendingPlates = {} }
 local function Load(name) assert(loadfile(root .. "/MSUF_Suite_Nameplates/" .. name .. ".lua"))("Nameplates",p) end
-local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
 plateSupport.IconSampling(root, ns)
 plateSupport.NameplateKinds(root, ns)
 local function Views(config) return plateSupport.NameplateViews(ns, config) end

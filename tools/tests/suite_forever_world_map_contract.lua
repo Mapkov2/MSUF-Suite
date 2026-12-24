@@ -722,7 +722,7 @@ do
 end
 
 do
-    local Strict = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+    local Strict = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
     local public = S.Public
     S.Public = function(value) return not Strict.IsSecret(value) and public(value) end
     local guidCalls, inside = 0, false

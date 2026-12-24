@@ -622,8 +622,9 @@ local function Verify(host, flavor)
 end
 
 -- arg[3]: a host path (the runner), a host folder name, or nothing for both hosts.
-local hosts = { root .. "/../MidnightSimpleUnitFrames-7.0", root .. "/../MidnightSimpleUnitFrames-8.0" }
-local wanted = arg[3] and arg[3]:gsub("\\", "/")
+local hosts = { dofile(root .. "/tools/tests/suite_test_support.lua").HostRoot(root), root .. "/../MidnightSimpleUnitFrames-8.0" }
+local wanted = arg[3] or os.getenv("MSUF_SUITE_TEST_HOST")
+if wanted then wanted = wanted:gsub("\\", "/") end
 if wanted and wanted:find("/", 1, true) then hosts = { wanted } end
 for _, host in ipairs(hosts) do
     for _, flavor in ipairs({ "Mainline", "Forever" }) do

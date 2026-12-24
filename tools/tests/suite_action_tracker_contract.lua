@@ -294,7 +294,7 @@ assert(M.rows[1].pop == pop and pop.plays == 1 and fade.stopped,
     "switching insertion animations left the previous animation running")
 
 do
-    local Secrets = assert(loadfile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua"))()
+    local Secrets = Support.StrictSecrets(root)
     Secrets.GUARD_NAMES.falsy.Public = true
     local stop = Secrets.Watch(root .. "/MSUF_Suite_QualityOfLife/ActionTracker.lua", { strict = true })
     local spellID, icon, absent = Secrets.New(), Secrets.New(), Secrets.New()

@@ -15,6 +15,43 @@ import suite_dev as dev
 
 
 class DevelopmentTools(unittest.TestCase):
+    def test_122_selection(self):
+        name = "suite_nameplates_122_ptr_contract.lua"
+        excluded = set()
+        self.assertEqual([case for case, _ in dev.jobs(runner, {name}, False, excluded)], [name])
+        self.assertFalse(excluded)
+        for path in ("MSUF_Suite/Core/Platform.lua", "MSUF_Suite_Bags/GridHold.lua", "MSUF_Suite_Chat/Notices.lua"):
+            with self.subTest(path=path):
+                _, tests, _ = dev.impacted([path], {})
+                self.assertIn("suite_122_module_features_contract.lua", tests)
+        self.assertNotIn("suite_122_module_features_contract.lua", dev.impacted(["MSUF_Suite_Chat/Unrelated.lua"], {})[1])
+
+    def test_inventory_and_output(self):
+        self.assertFalse(runner.EXTRA.keys() - dev.contracts())
+        for name in runner.EXTRA:
+            commands = runner.commands(dev.TOOLS / "tests" / name)
+            self.assertTrue(commands, name)
+            self.assertEqual(len(commands), len(set(map(tuple, commands))), name)
+        with redirect_stdout(io.StringIO()) as out:
+            command = ["lua", "case", str(dev.ROOT), "Forever"]
+            result = Namespace(returncode=0, stdout="PASS stable updates skipped visibility reads\n", stderr="")
+            runner.report_case("case", command, result, False)
+            self.assertEqual(out.getvalue(), "")
+            runner.report_case("case", command, result, True)
+            result.stderr = "skipped fixture\nnote: interface check skipped\n"
+            runner.report_case("case", command, result, False)
+            result.returncode, result.stdout, result.stderr = 1, "detail\n", "error"
+            runner.report_case("case", command, result, False)
+        self.assertEqual(out.getvalue().splitlines(), [
+            "ok   case Forever", "SKIPPED: case Forever skipped fixture", "SKIPPED: case Forever note: interface check skipped",
+            "FAIL case Forever", "detail", "error"])
+
+    def test_full_runner_clears_development_host(self):
+        test = dev.TOOLS / "tests/suite_nameplates_profiles_ui_contract.lua"
+        with patch.dict(runner.os.environ, MSUF_SUITE_TEST_HOST=str(runner.MSUF_80)), patch.object(runner.subprocess, "run") as run:
+            list(runner.run_commands(test))
+        self.assertFalse("MSUF_SUITE_TEST_HOST" in run.call_args.kwargs["env"])
+
     def test_catalog_drives_inspection_for_both_clients(self):
         tocs = dev.manifests()
         for client in dev.CLIENTS:

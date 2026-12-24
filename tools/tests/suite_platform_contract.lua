@@ -25,7 +25,8 @@ C_AddOns = {
 }
 local SECRET = {}
 issecretvalue = function(value) return value == SECRET end
-assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", Suite)
+local loadPlatform = assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))
+loadPlatform("MSUF_Suite", Suite)
 do
     local rootFrame = { level = 17 }
     function rootFrame:GetFrameLevel() return self.level end
@@ -180,15 +181,21 @@ local function Boot(project, forever)
     WOW_PROJECT_ID, WOW_PROJECT_MAINLINE = project, 1
     GameEvent = forever and { RegisterCamelotEvents = function() end } or nil
     C_EventUtils = { IsEventValid = function(event) checks = checks + 1;return event ~= "MISSING_EVENT" end }
-    assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", suite)
+    loadPlatform("MSUF_Suite", suite)
     return suite, function() return checks end
 end
+local buildInfo = GetBuildInfo
+GetBuildInfo = function() return "12.1.7", "", "", 120107 end
 local main, checks = Boot(1, false)
+assert(not main.Client.restrictsCooldownViewerItems and not main.Client.requiresQuantityTag)
 assert(main.Host.build == "Main" and main.Client.flavor == "Mainline" and main.Client.isMainline)
 assert(main.Client.modernEquipment and not main.Client.isForever)
 assert(main.Client.SupportsEvent("UNIT_AURA") and not main.Client.SupportsEvent("MISSING_EVENT"))
 assert(main.Client.SupportsEvent("UNIT_AURA") and checks() == 2, "event validity was not cached")
+GetBuildInfo = function() return "1.60.1", "", "", 16001 end
 local forever = Boot(1, true)
+assert(not forever.Client.restrictsCooldownViewerItems and not forever.Client.requiresQuantityTag)
+GetBuildInfo = buildInfo
 assert(forever.Client.flavor == "Forever" and forever.Client.isMainline and not forever.Client.modernEquipment)
 -- Only the Mainline TOC exists, so the marker places Forever whatever project
 -- ID the client reports.
@@ -198,13 +205,10 @@ local unknown = Boot(2)
 assert(unknown.Client.flavor == "Unknown" and not unknown.Client.isMainline and not unknown.Client.modernEquipment)
 assert(Boot(99).Client.flavor == "Unknown" and frames == 0)
 
-local buildInfo = GetBuildInfo
 GetBuildInfo = function() return "12.2.0", "71269", "", 120200 end
-assert(Boot(1, false).Client.restrictsCooldownViewerItems, "12.2 restricts access to native CDM items")
-GetBuildInfo = function() return "12.1.7", "", "", 120107 end
-assert(not Boot(1, false).Client.restrictsCooldownViewerItems, "12.1 retains access to native CDM items")
-GetBuildInfo = function() return "1.60.1", "", "", 16001 end
-assert(not Boot(1, true).Client.restrictsCooldownViewerItems, "Forever retains access to native CDM items")
+local early = Boot(1, false).Client
+assert(early.requiresQuantityTag and early.restrictsCooldownViewerItems and not early.SecretCaps,
+    "12.2 before SecretCapability must restrict native CDM items")
 GetBuildInfo = buildInfo
 
 -- The bridge must use the same secret reader as Platform, including when a

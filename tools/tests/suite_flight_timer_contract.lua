@@ -1132,7 +1132,7 @@ do
     GameTooltip.AddLine,GameTooltip.owner=AddLine,nil
 end
 
-local Strict=dofile(root.."/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Strict=dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
 Strict.Install()
 Strict.GUARD_NAMES.falsy.Public=true
 Strict.GUARD_NAMES.falsy.Finite=true

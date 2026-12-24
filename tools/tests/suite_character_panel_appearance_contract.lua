@@ -1,6 +1,6 @@
 local root = assert(arg[1])
 local path = root .. "/MSUF_Suite_CharacterPanel/"
-local Strict = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Strict = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
 local writes, frames, modelReads, modelRefreshes, playerModels = 0, 0, 0, 0, 0
 local liveCombat, identityRestricted, secretIdentityChecked = false, false, false
 local rejectNativeScrollTemplate = false

@@ -1,5 +1,6 @@
 local root = assert(arg[1], "repository root required")
-local Secrets = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local Secrets = Support.StrictSecrets(root)
 issecretvalue = Secrets.IsSecret
 local Suite, frames, skinReleases = {}, {}, 0
 -- The client's securecallfunction reports an error to the error handler and
@@ -62,7 +63,6 @@ C_CVar = {
 UnitName = function() return "Tester", "Stone" end
 GetRealmName = function() return "Realm" end
 InCombatLockdown = function() return false end
-local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 Support.Load(root, "MSUF_Suite", Suite, "Core/Suite.lua")
 Support.Load(root, "MSUF_Suite", Suite, "Core/MinimapDock.lua")
 assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", Suite)

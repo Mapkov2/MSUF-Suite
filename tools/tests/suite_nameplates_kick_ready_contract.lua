@@ -11,13 +11,15 @@
 -- a Lua read of a secret raises here, and a compare or truth test on one in
 -- KickReady.lua is recorded.
 local root = assert(arg[1], "repository root required")
-local classic = root .. "/../MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames"
+local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local coreRoot = support.HostRoot(root)
+local classic = coreRoot .. "/MidnightSimpleUnitFrames"
 
 ------------------------------------------------------------------ secrets
 -- Classic MSUF's strict helper: type() answers a secret's kind,
 -- issecretvalue() knows it, any read raises, and Watch records each line that
 -- compares, negates or boolean-tests a secret (which the client raises on).
-local Secrets = assert(loadfile(classic .. "/../tools/tests/classpower_secrets.lua"))()
+local Secrets = support.StrictSecrets(root)
 Secrets.Install()
 -- The Suite reads secrets through S.Public (false while its operand is secret).
 Secrets.GUARD_NAMES.falsy.Public = true
@@ -200,7 +202,6 @@ end
 
 ------------------------------------------------------------------ host (Classic MSUF)
 -- Use the same shipped dependency registry, castbar configuration and consumer API as the host.
-local coreRoot = classic .. "/.."
 local host = { Client = { IsMainline = true, IsForever = false, IsClassic = false } }
 local castbarFixture = assert(loadfile(coreRoot .. "/tools/tests/castbar_namespace_fixture.lua"))()
 castbarFixture.Attach(coreRoot, host, loadfile, _G)

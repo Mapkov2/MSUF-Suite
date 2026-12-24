@@ -252,7 +252,7 @@ function foreign:GetName() return "QuestRewardScrollFrameScrollBar" end
 Check(Motion.Track(foreign, "foreign") and foreign.canInterpolateScroll,
     "a same-named foreign scrollbar lost normal smoothing")
 Motion.ReleaseOwner("foreign")
-local Secrets = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Secrets = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
 Secrets.Install()
 Secrets.GUARD_NAMES.falsy.Public = true
 secret = Secrets.New("table")

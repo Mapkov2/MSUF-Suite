@@ -1,8 +1,8 @@
 -- Suite Dev Mode stutter monitor: the old/new host matrix, the page controls,
--- /msufdev stutter and off, the probe source contract, and the real MSUF 7.0
+-- /msufdev stutter and off, the probe source contract, and the selected MSUF
 -- monitor wrapping and restoring the Suite's own event and timer slots.
 local root = assert(arg[1], "Suite root required")
-local core = assert(arg[2], "MSUF 7.0 root required"):gsub("\\", "/"):gsub("/$", "")
+local core = assert(arg[2], "MSUF host root required"):gsub("\\", "/"):gsub("/$", "")
 local secret = newproxy()
 local prints, opened, created, timers = {}, {}, 0, 0
 local function Unused() error("Dev Mode started background work") end
@@ -158,7 +158,7 @@ for _ in pairs(added) do count = count + 1 end
 assert(count == 3, "the probe source offered slots outside Bags and the Cooldown Manager")
 assert(rawequal(bags.context.callbacks.BAG_UPDATE, bagEvent), "the probe source changed a slot itself")
 
------------------------------------------------------------------- real MSUF 7.0 monitor
+------------------------------------------------------------------ real MSUF monitor
 local now, reads = 0, 0
 GetTimePreciseSec = function() reads = reads + 1 return now / 1000 end
 local frames = {}
@@ -173,13 +173,13 @@ CreateFrame = function(kind, name)
     frames[#frames + 1] = frame
     return frame
 end
-GetBuildInfo = function() return "12.0.7", "1" end
+GetBuildInfo = function() return "12.2.0", "71601", "", 120200 end
 local MSUF = {
     MSUF2 = { RegisterMenuCommand = function() return true end },
     L = setmetatable({}, { __index = function(_, key) return key end }),
     Util = { IsSecret = Suite.IsSecret, InCombat = function() return false end },
-    Client = { SupportsEvent = function() return true end, Flavor = "Mainline", Interface = 1 },
-    GetAddonVersion = function() return "7.0" end,
+    Client = { SupportsEvent = function() return true end, Flavor = "Mainline", Interface = select(4, GetBuildInfo()) },
+    GetAddonVersion = function() return "test" end,
     UF = { attachedFrameList = {} },
     SuiteLink = { StutterProbes = function() return Suite.API.GetStutterProbes() end },
     RunHostAPIStep = function(_, step, ...) return pcall(step, ...) end,
@@ -227,6 +227,8 @@ RouteEvent(bags, "BAG_UPDATE")
 Fire(bagHandle, bags)
 RouteEvent(cdm, "SPELL_UPDATE_COOLDOWN")
 assert(reads == before, "the monitor sampled after /msufdev off")
-assert(monitor.GetReport():find("Suite probes on", 1, true), "the report lost the Suite probes")
+local report = monitor.GetReport()
+assert(report:find("Suite probes on", 1, true), "the report lost the Suite probes")
+assert(report:find("Mainline 12.2.0 (build 71601, interface 120200)", 1, true), "wrong client in the report")
 assert(created == 0 and timers == 0, "Dev Mode made a frame or timer of its own")
 print("Suite Dev Mode stutter monitor: host matrix, page, commands and Suite slot lifecycle passed")

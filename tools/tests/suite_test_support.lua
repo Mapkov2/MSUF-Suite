@@ -6,6 +6,19 @@ local function HostRoot(root)
     return os.getenv("MSUF_SUITE_TEST_HOST") or root .. "/../MidnightSimpleUnitFrames-7.0"
 end
 
+Support.HostRoot = HostRoot
+
+-- Full contracts retain the archived bridge. Development binds only the selected Core.
+function Support.CompatibilityHosts(root)
+    local current = HostRoot(root)
+    local legacy = root .. "/../_repo_backups/6.22"
+    return os.getenv("MSUF_SUITE_TEST_HOST") and { current } or { legacy, current }, current
+end
+
+function Support.StrictSecrets(root)
+    return dofile(HostRoot(root) .. "/tools/tests/classpower_secrets.lua")
+end
+
 -- Small isolated module fixtures use the same sampling code as both clients.
 function Support.IconSampling(root, suite)
     local platform = {}
@@ -192,9 +205,11 @@ function Support.StaticPopups()
         function edit:SetText(value)
             self.text = value
             dialog.acceptEnabled = value ~= ""
+            if self.onTextChanged then self.onTextChanged(self) end
         end
         function edit:GetText() return self.text end
         function edit:SetNumeric(value) self.numeric = value == true end
+        function edit:HookScript(name, callback) assert(name == "OnTextChanged" and not self.onTextChanged); self.onTextChanged = callback end
         function edit:IsNumeric() return self.numeric end
         function edit:SetMaxLetters(value) self.maxLetters = value end
         function edit:SetCountInvisibleLetters() end

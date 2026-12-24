@@ -5,7 +5,7 @@
 -- the panel grows to fit, and both panel observers (lines, vitals) run.
 local root = assert(arg[1], "repository root required")
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
-local Strict = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Strict = Support.StrictSecrets(root)
 local checks = 0
 local function Check(value, message) assert(value, message) checks = checks + 1 end
 local function Noop() end

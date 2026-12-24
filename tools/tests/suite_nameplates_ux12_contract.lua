@@ -4,7 +4,8 @@
 -- and a greyed color names its reason instead of the generic one.
 local root = assert(arg[1]):gsub("\\", "/")
 local flavor = arg[2] or "Mainline"
-local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
+local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local host = arg[3] or support.HostRoot(root)
 local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
 local function InstallLineMethods(world)
     local methods = world.widgets.Methods
@@ -43,7 +44,7 @@ Load("MSUF_Suite", {})
 local Suite, P = env.MSUFSuite, {}
 assert(Suite.Database.Initialize(nil))
 Suite.Suite.Config("nameplates").enabled = true
-dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
+support.InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 
 local R, Elements, ID = P.NameplatesRegistry, P.NameplatesElements, "nameplates"
