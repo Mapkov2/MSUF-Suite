@@ -1,5 +1,25 @@
 # MSUF Suite Changelog
 
+## 0.943 Beta - 2026-12-24
+
+Changes since 0.942 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Profiles and action bars
+
+- With MSUF 8.0.0 Beta 8, you can include Suite action bar key bindings in a profile transfer. Review the optional bindings before applying them. Bindings stay separate for each game client.
+- The action bar overview hides controls that only apply when you preview an individual bar.
+
+### Reminders, chat and quests
+
+- On WoW Forever, druids can check which tanks need Thorns and mages can get a mana gem reminder.
+- Compact chat can expand on hover and retain its window position and size.
+- The objective tracker can put recently updated quests first.
+
+### Other changes
+
+- Cooldown icons refresh their timers when visible. Merchant and control skins stay in sync when a window is reused.
+- Updated translations for reminders, chat, the quest tracker and nameplate aura settings.
+
 ## 0.942 Beta - 2026-12-23
 
 Changes since 0.941 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.

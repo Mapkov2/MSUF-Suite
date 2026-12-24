@@ -2,7 +2,7 @@
 ## Title: MSUF Suite - Skinning
 ## Notes: Window and addon skinning for MSUF Suite.
 ## Author: Mapko
-## Version: 0.942-beta
+## Version: 0.943-beta
 ## Dependencies: MSUF_Suite
 ## Group: MSUF_Suite
 ## LoadOnDemand: 1
