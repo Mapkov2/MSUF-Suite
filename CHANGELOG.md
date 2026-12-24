@@ -1,5 +1,41 @@
 # MSUF Suite Changelog
 
+## 0.942 Beta - 2026-12-23
+
+Changes since 0.941 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Setup and profiles
+
+- Modified settings show their previous and current values. Related controls are grouped under translated headings.
+- The installer fits its preview grid and aura slots to your screen. Forever presets preserve your UI scale.
+- Undo stays within the active profile. Replacing a setup keeps character data, and exports preserve inherited fonts. A rejected switch restores the previous selection.
+
+### Bags, shopping and loot
+
+- Check an auction commodity quote before confirming a restock purchase. The quote respects your unit price limit and excludes your own listings.
+- Inventory, mail, crafting and restock lists distinguish item quality tiers. Resizing bags keeps your chosen corner in place.
+- On Forever, the D-pad moves between adjacent bag slots in each view. Loot timers recover after a reload and the open loot window stays put as rows change.
+
+### Dungeons and raids
+
+- Opt in to a per-character history of Mythic+ applications. Raid shortcuts can check Vantus rune coverage.
+- Ready checks distinguish group buff coverage from personal and ally buffs. You can adjust the class buff warning time on both clients.
+- Damage meter windows spread combat updates across frames. Totals and rates use the correct number format, and hidden header clocks stop updating.
+
+### Cooldowns and nameplates
+
+- Shared buff entries now explain where they appear and let you edit the entry that controls them.
+- Changing a charge timer can bring a hidden cooldown back. Shared cooldowns refresh together while only the spell you cast plays its sound.
+- Friendly names stay visible through casts and nameplate reuse. Faded plates keep their opacity through combat changes, and previews follow the available alignment and health settings.
+
+### Everyday tools
+
+- Choose a text-only durability warning or adjust its opacity. In combat it keeps the last known reading until gear can be checked again.
+- On Retail, copy details from the item, spell, aura or unit under your cursor. On Forever, whispers keep full names and ambiguous recipients are rejected.
+- Waypoint commands accept explicit map IDs. Guide updates preserve your own map pin.
+- The world map leaves the canvas under Blizzard control and animates only the quest log. The overflow button remains visible on long map paths.
+- Size and preview loss of control alerts in Edit Mode. The Micro Bar now follows its mouseover and health visibility choices.
+
 ## 0.941 Beta - 2026-12-22
 
 Changes since 0.94 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.

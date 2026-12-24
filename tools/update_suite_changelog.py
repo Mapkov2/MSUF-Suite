@@ -16,7 +16,7 @@ SOURCE = ROOT / "CHANGELOG.md"
 # through the Suite API once its menu (and with it MSUF_Suite_Options) is open.
 OUTPUT = ROOT / "MSUF_Suite_Options" / "Menu" / "ChangelogData.lua"
 ARCHIVE = OUTPUT.with_name("ChangelogArchive.lua")
-ARCHIVE_START = "0.1.14 Alpha"
+ARCHIVE_START = "0.1.16 Alpha"
 TOC = ROOT / "MSUF_Suite" / "MSUF_Suite_Mainline.toc"
 LINK_FIELDS = ("pageKey", "sectionId", "controlId", "settingKey", "prepareKind", "prepareValue", "label",
                "client", "fallbackSectionId")

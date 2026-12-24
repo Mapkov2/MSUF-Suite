@@ -2,7 +2,7 @@
 
 **MSUF Suite is in beta for WoW Retail and WoW Forever.** It extends [Midnight Simple Unit Frames (MSUF)](https://www.curseforge.com/wow/addons/midnightsimpleunitframes) with tools for the rest of your interface. Start with a preset or turn on just the modules you want. You can move cooldowns next to your action bars, restyle your nameplates and leave your chat and bags as they are.
 
-[CurseForge](https://www.curseforge.com/wow/addons/msuf-suite) | [Wago](https://addons.wago.io/addons/msuf-suite) | [GitHub releases](https://github.com/Mapkov2/MSUF-Suite/releases) | [Changelog](CHANGELOG.md)
+[msuf.dev](https://msuf.dev) | [CurseForge](https://www.curseforge.com/wow/addons/msuf-suite) | [Wago](https://addons.wago.io/addons/msuf-suite) | [GitHub releases](https://github.com/Mapkov2/MSUF-Suite/releases) | [Changelog](CHANGELOG.md)
 
 ## Getting started
 
