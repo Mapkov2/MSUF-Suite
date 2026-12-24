@@ -334,7 +334,7 @@ def run_group(runner, group, verbose=False):
         result = subprocess.run(command, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace",
                                 env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1",
                                          MSUF_LUA51=runner.LUA, MSUF_SUITE_TEST_HOST=str(runner.MSUF_80)))
-        runner.report_case(name, command, result, verbose)
+        runner.report_case(name, command, result, verbose or group == "integration")
         if result.returncode:
             failed += 1
     print(f"{len(cases) - failed} passed, {failed} failed, {len(excluded)} exclusions")

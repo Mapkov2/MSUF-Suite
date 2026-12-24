@@ -46,6 +46,14 @@ class DevelopmentTools(unittest.TestCase):
             "ok   case Forever", "SKIPPED: case Forever skipped fixture", "SKIPPED: case Forever note: interface check skipped",
             "FAIL case Forever", "detail", "error"])
 
+    def test_joint_check_receives_each_integration_result(self):
+        result = Namespace(returncode=0, stdout="", stderr="")
+        with patch.object(dev, "plan", return_value=([], True, [])), \
+                patch.object(dev, "jobs", return_value=[("case", ["lua", "test", "Forever"])]), \
+                patch.object(dev.subprocess, "run", return_value=result), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(dev.run_group(runner, "integration"), 0)
+        self.assertIn("ok   case Forever", out.getvalue().splitlines())
+
     def test_full_runner_clears_development_host(self):
         test = dev.TOOLS / "tests/suite_nameplates_profiles_ui_contract.lua"
         with patch.dict(runner.os.environ, MSUF_SUITE_TEST_HOST=str(runner.MSUF_80)), patch.object(runner.subprocess, "run") as run:
