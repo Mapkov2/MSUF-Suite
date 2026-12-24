@@ -37,7 +37,8 @@ local ROWS_PER_PROVIDER, EXTRA_PROVIDERS = 4000, 2
 local BARS_PER_GROUP = 16
 local TRIM_CHECKPOINT_ROWS = 64
 local GROUP_COUNT = math.ceil(Suite.DataTextBarLimit / BARS_PER_GROUP)
-local barGroups, baseOverflow = {}, {}
+-- Hosts without per-build storage read the last complete synchronous snapshot.
+local legacy = {}
 -- Only real, available settings contribute these subjects. Both languages
 -- work regardless of the active menu language. Keep each list within the
 -- host's twelve-phrase limit and let the host reject ambiguous matches.
@@ -207,7 +208,27 @@ local function AddPageHelp(rows, page)
     AddAnswer(rows, page, label, help, phrases)
 end
 
-local function Partition(checkpoint, appendEditorRows)
+-- The host owns the expanded text and exact target once it has read an editor row.
+-- Keep actions and availability per result without pinning its keyword and choice builders.
+local function ResultData(row, sections)
+    local section = row.sectionId
+    local meta = sections[section]
+    if not meta or meta.__index.suiteModuleId ~= row.suiteModuleId or meta.__index.pageKey ~= row.pageKey then
+        meta = { __index = { pageKey = row.pageKey, sectionId = section, suiteModuleId = row.suiteModuleId, suiteEditorRow = true } }
+        if section then sections[section] = meta end
+    end
+    local result = setmetatable({
+        kind = row.kind, label = row.label, settingKey = row.settingKey, suiteRuleKey = row.suiteRuleKey,
+        foldKey = row.foldKey, foldName = row.foldName, foldSection = row.foldSection, inactive = row.inactive,
+    }, meta)
+    if row.searchSwitch then
+        result.searchSwitch, result.suiteSwitchModule, result.suiteSwitchKey = row.searchSwitch, row.suiteSwitchModule, row.suiteSwitchKey
+    end
+    if row.searchOptions then result.searchOptions = row.searchOptions end
+    return result
+end
+
+local function Partition(checkpoint, appendEditorRows, snapshot)
     local ordinal = {}
     for index, bar in ipairs(Suite.DataTextBarIDs(P.S.Config("dataTexts"))) do
         ordinal[tostring(bar)] = math.ceil(index / BARS_PER_GROUP)
@@ -216,7 +237,7 @@ local function Partition(checkpoint, appendEditorRows)
     -- Keep ordinary builds in one array. A large dynamic-bar profile needs a
     -- separate base bucket so it can release the large input array promptly.
     local base = #rows <= 2 * ROWS_PER_PROVIDER and rows or {}
-    local groups, overflow = {}, {}
+    local groups, overflow, sections = {}, {}, {}
     for read, row in ipairs(rows) do
         if checkpoint then checkpoint() end
         if row.kind == "page" and M.Search and M.Search.Rank then
@@ -224,6 +245,7 @@ local function Partition(checkpoint, appendEditorRows)
             AddPageHelp(rows, row.pageKey)
         else
             AddSubjects(row)
+            if snapshot ~= legacy and row.suiteEditorRow then row.searchResultData = ResultData(row, sections) end
         end
         local bar = row.pageKey == "suite_dataTexts" and
             ((row.suiteRuleKey or ""):match("^bar(%d+)") or (row.sectionId or ""):match("^suite_dataTexts_bar(%d+)"))
@@ -257,21 +279,49 @@ local function Partition(checkpoint, appendEditorRows)
         end
     end
     -- Sibling providers see either the old complete partition or the new one.
-    barGroups, baseOverflow = groups, overflow
+    snapshot.barGroups, snapshot.controlOverflow = groups, overflow
     return base
 end
 
+-- Cooperative hosts request each sibling once per build. Transfer its rows to the
+-- active walk. Synchronous hosts can still read their complete snapshot repeatedly.
+local function RegisterSibling(name, index, key)
+    local function Collect()
+        local buckets = legacy[key]
+        return buckets and buckets[index] or EMPTY_ROWS
+    end
+    local function Take(_, shared)
+        if not shared then return Collect(), true end
+        local snapshot = shared[legacy]
+        local buckets = snapshot and snapshot[key]
+        if not buckets then return EMPTY_ROWS, true end
+        local result = buckets[index]
+        buckets[index] = nil
+        return result or EMPTY_ROWS, true
+    end
+    local function Begin() return Take end
+    M.RegisterSearchProvider(name, Collect, nil, Begin)
+end
+
 function P.RegisterSuiteSearch(contextChanged)
-    local function CollectBase(checkpoint)
+    local function CollectBase(checkpoint, shared)
         -- The first later context check must compare against what we actually collected.
         local _, appendEditorRows = contextChanged()
-        if not appendEditorRows then return EMPTY_ROWS end
-        return Partition(checkpoint, appendEditorRows)
+        local snapshot = legacy
+        if shared then
+            snapshot = {}
+            shared[legacy] = snapshot
+        end
+        if not appendEditorRows then
+            snapshot.barGroups, snapshot.controlOverflow = nil, nil
+            return EMPTY_ROWS
+        end
+        return Partition(checkpoint, appendEditorRows, snapshot)
     end
     -- The host owns the job and its deadline. Abandoning the step also drops
     -- its coroutine, including its private rows and all loop positions.
     local function BeginBase()
-        return coroutine.wrap(function(due)
+        return coroutine.wrap(function(due, shared)
             local work = 0
             local function Checkpoint()
                 work = work + 1
@@ -280,21 +330,15 @@ function P.RegisterSuiteSearch(contextChanged)
                     if due() then due = coroutine.yield(nil, false) end
                 end
             end
-            return CollectBase(Checkpoint), true
+            return CollectBase(Checkpoint, shared), true
         end)
     end
     P.searchRegistered = M.RegisterSearchProvider("MSUF_Suite", CollectBase, contextChanged, BeginBase) == true
     for index = 1, EXTRA_PROVIDERS do
-        local page = index
-        M.RegisterSearchProvider("MSUF_Suite.Controls." .. page, function()
-            return baseOverflow[page] or EMPTY_ROWS
-        end)
+        RegisterSibling("MSUF_Suite.Controls." .. index, index, "controlOverflow")
     end
     for index = 1, GROUP_COUNT do
-        local group = index
-        M.RegisterSearchProvider("MSUF_Suite.DataTexts." .. string.format("%02d", group), function()
-            return barGroups[group] or EMPTY_ROWS
-        end)
+        RegisterSibling("MSUF_Suite.DataTexts." .. string.format("%02d", index), index, "barGroups")
     end
     if M.InvalidateSearchProvider then
         function P.InvalidateSearch() M.InvalidateSearchProvider("MSUF_Suite") end

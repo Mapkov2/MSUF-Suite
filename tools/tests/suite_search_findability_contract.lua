@@ -242,6 +242,24 @@ if arg[5] == "conversation" then
         end
     end
     assert(choices > 30, flavor .. ": large dropdown unavailable")
+    -- Guided answers copy both static controls and provider rows. All navigation
+    -- and ranking fields must survive even when inherited from a page descriptor.
+    if locale == "deDE" then
+        local source = {}
+        for _, row in ipairs(ReadySearchRecords()) do
+            if row.exactTarget then source[row.exactTarget] = row end
+        end
+        for _, query in ipairs({ "aggro", "spell ready pulse", "action bar colors", "group cooldowns" }) do
+            local lead = api.SearchPages(query)[1]
+            local original = lead and source[lead.exactTarget]
+            -- Forever returns an ordinary result for group cooldowns.
+            local guided = query ~= "group cooldowns" or not world.client.isForever
+            assert(original and (lead.exactQueryHit == true) == guided, "unexpected result type for " .. query)
+            for _, key in ipairs({ "title", "titleNorm", "group", "groupNorm", "provided", "tokenLimit" }) do
+                assert(lead[key] == original[key], "guided result lost " .. key .. " for " .. query)
+            end
+        end
+    end
     print("PASS 8.0 conversational Suite search " .. flavor)
     return
 end

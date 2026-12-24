@@ -1,10 +1,5 @@
 local _, P = ...
--- P.EditorSearch.New(mod) builds mod.search. The first query indexes the registry until the menu language changes.
--- List() groups hits by part for the editor. EditorSearchHost reads Entries before any panels exist.
--- EditorNav opens hits. Basics copies share their original result. A checklist switch stays in its parent group.
--- Repeated bar or window settings share one row, preferring the current scope.
--- Exact names rank first, followed by settings of enabled parts, then other matches.
--- Optional mod.adapter hooks
+-- Sidebar and page share a registry index per language. Adapter hooks below.
 --   HostLabels[key] names a host setting without a catalog rule. HostAvailable(key) checks availability.
 --   Searchable(rule, key) can exclude a rule. SearchHidden(rule, key) includes hidden rules with an editor home.
 --   Words supplies extra terms per part as a table or function.
@@ -21,15 +16,13 @@ local function ScopeLabel(mod, scope)
     return labels and labels[scope] or nil
 end
 
--- The registry (PartsFor, GroupsFor, SettingsFor, PartOf, LegacySection), or
--- the source a contract indexes instead (SetSource; nil returns to it).
+-- SetSource(nil) restores the page registry after a test override.
 function Impl.Source(mod) return mod.searchState.override or mod.registry end
 
 function Impl.SetSource(mod, source)
     mod.searchState.override, mod.searchState.index = source, nil
 end
 
--- The page navigation, looked up when a hit opens.
 function Impl.Nav(mod)
     local hook = mod.adapter.Nav
     return hook and hook() or mod.nav
@@ -63,8 +56,7 @@ local function Both(english)
 end
 
 ------------------------------------------------------------------ index
--- The catalog rule a search row can name, or nil (hidden, retired or not on
--- this client: those have no control on any page).
+-- Exclude rules without a control on this client.
 local function SearchableRule(mod, spec, key)
     local rule = spec.rules[key]
     if not rule or not rule.label then return nil end
@@ -79,9 +71,22 @@ local function SearchableRule(mod, spec, key)
     return rule, globalOnly
 end
 
-local function AddKind(record, kind)
-    if record.kinds[kind] then return end
-    record.kinds[kind], record.kindList[#record.kindList + 1] = true, kind
+-- Intern immutable ordered scopes in this build. Extending one row never changes a sibling.
+local function AddKind(state, record, kind)
+    if record.kinds and record.kinds[kind] then return end
+    local prefix = record.kindList or false
+    local nextKinds = state.scopes[prefix] or {}
+    state.scopes[prefix] = nextKinds
+    local value = nextKinds[kind]
+    if not value then
+        local list = prefix and { unpack(prefix) } or {}
+        list[#list + 1] = kind
+        local kinds = {}
+        for _, name in ipairs(list) do kinds[name] = true end
+        value = { kinds, list }
+        nextKinds[kind] = value
+    end
+    record.kinds, record.kindList = value[1], value[2]
 end
 
 local function Words(mod, partKey)
@@ -93,8 +98,7 @@ end
 local function PartInfo(mod, state, part)
     local info = state.parts[part.key]
     if info then return info end
-    info = { key = part.key, part = part, label = Tr(part.label), english = part.label, order = #state.partList + 1,
-        kinds = {}, kindList = {} }
+    info = { key = part.key, part = part, label = Tr(part.label), english = part.label, order = #state.partList + 1 }
     info.fold, info.foldEnglish = Fold(info.label), Fold(part.label)
     info.words = " " .. info.fold .. " " .. info.foldEnglish .. " "
     info.hay = info.words .. Fold(Words(mod, part.key) or "") .. " "
@@ -109,6 +113,9 @@ local function GroupInfo(mod, state, info, group)
     local title = group.title or group.id
     found = { id = group.id, group = group, partKey = info.key, title = Tr(title), fold = Fold(Both(title)),
         sectionId = sectionId, labels = {} }
+    found.entryMeta = { __index = {
+        partKey = info.key, groupId = group.id, sectionId = sectionId, info = info, groupInfo = found, host = false, position = false,
+    } }
     state.groups[sectionId] = found
     return found
 end
@@ -146,14 +153,11 @@ local function ControlWords(state, record)
     return controls[record.control]
 end
 
--- One entry per setting key; host settings that share one control and name
--- (a color's R, G and B) share one entry. A preview-edited setting (X/Y,
--- size, layer; a catalog rule or a host key) has no control row of its own:
--- its hit selects the element (position).
--- A globalOnly entry (the menu search's, not this page's search) shares only with its own kind.
+-- Host keys for one named control (e.g. RGB) share a hit within the same search scope.
+-- Preview-only hits select the element directly. Keep global-only hits separate.
 local function AddEntry(mod, state, info, groupInfo, key, rule, globalOnly)
-    local labels = mod.adapter.HostLabels or {}
-    local english = rule and rule.label or labels[key] or (P.EditorSearchHost.OwnerRule(key) or {}).label
+    local labels = mod.adapter.HostLabels
+    local english = rule and rule.label or labels and labels[key] or (P.EditorSearchHost.OwnerRule(key) or {}).label
     local byLabel = globalOnly and (groupInfo.globalLabels or {}) or groupInfo.labels
     if globalOnly then groupInfo.globalLabels = byLabel end
     local shared = not rule and byLabel[english]
@@ -164,12 +168,12 @@ local function AddEntry(mod, state, info, groupInfo, key, rule, globalOnly)
     end
     local record = mod.registry.Setting(key)
     local visible = record and record.label or english
-    local entry = { key = key, keys = { key }, rule = rule, host = rule == nil, label = Tr(visible), english = english, visible = visible,
-        partKey = info.key, groupId = groupInfo.id, sectionId = groupInfo.sectionId, info = info, groupInfo = groupInfo,
-        kinds = {}, kindList = {}, order = #state.entries + 1, extraWords = record and record.searchWords,
-        controlWords = ControlWords(state, record), position = mod.registry.PreviewEdited(record), record = record,
-        globalOnly = globalOnly or nil }
-    if not rule then byLabel[english] = entry end
+    local entry = setmetatable({ key = key, keys = { key }, rule = rule, label = Tr(visible), english = english, visible = visible,
+        order = #state.entries + 1, extraWords = record and record.searchWords,
+        controlWords = ControlWords(state, record), record = record,
+        globalOnly = globalOnly or nil }, groupInfo.entryMeta)
+    if not rule then byLabel[english], entry.host = entry, true end
+    if mod.registry.PreviewEdited(record) then entry.position = true end
     state.entries[#state.entries + 1], state.byKey[key] = entry, entry
     return entry
 end
@@ -193,7 +197,7 @@ local function Visit(mod, state, spec, part, group, kind, checkpoint)
                 state.skipped[key] = true
             end
         end
-        if entry then AddKind(entry, kind) end
+        if entry then AddKind(state, entry, kind) end
     end
 end
 
@@ -224,11 +228,9 @@ local function NewVocabulary()
     return lengths, Add
 end
 
--- The words a setting is found by besides its own name.
+-- Reuse folded captions and choices across scopes for search and spelling.
 local function Finish(mod, state)
-    -- Captions and choices repeat across nameplate types, bars and windows.
-    -- Reuse their folded text while building this index and when local spelling is first requested.
-    local folded = {}
+    local folded, translations, empty = {}, {}, {}
     local vocabulary, add = NewVocabulary()
     local function Term(text)
         local term = folded[text]
@@ -239,34 +241,43 @@ local function Finish(mod, state)
         end
         return term
     end
+    -- Setting keys are searchable identifiers. Only captions and choices go through translation.
+    local function BilingualTerm(text)
+        local term = translations[text]
+        if not term then
+            term = Fold(Both(text))
+            translations[text] = term
+            add(term)
+        end
+        return term
+    end
     for _, part in ipairs(state.partList) do add(part.hay) end
     for _, group in pairs(state.groups) do add(group.fold) end
     state.vocabulary = vocabulary
     local kindWords = {}
     for _, kind in ipairs(Scopes(mod)) do
         local label = ScopeLabel(mod, kind)
-        kindWords[kind] = label and Term(Both(label)) or ""
+        kindWords[kind] = label and BilingualTerm(label) or ""
     end
-    local pageWords = Term(Both(P.EditorRegistry.Catalog(mod).title or mod.id))
+    local pageWords = BilingualTerm(P.EditorRegistry.Catalog(mod).title or mod.id)
     local pageEntries = {}
     for _, entry in ipairs(state.entries) do if not entry.globalOnly then pageEntries[#pageEntries + 1] = entry end end
-    state.pageEntries = pageEntries
     for _, entry in ipairs(pageEntries) do
         entry.fold, entry.foldEnglish, entry.foldVisible = Term(entry.label), Term(entry.english), Term(entry.visible)
         -- A previous caption still names this exact setting. Host query expansion
         -- can turn a percent sign into an extra word absent from the folded text.
         local first = entry.record and entry.record.first
         if first then entry.foldFirst, entry.foldFirstEnglish = Term(Tr(first)), Term(first) end
-        entry.words = " " .. entry.fold .. " " .. Term(Both(entry.english)) .. " "
+        entry.words = " " .. entry.fold .. " " .. BilingualTerm(entry.english) .. " "
         local words = { entry.words, entry.info.hay, entry.groupInfo.fold, pageWords }
         for _, kind in ipairs(entry.kindList) do words[#words + 1] = kindWords[kind] end
         words[#words + 1] = Term(entry.key) .. " "
         -- The registry's searchWords (English and translated): what the setting's former help named.
-        if entry.extraWords then words[#words + 1] = Term(Both(entry.extraWords)) .. " " end
-        if entry.rule and entry.rule.help then words[#words + 1] = Term(Both(entry.rule.help)) end
-        for _, label in ipairs(entry.controlWords or {}) do words[#words + 1] = Term(Both(label)) end
-        for _, choice in ipairs(entry.rule and type(entry.rule.choices) == "table" and entry.rule.choices or {}) do
-            if type(choice) == "string" then words[#words + 1] = Term(Both(choice)) end
+        if entry.extraWords then words[#words + 1] = BilingualTerm(entry.extraWords) .. " " end
+        if entry.rule and entry.rule.help then words[#words + 1] = BilingualTerm(entry.rule.help) end
+        for _, label in ipairs(entry.controlWords or empty) do words[#words + 1] = BilingualTerm(label) end
+        for _, choice in ipairs(entry.rule and type(entry.rule.choices) == "table" and entry.rule.choices or empty) do
+            if type(choice) == "string" then words[#words + 1] = BilingualTerm(choice) end
         end
         entry.hay = table.concat(words, " ") .. " "
         -- Reject groups with no possible matches before ranking individual rows.
@@ -287,22 +298,21 @@ local function Finish(mod, state)
         group.searchHay = " " .. table.concat(words, " ") .. " "
         group.searchTerms = nil
     end
+    state.pageEntries = pageEntries
 end
 
--- Built on the first query (or the first menu search), never at load. A
--- checkpoint lets MSUF's sliced search build pause; the index is published
--- only complete, so an abandoned build leaves nothing half done.
+-- A sliced build may be abandoned. Publish only after the registry traversal completes.
 local function Index(mod, checkpoint)
     local stamp = EditorSearch.LanguageStamp()
     local index = mod.searchState.index
     if index and index.stamp == stamp then return index end
     local source, spec = mod.search.Source(), P.EditorRegistry.Catalog(mod)
     local state = { stamp = stamp, entries = {}, byKey = {}, parts = {}, partList = {}, groups = {}, skipped = {},
-        source = source, controlWords = {} }
+        source = source, controlWords = {}, scopes = {} }
     for _, kind in ipairs(Scopes(mod)) do
         for _, part in ipairs(source.PartsFor(kind)) do
             local info = PartInfo(mod, state, part)
-            AddKind(info, kind)
+            AddKind(state, info, kind)
             -- The part's name on this scope (adapter.PartLabel) finds it too.
             local label = mod.registry.Label(part, kind)
             if label and label ~= part.label then
@@ -314,26 +324,16 @@ local function Index(mod, checkpoint)
         end
     end
     Finish(mod, state)
-    state.skipped = nil
+    state.skipped, state.controlWords, state.scopes = nil, nil, nil
     mod.searchState.index = state
     return state
 end
 
--- The settings this page's search finds, in part and group order; AllEntries adds the ones only the menu
--- search finds (globalOnly: a hidden rule with an inspector row, another module's setting shown here).
 function Impl.Entries(mod, checkpoint) return Index(mod, checkpoint).pageEntries end
 function Impl.AllEntries(mod, checkpoint) return Index(mod, checkpoint).entries end
-
--- The entry of a setting key (shared by host keys of one control), or nil
--- when the key has no control (hidden, retired, not on this client).
 function Impl.EntryFor(mod, key) return Index(mod).byKey[key] end
-
--- The part entry (label, kinds) of a part key.
 function Impl.PartFor(mod, partKey) return Index(mod).parts[partKey] end
-
--- The group entry of a part and group section id (<prefix><part>_<group>).
 function Impl.GroupFor(mod, sectionId) return Index(mod).groups[sectionId] end
-
 function Impl.KindLabel(mod, kind) return ScopeLabel(mod, kind) end
 
 -- The scope a jump opens: the current one when the setting has it there.

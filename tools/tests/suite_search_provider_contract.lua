@@ -140,7 +140,7 @@ for _, id in ipairs(Suite.SuiteOrder) do Suite.Suite.Config(id).enabled = true e
 Suite.Skin.enabled = true
 local P = {}
 local collectors,collectionCalls={},{}
-local beginSuite, contextSuite
+local beginSuite, contextSuite, beginBars
 local nativeRegister=world.core.MSUF2.RegisterSearchProvider
 world.core.MSUF2.RegisterSearchProvider=function(name,collect,contextChanged,begin)
     if name:match("^MSUF_Suite") then
@@ -151,6 +151,7 @@ world.core.MSUF2.RegisterSearchProvider=function(name,collect,contextChanged,beg
         end
         collectors[name]=collect
         if name == "MSUF_Suite" then beginSuite, contextSuite = begin, contextChanged end
+        if name == "MSUF_Suite.DataTexts.01" then beginBars = begin end
         if begin then
             local start = begin
             begin = function()
@@ -244,10 +245,28 @@ do
     Check(done and batches > 1 and #rows == #base and #firstBar() == #bars, "cooperative provider lost rows")
     for i, row in ipairs(rows) do
         local previous = base[i]
+        Check(not previous.searchResultData and not row.searchResultData, "legacy host retained duplicate editor metadata")
         Check(row.pageKey == previous.pageKey and row.kind == previous.kind and row.label == previous.label
             and row.controlId == previous.controlId and row.settingKey == previous.settingKey,
             "cooperative and synchronous rows differ at " .. i)
     end
+    -- A suspended host can abandon the generation between the base and its siblings.
+    -- The next generation and synchronous readers must not inherit that partition.
+    local previous = firstBar()
+    local function NeverDue() return false end
+    local scratch = {}
+    local built, complete = beginSuite()(NeverDue, scratch)
+    Check(complete and #built == #base and firstBar() == previous, "a cooperative build replaced a legacy snapshot")
+    Check(type(beginBars) == "function", "missing cooperative bar provider")
+    local take = beginBars()
+    local fresh, finished = take(NeverDue, scratch)
+    Check(finished and #fresh == #previous and (#fresh == 0 or fresh ~= previous), "the sibling read a different generation")
+    Check(#take(NeverDue, {}) == 0, "missing base returned stale bars")
+    local append = P.AppendEditorSearchRows
+    P.AppendEditorSearchRows = nil
+    Check(#collectors.MSUF_Suite() == 0 and #firstBar() == 0, "unavailable editor leaked a previous partition")
+    P.AppendEditorSearchRows = append
+    Check(#collectors.MSUF_Suite() == #base, "base failed to restore after unavailability")
     -- Extra slots are generated from the bar templates. Check every configured
     -- bar's generated controls, including colors which have no setting key.
     local dataTexts = Suite.Suite.Config("dataTexts")
