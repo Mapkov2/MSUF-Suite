@@ -392,14 +392,14 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
     return false, reason or "Profile import failed"
 end
 
-local function PrepareWorkbenchImport(text)
+local function PrepareWorkbenchImport(text, includeBindings)
     local snapshot, snapshotWhy = P.CaptureWorkbenchSkin()
     if not snapshot then return false, snapshotWhy end
     if not snapshot.suite then return false, "Missing suite profile" end
     snapshot.nameplateSharedExact, snapshot.nameplateSharedStored, snapshot.nameplateSharedPending = nil, nil, nil
     snapshot.hasNameplateSharedSnapshot, snapshot.partSwitches = nil, nil
     if text:match("^%s*MSUFS") then
-        local bundle, reason = P.WorkbenchPrepareBundle(text)
+        local bundle, reason = P.WorkbenchPrepareBundle(text, includeBindings)
         if not bundle then return false, reason end
         IO.KeepPersonal(bundle.profile, snapshot.suite.modules, bundle.characterBound)
         snapshot.suite, snapshot.nameplateCVars = bundle.profile.suite, bundle.profile.nameplateCVars
@@ -417,7 +417,7 @@ local function PrepareWorkbenchImport(text)
         snapshot.nameplateShared = nil
         return { provider = snapshot }
     end
-    local id, settings, reason, companion, nameplateCVars, nameplateShared, _, offer = IO.PrepareModuleProfile(text, true)
+    local id, settings, reason, companion, nameplateCVars, nameplateShared, _, offer = IO.PrepareModuleProfile(text, true, includeBindings)
     if not id then return false, reason end
     PackOffer(snapshot, offer)
     -- Use the same selected settings as the direct module import.

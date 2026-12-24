@@ -553,6 +553,27 @@ Suite.RootDB.actionBarOffer = nil
 Suite.DB.suite.modules.actionbars.parkedSetup = MSUF_EncodeCompactTable({ v = 1, client = "forever",
     setup = { keys = { E = "ACTIONBUTTON3" }, slots = { [2] = 5143 }, class = "MAGE", group = 1, label = "Primary" } }, "MSUF3")
 local carriedBars = assert(P.Export())
+do
+    local saved = Suite.DB.suite.modules.actionbars.parkedSetup
+    local without = Envelope(assert(P.Export({ includeBindings = false })))
+    local parked = without.profile.suite.modules.actionbars.parkedSetup
+    local other = encodings[tonumber(parked:match("^MSUF3:(%d+)$"))]
+    Check(not next(other.setup.keys) and other.setup.slots[2] == 5143 and not next(without.actionBars.retail.keys),
+        "export opt-out leaked the other client's bindings or dropped spells")
+    Check(Suite.DB.suite.modules.actionbars.parkedSetup == saved and ParkedBars().setup.keys.E == "ACTIONBUTTON3",
+        "the opt-out changed the live parked setup")
+    Suite.ActionBarSnapshots.ProfileBindings = function(keys) return keys or live.keys end
+    Check(Suite.ProfileClients.ProfileBindings().Q == "ACTIONBUTTON1", "key export missed the active set")
+    Check(Suite.ProfileClients.ProfileBindings({ E = "ACTIONBUTTON3" }), "key-only offer rejected")
+    local justKeys = Offer()
+    Check(justKeys.keys.E and not justKeys.slots and not justKeys.independentSlots, "key-only import offered spells")
+    World("forever")
+    assert(P.Import("No imported bindings", carriedBars, false))
+    local spells = Offer()
+    Check(spells.slots[2] == 5143 and not next(spells.keys) and not next(ParkedBars().setup.keys),
+        "import opt-out lost spells or leaked current or parked bindings")
+    asked = 0
+end
 World("forever")
 Suite.RootDB.actionBarOffer = nil
 assert(P.Import("Bars first", carriedBars))

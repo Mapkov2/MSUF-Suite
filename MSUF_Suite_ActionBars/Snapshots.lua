@@ -580,6 +580,13 @@ end
 -- the native bars, the Suite bars' own spells, and the keys of their
 -- commands. The keys alone go when the bars cannot be read now (combat,
 -- the cursor, an open binding editor).
+function Transfers.ProfileBindings(keys)
+    if not Current() or NS.InCombat() then return nil end
+    if keys == nil then keys = Native.CaptureKeys() end
+    local clean = CleanKeys(keys)
+    if clean and next(clean) then return clean end
+end
+
 function Transfers.ProfileSetup()
     local identity = Current()
     if not identity then return nil end

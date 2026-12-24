@@ -4,7 +4,7 @@ local Host = Suite.HostBridge
 local Operations = Profiles.ImportOperations
 local SkinEngine, SkinSnapshot = Profiles.WorkbenchSkinEngine, Profiles.WorkbenchSkinSnapshot
 
-local function BundleModules(text)
+local function BundleModules(text, includeBindings)
     if type(text) ~= "string" or #text > Profiles.maxBytes then return nil, "Invalid suite profile" end
     text = IO.Trim(text):gsub("\r\n", "\n")
     local version, frames, modules, skinText = text:match("^MSUFS(3):([^\n]+)\n([^\n]+)\n([^\n]+)$")
@@ -17,7 +17,7 @@ local function BundleModules(text)
     -- profile variants set of it) and action bars (ProfileClients.lua);
     -- offer: this client's action bars from the string.
     local offer, routeWhy, routed = Suite.ProfileClients.RouteProfile(profile,
-        carried or Suite.ProfileClients.Carried(nil), frames)
+        carried or Suite.ProfileClients.Carried(nil), frames, includeBindings)
     if offer == nil then return nil, routeWhy end
     return { version = version, profile = profile, coreText = routed or frames, characterBound = marked,
         skinText = version == "3" and skinText or modules, actionBarOffer = offer or nil }
@@ -43,8 +43,8 @@ local function BundleSkin(bundle, skin)
     return true, profile
 end
 
-local function PrepareBundle(text)
-    local bundle, reason = BundleModules(text)
+local function PrepareBundle(text, includeBindings)
+    local bundle, reason = BundleModules(text, includeBindings)
     if not bundle then return false, reason end
     local skin = SkinEngine()
     local ok, skinProfile = BundleSkin(bundle, skin)
@@ -55,10 +55,10 @@ local function PrepareBundle(text)
 end
 Profiles.WorkbenchPrepareBundle = PrepareBundle
 
-function Profiles.Import(name, text)
+function Profiles.Import(name, text, includeBindings)
     local clean, reason = Operations.NewName(name)
     if not clean then return false, reason end
-    local bundle, why = PrepareBundle(text)
+    local bundle, why = PrepareBundle(text, includeBindings)
     if not bundle then return false, why end
     return OfferAfter(bundle.actionBarOffer,
         Operations.Create(clean, bundle.coreText, bundle.profile, bundle.provider.profile))
@@ -206,7 +206,7 @@ local function ReadSkin(skin, text)
     return skin.ProfileIO.PrepareProfile(text)
 end
 
-function Profiles.ImportModule(text)
+function Profiles.ImportModule(text, includeBindings)
     if Suite.InCombat() then return false, "Finish combat before importing" end
     if IsSkin(text) then
         local skin = SkinEngine()
@@ -214,7 +214,7 @@ function Profiles.ImportModule(text)
         if not profile then return false, reason end
         return ApplySkin(skin, profile)
     end
-    local id, settings, reason, companion, nameplateCVars, nameplateShared, _, offer = IO.PrepareModuleProfile(text, true)
+    local id, settings, reason, companion, nameplateCVars, nameplateShared, _, offer = IO.PrepareModuleProfile(text, true, includeBindings)
     if not id then return false, reason end
     return OfferAfter(offer, ApplyModule(id, settings, companion, nameplateCVars, nameplateShared))
 end
@@ -238,7 +238,7 @@ local function ExportFrames()
     return frames
 end
 
-function Profiles.ImportModuleIntoNew(name, text)
+function Profiles.ImportModuleIntoNew(name, text, includeBindings)
     local clean, reason = Operations.NewName(name)
     if not clean then return false, reason end
     local id, settings, why, companion, nameplateCVars, nameplateShared, skinProfile, offer
@@ -247,7 +247,7 @@ function Profiles.ImportModuleIntoNew(name, text)
         if not skinProfile then return false, why end
     else
         local _
-        id, settings, why, companion, nameplateCVars, nameplateShared, _, offer = IO.PrepareModuleProfile(text, true)
+        id, settings, why, companion, nameplateCVars, nameplateShared, _, offer = IO.PrepareModuleProfile(text, true, includeBindings)
         if not id then return false, why end
     end
     local frames
@@ -307,7 +307,7 @@ end
 
 local function Decode(job)
     if job.kind == "bundle" then
-        local bundle, reason = BundleModules(job.text)
+        local bundle, reason = BundleModules(job.text, job.includeBindings)
         if not bundle then return false, reason end
         job.bundle, job.profile, job.frames = bundle, bundle.profile, bundle.coreText
         job.actionBarOffer = bundle.actionBarOffer
@@ -319,7 +319,7 @@ local function Decode(job)
         if not profile then return false, reason end
         job.skinProfile = profile
     else
-        local id, settings, reason, companion, nameplateCVars, nameplateShared, _, offer = IO.PrepareModuleProfile(job.text, true)
+        local id, settings, reason, companion, nameplateCVars, nameplateShared, _, offer = IO.PrepareModuleProfile(job.text, true, job.includeBindings)
         if not id then return false, reason end
         job.id, job.settings, job.companion, job.nameplateCVars = id, settings, companion, nameplateCVars
         job.nameplateShared, job.actionBarOffer = nameplateShared, offer
@@ -433,7 +433,7 @@ function Job:Step()
     return true, self.ok, self.reason, self.stage
 end
 
-function Profiles.BeginImport(text, name)
+function Profiles.BeginImport(text, name, includeBindings)
     if Suite.InCombat() then return nil, "Finish combat before importing" end
     if not Suite.RootDB then return nil, "MSUF profile system unavailable" end
     if type(text) ~= "string" or #text > Profiles.maxBytes then return nil, "Invalid suite profile" end
@@ -451,7 +451,7 @@ function Profiles.BeginImport(text, name)
     local skinTarget = kind == "skin" and not name and skin and frameName ~= skinName and frameName
     local phases = kind == "bundle" and BUNDLE_PHASES or MODULE_PHASES
     return setmetatable({
-        text = text, name = name, kind = kind, phases = phases, completed = 0, total = #phases, phase = phases[1],
+        text = text, name = name, kind = kind, includeBindings = includeBindings, phases = phases, completed = 0, total = #phases, phase = phases[1],
         root = Suite.RootDB, activeSuite = Suite.DB, suiteName = DB.GetActiveProfileName(),
         frameName = frameName, activeFrames = Host.CurrentFrameProfile(),
         beginFrames = kind == "bundle" and Host.Profiles.BeginImport or nil, importFrames = name and FrameImporter(),

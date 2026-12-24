@@ -199,13 +199,15 @@ function API.BuildColorsCategory(ctx, builder, id) return Suite.Options.BuildCol
 
 ------------------------------------------------------------------ profiles
 API.Profiles = {
+    CaptureBindings = function() return Suite.ProfileClients.ProfileBindings() end,
+    OfferBindings = function(keys) return keys ~= nil and Suite.ProfileClients.ProfileBindings(keys) or false end,
     Available = function() return Suite.SuiteProfiles.Available() end,
     Export = function(options) return Suite.SuiteProfiles.Export(options) end,
     ExportModule = function(id, options) return Suite.SuiteProfiles.ExportModule(id, options) end,
-    Import = function(name, text) return Suite.SuiteProfiles.Import(name, text) end,
-    BeginImport = function(text, name) return Suite.SuiteProfiles.BeginImport(text, name) end,
-    ImportModule = function(text) return Suite.SuiteProfiles.ImportModule(text) end,
-    ImportModuleIntoNew = function(name, text) return Suite.SuiteProfiles.ImportModuleIntoNew(name, text) end,
+    Import = function(name, text, bindings) return Suite.SuiteProfiles.Import(name, text, bindings) end,
+    BeginImport = function(text, name, bindings) return Suite.SuiteProfiles.BeginImport(text, name, bindings) end,
+    ImportModule = function(text, bindings) return Suite.SuiteProfiles.ImportModule(text, bindings) end,
+    ImportModuleIntoNew = function(name, text, bindings) return Suite.SuiteProfiles.ImportModuleIntoNew(name, text, bindings) end,
 }
 
 function API.GetProfileModules()

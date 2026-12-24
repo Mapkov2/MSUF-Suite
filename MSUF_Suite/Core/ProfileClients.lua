@@ -152,11 +152,51 @@ Clients.CleanSetup = CleanSetup
 
 -- The exporting character's action bars for a profile string, under this
 -- client; nil while the Suite action bars cannot read them.
-function Clients.CaptureSetups()
+function Clients.CaptureSetups(includeBindings)
     local transfers = Suite.ActionBarSnapshots
     local read = transfers and transfers.ProfileSetup
     local setup = read and CleanSetup((read()))
+    if setup and includeBindings == false then
+        setup.keys = nil
+        setup = CleanSetup(setup)
+    end
     return setup and { [Clients.Current()] = setup } or nil
+end
+
+-- Filter only private export/import copies, including the other client's parked setup.
+local function WithoutBindings(settings)
+    if not settings then return end
+    local owner, value = Peek(settings[SETUP])
+    settings[SETUP] = nil
+    if not owner or value.v ~= VERSION or type(value.setup) ~= "table" then return end
+    local setup = Suite.CopyValue(value.setup)
+    setup.keys = nil
+    setup = CleanSetup(setup)
+    if setup then settings[SETUP] = Encode({ v = VERSION, client = owner, setup = setup }, ACTIONBARS, SETUP) end
+end
+
+-- Only full profiles and action bar modules carry setups. A failed native
+-- capture must not stop export or leak keys parked for the other client.
+function Clients.StampExport(envelope, options)
+    envelope.client = Clients.Current()
+    if envelope.profile or envelope.module == ACTIONBARS then
+        local bindings = type(options) ~= "table" or options.includeBindings ~= false
+        if not bindings then WithoutBindings(envelope.settings or envelope.profile.suite.modules[ACTIONBARS]) end
+        local ran, setups = Suite.Dispatch(Suite.Finish, Clients.CaptureSetups, bindings)
+        envelope.actionBars = ran and setups or nil
+    end
+    return envelope
+end
+
+function Clients.ProfileBindings(keys)
+    local transfers = Suite.ActionBarSnapshots
+    if not transfers or not transfers.ProfileBindings or not Suite.RootDB or Suite.InCombat() then return nil end
+    if keys == nil then return transfers.ProfileBindings() end
+    if type(keys) ~= "table" then return false end
+    local clean = transfers.ProfileBindings(keys)
+    if not clean then return false end
+    Clients.Offer({ keys = clean })
+    return true
 end
 
 ------------------------------------------------------------------ profile variants
@@ -558,7 +598,14 @@ end
 -- (the bars' key commands are the same in both games, spells are not; the
 -- key bindings this client parked earlier stand in when the exporter has
 -- none). mine: the stored actionbars settings.
-local function RouteSetups(settings, carried, mine)
+local function RouteSetups(settings, carried, mine, includeBindings)
+    if includeBindings == false then
+        WithoutBindings(settings)
+        for id, setup in pairs(carried.setups) do
+            setup.keys = nil
+            carried.setups[id] = CleanSetup(setup)
+        end
+    end
     local client = Clients.Current()
     local other = OTHER[client]
     local offer, keep, why = carried.setups[client], nil, nil
@@ -589,7 +636,7 @@ end
 -- bars from the string (false for none: only the player's consent applies
 -- them), nil and the frames to import. nil and why when the string's parts
 -- are malformed.
-function Clients.RouteProfile(profile, carried, frames)
+function Clients.RouteProfile(profile, carried, frames, includeBindings)
     local own, why = OwnModules()
     if not own then return nil, why end
     local modules, theirs = profile.suite.modules, nil
@@ -612,7 +659,7 @@ function Clients.RouteProfile(profile, carried, frames)
     end
     modules[ACTIONBARS] = modules[ACTIONBARS] or {}
     local offer
-    offer, why = RouteSetups(modules[ACTIONBARS], carried, own[ACTIONBARS])
+    offer, why = RouteSetups(modules[ACTIONBARS], carried, own[ACTIONBARS], includeBindings)
     if offer == nil then return nil, why end
     return offer, nil, frames
 end
@@ -621,13 +668,13 @@ end
 -- settings its import sets and this client's action bars (false for none).
 -- A module of Clients.MODULES without a part for this client only parks;
 -- this client's settings stay as they are.
-function Clients.RouteModule(id, settings, carried)
+function Clients.RouteModule(id, settings, carried, includeBindings)
     if not ClientModule(id) and id ~= ACTIONBARS then return settings, false end
     local own, why = OwnModules()
     if not own then return nil, why end
     if id == ACTIONBARS then
         local offer
-        offer, why = RouteSetups(settings, carried, own[ACTIONBARS])
+        offer, why = RouteSetups(settings, carried, own[ACTIONBARS], includeBindings)
         if offer == nil then return nil, why end
         return settings, offer
     end

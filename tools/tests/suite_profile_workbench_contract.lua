@@ -485,9 +485,20 @@ Case("Action bars in profile strings", function()
         "the full profile lost its action bars (the retired key choice must not stop them)")
     assert(not moduleEnvelope.actionBars.forever and moduleEnvelope.actionBarKeys == nil,
         "the string claimed action bars for the other client or kept the old key map")
+    local noKeys = { includeBindings = false }
+    local stripped = Envelope(assert(P.Export(noKeys)), "\nMSUFM1:")
+    local barsOnly = Envelope(assert(P.ExportModule("actionbars", noKeys)), "^MSUFM2:")
+    for _, packet in ipairs({ stripped, barsOnly }) do
+        assert(not next(packet.actionBars.retail.keys) and packet.actionBars.retail.slots[1] == 133,
+            "opting out of bindings must preserve the exported spells")
+    end
+    assert(retailSetup.keys.Q == "ACTIONBUTTON1", "export changed live bindings")
     local plates = Envelope(assert(P.ExportModule("nameplates")), "^MSUFM2:")
     assert(plates.actionBars == nil and plates.client == "retail", "another module's string carried action bars")
 
+    local withoutKeys = assert(provider.PrepareImport(module, false))
+    local spellsOnly = Envelope(withoutKeys.provider.importedActionBars, "^").setup
+    assert(spellsOnly and not next(spellsOnly.keys) and spellsOnly.slots[1] == 133, "review ignored bindings opt-out")
     local prepared = assert(provider.PrepareImport(module))
     assert(asked == 0 and Offered() == nil, "preparing an import offered action bars")
     -- The workbench reviews each value of a snapshot as its own change: the

@@ -587,6 +587,9 @@ local profileSource = Character("source-profile", "Profiled", "PRIEST", 258, "pr
 profileSource.keys = { ["1"] = "ACTIONBUTTON2", ["CTRL-1"] = "ACTIONBUTTON3" }
 profileSource.independentSlots = { [2] = 705 }
 Login(profileSource, {})
+local capturedKeys = assert(api.ProfileBindings())
+assert(capturedKeys["1"] == "ACTIONBUTTON2" and capturedKeys["CTRL-1"] == "ACTIONBUTTON3" and not capturedKeys.slots)
+assert(not api.ProfileBindings({ Q = "JUMP" }) and not api.ProfileBindings({}))
 local setup = assert(api.ProfileSetup())
 assert(setup.keys["1"] == "ACTIONBUTTON2" and setup.keys["CTRL-1"] == "ACTIONBUTTON3" and setup.slots[1] == 701
     and setup.independentSlots[2] == 705 and setup.class == "PRIEST" and setup.spec == 258

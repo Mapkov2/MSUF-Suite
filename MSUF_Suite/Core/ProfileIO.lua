@@ -562,22 +562,6 @@ function IO.PrepareTable(profile, shared, keep)
     return result
 end
 
--- Every profile string names the WoW version it was exported on, and full
--- profiles and action bar strings carry the exporting character's action
--- bars (ProfileClients.lua, which keeps Retail's and WoW Forever's data
--- apart and asks before an import applies action bars).
-local ACTIONBARS = "actionbars"
-local function Stamp(envelope, withBars)
-    local clients = Suite.ProfileClients
-    envelope.client = clients.Current()
-    -- A raise while reading the action bars never stops the export.
-    if withBars then
-        local ran, setups = Suite.Dispatch(Suite.Finish, clients.CaptureSetups)
-        envelope.actionBars = ran and setups or nil
-    end
-    return envelope
-end
-
 -- options.characterBound keeps every module's character-bound settings
 -- (a caller's explicit export choice); otherwise each module's own choice.
 function IO.ExportProfile(name, options)
@@ -592,7 +576,7 @@ function IO.ExportProfile(name, options)
     ResetPersonal(clean, keep)
     if name == Suite.Database.GetActiveProfileName() then clean.nameplateCVars = IO.NameplateSnapshot(clean.nameplateCVars) end
     clean.nameplateShared = IO.SharedForSetup(name)
-    local encoded = EncodeCompact(Stamp({ addon = "MSUF_Suite", format = 1, profile = clean, characterBound = keep }, true))
+    local encoded = EncodeCompact(Suite.ProfileClients.StampExport({ addon = "MSUF_Suite", format = 1, profile = clean, characterBound = keep }, options))
     if type(encoded) ~= "string" or #IO.prefix + #encoded > IO.maxExportBytes then return nil, "Suite profile is too large" end
     return IO.prefix .. encoded
 end
@@ -622,12 +606,12 @@ function IO.ExportModule(id, options)
         native = (not selected or selected.blizzard) and IO.NameplateSnapshot(clean.nameplateCVars) or nil
         shared = Suite.NameplateProfiles.FilterShared(IO.CaptureNameplateShared(), selected)
     end
-    local encoded = EncodeCompact(Stamp({
+    local encoded = EncodeCompact(Suite.ProfileClients.StampExport({
         addon = "MSUF_Suite", format = 2, module = id, revision = clean.suite.revision,
         settings = settings, characterBound = keep and keep[id] or nil,
         nameplateCVars = native, nameplateShared = shared, nameplateSections = selected,
         auraSkins = id == AURA_SKINS and AuraSkinChoices(clean.suite.modules[AURA_LAYOUT]) or nil,
-    }, id == ACTIONBARS))
+    }, options))
     if type(encoded) ~= "string" or #IO.modulePrefix + #encoded > IO.maxExportBytes then
         return nil, "Suite module profile is too large"
     end
@@ -692,7 +676,7 @@ function IO.Trim(text)
     return text:sub(first, #text - (text:reverse():find("%S") - 1))
 end
 
-function IO.PrepareModuleProfile(text, preservePersonal)
+function IO.PrepareModuleProfile(text, preservePersonal, includeBindings)
     local prefix = IO.modulePrefix
     -- MSUF matches ^%s* and passes the pasted text as it is.
     text = type(text) == "string" and #text <= IO.maxBytes + #prefix and IO.Trim(text)
@@ -727,7 +711,7 @@ function IO.PrepareModuleProfile(text, preservePersonal)
     -- bars it offers (false for none).
     local carried, carriedWhy = Suite.ProfileClients.Carried(envelope)
     if not carried then return nil, nil, carriedWhy end
-    local settings, offer = Suite.ProfileClients.RouteModule(id, clean.suite.modules[id], carried)
+    local settings, offer = Suite.ProfileClients.RouteModule(id, clean.suite.modules[id], carried, includeBindings)
     if not settings then return nil, nil, offer end
     local spec = Suite.SuiteCatalog[id]
     for key, rule in pairs(spec.rules) do
