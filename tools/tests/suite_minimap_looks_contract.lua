@@ -30,7 +30,22 @@ Suite.Presets.Layout = function(name, part) return name == "blizzard" and part =
 Suite.ProfileIO.RawModule = function(text, id)
     if text == "fixture" and id == ID then return BLIZZARD end
 end
+-- A real menu already has usable geometry before the preview column mounts.
+local buildPreview = P.BuildMinimapPreview
+P.BuildMinimapPreview = function(ctx, parent, shell)
+    shell.body:SetSize(1260, 640)
+    return buildPreview(ctx, parent, shell)
+end
+local initialLayouts = 0
+local layout = P.ElementList.Layout
+P.ElementList.Layout = function(...)
+    initialLayouts = initialLayouts + 1
+    return layout(...)
+end
 Check(M.SelectPage(PAGE), "could not open Minimap settings")
+P.ElementList.Layout = layout
+P.BuildMinimapPreview = buildPreview
+Check(initialLayouts == 0, "the Looks tab laid out the hidden parts list")
 mw:RunTimers(1000)
 -- The card pictures (built on the first show of Looks, below): how often a map art paints and reads the terrain.
 local paints, terrains = 0, 0

@@ -101,14 +101,14 @@ end
 
 -- The tabs Looks | Minimap | Compass and arrows (MinimapLooks.lua) sit at the head's left edge.
 local function Build(ctx)
-    local ui = P.EditorShell.Attach(ctx, { module = ID, title = "Minimap", height = 640,
+    P.EditorShell.Attach(ctx, { module = ID, title = "Minimap", height = 640,
         actions = function(head, shell)
             P.MinimapLooks.Tabs(ctx, head, shell)
             P.EditorTopBar.Actions(ctx, head, shell, TopSpec(shell))
         end,
         room = function(width) return P.EditorTopBar.Room(width, TopSpec()) end,
+        initialLayout = P.MinimapLooks.Attach,
         preview = function(shell, parent) return P.BuildMinimapPreview(ctx, parent, shell) end })
-    P.MinimapLooks.Attach(ctx, ui)
     P.MergedRows.Watch(ctx, ID)
 end
 

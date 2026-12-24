@@ -794,7 +794,8 @@ function Shell.Attach(ctx, spec)
             Shell.FitViewport(ui, spec.previewMinimum)
         end
     end
-    ui:Layout()
+    -- A page with its own initial view lays out the visible columns when it selects that view.
+    if spec.initialLayout then spec.initialLayout(ctx, ui) else ui:Layout() end
     if skipFirst == nil and ui.elementPanel.contentHeight then skipFirst = true end
     ui.building = nil
     return ui
