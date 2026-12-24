@@ -24,7 +24,7 @@ local COMPILE_EVENTS = {
 local OWED = {
     SPELLS_CHANGED = "compile", PLAYER_SPECIALIZATION_CHANGED = "compile", PLAYER_EQUIPMENT_CHANGED = "compile",
     PLAYER_ENTERING_WORLD = "compile", ZONE_CHANGED_NEW_AREA = "compile", PLAYER_LEVEL_CHANGED = "compile",
-    BAG_UPDATE_DELAYED = "bags", GROUP_ROSTER_UPDATE = "roster",
+    BAG_UPDATE_DELAYED = "bags", GROUP_ROSTER_UPDATE = "roster", PLAYER_ROLES_ASSIGNED = "roster",
 }
 local BAG_EVENTS = { BAG_UPDATE_DELAYED = true, PLAYER_ENTERING_WORLD = true }
 -- Subzone steps matter only to the map potion: listened to while it has maps,
@@ -175,6 +175,11 @@ end
 -- The roster event follows the group options, and a compile can change them
 -- (an ally class reminder depends on the known spells).
 local function SyncRosterEvent(self)
+    if self.group.thornsSpell and #self.group.unitList > 1 then
+        R.Listen(self, "PLAYER_ROLES_ASSIGNED", OnEvent)
+    elseif NS.Client.isForever then
+        self.context:RemoveEvent("PLAYER_ROLES_ASSIGNED")
+    end
     if R.WantsGroup(self) then
         R.Listen(self, "GROUP_ROSTER_UPDATE", OnEvent)
     else
@@ -346,7 +351,8 @@ function M:Compile()
         R.BindRaidOverview(self)
     end
     R.ReadPet(self)
-    R.ReadHealthstone(self)
+    R.CompileManaGem(self)
+    R.ReadBagNotices(self)
     SyncRosterEvent(self)
     R.SyncItemDataEvent(self, OnEvent)
     SyncUnitEvents(self)
@@ -640,8 +646,12 @@ local function CompileAfterCombat(self)
     end
     Settle(self)
     R.ReadPet(self)
-    R.ReadHealthstone(self)
-    SyncUnitEvents(self)
+    R.ReadBagNotices(self)
+    -- Resume bound the pre-combat roster. Rebind only if membership changed.
+    if self.group.listChanged then
+        SyncRosterEvent(self)
+        SyncUnitEvents(self)
+    end
 end
 
 OnEvent = function(self, event, unit, updateInfo)
@@ -679,7 +689,7 @@ OnEvent = function(self, event, unit, updateInfo)
         if event ~= "UNIT_PET" or Public(unit) and unit == "player" then return R.PetChanged(self, event ~= "UNIT_PET") end
         return
     end
-    if event == "GROUP_ROSTER_UPDATE" then
+    if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" then
         R.QueueRosterWork(self)
         return
     end
@@ -706,12 +716,13 @@ OnEvent = function(self, event, unit, updateInfo)
         self.food.known = nil
     end
     local bagUpdate = event == "BAG_UPDATE_DELAYED"
-    if bagUpdate then R.ReadHealthstone(self) end
     if resumed then
         CompileAfterCombat(self)
     elseif COMPILE_EVENTS[event] or (bagUpdate and StockChanged(self)) then
         self:Compile()
         if event == "SPELLS_CHANGED" and NS.Client.isForever then R.SyncSpecialEvents(self, OnEvent) end
+    elseif bagUpdate then
+        R.ReadBagNotices(self)
     end
     self:Update(EVENT_MODES[event] or "visual", bagUpdate, updateInfo, foodDirty)
 end
@@ -769,6 +780,7 @@ function M:Disable()
     R.ReleaseSpecialControls(self)
     R.CancelGroupWork(self)
     self.context:RemoveEvent("GROUP_ROSTER_UPDATE")
+    if NS.Client.isForever then self.context:RemoveEvent("PLAYER_ROLES_ASSIGNED") end
     for i = 1, #RETAINED_EVENTS do self.context:RemoveEvent(RETAINED_EVENTS[i]) end
     for i = 1, #DISPLAY_EVENTS do self.context:RemoveEvent(DISPLAY_EVENTS[i]) end
     self.context:RemoveEvent("PLAYER_LEVEL_CHANGED")

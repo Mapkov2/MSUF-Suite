@@ -326,8 +326,29 @@ function R.PetChanged(self, skipHappiness)
     self:Update("visual")
 end
 
-function R.ReadHealthstone(self)
+-- Conjure spell and item, strongest first. Any stone is usable for the reminder.
+local gems = { { 10054, 8008 }, { 10053, 8007 }, { 3552, 5513 }, { 759, 5514 } }
+function R.CompileManaGem(self)
+    local notices = self.notices
+    notices.checkGem = nil
+    if NS.Client.isForever and self.config.foreverManaGem and R.PlayerClass() == "MAGE" then
+        for _, gem in ipairs(gems) do
+            if R.Known(gem[1]) then notices.checkGem = true break end
+        end
+    end
+end
+
+local function MissingGem()
+    for _, gem in ipairs(gems) do
+        local count = R.ItemCount(gem[2])
+        if not count or count > 0 then return false end
+    end
+    return true
+end
+
+function R.ReadBagNotices(self)
     local notices, classes = self.notices, self.group.classes
+    notices.missingGem = notices.checkGem and MissingGem()
     notices.healthstoneMissing = nil
     if not self.config.healthstoneFromWarlock or not classes or not classes.WARLOCK
         or not self.group.unitList or #self.group.unitList < 2 then return end
@@ -347,7 +368,10 @@ end
 -- Stable flags encode the notices without searching a table on each aura
 -- update; the ordered text is rebuilt only when a flag changes.
 local PASSIVE, UNHAPPY, STONE, SOULSTONE, BEACON, DEMON = 1, 2, 4, 8, 16, 32
+local THORNS, GEM = 64, 128
 local NOTICES = {
+    { bit = THORNS, text = "A tank needs Thorns." },
+    { bit = GEM, text = "Conjure a mana gem." },
     { bit = PASSIVE, text = "Pet is set to passive." },
     { bit = UNHAPPY, text = "Your pet is not happy. Feed it." },
     { bit = STONE, text = "No Healthstone in your bags, and a Warlock is here." },
@@ -374,7 +398,9 @@ function R.SpecialText(self, allowed)
     local notices = self.notices
     local mask = 0
     if allowed then
-        if notices.petPassive then mask = PASSIVE end
+        if notices.tankThorns then mask = mask + THORNS end
+        if notices.missingGem then mask = mask + GEM end
+        if notices.petPassive then mask = mask + PASSIVE end
         if notices.petUnhappy then mask = mask + UNHAPPY end
         if notices.healthstoneMissing then mask = mask + STONE end
         if notices.wrongDemon then mask = mask + DEMON end

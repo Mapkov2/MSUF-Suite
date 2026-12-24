@@ -20,6 +20,7 @@ local ICONS = {
     classReminders = { spell = 465 }, autoFood = { spell = 433 }, autoFlask = { item = 171276 },
     autoRune = { item = 190384 }, autoWeapon = { item = 171285 }, autoRoguePoisons = { spell = 2823 },
     restockNotice = { item = 5512 }, petPassiveWarning = { spell = 883 }, demonChoiceWarning = { spell = 688 },
+    foreverTankThorns = { spell = 467 }, foreverManaGem = { item = 8008 },
     foreverPetHappiness = { spell = 6991, item = 117 },
     healthstoneFromWarlock = { item = 5512 }, soulstoneOnAlly = { spell = 20707 }, beaconOnAlly = { spell = 53563 },
     campfireBuff = { spell = 818 }, mapPotion = { item = 171270 }, ownReminders = { spell = 1459 },

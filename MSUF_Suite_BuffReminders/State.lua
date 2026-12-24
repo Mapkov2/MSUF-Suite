@@ -65,14 +65,16 @@ R.STATE = {
     -- rangeMoved: its look at the roster after a range event, and whether
     -- another event came during the wait; rangeProbes: the reminders' spells
     -- that prove range where the client withholds the distance.
-    group = { "settings", "buffers", "units", "unitList", "classes", "listChanged", "presence", "extraPresence", "extraBuffs", "manaUnits",
+    group = { "thornsSpell", "thornsMissing",
+        "settings", "buffers", "units", "unitList", "classes", "listChanged", "presence", "extraPresence", "extraBuffs", "manaUnits",
         "soulstonePresence", "beaconLightPresence", "beaconFaithPresence", "soulstoneKnown",
         "beaconLightKnown", "beaconFaithKnown", "allies", "allyStates", "dirty", "rosterDirty", "pass", "range",
         "rangePass", "rangeMoved", "rangeProbes", "buff" },
     -- The notice lines below the buttons (Special, Group): one field per
     -- notice (Special's NOTICES), the shown set (mask), its text and label, the
     -- summon that may teach a demon look (summonDemon, summonAt, summonPet).
-    notices = { "petPassive", "petUnhappy", "healthstoneMissing", "soulstoneMissing", "beaconMissing", "wrongDemon",
+    notices = { "checkGem", "missingGem", "tankThorns",
+        "petPassive", "petUnhappy", "healthstoneMissing", "soulstoneMissing", "beaconMissing", "wrongDemon",
         "mask", "text", "label", "summonDemon", "summonAt", "summonPet" },
     -- Where the player is (Preparation): the instance type (false while
     -- unreadable), the content setting key, whether a keystone has not

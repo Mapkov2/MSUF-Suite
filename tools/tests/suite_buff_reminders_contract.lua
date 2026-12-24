@@ -1,5 +1,6 @@
 local root = assert(arg[1], "repository root required")
-local Secrets = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local Secrets = Support.StrictSecrets(root)
 Secrets.GUARD_NAMES.falsy.Public = true
 local combat, auraReads, itemReads, foodReads = false, 0, 0, 0
 local attributeWrites, textureWrites, enchantReads = 0, 0, 0
@@ -211,7 +212,6 @@ local NS = { IsCombatLocked=function() return combat end, InCombat=function() re
     Client={ SupportsEvent=function() return true end } }
 -- Data, readers, entry selection and the controller load in TOC order into
 -- one private table (Bootstrap only fills it from _G.MSUFSuite).
-local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 Support.IconSampling(root, S)
 local BR_FILES = { "Bootstrap.lua", "Data.lua", "State.lua", "Readers.lua", "TargetedAura.lua", "Forever.lua", "Group.lua", "Entries.lua", "Preparation.lua", "Alerts.lua", "Visuals.lua", "RaidOverview.lua", "Preview.lua", "Special.lua", "Cursor.lua", "Anchors.lua", "Controller.lua" }
 local tocFiles = Support.TocFiles(root, "MSUF_Suite_BuffReminders")
@@ -1439,6 +1439,27 @@ do
 end
 do
     local owner=Owner({config={petPassiveWarning=true,healthstoneFromWarlock=true}})
+    local oldForever, oldClass, oldKnown = NS.Client.isForever, UnitClass, knownSpell
+    NS.Client.isForever, owner.config.foreverManaGem = true, true
+    UnitClass = function() return "Mage","MAGE" end
+    knownSpell = function(id) return id == 759 end
+    inventory = { [5514]=0, [5513]=0, [8007]=0, [8008]=0 }
+    BR.CompileManaGem(owner)
+    BR.ReadBagNotices(owner)
+    assert(owner.notices.missingGem, "mage without a gem")
+    owner.view.host, owner.notices.petPassive = Widget(), true
+    BR.SpecialText(owner,true)
+    assert(owner.notices.text:find("Conjure a mana gem.",1,true) and owner.notices.text:find("Pet is set to passive.",1,true))
+    owner.notices.petPassive = nil
+    inventory[5514] = 1
+    BR.ReadBagNotices(owner)
+    assert(not owner.notices.missingGem, "mana agate ignored")
+    owner.config.foreverManaGem = false
+    BR.CompileManaGem(owner)
+    inventory[5514] = 0
+    BR.ReadBagNotices(owner)
+    assert(not owner.notices.missingGem, "disabled gem warning")
+    NS.Client.isForever, UnitClass, knownSpell = oldForever, oldClass, oldKnown
     owner.group.classes, owner.group.unitList, owner.view.host = {WARLOCK=true}, {"player", "party1"}, Widget()
     NUM_PET_ACTION_SLOTS=10
     UnitExists=function(unit) return unit=="pet" end
@@ -1454,19 +1475,19 @@ do
     assert(owner.notices.petPassive==nil,"secret pet reaction became a warning")
     inventory={[5512]=0,[224464]=0}
     owner.group.unitList={"player"}
-    BR.ReadHealthstone(owner)
+    BR.ReadBagNotices(owner)
     assert(owner.notices.healthstoneMissing==nil,"solo Warlock received a group Healthstone notice")
     owner.group.unitList={"player", "party1"}
-    BR.ReadHealthstone(owner)
+    BR.ReadBagNotices(owner)
     BR.SpecialText(owner,true)
     assert(owner.notices.healthstoneMissing and owner.notices.label.shown,"missing healthstone warning not shown")
     inventory[224464]=1
-    BR.ReadHealthstone(owner)
+    BR.ReadBagNotices(owner)
     BR.SpecialText(owner,true)
     assert(not owner.notices.healthstoneMissing and not owner.notices.label.shown,"demonic healthstone did not satisfy reminder")
     owner.group.classes.WARLOCK=nil
     inventory[224464]=0
-    BR.ReadHealthstone(owner)
+    BR.ReadBagNotices(owner)
     assert(not owner.notices.healthstoneMissing,"healthstone warning remained after Warlock left")
     NS.BuffReminderDemons={
         {key="demonImp",spells={688},family=23},
@@ -1590,6 +1611,70 @@ do
     UnitIsConnected=function() return true end
     UnitIsVisible=function() return true end
     UnitIsDeadOrGhost=function() return false end
+    do
+        local role, class, known, byName = UnitGroupRolesAssigned, UnitClass, knownSpell, C_UnitAuras.GetAuraDataBySpellName
+        UnitClass = function() return "Druid", "DRUID" end
+        knownSpell = function(id) return id == 9910 end
+        local calls, buff, dead = 0, nil, false
+        UnitGroupRolesAssigned = function(unit) return unit == "party1" and "TANK" or "HEALER" end
+        UnitIsDeadOrGhost = function() return dead end
+        C_UnitAuras.GetAuraDataBySpellName = function(unit, name)
+            assert(unit == "party1" and name == "Spell 467")
+            calls = calls + 1
+            return buff
+        end
+        local druid = Owner({config={foreverTankThorns=true}})
+        BR.GroupRoster(druid)
+        BR.RefreshGroup(druid)
+        assert(druid.notices.tankThorns and calls == 1, "missing tank Thorns")
+        druid.list.needsFullRefresh = false
+        BR.GroupRoster(druid)
+        assert(druid.notices.tankThorns and not druid.list.needsFullRefresh, "same roster lost its Thorns state")
+        BR.RefreshGroup(druid, "player")
+        assert(calls == 1, "non-tank aura read")
+        local roleForUnit = UnitGroupRolesAssigned
+        UnitGroupRolesAssigned = function() return { secret = true } end
+        BR.RefreshGroup(druid, "party1")
+        assert(not druid.notices.tankThorns and calls == 1, "unreadable role warned or queried auras")
+        UnitGroupRolesAssigned = roleForUnit
+        buff = {spellId=9910}
+        BR.RefreshGroup(druid, "party1")
+        assert(not druid.notices.tankThorns, "higher rank Thorns ignored")
+        buff, dead = nil, true
+        BR.RefreshGroup(druid, "party1")
+        assert(not druid.notices.tankThorns and calls == 2, "dead tank warning")
+        local oldPhase, oldDistance = UnitPhaseReason, UnitDistanceSquared
+        local yards, sweep, paints = 90, nil, 0
+        UnitPhaseReason = function() end
+        UnitDistanceSquared = function() return yards * yards, true end
+        druid.context = {
+            Coalesce = function(_, _, callback) sweep = callback return { Cancel = function() end } end,
+            Event = function() end, RemoveEvent = function() end,
+        }
+        druid.Update = function() paints = paints + 1 end
+        druid.listen.aura, druid.list.entries = "group", {}
+        dead, druid.config.onlyInRange = false, true
+        BR.RefreshGroup(druid)
+        assert(not druid.notices.tankThorns and sweep, "distant tank triggered a Thorns reminder")
+        local before = calls
+        yards = 20
+        sweep(druid)
+        assert(druid.notices.tankThorns and calls == before, "return to range rescanned tank auras or missed Thorns")
+        yards = 90
+        sweep(druid)
+        sweep(druid)
+        assert(not druid.notices.tankThorns and paints == 2 and calls == before, "idle range pass repainted")
+        druid.config.onlyInRange = false
+        BR.RefreshGroup(druid)
+        assert(druid.notices.tankThorns and not druid.group.range, "range opt-out did not restore Thorns")
+        druid.Update, druid.context = nil, nil
+        UnitPhaseReason, UnitDistanceSquared = oldPhase, oldDistance
+        druid.config.foreverTankThorns = false
+        BR.GroupRoster(druid)
+        assert(not BR.WantsMemberAuras(druid) and not druid.notices.tankThorns)
+        UnitIsDeadOrGhost = function() return false end
+        UnitGroupRolesAssigned, UnitClass, knownSpell, C_UnitAuras.GetAuraDataBySpellName = role, class, known, byName
+    end
     local rankAura={spellId=10938,name="Spell 1243",auraInstanceID=101,duration=0,expirationTime=0}
     local groupRank=true
     C_UnitAuras.GetAuraDataBySpellName=function(unit,name,filter)
@@ -1672,14 +1757,14 @@ do
     ranked=true;BR.RefreshGroup(owner,"party1")
     assert(owner.notices.soulstoneMissing==false,"higher-rank own Soulstone must satisfy native family lookup")
     for _,id in ipairs(BR.FOREVER_HEALTHSTONES) do
-        inventory={[id]=1};BR.ReadHealthstone(owner)
+        inventory={[id]=1};BR.ReadBagNotices(owner)
         assert(owner.notices.healthstoneMissing==false,"missing Forever Healthstone variant "..id)
     end
-    inventory={};BR.ReadHealthstone(owner);assert(owner.notices.healthstoneMissing==true)
-    inventory={[19013]={secret=true}};BR.ReadHealthstone(owner)
+    inventory={};BR.ReadBagNotices(owner);assert(owner.notices.healthstoneMissing==true)
+    inventory={[19013]={secret=true}};BR.ReadBagNotices(owner)
     assert(owner.notices.healthstoneMissing==nil,"unreadable stone count must remain unknown")
     NS.Client.isForever=false
-    inventory={[224464]=1};BR.ReadHealthstone(owner);assert(owner.notices.healthstoneMissing==false)
+    inventory={[224464]=1};BR.ReadBagNotices(owner);assert(owner.notices.healthstoneMissing==false)
 end
 
 do
@@ -2353,6 +2438,30 @@ do
     inventory[item] = 1
     Fire("BAG_UPDATE_DELAYED")
     assert(#module.list.entries == 2, "acquiring a bag must restore the reminder")
+    do
+        local class, known, count = UnitClass, knownSpell, BR.ItemCount
+        UnitClass = function() return "Mage", "MAGE" end
+        knownSpell = function(id) return id == 759 end
+        module.config.foreverManaGem = true
+        module:Refresh()
+        local reads = 0
+        BR.ItemCount = function(id)
+            if id == 8008 or id == 8007 or id == 5513 or id == 5514 then reads = reads + 1 end
+            return count(id)
+        end
+        inventory[item] = 0
+        Fire("BAG_UPDATE_DELAYED")
+        assert(reads == 4 and module.notices.missingGem, "stock recompile scanned gems twice")
+        reads, inventory[5514] = 0, 1
+        Fire("BAG_UPDATE_DELAYED")
+        assert(reads == 4 and not module.notices.missingGem, "gem-only bag update missed")
+        reads, inventory[5514], inventory[item] = 0, nil, 1
+        Fire("BAG_UPDATE_DELAYED")
+        assert(reads == 4 and module.notices.missingGem, "gem consumption during restock missed")
+        UnitClass, knownSpell, BR.ItemCount = class, known, count
+        module.config.foreverManaGem = nil
+        module:Refresh()
+    end
     Fire("PLAYER_LEVEL_UP")
     assert(#module.list.entries == 2, "the early event still sees the previous level")
     maxLevel = true

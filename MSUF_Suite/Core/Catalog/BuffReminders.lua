@@ -184,6 +184,8 @@ B.Section(id, "tracking", "General reminders", {
         "Shows buffed and total players per raid buff, with a mark for players it cannot read."),
     Bool("petPassiveWarning", "Tell me when my pet is set to passive", false),
     B.Tooltip(Bool("foreverPetHappiness", "Pet happiness", false), "Tell me when my pet is unhappy"),
+    Bool("foreverTankThorns", "Thorns on tanks", false),
+    Bool("foreverManaGem", "Mana gem reminder", false),
     Bool("healthstoneFromWarlock", "Healthstone check: none in my bags while a Warlock is grouped with me", false),
     Bool("soulstoneOnAlly", "Tell me while my Soulstone is on nobody in the group", false),
     Bool("beaconOnAlly", "Tell me while one of my Beacons is on nobody in the group", false),
@@ -355,6 +357,10 @@ rules.keystoneCover.hidden = NS.Client.isForever or nil
 rules.keystoneMinutes.hidden = NS.Client.isForever or nil
 rules.beaconOnAlly.hidden = NS.Client.isForever or nil
 rules.foreverSleepingBag.hidden = not NS.Client.isForever or nil
+rules.foreverTankThorns.hidden = rules.foreverSleepingBag.hidden
+rules.foreverTankThorns.foreverClass = "DRUID"
+rules.foreverManaGem.hidden = rules.foreverSleepingBag.hidden
+rules.foreverManaGem.foreverClass = "MAGE"
 rules.foreverPetHappiness.hidden = rules.foreverSleepingBag.hidden
 rules.foreverPetHappiness.foreverClass = "HUNTER"
 rules.foreverWellFed.hidden = rules.foreverSleepingBag.hidden

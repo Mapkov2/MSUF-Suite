@@ -6,7 +6,7 @@ local Clear = R.Clear
 local CLASSES = { "DRUID", "MAGE", "PRIEST", "SHAMAN", "WARRIOR", "EVOKER" }
 R.BUFF_CLASSES = CLASSES
 -- Settings whose change forces a full group refresh.
-local GROUP_OPTIONS = { "groupBuff", "classBuff", "otherClassBuffs", "healthstoneFromWarlock",
+local GROUP_OPTIONS = { "foreverTankThorns", "groupBuff", "classBuff", "otherClassBuffs", "healthstoneFromWarlock",
     "soulstoneOnAlly", "beaconOnAlly", "onlyInRange", "foreverShadowProtection" }
 -- Member events arrive in bursts (buffing before a pull, a busy city, a
 -- roster storm). They only mark their unit; one pass this much later
@@ -20,7 +20,8 @@ local TRADE_DISTANCE, FOLLOW_DISTANCE = 2, 4
 
 function R.WantsGroup(self)
     local c = self.config
-    return c.groupBuff == true or c.otherClassBuffs == true or c.healthstoneFromWarlock == true
+    return c.groupBuff == true or self.group.thornsSpell ~= nil
+        or c.otherClassBuffs == true or c.healthstoneFromWarlock == true
         or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or R.WantsAllies(self) or c.raidBuffOverview == true
 end
 
@@ -30,7 +31,8 @@ end
 -- alone.
 function R.WantsMemberAuras(self)
     local c = self.config
-    return c.groupBuff == true or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or R.WantsAllies(self)
+    return c.groupBuff == true or self.group.thornsSpell ~= nil
+        or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or R.WantsAllies(self)
         or c.raidBuffOverview == true and self.group.unitList and #self.group.unitList > 1
 end
 
@@ -82,6 +84,21 @@ local function SameMembers(previous, roster)
     return count == #roster.list
 end
 
+-- Reuse the personal reminder's ranked spells even if its own toggle is off.
+local thorns
+local function TankThorns(config)
+    if not NS.Client.isForever or not config.foreverTankThorns or R.PlayerClass() ~= "DRUID" then return end
+    if not thorns then
+        for _, def in ipairs(NS.BuffReminderClassReminders) do
+            if def.key == "classThorns" then
+                thorns = def.forever
+                break
+            end
+        end
+    end
+    return R.RaidBuffCast(thorns)
+end
+
 -- Roster work is cold; individual member events refresh only their unit.
 -- group.unitList ("player" first) is the unit filter of the member events.
 function R.GroupRoster(self)
@@ -104,6 +121,12 @@ function R.GroupRoster(self)
     group.classes = classes
     Clear(classes)
     group.allies = R.WantsAllies(self)
+    local spell = TankThorns(self.config)
+    if spell ~= group.thornsSpell then
+        group.thornsSpell = spell
+        self.list.needsFullRefresh = true
+        if not spell then self.notices.tankThorns = nil end
+    end
     if R.WantsGroup(self) then FillRoster(roster) end
     if not SameMembers(group.units, roster) then
         group.listChanged = true
@@ -207,6 +230,7 @@ local function RangeProbes(self)
     for _, entry in ipairs(self.list.entries) do
         if entry.group then AddProbe(probes, entry.id) end
     end
+    if group.thornsSpell then AddProbe(probes, group.thornsSpell) end
     if group.beaconLightKnown then AddProbe(probes, R.BEACON_OF_LIGHT) end
     if group.beaconFaithKnown then AddProbe(probes, R.BEACON_OF_FAITH) end
     if group.soulstoneKnown and not NS.Client.isForever then AddProbe(probes, R.SOULSTONE_AURA) end
@@ -245,6 +269,19 @@ local function ReadRanges(self, recover)
     return changed
 end
 
+-- Keep the aura snapshot when a tank crosses the range boundary.
+local function ShowThorns(self)
+    local missing = self.group.thornsMissing
+    if not self.config.onlyInRange or missing.player then return next(missing) ~= nil end
+    local range = self.group.range
+    if range then
+        for unit in pairs(missing) do
+            if range[unit] then return true end
+        end
+    end
+    return false
+end
+
 -- The event keeps its unit and direction secret and fires on the edge itself.
 -- One look at the roster RANGE_DELAY later finds a moving member clearly on
 -- one side; an event during that wait asks for one more look.
@@ -255,7 +292,10 @@ local function RangePass(self)
         group.rangeMoved = false
         group.rangePass:Request()
     end
-    if ReadRanges(self, true) then self:Update("visual") end
+    if ReadRanges(self, true) then
+        if group.thornsSpell then self.notices.tankThorns = ShowThorns(self) end
+        self:Update("visual")
+    end
 end
 
 local function RangeChanged(self)
@@ -269,7 +309,7 @@ end
 
 local function HasRangeReminder(self)
     local group = self.group
-    if group.soulstoneKnown or group.beaconLightKnown or group.beaconFaithKnown then return true end
+    if group.thornsSpell or group.soulstoneKnown or group.beaconLightKnown or group.beaconFaithKnown then return true end
     for _, entry in ipairs(self.list.entries) do
         if entry.group then return true end
     end
@@ -509,6 +549,27 @@ local function RefreshBuff(self, buff, states, changedUnit)
     return states
 end
 
+local function NeedsThorns(unit)
+    local role = UnitGroupRolesAssigned(unit)
+    if not Public(role) then return false end
+    return role == "TANK" and R.GroupBuffOn(unit, thorns.auras, true) == false
+end
+
+-- Maintain a set of missing tanks. A member delta only reads that member.
+local function CheckThorns(self, changedUnit)
+    local group = self.group
+    local missing = group.thornsMissing or {}
+    group.thornsMissing = missing
+    if changedUnit then
+        missing[changedUnit] = NeedsThorns(changedUnit) or nil
+    else
+        Clear(missing)
+        for unit in pairs(group.units) do
+            if NeedsThorns(unit) then missing[unit] = true end
+        end
+    end
+end
+
 function R.RefreshGroup(self, changedUnit)
     local group = self.group
     local units = group.units
@@ -526,6 +587,10 @@ function R.RefreshGroup(self, changedUnit)
             Clear(range)
             ReadRanges(self)
         end
+    end
+    if group.thornsSpell then
+        CheckThorns(self, changedUnit)
+        self.notices.tankThorns = ShowThorns(self)
     end
     if not config.groupBuff then return end
     local buff, extras = group.buff, group.extraBuffs
