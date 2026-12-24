@@ -18,9 +18,10 @@ EventUtil = { ContinueOnAddOnLoaded = function(addon, callback)
     loader = callback
 end }
 
-hooksecurefunc = function(name, callback)
-    local native = assert(_G[name])
-    _G[name] = function(...)
+hooksecurefunc = function(target, name, callback)
+    if type(target) == "string" then target, name, callback = _G, target, name end
+    local native = assert(target[name])
+    target[name] = function(...)
         native(...)
         callback(...)
     end
@@ -50,6 +51,8 @@ local function Widget(kind)
         self.shown = true
         if self.hooks.OnShow then self.hooks.OnShow(self) end
     end
+    function widget:Hide() self.shown = false end
+    function widget:SetShown(shown) self.shown = shown end
     function widget:GetRegions() return unpack(self.regions or {}) end
     function widget:GetNormalTexture() return self.Normal end
     function widget:GetHighlightTexture() return self.Highlight end
@@ -98,6 +101,10 @@ local NS = { TutorialPointers = { Enable = function() end, Disable = function() 
         IsWarm = function(button, spec, active)
             local surface = button.surface
             return surface and surface.spec == spec and surface.visible and surface.active == active and not surface.stale
+        end,
+        SetActive = function(button, active)
+            Paint(button, button.surface.spec).active = active
+            return true
         end,
         SkinOwnedButton = function(target, spec, active)
             local surface = Paint(target, spec)
@@ -252,6 +259,16 @@ assert(#cards == 5 and #timers == 1, "PvP must share the one deferred window pas
 for _, card in ipairs(cards) do
     assert(card.paints == 1 and card.Icon.alpha == 0 and card.Cover.alpha == 0,
         "first PvP filter pass left native cards visible until a later refresh")
+    -- Retail can have a current card surface and both stock layers back at
+    -- full opacity. No further list update is required to exhibit the bug.
+    card.Icon:SetAlpha(1)
+    card.Cover:SetAlpha(1)
+    assert(not card.Icon:IsShown() and not card.Cover:IsShown(),
+        "restored opacity exposed Blizzard artwork over the active Premade Groups skin")
+    card.Icon:Show()
+    card.Cover:SetShown(true)
+    assert(not card.Icon:IsShown() and not card.Cover:IsShown() and card.shown and card.paints == 1,
+        "native artwork reappeared or forced a repaint of the category button")
 end
 PVEFrame.shown = false
 RunTimers()
@@ -314,7 +331,10 @@ NS.CommonArt.Disable(owner)
 NS.ControlSkin.DisableOwner(owner)
 NS.Cosmetics.RestoreOwner(owner)
 OpenPremadePVP()
-assert(not cards[1].surface.visible and cards[1].Icon.alpha == 1, "PvP callback survived disabling the skin")
+for _, card in ipairs(cards) do
+    assert(not card.surface.visible and card.Icon:IsShown() and card.Cover:IsShown()
+        and card.Icon.alpha == 1 and card.Cover.alpha == 1, "disabling the skin lost native PvP artwork")
+end
 assert(not specificBox.initialized and not followerBox.initialized and not search.ScrollBox.initialized
     and not next(deferred), "finder callbacks survived teardown")
 assert(not findGroup.surface.visible and findGroup.Middle.alpha == 1 and findGroup.Highlight == nativeHighlight
@@ -345,9 +365,13 @@ category.selectedCategory, category.selectedFilters = 7, 0
 LFGListCategorySelection_UpdateCategoryButtons(category)
 assert(cards[2].surface.active and cards[2].paints == 2 and cards[1].paints == 1,
     "a selection change must repaint only its card")
+assert(cards[2].highlightWrites == 1 and NS.ControlSkin.states[cards[2]].requestedActive == true,
+    "selection rebound the card textures or lost the requested state")
 category.selectedFilters = 1
 OpenPremadePVP()
 assert(not cards[2].surface.active and cards[2].paints == 3, "the XML refresh missed a filter-only deselection")
+assert(cards[2].highlightWrites == 1 and NS.ControlSkin.states[cards[2]].requestedActive == false,
+    "deselection rebound the card textures or lost the requested state")
 cards[3].surface.stale = true
 OpenPremadePVP()
 assert(cards[3].paints == 2 and cards[4].paints == 1, "a stale card failed to refresh independently")

@@ -6,7 +6,7 @@
 -- UIPanelButtons.lua, CombatGate.lua, SuiteOwnership.lua, Safety.lua and the
 -- Suite's HostBridge.lua, which owns the MSUF Auras3 marker read.
 local root = assert(arg[1], "Suite root required")
-local Secrets = dofile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/classpower_secrets.lua")
+local Secrets = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
 Secrets.Install()
 Secrets.GUARD_NAMES.falsy.Public = true
 local stopWatch = Secrets.Watch(root .. "/MSUF_Suite_Skin/Adapters/UIPanelButtons.lua", { strict = true })

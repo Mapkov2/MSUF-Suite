@@ -359,12 +359,91 @@ local edit = quantity and quantity:GetEditBox()
 Check(quantity and quantity.text == "Buy how many item:4? You can buy up to 200." and edit:GetText() == "20"
     and edit:IsNumeric() and edit.maxLetters == 5 and edit.highlighted and quantity.acceptText == "Accept",
     "Shift-click did not ask for a quantity up to the affordable stack limit")
+local price = created[#created]
+Check(price.label.text == "20 ×   10c", "initial bundle total")
 edit:SetText("45")
+Check(price.label.text == "40 ×   20c", "total must use the actual whole bundles")
 dialogs.Accept(quantity)
 Check(bought[3][1] == 4 and bought[3][2] == 40, "the quantity was not bought in whole stacks")
 -- The edit box belongs to Blizzard's shared dialog frame; however the prompt
 -- closes, the next dialog gets it back as Blizzard's code keeps it.
+Check(not price:IsShown(), "total survived the purchase")
 Check(not edit:IsNumeric(), "the accepted quantity prompt left the shared edit box numeric")
+do
+    local getItem, getCosts, getCost = C_MerchantFrame.GetItemInfo, GetMerchantItemCostInfo, GetMerchantItemCostItem
+    local gold, tokens = 10, 5
+    C_MerchantFrame.GetItemInfo = function(index)
+        local info = getItem(index)
+        if index == 4 then info.price, info.hasExtendedCost = gold, true end
+        return info
+    end
+    GetMerchantItemCostInfo = function(i) return i == 4 and 1 or getCosts(i) end
+    GetMerchantItemCostItem = function(i, k)
+        if i == 4 then return 777, tokens, nil, "Valorstones" end
+        return getCost(i, k)
+    end
+    Click(4, "LeftButton")
+    local prompt = QuantityPrompt()
+    local box = prompt:GetEditBox()
+    list:Refresh()
+    Check(QuantityPrompt() == prompt, "identical offer cancelled quantity entry")
+    gold, tokens = 20, 10
+    box:SetText("40")
+    Check(price.label.text == "40 ×   20c  10 |T777|t", "mixed live and saved costs")
+    list:Refresh()
+    Check(not QuantityPrompt() and not price:IsShown() and #bought == 3, "changed offer left a stale price open")
+    gold = 0
+    local count, texture, offerReads = 0, 777, 0
+    GetMerchantItemCostInfo = function() offerReads = offerReads + 1 return count end
+    GetMerchantItemCostItem = function() return texture, tokens, nil, "Valorstones" end
+    Click(4, "LeftButton")
+    Check(not QuantityPrompt() and not price:IsShown(), "missing extended costs advertised a free bundle")
+    modifier = nil
+    Click(4, "RightButton")
+    Check(#bought == 3 and not Confirmation(), "missing extended costs bypassed confirmation")
+    count, texture = 1, nil
+    Click(4, "RightButton")
+    Check(#bought == 3 and not Confirmation(), "incomplete component produced a partial confirmation")
+    modifier, texture = "SPLITSTACK", 777
+    Click(4, "LeftButton")
+    prompt = QuantityPrompt()
+    prompt:GetEditBox():SetText("40")
+    Check(price.label.text == "40 ×   20 |T777|t", "valid currency-only price lost")
+    offerReads = 0
+    dialogs.Accept(prompt)
+    Check(offerReads == 1, "quantity acceptance read a second, unverified price")
+    Check(Confirmation() and #bought == 3, "currency-only purchase skipped confirmation")
+    Check(Confirmation().text:find("20 |T777|t Valorstones", 1, true), "confirmation lost currency name or amount")
+    count = 0
+    dialogs.Accept(Confirmation())
+    Check(#bought == 3, "incomplete cost accepted after confirmation")
+    local stock = 3
+    C_MerchantFrame.GetItemInfo = function(index)
+        local info = getItem(index)
+        if index == 4 then info.stackCount, info.numAvailable = 1, stock end
+        return info
+    end
+    GetMerchantItemCostInfo, GetMerchantItemCostItem = getCosts, getCost
+    Click(4, "LeftButton")
+    prompt = QuantityPrompt()
+    Check(prompt.text:find("up to 3.", 1, true), "limited stock ignored")
+    prompt:GetEditBox():SetText("12")
+    Check(price.label.text == "3 ×   30c", "total exceeded stock")
+    stock = 0
+    list:Refresh()
+    Check(not QuantityPrompt() and not price:IsShown(), "sold-out offer kept a stale total")
+    modifier = nil
+    Click(4, "RightButton")
+    Check(#bought == 3, "sold-out offer reached BuyMerchantItem")
+    modifier, stock = "SPLITSTACK", 4
+    Click(4, "LeftButton")
+    prompt = QuantityPrompt()
+    prompt:GetEditBox():SetText("4")
+    stock = 2
+    dialogs.Accept(prompt)
+    Check(#bought == 3, "stock dropped before accept")
+    C_MerchantFrame.GetItemInfo = getItem
+end
 Click(4, "LeftButton")
 quantity = QuantityPrompt()
 dialogs.Escape(quantity)

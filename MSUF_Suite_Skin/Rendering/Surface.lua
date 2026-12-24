@@ -425,7 +425,7 @@ local function ShowLayers(state, edgeAsset, hideFill)
 end
 
 -- Only SetActive/SetVisible can reuse their immediately preceding guard.
-local function RefreshState(state, checked)
+local function RefreshState(state, checked, keepButtonPaint)
     if not checked and not CanRefreshState(state) then return false end
     if state.syncNativeSelected then
         local selected = ReadNativeSelected(state.target)
@@ -433,9 +433,9 @@ local function RefreshState(state, checked)
             state.active = selected == true
         end
     end
-    local spec = state.spec
+    local spec, kind = state.spec, state.kind
     -- A panel can change ancestors between paints. Only mixed scopes need a fresh walk.
-    if state.kind == "button" or spec.listItem then
+    if kind == "button" or spec.listItem then
         state.solidScope = NS.DB.theme.solidSurfaces and NS.ResolveSolidScope(state.target, spec) or spec.solidScope
     elseif not state.solidScope or (NS.DB.theme.solidSurfaces and not Theme.IsAllSolidSurfaces()) then
         state.solidScope = NS.ResolveSolidScope(state.target, spec)
@@ -476,7 +476,7 @@ local function RefreshState(state, checked)
     end
 
     RefreshDepth(state, geometry, material, suppressNestedGlassFill or tintLayer or hideSquareChrome)
-    if state.kind == "button" then RefreshButtonState(state, geometry) end
+    if kind == "button" and not keepButtonPaint then RefreshButtonState(state, geometry) end
     if state.hoverOverlay then RefreshInteractiveHover(state, geometry) end
     ShowLayers(state, edgeAsset, hideIdleListFill or suppressNestedGlassFill or hideSquareChrome)
     if state.pattern or (NS.DB.theme.solidSurfaces and NS.DB.theme.solidTexture and NS.DB.theme.solidTexture ~= "") then
@@ -597,7 +597,7 @@ end
 -- A native tab hook has just supplied the live selection. Other callers
 -- cannot bypass a button that still needs a native selection read.
 function Surface.IsWarm(target, spec, active, nativeTab)
-    local state = NS.Registry.GetSurface(target)
+    local state = Registry.GetSurface(target)
     return state ~= nil and state.kind == "button" and state.spec == spec and state.visible == true
         and state.filledGlassAncestor == nil and IsPaintCurrent(state) and (state.active == true) == active
         and (nativeTab or not state.syncNativeSelected) and not state.pendingVisible and not state.pendingActive
@@ -707,12 +707,16 @@ end
 
 -- repaint: paint even a surface that already shows this state (a public
 -- selection change repaints once, as its full reconcile did).
-function Surface.SetActive(target, active, repaint)
+-- Only a warm fixed selection has already verified that the three state
+-- textures are current and independent of selection. A deferred paint must
+-- check them again.
+function Surface.SetActive(target, active, repaint, keepButtonPaint)
     local state = Registry.GetSurface(target)
     if not state then
         return false
     end
-    if not Safety.CanCreateRegions(state.target, state.spec and state.spec.allowImplicitProtected) then
+    local spec = state.spec
+    if not Safety.CanCreateRegions(state.target, spec and spec.allowImplicitProtected) then
         if not NS.IsCombatLocked() then return false, "protected" end
         local key = "surface-active:" .. tostring(target)
         state.pendingActive = key
@@ -735,7 +739,7 @@ function Surface.SetActive(target, active, repaint)
         return true
     end
     state.active = active
-    state.refresh(state, true)
+    state.refresh(state, true, keepButtonPaint)
     return true
 end
 

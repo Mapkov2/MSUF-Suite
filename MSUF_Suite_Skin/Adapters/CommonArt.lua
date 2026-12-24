@@ -1,13 +1,13 @@
 local _, NS = ...
 
 -- Retail Group Finder chrome, verified against Gethe/wow-ui-source upstream/live
--- at ab5cb850a3f65e742959e379c4689353a2f4549f (12.1.5.70961):
+-- at 1b7e7107d1f403ecbffa334516e711861f8eb15e (12.1.7.71586):
 --
---   Blizzard_GroupFinder/Blizzard_GroupFinder_Mainline.toc
+--   Blizzard_GroupFinder/Blizzard_GroupFinder.toc
 --   Blizzard_GroupFinder/Mainline/PVEFrame.{xml,lua}
 --   Blizzard_GroupFinder/Mainline/LFDFrame.xml
 --   Blizzard_GroupFinder/Mainline/LFGFrame.xml
---   Blizzard_GroupFinder/Mainline/LFGList.xml
+--   Blizzard_GroupFinder/Mainline/LFGList.{xml,lua}
 --   Blizzard_GroupFinder/Shared/RaidFinder.xml
 --   Blizzard_GroupFinder/Shared/ScenarioFinder.xml
 --   Blizzard_Menu/Mainline/MenuTemplates.xml
@@ -272,18 +272,23 @@ local Owners = Kit.NewOwners({
 CommonArt.owners = Owners.owners
 
 local function CategoryCardSelected(button, selectedCategory, selectedFilters)
-    if selectedCategory == nil then return false end
-    local categoryID = Field(button, "categoryID")
+    local categoryID = button.categoryID
     if not Public(categoryID) or selectedCategory ~= categoryID then return false end
-    local filters = Field(button, "filters")
+    local filters = button.filters
     return Public(filters) and selectedFilters == filters
 end
 
-local function SkinCategoryCard(state, button, selectedCategory, selectedFilters)
-    if not Public(button) or not button then return end
-    local spec = categoryCardSpecs[CategoryCardSelected(button, selectedCategory, selectedFilters)]
-    if NS.ControlSkin.IsWarm(button, state.owner, spec) or Read(button, "IsShown") == false then return end
-    SkinControl(state, button, spec)
+local function SkinCategoryCard(state, button, active)
+    if Read(button, "IsShown") == false then return end
+    local first = not state.surfaces[button]
+    if not first and NS.ControlSkin.SwitchFixedSelection(button, state.owner, categoryCardSpecs, active) then return end
+    if not NS.ControlSkin.ApplyButton(button, state.owner, categoryCardSpecs[active]) or not first then return end
+    state.surfaces[button] = true
+    -- A current card can regain full texture opacity independently of its
+    -- selection. ControlSkin owns alpha. Keep the two fixed artwork layers
+    -- hidden for the lifetime of the skin, including between list updates.
+    NS.Cosmetics.HideDecoration(button.Icon, state.owner)
+    NS.Cosmetics.HideDecoration(button.Cover, state.owner)
 end
 
 local function SkinCategoryCards(selection, state)
@@ -291,8 +296,15 @@ local function SkinCategoryCards(selection, state)
     if not Public(buttons) or type(buttons) ~= "table" then return end
     local selectedCategory, selectedFilters = Field(selection, "selectedCategory"), Field(selection, "selectedFilters")
     if not Public(selectedCategory) or not Public(selectedFilters) then selectedCategory, selectedFilters = nil, nil end
+    local isWarm, owner = NS.ControlSkin.IsWarm, state.owner
     for index = 1, #buttons do
-        SkinCategoryCard(state, buttons[index], selectedCategory, selectedFilters)
+        local button = buttons[index]
+        if Public(button) and type(button) == "table" then
+            local active = selectedCategory ~= nil and CategoryCardSelected(button, selectedCategory, selectedFilters)
+            if not isWarm(button, owner, categoryCardSpecs[active]) then
+                SkinCategoryCard(state, button, active)
+            end
+        end
     end
 end
 

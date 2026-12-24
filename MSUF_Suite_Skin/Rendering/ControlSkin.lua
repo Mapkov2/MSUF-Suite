@@ -423,10 +423,20 @@ end
 -- no native read: a caller that skips its apply on true keeps the native
 -- repairs (slot art, faded slices) its template needs.
 function ControlSkin.IsWarm(button, owner, spec)
-    local state = ControlSkin.states[button]
+    local state = states[button]
     if not state or not state.enabled or state.windowAction or state.owner ~= owner
         or spec == nil or state.fixedSpec ~= spec or fixedButtonSpecs[spec] ~= "stablePaint" then return false end
     return NS.Surface.IsWarm(button, state.spec, state.requestedActive == true)
+end
+
+-- The two immutable specs differ only in active. Keep the requested state
+-- in sync with the paint so an owner refresh preserves the new selection.
+function ControlSkin.SwitchFixedSelection(button, owner, specs, active)
+    if not ControlSkin.IsWarm(button, owner, specs[not active]) then return false end
+    local state = states[button]
+    if state.kind ~= "button" or not NS.Surface.SetActive(button, active, nil, true) then return false end
+    state.fixedSpec, state.requestedActive = specs[active], active
+    return true
 end
 
 local function ApplyButtonNow(button, owner, kind, spec)

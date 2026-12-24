@@ -37,54 +37,79 @@ local function Conceal(self, hidden)
     self.concealed = hidden
 end
 
--- Gold and item or currency costs of stacks of an offer. Only an offer paid
--- with items or currencies (extended) has costs to read.
-local function CostText(index, price, stacks, named, extended)
+-- The row only queries extended costs when advertised. At purchase time
+-- verify both sources, and never present or accept a partial price.
+local function CostText(index, info, named, capture)
+    local price, extended = info.price, info.hasExtendedCost
+    if not S.Finite(price) or price < 0 or not S.Public(extended) or type(extended) ~= "boolean" then return end
+    local count = 0
+    if named or extended then
+        count = GetMerchantItemCostInfo(index)
+        if not S.Finite(count) or count < 0 or count > MAX_COSTS or count % 1 ~= 0 or extended ~= (count > 0) then return end
+    end
     wipe(costParts)
-    if price > 0 then costParts[1] = C_CurrencyInfo.GetCoinTextureString(price * stacks) end
-    local count = extended and GetMerchantItemCostInfo(index)
-    for i = 1, S.Finite(count) and math.min(count, MAX_COSTS) or 0 do
+    if price > 0 then costParts[1] = C_CurrencyInfo.GetCoinTextureString(price) end
+    for i = 1, count do
         local texture, value, link, currency = GetMerchantItemCostItem(index, i)
-        if texture and S.Finite(value) then
-            local amount = string.format("%d %s", value * stacks, CreateSimpleTextureMarkup(texture, 0, 0))
-            local label = named and (S.PublicText(currency) or S.PublicText(link))
-            costParts[#costParts + 1] = label and string.format("%s %s", amount, label) or amount
+        if not S.Public(texture) or not texture or texture == 0 or texture == ""
+            or not S.Finite(value) or value <= 0 or value % 1 ~= 0 then return end
+        local icon = CreateSimpleTextureMarkup(texture, 0, 0)
+        local amount = string.format("%d %s", value, icon)
+        local label = named and (S.PublicText(currency) or S.PublicText(link))
+        costParts[#costParts + 1] = label and string.format("%s %s", amount, label) or amount
+        if capture then
+            local n = #capture
+            capture[n + 1], capture[n + 2], capture[n + 3] = value, icon, label or false
+            if not S.Public(currency) or not S.Public(link) then return end
+            if link and not currency then
+                local carried = C_Item.GetItemCount(link, false, false, true)
+                if not S.Finite(carried) then return end
+                capture.limit = math.min(capture.limit, math.floor(carried * info.stackCount / value))
+            end
         end
     end
     return table.concat(costParts, named and ", " or "  ")
 end
 
 ------------------------------------------------------------------ buying
--- One purchase of quantity items (nil: one stack); nil when the offer is gone.
-local function Offer(index, quantity)
+-- Always validate the unit price and bundle size, even for a bulk purchase.
+local function Offer(index, capture)
     local info = C_MerchantFrame.GetItemInfo(index)
     if not S.Public(info) or type(info) ~= "table" then return nil end
-    local stack = S.Finite(info.stackCount) and info.stackCount > 0 and info.stackCount or 1
-    local stacks = (quantity or stack) / stack
-    local price = S.Finite(info.price) and info.price or 0
-    local costs = GetMerchantItemCostInfo(index)
-    local extended = S.Finite(costs) and costs > 0
+    local stack, available = info.stackCount, info.numAvailable
+    if not S.Finite(stack) or stack < 1 or stack % 1 ~= 0 then return nil end
+    if not S.Finite(available) or (available ~= -1 and available < stack) then return nil end
+    local cost = CostText(index, info, true, capture)
+    if not cost then return nil end
     return {
-        index = index, quantity = quantity, amount = quantity or stack,
+        index = index, stack = stack, available = available,
         link = S.PublicText(GetMerchantItemLink(index)), name = S.PublicText(info.name),
-        gold = price * stacks, extended = extended,
-        cost = CostText(index, price, stacks, true, extended),
+        gold = info.price, extended = info.hasExtendedCost, cost = cost,
         refundable = C_MerchantFrame.IsMerchantItemRefundable(index) == true,
     }
 end
 
--- Purchases paid with items or currencies, or of at least Blizzard's high
--- price, ask first; Blizzard's own rows do the same.
-local function NeedsConfirmation(offer)
-    return offer.extended or offer.gold >= MERCHANT_HIGH_PRICE_COST
+-- Scale only the verified offer, preserving the currency names for confirmation.
+local function BundleCost(data, stacks, named)
+    local gold = data.offer.gold
+    wipe(costParts)
+    if gold > 0 then costParts[1] = C_CurrencyInfo.GetCoinTextureString(gold * stacks) end
+    for i = 1, #data, 3 do
+        local amount = string.format("%d %s", data[i] * stacks, data[i + 1])
+        local label = named and data[i + 2]
+        costParts[#costParts + 1] = label and string.format("%s %s", amount, label) or amount
+    end
+    if #costParts == 0 then return C_CurrencyInfo.GetCoinTextureString(0) end
+    return table.concat(costParts, named and ", " or "  ")
 end
 
 -- A dialog answered after the stock changed must not buy another offer.
 local function StillOffered(offer)
     if not Showing(M) then return false end
-    local current = Offer(offer.index, offer.quantity)
+    local current = Offer(offer.index)
     local same = current and current.link == offer.link and current.name == offer.name
-        and current.amount == offer.amount and current.gold == offer.gold and current.cost == offer.cost
+        and current.stack == offer.stack and current.available == offer.available
+        and current.gold == offer.gold and current.cost == offer.cost
         and current.extended == offer.extended and current.refundable == offer.refundable
     if not same then NS.Print(S.Text("The merchant's offers changed; nothing was bought.")) end
     return same
@@ -92,71 +117,106 @@ end
 
 -- The questions are Blizzard's generic dialogs (S.Confirm and S.AskText,
 -- MSUF_Suite_Modules/Dialogs.lua).
-local function ConfirmPurchase(offer)
+local function ConfirmPurchase(offer, quantity, cost)
     local item = offer.link or offer.name or ""
-    if offer.amount > 1 then item = string.format("%dx %s", offer.amount, item) end
-    local text = string.format(S.Text("Buy %s for %s?"), item, offer.cost)
+    local amount = quantity or offer.stack
+    if amount > 1 then item = string.format("%dx %s", amount, item) end
+    local text = string.format(S.Text("Buy %s for %s?"), item, cost)
     if not offer.refundable then text = text .. "\n\n" .. S.Text("This purchase cannot be refunded.") end
     S.Confirm(CONFIRM, {
         text = "%s", text_arg1 = text,
         acceptText = S.Text("Buy"), cancelText = S.BlizzardText("CANCEL", "Cancel"),
         showAlert = true,
         callback = function()
-            if StillOffered(offer) then BuyMerchantItem(offer.index, offer.quantity) end
+            if StillOffered(offer) then BuyMerchantItem(offer.index, quantity) end
         end,
     })
 end
 
-local function Purchase(index, quantity, pickup)
-    local offer = Offer(index, quantity)
+local function Purchase(offer, pickup, quantity, data)
     if not offer then return end
-    if NeedsConfirmation(offer) then
-        ConfirmPurchase(offer)
+    local stacks = quantity and quantity / offer.stack or 1
+    if offer.extended or offer.gold * stacks >= MERCHANT_HIGH_PRICE_COST then
+        ConfirmPurchase(offer, quantity, data and BundleCost(data, stacks, true) or offer.cost)
     elseif pickup then
-        PickupMerchantItem(index)
+        PickupMerchantItem(offer.index)
     else
-        BuyMerchantItem(index, quantity)
+        BuyMerchantItem(offer.index, quantity)
     end
-end
-
--- How many items of one offer the money and carried cost items pay for,
--- the way MerchantItemButton_OnModifiedClick counts them.
-local function Affordable(index, info, most)
-    local stack = S.Finite(info.stackCount) and info.stackCount > 0 and info.stackCount or 1
-    local limit = most
-    if S.Finite(info.price) and info.price > 0 then limit = math.floor(GetMoney() / (info.price / stack)) end
-    local count = GetMerchantItemCostInfo(index)
-    for i = 1, S.Finite(count) and math.min(count, MAX_COSTS) or 0 do
-        local _, value, link, currency = GetMerchantItemCostItem(index, i)
-        if link and not currency and S.Finite(value) and value > 0 then
-            local carried = C_Item.GetItemCount(link, false, false, true)
-            limit = math.min(limit, math.floor(carried / (value / stack)))
-        end
-    end
-    return math.min(limit, most), stack
 end
 
 -- Whole stacks only, never more than the dialog offered.
+local function WholeAmount(data, text)
+    local amount = S.Public(text) and tonumber(text)
+    if not S.Finite(amount) or amount < data.stack then return 0 end
+    return math.floor(math.min(amount, data.limit) / data.stack) * data.stack
+end
+
 local function QuantityAccepted(data, text)
-    local amount = tonumber(text)
-    if not amount or not StillOffered(data.offer) then return end
-    amount = math.floor(math.min(amount, data.limit) / data.stack) * data.stack
-    if amount >= data.stack then Purchase(data.index, amount, false) end
+    local amount = WholeAmount(data, text)
+    if amount > 0 and StillOffered(data.offer) then Purchase(data.offer, false, amount, data) end
+end
+
+-- One label per reused prompt. Never inspect input in other dialogs.
+local totals, quantityOffer = {}, nil
+local function UpdateTotal(edit)
+    local total = totals[edit]
+    local data = total.data
+    if not data then return end
+    local amount = WholeAmount(data, edit:GetText())
+    if amount == total.amount then return end
+    total.amount = amount
+    if amount == 0 then
+        total:Hide()
+        return
+    end
+    total.label:SetText(("%d ×   %s"):format(amount, BundleCost(data, amount / data.stack)))
+    total:Show()
+end
+
+local function ShowTotal(dialog, edit, data)
+    local total = totals[edit]
+    if not total then
+        total = S.CreateFrame("Frame")
+        total:SetParent(dialog)
+        totals[edit] = total
+        total:SetPoint("TOP", dialog, "BOTTOM", 0, -2)
+        total:SetSize(300, 30)
+        local bg = S.CreateTexture(total, nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(.025, .04, .07, .96)
+        total.label = S.CreateFontString(total, nil, "OVERLAY", "GameFontHighlight")
+        total.label:SetPoint("CENTER")
+        edit:HookScript("OnTextChanged", UpdateTotal)
+    end
+    total.data, quantityOffer = data, data.offer
+    UpdateTotal(edit)
 end
 
 -- The edit box belongs to Blizzard's shared dialog frame, whose own code
 -- never makes it numeric: the next dialog gets it back as it was.
 local function QuantityHidden(dialog)
-    dialog:GetEditBox():SetNumeric(false)
+    local edit = dialog:GetEditBox()
+    local total = totals[edit]
+    if total then
+        total:Hide()
+        total.amount, total.data, quantityOffer = nil, nil, nil
+    end
+    edit:SetNumeric(false)
 end
 
 local function AskQuantity(index)
     local most = GetMerchantItemMaxStack(index)
-    local info = C_MerchantFrame.GetItemInfo(index)
-    if not S.Finite(most) or most <= 1 or not S.Public(info) or type(info) ~= "table" then return end
-    local limit, stack = Affordable(index, info, most)
+    if not S.Finite(most) or most <= 1 then return end
+    local data = { limit = most }
+    local offer = Offer(index, data)
+    if not offer then return end
+    local stack, limit = offer.stack, data.limit
+    if offer.gold > 0 then limit = math.min(limit, math.floor(GetMoney() * stack / offer.gold)) end
+    if offer.available >= 0 then limit = math.min(limit, offer.available) end
+    limit = math.floor(limit / stack) * stack
     if limit < stack then return end
-    local data = { index = index, stack = stack, limit = limit, offer = Offer(index) }
+    data.offer, data.stack, data.limit = offer, stack, limit
     data.text = S.Text("Buy how many %s? You can buy up to %d.")
     data.text_arg1, data.text_arg2 = data.offer.link or data.offer.name or "", limit
     data.acceptText, data.cancelText = S.BlizzardText("ACCEPT", "Accept"), S.BlizzardText("CANCEL", "Cancel")
@@ -168,6 +228,7 @@ local function AskQuantity(index)
     edit:SetNumeric(true)
     edit:SetText(tostring(stack))
     edit:HighlightText()
+    ShowTotal(dialog, edit, data)
 end
 
 ------------------------------------------------------------------ selling
@@ -271,7 +332,7 @@ local function RowClick(row, button)
         SellCursorItem()
         return
     end
-    Purchase(index, nil, button == "LeftButton")
+    Purchase(Offer(index), button == "LeftButton")
 end
 
 local function RowDrag(row)
@@ -404,8 +465,7 @@ local function Fill(row, index, info)
     local stack = S.Finite(info.stackCount) and info.stackCount or 1
     row.count:SetText(stack > 1 and stack or "")
     row.stock:SetText(S.Finite(available) and available > 0 and string.format("(%d)", available) or "")
-    local extended = S.Public(info.hasExtendedCost) and info.hasExtendedCost == true
-    row.cost:SetText(CostText(index, S.Finite(info.price) and info.price or 0, 1, false, extended))
+    row.cost:SetText(CostText(index, info, false) or "?")
     local shade = CanAffordMerchantItem(index) == false and .6 or 1
     row.cost:SetTextColor(shade, shade, shade)
     row.quest:SetShown(info.isQuestStartItem == true)
@@ -641,6 +701,7 @@ local function Closed(self)
 end
 
 local function OffersChanged(self)
+    if quantityOffer and not StillOffered(quantityOffer) then S.HideQuestion(QUANTITY) end
     self.offerCount = nil
     self:Paint()
 end

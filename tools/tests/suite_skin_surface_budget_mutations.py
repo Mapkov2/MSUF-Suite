@@ -10,8 +10,8 @@ LUA = os.environ.get("MSUF_LUA51", r"C:\Users\Marco\AppData\Local\Temp\msuf-lua5
 CONTRACT = ROOT / "tools/tests/suite_skin_surface_budget_contract.lua"
 CASES = [
     ("selection-pass", "Rendering/Surface.lua",
-     '    state.active = active\n    state.refresh(state, true)',
-     '    state.active = active\n    state.refresh(state)',
+     '    state.active = active\n    state.refresh(state, true, keepButtonPaint)',
+     '    state.active = active\n    state.refresh(state, nil, keepButtonPaint)',
      "selection protection pass budget exceeded"),
     ("visibility", "Rendering/Surface.lua",
      'if state.visible == (visible == true) and IsPaintCurrent(state)',

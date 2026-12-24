@@ -70,6 +70,32 @@ assert(not ControlSkin.IsWarm(button, "other-owner", selected), "IsWarm ignored 
 assert(not ControlSkin.IsWarm(button, "warm-owner", { active = true }), "IsWarm accepted another spec table")
 assert(not ControlSkin.IsWarm(NativeButton(), "warm-owner", selected), "IsWarm accepted an unskinned button")
 
+-- A fixed selection changes the fill and edge, never the three state textures.
+do
+    local specs = { [false] = ControlSkin.MarkFixedButtonSpec({ active = false }, true), [true] = selected }
+    local card = NativeButton()
+    assert(ControlSkin.ApplyButton(card, "cards", specs[false]))
+    local material, paints = CountPaints(card)
+    local writes = 0
+    for _, slot in ipairs({ material.highlight, material.pushed, material.disabled }) do
+        local setColor = slot.SetVertexColor
+        slot.SetVertexColor = function(...) writes = writes + 1; return setColor(...) end
+    end
+    assert(not ControlSkin.SwitchFixedSelection(card, "other", specs, true))
+    card.protected, card.explicit = true, true
+    assert(not ControlSkin.SwitchFixedSelection(card, "cards", specs, true))
+    card.protected, card.explicit = false, false
+    assert(paints.paints == 0 and ControlSkin.IsWarm(card, "cards", specs[false]))
+    assert(ControlSkin.SwitchFixedSelection(card, "cards", specs, true))
+    assert(material.active and paints.paints == 1 and writes == 0, "selection repainted unchanged state textures")
+    assert(ControlSkin.RefreshOwner("cards") and writes == 3 and ControlSkin.IsWarm(card, "cards", selected),
+        "owner refresh lost the selection or skipped a full texture repair")
+    material.pendingVisible = "surface-visible:cards"
+    assert(not ControlSkin.SwitchFixedSelection(card, "cards", specs, false))
+    material.pendingVisible = nil
+    assert(ControlSkin.SwitchFixedSelection(card, "cards", specs, false) and not material.active and writes == 3)
+end
+
 -- A settings change repaints once, then the warm path holds again.
 NS.Registry.NotifyListeners("profile", "changed")
 assert(not ControlSkin.IsWarm(button, "warm-owner", selected), "IsWarm missed a settings generation")

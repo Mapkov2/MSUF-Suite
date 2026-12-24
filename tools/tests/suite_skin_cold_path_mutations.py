@@ -61,12 +61,7 @@ CASES = [
      '        request.error = true\n', '',
      "sibling reveal erased a deferred frame error", False),
     ("common-card-cancellation", "CommonArt.lua",
-     '''    if Kit.IsHidden(root) then
-        state.painted = false
-        Kit.DeferHidden(root, state, ApplyDeferred, state, nil, nil, 20)
-        return
-    end''',
-     '    if Kit.DeferHidden(root, state, ApplyDeferred, state, nil, nil, 20) then return end',
+     '            Kit.DeferHidden(root, state, ScheduleCategoryCards, selection, state, nil, 20)', '',
      "Group Finder lost a category updated while hidden", False),
     ("retained-catalog-metrics", "GenericWindowsCatalog.lua",
      '    result.applied, result.reason = applied, reason',
