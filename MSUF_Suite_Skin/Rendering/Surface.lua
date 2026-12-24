@@ -545,11 +545,8 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
     return state
 end
 
--- A spec is caller-owned and read-only here: Surface keeps a reference and
--- reads it again on every refresh (theme and token changes). Callers may
--- share one spec between surfaces and rewrite it in place only when they
--- attach every surface that uses it again right afterwards (WindowActionSkin
--- and ControlSkin do); Surface never writes to a spec.
+-- Surface reads the caller's spec on every refresh. After changing a shared spec in place,
+-- WindowActionSkin and ControlSkin must immediately reattach every surface that uses it.
 function Surface.Attach(target, spec, checked)
     if not target then
         return nil, "invalid target"
@@ -705,11 +702,8 @@ function Surface.SkinOwnedButton(button, spec, active, syncNativeSelected, nativ
     return state
 end
 
--- repaint: paint even a surface that already shows this state (a public
--- selection change repaints once, as its full reconcile did).
--- Only a warm fixed selection has already verified that the three state
--- textures are current and independent of selection. A deferred paint must
--- check them again.
+-- Public selection changes repaint even if already selected. Only warm fixed buttons
+-- can reuse all three state textures. Deferred paints must check again.
 function Surface.SetActive(target, active, repaint, keepButtonPaint)
     local state = Registry.GetSurface(target)
     if not state then

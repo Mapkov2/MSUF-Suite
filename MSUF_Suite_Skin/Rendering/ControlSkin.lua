@@ -1,10 +1,7 @@
 local _, NS = ...
 
--- Reversible skins for foreign Blizzard controls. Adapters choose a named
--- template API (ThreeSlice, UIPanel button, tab, or search box), may group
--- controls by owner, and can Refresh, Enable, Disable, or disable that owner.
--- All ownership is external; this module never adds fields or scripts to the
--- foreign frame.
+-- Adapters group reversible Blizzard control skins by owner and template.
+-- Keep state outside the native control and never add fields or scripts.
 local weakKeys = { __mode = "k" }
 local ControlSkin = {
     states = setmetatable({}, weakKeys),
@@ -407,21 +404,15 @@ end
 
 local fixedButtonSpecs = setmetatable({}, { __mode = "k" })
 
--- The owner supplies an immutable spec; native assets and bindings still refresh.
--- reusePaint: the owner verified that its template never rewrites the owned
--- fill or the highlight/pushed/disabled slot art, so a warm re-apply of the
--- same spec (also an active one) keeps the current material paint. Native art,
--- slot bindings and faded slices are still repaired on every apply.
+-- Immutable specs may reuse paint when templates preserve the fill and all three state textures.
+-- Always repair native art, slot bindings and faded slices.
 function ControlSkin.MarkFixedButtonSpec(spec, reusePaint)
     fixedButtonSpecs[spec] = reusePaint and "stablePaint" or true
     return spec
 end
 
--- True when button already shows a reusePaint spec for owner: applied (not as
--- a window action), visible, painted for the current settings generation in
--- the requested selection, with nothing deferred by combat. Owned state only,
--- no native read: a caller that skips its apply on true keeps the native
--- repairs (slot art, faded slices) its template needs.
+-- Check owned state only. Callers skipping a warm apply still repair native slots and faded slices.
+-- The button must show the requested selection for the current generation without deferred work.
 function ControlSkin.IsWarm(button, owner, spec)
     local state = states[button]
     if not state or not state.enabled or state.windowAction or state.owner ~= owner
