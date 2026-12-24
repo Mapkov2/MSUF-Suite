@@ -44,6 +44,7 @@ local objectiveContent = {
     B.Bool("groupQuestsByHeader", "Group quests by zone and dungeon name", false),
     B.Tooltip(B.Choice("questZoneSort", "Quest group order", 1, { "Quest log order", "Alphabetically", "By quest level", "Custom order" }),
         "Drag a group name in the tracker to set the custom order."),
+    B.Bool("questRecentFirst", "Recently updated quests first", false),
     B.Bool("questCurrentZoneFirst", "Show the current quest zone first"),
     B.String("questZoneOrder", "Custom quest group order", "", 3800),
     B.Tooltip(B.Choice("trackerGroupSort", "Tracker group order", 1, { "Default order", "Custom order" }),

@@ -151,6 +151,7 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "groupQuestsByZone", ALL, "suite_hud_objectives_content", basics = true },
         { "groupQuestsByHeader", ALL, "suite_hud_objectives_content", basics = true },
         { "questZoneSort", ALL, "suite_hud_objectives_content", requires = "groupQuestsByHeader=true", basics = true },
+        { "questRecentFirst", ALL, "suite_hud_objectives_content", basics = true },
         { "questCurrentZoneFirst", ALL, "suite_hud_objectives_content", requires = "groupQuestsByHeader=true" },
         { "questZoneOrder", ALL, "suite_hud_objectives_content", noControl = true, hidden = true },
     },

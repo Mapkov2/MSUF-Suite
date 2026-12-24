@@ -210,6 +210,9 @@ local function WidgetEvent(self, widget)
 end
 
 local function RequestEventSources(self, event, ...)
+    if self.config.questRecentFirst and (event == "QUEST_WATCH_UPDATE" or event == "QUEST_ACCEPTED") then
+        O.NoteQuestActivity(self, ...)
+    end
     if event == "QUEST_WATCH_UPDATE" and O.QueueWatch(self, ...) then return end
     if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
         O.ZoneContext(self)
@@ -677,6 +680,7 @@ function M:Enable()
 end
 
 function M:Refresh()
+    if not self.config.questRecentFirst then self.recentQuests, self.recentRows, self.recentOutput = nil, nil, nil end
     self.focusCombat = NS.InCombat()
     if Raid then Raid.PrepareClock(self) end
     UpdateMinimapDock(self)
@@ -723,6 +727,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    self.recentQuests, self.recentRows, self.recentOutput = nil, nil, nil
     O.StopTravel(self)
     self.questView, self.itemKey, self.itemButtons = nil, nil, nil
     self.wantsMapDock, self.eventState = nil, nil

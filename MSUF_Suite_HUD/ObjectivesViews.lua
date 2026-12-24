@@ -109,6 +109,18 @@ function O.PrepareQuests(self, list, c, first)
     list.readyCount, list.completedCount = turnIns, ready
 end
 
+-- A bounded recency list, independent of the pooled entry objects.
+function O.NoteQuestActivity(self, id)
+    if not Finite(id) or id <= 0 then return end
+    local recent = self.recentQuests or {}
+    self.recentQuests = recent
+    if recent[1] == id then return end
+    local pos = 1
+    while pos < 40 and recent[pos] and recent[pos] ~= id do pos = pos + 1 end
+    for i = pos, 2, -1 do recent[i] = recent[i - 1] end
+    recent[1] = id
+end
+
 -- A watch update is narrow only when every other event in the batch agrees.
 function O.QueueWatch(self, id)
     if not Finite(id) or id <= 0 or self.dirty.quests or self.dirty.world then return false end

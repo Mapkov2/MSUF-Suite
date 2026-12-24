@@ -53,7 +53,7 @@ P.ObjectivesHomesData = {
         important = { ["Color"] = "importantColor" },
         regular = { ["Color"] = "questsColor",
             ["tracks/Grouped by zone"] = "groupQuestsByZone",
-            ["order/Quests by zone"] = "groupQuestsByHeader questZoneSort questCurrentZoneFirst questZoneOrder" },
+            ["order/Quests by zone"] = "questRecentFirst groupQuestsByHeader questZoneSort questCurrentZoneFirst questZoneOrder" },
         world = { ["Color"] = "worldColor" },
         bonus = { ["Color"] = "bonusColor" },
         scenario = { ["Color"] = "scenarioColor" },

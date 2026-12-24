@@ -208,6 +208,40 @@ end
 -- Projection uses just the rows already read for the watched quests.
 local SHOW_ALL = S.Text("Show all objectives")
 local SHOW_PINNED = S.Text("Show pinned quests only")
+-- Project to scratch so clearing the option immediately restores the
+-- original order. Pins, group order and the source snapshot never move.
+local function RecentFirst(self, entries)
+    local recent = self.recentQuests
+    if not recent or not entries or #entries < 2 then return entries end
+    local sorted = self.recentRows or {}
+    self.recentRows = sorted
+    local n = 0
+    for i = 1, #entries do
+        local entry = entries[i]
+        sorted[entry.id] = entry
+    end
+    local output = self.recentOutput or {}
+    self.recentOutput = output
+    for i = 1, #recent do
+        local entry = sorted[recent[i]]
+        if entry then
+            n = n + 1
+            output[n] = entry
+            sorted[entry.id] = nil
+        end
+    end
+    for i = 1, #entries do
+        local entry = entries[i]
+        if sorted[entry.id] then
+            n = n + 1
+            output[n] = entry
+            sorted[entry.id] = nil
+        end
+    end
+    for i = #output, n + 1, -1 do output[i] = nil end
+    return output
+end
+
 local function ProjectPins(self)
     local pins = self.questFocus
     if not pins or #pins == 0 then return end
@@ -292,12 +326,14 @@ function O.BuildFlat(self, c, grouped, closingKey, order, groups, sectionKeys)
                     entries = SectionEntries(self, entries, mode)
                 end
                 if mode then entries = O.FilterRows(self, entries, mode, group) end
+                if c.questRecentFirst then entries = RecentFirst(self, entries) end
                 flatCount = AddFlat(flat, flatCount, group, entries, c, self.collapsedGroups,
                     self.collapsedEntries, groups, sectionKeys, closingKey, section)
                 totalEntries = totalEntries + #entries
             end
         end
         local entries = mode and O.FilterRows(self, grouped[group], mode, group) or grouped[group]
+        if c.questRecentFirst and WATCHED_QUEST_GROUPS[group] then entries = RecentFirst(self, entries) end
         flatCount = AddFlat(flat, flatCount, group, entries, c, self.collapsedGroups,
             self.collapsedEntries, groups, sectionKeys, closingKey)
         totalEntries = totalEntries + #entries

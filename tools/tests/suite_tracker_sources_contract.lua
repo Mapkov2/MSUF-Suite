@@ -1246,6 +1246,21 @@ do
     Fire("BAG_UPDATE_COOLDOWN")
     assert(button.hotkey.text == "G" and not button.cooldown.duration)
     assert(Entry("quests", 42).text.text:find("Dungeon 5", 1, true))
+    local function Position(id)
+        for i, item in ipairs(tracker.previousFlat) do
+            if item.key == "entry:quests:" .. id then return i end
+        end
+    end
+    config.questRecentFirst = true
+    tracker:Refresh()
+    local first, second = Position(41), Position(42)
+    assert(first and second and first < second)
+    count = 0
+    Fire("QUEST_WATCH_UPDATE", 42)
+    assert(Position(42) < Position(41) and count == 1, "recent quest did not move on narrow update")
+    config.questRecentFirst = false
+    tracker:Refresh()
+    assert(Position(41) == first and Position(42) == second, "original order not restored")
     count, charges = 0, 2
     Fire("QUEST_WATCH_UPDATE", 41)
     assert(button.countText.text == 2 and tracker.questItemShortcut.countText.text == 2)
