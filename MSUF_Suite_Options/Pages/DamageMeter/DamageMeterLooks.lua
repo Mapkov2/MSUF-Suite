@@ -33,21 +33,19 @@ end
 
 -- MSUF Blizzard's meter colors: the setup preset's meter settings with the installer's setup defaults
 -- (Presets.SetupDefaults, as Installer.lua FactoryProfile applies them), a missing or mistyped one at its catalog
--- default. Only the meter's table is read: preparing the whole profile (ProfileIO.PrepareProfile) would normalize
--- every module and triple the page's first open. Decoded once, on the first show of the look page; nil while the
--- presets cannot load. suite_damage_meter_looks_contract.lua pins these values to the installer's full path.
+-- default. The preset supplies just the card's keys; the installer still applies its own setup colors below.
 local blizzard
 local function BlizzardValues()
     if blizzard ~= nil then return blizzard or nil end
     local Presets, IO = Suite.Presets, Suite.ProfileIO
     local text = Presets and Presets.Layout("blizzard", "Module")
     if type(text) ~= "string" then return nil end
-    local raw = IO.RawModule(text, ID)
+    local raw = P.LookPage.BlizzardModule(text, ID)
     if type(raw) ~= "table" then
         if select(2, IO.StorageCodec()) then blizzard = false end
         return nil
     end
-    local modules = { [ID] = Suite.CopyValue(raw) }
+    local modules = { [ID] = raw }
     Presets.SetupDefaults(modules, "blizzard")
     local meter, rules, values = modules[ID], P.catalog[ID].rules, { look = LOOK.CUSTOM }
     for key in pairs(P.catalog[ID].look.visualKeys) do

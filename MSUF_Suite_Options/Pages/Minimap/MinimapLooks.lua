@@ -71,16 +71,14 @@ local function Same(a, b)
     return true
 end
 
--- The minimap look of the "MSUF Blizzard" setup preset, read once through the setup preset reader (the installer's:
--- decode, then the layout's symbol pair). nil when the presets cannot load (combat, addon missing) or the look is
--- one of the style presets.
+-- Apply the installer's layout to a private copy of the bundled look, then hide duplicate styles.
 local blizzard
 local function BlizzardValues()
     if blizzard ~= nil then return blizzard or nil end
     local compact = Suite.Presets.Layout(BLIZZARD, "Module")
-    local source = compact and Suite.ProfileIO.RawModule(compact, ID)
+    local source = compact and P.LookPage.BlizzardModule(compact, ID)
     if not source then return nil end
-    local modules = { [ID] = Suite.CopyValue(source) }
+    local modules = { [ID] = source }
     Suite.Presets.ApplyLayout(modules, { layout = BLIZZARD })
     local rules, values = P.catalog[ID].rules, {}
     for _, key in ipairs(Keys()) do

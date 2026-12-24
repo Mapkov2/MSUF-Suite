@@ -6,6 +6,15 @@ local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local Page = {}
 P.LookPage = Page
+
+-- Only the matching bundled preset has a projection. Alternate payloads still use the full reader.
+function Page.BlizzardModule(text, id)
+    local suite = P.Suite
+    local looks = suite.Presets.blizzardLooks
+    if looks and text == looks.source and looks[id] then return suite.CopyValue(looks[id]) end
+    return suite.ProfileIO.RawModule(text, id)
+end
+
 Page.CURRENT = "current"
 local CURRENT, PICK = Page.CURRENT, {}
 local PAD, GAP, NAME_ROW, MIN_CARD, MIN_TILE, CHIP_H, WIDE_H = 16, 10, 34, 200, 110, 30, 58

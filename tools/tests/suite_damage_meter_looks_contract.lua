@@ -114,6 +114,11 @@ Check(P.EditorHomes.Of(mod) ~= nil, "the page does not use its homes")
 M.frame:SetWidth(1059)
 M.scrollFrame:SetWidth(800)
 M.GetContentMetrics = function() return 1000, 720 end
+local readModule, reads = Suite.ProfileIO.RawModule, 0
+Suite.ProfileIO.RawModule = function(...)
+    reads = reads + 1
+    return readModule(...)
+end
 assert(M.SelectPage(mod.page), "the damage meter page did not open")
 mw:RunTimers(1000)
 local ui = assert(mod.nav.ui, "the page did not attach the editor")
@@ -160,6 +165,8 @@ assert(page and board, "no look page")
 -- The simulated host does not run OnShow on Show.
 MenuWorld.FireScript(page.frame, "OnShow")
 MenuWorld.FireScript(board, "OnShow")
+Suite.ProfileIO.RawModule = readModule
+Check(reads == 0, "the first look decoded the full installer profile")
 Check(Looks.Active() and P.EditorRegistry.Scope(mod) == Window.ALL, "the page did not open on the looks")
 Check(not ui.elementPanel:IsShown() and not ui.inspector:IsShown(), "the list or the settings show beside the looks")
 Check(board:IsShown() and board.slots[1] and board.slots[2] and board.slots[2]:IsShown(), "the preview does not show both windows")
@@ -306,8 +313,9 @@ for key in pairs(P.catalog[ID].look.visualKeys) do
     Check(values and values[key] == installed[key], ("the Blizzard card's %s is %s, MSUF Blizzard installs %s"):format(key,
         tostring(values and values[key]), tostring(installed[key])))
 end
--- Shared raw module cache: reading Minimap from the same Blizzard setup preset reuses the
--- decoded envelope (zero extra codec calls) and matches PrepareProfile + ApplyLayout on every look key.
+-- Keep the generic preset reader independent of the two look cards. Its second
+-- module must still reuse the first decode and return an isolated copy.
+assert(Suite.ProfileIO.RawModule(blizzardText, ID))
 do
     local storageCodec, codecCalls = Suite.ProfileIO.StorageCodec, 0
     Suite.ProfileIO.StorageCodec = function(...)
@@ -336,6 +344,17 @@ do
     end
     Check(rawModules.minimap[mapLook.key] == fullModules.minimap[mapLook.key],
         "raw minimap Blizzard stylePreset differed from PrepareProfile")
+end
+for _, id in ipairs({ ID, "minimap" }) do
+    local raw = assert(Suite.ProfileIO.RawModule(blizzardText, id))
+    local card = assert(P.LookPage.BlizzardModule(blizzardText, id))
+    local look = P.catalog[id].look
+    for key in pairs(look.visualKeys) do
+        Check(card[key] == raw[key], id .. " Blizzard projection drifted at " .. key)
+    end
+    Check(card[look.key] == raw[look.key], id .. " Blizzard look key drifted")
+    card[look.key] = -999
+    Check(P.LookPage.BlizzardModule(blizzardText, id)[look.key] == raw[look.key], id .. " shared a mutable look")
 end
 -- Current look brings back what was set before the first pick.
 Click(page.cards[1])

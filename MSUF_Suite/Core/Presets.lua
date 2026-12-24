@@ -11,6 +11,7 @@ function Presets.Publish(source)
     for key, value in pairs(source) do
         if type(value) == "string" then Suite[key] = value end
     end
+    Presets.blizzardLooks = source.BlizzardLooks
     published = true
 end
 
