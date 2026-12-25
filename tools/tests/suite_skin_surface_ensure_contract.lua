@@ -372,6 +372,100 @@ do
     NS.Theme.SetAppearance("shellOpacity", opacity)
 end
 
+-- Closed, unprotected, named UIParent-child windows with a native OnShow
+-- defer look/color repaints until their OnShow fires, then flush Surface and
+-- registered root listeners synchronously. Open, unnamed, protected or
+-- disabled-skin targets still repaint eagerly.
+do
+    local uiParent = Target()
+    UIParent = uiParent
+    local function Window(name, opts)
+        opts = opts or {}
+        local win = { name = name, shown = opts.shown ~= false, protected = opts.protected == true,
+            explicit = opts.explicit == true, scripts = opts.noShow and {} or { OnShow = Noop }, hooks = {} }
+        function win:IsForbidden() return false end
+        function win:IsProtected() return self.protected, self.explicit end
+        function win:GetObjectType() return "Frame" end
+        function win:GetParent() return uiParent end
+        function win:GetName() return self.name end
+        function win:IsVisible() return self.shown end
+        function win:HasScript(script) return self.scripts[script] ~= nil end
+        function win:GetScript(script) return self.scripts[script] end
+        function win:HookScript(script, fn)
+            local list = self.hooks[script] or {}
+            list[#list + 1] = fn
+            self.hooks[script] = list
+        end
+        function win:CreateTexture() return Texture() end
+        function win:Show()
+            self.shown = true
+            for _, fn in ipairs(self.hooks.OnShow or {}) do fn(self) end
+        end
+        if name then _G[name] = win end
+        return win
+    end
+    local function Child(parent)
+        local child = Target()
+        function child:GetParent() return parent end
+        return child
+    end
+    local closedWin = Window("MSUFClosedDeferWindow", { shown = false })
+    local openWin = Window("MSUFOpenEagerWindow", { shown = true })
+    local protectedWin = Window("MSUFProtectedDeferWindow", { shown = false, protected = true, explicit = true })
+    local implicitWin = Window("MSUFImplicitDeferWindow", { shown = false, protected = true, explicit = false })
+    local unnamedWin = Window(nil, { shown = false })
+    local closedChild = Child(closedWin)
+    local openChild = Child(openWin)
+    local protectedChild = Child(protectedWin)
+    local implicitChild = Child(implicitWin)
+    local unnamedChild = Child(unnamedWin)
+    local flushCount = 0
+    NS.Registry.RegisterRootFlush(function(root)
+        if root == closedWin then flushCount = flushCount + 1 end
+    end)
+    Surface.Attach(closedChild, spec)
+    Surface.Attach(openChild, spec)
+    Surface.Attach(protectedChild, spec)
+    Surface.Attach(implicitChild, spec)
+    Surface.Attach(unnamedChild, spec)
+    local closedState = NS.Registry.GetSurface(closedChild)
+    local openState = NS.Registry.GetSurface(openChild)
+    local closedPaints, openPaints, protPaints, implPaints, unnamedPaints = 0, 0, 0, 0, 0
+    local origClosed, origOpen = closedState.refresh, openState.refresh
+    local protState, unnamedState = NS.Registry.GetSurface(protectedChild), NS.Registry.GetSurface(unnamedChild)
+    local implState = NS.Registry.GetSurface(implicitChild)
+    local origProt, origImpl, origUnnamed = protState.refresh, implState.refresh, unnamedState.refresh
+    closedState.refresh = function(s) closedPaints = closedPaints + 1; return origClosed(s) end
+    openState.refresh = function(s) openPaints = openPaints + 1; return origOpen(s) end
+    protState.refresh = function(s) protPaints = protPaints + 1; return origProt(s) end
+    implState.refresh = function(s) implPaints = implPaints + 1; return origImpl(s) end
+    unnamedState.refresh = function(s) unnamedPaints = unnamedPaints + 1; return origUnnamed(s) end
+
+    Check(NS.Registry.RefreshAll(), "RefreshAll refused out of combat")
+    Check(closedPaints == 0 and closedState.stale == true and implPaints == 0 and implState.stale == true,
+        "closed named window painted eagerly")
+    Check(openPaints == 1 and protPaints == 1 and unnamedPaints == 1,
+        "open, explicitly protected or unnamed window was deferred")
+    Check(flushCount == 0, "root flush ran before closed window opened")
+    closedWin:Show()
+    implicitWin:Show()
+    Check(closedPaints == 1 and closedState.stale == nil and implPaints == 1 and implState.stale == nil and flushCount == 1,
+        "closed window OnShow did not flush stale surface and root listeners")
+    closedWin.shown = false
+    closedWin:Show()
+    Check(closedPaints == 1, "clean closed window repainted again on reopen")
+
+    -- Master skin disable must not defer repaints.
+    closedWin.shown = false
+    local wasEnabled = NS.DB.enabled
+    NS.DB.enabled = false
+    NS.Registry.RefreshAll()
+    Check(closedPaints == 2 and closedState.stale == nil, "disabled skin deferred closed-window refresh")
+    NS.DB.enabled = wasEnabled
+    _G.MSUFClosedDeferWindow, _G.MSUFOpenEagerWindow, _G.MSUFProtectedDeferWindow, _G.MSUFImplicitDeferWindow = nil, nil, nil, nil
+    UIParent = nil
+end
+
 ------------------------------------------------------------------ hot callers
 -- Each hot path attaches through Ensure.
 local ensures, attaches = 0, 0

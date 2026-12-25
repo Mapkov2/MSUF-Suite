@@ -50,8 +50,50 @@ local function Anchor(region, state, x, y, width, height, press)
     region:SetPoint("TOPRIGHT", state.target, "TOPRIGHT", -inset + x + width, -inset + y + height)
 end
 
+local function PaintIdle(record)
+    local state = record.state
+    if record.x ~= 0 or record.y ~= 0 or record.width ~= 0 or record.height ~= 0
+        or record.press ~= 0 or record.inset ~= state.spec.inset then
+        Anchor(state.fill, state, 0, 0, 0, 0, 0)
+        Anchor(state.edge, state, 0, 0, 0, 0, 0)
+        record.x, record.y, record.width, record.height, record.press = 0, 0, 0, 0, 0
+        record.inset = state.spec.inset
+    end
+    local fillAlpha, edgeAlpha, depthAlpha = record.fillAlpha, record.edgeAlpha, record.depthAlpha
+    if record.paintedFillAlpha ~= fillAlpha then
+        state.fill:SetAlpha(fillAlpha)
+        if state.patternActive then state.pattern:SetAlpha(fillAlpha) end
+        record.paintedFillAlpha = fillAlpha
+    end
+    if record.paintedEdgeAlpha ~= edgeAlpha then
+        state.edge:SetAlpha(edgeAlpha)
+        record.paintedEdgeAlpha = edgeAlpha
+    end
+    if state.depth and record.paintedDepthAlpha ~= depthAlpha then
+        state.depth:SetAlpha(depthAlpha)
+        record.paintedDepthAlpha = depthAlpha
+    end
+    if state.kind == "button" and state.highlightAlpha and record.paintedHighlightAlpha ~= state.highlightAlpha then
+        state.highlight:SetAlpha(state.highlightAlpha)
+        record.paintedHighlightAlpha = state.highlightAlpha
+    end
+    local overlay = state.hoverOverlay
+    if overlay and record.hoverAlpha then
+        if record.paintedHoverAlpha ~= 0 then
+            overlay:SetVertexColor(record.hoverR, record.hoverG, record.hoverB, 0)
+            record.paintedHoverAlpha = 0
+        end
+        if record.hoverShown ~= false then
+            overlay:Hide()
+            record.hoverShown = false
+        end
+    end
+end
+
 local function Paint(record)
-    local state, channels = record.state, record.channels or idleChannels
+    local channels = record.channels
+    if not channels then return PaintIdle(record) end
+    local state = record.state
     local reveal, press = clamp(channels[7].value, 0, 1), channels[6].value
     local x, y = channels[1].value, channels[2].value
     local width, height = channels[3].value, channels[4].value

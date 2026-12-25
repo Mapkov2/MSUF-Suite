@@ -6,9 +6,7 @@ local Menus = { states = setmetatable({}, { __mode = "k" }) }
 NS.MenuMotion = Menus
 local Safety, Content = NS.Safety, NS.ContentMotion
 local HasSecret = hasanysecretvalues
--- Forever may expose only the scalar native predicate. Keep the same guard
--- on every slot without bouncing through Platform.Public for every field.
-local IsSecret = issecretvalue or function(value) return not Safety.Public(value) end
+local IsSecret = issecretvalue
 local bodyKeys = { "Content", "content", "ContentFrame", "PanelContainer" }
 local emptyChildren = {}
 local PrivateBranch = NS.GenericWindows.IsPrivateMenuBranch
@@ -26,7 +24,7 @@ local function NoMotionBinding(frame)
     local provider, quest, channel = frame.GetDataProvider, frame.headerFramePool, frame.headerButtonPool
     if HasSecret then
         if HasSecret(provider, quest, channel) then return false end
-    elseif IsSecret(provider) or IsSecret(quest) or IsSecret(channel) then return false end
+    elseif IsSecret and (IsSecret(provider) or IsSecret(quest) or IsSecret(channel)) then return false end
     return provider == nil and quest == nil and channel == nil
 end
 
@@ -67,14 +65,14 @@ local function ShapeFields(record, remember)
         local content, lower, panel, container = frame.Content, frame.content, frame.ContentFrame, frame.PanelContainer
         if HasSecret then
             if HasSecret(provider, callback, animation, scroll, headers, titles, buttons, channels, content, lower, panel, container) then return false end
-        elseif IsSecret(provider) or IsSecret(callback) or IsSecret(animation) or IsSecret(scroll)
+        elseif IsSecret and (IsSecret(provider) or IsSecret(callback) or IsSecret(animation) or IsSecret(scroll)
             or IsSecret(headers) or IsSecret(titles) or IsSecret(buttons) or IsSecret(channels)
-            or IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container) then return false end
+            or IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container)) then return false end
         if content ~= nil or lower ~= nil or panel ~= nil or container ~= nil then return false end
     elseif HasSecret then
         if HasSecret(provider, callback, animation, scroll, headers, titles, buttons, channels) then return false end
-    elseif IsSecret(provider) or IsSecret(callback) or IsSecret(animation) or IsSecret(scroll)
-        or IsSecret(headers) or IsSecret(titles) or IsSecret(buttons) or IsSecret(channels) then return false end
+    elseif IsSecret and (IsSecret(provider) or IsSecret(callback) or IsSecret(animation) or IsSecret(scroll)
+        or IsSecret(headers) or IsSecret(titles) or IsSecret(buttons) or IsSecret(channels)) then return false end
     if remember then
         values[1], values[2], values[3], values[4] = provider, callback, animation, scroll
         values[5], values[6], values[7], values[8] = headers, titles, buttons, channels
@@ -88,7 +86,7 @@ local function NoBodies(frame)
     local content, lower, panel, container = frame.Content, frame.content, frame.ContentFrame, frame.PanelContainer
     if HasSecret then
         if HasSecret(content, lower, panel, container) then return end
-    elseif IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container) then return false end
+    elseif IsSecret and (IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container)) then return false end
     return content == nil and lower == nil and panel == nil and container == nil
 end
 
@@ -97,7 +95,7 @@ local function Bodies(record, remember, owner)
     local content, lower, panel, container = frame.Content, frame.content, frame.ContentFrame, frame.PanelContainer
     if HasSecret then
         if HasSecret(content, lower, panel, container) then return false end
-    elseif IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container) then return false end
+    elseif IsSecret and (IsSecret(content) or IsSecret(lower) or IsSecret(panel) or IsSecret(container)) then return false end
     if remember then
         values[1], values[2], values[3], values[4] = content, lower, panel, container
         record.hasBodies = false
@@ -156,20 +154,21 @@ local function SameChildren(record, ...)
     if record.count ~= count then return false end
     if record.count == 1 then
         local child = ...
-        return Safety.Public(child) and record.children[1] == child
+        return (not IsSecret or not IsSecret(child)) and record.children[1] == child
     end
     if HasSecret then
         if HasSecret(...) then return false end
-        if count > 32 then return SameChildrenChunk(record.children, 1, count, ...) end
+    elseif IsSecret then
+        if count > 32 then return SamePublicChildrenChunk(Safety.Public, record.children, 1, count, ...) end
         for index = 1, record.count do
-            if record.children[index] ~= select(index, ...) then return false end
+            local child = select(index, ...)
+            if not Safety.Public(child) or record.children[index] ~= child then return false end
         end
         return true
     end
-    if count > 32 then return SamePublicChildrenChunk(Safety.Public, record.children, 1, count, ...) end
+    if count > 32 then return SameChildrenChunk(record.children, 1, count, ...) end
     for index = 1, record.count do
-        local child = select(index, ...)
-        if not Safety.Public(child) or record.children[index] ~= child then return false end
+        if record.children[index] ~= select(index, ...) then return false end
     end
     return true
 end

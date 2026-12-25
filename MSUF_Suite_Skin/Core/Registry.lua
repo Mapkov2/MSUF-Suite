@@ -130,18 +130,147 @@ Registry.RefreshTarget = RefreshTarget
 local WaitsForShow = function() return false end
 function Registry.SetShowDeferral(callback) WaitsForShow = callback end
 
+-- Closed, unprotected, named top-level windows with an existing native OnShow
+-- handler defer look/color/profile repaints until their OnShow fires.
+local staleByRoot = setmetatable({}, { __mode = "k" })
+local rootShowHooked = setmetatable({}, { __mode = "k" })
+local rootFlushes = {}
+local flushPending = setmetatable({}, { __mode = "k" })
+
+local function FlushStaleRoot(root)
+    if NS.IsCombatLocked() then
+        if NS.CombatGate and not flushPending[root] then
+            flushPending[root] = true
+            NS.CombatGate.RunOrDefer("registry:root:" .. tostring(root), function()
+                flushPending[root] = nil
+                if NS.Safety.Read(root, "IsVisible") == true then FlushStaleRoot(root) end
+            end)
+        end
+        return
+    end
+    local stale = staleByRoot[root]
+    if stale then
+        staleByRoot[root] = nil
+        for target in pairs(stale) do
+            local state = Registry.surfaces[target]
+            if state and state.stale then RefreshTarget(target) end
+        end
+    end
+    for index = 1, #rootFlushes do NS.Safety.Dispatch(rootFlushes[index], root) end
+end
+
+local function EvaluateRoot(root)
+    local Safety = NS.Safety
+    if not root or root == UIParent or type(root) ~= "table" or Safety.IsForbidden(root) then return false end
+    local name = Safety.Read(root, "GetName")
+    if type(name) ~= "string" or name == "" or Safety.Field(_G, name) ~= root then return false end
+    local _, expl = Safety.GetProtection(root)
+    if expl then return false end
+    if Safety.Read(root, "IsVisible") ~= false then return false end
+    if Safety.Read(root, "HasScript", "OnShow") ~= true then return false end
+    local getScript = Safety.GetMethod(root, "GetScript")
+    local hasNative = getScript and getScript(root, "OnShow") ~= nil
+    if not hasNative then
+        if not CreateFrame or (Safety.NativeLayoutRoot and Safety.NativeLayoutRoot(root))
+            or not Safety.CanCreateRegions(root, true) then return false end
+    end
+    if not rootShowHooked[root] then
+        rootShowHooked[root] = true
+        Safety.HookScript(root, "OnShow", FlushStaleRoot)
+    end
+    return root
+end
+
+local walkPath = {}
+local flushClosedKnown
+local cachedSafety, cachedGetProt, cachedRead
+
+function Registry.ClosedCache()
+    return flushClosedKnown or {}
+end
+
+function Registry.ClosedWindowRoot(target, known)
+    local Safety = NS.Safety
+    if Safety ~= cachedSafety then
+        cachedSafety = Safety
+        cachedGetProt = Safety and Safety.GetProtection or nil
+        cachedRead = Safety and Safety.Read or nil
+    end
+    if not target or not cachedGetProt or not Safety.HookScript or not UIParent then return nil end
+    local _, te = cachedGetProt(target)
+    if te then return nil end
+    known = known or flushClosedKnown
+    if known then
+        local cached = known[target]
+        if cached ~= nil then return cached or nil end
+        local parent = cachedRead(target, "GetParent")
+        if parent and parent ~= UIParent then
+            local hit = known[parent]
+            if hit ~= nil then
+                known[target] = hit
+                return hit or nil
+            end
+        end
+    end
+    local current, root, depth = target, nil, 0
+    for _ = 1, 24 do
+        local parent = cachedRead(current, "GetParent")
+        if not parent or parent == UIParent then
+            root = known and known[current]
+            if root == nil then
+                root = EvaluateRoot(current)
+                if known then known[current] = root end
+            end
+            break
+        end
+        local hit = known and known[parent]
+        if hit ~= nil then root = hit break end
+        depth = depth + 1
+        walkPath[depth] = parent
+        current = parent
+    end
+    if root == nil then root = false end
+    if known then
+        known[target] = root
+        for index = 1, depth do
+            known[walkPath[index]] = root
+            walkPath[index] = nil
+        end
+    else
+        for index = 1, depth do walkPath[index] = nil end
+    end
+    return root or nil
+end
+
+function Registry.RegisterRootFlush(callback)
+    if callback then rootFlushes[#rootFlushes + 1] = callback end
+end
+
 -- Every deferral is decided before the first paint. Those reads reparent no
 -- frame, so known, the answers they share within this pass, stays true.
 local function RefreshPass(targets, include)
-    local known, eager, count = {}, {}, 0
+    local known, closedKnown, eager, count = {}, flushClosedKnown or {}, {}, 0
+    local deferClosed = not (NS.DB and NS.DB.enabled == false)
     for target in pairs(targets) do
         local state = Registry.surfaces[target]
         if state and (not include or include(state)) then
             if WaitsForShow(target, known) then
                 state.stale = true
             else
-                count = count + 1
-                eager[count] = target
+                local root = deferClosed and not state.preparedShell
+                    and Registry.ClosedWindowRoot(target, closedKnown) or nil
+                if root then
+                    state.stale = true
+                    local bucket = staleByRoot[root]
+                    if not bucket then
+                        bucket = WeakSet()
+                        staleByRoot[root] = bucket
+                    end
+                    bucket[target] = true
+                else
+                    count = count + 1
+                    eager[count] = target
+                end
             end
         end
     end
@@ -270,10 +399,12 @@ Flush = function()
         return
     end
     flushing = true
+    flushClosedKnown = {}
     repeat
         RefreshQueuedSurfaces()
         RunQueuedJobs()
     until not HasQueuedWork()
+    flushClosedKnown = nil
     flushing = false
 end
 

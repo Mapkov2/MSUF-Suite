@@ -67,12 +67,14 @@ local function ResolveFill(material, spec, alphaScale, solidScope)
         if r ~= nil then return r, g, b, a, tr, tg, tb, ta, gradient, direction end
     end
     local from = Theme.GetColorTable(material.from)
-    local opacity = Theme.GetMaterialOpacity(material, solidScope)
+    local theme = NS.DB.theme
+    local solid = theme.solidSurfaces == true and Theme.IsSolidScope(solidScope)
+    local kind = material.opacity
+    local opacity = solid and 1 or (kind == "shell" and theme.shellOpacity
+        or kind == "control" and theme.controlOpacity or theme.panelOpacity) or Theme.GetMaterialOpacity(material)
     local fillScale = spec.fillAlphaScale
     if fillScale ~= nil then opacity = opacity * (tonumber(fillScale) or 1) end
     if alphaScale ~= nil then opacity = opacity * alphaScale end
-    local theme = NS.DB.theme
-    local solid = Theme.IsSolidScope(solidScope)
     local opaque = spec.opaqueFill == true or (solid and alphaScale == nil)
     local r, g, b, a = from[1], from[2], from[3], solid and 1 or from[4]
     local fromA = opaque and 1 or a * opacity
@@ -116,6 +118,7 @@ local function ApplyFill(texture, material, state, alphaScale, prepared)
     else
         texture:SetVertexColor(r, g, b, fromA)
     end
+    return r, g, b, fromA, toR, toG, toB, toA, direction
 end
 
 Surface.PaintFill = ApplyFill
@@ -457,19 +460,16 @@ local function RefreshState(state, checked, keepButtonPaint)
         and spec.keepGlassFill ~= false and not spec.opaqueFill
     if tintLayer then suppressNestedGlassFill = false end
     ConfigureShape(state.fill, geometry.fill, geometry)
-    ApplyFill(state.fill, material, state, tintLayer and 0.32 or nil)
-
+    local f1, f2, f3, f4, t1, t2, t3, t4, dir = ApplyFill(state.fill, material, state, tintLayer and 0.32 or nil)
     local edgeAsset = geometry.edge
-    if state.active and (spec.activeEdge or spec.selectionEdge) then
-        edgeAsset = geometry.hoverEdge
-    end
-    if not edgeAsset and spec.forceEdge then
-        edgeAsset = geometry.hoverEdge
-    end
+    if state.active and (spec.activeEdge or spec.selectionEdge) or not edgeAsset and spec.forceEdge then edgeAsset = geometry.hoverEdge end
+    local e1, e2, e3, e4
     if edgeAsset then
         ConfigureShape(state.edge, edgeAsset, geometry)
         local color, opacity = Surface.GetEdgePaint(state, material)
-        SetVertexColor(state.edge, color, opacity)
+        local edge = Theme.GetColorTable(color)
+        e1, e2, e3, e4 = edge[1], edge[2], edge[3], edge[4] * opacity
+        state.edge:SetVertexColor(e1, e2, e3, e4)
         if state.preparedShell then state.edge:Hide() elseif state.visible ~= false then state.edge:Show() end
     elseif state.visible ~= false or state.preparedShell then
         state.edge:Hide()
@@ -488,8 +488,9 @@ local function RefreshState(state, checked, keepButtonPaint)
     if not overlay and state.hoverOverlay and state.kind ~= "button" then
         Registry.RegisterSurface(state.target, state, SurfaceTokens(state), true)
     end
-    state.paintGeneration = state.tokens.paint
-    OnPalettePainted(state, material)
+    state.paintGeneration, state.stale = state.tokens.paint, nil
+    local pf1 = not spec.resolveFill and not tintLayer and f1 or nil
+    OnPalettePainted(state, material, pf1, f2, f3, f4, t1, t2, t3, t4, dir, e1, e2, e3, e4)
     local observers = Registry.surfaceObservers
     if observers then
         local root = spec.parentShell and Safety.Read(state.target, "GetParent") or state.target
@@ -545,8 +546,9 @@ local function AttachNow(target, spec, deferRefresh, prepareShell)
     return state
 end
 
--- Surface reads the caller's spec on every refresh. After changing a shared spec in place,
--- WindowActionSkin and ControlSkin must immediately reattach every surface that uses it.
+-- A spec is caller-owned and read-only here. Surface never writes to a spec.
+-- Refresh reads it again. After changing a shared spec in place, WindowActionSkin
+-- and ControlSkin must immediately reattach every surface that uses it.
 function Surface.Attach(target, spec, checked)
     if not target then
         return nil, "invalid target"

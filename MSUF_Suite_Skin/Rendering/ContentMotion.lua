@@ -12,7 +12,7 @@ end
 local revision = 0
 -- frame -> cover(frame): true when the owner hid the frame for its own opening.
 local covers = setmetatable({}, { __mode = "k" })
--- owner -> { [watch] = true }: every watch whose owners map holds owner.
+-- owner -> { [watch] = frame }: every watch whose owners map holds owner.
 local ownerWatches = {}
 -- Hears combat (StopAll) only while a fade runs.
 local events = CreateFrame("Frame")
@@ -38,11 +38,11 @@ local function Stop(record)
     Track(record, nil)
 end
 
-
-local function Descendant(frame, ancestor)
+-- Once a branch reaches the candidate's parent, it cannot contain the candidate.
+local function Descendant(frame, ancestor, sharedParent)
     for _ = 1, 16 do
         frame = Safety.Read(frame, "GetParent")
-        if frame == nil then return false end
+        if frame == nil or frame == sharedParent then return false end
         if frame == ancestor then return true end
     end
     return false
@@ -51,12 +51,14 @@ end
 -- Active records are keyed by their target. Read the candidate's current
 -- parent chain once even when several independent fades are playing.
 local function HasActiveAncestor(frame)
-    for _ = 1, 16 do
+    local parent
+    for depth = 1, 16 do
         frame = Safety.Read(frame, "GetParent")
-        if frame == nil then return false end
+        if frame == nil then break end
         if Content.active[Content.records[frame]] then return true end
+        if depth == 1 then parent = frame end
     end
-    return false
+    return false, parent
 end
 
 local function CompleteOpening(watch, coveringFrame)
@@ -66,11 +68,16 @@ local function CompleteOpening(watch, coveringFrame)
     end
 end
 
+local function CancelRowOpening(watch, frame)
+    watch.opening[frame], watch.opening = nil, nil
+end
+
 local function Hidden(frame)
     local watch = Content.watchers[frame]
     if watch then
         watch.shown, watch.openedAt = false, nil
-        CompleteOpening(watch, frame)
+        if watch.opening then CancelRowOpening(watch, frame) end
+        if next(watch.pending) then CompleteOpening(watch, frame) end
     end
     local record = Content.records[frame]
     if record then Stop(record) end
@@ -171,11 +178,13 @@ function Content.Play(frame, owner, token, window)
     if unchanged and Content.active[record] then return true end
     local first = next(Content.active)
     if first and (first ~= record or next(Content.active, first)) then
-        if HasActiveAncestor(frame) then return false end
+        local blocked, parent = HasActiveAncestor(frame)
+        if blocked then return false end
         local stopped
         for active in pairs(Content.active) do
-            if active ~= record and Descendant(active.target, frame) then
+            if active ~= record and Descendant(active.target, frame, parent) then
                 Stop(active)
+                parent = nil -- Stop can reparent either branch.
                 stopped = true
             end
         end
@@ -242,9 +251,24 @@ function Content.StopOwner(owner, frame)
     return found
 end
 
+local function PlayOpening(frame, watch, window)
+    local record = Content.records[frame]
+    local owner = OpeningOwner(watch, record and record.owner)
+    if not owner then return false end
+    watch.serial = watch.serial + 1
+    return Content.Play(frame, owner, watch.serial, window)
+end
+
+local function RowOpeningFinished(frame, covered)
+    local watch = Content.watchers[frame]
+    watch.opening = nil
+    if not covered and watch.shown then PlayOpening(frame, watch, IsWindowWatch(watch)) end
+end
+
 local function Shown(frame)
     local watch = Content.watchers[frame]
     if not watch then return end
+    if watch.opening then CancelRowOpening(watch, frame) end
     if not next(watch.owners) then watch.shown = true return end
     local instant = Content.InstantOpening(frame)
     watch.shown = true
@@ -258,14 +282,16 @@ local function Shown(frame)
         CompleteOpening(watch, frame)
         return
     end
-    local record = Content.records[frame]
-    local owner = OpeningOwner(watch, record and record.owner)
-    local covered = false
-    if owner then
-        watch.serial = watch.serial + 1
-        covered = Content.Play(frame, owner, watch.serial, IsWindowWatch(watch))
+    -- ScrollBox rows show before the window. Resolve their fade in that
+    -- same native opening, leaving result providers and parent watches alone.
+    local window = IsWindowWatch(watch)
+    local surface = not window and NS.Registry.GetSurface(frame)
+    if surface and surface.spec.listItem and not next(watch.pending) and not Safety.HasMethod(frame, "GetDataProvider") then
+        watch.opening = Content.DeferToOpening(frame, RowOpeningFinished)
+        if watch.opening then return end
     end
-    CompleteOpening(watch, covered and frame)
+    local covered = PlayOpening(frame, watch, window)
+    if next(watch.pending) then CompleteOpening(watch, covered and frame) end
 end
 
 local function SettleMailbox()
@@ -299,29 +325,37 @@ function Content.Watch(frame, owner, window, bodyRoot)
         watch.owners[owner] = bodyRoot or true
     end
     if not ownerWatches[owner] then ownerWatches[owner] = {} end
-    ownerWatches[owner][watch] = true
+    ownerWatches[owner][watch] = frame
     return true
 end
 
-local function RemoveOwner(watch, owner)
-    if not watch or not watch.owners[owner] then return end
+local function RemoveOwner(watch, owner, frame)
     watch.owners[owner] = nil
-    local owned = ownerWatches[owner]
-    owned[watch] = nil
-    if not next(owned) then ownerWatches[owner] = nil end
-    if not next(watch.owners) then CompleteOpening(watch) end
+    if next(watch.owners) then return end
+    if watch.opening then CancelRowOpening(watch, frame) end
+    return next(watch.pending)
 end
 
 function Content.Unwatch(owner, frame)
     Content.StopOwner(owner, frame)
-    RemoveOwner(Content.watchers[frame], owner)
+    local watch = Content.watchers[frame]
+    if not watch or not watch.owners[owner] then return end
+    local owned = ownerWatches[owner]
+    owned[watch] = nil
+    if not next(owned) then ownerWatches[owner] = nil end
+    if RemoveOwner(watch, owner, frame) then CompleteOpening(watch) end
 end
 
 function Content.UnwatchOwner(owner)
     Content.StopOwner(owner)
     local owned = ownerWatches[owner]
     if not owned then return end
-    for watch in pairs(owned) do RemoveOwner(watch, owner) end
+    -- Detach every row before resolving its window, in either iteration order.
+    ownerWatches[owner] = nil
+    for watch, frame in pairs(owned) do
+        if not RemoveOwner(watch, owner, frame) then owned[watch] = nil end
+    end
+    for watch in pairs(owned) do CompleteOpening(watch) end
 end
 
 local function StopAll(_, event, key)

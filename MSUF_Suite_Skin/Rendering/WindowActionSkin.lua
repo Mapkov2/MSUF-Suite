@@ -773,11 +773,14 @@ function WindowActionSkin.RefreshAll()
         local _, reason = NS.CombatGate.RunOrDefer("window-action:refresh-all", WindowActionSkin.RefreshAll)
         return false, reason or "combat"
     end
+    local defer = WindowActionSkin.DeferClosed
+    local known = defer and NS.Registry.ClosedCache() or nil
     local buttons = {}
     for button in pairs(WindowActionSkin.states) do buttons[#buttons + 1] = button end
     for index = 1, #buttons do
-        local state = WindowActionSkin.states[buttons[index]]
-        if state and state.visible then WindowActionSkin.Refresh(buttons[index]) end
+        local button = buttons[index]
+        local state = WindowActionSkin.states[button]
+        if state and state.visible and not (defer and defer(button, known)) then WindowActionSkin.Refresh(button) end
     end
     return true
 end
@@ -797,13 +800,8 @@ function WindowActionSkin.OnNativeChanged(button)
     return WindowActionSkin.Apply(button, state.owner, kind) ~= nil
 end
 
--- WindowActionSettings consumes these private drawing helpers at load time.
 NS.WindowActionSkinShared = {
-    GlyphAsset = GlyphAsset,
-    GlyphLayout = GlyphLayout,
-    ConfigureGlyph = ConfigureGlyph,
-    ColorRole = ColorRole,
-    SurfaceSpec = SurfaceSpec,
+    GlyphAsset = GlyphAsset, GlyphLayout = GlyphLayout, ConfigureGlyph = ConfigureGlyph,
+    ColorRole = ColorRole, SurfaceSpec = SurfaceSpec,
 }
-
 return WindowActionSkin

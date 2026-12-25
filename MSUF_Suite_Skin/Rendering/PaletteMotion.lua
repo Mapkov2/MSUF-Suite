@@ -6,9 +6,12 @@ NS.PaletteMotion = Palette
 local Motion, Safety, Theme = NS.Motion, NS.Safety, NS.Theme
 local palettePolicy = { motion = true }
 
-local function Safe(record)
-    local state = record.state
+local function Visible(state)
     return state.visible ~= false and Safety.ReadUnprotected(state.target, "IsVisible") == true
+end
+
+local function Safe(record)
+    return Visible(record.state)
 end
 
 local function NewColors()
@@ -40,49 +43,51 @@ local function Reset(record)
     Motion.Restore(record)
 end
 
-local function ReadTarget(record, state, material)
-    local values = record.to
-    local spec = state.spec
-    local theme = NS.DB.theme
-    local getColor = Theme.GetColorTable
-    local first = getColor(material.from)
-    local opacity = Theme.GetMaterialOpacity(material, state.solidScope)
-    local fillScale = spec.fillAlphaScale
-    if fillScale ~= nil then opacity = opacity * (tonumber(fillScale) or 1) end
-    local edgeColor, borderOpacity = NS.Surface.GetEdgePaint(state, material)
-    local edge = getColor(edgeColor)
-    local f1, f2, f3, f4 = first[1], first[2], first[3], first[4]
-    local t1, t2, t3, t4
-    if theme.gradient then
-        local last = getColor(material.to)
-        local strength = theme.gradientStrength or 1
-        t1 = f1 + (last[1] - f1) * strength
-        t2 = f2 + (last[2] - f2) * strength
-        t3 = f3 + (last[3] - f3) * strength
-        t4 = f4 + (last[4] - f4) * strength
-    else
-        t1, t2, t3, t4 = f1, f2, f3, f4
-    end
-    if spec.opaqueFill == true or Theme.IsSolidScope(state.solidScope) then
-        f4, t4 = 1, 1
-    else
-        f4, t4 = f4 * opacity, t4 * opacity
-    end
-    local e1, e2, e3, e4 = edge[1], edge[2], edge[3], edge[4] * borderOpacity
-    local changed = record.index and (values[1] ~= f1 or values[2] ~= f2 or values[3] ~= f3 or values[4] ~= f4
-        or values[5] ~= t1 or values[6] ~= t2 or values[7] ~= t3 or values[8] ~= t4
-        or values[9] ~= e1 or values[10] ~= e2 or values[11] ~= e3 or values[12] ~= e4)
-    values[1], values[2], values[3], values[4] = f1, f2, f3, f4
-    values[5], values[6], values[7], values[8] = t1, t2, t3, t4
-    values[9], values[10], values[11], values[12] = e1, e2, e3, e4
-    return changed, theme.gradientDirection or "VERTICAL"
-end
-
 local function Enabled(state)
     return Motion.Enabled(state.spec) or state.spec.paletteMotion == true and Motion.Enabled()
 end
 
-local function Painted(state, material)
+local function ReadTarget(record, state, material, compare, f1, f2, f3, f4, t1, t2, t3, t4, dir, e1, e2, e3, e4)
+    local values, getColor = record.to, Theme.GetColorTable
+    if f1 == nil then
+        local spec, theme = state.spec, NS.DB.theme
+        local first = getColor(material.from)
+        local solid = theme.solidSurfaces == true and Theme.IsSolidScope(state.solidScope)
+        local kind = material.opacity
+        local opacity = solid and 1 or (kind == "shell" and theme.shellOpacity or kind == "control" and theme.controlOpacity or theme.panelOpacity)
+        local fillScale = spec.fillAlphaScale
+        if fillScale ~= nil then opacity = opacity * (tonumber(fillScale) or 1) end
+        f1, f2, f3, f4 = first[1], first[2], first[3], first[4]
+        if theme.gradient then
+            local last, strength = getColor(material.to), theme.gradientStrength or 1
+            t1, t2, t3, t4 = f1 + (last[1] - f1) * strength, f2 + (last[2] - f2) * strength,
+                f3 + (last[3] - f3) * strength, f4 + (last[4] - f4) * strength
+        else
+            t1, t2, t3, t4 = f1, f2, f3, f4
+        end
+        if spec.opaqueFill == true or solid then f4, t4 = 1, 1 else f4, t4 = f4 * opacity, t4 * opacity end
+        dir = theme.gradientDirection or "VERTICAL"
+    end
+    if e1 == nil then
+        local edgeColor, borderOpacity = NS.Surface.GetEdgePaint(state, material)
+        local edge = getColor(edgeColor)
+        e1, e2, e3, e4 = edge[1], edge[2], edge[3], edge[4] * borderOpacity
+    end
+    local changed = compare and (values[1] ~= f1 or values[2] ~= f2 or values[3] ~= f3 or values[4] ~= f4
+        or values[5] ~= t1 or values[6] ~= t2 or values[7] ~= t3 or values[8] ~= t4
+        or values[9] ~= e1 or values[10] ~= e2 or values[11] ~= e3 or values[12] ~= e4)
+    -- Split the displayed colors from the destination only for a real fade.
+    if changed and values == record.current and Enabled(state) and Visible(state) then
+        values = NewColors()
+        record.state, record.palette, record.to = state, true, values
+    end
+    values[1], values[2], values[3], values[4] = f1, f2, f3, f4
+    values[5], values[6], values[7], values[8] = t1, t2, t3, t4
+    values[9], values[10], values[11], values[12] = e1, e2, e3, e4
+    return changed, dir
+end
+
+local function Painted(state, material, f1, f2, f3, f4, t1, t2, t3, t4, dir, e1, e2, e3, e4)
     local record = state.paletteMotion
     if not record then
         if not Enabled(state) then return end
@@ -92,29 +97,37 @@ local function Painted(state, material)
         record = { current = colors, to = colors, epoch = Palette.epoch,
             policy = state.spec.paletteMotion == true and palettePolicy or nil }
         state.paletteMotion = record
-        ReadTarget(record, state, material)
+        ReadTarget(record, state, material, false, f1, f2, f3, f4, t1, t2, t3, t4, dir, e1, e2, e3, e4)
         return
     end
-    -- Between palette changes, a direct paint is already displaying its target.
-    -- The first transition needs both the displayed colors and a new destination.
-    if record.current == record.to then
-        if record.epoch == Palette.epoch then
-            ReadTarget(record, state, material)
-            return
-        end
-        record.state, record.palette = state, true
-        record.to = NewColors()
+    if record.current == record.to and record.epoch == Palette.epoch then
+        ReadTarget(record, state, material, false, f1, f2, f3, f4, t1, t2, t3, t4, dir, e1, e2, e3, e4)
+        return
     end
-    local targetChanged, direction = ReadTarget(record, state, material)
+    local firstTransition = record.current == record.to
+    local targetChanged, direction = ReadTarget(record, state, material, firstTransition or record.index,
+        f1, f2, f3, f4, t1, t2, t3, t4, dir, e1, e2, e3, e4)
+    local current, target = record.current, record.to
+    if current == target then
+        record.epoch = Palette.epoch
+        return
+    end
     record.direction = direction
-    local changed = false
-    for index = 1, 12 do changed = changed or record.current[index] ~= record.to[index] end
-    local animate = changed and record.epoch ~= Palette.epoch and Enabled(state) and Safe(record)
+    local animate = firstTransition
+    if not firstTransition and record.epoch ~= Palette.epoch and Enabled(state) then
+        for index = 1, 12 do
+            if current[index] ~= target[index] then
+                animate = Safe(record)
+                break
+            end
+        end
+    end
     record.epoch = Palette.epoch
     if animate then
         Motion.New(state, Paint, Safe, Reset, record)
-        record.from = record.from or NewColors()
-        for index = 1, 12 do record.from[index] = record.current[index] end
+        local from = record.from or NewColors()
+        record.from = from
+        for index = 1, 12 do from[index] = current[index] end
         Motion.Set(record, 1, 1, 0)
         Motion.Play(record, 0.12)
     elseif record.index and not targetChanged then
@@ -122,7 +135,7 @@ local function Painted(state, material)
     elseif record.index then
         Motion.Stop(record)
     else
-        for index = 1, 12 do record.current[index] = record.to[index] end
+        for index = 1, 12 do current[index] = target[index] end
     end
 end
 

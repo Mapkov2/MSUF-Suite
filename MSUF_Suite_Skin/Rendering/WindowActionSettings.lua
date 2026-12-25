@@ -231,4 +231,38 @@ function WindowActionSkin:OnThemeChanged(domain, key)
     end
 end
 
+local deferredActions = setmetatable({}, { __mode = "k" })
+
+local function FlushClosedRoot(root)
+    local bucket = deferredActions[root]
+    if not bucket then return end
+    deferredActions[root] = nil
+    if not NS.DB or not NS.DB.enabled then return end
+    for button in pairs(bucket) do
+        local state = WindowActionSkin.states[button]
+        if state and state.visible then WindowActionSkin.Refresh(button) end
+    end
+end
+
+local restoreActions = WindowActionSkin.Restore
+function WindowActionSkin.Restore()
+    for root in pairs(deferredActions) do deferredActions[root] = nil end
+    return restoreActions()
+end
+
+function WindowActionSkin.DeferClosed(button, known)
+    if NS.DB and NS.DB.enabled == false then return false end
+    local closedRoot = NS.Registry.ClosedWindowRoot
+    local root = closedRoot and closedRoot(button, known) or nil
+    if not root then return false end
+    local bucket = deferredActions[root]
+    if not bucket then
+        bucket = setmetatable({}, { __mode = "k" })
+        deferredActions[root] = bucket
+    end
+    bucket[button] = true
+    return true
+end
+
 NS.Registry.AddListener(WindowActionSkin, WindowActionSkin.OnThemeChanged)
+if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end

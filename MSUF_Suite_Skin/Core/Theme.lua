@@ -3,7 +3,7 @@ local _, NS = ...
 local Theme = {}
 NS.Theme = Theme
 
-local unpack = unpack
+local unpack, Registry = unpack, NS.Registry
 local Clamp = NS.Clamp
 local IsListed = NS.IsListed
 local microColorSources = NS.MicroColorSources
@@ -266,8 +266,8 @@ function Theme.StyleProfile(profile, lookName)
     return true
 end
 
-function Theme.GetColorTable(key)
-    local pending = NS.Registry.beforeColorFlush
+local function GetColorTable(key)
+    local pending = Registry and Registry.beforeColorFlush
     if pending and pending[key] and NS.DB and pending.palette == NS.DB.theme.colors and NS.IsCombatLocked() then
         return pending[key]
     end
@@ -293,9 +293,9 @@ function Theme.GetColorTable(key)
     local colors = db and db.theme and db.theme.colors
     return colors and colors[key] or defaultColors[key] or defaultText
 end
-
+Theme.GetColorTable = GetColorTable
 function Theme.GetColor(key)
-    local color = Theme.GetColorTable(key)
+    local color = GetColorTable(key)
     return color[1], color[2], color[3], color[4]
 end
 
@@ -366,7 +366,7 @@ end
 function Theme.GetMaterialOpacity(material, scope)
     local db = NS.DB
     local theme = db and db.theme or defaultTheme
-    if Theme.IsSolidScope(scope) then return 1 end
+    if theme.solidSurfaces == true and Theme.IsSolidScope(scope) then return 1 end
     local kind = material and material.opacity or "panel"
     if kind == "shell" then return theme.shellOpacity end
     if kind == "control" then return theme.controlOpacity end

@@ -1475,6 +1475,9 @@ local paletteState = Surface.Attach(shell, { role = "shell", motion = true })
 Tick()
 local palette = paletteState.paletteMotion
 local initial = palette.current[1]
+local hiddenShell = Target("Frame", UIParent)
+local hiddenState = Surface.Attach(hiddenShell, { role = "shell", motion = true })
+hiddenShell:Hide()
 do
     local samples, material = {}, NS.Theme.GetMaterial("shell")
     for i = 1, 128 do samples[i] = { spec = paletteState.spec, target = shell } end
@@ -1496,7 +1499,24 @@ local hostPaletteState = NS.Registry.GetSurface(hostPaletteFrame)
 Check(not hostPaletteState.motion and hostPaletteState.paletteMotion, "host palette motion duplicated host gestures")
 -- Match native After: queued refresh follows all synchronous setting listeners.
 C_Timer.After = function() end
+do
+    local probe = Target("Frame", UIParent)
+    local sample = { target = probe, spec = paletteState.spec }
+    local material = NS.Theme.GetMaterial("shell")
+    palettePainted(sample, material)
+    local reads = 0
+    function probe:IsVisible() reads = reads + 1 return true end
+    NS.Registry.NotifyListeners("theme", "preset")
+    palettePainted(sample, material)
+    Check(reads == 0 and sample.paletteMotion.current == sample.paletteMotion.to,
+        "unchanged palette queried visibility or allocated a destination")
+end
 NS.Theme.ApplyPreset("glass")
+palettePainted(hiddenState, NS.Theme.GetMaterial("shell"))
+local dormant = hiddenState.paletteMotion
+Check(dormant.current == dormant.to and not dormant.index, "hidden palette change promoted a dormant snapshot")
+local hiddenColor = dormant.current[1]
+hiddenShell:Show()
 Surface.Refresh(shell)
 Check(palette.index and palette.current[1] == initial, "palette switch snapped to its final colors")
 Surface.Refresh(hostPaletteFrame)
@@ -1504,6 +1524,8 @@ Check(hostPaletteState.paletteMotion.index, "host gesture opt-out suppressed exp
 Tick(3)
 local displayed = palette.current[1]
 NS.Theme.ApplyPreset("midnight")
+palettePainted(hiddenState, NS.Theme.GetMaterial("shell"))
+Check(dormant.index and dormant.current[1] == hiddenColor, "reopened shell lost its last hidden palette")
 Surface.Refresh(shell)
 Check(palette.index and palette.current[1] == displayed, "rapid palette retarget lost the displayed color")
 Tick()

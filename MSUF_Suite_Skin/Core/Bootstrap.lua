@@ -19,18 +19,6 @@ NS.publicAPIMajor = 2
 NS.publicAPIMinor = 6
 NS.path = "Interface\\AddOns\\MSUF_Suite_Skin\\"
 
-function NS.IsCombatLocked(event)
-    local core = NS.SuiteCore()
-    if core.startingBeforeLockdown and not event then return core.IsCombatLocked() end
-    return core.InCombat(event)
-end
-
--- Reported like a Lua error (BugSack shows it); the caller goes on.
-function NS.ReportError(context, message)
-    local text = ("MSUF Suite skin %s: %s"):format(tostring(context or "error"), tostring(message or "unknown error"))
-    geterrorhandler()(text)
-end
-
 -- The Suite core (MSUFSuite, published by MSUF_Suite/Core/Startup.lua).
 -- MSUF_Suite is this addon's dependency and loads it, so the core is there
 -- at the first use; it is resolved then, once.
@@ -46,11 +34,23 @@ function NS.SuiteCore()
     return suiteCore
 end
 
--- Chat lines go out under the Suite's name, through the Suite core's
--- printer (MSUF_Suite/Core/Platform.lua).
-local appearance = NS.SuiteCore().AppearancePrimitives
+local core = NS.SuiteCore()
+local appearance = core.AppearancePrimitives
 NS.Safety, NS.Cosmetics, NS.CombatGate = appearance.Safety, appearance.Cosmetics, appearance.CombatGate.Initialize()
 
+function NS.IsCombatLocked(event)
+    if core.startingBeforeLockdown and not event then return core.IsCombatLocked() end
+    return core.InCombat(event)
+end
+
+-- Reported like a Lua error (BugSack shows it); the caller goes on.
+function NS.ReportError(context, message)
+    local text = ("MSUF Suite skin %s: %s"):format(tostring(context or "error"), tostring(message or "unknown error"))
+    geterrorhandler()(text)
+end
+
+-- Chat lines go out under the Suite's name, through the Suite core's
+-- printer (MSUF_Suite/Core/Platform.lua).
 function NS.Print(message)
-    NS.SuiteCore().Print(message or "")
+    core.Print(message or "")
 end
