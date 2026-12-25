@@ -16,7 +16,8 @@ local function Apply(state)
             local health, power = _G[prefix .. "HealthBar"], _G[prefix .. "ManaBar"]
             if health then Kit.Ensure(state, health, track) end
             if power then Kit.Ensure(state, power, track) end
-            Kit.PortraitBezel(frame, _G[prefix .. "ClassPortrait"], state.owner, 2)
+            -- The button itself is explicitly protected: the frame that shows its border art carries the ring.
+            Kit.PortraitBezel(NS.Safety.Read(_G[prefix .. "Texture"], "GetParent"), frame.classPortrait, state.owner, 2)
         end
     end
     return true

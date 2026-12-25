@@ -1457,6 +1457,54 @@ Section("deep windows", function()
     _G.ProfessionsMixin, _G.ProfessionsCraftingPageMixin, _G.GenericTraitFrameMixin = nil, nil, nil
 end)
 
+-- The five carrier frames are secure buttons (Blizzard_Deprecated_ArenaUI): the
+-- skin's portrait ring must hang on the plain frame that shows their border art.
+Section("battleground carrier frames", function()
+    local deepNS = setmetatable({}, { __index = NS })
+    Load("DeepWindows.lua", deepNS)
+    local isForever, createBefore = NS.Client.isForever, CreateFrame
+    NS.Client.isForever = false
+    Load("CarrierFrames.lua", deepNS)
+    local created = {}
+    CreateFrame = function(...)
+        local frame = createBefore(...)
+        function frame:CreateTexture()
+            self.ring = { SetTexture = function() end, SetDesaturated = function() end, SetVertexColor = function() end,
+                ClearAllPoints = function() end, SetPoint = function(ring, _, relative) ring.anchor = relative end }
+            return self.ring
+        end
+        created[#created + 1] = frame
+        return frame
+    end
+    local arts = {}
+    for index = 1, 5 do
+        local name = "ArenaEnemyMatchFrame" .. index
+        local button, art = Frame(name), Frame(nil)
+        function button:IsProtected() return true, true end
+        function button:GetFrameLevel() return 3 end
+        function button:CreateTexture() error("contract: a region on the secure carrier button") end
+        function art:GetFrameLevel() return 5 end
+        button.classPortrait = { GetParent = function() return button end }
+        arts[index] = { art = art, portrait = button.classPortrait }
+        _G[name], _G[name .. "ClassPortrait"] = button, button.classPortrait
+        _G[name .. "Texture"] = { GetParent = function() return art end }
+    end
+    deepNS.DeepWindows.Apply("carriers")
+    for index = 1, 5 do
+        local bezel, expected = created[index], arts[index]
+        Expect(bezel and bezel.parent == expected.art and bezel.ring.anchor == expected.portrait and bezel.shown,
+            "the class portrait of carrier " .. index .. " got no ring")
+    end
+    deepNS.DeepWindows.Disable("carriers")
+    Expect(created[1] and created[1].shown == false, "a carrier's portrait ring stayed after the skin was switched off")
+    Expect(#created == 5, "the carrier rings were created more than once")
+    CreateFrame, NS.Client.isForever = createBefore, isForever
+    for index = 1, 5 do
+        local name = "ArenaEnemyMatchFrame" .. index
+        _G[name], _G[name .. "ClassPortrait"], _G[name .. "Texture"] = nil, nil, nil
+    end
+end)
+
 local function MicroTimers(queue)
     return {
         After = function(_, callback) queue[#queue + 1] = callback end,
