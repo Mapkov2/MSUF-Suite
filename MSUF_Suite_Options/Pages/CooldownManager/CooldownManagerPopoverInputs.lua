@@ -106,9 +106,14 @@ local function Commit(edit, enter)
         edit.dirty = true
         return false
     end
+    local draft = Page.popover.draft == edit.row.field.key
+    -- Keep an emptied draft open through mouse down so its buttons can still receive the click.
+    if draft and value == nil then
+        edit.dirty, edit.savedText = nil, text
+        return true
+    end
     -- A settings write repaints synchronously; mark this transaction first.
     edit.committing, edit.dirty, edit.savedText = true, nil, text
-    local draft = Page.popover.draft == edit.row.field.key
     if draft then Page.popover.draft = nil end
     local ok, reason = Page.SetSpellField(Page.popover.key, edit.row.field.key, value)
     edit.committing = nil

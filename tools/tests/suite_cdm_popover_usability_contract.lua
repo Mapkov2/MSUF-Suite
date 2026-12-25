@@ -623,6 +623,18 @@ function tests.TABS()
             assert(not row or not row:IsShown(), "an empty slot appeared before Add")
         end
     end
+    for _, button in ipairs({ requireButton, exclude }) do
+        local field = button.nextKey
+        Fire(button, "OnClick")
+        local row = pop.rows[field]
+        Type(row.edit, "Fi")
+        Type(row.edit, button == exclude and " " or "")
+        if button == exclude then Fire(row.edit, "OnEnterPressed") else row.edit:ClearFocus() end
+        assert(pop.draft == field and row:IsShown(), "empty draft lost its buttons before mouse up")
+        Fire(row.reset, "OnClick")
+        assert(not row:IsShown() and not pop.draft and button:IsShown() and button.nextKey == field
+            and world.Writes() == writes, "empty talent row did not close cleanly")
+    end
     Fire(exclude, "OnClick")
     local edit = pop.rows.excludeSpell1.edit
     assert(not exclude:IsShown() and requireButton:IsShown(), "one blank input at a time in each group")
