@@ -64,6 +64,8 @@ assert(calls==0,"ordinary profile apply without Suite variants adds no Suite pas
 overlay=true;provider.Apply("PROFILE_APPLY");assert(calls==1)
 overlay=false;provider.Apply("PROFILE_APPLY");assert(calls==2,"removed Suite variants repaint the restored base once")
 provider.Apply("PROFILE_APPLY");assert(calls==2)
+provider.Apply("PROFILE_VARIANTS_EDIT");assert(calls==3,"a deleted variant lets go of its settings also while it is not active")
+calls=2
 overlay=true;provider.Apply("SUITE_PROFILE_VARIANT_ACTIVATE");assert(calls==2,"activation uses Suite's existing apply owner")
 Suite.suppressProfileSync=true
 assert(provider.Resolve("Pending",true)==nil)
@@ -72,8 +74,9 @@ assert(provider.Resolve("Default",false)==Suite.DB.suite.modules,
 provider.Apply("PROFILE_APPLY");assert(calls==2)
 Suite.suppressProfileSync=nil
 recording=true
-assert(not Suite.ProfileVariants.CanMutate() and not Suite.Database.Activate("Default"))
+assert(Suite.ProfileVariants.IsRecording() and not Suite.ProfileVariants.CanMutate() and not Suite.Database.Activate("Default"))
 recording=false
+assert(not Suite.ProfileVariants.IsRecording())
 local saved,snapshots=core.ProfileVariants.BaseSnapshot,0
 core.ProfileVariants.BaseSnapshot=function() snapshots=snapshots+1;return nil,"forced snapshot failure" end
 overlay=false
@@ -87,6 +90,15 @@ overlay=true
 assert(not Suite.SuiteProfiles.OnLifecycle("copy","Default","Rejected") and snapshots==1)
 assert(not Suite.Database.GetProfile("Rejected"),"failed base snapshots must never fall back to baked overlays")
 assert(Suite.ProfileVariants.BaseSettings("Default")==nil,"history fell back to baked overlay values")
+do
+    core.ProfileVariants.ProjectBaseRoot=function(_,_,modules) modules.actionbars.enabled=not config.enabled;return true end
+    local base=Suite.ProfileVariants.BaseConfig("actionbars",config)
+    assert(base~=config and base.enabled==not config.enabled,"one module's settings kept the overlay")
+    overlay=false
+    assert(Suite.ProfileVariants.BaseConfig("actionbars",config)==config,"a module without an overlay was copied")
+    overlay=true
+    core.ProfileVariants.ProjectBaseRoot=nil
+end
 MSUF_DB={}
 assert(Suite.ProfileVariants.BaseProfile("Default") and snapshots==2,
     "an inactive MSUF profile cannot carry the overlay of the active one")

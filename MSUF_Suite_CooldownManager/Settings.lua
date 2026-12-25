@@ -638,8 +638,8 @@ end
 ------------------------------------------------------------------ layout per specialization
 -- Flat settings hold the active layout, positionsData the other specializations.
 -- Missing layouts inherit the current one. ReadViews sees swaps before they persist.
-local PLACES = CDM.PLACE_KEYS
-local seenPlaces, placesSpec
+local PLACES, heldKeys = CDM.PLACE_KEYS, {}
+local seenPlaces, placesSpec, placesWait
 -- A setting as it will be once the pending capture is written (declared
 -- with the decode memo above: DecodeData reads it too).
 Upcoming = function(config, key)
@@ -657,12 +657,6 @@ local function LayoutOf(config, slot, keys)
     if slot == "ess" and Upcoming(config, "essOnViewer") == true then layout.r = true end
     return layout
 end
-local function Held(held, keys)
-    for _, key in pairs(keys) do
-        if held[key] then return true end
-    end
-    return false
-end
 -- The settings Refresh reads: while values still wait to be written (a
 -- capture, a layout swap held by combat) the views keep showing them.
 function Settings.Source(config)
@@ -670,33 +664,31 @@ function Settings.Source(config)
     proxied = config
     return upcoming
 end
--- Stores the outgoing specialization's layout in data and puts the incoming
--- one into values; the Essential ride flag comes back with its x/y, so
--- SyncViewerOffset converts them if the ride changed since. A bar with a
--- setting an MSUF profile variant sets is left to the variant layer: its
--- saved layouts wait in the data. Returns the incoming ones that wait.
-local function Swap(config, data, from, to, values)
-    local held = NS.ProfileVariants.VariantKeys(ID)
-    local incoming, waiting, outgoing, keep = data.specs[to], data.specs[from], {}, nil
-    for slot, keys in pairs(PLACES) do
-        local saved = incoming and incoming[slot]
-        if Held(held, keys) then
-            outgoing[slot] = waiting and waiting[slot]
-            if saved then
-                keep = keep or {}
-                keep[slot] = saved
+-- When a variant lets go without a spec change only the waiting bars need a decision.
+local function Swap(config, data, from, to, values, held)
+    local own, incoming, keep = data.specs[from] or {}, data.specs[to] or C.EMPTY, nil
+    local base = next(held) and NS.ProfileVariants.BaseConfig(ID, config) or config
+    data.specs[from] = own
+    for slot in pairs(from == to and own or PLACES) do
+        local keys = PLACES[slot]
+        local layout, wait, saved = LayoutOf(base, slot, keys), own[slot], incoming[slot]
+        if not wait or not CDM.PlaceUntouched(wait, layout, keys) then
+            own[slot] = layout
+            if from == to then saved = nil end
+        elseif not wait.base then
+            -- Older builds stored no copy for the specialization that left the bar.
+            for _, places in pairs(data.specs) do places[slot] = places[slot] or layout end
+        end
+        if saved and CDM.PlaceHeld(held, slot) then
+            keep = keep or {}
+            keep[slot], saved.base = saved, layout
+        elseif saved then
+            for suffix, key in pairs(keys) do
+                if saved[suffix] ~= nil then values[key] = saved[suffix] end
             end
-        else
-            outgoing[slot] = LayoutOf(config, slot, keys)
-            if saved then
-                for suffix, key in pairs(keys) do
-                    if saved[suffix] ~= nil then values[key] = saved[suffix] end
-                end
-                if slot == "ess" then values.essOnViewer = saved.r == true end
-            end
+            if slot == "ess" then values.essOnViewer = saved.r == true end
         end
     end
-    data.specs[from] = outgoing
     return keep
 end
 -- An initially empty active group stays empty through edits to Primary. Imports supply their own copy.
@@ -718,13 +710,15 @@ local function SeedGroup(config)
     Settings.DecodeData(config)
     C_Timer.After(0, PersistCapture)
 end
--- Runs on settings changes and catalog passes (a spec change); a no-op
--- unless the switch or the specialization moved.
+-- Settings changes and catalog passes also catch bars released by a variant.
 function Settings.SpecPositions()
     local config = M.config
     if type(config) ~= "table" or captureWait then return end
     local text = Upcoming(config, "positionsData")
-    if text ~= seenPlaces then seenPlaces, placesSpec = text, CDM.Codec.DecodePositions(text).spec end
+    if text ~= seenPlaces then
+        local stored = CDM.Codec.DecodePositions(text)
+        seenPlaces, placesSpec, placesWait = text, stored.spec, stored.specs[stored.spec]
+    end
     SeedGroup(config)
     local spec = C.state.specID
     if config.specPositions ~= true then
@@ -732,19 +726,23 @@ function Settings.SpecPositions()
     elseif spec == nil then
         return
     end
-    if placesSpec == spec then return end
+    if placesSpec == spec and not placesWait then return end
+    local held = placesSpec and NS.ProfileVariants.VariantKeys(ID, heldKeys)
+    if placesSpec == spec and not CDM.PlaceReleased(placesWait, held) then return end
+    -- Recording and a variant's temporary "off" must leave the stored layouts intact.
+    if NS.ProfileVariants.IsRecording() or spec == nil and held.specPositions then return end
     local swap = spec ~= nil and placesSpec ~= nil
     -- A conversion of the Essential x/y still to be written (SyncViewerOffset):
     -- the swap follows on the Refresh that write brings.
     if swap and pendingCapture and pendingCapture.essOnViewer ~= nil then return end
     local data, values, keep = CDM.Codec.DecodePositions(text), {}, nil
-    if swap then keep = Swap(config, data, placesSpec, spec, values) end
+    if swap then keep = Swap(config, data, placesSpec, spec, values, held) end
     if spec ~= nil then data.specs[spec] = keep end
     data.spec = spec
     local encoded = CDM.Codec.EncodePositions(data)
     if not encoded then return end
     local moved = next(values) ~= nil
-    values.positionsData, seenPlaces, placesSpec = encoded, encoded, spec
+    values.positionsData, seenPlaces, placesSpec, placesWait = encoded, encoded, spec, keep
     pendingCapture = pendingCapture or {}
     for key, value in pairs(values) do pendingCapture[key] = value end
     if moved then

@@ -43,36 +43,31 @@ local function FrameProfile(name)
     return Suite.HostBridge.FrameProfile(name)
 end
 
--- Calls visit(path) for each variant patch of the MSUF profile db that sets
--- a Suite module setting; true as soon as one visit returns true.
-local function SuitePatches(db, visit)
+-- Activation checks for any Suite patch. Only enabled variants can hold a module's settings.
+local function SuitePatches(db, id, keys)
     local schema = type(db) == "table" and db.profileVariants
     local entries = type(schema) == "table" and schema.entries
     if type(entries) ~= "table" then return false end
     for _, entry in ipairs(entries) do
-        if type(entry) == "table" and type(entry.patch) == "table" then
+        if type(entry) == "table" and (not keys or entry.enabled ~= false) and type(entry.patch) == "table" then
             for _, field in ipairs(entry.patch) do
                 local path = type(field) == "table" and field.path
-                if type(path) == "table" and path[1] == "suiteModules" and visit(path) then return true end
+                if type(path) == "table" and path[1] == "suiteModules" then
+                    if not keys then return true end
+                    local key = path[3]
+                    if path[2] == id and type(key) == "string" and VariantRule(id, key) then keys[key] = true end
+                end
             end
         end
     end
     return false
 end
-local function Any() return true end
-local function HasVariants(db)
-    return SuitePatches(db, Any)
-end
 
--- The settings of module id a variant of the active profile sets, as
--- { [key] = true }: a runtime write leaves them to the variant layer.
 -- Only the Suite profile named like MSUF's active profile carries variants.
-function P.VariantKeys(id)
-    local keys, name = {}, Suite.Database.GetActiveProfileName()
-    if name ~= Suite.HostBridge.ActiveFrameProfileName() then return keys end
-    SuitePatches(FrameProfile(name), function(path)
-        if path[2] == id and type(path[3]) == "string" and VariantRule(id, path[3]) then keys[path[3]] = true end
-    end)
+function P.VariantKeys(id, keys)
+    if keys then wipe(keys) else keys = {} end
+    local name = Suite.Database.GetActiveProfileName()
+    if name == Suite.HostBridge.ActiveFrameProfileName() then SuitePatches(FrameProfile(name), id, keys) end
     return keys
 end
 
@@ -147,6 +142,14 @@ function P.BaseSettings(name, view)
         if not ok then return nil, why end
     end
     return out
+end
+
+-- The settings of one module of the active profile without the variant overlay: config itself while nothing covers it.
+function P.BaseConfig(id, config)
+    local name = Suite.Database.GetActiveProfileName()
+    if not Overlaid(name) then return config end
+    local modules = { [id] = Suite.CopyValue(config) }
+    return UseBase(modules, name) and modules[id] or config
 end
 
 local normalized = setmetatable({}, { __mode = "k" })
@@ -235,6 +238,8 @@ Snapshot = function(source)
     return out, true
 end
 
+function P.IsRecording() return V ~= nil and V.IsRecording() == true end
+
 -- Automation settings are not part of the snapshot, so a restore leaves them
 -- as they are. The end of a recording (saved or cancelled) restores the
 -- profile from before it; profile data changed meanwhile stays a change of
@@ -242,7 +247,7 @@ end
 local function Restore(target, source)
     local prepared, valid = Snapshot(source)
     if not valid then return false, "invalid setting value" end
-    local recording = V ~= nil and V.IsRecording() == true
+    local recording = P.IsRecording()
     for id, values in pairs(prepared) do
         local config = target[id]
         if type(config) ~= "table" then
@@ -323,7 +328,7 @@ local function Apply(reason)
     if Suite.suppressProfileSync or Suite.Database.GetActiveProfileName() ~= Suite.HostBridge.ActiveFrameProfileName() then return end
     local overlay = V.HasExternalOverlay("suiteModules")
     local relevant = overlay or hadOverlay or V.IsRecording()
-        or (type(reason) == "string" and reason:match("^PROFILE_VARIANT_EDIT_"))
+        or (type(reason) == "string" and reason:match("^PROFILE_VARIANTS?_EDIT"))
     hadOverlay = overlay
     if reason == "SUITE_PROFILE_VARIANT_ACTIVATE" or not Suite.Suite.started then return end
     if relevant then Suite.Suite.ApplyAll() end
@@ -406,7 +411,7 @@ end
 function P.OnActivated(name, settled)
     if Suite.suppressProfileSync or not P.Register() then return end
     if name ~= Suite.HostBridge.ActiveFrameProfileName() then return end
-    if not settled and (HasVariants(FrameProfile(name)) or V.IsMaterialized(Suite.HostBridge.CurrentFrameProfile())) then
+    if not settled and (SuitePatches(FrameProfile(name)) or V.IsMaterialized(Suite.HostBridge.CurrentFrameProfile())) then
         -- Migrations and repairs belong to the stored settings: lift the
         -- overlay, normalize the base, then let the core lay it again.
         V.Restore()

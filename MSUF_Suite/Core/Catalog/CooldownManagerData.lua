@@ -476,11 +476,40 @@ function CDM.CleanPositions(data)
         if count >= CDM.LIMITS.specs then break end
         if ValidSpec(spec) and type(places) == "table" then
             local clean = {}
-            for slot, keys in pairs(CDM.PLACE_KEYS) do clean[slot] = CleanPlace(places[slot], keys) end
+            for slot, keys in pairs(CDM.PLACE_KEYS) do
+                local place = CleanPlace(places[slot], keys)
+                -- base: the bar's settings when this layout began to wait (PlaceUntouched).
+                if place and spec == out.spec then place.base = CleanPlace(places[slot].base, keys) end
+                clean[slot] = place
+            end
             if next(clean) then out.specs[spec], count = clean, count + 1 end
         end
     end
     return out
+end
+-- A profile variant that sets one of a bar's layout settings holds the bar: its settings stay as they are through a
+-- specialization change, and the layout of the incoming one waits in positionsData.
+function CDM.PlaceHeld(held, slot)
+    for _, key in pairs(CDM.PLACE_KEYS[slot]) do
+        if held[key] then return true end
+    end
+    return false
+end
+-- Whether one of the waiting layouts belongs to a bar no variant holds any more.
+function CDM.PlaceReleased(waits, held)
+    for slot in pairs(waits) do
+        if not CDM.PlaceHeld(held, slot) then return true end
+    end
+    return false
+end
+-- Whether nobody placed the bar since its layout began to wait. Older builds noted no base: the saved layout counts.
+function CDM.PlaceUntouched(wait, layout, keys)
+    local base = wait.base
+    if not base then return true end
+    for suffix in pairs(keys) do
+        if layout[suffix] ~= base[suffix] then return false end
+    end
+    return base.r == layout.r
 end
 
 local Codec = {}

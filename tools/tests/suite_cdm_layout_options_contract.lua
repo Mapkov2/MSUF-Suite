@@ -102,6 +102,26 @@ for _, spec in ipairs({ 62, 64 }) do
         and layout.side == 2 and layout.gap == 7, "position, attachment (the frame name too), rows and sizes travel together")
 end
 assert(Data().specs[63] == nil or Data().specs[63].c1 == nil, "the current specialization keeps its layout in the settings")
+-- A variant holds the bar and another layout of this specialization waits: the copied layout replaces it.
+do
+    local name = Suite.Database.GetActiveProfileName()
+    MSUF_ActiveProfile = name
+    MSUF_GlobalDB = { profiles = { [name] = { profileVariants = { version = 1, entries = { { name = "Tank",
+        patch = { { path = { "suiteModules", ID, "c1_x" }, value = 0 } } } } } } } }
+    local keep, data = config.positionsData, Data()
+    data.specs[63] = { c1 = { x = -77 } }
+    data.specs[62].c1.x = 5
+    assert(S.Set(ID, "positionsData", (assert(Codec.EncodePositions(data)))))
+    Settle()
+    assert(Data().specs[63].c1.x == -77, "the variant's bar waits")
+    assert(tools.CopyLayout("c1"))
+    Settle()
+    assert(Data().specs[62].c1.x == 11 and (Data().specs[63] == nil or Data().specs[63].c1 == nil),
+        "the copied layout did not replace the one that waited")
+    MSUF_GlobalDB, MSUF_ActiveProfile = nil, nil
+    assert(S.Set(ID, "positionsData", keep))
+    Settle()
+end
 -- Another bar's saved layout is left alone; asking again changes nothing.
 copied, count = tools.CopyLayout("c1")
 assert(copied == true and count == 0, "a layout that is there already is not copied again")

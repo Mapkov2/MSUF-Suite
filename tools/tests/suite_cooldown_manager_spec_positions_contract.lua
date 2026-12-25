@@ -65,6 +65,13 @@ do
     assert(s63.bar.anchor==2 and s63.bar.a==nil and s63.bar.p==nil and s63.ess.r==nil,"the first format reads as a layout")
     local copy=Codec.DecodePositions(assert(Codec.EncodePositions(clean)))
     assert(copy.specs[62].c1.x==-3 and copy.specs[63].bar.y==2,"layouts survive the codec")
+    -- base: the bar's settings when the layout beside it began to wait, on the active specialization only.
+    local place={ess={x=1,y=2,base={x=3,nope=1}},uti={x=1,y=2,base="no"}}
+    copy=Codec.DecodePositions(assert(Codec.EncodePositions({spec=62,specs={[62]=place,[63]=place}}))).specs
+    assert(copy[62].ess.base.x==3 and copy[62].ess.base.nope==nil and copy[62].uti.base==nil and copy[63].ess.base==nil,
+        "a waiting layout keeps its base, checked like a layout")
+    assert(not CDM.PlaceUntouched(copy[62].ess,{x=3,y=4},CDM.PLACE_KEYS.ess),
+        "a partial base with the same x hid a different y")
 end
 
 ------------------------------------------------------------------ shared layout
@@ -163,8 +170,8 @@ do
 end
 
 ------------------------------------------------------------------ MSUF profile variants
--- A bar an MSUF profile variant positions belongs to the variant layer: it
--- is neither stored nor brought back. The other bars still follow.
+-- A bar an MSUF profile variant positions belongs to the variant layer: its
+-- layout is stored, but the settings stay. The other bars still follow.
 do
     local name=Suite.Database.GetActiveProfileName()
     MSUF_ActiveProfile=name
@@ -175,7 +182,7 @@ do
     assert(before.ess and before.ext,"64 has saved layouts")
     assert(Spec(3)==64)
     assert(config.ess_x==500 and config.ess_perRow==4,"a variant's bar keeps its whole layout")
-    assert(config.ext_x==before.ext.x and Data().specs[62].ext.x==9 and Data().specs[62].ess==nil,
+    assert(config.ext_x==before.ext.x and Data().specs[62].ext.x==9 and (Data().specs[62].ess or {}).x==500,
         "the other bars still follow")
     assert(Data().specs[64] and Data().specs[64].ess.x==before.ess.x and Data().specs[64].ext==nil,
         "the variant bar's saved layout waits in the data")
@@ -183,7 +190,114 @@ do
     MSUF_ActiveProfile=name.."-other"
     Edit({ess_x=501})
     assert(Spec(1)==62 and (Data().specs[64].ess or {}).x==501,"only the active profile's variants hold settings")
+    -- The variant goes while 64 is active and nobody touches the bar: 64 takes
+    -- its own layout back, and 62's, which the settings held all the time, stays 62's.
+    local function Tank(patch) MSUF_GlobalDB={profiles={[name]={profileVariants={version=1,entries={{name="Tank",patch=patch}}}}}} end
+    MSUF_GlobalDB,MSUF_ActiveProfile=nil,name
+    Edit({ess_x=90})
+    Tank({{path={"suiteModules",ID,"ess_x"},value=0}})
+    assert(Spec(3)==64 and config.ess_x==90,"the variant's bar stays again")
+    local variants,scans=Suite.ProfileVariants,0
+    local keys=variants.VariantKeys
+    variants.VariantKeys=function(...) scans=scans+1;return keys(...) end
+    Tank({})
+    Settle()
+    variants.VariantKeys=keys
+    assert(scans==1,"releasing a bar scanned the same variants twice")
+    assert(config.ess_x==501,"64 did not take its own layout back when the variant let go of the bar")
+    assert(Spec(1)==62 and config.ess_x==90,"62 lost its own layout to 64's")
+    assert(Spec(3)==64 and config.ess_x==501,"64 lost its own layout to 62's")
+    assert(Spec(1)==62)
+    local HELD={{path={"suiteModules",ID,"ess_x"},value=0}}
+    local function Both(x62,x64,what)
+        Settle()
+        assert(config.ess_x==x64,what..": 64 has "..tostring(config.ess_x))
+        assert(Spec(1)==62 and config.ess_x==x62,what..": 62 has "..tostring(config.ess_x))
+        assert(Spec(3)==64 and config.ess_x==x64 and Spec(1)==62,what..": 64 lost its layout again")
+    end
+    -- Placed by hand in 64 while the variant held it, at the very place a third specialization uses: it stays there.
+    assert(Spec(2)==63)
+    Edit({ess_x=150})
+    assert(Spec(1)==62)
+    Tank(HELD)
+    assert(Spec(3)==64)
+    Edit({ess_x=150})
+    Tank({})
+    Both(90,150,"placed where 63 has its bar")
+    assert(Spec(3)==64)
+    Edit({ess_x=501})
+    assert(Spec(1)==62)
+    -- The same x/y become offsets when Essential starts riding the viewer.
+    Tank(HELD)
+    assert(Spec(3)==64 and config.ess_x==90 and not config.essOnViewer)
+    local restore=Riding(true)
+    Edit({essOnViewer=true})
+    Tank({})
+    Settle()
+    assert(config.ess_x==90 and config.essOnViewer,"a new viewer offset lost to a waiting screen position")
+    restore()
+    Edit({essOnViewer=false,ess_x=501})
+    assert(Spec(1)==62)
+    -- Older builds noted no base and stored nothing for 62, whose layout only the settings held.
+    Tank(HELD)
+    assert(Spec(3)==64)
+    local old=Data()
+    old.specs[62].ess,old.specs[64].ess.base=nil,nil
+    Edit({positionsData=assert(Codec.EncodePositions(old))})
+    Tank({})
+    Both(90,501,"a profile of an older build")
+    -- A variant that is switched off holds nothing.
+    Tank(HELD)
+    assert(Spec(3)==64 and config.ess_x==90)
+    MSUF_GlobalDB.profiles[name].profileVariants.entries[1].enabled=false
+    Both(90,501,"a variant switched off")
+    -- A variant that turns the switch off only pauses it.
+    local text=config.positionsData
+    Tank({{path={"suiteModules",ID,"specPositions"},value=false}})
+    Edit({specPositions=false})
+    assert(Spec(3)==62 and config.ess_x==90 and config.positionsData==text,"a variant's off dropped whose layout the settings hold")
+    Tank({})
+    Edit({specPositions=true})
+    Both(90,501,"a variant that turned the switch off")
+    -- Off and on again by hand claims the layout that is shown, also while 64's own one waits.
+    Tank(HELD)
+    assert(Spec(3)==64)
+    Edit({specPositions=false})
+    Edit({specPositions=true})
+    Tank({})
+    Both(90,90,"off and on while a layout waits")
+    assert(Spec(3)==64)
+    Edit({ess_x=501})
+    assert(Spec(1)==62)
     MSUF_GlobalDB,MSUF_ActiveProfile=nil,nil
+end
+
+-- While a variant is being recorded every settings write belongs to it, so the
+-- layouts swap when the recording ends.
+do
+    local recording,variants=true,Suite.ProfileVariants
+    local isRecording=variants.IsRecording
+    variants.IsRecording=function() return recording end
+    local text=config.positionsData
+    assert(Spec(3)==62 and config.ess_x==90 and config.positionsData==text,"a specialization change moved the bar inside the recording")
+    recording=false
+    Settle()
+    assert(Data().spec==64 and config.ess_x==501 and Data().specs[62].ess.x==90,"the layouts did not swap after the recording")
+    assert(Spec(1)==62 and config.ess_x==90)
+    -- The switch flipped inside a recording that is cancelled: the switch goes back, the stored layouts would not.
+    for _,before in ipairs({true,false}) do
+        Edit({specPositions=before})
+        text,recording=config.positionsData,true
+        Edit({specPositions=not before})
+        assert(Spec(3)==(before and 62 or nil) and config.positionsData==text,"a recording changed the stored layouts")
+        Edit({specPositions=before})
+        recording=false
+        Settle()
+        assert(config.ess_x==(before and 501 or 90) and Spec(1)==(before and 62 or nil) and config.ess_x==90,
+            "a cancelled recording cost a specialization its layout")
+    end
+    Edit({specPositions=true})
+    variants.IsRecording=isRecording
 end
 
 ------------------------------------------------------------------ Essential and Blizzard's bar

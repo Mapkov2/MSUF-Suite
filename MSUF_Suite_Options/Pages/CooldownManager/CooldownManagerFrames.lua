@@ -129,6 +129,8 @@ function Page.CopyTools(tools)
             return false, "Turn on \"Save bar layout per specialization\" first."
         end
         local data, layout, count = CDM.Codec.DecodePositions(P.Get(ID, "positionsData")), Layout(bar), 0
+        -- The copied layout is this specialization's own from now on, also where a variant kept another one waiting.
+        if data.specs[current] then data.specs[current][bar] = nil end
         for _, spec in ipairs(Page.ClassSpecs({})) do
             if spec ~= current and (only == nil or only == spec) then
                 local places = data.specs[spec] or {}
