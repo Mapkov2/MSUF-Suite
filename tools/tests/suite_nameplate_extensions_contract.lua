@@ -1319,6 +1319,16 @@ for _, forever in ipairs({ false, true }) do
         if inCombat then EndCombat() end
         assert(frame.alpha == 1 and outer.hitPoints == native, "a neutral that joined the fight has no click area" .. where)
         X.Restore(frame)
+        Appear("neutralNpc", inCombat, { neutralContextEnabled = true, focusReminderEnabled = true })
+        for _ = 1, 2 do
+            fighting = true
+            X.NeutralHandler()(M, "UNIT_FLAGS", unit)
+            assert(frame.labels[1] and frame.labels[1].shown, "a neutral caster that joined the fight got no focus reminder" .. where)
+            fighting = false
+            X.NeutralHandler()(M, "UNIT_FLAGS", unit)
+            assert(not frame.labels[1].shown, "a neutral that left the fight kept the focus reminder" .. where)
+        end
+        X.Restore(frame)
         Appear("neutralNpc", inCombat, { neutralContextEnabled = true, enemyNpcWorldVisible = false })
         fighting = true
         X.NeutralHandler()(M, "UNIT_FLAGS", unit)

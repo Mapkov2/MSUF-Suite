@@ -369,6 +369,7 @@ local function UpdateKind(uf, unit)
     local kind = X.PlateKind(uf, unit, P.UnitKinds[uf])
     if kind == state.kind then return end
     state.kind, state.scope = kind, X.OpacityScope(kind) or state.prefix
+    state.relevant = E.Relevant(state)
     ObserveCast(state)
     SetInteraction(state)
     if state == targetState then SeedRange(state) end
