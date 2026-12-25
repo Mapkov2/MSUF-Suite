@@ -179,7 +179,28 @@ local function Tick(n)
     end
 end
 
--- 0) The palette fade ends at what the surface paints: WoW Forever tints a nested panel instead of filling it.
+-- 0) The first change between two flat looks moves the opacity into the gradient corners: a window
+-- without an opening fade of its own must not apply it a second time when it opens again.
+do
+    local shell = Frame("Frame", UIParent, "WorldMapFrame")
+    local state = NS.Surface.Attach(shell, { role = "shell", radius = 8, inset = 0 })
+    Near(state.fill:EffectiveAlpha(), 0.92, "Clean Modern shell baseline")
+    Check(NS.Theme.ApplyLook("modernUI2010"), "failed to change the look")
+    FlushRegistry()
+    Tick()
+    Near(state.fill:EffectiveAlpha(), 0.82, "the changed look settled off its opacity")
+    for _ = 1, 2 do
+        shell:Hide() shell:Show() Tick()
+        Near(state.fill:EffectiveAlpha(), 0.82, "a reopened shell applied its opacity twice")
+    end
+    Check(NS.Theme.ApplyLook("cleanModern"), "failed to change the look back")
+    FlushRegistry()
+    Tick()
+    shell:Hide() shell:Show() Tick()
+    Near(state.fill:EffectiveAlpha(), 0.92, "a reopened shell applied the factory look's opacity twice")
+end
+
+-- 0b) The palette fade ends at what the surface paints: WoW Forever tints a nested panel instead of filling it.
 do
     local shell = Frame("Frame", UIParent, "FriendsFrame")
     local inset = Frame("Frame", shell)

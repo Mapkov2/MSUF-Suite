@@ -26,8 +26,11 @@ local function Paint(record)
     current.colorFrom = Theme.ReuseColor(current.colorFrom, current[1], current[2], current[3], current[4])
     current.colorTo = Theme.ReuseColor(current.colorTo, current[5], current[6], current[7], current[8])
     local state = record.state
+    local motion = state.motion
     state.fill:SetVertexColor(1, 1, 1, 1)
     state.fill:SetGradient(record.direction, current.colorFrom, current.colorTo)
+    -- The corners carry the opacity from here on: the next reveal must not write it into the region alpha as well.
+    if motion then motion.fillAlpha, motion.paintedFillAlpha = 1, 1 end
     if state.patternActive then
         state.pattern:SetVertexColor(1, 1, 1, 1)
         state.pattern:SetGradient(record.direction, current.colorFrom, current.colorTo)
