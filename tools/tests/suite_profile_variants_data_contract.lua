@@ -227,4 +227,77 @@ local held = Suite.ProfileVariants.VariantKeys("cooldownManager")
 Check(held.uti_perRow == true and held.listsData == nil, "the variant layer reported the bar contents as its own")
 frames.profileVariants = nil
 
+------------------------------------------------------------------ the old independent "hide all" switch
+do
+    local db = Suite.DB.suite
+    local step = dofile(root .. "/tools/tests/suite_test_support.lua").MigrationStep(root, "NS.MigrateBlizzardBars")
+    local function FieldXP(key, value)
+        return { path = { "suiteModules", "xpBar", key }, value = value }
+    end
+    local function Raid(patch)
+        return { version = 1, entries = { { name = "Raid", conditions = { context = "raid" }, patch = patch } } }
+    end
+    local xp = db.modules.xpBar
+    local function Activate(revision, patch)
+        db.revision, frames.profileVariants = revision, Raid(patch)
+        Suite.ProfileVariants.OnActivated("Default")
+        Check(V.Resolve(frames, { location = "raid" }), "the XP variant did not apply")
+    end
+    xp.hideBlizzard, xp.hideBlizzardTracking = false, false
+    db.moduleState = { xpBar = { edited = { hideBlizzard = true, hideBlizzardTracking = true } } }
+    Activate(step - 1, { FieldXP("hideBlizzardTracking", true) })
+    Check(xp.hideBlizzard and xp.hideBlizzardTracking, "the old raid variant no longer hides all Blizzard bars")
+    V.Restore()
+    Check(xp.hideBlizzard == false and xp.hideBlizzardTracking == false, "the raid switches escaped into the base")
+    Activate(step - 1, { FieldXP("hideBlizzardTracking", true), FieldXP("hideBlizzard", false) })
+    Check(xp.hideBlizzard == true, "the old raid variant with both switches no longer hides all Blizzard bars")
+    V.Restore()
+    Activate(step, { FieldXP("hideBlizzardTracking", true), FieldXP("hideBlizzard", false) })
+    Check(xp.hideBlizzard == false and xp.hideBlizzardTracking, "a new raid opt-out was overwritten")
+    V.Restore()
+    local reset = FieldXP("hideBlizzard")
+    reset.remove = true
+    local resetProfile = { profileVariants = Raid({ reset, FieldXP("hideBlizzardTracking", true) }) }
+    Check(not Suite.ProfileClients.MigrateXPVariants(resetProfile, step - 1, step, F.Write)
+        and resetProfile.profileVariants.entries[1].patch[1].remove, "a reset became an explicit XP choice")
+    -- A recording made with XP hidden can inherit a later change to the base.
+    xp.hideBlizzard, frames.profileVariants = true, Raid({})
+    Check(V.BeginRecording("Raid"), "XP recording did not start")
+    xp.hideBlizzardTracking = true
+    Check(V.SaveRecording(), "XP recording did not save")
+    xp.hideBlizzard = false
+    Suite.ProfileVariants.OnActivated("Default")
+    Check(V.Resolve(frames, { location = "raid" }) and xp.hideBlizzardTracking and xp.hideBlizzard == false
+        and Stored().hideBlizzard == nil, "a new tracking-only recording stopped inheriting the XP switch")
+    V.Restore()
+    frames.profileVariants = nil
+    -- Sync can migrate an inactive member before it is first selected.
+    local other = env.MSUF_GlobalDB.profiles.Other
+    other.profileVariants = Raid({ FieldXP("hideBlizzardTracking", true) })
+    local member = { suite = { schema = 1, revision = step - 1, modules = { xpBar = { hideBlizzard = false } } } }
+    Suite.Database.StoreProfile("Other", member)
+    Check(F.ProfileRoot(other, "suiteModules").xpBar.hideBlizzard == false and #other.profileVariants.entries[1].patch == 2,
+        "an inactive sync member lost its raid switch or changed the base")
+    local clients = Suite.ProfileClients
+    local function Imported(revision, source)
+        local patch = { FieldXP("hideBlizzardTracking", true) }
+        if source then
+            for i = 2, 511 do patch[i] = { path = { "player", "field" .. i }, value = 100 } end
+        end
+        local payload = { profileVariants = Raid(patch) }
+        local text = env.MSUF_EncodeCompactTable({ payload = payload }, "MSUF3")
+        local old = { suite = { schema = 1, revision = revision, modules = { xpBar = { hideBlizzard = false } } } }
+        local carried = clients.Carried({ format = 1, profile = old, client = source })
+        local profile = assert(Suite.ProfileIO.PrepareTable(old, true))
+        local _, why, routed = clients.RouteProfile(profile, carried, text)
+        Check(routed, why)
+        return env.MSUF_TryDecodeCompactString(routed).payload.profileVariants.entries[1].patch
+    end
+    Check(#Imported(step - 1) == 2 and #Imported(step) == 1, "bundle routing lost the original XP revision")
+    frames.profileVariants = Raid({ Field("uti_perRow", 7) })
+    local full = Imported(step - 1, clients.Other(clients.Current()))
+    Check(#full == 512 and V.Validate(Raid(full)), "XP migration overflowed the patch after routing the cooldown manager")
+    frames.profileVariants = nil
+end
+
 print("suite_profile_variants_data_contract: ok (catalog, stored variants, edits under the overlay, shared variants, recording, copies, filled bars)")

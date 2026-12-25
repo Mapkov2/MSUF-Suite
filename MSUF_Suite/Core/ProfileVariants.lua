@@ -152,6 +152,14 @@ function P.BaseConfig(id, config)
     return UseBase(modules, name) and modules[id] or config
 end
 
+local function NormalizeBase(name, profile)
+    local before = profile.suite.revision
+    Suite.Suite.Normalize(profile)
+    if F.Write and before ~= profile.suite.revision then
+        Suite.ProfileClients.MigrateXPVariants(FrameProfile(name), before, profile.suite.revision, F.Write)
+    end
+end
+
 local normalized = setmetatable({}, { __mode = "k" })
 local function Resolve(name, create)
     if not Suite.RootDB then return end
@@ -169,7 +177,7 @@ local function Resolve(name, create)
         local suite = Suite.Suite
         normalized[profile] = true
         if suite.MigrationState and (suite.MigrationState(profile.suite) or 0) < suite.MigrationRevision then
-            suite.Normalize(profile)
+            NormalizeBase(name, profile)
         end
     end
     return profile and profile.suite and profile.suite.modules
@@ -415,7 +423,7 @@ function P.OnActivated(name, settled)
         -- Migrations and repairs belong to the stored settings: lift the
         -- overlay, normalize the base, then let the core lay it again.
         V.Restore()
-        Suite.Suite.Normalize(Suite.Database.GetProfile(name))
+        NormalizeBase(name, Suite.Database.GetProfile(name))
         runtime.Apply("SUITE_PROFILE_VARIANT_ACTIVATE", false)
     end
     S.RebaseExternal("suiteModules", settled)

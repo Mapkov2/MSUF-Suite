@@ -233,6 +233,44 @@ local function VariantField(field, id)
     return CleanField(path[3], field.value, field.remove)
 end
 
+-- Before the XP switch became the parent, tracking alone hid the entire strip.
+-- A later recording with the same one-field patch deliberately inherits XP.
+local XP_PARENT_REVISION = 49
+local function XPParentSlot(patch)
+    if type(patch) ~= "table" or #patch > MAX_FIELDS then return end
+    local slot, tracking = #patch + 1, nil
+    for i, field in ipairs(patch) do
+        local xp = VariantField(field, "xpBar")
+        if xp and xp.key == "hideBlizzardTracking" then tracking = xp.value end
+        if xp and xp.key == "hideBlizzard" then
+            if xp.value ~= false then return end
+            slot = i
+        end
+    end
+    if tracking == true and slot <= MAX_FIELDS then return slot end
+end
+
+-- Stored variants go through the host writer. Bundle routing owns a detached decode.
+function Clients.MigrateXPVariants(profile, before, after, write)
+    if type(before) ~= "number" or not (before >= 0 and before < XP_PARENT_REVISION)
+        or type(after) ~= "number" or after < XP_PARENT_REVISION then return end
+    local schema = type(profile) == "table" and profile.profileVariants
+    local entries = type(schema) == "table" and schema.version == 1 and schema.entries
+    if type(entries) ~= "table" or #entries > MAX_VARIANTS then return end
+    local changed
+    for i, entry in ipairs(entries) do
+        local patch = type(entry) == "table" and entry.patch
+        local slot = XPParentSlot(patch)
+        if slot then
+            local field = { path = { VARIANT_ROOT, "xpBar", "hideBlizzard" }, value = true, remove = false }
+            if write then write(profile, { "profileVariants", "entries", i, "patch", slot }, field)
+            else patch[slot] = field end
+            changed = true
+        end
+    end
+    return changed
+end
+
 -- Variant fields by variant name as a parked value carries them; nil when
 -- malformed.
 local function CleanVariants(variants)
@@ -373,7 +411,8 @@ end
 -- in; for a string of this client those of its parked part stay. No second
 -- result when no variants are imported (the stored parked fields stay). nil
 -- and why when a string of the other client cannot be read or written.
-local function RouteFrames(frames, source, mine)
+local function RouteFrames(frames, carried, mine, revision)
+    local source = carried.source
     if not ImportsVariants() then return frames end
     local decode, encode = _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable
     local decoded = type(decode) == "function" and Suite.Dispatch(decode, frames) or nil
@@ -386,14 +425,25 @@ local function RouteFrames(frames, source, mine)
     local imported = profiles[#profiles]
     -- No variants come: none of its own, none MSUF keeps waiting for this client.
     if type(imported.profileVariants) ~= "table" and #WaitingVariants(imported) == 0 then return frames end
-    if source == client then return frames, false end
-    local theirs = {}
-    for _, id in ipairs(Clients.MODULES) do
-        for _, profile in ipairs(profiles) do theirs[id] = SwapVariantFields(profile, id, mine[id] or {}) end
+    local theirs = false
+    if source ~= client then
+        theirs = {}
+        for _, id in ipairs(Clients.MODULES) do
+            for _, profile in ipairs(profiles) do theirs[id] = SwapVariantFields(profile, id, mine[id] or {}) end
+        end
+        if source ~= OTHER[client] then theirs = nil end
     end
+    -- Count fields after the client swap so the extra switch cannot exceed the patch limit.
+    local changed
+    if carried.revision ~= revision then
+        for _, profile in ipairs(profiles) do
+            if Clients.MigrateXPVariants(profile, carried.revision, revision) then changed = true end
+        end
+    end
+    if source == client and not changed then return frames, false end
     local text = type(encode) == "function" and Suite.Dispatch(encode, decoded, "MSUF3") or nil
     if type(text) ~= "string" or text:sub(1, 6) ~= "MSUF3:" then return nil, "Profile codec unavailable on this client" end
-    return text, source == OTHER[client] and theirs or nil
+    return text, theirs
 end
 
 ------------------------------------------------------------------ cooldown manager
@@ -565,7 +615,8 @@ end
 -- the action bars by client (envelope.actionBars, or a key map of an older
 -- build) and the raw settings of Clients.MODULES. nil and why when malformed.
 function Clients.Carried(envelope)
-    local carried = { source = Clients.Source(envelope), setups = {}, raw = {} }
+    local _, revision = RawModule(envelope, "xpBar")
+    local carried = { source = Clients.Source(envelope), setups = {}, raw = {}, revision = revision }
     local bars = type(envelope) == "table" and envelope.actionBars or nil
     if bars ~= nil then
         if type(bars) ~= "table" then return nil, INVALID_BARS end
@@ -645,7 +696,7 @@ function Clients.RouteProfile(profile, carried, frames, includeBindings)
         if carried.source ~= Clients.Current() then
             for _, id in ipairs(Clients.MODULES) do mine[id] = MyVariants(id, modules[id]) end
         end
-        frames, theirs = RouteFrames(frames, carried.source, mine)
+        frames, theirs = RouteFrames(frames, carried, mine, profile.suite.revision)
         if not frames then return nil, theirs end
     end
     for _, id in ipairs(Clients.MODULES) do
