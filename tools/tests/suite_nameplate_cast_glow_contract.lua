@@ -14,7 +14,8 @@ local private = {
             return value ~= secret and type(value) == "number"
                 and value == value and value > -math.huge and value < math.huge
         end,
-        Safety = { IsForbidden = function(region) return region.forbidden == true end },
+        Safety = { HookScript = dofile(root .. "/tools/tests/suite_test_support.lua").HookScript,
+            IsForbidden = function(region) return region.forbidden == true end },
         InCombat = function() return combat end,
     },
 }

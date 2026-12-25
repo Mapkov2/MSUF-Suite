@@ -271,7 +271,8 @@ do
         Public = Public, Finite = Finite, IsSecret = IsSecret,
         IsCombatLocked = function() return false end,
         InCombat = function() return false end,
-        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Safety = { HookScript = dofile(root .. "/tools/tests/suite_test_support.lua").HookScript,
+            IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
         Client = { isForever = false },
     }
     local P = {

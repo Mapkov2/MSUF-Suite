@@ -468,7 +468,8 @@ hooksecurefunc = function(frame, method, callback)
 end
 
 local NS = {
-    Safety = { IsForbidden = function() return false end },
+    Safety = { HookScript = dofile(root .. "/tools/tests/suite_test_support.lua").HookScript,
+            IsForbidden = function() return false end },
     IsCombatLocked = function() return combat end,
     -- MSUF without the interrupt-ready engine (the scenario at the end has one).
     HostBridge = { KickReady = function() return nil end },

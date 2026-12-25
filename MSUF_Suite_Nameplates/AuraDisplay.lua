@@ -580,8 +580,8 @@ local function New(uf, health)
     local native = uf.AurasFrame
     if Accessible(native) then
         state.native = native
-        native:HookScript("OnHide", function() wrapper:Hide() end)
-        native:HookScript("OnShow", function() if state.visible then wrapper:Show() end end)
+        NS.Safety.HookScript(native, "OnHide", function() wrapper:Hide() end)
+        NS.Safety.HookScript(native, "OnShow", function() if state.visible then wrapper:Show() end end)
     end
     return state
 end

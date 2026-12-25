@@ -542,7 +542,7 @@ local function HookVisibility(cast, state)
     if not state.visibilityHooked then
         state.visibilityHooked = true
         cast:HookScript("OnShow", OnCastShown)
-        cast:HookScript("OnHide", OnCastHidden)
+        NS.Safety.HookScript(cast, "OnHide", OnCastHidden)
     end
     if state.seen == nil then Settle(cast, state, false) end
 end

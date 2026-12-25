@@ -252,7 +252,7 @@ function Text.ApplyHealth(health, style, namesOnly)
     if style.enabled and S.Public(namesOnly) and namesOnly == true then
         hiddenHealthFonts[health] = style
         if not watchedHealth[health] then
-            health:HookScript("OnShow", OnHealthShown)
+            NS.Safety.HookScript(health, "OnShow", OnHealthShown)
             watchedHealth[health] = true
         end
         return

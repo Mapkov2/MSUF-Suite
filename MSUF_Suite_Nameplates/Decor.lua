@@ -72,7 +72,7 @@ function Decor.Paint(uf, health, cast, scope, unit)
     if state.cast and p.outer and not byCast[cast] then
         byCast[cast] = state
         cast:HookScript("OnShow", CastVisibility)
-        cast:HookScript("OnHide", CastVisibility)
+        NS.Safety.HookScript(cast, "OnHide", CastVisibility)
     end
     state.plan = p
     state.target = p.glow == 3 and Identity(unit, "target") or false

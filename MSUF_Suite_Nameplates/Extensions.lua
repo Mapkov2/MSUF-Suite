@@ -273,7 +273,7 @@ local function ObserveCast(state, changedBar)
     castStates[cast] = state
     if previous then return end
     cast:HookScript("OnShow", NativeCastShown)
-    cast:HookScript("OnHide", NativeCastHidden)
+    NS.Safety.HookScript(cast, "OnHide", NativeCastHidden)
 end
 
 local function PresentIfLive(state)

@@ -363,7 +363,7 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
                 casts[cast] = state
                 if not hooked[cast] then
                     hooked[cast] = true
-                    cast:HookScript("OnHide", OnCastEnd)
+                    NS.Safety.HookScript(cast, "OnHide", OnCastEnd)
                     hooksecurefunc(cast, "HandleCastStart", OnCast)
                     hooksecurefunc(cast, "UpdateInterruptibleState", OnInterruptibility)
                     hooksecurefunc(cast, "PlayInterruptAnims", OnCastEnd)

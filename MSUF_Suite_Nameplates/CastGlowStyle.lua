@@ -145,7 +145,7 @@ function Glow.Apply(cast, settings, reset)
         hooksecurefunc(cast, "SetStatusBarTexture", OnTextureChanged)
         hooksecurefunc(cast, "PlayFadeAnim", OnNativeEnd)
         hooksecurefunc(cast, "PlayInterruptAnims", OnNativeEnd)
-        cast:HookScript("OnHide", OnNativeEnd)
+        NS.Safety.HookScript(cast, "OnHide", OnNativeEnd)
     end
     state.enabled = true
     if not state.playing then return Refresh(cast, state) end
