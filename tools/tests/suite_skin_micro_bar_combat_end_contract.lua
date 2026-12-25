@@ -422,6 +422,9 @@ do
     gridUnchanged = false
     menu:Layout()
     Check(counts.grid == 1, "a genuinely recomputed native grid did not restore the owned layout")
+    HelpOpenWebTicketButton.scripts.OnShow = Noop
+    HelpOpenWebTicketButton.scripts.OnHide = Noop
+    function HelpOpenWebTicketButton:GetScript(script) return self.scripts[script] end
     settings.orientation = "vertical"
     if not forever then
         -- A partially available menu can decline just the queue hook.
@@ -452,11 +455,46 @@ do
     Check(not counts.grid and menu.points == 0 and HelpOpenWebTicketButton.points > previous,
         "a cached native layout lost the different owned companion orientation or placed the grid")
     if not forever then
+        -- Retail's AddButton appends in layout order. A dirty grid can repeat
+        -- the help correction every frame, even when no buttons changed.
+        local child, reads = buttons[2], 0
+        local meta = getmetatable(child)
+        child.layoutIndex = nil
+        setmetatable(child, { __index = function(t, key)
+            if key == "layoutIndex" then reads = reads + 1 return 2 end
+            return meta.__index(t, key)
+        end })
+        menu.addedButtons = buttons
+        menu:UpdateHelpTicketButtonAnchor()
+        Check(reads == 0, "native button order still rescanned the middle of the bar")
+        local first = buttons[1]
+        buttons[1], buttons[#buttons] = buttons[#buttons], first
+        menu:UpdateHelpTicketButtonAnchor()
+        Check(reads > 0, "mismatched layout indices skipped the native edge search")
+        buttons[#buttons], buttons[1] = buttons[1], first
+        menu.addedButtons = nil
+        setmetatable(child, meta)
+        child.layoutIndex = 2
         queueUpdates, queueHorizontal = 0, nil
         menu:UpdateQueueStatusAnchors()
         Check(queueUpdates == 1 and queueHorizontal == false and not counts.grid,
             "SetQueueStatusScale-style queue anchor update lost the owned vertical orientation")
     end
+    -- Hidden help/FPS companions must not run companion anchoring on every
+    -- native UpdateHelpTicketButtonAnchor; showing one reconciles at once.
+    HelpOpenWebTicketButton.shown = false
+    HelpOpenWebTicketButton.scripts.OnHide(HelpOpenWebTicketButton)
+    previous = HelpOpenWebTicketButton.points
+    ownedEntries = 0
+    debug.sethook(CountOwnedEntry, "c")
+    for i = 1, 120 do menu:UpdateHelpTicketButtonAnchor() end
+    debug.sethook()
+    Check(HelpOpenWebTicketButton.points == previous,
+        "hidden companions re-anchored HelpOpenWebTicketButton during idle layout")
+    HelpOpenWebTicketButton.shown = true
+    HelpOpenWebTicketButton.scripts.OnShow(HelpOpenWebTicketButton)
+    Check(HelpOpenWebTicketButton.points > previous,
+        "showing HelpOpenWebTicketButton did not reconcile its vertical anchor")
     settings.orientation = "horizontal"
     Owned.Relayout(menu)
     Reset()
@@ -548,6 +586,9 @@ if not portraitOnly then
     Reset()
     Owned.Relayout(menu)
     Check(not counts.portrait, "re-enabled portrait remained dirty after painting")
+    HelpOpenWebTicketButton.scripts.OnShow = Noop
+    HelpOpenWebTicketButton.scripts.OnHide = Noop
+    function HelpOpenWebTicketButton:GetScript(script) return self.scripts[script] end
     settings.orientation = "vertical"
     Owned.Relayout(menu)
     Fire(barEvents, "PORTRAITS_UPDATED")

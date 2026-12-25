@@ -214,8 +214,9 @@ end
 local function ApplyNativeStateMask(state, spec)
     local binding = state.nativeMasks and state.nativeMasks[spec.key]
     if not binding or not binding.ready then return false end
-    if not HasMethod(state.button, spec.getter) then return false end
-    local target = Safety.Call(state.button, spec.getter)
+    local getter = Safety.GetMethod(state.button, spec.getter)
+    if not getter then return false end
+    local target = getter(state.button)
 
     if binding.applied and binding.target ~= target then
         if not binding.target

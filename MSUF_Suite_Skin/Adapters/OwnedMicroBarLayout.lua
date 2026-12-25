@@ -267,12 +267,24 @@ end
 
 -- The first and last native button by layoutIndex, hidden ones included,
 -- exactly as MicroMenuMixin:GetEdgeButton collects them.
-local function EdgeButtons(...)
+local function EdgeButtons(buttons, ...)
+    -- Retail AddButton assigns consecutive indices in addedButtons order.
+    -- Verify the live children too: RefreshButtons can reparent them in a different order.
+    local count = select("#", ...)
+    if count > 0 and type(buttons) == "table" and Public(buttons) and #buttons == count then
+        local first, last = ..., select(count, ...)
+        local start, finish = buttons[1], buttons[count]
+        if Public(first) and Public(last) and Public(start) and Public(finish) and first == start and last == finish then
+            local low, high = first.layoutIndex, last.layoutIndex
+            if Public(low) and Public(high) and low == 1 and high == count then return first, last end
+        end
+    end
+    local secret = IsSecretValue
     local first, last, firstIndex, lastIndex
-    for index = 1, select("#", ...) do
+    for index = 1, count do
         local child = select(index, ...)
-        local layoutIndex = (not IsSecretValue or not IsSecretValue(child)) and child.layoutIndex
-        if type(layoutIndex) == "number" and (not IsSecretValue or not IsSecretValue(layoutIndex)) then
+        local layoutIndex = (not secret or not secret(child)) and child.layoutIndex
+        if type(layoutIndex) == "number" and (not secret or not secret(layoutIndex)) then
             if not first or layoutIndex < firstIndex then first, firstIndex = child, layoutIndex end
             if not last or layoutIndex > lastIndex then last, lastIndex = child, layoutIndex end
         end
@@ -285,7 +297,7 @@ end
 local function AnchorHelpButton(root, horizontal, left, bottom)
     local help = HelpOpenWebTicketButton
     if not help then return end
-    local first, last = EdgeButtons(root:GetChildren())
+    local first, last = EdgeButtons(root.addedButtons, root:GetChildren())
     if not first then return end
     local firstX, firstY = Call(first, "GetCenter")
     local lastX, lastY = Call(last, "GetCenter")

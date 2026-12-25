@@ -383,6 +383,17 @@ local function HookRootMethod(root, method, callback)
 end
 
 local overrideCompanions = false
+local companionVisible = false
+local companionQueueFallback = false
+local watchedCompanions = setmetatable({}, { __mode = "k" })
+local OnNativeCompanionsHook
+
+local function IsCompanionVisible()
+    local help, fps = HelpOpenWebTicketButton, FramerateFrame
+    return (help and (not watchedCompanions[help] or Read(help, "IsShown") ~= false))
+        or (fps and (not watchedCompanions[fps] or Read(fps, "IsShown") ~= false)) or false
+end
+
 local function CorrectNativeCompanions(root)
     if not desired or OwnedMicroBar.suspended or root ~= activeRoot
         or not ParentIs(root, bar) then return end
@@ -395,8 +406,29 @@ local function CorrectNativeCompanions(root)
     AnchorCompanions(root, settings, settings.orientation ~= "vertical", bar, hooks and hooks.UpdateQueueStatusAnchors)
 end
 
-local function OnNativeCompanionsHook(root)
-    if overrideCompanions then Dispatch(CorrectNativeCompanions, root) end
+OnNativeCompanionsHook = function(root)
+    if overrideCompanions and (companionVisible or companionQueueFallback) then
+        Dispatch(CorrectNativeCompanions, root)
+    end
+end
+
+local function OnCompanionHide()
+    companionVisible = IsCompanionVisible()
+end
+
+local function OnCompanionShow()
+    companionVisible = true
+    if overrideCompanions and activeRoot then
+        HookRootMethod(activeRoot, "UpdateHelpTicketButtonAnchor", OnNativeCompanionsHook)
+        Dispatch(CorrectNativeCompanions, activeRoot)
+    end
+end
+
+local function WatchCompanion(frame)
+    if not frame or watchedCompanions[frame] or not NS.Safety.CanControl(frame, true) then return end
+    watchedCompanions[frame] = true
+    NS.Safety.HookScript(frame, "OnShow", OnCompanionShow)
+    NS.Safety.HookScript(frame, "OnHide", OnCompanionHide)
 end
 
 local function CorrectNativeQueue(root)
@@ -413,15 +445,24 @@ end
 
 -- Native placement anchors queue, FPS and help around MicroMenuContainer using
 -- MicroMenu.isHorizontal. That already matches unless the two grids have
--- different orientations. Only a profile using that override needs these hooks.
+-- different orientations. Only a profile using that override needs these hooks,
+-- and the help hook stays deferred while both companions are hidden.
 SyncCompanionHook = function(root, settings)
     local horizontal = Field(root, "isHorizontal")
     overrideCompanions = not Public(horizontal) or (horizontal == true) ~= (settings.orientation ~= "vertical")
     if overrideCompanions then
-        HookRootMethod(root, "UpdateHelpTicketButtonAnchor", OnNativeCompanionsHook)
-        if HasMethod(root, "UpdateQueueStatusAnchors") then
-            HookRootMethod(root, "UpdateQueueStatusAnchors", OnNativeQueueHook)
+        local hasQueue = HasMethod(root, "UpdateQueueStatusAnchors")
+        if hasQueue then HookRootMethod(root, "UpdateQueueStatusAnchors", OnNativeQueueHook) end
+        local hooks = hookedRoots[root]
+        companionQueueFallback = hasQueue and not (hooks and hooks.UpdateQueueStatusAnchors)
+        WatchCompanion(HelpOpenWebTicketButton)
+        WatchCompanion(FramerateFrame)
+        companionVisible = IsCompanionVisible()
+        if companionVisible or companionQueueFallback then
+            HookRootMethod(root, "UpdateHelpTicketButtonAnchor", OnNativeCompanionsHook)
         end
+    else
+        companionQueueFallback = false
     end
 end
 
@@ -675,6 +716,7 @@ end
 function OwnedMicroBar.Disable(root)
     desired = false
     overrideCompanions = false
+    companionQueueFallback = false
     root = root or activeRoot
     if NS.IsCombatLocked() then return false, "combat" end
     local success = true
