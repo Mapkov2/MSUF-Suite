@@ -5,10 +5,27 @@ local function Noop() end
 local function Widget(parent)
     return setmetatable({
         parent = parent,
+        IsVisible = function() return true end,
         SetText = function(self, text) self.text = text end,
         Show = function(self) self.shown = true end,
         Hide = function(self) self.shown = false end,
     }, { __index = function() return Noop end })
+end
+
+local function CheckScan(P, skin, buttons, entries)
+    local prefs = {}
+    skin.DB.addonSkins = { enabled = true, discovered = prefs }
+    skin.AddonSkins.ScanWindows = function(done) done() end
+    skin.AddonSkins.DiscoveredWindows = function() return { { name = "TestWindow", enabled = false } } end
+    skin.AddonSkins.SetDiscovered = function(name, on) prefs[name] = on or nil return true end
+    P.SkinPageKit.Change = function(_, _, _, write) return write() end
+    buttons["Find open addon windows"]()
+    local box = entries.TestWindow
+    assert(not box.read())
+    box.toggle()
+    assert(box.read() and prefs.TestWindow, "scan checkbox missed opt-in")
+    box.toggle()
+    assert(not box.read() and not prefs.TestWindow, "scan checkbox missed opt-out")
 end
 
 local function Copies(forever, loadedBefore)
@@ -52,15 +69,21 @@ local function Copies(forever, loadedBefore)
         return Widget()
     end
     local function Menu()
-        return { CreateTitle = Noop, CreateButton = function(_, label, callback)
-            entries[label] = callback
-            return Menu()
-        end }
+        return {
+            CreateTitle = Noop,
+            CreateCheckbox = function(_, label, read, toggle) entries[label] = { read = read, toggle = toggle } end,
+            CreateButton = function(_, label, callback)
+                entries[label] = callback
+                return Menu()
+            end,
+        }
     end
     env.MenuUtil = { CreateContextMenu = function(anchor, generator) generator(anchor, Menu()) end }
     Load("MSUF_Suite_Options/Pages/Appearance/AppearanceAddons", P)
     P.SkinPageKit.AddonActions({}, Widget(), 0, 600)
     buttons["Addon skin status"]()
+
+    CheckScan(P, skin, buttons, entries)
 
     local function Copied(label)
         assert(entries[label], "the status menu has no entry " .. label)()

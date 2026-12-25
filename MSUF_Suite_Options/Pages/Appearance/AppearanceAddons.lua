@@ -134,11 +134,12 @@ local function DiscoveredMenu(anchor, skin, valid)
     P.ContextMenu(anchor, function(_, menu)
         if #candidates == 0 then menu:CreateTitle(Tr("No eligible addon windows found.")) end
         for _, item in ipairs(candidates) do
-            local name, enabled = item.name, item.enabled
-            menu:CreateCheckbox(name, function() return enabled end, function()
+            local name = item.name
+            local function Enabled() return skin.DB.addonSkins.discovered[name] == true end
+            menu:CreateCheckbox(name, Enabled, function()
                 if valid() then
                     Kit.Change(skin, "Basic addon skin", "addonSkins.discovered", function()
-                        return skin.AddonSkins.SetDiscovered(name, not enabled)
+                        return skin.AddonSkins.SetDiscovered(name, not Enabled())
                     end)
                 end
             end)
