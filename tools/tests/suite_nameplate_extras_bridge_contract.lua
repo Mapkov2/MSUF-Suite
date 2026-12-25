@@ -1,10 +1,10 @@
 local root = assert(arg[1])
 local power, aura, class, known = 4,false,"ROGUE",{}
-local specCalls = 0
+local specCalls, spec = 0, 103
 Enum = { PowerType = { ComboPoints=4, HolyPower=9, SoulShards=7, Essence=19, ArcaneCharges=16, Chi=12, Runes=5 } }
 function UnitClass() return class,class end
 C_SpecializationInfo = { GetSpecialization = function() specCalls=specCalls+1 return 1 end,
-    GetSpecializationInfo = function() return 103 end }
+    GetSpecializationInfo = function() return spec end }
 C_SpellBook = { IsSpellKnown = function(id) return known[id]==true end }
 C_Spell = { GetSpellInfo = function(id) return {minRange=id==75 and 5 or 0,maxRange=30} end }
 local read, max = function() return 2 end, function() return 5 end
@@ -40,4 +40,9 @@ assert(b.NameplateRangeSpell(false)==0,"minimum-range spell produced a false mel
 class="DRUID";known={[5176]=true,[5221]=true}
 s.Client.isForever=false
 assert(b.NameplateRangeSpell(false)==5221,"class range did not follow the current specialization")
+class="DEMONHUNTER"
+for id,spell in pairs({[577]=162243,[581]=263642,[1480]=473662}) do
+    spec,known=id,{[344859]=true,[spell]=true}
+    assert(b.NameplateRangeSpell(false)==spell,"Demon Hunter specialization "..id.." has no automatic range spell")
+end
 print("Nameplate bridge: host resource provider, pip modes, friendly class fallback, Retail spec and Forever boundary passed")
