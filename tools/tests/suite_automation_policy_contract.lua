@@ -199,7 +199,7 @@ local CONFIRMED = {
     ["MSUF_Suite_Chat/Messenger.lua SendChatMessage"] =
         "sending a composed reply from the Suite edit box; received events never send a message",
     ["MSUF_Suite_Skin/Adapters/ForeverGroupFinderBrowse.lua SendChatMessage"] =
-        "the player's Send or Enter submits the visible whisper after its recipient and chat restrictions are rechecked",
+        "the player's Send or Enter submits the visible whisper to the leader named in its header, after the chat restriction check",
     ["MSUF_Suite_QualityOfLife/TrainerLearnAll.lua BuyTrainerService"] = "learns after the cost confirmation",
     ["MSUF_Suite_QualityOfLife/Loot/LootVendorRules.lua UseContainerItem"] = "sells after the sale confirmation",
     ["MSUF_Suite_QualityOfLife/Macros/MacroBuilder.lua CreateMacro"] =

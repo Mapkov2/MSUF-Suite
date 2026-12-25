@@ -140,7 +140,6 @@ local function SendWhisper(state, thread)
         NS.Print(suite.Text("Chat messages are blocked here right now; your reply was not sent."))
         return
     end
-    if Recipient(state, thread.id) ~= thread.name then return end
     C_ChatInfo.SendChatMessage(body, "WHISPER", nil, thread.name)
     input:SetText("")
 end

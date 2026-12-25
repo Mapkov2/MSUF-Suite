@@ -908,6 +908,19 @@ assert(state.expanded == first and visible[first.node].height == 144 and visible
 first.widgets.send.scripts.OnClick()
 assert(#sent == 1 and sent[1][1] == "still assembling?" and sent[1][2] == "WHISPER" and sent[1][3] == "Example-Realm",
     "reopening a thread lost its draft or sent to the highlighted listing instead")
+-- The listing goes away without a new search (taken down, or the player joined): the open
+-- conversation still shows the leader's lines, so its reply must reach the named leader too.
+for _, field in ipairs({ "isDelisted", "hasSelf" }) do
+    groups[1][field], selected = true, nil
+    browse:UpdateButtonState()
+    Drain()
+    local before = #sent
+    first.widgets.input:SetText("on my way")
+    first.widgets.input.scripts.OnEnterPressed()
+    assert(#sent == before + 1 and sent[#sent][1] == "on my way" and sent[#sent][3] == "Example-Realm"
+        and first.widgets.input:GetText() == "", field .. ": a reply in the open conversation was silently not sent")
+    groups[1][field] = nil
+end
 local function Receive(name, lineID)
     state.listener.scripts.OnEvent(state.listener, "CHAT_MSG_WHISPER", "hello", name,
         nil, nil, nil, nil, nil, nil, nil, nil, lineID)
