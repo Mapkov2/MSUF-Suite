@@ -19,13 +19,14 @@ local function House()
     return S.Public(shown) and shown == true
 end
 
-local function Idle()
-    if not House() or not Tools.IsOpen(A) then return false end
+-- While Blizzard's own dialog is open, the quote belongs to it.
+local function DialogClosed()
     local dialog = AuctionHouseFrame.BuyDialog
     if not NS.Safety.CanAccessFrame(dialog) then return false end
     local shown = dialog:IsShown()
     return S.Public(shown) and shown == false
 end
+local function Idle() return House() and Tools.IsOpen(A) and DialogClosed() end
 
 -- Reuse the parsed targets while the settings string is unchanged. Bag
 -- counts must still be read live at both price request and confirmation.
@@ -54,7 +55,7 @@ local function Stop(message)
     for _, event in ipairs(EVENTS) do owner.context:RemoveEvent(event) end
     S.HideQuestion(BUY)
     if o.state == "quote" or o.state == "confirm" then
-        if Idle() then S.QoLRestrictedCall(AH.CancelCommoditiesPurchase) end
+        if DialogClosed() then S.QoLRestrictedCall(AH.CancelCommoditiesPurchase) end
     end
     if message then S.Print(S.Text(message)) end
     Tools.Refresh(A)

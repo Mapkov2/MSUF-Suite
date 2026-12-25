@@ -154,6 +154,14 @@ T.Emit("COMMODITY_PURCHASE_SUCCEEDED")
 assert(Idle(T) and T.prints[#T.prints] == "Purchase complete. Collect your items from the mailbox.", "the order did not finish")
 assert(#T.prints == 1 and #T.reported == 0, "the order reported a problem")
 
+local function Asked()
+    local t = New(false).Priced()
+    t.Click("Buy")
+    t.Emit("COMMODITY_PRICE_UPDATED", UNIT, 3 * UNIT)
+    assert(t.Question() and t.quoteLeft > 0, "no open quote")
+    return t
+end
+
 -- The price on show follows the rows; Buy takes only the price the player read.
 T = New(false).Priced()
 T.Answer(FLASK, { UNIT, 2 }, { UNIT + 500, 50 })
@@ -231,6 +239,22 @@ for name, finish in pairs(ends) do
     finish(T)
     assert(not T.Listening() and not next(T.E.timers) and Quiet(T) and #T.prints == 0, name .. " left the offer behind")
 end
+-- An open quote is taken back on every way out, or the next price check meets a busy auction house.
+ends.targets, ends.bags = nil, nil
+ends.back = function(t) t.Click("Back") end
+ends.house = function(t)
+    AuctionHouseFrame:Hide()
+    t.Emit("AUCTION_HOUSE_CLOSED")
+end
+for name, finish in pairs(ends) do
+    T = Asked()
+    finish(T)
+    assert(T.quoteLeft == 0 and not T.Question() and #T.purchases == 0, name .. " left the quote open")
+end
+T = Asked()
+AuctionHouseFrame.BuyDialog:Show()
+T.window:Hide()
+assert(T.quoteLeft > 0, "the quote of Blizzard's own dialog was taken back")
 -- A quote someone else asked for is not this order's.
 T = New(false).Priced()
 T.Emit("COMMODITY_PRICE_UPDATED", UNIT, 3 * UNIT)
