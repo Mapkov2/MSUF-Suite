@@ -62,6 +62,10 @@ function pooled:HookScript(name, callback)
     assert(name == "OnClick" and not hooked, "a recycled result was hooked twice")
     hooked = callback
 end
+function pooled:HasScript(name) return name == "OnClick" end
+-- Blizzard's "Start a Group" row (green-eye search) is a plain Frame without OnClick.
+local startRow = { HasScript = function() return false end,
+    HookScript = function() error('Doesn\'t have a "OnClick" script') end }
 ScrollUtil = { AddAcquiredFrameCallback = function(_, callback, owner)
     acquired = function(row) callback(owner, row) end
 end }
@@ -69,7 +73,7 @@ GetTime = function() return now end
 local buttonEnabled = true
 local panelShown = true
 LFGListFrame = { SearchPanel = {
-    ScrollBox = { ForEachFrame = function(_, callback) callback(pooled) end },
+    ScrollBox = { ForEachFrame = function(_, callback) callback(startRow); callback(pooled) end },
     selectedResult = 11,
     SignUpButton = { IsEnabled = function() return buttonEnabled end },
     IsShown = function() return panelShown end,
@@ -95,9 +99,10 @@ assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Group/GroupFinderDoubleClick.
 local finder = assert(installed.groupFinderDoubleClick)
 finder.context, finder.active, finder.config = context(), true, { note = "" }
 finder:Enable()
+acquired(startRow)
 acquired(pooled)
 local newHook
-acquired({ HookScript = function(_, key, fn) assert(key == "OnClick"); newHook = fn end })
+acquired({ HasScript = pooled.HasScript, HookScript = function(_, key, fn) assert(key == "OnClick"); newHook = fn end })
 assert(newHook == hooked)
 assert(hooked and dialogHooks.OnShow and not finder.context.events.ADDON_LOADED,
     "double-click waited for an addon that loads with the UI")

@@ -138,10 +138,11 @@ local function ShowNote(self)
 end
 
 -- XML binds OnClick at creation. Each pooled row keeps one post-hook,
--- including the rows already in use when this option is enabled.
+-- including the rows already in use when this option is enabled. The green
+-- eye's "Start a Group" row at the end of the list is a plain Frame.
 local hookedRows = setmetatable({}, { __mode = "k" })
 local function HookRow(row)
-    if hookedRows[row] or NS.Safety.IsForbidden(row) then return end
+    if hookedRows[row] or NS.Safety.IsForbidden(row) or not row:HasScript("OnClick") then return end
     NS.Safety.HookScript(row, "OnClick", OnEntryClick)
     hookedRows[row] = true
 end
