@@ -644,32 +644,31 @@ function HostBridge.SetMenuMotionObserver(callback)
     end
 end
 
-local appearanceListeners = setmetatable({}, { __mode = "k" })
+local appearanceCallbacks = setmetatable({}, { __mode = "k" })
+local appearanceHooked = setmetatable({}, { __mode = "k" })
+local function DispatchMenuAppearance()
+    for _, callback in pairs(appearanceCallbacks) do callback() end
+end
+function HostBridge.UnwatchMenuAppearance(owner)
+    if owner ~= nil then appearanceCallbacks[owner] = nil end
+end
 function HostBridge.WatchMenuAppearance(owner, callback)
-    local watched = appearanceListeners[owner]
-    if not watched then
-        watched = {}
-        appearanceListeners[owner] = watched
-    end
-    -- The already loaded skin's public listener signals look, palette and
-    -- profile changes on both cold shared UI and the loaded Menu2.
-    -- Querying its API neither loads the optional addon nor activates it.
+    appearanceCallbacks[owner] = callback
+    if not callback then return end
     local skin = _G.MapkoSkin
     if type(skin) ~= "table" or type(skin.GetAPI) ~= "function" then return end
     local api = skin.GetAPI(2, 1)
     if type(api) == "table" and type(api.OnAppearanceChanged) == "function" then
-        if not watched[api] then
-            -- OnAppearanceChanged follows the skin's queued palette changes.
-            -- The view coalesces repaint after core listeners finish too.
-            hooksecurefunc(api, "OnAppearanceChanged", callback)
-            watched[api] = true
+        if not appearanceHooked[api] then
+            hooksecurefunc(api, "OnAppearanceChanged", DispatchMenuAppearance)
+            appearanceHooked[api] = true
         end
         return
     end
     api = skin.GetAPI(1, 0)
-    if type(api) == "table" and type(api.OnThemeChanged) == "function" and not watched[api] then
-        api.OnThemeChanged(owner, callback)
-        watched[api] = true
+    if type(api) == "table" and type(api.OnThemeChanged) == "function" and not appearanceHooked[api] then
+        api.OnThemeChanged(appearanceHooked, DispatchMenuAppearance)
+        appearanceHooked[api] = true
     end
 end
 

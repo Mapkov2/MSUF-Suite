@@ -527,11 +527,14 @@ function Suite.Safety.IsForbidden(frame)
     return IsSecret(forbidden) or forbidden == true
 end
 
-function Suite.Safety.HideOwnedTooltip(owner)
+function Suite.Safety.IsTooltipOwned(owner)
     local tip = GameTooltip
-    if Suite.Safety.IsForbidden(tip) then return end
+    if Suite.Safety.IsForbidden(tip) or not tip then return false end
     local owned = tip:IsOwned(owner)
-    if Public(owned) and owned then tip:Hide() end
+    return Public(owned) and owned == true
+end
+function Suite.Safety.HideOwnedTooltip(owner)
+    if Suite.Safety.IsTooltipOwned(owner) then GameTooltip:Hide() end
 end
 
 -- Some native frames deny addon reads for the current restriction state.
@@ -771,13 +774,8 @@ function Suite.Client.LoadReasonText(reason, fallback)
     return tostring(reason or fallback)
 end
 
-function Suite.PrintChatMessage(frame, text)
-    frame:AddMessage(text)
-end
-
-function Suite.Print(message)
-    Suite.PrintChatMessage(DEFAULT_CHAT_FRAME, "MSUF Suite: " .. tostring(message))
-end
+function Suite.PrintChatMessage(frame, text) frame:AddMessage(text) end
+function Suite.Print(message) Suite.PrintChatMessage(DEFAULT_CHAT_FRAME, "MSUF Suite: " .. tostring(message)) end
 
 -- Listeners are configuration-only. Registering one allocates no frame and
 -- profile notifications never pass through MapkoSkin's registry. profiles

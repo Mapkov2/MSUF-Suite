@@ -110,8 +110,24 @@ do
     Suite.Safety.HideOwnedTooltip(owner)
     Check(tip.owner == owner, "forbidden tooltip closed")
     tip.blocked = false
+    Check(Suite.Safety.IsTooltipOwned(owner) == true and Suite.Safety.IsTooltipOwned(other) == false,
+        "IsTooltipOwned did not distinguish owned vs foreign tooltip")
     Suite.Safety.HideOwnedTooltip(owner)
     Check(tip.owner == nil, "owned tooltip not released")
+    -- GATE-1 & W23-5: nil GameTooltip and secret IsOwned return stay safe.
+    GameTooltip = nil
+    Check(Suite.Safety.IsTooltipOwned(owner) == false, "nil GameTooltip reported owned")
+    Suite.Safety.HideOwnedTooltip(owner)
+    local oldSecret, secretVal = issecretvalue, {}
+    issecretvalue = function(v) return rawequal(v, secretVal) end
+    local secretSuite = assert(loadfile(root .. "/tools/fixtures/core_public_values.lua"))()
+    issecretvalue = oldSecret
+    tip.owner = owner
+    tip.IsOwned = function() return secretVal end
+    GameTooltip = tip
+    Check(secretSuite.Safety.IsTooltipOwned(owner) == false, "secret IsOwned treated as owned")
+    secretSuite.Safety.HideOwnedTooltip(owner)
+    Check(tip.owner == owner, "secret IsOwned closed GameTooltip")
     GameTooltip = old
 end
 Check(ReadFile("MSUF_Suite/Appearance/Safety.lua"):find("Safety.HookScript = owner.Safety.HookScript", 1, true),

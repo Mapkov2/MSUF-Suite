@@ -15,10 +15,12 @@ local CombatGate = {
     count = 0,
 }
 NS.CombatGate = CombatGate
+if owner.AppearancePrimitives then owner.CombatGate = CombatGate end
 
 local eventFrame
 local resumeTimer
 local combatStarted = false
+local transient = {}
 
 -- Drops stale slots once they outnumber the live jobs, so a key that is
 -- asked for on every update during a long fight keeps the list short.
@@ -44,10 +46,13 @@ local function Clear()
     local order, positions = CombatGate.order, CombatGate.positions
     for index = #order, 1, -1 do order[index] = nil end
     for key in pairs(positions) do positions[key] = nil end
+    for key in pairs(transient) do transient[key] = nil end
     CombatGate.count = 0
     combatStarted = false
-    eventFrame:UnregisterEvent("PLAYER_REGEN_DISABLED")
-    eventFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    if eventFrame then
+        eventFrame:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        eventFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    end
 end
 
 -- A drain runs jobs for about DRAIN_BUDGET_MS per frame (debugprofilestop,
@@ -79,7 +84,7 @@ local function Drain(budget)
         local key = order[index]
         local callback = positions[key] == index and pending[key]
         if callback then
-            pending[key], positions[key] = nil, nil
+            pending[key], positions[key], transient[key] = nil, nil, nil
             CombatGate.count = CombatGate.count - 1
             dispatch(callback)
             if started and CombatGate.count > 0 and debugprofilestop() - started >= budget then
@@ -108,6 +113,11 @@ end
 local function OnEvent(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
         combatStarted = true
+        if resumeTimer then
+            resumeTimer:Cancel()
+            resumeTimer = nil
+        end
+        for key in pairs(transient) do CombatGate.Cancel(key) end
         return
     end
     combatStarted, settleDelay = false, 0
@@ -125,7 +135,7 @@ end
 
 if not owner.AppearancePrimitives then CombatGate.Initialize() end
 
-function CombatGate.RunOrDefer(key, callback)
+function CombatGate.RunOrDefer(key, callback, cancelOnCombat)
     if type(callback) ~= "function" then
         return false, "invalid callback"
     end
@@ -148,6 +158,7 @@ function CombatGate.RunOrDefer(key, callback)
     local order, positions = CombatGate.order, CombatGate.positions
     if CombatGate.pending[key] == nil then
         if CombatGate.count == 0 then
+            CombatGate.Initialize()
             settleDelay = 0
             eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
             eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -157,6 +168,7 @@ function CombatGate.RunOrDefer(key, callback)
         CombatGate.count = CombatGate.count + 1
     end
     CombatGate.pending[key] = callback
+    transient[key] = cancelOnCombat and true or nil
     if positions[key] ~= #order or order[#order] ~= key then
         order[#order + 1] = key
         positions[key] = #order
@@ -174,6 +186,7 @@ function CombatGate.Cancel(key)
     if CombatGate.pending[key] ~= nil then
         CombatGate.pending[key] = nil
         CombatGate.positions[key] = nil
+        transient[key] = nil
         CombatGate.count = math.max(0, CombatGate.count - 1)
         if CombatGate.count == 0 then Clear() end
     end

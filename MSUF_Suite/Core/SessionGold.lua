@@ -191,19 +191,19 @@ local function PaintToday()
     for owner, callback in pairs(watchers) do Suite.Dispatch(callback, owner) end
 end
 
-local function QueueToday()
-    if recording and next(watchers) and not refresh and not Suite.InCombat() then
+local function QueueToday(event)
+    if recording and next(watchers) and not refresh and not Suite.InCombat(event) then
         refresh = Suite.Suite.ScheduleDataTick("todayGoldRefresh", 0, PaintToday)
     end
 end
 
-local function ArmMidnight()
+local function ArmMidnight(event)
     local now = GetServerTime()
     local nextDay = date("*t", now)
     nextDay.day = nextDay.day + 1
     nextDay.hour, nextDay.min, nextDay.sec, nextDay.isdst = 0, 0, 0, nil
     midnight = Suite.Suite.ScheduleDataTick("todayGoldMidnight", time(nextDay) - now, ArmMidnight)
-    QueueToday()
+    QueueToday(event)
 end
 
 local function PauseToday()
@@ -219,21 +219,21 @@ local function PauseToday()
     end
 end
 
-local function ResumeToday()
+local function ResumeToday(event)
     events:RegisterEvent("PLAYER_MONEY")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
-    ArmMidnight()
+    ArmMidnight(event)
 end
 
 local function TodayEvent(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
         PauseToday()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        ResumeToday()
+        ResumeToday(event)
     elseif event == "PLAYER_ENTERING_WORLD" then
-        ArmMidnight()
+        ArmMidnight(event)
     else
-        QueueToday()
+        QueueToday(event)
     end
 end
 

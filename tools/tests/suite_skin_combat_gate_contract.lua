@@ -94,7 +94,7 @@ local wake, wakeDelay, originalTimer = nil, nil, C_Timer
 local function Wake(delay, callback)
     Check(wake == nil, "combat end queued multiple wake-ups")
     wake, wakeDelay = callback, delay
-    return { Cancel = function() Check(wake == callback, "gate canceled an unrelated wake") wake = nil end }
+    return { Cancel = function() Check(wake == nil or wake == callback, "gate canceled an unrelated wake") wake = nil end }
 end
 C_Timer = { After = Wake, NewTimer = Wake }
 local applied = 0
@@ -197,6 +197,33 @@ Gate.RunOrDefer("child", function() requests[#requests + 1] = "stale" end)
 EndCombat()
 Check(table.concat(requests, ",") == "latest" and Gate.GetPendingCount() == 0,
     "a reentrant unlocked request allowed the old child callback to run")
+-- Transient regen-resume jobs (cancelOnCombat = true) cancel synchronously on
+-- combat re-entry so the module's next PLAYER_REGEN_ENABLED does not duplicate,
+-- while persistent jobs remain queued.
+local transientRuns, persistentRuns = 0, 0
+locked, staleUnitCombat = true, true
+Gate.RunOrDefer("module:transient-only", function() transientRuns = transientRuns + 1 end, true)
+Check(wake and Gate.IsPending("module:transient-only"), "transient job was not queued")
+locked, staleUnitCombat = true, false
+gateFrame:script("PLAYER_REGEN_DISABLED")
+Check(not wake and not Gate.IsPending("module:transient-only") and Gate.GetPendingCount() == 0
+    and not gateFrame.events.PLAYER_REGEN_ENABLED and not gateFrame.events.PLAYER_REGEN_DISABLED,
+    "transient-only job survived combat re-entry or left gate events active")
+EndCombat()
+Check(transientRuns == 0, "cancelled transient job ran on subsequent regen")
+
+locked, staleUnitCombat = true, true
+Gate.RunOrDefer("module:persistent", function() persistentRuns = persistentRuns + 1 end)
+Gate.RunOrDefer("module:transient", function() transientRuns = transientRuns + 1 end, true)
+locked, staleUnitCombat = true, false
+gateFrame:script("PLAYER_REGEN_DISABLED")
+Check(not wake and Gate.IsPending("module:persistent") and not Gate.IsPending("module:transient")
+    and Gate.GetPendingCount() == 1,
+    "combat re-entry did not keep persistent job while cancelling transient job")
+EndCombat()
+Check(persistentRuns == 1 and transientRuns == 0 and Gate.GetPendingCount() == 0,
+    "subsequent regen did not drain only the persistent job")
+
 C_Timer = originalTimer
 
 ------------------------------------------------------------------ window parts

@@ -55,10 +55,16 @@ local function Flush()
     scheduled = nil
     if not pending then return end
     if Suite.InCombat() then
-        frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        if Suite.CombatGate and not Suite.IsCombatLocked() then
+            frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+            Suite.CombatGate.RunOrDefer("suite:equipment-profiles", Flush)
+        else
+            frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        end
         return
     end
     frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    if Suite.CombatGate then Suite.CombatGate.Cancel("suite:equipment-profiles") end
     local id, previousManual = pending, pendingManual
     pending, pendingManual = nil, nil
     local manual = Suite.HostBridge.ManualProfileVariant()
@@ -84,6 +90,7 @@ end
 local function StopIfEmpty(data)
     if not watching or not data or next(data) then return end
     watching, pending, pendingManual = nil, nil, nil
+    if Suite.CombatGate then Suite.CombatGate.Cancel("suite:equipment-profiles") end
     frame:UnregisterEvent("EQUIPMENT_SWAP_FINISHED")
     frame:UnregisterEvent("EQUIPMENT_SETS_CHANGED")
     frame:UnregisterEvent("PLAYER_REGEN_ENABLED")

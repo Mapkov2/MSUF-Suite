@@ -66,7 +66,7 @@ end
 -- loads its options addon on demand, which in turn attaches the suite pages.
 -- Without a page it opens the MSUF dashboard.
 function Menu.Open(page, moduleID)
-    if Suite.IsCombatLocked() then return false end
+    if Suite.InCombat() then return false end
     local open = _G.MSUF2_Open
     if type(open) ~= "function" then return false end
     if Suite.Client.IsAddOnLoaded(HOST_OPTIONS) and not Menu.Attach() then return false end

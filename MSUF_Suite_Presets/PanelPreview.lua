@@ -112,7 +112,10 @@ end
 
 local function Ready(id)
     local owner = Suite.SuiteCatalog[id].addon
-    if id ~= "dataTexts" and not Suite.Client.IsAddOnLoaded(owner) and not C_AddOns.LoadAddOn(owner) then return end
+    if id ~= "dataTexts" and not Suite.Client.IsAddOnLoaded(owner) then
+        C_AddOns.LoadAddOn(owner)
+        if not Suite.Client.IsAddOnLoaded(owner) then return end
+    end
     if id == "damageMeter" or id == "battleRes" or id == "navigationHUD" then return true end
     if not Suite.Client.IsAddOnLoaded("MSUF_Suite_Options") then return end
     local P = Suite.Menu.EditorNamespace

@@ -794,7 +794,7 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
 end
 
 function P.ExportModule(id, options)
-    if Suite.IsCombatLocked() then return nil, "Finish combat before exporting" end
+    if Suite.InCombat() then return nil, "Finish combat before exporting" end
     if id == "skin" then
         local skin = SkinEngine()
         if not skin then return nil, "Skin engine unavailable" end

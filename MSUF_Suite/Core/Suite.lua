@@ -290,10 +290,7 @@ function S.Config(id)
     end
     return copy
 end
-
--- Per-profile state a module keeps for itself (for example collapsed tracker
--- groups). It is not a setting: never exported, validated or offered in the
--- menu, and the module may change it at any time, also in combat.
+-- Per-profile runtime state (not exported, validated or shown in the menu).
 function S.ModuleState(id, create)
     local db = ActiveSuite()
     if not db or not S.catalog[id] then return nil end
@@ -304,7 +301,6 @@ function S.ModuleState(id, create)
     db.moduleState[id] = {}
     return db.moduleState[id]
 end
-
 function S.Availability(id)
     local spec = S.catalog[id]
     if not spec then return false, "Unknown module" end
@@ -361,33 +357,35 @@ local function Stop(id)
     RestoreCVars(id)
 end
 
--- A failed module releases what it took and stays off until the player
--- changes one of its settings or the profile (both clear state.error).
+-- A failed module releases what it took and stays off until settings or profile change.
 local function Fail(id)
     local state, instance = S.states[id], S.instances[id]
     state.error = state.error or FAILED
     if state.active or (instance and instance.active) then Dispatch(Stop, id) end
 end
-
--- Applies the modules queued in combat, in catalog order like S.ApplyAll.
--- S.Apply isolates each module; the listener stays until the queue is empty.
-local function Flush(frame)
-    if NS.IsCombatLocked() then return end
-    local order = S.order
-    for i = 1, #order do
-        local id = order[i]
+local function UnlistenPending()
+    if not pendingListening then return end
+    pendingFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    pendingListening = false
+end
+local function FlushPending()
+    if not next(pending) then return UnlistenPending() end
+    for i = 1, #S.order do
+        local id = S.order[i]
         if pending[id] then
             pending[id] = nil
             S.Apply(id)
         end
     end
-    if pendingListening and not next(pending) then
-        frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        pendingListening = false
-    end
+    if not next(pending) then UnlistenPending() end
     Changed()
 end
-
+local function Flush()
+    if NS.IsCombatLocked() then return end
+    if not (NS.InCombat() and NS.CombatGate) then return FlushPending() end
+    UnlistenPending()
+    NS.CombatGate.RunOrDefer("suite:pending-queue", FlushPending)
+end
 function S.Queue(id)
     if not S.catalog[id] then return end
     pending[id] = true

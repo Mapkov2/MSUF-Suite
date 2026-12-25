@@ -282,7 +282,7 @@ end
 -- The marker makes the load-on-demand skin engine rebuild its own factory
 -- profile even when its old SavedVariables load after this function returns.
 function Database.StageFactoryReset()
-    if Suite.IsCombatLocked() then return false, "combat" end
+    if Suite.InCombat() then return false, "combat" end
     if not Suite.RootDB then return false, "database-unavailable" end
     local root, reason = Database.Prepare(nil, nil)
     if not root then return false, reason end
