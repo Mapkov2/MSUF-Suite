@@ -280,8 +280,8 @@ do
         IsMaskingEnabled = function(key) return masked and key == "whisperMessageMasking" end,
         GetMaskedMessageDisplayText = function(_, body) return masked and "*****" or body end,
     }
-    local function Configure(listen, archive)
-        M.config.character, M.config.showArchive, M.config.maxLines = listen, archive, 20
+    local function Configure(listen, archive, lines)
+        M.config.character, M.config.showArchive, M.config.maxLines = listen, archive, lines or 20
         M:Refresh()
     end
     local function Save(id)
@@ -290,10 +290,13 @@ do
     local function Live(id)
         Incoming("Old-Home", id, "msg" .. id)
     end
-    local function Expect(tab, expected)
-        local rendered, count = {}, 0
+    local function Rendered()
+        local rendered = {}
         for id in panel.text:GetText():gmatch("msg(%d+)") do rendered[#rendered + 1] = id end
-        local actual = table.concat(rendered, ",")
+        return table.concat(rendered, ","), rendered
+    end
+    local function Expect(tab, expected)
+        local count, actual, rendered = 0, Rendered()
         Check(actual == expected, "whisper order " .. actual .. " expected " .. expected)
         for _ in pairs(tab.ids) do count = count + 1 end
         Check(count == #tab.lines and count == #rendered, "stale or duplicate whisper ID")
@@ -327,6 +330,13 @@ do
             and panel.text:GetText():find("*****", 1, true), "masking exposed a saved or live whisper")
         masked = false
         events.CVAR_UPDATE(M, "CVAR_UPDATE", "whisperMessageMasking")
+        Expect(tab, "1,2,3")
+    end
+    -- The open conversation follows the archive option at once, also while character delivery is off.
+    for _, listen in ipairs({ true, false }) do
+        Configure(listen, false)
+        Expect(tab, "1,2")
+        Configure(listen, true)
         Expect(tab, "1,2,3")
     end
     W.Hide()
@@ -368,6 +378,16 @@ do
     Configure(true, true)
     Check(tab.lines == resumed and MSUFSuiteChatHistory.whispers.count == 40,
         "an unchanged listener rebuilt the tab or modified the archive")
+    -- More lines per conversation bring older saved whispers back.
+    local shown = Rendered()
+    Configure(true, true, 25)
+    Expect(tab, "18,19,20,21,10022," .. shown)
+    -- Another contact's whispers push this conversation out of the shared archive.
+    for i = 501, 540 do C.HistoryWhisper("|Hplayer:Other-Home:" .. i .. ":WHISPER:Other-Home|h[Other]|h: msg" .. i, 5) end
+    Configure(true, true, 30)
+    Expect(tab, "18,19,20,21,10022," .. shown)
+    Configure(true, true)
+    Expect(tab, shown)
 
     -- Lose the last shared ID from the selected rows, then from the entire saved ring.
     for _, missed in ipairs({ 19, 20, 21, 40 }) do
@@ -422,6 +442,10 @@ do
         and tab.ids["88"] == tab.lines[3] and tab.ids["89"] == tab.lines[4]
         and panel.text:GetText():find("msg88.*msg89.*new first.*new second"),
         "a reused ID replaced a previous session's whisper")
+    local kept = table.concat({ tab.lines[1].text, tab.lines[2].text, tab.lines[3].text, tab.lines[4].text }, "\n")
+    Configure(true, true, 25)
+    Check(#tab.lines == 4 and tab.seeded and kept == table.concat({ tab.lines[1].text, tab.lines[2].text,
+        tab.lines[3].text, tab.lines[4].text }, "\n"), "more lines doubled or moved a previous session's whisper")
     W.Hide()
     D.CloseAll()
     ChatFrameUtil = original

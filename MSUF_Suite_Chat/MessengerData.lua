@@ -283,7 +283,8 @@ local function Matcher(tab)
     end
 end
 
--- A saved whisper can be newer than the live tab. Shared IDs anchor the two ordered lists.
+-- A saved whisper can be newer than the live tab. Shared IDs anchor the two ordered lists;
+-- a line of an older session has none and keeps its place in the archive (order) instead.
 function D.Seed(tab)
     if not tab or tab.seeded or tab.kind ~= "character" or not D.showArchive then return end
     tab.seeded = true
@@ -291,21 +292,22 @@ function D.Seed(tab)
     if #rows == 0 then return end
     local live, first, merged, positions = tab.lines, 1, {}, {}
     local savedThrough = tab.savedThrough
-    for i, entry in ipairs(live) do positions[entry.id] = i end
+    for i, entry in ipairs(live) do positions[entry.id or entry.order] = i end
     for _, row in ipairs(rows) do
         local id = PublicText(row.id)
-        local anchor = id and positions[id]
-        if anchor and anchor >= first then
+        local anchor = positions[id or row.order]
+        if anchor then
             for i = first, anchor do merged[#merged + 1] = live[i] end
-            first = anchor + 1
+            first = math.max(first, anchor + 1)
         elseif not (id and tab.ids[id]) then
             -- A long listener gap can push every shared ID out of the ring.
-            while live[first] and (savedThrough and savedThrough[live[first].id] or 0) < row.order do
+            while live[first] and (live[first].order
+                or savedThrough and savedThrough[live[first].id] or 0) < row.order do
                 merged[#merged + 1] = live[first]
                 first = first + 1
             end
             row.text = ARCHIVE_COLOR .. row.text .. "|r"
-            row.archived, row.order = true, nil
+            row.archived = true
             merged[#merged + 1] = row
             if id then tab.ids[id] = row end
         end
@@ -368,6 +370,7 @@ end
 local characterPaused
 function D.Configure(config)
     maxTabs = Clamp(config.maxTabs, TABS_MIN, TABS_MAX, 8)
+    local shorter = maxLines
     maxLines = Clamp(config.maxLines, LINES_MIN, LINES_MAX, 100)
     D.showArchive = config.showArchive ~= false
     -- Chat keeps saving while delivery is paused. Discard only the rendered archive
@@ -377,10 +380,12 @@ function D.Configure(config)
     if not D.showArchive or resumed then DropArchive() end
     for index, tab in ipairs(D.tabs) do
         if index >= maxTabs then tab.pinned = nil end
+        -- More lines reach further back. Shown lines stay: the archive may have dropped them by now.
+        if maxLines > shorter then tab.seeded = nil end
         Trim(tab)
     end
     Evict()
-    if resumed then D.Seed(D.selected) end
+    D.Seed(D.selected)
 end
 
 -- A switched-off messenger keeps no conversation.
