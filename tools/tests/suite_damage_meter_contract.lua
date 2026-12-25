@@ -1377,6 +1377,15 @@ local secretEnemy=Detail(10,99)
 D.PaintSpell(win.bdRows[1],secretEnemy.combatSpells[1],secretEnemy,10,"")
 assert(type(win.bdRows[1].nameText.text)=="table" and IsSecret(win.bdRows[1].nameText.text.args[2]),
     "secret attacker name was not passed directly to the text sink")
+do
+    local getter, testRow = C_Spell.GetSpellName, win.bdRows[1]
+    C_Spell.GetSpellName = function() return nil end
+    D.PaintSpell(testRow, secretEnemy.combatSpells[1], secretEnemy, 10, "")
+    assert(IsSecret(testRow.nameText.text), "missing spell name formatted with a secret unit")
+    D.PaintSpell(testRow, enemyDetail.combatSpells[1], enemyDetail, 10, "")
+    assert(testRow.nameText.text == "Tank", "empty spell name kept a separator")
+    C_Spell.GetSpellName = getter
+end
 api.healTargetMode=true
 local secretHealing=Detail(2)
 D.PaintSpell(win.bdRows[1],secretHealing.combatSpells[1],secretHealing,2,"")

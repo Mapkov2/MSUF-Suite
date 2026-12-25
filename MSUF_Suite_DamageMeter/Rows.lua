@@ -756,23 +756,20 @@ function D.PaintSpell(row, spell, source, meterType, class, rank)
             if not Public(name) or type(name) ~= "string" then name = "" end
             if name ~= "" and pet ~= "" then name = format("%s (%s)", name, pet) end
             row.spellName = name
-            row.nameText:SetText(name)
+            if not unitLabel then row.nameText:SetText(name) end
         end
     else
         -- Secret spell IDs never reach texture lookups (reported to raise on
         -- some clients); C_Spell.GetSpellName accepts them and returns a secret.
         row.spellID = nil
         D.SetIconShown(row, false)
-        if Public(id) then
-            row.spellName = ""
-            row.nameText:SetText("")
-        else
-            row.spellName = C_Spell.GetSpellName(id)
-            row.nameText:SetText(row.spellName)
-        end
+        if Public(id) then row.spellName = "" else row.spellName = C_Spell.GetSpellName(id) end
+        if not unitLabel then row.nameText:SetText(row.spellName) end
     end
-    if unitLabel and (not Public(id) or id ~= nil) then
-        row.nameText:SetFormattedText("%s - %s", row.spellName, D.Short(unitName))
+    if unitLabel then
+        local name, unit = row.spellName, D.Short(unitName)
+        if Public(name) and (not name or name == "") then row.nameText:SetText(unit)
+        else row.nameText:SetFormattedText("%s - %s", name, unit) end
     end
     (row.menuStyle or D).SetBar(row, source.maxAmount, spell.totalAmount, false, rank)
     D.SetValueText(row, meterType, spell.totalAmount, spell.amountPerSecond, source.totalAmount, true, nil, row.menuStyle)
