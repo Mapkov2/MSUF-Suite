@@ -3,6 +3,8 @@ local source = arg[2] or root .. "/MSUF_Suite_QualityOfLife/Group/GroupDeathAler
 local selected = arg[3]
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local SECRET = {}
+local strict = Support.StrictSecrets(root)
+strict.Install()
 
 local function World()
     local w = { combat = false, members = { party1 = false }, names = { party1 = "Alice" },
@@ -14,7 +16,7 @@ local function World()
     IsInGroup = function() return true end
     IsInRaid = function() return false end
     UnitExists = function(unit) return w.members[unit] ~= nil end
-    UnitIsDeadOrGhost = function(unit) return w.members[unit] or false end
+    UnitIsDeadOrGhost = function(unit) return w.members[unit] end
     UnitName = function(unit) return w.names[unit] end
     UnitGUID = function(unit) return w.ids[unit] end
     UnitIsFeignDeath = function(unit) return w.feigned[unit] == true end
@@ -27,9 +29,9 @@ local function World()
     end
     function context:RemoveEvent(event) w.events[event] = nil end
     local suite = {
-        Public = function(value) return value ~= SECRET end,
+        Public = function(value) return not strict.IsSecret(value) and value ~= SECRET end,
         PublicText = function(value)
-            return value ~= SECRET and type(value) == "string" and value ~= "" and value or nil
+            return not strict.IsSecret(value) and value ~= SECRET and type(value) == "string" and value ~= "" and value or nil
         end,
         Finite = function(value) return type(value) == "number" end,
         Text = function(text) return text end,
@@ -64,7 +66,7 @@ local function World()
             return f
         end,
     }
-    local ns = { IsSecret = function(value) return value == SECRET end }
+    local ns = { IsSecret = function(value) return strict.IsSecret(value) or value == SECRET end }
     ns.InCombat = Support.InCombat(root, function() return w.combat end)
     assert(loadfile(source))("MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
     w.module.active, w.module.context = true, context
@@ -190,6 +192,29 @@ function cases.token_reuse()
     w:Fire("UNIT_HEALTH", "party1")
     w:Fire("UNIT_DIED", "Bob-GUID")
     w:Check("A group member died") -- never reuse Alice's cached name for Bob
+end
+function cases.unreadable_health()
+    local w = World()
+    w:Start()
+    local stop = strict.Watch(source, { strict = true })
+    local function Health(value)
+        w.members.party1 = value
+        w:Fire("UNIT_HEALTH", "party1")
+    end
+    Health(nil)
+    for _, value in ipairs({ strict.New("boolean"), 0, 1, "pending" }) do Health(value) end
+    assert(w.module.dead.party1 == false and w.sounds == 0)
+    w:Fire("UNIT_DIED", "Alice-GUID")
+    Health(false)
+    Health(strict.New("boolean"))
+    Health(true)
+    w:Check("Alice died")
+    Health(false)
+    w.time = 12
+    Health(true)
+    w:Check("Alice died", 2)
+    local errors = stop()
+    assert(#errors == 0, table.concat(errors, "\n"))
 end
 function cases.channels()
     local w = World()

@@ -115,7 +115,7 @@ local function OnHealth(self, _, unit)
     local before = states[unit]
     if before == nil then return end
     local dead = UnitIsDeadOrGhost(unit)
-    if IsSecret(dead) or type(dead) ~= "boolean" or dead == before then return end
+    if IsSecret(dead) or dead == before or type(dead) ~= "boolean" then return end
     -- UNIT_DIED can precede the public dead flag. A stale alive answer is
     -- not a resurrection; wait for dead -> alive before rearming the alert.
     if before == PENDING_DEATH and not dead then return end
