@@ -23,6 +23,8 @@ Header.Fields = {
     { id = "zone", prefix = "headerZone", label = "Current zone", size = 12, max = 19, lane = "meta" },
     { id = "itemLevel", prefix = "headerItemLevel", label = "Item Level", size = 22, max = 30, visible = true, tone = "accentBright" },
 }
+-- WoW Forever has one specialization per class, named like the class: nothing to show there. Its settings stay (below).
+local retailField = NS.Client.isForever and table.remove(Header.Fields, 5)
 
 Header.Tabs = {
     { id = OVERVIEW, label = NS.Text("Overview") },
@@ -432,8 +434,7 @@ for reaction, name in ipairs(rankNames) do
     Build.Add(ID, Build.Color(key, name, "", function() return InheritedRankColor(reaction) end), "reputationColors", "Reputation")
 end
 
-for i = 1, #Header.Fields do
-    local field = Header.Fields[i]
+local function FieldRules(field, options)
     local rules = {
         Build.Bool(field.prefix .. "Visible", "Show", field.visible),
         Build.Number(field.prefix .. "Size", "Size", field.size, field.portrait and 20 or 8, field.max),
@@ -446,8 +447,11 @@ for i = 1, #Header.Fields do
         rules[#rules + 1] = Build.Font(field.prefix .. "Font", "Font")
         rules[#rules + 1] = color
     end
-    Build.Section(ID, field.id, field.label, rules)
+    Build.Section(ID, field.id, field.label, rules, options)
 end
+for i = 1, #Header.Fields do FieldRules(Header.Fields[i]) end
+-- A setting without a rule leaves every imported, exported and copied profile: Retail's values pass through hidden.
+if retailField then FieldRules(retailField, { hidden = true }) end
 
 -- Profiles created before the standalone panel keep their existing skin.
 function NS.MigrateCharacterPanelMode(modules)

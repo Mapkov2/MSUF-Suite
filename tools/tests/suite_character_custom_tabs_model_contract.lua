@@ -428,6 +428,31 @@ local function VerifyBindingXml()
     assert(not next(scripts), "unknown direct character binding")
 end
 
+-- The header offers a specialization only where the character window can name one (EquipmentInfo.lua).
+local function VerifySpecialization(forever)
+    local _, Header, spec = Boot(forever)
+    MSUFSuite = { Skin = {} }
+    UnitSex = function() return 2 end
+    C_SpecializationInfo = { GetSpecialization = function() return 1 end,
+        GetSpecializationInfo = function() return 71, forever and "Warrior" or "Arms" end }
+    local reader = Load("MSUF_Suite_Skin/Adapters/EquipmentInfo.lua", { Client = { isForever = forever }, Safety = { Public = function() return true end },
+        AdapterKit = { ReadValues = function(fn, ...) return fn(...) end, PublicValue = function(value) return value end } })
+    local named = reader.SpecializationName("character", "player") ~= nil
+    local offered = false
+    for _, field in ipairs(Header.Fields) do offered = offered or field.id == "specialization" end
+    assert(named == not forever and offered == named, "the header offers a specialization the character window never shows")
+    assert(#Header.Fields == (offered and 8 or 7))
+    -- Its settings stay known there, out of the menu: a setting without a rule leaves imported and exported profiles.
+    for _, suffix in ipairs({ "Visible", "Size", "X", "Y", "Color", "Font" }) do
+        local rule = spec.rules["headerSpecialization" .. suffix]
+        assert(rule and (rule.hidden == true) == forever, "the header's specialization setting is lost or shown: " .. suffix)
+    end
+    local order = Header.Order({ headerOrder = "itemLevel,specialization,name" }, "field")
+    assert(order[1].id == "itemLevel" and order[2].id == (offered and "specialization" or "name"), "a saved order with the field broke")
+end
+
+VerifySpecialization(false)
+VerifySpecialization(true)
 VerifyBindingXml()
 VerifyBindings(false)
 VerifyBindings(true)

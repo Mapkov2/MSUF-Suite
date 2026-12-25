@@ -292,4 +292,74 @@ do
     Check(S.Config("unknownModule") == nil, "an unknown module got settings")
 end
 
+------------------------------------------------------------------ the other client
+-- A setting only one client offers survives a profile's way through the other one and back, in both directions:
+-- the whole string, the string of the module, and that one into a new profile. The menu there does not show it.
+do
+    local PANEL, FIELD = "characterPanel", "headerSpecialization"
+    local own = { Visible = false, Size = 17, X = 35, Y = -10, Color = "112233", Font = "Example" }
+    MSUF_Profiles_ExportSelectionToString = function() return MSUF_EncodeCompactTable({ general = {} }) end
+    local worlds, current = {}, nil
+    local function Enter(client)
+        if current then
+            worlds[current].frames, worlds[current].active = MSUF_GlobalDB, MSUF_ActiveProfile
+        end
+        current = client
+        local forever, world = client == "forever", worlds[client]
+        MSUF_NS = { Client = { Flavor = "Mainline", Family = "Mainline", IsForever = forever, IsRetail = true,
+            SupportsEvent = function() return true end } }
+        if world then
+            MSUF_GlobalDB, MSUF_ActiveProfile = world.frames, world.active
+            return world.core
+        end
+        local core = LoadCore()
+        worlds[client] = { core = core }
+        MSUF_GlobalDB, MSUF_ActiveProfile = { profiles = { Default = { general = {} } } }, "Default"
+        assert(core.Database.Initialize(nil))
+        core.Suite.Normalize(core.DB)
+        Check(core.Client.isForever == forever, "the core did not load for " .. client)
+        return core
+    end
+    local function Panel(core) return core.DB.suite.modules[PANEL] end
+    local function Verify(core, way)
+        for suffix, value in pairs(own) do
+            local got = Panel(core)[FIELD .. suffix]
+            Check(got == value, way .. " lost " .. FIELD .. suffix .. ": " .. tostring(got))
+        end
+    end
+    local function Give(core, way)
+        if way == "whole" then return core.SuiteProfiles.Export() end
+        return core.SuiteProfiles.ExportModule(PANEL)
+    end
+    local function Take(core, way, name, text)
+        local P = core.SuiteProfiles
+        if way == "whole" then return P.Import(name, text) end
+        if way == "copy" then return P.ImportModuleIntoNew(name, text) end
+        return P.ImportModule(text)
+    end
+    local other = { retail = "forever", forever = "retail" }
+    for home, away in pairs(other) do
+        for _, way in ipairs({ "whole", "module", "copy" }) do
+            local title = home .. ", " .. way .. " string"
+            local core = Enter(home)
+            assert(core.SuiteProfiles.Activate("Default"))
+            for suffix, value in pairs(own) do
+                local rule = core.SuiteCatalog[PANEL].rules[FIELD .. suffix]
+                Check(rule and rule.default ~= value, title .. ": no rule, or its default, for " .. FIELD .. suffix)
+                Check((rule.hidden == true) == (home == "forever"), title .. ": wrong client shows " .. FIELD .. suffix)
+                Panel(core)[FIELD .. suffix] = value
+            end
+            local text = assert(Give(core, way))
+            core = Enter(away)
+            assert(Take(core, way, title, text))
+            Verify(core, title .. " on " .. away)
+            text = assert(Give(core, way))
+            core = Enter(home)
+            for suffix in pairs(own) do Panel(core)[FIELD .. suffix] = nil end
+            assert(Take(core, way, title, text))
+            Verify(core, title .. " back on " .. home)
+        end
+    end
+end
+
 print("Suite core integrity: " .. checks .. " checks passed")

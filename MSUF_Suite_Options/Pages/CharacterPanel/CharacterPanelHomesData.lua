@@ -66,8 +66,11 @@ P.CharacterPanelHomesData = {
         ["window/Style"] = { { label = "Basic", set = { mode = 1 } }, { label = "Suite", set = { mode = 2 } } },
     },
 }
--- WoW Forever has no stats window skin (the part is Retail's only): its home goes, the list stays the same otherwise.
+-- WoW Forever has no stats window skin and no specialization to name (Retail's parts): the home and the header's tile go,
+-- the list stays the same otherwise.
 if P.Suite.Client.isForever then
     table.remove(P.CharacterPanelHomesData.homes)
     P.CharacterPanelHomesData.rules.characterStats = nil
+    table.remove(P.CharacterPanelHomesData.homes[2].parts, 5)
+    P.CharacterPanelHomesData.rules.specialization = nil
 end

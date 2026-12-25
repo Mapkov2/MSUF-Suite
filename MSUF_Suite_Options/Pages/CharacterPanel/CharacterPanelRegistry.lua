@@ -45,6 +45,8 @@ local LIST_GROUPS = { { id = "global" }, { id = "window", title = "Frame" }, { i
 -- Dropped settings: { code, user-facing reason, client = the client it is dropped on, keys... }.
 local function Dropped() return {
     { "D1", "WoW Forever has no Blizzard statistics window, so this tab shortcut does nothing there.", client = "forever", "statisticsBindingTab" },
+    { "D2", "Available only in Retail", client = "forever", "headerSpecializationVisible headerSpecializationSize headerSpecializationX "
+        .. "headerSpecializationY headerSpecializationColor headerSpecializationFont" },
 } end
 -- Rows of another store get the page's own row builders (HUDPageAdapter.lua Editors): "skin" for the
 -- skin rows, "foreign" for the reputation bar's catalog rules; hidden and preview-edited rows keep none.
