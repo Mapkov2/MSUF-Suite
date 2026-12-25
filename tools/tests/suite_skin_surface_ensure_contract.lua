@@ -496,6 +496,24 @@ do
     UIParent = nil
 end
 
+-- Another profile (switch, undo, reset) brings its colors without a theme setter. A full refresh
+-- repaints a button's own hover, pressed and disabled art too, not only its fill and edge.
+do
+    local button = Target("Button")
+    button.SetHighlightTexture, button.SetPushedTexture, button.SetDisabledTexture = Noop, Noop, Noop
+    local state = Surface.SkinOwnedButton(button, { role = "button", ownedArt = true })
+    local art = { state.highlight, state.pushed, state.disabled }
+    for _, texture in ipairs(art) do function texture:SetVertexColor(red) self.red = red end end
+    local previous = NS.DB
+    NS.DB = NS.CopyValue(previous)
+    for _, key in ipairs({ "hover", "pressed", "ink" }) do NS.DB.theme.colors[key][1] = .123 end
+    NS.Registry.RefreshAll()
+    Check(art[1].red == .123 and art[2].red == .123 and art[3].red == .123,
+        "another profile kept a button's old hover, pressed or disabled color")
+    NS.DB = previous
+    NS.Registry.RefreshAll()
+end
+
 ------------------------------------------------------------------ hot callers
 -- Each hot path attaches through Ensure.
 local ensures, attaches = 0, 0

@@ -307,6 +307,9 @@ function Registry.RefreshAll()
     if NS.IsCombatLocked() then
         return false
     end
+    -- Another profile or a page reset brings its colors without a theme setter, and the listeners hear of it
+    -- only after this pass. Buttons with their own art repaint for a new generation only.
+    Registry.InvalidateMaterials()
     RefreshPass(Registry.surfaces)
     return true
 end
