@@ -848,6 +848,15 @@ do
     Check(P.EditorRegistry.Scope(mod) == "all" and panel.sharedBack:IsShown(), "no return from shared highlights")
     Click(panel.sharedBack)
     Check(P.EditorRegistry.Scope(mod) == "bar1" and not panel.sharedBack:IsShown() and panel.offset == 64, "return lost bar")
+    -- The arrow keys pass a shared row, a link to another tab, and stay on this bar.
+    Click(byHome.sideArt)
+    for _, step in ipairs({ { "DOWN", "cooldowns" }, { "UP", "sideArt" } }) do
+        F.MenuWorld.FireScript(panel.keys, "OnArrowPressed", step[1])
+        local def = panel.model.Current(ui)
+        Check(P.EditorRegistry.Scope(mod) == "bar1" and def and def.home.key == step[2],
+            step[1] .. " went to " .. tostring(P.EditorRegistry.Scope(mod)) .. " " .. tostring(def and def.home.key))
+    end
+    list.Scroll(panel, 64)
     panel.clip:SetHeight(height)
     local key = "bar1Visibility"
     local saved, baseline = P.Get("actionbars", key), mod.rows.LookValue(key)

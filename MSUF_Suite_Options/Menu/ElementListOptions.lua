@@ -532,17 +532,14 @@ function List.Step(panel, delta)
     local order = panel.order
     if #order == 0 then return end
     local index, current = CurrentRow(panel)
-    local row
-    if index then
-        row = order[math.max(1, math.min(#order, index + delta))]
-    elseif current and current.slot then
-        -- From a gap: Down takes the first row after it, Up the last row
-        -- before it; at either end of the list the selection stays.
-        row = order[delta > 0 and current.slot + 1 or current.slot]
-        if not row then return end
-    else
-        row = order[delta > 0 and 1 or #order]
-    end
+    -- A shared row is a link to another tab. Only a click follows it, even next to a gap.
+    local to
+    if index then to = index + delta
+    elseif current and current.slot then to = delta > 0 and current.slot + 1 or current.slot
+    else to = delta > 0 and 1 or #order end
+    while order[to] and order[to].shared do to = to + delta end
+    local row = order[to] or order[index]
+    if not row then return end
     Activate(panel, row)
     -- Activating repaints the list: the row keeps its place.
     EnsureVisible(panel, row)
