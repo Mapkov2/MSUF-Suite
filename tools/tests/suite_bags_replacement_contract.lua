@@ -110,10 +110,8 @@ if arg[2] == "Forever" then
     primary, secondary = "I", nil
     F.Fire("UPDATE_BINDINGS")
     assert(overrides.B == "OPENALLBAGS" and not overrides.I, "a combat key change ran immediately")
-    assert(F.queuedApply, "binding change was not queued for combat end")
     F.LeaveCombat()
-    F.queuedApply = nil
-    F.Apply()
+    assert(writes == before + 1, "combat end must apply the deferred binding exactly once")
     F.Settle()
     assert(not overrides.B and not overrides.F12 and overrides.I == "OPENALLBAGS",
         "the new key did not take over after combat")
