@@ -1449,12 +1449,12 @@ do
             "after " .. step .. " a list pick does not zoom the view of the copy on screen")
         Nav.SelectPart(nil, { view = true })
     end
-    -- The client fires OnShow down the shown copy's frames (from the one that differs from the other copy's).
+    -- The client shows children before their parent.
     local function FireShown(frame)
-        MenuWorld.FireScript(frame, "OnShow")
         for _, child in ipairs({ frame:GetChildren() }) do
             if child:IsShown() then FireShown(child) end
         end
+        MenuWorld.FireScript(frame, "OnShow")
     end
     local function Copy(frame, other)
         local theirs = {}
@@ -1465,14 +1465,29 @@ do
         while frame:GetParent() and not theirs[frame:GetParent()] do frame = frame:GetParent() end
         return frame
     end
+    local hud = ID == "characterPanel" and P.HUDMenu.ui
+    if hud then
+        P.HUDMenu.Choose(hud, ID)
+        mod.adapter.SetScope("inspect")
+    elseif ID == "skinning" then
+        P.SkinningLooks.Choose(ui, "windows")
+    end
     Reopen("maximized")
     if Check(Nav.ui ~= ui, "fixture: maximize did not build its own copy of the editor") then
         views[2] = views[1] and ViewOf(Nav.ui)
         Check(not views[1] or views[2] ~= views[1], "fixture: the maximized copy shares the view of the first")
         Zooms(2, "Maximize")
+        if hud then
+            mod.adapter.SetScope("own")
+        elseif ID == "skinning" then
+            FireShown(Nav.ui.body)
+            P.SkinningLooks.Choose(Nav.ui, "style")
+        end
         Reopen("normal")
-        -- The fixture does not dispatch OnShow to the shown copy's frames; the client does.
-        MenuWorld.FireScript(ui.body, "OnShow")
+        -- The preview shows while the HUD still points at the maximized copy.
+        if hud then MenuWorld.FireScript(hud.characterPreview, "OnShow") end
+        if ID == "skinning" then FireShown(ui.body) else MenuWorld.FireScript(ui.body, "OnShow") end
+        if hud then MenuWorld.FireScript(hud.body, "OnShow") end
         Check(Nav.ui == ui, "after Restore the editor drives the hidden maximized copy")
         local section = ui.head and M.scrollFrame and ui.body:GetParent()
         if section then
@@ -1486,6 +1501,17 @@ do
         -- The page copy whose view was picked first (a HUD tab's search may have rebuilt the page since `ui`).
         if views[2] then FireShown(Copy(views[1].canvas, views[2].canvas)) end
         Zooms(1, "Restore")
+        if hud then
+            local host, own = hud.characterPreview
+            Check(hud.scopeBar.buttons.own:GetAlpha() == 1, "Restore left Inspect picked in the top bar")
+            for _, button in ipairs({ host:GetChildren() }) do
+                local label = P.HM.GetControlLabel(button) or button
+                if label.GetText and label:GetText() == "Own character" then own = button end
+            end
+            Check(own and own:GetAlpha() == 1, "Restore left Inspect on the Own character tab")
+        elseif ID == "skinning" then
+            Check(ui.skinTab == "style" and ui.skinPreview.scope == "style", "Restore left the Windows preview on Style")
+        end
     end
     M.frame._msuf2WindowState = state
 end

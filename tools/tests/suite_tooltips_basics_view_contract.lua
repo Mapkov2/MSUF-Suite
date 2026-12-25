@@ -1228,12 +1228,12 @@ do
         assert(M.SelectPage("home") and M.SelectPage("suite_tooltips"), "could not reopen the page " .. to)
         mw:RunTimers(200)
     end
-    -- The client fires OnShow down the shown copy's frames, from the one that differs from the other copy's.
+    -- The client shows children before their parent.
     local function FireShown(frame)
-        MenuWorld.FireScript(frame, "OnShow")
         for _, child in ipairs({ frame:GetChildren() }) do
             if child:IsShown() then FireShown(child) end
         end
+        MenuWorld.FireScript(frame, "OnShow")
     end
     local function Copy(frame, other)
         local theirs = {}
@@ -1250,14 +1250,22 @@ do
             "after " .. step .. " a list pick does not select the title in the copy on screen")
         Nav.SelectPart(mod.spec.global)
     end
+    Kind("unit")
     Reopen("maximized")
     local second = Page.preview
     assert(second and second ~= preview, "fixture: maximize did not build its own preview")
+    FireShown(Copy(second.root, preview.root))
+    assert(Preview.KindOf(Preview.SAMPLES[second.selected]) == "unit", "Maximize lost the Units sample")
+    assert(Nav.SelectPart("health", { show = true, view = true }) and second.kit:Selected() == second.handles.health,
+        "after Maximize on Units a list pick does not select the health bar")
+    Kind("spell")
     Picks(second, preview, "Maximize")
     Reopen("normal")
     FireShown(Copy(preview.root, second.root))
     assert(Page.ui == ui and Page.preview == preview, "after Restore the Tooltips page drives the hidden maximized copy")
+    assert(Preview.KindOf(Preview.SAMPLES[preview.selected]) == "spell", "Restore lost the Spells sample")
     Picks(preview, second, "Restore")
+    Kind("item")
     M.frame._msuf2WindowState = state
 end
 -- UX12 (Tooltips review): E6, E13, E14, E15, E16 as the player meets them.

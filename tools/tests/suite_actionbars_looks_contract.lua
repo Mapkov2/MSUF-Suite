@@ -857,14 +857,30 @@ local function Reopen(state)
     M.frame._msuf2WindowState = state
     Check(M.SelectPage("home") and M.SelectPage("suite_actionbars"), "could not reopen the page " .. state)
 end
+local function ShowCopy(preview)
+    -- The client shows the preview column before its editor body.
+    MenuWorld.FireScript(preview.column, "OnShow")
+    MenuWorld.FireScript(preview.shell.body, "OnShow")
+end
 Check(page.active, "fixture: the Looks tab is not shown before Maximize")
+mod.adapter.SetScope("bar1")
 Reopen("maximized")
 Check(mod.nav.ui ~= first and Adapter.preview ~= firstPreview, "fixture: Maximize did not build its own copy of the page")
+local second = Adapter.preview
+ShowCopy(second)
+Finding(second.fields:BoxFor("bar1Size"), "Maximize lost the bar size field")
+mod.adapter.SetScope("bar3")
+Reopen("normal")
+ShowCopy(firstPreview)
+local reset = P.HM.GetControlLabel(first.reset) or first.reset
+Finding(reset:GetText() == P.Tr("Reset %s"):format(P.ActionBarsScopeLabel("bar3")), "Restore left a stale Reset caption")
+Click(tab)
+Check(page.active, "the Looks tab did not reopen")
+Reopen("maximized")
+ShowCopy(second)
 mod.adapter.SetScope("bar1")
 Reopen("normal")
--- The fixture does not fire OnShow down the shown copy's frames; the client does.
-MenuWorld.FireScript(first.body, "OnShow")
-MenuWorld.FireScript(firstPreview.column, "OnShow")
+ShowCopy(firstPreview)
 Finding(Adapter.preview == firstPreview and not page.active and first.elementPanel:IsShown() and first.inspector:IsShown(),
     "after Restore the first copy keeps its Looks on Bar 1")
 -- The outer home switch owns the history scope and label, even when its setter also records history.

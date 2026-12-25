@@ -705,6 +705,7 @@ function Looks.Attach(ctx, ui, skin)
         Looks.frame = ui.previewColumn
         if ui.skinTab == tab or P.Combat() then return end
         Looks.Show(ui, tab)
+        ui.mod.adapter.OnScope()
         if tab ~= "looks" then ui:Layout() end
     end)
 end

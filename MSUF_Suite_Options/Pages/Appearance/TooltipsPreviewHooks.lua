@@ -201,20 +201,24 @@ end
 
 -- A kind's tab shows that kind's sample; All tooltips keeps the shown sample. The position the
 -- preview edits is one the tab's tooltips use; the toolbar's tab-bound entries follow.
-function adapter.OnScope(scope)
-    -- EditorShell's SetScope paints the shell after this. A preview element that follows its part to All tooltips
-    -- opens the shared settings there, not the looks.
-    if Page.looks then Page.looks.Follow(scope, Page.following, true) end
-    local preview, Preview = Page.preview, P.TooltipPreview
-    if not preview or P.Combat() then return end
+local function ShowScope(preview, scope)
+    local Preview = P.TooltipPreview
     if not Page.following and scope ~= ALL_SCOPE and Preview.KindOf(Preview.SAMPLES[preview.selected]) ~= scope then
         Preview.SelectSample(preview, Preview.KIND_SAMPLES[scope], scope == "unit" or scope == "creature")
     end
     if P.TooltipPositionPreview.EnsureSource(preview, scope) then Preview.Paint(preview) end
-    if scope == "unit" and not Page.following then Page.ui.inspectedKey = "lines" end
     P.TooltipPreviewLayout.Place(preview)
-    P.TooltipKinds.Refresh()
     preview.toolbar:Refresh()
+end
+
+function adapter.OnScope(scope)
+    -- EditorShell's SetScope paints the shell after this. A preview element that follows its part to All tooltips
+    -- opens the shared settings there, not the looks.
+    if Page.looks then Page.looks.Follow(scope, Page.following, true) end
+    if not Page.preview or P.Combat() then return end
+    ShowScope(Page.preview, scope)
+    if scope == "unit" and not Page.following then Page.ui.inspectedKey = "lines" end
+    P.TooltipKinds.Refresh()
 end
 
 -- The tab a part opens on when the shown one lacks it: the shown sample's kind when the part is
@@ -297,7 +301,10 @@ function Page.Preview(shell, parent, skin)
     -- Maximize builds its own copy of the page: the copy that shows is the one the editor drives. The editor's body,
     -- not the preview frame: that one stays hidden while the look tab shows (TooltipsLooks.lua).
     local preview = Page.preview
-    shell.body:HookScript("OnShow", function() Page.ui, Page.preview, Page.lastSelected = shell, preview, preview.kit:Selected() end)
+    shell.body:HookScript("OnShow", function()
+        Page.ui, Page.preview, Page.lastSelected = shell, preview, preview.kit:Selected()
+        if not P.Combat() then ShowScope(preview, P.TooltipKinds.Current()) end
+    end)
     P.TooltipsPreviewGrips.Attach(Page.preview)
     P.TooltipLineOrder.Attach(Page.preview)
     P.TooltipPreviewLayout.Place(Page.preview)

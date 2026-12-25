@@ -72,6 +72,7 @@ local function Character(ui, _, holder, onHeight)
     local mod = P.EditorRegistry.Modules().characterPanel
     local scope = mod and P.EditorRegistry.Scope(mod)
     if scope and scope ~= "own" then host:ChooseMode(scope) end
+    host:HookScript("OnShow", function() mod.adapter.OnScope(P.EditorRegistry.Scope(mod), ui) end)
 end
 
 local function Indicator(ui, tab, holder, onHeight)
@@ -394,8 +395,8 @@ local function AttachCharacterPanelAdapter(adapter)
         adapter.Editors[id] = build
     end
     P.CharacterPanelEditors.Presence(adapter)
-    adapter.OnScope = function(scope)
-        local ui = P.HUDMenu.ui
+    adapter.OnScope = function(scope, page)
+        local ui = page or P.HUDMenu.ui
         if ui.characterPreview and ui.characterPreview.ChooseMode then ui.characterPreview:ChooseMode(scope) end
         if ui.scopeBar then ui.scopeBar:Refresh() end
     end

@@ -594,6 +594,14 @@ function Looks.Attach(ctx, ui)
     end)
     -- Restore shows this copy again after the other one changed the tab: once its preview is the adapter's again
     -- (the preview host's own OnShow hook, registered first), the looks follow the tab.
-    Adapter.preview.column:HookScript("OnShow", function() Looks.Follow() end)
+    Adapter.preview.column:HookScript("OnShow", function()
+        local scope = P.EditorRegistry.Scope(Module())
+        local needsFields = scope ~= "all" and not Adapter.preview.selectedHandle
+        if not P.Combat() and (needsFields or (ui.scope or "all") ~= scope) then
+            ui.scope = scope
+            onScope(scope)
+        end
+        Looks.Follow()
+    end)
     Looks.Follow()
 end
