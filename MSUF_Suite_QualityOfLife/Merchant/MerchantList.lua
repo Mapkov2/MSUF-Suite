@@ -45,7 +45,9 @@ local function CostText(index, info, named, capture)
     local count = 0
     if named or extended then
         count = GetMerchantItemCostInfo(index)
-        if not S.Finite(count) or count < 0 or count > MAX_COSTS or count % 1 ~= 0 or extended ~= (count > 0) then return end
+        if not S.Finite(count) or count < 0 or count > MAX_COSTS or count % 1 ~= 0
+            -- Heirlooms, mounts and recipes can advertise an extended cost that is gold alone.
+            or (count == 0 and extended and price == 0) or (count > 0 and not extended) then return end
     end
     wipe(costParts)
     if price > 0 then costParts[1] = C_CurrencyInfo.GetCoinTextureString(price) end
@@ -68,7 +70,7 @@ local function CostText(index, info, named, capture)
             end
         end
     end
-    return table.concat(costParts, named and ", " or "  ")
+    return table.concat(costParts, named and ", " or "  "), count
 end
 
 ------------------------------------------------------------------ buying
@@ -79,12 +81,12 @@ local function Offer(index, capture)
     local stack, available = info.stackCount, info.numAvailable
     if not S.Finite(stack) or stack < 1 or stack % 1 ~= 0 then return nil end
     if not S.Finite(available) or (available ~= -1 and available < stack) then return nil end
-    local cost = CostText(index, info, true, capture)
+    local cost, count = CostText(index, info, true, capture)
     if not cost then return nil end
     return {
         index = index, stack = stack, available = available,
         link = S.PublicText(GetMerchantItemLink(index)), name = S.PublicText(info.name),
-        gold = info.price, extended = info.hasExtendedCost, cost = cost,
+        gold = info.price, extended = count > 0, cost = cost,
         refundable = C_MerchantFrame.IsMerchantItemRefundable(index) == true,
     }
 end

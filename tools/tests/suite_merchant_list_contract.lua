@@ -602,6 +602,31 @@ list.config.hideKnownOffers = false
 list:Refresh()
 Check(rows[1].index == 1 and panel.bar.high == 24, "disabling the filter did not restore the original offers")
 
+-- An extended cost can hold gold alone (heirlooms, mounts, recipes): hasExtendedCost, a price and no cost
+-- entries. MerchantFrame_ConfirmExtendedItemCost treats it as a gold purchase.
+do
+    local getItem, gold = C_MerchantFrame.GetItemInfo, 1000000
+    C_MerchantFrame.GetItemInfo = function(index)
+        local info = getItem(index)
+        if index == 1 then info.price, info.hasExtendedCost = gold, true end
+        return info
+    end
+    local buys, picks = #bought, #picked
+    list:Refresh()
+    Check(rows[1].cost.text == "1000000c", "a gold only extended cost lost its price: " .. tostring(rows[1].cost.text))
+    Click(1, "RightButton")
+    Check(#bought == buys + 1 and not Confirmation(), "a gold only extended cost was not bought like a gold offer")
+    Click(1, "LeftButton")
+    Check(#picked == picks + 1 and not Confirmation(), "a gold only extended cost was not picked up like a gold offer")
+    gold = MERCHANT_HIGH_PRICE_COST
+    Click(1, "RightButton")
+    Check(#bought == buys + 1 and Confirmation() and Confirmation().text:find("1500000c", 1, true),
+        "a high gold only extended cost did not ask")
+    dialogs.Accept(Confirmation())
+    Check(#bought == buys + 2, "the confirmed gold only extended cost was not bought")
+    C_MerchantFrame.GetItemInfo = getItem
+end
+
 list.active = false
 list:Disable()
 Check(not panel.shown and MerchantItem1.alpha == 1 and MerchantPrevPageButton.alpha == 1
