@@ -489,8 +489,7 @@ local function RefreshState(state, checked, keepButtonPaint)
         Registry.RegisterSurface(state.target, state, SurfaceTokens(state), true)
     end
     state.paintGeneration, state.stale = state.tokens.paint, nil
-    local pf1 = not spec.resolveFill and not tintLayer and f1 or nil
-    OnPalettePainted(state, material, pf1, f2, f3, f4, t1, t2, t3, t4, dir, e1, e2, e3, e4)
+    OnPalettePainted(state, material, f1, f2, f3, f4, t1, t2, t3, t4, dir, e1, e2, e3, e4)
     local observers = Registry.surfaceObservers
     if observers then
         local root = spec.parentShell and Safety.Read(state.target, "GetParent") or state.target

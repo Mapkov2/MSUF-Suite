@@ -219,6 +219,7 @@ EXTRA = {
     "suite_skin_cooperative_controls_contract.lua": BOTH_CLIENTS,
     "suite_skin_scroll_motion_contract.lua": BOTH_CLIENTS,
     "suite_skin_surface_ensure_contract.lua": BOTH_CLIENTS,
+    "suite_skin_solid_surfaces_contract.lua": BOTH_CLIENTS,
     "suite_skin_rounded_windows_contract.lua": BOTH_CLIENTS,
     "suite_nameplates_aura_colors_contract.lua": [[], ["secret"]],
     "suite_forever_character_contract.lua": [[], ["secret"]],

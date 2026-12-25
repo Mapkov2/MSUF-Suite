@@ -179,6 +179,23 @@ local function Tick(n)
     end
 end
 
+-- 0) The palette fade ends at what the surface paints: WoW Forever tints a nested panel instead of filling it.
+do
+    local shell = Frame("Frame", UIParent, "FriendsFrame")
+    local inset = Frame("Frame", shell)
+    NS.Surface.Attach(shell, { role = "shell", radius = 8, inset = 0 })
+    local panel = NS.Surface.Attach(inset, { role = "panel", radius = 8, inset = 0 })
+    for _, look in ipairs({ "foreverGlass", "modernUI2010", "cleanModern" }) do
+        Check(NS.Theme.ApplyLook(look), "failed to apply " .. look)
+        FlushRegistry()
+        Tick()
+        local faded = panel.fill:EffectiveAlpha()
+        NS.Surface.Refresh(inset)
+        Near(faded, panel.fill:EffectiveAlpha(), look .. ": a nested panel's fade ended at another opacity than its paint")
+        Check(not NS.Client.isForever or faded < .4, look .. ": a nested panel on WoW Forever is not a tint")
+    end
+end
+
 -- 1) ModernUI2010 (non-gradient, shell=0.82, popup=0.94): SurfaceMotion must not pin old alphas.
 Check(NS.Theme.ApplyLook("modernUI2010"), "failed to apply modernUI2010")
 FlushRegistry()
