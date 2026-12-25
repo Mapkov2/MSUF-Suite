@@ -364,8 +364,8 @@ local function BindHealthSource(view)
     local bar = NativeBar(view.parent)
     if not Safety.HasMethod(bar, "HookScript") then return end
     view.healthSource = bar
-    bar:HookScript("OnShow", function() StartMirror(view) end)
-    bar:HookScript("OnHide", function()
+    Safety.HookScript(bar, "OnShow", function() StartMirror(view) end)
+    Safety.HookScript(bar, "OnHide", function()
         if not view.mirror then return end
         EndMirror(view)
     end)

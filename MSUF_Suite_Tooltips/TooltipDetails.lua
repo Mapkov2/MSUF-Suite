@@ -642,7 +642,7 @@ local function RefreshAnchor()
     end
     if scopedAnchors and not hookedScopedShow then
         GameTooltip:HookScript("OnShow", AnchorPlain)
-        if BuffFrameTooltip then BuffFrameTooltip:HookScript("OnShow", AnchorPlain) end
+        if BuffFrameTooltip then NS.Safety.HookScript(BuffFrameTooltip, "OnShow", AnchorPlain) end
         hookedScopedShow = true
     end
     if SharedAnchor() or scopedAnchors then

@@ -211,7 +211,7 @@ end
 local function Watch(frame, onShow)
     if watched[frame] or not Safety.HasMethod(frame, "HookScript") or not Safety.CanControl(frame) then return end
     frame:HookScript("OnSizeChanged", Resized)
-    if onShow then frame:HookScript("OnShow", onShow) end
+    if onShow then Safety.HookScript(frame, "OnShow", onShow) end
     watched[frame] = true
 end
 

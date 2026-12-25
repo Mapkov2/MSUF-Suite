@@ -38,12 +38,12 @@ function Reference.Apply(frame)
         caption.Dress(cell, "close", ItemReferenceCaptionColor)
         cell:RegisterForClicks("LeftButtonUp")
         cell:SetScript("OnClick", DismissItemReference)
-        close:HookScript("OnShow", function()
+        Safety.HookScript(close, "OnShow", function()
             if itemReferenceCells[close] == cell and cell.itemReferenceOwner then
                 cell:Show()
             end
         end)
-        close:HookScript("OnHide", function() cell:Hide() end)
+        Safety.HookScript(close, "OnHide", function() cell:Hide() end)
         cell:HookScript("OnShow", function() caption.SetKind(cell, "close") end)
         itemReferenceCells[close] = cell
     end

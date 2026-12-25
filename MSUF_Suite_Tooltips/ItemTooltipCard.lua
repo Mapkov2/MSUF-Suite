@@ -551,7 +551,7 @@ local function AddView(tip, titleName, aurasOnly, comparison)
         Cleared(view)
         if comparison then RefitOwner(tip) end
     end)
-    tip:HookScript("OnShow", function()
+    Safety.HookScript(tip, "OnShow", function()
         if unitVitals and unitVitals.Enabled then unitVitals.NativeShown(tip) end
         PaintNow(view)
         if comparison then RefitOwner(tip) end

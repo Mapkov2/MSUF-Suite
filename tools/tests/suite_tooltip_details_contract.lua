@@ -49,7 +49,7 @@ local bridge = {
 }
 local NS = { Client = { modernEquipment = true }, HostBridge = bridge,
     IsSecret = Strict.IsSecret,
-    Safety = { IsForbidden = function(frame) return frame.forbidden == true end },
+    Safety = { HookScript = Support.HookScript, IsForbidden = function(frame) return frame.forbidden == true end },
     IsCombatLocked = function() return combat end, Finish = function(callback, ...) return true, callback(...) end }
 NS.Public, NS.PublicText, NS.Finite = S.Public, S.PublicText, S.Finite
 

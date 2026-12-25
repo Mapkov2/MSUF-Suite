@@ -149,6 +149,7 @@ local NS = {
         ReachChanged = function(frame) reached[#reached + 1] = frame end,
     },
     Safety = {
+        HookScript = dofile(root .. "/tools/tests/suite_test_support.lua").HookScript,
         Public = function(value) return not secrets[value] end,
         IsForbidden = function() return false end,
         HasMethod = function(frame, key) return frame and type(frame[key]) == "function" end,

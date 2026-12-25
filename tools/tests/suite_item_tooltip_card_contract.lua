@@ -156,6 +156,7 @@ local NS = {
     DB = { enabled = true, theme = { itemTooltipStyle = "compact" } },
     SuiteCore = function() return textAPI end,
     Safety = {
+        HookScript = dofile(root .. "/tools/tests/suite_test_support.lua").HookScript,
         Dispatch = function(callback, ...) return callback(...) end,
         HasMethod = function(target, key) return target and type(target[key]) == "function" end,
         Public = function(value) return type(value) ~= "table" or not value.secret end,
