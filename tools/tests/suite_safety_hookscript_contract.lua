@@ -97,6 +97,23 @@ end
 
 local Suite = assert(loadfile(root .. "/tools/fixtures/core_public_values.lua"))()
 local HookScript = Suite.Safety.HookScript
+do
+    local old, owner, other = GameTooltip, {}, {}
+    local tip = { owner = owner }
+    function tip:IsForbidden() return self.blocked end
+    function tip:IsOwned(widget) assert(not self.blocked) return self.owner == widget end
+    function tip:Hide() self.owner = nil end
+    GameTooltip = tip
+    Suite.Safety.HideOwnedTooltip(other)
+    Check(tip.owner == owner, "foreign tooltip closed")
+    tip.blocked = true
+    Suite.Safety.HideOwnedTooltip(owner)
+    Check(tip.owner == owner, "forbidden tooltip closed")
+    tip.blocked = false
+    Suite.Safety.HideOwnedTooltip(owner)
+    Check(tip.owner == nil, "owned tooltip not released")
+    GameTooltip = old
+end
 Check(ReadFile("MSUF_Suite/Appearance/Safety.lua"):find("Safety.HookScript = owner.Safety.HookScript", 1, true),
     "the skin's Safety module hands out the core helper")
 
@@ -290,6 +307,19 @@ for _, path in ipairs({ "MSUF_Suite_QualityOfLife/ParallelWindows.lua", "MSUF_Su
     ScanHooks(path, raw, true)
 end
 Check(#raw == 0, "raw HookScript on a Blizzard frame without that handler:\n" .. table.concat(raw, "\n"))
+for _, file in ipairs({ "Text", "AuraDisplay", "CastAppearance", "CastGlowStyle", "Decor", "EasyFeatures", "Extensions" }) do
+    local source = ReadFile("MSUF_Suite_Nameplates/" .. file .. ".lua")
+    Check(not source:find('cast:HookScript("OnHide"', 1, true) and not source:find('health:HookScript("OnShow"', 1, true)
+        and not source:find('native:HookScript("On', 1, true), "scriptless native nameplate hook in " .. file)
+end
+for file, target in pairs({ UnitTooltipVitals = "bar", ItemReference = "close", TooltipComparisonLayout = "frame",
+    ItemTooltipCard = "tip", TooltipDetails = "BuffFrameTooltip" }) do
+    local source = ReadFile("MSUF_Suite_Tooltips/" .. file .. ".lua")
+    Check(not source:find(target .. ':HookScript("OnShow"', 1, true), "scriptless tooltip show handler in " .. file)
+    if target == "bar" or target == "close" then
+        Check(not source:find(target .. ':HookScript("OnHide"', 1, true), "scriptless tooltip hide handler in " .. file)
+    end
+end
 local caption = ReadFile("MSUF_Suite_Bags/BagCaption.lua")
 Check(not caption:find(':HookScript%("OnShow"') and not caption:find(':HookScript%("OnHide"'),
     "the bag caption follows Blizzard's X and the bag window through the helper")

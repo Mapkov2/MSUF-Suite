@@ -507,14 +507,7 @@ function Suite.GlobalFontPath()
         and path or Suite.MSUFMedia.font
 end
 
--- Whether a font string shows the requested font file. MSUF's font setter
--- (MSUF_SetFontChecked) answers false when the client refused a font, and a
--- string refused its first font has none ("Font not set" on SetText); the
--- Suite's font setters then fall back to a native font. GetFont names the
--- file in use, nil before any font (SimpleFontStringAPIDocumentation.lua
--- 121-132 on live, ptr2 and forever): a false answer after which the string
--- shows the requested file anyway keeps that face. The client may spell the
--- path with other slashes or case.
+-- A refused font may leave the previous face in place. Compare normalized paths.
 local function FontFileKey(path)
     return (path:gsub("/", "\\"):lower())
 end
@@ -532,6 +525,13 @@ function Suite.Safety.IsForbidden(frame)
     if IsSecret(check) then return true end
     local forbidden = check(frame)
     return IsSecret(forbidden) or forbidden == true
+end
+
+function Suite.Safety.HideOwnedTooltip(owner)
+    local tip = GameTooltip
+    if Suite.Safety.IsForbidden(tip) then return end
+    local owned = tip:IsOwned(owner)
+    if Public(owned) and owned then tip:Hide() end
 end
 
 -- Some native frames deny addon reads for the current restriction state.

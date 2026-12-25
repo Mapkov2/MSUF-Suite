@@ -19,8 +19,8 @@ function Support.StrictSecrets(root)
     return dofile(HostRoot(root) .. "/tools/tests/classpower_secrets.lua")
 end
 
--- Small isolated module fixtures use the same sampling code as both clients.
-function Support.IconSampling(root, suite)
+-- Load the real helpers independently of module fixtures that wrap loadfile.
+function Support.LoadPlatform(root)
     local platform = {}
     local path = root .. "/MSUF_Suite/Core/Platform.lua"
     local file = assert(io.open(path, "rb"))
@@ -29,7 +29,11 @@ function Support.IconSampling(root, suite)
     local loadPlatform = assert(loadstring(source, "@" .. path))
     setfenv(loadPlatform, setmetatable({ _G = { MSUF_NS = {} } }, { __index = _G }))
     loadPlatform("MSUF_Suite", platform)
-    suite.PrepareIconTexture = platform.PrepareIconTexture
+    return platform
+end
+
+function Support.IconSampling(root, suite)
+    suite.PrepareIconTexture = Support.LoadPlatform(root).PrepareIconTexture
     return suite
 end
 
@@ -777,7 +781,12 @@ end
 -- complete config the controller hands a module whose profile changed
 -- nothing. Tests then override only what they exercise.
 -- Isolated Nameplate runtime/preview fixtures need the same plate-kind keys and views as the core TOC.
+function Support.HookScript(frame, script, callback)
+    return frame:HookScript(script, callback)
+end
+
 function Support.NameplateKinds(root, ns)
+    if ns.Safety and not ns.Safety.HookScript then ns.Safety.HookScript = Support.HookScript end
     if ns.NameplateKinds then return ns.NameplateKinds end
     if not ns.AnchorPoints then
         local schema = {}
