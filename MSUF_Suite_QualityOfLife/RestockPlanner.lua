@@ -35,14 +35,14 @@ function M:Edit(itemID)
 end
 
 -- Either tab: the vendor's events are followed on Buyback too, the way back to the offers registers nothing.
-local function MerchantShown(self)
-    if NS.InCombat() or self.active == false or self.config.merchantPreview == false then return false end
+local function MerchantShown(self, event)
+    if NS.InCombat(event) or self.active == false or self.config.merchantPreview == false then return false end
     local frame = MerchantFrame
     return frame and not NS.Safety.IsForbidden(frame) and frame:IsShown()
 end
 
-local function MerchantOpen(self)
-    return MerchantShown(self) and S.Finite(MerchantFrame.selectedTab) and MerchantFrame.selectedTab == 1
+local function MerchantOpen(self, event)
+    return MerchantShown(self, event) and S.Finite(MerchantFrame.selectedTab) and MerchantFrame.selectedTab == 1
 end
 
 local function TargetQuantities(self)
@@ -70,8 +70,8 @@ local function Offer(index, targets)
     return id, info
 end
 
-local function MerchantRows(self)
-    if not MerchantOpen(self) then return NO_OFFERS end
+local function MerchantRows(self, event)
+    if not MerchantOpen(self, event) then return NO_OFFERS end
     local targets, ammo, slot = TargetQuantities(self)
     if not next(targets) then return NO_OFFERS end
     local bags, complete = Data.Counts()
@@ -126,12 +126,12 @@ local function HideMerchant(self)
     S.ToolListWindow.Close(self.merchantPreviewOwner)
 end
 
-local function PaintMerchant(self)
-    if not MerchantOpen(self) then
+local function PaintMerchant(self, event)
+    if not MerchantOpen(self, event) then
         HideMerchant(self)
         return
     end
-    local rows = MerchantRows(self)
+    local rows = MerchantRows(self, event)
     self.merchantRows = rows
     if not self.merchantBadge and #rows > 0 then
         local button = S.CreateFrame("Button", nil, MerchantFrame, "UIPanelButtonTemplate")
@@ -148,9 +148,9 @@ local function PaintMerchant(self)
     end
 end
 
-local function MerchantTabChanged(self)
-    if NS.InCombat() then return end
-    PaintMerchant(self)
+local function MerchantTabChanged(self, event)
+    if NS.InCombat(event) then return end
+    PaintMerchant(self, event)
     S.ToolListWindow.Refresh(self.merchantPreviewOwner)
 end
 
@@ -162,10 +162,10 @@ local function MerchantEvent(self, event)
     end
     if self.config.merchantPreview == false or NS.InCombat(event) then return end
     if event == "MERCHANT_SHOW" or event == "PLAYER_REGEN_ENABLED" then
-        if not MerchantShown(self) then return end
+        if not MerchantShown(self, event) then return end
         for i = 1, #LIVE_EVENTS do self.context:Event(LIVE_EVENTS[i], MerchantEvent, IN_COMBAT) end
     end
-    MerchantTabChanged(self)
+    MerchantTabChanged(self, event)
 end
 
 function M:Open()

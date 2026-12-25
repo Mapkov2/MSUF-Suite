@@ -38,7 +38,10 @@ function suite.Install(id, module)
     suite.instances[id] = module
 end
 
-local owner = { Client = { isForever = false }, Safety = { IsForbidden = function() return false end },
+local owner = { Client = { isForever = false }, Safety = {
+    IsForbidden = function() return false end,
+    Field = function(target, key) if type(target) == "table" and not issecretvalue(target) then return target[key] end end,
+},
     IsCombatLocked = function() return false end,
     Dispatch = function(callback, ...) return callback(...) end }
 local TimerContext = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, suite, owner)

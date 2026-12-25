@@ -70,17 +70,28 @@ function M:Open()
         } })
 end
 
+local function SameItems(a, b)
+    if not a or not b then return false end
+    for id in pairs(a) do if not b[id] then return false end end
+    for id in pairs(b) do if not a[id] then return false end end
+    return true
+end
+
 function M:Refresh()
-    self.items = Lists.Quantities(self.config.items) or {}
+    local previous, wasActive = self.items, self.wasActive
+    self.items, self.wasActive = Lists.Quantities(self.config.items) or {}, true
     self:Prepare()
     S.ToolListWindow.Refresh(self)
+    if S.BagsProtectionChanged and (wasActive ~= true or not SameItems(previous, self.items)) then S.BagsProtectionChanged() end
 end
 function M:Enable()
     self.context:Event("EQUIPMENT_SETS_CHANGED", M.Prepare)
     self:Refresh()
 end
 function M:Disable()
-    self.items, self.unknownSets = {}, false
+    local hadItems = self.items and next(self.items) ~= nil
+    self.items, self.unknownSets, self.wasActive = {}, false, nil
     S.ToolListWindow.Close(self)
+    if hadItems and S.BagsProtectionChanged then S.BagsProtectionChanged() end
 end
 S.Install("inventoryProtection", M)

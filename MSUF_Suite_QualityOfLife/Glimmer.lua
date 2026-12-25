@@ -145,12 +145,21 @@ end
 
 local SyncActiveEvents
 
-local function Apply(self)
+local Apply
+local function FinishApply()
+    if M.active and (M.pending or M.pendingSparkle) then Apply(M) end
+end
+
+Apply = function(self, event)
     if NS.InCombat() then
         self.pending = true
+        if event == "PLAYER_REGEN_ENABLED" and not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("qol:glimmer-apply", FinishApply)
+        end
         SyncActiveEvents(self)
         return Visuals.Hide(self.host)
     end
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:glimmer-apply") end
     self.pending = nil
     self.applying = true
     -- Hand back the Interact Key setting if an older Glimmer version owned it.
@@ -191,7 +200,7 @@ local function Event(self, event, unit)
         return Apply(self)
     end
     SyncActiveEvents(self, event)
-    if event == "PLAYER_REGEN_ENABLED" and (self.pending or self.pendingSparkle) then return Apply(self) end
+    if event == "PLAYER_REGEN_ENABLED" and (self.pending or self.pendingSparkle) then return Apply(self, event) end
     Update(self, event)
 end
 
@@ -266,6 +275,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:glimmer-apply") end
     self.applying = true
     -- The controller can disable us before our own combat-end callback runs.
     -- Adopting an unchanged current value records it without a native write.

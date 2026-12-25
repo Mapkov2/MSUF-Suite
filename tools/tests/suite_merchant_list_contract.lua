@@ -200,7 +200,11 @@ end
 S.CreateFontString = function(parent) return Widget(parent) end
 S.Install = function(id, module) modules[id] = module end
 local combat = false
-local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
+local NS = { Safety = {
+    IsForbidden = function() return false end,
+    IsTooltipOwned = function(owner) return GameTooltip and GameTooltip:IsOwned(owner) == true end,
+    HideOwnedTooltip = function(owner) if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end,
+}, IsCombatLocked = function() return combat end,
     InCombat = function() return combat end,
     Print = function(text) printed[#printed + 1] = text end, Dispatch = S.Dispatch }
 -- S.Debounce and the context timers (MSUF_Suite_Modules/Timers.lua).

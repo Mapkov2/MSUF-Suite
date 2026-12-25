@@ -305,8 +305,8 @@ local function UpdateAbandonButton()
     if not shown then S.HideQuestion(ABANDON_QUESTION) end
 end
 
-local function ShowMapButtons(map)
-    if NS.InCombat() or not map.BorderFrame then return end
+local function ShowMapButtons(map, event)
+    if NS.InCombat(event) or not map.BorderFrame then return end
     local border = map.BorderFrame
     if not M.filters then
         local button = S.CreateFrame("Button", nil, border.TitleContainer, "UIPanelButtonTemplate")
@@ -344,7 +344,7 @@ end
 
 local function ButtonCombat(_, event)
     if event == "PLAYER_REGEN_ENABLED" and M.map:IsShown() then
-        ShowMapButtons(M.map)
+        ShowMapButtons(M.map, event)
     else
         HideMapButtons()
     end

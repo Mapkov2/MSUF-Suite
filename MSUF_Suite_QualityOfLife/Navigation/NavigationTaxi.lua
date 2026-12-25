@@ -19,7 +19,7 @@ local function Enter(marker)
     GameTooltip:Show()
 end
 local function Leave(marker)
-    if not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(marker) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(marker)
 end
 
 local function Acquire(key, host)
@@ -39,6 +39,7 @@ local function Acquire(key, host)
     marker:SetMouseClickEnabled(false)
     marker:SetScript("OnEnter", Enter)
     marker:SetScript("OnLeave", Leave)
+    marker:SetScript("OnHide", Leave)
     markers[key] = marker
     return marker
 end
@@ -46,7 +47,7 @@ end
 local function Release(key)
     local marker = markers[key]
     if marker and marker.title then
-        Leave(marker)
+        if not marker:IsShown() then Leave(marker) end
         marker.title = nil
         marker:Hide()
     end

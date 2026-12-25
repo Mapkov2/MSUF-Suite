@@ -63,7 +63,12 @@ local function Queue()
     end
 end
 
+local function FinishRefresh()
+    if Module.active then Module:Refresh() end
+end
+
 local function Suspend()
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:macro-builder") end
     Module.suspended = true
     Cancel()
     Module.frame:UnregisterAllEvents()
@@ -74,7 +79,7 @@ local function OnEvent(_, event, itemID, success)
     if event == "PLAYER_REGEN_DISABLED" then
         Suspend()
     elseif event == "PLAYER_REGEN_ENABLED" or event == "UPDATE_MACROS" then
-        Module:Refresh()
+        Module:Refresh(event)
     elseif event ~= "ITEM_DATA_LOAD_RESULT" or Consumables.ItemLoaded(itemID, success) then
         Queue()
     end
@@ -103,21 +108,30 @@ function Module:Use(kind)
 end
 
 -- Settings edits and macro list changes land here: the bag events run only while a Suite macro exists.
-function Module:Refresh()
+function Module:Refresh(event)
     Cancel()
     if not self.active then return end
     if not self.frame then
         self.frame = S.CreateFrame("Frame")
         self.frame:SetScript("OnEvent", OnEvent)
     end
-    if NS.InCombat() then return Suspend() end
+    if NS.InCombat() then
+        if event == "PLAYER_REGEN_ENABLED" and not NS.IsCombatLocked() and NS.CombatGate then
+            self.frame:UnregisterAllEvents()
+            self.frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+            NS.CombatGate.RunOrDefer("qol:macro-builder", FinishRefresh)
+            return
+        end
+        return Suspend()
+    end
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:macro-builder") end
     self.frame:UnregisterAllEvents()
     self.suspended = false
     -- The macro list can arrive after login, and players delete or rename macros.
     self.frame:RegisterEvent("UPDATE_MACROS")
     if not AnyMade() then return end
-    for _, event in ipairs(PREPARE_EVENTS) do
-        if NS.Client.SupportsEvent(event) then self.frame:RegisterEvent(event) end
+    for _, ev in ipairs(PREPARE_EVENTS) do
+        if NS.Client.SupportsEvent(ev) then self.frame:RegisterEvent(ev) end
     end
     self.frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     Queue()
@@ -128,6 +142,7 @@ function Module:Enable()
 end
 
 function Module:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:macro-builder") end
     Cancel()
     if self.frame then self.frame:UnregisterAllEvents() end
     self.suspended = false

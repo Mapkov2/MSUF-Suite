@@ -31,7 +31,7 @@ local function RowClick(row)
 end
 
 local function RowEnter(row)
-    if not row.slot then return end
+    if not row.slot or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetInventoryItem("player", row.slot)
     GameTooltip:Show()
@@ -98,9 +98,8 @@ local function Build(self)
         row.text:SetPoint("LEFT", row, "LEFT", 0, 0)
         row:SetScript("OnClick", RowClick)
         row:SetScript("OnEnter", RowEnter)
-        row:SetScript("OnLeave", function(button)
-            if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-        end)
+        row:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+        row:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
         self.rows[index] = row
     end
     panel.vault = Shortcut(panel, "Great Vault", OpenVault)

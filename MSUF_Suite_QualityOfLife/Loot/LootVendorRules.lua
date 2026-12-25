@@ -152,11 +152,6 @@ function M:SellMatches(items)
     ConfirmSale(preview)
 end
 
--- OnLeave hides the shared tooltip only while this frame still owns it.
-local function LeaveTooltip(owner)
-    if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
-end
-
 local function Enter(button)
     if NS.Safety.IsForbidden(_G.GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
@@ -178,7 +173,8 @@ local function EnsureButton(self)
     button:SetText(S.Text("Sell marked items"))
     button:SetScript("OnClick", Click)
     button:SetScript("OnEnter", Enter)
-    button:SetScript("OnLeave", LeaveTooltip)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    button:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     self.button = button
 end
 

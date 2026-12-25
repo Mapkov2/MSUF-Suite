@@ -231,9 +231,21 @@ local function AttachBar(self, bar, slot)
     return true
 end
 
-local function Attach(self)
-    if not self.active or NS.InCombat() then return end
+local Attach
+local function FinishAttach()
+    if M.active then Attach(M) end
+end
+
+Attach = function(self, event)
+    if not self.active then return end
+    if NS.InCombat() then
+        if event == "PLAYER_REGEN_ENABLED" and not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("qol:profession-hints", FinishAttach)
+        end
+        return
+    end
     self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:profession-hints") end
     if not NS.Client.IsAddOnLoaded(PROFESSIONS_ADDON) then return end
     local frame = ProfessionsFrame
     local book = frame.BookPage.ProfessionsContentFrame
@@ -258,6 +270,7 @@ function M:Enable()
 end
 
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:profession-hints") end
     EndHover(self)
     for _, hit in pairs(self.surfaces) do hit:Hide() end
 end

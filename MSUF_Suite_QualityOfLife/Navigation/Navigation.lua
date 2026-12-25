@@ -667,12 +667,12 @@ local function TakeOff(self)
     if self.running then Pace(self) end
 end
 
-local function Resume(self)
+local function Resume(self, event)
     self.paused = false
     ReadMovement(self)
     self.screen.valid = false
     Listen(self)
-    Navigation.ResumeMap(self)
+    Navigation.ResumeMap(self, event)
     Navigation.RefreshGuides(self)
 end
 
@@ -680,7 +680,7 @@ end
 local function Gate(self, event)
     local pause = InstanceCombat(event)
     if pause and not self.paused then Pause(self) end
-    if not pause and self.paused then Resume(self) end
+    if not pause and self.paused then Resume(self, event) end
     return pause
 end
 
@@ -713,7 +713,7 @@ StateChanged = function(self, event, unit)
     end
     if event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS"
         or event == "PLAYER_ENTERING_WORLD" then Navigation.RefreshMap(self) end
-    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then Navigation.RefreshMapInput(self) end
+    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then Navigation.RefreshMapInput(self, nil, event) end
     if event == "ADDON_LOADED" then Navigation.RefreshGuides(self) end
     if event == "USER_WAYPOINT_UPDATED" then self.pendingPin = true end
     if self.distanceHandle and (event == "SUPER_TRACKING_CHANGED" or event == "USER_WAYPOINT_UPDATED") then

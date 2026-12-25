@@ -73,9 +73,8 @@ local function Row(index)
         GameTooltip:AddLine(S.Text("Right-click to hide or restore."), .8, .8, .8)
         GameTooltip:Show()
     end)
-    row:SetScript("OnLeave", function(button)
-        if not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-    end)
+    row:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    row:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     M.rows[index] = row
     return row
 end

@@ -339,8 +339,10 @@ local function RowDrag(row)
     RowClick(row, "LeftButton")
 end
 
+local hoveredRow
 local function RowEnter(row)
     if not row.index or NS.Safety.IsForbidden(GameTooltip) then return end
+    hoveredRow = row
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetMerchantItem(row.index)
     if row.questNeed then
@@ -351,10 +353,13 @@ local function RowEnter(row)
     SetCursor(CanAffordMerchantItem(row.index) == false and "BUY_ERROR_CURSOR" or "BUY_CURSOR")
 end
 
--- OnLeave hides the shared tooltip only while this row still owns it.
+-- OnLeave / OnHide hide the shared tooltip only while this row owns it, and reset the cursor only for the hovered row.
 local function RowLeave(row)
-    if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
-    ResetCursor()
+    NS.Safety.HideOwnedTooltip(row)
+    if hoveredRow == row then
+        hoveredRow = nil
+        ResetCursor()
+    end
 end
 
 local function Text(parent, size, justify)
@@ -415,6 +420,7 @@ local function NewRow(panel)
     row:SetScript("OnReceiveDrag", SellCursorItem)
     row:SetScript("OnEnter", RowEnter)
     row:SetScript("OnLeave", RowLeave)
+    row:SetScript("OnHide", RowLeave)
     return row
 end
 
@@ -477,7 +483,7 @@ local function Fill(row, index, info)
     row.level:SetText(level or "")
     row.level:SetShown(level and true or false)
     row:Show()
-    if changed and not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(row) then RowEnter(row) end
+    if changed and NS.Safety.IsTooltipOwned(row) then RowEnter(row) end
     if loading or level == false then return itemID end
 end
 

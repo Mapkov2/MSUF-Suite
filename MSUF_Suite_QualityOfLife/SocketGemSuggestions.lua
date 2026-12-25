@@ -170,11 +170,12 @@ local function CreatePanel(owner)
             GameTooltip:Show()
             self.hover:Show()
         end)
-        row:SetScript("OnLeave", function(self)
+        local function RowLeave(self)
             self.hover:Hide()
-            -- The shared tooltip hides only while this row still owns it.
-            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-        end)
+            NS.Safety.HideOwnedTooltip(self)
+        end
+        row:SetScript("OnLeave", RowLeave)
+        row:SetScript("OnHide", RowLeave)
         panel.rows[i] = row
     end
     local more = panel:CreateFontString(nil, "OVERLAY")

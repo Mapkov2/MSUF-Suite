@@ -41,8 +41,19 @@ local function Profile()
     local kind = S.InstanceKind()
     if PROFILES[kind] or (kind == "pvp" and c.pvpProfile) then return kind end
 end
-local function Apply()
-    if not M.active or NS.InCombat() then return end
+local Apply
+local function FinishApply()
+    Apply()
+end
+Apply = function(_, event)
+    if not M.active then return end
+    if NS.InCombat() then
+        if event == "PLAYER_REGEN_ENABLED" and not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("qol:sound-profiles", FinishApply)
+        end
+        return
+    end
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:sound-profiles") end
     local fishing = S.instances.fishingComfort
     if fishing and fishing.audio then return end
     local kind = Profile()
@@ -83,6 +94,7 @@ function M:Refresh()
     SyncMuted(S.QoLParseIDs(self.config.mutedFileIDs, MAX_MUTED))
 end
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:sound-profiles") end
     Restore()
     SyncMuted(NONE)
 end

@@ -97,16 +97,26 @@ end
 local function Changed()
     if M.active and not NS.InCombat() then M.job:Request() end
 end
+local function ResumeRewards()
+    local rewards = QuestInfoFrame and QuestInfoFrame.rewardsFrame
+    if rewards and rewards:IsVisible() then Changed() end
+end
 function M:Enable()
     self.job = self.context:Coalesce(0, Draw)
     self.context:Event("QUEST_FINISHED", Changed)
     self.context:Event("PLAYER_REGEN_DISABLED", function()
+        if NS.CombatGate then NS.CombatGate.Cancel("qol:quest-reward-value") end
         M.job:Cancel()
         Clear()
     end, IN_COMBAT)
     self.context:Event("PLAYER_REGEN_ENABLED", function()
         local rewards = QuestInfoFrame and QuestInfoFrame.rewardsFrame
-        if rewards and rewards:IsVisible() then Changed() end
+        if not (rewards and rewards:IsVisible()) then return end
+        if NS.InCombat() and not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("qol:quest-reward-value", ResumeRewards)
+            return
+        end
+        Changed()
     end, IN_COMBAT)
     if not self.hooked then
         hooksecurefunc("QuestInfo_Display", Changed)
@@ -117,6 +127,7 @@ function M:Enable()
 end
 function M:Refresh() Changed() end
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:quest-reward-value") end
     Clear()
 end
 S.Install("questRewardValue", M)

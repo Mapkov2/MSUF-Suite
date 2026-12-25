@@ -13,7 +13,11 @@ local function Frame(parent)
 end
 function methods:SetScript(key, fn) self.scripts[key] = fn end
 function methods:Show() self.shown = true end
-function methods:Hide() self.shown = false end
+function methods:Hide()
+    local was = self.shown
+    self.shown = false
+    if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+end
 function methods:IsShown() return self.shown end
 function methods:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function methods:SetPoint(...) self.point = { ... } end
@@ -109,7 +113,12 @@ GetQuestUiMapID = function(id) return id == 77 and 1433 or 0 end
 
 local forbidden = {}
 local NS = { Defaults = {}, Client = {}, Public = Public, Finite = Finite, PublicText = PublicText,
-    Safety = { IsForbidden = function(frame) return forbidden[frame] == true end } }
+    Safety = {
+        IsForbidden = function(frame) return forbidden[frame] == true end,
+        HideOwnedTooltip = function(owner)
+            if GameTooltip and not forbidden[GameTooltip] and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+        end,
+    } }
 local Suite = { Public = Public, Finite = Finite, PublicText = PublicText, Text = function(text) return text end,
     CreateFrame = function(_, _, parent) return Frame(parent) end, CreateTexture = function(parent) return Frame(parent) end,
     RGB = function(color) return color, color, color end, Print = function() end, Dispatch = function(fn, ...) return fn(...) end }

@@ -619,8 +619,8 @@ local function Clear(self)
     for _, wake in ipairs(self.wakes) do wake:Clear() end
     SyncRangeTicker(self)
 end
-local function PrepareRows(self)
-    if not self.listening or NS.InCombat() then return end
+local function PrepareRows(self, event)
+    if not self.listening or NS.InCombat(event) then return end
     for _ = #self.rows + 1, self.config.listSize do
         self.free[#self.free + 1] = NewRow(self, self.rows)
     end

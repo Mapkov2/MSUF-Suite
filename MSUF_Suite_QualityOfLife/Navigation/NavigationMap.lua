@@ -208,17 +208,19 @@ local function PlaceOnMinimap(_, button)
     if Navigation.Save(point) and owner.config.autoTrackPins then Navigation.Select(point, "manual") end
 end
 
-local function Modifier(owner)
-    if owner.placement then owner.placement:EnableMouse(owner.config.minimapPlacement and IsControlKeyDown() and not NS.InCombat()) end
+local function Modifier(owner, event)
+    if owner.placement then
+        owner.placement:EnableMouse(owner.config.minimapPlacement and IsControlKeyDown() and not NS.InCombat(event))
+    end
 end
 
-local function SyncMapModifier(owner)
+local function SyncMapModifier(owner, event, skipEval)
     if not owner.paused and owner.config.minimapPlacement then
         owner.context:Event("MODIFIER_STATE_CHANGED", Modifier, true)
     else
         owner.context:RemoveEvent("MODIFIER_STATE_CHANGED")
     end
-    Modifier(owner)
+    if not skipEval then Modifier(owner, event) end
 end
 
 local function NeedsMapTicker(owner)
@@ -264,12 +266,12 @@ local function SyncMapEvents(owner, active)
     end
 end
 
-Navigation.RefreshMapInput = function(owner, paceOnly)
-    if not paceOnly then Modifier(owner) end
+Navigation.RefreshMapInput = function(owner, paceOnly, event)
+    if not paceOnly then Modifier(owner, event) end
     SyncMapPace(owner)
 end
 
-function Navigation.RefreshMap(owner)
+function Navigation.RefreshMap(owner, event, skipModifier)
     ClearMiniCache()
     owner.mapPoints = owner.mapPoints or {}
     for index = #owner.mapPoints, 1, -1 do owner.mapPoints[index] = nil end
@@ -292,7 +294,7 @@ function Navigation.RefreshMap(owner)
     else
         Release(Pins.mini)
     end
-    SyncMapModifier(owner)
+    SyncMapModifier(owner, event, skipModifier)
 end
 
 -- Navigation is paused (Navigation.lua, combat inside an instance): no minimap
@@ -306,8 +308,8 @@ function Navigation.PauseMap(owner)
     if owner.placement then owner.placement:EnableMouse(false) end
 end
 
-function Navigation.ResumeMap(owner)
-    Navigation.RefreshMap(owner)
+function Navigation.ResumeMap(owner, event)
+    Navigation.RefreshMap(owner, event, event == "PLAYER_REGEN_ENABLED")
 end
 
 function Navigation.EnableMap(owner)

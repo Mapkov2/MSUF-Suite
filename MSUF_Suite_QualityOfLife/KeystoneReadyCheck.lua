@@ -172,13 +172,13 @@ Refresh = function(self, event, initiatedBy)
     Paint(self, event)
 end
 
-local function Resume(self)
-    if self.parent:IsShown() then Open(self) else self.context:RemoveEvent("PLAYER_REGEN_ENABLED") end
+local function Resume(self, event)
+    if self.parent:IsShown() then Open(self, event) else self.context:RemoveEvent("PLAYER_REGEN_ENABLED") end
 end
 
-Open = function(self)
+Open = function(self, event)
     if not self.active then return end
-    if Restricted() then
+    if Restricted(event) then
         self.context:Event("PLAYER_REGEN_ENABLED", Resume, IN_COMBAT)
         return
     end
@@ -186,9 +186,9 @@ Open = function(self)
     Style(self)
     local remaining = GetReadyCheckTimeLeft()
     self.readyRunning = S.Finite(remaining) and remaining > 0
-    for _, event in ipairs(EVENTS) do self.context:Event(event, Refresh, IN_COMBAT) end
+    for _, ev in ipairs(EVENTS) do self.context:Event(ev, Refresh, IN_COMBAT) end
     self.panel:Show()
-    Paint(self)
+    Paint(self, event)
 end
 
 local function Hook(self)

@@ -61,15 +61,14 @@ function Pin:OnMouseEnter()
 end
 
 function Pin:OnMouseLeave()
-    if not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(self)
 end
 
 function Pin:OnMouseClickAction(button)
     if button ~= "LeftButton" or not self.owner or not self.owner.active or NS.InCombat() then return end
     -- Only the marker whose tooltip the player sees may place a waypoint
     -- from a gamepad click.
-    if S.GamepadUI() and (NS.Safety.IsForbidden(GameTooltip)
-        or not GameTooltip:IsShown() or not GameTooltip:IsOwned(self)) then return end
+    if S.GamepadUI() and (not NS.Safety.IsTooltipOwned(self) or not GameTooltip:IsShown()) then return end
     local record = self.record
     local allowed = C_Map.CanSetUserWaypointOnMap(record[1])
     if not S.Public(allowed) or not allowed then return end
@@ -78,9 +77,12 @@ function Pin:OnMouseClickAction(button)
 end
 
 function Pin:OnReleased()
-    self:OnMouseLeave()
-    self:SetHighlightLocked(false)
-    self:Hide()
+    if not self:IsShown() then
+        self:SetHighlightLocked(false)
+        self:OnMouseLeave()
+    else
+        self:Hide()
+    end
     self.owner, self.record, self.title, self.kind = nil, nil, nil, nil
 end
 
@@ -106,6 +108,7 @@ function Pins.Add(owner, record, x, y, title, kind)
         pin:OnLoad()
         pin:SetScript("OnEnter", Enter)
         pin:SetScript("OnLeave", Leave)
+        pin:SetScript("OnHide", Leave)
         pin:SetScript("OnMouseUp", MouseUp)
         Pins.frames[index] = pin
     end
@@ -122,7 +125,7 @@ local function SetHovered(pin)
 end
 
 function Pins.Release()
-    SetHovered(nil)
+    hovered = nil
     for index = 1, Pins.count do Pins.frames[index]:OnReleased() end
     Pins.count = 0
     lastX = nil

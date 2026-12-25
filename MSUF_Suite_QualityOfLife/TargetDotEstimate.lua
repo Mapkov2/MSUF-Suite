@@ -69,7 +69,7 @@ local function BindFill(self, bar, event)
 end
 
 local shades = setmetatable({}, { __mode = "k" })
-local function Prepare(self)
+local function Prepare(self, event)
     local bar = NS.HostBridge.TargetHealthAnchor()
     if bar ~= self.bar then
         Hide(self)
@@ -88,7 +88,7 @@ local function Prepare(self)
         shade:Hide()
     end
     -- Bind while out of combat, before the first DoT can start the fight.
-    if bar then BindFill(self, bar) end
+    if bar then BindFill(self, bar, event) end
 end
 
 local function Paint(self, event)
@@ -165,7 +165,7 @@ end
 
 Update = function(self, event)
     self.count = 0
-    if not NS.InCombat(event) then Prepare(self) end
+    if not NS.InCombat(event) then Prepare(self, event) end
     local secret = C_Secrets.ShouldAurasBeSecret()
     local unsecret = S.Public(secret) and secret == false
     local hostile = unsecret and UnitCanAttack("player", "target")

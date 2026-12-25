@@ -45,10 +45,19 @@ local function Widget(kind)
     function w:SetPoint(...) self.points[#self.points + 1] = { ... } end
     function w:GetStringHeight() return 14 end
     function w:GetStringWidth() return 0 end
+    function w:SetScale(value) self.scale = value end
+    function w:GetScale() return rawget(self, "scale") or 1 end
     function w:GetEffectiveScale() return 1 end
     function w:GetFrameLevel() return rawget(self, "level") or 1 end
     function w:SetFrameLevel(value) self.level = value end
     function w:SetScript(name, fn) self.scripts[name] = fn end
+    function w:HookScript(name, fn)
+        local prev = self.scripts[name]
+        self.scripts[name] = function(...)
+            if prev then prev(...) end
+            fn(...)
+        end
+    end
     function w:GetScript(name) return self.scripts[name] end
     function w:SetEnabled(v) self.enabled = v and true or false end
     function w:SetAlpha(v) self.alpha = v end
@@ -68,6 +77,7 @@ CreateFrame = function(kind, name, parent, template)
     local widget = Widget(kind)
     widget.parent = parent
     if template == "OptionsSliderTemplate" then widget.Low, widget.High, widget.Text = Widget("F"), Widget("F"), Widget("F") end
+    if template == "ScrollFrameTemplate" then widget.ScrollBar = Widget("EventFrame") end
     if name then _G[name] = widget end
     return widget
 end
@@ -97,6 +107,8 @@ UnitAffectingCombat = function() return combat end
 LoggingCombat = function() return false end
 GetInstanceInfo = function() return "outside", "none", 0 end
 GetLocale = function() return "enUS" end
+CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+IsMacClient = function() return false end
 C_SpecializationInfo = { GetSpecialization = function() return nil end }
 WOW_PROJECT_ID, WOW_PROJECT_MAINLINE = 1, 1
 GameEvent = flavor == "Forever" and { RegisterCamelotEvents = function() end } or nil

@@ -82,10 +82,12 @@ function S.CreateFrame(_, _, parent, template)
         table.insert(WorldMapFrame.activePins, self)
     end
     function pin:Hide()
+        local wasShown = self.shown
         self.shown = false
         for i, frame in ipairs(WorldMapFrame.activePins) do
-            if frame == self then table.remove(WorldMapFrame.activePins, i); return end
+            if frame == self then table.remove(WorldMapFrame.activePins, i); break end
         end
+        if wasShown and self.scripts.OnHide then self.scripts.OnHide(self) end
     end
     return pin
 end
@@ -94,7 +96,11 @@ S.Finite = function(value) return S.Public(value) and type(value) == "number" an
 S.PublicText = function(value) return S.Public(value) and type(value) == "string" and value ~= "" and value or nil end
 local mapLoaded, combat = true, false
 local NS = { Client = { isForever = true, IsAddOnLoaded = function() return mapLoaded end }, InCombat = function() return combat end,
-    Safety = { IsForbidden = function() return false end } }
+    Safety = {
+        IsForbidden = function() return false end,
+        IsTooltipOwned = function(owner) return GameTooltip and GameTooltip:IsOwned(owner) == true end,
+        HideOwnedTooltip = function(owner) if GameTooltip and GameTooltip:IsOwned(owner) == true then GameTooltip:Hide() end end,
+    } }
 private.NS, private.Suite = NS, S
 canaccesstable = function(value) return value ~= secret end
 wipe = function(value) for key in pairs(value) do value[key] = nil end return value end

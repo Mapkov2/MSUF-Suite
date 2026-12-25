@@ -110,15 +110,24 @@ local function SecureButton(name)
 end
 local cleanup
 local Prepare
-Prepare = function()
+local function FinishPrepare()
+    if not M.active then ClearRoute() end
+    Prepare()
+end
+Prepare = function(event)
     if NS.InCombat() then
+        if event == "PLAYER_REGEN_ENABLED" and not NS.IsCombatLocked() and NS.CombatGate then
+            if cleanup then cleanup:UnregisterAllEvents() end
+            NS.CombatGate.RunOrDefer("qol:fishing-prepare", FinishPrepare)
+            return
+        end
         if not M.active then
             if not cleanup then
                 cleanup = S.CreateFrame("Frame")
-                cleanup:SetScript("OnEvent", function()
+                cleanup:SetScript("OnEvent", function(_, cleanupEvent)
                     cleanup:UnregisterAllEvents()
                     ClearRoute()
-                    Prepare()
+                    Prepare(cleanupEvent)
                 end)
             end
             cleanup:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -126,6 +135,7 @@ Prepare = function()
         return
     end
     if cleanup then cleanup:UnregisterAllEvents() end
+    if NS.CombatGate then NS.CombatGate.Cancel("qol:fishing-prepare") end
     if not M.button then
         if not M.active then return end
         M.button, M.lure = SecureButton("MSUFSuiteFishing"), SecureButton("MSUFSuiteFishingLure")
@@ -196,12 +206,13 @@ local function Changed(_, event)
         return
     end
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_LEAVING_WORLD" then
+        if NS.CombatGate then NS.CombatGate.Cancel("qol:fishing-prepare") end
         StopFishing()
         return
     end
     if event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_ENTERING_WORLD" then StopFishing() end
     if event == "PLAYER_ENTERING_WORLD" and M.config.warnInInstance ~= false then CheckInstance(M, event) end
-    Prepare()
+    Prepare(event)
 end
 function M:Enable()
     self.context:Event("PLAYER_REGEN_DISABLED", Changed, IN_COMBAT)

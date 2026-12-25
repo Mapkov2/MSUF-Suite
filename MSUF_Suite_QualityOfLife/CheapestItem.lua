@@ -79,9 +79,9 @@ function M:Usable()
     return self.active == true and not NS.InCombat() and BagWindow() ~= nil
 end
 
-local function CanUse(fromWindow)
+local function CanUse(fromWindow, event)
     if not fromWindow then return M:Usable() end
-    return M.active == true and not NS.InCombat() and window and window:IsVisible()
+    return M.active == true and not NS.InCombat(event) and window and window:IsVisible()
         and window.profile == NS.DB and (window.fromLoot or BagWindow() ~= nil)
 end
 
@@ -434,11 +434,12 @@ end
 
 -- The combat edges: disabled from PLAYER_REGEN_DISABLED, the moment before
 -- the lockdown, until PLAYER_REGEN_ENABLED.
+local ReconcileNative
 local function Combat(_, event)
     local combat = NS.InCombat(event)
     for button, icon in pairs(M.tools) do Sync(button, icon, combat) end
     WatchLootErrors(not combat)
-    if not combat then return SyncNative() end
+    if not combat then return ReconcileNative(event) end
     if hovered then Leave(hovered) end
     if window then window:Hide() end
     Forget()
@@ -455,7 +456,7 @@ local function Clicked(button, mouseButton)
 end
 
 -- Gives a button the tool's icon and handlers, once.
-function M:Bind(button)
+function M:Bind(button, combat)
     if self.tools[button] then return button end
     local icon = S.CreateTexture(button, nil, "OVERLAY")
     icon:SetPoint("TOPLEFT", 3, -3)
@@ -472,7 +473,7 @@ function M:Bind(button)
     button:HookScript("OnEnter", Enter)
     button:HookScript("OnLeave", Leave)
     button:HookScript("OnHide", Hidden)
-    Sync(button, icon, NS.InCombat())
+    Sync(button, icon, combat == nil and NS.InCombat() or combat)
     return button
 end
 
@@ -483,7 +484,7 @@ local function BagsHosting()
     return bags ~= nil and bags.active == true and S.Config("bags").inventoryView ~= NS.BagsView.BLIZZARD_GRID
 end
 
-local function NativeTool(frame)
+local function NativeTool(frame, combat)
     local tool = M.natives[frame]
     if tool then return tool end
     -- Made without a parent and parented after (as Suite Bags' frames are):
@@ -495,7 +496,7 @@ local function NativeTool(frame)
     light:SetAllPoints(tool)
     light:SetColorTexture(1, 1, 1, .16)
     M.natives[frame] = tool
-    return M:Bind(tool)
+    return M:Bind(tool, combat)
 end
 
 -- On the window's title, left of its close button or of the Suite caption.
@@ -513,17 +514,21 @@ end
 
 -- After Blizzard laid its bag windows out (UpdateContainerFrameAnchors, run
 -- when one opens or closes). In combat nothing changes until its end.
-SyncNative = function()
-    if NS.InCombat() then return end
-    if window and window:IsShown() and not window.fromLoot and not CanUse(true) then window:Hide() end
+ReconcileNative = function(event)
+    if window and window:IsShown() and not window.fromLoot and not CanUse(true, event) then window:Hide() end
     local frame = M.active and not BagsHosting() and BagWindow() or nil
     for host, tool in pairs(M.natives) do
         if host ~= frame then tool:Hide() end
     end
     if not frame then return end
-    local tool = NativeTool(frame)
+    local tool = NativeTool(frame, false)
     Place(tool, frame)
     tool:Show()
+end
+
+SyncNative = function()
+    if NS.InCombat() then return end
+    ReconcileNative()
 end
 
 ------------------------------------------------------------------ the list

@@ -279,6 +279,7 @@ end
 
 local function RouteEnter(button)
     button.hover:Show()
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     local color = button.running and ROUTE_RED or ROUTE_GOLD
     GameTooltip:SetOwner(button, "ANCHOR_TOP")
     GameTooltip:ClearLines()
@@ -289,7 +290,7 @@ end
 
 local function RouteLeave(button)
     button.hover:Hide()
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(button)
 end
 
 local function CreateRoute(self)
@@ -299,6 +300,7 @@ local function CreateRoute(self)
     button:SetScript("OnMouseUp", RouteClick)
     button:SetScript("OnEnter", RouteEnter)
     button:SetScript("OnLeave", RouteLeave)
+    button:SetScript("OnHide", RouteLeave)
     local fill = S.CreateTexture(button, nil, "BACKGROUND")
     fill:SetAllPoints()
     fill:SetColorTexture(.05, .06, .08, .94)
@@ -340,8 +342,8 @@ local function PaintRoute(self)
     if not state or (not running and count == 0) then
         if button and button.shown then
             button.shown = false
+            if not button:IsShown() then RouteLeave(button) end
             button:Hide()
-            RouteLeave(button)
         end
         return
     end
