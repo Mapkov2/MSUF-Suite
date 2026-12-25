@@ -388,6 +388,18 @@ assert(list.sourceLink:IsVisible() and not list.clock[1]:IsVisible(), "wrong sou
 Click(list.sourceLink)
 assert(P.DataTextsRegistry.Bar() == nil and not UI().dataTextLooks.active, "bag medallion did not open the shared setting")
 assert(M.Undo())
+-- Replacing hidden data keeps it hidden. Adding to the empty place shows the new data.
+do
+    local picker, sources = P.DataTextsSourcePicker, P.Suite.DataTextSourceIndex
+    local function Choose(key) return picker.Choose(1, 2, { key = key, index = sources[key] }) end
+    assert(P.SetMany(ID, { bar1Slot2 = sources.clock, bar1Slot2Hidden = true }))
+    assert(Choose("gold") and Get("bar1Slot2Hidden"), "replacing hidden data revealed it")
+    assert(Choose("none") and P.DataTextsRegistry.FirstFreePlace(1) == 2)
+    local count = #M.historyUndo
+    assert(Choose("fps") and Get("bar1Slot2") == sources.fps and not Get("bar1Slot2Hidden"), "added data stayed hidden")
+    assert(#M.historyUndo == count + 1 and M.Undo() and Get("bar1Slot2") == sources.none and Get("bar1Slot2Hidden"))
+    assert(M.Undo() and M.Undo() and M.Undo())
+end
 -- A place offers the chooser of its own data once; data without one leaves no gap.
 do
     local sources, saved, bare = P.Suite.DataTextSourceIndex, Get("bar1Slot1"), nil

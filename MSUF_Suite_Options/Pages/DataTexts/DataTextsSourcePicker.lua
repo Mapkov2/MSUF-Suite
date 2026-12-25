@@ -69,7 +69,12 @@ end
 
 function Picker.Choose(bar, slot, entry)
     if P.Combat() or not Available(entry.key) then return false end
-    return P.Set(ID, "bar" .. bar .. "Slot" .. slot, entry.index)
+    local key = "bar" .. bar .. "Slot" .. slot
+    if P.Get(ID, key .. "Hidden") and not Suite.DataTextSourceKeys[P.Get(ID, key)] then
+        local label = M.HistoryStepLabel and P.RuleStepLabel(ID, key) or P.catalog[ID].rules[key].label
+        return P.SetMany(ID, { [key] = entry.index, [key .. "Hidden"] = false }, label)
+    end
+    return P.Set(ID, key, entry.index)
 end
 
 local function Pick(entry)
