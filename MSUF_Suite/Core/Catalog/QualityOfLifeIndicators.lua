@@ -229,7 +229,7 @@ B.Section("battleRes", "battle_res", "Battle resurrection", {
 })
 
 NS.SuiteCatalog.battleRes.rules.glossStrength.enableKey = "glossEnabled"
-NS.SuiteCatalog.battleRes.rules.textFormat.enableKey = "textOnly"
+for _, key in ipairs({ "textFormat", "font", "fontSize" }) do NS.SuiteCatalog.battleRes.rules[key].enableKey = "textOnly" end
 -- MSUF Edit Mode's popup sets X and Y; the rules stay for the movers, profile import and undo.
 -- The screen anchor keeps its row: the popup does not offer it. Battle resurrection's X and Y are fields
 -- under its preview already (BattleResEditor.lua), not rows.
@@ -301,6 +301,15 @@ end
 NS.AddQoLLayers("battleRes", "battle_res_", battleRes.layers, 160, 120)
 -- Without the swipe the recharge shows only Blizzard's countdown numbers.
 NS.SuiteCatalog.battleRes.rules.timerTexture.enableKey = "timerSwipe"
+-- Text only draws the charges and the time alone.
+for _, key in ipairs({ "timerSwipe", "timerTexture", "glossEnabled", "glossStrength" }) do
+    NS.SuiteCatalog.battleRes.rules[key].disabledBy = "textOnly"
+end
+for _, layer in ipairs(battleRes.layers) do
+    if layer[1] ~= "count" and layer[1] ~= "timer" then
+        for _, rule in ipairs(layer.rules) do rule.disabledBy = "textOnly" end
+    end
+end
 
 -- The flight HUD is Retail-only and remains dormant until explicitly enabled.
 B.Module("skyriding", {

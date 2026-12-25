@@ -85,6 +85,32 @@ do
     end
     config.enabled = wasEnabled
 end
+-- Battle resurrection: the card and the text-only display each keep only the rows they draw.
+if not P.Suite.Client.isForever then
+    local shown, rules = S.Config("battleRes"), P.catalog.battleRes.rules
+    local wasEnabled, wasTextOnly = shown.enabled, shown.textOnly
+    shown.enabled = true
+    for key, inTextOnly in pairs({ font = true, fontSize = true, textFormat = true, backgroundOpacity = false, borderThickness = false,
+        iconSize = false, titleShown = false, maximumX = false, timerSwipe = false, timerTexture = false }) do
+        for _, textOnly in ipairs({ true, false }) do
+            shown.textOnly = textOnly
+            local _, reason = P.RuleEnabled("battleRes", rules[key], nil, true)
+            assert(P.RuleEnabled("battleRes", rules[key]) == (textOnly == inTextOnly),
+                ("battle resurrection's %s with Text only %s: %s"):format(key, textOnly and "on" or "off", tostring(reason or "usable")))
+        end
+    end
+    for _, textOnly in ipairs({ true, false }) do
+        shown.textOnly = textOnly
+        for _, key in ipairs({ "countSize", "timerSize", "timerX", "width" }) do
+            assert(P.RuleEnabled("battleRes", rules[key]), "battle resurrection lost its row " .. key)
+        end
+    end
+    -- This host has no gloss, so only the reason tells that Text only blocks it first.
+    shown.textOnly = true
+    local _, reason = P.RuleEnabled("battleRes", rules.glossEnabled, nil, true)
+    assert(reason == 'Turn off "Text only" to change this.', "the text-only display offers glossy icons: " .. tostring(reason))
+    shown.enabled, shown.textOnly = wasEnabled, wasTextOnly
+end
 assert(look and look.rowKind == "dropdown", "the warning has no Style row")
 local values = look.row.values()
 assert(values[1].value == 0 and values[1].text == "Same as Suite style (Midnight Dark)", "the Style list lost its inherit entry")
