@@ -512,6 +512,28 @@ do
     Open(W)
     assert(#W.errors == 0 and #nav.blocked == 0, W.errors[1] or "the pad's navigation was asked in a fight")
     assert(W.P.InventoryView.SuiteLayout() and not nav:GetPanelInfo(W.CF, true), "the mouse opened the pad's window")
+
+    -- Switched in a fight, both ways: the window changes hands at its end.
+    for _, on in ipairs({ true, false }) do
+        W.CloseBags()
+        W.EnterCombat()
+        pad.on, W.queuedApply = on, nil
+        W.Fire("INPUT_DEVICE_INTERFACE_TRANSITION")
+        W.Settle()
+        W.LeaveCombat()
+        if W.queuedApply then W.Apply() end
+        W.Settle()
+        Open(W)
+        assert(W.P.InventoryView.SuiteLayout() ~= on, "a switch in a fight left the other device's bag window")
+        if on then Check(W, nav, "switched from mouse to pad in a fight") end
+    end
+
+    -- A fight without a switch asks for nothing.
+    W.EnterCombat()
+    W.queuedApply = nil
+    W.Settle()
+    W.LeaveCombat()
+    assert(not W.queuedApply, "an ordinary fight queued the bags")
 end
 
 -- Retail has no bag buttons in the window and no Gamepad UI.

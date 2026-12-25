@@ -506,7 +506,8 @@ function InventoryView.Resume(event)
 end
 
 function InventoryView.Refresh()
-    if not M.active or NS.IsCombatLocked() then return end
+    if not M.active then return end
+    if NS.IsCombatLocked() then return S.Queue("bags") end
     P.BagWindowMotion.Cancel()
     P.BagResize.Cancel()
     InventoryView.frame = M.frame
