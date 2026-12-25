@@ -373,15 +373,14 @@ function D.Configure(config)
     local shorter = maxLines
     maxLines = Clamp(config.maxLines, LINES_MIN, LINES_MAX, 100)
     D.showArchive = config.showArchive ~= false
-    -- Chat keeps saving while delivery is paused. Discard only the rendered archive
-    -- before merging it again, including older sessions whose entries have no ID.
+    -- Chat keeps saving while delivery is paused. Merge missed whispers on resume.
     local resumed = characterPaused and config.character
     characterPaused = not config.character
-    if not D.showArchive or resumed then DropArchive() end
+    if not D.showArchive then DropArchive() end
     for index, tab in ipairs(D.tabs) do
         if index >= maxTabs then tab.pinned = nil end
         -- More lines reach further back. Shown lines stay: the archive may have dropped them by now.
-        if maxLines > shorter then tab.seeded = nil end
+        if resumed or maxLines > shorter then tab.seeded = nil end
         Trim(tab)
     end
     Evict()

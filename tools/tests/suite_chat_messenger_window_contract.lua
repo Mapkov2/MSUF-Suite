@@ -386,6 +386,10 @@ do
     for i = 501, 540 do C.HistoryWhisper("|Hplayer:Other-Home:" .. i .. ":WHISPER:Other-Home|h[Other]|h: msg" .. i, 5) end
     Configure(true, true, 30)
     Expect(tab, "18,19,20,21,10022," .. shown)
+    -- Turning character whispers back on must keep rows no longer in the ring.
+    Configure(false, true, 30)
+    Configure(true, true, 30)
+    Expect(tab, "18,19,20,21,10022," .. shown)
     Configure(true, true)
     Expect(tab, shown)
 
