@@ -444,5 +444,11 @@ Bridge.Register({
     CaptureHistoryView = function() return CaptureWorkbenchSkin(true) end,
     RenewHistory = RenewHistory,
     Restore = P.RestoreWorkbenchSkin,
+    MigrateVariants = function(snapshot, variants)
+        if Suite.RootDB and snapshot.suite and snapshot.suite.revision ~= Suite.DB.suite.revision then
+            Suite.ProfileClients.MigrateXPVariants({ profileVariants = variants }, snapshot.suite.revision, Suite.DB.suite.revision)
+        end
+        return true
+    end,
     Inspect = function() return Suite.Suite.CDMInspectionRows() end,
 })
