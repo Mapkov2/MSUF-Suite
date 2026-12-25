@@ -66,8 +66,10 @@ function Methods:SetIgnoreParentAlpha(ignore)
     flagWrites = flagWrites + 1
     self.ignoresParent = ignore
 end
-function Methods:SetVertexColor(_, _, _, alpha) self.vertexAlpha = alpha or 1 end
-function Methods:SetGradient(_, color) self.vertexAlpha = color.a end
+-- A texture has one alpha, which SetVertexColor writes as SetAlpha does. A gradient keeps its
+-- own colors and alpha in the corners and multiplies with both.
+function Methods:SetVertexColor(r, _, _, alpha) self.tint, self.alpha = r, alpha or 1 end
+function Methods:SetGradient(_, color) self.corner, self.vertexAlpha = color.r, color.a end
 function Methods:CreateTexture() return New("Texture", nil, self) end
 function Methods:CreateMaskTexture() return New("MaskTexture", nil, self) end
 function Methods:CreateFontString() return New("FontString", nil, self) end
@@ -213,10 +215,14 @@ local function Session(forever)
         end },
         Theme = {
             NotifyColor = Noop,
-            GetColor = function() return 1, 1, 1, 1 end, GetColorTable = function() return { 1, 1, 1, 1 } end,
+            GetColor = function(key)
+                local shade = key == "border" and .3 or 1
+                return shade, shade, shade, 1
+            end,
+            GetColorTable = function() return { .1, .1, .1, 1 } end,
             ReuseColor = function(_, r, g, b, a) return CreateColor(r, g, b, a) end,
             GetMaterialOpacity = function() return 1 end, IsSolidScope = function() return false end,
-            GetMaterial = function() return { from = "a", to = "b", border = "c" } end,
+            GetMaterial = function() return { from = "a", to = "b", border = "border" } end,
             GetBorderOpacity = function() return 1 end,
         },
     }
@@ -355,6 +361,13 @@ local function Run(forever)
         health = 1
         Set("loadShowWhenInjured", true)
         Hidden(style .. ", full health")
+        MicroMenu:ResetMicroMenuPosition()
+        RunTimers()
+        Hidden(style .. ", full health, Blizzard laid its menu out again")
+        for _, material in ipairs({ "midnightDark", "forever" }) do
+            Set("barMaterial", material)
+            Hidden(style .. ", full health, bar material " .. material)
+        end
         FireHealth(0.6)
         Visible(style .. ", injured")
         Check(Drawn(Visual.GetState(greyed).icon) == 0.8, "health gate dimmed a disabled button twice")
@@ -399,6 +412,17 @@ local function Run(forever)
     Visible("a new button on a revealed bar")
     Leave(buttons[4])
     RunTimers()
+
+    -- In a flat look the button's own colors and the hover highlight replace each other.
+    Set("visibility", "always")
+    Set("hoverStyle", "softFill")
+    Set("buttonBackground", true)
+    local overlayState = Visual.GetState(buttons[1])
+    local function Shade(key) return (overlayState[key].corner or 1) * (overlayState[key].tint or 1) end
+    Enter(buttons[1])
+    Check(Shade("fill") == 1 and Shade("edge") == 1, "the button's own colors darken its hover highlight")
+    Leave(buttons[1])
+    Check(Shade("fill") == .1 and Shade("edge") == .3, "the button kept its hover highlight")
 
     -- Blizzard's layout knows neither rule: the menu goes back fully visible.
     Set("layoutMode", "blizzard")

@@ -125,13 +125,19 @@ end
 -- normal, hover and pressed reuses them instead of making new ones.
 local FILL_COLOR_KEYS = { hover = "fillHover", pressed = "fillPressed", disabled = "fillDisabled" }
 local EDGE_COLOR_KEYS = { hover = "edgeHover", pressed = "edgePressed", disabled = "edgeDisabled" }
+local iconColors = {}
 
-local function ApplySolid(texture, colorKey, alphaScale, state, cacheKey)
-    local r, g, b, a = NS.Theme.GetColor(colorKey)
-    a = (tonumber(a) or 1) * (tonumber(alphaScale) or 1)
+-- Every overlay color goes into the gradient corners: SetVertexColor would write the region alpha
+-- ApplyGate owns and tint each gradient painted after it.
+local function PaintFlat(texture, state, cacheKey, r, g, b, a)
     local color = NS.Theme.ReuseColor(state[cacheKey], r, g, b, a)
     state[cacheKey] = color
     texture:SetGradient("VERTICAL", color, color)
+end
+
+local function ApplySolid(texture, colorKey, alphaScale, state, cacheKey)
+    local r, g, b, a = NS.Theme.GetColor(colorKey)
+    PaintFlat(texture, state, cacheKey, r, g, b, (tonumber(a) or 1) * (tonumber(alphaScale) or 1))
 end
 
 local function ApplyMaterial(texture, material, state)
@@ -152,7 +158,7 @@ local function ApplyMaterial(texture, material, state)
         texture:SetGradient(NS.DB.theme.gradientDirection or "VERTICAL",
             state.materialFrom, state.materialTo)
     else
-        texture:SetVertexColor(from[1], from[2], from[3], fromA * opacity)
+        PaintFlat(texture, state, "materialFrom", from[1], from[2], from[3], fromA * opacity)
     end
 end
 
@@ -393,7 +399,7 @@ end
 local function PaintBorderEdge(state, geometry, asset, material)
     ConfigureShape(state.edge, asset, geometry)
     local r, g, b, a = NS.Theme.GetColor(material.border)
-    state.edge:SetVertexColor(r, g, b, a * NS.Theme.GetBorderOpacity())
+    PaintFlat(state.edge, state, "edgeNormal", r, g, b, a * NS.Theme.GetBorderOpacity())
 end
 
 local function PaintSolidEdge(state, geometry, asset, colorKey, alphaScale)
@@ -405,11 +411,12 @@ local function PaintHoverLayers(state, settings, geometry, material)
     local hoverStyle = settings.hoverStyle or "outline"
     local showFill = settings.buttonBackground == true
     local showEdge = geometry.edge ~= nil
-    ApplyMaterial(state.fill, material, state)
     local fillAlpha = HOVER_FILL_ALPHA[hoverStyle]
     if fillAlpha then
         ApplySolid(state.fill, "hover", fillAlpha, state, FILL_COLOR_KEYS.hover)
         showFill = true
+    else
+        ApplyMaterial(state.fill, material, state)
     end
     if hoverStyle == "outline" or fillAlpha then
         showEdge = geometry.hoverEdge ~= nil
@@ -459,9 +466,9 @@ local function PaintPlate(state, settings)
         state.plate:SetTexture(PLATE_TEXTURES[material])
         state.plate:SetDesaturated(neutral)
         if material == "midnightDark" then
-            state.plate:SetVertexColor(0.84, 0.85, 0.82, 1)
+            PaintFlat(state.plate, state, "plateColor", 0.84, 0.85, 0.82, 1)
         else
-            state.plate:SetVertexColor(1, 1, 1, 1)
+            PaintFlat(state.plate, state, "plateColor", 1, 1, 1, 1)
         end
         state.plateMaterial = material
         state.plateNeutral = neutral
@@ -547,7 +554,7 @@ local function PaintOverlay(state, settings, stateName)
     local showFill, showEdge = PaintStateLayers(state, settings, geometry, stateName)
 
     local r, g, b, a = NS.MicroMenuSkin.GetIconColor(stateName, nil)
-    state.icon:SetVertexColor(r, g, b, a)
+    PaintFlat(state.icon, iconColors, stateName, r, g, b, a)
     state.icon:SetDesaturated(false)
     state.fill:SetShown(showFill and state.visible)
     state.edge:SetShown(showEdge and state.visible)
