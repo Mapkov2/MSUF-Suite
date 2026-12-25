@@ -4,6 +4,7 @@ local Suite = assert(_G.MSUFSuite, "MSUF_Suite is required")
 local M = assert(_G.MSUF2, "MSUF options are required")
 P.Suite, P.S, P.M = Suite, Suite.Suite, M
 local widgets, theme = M.Widgets, M.Theme
+local setDisabledReason = widgets.SetControlDisabledReason
 P.supportsDropdownPreview = widgets.BindDropdownPreview ~= nil
 P.W, P.T = setmetatable({}, { __index = widgets }), setmetatable({}, { __index = theme })
 -- Menu2's widget protocol (MSUF_Suite/Core/HostBridgeMenu.lua): the pages set
@@ -48,7 +49,7 @@ function P.W.SettingsRows(ctx, parent, spec)
     for _, row in ipairs(grid and grid.controls and spec.rows or {}) do
         local widget = grid.controls[row.id]
         if widget and row.isEnabled then
-            if widgets.SetControlDisabledReason then widgets.SetControlDisabledReason(widget, function() return select(2, row.isEnabled(true)) end) end
+            if setDisabledReason then setDisabledReason(widget, function() return select(2, row.isEnabled(true)) end) end
             M.TrackRefresh(ctx, function() widgets.SetControlEnabled(widget, row.isEnabled() == true) end)
         end
         local dropdown = P.supportsDropdownPreview and row.kind == "dropdown" and widget
