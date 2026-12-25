@@ -6,7 +6,17 @@ local Points = {}
 private.NavigationHUDPoints = Points
 
 local HERB, ORE = 1, 2
-local GATHER_SPELL = { [2366] = HERB, [2575] = ORE, [195122] = ORE, [423341] = ORE, [471013] = ORE }
+-- Every profession rank and every expansion has its own gather cast.
+local GATHER_SPELL = {
+    [2366] = HERB, [2368] = HERB, [3570] = HERB, [11993] = HERB, [28695] = HERB, [50300] = HERB, [74519] = HERB,
+    [110413] = HERB, [158745] = HERB, [195114] = HERB, [265819] = HERB, [265821] = HERB, [265823] = HERB,
+    [265825] = HERB, [265827] = HERB, [265829] = HERB, [265831] = HERB, [265834] = HERB, [265835] = HERB,
+    [309780] = HERB, [366252] = HERB, [441327] = HERB, [471009] = HERB,
+    [2575] = ORE, [2576] = ORE, [3564] = ORE, [10248] = ORE, [29354] = ORE, [50310] = ORE, [74517] = ORE,
+    [102161] = ORE, [158754] = ORE, [195122] = ORE, [265837] = ORE, [265839] = ORE, [265841] = ORE, [265843] = ORE,
+    [265845] = ORE, [265847] = ORE, [265849] = ORE, [265851] = ORE, [265853] = ORE, [309835] = ORE, [366260] = ORE,
+    [423341] = ORE, [471013] = ORE,
+}
 local GATHER_TYPES = { "Herb Gathering", "Mining" }
 local LOCAL_LIMIT, IMPORT_LIMIT, NATIVE_LIMIT = 512, 2048, 128
 local GRID = 2000

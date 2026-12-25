@@ -730,6 +730,9 @@ Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 2366)
 world.position = { x = .51, y = .502 }
 Fire("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 471013)
 assert(#db.zones[1] == 2, "a known location was duplicated or the mining cast was missed")
+for spell, category in pairs({ [471009] = 1, [441327] = 1, [366252] = 1, [2368] = 1, [366260] = 2, [265837] = 2, [2576] = 2 }) do
+    assert(private.NavigationHUDPoints.GatherCategory(spell) == category, "an expansion or rank gather cast is ignored: " .. spell)
+end
 local gatherMate = { gmdbs = { ["Herb Gathering"] = {}, Mining = {} } }
 function gatherMate:GetNodesForZone(map, kind, quiet)
     assert(map == world.map and quiet)
