@@ -86,6 +86,10 @@ local function VisibleOptionsOnUpdates()
     return found
 end
 
+local tip = mw.env.GameTooltip
+function tip:SetOwner(owner) self.owner = owner end
+function tip:IsOwned(owner) return self:IsShown() and self.owner == owner end
+
 M.GetContentMetrics = function() return 1300, 900 end
 M.Theme.ReducedMotionEnabled = function() return true end
 if widgets.Methods then
