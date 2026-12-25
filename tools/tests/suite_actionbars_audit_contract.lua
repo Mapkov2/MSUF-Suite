@@ -117,6 +117,15 @@ assert(config.bar3Visibility == rules.bar3Visibility.default, "the switch reset 
 ------------------------------------------------------------------ bar 1's page rows
 do -- A page another bar owns never runs: the row greys it with its owner and refuses it; a stored one can be cleared.
     local row = Adapter.BasicsRows.triggerPage("pageShift")[1]
+    local ctx = { key = "suite_actionbars", widgets = {}, refreshers = {} }
+    local grid = NS.W.SettingsRows(ctx, CreateFrame("Frame"), { rows = { row }, y = 0, width = 400, columns = 1 })
+    local field = assert(grid.controls[row.id])
+    config.enabled = false
+    for _, refresh in ipairs(ctx.refreshers) do refresh() end
+    assert(field.enabled == false and field.disabledReason(), "Basics left the page trigger enabled")
+    config.enabled = true
+    for _, refresh in ipairs(ctx.refreshers) do refresh() end
+    assert(field.enabled, "Basics kept the page trigger disabled")
     local function Choice(page)
         for _, choice in ipairs(row.values()) do if choice.value == page then return choice end end
     end

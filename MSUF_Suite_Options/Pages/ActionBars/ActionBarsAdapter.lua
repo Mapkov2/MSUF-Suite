@@ -197,7 +197,7 @@ end
 
 -- One number per trigger. A dormant page from an old profile (or this user's last off switch)
 -- is named at its usual place in the menu so the player can restore that choice in one click.
-local function TriggerPageData(key, section)
+local function TriggerPageData(key, section, basic)
     local rule = Rule(key)
     local data = P.RuleRow(PAGE, ID, rule, nil, section)
     local saved = "savedPage" .. key:sub(5)
@@ -216,10 +216,11 @@ local function TriggerPageData(key, section)
         end
         return values
     end
-    data.isEnabled = function() return P.RuleEnabled(ID, rule) end
+    local function Enabled(explain) return P.RuleEnabled(ID, rule, nil, explain) end
+    if basic then data.isEnabled = Enabled end -- The full editor gates this rule through RuleGrid.
     data.set = function(value)
         value = tonumber(value)
-        if not value or not data.isEnabled() then return end
+        if not value or not Enabled() then return end
         local current = P.Get(ID, key)
         if value == 0 and current > 0 then return P.SetMany(ID, { [key] = 0, [saved] = current }) end
         local config = S.Config(ID)
@@ -235,7 +236,7 @@ local function TriggerPage(env, row, spec)
     Remember(row, entries)
     return y
 end
-Adapter.BasicsRows = { triggerPage = function(key) return { (TriggerPageData(key, PAGE .. "_paging_bar1")) } end }
+Adapter.BasicsRows = { triggerPage = function(key) return { (TriggerPageData(key, PAGE .. "_paging_bar1", true)) } end }
 
 local PRESETS = { { "row", "One row" }, { "double", "Two rows" }, { "grid", "Three rows" }, { "column", "One column" } }
 local function Preset(index, kind)

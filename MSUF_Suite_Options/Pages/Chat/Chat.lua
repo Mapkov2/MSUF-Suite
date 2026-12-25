@@ -48,10 +48,9 @@ function Rows.CraftingWindow(section)
         return values
     end
     row.get = function() return P.Get(ID, row.id) end
-    row.set = function(value) P.Set(ID, row.id, value) end
-    row.isEnabled = function()
-        return P.Get(ID, "enabled") == true and P.Get(ID, "ownTradeskillsOnly") == true and not P.Combat()
-    end
+    row.enableKey, row.key = "ownTradeskillsOnly", row.id
+    row.isEnabled = function(explain) return P.RuleEnabled(ID, row, nil, explain) end
+    row.set = function(value) if row.isEnabled() then P.Set(ID, row.id, value) end end
     return row
 end
 
@@ -83,7 +82,11 @@ function Rows.SystemMessageColor(section)
         return P.SkinPageKit.Change(P.SkinPageKit.LoadedEngine(), row.label, "theme." .. key,
             function() return skin.SetNativeSystemChatColor(value) end)
     end
-    row.isEnabled = function() return skin.GetNativeSystemChatColor() ~= nil and not P.Combat() end
+    row.isEnabled = function(explain)
+        if P.Combat() then return false, explain and P.StatusLine("combat") end
+        if skin.GetNativeSystemChatColor() == nil then return false, explain and Tr("Enable skinning to edit the system message color.") end
+        return true
+    end
     return row
 end
 
@@ -111,8 +114,20 @@ function Rows.Timestamp(section)
     local row = P.Meta(PAGE, ID, "timestamp", "setting", section)
     row.id, row.label, row.kind = "timestamp", Tr("Timestamps (Blizzard setting)"), "dropdown"
     row.values = TimestampValues
-    row.get = function() return C_CVar.GetCVar("showTimestamps") or "none" end
-    row.set = function(value) if type(value) == "string" then C_CVar.SetCVar("showTimestamps", value) end end
+    local function Held()
+        local chat = P.S.instances.chat
+        return chat and chat.active and P.Get(ID, "hideNativeTimestamps")
+    end
+    row.isEnabled = function(explain)
+        if not Held() then return true end
+        return false, explain and Tr('Turn off "%s" to change this.'):format(Tr(P.catalog[ID].rules.hideNativeTimestamps.label))
+    end
+    row.get = function()
+        local current = C_CVar.GetCVar("showTimestamps")
+        if Held() then current = P.S.CVarBaseline(ID, "showTimestamps", current) end
+        return P.Suite.PublicText(current) or "none"
+    end
+    row.set = function(value) if type(value) == "string" and not Held() then C_CVar.SetCVar("showTimestamps", value) end end
     row.settingKey = "showTimestamps"
     -- The draft carries a sample format, never a native settings write.
     row.previewModule, row.previewKey = ID, function() return "showTimestamps" end

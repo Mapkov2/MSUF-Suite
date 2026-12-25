@@ -39,20 +39,21 @@ function P.StyleMenuControl(widget, role)
     if HM.StyleDropdownField then HM.StyleDropdownField(widget) end
     return widget
 end
-function T.Button(parent, text, width, height, opts)
-    return P.StyleMenuControl(theme.Button(parent, text, width, height, opts), "card")
-end
+function T.Button(parent, text, width, height, opts) return P.StyleMenuControl(theme.Button(parent, text, width, height, opts), "card") end
 function P.W.Dropdown(parent, label, values, width) return P.StyleMenuControl(widgets.Dropdown(parent, label, values, width)) end
 function P.W.SettingsRows(ctx, parent, spec)
     spec.colGap = spec.colGap or T.spacing.lg -- the host's own default is 18
     for _, row in ipairs(spec.rows or {}) do if (row.kind or row.type) == "slider" then row.height = row.height or T.sliderRow end end
     local grid = widgets.SettingsRows(ctx, parent, spec)
-    if grid and grid.controls and P.supportsDropdownPreview then
-        for _, row in ipairs(spec.rows or {}) do
-            local widget = row.kind == "dropdown" and grid.controls[row.id]
-            if widget and row.previewSample then widgets.BindDropdownPreview(widget, row.previewSample)
-            elseif widget and row.previewModule then P.BindDropdownPreview(widget, row) end
+    for _, row in ipairs(grid and grid.controls and spec.rows or {}) do
+        local widget = grid.controls[row.id]
+        if widget and row.isEnabled then
+            if widgets.SetControlDisabledReason then widgets.SetControlDisabledReason(widget, function() return select(2, row.isEnabled(true)) end) end
+            M.TrackRefresh(ctx, function() widgets.SetControlEnabled(widget, row.isEnabled() == true) end)
         end
+        local dropdown = P.supportsDropdownPreview and row.kind == "dropdown" and widget
+        if dropdown and row.previewSample then widgets.BindDropdownPreview(dropdown, row.previewSample)
+        elseif dropdown and row.previewModule then P.BindDropdownPreview(dropdown, row) end
     end
     if grid then for _, widget in pairs(grid.list or grid.controls) do P.StyleMenuControl(widget) end end
     return grid

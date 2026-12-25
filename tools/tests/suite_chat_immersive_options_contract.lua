@@ -110,6 +110,8 @@ do
     end
     assert(control and control.rowKind == "toggle" and control.meta.sectionId == "suite_chat_messages_colors")
     assert(control.tooltip.body == "Uses Blizzard yellow for system messages, including guild login messages.")
+    assert(control.enabled == false and control.disabledReason() == P.Tr("Enable skinning to edit the system message color."),
+        "missing skin left the system color editable")
     local previous, status = _G.MapkoSkin, "applied"
     local skin = { addonName = "MSUF_Suite_Skin", Client = P.Suite.Client, path = "",
         IsCombatLocked = P.Combat, Safety = P.Suite.AppearancePrimitives.Safety }
@@ -121,7 +123,8 @@ do
     local theme, micro = skin.DB.theme, skin.DB.icons.microMenu
     local yellow = { .8, .7, .1, 1 }
     theme.colors.blizzardYellow, theme.preset = yellow, "dark"
-    assert(control.get() == false)
+    Refresh()
+    assert(control.enabled and control.get() == false)
     local key = "skin:color.blizzardYellow"
     local mod = P.EditorRegistry.Modules().chat
     local entry = assert(mod.search.EntryFor(key))
@@ -187,11 +190,9 @@ do
     end
     assert(timestamp and timestamp.rowKind == "dropdown" and timestamp.meta.sectionId == "suite_chat_timestamps_text",
         "chat timestamps must be a dropdown bound to Blizzard's setting")
-    local native, prior = "none", C_CVar
-    C_CVar = {
-        GetCVar = function(key) if key == "showTimestamps" then return native end return prior.GetCVar(key) end,
-        SetCVar = function(key, value) assert(key == "showTimestamps") native = value end,
-    }
+    local native, get, set = "none", C_CVar.GetCVar, C_CVar.SetCVar
+    C_CVar.GetCVar = function(key) if key == "showTimestamps" then return native end return get(key) end
+    C_CVar.SetCVar = function(key, value) assert(key == "showTimestamps") native = value end
     for _, name in ipairs({ "HHMM", "HHMMSS", "HHMM_AMPM", "HHMMSS_AMPM", "HHMM_24HR", "HHMMSS_24HR" }) do
         _G["TIMESTAMP_FORMAT_" .. name] = "format-" .. name
     end
@@ -199,7 +200,38 @@ do
     timestamp.set(TIMESTAMP_FORMAT_HHMM_24HR)
     assert(native == TIMESTAMP_FORMAT_HHMM_24HR and timestamp.get() == native and S.Config("chat").timestamp == nil,
         "Suite timestamp dropdown did not update the native CVar")
-    C_CVar = prior
+    local chat, config, instance = runtime.Chat, S.Config("chat"), S.instances.chat
+    local name, realm = UnitName, GetRealmName
+    UnitName, GetRealmName = function() return "Player", "Test" end, function() return "Realm" end
+    Constants.CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = " " }
+    chat.RefreshNativeTimestamp = function() end
+    chat.M.context, chat.M.config, chat.M.active = S.NewContext("chat"), config, true
+    S.instances.chat = chat.M
+    local enabled = config.enabled
+    config.enabled, config.hideNativeTimestamps = true, true
+    chat.ApplyClockSettings()
+    Refresh()
+    assert(native == "none" and timestamp.enabled == false, "timestamp dropdown enabled under Hide")
+    assert(timestamp.disabledReason():find(P.Tr(P.catalog.chat.rules.hideNativeTimestamps.label), 1, true))
+    assert(timestamp.get() == TIMESTAMP_FORMAT_HHMM_24HR, "temporary override hid the saved format")
+    timestamp.set(TIMESTAMP_FORMAT_HHMMSS)
+    assert(native == "none", "a stale selection overrode Hide")
+    config.hideNativeTimestamps = false
+    chat.ApplyClockSettings()
+    Refresh()
+    assert(timestamp.enabled and timestamp.get() == TIMESTAMP_FORMAT_HHMM_24HR and timestamp.get() == native)
+    local window = EditorRow("craftingWindowRow", "ownTradeskillsWindow", "suite_chat_tools").widgets[1]
+    Refresh()
+    assert(window.enabled == false and window.disabledReason():find(P.Tr(P.catalog.chat.rules.ownTradeskillsOnly.label), 1, true))
+    config.ownTradeskillsOnly = true
+    Refresh()
+    assert(window.enabled)
+    chat.M.active, config.enabled, config.hideNativeTimestamps = false, false, true
+    Refresh()
+    assert(not window.enabled and timestamp.enabled and timestamp.get() == native, "inactive Chat held the CVar")
+    config.enabled, config.hideNativeTimestamps, config.ownTradeskillsOnly = enabled, false, false
+    S.instances.chat, UnitName, GetRealmName = instance, name, realm
+    C_CVar.GetCVar, C_CVar.SetCVar = get, set
 end
 -- Clear saved chat history (link row under "Save chat history") works while the
 -- Chat module is off: it asks first, then loads MSUF_Suite_Chat; only Yes clears.
