@@ -249,6 +249,7 @@ function S.MinimapButtonLayoutMenu(anchor)
 end
 
 local CloseCheck
+local openedByHover = false
 local function ClosePanel()
     if M.context then M.context:Cancel(CloseCheck) end
     if panel then panel:Hide() end
@@ -274,7 +275,7 @@ end
 -- An open drawer closes on its own after the pointer left it: shortly when it
 -- opened on mouseover, after the chosen seconds otherwise (0: stays open).
 local function CloseDelay(c)
-    if c.drawerOpenOnHover then return HOVER_CLOSE end
+    if openedByHover then return HOVER_CLOSE end
     return c.drawerAutoClose or 0
 end
 local function ArmClose()
@@ -296,6 +297,7 @@ local function TogglePanel(self, button)
         ClosePanel()
         return
     end
+    openedByHover = false
     panel:Show()
 end
 -- The key binding opens and closes the drawer like a click on its button.
@@ -324,7 +326,10 @@ end
 local function ToggleEnter(self)
     ShowTip(self)
     PointerEntered()
-    if M.active and M.config.drawerOpenOnHover and not panel:IsShown() then panel:Show() end
+    if M.active and M.config.drawerOpenOnHover and not panel:IsShown() then
+        openedByHover = true
+        panel:Show()
+    end
 end
 local function ToggleLeave(self)
     MM.HideInfoTooltip(self)

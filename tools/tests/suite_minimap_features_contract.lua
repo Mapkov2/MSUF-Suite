@@ -310,6 +310,15 @@ do
     panel.mouseOver = false
     W.Advance(0.5)
     check(not panel.shown, "the drawer stayed after the pointer left")
+    -- The key opens it away from the pointer: the chosen seconds count, not the pointer's short grace.
+    check(W.M:ToggleDrawer() and panel.shown, "the drawer shortcut did not open the drawer with mouseover opening on")
+    W.Advance(60)
+    check(panel.shown, "the drawer opened by its shortcut closed like one opened on mouseover")
+    check(W.M:ToggleDrawer() and not panel.shown, "the drawer shortcut did not close the drawer with mouseover opening on")
+    W.Fire(toggle, "OnEnter")
+    W.Fire(toggle, "OnLeave")
+    W.Advance(0.5)
+    check(not panel.shown, "a drawer opened on mouseover stayed after one opened by its shortcut")
     -- A timed close without mouseover opening.
     assert(S.Set("minimap", "drawerOpenOnHover", false))
     assert(S.Set("minimap", "drawerAutoClose", 3))
