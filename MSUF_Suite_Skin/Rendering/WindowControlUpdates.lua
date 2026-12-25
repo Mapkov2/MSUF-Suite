@@ -3,6 +3,20 @@ local Safety, Policy, Chrome = NS.Safety, NS.WindowControlPolicy, NS.WindowContr
 local WindowControls, activeStates, SafeControls, IsCombat, RefreshHiddenClamps
 local CanChangeFrameGeometry, EndMove, ApplyStoredPosition, SuspendPositionHook
 
+function Policy.ResumePark(state, controlled)
+    if state.minimized and (controlled or NS.IsCombatLocked()) and not NS.Client.IsGamepadUI() then
+        Policy.HoldPark(state)
+        return true
+    end
+    return not Policy.RestorePark(state)
+end
+
+function Policy.ParkClosed(state)
+    state.minimized = false
+    state.restore:Hide()
+    NS.Registry.QueueJob(state.replayShow)
+end
+
 local function RefreshQueued()
     RefreshHiddenClamps()
     WindowControls.Refresh()

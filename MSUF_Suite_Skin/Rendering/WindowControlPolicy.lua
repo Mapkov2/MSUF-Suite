@@ -383,6 +383,12 @@ end
 -- the viewport. Blizzard can still close it via Escape or an interaction end.
 local PARK_Y = -96
 
+-- A native layout can reclaim the window before the pending restore runs.
+local function LaidOut(frame)
+    local top = Safety.Read(frame, "GetTop")
+    return type(top) == "number" and top > PARK_Y / 2
+end
+
 function Policy.HoldPark(state, initial)
     local frame, park = state.frame, state.park
     if not state.minimized or not park then return end
@@ -458,24 +464,12 @@ function Policy.RestorePark(state)
     if not Policy.CanChangeGeometry(frame) or not Policy.CanPark(state) then return false end
     state.park, state.minimized = nil, false
     state.restore:Hide()
-    frame:ClearAllPoints()
-    for _, point in ipairs(park.points) do frame:SetPoint(unpack(point, 1, 5)) end
+    if not LaidOut(frame) then
+        frame:ClearAllPoints()
+        for _, point in ipairs(park.points) do frame:SetPoint(unpack(point, 1, 5)) end
+    end
     if park.clamped then frame:SetClampedToScreen(true) end
     return true
-end
-
-function Policy.ResumePark(state, controlled)
-    if state.minimized and (controlled or NS.IsCombatLocked()) and not NS.Client.IsGamepadUI() then
-        Policy.HoldPark(state)
-        return true
-    end
-    return not Policy.RestorePark(state)
-end
-
-function Policy.ParkClosed(state)
-    state.minimized = false
-    state.restore:Hide()
-    NS.Registry.QueueJob(state.replayShow)
 end
 
 -- Camelot/BankFrame.lua anchors the page tabs to the window's right edge.
@@ -541,7 +535,7 @@ function Policy.CapturePanels(states)
     for _, slot in ipairs(SLOTS) do
         local frame = GetUIPanel(slot)
         local state = frame and states[frame]
-        if state and not state.park then
+        if state and (not state.park or LaidOut(frame)) then
             local layout, fit = PanelLayout(frame, state.panelLayout or {}), state.fit
             state.panelLayout = layout
             if fit and layout and layout[1] ~= "CENTER" and not state.customPosition then fit.laidOut = true end

@@ -5,7 +5,7 @@ local source = file:read("*a")
 file:close()
 local stop = assert(source:find('assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControls.lua"))', 1, true))
 local fixture = source:sub(1, stop - 1) .. [[
-return { NS = NS, Frame = Frame, frames = createdFrames, jobs = combatJobs, NextFrame = NextFrame }
+return { NS = NS, Frame = Frame, frames = createdFrames, jobs = combatJobs, NextFrame = NextFrame, slots = panelSlots }
 ]]
 local checks = 0
 local function Check(value, message) assert(value, message); checks = checks + 1 end
@@ -501,6 +501,30 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         for key, callback in pairs(H.jobs) do H.jobs[key] = nil; callback() end
         Check(controls.park and controls.restore.shown and parked.point[3] == "BOTTOMLEFT",
             flavor .. ": the minimized window was not below the screen after combat")
+        -- Escape and a shortcut reopen the window in a different slot before combat ends.
+        _G.combat = true
+        parked:Hide()
+        H.NextFrame()
+        parked.point = { "TOPLEFT", UIParent, "TOPLEFT", 16, -116 }
+        parked:Show()
+        UpdateUIPanelPositions()
+        _G.combat = false
+        for key, callback in pairs(H.jobs) do H.jobs[key] = nil; callback() end
+        Check(not controls.park and parked.point[4] == 16, flavor .. ": combat end overwrote the reopened slot")
+
+        for _, viaTab in ipairs({ false, true }) do
+            H.slots.left = parked
+            NS.DB.windowControls.positions[finder] = { x = 700, y = -200 }
+            UpdateUIPanelPositions()
+            controls.minimize.scripts.OnClick(controls.minimize)
+            Check(controls.park and controls.customPosition, "moved window did not minimize")
+            H.slots.left, H.slots.center = panel, parked
+            parked.point = { "TOPLEFT", UIParent, "TOPLEFT", 386, -116 }
+            UpdateUIPanelPositions()
+            if viaTab then controls.restore.scripts.OnClick(controls.restore, "LeftButton") end
+            Check(W.ResetPositions() and parked.point[4] == 386, flavor .. ": reset lost the new native slot")
+            H.slots.left, H.slots.center = nil, nil
+        end
         W.DisableOwner("parked")
         parked:Hide()
     end

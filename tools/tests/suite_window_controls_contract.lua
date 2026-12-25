@@ -66,7 +66,11 @@ local function Frame(name, parent, kind)
         if self.GetBottom then bottom = self:GetBottom() end
         return self:GetLeft(), bottom, self:GetWidth(), self:GetHeight()
     end
-    function frame:GetTop() return self.top end
+    function frame:GetTop()
+        local point = self.point
+        if point and point[1] == "TOPLEFT" and point[3] == "BOTTOMLEFT" then return point[5] end
+        return self.top
+    end
     function frame:GetNumPoints() return 1 end
     function frame:GetPoint() return self.anchorName or "CENTER", UIParent, "CENTER", 0, 0 end
     function frame:SetSize(width, height) self.width, self.height = width, height end
