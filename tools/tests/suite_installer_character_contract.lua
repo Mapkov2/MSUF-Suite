@@ -173,6 +173,15 @@ for _, forever in ipairs({ false, true }) do
         "malformed legacy receipt prevented skipping character setup")
     Check(#H.reported == 0, "installer raised: " .. tostring(H.reported[1]))
 end
+for _, forever in ipairs({ false, true }) do
+    -- An over-long name from an older MSUF: the Suite skips the sync and starts on its last profile.
+    local seed = H.Setup({ root = root, forever = forever })
+    local long, last = string.rep("L", 81), seed.Database.GetActiveProfileName()
+    local suite = Login(seed.RootDB, "Player-L", forever, { activeProfile = long })
+    Check(suite.Suite.started == true, "an over-long MSUF profile name stopped every Suite module")
+    Check(suite.Database.GetActiveProfileName() == last and not suite.Database.HasProfile(long),
+        "the skipped sync changed the Suite profile")
+end
 -- An unreadable identity cannot become a saved key or certify another player.
 local Secrets = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
 Secrets.Install()

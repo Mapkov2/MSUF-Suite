@@ -156,7 +156,8 @@ local function PrepareProfiles(transition)
     -- CVar transaction, including deferral through a combat reload.
     local name = Suite.HostBridge.ActiveFrameProfileName() or "Default"
     local ran, synced, why = Suite.Dispatch(Suite.Finish, profiles.SyncActive, name, true)
-    if not ran or synced == false then
+    -- A name from an older MSUF that the Suite cannot store is skipped, not refused: its last profile stays.
+    if not ran or synced == false and Suite.Database.IsProfileName(name) then
         Suite.Print(Suite.Text(why or "Profile switch failed"))
         return false
     end
