@@ -72,8 +72,16 @@ assert(settings.fishingComfort.lure == "777", "expert entry accepts a real item 
 P.ComfortItemMenu({}, "fishingComfort", "lure", "lure")
 menu.entries["Advanced: enter item ID or link"].click(); state = {}; prompt("888")
 assert(settings.fishingComfort.lure == "777", "late prompt cannot write to another profile")
+function P.Available(id) return id == "groupFinderTools" and not e.NS.Client.isForever end
+local previous = menu
+P.ComfortDungeonMenu({})
+assert(menu == previous, "Forever opened the Retail dungeon picker")
+e.NS.Client.isForever = false
 P.ComfortDungeonMenu({}); menu.entries.Dungeon7.click(); menu.entries.Dungeon8.click()
 assert(settings.groupFinderTools.activities == "7,8", "named dungeon choices persist together")
+e.NS.Client.isForever = true
+menu.entries.Dungeon7.click()
+assert(settings.groupFinderTools.activities == "7,8", "an unavailable picker still wrote its selection")
 local controls, refreshers = {}, {}
 P.W = {
     Dropdown = function(_, title)
@@ -105,6 +113,7 @@ assert(anchoredOwner == rod, "rod dropdown click did not anchor its list")
 menu.entries["Clear selection"].click()
 for _, refresh in ipairs(refreshers) do refresh() end
 assert(rod.text == "Equipped fishing rod", "clearing selection did not repaint the dropdown")
+e.NS.Client.isForever = false
 P.ComfortDungeonMenu({})
 e:Combat(true); menu.entries.Dungeon7.click(); assert(settings.groupFinderTools.activities == "7,8", "combat menu cannot mutate selection")
 print("comfort option pickers: cold zero reads, named choices, repeated selection, item tooltips, expert links and stale guards passed")
