@@ -3426,12 +3426,6 @@
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
-   "symbol": "S.CooldownManagerConvertAnchor"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
-   "kind": "lod",
-   "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
    "symbol": "S.CooldownManagerStatus"
   },
   {
@@ -3517,12 +3511,6 @@
    "kind": "addon",
    "reason": "LibSharedMedia, an optional library from another addon",
    "symbol": "lsm.Fetch"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerFrames.lua",
-   "symbol": "S.CooldownManagerConvertAnchor",
-   "kind": "lod",
-   "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads"
   },
   {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerInspection.lua",

@@ -265,6 +265,17 @@ local function DropPositions(slot, values)
     end
     if changed then values.positionsData = CDM.Codec.EncodePositions(positions) end
 end
+-- A hidden bar has no screen rectangle. Never use its old offsets in a new coordinate system.
+function Page.ApplyAnchor(values, slot, anchor)
+    local k = KEYS[slot]
+    values[k.anchor] = anchor
+    if anchor == FREE and P.Get(ID, k.anchor) == FREE then return end
+    local moved = S.CooldownManagerConvertAnchor and S.CooldownManagerConvertAnchor(slot, anchor)
+    if type(moved) == "table" then for key, value in pairs(moved) do values[key] = value end end
+    if slot == "ess" then values.essOnViewer = values.essOnViewer == true end
+    values[k.x] = values[k.x] or CDM.PlaceDefault(values, k.x)
+    values[k.y] = values[k.y] or CDM.PlaceDefault(values, k.y)
+end
 -- Bars attached to the slot stay where they are on screen; bars that send
 -- their excess cooldowns to it keep them. The next bar in the slot is another bar.
 local function ReleaseLinks(slot, values)
@@ -273,9 +284,7 @@ local function ReleaseLinks(slot, values)
         local other = SLOTS[i].key
         local k = KEYS[other]
         if other ~= slot and P.Get(ID, k.anchor) == FREE + index then
-            local moved = S.CooldownManagerConvertAnchor and S.CooldownManagerConvertAnchor(other, FREE)
-            if type(moved) == "table" then for key, value in pairs(moved) do values[key] = value end end
-            values[k.anchor] = FREE
+            Page.ApplyAnchor(values, other, FREE)
         end
         if other ~= slot and k.overflow and P.Get(ID, k.overflow) == CDM.OVERFLOW.OFF + index then
             values[k.overflow] = CDM.OVERFLOW.OFF
@@ -489,14 +498,7 @@ function Page.ResetBar(slot)
             for suffix, key in pairs(k) do
                 if not RESET_KEEP[suffix] then values[key] = RULES[key].default end
             end
-            -- x/y follow the attachment: an attached bar goes back flush on
-            -- its anchor, a bar that becomes free keeps its place on screen.
-            local anchor = RULES[k.anchor].default
-            if anchor ~= FREE or P.Get(ID, k.anchor) ~= FREE then
-                -- The conversion comes with the cooldown manager addon.
-                local moved = S.CooldownManagerConvertAnchor and S.CooldownManagerConvertAnchor(slot, anchor)
-                if type(moved) == "table" then for key, value in pairs(moved) do values[key] = value end end
-            end
+            Page.ApplyAnchor(values, slot, values[k.anchor])
             return P.SetMany(ID, values)
         end)
     if not ok then Page.Fail(reason) end

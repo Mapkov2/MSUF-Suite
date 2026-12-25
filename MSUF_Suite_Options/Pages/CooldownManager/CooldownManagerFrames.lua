@@ -44,8 +44,8 @@ function Page.PickTools(tools)
     local watcher, slot, hooked
     local function Attach(name)
         local keys, other = KEYS[slot], P.Suite.CDM.OTHER_ANCHOR
-        local values = S.CooldownManagerConvertAnchor and S.CooldownManagerConvertAnchor(slot, other) or { [keys.anchor] = other }
-        values[keys.anchorFrame] = name
+        local values = { [keys.anchorFrame] = name }
+        Page.ApplyAnchor(values, slot, other)
         local ok
         P.WithHistory("Attach to a frame", "suite:cooldownManager.anchor", function()
             ok = P.SetMany(ID, values)

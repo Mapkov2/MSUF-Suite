@@ -171,14 +171,11 @@ local function ConvertSet(suffix, value)
     P.Set(ID, key, value)
 end
 
--- Attach changes go through the runtime too: the bar stays where it is
--- (free) or starts flush on its new anchor (zero offset).
 local function AnchorSet(value)
-    local key = Page.Key("anchor")
-    if not key or P.Combat() then return end
-    local values = S.CooldownManagerConvertAnchor and S.CooldownManagerConvertAnchor(Page.selected, value)
-    if type(values) == "table" and next(values) ~= nil and P.SetMany(ID, values) then return end
-    P.Set(ID, key, value)
+    if P.Combat() or not Page.Key("anchor") then return end
+    local values = {}
+    Page.ApplyAnchor(values, Page.selected, value)
+    P.SetMany(ID, values)
 end
 
 local function SetIconBorder(value)
@@ -369,10 +366,7 @@ local function ResetAnchor(values)
     values[KEYS[Page.selected].on] = nil
     local key = KEYS[Page.selected].anchor
     local anchor = values[key]
-    if anchor and anchor ~= P.Get(ID, key) and S.CooldownManagerConvertAnchor then
-        local moved = S.CooldownManagerConvertAnchor(Page.selected, anchor)
-        for setting, value in pairs(moved or {}) do values[setting] = value end
-    end
+    if anchor and anchor ~= P.Get(ID, key) then Page.ApplyAnchor(values, Page.selected, anchor) end
 end
 -- The icon skin of the selected bar is chosen on MSUF's Icon Skins page; the
 -- Look section shows which one applies and opens that page.
