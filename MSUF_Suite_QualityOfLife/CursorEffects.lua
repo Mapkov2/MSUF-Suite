@@ -1,6 +1,6 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
-local IsSecret = NS.IsSecret
+local IsSecret, Finite = NS.IsSecret, S.Finite
 local IN_COMBAT = { inCombat = true }
 
 -- A highlight that follows the mouse pointer so it is easy to find; MSUF's
@@ -172,13 +172,7 @@ local function Draw(self)
     self.gcdHost:SetAlpha(c.gcdOpacity / 100)
 end
 
-local function Stroke(self, x, y, elapsed)
-    local px, py = self.tailX, self.tailY
-    if not px or elapsed > .1 then
-        self.tailX, self.tailY = x, y
-        return
-    end
-    if x == px and y == py then return end
+local function Stroke(self, x, y, elapsed, px, py)
     self.sampleTime = self.sampleTime + elapsed
     if self.sampleTime < SAMPLE then return end
     self.sampleTime = self.sampleTime % SAMPLE
@@ -196,7 +190,7 @@ end
 
 local function ReadScale(self)
     local scale = UIParent:GetEffectiveScale()
-    self.cursorScale = S.Finite(scale) and scale > 0 and 1 / scale or nil
+    self.cursorScale = Finite(scale) and scale > 0 and 1 / scale or nil
     return self.cursorScale
 end
 
@@ -225,7 +219,17 @@ local function Position(self, x, y, relative, elapsed)
         self.host:SetPoint("CENTER", relative, "BOTTOMLEFT", x, y)
     end
     if not self.trailShown then return end
-    if self.ribbon then return Stroke(self, x, y, elapsed) end
+    if self.ribbon then
+        -- The last sampled tip may still lag behind an already stationary pointer.
+        local px, py = self.tailX, self.tailY
+        if x == px and y == py then return end
+        if not px or elapsed > .1 then
+            self.tailX, self.tailY = x, y
+        else
+            Stroke(self, x, y, elapsed, px, py)
+        end
+        return
+    end
     self.trailElapsed = self.trailElapsed + elapsed
     if self.trailElapsed < TRAIL_INTERVAL then return end
     self.trailElapsed = 0
@@ -239,15 +243,12 @@ local function Position(self, x, y, relative, elapsed)
     MoveTrail(self, x, y)
 end
 
-local function Follow(self, elapsed)
+local function FollowUpdate(_, elapsed)
+    local self = M
     local x, y = GetCursorPosition()
     local scale = self.cursorScale or ReadScale(self)
-    if not scale or not S.Finite(x) or not S.Finite(y) then return end
+    if not scale or not Finite(x) or not Finite(y) then return end
     Position(self, x * scale, y * scale, UIParent, elapsed)
-end
-
-local function FollowUpdate(_, elapsed)
-    Follow(M, elapsed)
 end
 
 -- One rule for the whole highlight: combat and location.
@@ -255,7 +256,7 @@ local function ScaleChanged(self)
     local previous = self.cursorScale
     if ReadScale(self) ~= previous and self.following then
         ResetTrail(self)
-        Follow(self, 0)
+        FollowUpdate(nil, 0)
     end
 end
 
@@ -271,7 +272,7 @@ local function SetFollowing(self, shown)
     self.following = shown
     self.host:SetShown(shown)
     self.host:SetScript("OnUpdate", shown and FollowUpdate or nil)
-    if shown then Follow(self, 0) end
+    if shown then FollowUpdate(nil, 0) end
 end
 
 -- Each part (pointer, global cooldown, cast) can also keep to combat or to
@@ -537,7 +538,7 @@ local function PreviewMove(pad, elapsed)
     local view = pad.view
     local mx, my = GetCursorPosition()
     local left, bottom = pad:GetLeft(), pad:GetBottom()
-    if not S.Finite(mx) or not S.Finite(my) or not S.Finite(left) or not S.Finite(bottom) then return end
+    if not Finite(mx) or not Finite(my) or not Finite(left) or not Finite(bottom) then return end
     local x, y = mx * view.cursorScale - left, my * view.cursorScale - bottom
     local r = view.radius
     Position(view, math.max(r, math.min(view.width - r, x)),
@@ -546,7 +547,7 @@ end
 
 local function PreviewEnter(pad)
     local scale = pad:GetEffectiveScale()
-    if not S.Finite(scale) or scale <= 0 then return end
+    if not Finite(scale) or scale <= 0 then return end
     local view = pad.view
     M.previewPad = pad
     if M.active and M.host then Active(M) end

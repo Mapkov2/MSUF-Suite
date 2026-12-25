@@ -100,6 +100,16 @@ cursor.config = {
 local function Shown()
     return cursor.ring.shown and 1 or 0
 end
+local function TickCost(host, tick)
+    local source = debug.getinfo(tick, "S").source
+    local cost = 0
+    debug.sethook(function()
+        if debug.getinfo(2, "S").source == source then cost = cost + 1 end
+    end, "", 1)
+    tick(host, 1 / 60)
+    debug.sethook()
+    return cost
+end
 cursor:Enable()
 cursor:RegisterMovers() -- the controller registers movers after Enable
 assert(cursor.host.shown and cursor.host.scripts.OnUpdate, "ring did not follow")
@@ -108,15 +118,9 @@ do
     local host = cursor.host
     local point, reads = host.point, cursorReads
     local tick = host.scripts.OnUpdate
-    local source = debug.getinfo(tick, "S").source
-    local cost = 0
-    debug.sethook(function()
-        if debug.getinfo(2, "S").source == source then cost = cost + 1 end
-    end, "", 1)
-    tick(host, 1 / 60)
-    debug.sethook()
+    local cost = TickCost(host, tick)
     assert(cursorReads == reads + 1 and host.point == point, "stationary cursor moved or was sampled twice")
-    assert(cost > 0 and cost <= 35, "stationary cursor cost " .. cost)
+    assert(cost > 0 and cost <= 29, "stationary cursor cost " .. cost)
     local sample = GetCursorPosition
     GetCursorPosition = function() return "secret", 160 end
     tick(host, 1 / 60)
@@ -408,6 +412,28 @@ for _ = 1, 120 do step() end
 assert(stroke.group.runs == 1 and not cursor.strokes[2].line.shown, "idle movement drew more strokes")
 stroke.group.scripts.OnFinished(stroke.group)
 assert(not stroke.line.shown, "trail remained over a resting pointer")
+do
+    local host = cursor.host
+    local tick = host.scripts.OnUpdate
+    local point = host.point
+    local cost = TickCost(host, tick)
+    assert(cost > 0 and cost <= 35 and host.point == point, "stationary ribbon cost " .. cost)
+    -- Faster than the 60 Hz trail sample, the pointer stops one frame before the tip.
+    cursor:Refresh()
+    step()
+    mx = mx + 12
+    local runs = stroke.group.runs
+    tick(host, 1 / 120)
+    assert(host.point[4] == mx / 2 and stroke.group.runs == runs, "pointer waited for the ribbon")
+    tick(host, 1 / 120)
+    assert(stroke.group.runs == runs + 1 and stroke.line.ex == mx / 2, "last ribbon segment never caught up")
+    my = my + 6
+    tick(host, .2)
+    assert(cursor.head == 1 and cursor.tailY == my / 2, "hitch drew a stale segment")
+    my = my + 4
+    step()
+    assert(cursor.strokes[2].line.sy == (my - 4) / 2 and cursor.strokes[2].line.ey == my / 2, "vertical stroke lost its seed")
+end
 for i = 1, 100 do mx = mx + 20; step() end
 assert(#cursor.strokes <= 16 and stroke == cursor.strokes[1] and stroke.group.runs > 1)
 c.showTrail = false
