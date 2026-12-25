@@ -164,6 +164,8 @@ local translate
 local function Load(kind, forever)
     local callbacks, movers = {}, {}
     local suite = { editMode = false, loginKind = kind, RootDB = savedRoot, MSUFMedia = MEDIA,
+        Safety = { IsForbidden = function() return false end,
+            HideOwnedTooltip = function(owner) if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end },
         InCombat = function() return false end,
         IsCombatLocked = function() return false end,
         Dispatch = function(callback, ...) return callback(...) end,
@@ -1453,6 +1455,7 @@ do
     assert(button.label.text == "Stop route" and table.concat(tooltip.lines, "\n"):find("clears its map pin", 1, true),
         "a running route kept the start button or its stale tooltip")
     button.OnLeave(button)
+    assert(not tooltip.shown, "leaving the route button kept its tooltip")
     button.OnMouseUp(button, "LeftButton")
     assert(not route.quests and button.label.text == "Turn-in route (2)" and liveEngine.lastReminder == "Turn-in route stopped.",
         "the button did not stop the route")
