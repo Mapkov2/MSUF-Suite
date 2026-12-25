@@ -191,6 +191,15 @@ end
 
 -- Reused hidden rows: the native OnShow resolves its rect and invalidates the
 -- Suite row while PaintRow is still on the stack. That invalidation must survive.
+do
+    local state, item = Scenario(false, true)
+    row.collapse.glyph, item.hasLines = Frame(row.collapse), true
+    O.TestPaintRow(state, row, item, {}, 340, 0)
+    assert(row.collapse.point[1] == "TOPRIGHT")
+    item.scenarioHeaderSetID = nil
+    O.TestPaintRow(state, row, item, {}, 340, 0)
+    assert(row.collapse.point[1] == "RIGHT", "normal row retained the scenario collapse anchor")
+end
 local state, item = Scenario(false, true)
 local height = O.TestPaintRow(state, row, item, {}, 340, 0)
 local header = row.scenarioHeader

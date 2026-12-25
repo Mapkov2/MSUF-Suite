@@ -71,6 +71,7 @@ function O.PaintScenarioHeader(row, item, width, rowHeight)
     local scale = math.min(1, math.max(1, width - 42) / headerWidth)
     header:SetScale(scale)
     row.text:Hide()
+    row.collapse.msufRowInset = nil
     row.collapse:ClearAllPoints()
     row.collapse:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -3)
     return headerHeight * scale + 6
