@@ -210,7 +210,7 @@ Check(Last("moved") and Last("moved")[2] == second, "a released drag was not rep
 for _ = 1, 40 do Tick() end
 Check(not follower.shown, "the follower kept running after the drag")
 -- A click on the resize grip changes nothing the follower reads. It overhangs
--- the window by Blizzard's background: 6 below, 2 to the right.
+-- the window by Blizzard's background: 6 below, 7 plus the 8-wide scrollbar to the right.
 local cursorX, cursorY
 function first:IsMouseOver(top, bottom, left, right)
     return cursorX >= (left or 0) and cursorX <= self.width + (right or 0)
@@ -229,6 +229,8 @@ local function Click(x, y)
     return Count("released") - count
 end
 Check(Click(first.width + 1, -5) == 1, "a click on the resize grip was not reported once")
+Check(Click(first.width + 14, -5) == 1, "the outer edge of the resize grip was missed")
+Check(Click(first.width + 16, -5) == 0, "a click outside the resize grip was reported")
 Check(Click(first.width + 300, -300) == 0 and not follower.shown, "a click in the world was reported")
 first.IsMouseOver, second.shown = nil, true
 RunNextFrame()

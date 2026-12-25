@@ -417,8 +417,8 @@ local function MouseNearChat()
                 if not IsSecret(shown) and shown then
                     if not frame.IsMouseOver then return true end
                     checked = true
-                    -- The resize grip overhangs the window with Blizzard's background.
-                    local over = frame:IsMouseOver(0, -6, 0, 2)
+                    -- Blizzard anchors the grip to the background, 7 plus the 8-wide scrollbar beyond the right edge.
+                    local over = frame:IsMouseOver(0, -6, 0, 15)
                     if not IsSecret(over) and over == true then return true end
                     local tabName = tabNames[name]
                     if not tabName then
