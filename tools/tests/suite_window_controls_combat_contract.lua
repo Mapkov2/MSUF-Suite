@@ -470,6 +470,41 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         bag:Hide()
         _G.ContainerFrame1 = nil
     end
+    -- Blizzard's pass lays a minimized window out too when another one opens in combat:
+    -- it stays below the screen, a protected one is moved back there after combat.
+    local finder, find = flavor == "Forever" and "LFGParentFrame" or "PVEFrame", NS.BlizzardCatalog.FindByFrame
+    NS.BlizzardCatalog.FindByFrame = function() return { category = "social" } end
+    UIPanelWindows[finder] = { area = "left" }
+    for _, protected in ipairs({ false, true }) do
+        local parked = Frame(finder, UIParent)
+        _G[finder], parked.protected = parked, protected
+        function parked:GetPoint() return unpack(self.point) end
+        function parked:GetTop() return self.point[3] == "BOTTOMLEFT" and self.point[5] or 900 end
+        parked:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+        Check(W.Attach(parked, "parked"), flavor .. ": the window to minimize was refused")
+        local controls = W.states[parked]
+        controls.minimize.scripts.OnClick(controls.minimize)
+        Check(controls.park and parked.point[3] == "BOTTOMLEFT", flavor .. ": the window did not minimize")
+        _G.combat = true
+        parked.point = { "TOPLEFT", UIParent, "TOPLEFT", 386, -116 }
+        local writes = parked.geometryWrites
+        UpdateUIPanelPositions()
+        local deferred = H.jobs["windowControls:show:" .. finder] ~= nil
+        if protected then
+            Check(parked.geometryWrites == writes and deferred,
+                flavor .. ": a protected minimized window was moved in combat or got no job for its end")
+        else
+            Check(parked.point[3] == "BOTTOMLEFT" and not deferred,
+                flavor .. ": a minimized window came back on the screen in combat")
+        end
+        _G.combat = false
+        for key, callback in pairs(H.jobs) do H.jobs[key] = nil; callback() end
+        Check(controls.park and controls.restore.shown and parked.point[3] == "BOTTOMLEFT",
+            flavor .. ": the minimized window was not below the screen after combat")
+        W.DisableOwner("parked")
+        parked:Hide()
+    end
+    _G[finder], UIPanelWindows[finder], NS.BlizzardCatalog.FindByFrame = nil, nil, find
     local explicit = Frame("CharacterFrame", UIParent)
     explicit.protected, explicit.explicitProtected = true, true
     Check(not W.Attach(explicit, "combat"), "explicitly protected window gained controls")

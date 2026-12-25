@@ -388,8 +388,10 @@ function Policy.HoldPark(state, initial)
     if not state.minimized or not park then return end
     local top = Safety.Read(frame, "GetTop")
     if type(top) == "number" and top <= PARK_Y / 2 and Safety.Read(frame, "GetNumPoints") == 1 then return end
-    if NS.IsCombatLocked() then return NS.CombatGate.RunOrDefer(state.replayKey, state.replayShow) end
-    if not Policy.CanChangeGeometry(frame) or not Policy.CanPark(state) then return end
+    if not Policy.CanChangeGeometry(frame) or not Policy.CanPark(state) then
+        if NS.IsCombatLocked() then NS.CombatGate.RunOrDefer(state.replayKey, state.replayShow) end
+        return
+    end
     -- Blizzard laid the window out again: the tab returns it to that place.
     local laidOut = not initial and not HasPoint(frame, 1, "TOPLEFT", UIParent, "BOTTOMLEFT", park.x, PARK_Y)
     park.points = laidOut and Policy.CaptureNativePoints(frame) or park.points
