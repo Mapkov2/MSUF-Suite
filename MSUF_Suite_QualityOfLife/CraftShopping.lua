@@ -181,7 +181,7 @@ function M:Open()
         empty = "No items to show. Track a recipe, then review Recipes and Material choices.",
         tabs = { { key = "shopping", label = "Shopping" }, { key = "recipes", label = "Recipes" }, { key = "materials", label = "Materials" } },
         -- The quality icon inside a material row is no text a search can find.
-        filter = function(_, row, query) return (row.search or row.label:gsub(" |A.-|a", "")):lower():find(query, 1, true) ~= nil end,
+        filter = function(_, row, query) return NS.InventoryRules.Fold(row.search or row.label:gsub(" |A.-|a", "")):find(query, 1, true) ~= nil end,
         currentTab = function(self) return self.tab end, selectTab = function(self, key) self.tab = key end,
         actions = {
             { label = "Craft quantity", enabled = function(self, row) return self.tab == "recipes" and row ~= nil end,

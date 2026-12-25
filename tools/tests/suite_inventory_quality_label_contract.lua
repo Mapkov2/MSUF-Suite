@@ -113,6 +113,18 @@ craft.tab = "materials"
 craft:Rows()
 eq(W.reads, reads, "a repaint read the quality of a known item again")
 
+-- The window folds accented and Cyrillic capitals in the typed text; the filter has to fold the row the same way.
+W = World(false)
+E = W.E
+W.names[CLOTH] = "Öl der Tiefen"
+E.recipes, E.schematics[101] = { 101 }, { name = "Ледяной меч", reagentSlotSchematics = { Slot(2, CLOTH) } }
+craft = E:Start("craftShopping", { quantities = "", choices = "" })
+craft:Open()
+window = W.Window(craft)
+for _, case in ipairs({ { 1, "Öl" }, { 1, "öl" }, { 2, "Ледяной" }, { 2, "ледяной" }, { 3, "Öl" }, { 3, "ледяной" } }) do
+    eq(Found(case[1], case[2]), 1, "the search misses " .. case[2] .. " in tab " .. case[1])
+end
+
 -- An item the client has not loaded shows its number, then its name and tier.
 W = World(false)
 E = W.E
