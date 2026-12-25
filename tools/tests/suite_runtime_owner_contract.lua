@@ -354,7 +354,9 @@ local function Region(parent, shown)
     function region:IsShown() return self.shown end
     function region:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
     function region:IsProtected() return self.protected end
-    for _, method in ipairs({ "SetSize", "SetPoint", "SetAlpha", "SetScale", "EnableMouse" }) do
+    function region:SetPoint(_, relative) self.anchor = type(relative) == "table" and relative or self.parent end
+    function region:SetAllPoints() self.covers = self.parent end
+    for _, method in ipairs({ "SetSize", "SetAlpha", "SetScale", "EnableMouse" }) do
         region[method] = function() end
     end
     return region
@@ -386,8 +388,11 @@ context:HideUnprotected(alert, true)
 assert(alpha == 0 and not mouse and context:Mute(Region(UIParent)),
     "unprotected native frames must be muted and hidden in combat as well")
 InCombatLockdown = function() return false end
+-- Blizzard places the next toast of a queue while the frame is still muted (EventToastManager.lua UpdateAnchor).
+alert:SetPoint("TOP", 0, -190)
 context:Unmute(alert)
 assert(alert:GetParent() == UIParent and alert.strata == "HIGH" and alert.level == 17, "unmuting did not restore the native parent")
+assert(alert.anchor == UIParent or alert.anchor.covers == UIParent, "an anchor set while muted kept the place of the mute host")
 context:Mute(alert)
 alert.parent = Region(UIParent)
 context:Release()

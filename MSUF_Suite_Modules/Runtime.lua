@@ -452,8 +452,8 @@ local muteHost
 local function MuteHost()
     if not muteHost then
         muteHost = S.CreateFrame("Frame", nil, UIParent)
-        muteHost:SetSize(1, 1)
-        muteHost:SetPoint("CENTER")
+        -- Covers UIParent: an anchor Blizzard sets on the parent of a muted frame keeps its place after the unmute.
+        muteHost:SetAllPoints()
         muteHost:SetAlpha(0)
         muteHost:SetScale(MUTE_SCALE)
         muteHost:EnableMouse(false)
