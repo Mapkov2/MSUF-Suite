@@ -100,6 +100,39 @@ Check(editor.buf == "b202" and editor.bar == "b201,b301", "the editor's buff row
 local editorRetail = EditorBars(63, nil)
 Check(editorRetail.uti == "b111,b112", "the editor changed a Retail profile row: " .. editorRetail.uti)
 
+-- Blizzard's potion, healthstone and trinket records hold no spell, only a
+-- spell category or an equipment slot. They keep their name and icon for a
+-- specialization seen before (its snapshot) and for one never opened here.
+do
+    W.sets[5] = { 198700 }
+    Info(198700, 5, { spellCategoryID = 4 })
+    for id, slot in pairs({ [198697] = 13, [198704] = 14 }) do Info(id, 8, { equipSlot = slot, hasAura = true }) end
+    for _, id in ipairs({ 198700, 198697, 198704 }) do W.infos[id].spellID = nil end
+    local function Rows(spec, slot)
+        local rows = {}
+        for _, row in ipairs(C.Editor.Context(spec, W.classID, config).bars[slot]) do rows[row.key] = row end
+        return rows
+    end
+    local function Shows(row, name, texture, what)
+        Check(row and row.name == name and row.texture == texture and not row.unavailable,
+            what .. " shows " .. tostring(row and row.name) .. " with the icon " .. tostring(row and row.texture))
+    end
+    local ICON, SLOT = C.Const.CATEGORY_ICONS[4], select(2, C_PaperDollInfo.GetInventorySlotInfoForInvSlot(13))
+    Bars(63, nil)
+    C.Editor.Remember()
+    Bars(64, nil)
+    Shows(Rows(63, "ext").b198700, "Combat potion", ICON, "the potion of a specialization seen before")
+    Shows(Rows(62, "ext").b198700, "Combat potion", ICON, "the potion of a specialization never opened")
+    local buffs = Rows(62, "buf")
+    Shows(buffs.b198697, "Trinket slot 1", SLOT, "the first trinket's buff")
+    Shows(buffs.b198704, "Trinket slot 2", SLOT, "the second trinket's buff")
+    config.listsData = assert(CDM.Codec.EncodeLists(CDM.CleanLists({ specs = { [71] = { ess = { "e13", "x1" } } } })))
+    local own = Rows(71, "ess")
+    Shows(own.e13, "Trinket slot 1", SLOT, "a trinket slot")
+    Check(own.x1.name == "Empty space", "an empty space is named " .. own.x1.name)
+    config.listsData, W.sets[5] = "", nil
+end
+
 ------------------------------------------------------------------ options rule
 -- The Lists page asks the runtime the same question (Exports.lua).
 W.S.Finite = W.S.Finite or function(v) return type(v) == "number" end

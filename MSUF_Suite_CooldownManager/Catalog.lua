@@ -84,13 +84,16 @@ local function EquipItem(slot)
     local id = slot and GetInventoryItemID("player", slot)
     return Num(id)
 end
+-- The paper-doll art of a slot, as Blizzard's viewer shows an empty one.
+local function SlotArt(slot)
+    local _, icon = C_PaperDollInfo.GetInventorySlotInfoForInvSlot(slot)
+    if Public(icon) and icon then return icon end
+end
 local function EquipTexture(slot)
     if not slot then return nil end
     local tex = GetInventoryItemTexture("player", slot)
     if Public(tex) and tex then return tex end
-    -- Empty slot: the paper-doll slot art, as Blizzard's viewer shows it.
-    local _, icon = C_PaperDollInfo.GetInventorySlotInfoForInvSlot(slot)
-    if Public(icon) and icon then return icon end
+    return SlotArt(slot)
 end
 -- Blizzard's own title of a bag-item category, else the Suite's.
 local function CategoryName(category)
@@ -124,6 +127,7 @@ local function SlotLabel(slot)
 end
 Catalog.SpellTexture, Catalog.SpellName, Catalog.EquipItem, Catalog.EquipTexture = SpellTexture, SpellName, EquipItem, EquipTexture
 Catalog.ItemName, Catalog.ItemIcon, Catalog.ItemSpell, Catalog.SlotLabel = ItemName, ItemIcon, ItemSpell, SlotLabel
+Catalog.SlotArt = SlotArt
 
 -- Static viewer rules (dynamic aura and linked-spell swaps are not mirrored):
 -- category icon, equipped item, tooltip spell, then the base spell (the client

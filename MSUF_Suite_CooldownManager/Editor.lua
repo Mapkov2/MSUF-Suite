@@ -183,13 +183,15 @@ end
 
 local function Describe(key, family, saved, info)
     local kind, id = CDM.EntryKind(key), CDM.EntryID(key)
-    local spell, base, override, linked, texture, name, hasAura
+    local spell, base, override, linked, texture, name, hasAura, category
+    local equip = kind == "e" and id or nil
     saved = type(saved) == "table" and saved or EMPTY
     if kind == "b" and saved ~= EMPTY then
         -- Saved absence of an override, linked spell or aura belongs to this spec too.
         base, override = Number(saved.spell), Number(saved.override)
         spell = override or base
-        name, texture = Text(saved.name), Number(saved.texture)
+        equip = Number(saved.equipSlot)
+        name, texture = Text(saved.name), Number(saved.texture) or C.Const.CATEGORY_ICONS[saved.spellCategory]
     elseif kind == "b" then
         info = info or Plain(C_CooldownViewer.GetCooldownViewerCooldownInfo(id))
         if type(info) == "table" then
@@ -203,7 +205,11 @@ local function Describe(key, family, saved, info)
                     if value then linked[#linked + 1] = value end
                 end
             end
-            hasAura = Plain(info.hasAura) == true
+            hasAura, category, equip = Plain(info.hasAura) == true, Number(info.spellCategoryID), Number(info.equipSlot)
+            -- Potions and healthstones have no spell, only Blizzard's category.
+            if category and not spell then
+                name, texture = C.Catalog.RecordName({ spellCategory = category }), C.Const.CATEGORY_ICONS[category]
+            end
         end
     elseif kind == "a" and CDM.AURA_GROUPS[id] then
         -- A group's own name; its icon is the first source this client knows.
@@ -216,20 +222,24 @@ local function Describe(key, family, saved, info)
         spell = id
     elseif kind == "i" then
         name, texture = Text(C.Catalog.ItemName(id)), Number(C_Item.GetItemIconByID(id))
-    elseif kind == "e" and (id == 13 or id == 14) then
-        name = string.format(S.Text("Trinket slot %d"), id - 12)
-    elseif kind == "e" then
-        name = C.EntryFill.SlotLabel(id)
     elseif kind == "t" then
         name, texture = C.EntryFill.TotemLabel(id), C.EntryFill.TOTEM_ICON
+    elseif kind == "x" then
+        name = S.Text("Empty space")
     end
     if spell then
         name, texture = name or Text(C_Spell.GetSpellName(spell)), texture or Number(C_Spell.GetSpellTexture(spell))
     end
+    if equip then
+        -- The slot itself: the item worn now is not this specialization's.
+        name = name or (equip == 13 or equip == 14) and string.format(S.Text("Trinket slot %d"), equip - 12) or C.EntryFill.SlotLabel(equip)
+        texture = texture or C.Catalog.SlotArt(equip)
+    end
     name, texture = name or Text(saved.name), texture or Number(saved.texture)
     return { key = key, family = family, spell = spell or Number(saved.spell), base = Number(saved.spell) or base,
         override = Number(saved.override) or override, linked = type(saved.linked) == "table" and saved.linked or linked, name = name or key,
-        texture = texture or C.Const.QUESTION_ICON, known = true, hasAura = hasAura or saved.hasAura == true, unavailable = name == nil }
+        texture = texture or C.Const.QUESTION_ICON, known = true, hasAura = hasAura or saved.hasAura == true, unavailable = name == nil,
+        spellCategory = category }
 end
 
 local CATEGORY = C.Catalog.BAR_OF
