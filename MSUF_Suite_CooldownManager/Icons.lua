@@ -532,6 +532,7 @@ local function SetMouse(icon, on, visible)
     if icon.cdmExit and icon.layShown == false then on, visible = false, false end
     if not on and visible and icon.entry.src == "t" and TotemCoverage.WantsHover then on = TotemCoverage.WantsHover(icon) end
     if icon.mouse == on then return end
+    if icon.mouse and not on then C.IconFrames.Leave(icon) end
     icon.mouse = on
     icon:EnableMouseMotion(on)
 end
@@ -705,7 +706,6 @@ function Icons.SetBarMouse(slotKey, on)
     for _, icon in pairs(pool.byKey) do
         local totem = icon.entry and icon.entry.src == "t"
         local coverageHover = totem and TotemCoverage.WantsHover and TotemCoverage.WantsHover(icon)
-        if totem and not visible and TotemCoverage.Leave then TotemCoverage.Leave(icon) end
         if coverageHover then TotemCoverage.Update(icon) end
         SetMouse(icon, visible and not view.followCursor and view.tooltips == true, visible)
         SetPing(icon, visible)

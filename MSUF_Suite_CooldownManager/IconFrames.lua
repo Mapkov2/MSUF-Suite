@@ -11,13 +11,15 @@ local function CooldownDone(cooldown)
     if icon then C.Time.Done(icon, cooldown) end
 end
 
+local hovered
 local function OnEnter(icon)
     local entry = icon.entry
     if not entry then return end
     local view, bar = C.views[entry.slot], C.bars[entry.slot]
     if not view or (bar and bar.hidden) then return end
+    hovered = icon
     if entry.src == "t" and TotemCoverage.Hover and TotemCoverage.Hover(icon) then return end
-    if not view.tooltips then return end
+    if not view.tooltips or NS.Safety.IsForbidden(GameTooltip) then return end
     local tip = GameTooltip
     GameTooltip_SetDefaultAnchor(tip, icon)
     local slot = entry.equipSlot or (entry.src == "e" and entry.id)
@@ -44,8 +46,10 @@ local function OnEnter(icon)
 end
 
 local function OnLeave(icon)
+    if hovered ~= icon then return end
+    hovered = nil
     if TotemCoverage.Leave then TotemCoverage.Leave(icon) end
-    if GameTooltip:IsOwned(icon) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(icon)
 end
 
 -- Match Blizzard's CooldownViewer ping target order: equipped/bag items,
@@ -114,6 +118,7 @@ local function CreateIcon(parent, pingable)
     icon.count = S.CreateFontString(over, nil, "OVERLAY")
     icon:SetScript("OnEnter", OnEnter)
     icon:SetScript("OnLeave", OnLeave)
+    icon:SetScript("OnHide", OnLeave)
     icon:EnableMouse(false)
     icon.mouse = false
     return icon
@@ -144,5 +149,5 @@ local function PlaceCountLevel(icon, view)
     host:SetFrameLevel(level or icon.over:GetFrameLevel())
 end
 
-C.IconFrames = { Create = CreateIcon, Cooldown = NewCooldown, PlaceSwipe = PlaceSwipe, PingTarget = PingTarget,
+C.IconFrames = { Leave = OnLeave, Create = CreateIcon, Cooldown = NewCooldown, PlaceSwipe = PlaceSwipe, PingTarget = PingTarget,
     TextLevel = TextLevel, PlaceCountLevel = PlaceCountLevel, TEXT_DETAIL = DETAIL }

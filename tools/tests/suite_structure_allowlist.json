@@ -1769,12 +1769,6 @@
   {
    "file": "MSUF_Suite_CooldownManager/Icons.lua",
    "kind": "client",
-   "reason": "TotemCoverage.lua only publishes Leave on Forever Shaman characters. Retail and all other classes retain ordinary icon behavior.",
-   "symbol": "TotemCoverage.Leave"
-  },
-  {
-   "file": "MSUF_Suite_CooldownManager/Icons.lua",
-   "kind": "client",
    "reason": "TotemCoverage.lua only publishes Retire on Forever Shaman characters. Retail and all other classes retain ordinary icon behavior.",
    "symbol": "TotemCoverage.Retire"
   },

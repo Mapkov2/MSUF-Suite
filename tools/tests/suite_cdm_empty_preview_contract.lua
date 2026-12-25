@@ -85,6 +85,15 @@ GameTooltip_SetDefaultAnchor = GameTooltip_SetDefaultAnchor or function() end
 space.icon.scripts.OnEnter(space.icon)
 GameTooltip.SetText, GameTooltip.AddLine = setText, addLine
 assert(#tip == 1 and tip[1] == "Empty space", "the space's tooltip: " .. table.concat(tip, " / "))
+local owned = GameTooltip.IsOwned
+GameTooltip.IsOwned = function(_, frame) return frame == space.icon end
+C.Icons.SetBarMouse("c1", false)
+assert(not GameTooltip:IsShown(), "transparent bar retained hover")
+C.Icons.SetBarMouse("c1", true)
+space.icon.scripts.OnEnter(space.icon)
+space.icon.scripts.OnHide(space.icon)
+assert(not GameTooltip:IsShown(), "hidden icon retained hover")
+GameTooltip.IsOwned = owned
 S.CooldownManagerSetPreview(false)
 assert(C.bars.c1.shown, "closing the editor hid a bar with spells for a frame")
 Run()
