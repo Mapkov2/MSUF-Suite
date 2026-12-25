@@ -265,8 +265,10 @@ local score = 2851.4
 C_ChallengeMode = { GetOverallDungeonScore = function() return score end,
     GetMapUIInfo = function(id) return "Dungeon" .. id end }
 C_PlayerInfo = { GetPlayerMythicPlusRatingSummary = Counted("ratingSummary", function()
-    return { currentSeasonScore = score, runs = { { challengeModeID = 1, mapScore = 300.2, bestRunLevel = 12 },
-        { challengeModeID = 2, mapScore = 0, bestRunLevel = 0 } } }
+    -- Client 12.2 lists a dungeon once per specialization that ran it.
+    return { currentSeasonScore = score, runs = { { challengeModeID = 1, mapScore = 150, bestRunLevel = 7, specID = 258 },
+        { challengeModeID = 2, mapScore = 0, bestRunLevel = 0, specID = 256 },
+        { challengeModeID = 1, mapScore = 300.2, bestRunLevel = 12, specID = 256 } } }
 end) }
 
 local panelClicks = {}
@@ -495,6 +497,7 @@ eq(Value(rating), "2851", "the season score")
 lines = Tooltip(ratingButton, "Mythic+ rating")
 eq(lines[3], "+12 Dungeon1 | 300", "a dungeon with its best key")
 eq(lines[4], "Dungeon2 | 0", "a dungeon never run")
+eq(#lines, 4, "one line per dungeon")
 inCombat = true
 Tooltip(ratingButton, "Mythic+ rating")
 eq(calls.ratingSummary, 1, "combat read the rating summary")

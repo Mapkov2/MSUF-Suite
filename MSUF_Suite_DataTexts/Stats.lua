@@ -59,10 +59,18 @@ function Rating.Lines(tooltip)
     local summary = C_PlayerInfo.GetPlayerMythicPlusRatingSummary("player")
     local runs = S.Public(summary) and type(summary) == "table" and summary.runs
     if type(runs) ~= "table" then return end
-    for index = 1, math.min(#runs, RUN_ROWS) do
-        local run = runs[index]
-        local name = type(run) == "table" and Finite(run.challengeModeID) and Finite(run.mapScore)
-            and PublicText(C_ChallengeMode.GetMapUIInfo(run.challengeModeID))
+    -- Since 12.2 the list holds a dungeon once per specialization: show its best run only.
+    local rows, rowOf = {}, {}
+    for _, run in ipairs(runs) do
+        if type(run) == "table" and Finite(run.challengeModeID) and Finite(run.mapScore) then
+            local row = rowOf[run.challengeModeID] or #rows + 1
+            rowOf[run.challengeModeID] = row
+            if not rows[row] or run.mapScore > rows[row].mapScore then rows[row] = run end
+        end
+    end
+    for index = 1, math.min(#rows, RUN_ROWS) do
+        local run = rows[index]
+        local name = PublicText(C_ChallengeMode.GetMapUIInfo(run.challengeModeID))
         if name then
             local level = Finite(run.bestRunLevel) and run.bestRunLevel > 0 and TEXT.level:format(run.bestRunLevel) or ""
             tooltip:AddDoubleLine(level ~= "" and level .. " " .. name or name, tostring(math.floor(run.mapScore + .5)),
