@@ -288,7 +288,7 @@ local function MarkBanner(ui, hovered)
         if region ~= selected then
             local grouped = ui.handles and ui.handles:Grouped(region)
             local lit = region:IsShown() and (grouped or hovered ~= nil and region.target == hovered)
-            P.PreviewInteraction.Outline(region, lit, grouped and nil or 1)
+            P.PreviewInteraction.Outline(region, lit, not grouped and 1 or nil)
         end
     end
 end

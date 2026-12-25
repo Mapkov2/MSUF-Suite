@@ -423,6 +423,16 @@ do
     assert(sample.bannerArt.subtitle:GetText() == "Isle of Dorn" and sample.texts.subtitle:IsShown(),
         "hiding the New Area fallback hid the named zone subtitle")
     assert(announcements.nav.Reveal("subtitleSize") and sample.geo.selected == "subtitle", "lost named subtitle handles")
+    local title, subtitle = sample.texts.title, sample.texts.subtitle
+    sample.handles:Select(subtitle)
+    assert(sample.handles:Toggle(title), "banner group could not be selected")
+    sample.handles.opts.tip(title, false)
+    local edges = subtitle._suitePreviewSelectionEdges
+    assert(edges and edges.shown and edges.thickness == 2, "group member lost its selection outline")
+    sample.handles:Ungroup()
+    sample.handles.opts.tip(subtitle, true)
+    assert(edges.shown and edges.thickness == 1, "plain hover does not use a thin outline")
+    sample.handles.opts.tip(subtitle, false)
     assert(P.SetMany("announcements", saved))
 end
 
