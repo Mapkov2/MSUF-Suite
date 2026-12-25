@@ -181,6 +181,7 @@ local function Add(rows, module, group, label, widthKey, colorKey, pixels, local
         setWidths = function(values) return P.SetMany(module, values) end,
     }
     local function HasVisibleBorder()
+        if widthKey == "backpackBorderWidth" then return P.Get(module, "backpackBorderStyle") == Suite.BagsBorderStyle.CUSTOM end
         return module ~= "minimap" or P.Get(module, "iconSkin") == "CUSTOM"
     end
     if minimum and maximum then

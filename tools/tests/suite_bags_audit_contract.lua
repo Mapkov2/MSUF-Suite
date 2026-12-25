@@ -391,6 +391,22 @@ do
     config.enabled = true
     config.windowPresentation = Suite.BagsPresentation.WINDOW
     local function Usable(key) return P.RuleEnabled("bags", pageRules[key]) end
+    do
+        local collect, rows, byKey = nil, {}, {}
+        local register = F.M.RegisterOutlineOverviewProvider
+        F.M.RegisterOutlineOverviewProvider = function(id, fn) if id == "suite" then collect = fn end end
+        assert(loadfile(root .. "/MSUF_Suite_Options/Menu/OutlineOverview.lua"))("MSUF_Suite_Options", P)
+        F.M.RegisterOutlineOverviewProvider = register
+        collect(rows)
+        for _, row in ipairs(rows) do if row.batchGroup == "suite.bags" then byKey[row.widthKey] = row end end
+        local backpack = assert(byKey.backpackBorderWidth)
+        assert(Usable("backpackBorderWidth") and byKey.slotBorderWidth.batch() and byKey.emptySlotBorderWidth.batch())
+        assert(not backpack.widthEnabled() and not backpack.batch(), "default backpack included in outline changes")
+        config.backpackBorderStyle = Suite.BagsBorderStyle.CUSTOM
+        assert(backpack.widthEnabled() and backpack.batch(), "custom backpack excluded from outline changes")
+        config.backpackBorderStyle = Suite.BagsBorderStyle.DEFAULT
+        assert(not backpack.widthEnabled() and not backpack.batch())
+    end
     local function Reason(key)
         local ok, why = P.RuleEnabled("bags", pageRules[key], nil, true)
         equal(ok, false, key .. " is not greyed")
