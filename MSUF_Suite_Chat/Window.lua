@@ -569,9 +569,12 @@ local function ApplySizeLock(self, visual, frame, primary)
     local c, context = self.config, self.context
     if visual.compactHeight then
         local docked = frame.isDocked
-        if not c.compactChat or not primary and S.Public(docked) and docked then
+        docked = not primary and S.Public(docked) and docked
+        if not c.compactChat or docked then
             visual.compactHeight = nil
             if not (primary and c.lockWindowSize) then context:RestoreProperty(frame, "SetHeight") end
+            -- Under the dock's anchors the context reads the dock's height and keeps ours.
+            if docked then frame:SetHeight(visual.fullHeight) end
         end
     end
     if primary and c.lockWindowSize then
@@ -664,6 +667,7 @@ end
 -- Hides the suite layers of one window and hands its chrome back.
 function C.ReleaseWindow(self, visual)
     visual.compactHeight = nil
+    self.context:RestoreProperty(visual.frame, "SetHeight")
     C.ReleaseCompleteMessages(visual.frame)
     HideVisual(visual)
     local frame = visual.frame

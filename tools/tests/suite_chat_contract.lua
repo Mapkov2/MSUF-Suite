@@ -512,16 +512,20 @@ function ctx:Event(event, fn, options)
 end
 function ctx:RemoveEvent(event) self.callbacks[event], self.combat[event] = nil, nil end
 function ctx:Property(frame, getter, setter, value)
-    local record = self.properties[frame] or {}
-    self.properties[frame] = record
-    if record[setter] == nil then record[setter] = frame[getter](frame) end
+    local owned = self.properties[frame] or {}
+    self.properties[frame] = owned
+    local record = owned[setter] or { getter = getter, before = frame[getter](frame) }
+    owned[setter] = record
     frame[setter](frame, value)
+    record.applied = frame[getter](frame)
 end
+-- As in Runtime.lua: only the applied value is undone, a later foreign one stays.
 function ctx:RestoreProperty(frame, setter)
-    local record = self.properties[frame]
-    if record and record[setter] ~= nil then
-        frame[setter](frame, record[setter]); record[setter] = nil
-    end
+    local owned = self.properties[frame]
+    local record = owned and owned[setter]
+    if not record then return end
+    if frame[record.getter](frame) == record.applied then frame[setter](frame, record.before) end
+    owned[setter] = nil
 end
 function ctx:Alpha(frame, value) self:Property(frame, "GetAlpha", "SetAlpha", value) end
 function ctx:UnprotectedProperty(frame, getter, setter, value)
@@ -1739,6 +1743,7 @@ dockTabsHook(GENERAL_CHAT_DOCK)
 lockdown = false
 S.Queue = queue
 assert(queued[1] == "chat" and #queued == 1, "a dock layout in combat did not bring the tab text padding back after combat")
+module:Refresh() -- the combat queue replays the module refresh
 module.config.tabPadding = 0
 module:Refresh()
 assert(ChatFrame1Tab:GetWidth() == nativeTabWidth, "turning tab text padding off kept the padded width")

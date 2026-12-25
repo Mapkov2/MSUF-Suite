@@ -75,6 +75,16 @@ Check(path == "NativeInput.ttf" and size == 17 and flags == "", "native input he
 local _, _, _, promptX = ui.parts.prompt:GetPoint(1)
 Check(promptX == 15, "native input header inset differs")
 
+-- Idle under Compact chat the dock is half as high; the size fields still
+-- store the player's window.
+M.visuals[frame] = { frame = frame, compactHeight = 112, fullHeight = 360 }
+frame:SetHeight(112)
+P.ChatPreviewPaint.Refresh(ui)
+Check(ui.parts.sample:GetHeight() == 360, "the preview took the collapsed chat height " .. ui.parts.sample:GetHeight())
+M.visuals[frame] = nil
+frame:SetHeight(360)
+P.ChatPreviewPaint.Refresh(ui)
+
 -- Native dock origins and selection are data, not always first-tab/(0,3).
 local second = env.CreateFrame("Frame", "ParitySnapshotSecond", env.UIParent)
 function second:GetID() return 7 end

@@ -136,7 +136,7 @@ local function Last(kind)
     for index = #seen, 1, -1 do if seen[index][1] == kind then return seen[index] end end
 end
 local handlers = {}
-for _, kind in ipairs({ "windows", "selection", "layout", "moved", "resized", "box", "key" }) do
+for _, kind in ipairs({ "windows", "selection", "layout", "moved", "released", "resized", "box", "key" }) do
     handlers[kind] = Record(kind)
 end
 State.Watch(seen, handlers)
@@ -201,11 +201,37 @@ second.width = 450
 for _ = 1, 60 do Tick() end
 Check(follower.shown, "the follower stopped during a drag")
 Check(Last("resized") and Last("resized")[2] == second, "a resized window was not reported")
+local beforeDrag = Count("released")
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
 MOVING_CHATFRAME = nil
 Tick()
+Check(Count("released") == beforeDrag, "a drag also requested a separate grip check")
 Check(Last("moved") and Last("moved")[2] == second, "a released drag was not reported")
 for _ = 1, 40 do Tick() end
 Check(not follower.shown, "the follower kept running after the drag")
+-- A click on the resize grip changes nothing the follower reads. It overhangs
+-- the window by Blizzard's background: 6 below, 2 to the right.
+local cursorX, cursorY
+function first:IsMouseOver(top, bottom, left, right)
+    return cursorX >= (left or 0) and cursorX <= self.width + (right or 0)
+        and cursorY >= (bottom or 0) and cursorY <= self.height + (top or 0)
+end
+second.shown = false
+local function Click(x, y)
+    cursorX, cursorY = x, y
+    local count = Count("released")
+    events.OnEvent(events, "GLOBAL_MOUSE_DOWN")
+    Tick()
+    Check(Count("released") == count, "a pressed button was reported as released")
+    events.OnEvent(events, "GLOBAL_MOUSE_UP")
+    Check(Count("released") == count, "a release was reported inside Blizzard's mouse handling")
+    for _ = 1, 40 do Tick() end
+    return Count("released") - count
+end
+Check(Click(first.width + 1, -5) == 1, "a click on the resize grip was not reported once")
+Check(Click(first.width + 300, -300) == 0 and not follower.shown, "a click in the world was reported")
+first.IsMouseOver, second.shown = nil, true
+RunNextFrame()
 
 -------------------------------------------------------------- windows
 local windows = Count("windows")
@@ -337,6 +363,8 @@ State.Unwatch(hoverOwner)
 Check(tickers[1].cancelled, "the hover reads outlived their watcher")
 State.Watch(seen, handlers)
 Check(#tickers == 1, "re-watching without hover started the reads")
+local releases = Count("released")
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
 State.Unwatch(seen)
 Check(not follower.shown, "the follower ran without watchers")
 local reads, origShown, origOver = 0, first.IsShown, first.IsMouseOver
@@ -354,6 +382,8 @@ first.IsShown, first.IsMouseOver = origShown, origOver
 windows = Count("windows")
 State.Watch(seen, handlers)
 Check(follower.shown, "re-watching did not arm the follower")
+Tick()
+Check(Count("released") == releases, "a new watcher received the previous watcher's release")
 events.OnEvent(events, "UPDATE_CHAT_WINDOWS")
 RunNextFrame()
 Check(Count("windows") == windows + 1, "a returning watcher did not receive window reports")

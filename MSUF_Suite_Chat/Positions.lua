@@ -93,7 +93,8 @@ function C.UpdateCompactHeight(visual, expanded)
     end
     full = full or current
     local height = math.min(full, math.max(64, math.min(112, math.floor(full * .5 + .5))))
-    owner.compactHeight = height
+    -- The window or its dock can open before Blizzard's saved height is checked.
+    owner.compactHeight, owner.smallHeight, owner.fullHeight = height, height, full
     if math.abs(current - height) >= .01 then context:Property(frame, "GetHeight", "SetHeight", height) end
 end
 

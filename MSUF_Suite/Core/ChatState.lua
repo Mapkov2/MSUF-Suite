@@ -25,6 +25,8 @@ local _, Suite = ...
 --   selection(owner)           SELECTED_CHAT_FRAME or the dock's selection.
 --   layout(owner)              Blizzard finished laying out the dock tabs.
 --   moved(owner, frame)        a dragged chat window was let go.
+--   released(owner)            a mouse button went up near chat: Blizzard's
+--     resize grip stored its window, with or without a new size.
 --   resized(owner, frame)      a chat window's size changed.
 --   geometry(owner, frame)     a window or permanent input changed its anchor,
 --     dimensions or scale during a bounded native-layout observation.
@@ -72,12 +74,13 @@ local sizes = setmetatable({}, { __mode = "k" })
 local geometry = setmetatable({}, { __mode = "k" })
 local HasSecret = hasanysecretvalues
 local geometryWanted, geometryDue, geometryArmed, sinceGeometry = false, false, false, 0
-local follower, events, probe, windowsDue, layoutDue, checkDue, editMode
+local follower, events, probe, windowsDue, layoutDue, checkDue, editMode, releaseDue
 local lastSelected, lastChat, lastDocked, lastFrames, lastMoving, lastWindows = false, false, -1, -1, nil, nil
 local lastSizes
 local armedUntil, geometryArmedUntil, sinceCheck, sinceSize = 0, 0, 0, 0
 
-local signals = { "box", "key", "windows", "selection", "layout", "moved", "resized", "geometry", "settled", "hover" }
+local signals = { "box", "key", "windows", "selection", "layout", "moved", "released", "resized",
+    "geometry", "settled", "hover" }
 local subscribers = {}
 
 local function CompileSubscribers()
@@ -312,8 +315,15 @@ local function Follow(self, elapsed)
     FollowDock(dock)
     local moving = _G.MOVING_CHATFRAME
     if moving ~= lastMoving then
-        if lastMoving and not moving then Notify("moved", lastMoving) end
+        if lastMoving and not moving then
+            releaseDue = nil
+            Notify("moved", lastMoving)
+        end
         lastMoving = moving
+    end
+    if releaseDue then
+        releaseDue = nil
+        Notify("released")
     end
     local dt = elapsed or 0
     sinceCheck = sinceCheck + dt
@@ -357,6 +367,7 @@ end
 
 local function SyncProbe()
     CompileSubscribers()
+    if #subscribers.released == 0 then releaseDue = nil end
     local wanted = #subscribers.hover > 0
     geometryWanted = #subscribers.geometry > 0
     if wanted and not probe then
@@ -406,7 +417,8 @@ local function MouseNearChat()
                 if not IsSecret(shown) and shown then
                     if not frame.IsMouseOver then return true end
                     checked = true
-                    local over = frame:IsMouseOver()
+                    -- The resize grip overhangs the window with Blizzard's background.
+                    local over = frame:IsMouseOver(0, -6, 0, 2)
                     if not IsSecret(over) and over == true then return true end
                     local tabName = tabNames[name]
                     if not tabName then
@@ -426,6 +438,7 @@ local function OnEvent(_, event, unit)
     if event == "PLAYER_SPECIALIZATION_CHANGED" and (IsSecret(unit) or unit ~= "player") then return end
     if event == "GLOBAL_MOUSE_DOWN" or event == "GLOBAL_MOUSE_UP" then
         if not MouseNearChat() then return end
+        if event == "GLOBAL_MOUSE_UP" and #subscribers.released > 0 then releaseDue = true end
         Arm(ARM_SECONDS, event == "GLOBAL_MOUSE_DOWN")
         return
     end

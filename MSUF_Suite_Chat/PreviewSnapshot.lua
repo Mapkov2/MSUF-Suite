@@ -152,6 +152,9 @@ function S.ChatPreviewSnapshot(parts)
     if not frame then return false end
     local changed = Store(parts, "source", frame)
     local width, height = frame:GetWidth(), frame:GetHeight()
+    -- A width edit in the preview stores its height too: a collapsed dock counts with the full one.
+    local owner = C.M.visuals[_G.ChatFrame1]
+    if owner and owner.compactHeight then height = owner.fullHeight end
     local scale, parentScale = frame:GetEffectiveScale(), _G.UIParent:GetEffectiveScale()
     if S.Finite(scale) and scale > 0 and S.Finite(parentScale) and parentScale > 0 then
         changed = Store(parts, "nativeScale", scale / parentScale) or changed

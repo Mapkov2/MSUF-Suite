@@ -132,6 +132,7 @@ local function ApplyAll(self, nativeRefresh)
     C.RefreshClocks()
     self.windowUpdates:Add("full")
     NS.ChatState.RequestGeometry()
+    C.StoreFullWindows()
 end
 
 local function NativeWindowsUpdated(self)
@@ -235,6 +236,10 @@ local function MovedReported(self, frame)
     end
 end
 
+local function ReleasedReported(self)
+    if self.active then C.StoreFullWindows() end
+end
+
 local function ResizedReported(self, frame)
     if self.active then
         C.ResizeInput(frame)
@@ -275,8 +280,9 @@ local CHAT_WATCH = {
 -- core then reads Blizzard's hover flags on a ticker; otherwise idle chat
 -- runs no Suite code at all.
 local HOVER_WATCH = setmetatable({ hover = HoverReported }, { __index = CHAT_WATCH })
+local COMPACT_WATCH = setmetatable({ released = ReleasedReported }, { __index = HOVER_WATCH })
 local function Watch(self)
-    local watch = C.HoverWanted() and HOVER_WATCH or CHAT_WATCH
+    local watch = self.config.compactChat and COMPACT_WATCH or C.HoverWanted() and HOVER_WATCH or CHAT_WATCH
     if self.chatWatch == watch then return end
     self.chatWatch = watch
     NS.ChatState.Watch(self, watch)
@@ -361,6 +367,7 @@ function M:Disable()
     C.ReleaseStoredFontSizes(self)
     C.ReleaseCombatLogTab()
     for _, visual in pairs(self.visuals) do ReleaseWindow(self, visual) end
+    C.StoreFullWindows()
     ReleaseNativeControls(self)
     HideCopyDialog(self.copyDialog)
 end

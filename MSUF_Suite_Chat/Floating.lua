@@ -18,10 +18,17 @@ function C.ChatWindow(index)
     return _G["ChatFrame" .. index]
 end
 
+local function WindowOwner(frame, allowDock)
+    if not frame or NS.Safety.IsForbidden(frame) then return end
+    local docked, temporary, minimized = frame.isDocked, frame.isTemporary, frame.minimized
+    if not S.Public(docked) or docked and (not allowDock or NS.Safety.IsForbidden(ChatFrame1)) then return end
+    -- Blizzard hides ChatFrame1 while another docked tab is selected.
+    if frame:IsShown() and S.Public(temporary) and not temporary
+        and S.Public(minimized) and not minimized then return docked and ChatFrame1 or frame end
+end
+
 local function Floating(index)
-    local frame = C.ChatWindow(index)
-    if frame and not NS.Safety.IsForbidden(frame) and frame:IsShown()
-        and not frame.isDocked and not frame.isTemporary and not frame.minimized then return frame end
+    return WindowOwner(C.ChatWindow(index))
 end
 
 local function FloatingTitle(index)
@@ -235,11 +242,77 @@ function C.UpdateFloatingMoverBounds(self)
     return changed
 end
 
+-- Blizzard's window store and the host's undo states mean the full window:
+-- a collapsed one opens while it is read or saved.
+local function Opened(frame, callback, owner)
+    local visual = owner or M.visuals[frame]
+    local collapsed = visual and visual.compactHeight
+    if collapsed and visual.frame == ChatFrame1 then
+        -- Only the selected tab controls the shared dock height.
+        local selected = C.DockSelection() or ChatFrame1
+        if not S.Public(selected) then return end
+        visual = M.visuals[selected]
+        if not visual then return end
+    end
+    if collapsed then C.UpdateCompactHeight(visual, true) end
+    local x, y = callback(frame)
+    if collapsed then C.UpdateCompactHeight(visual) end
+    return x, y
+end
+
+local function ForgetSave(visual)
+    visual.savedOwner, visual.savedWidth, visual.savedHeight = nil, nil, nil
+end
+
+-- A native drop saves the dock's height under the dragged window's ID.
+local function StoreFullWindow(frame, visual, dropped)
+    local source = WindowOwner(frame, dropped or visual.savedOwner)
+    local owner = source and M.visuals[source]
+    if not owner then return end
+    if visual.savedOwner and visual.savedOwner ~= owner then ForgetSave(visual) end
+    local small, full = owner.smallHeight, owner.fullHeight
+    if not small or not Finite(full) or small >= full then return end
+    local id = frame:GetID()
+    if not Finite(id) then return end
+    local width, stored = GetChatWindowSavedDimensions(id)
+    if not Finite(stored) or not visual.savedOwner and stored == full then return end
+    if not Finite(width) or width <= 0 then return end
+    local collapsed = math.abs(stored - small) < 1
+    if C.LayoutLocked() then
+        if not collapsed then return end
+        -- A reload can precede regen. Leave the frame and its anchors alone.
+        SetChatWindowSavedDimensions(id, width, full)
+        visual.savedOwner, visual.savedWidth, visual.savedHeight = owner, width, full
+        return true
+    end
+    local pending = visual.savedWidth == width and visual.savedHeight == stored and stored == full
+    if visual.savedOwner then ForgetSave(visual) end
+    if pending or collapsed then Opened(frame, FCF_SavePositionAndDimensions, owner) end
+end
+
+-- A grip click stores the collapsed height even if Blizzard reports no resize.
+function C.StoreFullWindows()
+    if M.active and NS.ChatState.IsMoving() then return end
+    local queued, clear = false, not M.active or not M.config.compactChat
+    for frame, visual in pairs(M.visuals) do
+        if visual.smallHeight or visual.savedOwner then
+            if frame ~= ChatFrame1 and StoreFullWindow(frame, visual) then queued = true end
+            if clear then
+                visual.smallHeight = nil
+                ForgetSave(visual)
+            end
+        end
+    end
+    if queued then S.Queue("chat") end
+end
+
+local function Corner(frame) return frame:GetLeft(), frame:GetBottom() end
+
 local function Capture(index)
     local frame = Floating(index)
     local scale = frame and Scale(frame)
     if not scale then return end
-    local x, y = frame:GetLeft(), frame:GetBottom()
+    local x, y = Opened(frame, Corner)
     local rootX, rootY = UIParent:GetLeft(), UIParent:GetBottom()
     if not (Finite(x) and Finite(y) and Finite(rootX) and Finite(rootY)) then return end
     return { x = x * scale - rootX, y = y * scale - rootY, generation = generations[index] or 0 }
@@ -270,7 +343,7 @@ local function Place(index, state, x, y, preview)
         if not (Finite(frame:GetWidth()) and Finite(frame:GetHeight())) then return false end
         frame:ClearAllPoints()
         frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
-        FCF_SavePositionAndDimensions(frame)
+        Opened(frame, FCF_SavePositionAndDimensions)
     end
     if bounds and S.editMode then Bounds(bounds, frame) end
     return true
@@ -340,6 +413,11 @@ end
 
 function C.FloatingWindowClosed(frame, fallback)
     frame = fallback or frame or FCF_GetCurrentChatFrame()
+    local visual = M.visuals[frame]
+    if visual then
+        visual.smallHeight = nil
+        ForgetSave(visual)
+    end
     if M.active and frame and frame ~= DEFAULT_CHAT_FRAME then C.SuspendMessages(frame) end
     if frame and not NS.Safety.IsForbidden(frame) then
         local index = frame:GetID()
@@ -381,11 +459,17 @@ C.WatchFloatingClosures = C.ScanFloatingClosures
 
 function C.FloatingDragStopped(frame)
     if not M.active then return end
-    if NS.InCombat() then
-        S.Queue("chat")
-        return
+    local combat = NS.InCombat()
+    if frame and not NS.Safety.IsForbidden(frame) then
+        local docked, visual = frame.isDocked, M.visuals[frame]
+        if S.Public(docked) and not docked and not combat then
+            C.ApplyWindow(M, frame, true)
+        elseif frame ~= ChatFrame1 and visual and M.config.compactChat and StoreFullWindow(frame, visual, true) then
+            S.Queue("chat")
+        end
     end
-    if frame and not NS.Safety.IsForbidden(frame) and not frame.isDocked then C.ApplyWindow(M, frame, true) end
+    if combat then return end
+    if not M.nativeDragRefreshPending then C.StoreFullWindows() end
     if S.editMode then
         C.UpdateFloatingMoverBounds(M)
         S.RefreshOwnedMovers("chat")
