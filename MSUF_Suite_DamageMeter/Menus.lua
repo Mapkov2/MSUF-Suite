@@ -88,6 +88,7 @@ end
 -- A role or Mythic+ pick (writes) under an overlay changes only the saved
 -- meter, which shows when the overlay ends. A pick by hand ends the overlay.
 function D.SetWindowType(win, meterType, writes)
+    if not writes and M.loginPicks then M.loginPicks[win] = true end
     if writes and win.overlay then
         if win.cfgType ~= meterType then win.cfgType, writes[D.KEYS[win.index].Type] = meterType, meterType + 1 end
         return
@@ -489,6 +490,7 @@ function D.CloseWindow(win)
         return false
     end
     ShiftEdited(index, count)
+    if M.loginPicks then M.loginPicks[win] = nil end
     windowRemovals = windowRemovals + 1
     D.SetShown(win, false)
     win.cfgType, win.cfgSession, win.sessionID = nil, nil, nil

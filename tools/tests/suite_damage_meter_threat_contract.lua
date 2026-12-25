@@ -521,4 +521,101 @@ assert(not Registered("UNIT_THREAT_LIST_UPDATE") and not Registered("PLAYER_TARG
 -- WoW Forever's sample players keep the bare name (owner 2026-12-11; Retail's carry the realm, Data.lua D.SampleName).
 local samplePlayer=D.ThreatSample().combatSources[2]
 assert(samplePlayer.name=="WARRIOR" and D.SampleName("Player 1")=="Player 1","a WoW Forever sample player carries a realm")
-print("suite_damage_meter_threat_contract: OK (picker tile, Omen rows, pull row, pull warning, restricted sinks, C filter, coalesced paints)")
+------------------------------------------------------------------ meter per role follows the talent build
+-- Every class has one specialization on WoW Forever, a damage dealer. The active talent group and its trees name the role.
+do
+    local TYPE,class,group,ready,bear,fighting=D.TYPE,"WARRIOR",1,true,false,false
+    local points={{5,0,46},{20,31,0}} -- spent per tree, for each talent group
+    UnitClass=function(unit) if unit=="player" then return class,class end return classes[unit],classes[unit] end
+    UnitAffectingCombat=function() return fighting end
+    Enum.SpellBookSpellBank={Player=0}
+    C_SpellBook={IsSpellKnown=function(id) return bear and id==407995 end}
+    C_ChallengeMode={IsChallengeModeActive=function() return false end}
+    C_SpecializationInfo={GetSpecialization=function() return 1 end,
+        GetSpecializationInfo=function() return 1491,class,"",0,"DAMAGER" end,GetActiveSpecGroup=function() return group end,
+        GetCombatConfigIDForSpecGroup=function(index) return ready and index+10 or nil end}
+    C_Traits={GetConfigInfo=function() return {treeIDs={201}} end,
+        GetGroupDisplayInfoByTreeID=function() return {{groupID=5},{groupID=7},{groupID=8}} end,
+        GetGroupCurrencyInfo=function(config,ids)
+            local costs={}
+            for i=1,3 do costs[i]={traitNodeGroupID=ids[i],currencyInfos={{spent=points[config-10][i]}}} end
+            return costs
+        end}
+    assert(S.Set("damageMeter","windowCount",1) and not Registered("ACTIVE_COMBAT_CONFIG_CHANGED"),
+        "a meter without role choices listens to talent changes")
+    local picks={w1RoleTank=TYPE.DamageTaken+2,w1RoleHealer=TYPE.HealingDone+2,w1RoleDamager=TYPE.Dps+2}
+    local keep={w1RoleTank=1,w1RoleHealer=1,w1RoleDamager=1}
+    assert(S.SetMany("damageMeter",picks))
+    local function Talents(index,spent)
+        group,points[index]=index,spent or points[index]
+        Event("ACTIVE_COMBAT_CONFIG_CHANGED",index+10)
+        return win.meterType
+    end
+    Event("PLAYER_ENTERING_WORLD",true,false)
+    assert(win.meterType==TYPE.DamageTaken,"a Protection warrior logged in without the tank meter")
+    assert(Talents(2)==TYPE.Dps,"the Fury talent group did not bring the damage dealer meter")
+    D.SetWindowType(win,TYPE.Absorbs)
+    assert(Talents(2,{31,20,0})==TYPE.Absorbs,"a change inside one role replaced the player's own pick")
+    assert(Talents(1)==TYPE.DamageTaken,"back to Protection: no tank meter")
+    class="PRIEST"
+    assert(Talents(1,{31,20,0})==TYPE.HealingDone,"a Discipline priest got no healer meter")
+    class,bear="DRUID",true
+    assert(Talents(1,{0,46,5})==TYPE.DamageTaken,"a bear got no tank meter")
+    bear=false
+    assert(Talents(1)==TYPE.Dps,"a cat got no damage dealer meter")
+    D.SetWindowType(win,TYPE.Absorbs)
+    assert(Talents(1,{10,10,10})==TYPE.Absorbs,"undecided talents changed the meter")
+    ready=false
+    assert(Talents(1,{0,0,51})==TYPE.Absorbs,"missing talent data changed the meter")
+    ready=true
+    -- The talents are not read in a fight. Its end names the role at once, not with the later repaint, which a hidden
+    -- interface drops: a reload only notes it, a login applies its pick unless the player picked a meter in that fight.
+    class,points="WARRIOR",{{5,0,46},{20,31,0}}
+    local function Fight(login,during)
+        for i=1,login and debug.getinfo(M.Enable,"u").nups or 0 do
+            if debug.getupvalue(M.Enable,i)=="roleLoginApplied" then debug.setupvalue(M.Enable,i,false) end
+        end
+        fighting=true
+        for _,on in ipairs({false,true}) do S.Config("damageMeter").enabled=on;S.Apply("damageMeter") end
+        combat=true
+        Event("PLAYER_ENTERING_WORLD",login,not login)
+        if during then during() end
+        combat=false
+        if during then fighting=false end
+        Event("PLAYER_REGEN_ENABLED") -- also exercise a simulated late flag when there is no manual pick
+        fighting=false
+        return win.meterType
+    end
+    assert(Fight(false)==TYPE.Absorbs,"a reload replaced the player's own pick")
+    assert(Talents(2)==TYPE.Dps,"the first talent switch after a reload in combat was missed")
+    group=1
+    assert(Fight(true)==TYPE.DamageTaken,"a login in a fight brought no tank meter at its end")
+    assert(S.SetMany("damageMeter",{windowCount=2,w2RoleTank=TYPE.DamageTaken+2,w2Type=TYPE.DamageDone+1}))
+    assert(Fight(true,function() D.SetWindowType(win,TYPE.Absorbs) end)==TYPE.Absorbs,
+        "the login's role pick replaced the meter picked in that fight")
+    assert(D.windows[2].meterType==TYPE.DamageTaken and M.config.w2Type==TYPE.DamageTaken+1 and M.config.w1Type==TYPE.Absorbs+1,
+        "a pick in window one cancelled the login role for window two")
+    assert(Talents(2)==TYPE.Dps,"the talent switch after that pick was missed")
+    -- A settings edit while the login role waits belongs to that window alone.
+    group,ready=1,false
+    assert(S.Set("damageMeter","w2Type",TYPE.DamageDone+1))
+    Fight(true)
+    assert(S.Set("damageMeter","w1Type",TYPE.Absorbs+1))
+    ready=true
+    Event("PLAYER_ENTERING_WORLD",false,false)
+    assert(M.config.w1Type==TYPE.Absorbs+1 and win.meterType==TYPE.Absorbs,"the login role replaced the meter chosen in the settings")
+    assert(M.config.w2Type==TYPE.DamageTaken+1 and D.windows[2].meterType==TYPE.DamageTaken,"a settings edit cancelled the other window's role")
+    assert(S.SetMany("damageMeter",{windowCount=1,w2RoleTank=1}))
+    -- Without a role choice nobody listens: a new one compares with the role of its own moment.
+    for _,case in ipairs({{1,TYPE.Absorbs,"a change inside the role of a new choice replaced the player's own pick"},
+        {2,TYPE.Dps,"the role from before the choices were off hid the next switch"}}) do
+        assert(S.SetMany("damageMeter",keep) and not Registered("ACTIVE_COMBAT_CONFIG_CHANGED"),"the talent event outlived the last role choice")
+        group=1
+        assert(S.SetMany("damageMeter",picks))
+        D.SetWindowType(win,TYPE.Absorbs)
+        assert(Talents(case[1])==case[2],case[3])
+        Talents(2)
+    end
+    assert(S.SetMany("damageMeter",keep))
+end
+print("suite_damage_meter_threat_contract: OK (picker tile, Omen rows, pull row, pull warning, restricted sinks, C filter, coalesced paints, role by talent build)")

@@ -123,6 +123,7 @@ do
         assert(suffixes[suffix], "closing a window would not move " .. suffix)
     end
     -- Closing window 2 moves the later windows' new settings down and frees the last slot.
+    C_SpecializationInfo = { GetSpecialization = function() return nil end }
     Settings({ windowCount = 3, w3Scale = 130, w3ClickThrough = 3, w3HideDelve = true, w3RoleTank = 5 })
     assert(D.CloseWindow(D.windows[2]))
     assert(c.w2Scale == 130 and c.w2ClickThrough == 3 and c.w2HideDelve == true and c.w2RoleTank == 5
@@ -502,7 +503,7 @@ end
 
 ------------------------------------------------------------------ meter per role next to Mythic+
 do
-    local role, specIndex, keyActive = "TANK", 1, false
+    local role, specIndex, keyActive = "DAMAGER", 1, false
     C_SpecializationInfo = { GetSpecialization = function() return specIndex end,
         GetSpecializationInfo = function(index) return 250 + index, "Spec", "", 0, role end }
     C_ChallengeMode = { IsChallengeModeActive = function() return keyActive end }

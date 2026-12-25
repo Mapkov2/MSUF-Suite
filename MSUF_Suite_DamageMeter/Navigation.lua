@@ -85,8 +85,16 @@ end
 -- WoW Forever has no Mythic+ choices, so its roles always apply.
 local ROLE_KEYS = { TANK = "RoleTank", HEALER = "RoleHealer", DAMAGER = "RoleDamager" }
 
--- The setting suffix of the current specialization's role, or nil.
-local function PlayerRole()
+-- WoW Forever has one specialization per class, a damage dealer: the talent build names the role there.
+local BUILD_ROLES = { protWarrior = "RoleTank", protPaladin = "RoleTank", guardian = "RoleTank",
+    holyPaladin = "RoleHealer", discipline = "RoleHealer", holyPriest = "RoleHealer", restoShaman = "RoleHealer", restoDruid = "RoleHealer" }
+
+-- The setting suffix of the current specialization's role, or nil. event: the running combat event, if any.
+local function PlayerRole(event)
+    if NS.Client.isForever then
+        local build = NS.Client.ForeverBuild(event)
+        return build and (BUILD_ROLES[build] or "RoleDamager")
+    end
     local index = C_SpecializationInfo.GetSpecialization()
     if not S.Finite(index) or index < 1 then return nil end
     local role = select(5, C_SpecializationInfo.GetSpecializationInfo(index))
@@ -97,15 +105,20 @@ local function KeyOwnsWindow(keys)
     return not NS.Client.isForever and M.config[keys.MythicType] > 1 and C_ChallengeMode.IsChallengeModeActive() == true
 end
 
+-- When the login role arrives late, only windows picked by hand in the meantime keep their meter.
 function D.ApplyRoleMeters(role)
     role = role or PlayerRole()
-    M.role = role
-    if not role then return end
+    if not role then
+        M.role, M.loginPicks = false, {}
+        return
+    end
+    local keep = M.loginPicks
+    M.role, M.loginPicks = role, nil
     local writes = {}
     for i = 1, M.config.windowCount do
         local win, keys = D.windows[i], D.KEYS[i]
         local meter = M.config[keys[role]]
-        if meter > 1 and not KeyOwnsWindow(keys) then
+        if meter > 1 and not (keep and keep[win]) and not KeyOwnsWindow(keys) then
             if win then D.SetWindowType(win, meter - 2, writes) else writes[keys.Type] = meter - 1 end
         end
     end
@@ -113,17 +126,17 @@ function D.ApplyRoleMeters(role)
 end
 
 -- A start outside the login (reload, switched on again) keeps the meters and
--- only notes the role to compare with. false: the client does not name it yet.
+-- only notes the role to compare with.
 function D.NoteRole()
-    if D.WantsRoleMeters() then M.role = PlayerRole() or false end
+    M.role = PlayerRole() or false
 end
 
 -- PLAYER_SPECIALIZATION_CHANGED: a change inside one role keeps a meter the
 -- player picked by hand. A role the client does not name says nothing.
-function D.RoleChanged()
-    local role = PlayerRole()
+function D.RoleChanged(_, event)
+    local role = PlayerRole(event)
     if not role then return end
-    if M.role == false then
+    if M.role == false and not M.loginPicks then
         M.role = role
     elseif role ~= M.role then
         D.ApplyRoleMeters(role)

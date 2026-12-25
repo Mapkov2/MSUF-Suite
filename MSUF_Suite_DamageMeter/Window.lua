@@ -163,6 +163,7 @@ function D.SyncWindow(win)
     local c, keys = M.config, D.KEYS[win.index]
     local meterType = c[keys.Type] - 1
     if meterType ~= win.cfgType then
+        if M.loginPicks and win.cfgType then M.loginPicks[win] = true end
         D.ClearTarget(win)
         win.cfgType, win.meterType, win.overlay = meterType, meterType, nil
         D.SyncWatch()

@@ -375,8 +375,10 @@ local function LateRepaint()
     D.MarkAll()
     D.PaintDirty()
 end
-local function CombatEnd()
+local function CombatEnd(self, event)
     D.InvalidateTargets()
+    -- A role the fight kept back. Its picks join the fight's own pending writes, flushed once below.
+    if M.role == false then D.RoleChanged(self, event) end
     M.inCombat = false
     -- Only the floating timer keeps this; it keeps what it showed: the combat
     -- clock while it shows tenths (Timer.lua), else the session duration.
@@ -413,7 +415,7 @@ local roleLoginApplied = false
 local function ApplyLoginRole()
     if roleLoginApplied then return end
     roleLoginApplied = true
-    D.ApplyRoleMeters()
+    if D.WantsRoleMeters() then D.ApplyRoleMeters() end
 end
 
 -- isInitialLogin: the first world entry of a session, when the role meters apply.
@@ -427,7 +429,7 @@ local function World(self, event, isInitialLogin, isReloadingUi)
     if combat and not M.inCombat then CombatStart(self) elseif not combat and M.inCombat then CombatEnd() end
     M.available, M.reason = S.DamageMeterAvailability()
     if Public(isInitialLogin) and isInitialLogin == true then ApplyLoginRole()
-    elseif M.role == false then D.NoteRole() end
+    elseif M.role == false then D.RoleChanged() end
     D.EvaluateVisibility(true)
     D.PruneRemoteSpecs()
     D.MarkAll()
@@ -552,6 +554,11 @@ function D.UpdateEvents()
     if entries and not M.events.PLAYER_ENTERING_WORLD then D.NoteInstance() end
     Want("PLAYER_ENTERING_WORLD", entries, World)
     Want("PLAYER_SPECIALIZATION_CHANGED", roles or remoteSpecs, SpecChanged, not remoteSpecs and "player" or nil)
+    -- Each new watch compares against the role at its start, including same-role spec changes.
+    if roles then
+        if M.role == nil then D.NoteRole() end
+    elseif M.role ~= nil then M.role, M.loginPicks = nil, nil end
+    Want("ACTIVE_COMBAT_CONFIG_CHANGED", roles and NS.Client.isForever, D.RoleChanged)
     Want("INSPECT_READY", remoteSpecs, D.RemoteSpecReady)
     Want("ZONE_CHANGED_NEW_AREA", possible, World)
     Want("PLAYER_LEVEL_CHANGED", not M.available, LevelChanged)
@@ -621,14 +628,11 @@ function M:Enable()
     M.preview, M.pendingWrites, M.lastDuration, M.nextPaint = false, nil, nil, nil
     D.SessionTypes()
     D.TrackUIVisibility()
+    -- Deferred startup missed world entry. Let the login callback read the role once after Enable.
+    local login = NS.startingModules and NS.loginKind == "login" and not roleLoginApplied
+    if login then M.role = false end
     self:Refresh()
-    -- Deferred startup can follow the first world entry; apply that login's
-    -- role once here when its event has already passed. Reload keeps picks.
-    if NS.startingModules and NS.loginKind == "login" and not roleLoginApplied then
-        ctx:After(0, ApplyLoginRole)
-    else
-        D.NoteRole()
-    end
+    if login then ctx:After(0, ApplyLoginRole) end
 end
 
 -- The meter hotkey can also hide the QoL action tracker. Its export repaints
@@ -720,7 +724,7 @@ function M:Disable()
         M.events[event], M.eventUnits[event] = nil, nil
         self.context:RemoveEvent(event)
     end
-    M.threatOn = false
+    M.threatOn, M.role, M.loginPicks = false, nil, nil
 end
 
 local movers

@@ -5,8 +5,9 @@ dofile(root .. "/tools/tests/suite_damage_meter_contract.lua")
 local f = assert(MSUF_DM_FIXTURE)
 local D, S, NS, M = f.D, f.S, f.NS, f.M
 local TYPE = D.TYPE
+local roleReads = 0
 C_SpecializationInfo = {
-    GetSpecialization = function() return 1 end,
+    GetSpecialization = function() roleReads = roleReads + 1 return 1 end,
     GetSpecializationInfo = function() return 1, "Spec", "", 0, "HEALER" end,
 }
 C_ChallengeMode = { IsChallengeModeActive = function() return false end }
@@ -42,12 +43,14 @@ M.Enable = function(self)
     return enable(self)
 end
 NS.startingModules = true
+roleReads = 0
 Enabled(true)
 NS.startingModules = nil
 assert(enableCalls == 1 and D.windows[1].meterType == TYPE.DamageDone,
     "login role selection re-entered Enable before activation completed")
 f.RunAfters(0)
 assert(enableCalls == 1, "applying login roles enabled the module a second time")
+assert(roleReads == 1, "deferred login read the role more than once")
 assert(D.windows[1].meterType == TYPE.HealingDone and M.config.w1Type == TYPE.HealingDone + 1,
     "late module startup lost the first world entry's role selection")
 D.SetWindowType(D.windows[1], TYPE.Absorbs)
@@ -105,6 +108,19 @@ do
     named = true
     f.Event("PLAYER_ENTERING_WORLD", false, true)
     Spec("HEALER", TYPE.HealingDone, "the world entry of a reload did not note the role")
+
+    -- With all choices off, even a same-role spec switch after rearming must keep a manual pick.
+    assert(S.SetMany("damageMeter", { w1RoleTank = 1, w1RoleHealer = 1 }))
+    assert(S.Set("damageMeter", "w1RoleHealer", TYPE.HealingDone + 2))
+    Pick()
+    Spec("HEALER", TYPE.Absorbs, "a same-role spec switch after rearming replaced the manual pick")
+
+    -- Without a role choice nobody listens: the role from before must not hide the way back to it.
+    assert(S.SetMany("damageMeter", { w1RoleTank = 1, w1RoleHealer = 1 }))
+    role = "TANK"
+    assert(S.SetMany("damageMeter", { w1RoleTank = TYPE.DamageTaken + 2, w1RoleHealer = TYPE.HealingDone + 2 }))
+    Pick()
+    Spec("HEALER", TYPE.HealingDone, "the role from before the choices were off hid the next change")
 
     Pick()
     keyActive = true
