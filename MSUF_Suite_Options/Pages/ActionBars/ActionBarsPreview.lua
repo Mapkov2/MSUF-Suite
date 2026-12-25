@@ -699,9 +699,10 @@ local function Paint(ui)
     local count = c[p .. "Buttons"]
     local shown = ReadTiles(ui, bar, count, c)
     local gridCount = bar == Suite.ActionBarEnum.BAR.STANCE and shown or count
-    local percent = bar <= Suite.ActionBarEnum.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
+    local rectHeight = bar <= Suite.ActionBarEnum.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
         and Suite.ActionBarButtonShape(c.buttonShape, c.uiShape) == "RECTANGLE"
-        and c[p .. "HeightPercent"] or 100
+    ui.heightEdgeEligible = rectHeight
+    local percent = rectHeight and c[p .. "HeightPercent"] or 100
     local metrics = Preview.ButtonMetrics(ui, c[p .. "Size"], c[p .. "Spacing"], percent)
     local size, gap, buttonHeight = metrics.width, metrics.spacing, metrics.height
     local columns, rows, r = Suite.ActionBarGrid(gridCount, c[p .. "Rows"], c[p .. "Vertical"])

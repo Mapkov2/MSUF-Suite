@@ -186,7 +186,8 @@ local function ClassColorSwitch(env, row, color)
     end
     P.SkinColorFocus.Bind(row.widgets[1], skin, role, color.label)
     P.SkinColorFocus.Bind(switch, skin, role, color.label)
-    P.M.AddTooltip(switch, Tr("Class color"), Tr("Uses your character's class color, checked once when you log in."))
+    P.M.AddTooltip(switch, Tr("Class color"), Tr("Uses your character's class color, checked once when you log in."),
+        { hook = true })
     row.widgets[#row.widgets + 1] = switch
 end
 

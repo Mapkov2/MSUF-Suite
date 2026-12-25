@@ -32,7 +32,8 @@ function P.BuildQoLComfortActions(ctx, body, id, section, y, width)
         if NS.Client.isForever then return y end
         local button
         button = P.Button(ctx, body, "Choose dungeons", 16, y, width,
-            function() P.ComfortDungeonMenu(button) end, function() return not P.Combat() end,
+            function() if P.Available(id) then P.ComfortDungeonMenu(button) end end,
+            function() return P.Available(id) and not P.Combat() end,
             P.Meta("suite_qualityOfLife", id, "action.dungeons", "action", section))
         return y - 38
     end

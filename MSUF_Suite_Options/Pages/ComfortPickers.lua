@@ -105,10 +105,12 @@ function P.ComfortItemMenu(anchor, id, key, kind, multiple)
     end)
 end
 function P.ComfortDungeonMenu(anchor)
+    if not P.Available("groupFinderTools") or P.Combat() then return end
     local valid, save, read = Session("groupFinderTools", "activities")
+    local function AvailableValid() return P.Available("groupFinderTools") and valid() end
     local groups = C_LFGList.GetAvailableActivityGroups(GROUP_FINDER_CATEGORY_ID_DUNGEONS, Enum.LFGListFilter.PvE)
     P.ContextMenu(anchor, function(_, root)
-        root:CreateButton(Tr("All dungeons"), function() save("") end)
+        root:CreateButton(Tr("All dungeons"), function() if AvailableValid() then save("") end end)
         if not NS.Public(groups) or type(groups) ~= "table" then return end
         for i = 1, math.min(#groups, 100) do
             local id = groups[i]
@@ -117,10 +119,13 @@ function P.ComfortDungeonMenu(anchor)
                 root:CreateCheckbox(name, function()
                     local _, seen = IDs(read(), 64)
                     return seen[id] == true
-                end, function() if valid() then Toggle(id, true, read, save, 64) end end)
+                end, function() if AvailableValid() then Toggle(id, true, read, save, 64) end end)
             end
         end
     end)
+end
+local function HideOwnedTip(owner)
+    if GameTooltip then NS.Safety.HideOwnedTooltip(owner) end
 end
 local function NativeItemID(text)
     local id = type(text) == "string" and tonumber(text)
@@ -144,9 +149,8 @@ function P.ComfortSelectedItem(ctx, button, id, key, fallback)
         GameTooltip:SetItemByID(item)
         GameTooltip:Show()
     end)
-    button:HookScript("OnLeave", function()
-        if not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-    end)
+    button:HookScript("OnLeave", HideOwnedTip)
+    button:HookScript("OnHide", HideOwnedTip)
 end
 
 -- Dungeon portals: which learned portals the minimap flyout and the DataText
@@ -189,9 +193,8 @@ local function PortalRows(frame)
                         GameTooltip:SetSpellByID(self.choice.id)
                         GameTooltip:Show()
                     end)
-                    row:HookScript("OnLeave", function(self)
-                        if not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-                    end)
+                    row:HookScript("OnLeave", HideOwnedTip)
+                    row:HookScript("OnHide", HideOwnedTip)
                 end
                 frame.rows[count], row.choice = row, choice
                 row:ClearAllPoints()

@@ -396,7 +396,12 @@ local function QolRow(env, row, spec)
     if id == PORTALS and rule.key == "portalSet" then
         local button = P.T.Button(row.frame, "Choose dungeon portals", env.controlWidth - 16, 24)
         button:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16, y)
-        button:SetScript("OnClick", function(self) P.DungeonPortalMenu(self) end)
+        button:SetScript("OnClick", function(self)
+            if P.RuleEnabled(PORTALS, rule) then P.DungeonPortalMenu(self) end
+        end)
+        P.M.TrackRefresh(env.ctx, function()
+            P.W.SetControlEnabled(button, P.RuleEnabled(PORTALS, rule) == true)
+        end)
         row.widgets[#row.widgets + 1] = button
         y = y - 30
     end

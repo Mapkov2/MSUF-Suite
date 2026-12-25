@@ -193,8 +193,8 @@ local function SpellLinks(grid, frame, width)
         local styleKey = CDM.KEYS[Page.selected].glowStyle
         if styleKey and (not style or style == 0) then style = P.Get(ID, styleKey) end
         Page.SetRaw(grid.glow.value, Page.PlaceOwner(tile.key) and Page.PlaceText(tile) or Tr(glows[style] or glows[1]))
-        local sound = type(ov) == "table" and ov.sound
-        Page.SetRaw(grid.sound.value, type(sound) == "string" and sound ~= "" and sound or Tr("None"))
+        local soundKey = "sound"
+        Page.SetRaw(grid.sound.value, Page.SoundLabel(type(ov) == "table" and ov[soundKey] or nil))
         Page.SetRaw(grid.move.value, Page.ShortName(Page.selected))
     end
 end

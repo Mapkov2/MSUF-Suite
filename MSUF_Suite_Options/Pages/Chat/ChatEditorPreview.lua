@@ -237,6 +237,15 @@ local function GateOpen(resize)
     return resize.gate ~= "sidebarPanel" or P.Get(ID, "panelAlpha") > 0
 end
 
+function Preview.ModuleEnabled(key)
+    local module = Key(key)
+    return P.Available(module) and P.Get(module, "enabled") == true
+end
+
+function Preview.CanResizeKey(resize, key)
+    return resize ~= nil and GateOpen(resize) and Preview.ModuleEnabled(key) and not P.Combat()
+end
+
 -- Stored size, or the drawn size while the setting is 0 (automatic / native)
 -- or while the window's size lock is off (Blizzard sizes it then).
 local function Stored(key, drawn, unlocked)
@@ -247,9 +256,11 @@ end
 
 -- One write (one undo step): the values of one module, plus the lock.
 function Preview.WriteSizes(resize, sizes)
+    if P.Combat() then return false end
     local values, module = {}, ID
     for key, value in pairs(sizes) do
         local owner, rule = Key(key)
+        if not (P.Available(owner) and P.Get(owner, "enabled") == true) then return false end
         module, values[rule] = owner, value
     end
     if not next(values) then return false end
@@ -327,15 +338,20 @@ end
 local function GripSpec(handle)
     local meta = handle and Meta().handles[HandleId(handle) or ""]
     local resize = meta and meta.resize
-    if not resize or not GateOpen(resize) or P.Combat() then return nil end
+    if not resize then return nil end
     local chat = current
     if resize.font and (handle.spec.prefix == "messageText" or chat and handle.region ~= chat.parts.tabGroup) then
-        local spec = FontSpec(handle, Preview.ResizeKey(resize, "font"), resize)
+        local fontKey = Preview.ResizeKey(resize, "font")
+        if not Preview.CanResizeKey(resize, fontKey) then return nil end
+        local spec = FontSpec(handle, fontKey, resize)
         -- A bubble: corner grips size its text, side grips its width.
-        if resize.width then spec.edges = SizeSpec(handle, resize) end
+        if resize.width and Preview.CanResizeKey(resize, Preview.ResizeKey(resize, "width")) then
+            spec.edges = SizeSpec(handle, resize)
+        end
         return spec
     end
-    if not (resize.width or resize.height) then return nil end
+    local sizeKey = Preview.ResizeKey(resize, "width") or Preview.ResizeKey(resize, "height")
+    if not (sizeKey and Preview.CanResizeKey(resize, sizeKey)) then return nil end
     return SizeSpec(handle, resize)
 end
 

@@ -755,26 +755,32 @@ end
 Kit.SkinUtilityButtons = function(...) return SkinUtilityButtons(...) end
 
 local combatWatcher
+local function FlushCombatPages()
+    if not combatWatcher or P.Combat() then return end
+    combatWatcher:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    local active = M.activeKey
+    local rebuild = active and combatWatcher.pages[active]
+    wipe(combatWatcher.pages)
+    if rebuild and M.InvalidatePage and M.SelectPage then
+        M.InvalidatePage(active)
+        M.SelectPage(active)
+    end
+end
+local function OnCombatEndEvent()
+    if Suite.IsCombatLocked() then return end
+    if P.Combat() and Suite.CombatGate then return Suite.CombatGate.RunOrDefer("options:appearance-combat-end", FlushCombatPages) end
+    FlushCombatPages()
+end
 local function WatchCombatEnd(pageKey)
     if not combatWatcher then
         combatWatcher = CreateFrame("Frame")
         combatWatcher.pages = {}
-        combatWatcher:SetScript("OnEvent", function(self)
-            self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-            local active = M.activeKey
-            local rebuild = active and self.pages[active]
-            wipe(self.pages)
-            if rebuild and not P.Combat() and M.InvalidatePage and M.SelectPage then
-                M.InvalidatePage(active)
-                M.SelectPage(active)
-            end
-        end)
+        combatWatcher:SetScript("OnEvent", OnCombatEndEvent)
     end
     combatWatcher.pages[pageKey] = true
     combatWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
 end
 Kit.WatchCombatEnd = WatchCombatEnd
-
 local function Build(ctx)
     local skin = Engine()
     if not skin then

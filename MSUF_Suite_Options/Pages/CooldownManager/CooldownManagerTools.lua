@@ -547,15 +547,19 @@ end
 -- key: the row it belongs to, "Glow on action-bar spell" of a buff or
 -- "Action-bar glow when usable" of a cooldown (on the spell's own button).
 function Page.ActionSample(pop, page, y, fields, key)
-    local button = pop.actionSample
+    local samples = pop.actionSamples
+    local button = samples and samples[key]
     if not (fields and fields[key]) then
-        if button and button.source == key then button:Hide() end
+        if button then button:Hide() end
         return y
     end
     if not button then
         button = NewAction(page)
-        pop.actionSample = button
+        samples = samples or {}
+        pop.actionSamples = samples
+        samples[key] = button
     end
+    pop.actionSample = button
     if button.key ~= pop.key or button.fields ~= fields then button.blocked = false end
     button.key, button.fields, button.slot = pop.key, fields, pop.slot
     button.source, button.usable = key, key == "actionUsableGlow"

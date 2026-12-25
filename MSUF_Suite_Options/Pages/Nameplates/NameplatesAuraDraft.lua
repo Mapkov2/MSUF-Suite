@@ -57,15 +57,26 @@ function D.Pending() return draft ~= nil and Owns() end
 function D.Discard()
     draft = nil
     if watcher then watcher:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+    if P.Suite.CombatGate then P.Suite.CombatGate.Cancel("nameplates:aura-draft") end
     P.Refresh()
 end
 
 local function Flush()
-    if P.Combat() then return end
+    if P.Combat() then
+        if P.Suite.CombatGate and not P.Suite.IsCombatLocked() then
+            if watcher then watcher:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+            P.Suite.CombatGate.RunOrDefer("nameplates:aura-draft", Flush)
+        end
+        return
+    end
     local pending = draft
+    if not pending then
+        if watcher then watcher:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+        return
+    end
     local valid = Owns()
     draft = nil
-    if pending and valid then P.SetMany("nameplates", pending.values) end
+    if valid then P.SetMany("nameplates", pending.values) end
     if watcher then watcher:UnregisterEvent("PLAYER_REGEN_ENABLED") end
     -- Combat may have ended after the window closed: then the menu repaints at its next open.
     S.MenuChanged()

@@ -192,11 +192,21 @@ local function PaintCard(_, frame, values)
     if isSuite then PaintSuiteMini(frame) else P.CharacterBasicPreview.PaintMini(frame, values) end
 end
 
+local function BlockedByBlizzard()
+    if GetValue("enabled") ~= true then
+        return "Choose Suite, Basic with gear details, or pure Blizzard. Toggle slot details below."
+    end
+end
+
 local function DetailChip(key, name)
     return {
-        key = key, name = name,
-        get = function() return GetValue(key) == true end,
+        key = key, name = name, blocked = BlockedByBlizzard,
+        get = function()
+            return GetValue("enabled") == true and GetValue("detailsEnabled") == true
+                and GetValue("inlineGear") == true and GetValue(key) == true
+        end,
         set = function(on)
+            if GetValue("enabled") ~= true then return end
             WriteValues(Tr(name), {
                 detailsEnabled = on or GetValue("detailsEnabled"),
                 inlineGear = on or GetValue("inlineGear"),
@@ -208,9 +218,12 @@ end
 
 local function PlainChip(key, name)
     return {
-        key = key, name = name,
-        get = function() return GetValue(key) == true end,
-        set = function(on) WriteValues(Tr(name), { [key] = on }) end,
+        key = key, name = name, blocked = BlockedByBlizzard,
+        get = function() return GetValue("enabled") == true and GetValue(key) == true end,
+        set = function(on)
+            if GetValue("enabled") ~= true then return end
+            WriteValues(Tr(name), { [key] = on })
+        end,
     }
 end
 
@@ -226,9 +239,13 @@ local function Chips()
     if not P.Suite.Client.isForever then
         table.insert(list, 4, DetailChip("showUpgradeTrack", "Upgrade track"))
         table.insert(list, 6, {
-            key = "diminishingReturns", name = "Diminishing returns",
-            get = function() return GetValue("diminishingReturns") == true end,
+            key = "diminishingReturns", name = "Diminishing returns", blocked = BlockedByBlizzard,
+            get = function()
+                return GetValue("enabled") == true and GetValue("statsEnabled") == true
+                    and GetValue("diminishingReturns") == true
+            end,
             set = function(on)
+                if GetValue("enabled") ~= true then return end
                 WriteValues(Tr("Diminishing returns"), {
                     statsEnabled = on or GetValue("statsEnabled"),
                     diminishingReturns = on,

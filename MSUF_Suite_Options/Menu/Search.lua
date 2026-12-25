@@ -699,7 +699,7 @@ function P.SearchRowAvailable(pageKey, settingKey, record)
     end
     local featureSwitch = row.suiteFeatureSwitch
     if pageKey == "suite_qualityOfLife" then
-        for _, feature in ipairs(P.QualityOfLifeSearchFeatures) do
+        for _, feature in ipairs(P.QualityOfLifeSearchFeatures or EMPTY_ROWS) do
             if feature.id == id then
                 if key == feature.switch then return true end
                 local sectionId = row.sectionId or record.sectionId

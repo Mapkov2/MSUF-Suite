@@ -108,6 +108,7 @@ end
 
 -- The provider function (sink:Layer(descriptor), MSUF_Menu2_LayerOverview.lua).
 function Layers.Rows(sink)
+    if not P.LoadEditors() then return end
     CooldownRows(sink)
     DataTextRows(sink)
     MeterRows(sink)

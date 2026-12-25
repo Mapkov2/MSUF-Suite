@@ -77,18 +77,23 @@ function Page.Chevron(button)
     return button
 end
 
--- The cursor in screen pixels.
-local function Cursor()
-    return GetCursorPosition()
-end
+local function Cursor() return GetCursorPosition() end
 local function Scale(frame)
     local scale = frame:GetEffectiveScale()
     return scale > 0 and scale or 1
 end
 Page.Cursor, Page.Scale = Cursor, Scale
-
+local tipHideHooked = setmetatable({}, { __mode = "k" })
+local function HideTip(owner)
+    if GameTooltip then P.Suite.Safety.HideOwnedTooltip(owner) end
+end
 local function ShowTip(owner, title, first, second, third)
     local tip = GameTooltip
+    if not tip or P.Suite.Safety.IsForbidden(tip) then return end
+    if owner and not tipHideHooked[owner] and owner.HookScript then
+        tipHideHooked[owner] = true
+        owner:HookScript("OnHide", HideTip)
+    end
     tip:SetOwner(owner, "ANCHOR_RIGHT")
     tip:SetText(title or "", 1, 1, 1)
     if first and first ~= "" then tip:AddLine(first, 0.82, 0.82, 0.82, true) end
@@ -99,13 +104,9 @@ local function ShowTip(owner, title, first, second, third)
     end
     tip:Show()
 end
-local function HideTip(owner)
-    if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
-end
 Page.ShowTip, Page.HideTip = ShowTip, HideTip
 
--- Popups close with the menu, on combat and on a click elsewhere. The event
--- frame listens only while one of them is open.
+-- Popups close with the menu, on combat and on clicks elsewhere while open.
 local watch
 local function AnyPopup()
     for i = 1, #Page.popups do if Page.popups[i]:IsShown() then return true end end
@@ -142,7 +143,6 @@ local function Watch()
 end
 local function PopupShown() Watch() end
 local function PopupHidden(self)
-    -- Hidden together with the menu: stay closed when the menu returns.
     if self:IsShown() then self:Hide() end
     if self.OnClosed then self:OnClosed() end
     HideTip(self)

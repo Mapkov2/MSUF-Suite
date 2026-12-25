@@ -1,13 +1,17 @@
 local _, P = ...
 local LEGACY_PAGE, LEGACY_PLANNER = "suite_qualityOfLife", "suite_planningTools"
 local actions, settings
+local function EditorsReady()
+    return not P.LoadEditors or P.LoadEditors()
+end
 local function RememberLegacyAction(id, oldKey, key, section)
     local page = P.catalog[id].page
     local old = P.Meta(LEGACY_PAGE, id, oldKey, "action").controlId
     if old then actions[old] = { page = page, id = id, key = key, section = section } end
 end
 local function EnsureLegacyTargets()
-    if actions then return end
+    if actions then return true end
+    if not EditorsReady() then return false end
     actions, settings = {}, {}
     for id in pairs(P.OwnedTools) do
         settings[id] = true
@@ -15,6 +19,7 @@ local function EnsureLegacyTargets()
     end
     settings.planningTools = true
     RememberLegacyAction("planningTools", "action.openPlanner", "action.open.characters", P.PlannerSectionID("characters"))
+    return true
 end
 
 local function RelocatedTarget(target, page, control, section)
@@ -26,6 +31,7 @@ local function RelocatedTarget(target, page, control, section)
 end
 
 local function RelocatePlannerTarget(target)
+    if not EditorsReady() then return end
     local id = "planningTools"
     local page = P.catalog[id].page
     local tab = (target.sectionId or ""):match("^suite_planningTools_(%w+)$")
@@ -49,17 +55,19 @@ function P.ResolveToolSearchTarget(page, target)
     end
     if not target then return end
     if page == LEGACY_PLANNER then return RelocatePlannerTarget(target) end
-    if target.prepareKind == "suiteCDMBar" then return P.ResolveCDMInspectionTarget(page, target) end
+    if target.prepareKind == "suiteCDMBar" then
+        if not EditorsReady() then return end
+        return P.ResolveCDMInspectionTarget(page, target)
+    end
     if page == LEGACY_PAGE or page == "gameplay" then
         local id, key = (target.settingKey or ""):match("^msufsuite%.([^.]+)%.(.+)$")
         local rule = target.controlId and id and P.catalog[id] and P.catalog[id].rules[key]
-        if rule and rule.section and P.QoLLayerSection(id, rule.section) then
+        if rule and rule.section and EditorsReady() and P.QoLLayerSection(id, rule.section) then
             -- The setting route runs the widget's preparation and reveals its layer.
             return page, RelocatedTarget(target, page, nil, target.sectionId)
         end
     end
-    if page ~= LEGACY_PAGE then return end
-    EnsureLegacyTargets()
+    if page ~= LEGACY_PAGE or not EnsureLegacyTargets() then return end
     local action = actions[target.controlId]
     if action then
         local meta = P.Meta(action.page, action.id, action.key, "action", action.section)

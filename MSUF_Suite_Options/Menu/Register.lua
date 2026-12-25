@@ -539,6 +539,7 @@ local function SkinArea(key, group, label, order, id, skinKeys, shapeKeys, ids, 
                 -- The host also tries to match the shape during this gesture.
                 -- A pending confirmation owns both changes until accepted.
                 deferred = true
+                if not P.LoadEditors() then return false end
                 return P.CDMPage.ConfirmIconBorder(key, true, function()
                     WriteSkin(id, skinKeys, shapeKeys, ids, value, borderKeys)
                 end)

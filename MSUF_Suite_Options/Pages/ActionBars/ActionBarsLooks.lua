@@ -231,8 +231,8 @@ local function OverviewBar(o, index)
         P.PreviewInteraction.Outline(self, on or Selected(self))
         if self.motion then Motion.OverviewPointer(self, on) end
     end
-    bar:SetScript("OnEnter", function(self) Hover(self, true) end)
-    bar:SetScript("OnLeave", function(self) Hover(self, false) end)
+    bar:HookScript("OnEnter", function(self) Hover(self, true) end)
+    bar:HookScript("OnLeave", function(self) Hover(self, false) end)
     o.bars[index] = bar
     return bar
 end

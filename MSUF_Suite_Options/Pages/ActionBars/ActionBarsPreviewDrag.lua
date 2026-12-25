@@ -213,11 +213,15 @@ local function Uniform(key)
         write = function(value) if not P.Combat() then return P.Set(ID, key, value) end end }
 end
 
--- The button's bottom edge: its height in percent of the size (square buttons, bars 1-10).
-local function HeightEdge(region, key)
+-- The button's bottom edge: its height in percent of the size (rectangle action buttons, bars 1-10).
+local function HeightEdge(ui, region, key)
     local rule = Rule(key)
-    local square = P.Get(ID, "buttonShape") == P.Suite.ActionBarEnum.BUTTON_SHAPE.SQUARE
-    if not (square and Live(key)) or P.Get(ID, (key:gsub("HeightPercent$", "RoundButtons"))) then return nil end
+    local eligible = ui and ui.heightEdgeEligible
+    if eligible == nil then
+        eligible = not P.Get(ID, (key:gsub("HeightPercent$", "RoundButtons")))
+            and P.Suite.ActionBarButtonShape(P.Get(ID, "buttonShape"), P.Get(ID, "uiShape")) == "RECTANGLE"
+    end
+    if not (eligible and Live(key)) then return nil end
     local function Percent(height) return Clamp(rule, height / math.max(1, region:GetWidth()) * 100) end
     return { mode = "wh", axes = "y", grow = { .5, .5 },
         read = function() return nil, region:GetHeight() end,
@@ -293,7 +297,7 @@ function Drag.SizeSpec(ui, handle, region)
     local key = info.size and not info.size:find("%s") and Expand(info.size)
     local spec = Live(key) and Uniform(key)
     if handle == "button" then
-        local edge = HeightEdge(region, Expand(info.height))
+        local edge = HeightEdge(ui, region, Expand(info.height))
         if spec then spec.edges = edge end
         return spec or edge
     end

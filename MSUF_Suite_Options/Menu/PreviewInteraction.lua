@@ -226,6 +226,7 @@ local STEPS = { shift = 10, ctrl = 10 }
 local SELECTED = { selectedField = "_selectedHandle" }
 local function MoveHint(region, entry)
     P.M.AddTooltip(region, Tr("Position"), Tr("Drag to move this element."), {
+        hook = true,
         enabled = function() return not entry.can or entry.can(region) end,
     })
 end

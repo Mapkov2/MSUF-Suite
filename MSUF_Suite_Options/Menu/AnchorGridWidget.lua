@@ -227,7 +227,7 @@ end
 -- The host's tooltip anchor and colours (MSUF_Menu2_Support.lua AddTooltip).
 local function ShowTip(button, title, reason)
     local tip = GameTooltip
-    if not tip then return end
+    if not tip or Suite.Safety.IsForbidden(tip) then return end
     tip:SetOwner(button, "ANCHOR_RIGHT")
     tip:SetText(title, 1, 1, 1, 1, true)
     local note = button.holder.row.anchorNote
@@ -238,8 +238,7 @@ end
 
 -- Hides only a tooltip this button owns (W.HideDisabledReason).
 local function HideTip(button)
-    local tip = GameTooltip
-    if tip and tip:IsOwned(button) then tip:Hide() end
+    if GameTooltip then Suite.Safety.HideOwnedTooltip(button) end
 end
 
 local function CellEnter(cell)
@@ -253,6 +252,15 @@ local function CellLeave(cell)
     local holder = cell.holder
     if holder.hover == cell then holder.hover = nil end
     Touch(holder, cell)
+    HideTip(cell)
+end
+
+local function CellHide(cell)
+    local holder = cell.holder
+    if holder.hover == cell then
+        holder.hover = nil
+        Touch(holder, cell)
+    end
     HideTip(cell)
 end
 
@@ -297,6 +305,7 @@ local function NewCell(holder, point)
     cell:EnableMouse(cell.value ~= nil)
     cell:SetScript("OnEnter", CellEnter)
     cell:SetScript("OnLeave", CellLeave)
+    cell:SetScript("OnHide", CellHide)
     cell:SetScript("OnClick", Choose)
     return cell
 end
@@ -315,6 +324,7 @@ local function NewChip(holder, value)
     chip:SetScript("OnClick", Choose)
     chip:HookScript("OnEnter", ChipEnter)
     chip:HookScript("OnLeave", HideTip)
+    chip:HookScript("OnHide", HideTip)
     return chip
 end
 

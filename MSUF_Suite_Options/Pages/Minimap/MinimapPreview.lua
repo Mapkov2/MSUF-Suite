@@ -482,12 +482,11 @@ local function BuildIconTargets(ui)
     north:SetPoint("CENTER", ui.compass, "CENTER")
 end
 
--- Setup owns a separate canvas. Share the editor art and element painters,
--- but never create selection handles, acquire the live map or read an editor draft.
 function P.PaintSetupMinimap(canvas, config, hover)
     local ui = canvas.setupMinimap
     if not ui then
         TEXTS, ICONS = Data.Texts(), Data.Icons()
+        Layers.Index()
         ui = P.MinimapPreviewExtras.NewSetupCanvas(canvas)
         BuildMapTargets(ui)
         BuildTextTargets(ui)

@@ -49,7 +49,9 @@ function Rows.CraftingWindow(section)
     end
     row.get = function() return P.Get(ID, row.id) end
     row.set = function(value) P.Set(ID, row.id, value) end
-    row.isEnabled = function() return P.Get(ID, "ownTradeskillsOnly") == true and not P.Combat() end
+    row.isEnabled = function()
+        return P.Get(ID, "enabled") == true and P.Get(ID, "ownTradeskillsOnly") == true and not P.Combat()
+    end
     return row
 end
 

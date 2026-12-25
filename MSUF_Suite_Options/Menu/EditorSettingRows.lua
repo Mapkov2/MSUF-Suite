@@ -434,13 +434,16 @@ function Impl.NumberField(_, env, row, data)
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     box:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
     local initial, profile, text, typed
-    box:HookScript("OnEditFocusGained", function(self)
+    local function BindBoxScript(script, handler)
+        if box:GetScript(script) then box:HookScript(script, handler) else box:SetScript(script, handler) end
+    end
+    BindBoxScript("OnEditFocusGained", function(self)
         local drawn = data.drawn and data.drawn()
         if drawn then self:SetText(tostring(drawn)) self:HighlightText() end
         initial, profile, text, typed = data.get(), P.Suite.DB, self:GetText(), false
     end)
-    box:HookScript("OnTextChanged", function(_, userInput) if userInput then typed = true end end)
-    box:SetScript("OnEditFocusLost", function(self)
+    BindBoxScript("OnTextChanged", function(_, userInput) if userInput then typed = true end end)
+    BindBoxScript("OnEditFocusLost", function(self)
         local value = self:GetText()
         if (typed or value ~= text) and profile == P.Suite.DB and initial == data.get() then
             Commit(value, typed)
@@ -712,7 +715,7 @@ function EditorRows.IconSkinStatus(env, row, id)
     if hint then
         row.hasSkinStatus = true
         hint:Hide()
-        M.AddTooltip(open, function() return value:GetText() end, function() return hint:GetText() end)
+        M.AddTooltip(open, function() return value:GetText() end, function() return hint:GetText() end, { hook = true })
         value:SetWordWrap(false)
         value:SetHeight(STATUS_LINE)
         height = math.max(STATUS_LINE, open:GetHeight() + 2)

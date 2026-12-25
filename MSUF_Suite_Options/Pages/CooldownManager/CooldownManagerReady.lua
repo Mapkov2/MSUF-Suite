@@ -286,6 +286,7 @@ end
 local function Refresh(self)
     local row, keys = self.row, self.keys
     self.aura = Page.Kind(self.slot) ~= CDM.KIND.COOLDOWN
+    local available = Available(self.slot)
     local digits = keys.digitsOnly and Get(keys.digitsOnly) and Page.Relevant(self.slot, "digitsOnly")
     self.flash, self.pulse = Get(keys.bling) and not digits, Get(keys.readyPulse)
     local flash, pulse = self.flash, self.pulse
@@ -294,7 +295,7 @@ local function Refresh(self)
     self.mode, self.screen = (flash and 1 or 0) + (pulse and 2 or 0), screen
     for mode, button in pairs(self.buttons) do
         button:SetActive(mode == self.mode)
-        button:SetEnabled(not digits or mode == 0 or mode == 2)
+        button:SetEnabled(available and (not digits or mode == 0 or mode == 2))
     end
     local advanced = bar and Get(keys.flashStyle) ~= 1
     if not self.tabs and (flash or pulse) then
@@ -310,7 +311,7 @@ local function Refresh(self)
     if self.tabs then
         self.bar:SetActive(bar)
         self.display:SetActive(screen)
-        self.move:SetEnabled(screen and Available(self.slot) and P.EditModeReady())
+        self.move:SetEnabled(screen and available and P.EditModeReady())
     end
     local y = PlaceBand(self, "trigger", (flash or pulse) and not self.aura, 30)
     y = PlaceBand(self, "gain", (flash or pulse) and self.aura, y)
@@ -339,8 +340,10 @@ function Page.ReadyEditor(env, row, spec)
     local self = { ui = env.ui, slot = slot, keys = CDM.KEYS[slot], row = row, buttons = {}, ctx = env.ctx,
         section = env.sectionId, width = env.controlWidth, Refresh = Refresh, Preview = Preview }
     local function Select(button)
-        if P.Combat() then return end
+        if not Available(self.slot) then return end
+        local digits = self.keys.digitsOnly and Get(self.keys.digitsOnly) and Page.Relevant(self.slot, "digitsOnly")
         local mode = button.mode
+        if digits and mode ~= 0 and mode ~= 2 then return end
         local values = { [self.keys.bling] = mode == 1 or mode == 3, [self.keys.readyPulse] = mode >= 2 }
         self.preferFlash = false
         P.SetMany(ID, values, Tr("When ready"))

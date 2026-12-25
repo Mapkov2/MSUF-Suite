@@ -62,7 +62,8 @@ end
 
 local function Writable(chat, entry)
     local handle = chat.viewport._selectedHandle
-    return handle == entry.handle and handle:IsVisible() and not chat.inCombat and not P.Combat()
+    return handle == entry.handle and handle:IsVisible() and not chat.inCombat
+        and P.ChatEditorPreview.CanResizeKey(entry.resize, entry.key)
 end
 
 local function Write(chat, entry, value)

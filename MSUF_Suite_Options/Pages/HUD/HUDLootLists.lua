@@ -170,7 +170,7 @@ local function ItemTip(line)
 end
 
 local function HideTip(line)
-    if not P.Suite.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(line) then GameTooltip:Hide() end
+    if GameTooltip then P.Suite.Safety.HideOwnedTooltip(line) end
 end
 
 ------------------------------------------------------------------ the row
@@ -249,6 +249,7 @@ local function Line(state, index)
     line.name:SetWordWrap(false)
     line:SetScript("OnEnter", ItemTip)
     line:SetScript("OnLeave", HideTip)
+    line:SetScript("OnHide", HideTip)
     state.lines[index] = line
     return line
 end

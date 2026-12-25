@@ -62,13 +62,20 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     return row
 end
 
+local function InnervateTargetAllowed()
+    local spec = P.catalog.innervateCue
+    return spec ~= nil and P.RuleEnabled("innervateCue", spec.rules.targetName, nil, nil, true) == true
+end
+
 local function SelectInnervateTarget()
+    if not InnervateTargetAllowed() then return end
     local name, realm = UnitFullName("target")
     if not P.Suite.PublicText(name) or not P.Suite.Public(realm) then return end
     P.Set("innervateCue", "targetName", realm and realm ~= "" and (name .. "-" .. realm) or name)
 end
 
 local function HasPlayerTarget()
+    if not InnervateTargetAllowed() then return false end
     local player = UnitIsPlayer("target")
     return P.Suite.Public(player) and player == true
 end
@@ -296,12 +303,19 @@ local function MovementSpells()
     return read, count
 end
 
+local function MovementAllowed()
+    local spec = P.catalog[MOVEMENT]
+    return spec ~= nil and P.RuleEnabled(MOVEMENT, spec.rules.spellIDs, nil, nil, true) == true
+end
+
 local function CanToggleMovementSpell(spell)
+    if not MovementAllowed() then return false end
     local read, count = MovementSpells()
     return read[spell] == true or count < 8
 end
 
 local function ToggleMovementSpell(spell)
+    if not MovementAllowed() then return end
     local kept, found = {}, false
     for token in (P.Get(MOVEMENT, "spellIDs") or ""):gmatch("%d+") do
         if tonumber(token) == spell then found = true else kept[#kept + 1] = token end

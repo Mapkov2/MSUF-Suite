@@ -123,6 +123,7 @@ end
 
 -- Find the editor that exposes the feature's own rule, including hosted rules on another module's page.
 function Owners.EditorFor(page, id, key)
+    if not P.LoadEditors() then return end
     local modules = P.EditorRegistry.Modules()
     local own = modules[id]
     if own and own.page == page and own.registry and own.registry.Setting(key) then return own, key end
@@ -144,7 +145,7 @@ local function EditorDestination(page, target)
 end
 
 function Owners.Resolve(page, target)
-    if not target then return end
+    if not target or not P.LoadEditors() then return end
     local tooltip = P.ResolveTooltipMenuTarget(page, target)
     if tooltip and (page ~= tooltip.pageKey or target.sectionId ~= tooltip.sectionId) then
         return EditorDestination("suite_tooltips", tooltip)

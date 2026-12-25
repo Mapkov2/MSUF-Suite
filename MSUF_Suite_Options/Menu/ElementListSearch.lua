@@ -620,12 +620,15 @@ local function BindKeys(panel, box, owner)
     box:SetScript("OnTextChanged", function() Apply(panel) end)
     -- A click anywhere else gives the keys back; so does the list hiding.
     box:SetScript("OnEvent", function(self) if not self:IsMouseOver() then self:ClearFocus() end end)
-    box:SetScript("OnEditFocusGained", function(self)
+    local function BindFocus(script, handler)
+        if box:GetScript(script) then box:HookScript(script, handler) else box:SetScript(script, handler) end
+    end
+    BindFocus("OnEditFocusGained", function(self)
         panel.find.focused = true
         panel.find.hint:Hide()
         self:RegisterEvent("GLOBAL_MOUSE_DOWN")
     end)
-    box:SetScript("OnEditFocusLost", function(self)
+    BindFocus("OnEditFocusLost", function(self)
         panel.find.focused = nil
         self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
         panel.find.hint:SetShown((self:GetText() or "") == "")
