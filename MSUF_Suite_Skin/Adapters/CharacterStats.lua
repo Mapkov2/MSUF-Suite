@@ -75,6 +75,11 @@ end
 
 -- Native font snapshots -----------------------------------------------------------------
 
+-- The client reads sizes and offsets back slightly different from the values set (GearGeometry.lua).
+local function Near(current, applied)
+    return type(current) == "number" and type(applied) == "number" and math.abs(current - applied) <= .01
+end
+
 -- The font's native anchors, or nil while any of them reads as a secret.
 -- GetPoint answers with secrets while the font's anchoring is secret (a stat
 -- row showing a secret value; SimpleScriptRegionResizingAPI GetPoint,
@@ -116,7 +121,7 @@ local function OwnPoint(saved)
     if Read(font.GetNumPoints, font) ~= 1 then return false end
     local point, relativeTo, relativePoint, x, y = Read(font.GetPoint, font, 1)
     return point == saved.point and relativeTo == saved.relativeTo and relativePoint == saved.relativePoint
-        and x == saved.x and y == saved.y
+        and Near(x, saved.x) and Near(y, saved.y)
 end
 
 -- A font is re-anchored only once its native anchors are held (MovePoints),
@@ -153,7 +158,7 @@ local function RebaseFont(saved)
     local font = saved.font
     local path, size, flags = Read(font.GetFont, font)
     if type(path) ~= "string" or not Number(size) then return false end
-    if saved.appliedPath and (path ~= saved.appliedPath or size ~= saved.appliedSize or (flags or "") ~= saved.flags) then
+    if saved.appliedPath and (path ~= saved.appliedPath or not Near(size, saved.appliedSize) or (flags or "") ~= saved.flags) then
         saved.path, saved.size, saved.flags = path, size, flags or ""
         saved.object = Read(font.GetFontObject, font)
     end
@@ -318,7 +323,7 @@ local function RestoreFont(font, saved)
     if not CanStyle(font) then return false end
     local path, size, flags = Read(font.GetFont, font)
     local r, g, b, a = Read(font.GetTextColor, font)
-    if path == saved.appliedPath and size == saved.appliedSize and (flags or "") == saved.flags then
+    if path == saved.appliedPath and Near(size, saved.appliedSize) and (flags or "") == saved.flags then
         if saved.object then font:SetFontObject(saved.object)
         else font:SetFont(saved.path, saved.size, saved.flags) end
     end
@@ -341,7 +346,7 @@ local function RestoreNativeStyle(v)
     end
     for frame, saved in pairs(v.heights) do
         if CanStyle(frame) then
-            if Read(frame.GetHeight, frame) == saved.applied then frame:SetHeight(saved.original) end
+            if Near(Read(frame.GetHeight, frame), saved.applied) then frame:SetHeight(saved.original) end
             v.heights[frame] = nil
         end
     end

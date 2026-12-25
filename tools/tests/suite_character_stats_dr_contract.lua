@@ -498,6 +498,70 @@ nativePane:Show()
 reopen.host:Show()
 assert(Details(6) and nativeRows[6].height > 20, "the reopen after combat did not lay the rows out")
 
+-- The client keeps font heights as 32-bit floats and reads heights and offsets back from
+-- scaled rects, so what the pane applied reads back a little different. The native look
+-- must still return.
+do
+    local DRIFT = 0.00002
+    local function Float32(value)
+        local mantissa, exponent = math.frexp(value)
+        return math.ldexp(math.floor(mantissa * 2 ^ 24 + .5), exponent - 24)
+    end
+    local function Rect(height, fields)
+        local frame = Object(fields)
+        frame.height = height
+        function frame:GetHeight() return self.height + DRIFT end
+        return frame
+    end
+    local nativeFont = {}
+    local value = Object({ size = 15, object = nativeFont })
+    function value:GetFont() return "Fonts\\FRIZQT__.TTF", self.size, "" end
+    function value:SetFont(_, size) self.size, self.object = Float32(size), nil end
+    function value:GetFontObject() return self.object end
+    function value:SetFontObject(object) self.size, self.object = 15, object end
+    function value:GetStringWidth() return 7.7 * self.size end -- "289.53 / 291.06": wider than its row at 28.
+    local rows, level = {}, Rect(29, { Value = value, width = 187 })
+    for index = 1, 9 do rows[index] = Rect(15, { Label = Object(), Value = Object() }) end
+    local label = rows[1].Label
+    label.points = { { "LEFT", rows[1], "LEFT", 11, 0 } }
+    function label:GetNumPoints() return #self.points end
+    function label:GetPoint(index)
+        local point, relativeTo, relativePoint, x, y = unpack(self.points[index])
+        return point, relativeTo, relativePoint, x + DRIFT, y - DRIFT
+    end
+    function label:ClearAllPoints() self.points = {} end
+    function label:SetPoint(...) self.points[#self.points + 1] = { ... } end
+    label.text = "Crit:"
+    local floatPane = Object({
+        ItemLevelCategory = Object({ Title = Object() }), ItemLevelFrame = level,
+        AttributesCategory = Object({ Title = Object() }), EnhancementsCategory = Object({ Title = Object() }),
+        height = 400,
+        statsFramePool = { EnumerateActive = function()
+            local index = 0
+            return function() index = index + 1; return rows[index] end
+        end },
+    })
+    for _, way in ipairs({ "option off", "window closed first" }) do
+        NS.DB.characterStats.enabled = true
+        stats.Apply(floatPane, "floats")
+        local view = assert(stats.views[floatPane])
+        stats.Refresh(view)
+        assert(value.size > 20 and value.size < 28 and level.height == 48 and rows[1].height > 15
+            and label.points[1][1] == "TOPLEFT", "the reproduction did not start with a shrunk item level and tall rows")
+        if way ~= "option off" then view.host:Hide() end
+        NS.DB.characterStats.enabled = false
+        stats.Apply(floatPane, "floats")
+        assert(value.object == nativeFont and value.size == 15,
+            way .. ": the item level text kept the skin's font at " .. value.size)
+        assert(math.abs(level.height - 29) < .01, way .. ": the item level row kept the skin's height")
+        for index = 1, 9 do
+            assert(math.abs(rows[index].height - 15) < .01, way .. ": a stat row kept the skin's height")
+        end
+        assert(#label.points == 1 and label.points[1][1] == "LEFT", way .. ": a stat label kept the skin's anchor")
+    end
+    NS.DB.characterStats.enabled = true
+end
+
 NS.GearAnnotations.IsWide = function() return false end
 
 -- The dossier collects a burst of item events into one next-frame refresh.
