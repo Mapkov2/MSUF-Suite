@@ -373,9 +373,15 @@ local function PlayerAuraRow(scene, a, debuff, sampleCount)
     local count = min(a.perRow, sampleCount)
     local w, h = debuff and a.debuffIconWidth or a.iconWidth, debuff and a.debuffIconHeight or a.iconHeight
     local width = count * w + (count - 1) * gap
-    local right = map.x + a.x + (debuff and a.debuffX or -15)
+    -- With the Suite map off, the client still has a minimap. Use the same
+    -- sample anchor as the HUD instead of dropping the configured aura rows.
+    local right = (map and map.x or scene.width - 180) + a.x + (debuff and a.debuffX or -15)
     if a.growRight then right = right - (a.perRow - count) * (w + gap) end
-    local top = map.y - a.y + (debuff and a.debuffOffset or 0)
+    local top = (map and map.y or 24) - a.y + (debuff and a.debuffOffset or 0)
+    if not map then
+        right = max(width, min(scene.width, right))
+        top = max(0, min(scene.height - h, top))
+    end
     local row = Add(scene, debuff and "playerDebuffs" or "playerAuras", debuff and "Player debuffs" or "Player buffs",
         right - width, top, width, h, "icons", a)
     row.count, row.columns, row.rows = count, count, 1
@@ -383,9 +389,18 @@ local function PlayerAuraRow(scene, a, debuff, sampleCount)
 end
 
 local function PlayerAuraRows(scene, a)
-    if not (scene.minimap and a and a.enabled) then return end
+    if not (a and a.enabled) then return end
     PlayerAuraRow(scene, a, false, scene.layout == "yulu" and 7 or 5)
     PlayerAuraRow(scene, a, true, 2)
+end
+
+local function ChatPanel(scene, chat)
+    if chat and chat.enabled ~= false and chat.lockWindowPosition and chat.lockWindowSize then
+        local padding = Number(chat.padding, 0)
+        local top = ChatTop(chat)
+        Place(scene, "chat", "Chat", 7, Number(chat.windowX, 12) - padding, Number(chat.windowY, 12) - padding,
+            Number(chat.windowWidth, 420) + padding * 2, Number(chat.windowHeight, 180) + padding + top, "list", chat)
+    end
 end
 
 local function Panels(scene, modules)
@@ -408,26 +423,22 @@ local function Panels(scene, modules)
             Number(experience.height, 18) * scale, "bar", experience)
         if experience.look == 4 then rect.fillColor = experience.customFill end
     end
-    local chat = modules.chat
-    if chat and chat.enabled ~= false and chat.lockWindowPosition and chat.lockWindowSize then
-        local padding = Number(chat.padding, 0)
-        local top = ChatTop(chat)
-        Place(scene, "chat", "Chat", 7, Number(chat.windowX, 12) - padding, Number(chat.windowY, 12) - padding,
-            Number(chat.windowWidth, 420) + padding * 2, Number(chat.windowHeight, 180) + padding + top, "list", chat)
-    end
+    ChatPanel(scene, modules.chat)
     if map and map.enabled ~= false then
+        local size = Number(map.size, 198)
+        local height = map.shape == Suite.MinimapShape.WIDE and math.floor(size * 2 / 3 + .5) or size
         tail = Place(scene, "minimap", "Minimap", map.point, Number(map.x, 0), Number(map.y, 0),
-            Number(map.size, 198), Number(map.size, 198), "map", map)
+            size, height, "map", map)
         if scene.layout == "wayfarer" and map.styleTexture == Suite.MinimapStyleTexture.CUSTOM then
             tail.artwork = map.styleTexturePath
         end
     end
     if meter and meter.enabled ~= false then
-        local limit = scene.layout == "preMidnight" and 3 or 2
-        for index = 1, min(limit, Number(meter.windowCount, 2)) do
+        for index = 1, min(5, Number(meter.windowCount, 2)) do
             local p = "w" .. index
-            Place(scene, p, "Damage meters", 9, Number(meter[p .. "X"], 0), Number(meter[p .. "Y"], 0),
-                Number(meter[p .. "Width"], 260), Number(meter[p .. "Height"], 170), "meter", meter)
+            local scale = Number(meter[p .. "Scale"], 100) / 100
+            Place(scene, p, "Damage meters", 9, Number(meter[p .. "X"], 0) * scale, Number(meter[p .. "Y"], 0) * scale,
+                Number(meter[p .. "Width"], 260) * scale, Number(meter[p .. "Height"], 170) * scale, "meter", meter)
         end
     end
     if texts and texts.enabled ~= false then
@@ -436,6 +447,9 @@ local function Panels(scene, modules)
             if texts[p .. "Enabled"] == true then
                 local width = Number(texts[p .. "Width"], 390)
                 local height = Number(texts[p .. "Height"], 26)
+                local vertical = texts[p .. "Vertical"]
+                if texts[p .. "FullScreen"] then width = vertical and scene.height or scene.width end
+                if vertical then width, height = height, width end
                 if tail and texts[p .. "MinimapDock"] then
                     tail = DockBelow(scene, "data" .. index, "Data texts", tail,
                         Number(texts[p .. "MinimapDockGap"], 0), width, height, "bar", texts)
@@ -608,7 +622,10 @@ local function BattleRes(scene, modules)
     if combatRes and combatRes.enabled and not Suite.Client.isForever then
         if chat and combatRes.anchorTarget == 2 then
             local tabX = Number(chat.config.padding, 0) + Number(chat.config.tabX, 0)
-            local tabY = chat.y - Number(chat.config.tabY, 0)
+            -- Hiding the tab artwork removes the panel, not the native
+            -- tab buttons. Anchor the counter above their actual top.
+            local tabs = Number(chat.config.tabHeight, 24)
+            local tabY = chat.y - Number(chat.config.tabY, 0) - 3 - max(0, tabs - ChatTop(chat.config))
             Add(scene, "battleRes", "Battle resurrection", chat.x + tabX, tabY - 2 - combatRes.height,
                 combatRes.width, combatRes.height, "bar", combatRes)
         else
@@ -693,30 +710,29 @@ local function Cooldowns(scene, modules)
     item.iconWidth, item.iconHeight, item.gap = size, size, gap
 end
 
-local function PreviewModules(profile, layout, overrides, scene)
+function Model.FitModules(profile, layout, overrides, scene, options)
     local source = profile and profile.suite and profile.suite.modules
     if not source then return nil end
     local modules = {}
     for _, id in ipairs({ "minimap", "damageMeter", "dataTexts", "objectives", "actionbars", "cooldownManager",
         "chat", "xpBar", "navigationHUD", "buffReminders", "actionTracker", "battleRes", "groupRaidShortcuts",
-        "lootRolls", "lootToastFilter", "lootWindow", "playerAuras" }) do
+        "lootRolls", "lootToastFilter", "lootWindow", "playerAuras", "nameplates", "questProgress", "announcements",
+        "tooltipAppearance", "skyriding", "groupBloodlust", "targetDistance", "combatStatsHUD" }) do
         local config = source[id]
         if config then
             -- Layout fitting mutates scalar fields, including chat and HUD size.
             -- Never let one viewport change the cached factory or a prior scene.
             local view = {}
             for key, value in pairs(config) do view[key] = value end
-            if overrides and overrides[id] ~= nil then view.enabled = overrides[id] == true end
             modules[id] = view
         end
     end
-    -- Reuse the installer's exact Modern edge anchoring, on private views of
-    -- the two relevant modules; the cached factory always stays untouched.
+    if options and options.useRaidEssentials ~= nil then
+        Suite.InstallerProfiles.PrepareCooldowns(modules.cooldownManager, layout, scene.keepFrames, options.useRaidEssentials)
+    end
+    Suite.Presets.ApplyLayout(modules, { layout = layout, overrides = overrides, look = options and options.look,
+        width = scene.width, height = scene.height })
     if layout == "classic" then Suite.InstallerLayout.Prepare(modules) end
-    if layout == "wayfarer" then Suite.InstallerLayout.PrepareWayfarer(modules, scene) end
-    if Suite.InstallerLayout.IsCompact(layout) then Suite.InstallerLayout.PrepareCompact(modules, scene, layout) end
-    if layout == "nexus" then Suite.InstallerLayout.PrepareNexus(modules, scene) end
-    Suite.InstallerLayout.PrepareNotices(modules, scene, layout)
     return modules
 end
 
@@ -731,7 +747,7 @@ function Model.Build(profile, frames, layout, overrides, viewport)
     if not scene.keepFrames and Suite.Presets.IsLayout(layout) then
         frames = Suite.InstallerProfiles.FitFrames(frames, scene)
     end
-    local modules = PreviewModules(profile, layout, overrides, scene)
+    local modules = Model.FitModules(profile, layout, overrides, scene, viewport)
     if not modules then return scene end
     local cooldownFirst = layout == "modernDark" or layout == "blizzard" or layout == "darkRaid" or layout == "preMidnight"
     if cooldownFirst then Cooldowns(scene, modules) end
@@ -786,5 +802,5 @@ function Model.Build(profile, frames, layout, overrides, viewport)
         Add(scene, "playerPower", "Resources", powerX, resource.y + resource.height + powerGap,
             resource.width, powerHeight, "resource", player)
     end
-    return scene
+    return scene, frames, modules
 end

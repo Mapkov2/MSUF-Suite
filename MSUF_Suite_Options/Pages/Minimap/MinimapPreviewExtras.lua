@@ -27,6 +27,22 @@ local Sky = Suite.MinimapSky
 local Extras = {}
 P.MinimapPreviewExtras = Extras
 
+function Extras.NewSetupCanvas(canvas)
+    local ui = { passive = true, canvas = canvas, layerShown = {}, art = P.CreateMinimapPreviewArt(canvas) }
+    canvas.setupMinimap, ui.map = ui, ui.art.map
+    -- Mounting the full-screen scene renumbers the frame tree. Keep map
+    -- labels above the tile clip by ancestry, even after reparenting.
+    ui.overlay = CreateFrame("Frame", nil, ui.map)
+    ui.overlay:SetAllPoints(ui.map)
+    ui.overlay:EnableMouse(false)
+    ui.ShowLayer = function(key, wanted)
+        local visible = wanted == true or ui.hover and P.MinimapElements.Active(nil, key, ui.config) == true
+        ui.layerShown[key] = visible
+        return visible
+    end
+    return ui
+end
+
 -- A live information label is already formatted with the saved source and
 -- layout. Only replace that label when a dropdown tries another format.
 function Extras.TrialText(config, name)
@@ -194,19 +210,23 @@ end
 ------------------------------------------------------------------ the day/night ring (WoW Forever)
 -- The ring is a handle above the sky's own frame: the sky (with its copy of Blizzard's ring) keeps the
 -- ring's atlas size, as in the game, and the preview's zoom scales it.
-local function BuildDayNight(ui)
+function Extras.BuildDayNight(ui)
     if not Suite.Client.isForever then return end
     local level = (tonumber((ui.canvas:GetFrameLevel())) or 0) + 5
-    local holder = CreateFrame("Frame", nil, ui.canvas)
+    local holder = CreateFrame("Frame", nil, ui.overlay or ui.canvas)
     holder:SetFrameLevel(level)
     holder:EnableMouse(false)
-    local ring = CreateFrame("Button", nil, ui.canvas)
+    local ring = CreateFrame("Button", nil, ui.overlay or ui.canvas)
     ring:SetFrameLevel(level + 2)
     holder:SetPoint("CENTER", ring, "CENTER")
     ring.holder = holder
-    HoverFill(ring)
-    ui.BindHandle(ring, "dayNight", "Day/night indicator")
-    ui.AddHandle(ring, "dayNight")
+    if ui.passive then
+        ring:EnableMouse(false)
+    else
+        HoverFill(ring)
+        ui.BindHandle(ring, "dayNight", "Day/night indicator")
+        ui.AddHandle(ring, "dayNight")
+    end
     ring:Hide()
     holder:Hide()
     ui.dayNight = ring
@@ -299,7 +319,7 @@ function Extras.Build(ui)
     local level = tonumber((ui.canvas:GetFrameLevel())) or 0
     BuildRings(ui, level + 1)
     BuildWeatherIcon(ui)
-    BuildDayNight(ui)
+    Extras.BuildDayNight(ui)
 end
 
 -- After the canvas painted the map and its elements.

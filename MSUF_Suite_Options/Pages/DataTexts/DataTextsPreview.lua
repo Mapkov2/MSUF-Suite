@@ -528,19 +528,7 @@ local function HideBar(ui)
     P.PreviewInteraction.Select(ui.selection, nil)
 end
 
-local function Paint(ui)
-    CancelDrag(ui)
-    StopPan(ui, false)
-    if ui.disposed or not ui.host:IsVisible() then return end
-    local bar = ui.barId
-    if type(bar) == "function" then bar = bar() end
-    if ui.options.scopeInfo then ui.options.scopeInfo(ui, bar) end
-    if not bar then return HideBar(ui) end
-    ui.note:Hide()
-    ui.bar = bar
-    ui.rawConfig = ui.options.config ~= nil and ReadConfig(ui) or P.PreviewConfig(ID, ui.host, Paint, ui)
-    local config, prefix = ui.config, "bar" .. bar
-    if config.enabled == false or not config[prefix .. "Enabled"] then return HideBar(ui) end
+local function DrawBar(ui, config, prefix, bar, viewport)
     local style = Suite.DataTextEffectiveStyle(config, bar)
     style.uiShape = config.uiShape
     local vertical = config[prefix .. "Vertical"] == true
@@ -550,12 +538,15 @@ local function Paint(ui)
     ui.liveStyle = style
     ui.pixel = S.PixelUnit and S.PixelUnit() or 1
     local entries = Entries(ui, config, style)
-    local span = vertical and UIParent:GetHeight() or UIParent:GetWidth()
+    local span = viewport and (vertical and viewport.height or viewport.width)
+        or (vertical and UIParent:GetHeight() or UIParent:GetWidth())
     local width, height, inset = Data.Layout(entries, config, bar, style, ui.pixel, span)
     local badge = style.bagBadge and style.bagBadgeSize or 0
     ui.sample:SetSize(width, height)
     ui.entries = entries
-    if ui.viewport then
+    if ui.setup then
+        ui.fit = 1
+    elseif ui.viewport then
         ui.sampleWidth, ui.sampleHeight = math.max(1, width), math.max(1, height, badge)
         UpdateZoom(ui)
         PlaceCamera(ui, ui.panX, ui.panY)
@@ -574,6 +565,22 @@ local function Paint(ui)
     ui.sample:Show()
     PaintBackdrop(ui, style, inset, config[prefix .. "Height"])
     for i, entry in ipairs(entries) do PaintSlot(ui, entry, config, style, i, #entries, vertical, width, height) end
+end
+
+local function Paint(ui)
+    CancelDrag(ui)
+    StopPan(ui, false)
+    if ui.disposed or not ui.host:IsVisible() then return end
+    local bar = ui.barId
+    if type(bar) == "function" then bar = bar() end
+    if ui.options.scopeInfo then ui.options.scopeInfo(ui, bar) end
+    if not bar then return HideBar(ui) end
+    ui.note:Hide()
+    ui.bar = bar
+    ui.rawConfig = ui.options.config ~= nil and ReadConfig(ui) or P.PreviewConfig(ID, ui.host, Paint, ui)
+    local config, prefix = ui.config, "bar" .. bar
+    if config.enabled == false or not config[prefix .. "Enabled"] then return HideBar(ui) end
+    DrawBar(ui, config, prefix, bar)
     RefreshSelection(ui)
 end
 
@@ -687,6 +694,12 @@ local function MakeCanvas(ui)
     local sample = CreateFrame("Frame", nil, parent)
     sample:SetPoint("CENTER", parent, "CENTER", 0, ui.viewport and 0 or (ui.options.compact and 0 or 8))
     Backdrop(ui, sample)
+end
+
+function Preview.PaintSetup(ui, config, bar, viewport)
+    if not ui.sample then MakeCanvas(ui) end
+    ui.bar, ui.config = bar, config
+    DrawBar(ui, config, "bar" .. bar, bar, viewport)
 end
 
 local function LayoutWidth(ui)

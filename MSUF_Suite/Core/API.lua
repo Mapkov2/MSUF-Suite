@@ -136,7 +136,7 @@ function API.GetSetupFramePresets()
         local id = entry[1]
         profiles[#profiles + 1] = {
             key = id, name = entry[2], compact = SetupPresetCompact(id),
-            recommended = id == defaultLayout,
+            samples = Suite.Presets.samples, recommended = id == defaultLayout,
         }
     end
     return profiles

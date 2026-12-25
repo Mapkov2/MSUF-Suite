@@ -101,7 +101,8 @@ local function Messages(parts, config)
     parts.messageTexts = texts
     local count = 0
     for text in (parts.text or ""):gmatch("[^\n]+") do count = count + 1 texts[count] = text end
-    count = math.min(count, #parts.messageLines)
+    -- The newest message is at the end of the history, even when there
+    -- are more messages than font strings in the preview.
     local spacing = C.MessageSpacing(config, parts.messageSpacing or 0)
     local point, opposite = parts.insertTop and "TOPLEFT" or "BOTTOMLEFT", parts.insertTop and "BOTTOMLEFT" or "TOPLEFT"
     for index, line in ipairs(parts.messageLines) do
@@ -118,6 +119,15 @@ local function Messages(parts, config)
     end
     parts.sample.visibleLines = parts.messageLines
     C.PaintMessageLines(parts.previewOwner, parts.sample)
+    -- Inline colour escapes can still draw glyphs on a transparent font.
+    -- Honour the complete-message pass for whole preview lines, too.
+    if config.completeMessages then
+        for index = 1, math.min(count, #parts.messageLines) do
+            local line = parts.messageLines[index]
+            local _, _, _, alpha = line:GetTextColor()
+            if S.Finite(alpha) and alpha == 0 then line:Hide() end
+        end
+    end
 end
 
 function S.ChatPaintPreviewMessages(parts)

@@ -501,10 +501,11 @@ function HostBridge.MenuCloseButton(parent)
 end
 
 ------------------------------------------------------------------ menu kit
--- Suite windows (the Adventure planner) wear Menu2's own chrome: its shell,
--- rail and host surfaces, navigation pills with atlas icons, collapse arrows
--- and search field. Menu2's theme ships in MSUF's load-on-demand options
--- addon; a window loads it on an explicit open only, never in combat.
+function HostBridge.SetupPreview()
+    local host = HostBridge.Namespace()
+    local api = host and host.HostAPI
+    if api and api.GetSetupPreview then return api.GetSetupPreview() end
+end
 local HOST_OPTIONS = "MidnightSimpleUnitFrames_Options"
 
 local function MenuTheme()

@@ -3,6 +3,11 @@ local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local Suite = {
     Skin = { RegisterMenu = function() end, AnimateContent = function() end,
         EnsureEngine = function() return true end, SetEnabled = function() end },
+    MinimapShape = { WIDE = 3 },
+    Safety = {
+        IsForbidden = function() return false end,
+        HideOwnedTooltip = function(owner) if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end,
+    },
     Client = { isForever = false, isMainline = true },
     Host = { build = "Classic" },
     RootDB = { profiles = { Default = {} } },
@@ -241,6 +246,13 @@ local function FakeFrame()
     local frame = { scripts = {}, shown = true }
     local methods = {
         SetScript = function(self, name, callback) self.scripts[name] = callback end,
+        HookScript = function(self, name, hook)
+            local previous = self.scripts[name]
+            self.scripts[name] = function(...)
+                if previous then previous(...) end
+                hook(...)
+            end
+        end,
         CreateFontString = function(self)
             local label = FakeFrame()
             label.parent = self
@@ -271,6 +283,7 @@ local function FakeFrame()
         GetVerticalScroll = function(self) return self.offset or 0 end,
         SetVerticalScroll = function(self, offset) self.offset = offset end,
         SetText = function(self, value) self.text = value end,
+        IsShown = function(self) return self.shown == true end,
         Show = function(self) self.shown = true end,
         Hide = function(self) self.shown = false end,
         SetShown = function(self, shown) self.shown = shown end,
@@ -298,6 +311,8 @@ UIParent = FakeFrame()
 UIParent:SetSize(2560, 1440)
 GetPhysicalScreenSize = function() return UIParent:GetWidth(), UIParent:GetHeight() end
 GameTooltip = FakeFrame()
+function GameTooltip:SetOwner(owner) self.owner = owner end
+function GameTooltip:IsOwned(owner) return self.owner == owner end
 IsLoggedIn = function() return true end
 ReloadUI = function() end
 GetLocale = function() return "enUS" end
@@ -305,6 +320,7 @@ UISpecialFrames = {}
 
 -- The fake Suite carries its preset strings itself: the setup presets count as loaded.
 assert(loadfile(root .. "/MSUF_Suite/Core/ExperienceBarLayout.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/IndicatorLayout.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/Presets.lua"))("MSUF_Suite", Suite)
 Suite.Presets.Publish({})
 -- The scale goes through the Suite's host bridge; this MSUF has no host API v1.
@@ -324,6 +340,10 @@ assert(loadfile(root .. "/MSUF_Suite/Core/InstallerModules.lua"))("MSUF_Suite", 
     assert(loadfile(root .. "/MSUF_Suite/Core/Installer.lua"))("MSUF_Suite", Suite)
 local installerFinished = 0
 EventRegistry = { TriggerEvent = function(_, event)
+    if event == "MSUFSuite.Installer.Opened" then
+        assert(Suite.Installer.IsOpen(), "setup opening was signalled before the window appeared")
+        return
+    end
     assert(event == "MSUFSuite.Installer.Finished", "unexpected installer signal")
     assert(not Suite.Installer.IsFirstRunPending(), "setup signalled before it finished")
     installerFinished = installerFinished + 1
@@ -771,6 +791,12 @@ do
     GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
     Suite.Suite.Availability = function() return true end
     row.scripts.OnEnter(row)
+    row.scripts.OnHide(row)
+    assert(not GameTooltip:IsShown(), "hidden module left a tooltip")
+    GameTooltip:SetOwner(window)
+    GameTooltip:Show()
+    row.scripts.OnLeave(row)
+    assert(GameTooltip:IsShown(), "leaving a module closed another tooltip")
     GameTooltip.AddLine, Suite.Suite.Availability = nil, nil
     assert(GameTooltip.text == "Discussion" and lines[1] == "Description du chat",
         "a module tooltip shows its English catalog title or description")

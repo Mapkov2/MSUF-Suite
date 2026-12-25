@@ -523,6 +523,18 @@ do
     c.displayStyle=2
     taxi=false;m.active=true;m:Enable()
     local bar=m.host.bar
+    do
+        local parent, small = Widget(UIParent), Widget(UIParent)
+        function small:GetHeight() return 16 end
+        local example = {names={"Origin","Stop","Destination"},destination="Destination"}
+        local host = S.DrawFlightTimerPreview(parent,c,example,false,small)
+        assert(host.title.points.TOPLEFT[3]==-1 and host.bar.points.TOPLEFT[3]==-(1+c.fontSize+5),
+            "setup used a floating timer inside the short XP bar")
+        S.TickFlightTimerPreview(parent,1)
+        assert(host.time.text=="1:41" and #covers==0 and host~=m.host, "preview touched the live timer")
+        S.DrawFlightTimerPreview(parent,c,example,false)
+        assert(host.title.points.TOPLEFT[3]==-7 and #covers==0, "free sample inherited the old XP slot")
+    end
     assert(bar and bar.shown and bar.statusTexture=="media:MSUF Lucent" and bar.height==4,
         "the Timer bar lost its MSUF texture or height")
     assert(math.abs(bar.barColor[1]-0x4a/255)<.001 and math.abs(bar.barColor[3]-0xf5/255)<.001,"the Timer bar ignored its color")

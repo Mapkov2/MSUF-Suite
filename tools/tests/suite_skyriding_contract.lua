@@ -110,6 +110,7 @@ MSUFSuite = suite
 dofile(root .. "/tools/tests/suite_test_support.lua").SquareShape(root, suite)
 local private = {}
 assert(loadfile(root .. "/MSUF_Suite/Core/QoLCardPalette.lua"))("MSUF_Suite", suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/IndicatorLayout.lua"))("MSUF_Suite", suite)
 for _, file in ipairs({ "Bootstrap", "Skyriding" }) do
     local path = file == "Skyriding" and arg[2] or nil
     assert(loadfile(path or dofile(root .. "/tools/tests/addon_file.lua")(root, "MSUF_Suite_QualityOfLife", file) .. ".lua"))("MSUF_Suite_QualityOfLife", private)
@@ -415,6 +416,12 @@ assert(not module.host:IsShown(), "preview enabled the disabled live HUD")
 parent:SetScale(2)
 S.DrawSkyridingPreview(parent, config, sample, { scale = .5, width = 200, height = 90 })
 local view = parent.suiteFlightPreview
+S.TickSkyridingPreview(parent, 0)
+local speed, vigor = view.speedValue.text, view.vigor.count.text
+S.TickSkyridingPreview(parent, 2.5)
+assert(speed ~= view.speedValue.text and vigor ~= view.vigor.count.text, "stationary flight example")
+assert(chargeReads == readCount and cooldownReads == cooldownCount and sounds == soundCount)
+assert(not view.host.OnUpdate and not module.host:IsShown())
 assert(math.abs(view.edges[1].height * view.host:GetEffectiveScale() - config.borderSize) < .001,
     "first fitted flight paint used stale scale for edges")
 -- The real material is shared by live pips and the menu-owned flight scene.

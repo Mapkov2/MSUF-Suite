@@ -220,10 +220,11 @@ function Style.BarWidth(classic, horizontal)
     return (classic and 152 or 230) * horizontal
 end
 
-function Style.BarDimensions(mode, choice, horizontal, vertical)
+-- A staged style belongs to the preset, before its CVars take effect.
+function Style.BarDimensions(mode, choice, horizontal, vertical, stagedStyle)
     if mode ~= 2 then return end
-    local style = Style.NativeStyleValue(choice)
-    local classic = Style.ClassicNativePlate(choice)
+    local style = stagedStyle or Style.NativeStyleValue(choice)
+    local classic = stagedStyle == 6 or stagedStyle == nil and Style.ClassicNativePlate(choice)
     local health = not classic and (style == 0 or style == 2 or style == 3) and 20 or 10
     local cast = not classic and (style == 2 or style == 4) and 16 or 10
     return Style.BarWidth(classic, horizontal), health * vertical,

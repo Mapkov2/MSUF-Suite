@@ -38,7 +38,6 @@ local function Create(self)
     local host, panel, edges = S.QoLCard(CARD)
     if self.previewParent then
         host:SetParent(self.previewParent)
-        host:SetFrameStrata(self.previewParent:GetFrameStrata())
     end
 
     local icon = S.CreateTexture(host, nil, "ARTWORK")
@@ -587,6 +586,8 @@ function S.DrawBattleResPreview(parent, config, _, viewport)
     end
     view.config, view.previewViewport = config, viewport
     Create(view)
+    -- Setup reuses this host between the inline preview and full screen.
+    view.host:SetFrameStrata(parent:GetFrameStrata())
     Place(view)
     view.maximum:SetText("/3")
     local hasRecharge = SampleTime(view)

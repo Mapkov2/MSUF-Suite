@@ -5,6 +5,45 @@ local List = {}
 Suite.InstallerModules = List
 local Text = Suite.Text
 
+-- A module choice overrides the factory value. Absent modules have no value.
+function List.Enabled(profile, id, overrides)
+    local config = profile.suite.modules[id]
+    if not config then return nil end
+    local override = overrides and overrides[id]
+    if override ~= nil then return override == true end
+    return config.enabled == true
+end
+
+function List.Paint(f, profile, overrides)
+    for _, row in ipairs(f.moduleRows) do
+        local enabled = profile ~= nil and List.Enabled(profile, row.id, overrides) == true
+        local blocked = f.quick and f.quickBlocked[row.id]
+        row:SetEnabled(not blocked)
+        row:SetAlpha(blocked and .55 or 1)
+        Suite.InstallerAppearance.Style(row, enabled)
+        local tag = Text(enabled and "On" or "Off")
+        row.state:SetText(overrides[row.id] ~= nil and ("* " .. tag) or tag)
+    end
+    if f.moduleReset then
+        local dirty = next(overrides) ~= nil
+        f.moduleReset:SetAlpha(dirty and 1 or 0.45)
+        f.moduleReset:SetEnabled(dirty)
+    end
+end
+
+-- Counts the modules step 4 offers on this client.
+function List.Summary(frame, profile, overrides, useRaidEssentials)
+    local enabled = 0
+    for _, row in ipairs(frame.moduleRows) do
+        if profile and List.Enabled(profile, row.id, overrides) then enabled = enabled + 1 end
+    end
+    local summary = Text("%d / %d enabled"):format(enabled, #frame.moduleRows)
+    if not Suite.Client.isForever and profile and List.Enabled(profile, "cooldownManager", overrides) then
+        summary = summary .. " - " .. (useRaidEssentials and Text("MSUF spec cooldowns") or Text("Blizzard cooldowns"))
+    end
+    return summary
+end
+
 local function ModuleRow(parent, id, panel, label, toggle)
     local card = panel(parent, 0, 0, 250, 22, true)
     card.id = id
@@ -16,9 +55,9 @@ local function ModuleRow(parent, id, panel, label, toggle)
     card.focus:SetText(">")
     card.focus:Hide()
     card:SetScript("OnClick", function() toggle(id) end)
-    card:SetScript("OnEnter", function(self)
+    card:HookScript("OnEnter", function(self)
         local spec = Suite.SuiteCatalog[id]
-        if not spec then return end
+        if not spec or Suite.Safety.IsForbidden(GameTooltip) then return end
         local tooltip = GameTooltip
         tooltip:SetOwner(self, "ANCHOR_RIGHT")
         tooltip:SetText(Text(spec.title or id))
@@ -31,7 +70,8 @@ local function ModuleRow(parent, id, panel, label, toggle)
         end
         tooltip:Show()
     end)
-    card:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    card:HookScript("OnLeave", Suite.Safety.HideOwnedTooltip)
+    card:HookScript("OnHide", Suite.Safety.HideOwnedTooltip)
     return card
 end
 
@@ -134,6 +174,10 @@ local function BuildFilterBar(window, panel, label, navButton, scroll, onReset)
     window.moduleLegend:SetText(Text("* = changed from the preset"))
 end
 
+function List.Offered(spec)
+    return not (spec and (spec.settingsOnly or spec.available and not spec.available()))
+end
+
 function List.Build(window, panel, label, navButton, style, toggle, onReset)
     -- ScrollFrameTemplate supplies native wheel input and a draggable bar on
     -- Retail and Forever. Content never extends into the footer/navigation.
@@ -150,7 +194,7 @@ function List.Build(window, panel, label, navButton, style, toggle, onReset)
         local spec = Suite.SuiteCatalog[id]
         -- The catalog's client requirement: a module this client cannot run is not offered; settings only
         -- (Shapes) are no module to turn on.
-        if not (spec and (spec.settingsOnly or spec.available and not spec.available())) then
+        if List.Offered(spec) then
             local row = ModuleRow(content, id, panel, label, toggle)
             local title = (spec and spec.title) or id
             row.searchText = (Text(title) .. " " .. title .. " " .. id):lower()
@@ -166,7 +210,6 @@ function List.Build(window, panel, label, navButton, style, toggle, onReset)
                 List.Show(window, true)
                 scroll:SetVerticalScroll(0)
             end)
-        tab:SetScript("OnLeave", function(self) style(self, key == window.moduleTab) end)
         window.moduleTabs[key] = tab
     end
     BuildFilterBar(window, panel, label, navButton, scroll, onReset)
@@ -190,6 +233,20 @@ local function BlockedModules(window)
     window.quickNotice = table.concat(notices, "  /  ")
 end
 
+-- Trying another preset does not select it. Its conflicts still apply, but
+-- previewing it must not write choices into that preset's draft.
+function List.PreviewChoices(window, overrides)
+    if not window.quick then return overrides end
+    local choices = overrides
+    for id in pairs(window.quickBlocked) do
+        if overrides[id] ~= false then
+            if choices == overrides then choices = Suite.CopyValue(overrides) end
+            choices[id] = false
+        end
+    end
+    return choices
+end
+
 function List.PrepareQuick(window, layout, overrides, factory)
     if not window.quick then return end
     if not window.quickLayout then BlockedModules(window) end
@@ -209,13 +266,14 @@ local function QuickButtons(window, toggle)
         button.caption:SetFontObject("GameFontHighlightSmall")
         button.caption:SetSize(117, 30)
         button.key, button.title = id, name
-        button:SetScript("OnEnter", function(self)
-            if not self.reason then return end
+        button:HookScript("OnEnter", function(self)
+            if not self.reason or Suite.Safety.IsForbidden(GameTooltip) then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(self.reason)
             GameTooltip:Show()
         end)
-        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        button:HookScript("OnLeave", Suite.Safety.HideOwnedTooltip)
+        button:HookScript("OnHide", Suite.Safety.HideOwnedTooltip)
         buttons[#buttons + 1] = button
     end
     Add("cast", Text("Player Castbar"), function()

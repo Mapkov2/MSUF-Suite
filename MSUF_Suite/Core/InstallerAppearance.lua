@@ -109,20 +109,19 @@ function A.Panel(parent, x, y, width, height, button)
         marker:SetWidth(2)
         record.marker, panel.suiteSelectionMarker = marker, marker
         local enter, leave = panel:GetScript("OnEnter"), panel:GetScript("OnLeave")
-        -- Call the original UI painter from persistent hooks: later profile
-        -- and module handlers replace scripts without losing hover cleanup.
-        panel:SetScript("OnEnter", nil)
-        panel:SetScript("OnLeave", nil)
-        panel:HookScript("OnEnter", function(self)
+        panel:SetScript("OnEnter", function(self)
             record.hovered = true
             if enter then enter(self) end
             PaintPanel(record)
         end)
-        panel:HookScript("OnLeave", function(self)
+        local function Leave(self)
+            if not record.hovered then return end
             record.hovered = false
             if leave then leave(self) end
             PaintPanel(record)
-        end)
+        end
+        panel:SetScript("OnLeave", Leave)
+        panel:HookScript("OnHide", Leave)
         if nativeButton then Bridge.MenuButtonLabel(panel):Hide() end
     end
     PaintPanel(record)
@@ -256,20 +255,24 @@ end
 
 -- Brand, step counter, page text and progress segments.
 function A.BuildHeader(window, stepCount, welcomeCount)
-    window.brand = A.Label(window, "GameFontNormalSmall", 36, -19, 310, 17)
-    window.brand:SetText(Suite.Text("Suite Setup"))
-    window.step = A.Label(window, "GameFontNormalSmall", 455, -19, 89, 17)
-    window.step:SetJustifyH("RIGHT")
-    window.title = A.Label(window, "GameFontNormalLarge", 36, -47, 508, 30)
-    window.body = A.Label(window, "GameFontHighlight", 36, -108, 508, 57)
-    window.progress = {}
-    for i = 1, stepCount do
-        local segment = window:CreateTexture(nil, "ARTWORK")
-        segment:SetTexture(WHITE)
-        local width = (508 - (stepCount - 1) * 7) / stepCount
-        segment:SetSize(width, 3)
-        segment:SetPoint("TOPLEFT", window, "TOPLEFT", 36 + (i - 1) * (width + 7), -87)
-        window.progress[i] = segment
+    if window.setupPreview then
+        window.setupPreview.Header(window, A.Label, stepCount)
+    else
+        window.brand = A.Label(window, "GameFontNormalSmall", 36, -19, 310, 17)
+        window.brand:SetText(Suite.Text("Suite Setup"))
+        window.step = A.Label(window, "GameFontNormalSmall", 455, -19, 89, 17)
+        window.step:SetJustifyH("RIGHT")
+        window.title = A.Label(window, "GameFontNormalLarge", 36, -47, 508, 30)
+        window.body = A.Label(window, "GameFontHighlight", 36, -108, 508, 57)
+        window.progress = {}
+        for i = 1, stepCount do
+            local segment = window:CreateTexture(nil, "ARTWORK")
+            segment:SetTexture(WHITE)
+            local width = (508 - (stepCount - 1) * 7) / stepCount
+            segment:SetSize(width, 3)
+            segment:SetPoint("TOPLEFT", window, "TOPLEFT", 36 + (i - 1) * (width + 7), -87)
+            window.progress[i] = segment
+        end
     end
     window.intro = {}
     for index = 1, welcomeCount do window.intro[index] = InfoCard(window, 36, 251 - (index - 1) * 42, "", "", true) end

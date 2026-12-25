@@ -237,17 +237,151 @@ local function FitSharedNameLimit(frames)
     end
 end
 
+-- These rows belong to the factory copy. Keep the preset's filters, timers
+-- and colours, and fit both directions of growth inside the available space.
+local function PairRows(lane, count, size, y)
+    local row, shared = lane.layout, lane.layoutShared
+    lane.overrideLayout, lane.overrideSharedLayout = true, true
+    row.buffAnchor, row.debuffAnchor = "TOPRIGHT", "TOPLEFT"
+    row.buffGroupIconSize, row.debuffGroupIconSize = size, size
+    row.buffIconHeightPercent, row.debuffIconHeightPercent = 100, 100
+    row.buffSpacing, row.debuffSpacing = 2, 2
+    -- A 14px inherited timer would be wider than a compact icon.
+    local text = math.max(6, math.floor(size * .45))
+    for _, kind in ipairs({ "buff", "debuff" }) do
+        row[kind .. "CooldownTextSize"] = math.min(row[kind .. "CooldownTextSize"] or text, text)
+        row[kind .. "StackTextSize"] = math.min(row[kind .. "StackTextSize"] or text, text)
+        shared[kind .. "CooldownDecimalSeconds"] = 0
+        shared[kind .. "CooldownTextAnchor"] = "TOP"
+        shared[kind .. "StackCountAnchor"] = "BOTTOMRIGHT"
+        if size < 14 then
+            shared[kind .. "ShowCooldownText"] = false
+            shared[kind .. "ShowCooldownSwipe"] = true
+        end
+    end
+    row.buffGroupOffsetX, row.debuffGroupOffsetX = 0, 0
+    row.buffGroupOffsetY, row.debuffGroupOffsetY = y, y
+    shared.buffGrowthX, shared.debuffGrowthX = "LEFT", "RIGHT"
+    shared.buffGrowthY, shared.debuffGrowthY = "DOWN", "DOWN"
+    shared.buffPerRow, shared.debuffPerRow = count, count
+    shared.maxBuffs, shared.maxDebuffs = count, count
+    return row
+end
+
+local function FitPetAuras(units, pet, layout)
+    -- An unconfigured pet otherwise inherits a player-sized twelve-icon lane.
+    local lane = units.pet
+    if not pet or pet.enabled == false or not pet.width or not pet.height or lane and (lane.overrideLayout or lane.overrideSharedLayout) then return end
+    lane = lane or {}
+    units.pet = lane
+    lane.layout, lane.layoutShared = lane.layout or {}, lane.layoutShared or {}
+    if layout == "wayfarer" then
+        -- The player and raid occupy the rows above and below the pet.
+        local row = PairRows(lane, 2, 12, 0)
+        row.buffGroupOffsetX, row.debuffGroupOffsetX = 29, -29
+    elseif layout == "modernDark" or layout == "yulu" then
+        -- Keep the external name clear. On narrow Modern Dark only one
+        -- pair fits between the pet and the left edge of the action bars.
+        local row = PairRows(lane, 2, 10, 0)
+        row.buffAnchor = "TOPLEFT"
+        row.debuffGroupOffsetX = pet.width + 3
+        row.buffGroupOffsetX = layout == "modernDark" and pet.width + 3 or pet.width + 27
+        if layout == "modernDark" then row.buffGroupOffsetY = 12 end
+    else
+        local size = math.min(14, math.floor((pet.width - 8) / 4))
+        if layout == "glow" then size = 10 end
+        PairRows(lane, 2, size, layout == "glow" and size + 2 or -pet.height - 3)
+    end
+end
+
+function Picker.FitUnitDetails(frames, layout)
+    local g = frames.general
+    if layout == "blizzard" and g then
+        -- A separate label below the cast would cover the next boss name
+        -- and the first row of target auras.
+        if g.bossCastSpellNamePosition == "BELOW" then g.bossCastSpellNamePosition = "LEFT" end
+        if g.castbarTargetSpellNamePosition == "BELOW" then g.castbarTargetSpellNamePosition = "LEFT" end
+    elseif g and g.castbarTargetIconSize and g.castbarTargetBarHeight
+        and layout ~= "modernDark" and (g.castbarTargetIconSize > g.castbarTargetBarHeight
+            or g.castbarTargetIconOffsetY and g.castbarTargetIconOffsetY ~= 0) then
+        -- Only Modern Dark reserves space for the tall, offset spell icon.
+        g.castbarTargetIconSize = math.min(g.castbarTargetIconSize, g.castbarTargetBarHeight)
+        g.castbarTargetIconOffsetY = 0
+    end
+    local units = frames.auras3 and frames.auras3.perUnit
+    if not units then return end
+    FitPetAuras(units, frames.pet, layout)
+    if layout == "centered" and units.player then
+        -- Place both lanes inside the gap from the detached cast to the class bar.
+        local row, player = units.player.layout, frames.player
+        local y = math.floor(g.castbarPlayerOffsetY - player.offsetY - (player.height + g.castbarPlayerBarHeight) / 2 - 2)
+        row.buffGroupOffsetY, row.debuffGroupOffsetY = y, y
+    elseif layout == "wayfarer" and units.player then
+        -- Leave the rightmost 48 pixels free for the focus frame.
+        local row = units.player.layout
+        row.buffGroupIconSize, row.debuffGroupIconSize = 22, 22
+        row.buffSpacing, row.debuffSpacing, row.debuffGroupOffsetX = 2, 2, -52
+    elseif layout == "blizzard" then
+        -- Name above, portrait to the right. Only the space below the
+        -- target cast and to the left of the boss stack is actually free.
+        if units.target then
+            local y = -frames.target.height - (frames.general.castbarTargetBarHeight or 18) - 9
+            PairRows(units.target, 3, 17, y)
+        end
+        for i = 1, 5 do
+            local lane = units["boss" .. i]
+            if lane then
+                local row = PairRows(lane, 3, 13, 0)
+                row.buffAnchor, row.buffGroupOffsetX, row.debuffGroupOffsetX = "TOPLEFT", -48, -48
+                row.debuffGroupOffsetY = -15
+            end
+        end
+    elseif layout == "yulu" and frames.boss then
+        -- Horizontal stack. Each boss gets two rows below its own cast.
+        local size = math.min(16, math.floor((frames.boss.width - 4) / 3))
+        local y = -frames.boss.height - frames.general.bossCastbarHeight - 6
+        for i = 1, 5 do
+            local lane = units["boss" .. i]
+            if lane then
+                local row = PairRows(lane, 3, size, y)
+                row.debuffGroupOffsetY = y - size - 2
+            end
+        end
+    end
+end
+
+local function FrameFit(layout, view)
+    local Layout = Suite.InstallerLayout
+    if layout == "sha" then return Suite.InstallerSha.Frames, view or Suite.InstallerPreviewModel.Viewport() end
+    if layout == "yulu" then return Suite.InstallerYulu.Frames, view or Suite.InstallerPreviewModel.Viewport() end
+    if layout == "cinematic" then return Suite.InstallerCinematic.Frames, view or Suite.InstallerPreviewModel.Viewport() end
+    if layout == "glow" then return Suite.InstallerGlow.Frames, view or Suite.InstallerPreviewModel.Viewport() end
+    if Layout.IsCompact(layout) then return Layout.CompactFrames, view or Suite.InstallerPreviewModel.Viewport() end
+    if not view then return end
+    if layout == "wayfarer" and Suite.Client.isForever then return Suite.Presets.CopyCombatText, layout end
+    if layout == "modernDark" then return Layout.ModernFrames, view end
+    if layout == "blizzard" then return Suite.Presets.BlizzardFrames, view end
+    if layout == "preMidnight" then return Suite.Presets.RaidFrames, view end
+end
+
 -- Apply the exact same final geometry to the setup card, preview and install.
 -- Wayfarer and full-scale Nexus can otherwise return the cached source itself.
 function Picker.FitFrames(source, request)
     if not source then return end
     local layout, view = request.layout, request.view or request
-    local transform, options = Suite.InstallerLayout.FrameFit(layout, view)
+    local transform, options = FrameFit(layout, view)
     if layout == "nexus" then
         transform, options = Suite.InstallerLayout.NexusFrames, request.scale or Suite.InstallerLayout.NexusScale(view)
     end
     local frames = transform and transform(source, options) or source
     if frames == source then frames = Suite.CopyValue(source) end
+    local boss = frames.boss
+    if layout == "blizzard" and boss and boss.portraitMode == "RIGHT" then
+        -- A full-sized elite dragon exceeds the fitted 62px row pitch.
+        boss.portraitSizeOverride, boss.portraitWidth, boss.portraitHeight = 40, 40, 40
+        boss.portraitOffsetX, boss.portraitOffsetY = -8, 3
+    end
+    Picker.FitUnitDetails(frames, layout)
     Picker.UseSharedFont(frames)
     FitGroup(frames.gf_party, true)
     FitGroup(frames.gf_raid, false)
@@ -487,13 +621,16 @@ end
 
 local function PaintPreviews(window, layout, look)
     local selectedProfile
-    for _, card in ipairs(window.layoutCards) do
-        local profile = window.previewProfile(card.layout)
-        local palette = Picker.HasPaletteChoice(card.layout) and look or "authored"
-        PaintSample(card.preview, Colors(profile, palette))
-        if card.layout == layout then selectedProfile = profile end
+    if not window.setupPreview then
+        for _, card in ipairs(window.layoutCards) do
+            local profile = window.previewProfile(card.layout)
+            local palette = Picker.HasPaletteChoice(card.layout) and look or "authored"
+            PaintSample(card.preview, Colors(profile, palette))
+            if card.layout == layout then selectedProfile = profile end
+        end
     end
     if not Picker.HasPaletteChoice(layout) then return end
+    if window.setupPreview then selectedProfile = window.previewProfile(layout) end
     local keys = { "bgColor", "borderColor", "barColor", "leftColor" }
     for _, control in ipairs(window.colors) do
         local colors = Colors(selectedProfile, control.look)
@@ -506,30 +643,41 @@ end
 
 function Picker.Build(window, label, card, button, style, chooseLayout, chooseLook, previewProfile)
     local cards = {}
+    window.chooseLayout = chooseLayout
     for index, entry in ipairs(Picker.Layouts) do
         local layout, name, description = entry[1], entry[2], entry[3]
-        local control = card(window, 36, 0, function() chooseLayout(layout) end)
+        local title = layout == Picker.DefaultLayout and Text("%s (recommended)"):format(Text(name)) or Text(name)
+        local function Choose() chooseLayout(layout) end
+        local control
+        if window.setupPreview then
+            control = window.setupPreview.PresetRow(window, index, card, button, title, Choose,
+                function() Suite.InstallerPreview.TryLayout(window, layout) end)
+        else
+            control = card(window, 36, 343 - (index - 1) * 20, Choose)
+            control.title:SetText(title)
+            control:SetHeight(19)
+            control.title:SetSize(256, 17)
+            control.mark:SetPoint("TOPLEFT", control, "TOPLEFT", 388, -1)
+            control.title:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -1)
+            control.preview = Sample(control)
+        end
         control.layout = layout
-        control.title:SetText(layout == Picker.DefaultLayout and Text("%s (recommended)"):format(Text(name)) or Text(name))
         control.detail:SetText(Text(description))
-        control:SetHeight(19)
-        control.title:SetSize(256, 17)
-        control.mark:SetPoint("TOPLEFT", control, "TOPLEFT", 388, -1)
-        control.title:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -1)
-        control.detail:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -20)
         control.detail:Hide()
-        control:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:SetText(Text(name))
-            GameTooltip:AddLine(Text(description), .82, .87, .92, true)
-            GameTooltip:Show()
-            if window.quick and window.hoverPreset then window.hoverPreset(layout) end
+        control:HookScript("OnEnter", function(self)
+            if not Suite.Safety.IsForbidden(GameTooltip) then
+                GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+                GameTooltip:SetText(Text(name))
+                GameTooltip:AddLine(Text(description), .82, .87, .92, true)
+                GameTooltip:Show()
+            end
+            if (window.quick or window.setupPreview) and window.hoverPreset then window.hoverPreset(layout) end
         end)
-        control:SetScript("OnLeave", function()
-            GameTooltip:Hide()
-            if window.quick and window.hoverPreset then window.hoverPreset() end
+        control:HookScript("OnLeave", function(self)
+            Suite.Safety.HideOwnedTooltip(self)
+            if (window.quick or window.setupPreview) and window.hoverPreset then window.hoverPreset() end
         end)
-        control.preview = Sample(control)
+        control:HookScript("OnHide", Suite.Safety.HideOwnedTooltip)
         cards[index], window[layout] = control, control
     end
     window.layoutCards, window.previewProfile = cards, previewProfile
@@ -547,7 +695,6 @@ function Picker.Build(window, label, card, button, style, chooseLayout, chooseLo
         control.caption:SetSize(74, 28)
         control.caption:SetFontObject("GameFontHighlightSmall")
         control.caption:SetJustifyH("CENTER")
-        control:SetScript("OnLeave", function(self) style(self, window.colorChoice == key) end)
         Swatches(control)
         window.colors[index] = control
     end
@@ -555,10 +702,8 @@ end
 
 function Picker.Show(window, shown, layout, look)
     window.colorChoice = look
-    for index, card in ipairs(window.layoutCards) do
+    for _, card in ipairs(window.layoutCards) do
         local selected = card.layout == layout
-        card:ClearAllPoints()
-        card:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 343 - (index - 1) * 20)
         card:SetShown(shown)
         window.colorStyle(card, selected)
         card.mark:SetText(selected and Text("Selected") or "")

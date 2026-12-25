@@ -38,6 +38,26 @@ local function World(root, flavor)
             elseif Support.LoadLocaleAddon(suiteRoot, name, env) then loaded[name] = true end
             return loaded[name] == true, not loaded[name] and "MISSING" or nil
         end }
+    -- The bar preview measures its sample text before setting a width.
+    local methods = mw.world.widgets.Methods
+    methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
+    if not methods.IsMouseWheelEnabled then
+        local enable = methods.EnableMouseWheel
+        function methods:EnableMouseWheel(enabled)
+            self.wheelEnabled = enabled
+            if enable then enable(self, enabled) end
+        end
+        function methods:IsMouseWheelEnabled() return self.wheelEnabled == true end
+    end
+    -- The installer previews the current profile through the class-color API.
+    -- Use the same class swatches as this menu world's unit frames.
+    env.C_ClassColor = { GetClassColor = function(class)
+        local swatch = env.RAID_CLASS_COLORS[class]
+        if not swatch then return end
+        return { r = swatch.r, g = swatch.g, b = swatch.b, GenerateHexColor = function(self)
+            return ("ff%02x%02x%02x"):format(self.r * 255 + .5, self.g * 255 + .5, self.b * 255 + .5)
+        end }
+    end }
     env.UnitGUID = function(unit) return unit == "player" and "Player-1-00000001" or nil end
     env.C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 0 end
     mw.core.Specialization.GetSpecialization = function() return client.spec end

@@ -125,10 +125,14 @@ end
 
 -- A clickable preview element that selects `key` (its part in the inspector).
 local function Target(ui, key, label, section, w, h)
-    local canvas = ui.canvas
+    local canvas = ui.overlay or ui.canvas
     local button = CreateFrame("Button", nil, canvas)
     button:SetFrameLevel((tonumber((canvas:GetFrameLevel())) or 0) + 5)
     button:SetSize(w, h)
+    if ui.passive then
+        button:EnableMouse(false)
+        return button
+    end
     button:EnableMouse(true)
     button:RegisterForClicks("LeftButtonUp")
     local hover = button:CreateTexture(nil, "OVERLAY", nil, -1)
@@ -328,8 +332,12 @@ end
 -- The map itself, the thin rim target below it and the four artwork edges.
 local function BuildMapTargets(ui)
     local map = ui.map
-    BindHandle(ui, map, "map", "Minimap", "layout")
-    AddHandle(ui, map, "map")
+    if ui.passive then
+        map:EnableMouse(false)
+    else
+        BindHandle(ui, map, "map", "Minimap", "layout")
+        AddHandle(ui, map, "map")
+    end
 
     -- Selectable map and border use separate hit areas; texts and icons sit above them.
     ui.style = Target(ui, "style", "Shape, border and shadow", "shape", 1, 8)
@@ -472,6 +480,27 @@ local function BuildIconTargets(ui)
     ui.compass:SetPoint("TOP", ui.map, "TOP", 0, -2)
     local north = T.Font(ui.compass, "GameFontHighlightSmall", "N", T.colors.text)
     north:SetPoint("CENTER", ui.compass, "CENTER")
+end
+
+-- Setup owns a separate canvas. Share the editor art and element painters,
+-- but never create selection handles, acquire the live map or read an editor draft.
+function P.PaintSetupMinimap(canvas, config, hover)
+    local ui = canvas.setupMinimap
+    if not ui then
+        TEXTS, ICONS = Data.Texts(), Data.Icons()
+        ui = P.MinimapPreviewExtras.NewSetupCanvas(canvas)
+        BuildMapTargets(ui)
+        BuildTextTargets(ui)
+        BuildIconTargets(ui)
+        P.MinimapPreviewExtras.BuildDayNight(ui)
+    end
+    ui.config, ui.hover = config, hover
+    ui.art:RefreshTerrain()
+    ui.art:Paint(config, 1, ui.layerShown, hover)
+    PaintElements(ui, config)
+    ui.zoomGroup:Hide()
+    P.MinimapPreviewExtras.PaintDayNight(ui, config, nil, ui.art.width, ui.art.height)
+    return ui
 end
 
 -- The centre guides that show while an element is dragged.

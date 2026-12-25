@@ -625,19 +625,6 @@ function Layout.ModernFrames(source, view)
     Suite.Presets.RaidGrid(frames, view, "modernDark")
     return Suite.Presets.FitCombatText(frames, "modernDark")
 end
-function Layout.FrameFit(layout, view)
-    if layout == "sha" then return Suite.InstallerSha.Frames, view or Suite.InstallerPreviewModel.Viewport() end
-    if layout == "yulu" then return Suite.InstallerYulu.Frames, view or Suite.InstallerPreviewModel.Viewport() end
-    if layout == "cinematic" then return Suite.InstallerCinematic.Frames, view or Suite.InstallerPreviewModel.Viewport() end
-    if layout == "glow" then return Suite.InstallerGlow.Frames, view or Suite.InstallerPreviewModel.Viewport() end
-    if Layout.IsCompact(layout) then return Layout.CompactFrames, view or Suite.InstallerPreviewModel.Viewport() end
-    if not view then return end
-    if layout == "wayfarer" and Suite.Client.isForever then return Suite.Presets.CopyCombatText, layout end
-    if layout == "modernDark" then return Layout.ModernFrames, view end
-    if layout == "blizzard" then return Suite.Presets.BlizzardFrames, view end
-    if layout == "preMidnight" then return Suite.Presets.RaidFrames, view end
-end
-
 local function FitHud(m, view, layout)
     local chat, meter, data, bars = m.chat, m.damageMeter, m.dataTexts, m.actionbars
     local narrow = view.width < 1500
@@ -685,6 +672,9 @@ local function FitRightColumn(m, view, layout)
     local height = math.floor(view.height)
     local short = height < 900
     if short or modern and view.width < 1200 then map.size = math.min(map.size, 180) end
+    -- Leave room above the target for the tracker's 220px minimum.
+    local portraitTop = math.floor(height / 2 + 130 - 7 - 30 - 12)
+    if not modern then map.size = math.min(map.size, math.max(120, portraitTop - 220 - 32 + (map.y or 0))) end
     local top = -(map.y or 0) + map.size + 32
     tracker.y = -top
     tracker.width = math.max(220, math.min(tracker.width, math.floor(view.width * .23)))
@@ -700,9 +690,23 @@ local function FitRightColumn(m, view, layout)
         end
         bottom = bottom + meter.w1Height
     else
-        local width = math.min(meter.w1Width, math.max(150, math.floor(view.width / 2 - (view.width < 1200 and 350 or 454))))
+        -- Include the target's half bar, detached gold portrait with its
+        -- trim, and the meter's 32px right margin. If the remaining column
+        -- is too narrow, put the entire stack below the portrait instead.
+        local center = view.width < 1200 and 246 or 350
+        local room = math.floor(view.width / 2 - center - 62 - 76 - 32)
+        if room < 200 then
+            room = math.floor(view.width / 2 - 308)
+            local available = math.floor(height / 2 - 130 - 60)
+            bottom = math.max(0, math.min(bottom, available - 108))
+            meter.w1Y = bottom
+            cutoff = math.min(cutoff, math.max(108, available - bottom))
+        end
+        local width = math.min(meter.w1Width, math.max(150, room))
+        -- Both Blizzard windows used to show identical overall damage.
+        if meter.w1Type == 1 and meter.w2Type == 1 and meter.w1Session == meter.w2Session then meter.w2Type = 3 end
         meter.w1Width, meter.w2Width = width, width
-        meter.w1Height = math.min(meter.w1Height, math.floor(cutoff * .55))
+        meter.w1Height = math.min(meter.w1Height, math.floor((cutoff - 8) * (cutoff < 128 and .5 or .55)))
         meter.w2Height = math.min(meter.w2Height, cutoff - meter.w1Height - 8)
         meter.w2Y = math.min(meter.w2Y, bottom + cutoff - meter.w2Height)
         bottom = meter.w2Y + meter.w2Height
@@ -717,7 +721,30 @@ local function FitRightColumn(m, view, layout)
         end
         bottom = math.max(bottom, Suite.Presets.ModernPanelHeight(view) + 272)
     end
+    if not modern then bottom = math.max(bottom, height - portraitTop - 12) end
     tracker.height = math.max(220, math.min(tracker.height, height - top - bottom - 12))
+end
+
+local function FitToast(toast, chat, view, layout, narrow, deck)
+    if toast then
+        toast.scale = (narrow or layout == "blizzard" and view.height < 800 or layout == "preMidnight" and view.height < 850) and 75 or 90
+        if deck then
+            local y = chat and chat.enabled and chat.lockWindowSize and chat.windowHeight + 102 or 84
+            toast.point, toast.x, toast.y = 1, 18, -math.ceil(y * 100 / toast.scale)
+        elseif layout == "modernDark" then
+            toast.y = -10
+            if Suite.Presets.CompactDark(view) then toast.scale = view.height < 750 and 50 or (view.height < 810 or view.width < 1054) and 60 or 75 end
+        elseif layout == "wayfarer" then
+            toast.x, toast.y = math.ceil(42000 / toast.scale), -math.ceil(34800 / toast.scale)
+            if view.width < 1100 then
+                toast.x, toast.y, toast.scale = 564, -924, 50
+            elseif view.width < 1180 then
+                toast.x, toast.y, toast.scale = 746, -636, 55
+            end
+        elseif layout == "nexus" and (narrow or view.height < 900) then
+            toast.point, toast.x, toast.y, toast.scale = 7, math.ceil((24 + 479 * Layout.NexusScale(view)) / .55), 148, 55
+        end
+    end
 end
 
 -- Notices are transient. Keep their lanes clear of permanent controls,
@@ -748,29 +775,12 @@ function Layout.PrepareNotices(m, view, layout)
             rolls.y = math.ceil(math.min(view.height - 120, top) * 100 / rolls.scale)
         end
     end
-    if toast then
-        toast.scale = (narrow or layout == "blizzard" and view.height < 800 or layout == "preMidnight" and view.height < 850) and 75 or 90
-        if deck then
-            local y = chat and chat.enabled and chat.lockWindowSize and chat.windowHeight + 102 or 84
-            toast.point, toast.x, toast.y = 1, 18, -math.ceil(y * 100 / toast.scale)
-        elseif layout == "modernDark" then
-            toast.y = -10
-            if Suite.Presets.CompactDark(view) then toast.scale = view.height < 750 and 50 or (view.height < 810 or view.width < 1054) and 60 or 75 end
-        elseif layout == "wayfarer" then
-            toast.x, toast.y = math.ceil(42000 / toast.scale), -math.ceil(34800 / toast.scale)
-            if view.width < 1100 then
-                toast.x, toast.y, toast.scale = 564, -924, 50
-            elseif view.width < 1180 then
-                toast.x, toast.y, toast.scale = 746, -636, 55
-            end
-        elseif layout == "nexus" and (narrow or view.height < 900) then
-            toast.point, toast.x, toast.y, toast.scale = 7, math.ceil((24 + 479 * Layout.NexusScale(view)) / .55), 148, 55
-        end
-    end
+    FitToast(toast, chat, view, layout, narrow, deck)
     local custom = { sha = Suite.InstallerSha, cinematic = Suite.InstallerCinematic, glow = Suite.InstallerGlow, yulu = Suite.InstallerYulu }
     if custom[layout] then custom[layout].Modules(m, view) end
     Suite.Presets.FitTopRows(m, view, layout)
     Suite.Presets.FitChatInput(m.chat, layout, view)
+    Suite.IndicatorLayout.FitSetup(m, view, layout)
     if layout == "nexus" then return end
     if layout == "wayfarer" then
         if quest then quest.x, quest.y, quest.scale, quest.maxNotices = 0, -282, 100, 1 end

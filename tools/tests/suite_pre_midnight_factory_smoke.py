@@ -452,8 +452,12 @@ for _, forever in ipairs({ false }) do
     assert(scene.chat.config.windowWidth == 294 and scene.chat.config.windowHeight == 123 and scene.chat.config.windowY == 39,
         "checking a narrow viewport changed the existing wide preview")
     assert(scene.chat.config.inputY == 0 and not scene.chat.config.inputPushMessages and scene.chat.config.inputHeight == 28)
-    assert((forever and not scene.battleRes) or (not forever and scene.battleRes.x == scene.chat.x + scene.chat.config.padding
-        and scene.battleRes.y + scene.battleRes.height + 2 == scene.chat.y))
+    -- Chat/Preview.lua docks the tabs 3 units above the message window.
+    -- BattleRes.lua adds a further 2 above the first tab, even without tab art.
+    local tabs = scene.chat.config
+    local tabTop = scene.height - tabs.windowY - tabs.windowHeight - 3 - tabs.tabY - tabs.tabHeight
+    assert((forever and not scene.battleRes) or (not forever and scene.battleRes.x == scene.chat.x + tabs.padding + tabs.tabX
+        and scene.battleRes.y + scene.battleRes.height + 2 == tabTop))
     assert(scene.combatTime.x + scene.combatTime.width == scene.chat.x + scene.chat.width)
     assert(scene.chat.height == scene.chat.config.windowHeight + scene.chat.config.padding + scene.chat.config.tabHeight
         and math.abs(scene.chat.y - (scene.combatTime.y + scene.combatTime.height)) <= 1)

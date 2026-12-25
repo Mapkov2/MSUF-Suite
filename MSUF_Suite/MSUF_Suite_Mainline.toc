@@ -142,6 +142,7 @@ Core\InstallerGlow.lua
 Core\InstallerCinematic.lua
 Core\InstallerYulu.lua
 Core\InstallerSha.lua
+Core\IndicatorLayout.lua
 Core\InstallerLayout.lua
 Core\Profiles.lua
 Core\ProfileRepairs.lua

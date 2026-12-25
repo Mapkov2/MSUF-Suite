@@ -368,7 +368,7 @@ local function Samples()
             quality = 4, itemLevel = 120, count = 1, bindOnPickUp = true,
             canNeed = true, canGreed = true, counts = { [1] = 2, [2] = 3, [0] = 1 },
             remaining = 42 },
-        { name = S.Text("Example equipment"), icon = "Interface\\Icons\\INV_Misc_QuestionMark",
+        { name = S.Text("Example equipment"), icon = "Interface\\Icons\\INV_Chest_Plate06",
             quality = 3, count = 1, canNeed = true, canGreed = true, choice = 1 },
         { name = S.Text("Example equipment"), icon = "Interface\\Icons\\INV_Shield_04",
             quality = 4, count = 1, finished = true, choice = 2,

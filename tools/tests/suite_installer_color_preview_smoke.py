@@ -75,6 +75,13 @@ local function Frame(parent)
     function frame:SetFontObject(value) self.font = value end
     function frame:SetJustifyH(value) self.justify = value end
     function frame:SetScript(key, callback) self.scripts[key] = callback end
+    function frame:HookScript(key, callback)
+        local before = self.scripts[key]
+        self.scripts[key] = function(...)
+            if before then before(...) end
+            callback(...)
+        end
+    end
     function frame:SetShown(value) self.shown = value end
     function frame:Hide() self:SetShown(false) end
     function frame:IsVisible() return self.shown and (not parent or parent:IsVisible()) end

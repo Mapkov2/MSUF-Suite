@@ -47,7 +47,7 @@ local function Instrument()
                 for _, hook in ipairs(hooks[name] or {}) do hook(self, ...) end
             end
         end
-        function frame:SetScript(name, callback) scripts[name] = callback; Bind(name) end
+        function frame:SetScript(name, callback) scripts[name], hooks[name] = callback, nil; Bind(name) end
         function frame:GetScript(name) return scripts[name] end
         function frame:HookScript(name, callback)
             hooks[name] = hooks[name] or {}
@@ -252,6 +252,21 @@ do
     Check(frame.preMidnight.mark:GetText() == suite.Text("Selected"), "appearance changed the layout selection")
     Check(frame.preMidnight.suiteSelectionMarker:IsShown() and not frame.blizzard.suiteSelectionMarker:IsShown(),
         "layout selection has no independent accent marker")
+    local layout, zoom = frame.blizzard, frame.layoutPreview.zoomIn
+    local oldTip = GameTooltip
+    GameTooltip = { SetOwner = function(self, owner) self.owner = owner end, SetText = function() end,
+        AddLine = function() end, Show = function() end, Hide = function(self) self.owner = nil end,
+        IsOwned = function(self, owner) return self.owner == owner end }
+    layout.scripts.OnEnter(layout)
+    SameColor(layout.fill, Hex(suite, "303332"), "layout hover")
+    GameTooltip.owner = frame
+    layout.scripts.OnLeave(layout)
+    Check(GameTooltip.owner == frame, "profile closed another tooltip")
+    GameTooltip = oldTip
+    zoom.scripts.OnEnter(zoom)
+    SameColor(zoom.fill, Hex(suite, "303332"), "zoom hover")
+    zoom.scripts.OnLeave(zoom)
+    SameColor(zoom.fill, Hex(suite, "212426"), "zoom leave")
     frame.modernDark.scripts.OnClick()
     local selected = frame.colors[1]
     local swatch = selected.swatches[3]
@@ -262,12 +277,20 @@ do
     selected.scripts.OnEnter(selected)
     selected.scripts.OnLeave(selected)
     SameColor(selected.fill, Hex(suite, "675e40"), "selected palette after hover")
+    local idle = frame.colors[2]
+    idle.scripts.OnEnter(idle)
+    SameColor(idle.fill, Hex(suite, "303332"), "inactive palette hover")
+    idle.scripts.OnHide(idle)
+    SameColor(idle.fill, Hex(suite, "212426"), "hidden palette")
     frame.colors[2].scripts.OnClick()
     Check(frame.colorChoice == "midnight", "appearance changed the chosen install palette")
     Check(frame.colors[2].suiteSelectionMarker:IsShown() and not selected.suiteSelectionMarker:IsShown(),
         "palette marker did not follow the staged choice")
     frame.next.scripts.OnClick()
     frame.next.scripts.OnClick()
+    frame.moduleTabs.qol.scripts.OnEnter(frame.moduleTabs.qol)
+    frame.moduleTabs.qol.scripts.OnLeave(frame.moduleTabs.qol)
+    SameColor(frame.moduleTabs.qol.fill, Hex(suite, "212426"), "inactive tab after leave")
     frame.moduleTabs.qol.scripts.OnEnter(frame.moduleTabs.qol)
     frame.moduleTabs.qol.scripts.OnClick()
     frame.moduleTabs.qol.scripts.OnLeave(frame.moduleTabs.qol)

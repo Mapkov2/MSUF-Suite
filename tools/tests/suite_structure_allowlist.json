@@ -598,6 +598,12 @@
   },
   {
    "file": "MSUF_Suite/Core/HostBridgeMenu.lua",
+   "kind": "addon",
+   "reason": "The shared setup scene is exported by Core 8. Older hosts use the Suite preview canvas without this optional host API. Both paths are covered by the installer contracts.",
+   "symbol": "api.GetSetupPreview"
+  },
+  {
+   "file": "MSUF_Suite/Core/HostBridgeMenu.lua",
    "symbol": "ui (= MSUF_UI)",
    "kind": "addon",
    "reason": "MSUF core shared UI is available before Options on current hosts; older hosts may lack it. The installer appearance contract covers cold core UI, an absent provider, partial older renderers and late Menu2 without loading Options."
@@ -653,7 +659,7 @@
   {
    "file": "MSUF_Suite/Core/Installer.lua",
    "kind": "client",
-   "reason": "Retail and Forever: FrameXML EventRegistry broadcasts completion after setup. Standalone host fixtures may omit the registry.",
+   "reason": "Retail and Forever: FrameXML EventRegistry broadcasts opening and completion of setup. Standalone host fixtures may omit the registry.",
    "symbol": "registry (= EventRegistry)"
   },
   {

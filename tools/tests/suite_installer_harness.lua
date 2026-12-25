@@ -52,6 +52,7 @@ local function Widget(kind)
     function methods:SetPoint(...) self.point = { ... } end
     function methods:ClearAllPoints() self.point = nil end
     function methods:SetText(text) self.text = text end
+    function methods:SetFormattedText(fmt, ...) self.text = string.format(fmt, ...) end
     function methods:GetText() return self.text end
     -- Blizzard's Slider: SetValue runs OnValueChanged when the value changes.
     function methods:SetValue(value)

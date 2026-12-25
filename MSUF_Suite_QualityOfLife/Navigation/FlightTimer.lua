@@ -403,7 +403,7 @@ end
 
 -- The options canvas owns this display. It uses the game's layouts without taking an
 -- experience-bar slot, starting a countdown or requesting a landing.
-function S.DrawFlightTimerPreview(parent, config, route, learning)
+function S.DrawFlightTimerPreview(parent, config, route, learning, slot)
     local sample = parent.suiteFlightTimerSample
     if not sample then
         sample = {}
@@ -412,7 +412,8 @@ function S.DrawFlightTimerPreview(parent, config, route, learning)
         sample.host.land:EnableMouse(false)
         sample.host.land:SetScript("OnClick", nil)
     end
-    sample.config, sample.current = config, route
+    sample.config, sample.current, sample.previewSeconds = config, route, nil
+    sample.slot = slot
     StyleDisplay(sample)
     local host = sample.host
     host.title:SetText(sample.barStyle and route.destination or route.names[1] .. " > " .. route.destination)
@@ -425,6 +426,17 @@ function S.DrawFlightTimerPreview(parent, config, route, learning)
     Arrange(sample, not learning and PREVIEW_FILL or nil)
     host:SetShown(not config.hideDisplay)
     return host
+end
+
+-- Sample clock only. The live journey, landing button and XP-bar owner are
+-- never involved in a fitting-room flight.
+function S.TickFlightTimerPreview(parent, elapsed)
+    local sample = parent.suiteFlightTimerSample
+    local seconds = 102 - math.floor(elapsed) % 102
+    if seconds == sample.previewSeconds then return end
+    sample.previewSeconds = seconds
+    sample.host.time:SetFormattedText("%d:%02d", math.floor(seconds / 60), seconds % 60)
+    PaintBar(sample, nil, nil, 1 - seconds / 255)
 end
 
 local function Elapsed(self)

@@ -100,7 +100,7 @@ GetLocale = function() return "enUS" end
 C_SpecializationInfo = { GetSpecialization = function() return nil end }
 WOW_PROJECT_ID, WOW_PROJECT_MAINLINE = 1, 1
 GameEvent = flavor == "Forever" and { RegisterCamelotEvents = function() end } or nil
-EventRegistry = { RegisterCallback = function() end }
+EventRegistry = { RegisterCallback = function() end, TriggerEvent = function() end }
 GameFontHighlightSmall = {}
 UIParent = Widget("UIParent")
 UISpecialFrames = {}
@@ -785,8 +785,13 @@ end
 
 -- Native UISpecialFrame closure follows OnHide, including Escape on Forever.
 do
-    local oldRegistry, finished = EventRegistry, 0
+    local oldRegistry, finished, opened = EventRegistry, 0, 0
     EventRegistry = { TriggerEvent = function(_, event)
+        if event == "MSUFSuite.Installer.Opened" then
+            assert(Suite.Installer.IsOpen())
+            opened = opened + 1
+            return
+        end
         assert(event == "MSUFSuite.Installer.Finished" and not Suite.Installer.IsOpen())
         finished = finished + 1
     end }
@@ -794,6 +799,7 @@ do
     Suite.Database.SetCharacterInstallationStatus("complete")
     assert(Suite.Installer.Open())
     MSUFSuiteInstallFrame:Hide()
+    assert(opened == 1, "opening setup did not set aside the CDM question")
     assert(finished == 1, "native setup closure did not release the deferred CDM choice")
     Suite.RootDB.installation = { revision = 3, status = "pending" }
     Suite.Database.SetCharacterInstallationStatus("pending")
@@ -804,6 +810,7 @@ do
     MSUFSuiteInstallFrame.close.scripts.OnClick()
     assert(finished == 2 and Suite.RootDB.installation.status == "skipped",
         "Not now did not release consent exactly once")
+    assert(opened == 3, "one notification per visible session")
     EventRegistry = oldRegistry
 end
 

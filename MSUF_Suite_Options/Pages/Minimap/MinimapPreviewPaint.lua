@@ -236,9 +236,9 @@ local function TextColor(config, name, prefix)
     return config[prefix .. "Color"] or "ffffff"
 end
 
-local function TextContent(config, name, prefix)
+local function TextContent(config, name, prefix, passive)
     local wanted = config[prefix] == true
-    if wanted and S.MinimapInfoPreviewSource and not P.MinimapPreviewExtras.TrialText(config, name) then
+    if wanted and not passive and S.MinimapInfoPreviewSource and not P.MinimapPreviewExtras.TrialText(config, name) then
         local shown, text, color, texture, invite = S.MinimapInfoPreviewSource(name)
         if shown == true and text then return shown, text, color, texture, invite end
         if shown == false then wanted = false end
@@ -300,7 +300,7 @@ end
 
 local function PaintText(ui, config, item, measure)
     local name, prefix = item.spec[1], "info" .. item.spec[1]
-    local on, sample, liveColor, texture, invite = TextContent(config, name, prefix)
+    local on, sample, liveColor, texture, invite = TextContent(config, name, prefix, ui.passive)
     local layer = name == "Difficulty" and "difficultyText" or item.spec[3]
     local shown = ui.ShowLayer(layer, on)
     local button = item.button

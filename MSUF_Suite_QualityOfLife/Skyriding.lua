@@ -26,19 +26,9 @@ local TEXT = {
     thrillSpeed = S.Text("THRILL SPEED"),
 }
 
-local function ContentTop(c) return c.displayStyle == 2 and -4 or -max(29, c.fontSize + 17) end
-local function BarHeight(c, kind)
-    local height = c[kind .. "Height"]
-    return height and height > 0 and height or c.barHeight
-end
-local function RowHeight(c, kind)
-    local height = BarHeight(c, kind or "vigor")
-    if kind == "vigor" and c.vigorDisplay == 2 then height = 45 * (c.gemScale or 100) / 100 end
-    return c.fontSize + height + 7 + c.rowGap
-end
-local function SurgeSize(c)
-    return c.surgeAutoSize ~= false and BarHeight(c, "vigor") * 2.8 or (c.surgeSize or 28)
-end
+local layout = NS.IndicatorLayout
+local BarHeight, RowHeight, ContentTop = layout.BarHeight, layout.RowHeight, layout.ContentTop
+local SurgeSize, DisplayHeight = layout.SurgeSize, layout.DisplayHeight
 local function SurgeLane(c)
     return c.showWhirlingSurge and max(48, SurgeSize(c) + 12, c.fontSize * 3 + 14) or 0
 end
@@ -315,16 +305,6 @@ local function LayoutSpeed(self, contentWidth, y)
     self.speedValue:SetPoint("BOTTOMRIGHT", self.speed, "TOPRIGHT", c.speedTextX or 0, 3 + (c.speedTextY or 0))
     self.speedText:SetSize(contentWidth - 70, c.fontSize + 2)
     self.speedValue:SetSize(68, c.fontSize + 2)
-end
-
-local function DisplayHeight(c)
-    local contentTop = ContentTop(c)
-    local surgeHeight = max(49, c.fontSize + SurgeSize(c) + 10)
-    local y = contentTop
-    if c.showSecondWind then y = y - RowHeight(c, "wind") end
-    if c.showVigor then y = y - RowHeight(c, "vigor") end
-    if c.showSpeed then y = y - RowHeight(c, "speed") end
-    return max(-y + 10, c.showWhirlingSurge and (-contentTop + surgeHeight + 10) or 0)
 end
 
 local function Layout(self)
@@ -613,6 +593,18 @@ function S.DrawSkyridingPreview(parent, config, sample, viewport)
     if config.showWhirlingSurge then DrawSurge(view, true, 0) end
     SetText(view.state, TEXT.preview)
     return view.host, config.width, view.host:GetHeight()
+end
+
+-- The installer owns the preview clock. Advancing its sample changes only
+-- the two rows that have new values, with no spell queries or flight events.
+function S.TickSkyridingPreview(parent, elapsed)
+    local view = parent.suiteFlightPreview
+    local beat = 1 - math.abs(elapsed % 10 - 5) / 5
+    local sample = view.sample
+    sample.speed = 470 + beat * 645
+    sample.vigor = 5.9 - beat * 3.8
+    if view.config.showVigor then DrawRow(view, view.vigor, true, 8, 0) end
+    if view.config.showSpeed then DrawSpeed(view, true, nil, true) end
 end
 
 function M:Enable()

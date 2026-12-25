@@ -12,6 +12,7 @@ function Presets.Publish(source)
         if type(value) == "string" then Suite[key] = value end
     end
     Presets.blizzardLooks = source.BlizzardLooks
+    Presets.samples = source.InstallerSamples
     published = true
 end
 
@@ -693,6 +694,7 @@ local function FitLayout(modules, layout, view)
     elseif layout == "wayfarer" then fit.PrepareWayfarer(modules, view)
     elseif fit.IsCompact(layout) then fit.PrepareCompact(modules, view, layout) end
     fit.PrepareNotices(modules, view, layout)
+    Suite.IndicatorLayout.Fit(modules, view)
 end
 
 -- Use the native rows. Blizzard wraps debuffs using the global icon scale,
@@ -733,9 +735,10 @@ function Presets.ApplyLayout(modules, preset)
     local layout = preset.layout
     if not Presets.IsLayout(layout) then return end
     -- An explicit installer color choice still owns the surface and trim.
-    if layout == "modernDark" and preset.look and modules.tooltipAppearance then
-        local t = modules.tooltipAppearance.tooltipLayout
-        if t then t.palette, t.borderMode = false, "suite" end
+    local tooltip = modules.tooltipAppearance
+    if layout == "modernDark" and preset.look and tooltip and tooltip.tooltipLayout then
+        local t = Shallow(tooltip.tooltipLayout)
+        t.palette, t.borderMode, tooltip.tooltipLayout = false, "suite", t
     end
     local style = MAP_SYMBOL_STYLE[layout]
     if modules.minimap and style and not preset.look then
