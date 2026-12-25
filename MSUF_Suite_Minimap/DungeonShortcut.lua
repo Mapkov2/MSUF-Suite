@@ -8,36 +8,21 @@ local function Allowed()
         and not Kiosk.IsEnabled() and not KeybindFrames_InQuickKeybindMode()
 end
 
--- Blizzard's button opens the window from secure code; the group finder
--- toggle run from addon code would leave its tab and dropdowns tainted.
+-- Only Blizzard's button opens the window: the group finder toggle run from
+-- addon code would leave its tab and dropdowns tainted.
 local function PreClick(self)
     local target = Allowed() and S.PanelButton("groupFinder") or nil
     self:SetAttribute("type", target and "click" or nil)
     self:SetAttribute("clickbutton", target)
 end
 
-local function Click(self)
-    if self:GetAttribute("type") == "click" then return end
-    if not Allowed() or not S.CanOpenNativeWindow() or Kiosk.IsEnabled() or KeybindFrames_InQuickKeybindMode() then return end
-    if P.NS.Client.isForever and type(ToggleGroupFinderFrame) == "function" then
-        ToggleGroupFinderFrame()
-    else
-        PVEFrame_ToggleFrame()
-    end
-end
 local function Ensure()
     if button then return button end
-    local template = P.NS.Client.isForever and "InsecureActionButtonTemplate" or nil
-    button = S.CreateFrame("Button", nil, MM.host, template)
+    button = S.CreateFrame("Button", nil, MM.host, "InsecureActionButtonTemplate")
     button:RegisterForClicks("LeftButtonUp")
     button:SetFrameLevel(MM.mapLevel + 5)
-    if template then
-        button:SetAttribute("useOnKeyDown", false)
-        button:SetScript("PreClick", PreClick)
-        button:HookScript("OnClick", Click)
-    else
-        button:SetScript("OnClick", Click)
-    end
+    button:SetAttribute("useOnKeyDown", false)
+    button:SetScript("PreClick", PreClick)
     local icon = S.CreateTexture(button, nil, "ARTWORK")
     button.dungeonIcon = icon
     -- The queue eye's place on the button (Elements.lua parents the eye here),

@@ -64,12 +64,7 @@ assert(rows[4][1] == "Addon memory" and rows[4][2] == "4.50 MB", "memory total i
 
 local H = dofile(root .. "/tools/tests/suite_minimap_harness.lua")
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
-    local calls, W = {}, nil
-    W = H.New(root, flavor, { beforeModules = function(world)
-        world.G.Kiosk = { IsEnabled = function() return false end }
-        world.G.KeybindFrames_InQuickKeybindMode = function() return false end
-        world.G.PVEFrame_ToggleFrame = function() calls.retail = (calls.retail or 0) + 1 end
-        world.G.ToggleGroupFinderFrame = function() calls.forever = (calls.forever or 0) + 1 end
+    local W = H.New(root, flavor, { beforeModules = function(world)
         world.G.date = function(format) if format == "%d" then return "12" end return os.date(format) end
     end })
     H.Enable(W, { captured = true, outerBorderSize = 2, outerBorderGap = 4, dungeonButton = true,
@@ -80,12 +75,6 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local point, relative, relativePoint, x, y = button:GetPoint(1)
     assert(point == "TOPRIGHT" and relative == MM.host and relativePoint == "BOTTOMRIGHT" and x == 0 and y == -12,
         "minimap shortcut missed the reference corner")
-    W.Click(button)
-    assert(calls[flavor == "Forever" and "forever" or "retail"] == 1, "wrong client group finder opener")
-    W.SetCombat(true)
-    W.Click(button)
-    assert(calls[flavor == "Forever" and "forever" or "retail"] == 1, "group finder opened in combat")
-    W.SetCombat(false)
     assert(W.M.infoEntries.CalendarDay.label.text == "12", "calendar day did not reach runtime")
     assert(MM.outerEdges[1].shown, "outer minimap border missing")
     assert(W.S.SetMany("minimap", { dungeonButton = false, outerBorderSize = 0, infoCalendarDay = false }))

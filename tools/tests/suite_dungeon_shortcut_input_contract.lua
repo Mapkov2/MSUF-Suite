@@ -18,43 +18,49 @@ for _, flavor in ipairs(arg[2] and { arg[2] } or { "Mainline", "Forever" }) do
     H.Enable(W, { dungeonButton = true })
     local button = assert(W.MM.dungeonButton)
     W.Click(button)
-    if flavor ~= "Forever" then
-        assert(fallback == 1, "mouse shortcut did not open group finder exactly once")
-    else
-        -- The mouse UI delegates too: the group finder toggle run from addon
-        -- code leaves the window's tab and category dropdown tainted.
-        assert(nativeClicks == 1 and fallback == 0, "mouse shortcut opened group finder from addon code")
-        W.G.LFDMicroButton:Hide()
+    -- The mouse UI delegates too: the group finder toggle run from addon
+    -- code leaves the window's tab and category dropdown tainted.
+    assert(nativeClicks == 1 and fallback == 0, "mouse shortcut opened group finder from addon code")
+    local menu = W.New("Frame", nil, W.root)
+    W.G.LFDMicroButton:SetParent(menu)
+    menu:Hide()
+    W.Click(button)
+    assert(nativeClicks == 2 and fallback == 0, "a hidden micro menu sent the shortcut to the addon's own toggle")
+    menu:Show()
+    local native = W.G.LFDMicroButton
+    native:Hide()
+    W.Click(button)
+    assert(nativeClicks == 3 and fallback == 0, "a native button hidden by another addon left the shortcut dead")
+    native:Show()
+    -- Without a usable native button nothing opens: Blizzard disables it while the game menu is up.
+    local function Refused(change, restore, message)
+        local before = nativeClicks
+        change()
         W.Click(button)
-        assert(nativeClicks == 1 and fallback == 1, "a hidden native button left the mouse shortcut without its fallback")
-        W.G.LFDMicroButton:Show()
-        nativeClicks, pad = 0, true
+        assert(nativeClicks == before and fallback == 0, message)
+        restore()
+        W.Click(button)
+        assert(nativeClicks == before + 1 and fallback == 0, message .. ": the shortcut stayed dead afterwards")
+    end
+    local forbidden = native.IsForbidden
+    local function Unusable(input)
+        Refused(function() native:Disable() end, function() native:Enable() end, input .. ": a disabled native button")
+        Refused(function() W.G.LFDMicroButton = nil end, function() W.G.LFDMicroButton = native end, input .. ": a missing native button")
+        Refused(function() native.IsForbidden = function() return true end end, function() native.IsForbidden = forbidden end,
+            input .. ": a forbidden native button")
+    end
+    Unusable("mouse")
+    if flavor == "Forever" then
+        pad = true
         assert(not button:IsProtected(), "ordinary minimap host became protected")
-        W.Click(button)
-        assert(nativeClicks == 1 and fallback == 1, "Gamepad shortcut did not delegate exactly once")
-        W.G.LFDMicroButton:Disable()
-        W.Click(button)
-        assert(nativeClicks == 1 and fallback == 1, "disabled native delegate was clicked")
-        W.G.LFDMicroButton:Enable()
-        W.G.LFDMicroButton:Hide()
-        W.Click(button)
-        assert(nativeClicks == 1, "hidden native delegate was clicked")
-        W.G.LFDMicroButton:Show()
-        local native = W.G.LFDMicroButton
-        W.G.LFDMicroButton = nil
-        W.Click(button)
-        W.G.LFDMicroButton = native
-        local forbidden = native.IsForbidden
-        native.IsForbidden = function() return true end
-        W.Click(button)
-        native.IsForbidden = forbidden
-        assert(nativeClicks == 1 and fallback == 1, "missing/forbidden delegate opened a window")
+        Unusable("Gamepad")
+        Refused(function() native:Hide() end, function() native:Show() end, "Gamepad: a hidden native button")
         pad = false
+        local before = nativeClicks
         W.Click(button)
-        assert(nativeClicks == 2 and fallback == 1, "pad-to-pointer lost the secure target")
         pad = true
         W.Click(button)
-        assert(nativeClicks == 3 and fallback == 1, "pointer-to-pad lost the current delegate")
+        assert(nativeClicks == before + 2 and fallback == 0, "a change between pad and pointer lost the native button")
     end
     local beforeHidden = nativeClicks + fallback
     assert(W.S.Set("minimap", "dungeonButton", false))

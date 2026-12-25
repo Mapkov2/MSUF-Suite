@@ -76,6 +76,8 @@ local PANEL_BUTTONS = {
 -- A tab of a closed window is shown but not visible: TokenFrameMixin:Update
 -- shows the currency tab while the player has currencies.
 local WINDOW_TABS = { currency = true }
+-- This button counts while hidden too: opened from addon code, its window stays blocked in combat.
+local HIDDEN_TOO = { groupFinder = true }
 -- WoW Forever's Gamepad UI (S.GamepadUI, Dialogs.lua) hides the micro menu
 -- and the bag bar (MainActionBar_InitializeGamepad, Blizzard_ActionBar/
 -- Shared/MainActionBar.lua: MicroMenu:Hide(), BagsBar:Hide()), so their
@@ -118,17 +120,19 @@ local GAMEPAD_BUTTONS = {
 
 local function Ready(button, panel, gamepad)
     if not Usable(button) then return false end
+    local enabled = button:IsEnabled()
+    if not S.Public(enabled) or enabled ~= true then return false end
+    if HIDDEN_TOO[panel] and not gamepad then return true end
     local visible
     if WINDOW_TABS[panel] or gamepad then visible = button:IsShown() else visible = button:IsVisible() end
-    local enabled = button:IsEnabled()
-    return S.Public(visible) and visible == true and S.Public(enabled) and enabled == true
+    return S.Public(visible) and visible == true
 end
 
 -- The Blizzard button that opens panel ("character", "worldMap", "currency",
 -- "friends", "guild" or "groupFinder"; under the Gamepad UI also the
 -- GAMEPAD_BUTTONS panels), or nil while it is missing, forbidden, hidden or
--- disabled: the caller then opens the window through S.TogglePanel. Out of
--- combat, when a place offers its secure click.
+-- disabled: the caller then opens the window through S.TogglePanel, which
+-- does not know the group finder. Out of combat, when a place offers its secure click.
 function S.PanelButton(panel)
     local gamepad = S.GamepadUI()
     local find = PANEL_BUTTONS[panel]
