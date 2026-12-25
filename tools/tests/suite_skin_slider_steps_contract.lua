@@ -51,6 +51,7 @@ local locked = false
 local colors = { accent = { 0.2, 0.4, 0.6, 1 } }
 local setColors = 0
 local suite = { HostBridge = { LoadedMenu = function() end }, PixelLayoutRegion = function(region) return region end }
+assert(loadfile("MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", suite)
 dofile("tools/tests/suite_test_support.lua").IconSampling(".", suite)
 local NS = { SuiteCore = function() return suite end,
     Database = {GetHistoryEpoch = function() return 0 end},
@@ -461,6 +462,7 @@ NS.DB.theme.look, NS.DB.theme.preset, NS.DB.theme.classColorBase = "midnight", "
 -- filter lowers each label once per open.
 local choices = {}
 for index = 1, 20 do choices[index] = "Choice " .. index end
+choices[2] = "Choice 2 ÉTÉ"
 local _, valueButton = O.CreateDropdown(Frame(), "Dropdown", choices, function() return choices[1] end,
     function() end, 400)
 locked = true
@@ -470,6 +472,9 @@ assert(not dropdown.blocker or not dropdown.blocker.shown, "the dropdown opened 
 locked = false
 valueButton:GetScript("OnClick")(valueButton, "LeftButton")
 assert(dropdown.blocker.shown, "the dropdown did not open")
+dropdown.search:SetText("étÉ")
+dropdown.search:GetScript("OnTextChanged")(dropdown.search, true)
+assert(#dropdown.filtered == 1, "localized dropdown option missing")
 local lower, lowered = string.lower, 0
 string.lower = function(...) lowered = lowered + 1; return lower(...) end
 for _, text in ipairs({ "c", "ch", "cho" }) do
@@ -640,7 +645,9 @@ O.CreateScrollContainer = function() return Frame(), Frame() end
 NS.ColorOrder = { { "background", "Background" }, { "accent", "Accent" }, { "text", "Text" } }
 NS.PaletteOrder, NS.PaletteLabels = { "midnight" }, {}
 colors.background, colors.text = { 0, 0, 0, 1 }, { 1, 1, 1, 1 }
+NS.L.Accent = "Акцент"
 local firstPanel = #panels + 1
+local firstFrame = #frames + 1
 assert(loadfile("MSUF_Suite_Skin_Options/Pages/Colors.lua"))("MSUF_Suite_Skin_Options", { NS = NS, Options = O })
 pages.colors(Frame())
 local function ColorLayouts()
@@ -656,6 +663,23 @@ assert(ColorLayouts() == laidOut, "a setting refresh laid the Colors rows out ag
 mode = "expert"
 O.RefreshAll()
 assert(ColorLayouts() > laidOut, "a mode switch did not lay the Colors rows out again")
+do
+    local search, count
+    for i = firstFrame, #frames do
+        if rawget(frames[i], "RefreshSearch") then search = frames[i] end
+    end
+    for _, label in ipairs(texts) do
+        if label.text == "1 of 3 colors" then count = label end
+    end
+    search:SetText("no such color")
+    search:GetScript("OnTextChanged")(search, true)
+    assert(count.text == "0 of 3 colors", "empty color search results did not clear the count")
+    search:SetText("акЦЕНТ")
+    search:GetScript("OnTextChanged")(search, true)
+    assert(count.text == "1 of 3 colors", "mixed case must find the localized accent outside the surfaces group")
+    search:SetText("")
+    search:GetScript("OnTextChanged")(search, true)
+end
 
 -- The Icons preview attaches a surface again only when its spec changed, and
 -- skins a window-action sample again only after a restore took it back.

@@ -111,7 +111,7 @@ local function Build()
         box:ClearFocus()
     end)
     search:HookScript("OnTextChanged", function(box) -- the template's own handler hides the hint
-        M.query = (S.PublicText(box:GetText()) or ""):lower()
+        M.query = NS.InventoryRules.Fold(S.PublicText(box:GetText()))
         M.offset = 0
         if M.active then M.job:Request() end
     end)
@@ -173,7 +173,7 @@ local function Collect()
             and S.Finite(record.visited) and record.level >= M.config.minimumLevel
             and (M.config.showHidden or not record.hidden) then
             local address = record.name .. "-" .. record.realm
-            if not M.query or address:lower():find(M.query, 1, true) then
+            if not M.query or M.query == "" or NS.InventoryRules.Fold(address):find(M.query, 1, true) then
                 entries[#entries + 1] = { guid = guid, record = record, address = address }
             end
         end

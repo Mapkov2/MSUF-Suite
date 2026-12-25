@@ -29,6 +29,9 @@ cases = [
 ]
 with tempfile.TemporaryDirectory(prefix="suite-planning-mutation-") as temp:
     target = Path(temp)
+    rules = Path("MSUF_Suite/Core/InventoryRules.lua")
+    (target / rules).parent.mkdir(parents=True)
+    shutil.copyfile(root / rules, target / rules)
     folder = target / "MSUF_Suite_AdventurePlanner"
     folder.mkdir()
     for source in (root / "MSUF_Suite_AdventurePlanner").glob("Planning*.lua"):

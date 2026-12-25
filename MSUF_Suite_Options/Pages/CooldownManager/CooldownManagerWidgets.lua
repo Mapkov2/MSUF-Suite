@@ -250,13 +250,13 @@ local function SearchID(id)
     return ""
 end
 function Page.SearchText(name, key, spell, override, tooltip)
-    local text = Public(name) and type(name) == "string" and name:lower() or ""
+    local text = Public(name) and P.Suite.InventoryRules.Fold(name) or ""
     if tooltip == spell or tooltip == override then tooltip = nil end
     return text .. " " .. (key or "") .. SearchID(spell) .. SearchID(override) .. SearchID(tooltip)
 end
 function Page.Query(box)
     local text = box:GetText() or ""
-    return (text:lower():gsub("^%s+", ""):gsub("%s+$", ""))
+    return (P.Suite.InventoryRules.Fold(text):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 ------------------------------------------------------------------ spell tiles

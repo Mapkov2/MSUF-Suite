@@ -11,6 +11,7 @@ local function Fixture()
         characters = {}, config = {}, equipment = 1, build = 7, loot = 8 }
     local NS = { RootDB = {}, DB = {}, Client = { isForever = false } }
     NS.InCombat = function() return state.combat end
+    assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
     local S = { instances = {} }
     S.Public = function(v) return v ~= secret end
     S.PublicText = function(v) if v ~= secret and type(v) == "string" and v ~= "" then return v end end
@@ -139,6 +140,7 @@ if arg[2] == "--fixture" then return Fixture end
 local function ForeverNameChecks()
     local st, NS, _, Plan, owner = Fixture()
     NS.Client.isForever = true
+    equal(Plan.Match("цЕЛЬ été", "Цель ÉTÉ"), true, "localized history match")
     _G.Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = "-" } }
     _G.GetRealmName = function() error("Forever planner must not read the realm") end
     local savedLockouts = { { name = "Saved Raid", expires = st.time + 600, difficulty = 16 } }

@@ -325,7 +325,7 @@ local function AddReceivedBuffs(n)
     for i = 1, #group.ids do
         local name = C_Spell.GetSpellName(group.ids[i])
         if Public(name) and type(name) == "string" then
-            names = names .. " " .. name:lower()
+            names = names .. " " .. P.Suite.InventoryRules.Fold(name)
             texture = texture or C_Spell.GetSpellTexture(group.ids[i])
         end
     end
@@ -507,7 +507,7 @@ local function AddGroups(n, slot, family, groups)
             n = n + 1
             local text = Tr(group[2])
             local item = Item(n, "group", text, group[1], list.icon, true, fresh == 0 and slot or nil, family)
-            item.keys, item.count, item.search = list, fresh, text:lower() .. " " .. group[1]
+            item.keys, item.count, item.search = list, fresh, P.Suite.InventoryRules.Fold(text) .. " " .. group[1]
             item.tip = Tr("Adds every known spell of this group; spells on another bar move here.")
         end
     end
@@ -545,7 +545,7 @@ local function AddTotems(n, slot)
     local count = Plain(GetNumTotemSlots())
     if type(count) ~= "number" or count < 1 then return n end
     count = min(count, CDM.TOTEM_SLOTS)
-    local keys, fresh, search = {}, 0, Tr("Totems"):lower()
+    local keys, fresh, search = {}, 0, P.Suite.InventoryRules.Fold(Tr("Totems"))
     for i = 1, count do
         keys[i] = "t" .. i
         if Page.WhereIs(keys[i]) ~= slot then fresh = fresh + 1 end
@@ -554,7 +554,7 @@ local function AddTotems(n, slot)
     Item(n, "header", Tr("Totems"))
     n = n + 1
     local all = Item(n, "group", Tr("All totem slots"), "totems", TOTEM_ICON, true, fresh == 0 and slot or nil, FAMILY.COOLDOWN)
-    all.keys, all.count, all.search = keys, fresh, Tr("All totem slots"):lower() .. " " .. search
+    all.keys, all.count, all.search = keys, fresh, P.Suite.InventoryRules.Fold(Tr("All totem slots")) .. " " .. search
     all.tip = Tr("Adds every totem slot; an empty slot hides its icon.")
     for i = 1, count do
         local key, label = keys[i], SlotLabel(keys[i])

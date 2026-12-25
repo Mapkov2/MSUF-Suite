@@ -1,6 +1,6 @@
 local _, Private = ...
 local NS, O = Private.NS, Private.Options
-local L = NS.L
+local L, fold = NS.L, NS.SuiteCore().InventoryRules.Fold
 
 -- Static, load-on-demand search metadata keeps every setting discoverable
 -- without building all pages or scanning frames. Search work only happens
@@ -139,7 +139,7 @@ function O.GetPageMeta(key)
 end
 
 local function Normalize(value)
-    return tostring(value or ""):lower()
+    return fold(tostring(value or ""))
 end
 
 -- Search records are built on the first query, after every page registered

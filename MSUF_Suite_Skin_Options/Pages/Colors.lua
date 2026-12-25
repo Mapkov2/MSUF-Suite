@@ -1,6 +1,6 @@
 local _, Private = ...
 local NS, O = Private.NS, Private.Options
-local L = NS.L
+local L, fold = NS.L, NS.SuiteCore().InventoryRules.Fold
 
 local ROW_HEIGHT = 56
 
@@ -92,7 +92,7 @@ end
 
 -- Lower-case text a search query is matched against, one per color row.
 local function SearchText(key, label)
-    return (key .. " " .. tostring(label) .. " " .. tostring(DESCRIPTIONS[key] or "")):lower()
+    return fold(key .. " " .. tostring(label) .. " " .. tostring(DESCRIPTIONS[key] or ""))
 end
 
 local function BuildHeader(page, view)
@@ -111,7 +111,7 @@ local function BuildHeader(page, view)
     reset:SetPoint("TOPRIGHT", -4, -77)
 
     local search = O.CreateSearchBox(page, L["Find a color or UI element…"], function(value)
-        view.query = tostring(value or ""):lower():match("^%s*(.-)%s*$") or ""
+        view.query = fold(tostring(value or "")):match("^%s*(.-)%s*$") or ""
         -- The color list below sets Refresh; the box can report text first.
         if view.Refresh then view.Refresh() end
     end, 570)

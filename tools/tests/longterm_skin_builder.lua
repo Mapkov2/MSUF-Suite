@@ -80,6 +80,7 @@ local function Load(addon,path,space)
 end
 NS.IsSecret, NS.Public = function() return false end, function() return true end
 Load('MSUF_Suite','Appearance/Safety.lua',NS)
+Load('MSUF_Suite','Core/InventoryRules.lua',MSUFSuite)
 Load('MSUF_Suite_Skin','Adapters/AdapterKit.lua',NS)
 Load('MSUF_Suite_Skin','Core/Defaults.lua',NS)
 Load('MSUF_Suite_Skin','Core/DefaultsLooks.lua',NS)

@@ -261,7 +261,7 @@ local function ReadOnly(tbl)
 end
 local blizzardSounds = {
     [1] = { { soundEnum = 1, soundKitID = 316401, text = "Cat" }, { soundEnum = 2, soundKitID = 316406, text = "Chicken" } },
-    [6] = { { soundEnum = 3, soundKitID = 316731, text = "Abstract Whoosh" }, { soundEnum = 4, soundKitID = 0, text = "Broken" },
+    [6] = { { soundEnum = 3, soundKitID = 316731, text = "Abstract Whoosh Écho" }, { soundEnum = 4, soundKitID = 0, text = "Broken" },
         "junk" },
     [9] = { { soundEnum = 5, soundKitID = 353392 } },
 }
@@ -696,6 +696,10 @@ for _, file in ipairs({ "Menu/Bridge.lua", "Menu/StepLabels.lua", "Menu/Dropdown
     chunk("MSUF_Suite_Options", P)
 end
 local Page = assert(P.CDMPage, "page state missing")
+do
+    local query = Page.Query({ GetText = function() return "  цЕЛЬ été  " end })
+    assert(Page.SearchText("Цель ÉTÉ", "s1", 42):find(query, 1, true), "localized spell name missing")
+end
 local PAGE = "suite_cooldownManager"
 -- Questions (N10) answer Yes at once; their texts and buttons stay for the checks below.
 local questions = {}
@@ -1602,8 +1606,15 @@ do
     assert(byKey.e10 and byKey.e10.text == "Equipment slot 10: Rocket Gloves", "an item with a Use: line is offered")
     assert(byKey.e13 and byKey.e14 and not byKey.e6 and not byKey.e2, "trinkets always, gear without a use never")
     local before = reads
+    L["All totem slots"] = "Все ячейки тотемов"
     Page.RebuildPicker()
+    L["All totem slots"] = nil
     assert(reads == before, "a slot's use is read once while the picker stays open")
+    pick.search:SetText("все ЯЧЕЙКИ")
+    Fire(pick.search, "OnTextChanged", true)
+    local matches = {}
+    for _, item in ipairs(VisibleRows()) do if item.key then matches[#matches + 1] = item.key end end
+    assert(table.concat(matches, ",") == "totems", "the localized totem group must match mixed case")
     pick.search:SetText("totem")
     Fire(pick.search, "OnTextChanged", true)
     local found = {}
@@ -1931,7 +1942,7 @@ do
         "sound rows and their Play buttons must hand the wheel to the scroll frame's current handler")
     sounds.scroll:SetScript("OnMouseWheel", fallback)
 end
-assert(listText == "None|Blizzard Cooldown Manager|Animal sounds|Cat|Chicken|War 2|Abstract Whoosh|Category 9|"
+assert(listText == "None|Blizzard Cooldown Manager|Animal sounds|Cat|Chicken|War 2|Abstract Whoosh Écho|Category 9|"
     .. "Sound kit 353392|Shared media|Boom|Bell|Chime", "sound list order: " .. listText)
 assert(listed[2].item.header == 1 and listed[3].item.header == 2 and not listed[2].play.shown and not listed[3].play.shown
     and listed[4].play.shown and not listed[1].play.shown, "headers and None have no Play button")
@@ -1944,7 +1955,9 @@ assert(runtime.played[#runtime.played] == "kit:316401", "Blizzard sound preview 
 local _, found = FilterSounds("animal")
 assert(found == "Blizzard Cooldown Manager|Animal sounds|Cat|Chicken", "a category name must find its sounds: " .. found)
 _, found = FilterSounds("whoosh")
-assert(found == "Blizzard Cooldown Manager|War 2|Abstract Whoosh", "Blizzard sounds must be found by name: " .. found)
+assert(found == "Blizzard Cooldown Manager|War 2|Abstract Whoosh Écho", "Blizzard sounds must be found by name: " .. found)
+_, found = FilterSounds("éCHO")
+assert(found == "Blizzard Cooldown Manager|War 2|Abstract Whoosh Écho", "accented sound name lost: " .. found)
 _, found = FilterSounds("zzz")
 assert(found == "", "headers without a match must hide")
 listed = FilterSounds("be")

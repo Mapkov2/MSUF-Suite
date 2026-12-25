@@ -260,6 +260,14 @@ do
 end
 local compassChoice = assert(P.DataTextsSourcePicker.Choices("compass")[1])
 assert(compassChoice.available and compassChoice.key == "compass" and compassChoice.index == P.Suite.DataTextSourceIndex.compass)
+do
+    local sources, index = P.Suite.DataTextSources, compassChoice.index
+    local original = sources[index]
+    sources[index] = "Цель"
+    local match = P.DataTextsSourcePicker.Choices(" цЕЛЬ ")[1]
+    assert(match and match.index == index, "localized data source missing")
+    sources[index] = original
+end
 local prefix = "bar" .. created
 assert(P.S.SetMany(ID, { [prefix .. "Slot1"] = compassChoice.index, [prefix .. "Width"] = 650, [prefix .. "Height"] = 28 }))
 mw:RunTimers(200)

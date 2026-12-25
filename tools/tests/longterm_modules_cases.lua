@@ -996,6 +996,7 @@ local P={Suite=Suite,listeners={},HM={SkipHistoryCheckpoint=function() end},M={f
 P.S={Config=function() return current end}
 P.Get=function(_,key) return current[key] end
 P.Set=function(_,key,value) writes=writes+1;current[key]=value;return true end
+assert(loadfile(root..'/MSUF_Suite/Core/InventoryRules.lua'))('MSUF_Suite',Suite)
 assert(loadfile(root..'/MSUF_Suite_Options/Pages/DataTexts/DataTextsSourcePicker.lua'))('MSUF_Suite_Options',P)
 -- Register.lua dispatches profile changes to page listeners while the editor is open.
 Suite.Registry.AddListener(P.listeners, function(_, domain)

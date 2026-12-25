@@ -1,6 +1,6 @@
 local _, Private = ...
 local NS, O = Private.NS, Private.Options
-local L = NS.L
+local L, fold = NS.L, NS.SuiteCore().InventoryRules.Fold
 
 -- The dropdown row and its one shared, searchable popup (see Widgets.lua).
 local Widgets = Private.Widgets
@@ -108,7 +108,7 @@ local function RefreshDropdownRows()
 end
 
 local function FilterDropdown()
-    local query = dropdown.search and (dropdown.search:GetText() or ""):lower() or ""
+    local query = dropdown.search and fold(dropdown.search:GetText()) or ""
     local values, lowerLabels, filtered = dropdown.values, dropdown.lowerLabels, dropdown.filtered
     for index = #filtered, 1, -1 do filtered[index] = nil end
     for index = 1, #values do
@@ -279,7 +279,7 @@ local function OpenDropdown(owner, provider, getter, setter, formatter, previewe
     local values = type(provider) == "function" and (provider() or {}) or (provider or {})
     dropdown.values = values
     local lowerLabels = dropdown.lowerLabels
-    for index = 1, #values do lowerLabels[index] = DropdownLabel(values[index]):lower() end
+    for index = 1, #values do lowerLabels[index] = fold(DropdownLabel(values[index])) end
     for index = #lowerLabels, #values + 1, -1 do lowerLabels[index] = nil end
     popups.dropdown = true
     WatchCombat()

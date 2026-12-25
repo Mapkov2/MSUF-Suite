@@ -31,7 +31,7 @@ local function Group(groups, name)
 end
 
 local function Add(group, entry, english, category)
-    entry.search = table.concat({ entry.name, english or "", group.name, category or "", entry.id or "" }, " "):lower()
+    entry.search = Suite.InventoryRules.Fold(table.concat({ entry.name, english or "", group.name, category or "", entry.id or "" }, " "))
     group[#group + 1] = entry
 end
 
@@ -98,7 +98,7 @@ local function AddFactionGroups(groups, start, room)
             local name = Tr("Add shown factions in %s"):format(group.name)
             local fits = #members <= room * Model.RowLimit
             local entry = { name = name, title = group.name, members = members,
-                enabled = fits, noRoom = not fits, search = (name .. " " .. Tr("Reputation")):lower() }
+                enabled = fits, noRoom = not fits, search = Suite.InventoryRules.Fold(name .. " " .. Tr("Reputation")) }
             table.insert(group, 1, entry)
         end
     end
@@ -230,7 +230,7 @@ end
 
 local function Filter(frame)
     if not frame.catalog then return end
-    local query = frame.search:GetText():lower():match("^%s*(.-)%s*$")
+    local query = Suite.InventoryRules.Fold(frame.search:GetText()):match("^%s*(.-)%s*$")
     if frame.query == query then return end
     frame.query, frame.first, frame.paintedFirst = query, nil, nil
     local results = frame.results

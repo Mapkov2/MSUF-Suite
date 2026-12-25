@@ -236,15 +236,17 @@ local searchNS = {
 }
 assert(loadfile("MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", searchNS)
 assert(loadfile("MSUF_Suite_Skin/Core/DefaultsLooks.lua"))("MSUF_Suite_Skin", searchNS)
-local searchOptions = { GetPageDefinition = function() return nil end }
+local searchOptions = { GetPageDefinition = function(key) if key == "looks" then return { label = "Цель" } end end }
 local addonCatalog = {}
 assert(loadfile("MSUF_Suite/Core/AddonSkinCatalog.lua"))("MSUF_Suite", addonCatalog)
+assert(loadfile("MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", addonCatalog)
 searchNS.SuiteCore = function() return addonCatalog end
 assert(loadfile("MSUF_Suite_Skin/Adapters/AddonSkinsCatalog.lua"))("MSUF_Suite_Skin", searchNS)
 assert(loadfile("MSUF_Suite_Skin_Options/Shell/Search.lua"))("MSUF_Suite_Skin_Options", {
     NS = searchNS,
     Options = searchOptions,
 })
+assert(#searchOptions.SearchSettings("цЕЛЬ", 100) > 0, "localized skin page missing")
 local function SearchRecord(label)
     local results = searchOptions.SearchSettings(label, 100)
     for index = 1, #results do

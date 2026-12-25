@@ -57,6 +57,7 @@ local function Open(forever, stats)
     local function Load(path, addon, space) setfenv(assert(loadfile(root .. "/" .. path)), env)(addon, space) end
     Load("MSUF_Suite/Core/Platform.lua", "MSUF_Suite", host)
     Load("MSUF_Suite/Core/CharacterTabs.lua", "MSUF_Suite", host)
+    Load("MSUF_Suite/Core/InventoryRules.lua", "MSUF_Suite", host)
     host.Suite = { CreateFrame = New, CreateTexture = New, CreateFontString = New, SetFont = Noop, ModuleState = Noop }
     for _, file in ipairs({ "Bootstrap", "ReputationSearch", "Statistics", "GroupLayout" }) do
         Load("MSUF_Suite_CharacterPanel/" .. file .. ".lua", "MSUF_Suite_CharacterPanel", NS)

@@ -69,6 +69,7 @@ local P = { S = {}, Tr = function(text) return text end, listeners = listeners,
         Button = function(parent, text) local button = Widget("Button", parent); button.text = text; return button end },
     M = { ApplyPopupFramePriority = NOOP },
     HM = { SkipHistoryCheckpoint = NOOP } }
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", P.Suite)
 function P.Text(parent, text) local label = Widget("FontString", parent); label.text = text; return label end
 function P.SetTranslatedText(label, text) label.text = text end
 function P.SetButtonText(button, text) button.text = text end
@@ -94,7 +95,7 @@ local seasonKnown, emptySeason = true, false
 local function Groups()
     local groups = { season = { Choice(1254557, "Skyreach (B)", true, true, true),
         Choice(159898, "Skyreach (A)", true, true, false), Choice(1254400, "Windrunner Spire", false, true, true) },
-        learned = { Choice(445269, "The Stonevault", true) }, later = { Choice(1286801, "The Blinding Vale", false) } }
+        learned = { Choice(445269, "The Stonevault", true) }, later = { Choice(1286801, "The Blinding Vale ÉTÉ", false) } }
     if emptySeason then groups.season = {} end
     return groups, seasonKnown
 end
@@ -162,6 +163,8 @@ assert(popup.modes[3].active and not popup.modes[2].active)
 Click(stonevault)
 assert(config.customPortals == "" and not stonevault.active, "removing a portal")
 -- The search filters rows and their group titles.
+popup.search:SetText("étÉ")
+assert(#Visible("row") == 1 and Row("The Blinding Vale"), "localized portal missing")
 popup.search:SetText("sky")
 assert(#Visible("row") == 2 and #Visible("title") == 1, "the search did not filter")
 popup.search:SetText("nothing")

@@ -249,6 +249,7 @@ ns.ResolveFont = function(key) return key == "Alternate" and "Alternate.ttf" or 
 assert(loadfile(root .. "/MSUF_Suite/Core/CharacterTabs.lua"))("MSUF_Suite", ns)
 assert(loadfile(root .. "/MSUF_Suite/Core/CharacterBindings.lua"))("MSUF_Suite", ns)
 ns.Host.CharacterTabs = ns.CharacterTabs
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", ns.Host)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/CharacterPanel.lua"))("MSUF_Suite", ns)
 assert(loadfile(root .. "/MSUF_Suite/Core/CharacterHeader.lua"))("MSUF_Suite", ns)
 assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", ns)

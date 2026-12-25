@@ -145,7 +145,7 @@ local function SoundItem(n, value, text, header, section, group)
     end
     item.value, item.text, item.header, item.section, item.group = value, text, header, section, group
     item.playable = not header and value ~= ""
-    local search = type(text) == "string" and text:lower() or ""
+    local search = P.Suite.InventoryRules.Fold(text)
     item.search = group and (search .. " " .. group.search) or search
     return item
 end

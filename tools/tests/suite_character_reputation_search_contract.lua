@@ -27,6 +27,7 @@ local function Check(forever)
     local config = {}
     MSUFSuite = { Suite = { ModuleState = function() return prefs end, Config = function() return config end } }
     assert(loadfile(addons .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", MSUFSuite)
+    assert(loadfile(addons .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(addons .. "/MSUF_Suite/Core/CharacterTabs.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(addons .. "/MSUF_Suite_Modules/Runtime.lua"))("MSUF_Suite_Modules", {})
     local ns = { Stats = {}, Reputation = {
@@ -126,6 +127,8 @@ local function Check(forever)
     locked = false
     local beforeReads = reads
     local list = ns.ReputationList
+    local sample = { { title = "Group", rows = { { label = "Цель ÉTÉ" } } } }
+    assert(select(2, list.Project({ query = list.Query("  цЕЛЬ été  ") }, sample)) == 1, "localized faction missing")
     state.closed.Alliance = true
     local projected = list.Project(state, state.groups)
     assert(#projected == 2 and #projected[1].rows == 0)
@@ -219,6 +222,8 @@ local function Check(forever)
     result = ns.ReputationSearch.Show(view, { tab = "custom2", query = "restricted",
         groups = { { title = "Stats", rows = { { label = "Health", value = secretText } } } } }, style)
     assert(result[1].title == "No results", "search matched a secret string")
+    result = ns.ReputationSearch.Show(view, { tab = "custom2", query = list.Query("цель"), groups = sample }, style)
+    assert(#result[1].rows == 1, "localized custom row missing")
     local afterWrites = writes
     ns.Pages.InvalidateCustom(plan, "UPDATE_FACTION", custom.searchState)
     ns.Pages.Custom(report, plan, custom, false)

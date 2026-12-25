@@ -174,7 +174,7 @@ local function Contains(value, query)
     if not NS.Public(value) then return false end
     if type(value) == "number" then value = tostring(value) end
     if type(value) ~= "string" then return false end
-    local text = (strlower or string.lower)(value)
+    local text = NS.Host.InventoryRules.Fold(value)
     if not text:find(query, 1, true) then return false end
     -- Inline textures, such as coins and currency icons, show no file name.
     return not text:find("|t", 1, true) or text:gsub("|t.-|t", ""):find(query, 1, true) ~= nil

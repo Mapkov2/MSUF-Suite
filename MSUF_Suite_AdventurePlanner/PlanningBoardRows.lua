@@ -219,12 +219,12 @@ function B.Update(window)
     if window.foldActive then B.FinishAccordion(window, false) B.LayoutNav(window) end
     B.EnsureFonts()
     window.now = Plan.Now() or 0
-    local query = window.search:GetText():lower()
+    local query = P.NS.InventoryRules.Fold(window.search:GetText())
     local overview = window.spec.currentTab(window.owner) == "characters"
     window.items = window.spec.rows(window.owner, query) or {}
     local count = 0
     for _, row in ipairs(window.items) do
-        if overview or query == "" or (row.search or row.label or ""):lower():find(query, 1, true) then
+        if overview or query == "" or P.NS.InventoryRules.Fold(row.search or row.label):find(query, 1, true) then
             count = count + 1
             window.filtered[count] = row
         end

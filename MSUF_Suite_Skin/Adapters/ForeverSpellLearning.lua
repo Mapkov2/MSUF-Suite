@@ -270,10 +270,12 @@ end
 
 local function Filter(panel)
     local query = panel.search:GetText()
-    query = Public(query) and type(query) == "string" and query:lower() or ""
+    local fold = NS.SuiteCore().InventoryRules.Fold
+    query = Public(query) and fold(query) or ""
     local matches = panel.filtered
     local count = 0
     for _, entry in ipairs(panel.available) do
+        if query ~= "" and not entry.searchName then entry.searchName = fold(entry.name) end
         if (panel.sourceFilter == ALL_SOURCES or panel.sourceFilter == entry.source)
             and (query == "" or entry.searchName:find(query, 1, true)) then
             count = count + 1
@@ -321,7 +323,7 @@ local function ReadLearned(panel)
         if Public(name) and type(name) == "string" and name ~= "" then
             if not entry.name then
                 local icon = C_Spell.GetSpellTexture(entry.id)
-                entry.name, entry.searchName = name, name:lower()
+                entry.name = name
                 entry.icon = Public(icon) and icon or nil
                 entry.family = FamilyName(name, entry.rank)
             end

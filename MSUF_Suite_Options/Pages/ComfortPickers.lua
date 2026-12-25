@@ -165,13 +165,14 @@ local PORTAL_WIDTH = 430
 -- The portals under their group titles, filtered by the search text. Portals
 -- not learned yet are grey; they can be chosen ahead and appear once learned.
 local function PortalRows(frame)
-    local query, y, count, titles = frame.search:GetText():lower(), -2, 0, 0
+    local query, y, count, titles = NS.InventoryRules.Fold(frame.search:GetText()), -2, 0, 0
     frame.note:SetShown(not frame.seasonKnown)
     if not frame.seasonKnown then y = y - math.ceil(frame.note:GetStringHeight() or 28) - 10 end
     for _, group in ipairs(frame.order) do
         local first = true
         for _, choice in ipairs(frame.groups[group[1]]) do
-            if query == "" or choice.label:lower():find(query, 1, true) then
+            if query ~= "" and not choice.search then choice.search = NS.InventoryRules.Fold(choice.label) end
+            if query == "" or choice.search:find(query, 1, true) then
                 if first then
                     first, titles = false, titles + 1
                     local title = frame.titles[titles] or P.Text(frame.content, "", 0, 0, PORTAL_WIDTH - 48, nil, "editorLabel")

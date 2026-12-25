@@ -86,10 +86,10 @@ end
 
 function Plan.Match(query, ...)
     if type(query) ~= "string" or query == "" then return true end
-    query = query:lower()
+    query = NS.InventoryRules.Fold(query)
     for i = 1, select("#", ...) do
         local value = select(i, ...)
-        if type(value) == "string" and value:lower():find(query, 1, true) then return true end
+        if type(value) == "string" and NS.InventoryRules.Fold(value):find(query, 1, true) then return true end
     end
     return false
 end

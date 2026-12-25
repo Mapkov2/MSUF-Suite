@@ -190,18 +190,14 @@ function List.Toggle(module, key)
     module.view:ShowGroups(state.groups, false, state)
 end
 
-local function Lower(text)
-    return (strlower or string.lower)(text)
-end
-
 function List.Query(text)
     text = String(text)
-    return text and Lower(text:match("^%s*(.-)%s*$")) or ""
+    return text and NS.Host.InventoryRules.Fold(text:match("^%s*(.-)%s*$")) or ""
 end
 
 local function Match(entry, text, query)
     if text ~= entry.searchName then
-        entry.searchName, entry.searchLower = text, Lower(text)
+        entry.searchName, entry.searchLower = text, NS.Host.InventoryRules.Fold(text)
     end
     return entry.searchLower:find(query, 1, true) ~= nil
 end

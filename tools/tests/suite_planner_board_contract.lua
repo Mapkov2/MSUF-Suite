@@ -10,7 +10,6 @@ arg = { root, "--fixture" }
 local Fixture = assert(loadfile(root .. "/tools/tests/suite_planning_tools_contract.lua"))()
 arg = savedArgs
 local st, NS, S, Plan, owner, P = Fixture()
-assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
 NS.Client.isForever = forever
 local frame = E.S.CreateFrame("Frame")
 local methods = getmetatable(frame).__index
@@ -363,7 +362,7 @@ for i = 1, 18 do
         key = { name = "A saved dungeon", level = 12 },
         vault = { { kind = 2, index = 1, progress = 3, threshold = 4 }, { kind = 1, index = 1, progress = 2, threshold = 2 },
             { kind = 3, index = 1, progress = 0, threshold = 2 } },
-        lockouts = { { name = "Saved Raid", difficulty = 16, expires = st.time + 3600, raid = true } } }
+        lockouts = { { name = "Saved Raid Цель", difficulty = 16, expires = st.time + 3600, raid = true } } }
 end
 local unknown = { label = "Unknown character", snapshot = { at = st.time, realm = "Realm" }, detail = "Unknown snapshot" }
 Check(Plan.Overview.Subtitle(unknown, st.time) ~= S.Text("%s • %d lockouts"):format("Realm", 0),
@@ -455,6 +454,8 @@ window.search:SetText("missing character")
 Equal(#view.rows, 0, "unmatched search has no activity rows")
 Equal(window.actions[2].enabled, false, "empty search cannot act on an invisible selected character")
 for _, row in ipairs(view.cells) do for _, cell in ipairs(row) do Check(not Visible(cell), "unmatched search leaves no stale clickable cells") end end
+window.search:SetText("цЕЛЬ")
+Check(#view.matched > 0 and #view.matched < #view.model.rows, "localized matrix search")
 window.search:SetText("Saved Raid")
 Equal(#view.columns, 18, "activity search keeps all character columns")
 Check(Cell("lockout") ~= nil, "activity search finds saved lockout row")
@@ -892,9 +893,11 @@ end
 -- Ticking a checklist task that hides the selected note from search must not
 -- leave Edit or Delete enabled for that hidden note.
 do
-    Plan.Notes.Save("custom:alpha", "Alpha", "[ ] Pull boss", 0)
+    Plan.Notes.Save("custom:alpha", "Alpha", "[ ] Pull boss ÉTÉ", 0)
     Plan.Notes.Save("custom:beta", "Beta", "[ ] Check food", 0)
     Plan.Window.Open("notes")
+    window.search:SetText("étÉ")
+    Equal(#window.filtered, 1, "localized planner note")
     window.search:SetText("[ ]")
     window.selected = "custom:alpha"
     window:Refresh()

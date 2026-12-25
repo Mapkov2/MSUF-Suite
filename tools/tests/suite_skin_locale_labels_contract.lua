@@ -79,6 +79,7 @@ Check(NS.Theme.GetClassLookLabel() == "Klasse: Paladin",
 local options = { GetPageDefinition = function() return nil end }
 local addonCatalog = {}
 assert(loadfile(root .. "/MSUF_Suite/Core/AddonSkinCatalog.lua"))("MSUF_Suite", addonCatalog)
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", addonCatalog)
 NS.SuiteCore = function() return addonCatalog end
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AddonSkinsCatalog.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin_Options/Shell/Search.lua"))("MSUF_Suite_Skin_Options",

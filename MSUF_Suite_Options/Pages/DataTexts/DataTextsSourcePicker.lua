@@ -48,13 +48,18 @@ end
 -- Static catalog only: filtering does not load addons or inspect game data.
 function Picker.Choices(query, adding)
     local entries = {}
-    query = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local searches = popup and popup.searches
+    query = Suite.InventoryRules.Fold(query):gsub("^%s+", ""):gsub("%s+$", "")
     for index, raw in ipairs(Suite.DataTextSources) do
         local key = Suite.DataTextSourceKeys[index] or "none"
         local group = CATEGORIES[key] or #GROUPS + 1
         local category = GROUPS[group] and GROUPS[group][1] or "Other"
         local name = Tr(raw)
-        local search = (name .. " " .. raw .. " " .. key .. " " .. Tr(category)):lower()
+        local search = searches and searches[index]
+        if query ~= "" and not search then
+            search = Suite.InventoryRules.Fold(name .. " " .. raw .. " " .. key .. " " .. Tr(category))
+            if searches then searches[index] = search end
+        end
         if (not adding or key ~= "none") and (query == "" or search:find(query, 1, true)) then
             entries[#entries + 1] = { index = index, key = key, name = name, group = group,
                 category = Tr(category), available = Available(key) }
@@ -200,7 +205,7 @@ local function Ensure()
     end)
     if T.StyleScrollFrame then T.StyleScrollFrame(frame.scroll, frame) end
     frame.empty = P.Text(frame, "No matching data sources.", 14, -106, WIDTH - 48)
-    frame:HookScript("OnHide", function() frame.session = nil end)
+    frame:HookScript("OnHide", function() frame.session, frame.searches = nil, nil end)
     frame:Hide()
     return frame
 end
@@ -223,7 +228,7 @@ function Picker.Open(anchor, bar, slot, onChanged)
         anchor:HookScript("OnHide", function() if frame.anchor == anchor then frame:Hide() end end)
     end
     frame.anchor, frame.bar, frame.slot, frame.onChanged = anchor, bar, slot, onChanged
-    frame.session = Session("bar" .. bar .. "Slot" .. slot)
+    frame.session, frame.searches = Session("bar" .. bar .. "Slot" .. slot), {}
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -5)
     if M.ApplyPopupFramePriority then M.ApplyPopupFramePriority(frame) end

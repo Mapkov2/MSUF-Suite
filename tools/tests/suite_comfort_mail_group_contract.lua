@@ -83,6 +83,10 @@ m.next.scripts.OnClick(); m.next.scripts.OnClick()
 assert(m.rows[3].entry.address == "Alt19-OtherRealm", "last recipient must be reachable")
 m.rows[3].scripts.OnClick(m.rows[3], "LeftButton")
 assert(SendMailNameEditBox.text == "Alt19-OtherRealm", "selection must preserve realm")
+records.home.name = "Élodie"
+m.search:SetText("éLODIE"); e:Flush()
+assert(m.rows[1].entry and m.rows[1].entry.address == "Élodie-Realm", "localized recipient missing")
+records.home.name = "Home00"
 m.search:SetText("Far00"); e:Flush()
 assert(not m.rows[1].entry, "a realm that is not connected cannot be offered as a recipient")
 m.search:SetText("Home00"); e:Flush()

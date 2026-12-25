@@ -810,6 +810,7 @@ SCHEMA_TABLES = {
 # These declarations carry an identifier beside the corresponding visible label.
 # A fuzzy method/field match must not reinterpret their saved setting or section keys.
 IDENTIFIER_PARAMETERS = {
+    ("MSUF_Suite_Options/Menu/ElementList.lua", "List.Fold"): {"text"},
     ("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua", "Subgroup"): {"keys"},
     ("MSUF_Suite_Options/Pages/Nameplates/NameplatesHostOptions.lua", "Set"): {"value"},
     ("MSUF_Suite/Core/Catalog/CooldownManager.lua", "BorderTexture"): {"default"},

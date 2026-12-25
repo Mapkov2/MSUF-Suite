@@ -129,7 +129,7 @@ local function Run(forever, styled)
     end
     factions[#factions + 1] = { name = "Other factions", isHeader = true }
     for index = 1, 180 do
-        local info = { name = ("Observer %03d"):format(index), factionID = 200 + index }
+        local info = { name = index == 178 and "Цель" or ("Observer %03d"):format(index), factionID = 200 + index }
         factions[#factions + 1], byFaction[info.factionID] = info, info
     end
     factions[#factions + 1] = { name = "Protected ID", factionID = secret }
@@ -162,6 +162,7 @@ local function Run(forever, styled)
         Number = tonumber, Finite = function(value) return type(value) == "number" and value == value end,
         Suite = { Config = function() return config end, FontRevision = 1 } }
     Load("MSUF_Suite/Core/SuiteCatalog.lua", suite)
+    Load("MSUF_Suite/Core/InventoryRules.lua", suite)
     Load("MSUF_Suite/Core/CharacterTabs.lua", suite)
     Load("MSUF_Suite/Core/CharacterBindings.lua", suite)
     Load("MSUF_Suite/Core/Catalog/CharacterPanel.lua", suite)
@@ -700,6 +701,8 @@ local function Run(forever, styled)
     assert(last > 180 and #picker.rows <= 10, "the large source list did not use a bounded row pool")
     picker.scroll:SetVerticalScroll((last - 7) * 28)
     assert(PickerRow("currency:392"):IsShown() and #picker.rows <= 10, "scrolling missed the recycled end of the list")
+    picker.search:SetText("цЕЛЬ")
+    assert(PickerRow("faction:378").label.text == "Цель")
     picker.search:SetText("observer 179")
     assert(PickerRow("faction:379").label.text == "Observer 179")
     picker.search:SetText("protected id")

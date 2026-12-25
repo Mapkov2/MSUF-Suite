@@ -128,6 +128,7 @@ C_SpellBook = {
 }
 C_Spell = { GetSpellName = function(id) return spellNames[id] or "Spell " .. id end, GetSpellTexture = function() return 1 end }
 local suite = { InCombat = function() return combat or combatEdge end }
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", suite)
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, suite)
 local ns = {
     Client = { isForever = true, IsGamepadUI = function() return false end },
@@ -330,7 +331,7 @@ spellNames = {
     [201] = "Arc Bolt I", [202] = "Arc Bolt II", [203] = "Arc Bolt III", [204] = "Arc Bolt IV",
     [205] = "Arc Bolt V", [206] = "Arc Bolt VI", [207] = "Future Spell", [208] = "Flyout Spell",
     [209] = "In Book", [210] = "Known Spell", [211] = "Unreadable Spell", [212] = "Talent Spark II",
-    [213] = "Plan IV", [214] = "Starter", [215] = "Chain I", [216] = "Chain III", [217] = "Chain IV",
+    [213] = "Plan IV", [214] = "Starter Цель", [215] = "Chain I", [216] = "Chain III", [217] = "Chain IV",
 }
 bookItems = {
     { name = "Arc Bolt III", subName = "Rang 3", itemType = Enum.SpellBookItemType.Spell, spellID = 999 },
@@ -390,6 +391,9 @@ AssertColor(panel.rows[2], YELLOW_FONT_COLOR)
 AssertColor(panel.rows[3], YELLOW_FONT_COLOR)
 
 local beforeSearch = queries
+panel.search:SetText("цЕЛЬ")
+panel.search.scripts.OnTextChanged()
+assert(#panel.filtered == 1 and panel.filtered[1].id == 214, "localized spell missing")
 panel.search:SetText("Arc Bolt")
 panel.search.scripts.OnTextChanged()
 assert(#panel.filtered == 2 and queries == beforeSearch, "searching rescanned the spellbook")

@@ -43,6 +43,7 @@ do
         owners = watchers,
     }
     assert(loadfile(arg[1] .. "/MSUF_Suite/Core/AddonSkinCatalog.lua"))("MSUF_Suite", MSUFSuite)
+    assert(loadfile(arg[1] .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(arg[1] .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(arg[1] .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", MSUFSuite)
     assert(loadfile(arg[1] .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", MSUFSuite)

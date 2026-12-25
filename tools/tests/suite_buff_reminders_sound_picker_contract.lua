@@ -60,6 +60,7 @@ Page.ScrollArea = function() return New(), New() end
 Page.HideTip, Page.ShowTip = noop, noop
 
 local P = { CDMPage = Page, S = {}, Suite = { Client = {}, PublicFunction = function(callback) return type(callback) == "function" end }, Requires = {}, Gates = {} }
+assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", P.Suite)
 P.Tr = function(text) return text end
 P.Get = function(id, key) return id == "buffReminders" and config[key] or key == "muteSounds" end
 P.Set = function(id, key, value)

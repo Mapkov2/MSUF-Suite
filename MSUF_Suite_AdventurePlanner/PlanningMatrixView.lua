@@ -298,12 +298,17 @@ function Matrix.Folded()
     return account and Plan.Table(account, "overviewFolded") or {}
 end
 
+local function Matches(row, query)
+    row.searchLabel = row.searchLabel or P.NS.InventoryRules.Fold(row.label)
+    return row.searchLabel:find(query, 1, true)
+end
+
 local function Filter(view, query)
     if view.query == query then return end
     view.query = query
     local columns = {}
     for _, character in ipairs(view.model.columns) do
-        if query == "" or character.label:lower():find(query, 1, true) then columns[#columns + 1] = character end
+        if query == "" or Matches(character, query) then columns[#columns + 1] = character end
     end
     view.columns = #columns > 0 and columns or view.model.columns
     if query == "" or #columns > 0 then
@@ -314,7 +319,7 @@ local function Filter(view, query)
     for _, row in ipairs(view.model.rows) do
         if row.kind == "section" then
             section = row
-        elseif row.label:lower():find(query, 1, true) then
+        elseif Matches(row, query) then
             if section then rows[#rows + 1] = section section = nil end
             rows[#rows + 1] = row
         end
