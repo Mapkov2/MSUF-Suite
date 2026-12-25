@@ -136,12 +136,30 @@ local function OpenGear()
     return false
 end
 
+local function OwnTalentsShown()
+    return PlayerSpellsFrame ~= nil and PlayerSpellsFrame:IsShown() and not PlayerSpellsFrame:IsInspecting()
+        and PlayerSpellsFrame.TalentsFrame:IsShown()
+end
+
 function Loadouts.CanOpen(field)
     if not Plan.CanEdit() or NS.Client.isForever or not S.CanOpenNativeWindow() then return false end
-    if field == "talents" then return PlayerSpellsUtil and PlayerSpellsUtil.OpenToClassTalentsTab ~= nil end
+    if field == "talents" then return true end -- Blizzard's button can be off for a moment: the press asks
     if field == "loot" then return UnitPopup_OpenMenu ~= nil end
     if field == "gear" then return ToggleCharacter ~= nil and PaperDollFrame_SetSidebar ~= nil end
     return false
+end
+
+-- Blizzard's button opens the player's talents in secure code: a window or tab opened from here would taint the
+-- talent and spellbook keys in combat. Nil while they show, because the button toggles.
+function Loadouts.TalentsButton()
+    if not Loadouts.CanOpen("talents") or OwnTalentsShown() then return nil end
+    local target = S.PanelButton("talents")
+    -- Over somebody else's talents the button would only close them, and in Quick Keybind mode it opens nothing.
+    if target and PlayerSpellsFrame and PlayerSpellsFrame:IsInspecting() then
+        if KeybindFrames_InQuickKeybindMode() then return nil end
+        HideUIPanel(PlayerSpellsFrame)
+    end
+    return target
 end
 
 function Loadouts.Open(field)
@@ -150,6 +168,6 @@ function Loadouts.Open(field)
         local called, opened = S.Dispatch(S.Finish, OpenGear)
         return called == true and opened == true
     end
-    if field == "talents" then return S.Dispatch(S.Finish, PlayerSpellsUtil.OpenToClassTalentsTab) end
+    if field == "talents" then return OwnTalentsShown() end -- the press has clicked TalentsButton already
     return S.Dispatch(S.Finish, UnitPopup_OpenMenu, "SELF", { unit = "player", which = "SELF" })
 end

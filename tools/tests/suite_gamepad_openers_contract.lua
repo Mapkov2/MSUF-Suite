@@ -197,6 +197,13 @@ Case("core", function()
     assert(S.PanelButton("character") == W.G.CharacterMicroButton, "Retail lost the character button")
     W.micro:Hide()
     assert(S.PanelButton("character") == nil, "Retail accepted a micro button that is not visible")
+    -- Retail's micro menu never shows this one; it works all the same.
+    local talents = W.New("Button", nil, W.root)
+    W.G.TalentMicroButton = talents
+    talents:Hide()
+    assert(S.PanelButton("talents") == talents, "the hidden talents button was refused")
+    talents:Disable()
+    assert(S.PanelButton("talents") == nil, "a disabled talents button was offered")
     for _, panel in ipairs({ "bags", "calendar", "clock", "professions", "questLog", "journal" }) do
         assert(S.PanelButton(panel) == nil, "Retail gained a Gamepad UI button for " .. panel)
     end

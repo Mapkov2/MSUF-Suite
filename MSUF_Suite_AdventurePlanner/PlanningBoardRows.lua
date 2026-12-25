@@ -103,6 +103,25 @@ function B.ListScrolled(window, offset)
     if B.Valid(window) then B.PlaceList(window, offset) end
 end
 
+-- Over the pill of an action with a native button: the press clicks that one, then runs the action.
+local function NativeClick(button)
+    local click = S.CreateFrame("Button", nil, button, "InsecureActionButtonTemplate")
+    click:SetAllPoints(button)
+    click:SetPropagateMouseMotion(true)
+    click:RegisterForClicks("LeftButtonUp")
+    click:SetAttribute("type", "click")
+    click:SetAttribute("useOnKeyDown", false)
+    click:SetScript("PreClick", function(self)
+        self.action, self.row = B.ResolveAction(button)
+        self:SetAttribute("clickbutton", self.action and self.action.native() or nil)
+    end)
+    click:SetScript("PostClick", function(self)
+        self:SetAttribute("clickbutton", nil)
+        if self.action then self.action.run(button.window.owner, self.row, button.window) end
+    end)
+    return click
+end
+
 -- Footer pills sized to their labels, left to right as Menu2 lays out its own.
 local function DrawActions(window, selected)
     local x = 14
@@ -115,7 +134,10 @@ local function DrawActions(window, selected)
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", x, -620)
             x = x + button:GetWidth() + 8
-            button:SetEnabled(not action.enabled or action.enabled(window.owner, selected))
+            local enabled = not action.enabled or action.enabled(window.owner, selected)
+            button:SetEnabled(enabled)
+            if action.native and enabled and not button.nativeClick then button.nativeClick = NativeClick(button) end
+            if button.nativeClick then button.nativeClick:SetShown(action.native ~= nil and enabled) end
             B.StyleButton(button, false)
         end
     end

@@ -986,6 +986,76 @@ do
     window:Refresh()
     Equal(window.actions[1].enabled, true, "Refresh current character re-enables when weekly tracking is on")
 end
+-- One press on the Talents pill clicks Blizzard's own button, then ends like every other action.
+if not forever then
+    local attributes = {}
+    function methods:SetAttribute(key, value) attributes[self] = attributes[self] or {} attributes[self][key] = value end
+    methods.SetPropagateMouseMotion = Noop
+    local talents, clicks = { TalentsFrame = {} }, 0
+    function talents.IsShown() return talents.shown == true end
+    function talents.IsInspecting() return talents.inspecting == true end
+    function talents.TalentsFrame.IsShown() return talents.tab == 2 end
+    local native = { Click = function()
+        clicks = clicks + 1
+        _G.PlayerSpellsFrame, talents.shown, talents.inspecting, talents.tab = talents, not talents.dead, nil, 2
+    end }
+    _G.HideUIPanel = function(frame) frame.shown, frame.inspecting = false, nil end
+    local usable, quick = true, false
+    _G.KeybindFrames_InQuickKeybindMode = function() return quick end
+    S.PanelButton = function(panel) return panel == "talents" and usable and native or nil end
+    S.CanOpenNativeWindow = function() return true end
+    -- The client runs the template's OnClick between PreClick and PostClick.
+    local function Press(pill)
+        local click = pill.nativeClick
+        if not (click and Visible(click)) then return pill:Click() end
+        click.scripts.PreClick(click)
+        local target = attributes[click].type == "click" and attributes[click].clickbutton
+        if target then target.Click() end
+        click.scripts.PostClick(click)
+        Equal(attributes[click].clickbutton, nil, "the native button stays armed after the press")
+    end
+    st.build, st.spec, st.specName = 1, 1, "Arms"
+    Check(Plan.Loadouts.Save(), "loadout saved")
+    st.build, st.spec, st.specName = 2, 2, "Fury"
+    local dismissed, dismiss = 0, Board.Dismiss
+    Board.Dismiss = function() dismissed = dismissed + 1 end
+    Plan.Window.Open("loadouts")
+    local pill, status = window.actions[4], window.status
+    Equal(pill.text:GetText(), S.Text("Talents"), "the fourth pill opens the talents")
+    Equal(Rect(pill.nativeClick).w, Rect(pill).w, "the native click covers the whole pill")
+    for _, case in ipairs({ { "not loaded" }, { "closed" }, { "spellbook tab", true, 3 }, { "inspecting", true, 2, true } }) do
+        talents.shown, talents.tab, talents.inspecting = case[2], case[3], case[4]
+        local before, done = clicks, dismissed
+        Press(pill)
+        Check(clicks == before + 1 and dismissed == done + 1 and talents.shown and talents.tab == 2 and not talents.inspecting,
+            case[1] .. ": one press did not end on the player's talents")
+    end
+    Press(pill)
+    Check(clicks == 4 and dismissed == 5 and talents.shown, "a press over the shown talents closed them")
+    talents.shown, talents.dead = false, true
+    Press(pill)
+    Check(dismissed == 5 and status:GetText() == S.Text("Unavailable on this client or in combat."),
+        "talents that did not open still ended the planner")
+    -- The Game Menu switches Blizzard's button off for as long as it is open.
+    talents.shown, talents.dead, talents.inspecting, usable = true, nil, true, false
+    Press(pill)
+    Check(clicks == 5 and dismissed == 5 and talents.inspecting, "a press without Blizzard's button closed somebody else's talents")
+    usable, quick = true, true
+    Press(pill)
+    Check(clicks == 5 and dismissed == 5 and talents.inspecting, "Quick Keybind mode closed somebody else's talents")
+    quick = false
+    Press(pill)
+    Check(clicks == 6 and dismissed == 6 and talents.shown and not talents.inspecting, "the pill stayed off with Blizzard's button on again")
+    -- The loadout is right again, the page still shows the difference.
+    talents.inspecting = true
+    st.build, st.spec, st.specName = 1, 1, "Arms"
+    Press(pill)
+    Check(clicks == 6 and dismissed == 6 and talents.inspecting, "a press on an outdated page opened the talents")
+    Check(not Visible(pill.nativeClick) and pill.enabled == false, "a matching loadout keeps the native click")
+    Plan.Window.Open("loot")
+    Check(Visible(pill) and not Visible(pill.nativeClick), "another page's fourth pill keeps the native click")
+    Board.Dismiss = dismiss
+end
 -- Final clean overview for an optional offline preview export.
 Plan.Window.Open("characters")
 if arg[3] and arg[3] ~= "-" then

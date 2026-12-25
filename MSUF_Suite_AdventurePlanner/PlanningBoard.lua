@@ -61,12 +61,18 @@ function Board.Selected(window)
     for _, row in ipairs(window.filtered) do if row.key == window.selected then return row end end
 end
 
-function Board.RunAction(button)
+-- The action a press on this pill runs now and its row: the page behind the pill can be older than the change it shows.
+function Board.ResolveAction(button)
     local window = button.window
-    if not Board.Valid(window) then return end
+    if not Board.Valid(window) then return nil end
     window:Refresh()
     local action, row = window.spec.actions[button.index], window:Selected()
-    if action and (not action.enabled or action.enabled(window.owner, row)) then action.run(window.owner, row, window) end
+    if action and (not action.enabled or action.enabled(window.owner, row)) then return action, row end
+end
+
+function Board.RunAction(button)
+    local action, row = Board.ResolveAction(button)
+    if action then action.run(button.window.owner, row, button.window) end
 end
 
 function Board.RowClicked(button, mouse)

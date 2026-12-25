@@ -181,6 +181,7 @@ local function CorrectionAction(field, label, guidance)
     action.enabled = function(_, row)
         return row ~= nil and row.differences ~= nil and row.differences[field] == true and Plan.Loadouts.CanOpen(field) == true
     end
+    if field == "talents" then action.native = Plan.Loadouts.TalentsButton end
     return action
 end
 

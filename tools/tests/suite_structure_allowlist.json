@@ -1314,13 +1314,7 @@
    "file": "MSUF_Suite_AdventurePlanner/PlanningLoadouts.lua",
    "kind": "lod",
    "reason": "Retail native talents, player menu and Paper Doll selectors can have different load states. Offer only the selectors currently available.",
-   "symbol": "PlayerSpellsUtil"
-  },
-  {
-   "file": "MSUF_Suite_AdventurePlanner/PlanningLoadouts.lua",
-   "kind": "lod",
-   "reason": "Retail native talents, player menu and Paper Doll selectors can have different load states. Offer only the selectors currently available.",
-   "symbol": "PlayerSpellsUtil.OpenToClassTalentsTab"
+   "symbol": "PlayerSpellsFrame"
   },
   {
    "file": "MSUF_Suite_AdventurePlanner/PlanningLoadouts.lua",
@@ -2293,6 +2287,12 @@
    "kind": "addon",
    "reason": "MSUF Edit Mode export: MSUF_EditModeAPI and MSUF_EM2 differ between the Main and Classic MSUF builds",
    "symbol": "sessionAPI.UnregisterSessionListener"
+  },
+  {
+   "file": "MSUF_Suite_Modules/MicroMenu.lua",
+   "kind": "client",
+   "reason": "Retail 12.1.0 and 12.1.5 have no separate talents button. S.PanelButton returns nil there and the planner's Talents action reports itself unavailable.",
+   "symbol": "TalentMicroButton"
   },
   {
    "file": "MSUF_Suite_Modules/PreparationStatus.lua",

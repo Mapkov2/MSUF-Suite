@@ -72,12 +72,14 @@ local PANEL_BUTTONS = {
     guild = function() return GuildMicroButton end,
     -- LFDMicroButton runs the native group finder toggle.
     groupFinder = function() return LFDMicroButton end,
+    -- Toggles the player's own talents; Retail's micro menu shows a combined button in its place.
+    talents = function() return TalentMicroButton end,
 }
 -- A tab of a closed window is shown but not visible: TokenFrameMixin:Update
 -- shows the currency tab while the player has currencies.
 local WINDOW_TABS = { currency = true }
--- This button counts while hidden too: opened from addon code, its window stays blocked in combat.
-local HIDDEN_TOO = { groupFinder = true }
+-- These buttons count while hidden too: opened from addon code, their windows stay blocked in combat.
+local HIDDEN_TOO = { groupFinder = true, talents = true }
 -- WoW Forever's Gamepad UI (S.GamepadUI, Dialogs.lua) hides the micro menu
 -- and the bag bar (MainActionBar_InitializeGamepad, Blizzard_ActionBar/
 -- Shared/MainActionBar.lua: MicroMenu:Hide(), BagsBar:Hide()), so their
@@ -129,10 +131,10 @@ local function Ready(button, panel, gamepad)
 end
 
 -- The Blizzard button that opens panel ("character", "worldMap", "currency",
--- "friends", "guild" or "groupFinder"; under the Gamepad UI also the
--- GAMEPAD_BUTTONS panels), or nil while it is missing, forbidden, hidden or
--- disabled: the caller then opens the window through S.TogglePanel, which
--- does not know the group finder. Out of combat, when a place offers its secure click.
+-- "friends", "guild", "groupFinder" or "talents"; under the Gamepad UI also
+-- the GAMEPAD_BUTTONS panels), or nil while it is missing, forbidden, hidden
+-- or disabled: the caller then opens the window through S.TogglePanel, which
+-- does not know the last two. Out of combat, when a place offers its secure click.
 function S.PanelButton(panel)
     local gamepad = S.GamepadUI()
     local find = PANEL_BUTTONS[panel]

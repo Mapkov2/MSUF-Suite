@@ -494,7 +494,19 @@ local function CorrectionChecks()
     S.CanOpenNativeWindow = function() return not st.gamepad end
     S.Dispatch = function(callback, ...) return callback(...) end
     S.Finish = function(callback, ...) return true, callback(...) end
-    _G.PlayerSpellsUtil = { OpenToClassTalentsTab = function() st.opened = "talents" end }
+    -- Blizzard's own button opens the window, which loads on demand: opened or switched by addon code, it would taint the
+    -- talent and spellbook keys in combat.
+    local native, usable = {}, true
+    local talents = { TrySetTab = function() error("the planner chose a tab in Blizzard's talents window") end }
+    function talents.IsShown() return talents.shown == true end
+    function talents.IsInspecting() return talents.inspecting == true end
+    talents.TalentsFrame = { IsShown = function() return talents.tab == 2 end }
+    _G.PlayerSpellsFrame, S.PanelButton = nil, function(panel) return panel == "talents" and usable and native or nil end
+    _G.PlayerSpellsFrame_LoadUI = function() error("the planner loaded the talents window") end
+    _G.PlayerSpellsUtil = { OpenToClassTalentsTab = function() talents:TrySetTab(2) end }
+    _G.ShowUIPanel = function() error("the planner opened the talents window") end
+    _G.HideUIPanel = function(frame) frame.shown, frame.inspecting = false, nil end
+    _G.KeybindFrames_InQuickKeybindMode = function() return false end
     _G.UnitPopup_OpenMenu = function(kind, context)
         equal(kind, "SELF", "native player menu")
         equal(context.unit, "player", "menu uses player context")
@@ -506,8 +518,22 @@ local function CorrectionChecks()
     end
     _G.PaperDollFrame = { IsVisible = function() return true end }
     _G.PaperDollFrame_SetSidebar = function(_, tab) st.opened = tab end
-    equal(Plan.Loadouts.Open("talents"), true, "talents native action")
-    equal(st.opened, "talents", "talents chooser only")
+    equal(Plan.Loadouts.TalentsButton(), native, "the talents window is not loaded yet")
+    equal(Plan.Loadouts.Open("talents"), false, "a click that opened nothing is no success")
+    _G.PlayerSpellsFrame, talents.shown, talents.tab = talents, true, 3
+    equal(Plan.Loadouts.TalentsButton(), native, "the spellbook tab still needs the click")
+    equal(Plan.Loadouts.Open("talents"), false, "the spellbook tab is not the talents")
+    talents.tab = 2
+    equal(Plan.Loadouts.TalentsButton(), nil, "a second click would close the player's talents")
+    equal(Plan.Loadouts.Open("talents"), true, "the player's talents show")
+    talents.inspecting = true
+    equal(Plan.Loadouts.Open("talents"), false, "somebody else's talents are no success")
+    equal(Plan.Loadouts.TalentsButton(), native, "somebody else's talents still need the click")
+    equal(talents.shown, false, "the click would only have closed somebody else's talents")
+    usable, talents.shown, talents.inspecting = false, true, true
+    equal(Plan.Loadouts.TalentsButton(), nil, "a disabled native button was offered")
+    equal(talents.shown, true, "somebody else's talents closed although nothing can open instead")
+    usable = true
     equal(Plan.Loadouts.Open("loot"), true, "loot native action")
     equal(st.opened, "loot", "loot menu only")
     equal(Plan.Loadouts.Open("gear"), true, "equipment native action")
@@ -516,6 +542,7 @@ local function CorrectionChecks()
     equal(Plan.Loadouts.Open("gear"), false, "cannot open protected panel from gamepad mode")
     st.combat, st.gamepad = true, false
     equal(Plan.Loadouts.Open("talents"), false, "no correction action in combat")
+    equal(Plan.Loadouts.TalentsButton(), nil, "no native click in combat")
     equal(S.PlanningLoadoutIssues(), nil, "no combat stat reads")
     st.combat, NS.Client.isForever = false, true
     equal(Plan.Loadouts.Open("loot"), false, "no Retail correction on Forever")
