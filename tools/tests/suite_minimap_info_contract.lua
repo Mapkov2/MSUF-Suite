@@ -7,12 +7,15 @@ local function check(value, message) if not value then error(message, 2) end end
 do
     local kind, reads = 1, 0
     local W = H.New(root, "Forever", { beforeModules = function(W)
+        local exists = W.G.C_AddOns.DoesAddOnExist
+        W.G.C_AddOns.DoesAddOnExist = function(name) return name == "Blizzard_WeeklyRewards" or exists(name) end
         W.G.C_Weather = { GetCurrentWeather = function()
             reads = reads + 1
             return { type = kind, intensity = 0.5 }
         end }
     end })
     local S = W.S
+    check(not S.CanShowMinimapTooltip(3), "Forever offered the vault from its addon manifest alone")
     check(W.config.infoWeather == true and S.CanShowMinimapInfo("Weather"), "Forever weather default or API gate")
     H.Enable(W, { captured = true, infoLocation = false, infoClock = false })
     W.Step()

@@ -24,7 +24,7 @@ end
 
 -- The vault tooltip reads the data of Blizzard's weekly rewards addon.
 function S.CanShowMinimapTooltip(value)
-    if value == TOOLTIP.VAULT then return NS.Client.HasAddOn("Blizzard_WeeklyRewards") end
+    if value == TOOLTIP.VAULT then return NS.WeeklyRewards.Available() end
     return true
 end
 
