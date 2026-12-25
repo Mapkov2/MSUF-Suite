@@ -352,6 +352,37 @@ W.Event("UNIT_HEALTH", "player")
 assert(first.visual.alpha == 1, "combat startup before lockdown dropped the injured-only health gate")
 W.SetCombat(false)
 
+-- A fight can start in Edit Mode: MSUF closes it in the same event, before lockdown and after the bars paused. The health
+-- gate and a health-hidden FPS place then follow the fight as in any other one.
+do
+    local affecting, source = G.UnitAffectingCombat, W.Suite.DataTextSourceIndex
+    health = 0
+    assert(S.SetMany("dataTexts", { bar1Slot1 = source.fps, bar1LoadCondHideMounted = false }))
+    S.SetEditMode(true)
+    assert(first.visual.alpha == 1 and M.due.fps, "Edit Mode did not reveal the injured-only bar")
+    G.UnitAffectingCombat = function() return true end
+    W.Event("PLAYER_REGEN_DISABLED")
+    S.SetEditMode(false)
+    W.combat = true
+    assert(first.visual.alpha == 0, "the bar stayed at full health when the fight closed Edit Mode")
+    health = 1
+    W.Event("UNIT_HEALTH", "player")
+    assert(first.visual.alpha == 1 and M.due.fps, "an injured-only bar stayed hidden in a fight that closed Edit Mode")
+    health = 0
+    W.Event("UNIT_HEALTH", "player")
+    assert(first.visual.alpha == 0 and not M.due.fps, "healing to full did not hide the bar again")
+    G.UnitAffectingCombat = affecting
+    W.SetCombat(false)
+    S.SetEditMode(true)
+    G.UnitAffectingCombat = function() return true end
+    W.Event("PLAYER_REGEN_DISABLED")
+    S.SetEditMode(false)
+    assert(not M.due.fps, "a health-hidden FPS place kept sampling in a fight that closed Edit Mode")
+    G.UnitAffectingCombat = affecting
+    W.SetCombat(false)
+    assert(S.SetMany("dataTexts", { bar1Slot1 = source.gold, bar1LoadCondHideMounted = true }))
+end
+
 -- One player sample drives all active bars, also through combat and a secret result.
 do
     local source, read, count = W.Suite.DataTextSourceIndex, G.UnitHealthPercent, 0

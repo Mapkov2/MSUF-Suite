@@ -635,6 +635,11 @@ function M:Refresh(resample)
         if self.editVisible and not S.editMode and not NS.IsCombatLocked() then
             self.editVisible = nil
             Visibility.Apply(self)
+            -- Edit Mode closed by the start of a fight: the bars paused before it, without a health gate to follow.
+            if self.paused then
+                SyncCombatHealth(self)
+                self:Rebind()
+            end
         end
         -- The before-lockdown startup already laid out its first snapshot.
         if not NS.startingBeforeLockdown then self.refreshAfterCombat = true end
