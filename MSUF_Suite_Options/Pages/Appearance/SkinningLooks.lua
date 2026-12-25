@@ -223,8 +223,8 @@ local function Conflicts(skin, key)
                 if looks.ApplyToConfig(id, probe, key) then incoming = probe end
             end
             local retained = known and known[id]
-            if retained then keep[id] = true end
             local ask = not retained and incoming and Individual(id, config, db, incoming)
+            if ask or retained then keep[id] = true end
             if ask or retained and (not restoring or incoming) then
                 local spec = P.catalog[id]
                 local field = spec.look.key
@@ -248,7 +248,6 @@ function Looks.Pick(skin, key, owner, commit, selected)
     end
     local guard, profile, revision = P.ProfileGuard(), skin.DB, P.dataRevision
     local count = 0
-    for _, row in ipairs(rows) do keep[row.id] = true end
     local function Apply()
         if not guard or not guard() or profile ~= skin.DB or revision ~= P.dataRevision then return end
         guard = nil
@@ -298,6 +297,12 @@ function Looks.Apply(skin, key, keep)
         state.named[key], state.preferred, state.checked = wear, key, nil
     end
     return ok
+end
+
+-- Reset uses the dropdown's initial "keep mine" choice inside the current history step.
+function Looks.Reset(skin, key)
+    local _, keep = Conflicts(skin, key)
+    return Looks.Apply(skin, key, keep and next(keep) and keep or nil)
 end
 
 local function Write(page, label, _, key)

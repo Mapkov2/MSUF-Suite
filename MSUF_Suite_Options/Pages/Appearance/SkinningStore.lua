@@ -278,6 +278,8 @@ function Store.Reset(keys, more)
             local default, row = Default(skin, key)
             if default ~= nil and row.kind == "color" then
                 row.set(default[1], default[2], default[3], default[4] or 1)
+            elseif default ~= nil and key == "skin:theme.look" then
+                P.SkinningLooks.Reset(skin, default)
             elseif default ~= nil then
                 -- Following MSUF keeps the previous face for ordinary switches. A reset
                 -- also restores the saved selection underneath it before the owner repaints.

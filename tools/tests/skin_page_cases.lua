@@ -537,6 +537,28 @@ do
     assert(M.SyncExternalHistoryState())
     page:Refresh(true)
 end
+do
+    local saved, key = assert(P.CaptureHistoryState()), "skin:theme.look"
+    local default = skin.Database.CreateFactoryProfile().theme.look
+    for _, custom in ipairs({ false, true }) do
+        P.S.Config("chat").enabled = true
+        prompt = nil
+        dropdown.set("midnight")
+        if prompt then ReplaceAll(Choices()) end
+        prompt = nil
+        if custom then assert(P.SetMany("chat", { look = 4, panelColor = "abcdef" })) end
+        local expected = {}
+        assert(P.Suite.SuiteLooks.ApplyToConfig("bags", expected, default))
+        local previous = M.historyUndo[#M.historyUndo]
+        assert(mod.rows.Changed(key) and mod.rows.Reset({ key }))
+        assert(skin.DB.theme.look == default and not prompt and not mod.rows.Changed(key), "Style reset stalled")
+        assert(P.S.Config("bags").backgroundColor == expected.backgroundColor, "Style reset skipped a follower")
+        assert(not custom or P.S.Config("chat").panelColor == "abcdef", "Style reset replaced a personal look")
+        assert(M.Undo() and skin.DB.theme.look == "midnight" and M.historyUndo[#M.historyUndo] == previous, "Style reset undo")
+    end
+    assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
+    page:Refresh(true)
+end
 -- Every visible global card must reach the Chat module, including a switch
 -- from Clean Modern to ModernUI2010. The latter has a distinct blue accent.
 do
