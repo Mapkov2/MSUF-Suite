@@ -35,6 +35,22 @@ for ending in ("\n", "\r\n", "\r", "\n\r"):
     check([token.value for token in tokens if token.kind == "str"] == ["First\nSecond"],
           "long-string newlines differ from Lua 5.1: " + repr(ending))
 
+# The current release needs translations even before any pack has them.
+# An older translated entry is still rendered through Menu2 while bundled.
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    data = root / "MSUF_Suite_Options/Menu/ChangelogData.lua"
+    data.parent.mkdir(parents=True)
+    pack = root / "MSUF_Suite/Locales/deDE.lua"
+    pack.parent.mkdir(parents=True)
+    pack.write_text('T("Earlier update", "Früheres Update")\nT("Retired", "Entfernt")\n', encoding="utf-8")
+    data.write_text('entries[#entries + 1] = {}\n"Current update",\n'
+                    'entries[#entries + 1] = {}\n{ text = "Earlier update", link = {} },\n'
+                    '"Untranslated archive",\n', encoding="utf-8")
+    entries = [(text, line) for text, _, line, _ in tool.editor_text(root)]
+    check(entries == [("Current update", 2), ("Earlier update", 4)],
+          f"lost a translated release or accepted a retired string: {entries}")
+
 # A trailing space joins the following text; full-width CJK punctuation needs none.
 check(problems("deDE", "Loot: ", "Beute: ") == "", "a correct translation with its trailing space was flagged")
 check("ends with a space" in problems("deDE", "Loot: ", "Beute:"), "a dropped trailing space was not flagged")

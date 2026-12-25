@@ -1959,16 +1959,23 @@ def editor_text(root):
         for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
             for label in re.findall(r'\{\s*"[a-zA-Z]+"\s*,\s*"([A-Z][A-Z0-9 +\'\-]+)"\s*\}', line):
                 out.append((label, rel, number, "HUD sample"))
-    # The host renders the current release's bullets through Menu2 fonts.
+    # Menu2 also translates older entries when the user expands them. Keep
+    # their existing translations while those bullets are still bundled.
     rel = "MSUF_Suite_Options/Menu/ChangelogData.lua"
     path = root / rel
     if path.is_file():
-        source = read_source(path).split("entries[#entries + 1] = ", 2)
-        if len(source) > 1:
-            for number, line in enumerate(source[1].splitlines(), source[0].count("\n") + 1):
-                bullet = line.strip().removeprefix("{ text = ")
-                if bullet.startswith('"'):
-                    out.append((lex(bullet)[0].value, rel, number, "release note"))
+        translated = set()
+        for pack in (root / "MSUF_Suite/Locales").glob("*.lua"):
+            translated.update(re.findall(r'^T\(("(?:[^"\\]|\\.)*"),', read_source(pack), re.M))
+        release = 0
+        for number, line in enumerate(read_source(path).splitlines(), 1):
+            if line.strip().startswith("entries[#entries + 1] = "):
+                release += 1
+            bullet = line.strip().removeprefix("{ text = ")
+            if release and bullet.startswith('"'):
+                text = lex(bullet)[0].value
+                if release == 1 or lua_quote(text) in translated:
+                    out.append((text, rel, number, "release note"))
     return out
 
 
