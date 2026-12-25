@@ -72,6 +72,8 @@ Check(DB.Initialize(prepared, legacy), "independent suite owner initializes")
 Check(Suite.RootDB ~= prepared and Suite.DB ~= prepared.profiles.Raid, "publishing the owner does not modify its input")
 local locked = true
 Suite.IsCombatLocked = function() return locked end
+local fighting = false
+Suite.InCombat = function() return locked or fighting end
 Check(not DB.Activate("Solo") and not DB.Create("New", true), "profile mutations defer during combat")
 locked = false
 Check(DB.Create("New", true) and not DB.Create("New", false), "creating a profile preserves an existing name")
@@ -105,7 +107,10 @@ oldRoot.quarantinedProfiles = { { name = "Old", profile = {} } }
 local oldSkin = { profiles = { Raid = { theme = { private = "skin" } } } }
 MSUFSuiteDB, MSUFSuiteSkinDB = oldRoot, oldSkin
 MSUF_GlobalDB = { profiles = { Raid = { player = "untouched" } } }
-locked = true
+fighting = true
+Check(not DB.StageFactoryReset() and MSUFSuiteDB == oldRoot and MSUFSuiteSkinDB == oldSkin,
+    "factory reset ignored combat before lockdown")
+fighting, locked = false, true
 Check(not DB.StageFactoryReset() and MSUFSuiteDB == oldRoot and MSUFSuiteSkinDB == oldSkin,
     "factory reset refuses combat without changing saved variables")
 Check(Suite.ProfileIO.unappliedProfile == nil, "combat marked a profile as pending reset")
