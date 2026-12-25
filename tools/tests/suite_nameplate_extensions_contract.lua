@@ -1242,6 +1242,10 @@ do
     Select("focus", nil, false, "an unknown focus showed the reminder")
     UnitExists = exists
     Select("focus", nil, true, "a readable missing focus did not bring the reminder back")
+    -- The same frame shows a plate type left to Blizzard's look: role updates still reach it.
+    X.Apply(caster, bar, castingBar, "enemy", "nameplate8", false)
+    X.RefreshRole(caster)
+    assert(not reminder.shown, "a plate left to Blizzard's look shows the focus reminder")
 end
 -- Casts happen in combat, where an addon may change a plate's click area only on the tick the plate gets its unit
 -- (FrameAPINamePlateDocumentation, CanChangeHitTestPoints). The casting rule shows and hides the plate at once and leaves

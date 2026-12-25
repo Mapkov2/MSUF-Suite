@@ -348,7 +348,7 @@ end
 function Extensions.RefreshRole(uf)
     if not plan.focusReminder then return end
     local state = states[uf]
-    if not state or restores[state] then return end
+    if not state or not state.unit or restores[state] then return end
     local relevant = E.Relevant(state)
     if relevant == state.relevant then return end
     state.relevant = relevant
