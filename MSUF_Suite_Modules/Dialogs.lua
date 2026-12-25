@@ -630,18 +630,15 @@ local function PickMenuRow(panel, element)
 end
 
 ------------------------------------------------------------------ pad questions
--- One question at a time. The labels and the answers follow Blizzard's
--- generic confirmation and input box (GameDialogDefs.lua): YES/NO and
--- DONE/CANCEL by default, the input box answers only with text, the callback
--- gets it. Blizzard's generic dialogs show several questions at once; here a
--- new question declines the shown one (its cancelCallback runs), so no
--- caller waits for an answer that never comes. Escape declines as on
--- Blizzard's dialogs (hideOnEscape, StaticPopup_EscapePressed runs OnCancel):
--- the panel is in UISpecialFrames, which Blizzard's CloseSpecialWindows walks
--- through securecall (UIParentPanelManager.lua), also while the edit box has
--- no focus and the pad's navigation does not hold the list (combat, or a
--- Blizzard panel holding SmartNavigation). S.HideQuestion closes the question
--- unanswered, as StaticPopup_Hide does.
+-- One question at a time. The labels and the answers follow Blizzard's generic confirmation and input box
+-- (GameDialogDefs.lua): YES/NO and DONE/CANCEL by default, the input box answers only with text, the callback gets it.
+-- The callback runs before the question hides: the client refuses a ReloadUI whose click closed its question first.
+-- Blizzard's generic dialogs show several questions at once; here a new question declines the shown one (its
+-- cancelCallback runs), so no caller waits for an answer that never comes. Escape declines as on Blizzard's dialogs
+-- (hideOnEscape, StaticPopup_EscapePressed runs OnCancel): the panel is in UISpecialFrames, which Blizzard's
+-- CloseSpecialWindows walks through securecall (UIParentPanelManager.lua), also while the edit box has no focus and the
+-- pad's navigation does not hold the list (combat, or a Blizzard panel holding SmartNavigation). S.HideQuestion closes
+-- the question unanswered, as StaticPopup_Hide does.
 local QUESTION_NAME = "MSUFSuitePadQuestion"
 local questionPanel
 function S.IsMenuDialogOpen()
@@ -655,7 +652,8 @@ end
 local function EndQuestion(panel, declined)
     local data, onHide = panel.question, panel.onHide
     if not data then return end
-    panel.question, panel.input, panel.onHide = nil, nil, nil
+    declined = declined and not panel.answering -- an answered question can no longer be declined
+    panel.question, panel.input, panel.onHide, panel.answering = nil, nil, nil, nil
     panel:Hide()
     panel.edit:ClearFocus()
     if onHide then S.Dispatch(onHide, panel) end
@@ -680,11 +678,13 @@ local function QuestionPanel()
     function panel:Close() self:Answer(false) end
     function panel:Answer(accepted)
         local data, input = self.question, self.input
-        if not data then return end
+        if not data or self.answering then return end
         local text = input and self.edit:GetText() or nil
         if accepted and input and (type(text) ~= "string" or text == "") then return end
-        EndQuestion(self, not accepted)
-        if accepted then S.Dispatch(data.callback, text) end
+        if not accepted then return EndQuestion(self, true) end
+        self.answering = true
+        S.Dispatch(data.callback, text)
+        if self.answering then EndQuestion(self) end
     end
     -- Hidden by someone else while unanswered (Escape through
     -- UISpecialFrames): declined. A hidden UI (Alt+Z) keeps the question, as

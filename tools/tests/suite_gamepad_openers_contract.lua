@@ -330,6 +330,35 @@ Case("questions", function()
     assert(typed == "Profile" and hidden == question and not question.shown, "the typed answer or onHide was lost")
     assert(InsecureCalls(W) == "", "answering ran Blizzard code: " .. InsecureCalls(W))
 
+    -- Blizzard's order: the answer runs while the question still shows (the client refuses a ReloadUI whose click closed
+    -- it first). It can hide the question or ask the next one; neither declines the answered one.
+    local seen, order = nil, {}
+    local function Declined() order[#order + 1] = "declined" end
+    S.Confirm("reload", { text = "Reload?", callback = function() seen = question.shown end, cancelCallback = Declined })
+    W.Click(Row(question, "Yes"))
+    assert(seen == true and not question.shown, "the question closed before its answer ran")
+    S.Confirm("close", { text = "Close all?", callback = function() CloseSpecialWindows(W) end, cancelCallback = Declined })
+    W.Click(Row(question, "Yes"))
+    S.Confirm("twice", { text = "Twice?", cancelCallback = Declined, callback = function()
+        order[#order + 1] = "answer"
+        question:Answer(true)
+        question:Answer(false)
+        assert(question.shown, "a second press during the answer closed the question")
+    end })
+    W.Click(Row(question, "Yes"))
+    assert(not question.shown and table.remove(order) == "answer" and #order == 0, "one question was answered twice")
+    S.AskText("name", { text = "Name", cancelCallback = Declined, callback = function(text)
+        S.HideQuestion("name")
+        assert(not question.shown, "the answer could not close its own question")
+        S.Confirm("next", { text = "Next " .. text, callback = function() order[#order + 1] = "next" end })
+        assert(question.shown and question.text.text == "Next one", "the answer could not ask the next question")
+    end }, function() order[#order + 1] = "undone" end)
+    question.edit:SetText("one")
+    W.Click(Row(question, "Okay"))
+    assert(question.shown and question.text.text == "Next one", "the answered question closed the next one")
+    W.Click(Row(question, "Yes"))
+    assert(table.concat(order, " ") == "undone next" and not question.shown, "wrong order: " .. table.concat(order, " "))
+
     -- The pad reaches the question through the host's navigation; B declines.
     local nav = W.padNavigation
     S.Confirm("key", { text = "Pad", callback = function() answers[#answers + 1] = { "yes" } end,
