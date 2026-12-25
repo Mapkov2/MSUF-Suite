@@ -330,6 +330,8 @@ end
 -- a fixed corner, and the event link republishes its old position on Refresh.
 local EVENT_INSET, LANDING_INSET = "ExternalEventURLMinimapButton", "ExpansionLandingPageOverlay"
 local eventHook, restoreEvent, restoreLanding
+local QUEUE_INSET = "CamelotQueueStatusButton"
+local queueHook, restoreQueue
 local function HasButtonInsets()
     return MinimapUtil.UpdateInsetForFrame and C_Minimap.SetMinimapInsetInfo and C_Minimap.ClearMinimapInsetInfo
 end
@@ -377,8 +379,28 @@ local function QueueInset()
     MM.Queue("inset")
 end
 
+local function RestoreQueueInset(frame)
+    local default = frame:IsInDefaultPosition()
+    if MinimapUtil.UpdateInsetForFrame and NS.Public(default) and default then
+        MinimapUtil.UpdateInsetForFrame(frame, QUEUE_INSET, .8, true)
+    else
+        C_Minimap.ClearMinimapInsetInfo(QUEUE_INSET)
+    end
+end
+
 local function SyncButtonInsets()
     if not HasButtonInsets() then return end
+    if NS.Client.isForever and Holds(queueFrame) and queueFrame.UpdateDefaultAnchor then
+        if queueHook ~= queueFrame then
+            queueHook = queueFrame
+            hooksecurefunc(queueFrame, "UpdateDefaultAnchor", function(frame)
+                if frame == queueFrame and Holds(frame) then QueueInset() end
+            end)
+        end
+        local visible = queueFrame:IsVisible()
+        if NS.Public(visible) and visible then Publish(queueFrame, QUEUE_INSET, .8)
+        else C_Minimap.ClearMinimapInsetInfo(QUEUE_INSET) end
+    end
     local landing, event = Native.Landing(), Native.ExternalEvent()
     if Holds(landing) then
         local _, _, scalar = LandingArc()
@@ -407,7 +429,8 @@ function MM.RestoreButtonInsets()
         end
     end
     if restoreEvent and MinimapUtil.UpdateInsetForFrame then MinimapUtil.UpdateInsetForFrame(restoreEvent, EVENT_INSET, .83, true) end
-    restoreLanding, restoreEvent = nil, nil
+    if restoreQueue then RestoreQueueInset(restoreQueue) end
+    restoreLanding, restoreEvent, restoreQueue = nil, nil, nil
 end
 
 MM.flushers.inset = function()
@@ -611,7 +634,9 @@ local function LayoutQueue()
     local button = placement == "finder" and MM.dungeonButton
     if placement == "finder" and not button then placement = nil end
     if queueFrame and (queueFrame ~= frame or not placement) then
+        local restore = queueHook == queueFrame and Holds(queueFrame)
         MM.Release(queueFrame)
+        if restore then RestoreQueueInset(queueFrame) end
         mine[queueFrame], queueFrame = nil, nil
     end
     if placement ~= "minimap" then MM.SetExtent("queue", 0, 0, 0, 0) end
@@ -749,6 +774,7 @@ function MM.ReleaseElements()
         local event = Native.ExternalEvent()
         restoreEvent = Holds(event) and event
         restoreLanding = Holds(Native.Landing())
+        restoreQueue = queueHook == queueFrame and Holds(queueFrame) and queueFrame
     end
     ObserveTracking()
     MM.pendingInvite = nil

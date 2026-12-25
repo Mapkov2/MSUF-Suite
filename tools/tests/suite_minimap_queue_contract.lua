@@ -15,6 +15,17 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     eye:SetPoint("BOTTOMLEFT", native, "BOTTOMLEFT", -45, 4)
     local click = function() end
     eye:SetScript("OnClick", click)
+    local inset, updates, default = nil, 0, true
+    local id = "CamelotQueueStatusButton"
+    eye.UpdateDefaultAnchor = function() inset = "native" end
+    eye.IsInDefaultPosition = function() return default end
+    W.G.C_Minimap = { SetMinimapInsetInfo = function() end }
+    W.G.C_Minimap.ClearMinimapInsetInfo = function(key) if key == id then inset = nil end end
+    W.G.MinimapUtil.UpdateInsetForFrame = function(frame, key, scalar, circular)
+        if key ~= id then return end
+        assert(frame == eye and scalar == .8 and circular)
+        inset, updates = frame:GetParent(), updates + 1
+    end
     eye:Hide()
     H.Enable(W, { captured = true, queueStatusEnabled = true, queueStatusSize = 32,
         queueStatusX = -2, queueStatusY = -52 })
@@ -26,8 +37,20 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         and math.abs(x * eye:GetScale() + 2) < .00001 and math.abs(y * eye:GetScale() + 52) < .00001,
         tostring(point) .. "/" .. tostring(relativePoint) .. "/" .. tostring(x) .. "/" .. tostring(y))
     assert(eye:GetScript("OnClick") == click, "queue click behavior changed")
+    local scale = W.map:GetEffectiveScale() / eye:GetEffectiveScale()
+    local xMap, yMap = W.map:GetCenter()
+    eye.rect = { (xMap - W.MM.Dimensions() / 2) * scale - 22.5, yMap * scale - 22.5, 45, 45 }
     eye:Show()
     W.Step()
+    if flavor == "Forever" then
+        assert(inset == W.MM.host, "missing queue inset at the rim")
+        eye.rect = { 0, 0, 45, 45 }
+        eye:UpdateDefaultAnchor()
+        W.Step()
+        assert(not inset, "stale queue inset after native anchor change")
+    else
+        assert(updates == 0, "Retail acquired the Camelot inset")
+    end
     eye:SetPoint("BOTTOMLEFT", native, "BOTTOMLEFT", -45, 4)
     W.Step()
     assert(select(2, eye:GetPoint()) == W.MM.host, "native reanchor escaped minimap placement")
@@ -37,6 +60,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(extent[2] == 276 - width and extent[4] == 276 - height,
         "queue hover bounds omit right or bottom overflow")
     assert(W.S.Set("minimap", "queueStatusEnabled", false))
+    if flavor == "Forever" then assert(inset == native, "opt-out did not restore the default queue inset") end
     assert(eye:GetParent() == native and eye:GetScale() == .8, "queue opt-out lost native geometry")
     assert(W.S.Set("minimap", "queueStatusEnabled", true))
     assert(eye:GetParent() == W.MM.host)
@@ -187,7 +211,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     W.SetCombat(false)
     assert(W.S.Set("minimap", "dungeonShow", SHOW.ALWAYS))
     W.Step()
+    default, inset = false, "held"
     assert(W.S.Set("minimap", "enabled", false))
+    if flavor == "Forever" then assert(not inset, "release kept an inset for a custom native position") end
     assert(eye:GetParent() == native and eye:GetScale() == .8 and eye:GetScript("OnClick") == click)
 end
 print("Native queue eye: position, size, visibility, reanchor, group finder stand-in, show rules, hiding and restoration passed on both clients")
