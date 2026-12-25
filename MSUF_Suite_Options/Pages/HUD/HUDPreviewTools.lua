@@ -168,6 +168,8 @@ function Tools.Geometry(ui)
             if P.Combat() then return end
             local keys = { meta.tracker and "width" or "scale", "x", "y" }
             if meta.tracker and P.Get(ui.id, "dockBelowMinimap") then keys[4] = "minimapDockGap" end
+            -- The banner's X and Y count from its anchor.
+            if meta.banner then keys[4] = "anchor" end
             P.ResetRules(ui.id, nil, nil, keys)
         end)
         ui.resetPlace = reset

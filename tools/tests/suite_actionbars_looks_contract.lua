@@ -652,6 +652,21 @@ Finding(initial == "default" and restored and not view.sampleState and view.show
     "the initial samples cannot be restored after choosing a button state")
 Check(fields.visibleFields[1].id == "bar1Size" and fields.visibleFields[3].id == "bar1Y", "whole bar needs Size, X, Y")
 Check(fields.barLabel and fields.resetBar, "whole bar needs a label and reset")
+-- X and Y count from the bar's screen anchor: the reset puts all three back, in one undo step.
+do
+    local config, rules = P.S.Config(ID), P.catalog[ID].rules
+    local place = { bar1Point = 5, bar1X = 0, bar1Y = -480 }
+    local old = { bar1Point = config.bar1Point, bar1X = config.bar1X, bar1Y = config.bar1Y }
+    Check(rules.bar1Point.default ~= place.bar1Point and P.SetMany(ID, place), "fixture: bar 1 did not leave its default place")
+    local count = #M.historyUndo
+    Click(fields.resetBar)
+    for key in pairs(place) do
+        Check(P.Get(ID, key) == rules[key].default, "Reset size and position left " .. key .. " at " .. tostring(P.Get(ID, key)))
+    end
+    Check(#M.historyUndo == count + 1 and M.Undo(), "Reset size and position is not one undo step")
+    for key, value in pairs(place) do Check(P.Get(ID, key) == value, "Undo did not bring back " .. key) end
+    Check(P.SetMany(ID, old), "fixture: bar 1 did not return")
+end
 Check(fields:IsShown(), "the whole bar's exact fields do not show on Bar 1")
 Click(tab)
 Check(P.Suite.Menu.FocusActionBar(2) and Adapter.Bar() == 2 and fields:BoxFor("bar2Size")

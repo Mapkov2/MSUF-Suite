@@ -425,6 +425,22 @@ for _, id in ipairs(IDS) do
     local revealed, clicked, rows = CheckTab(id)
     summary[#summary + 1] = ("%s %d/%d/%d"):format(id, rows, revealed, clicked)
 end
+-- Undo also schedules unrelated unit-frame work, so run this after the HUD timer checks.
+do
+    local id = "announcements"
+    P.HUDMenu.Choose(P.HUDMenu.ui, id)
+    local preview = P.HUDMenu.ui.hudPreviews[id].preview
+    local rules = P.catalog[id].rules
+    local place = { anchor = 2, x = 10, y = 486 }
+    assert(P.SetMany(id, place))
+    local count = #M.historyUndo
+    Click(preview.resetPlace)
+    for key in pairs(place) do
+        Check(P.Get(id, key) == rules[key].default, "the banner's Reset left " .. key .. " at " .. tostring(P.Get(id, key)))
+    end
+    Check(#M.historyUndo == count + 1 and M.Undo(), "the banner's Reset is not one undo step")
+    for key, value in pairs(place) do Check(P.Get(id, key) == value, "Undo did not bring back " .. key) end
+end
 -- Every preview kind: the HUD samples, the experience bar and the feature canvases.
 Check(hoverTabs >= 6, "the list row hover was checked on only " .. hoverTabs .. " tabs")
 if #failures > 0 then

@@ -69,7 +69,12 @@ function Fields.Build(ctx, ui, parent)
         if P.Combat() then return end
         local keys = {}
         for _, field in ipairs(bar.visibleFields) do
-            if P.RuleEnabled(ID, Rule(field.id)) then keys[#keys + 1] = field.id end
+            if P.RuleEnabled(ID, Rule(field.id)) then
+                keys[#keys + 1] = field.id
+                -- X and Y count from the bar's screen anchor: the default place is all three.
+                local prefix = field.id:match("^(bar%d+)X$")
+                if prefix then keys[#keys + 1] = prefix .. "Point" end
+            end
         end
         if #keys > 0 then P.ResetRules(ID, nil, nil, keys) end
     end)
