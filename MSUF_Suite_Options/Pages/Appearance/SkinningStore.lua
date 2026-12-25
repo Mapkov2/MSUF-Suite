@@ -202,13 +202,18 @@ function Store.Changed(key)
     return not Same(row.get(), default)
 end
 
+-- The dropdown already lists the primary styles first, then all legacy styles.
+local function Styles()
+    return Store.Row("skin:theme.look").values
+end
+
 -- Choosing a palette detaches the style. Recover its colors from the retained appearance and geometry.
 function Store.StylePalette(skin)
     local theme = skin.DB.theme
     local current = skin.LookPresets[theme.look]
     if current and current.palette then return current.palette end
-    for _, name in ipairs(skin.LookOrder) do
-        local look, match = skin.LookPresets[name], true
+    for _, entry in ipairs(Styles()) do
+        local look, match = skin.LookPresets[entry.value], true
         for key, value in pairs(look.appearance or {}) do
             if not Same(theme[key], value) then match = false break end
         end
@@ -246,8 +251,9 @@ end
 -- again, the Style dropdown shows that style.
 local function KeepStyle(skin)
     if skin.DB.theme.look ~= "custom" or not skin.Theme.StyleProfile then return end
-    for _, name in ipairs(skin.LookOrder or {}) do
-        if Wears(skin, name) then
+    for _, entry in ipairs(Styles()) do
+        local name = entry.value
+        if skin.LookPresets[name].palette == skin.DB.theme.preset and Wears(skin, name) then
             skin.DB.theme.look = name
             return
         end
