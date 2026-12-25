@@ -862,8 +862,9 @@ function H.New(root, client, options)
     Button("AddonCompartmentFrame", cluster, 16, 16, true)
     Button("TimeManagerClockButton", cluster, 40, 16)
     Button("ExpansionLandingPageMinimapButton", backdrop, 53, 53)
+    -- Retail declares the underlay too since 12.1.7.
+    backdrop:CreateTexture("MinimapCompassTextureUnderlay", "OVERLAY")
     if client == "Forever" then
-        backdrop:CreateTexture("MinimapCompassTextureUnderlay", "OVERLAY")
         container.PlayerCoords = New("Frame", nil, container)
         -- Blizzard_Minimap/Camelot/Diel.lua: the day/night ring is a plain
         -- child of the cluster, level 5, 63 right and 72 above its centre.

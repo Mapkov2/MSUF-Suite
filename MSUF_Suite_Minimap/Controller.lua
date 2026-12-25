@@ -165,8 +165,7 @@ function M:Enable()
     MM.InstallShape()
     MM.Listen("ADDON_LOADED", "host", AddonLoaded)
     MM.Listen("PLAYER_ENTERING_WORLD", "elements", MM.ReassertElements)
-    -- The underlay exists on WoW Forever's Camelot skin only.
-    if _G.MinimapCompassTextureUnderlay then MM.Listen("CVAR_UPDATE", "mask", CVarChanged) end
+    if NS.Client.isForever then MM.Listen("CVAR_UPDATE", "mask", CVarChanged) end
     S.SuppressHostElement("minimap", HOST_ELEMENT, true)
     MM.PrepareCapture()
     self:Refresh()

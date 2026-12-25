@@ -28,7 +28,7 @@ local HYBRID_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local WRAP = "CLAMPTOBLACKADDITIVE"
 local DRIVERS = { [VISIBILITY.IN_COMBAT] = "[combat] show; hide", [VISIBILITY.OUT_OF_COMBAT] = "[combat] hide; show",
     [VISIBILITY.ALWAYS] = "show" }
--- The underlay exists on WoW Forever's Camelot skin only.
+-- 12.1.0 and 12.1.5 lack the underlay.
 local TEXTURES = { "MinimapCompassTexture", "MinimapCompassTextureUnderlay" }
 
 local Finite, Dispatch = S.Finite, S.Dispatch
@@ -717,8 +717,8 @@ function MM.ReleaseMap()
         map:SetHitRectInsets(insets[1], insets[2], insets[3], insets[4])
     end
     -- No getter exists for masks or blob scalars: Blizzard's defaults are known.
-    -- WoW Forever's Camelot skin (marked by its underlay texture) uses its own mask.
-    map:SetMaskTexture(_G.MinimapCompassTextureUnderlay and "ui-hud-minimap-frame-generic-mask" or MASKS[2])
+    -- WoW Forever's Camelot skin uses its own mask.
+    map:SetMaskTexture(NS.Client.isForever and "ui-hud-minimap-frame-generic-mask" or MASKS[2])
     BlobScalars(map, 1)
     Nudge(map)
     return lost

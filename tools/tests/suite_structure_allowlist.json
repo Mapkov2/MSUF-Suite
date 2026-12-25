@@ -2115,12 +2115,6 @@
    "symbol": "view.dbm.UnregisterCallback"
   },
   {
-   "file": "MSUF_Suite_Minimap/Controller.lua",
-   "kind": "client",
-   "reason": "only WoW Forever's Camelot minimap has MinimapCompassTextureUnderlay (and its own mask); 12.1.0 and 12.1.5 lack it",
-   "symbol": "MinimapCompassTextureUnderlay"
-  },
-  {
    "file": "MSUF_Suite_Minimap/Drawer.lua",
    "kind": "addon",
    "reason": "The native minimap compartment has different menu contracts across supported clients.",
@@ -2179,12 +2173,6 @@
    "symbol": "overlay.GetMinimapInsetInfo",
    "reason": "Only some Retail expansion landing overlays publish an inset. Leave all other overlays untouched.",
    "kind": "client"
-  },
-  {
-   "file": "MSUF_Suite_Minimap/Host.lua",
-   "kind": "client",
-   "reason": "only WoW Forever's Camelot minimap has MinimapCompassTextureUnderlay (and its own mask); 12.1.0 and 12.1.5 lack it",
-   "symbol": "MinimapCompassTextureUnderlay"
   },
   {
    "file": "MSUF_Suite_Minimap/Info.lua",
