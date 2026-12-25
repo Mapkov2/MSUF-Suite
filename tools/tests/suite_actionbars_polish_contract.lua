@@ -31,6 +31,7 @@ local tip={actions={},hides=0}
 GameTooltip={GetOwner=function() return tip.owner end,
     SetAction=function(_,slot) tip.actions[#tip.actions+1]=slot end,
     Hide=function() tip.hides=tip.hides+1;tip.owner=nil end}
+function GameTooltip:IsOwned(owner) return tip.owner == owner end
 GameTooltip_SetDefaultAnchor=function(_,owner) tip.owner=owner end
 -- The action API, counting the usability reads (the one call a tint could add).
 local calls={usable=0}

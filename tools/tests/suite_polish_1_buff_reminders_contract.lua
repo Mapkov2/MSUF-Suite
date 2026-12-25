@@ -128,7 +128,7 @@ local S = {
     RegisterOwnedMover = function() end, editMode = false,
 }
 local config, catalogNS = Support.CatalogDefaults(root, "buffReminders")
-local NS = { IsCombatLocked = function() return combat end,
+local NS = { Safety = Support.LoadPlatform(root).Safety, IsCombatLocked = function() return combat end,
     Client = { isForever = false, modernEquipment = true, SupportsEvent = function() return true end },
     AnchorPoints = catalogNS.AnchorPoints, BuffReminderClassReminders = catalogNS.BuffReminderClassReminders,
     BuffReminderDemons = catalogNS.BuffReminderDemons }

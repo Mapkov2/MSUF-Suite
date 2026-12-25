@@ -64,7 +64,7 @@ local S = {
     Public = function(value) return not (type(value) == "table" and value.secret) end,
     Install = function() end, Text = function(value) return value end,
 }
-local NS = { IsCombatLocked = function() return false end,
+local NS = { Safety = Support.LoadPlatform(root).Safety, IsCombatLocked = function() return false end,
     Client = { isForever = false, modernEquipment = true, SupportsEvent = function() return true end } }
 local _, catalogNS = Support.CatalogDefaults(root, "buffReminders")
 NS.BuffReminderClassReminders = catalogNS.BuffReminderClassReminders

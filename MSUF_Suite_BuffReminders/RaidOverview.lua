@@ -138,7 +138,7 @@ function R.OverviewGeometry(self, reminderCount)
 end
 
 local function Tooltip(button)
-    if NS.IsCombatLocked() then return end
+    if NS.IsCombatLocked() or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     GameTooltip:SetSpellByID(button.buffID)
     GameTooltip:AddLine(S.Text("Buffed: %d/%d"):format(button.covered or 0, button.total or 0), 1, 1, 1)
@@ -148,9 +148,7 @@ local function Tooltip(button)
     GameTooltip:Show()
 end
 
-local function Leave(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-end
+local Leave = NS.Safety.HideOwnedTooltip
 
 function R.LayoutRaidOverview(self, open)
     local raid, c = self.raid, self.config
@@ -165,6 +163,7 @@ function R.LayoutRaidOverview(self, open)
                 R.CreateIcon(button, self.view.borderInset)
                 button:SetScript("OnEnter", Tooltip)
                 button:SetScript("OnLeave", Leave)
+                button:SetScript("OnHide", Leave)
                 buttons[index] = button
             end
             button:SetScript("OnClick", open)
@@ -184,7 +183,6 @@ function R.LayoutRaidOverview(self, open)
         else
             button:Hide()
             button.overviewShown = false
-            Leave(button)
         end
     end
 end
@@ -222,7 +220,6 @@ function R.DrawRaidOverview(self, sample)
         if button.overviewShown ~= shown then
             button.overviewShown = shown
             button:SetShown(shown)
-            if not shown then Leave(button) end
         end
     end
 end

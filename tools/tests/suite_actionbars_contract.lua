@@ -3171,6 +3171,16 @@ assert(S.SetMany("actionbars",{bar3Visibility=4,bar3Alpha=80,bar3FadeAlpha=10,ba
 RunTimers()
 local h3,h4=Bar(3).header,Bar(4).header
 assert(h3.shown and h3.alpha==.1 and h4.alpha==.3 and h3.motion==true,"mouseover bars fade")
+do
+    local button = Button(3,2).button
+    GameTooltip:SetOwner(button)
+    Fire(button, "OnHide")
+    assert(not GameTooltip:GetOwner(), "hidden action button retained its tooltip")
+    GameTooltip:SetOwner(h3)
+    Fire(button, "OnHide")
+    assert(GameTooltip:GetOwner() == h3, "action button closed a foreign tooltip")
+    GameTooltip:Hide()
+end
 combat=true
 Fire(Button(3,2).button,"OnEnter",true)
 assert(h3.alpha==.8 and h4.alpha==.3,"hover reveals the hovered bar (alpha only, allowed in combat)")

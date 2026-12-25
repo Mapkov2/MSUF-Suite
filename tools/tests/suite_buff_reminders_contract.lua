@@ -229,6 +229,7 @@ NS.BuffReminderClassReminders = catalogNS.BuffReminderClassReminders
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeAnchors.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", NS)
+NS.Safety = Support.LoadPlatform(root).Safety
 local private = { NS=NS, Suite=S }
 Support.SquareShape(root, NS)
 Support.Load(root, "MSUF_Suite_BuffReminders", private, nil, { ["Bootstrap.lua"] = true })
@@ -360,6 +361,9 @@ assert(GameTooltip.owner == module.view.buttons[1] and GameTooltip.spell == 1459
     "a spell reminder did not show its spell tooltip")
 module.view.buttons[2]:OnLeave()
 assert(GameTooltip.shown, "leaving another reminder hid a tooltip it does not own")
+module.view.buttons[1]:OnHide()
+assert(not GameTooltip.shown, "a hidden reminder kept its tooltip")
+module.view.buttons[1]:OnEnter()
 module.view.buttons[1]:OnLeave()
 assert(not GameTooltip.shown, "leaving a reminder kept its tooltip")
 module.view.buttons[3]:OnEnter()

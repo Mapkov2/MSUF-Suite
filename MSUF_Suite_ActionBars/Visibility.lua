@@ -333,7 +333,7 @@ local function Leave(frame)
     local rec = AB.records[frame]
     local bar = rec and rec.bar or AB.headers[frame]
     if not bar then return end
-    if rec and rec.owned and not rec.native and GameTooltip:GetOwner() == frame then GameTooltip:Hide() end
+    if rec and rec.owned and not rec.native then NS.Safety.HideOwnedTooltip(frame) end
     -- Only a mouseover bar needs to stay open for its flyout, also while the
     -- pointer crosses the gap to it (FlyoutClosed ends that). Always-visible
     -- bars get no further leave event when the pointer exits a gap or popup.
@@ -354,6 +354,8 @@ function AB.HookHover(frame)
     AB.hovered[frame] = true
     frame:HookScript("OnEnter", Enter)
     frame:HookScript("OnLeave", Leave)
+    local rec = AB.records[frame]
+    if rec and rec.owned and not rec.native then frame:HookScript("OnHide", NS.Safety.HideOwnedTooltip) end
 end
 
 local function SetForced(bar, name, value)

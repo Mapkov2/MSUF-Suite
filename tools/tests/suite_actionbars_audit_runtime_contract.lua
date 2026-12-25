@@ -28,6 +28,7 @@ GetPhysicalScreenSize=function() return 1024,768 end
 SpellFlyout={IsShown=function() return false end,HookScript=function() end}
 local tip={owner=nil}
 GameTooltip={GetOwner=function() return tip.owner end,SetAction=function() end,Hide=function() tip.owner=nil end}
+function GameTooltip:IsOwned(owner) return tip.owner == owner end
 GameTooltip_SetDefaultAnchor=function(_,owner) tip.owner=owner end
 local calls={usable=0,current=0,repeating=0}
 local current,repeating

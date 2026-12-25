@@ -84,7 +84,7 @@ local function Client(isForever)
         CreateTexture = function(parent, ...) return parent:CreateTexture(...) end,
         CreateFontString = function(parent, ...) return parent:CreateFontString(...) end,
     }
-    local NS = { IsCombatLocked = function() return combat end, InCombat = function() return combat end,
+    local NS = { Safety = Support.LoadPlatform(root).Safety, IsCombatLocked = function() return combat end, InCombat = function() return combat end,
         Client = { isForever = isForever, modernEquipment = not isForever, ForeverBuild = Nothing, SupportsEvent = function() return true end },
         AnchorPoints = catalog.AnchorPoints, BuffReminderClassReminders = catalog.BuffReminderClassReminders,
         BuffReminderDemons = catalog.BuffReminderDemons, Dispatch = function(callback, ...) return callback(...) end }

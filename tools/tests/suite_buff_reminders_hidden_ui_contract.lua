@@ -95,6 +95,7 @@ GetInstanceInfo = function() return "World", "none" end
 local function World(flavor)
     frames, fight = {}, false
     UIParent, GameTooltip = New(), New()
+    function GameTooltip:IsOwned(owner) return self.owner == owner end
     local W, module, events = {}, nil, {}
     function W.Check(value, message) assert(value, flavor .. ": " .. message) end
     local S = { PixelUnit = function() return 1 end, Public = Yes, Text = function(text) return text end,
@@ -107,7 +108,7 @@ local function World(flavor)
         RegisterOwnedMover = Nothing, editMode = false }
     Support.IconSampling(root, S)
     local config, catalog = Support.CatalogDefaults(root, "buffReminders")
-    local NS = { IsCombatLocked = function() return fight end, InCombat = function() return fight end,
+    local NS = { Safety = Support.LoadPlatform(root).Safety, IsCombatLocked = function() return fight end, InCombat = function() return fight end,
         Client = { isForever = flavor == "Forever", modernEquipment = flavor ~= "Forever", SupportsEvent = Yes },
         AnchorPoints = catalog.AnchorPoints, BuffReminderClassReminders = catalog.BuffReminderClassReminders,
         BuffReminderDemons = catalog.BuffReminderDemons, Dispatch = function(callback, ...) return callback(...) end }

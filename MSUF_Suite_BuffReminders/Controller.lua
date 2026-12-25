@@ -115,7 +115,7 @@ end
 -- A poison reminder shows the spell its button casts right now.
 local function Tooltip(button)
     local entry = button.entry
-    if not entry then return end
+    if not entry or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     if entry.kind == "spell" or entry.notice == "food" then
         GameTooltip:SetSpellByID(entry.actionID or entry.id)
@@ -137,9 +137,7 @@ local function Tooltip(button)
     GameTooltip:Show()
 end
 
-local function HideTooltip(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-end
+local HideTooltip = NS.Safety.HideOwnedTooltip
 
 -- Blizzard's out-of-combat template owns the action even if the
 -- visibility driver has not caught up to combat lockdown yet.
@@ -151,6 +149,7 @@ local function MakeButton(self, index)
     R.CreateIcon(button, self.view.borderInset)
     button:SetScript("OnEnter", Tooltip)
     button:SetScript("OnLeave", HideTooltip)
+    button:SetScript("OnHide", HideTooltip)
     button:SetScript("PreClick", function(_, mouseButton, down)
         if not R.PrepareTargetedAuraClick(self, button, mouseButton, down) then R.PrepareGroupBuffClick(self, button, mouseButton, down) end
     end)

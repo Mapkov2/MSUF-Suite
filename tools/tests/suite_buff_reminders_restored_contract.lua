@@ -119,7 +119,7 @@ local S = {
     RegisterOwnedMover = function() end,
 }
 local config, catalogNS = Support.CatalogDefaults(root, "buffReminders")
-local NS = { IsCombatLocked = function() return false end, Client = { isForever = false, modernEquipment = true,
+local NS = { Safety = Support.LoadPlatform(root).Safety, IsCombatLocked = function() return false end, Client = { isForever = false, modernEquipment = true,
     SupportsEvent = function() return true end }, AnchorPoints = { "CENTER" },
     BuffReminderDemons = catalogNS.BuffReminderDemons }
 -- The module reads the catalog defaults where a profile lacks a key.
