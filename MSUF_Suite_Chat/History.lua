@@ -83,7 +83,8 @@ function C.ReleaseStoredFontSizes(self)
             local _, size = frame:GetFont()
             local owned, _, original = self.context:UpdateTupleBefore(frame, "SetFont", 2, size)
             if Finite(saved[id]) and (not owned or original == reloadedSizes[id]) then
-                original = saved[id]
+                -- The store holds 0 for a size never picked; Blizzard shows its default for it.
+                original = saved[id] > 0 and saved[id] or CHAT_FRAME_DEFAULT_FONT_SIZE
                 if owned then
                     self.context:UpdateTupleBefore(frame, "SetFont", 2, original, true)
                 else

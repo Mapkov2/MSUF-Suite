@@ -1357,6 +1357,38 @@ for _, changed in ipairs({ 20, 22, 12 }) do
     module:Refresh()
     assert(ChatFrame1.font[2] == 12)
 end
+-- A window whose size was never picked stores 0: Blizzard shows its default
+-- size for it, and the client refuses a font height of 0. The release after a
+-- reload gives that default back, with and without a font record.
+CHAT_FRAME_DEFAULT_FONT_SIZE = 18
+local nativeSetFont = ChatFrame1.SetFont
+function ChatFrame1:SetFont(path, size, flags)
+    assert(size > 0, "SetFont(): Invalid font height (0): height must be > 0")
+    nativeSetFont(self, path, size, flags)
+end
+for _, owned in ipairs({ true, false }) do
+    storedSizes[1] = 0
+    module.config.fontSize = 20
+    module:Refresh()
+    assert(MSUFSuiteChatHistory.fontSizes[1] == 0 and storedSizes[1] == 20)
+    local after = { NS = NS, Suite = S, Chat = { M = module, ChatWindow = private.Chat.ChatWindow } }
+    assert(loadfile(root .. "/MSUF_Suite_Chat/History.lua"))("MSUF_Suite_Chat", after)
+    local record = ctx.original[ChatFrame1].SetFont
+    if owned then
+        after.Chat.SyncStoredFontSizes(module, false)
+        record.before[2] = 20
+    else
+        ctx.original[ChatFrame1].SetFont = nil
+    end
+    module.config.fontSize = 0
+    after.Chat.SyncStoredFontSizes(module, false)
+    module:Refresh()
+    assert(#reports == 0, reports[1])
+    assert(ChatFrame1.font[2] == 18 and storedSizes[1] == 18 and not MSUFSuiteChatHistory.fontSizes[1],
+        "the default chat size was not given back after a reload")
+    ctx.original[ChatFrame1].SetFont = record
+end
+ChatFrame1.SetFont = nativeSetFont
 ChatFrame1:SetFont(ChatFrame1.font[1], 16, ChatFrame1.font[3])
 module:Refresh()
 module.config.fontRendering = 3
