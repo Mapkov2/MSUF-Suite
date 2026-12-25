@@ -223,7 +223,7 @@ local function Restore(state)
     if not state or not state.minimized or not Policy.CanChangeVisibility(state) then return false end
     if state.park then
         local restored = Policy.RestorePark(state)
-        if restored then ApplyStoredPosition(state) end
+        if restored then ApplyStoredScale(state) ApplyStoredPosition(state) end
         return restored
     end
     if Policy.SecureOnly(state) then return false end

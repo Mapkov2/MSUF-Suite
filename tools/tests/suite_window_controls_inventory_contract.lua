@@ -214,6 +214,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         state.restore.scripts.OnClick(state.restore, "LeftButton")
         Check(frame:IsShown() and not state.restore:IsShown() and Bounds(frame)[4] > 0,
             frame.name .. " restore did not return the same native bag")
+        Check(frame.scale == 0.9, frame.name .. " restore lost the saved bag scale")
     end
     UpdateContainerFrameAnchors()
     for index = 2, #panels do
