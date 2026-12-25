@@ -402,7 +402,9 @@ end
 -- place's keys ("forest wasteland haunted"): each name in its color, joined
 -- by middle dots; nil when no key is known. The samples show this place.
 local BIOMES = {}
-for _, kind in ipairs(NS.AnnouncementBiomes or {}) do BIOMES[kind[1]] = kind end
+if NS.Client.isForever then
+    for _, kind in ipairs(NS.AnnouncementBiomes) do BIOMES[kind[1]] = kind end
+end
 Art.SAMPLE_BIOMES = "forest wasteland haunted"
 
 function Art.BiomeLine(config, keys)

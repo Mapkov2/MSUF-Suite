@@ -132,7 +132,7 @@ Case("announcements", function()
         Number = function(v) return type(v) == "number" end, ReadText = function(fn, ...) return fn(...) end,
         Dispatch = function(fn, ...) return fn(...) end, Text = function(v) return v end,
         Install = function(_, value) module = value end }
-    local NS = { Safety = { IsForbidden = function() return false end } }
+    local NS = { Client = { isForever = false }, Safety = { IsForbidden = function() return false end } }
     Load("MSUF_Suite/Core/AnnouncementArt.lua", NS)
     Load("MSUF_Suite_HUD/Announcements.lua", { Suite = suite, NS = NS })
     local event, alert = Upvalue(module.Enable, "Event"), Upvalue(module.ApplyNative, "OnShowAlert")

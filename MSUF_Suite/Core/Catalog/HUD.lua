@@ -331,7 +331,9 @@ end
 -- the frame alone (MSUF_Suite_Options/Menu/Bridge.lua, P.Set).
 NS.SuiteCatalog.announcements.look.visualKeys.frameColor = nil
 -- The biome colors are always the line's own, whatever the color source.
-for _, kind in ipairs(NS.AnnouncementBiomes or {}) do NS.SuiteCatalog.announcements.look.visualKeys[kind[2]] = nil end
+if NS.Client.isForever then
+    for _, kind in ipairs(NS.AnnouncementBiomes) do NS.SuiteCatalog.announcements.look.visualKeys[kind[2]] = nil end
+end
 
 B.Module("questProgress", {
     title = "Quest Progress Notices", page = "suite_hud", defaultEnabled = false, optIn = true,
