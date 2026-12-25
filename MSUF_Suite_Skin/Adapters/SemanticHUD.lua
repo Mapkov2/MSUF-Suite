@@ -146,9 +146,13 @@ local function AttachOwnedSurface(state, target, spec)
 end
 
 local function IsAnonymousOverlay(region)
-    return Call(region, "GetObjectType") == "Texture"
-        and Call(region, "GetName") == nil
-        and Call(region, "GetAtlas") == ICON_OVERLAY_ATLAS
+    if not Public(region) then return false end
+    local kind = Call(region, "GetObjectType")
+    if not Public(kind) or kind ~= "Texture" then return false end
+    local name = Call(region, "GetName")
+    if not Public(name) or name ~= nil then return false end
+    local atlas = Call(region, "GetAtlas")
+    return Public(atlas) and atlas == ICON_OVERLAY_ATLAS
 end
 
 local function FirstOverlay(...)
