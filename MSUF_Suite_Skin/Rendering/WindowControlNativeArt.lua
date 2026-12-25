@@ -258,21 +258,21 @@ end
 -- A denied child leaves the previous socket membership intact. The native
 -- bulk predicate can clear a whole public tuple, never a partial one.
 local AnySecret = hasanysecretvalues
-local IsSecret = issecretvalue or function(value) return not Safety.Public(value) end
+local IsSecret = issecretvalue
 local function FadeSocket(state, owner, right, top, public)
-    if (not public and IsSecret(owner)) or not owner or Safety.IsForbidden(owner) then
+    if (not public and IsSecret and IsSecret(owner)) or not owner or Safety.IsForbidden(owner) then
         state.socketsComplete = false
         return
     end
     if type(owner) ~= "table" then return end
     local nine = owner.NineSlice
-    if IsSecret(nine) or (nine and Safety.IsForbidden(nine)) then
+    if (IsSecret and IsSecret(nine)) or (nine and Safety.IsForbidden(nine)) then
         state.socketsComplete = false
         return
     end
     if not nine then return end
     local corner = Safety.Field(nine, "TopRightCorner")
-    if IsSecret(corner) or (corner and Safety.IsForbidden(corner)) then
+    if (IsSecret and IsSecret(corner)) or (corner and Safety.IsForbidden(corner)) then
         state.socketsComplete = false
         return
     end

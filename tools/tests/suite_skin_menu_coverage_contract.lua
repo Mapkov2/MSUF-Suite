@@ -228,8 +228,81 @@ Check(not Content.Play(a, owner2, 5) and childFade.group:IsPlaying(),
     "refused foreign owner stopped another owner's descendant")
 Content.StopOwner(owner1)
 
--- An independent fade reads the candidate's chain once, even when eight
--- other branches are animating. A sole active retarget needs no walk.
+-- Native row shows can run before the window's show hook.
+do
+    local owner, root = {}, Frame(UIParent, true)
+    root:Hide()
+    local item, moved, hidden = Frame(root, true), Frame(root, true), Frame(root, true)
+    local getSurface = NS.Registry.GetSurface
+    NS.Registry.GetSurface = function(target)
+        if target == item or target == moved or target == hidden then return { spec = { listItem = true } } end
+        return getSurface(target)
+    end
+    Content.Watch(root, owner, true)
+    for _, target in ipairs({ item, moved, hidden }) do Content.Watch(target, owner) end
+    root:Show()
+    for _, target in ipairs({ item, moved, hidden }) do target:Fire("OnShow") end
+    Check(not Content.records[item], "covered row started a disposable fade")
+    moved.parent = UIParent
+    hidden:Hide()
+    root:Fire("OnShow")
+    Check(Content.records[root].group:IsPlaying() and not Content.records[item] and not Content.records[hidden],
+        "window opening lost coverage or replayed a hidden row")
+    Check(Content.records[moved].group:IsPlaying(), "reparented row lost its independent fade")
+    Content.records[root].group:Finish()
+    item:Hide()
+    item:Show()
+    item:Fire("OnShow")
+    Check(Content.records[item].group:IsPlaying(), "later row show lost its own fade")
+    Content.UnwatchOwner(owner)
+
+    -- Release can race the parent's OnShow. A new owner adopts the visible
+    -- row without inheriting the old owner's pending animation.
+    local old, new = {}, {}
+    root:Hide()
+    Content.Watch(root, old, true)
+    Content.Watch(hidden, old)
+    root:Show()
+    hidden:Show()
+    hidden:Fire("OnShow")
+    Check(Content.watchers[root].pending[hidden], "row did not await the opening")
+    Content.Unwatch(old, hidden)
+    Content.Watch(hidden, new)
+    Content.UnwatchOwner(old)
+    Check(not Content.records[hidden] and not Content.watchers[hidden].opening, "released row replayed under a new owner")
+    root:Hide()
+    Content.Watch(root, new, true)
+    root:Show()
+    hidden:Fire("OnShow")
+    Content.UnwatchOwner(new)
+    Check(not Content.records[hidden] and not next(Content.watchers[root].pending)
+        and not Content.watchers[hidden].opening, "bulk release left an orphaned opening")
+    NS.Registry.GetSurface = getSurface
+end
+
+-- Sibling rows share their parent's chain, but a reused row can change parents.
+do
+    local owner, reads = {}, 0
+    local list = Frame(Frame(nil, true), true)
+    local getParent = list.GetParent
+    function list:GetParent()
+        reads = reads + 1
+        return getParent(self)
+    end
+    local first = Frame(list, true)
+    Content.Play(first, owner, 1)
+    for token = 2, 12 do
+        Check(Content.Play(Frame(list, true), owner, token), "sibling fade was refused")
+    end
+    Check(reads <= 11, "sibling fades climbed past the shared list")
+    local ancestor = Frame(list, true)
+    first:SetParent(ancestor)
+    Check(Content.Play(ancestor, owner, 13) and not Content.records[first].group:IsPlaying(),
+        "moved list child escaped its new ancestor")
+    Content.StopOwner(owner)
+end
+
+-- An independent fade reads the candidate's chain once. A sole retarget needs no walk.
 do
     local owner, targetReads = {}, 0
     for token = 1, 8 do

@@ -75,7 +75,10 @@ local function RootShown(root)
         -- Combat never delays the snapshot: queued jobs wait for its end.
         -- Both map clients show the quest scroll frame before the last pool
         -- update. Capture that final layout once, before the next interaction.
-        if (not state.driven and state.model ~= "quest") or Motion.combat or NS.IsCombatLocked() then OnLayout(state)
+        -- AddOns can deliver OnLayout inside Blizzard's OnShow, before our hook.
+        if Motion.combat or NS.IsCombatLocked() or (not state.driven and state.model ~= "quest"
+            and (state.collection or not state.hadSnapshot)) then
+            OnLayout(state)
         -- A native layout after the hide (it resets the snapshot) already took it.
         elseif not state.hadSnapshot and not baselines[state] then
             baselines[state] = true

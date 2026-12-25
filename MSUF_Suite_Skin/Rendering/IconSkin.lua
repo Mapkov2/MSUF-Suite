@@ -111,9 +111,36 @@ local function RefreshState(state)
     return true
 end
 
+local deferredIcons = setmetatable({}, { __mode = "k" })
+
+local function FlushClosedRoot(root)
+    local bucket = deferredIcons[root]
+    if not bucket then return end
+    deferredIcons[root] = nil
+    for button in pairs(bucket) do
+        local state = IconSkin.states[button]
+        if state and state.enabled ~= false then RefreshState(state) end
+    end
+end
+
+if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end
+
 RefreshAll = function()
-    for _, state in pairs(IconSkin.states) do
-        RefreshState(state)
+    local deferClosed = not (NS.DB and NS.DB.enabled == false)
+    local closedRoot = deferClosed and NS.Registry.ClosedWindowRoot or nil
+    local known = closedRoot and NS.Registry.ClosedCache() or nil
+    for button, state in pairs(IconSkin.states) do
+        local root = closedRoot and closedRoot(button, known) or nil
+        if root then
+            local bucket = deferredIcons[root]
+            if not bucket then
+                bucket = setmetatable({}, { __mode = "k" })
+                deferredIcons[root] = bucket
+            end
+            bucket[button] = true
+        else
+            RefreshState(state)
+        end
     end
 end
 

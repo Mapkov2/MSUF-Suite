@@ -152,14 +152,24 @@ assert(Matches(music.Text, gold) and Matches(slider.RightText, gold), "global re
 local rowRight, scrollbarLeft = 183, 182
 local texture = { GetAtlas = function() return "Options_List_Active" end }
 local row = { Texture = texture }
-local paintedRight, selected
+local paintedRight, selected, paints = nil, nil, 0
+local fixed = {}
 NS.Cosmetics = { Fade = Noop }
-NS.ControlSkin = { ApplyButton = function(button, _, spec)
+NS.ControlSkin = {}
+function NS.ControlSkin.MarkFixedButtonSpec(spec, stable)
+    assert(stable and not fixed[spec], "category material was not registered once")
+    fixed[spec] = true
+    return spec
+end
+function NS.ControlSkin.ApplyButton(button, _, spec)
     assert(button == row, "non-category frame was skinned as a category")
     paintedRight = rowRight - spec.inset
+    assert(fixed[spec], "category paint cannot be reused")
+    paints = paints + 1
+    selected = spec.active
     return true
-end }
-NS.Surface = { SetActive = function(_, active) selected = active end }
+end
+NS.Surface = { SetActive = function() error("category needed a second selection paint") end }
 local categoryBox = {
     RegisterCallback = scroll.RegisterCallback,
     UnregisterCallback = scroll.UnregisterCallback,
@@ -171,5 +181,11 @@ assert(selected and paintedRight < scrollbarLeft, "selected category edge meets 
 paintedRight, selected = nil, nil
 categoryBox.init(categoryBox.state, row)
 assert(selected and paintedRight < scrollbarLeft, "recycled category edge meets the scrollbar")
+texture.GetAtlas = function() return "Options_List_Hover" end
+categoryBox.init(categoryBox.state, row)
+assert(selected == false and paints == 3, "recycled category kept the old selection")
+texture.GetAtlas = function() return "Options_List_Active" end
+categoryBox.init(categoryBox.state, row)
+assert(selected == true and paints == 4, "restored selection lost its active paint")
 
 print("Suite Settings text state passed")

@@ -538,13 +538,42 @@ local function ApplyNow(target, owner, publicParts, verified)
     return state
 end
 
+local deferredBars = setmetatable({}, { __mode = "k" })
+
+local function FlushClosedRoot(root)
+    local bucket = deferredBars[root]
+    if not bucket then return end
+    deferredBars[root] = nil
+    for target in pairs(bucket) do
+        local state = ScrollBarSkin.states[target]
+        if state and state.enabled ~= false then RefreshNow(target, state) end
+    end
+end
+
+if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end
+
 local function RefreshAll()
     if NS.IsCombatLocked() then
         NS.CombatGate.RunOrDefer("scrollbarskin-refresh-all", RefreshAll)
         return false, "combat"
     end
+    local deferClosed = not (NS.DB and NS.DB.enabled == false)
+    local closedRoot = deferClosed and NS.Registry.ClosedWindowRoot or nil
+    local known = closedRoot and NS.Registry.ClosedCache() or nil
     for target, state in pairs(ScrollBarSkin.states) do
-        if state.enabled ~= false then RefreshNow(target, state) end
+        if state.enabled ~= false then
+            local root = closedRoot and closedRoot(target, known) or nil
+            if root then
+                local bucket = deferredBars[root]
+                if not bucket then
+                    bucket = setmetatable({}, { __mode = "k" })
+                    deferredBars[root] = bucket
+                end
+                bucket[target] = true
+            else
+                RefreshNow(target, state)
+            end
+        end
     end
     return true
 end

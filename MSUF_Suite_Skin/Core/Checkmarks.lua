@@ -21,30 +21,18 @@ NS.Checkmarks = Checkmarks
 local Safety = NS.Safety
 
 local acceptedAtlases = {
-    ["checkmark-minimal"] = "checkmark",
-    ["checkmark-minimal-disabled"] = "checkmark",
-    ["common-dropdown-icon-checkmark-yellow"] = "checkmark",
-    ["common-dropdown-icon-radialtick-yellow"] = "checkmark",
-    ["common-dropdown-icon-back"] = "blizzardArrow",
-    ["common-dropdown-icon-back-disabled"] = "blizzardArrow",
-    ["common-dropdown-icon-next"] = "blizzardArrow",
-    ["common-dropdown-icon-next-disabled"] = "blizzardArrow",
-    ["common-button-dropdown-open"] = "blizzardExpand",
-    ["common-button-dropdown-openpressed"] = "blizzardExpandPressed",
-    ["common-button-dropdown-closed"] = "blizzardExpand",
-    ["common-button-dropdown-closedpressed"] = "blizzardExpandPressed",
-    ["redbutton-exit"] = "blizzardClose",
-    ["redbutton-exit-pressed"] = "blizzardClosePressed",
-    ["redbutton-exit-disabled"] = "blizzardCloseDisabled",
-    ["redbutton-highlight"] = "blizzardCloseHover",
-    ["redbutton-expand"] = "blizzardExpand",
-    ["redbutton-expand-pressed"] = "blizzardExpandPressed",
-    ["redbutton-expand-disabled"] = "disabled",
-    ["redbutton-condense"] = "blizzardExpand",
-    ["redbutton-condense-pressed"] = "blizzardExpandPressed",
-    ["redbutton-condense-disabled"] = "disabled",
-    ["redbutton-minicondense"] = "blizzardExpand",
-    ["redbutton-minicondense-pressed"] = "blizzardExpandPressed",
+    ["checkmark-minimal"] = "checkmark", ["checkmark-minimal-disabled"] = "checkmark",
+    ["common-dropdown-icon-checkmark-yellow"] = "checkmark", ["common-dropdown-icon-radialtick-yellow"] = "checkmark",
+    ["common-dropdown-icon-back"] = "blizzardArrow", ["common-dropdown-icon-back-disabled"] = "blizzardArrow",
+    ["common-dropdown-icon-next"] = "blizzardArrow", ["common-dropdown-icon-next-disabled"] = "blizzardArrow",
+    ["common-button-dropdown-open"] = "blizzardExpand", ["common-button-dropdown-openpressed"] = "blizzardExpandPressed",
+    ["common-button-dropdown-closed"] = "blizzardExpand", ["common-button-dropdown-closedpressed"] = "blizzardExpandPressed",
+    ["redbutton-exit"] = "blizzardClose", ["redbutton-exit-pressed"] = "blizzardClosePressed",
+    ["redbutton-exit-disabled"] = "blizzardCloseDisabled", ["redbutton-highlight"] = "blizzardCloseHover",
+    ["redbutton-expand"] = "blizzardExpand", ["redbutton-expand-pressed"] = "blizzardExpandPressed",
+    ["redbutton-expand-disabled"] = "disabled", ["redbutton-condense"] = "blizzardExpand",
+    ["redbutton-condense-pressed"] = "blizzardExpandPressed", ["redbutton-condense-disabled"] = "disabled",
+    ["redbutton-minicondense"] = "blizzardExpand", ["redbutton-minicondense-pressed"] = "blizzardExpandPressed",
     ["redbutton-minicondense-disabled"] = "disabled",
 }
 
@@ -53,19 +41,11 @@ local acceptedAtlases = {
 -- texture as a desaturated alpha/luminance mask is the only lossless way to
 -- remove the red while retaining Refresh/Delete/Cart/Visibility semantics.
 local redButtonArtKits = {
-    ["128-redbutton"] = true,
-    ["128-redbutton-refresh"] = true,
-    ["128-redbutton-exit"] = true,
-    ["128-redbutton-arrowdown"] = true,
-    ["128-redbutton-arrowupglow"] = true,
-    ["128-redbutton-delete"] = true,
-    ["128-redbutton-shoppingcart"] = true,
-    ["128-redbutton-minus"] = true,
-    ["128-redbutton-plus"] = true,
-    ["128-redbutton-visibilityon"] = true,
-    ["128-redbutton-visibilityoff"] = true,
-    ["128-redbutton-cart-add"] = true,
-    ["128-redbutton-cart-minus"] = true,
+    ["128-redbutton"] = true, ["128-redbutton-refresh"] = true, ["128-redbutton-exit"] = true,
+    ["128-redbutton-arrowdown"] = true, ["128-redbutton-arrowupglow"] = true, ["128-redbutton-delete"] = true,
+    ["128-redbutton-shoppingcart"] = true, ["128-redbutton-minus"] = true, ["128-redbutton-plus"] = true,
+    ["128-redbutton-visibilityon"] = true, ["128-redbutton-visibilityoff"] = true,
+    ["128-redbutton-cart-add"] = true, ["128-redbutton-cart-minus"] = true,
 }
 
 -- Expand the finite allowlist once. Always inspect the live atlas below:
@@ -93,38 +73,26 @@ local buttonArtSlots = {
 }
 
 local acceptedPaths = {
-    ["interface\\buttons\\ui-checkbox-check"] = "checkmark",
-    ["interface\\buttons\\ui-checkbox-check-disabled"] = "checkmark",
-    ["interface\\common\\ui-dropdownradiochecks"] = "checkmark",
-    ["interface\\buttons\\ui-plusbutton-up"] = "blizzardExpand",
-    ["interface\\buttons\\ui-plusbutton-down"] = "blizzardExpandPressed",
-    ["interface\\buttons\\ui-plusbutton-hilight"] = "blizzardExpandHover",
-    ["interface\\buttons\\ui-minusbutton-up"] = "blizzardExpand",
-    ["interface\\buttons\\ui-minusbutton-down"] = "blizzardExpandPressed",
-    ["common-button-dropdown-open"] = "blizzardExpand",
-    ["common-button-dropdown-openpressed"] = "blizzardExpandPressed",
-    ["common-button-dropdown-closed"] = "blizzardExpand",
-    ["common-button-dropdown-closedpressed"] = "blizzardExpandPressed",
+    ["interface\\buttons\\ui-checkbox-check"] = "checkmark", ["interface\\buttons\\ui-checkbox-check-disabled"] = "checkmark",
+    ["interface\\common\\ui-dropdownradiochecks"] = "checkmark", ["interface\\buttons\\ui-plusbutton-up"] = "blizzardExpand",
+    ["interface\\buttons\\ui-plusbutton-down"] = "blizzardExpandPressed", ["interface\\buttons\\ui-plusbutton-hilight"] = "blizzardExpandHover",
+    ["interface\\buttons\\ui-minusbutton-up"] = "blizzardExpand", ["interface\\buttons\\ui-minusbutton-down"] = "blizzardExpandPressed",
+    ["common-button-dropdown-open"] = "blizzardExpand", ["common-button-dropdown-openpressed"] = "blizzardExpandPressed",
+    ["common-button-dropdown-closed"] = "blizzardExpand", ["common-button-dropdown-closedpressed"] = "blizzardExpandPressed",
 }
 
 -- A texture still shows our tint within COLOR_OWN; its native color is
 -- classified within COLOR_NATIVE.
+local type = type
 local ColorMatches, Public, IsForbidden = Safety.ColorMatches, Safety.Public, Safety.IsForbidden
 local COLOR_OWN, COLOR_NATIVE = Safety.COLOR_OWN, Safety.COLOR_NATIVE
+local applyPass = 0
+local deferredButtons = setmetatable({}, { __mode = "k" })
+local deferredTextures = setmetatable({}, { __mode = "k" })
 
--- Vertex color as plain numbers; nil when missing or secret.
-local function ReadVertex(texture)
-    return Safety.ReadColor(texture, "GetVertexColor")
-end
-
-local function ReadDesaturated(texture)
-    return Safety.Read(texture, "IsDesaturated") == true or nil
-end
-
--- The first result of a getter, or nil.
-local function Getter(object, name)
-    return (Safety.Call(object, name))
-end
+local function ReadVertex(texture) return Safety.ReadColor(texture, "GetVertexColor") end
+local function ReadDesaturated(texture) return Safety.Read(texture, "IsDesaturated") == true or nil end
+local function Getter(object, name) return (Safety.Call(object, name)) end
 
 -- Settings rows and pooled buttons show the same few atlases and files on
 -- every visit. Each distinct name is lowered (and each path matched) once;
@@ -160,39 +128,41 @@ local function PathRole(path)
     return role
 end
 
--- The first result of object:name() for an object already checked to be a
--- readable table (not forbidden): Safety.Call without its check per call.
--- TrackButton and AssetRole read several getters of one checked object.
 local function CheckedCall(object, name)
     local method = object[name]
     if type(method) == "function" then return (method(object)) end
+end
+
+local function ReadString(texture, key, isSecret)
+    local fn = texture[key]
+    if type(fn) ~= "function" then return nil end
+    local v = fn(texture)
+    if v and type(v) == "string" and (not isSecret or not isSecret(v)) then return v end
     return nil
 end
 
--- With an art record, an unrecognized slot supplies the same public values
--- used for classification. A texture with a known role needs no signature.
-local function ReadMethodString(texture, name)
-    local method = texture[name]
-    if type(method) ~= "function" then return end
-    local v = method(texture)
-    if type(v) == "string" and Public(v) then return v end
-end
-
+-- With an art record, every slot supplies the same public values used for
+-- classification so warm revisits can verify unchanged art without re-matching.
 local function AssetRole(texture, art, slot)
-    if type(texture) ~= "table" or not Public(texture) then texture = nil end
+    local isSecret = issecretvalue
+    if not texture or type(texture) ~= "table" or (isSecret and isSecret(texture)) then texture = nil end
     local atlas, path, file
     if texture and not IsForbidden(texture) then
-        atlas = ReadMethodString(texture, "GetAtlas")
+        atlas = ReadString(texture, "GetAtlas", isSecret)
         if atlas then
             local role = acceptedAtlases[lowerAtlases.values[atlas] or Remember(lowerAtlases, atlas, atlas:lower())]
             if role then return role end
         end
-        path = ReadMethodString(texture, "GetTextureFilePath")
-        local role = path and PathRole(path)
-        if role then return role end
-        file = ReadMethodString(texture, "GetTexture")
-        role = file and PathRole(file)
-        if role then return role end
+        path = ReadString(texture, "GetTextureFilePath", isSecret)
+        if path then
+            local role = PathRole(path)
+            if role then return role end
+        end
+        file = ReadString(texture, "GetTexture", isSecret)
+        if file then
+            local role = PathRole(file)
+            if role then return role end
+        end
     end
     if art then
         local base = slot * 4
@@ -259,12 +229,13 @@ local function ApplyTexture(texture, owner, forcedRole)
     local desaturate = Safety.ReadableMethod(texture, "SetDesaturated")
     if desaturate then desaturate(texture, true) end
     local applied = state.applied or {}
-    local tokenR, tokenG, tokenB, tokenA = NS.Theme.GetColor(state.colorRole)
+    local tokenR, tokenG, tokenB, tokenA = NS.Theme.GetColor(colorRole)
     applied[1], applied[2], applied[3] = tokenR, tokenG, tokenB
     applied[4] = tokenA * (state.original[4] or 1)
     texture:SetVertexColor(applied[1], applied[2], applied[3], applied[4])
     state.applied = applied
     state.appliedDesaturated = desaturate and true or nil
+    state.applyPass = applyPass
     return true
 end
 
@@ -336,34 +307,13 @@ end
 -- both for steppers, lists and semantic actions. Only complete known
 -- Normal/Pushed atlas pairs receive an action meaning.
 local windowActionPairs = {
-    ["redbutton-exit"] = {
-        pushed = "redbutton-exit-pressed", disabled = "redbutton-exit-disabled",
-        kind = "close",
-    },
-    ["128-redbutton-exit"] = {
-        pushed = "128-redbutton-exit-pressed", disabled = "128-redbutton-exit-disabled",
-        kind = "close",
-    },
-    ["redbutton-expand"] = {
-        pushed = "redbutton-expand-pressed", disabled = "redbutton-expand-disabled",
-        kind = "maximize",
-    },
-    ["redbutton-condense"] = {
-        pushed = "redbutton-condense-pressed", disabled = "redbutton-condense-disabled",
-        kind = "minimize",
-    },
-    ["redbutton-minicondense"] = {
-        pushed = "redbutton-minicondense-pressed", disabled = "redbutton-minicondense-disabled",
-        kind = "minimize",
-    },
-    ["128-redbutton-plus"] = {
-        pushed = "128-redbutton-plus-pressed", disabled = "128-redbutton-plus-disabled",
-        kind = "add",
-    },
-    ["128-redbutton-minus"] = {
-        pushed = "128-redbutton-minus-pressed", disabled = "128-redbutton-minus-disabled",
-        kind = "remove",
-    },
+    ["redbutton-exit"] = { pushed = "redbutton-exit-pressed", disabled = "redbutton-exit-disabled", kind = "close" },
+    ["128-redbutton-exit"] = { pushed = "128-redbutton-exit-pressed", disabled = "128-redbutton-exit-disabled", kind = "close" },
+    ["redbutton-expand"] = { pushed = "redbutton-expand-pressed", disabled = "redbutton-expand-disabled", kind = "maximize" },
+    ["redbutton-condense"] = { pushed = "redbutton-condense-pressed", disabled = "redbutton-condense-disabled", kind = "minimize" },
+    ["redbutton-minicondense"] = { pushed = "redbutton-minicondense-pressed", disabled = "redbutton-minicondense-disabled", kind = "minimize" },
+    ["128-redbutton-plus"] = { pushed = "128-redbutton-plus-pressed", disabled = "128-redbutton-plus-disabled", kind = "add" },
+    ["128-redbutton-minus"] = { pushed = "128-redbutton-minus-pressed", disabled = "128-redbutton-minus-disabled", kind = "remove" },
 }
 
 -- get reads the button's state textures (Getter, or ButtonGetter below).
@@ -416,25 +366,23 @@ local ART_SLOTS = #buttonArtSlots
 
 -- The strings use the same normalization as the classification pass.
 local function ReadArt(button, art)
-    local Public, IsForbidden = Safety.Public, Safety.IsForbidden
+    local slots, isSecret, base = buttonArtSlots, issecretvalue, 0
     for slot = 1, ART_SLOTS do
-        local value
-        local member = button[buttonArtSlots[slot]]
-        if slot > GETTER_SLOTS then value = member
-        elseif type(member) == "function" then value = member(button) end
-        local base = slot * 4
-        if type(value) ~= "table" then
-            -- Absent slots never supply asset strings.
+        local value = button[slots[slot]]
+        if value and slot <= GETTER_SLOTS then value = type(value) == "function" and value(button) or nil end
+        base = base + 4
+        if not value or type(value) ~= "table" then
             if art[base] ~= nil then return false end
         else
-            if not Public(value) or art[base] ~= value then return false end
-            local atlas, path, file
-            if not IsForbidden(value) then
-                atlas = ReadMethodString(value, "GetAtlas")
-                path = ReadMethodString(value, "GetTextureFilePath")
-                file = ReadMethodString(value, "GetTexture")
+            if (isSecret and isSecret(value)) or art[base] ~= value then return false end
+            if IsForbidden(value) then
+                if art[base + 1] ~= nil or art[base + 2] ~= nil or art[base + 3] ~= nil then return false end
+            else
+                local atlas = ReadString(value, "GetAtlas", isSecret)
+                local path = ReadString(value, "GetTextureFilePath", isSecret)
+                local file = ReadString(value, "GetTexture", isSecret)
+                if art[base + 1] ~= atlas or art[base + 2] ~= path or art[base + 3] ~= file then return false end
             end
-            if art[base + 1] ~= atlas or art[base + 2] ~= path or art[base + 3] ~= file then return false end
         end
     end
     return true
@@ -455,8 +403,7 @@ local function ApplyArtRoles(button, owner, normal, art)
         local texture, role = normal, normalRole
         if index ~= NORMAL_GETTER_INDEX then
             local getter = button[buttonArtSlots[index]]
-            texture = nil
-            if type(getter) == "function" then texture = getter(button) end
+            texture = getter and type(getter) == "function" and getter(button) or nil
             role = index == HIGHLIGHT_GETTER_INDEX and highlightRole
             if not role and (type(texture) == "table" or art and art[index * 4]) then role = AssetRole(texture, art, index) end
         end
@@ -731,6 +678,34 @@ function Checkmarks.UntrackOwner(owner)
     return true
 end
 
+local function FlushClosedRoot(root)
+    local buttons, textures = deferredButtons[root], deferredTextures[root]
+    if not buttons and not textures then return end
+    deferredButtons[root], deferredTextures[root] = nil, nil
+    if not NS.DB or not NS.DB.enabled then return end
+    applyPass = applyPass + 1
+    if buttons then
+        for button in pairs(buttons) do
+            if Checkmarks.buttons[button] then Checkmarks.TrackButton(button, Checkmarks.buttonOwners[button]) end
+        end
+    end
+    if textures then
+        for texture in pairs(textures) do
+            local state = Checkmarks.states[texture]
+            if state and state.applyPass ~= applyPass then ApplyTexture(texture, state.owner, state.boundRole) end
+        end
+    end
+end
+
+local function DeferItem(buckets, root, item)
+    local bucket = buckets[root]
+    if not bucket then
+        bucket = setmetatable({}, { __mode = "k" })
+        buckets[root] = bucket
+    end
+    bucket[item] = true
+end
+
 function Checkmarks.Apply()
     if not NS.DB then return false, "uninitialized" end
     if NS.IsCombatLocked() then
@@ -739,11 +714,26 @@ function Checkmarks.Apply()
     end
     if not NS.DB.enabled then return Checkmarks.Restore() end
     Checkmarks.RegisterLegacyDropdowns()
-    for texture, state in pairs(Checkmarks.states) do
-        ApplyTexture(texture, state.owner, state.boundRole)
-    end
+    applyPass = applyPass + 1
+    local closedRoot = NS.Registry.ClosedWindowRoot
+    local known = closedRoot and NS.Registry.ClosedCache() or nil
     for button in pairs(Checkmarks.buttons) do
-        Checkmarks.TrackButton(button, Checkmarks.buttonOwners[button])
+        local root = closedRoot and closedRoot(button, known) or nil
+        if root then
+            DeferItem(deferredButtons, root, button)
+        else
+            Checkmarks.TrackButton(button, Checkmarks.buttonOwners[button])
+        end
+    end
+    for texture, state in pairs(Checkmarks.states) do
+        if state.applyPass ~= applyPass then
+            local root = closedRoot and closedRoot(texture, known) or nil
+            if root then
+                DeferItem(deferredTextures, root, texture)
+            else
+                ApplyTexture(texture, state.owner, state.boundRole)
+            end
+        end
     end
     local count = 0
     for _ in pairs(Checkmarks.states) do count = count + 1 end
@@ -756,6 +746,8 @@ function Checkmarks.Restore()
         NS.CombatGate.RunOrDefer("checkmarks:restore", Checkmarks.Restore)
         return false, "combat"
     end
+    for root in pairs(deferredButtons) do deferredButtons[root] = nil end
+    for root in pairs(deferredTextures) do deferredTextures[root] = nil end
     NS.WindowActionSkin.Restore()
     Checkmarks.ReleaseMenus()
     for texture, state in pairs(Checkmarks.states) do RestoreTexture(texture, state) end
@@ -763,23 +755,29 @@ function Checkmarks.Restore()
     return true
 end
 
--- Color tokens this module paints.
 local ownedColorKeys = {
     checkmark = true, blizzardYellow = true, blizzardArrow = true,
     blizzardExpand = true, blizzardExpandPressed = true, blizzardExpandHover = true,
     blizzardClose = true, blizzardClosePressed = true, blizzardCloseHover = true,
     blizzardCloseDisabled = true, disabled = true,
 }
-
--- A picker can change several roles before the next frame. The registry defers jobs through combat.
 local pendingRoles, fullPass = {}, false
 local function ApplyQueued()
     if fullPass then
         fullPass = false
         Checkmarks.Apply()
     else
+        local closedRoot = NS.Registry.ClosedWindowRoot
+        local known = closedRoot and NS.Registry.ClosedCache() or nil
         for texture, state in pairs(Checkmarks.states) do
-            if pendingRoles[state.boundRole] then ApplyTexture(texture, state.owner, state.boundRole) end
+            if pendingRoles[state.boundRole] then
+                local root = closedRoot and closedRoot(texture, known) or nil
+                if root then
+                    DeferItem(deferredTextures, root, texture)
+                else
+                    ApplyTexture(texture, state.owner, state.boundRole)
+                end
+            end
         end
     end
     for role in pairs(pendingRoles) do pendingRoles[role] = nil end
@@ -795,12 +793,10 @@ end
 function Checkmarks.GetStatus() return { applied = Checkmarks.count } end
 
 NS.Registry.AddListener(Checkmarks, Checkmarks.OnThemeChanged)
+if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end
 
--- Private to CheckmarksMenus.lua, which loads next (TOC order) and takes it
--- off NS again.
 NS.CheckmarksShared = {
     Field = Field, Getter = Getter, CanTrack = CanTrack, OwnerSet = OwnerSet,
     WalkControlTree = WalkControlTree, ApplyTexture = ApplyTexture, RestoreOwnedTexture = RestoreOwnedTexture,
 }
-
 return Checkmarks

@@ -216,7 +216,7 @@ local function PaintSetting(label, state, r, g, b, a, force)
 end
 
 function BlizzardYellow.SetSettingsText(labels, label, role, slider)
-    if not IsFontString(label) or not NS.DB or not NS.DB.enabled or NS.DB.blizzardWindowsEnabled == false then return end
+    if not label or not IsFontString(label) or not NS.DB or not NS.DB.enabled or NS.DB.blizzardWindowsEnabled == false then return end
     local state = BlizzardYellow.directStates[label]
     local owner = NS.AdapterKit.textOwners[label]
     if owner and owner ~= state or NS.QuestText.colors[label] then return end
@@ -315,11 +315,26 @@ local function CountStates(states)
     return count
 end
 
+local deferredLabels = setmetatable({}, { __mode = "k" })
+
+local function FlushClosedRoot(root)
+    local labels = deferredLabels[root]
+    if not labels then return end
+    deferredLabels[root] = nil
+    if not NS.DB or not NS.DB.enabled then return end
+    RefreshDesiredColor()
+    local direct = BlizzardYellow.directStates
+    for object in pairs(labels) do
+        if direct[object] then ApplyObject(object, direct) end
+    end
+end
+
 function BlizzardYellow.Restore()
     if NS.IsCombatLocked() then
         NS.CombatGate.RunOrDefer("blizzard-yellow:restore", BlizzardYellow.Restore)
         return false, "combat"
     end
+    for root in pairs(deferredLabels) do deferredLabels[root] = nil end
     for object, state in pairs(BlizzardYellow.states) do
         RestoreObject(object, state)
         BlizzardYellow.states[object] = nil
@@ -548,6 +563,15 @@ function BlizzardYellow.TrackMenuSelection(row)
     return TrackKnownFrame(row)
 end
 
+local function DeferLabel(root, label)
+    local bucket = deferredLabels[root]
+    if not bucket then
+        bucket = setmetatable({}, { __mode = "k" })
+        deferredLabels[root] = bucket
+    end
+    bucket[label] = true
+end
+
 function BlizzardYellow.Apply()
     if not NS.DB then return false, "uninitialized" end
     if NS.IsCombatLocked() then
@@ -566,8 +590,15 @@ function BlizzardYellow.Apply()
         end
     end
     local directCount = 0
+    local closedRoot = NS.Registry.ClosedWindowRoot
+    local known = closedRoot and NS.Registry.ClosedCache() or nil
     for object in pairs(BlizzardYellow.directStates) do
-        if ApplyObject(object, BlizzardYellow.directStates) then directCount = directCount + 1 end
+        local root = closedRoot and closedRoot(object, known) or nil
+        if root then
+            DeferLabel(root, object)
+        elseif ApplyObject(object, BlizzardYellow.directStates) then
+            directCount = directCount + 1
+        end
     end
     BlizzardYellow.appliedCount = count
     BlizzardYellow.directCount = CountStates(BlizzardYellow.directStates)
@@ -587,8 +618,17 @@ local function RefreshBody()
         return
     end
     if NS.DB and NS.DB.enabled and NS.DB.blizzardWindowsEnabled ~= false then
+        local closedRoot = NS.Registry.ClosedWindowRoot
+        local known = closedRoot and NS.Registry.ClosedCache() or nil
         for label, state in pairs(BlizzardYellow.directStates) do
-            if pendingRoles[state.role] then ApplyObject(label, BlizzardYellow.directStates) end
+            if pendingRoles[state.role] then
+                local root = closedRoot and closedRoot(label, known) or nil
+                if root then
+                    DeferLabel(root, label)
+                else
+                    ApplyObject(label, BlizzardYellow.directStates)
+                end
+            end
         end
     end
     pendingRoles.text, pendingRoles.title, pendingRoles.disabled = nil, nil, nil
@@ -651,5 +691,6 @@ function BlizzardYellow.GetStatus()
 end
 
 NS.Registry.AddListener(BlizzardYellow, BlizzardYellow.OnThemeChanged)
+if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end
 
 return BlizzardYellow

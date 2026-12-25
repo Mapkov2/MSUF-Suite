@@ -160,20 +160,27 @@ end
 local SETTINGS_CATEGORY_EVENT = "Settings.CategoryChanged"
 local SETTINGS_TAB_KEYS = { "GameTab", "AddOnsTab" }
 
-local SETTINGS_CATEGORY_SPEC = {
-    role = "navigation",
-    activeRole = "navigationActive",
-    useControlShape = true,
-    pillHeight = 20,
-    radius = 4,
-    inset = 2, -- Leave room for the scrollbar anchored at the viewport edge.
-    listItem = true,
-    activeEdge = true,
-    allowImplicitProtected = true,
-}
+-- ControlSkin loads after this file. Bind each immutable selection on first use.
+local categorySpecs = {}
+local function CategorySpec(active)
+    if not categorySpecs[active] then
+        categorySpecs[active] = NS.ControlSkin.MarkFixedButtonSpec({
+            role = "navigation",
+            activeRole = "navigationActive",
+            active = active,
+            useControlShape = true,
+            pillHeight = 20,
+            radius = 4,
+            inset = 2, -- Leave room for the scrollbar anchored at the viewport edge.
+            listItem = true,
+            activeEdge = true,
+            allowImplicitProtected = true,
+        }, true)
+    end
+    return categorySpecs[active]
+end
 
-local function CategorySelected(row)
-    local texture = Field(row, "Texture")
+local function CategorySelected(texture)
     if Safety.Read(texture, "GetAtlas") ~= "Options_List_Active" then return false end
     local shown = Safety.Read(texture, "IsShown")
     return shown == nil or shown == true
@@ -217,24 +224,34 @@ end
 local function PaintSlider(state, slider, enabled)
     local role = enabled == false and "disabled" or "text"
     for i = 1, #sliderLabels do
-        BlizzardYellow.SetSettingsText(state.labels, Field(slider, sliderLabels[i]), role, true)
+        local label = Field(slider, sliderLabels[i])
+        if label then BlizzardYellow.SetSettingsText(state.labels, label, role, true) end
     end
 end
 
 local function PaintSettingsControl(state, root, enabled)
     local role = enabled == false and "disabled" or "text"
-    BlizzardYellow.SetSettingsText(state.labels, Field(root, "Text"), role)
-    BlizzardYellow.SetSettingsText(state.labels, Field(root, "Title"), "title")
-    TrackSettingButton(state, Field(root, "Button"))
-    if Field(root, "Button1") then
-        BlizzardYellow.SetSettingsText(state.labels, Field(root, "Label"), role)
-        TrackSettingButton(state, Field(root, "Button1"))
-        TrackSettingButton(state, Field(root, "Button2"))
+    local text = Field(root, "Text")
+    if text then BlizzardYellow.SetSettingsText(state.labels, text, role) end
+    local title = Field(root, "Title")
+    if title then BlizzardYellow.SetSettingsText(state.labels, title, "title") end
+    local button = Field(root, "Button")
+    if button then TrackSettingButton(state, button) end
+    local button1 = Field(root, "Button1")
+    if button1 then
+        local label = Field(root, "Label")
+        if label then BlizzardYellow.SetSettingsText(state.labels, label, role) end
+        TrackSettingButton(state, button1)
+        local button2 = Field(root, "Button2")
+        if button2 then TrackSettingButton(state, button2) end
     end
     local control = Field(root, "Control")
-    BlizzardYellow.SetSettingsText(state.labels, Field(control, "Label"), role)
-    local dropdown = Field(control, "Dropdown") or Field(root, "Dropdown")
-    if CanTrack(dropdown) then
+    if control then
+        local label = Field(control, "Label")
+        if label then BlizzardYellow.SetSettingsText(state.labels, label, role) end
+    end
+    local dropdown = (control and Field(control, "Dropdown")) or Field(root, "Dropdown")
+    if dropdown and CanTrack(dropdown) then
         PaintSettingButton(state, dropdown)
         if not NS.IsCombatLocked() then
             settingsOwners[dropdown] = state
@@ -265,9 +282,7 @@ local function SkinSettingsCategoryRow(state, row)
     if not CanTrack(texture) then return false end
     NS.Cosmetics.Fade(texture, state.owner)
     Checkmarks.TrackButton(Field(row, "Toggle"), state.owner)
-    local applied = NS.ControlSkin.ApplyButton(row, state.owner, SETTINGS_CATEGORY_SPEC)
-    if applied then NS.Surface.SetActive(row, CategorySelected(row)) end
-    return applied ~= nil
+    return NS.ControlSkin.ApplyButton(row, state.owner, CategorySpec(CategorySelected(texture))) ~= nil
 end
 
 local function TrackSettingsButton(button, owner)
@@ -290,9 +305,9 @@ local function TrackSettingsControlTree(state, root)
     if not state or not state.active or not CanTrack(root) then return false end
     WatchSetting(state, root, "DisplayEnabled", OnSettingsTextStateChanged)
     local slider = Field(root, "SliderWithSteppers")
-    WatchSetting(state, slider, "SetEnabled", OnSliderStateChanged)
+    if slider then WatchSetting(state, slider, "SetEnabled", OnSliderStateChanged) end
     local control = Field(root, "Control")
-    local dropdown = Field(control, "Dropdown") or Field(root, "Dropdown")
+    local dropdown = (control and Field(control, "Dropdown")) or Field(root, "Dropdown")
     local enabled = Safety.Read(Field(root, "Checkbox") or dropdown or Field(root, "Button"), "IsEnabled")
     if slider then
         local active = Safety.Read(slider, "IsSliderEnabled")
@@ -305,22 +320,23 @@ end
 
 -- ScrollBox:ForEachFrame passes only the row; the walked state rides along
 -- here instead of in a closure per walk.
-local walkingState
+local walkingState, skipFreshRows
 
 local function SkinWalkedCategoryRow(row)
     SkinSettingsCategoryRow(walkingState, row)
 end
 
 local function TrackWalkedControlRow(row)
+    if skipFreshRows and skipFreshRows[row] then return end
     TrackSettingsControlTree(walkingState, row)
 end
 
 -- A row visit that raises is reported and the walked state is restored.
-local function ForEachStateRow(state, scrollBox, visit)
-    local previous = walkingState
-    walkingState = state
+local function ForEachStateRow(state, scrollBox, visit, skipRows)
+    local previous, prevSkip = walkingState, skipFreshRows
+    walkingState, skipFreshRows = state, skipRows
     Safety.Dispatch(scrollBox.ForEachFrame, scrollBox, visit)
-    walkingState = previous
+    walkingState, skipFreshRows = previous, prevSkip
 end
 
 local function RefreshSettingsCategories(state)
@@ -331,11 +347,14 @@ local function RefreshSettingsCategories(state)
     return true
 end
 
-local function RefreshSettingsControls(state)
+local function RefreshSettingsControls(state, skipFresh)
     if not state or not state.active then return false end
     local scrollBox = state.settingsScrollBox
     if type(Field(scrollBox, "ForEachFrame")) ~= "function" then return false end
-    ForEachStateRow(state, scrollBox, TrackWalkedControlRow)
+    local skip = skipFresh and state.freshRows
+    if skip and GetTime and state.freshTime ~= GetTime() then skip = nil end
+    ForEachStateRow(state, scrollBox, TrackWalkedControlRow, skip)
+    if state.freshRows then wipe(state.freshRows) end
     return true
 end
 
@@ -374,9 +393,9 @@ end
 local function OnCategoryChanged(state, category)
     RefreshSettingsCategories(state)
     -- Blizzard finishes DisplayCategory (including ScrollBox row
-    -- initialization) before this event. Revisit the active rows so the
-    -- very first Settings open receives the selected theme colors.
-    RefreshSettingsControls(state)
+    -- initialization) before this event. Revisit only rows not already
+    -- initialized during this exact DisplayCategory frame.
+    RefreshSettingsControls(state, category ~= nil and GetTime ~= nil)
     RefreshSettingsTabs(state)
     if category ~= nil then SettingsMotion(state, category) end
 end
@@ -391,6 +410,15 @@ end
 
 local function OnSettingsRowInitialized(state, row)
     TrackSettingsControlTree(state, row)
+    if GetTime and state and state.active and row then
+        local now = GetTime()
+        if state.freshTime ~= now then
+            state.freshTime = now
+            state.freshRows = state.freshRows or setmetatable({}, { __mode = "k" })
+            wipe(state.freshRows)
+        end
+        state.freshRows[row] = true
+    end
 end
 
 -- For the Settings panel's own callback registries (ScrollBoxes, tab group).

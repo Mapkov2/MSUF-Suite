@@ -322,13 +322,13 @@ end
 -- Only the public widget type survives a layout pass.
 local obstacleButtons = setmetatable({}, { __mode = "k" })
 local AnySecret = hasanysecretvalues
-local IsSecret = issecretvalue or function(value) return not Safety.Public(value) end
+local IsSecret = issecretvalue
 local function CaptionObstacle(state, scale, right, low, high, ...)
     if AnySecret and AnySecret(...) then return right, nil end
     local obstacle, titleLimit = 0, right
     for index = 1, select("#", ...) do
         local child = select(index, ...)
-        if not AnySecret and IsSecret(child) then return right, nil end
+        if not AnySecret and IsSecret and IsSecret(child) then return right, nil end
         if child ~= state.close and child ~= state.minimize and child ~= state.maximize then
             local button = obstacleButtons[child]
             if button == nil then

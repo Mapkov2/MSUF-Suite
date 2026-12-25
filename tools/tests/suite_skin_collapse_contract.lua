@@ -90,6 +90,22 @@ Check(not nativeState.records[categoryRow].ghost and not nativeState.records[loo
     "root AddOns rows captured unused collapse artwork")
 local childGhost = nativeState.records[childRow].ghost
 Check(childGhost and childGhost.fonts[1].text == "Native label", "nested AddOns row lost its artwork copy")
+do
+    local walks, visit = 0, nativeBox.ForEachFrame
+    function nativeBox:ForEachFrame(callback)
+        walks = walks + 1
+        visit(self, callback)
+    end
+    nativeRoot:Hide()
+    nativeRoot:Show()
+    nativeBox:TriggerEvent("layout")
+    nativeRoot:Fire("OnShow")
+    Check(walks == 1, "AddOns repeated the native opening layout")
+    nativeRoot:Hide()
+    nativeRoot:Show()
+    nativeRoot:Fire("OnShow")
+    Check(walks == 2 and nativeState.hadSnapshot, "AddOns lost its fallback after a hide")
+end
 categoryNode.collapsed = true
 nativeBox:TriggerEvent("released", childRow, childNode)
 Check(childGhost.group:IsPlaying(), "native AddOns category lost its exit animation")
