@@ -117,14 +117,15 @@ local function ResetDirty()
 end
 -- Every flush asks this at its end (2026-10-11 raid trace: 1,097 flushes,
 -- 2.1 us each as a pairs() walk of the mask): the flags are named, no walk.
-local function Pending()
+local function Pending(checkedPlacement)
     local flags = dirty
     return flags.catalog or flags.resolve or flags.index or flags.events or flags.cooldowns or flags.usable
-        or flags.effects or flags.keybinds or flags.keysLater or flags.alerts or flags.layout or flags.visibility
-        or flags.bags or flags.virtual or next(sync) ~= nil or next(style) ~= nil or next(behavior) ~= nil or next(visible) ~= nil
-        or next(laid) ~= nil or next(marked) ~= nil
+        or flags.effects or flags.keybinds or flags.keysLater or flags.alerts or flags.bags or flags.virtual
+        or next(sync) ~= nil or next(style) ~= nil or next(behavior) ~= nil or next(marked) ~= nil
+        or (not checkedPlacement and (flags.layout or flags.visibility or next(visible) ~= nil or next(laid) ~= nil))
 end
-Flush.Reset, Flush.Pending = ResetDirty, Pending
+Flush.Reset = ResetDirty
+function Flush.Pending() return Pending(false) end
 
 -- Disable: the next activation syncs every bar again, also after a flush that raised before its end.
 function Flush.Forget()
@@ -453,16 +454,18 @@ FlushNow = function()
         ResetDirty()
         return
     end
-    FlushData()
+    local flags = dirty
+    if flags.catalog or flags.resolve or flags.index or flags.events then FlushData() end
     if next(sync) ~= nil or next(style) ~= nil then FlushStructure() end
     FlushEntries()
-    FlushTextsAndSounds()
-    if dirty.layout or dirty.visibility or next(laid) ~= nil or next(visible) ~= nil
-        or next(layoutRequests) ~= nil then
-        FlushPlacement()
-    end
+    if flags.keybinds or flags.keysLater or flags.alerts then FlushTextsAndSounds() end
+    local placement = flags.layout or flags.visibility or next(laid) ~= nil or next(visible) ~= nil
+        or next(layoutRequests) ~= nil
+    if placement then FlushPlacement() end
     scheduled = false
     if Settle() then return end
-    if Pending() or next(layoutRequests) then Schedule() end
+    -- Without placement there was no callback after the empty check.
+    -- Settle only re-marks work on its true branch, which returned above.
+    if Pending(not placement) or (placement and next(layoutRequests)) then Schedule() end
 end
 Flush.Now = FlushNow
