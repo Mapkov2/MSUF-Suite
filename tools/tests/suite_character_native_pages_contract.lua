@@ -51,7 +51,7 @@ local function CheckClient(forever)
     -- Statistics: two categories; the first statistic of the second is skipped.
     local statCalls, emptyList, large, locked = 0, false, false, false
     local bonus, revision = 0, ""
-    ns.Host.InCombat = function() return locked end
+    ns.Host.InCombat = function(event) return locked and event ~= "PLAYER_REGEN_ENABLED" end
     env.RETRIEVING_DATA = "Retrieving data"
     local function Stat(id, fn)
         return function(...)
@@ -255,8 +255,9 @@ local function CheckClient(forever)
         and not next(watcher.events, "PLAYER_REGEN_ENABLED"), "combat retained a timer, frame callback or criteria event")
     for i = 1, 20 do Request() end
     assert(not watcher.OnUpdate and statCalls == before and groups[1].rows[1].value == 20, "combat refreshed statistics")
-    locked = false
     watcher.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
+    locked = false
+    assert(watcher.OnUpdate, "statistics suspended again at combat exit")
     Tick()
     watcher.OnEvent(watcher, "PLAYER_REGEN_DISABLED")
     assert(not scheduled and not watcher.OnUpdate and not watcher.events.CRITERIA_UPDATE

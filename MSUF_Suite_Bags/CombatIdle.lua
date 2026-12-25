@@ -26,13 +26,13 @@ end
 
 -- Pickup totals deliberately observe changes between window openings. A
 -- plain Recent list reads Blizzard's new-item flags when it is displayed.
-function Idle.NeedsSlotEvents()
+function Idle.NeedsSlotEvents(event)
     return M.active and (BagShown() or OrganizedBankShown()
-        or P.InventoryView.active and P.InventoryView.recentCountsActive and not NS.InCombat())
+        or P.InventoryView.active and P.InventoryView.recentCountsActive and not NS.InCombat(event))
 end
 
-local function SyncSlotEvents()
-    if Idle.NeedsSlotEvents() then P.SlotCache.Resume() else P.SlotCache.Pause() end
+local function SyncSlotEvents(event)
+    if Idle.NeedsSlotEvents(event) then P.SlotCache.Resume() else P.SlotCache.Pause() end
 end
 
 -- Character eligibility and upgrade arrows belong to Suite item lists.
@@ -63,11 +63,11 @@ function Idle.Pause()
     M:PauseItemInfo()
 end
 
-function Idle.Wake()
+function Idle.Wake(event)
     if not Idle.paused then return end
     Idle.paused = false
-    SyncSlotEvents()
-    P.InventoryView.Resume()
+    SyncSlotEvents(event)
+    P.InventoryView.Resume(event)
     P.BagFinance.Resume()
     M:WatchBackpackBindings(true)
     if NS.Client.isForever then P.EquippedBags.RefreshBackpackBindings(M) end
@@ -75,7 +75,7 @@ function Idle.Wake()
 end
 
 local function OnEvent(_, event)
-    if event == "PLAYER_REGEN_DISABLED" then Idle.Pause() else Idle.Wake() end
+    if event == "PLAYER_REGEN_DISABLED" then Idle.Pause() else Idle.Wake(event) end
 end
 
 local function WindowOpened()

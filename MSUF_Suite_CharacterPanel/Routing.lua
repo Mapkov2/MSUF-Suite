@@ -43,10 +43,10 @@ local function SameRoutes()
     return true
 end
 
-function Routing.UpdateBindings()
-    if bindingWriting or (not bindingConfig and not next(activeRoutes)) or NS.Host.InCombat() then return end
+function Routing.UpdateBindings(_, event)
+    if bindingWriting or (not bindingConfig and not next(activeRoutes)) or NS.Host.InCombat(event) then return end
     wipe(wantedRoutes)
-    if bindingConfig and NS.CanReplace() then
+    if bindingConfig and NS.CanReplace(event) then
         for _, binding in ipairs(Bindings.Native) do
             if binding.override and Bindings.NativeTab(bindingConfig, binding.id) then
                 local context = C_KeyBindings.GetBindingContextForAction(binding.command)
@@ -60,9 +60,10 @@ function Routing.UpdateBindings()
     local owner = bindingOwner
     if not owner then
         owner = Suite.CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
-        owner:SetScript("OnEvent", function(frame)
-            frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-            Routing.UpdateBindings()
+        owner:SetScript("OnEvent", function(frame, event)
+            if NS.Host.IsCombatLocked() then return end
+            frame:UnregisterEvent(event)
+            Routing.UpdateBindings(nil, event)
         end)
         owner:SetAttribute("_onstate-characterkeys", APPLY_BINDINGS)
         bindingOwner = owner

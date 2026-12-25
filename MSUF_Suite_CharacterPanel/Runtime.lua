@@ -522,9 +522,9 @@ local function RefreshVisibleAppearance()
     end
 end
 
-local function PrimeEquipmentReader()
+local function PrimeEquipmentReader(event)
     if not Module.reader then
-        Module.reader = Host.Skin.EquipmentReader or not Host.InCombat() and Host.Skin.GetEquipmentReader() or nil
+        Module.reader = Host.Skin.EquipmentReader or not Host.InCombat(event) and Host.Skin.GetEquipmentReader() or nil
     end
     return Module.reader
 end
@@ -550,8 +550,8 @@ local function AcquireView(nativeRoot)
     return view
 end
 
-local function PrepareNativeLayout(root)
-    if not root or Module.layoutRoot == root or Host.InCombat() then return end
+local function PrepareNativeLayout(root, event)
+    if not root or Module.layoutRoot == root or Host.InCombat(event) then return end
     if root:IsVisible() and Routing.Shown() ~= root then return end
     local geometry = Host.Skin.CharacterGeometry
     if not geometry then return end
@@ -608,15 +608,15 @@ local function OpenNativeCharacter()
     Open(PLAYER, "player", Identity("player") or "player", destination, root, tab)
     if rail then RailMode(rail) end
 end
-local function NativeVisibilityChanged(root, requestedTab)
+local function NativeVisibilityChanged(root, requestedTab, event)
     if requestedTab and Module.tab ~= requestedTab then Module.nativeTab = nil end
     if root and NS.CanOpenCharacter() then return Module.nativeJob:Request() end
     Module.nativeJob:Clear()
     Module.nativeFitJob:Clear()
     if Module.kind == PLAYER then Close() end
-    if Host.InCombat() then return Inspect.Retry() end
+    if Host.InCombat(event) then return Inspect.Retry() end
     local native = Routing.Root()
-    if native and native:IsVisible() then ReleaseNativeLayout() else PrepareNativeLayout(native) end
+    if native and native:IsVisible() then ReleaseNativeLayout() else PrepareNativeLayout(native, event) end
 end
 
 local function FitNative()
@@ -673,7 +673,7 @@ local function AddOnLoaded(_, _, addon)
     if addon == "Blizzard_InspectUI" then HookInspect() end
 end
 
-local function RepaintAfterCombat()
+local function RepaintAfterCombat(event)
     ClearPendingPaint()
     if Module.guid == "player" then Module.guid = Identity("player") or Module.guid end
     Module.gearStale, Module.durabilityStale = true, true
@@ -688,14 +688,14 @@ local function RepaintAfterCombat()
     ReadHeaderExtras()
     Header()
     SyncSets()
-    Paint()
+    Paint(event)
 end
-
 local function LeaveCombat(_, event)
-    Routing.UpdateBindings()
+    if Host.IsCombatLocked() then return end
+    Routing.UpdateBindings(nil, event)
     local root = Routing.Shown()
     local hadReader, view = Module.reader, Module.view
-    PrimeEquipmentReader()
+    PrimeEquipmentReader(event)
     Inspect.Retry()
     if Module.kind == INSPECT then
         if not Inspect.Same(Module.unit, Module.guid) then return Close() end
@@ -707,8 +707,8 @@ local function LeaveCombat(_, event)
         end
         return
     end
-    NativeVisibilityChanged(root)
-    PrepareNativeLayout(Routing.Root())
+    NativeVisibilityChanged(root, nil, event)
+    PrepareNativeLayout(Routing.Root(), event)
     if Module.kind ~= PLAYER then return end
     if root and Module.layoutRoot == root and not Module.view.nativeLayout then
         local tab, nativeTab = Module.tab, Module.nativeTab
@@ -719,7 +719,7 @@ local function LeaveCombat(_, event)
     if not hadReader and Module.reader or view.glassLook or view.glassApplied or view.roundedPending then
         view:RefreshAppearance(AvailableSkin(), Module.config)
     end
-    RepaintAfterCombat()
+    RepaintAfterCombat(event)
     PaintContextAction(event)
 end
 

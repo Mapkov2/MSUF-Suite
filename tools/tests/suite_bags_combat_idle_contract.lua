@@ -204,6 +204,21 @@ do
 
 end
 
+do
+    local W = World(true)
+    assert(W.S.SetMany("bags", { showRecent = true, showRecentGains = true }))
+    W.EnterCombat()
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    W.fighting = false
+    assert(not W.P.SlotCache.paused, "combat exit left slot cache paused")
+    local listening = false
+    for _, frame in ipairs(W.events.BAG_UPDATE_DELAYED or {}) do
+        if frame == W.P.InventoryView.events then listening = true end
+    end
+    assert(listening, "closed bag lost pickup observer")
+end
+
 for _, unprotected in ipairs({ true, false }) do
     local label = (unprotected and "stock" or "protected") .. " bags, " .. client
     local W = World(unprotected)

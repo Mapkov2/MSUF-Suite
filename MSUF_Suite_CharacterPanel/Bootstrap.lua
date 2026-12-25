@@ -12,6 +12,6 @@ function NS.CanOpenCharacter()
     return NS.Public(disabled) and disabled == false
 end
 
-function NS.CanReplace()
-    return not suite.InCombat() and not NS.Suite.GamepadUI() and NS.CanOpenCharacter()
+function NS.CanReplace(event)
+    return not suite.InCombat(event) and not NS.Suite.GamepadUI() and NS.CanOpenCharacter()
 end

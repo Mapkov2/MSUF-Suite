@@ -186,8 +186,8 @@ local function Watch()
 end
 
 local Update
-local function Start()
-    if NS.Host.InCombat() then return Suspend() end
+local function Start(event)
+    if NS.Host.InCombat(event) then return Suspend() end
     Watch()
     scan = Begin()
     watcher:SetScript("OnUpdate", Update)
@@ -247,7 +247,7 @@ local function OnEvent(_, event)
         if not suspended then return end
         suspended = nil
         watcher:UnregisterEvent(event)
-        if Visible() then Start() end
+        if Visible() then Start(event) end
         return
     end
     stale = true

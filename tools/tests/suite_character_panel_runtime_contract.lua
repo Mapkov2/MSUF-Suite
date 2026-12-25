@@ -446,7 +446,8 @@ end
 local function TrackInspectOpening(skin, frame)
     local function Ignore() end
     local events = { SetScript = Ignore, RegisterEvent = Ignore, UnregisterEvent = Ignore }
-    skin.Client, skin.Registry, skin.PublicAPI = MSUFSuite.Client, { AddListener = Ignore }, {}
+    skin.Client, skin.PublicAPI = MSUFSuite.Client, {}
+    assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Registry.lua"))("MSUF_Suite_Skin", skin)
     skin.Motion = { WindowEnabled = function() return true end }
     skin.Theme = { GetWindowAnimationMode = function() return "normal" end }
     local motion = assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/ContentMotion.lua"))
@@ -698,7 +699,11 @@ local function Run(forever)
     MSUFSuite = {
         Safety = { HookScript = function(frame, script, fn) frame:HookScript(script, fn) end },
         Suite = controller, Text = function(text) return text end, Client = { isForever = forever, isMainline = not forever },
-        InCombat = function(event) return locked or event == "PLAYER_REGEN_DISABLED" end, Public = function(value) return not rawequal(value, secret) end,
+        InCombat = function(event)
+            return locked or event == "PLAYER_REGEN_DISABLED" or context.fighting and event ~= "PLAYER_REGEN_ENABLED" or false
+        end,
+        IsCombatLocked = function() return locked end,
+        Public = function(value) return not rawequal(value, secret) end,
         Finite = function(value)
             return MSUFSuite.Public(value) and type(value) == "number" and value == value
                 and value ~= math.huge and value ~= -math.huge
@@ -999,8 +1004,10 @@ local function Run(forever)
         assert(audit[#audit - 1].value == "—" and audit[#audit].value == "—", "cold gear audit displayed false zeroes")
     end
     units.player = playerGUID
-    locked, readerAvailable = false, true
+    locked, readerAvailable, context.fighting = false, true, true
     Event(runtime, "PLAYER_REGEN_ENABLED")
+    context.fighting = false
+    assert(not lastCombatRail, "combat exit repainted restricted stats")
     Flush()
     assert(runtime.reader == reader and gearReads == coldReads + 1 and hostedView.frame:IsShown(),
         "combat exit did not fill metadata in the same view")
@@ -2192,8 +2199,9 @@ local function Run(forever)
     assert(runtime.view == runtime.dockView and runtime.view.frame:IsShown() and geometryApplied == beforeFallback,
         "combat startup applied unprepared geometry or lost the native fallback")
     actions.tab("reputation")
-    locked = false
+    locked, context.fighting = false, true
     Event(runtime, "PLAYER_REGEN_ENABLED")
+    context.fighting = false
     assert(runtime.view == hostedView and runtime.view.frame:IsShown() and lastTab == "reputation"
         and geometryApplied == beforeFallback + 1 and not runtime.dockView.frame:IsShown(),
         "combat exit did not restore wide art and retain the selected tab")
@@ -2553,7 +2561,12 @@ local function Run(forever)
             "the secure driver did not give Blizzard its combat shortcut")
         locked = false
         SetBindingState("suite")
+        externalKeys.TOGGLEPROFESSIONBOOK[1], context.fighting = "F4", true
         Event(runtime, "PLAYER_REGEN_ENABLED")
+        context.fighting = false
+        assert(overrideKeys.F4 == professions and not overrideKeys.F6, "stale key after combat")
+        externalKeys.TOGGLEPROFESSIONBOOK[1] = "F6"
+        Event(runtime, "UPDATE_BINDINGS")
         assert(overrideKeys.F6 == professions)
         pad = true
         Event(runtime, "GAME_PAD_ACTIVE_CHANGED")

@@ -438,14 +438,14 @@ local function ClosedEvent(_, event, first, second)
     Recent.Event(M.config, event, first, second)
 end
 
-RegisterEvents = function()
+RegisterEvents = function(event)
     local events = InventoryView.events
     local recent = Recent and Recent.Wanted(M.config) or false
     InventoryView.recentCountsActive = recent
     if not InventoryView.frame:IsVisible() then
         events:UnregisterAllEvents()
         events:SetScript("OnEvent", ClosedEvent)
-        if NS.InCombat() then return end
+        if NS.InCombat(event) then return end
         if recent then
             events:RegisterEvent("BAG_UPDATE_DELAYED")
             events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -493,9 +493,9 @@ function InventoryView.Pause()
     if InventoryView.active then InventoryView.events:UnregisterAllEvents() end
 end
 
-function InventoryView.Resume()
+function InventoryView.Resume(event)
     if not InventoryView.active then return end
-    RegisterEvents()
+    RegisterEvents(event)
     if InventoryView.recentCountsActive then Recent.Event(M.config, "PLAYER_REGEN_ENABLED") end
     if InventoryView.frame:IsVisible() then
         Index.InvalidateBags(InventoryView.index)
