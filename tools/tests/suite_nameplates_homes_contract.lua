@@ -283,6 +283,24 @@ if ui.selection then
             and field:IsShown(), "Health bar selection or search hides " .. axis)
     end
 end
+do
+    local config, part = P.S.Config(ID), Registry.Part("ExtraTextQuest")
+    local saved = { friendlyNPCs = config.friendlyNPCs, friendlyNamesOnly = config.friendlyNamesOnly }
+    P.SetMany(ID, { friendlyNPCs = 2, friendlyNamesOnly = 4 })
+    for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+        Nav.SelectPart("plate", { kind = scope })
+        assert(P.NameplatesSettingRows.SetPresence(part, scope, true))
+        mw:RunTimers(1000)
+        Nav.SelectPart(part.key, { view = true })
+        local handle = ui.kit.entries[scope .. "." .. part.key]
+        Check(handle and handle.region:IsVisible(), scope .. " missing quest text")
+        assert(P.NameplatesSettingRows.SetPresence(part, scope, false))
+        mw:RunTimers(1000)
+        Check(not ui.statusSample and handle and not handle.region:IsVisible(), scope .. " kept disabled quest text")
+    end
+    P.SetMany(ID, saved)
+    Nav.SelectPart("health", { kind = "enemy" })
+end
 local castRow = ByHome(rows, "cast")
 Check(castRow.switch:IsShown(), "Castbar lacks its visibility switch")
 P.ElementList.Place(castRow, castRow:GetParent(), castRow.listY, 152)

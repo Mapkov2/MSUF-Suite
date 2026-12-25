@@ -409,10 +409,9 @@ function Elements.Inspect(ui, def, show)
     if P.Combat() then return end
     if show and Elements.On(ui, def) then
         Layers.SetShown(ui, def.key, true)
-        local entry = def.handle or def.status
-        local handle = entry and ui.kit.entries[ui.sampleKind .. "." .. entry]
-        if handle and ui:CanMoveHandle(handle.region) then
-            ui:Select(handle.region)
+        local handle = P.NameplatesElementPanel.Handle(ui, def)
+        if handle and ui:CanMoveHandle(handle) then
+            ui:Select(handle)
         elseif not Layers.Blocked(ui, def.key) then
             Elements.Show(ui, def)
         end
