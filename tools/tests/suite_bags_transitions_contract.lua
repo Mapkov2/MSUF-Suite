@@ -285,6 +285,76 @@ function cases.bank(client)
     assert(B.modeButton:GetText() == "Bank tabs" and not B.watching, "deferred bank controls")
 end
 
+-- Lockdown has ended but the player's combat flag can outlast the first bank pass.
+function cases.bankCombatEnd(client)
+    for view = client == "Forever" and 2 or 1, 2 do
+        local W = World(client, { bankView = view })
+        for _, name in ipairs({ "Bootstrap", "Safety", "CombatGate" }) do
+            assert(loadfile(root .. "/MSUF_Suite/Appearance/" .. name .. ".lua"))("MSUF_Suite", W.NS)
+        end
+        Open(W)
+        W.OpenBank(view == 1 and Enum.BankType.Account or Enum.BankType.Character)
+        W.Settle()
+        local bank, actions = W.P.BankInventory, W.P.BankActions
+        local button = bank.modeButton
+        function button:IsMouseOver() return self:IsVisible() end
+        W.RunScript(button, "OnEnter")
+        local clock = dofile(root .. "/tools/tests/suite_test_support.lua").Clock()
+        local function Fight()
+            W.EnterCombat()
+            clock.Frame()
+            W.combat = false
+            W.Fire("PLAYER_REGEN_ENABLED")
+            clock.Advance(.1)
+            assert(not bank.active and not (actions.tabOverlay and actions.tabOverlay.owner), "bank resumed in combat")
+        end
+        Fight()
+        W.fighting = false
+        clock.Advance(.5)
+        if view == 2 then
+            assert(bank.active and bank.frame:IsVisible(), client .. " lost the combined bank after combat")
+        end
+        if client == "Mainline" then
+            assert(actions.tabOverlay.owner == button and actions.tabOverlay:IsShown(), "lost the bank tab click after combat")
+        end
+        if view == 2 then
+            local revision = bank.index.revision
+            Fight()
+            W.fighting = false
+            W.Fire("BANK_TABS_CHANGED")
+            clock.Advance(.5)
+            assert(bank.index.revision == revision + 1, "deferred combat work repainted a settled bank")
+        end
+        Fight()
+        Fight() -- A second lockdown starts before the first combat flag has cleared.
+        W.fighting = false
+        clock.Advance(.5)
+        assert(W.NS.CombatGate.GetPendingCount() == 0, "bank resume stranded across consecutive fights")
+        if view == 2 then
+            assert(bank.active and bank.frame:IsVisible(), "combined bank still hidden after the second fight")
+        end
+        if client == "Mainline" then
+            assert(actions.tabOverlay.owner == button and actions.tabOverlay:IsShown(), "bank click missing after the second fight")
+        end
+        Fight()
+        W.CloseBank()
+        assert(W.NS.CombatGate.GetPendingCount() == 0, "a closed bank kept its combat job")
+        W.fighting = false
+        clock.Advance(.5)
+        assert(not bank.active and not (actions.tabOverlay and actions.tabOverlay.owner), "bank reopened after combat")
+        if view == 2 then
+            Fight()
+            W.OpenBank(Enum.BankType.Character)
+            clock.Advance(.1)
+            assert(not bank.active, "bank opened before the combat flag cleared")
+            W.fighting = false
+            clock.Advance(.5)
+            assert(bank.active and bank.frame:IsVisible(), client .. " lost a bank opened just after combat")
+        end
+        assert(#W.errors == 0 and #W.taint == 0 and #W.combatLayout == 0, W.errors[1] or W.taint[1] or "unsafe bank layout")
+    end
+end
+
 -- The pointer rests on the view button: only its first arrival sends OnEnter.
 function cases.viewClicks(client)
     local W = World(client, { bankView = 1 })

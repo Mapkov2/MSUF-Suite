@@ -428,14 +428,37 @@ local function PrepareModel(state)
     BankInventory.renderedTab = tab
 end
 
+local resumePending
+local function ResumeBank()
+    resumePending = nil
+    if BankInventory.watching then Request() else P.BankActions.Reenter(BankInventory.modeButton) end
+end
+
+local function CancelResume()
+    resumePending = nil
+    NS.CombatGate.Cancel("bags:bank")
+end
+
+-- The unit flag can outlast regen, even on the first frame of a new bank visit.
+function BankInventory.DeferResume()
+    resumePending = true
+    NS.CombatGate.RunOrDefer("bags:bank", ResumeBank, true)
+end
+
 Flush = function()
     if not BankInventory.enabled or not M.active or not BankFrame.BankPanel:IsVisible() then return end
+    if NS.InCombat() then
+        if not BankInventory.watching then
+            WatchBank(true)
+            if not NS.IsCombatLocked() then BankInventory.DeferResume() end
+        end
+        return
+    end
+    if resumePending then CancelResume() end
     local nativeGamepad = NS.Client.isForever and S.GamepadUI()
     local mode = CurrentMode()
     local organize = mode ~= BANK_VIEW.TABS and not nativeGamepad
-    local combat = NS.InCombat()
-    WatchBank(organize or not BankInventory.frame or combat)
-    if combat then return end
+    WatchBank(organize or not BankInventory.frame)
     if not BankInventory.frame then
         Create()
         if not organize then WatchBank(false) end
@@ -518,6 +541,7 @@ local function Event(_, event, value, success)
     end
     if event == "BANKFRAME_CLOSED" or event == "PLAYER_REGEN_DISABLED" then
         if event == "BANKFRAME_CLOSED" then
+            if resumePending then CancelResume() end
             PauseBankLoads()
             WatchBank(false)
         end
@@ -526,6 +550,7 @@ local function Event(_, event, value, success)
         if BankInventory.frame and not NS.IsCombatLocked() then BankInventory.frame:Hide() end
         return
     end
+    if event == "PLAYER_REGEN_ENABLED" and NS.InCombat() then return BankInventory.DeferResume() end
     if event == "GET_ITEM_INFO_RECEIVED" then
         -- Arriving item data patches the waiting records; no tab is read again.
         if not Index.ItemDataReceived(BankInventory.index, value, success) then return end
@@ -542,6 +567,7 @@ BankInventory.Request = Request
 
 local function PanelHidden()
     if not BankInventory.enabled then return end
+    if resumePending then CancelResume() end
     PauseBankLoads()
     WatchBank(false)
     P.BankActions.Cancel()
@@ -571,6 +597,7 @@ function BankInventory.Refresh()
 end
 
 function BankInventory.Disable()
+    if resumePending then CancelResume() end
     BankInventory.enabled, BankInventory.active, M.organizedBankActive = false, false, false
     P.BankActions.Cancel()
     Index.Reset(BankInventory.index)

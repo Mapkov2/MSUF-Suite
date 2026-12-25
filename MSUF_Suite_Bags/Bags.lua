@@ -579,7 +579,7 @@ local function CombatEnded(module)
     -- Organised views already handle regen. Plain tabs only need their click target back.
     local bank = Private.BankInventory
     if bank.modeButton and not bank.watching and not NS.Client.isForever and BankFrame.BankPanel:IsVisible() then
-        Private.BankActions.Reenter(bank.modeButton)
+        if NS.InCombat() then bank.DeferResume() else Private.BankActions.Reenter(bank.modeButton) end
     end
 end
 
