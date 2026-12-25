@@ -57,7 +57,7 @@ local function TwelveHour(digits, hour)
 end
 
 -- The realm clock; nil while the client has no game time.
-local function ServerTime(c, second)
+local function ServerTime(c)
     local hour, minute = S.ReadInfoSource("clockTime")
     if not Finite(hour) or not Finite(minute) then return nil end
     local shown = hour
@@ -65,7 +65,8 @@ local function ServerTime(c, second)
         shown = hour % 12
         if shown == 0 then shown = 12 end
     end
-    local digits = c.infoClockSeconds and second and string.format("%02d:%02d:%02d", shown, minute, second)
+    local stamp = c.infoClockSeconds and S.ReadInfoSource("clockStamp")
+    local digits = Finite(stamp) and string.format("%02d:%02d:%02d", shown, minute, math.floor(stamp) % 60)
         or string.format("%02d:%02d", shown, minute)
     return c.infoClock24Hour and digits or TwelveHour(digits, hour)
 end
@@ -79,15 +80,13 @@ end
 
 local function Clock(entry)
     local c = M.config
-    local stamp = S.ReadInfoSource("clockStamp")
-    local second = Finite(stamp) and math.floor(stamp) % 60 or nil
     local source = c.infoClockSource
     local now = (source ~= CLOCK.REALM and not c.infoClock24Hour or c.infoClockDate) and date("*t") or nil
-    local server = source ~= CLOCK.LOCAL and ServerTime(c, second) or nil
+    local server = source ~= CLOCK.LOCAL and ServerTime(c) or nil
     local localTime = source ~= CLOCK.REALM and LocalTime(entry, c, now) or nil
     local text = source == CLOCK.REALM and server or source == CLOCK.LOCAL and localTime
         or server and localTime and server .. " / " .. localTime
-    return MinimapStyle.ClockContent(c, text, now), c.infoClockSeconds and 1 or second and 60 - second or 1
+    return MinimapStyle.ClockContent(c, text, now), c.infoClockSeconds and 1 or S.NextMinute(source ~= CLOCK.LOCAL, source ~= CLOCK.REALM)
 end
 
 -- One latency unit for both values, as the DataTexts show it.

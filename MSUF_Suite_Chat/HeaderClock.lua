@@ -75,9 +75,8 @@ function C.RefreshClocks()
     for _, visual in pairs(M.visuals) do
         if visual.headerClock then visual.headerClock:SetText(text) end
     end
-    local stamp = S.ReadInfoSource("clockStamp")
-    local delay = S.Finite(stamp) and 60 - stamp % 60 or 60
-    tick = S.ScheduleDataTick("chat-header-clock", delay, C.RefreshClocks)
+    local computer = M.config.headerClockLocalTime
+    tick = S.ScheduleDataTick("chat-header-clock", S.NextMinute(not computer, computer), C.RefreshClocks)
 end
 
 function C.ApplyClock(visual, frame, config, top)

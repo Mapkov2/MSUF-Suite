@@ -829,6 +829,7 @@ for _, case in ipairs({
         G.date = function(format)
             if format == "*t" then return { day = 26, month = 9, year = 2026, hour = 9, min = 3, sec = 20 } end
             assert(not format:find("%p", 1, true), "the local clock asked the C library for its AM/PM word")
+            if format == "%S" then return "20" end
             return "09:03"
         end
     end })
@@ -860,6 +861,7 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
             end
             G.date = function(format)
                 reads = reads + 1
+                if format == "%S" then return string.format("%02d", W.now % 60) end
                 assert(format == "%H:%M")
                 return string.format("14:%02d", math.floor(W.now / 60) % 60)
             end
@@ -933,3 +935,55 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     end
 end
 print("Minimap AFK clock: realm/local/both, alpha restoration, hidden suspension and re-enable passed")
+
+-- A computer clock two seconds behind the realm's still turns its shown minute on its own minute start.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    for source = 2, 3 do
+        local W = H.New(root, client, { beforeModules = function(W)
+            local G = W.G
+            G.GetServerTime = function() return 1700000040 + math.floor(W.now) end
+            G.GetGameTime = function() return 14, math.floor(W.now / 60) % 60 end
+            G.date = function(format) return os.date("!" .. format, 1700000040 + math.floor(W.now) - 2) end
+        end })
+        W.editModeReady = true
+        H.Enable(W, { captured = true, infoLocation = false, infoWeather = false, infoClock = true, infoClockSource = source,
+            infoClock24Hour = true, infoClockSeconds = false, infoClockDate = false })
+        W.Step()
+        W.Advance(60)
+        W.Advance(2)
+        W.Advance(1)
+        local label, computer = W.M.infoEntries.Clock.label, W.G.date("%H:%M")
+        check(label.text == (source == 2 and computer or "14:01 / " .. computer),
+            client .. ", clock source " .. source .. ": shows " .. label.text .. " while the computer says " .. computer)
+    end
+end
+print("Minimap clock: a computer behind the realm turns its minute in time")
+
+-- A clock sample reads the realm's second once, for its text or for the next minute, and never for the computer's clock alone.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    for source = 1, 3 do
+        for _, seconds in ipairs({ false, true }) do
+            local W = H.New(root, client)
+            W.editModeReady = true
+            H.Enable(W, { captured = true, infoLocation = false, infoWeather = false, infoClock = true, infoClockSource = source,
+                infoClock24Hour = true, infoClockSeconds = seconds, infoClockDate = false })
+            W.Step()
+            local read, stamps, samples = W.S.ReadInfoSource, 0, 0
+            W.S.ReadInfoSource = function(key)
+                if key == "clockStamp" then stamps = stamps + 1 end
+                return read(key)
+            end
+            local content = W.Suite.MinimapStyle.ClockContent
+            W.Suite.MinimapStyle.ClockContent = function(...)
+                samples = samples + 1
+                return content(...)
+            end
+            for _ = 1, 3 do W.Advance(60) end
+            local case = client .. ", clock source " .. source .. (seconds and " with seconds" or "")
+            check(samples > 0, case .. ": the clock was not sampled")
+            check(stamps == (source == 2 and 0 or samples),
+                case .. ": " .. stamps .. " second reads for " .. samples .. " samples")
+        end
+    end
+end
+print("Minimap clock: one second read per sample, none for the computer's clock")

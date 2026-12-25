@@ -2291,6 +2291,10 @@ do
         if key == "clockTime" then return 9, 28 end
         if key == "clockStamp" then return 125 end
     end
+    S.NextMinute = function(realm, computer)
+        assert(realm and not computer, "a realm clock waits for the computer's minute")
+        return 55
+    end
     S.ScheduleDataTick = function(owner, delay, callback)
         assert(owner == "chat-header-clock")
         task = { delay = delay, callback = callback }
@@ -2343,6 +2347,26 @@ do
     module.active = false
     module:Disable()
     assert(nativeTimestamps == "[%H:%M]", "disabling chat did not restore native timestamps")
+end
+-- The header clock waits for the minute of the clock it shows (the real DataSources.lua): the realm is at second 5, the
+-- computer at second 50.
+do
+    local delay
+    local label = { SetText = function(self, text) self.text = text end }
+    local G = setmetatable({ GetTime = function() return 0 end, GetServerTime = function() return 125 end, GetGameTime = function() return 9, 28 end,
+        date = function(format) return os.date("!" .. format, 1700000090) end }, { __index = _G })
+    local suite = { Finite = function(v) return type(v) == "number" end, Public = function() return true end }
+    local config = { headerClock = true, headerClock24Hour = true, headerClockLocalTime = true }
+    local P = { NS = { IsSecret = function() return false end }, Suite = suite,
+        Chat = { M = { active = true, config = config, visuals = { { headerClock = label } } } } }
+    setfenv(assert(loadfile(root .. "/MSUF_Suite_Modules/DataSources.lua")), G)("MSUF_Suite_Modules", P)
+    suite.ScheduleDataTick = function(_, wait) delay = wait; return { Cancel = function() end } end
+    setfenv(assert(loadfile(root .. "/MSUF_Suite_Chat/HeaderClock.lua")), G)("MSUF_Suite_Chat", P)
+    P.Chat.RefreshClocks()
+    assert(label.text == "22:14" and delay == 10, "the local header clock waits " .. tostring(delay) .. " s for its next minute")
+    config.headerClockLocalTime = false
+    P.Chat.RefreshClocks()
+    assert(label.text == "09:28" and delay == 55, "the realm header clock waits " .. tostring(delay) .. " s for its next minute")
 end
 -- Disabling Chat must hide shaped tab and input outline rings as well as fills.
 do

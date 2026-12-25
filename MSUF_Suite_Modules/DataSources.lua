@@ -32,6 +32,14 @@ function S.NextMidnight()
     return 60
 end
 
+-- Seconds until a text's next minute: the realm's clock (GetServerTime), the computer's (date) or the earlier of both.
+-- Each starts its minutes on its own second.
+function S.NextMinute(realm, computer)
+    local stamp, own = realm and S.ReadInfoSource("clockStamp"), computer and tonumber(date("%S"))
+    local second = max(stamp and floor(stamp) % 60 or -1, own or -1)
+    return second >= 0 and 60 - second or 1
+end
+
 local Arm
 local function FireTimer()
     timer, timerDue = nil, nil

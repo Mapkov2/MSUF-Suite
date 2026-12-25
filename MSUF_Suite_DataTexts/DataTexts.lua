@@ -22,7 +22,6 @@ local READER, EVENT_SOURCES = Standard.READER, Standard.EVENT_SOURCES
 local SAMPLES, SampleText = Standard.SAMPLES, Standard.SampleText
 local FPS, TELEMETRY, LATENCY_KEYS = Standard.FPS, Standard.TELEMETRY, Standard.LATENCY_KEYS
 local NO_VALUE = P.NO_VALUE
-local floor = math.floor
 local Finite = S.Finite
 local VISIBILITY, LAYOUT, DOCK, CLOCK = NS.DataTextVisibility, NS.DataTextLayout, NS.DataTextDock, NS.DataTextClockSource
 -- Rebind alternates between two active-source sets and reuses its event set.
@@ -148,12 +147,8 @@ function M:UpdateSource(key, force, refresh)
 end
 
 local function NextClock()
-    if M.config.clockSource == CLOCK.LOCAL then
-        local second = tonumber(date("%S"))
-        return Finite(second) and 60 - floor(second) % 60 or 60
-    end
-    local stamp = S.ReadInfoSource("clockStamp")
-    return Finite(stamp) and 60 - floor(stamp) % 60 or 60
+    local computer = M.config.clockSource == CLOCK.LOCAL
+    return S.NextMinute(not computer, computer)
 end
 
 local function NextSample(key, now)
