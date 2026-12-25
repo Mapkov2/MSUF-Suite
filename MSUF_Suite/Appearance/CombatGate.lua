@@ -111,6 +111,8 @@ ResumeDrain = function()
 end
 
 local function OnEvent(_, event)
+    -- The last owner may have canceled during this same event dispatch.
+    if CombatGate.count == 0 then return end
     if event == "PLAYER_REGEN_DISABLED" then
         combatStarted = true
         if resumeTimer then

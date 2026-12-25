@@ -167,6 +167,21 @@ Check(not wake, "last combat gate cancel left a native timer callback")
 locked, staleUnitCombat = false, false
 Check(applied == 3 and Gate.GetPendingCount() == 0
     and not gateFrame.events.PLAYER_REGEN_ENABLED, "a cancelled job survived the scheduled wake")
+-- Another listener can cancel the last job in the same dispatch that already queued our event.
+do
+    locked, staleUnitCombat = true, true
+    Gate.RunOrDefer("leaving", SkinPopup)
+    local inFlight = gateFrame.script
+    staleUnitCombat = false
+    Gate.Cancel("leaving")
+    Check(not gateFrame.events.PLAYER_REGEN_DISABLED and not gateFrame.events.PLAYER_REGEN_ENABLED and not wake,
+        "empty gate still owns combat events")
+    inFlight(gateFrame, "PLAYER_REGEN_DISABLED")
+    locked = false -- the unsubscribed gate receives no regen event
+    local ran = 0
+    local immediate = Gate.RunOrDefer("unrelated", function() ran = ran + 1 end)
+    Check(immediate and ran == 1 and not wake and Gate.GetPendingCount() == 0, "late combat event left an idle gate locked")
+end
 -- When a retry suspended itself in new lockdown, an unlocked caller may
 -- arrive before this frame receives regen. Its old request must not replay.
 local requests = {}
