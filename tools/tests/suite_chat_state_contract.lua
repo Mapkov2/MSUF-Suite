@@ -229,7 +229,7 @@ local function Click(x, y)
     return Count("released") - count
 end
 Check(Click(first.width + 1, -5) == 1, "a click on the resize grip was not reported once")
-Check(Click(first.width + 14, -5) == 1, "the outer edge of the resize grip was missed")
+Check(Click(first.width + 15, -5) == 1, "the outer edge of the resize grip was missed")
 Check(Click(first.width + 16, -5) == 0, "a click outside the resize grip was reported")
 Check(Click(first.width + 300, -300) == 0 and not follower.shown, "a click in the world was reported")
 first.IsMouseOver, second.shown = nil, true
