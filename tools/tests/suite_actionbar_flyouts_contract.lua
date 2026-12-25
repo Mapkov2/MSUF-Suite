@@ -194,7 +194,8 @@ local function NewWorld(forever)
     _G.MSUFSuiteFlyoutsDB = nil
     UIParent = NewFrame("Frame", "UIParent")
     GameTooltip = NewFrame("GameTooltip", "GameTooltip")
-    function GameTooltip:IsOwned() return false end
+    function GameTooltip:SetOwner(owner) self.owner = owner end
+    function GameTooltip:IsOwned(owner) return self.shown and self.owner == owner end
     function GameTooltip:SetBagItem(bag, slot) self.bag, self.slot = bag, slot end
     STANDARD_TEXT_FONT, NUM_BAG_SLOTS, NUM_TOTAL_EQUIPPED_BAG_SLOTS = "font", 4, nil
     KEYRING_CONTAINER = -2
@@ -483,7 +484,9 @@ local function Load(forever)
             AB.owned[#AB.owned + 1] = rec
         end
     end
-    Suite.Safety = { CanAccessFrame = function(frame) return type(frame) == "table" end }
+    Suite.Safety = { IsForbidden = function() return false end,
+        CanAccessFrame = function(frame) return type(frame) == "table" end,
+        HideOwnedTooltip = function(owner) if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end }
     local P = { NS = Suite, Suite = S, ActionBars = AB }
     for _, file in ipairs({ "Decorations", "FlyoutSources", "FlyoutFrames", "Flyouts", "FlyoutAPI", "FlyoutEdit" }) do
         assert(loadfile(root .. "/MSUF_Suite_ActionBars/" .. file .. ".lua"))("MSUF_Suite_ActionBars", P)
@@ -951,6 +954,8 @@ local function KeyPresetCases(S, AB, forever)
     assert(box.count == 1 and box.entries[1].entry.id == 501 and not box.entries[1].attrs.type)
     Run(box.entries[1], "OnEnter")
     assert(GameTooltip.bag == 0 and GameTooltip.slot == 2, "a keystone tooltip lost its dungeon and level")
+    Run(box.entries[1], "OnLeave")
+    assert(not GameTooltip:IsShown(), "leaving the keystone kept its tooltip")
     World.bags[0][2].link = "|Hkeystone:501:399:11:0|h[Different keystone]|h"
     Run(box.entries[1], "PostClick", "LeftButton", false)
     assert(not World.cursor, "an outdated keystone button picked up the item that replaced it")
