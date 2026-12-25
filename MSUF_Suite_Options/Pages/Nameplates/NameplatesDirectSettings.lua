@@ -173,7 +173,8 @@ function P.SetNameplateAuraFlags(keys, on)
         end
         local current = values[key]
         if current == nil then current = P.Get(ID, key) end
-        if state.applied[key] ~= nil and state.applied[key] ~= on and current == state.applied[key] then
+        if state.applied[key] ~= nil and state.applied[key] ~= on and current == state.applied[key]
+            and (#keys > 1 or state.before[key] == on) then
             values[key] = state.before[key]
             state.applied[key], state.before[key] = nil, nil
         elseif state.applied[key] ~= on or current ~= on then

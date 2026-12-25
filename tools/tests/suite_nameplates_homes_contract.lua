@@ -375,6 +375,36 @@ do
     Check(neutral and neutral.enabled, "Enemy look locked Neutral's shared NPC debuffs")
     P.Set(ID, "neutralLook", 2)
     Check(not PickerTick("auras", "neutral").enabled, "NPC debuffs unlocked with both looks unstyled")
+    -- A mixed profile can have no switch history after a reload.
+    local switches = Suite.ProfileWorkbenchBridge.partSwitches
+    local previous = switches[Suite.DB]
+    local function ClickAura(part, scope)
+        local tick
+        if part == "buffs" then
+            Nav.SelectPart(part, { kind = scope, tab = "all" })
+            ui:Paint()
+            tick = ByHome(ui.elementPanel.order, part).switch
+        else
+            tick = PickerTick(part, scope)
+        end
+        assert(tick:IsShown() and tick.enabled ~= false, scope .. " " .. part .. " switch unavailable")
+        tick:GetScript("OnClick")(tick, "LeftButton")
+    end
+    for part, kind in pairs({ auras = "Debuffs", buffs = "Buffs", controlAura = "Control" }) do
+        local npc, player = "enemyNpc" .. kind, "enemyPlayer" .. kind
+        P.SetMany(ID, { enemyLook = 4, neutralLook = 4, enemyNpcAuraMode = 2, enemyPlayerAuraMode = 2,
+            [npc] = false, [player] = true })
+        switches[Suite.DB] = nil
+        ClickAura(part, "enemy")
+        ClickAura(part, "enemy")
+        Check(not config[npc] and config[player], kind .. " lost the mixed group on restore")
+        ClickAura(part, "enemy")
+        local steps = #M.historyUndo
+        ClickAura(part, "neutral")
+        Check(config[npc] and Shows("enemyNpc", kind) and not config[player] and #M.historyUndo == steps + 1,
+            kind .. " ignored the first Neutral click after Enemy off")
+    end
+    switches[Suite.DB] = previous
     env.C_CVar.GetCVar = read
     P.SetMany(ID, saved)
     Nav.SelectPart("auras", { kind = "enemy", tab = "all" })
