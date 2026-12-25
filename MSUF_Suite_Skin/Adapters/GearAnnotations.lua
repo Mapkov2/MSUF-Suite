@@ -232,7 +232,7 @@ function Gear.UpdateSummary(v)
 end
 
 local function Leave(owner)
-    if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+    if NS.Safety.Read(GameTooltip, "IsOwned", owner) == true then GameTooltip:Hide() end
 end
 
 local function HideAnnotation(a)
@@ -243,7 +243,7 @@ local function HideAnnotation(a)
 end
 
 local function ShowDetails(v, row, owner)
-    if not row.link or not v.unit then return end
+    if not row.link or not v.unit or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetInventoryItem(v.unit, row.slot)
     NS.EquipmentInfo.AddTooltip(row.audit)

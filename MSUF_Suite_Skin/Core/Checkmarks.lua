@@ -19,6 +19,8 @@ local Checkmarks = {
 NS.Checkmarks = Checkmarks
 
 local Safety = NS.Safety
+local type = type
+local isSecretValue = issecretvalue
 
 local acceptedAtlases = {
     ["checkmark-minimal"] = "checkmark", ["checkmark-minimal-disabled"] = "checkmark",
@@ -83,7 +85,6 @@ local acceptedPaths = {
 
 -- A texture still shows our tint within COLOR_OWN; its native color is
 -- classified within COLOR_NATIVE.
-local type = type
 local ColorMatches, Public, IsForbidden = Safety.ColorMatches, Safety.Public, Safety.IsForbidden
 local COLOR_OWN, COLOR_NATIVE = Safety.COLOR_OWN, Safety.COLOR_NATIVE
 local applyPass = 0
@@ -133,32 +134,29 @@ local function CheckedCall(object, name)
     if type(method) == "function" then return (method(object)) end
 end
 
-local function ReadString(texture, key, isSecret)
-    local fn = texture[key]
+local function ReadString(texture, fn)
     if type(fn) ~= "function" then return nil end
     local v = fn(texture)
-    if v and type(v) == "string" and (not isSecret or not isSecret(v)) then return v end
-    return nil
+    if type(v) == "string" and not (isSecretValue and isSecretValue(v)) then return v end
 end
 
 -- With an art record, every slot supplies the same public values used for
 -- classification so warm revisits can verify unchanged art without re-matching.
 local function AssetRole(texture, art, slot)
-    local isSecret = issecretvalue
-    if not texture or type(texture) ~= "table" or (isSecret and isSecret(texture)) then texture = nil end
+    if type(texture) ~= "table" or (isSecretValue and isSecretValue(texture)) then texture = nil end
     local atlas, path, file
     if texture and not IsForbidden(texture) then
-        atlas = ReadString(texture, "GetAtlas", isSecret)
+        atlas = ReadString(texture, texture.GetAtlas)
         if atlas then
             local role = acceptedAtlases[lowerAtlases.values[atlas] or Remember(lowerAtlases, atlas, atlas:lower())]
             if role then return role end
         end
-        path = ReadString(texture, "GetTextureFilePath", isSecret)
+        path = ReadString(texture, texture.GetTextureFilePath)
         if path then
             local role = PathRole(path)
             if role then return role end
         end
-        file = ReadString(texture, "GetTexture", isSecret)
+        file = ReadString(texture, texture.GetTexture)
         if file then
             local role = PathRole(file)
             if role then return role end
@@ -278,14 +276,14 @@ function Checkmarks.TrackTexture(texture, owner, colorRole)
 end
 
 function Checkmarks.UntrackTexture(texture, owner)
-    local state = texture and Checkmarks.states[texture]
+    local state = Public(texture) and texture and Checkmarks.states[texture]
     if not state or (owner ~= nil and state.owner ~= owner) then return false end
     return RestoreTexture(texture, state)
 end
 
 -- A no-op rebind still needs the same owner, role, theme, applied color and desaturation, including the native state.
 function Checkmarks.StillApplied(texture, owner, colorRole, nativeDesaturated)
-    local state = texture and Checkmarks.states[texture]
+    local state = Public(texture) and texture and Checkmarks.states[texture]
     if not state or state.owner ~= owner or state.boundRole ~= colorRole or state.colorRole ~= colorRole
         or not NS.DB or not NS.DB.enabled or not Safety.CanDecorate(texture, not NS.IsCombatLocked()) then
         return false
@@ -366,23 +364,22 @@ local ART_SLOTS = #buttonArtSlots
 
 -- The strings use the same normalization as the classification pass.
 local function ReadArt(button, art)
-    local slots, isSecret, base = buttonArtSlots, issecretvalue, 0
+    local slots, getters, isSecret = buttonArtSlots, GETTER_SLOTS, isSecretValue
     for slot = 1, ART_SLOTS do
         local value = button[slots[slot]]
-        if value and slot <= GETTER_SLOTS then value = type(value) == "function" and value(button) or nil end
-        base = base + 4
-        if not value or type(value) ~= "table" then
+        if slot <= getters then value = type(value) == "function" and value(button) end
+        local base = slot * 4
+        if type(value) ~= "table" then
             if art[base] ~= nil then return false end
+        elseif (isSecret and isSecret(value)) or art[base] ~= value then
+            return false
+        elseif IsForbidden(value) then
+            if art[base + 1] ~= nil or art[base + 2] ~= nil or art[base + 3] ~= nil then return false end
         else
-            if (isSecret and isSecret(value)) or art[base] ~= value then return false end
-            if IsForbidden(value) then
-                if art[base + 1] ~= nil or art[base + 2] ~= nil or art[base + 3] ~= nil then return false end
-            else
-                local atlas = ReadString(value, "GetAtlas", isSecret)
-                local path = ReadString(value, "GetTextureFilePath", isSecret)
-                local file = ReadString(value, "GetTexture", isSecret)
-                if art[base + 1] ~= atlas or art[base + 2] ~= path or art[base + 3] ~= file then return false end
-            end
+            local atlas = ReadString(value, value.GetAtlas)
+            local path = ReadString(value, value.GetTextureFilePath)
+            local file = ReadString(value, value.GetTexture)
+            if art[base + 1] ~= atlas or art[base + 2] ~= path or art[base + 3] ~= file then return false end
         end
     end
     return true
@@ -403,7 +400,7 @@ local function ApplyArtRoles(button, owner, normal, art)
         local texture, role = normal, normalRole
         if index ~= NORMAL_GETTER_INDEX then
             local getter = button[buttonArtSlots[index]]
-            texture = getter and type(getter) == "function" and getter(button) or nil
+            if type(getter) == "function" then texture = getter(button) else texture = nil end
             role = index == HIGHLIGHT_GETTER_INDEX and highlightRole
             if not role and (type(texture) == "table" or art and art[index * 4]) then role = AssetRole(texture, art, index) end
         end
@@ -449,7 +446,8 @@ end
 
 -- A control can consume this pass's action before any native art is replaced.
 function Checkmarks.TrackButton(button, owner, resolveAction)
-    if not NS.DB or not NS.DB.enabled or not CanTrack(button) then
+    local db = NS.DB
+    if not db or not db.enabled or not CanTrack(button) then
         if resolveAction then return false, Checkmarks.GetWindowAction(button) end
         return false
     end
@@ -462,36 +460,33 @@ function Checkmarks.TrackButton(button, owner, resolveAction)
     if scan and not HasButtonArt(button) then
         buttonArt[button], scan = nil, false
     end
-    local normal, actionKind
-    if scan then
-        normal = ButtonGetter(button, "GetNormalTexture")
-        actionKind = DetectAction(button, ButtonGetter, normal)
-    end
-    local detected = actionKind ~= nil
-    if not actionKind and NS.WindowActionSkin.HasOwnedStates(button) then
-        actionKind = NS.WindowActionSkin.GetKind(button)
-    end
-    actionKind = actionKind or NS.WindowActionSkin.GetExplicitKind(button)
+    local actionSkin, actionKind = NS.WindowActionSkin
     local changed, recognized = false, false
     if scan then
+        local normal = ButtonGetter(button, "GetNormalTexture")
+        actionKind = DetectAction(button, ButtonGetter, normal)
         local snapshot
-        if art ~= nil and not detected then
+        if art ~= nil and not actionKind then
             snapshot = art or {}
             snapshot.capturing = true
             buttonArt[button] = snapshot
         end
         changed, recognized = ApplyArtRoles(button, owner, normal, snapshot)
-        RememberArt(button, snapshot, not detected and not recognized)
+        RememberArt(button, snapshot, not actionKind and not recognized)
     end
+    if not actionKind and actionSkin.HasOwnedStates(button) then
+        actionKind = actionSkin.GetKind(button)
+    end
+    actionKind = actionKind or actionSkin.GetExplicitKind(button)
     if actionKind then
-        local action = NS.WindowActionSkin.Track(button, owner, actionKind)
+        local action = actionSkin.Track(button, owner, actionKind)
         recognized = action ~= nil or recognized
         changed = action ~= nil or changed
-    elseif NS.WindowActionSkin.IsApplied(button)
-        and not NS.WindowActionSkin.HasOwnedStates(button) then
+    elseif actionSkin.IsApplied(button)
+        and not actionSkin.HasOwnedStates(button) then
         -- A dynamic UIButton art kit changed to a non-action family. Keep the
         -- new semantic art and drop only our previous action layer.
-        NS.WindowActionSkin.Disable(button, owner)
+        actionSkin.Disable(button, owner)
     end
     if recognized then
         Checkmarks.buttons[button] = true
@@ -502,7 +497,8 @@ function Checkmarks.TrackButton(button, owner, resolveAction)
 end
 
 local function RestoreOwnedTexture(texture, owner)
-    local state = texture and Checkmarks.states[texture]
+    if not Public(texture) or type(texture) ~= "table" then return false end
+    local state = Checkmarks.states[texture]
     if state and (owner == nil or state.owner == owner) then
         return RestoreTexture(texture, state)
     end

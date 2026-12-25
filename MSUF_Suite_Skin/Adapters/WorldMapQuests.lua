@@ -703,6 +703,7 @@ function Quests.Release(state)
         if record.state == state and CanPaint(row) then RestoreRow(record) end
     end
     if not next(contexts) then
+        NS.CombatGate.Cancel(REPLAY)
         events:UnregisterEvent("ADDON_LOADED")
         events:UnregisterEvent("PLAYER_REGEN_DISABLED")
         events:UnregisterEvent("PLAYER_REGEN_ENABLED")
@@ -778,7 +779,10 @@ events:SetScript("OnEvent", function(_, event, name, value)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if not Compact() then return end
         for _, scroll in pairs(contexts) do
-            if Safety.Read(scroll, "IsVisible") == true then return Quests.Refresh() end
+            if Safety.Read(scroll, "IsVisible") == true then
+                if NS.IsCombatLocked() then NS.CombatGate.RunOrDefer(REPLAY, Quests.Refresh) end
+                return Quests.Refresh()
+            end
         end
     elseif name and name:lower() == "showquestobjectivesinlog" then
         if not OwnCVarEvent(value) and originalObjectives ~= nil then

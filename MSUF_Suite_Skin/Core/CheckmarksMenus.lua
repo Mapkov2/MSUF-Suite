@@ -215,8 +215,8 @@ local function TrackSettingButton(state, button)
         local handler = Safety.Isolated(OnSettingButtonChanged)
         button:HookScript("OnEnter", handler)
         button:HookScript("OnLeave", handler)
-        button:HookScript("OnEnable", handler)
-        button:HookScript("OnDisable", handler)
+        if Safety.Read(button, "GetScript", "OnEnable") ~= nil then button:HookScript("OnEnable", handler) end
+        if Safety.Read(button, "GetScript", "OnDisable") ~= nil then button:HookScript("OnDisable", handler) end
         settingsTextHooks[button] = true
     end
 end

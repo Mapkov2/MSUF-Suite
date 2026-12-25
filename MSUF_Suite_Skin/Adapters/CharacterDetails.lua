@@ -182,16 +182,17 @@ local function Unregister(v)
     v.registered = false
 end
 
-local function HideTooltip(v)
-    if GameTooltip:IsOwned(v.toggle) then
+local function HideOwned(owner)
+    if NS.Safety.Read(GameTooltip, "IsOwned", owner) == true then
         GameTooltip:Hide()
-        return
+        return true
     end
+end
+
+local function HideTooltip(v)
+    if HideOwned(v.toggle) then return end
     for _, row in ipairs(v.rows) do
-        if GameTooltip:IsOwned(row.frame) then
-            GameTooltip:Hide()
-            return
-        end
+        if HideOwned(row.frame) then return end
     end
 end
 
@@ -567,7 +568,7 @@ end
 local function OnRowEnter(frame)
     local row = frame.dossierRow
     local v = row.view
-    if row.link and v.unit and GUID(v.unit) == v.guid then
+    if row.link and v.unit and GUID(v.unit) == v.guid and not NS.Safety.IsForbidden(GameTooltip) then
         GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
         GameTooltip:SetInventoryItem(v.unit, row.slot)
         if not v.forever then NS.EquipmentInfo.AddTooltip(row.audit) end
@@ -575,15 +576,12 @@ local function OnRowEnter(frame)
     end
 end
 
-local function OnOwnedLeave(frame)
-    if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
-end
-
 local function OnToggleClick()
     Details.SetOption("expanded", not Config().expanded)
 end
 
 local function OnToggleEnter(toggle)
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(toggle, "ANCHOR_RIGHT")
     GameTooltip:SetText(Config().expanded and NS.L.DOSSIER_COLLAPSE or NS.L.DOSSIER_EXPAND)
     GameTooltip:Show()
@@ -624,7 +622,8 @@ local function CreateRow(v, panel, index, slot)
     fonts[#fonts + 1] = row.level
     fonts[#fonts + 1] = row.track
     frame:SetScript("OnEnter", OnRowEnter)
-    frame:SetScript("OnLeave", OnOwnedLeave)
+    frame:SetScript("OnLeave", HideOwned)
+    frame:SetScript("OnHide", HideOwned)
 end
 
 local function CreateHeader(v, panel)
@@ -680,7 +679,8 @@ local function CreateToggle(v, host, panel)
     v.fonts[#v.fonts + 1] = v.toggleText
     toggle:SetScript("OnClick", OnToggleClick)
     toggle:SetScript("OnEnter", OnToggleEnter)
-    toggle:SetScript("OnLeave", OnOwnedLeave)
+    toggle:SetScript("OnLeave", HideOwned)
+    toggle:SetScript("OnHide", HideOwned)
 end
 
 local function Create(root, parent, kind, owner)

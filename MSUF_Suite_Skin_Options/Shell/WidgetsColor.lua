@@ -13,12 +13,18 @@ local WatchCombat = Widgets.WatchCombat
 -- Cancels our color picker if it is still the one Blizzard shows.
 local PixelLayoutRegion = O.PixelLayoutRegion
 
+local function InLockdown()
+    local core = NS.SuiteCore()
+    if core and core.IsCombatLocked then return core.IsCombatLocked() end
+    return InCombatLockdown and InCombatLockdown() == true or false
+end
+
 local function CancelColorPicker()
     local cancel = popups.pickerCancel
     popups.pickerCancel = nil
     local picker = ColorPickerFrame
     if cancel and NS.Safety.Read(picker, "IsShown") == true and picker.cancelFunc == cancel then
-        cancel()
+        cancel(true)
         picker:Hide()
     end
 end
@@ -53,10 +59,10 @@ local function CaptureColorState(colorKey)
     }
 end
 
-local function RestoreColorState(colorKey, saved)
+local function RestoreColorState(colorKey, saved, onCombatEdge)
     local c = saved.color
     return NS.Theme.RestoreColor(colorKey, c[1], c[2], c[3], c[4],
-        saved.preset, saved.look, saved.micro, saved.classColor, saved.priorBar)
+        saved.preset, saved.look, saved.micro, saved.classColor, saved.priorBar, onCombatEdge)
 end
 
 -- One MSUF context-color target bound to a skin color token.
@@ -132,16 +138,27 @@ local function OpenBlizzardColorPicker(colorKey)
     end
 
     -- Cancel restores the color and the look and palette names SetColor
-    -- replaced with "custom"; like every change it waits out combat.
-    local function Cancel()
+    -- replaced with "custom"; combat-edge auto-close still rolls back before lockdown.
+    local function Cancel(onCombatEdge)
         if popups.pickerCancel == Cancel then
             popups.pickerCancel = nil
             WatchCombat()
         end
-        if NS.DB ~= profile or NS.Database.GetHistoryEpoch() ~= epoch or not CanChange() or not changed then return end
-        RestoreColorState(colorKey, saved)
-        if historyCaptured then O.DiscardLastChange(historyLabel) end
-        O.RefreshAll()
+        local allowed
+        if onCombatEdge == true then
+            allowed = not InLockdown()
+        else
+            allowed = CanChange()
+        end
+        if NS.DB ~= profile or NS.Database.GetHistoryEpoch() ~= epoch or not allowed or not changed then return end
+        if RestoreColorState(colorKey, saved, onCombatEdge == true) then
+            changed = false
+            if historyCaptured then
+                historyCaptured = false
+                O.DiscardLastChange(historyLabel)
+            end
+            O.RefreshAll()
+        end
     end
 
     popups.pickerCancel = Cancel

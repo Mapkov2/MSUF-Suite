@@ -91,10 +91,12 @@ NS.Theme = {
     end,
 }
 local restores = {}
-NS.Theme.RestoreColor = function(key, r, g, b, a, preset, look, microPreset, classColor, priorBar)
-    if locked then return false end
+NS.Theme.RestoreColor = function(key, r, g, b, a, preset, look, microPreset, classColor, priorBar, onCombatEdge)
+    local blocked = onCombatEdge == true and (NS.SuiteCore().IsCombatLocked and NS.SuiteCore().IsCombatLocked() or false)
+        or onCombatEdge ~= true and locked
+    if blocked then return false end
     restores[#restores + 1] = { key = key, preset = preset, look = look, micro = microPreset,
-        classColor = classColor, priorBar = priorBar }
+        classColor = classColor, priorBar = priorBar, onCombatEdge = onCombatEdge }
     colors[key] = { r, g, b, a }
     NS.DB.theme.preset, NS.DB.theme.look = preset, look
     if priorBar and NS.DB.theme.classColorBase then NS.DB.theme.classColorBase.microPreset = priorBar end
@@ -309,6 +311,24 @@ watcher:GetScript("OnEvent")(watcher, "PLAYER_REGEN_DISABLED")
 assert(not ColorPickerFrame.shown and colors.accent[1] == 0.2 and NS.DB.theme.look == "midnight"
     and not watcher.events.PLAYER_REGEN_DISABLED,
     "combat start did not cancel the open color picker")
+
+-- W1D-2: on the pre-lockdown combat edge (UnitAffectingCombat=true,
+-- InCombatLockdown=false), combat cancel must still roll back color & look.
+local coreLocked, prevCore = false, NS.SuiteCore
+NS.SuiteCore = function() return { IsCombatLocked = function() return coreLocked end } end
+locked = false
+colors.accent = { 0.2, 0.4, 0.6, 1 }
+NS.DB.theme.look, NS.DB.theme.preset = "midnight", "midnight"
+swatch:GetScript("OnClick")(swatch)
+ColorPickerFrame.info.swatchFunc()
+assert(colors.accent[1] == 0.9 and NS.DB.theme.look == "custom", "combat-edge picker did not apply edit")
+locked, coreLocked = true, false
+watcher:GetScript("OnEvent")(watcher, "PLAYER_REGEN_DISABLED")
+assert(not ColorPickerFrame.shown and colors.accent[1] == 0.2 and NS.DB.theme.look == "midnight"
+    and restores[#restores] and restores[#restores].onCombatEdge == true,
+    "pre-lockdown combat edge did not roll back open color picker")
+locked, coreLocked = false, false
+NS.SuiteCore = prevCore
 
 -- Setting widgets refuse in combat, including the ones without history.
 local picked = 0

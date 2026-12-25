@@ -415,20 +415,31 @@ local function WriteColor(key, r, g, b, a)
     color[4] = math.max(0, math.min(1, tonumber(a) or color[4]))
 end
 
--- A named Micro Bar palette changes every micro token together, including on surfaces outside the bar.
+local deferredColorKeys = {}
+local function FlushDeferredColors()
+    if NS.IsCombatLocked() then return end
+    for key in pairs(deferredColorKeys) do
+        deferredColorKeys[key] = nil
+        NS.Registry.NotifyListeners("color", key)
+    end
+end
+local function NotifyColorKey(key)
+    if NS.Registry.NotifyListeners("color", key) or not NS.CombatGate then return end
+    deferredColorKeys[key] = true
+    NS.CombatGate.RunOrDefer("theme:color-notify", FlushDeferredColors)
+end
 function Theme.NotifyColor(key, micro, previous)
     if micro and micro.preset ~= previous then
         for token in pairs(microColorSources) do NS.Registry.QueueRefresh(token) end
-        NS.Registry.NotifyListeners("color", "microBarFill")
+        NotifyColorKey("microBarFill")
         if not key or microColorSources[key] then return end
     end
     if key ~= "windowOutline" then NS.Registry.QueueRefresh(key) end
-    NS.Registry.NotifyListeners("color", key)
+    NotifyColorKey(key)
 end
 function Theme.SetColor(key, r, g, b, a)
     if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
     WriteColor(key, r, g, b, a)
-    -- A picked color replaces the class color.
     local flags = NS.DB.theme.classColors
     if flags and flags[key] then flags[key] = false end
     if key == "windowOutline" then return NS.Registry.NotifyListeners("color", key) end
@@ -443,12 +454,10 @@ function Theme.SetColor(key, r, g, b, a)
     Theme.NotifyColor(key, micro, previous)
     return true
 end
-
 function Theme.IsClassColor(key)
     local flags = NS.DB and NS.DB.theme.classColors
     return flags and flags[key] == true or false
 end
-
 function Theme.SetClassColor(key, on)
     if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
     local theme, micro = NS.DB.theme, NS.DB.icons and NS.DB.icons.microMenu
@@ -461,7 +470,6 @@ function Theme.SetClassColor(key, on)
         CopyChannels(color, base)
         theme.classColorBase[key], theme.classColors[key] = base, true
         color[1], color[2], color[3] = ResolvePlayerClassColor(false)
-        -- A named Micro Bar style paints its own colors (GetColorTable): it waits, saved, until the class color is off.
         if micro and microColorSources[key] and micro.preset ~= "custom" then
             theme.classColorBase.microPreset, micro.preset = micro.preset, "custom"
         end
@@ -477,21 +485,21 @@ function Theme.SetClassColor(key, on)
     Theme.NotifyColor(key, micro, previous)
     return true
 end
-
-function Theme.MicroPresetBeforeClassColor()
-    return NS.DB.theme.classColorBase.microPreset
+function Theme.MicroPresetBeforeClassColor() return NS.DB.theme.classColorBase.microPreset end
+local function CombatEdgeLocked()
+    local core = NS.SuiteCore()
+    if core and core.IsCombatLocked then return core.IsCombatLocked() end
+    return InCombatLockdown and InCombatLockdown() == true or false
 end
-
--- Undo a picker edit including the preset underneath any class override.
-function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classColor, priorBar)
-    if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
+function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classColor, priorBar, onCombatEdge)
+    local locked = onCombatEdge == true and CombatEdgeLocked() or onCombatEdge ~= true and NS.IsCombatLocked()
+    if locked or not NS.Defaults.theme.colors[key] then return false end
     WriteColor(key, r, g, b, a)
     if classColor ~= nil then
         NS.DB.theme.classColors = NS.DB.theme.classColors or {}
         NS.DB.theme.classColors[key] = classColor == true
     end
-    NS.DB.theme.preset = preset or NS.DB.theme.preset
-    NS.DB.theme.look = look or NS.DB.theme.look
+    NS.DB.theme.preset, NS.DB.theme.look = preset or NS.DB.theme.preset, look or NS.DB.theme.look
     local micro = NS.DB.icons and NS.DB.icons.microMenu
     local previous = micro and micro.preset
     if microPreset and micro then micro.preset = microPreset end
@@ -501,9 +509,7 @@ function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classCol
 end
 
 function Theme.SetGradient(enabled)
-    if NS.IsCombatLocked() then
-        return false
-    end
+    if NS.IsCombatLocked() then return false end
     NS.DB.theme.gradient = enabled == true
     DetachLook()
     NS.Registry.QueueRefresh()
@@ -511,11 +517,8 @@ function Theme.SetGradient(enabled)
     return true
 end
 
-local appearanceChoices = {
-    gradientDirection = "GradientDirections",
-    hoverStyle = "HoverStyles",
-    iconBorderStyle = "IconBorderStyles",
-}
+local appearanceChoices = { gradientDirection = "GradientDirections", hoverStyle = "HoverStyles",
+    iconBorderStyle = "IconBorderStyles" }
 
 local appearanceRanges = {}
 for index = 1, #NS.AppearanceRanges do
@@ -531,12 +534,8 @@ local requiredLookAppearance = {
 }
 local requiredLookGeometry = { "family", "radius", "border", "controlShape" }
 
-local geometryChoices = {
-    family = "GeometryFamilies",
-    radius = "GeometryRadii",
-    border = "GeometryBorders",
-    controlShape = "ControlShapes",
-}
+local geometryChoices = { family = "GeometryFamilies", radius = "GeometryRadii",
+    border = "GeometryBorders", controlShape = "ControlShapes" }
 
 local function KeySet(list)
     local set = {}

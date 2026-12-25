@@ -278,8 +278,7 @@ function AdapterKit.ForEachActive(pool, limit, callback, a, b)
     return count
 end
 
--- Register callback(owner, row) after native initialization of new or recycled rows.
--- Returns the event name, false for motion alone or nil if registration is unavailable.
+-- Register callback(owner, row) on row init; returns event name, false (motion only), or nil.
 function AdapterKit.RegisterRowCallback(scrollBox, callback, owner)
     if Safety.IsForbidden(scrollBox) or type((Field(scrollBox, "RegisterCallback"))) ~= "function" then
         return nil
@@ -292,7 +291,8 @@ function AdapterKit.RegisterRowCallback(scrollBox, callback, owner)
 end
 
 function AdapterKit.UnregisterRowCallback(scrollBox, event, owner)
-    if type(event) ~= "string" or owner == nil or not Safety.Invoke(scrollBox, "UnregisterCallback", event, owner) then return false end
+    if owner == nil or event ~= false and (type(event) ~= "string"
+        or not Safety.Invoke(scrollBox, "UnregisterCallback", event, owner)) then return false end
     ReleaseMotionTarget(scrollBox, owner)
     return true
 end

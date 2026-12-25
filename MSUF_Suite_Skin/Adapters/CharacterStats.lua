@@ -256,6 +256,7 @@ end
 -- DR help tooltip and view ----------------------------------------------------------------
 
 local function Help(v)
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(v.help, "ANCHOR_RIGHT")
     GameTooltip:SetText(NS.L.STATS_DR_TITLE)
     GameTooltip:AddLine(NS.L.STATS_DR_EXPLAIN, .75, .8, .85, true)
@@ -299,8 +300,12 @@ local function HideDetails(v)
     end
 end
 
+local function HideOwnedHelp(owner)
+    if NS.Safety.Read(GameTooltip, "IsOwned", owner) == true then GameTooltip:Hide() end
+end
+
 local function HideHelpTooltip(v)
-    if GameTooltip:IsOwned(v.help) then GameTooltip:Hide() end
+    HideOwnedHelp(v.help)
 end
 
 local function HideMetadata(v)
@@ -360,7 +365,8 @@ local function CreateHelp(v, host, pane)
     v.helpText:SetAllPoints()
     v.helpText:SetText(NS.L.STATS_DR_SHORT)
     help:SetScript("OnEnter", function() Help(v) end)
-    help:SetScript("OnLeave", function() HideHelpTooltip(v) end)
+    help:SetScript("OnLeave", HideOwnedHelp)
+    help:SetScript("OnHide", HideOwnedHelp)
 end
 
 -- The host follows the pane: it lays the rows out when the pane shows and

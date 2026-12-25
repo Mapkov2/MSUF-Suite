@@ -140,7 +140,7 @@ end
 
 local function ShowFullLabel(button)
     local tooltip = GameTooltip
-    if not tooltip or (NS.IsCombatLocked()) then return end
+    if not tooltip or NS.Safety.IsForbidden(tooltip) or NS.IsCombatLocked() then return end
     local title = TruncatedText(button.fieldLabel)
     local value = TruncatedText(button.caption)
     if not (title or value) then return end
@@ -152,8 +152,7 @@ local function ShowFullLabel(button)
 end
 
 local function HideFullLabel(button)
-    local tooltip = GameTooltip
-    if tooltip and tooltip.GetOwner and tooltip:GetOwner() == button then tooltip:Hide() end
+    if NS.Safety.Read(GameTooltip, "IsOwned", button) == true then GameTooltip:Hide() end
 end
 
 local function AttachFullLabel(button)
