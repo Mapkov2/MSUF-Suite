@@ -46,7 +46,7 @@ local function ButtonHidden(button)
     -- The native template installs its hover updater on enter, not on show.
     -- A pooled button can leave the page before OnLeave is delivered.
     button:SetScript("OnUpdate", nil)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(button)
     P.StackSplitter.OwnerHidden(button)
     P.BankActions.Hidden(button)
 end

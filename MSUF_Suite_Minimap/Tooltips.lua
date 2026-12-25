@@ -29,7 +29,7 @@ function S.CanShowMinimapTooltip(value)
 end
 
 local function Owned(button)
-    return not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:GetOwner() == button
+    return NS.Safety.IsTooltipOwned(button)
 end
 
 -- The scale itself is composed by NS.TooltipScale: this session only sets its
@@ -45,7 +45,7 @@ end
 -- tooltip methods to intercept another owner.
 function MM.ScaleTooltip(button)
     local tooltip = _G.GameTooltip
-    if not M.active or NS.Safety.IsForbidden(tooltip) or tooltip:GetOwner() ~= button then return end
+    if not M.active or not Owned(button) then return end
     local scale = M.config.tooltipScale or 100
     if not S.Finite(scale) or scale == 100 then return EndScaleSession() end
     if not scaleHooked then
@@ -61,6 +61,7 @@ end
 function MM.HideInfoTooltip(button)
     if button and owner and button ~= owner then
         if Owned(button) then GameTooltip:Hide() end
+        if scaleOwner == button then EndScaleSession() end
         return
     end
     local previous = owner or button

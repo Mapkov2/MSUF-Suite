@@ -253,7 +253,10 @@ end
 
 -- Out of lockdown the delegate also drops its points; in lockdown it is
 -- hidden already and only its owner is forgotten.
+local resumeIcon
 local function ReleaseDelegate()
+    if P.NS.CombatGate then P.NS.CombatGate.Cancel("chat:sidebar-delegate") end
+    resumeIcon = nil
     local owner = delegate and delegate.owner
     if not owner then return end
     delegate.owner = nil
@@ -268,12 +271,22 @@ C.ReleasePanelDelegate = ReleaseDelegate
 -- PLAYER_REGEN_DISABLED, before the lockdown: the held drag ends and is
 -- saved, the delegate is let go, and after combat the icon still under the
 -- pointer gets it back.
-local resumeIcon
-local function CombatEnd()
-    M.context:RemoveEvent("PLAYER_REGEN_ENABLED")
+local function FinishCombatResume()
     local button = resumeIcon
     resumeIcon = nil
-    if button and button.hovered and button:IsMouseOver() then AttachDelegate(button) end
+    if not (M.active and M.context and button and button.hovered) or P.NS.InCombat() then return end
+    if not button:IsVisible() then return end
+    local over = button:IsMouseOver()
+    if S.Public(over) and over == true then AttachDelegate(button) end
+end
+local function CombatEnd()
+    M.context:RemoveEvent("PLAYER_REGEN_ENABLED")
+    if not resumeIcon then return end
+    if P.NS.InCombat() and not P.NS.IsCombatLocked() and P.NS.CombatGate then
+        P.NS.CombatGate.RunOrDefer("chat:sidebar-delegate", FinishCombatResume)
+        return
+    end
+    FinishCombatResume()
 end
 
 local function CombatStart()

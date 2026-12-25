@@ -31,6 +31,7 @@ local function SpecCount()
 end
 
 local function OnEnter(button)
+    if not GameTooltip or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     MM.ScaleTooltip(button)
     GameTooltip:SetText(S.Text("Quick specialization"))
@@ -121,10 +122,8 @@ local function Create(self)
     icon:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
     button:SetScript("OnClick", OpenMenu)
     button:SetScript("OnEnter", OnEnter)
-    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    button:SetScript("OnHide", function(self)
-        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-    end)
+    button:SetScript("OnLeave", MM.HideInfoTooltip)
+    button:SetScript("OnHide", MM.HideInfoTooltip)
     MM.HookHover(button)
     button:Hide()
     self.button, self.icon, self.bg = button, icon, bg

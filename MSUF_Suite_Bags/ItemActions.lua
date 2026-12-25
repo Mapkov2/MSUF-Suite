@@ -22,7 +22,7 @@ local function Change(id, enabled)
     items[id] = enabled and 1 or nil
     local data = NS.InventoryLists.EncodeQuantities(items)
     if not data then return S.Print(S.Text("This list is full.")) end
-    if S.SetMany("inventoryProtection", { items = data, enabled = true }) then
+    if S.SetMany("inventoryProtection", { items = data, enabled = true }) and not S.InventoryProtection then
         P.InventoryView.Request()
     end
 end
@@ -162,7 +162,7 @@ end
 
 local function Recycle(owner, button)
     button:Hide()
-    button.item, button.link, button.id, button.spell, button.guid = nil, nil, nil, nil, nil
+    button.item, button.link, button.id, button.spell, button.guid, button.protected = nil, nil, nil, nil, nil, nil
     shields[owner] = nil
     free[#free + 1] = button
 end
@@ -176,7 +176,7 @@ local function PaintShield(owner, bag, slot, id, link, protected, item)
         button:SetAllPoints(owner)
         button:SetFrameLevel(owner:GetFrameLevel() + 6)
     end
-    button.id, button.link, button.item = id, link, item
+    button.id, button.link, button.item, button.protected = id, link, item, protected == true
     button.bag, button.slot = bag, slot
     button.spell = item and mode == "cast" and not protected and Recipe(item) or nil
     button.guid = button.spell and Identity(bag, slot) or nil
@@ -203,12 +203,13 @@ local function MerchantSlot(owner, bag, slot)
         PaintShield(owner, bag, slot, nil, nil, true)
         return
     end
-    local protected = id and Protected(id)
+    local protected = id and Protected(id) == true or false
     if not id or not (protected or mode == "protect") then
         if button then Recycle(owner, button) end
         return
     end
-    if button and button.id == id and button.link and button.bag == bag and button.slot == slot then return end
+    if button and button.id == id and button.link and button.bag == bag and button.slot == slot
+        and button.protected == protected then return end
     local link = S.PublicText(C_Container.GetContainerItemLink(bag, slot))
     PaintShield(owner, bag, slot, id, link, protected)
 end
@@ -299,6 +300,28 @@ function Actions.Begin(view)
         return Actions.Paint
     end
 end
+
+function Actions.ProtectionChanged()
+    if not M.itemToolsActive or not M.active or NS.InCombat() or not M.config.bagTools or P.BagOffline.Active() then return end
+    local hasProtected = S.InventoryProtection and S.InventoryProtection.active and next(S.InventoryProtection.items) ~= nil
+    if slots and mode ~= "cast" then
+        slots.onBagChanged = (mode or hasProtected) and BagChanged or nil
+        merchantPaint = (mode or hasProtected) and MerchantFrame and not NS.Safety.IsForbidden(MerchantFrame)
+            and MerchantFrame:IsShown() or nil
+    end
+    if MerchantFrame and not NS.Safety.IsForbidden(MerchantFrame) and MerchantFrame:IsShown() then
+        local view = P.InventoryView
+        local records = view.index and view.index.records
+        for owner in pairs(view.visibleButtons) do
+            local item = view.index and view.index.ordered and records and records[owner]
+            local bag = item and item.bag or owner.GetBagID and owner:GetBagID()
+            local slot = item and item.slot or owner.GetID and owner:GetID()
+            if S.Finite(bag) and S.Finite(slot) then MerchantSlot(owner, bag, slot) end
+        end
+    end
+    P.InventoryView.Request()
+end
+S.BagsProtectionChanged = Actions.ProtectionChanged
 
 local function Select(nextMode)
     if NS.InCombat() then return end

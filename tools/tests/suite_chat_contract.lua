@@ -5,7 +5,11 @@ local inCombat, lockdown = false, false
 local NS = {
     Client = { isForever = false },
     HostBridge = { WatchMenuAppearance = function() end, MenuInput = function() end, MenuButton = function() end },
-    Safety = { IsForbidden = function() return false end, CanAnchor = function() return true end },
+    Safety = {
+        IsForbidden = function() return false end,
+        CanAnchor = function() return true end,
+        HideOwnedTooltip = function(owner) if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end,
+    },
     IsCombatLocked = function() return lockdown end,
     InCombat = function() return inCombat or lockdown end,
     RestrictedNotice = function() return "Blizzard blocks this right now." end,

@@ -345,9 +345,9 @@ function Actions.CloseManager(state)
     Suite.HideQuestion(QUESTION)
 end
 
-function Actions.OpenManager(state)
+function Actions.OpenManager(state, event)
     local view = state.view
-    if state.setManager or state.kind ~= "character" or NS.Host.InCombat() or view:IsMinimized() or not Available() then return end
+    if state.setManager or state.kind ~= "character" or NS.Host.InCombat(event) or view:IsMinimized() or not Available() then return end
     local session = { rows = {}, drafts = {}, revision = 0, slots = state.gear.rows }
     session.canUse = function()
         return state.setManager == session and not NS.Host.InCombat() and view.frame:IsShown() and not view:IsMinimized()
@@ -357,18 +357,18 @@ function Actions.OpenManager(state)
     return true
 end
 
-function Actions.Sync(state)
+function Actions.Sync(state, event)
     local tab, custom = state.tab, state.custom
     local wantsSets = tab == "gear" or tab == "overview" and (state.showSets or state.wantsSetManager) or custom and custom.sets
     if not wantsSets then
         state.wantsSetManager = nil
         Actions.CloseManager(state)
     end
-    if not wantsSets or NS.Host.InCombat() then
+    if not wantsSets or NS.Host.InCombat(event) then
         state.setName = nil
         return false
     end
-    if state.wantsSetManager then Actions.OpenManager(state) end
+    if state.wantsSetManager then Actions.OpenManager(state, event) end
     if not state.setManager then state.setName = Actions.ActiveName() end
     return true
 end

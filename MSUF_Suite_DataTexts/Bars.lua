@@ -107,7 +107,7 @@ end
 
 local function HideTooltip(button)
     Actions.Leave(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(button)
 end
 Bars.HideTooltip = HideTooltip
 
@@ -159,7 +159,7 @@ local function SlotHidden(button)
     local hovered = Actions.hovered == button
     if hovered then Actions.hovered = nil end
     if Actions.Owner() == button then Actions.Detach() end
-    if hovered or GameTooltip:IsOwned(button) then HideTooltip(button) end
+    if hovered or NS.Safety.IsTooltipOwned(button) then HideTooltip(button) end
 end
 
 -- A faded bar stays shown, so no OnHide takes the secure overlay and tooltip from a pointer at rest.

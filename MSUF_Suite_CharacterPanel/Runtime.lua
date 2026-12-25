@@ -13,10 +13,8 @@ local IN_COMBAT = { inCombat = true }
 local ITEM_EVENTS = { "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }
 local WINDOW_EVENTS = { "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED", "UNIT_PORTRAIT_UPDATE", "PORTRAITS_UPDATED" }
 local INSPECT_IDENTITY_EVENTS = { "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE" }
-local MODEL_EVENTS = { "UNIT_MODEL_CHANGED" }
-local SET_EVENTS = { "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED" }
-local GUILD_EVENTS = { "PLAYER_GUILD_UPDATE" }
-local ZONE_EVENTS = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }
+local MODEL_EVENTS, SET_EVENTS = { "UNIT_MODEL_CHANGED" }, { "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED" }
+local GUILD_EVENTS, ZONE_EVENTS = { "PLAYER_GUILD_UPDATE" }, { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }
 local CancelInspect, ClearPendingPaint, Close, FollowSpeed, HideTooltip,
     Identity, OnClose, OnEnter, OnLeave,
     SuspendPaint, Unsubscribe = NS.BindPanelLifecycle(Module, PLAYER, INSPECT)
@@ -27,7 +25,6 @@ local function PaintHeader(newPortrait)
     local shownAverage = Pages.FormatItemLevel(average) or "—"
     Module.view:SetHeader(Module.name, nil, shownAverage, Module.unit, Module.guid, Module.header)
 end
-
 local function ReadHeaderExtras()
     local config, data = Module.config, Module.header
     local showGuild, showZone = config.headerGuildVisible == true, config.headerZoneVisible == true
@@ -40,7 +37,6 @@ local function ReadHeaderExtras()
     if showGuild then data.guild = NS.String((GetGuildInfo("player"))) end
     if showZone then data.zone = NS.String(GetMinimapZoneText()) end
 end
-
 local function Header(newPortrait)
     local unit, kind = Module.unit, Module.kind
     local level = NS.Number(UnitLevel(unit))
@@ -56,12 +52,10 @@ local function Header(newPortrait)
     Module.header.level, Module.header.class = level and level > 0 and level or nil, class
     PaintHeader(newPortrait)
 end
-
 local function InspectSpeedChanged(relayout)
     if relayout then Travel.Summary(Module.class, Module.level) end
     Module.view:RefreshInspectSummary(Module.groups, relayout)
 end
-
 local Dirty
 
 local function Subscribe(events, isPage)
@@ -310,8 +304,8 @@ local function PaintTabs()
     Module.view:SetTabs(tabs, Module.tab)
 end
 
-local function SyncSets()
-    if not GearActions.Sync(Module) then return end
+local function SyncSets(event)
+    if not GearActions.Sync(Module, event) then return end
     Subscribe(SET_EVENTS)
     Subscribe(ATTRIBUTE_EVENTS)
 end
@@ -687,27 +681,14 @@ local function RepaintAfterCombat(event)
     if tab == OVERVIEW or tab == EQUIPMENT or Module.custom then Gear.SyncPlayer(Module) end
     ReadHeaderExtras()
     Header()
-    SyncSets()
+    SyncSets(event)
     Paint(event)
 end
-local function LeaveCombat(_, event)
-    if Host.IsCombatLocked() then return end
-    Routing.UpdateBindings(nil, event)
-    local root = Routing.Shown()
-    local hadReader, view = Module.reader, Module.view
+local function FinishPlayerCombatEnd(event)
+    if not Module.running or Host.InCombat(event) or Module.kind == INSPECT then return end
+    local root, hadReader, view = Routing.Shown(), Module.reader, Module.view
     PrimeEquipmentReader(event)
-    Inspect.Retry()
-    if Module.kind == INSPECT then
-        if not Inspect.Same(Module.unit, Module.guid) then return Close() end
-        view:RefreshAppearance(AvailableSkin(), Module.config)
-        PaintContextAction(event)
-        if not view:IsMinimized() then
-            Paint(event)
-            view:RefreshModel()
-        end
-        return
-    end
-    NativeVisibilityChanged(root, nil, event)
+    NativeVisibilityChanged(root, nil)
     PrepareNativeLayout(Routing.Root(), event)
     if Module.kind ~= PLAYER then return end
     if root and Module.layoutRoot == root and not Module.view.nativeLayout then
@@ -722,47 +703,66 @@ local function LeaveCombat(_, event)
     RepaintAfterCombat(event)
     PaintContextAction(event)
 end
-
+local function LeaveCombat(_, event)
+    if Host.IsCombatLocked() then return end
+    Routing.UpdateBindings(nil, event)
+    Inspect.Retry()
+    if Module.kind == INSPECT then
+        PrimeEquipmentReader(event)
+        if not Inspect.Same(Module.unit, Module.guid) then return Close() end
+        local view = Module.view
+        view:RefreshAppearance(AvailableSkin(), Module.config)
+        PaintContextAction(event)
+        if not view:IsMinimized() then
+            Paint(event)
+            view:RefreshModel()
+        end
+        return
+    end
+    if Host.CombatGate and Host.InCombat() then
+        return Host.CombatGate.RunOrDefer("characterPanel:combat-end", FinishPlayerCombatEnd)
+    end
+    FinishPlayerCombatEnd(event)
+end
 local function EnterCombat(_, event)
+    if Host.CombatGate then Host.CombatGate.Cancel("characterPanel:combat-end") end
     Routing.ReleaseGearClick()
     if Module.kind == INSPECT then
         Module.view:CancelWindowGestures()
         HideTooltip()
         PaintContextAction(event)
         if not Module.view:IsMinimized() then Paint(event) end
-    elseif Module.kind == PLAYER then
-        Module.view.tabSearch = nil
-        if Module.view.reputationSearch then NS.ReputationSearch.Hide(Module.view) end
-        if Module.tab == REPUTATION then
-            SetEvents(Pages.ReportEvents(REPUTATION, Module.config), false)
-            NS.ReputationList.Paint(Module, true)
-        elseif Module.tab == CURRENCY then
-            NS.Currency.Paint(Module, true)
-        elseif Module.searchState and Module.searchState.groups and Module.searchState.query ~= ""
-            and not Module.custom and Module.tab ~= ATTRIBUTES
-            and Module.tab ~= OVERVIEW and Module.tab ~= EQUIPMENT then
-            Module.view:ShowGroups(Module.searchState.groups)
-        end
-        Module.view:CancelWindowGestures()
-        WindowAction("moveStop")
-        WindowAction("scaleStop")
-        HideTooltip()
-        GearActions.CloseManager(Module)
-        SetEvents(SET_EVENTS, false)
-        SetEvents(GearActions.BagEvents, false)
-        if Module.custom and Module.custom.sets and not Module.pageEvents.PLAYER_EQUIPMENT_CHANGED then
-            SetEvents(ATTRIBUTE_EVENTS, false)
-        end
-        Module.dirtySets = nil
-        PaintContextAction(event)
-        if Module.tab == OVERVIEW or Module.tab == EQUIPMENT or Module.tab == ATTRIBUTES or Module.custom then Paint(event) end
-    end
-end
-function Module:Refresh()
-    if self.config.mode ~= Mode.SUITE then
-        if self.running then self:Disable() end
         return
     end
+    if Module.kind ~= PLAYER then return end
+    Module.view.tabSearch = nil
+    if Module.view.reputationSearch then NS.ReputationSearch.Hide(Module.view) end
+    if Module.tab == REPUTATION then
+        SetEvents(Pages.ReportEvents(REPUTATION, Module.config), false)
+        NS.ReputationList.Paint(Module, true)
+    elseif Module.tab == CURRENCY then
+        NS.Currency.Paint(Module, true)
+    elseif Module.searchState and Module.searchState.groups and Module.searchState.query ~= ""
+        and not Module.custom and Module.tab ~= ATTRIBUTES
+        and Module.tab ~= OVERVIEW and Module.tab ~= EQUIPMENT then
+        Module.view:ShowGroups(Module.searchState.groups)
+    end
+    Module.view:CancelWindowGestures()
+    WindowAction("moveStop")
+    WindowAction("scaleStop")
+    HideTooltip()
+    GearActions.CloseManager(Module)
+    SetEvents(SET_EVENTS, false)
+    SetEvents(GearActions.BagEvents, false)
+    if Module.custom and Module.custom.sets and not Module.pageEvents.PLAYER_EQUIPMENT_CHANGED then
+        SetEvents(ATTRIBUTE_EVENTS, false)
+    end
+    Module.dirtySets = nil
+    PaintContextAction(event)
+    if Module.tab == OVERVIEW or Module.tab == EQUIPMENT or Module.tab == ATTRIBUTES or Module.custom then Paint(event) end
+end
+function Module:Refresh()
+    if self.config.mode ~= Mode.SUITE then return self.running and self:Disable() end
     Routing.RefreshBindings(self.config, self.context)
     if self.running then
         if self.view and self.view.frame:IsShown() then self.appearanceJob:Request() end
@@ -770,10 +770,8 @@ function Module:Refresh()
     end
     self.running = true
     self.paintJob, self.speedJob = self.context:Coalesce(0, Flush), self.context:Coalesce(0, FollowSpeed)
-    self.inspectJob = self.context:Coalesce(0, HandoffInspect)
-    self.appearanceJob = self.context:Coalesce(0, RefreshVisibleAppearance)
-    self.nativeJob = self.context:Coalesce(0, OpenNativeCharacter)
-    self.nativeFitJob = self.context:Coalesce(0, FitNative)
+    self.inspectJob, self.appearanceJob = self.context:Coalesce(0, HandoffInspect), self.context:Coalesce(0, RefreshVisibleAppearance)
+    self.nativeJob, self.nativeFitJob = self.context:Coalesce(0, OpenNativeCharacter), self.context:Coalesce(0, FitNative)
     self.context:Event("CVAR_UPDATE", InspectInputMode, IN_COMBAT)
     self.context:Event("GAME_PAD_ACTIVE_CHANGED", InspectInputMode, IN_COMBAT)
     self.context:Event("PLAYER_REGEN_ENABLED", LeaveCombat)
@@ -786,25 +784,25 @@ function Module:Refresh()
     Routing.Sync(NativeVisibilityChanged, NativeSizeChanged)
     PrepareNativeLayout(Routing.Root())
 end
-
 Module.Enable = Module.Refresh
 function Module:Disable()
+    if Host.CombatGate then Host.CombatGate.Cancel("characterPanel:combat-end") end
     Routing.RefreshBindings(nil, self.context)
     self.running = nil
     Routing.Sync(nil)
     Close()
-    if self.nativeJob then self.nativeJob:Clear() self.nativeFitJob:Clear() end
+    if self.nativeJob then
+        self.nativeJob:Clear()
+        self.nativeFitJob:Clear()
+    end
     NS.Statistics.Drop(self)
     ReleaseNativeLayout()
     if self.characterView then self.characterView:RefreshAppearance(nil) end
     if self.dockView then self.dockView:RefreshAppearance(nil) end
     if self.inspectView then self.inspectView:RefreshAppearance(nil) end
     CancelInspect()
-    self.context:RemoveEvent("CVAR_UPDATE")
-    self.context:RemoveEvent("GAME_PAD_ACTIVE_CHANGED")
-    self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
-    self.context:RemoveEvent("PLAYER_REGEN_DISABLED")
-    self.context:RemoveEvent("ADDON_LOADED")
+    for _, ev in ipairs({ "CVAR_UPDATE", "GAME_PAD_ACTIVE_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "ADDON_LOADED" }) do
+        self.context:RemoveEvent(ev)
+    end
 end
-
 Suite.Install("characterPanel", Module)

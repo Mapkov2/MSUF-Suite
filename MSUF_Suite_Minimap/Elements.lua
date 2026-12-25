@@ -398,8 +398,11 @@ local function SyncButtonInsets()
             end)
         end
         local visible = queueFrame:IsVisible()
-        if NS.Public(visible) and visible then Publish(queueFrame, QUEUE_INSET, .8)
-        else C_Minimap.ClearMinimapInsetInfo(QUEUE_INSET) end
+        if NS.Public(visible) and visible then
+            Publish(queueFrame, QUEUE_INSET, .8)
+        else
+            C_Minimap.ClearMinimapInsetInfo(QUEUE_INSET)
+        end
     end
     local landing, event = Native.Landing(), Native.ExternalEvent()
     if Holds(landing) then

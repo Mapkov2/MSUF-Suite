@@ -208,9 +208,10 @@ end
 -- added once on enter vanish. Item tooltip post-calls run on every rebuild.
 local transmogTooltip
 local function Tooltip(tooltip, data)
-    if not M.active or tooltip ~= GameTooltip then return end
+    if not M.active or tooltip ~= GameTooltip or NS.Safety.IsForbidden(tooltip) then return end
     local owner = tooltip:GetOwner()
-    local record = Details.overlays[owner]
+    local publicOwner = S.Public(owner) and owner ~= nil
+    local record = publicOwner and Details.overlays[owner]
     local item = record and record.item
     if item then
         if item.setName and M.config.showEquipmentSetNames then
@@ -224,7 +225,7 @@ local function Tooltip(tooltip, data)
         end
         if M.config.showPetFood and item.petFood then tooltip:AddLine(S.Text("Your pet can eat this"), .6, 1, .6) end
     end
-    local reagent = reagentMarkers[owner]
+    local reagent = publicOwner and reagentMarkers[owner]
     if reagent and reagent:IsShown() then tooltip:AddLine(S.Text("Stored in the reagent bag"), .8, .8, .8) end
     if transmogTooltip then transmogTooltip(tooltip, data) end
 end

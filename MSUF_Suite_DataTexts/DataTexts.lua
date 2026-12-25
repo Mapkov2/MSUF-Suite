@@ -680,7 +680,10 @@ local function BindSurfaceEvents(self)
 end
 
 local function Pause(self)
+    if NS.CombatGate then NS.CombatGate.Cancel("dataTexts:resume") end
     self.paused = true
+    local hovered = Actions.hovered
+    if hovered then Bars.HideTooltip(hovered) end
     Actions.Release()
     PrimeCombatBars(self)
     P.DataTextCombatMenu.Sync(self)
@@ -694,16 +697,21 @@ local function Pause(self)
     self.context:RemoveEvent("DISPLAY_SIZE_CHANGED")
     Extra.Disable()
     CompassSlots.Bind()
-    local owner = GameTooltip:GetOwner()
-    for _, bar in pairs(self.bars) do
-        Bars.SetVisibilityCallbacks(bar, bar.hasFPS)
-        if owner and owner.bar == bar then Bars.HideTooltip(owner) end
-    end
+    for _, bar in pairs(self.bars) do Bars.SetVisibilityCallbacks(bar, bar.hasFPS) end
     self:Rebind()
 end
 
-local function Resume(self)
-    if not self.paused then return end
+local Resume
+local function FinishResume()
+    if M.active and M.paused and not NS.InCombat() then Resume(M) end
+end
+
+Resume = function(self)
+    if not self.paused or NS.IsCombatLocked() then return end
+    if NS.InCombat() and NS.CombatGate then
+        NS.CombatGate.RunOrDefer("dataTexts:resume", FinishResume)
+        return
+    end
     self.paused = nil
     BindSurfaceEvents(self)
     if self.refreshAfterCombat or self.uiWidth ~= UIParent:GetWidth() or self.uiHeight ~= UIParent:GetHeight()
@@ -743,12 +751,18 @@ function M:Enable()
 end
 
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("dataTexts:resume") end
     if self.wantsMap then
         self.wantsMap = nil
         S.MinimapDock.SetFooter(nil)
     end
     self:SetDeleteHover()
     self.paused, self.refreshAfterCombat = nil, nil
+    local hovered = Actions.hovered
+    if hovered then
+        Actions.hovered = nil
+        Bars.HideTooltip(hovered)
+    end
     Gold.WatchToday(self, nil)
     Visibility.Release()
     Actions.Disable()
@@ -767,14 +781,10 @@ function M:Disable()
     self.activeSources = nil
     Clear(self.values)
     Clear(self.due)
-    local owned = GameTooltip:GetOwner()
     for _, bar in pairs(self.bars) do
         Visibility.SetDriver(bar, nil)
         bar.frame:Hide()
         bar.visual:SetAlpha(1)
-        if owned then
-            for i = 1, #bar.slots do Bars.HideTooltip(bar.slots[i]) end
-        end
     end
 end
 

@@ -36,8 +36,9 @@ end
 -- Blizzard's temporary weapon enchant buttons carry auraType "TempEnchant"
 -- and their equipment slot as the button ID.
 local function TempEnchant(tooltip)
+    if NS.Safety.IsForbidden(tooltip) then return end
     local owner = tooltip:GetOwner()
-    if not owner or NS.Safety.IsForbidden(owner) or S.PublicText(owner.auraType) ~= "TempEnchant" then return end
+    if S.PublicText(NS.Safety.Field(owner, "auraType")) ~= "TempEnchant" then return end
     local slot = owner:GetID()
     if not S.Finite(slot) then return end
     local info = C_PaperDollInfo.GetTemporaryEnchantmentInfo(slot)

@@ -73,7 +73,11 @@ local secret = newproxy()
 local NS = { Suite = S, Text = S.Text, Public = function(value) return not rawequal(value, secret) end,
     String = function(value) if type(value) == "string" then return value end end }
 NS.Host = { Finite = function(value) return type(value) == "number" end, MSUFMedia = {},
-    Safety = { IsForbidden = function() return false end }, InCombat = function() return inCombat end,
+    Safety = {
+        IsForbidden = function() return false end,
+        IsTooltipOwned = function(owner) return GameTooltip and GameTooltip:IsOwned(owner) == true end,
+        HideOwnedTooltip = function(owner) if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end,
+    }, InCombat = function() return inCombat end,
     -- STYLE > Shapes stays square here.
     Shape = { Family = function() return "square" end, Size = function() return 2 end, Lean = function() return 1 end },
     ShapeArt = { BarMaterial = function() end, ShapeBar = function() end } }

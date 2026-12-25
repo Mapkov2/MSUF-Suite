@@ -64,7 +64,15 @@ local function NewWorld(label)
     end
     GameTooltip = tooltip
     local ns = {
-        Safety = { IsForbidden = function(frame) return frame.forbidden == true end },
+        Safety = {
+            IsForbidden = function(frame) return frame.forbidden == true end,
+            IsTooltipOwned = function(owner)
+                return GameTooltip and GameTooltip.forbidden ~= true and GameTooltip:GetOwner() == owner
+            end,
+            HideOwnedTooltip = function(owner)
+                if GameTooltip and GameTooltip.forbidden ~= true and GameTooltip:GetOwner() == owner then GameTooltip:Hide() end
+            end,
+        },
         Finite = function(value) return type(value) == "number" and value == value and math.abs(value) < math.huge end,
         InCombat = function() return false end,
     }

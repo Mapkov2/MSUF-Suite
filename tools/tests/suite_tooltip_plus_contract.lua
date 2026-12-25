@@ -40,7 +40,12 @@ local combat = false
 local skinTints = {}
 local NS = {
     Client = { modernEquipment = true },
-    Safety = { IsForbidden = function(frame) return frame.forbidden == true end },
+    Safety = {
+        IsForbidden = function(frame) return frame.forbidden == true end,
+        Field = function(target, key)
+            if type(target) == "table" and target ~= secret and not target.forbidden then return target[key] end
+        end,
+    },
     IsCombatLocked = function() return combat end,
     InCombat = function(event)
         if event == "PLAYER_REGEN_DISABLED" then return true end

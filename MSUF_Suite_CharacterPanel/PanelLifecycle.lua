@@ -61,7 +61,7 @@ end
 
 local function HideTooltip()
     local owner = Module.tooltipOwner
-    if owner and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+    if owner then NS.Host.Safety.HideOwnedTooltip(owner) end
     Module.tooltipOwner = nil
 end
 

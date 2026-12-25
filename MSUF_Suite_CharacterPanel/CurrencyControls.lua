@@ -187,13 +187,14 @@ local function Create(view, style)
     settings:SetPoint("LEFT", 4, 0)
     settings:SetSize(26, HEIGHT)
     settings:SetScript("OnEnter", function(button)
+        if NS.Host.Safety.IsForbidden(GameTooltip) then return end
         GameTooltip:SetOwner(button, "ANCHOR_TOP")
         GameTooltip:SetText(Text("Settings"))
         GameTooltip:Show()
     end)
-    local function Hide(button) if GameTooltip:IsOwned(button) then GameTooltip:Hide() end end
-    settings:SetScript("OnLeave", Hide)
-    settings:SetScript("OnHide", Hide)
+    local hide = NS.Host.Safety.HideOwnedTooltip
+    settings:SetScript("OnLeave", hide)
+    settings:SetScript("OnHide", hide)
     local mode, label = MenuButton(view, bar, style, "", Modes)
     mode:SetPoint("LEFT", settings, "RIGHT", 4, 0)
     mode:SetSize(WIDTH, HEIGHT)

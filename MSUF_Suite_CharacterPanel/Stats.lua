@@ -486,12 +486,12 @@ local tooltipOwner
 local function HideTooltip(button)
     if tooltipOwner ~= button then return end
     tooltipOwner = nil
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    Host.Safety.HideOwnedTooltip(button)
 end
 
 local function ShowTooltip(button)
     local values = button.statValues
-    if not values or Host.InCombat() then return end
+    if not values or Host.InCombat() or Host.Safety.IsForbidden(GameTooltip) then return end
     tooltipOwner, button.tooltipLabel = button, values.label
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     GameTooltip:SetText(values.label)
@@ -512,7 +512,7 @@ function Stats.UpdateTooltip(button, values)
     local mouseable = button.statValues ~= nil or values.action ~= nil
     if enabled ~= mouseable then button:EnableMouse(mouseable) end
     if tooltipOwner ~= button then return end
-    if button.statValues and button.tooltipLabel == values.label and not Host.InCombat() and GameTooltip:IsOwned(button) then
+    if button.statValues and button.tooltipLabel == values.label and not Host.InCombat() and Host.Safety.IsTooltipOwned(button) then
         ShowTooltip(button)
     else
         HideTooltip(button)

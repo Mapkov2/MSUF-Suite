@@ -110,6 +110,11 @@ local function Read(override)
     }
     local ns = {
         Host = { Client = { isForever = Forever }, CharacterTabs = {}, InCombat = function() return combat end,
+            Safety = {
+                IsForbidden = function() return false end,
+                IsTooltipOwned = function(owner) return GameTooltip and GameTooltip:IsOwned(owner) == true end,
+                HideOwnedTooltip = function(owner) if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end,
+            },
             ReadCharacterRating = function(rating, _, withDR)
                 ratingReads = ratingReads + 1
                 assert(not combat)

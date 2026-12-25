@@ -128,14 +128,14 @@ local function ClickNative(button)
 end
 
 local function ShowTooltip(button)
-    if not button.tooltipText then return end
+    if not button.tooltipText or NS.Host.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_TOP")
     GameTooltip:SetText(button.tooltipText)
     GameTooltip:Show()
 end
 
 local function HideTooltip(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    NS.Host.Safety.HideOwnedTooltip(button)
 end
 
 local function MakeToolbar(view, makeButton)

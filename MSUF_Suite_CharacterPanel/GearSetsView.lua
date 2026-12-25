@@ -45,13 +45,13 @@ local function PickupRow(button)
 end
 
 local function RowTooltip(row)
-    if not row.list.session or not row.set then return end
+    if not row.list.session or not row.set or NS.Host.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetEquipmentSet(row.set.id)
 end
 
 local function ReleaseTooltip(row)
-    if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+    NS.Host.Safety.HideOwnedTooltip(row)
 end
 
 local function NewRow(list)

@@ -228,7 +228,7 @@ function C.ColorOnlineName(text)
 end
 
 function C.ShowTooltip(owner, text)
-    if NS.Safety.IsForbidden(GameTooltip) then return end
+    if not GameTooltip or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(text)
     GameTooltip:Show()
@@ -236,7 +236,7 @@ end
 
 -- The shared tooltip is hidden only while owner still owns it.
 function C.HideTooltip(owner)
-    if not NS.Safety.IsForbidden(GameTooltip) and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(owner)
 end
 
 -- Blizzard_CombatLog gives only the combat log window (ChatFrame2) its

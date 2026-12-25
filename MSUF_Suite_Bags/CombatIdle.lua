@@ -64,18 +64,29 @@ function Idle.Pause()
 end
 
 function Idle.Wake(event)
-    if not Idle.paused then return end
-    Idle.paused = false
-    SyncSlotEvents(event)
-    P.InventoryView.Resume(event)
-    P.BagFinance.Resume()
-    M:WatchBackpackBindings(true)
-    if NS.Client.isForever then P.EquippedBags.RefreshBackpackBindings(M) end
-    M:ResumeItemInfo()
+    local wasPaused = Idle.paused
+    if wasPaused then
+        Idle.paused = false
+        SyncSlotEvents(event)
+        P.InventoryView.Resume(event)
+        P.BagFinance.Resume()
+        M:WatchBackpackBindings(true)
+        M:ResumeItemInfo()
+    end
+    if event == "PLAYER_REGEN_ENABLED" then
+        P.EquippedBags.ResumeBackpackBindings(M, wasPaused)
+    elseif wasPaused and NS.Client.isForever then
+        P.EquippedBags.RefreshBackpackBindings(M)
+    end
 end
 
 local function OnEvent(_, event)
-    if event == "PLAYER_REGEN_DISABLED" then Idle.Pause() else Idle.Wake(event) end
+    if event == "PLAYER_REGEN_DISABLED" then
+        if NS.CombatGate then NS.CombatGate.Cancel("bags:backpack-bindings") end
+        Idle.Pause()
+    else
+        Idle.Wake(event)
+    end
 end
 
 local function WindowOpened()

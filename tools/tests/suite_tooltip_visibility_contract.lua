@@ -15,6 +15,7 @@ local ns = {
         return combat
     end,
     Safety = { IsForbidden = function() return false end,
+        Field = function(target, key) if type(target) == "table" and target ~= "secret" then return target[key] end end,
         CanAccessFrame = function(frame) return type(frame) == "table" and not frame.denied end },
 }
 IsInInstance = function() return instance, instance and "party" or "none" end

@@ -56,6 +56,16 @@ local function Widget(parent)
     return widget
 end
 UIParent = Widget()
+GameTooltip = {
+    shown = false,
+    owner = nil,
+    SetOwner = function(self, owner) self.owner = owner end,
+    SetText = function(self, text) self.text = text end,
+    Show = function(self) self.shown = true end,
+    Hide = function(self) self.shown, self.owner = false, nil end,
+    IsOwned = function(self, owner) return self.shown and self.owner == owner end,
+    IsForbidden = function() return false end,
+}
 local function CreateFrame(_, _, parent, template)
     local frame = Widget(parent)
     -- Blizzard's InputScrollFrameTemplate (InputBoxTemplates.xml).
@@ -198,7 +208,10 @@ Suite.PublicText = function(value)
     if value ~= SECRET and type(value) == "string" and value ~= "" then return value end
 end
 local chatLocked = false
-local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return false end,
+local NS = { Safety = { IsForbidden = function() return false end,
+    HideOwnedTooltip = function(owner)
+        if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+    end }, IsCombatLocked = function() return false end,
     ChatSoundChannels = catalogNS.ChatSoundChannels, ChatLineLimits = catalogNS.ChatLineLimits,
     ChatBubbleSources = catalogNS.ChatBubbleSources,
     ChatLocked = function() return chatLocked end, ChatState = Support.ChatStateMock(),

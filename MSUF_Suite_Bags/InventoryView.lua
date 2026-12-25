@@ -167,8 +167,10 @@ end
 -- Item tooltip post-calls survive Blizzard's 0.2 s tooltip rebuild
 -- (see InventoryDetails.lua).
 local function StackTooltip(tooltip)
-    if not InventoryView.SuiteLayout() or tooltip ~= GameTooltip then return end
-    local slot = InventoryView.slotState[tooltip:GetOwner()]
+    if not InventoryView.SuiteLayout() or tooltip ~= GameTooltip or NS.Safety.IsForbidden(tooltip) then return end
+    local owner = tooltip:GetOwner()
+    if not S.Public(owner) or owner == nil then return end
+    local slot = InventoryView.slotState[owner]
     local row = slot and slot.row
     if not row or row.stacks < 2 then return end
     tooltip:AddLine(string.format(S.Text("Combined: %d items in %d stacks"), row.count, row.stacks), 0.8, 0.8, 0.8)

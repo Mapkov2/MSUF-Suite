@@ -71,6 +71,18 @@ do
     local lines = W.G.GameTooltip.lines
     assert(W.G.GameTooltip:IsShown() and lines[2] == "Aktuell: Spec 2" and lines[3] == "Beute: Loot 72",
         "tooltip should show the current and loot specialization: " .. table.concat(lines, " | "))
+    -- W24-2: hiding releases owned tooltip, never a foreign owner's tooltip.
+    local foreign = {}
+    W.G.GameTooltip:SetOwner(foreign)
+    W.G.GameTooltip:Show()
+    W.Fire(Q.button, "OnLeave")
+    assert(W.G.GameTooltip:IsShown() and W.G.GameTooltip:IsOwned(foreign),
+        "leaving specialization button closed a foreign tooltip")
+    W.Fire(Q.button, "OnEnter")
+    assert(W.G.GameTooltip:IsShown() and W.G.GameTooltip:IsOwned(Q.button))
+    W.Fire(Q.button, "OnHide")
+    assert(not W.G.GameTooltip:IsShown(), "hiding specialization button left its tooltip open")
+    W.Fire(Q.button, "OnEnter")
     W.SetCombat(true)
     W.Fire(Q.button, "OnClick")
     assert(not W.menu.children[1].children[1].enabled and not W.menu.children[2].children[1].enabled)

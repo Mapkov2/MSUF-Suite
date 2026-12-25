@@ -13,6 +13,16 @@ local INPUT_ART = { "CharCount", "TopLeftTex", "TopTex", "TopRightTex", "LeftTex
 local regions, Methods = {}, {}
 for _, name in ipairs(NO_OPS) do Methods[name] = function() end end
 local Meta = { __index = Methods }
+GameTooltip = {
+    shown = false,
+    owner = nil,
+    SetOwner = function(self, owner) self.owner = owner end,
+    SetText = function(self, text) self.text = text end,
+    Show = function(self) self.shown = true end,
+    Hide = function(self) self.shown, self.owner = false, nil end,
+    IsOwned = function(self, owner) return self.shown and self.owner == owner end,
+    IsForbidden = function() return false end,
+}
 
 local function Region(parent)
     local region = setmetatable({ parent = parent, shown = true, enabled = true, scripts = {}, text = "" }, Meta)
@@ -86,7 +96,11 @@ local function World(flavor)
         Number = function(value) return type(value) == "number" end, RGB = function() return 1, 1, 1 end,
         PublicText = function(value) return type(value) == "string" and value or nil end,
         ToolListWindow = { Open = function(_, spec) W.archive = spec end, Refresh = function() end, Close = function() end } }
-    local NS = { Client = { isForever = flavor == "Forever" }, Safety = { IsForbidden = function() return false end },
+    local NS = { Client = { isForever = flavor == "Forever" },
+        Safety = { IsForbidden = function() return false end,
+            HideOwnedTooltip = function(owner)
+                if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+            end },
         HostBridge = { WatchMenuAppearance = function() end, MenuColor = function() end, MenuMaterial = function() end,
             MenuInput = function() end, MenuButton = function() end, MenuCloseButton = function() end },
         Shape = { Family = function() return "square" end } }

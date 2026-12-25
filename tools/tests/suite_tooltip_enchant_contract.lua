@@ -28,7 +28,10 @@ local suite = {
     Dispatch = Support.Dispatcher(reported),
 }
 local forever = arg[2] == "Forever"
-local ns = { Client = { isForever = forever }, Safety = { IsForbidden = function() return false end } }
+local ns = { Client = { isForever = forever }, Safety = {
+    IsForbidden = function() return false end,
+    Field = function(target, key) if type(target) == "table" and target ~= "secret" then return target[key] end end,
+} }
 local tooltips = Support.TooltipFixture(root, suite, ns)
 assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipIDs.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })

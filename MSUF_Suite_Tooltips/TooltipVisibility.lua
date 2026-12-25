@@ -41,10 +41,8 @@ local function Exempt(tooltip)
     -- Clickable aura reminders show their item or spell here and have their
     -- own tooltip switch.
     local owner = tooltip:GetOwner()
-    if owner and not NS.Safety.IsForbidden(owner) then
-        local reminder = owner._msufA3CastTooltip
-        return S.Public(reminder) and reminder == true
-    end
+    local reminder = NS.Safety.Field(owner, "_msufA3CastTooltip")
+    if S.Public(reminder) and reminder == true then return true end
     return false
 end
 

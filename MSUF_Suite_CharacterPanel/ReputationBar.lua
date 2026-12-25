@@ -12,11 +12,11 @@ local WIDTH, HEIGHT, GAP = 320, 20, 10
 local min, max = math.min, math.max
 
 local function HideTooltip(frame)
-    if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
+    NS.Host.Safety.HideOwnedTooltip(frame)
 end
 
 local function Tooltip(frame)
-    if not M.name or NS.Host.InCombat() then return end
+    if not M.name or NS.Host.InCombat() or NS.Host.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(frame, "ANCHOR_TOP")
     GameTooltip:SetText(M.name)
     if M.standing then GameTooltip:AddLine(M.standing, 1, 1, 1) end
@@ -173,7 +173,7 @@ local function Paint(self)
         or self.maximum ~= maximum or self.capped ~= capped or self.pending ~= pending
     self.name, self.standing = name, standing
     self.current, self.maximum, self.capped, self.pending = current, maximum, capped, pending
-    if changed and GameTooltip:IsOwned(host) then Tooltip(host) end
+    if changed and NS.Host.Safety.IsTooltipOwned(host) then Tooltip(host) end
 end
 
 local function Refresh(self)

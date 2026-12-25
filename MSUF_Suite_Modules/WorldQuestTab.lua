@@ -288,7 +288,12 @@ local function Hide(self)
 end
 
 local Resume
+local function FinishResume()
+    if M.active then Resume(M) end
+end
+
 local function Suspend(self)
+    if NS.CombatGate then NS.CombatGate.Cancel("worldQuestTab:resume") end
     Hide(self)
     self.context:RemoveCallback("WorldMapOnShow")
     self.context:RemoveCallback("WorldMapOnHide")
@@ -296,8 +301,14 @@ local function Suspend(self)
     self.context:Event("PLAYER_REGEN_ENABLED", Resume)
 end
 
-Resume = function(self)
-    if NS.InCombat() then return end
+Resume = function(self, event)
+    if NS.InCombat() then
+        if event == "PLAYER_REGEN_ENABLED" and not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("worldQuestTab:resume", FinishResume, true)
+        end
+        return
+    end
+    if NS.CombatGate then NS.CombatGate.Cancel("worldQuestTab:resume") end
     self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
     self.context:Event("PLAYER_REGEN_DISABLED", Suspend)
     self.context:Callback("WorldMapOnShow", ShowButton)
@@ -314,6 +325,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("worldQuestTab:resume") end
     Hide(self)
 end
 

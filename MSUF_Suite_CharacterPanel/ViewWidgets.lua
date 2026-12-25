@@ -107,13 +107,14 @@ local function ClickLabel(view, parent, text, action)
 end
 
 local function ShowWindowTooltip(button)
+    if NS.Host.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_TOP")
     GameTooltip:SetText(button.tooltip)
     GameTooltip:Show()
 end
 
 local function HideWindowTooltip(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    NS.Host.Safety.HideOwnedTooltip(button)
 end
 
 local function WindowTooltip(button, label)

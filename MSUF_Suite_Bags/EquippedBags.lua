@@ -7,14 +7,20 @@ local TOTAL = BAG_SLOTS + Constants.InventoryConstants.NumReagentBagSlots
 local EMPTY = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
 local REAGENT_BAG = Enum.BagIndex.ReagentBag
 local keyringClick, reagentClick
-local bindingOwner, firstKey, secondKey
+local bindingOwner, firstKey, secondKey, bindingsDirty
 
 local function HasReagentBag()
     local slots = C_Container.GetContainerNumSlots(REAGENT_BAG)
     return S.Finite(slots) and slots > 0
 end
 
+local function FinishBackpackBindings()
+    if P.BagsModule and P.BagsModule.active and not NS.InCombat() then Equipped.RefreshBackpackBindings(P.BagsModule) end
+end
+
 function Equipped.ClearBackpackBindings()
+    bindingsDirty = nil
+    if NS.CombatGate then NS.CombatGate.Cancel("bags:backpack-bindings") end
     if not bindingOwner or not (firstKey or secondKey) then return end
     firstKey, secondKey = nil, nil
     ClearOverrideBindings(bindingOwner)
@@ -30,11 +36,15 @@ function Equipped.RefreshBackpackBindings(module)
         if not S.Public(first) then first = nil end
         if not S.Public(second) then second = nil end
     end
-    if first == firstKey and second == secondKey then return end
-    if NS.InCombat() then
-        S.Queue("bags")
+    if first == firstKey and second == secondKey then
+        bindingsDirty = nil
         return
     end
+    if NS.InCombat() then
+        bindingsDirty = true
+        return
+    end
+    bindingsDirty = nil
     local hadBindings = firstKey or secondKey
     -- Publish the new keys before client calls that may notify binding listeners.
     firstKey, secondKey = first, second
@@ -43,6 +53,20 @@ function Equipped.RefreshBackpackBindings(module)
     bindingOwner = bindingOwner or S.CreateFrame("Frame")
     if first then SetOverrideBinding(bindingOwner, false, first, "OPENALLBAGS") end
     if second then SetOverrideBinding(bindingOwner, false, second, "OPENALLBAGS") end
+end
+
+function Equipped.ResumeBackpackBindings(module, force)
+    if not (NS.Client.isForever and module and module.active) then return end
+    if not force and not bindingsDirty then return end
+    if NS.InCombat() then
+        bindingsDirty = true
+        if not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("bags:backpack-bindings", FinishBackpackBindings)
+        end
+        return
+    end
+    if NS.CombatGate then NS.CombatGate.Cancel("bags:backpack-bindings") end
+    Equipped.RefreshBackpackBindings(module)
 end
 
 function Equipped.BackpackBagsChanged(module, _, bag)
@@ -58,7 +82,7 @@ end
 -- secure button covers the icon only while hovered and clicks Blizzard's own.
 local function Detach(cover)
     if not cover or not cover.owner then return end
-    if GameTooltip:IsOwned(cover) or GameTooltip:IsOwned(cover.owner) then GameTooltip_Hide() end
+    if NS.Safety.IsTooltipOwned(cover) or NS.Safety.IsTooltipOwned(cover.owner) then GameTooltip_Hide() end
     if NS.IsCombatLocked() then
         if not cover:IsEventRegistered("PLAYER_REGEN_ENABLED") then
             cover:UnregisterEvent("PLAYER_REGEN_DISABLED")
@@ -170,7 +194,7 @@ end
 
 local function EndHover(button)
     P.BagHover.Leave(button)
-    if GameTooltip:IsOwned(button) then GameTooltip_Hide() end
+    if NS.Safety.IsTooltipOwned(button) then GameTooltip_Hide() end
     if button.bagID == REAGENT_BAG then Detach(reagentClick) end
 end
 
@@ -275,7 +299,7 @@ function Equipped.Refresh()
             button.Count:SetText(total > 0 and tostring(free) or "")
             button.Count:SetShown(total > 0)
         end
-        if P.BagHover.IsOwner(button) and GameTooltip:IsOwned(button) and GameTooltip:IsShown() then Enter(button) end
+        if P.BagHover.IsOwner(button) and NS.Safety.IsTooltipOwned(button) and GameTooltip:IsShown() then Enter(button) end
     end
 end
 
