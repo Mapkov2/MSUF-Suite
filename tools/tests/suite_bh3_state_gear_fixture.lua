@@ -34,6 +34,7 @@ NS = {
     AdapterKit = { DEFAULT_FONT = "Fonts\\FRIZQT__.TTF", FontPath = function() return "Fonts\\FRIZQT__.TTF" end },
     Safety = {
         Public = function() return true end,
+        Read = function(target, name, ...) return target[name](target, ...) end,
         CanCreateRegions = function() return true end,
         CreateChildFrame = function(kind, parent) return Mock(kind) end,
         GetProtection = function() return nil end,
