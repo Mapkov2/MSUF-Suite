@@ -33,6 +33,40 @@ assert(copy.run("c2", "all") and Config().uti_zoom == 15 and Config().ess_zoom =
 assert(historyWrites == count + 1, "all-bars copy created several history transactions")
 Page.RunUndo()
 assert(Config().uti_zoom == 2 and Config().ess_zoom == 4, "all-bars undo was incomplete")
+local c = Config()
+assert(loadfile(root .. "/MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerHomesData.lua"))("MSUF_Suite_Options", P)
+local homes = P.CooldownManagerHomesData.byKey
+c.c2_vertical, c.c2_grow, c.c2_align, c.c2_centerFirst, c.c2_spacing = true, 2, 3, true, 7
+c.c3_vertical, c.c3_grow, c.c3_align, c.c3_centerFirst, c.c3_spacing = false, 1, 1, false, 2
+assert(Page.CopySection(homes.rows, "c2", "c3") and c.c3_spacing == 7)
+assert(not c.c3_vertical and c.c3_grow == 1 and c.c3_align == 1 and not c.c3_centerFirst
+    and c.c3_x == 123 and c.c3_y == 456, "Rows and size moved the receiving bar")
+Page.RunUndo()
+assert(c.c3_spacing == 2)
+c.c3_on, c.c2_cooldownDuration, c.c3_cooldownDuration = true, true, true
+c.c2_fillAxis, c.c3_fillAxis = 3, 1
+S.CooldownManagerConvertFill = function(slot, axis)
+    assert(slot == "c3")
+    if axis > 2 then return { c3_fillAxis = axis, c3_x = 44, c3_y = 377 } end
+end
+c.barStyles = assert(CDM.Codec.EncodeStyles({ Vertical = { fillAxis = 3 } }))
+local function CheckFill(copyFill)
+    local before = historyWrites
+    copyFill()
+    assert(historyWrites == before + 1 and c.c3_fillAxis == 3 and c.c3_x == 44 and c.c3_y == 377,
+        "fill and converted offsets must travel together")
+    Page.RunUndo()
+    assert(c.c3_fillAxis == 1 and c.c3_x == 123 and c.c3_y == 456, "incomplete fill undo")
+end
+CheckFill(function() assert(Page.CopySection(homes.timer, "c2", "c3")) end)
+CheckFill(function() assert(Page.CopyBarSettings("c2", "c3")) end)
+CheckFill(function()
+    assert(Page.BarTool("styleUse", "c3", ui.addChip))
+    lastDropdown.onSelect("Vertical")
+end)
+c.c2_fillAxis = 2
+assert(Page.CopySection(homes.timer, "c2", "c3") and c.c3_fillAxis == 2 and c.c3_x == 123 and c.c3_y == 456)
+Page.RunUndo()
 Config().c3_kind = 2
 assert(not copy.run("c2", "c3"), "copy accepted an incompatible bar type")
 combat = true

@@ -184,6 +184,7 @@ local function Styles(owner, slot, remove)
             local key = KEYS[slot][suffix]
             if key and Page.Relevant(slot, suffix) then keys[#keys + 1], values[key] = key, value end
         end
+        Page.CopyFill(slot, values, keys)
         local ok, reason = Page.WithUndo(Tr("Applied bar style %s."):format(name), keys,
             function() return P.SetMany(ID, values) end)
         if not ok then Page.Fail(reason) end

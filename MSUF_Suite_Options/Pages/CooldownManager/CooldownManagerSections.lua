@@ -25,9 +25,6 @@ function Page.CopySection(spec, from, target)
     if P.Combat() then return false end
     local CDM = P.Suite.CDM
     if not CDM.KEYS[from] then return false end
-    local skip = { on = true, name = true, kind = true, anchor = true, anchorFrame = true,
-        side = true, gap = true, x = true, y = true, shareContents = true,
-        followCursor = true, mouseX = true, mouseY = true, emptyX = true, emptyY = true }
     local values, keys, count, names = {}, {}, 0, {}
     for _, item in ipairs(Page.SectionTargets(from)) do
         local to = item.value
@@ -35,7 +32,7 @@ function Page.CopySection(spec, from, target)
             count = count + 1
             local prior = #keys
             for _, suffix in ipairs(spec.suffixes) do
-                if not skip[suffix] and Page.Relevant(from, suffix) and Page.Relevant(to, suffix) then
+                if not Page.COPY_SKIP[suffix] and Page.Relevant(from, suffix) and Page.Relevant(to, suffix) then
                     local key = CDM.KEYS[to][suffix]
                     local value = P.Get(Page.ID, CDM.KEYS[from][suffix])
                     if P.Get(Page.ID, key) ~= value and (suffix ~= "overflow" or Page.CanCopyOverflow(to, value)) then
@@ -43,7 +40,10 @@ function Page.CopySection(spec, from, target)
                     end
                 end
             end
-            if #keys > prior then names[#names + 1] = item.text end
+            if #keys > prior then
+                Page.CopyFill(to, values, keys)
+                names[#names + 1] = item.text
+            end
         end
     end
     if count == 0 then return false end

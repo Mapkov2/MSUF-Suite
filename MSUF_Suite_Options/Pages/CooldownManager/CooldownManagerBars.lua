@@ -421,7 +421,7 @@ function Page.DeleteBar(slot)
 end
 -- Settings that make a bar what it is and where it sits never copy: name,
 -- type, attachment, position and how it grows.
-local COPY_SKIP = { on = true, name = true, kind = true, anchor = true, anchorFrame = true, side = true, gap = true, x = true, y = true,
+Page.COPY_SKIP = { on = true, name = true, kind = true, anchor = true, anchorFrame = true, side = true, gap = true, x = true, y = true,
     vertical = true, grow = true, align = true, centerFirst = true, shareContents = true,
     followCursor = true, mouseX = true, mouseY = true, emptyX = true, emptyY = true }
 -- Overflow is a link to another bar. A receiving bar cannot forward its
@@ -439,6 +439,18 @@ function Page.CanCopyOverflow(to, value)
     end
     return true
 end
+-- Changing fill axis can move the growth edge. The converted offsets belong to the same Undo.
+function Page.CopyFill(slot, values, keys)
+    local axis = values[KEYS[slot].fillAxis]
+    local convert = S.CooldownManagerConvertFill
+    local offsets = axis and convert and convert(slot, axis)
+    if not offsets then return end
+    for key, value in pairs(offsets) do
+        if values[key] == nil then keys[#keys + 1] = key end
+        values[key] = value
+    end
+end
+
 function Page.CopyBarSettings(from, to)
     if P.Combat() or from == to or not (KEYS[from] and KEYS[to]) then return false end
     local values, keys = {}, {}
@@ -448,7 +460,7 @@ function Page.CopyBarSettings(from, to)
         and Page.Relevant(from, "cooldownDuration") and Page.Relevant(to, "cooldownDuration")
     for suffix, key in pairs(KEYS[to]) do
         local source = KEYS[from][suffix]
-        if source and not COPY_SKIP[suffix] and Page.Relevant(to, suffix, takesMode) and Page.Relevant(from, suffix) then
+        if source and not Page.COPY_SKIP[suffix] and Page.Relevant(to, suffix, takesMode) and Page.Relevant(from, suffix) then
             local value = P.Get(ID, source)
             if P.Get(ID, key) ~= value and (suffix ~= "overflow" or Page.CanCopyOverflow(to, value)) then
                 values[key], keys[#keys + 1] = value, key
@@ -459,6 +471,7 @@ function Page.CopyBarSettings(from, to)
         Page.Note(format(Tr("%s already looks like %s."), Page.BarName(to), Page.BarName(from)))
         return true
     end
+    Page.CopyFill(to, values, keys)
     local label = M.HistoryStepLabel and P.CopyStepLabel(ID, values, Page.BarName(to))
     local ok, reason = Page.WithUndo(format(Tr("%s now uses the settings of %s."), Page.BarName(to), Page.BarName(from)),
         keys, function() return P.SetMany(ID, values, label) end)
