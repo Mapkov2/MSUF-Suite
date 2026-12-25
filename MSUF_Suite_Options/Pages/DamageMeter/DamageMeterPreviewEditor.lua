@@ -269,9 +269,21 @@ local function MeterMember(preview, handle)
     return handle
 end
 
+-- The overlays are separate handles, but the window positions these parts relative to their group.
+local OUTER = {
+    nameOffset = "barsOffset", valueOffset = "barsOffset", iconOffset = "barsOffset",
+    settingsOffset = "buttonsOffset", resetOffset = "buttonsOffset", sessionOffset = "buttonsOffset",
+    typeOffset = "buttonsOffset", targetOffset = "buttonsOffset",
+}
 local function MeterGroup(preview)
     return P.PreviewGroup.Options(ID, {
         member = function(handle) return MeterMember(preview, handle) end,
+        rides = function(handle, set)
+            local outer = OUTER[handle.offsetPrefix]
+            if not outer then return false end
+            for member in pairs(set) do if member.offsetPrefix == outer then return true end end
+            return false
+        end,
         limits = function(handle)
             local xKey, yKey = Keys(preview, handle)
             return P.catalog[ID].rules[xKey], P.catalog[ID].rules[yKey]

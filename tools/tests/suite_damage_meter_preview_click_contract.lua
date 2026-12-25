@@ -176,6 +176,35 @@ local function Run(flavor)
     Expect("Shift-click on a member", "name", "name", 1)
     mouse.shift = nil
 
+    -- Nested offsets move once with their parent. Two independent handles still move together.
+    local function Move(first, second, rides, arrow)
+        Click(targets.body)
+        Click(first)
+        mouse.shift = true
+        Click(second)
+        mouse.shift = nil
+        assert(preview.kit:Grouped(first) and preview.kit:Grouped(second))
+        local function X(handle) return P.Get("damageMeter", handle.offsetPrefix .. "X") end
+        local a, b = X(first), X(second)
+        if arrow then
+            assert(preview.kit:Arrow(10, 0))
+        else
+            first:GetScript("OnMouseDown")(first, "LeftButton")
+            mouse.x = 120
+            first:GetScript("OnMouseUp")(first, "LeftButton")
+            mouse.x = 100
+        end
+        mw:RunTimers(50)
+        local delta = X(first) - a
+        Check(delta ~= 0 and X(second) - b == (rides and 0 or delta), "group drift: " .. first.offsetPrefix .. " + " .. second.offsetPrefix)
+    end
+    local hits = targets.rows[1]
+    Move(hits.barHit, hits.name, true, true)
+    Move(hits.barHit, hits.value, true)
+    Move(hits.barHit, hits.icon, true)
+    Move(preview.buttonGroup, targets.buttons.reset, true)
+    Move(hits.name, hits.value, false)
+
     -- The client sends OnHide to every element when the page closes: its settings are not painted for nothing.
     Click(targets.header)
     Painted()
