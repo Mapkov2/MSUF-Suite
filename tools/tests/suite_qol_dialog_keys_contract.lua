@@ -56,6 +56,7 @@ local function World(forever, timersFirst)
             hook(...)
         end
     end
+    UnregisterStateDriver = function() end
     SecureHandlerWrapScript, SecureHandlerSetFrameRef, RegisterStateDriver = function() end, function() end, function() end
     ClearOverrideBindings = function() W.bindings = {} end
     SetOverrideBindingClick = function(_, _, key, name) W.bindings[key] = _G[name] end

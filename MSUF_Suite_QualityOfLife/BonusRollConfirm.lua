@@ -40,19 +40,28 @@ local function Setup(self, prompt)
     text:SetPoint("TOP", prompt, "BOTTOM", 0, -5)
     text:SetText(S.Text("Hold Shift to confirm a bonus roll or pass"))
     text:SetTextColor(1, .82, 0)
-    RegisterStateDriver(host, "visibility", "[combat][petbattle][vehicleui] hide; show")
+end
+
+local function Close(self)
+    if not self.driving then return end
+    self.container:Hide()
+    UnregisterStateDriver(self.host, "visibility")
+    self.driving = nil
 end
 
 local function Update(self, event)
-    if NS.InCombat(event) then return end
+    if NS.InCombat(event) or NS.IsCombatLocked() then return end
     local prompt = NS.Safety.Field(BonusRollFrame, "PromptFrame")
     local visible = prompt and prompt:IsVisible()
     if not self.active or not S.Public(visible) or visible ~= true then
-        if self.container then self.container:Hide() end
+        Close(self)
         return
     end
     if not (prompt.RollButton and prompt.PassButton) then return end
+    if self.driving then return end
     if not self.container then Setup(self, prompt) end
+    RegisterStateDriver(self.host, "visibility", "[combat][petbattle][vehicleui] hide; show")
+    self.driving = true
     -- Also over a disabled Roll: BONUS_ROLL_ACTIVATE enables it again without a new prompt.
     self.container:Show()
 end
@@ -75,16 +84,17 @@ end
 function Guard:Refresh() Update(self) end
 
 function Guard:Disable()
-    if not self.container then return end
-    if not NS.InCombat() then
-        self.container:Hide()
+    if not self.driving then return end
+    if not NS.IsCombatLocked() then
+        Close(self)
         return
     end
     if not self.cleanup then
         local cleanup = S.CreateFrame("Frame")
         cleanup:SetScript("OnEvent", function(frame)
+            if NS.IsCombatLocked() then return end
             frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-            if not self.active then self.container:Hide() end
+            if not self.active then Close(self) end
         end)
         self.cleanup = cleanup
     end

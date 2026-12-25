@@ -175,15 +175,27 @@ local function ChatClosed(self)
     if Visible(QuestFrame) or Visible(GossipFrame) then Changed(self) end
 end
 
+local function ReleaseDrivers(owner, event)
+    if event then
+        if NS.IsCombatLocked() then return end
+        owner:UnregisterEvent(event)
+        if Keys.active then return end
+    end
+    Clear(Keys)
+    UnregisterStateDriver(owner, "msufdialog")
+    UnregisterStateDriver(owner, "visibility")
+end
+
 function Keys:Enable()
     if not self.owner then
         local owner = S.CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
         owner:SetFrameStrata("TOOLTIP")
         owner:SetAttribute("_onstate-msufdialog", [[if newstate == "blocked" then self:ClearBindings() end]])
+        owner:SetScript("OnEvent", ReleaseDrivers)
         self.owner = owner
-        RegisterStateDriver(owner, "msufdialog", "[combat][petbattle][vehicleui] blocked; normal")
-        RegisterStateDriver(owner, "visibility", "[combat][petbattle][vehicleui] hide; show")
     end
+    RegisterStateDriver(self.owner, "msufdialog", "[combat][petbattle][vehicleui] blocked; normal")
+    RegisterStateDriver(self.owner, "visibility", "[combat][petbattle][vehicleui] hide; show")
     local panel = NS.Safety.Field(GossipFrame, "GreetingPanel")
     self.scroll = NS.Safety.Field(panel, "ScrollBox")
     if not self.hooked then
@@ -217,8 +229,14 @@ end
 function Keys:Refresh() Changed(self) end
 
 function Keys:Disable()
-    Clear(self)
     if self.scroll then self.scroll:UnregisterCallback(ScrollBoxListMixin.Event.OnUpdate, self) end
+    if not self.owner then return end
+    if NS.IsCombatLocked() then
+        Clear(self)
+        self.owner:RegisterEvent("PLAYER_REGEN_ENABLED")
+    else
+        ReleaseDrivers(self.owner)
+    end
 end
 
 S.Install("dialogKeys", Keys)

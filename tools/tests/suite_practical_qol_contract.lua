@@ -191,7 +191,9 @@ local function DialogKeys(forever)
     end
     SecureHandlerWrapScript = function() end
     SecureHandlerSetFrameRef = function() end
-    RegisterStateDriver = function() end
+    local drivers = {}
+    RegisterStateDriver = function(_, state) drivers[state] = true end
+    UnregisterStateDriver = function(_, state) drivers[state] = nil end
     ClearOverrideBindings = function() bindings = {} end
     SetOverrideBindingClick = function(_, _, key, target) bindings[key] = target end
     GetBindingKey = function() end
@@ -264,9 +266,13 @@ local function DialogKeys(forever)
     hooks.QuestInfoItem_OnClick()
     assert(attrs[bindings.SPACE].clickbutton1 == QuestFrameCompleteQuestButton,
         "choosing the reward immediately enables keyboard completion")
+    keys.active = false
     keys:Disable()
+    assert(not next(drivers), "disabled dialog keys still have drivers")
     assert(not scrollUpdate and not bindings.SPACE, "disable releases the callback and bindings")
+    keys.active = true
     keys:Enable()
+    assert(drivers.msufdialog and drivers.visibility, "dialog drivers were not restored")
     assert(scrollUpdate and bindings.SPACE, "re-enabling reconnects the scroll callback and restores bindings")
 end
 
@@ -333,7 +339,14 @@ local function BonusRoll()
     local prompt = Frame("Frame")
     prompt.RollButton, prompt.PassButton = Frame("Button"), Frame("Button")
     BonusRollFrame = { PromptFrame = prompt }
+    local registered = false
+    UnregisterStateDriver = function(_, state)
+        assert(registered and state == "visibility" and not env.combat)
+        registered = false
+    end
     RegisterStateDriver = function(_, state, driver)
+        assert(not registered and not env.combat)
+        registered = true
         assert(state == "visibility" and driver:find("[combat]", 1, true), "the overlay drops out during combat")
     end
     GameTooltip = { IsOwned = function() return false end }
@@ -345,21 +358,23 @@ local function BonusRoll()
     assert(not guard.rollOverlay.attrs.type1 and not guard.passOverlay.attrs.type1,
         "an ordinary click cannot dispatch Roll or Pass")
     prompt:Hide()
-    assert(not guard.container.shown, "closing the native prompt removes its overlays")
+    assert(not registered and not guard.container.shown, "closing the native prompt removes its overlays")
     prompt:Show()
     guard:Refresh()
     -- BONUS_ROLL_DEACTIVATE and _ACTIVATE switch Roll without showing the prompt again.
     prompt.RollButton.enabled = false
     guard:Refresh()
     prompt.RollButton.enabled = true
-    assert(guard.rollOverlay.shown and guard.passOverlay.shown and guard.container.shown,
+    assert(registered and guard.rollOverlay.shown and guard.passOverlay.shown and guard.container.shown,
         "Roll came back from a server pause without its Shift guard")
     env.combat, guard.active = true, false
     guard:Disable()
     assert(guard.cleanup and guard.cleanup.events.PLAYER_REGEN_ENABLED, "protected cleanup survives module disable")
+    guard.cleanup.scripts.OnEvent(guard.cleanup, "PLAYER_REGEN_ENABLED")
+    assert(registered and guard.cleanup.events.PLAYER_REGEN_ENABLED)
     env.combat = false
     guard.cleanup.scripts.OnEvent(guard.cleanup, "PLAYER_REGEN_ENABLED")
-    assert(not guard.container.shown, "disabled overlays cannot return after combat")
+    assert(not registered and not guard.container.shown, "disabled overlays cannot return after combat")
 end
 
 
