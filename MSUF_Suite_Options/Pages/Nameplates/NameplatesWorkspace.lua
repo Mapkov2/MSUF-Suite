@@ -312,6 +312,20 @@ local LOOK_REASON = "Choose a nameplate look other than Blizzard under Look."
 local SIDE_REASONS = { enemy = "Skin enemy nameplates", friendly = "Skin friendly nameplates" }
 local OUTLINE_FIELDS = { Size = true, Style = true, Color = true }
 
+-- These enemy-prefixed Blizzard controls also apply to other skinned plates (CVars.lua).
+local SHARED_LOOKS = {
+    enemyTextMode = "hostile", enemyRarityIcon = "hostile", enemyNpcAuraMode = "hostile",
+    enemyNpcBuffs = "hostile", enemyNpcDebuffs = "hostile", enemyNpcControl = "hostile",
+    enemyCastEnabled = "any", enemyCastDisplay = "any", enemyCastSpellName = "any", enemyCastSpellIcon = "any",
+    enemyCastSpellTarget = "any", enemyCastImportant = "any", enemyCastTargetHighlight = "any",
+}
+local function OtherLook(key)
+    local group, setting = SHARED_LOOKS[key], P.NameplatesPreviewState.Setting
+    if not group then return false end
+    return setting("neutral", "look") ~= LOOK_BLIZZARD or group == "any"
+        and (setting("friendly", "look") ~= LOOK_BLIZZARD or setting("friendlyNpc", "look") ~= LOOK_BLIZZARD)
+end
+
 -- The reason a key of a plate type cannot be edited now (its own settings: outline, highlights, cast width), or nil.
 local function OwnReason(key, rule, scope, side)
     local Style, Stored = P.Suite.NameplateStyle, P.NameplatesRegistry.Stored
@@ -362,10 +376,7 @@ P.Gates[ID] = function(rule, key)
     end
     if not skin or ANY_LOOK[key] then return true end
     local activeScope = scope or Workspace.Kind()
-    -- Enemy and Neutral share the same NPC aura flags.
-    local sharedAura = rule.section == "auras" and key:match("^enemyNpc")
-    if P.NameplatesPreviewState.Setting(activeScope, "look") == LOOK_BLIZZARD
-        and (not sharedAura or P.NameplatesPreviewState.Setting("neutral", "look") == LOOK_BLIZZARD) then
+    if P.NameplatesPreviewState.Setting(activeScope, "look") == LOOK_BLIZZARD and not OtherLook(key) then
         return false, Tr(LOOK_REASON), P.Suite.NameplateKinds.Key(activeScope, "look"), "choice"
     end
     -- Target arrows can also show on friendly plates (their settings follow the enemy switch).

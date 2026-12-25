@@ -388,6 +388,20 @@ do
         end
     end
     saved.enemyLook, saved.neutralLook = config.enemyLook, config.neutralLook
+    saved.friendlyLook, saved.friendlyNpcLook = config.friendlyLook, config.friendlyNpcLook
+    saved.enemyCastEnabled, saved.enemyCastDisplay = config.enemyCastEnabled, config.enemyCastDisplay
+    local rules = P.catalog[ID].rules
+    P.SetMany(ID, { enemyLook = 2, neutralLook = 2, friendlyLook = 4, friendlyNpcLook = 2, enemyCastEnabled = 2, enemyCastDisplay = 2 })
+    Check(P.RuleEnabled(ID, rules.enemyCastEnabled) and P.RuleEnabled(ID, rules.enemyCastSpellIcon),
+        "Enemy look locked shared Friendly castbar controls")
+    Check(not P.RuleEnabled(ID, rules.enemyTextMode), "Friendly look unlocked hostile health text")
+    P.Set(ID, "friendlyLook", 2)
+    Check(not P.RuleEnabled(ID, rules.enemyCastEnabled), "all Blizzard looks unlocked castbars")
+    P.Set(ID, "friendlyNpcLook", 4)
+    Check(P.RuleEnabled(ID, rules.enemyCastEnabled), "Friendly NPC look did not unlock castbars")
+    P.Set(ID, "neutralLook", 4)
+    Check(P.RuleEnabled(ID, rules.enemyTextMode) and not P.RuleEnabled(ID, rules.enemyCastHeight),
+        "Neutral look should unlock hostile health text and leave Enemy cast height locked")
     P.SetMany(ID, { enemyLook = 2, neutralLook = 4, enemyNpcAuraMode = 1 })
     local neutral = PickerTick("auras", "neutral")
     Check(neutral and neutral.enabled, "Enemy look locked Neutral's shared NPC debuffs")
