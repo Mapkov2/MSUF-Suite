@@ -194,7 +194,7 @@ end
 
 local function OnOwnedLeave(button)
     if M.rewardRow == button then M.rewardRow = nil end
-    if GameTooltip:GetOwner() == button then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(button)
 end
 local function OnFindGroupEnter(button)
     local row = button.ownerRow
@@ -258,6 +258,7 @@ local function NewRow(self, key, kind)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", OnRowEnter)
     row:SetScript("OnLeave", OnOwnedLeave)
+    row:SetScript("OnHide", OnOwnedLeave)
     local stripe = S.CreateTexture(row, nil, "ARTWORK")
     local text = S.CreateFontString(row, nil, "OVERLAY")
     text:SetPoint("LEFT", 12, 0)
@@ -295,6 +296,7 @@ local function EnsureFindGroupButton(row)
     button:SetScript("PreClick", O.FindGroupPreClick)
     button:SetScript("OnEnter", OnFindGroupEnter)
     button:SetScript("OnLeave", OnOwnedLeave)
+    button:SetScript("OnHide", OnOwnedLeave)
     local icon = S.CreateTexture(button, nil, "ARTWORK")
     icon:SetAtlas("socialqueuing-icon-eye")
     icon:SetSize(15, 15)

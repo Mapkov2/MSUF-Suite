@@ -497,7 +497,7 @@ function O.EnsureItemButton(row, onLeave)
     -- the tracker's event-driven count and cooldown, without a range poll.
     button:SetScript("OnUpdate", nil)
     button:SetScript("OnShow", nil)
-    button:SetScript("OnHide", nil)
+    button:SetScript("OnHide", onLeave)
     button:SetScript("OnEvent", nil)
     button:UnregisterAllEvents()
     button:SetSize(22, 22)

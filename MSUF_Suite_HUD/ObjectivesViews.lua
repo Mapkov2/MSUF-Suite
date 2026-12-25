@@ -256,7 +256,7 @@ end
 O.SelectView = SelectView
 
 local function HideTip(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(button)
 end
 
 local function ControlTip(button)
@@ -293,6 +293,7 @@ function O.PaintPin(self, row, item, inset)
         button:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2")
         button:SetScript("OnEnter", ControlTip)
         button:SetScript("OnLeave", HideTip)
+        button:SetScript("OnHide", HideTip)
         button:SetScript("OnClick", PinClick)
         row.pinButton = button
     end

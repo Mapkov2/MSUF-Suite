@@ -97,9 +97,8 @@ local function Setup(button)
     button.icon = icon
     Decorate(button, true)
     button:SetScript("OnEnter", ShowItem)
-    button:SetScript("OnLeave", function(owner)
-        if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
-    end)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    button:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
 end
 
 -- Called by the protected shortcut owner out of combat only. Keep the

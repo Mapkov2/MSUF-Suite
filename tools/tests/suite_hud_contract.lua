@@ -324,7 +324,8 @@ local suite = { Client = { isMainline = true, isForever = flavor == "Forever" },
     MSUFMedia = { font = SUITE_FONT }, Shape = { Family = function() return "square" end },
     ShapeArt = { Follow = function() end },
     Suite = { instances = {}, editMode = false, catalog = flavor == "Mainline" and { chamberControls = { isInTrainingRoom = function() return false end } } or {} },
-    Safety = { IsForbidden = function() return false end,
+    Safety = { HideOwnedTooltip = dofile(root .. "/tools/tests/suite_test_support.lua").LoadPlatform(root).Safety.HideOwnedTooltip,
+        IsForbidden = function() return false end,
         CanAccessFrame = function(frame) return type(frame) == "table" and not frame.inaccessible end,
         Field = function(owner, key) return type(owner) == "table" and owner[key] or nil end },
     IsCombatLocked = function() return false end,
@@ -633,6 +634,9 @@ assert(questRow.text.width and questRow.text.width > 0 and questRow.text.width <
 questRow.OnEnter(questRow)
 assert(GameTooltip.shown and GameTooltip.owner == questRow and GameTooltip.link == "quest:42",
     "a quest row did not show its quest tooltip")
+questRow.OnHide(questRow)
+assert(not GameTooltip.shown, "hidden quest row kept its tooltip")
+questRow.OnEnter(questRow)
 questRow.OnLeave(questRow)
 assert(not GameTooltip.shown, "leaving a quest row kept its tooltip")
 local achievementHover = { achievementID = 99, menuTitle = "Heroic" }
@@ -1574,6 +1578,9 @@ do
     assert(not button.OnUpdate and not button.Cooldown.mouse and button.mouse)
     button:OnEnter()
     assert(GameTooltip.shown and GameTooltip.owner == button and GameTooltip.item == 42)
+    button:OnHide()
+    assert(not GameTooltip.shown, "hidden quest item button kept its tooltip")
+    button:OnEnter()
     button:OnLeave()
     assert(not GameTooltip.shown, "leaving the quest item button kept its tooltip")
     Press("RightButton")

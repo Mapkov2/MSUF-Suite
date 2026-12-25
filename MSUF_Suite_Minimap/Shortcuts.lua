@@ -61,16 +61,18 @@ local function Cell(key, action)
     end)
     button:SetScript("OnDragStop", Stop)
     button:SetScript("OnHide", Stop)
+    button:HookScript("OnHide", NS.Safety.HideOwnedTooltip)
     button:SetScript("OnClick", function()
         if not NS.InCombat() then action[3](button) end
     end)
     button:SetScript("OnEnter", function()
+        if NS.Safety.IsForbidden(GameTooltip) then return end
         GameTooltip:SetOwner(button, "ANCHOR_BOTTOM")
         GameTooltip:SetText(S.Text(action[1]))
         GameTooltip:AddLine(S.Text("Drag to reorder"))
         GameTooltip:Show()
     end)
-    button:SetScript("OnLeave", function() if GameTooltip:IsOwned(button) then GameTooltip:Hide() end end)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
     MM.HookHover(button)
     cells[key] = button
 end

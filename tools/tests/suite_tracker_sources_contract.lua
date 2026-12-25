@@ -265,6 +265,7 @@ local suite = { Client = { isMainline = true, isForever = forever }, Suite = { i
     IsSecret = function(value) return value == secret end, RestrictedNotice = function() return "restricted" end,
     HUDTextArgs = function() end, Shape = { Family = function() return "square" end } }
 local S = suite.Suite
+suite.Safety.HideOwnedTooltip = Support.LoadPlatform(root).Safety.HideOwnedTooltip
 Support.IconSampling(root, S)
 S.Public = function(value) return value ~= secret end
 S.Number = function(value) return S.Public(value) and type(value) == "number" and value == value end

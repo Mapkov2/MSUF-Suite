@@ -313,6 +313,7 @@ local function PointerLeft()
     if panel:IsShown() then ArmClose() end
 end
 local function ShowTip(self)
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     MM.ScaleTooltip(self)
     GameTooltip:SetText(S.BlizzardText("ADDONS", "Addon buttons"))
@@ -320,16 +321,13 @@ local function ShowTip(self)
     GameTooltip:AddLine(S.Text("Right-click to detach single buttons or collect them again."), 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
 end
-local function HideTip(self)
-    if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-end
 local function ToggleEnter(self)
     ShowTip(self)
     PointerEntered()
     if M.active and M.config.drawerOpenOnHover and not panel:IsShown() then panel:Show() end
 end
 local function ToggleLeave(self)
-    HideTip(self)
+    MM.HideInfoTooltip(self)
     PointerLeft()
 end
 local function EnsureDrawer()
@@ -349,6 +347,7 @@ local function EnsureDrawer()
     toggle:SetScript("OnClick", TogglePanel)
     toggle:SetScript("OnEnter", ToggleEnter)
     toggle:SetScript("OnLeave", ToggleLeave)
+    toggle:SetScript("OnHide", MM.HideInfoTooltip)
     toggle:Hide()
     panel = S.CreateFrame("Frame", nil, host)
     panel:SetFrameStrata("DIALOG")
