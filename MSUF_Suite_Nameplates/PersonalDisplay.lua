@@ -174,6 +174,13 @@ end
 local function OnEvent(_, event, unit)
     if event == "ADDON_LOADED" and (not NS.Public(unit) or unit ~= "Blizzard_PersonalResourceDisplay") then return end
     if (event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE") and (not NS.Public(unit) or unit ~= "player") then return end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if NS.InCombat() and not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("nameplates:personal-display", Personal.Refresh, true)
+            return
+        end
+        if NS.CombatGate then NS.CombatGate.Cancel("nameplates:personal-display") end
+    end
     Personal.Refresh()
 end
 
@@ -198,6 +205,7 @@ function Personal.Configure(module)
 end
 
 function Personal.Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("nameplates:personal-display") end
     if not active then return end
     active = false
     for _, event in ipairs(ownEvents) do eventFrame:UnregisterEvent(event) end

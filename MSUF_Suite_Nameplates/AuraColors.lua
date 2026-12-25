@@ -314,7 +314,7 @@ local function ConfigureSet(set, c, kind, force)
     end
     local spec, plan = A.Spec(), set.plan
     local textures = private.Textures
-    local texture = textures and textures.healthFill
+    local texture = textures and textures.ScopeHealthFill and textures.ScopeHealthFill(kind)
     local sameStyle = plan and plan.spec == spec and plan.data == data and plan.all == all and plan.none == none
         and plan.warn == warn and plan.individual == individual and plan.texture == texture
     if not force and sameStyle then return false end
@@ -324,8 +324,9 @@ local function ConfigureSet(set, c, kind, force)
     if sameStyle and A.SelectUnchanged(set.decodedRows, set.rows) then return false end
     local selected = A.Selected(set.decodedRows)
     local rulesChanged = not SameRows(set.rows, selected)
-    local changed = not plan or plan.all ~= all or plan.none ~= none or plan.warn ~= warn
-        or plan.individual ~= individual or plan.texture ~= texture or rulesChanged
+    local structural = not plan or plan.all ~= all or plan.none ~= none or plan.warn ~= warn
+        or plan.individual ~= individual or rulesChanged
+    local textureChanged = not plan or plan.texture ~= texture
     if rulesChanged then
         -- Native AuraContainer stores candidate tables and only reads their IDs.
         for _, row in ipairs(selected) do
@@ -342,8 +343,8 @@ local function ConfigureSet(set, c, kind, force)
     plan.spec, plan.data, plan.all, plan.none = spec, data, all, none
     plan.warn, plan.individual, plan.texture = warn, individual, texture
     set.plan = plan
-    if changed then set.revision = set.revision + 1 end
-    return changed
+    if structural then set.revision = set.revision + 1 end
+    return structural or textureChanged
 end
 
 function Colors.Configure(c, force)
@@ -388,7 +389,7 @@ function Colors.Apply(uf, unit, enemy, scope)
         return
     end
     local textures = private.Textures
-    local path = textures and textures.focusFill and textures.HealthFill(uf) or set.plan.texture
+    local path = textures and textures.HealthFill and textures.HealthFill(uf) or set.plan.texture
     if state.revision ~= set.revision or state.set ~= set or state.fill ~= fill then
         ConfigureState(state, set, health, path)
     else

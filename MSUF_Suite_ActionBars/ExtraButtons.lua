@@ -199,6 +199,8 @@ function AB.SyncSpecialButtons()
 end
 
 function AB.StopSpecialButtons()
+    AB.specialPending = nil
+    if NS.CombatGate then NS.CombatGate.Cancel("actionbars:special-buttons") end
     RestoreButtons()
     for texture, alpha in pairs(art) do
         texture:SetAlpha(alpha)

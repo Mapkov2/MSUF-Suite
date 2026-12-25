@@ -406,6 +406,12 @@ function Resource.Selection(added)
     if not added then Update() end
 end
 
+local function FinishRegenFrameRow()
+    if not Resource.frameEnabled or NS.InCombat() then return end
+    RefreshFrameRow()
+    Update()
+end
+
 local function OnEvent(_, event, unit, token)
     if event == "UNIT_POWER_UPDATE" and NS.Public(token) and token ~= powerToken then return end
     if event == "UNIT_POWER_UPDATE" or event == "RUNE_POWER_UPDATE" then
@@ -414,8 +420,13 @@ local function OnEvent(_, event, unit, token)
         -- The points moved to another target: show them without feedback.
         Update()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        RefreshFrameRow()
-        Update()
+        if NS.InCombat() and not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("nameplates:target-resource", FinishRegenFrameRow, true)
+        else
+            if NS.CombatGate then NS.CombatGate.Cancel("nameplates:target-resource") end
+            RefreshFrameRow()
+            Update()
+        end
     else
         if event == "PLAYER_SPECIALIZATION_CHANGED" or event == "UNIT_DISPLAYPOWER" or event == "UNIT_MAXPOWER" then
             if not NS.Public(unit) or unit ~= "player" then return end
@@ -459,7 +470,10 @@ function Resource.Configure(module)
     Resource.targetUF = nil
     Hide()
     HideFrameRow()
-    if not Resource.enabled then return end
+    if not Resource.enabled then
+        if NS.CombatGate then NS.CombatGate.Cancel("nameplates:target-resource") end
+        return
+    end
     Resolve()
     if not watcher then watcher = CreateFrame("Frame") watcher:SetScript("OnEvent", OnEvent) end
     if power then watcher:RegisterUnitEvent("UNIT_POWER_UPDATE", "player") end

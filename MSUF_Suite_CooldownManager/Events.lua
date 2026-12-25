@@ -386,17 +386,20 @@ local function OnTargetUnitChanged(_, event, unit)
         C.AuraButtons.TargetMissingChanged()
     end
 end
--- A restriction ended (M+ key, PvP match, encounter): aura restyles that
--- sealed buttons held back run next frame, not at the next combat end.
--- Registered only while aura containers or overlays exist.
+-- Restriction end runs deferred aura and glow restyles next frame.
 local RESTRICTION_OFF = Enum.AddOnRestrictionState.Inactive
+function Events.FlushPendingActionGlows()
+    if not M.active or not C.ActionGlows.pending or NS.InCombat() then return end
+    if NS.CombatGate then NS.CombatGate.Cancel("cdm:action-glows") end
+    C.ActionGlows.Refresh()
+end
 local function OnRestriction(_, _, _, state)
     C.DisplayRules.Restrictions()
     if Public(state) and state == RESTRICTION_OFF then
         if next(C.Auras.pending) or C.Alerts.pending or C.AuraGlows.HasParkedGates() then
             C_Timer.After(0, C.Auras.FlushPending)
         end
-        if C.ActionGlows.pending then C_Timer.After(0, C.ActionGlows.Refresh) end
+        if C.ActionGlows.pending then C_Timer.After(0, Events.FlushPendingActionGlows) end
     end
 end
 local function OnTotemRestriction(...)
@@ -404,10 +407,7 @@ local function OnTotemRestriction(...)
     OnRestriction(...)
 end
 
--- The override changes spell, texture and routing of entries with that
--- base. Both lookups are by base spell: a base nothing tracks costs two
--- reads. The new ID is routed at once; the full index rebuild waits for
--- the end of combat.
+-- Overrides update spell, texture and routing by base spell; full index rebuild waits for combat end.
 local function Overridden(entry)
     if entry.src ~= "b" and entry.src ~= "s" then return end
     Flush.MarkChanged(entry, true)
@@ -589,8 +589,11 @@ local function SeedCategories()
         end
     end
 end
------------------------------------------------------------------- combat edges
+function Events.FinishActionGlows()
+    if M.active and not NS.InCombat() then C.ActionGlows.Refresh() end
+end
 local function OnCombatStart()
+    if NS.CombatGate then NS.CombatGate.Cancel("cdm:action-glows") end
     C.state.inCombat = true
     if C.state.assistIcon then C.Effects.RecommendationVisibility() end
     C.Preview.HideLabels()
@@ -602,9 +605,6 @@ local function OnCombatStart()
     C.Alerts.CombatStart()
     UpdateAssist()
 end
--- Protected work parked during combat (aura structure, state drivers,
--- sounds, the first-run capture) runs here, and so do the routing rebuild
--- and category seeds combat held back.
 local function OnCombatEnd()
     C.state.inCombat = false
     if C.state.assistIcon then C.Effects.RecommendationVisibility() end
@@ -619,10 +619,13 @@ local function OnCombatEnd()
     C.DisplayRules.Stock()
     C.Visibility.FlushPending()
     C.Auras.FlushPending()
-    C.ActionGlows.Refresh()
+    if NS.InCombat() and not NS.IsCombatLocked() and NS.CombatGate then
+        NS.CombatGate.RunOrDefer("cdm:action-glows", Events.FinishActionGlows, true)
+    else
+        if NS.CombatGate then NS.CombatGate.Cancel("cdm:action-glows") end
+        C.ActionGlows.Refresh()
+    end
     if C.Layout.CombatEnded() then OnScale() end
-    -- MSUF's skin work a scale change in combat deferred (anchor footprint,
-    -- icon decorations).
     C.Layout.SettleAnchors()
     C.Icons.CombatEnded()
     if assistMode == "poll" then
@@ -631,8 +634,7 @@ local function OnCombatEnd()
     end
     CaptureAfterCombat()
     if staleRoutes then
-        staleRoutes = false
-        dirty.index = true
+        staleRoutes, dirty.index = false, true
         Schedule()
     end
     if seedLater then
@@ -642,11 +644,6 @@ local function OnCombatEnd()
 end
 -- Context:Event's named option: the handler also runs in combat.
 local IN_COMBAT = { inCombat = true }
--- The payload storms of the 2026-10-07 raid trace (60 s) reach their
--- handlers straight from the context's direct frame (Runtime.lua
--- DirectEvent), without RouteEvent and a Dispatch each: SPELL_UPDATE_COOLDOWN
--- 1,596, SPELL_UPDATE_USABLE 1,291 (the usability sweep's trigger) and
--- BAG_UPDATE_COOLDOWN 686 (the item refresh's trigger) events.
 local DIRECT = { inCombat = true, direct = true }
 local EVENT_OPTIONS = { SPELL_UPDATE_COOLDOWN = DIRECT, SPELL_UPDATE_USABLE = DIRECT, BAG_UPDATE_COOLDOWN = DIRECT }
 local function Want(event, on, handler, unit)
@@ -749,6 +746,7 @@ end
 -- Disable: the poll stops, every event goes and routing work parked for the
 -- end of combat is dropped; parked driver work keeps its combat end.
 function Events.Release(context)
+    if NS.CombatGate then NS.CombatGate.Cancel("cdm:action-glows") end
     Events.ReleaseItems(context)
     C.KickMark.Release()
     C.DisplayRules.Release()

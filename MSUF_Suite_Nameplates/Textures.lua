@@ -527,23 +527,23 @@ function Textures.Configure(settings, styles)
     return hadTextures and not Textures.inUse
 end
 
--- The health background texture the plates of a plate type get (nil: Blizzard's backdrop).
 function Textures.HealthBackground(scope)
     local look = looks[scope]
     return look and look.back
 end
-
 function Textures.HasHealthBackground(uf)
     local state = uf and healthStates[uf]
     return state and state.back ~= nil
 end
-
 local function FillOf(uf, look)
     if not look then return end
     if uf == Textures.focusUF and look.focus then return look.focus end
     return look.fill
 end
-
+function Textures.ScopeHealthFill(scope)
+    local look = looks[scope]
+    return look and look.fill
+end
 function Textures.HealthFill(uf)
     return FillOf(uf, looks[PlateScope(uf)])
 end
@@ -653,9 +653,9 @@ local function Apply(uf, reset, look, background, deferSpark)
     end
     return healthDone and castDone and absorbDone and shapeDone
 end
-local function FlushDeferred(frame)
-    if NS.IsCombatLocked() then return end
-    frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+local function DrainDeferred()
+    if NS.InCombat and NS.InCombat() or NS.IsCombatLocked() then return end
+    if restoreFrame then restoreFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
     listening = false
     for uf, restore in pairs(deferred) do
         if restore or not Textures.inUse then
@@ -666,9 +666,17 @@ local function FlushDeferred(frame)
         end
     end
 end
+local function FlushDeferred()
+    if NS.IsCombatLocked() then return end
+    if NS.CombatGate and NS.InCombat and NS.InCombat() then
+        NS.CombatGate.RunOrDefer("nameplates:textures", DrainDeferred)
+        return
+    end
+    DrainDeferred()
+end
 
 Defer = function(uf, restore)
-    if not NS.IsCombatLocked() then return end
+    if not (NS.InCombat and NS.InCombat() or NS.IsCombatLocked()) then return end
     deferred[uf] = restore
     if listening then return end
     if not restoreFrame then

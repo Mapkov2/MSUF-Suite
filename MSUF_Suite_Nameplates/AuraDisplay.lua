@@ -115,12 +115,19 @@ end
 
 local Accessible = private.CanAccessContext
 
+local function OnWaitEvent(_, event)
+    if event == "PLAYER_REGEN_ENABLED" and NS.InCombat() and not NS.IsCombatLocked() and NS.CombatGate then
+        NS.CombatGate.RunOrDefer("nameplates:aura-display", Display.Resume)
+        return
+    end
+    Display.Resume()
+end
 local function Wait(uf)
     pending[uf] = true
     if waitListening then return end
     if not waitFrame then
         waitFrame = CreateFrame("Frame")
-        waitFrame:SetScript("OnEvent", function() Display.Resume() end)
+        waitFrame:SetScript("OnEvent", OnWaitEvent)
     end
     waitFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     waitFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -740,9 +747,7 @@ function Display.Configure(config, spellDataChanged)
         return wasActive == true
     end
     if spellDataChanged and plan and not Model.SpellInputsChanged(config, plan) then
-        if next(plan.artIDs) and Filter.SeedArt(plan) then
-            Filter.RepaintArt(plan, states)
-        end
+        if next(plan.artIDs) and Filter.SeedArt(plan) then Filter.RepaintArt(plan, states) end
         return false
     end
     local nextPlan = Model.Plan(config, nil, true)
@@ -758,9 +763,7 @@ function Display.Configure(config, spellDataChanged)
         and nextPlan.iconShape == plan.iconShape and nextPlan.fontRevision == plan.fontRevision then
         -- Identical rows can belong to a different spec or depend on different talents.
         plan.liveSpec, plan.liveDots = nextPlan.liveSpec, nextPlan.liveDots
-        if spellDataChanged and next(plan.artIDs) and Filter.SeedArt(plan) then
-            Filter.RepaintArt(plan, states)
-        end
+        if spellDataChanged and next(plan.artIDs) and Filter.SeedArt(plan) then Filter.RepaintArt(plan, states) end
         return false
     end
     Filter.PrepareDisplay(nextPlan)
@@ -784,11 +787,10 @@ function Display.Resume()
     if active and repaint then repaint(owner, pending) end
     Unwait()
 end
-
 function Display.SetEditMode(enabled) editMode = enabled == true end
 function Display.Bind(module, refresh, listenEvent) owner, repaint, listen = module, refresh, listenEvent end
-
 function Display.Release()
+    if NS.CombatGate then NS.CombatGate.Cancel("nameplates:aura-display") end
     active, Display.inUse, targetUF = false, false, nil
     SyncArtEvent()
     if NS.HostBridge and plan and plan.iconSkin then NS.HostBridge.WatchIconSkins("nameplates", false) end
@@ -798,13 +800,9 @@ function Display.Release()
         NS.Client.CancelAuraBuild(ramping)
         rampBlocked = nil
     end
-    for index = 1, waitCount do
-        ramping[waiting[index]], waiting[index] = nil, nil
-    end
+    for index = 1, waitCount do ramping[waiting[index]], waiting[index] = nil, nil end
     waitCount = 0
     for uf in pairs(states) do Display.Restore(uf) end
-    for uf in pairs(pending) do
-        if not states[uf] then pending[uf] = nil end
-    end
+    for uf in pairs(pending) do if not states[uf] then pending[uf] = nil end end
     Unwait()
 end

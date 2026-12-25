@@ -586,6 +586,7 @@ end
 -- runs isolated (Dispatch), as Context:Release does: one that raises is
 -- reported and every later step still runs.
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("actionbars:regen") end
     Dispatch(AB.StopSpecialButtons)
     Dispatch(S.RestoreCVar, "actionbars", "AutoPushSpellToActionBar")
     Dispatch(AB.Masque.Release)

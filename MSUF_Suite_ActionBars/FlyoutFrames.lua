@@ -234,6 +234,7 @@ local function Enter(button)
     local entry, box = button.entry, button:GetParent()
     if not entry or box.tooltip == TOOLTIP.NEVER or box.tooltip == TOOLTIP.OUT_OF_COMBAT and NS.InCombat() then return end
     local tip = GameTooltip
+    if not tip or NS.Safety.IsForbidden(tip) then return end
     tip:SetOwner(button, "ANCHOR_RIGHT")
     if entry.kind == "toy" then
         tip:SetToyByItemID(entry.id)
@@ -250,7 +251,7 @@ local function Enter(button)
 end
 
 local function Leave(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(button)
 end
 
 local function Anchor(box)
@@ -299,7 +300,6 @@ local function Hidden(box)
     if openCountBox == box then openCountBox = nil end
     AB.Flyouts.WatchOpen(nil)
     AB.FlyoutEdit.FlyoutClosed(box)
-    for _, button in ipairs(box.entries) do Leave(button) end
 end
 
 function Frames.RefreshBagCounts()
@@ -417,6 +417,7 @@ local function NewEntry(box, index)
     button.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
     button:SetScript("OnEnter", Enter)
     button:SetScript("OnLeave", Leave)
+    button:SetScript("OnHide", Leave)
     button:SetScript("OnDragStart", Drag)
     button:SetScript("OnReceiveDrag", Receive)
     button:SetScript("PreClick", BeforeClick)

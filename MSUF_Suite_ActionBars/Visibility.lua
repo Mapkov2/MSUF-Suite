@@ -305,7 +305,7 @@ end
 -- method is hooked.
 function AB.UpdateButtonTooltip(button)
     local rec = M.active and AB.records[button]
-    if not rec or NS.Safety.IsForbidden(GameTooltip) or GameTooltip:GetOwner() ~= button then return end
+    if not rec or not NS.Safety.IsTooltipOwned(button) then return end
     if rec.filled and TooltipAllowed(rec.bar) then AB.ShowTooltip(rec) else GameTooltip:Hide() end
 end
 
@@ -313,8 +313,8 @@ local function ButtonTooltip(rec)
     local allowed = TooltipAllowed(rec.bar)
     if rec.owned and not rec.native then
         if allowed then AB.ShowTooltip(rec) end
-    elseif not allowed and GameTooltip:GetOwner() == rec.button and not KeybindModeOpen() then
-        GameTooltip:Hide()
+    elseif not allowed and not KeybindModeOpen() then
+        NS.Safety.HideOwnedTooltip(rec.button)
     end
 end
 
@@ -464,6 +464,13 @@ function AB.ApplyVisibility(only, instant)
     if not only then AB.Reveal(8, S.editMode == true) end
 end
 
+-- The spellbook's status uses Blizzard's bar visibility, even when those
+-- buttons are displayed by the Suite. Bar 10 has no Blizzard action slots.
+-- Correct just the rendered status line on the spellbook's own hover path.
+local SPELLBOOK_PAGE = "PlayerSpellsFrame.SpellBookFrame.DisplayedSpellsChanged"
+local spellBookRows = {}
+local watchingSpellBook
+
 function AB.StopVisibility()
     AB.StopVisibilityContexts()
     for index = 1, AB.BAR_COUNT do
@@ -482,6 +489,10 @@ function AB.StopVisibility()
     end
     AB.dragging, AB.dragPending = nil, nil
     AB.ForgetReveal()
+    if watchingSpellBook then
+        EventRegistry:UnregisterCallback(SPELLBOOK_PAGE, spellBookRows)
+        watchingSpellBook = nil
+    end
 end
 
 -- The toggle bindings. Settings are locked in combat, so a toggle pressed
@@ -493,43 +504,55 @@ local function SwitchBar(index)
     local values = NS.ActionBarSwitchValues(S.Config("actionbars"), index)
     return values ~= nil and S.SetMany("actionbars", values) == true
 end
-local function FlushToggles()
-    toggleFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+local function RunQueuedToggles()
+    if NS.InCombat() then return end
+    if toggleFrame then toggleFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
     for index in pairs(queuedToggles) do
         queuedToggles[index] = nil
         SwitchBar(index)
     end
 end
+local function FlushToggles()
+    if NS.IsCombatLocked() then return end
+    if NS.InCombat() and NS.CombatGate then
+        if toggleFrame then toggleFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+        NS.CombatGate.RunOrDefer("actionbars:toggle-bindings", RunQueuedToggles)
+        return
+    end
+    if NS.CombatGate then NS.CombatGate.Cancel("actionbars:toggle-bindings") end
+    RunQueuedToggles()
+end
 local function QueueToggle(index)
     local title = S.Text(NS.ActionBarTitles[index])
     if queuedToggles[index] then
         queuedToggles[index] = nil
+        if not next(queuedToggles) then
+            if toggleFrame then toggleFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+            if NS.CombatGate then NS.CombatGate.Cancel("actionbars:toggle-bindings") end
+        end
         S.Print(S.Text("%s stays as it is."):format(title))
         return
     end
     queuedToggles[index] = true
-    if not toggleFrame then
-        toggleFrame = S.CreateFrame("Frame")
-        toggleFrame:SetScript("OnEvent", FlushToggles)
+    if not NS.IsCombatLocked() and NS.CombatGate then
+        NS.CombatGate.RunOrDefer("actionbars:toggle-bindings", RunQueuedToggles)
+    else
+        if not toggleFrame then
+            toggleFrame = S.CreateFrame("Frame")
+            toggleFrame:SetScript("OnEvent", FlushToggles)
+        end
+        toggleFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     end
-    toggleFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
     S.Print(S.Text("%s switches when combat ends."):format(title))
 end
 function S.ToggleActionBar(index)
     if not AB.Available(index) then return false end
-    if NS.IsCombatLocked() then
+    if queuedToggles[index] or NS.InCombat() then
         QueueToggle(index)
         return false
     end
     return SwitchBar(index)
 end
-
--- The spellbook's status uses Blizzard's bar visibility, even when those
--- buttons are displayed by the Suite. Bar 10 has no Blizzard action slots.
--- Correct just the rendered status line on the spellbook's own hover path.
-local SPELLBOOK_PAGE = "PlayerSpellsFrame.SpellBookFrame.DisplayedSpellsChanged"
-local spellBookRows = {}
-local watchingSpellBook
 
 local function EnabledSpellBar(index)
     local bar = AB.bars[index]

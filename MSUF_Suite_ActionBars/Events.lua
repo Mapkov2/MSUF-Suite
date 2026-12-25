@@ -294,7 +294,8 @@ local function FormsChanged()
     end
 end
 
-local function RegenEnabled()
+local function FinishRegen()
+    if not M.active or NS.InCombat() then return end
     AB.Virtual.Resume()
     if AB.qualityPending then AB.RestorePendingQuality() end
     Virtual.RefreshMacros()
@@ -310,8 +311,19 @@ local function RegenEnabled()
         AB.attributesPending = nil
         AB.UpdateClickAttributes()
     end
+    if AB.specialPending then AB.SyncSpecialButtons() end
     if AB.dragPending or AB.dragging then AB.ApplyDrag() end
     if protected.grid or protected.routing or next(gridBars) then Schedule() end
+end
+
+local function RegenEnabled()
+    if NS.IsCombatLocked() then return end
+    if NS.InCombat() and NS.CombatGate then
+        NS.CombatGate.RunOrDefer("actionbars:regen", FinishRegen, true)
+        return
+    end
+    if NS.CombatGate then NS.CombatGate.Cancel("actionbars:regen") end
+    FinishRegen()
 end
 
 -- A new UI scale or resolution moves the pixel grid: one refresh per burst,

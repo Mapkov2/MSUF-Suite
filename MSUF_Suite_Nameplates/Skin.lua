@@ -603,33 +603,35 @@ local function ApplyPending(pending)
     end
 end
 
--- Only the plates a write held back are applied again; the others are current
--- (2026-10-11 raid trace: a module-wide flag repainted every shown plate).
--- Quests to read again (Roles.RetryQuests) still take every plate.
-local function OnCombatEnded(module)
+local function FinishCombatEnded()
+    if not M.active or NS.InCombat() then return end
     Extensions.OnCombatEnded()
     Status.Flush()
     AuraDisplay.Resume()
-    NS.SyncFriendlyNameplates(module)
-    if module.cvarsPending then CVars.Apply(module) end -- CVar writes held back for combat (CVars.Apply).
+    NS.SyncFriendlyNameplates(M)
+    if M.cvarsPending then CVars.Apply(M) end
     NameText.FlushRestores()
-    local retryQuests = Roles.RetryQuests()
-    local pending = module.pendingPlates
+    local retryQuests, pending = Roles.RetryQuests(), M.pendingPlates
     if not next(pending) then
         if retryQuests then
-            CancelQuestRefresh(module)
-            RefreshActive(module)
+            CancelQuestRefresh(M)
+            RefreshActive(M)
         end
         return
     end
     if retryQuests then
         for uf in pairs(pending) do pending[uf] = nil end
         EachPlate(ApplyPlate)
-    elseif next(pending) then
+    else
         ApplyPending(pending)
     end
 end
-
+local function OnCombatEnded()
+    if NS.IsCombatLocked() then return end
+    if NS.InCombat() and NS.CombatGate then return NS.CombatGate.RunOrDefer("nameplates:combat-end", FinishCombatEnded, true) end
+    if NS.CombatGate then NS.CombatGate.Cancel("nameplates:combat-end") end
+    FinishCombatEnded()
+end
 local CONTEXT_EVENTS = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_CHANGED",
     "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_SPECIALIZATION_CHANGED", "ZONE_CHANGED" }
 local function Listen(self, event, callback) self.context:Event(event, callback, IN_COMBAT) end
@@ -753,8 +755,8 @@ function M:ResetCVarBaseline()
     self.rarityBefore, self.infoTextApplied, self.flagsBefore = nil, nil, nil
     self.friendlyNpcNamesOnly, self.npcLock, self.enemyOn, self.neutralOn = nil, nil, nil, nil
 end
-
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("nameplates:combat-end") end
     CancelQuestRefresh(self)
     self.active = false
     self.friendlyVisibility, self.friendlyVisibilityPending, self.friendlyVisibilityWriting, self.friendlyNpcNamesOnly = nil, nil, nil, nil
@@ -790,7 +792,6 @@ function M:Disable()
     Mouseover.Disable()
     Selection.RestoreAll()
 end
-
 Layout.Bind(M, plain)
 Textures.Bind(M.visuals)
 Text.Bind(M)

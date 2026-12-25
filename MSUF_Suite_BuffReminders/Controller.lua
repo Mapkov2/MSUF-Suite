@@ -5,49 +5,31 @@ local IN_COMBAT = { inCombat = true }
 -- The secure row hides in combat and releases all but its resume and compile listeners.
 local M = R.NewState({})
 local Public = S.Public
-local RETAINED_EVENTS = {
-    "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
-    "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
-}
-local DISPLAY_EVENTS = {
-    "PLAYER_REGEN_DISABLED", "PLAYER_ALIVE", "PLAYER_DEAD", "PLAYER_UNGHOST",
-    "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "VEHICLE_UPDATE",
-}
-local COMPILE_EVENTS = {
-    SPELLS_CHANGED = true, PLAYER_REGEN_ENABLED = true, PLAYER_SPECIALIZATION_CHANGED = true,
+local RETAINED_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED",
+    "PLAYER_SPECIALIZATION_CHANGED", "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED" }
+local DISPLAY_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_ALIVE", "PLAYER_DEAD", "PLAYER_UNGHOST",
+    "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "VEHICLE_UPDATE" }
+local COMPILE_EVENTS = { SPELLS_CHANGED = true, PLAYER_REGEN_ENABLED = true, PLAYER_SPECIALIZATION_CHANGED = true,
     PLAYER_EQUIPMENT_CHANGED = true, WEAPON_SLOT_CHANGED = true,
-    PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true, PLAYER_LEVEL_CHANGED = true,
-}
--- While suspended, remember which inputs CompileAfterCombat needs to
--- revisit. Weapon swaps also send PLAYER_EQUIPMENT_CHANGED. Roster events
--- are registered only when group options need them.
-local OWED = {
-    SPELLS_CHANGED = "compile", PLAYER_SPECIALIZATION_CHANGED = "compile", PLAYER_EQUIPMENT_CHANGED = "compile",
-    PLAYER_ENTERING_WORLD = "compile", ZONE_CHANGED_NEW_AREA = "compile", PLAYER_LEVEL_CHANGED = "compile",
-    BAG_UPDATE_DELAYED = "bags", GROUP_ROSTER_UPDATE = "roster", PLAYER_ROLES_ASSIGNED = "roster",
-}
+    PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true, PLAYER_LEVEL_CHANGED = true }
+local OWED = { SPELLS_CHANGED = "compile", PLAYER_SPECIALIZATION_CHANGED = "compile",
+    PLAYER_EQUIPMENT_CHANGED = "compile", PLAYER_ENTERING_WORLD = "compile",
+    ZONE_CHANGED_NEW_AREA = "compile", PLAYER_LEVEL_CHANGED = "compile",
+    BAG_UPDATE_DELAYED = "bags", GROUP_ROSTER_UPDATE = "roster", PLAYER_ROLES_ASSIGNED = "roster" }
 local BAG_EVENTS = { BAG_UPDATE_DELAYED = true, PLAYER_ENTERING_WORLD = true }
--- Subzone steps matter only to the map potion: listened to while it has maps,
--- and they compile only when the player crossed onto or off such a map.
 local SUBZONE_EVENTS = { "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" }
 local SUBZONE_EVENT = { ZONE_CHANGED = true, ZONE_CHANGED_INDOORS = true }
 local INSTANCE_EVENTS = { PLAYER_ENTERING_WORLD = true, ZONE_CHANGED_NEW_AREA = true, PLAYER_REGEN_ENABLED = true }
--- The environment is read again and the display only repainted (Preparation).
 local ENVIRONMENT_EVENT = { CHALLENGE_MODE_START = true, CHALLENGE_MODE_RESET = true,
     CHALLENGE_MODE_COMPLETED = true, PLAYER_UPDATE_RESTING = true, PLAYER_MOUNT_DISPLAY_CHANGED = true,
     PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true, VEHICLE_UPDATE = true, PLAYER_DIFFICULTY_CHANGED = true }
-local EVENT_MODES = {
-    UNIT_AURA = "aura", MINIMAP_UPDATE_TRACKING = "tracking",
+local EVENT_MODES = { UNIT_AURA = "aura", MINIMAP_UPDATE_TRACKING = "tracking",
     UNIT_INVENTORY_CHANGED = "weapon", WEAPON_ENCHANT_CHANGED = "weapon",
     WEAPON_SLOT_CHANGED = "weapon", PLAYER_EQUIPMENT_CHANGED = "weapon",
     PLAYER_ENTERING_WORLD = "all", ZONE_CHANGED_NEW_AREA = "all", PLAYER_REGEN_ENABLED = "all",
-    SPELLS_CHANGED = "all", PLAYER_SPECIALIZATION_CHANGED = "all",
-}
+    SPELLS_CHANGED = "all", PLAYER_SPECIALIZATION_CHANGED = "all" }
 local UNIT_FILTERED = { UNIT_AURA = true, UNIT_INVENTORY_CHANGED = true, PLAYER_SPECIALIZATION_CHANGED = true }
 local WEAPON_EVENTS = { "WEAPON_ENCHANT_CHANGED", "WEAPON_SLOT_CHANGED" }
--- With options that read member auras (R.WantsMemberAuras) these follow the
--- player and the roster units only (R.GroupRoster builds the unit list);
--- without them UNIT_AURA follows the player alone.
 local MEMBER_EVENTS = { "UNIT_AURA", "UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_PHASE" }
 local MEMBER_EVENT = { UNIT_AURA = true, UNIT_CONNECTION = true, UNIT_FLAGS = true, UNIT_PHASE = true }
 local ItemCount, Texture, AuraPresent, AuraChangeAffects = R.ItemCount, R.Texture, R.AuraPresent, R.AuraChangeAffects
@@ -66,12 +48,10 @@ local function Owed(self)
     end
     return owed
 end
-
 local function Settle(self)
     local owed = self.listen.owed
     if owed then owed.compile, owed.bags, owed.roster = nil, nil, nil end
 end
-
 local function Allowed(self, readyMana)
     local dead = UnitIsDeadOrGhost("player")
     if not Public(dead) then return false end
@@ -606,6 +586,7 @@ end
 -- Entering combat: every handler would return early, so stop listening;
 -- the compile inputs (OWED) only take note.
 local function Suspend(self)
+    if NS.CombatGate then NS.CombatGate.Cancel("buffReminders:resume") end
     self.listen.suspended = true
     R.StopTargetedAura(self)
     R.WatchTaxi(self, nil)
@@ -653,15 +634,37 @@ local function CompileAfterCombat(self)
     end
 end
 
+local function CompleteRegen(self, resumed)
+    if resumed then
+        Resume(self)
+    else
+        if self.view.buffKeyEnabled and not self.view.selfBuffButton then R.EnsureBuffKey(self) end
+        if self.targeting.entry then R.ResumeTargetedAura(self) end
+    end
+    ReadInstance(self, "PLAYER_REGEN_ENABLED")
+    self.food.known = nil
+    if resumed then CompileAfterCombat(self) else self:Compile() end
+    self:Update("all")
+end
+local function FinishCombatResume()
+    if not M.active or NS.InCombat() then return end
+    CompleteRegen(M, M.listen.suspended)
+end
+local function DeferRegenResume(self)
+    if not (NS.CombatGate and NS.InCombat and NS.InCombat() and not NS.IsCombatLocked()) then return false end
+    if not (self.listen.suspended or (self.view.buffKeyEnabled and not self.view.selfBuffButton) or self.targeting.entry) then
+        return false
+    end
+    NS.CombatGate.RunOrDefer("buffReminders:resume", FinishCombatResume, true)
+    return true
+end
 OnEvent = function(self, event, unit, updateInfo)
     if not self.active then return end
     local listen = self.listen
     if listen.watchTaxi and event == "UNIT_FLAGS" and Public(unit) and unit == "player" then ReadInstance(self, event) end
     if MEMBER_EVENT[event] and listen.aura == "group" then
         if self.config.raidBuffOverview then R.MarkRaidOverview(self, unit, event, updateInfo) end
-        -- Member work waits for one coalesced pass. The player's own aura
-        -- delta refreshes the player's group state at once and goes on to
-        -- the personal update below, so no second pass follows.
+        -- Coalesce member updates; player auras fall through to the personal pass.
         if event == "UNIT_AURA" and unit == "player" then
             if not listen.suspended then R.RefreshGroup(self, "player") end
         else
@@ -671,14 +674,14 @@ OnEvent = function(self, event, unit, updateInfo)
     end
     if UNIT_FILTERED[event] and unit ~= "player" then return end
     if BAG_EVENTS[event] then R.BagsChanged() end
-    if event == "PLAYER_REGEN_DISABLED" then
-        Suspend(self)
-        return
+    if event == "PLAYER_REGEN_DISABLED" then return Suspend(self) end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if DeferRegenResume(self) then return end
+        if NS.CombatGate then NS.CombatGate.Cancel("buffReminders:resume") end
+        if NS.IsCombatLocked() then return end
+        return CompleteRegen(self, listen.suspended)
     end
-    local resumed = event == "PLAYER_REGEN_ENABLED" and listen.suspended
-    if resumed then
-        Resume(self)
-    elseif listen.suspended then
+    if listen.suspended then
         if OWED[event] then Owed(self)[OWED[event]] = true end
         return
     end
@@ -688,10 +691,7 @@ OnEvent = function(self, event, unit, updateInfo)
         if event ~= "UNIT_PET" or Public(unit) and unit == "player" then return R.PetChanged(self, event ~= "UNIT_PET") end
         return
     end
-    if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" then
-        R.QueueRosterWork(self)
-        return
-    end
+    if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" then return R.QueueRosterWork(self) end
     if SUBZONE_EVENT[event] then
         if R.OnPotionMap(self) ~= self.stock.onPotionMap then
             self:Compile()
@@ -699,25 +699,18 @@ OnEvent = function(self, event, unit, updateInfo)
         end
         return
     end
-    if event == "READY_CHECK" then
-        R.ReadyCheckActions(self, Allowed)
-        return
-    end
+    if event == "READY_CHECK" then return R.ReadyCheckActions(self, Allowed) end
     if ENVIRONMENT_EVENT[event] then
         ReadInstance(self, event, OnEvent)
-        self:Update("visual")
-        return
+        return self:Update("visual")
     end
     local foodDirty = event == "UNIT_AURA" and FoodDelta(self, updateInfo)
     if INSTANCE_EVENTS[event] then
         ReadInstance(self, event)
-        -- Recheck known food auras after the listener was off in combat.
         self.food.known = nil
     end
     local bagUpdate = event == "BAG_UPDATE_DELAYED"
-    if resumed then
-        CompileAfterCombat(self)
-    elseif COMPILE_EVENTS[event] or (bagUpdate and StockChanged(self)) then
+    if COMPILE_EVENTS[event] or (bagUpdate and StockChanged(self)) then
         self:Compile()
         if event == "SPELLS_CHANGED" and NS.Client.isForever then R.SyncSpecialEvents(self, OnEvent) end
     elseif bagUpdate then
@@ -761,6 +754,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    if NS.CombatGate then NS.CombatGate.Cancel("buffReminders:resume") end
     R.WatchBorderScale(self, false)
     R.WatchAnchor(self, false)
     NS.HostBridge.WatchIconSkins("buffReminders", false)
@@ -789,8 +783,7 @@ function M:Disable()
     listen.suspended, listen.dead = false, nil
     UnregisterStateDriver(view.host, "visibility")
     view.host:Hide()
-    self.list.entries, view.mask = nil, nil
-    self.food.known = nil
+    self.list.entries, view.mask, self.food.known = nil, nil, nil
     view.previewShown, view.previewing, view.dismissed = nil, nil, nil
 end
 

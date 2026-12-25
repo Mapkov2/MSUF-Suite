@@ -266,8 +266,11 @@ function AB.UpdateRouting(force)
     if not owner then
         owner = S.CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
         owner:SetAttribute("_onstate-actionkeys", APPLY_ROUTES)
-        RegisterStateDriver(owner, "actionkeys", "[petbattle][vehicleui] hidden; [overridebar][possessbar] native-main; suite")
         AB.bindingOwner = owner
+    end
+    if not AB.routingDriverActive then
+        RegisterStateDriver(owner, "actionkeys", "[petbattle][vehicleui] hidden; [overridebar][possessbar] native-main; suite")
+        AB.routingDriverActive = true
     end
     owner:SetAttribute("routingEnabled", true)
     owner:SetAttribute("routeCount", count)
@@ -281,6 +284,10 @@ end
 
 function AB.ClearRouting()
     if AB.bindingOwner then
+        if AB.routingDriverActive then
+            UnregisterStateDriver(AB.bindingOwner, "actionkeys")
+            AB.routingDriverActive = nil
+        end
         AB.bindingOwner:SetAttribute("routingEnabled", false)
         SecureHandlerExecute(AB.bindingOwner, APPLY_ROUTES)
     end

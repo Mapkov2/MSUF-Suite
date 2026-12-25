@@ -169,8 +169,14 @@ end
 local pendingAccess = setmetatable({}, { __mode = "k" })
 local accessDriver, listening
 
-local function ResumeAccess()
-    if NS.InCombat() then return end
+local function ResumeAccess(_, event)
+    if NS.InCombat() then
+        if event == "PLAYER_REGEN_ENABLED" and not NS.IsCombatLocked() and NS.CombatGate then
+            NS.CombatGate.RunOrDefer("cdm:native-access", ResumeAccess)
+        end
+        return
+    end
+    if NS.CombatGate then NS.CombatGate.Cancel("cdm:native-access") end
     for viewer, fade in pairs(pendingAlpha) do
         if fade ~= active then pendingAlpha[viewer] = nil
         elseif CanAccessFrame(viewer) then

@@ -293,6 +293,29 @@ do
     assert(found and writes == before, "focus texture repainted aura geometry or visibility")
     private.Textures.focusFill = nil
     C.Apply(uf, "nameplate1", true)
+    -- W22-1: real Configure -> Apply changing only ScopeHealthFill updates
+    -- aura layer textures with zero extra geometry or visibility writes.
+    local scopeFill = "custom_fill_a"
+    private.Textures = {
+        focusFill = nil,
+        ScopeHealthFill = function() return scopeFill end,
+        HealthFill = function(frame) if frame == uf then return scopeFill end end,
+    }
+    assert(C.Configure(plateSupport.NameplateConfig(NS, cfg), false), "ScopeHealthFill change was ignored by Configure")
+    local beforeCustom = writes
+    C.Apply(uf, "nameplate1", true)
+    local foundCustom
+    for _, texture in ipairs(textures) do if texture.path == "custom_fill_a" then foundCustom = true end end
+    assert(foundCustom and writes == beforeCustom,
+        "non-focus custom health fill did not reach aura layers or repainted geometry")
+    scopeFill = "custom_fill_b"
+    assert(C.Configure(plateSupport.NameplateConfig(NS, cfg), false), "second ScopeHealthFill change was ignored")
+    beforeCustom = writes
+    C.Apply(uf, "nameplate1", true)
+    foundCustom = nil
+    for _, texture in ipairs(textures) do if texture.path == "custom_fill_b" then foundCustom = true end end
+    assert(foundCustom and writes == beforeCustom,
+        "Configure -> Apply ScopeHealthFill change repainted aura geometry or visibility")
     private.Textures = nil
 end
 -- Cold trade: prepare all mask variants/public tail markers so growth never

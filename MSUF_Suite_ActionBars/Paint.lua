@@ -777,7 +777,7 @@ WalkNative = function(fn)
 end
 
 function AB.ShowTooltip(rec)
-    if not rec.filled or not (rec.virtual or rec.slot) then return end
+    if not rec.filled or not (rec.virtual or rec.slot) or not GameTooltip or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip_SetDefaultAnchor(GameTooltip, rec.button)
     if rec.virtual then
         Virtual.Tooltip(rec)

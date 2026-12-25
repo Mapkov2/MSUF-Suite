@@ -629,6 +629,7 @@ function ActionGlows.RouteChanged(always)
 end
 
 function ActionGlows.Release()
+    if NS.CombatGate then NS.CombatGate.Cancel("cdm:action-glows") end
     C.ActionUsableGlows.Release()
     for _, list in pairs(records) do
         for i = 1, #list do Free(list[i]) end

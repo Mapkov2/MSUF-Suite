@@ -694,8 +694,10 @@ function AB.HookPress(rec)
     button:HookScript("OnMouseDown", MouseDown)
     button:HookScript("OnMouseUp", MouseUp)
     button:HookScript("OnDragStart", MouseUp)
-    if not rec.native then button:HookScript("PostClick", RestoreChecked) end
-    button:HookScript("PreClick", PreClick)
+    if not rec.native then
+        button:HookScript("PostClick", RestoreChecked)
+        button:HookScript("PreClick", PreClick)
+    end
 end
 
 -- Restyles the buttons whose look changed: every button after a global
