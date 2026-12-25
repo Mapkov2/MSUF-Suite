@@ -59,6 +59,14 @@ local function Spell(tooltip, data)
     if M.config.showSpellIcon then S.TooltipLines.SpellIcon(tooltip, data) end
 end
 
+-- The client prints an aura's spell ID itself while this CVar is on.
+local function Aura(tooltip, data)
+    if not IDsWanted() then return end
+    idsFor = data
+    if not GetCVarBool("tooltipShowAuraSpellIDs") then AddID(tooltip, "Spell ID", data.id) end
+    if M.config.showSpellIcon then S.TooltipLines.SpellIcon(tooltip, data) end
+end
+
 local function Quest(tooltip, data)
     if not IDsWanted() then return end
     idsFor = data
@@ -176,11 +184,13 @@ function M:Enable()
     local lines, kinds = S.TooltipLines, Enum.TooltipDataType
     lines.Add(self, "Item", Item)
     lines.Add(self, "Spell", Spell)
+    lines.Add(self, "UnitAura", Aura)
     lines.Add(self, "Unit", Unit)
     lines.Add(self, "Quest", Quest)
     lines.Add(self, "Currency", Currency)
     handlers[kinds.Item], handlers[kinds.Spell], handlers[kinds.Unit] = Item, Spell, Unit
     handlers[kinds.Quest], handlers[kinds.Currency] = Quest, Currency
+    handlers[kinds.UnitAura] = Aura
     Listen(self)
 end
 

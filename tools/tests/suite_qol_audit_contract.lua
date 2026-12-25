@@ -595,7 +595,7 @@ local function IconLines(first, alt, ids, details)
     local tooltip = Widget()
     tooltip.AddDoubleLine = function(_, left, right) lines[#lines + 1] = { left, right } end
     GameTooltip = tooltip
-    Enum = { TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Quest = 3, Currency = 4, Mount = 10 } }
+    Enum = { TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Quest = 3, Currency = 4, UnitAura = 7, Mount = 10 } }
     canaccesstable = function() return true end
     IsAltKeyDown = function() return alt end
     hooksecurefunc = function() end

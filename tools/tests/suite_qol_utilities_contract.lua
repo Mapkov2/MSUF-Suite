@@ -214,7 +214,7 @@ vault:Disable()
 -- The lines join Blizzard's build through the shared post-calls of
 -- TooltipLines.lua; nothing asks the tooltip to rebuild.
 local alt = false
-Enum = { TooltipDataType = { Item = 1, Spell = 2, Unit = 3, Quest = 4, Currency = 5 } }
+Enum = { TooltipDataType = { Item = 1, Spell = 2, Unit = 3, Quest = 4, Currency = 5, UnitAura = 7 } }
 IsAltKeyDown = function() return alt end
 strsplit = function(delimiter, value)
     local parts = {}
@@ -283,6 +283,26 @@ runTooltip(Enum.TooltipDataType.Unit, GameTooltip,
 assert(GameTooltip.refreshes == 0 and #GameTooltip.lines == 2
     and GameTooltip.lines[1][2] == "123" and GameTooltip.lines[2][2] == "98765",
     "Alt tooltip did not show only public item and creature IDs")
+-- A buff or debuff carries its spell ID, which the client prints itself while the CVar is on.
+local nativeIDs = false
+GetCVarBool = function(name) return name == "tooltipShowAuraSpellIDs" and nativeIDs end
+local function HoverAura(id)
+    GameTooltip.lines, GameTooltip.data = {}, { id = id, type = Enum.TooltipDataType.UnitAura }
+    runTooltip(Enum.TooltipDataType.UnitAura, GameTooltip, GameTooltip.data)
+    return GameTooltip.lines
+end
+local function ShowsAuraID(lines) return #lines == 1 and lines[1][1] == "Spell ID" and lines[1][2] == "774" end
+assert(ShowsAuraID(HoverAura(774)), "a buff tooltip did not show its spell ID")
+assert(#HoverAura(secret) == 0, "a secret aura ID was displayed")
+alt = false
+assert(#HoverAura(774) == 0, "an aura ID appeared without Alt")
+alt = true
+Fire(tooltip, "MODIFIER_STATE_CHANGED", "LALT", 1)
+Fire(tooltip, "MODIFIER_STATE_CHANGED", "RALT", 1)
+assert(ShowsAuraID(GameTooltip.lines), "pressing Alt over an open buff tooltip did not add its spell ID once")
+nativeIDs = true
+assert(#HoverAura(774) == 0, "the client's own aura spell ID line was printed a second time")
+nativeIDs, GameTooltip.lines, GameTooltip.data = false, { {}, {} }, nil
 tooltip.active = false
 tooltip:Disable()
 runTooltip(Enum.TooltipDataType.Item, GameTooltip, { id = 456 })

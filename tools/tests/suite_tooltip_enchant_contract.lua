@@ -10,7 +10,7 @@ function tooltip:RefreshDataNextUpdate() error("addon code wrote GameTooltip's u
 GameTooltip = tooltip
 local alt = true
 IsAltKeyDown = function() return alt end
-Enum = { TooltipDataType = { Item = 1, Spell = 2, Unit = 3, Quest = 4, Currency = 5 } }
+Enum = { TooltipDataType = { Item = 1, Spell = 2, Unit = 3, Quest = 4, Currency = 5, UnitAura = 7 } }
 C_PaperDollInfo = { GetTemporaryEnchantmentInfo = function(slot)
     assert(slot == 16)
     return { enchantID = 6123 }

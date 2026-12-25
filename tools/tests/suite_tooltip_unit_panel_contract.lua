@@ -94,7 +94,7 @@ RAID_CLASS_COLORS = { MAGE = { r = .25, g = .78, b = .92 } }
 DUNGEON_SCORE = "Mythic+ Rating"
 local alt = false
 IsAltKeyDown, IsShiftKeyDown, IsControlKeyDown = function() return alt end, function() return false end, function() return false end
-Enum = { TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Quest = 3, Currency = 5 },
+Enum = { TooltipDataType = { Item = 0, Spell = 1, Unit = 2, Quest = 3, Currency = 5, UnitAura = 7 },
     TooltipDataLineType = { UnitName = 2 } }
 strsplit = function(separator, text)
     local parts = {}
