@@ -91,6 +91,8 @@ CombatText:Show()
 UnitName = function() return "Tester" end
 GetRealmName = function() return "Realm" end
 UnitHasVehicleUI = function(unit) assert(unit == "player"); return vehicle end
+local blocked
+C_Secrets = { ShouldUnitIdentityBeSecret = function(unit) return unit == blocked end }
 C_CombatText = {
     GetActiveUnit = function() return activeUnit end,
     SetActiveUnit = function(unit) activeUnit = unit end,
@@ -333,8 +335,8 @@ end
 vehicle = true
 Event("UNIT_ENTERED_VEHICLE", "player")
 assert(activeUnit == "vehicle")
-vehicle = false
 Event("UNIT_EXITING_VEHICLE", "player")
+vehicle = false
 assert(activeUnit == "player")
 locked = false
 S.editMode = true
@@ -394,4 +396,16 @@ M.active = false
 M:Disable()
 M.context:Release()
 assert(CombatText.shown and not next(M.context.frame.events))
+activeUnit, M.active = "target", true
+M:Enable()
+blocked, M.active = "target", false
+M:Disable()
+M.context:Release()
+assert(activeUnit == "player", "a restricted unit was restored")
+activeUnit, M.active, blocked = "focus", true, "player"
+M:Enable()
+assert(activeUnit == "focus", "a restricted unit was selected")
+M.active = false
+M:Disable()
+M.context:Release()
 print("suite self combat text: secret-safe synchronous events, fixed allocation-free pool, native lifetime and restore passed")

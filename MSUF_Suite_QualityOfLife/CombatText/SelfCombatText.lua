@@ -187,16 +187,26 @@ local function CombatText(self, _, messageType)
     slot.playing = true
 end
 
-local function SelectUnit(self)
-    -- Same player/vehicle selection as Blizzard's UpdateDisplayedMessages.
-    -- This API selects a shared engine stream; preserve the previous owner.
-    local unit = UnitHasVehicleUI("player") and "vehicle" or "player"
-    if self.api.GetActiveUnit() ~= unit then self.api.SetActiveUnit(unit) end
-    self.ownedUnit = unit
+local function SetUnit(self, unit)
+    local restricted = C_Secrets.ShouldUnitIdentityBeSecret(unit)
+    if not S.Public(restricted) or restricted then return false end
+    self.api.SetActiveUnit(unit)
+    return true
+end
+
+local function SelectUnit(self, event)
+    -- EXITING fires while the vehicle UI can still be active.
+    local vehicle = event ~= "UNIT_EXITING_VEHICLE" and UnitHasVehicleUI("player")
+    if not S.Public(vehicle) then return end
+    local unit = vehicle and "vehicle" or "player"
+    local current = self.api.GetActiveUnit()
+    if not S.Public(current) then return end
+    if not event then self.previousUnit = current end
+    if current == unit or SetUnit(self, unit) then self.ownedUnit = unit end
 end
 
 local function UnitChanged(self, event, unit)
-    if event == "PLAYER_ENTERING_WORLD" or unit == "player" then SelectUnit(self) end
+    if event == "PLAYER_ENTERING_WORLD" or unit == "player" then SelectUnit(self, event) end
 end
 
 local function Preview(self)
@@ -224,7 +234,6 @@ end
 
 function M:Enable()
     self.api = C_CombatText
-    self.previousUnit = self.api.GetActiveUnit()
     Create(self)
     Layout(self)
     -- Suite's declared CVar ownership also recovers after a crash or when
@@ -253,8 +262,9 @@ end
 function M:Disable()
     Clear(self)
     if self.host then self.host:Hide() end
-    if self.api and self.previousUnit and self.api.GetActiveUnit() == self.ownedUnit then
-        self.api.SetActiveUnit(self.previousUnit)
+    if self.previousUnit and self.ownedUnit and self.previousUnit ~= self.ownedUnit then
+        local current = self.api.GetActiveUnit()
+        if S.Public(current) and current == self.ownedUnit then SetUnit(self, self.previousUnit) end
     end
     self.previousUnit, self.ownedUnit, self.preview = nil, nil, false
 end
