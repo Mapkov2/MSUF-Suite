@@ -383,13 +383,16 @@ end
 -- the viewport. Blizzard can still close it via Escape or an interaction end.
 local PARK_Y = -96
 
-function Policy.HoldPark(state)
+function Policy.HoldPark(state, initial)
     local frame, park = state.frame, state.park
     if not state.minimized or not park then return end
     local top = Safety.Read(frame, "GetTop")
     if type(top) == "number" and top <= PARK_Y / 2 and Safety.Read(frame, "GetNumPoints") == 1 then return end
     if NS.IsCombatLocked() then return NS.CombatGate.RunOrDefer(state.replayKey, state.replayShow) end
     if not Policy.CanChangeGeometry(frame) or not Policy.CanPark(state) then return end
+    -- Blizzard laid the window out again: the tab returns it to that place.
+    local laidOut = not initial and not HasPoint(frame, 1, "TOPLEFT", UIParent, "BOTTOMLEFT", park.x, PARK_Y)
+    park.points = laidOut and Policy.CaptureNativePoints(frame) or park.points
     park.placing = true
     frame:ClearAllPoints()
     frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", park.x, PARK_Y)
@@ -443,7 +446,7 @@ function Policy.Park(state, installLayoutHook)
     if clamped then frame:SetClampedToScreen(false) end
     WatchPark(state)
     installLayoutHook()
-    Policy.HoldPark(state)
+    Policy.HoldPark(state, true)
     state.restore:Show()
 end
 
@@ -536,18 +539,23 @@ function Policy.CapturePanels(states)
     for _, slot in ipairs(SLOTS) do
         local frame = GetUIPanel(slot)
         local state = frame and states[frame]
-        if state and not state.park then state.panelLayout = PanelLayout(frame, state.panelLayout or {}) end
+        if state and not state.park then
+            local layout, fit = PanelLayout(frame, state.panelLayout or {}), state.fit
+            state.panelLayout = layout
+            if fit and layout and layout[1] ~= "CENTER" and not state.customPosition then fit.laidOut = true end
+        end
     end
 end
 
 -- Puts a window that still holds its slot back where Blizzard's last pass put it.
-function Policy.RestorePanel(state)
+-- That pass clamps y by the maximized height: leaving it passes the window's own y.
+function Policy.RestorePanel(state, ownY)
     local layout, frame = state.panelLayout, state.frame
     if not layout or not SlotOf(frame) then return false end
     local scale = frame:GetScale()
     if not PublicNumber(scale) or scale <= 0 then return false end
     local ratio = layout.scale / scale
-    local x, y = layout.scaled and layout[4] * ratio or layout[4], layout[5] * ratio
+    local x, y = layout.scaled and layout[4] * ratio or layout[4], ownY or layout[5] * ratio
     frame:ClearAllPoints()
     frame:SetPoint(layout[1], layout[2], layout[3], x, y)
     return true
@@ -555,14 +563,8 @@ end
 
 function Policy.CaptureNativeBagLayout(state)
     if state.name == "BankFrame" or not state.nativePoints or #state.nativePoints ~= 1 then return end
-    local frame, saved = state.frame, state.nativePoints[1]
-    local point, relative, relativePoint, x, y = frame:GetPoint(1)
-    local public = Safety.Public
-    local scale = frame:GetScale()
-    if not public(point) or not public(relative) or not public(relativePoint)
-        or not PublicNumber(x) or not PublicNumber(y) or not PublicNumber(scale) or scale <= 0 then return end
-    saved[1], saved[2], saved[3], saved[4], saved[5] = point, relative, relativePoint, x, y
-    state.originalScale = scale
+    local layout = PanelLayout(state.frame, state.nativePoints[1])
+    if layout then state.originalScale = layout.scale end
 end
 
 function Policy.RestoreNativePosition(state, releasing)
@@ -586,10 +588,7 @@ function Policy.RestoreNativePosition(state, releasing)
         if not NS.Client.IsGamepadUI() then Policy.RestorePanel(state) end
     elseif state.nativePoints then
         state.frame:ClearAllPoints()
-        for index = 1, #state.nativePoints do
-            local point = state.nativePoints[index]
-            state.frame:SetPoint(point[1], point[2], point[3], point[4], point[5])
-        end
+        for _, point in ipairs(state.nativePoints) do state.frame:SetPoint(unpack(point, 1, 5)) end
     else
         state.frame:ClearAllPoints()
         state.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)

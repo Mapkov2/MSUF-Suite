@@ -731,11 +731,11 @@ function Chrome.HasNativeCaption(frame, name, close)
 end
 
 function Chrome.LeaveFit(state)
-    local fit = state.fit
-    if not fit or not NS.WindowControlPolicy.CanChangeGeometry(state.frame) then return end
-    local frame = state.frame
+    local Policy, fit, frame = NS.WindowControlPolicy, state.fit, state.frame
+    if not fit or not Policy.CanChangeGeometry(frame) then return end
     state.fit = nil
     frame:SetScale(fit.scale)
+    if fit.laidOut and Policy.RestorePanel(state, fit.points[1][5]) then return end
     frame:ClearAllPoints()
     for _, point in ipairs(fit.points) do frame:SetPoint(unpack(point)) end
 end

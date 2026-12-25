@@ -2223,6 +2223,74 @@ do
         "a readable native layout did not restore after a secret scale")
     panelSlots.left, secretValues[secret] = nativeSlot, nil
 end
+-- Blizzard's pass gives a minimized or maximized window another slot when a second
+-- window opens: it comes back there, not on top of that window.
+do
+    local slots = { panelSlots.left, panelSlots.center }
+    local panel, other = Frame("SlotWindow", UIParent), Frame("SlotNeighbor", UIParent)
+    function panel:GetNumPoints() return self.point and 1 or 0 end
+    function panel:GetPoint() return unpack(self.point or {}) end
+    function panel:GetTop()
+        local point = self.point
+        if not point or point[1] == "CENTER" then return 900 end
+        return (point[3] == "BOTTOMLEFT" and 0 or UIParent.height / self.scale) + point[5]
+    end
+    local close = Frame(nil, panel, "Button")
+    panel.CloseButton, close.left, close.width, close.height = close, 676, 24, 24
+    function close:GetTop() return panel:GetTop() end
+    function close:GetEffectiveScale() return panel.scale end
+    UIPanelWindows.SlotWindow = { area = "left", pushable = 1 }
+    local findByFrame = NS.BlizzardCatalog.FindByFrame
+    NS.BlizzardCatalog.FindByFrame = function() return { category = "social" } end
+    local function Place(slot, x, y)
+        panelSlots.left, panelSlots.center = slot == "left" and panel or other, slot == "center" and panel or nil
+        panel:ClearAllPoints()
+        panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x / panel.scale, y / panel.scale)
+        UpdateUIPanelPositions()
+    end
+    local function At(x, y, how)
+        local point = panel.point
+        Check(point[1] == "TOPLEFT" and point[3] == "TOPLEFT" and math.abs(point[4] - x) < .001 and math.abs(point[5] - y) < .001,
+            ("%s: the window came back at %s, %s instead of %s, %s"):format(how, point[4], point[5], x, y))
+    end
+    Place("left", 16, -116)
+    Check(NS.WindowControls.Attach(panel, "slots"), "a managed window was refused")
+    local state = NS.WindowControls.states[panel]
+    local function Click(button) button.scripts.OnClick(button, "LeftButton") end
+    local function Parked() return state.park and panel.point[3] == "BOTTOMLEFT" end
+
+    Click(state.minimize)
+    Check(Parked(), "the managed window did not minimize")
+    NS.WindowControls.Refresh()
+    NS.WindowControls.Refresh()
+    Click(state.restore)
+    At(16, -116, "minimized, nothing else opened")
+
+    Click(state.minimize)
+    Place("center", 386, -116)
+    Check(Parked(), "a panel pass brought a minimized window back")
+    Click(state.restore)
+    At(386, -116, "minimized, another window opened")
+
+    for _, back in ipairs({ "maximize", "minimize" }) do
+        Place("left", 16, -116)
+        Click(state.maximize)
+        Check(state.fit and panel.point[1] == "CENTER" and panel.scale > 1, "the managed window did not maximize")
+        Place("center", 386, -10) -- the pass clamps y by the enlarged height
+        Check(state.fit and panel.point[1] == "CENTER", "a panel pass ended the maximized size")
+        Click(state[back])
+        if back == "minimize" then
+            Check(Parked(), "the maximized window did not minimize")
+            Click(state.restore)
+        end
+        Check(not state.fit and panel.scale == 1, back .. " kept the maximized size")
+        At(386, -116, "maximized, another window opened, " .. back)
+    end
+
+    NS.WindowControls.DisableOwner("slots")
+    UIPanelWindows.SlotWindow, NS.BlizzardCatalog.FindByFrame = nil, findByFrame
+    panelSlots.left, panelSlots.center = slots[1], slots[2]
+end
 -- SL6-4: Window grip tooltip hides on OnHide when owned and never hides foreign tooltips.
 do
     local savedTip = GameTooltip
