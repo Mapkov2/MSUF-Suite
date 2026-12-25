@@ -785,10 +785,11 @@ end
 
 function Icons.FadeLayoutIcon(icon)
     icon.layShown = false
-    SetMouse(icon, false, false)
-    SetPing(icon, false)
     if icon.cdmAppearance then icon.cdmAppearance:Stop() end
     if icon.alphaCurve or icon.chargeAlphaCurve or (icon.lowAlpha or 1) < 1 then return icon:Hide() end
+    -- Only an icon that stays painted while it fades gives up its hit area; its return (cdmExit) brings it back.
+    SetMouse(icon, false, false)
+    SetPing(icon, false)
     local exit = icon.cdmExit
     if not exit then
         exit = Icons.NewIconFade(icon, 1, 0)

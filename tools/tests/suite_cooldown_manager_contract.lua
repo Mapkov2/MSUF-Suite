@@ -3170,6 +3170,24 @@ do (function()
     C.Layout.Apply("ess")
     assert(icon:IsShown() and icon.cdmAppearance.playing and not exit.playing,"a new appearance reuses the icon")
     entry.hidden=original
+    -- An icon with its own opacity hides at once: hover and ping must work again when it returns.
+    entry=assert(C.plans.ess.entries[2])
+    icon,original=assert(entry.icon),entry.hidden
+    local tooltips,cdAlpha=config.ess_tooltips,config.ess_cdAlpha
+    config.ess_tooltips,config.ess_cdAlpha=true,60
+    module:Refresh()
+    Run()
+    entry.hidden=false
+    C.Layout.Apply("ess")
+    assert(icon:IsShown() and icon.mouse and icon.ping and not icon.cdmExit,"the dimmed icon takes hover and pings")
+    entry.hidden=true
+    C.Layout.Apply("ess")
+    assert(not icon:IsShown() and not icon.cdmExit,"an icon with its own opacity hides without a fade")
+    entry.hidden=false
+    C.Layout.Apply("ess")
+    assert(icon:IsShown() and icon.mouse and icon.ping,"a returning dimmed icon lost its hover and ping area")
+    entry.hidden=original
+    config.ess_tooltips,config.ess_cdAlpha=tooltips,cdAlpha
     config.animateNewIcons=false
     module:Refresh()
     Run()
