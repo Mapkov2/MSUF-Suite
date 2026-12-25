@@ -119,12 +119,27 @@ MerchantFrame.page = 2
 paint(merchant)
 assert(not labels[1].shown)
 MerchantFrame.page = 1
+paint(merchant)
+-- The player can turn the page or look at the Buyback tab in a fight too.
+combat, MerchantFrame.page = true, 2
+paint(merchant)
+assert(not labels[1].shown, "a page turned in combat kept the mark of the page before")
+MerchantFrame.page = 1
+paint(merchant)
+assert(labels[1].shown and labels[1].text == "! 4", "a page turned back in combat has no mark")
+MerchantFrame.selectedTab = 2
+paint(merchant)
+assert(not labels[1].shown, "the Buyback tab opened in combat kept the mark of the offers")
+combat, MerchantFrame.selectedTab = false, 1
 entries[2] = 703
 merchant.context.job(merchant)
 assert(not S.MerchantQuestNeed(701), "duplicate offer names must not identify an item")
 entries[2], itemCounts[701] = 702, 1
 merchant.context.job(merchant)
 assert(not S.MerchantQuestNeed(701), "mismatched quest and bag count must not mark an offer")
+merchant.context.events.MERCHANT_CLOSED(merchant)
+GetMerchantNumItems = function() error("Blizzard repaints the hidden window on every bag change: a closed merchant is not read") end
+paint(merchant)
 merchant:Disable()
 assert(not labels[1].shown and not merchant.context.events.QUEST_LOG_UPDATE)
 print("manual roll rounds and verified merchant quest items passed")

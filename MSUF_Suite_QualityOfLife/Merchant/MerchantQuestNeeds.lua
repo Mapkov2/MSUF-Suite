@@ -88,10 +88,10 @@ local function PaintLabel(self, slot, count)
 end
 
 local function Paint(self)
-    if NS.InCombat() then return end
+    if not self.open then return end
     local frame = MerchantFrame
     local page, tab = frame.page, frame.selectedTab
-    local show = self.open and frame:IsShown() and S.Finite(page) and S.Finite(tab) and tab == 1
+    local show = frame:IsShown() and S.Finite(page) and S.Finite(tab) and tab == 1
     local count, size = GetMerchantNumItems(), MERCHANT_ITEMS_PER_PAGE
     if not S.Finite(size) then return end
     for slot = 1, size do
