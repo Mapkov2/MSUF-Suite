@@ -504,7 +504,10 @@ local function PaintAction(button)
     button.icon:SetAlpha(on and 1 or .4)
     PaintAura(button, display)
     if not button.usable and f.actionAuraGlow == CDM.ACTION_AURA_GLOW.HIDE then on = false end
-    if show then show(button.icon, button.slot, on and f or nil) end
+    if show then
+        show(button.icon, button.slot, on and f or nil)
+        button.clearPreview = on and show or nil
+    end
 end
 local function NewAction(page)
     local button = CreateFrame("Button", nil, page)
@@ -533,7 +536,10 @@ local function NewAction(page)
     end)
     button:SetScript("OnLeave", Page.HideTip)
     button:SetScript("OnHide", function(self)
-        if P.S.CooldownManagerPreviewAction then P.S.CooldownManagerPreviewAction(self.icon) end
+        if self.clearPreview then
+            self.clearPreview(self.icon)
+            self.clearPreview = nil
+        end
     end)
     button:SetScript("OnShow", function(self) if self.fields then PaintAction(self) end end)
     return button

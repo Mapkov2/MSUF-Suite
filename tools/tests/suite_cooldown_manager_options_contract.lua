@@ -710,6 +710,36 @@ local function Asked(verb)
     return last and last[1] == verb and last[2] == "Cancel"
 end
 
+-- The action preview can appear before the optional renderer loads.
+-- Only a renderer that painted this sample may be asked to release it.
+do
+    local previous, renderer = Page.popover, P.S.CooldownManagerPreviewAction
+    local pop = { key = "test", slot = "ess", texture = 123, entryName = "Test" }
+    local options = { actionUsableGlow = true }
+    local owner = CreateFrame("Frame", nil, UIParent)
+    owner:SetWidth(300)
+    Page.popover, P.S.CooldownManagerPreviewAction = pop, nil
+    Page.ActionSample(pop, owner, 0, options, "actionUsableGlow")
+    local button, painted, cleared = assert(pop.actionSample), 0, 0
+    P.S.CooldownManagerPreviewAction = function(icon, slot, fields)
+        assert(icon == button.icon)
+        if fields then
+            assert(slot == pop.slot and fields == options)
+            painted = painted + 1
+        else
+            cleared = cleared + 1
+        end
+    end
+    button:Hide()
+    assert(cleared == 0, "renderer loaded later was asked to clear an unpainted sample")
+    button:Show()
+    assert(painted == 1, "newly loaded renderer missed the next show")
+    button:Hide()
+    button:Hide()
+    assert(cleared == 1, "a painted sample must be released once")
+    Page.popover, P.S.CooldownManagerPreviewAction = previous, renderer
+end
+
 -- Registration, navigation icon and aliases.
 local spec = assert(M.pages[PAGE], "page not registered")
 assert(spec.title == "Cooldown Manager" and type(spec.build) == "function")
