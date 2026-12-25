@@ -90,7 +90,11 @@ local managerBroken = false
 local marks = {}
 -- The client's slash registry (hash and proxy); SlashCommands.lua follows it.
 local slash = support.SlashRegistry()
-CompactRaidFrameManager = { IsShown = function() return true end }
+CompactRaidFrameManager = { IsShown = function() return true end, toggleButtonForward = {} }
+local managerHidden = false
+ns.HostBridge = { GroupFrames = function()
+    return { IsRaidManagerHidden = function() return managerHidden end }
+end }
 CompactRaidFrameManager_Expand = function()
     if managerBroken then error("Blizzard raid manager failed") end
     expanded = expanded + 1
@@ -150,6 +154,12 @@ SlashCmdList.MSUFSUITERAID("")
 assert(expanded == 1 and notices[#notices] == "Raid Manager could not be opened by the client.",
     "the native gamepad manager was opened through addon code")
 gamepad = false
+-- MSUF's "Always hidden": the panel stays closed and the chat names the setting.
+managerHidden = true
+SlashCmdList.MSUFSUITERAID("")
+assert(expanded == 1 and notices[#notices] == "Enable Blizzard's Raid Manager in MSUF group settings",
+    "the raid command opened the manager MSUF keeps hidden")
+managerHidden = false
 SlashCmdList.MSUFSUITEPULL("")
 assert(countdown == 10, "default pull countdown was not started")
 -- A keystone keeps its restriction between pulls, outside combat.
@@ -280,8 +290,8 @@ raidTools.active = true
 print("Suite group finder exit, raid shortcuts and optional role markers passed")
 
 -- Exercise authored secure snippets independently; this is not a live secure-handler test.
-local function PanelWidget(_, _, parent)
-    local w = { attributes = {}, shown = true, children = {}, refs = {} }
+local function PanelWidget(_, _, parent, template)
+    local w = { attributes = {}, shown = true, children = {}, refs = {}, template = template }
     if parent then parent.children[#parent.children + 1] = w end
     for _, name in ipairs({ "ClearAllPoints", "SetScale", "SetAllPoints", "SetColorTexture", "RegisterForClicks" }) do
         w[name] = function() end
@@ -343,6 +353,31 @@ undoMark.run(); assert(undoMark.attributes.type == nil, "rewound canceled step m
 nextMark.run("RightButton"); assert(raidTools.panel.attributes.next == 1, "empty rewind is inert")
 nextMark.run(); assert(nextMark.attributes.marker == 1 and nextMark.attributes.type == "worldmarker",
     "next left click must retry the rewound marker")
+-- The Raid Manager button presses Blizzard's own arrow: a state written by addon code would lock the manager in combat.
+local managerButton, pressed = raidTools.panelButtons[1], nil
+local function PressManager()
+    managerButton:PreClick()
+    pressed = managerButton.attributes.type == "click" and managerButton.attributes.clickbutton or nil
+    managerButton:PostClick()
+    return pressed
+end
+assert(managerButton.template:find("SecureActionButtonTemplate", 1, true) and not managerButton.OnClick,
+    "the Raid Manager button replaced the secure click")
+CompactRaidFrameManager.collapsed = true
+assert(PressManager() == CompactRaidFrameManager.toggleButtonForward and expanded == 1,
+    "the Raid Manager button did not press Blizzard's own arrow")
+assert(managerButton.attributes.clickbutton == nil, "the arrow stays armed after the press")
+-- The arrow toggles: an open manager stays open.
+CompactRaidFrameManager.collapsed = false
+assert(not PressManager() and managerButton.attributes.clickbutton == nil, "a second press closed the open Raid Manager")
+CompactRaidFrameManager.collapsed = true
+for _, case in ipairs({ { "Enable Blizzard's Raid Manager in MSUF group settings", function(on) managerHidden = on end },
+    { blockedText, function(on) combat = on end },
+    { "Raid Manager could not be opened by the client.", function(on) gamepad = on end } }) do
+    case[2](true)
+    assert(not PressManager() and notices[#notices] == case[1], "the Raid Manager button ignored: " .. case[1])
+    case[2](false)
+end
 local readyButton = raidTools.panelButtons[3]
 readyButton.OnClick()
 assert(readyChecks == 1, "ready check button did not use C_PartyInfo.DoReadyCheck")

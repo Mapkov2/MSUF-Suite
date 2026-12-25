@@ -33,11 +33,13 @@ local function Allowed()
     return false
 end
 
-local function OpenRaidManager()
+-- Blizzard's raid manager when it can be opened now; otherwise the chat says why not.
+local function RaidManager()
     if not Available() then return end
-    local frame = _G.CompactRaidFrameManager
+    local frame, groups = _G.CompactRaidFrameManager, NS.HostBridge.GroupFrames()
     local visible = frame and frame:IsShown()
-    if not S.Public(visible) or visible ~= true then
+    if not S.Public(visible) or visible ~= true
+        or groups and groups.IsRaidManagerHidden and groups.IsRaidManagerHidden() then
         S.Print(S.Text("Enable Blizzard's Raid Manager in MSUF group settings"))
         return
     end
@@ -51,7 +53,11 @@ local function OpenRaidManager()
         S.Print(S.Text("Raid Manager could not be opened by the client."))
         return
     end
-    if not S.Dispatch(NS.Finish, CompactRaidFrameManager_Expand) then
+    return frame
+end
+
+local function OpenRaidManager()
+    if RaidManager() and not S.Dispatch(NS.Finish, CompactRaidFrameManager_Expand) then
         S.Print(S.Text("Raid Manager could not be opened by the client."))
     end
 end
@@ -233,9 +239,9 @@ local function PanelLabel(parent, label, size, point, x, y)
     return text
 end
 
-local function PanelButton(self, label, secure, action)
+local function PanelButton(self, label, secure, action, template)
     local button = S.CreateFrame("Button", nil, self.panelBody,
-        secure and "SecureActionButtonTemplate" or "UIPanelButtonTemplate")
+        template or secure and "SecureActionButtonTemplate" or "UIPanelButtonTemplate")
     button:SetSize(PANEL_BUTTON_WIDTH, PANEL_BUTTON_HEIGHT)
     if secure then
         DarkButton(button)
@@ -245,6 +251,23 @@ local function PanelButton(self, label, secure, action)
     if action then button:SetScript("OnClick", action) end
     self.panelButtons[#self.panelButtons + 1] = button
     return button, text
+end
+
+-- Presses Blizzard's own arrow: opened by addon code, the manager could no longer
+-- move in combat. One click at a time, so no press gets past RaidManager(); the
+-- arrow toggles, so an open manager gets no press.
+local function AddRaidManager(self)
+    local button = PanelButton(self, "Raid Manager", false, nil, "UIPanelButtonTemplate, SecureActionButtonTemplate")
+    button:RegisterForClicks("LeftButtonUp")
+    button:SetAttribute("useOnKeyDown", false)
+    button:SetAttribute("type", "click")
+    button:SetScript("PreClick", function()
+        local manager = RaidManager()
+        if manager and manager.collapsed then button:SetAttribute("clickbutton", manager.toggleButtonForward) end
+    end)
+    button:SetScript("PostClick", function()
+        if not NS.IsCombatLocked() then button:SetAttribute("clickbutton", nil) end
+    end)
 end
 
 local MARK_HELP = "Canceled placements still advance; right-click Next worldmark to rewind."
@@ -404,7 +427,7 @@ local function CreatePanel(self)
     self.panelToggle = toggle
     self.panelTabBack, self.panelTabHover = DarkButton(toggle)
     self.panelTitle = PanelLabel(toggle, "Raid tools +/-", 12, "CENTER", 0, 0)
-    PanelButton(self, "Raid Manager", false, OpenRaidManager)
+    AddRaidManager(self)
     local _, pullText = PanelButton(self, "Pull 10", false, function()
         if CanLead() then RunPull(self.config.panelPullSeconds or 10) end
     end)
