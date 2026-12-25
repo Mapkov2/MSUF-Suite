@@ -213,6 +213,7 @@ end
 -- documented. Any unreadable payload value repaints every cooldown too. A
 -- plain named spell repaints only the suite buttons listed under it (the
 -- action's spell, its override, the previous ones; Paint.lua).
+local AnySecret = NS.Client.hasSecrets and hasanysecretvalues
 local function MarkSpell(id)
     local list = spellButtons[id]
     if not list or not list[1] then return false end
@@ -224,7 +225,16 @@ local function SpellCooldown(_, _, spellID, baseSpellID, category, recovery)
         Mark("cooldown")
         return
     end
-    if IsSecret(baseSpellID) or IsSecret(category) or IsSecret(recovery) or recovery == GCD_RECOVERY
+    -- An unnamed event already invalidates every cooldown. For a named
+    -- spell the remaining fields share the same conservative fallback.
+    local hidden
+    if AnySecret then
+        hidden = AnySecret(baseSpellID, category, recovery)
+    else
+        hidden = IsSecret(baseSpellID) or IsSecret(category) or IsSecret(recovery)
+    end
+    if hidden
+        or recovery == GCD_RECOVERY
         or (category ~= nil and category ~= 0) then
         Mark("cooldown")
         return

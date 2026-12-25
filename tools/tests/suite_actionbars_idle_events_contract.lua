@@ -58,3 +58,60 @@ module.config.rangeColoring = false
 actionBars.SyncOptionalEvents()
 assert(not events[range] and events[slot], "disabling range removed the wrong listener")
 print("ActionBars idle events: 114 stable range updates skipped visibility reads; 114 stable slot events queued no grid work")
+
+-- Unmapped cooldowns need no schedule. Both payload predicates must
+-- conservatively invalidate all cooldowns for any protected field.
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local strict = Support.StrictSecrets(root)
+strict.Install()
+local path = root .. "/MSUF_Suite_ActionBars/Events.lua"
+local hidden = strict.New("number")
+local oldAny = hasanysecretvalues
+for _, native in ipairs({ false, true }) do
+    local singles, batches, all = 0, 0, 0
+    local function Single(v)
+        singles = singles + 1
+        return strict.IsSecret(v)
+    end
+    local function Batch(a, b, c)
+        batches = batches + 1
+        return strict.IsSecret(a) or strict.IsSecret(b) or strict.IsSecret(c)
+    end
+    hasanysecretvalues = native and Batch or nil
+    local first, second = {}, {}
+    local marked = actionBars.Dirty.spellCooldowns
+    actionBars.Painter.spellButtons = { [10] = { first }, [20] = { second }, [30] = {} }
+    actionBars.Dirty.Mark = function(kind) assert(kind == "cooldown") all = all + 1 end
+    assert(loadfile(path))("MSUF_Suite_ActionBars", {
+        NS = { IsSecret = Single, Client = { hasSecrets = true } }, Suite = suite, ActionBars = actionBars,
+    })
+    actionBars.StartDispatcher()
+    plans, singles, batches = 0, 0, 0
+    local stop = strict.Watch(path, { strict = true })
+    local event = "SPELL_UPDATE_COOLDOWN"
+    Fire(event, 99)
+    assert(plans == 0 and all == 0)
+    if native then assert(batches == 1 and singles == 1, "batch the three fields of a named spell")
+    else assert(batches == 0 and singles == 4, "every field requires a fallback guard") end
+    Fire(event, 30)
+    assert(plans == 0 and all == 0)
+    Fire(event, 10, 20, 0, 0)
+    assert(plans == 1 and marked[first] and marked[second])
+    marked[first], marked[second] = nil, nil
+    Fire(event, 99, 20)
+    assert(plans == 2 and not marked[first] and marked[second])
+    marked[second] = nil
+    Fire(event, hidden, 20)
+    Fire(event, 10, hidden)
+    Fire(event, 10, nil, hidden)
+    Fire(event, 10, nil, 0, hidden)
+    local oldSingles, oldBatches = singles, batches
+    Fire(event, nil)
+    assert(singles == oldSingles + 1 and batches == oldBatches, "unnamed event inspected extra fields")
+    Fire(event, 10, nil, 0, 133)
+    Fire(event, 99, nil, 77)
+    assert(all == 7 and plans == 2 and not marked[first] and not marked[second])
+    local errors = stop()
+    assert(#errors == 0, table.concat(errors, "\n"))
+end
+hasanysecretvalues = oldAny
