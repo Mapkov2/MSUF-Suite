@@ -180,7 +180,8 @@ local function Frame(name)
     function frame:RegisterForDrag(button) self.dragButton = button end
     function frame:StartMoving() self.moving = true end
     function frame:StopMovingOrSizing() self.moving = false end
-    function frame:SetAlpha(alpha) self.alpha = alpha end
+    -- The client keeps an alpha rounded: 0.2 does not read back as the Lua number 0.2.
+    function frame:SetAlpha(alpha) self.alpha = math.floor(alpha * 2 ^ 24 + .5) / 2 ^ 24 end
     function frame:GetAlpha() return self.alpha end
     function frame:GetEffectiveAlpha() return self.alpha * (self.parent and self.parent:GetEffectiveAlpha() or 1) end
     function frame:RegisterForClicks() end
@@ -2065,10 +2066,11 @@ assert(ChatFrame4Tab.Left:GetHeight() == 32 and ChatFrame11Tab.Left:GetHeight() 
 assert(#closedTools == 1 and type(closedTools[1]) == "table", "disabling Chat left the saved chat search open")
 assert(not module.panelDelegate.shown and not module.panelDelegate.owner and not ctx.callbacks.PLAYER_REGEN_DISABLED,
     "disabling Chat left the secure delegate on the sidebar")
+local function Near(alpha, wanted) return math.abs(alpha - wanted) < 0.001 end
 assert(ChatFrame4Tab.noMouseAlpha == 0.2 and ChatFrame4Tab.mouseOverAlpha == 0.6
-    and ChatFrame4Tab:GetAlpha() == 0.2 and ChromeFade(ChatFrame4, true) == 0.6
-    and ChromeFade(ChatFrame4, false) == 0.2 and ChromeFade(ChatFrame4, true, "forever") == 0.6
-    and ChromeFade(ChatFrame4, false, "forever") == 0.2 and next(ctx.fields) == nil,
+    and Near(ChatFrame4Tab:GetAlpha(), 0.2) and Near(ChromeFade(ChatFrame4, true), 0.6)
+    and Near(ChromeFade(ChatFrame4, false), 0.2) and Near(ChromeFade(ChatFrame4, true, "forever"), 0.6)
+    and Near(ChromeFade(ChatFrame4, false, "forever"), 0.2) and next(ctx.fields) == nil,
     "disabling Chat did not restore Blizzard's whisper-tab fading")
 assert(not module.visuals[ChatFrame1].panel.shown and not module.visuals[ChatFrame2].panel.shown
     and not module.visuals[ChatFrame3].panel.shown and not module.dockStrip.shown)

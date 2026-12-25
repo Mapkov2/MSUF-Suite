@@ -53,7 +53,8 @@ local function Frame(name)
     local frame = { name = name, alpha = 1, isDocked = true, fading = false, timeVisible = 60, duration = 5, hooks = {} }
     function frame:GetName() return self.name end
     function frame:GetAlpha() return self.alpha end
-    function frame:SetAlpha(value) assert(Public(value)); self.alpha = value end
+    -- The client keeps an alpha rounded: 0.2 does not read back as the Lua number 0.2.
+    function frame:SetAlpha(value) assert(Public(value)); self.alpha = math.floor(value * 2 ^ 24 + .5) / 2 ^ 24 end
     function frame:CreateAnimationGroup() return AnimationGroup(self) end
     function frame:GetFading() return self.fading end
     function frame:SetFading(value) self.fading = value end
@@ -310,6 +311,13 @@ eq(input:GetAlpha(), 0, "idle input still visible")
 eq(ChatFrame3:GetAlpha(), 0, "finished idle fade did not commit its final alpha")
 Chat.ChatActivity(ChatFrame3)
 eq(ChatFrame3:GetAlpha(), 1, "new activity did not restore visibility")
+config.idleAlpha = 20
+visual.fadeCallback()
+for _, group in ipairs(groups) do if group.playing then group:Finish() end end
+assert(math.abs(ChatFrame3:GetAlpha() - .2) < .001, "the partial idle fade did not finish")
+Chat.ChatActivity(ChatFrame3)
+eq(ChatFrame3:GetAlpha(), 1, "a partly faded chat stayed dim after new activity")
+config.idleAlpha = 0
 visual.fadeCallback()
 Chat.FadeInput("focus", ChatFrame3.editBox)
 assert(not groups[1].playing and not groups[2].playing and not groups[3].playing, "focus left an idle animation running")
@@ -352,10 +360,10 @@ config.idleFadeDuration, config.idleAlpha = 0, 20
 Chat.ApplyInactivity(module, visual)
 Idle()
 Chat.FadeInput("focus", input)
-assert(groups[1].playing and groups[1].alpha.from == .2, "focus ignored partial idle opacity")
-ChatFrame3:SetAlpha(.7)
+assert(groups[1].playing and math.abs(groups[1].alpha.from - .2) < .001, "focus ignored partial idle opacity")
+ChatFrame3:SetAlpha(.75)
 groups[1]:Finish()
-eq(ChatFrame3:GetAlpha(), .7, "entrance overwrote foreign alpha")
+eq(ChatFrame3:GetAlpha(), .75, "entrance overwrote foreign alpha")
 Chat.FadeInput("release", input)
 ChatFrame3:SetAlpha(1)
 config.idleFadeDuration, config.idleAlpha, config.idleFadeIn = .35, 0, 0
@@ -364,11 +372,11 @@ Chat.ApplyInactivity(module, visual)
 eq(#groups, 3, "wake allocated duplicate groups")
 -- A later alpha owner wins even when a fade reaches its end.
 visual.fadeCallback()
-ChatFrame3:SetAlpha(0.6)
+ChatFrame3:SetAlpha(0.625)
 for _, group in ipairs(groups) do if group.playing then group:Finish() end end
-eq(ChatFrame3:GetAlpha(), 0.6, "animation completion overwrote foreign alpha")
+eq(ChatFrame3:GetAlpha(), 0.625, "animation completion overwrote foreign alpha")
 Chat.ChatActivity(ChatFrame3)
-eq(ChatFrame3:GetAlpha(), 0.6, "waking overwrote foreign alpha")
+eq(ChatFrame3:GetAlpha(), 0.625, "waking overwrote foreign alpha")
 ChatFrame3:SetAlpha(1)
 -- A secret getter is never compared with an owned alpha or written back.
 visual.fadeCallback()

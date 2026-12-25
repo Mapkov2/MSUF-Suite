@@ -27,7 +27,7 @@ function C.PrepareFadeAnimations(visual, seconds, entrance)
                 local current = part:GetAlpha()
                 if S.Finite(current) and current == visual.fadeApplied[index] then
                     part:SetAlpha(record.target)
-                    visual.fadeApplied[index] = record.target
+                    visual.fadeApplied[index] = part:GetAlpha()
                 end
             end)
             visual.fadeAnimations[index] = record
@@ -81,6 +81,7 @@ function C.FadePart(visual, index, target)
         record.group:Play()
     else
         part:SetAlpha(target)
-        visual.fadeApplied[index] = target
+        -- The client rounds the alpha it keeps; waking compares with its value.
+        visual.fadeApplied[index] = part:GetAlpha()
     end
 end
