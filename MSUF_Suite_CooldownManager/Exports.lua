@@ -622,6 +622,7 @@ local function Mover(i, timer)
             return view and C.Layout.Point(view) or "TOP"
         end,
         place = function(x, y) return C.Layout.DragPlace(slot, x, y) end,
+        placeDefault = NS.CDM.PlaceDefault,
         isEnabled = function()
             local view = C.views[slot]
             return M.active == true and view ~= nil and view.on == true and C.plans[slot] ~= nil and C.Layout.Movable(slot)

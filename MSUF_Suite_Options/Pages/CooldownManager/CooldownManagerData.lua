@@ -367,6 +367,15 @@ function Page.CommitFocus()
 end
 
 ------------------------------------------------------------------ runtime access
+-- Changes and resets use the same conversion when the optional runtime is loaded.
+function Page.ConvertDirection(suffix, value, vertical)
+    local convert
+    if suffix == "grow" then convert = S.CooldownManagerConvertGrow
+    elseif suffix == "vertical" then convert = S.CooldownManagerConvertVertical
+    else convert = S.CooldownManagerConvertFill end
+    return convert and convert(Page.selected, value, vertical)
+end
+
 -- The runtime addon owns the spell catalog and the preview renderer. It loads
 -- on page activation, never in combat, and only where the module can run;
 -- until then its S.CooldownManager* exports are nil.

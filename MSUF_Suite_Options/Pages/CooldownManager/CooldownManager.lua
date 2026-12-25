@@ -163,9 +163,7 @@ end
 local function ConvertSet(suffix, value)
     local key = Page.Key(suffix)
     if not key or P.Combat() then return end
-    local convert = suffix == "grow" and S.CooldownManagerConvertGrow or S.CooldownManagerConvertVertical
-    if suffix == "fillAxis" then convert = S.CooldownManagerConvertFill end
-    local values = convert and convert(Page.selected, value)
+    local values = Page.ConvertDirection(suffix, value)
     if type(values) == "table" and next(values) ~= nil then
         if values[key] == nil then values[key] = value end
         if P.SetMany(ID, values) then return end

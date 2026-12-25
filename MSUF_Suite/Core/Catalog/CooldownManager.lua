@@ -706,3 +706,12 @@ for _, key in ipairs({ "assistIconVis", "assistIconAlpha", "assistIconBorder", "
     "assistIconKeybind", "assistIconGCD" }) do rules[key].enableKey = "assistIcon" end
 rules.assistIconKeySize.enableKey = "assistIconKeybind"
 rules.assistIconKeyPos.enableKey = "assistIconKeybind"
+
+-- Rows and size can reset the anchor together with its offsets.
+function CDM.PlaceDefault(config, key, reset)
+    local slot = rules[key].slot
+    local anchorKey = CDM.KEYS[slot].anchor
+    local anchor = reset and reset[anchorKey] or config[anchorKey]
+    if anchor ~= FREE or (slot == "ess" and config.essOnViewer) then return 0 end
+    return rules[key].default
+end

@@ -429,10 +429,12 @@ local function ResetMove(values)
         vert = values[slot.vertical]
     end
     local moved
-    if grow and P.S.CooldownManagerConvertGrow then
-        moved = P.S.CooldownManagerConvertGrow(Page.selected, grow, vert)
-    elseif vert ~= nil and P.S.CooldownManagerConvertVertical then
-        moved = P.S.CooldownManagerConvertVertical(Page.selected, vert)
+    if grow then
+        moved = Page.ConvertDirection("grow", grow, vert)
+    elseif vert ~= nil then
+        moved = Page.ConvertDirection("vertical", vert)
+    elseif slot.fillAxis and values[slot.fillAxis] then
+        moved = Page.ConvertDirection("fillAxis", values[slot.fillAxis])
     end
     for setting, value in pairs(moved or {}) do values[setting] = value end
 end
@@ -441,7 +443,7 @@ local reset = mod.rows.Reset
 function mod.rows.Reset(keys)
     local slot = CDM.KEYS[Page.selected]
     for _, key in ipairs(keys) do
-        if key == slot.anchor or key == slot.grow or key == slot.vertical then
+        if key == slot.anchor or key == slot.grow or key == slot.vertical or key == slot.fillAxis then
             return P.ResetRules(ID, nil, nil, keys, ResetMove)
         end
     end

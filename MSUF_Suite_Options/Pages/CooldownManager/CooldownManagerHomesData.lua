@@ -160,7 +160,7 @@ local editors = {
     pulseX = "pulsePosition", pulseY = "pulsePosition",
     listsData = "spells", ["nativeCooldownVisibility:enabled"] = "native", assistIconX = "position", assistIconY = "position",
     on = "toggle", name = "special", kind = "special", anchor = "special", anchorFrame = "special", grow = "special",
-    vertical = "special", showIconBorder = "special", masque = "special", overflow = "special", barStackMarks = "special",
+    vertical = "special", fillAxis = "special", showIconBorder = "special", masque = "special", overflow = "special", barStackMarks = "special",
     blizzard = "special", thresholdSeconds = "special", tenthsSeconds = "special", iconShape = "special",
 }
 -- Keep old localized search terms while saved setting keys follow their new homes.

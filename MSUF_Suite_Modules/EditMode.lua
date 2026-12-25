@@ -153,6 +153,10 @@ local function ResetPosition(id, spec)
     local values = { [spec.xKey] = rules[spec.xKey].default, [spec.yKey] = rules[spec.yKey].default }
     if spec.pointKey then values[spec.pointKey] = rules[spec.pointKey].default end
     for _, key in ipairs(spec.resetKeys or EMPTY) do values[key] = rules[key].default end
+    if spec.placeDefault then
+        local config = S.Config(id)
+        values[spec.xKey], values[spec.yKey] = spec.placeDefault(config, spec.xKey), spec.placeDefault(config, spec.yKey)
+    end
     return S.SetMany(id, values)
 end
 

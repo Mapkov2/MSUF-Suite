@@ -5853,18 +5853,6 @@
    "symbol": "C.WhisperNotice"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWorkspace.lua",
-   "kind": "lod",
-   "reason": "The editor can reset growth direction after the optional Cooldown Manager fails to load. Its Exports.lua supplies this conversion only while loaded. Keep the saved setting editable without the converter.",
-   "symbol": "P.S.CooldownManagerConvertGrow"
-  },
-  {
-   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWorkspace.lua",
-   "kind": "lod",
-   "reason": "The editor can reset bar orientation after the optional Cooldown Manager fails to load. Its Exports.lua supplies this conversion only while loaded. Keep the saved setting editable without the converter.",
-   "symbol": "P.S.CooldownManagerConvertVertical"
-  },
-  {
    "file": "MSUF_Suite_DataTexts/Social.lua",
    "kind": "client",
    "reason": "Forever 1.60.2 uses BNIsSelf and lacks C_BattleNet.IsSelf. Retail 12.1.7 and 12.2 use C_BattleNet.IsSelf because loadDeprecationFallbacks can disable the global alias.",

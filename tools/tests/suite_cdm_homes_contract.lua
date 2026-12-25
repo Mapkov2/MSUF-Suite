@@ -15,7 +15,7 @@ function P.W.SettingsRows(ctx, parent, spec)
     local grid = settingsRows(ctx, parent, spec)
     for _, field in ipairs(spec.rows) do
         local key = tostring(field.id)
-        if key:find("_hiddenAlpha", 1, true) or key:match("_grow$") or key:match("_vertical$") then
+        if key:find("_hiddenAlpha", 1, true) or key:match("_grow$") or key:match("_vertical$") or key:match("_fillAxis$") then
             grids[field.id] = { field = field, parent = parent, widget = grid.controls[field.id] }
         end
     end
@@ -1032,7 +1032,80 @@ do
     assert(#calls == 0 and P.Get(ID, keys.x) == rules[keys.x].default and P.Get(ID, keys.y) == rules[keys.y].default,
         "resetting explicit coordinates ran a direction conversion")
     S.CooldownManagerConvertGrow, S.CooldownManagerConvertVertical = growConvert, vertConvert
-    P.SetMany(ID, { [keys.grow] = oldGrow, [keys.vertical] = oldVert, [keys.x] = oldX, [keys.y] = oldY })
+    -- The fill direction of timer bars turns the bar too: setting and resetting it keep a free bar in place.
+    local fillConvert, oldFill, fills = S.CooldownManagerConvertFill, P.Get(ID, keys.fillAxis), {}
+    S.CooldownManagerConvertFill = function(slot, axis)
+        fills[#fills + 1] = slot .. ":" .. axis
+        return { [keys.fillAxis] = axis, [keys.x] = 39, [keys.y] = -261 }
+    end
+    assert(P.Set(ID, keys.fillAxis, 3))
+    mod.rows.Reset({ keys.fillAxis })
+    assert(fills[1] == "ess:" .. rules[keys.fillAxis].default and P.Get(ID, keys.x) == 39 and P.Get(ID, keys.y) == -261,
+        "resetting the fill direction moved the bar")
+    S.CooldownManagerConvertFill = fillConvert
+    P.SetMany(ID, { [keys.grow] = oldGrow, [keys.vertical] = oldVert, [keys.x] = oldX, [keys.y] = oldY, [keys.fillAxis] = oldFill })
+end
+-- An attached bar's x and y are an offset: they reset flush and count as changed from there. A free bar keeps its place.
+do
+    local keys = CDM.KEYS.ess
+    local saved = { [keys.anchor] = P.Get(ID, keys.anchor), [keys.x] = P.Get(ID, keys.x), [keys.y] = P.Get(ID, keys.y) }
+    local field = assert(ui.geometry.fields[keys.y], "no Y field").source
+    local attached = assert(next(CDM.FRAME_ANCHORS))
+    local function Place(anchor, y) assert(P.SetMany(ID, { [keys.anchor] = anchor, [keys.x] = 5, [keys.y] = y })) end
+    Place(attached, rules[keys.y].default)
+    assert(field.changed() and mod.rows.Changed(keys.y), "the free Y default hid an edited offset")
+    Place(attached, 30)
+    assert(field.changed() and mod.rows.Changed(keys.y), "an offset is not marked")
+    field.reset()
+    assert(P.Get(ID, keys.y) == 0 and P.Get(ID, keys.x) == 5, "Y of an attached bar reset to " .. P.Get(ID, keys.y))
+    assert(not field.changed() and not mod.rows.Changed(keys.y), "a flush attached bar is marked as changed")
+    Place(attached, 30)
+    mod.rows.Reset({ keys.x, keys.y })
+    assert(P.Get(ID, keys.x) == 0 and P.Get(ID, keys.y) == 0, "the part's reset moved an attached bar away")
+    Place(CDM.ANCHOR.FREE, 30)
+    field.reset()
+    assert(P.Get(ID, keys.y) == rules[keys.y].default, "a free bar lost its default place")
+    saved.essOnViewer = P.Get(ID, "essOnViewer")
+    assert(P.SetMany(ID, { essOnViewer = true, [keys.x] = 9, [keys.y] = 30 }))
+    ui.resetFields:Click()
+    assert(P.Get(ID, keys.x) == 0 and P.Get(ID, keys.y) == 0 and P.Get(ID, "essOnViewer"),
+        "Reset under the preview lost the viewer offset")
+    P.SetMany(ID, saved)
+end
+-- Rows and size resets the anchor and both coordinates in one dropdown action.
+do
+    local convert, confirm, dropdown = S.CooldownManagerConvertAnchor, P.Confirm, P.W.OpenDropdown
+    P.Confirm = function(key, _, accept)
+        assert(key == "suite.cdm.resetHome")
+        accept()
+    end
+    local function ResetRows(slot, on, anchor, converter, expectedY)
+        local k, pick = CDM.KEYS[slot]
+        assert(P.SetMany(ID, { [k.on] = on, [k.anchor] = anchor, [k.x] = 5, [k.y] = 30 }))
+        assert(mod.nav.Reveal(k.perRow, { kind = slot, quiet = true }))
+        S.CooldownManagerConvertAnchor = converter
+        P.W.OpenDropdown = function(_, items, _, choose)
+            for _, item in ipairs(items) do if item.value == "sectionReset" then pick = choose end end
+            return true
+        end
+        assert(Page.OpenBarMenu(ui.resetFields, slot) and pick)
+        P.W.OpenDropdown = dropdown
+        local steps = #M.historyUndo
+        pick("sectionReset")
+        assert(P.Get(ID, k.on) == on and P.Get(ID, k.anchor) == rules[k.anchor].default
+            and P.Get(ID, k.x) == 0 and P.Get(ID, k.y) == expectedY,
+            slot .. " Rows and size reset used the old anchor, Y = " .. P.Get(ID, k.y))
+        assert(#M.historyUndo == steps + 1 and M.Undo() and P.Get(ID, k.anchor) == anchor
+            and P.Get(ID, k.x) == 5 and P.Get(ID, k.y) == 30, "Rows and size did not undo as one step")
+        assert(M.Undo()) -- restore the fixture
+    end
+    local player = rules[CDM.KEYS.def.anchor].default
+    assert(CDM.FRAME_ANCHORS[player] == "player")
+    local defaultY = rules[CDM.KEYS.ess.y].default
+    ResetRows("def", true, CDM.ANCHOR.FREE, nil, 0)
+    ResetRows("ess", false, player, function(_, anchor) return { ess_anchor = anchor, essOnViewer = false } end, defaultY)
+    ResetRows("ess", true, player, nil, defaultY)
+    S.CooldownManagerConvertAnchor, P.Confirm = convert, confirm
 end
 -- A refresh while Spells is hidden still sizes the scrolled list.
 do
@@ -1471,12 +1544,22 @@ do
             saved[k.cooldownDuration] = P.Get(ID, k.cooldownDuration)
             P.Set(ID, k.cooldownDuration, true)
         end
-        assert(mod.nav.Reveal(k.grow, { kind = slot, quiet = true }))
+        local convert, calls = S.CooldownManagerConvertFill, 0
+        S.CooldownManagerConvertFill = function(selected, axis)
+            assert(selected == slot)
+            calls = calls + 1
+            return { [k.fillAxis] = axis }
+        end
         for _, axis in ipairs({ 3, 4, 1, 2 }) do
-            P.Set(ID, k.fillAxis, axis)
+            assert(mod.nav.Reveal(k.fillAxis, { kind = slot, quiet = true }))
+            assert(grids[k.fillAxis], "fill picker bypassed the converting control").field.set(axis)
+            assert(P.Get(ID, k.fillAxis) == axis)
+            assert(mod.nav.Reveal(k.grow, { kind = slot, quiet = true }))
             mod.inspector.RefreshCurrent(ui)
             CheckGrowth(slot, axis > 2)
         end
+        assert(calls == 4, "fill picker bypassed the direction converter")
+        S.CooldownManagerConvertFill = convert
         P.SetMany(ID, saved)
     end
     assert(mod.nav.Reveal(CDM.KEYS.c1.name))

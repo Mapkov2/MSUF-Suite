@@ -604,7 +604,7 @@ local function ApplyLookPresets(id, values)
         local choice = lookKey and values[lookKey]
         if choice ~= nil then whole[lookKey] = look.presets and look.presets[choice]
         elseif K and values[K("customColors")] == nil and not P.Get(id, K("customColors")) then values[key] = nil
-        else values[key] = P.LookValue(id, key) end
+        else values[key] = P.LookValue(id, key, values) end
     end
     for lookKey, preset in pairs(whole) do
         for key, value in pairs(preset) do

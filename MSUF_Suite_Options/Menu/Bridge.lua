@@ -187,7 +187,7 @@ local function LookColor(id, look, key, choice)
     end
     if not look.key or not cached.values[look.key] or cached.values[look.key] == choice then return cached.values[key] end
 end
-function P.LookValue(id, key)
+function P.LookValue(id, key, reset)
     if id == "dataTexts" then
         local K, shared = P.DataTextColorKeys(key)
         if K then return DataTextLookColor(K, shared) end
@@ -195,6 +195,7 @@ function P.LookValue(id, key)
     local look = P.catalog[id].look
     local lookKey = look and P.LookKeyOf(look, key)
     local rule = P.catalog[id].rules[key]
+    if id == "cooldownManager" and (rule.suffix == "x" or rule.suffix == "y") then return Suite.CDM.PlaceDefault(S.Config(id), key, reset) end
     local choice = lookKey and P.Get(id, lookKey)
     local preset = choice and look.presets and look.presets[choice]
     local value = look and look.extra and rule.color and LookColor(id, look, key, choice) or preset and preset[key]
@@ -716,9 +717,7 @@ local function SecureOverlay()
         SecureDetach()
         SecureForward(owner, "OnLeave")
     end)
-    secure:SetScript("PreClick", function(self)
-        if self.macro and not InCombatLockdown() then self:SetAttribute("macrotext1", self.macro()) end
-    end)
+    secure:SetScript("PreClick", function(self) if self.macro and not InCombatLockdown() then self:SetAttribute("macrotext1", self.macro()) end end)
     -- The covered button's own pick follows, so a menu row closes its menu.
     secure:SetScript("PostClick", function(self)
         if self.owner and self.owner.secureClick then SecureForward(self.owner, "OnClick") end

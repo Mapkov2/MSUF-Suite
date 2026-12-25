@@ -2744,6 +2744,17 @@ end
 -- A cancelled drag re-applies the saved position.
 module:RegisterMovers()
 local element=assert(elements.ess,"Essential mover")
+-- Reset puts an attached Essential flush on its frame, a free one on its default place.
+do
+    local anchor,x,y=config.ess_anchor,config.ess_x,config.ess_y
+    for _,case in ipairs({ { 14, 0 }, { 1, S.catalog.cooldownManager.rules.ess_y.default } }) do
+        config.ess_anchor,config.ess_x,config.ess_y=case[1],30,40
+        assert(element.resetPosition() and config.ess_x==0 and config.ess_y==case[2],
+            "Edit Mode reset with anchor "..case[1]..": "..tostring(config.ess_x).."/"..tostring(config.ess_y))
+    end
+    config.ess_anchor,config.ess_x,config.ess_y=anchor,x,y
+    module:Refresh();Run()
+end
 assert(element.movePosition({state=element.captureState(),deltaX=40,deltaY=0,phase="drag"}))
 assert(bars.ess.frame.point[4]==40,"drag preview moves the bar")
 element.restoreState(element.captureState())
