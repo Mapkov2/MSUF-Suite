@@ -1116,8 +1116,8 @@ do
         assert(key == "suite.cdm.resetBar")
         accept()
     end
-    local function Check(action, on, anchor, converter, x, y, viewer)
-        assert(P.SetMany(ID, { [k.on] = on, [k.anchor] = anchor, [k.x] = 5, [k.y] = 30, [k.size] = 51, essOnViewer = false }))
+    local function Check(action, on, anchor, converter, x, y, viewer, wasOnViewer)
+        assert(P.SetMany(ID, { [k.on] = on, [k.anchor] = anchor, [k.x] = 5, [k.y] = 30, [k.size] = 51, essOnViewer = wasOnViewer == true }))
         assert(mod.nav.Reveal(k.anchor, { kind = "ess", quiet = true }))
         mod.inspector.RefreshCurrent(ui)
         local picker = assert(grids[k.anchor])
@@ -1138,7 +1138,7 @@ do
         assert(P.Get(ID, k.anchor) == free and P.Get(ID, k.on) == on and P.Get(ID, "essOnViewer") == viewer
             and P.Get(ID, k.x) == x and P.Get(ID, k.y) == y, action .. " freed at " .. P.Get(ID, k.x) .. "/" .. P.Get(ID, k.y))
         assert(#M.historyUndo == steps + 1 and M.Undo() and P.Get(ID, k.anchor) == anchor
-            and P.Get(ID, k.x) == 5 and P.Get(ID, k.y) == 30 and P.Get(ID, k.size) == 51 and not P.Get(ID, "essOnViewer"))
+            and P.Get(ID, k.x) == 5 and P.Get(ID, k.y) == 30 and P.Get(ID, k.size) == 51 and P.Get(ID, "essOnViewer") == (wasOnViewer == true))
         assert(M.Undo()) -- restore the fixture
     end
     local function Hidden(_, anchor) return { ess_anchor = anchor, essOnViewer = false } end
@@ -1147,8 +1147,9 @@ do
     Check("row", false, player, Hidden, 0, y, false)
     Check("pick", true, player, Hidden, 0, y, false)
     Check("bar", false, player, nil, 0, y, false)
+    Check("bar", false, player, nil, 0, y, false, true)
     Check("bar", false, free, nil, 5, 30, false)
-    Check("bar", true, player, function() return { ess_anchor = free, ess_x = 0, ess_y = 141, essOnViewer = false } end, 0, 141, false)
+    Check("bar", true, player, function() return { ess_anchor = free, ess_x = 37, ess_y = 141, essOnViewer = false } end, 37, 141, false)
     Check("row", false, player, function() return { ess_anchor = free, ess_x = 0, ess_y = 0, essOnViewer = true } end, 0, 0, true)
     S.CooldownManagerConvertAnchor, P.Confirm = convert, confirm
 end
