@@ -34,13 +34,14 @@ RegisterStateDriver, UnregisterStateDriver = Nothing, Nothing
 -- enchant of a weapon is not.
 local combat, keystone, place, places = false, false, nil, 0
 local DIFFICULTIES = {
-    [1] = { "Normal", "party" }, [2] = { "Heroic", "party", true, false, true },
-    [23] = { "Mythic", "party", true, false, false, true }, [8] = { "Mythic Keystone", "party", true, true, false, true },
-    [14] = { "Normal", "raid" }, [15] = { "Heroic", "raid", true, false, true }, [16] = { "Mythic", "raid", true, false, false, true },
+    [1] = { "Normal", "party" }, [2] = { "Heroic", "party", true },
+    [23] = { "Mythic", "party", true, false, false, true }, [8] = { "Mythic Keystone", "party", true, true },
+    [14] = { "Normal", "raid" }, [15] = { "Heroic", "raid", false, false, true }, [16] = { "Mythic", "raid", true, false, false, true },
+    [5] = { "10 Player (Heroic)", "raid", true, false, false, false, 3 }, [9] = { "40 Player", "raid", true }, [242] = { "20 Player", "raid", true },
 }
 GetDifficultyInfo = function(id)
     local d = DIFFICULTIES[id]
-    if d then return d[1], d[2], d[3] or false, d[4] or false, d[5] or false, d[6] or false, nil, false end
+    if d then return d[1], d[2], d[3] or false, d[4] or false, d[5] or false, d[6] or false, d[7], false end
 end
 GetInstanceInfo = function()
     places = places + 1
@@ -162,6 +163,11 @@ for _, name in ipairs({ "Mainline", "Forever" }) do
     Case(1, { personal_showDungeonNormal = false }, "oil", 2, "buff+oil", "personal reminders off in Normal dungeons")
     Case(14, { showRaidNormal = false }, "", 15, "buff+oil", "Normal raids off, Heroic on")
     Case(15, { showRaidMythic = false }, "buff+oil", 16, "", "Heroic raids on, Mythic off")
+    Case(14, { showRaidHeroic = false }, "buff+oil", 15, "", "Normal raids on, Heroic off")
+    Case(14, { showRaidHeroic = false }, "buff+oil", 5, "", "legacy Heroic raid, Heroic off")
+    -- Forever marks its raids isHeroic for their lockout; they are Normal raids.
+    Case(9, { showRaidNormal = false }, "", 242, "", "Forever raids follow the Normal switch")
+    Case(9, { showRaidHeroic = false }, "buff+oil", 242, "buff+oil", "Forever raids ignore the Heroic switch")
 
     -- Nobody listens for a choice the difficulty cannot change: with every
     -- area on, and with only the open world or scenarios off.

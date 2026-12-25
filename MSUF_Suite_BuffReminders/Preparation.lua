@@ -56,7 +56,10 @@ function R.ReadEnvironment(self, event, onEvent)
         (difficulty == ids.DungeonTimewalker or difficulty == ids.RaidTimewalker)
     local heroic, challenge, mythic, lfr
     if Public(difficulty) and type(difficulty) == "number" then
-        local _, _, h, ch, _, m, _, finder = GetDifficultyInfo(difficulty)
+        local _, _, h, ch, dh, m, toggle, finder = GetDifficultyInfo(difficulty)
+        -- In raids isHeroic is the lockout style: every Forever raid has it, a flexible Heroic raid does not.
+        -- displayHeroic decides there; only the legacy sizes, which toggle with a Normal one, keep isHeroic.
+        if instanceType == "raid" and toggle == nil then h = dh end
         heroic, challenge, mythic, lfr = Public(h) and h == true, Public(ch) and ch == true,
             Public(m) and m == true, Public(finder) and finder == true
     end
