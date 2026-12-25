@@ -62,6 +62,7 @@ local blockedCalls = 0
 local support = assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))()
 local ns = support.Platform(root, { InCombatLockdown = function() return combat end,
     C_RestrictedActions = C_RestrictedActions, Enum = Enum })
+ns.Safety = support.LoadPlatform(root).Safety
 ns.IsCombatLocked = function() return combat end
 ns.InCombat = function() return combat or combatStarting end
 ns.AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
@@ -319,6 +320,12 @@ raidTools.config.showPanel, raidTools.config.panelColumns = true, 2
 raidTools:Refresh()
 assert(#raidTools.panelButtons == 6 and raidTools.panel.driver == "[group] show; hide")
 local nextMark, undoMark, clearMarks = raidTools.panelButtons[4], raidTools.panelButtons[5], raidTools.panelButtons[6]
+GameTooltip = { owner = nextMark, IsOwned = function(self, owner) return self.owner == owner end,
+    Hide = function(self) self.owner = nil end }
+undoMark.OnHide(undoMark)
+assert(GameTooltip.owner == nextMark, "another marker closed the help tooltip")
+nextMark.OnHide(nextMark)
+assert(not GameTooltip.owner, "hidden marker kept the help tooltip")
 assert(nextMark.attributes.type == "worldmarker" and nextMark.attributes.action == "set")
 nextMark.run(); assert(nextMark.attributes.marker == 1)
 nextMark.run(); assert(nextMark.attributes.marker == 2)

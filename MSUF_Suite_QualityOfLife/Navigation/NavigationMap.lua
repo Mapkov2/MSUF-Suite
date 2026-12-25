@@ -62,7 +62,14 @@ local function Acquire(pool, index, parent)
 end
 local function Release(pool, first)
     if pool == Pins.mini and not first then ClearMiniCache() end
-    for index = first or 1, #pool do pool[index].point = nil pool[index]:Hide() end
+    for index = first or 1, #pool do
+        local pin = pool[index]
+        if pin.point then
+            Leave(pin)
+            pin.point = nil
+            pin:Hide()
+        end
+    end
 end
 
 local function WorldRefresh()

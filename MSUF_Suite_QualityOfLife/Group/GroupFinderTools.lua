@@ -67,8 +67,11 @@ end
 -- header down; the frame ends one inset below the last one shown.
 local function Draw()
     if not M.frame then return end
-    if not M.active or not Rows.shown then M.frame:Hide()
-    return end
+    if not M.active or not Rows.shown then
+        Panel.HideTip()
+        M.frame:Hide()
+        return
+    end
     M.listings:Cancel()
     local c = M.config
     Rows.Repaint(c)
@@ -104,6 +107,7 @@ local function Draw()
     Paint(S.QoLStyle(c))
     M.frame:SetHeight(G.inset - G.section - y)
     M.frame:SetShown(c.filters or c.statistics or c.history == true)
+    if Panel.hovered and not Panel.hovered:IsVisible() then Panel.HideTip() end
 end
 local function CycleScope()
     if M.active and not NS.InCombat() then S.Set(ID, "scope", M.config.scope % 3 + 1) end
@@ -207,6 +211,7 @@ local function Shown()
     M.job:Request()
 end
 local function Hidden()
+    Panel.HideTip()
     if not Rows.shown then return end
     Rows.shown = false
     Panel.list:Hide()

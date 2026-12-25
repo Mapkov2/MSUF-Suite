@@ -236,7 +236,10 @@ assert(Near(pin, PIN_X, PIN_Y) and Near(quest, QUEST_X, QUEST_Y) and pin:IsShown
     "switching the markers back on did not draw them")
 
 -- Closing ends the visit: no markers, and a later destination change reads nothing.
+pin.scripts.OnEnter(pin)
+assert(GameTooltip.shown)
 events.TAXIMAP_CLOSED(owner, "TAXIMAP_CLOSED")
+assert(not GameTooltip.shown, "closed flight map kept a pin tooltip")
 assert(not pin:IsShown() and not quest:IsShown(), "a closed flight map kept its markers")
 local measured = counters.measured
 navigation.RefreshTaxi(owner)

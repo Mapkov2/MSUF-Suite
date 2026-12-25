@@ -45,7 +45,11 @@ end
 
 local function Release(key)
     local marker = markers[key]
-    if marker then marker.title = nil marker:Hide() end
+    if marker and marker.title then
+        Leave(marker)
+        marker.title = nil
+        marker:Hide()
+    end
 end
 
 -- One taxi axis as a line over the same map axis (least squares). A flight

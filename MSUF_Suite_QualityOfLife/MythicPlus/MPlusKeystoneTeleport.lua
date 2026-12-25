@@ -42,14 +42,10 @@ local function PortalFor(self, mapID)
 end
 
 local function ShowTooltip(button)
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     GameTooltip:SetSpellByID(button.spellID)
     GameTooltip:Show()
-end
-
--- Leaving a row closes only the tooltip it still owns.
-local function HideTooltip(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
 end
 
 local function NewButton(self, layer, index)
@@ -69,7 +65,8 @@ local function NewButton(self, layer, index)
     button.icon:SetSize(ICON_SIZE, ICON_SIZE)
     button.icon:SetPoint("RIGHT", -4, 0)
     button:SetScript("OnEnter", ShowTooltip)
-    button:SetScript("OnLeave", HideTooltip)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    button:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     return button
 end
 

@@ -250,13 +250,13 @@ end
 local MARK_HELP = "Canceled placements still advance; right-click Next worldmark to rewind."
 local function AttachHelp(button, label)
     button:SetScript("OnEnter", function()
+        if NS.Safety.IsForbidden(GameTooltip) then return end
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
         GameTooltip:SetText(S.Text(label), 1, 1, 1, nil, true)
         GameTooltip:Show()
     end)
-    button:SetScript("OnLeave", function(owner)
-        if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
-    end)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    button:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
 end
 
 local function AddWorldmarkSequence(self, host)

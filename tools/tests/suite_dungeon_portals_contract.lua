@@ -74,7 +74,7 @@ local S = { Install = function(_, m) module = m end, Public = function(v) return
     Config = function() return module.config end }
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
-local NS = { Client = {}, InCombat = function() return combat end,
+local NS = { Safety = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety, Client = {}, InCombat = function() return combat end,
     DungeonPortalSet = { ALL = 1, SEASON = 2, CUSTOM = 3 },
     Dispatch = function(callback, ...) return callback(...) end }
 NS.Public, NS.Finite, NS.PublicText = S.Public, S.Finite, S.PublicText
@@ -91,6 +91,17 @@ module:Enable()
 assert(#module.spells == 2 and #module.buttons == 2, "recognized native flyout must add new learned slots only")
 assert(module.buttons[1].attributes.type == "spell" and module.buttons[1].attributes.spell == 354464)
 assert(module.flyout.scale == 1.25 and module.toggle.shown and module.host.driver == "[combat] hide; show")
+do
+    GameTooltip = { IsOwned = function(self, owner) return self.owner == owner end, Hide = function(self) self.owner = nil end }
+    for _, button in ipairs({ module.buttons[1], module.toggle }) do
+        GameTooltip.owner = module.host
+        button.scripts.OnLeave(button)
+        assert(GameTooltip.owner == module.host, "portal closed another tooltip")
+        GameTooltip.owner = button
+        button.scripts.OnHide(button)
+        assert(not GameTooltip.owner, "hidden portal left its tooltip")
+    end
+end
 assert(module.toggle.attributes._onclick and module.toggle.flyout == module.flyout)
 -- The protected toggle anchors to the Suite proxy, never to Minimap; the
 -- proxy copies the minimap's bottom-right corner in UIParent units.

@@ -37,6 +37,7 @@ C_ClassColor = nil
 local F = dofile(root .. "/tools/tests/comfort_fixture.lua")
 local e = F.New(root, false)
 local S, NS, P = e.S, e.NS, e.P
+NS.Safety.HideOwnedTooltip = core.Safety.HideOwnedTooltip
 Support.IconSampling(root, S)
 local checks = 0
 local function Check(value, message)
@@ -154,7 +155,8 @@ function GameTooltip:GetEffectiveScale() return self.scale end
 function GameTooltip:SetText(text) self.lines[1] = text end
 function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
 function GameTooltip:Show() end
-function GameTooltip:Hide() end
+function GameTooltip:Hide() self.owner = nil end
+function GameTooltip:IsOwned(owner) return self.owner == owner end
 bit = bit or { bor = function(a, b) return a + b end }
 Enum = { LFGListFilter = { PvE = 4, CurrentSeason = 64 }, UITextureSliceMode = { Stretched = 1 } }
 GROUP_FINDER_CATEGORY_ID_DUNGEONS, LE_PARTY_CATEGORY_HOME = 2, 1
@@ -543,7 +545,14 @@ Click(Panel.difficulty); Searches(Panel.rows[2], false, "the same difficulty sea
 -- safe hook: both would run inside Blizzard's hide of the window and taint it.
 Check(NS.Safety.followed.OnHide == panel and not Panel.list.scripts.OnHide,
     "an OnHide handler of ours runs inside Blizzard's hide of the search panel")
+local hoveredChip = Panel.chips[1]
+hoveredChip.scripts.OnEnter(hoveredChip)
+GameTooltip.owner = panel
+hoveredChip.scripts.OnLeave(hoveredChip)
+Check(GameTooltip.owner == panel, "filter closed another tooltip")
+hoveredChip.scripts.OnEnter(hoveredChip)
 Click(Panel.difficulty); panel.scripts.OnHide(panel)
+Check(not GameTooltip.owner, "closing the panel kept a filter tooltip")
 Check(not Panel.list.shown, "closing the search panel left the difficulty list open")
 panel.scripts.OnShow(panel); e:Flush()
 Click(Panel.difficulty); e:Combat(true); e:Emit(m, "PLAYER_REGEN_DISABLED"); e:Flush()

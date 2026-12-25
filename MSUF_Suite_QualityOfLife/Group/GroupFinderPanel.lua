@@ -66,6 +66,8 @@ end
 
 -- Beside the panel, level with the hovered control: it never covers one.
 local function Tip(self)
+    if NS.Safety.IsForbidden(GameTooltip) then return end
+    Panel.hovered = self
     local frame = Panel.frame
     GameTooltip:SetOwner(self, "ANCHOR_NONE")
     GameTooltip:SetPoint("TOPLEFT", frame, "TOPRIGHT", G.outer,
@@ -75,11 +77,16 @@ local function Tip(self)
     if self.note then GameTooltip:AddLine(self.note, 1, .82, 0, true) end
     GameTooltip:Show()
 end
-local function HideTip() GameTooltip:Hide() end
+function Panel.HideTip(widget)
+    local owner = Panel.hovered
+    if not owner or (widget and widget ~= owner) then return end
+    Panel.hovered = nil
+    NS.Safety.HideOwnedTooltip(owner)
+end
 function Panel.Tooltip(widget, title, tip, note)
     widget.tipTitle, widget.tip, widget.note = title, tip, note
     widget:SetScript("OnEnter", Tip)
-    widget:SetScript("OnLeave", HideTip)
+    widget:SetScript("OnLeave", Panel.HideTip)
 end
 
 -- The four square frame lines of a chip, a list or the panel.
@@ -486,6 +493,7 @@ function Panel.LoadDungeons()
     for i, dungeon in ipairs(list) do
         local chip = chips[i] or Chip(Panel.body, PickDungeon, true)
         chips[i] = chip
+        if chip == Panel.hovered and chip.id ~= dungeon.id then Panel.HideTip(chip) end
         chip.id = dungeon.id
         chip.label:SetText(dungeon.name)
         Panel.Tooltip(chip, dungeon.name, S.Text("Click to pick or drop this dungeon; none picked searches all."))

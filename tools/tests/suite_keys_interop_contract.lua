@@ -127,7 +127,7 @@ local S = {
     Dispatch = support.Dispatcher(reported),
 }
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
-local NS = { Client = { isForever = false },
+local NS = { Safety = support.LoadPlatform(root).Safety, Client = { isForever = false },
     IsCombatLocked = function() return combat end, ChatLocked = function() return false end,
     Finish = function(callback, ...) return true, callback(...) end }
 
@@ -513,6 +513,13 @@ local you, alice, bob, carol = RowIndex("You"), RowIndex("Alice-Realm"), RowInde
 Check(buttons[you].shown and buttons[you].attrs.spell == 1254557 and buttons[you].attrs.type == "spell",
     "the own row does not cast the newer learned portal")
 Check(buttons[alice].shown and buttons[alice].attrs.spell == 445269, "a learned portal row does not teleport")
+function GameTooltip:IsOwned(owner) return self.owner == owner end
+function GameTooltip:Hide() self.owner = nil end
+GameTooltip.owner = buttons[alice]
+buttons[bob].scripts.OnHide(buttons[bob])
+Check(GameTooltip.owner == buttons[alice], "another teleport closed the tooltip")
+buttons[alice].scripts.OnHide(buttons[alice])
+Check(not rawget(GameTooltip, "owner"), "hidden teleport kept its tooltip")
 Check(not buttons[bob].shown, "an unlearned portal got a teleport")
 Check(not buttons[carol].shown, "a dungeon without any portal got a teleport")
 local listed = 0

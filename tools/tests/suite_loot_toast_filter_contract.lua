@@ -6,7 +6,8 @@ local combat = false
 local function Widget(parent)
     local widget = { parent = parent, shown = true }
     local noOp = function() end
-    widget.SetSize, widget.SetPoint, widget.SetAllPoints = noOp, noOp, noOp
+    function widget:SetSize(w, h) self.width, self.height = w, h end
+    widget.SetPoint, widget.SetAllPoints = noOp, noOp
     widget.SetColorTexture, widget.SetWidth, widget.SetJustifyH = noOp, noOp, noOp
     widget.SetWordWrap, widget.EnableMouse, widget.SetTexture = noOp, noOp, noOp
     widget.SetTextColor, widget.SetScale, widget.ClearAllPoints = noOp, noOp, noOp
@@ -86,7 +87,7 @@ local S = {
 }
 local NS = {
     Client = { isForever = false },
-    Safety = { IsForbidden = function() return false end },
+    Safety = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety,
     IsCombatLocked = function() return combat end,
     Dispatch = function(callback, ...) return callback(...) end,
 }
@@ -130,6 +131,9 @@ GameTooltip.owner = "another frame"
 frames[1].OnLeave(frames[1])
 assert(GameTooltip.shown, "leaving the toast hid a tooltip another frame owns")
 GameTooltip.owner = frames[1]
+frames[1].OnHide(frames[1])
+assert(not GameTooltip.shown, "hidden toast kept tooltip")
+frames[1].OnEnter(frames[1])
 frames[1].OnLeave(frames[1])
 assert(not GameTooltip.shown, "leaving the toast kept its tooltip")
 clock.Advance(3)
@@ -286,7 +290,10 @@ assert(not item.suiteActivityFade:IsPlaying() and not item:IsShown() and not ite
 local sample = Widget()
 local item = { id = 100, kind = "loot", quality = 4, name = "Item", icon = 1, quantity = 2 }
 local config = { scale = 50, minQuality = 1, itemIDs = "", look = 7, kindFilter = 1 }
+local stack = S.DrawLootToastFilterPreview(sample, config, item, true)
+assert(stack.height == 154, "screen sample centered one notification instead of the full stack")
 local toast = S.DrawLootToastFilterPreview(sample, config, item).toast
+assert(stack.height == 48, "options canvas retained the in-layout stack height")
 assert(toast.name.size == 18 and toast.count.size == 16 and toast.name.y == 9)
 config.scale, item.quantity = 100, 1
 S.DrawLootToastFilterPreview(sample, config, item)

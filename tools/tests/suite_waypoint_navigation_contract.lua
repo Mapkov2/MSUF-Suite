@@ -1,4 +1,5 @@
 local root = assert(arg[1])
+GameTooltip = { IsOwned = function() return false end }
 local base = arg[2] or root
 local private, modules, events, points = {}, {}, {}, {}
 local secret, combat = {}, false

@@ -9,6 +9,7 @@ local MAX_TOASTS = 3
 -- The toasts stack down from the top right corner of one host, which MSUF
 -- Edit Mode moves and scales.
 local TOAST_WIDTH, TOAST_HEIGHT, TOAST_STEP = 258, 48, 53
+local STACK_HEIGHT = (MAX_TOASTS - 1) * TOAST_STEP + TOAST_HEIGHT
 local SAMPLE_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local BATTLE_PET_CLASS = 17 -- upstream/live Enum.ItemClass.Battlepet
 -- kindFilter (MSUF_Suite/Core/Catalog/QualityOfLife.lua).
@@ -16,11 +17,6 @@ local ALL_ITEMS, MOUNTS_ONLY, PETS_ONLY, MOUNTS_AND_PETS = 1, 2, 3, 4
 
 -- At most this many item IDs of the chosen list count (itemIDs).
 local MAX_IDS = 100
-
--- OnLeave hides the shared tooltip only while this frame still owns it.
-local function LeaveTooltip(frame)
-    if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
-end
 
 local function MakeToast(host, index)
     local frame = CreateFrame("Frame", nil, host)
@@ -56,7 +52,8 @@ local function MakeToast(host, index)
         GameTooltip:SetHyperlink(self.link)
         GameTooltip:Show()
     end)
-    frame:SetScript("OnLeave", LeaveTooltip)
+    frame:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    frame:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     frame:Hide()
     return frame
 end
@@ -310,15 +307,15 @@ end
 
 -- The options canvas simulates a loot event with known item facts. It shares the live toast
 -- construction and colors, without starting an expiry timer, playing a sound or waiting for item data.
-function S.DrawLootToastFilterPreview(parent, config, item)
+function S.DrawLootToastFilterPreview(parent, config, item, onScreen)
     local host = parent.suiteLootNoticeSample
     if not host then
         host = S.CreateFrame("Frame", nil, parent)
-        host:SetSize(TOAST_WIDTH, TOAST_HEIGHT)
         host.toast = MakeToast(host, 1)
         host.toast:EnableMouse(false)
         parent.suiteLootNoticeSample = host
     end
+    host:SetSize(TOAST_WIDTH, onScreen and STACK_HEIGHT or TOAST_HEIGHT)
     local ids, goals = S.QoLParseIDs(config.itemIDs, MAX_IDS), ReadGoals(config.itemGoals)
     local filter, goal = config.kindFilter, goals[item.id]
     local kind = filter == ALL_ITEMS or filter == MOUNTS_ONLY and item.kind == "mount"
@@ -402,7 +399,7 @@ end
 
 function M:Enable()
     self.host = self.host or CreateFrame("Frame", nil, UIParent)
-    self.host:SetSize(TOAST_WIDTH, (MAX_TOASTS - 1) * TOAST_STEP + TOAST_HEIGHT)
+    self.host:SetSize(TOAST_WIDTH, STACK_HEIGHT)
     S.PlaceHost(self.host, self.config)
     self.ids = S.QoLParseIDs(self.config.itemIDs, MAX_IDS)
     SyncGoals(self)

@@ -16,6 +16,8 @@ local function Session(forever, window)
     methods.GetFrameLevel = function() return 1 end
     ---------------------------------------------------------------- the client: one map pin, the open world map
     local session = { reads = 0 }
+    GameTooltip = { IsOwned = function(self, owner) return self.owner == owner end,
+        Hide = function(self) self.owner = nil end }
     Enum.SuperTrackingType = { Quest = 0, UserWaypoint = 1, Corpse = 2, Scenario = 3, Content = 4, PartyMember = 5, MapPin = 6, Vignette = 7 }
     EventRegistry, hooksecurefunc = { TriggerEvent = Noop }, Noop
     IsControlKeyDown = function() return session.control == true end

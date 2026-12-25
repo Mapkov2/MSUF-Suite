@@ -129,6 +129,7 @@ S.Text=function(value) return value end
 NS.SuiteCore=function() return {Suite=S,InCombat=NS.InCombat} end
 NS.IsCombatLocked=NS.InCombat
 NS.Safety={Field=function(v,k) return v and v[k] end, Dispatch=function(fn,...) return fn(...) end}
+NS.Safety.HideOwnedTooltip = dofile(root .. "/tools/tests/suite_test_support.lua").LoadPlatform(root).Safety.HideOwnedTooltip
 local priceCount, scans, selection = 0,0,nil
 Enum.ItemBind = {OnEquip=2,OnUse=3}
 ITEM_QUALITY_COLORS={[3]={r=0,g=.5,b=1}}

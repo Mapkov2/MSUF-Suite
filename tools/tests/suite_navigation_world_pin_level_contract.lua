@@ -148,12 +148,15 @@ local function Client(name, isForever)
     navigation.RefreshMap(owner)
     WorldMapFrame:Show()
     local first = Check(2, "on the opened map")
+    GameTooltip = { owner = first[2], IsOwned = function(self, pin) return self.owner == pin end,
+        Hide = function(self) self.owner = nil end }
 
     -- The level belongs to the pin: zooming and turning the page move pins and never write it again.
     local writes = first[1].levelWrites + first[2].levelWrites
     WorldMapFrame:OnCanvasScaleChanged()
     currentMap = 84
     WorldMapFrame:OnMapChanged()
+    assert(not GameTooltip.owner, name .. ": released pin kept its tooltip")
     assert(Check(1, "on another map")[1] == first[1], name .. ": the next map did not reuse the pin")
     currentMap = 37
     WorldMapFrame:OnMapChanged()

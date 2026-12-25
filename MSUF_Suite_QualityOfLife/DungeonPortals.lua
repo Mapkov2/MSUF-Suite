@@ -87,6 +87,7 @@ function S.DungeonPortalChoices()
 end
 
 local function Tooltip(button)
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     if button.itemID then GameTooltip:SetItemByID(button.itemID) else GameTooltip:SetSpellByID(button.spellID) end
     GameTooltip:Show()
@@ -105,7 +106,8 @@ local function SpellButton(self, parent)
     button.cooldowns = { button.cooldown }
     S.QoLShapeIcon("hud", button, button.icon, button.cooldowns)
     button:SetScript("OnEnter", Tooltip)
-    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    button:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     return button
 end
 
@@ -313,11 +315,13 @@ local function Create(self)
         end
     ]])
     toggle:SetScript("OnEnter", function()
+        if NS.Safety.IsForbidden(GameTooltip) then return end
         GameTooltip:SetOwner(toggle, "ANCHOR_LEFT")
         GameTooltip:SetText(S.Text("Dungeon portals"))
         GameTooltip:Show()
     end)
-    toggle:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    toggle:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    toggle:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     self.toggle, self.flyout = toggle, flyout
 end
 
