@@ -587,17 +587,9 @@ local function DeferGeometry(ctx, event)
     return true
 end
 
--- OnEvent of every context frame: hands the event to the module callback.
--- The callback runs directly, not through Dispatch: this OnEvent is already
--- an error boundary (the client reports a raising script to the error
--- handler, BugSack, and calls the script again for the next event), the
--- frame belongs to one context, and nothing runs after the one callback, so
--- a raise here skips no other work. Dispatch stays where a caller must go on
--- after a raise (S.NewUnitRunner run, Release, data ticks). Both calls run
--- with the addon's own taint (addon code calls addon code). The 2026-10-11
--- raid trace routed 59,858 events here (677 per second), one native
--- securecallfunction each. A plain call, not a tail call, keeps RouteEvent
--- in the error's stack.
+-- The client is the error boundary for the single callback. Use Dispatch
+-- where other work must continue after a raise (runners, Release, data ticks).
+-- A plain call keeps RouteEvent in the error stack.
 local function RouteEvent(frame, event, ...)
     local module = frame.module
     if not module.active then return end
@@ -646,7 +638,7 @@ local function RegisterUnitList(ctx, event, units)
         local frame = ctx.frame
         if chunk > 0 then
             ctx.unitFrames = ctx.unitFrames or {}
-            frame = ctx.unitFrames[chunk] or RoutingFrame(ctx)
+            frame = ctx.unitFrames[chunk] or RoutingFrame(ctx, ctx.unitScript)
             ctx.unitFrames[chunk] = frame
         end
         frame:RegisterUnitEvent(event, unpack(units, first, math.min(#units, first + UNITS_PER_FRAME - 1)))
@@ -657,6 +649,8 @@ end
 -- geometry deferral. unit accepts one token or a list. options.direct
 -- reserves the direct frame for unfiltered combat events. With single,
 -- callback(frame, event, ...) is its only script for the context lifetime.
+-- A unitScript owns only overflow frames with one shared handler. It must
+-- check activity and accept either the module or the frame as first argument.
 function Context:Event(event, callback, options, unit)
     if not NS.Client.SupportsEvent(event) then return end
     if type(callback) == "table" then callback = callback:EventFunction() end
@@ -686,7 +680,10 @@ function Context:Event(event, callback, options, unit)
         self.frame = frame
     elseif frame.onEvent ~= RouteEvent then
         local module = frame.module
-        if module and (module.geometry or module.addons) then
+        if (module and (module.geometry or module.addons))
+            or (self.unitScript and (registered == self.unitScript or (unit and type(unit) == "table"))
+                and (not inCombat or options == true or callback ~= self.unitScript or options.unitScript ~= callback)) then
+            self.unitScript = nil
             frame.onEvent = RouteEvent
             frame:SetScript("OnEvent", RouteEvent)
             if self.unitFrames then
@@ -706,7 +703,10 @@ function Context:Event(event, callback, options, unit)
         if not self.directFrame then self.directFrame, self.directEvents = RoutingFrame(self, DirectEvent), {} end
         self.directEvents[event] = true
         self.directFrame:RegisterEvent(event)
-    elseif type(unit) == "table" then
+    elseif unit and type(unit) == "table" then
+        if not self.unitFrames and frame.onEvent == DirectEvent then
+            self.unitScript = inCombat and options ~= true and options.unitScript == callback and callback or nil
+        end
         RegisterUnitList(self, event, unit)
     elseif unit and frame.RegisterUnitEvent then
         frame:RegisterUnitEvent(event, unit)

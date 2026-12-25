@@ -109,9 +109,9 @@ end
 -- test of the token (a table key) and UnitIsDeadOrGhost with the secret test
 -- of its answer. Only a change asks UnitExists: a token whose unit is gone
 -- reads alive and must leave the stored state alone, as before.
-local function OnHealth(self, _, unit)
-    local states = self.dead
-    if not states or not self.active or IsSecret(unit) then return end
+local function OnHealth(_owner, _event, unit)
+    local states = M.dead
+    if not states or not M.active or IsSecret(unit) then return end
     local before = states[unit]
     if before == nil then return end
     local dead = UnitIsDeadOrGhost(unit)
@@ -126,8 +126,9 @@ local function OnHealth(self, _, unit)
         if IsSecret(feigned) or feigned == true then return end
     end
     states[unit] = dead
-    if dead and before ~= PENDING_DEATH then Announce(self, unit) end
+    if dead and before ~= PENDING_DEATH then Announce(M, unit) end
 end
+local WATCH = { inCombat = true, unitScript = OnHealth }
 
 -- In a dungeon or raid a group member who dies stays in combat: the
 -- UNIT_HEALTH and UNIT_FLAGS of that moment can still read them alive, and
@@ -221,8 +222,8 @@ local function Sync(self, event)
     if not afterDeath and not NS.InCombat(event) then return end
     self.dead = self.baseline
     local watched = self.watched
-    self.context:Event("UNIT_HEALTH", OnHealth, IN_COMBAT, watched)
-    self.context:Event("UNIT_FLAGS", OnHealth, IN_COMBAT, watched)
+    self.context:Event("UNIT_HEALTH", OnHealth, WATCH, watched)
+    self.context:Event("UNIT_FLAGS", OnHealth, WATCH, watched)
     self.context:Event("UNIT_DIED", OnDied, IN_COMBAT)
     if afterDeath then WatchAfterDeath(self) end
     if continuing then
