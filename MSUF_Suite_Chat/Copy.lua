@@ -460,6 +460,7 @@ local function CreateCopyButton(frame)
     button:SetScript("OnClick", CopyButtonClick)
     button:SetScript("OnEnter", CopyButtonEnter)
     button:SetScript("OnLeave", HideTooltip)
+    button:SetScript("OnHide", HideTooltip)
     return button
 end
 

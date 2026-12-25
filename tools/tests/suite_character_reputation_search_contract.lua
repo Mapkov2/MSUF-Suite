@@ -5,6 +5,8 @@ function wipe(value) for k in pairs(value) do value[k] = nil end return value en
 Enum = { ReputationSortType = { None = 0 } }
 function UnitSex() return 2 end
 
+GameTooltip = { IsOwned = function(self, owner) return self.owner == owner end,
+    Hide = function(self) self.owner = nil end }
 local function Check(forever)
     local locked, writes, reads, selected, sort, legacy = false, 0, 0, 1, 2, false
     local prefs, state = {}, { groups = {}, closed = {} }
@@ -147,7 +149,7 @@ local function Check(forever)
     end
     function widget:SetScript(key, fn) self.scripts[key] = fn end
     function widget:SetPoint(...) self.point = {...} end
-    function widget:SetShown(v) self.shown = v end
+    function widget:SetShown(v) if v then self:Show() elseif self.shown then self:Hide() end end
     function widget:Show() self.shown = true end
     function widget:Hide() self.shown = false; if self.scripts.OnHide then self.scripts.OnHide(self) end end
     function widget:SetFocus() self.focus = true end
@@ -178,7 +180,11 @@ local function Check(forever)
     local control = view.reputationSearch
     control.edit:SetText("[A]")
     assert(paints == 1 and state.query == "[a]" and control.clear.shown and not control.hint.shown and control.count.text == "1 / 5")
+    GameTooltip.owner = control.clear
+    grip.scripts.OnHide(grip)
+    assert(GameTooltip.owner == control.clear, "grip dismissed another tooltip")
     control.clear.scripts.OnClick()
+    assert(not GameTooltip.owner, "hidden clear button retained its tooltip")
     assert(paints == 2 and state.query == "" and control.edit.focus and control.hint.shown)
     grip.scripts.OnDragStart()
     control.left, control.bottom = 2000, -100

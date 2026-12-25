@@ -435,6 +435,7 @@ function C.PaintHeaderIcons(owner, c, live)
                 button:RegisterForClicks("AnyUp")
                 button:SetScript("OnEnter", SidebarEnter)
                 button:SetScript("OnLeave", SidebarLeave)
+                button:SetScript("OnHide", HideTooltip)
                 button:SetScript("OnClick", SidebarClick)
             else
                 button:EnableMouse(false)
@@ -491,6 +492,7 @@ local function GearShown(button)
 end
 
 local function GearHidden(button)
+    HideTooltip(button)
     if delegate and delegate.owner == button then ReleaseDelegate() end
     M.durabilityLabel = nil
     M.context:RemoveEvent("UPDATE_INVENTORY_DURABILITY")
@@ -500,6 +502,7 @@ end
 local function CreateSidebarButton(sidebar, definition, index)
     local button = S.CreateFrame("Button", nil, sidebar)
     local entry = C.CreateSidebarArt(button, index)
+    button:SetScript("OnHide", HideTooltip)
     if definition.option == "sidebarGear" then
         button:Hide()
         button:SetScript("OnShow", GearShown)
@@ -513,7 +516,10 @@ local function CreateSidebarButton(sidebar, definition, index)
         -- Keep hover and non-left clicks on the glyph. The guard catches Shift-drags and disabled presses.
         button:SetPassThroughButtons("LeftButton")
         button.HandlesGlobalMouseEvent = MenuHandlesGlobalMouse
-        button:SetScript("OnHide", StopMenuInput)
+        button:SetScript("OnHide", function(self)
+            HideTooltip(self)
+            StopMenuInput(self)
+        end)
         local guard = S.CreateFrame("Button", nil, button)
         guard.owner, button.menuGuard = button, guard
         guard:SetAllPoints(button)

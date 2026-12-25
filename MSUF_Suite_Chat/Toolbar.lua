@@ -205,6 +205,7 @@ function C.PaintToolbar(owner, config, live)
                 button:SetScript("OnClick", Click)
                 button:SetScript("OnEnter", tool.macro and EnterNewTab or Enter)
                 button:SetScript("OnLeave", tool.macro and C.LeaveNewTab or Leave)
+                button:SetScript("OnHide", C.HideTooltip)
             else
                 button:EnableMouse(false)
             end

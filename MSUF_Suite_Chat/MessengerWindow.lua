@@ -505,7 +505,8 @@ local function CreateLauncher()
     launcher:SetScript("OnDragStop", function(button) EndDrag(button, "launcher") end)
     launcher:SetScript("OnClick", LauncherClick)
     launcher:SetScript("OnEnter", function(button) C.ShowTooltip(button, LauncherTip()) end)
-    launcher:SetScript("OnLeave", function(button) C.HideTooltip(button) end)
+    launcher:SetScript("OnLeave", C.HideTooltip)
+    launcher:SetScript("OnHide", C.HideTooltip)
 end
 
 ------------------------------------------------------------------ visibility
