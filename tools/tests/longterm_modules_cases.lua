@@ -644,6 +644,7 @@ S.Install = function(id, module) modules[id] = module end
 local combat = false
 local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end,
     Print = function(text) printed[#printed + 1] = text end, Dispatch = S.Dispatch }
+NS.Safety.IsTooltipOwned = function(owner) return GameTooltip:IsOwned(owner) == true end
 -- S.Debounce and the context timers (MSUF_Suite_Modules/Timers.lua).
 local TimerContext = dofile(root .. "/tools/tests/suite_test_support.lua").ModuleTimers(root, S, NS)
 -- The protection provider is loaded by the real QoL TOC even when disabled.
