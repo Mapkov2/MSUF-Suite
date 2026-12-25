@@ -203,6 +203,7 @@ end
 local function OnEvent(_, event, bag, slot)
     if event == "BAG_UPDATE" then
         SlotCache.MarkBag(bag)
+        if SlotCache.onBagChanged and Finite(bag) then SlotCache.onBagChanged(bag) end
     elseif event == "ITEM_LOCK_CHANGED" then
         SlotCache.MarkSlot(bag, slot)
     elseif event == "INVENTORY_SEARCH_UPDATE" then

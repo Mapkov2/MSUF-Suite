@@ -459,13 +459,17 @@ end
 -- each open moves a few: only a button whose slot changed is styled again.
 local function NativeSlotsAssigned(frame)
     if not M.active then return end
+    local rebind = Slots.onBagChanged and (frame == M.frame or frame == ContainerFrame6 and Private.ReagentInventory.attached)
+        and Private.ItemActions.BeginRebind()
     for _, button in frame:EnumerateValidItems() do
         local record = M.overlays[button]
-        if record then
+        if record or rebind then
             local bag, slot = button:GetBagID(), button:GetID()
-            if not (S.Finite(bag) and S.Finite(slot)) or record.strokeKey ~= bag * Slots.KEY + slot then
+            local valid = S.Finite(bag) and S.Finite(slot)
+            if record and (not valid or record.strokeKey ~= bag * Slots.KEY + slot) then
                 record.slotStyle, record.strokeKey = nil, nil
             end
+            if rebind and valid then rebind(button, bag, slot) end
         end
     end
 end

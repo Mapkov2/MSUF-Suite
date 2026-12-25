@@ -3,9 +3,9 @@ local root = assert(arg[1])
 local H = dofile(root .. "/tools/tests/suite_bags_harness.lua")
 local cases = {}
 
-local function World(client, config, protected)
+local function World(client, config, protected, isSecret)
     local W = H.New(root, { client = client, catalogPresentation = true, reducedMotion = true,
-        unprotectedBags = not protected, config = config or {} })
+        unprotectedBags = not protected, config = config or {}, isSecret = isSecret })
     W.sizes[0], W.sizes[5], W.sizes[6], W.sizes[12] = 16, 8, 8, 8
     W.Define(1, { name = "Potion", class = 0, maxStack = 20 })
     W.Define(2, { name = "Cloth", class = 7, maxStack = 200 })
@@ -156,6 +156,107 @@ function cases.actions(client)
     W.P.InventoryActions.SortMenu(V.filterButton)
     assert(entries["Clean up bags"]() == nil, "cleanup returned a menu response")
     assert(entries["Sort bag slots"]() == nil, "sort returned a menu response")
+end
+
+function cases.merchantLocks(client)
+    local secrets = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
+    local secret = secrets.New("number")
+    local W = World(client, { bagTools = true, inventoryView = 2, mergeStacks = false, hideEmptySlots = true }, false,
+        function(value) return rawequal(value, secret) end)
+    local frames, create = {}, W.P.ChildFrame
+    W.P.ChildFrame = function(...)
+        local b = create(...)
+        frames[#frames + 1] = b
+        return b
+    end
+    W.S.InventoryProtection = { active = true, items = { [3] = 1 } }
+    local reads, denied, rebinding = 0, false, false
+    C_Container.GetContainerItemID = function(bag, slot)
+        assert(bag == 0 or rebinding, "queried a different bag")
+        reads = reads + 1
+        if denied and slot == 1 then return secret end
+        local item = W.Item(bag, slot)
+        return item and item.id
+    end
+    local V = Open(W)
+    local function Check(slot, unavailable)
+        local found
+        for _, b in ipairs(frames) do
+            if b.bag == 0 and b.slot and b.tint and b:IsVisible() then
+                local _, owner = b:GetPoint()
+                assert(not found and b.slot == slot and owner:GetID() == slot and owner:GetBagID() == 0, "stale merchant shield")
+                if not unavailable then assert(b.id == 3 and b.link == "item:3") end
+                found = b
+            end
+        end
+        return assert(found, "missing merchant shield")
+    end
+    W.Fire("BAG_UPDATE", 0)
+    assert(reads == 0, "scanned without a merchant")
+    MerchantFrame.selectedTab = 1
+    MerchantFrame:Show()
+    W.Fire("MERCHANT_SHOW")
+    W.Settle()
+    Check(2)
+    assert(not W.P.PhysicalSort.Start() and not W.P.PhysicalSort.Cleanup())
+    rebinding = true
+    local function Resize(size)
+        W.sizes[0] = size
+        W.Native(function() W.CF:UpdateItemSlots(); W.CF:UpdateItems(); W.CF:UpdateItemLayout() end)
+        W.Fire("BAG_UPDATE", 0)
+        Check(2)
+        V.MoveScroll(0)
+        Check(2)
+        W.Settle()
+        Check(2)
+    end
+    Resize(20)
+    Resize(10)
+    W.sizes[0], W.reversePool = 16, 16
+    W.Native(function() W.CF:UpdateItemSlots(); W.CF:UpdateItems(); W.CF:UpdateItemLayout() end)
+    Check(2)
+    W.items[0][1], W.items[0][2] = W.items[0][2], W.items[0][1]
+    W.Fire("BAG_UPDATE", 0)
+    Check(1)
+    W.items[0][1], W.items[0][2] = W.items[0][2], W.items[0][1]
+    W.Fire("BAG_UPDATE", 0)
+    Check(2)
+    W.Settle()
+    rebinding = false
+    -- Keep a slot with missing item data visible for the unreadable-link case below.
+    Set(W, "hideEmptySlots", false)
+    W.items[0][1], W.items[0][2] = W.items[0][2], W.items[0][1]
+    local before = W.calls.info
+    W.Fire("BAG_UPDATE", 0)
+    Check(1)
+    assert(W.calls.info == before, "a lock change scanned full item data")
+    V.MoveScroll(0)
+    Check(1)
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.Settle()
+    Check(1)
+    denied = true
+    secrets.GUARD_NAMES.falsy.Public = true
+    local stop = secrets.Watch(root .. "/MSUF_Suite_Bags/ItemActions.lua", { strict = true })
+    W.Fire("BAG_UPDATE", 0)
+    local errors = stop()
+    assert(#errors == 0, table.concat(errors, ", "))
+    Check(1, true)
+    denied = false
+    W.S.Confirm = function() error("unknown item offered an unlock") end
+    W.items[0][1].link = nil
+    W.Fire("BAG_UPDATE", 0)
+    W.RunScript(Check(1, true), "OnClick")
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.Settle()
+    W.RunScript(Check(1, true), "OnClick")
+    W.items[0][1].link = "item:3"
+    W.Fire("BAG_UPDATE", 0)
+    Check(1)
+    W.CloseBags()
+    reads = 0
+    W.Fire("BAG_UPDATE", 0)
+    assert(reads == 0, "closed bags still scanned")
 end
 
 function cases.bank(client)

@@ -6,8 +6,9 @@ P.ItemActions = Actions
 -- Item actions are specific to the visible live inventory. The ordinary
 -- item buttons never change scripts, attributes, parents or slot assignments.
 local DISENCHANT, UNLOCK = 13262, 1804
-local mode, spell, lock, cover, toggle
-local shields, used = {}, 0
+local mode, spell, lock, cover, toggle, merchantPaint
+local shields, free = {}, {}
+local slots = P.SlotCache
 
 local function Protected(id)
     local list = S.InventoryProtection
@@ -27,7 +28,7 @@ local function Change(id, enabled)
 end
 
 local function Edit(button)
-    if NS.InCombat() or not button.id then return end
+    if NS.InCombat() or not button.id or not button.link then return end
     local id = button.id
     if Protected(id) then
         local profile = S.ModuleState("bags")
@@ -159,21 +160,27 @@ local function Create(parent)
     return button
 end
 
-function Actions.Paint(item)
-    if not item.itemID or not item.link or not item.button then return end
-    local protected = Protected(item.itemID)
-    if not protected and not mode then return end
-    used = used + 1
-    local button = shields[used] or Create(P.InventoryView.chrome)
-    shields[used] = button
-    button.id, button.link, button.item = item.itemID, item.link, item
-    button.bag, button.slot = item.bag, item.slot
-    button.spell = mode == "cast" and not protected and Recipe(item) or nil
-    button.guid = button.spell and Identity(item.bag, item.slot) or nil
+local function Recycle(owner, button)
+    button:Hide()
+    button.item, button.link, button.id, button.spell, button.guid = nil, nil, nil, nil, nil
+    shields[owner] = nil
+    free[#free + 1] = button
+end
+
+local function PaintShield(owner, bag, slot, id, link, protected, item)
+    local button = shields[owner]
+    if not button then
+        button = table.remove(free) or Create(P.InventoryView.chrome)
+        shields[owner] = button
+        button:ClearAllPoints()
+        button:SetAllPoints(owner)
+        button:SetFrameLevel(owner:GetFrameLevel() + 6)
+    end
+    button.id, button.link, button.item = id, link, item
+    button.bag, button.slot = bag, slot
+    button.spell = item and mode == "cast" and not protected and Recipe(item) or nil
+    button.guid = button.spell and Identity(bag, slot) or nil
     if not button.guid then button.spell = nil end
-    button:ClearAllPoints()
-    button:SetAllPoints(item.button)
-    button:SetFrameLevel(item.button:GetFrameLevel() + 6)
     if protected then
         button.icon:SetTexture("Interface\\Buttons\\LockButton-Locked-Up")
         button.tint:SetColorTexture(1, .7, .14, .12)
@@ -187,6 +194,77 @@ function Actions.Paint(item)
     button:Show()
 end
 
+-- A merchant click addresses the physical slot immediately, before the queued grid layout.
+local function MerchantSlot(owner, bag, slot)
+    local button = shields[owner]
+    local id = C_Container.GetContainerItemID(bag, slot)
+    if not S.Public(id) then
+        -- Block clicks without offering an unlock for an unknown item.
+        PaintShield(owner, bag, slot, nil, nil, true)
+        return
+    end
+    local protected = id and Protected(id)
+    if not id or not (protected or mode == "protect") then
+        if button then Recycle(owner, button) end
+        return
+    end
+    if button and button.id == id and button.link and button.bag == bag and button.slot == slot then return end
+    local link = S.PublicText(C_Container.GetContainerItemLink(bag, slot))
+    PaintShield(owner, bag, slot, id, link, protected)
+end
+
+local function RebindSlot(owner, bag, slot)
+    -- Initialize shows even the buttons the previous grid hid as empty.
+    P.InventoryView.visibleButtons[owner] = true
+    MerchantSlot(owner, bag, slot)
+end
+
+function Actions.BeginRebind()
+    if not MerchantFrame:IsShown() or NS.InCombat() then return end
+    local view = P.InventoryView
+    view.index.ordered = false
+    for owner in pairs(view.visibleButtons) do
+        if not owner:IsShown() then
+            view.visibleButtons[owner] = nil
+            if shields[owner] then Recycle(owner, shields[owner]) end
+        end
+    end
+    return RebindSlot
+end
+
+local function BagChanged(bag)
+    if not MerchantFrame:IsShown() or NS.InCombat() then return end
+    local view = P.InventoryView
+    if not view.index.ordered then
+        for owner in pairs(view.visibleButtons) do
+            local current = owner:GetBagID()
+            if S.Finite(current) and current == bag then
+                local slot = owner:GetID()
+                if S.Finite(slot) then MerchantSlot(owner, bag, slot) end
+            end
+        end
+        return
+    end
+    local records = view.index.records
+    for owner in pairs(view.visibleButtons) do
+        local item = records[owner]
+        if item and item.bag == bag then MerchantSlot(owner, bag, item.slot) end
+    end
+end
+
+function Actions.Paint(item)
+    if not item.button then return end
+    if merchantPaint then
+        if slots.dirtyBags[item.bag] or slots.version[item.key] ~= item.version
+            or not item.link and slots.info[item.key] ~= false then
+            return MerchantSlot(item.button, item.bag, item.slot)
+        end
+    end
+    if not item.itemID or not item.link then return end
+    local protected = Protected(item.itemID)
+    if protected or mode then PaintShield(item.button, item.bag, item.slot, item.itemID, item.link, protected, item) end
+end
+
 local function SetMode(value)
     if mode == value then return end
     mode = value
@@ -197,12 +275,9 @@ function Actions.Clear(reset)
     M.itemToolsActive = nil
     if reset and mode then SetMode(nil) end
     Release()
-    for i = 1, used do
-        local button = shields[i]
-        button:Hide()
-        button.item, button.link, button.id, button.spell = nil, nil, nil, nil
-    end
-    used = 0
+    if slots then slots.onBagChanged = nil end
+    merchantPaint = nil
+    for owner, button in pairs(shields) do Recycle(owner, button) end
 end
 
 function Actions.Begin(view)
@@ -217,6 +292,10 @@ function Actions.Begin(view)
         end
     end
     if active and (mode or S.InventoryProtection and S.InventoryProtection.active and next(S.InventoryProtection.items)) then
+        if slots and mode ~= "cast" then
+            slots.onBagChanged = BagChanged
+            merchantPaint = MerchantFrame:IsShown()
+        end
         return Actions.Paint
     end
 end
