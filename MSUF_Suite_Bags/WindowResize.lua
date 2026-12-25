@@ -142,7 +142,7 @@ local function TickNative()
     PlaceNative(drag)
 end
 
-local function BeginNative(_, button)
+local function BeginNative(grip, button)
     if button ~= "LeftButton" or Resize.active or not CanScaleNative() or GetCursorInfo() then return end
     local frame = M.frame
     local left, bottom, width, height = frame:GetScaledRect()
@@ -159,7 +159,7 @@ local function BeginNative(_, button)
     local fit = value * math.min(screenWidth / width, screenHeight / height)
     P.BagWindowMotion.Cancel()
     P.BagMotion.StopAll()
-    GameTooltip:Hide()
+    NS.Safety.HideOwnedTooltip(grip)
     M.resizeCorner = nil
     Resize.active = true
     Resize.nativeDrag = {
@@ -175,7 +175,7 @@ local function BeginNative(_, button)
     if NS.Client.SupportsEvent("DISPLAY_SIZE_CHANGED") then Resize.driver:RegisterEvent("DISPLAY_SIZE_CHANGED") end
 end
 
-local function Begin(_, button)
+local function Begin(grip, button)
     local view = P.InventoryView
     if button ~= "LeftButton" or Resize.active or not M.active or NS.InCombat() or S.editMode or not view.SuiteLayout()
         or view.transitionPending or not view.frame:IsShown() or StackSplitFrame:IsShown() or GetCursorInfo() or M.dragWindow then return end
@@ -199,7 +199,7 @@ local function Begin(_, button)
     Resize.active = true
     M.resizeCorner = nil
     P.BagMotion.StopAll()
-    GameTooltip:Hide()
+    NS.Safety.HideOwnedTooltip(grip)
     Resize.Reassert()
     Start(Tick)
 end
@@ -253,7 +253,10 @@ local function Enter(button)
     GameTooltip:Show()
 end
 
-local function Leave() GameTooltip:Hide() end
+local function Hidden(grip)
+    NS.Safety.HideOwnedTooltip(grip)
+    Resize.Cancel()
+end
 
 function Resize.Create(parent, native)
     local button = P.ChildFrame("Button", parent)
@@ -280,9 +283,9 @@ function Resize.Create(parent, native)
     button.grip = grip
     button:SetScript("OnMouseDown", native and BeginNative or Begin)
     button:SetScript("OnMouseUp", Finish)
-    button:SetScript("OnHide", Resize.Cancel)
+    button:SetScript("OnHide", Hidden)
     button:SetScript("OnEnter", Enter)
-    button:SetScript("OnLeave", Leave)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
     S.WindowGrip.Bind(button, { grip }, grip)
     P.BagLayout.MouseOnly(button)
     return button

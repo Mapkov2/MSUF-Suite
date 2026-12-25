@@ -54,16 +54,16 @@ local function Tooltip(button)
     GameTooltip:Show()
 end
 
+local function CoverHidden()
+    if cover.owner then NS.Safety.HideOwnedTooltip(cover.owner) end
+end
+
 local function Release()
     if not cover or NS.IsCombatLocked() then return end
-    if cover.owner and GameTooltip:IsOwned(cover.owner) then GameTooltip:Hide() end
+    CoverHidden()
     cover:Hide()
     cover:SetAttribute("type1", nil)
     cover.owner = nil
-end
-
-local function HideTip(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
 end
 
 local function Known(id)
@@ -129,6 +129,7 @@ local function Enter(button)
         cover:SetScript("PostClick", Release)
         cover:SetScript("OnEnter", function(self) Tooltip(self.owner) end)
         cover:SetScript("OnLeave", Release)
+        cover:SetScript("OnHide", CoverHidden)
         cover:Hide()
         RegisterStateDriver(cover, "visibility", "[combat] hide")
     end
@@ -152,7 +153,8 @@ local function Create(parent)
     button.tint = S.CreateTexture(button, nil, "ARTWORK")
     button.tint:SetAllPoints()
     button:SetScript("OnEnter", Enter)
-    button:SetScript("OnLeave", HideTip)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    button:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     button:SetScript("OnClick", Edit)
     return button
 end

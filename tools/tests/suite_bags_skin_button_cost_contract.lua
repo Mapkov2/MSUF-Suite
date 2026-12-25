@@ -22,7 +22,9 @@ NS.SuiteCore = function() hostReads = hostReads + 1; return host end
 Load("Adapters/UIPanelButtons.lua")
 assert(hostReads == 0, "the hidden or unloaded Bags owner was read at skin startup")
 NS.UIPanelButtons.active = true
-local bag = { BagsModule = { active = true, config = { accentColor = "ffffff" } } }
+GameTooltip = { IsOwned = function() return false end }
+local bag = { NS = { Safety = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety },
+    BagsModule = { active = true, config = { accentColor = "ffffff" } } }
 bag.Suite = {
     Text = function(value) return value end, RGB = function() return 1, 1, 1 end,
     CreateTexture = function(frame)

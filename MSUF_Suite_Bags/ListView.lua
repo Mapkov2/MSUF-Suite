@@ -192,7 +192,8 @@ local function Header(list, index)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetScript("OnClick", HeaderClicked)
     button:SetScript("OnEnter", HeaderEnter)
-    button:SetScript("OnLeave", GameTooltip_Hide)
+    button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    button:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     list.headers[index] = button
     return button
 end
@@ -294,7 +295,8 @@ local function Row(list, index)
     row.icon:Hide()
     row.cells = {}
     row:SetScript("OnEnter", RowEnter)
-    row:SetScript("OnLeave", GameTooltip_Hide)
+    row:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
+    row:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     list.rows[index] = row
     return row
 end
@@ -397,10 +399,7 @@ end
 function List.HideRows(list, from)
     for i = from, #list.rows do
         local row = list.rows[i]
-        if row:IsShown() then
-            if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
-            row:Hide()
-        end
+        if row:IsShown() then row:Hide() end
     end
 end
 

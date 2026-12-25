@@ -132,7 +132,8 @@ local S = {
     Set = function(_, key, value) c[key] = value; M:Refresh() end,
 }
 local _, catalog = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "bags")
-local P = { Suite = S, NS = { IsCombatLocked = function() return combat end, InCombat = function() return combat end,
+local P = { Suite = S, NS = { Safety = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety,
+    IsCombatLocked = function() return combat end, InCombat = function() return combat end,
     BagsPresentation = catalog.BagsPresentation, BagsView = catalog.BagsView, BagsBankView = catalog.BagsBankView, BagsSort = catalog.BagsSort,
     BagsBankColor = catalog.BagsBankColor,
     Client = { SupportsEvent = function() return true end } }, BagsModule = M,

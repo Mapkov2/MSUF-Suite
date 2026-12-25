@@ -257,6 +257,7 @@ GameTooltip = tooltip
 function tooltip:SetOwner(owner, anchor) self.owner, self.anchor, self.lines = owner, anchor, {} end
 function tooltip:SetText(text) self.lines[1] = text end
 function tooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+function tooltip:IsOwned(frame) return self.owner == frame end
 function tooltip:Show() self.shown = true end
 function tooltip:Hide() self.shown = false end
 
@@ -349,7 +350,7 @@ local state = { IsCombatLocked = function() return combat end, InCombat = functi
 -- The session gold baseline is owned by the core (MSUF_Suite/Core/SessionGold.lua).
 state.Finite = S.Finite
 state.IsSecret = function() return false end
-state.Safety = { IsForbidden = function() return false end,
+state.Safety = { HideOwnedTooltip = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety.HideOwnedTooltip, IsForbidden = function() return false end,
     CanAccessFrame = function(frame) return S.Public(frame) and type(frame) == "table" end }
 state.PublicText = function(value) return S.Public(value) and type(value) == "string" and value ~= "" and value or nil end
 -- The shape resolver and the skin's painters (Core/Shape.lua, Integrations/MapkoSkin.lua) answer Square here.

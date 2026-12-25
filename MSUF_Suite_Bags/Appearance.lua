@@ -264,7 +264,7 @@ local function Leave(button)
     else
         button.surface:SetAlpha(.7)
     end
-    if button.bagTool then GameTooltip:Hide() end
+    P.NS.Safety.HideOwnedTooltip(button)
 end
 
 local function MuteTexture(texture)
@@ -292,6 +292,7 @@ function Appearance.MakeButton(button)
     button.surface, button.rule = surface, rule
     button:HookScript("OnEnter", Enter)
     button:HookScript("OnLeave", Leave)
+    button:HookScript("OnHide", P.NS.Safety.HideOwnedTooltip)
     Appearance.Button(button, false)
     Appearance.buttons[button] = true
 end

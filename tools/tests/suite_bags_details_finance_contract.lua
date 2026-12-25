@@ -7,7 +7,7 @@ local S = { Public = function(v) return v ~= "secret" end, Finite = function(v) 
     PublicText = function(v) return type(v) == "string" and v ~= "" and v or nil end,
     -- DataTexts' "Remember this character's gold" is the one opt-in for balances.
     Config = function(id) return id == "dataTexts" and { trackAltGold = optIn } or M.config end }
-local NS = { Client = { isForever = false }, RootDB = {}, IsCombatLocked = function() return combat end,
+local NS = { Safety = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety, Client = { isForever = false }, RootDB = {}, IsCombatLocked = function() return combat end,
     Text = function(text) return text end, PublicText = S.PublicText, Finite = S.Finite }
 -- The one gold ledger of the Bags and DataTexts (MSUF_Suite/Core/SessionGold.lua).
 for _, file in ipairs({ "SessionGold", "SuiteCatalog", "Catalog/Bags", "InventoryRules" }) do

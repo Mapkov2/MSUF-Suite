@@ -156,6 +156,15 @@ assert(Near(cx + cw, fx + fw - 1) and Near(cy + ch, fy + fh - 1), "the caption i
 assert(Near(mx + mw, cx) and Near(nx + nw, mx) and cw == mw and mw == nw, "the caption cells are not one row of equal cells")
 -- The side panel's tools, heading and drag strip end left of the caption.
 local V, t = W.P.InventoryView, W.M.windows[W.CF]
+for _, control in ipairs({ t.dragHandle, V.listToggle }) do
+    W.GameTooltip:SetOwner(W.CF)
+    W.GameTooltip:Show()
+    W.RunScript(control, "OnLeave")
+    assert(W.GameTooltip:IsShown(), "bag control closed another tooltip")
+    W.GameTooltip:SetOwner(control)
+    W.RunScript(control, "OnHide")
+    assert(not W.GameTooltip:IsShown(), "hidden bag control left its tooltip")
+end
 for _, tool in ipairs({ V.equipped, V.cleanup, V.manage, V.listToggle }) do
     local tx, _, tw = W.Rect(tool)
     assert(tx + tw <= nx - 8 + .01, "a panel tool lies under the caption")

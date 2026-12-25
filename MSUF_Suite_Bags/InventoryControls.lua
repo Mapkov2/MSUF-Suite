@@ -134,7 +134,6 @@ local function CategoryButton(key, group, count, order)
         button:RegisterForDrag("LeftButton")
         button:SetScript("OnReceiveDrag", DropCategory)
         button:HookScript("OnEnter", CategoryEnter)
-        button:HookScript("OnLeave", GameTooltip_Hide)
         button.bagNavigation = true
         button:SetFrameLevel(InventoryView.sidebarChild:GetFrameLevel() + 1)
         InventoryView.buttons[order] = button
@@ -299,7 +298,6 @@ function Controls.Create()
         local button = Button(InventoryView.chrome, TAB_NAMES[view], 88, ViewSelected)
         button.view, button.bagNavigation = view, true
         button:HookScript("OnEnter", ViewTip)
-        button:HookScript("OnLeave", GameTooltip_Hide)
         button:SetFrameLevel(InventoryView.chrome:GetFrameLevel() + 1)
         InventoryView.tabs[view] = button
         button:SetPoint("TOPLEFT", 12 + (view - 1) * 92, -62)
@@ -313,7 +311,6 @@ function Controls.Create()
     InventoryView.listToggle = Button(InventoryView.chrome, "List", 52, ToggleList)
     InventoryView.listToggle:SetPoint("TOPLEFT", 288, -62)
     InventoryView.listToggle:HookScript("OnEnter", ListTip)
-    InventoryView.listToggle:HookScript("OnLeave", GameTooltip_Hide)
     P.InventorySearch.Create(InventoryView, Request)
     InventoryView.sidebar, InventoryView.sidebarChild = P.BagWidgets.Scroll(InventoryView.chrome, 142)
     InventoryView.sidebar:SetPoint("TOPLEFT", 12, -122)
@@ -396,7 +393,6 @@ local function SearchRow(frame, left, y)
         if not toggle then
             toggle = Button(view.chrome, "", 22, ToggleCategorySidebar)
             toggle:HookScript("OnEnter", SidebarTip)
-            toggle:HookScript("OnLeave", GameTooltip_Hide)
             view.sidebarToggle = toggle
         end
         toggle:SetText(M.config.collapseCategorySidebar and ">" or "<")

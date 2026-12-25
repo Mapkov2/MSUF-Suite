@@ -118,6 +118,7 @@ local function HandleDragStop(handle)
 end
 
 local function HandleHide(handle)
+    NS.Safety.HideOwnedTooltip(handle)
     if M.dragWindow and M.dragWindow.frame == handle.window then M:CancelWindowDrag() end
 end
 
@@ -125,10 +126,6 @@ local function HandleEnter(handle)
     GameTooltip:SetOwner(handle, "ANCHOR_TOP")
     GameTooltip:SetText(TEXT.drag)
     GameTooltip:Show()
-end
-
-local function HandleLeave()
-    GameTooltip:Hide()
 end
 
 local function NewDragHandle(frame)
@@ -144,7 +141,7 @@ local function NewDragHandle(frame)
     handle:SetScript("OnDragStop", HandleDragStop)
     handle:SetScript("OnHide", HandleHide)
     handle:SetScript("OnEnter", HandleEnter)
-    handle:SetScript("OnLeave", HandleLeave)
+    handle:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
     Layout.MouseOnly(handle)
     return handle
 end
