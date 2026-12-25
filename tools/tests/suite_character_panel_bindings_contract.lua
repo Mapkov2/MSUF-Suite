@@ -111,7 +111,7 @@ local function Run(forever)
     local function Identity(value) return value end
     local Suite = {
         Public = function(value) return value ~= "secret" end,
-        Text = Identity, Client = { isForever = forever, isMainline = not forever },
+        Text = Identity, Client = { isForever = forever, isMainline = true },
         CharacterHeader = Header, CharacterTabs = { TabLimit = 8, Find = Find },
         Dispatch = function(fn, ...) return fn(...) end,
         Finish = function(fn, ...) return true, fn(...) end,

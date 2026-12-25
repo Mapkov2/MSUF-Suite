@@ -8,7 +8,7 @@ local function Boot(forever)
     local ns = {
         Text = function(value) return value end,
         IsSecret = function(value) return rawequal(value, secret) end,
-        Client = { isForever = forever, isMainline = not forever },
+        Client = { isForever = forever, isMainline = true },
     }
     Load("MSUF_Suite/Core/SuiteCatalog.lua", ns)
     Load("MSUF_Suite/Core/CharacterTabs.lua", ns)

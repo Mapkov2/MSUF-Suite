@@ -698,7 +698,7 @@ local function Run(forever)
     local chromeRefreshes = 0
     MSUFSuite = {
         Safety = { HookScript = function(frame, script, fn) frame:HookScript(script, fn) end },
-        Suite = controller, Text = function(text) return text end, Client = { isForever = forever, isMainline = not forever },
+        Suite = controller, Text = function(text) return text end, Client = { isForever = forever, isMainline = true },
         InCombat = function(event)
             return locked or event == "PLAYER_REGEN_DISABLED" or context.fighting and event ~= "PLAYER_REGEN_ENABLED" or false
         end,

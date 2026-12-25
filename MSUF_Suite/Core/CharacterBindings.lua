@@ -25,7 +25,7 @@ local nativeDescriptors = {
 }
 local nativeById, byCommand, directById = {}, {}, {}
 for _, binding in ipairs(nativeDescriptors) do
-    if not binding.retailOnly or NS.Client.isMainline then
+    if not binding.retailOnly or not NS.Client.isForever then
         Bindings.Native[#Bindings.Native + 1], nativeById[binding.id] = binding, binding
         if binding.override then byCommand[binding.override] = binding end
     end
