@@ -25,14 +25,13 @@ local function Offer(source, map, x, y, name)
         or map < 1 or x < 0 or x > 1 or y < 0 or y > 1 then return end
     local previous = observed[source]
     if previous and previous.map == map and previous.x == x and previous.y == y then return end
-    local sourceSelected = Navigation.selectedSource
-    local manual = sourceSelected == "manual" or sourceSelected == "saved" or sourceSelected == "route"
-        or sourceSelected == "sleepingBag"
     if not owner.config.replaceManual then
         if Navigation.quests then return end
         local pin = C_Map.GetUserWaypoint()
         if not Suite.Public(pin) then return end
-        if pin and (not Navigation.IsSelectedPoint(pin) or manual and Navigation.reached ~= Navigation.generation) then return end
+        if pin and Navigation.CHOSEN[Navigation.selectedSource] then
+            if Navigation.reached ~= Navigation.generation or not Navigation.IsSelectedPoint(pin) then return end
+        elseif pin and not Navigation.GuideOwnsPin(pin) then return end
     end
     if Navigation.Select({ map = map, x = x, y = y, name = Suite.PublicText(name) or Suite.Text("Guide destination"),
         list = source }, source) then

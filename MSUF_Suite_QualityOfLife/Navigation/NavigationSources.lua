@@ -31,14 +31,52 @@ local function Quest(model, config)
     return true
 end
 
+local function Near(selected, x, y)
+    return math.abs(selected.x - x) < .00001 and math.abs(selected.y - y) < .00001
+end
+
+function Navigation.PinCoordinates(point)
+    local map, position = point.uiMapID, point.position
+    if not Suite.Finite(map) or not Suite.Public(position) or not position then return end
+    local x, y = position.x, position.y
+    if Suite.Finite(x) and Suite.Finite(y) then return map, x, y end
+end
+
 function Navigation.IsSelectedPoint(point)
     local selected = Navigation.selected
     if not selected or not Suite.Public(point) or type(point) ~= "table" then return false end
-    local map, position = point.uiMapID, point.position
-    if not Suite.Finite(map) or not Suite.Public(position) or not position then return false end
-    local x, y = position.x, position.y
-    return Suite.Finite(x) and Suite.Finite(y) and selected.map == map
-        and math.abs(selected.x - x) < .00001 and math.abs(selected.y - y) < .00001
+    local map, x, y = Navigation.PinCoordinates(point)
+    return map ~= nil and selected.map == map and Near(selected, x, y)
+end
+
+-- A guide pin survives Stop and reload. Choices made by the player end its ownership.
+Navigation.CHOSEN = { manual = true, saved = true, route = true, sleepingBag = true, turnin = true }
+local store, observed
+function Navigation.SetGuidePin(point)
+    store = store or Suite.CharacterData("navigation")
+    observed = false
+    if store then store.guidePin = point and { map = point.map, x = point.x, y = point.y } end
+end
+
+-- Allow rounding only on the first read back from the client. Later changes are a different pin.
+function Navigation.GuideOwnsPin(point, map, x, y)
+    store = store or Suite.CharacterData("navigation")
+    local pin = store and store.guidePin
+    if not pin then return false end
+    if not map then
+        map, x, y = Navigation.PinCoordinates(point)
+        if not map then return false end
+    end
+    if type(pin) == "table" and pin.map == map then
+        if observed then
+            if pin.x == x and pin.y == y then return true end
+        elseif Suite.Finite(pin.x) and Suite.Finite(pin.y) and Near(pin, x, y) then
+            pin.x, pin.y, observed = x, y, true
+            return true
+        end
+    end
+    store.guidePin = nil
+    return false
 end
 
 local function Waypoint(model, config)
@@ -50,14 +88,12 @@ local function Waypoint(model, config)
     end
     -- A pin that is there and cannot be read in full.
     model.incomplete = true
-    local map = point.uiMapID
-    local position = point.position
-    if not Suite.Finite(map) or not Suite.Public(position) or not position then return false end
-    local x, y = position.x, position.y
-    if not Suite.Finite(x) or not Suite.Finite(y) then return false end
+    local map, x, y = Navigation.PinCoordinates(point)
+    if not map then return false end
     model.incomplete = false
     model.identity, model.source, model.kind = ("%d:%.5f:%.5f"):format(map, x, y), "pin", "pin"
-    local selected = Navigation.IsSelectedPoint(point) and Navigation.selected or nil
+    local selected = Navigation.selected
+    if selected and (selected.map ~= map or not Near(selected, x, y)) then selected = nil end
     model.title = selected and selected.name or Suite.Text("Map waypoint")
     model.info = selected and selected.list or Suite.Text("Tracked map pin")
     if selected and Navigation.selectedSource then model.source = Navigation.selectedSource end
@@ -141,7 +177,9 @@ function Navigation.Remember(point, source)
     if source ~= "saved" then Navigation.route = nil end
     Navigation.SetQuests(nil)
     Navigation.generation = (Navigation.generation or 0) + 1
-    Navigation.selected, Navigation.selectedSource = point, source or "manual"
+    source = source or "manual"
+    Navigation.selected, Navigation.selectedSource = point, source
+    Navigation.SetGuidePin(not Navigation.CHOSEN[source] and point or nil)
 end
 
 -- All callers supply normalized map coordinates. Selecting a target is the

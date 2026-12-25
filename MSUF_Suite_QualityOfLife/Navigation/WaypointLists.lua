@@ -80,7 +80,8 @@ local function Activate(_, row, window)
     local ok = C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(point.map, point.x, point.y))
     if S.Public(ok) and ok == true then
         -- Switched off, Navigation would never forget the destination again.
-        if S.Navigation.owner then S.Navigation.Remember(point, "manual") end
+        if S.Navigation.owner then S.Navigation.Remember(point, "manual")
+        else S.Navigation.SetGuidePin(nil) end
         if M.config.superTrack then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
         window:SetStatus(S.Text("Waypoint activated: %s"):format(point.name))
     else

@@ -47,12 +47,18 @@ local function Session(forever, window)
     for i, name in ipairs({ "Anvil", "Bank", "Cooking trainer" }) do
         data.points[i] = { map = MAP, x = i / 10, y = i / 10, name = name, list = "Weekly" }
     end
-    S.CharacterData = function(id) assert(id == "waypointLists") return data end
+    local records = { waypointLists = data, navigation = {} }
+    S.CharacterData = function(id) return assert(records[id], id) end
     for _, file in ipairs({ "WaypointLists", "NavigationModel", "NavigationSources", "NavigationTargets", "NavigationMap" }) do
         E:Load("MSUF_Suite_QualityOfLife/Navigation/" .. file .. ".lua")
     end
     local navigation = S.Navigation
     local lists = E:Start("waypointLists", { superTrack = true })
+    function session.GuideWhileOff()
+        navigation.owner = nil
+        records.navigation.guidePin = { map = MAP, x = .2, y = .2 }
+        return records.navigation
+    end
     local owner = { active = true, config = { mapPins = true, autoTrackPins = true, pinSize = 20 } }
     owner.context = { Event = Noop, RemoveEvent = Noop, Cancel = Noop, Ticker = Noop,
         Coalesce = function(_, _, fn) return { Request = function() fn(owner) end } end }
@@ -127,6 +133,12 @@ for _, forever in ipairs({ false, true }) do
             session.Choose("Bank")
             session.reads = 0
             return session
+        end
+        if window == "Saved waypoint lists" then
+            local session = New()
+            local record = session.GuideWhileOff()
+            session.Press("Activate waypoint")
+            Check(session.At() == "0.2" and not record.guidePin, label .. "a guide still owns Bank after a manual choice with Navigation off")
         end
         -- A place above the highlighted one goes on the map: the highlight stays with its place.
         local session = New()

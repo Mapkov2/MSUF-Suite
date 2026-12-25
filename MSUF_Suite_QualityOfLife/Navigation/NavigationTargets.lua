@@ -41,14 +41,14 @@ function Navigation.ObservePin(owner)
     if not Suite.Public(point) then return end
     if not point then
         owner.pinMap, owner.pinX, owner.pinY = nil, nil, nil
+        Navigation.SetGuidePin(nil)
         return
     end
-    if not Suite.Finite(point.uiMapID)
-        or not Suite.Public(point.position) or not point.position then return end
-    local x, y = point.position.x, point.position.y
-    if not Suite.Finite(x) or not Suite.Finite(y) then return end
-    if owner.pinMap == point.uiMapID and owner.pinX == x and owner.pinY == y then return end
-    owner.pinMap, owner.pinX, owner.pinY = point.uiMapID, x, y
+    local map, x, y = Navigation.PinCoordinates(point)
+    if not map then return end
+    Navigation.GuideOwnsPin(point, map, x, y)
+    if owner.pinMap == map and owner.pinX == x and owner.pinY == y then return end
+    owner.pinMap, owner.pinX, owner.pinY = map, x, y
     -- The player's own pin ends a turn-in route, also at a stop without a pin; the next stop would take it away.
     if Navigation.quests and not Navigation.IsSelectedPoint(point) then Navigation.SetQuests(nil) end
     if owner.config.autoTrackPins then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end

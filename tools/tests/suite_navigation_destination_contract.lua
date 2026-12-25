@@ -32,6 +32,7 @@ local methods = {
 
 -- options: settings that differ from their defaults; forever: the 1.60.2 client; suiteFirst: the Suite hears an
 -- arrival before Blizzard's marker does.
+local saved = {}
 local function Client(forever, suiteFirst, options)
     local clock, frames = Support.Clock(), Support.EventFrames()
     local world = { printed = {}, placed = 0 }
@@ -123,7 +124,8 @@ local function Client(forever, suiteFirst, options)
         Text = function(text) return text end, Print = function(text) world.printed[#world.printed + 1] = text end,
         Dispatch = function(fn, ...) return fn(...) end, Finish = function(fn, ...) return true, fn(...) end,
         InCombat = Constant(false), IsCombatLocked = Constant(false), Safety = { IsForbidden = Constant(false) },
-        Skin = { Acquire = Noop, Release = Noop } }
+        Skin = { Acquire = Noop, Release = Noop },
+        CharacterData = function(owner) saved[owner] = saved[owner] or {} return saved[owner] end }
     MSUFSuite = NS
     local shared, private = {}, { NS = NS, Suite = S }
     for _, file in ipairs({ "SuiteCatalog", "Catalog/Navigation" }) do Load("MSUF_Suite/Core/" .. file, "MSUF_Suite", NS) end
@@ -248,5 +250,93 @@ for _, client in ipairs({ { "Retail", false, false }, { "Retail, the Suite hears
         Check(world.At() == "0.80 0.80", label .. "the player's own reached pin became the stop at " .. world.At())
     end
 end
+-- A guide leads on from its own pin, whatever ended its last destination. The player's own pin stays. TomTom names no
+-- target when its waypoint is reached or removed, before it names the next one.
+for _, forever in ipairs({ false, true }) do
+    local label, Target = forever and "Forever, guide: " or "Retail, guide: ", nil
+    TomTom = { RegisterCallback = function(_, _, callback)
+        Target = function(world, x, y) callback("ArrowTargetChanged", x and { MAP, x, y }) world.Settle() end
+    end, UnregisterCallback = Noop }
+    local function Guide()
+        saved = {}
+        local world = Client(forever, false, { guideTomTom = true })
+        Target(world, .1, .1)
+        assert(world.At() == "0.10 0.10" and world.kind == Types.UserWaypoint, label .. "the first destination is not followed")
+        return world
+    end
+    local ends = {
+        ["a reached destination"] = function(world) world.Reach() Target(world) return world end,
+        ["Stop navigation"] = function(world) world.Type("stop") return world end,
+        ["a focused quest"] = function(world) world.navigation.FocusQuest(42) world.Settle() return world end,
+        -- The client keeps pin and tracking, the Lua state is new.
+        ["a /reload"] = function(before)
+            local world = Client(forever, false, { guideTomTom = true })
+            world.pin, world.kind = before.pin, before.kind
+            return world
+        end,
+    }
+    for name, End in pairs(ends) do
+        local world = End(Guide())
+        Target(world, .5, .5)
+        Check(world.At() == "0.50 0.50" and world.kind == Types.UserWaypoint, label .. "after " .. name .. " the pin is at " .. world.At())
+        world = End(Guide())
+        world.PlacePin(.8, .8)
+        Target(world, .5, .5)
+        Check(world.At() == "0.80 0.80", label .. "after " .. name .. " the guide took the player's own pin to " .. world.At())
+    end
+    -- Its claim ends with its pin: the player's own pin stays, also at the very same place.
+    do
+        local world = Guide()
+        Target(world)
+        world.PlacePin(.100005, .1)
+        Target(world, .5, .5)
+        Check(world.pin.position.x == .100005, label .. "a distinct pin within rounding tolerance was taken")
+    end
+    do
+        local world = Guide()
+        Target(world)
+        world.pinHidden = true
+        Target(world, .4, .4)
+        Check(world.pin.position.x == .1, label .. "a guide replaced an unreadable pin")
+        world.pinHidden = false
+        Target(world, .5, .5)
+        Check(world.pin.position.x == .5, label .. "an unreadable pin ended guide ownership")
+    end
+    local own = {
+        ["placed after the guide's was removed"] = function(world) C_Map.ClearUserWaypoint() world.Settle() world.PlacePin(.1, .1) end,
+        ["moved away and back"] = function(world) world.PlacePin(.8, .8) world.PlacePin(.1, .1) end,
+        ["chosen in the Suite, then Stop navigation"] = function(world) world.Type("10 10") world.Type("stop") end,
+    }
+    for name, Place in pairs(own) do
+        for _, cleared in ipairs({ true, false }) do
+            local world = Guide()
+            if cleared then Target(world) end
+            Place(world)
+            Target(world, .5, .5)
+            Check(world.At() == "0.10 0.10", ("%sthe player's own pin, %s (target cleared: %s), went to %s"):format(label, name,
+                tostring(cleared), world.At()))
+        end
+    end
+    -- A turn-in route is the player's choice as well: its pin never becomes the guide's.
+    for _, reload in ipairs({ true, false }) do
+        local world = Guide()
+        GetQuestUiMapID = Constant(MAP)
+        C_QuestLog.IsComplete, C_QuestLog.GetDistanceSqToQuest = Constant(true), function() return 1, true end
+        C_QuestLog.GetQuestsOnMap = Constant({ { questID = 42, x = .3, y = .3 } })
+        assert(world.navigation.RouteQuests({ 42 }, 1) and world.At() == "0.30 0.30")
+        world.Settle()
+        if reload then world = ends["a /reload"](world) else world.Type("stop") end
+        Target(world, .5, .5)
+        Check(world.At() == "0.30 0.30", label .. "a guide took the pin of a turn-in route after " .. (reload and "a /reload" or "Stop navigation"))
+    end
+    for _, record in ipairs({ true, { map = MAP }, { map = MAP, x = "0.1", y = .1 } }) do
+        saved = { navigation = { guidePin = record } }
+        local world = Client(forever, false, { guideTomTom = true })
+        world.PlacePin(.1, .1)
+        Target(world, .5, .5)
+        Check(world.At() == "0.10 0.10", label .. "a damaged saved record claimed the player's pin")
+    end
+end
+TomTom = nil
 assert(#failures == 0, table.concat(failures, "\n"))
 print("PASS navigation destination: only the followed stop of a route is reached")

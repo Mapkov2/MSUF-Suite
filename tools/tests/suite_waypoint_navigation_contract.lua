@@ -2,7 +2,7 @@ local root = assert(arg[1])
 GameTooltip = { IsOwned = function() return false end }
 local base = arg[2] or root
 local private, modules, events, points = {}, {}, {}, {}
-local secret, combat = {}, false
+local secret, combat, saved = {}, false, {}
 local counters = { writes = 0, distance = 0 }
 local world = { kind = 2, distance = 400, valid = true, clamped = false, speed = 7, x = .3, y = .4, map = 84 }
 EventRegistry = { TriggerEvent = function(_, event) assert(event == "MSUF_Suite.SavedWaypointsChanged") end }
@@ -160,7 +160,7 @@ local Suite = { instances = modules, Public = Public, Finite = Finite, PublicTex
     SetStyledFont = function() counters.writes = counters.writes + 1 end,
     PlaceEdges = function() counters.writes = counters.writes + 1 end,
     Print = function() end, Dispatch = function(fn, ...) return fn(...) end,
-    RegisterSlash = function() end, UnregisterSlash = function() end,
+    RegisterSlash = function() end, UnregisterSlash = function() end, CharacterData = function() return saved end,
     WaypointPoints = function() return points end, ToolListWindow = { Refresh = function() end, Close = function() end } }
 private.NS, private.Suite = NS, Suite
 assert(loadfile(base .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
