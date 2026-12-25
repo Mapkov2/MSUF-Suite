@@ -175,7 +175,7 @@ for _, forever in ipairs({ false, true }) do
     assert(modules.minimap.shape == 1 and modules.minimap.size == 200 and modules.damageMeter.windowCount == 1)
     assert(modules.chat.windowWidth == 479 and modules.objectives.enabled and modules.xpBar.enabled)
     local xp = modules.xpBar
-    assert(xp.displayStyle == 4 and xp.hideBlizzard and not xp.hideBlizzardTracking, "Nexus native XP suppression or layout missing")
+    assert(xp.displayStyle == 4 and xp.hideBlizzard and xp.hideBlizzardTracking, "Nexus native XP suppression or layout missing")
     assert(xp.separateTextColor and xp.customText == "ffffff" and not (xp.showRate or xp.showSession or xp.showETA or xp.showSegments))
     assert(modules.minimap.infoCoordinatesMode == 1 and modules.minimap.infoCoordinatesY <= modules.minimap.infoLocationY - 20)
     assert(modules.minimap.infoFPS and modules.minimap.infoLatency and not modules.objectives.quickViews)
@@ -226,7 +226,7 @@ for _, forever in ipairs({ false, true }) do
     kept.questProgress.y, kept.announcements.x, kept.nameplates.enemyTargetStyle = -33, 180, 7
     Suite.Suite.Migrate(custom)
     assert(kept.questProgress.y == -33 and kept.announcements.x == 180 and kept.nameplates.enemyTargetStyle == 7)
-    assert(kept.minimap.infoCoordinatesY == -75 and kept.playerAuras.x == -100 and not kept.xpBar.hideBlizzardTracking)
+    assert(kept.minimap.infoCoordinatesY == -75 and kept.playerAuras.x == -100 and not kept.xpBar.hideBlizzard)
     assert(kept.xpBar.xpTextSize == 13 and kept.xpBar.customRested == "ccdd00" and kept.minimap.infoLocationColor == "ff1100")
     local customColors, variant = Legacy()
     variant.nameplates.enemyCastSize, variant.nameplates.neutralCasterColor = 17, "ffaaff"
@@ -404,7 +404,7 @@ for _, forever in ipairs({ false, true }) do
     assert(-micro.layoutY == m.minimap.size - m.minimap.y + 20)
     assert(-micro.layoutY + 40 + 3 <= -m.objectives.y, "micro menu intersects tracker")
     assert(m.playerAuras.x <= -24 and m.playerAuras.x > -55 and m.playerAuras.y == 0)
-    assert(m.xpBar.hideBlizzard and not m.xpBar.hideBlizzardTracking and m.xpBar.displayStyle == 4)
+    assert(m.xpBar.hideBlizzard and m.xpBar.hideBlizzardTracking and m.xpBar.displayStyle == 4)
     local receipt, upgrade = Suite.RootDB.installation, Suite.SuiteProfiles.EnsureNexusTracker
     assert(receipt.nexusTrackerRevision == 1 and not upgrade())
     receipt.nexusTrackerRevision = nil

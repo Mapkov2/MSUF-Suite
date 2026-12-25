@@ -80,7 +80,8 @@ local function Container(forever)
     return container, xp, rep, tick
 end
 local nativeUpdate = methods.UpdateDividers
-local function Load(forever)
+-- xpOnly: the player keeps Blizzard's other bars (the second switch off).
+local function Load(forever, xpOnly)
     methods.UpdateDividers = forever and nativeUpdate or nil
     local ns = { Client = { isForever = forever }, Text = function(text) return text end,
         AddQoLVisualStyle = function() end }
@@ -89,9 +90,12 @@ local function Load(forever)
     local defaults = {}
     for key, rule in pairs(ns.SuiteCatalog.xpBar.rules) do defaults[key] = rule.default end
     assert(defaults.hideBlizzard == true, "the Blizzard XP toggle is not default on")
+    assert(defaults.hideBlizzardTracking == true, "a new profile keeps Blizzard's reputation bar in the XP bar's place")
+    assert(ns.SuiteCatalog.xpBar.rules.hideBlizzardTracking.enableKey == "hideBlizzard", "the second switch does not follow the first")
     local rule = ns.SuiteCatalog.xpBar.rules.hideBlizzard
     assert(rule.label == "Hide Blizzard experience bar" and type(rule.default) == "boolean", "missing XP toggle")
     local module = { config = defaults }
+    if xpOnly then defaults.hideBlizzardTracking = false end
     cleanupFrame = nil
     local private = { NS = { IsSecret = function(v) return rawequal(v, secret) end, IsCombatLocked = function() return combat end,
         InCombat = function(event)
@@ -113,11 +117,46 @@ local function Load(forever)
     data[StatusTrackingBarManager].barContainers = { main, secondary }
     StatusTrackingBarInfo = { BarsEnum = { Experience = 4 } }
     assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/NativeExperienceBar.lua"))("MSUF_Suite_QualityOfLife", private)
-    return private.NativeExperienceBar, module, main, xp, rep, tick, secondary, xp2, rep2, private.NS
+    return private.NativeExperienceBar, module, main, xp, rep, tick, secondary, xp2, rep2, private.NS, ns
+end
+-- The defaults hide every Blizzard bar, whichever one its strip picks; the first switch alone shows them all again.
+for _, forever in ipairs({ false, true }) do
+    local native, module, _, xp, rep, _, _, xp2, rep2 = Load(forever)
+    local function Hidden(want, message)
+        native.Sync(module, true)
+        assert((StatusTrackingBarManager:GetAlpha() == 0) == want and (xp:GetAlpha() == 0) == want and (rep:GetAlpha() == 0) == want
+            and (xp2:GetAlpha() == 0) == want and (rep2:GetAlpha() == 0) == want, message)
+    end
+    Hidden(true, "Hide Blizzard experience bar left a Blizzard bar")
+    module.config.hideBlizzard = false
+    Hidden(false, "the switch off kept Blizzard bars hidden")
+    module.config.hideBlizzard = true
+    Hidden(true, "the switch on again left a Blizzard bar")
+    native.Sync(module, false)
+end
+-- Saved profiles hold the old default as false: it moves once, a player's own choice stays.
+do
+    local migrate = select(11, Load(false)).MigrateBlizzardBars
+    local function Check(hide, all, edited, wantHide, wantAll)
+        local xp = { hideBlizzard = hide, hideBlizzardTracking = all }
+        if edited == true then edited = { hideBlizzardTracking = true } end
+        migrate({ xpBar = xp }, { moduleState = edited and { xpBar = { edited = edited } } })
+        assert(xp.hideBlizzard == wantHide and xp.hideBlizzardTracking == wantAll,
+            ("migrating %s/%s gave %s/%s"):format(tostring(hide), tostring(all), tostring(xp.hideBlizzard), tostring(xp.hideBlizzardTracking)))
+    end
+    Check(true, false, false, true, true)
+    Check(true, false, true, true, false)
+    Check(false, false, false, false, true)
+    Check(false, true, true, true, true)
+    Check(false, true, false, true, true)
+    Check(false, true, { hideBlizzard = true, hideBlizzardTracking = true }, true, true)
+    Check(false, true, { hideBlizzard = true }, false, true)
+    Check(false, true, { hideBlizzard = true, hideBlizzardTracking = 0 }, false, true)
+    Check(false, true, { hideBlizzard = "false" }, true, true)
+    migrate({}, {})
 end
 do
     local native, module, _, xp, _, _, _, _, _, ns = Load(true)
-    module.config.hideBlizzardTracking = true
     local before = queued
     earlyCombat, startupLayout, ns.startingBeforeLockdown = true, true, true
     combat = true
@@ -132,7 +171,7 @@ do
 end
 for _, forever in ipairs({ false, true }) do
     hooks, alphaWrites, mouseWrites, poolWalks = 0, 0, 0, 0
-    local native, module, main, xp, rep, tick, secondary, xp2, rep2 = Load(forever)
+    local native, module, main, xp, rep, tick, secondary, xp2, rep2 = Load(forever, true)
     native.Sync(module, true)
     assert(xp:GetAlpha() == 0 and xp2:GetAlpha() == 0, "both XP children must be hidden")
     assert(main.BarFrameTexture:GetAlpha() == 0, "the XP frame border remained visible")
@@ -249,7 +288,7 @@ end
 -- Native layout and animation completion can change alpha without
 -- traversing an addon's Lua SetAlpha post-hook.
 for _, forever in ipairs({ false, true }) do
-    local native, module, main, xp, rep, tick, secondary, xp2, rep2 = Load(forever)
+    local native, module, main, xp, rep, tick, secondary, xp2, rep2 = Load(forever, true)
     native.Sync(module, true)
     data[xp].alpha, data[main.BarFrameTexture].alpha = 1, 1
     if forever then for divider in pairs(data[main].active) do data[divider].alpha = 1 end end
@@ -288,7 +327,7 @@ end
 -- Late native/skin alpha writes must not reveal an already adopted bar.
 -- These occur without another settings refresh or a container selection edge.
 for _, forever in ipairs({ false, true }) do
-    local native, module, main, xp, rep, tick, secondary, xp2, rep2 = Load(forever)
+    local native, module, main, xp, rep, tick, secondary, xp2, rep2 = Load(forever, true)
     native.Sync(module, true)
     local m = mouseWrites
     combat = true

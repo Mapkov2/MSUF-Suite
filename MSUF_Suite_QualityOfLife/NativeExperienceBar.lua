@@ -194,8 +194,8 @@ function Native.Sync(self, enabled, event)
         return
     end
     CancelCleanup()
-    Native.all = enabled == true and self.config.hideBlizzardTracking == true
-    Native.enabled = enabled == true and (self.config.hideBlizzard == true or Native.all)
+    Native.enabled = enabled == true and self.config.hideBlizzard == true
+    Native.all = Native.enabled and self.config.hideBlizzardTracking == true
     if Native.enabled then
         local manager, info = _G.StatusTrackingBarManager, _G.StatusTrackingBarInfo
         if manager ~= Native.manager then

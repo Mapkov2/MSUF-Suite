@@ -527,6 +527,18 @@ function IO.TableRefusal(profile, modules, history)
     return nil, hostSettings
 end
 
+-- Workbench points keep the marks separately. Migrations may rename them, but must never adopt run history.
+local function EditedState(profile)
+    local states = profile.edited or profile.suite.moduleState
+    if type(states) ~= "table" then return end
+    local out = {}
+    for id, state in pairs(states) do
+        local marks = type(state) == "table" and (profile.edited and state or state.edited)
+        if Suite.SuiteCatalog[id] and type(marks) == "table" then out[id] = { edited = Suite.CopyValue(marks) } end
+    end
+    return out
+end
+
 -- Copy only documented module settings. Runtime history, skin configuration,
 -- unknown keys and sharing metadata cannot enter the module profile. The
 -- migrations run first: a step may read a key the catalog has retired since
@@ -548,7 +560,11 @@ function IO.PrepareTable(profile, shared, keep)
     result.suite.moduleLooks = Suite.SuiteLooks.CleanRecords(data.moduleLooks)
     result.suite.pagesOff = Suite.Database.CleanPagesOff(data.pagesOff)
     CopyMigrationState(data, result.suite)
+    if not shared and (result.suite.revision or 0) < Suite.Suite.MigrationRevision then
+        result.suite.moduleState, result.suite.resetPreset = EditedState(profile), data.resetPreset
+    end
     Suite.Suite.Migrate(result.suite)
+    result.suite.moduleState, result.suite.resetPreset = nil, nil
     for _, id in ipairs(Suite.SuiteOrder) do
         local spec = Suite.SuiteCatalog[id]
         DropRetired(spec, modules[id])

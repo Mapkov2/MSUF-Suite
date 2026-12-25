@@ -49,6 +49,45 @@ assert(Suite.Database.Initialize(nil))
 Suite.Suite.Normalize(Suite.DB)
 local Profiles, IO = Suite.SuiteProfiles, Suite.ProfileIO
 
+if scenario == "all" then
+    local S, DB = Suite.Suite, Suite.Database
+    local revision = Support.MigrationStep(root, "NS.MigrateGlowBagBar") - 1
+    local old = { suite = { schema = 1, revision = revision, resetPreset = { layout = "glow" },
+        modules = { xpBar = { hideBlizzard = true, hideBlizzardTracking = false }, shapes = { size = 1 },
+            bags = { enabled = true, bagBarVisibility = Suite.BagsBarVisibility.MOUSEOVER },
+            actionbars = { enabled = true, bar1X = -50, bar2X = 50, bar1Point = 8, bar2Point = 8, bar1Y = 4, bar2Y = 4 } },
+        moduleState = { xpBar = { edited = { hideBlizzardTracking = true } }, shapes = { edited = { size = true } } } } }
+    local login = Suite.CopyValue(old)
+    S.Normalize(login)
+    local prepared = assert(IO.PrepareTable(old, false)).suite
+    assert(not prepared.moduleState and not prepared.resetPreset, "local migration data leaked into the copy")
+    assert(old.suite.moduleState.shapes.edited.size and not old.suite.moduleState.shapes.edited.slant
+        and old.suite.revision == revision and old.suite.modules.shapes.size == 1, "migration mutated its source")
+    assert(not login.suite.modules.xpBar.hideBlizzardTracking and prepared.modules.xpBar.hideBlizzardTracking == false,
+        "an edited tracking switch changed while preparing the same profile that login preserved")
+    assert(login.suite.modules.bags.bagBarVisibility == Suite.BagsBarVisibility.NEVER
+        and prepared.modules.bags.bagBarVisibility == Suite.BagsBarVisibility.NEVER, "the local layout migration differed from login")
+    assert(assert(IO.PrepareTable(old, true)).suite.modules.xpBar.hideBlizzardTracking, "shared input supplied local edit history")
+
+    DB.StoreProfile("Inactive", old)
+    local text = assert(IO.ExportProfile("Inactive"))
+    local body = MSUF_TryDecodeCompactString(text:sub(#IO.prefix + 1)).profile.suite
+    assert(body.revision == S.MigrationRevision and not body.moduleState and not body.resetPreset and old.suite.revision == revision)
+    assert(assert(IO.PrepareProfile(text, true)).suite.modules.xpBar.hideBlizzardTracking == false,
+        "exporting an inactive profile lost an explicit opt-out")
+    local active = Suite.DB
+    Suite.DB = old
+    DB.StoreProfile(DB.GetActiveProfileName(), old)
+    local module = assert(IO.ExportModule("xpBar"))
+    DB.StoreProfile(DB.GetActiveProfileName(), active)
+    Suite.DB = active
+    local payload = MSUF_TryDecodeCompactString(module:sub(#IO.modulePrefix + 1))
+    local id, settings = IO.PrepareModuleProfile(module)
+    assert(id == "xpBar" and settings.hideBlizzardTracking == false and payload.revision == S.MigrationRevision
+        and not payload.moduleState and not payload.resetPreset, "module export lost the switch or exposed edit history")
+    print("legacy XP edits: local preparation, inactive export and module round trip passed")
+end
+
 if scenario ~= "skin" then
     local revision = Support.MigrationStep(root, "Steps.ChatComfort") - 1
     local settings = { enabled = false, muteMusic = true, whisperWindows = 3 }

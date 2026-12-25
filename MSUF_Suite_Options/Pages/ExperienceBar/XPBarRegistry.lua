@@ -30,7 +30,7 @@ rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "enabled", ALL, "suite_qualityOfLife_xpBar_xp_bar", presence = true, noControl = true },
         { "track", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true },
         { "hideBlizzard", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true },
-        { "hideBlizzardTracking", ALL, "suite_qualityOfLife_xpBar_xp_bar" },
+        { "hideBlizzardTracking", ALL, "suite_qualityOfLife_xpBar_xp_bar", requires = "hideBlizzard=true" },
     },
     { "animation", "Animation", "frame", ALL },
     { "shown",

@@ -149,7 +149,10 @@ do
     local revision, flags = S.MigrationState(profile.suite)
     Check(revision == 1 and flags and flags.bagsLookRevision == 1 and flags.objectivesTransparentRevision == nil,
         "the migration state of a stopped legacy profile lost its flags")
+    profile.suite.moduleState = { xpBar = { edited = { hideBlizzardTracking = true } } }
+    profile.suite.resetPreset = { layout = "modernDark" }
     local copy = assert(Suite.ProfileIO.PrepareTable(profile, false))
+    Check(copy.suite.moduleState == nil and copy.suite.resetPreset == nil, "a stopped step leaked local history")
     Check(copy.suite.revision == 1 and copy.suite.xpTopRevision == 1 and #runs == 0,
         "a copy of a stopped legacy profile lost its flags or ran its applied steps")
     failing = false

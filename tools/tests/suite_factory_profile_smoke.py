@@ -65,7 +65,7 @@ MSUF_TryDecodeCompactString = function(text)
     decodes = decodes + 1
     return Copy(envelope)
 end
-Support.Load(root, "MSUF_Suite", Suite, "Core/ProfileIO.lua")
+Support.Load(root, "MSUF_Suite", Suite, arg[4] or "Core/ProfileIO.lua")
 Suite.Suite.RGB = Suite.RGB
 _G.MSUFSuite = Suite
 assert(Suite.Client.isForever == (client == "forever"), "the client flavor is wrong")
@@ -90,6 +90,7 @@ local function Check(profile, how)
     local shared = profile.nameplateShared
     assert(not (shared and shared.nameplates and (shared.nameplates.fontKey or shared.nameplates.fontOverride)),
     how .. ": fixed nameplate face")
+    assert(m.xpBar.enabled and m.xpBar.hideBlizzard and m.xpBar.hideBlizzardTracking, how .. ": Blizzard progress strip visible")
     assert(m.cooldownManager.specPositions == true, how .. ": cooldown layouts do not save automatically")
     local cdm = m.cooldownManager
     assert(cdm.globalZoom == 8 and cdm.globalScale == 100 and cdm.assistIconZoom == Suite.CDM.INHERIT_ZOOM,
@@ -170,6 +171,28 @@ reminders.classMageArmor, reminders.classInnerFire, reminders.enabled = false, f
 S.Normalize(old)
 assert(not reminders.classMageArmor and not reminders.classInnerFire and not reminders.enabled,
     "normalization overwrote an explicit opt-out")
+-- Each client's real preset selection, including both editions of Pre-Midnight.
+local setups = SETUPS
+if next(setups) then
+    UIParent = { GetEffectiveScale = function() return 1 end, GetWidth = function() return 1920 end, GetHeight = function() return 1080 end }
+    GetPhysicalScreenSize = function() return 1920, 1080 end
+    assert(Support.LoadPresetsAddon(root, "MSUF_Suite_Presets"))
+    for layout, decoded in pairs(setups) do
+        local text = assert(Suite.Presets.Layout(layout, "Module"))
+        local name = layout == "preMidnight" and Suite.Client.isForever and "PreMidnightForever" or layout:gsub("^%l", string.upper)
+        assert(text == Suite[name .. "ModuleCompact"], layout .. ": wrong preset for this client")
+        MSUF_TryDecodeCompactString = function(key) if text == "MSUFM1:" .. key then return Copy(decoded) end end
+        local profile = Suite.Presets.SetupProfile(assert(Suite.ProfileIO.PrepareProfile(text, false)), layout)
+        local xp = profile.suite.modules.xpBar
+        assert(xp.enabled and xp.hideBlizzard and xp.hideBlizzardTracking, layout .. ": Blizzard progress strip visible on install")
+        for _, width in ipairs({ 1920, false }) do
+            Suite.DB.suite.resetPreset = { layout = layout, width = width or nil, height = width and 1080 or nil }
+            local defaults, selected = Suite.Presets.PageDefaults()
+            xp = defaults.xpBar
+            assert(selected == layout and xp.hideBlizzard and xp.hideBlizzardTracking, layout .. ": page reset lost the switches")
+        end
+    end
+end
 assert(#reported == 0, "a call raised: " .. tostring(reported[1]))
 print(factory .. " on " .. client .. ": revision " .. data.revision .. ", Bags view "
     .. tostring(created.suite.modules.bags.inventoryView) .. ", Damage Meter "
@@ -200,7 +223,8 @@ def envelope(path, name):
     return cbor2.loads(zlib.decompress(base64.b64decode(match.group(1)[len(PREFIX):]), -15))
 
 
-def check_setup_fonts(root):
+def check_setups(root):
+    setups = {}
     for file in (root / "MSUF_Suite_Presets").glob("*Factory.lua"):
         source = file.read_text(encoding="utf-8")
         for part in re.split(r"(?m)^Suite\.", source)[1:]:
@@ -221,6 +245,8 @@ def check_setup_fonts(root):
                         if unit != b"general" and isinstance(config, dict):
                             assert not config.get(b"fontKey"), (name, unit)
             elif name.endswith("ModuleCompact"):
+                layout = name.removesuffix("ModuleCompact")
+                setups[layout[0].lower() + layout[1:]] = data
                 profile = data[b"profile"]
                 tracker = profile[b"suite"][b"modules"][b"objectives"]
                 assert tracker[b"enabled"] and tracker[b"showRaid"], (name, "missing raid view")
@@ -236,19 +262,25 @@ def check_setup_fonts(root):
                     assert b"fontKey" not in shared[b"nameplates"] and b"nameplates.fontKey" in shared[b"clear"], name
             elif name.endswith("SkinCompact"):
                 assert data[b"payload"][b"typography"][b"followMSUF"], name
+    return setups
 
 
 def main():
     root = Path(sys.argv[1])
-    check_setup_fonts(root)
+    setups = check_setups(root)
+    assert len(setups) >= 13
+    pre_midnight = setups.pop("preMidnightForever")
+    forever = dict(setups, preMidnight=pre_midnight)
     core = root / "MSUF_Suite" / "Core"
     # The Forever factory also installs on Retail (the installer's Forever choice).
     for file, name, client in (("RetailFactory.lua", "RetailFactoryModuleCompact", "retail"),
                                ("ForeverFactory.lua", "ForeverFactoryModuleCompact", "forever"),
                                ("ForeverFactory.lua", "ForeverFactoryModuleCompact", "retail")):
         script = HARNESS.replace("ENVELOPE", lua_literal(envelope(core / file, name)), 1)
-        run = subprocess.run([LUA, "-", str(root), client, file], input=script, capture_output=True,
-                             text=True, errors="replace", cwd=root)
+        selected = forever if client == "forever" else setups if file == "RetailFactory.lua" else {}
+        script = script.replace("SETUPS", lua_literal(selected), 1)
+        run = subprocess.run([LUA, "-", str(root), client, file, "Core/InstallerPreviewModel.lua"],
+                             input=script, capture_output=True, text=True, errors="replace", cwd=root)
         output = (run.stdout + run.stderr).strip()
         if run.returncode:
             raise SystemExit(output)

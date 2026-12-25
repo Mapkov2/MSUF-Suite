@@ -54,7 +54,7 @@ B.Section("xpBar", "xp_bar", "Experience Bar", {
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Number("layer", "MSUF layer (-1 = Auto)", -1, -1, 30),
     Bool("hideBlizzard", "Hide Blizzard experience bar", true),
-    Bool("hideBlizzardTracking", "Hide all Blizzard progress bars", false),
+    Bool("hideBlizzardTracking", "Hide all Blizzard progress bars", true),
     Number("borderSize", "Outline thickness", 1, 0, 4),
     Bool("separateTextColor", "Use a separate XP text color", false),
     B.Color("customText", "XP text color", "ffffff"),
@@ -81,6 +81,21 @@ B.Section("xpBar", "xp_bar", "Experience Bar", {
 
 NS.SuiteCatalog.xpBar.rules.customText.requiresChoice = { key = "look", values = { [4] = true } }
 NS.SuiteCatalog.xpBar.rules.customText.enableKey = "separateTextColor"
+NS.SuiteCatalog.xpBar.rules.hideBlizzardTracking.enableKey = "hideBlizzard"
+
+-- Blizzard draws reputation, honor and house favor in the place and look of its experience bar, so hiding that
+-- one alone still left a Blizzard bar. An untouched second switch moves to on once; a chosen one stays.
+function NS.MigrateBlizzardBars(modules, db)
+    local xp = modules.xpBar
+    if type(xp) ~= "table" then return end
+    local state = type(db.moduleState) == "table" and db.moduleState.xpBar
+    local edited = type(state) == "table" and type(state.edited) == "table" and state.edited
+    local choseXP = edited and edited.hideBlizzard == true
+    local choseTracking = edited and edited.hideBlizzardTracking == true
+    -- Tracking used to hide the whole strip on its own. A lone XP opt-out takes precedence.
+    if xp.hideBlizzardTracking == true and (choseTracking or not choseXP) then xp.hideBlizzard = true end
+    if not choseTracking then xp.hideBlizzardTracking = true end
+end
 
 B.Add("xpBar", Bool("foreverOptimizer", "Forever XP Optimizer", false), "xp_bar", "Experience Bar",
     { hidden = not NS.Client.isForever })

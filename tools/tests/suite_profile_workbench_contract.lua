@@ -115,6 +115,22 @@ Case("Page reset source survives undo", function()
     live = Suite.DB.suite.modules
 end)
 
+Case("Older restore points carry edits separately from settings", function()
+    local before = assert(provider.Capture())
+    local point = Suite.CopyValue(before)
+    point.suite.revision = Support.MigrationStep(root, "NS.MigrateBlizzardBars") - 1
+    point.suite.modules.xpBar.hideBlizzardTracking = false
+    point.edited.xpBar = { hideBlizzardTracking = true }
+    assert(provider.Restore(point, "MSUF2_HISTORY_UNDO"))
+    assert(Suite.Suite.Config("xpBar").hideBlizzardTracking == false, "an older point lost the edited tracking switch")
+    assert(point.suite.moduleState == nil and point.edited.xpBar.hideBlizzardTracking, "restore changed the point")
+    point.edited.xpBar = nil
+    assert(provider.Restore(point))
+    assert(Suite.Suite.Config("xpBar").hideBlizzardTracking == true, "an untouched tracking switch did not migrate")
+    assert(provider.Restore(before))
+    live = Suite.DB.suite.modules
+end)
+
 Case("E2 old restore point without store", function()
     local point = assert(provider.Capture())
     local rootDB, db = Suite.RootDB, Suite.DB

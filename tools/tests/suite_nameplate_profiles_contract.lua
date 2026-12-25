@@ -218,7 +218,12 @@ do
             neutralTargetClassResourceHeight = 5, neutralTargetClassResourceY = -6 }
         local db = { schema = 1, revision = revision - 1, modules = { nameplates = plates },
             moduleState = { nameplates = { edited = edited } } }
+        local copy = assert(Suite.ProfileIO.PrepareTable({ suite = db }, false)).suite.modules.nameplates
         Suite.Suite.Migrate(db)
+        for _, suffix in ipairs({ "", "Width", "Height", "Y" }) do
+            local key = "neutralTargetClassResource" .. suffix
+            assert(copy[key] == plates[key], "preparing an older profile disagreed with login on " .. key)
+        end
         return plates, db
     end
     local row, db = Migrate({ enemyTargetClassResource = true })

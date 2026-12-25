@@ -286,7 +286,7 @@ function Presets.SetupDefaults(m, layout)
         local xp = m.xpBar
         if xp then
             xp.point, xp.width, xp.height, xp.x, xp.y, xp.scale = 2, 320, 16, 0, -6, 100
-            xp.displayStyle, xp.hideBlizzard, xp.hideBlizzardTracking = 4, true, false
+            xp.displayStyle, xp.hideBlizzard, xp.hideBlizzardTracking = 4, true, true
         end
     end
 end

@@ -356,8 +356,7 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
         end
     end
     if snapshot.suite then
-        local clean, why = IO.PrepareTable({ suite = snapshot.suite, nameplateCVars = snapshot.nameplateCVars,
-            nameplateShared = snapshot.nameplateShared }, false)
+        local clean, why = IO.PrepareTable(snapshot, false)
         if not clean then return false, why end
         clean.suite.resetPreset = Suite.Presets.ResetSelection(snapshot.suite.resetPreset)
         if snapshot.suite.keptLooks then
