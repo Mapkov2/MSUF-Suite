@@ -6,7 +6,7 @@ P.AFKEditor = Editor
 
 function Editor.Runtime()
     if P.Combat() then return end
-    if not NS.AFKView then C_AddOns.LoadAddOn("MSUF_Suite_HUD") end
+    if not NS.Client.IsAddOnLoaded("MSUF_Suite_HUD") then C_AddOns.LoadAddOn("MSUF_Suite_HUD") end
     return NS.AFKView
 end
 

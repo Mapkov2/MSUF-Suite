@@ -230,6 +230,7 @@ local ns = { Text = function(value) return value end, Number = Number, RGB = sui
         IsExplicit = function() return false end } } }
 -- The Character target while Like everything (ShapeArt.WindowFor): the Skin's Round all windows, as before Shapes.
 local function LikeEverything() return ns.Host.Skin.GetRoundedWindowGeometry and ns.Host.Skin.GetRoundedWindowGeometry() end
+ns.Host.Safety = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety
 ns.Host.ShapeArt = { WindowFor = LikeEverything }
 ns.Finite = function(value) return type(value) == "number" and value == value and math.abs(value) < math.huge end
 -- The Suite core's own pixel helper (Platform.lua); the window outline must not need the Modules runtime.

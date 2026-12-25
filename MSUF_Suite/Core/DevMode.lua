@@ -303,9 +303,7 @@ end
 function Dev.SetShownInMenu(on)
     if type(Suite.RootDB) ~= "table" then return false end
     Suite.RootDB.showDevModeInMenu = on == true and true or nil
-    if Suite.HostBridge and Suite.HostBridge.RefreshNavAvailability then
-        Suite.HostBridge.RefreshNavAvailability()
-    end
+    Suite.HostBridge.RefreshNavAvailability()
     return true
 end
 

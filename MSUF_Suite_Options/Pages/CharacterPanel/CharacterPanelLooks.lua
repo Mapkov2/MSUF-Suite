@@ -254,7 +254,7 @@ function Looks.Spec()
 end
 
 local function State()
-    return P.Suite.HostBridge and P.Suite.HostBridge.GetPersistentMenuState(P.M, TAB_STATE) or {}
+    return P.Suite.HostBridge.GetPersistentMenuState(P.M, TAB_STATE)
 end
 
 function Looks.IsActive(shell)
@@ -266,7 +266,8 @@ function Looks.SetActive(shell, active)
     active = active == true
     State().active = active
     shell.characterLooks:SetActive(active)
-    if P.HUDMenu and P.HUDMenu.ui and P.HUDMenu.ui.scopeBar then P.HUDMenu.ui.scopeBar:Refresh() end
+    local ui = P.HUDMenu.ui
+    if ui and ui.scopeBar then ui.scopeBar:Refresh() end
 end
 
 function Looks.Attach(ctx, shell)

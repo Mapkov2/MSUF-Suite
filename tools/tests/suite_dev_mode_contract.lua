@@ -41,6 +41,7 @@ local Dev, Run = Suite.DevMode, assert(SlashCmdList.MSUFSUITEDEVMODE)
 local report, reportShown, reportStopped
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", Suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite", Suite)
+assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", Suite)
 
 local spec, switches, actions, dropdown
 local P = {
@@ -228,7 +229,11 @@ assert(not Dev.Set("scriptErrors", "1") and #writes == before, "unlisted diagnos
 assert(Suite.RootDB.devModeCVars == nil, "rejected changes persisted")
 -- Sidebar visibility: hidden by default, shown when pinned, active, or currently open.
 assert(not Dev.HasActiveState() and not Dev.IsShownInMenu(), "fresh Dev Mode must stay hidden in the sidebar")
+local refreshes = 0
+MSUF2 = { RefreshNavAvailability = function() refreshes = refreshes + 1 end }
 Run("show")
+assert(refreshes == 1, "show skipped the loaded sidebar")
+MSUF2 = nil -- hiding also works when the load-on-demand menu is absent
 assert(Dev.IsShownInMenu(), "/msufdev show did not pin Dev Mode in the menu")
 Run("hide")
 assert(not Dev.IsShownInMenu(), "/msufdev hide did not unpin Dev Mode from the menu")

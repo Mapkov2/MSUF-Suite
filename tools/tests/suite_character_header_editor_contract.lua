@@ -261,6 +261,7 @@ local function Test(initialPreview)
     Load("MSUF_Suite_Options/Menu/PreviewGroup.lua", P)
     P.SkinPageKit = { BuildCharacter = function() end } -- skin controls have a separate contract
     P.MenuWorkspace = { TrackZoomLayout = function() end, TabWidth = function(_, minimum) return minimum end }
+    Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterBasicPreview.lua", P)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelGrips.lua", P)
     Load("MSUF_Suite_Options/Pages/CharacterPanel/CharacterPanelEditor.lua", P)
     -- The Character Panel tab is the editor shell's characterPanel registry (pattern v2, HUD page): its

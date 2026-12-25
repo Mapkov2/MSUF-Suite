@@ -62,7 +62,7 @@ end
 
 local function Palette(blizzardOnly)
     if blizzardOnly then return BLIZZ_PALETTE end
-    local engine = P.SkinPageKit and P.SkinPageKit.LoadedEngine()
+    local engine = P.SkinPageKit.LoadedEngine()
     local theme = engine and engine.DB and engine.DB.theme
     local solid = theme and theme.solidSurfaces == true
     local shellOpacity = not solid and theme and tonumber(theme.shellOpacity) or 1
@@ -88,7 +88,7 @@ local function Palette(blizzardOnly)
 end
 
 local function SkinState(override)
-    local engine = P.SkinPageKit and P.SkinPageKit.LoadedEngine()
+    local engine = P.SkinPageKit.LoadedEngine()
     local d = engine and engine.DB and engine.DB.characterDetails or {}
     local s = engine and engine.DB and engine.DB.characterStats or {}
     local function Pick(key, source, default)

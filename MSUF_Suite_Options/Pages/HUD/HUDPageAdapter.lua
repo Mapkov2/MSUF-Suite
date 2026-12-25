@@ -400,7 +400,7 @@ local function AttachCharacterPanelAdapter(adapter)
         if ui.scopeBar then ui.scopeBar:Refresh() end
     end
     adapter.Select = function(shell, part, show)
-        if P.CharacterPanelLooks and P.CharacterPanelLooks.IsActive(shell) then
+        if P.CharacterPanelLooks.IsActive(shell) then
             P.CharacterPanelLooks.SetActive(shell, false)
         end
         if show and part then adapter.SelectInPreview(part.key) end
@@ -485,7 +485,7 @@ function Scope.Build(ui, head, anchor)
     presets:SetPoint("TOPRIGHT", previous, "TOPLEFT", -8, 0)
     P.HM.SkipHistoryCheckpoint(presets)
     presets:SetScript("OnClick", function()
-        if P.Combat() or not P.CharacterPanelLooks then return end
+        if P.Combat() then return end
         local shell = ui.shells and ui.shells.characterPanel
         if shell then P.CharacterPanelLooks.SetActive(shell, not P.CharacterPanelLooks.IsActive(shell)) end
     end)
@@ -499,7 +499,7 @@ function Scope.Build(ui, head, anchor)
             button:SetAlpha(scope == current and 1 or .7)
         end
         local shell = ui.shells and ui.shells.characterPanel
-        local looksOn = P.CharacterPanelLooks and P.CharacterPanelLooks.IsActive(shell) or false
+        local looksOn = P.CharacterPanelLooks.IsActive(shell)
         self.presets:SetShown(shown)
         if self.presets.SetSelected then self.presets:SetSelected(looksOn) end
         self.presets:SetAlpha(looksOn and 1 or .7)

@@ -526,7 +526,7 @@ local function BuildFullPreview(ui)
 end
 
 local function PaintFullPreview(ui, config, width, resize)
-    if P.CharacterBasicPreview and P.CharacterBasicPreview.Sync(ui, config, width, ShowEditor, UpdateHeight, SelectPart) then
+    if P.CharacterBasicPreview.Sync(ui, config, width, ShowEditor, UpdateHeight, SelectPart) then
         return true
     end
     if not ui.preview and Canvas.Runtime("MSUF_Suite_CharacterPanel", "CharacterPanelPreview") then BuildFullPreview(ui) end
@@ -766,13 +766,13 @@ function Editor.Build(ctx, parent, heightChanged, opts)
             ui.custom:DetachPreview()
             ui.preview:Hide()
         end
-        if P.CharacterBasicPreview then P.CharacterBasicPreview.Hide(ui) end
+        P.CharacterBasicPreview.Hide(ui)
     end)
     host:SetScript("OnSizeChanged", function(_, width)
         width = math.floor(width)
         if not host:IsVisible() or width < 24 or ui.width == width then return end
         local cfg = S.Config(ID)
-        if (P.CharacterBasicPreview and P.CharacterBasicPreview.IsBasic(cfg)) or not ui.preview then return Repaint(ui) end
+        if P.CharacterBasicPreview.IsBasic(cfg) or not ui.preview then return Repaint(ui) end
         ui.width = width
         ui.custom:Cancel()
         ui.direct:Cancel()
