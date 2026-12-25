@@ -18,7 +18,7 @@ mutations = [
     ("KeywordAlerts.lua", 'local inChannel = scope ~= "channels" or phrase.allPublic or key and phrase.publicNames[key]',
      "local inChannel = true", "rule-specific channel match"),
     ("WaypointLists.lua", "NS.DB ~= profile or NS.InCombat()", "NS.InCombat()", "stale waypoint confirmation"),
-    ("SoundProfiles.lua", "if not M.active or NS.InCombat() then", "if not M.active then", "combat sound deferral"),
+    ("SoundProfiles.lua", "if NS.InCombat() then", "if false then", "combat sound deferral"),
 ]
 # The fixture takes STYLE > Shapes from the shared square stub (suite_test_support.lua) and the real ShapeArt.lua.
 files = [test, "tools/tests/comfort_fixture.lua", "tools/tests/suite_test_support.lua", "MSUF_Suite/Core/ShapeArt.lua",
@@ -46,5 +46,7 @@ with tempfile.TemporaryDirectory(prefix="suite-everyday-mutations-") as director
         result = run()
         path.write_bytes(original)
         assert result.returncode and "syntax" not in result.stderr.lower(), reason + ": mutation survived"
+        if name == "SoundProfiles.lua":
+            assert "combat defers context writes" in result.stderr, result.stderr
         print("rejected " + reason)
 print("Everyday safety: 8/8 mutations rejected")
