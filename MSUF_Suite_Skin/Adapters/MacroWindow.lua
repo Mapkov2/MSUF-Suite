@@ -77,13 +77,11 @@ local function HideNative(state, region)
         or not Safety.CanDecorate(region, true) then
         return false
     end
-    if state.nativeAlpha[region] == nil then
-        local alpha = Read(region, "GetAlpha")
-        if type(alpha) ~= "number" then
-            return false
-        end
-        state.nativeAlpha[region] = alpha
-    end
+    local alpha = Read(region, "GetAlpha")
+    if type(alpha) ~= "number" then return false end
+    -- Hidden already, here or by the window pass, which then keeps the native value itself.
+    if alpha == 0 then return true end
+    if state.nativeAlpha[region] == nil then state.nativeAlpha[region] = alpha end
     region:SetAlpha(0)
     return true
 end

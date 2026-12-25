@@ -356,4 +356,21 @@ assert(MacroFrameSelectedMacroName.color[2] == .82 and input.color[1] == 1
     and input.IconSelectorPopupNameLeft.alpha == 1, "disable retained an intermediate tint or popup skin")
 assert(not picker.callback and icon.backdrop.alpha == 1 and MacroPopupFrame.BorderBox.TopEdge.alpha == 1, "picker art was not released")
 
+-- The window pass conceals the same art first. Releasing both gives Blizzard's alpha back.
+local shared = Region()
+shared.shown = true
+function shared:GetObjectType() return "Texture" end
+function shared:SetVertexColor() end
+function shared:Show() self.shown = true end
+function shared:Hide() self.shown = false end
+function shared:SetShown(value) self.shown = value end
+frame.Bg = shared
+for _ = 1, 2 do
+    assert(NS.Cosmetics.FadeDecoration(shared, "blizzardWindows") and MacroWindow.Apply(frame, "blizzardWindows"))
+    assert(shared.alpha == 0 and not shared.shown, "the window background stayed visible under the skin")
+    assert(MacroWindow.Disable("blizzardWindows"))
+    NS.Cosmetics.RestoreOwner("blizzardWindows")
+    assert(shared.alpha == 1 and shared.shown, "the Macro window kept no background after its skin was released")
+end
+
 print("Macro window: native actions preserved, pooled slots, selection and disable passed")
