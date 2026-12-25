@@ -62,7 +62,8 @@ GameTooltip = { SetOwner = function(_, owner) tooltip.owner = owner end, Show = 
 local listeners = {}
 local P = { S = {}, Tr = function(text) return text end, listeners = listeners,
     Suite = { DungeonPortalSet = { ALL = 1, SEASON = 2, CUSTOM = 3 }, Finite = function(v) return type(v) == "number" end,
-        Safety = { IsForbidden = function() return false end } },
+        Safety = { IsForbidden = function() return false end,
+            HideOwnedTooltip = function(owner) if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end } },
     catalog = { dungeonPortals = { rules = { portalSet = { choices = { "All learned portals", "Current season", "Custom set" } } } } },
     T = { colors = { text = {} }, SkinEditBox = NOOP, StyleScrollFrame = NOOP,
         Button = function(parent, text) local button = Widget("Button", parent); button.text = text; return button end },
@@ -147,7 +148,7 @@ assert(grey.text:find("|cff8c8c8c", 1, true) and grey.text:find("|T42:18|t", 1, 
 Run(grey, "OnEnter")
 assert(tooltip.spell == 1254400 and tooltip.owner == grey, "the portal tooltip shows another spell")
 Run(grey, "OnLeave")
-assert(tooltip.owner == nil)
+assert(tooltip.owner == nil, "leaving the portal kept its tooltip")
 assert(popup.modes[1].active and not popup.modes[2].active, "the saved mode is not shown")
 
 -- A mode button writes the mode.
