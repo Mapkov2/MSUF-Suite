@@ -2,12 +2,13 @@
 -- OnUpdate scripts into combat, and ChatState must ignore combat clicks outside chat.
 local root = assert(arg[1]):gsub("\\", "/"):gsub("/$", "")
 local flavor = arg[2] or "Mainline"
-local hostRoot = root .. "/../MidnightSimpleUnitFrames-7.0"
-local MW = assert(loadfile(hostRoot .. "/tools/tests/menu_core_world.lua"))()
-local P, mw = dofile(root .. "/tools/tests/suite_test_support.lua").MenuOptions(root, flavor)
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local MW = assert(loadfile(Support.HostRoot(root) .. "/tools/tests/menu_core_world.lua"))()
+local P, mw = Support.MenuOptions(root, flavor)
 local M, world = mw.M, mw.world
 local widgets = world.widgets
 local Suite, runtime = mw.env.MSUFSuite, M.MenuRuntime
+local skin = {}
 
 local checks = 0
 local function Check(ok, message)
@@ -56,15 +57,11 @@ local function OptionsEvents()
 end
 
 local function OptionsSkinListeners()
-    local skin = mw.env.MapkoSkin
-    local listeners = skin and skin.NS and skin.NS.Registry and skin.NS.Registry.listeners
     local found = {}
-    if listeners then
-        for _, fn in pairs(listeners) do
-            local src = type(fn) == "function" and debug.getinfo(fn, "S").source or ""
-            if src:find("MSUF_Suite_Options", 1, true) then
-                found[#found + 1] = src:match("[^/\\]+$") or src
-            end
+    for _, fn in pairs(skin.Registry.listeners) do
+        local src = debug.getinfo(fn, "S").source
+        if src:find("MSUF_Suite_Options", 1, true) then
+            found[#found + 1] = src:match("[^/\\]+$") or src
         end
     end
     table.sort(found)
@@ -88,11 +85,13 @@ end
 
 local tip = mw.env.GameTooltip
 function tip:SetOwner(owner) self.owner = owner end
+function tip:AddLine() end
 function tip:IsOwned(owner) return self:IsShown() and self.owner == owner end
 
 M.GetContentMetrics = function() return 1300, 900 end
 M.Theme.ReducedMotionEnabled = function() return true end
 if widgets.Methods then
+    widgets.Methods.SetDataProvider = widgets.Methods.SetDataProvider or function() end
     widgets.Methods.SetMultiLine = widgets.Methods.SetMultiLine or function() end
     widgets.Methods.SetMaxLetters = widgets.Methods.SetMaxLetters or function() end
     widgets.Methods.SetAutoFocus = widgets.Methods.SetAutoFocus or function() end
@@ -100,9 +99,19 @@ if widgets.Methods then
 end
 Suite.Suite.Start()
 
--- Open the pages that host skinning, tooltip preview and the damage meter preview editor.
-local targets = { "suite_skin", "suite_tooltips", "suite_damageMeter", "suite_minimap" }
-for _, key in ipairs(targets) do
+-- MenuOptions does not load the skin engine. Use its real TOC and registry.
+mw.env.MSUFSuiteSkinDB = {}
+mw.env.PixelUtil = {
+    GetPixelToUIUnitFactor = function() return 1 end,
+    GetNearestPixelSize = function(size, scale, minimum) return math.max(minimum or 0, math.floor(size * scale + .5)) / scale end,
+}
+for _, file in ipairs(Support.TocFiles(root, "MSUF_Suite_Skin", world.client.tocSuffix or flavor)) do
+    assert(world:LoadFile(root .. "/MSUF_Suite_Skin/" .. file, "MSUF_Suite_Skin", skin))
+end
+assert(Suite.Skin.EnsureEngine() and Suite.Skin.LoadedEngine() == skin and skin.DB, "skin engine did not load")
+assert(skin.Theme.SetAppearance("reduceMotion", true)) -- Blocks the window animation chip and gives it a tooltip.
+
+local function OpenPage(key)
     Check(M.pages and M.pages[key], "missing target page: " .. key)
     local before = SnapshotVisibility()
     Check(M.Open(key) ~= false, "could not open " .. key)
@@ -110,20 +119,61 @@ for _, key in ipairs(targets) do
     mw:RunTimers(500)
 end
 
--- Close menu and verify zero events, zero skin.Registry listeners, zero OnUpdates, zero pending tasks.
-local beforeClose = SnapshotVisibility()
-M.HideSlashMenuAndMinibar(mw.win)
-PropagateVisibility(beforeClose)
-mw:RunTimers(1000)
-Check(not mw.win:IsShown(), "menu window stayed shown after close")
+local function OpenSkinAndHover()
+    OpenPage("suite_skin")
+    local ui = P.EditorRegistry.Module("skinning").nav.ui
+    local preview = ui and ui.skinPreview
+    Check(preview and preview.section:IsVisible(), "Skinning preview did not open")
+    Check(skin.Registry.listeners[preview] and #OptionsSkinListeners() > 0, "visible Skinning preview has no detectable listener")
+    for _, row in ipairs(ui.skinLooks.rows) do
+        for _, chip in ipairs(row.items) do
+            if chip.item and chip.item.key == "skin:theme.windowAnimations" and chip:IsVisible() then
+                MW.FireScript(chip, "OnEnter")
+                Check(tip:IsOwned(chip), "blocked animation chip did not show its tooltip")
+                return chip
+            end
+        end
+    end
+    error("missing visible window animation chip")
+end
 
-local events = OptionsEvents()
-Check(#events == 0, "Suite options frames still listen after close: " .. table.concat(events, ", "))
-local listeners = OptionsSkinListeners()
-Check(#listeners == 0, "Suite options skin.Registry listeners leaked after close: " .. table.concat(listeners, ", "))
-local updates = VisibleOptionsOnUpdates()
-Check(#updates == 0, "Suite options OnUpdate scripts still visible after close: " .. table.concat(updates, ", "))
-Check(runtime:PendingTaskCount() == 0, "pending menu tasks survived close: " .. runtime:PendingTaskCount())
+local function CloseMenu()
+    local before = SnapshotVisibility()
+    M.HideSlashMenuAndMinibar(mw.win)
+    PropagateVisibility(before)
+    mw:RunTimers(1000)
+    Check(not mw.win:IsShown(), "menu window stayed shown after close")
+
+    local events = OptionsEvents()
+    Check(#events == 0, "Suite options frames still listen after close: " .. table.concat(events, ", "))
+    local listeners = OptionsSkinListeners()
+    Check(#listeners == 0, "Suite options skin.Registry listeners leaked after close: " .. table.concat(listeners, ", "))
+    local updates = VisibleOptionsOnUpdates()
+    Check(#updates == 0, "Suite options OnUpdate scripts still visible after close: " .. table.concat(updates, ", "))
+    Check(runtime:PendingTaskCount() == 0, "pending menu tasks survived close: " .. runtime:PendingTaskCount())
+end
+
+tip:Hide()
+local chip = OpenSkinAndHover()
+MW.FireScript(chip, "OnLeave")
+Check(not tip:IsShown(), "leaving the chip did not hide its own tooltip")
+CloseMenu()
+
+-- A page switch isolates the chip's OnHide from the host window's cleanup.
+OpenSkinAndHover()
+OpenPage("suite_tooltips")
+Check(not tip:IsShown(), "hiding Skinning did not hide its own tooltip")
+Check(#OptionsSkinListeners() == 0, "hidden Skinning preview still listens after switching pages")
+
+chip = OpenSkinAndHover()
+tip:SetOwner(mw.env.UIParent, "ANCHOR_NONE")
+tip:Show()
+MW.FireScript(chip, "OnLeave")
+Check(tip:IsOwned(mw.env.UIParent), "leaving the chip hid an unrelated tooltip")
+OpenPage("suite_damageMeter")
+Check(tip:IsOwned(mw.env.UIParent), "hiding Skinning hid an unrelated tooltip")
+OpenPage("suite_minimap")
+CloseMenu()
 
 -- ChatState combat click silence: clicks outside chat must not arm the follower OnUpdate.
 local chatFrames = {}
