@@ -622,9 +622,10 @@ end
 local function ResetSkinProfile(skin)
     local enabled, windowsEnabled = skin.DB.enabled, skin.DB.blizzardWindowsEnabled
     local characterDetails, characterStats = skin.DB.characterDetails, skin.DB.characterStats
-    local tooltipLayout, itemTooltipStyle = skin.DB.theme.tooltipLayout, skin.DB.theme.itemTooltipStyle
+    local theme = skin.DB.theme
     skin.Database.ResetAll(Suite.SuiteProfiles.PageSkinDefaults(skin))
-    skin.DB.theme.tooltipLayout, skin.DB.theme.itemTooltipStyle = tooltipLayout, itemTooltipStyle
+    skin.DB.theme.nativeSystemChatColor = theme.nativeSystemChatColor
+    skin.DB.theme.tooltipLayout, skin.DB.theme.itemTooltipStyle = theme.tooltipLayout, theme.itemTooltipStyle
     skin.DB.enabled, skin.DB.blizzardWindowsEnabled = enabled, windowsEnabled
     skin.DB.characterDetails, skin.DB.characterStats = characterDetails, characterStats
     P.S.ApplyGlobalLook(skin.DB.theme.look, true)

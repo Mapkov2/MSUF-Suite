@@ -773,7 +773,9 @@ do
         skin.DB.theme.look = "midnight"
         skin.DB.enabled, skin.DB.blizzardWindowsEnabled = windows, not windows
         Check(Suite.Skin.SetEnabled(suiteWindows), "fixture: the Suite windows switch was refused")
+        skin.DB.theme.nativeSystemChatColor = suiteWindows
         Check(optionsNS.ResetSkinPage(), "Reset page was refused")
+        Check(skin.DB.theme.nativeSystemChatColor == suiteWindows, "Skinning reset changed Chat system colors")
         Check(skin.DB.theme.look == factoryLook, "Reset page kept the old skin look")
         Check(Suite.DB.suite.globalLook == factoryLook, "Reset page left the Suite on the old look: "
             .. tostring(Suite.DB.suite.globalLook))
