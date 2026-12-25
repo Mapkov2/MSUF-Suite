@@ -113,7 +113,8 @@ C_Map = { GetBestMapForUnit = function() return 84 end, GetPlayerMapPosition = f
     CanSetUserWaypointOnMap = function() return true end, SetUserWaypoint = function(point) setPoint = point; return true end }
 UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { map = map, x = x, y = y } end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(value) tracked = value end }
-S.Navigation = { Changed = function() end }
+local guidePin = "guide"
+S.Navigation = { Changed = function() end, SetGuidePin = function(point) guidePin = point end }
 E:Load("MSUF_Suite_QualityOfLife/Navigation/WaypointLists.lua")
 local waypoints = E:Start("waypointLists", { superTrack = true })
 waypoints:Open(); window.spec.actions[1].run(waypoints, nil, window)
@@ -124,6 +125,7 @@ assert(#points == 1 and points[1].map == 84 and not setPoint, "saving never acti
 waypoints:Open(); local rows = window.spec.rows()
 window.spec.actions[4].run(waypoints, rows[1], window)
 assert(setPoint.map == 84 and setPoint.x == .25 and tracked, "explicit activation uses exact saved coordinates")
+assert(guidePin == nil, "a saved place the player starts still counts as a guide's pin")
 window.spec.actions[2].run(waypoints, nil, window)
 assert(#points == 1, "restricted map pin ignored")
 window.spec.actions[5].run(waypoints, rows[1]); local previous = NS.DB; NS.DB = {}
