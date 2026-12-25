@@ -132,7 +132,7 @@ function Data.Layout(entries, config, bar, style, pixel, screenLength)
     for _, entry in ipairs(entries) do
         if fit then
             local block = entry.block
-            local padding = block and config[block .. "Padding"] or style.padding
+            local padding = Suite.DataTextPlacePadding(block and config[block .. "Padding"], style)
             local scale = (block and config[block .. "Scale"] or 100) / 100
             entry.length = math.ceil(math.max(44, (entry.textWidth + 2 * padding) * scale) / pixel) * pixel
         else

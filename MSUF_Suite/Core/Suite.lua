@@ -121,6 +121,7 @@ local MIGRATIONS = {
     { run = NS.MigrateFloatingOwnHits },
     { run = NS.MigrateShapeStrengths },
     { run = NS.MigrateBlizzardBars },
+    { run = NS.MigrateDataTextPlacePadding },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {

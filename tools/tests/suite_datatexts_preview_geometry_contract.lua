@@ -36,6 +36,15 @@ do
     view:Refresh()
     assert(view.sample:IsVisible() and view.sampleWidth * view.fit <= view.viewWidth + 1,
         "All bars cropped a full-screen bar before the player selected a zoom level")
+    -- A place without its own space around text takes the shared one.
+    local padding = config.padding
+    for _, value in ipairs({ 5, 15 }) do
+        P.S.Set(ID, "padding", value)
+        view:Refresh()
+        local label = view.slots[1].label
+        assert(select(4, label:GetPoint(label:GetNumPoints())) == -value, "the preview ignored the shared space around text")
+    end
+    P.S.Set(ID, "padding", padding)
     P.S.SetMany(ID, first)
 end
 mod.adapter.SetScope("bar2")

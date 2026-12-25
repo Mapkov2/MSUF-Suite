@@ -1,5 +1,18 @@
 local _, NS = ...
 
+-- A place without its own space around text (-1) takes its bar's.
+function NS.DataTextPlacePadding(own, style)
+    return own and own >= 0 and own or style.padding
+end
+-- Every place of every bar used to store the default 5, so the bar's own space never reached a text.
+function NS.MigrateDataTextPlacePadding(modules)
+    local data = modules.dataTexts
+    if type(data) ~= "table" then return end
+    for key, value in pairs(data) do
+        if value == 5 and type(key) == "string" and key:find("^bar%d+Slot%d+Padding$") then data[key] = -1 end
+    end
+end
+
 -- The preview and live places use the same three texture layers.
 NS.DataTextProgressWidth = 112
 function NS.ClampDataTextProgress(value)

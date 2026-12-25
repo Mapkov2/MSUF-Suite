@@ -301,7 +301,7 @@ local function PaintSlot(ui, entry, config, style, ordinal, count, vertical, wid
         button:SetSize(math.max(1, right - left) / scale, height / scale)
     end
     local available = vertical and width / scale or (right - left) / scale
-    local padding = math.max(0, math.min(config[block .. "Padding"] or style.padding, (available - 4) / 2))
+    local padding = math.max(0, math.min(Suite.DataTextPlacePadding(config[block .. "Padding"], style), (available - 4) / 2))
     button.label:ClearAllPoints()
     button.label:SetPoint("LEFT", button, "LEFT", padding, 0)
     button.label:SetPoint("RIGHT", button, "RIGHT", -padding, 0)

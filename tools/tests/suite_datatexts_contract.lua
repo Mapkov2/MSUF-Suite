@@ -205,6 +205,18 @@ elseif flavor == "Mainline" then
         "existing Retail profiles lost bag access or mislabelled a custom meter")
     footer.bar1Slot1, footer.bar1Slot3 = 2, 6
 end
+do
+    -- Every place of every bar once stored the default space around text. It moves to the bar's own (-1); the unused
+    -- bars 4 to 12 must not count as customized because of it.
+    local data = { barIds = "" }
+    for bar = 1, 12 do for slot = 1, 6 do data["bar" .. bar .. "Slot" .. slot .. "Padding"] = 5 end end
+    data.bar2Slot3Padding = 9
+    local old = { suite = { revision = S.MigrationRevision - 1, modules = { dataTexts = data } } }
+    S.Normalize(old)
+    assert(table.concat(W.Suite.DataTextBarIDs(data), ",") == "1,2,3", "an old profile shows unused bars")
+    assert(data.bar1Slot1Padding == -1 and data.bar2Slot3Padding == 9 and data.bar7Slot2Padding == -1,
+        "the stored default of a place still covers its bar's space around text")
+end
 H.Enable(W, { infoFPS = true, infoClock = false, infoLocation = false })
 local before = reads.fps
 assert(S.Set("dataTexts", "enabled", true))
@@ -734,6 +746,36 @@ do
         assert(grown < 1, "a DataTexts relayout allocated tables (" .. grown .. " KB for 200 relayouts)")
     end
     config.bar1Layout = layout
+end
+-- "Space around text" of all bars or of a bar's own style reaches every place without its own value.
+do
+    local config, saved = S.Config("dataTexts"), {}
+    for _, key in ipairs({ "padding", "bar1Padding", "bar1StyleOverride", "bar1Layout", "bar1Width", "bar1Slot1Padding",
+        "bar1Slot2", "bar1Slot2Currency" }) do saved[key] = config[key] end
+    local currency = G.C_CurrencyInfo
+    G.C_CurrencyInfo = { GetCurrencyInfo = function() return { name = "Honor", quantity = 120, iconFileID = 1455894, discovered = true } end }
+    assert(S.SetMany("dataTexts", { padding = 5, bar1StyleOverride = false, bar1Layout = W.Suite.DataTextLayout.FIT, bar1Width = 180,
+        bar1Slot2 = W.Suite.DataTextSourceIndex.currency, bar1Slot2Currency = 1191 }))
+    local bar = M.bars[1]
+    local slot, narrow = bar.slots[1], bar.frame:GetWidth()
+    assert(slot.layoutPadding == 5 and slot.labelInset == 5, "the default space around text changed")
+    assert(S.Set("dataTexts", "padding", 15))
+    assert(slot.layoutPadding == 15 and slot.labelInset == 15 and bar.frame:GetWidth() > narrow,
+        "the shared space around text did not reach a place")
+    assert(bar.slots[2].extra.padding == 15, "a place with icons ignored the shared space around text")
+    local preview = { Suite = W.Suite, Tr = function(text) return text end }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DataTexts/DataTextsPreviewData.lua"))("MSUF_Suite_Options", preview)
+    local entries = { { block = "bar1Slot1", textWidth = 400 } }
+    preview.DataTextsPreviewData.Layout(entries, config, 1, W.Suite.DataTextEffectiveStyle(config, 1), 1, 1000)
+    assert(entries[1].length == 430, "the preview ignored the shared space around text")
+    assert(S.SetMany("dataTexts", { bar1StyleOverride = true, bar1Padding = 12 }))
+    assert(slot.layoutPadding == 12, "a bar's own space around text did not reach a place")
+    for _, own in ipairs({ 9, 0 }) do
+        assert(S.Set("dataTexts", "bar1Slot1Padding", own))
+        assert(slot.layoutPadding == own, "a place lost its own space around text")
+    end
+    assert(S.SetMany("dataTexts", saved))
+    G.C_CurrencyInfo = currency
 end
 assert(S.Set("dataTexts", "enabled", false))
 if nativeBag then

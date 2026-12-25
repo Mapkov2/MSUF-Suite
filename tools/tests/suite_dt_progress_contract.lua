@@ -10,6 +10,7 @@ local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 
 ------------------------------------------------------------------ the catalog
 local defaults, NS = Support.CatalogDefaults(root, "dataTexts")
+assert(loadfile(root .. "/MSUF_Suite/Core/DataTextAppearance.lua"))("MSUF_Suite", NS)
 local spec = NS.SuiteCatalog.dataTexts
 local function Config(overrides)
     local config = {}
@@ -305,7 +306,7 @@ Load("Stats", P)
 Load("Actions", P)
 local X, A = P.DataTextSources, P.DataTextActions
 local function Button()
-    return { written = {}, SetAttribute = function() end }
+    return { written = {}, bar = { style = { padding = 5 } }, SetAttribute = function() end }
 end
 local function Bind(kind, bar, slot)
     local button = Button()

@@ -25690,6 +25690,22 @@
       "evidence": "MSUF_Suite/Core/Catalog/HUD.lua and tools/tests/suite_catalog_range_contract.lua",
       "reason": "The tracker now allows horizontal positions from -8000 to 8000 on wide displays. All previous values remain valid at the same step.",
       "date": "2026-12-23"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:dataTexts.bar*Slot*Padding\",\"number\",5]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/DataTextAppearance.lua (NS.MigrateDataTextPlacePadding) and tools/tests/suite_datatexts_contract.lua",
+      "reason": "A place now follows its bar's space around text (-1) instead of storing 5 over it. Stored 5s migrate once; other values stay.",
+      "date": "2026-12-25"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:dataTexts.bar*Slot*Padding\",\"number\",false,0,30,1,\"\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/DataTextAppearance.lua (NS.MigrateDataTextPlacePadding) and tools/tests/suite_datatexts_contract.lua",
+      "reason": "The lower bound drops from 0 to -1 so that -1 can mean the bar's own space around text. All previous values remain valid at the same step.",
+      "date": "2026-12-25"
     }
   ]
 }

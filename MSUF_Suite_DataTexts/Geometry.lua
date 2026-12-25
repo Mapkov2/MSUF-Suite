@@ -18,7 +18,7 @@ end
 local function ReadSlotSettings(config, bar, button, index)
     local key = bar.prefix .. "Slot" .. (button.slot or index)
     button.layoutScale = (config[key .. "Scale"] or 100) / 100
-    button.layoutPadding = config[key .. "Padding"] or bar.style.padding
+    button.layoutPadding = P.NS.DataTextPlacePadding(config[key .. "Padding"], bar.style)
     button.layoutWeight = config[key .. "Weight"] or 100
     button.layoutPlacement = config[key .. "Placement"]
 end

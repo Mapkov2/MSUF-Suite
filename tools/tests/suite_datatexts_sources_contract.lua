@@ -2,10 +2,11 @@ local root = assert(arg[1])
 local function eq(a, b, label) assert(a == b, (label or "value") .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end
 -- What a DataText shows without a value: U+2014 EM DASH as UTF-8 bytes.
 local DASH = "\226\128\148"
-local NS = { Client = { modernEquipment = true }, IsCombatLocked = function() return false end }
+local NS = { Text = function(v) return v end, Client = { modernEquipment = true }, IsCombatLocked = function() return false end }
 -- The catalog's choice values (MSUF_Suite/Core/Catalog/DataTexts.lua).
 local _, catalog = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "dataTexts")
 NS.DataTextCrestMode = catalog.DataTextCrestMode
+assert(loadfile(root .. "/MSUF_Suite/Core/DataTextAppearance.lua"))("MSUF_Suite", NS)
 local config = { audioChannel = 1, itemLevelEquipped = true, itemLevelDecimals = 1, hearthItems = "6948,42",
     randomHearth = true }
 local S = { Text = function(v) return v end, Public = function(v) return v ~= "secret" end,
@@ -79,7 +80,7 @@ function M:Rebind()
     self.rebinds = (self.rebinds or 0) + 1
 end
 local function Button()
-    local button = { written = {} }
+    local button = { written = {}, bar = { style = { padding = 5 } } }
     function button:SetAttribute(key, value) self.written[#self.written + 1] = key end
     return button
 end

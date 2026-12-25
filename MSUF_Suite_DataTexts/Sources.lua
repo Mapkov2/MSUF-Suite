@@ -87,7 +87,7 @@ function Sources.Bind(button, config, index, slot, kind)
     binding.currency = tonumber(config[prefix .. "Currency"]) or 0
     binding.stat = config[prefix .. "Stat"]
     binding.maxWidth = config[prefix .. "MaxWidth"] or 180
-    binding.padding = config[prefix .. "Padding"] or 5
+    binding.padding = NS.DataTextPlacePadding(config[prefix .. "Padding"], button.bar.style)
     binding.iconR, binding.iconG, binding.iconB = S.RGB(config[prefix .. "IconColor"] or "ffffff")
     if kind == "microMenu" then
         binding.caption = NS.DataTextMenuCaption(config[prefix .. "MenuLabel"])

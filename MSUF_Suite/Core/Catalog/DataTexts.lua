@@ -329,7 +329,7 @@ local function InitBarTemplates()
         Placement = { Choice("", "", 1, { "Flow", "Exact center", "Fill remaining space" }), "Blocks", NS.Text("Place %d position") },
         Weight = { B.Tooltip(Number("", "", 100, 25, 400, 5), "Changes this place's share of the bar in the Fixed width layout."),
             "Blocks", NS.Text("Place %d relative width") },
-        Padding = { Number("", "", 5, 0, 30), "Blocks", NS.Text("Place %d space around text") },
+        Padding = { B.Tooltip(Number("", "", -1, -1, 30), "-1 = Auto."), "Blocks", NS.Text("Place %d space around text") },
         Background = { Color("", "", "101010"), "Blocks", NS.Text("Place %d background") },
         Alpha = { Number("", "", 0, 0, 100), "Blocks", NS.Text("Place %d background opacity (%%)") },
         IconColor = { Color("", "", "ffffff"), "Blocks", NS.Text("Place %d icon color") },
