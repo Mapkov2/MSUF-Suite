@@ -90,6 +90,7 @@ local function Confirm(record, location)
 end
 -- The bank closed: the refund question and the warband tab overlay go.
 BankActions.Cancel = function()
+    BankActions.entered = nil
     if confirm and confirm:IsShown() then Cancel() end
     BankActions.TabDetach()
 end
@@ -127,7 +128,7 @@ end
 -- release the overlay; a "[combat] hide" state driver backs that up.
 local tab
 local function TabDetach()
-    if not tab or NS.IsCombatLocked() then return end
+    if not tab or not tab.owner or NS.IsCombatLocked() then return end
     tab.owner = nil
     tab:Hide()
     tab:ClearAllPoints()
@@ -175,7 +176,7 @@ local function TabOverlay()
 end
 
 local function OfferTab(button, kind)
-    if NS.InCombat() or not BankFrame:IsShown() or not CanUse(kind) then
+    if NS.InCombat() or not BankFrame.BankPanel:IsVisible() or not CanUse(kind) then
         return
     end
     local current = BankFrame:GetActiveBankType()
@@ -210,8 +211,16 @@ end
 
 -- A Suite bank item gained the pointer.
 function BankActions.Enter(button)
+    BankActions.entered = button
     local record = button.record
     if record and record.itemID and record.bankType == ACCOUNT then OfferTab(button, ACCOUNT) end
+end
+
+-- Rebinding or losing the secure button in combat does not generate another OnEnter.
+function BankActions.Reenter(button)
+    local over = button:IsMouseOver()
+    if not S.Public(over) or not over then return end
+    if button == P.BankInventory.modeButton then BankActions.ModeEnter(button) else BankActions.Enter(button) end
 end
 
 -- A pooled item button left the page.

@@ -576,6 +576,11 @@ end
 
 local function CombatEnded(module)
     module:RefreshWindowLayout()
+    -- Organised views already handle regen. Plain tabs only need their click target back.
+    local bank = Private.BankInventory
+    if bank.modeButton and not bank.watching and not NS.Client.isForever and BankFrame.BankPanel:IsVisible() then
+        Private.BankActions.Reenter(bank.modeButton)
+    end
 end
 
 -- The Bags sub-modules, run in this order after this file's own refresh and

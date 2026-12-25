@@ -38,6 +38,7 @@ function methods:SetHeight(h) self.height = h end
 function methods:GetWidth() return self.width or 750 end
 function methods:GetHeight() return self.height or 500 end
 function methods:GetFrameLevel() return 10 end
+function methods:IsMouseOver() return false end
 function methods:SetScript(event, callback) self.scripts[event] = callback end
 function methods:SetParent(value) self.parent = value end
 function methods:HookScript(event, callback) self.scripts[event] = callback end

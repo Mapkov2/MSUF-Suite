@@ -285,6 +285,157 @@ function cases.bank(client)
     assert(B.modeButton:GetText() == "Bank tabs" and not B.watching, "deferred bank controls")
 end
 
+-- The pointer rests on the view button: only its first arrival sends OnEnter.
+function cases.viewClicks(client)
+    local W = World(client, { bankView = 1 })
+    W.Apply()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    local button, actions, views = W.P.BankInventory.modeButton, W.P.BankActions, {}
+    function button:IsMouseOver() return true end
+    W.RunScript(button, "OnEnter")
+    for i = 1, 8 do
+        local before, overlay = button:GetText(), actions.tabOverlay
+        if overlay and overlay.shown and overlay.owner == button then W.SecureClick(overlay, "LeftButton")
+        else W.Insecure(button.scripts.OnClick, button, "LeftButton") end
+        W.Settle()
+        views[i] = button:GetText()
+        assert(views[i] ~= before, client .. ": click " .. i .. " on the view button kept " .. before)
+    end
+    local round = client == "Forever" and "Combined bank > Bank categories > Bank tabs"
+        or "Combined bank > Combined warbank > Bank categories > Bank tabs"
+    assert(table.concat(views, " > "):sub(1, #round) == round, client .. ": wrong round " .. table.concat(views, " > "))
+    assert(#W.taint == 0, W.taint[1])
+end
+
+function cases.restrictedHover(client)
+    if client ~= "Mainline" then return end
+    local secrets = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
+    local secret = secrets.New("boolean")
+    local W = World(client, { bankView = 1 }, false, function(value) return rawequal(value, secret) end)
+    W.Apply()
+    W.OpenBank(Enum.BankType.Account)
+    W.Settle()
+    local button, actions = W.P.BankInventory.modeButton, W.P.BankActions
+    function button:IsMouseOver() return secret end
+    secrets.GUARD_NAMES.falsy.Public = true
+    local stop = secrets.Watch(root .. "/MSUF_Suite_Bags/BankActions.lua", { strict = true })
+    W.Apply()
+    W.Settle()
+    local errors = stop()
+    assert(#errors == 0, table.concat(errors, ", "))
+    assert(not actions.tabOverlay and #W.taint == 0, "a restricted mouse result offered a bank switch")
+end
+
+-- The pointer still rests on the view button after a fight or a settings
+-- refresh: both released its secure overlay, and neither brings an OnEnter.
+function cases.viewRest(client)
+    if client ~= "Mainline" then return end
+    for name, interrupt in pairs({
+        ["a fight"] = function(W) W.EnterCombat() W.Settle() W.LeaveCombat() end,
+        ["a refresh"] = function(W) W.Apply() end,
+    }) do
+        for view, nextView in pairs({ [1] = "Combined bank", [2] = "Combined warbank" }) do
+            local W = World(client, { bankView = view })
+            W.Apply()
+            W.OpenBank(view == 1 and Enum.BankType.Account or Enum.BankType.Character)
+            W.Settle()
+            local button, actions = W.P.BankInventory.modeButton, W.P.BankActions
+            function button:IsMouseOver() return true end
+            W.RunScript(button, "OnEnter")
+            local requests, request = 0, W.P.BankInventory.Request
+            W.P.BankInventory.Request = function() requests = requests + 1 request() end
+            interrupt(W)
+            W.Settle()
+            assert(requests == 0, "restoring the tab overlay requested a bank repaint")
+            local overlay = actions.tabOverlay
+            assert(overlay.shown and overlay.owner == button, name .. " left view " .. view .. " without its tab switch")
+            W.SecureClick(overlay, "LeftButton")
+            W.Settle()
+            assert(button:GetText() == nextView and #W.taint == 0,
+                W.taint[1] or name .. ": the next view after " .. view .. " was " .. button:GetText())
+        end
+    end
+    local W = World(client, { bankView = 1 })
+    W.Apply()
+    W.OpenBank(Enum.BankType.Account)
+    W.Settle()
+    local button, actions = W.P.BankInventory.modeButton, W.P.BankActions
+    function button:IsMouseOver() return true end
+    W.RunScript(button, "OnEnter")
+    W.BankFrame.BankPanel:Hide()
+    assert(not actions.tabOverlay.owner and not actions.tabOverlay.shown, "hidden panel kept a secure tab switch")
+    W.RunScript(button, "OnEnter")
+    assert(not actions.tabOverlay.shown, "the native panel was hidden but the switch came back")
+    W.BankFrame.BankPanel:Show()
+    W.Settle()
+    W.EnterCombat()
+    W.BankFrame.BankPanel:Hide()
+    W.LeaveCombat()
+    W.Settle()
+    assert(not actions.tabOverlay.owner and not actions.tabOverlay.shown, "regen armed a hidden bank panel")
+end
+
+-- The pointer rests on one place of Bank categories while the wheel turns a
+-- warband item under it; the pooled button there gets no new OnEnter.
+function cases.wheelItem(client)
+    if client ~= "Mainline" then return end
+    local W = World(client, { bankView = 4 })
+    for tab, prefix in pairs({ [6] = "A", [12] = "B" }) do
+        W.sizes[tab] = 98
+        for slot = 1, 98 do
+            local id = tab * 1000 + slot
+            W.Define(id, { name = ("%s%03d"):format(prefix, slot), class = 0, maxStack = 1 })
+            W.Put(tab, slot, id)
+        end
+    end
+    W.Apply()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    local B, actions, focus = W.P.BankInventory, W.P.BankActions, nil
+    for _, button in ipairs(B.buttons) do if button.shown then focus = button end end
+    local x, y, asked = focus.x, focus.y, 0
+    local function MouseOver(button)
+        asked = asked + 1
+        return button.shown and button.x == x and button.y == y
+    end
+    local function Under()
+        local under
+        for _, button in ipairs(B.buttons) do
+            button.IsMouseOver = MouseOver
+            if MouseOver(button) then under = button end
+        end
+        return under
+    end
+    W.RunScript(Under(), "OnEnter")
+    for _ = 1, 40 do
+        asked = 0
+        W.RunScript(B.frame, "OnMouseWheel", -1)
+        assert(asked <= 1, "a wheel step asked " .. asked .. " buttons for the pointer")
+        local now = assert(Under(), "fixture: the pointer left the items")
+        if now ~= focus then
+            focus = now
+            W.RunScript(now, "OnEnter")
+        elseif now.record.bankType == Enum.BankType.Account then
+            break
+        end
+    end
+    local overlay = actions.tabOverlay
+    assert(focus.record.bankType == Enum.BankType.Account and overlay and overlay.shown and overlay.owner == focus,
+        "a warband item under a resting pointer got no tab switch")
+    W.EnterCombat()
+    W.Settle()
+    asked = 0
+    W.LeaveCombat()
+    W.Settle()
+    assert(overlay.shown and overlay.owner == focus and asked <= 1, "a fight left the resting item without its tab switch")
+    W.SecureClick(overlay, "LeftButton")
+    assert(W.cursor and #W.taint == 0, W.taint[1] or "the click after the wheel did not pick the warband item up")
+    W.CloseBank()
+    W.Settle()
+    assert(not actions.entered and not overlay.owner and not overlay.shown, "closed bank retained its last hover")
+end
+
 function cases.switch(client)
     if client ~= "Mainline" then return end
     local W = World(client, { bankView = 2 })

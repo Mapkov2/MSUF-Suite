@@ -15,6 +15,8 @@ local WATCH_EVENTS = { "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED
     "GET_ITEM_INFO_RECEIVED", "BANK_TABS_CHANGED", "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "INVENTORY_SEARCH_UPDATE",
     "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "BANK_TAB_SETTINGS_UPDATED", "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED" }
 local GRID_TOP = NS.Client.isForever and 68 or 40
+-- The items whose click switches Blizzard's tab first (BankActions.lua): warband items, Retail only.
+local TAB_ITEMS = not NS.Client.isForever and Enum.BankType.Account
 
 local function PauseBankLoads()
     if M.active and M.config.showBankItemLevel and (next(M.bankPending) or M.bankLoads.count > 0) then M:PauseItemInfo() end
@@ -167,7 +169,10 @@ end
 local function NextMode()
     if NS.InCombat() then return end
     BankInventory.selected, BankInventory.scroll = "all", 0
-    S.Set("bags", "bankView", M.config.bankView % #MODES + 1)
+    local view = M.config.bankView % #MODES + 1
+    -- Both combined views follow Blizzard's tab: without a new tab the second one changes nothing.
+    if view == BANK_VIEW.WARBANK and CurrentMode() == BankInventory.modeButton.mode then view = BANK_VIEW.CATEGORIES end
+    S.Set("bags", "bankView", view)
 end
 
 -- Grid or list in the organised bank views (the bankListView setting).
@@ -388,6 +393,8 @@ Render = function()
     if M.config.showFreeSlots then FreeSlots.Paint(BankInventory.free, BankInventory.freeSlots) else BankInventory.free:Hide() end
     BankInventory.title:SetText(S.Text(MODES[BankInventory.modeButton.mode]))
     BankInventory.frame:Show()
+    local entered = P.BankActions.entered
+    if entered and entered.record.bankType == TAB_ITEMS and entered:IsShown() then P.BankActions.Reenter(entered) end
 end
 
 local function PrepareModel(state)
@@ -433,13 +440,16 @@ Flush = function()
         Create()
         if not organize then WatchBank(false) end
     end
+    if not organize then P.BankActions.Cancel() end
     local modeButton = BankInventory.modeButton
-    if modeButton.mode ~= mode then
+    local changed = modeButton.mode ~= mode
+    if changed then
         BankInventory.model.hold, BankInventory.scroll = nil, 0
         P.BankActions.Hidden(modeButton)
         modeButton.mode = mode
         modeButton:SetText(S.Text(MODES[mode]))
     end
+    if not NS.Client.isForever and (changed or not BankInventory.active) then P.BankActions.Reenter(modeButton) end
     local showMode = not nativeGamepad
     if modeButton:IsShown() ~= showMode then modeButton:SetShown(showMode) end
     PaintListButton(organize)
@@ -449,7 +459,6 @@ Flush = function()
     if organize and not wasOrganized then P.InventoryView.ClearCoveredSearch() end
     if not NS.Client.isForever then BankInventory.nativeBackground:SetShown(not organize) end
     if not BankInventory.active then
-        P.BankActions.Cancel()
         BankInventory.frame:Hide()
         if wasOrganized or not NS.Client.isForever then M:UpdateBank() end
         return
@@ -535,6 +544,7 @@ local function PanelHidden()
     if not BankInventory.enabled then return end
     PauseBankLoads()
     WatchBank(false)
+    P.BankActions.Cancel()
 end
 
 function BankInventory.Refresh()
@@ -553,7 +563,6 @@ function BankInventory.Refresh()
             if not BankInventory.enabled then return end
             PanelHidden()
             if BankInventory.frame then BankInventory.frame:Hide() end
-            P.BankActions.Cancel()
         end)
     end
     BankInventory.events:RegisterEvent("BANKFRAME_OPENED")
