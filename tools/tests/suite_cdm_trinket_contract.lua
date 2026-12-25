@@ -195,6 +195,40 @@ if selected == "all" or selected == "utility" then
     assert(drawn and Page.WhereIs("s9001") == "ess", "the fixture's listed spell must overflow to Utility")
     assert(not Page.RemoveWithUndo("uti", "s9001") and config.listsData == stored,
         "a spell another bar lists must not be hidden from the bar it overflows to")
+    -- So for every destination and for Blizzard's records, trinket slots and healthstones.
+    local OFF, INDEX = Suite.CDM.OVERFLOW.OFF, Suite.CDM.SLOT_INDEX
+    local function Drawn(slot, key)
+        if S.CooldownManagerEditorBar(slot, live) then
+            for i = 1, live.count do if live.keys[i] == key then return true end end
+        end
+        return false
+    end
+    local function Route(from, to, list)
+        for _, slot in ipairs({ "ess", "uti" }) do config[slot .. "_maxIcons"], config[slot .. "_overflow"] = 0, OFF end
+        config[to .. "_on"], config[from .. "_maxIcons"], config[from .. "_overflow"] = true, 1, OFF + INDEX[to]
+        Edit(list, nil, from)
+    end
+    Info(80, 6262, 5, { spellCategoryID = 1711 })
+    local potions = sets[5]
+    sets[5], bagCounts[5512], C.Flush.dirty.catalog = { 51, 52, 80 }, 3, true
+    for _, case in ipairs({ { "uti", "ess", "s9001" }, { "uti", "ess", "b12" }, { "ess", "uti", "b12" }, { "ess", "uti", "e13" },
+        { "ess", "def", "s9001" }, { "ess", "ext", "s9001" }, { "uti", "ess", "b80", "i5512" } }) do
+        local from, to, key = case[1], case[2], case[3]
+        Route(from, to, { "b11", case[4] or key })
+        stored = config.listsData
+        assert(Drawn(to, key), "the fixture's listed entry must overflow: " .. from .. " " .. to .. " " .. key)
+        assert(not Page.RemoveWithUndo(to, key) and config.listsData == stored,
+            "an entry another bar lists must not be hidden from the bar it overflows to: " .. from .. " > " .. to .. " " .. key)
+    end
+    sets[5], infos[80], bagCounts[5512], C.Flush.dirty.catalog = potions, nil, nil, true
+    -- An entry of a default list really leaves both bars.
+    Route("ess", "uti", nil)
+    local spare = C.plans.uti.entries[#C.plans.uti.entries].key
+    assert(Drawn("uti", spare) and not Page.WhereIs(spare))
+    assert(Page.RemoveWithUndo("uti", spare), "an overflowed default entry must be removable: " .. spare)
+    Settle()
+    assert(not Drawn("uti", spare) and not Drawn("ess", spare), "a removed default entry must stay away: " .. spare)
+    for _, slot in ipairs({ "ess", "uti" }) do config[slot .. "_maxIcons"], config[slot .. "_overflow"] = 0, OFF end
     -- A bar switched to buffs keeps its list but releases the spell to Utility.
     config.ess_overflow, config.c1_on, config.c1_kind = Suite.CDM.OVERFLOW.OFF, true, Suite.CDM.KIND.AURA_ICON
     Edit({ "s475" }, nil, "c1")

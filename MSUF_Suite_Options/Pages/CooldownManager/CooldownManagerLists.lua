@@ -533,12 +533,10 @@ function Page.RemoveEntry(slot, key)
                 at = i
             end
         end
-        local default = slot == "ess"
-        if slot == "uti" and CDM.EntryKind(key) == "s" then
-            -- Overflow also shows spells here that another cooldown bar lists.
-            local owner = Page.WhereIs(key)
-            default = not owner or Page.Family(owner) ~= FAMILY.COOLDOWN
-        end
+        -- Overflow also shows entries here that another bar lists: that list keeps them, so hiding does nothing.
+        local owner = not at and Page.WhereIs(ListedName(lists, spec, key))
+        if owner and Page.Family(owner) == Page.Family(slot) then return false, "It is not on this bar." end
+        local default = slot == "ess" or slot == "uti" and CDM.EntryKind(key) == "s"
         -- Both names must stay hidden when the built-in list fills again.
         local info = Page.SlotInfo(slot)
         if not info.custom and (aliases or CDM.EntryKind(key) == "b" or info.preset
