@@ -612,12 +612,13 @@ local function ButtonLabel(kind)
 end
 function D.HeaderButtonEnter(button)
     D.HoverEnter(button)
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_TOP")
     GameTooltip:SetText(button.kind == "sessionToggle" and SessionLabel(NextSession(button.win)) or ButtonLabel(button.kind))
     GameTooltip:Show()
 end
 
 function D.HeaderButtonLeave(button)
-    if GameTooltip:GetOwner() == button then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(button)
     D.HoverLeave(button)
 end

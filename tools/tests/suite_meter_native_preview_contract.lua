@@ -6,6 +6,10 @@ local host = arg[3] or root .. "/../MidnightSimpleUnitFrames-7.0"
 local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
 local mw = MenuWorld.Open(host, flavor, { open = false, locale = "deDE", clientScriptBindings = true })
 local env, M, world = mw.env, mw.M, mw.world
+if not env.GameTooltip.IsOwned then
+    function env.GameTooltip:SetOwner(owner) self.owner = owner end
+    function env.GameTooltip:IsOwned(owner) return self.owner == owner end
+end
 assert(not M.frame, "fixture warmed the host before its first open")
 -- The shared widgets expose only their local shown flag by default.
 world.widgets.Methods.IsVisible = function(self)

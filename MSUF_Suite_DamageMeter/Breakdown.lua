@@ -606,14 +606,14 @@ function D.RowWheel(row, delta) D.Scroll(row.win, delta) end
 
 function D.SpellEnter(row)
     D.HoverEnter(row)
-    if not M.config.spellTooltips or not row.spellID then return end
+    if not M.config.spellTooltips or not row.spellID or NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(row, "ANCHOR_LEFT")
     GameTooltip:SetSpellByID(row.spellID)
     GameTooltip:Show()
 end
 
 function D.SpellLeave(row)
-    if GameTooltip:GetOwner() == row then GameTooltip:Hide() end
+    NS.Safety.HideOwnedTooltip(row)
     D.HoverLeave(row)
 end
 
@@ -642,6 +642,7 @@ function D.BreakdownWheel(region, delta) D.ScrollBreakdown(region.win, delta) en
 
 D.listScripts = { OnClick = D.RowClick, OnEnter = D.RowEnter, OnLeave = D.RowLeave, OnMouseWheel = D.RowWheel }
 D.spellScripts = {
+    OnHide = NS.Safety.HideOwnedTooltip,
     OnClick = D.BreakdownBack, OnEnter = D.SpellEnter, OnLeave = D.SpellLeave, OnMouseWheel = D.BreakdownWheel,
 }
 D.panelScripts = {

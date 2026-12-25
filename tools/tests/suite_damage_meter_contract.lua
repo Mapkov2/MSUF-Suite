@@ -218,6 +218,7 @@ GetCursorPosition=function() return 700,500 end
 GameTooltip=NewRegion("Frame")
 function GameTooltip:SetOwner(owner) self.owner=owner end
 function GameTooltip:GetOwner() return self.owner end
+function GameTooltip:IsOwned(owner) return self.owner == owner end
 function GameTooltip:SetSpellByID(id) self.spell=id end
 -- Blizzard's dialogs: an addon entry in StaticPopupDialogs raises.
 local dialogs=dofile(root.."/tools/tests/suite_test_support.lua").StaticPopups()
@@ -1365,6 +1366,8 @@ assert(win.bdRows[1].valueText.text=="600K (6K) 67%","breakdown value wrong: "..
 assert(win.bdRows[2].nameText.text=="Spell2136 (Pet)","pet suffix missing")
 win.bdRows[1].scripts.OnEnter(win.bdRows[1])
 assert(GameTooltip.owner==win.bdRows[1] and GameTooltip.spell==133,"spell tooltip missing")
+win.bdRows[1].scripts.OnHide(win.bdRows[1])
+assert(not GameTooltip.shown, "hidden spell row kept its tooltip")
 win.bdRows[1].scripts.OnLeave(win.bdRows[1])
 local enemyDetail=Detail(10,99)
 D.PaintSpell(win.bdRows[1],enemyDetail.combatSpells[1],enemyDetail,10,"")

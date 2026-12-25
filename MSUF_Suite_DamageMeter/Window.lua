@@ -19,6 +19,7 @@ local function HeaderButton(win, kind)
     button:SetScript("OnClick", D.HeaderButtonClick)
     button:SetScript("OnEnter", D.HeaderButtonEnter)
     button:SetScript("OnLeave", D.HeaderButtonLeave)
+    button:SetScript("OnHide", NS.Safety.HideOwnedTooltip)
     local icon = S.CreateTexture(button, nil, "ARTWORK")
     button.icon = icon
     if kind == "settings" and D.Atlas(icon, "common-dropdown-a-button-settings-shadowless") then
