@@ -299,6 +299,25 @@ Case("A1 setup restore point", function()
         "the setup stored over the Suite profile without a restore point")
 end)
 
+Case("Suite setup preserves active frame variants", function()
+    local name, profile = Suite.Database.GetActiveProfileName(), Suite.CopyValue(Suite.DB)
+    local apply, has = core.ProfileRuntime.Apply, core.ProfileVariants.HasExternalOverlay
+    local count = 0
+    core.ProfileRuntime.Apply = function() count, overlay = count + 1, true end
+    for _, mixed in ipairs({ false, true }) do
+        core.ProfileVariants.HasExternalOverlay = function() return mixed and overlay end
+        frame.profileVariants = mixed and { entries = { { patch = { { path = { "suiteModules", "actionbars", "enabled" } } } } } } or nil
+        for _, accept in ipairs({ true, false }) do
+            overlay, count = true, 0
+            local ok = P.InstallSuiteFactory(name, profile, nil, nil, function() return accept end)
+            assert(ok == accept and overlay, "setup lost the active frame variant")
+            assert(count == (accept and 1 or 2), "unexpected number of variant applies: " .. count)
+        end
+    end
+    core.ProfileRuntime.Apply, core.ProfileVariants.HasExternalOverlay = apply, has
+    frame.profileVariants, overlay = nil, false
+end)
+
 -- MSUF's profile string box holds 200,000 characters (Menu2 W.TextInput).
 Case("E5 export larger than any import", function()
     padding = string.rep("A", 200000)

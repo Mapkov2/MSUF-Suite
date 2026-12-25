@@ -770,8 +770,8 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
     -- The store replaces the Suite profile of this name, which a second character sharing the MSUF profile may use.
     local checkpoint, checkpointWhy = Suite.ProfileWorkbenchBridge.Checkpoint("Before Suite setup")
     if not checkpoint then return false, checkpointWhy end
-    local allowed,mutationReason=Suite.ProfileVariants.BeforeMutation(name)
-    if not allowed then return false,mutationReason end
+    local allowed, mutationReason = Suite.ProfileVariants.BeforeMutation(name, true)
+    if not allowed then return false, mutationReason end
     DB.CarryModuleState(profile, DB.ReadProfile(name))
     DB.StoreProfile(name, profile)
     -- An error in any step is reported and rolled back like a refusal.

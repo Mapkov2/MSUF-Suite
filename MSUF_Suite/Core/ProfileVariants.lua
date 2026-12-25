@@ -369,10 +369,13 @@ function P.CanMutate()
     return true
 end
 
-function P.BeforeMutation(name)
+function P.BeforeMutation(name, suiteOnly)
     local ok, why = P.CanMutate()
     if not ok then return false, why end
-    if V and name == Suite.HostBridge.ActiveFrameProfileName() then V.Restore() end
+    -- Setup activates the stored profile next. Keep a Core-only journal visible to OnActivated.
+    if V and name == Suite.HostBridge.ActiveFrameProfileName() and (not suiteOnly or V.HasExternalOverlay("suiteModules")) then
+        V.Restore()
+    end
     return true
 end
 
