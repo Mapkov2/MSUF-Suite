@@ -20,7 +20,7 @@ local function Hook(frame, event, fn) hooks[frame] = hooks[frame] or {}; hooks[f
 local extra = { style = Region(), HotKey = Region(), HookScript = Hook, GetFrameLevel = function() return 5 end }
 local time = Region()
 extra.cooldown = { HookScript = Hook, GetCountdownFontString = function() return time end }
-local zoneTime = Region()
+local zoneTime, late = nil, nil
 local zoneButton = { Cooldown = { HookScript = Hook, GetCountdownFontString = function() return zoneTime end },
     HookScript = Hook, GetFrameLevel = extra.GetFrameLevel }
 local zone = { Style = Region(),
@@ -31,6 +31,11 @@ local zone = { Style = Region(),
 ExtraActionButton1, ZoneAbilityFrame = extra, zone
 local zoneCallback
 hooksecurefunc = function(object, method, callback)
+    if object == zoneButton.Cooldown then
+        assert(method == "SetCooldown" and not late)
+        late = callback
+        return
+    end
     assert(object == zone.SpellButtonContainer and method == "SetContents",
         "unchanged or empty Blizzard zone-ability refreshes would schedule button styling")
     zoneCallback = callback
@@ -55,6 +60,15 @@ AB.SyncSpecialButtons()
 assert(extra.style.alpha == 0 and zone.Style.alpha == 0, "artwork stayed visible")
 assert(extra.HotKey.alpha == 0 and extra.HotKey.font == "keys" and extra.HotKey.size == 13, "extra hotkey style")
 assert(time.font == "time" and time.size == 17 and zoneCallback, "zone/extra cooldown style or update lifecycle")
+assert(not hooks[extra.cooldown] and not hooks[zoneButton.Cooldown] and late, "scriptless cooldown hooked")
+zoneTime = Region()
+late(zoneButton.Cooldown)
+assert(pending == 1, "late countdown font not requested")
+pending = 0
+AB.SyncSpecialButtons()
+assert(zoneTime.font == "time" and zoneTime.size == 17)
+for i = 1, 1000 do late(zoneButton.Cooldown) end
+assert(pending == 0, "stable cooldown requested another job")
 local prior = writes
 zoneCallback()
 assert(pending == 1, "a new set of native zone buttons was not scheduled")

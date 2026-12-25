@@ -130,10 +130,16 @@ local function StyleButton(button, isExtra)
     local cooldown = button.cooldown or button.Cooldown
     rec.waitingCooldown = nil
     if cooldown then
-        HookShown(cooldown, rec)
         local text = cooldown:GetCountdownFontString()
         Font(rec, text, "cooldown", c.specialCooldownSize, style.dr, style.dg, style.db)
         rec.waitingCooldown = text == nil
+        if not text and not hooked[cooldown] then
+            -- Native cooldowns can show internally without a Lua Show call.
+            hooked[cooldown] = true
+            hooksecurefunc(cooldown, "SetCooldown", function()
+                if rec.waitingCooldown then Queue() end
+            end)
+        end
     end
     Border(rec, button)
     rec.styleEpoch = epoch
