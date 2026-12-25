@@ -1029,6 +1029,30 @@ do
     a.close.scripts.OnClick()
     b.close.scripts.OnClick()
     assert(not next(listener.events), "closing the last thread left a privacy listener")
+    -- SL6-4: Activity rail tooltip clears when the button hides or is emptied, and preserves foreign tooltips.
+    local savedTip = GameTooltip
+    local tipOwner, tipShown = nil, false
+    GameTooltip = {
+        SetOwner = function(_, target) tipOwner = target end,
+        IsOwned = function(_, target) return tipOwner == target end,
+        SetText = function() end,
+        Show = function() tipShown = true end,
+        Hide = function() tipShown = false; tipOwner = nil end,
+    }
+    local shortcut = assert(state.rail and state.rail.buttons[1])
+    shortcut.scripts.OnEnter(shortcut)
+    assert(tipShown and GameTooltip:IsOwned(shortcut), "activity shortcut did not own tooltip")
+    assert(shortcut.scripts.OnHide, "activity shortcut missing OnHide tooltip cleanup")
+    shortcut:Hide()
+    shortcut.scripts.OnHide(shortcut)
+    assert(not tipShown and not GameTooltip:IsOwned(shortcut), "hidden activity shortcut retained its own tooltip")
+    local foreign = {}
+    GameTooltip:SetOwner(foreign); GameTooltip:Show()
+    shortcut.scripts.OnLeave(shortcut)
+    assert(tipShown and GameTooltip:IsOwned(foreign), "activity shortcut OnLeave hid a foreign tooltip")
+    shortcut.scripts.OnHide(shortcut)
+    assert(tipShown and GameTooltip:IsOwned(foreign), "activity shortcut OnHide hid a foreign tooltip")
+    GameTooltip = savedTip
     adapter.Disable()
 end
 print("Forever group finder cards, inline whispers, and dungeon shortcuts passed")

@@ -159,6 +159,10 @@ local function CreateButton(parent, text, callback)
     return button, label
 end
 
+local function HideActivityTooltip(button)
+    if Safety.Read(GameTooltip, "IsOwned", button) == true then GameTooltip:Hide() end
+end
+
 local function RefreshRail(state)
     local rail = state.rail
     local count = #rail.activities
@@ -171,6 +175,8 @@ local function RefreshRail(state)
         if item then
             button:SetText(item.shortName)
             NS.Surface.SetActive(button, rail.filters[item.id] == true)
+        else
+            HideActivityTooltip(button)
         end
     end
     rail.frame:SetShown(count > 0)
@@ -354,9 +360,8 @@ local function CreateRail(state)
                 GameTooltip:Show()
             end
         end)
-        button:SetScript("OnLeave", function(self)
-            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-        end)
+        button:SetScript("OnLeave", HideActivityTooltip)
+        button:SetScript("OnHide", HideActivityTooltip)
         rail.buttons[slot] = button
     end
     local function FitSlots()

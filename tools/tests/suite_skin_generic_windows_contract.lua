@@ -2943,11 +2943,16 @@ Section("forever spellbook ranks toggle", function()
     end
     UnitClass = function() return "Class", class end
     SHOW_ALL_SPELL_RANKS = "Show All Spell Ranks"
-    GameTooltip = { SetOwner = function() end, Show = function() tooltip.shown = true end }
+    GameTooltip = {
+        SetOwner = function(self, owner) self.owner = owner end,
+        IsOwned = function(self, owner) return self.owner == owner end,
+        Show = function() tooltip.shown = true end,
+        Hide = function(self) tooltip.shown = false; self.owner = nil end,
+    }
     GameTooltip_SetTitle = function(_, text) tooltip.title = text end
     local tooltipLines = {}
     GameTooltip_AddNormalLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end
-    GameTooltip_Hide = function() tooltip.shown = false end
+    GameTooltip_Hide = function() GameTooltip:Hide() end
     NS.ControlSkin.Refresh = function(target, on) active[target] = on return true end
     local created = {}
     CreateFrame = function(kind, _, parent, template)
@@ -3042,6 +3047,20 @@ Section("forever spellbook ranks toggle", function()
         Expect(tooltipLines[1] == "Takes effect when you switch spellbook tabs."
             and tooltipLines[2] == "To apply immediately, use the rank checkbox in the spellbook settings menu.",
             "the ranks tooltip did not explain when the preference takes effect")
+        -- SL6-4: Ranks toggle hides only its own tooltip on OnLeave and OnHide.
+        Expect(tooltip.shown and GameTooltip:IsOwned(toggle), "ranks toggle OnEnter did not own tooltip")
+        Expect(toggle.scripts.OnHide ~= nil, "ranks toggle is missing OnHide tooltip cleanup")
+        if toggle.scripts.OnHide then toggle.scripts.OnHide(toggle) end
+        Expect(not tooltip.shown and not GameTooltip:IsOwned(toggle), "hiding ranks toggle retained its own tooltip")
+        local foreign = {}
+        GameTooltip:SetOwner(foreign); GameTooltip:Show()
+        toggle.scripts.OnLeave(toggle)
+        Expect(tooltip.shown and GameTooltip:IsOwned(foreign), "ranks toggle OnLeave hid a foreign tooltip")
+        if toggle.scripts.OnHide then toggle.scripts.OnHide(toggle) end
+        Expect(tooltip.shown and GameTooltip:IsOwned(foreign), "ranks toggle OnHide hid a foreign tooltip")
+        toggle.scripts.OnEnter(toggle)
+        toggle.scripts.OnLeave(toggle)
+        Expect(not tooltip.shown and not GameTooltip:IsOwned(toggle), "ranks toggle OnLeave did not hide its own tooltip")
 
         Click()
         Expect(refreshes == 0 and entries == 1 and rowOwner == "native",
@@ -3604,6 +3623,62 @@ Section("cooldown viewer acquire hooks", function()
     local ok = pcall(essential.RefreshLayout, essential)
     Expect(ok and #essential.active == 8 and applies == 7 and #reported == before + 1,
         "a raising cooldown icon stopped Blizzard's RefreshLayout or was not reported")
+    -- SL6-1: Secret GetObjectType/GetName/GetAtlas on cooldown regions must never
+    -- be compared or mistaken for the anonymous IconOverlay.
+    do
+        local prevSecret = issecretvalue
+        local secretAtlas = "UI-HUD-CoolDownManager-IconOverlay"
+        local secretName = "SecretOverlay"
+        local secretKind = "Texture"
+        local secretRegion = {}
+        local secretSet = { [secretRegion] = true }
+        local secretAtlasMode, secretNameMode, secretKindMode = false, false, false
+        issecretvalue = function(v)
+            if secretSet[v] then return true end
+            if secretAtlasMode and v == secretAtlas then return true end
+            if secretNameMode and v == secretName then return true end
+            if secretKindMode and v == secretKind then return true end
+            return false
+        end
+        local overlayWithSecretAtlas = {
+            GetObjectType = function() return "Texture" end,
+            GetName = function() return nil end,
+            GetAtlas = function() return secretAtlas end,
+        }
+        local overlayWithSecretName = {
+            GetObjectType = function() return "Texture" end,
+            GetName = function() return secretName end,
+            GetAtlas = function() return "UI-HUD-CoolDownManager-IconOverlay" end,
+        }
+        local overlayWithSecretKind = {
+            GetObjectType = function() return secretKind end,
+            GetName = function() return nil end,
+            GetAtlas = function() return "UI-HUD-CoolDownManager-IconOverlay" end,
+        }
+        NS.IconSkin.Apply = function() applies = applies + 1; return {} end
+        local itemA, itemB, itemC = Frame(nil), Frame(nil), Frame(nil)
+        itemA.Icon, itemB.Icon, itemC.Icon = {}, {}, {}
+        function itemA:GetRegions() return secretRegion, overlayWithSecretAtlas end
+        function itemB:GetRegions() return overlayWithSecretName end
+        function itemC:GetRegions() return overlayWithSecretKind end
+        applies = 0
+        secretAtlasMode = true
+        essential.pending = { itemA }
+        essential:RefreshLayout()
+        secretAtlasMode = false
+        Expect(applies == 0, "SemanticHUD matched a cooldown overlay with a secret atlas")
+        secretNameMode = true
+        essential.pending = { itemB }
+        essential:RefreshLayout()
+        secretNameMode = false
+        Expect(applies == 0, "SemanticHUD treated a secret-named cooldown overlay as anonymous")
+        secretKindMode = true
+        essential.pending = { itemC }
+        essential:RefreshLayout()
+        secretKindMode = false
+        Expect(applies == 0, "SemanticHUD matched a cooldown overlay with a secret object type")
+        issecretvalue = prevSecret
+    end
     NS.SemanticHUD.Disable("viewers")
     for _, pair in ipairs(names) do _G[pair[1]], _G[pair[2]] = nil, nil end
 end)
@@ -7147,6 +7222,107 @@ Section("native chat configuration", function()
     _G.CombatConfigTab1, _G.CombatConfigTab2, _G.CombatConfigSettingsNameEditBox = nil, nil, nil
     _G.CombatConfigTab3, _G.ChatConfigCategory_UpdateEnabled = nil, nil
     _G.ChatConfig_CreateColorSwatches, _G.ChatConfig_CreateBoxes, _G.ChatConfig_UpdateCombatTabs = nil, nil, nil
+end)
+
+-- SL6-4: RecipeBrowser hides owned row tooltips when paging onto a shorter page
+-- and hides owned tab tooltips when the strip hides, without hiding foreign tooltips.
+Section("recipe browser tooltip ownership", function()
+    local saved = {
+        GameTooltip = GameTooltip, C_TradeSkillUI = C_TradeSkillUI, C_Item = C_Item,
+        C_CurrencyInfo = C_CurrencyInfo, GetProfessions = GetProfessions,
+        GetProfessionInfo = GetProfessionInfo, Enum = Enum, ITEM_QUALITY_COLORS = ITEM_QUALITY_COLORS,
+        SuiteCore = NS.SuiteCore, ProfessionTools = NS.ProfessionTools,
+    }
+    local function Noop() end
+    local widgets = {}
+    local function Widget()
+        local w = { shown = true, events = {} }
+        function w:RegisterEvent(e) self.events[e] = true end
+        function w:UnregisterEvent(e) self.events[e] = nil end
+        function w:SetScript(k, fn) self[k] = fn end
+        function w:SetText(v) self.value = v end
+        function w:IsShown() return self.shown end
+        function w:IsVisible() return self.shown end
+        function w:SetShown(on) self.shown = on end
+        function w:Show() self.shown = true end
+        function w:Hide() self.shown = false; if self.OnHide then self:OnHide() end end
+        for _, k in ipairs({ "SetPoint", "SetWidth", "SetHeight", "ClearAllPoints", "SetSize",
+            "SetColorTexture", "SetTexture", "SetAllPoints", "SetFrameStrata", "EnableMouse",
+            "EnableMouseWheel", "SetClampedToScreen", "SetEnabled", "SetAlpha", "SetWordWrap",
+            "SetTexCoord", "SetJustifyH", "SetTextColor" }) do w[k] = Noop end
+        widgets[#widgets + 1] = w
+        return w
+    end
+    local suite = {
+        Finite = function(v) return type(v) == "number" and v == v end,
+        Text = function(v) return v end,
+        CreateFrame = function() return Widget() end,
+        CreateTexture = function() return Widget() end,
+        CreateFontString = function() return Widget() end,
+        PrepareIconTexture = function(t) return t end,
+        SetFont = Noop,
+    }
+    NS.SuiteCore = function() return { Suite = suite, InCombat = function() return locked end } end
+    NS.ProfessionTools = { Chance = function() return nil end }
+    Enum = { ItemBind = { OnEquip = 2, OnUse = 3 } }
+    ITEM_QUALITY_COLORS = { [3] = { r = 0, g = 0.5, b = 1 } }
+    C_Item = { GetItemInfo = function() return "item", nil, 3, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 2 end }
+    C_CurrencyInfo = { GetCoinTextureString = function(n) return tostring(n) end }
+    C_TradeSkillUI = {
+        IsTradeSkillLinked = Noop, IsTradeSkillGuild = Noop,
+        GetAllRecipeIDs = function() return { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 } end,
+        IsRecipeInSkillLine = function(_, line) return line == 10 end,
+        GetRecipeInfo = function(id) return { recipeID = id, learned = true, name = "Recipe " .. id, icon = 12 } end,
+        GetRecipeSchematic = function() return { outputItemID = 100, quantityMin = 1, reagentSlotSchematics = {} } end,
+    }
+    GetProfessions = function() return 1, nil, nil, 2 end
+    GetProfessionInfo = function(i) return "Prof " .. i, 12, nil, nil, nil, nil, i end
+    local tipOwner, tipShown = nil, false
+    GameTooltip = {
+        SetOwner = function(_, target) tipOwner = target end,
+        IsOwned = function(_, target) return tipOwner == target end,
+        SetItemByID = Noop, SetText = Noop, AddLine = Noop,
+        Show = function() tipShown = true end,
+        Hide = function() tipShown = false; tipOwner = nil end,
+    }
+    assert(loadfile(skin .. "Adapters/RecipeBrowser.lua"))("MSUF_Suite_Skin", NS)
+    local rootFrame = Widget()
+    function rootFrame:GetProfessionInfo() return { professionID = 10 } end
+    rootFrame.CraftingPage = { SelectRecipe = Noop }
+    NS.ProfessionTools.Attach(rootFrame)
+    local browseBtn, tabBtn
+    for _, w in ipairs(widgets) do
+        if w.text and w.text.value == "Recipes" then browseBtn = w end
+        if w.tip and w.line and w.OnEnter then tabBtn = w end
+    end
+    Expect(browseBtn and tabBtn, "RecipeBrowser strip did not create browse button and tab")
+    browseBtn:OnClick()
+    local panel
+    for _, w in ipairs(widgets) do if w.OnMouseWheel and w.rows then panel = w end end
+    local row2 = panel and panel.rows[2]
+    Expect(panel and row2 and row2.recipe, "RecipeBrowser panel did not populate page 1 rows")
+    row2:OnEnter()
+    Expect(tipShown and GameTooltip:IsOwned(row2), "hovered recipe row did not own tooltip")
+    panel:OnMouseWheel(-1)
+    Expect(panel.page == 2 and not row2:IsShown() and not tipShown and not GameTooltip:IsOwned(row2),
+        "paging to a shorter recipe page retained the hidden row tooltip")
+    local foreign = {}
+    GameTooltip:SetOwner(foreign); GameTooltip:Show()
+    row2:OnLeave()
+    if row2.OnHide then row2:OnHide() end
+    Expect(tipShown and GameTooltip:IsOwned(foreign), "recipe row hid a foreign tooltip")
+    tabBtn:OnEnter()
+    Expect(tipShown and GameTooltip:IsOwned(tabBtn), "hovered profession tab did not own tooltip")
+    NS.ProfessionTools.Hide()
+    Expect(not tipShown and not GameTooltip:IsOwned(tabBtn), "hiding profession strip retained the tab tooltip")
+    GameTooltip:SetOwner(foreign); GameTooltip:Show()
+    tabBtn:OnLeave()
+    if tabBtn.OnHide then tabBtn:OnHide() end
+    Expect(tipShown and GameTooltip:IsOwned(foreign), "profession tab hid a foreign tooltip")
+    GameTooltip, C_TradeSkillUI, C_Item = saved.GameTooltip, saved.C_TradeSkillUI, saved.C_Item
+    C_CurrencyInfo, GetProfessions, GetProfessionInfo = saved.C_CurrencyInfo, saved.GetProfessions, saved.GetProfessionInfo
+    Enum, ITEM_QUALITY_COLORS = saved.Enum, saved.ITEM_QUALITY_COLORS
+    NS.SuiteCore, NS.ProfessionTools = saved.SuiteCore, saved.ProfessionTools
 end)
 
 if #failures > 0 then

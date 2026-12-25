@@ -128,7 +128,8 @@ local function Enter(button)
 end
 
 local function Leave(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    if Safety.HideOwnedTooltip then return Safety.HideOwnedTooltip(button) end
+    if Safety.Read(GameTooltip, "IsOwned", button) == true then GameTooltip:Hide() end
 end
 
 local function Select(button)
@@ -157,6 +158,7 @@ local function Row(index)
     row.price:SetJustifyH("RIGHT")
     row:SetScript("OnEnter", Enter)
     row:SetScript("OnLeave", Leave)
+    row:SetScript("OnHide", Leave)
     return row
 end
 
@@ -191,6 +193,8 @@ local function Paint(page)
             else
                 button.price:SetText("")
             end
+        else
+            Leave(button)
         end
     end
 end
@@ -343,6 +347,7 @@ local function Tab(i)
     button.icon:SetPoint("CENTER")
     button:SetScript("OnEnter", Enter)
     button:SetScript("OnLeave", Leave)
+    button:SetScript("OnHide", Leave)
     return button
 end
 
@@ -372,6 +377,7 @@ function Tools.Attach(root)
         strip.browse = Button(strip, 132, S.Text("Recipes"), Toggle)
         strip:SetScript("OnHide", function()
             strip.line = nil
+            for _, tab in ipairs(strip.tabs) do Leave(tab) end
             HidePanel()
         end)
     end
@@ -403,7 +409,10 @@ function Tools.Attach(root)
             end
         end
     end
-    for i = count + 1, #strip.tabs do strip.tabs[i]:Hide() end
+    for i = count + 1, #strip.tabs do
+        Leave(strip.tabs[i])
+        strip.tabs[i]:Hide()
+    end
     strip.browse:ClearAllPoints()
     strip.browse:SetPoint("LEFT", count * 30, 0)
     strip:Show()

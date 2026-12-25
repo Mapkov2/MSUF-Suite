@@ -312,6 +312,10 @@ local function OnRanksToggleEnter(button)
     GameTooltip:Show()
 end
 
+local function OnRanksToggleLeave(button)
+    if Safety.Read(GameTooltip, "IsOwned", button) == true then GameTooltip:Hide() end
+end
+
 local function CreateRanksToggle(spellBook, paged)
     local button = CreateFrame("Button")
     button:SetParent(spellBook)
@@ -329,7 +333,8 @@ local function CreateRanksToggle(spellBook, paged)
     button:SetScript("OnClick", OnRanksToggleClick)
     button:SetScript("OnShow", SyncRanksToggle)
     button:SetScript("OnEnter", OnRanksToggleEnter)
-    button:SetScript("OnLeave", GameTooltip_Hide)
+    button:SetScript("OnLeave", OnRanksToggleLeave)
+    button:SetScript("OnHide", OnRanksToggleLeave)
     return button
 end
 

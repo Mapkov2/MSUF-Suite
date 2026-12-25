@@ -380,19 +380,19 @@ end
 local function OnGripMouseDown(grip, mouseButton)
     if mouseButton == "LeftButton" then BeginDrag(controlStates[grip]) end
 end
-
-local function OnGripRelease(grip)
+local function OnGripRelease(grip) EndDrag(controlStates[grip]) end
+local function OnGripLeave(grip)
+    if Safety.Read(GameTooltip, "IsOwned", grip) == true then GameTooltip:Hide() end
+end
+local function OnGripHide(grip)
     EndDrag(controlStates[grip])
+    OnGripLeave(grip)
 end
 
 local function OnGripEnter(grip)
     GameTooltip:SetOwner(grip, "ANCHOR_RIGHT")
     GameTooltip:SetText(NS.L["Drag to scale this window"])
     GameTooltip:Show()
-end
-
-local function OnGripLeave()
-    GameTooltip:Hide()
 end
 
 local function CreateGrip(state)
@@ -405,7 +405,7 @@ local function CreateGrip(state)
     grip:RegisterForClicks("LeftButtonUp")
     grip:SetScript("OnMouseDown", OnGripMouseDown)
     grip:SetScript("OnMouseUp", OnGripRelease)
-    grip:SetScript("OnHide", OnGripRelease)
+    grip:SetScript("OnHide", OnGripHide)
     grip:SetScript("OnEnter", OnGripEnter)
     grip:SetScript("OnLeave", OnGripLeave)
     Chrome.StyleWindowGrip(grip, state.name)

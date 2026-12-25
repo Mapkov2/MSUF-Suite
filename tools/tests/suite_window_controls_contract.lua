@@ -2223,5 +2223,32 @@ do
         "a readable native layout did not restore after a secret scale")
     panelSlots.left, secretValues[secret] = nativeSlot, nil
 end
+-- SL6-4: Window grip tooltip hides on OnHide when owned and never hides foreign tooltips.
+do
+    local savedTip = GameTooltip
+    local owner, shown = nil, false
+    GameTooltip = {
+        SetOwner = function(_, target) owner = target end,
+        IsOwned = function(_, target) return owner == target end,
+        SetText = function() end,
+        Show = function() shown = true end,
+        Hide = function() shown = false; owner = nil end,
+    }
+    NS.WindowControls.Attach(character, "gripTip")
+    local state = NS.WindowControls.states[character]
+    local grip = assert(state and state.grip, "grip missing for tooltip test")
+    grip.scripts.OnEnter(grip)
+    Check(shown and GameTooltip:IsOwned(grip), "grip OnEnter did not own tooltip")
+    grip.scripts.OnHide(grip)
+    Check(not shown and not GameTooltip:IsOwned(grip), "hiding grip retained its own tooltip")
+    local foreign = {}
+    GameTooltip:SetOwner(foreign); GameTooltip:Show()
+    grip.scripts.OnLeave(grip)
+    Check(shown and GameTooltip:IsOwned(foreign), "grip OnLeave hid a foreign tooltip")
+    grip.scripts.OnHide(grip)
+    Check(shown and GameTooltip:IsOwned(foreign), "grip OnHide hid a foreign tooltip")
+    NS.WindowControls.DisableOwner("gripTip")
+    GameTooltip = savedTip
+end
 
 print("Suite window controls: " .. checks .. " checks passed")
