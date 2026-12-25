@@ -14,7 +14,8 @@ end
 local function Noop() end
 
 securecallfunction = function(callback, ...) return callback(...) end
-InCombatLockdown = function() return false end
+local locked = false
+InCombatLockdown = function() return locked end
 Enum = { UITextureSliceMode = { Stretched = 1 } }
 CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 C_Timer = { After = function(_, callback) callback() end }
@@ -56,7 +57,7 @@ end
 local NS = {
     path = "",
     Client = { isForever = arg[2] == "Forever" },
-    IsCombatLocked = function() return false end,
+    IsCombatLocked = function() return locked end,
     BlizzardYellow = { TrackFrame = Noop },
 }
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/Defaults.lua"))("MSUF_Suite_Skin", NS)
@@ -454,6 +455,35 @@ do
     closedWin.shown = false
     closedWin:Show()
     Check(closedPaints == 1, "clean closed window repainted again on reopen")
+
+    -- An unprotected window opened in combat paints at once. A protected one, and
+    -- the Forever mailbox before its protected reading emote, wait for its end.
+    local jobs, mailOpen, flushed = {}, false, nil
+    NS.CombatGate = { RunOrDefer = function(key, job) jobs[key] = job end }
+    NS.WindowControlPolicy = { MailIsOpen = function() return mailOpen end }
+    local function EndCombat()
+        locked, mailOpen = false, false
+        for key, job in pairs(jobs) do jobs[key] = nil job() end
+    end
+    closedWin.shown, implicitWin.shown = false, false
+    NS.Registry.RefreshAll()
+    Check(closedPaints == 1 and closedState.stale == true and implState.stale == true, "closed window was painted at the change")
+    locked, flushed = true, flushCount
+    closedWin:Show()
+    implicitWin:Show()
+    Check(closedPaints == 2 and closedState.stale == nil and flushCount == flushed + 1,
+        "an unprotected window opened in combat kept its old colors")
+    Check(implPaints == 1 and implState.stale == true, "a protected window was painted in combat")
+    EndCombat()
+    Check(implPaints == 2 and implState.stale == nil and closedPaints == 2, "a protected window missed its repaint after combat")
+    closedWin.shown, implicitWin.shown = false, false
+    NS.Registry.RefreshAll()
+    locked, mailOpen = true, true
+    closedWin:Show()
+    Check(closedPaints == 2 and closedState.stale == true, "the opening Forever mailbox was painted in combat")
+    EndCombat()
+    Check(closedPaints == 3 and closedState.stale == nil, "the mailbox missed its repaint after combat")
+    closedPaints = 1
 
     -- Master skin disable must not defer repaints.
     closedWin.shown = false

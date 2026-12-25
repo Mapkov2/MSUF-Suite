@@ -137,8 +137,10 @@ local rootShowHooked = setmetatable({}, { __mode = "k" })
 local rootFlushes = {}
 local flushPending = setmetatable({}, { __mode = "k" })
 
+-- In combat an unprotected window repaints at once: it holds no protected child. The others wait for the end of combat, and so does
+-- the Forever mailbox with its bags, whose own show handler still has to run a protected emote.
 local function FlushStaleRoot(root)
-    if NS.IsCombatLocked() then
+    if NS.IsCombatLocked() and (NS.Safety.GetProtection(root) or NS.WindowControlPolicy.MailIsOpen()) then
         if NS.CombatGate and not flushPending[root] then
             flushPending[root] = true
             NS.CombatGate.RunOrDefer("registry:root:" .. tostring(root), function()
