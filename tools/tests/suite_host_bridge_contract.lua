@@ -490,6 +490,12 @@ do
     assert(hooks.MSUF_UpdateAllBarGradients)("player")
     hooks.MSUF_UpdateAllBarGradients("shared")
     Check(changes == 1, "Shared appearance watcher missed Shared or reacted to a unit override")
+    -- MSUF 8.0 publishes its texture list in the namespace only, older hosts as a global.
+    local textures = { RaidHP = "path" }
+    _G.MSUF_BUILTIN_BAR_TEXTURES = textures
+    Check(bridge.BuiltinBarTextures() == textures, "an older host's bar textures are missing")
+    _G.MSUF_BUILTIN_BAR_TEXTURES, _G.MSUF_NS.PublicGlobals.MSUF_BUILTIN_BAR_TEXTURES = nil, textures
+    Check(bridge.BuiltinBarTextures() == textures, "MSUF 8.0's bar textures are missing")
     hooksecurefunc, _G.MSUF_NS = hook, previous
 end
 

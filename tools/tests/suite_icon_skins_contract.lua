@@ -824,13 +824,14 @@ do
         Settings.ReadGlobals(config, true)
         Settings.ReadViews(config, false, false)
     end
-    local painter = MSUF_BorderStyles
-    MSUF_BorderStyles = nil
+    local painter = MSUF_NS.BorderStyles or MSUF_BorderStyles
+    Check(NS.HostBridge.BorderStyles() == painter and (hostRoot == nil) == (painter == nil), "the host's border styles must reach the Suite")
+    MSUF_NS.BorderStyles, MSUF_BorderStyles = nil, nil
     config.globalBorderTexture = "GLOW"
     config.ess_iconSkin, config.uti_iconSkin = "SHADOW1", "SHADOW1"
     Read()
     Check(ess.borderArt == nil and uti.borderArt == nil, "a host without border styles must keep solid borders")
-    MSUF_BorderStyles = painter or {
+    MSUF_NS.BorderStyles = painter or {
         Resolve = function(key) return key ~= "LSM:Missing" and "art\\" .. key end,
         Placement = function(key) return key == "SHADOW" and "inner" or "outer" end,
         EdgeSize = function(_, thickness) return thickness * 4 end,
@@ -971,7 +972,7 @@ do
     config.assistIconBorderTexture = "SOLID"
     Read()
     Check(C.state.assistIconArt == nil, "the assisted icon's own Solid must win")
-    MSUF_BorderStyles = painter
+    MSUF_NS.BorderStyles = painter
 end
 
 print("suite icon skins contract passed" .. (arg[3] == "rounded" and " (MSUF 8.0 host)" or hostRoot and " (MSUF 7.0 host)" or " (recording host)"))

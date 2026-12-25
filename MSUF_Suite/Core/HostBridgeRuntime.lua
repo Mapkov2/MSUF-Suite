@@ -92,5 +92,7 @@ end
 
 -- MSUF's built-in status bar textures, by name.
 function HostBridge.BuiltinBarTextures()
-    return _G.MSUF_BUILTIN_BAR_TEXTURES
+    local host = HostBridge.Namespace()
+    local public = host and host.PublicGlobals
+    return public and public.MSUF_BUILTIN_BAR_TEXTURES or _G.MSUF_BUILTIN_BAR_TEXTURES
 end
