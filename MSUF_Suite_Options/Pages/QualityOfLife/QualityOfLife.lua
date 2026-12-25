@@ -62,22 +62,34 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     return row
 end
 
-local function InnervateTargetAllowed()
+local function HasPlayerTarget()
     local spec = P.catalog.innervateCue
-    return spec ~= nil and P.RuleEnabled("innervateCue", spec.rules.targetName, nil, nil, true) == true
+    if not spec or not P.RuleEnabled("innervateCue", spec.rules.targetName, nil, nil, true) then return false end
+    local player = UnitIsPlayer("target")
+    return P.Suite.Public(player) and player == true
 end
 
 local function SelectInnervateTarget()
-    if not InnervateTargetAllowed() then return end
+    if not HasPlayerTarget() then return end
     local name, realm = UnitFullName("target")
     if not P.Suite.PublicText(name) or not P.Suite.Public(realm) then return end
     P.Set("innervateCue", "targetName", realm and realm ~= "" and (name .. "-" .. realm) or name)
 end
 
-local function HasPlayerTarget()
-    if not InnervateTargetAllowed() then return false end
-    local player = UnitIsPlayer("target")
-    return P.Suite.Public(player) and player == true
+local function AddInnervateTargetAction(ctx, body, group, sectionId, y, width)
+    local button = P.Button(ctx, body, "Use current player target", 16, y, width,
+        SelectInnervateTarget, HasPlayerTarget,
+        P.Meta(V.GetFeaturePage(group), group.id, "action.target", "action", sectionId))
+    local function Sync() button:SetEnabled(HasPlayerTarget()) end
+    local function Shown()
+        button:RegisterEvent("PLAYER_TARGET_CHANGED")
+        Sync()
+    end
+    button:SetScript("OnEvent", Sync)
+    button:HookScript("OnShow", Shown)
+    button:HookScript("OnHide", function() button:UnregisterEvent("PLAYER_TARGET_CHANGED") end)
+    if button:IsVisible() then Shown() end
+    return y - BUTTON_STEP
 end
 
 local function AddLoadoutAction(ctx, body, id, sectionId, y, width)
@@ -389,10 +401,7 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
             P.Meta(V.GetFeaturePage(group), group.id, "action.resetSession", "action", sectionId))
         y = y - BUTTON_STEP
     elseif group.id == "innervateCue" then
-        P.Button(ctx, details, "Use current player target", 16, y, width - 32,
-            SelectInnervateTarget, HasPlayerTarget,
-            P.Meta(V.GetFeaturePage(group), group.id, "action.target", "action", sectionId))
-        y = y - BUTTON_STEP
+        y = AddInnervateTargetAction(ctx, details, group, sectionId, y, width - 32)
     elseif group.id == "loadoutReminder" then
         y = AddLoadoutAction(ctx, details, group.id, sectionId, y, width - 32)
     end

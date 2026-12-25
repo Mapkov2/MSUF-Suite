@@ -151,8 +151,50 @@ do
     widgets.BindDropdownPreview, P.supportsDropdownPreview = bind, supported
 end
 
--- SO-21: All lists the helpers of the other client after the others, muted, with the one N12 reason.
 local forever = F.Suite.Client.isForever
+if not forever then
+    local oldClass, oldPlayer, oldName = UnitClass, UnitIsPlayer, UnitFullName
+    local player = false
+    UnitClass = function() return "Druid", "DRUID" end
+    UnitIsPlayer = function(unit) return unit == "target" and player end
+    UnitFullName = function() return player and "Moonkin" or "Stable Master", "Realm" end
+    P.ForgetAvailability()
+    local group = assert(V.FindFeature("innervateCue"))
+    local sections, rules = V.FeatureRules(group)
+    V.BuildFeatureDetails(ctx, CreateFrame("Frame"), group, V.FeatureSectionId(group), 700, sections, rules, {})
+    local button = assert(F.registeredControls["menu2." .. V.GetFeaturePage(group) .. ".innervateCue.action.target"])
+    function button:UnregisterEvent(event) self._events[event] = nil end
+    local config = S.Config(group.id)
+    config.targetName = "Healer"
+    M.RequestRefresh()
+    local function Target(value)
+        player = value
+        if button._events and button._events.PLAYER_TARGET_CHANGED then
+            button.scripts.OnEvent(button, "PLAYER_TARGET_CHANGED")
+        end
+    end
+    assert(not button.enabled, "target action started enabled without a player")
+    Target(true)
+    assert(button.enabled, "the open Innervate action missed a player target")
+    player = false
+    button.scripts.OnClick(button)
+    assert(config.targetName == "Healer", "a stale click saved an NPC as the preferred target")
+    Target(true)
+    Target(false)
+    assert(not button.enabled, "the Innervate action stayed enabled for an NPC")
+    button.scripts.OnHide(button)
+    assert(not button._events.PLAYER_TARGET_CHANGED, "hidden target action kept its listener")
+    Target(true)
+    button.scripts.OnShow(button)
+    assert(button.enabled and button._events.PLAYER_TARGET_CHANGED, "reopening missed the current player")
+    button.scripts.OnClick(button)
+    assert(config.targetName == "Moonkin-Realm", "the target action lost the player realm")
+    button.scripts.OnHide(button)
+    UnitClass, UnitIsPlayer, UnitFullName = oldClass, oldPlayer, oldName
+    P.ForgetAvailability()
+end
+
+-- SO-21: All lists the helpers of the other client after the others, muted, with the one N12 reason.
 local other = assert(V.FindFeature(forever and "mailRecipients" or "fishingComfort"))
 assert(not P.Available(other.id), "probe: " .. other.id .. " runs on this client")
 ui:SetFilter("all")
