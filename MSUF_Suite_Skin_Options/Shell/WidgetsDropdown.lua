@@ -339,6 +339,7 @@ function O.CreateDropdown(parent, labelText, values, getter, setter, width, form
         caption:SetText(text)
         PaintLabelText(caption, path, valueButton.defaultFont)
     end)
+    row._mskinControl = valueButton
     local gear = O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -16 - valueWidth)
     label:SetPoint("RIGHT", gear or valueButton, "LEFT", -8, 0)
     return row, valueButton

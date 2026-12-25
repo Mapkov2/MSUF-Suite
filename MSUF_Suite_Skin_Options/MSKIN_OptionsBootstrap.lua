@@ -186,7 +186,7 @@ function O.BeginUserChange(label, profileName)
     end
     if menu and menu.BeginHistoryTransaction
         and menu.BeginHistoryTransaction(label, "suite:skin") == true then
-        history.active = { native = true }
+        history.active = { native = true, menu = menu }
         return true
     end
     local profile = profileName or NS.Database.GetActiveProfileName()
@@ -205,11 +205,12 @@ end
 
 function O.CancelUserChange()
     NS.Database.EndHistoryProfile(false)
-    if history.active and history.active.native then
-        local menu = NativeHistory()
+    local change = history.active
+    history.active = nil
+    if change and change.native then
+        local menu = change.menu or NativeHistory()
         if menu and menu.CancelHistoryTransaction then menu.CancelHistoryTransaction() end
     end
-    history.active = nil
 end
 
 -- Ends the active change and repaints the options once, whether or not the
@@ -219,7 +220,7 @@ function O.CommitUserChange(label)
     history.active = nil
     local committed = false
     if change and change.native then
-        local menu = NativeHistory()
+        local menu = change.menu or NativeHistory()
         committed = menu and menu.CommitHistoryTransaction and menu.CommitHistoryTransaction() == true or false
     elseif change and change.nativeNested then
         committed = true

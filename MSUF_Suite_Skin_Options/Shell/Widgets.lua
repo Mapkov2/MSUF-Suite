@@ -206,7 +206,13 @@ function O.SetWidgetEnabled(widget, enabled)
             O.SetButtonEnabled(widget.segmentButtons[index], enabled)
         end
     elseif widget._mskinControl then
-        widget._mskinControl:EnableMouse(enabled)
+        local control = widget._mskinControl
+        if O.widgetStates[control] then
+            O.SetButtonEnabled(control, enabled)
+        else
+            control.disabledByOptions = not enabled
+            control:EnableMouse(enabled)
+        end
     elseif O.widgetStates[widget] then
         O.SetButtonEnabled(widget, enabled)
     end
@@ -393,7 +399,8 @@ function O.CreateToggle(parent, labelText, getter, setter, width, options)
     end
     O.TrackAndRefresh(Refresh)
 
-    button:SetScript("OnClick", function()
+    button:SetScript("OnClick", function(self)
+        if self.disabledByOptions then return end
         local began = BeginWidgetChange(labelText, options)
         if began == nil then return end
         setter(not getter())
@@ -401,6 +408,7 @@ function O.CreateToggle(parent, labelText, getter, setter, width, options)
         Refresh()
         CommitWidgetChange(labelText, options, began)
     end)
+    button._mskinControl = button
     local gear = O.AttachOutlineControl(button, labelText, options and options.outlineSetting, -60)
     label:SetPoint("RIGHT", gear or track, "LEFT", -8, 0)
     return button
@@ -447,6 +455,7 @@ function O.CreateCycle(parent, labelText, values, getter, setter, width, formatt
         painted, hasPainted = value, true
         valueLabel:SetText(formatter and formatter(value) or tostring(value))
     end)
+    row._mskinControl = valueButton
     local gear = O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -195)
     label:SetPoint("RIGHT", gear or valueButton, "LEFT", -8, 0)
     return row

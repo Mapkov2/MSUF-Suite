@@ -64,6 +64,24 @@ assert(options.BeginUserChange("Standalone color"))
 skin.DB.color = 3
 assert(options.CommitUserChange("Standalone color"))
 assert(options.Undo() and skin.DB.color == 2, "standalone history fallback failed")
+-- Closing an embedded host mid-transaction hides embeddedHost before OnHide
+-- fires; CommitUserChange and CancelUserChange must still close MSUF's transaction.
+local hostShown = true
+local cancels = 0
+MSUF2.CancelHistoryTransaction = function() cancels = cancels + 1 end
+options.embeddedHost = { IsShown = function() return hostShown end }
+assert(options.BeginUserChange("Closing commit"))
+hostShown = false
+assert(options.CommitUserChange("Closing commit"))
+assert(not options.IsUserChangeActive() and calls.commit == 2,
+    "closing embedded host before commit left native history transaction active")
+hostShown = true
+assert(options.BeginUserChange("Closing cancel"))
+hostShown = false
+options.CancelUserChange()
+assert(not options.IsUserChangeActive() and cancels == 1,
+    "closing embedded host before cancel left native history transaction active")
+options.embeddedHost = { IsShown = function() return false end }
 -- A restore that raises is reported and does not lock the history.
 local setProfile = skin.Database.SetProfile
 skin.Database.SetProfile = function() error("profile restore failed") end

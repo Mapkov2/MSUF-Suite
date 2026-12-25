@@ -45,6 +45,13 @@ local function SnapToStep(value, minimum, maximum, step)
     return math.max(minimum, math.min(maximum, value))
 end
 
+local function PaintSliderColors(track, thumb, trackColor, thumbColor)
+    local r, g, b, a = NS.Theme.GetColor("borderSoft")
+    if ColorChanged(trackColor, r, g, b, a) then track:SetColorTexture(r, g, b, a) end
+    r, g, b, a = NS.Theme.GetColor("accent")
+    if ColorChanged(thumbColor, r, g, b, a) then thumb:SetVertexColor(r, g, b, a) end
+end
+
 function O.CreateSlider(parent, labelText, minimum, maximum, step, getter, setter, width, formatter, options)
     -- One whole unit for integral ranges, one percent point for fractional
     -- ranges such as opacity and scale.
@@ -66,18 +73,22 @@ function O.CreateSlider(parent, labelText, minimum, maximum, step, getter, sette
     -- The value this row last showed; nil after the user moved the thumb.
     local paintedValue
     local Refresh
+    local function FinishDrag()
+        if dragging then
+            dragging = false
+            CommitWidgetChange(labelText, options, true)
+        end
+    end
     slider:SetScript("OnMouseDown", function()
-        dragging = BeginWidgetChange(labelText, options) or false
+        if not slider.disabledByOptions then dragging = BeginWidgetChange(labelText, options) or false end
     end)
-    slider:SetScript("OnMouseUp", function()
-        if dragging then CommitWidgetChange(labelText, options, true) end
-        dragging = false
-    end)
+    slider:SetScript("OnMouseUp", FinishDrag)
+    slider:SetScript("OnHide", FinishDrag)
     slider:SetScript("OnValueChanged", function(_, value)
         if internalChange then return end
         paintedValue = nil
         -- A refused move puts the thumb and text back on the stored value.
-        if not CanChange() then
+        if slider.disabledByOptions or not CanChange() then
             Refresh()
             return
         end
@@ -104,10 +115,7 @@ function O.CreateSlider(parent, labelText, minimum, maximum, step, getter, sette
             internalChange = false
             valueText:SetText(formatter and formatter(value) or tostring(value))
         end
-        local r, g, b, a = NS.Theme.GetColor("borderSoft")
-        if ColorChanged(trackColor, r, g, b, a) then track:SetColorTexture(r, g, b, a) end
-        r, g, b, a = NS.Theme.GetColor("accent")
-        if ColorChanged(thumbColor, r, g, b, a) then thumb:SetVertexColor(r, g, b, a) end
+        PaintSliderColors(track, thumb, trackColor, thumbColor)
     end
     O.TrackAndRefresh(Refresh)
     O.AttachOutlineControl(row, labelText, options and options.outlineSetting, -60)
@@ -158,6 +166,7 @@ function O.CreateInput(parent, labelText, getter, setter, width, options)
     O.TrackRefresh(function()
         if not input:HasFocus() then input:SetText(Current()) end
     end)
+    row._mskinControl = input
     input:SetText(Current())
     return row, input
 end

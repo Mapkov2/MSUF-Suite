@@ -713,4 +713,80 @@ assert(firstLabel.role == "disabled" and secondLabel.role == "disabled",
 O.SetWidgetEnabled(gatedRow, true)
 assert(secondLabel.role == "title" and firstLabel.role == "muted",
     "enabling a segmented row lost its active label colors")
+
+-- SL6-2: SetWidgetEnabled disables toggles, sliders, cycles and dropdowns (not
+-- just dimming alpha), blocking both mouse input and direct script clicks.
+do
+    local toggleValue = true
+    local toggle = O.CreateToggle(Frame(), "Gated toggle", function() return toggleValue end,
+        function(value) toggleValue = value end)
+    function toggle:EnableMouse(enable) self.mouse = enable end
+    function toggle:SetAlpha(alpha) self.alpha = alpha end
+    O.SetWidgetEnabled(toggle, false)
+    assert(toggle.mouse == false and toggle.alpha == 0.52, "disabled toggle stayed mouse-enabled")
+    toggle.scripts.OnClick(toggle)
+    assert(toggleValue == true, "disabled toggle still mutated its setting on click")
+    O.SetWidgetEnabled(toggle, true)
+    assert(toggle.mouse == true and toggle.alpha == 1, "re-enabled toggle stayed disabled")
+    toggle.scripts.OnClick(toggle)
+    assert(toggleValue == false, "re-enabled toggle did not toggle on click")
+
+    local sliderValue = 5
+    local sliderRow = O.CreateSlider(Frame(), "Gated slider", 0, 10, 1, function() return sliderValue end,
+        function(value) sliderValue = value end)
+    local sliderControl = sliderRow._mskinControl
+    function sliderControl:EnableMouse(enable) self.mouse = enable end
+    O.SetWidgetEnabled(sliderRow, false)
+    assert(sliderControl.mouse == false, "disabled slider stayed mouse-enabled")
+    sliderControl.scripts.OnMouseDown(sliderControl)
+    sliderControl:SetValue(8)
+    assert(sliderValue == 5, "disabled slider mutated its setting")
+    O.SetWidgetEnabled(sliderRow, true)
+    assert(sliderControl.mouse == true, "re-enabled slider stayed disabled")
+
+    local cycleValue = "a"
+    local cycleRow = O.CreateCycle(Frame(), "Gated cycle", { "a", "b" }, function() return cycleValue end,
+        function(value) cycleValue = value end)
+    O.SetWidgetEnabled(cycleRow, false)
+    cycleRow._mskinControl.scripts.OnClick(cycleRow._mskinControl)
+    assert(cycleValue == "a", "disabled cycle still mutated its setting")
+    O.SetWidgetEnabled(cycleRow, true)
+    cycleRow._mskinControl.scripts.OnClick(cycleRow._mskinControl)
+    assert(cycleValue == "b", "re-enabled cycle did not advance")
+end
+
+-- SL6-3: Hiding a slider mid-drag closes its active undo transaction so later
+-- changes are not blocked, in both embedded (host already hidden) and standalone.
+do
+    local savedBegin, savedCommit, savedActive = O.BeginUserChange, O.CommitUserChange, O.IsUserChangeActive
+    local activeTx, begins, commits = false, 0, 0
+    O.BeginUserChange = function()
+        if activeTx then return false end
+        activeTx, begins = true, begins + 1
+        return true
+    end
+    O.CommitUserChange = function()
+        if activeTx then activeTx, commits = false, commits + 1 end
+        return true
+    end
+    O.IsUserChangeActive = function() return activeTx end
+    local value = 10
+    local first = O.CreateSlider(Frame(), "Aborted drag", 0, 100, 1,
+        function() return value end, function(nextValue) value = nextValue end)._mskinControl
+    first.scripts.OnMouseDown(first)
+    first:SetValue(20)
+    assert(activeTx and begins == 1 and commits == 0, "drag did not start a transaction")
+    assert(first.scripts.OnHide, "slider is missing OnHide drag cleanup")
+    first.scripts.OnHide(first)
+    assert(not activeTx and commits == 1 and value == 20, "hiding slider mid-drag left transaction active")
+    local second = O.CreateSlider(Frame(), "Next drag", 0, 100, 1,
+        function() return value end, function(nextValue) value = nextValue end)._mskinControl
+    second.scripts.OnMouseDown(second)
+    second:SetValue(30)
+    second.scripts.OnMouseUp(second)
+    assert(not activeTx and begins == 2 and commits == 2 and value == 30,
+        "subsequent drag after aborted drag could not record history")
+    O.BeginUserChange, O.CommitUserChange, O.IsUserChangeActive = savedBegin, savedCommit, savedActive
+end
+
 print("Suite Skinning widgets: hex entry, combat gating, color picker, dropdown filter, reset arm and page refreshers passed")
