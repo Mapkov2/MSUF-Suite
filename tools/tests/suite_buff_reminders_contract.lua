@@ -83,7 +83,8 @@ end
 -- APIs both clients always have.
 local knownSpell = function(id) return id == 1459 end
 Enum = { SpellBookSpellBank = { Player = 0, Pet = 1 }, PowerType = { Mana = 0 },
-    ItemClass = { Consumable = 0 }, ItemConsumableSubclass = { Fooddrink = 5 } }
+    ItemClass = { Consumable = 0 }, ItemConsumableSubclass = { Fooddrink = 5 },
+    SecrecyLevel = { NeverSecret = 0, AlwaysSecret = 1, ContextuallySecret = 2 } }
 -- Empty bags unless a test fills them: food is found by its eating spell.
 Constants = { InventoryConstants = { NumBagSlots = 4 } }
 local bagItems = {}
@@ -160,7 +161,10 @@ C_UnitAuras = {
 -- RequiresNonSecretAura lookups return nothing while aura data is restricted;
 -- C_Secrets.ShouldAurasBeSecret reports that state.
 local auraRestricted = false
-C_Secrets = { ShouldAurasBeSecret = function() return auraRestricted end }
+-- No spell of these fixtures is flagged as never secret.
+C_Secrets = { ShouldAurasBeSecret = function() return auraRestricted end,
+    ShouldSpellAuraBeSecret = function() return C_Secrets.ShouldAurasBeSecret() end,
+    GetSpellAuraSecrecy = function() return Enum.SecrecyLevel.ContextuallySecret end }
 -- The module's waits are context timers on C_Timer.After: coalesced group
 -- passes (0.1 seconds) queue here, every other wait (an advance warning, the
 -- ready check note) is scheduled with its due time.
@@ -1389,7 +1393,9 @@ do
     UnitIsConnected=function() return true end
     UnitIsVisible=function(unit) return not invisible[unit] end
     UnitIsDeadOrGhost=function() return false end
-    C_Secrets={ShouldAurasBeSecret=function() return false end}
+    C_Secrets={ShouldAurasBeSecret=function() return false end,
+        ShouldSpellAuraBeSecret=function() return C_Secrets.ShouldAurasBeSecret() end,
+        GetSpellAuraSecrecy=function() return Enum.SecrecyLevel.ContextuallySecret end}
     C_UnitAuras.GetUnitAuraBySpellID=function(unit)
         reads=reads+1
         return groupAuras[unit] and {} or nil
@@ -2233,6 +2239,9 @@ do
     -- No additional native reads or allocations; no recompile at combat end.
     -- The additional Tidesworn aura alias costs five VM instructions here.
     local COMBAT_END_BUDGET = 6106
+    -- 2026-12-26: a running battleground that is switched on, and one that
+    -- is off, whose member pass still reads no aura.
+    local MATCH_AURA_BUDGET, MATCH_MEMBER_BUDGET, OFF_MEMBER_BUDGET = 2418, 784, 410
     local roster = { player = "MAGE", party1 = "PRIEST", party2 = "WARRIOR", party3 = "DRUID", party4 = "ROGUE" }
     UnitClass = function(unit) return roster[unit], roster[unit] end
     knownSpell = function(id) return id == 1459 end
@@ -2292,6 +2301,8 @@ do
         eventFrame.OnEvent(eventFrame, "UNIT_AURA", "party1")
         RunPass()
     end
+    -- A withheld payload tells nothing, so every aura reminder is looked at again.
+    local function MatchAura() eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player") end
     local function Compile() eventFrame.OnEvent(eventFrame, "SPELLS_CHANGED") end
     local function Bag() eventFrame.OnEvent(eventFrame, "BAG_UPDATE_DELAYED") end
     -- A fight in which no compile input changed: the combat end.
@@ -2310,13 +2321,36 @@ do
         { "player aura delta", Aura, AURA_BUDGET }, { "member pass", Member, MEMBER_BUDGET },
         { "unchanged compile", Compile, COMPILE_BUDGET }, { "unchanged bag update", Bag, BAG_BUDGET },
         { "combat end", CombatEnd, COMBAT_END_BUDGET },
+        { "player aura in a match", MatchAura, MATCH_AURA_BUDGET, true },
+        { "member pass in a match", Member, MATCH_MEMBER_BUDGET, true },
+        { "member pass in a match that is off", Member, OFF_MEMBER_BUDGET, false },
     }
+    local world = GetInstanceInfo
     for _, row in ipairs(results) do
+        if row[4] ~= nil then
+            -- A running PvP match: out of combat, every aura but the raid buff is withheld.
+            C_Secrets.ShouldAurasBeSecret = function() return true end
+            C_Secrets.ShouldSpellAuraBeSecret = function(id) return id ~= 1459 end -- not 432778, its variant
+            C_Secrets.GetSpellAuraSecrecy = function(id) return id == 1459 and 0 or 2 end
+            GetInstanceInfo = function() return "Battleground", "pvp" end
+            module.config.showBattleground = row[4]
+            module:Refresh()
+            RunPass()
+        end
         local used, grown = Instructions(row[2]), Kilobytes(row[2])
         print(("buff reminders %s: %d instructions, %.2f KB per 100"):format(row[1], used, grown))
         assert(used <= row[3], "a " .. row[1] .. " cost " .. used .. " instructions (budget " .. row[3] .. ")")
         assert(grown < 1, "100 of the " .. row[1] .. " allocated " .. grown .. " KB")
     end
+    -- That battleground is off: the members' buffs are not read for it.
+    local readMember = C_UnitAuras.GetUnitAuraBySpellID
+    C_UnitAuras.GetUnitAuraBySpellID = function() error("a battleground that is off read a member's buff") end
+    Member()
+    C_UnitAuras.GetUnitAuraBySpellID = readMember
+    GetInstanceInfo = world
+    C_Secrets.GetSpellAuraSecrecy = function() return 2 end
+    C_Secrets.ShouldAurasBeSecret = function() return false end
+    C_Secrets.ShouldSpellAuraBeSecret = function() return C_Secrets.ShouldAurasBeSecret() end
     module:Disable()
     inventory, auras = nil, {}
 end

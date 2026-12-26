@@ -10,7 +10,7 @@ local KINDS = { "class", "personal", "consumable" }
 -- The areas a reminder shows in: All reminders have them as "<area>", each kind of reminder as "<kind>_<area>".
 local AREAS = { "showWorld", "showDungeonNormal", "showDungeonHeroic", "showDungeonMythic", "showMythicPlus",
     "showRaidNormal", "showRaidHeroic", "showRaidMythic", "showRaidFinder", "showTimewalking", "showScenarios" }
-Data.AREAS = AREAS
+Data.AREAS, Data.PVP_AREAS = AREAS, { "showBattleground", "showArena" }
 
 local function Section(key) return P.catalog.buffReminders.rules[key].section or false end
 
@@ -41,6 +41,11 @@ local function Rows(ALL, flags, ...)
     local rows = {}
     for index, key in ipairs({ ... }) do rows[index] = Row(ALL, key, flags) end
     return rows
+end
+
+-- The PvP areas of All reminders ("") or of one kind ("<kind>_"). WoW Forever has no arenas.
+local function PvPRows(ALL, prefix)
+    return { Row(ALL, prefix .. "showBattleground"), Row(ALL, prefix .. "showArena", { client = "retail" }) }
 end
 
 -- The parts this client has (a set) and the tiles among them in registry order (the picker home's parts).
@@ -169,7 +174,7 @@ Data[#Data + 1] = function(_, ALL)
         { "hide", "Hide when", "shown", ALL, locked = true },
         { "shown", Row(ALL, "instancesOnly"), Row(ALL, "hideMounted"), Row(ALL, "hideResting"), Row(ALL, "onlyInRange") },
         { "areas", "Where they show", "shown", ALL, locked = true },
-        { "shown", unpack(Rows(ALL, nil, unpack(AREAS))) },
+        Join({ "shown" }, Rows(ALL, nil, unpack(AREAS)), PvPRows(ALL, "")),
         { "timing", "How early", "shown", ALL, locked = true },
         { "shown", Row(ALL, "remindBeforeMinutes"), Row(ALL, "keystoneCover", { client = "retail" }),
             Row(ALL, "keystoneMinutes", { client = "retail" }) },
@@ -182,7 +187,7 @@ Data[#Data + 1] = function(_, ALL)
         for _, area in ipairs(AREAS) do
             group[#group + 1] = Row(ALL, kind .. "_" .. area, { editor = "kindAreas", control = kind .. "Areas" })
         end
-        rows[#rows + 1] = group
+        rows[#rows + 1] = Join(group, PvPRows(ALL, kind .. "_"))
     end
     return rows
 end

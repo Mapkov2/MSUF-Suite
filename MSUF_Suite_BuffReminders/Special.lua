@@ -30,7 +30,7 @@ end
 
 local function GroupCastAllowed(self)
     local instance = self.environment.instanceType
-    if not self.config.castGroupBuffs or not instance or instance == "arena" or instance == "pvp" then return false end
+    if not self.config.castGroupBuffs or not instance or R.PvPHidden(self) then return false end
     local dead, vehicle = UnitIsDeadOrGhost("player"), UnitInVehicle("player")
     return Public(dead) and dead == false and Public(vehicle) and vehicle == false
 end

@@ -1,6 +1,7 @@
 -- What a ready check and the planner's preparation row say about group reminders, on both clients: the player's own
 -- copy while its reminder is on, nothing about it once that reminder is off, and an ally reminder by its own answer.
--- The shipped reminder module evaluates the auras, PreparationStatus.lua reads its entries.
+-- The shipped reminder module evaluates the auras, PreparationStatus.lua reads its entries. In an arena or battleground a
+-- kind that is off there is not missing.
 -- usage: lua suite_buff_reminders_ready_check_contract.lua <root>
 local root = assert(arg[1], "repository root required")
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
@@ -12,7 +13,7 @@ local function eq(a, b, label) assert(a == b, label .. ": " .. tostring(a) .. " 
 
 local INTELLECT, BRONZE, SOURCE = 1459, 364342, 369459
 local NAMES = { [INTELLECT] = "Arcane Intellect", [BRONZE] = "Blessing of the Bronze", [SOURCE] = "Source of Magic" }
-local class, known, auras, instance, now = {}, {}, {}, 0, 1000
+local class, known, auras, instance, now, place = {}, {}, {}, 0, 1000, "party"
 local module, events, waiting
 
 local function Yes() return true end
@@ -20,6 +21,7 @@ local function No() return false end
 GetTime = function() return now end
 NS.IsCombatLocked, NS.InCombat, S.editMode = No, No, false
 C_Secrets.ShouldAurasBeSecret, C_Secrets.ShouldSpellAuraBeSecret = No, No
+C_Secrets.GetSpellAuraSecrecy = function(id) return C_Secrets.ShouldSpellAuraBeSecret(id) and 2 or 0 end
 C_UnitAuras.GetPlayerAuraBySpellID = function(id) return auras.player[id] end
 C_UnitAuras.GetUnitAuraBySpellID = function(unit, id) return auras[unit][id] end
 C_UnitAuras.GetAuraDataBySpellName = function(unit, name)
@@ -34,7 +36,7 @@ UnitIsUnit = function(unit, other) return unit == other end
 UnitIsConnected, UnitIsVisible, IsInGroup = Yes, Yes, Yes
 UnitIsDeadOrGhost, UnitInVehicle, UnitOnTaxi, IsMounted, IsResting, IsInRaid = No, No, No, No, No, No
 GetNumGroupMembers, GetNumSubgroupMembers = function() return 2 end, function() return 1 end
-GetInstanceInfo = function() return "Dungeon", "party", 1, "", 0, 0, false, 1 end
+GetInstanceInfo = function() return "Place", place, 1, "", 0, 0, false, 1 end
 C_PaperDollInfo = { GetTemporaryEnchantmentInfo = function() end }
 S.Finite = function(value) return type(value) == "number" end
 S.PublicText = function(text) return type(text) == "string" and text ~= "" and text or nil end
@@ -150,10 +152,44 @@ local function OwnCopy(client)
     Says(nil, 0, client .. "a profile without the own reminder")
 
     -- A copy the client withholds is unknown, neither missing nor there.
-    C_Secrets.ShouldAurasBeSecret = Yes
+    C_Secrets.ShouldAurasBeSecret, C_Secrets.ShouldSpellAuraBeSecret = Yes, Yes
     Enable()
     Says(nil, 0, client .. "withheld auras", 1)
-    C_Secrets.ShouldAurasBeSecret = No
+    -- A buff flagged as never secret is read in a battleground that is on, and only there.
+    C_Secrets.ShouldSpellAuraBeSecret = function(id) return id ~= INTELLECT end
+    Enable()
+    Says(nil, 0, client .. "withheld auras in a dungeon", 1)
+    place = "pvp"
+    for _, casting in ipairs({ false, true }) do
+        Login("MAGE", { INTELLECT }, { showBattleground = true, castGroupBuffs = casting })
+        -- Forever's name lookup can match any rank, so it stays unknown there.
+        if NS.Client.isForever then Says(nil, 0, client .. "a ranked buff in a match", 1)
+        else
+            Says("Missing Arcane Intellect", 1, client .. "a buff that is never withheld")
+            eq(module.list.entries[1].missingCount, 2, client .. "members missing a buff that is never withheld")
+            Gain("party1", INTELLECT)
+            eq(module.list.entries[1].missingCount, 1, client .. "a member got a buff that is never withheld")
+        end
+    end
+    place, C_Secrets.ShouldAurasBeSecret, C_Secrets.ShouldSpellAuraBeSecret = "party", No, No
+end
+
+-- A kind that is off in this arena or battleground is not missing there, in the note and in the planner's row. What the
+-- other areas say does not change.
+local function Consumables()
+    local function Case(where, settings, note, label)
+        place = where
+        local all = { classBuff = false, groupBuff = false, autoFood = true, showArena = true, showBattleground = true }
+        for key, value in pairs(settings) do all[key] = value end
+        Login("MAGE", { INTELLECT }, all)
+        Says(note, note and 1 or 0, where .. ", " .. label)
+    end
+    for where, own in pairs({ arena = "consumable_showArena", pvp = "consumable_showBattleground" }) do
+        Case(where, { [own] = false }, nil, "consumables off")
+        Case(where, { [own] = true }, "Missing Food", "consumables on")
+    end
+    Case("none", { consumable_showWorld = false }, "Missing Food", "consumables off")
+    place = "party"
 end
 
 -- An ally reminder is a group entry too, answered by the player's aura on the ally. Without the class buff in front of
@@ -170,11 +206,24 @@ local function AllyReminder()
     Lose("party1", SOURCE)
     eq(module.view.shown, 1, "the reminder for Source of Magic")
     Says("Missing Source of Magic", 1, "the ally lost Source of Magic")
+    -- Source of Magic is flagged as never secret: a running match still tells it. An ally buff that is withheld is unknown.
+    local settings = { classReminders = true, groupBuff = false, classBuff = false, showBattleground = true }
+    C_Secrets.ShouldAurasBeSecret = Yes
+    Enable(settings)
+    Says(nil, 0, "a withheld ally buff in a dungeon", 1)
+    place = "pvp"
+    Enable(settings)
+    Says("Missing Source of Magic", 1, "an ally buff that is never withheld")
+    C_Secrets.ShouldSpellAuraBeSecret = Yes
+    Login("EVOKER", { BRONZE, SOURCE }, settings)
+    Says(nil, 0, "a withheld ally buff", 1)
+    place, C_Secrets.ShouldAurasBeSecret, C_Secrets.ShouldSpellAuraBeSecret = "party", No, No
 end
 
 NS.Client.isForever, NS.Client.modernEquipment = false, true
 OwnCopy("Retail: ")
 AllyReminder()
+Consumables()
 NS.Client.isForever, NS.Client.modernEquipment = true, false
 NS.Client.ForeverBuild = function() end
 OwnCopy("Forever: ")

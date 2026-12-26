@@ -4,6 +4,7 @@ local NS, S = fixture.namespace.NS, fixture.namespace.Suite
 local module, Fire = fixture.module, fixture.fire
 local starting, combat, blocked, keyDown, restricted, raid, resting = false, false, false, false, false, false, false
 local class, cast, nearby
+local instance = "none"
 local spellReads, auraReads, rangeReads, driverWrites, throws = 0, 0, 0, 0, 0
 local member, range, phase = {}, {}, {}
 local secret = { secret = true }
@@ -41,7 +42,7 @@ C_Secrets.ShouldSpellAuraBeSecret = function() return restricted == secret and s
 C_UnitAuras.GetUnitAuraBySpellID = function(unit) return Read(member, unit) end
 C_UnitAuras.GetPlayerAuraBySpellID = function() return Read(member, "player") end
 C_UnitAuras.GetAuraDataBySpellName = function(unit) return Read(member, unit) end
-GetInstanceInfo = function() return "World", "none" end
+GetInstanceInfo = function() return "World", instance end
 UnitClass = function(unit)
     if unit == "party3" then return "Rogue", "ROGUE" end
     return class, class
@@ -134,6 +135,19 @@ local function Check(forever)
     assert(not module.view.allowed, "fixture did not hide the reminder")
     ExpectGroup(key, "party1")
     resting = false
+
+    -- Arenas and battlegrounds: no group cast until that area is on.
+    for area, option in pairs({ arena = "showArena", pvp = "showBattleground" }) do
+        instance = area
+        module:Refresh()
+        assert(not Click(key, "LeftButton", false), area .. ": a group cast while the area is off")
+        module.config[option] = true
+        module:Refresh()
+        ExpectGroup(key, "party1")
+        module.config[option] = false
+    end
+    instance = "none"
+    module:Refresh()
 
     S.editMode, blocked = true, false
     assert(not Click(key, "LeftButton", false), "edit mode accepted a cast")

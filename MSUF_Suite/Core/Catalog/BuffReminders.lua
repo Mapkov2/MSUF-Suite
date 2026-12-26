@@ -168,6 +168,7 @@ NS.SuiteCatalog[id].look = {
     end,
 }
 local DEFAULT_SIZE_TIP = "0 = default size"
+local PVP_TIP = "Blizzard hides most buffs from addons in PvP matches, so some reminders stay off there."
 local shortBuffWarning = B.Tooltip(Number("personalBuffWarningSeconds", "Class buff warning (seconds)", 0, 0, 300),
     "0 = use the general warning time")
 B.Section(id, "tracking", "General reminders", {
@@ -275,6 +276,8 @@ B.Section(id, "visibility", "All reminders", {
     Bool("showRaidFinder", "Raid Finder", true),
     Bool("showTimewalking", "Timewalking", true),
     Bool("showScenarios", "Scenarios and delves", true),
+    B.Tooltip(Bool("showBattleground", "Battlegrounds", false), PVP_TIP),
+    B.Tooltip(Bool("showArena", "Arenas", false), PVP_TIP),
 })
 B.Section(id, "readycheck", "Ready check", {
     Bool("readyCheckIssues", "Ready checks: show missing preparation", false),
@@ -293,6 +296,11 @@ local AREAS = {
     { "showRaidHeroic", "Heroic raids" }, { "showRaidMythic", "Mythic raids" },
     { "showRaidFinder", "Raid Finder" }, { "showTimewalking", "Timewalking" },
     { "showScenarios", "Scenarios and delves" },
+    { "showBattleground", "Battlegrounds" }, { "showArena", "Arenas" },
+}
+-- Retail's PvP instances disable flasks, food, runes and oils, so that kind starts off there.
+local OFF_BY_DEFAULT = {
+    consumable_showBattleground = not NS.Client.isForever, consumable_showArena = not NS.Client.isForever,
 }
 for _, group in ipairs({ { "class", "Class and group reminders" }, { "personal", "Personal spell reminders" },
     { "consumable", "Consumable and weapon reminders" } }) do
@@ -300,7 +308,10 @@ for _, group in ipairs({ { "class", "Class and group reminders" }, { "personal",
         Choice(group[1] .. "_glow", "Reminder border effect", 1, { "Global setting", "Normal", "Highlight", "Pulse" }),
         Color(group[1] .. "_glowColor", "Reminder highlight color", "ffd200"),
     }
-    for _, area in ipairs(AREAS) do rules[#rules + 1] = Bool(group[1] .. "_" .. area[1], area[2], true) end
+    for _, area in ipairs(AREAS) do
+        local key = group[1] .. "_" .. area[1]
+        rules[#rules + 1] = Bool(key, area[2], not OFF_BY_DEFAULT[key])
+    end
     B.Section(id, group[1] .. "Visibility", group[2], rules)
 end
 B.Section(id, "appearance", "Icons", {
@@ -371,6 +382,14 @@ rules.classDemonicSacrifice.enableKey = "classReminders"
 rules.classDemonicSacrifice.foreverClass = "WARLOCK"
 rules.foreverShadowProtection.hidden = rules.foreverSleepingBag.hidden
 rules.foreverShadowProtection.foreverClass = "PRIEST"
+-- PvP is no dungeon or raid, and a kind's own PvP choice matters once that area is on. WoW Forever has no arenas.
+for _, area in ipairs({ "showBattleground", "showArena" }) do
+    for _, kind in ipairs({ "", "class_", "personal_", "consumable_" }) do
+        local rule = rules[kind .. area]
+        rule.disabledBy, rule.enableKey = "instancesOnly", kind ~= "" and area or nil
+        rule.hidden = area == "showArena" and NS.Client.isForever or nil
+    end
+end
 rules.keystoneMinutes.requiresChoice = { key = "keystoneCover", values = { [3] = true } }
 -- Presentation dependencies for the menu: a setting that only matters while
 -- its switch is on (or a sound is chosen) is greyed otherwise. Greying never

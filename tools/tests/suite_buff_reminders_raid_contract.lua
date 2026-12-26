@@ -161,6 +161,27 @@ local function Check(forever)
     Flush()
     assert(row.unknown == 1, "public aura data did not recover")
 
+    -- A battleground that is on withholds everything but the raid buffs. That is asked once per spell, not per member.
+    if not forever then
+        local world, asked = GetInstanceInfo, 0
+        local spellSecret, secrecy = C_Secrets.ShouldSpellAuraBeSecret, C_Secrets.GetSpellAuraSecrecy
+        C_Secrets.ShouldSpellAuraBeSecret = function(id) if id == 1459 then asked = asked + 1 end return false end
+        C_Secrets.GetSpellAuraSecrecy = function(id) if id == 1459 then asked = asked + 1 end return Enum.SecrecyLevel.NeverSecret end
+        GetInstanceInfo = function() return "Battleground", "pvp" end
+        c.showBattleground, restricted = true, true
+        Event("PLAYER_ENTERING_WORLD")
+        assert(button.shown and button.count.text == coverage and row.unknown == 0, "coverage is unread in a battleground that is on")
+        buffs[missingUnit][1459] = { spellId = 1459, auraInstanceID = 102 }
+        asked = 0
+        for unit in pairs(roster) do Event("UNIT_AURA", unit, { isFullUpdate = true }) end
+        Flush()
+        assert(button.count.text == total .. "/" .. total, "a buff cast in the battleground was not counted")
+        assert(asked == 0, "a pass over the raid asked for the secrecy of one known spell " .. asked .. " times")
+        buffs[missingUnit][1459], c.showBattleground, restricted = nil, false, false
+        GetInstanceInfo, C_Secrets.ShouldSpellAuraBeSecret, C_Secrets.GetSpellAuraSecrecy = world, spellSecret, secrecy
+        Event("PLAYER_ENTERING_WORLD")
+    end
+
     -- The old reminders retain their independent category filter. The row
     -- alone follows the cursor too, and only while it shows.
     c.followCursor = true

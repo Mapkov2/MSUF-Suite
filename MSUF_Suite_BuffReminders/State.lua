@@ -79,8 +79,8 @@ R.STATE = {
     -- Where the player is (Preparation): the instance type (false while
     -- unreadable), the content setting key, whether a keystone has not
     -- started yet (preKey), the keystone's time limit and whether it started,
-    -- and whether nothing shows here (hidden: unreadable, arena, battleground,
-    -- or resting with "Hide while resting" on).
+    -- and whether nothing shows here (hidden: unreadable, an arena or
+    -- battleground that is off, or resting with "Hide while resting" on).
     environment = { "instanceType", "key", "preKey", "keystoneSeconds", "challengeStarted", "hidden" },
     -- The ready check note and its separate native mana rows share a hide
     -- timer. The cached curve depends only on the configured percentage.

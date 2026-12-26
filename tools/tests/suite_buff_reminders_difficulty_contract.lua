@@ -3,6 +3,8 @@
 -- difficulty 23 into 8 without a loading screen or a new zone; the client says
 -- so with PLAYER_DIFFICULTY_CHANGED. The event is followed only while an area
 -- a difficulty can lead to is switched off, and a fight reads nothing.
+-- Arenas and battlegrounds start switched off. A match withholds every aura but
+-- the ones Blizzard flags as never secret, also out of combat.
 local root = assert(arg[1], "repository root required")
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local function eq(a, b, label) assert(a == b, label .. ": " .. tostring(a) .. " ~= " .. tostring(b)) end
@@ -33,10 +35,14 @@ RegisterStateDriver, UnregisterStateDriver = Nothing, Nothing
 -- is missing. Auras are withheld in combat and in a running keystone, the
 -- enchant of a weapon is not.
 local combat, keystone, place, places = false, false, nil, 0
+-- match: the PvP match runs (its restriction is active). known: the player's spells; worn: their auras.
+local match, known, worn, auraReads = false, {}, {}, 0
+local NEVER_SECRET = { [6673] = true, [2823] = true, [315584] = true, [8679] = true, [381664] = true }
 local DIFFICULTIES = {
     [1] = { "Normal", "party" }, [2] = { "Heroic", "party", true },
     [23] = { "Mythic", "party", true, false, false, true }, [8] = { "Mythic Keystone", "party", true, true },
     [14] = { "Normal", "raid" }, [15] = { "Heroic", "raid", false, false, true }, [16] = { "Mythic", "raid", true, false, false, true },
+    arena = { "", "arena" }, pvp = { "", "pvp" },
     [5] = { "10 Player (Heroic)", "raid", true, false, false, false, 3 }, [9] = { "40 Player", "raid", true }, [242] = { "20 Player", "raid", true },
 }
 GetDifficultyInfo = function(id)
@@ -47,22 +53,33 @@ GetInstanceInfo = function()
     places = places + 1
     local d = DIFFICULTIES[place]
     if not d then return "World", "none", 0, "", 0, 0, false, 0 end
-    return "Instance", d[2], place, d[1], 5, 0, false, 2660
+    return "Instance", d[2], type(place) == "number" and place or 0, d[1], 5, 0, false, 2660
 end
 DifficultyUtil = { ID = { DungeonTimewalker = 24, RaidTimewalker = 33 } }
 C_ChallengeMode = { IsChallengeModeActive = function() return keystone end, GetMapTable = function() return {} end, GetMapUIInfo = Nothing }
 Enum = { SpellBookSpellBank = { Player = 0, Pet = 1 }, PowerType = { Mana = 0 },
-    ItemClass = { Consumable = 0 }, ItemConsumableSubclass = { Fooddrink = 5 } }
+    ItemClass = { Consumable = 0 }, ItemConsumableSubclass = { Fooddrink = 5 },
+    AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Map = 4, Chat = 5 },
+    AddOnRestrictionState = { Inactive = 0, Activating = 1, Active = 2 },
+    SecrecyLevel = { NeverSecret = 0, AlwaysSecret = 1, ContextuallySecret = 2 } }
 Constants = { InventoryConstants = { NumBagSlots = 4 } }
-C_SpellBook = { IsSpellKnown = No, IsSpellInSpellBook = No }
+C_SpellBook = { IsSpellKnown = function(id) return known[id] == true end, IsSpellInSpellBook = No }
 C_Spell = { GetSpellName = function(id) return "Spell " .. id end, GetSpellTexture = function(id) return id end }
 C_SpecializationInfo = { GetSpecialization = function() return 1 end, GetSpecializationInfo = function() return 71 end }
 C_Container = { GetContainerNumSlots = function() return 0 end, GetContainerItemID = Nothing }
 C_Item = { IsItemDataCachedByID = function() return true end, GetItemCount = function() return 0 end, GetItemIconByID = function(id) return id end,
     GetItemInfoInstant = function(id) return id, "Weapon", "Sword", "INVTYPE_WEAPON", 0, 2, 0 end }
 C_PaperDollInfo = { GetTemporaryEnchantmentInfo = Nothing }
-C_Secrets = { ShouldAurasBeSecret = function() return combat or keystone end }
-C_UnitAuras = { GetPlayerAuraBySpellID = Nothing, GetAuraDataBySpellName = Nothing }
+C_Secrets = { ShouldAurasBeSecret = function() return combat or keystone or match end,
+    ShouldSpellAuraBeSecret = function(id) return (combat or keystone or match) and not NEVER_SECRET[id] end,
+    GetSpellAuraSecrecy = function(id) return NEVER_SECRET[id] and 0 or 2 end }
+-- RequiresNonSecretAura: a withheld aura is no value, exactly like a missing one.
+local function Worn(id)
+    auraReads = auraReads + 1
+    if worn[id] and not C_Secrets.ShouldSpellAuraBeSecret(id) then return { spellId = id, auraInstanceID = id } end
+end
+C_UnitAuras = { GetPlayerAuraBySpellID = Worn, GetUnitAuraBySpellID = function(_, id) return Worn(id) end,
+    GetAuraDataBySpellName = function(_, name) return Worn(tonumber(name:match("%d+"))) end }
 C_Timer = { After = Nothing }
 GetTime = function() return 100 end
 UnitClass = function() return "Warrior", "WARRIOR" end
@@ -132,7 +149,9 @@ local function Client(isForever)
         local shown = {}
         for index, button in ipairs(module.view.buttons) do
             local entry = module.list.entries[index]
-            if entry and button.shown then shown[#shown + 1] = entry.slot and "oil" or "buff" end
+            if entry and button.shown then
+                shown[#shown + 1] = entry.slot and "oil" or entry.id == 6673 and "shout" or entry.poison and "poison" or "buff"
+            end
         end
         return table.concat(shown, "+")
     end
@@ -229,4 +248,141 @@ client.Fire("CHALLENGE_MODE_START", 503)
 eq(client.R.Threshold(client.module), 300, "the started keystone keeps the longer warning")
 client.Switch(8)
 eq(client.R.Threshold(client.module), 300, "the difficulty event forgot the started keystone")
+-- A raid buff the client never withholds stays unread in a keystone, also with the PvP areas on.
+known = { [6673] = true }
+for _, on in ipairs({ false, true }) do
+    client.Enter(23, { classBuff = true, showArena = on, showBattleground = on })
+    eq(client.Shown(), "shout+buff+oil", "before the keystone starts")
+    StartKeystone()
+    eq(client.Shown(), "oil", "the PvP reads reached a keystone, PvP areas on: " .. tostring(on))
+end
+known = {}
+
+-- Arenas and battlegrounds: each has its own switch, off until the player turns it on.
+local RESTRICTION, TYPE, STATE = "ADDON_RESTRICTION_STATE_CHANGED", Enum.AddOnRestrictionType, Enum.AddOnRestrictionState
+-- What UNIT_AURA carries while auras are withheld: nothing may look inside.
+local SECRET = setmetatable({}, { __index = function(_, key) error("a secret payload was read: " .. tostring(key)) end })
+issecretvalue = function(value) return rawequal(value, SECRET) end
+for _, name in ipairs({ "Mainline", "Forever" }) do
+    local forever = name == "Forever"
+    local pvp = Client(forever)
+    local module, defaults = pvp.module, nil
+    local function Shows(area, choices, expected, label)
+        pvp.Enter(area, choices)
+        eq(pvp.Shown(), expected, name .. ", " .. area .. ", " .. label)
+    end
+    known, worn = { [6673] = true }, {}
+    for _, area in ipairs({ "arena", "pvp" }) do Shows(area, {}, "", "a default profile") end
+    defaults = module.config
+    assert(defaults.showArena == false and defaults.showBattleground == false, name .. ": the PvP areas are not off by default")
+    eq(pvp.events[RESTRICTION], nil, name .. ": the match restriction is followed with both areas off")
+    -- Retail's PvP instances disable flasks, food, runes and oils: that kind starts off there, Forever's starts on.
+    local items = forever and "+oil" or ""
+    eq(defaults.consumable_showBattleground, forever, name .. ": the consumables' own battleground choice")
+    Shows("pvp", { showBattleground = true, classBuff = true }, "shout+buff" .. items, "battlegrounds on")
+    Shows("pvp", { showBattleground = true, consumable_showBattleground = true }, "buff+oil", "battlegrounds on, consumables chosen")
+    Shows("pvp", { showBattleground = true, personal_showBattleground = false, classBuff = true }, "shout" .. items, "personal reminders off")
+    Shows("pvp", { showArena = true }, "", "only arenas on")
+    Shows("arena", { showBattleground = true }, "", "only battlegrounds on")
+    Shows("arena", { showArena = true, class_showArena = true, classBuff = true }, "shout+buff" .. items, "arenas on")
+    Shows("pvp", { showBattleground = true, instancesOnly = true }, "", "only dungeons and raids")
+
+    -- The switch in the menu, inside the battleground.
+    Shows("pvp", { classBuff = true }, "", "before the choice")
+    module.config.showBattleground = true
+    module:Refresh()
+    eq(pvp.Shown(), "shout+buff" .. items, name .. ": the choice made in the battleground")
+    module.config.showBattleground = false
+    module:Refresh()
+    eq(pvp.Shown(), "", name .. ": the choice taken back in the battleground")
+    eq(pvp.events[RESTRICTION], nil, name .. ": the match restriction is still followed")
+
+    -- The match withholds the auras. Retail's raid buff stays readable, an ordinary buff never reads as missing.
+    -- Forever looks its ranks up by name, which cannot tell a withheld rank from a missing one.
+    pvp.Enter("pvp", { showBattleground = true, classBuff = true })
+    eq(pvp.Shown(), "shout+buff" .. items, name .. ": before the match")
+    assert(pvp.Fire(RESTRICTION, TYPE.PvPMatch, STATE.Activating), name .. ": the match restriction is not followed")
+    match = true
+    pvp.Fire("UNIT_AURA", "player", SECRET)
+    local running = (forever and "" or "shout") .. items
+    running = running:gsub("^%+", "")
+    eq(pvp.Shown(), running, name .. ": in the running match")
+    worn[6673] = true
+    pvp.Fire("UNIT_AURA", "player", SECRET)
+    eq(pvp.Shown(), forever and "oil" or "", name .. ": the raid buff cast in the running match")
+    worn[6673] = nil
+
+    -- A fight reads nothing; its end reads again while the match still runs.
+    pvp.Fire("PLAYER_REGEN_DISABLED")
+    combat, auraReads, places = true, 0, 0
+    pvp.Fire("UNIT_AURA", "player", SECRET)
+    pvp.Fire(RESTRICTION, TYPE.Combat, STATE.Active)
+    pvp.Fire(RESTRICTION, TYPE.PvPMatch, STATE.Inactive)
+    combat = false
+    pvp.Fire(RESTRICTION, TYPE.PvPMatch, STATE.Inactive)
+    eq(auraReads + places, 0, name .. ": a fight in a battleground read auras or the instance")
+    pvp.Fire("PLAYER_REGEN_ENABLED")
+    eq(pvp.Shown(), running, name .. ": after the fight")
+
+    -- The match ends: the lifted restriction reads everything again, any other restriction reads nothing.
+    auraReads = 0
+    pvp.Fire(RESTRICTION, TYPE.Combat, STATE.Inactive)
+    pvp.Fire(RESTRICTION, TYPE.PvPMatch, STATE.Active)
+    eq(auraReads, 0, name .. ": an unrelated restriction read auras")
+    match = false
+    pvp.Fire(RESTRICTION, TYPE.PvPMatch, STATE.Inactive)
+    eq(pvp.Shown(), "shout+buff" .. items, name .. ": after the match")
+
+    -- The match withholds the auras from the door on (the preparation area).
+    match = true
+    -- With the area off nothing is read for it.
+    auraReads = 0
+    Shows("pvp", { classBuff = true }, "", "withheld on entering, off")
+    eq(auraReads, 0, name .. ": a battleground that is off read auras")
+    Shows("pvp", { showBattleground = true, classBuff = true }, running, "withheld on entering")
+    match = false
+    module:Disable()
+    eq(next(pvp.events), nil, name .. ": disabled, the module still listens")
+end
+
+-- Retail's other raid buffs, with the auras Blizzard flags (SpellMisc 12.1.7.71586): a variant that no player casts
+-- (432778, 432661) is withheld and must not silence the buff.
+do
+    local player = UnitClass
+    for class, id in pairs({ MAGE = 1459, DRUID = 1126, PRIEST = 21562, SHAMAN = 462854 }) do
+        local client = Client(false)
+        UnitClass = function() return class, class end
+        NEVER_SECRET[id], known, worn, match = true, { [id] = true }, {}, true
+        client.Enter("arena", { showArena = true, classBuff = true, spellIDs = "", mainHandItem = "" })
+        eq(client.Shown(), "buff", class .. ": the raid buff is missing in the arena match")
+        worn[id] = true
+        client.Fire("UNIT_AURA", "player", SECRET)
+        eq(client.Shown(), "", class .. ": the raid buff was cast in the arena match")
+        NEVER_SECRET[id] = nil
+    end
+    UnitClass, known, worn, match = player, {}, {}, false
+end
+
+-- Rogue poisons are flagged as never secret too: a running match still tells the missing ones.
+do
+    local rogue, player, spec = Client(false), UnitClass, C_SpecializationInfo.GetSpecializationInfo
+    UnitClass = function() return "Rogue", "ROGUE" end
+    C_SpecializationInfo.GetSpecializationInfo = function() return 260 end
+    known, worn = { [2823] = true, [315584] = true, [3408] = true }, { [3408] = true }
+    NEVER_SECRET[3408], NEVER_SECRET[5761], NEVER_SECRET[381637] = true, true, true
+    rogue.Enter("arena", { showArena = true, autoRoguePoisons = true, spellIDs = "", mainHandItem = "" })
+    eq(rogue.Shown(), "poison", "the lethal poison is missing before the arena match")
+    match = true
+    rogue.Fire("UNIT_AURA", "player", SECRET)
+    eq(rogue.Shown(), "poison", "the lethal poison is missing in the arena match")
+    worn[315584] = true
+    rogue.Fire("UNIT_AURA", "player", SECRET)
+    eq(rogue.Shown(), "", "the poison applied in the arena match")
+    match, NEVER_SECRET[3408], worn[3408] = false, nil, nil
+    rogue = Client(false)
+    match = true
+    rogue.Enter("arena", { showArena = true, autoRoguePoisons = true, spellIDs = "", mainHandItem = "" })
+    eq(rogue.Shown(), "", "a poison kind with a withheld aura read as missing")
+    match, UnitClass, C_SpecializationInfo.GetSpecializationInfo, known, worn = false, player, spec, {}, {}
+end
 print("suite buff reminders difficulty contract: ok")

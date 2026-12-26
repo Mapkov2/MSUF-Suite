@@ -3735,6 +3735,8 @@ msufsuite.buffReminders.showRaidMythic	m, top size, hardest difficulty, final di
 msufsuite.buffReminders.showRaidFinder	lfr, lfg, queue, random, easy, solo queue, quick, casual
 msufsuite.buffReminders.showTimewalking	tw, time walk, legacy, old content, event, anniversary, past content, classic
 msufsuite.buffReminders.showScenarios	bountiful, cracked key, explorers, side content, quick content, world content
+msufsuite.buffReminders.showBattleground	bg, bgs, pvp, player vs player, random queue, epic bg, blitz, honor
+msufsuite.buffReminders.showArena	pvp, player vs player, rated, skirmish, solo shuffle, 2v2, 3v3, conquest
 msufsuite.buffReminders.remindBeforeMinutes	early warning, warn ahead, lead time, heads up, ahead of time, time left, running out, warning time
 msufsuite.buffReminders.keystoneCover	m+, m plus, timer, pre-key, pre pull, pull time, enough time, ready time
 msufsuite.buffReminders.keystoneMinutes	m+ timer, min left, minimum time, threshold, duration, lead time, pre key time, required time
@@ -3751,6 +3753,8 @@ msufsuite.buffReminders.class_showRaidMythic	m, top size, hardest difficulty, fi
 msufsuite.buffReminders.class_showRaidFinder	lfr, lfg, queue, random, easy, solo queue, quick, casual
 msufsuite.buffReminders.class_showTimewalking	tw, time walk, legacy, old content, event, anniversary, past content, classic
 msufsuite.buffReminders.class_showScenarios	bountiful, cracked key, explorers, side content, quick content, world content
+msufsuite.buffReminders.class_showBattleground	bg, bgs, pvp, player vs player, random queue, epic bg, blitz, honor
+msufsuite.buffReminders.class_showArena	pvp, player vs player, rated, skirmish, solo shuffle, 2v2, 3v3, conquest
 msufsuite.buffReminders.personal_glow	glow, pulse, flash, shine, blink, animation, sparkle, highlight style
 msufsuite.buffReminders.personal_glowColor	tint, colour, glow colour, shade, hue, warning colour, alert colour, pulse colour
 msufsuite.buffReminders.personal_showWorld	overworld, outdoors, field, zones, questing, outside, not instanced, quest areas
@@ -3764,6 +3768,8 @@ msufsuite.buffReminders.personal_showRaidMythic	m, top size, hardest difficulty,
 msufsuite.buffReminders.personal_showRaidFinder	lfr, lfg, queue, random, easy, solo queue, quick, casual
 msufsuite.buffReminders.personal_showTimewalking	tw, time walk, legacy, old content, event, anniversary, past content, classic
 msufsuite.buffReminders.personal_showScenarios	bountiful, cracked key, explorers, side content, quick content, world content
+msufsuite.buffReminders.personal_showBattleground	bg, bgs, pvp, player vs player, random queue, epic bg, blitz, honor
+msufsuite.buffReminders.personal_showArena	pvp, player vs player, rated, skirmish, solo shuffle, 2v2, 3v3, conquest
 msufsuite.buffReminders.consumable_glow	glow, pulse, flash, shine, blink, animation, sparkle, highlight style
 msufsuite.buffReminders.consumable_glowColor	tint, colour, glow colour, shade, hue, warning colour, alert colour, pulse colour
 msufsuite.buffReminders.consumable_showWorld	overworld, outdoors, field, zones, questing, outside, not instanced, quest areas
@@ -3777,6 +3783,8 @@ msufsuite.buffReminders.consumable_showRaidMythic	m, top size, hardest difficult
 msufsuite.buffReminders.consumable_showRaidFinder	lfr, lfg, queue, random, easy, solo queue, quick, casual
 msufsuite.buffReminders.consumable_showTimewalking	tw, time walk, legacy, old content, event, anniversary, past content, classic
 msufsuite.buffReminders.consumable_showScenarios	bountiful, cracked key, explorers, side content, quick content, world content
+msufsuite.buffReminders.consumable_showBattleground	bg, bgs, pvp, player vs player, random queue, epic bg, blitz, honor
+msufsuite.buffReminders.consumable_showArena	pvp, player vs player, rated, skirmish, solo shuffle, 2v2, 3v3, conquest
 msufsuite.chat.look	theme, template, skin, layout, prebuilt, quick setup, ready made, profile
 msufsuite.chat.minimalChrome	simple, clean, plain, stripped, bare, less clutter, no frame, lean
 msufsuite.chat.enabled	on off, turn on, disable, switch, master switch, turn off, power, activate

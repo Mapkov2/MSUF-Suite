@@ -116,14 +116,19 @@ end
 
 -- Where the tile's reminders show now, in words: every area is on for All reminders and for the kind, or some are.
 function Tiles.ShownText(kind)
-    local areas = P.BuffRemindersRegistryData.AREAS
-    local prefix, on = kind == "areas" and "" or kind:sub(5):lower() .. "_", 0
-    for _, area in ipairs(areas) do
-        if P.Get(ID, area) ~= false and P.Get(ID, prefix .. area) ~= false then on = on + 1 end
+    local data, rules = P.BuffRemindersRegistryData, P.catalog[ID].rules
+    local prefix, on, total = kind == "areas" and "" or kind:sub(5):lower() .. "_", 0, 0
+    for _, areas in ipairs({ data.AREAS, data.PVP_AREAS }) do
+        for _, area in ipairs(areas) do
+            if not rules[area].hidden then
+                total = total + 1
+                if P.Get(ID, area) ~= false and P.Get(ID, prefix .. area) ~= false then on = on + 1 end
+            end
+        end
     end
-    if on == #areas then return Tr("Everywhere") end
+    if on == total then return Tr("Everywhere") end
     if on == 0 then return Tr("Nowhere") end
-    return Tr("In %d of %d areas"):format(on, #areas)
+    return Tr("In %d of %d areas"):format(on, total)
 end
 
 local function Groups(mod, parts)

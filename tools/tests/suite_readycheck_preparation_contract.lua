@@ -16,7 +16,7 @@ local entries = {
     { kind = "item", id = 5, restock = true },
     { kind = "item", id = 6, present = false },
 }
-local owner = { active = true, list = { entries = entries }, listen = {} }
+local owner = { active = true, list = { entries = entries }, listen = {}, environment = {} }
 C_Spell = { GetSpellName = function(id) return "Spell " .. id end }
 C_Item = { GetItemInfo = function(id) return id == 5 and "Food stock" or secret end }
 local S = {

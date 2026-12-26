@@ -364,7 +364,7 @@ end
 -- (FillRoster).
 local function OwnAuraOn(unit, aliases, ally)
     if ally and unit == "player" then return false end
-    if R.AurasRestricted() then return nil end
+    if R.AurasRestricted() and not R.MatchReadable(aliases, NS.Client.isForever) then return nil end
     if not Eligible(unit) then return false end
     for i = 1, #aliases do
         local known, data = R.RankAura(unit, aliases[i], R.OWN_HELPFUL)
@@ -398,7 +398,7 @@ end
 local function GroupBuffReadable(aliases, ranked, checkSpell)
     -- Retail can expose a particular raid buff even with general aura
     -- restrictions. Forever's name lookup can match any rank of the aura.
-    if not checkSpell or ranked then return not R.AurasRestricted() end
+    if not checkSpell or ranked or R.matchReads then return not R.AurasRestricted() or R.MatchReadable(aliases, ranked) end
     for _, spellID in ipairs(aliases) do
         local secret = C_Secrets.ShouldSpellAuraBeSecret(spellID)
         if not Public(secret) or secret ~= false then return false end

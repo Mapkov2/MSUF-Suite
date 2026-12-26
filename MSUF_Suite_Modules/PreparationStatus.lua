@@ -61,6 +61,14 @@ local function MissingTotemTools(lines)
     return skipped
 end
 
+-- Whether an entry's kind is switched off in this arena or battleground (Retail
+-- disables consumables there), so nothing is missing.
+local function OffInPvP(owner, entry)
+    local environment = owner.environment
+    local area = environment.instanceType
+    return (area == "arena" or area == "pvp") and owner.config[entry.category .. "_" .. environment.key] == false
+end
+
 -- Read the reminder owner's evaluated entries and public bag counts on Ready Check.
 function S.ReadyCheckPreparation()
     if NS.InCombat() then return end
@@ -80,7 +88,8 @@ function S.ReadyCheckPreparation()
     local entries = Entries()
     for i = 1, entries and #entries or 0 do
         local entry = entries[i]
-        if not entry.dismissed and (entry.restock or PersonalState(entry) == false) then
+        if not entry.dismissed and (entry.restock or PersonalState(entry) == false)
+            and not OffInPvP(S.instances.buffReminders, entry) then
             local name = ReminderName(entry)
             if name then
                 route = route or "buffs"
@@ -114,12 +123,14 @@ function S.PlanningReadiness()
     else
         local missing, unknown, restock = 0, 0, 0
         for _, entry in ipairs(owner.list.entries) do
-            local present = PersonalState(entry)
-            if entry.restock then restock = restock + 1
-            elseif present == false then
-                missing = missing + 1
-            elseif present ~= true then
-                unknown = unknown + 1
+            if not OffInPvP(owner, entry) then
+                local present = PersonalState(entry)
+                if entry.restock then restock = restock + 1
+                elseif present == false then
+                    missing = missing + 1
+                elseif present ~= true then
+                    unknown = unknown + 1
+                end
             end
         end
         row.status = missing + restock > 0 and "missing" or (unknown > 0 or #owner.list.entries == 0) and "unknown" or "ready"

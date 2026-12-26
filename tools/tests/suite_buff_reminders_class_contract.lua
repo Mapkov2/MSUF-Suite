@@ -20,7 +20,7 @@ local MUTATIONS = {
     armorRank = { "Entries.lua", "local cast = FirstKnown(plan.ranks[auraID])", "local cast = auraID" },
     armorBind = { "Controller.lua", "then BindButton(self.view.buttons[index], entry) end", "then end" },
     armorExpiry = { "Controller.lua", "if entry.missingOnly then entry.expiresAt = nil end", "" },
-    armorSecret = { "Readers.lua", "if R.AurasRestricted() then return nil end", "" },
+    armorSecret = { "Readers.lua", "if R.AurasRestricted() and (entry.blockingAuras", "if false and (entry.blockingAuras" },
     known = { "Entries.lua", "return FirstKnown(plan.casts)", "return plan.casts[1]" },
     master = { "Data.lua", "not def.standalone and config.classReminders ~= true", "false" },
     forever = { "Data.lua", "if P.NS.Client.isForever then return def.forever end", "" },
@@ -116,7 +116,7 @@ C_Item = {
     end,
 }
 C_PaperDollInfo = { GetTemporaryEnchantmentInfo = function(slot) return enchants[slot] end }
-C_Secrets = { ShouldAurasBeSecret = function() return false end }
+C_Secrets = { ShouldAurasBeSecret = function() return false end, ShouldSpellAuraBeSecret = function() return false end }
 C_UnitAuras = {
     GetPlayerAuraBySpellID = function(id) return playerAuras[id] end,
     -- The ally reminders ask for the player's own aura on a member by name;

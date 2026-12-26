@@ -550,15 +550,53 @@ Nav.SelectPart("classBuff", { view = true })
 mw:RunTimers(100)
 local showIn = picked.widgets[#picked.widgets]
 local function ShowInText() return P.HM.GetControlLabel(showIn):GetText() end
-Check(picked.showKind == "kindClass" and showIn:IsShown() and ShowInText():find("Everywhere", 1, true),
-    "the class buff does not show in Everywhere: " .. tostring(ShowInText()))
-local areas = P.BuffRemindersRegistryData.AREAS
+-- Arenas and battlegrounds start off; WoW Forever counts no arenas.
+local areas, total = P.BuffRemindersRegistryData.AREAS, flavor == "Forever" and 12 or 13
+Check(picked.showKind == "kindClass" and showIn:IsShown() and ShowInText():find(("In 11 of %d areas"):format(total), 1, true),
+    "the class buff does not show in every area but PvP: " .. tostring(ShowInText()))
+-- A kind's own PvP choice counts once that area is on for all reminders: an untouched profile shows every kind as "Same as
+-- All reminders", and the button changes nothing the player cannot see there.
+local Visibility, PVP = P.ReminderVisibility, { "consumable_showBattleground", "consumable_showArena" }
+for _, kind in ipairs({ "class", "personal", "consumable" }) do
+    Check(Visibility.UsesGlobal(kind .. "Visibility"), kind .. ": a default profile does not show where all reminders show")
+end
+local choices = { P.Get(ID, PVP[1]), P.Get(ID, PVP[2]) }
+Visibility.Inherit("consumableVisibility")
+Check(P.Get(ID, PVP[1]) == choices[1] and P.Get(ID, PVP[2]) == choices[2], "Same as All reminders changed a greyed PvP switch")
+P.Set(ID, "showBattleground", true)
+Check(Visibility.UsesGlobal("consumableVisibility") == (flavor == "Forever"), "the consumables' own battleground choice is not told")
+-- A profile from Retail brings its arena choices to WoW Forever, where no switch shows them.
+if flavor == "Forever" then
+    P.Set(ID, "showArena", true)
+    P.Set(ID, "consumable_showArena", false)
+    Check(Visibility.UsesGlobal("consumableVisibility"), "an arena choice nobody can see counts on WoW Forever")
+    P.Set(ID, "showArena", false)
+    P.Set(ID, "consumable_showArena", choices[2])
+end
+-- "Show only in dungeons and raids" keeps every PvP area off, so their switches say so.
+P.Set(ID, "instancesOnly", true)
+for _, key in ipairs({ "showBattleground", "class_showBattleground" }) do
+    local open, reason = P.RuleEnabled(ID, P.catalog[ID].rules[key], nil, true, true)
+    Check(not open and tostring(reason):find("Show only in dungeons and raids", 1, true),
+        key .. " is open while reminders show only in dungeons and raids: " .. tostring(reason))
+end
+Check(Visibility.UsesGlobal("consumableVisibility"), "a greyed PvP choice lights Same as All reminders")
+Visibility.Inherit("consumableVisibility")
+Check(P.Get(ID, PVP[1]) == choices[1] and P.Get(ID, PVP[2]) == choices[2],
+    "Same as All reminders changed a PvP switch greyed by Show only in dungeons and raids")
+P.Set(ID, "instancesOnly", false)
+Check(P.RuleEnabled(ID, P.catalog[ID].rules.class_showBattleground, nil, true, true), "the class reminders' battleground switch stayed greyed")
+P.Set(ID, "showArena", true)
+picked:repaint()
+Check(ShowInText():find("Everywhere", 1, true), "both PvP areas on did not show: " .. tostring(ShowInText()))
+P.Set(ID, "showBattleground", false)
+P.Set(ID, "showArena", false)
 local savedArea = { P.Get(ID, "class_" .. areas[1]), P.Get(ID, areas[2]) }
 P.Set(ID, "class_" .. areas[1], false)
 P.Set(ID, areas[2], false)
 P.Refresh()
 mw:RunTimers(100)
-Check(ShowInText():find("In 9 of 11 areas", 1, true), "two areas off did not show: " .. tostring(ShowInText()))
+Check(ShowInText():find(("In 9 of %d areas"):format(total), 1, true), "two areas off did not show: " .. tostring(ShowInText()))
 P.Set(ID, "class_" .. areas[1], savedArea[1])
 P.Set(ID, areas[2], savedArea[2])
 showIn:GetScript("OnClick")(showIn)

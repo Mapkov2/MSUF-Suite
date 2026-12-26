@@ -27,10 +27,10 @@ local function LookTiles()
     return tiles
 end
 
--- The kinds of reminder and their home: border effect, then where it shows.
+-- The kinds of reminder and their home: border effect, then where it shows (PvP has a section of its own).
 local function KindHome(key, label, sub)
     return { key = key, label = label, sub = sub, tab = "shown", parts = { key },
-        sections = { "+Border effect", "+Where to show" } }
+        sections = { "+Border effect", "+Where to show", "+PvP" } }
 end
 
 local function Data()
@@ -55,8 +55,8 @@ local function Data()
             sections = { "+Anchor", "Beside the cursor" } },
         { key = "hide", label = "Hide when", sub = "Dungeons only, mounted, resting", tab = "shown", parts = { "hide" },
             sections = { "+Hide the reminders", "Allies" } },
-        { key = "areas", label = "Where they show", sub = "World, dungeons, raids", tab = "shown", parts = { "areas" },
-            sections = { "+Areas" } },
+        { key = "areas", label = "Where they show", sub = "World, dungeons, raids, PvP", tab = "shown", parts = { "areas" },
+            sections = { "+PvP", "+Areas" } },
         { key = "timing", label = "How early", sub = "Warning time, keystones", tab = "shown", parts = { "timing" },
             sections = { "+Warning time", "Before a keystone" } },
     }
@@ -84,7 +84,8 @@ local function Data()
         place = { ["Anchor"] = "anchorTarget point relativePoint", ["Beside the cursor"] = "followCursor" },
         hide = { ["Hide the reminders"] = "instancesOnly hideMounted hideResting", ["Allies"] = "onlyInRange" },
         areas = { ["Areas"] = "showWorld showDungeonNormal showDungeonHeroic showDungeonMythic showMythicPlus"
-            .. " showRaidNormal showRaidHeroic showRaidMythic showRaidFinder showTimewalking showScenarios" },
+            .. " showRaidNormal showRaidHeroic showRaidMythic showRaidFinder showTimewalking showScenarios",
+            ["PvP"] = "showBattleground showArena" },
         timing = { ["Warning time"] = "remindBeforeMinutes", ["Before a keystone"] = "keystoneCover keystoneMinutes" },
     }
     -- The rules of a part this client lacks (a Retail tile on Forever and the other way round) stay out.
@@ -93,10 +94,12 @@ local function Data()
     end
     for kind in pairs(kinds) do
         local prefix = kind:sub(5):lower() .. "_"
-        local areas = {}
+        local areas, pvp = {}, {}
         for _, area in ipairs(P.BuffRemindersRegistryData.AREAS) do areas[#areas + 1] = prefix .. area end
+        for _, area in ipairs(P.BuffRemindersRegistryData.PVP_AREAS) do pvp[#pvp + 1] = prefix .. area end
         rules[kind] = { ["Border effect"] = prefix .. "glow " .. prefix .. "glowColor",
-            ["Where to show"] = table.concat(areas, " ") }
+            ["Where to show"] = table.concat(areas, " "),
+            ["PvP"] = table.concat(pvp, " ") }
     end
     return { tabs = TABS, homes = homes, rules = rules, tiles = { ["icons/Border"] = LookTiles() } }
 end

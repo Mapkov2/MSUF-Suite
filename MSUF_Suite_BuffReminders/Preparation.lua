@@ -9,6 +9,7 @@ local PREP_EVENTS = { "CHALLENGE_MODE_START", "CHALLENGE_MODE_RESET", "CHALLENGE
 local DIFFICULTY_AREAS = { "showDungeonNormal", "showDungeonHeroic", "showDungeonMythic", "showMythicPlus",
     "showRaidNormal", "showRaidHeroic", "showRaidMythic", "showRaidFinder", "showTimewalking" }
 local AREA_SWITCHES = { "", "class_", "personal_", "consumable_" }
+local PVP_AREAS = { arena = "showArena", pvp = "showBattleground" }
 local READY_NOTE_GAP = 8
 
 -- The roster already observes player flags. Solo, borrow the event until
@@ -42,6 +43,12 @@ local function KeystoneLimit(instanceID)
             return timeLimit
         end
     end
+end
+
+-- Arenas and battlegrounds show nothing until their own switch is on.
+function R.PvPHidden(self)
+    local area = PVP_AREAS[self.environment.instanceType]
+    return area ~= nil and self.config[area] ~= true
 end
 
 function R.ReadEnvironment(self, event, onEvent)
@@ -84,9 +91,11 @@ function R.ReadEnvironment(self, event, onEvent)
     elseif instanceType == "scenario" then
         key = "showScenarios"
     end
-    environment.key = key
-    -- Nothing shows where the instance type is unreadable, in arenas and
-    -- battlegrounds, or while resting with that option on. Resting is read for
+    local pvpArea, pvpHidden = PVP_AREAS[instanceType], R.PvPHidden(self)
+    environment.key = pvpArea or key
+    R.matchReads = pvpArea ~= nil and not pvpHidden
+    -- Nothing shows where the instance type is unreadable, in a PvP area that
+    -- is off, or while resting with that option on. Resting is read for
     -- its own option only; PLAYER_UPDATE_RESTING keeps it current
     -- (SyncEnvironmentEvents). Allowed asks this one flag.
     local resting = self.config.hideResting == true and IsResting()
@@ -100,7 +109,7 @@ function R.ReadEnvironment(self, event, onEvent)
     elseif not flying and (self.listen.landing or event == "PLAYER_ENTERING_WORLD") then
         R.WatchTaxi(self, nil)
     end
-    environment.hidden = flying or instanceType == false or instanceType == "arena" or instanceType == "pvp"
+    environment.hidden = flying or instanceType == false or pvpHidden
         or Public(resting) and resting == true
 end
 
@@ -121,15 +130,27 @@ local function FollowEnvironment(self, event, callback)
     end
 end
 
+-- A match withholds auras. Its end gives them back without a loading screen,
+-- so everything is read again.
+local function RestrictionChanged(self, _, kind, state)
+    if self.listen.suspended or not (Public(kind) and Public(state)) then return end
+    if kind == Enum.AddOnRestrictionType.PvPMatch and state == Enum.AddOnRestrictionState.Inactive then
+        self:Update("all")
+    end
+end
+
 -- The resting event is followed only with "Hide while resting" on, the
 -- difficulty event (a keystone starts inside the dungeon) only while an area
--- it can lead to is off. A fight does not release them: the rare events are
--- ignored while suspended, and the combat end reads the environment again.
--- Without a callback both are released.
+-- it can lead to is off, the restriction event only while a PvP area is on.
+-- A fight does not release them: the rare events are ignored while suspended,
+-- and the combat end reads the environment again.
+-- Without a callback all are released.
 function R.SyncEnvironmentEvents(self, callback)
     local c = self.config
     FollowEnvironment(self, "PLAYER_UPDATE_RESTING", c.hideResting and callback)
     FollowEnvironment(self, "PLAYER_DIFFICULTY_CHANGED", DifficultyMatters(c) and callback)
+    FollowEnvironment(self, "ADDON_RESTRICTION_STATE_CHANGED",
+        callback and (c.showArena or c.showBattleground) and RestrictionChanged)
 end
 
 -- A profile saved before a setting existed lacks its key; the catalog default

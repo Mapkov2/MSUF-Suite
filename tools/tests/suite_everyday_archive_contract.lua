@@ -101,7 +101,7 @@ assert(rows[1].reason:find("switched off", 1, true) and rows[1].reason:find("Hid
     and rows[1].reason:find("opacity", 1, true), "all applicable configured causes explained")
 E:Load("MSUF_Suite_Modules/PreparationStatus.lua")
 assert(S.PlanningReadiness()[1].status == "unknown", "disabled reminder is not ready")
-S.instances.buffReminders = { active = true, list = { entries = { { present = true }, { present = false } } }, listen = {} }
+S.instances.buffReminders = { active = true, list = { entries = { { present = true }, { present = false } } }, listen = {}, environment = {} }
 assert(S.PlanningReadiness()[1].status == "missing", "existing missing result reused")
 S.instances.buffReminders.list.needsFullRefresh = true
 assert(S.PlanningReadiness()[1].status == "unknown", "stale owner cache is not ready")

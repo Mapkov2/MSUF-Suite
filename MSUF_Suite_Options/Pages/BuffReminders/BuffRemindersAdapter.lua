@@ -191,7 +191,7 @@ A.Words = {
     ownReminders = "own spell item custom composer add", readyCheckIssues = "ready check preparation",
     icons = "icon size shape border skin spacing columns", count = "count stack number font",
     alerts = "glow sound alert", place = "position anchor cursor x y", hide = "mounted resting dungeon only range",
-    areas = "world dungeon raid mythic scenario timewalking", timing = "warning time minutes keystone",
+    areas = "world dungeon raid mythic scenario timewalking pvp arena battleground bg", timing = "warning time minutes keystone",
 }
 
 -- The actions and fields the old page offered by control id: each lands on the row that builds it.

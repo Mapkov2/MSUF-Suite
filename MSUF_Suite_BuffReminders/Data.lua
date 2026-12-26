@@ -50,6 +50,10 @@ local CLASS_BUFF = {
 -- Forever SpellName, SpellLevels and SpellEffect (1.60.1.71139).
 -- Single-target ranks first, highest to lowest. The group version is also
 -- recognized and can be used when it is the only known spell in the family.
+-- Two of these auras come from no player's cast. They satisfy a reminder, but a
+-- match withholds them (SpellMisc 12.1.7.71586 and 12.2.0.71601 do not flag them
+-- as never secret), so they do not decide whether the buff can be read there.
+R.BUFF_VARIANTS = { [432661] = true, [432778] = true }
 local FOREVER_CLASS_BUFF = {
     DRUID = { cast = 1126, casts = { 9885, 9884, 8907, 5234, 6756, 5232, 1126 },
         groupCasts = { 21850, 21849 }, auras = { 1126, 21849 } },

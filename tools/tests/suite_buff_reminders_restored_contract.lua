@@ -54,6 +54,7 @@ local auras, namedAuras, inventory = {}, {}, {}
 Enum = {
     SpellBookSpellBank = { Player = 0, Pet = 1 }, PowerType = { Mana = 0 },
     ItemClass = { Consumable = 0 }, ItemConsumableSubclass = { Fooddrink = 5 },
+    SecrecyLevel = { NeverSecret = 0, AlwaysSecret = 1, ContextuallySecret = 2 },
 }
 Constants = { InventoryConstants = { NumBagSlots = 4 } }
 DifficultyUtil = { ID = { DungeonTimewalker = 24, RaidTimewalker = 33 } }
@@ -97,7 +98,9 @@ C_UnitAuras = {
     GetPlayerAuraBySpellID = function(id) return auras[id] end,
     GetAuraDataBySpellName = function(_, name) return namedAuras[name] end,
 }
-C_Secrets = { ShouldAurasBeSecret = function() return false end }
+C_Secrets = { ShouldAurasBeSecret = function() return false end,
+    ShouldSpellAuraBeSecret = function() return C_Secrets.ShouldAurasBeSecret() end,
+    GetSpellAuraSecrecy = function() return Enum.SecrecyLevel.ContextuallySecret end }
 C_Timer = { NewTimer = function(_, callback) return { callback = callback, Cancel = function(t) t.cancelled = true end } end,
     After = function() end }
 GetTime = function() return 100 end
@@ -548,6 +551,29 @@ do
     module:Refresh()
     eq(module.notices.healthstoneMissing, false, "the Healthstone in the bags was not seen")
     eq(#events.UNIT_AURA, 5, "the member events do not follow the party")
+    -- An arena or battleground that is on: the line leaves as soon as a Healthstone arrives, before and during the match.
+    do
+        local world, public = GetInstanceInfo, C_Secrets.ShouldAurasBeSecret
+        local function Line() return (module.notices.text or ""):find("Healthstone", 1, true) ~= nil end
+        for kind, option in pairs({ arena = "showArena", pvp = "showBattleground" }) do
+            GetInstanceInfo = function() return kind, kind, 0, "" end
+            for _, running in ipairs({ false, true }) do
+                C_Secrets.ShouldAurasBeSecret = function() return running end
+                inventory[5512], module.config[option] = 0, nil
+                module:Refresh()
+                assert(not Line(), kind .. ": the Healthstone line shows while the area is off")
+                module.config[option] = true
+                module:Refresh()
+                assert(Line(), kind .. ": no Healthstone line, match running: " .. tostring(running))
+                inventory[5512] = 1
+                Event("BAG_UPDATE_DELAYED")
+                assert(not Line(), kind .. ": the Healthstone line stayed after one arrived, match running: " .. tostring(running))
+            end
+            module.config[option] = nil
+        end
+        GetInstanceInfo, C_Secrets.ShouldAurasBeSecret = world, public
+        module:Refresh()
+    end
     -- The Rogue leaves (party tokens move up): no class with a buff changed.
     Fight("a Healthstone used, a pet set passive, a member left", function()
         inventory[5512] = 0

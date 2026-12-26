@@ -10,6 +10,7 @@ local QUESTION_MARK = 134400
 local EMPTY = {}
 local FOOD_ICONS = R.FOOD_ICONS
 local FOOD_AURAS = R.FOOD_AURAS
+local BUFF_VARIANTS = R.BUFF_VARIANTS
 local GetItemCount = C_Item.GetItemCount
 local PLAYER_BANK = Enum.SpellBookSpellBank.Player
 local rankNames = {}
@@ -42,6 +43,33 @@ end
 function R.AurasRestricted()
     local restricted = C_Secrets.ShouldAurasBeSecret()
     return not Public(restricted) or restricted ~= false
+end
+
+local neverSecret = {}
+local function SpellPublic(spellID)
+    local never = neverSecret[spellID]
+    if never == nil then
+        local level = C_Secrets.GetSpellAuraSecrecy(spellID)
+        never = Public(level) and level == Enum.SecrecyLevel.NeverSecret
+        neverSecret[spellID] = never
+    end
+    if never then return true end
+    local secret = C_Secrets.ShouldSpellAuraBeSecret(spellID)
+    return Public(secret) and secret == false
+end
+
+-- An arena or battleground that is on (R.matchReads) still reads the auras
+-- Blizzard does not withhold there: Retail's raid buffs, Rogue poisons and a few
+-- more. A name lookup (ranked) cannot tell a withheld rank from a missing one,
+-- and WoW Forever flags no player's buff (SpellMisc 1.60.1.71619, 1.60.2.71567).
+function R.MatchReadable(ids, ranked, id)
+    if ranked or not R.matchReads then return false end
+    if not ids then return SpellPublic(id) end
+    for index = 1, #ids do
+        local spellID = ids[index]
+        if not BUFF_VARIANTS[spellID] and not SpellPublic(spellID) then return false end
+    end
+    return true
 end
 
 function R.Clear(t)
@@ -162,7 +190,10 @@ end
 -- else whether the player has one of the entry's auras, with its timing.
 function R.AuraPresent(entry)
     if entry.tracking == "treasure" then return R.TrackingPresent(entry.tracking) end
-    if R.AurasRestricted() then return nil end
+    if R.AurasRestricted() and (entry.blockingAuras or entry.suppressAura
+        or not R.MatchReadable(entry.aliases, entry.ranked, entry.aura)) then
+        return nil
+    end
     if entry.blockingAuras then
         local blocking, instanceID = BlockingAura(entry.blockingAuras)
         if blocking ~= false then return blocking, instanceID end
@@ -508,7 +539,7 @@ end
 function R.ReadPoisonState(state)
     local active, instanceIDs = state.active, state.instanceIDs
     Clear(instanceIDs)
-    local count, unknown = 0, R.AurasRestricted()
+    local count, unknown = 0, R.AurasRestricted() and not R.MatchReadable(state.aliases)
     state.auraInstanceID = nil
     for _, spellID in ipairs(unknown and EMPTY or state.aliases) do
         local data = C_UnitAuras.GetPlayerAuraBySpellID(spellID)
