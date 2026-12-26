@@ -31,7 +31,9 @@ local function Offer(source, map, x, y, name)
         if not Suite.Public(pin) then return end
         if pin and Navigation.CHOSEN[Navigation.selectedSource] then
             if Navigation.reached ~= Navigation.generation or not Navigation.IsSelectedPoint(pin) then return end
-        elseif pin and not Navigation.GuideOwnsPin(pin) then return end
+        elseif pin and not Navigation.GuideOwnsPin(pin) then
+            return
+        end
     end
     if Navigation.Select({ map = map, x = x, y = y, name = Suite.PublicText(name) or Suite.Text("Guide destination"),
         list = source }, source) then
