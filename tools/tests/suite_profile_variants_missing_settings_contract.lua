@@ -152,7 +152,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     label = OTHER[flavor] .. " to " .. flavor .. " late Suite"
     local first, second = flavor == "Forever" and 1 or 62, flavor == "Forever" and 2 or 63
     local schema = Schema({ Field("cooldownManager", "specPositions", false),
-        Field("chat", "windowWidth", 640), Field("chat", "windowHeight") }, {})
+        Field("chat", "windowWidth", 640), Field("chat", "windowHeight"), Field("chat", "lockWindowSize") }, {})
     schema.entries[1].conditions = { specs = { [tostring(first)] = true } }
     sender.env.MSUF_DB.profileVariants = schema
     local frames = assert(sender.Host.MSUF_ExportSelectionToString("all"))
@@ -162,7 +162,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         assert(host.MSUF_ImportFromString(frames))
         local db = mw.env.MSUF_DB
         local before = Sets(db.profileVariants, "Dungeon")
-        Check(before == "chat.windowHeight=default chat.windowWidth=640 cooldownManager.specPositions=false",
+        Check(before == "chat.lockWindowSize=default chat.windowHeight=default chat.windowWidth=640 cooldownManager.specPositions=false",
             "import lost the dormant patch")
         assert(variants.BeginRecording("Dungeon"))
         assert(variants.SaveRecording())
@@ -199,11 +199,15 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         "saving with Suite lost an untouched default equal to the base")
     variants.Restore()
     assert(receiver.Suite.Suite.Set("chat", "windowHeight", height + 10))
+    assert(receiver.Suite.Suite.Set("chat", "lockWindowSize", true))
     assert(variants.BeginRecording("Dungeon"))
     Check(chat.windowHeight == height, "the variant followed a later base edit instead of its default")
+    Check(chat.lockWindowSize == false, "the variant did not resolve the false default")
     assert(variants.SaveRecording())
     Check(Sets(db.profileVariants, "Dungeon"):find("chat.windowHeight=default", 1, true),
         "saving with Suite replaced an untouched default with a fixed value")
+    Check(Sets(db.profileVariants, "Dungeon"):find("chat.lockWindowSize=default", 1, true),
+        "saving with Suite replaced a reset with a fixed false")
     assert(variants.BeginRecording("Dungeon"))
     assert(receiver.Suite.Suite.Set("chat", "windowHeight", height + 20))
     assert(variants.SaveRecording())
@@ -213,28 +217,57 @@ end
 
 -- Startup repairs the stored layout after binding the profile, before its variant is applied.
 do
-    local w = World("Mainline")
+    local sync
+    local w = World("Mainline", function(mw)
+        sync = mw.core.ProfileSync
+        assert(mw.core.PublicGlobals.MSUF_CreateProfile("Member"))
+        assert(sync.Replace({ { name = "CDM", members = { [mw.env.MSUF_ActiveProfile] = true, Member = true },
+            modules = { ["suite:cooldownManager"] = true } } }))
+    end)
     local suite, db, variants = w.Suite, w.env.MSUF_DB, w.Variants
     local profiles, store = suite.SuiteProfiles, suite.Database
     local owner = assert(profiles.Active())
     assert(store.Create("Other", true))
+    assert(store.Create("Member", true))
+    local function Member() return store.GetProfile("Member").suite.modules.cooldownManager end
     suite.Suite.started = false
     local function Login(baseY, overlayY, rebind)
         variants.Restore()
         local config = suite.Suite.Config("cooldownManager")
         config.enabled, config.ext_anchor, config.ext_y, config.def_x = true, 3, baseY, 137
-        if rebind then assert(store.Activate("Other", nil, true)) end
+        if rebind then
+            local member = Member()
+            member.ext_anchor, member.ext_y, member.def_x, member.def_y = 3, -150, 55, 29
+            assert(store.Activate("Other", nil, true))
+        end
         db.profileVariants = Schema({ Field("cooldownManager", "ext_y", overlayY) }, {})
         db.profileVariants.entries[1].conditions = {}
         local receipt = { status = "complete", profile = "forever", frameProfileName = owner }
         suite.RootDB.installation = receipt
         assert(profiles.SyncActive(owner, true))
-        if rebind then assert(variants.HasExternalOverlay("suiteModules"), "binding did not apply the variant") end
+        local repair = baseY == -380
+        if rebind then
+            assert(variants.HasExternalOverlay("suiteModules"), "binding did not apply the variant")
+            if not repair then suite.Suite.Config("cooldownManager").def_y = -57 end
+        end
         suite.ProfileVariants.Start(false, profiles.EnsureRetailForeverCooldownLayout)
         config = suite.Suite.Config("cooldownManager")
         assert(receipt.foreverAnchorRevision == 1 and config.ext_y == overlayY, "repair changed the live variant")
+        if rebind then
+            -- A profile switch can flush before the delayed Start(true).
+            assert(w.Host.MSUF_SwitchProfile("Member"))
+            local member = suite.Suite.Config("cooldownManager")
+            assert(member.ext_anchor == 3 and member.ext_y == -150 and member.def_x == 55,
+                "startup synced the repair to another profile")
+            assert(member.def_y == (repair and 29 or -57), "startup synced the wrong vertical offset")
+            assert(w.Host.MSUF_SwitchProfile(owner))
+            config = suite.Suite.Config("cooldownManager")
+            assert(config.ext_y == overlayY, "switching back lost the live variant")
+            config.def_y = 61
+            assert(sync.Flush())
+            assert(Member().def_y == 61, "the first edit after startup did not sync")
+        end
         variants.Restore()
-        local repair = baseY == -380
         assert(config.ext_anchor == (repair and 14 or 3) and config.ext_y == (repair and 0 or baseY)
             and config.def_x == (repair and 0 or 137), "repair used the variant instead of the stored layout")
         assert(Sets(db.profileVariants, "Dungeon") == "cooldownManager.ext_y=" .. overlayY, "repair rewrote the variant")

@@ -425,9 +425,10 @@ function P.OnActivated(name, settled, repair)
         NormalizeBase(name, Suite.Database.GetProfile(name))
     end
     -- Keep startup repairs on the stored profile, including on hosts without variants.
-    if repair then Suite.Dispatch(repair) end
+    local repaired = repair and Suite.Dispatch(repair)
     if refresh then runtime.Apply("SUITE_PROFILE_VARIANT_ACTIVATE", false) end
-    if active then S.RebaseExternal("suiteModules", settled) end
+    -- Binding may already have seeded sync. Only a layout change makes that baseline stale.
+    if active then S.RebaseExternal("suiteModules", settled or repaired == true) end
 end
 
 function P.Start(settled, repair)
