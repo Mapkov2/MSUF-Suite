@@ -785,6 +785,8 @@ function Module:Refresh()
 end
 
 function Module:Disable()
+    -- Release cancels the queued advances, but the module is reused on enable.
+    self.nextPoint, self.nextGeneration, self.nextTravelGeneration = nil, nil, nil
     Suite.ToolListWindow.Close(self)
     Navigation.SetQuests(nil)
     if self.arrivalHandle then
