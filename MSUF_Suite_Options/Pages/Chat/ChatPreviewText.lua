@@ -22,7 +22,8 @@ local URL = "https://www.example.com/msuf"
 -- Chat type colors when the client has no ChatTypeInfo (Blizzard's defaults).
 local FALLBACK = { SYSTEM = { 1, 1, 0 }, GUILD = { .25, 1, .25 }, PARTY = { .667, .667, 1 }, WHISPER = { 1, .5, 1 } }
 -- Sample senders and their classes (fixed: the preview shows no real player).
-local SENDERS = { guild = { "Mapko", "MAGE" }, party = { "Kaelith", "PRIEST" }, mention = { "Lyria", "HUNTER" } }
+local SENDERS = { guild = { "Mapko", "MAGE" }, party = { "Kaelith", "PRIEST" }, mention = { "Lyria", "HUNTER" },
+    trade = { "Corvin", "WARLOCK" }, reply = { "Kazzara", "DRUID" }, whisper = { "Thrynn", "HUNTER" } }
 -- Group prefixes as Messages.lua's CHANNELS shortens them.
 local CHANNELS = { GUILD = { "CHAT_GUILD_GET", "[Guild]", "[G]" }, PARTY = { "CHAT_PARTY_GET", "[Party]", "[P]" } }
 
@@ -76,6 +77,18 @@ local function Prefix(c, chatType)
     return c.shortenChannels and entry[3] or label
 end
 
+-- The world channel's label, shortened as Messages.lua's ShortLabel does.
+local function TradeLabel(c)
+    local label = Tr("[4. Trade]")
+    local short, channel = label:match("^%[(%d+)%. (.+)%]$")
+    if not c.shortenChannels or not short then return label end
+    for pair in c.channelShortcuts:gmatch("[^;]+") do
+        local name, shortcut = pair:match("^%s*(.-)%s*=%s*(.-)%s*$")
+        if name == channel and #shortcut > 0 and #shortcut <= 12 then short = shortcut end
+    end
+    return "[" .. short .. "]"
+end
+
 local function ClassIcon(c, class)
     if not c.showClassIcons then return "" end
     local atlas = Plain(GetClassAtlas(class))
@@ -116,7 +129,9 @@ function Text.Lines(c)
     local stamp = Text.Stamp(c)
     local muted = c.allTimestamps and c.separateHeader and c.headerToolbar and not c.copyOnTimestamp
         and c.timestampFormat == "%H:%M" and Paint(c.tabInactiveColor, stamp)
-    local system, guild, party = TypeHex("SYSTEM"), TypeHex("GUILD"), TypeHex("PARTY")
+    local system, guild, party, tell = TypeHex("SYSTEM"), TypeHex("GUILD"), TypeHex("PARTY"), TypeHex("WHISPER")
+    -- What starts a line of `base` color: its time, then the channel.
+    local function Start(base, label) return (muted and Inner(base, muted) or stamp) .. (label and label .. " " or "") end
     local online = Plain(ERR_FRIEND_ONLINE_SS)
     local name = SENDERS.mention[1]
     local label = c.colorMentionNames and Inner(system, Paint(ClassHex(SENDERS.mention[2]), name)) or name
@@ -125,15 +140,14 @@ function Text.Lines(c)
     local guildBody = Paint(guild, Tr("Guide is up at %s, bring %s."):format(url, Inner(guild, ItemLink(c))))
     local partyBody = Paint(party, Tr("Ready when you are, %s."):format(Mention(c, party)))
     local lines = {
-        Paint(system, (muted and Inner(system, muted) or stamp) .. online),
-        Paint(guild, (muted and Inner(guild, muted) or stamp) .. Prefix(c, "GUILD") .. " ") .. Sender(c, "guild") .. Paint(guild, ": ") .. guildBody,
-        Paint(party, (muted and Inner(party, muted) or stamp) .. Prefix(c, "PARTY") .. " ") .. Sender(c, "party") .. Paint(party, ": ") .. partyBody,
+        Paint(system, Start(system) .. online),
+        Paint(guild, Start(guild, Prefix(c, "GUILD"))) .. Sender(c, "guild") .. Paint(guild, ": ") .. guildBody,
+        Paint(party, Start(party, Prefix(c, "PARTY"))) .. Sender(c, "party") .. Paint(party, ": ") .. partyBody,
     }
-    local trade = Paint("ff9999", stamp .. Tr("[4. Trade]") .. " ") .. Paint("8788ee", "Corvin")
+    local trade = Paint("ff9999", Start("ff9999", TradeLabel(c))) .. Sender(c, "trade")
         .. Paint("ff9999", ": " .. Tr("LF 2 for Karazhan, whisper me"))
-    local sender = Inner("ff80ff", Paint("abd473", "Thrynn"))
-    local whisper = Paint("abd473", stamp) .. Paint("ff80ff", Tr("%s whispers: Do you have a spare flask?"):format(sender))
-    local group = Paint(guild, stamp .. Prefix(c, "GUILD") .. " ") .. Paint("ff7c0a", "Kazzara") .. Paint(guild, ": " .. Tr("gz %s!"):format("Mapko"))
+    local whisper = Paint(tell, Start(tell) .. Tr("%s whispers: Do you have a spare flask?"):format(Inner(tell, Sender(c, "whisper"))))
+    local group = Paint(guild, Start(guild, Prefix(c, "GUILD"))) .. Sender(c, "reply") .. Paint(guild, ": " .. Tr("gz %s!"):format("Mapko"))
     local history = { trade, group, lines[3], whisper, group, trade, lines[3], whisper, group }
     for _, line in ipairs(lines) do history[#history + 1] = line end
     return table.concat(history, "\n")

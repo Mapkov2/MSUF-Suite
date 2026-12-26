@@ -419,14 +419,26 @@ local stamp = (env.date or os.date)("[%H:%M]")
 Check(select(2, lines:gsub(stamp:gsub("%p", "%%%0"), "")) == 12, "a sample line has no timestamp")
 Check(lines:find("[G]", 1, true) and lines:find("[P]", 1, true), "channel prefixes are not shortened")
 Check(lines:find("|A:classicon-mage:12:12|a ", 1, true), "no class icon before the sender")
+local function Count(text) return select(2, lines:gsub(text:gsub("%p", "%%%0"), "")) end
+Check(Count("|A:classicon-") == 11, "a line with a sender has no class icon")
+Check(Count("[4]") == 2 and Count("[4. Trade]") == 0, "the world channel is not shortened to its number")
+Check(Count("|cffabd473" .. stamp) == 0, "the whisper's time is drawn in the sender's class color")
 Check(lines:find("|TInterface\\Icons\\INV_Misc_Rune_01:0|t ", 1, true), "no item icon before the item link")
 Check(lines:find("|Hmsufurl:", 1, true), "the URL is not a link")
 Check(lines:find("|cffff3366pull|r", 1, true), "the keyword is not highlighted")
+local header = { headerToolbar = c.headerToolbar, separateHeader = c.separateHeader }
+assert(P.SetMany("chat", { channelShortcuts = "Guild=G; Trade = T", timestampFormat = "%H:%M", headerToolbar = true, separateHeader = true }))
+lines = Text.Lines(c)
+Check(Count("[T]") == 2, "the world channel shortcut does not show")
+Check(Count("|cff" .. c.tabInactiveColor .. (env.date or os.date)("%H:%M")) == 12, "a sample line's time is not muted")
+assert(P.SetMany("chat", { channelShortcuts = "", timestampFormat = "[%H:%M]", headerToolbar = header.headerToolbar,
+    separateHeader = header.separateHeader }))
 assert(P.SetMany("chat", { allTimestamps = false, shortenChannels = false, showClassIcons = false, showItemIcons = false,
     linkURLs = false, highlightKeywords = false, colorMentionNames = true }))
 lines = Text.Lines(c)
 Check(not lines:find("|A:", 1, true) and not lines:find("|T", 1, true) and not lines:find("|H", 1, true),
     "tools that are off still decorate the sample")
+Check(Count("[4. Trade]") == 2, "the world channel is shortened while shortening is off")
 Check(lines:find("Lyria|r", 1, true) and lines:find("has come online", 1, true), "no class colored name or system line")
 if P.supportsDropdownPreview then
     local field = env.CreateFrame("Frame", nil, chat.viewport)
