@@ -67,6 +67,8 @@ local function KeyAvailable(mod, key)
     local part = mod.registry.PartOf(key)
     local record = mod.registry.Setting(key)
     if not part or not record or not OnClient(part.row.client) or not OnClient(record.client) then return false end
+    -- Micro Bar layout fields kept for the standalone skin window have no integrated controls.
+    if part.key == "microBar" and record.noControl and record.keep then return false end
     if key:find("^" .. TOAST .. ":") then return Store.ToastHere() and Store.ToastRule(key) ~= nil end
     return Missing(part) == nil
 end
