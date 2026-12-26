@@ -23,6 +23,10 @@ local OwnBorderedParts = C.OwnBorderedParts
 local HeaderTop, DockSelection = C.HeaderTop, C.DockSelection
 local RGB = S.RGB
 
+-- The window the sidebar stands at. SELECTED_DOCK_FRAME follows only clicks on tabs, not a closed tab or the
+-- dock's overflow list.
+local function ShownWindow() return DockSelection() or _G.ChatFrame1 end
+
 local function SidebarClassColor(c)
     if not c.sidebarClassColor then return end
     local _, token = UnitClass("player")
@@ -170,10 +174,7 @@ local function SidebarClick(button, mouseButton)
         return S.Open("dungeonPortals")
     end
     if definition.scroll then
-        -- The window the sidebar stands at. SELECTED_DOCK_FRAME follows only clicks on tabs, not a closed tab or the
-        -- dock's overflow list.
-        local shown = DockSelection() or _G.ChatFrame1
-        shown:ScrollToBottom()
+        ShownWindow():ScrollToBottom()
         return
     end
     if definition.menu then return end
@@ -552,6 +553,8 @@ end
 local function CreateSidebar(self, visual)
     local sidebar = S.CreateFrame("Frame", nil, UIParent)
     sidebar:EnableMouse(false)
+    -- Taller than a low window: at the top of the screen it moves down instead of leaving it.
+    sidebar:SetClampedToScreen(true)
     visual.sidebarFrame = sidebar
     visual.buttons = {}
     for i, definition in ipairs(SIDEBAR_BUTTONS) do
@@ -565,10 +568,37 @@ local function CreateSidebar(self, visual)
     return sidebar
 end
 
+local function Slot(index, c)
+    if index <= 5 then return index - 1 end
+    return index == 7 and C.SidebarButtonAvailable(6, c) and 5 or 4
+end
+
+-- The height the icons at their own places need, "Newest messages" below the others.
+local function IconsHeight(c)
+    local rows, scroll, gap = 0, 0, c.sidebarGap or 2
+    for index, definition in ipairs(SIDEBAR_BUTTONS) do
+        if not c["sidebarButton" .. index .. "Moved"] and C.SidebarButtonAvailable(index, c) then
+            if not definition.scroll then
+                rows = math.max(rows, Slot(index, c) + 1)
+            elseif c.scrollButtonPlace ~= 2 then
+                scroll = 1
+            end
+        end
+    end
+    return 9 - gap + (rows + scroll) * (24 + gap)
+end
+
+-- How far the sidebar reaches above the window. Beside a low one it grows upwards: below, the screen may end.
+function C.SidebarTop(c, frame)
+    local top, height = math.max(24, HeaderTop(c, frame)), frame:GetHeight()
+    if S.Finite(height) then top = math.max(top, IconsHeight(c) - height - c.padding) end
+    return top
+end
+
 -- Follows the selected docked window (RefreshSelection calls this on tab changes).
 function C.PlaceSidebar(self, sidebar, frame)
     local c = self.config
-    local top = math.max(24, HeaderTop(c, frame))
+    local top = C.SidebarTop(c, frame)
     sidebar:ClearAllPoints()
     if c.sidebarSide == 2 then
         sidebar:SetPoint("TOPLEFT", frame, "TOPRIGHT", c.padding, top)
@@ -582,6 +612,15 @@ function C.PlaceSidebar(self, sidebar, frame)
 end
 local PlaceSidebar = C.PlaceSidebar
 
+-- After the window's height changed.
+function C.FitSidebar()
+    local primary = M.visuals[_G.ChatFrame1]
+    local sidebar = primary and primary.sidebarFrame
+    if not sidebar or not sidebar:IsShown() then return end
+    PlaceSidebar(M, sidebar, ShownWindow())
+    C.UpdateWindowMoverBounds(M)
+end
+
 -- Shared by the live sidebar and the owned menu sample.
 function C.PlaceSidebarButton(button, c, index, sidebar, frame, scroll)
     local prefix = "sidebarButton" .. index
@@ -589,13 +628,11 @@ function C.PlaceSidebarButton(button, c, index, sidebar, frame, scroll)
     if c[prefix .. "Moved"] then
         button:SetPoint("CENTER", sidebar, "CENTER", c[prefix .. "X"] or 0, c[prefix .. "Y"] or 0)
     elseif scroll and c.scrollButtonPlace == 2 then
-        button:SetPoint("BOTTOMRIGHT", frame or DockSelection() or _G.ChatFrame1, "BOTTOMRIGHT", -4, 4)
+        button:SetPoint("BOTTOMRIGHT", frame or ShownWindow(), "BOTTOMRIGHT", -4, 4)
     elseif scroll then
         button:SetPoint("BOTTOM", sidebar, "BOTTOM", 0, 4)
     else
-        local slot = index - 1
-        if index > 5 then slot = index == 7 and C.SidebarButtonAvailable(6, c) and 5 or 4 end
-        button:SetPoint("TOP", sidebar, "TOP", 0, -5 - slot * (24 + (c.sidebarGap or 2)))
+        button:SetPoint("TOP", sidebar, "TOP", 0, -5 - Slot(index, c) * (24 + (c.sidebarGap or 2)))
     end
 end
 
@@ -636,6 +673,13 @@ function C.ApplySidebar(self, visual, frame)
     Tint(visual.sidebar, c.sidebarColor or c.panelColor, c.sidebarAlpha or math.min(100, c.panelAlpha + 8))
     visual.sidebar:Show()
     PlaceSidebar(self, sidebar, DockSelection() or frame)
+    -- The clamp acts at the top only: elsewhere it watches the window's own edge, or it would push the strip over the text.
+    local pad, reach = c.padding, c.sidebarWidth + c.padding
+    if c.sidebarSide == 2 then
+        sidebar:SetClampRectInsets(-pad, -reach, 0, pad)
+    else
+        sidebar:SetClampRectInsets(reach, pad, 0, pad)
+    end
     sidebar:SetFrameStrata("MEDIUM")
     sidebar:SetFrameLevel(frame:GetFrameLevel() + 3)
     LayoutButtons(self, sidebar, visual)

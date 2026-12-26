@@ -82,6 +82,7 @@ function C.UpdateCompactHeight(visual, expanded)
         else
             context:RestoreProperty(frame, "SetHeight")
         end
+        if primary then C.FitSidebar() end
         return
     end
     local current = frame:GetHeight()
@@ -95,7 +96,9 @@ function C.UpdateCompactHeight(visual, expanded)
     local height = math.min(full, math.max(64, math.min(112, math.floor(full * .5 + .5))))
     -- The window or its dock can open before Blizzard's saved height is checked.
     owner.compactHeight, owner.smallHeight, owner.fullHeight = height, height, full
-    if math.abs(current - height) >= .01 then context:Property(frame, "GetHeight", "SetHeight", height) end
+    if math.abs(current - height) < .01 then return end
+    context:Property(frame, "GetHeight", "SetHeight", height)
+    if primary then C.FitSidebar() end
 end
 
 function C.WindowGeometryChanged(frame)
@@ -236,7 +239,7 @@ function C.UpdateWindowMoverBounds(self)
     local top = C.HeaderTop(c, frame)
     if c.sidebarPanel and c.panelAlpha > 0 then
         if c.sidebarSide == 2 then right = right + c.sidebarWidth else left = left + c.sidebarWidth end
-        top = math.max(24, top)
+        top = C.SidebarTop(c, frame)
     end
     local scale, uiScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if not S.Finite(scale) or not S.Finite(uiScale) or scale <= 0 or uiScale <= 0 then return end

@@ -97,6 +97,102 @@ local function Run(client)
     general.scrolled = 0
     button:Click("LeftButton")
     Check(general.scrolled == 1 and #F.reports == 0, client .. ": without a selection the button did not scroll the primary window")
+
+    -- However low the chat window is, every icon keeps its own place inside the sidebar.
+    SelectWindow(general)
+    local c, sidebar = M.config, visual.sidebarFrame
+    local function Apart(where)
+        local top, bottom = select(5, sidebar:GetPoint(1)), select(5, sidebar:GetPoint(2))
+        local height, spans = general:GetHeight() + top - bottom, {}
+        for _, entry in ipairs(visual.buttons) do
+            if entry.button:IsShown() then
+                local point, _, _, _, y = entry.button:GetPoint(1)
+                spans[#spans + 1] = { point == "TOP" and -y or height - y - 24, entry.definition.title }
+            end
+        end
+        table.sort(spans, function(a, b) return a[1] < b[1] end)
+        Check(#spans >= 5 and spans[1][1] >= 0 and spans[#spans][1] + 24 <= height,
+            ("%s, %s: %s hangs out of the sidebar"):format(client, where, spans[#spans][2]))
+        for i = 2, #spans do
+            Check(spans[i][1] >= spans[i - 1][1] + 24,
+                ("%s, %s: %s covers %s"):format(client, where, spans[i][2], spans[i - 1][2]))
+        end
+        return top
+    end
+    general:SetHeight(170)
+    M:Refresh()
+    F.flush()
+    Check(Apart("Blizzard's height") == 24, client .. ": a sidebar with room grew")
+    c.compactChat = true
+    M:Refresh()
+    F.flush()
+    F.Chat.HoverEnded(general)
+    Check(general:GetHeight() == 85, client .. ": the compact chat did not shrink")
+    Apart("compact chat at rest")
+    -- The engine then holds the strip and every icon on it on the screen, wherever the window goes, also in combat.
+    Check(sidebar:IsClampedToScreen(), client .. ": beside a window at the top of the screen the icons leave it")
+    for _, entry in ipairs(visual.buttons) do
+        Check(select(2, entry.button:GetPoint(1)) == sidebar, client .. ": an icon does not move with the sidebar")
+    end
+    F.Chat.HoverStarted(general)
+    Check(general:GetHeight() == 170 and Apart("compact chat hovered") == 24, client .. ": the sidebar did not follow the chat back")
+    -- Only at the top: sideways and at the bottom the engine watches the chat window's own edge, however wide the strip
+    -- is and on either side, so it never moves the strip over the text. Its watched rect is each edge plus its inset.
+    local side, width = c.sidebarSide, c.sidebarWidth
+    for _, case in ipairs({ { 1, 28 }, { 1, 48 }, { 2, 48 }, { 2, 28 }, { side, width } }) do
+        c.sidebarSide, c.sidebarWidth = case[1], case[2]
+        M:Refresh()
+        F.flush()
+        local insets, edge = sidebar.clampInsets or { 0, 0, 0, 0 }, select(4, sidebar:GetPoint(1))
+        local left = case[1] == 2 and edge or edge - case[2]
+        Check(sidebar:GetWidth() == case[2] and left + insets[1] == 0 and left + case[2] + insets[2] == 0,
+            ("%s, side %d, %d px wide: at the screen edge the sidebar moves over the text"):format(client, case[1], case[2]))
+        Check(insets[3] == 0 and select(5, sidebar:GetPoint(2)) + insets[4] == 0, client .. ": the clamp misses the top or lifts the sidebar")
+    end
+    c.lockWindowSize, c.windowHeight = true, 170
+    M:Refresh()
+    F.flush()
+    F.Chat.HoverEnded(general)
+    local place, placed = sidebar.SetPoint, 0
+    sidebar.SetPoint = function(...) placed = placed + 1 return place(...) end
+    F.Chat.UpdateCompactHeight(visual, true)
+    F.Chat.UpdateCompactHeight(visual, false)
+    Check(general:GetHeight() == 85 and placed == 4, client .. ": the sidebar did not follow a locked compact window")
+    for _ = 1, 3 do F.Chat.UpdateCompactHeight(visual, false) end
+    Check(placed == 4, client .. ": an unchanged compact height placed the sidebar again")
+    sidebar.SetPoint, c.lockWindowSize = place, false
+    c.compactChat, c.sidebarTravel, c.sidebarGear = false, true, true
+    M:Refresh()
+    F.flush()
+    general:SetHeight(120)
+    F.state.Report("resized", general)
+    Apart("a resized low window")
+    c.sidebarTravel, c.sidebarGear, c.lockWindowSize, c.windowHeight = false, false, true, 80
+    M:Refresh()
+    F.flush()
+    Check(general:GetHeight() == 80, client .. ": the locked height was not applied")
+    local top = Apart("the lowest locked window")
+    -- MSUF Edit Mode holds the mover on the screen: it frames the sidebar, also after the height changes there.
+    local function Framed(where)
+        F.Chat.UpdateWindowMoverBounds(M)
+        Check(select(5, F.Chat.GetWindowMoverFrame():GetPoint(1)) == select(5, sidebar:GetPoint(1)),
+            client .. ", " .. where .. ": the Edit Mode mover does not reach the sidebar's top")
+    end
+    local editMode = F.Suite.editMode
+    M.positionFrame, F.Suite.editMode = general, true
+    Check(top > 24, client .. ": the lowest locked window's sidebar did not grow")
+    Framed("the lowest locked window")
+    general:SetHeight(100)
+    F.state.Report("resized", general)
+    local mover = select(5, F.Chat.GetWindowMoverFrame():GetPoint(1))
+    Check(mover < top and mover == select(5, sidebar:GetPoint(1)), client .. ": the open mover kept the old height's top")
+    F.Suite.editMode = editMode
+    F.combat(true)
+    general:SetHeight(80)
+    F.state.Report("resized", general)
+    Check(Apart("a window resized in combat") == top and sidebar:IsClampedToScreen(), client .. ": the sidebar waited in combat")
+    F.combat(false)
+    Check(#F.reports == 0, client .. ": " .. tostring(F.reports[1]))
 end
 
 for _, client in ipairs({ "Mainline", "Forever" }) do Run(client) end

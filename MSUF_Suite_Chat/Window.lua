@@ -595,6 +595,7 @@ function C.ApplyWindowGeometry(self, visual, frame, keepPosition)
     local primary = frame == self.positionFrame
     if IsPrimary(frame) then primary = true end
     ApplySizeLock(self, visual, frame, primary)
+    if primary then C.FitSidebar() end
     if not keepPosition then C.ApplyWindowPosition(self, visual, frame, primary) end
     if frame.editBox then C.ApplyInputLayout(self, visual, frame, frame.editBox) end
 end

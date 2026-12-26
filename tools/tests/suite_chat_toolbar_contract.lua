@@ -214,7 +214,7 @@ local function Run(flavor)
             assert(loadfile(path))("chat", P)
         end
     end
-    Load("Shared"); Load("Positions"); Load("ToolbarGeometry"); Load("Toolbar"); Load("MinimalChrome"); Load("Fade"); Load("InputAnimation")
+    Load("Shared"); Load("Sidebar"); Load("Positions"); Load("ToolbarGeometry"); Load("Toolbar"); Load("MinimalChrome"); Load("Fade"); Load("InputAnimation")
     local C, M = P.Chat, P.Chat.M
     M.active, M.config, M.context = true, config, context
     M.visuals[ChatFrame1] = { frame = ChatFrame1 }
@@ -242,6 +242,14 @@ local function Run(flavor)
     config.tabPanel, config.headerToolbar = false, false
     C.UpdateWindowMoverBounds(M)
     eq(C.GetWindowMoverFrame().points[1][5], 24, "tabless sidebar escapes the mover top")
+    -- Blizzard's four chat buttons and "Newest messages" need 137 px beside an 80 px window.
+    local natives = { "QuickJoinToastButton", "ChatFrameChannelButton", "TextToSpeechButton", "ChatFrameMenuButton" }
+    for _, name in ipairs(natives) do _G[name] = Frame() end
+    ChatFrame1.height = 80
+    C.UpdateWindowMoverBounds(M)
+    eq(C.GetWindowMoverFrame().points[1][5], 53, "the icons beside a low window escape the mover top")
+    ChatFrame1.height = 180
+    for _, name in ipairs(natives) do _G[name] = nil end
     config.tabPanel, config.headerToolbar = true, true
     config.sidebarPanel, S.editMode = false, false
     ChatFrame1:ClearAllPoints(); ChatFrame1:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 12, 12)

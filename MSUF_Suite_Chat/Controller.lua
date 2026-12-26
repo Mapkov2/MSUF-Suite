@@ -243,6 +243,7 @@ end
 local function ResizedReported(self, frame)
     if self.active then
         C.ResizeInput(frame)
+        C.FitSidebar()
         C.CheckWindowGeometry(frame)
         if self.config.inputKeepLinksClear then self.windowUpdates:Request() end
     end

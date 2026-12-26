@@ -186,6 +186,7 @@ local function Frame(name)
     function frame:GetEffectiveAlpha() return self.alpha * (self.parent and self.parent:GetEffectiveAlpha() or 1) end
     function frame:RegisterForClicks() end
     function frame:SetClampedToScreen(value) self.clamped = value end
+    function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
     function frame:IsClampedToScreen()
         if self.clamped ~= nil then return self.clamped end
         return self.name and self.name:match("^ChatFrame%d+$") ~= nil or false
@@ -1419,6 +1420,7 @@ NS.afkCoverVisible = true
 for _, notify in pairs(NS.afkCoverListeners or {}) do notify(true) end
 assert(not ChatFrame1Tab.Text.ignoreParent, "General bypassed the AFK cover")
 ChatFrame2 = Frame("ChatFrame2")
+ChatFrame2:SetHeight(180)
 ChatFrame2.isDocked = 1
 -- Synthetic second static tab covers the native title selection contract;
 -- Retail's additional tabs use the dynamic path exercised by ChatFrame3.
