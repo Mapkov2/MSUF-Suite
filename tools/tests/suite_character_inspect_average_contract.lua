@@ -99,6 +99,16 @@ for _, forever in ipairs({ false, true }) do
         assert(row.level == 1 and row.name == "Item " .. slot and row.icon == 133000 + slot, client .. "a cosmetic slot lost its item")
     end
 
+    -- Neither takes an enchantment or a gem: they leave nothing to verify, and the other slots still count.
+    if not forever then
+        local worn = W.Inspect(Gear(60)).unverified
+        assert(worn > 0 and gear.unverified == worn, ("Retail: shirt and tabard are %d unverified items"):format(gear.unverified - worn))
+        for _, slot in ipairs({ SHIRT, TABARD }) do
+            assert(gear.bySlot[slot].audit.enchantLabel == nil, "Retail: a cosmetic slot shows an enchantment")
+        end
+        assert(gear.bySlot[1].audit.enchantLabel ~= nil, "Retail: the head slot lost its enchantment check")
+    end
+
     -- Every other slot still counts, the weapons and the ranged slot included.
     for token, slot in pairs(SLOTS) do
         if slot ~= SHIRT and slot ~= TABARD then

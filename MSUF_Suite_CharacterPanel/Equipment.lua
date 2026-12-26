@@ -15,7 +15,7 @@ local LEFT = { "HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", 
 local RIGHT = { "HandsSlot", "WaistSlot", "LegsSlot", "FeetSlot", "Finger0Slot", "Finger1Slot", "Trinket0Slot", "Trinket1Slot" }
 local WEAPONS = { "MainHandSlot", "SecondaryHandSlot" }
 local FOREVER_WEAPONS = { "MainHandSlot", "SecondaryHandSlot", "RangedSlot" }
--- Both can carry an item level, but the client's own averages leave them out.
+-- Both can carry an item level, but the client's own averages leave them out. Neither takes an enchantment or a gem.
 local COSMETIC = { ShirtSlot = true, TabardSlot = true }
 
 local function AddSlots(model, output, names)
@@ -57,7 +57,7 @@ local function ReadRow(reader, model, row, unit, identity, level)
         and row.link == link and row.nativeIcon == icon then return false end
     audit = reader.Read(link, unit, slot, audit, identity)
     row.checkedLevel, row.nativeIcon = level, icon
-    if not NS.Host.Client.isForever then reader.Check(audit, level) end
+    if not NS.Host.Client.isForever and not row.cosmetic then reader.Check(audit, level) end
     if not link and (icon or unit ~= "player") then reader.RequestMissingLink(unit, slot, row, model.pending)
     else row.pendingItemID = nil end
     row.link, row.icon, row.quality = link, icon or audit.texture or row.emptyIcon, audit.quality
@@ -121,7 +121,7 @@ function Gear.UpdateSnapshot(reader, model, ids, level)
         local row = model.rows[i]
         if row.link and not row.audit.settled and Loaded(row.audit, ids) then
             local audit = reader.Read(row.link, nil, row.slot, row.audit, model.identity)
-            if not NS.Host.Client.isForever then reader.Check(audit, level) end
+            if not NS.Host.Client.isForever and not row.cosmetic then reader.Check(audit, level) end
             row.level, row.quality = audit.itemLevel, audit.quality
             if row.icon == row.emptyIcon and audit.texture then row.icon = audit.texture end
             if audit.name then row.name = audit.name end
