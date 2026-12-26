@@ -1,6 +1,6 @@
 local _, NS = ...
 
--- Questie v12.11.1 (Forever TOC): OptionsWindow makes the popup before its
+-- Questie 12.11.1 and 12.22.1 (Forever): OptionsWindow makes the popup before its
 -- first Show. OptionsControls.Refresh is also called for each lazily-built
 -- control when the tab's coroutine constructs it.
 local Questie = {}
@@ -110,7 +110,8 @@ function Questie.Install()
     if not NS.Client.IsAddOnLoaded("Questie") then return end
     local loader = rawget(_G, "QuestieLoader")
     local version = NS.Client.AddOnVersion("Questie")
-    if version and not version:match("^v?12%.11%.") then return end
+    if version and not version:match("^v?12%.11%.")
+        and not (NS.Client.isForever and version:match("^v?12%.22%.1$")) then return end
     if not Safety.HasMethod(loader, "ImportModule") then return end
     Hook(Safety.Call(loader, "ImportModule", "QuestieOptionsEngine"), "ShowFrame", Opened)
     Hook(Safety.Call(loader, "ImportModule", "QuestieOptionsControls"), "Refresh", ControlRefreshed)

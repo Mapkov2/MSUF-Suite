@@ -293,12 +293,44 @@ do
         QuestieStandaloneSettings = QuestieStandaloneSettings or Frame("Frame", UIParent)
         QuestieStandaloneSettings:Show()
     end
+    local getVersion, show = NS.Client.AddOnVersion, engine.ShowFrame
+    local version = "12.22.10"
+    NS.Client.AddOnVersion = function(name)
+        if name == "Questie" then return version end
+        return getVersion(name)
+    end
+    NS.AddonSkinQuestie.Install()
+    Check(engine.ShowFrame == show and controls.Refresh == Noop and tabStyle.SetSideTabSelected == Noop,
+        "an unaudited Questie release installed special hooks")
+    version = "12.22.1"
+    if not NS.Client.isForever then
+        NS.AddonSkinQuestie.Install()
+        Check(engine.ShowFrame == show and controls.Refresh == Noop and tabStyle.SetSideTabSelected == Noop,
+            "the Forever Questie exception reached Retail")
+        version = "12.11.1"
+    end
     Event("ADDON_LOADED", "Questie") Flush()
+    NS.Client.AddOnVersion = getVersion
+    Check(engine.ShowFrame ~= show and controls.Refresh ~= Noop and tabStyle.SetSideTabSelected ~= Noop,
+        "audited Questie methods were not observed")
     engine:ShowFrame()
     local frame = QuestieStandaloneSettings
     Check(paintCounts[frame] == 1, "Questie opened before its shell was styled")
     Flush()
     Check(paintCounts[frame] == 1, "Questie's first opening scheduled a redundant shell paint")
+    local tab, journey = Frame("Button", frame), Frame("Button", UIParent)
+    tab.Selected, journey.Selected = Frame("Texture", tab), Frame("Texture", journey)
+    local tint, selected = NS.AddonSkinVisuals.Tint, 0
+    NS.AddonSkinVisuals.Tint = function(texture, owner, token)
+        Check(texture == tab.Selected and token == "accent", "Questie touched a foreign tab")
+        selected = selected + 1
+        tint(texture, owner, token)
+    end
+    tabStyle.SetSideTabSelected(journey, true)
+    tabStyle.SetSideTabSelected(tab, false)
+    tabStyle.SetSideTabSelected(tab, true)
+    NS.AddonSkinVisuals.Tint = tint
+    Check(selected == 1, "Questie missed the selected settings tab")
     local rowPaints = 0
     local oldApply = NS.GenericWindows.ApplyDescendant
     NS.GenericWindows.ApplyDescendant = function(row)

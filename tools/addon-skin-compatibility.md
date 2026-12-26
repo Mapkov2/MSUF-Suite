@@ -4,7 +4,8 @@ Use the consuming client's loaded TOC and the foreign addon's own source to loca
 
 | Addon | Inspected version and source | Suite coverage |
 |---|---|---|
-| Questie | [12.11.1](https://github.com/Questie/Questie/tree/1271825c7bb3be8bc342e489e0435e0d0232690d), Forever TOC and Modules/Options/QuestieOptionsWindow.lua, QuestieOptionsEngine.lua and QuestieOptionsControls.lua | Standalone settings chrome, selected-tab accents, batched settings rows |
+| BugSack | [12.1.14](https://github.com/funkydude/BugSack/tree/v12.1.14), core.lua, ldb.lua and sack.lua | Observe OpenSack and OpenConfig for the lazy BugSackFrame, including first slash and automatic opening |
+| Questie | [12.11.1](https://github.com/Questie/Questie/tree/1271825c7bb3be8bc342e489e0435e0d0232690d) and [12.22.1](https://github.com/Questie/Questie/tree/v12.22.1), Forever TOC and Modules/Options/QuestieOptionsWindow.lua, QuestieOptionsEngine.lua and QuestieOptionsControls.lua | Standalone settings chrome, selected-tab accents, batched settings rows |
 | LFG Forever | [2.3.0](https://www.curseforge.com/wow/addons/lfg-forever/files/9705584), core/window.lua and core/slash.lua | Named window and exact launcher |
 | Mastercraft | [2.0.7](https://www.curseforge.com/wow/addons/mastercraft-forever/files/9689205), Main.lua, Compact.lua, Goals.lua and Core.lua | Main, compact and goals windows |
 | Kerzo Classic Quest Log | [6.6.0](https://www.curseforge.com/wow/addons/kerzo-classic-quest-log/files/9713053), interfaz/marco.lua, paneles/ajustesPaneles.lua and paneles/visorDetalle.lua | Settings, quest log and detached quest detail chrome |
