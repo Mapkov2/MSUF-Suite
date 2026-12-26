@@ -9,23 +9,75 @@ function D.AutoCurrent(win)
     return M.config.autoCurrent
 end
 
+-- Disable forgets the type, but a retained historical ID still has a return rule.
+local function ExpiresOnPull(win)
+    if win.sessionID then return D.AutoCurrent(win) end
+    return win.damageTarget ~= nil
+end
+
+function D.HasExpiringSelection()
+    for i = 1, D.MAX do
+        local win = D.windows[i]
+        if win and ExpiresOnPull(win) then return true end
+    end
+    return false
+end
+
+-- Encounter start releases counted pins only. A pull also expires filters and
+-- ends retained wipes. The controller batches visible changes with combat picks.
+function D.ClearPins(started)
+    local count, watch = M.config.windowCount, false
+    for i = 1, started and D.MAX or count do
+        local win = D.windows[i]
+        if win then
+            if i > count and win.overlay == "wipe" then
+                win.overlay = nil
+                D.ShowMeter(win, win.cfgType, true, true)
+            end
+            if (win.sessionID or started and win.damageTarget) and ExpiresOnPull(win) then
+                if win.sessionID then
+                    D.ApplySession(win, D.SESSION.CURRENT, nil, nil, true)
+                    win.offset, win.timerSecond, win.dirty = 0, false, true
+                else
+                    D.ClearTarget(win)
+                end
+                if win.shown then
+                    if not win.faded then watch = true end
+                    D.CloseBreakdown(win, true)
+                    D.UpdateTitle(win)
+                else
+                    win.titleText = nil
+                end
+            end
+        end
+    end
+    if watch and not started then
+        D.SyncWatch()
+        if M.inCombat then D.SyncClock() end
+    end
+    return watch
+end
+
 local function ChangeSession(win, value, sessionID, duration, writes)
-    D.ApplySession(win, value, sessionID, duration)
+    D.ApplySession(win, value, sessionID, duration, true)
     D.CloseBreakdown(win, true)
     win.offset, win.timerSecond, win.dirty = 0, false, true
-    D.UpdateTitle(win)
+    if win.shown then D.UpdateTitle(win) else win.titleText = nil end
     writes[D.KEYS[win.index].Session] = value
 end
 
 local function CommitSelection(writes)
-    -- Meter picks of the batch (D.ShowMeter, batched) sync watch and events once.
-    local typed = false
-    for i = 1, M.config.windowCount do typed = typed or writes[D.KEYS[i].Type] ~= nil end
-    if typed then
-        D.SyncWatch()
-        D.UpdateEvents()
+    local typed, sessions = false, false
+    for i = 1, M.config.windowCount do
+        local keys = D.KEYS[i]
+        typed = typed or writes[keys.Type] ~= nil
+        sessions = sessions or writes[keys.Session] ~= nil
     end
+    if (typed or sessions) and M.anyShown then D.SyncWatch() end
     if D.PersistMany(writes) then return end
+    -- A session-only Mythic+ swap may have removed the last pending return.
+    if typed or sessions and M.expireOnly then D.UpdateEvents() end
+    if sessions and M.inCombat then D.SyncClock() end
     -- Pins and combat picks change no saved style. Refresh only the headers
     -- whose meter type changed, then paint all selected windows in one pass.
     for i = 1, M.config.windowCount do
@@ -170,14 +222,15 @@ end
 -- Returns whether the shown meter changed.
 local function Overlay(win, kind, pick)
     local meter = pick > 1 and pick - 2 or win.overlay and win.cfgType
+    local restoreWipe = pick <= 1 and win.overlay == "wipe"
     win.overlay = pick > 1 and kind or nil
     if pick > 1 then M.overlaid = true end
-    if not meter or not D.ShowMeter(win, meter, true) then return false end
+    if not meter or not D.ShowMeter(win, meter, true, restoreWipe) then return false end
     if win.styleGen == M.styleGen then D.StyleHeader(win) end
     return true
 end
 
--- One watch and event sync for all windows a pull or wipe changed.
+-- One watch and event sync after a wipe or the end of combat.
 local function CommitOverlays(changed)
     if changed then
         D.SyncWatch()
@@ -198,6 +251,7 @@ function D.CombatMeters(started)
         left = left or win ~= nil and win.overlay ~= nil
     end
     M.overlaid = left
+    if started then return changed end -- CombatStart syncs watches, then evaluates visibility and events.
     CommitOverlays(changed)
 end
 

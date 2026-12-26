@@ -68,10 +68,15 @@ end
 -- The meter a window shows, at once and unsaved: a pick below or an overlay
 -- (Navigation.lua). A batch (role, Mythic+ or overlay picks) restyles its
 -- headers and syncs watch and events once on commit. Returns true on a change.
-function D.ShowMeter(win, meterType, batched)
+function D.ShowMeter(win, meterType, batched, restoreWipe)
     if win.meterType == meterType then return false end
-    D.ClearTarget(win)
+    if not (restoreWipe and win.sessionID and D.damageTypes[meterType]) then D.ClearTarget(win) end
     win.meterType = meterType
+    -- A retained slot gets a fresh layout on return. Do no hidden header or row work.
+    if restoreWipe and not win.shown and win.styleGen ~= M.styleGen then
+        win.offset = 0
+        return true
+    end
     if M.style.numberFormat == D.VALUE_FORMAT.COLUMNS then
         for _, row in pairs(win.rows) do row.styleGen = nil end
     end
@@ -493,7 +498,19 @@ function D.CloseWindow(win)
     if M.loginPicks then M.loginPicks[win] = nil end
     windowRemovals = windowRemovals + 1
     D.SetShown(win, false)
-    win.cfgType, win.cfgSession, win.sessionID = nil, nil, nil
+    win.cfgType, win.cfgSession, win.sessionID, win.pinDuration = nil, nil, nil, nil
+    D.ClearTarget(win)
+    -- SetMany refreshed before the removal was final. A reduced slot can still own a wipe.
+    if win.overlay then
+        win.overlay, M.overlaid = nil, false
+        for i = 1, D.MAX do
+            local other = list[i]
+            if other and other.cfgType and other.overlay then M.overlaid = true break end
+        end
+        if not M.overlaid then D.UpdateEvents() end
+    elseif M.expireOnly then
+        D.UpdateEvents()
+    end
     return true
 end
 

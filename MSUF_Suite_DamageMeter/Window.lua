@@ -146,15 +146,14 @@ function D.SyncWatch()
 end
 
 -- Runtime session state; historic session IDs are never saved.
-function D.ApplySession(win, value, sessionID, duration)
+function D.ApplySession(win, value, sessionID, duration, batched)
     D.ClearTarget(win)
     win.cfgSession, win.sessionID = value, sessionID
     win.pinDuration = sessionID and duration or nil
     local overall = value == D.SESSION.OVERALL
     win.sessionType = overall and D.OVERALL or D.CURRENT
     win.overall = not sessionID and overall
-    D.SyncWatch()
-    D.SyncClock() -- Only Current has a running header clock.
+    if not batched then D.SyncWatch() D.SyncClock() end -- Only Current has a running header clock.
 end
 
 -- Settings are the authority; runtime picks and overlays survive a Refresh
@@ -456,6 +455,7 @@ function D.SetShown(win, show)
         if win.entrance and (M.forced or win.previewed) then D.StopEntrance(win) end
         local opening = not win.shown
         if opening then
+            if not win.titleText then D.UpdateTitle(win) end
             win.filteredCache, win.targetCache = nil, nil
             win.shown, win.dirty = true, true
             D.SyncWatch()

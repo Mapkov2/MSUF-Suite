@@ -245,20 +245,6 @@ function D.RequestPaint()
     paintJob:Request()
 end
 
--- A pinned historic fight returns to Current (autoCurrent, resets).
-function D.ClearPins()
-    for i = 1, M.config.windowCount do
-        local win = D.windows[i]
-        if win and win.sessionID and D.AutoCurrent(win) then
-            D.ClearTarget(win)
-            D.ApplySession(win, SESSION.CURRENT, nil, nil)
-            D.CloseBreakdown(win, true)
-            win.offset, win.timerSecond, win.dirty = 0, false, true
-            D.UpdateTitle(win)
-        end
-    end
-end
-
 function D.ZoneKey()
     local inside, kind = IsInInstance()
     if not Public(inside) or not Public(kind) or not inside then return "HideWorld" end
@@ -300,18 +286,20 @@ SessionUpdated = function(frame, event, meterType, sessionID)
 end
 local function CurrentUpdated(self)
     D.InvalidateTargets()
-    local dirty = false
+    local dirty, watch = false, false
     for i = 1, self.config.windowCount do
         local win = D.windows[i]
         if win and win.shown and not win.sessionID and not win.overall and win.meterType ~= D.THREAT then
             if win.damageTarget then
                 D.ClearTarget(win)
+                if not win.faded then watch = true end
                 D.CloseBreakdown(win, true)
                 D.UpdateTitle(win)
             end
             win.dirty, dirty = true, true
         end
     end
+    if watch then D.SyncWatch() end
     if dirty then D.RequestPaint() end
 end
 local function CloseAnalyses()
@@ -323,24 +311,38 @@ local function Reset()
     D.ClearDeaths()
     CloseAnalyses()
     D.InvalidateTargets()
+    local pins, targets = false, false
     for i = 1, D.MAX do
         local win = D.windows[i]
         if win then
-            D.ClearTarget(win)
-            D.UpdateTitle(win)
             if win.sessionID then
-                D.ApplySession(win, SESSION.CURRENT, nil, nil)
-                D.UpdateTitle(win)
+                D.ApplySession(win, SESSION.CURRENT, nil, nil, true)
+                if win.shown and not win.faded then pins = true end
+            else
+                if win.damageTarget and win.shown and not win.faded then targets = true end
+                D.ClearTarget(win)
             end
+            if win.shown then D.UpdateTitle(win) else win.titleText = nil end
             D.CloseBreakdown(win, true)
             win.offset, win.timerSecond, win.dirty = 0, false, true
         end
     end
+    if pins or targets then D.SyncWatch() end
+    if pins and M.inCombat then D.SyncClock() end
     M.lastDuration = nil
+    if M.expireOnly then D.UpdateEvents() end
     D.HideTip()
     D.PaintDirty()
 end
-local function CombatStart(self)
+local Want
+local function CombatStart(_, event)
+    -- World calls directly to restore combat tracking, even without a visible meter.
+    if event and M.expireOnly then
+        D.ClearPins(true)
+        M.expireOnly = false
+        Want("PLAYER_REGEN_DISABLED", false)
+        return
+    end
     D.ClearDeaths()
     D.InvalidateTargets()
     M.inCombat = true
@@ -348,17 +350,13 @@ local function CombatStart(self)
     M.combatStart = GetTime()
     M.nextPaint = nil
     M.preview = false
-    D.ClearPins()
-    for i = 1, self.config.windowCount do
-        local win = D.windows[i]
-        if win and win.damageTarget then D.ClearTarget(win) D.CloseBreakdown(win, true) D.UpdateTitle(win) end
-    end
-    if M.overlays then D.CombatMeters(true) end
+    local watch = D.ClearPins(true)
+    if M.overlays then watch = D.CombatMeters(true) or watch end
+    if watch then D.SyncWatch() end
     D.HideTip()
     D.EvaluateVisibility()
     D.MarkAll()
     D.PaintDirty()
-    D.SyncClock()
 end
 -- Panels that only said "after combat" return to their list once data is readable.
 local function CloseBlocked()
@@ -493,7 +491,7 @@ end
 
 -- unit: a C-side unit filter. It is fixed when an event is registered, so a
 -- different filter registers the event again.
-local function Want(event, on, handler, unit)
+Want = function(event, on, handler, unit)
     on = on and true or false
     if on and M.events[event] and M.eventUnits[event] ~= unit then
         M.events[event] = nil
@@ -546,7 +544,9 @@ function D.UpdateEvents()
     local remoteSpecs = D.TrackRemoteSpecs(M.available and c.iconStyle == D.ICON.SPEC and M.preview ~= true
         and (shown or (M.load.combat and not M.sessionHidden)))
     WantThreat(threat)
-    Want("PLAYER_REGEN_DISABLED", D.Overlays(possible) or clock or M.compareOpen, CombatStart)
+    local track = D.Overlays(possible) or clock or M.compareOpen
+    M.expireOnly = not track and D.HasExpiringSelection()
+    Want("PLAYER_REGEN_DISABLED", track or M.expireOnly, CombatStart)
     Want("PLAYER_REGEN_ENABLED", clock or M.inCombat, CombatEnd)
     local roles = D.WantsRoleMeters()
     local entries = clock or roles or M.compareOpen or c.instanceReset
@@ -696,7 +696,7 @@ function M:Disable()
     CloseAnalyses()
     D.UntrackUIVisibility()
     NS.HostBridge.WatchIconSkins("damageMeter", false)
-    M.sessionHidden = nil
+    M.sessionHidden, M.overlaid, M.expireOnly = nil, false, false
     D.ClearIdentities()
     D.ClearRemoteSpecs()
     SyncHistoryVisibility()
@@ -711,7 +711,7 @@ function M:Disable()
             D.CloseBreakdown(win, true)
             win.targetCache = nil
             D.ClearTarget(win)
-            win.shown, win.hover, win.previewed, win.cfgType = false, false, false, nil
+            win.shown, win.hover, win.previewed, win.cfgType, win.overlay = false, false, false, nil, nil
             D.StopEntrance(win)
             win.frame:Hide()
         end

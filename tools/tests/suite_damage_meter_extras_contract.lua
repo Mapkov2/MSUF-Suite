@@ -224,6 +224,18 @@ do
     D.SetWindowType(win, HEAL)
     Stop()
     assert(win.meterType == HEAL and c.w1Type == HEAL + 1, "a hand pick of the overlay's meter was not saved")
+    -- A pull ends the wipe meter of a window hidden by hand. It reopens in combat under its own title.
+    Settings({ w1Type = TYPE.DamageDone + 1, w1CombatType = 1 })
+    local title = win.title.text
+    Wipe(0)
+    assert(win.meterType == TAKEN and win.title.text ~= title)
+    S.ToggleDamageMeterViews()
+    Settings({ barHeight = 20 })
+    assert(not win.shown and win.styleGen ~= S.instances.damageMeter.styleGen, "the hidden window was styled")
+    Start()
+    S.ToggleDamageMeterViews()
+    assert(win.shown and win.meterType == TYPE.DamageDone and win.title.text == title, "a reopened window kept the wipe title")
+    Stop()
     Settings({ w1Type = TYPE.DamageDone + 1, w1CombatType = 1, w1WipeType = 1 })
 end
 ------------------------------------------------------------------ secret tests per row
@@ -455,12 +467,12 @@ do
     f.Event("ENCOUNTER_END", 1, "Boss", 16, 20, 0)
     assert(calls.PaintTotal + calls.TotalSlot + calls.ShowOwnSpells + calls.WantsOwnSpells + calls.CombatMeters
         + calls.EncounterEnded == 0 and names + guids == 0, "an off feature ran on the pull, the paint or the wipe")
-    -- Combat picks on three windows: one watch and one event sync for the batch.
+    -- Combat picks on three windows: one watch sync for the batch, and the pull's own visibility pass syncs events.
     Settings({ w1CombatType = TYPE.HealingDone + 2, w2CombatType = TYPE.HealingDone + 2, w3CombatType = TYPE.Interrupts + 2 })
     Reset()
     Pull(true)
     assert(D.windows[3].meterType == TYPE.Interrupts and calls.CombatMeters == 1
-        and calls.UpdateEvents == pullEvents + 1 and calls.SyncWatch == pullWatch + 1,
+        and calls.UpdateEvents == pullEvents and calls.SyncWatch == pullWatch + 1,
         "the overlay batch synced watch and events per window: " .. calls.UpdateEvents .. "/" .. calls.SyncWatch)
     Reset()
     Pull(false)
