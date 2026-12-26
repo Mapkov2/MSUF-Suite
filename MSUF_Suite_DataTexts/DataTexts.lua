@@ -302,6 +302,12 @@ local function WantBarEvents(self)
     end
 end
 
+function M:RemoveSourceEvent(event)
+    if not self.events[event] then return end
+    self.context:RemoveEvent(event)
+    self.events[event] = nil
+end
+
 local function SyncEvents(self, active)
     Clear(wantedEvents)
     Extra.WantedEvents(active, wantedEvents)
@@ -322,10 +328,7 @@ local function SyncEvents(self, active)
         wantedEvents.UNIT_HEALTH, wantedEvents.UNIT_MAXHEALTH = true, true
     end
     for event in pairs(self.events) do
-        if not wantedEvents[event] then
-            self.context:RemoveEvent(event)
-            self.events[event] = nil
-        end
+        if not wantedEvents[event] then self:RemoveSourceEvent(event) end
     end
     for event in pairs(wantedEvents) do
         local handler = (event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH") and OnBarHealth or OnEvent

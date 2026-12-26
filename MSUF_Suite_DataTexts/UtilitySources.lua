@@ -215,6 +215,16 @@ end
 local Played = {}
 local played, levelPlayed, sampledAt, sampledLevel, requestedAt
 local playedModule
+local REQUEST_WINDOW = 5
+
+-- A click owns one reply even if the last visible place goes away.
+local function FinishRequest()
+    local module = Played.pending
+    if not module then return end
+    Played.pending = nil
+    module.context:Cancel(FinishRequest)
+    if not playedModule then module:RemoveSourceEvent("TIME_PLAYED_MSG") end
+end
 
 local function PlayedTick()
     Sources.Refresh("timePlayed")
@@ -235,6 +245,7 @@ function Played.Rebind(module, active)
 end
 
 function Played.Disable()
+    FinishRequest()
     if playedModule then playedModule.context:Cancel(PlayedTick) end
     playedModule = nil
 end
@@ -250,22 +261,30 @@ function Played.Format()
 end
 
 local function QueryPlayed()
-    if NS.InCombat() then return end
+    if not playedModule or NS.InCombat() then return end
     local now = GetTime()
-    if requestedAt and now - requestedAt < 5 then return end
+    if requestedAt and now - requestedAt < REQUEST_WINDOW then return end
     requestedAt = now
+    Played.pending = playedModule
+    playedModule.context:After(REQUEST_WINDOW, FinishRequest)
     RequestTimePlayed()
 end
 
 function Played.Event(event, total, level)
     if event == "TIME_PLAYED_MSG" then
         if not Finite(total) or total < 0 then return false end
-        played, levelPlayed, sampledAt = total, Finite(level) and level >= 0 and level or nil, GetTime()
+        local now = GetTime()
+        if not playedModule and (not Played.pending or now - requestedAt >= REQUEST_WINDOW) then
+            FinishRequest()
+            return false
+        end
+        played, levelPlayed, sampledAt = total, Finite(level) and level >= 0 and level or nil, now
         local current = UnitLevel("player")
         sampledLevel = Finite(current) and current > 0 and current or nil
         requestedAt = nil
+        FinishRequest()
         if playedModule then playedModule.context:Ticker(60, PlayedTick) end
-        return true
+        return playedModule ~= nil
     end
     levelPlayed = nil
     return false

@@ -477,7 +477,8 @@ function Sources.Changed(_, event, ...)
     if kinds then
         for kind in pairs(kinds) do
             local provider = providers[kind]
-            if not provider or not provider.Event or ActiveKind(kind) and provider.Event(event, ...) ~= false then
+            if not provider or not provider.Event or (ActiveKind(kind) or event == "TIME_PLAYED_MSG" and provider.pending)
+                and provider.Event(event, ...) ~= false then
                 Request(kind)
             end
         end
@@ -487,6 +488,8 @@ function Sources.Changed(_, event, ...)
 end
 
 function Sources.WantedEvents(active, wanted)
+    local played = providers.timePlayed
+    if played and played.pending then wanted.TIME_PLAYED_MSG = true end
     if WantsCrestItems() then wanted.BAG_UPDATE_DELAYED = true end
     -- The season's upgrade stages exist only while an item sits in Blizzard's
     -- upgrade frame: every configured Crests place observes them, also one
@@ -550,6 +553,8 @@ function Sources.Rebind(module, resample)
         if binding then wantedKinds[binding.kind] = true end
     end
     if not wantedKinds.hearth then StopHearthLoads(module) end
+    local played = providers.timePlayed
+    if played and played.pending and not wantedKinds.timePlayed and not ConfiguredKind("timePlayed") then played.Disable() end
     if module.config.crestMode ~= CREST.SELECTED
         and (wantedKinds.crests and not Sources.seasonCosts or resample and ConfiguredKind("crests")) then
         Sources.ObserveSeasonCosts()
