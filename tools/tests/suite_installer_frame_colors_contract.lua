@@ -220,6 +220,50 @@ local function Choose(Suite, window, index, mode, cancel)
     assert(window:GetFrameStrata() == "DIALOG", "closing the picker did not restore setup")
 end
 
+-- MSUF's "Green to red" and "Class to red" are no choice in setup, but a profile can hold them: a unit color leaves
+-- them on the group frames, and the color page shows them as they are.
+for _, forever in ipairs({ false, true }) do
+    local Suite, window = Setup(forever)
+    local palettes = {
+        healthclassic = { gradientLowR = 1, gradientLowG = 0, gradientLowB = 0, gradientMidR = 1, gradientMidG = 1, gradientMidB = 0,
+            gradientHighR = 0, gradientHighG = 1, gradientHighB = 0 },
+        classred = { gradientLowR = 1, gradientLowG = 0, gradientLowB = 0, gradientMidR = .8, gradientMidG = .2, gradientMidB = .4,
+            gradientHighR = .6, gradientHighG = .4, gradientHighB = .8 },
+    }
+    MSUF_NS.UFBarTextCommon = { HealthBarPalette = function(preset, class)
+        -- Like MSUF: without a class both modes run from green to red.
+        return preset == "classred" and class == select(2, UnitClass("player")) and palettes.classred or palettes.healthclassic
+    end }
+    MSUF_DB.general, MSUF_DB.player = { barMode = "healthclassic" }, { width = 310 }
+    MSUF_DB.gf_party, MSUF_DB.gf_raid = { gfBarMode = "CLASSRED" }, { gfBarMode = "HEALTHCLASSIC" }
+    MSUF_DB.gf_mythicraid, MSUF_DB.gf_priority = { gfBarMode = "GLOBAL" }, { gfBarMode = "CUSTOM" }
+    local kept, before = MSUF_DB, Copy(MSUF_DB)
+    window.next.scripts.OnClick()
+    window.keepFrames.scripts.OnClick()
+    window.next.scripts.OnClick() -- colors
+    local function Shown(index, stops)
+        for slot, hex in ipairs(stops) do
+            local swatch = window.layoutPreview.frameColors[index].swatches[slot]
+            local r, g, b = Suite.RGB(hex)
+            assert(swatch:IsShown() and math.abs(swatch.color[1] - r) < .001 and math.abs(swatch.color[2] - g) < .001
+                and math.abs(swatch.color[3] - b) < .001, "row " .. index .. " does not show stop " .. slot .. " as " .. hex)
+        end
+    end
+    Shown(1, { "ff0000", "ffff00", "00ff00" })
+    Shown(2, { "ff0000", "cc3366", "9966cc" })
+    Choose(Suite, window, 1, "dark")
+    Shown(2, { "ff0000", "cc3366", "9966cc" })
+    assert(Suite.Installer.Apply())
+    assert(MSUF_DB ~= kept and Equal(kept, before), "the profile in use changed")
+    assert(MSUF_DB.player.healthColorMode == "DARK" and MSUF_DB.gf_party.gfBarMode == "CLASSRED"
+        and MSUF_DB.gf_raid.gfBarMode == "HEALTHCLASSIC" and MSUF_DB.gf_mythicraid.gfBarMode == "healthclassic"
+        and MSUF_DB.gf_priority.gfBarMode == "CUSTOM", "a unit color replaced the group frames' own colors")
+    -- An older MSUF draws neither mode: its groups keep what it draws instead.
+    MSUF_NS.UFBarTextCommon = nil
+    assert(Suite.InstallerFrameColors.Apply(before, { unit = "class" }).gf_raid.gfBarMode == "dark")
+    assert(#H.reported == 0, H.reported[1])
+end
+
 for _, forever in ipairs({ false, true }) do
     for _, layout in ipairs(LAYOUTS) do
         for _, unit in ipairs(MODES) do

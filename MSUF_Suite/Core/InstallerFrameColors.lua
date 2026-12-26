@@ -12,6 +12,8 @@ local MODES = {
 }
 local UNITS = { "player", "target", "targettarget", "focus", "focustarget", "pet", "pettarget", "boss", "arena",
     "boss1", "boss2", "boss3", "boss4", "boss5", "arena1", "arena2", "arena3", "arena4", "arena5" }
+-- MSUF modes setup does not offer but a profile can hold.
+local PALETTE_MODES = { healthclassic = true, classred = true }
 local GROUPS = { "gf_party", "gf_raid", "gf_mythicraid", "gf_priority" }
 local cachedSource, cachedPreview
 local pickerSession, hookedPicker
@@ -28,6 +30,18 @@ local function Valid(mode)
     return mode == "class" or mode == "dark" or mode == "unified" or mode == "gradient"
 end
 
+-- MSUF owns the colors of these two modes; an older MSUF does not know them.
+local function Palette(mode, class)
+    local host = Suite.HostBridge.Namespace()
+    local common = type(host) == "table" and host.UFBarTextCommon
+    local read = type(common) == "table" and common.HealthBarPalette
+    return read and read(mode, class) or nil
+end
+
+local function ProfileMode(mode)
+    return Valid(mode) or PALETTE_MODES[mode] == true and Palette(mode) ~= nil
+end
+
 local function SetGradient(config, previous)
     for key, value in pairs(GRADIENT) do config[key] = previous and (config[key] or previous[key]) or value end
 end
@@ -36,7 +50,7 @@ local function GlobalMode(general)
     local mode = general and general.barMode
     mode = type(mode) == "string" and string.lower(mode)
     if mode == "gradient" and general.enableHealthGradient == false then return "class" end
-    return Valid(mode) and mode or general and general.useClassColors and "class" or "dark"
+    return ProfileMode(mode) and mode or general and general.useClassColors and "class" or "dark"
 end
 
 local function UnifiedRGB(frames, scope)
@@ -64,7 +78,7 @@ local function RetainGroupModes(copy, newUnitMode, retainUnifiedColor)
         local config = GroupConfig(copy, key)
         if config then
             local mode = type(config.gfBarMode) == "string" and string.lower(config.gfBarMode)
-            if not Valid(mode) and mode ~= "custom" then
+            if not ProfileMode(mode) and mode ~= "custom" then
                 mode = previous
                 config.gfBarMode = mode == "class" and "CLASS" or mode
             end
@@ -210,7 +224,7 @@ function F.HealthFill(frames, scope, config, sampleReaction, stop)
         config = config or frames and frames.player
         mode = config and config.healthColorMode
         mode = type(mode) == "string" and string.lower(mode)
-        if not Valid(mode) then
+        if not ProfileMode(mode) then
             mode = GlobalMode(general)
         end
     end
@@ -233,6 +247,10 @@ function F.HealthFill(frames, scope, config, sampleReaction, stop)
         return Hex(group[key .. "R"] or general[key .. "R"] or GRADIENT[key .. "R"],
             group[key .. "G"] or general[key .. "G"] or GRADIENT[key .. "G"],
             group[key .. "B"] or general[key .. "B"] or GRADIENT[key .. "B"])
+    end
+    if PALETTE_MODES[mode] then
+        local palette, key = Palette(mode, (select(2, UnitClass("player")))), "gradient" .. (stop or "Mid")
+        return palette and Hex(palette[key .. "R"], palette[key .. "G"], palette[key .. "B"]) or nil
     end
     if mode == "dark" then
         local gray = general.darkBarGray or general.darkBgBrightness or .07
@@ -360,7 +378,8 @@ function F.Show(panel, shown, plan, frames)
     panel.frameColorFrames = shown and frames or nil
     for _, row in ipairs(panel.frameColors) do
         row.label:SetShown(shown)
-        local gradient = shown and Mode(frames, row.scope) == "gradient"
+        local mode = shown and Mode(frames, row.scope)
+        local gradient = mode == "gradient" or PALETTE_MODES[mode]
         local blizzard = choices[row.scope] == "blizzard"
         for index, stop in ipairs(STOPS) do
             local swatch = row.swatches[index]
