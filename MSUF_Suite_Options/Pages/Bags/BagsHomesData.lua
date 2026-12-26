@@ -35,7 +35,7 @@ P.BagsHomesData = {
             parts = { "items", "itemCount" }, sections = { "+Borders", "+Empty slots and junk", "Stacks" } },
         -- Each mark is a tile with its switch; Stack count (the itemCount part's setting) shows under every tile.
         { key = "marks", label = "Marks on items", sub = "Item level, upgrade, transmog", tab = "bags", picker = true, sharedPart = "itemLevel",
-            parts = Parts("itemLevel", "upgradeMarker", "transmog", "upgradeTrack", RETAIL and "bindBadge", "setName",
+            parts = Parts("itemLevel", "upgradeMarker", "transmog", RETAIL and "upgradeTrack", RETAIL and "bindBadge", "setName",
                 RETAIL and "keystone", FOREVER and "petFood"),
             sections = { "+Item level", "+Stack count", "+Missing transmog" } },
         { key = "search", label = "Search bar", tab = "bags", switch = "search", parts = { "search" }, sections = {} },

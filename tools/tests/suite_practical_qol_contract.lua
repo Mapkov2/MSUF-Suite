@@ -294,15 +294,16 @@ local function BagDetails(forever)
     C_Item.GetItemUpgradeInfo = function()
         return { currentLevel = 2, maxLevel = 6, maxItemLevel = 255, trackString = "Champion" }
     end
-    local config = { showPetFood = forever, showUpgradeTrack = not forever, upgradeTextSize = 9 }
+    local config = { showPetFood = forever, showUpgradeTrack = true, upgradeTextSize = 9 }
     local private = { NS = env.NS, Suite = env.S, BagsModule = { active = true, config = config },
         SlotCache = { KEY = 200 } }
     assert(loadfile(root .. "/MSUF_Suite_Bags/InventoryDetails.lua"))("Test", private)
     local details = private.InventoryDetails
-    local item = { itemID = 601, bag = 0, slot = 1, equipLoc = not forever and "INVTYPE_HEAD" or nil, link = "link" }
+    local item = { itemID = 601, bag = 0, slot = 1, equipLoc = "INVTYPE_HEAD", link = "link" }
     details.Index({ items = { item } }, "")
     assert(item.petFood == (forever and true or nil))
-    assert(item.upgradeCap == (not forever and 255 or nil))
+    -- Upgrade ranks are Retail's; a switch saved there reads nothing on Forever.
+    assert(item.upgradeCap == (not forever and 255 or nil), "Forever read an upgrade rank")
     local button = env.S.CreateFrame("Button")
     details.Paint(button, item, "font")
     local lines = {}

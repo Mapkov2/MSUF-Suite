@@ -326,6 +326,8 @@ rules.bankListView.requiresChoice = { key = "bankView", values = {
 } }
 -- Upgrade tracks are read from C_Item.GetItemUpgradeInfo on Retail only.
 rules.listShowTrack.hidden = NS.Client.isForever
+rules.showUpgradeTrack.hidden = NS.Client.isForever
+rules.upgradeTextSize.hidden = NS.Client.isForever
 rules.listColumnOrder.hidden = true
 rules.showKeystoneDetails.hidden = NS.Client.isForever
 rules.keystoneLevelSize.hidden = NS.Client.isForever

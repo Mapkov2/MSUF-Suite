@@ -50,7 +50,7 @@ for _, part in ipairs(Registry.Parts()) do
         end
     end
 end
-Check(geometry == (shared.client == "retail" and 16 or 11), "geometry keys on this client: " .. geometry)
+Check(geometry == (shared.client == "retail" and 16 or 10), "geometry keys on this client: " .. geometry)
 
 ------------------------------------------------------------------ (b) selection bar
 config.inventoryView = Suite.BagsView.CATEGORIES
@@ -125,7 +125,8 @@ for _, key in ipairs({ "windowScale" }) do
     Check(set and set.rows[key], "the selection bar has no field for " .. key)
 end
 -- Text sizes and window sizes are edited in the preview (owner rule 3): no row, their field.
-for _, key in ipairs({ "itemLevelSize", "itemCountSize", "upgradeTextSize", "equipmentSetNameSize", "windowScale" }) do
+for _, key in ipairs({ "itemLevelSize", "itemCountSize", "equipmentSetNameSize", "windowScale",
+    shared.client == "retail" and "upgradeTextSize" or nil }) do
     Nav.Reveal(key, { quiet = true })
     local row = AllSettings.Current(ui) and AllSettings.Current(ui).rowByKey[key]
     Check((not row or row.spec.note) and view.focusedKey == key, key .. " has a row or no focused field")

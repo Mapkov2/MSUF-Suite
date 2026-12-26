@@ -195,7 +195,7 @@ local function PaintDetails(slot, item, c, bank, suite)
     local detail = SAMPLE_DETAILS[item.itemID] or EMPTY
     local font = S.ResolveFont(c.font) or S.GlobalFontPath()
     local forever = P.Suite.Client.isForever
-    DetailText(slot, "upgrade", suite and c.showUpgradeTrack and detail.upgrade or nil, "TOPLEFT", 0, -13, font, c.upgradeTextSize)
+    DetailText(slot, "upgrade", suite and not forever and c.showUpgradeTrack and detail.upgrade or nil, "TOPLEFT", 0, -13, font, c.upgradeTextSize)
     DetailText(slot, "setName", suite and c.showEquipmentSetNames and detail.setName and (RAID or Tr("Raid")) or nil,
         "BOTTOM", 0, 1, font, c.equipmentSetNameSize)
     local keystone = suite and not forever and not bank and c.showKeystoneDetails and item.keyLevel

@@ -352,7 +352,8 @@ for _,on in ipairs({true,false}) do
  W.config.showTransmogStatus,W.config.showTransmogBadges=on,on
  W.config.upgradeTextSize,W.config.equipmentSetNameSize=on and 11 or 9,on and 10 or 8
  ui.refreshPreview()
- Detail("upgrade",on,W.config.upgradeTextSize)
+ -- Forever has no upgrade ranks: a saved switch draws none.
+ Detail("upgrade",on and not W.NS.Client.isForever,W.config.upgradeTextSize)
  Detail("setName",on,W.config.equipmentSetNameSize)
  Detail("transmogBadge",on)
 end

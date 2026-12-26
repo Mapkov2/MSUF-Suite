@@ -25706,6 +25706,22 @@
       "evidence": "MSUF_Suite/Core/DataTextAppearance.lua (NS.MigrateDataTextPlacePadding) and tools/tests/suite_datatexts_contract.lua",
       "reason": "The lower bound drops from 0 to -1 so that -1 can mean the bar's own space around text. All previous values remain valid at the same step.",
       "date": "2026-12-25"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:bags.showUpgradeTrack\",\"boolean\",false,\"\",\"\",\"\",\"\"]",
+      "basis": "dead",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua hides the rule on Forever like listShowTrack; MSUF_Suite_Bags/InventoryDetails.lua reads no rank there. suite_practical_qol_contract and suite_bags_menu_preview_contract cover a saved switch.",
+      "reason": "Upgrade ranks exist on Retail only, so the option drew nothing on Forever. Its metadata row changes from shown to hidden; saved values stay.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:bags.upgradeTextSize\",\"number\",false,7,16,1,\"\"]",
+      "basis": "dead",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua hides the rule on Forever like listShowTrack; MSUF_Suite_Bags/InventoryDetails.lua reads no rank there. suite_practical_qol_contract and suite_bags_menu_preview_contract cover a saved switch.",
+      "reason": "Upgrade ranks exist on Retail only, so the option drew nothing on Forever. Its metadata row changes from shown to hidden; saved values stay.",
+      "date": "2026-12-26"
     }
   ]
 }

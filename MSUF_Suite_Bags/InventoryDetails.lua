@@ -145,7 +145,7 @@ function Details.Index(index, query)
     local needsSets = c.groupEquipmentSets or c.showEquipmentSetNames
         or Details.ruleSets
     if needsSets then ReadSets() end
-    local ruleLevel, marker, track = Details.ruleLevel, c.showUpgradeMarker, c.showUpgradeTrack
+    local ruleLevel, marker, track = Details.ruleLevel, c.showUpgradeMarker, not NS.Client.isForever and c.showUpgradeTrack
     local gearLevel = ruleLevel or marker or c.sortMode == SORT.ITEM_LEVEL
     local myArmor = c.category_myArmorSlot == true and (c.inventoryView == NS.BagsView.CATEGORIES
         or c.bankView == NS.BagsBankView.CATEGORIES)

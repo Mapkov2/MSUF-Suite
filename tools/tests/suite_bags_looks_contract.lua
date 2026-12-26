@@ -183,8 +183,8 @@ Jump("showPinnedHint", "bags", "pinned")
 Jump("bankView", "bank", "bankSorting")
 Jump("currencyIDs", "bags", "gold")
 -- Parts presented as homes of their own (their switch on the home row or picker tile) are no checklist items.
-for _, key in ipairs({ "search", "freeSlots", "bankTransfer", "upgradeMarker", "upgradeTrack", "setName",
-    arg[2] == "Forever" and "transmog" or "keystone" }) do
+for _, key in ipairs({ "search", "freeSlots", "bankTransfer", "upgradeMarker", "setName",
+    arg[2] == "Forever" and "transmog" or "upgradeTrack", arg[2] ~= "Forever" and "keystone" or nil }) do
     local part = mod.registry.Part(key)
     Check(part and #mod.registry.PresenceFor(part, "all") > 0, key .. " has no switch of its own")
     Check(nav.SelectPart(key) and Inspected() == key and Home() == mod.homes.HomeOf(part).key,
