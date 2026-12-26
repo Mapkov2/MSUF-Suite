@@ -14,7 +14,7 @@ local function Spec(module, index)
     local keys = P.DataTextBarKeys(index)
     local prefix, enabledKey = keys.prefix, keys.enabled
     local pointKey, widthKey, heightKey = prefix .. "Point", prefix .. "Width", prefix .. "Height"
-    local minimapDockKey = prefix .. "MinimapDock"
+    local dockKey, minimapDockKey = prefix .. "Dock", prefix .. "MinimapDock"
     spec = {
         nameKey = prefix .. "Name", order = 690 + index,
         getFrame = function() return module.bars[index] and module.bars[index].frame end,
@@ -22,7 +22,8 @@ local function Spec(module, index)
             return module.presentIDs[index] and module.config[enabledKey] == true
         end,
         isPositionLocked = function()
-            return not not (module.config[minimapDockKey] and S.MinimapDock.Anchor())
+            local config, free = module.config, NS.DataTextDock.FREE
+            return (config[dockKey] or free) ~= free or not not (config[minimapDockKey] and S.MinimapDock.Anchor())
         end,
         xKey = prefix .. "X", yKey = prefix .. "Y", pointKey = pointKey,
         point = function() return NS.DataTextPoints[module.config[pointKey]] or "BOTTOM" end,
