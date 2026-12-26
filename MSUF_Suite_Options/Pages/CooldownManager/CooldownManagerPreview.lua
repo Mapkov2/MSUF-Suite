@@ -532,6 +532,11 @@ local function Paint(ui)
     else
         FitCanvas(ui)
     end
+    return Page.PaintBar(ui)
+end
+
+-- Refit the current sample without reactivating the editor or restarting its inputs.
+function Page.PaintBar(ui)
     local frame = Render(ui)
     if ui.showAs then Page.PaintShowAs(ui, frame) end
     local reflow = frame and frame.reflowing == true

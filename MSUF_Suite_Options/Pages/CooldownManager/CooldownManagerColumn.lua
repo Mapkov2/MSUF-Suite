@@ -180,6 +180,10 @@ function Page.ReleaseOverview(ui)
     if ui.overviewGroup then ui.overviewGroup:Hide() end
 end
 local order = { "buf", "bar", "ess", "uti", "def", "ext", "c1", "c2", "c3", "c4", "c5", "c6" }
+local function CaptionWidth(label)
+    local measure = label.GetUnboundedStringWidth or label.GetStringWidth
+    return math.ceil(measure(label)) + 2
+end
 local function OverviewBar(ui, slot)
     local button = CreateFrame("Button", nil, ui.overviewGroup)
     button.label = Page.Label(button, "GameFontHighlightSmall")
@@ -191,8 +195,48 @@ local function OverviewBar(ui, slot)
     ui.overview[slot] = button
     return button
 end
+local function NameBesideBar(button, width)
+    return width >= 490 and CaptionWidth(button.label) <= 84
+end
+local function DrawOverviewBar(ui, button, slot, w, h, beside, draft)
+    local render = S.CooldownManagerRenderPreview
+    local bar = render and render(button, slot, w - (beside and 188 or 12), max(8, h - (beside and 8 or 22)), Page.TargetContext(),
+        draft and draft.key, draft and draft.config[draft.key])
+    button.label:ClearAllPoints()
+    if beside and bar then
+        button.label:SetWidth(84)
+        button.label:SetPoint("RIGHT", bar, "LEFT", -8, 0)
+    else
+        button.label:SetWidth(w - 8)
+        button.label:SetPoint("TOP", button, "TOP", 0, 0)
+    end
+    if bar then
+        bar:ClearAllPoints()
+        bar:SetPoint("CENTER", button, "CENTER", 0, beside and 0 or -8 / max(.1, bar:GetScale()))
+        button.rendered, button.holder = true, bar
+        Page.HoldOverview(ui, button, slot)
+    end
+end
+
+-- Only the four full-width bars can put a name beside the sample.
+local function ReflowNames(ui)
+    if ui.overviewW < 490 then return end
+    for i = 1, 4 do
+        local slot = order[i]
+        local button = ui.overview[slot]
+        if button and button.rendered and button:IsShown() then
+            local w = button:GetWidth()
+            local beside = NameBesideBar(button, w)
+            if beside ~= (button.label:GetPoint(1) == "RIGHT") then
+                DrawOverviewBar(ui, button, slot, w, button:GetHeight(), beside, P.PreviewChoice(ID))
+            end
+        end
+    end
+end
+
 -- No size: a hovered list choice redraws only the bars, in the size drawn last.
 local function Overview(ui, width, height)
+    if width then ui.overviewScale = Page.Scale(ui.canvas) end
     width, height = width or ui.overviewW, height or ui.overviewH
     ui.overviewW, ui.overviewH = width, height
     if not ui.overviewGroup then
@@ -218,7 +262,6 @@ local function Overview(ui, width, height)
     local h = min(94, floor(height / max(1, lines)))
     local top = floor((height - lines * h) / 2)
     local index = 0
-    local render = S.CooldownManagerRenderPreview
     for i, slot in ipairs(order) do
         local button = ui.overview[slot]
         if Page.IsOn(slot) then
@@ -229,25 +272,9 @@ local function Overview(ui, width, height)
             button:ClearAllPoints()
             button:SetPoint("TOPLEFT", ui.overviewGroup, "TOPLEFT", x, -top - row * h)
             button:SetSize(w, h)
-            button.label:ClearAllPoints()
-            button.label:SetPoint("TOP", button, "TOP", 0, 0)
-            button.label:SetWidth(w - 8)
             Page.SetRaw(button.label, Page.ShortName(slot))
             button:Show()
-            local beside = i <= 4 and w >= 490
-            local bar = render and render(button, slot, w - (beside and 188 or 12), max(8, h - (beside and 8 or 22)), Page.TargetContext(),
-                draft and draft.key, draft and draft.config[draft.key])
-            if bar then
-                bar:ClearAllPoints()
-                bar:SetPoint("CENTER", button, "CENTER", 0, beside and 0 or -8 / max(.1, bar:GetScale()))
-                if beside then
-                    button.label:ClearAllPoints()
-                    button.label:SetWidth(84)
-                    button.label:SetPoint("RIGHT", bar, "LEFT", -8, 0)
-                end
-                button.rendered, button.holder = true, bar
-                Page.HoldOverview(ui, button, slot)
-            end
+            DrawOverviewBar(ui, button, slot, w, h, i <= 4 and NameBesideBar(button, w), draft)
             index = index + 1
         elseif button then Release(button) end
     end
@@ -304,6 +331,7 @@ local function ResetFields()
     if #keys > 0 then P.ResetRules(ID, nil, nil, keys) end
 end
 
+local ReflowColumn
 function Page.ColumnTools(ui, body)
     ui.overview = {}
     ui.zoom = P.PreviewToolbar.NewZoom(function()
@@ -312,7 +340,6 @@ function Page.ColumnTools(ui, body)
     local help = "Click an icon for spell options, or drag it to reorder or move it to another bar."
     ui.zoom.actions[#ui.zoom.actions + 1] = { id = "help", label = "?", title = "Bar preview", tip = help,
         run = function(button) Page.ShowTip(button, Tr("Bar preview"), Tr(help)) end }
-    ui.zoomBar = P.PreviewToolbar.New(body, { actions = ui.zoom.actions })
     ui.geometry = P.PreviewFields.New(ui.ctx, body, { columns = function(width)
         return width >= 450 and 3 or P.PreviewFields.Columns(width)
     end })
@@ -325,6 +352,12 @@ function Page.ColumnTools(ui, body)
     ui.hint:SetJustifyH("LEFT")
     ui.hint:SetWordWrap(false)
     ui.hint:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -12)
+    local function ZoomLayout()
+        if not ui.showAs or not body:IsVisible() or P.Combat() then return end
+        if ui.live and not ui.sizingPreview then ReflowColumn(ui) else ui.showAs.room = nil end
+    end
+    ui.zoomBar = P.PreviewToolbar.New(body, { actions = ui.zoom.actions, hint = ui.hint, onZoomLayout = ZoomLayout })
+    ui.zoomBar:SetPoint("TOPLEFT", body, "TOPLEFT", 6, -6)
     local details = CreateFrame("Frame", nil, body)
     ui.hintHit = details
     details:SetAllPoints(ui.hint)
@@ -473,13 +506,6 @@ function Page.BuildShowAs(ui)
     ui.snap:SetFrameLevel(canvas:GetFrameLevel() + 40)
     ui.snap:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -8, 8)
     ui.simulate:SetPoint("RIGHT", ui.snap, "LEFT", -6, 0)
-    -- A menu zoom changes the captions' widths: a laid out row measures again.
-    P.MenuWorkspace.TrackZoomLayout(bar, function()
-        if not bar:IsVisible() or P.Combat() then return end
-        local inset = bar.inset
-        LayShowAs(ui, max(1, floor(canvas:GetWidth()) - 16))
-        if inset ~= bar.inset then ui.PaintPreview() end
-    end)
 end
 
 -- After each render: the lit chip of the held state (none while Animate plays).
@@ -522,6 +548,66 @@ end
 
 Page.PreviewSize = PreviewSize
 
+local function LayoutHeader(ui, w, all)
+    local instruction = Tr(all and "Click a bar to change only that one" or "Click a part to change it")
+    local caption = ui.summary or instruction
+    Page.SetRaw(ui.hint, caption)
+    local needed = CaptionWidth(ui.hint)
+    ui.hint:SetWidth(min(w, needed))
+    if needed > w and ui.hint.IsTruncated and ui.hint:IsTruncated() then
+        ui.summary = caption
+        local first = caption:match("^(.-)  ·  ")
+        Page.SetRaw(ui.hint, first and first .. "  ···" or Tr("Details") .. "  ···")
+    elseif caption == instruction then
+        ui.summary = nil
+    end
+    ui.hintHit:SetShown(ui.summary ~= nil)
+    -- The first layout needs the actions' visibility before it reserves toolbar rows.
+    if ui.showingAll == nil then ui.zoomBar:Refresh() end
+    return 14 + ui.zoomBar:Layout(w)
+end
+
+-- A font refresh shares the menu zoom callback. Size and content changes
+-- still use the full painter. Remeasure the rows of an already mounted view.
+function ReflowColumn(ui)
+    local all, bar = ui.scope == "all", ui.showAs
+    local mounted
+    if all then
+        mounted = ui.overviewGroup and ui.overviewGroup:IsShown()
+    else
+        mounted = ui.fieldSlot == Page.selected and bar:IsShown() and bar.room
+    end
+    if ui.showingAll ~= all or not mounted or Page.PreviewSizeChanged(ui) then
+        bar.room = nil
+        return ui.PaintPreview()
+    end
+    local top = LayoutHeader(ui, all and ui.overviewW or ui.fieldWidth, all)
+    local moved = top ~= ui.canvasTop
+    if moved then
+        ui.sizingPreview = true
+        ui.canvasTop = top
+        ui.canvas:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, -top)
+        ui.canvasH = ui.canvas:GetHeight() or 0
+        ui.sizingPreview = nil
+    end
+    if all then
+        if moved or ui.overviewScale ~= Page.Scale(ui.canvas) then
+            Overview(ui, ui.overviewW, max(80, ui.previewH - ui.canvasBottom - top))
+        else
+            ReflowNames(ui)
+        end
+        return
+    end
+    LayShowAs(ui, bar.room)
+    local inset = max(8 + ui.simulate:GetHeight(), bar.inset)
+    local scale = Page.Scale(UIParent) / Page.Scale(ui.canvas)
+    -- Render already records the space for the plus tile in game units.
+    local room = (Page.PREVIEW_PLUS + Page.PREVIEW_PLUS_GAP) / scale
+    if not moved and inset == ui.bottomInset and ui.handle.room == room then return end
+    ui.bottomInset = inset
+    Page.PaintBar(ui)
+end
+
 function Page.PaintColumn(ui)
     local all = ui.scope == "all"
     Page.MatchSample(ui)
@@ -529,22 +615,13 @@ function Page.PaintColumn(ui)
     ui.previewW, ui.previewH = PreviewSize(ui)
     local w = max(180, floor(ui.previewW or 0) - 12)
     if ui.targets:IsShown() then Page.PaintTargetPicker(ui) end
-    local narrow = w < 580
-    ui.hint:SetWidth(narrow and w or w - 300)
-    ui.zoomBar:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, narrow and -36 or -6)
     ui.summary = all and ui.sampleNote or not all and Page.SampleHint(ui) or nil
-    ui.hintHit:SetShown(ui.summary ~= nil)
-    Page.SetRaw(ui.hint, ui.summary or Tr(all and "Click a bar to change only that one" or "Click a part to change it"))
-    if ui.summary and ui.hint.IsTruncated and ui.hint:IsTruncated() then
-        local first = ui.summary:match("^(.-)  ·  ")
-        Page.SetRaw(ui.hint, first and first .. "  ···" or Tr("Details") .. "  ···")
-    end
     ui.geometry:SetShown(not all)
     local label = FieldSuffixes(ui).label
     if not all then Page.SetRaw(ui.fieldLabel, label and Tr(label) or Page.ShortName(Page.selected)) end
     local footer = all and 0 or Geometry(ui, w)
     local bottom = 40 + footer
-    local top = (narrow and 42 or 14) + ui.zoomBar:Layout(w)
+    local top = LayoutHeader(ui, w, all)
     ui.canvasTop, ui.canvasBottom = top, bottom
     ui.canvas:SetPoint("TOPLEFT", ui.previewBody, "TOPLEFT", 6, -top)
     ui.canvas:SetPoint("BOTTOMRIGHT", ui.previewBody, "BOTTOMRIGHT", -6, bottom)
