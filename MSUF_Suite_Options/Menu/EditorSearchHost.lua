@@ -476,13 +476,15 @@ local function Open(mod, nav, sectionId, key, storedScope)
     local current = (nav.Current())
     local info, group = NewSection(mod, sectionId)
     local entry = key and mod.search.EntryFor(key)
-    if not key then
+    local sectionOnly = not key
+    if sectionOnly then
         entry = group and FirstEntry(mod, info, group, current)
             or mod.search.EntryFor(sectionId:match("^" .. mod.prefix .. "status_offset_(.+)$") or "")
         key = entry and entry.key
     end
     if key then
-        nav.Reveal(key, { kind = mod.search.KindFor(entry, current), quiet = true, beacon = mod.adapter.searchInColumn })
+        nav.Reveal(key, { kind = mod.search.KindFor(entry, current), quiet = true, beacon = mod.adapter.searchInColumn,
+            sectionOnly = sectionOnly })
         return entry and entry.sectionId or sectionId, key
     end
     if mod.search.Source().LegacySection(sectionId) then

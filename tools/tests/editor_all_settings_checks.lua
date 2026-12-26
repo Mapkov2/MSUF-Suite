@@ -510,6 +510,25 @@ if list and list:IsShown() then
             row.listY, offset, offset + 60))
         list.clip:SetSize(width, height)
     end
+    -- A jump to a list switch that the typed filter hides clears the filter; a mere section jump keeps it.
+    for _, row in ipairs(list.find and list.rows or {}) do
+        local home = row.def.home
+        local part = home and home.switch and not home.picker and not row.def.dim and Registry.Part(home.switch)
+        local key = part and row.switch and row:IsShown() and list.model.Presence(ui, row.def)
+        local record = key and Registry.Setting(key)
+        if record and Registry.SwitchOnly(record, key) and row.switch:IsVisible() then
+            local box = list.find.box
+            box:SetText("zzqx")
+            box:GetScript("OnTextChanged")(box, true)
+            assert(list.query == "zzqx" and not row:IsShown(), "the typed filter hides no row")
+            Nav.Reveal(key, { kind = scope, quiet = true, sectionOnly = true })
+            Check(list.query == "zzqx", ("%s: a section jump to %s dropped the typed filter"):format(ID, key))
+            Nav.Reveal(key, { kind = scope, quiet = true })
+            Check(list.query == nil and row.switch:IsVisible(),
+                ("%s: a search hit on %s leaves its switch hidden by the filter"):format(ID, key))
+            break
+        end
+    end
 end
 
 -- The parts list's All | On: the chosen part's text keeps 4.5:1 on its fill, also under a white accent (custom ffffff).

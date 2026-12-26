@@ -560,6 +560,12 @@ local function Apply(panel)
     end
 end
 
+-- A jump needs the normal rows before scrolling, even if OnTextChanged has not run yet.
+function List.ClearSearch(panel)
+    Clear(panel)
+    if panel.query then Apply(panel) end
+end
+
 -- Ctrl+F: the field takes the keys.
 function List.Find(panel)
     if P.Combat() then return end

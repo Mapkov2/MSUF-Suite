@@ -128,6 +128,31 @@ function Impl.SelectPart(mod, partKey, opts)
     return true
 end
 
+-- The first active key names the switch, which can also write other keys of the same part.
+local function Carries(mod, part, key, bound)
+    if not bound then return false end
+    if key == bound then return true end
+    local keys = mod.rows.Presence(part, Scope(mod))
+    if keys[1] ~= bound then return false end
+    for i = 2, #keys do if keys[i] == key then return true end end
+    return false
+end
+
+-- Homes have flat lists, even for the global part. Only clear a query hiding the requested
+-- switch. Dimmed homes and rows without a binding cannot supply it.
+local function HomeSwitch(mod, ui, part, key)
+    local panel, list = ui.elementPanel, P.ElementList
+    if not (panel and panel:IsVisible()) then return end
+    if not panel.rowByKey[part.key] and list.BuildRest(panel) then list.Layout(panel) end
+    local row, model = panel.rowByKey[part.key], panel.model
+    if not (row and row.switch and model.Applies(ui, row.def)) then return end
+    if not Carries(mod, part, key, model.Presence(ui, row.def)) then return end
+    if panel.query and not row:IsShown() then list.ClearSearch(panel) end
+    if not row.switch:IsVisible() then return end
+    list.EnsureVisible(panel, row)
+    return row.switch
+end
+
 -- A hit whose control is not a row of the column: a color's ::: , a top-bar widget, a part's list switch. True when
 -- it landed there.
 local function Outside(mod, ui, part, key, record, opts)
@@ -163,6 +188,11 @@ local function Outside(mod, ui, part, key, record, opts)
     local home = homes and homes.HomeOf(part)
     local carried = home and (home.picker or home.switch == part.key)
     if not (record and registry.SwitchOnly(record, key) and (not homes or carried)) then return false end
+    local switch = home and not home.picker and not opts.sectionOnly and HomeSwitch(mod, ui, part, key)
+    if switch then
+        if not opts.quiet or opts.beacon then P.EditorChips.FlashWidget(switch, "warning") end
+        return true
+    end
     if registry.ItemOf(key) and not carried then
         if opts.beacon or not opts.quiet then mod.allSettings.Reveal(ui, key, { focus = false, beacon = opts.beacon }) end
     elseif not opts.quiet or opts.beacon then
