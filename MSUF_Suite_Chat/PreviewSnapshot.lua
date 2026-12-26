@@ -147,13 +147,13 @@ end
 -- The native windows own their unlocked dimensions and default font metrics.
 -- Read those values; the menu never moves or restyles a native frame here.
 function S.ChatPreviewSnapshot(parts)
-    local dock = _G.GENERAL_CHAT_DOCK
-    local frame = dock.selected or _G.ChatFrame1
+    local dock, main = _G.GENERAL_CHAT_DOCK, _G.ChatFrame1
+    local frame = dock.selected or main
     if not frame then return false end
     local changed = Store(parts, "source", frame)
     local width, height = frame:GetWidth(), frame:GetHeight()
     -- A width edit in the preview stores its height too: a collapsed dock counts with the full one.
-    local owner = C.M.visuals[_G.ChatFrame1]
+    local owner = C.M.visuals[main]
     if owner and owner.compactHeight then height = owner.fullHeight end
     local scale, parentScale = frame:GetEffectiveScale(), _G.UIParent:GetEffectiveScale()
     if S.Finite(scale) and scale > 0 and S.Finite(parentScale) and parentScale > 0 then
