@@ -125,14 +125,18 @@ end
 -- scan per binding change, shared by every item. The original slot order
 -- still decides between an active form, the main bar and secondary keys.
 local itemMap, itemSlots = {}, {}
+-- Page 11 (skyriding) counts only for labels that follow the page: no bar of its own, no stable key.
+local FIRST_SKYRIDING, LAST_SKYRIDING = 121, 132
+local function ReadItem(slot)
+    if itemSlots[slot] ~= nil then return end
+    local kind, id = GetActionInfo(slot)
+    itemSlots[slot] = Public(kind) and kind == "item" and Public(id) and id or false
+end
 local function ItemLookup(item)
     if itemSlots[1] == nil then
-        for i = 1, #SLOTS do
-            local slot = SLOTS[i]
-            if itemSlots[slot] == nil then
-                local kind, id = GetActionInfo(slot)
-                itemSlots[slot] = Public(kind) and kind == "item" and Public(id) and id or false
-            end
+        for i = 1, #SLOTS do ReadItem(SLOTS[i]) end
+        if C.state.keybindStable == false then
+            for slot = FIRST_SKYRIDING, LAST_SKYRIDING do ReadItem(slot) end
         end
     end
     local export = S.ActionBarsBindingForItem

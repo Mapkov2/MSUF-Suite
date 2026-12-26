@@ -4035,12 +4035,38 @@ do
     KB.Text(9201)
     S.ActionBarsBindingForSpell=nil
     assert(asked==true,"the suite action bars were not asked for the keys of the current page")
+    -- The skyriding page (slots 121-132) belongs to no bar of its own: an item there shows its key like a spell.
+    local info,reads=GetActionInfo,0
+    GetActionInfo=function(slot)
+        if slot>120 and slot<145 then reads=reads+1 end
+        if slot==123 then return "item",8888 end
+        if slot==124 then return SECRET_TEXT,SECRET_NUM end
+    end
+    local potion={src="i",itemID=8888,spell=9299}
+    actionSlots[9204]={123}
+    pages.action,pages.bonus=1,11
+    Fire("UPDATE_BONUS_ACTIONBAR")
+    Run(.2)
+    assert(KB.Text(9204)=="Q" and KB.EntryText(potion)=="Q","skyriding: the item lost the key that a spell there shows")
+    assert(reads==12,"the skyriding page is read once per key pass, not "..reads.." times")
+    S.ActionBarsBindingForItem=function(item,current,slots) return current and slots[123]==item and "suite" or "" end
+    KB.Clear()
+    assert(KB.EntryText(potion)=="suite","the suite action bars never see the items of the skyriding page")
+    S.ActionBarsBindingForItem=nil
+    pages.bonus=nil
+    Fire("UPDATE_BONUS_ACTIONBAR")
+    Run(.2)
+    assert(KB.EntryText(potion)=="","back on foot no key presses the skyriding page")
+    reads=0
     pages.action,pages.bonus=1,7
     config.keybindStable=true
     module:Refresh()
     Run()
     KB.Clear()
     assert(KB.Text(9201)=="Q" and KB.Text(9202)=="R","stable labels keep the page 1 keys in a form")
+    pages.bonus=11
+    assert(KB.EntryText(potion)=="" and reads==0,"stable labels read or label the skyriding page")
+    GetActionInfo,actionSlots[9204]=info,nil
     pages.action,pages.bonus=1,nil
     actionSlots[9201],actionSlots[9202],actionSlots[9203]=nil,nil,nil
     bindings.ACTIONBUTTON3,bindings.ACTIONBUTTON4,bindings.ACTIONBUTTON5=nil,nil,nil
