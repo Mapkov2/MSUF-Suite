@@ -200,7 +200,7 @@ end
 UnitExists = function(unit) return unit:find("target$") ~= nil end
 C_Item = { GetItemInfo = function() return "item", "link", 4, 100, nil, nil, nil, 200, nil, 1234 end }
 C_Spell = { GetSpellTexture = function() return 4321 end }
-
+IsShiftKeyDown = function() return tooltip.shift == true end
 local tooltips = Support.TooltipFixture(root, S, NS)
 Support.LoadTooltipPositions(root, NS)
 local mountReaderPath = root .. "/MSUF_Suite/Core/UnitMount.lua"
@@ -829,6 +829,89 @@ do
     local writes = #follower.points
     follower:OnUpdate()
     Check(#follower.points == writes, "a resting cursor moved the tooltip again")
+    do
+        -- Exercise the real visibility hooks on a custom cursor anchor in combat.
+        local visibility, events = modules.tooltipVisibility, {}
+        NS.Safety.Field = function(frame, key) if type(frame) == "table" then return frame[key] end end
+        assert(loadfile(root .. "/MSUF_Suite/Core/TooltipScale.lua"))("MSUF_Suite", NS)
+        TooltipComparisonManager = { AnchorShoppingTooltips = function() end }
+        function tooltip:GetAlpha() return self.alpha end
+        function tooltip:SetAlpha(alpha) self.alpha = alpha end
+        ShoppingTooltip1 = { owner = tooltip, alpha = .7, GetOwner = tooltip.GetOwner, GetAlpha = tooltip.GetAlpha, SetAlpha = tooltip.SetAlpha }
+        visibility.context = {
+            Event = function(_, event, callback) events[event] = callback end,
+            RemoveEvent = function(_, event) events[event] = nil end,
+        }
+        visibility.active = true
+        visibility.config = { hideItems = true, revealModifier = 1, scale = 100 }
+        config.uiElementCursorPoint = 3
+        tooltip.alpha, tooltip.tooltipType = .8, item.type
+        visibility:Enable()
+        local x, reads = 240, 0
+        GetCursorPosition = function() reads = reads + 1 return x, 300 end
+        local function Frames(expectedReads, expectedMoves)
+            local before, points = reads, #follower.points
+            for i = 1, 5 do
+                if i > 2 then x = x + 2 end
+                if follower:IsShown() then follower:OnUpdate() end
+            end
+            Check(reads - before == expectedReads and #follower.points - points == expectedMoves,
+                "unexpected cursor reads or writes while following a tooltip")
+        end
+        Place(owner, item)
+        tooltip:Show()
+        Check(tooltip:IsShown() and tooltip.alpha == 0 and ShoppingTooltip1.alpha == 0 and not next(events),
+            "the hidden item fixture lost its comparison or started a modifier watch")
+        Frames(0, 0)
+        BuffFrameTooltip.primary, BuffFrameTooltip.shown = item, true
+        tooltips.Run(item.type, BuffFrameTooltip, item)
+        Check(follower.tip == BuffFrameTooltip, "the cursor follower did not change owners")
+        Frames(5, 3)
+        tooltips.Run(item.type, tooltip, item)
+        Check(follower.tip == tooltip, "the hidden item lost its cursor anchor")
+        Frames(0, 0)
+        tooltip.scripts.OnTooltipCleared(tooltip)
+        Check(tooltip.alpha == .8 and ShoppingTooltip1.alpha == .7, "clear did not reveal both frames")
+        Frames(5, 4) -- catch up once, then three cursor moves
+
+        tooltip.alpha = 0
+        visibility:Refresh()
+        Frames(5, 3) -- already transparent before the Suite hid it
+        tooltip.scripts.OnTooltipCleared(tooltip)
+        tooltip.alpha = .8
+        visibility:Refresh()
+        tooltip.alpha = .4
+        Frames(5, 3) -- a foreign fade made it visible without a rebuild
+        tooltip.scripts.OnTooltipCleared(tooltip)
+        Check(tooltip.alpha == .4, "release overwrote a foreign fade")
+        visibility:Refresh()
+        local stop = Strict.Watch(root .. "/MSUF_Suite_Tooltips/TooltipVisibility.lua", { strict = true })
+        tooltip.alpha = Strict.New("number")
+        Frames(5, 3)
+        tooltip.scripts.OnTooltipCleared(tooltip)
+        Check(Strict.IsSecret(tooltip.alpha), "release overwrote an unreadable alpha")
+        visibility:Refresh()
+        Frames(5, 3)
+        tooltip.scripts.OnTooltipCleared(tooltip)
+        Check(Strict.IsSecret(tooltip.alpha) and #stop() == 0, "an opaque original alpha was interpreted or lost")
+
+        tooltip.alpha, visibility.config.revealModifier = .8, 2
+        visibility:Refresh()
+        Frames(5, 3)
+        tooltip.shift = true
+        events.MODIFIER_STATE_CHANGED()
+        Check(tooltip.alpha == .8 and ShoppingTooltip1.alpha == .7, "Shift did not reveal both frames")
+        tooltip.shift = false
+        events.MODIFIER_STATE_CHANGED()
+        visibility.config.revealModifier = 1
+        visibility:Refresh()
+        Frames(0, 0)
+        visibility.active = false
+        visibility:Disable()
+        Check(tooltip.alpha == .8 and ShoppingTooltip1.alpha == .7 and not next(events), "disable left concealment active")
+        Frames(5, 4)
+        ShoppingTooltip1, BuffFrameTooltip.shown = nil, nil
+    end
     config.uiElementCursorPoint = 2
     tooltips.Run(item.type, tooltip, item)
     Check(tooltip.anchor == "ANCHOR_CURSOR_RIGHT" and tooltip.anchorX == 37 and not tooltip.points[1] and not follower:IsShown(),

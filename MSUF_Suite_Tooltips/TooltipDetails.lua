@@ -438,8 +438,7 @@ local function AnchorCorner(frame, nativeAnchor, source)
     Card.HoldCorner(frame, point, x * ratio, y * ratio, nativeAnchor, FixedPoint)
 end
 
--- The client's cursor anchor puts only the bottom left corner at the cursor (with offsets). Any other corner
--- hangs from this frame, which follows the cursor while its tooltip is open.
+-- Only the bottom left corner has a native cursor anchor. Other corners follow on our own frame.
 local NATIVE_CURSOR = CORNERS[2]
 local follower
 
@@ -457,7 +456,8 @@ end
 
 local function FollowWhileShown(self)
     local shown = self.tip:IsShown()
-    if S.Public(shown) and shown then Follow(self) else self:Hide() end
+    if not S.Public(shown) or not shown then return self:Hide() end
+    if not P.skipCursorFollow or not P.skipCursorFollow(self.tip) then Follow(self) end
 end
 
 local function AnchorCursor(t, corner, x, y, nativeAnchor)

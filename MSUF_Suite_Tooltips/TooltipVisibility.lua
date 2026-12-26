@@ -22,7 +22,8 @@ local TYPE_CHOICES = {
 local SCALE_SOURCE = "tooltipVisibility"
 -- revealModifier choice -> the key that shows hidden tooltips (false: none).
 local REVEAL_KEYS = { false, IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown }
-local concealedAlpha
+-- The original alpha can be opaque. It is not a flag for ownership.
+local concealed, concealedAlpha
 -- Comparison tooltip -> its own alpha while it is concealed with GameTooltip.
 local comparisonAlpha = {}
 local watching, rulesEnabled = false, false
@@ -72,16 +73,27 @@ local function SyncComparison(tip, hidden)
 end
 
 local function SyncComparisons()
-    if concealedAlpha == nil and next(comparisonAlpha) == nil then return end
-    local hidden = concealedAlpha ~= nil and MatchesType(GameTooltip, "Item")
+    if not concealed and next(comparisonAlpha) == nil then return end
+    local hidden = concealed and MatchesType(GameTooltip, "Item")
     SyncComparison(ShoppingTooltip1, hidden)
     SyncComparison(ShoppingTooltip2, hidden)
+    return hidden
+end
+
+-- A foreign fade can make the same tooltip visible without another build.
+local function StillConcealed(tooltip)
+    if tooltip ~= GameTooltip or not NS.Safety.CanAccessFrame(tooltip) then return false end
+    local alpha = tooltip:GetAlpha()
+    if S.Public(alpha) and alpha == 0 then return true end
+    P.skipCursorFollow = nil
+    return false
 end
 
 local function Reveal(tooltip)
-    if concealedAlpha == nil then return end
-    if tooltip:GetAlpha() == 0 then tooltip:SetAlpha(concealedAlpha) end
-    concealedAlpha = nil
+    if not concealed then return end
+    local alpha = tooltip:GetAlpha()
+    if S.Public(alpha) and alpha == 0 then tooltip:SetAlpha(concealedAlpha) end
+    concealed, concealedAlpha, P.skipCursorFollow = false, nil, nil
     SyncComparisons()
 end
 
@@ -109,9 +121,11 @@ Apply = function()
     local hidden = RulesHide(tooltip)
     WatchReveal(hidden)
     if hidden and not RevealHeld() then
-        if concealedAlpha == nil then concealedAlpha = tooltip:GetAlpha() end
+        if not concealed then concealedAlpha, concealed = tooltip:GetAlpha(), true end
         tooltip:SetAlpha(0)
-        SyncComparisons()
+        local item = SyncComparisons()
+        P.skipCursorFollow = item and M.config.hideItems and M.config.revealModifier == 1
+            and S.Finite(concealedAlpha) and concealedAlpha > 0 and StillConcealed or nil
     else
         Reveal(tooltip)
     end
@@ -194,7 +208,7 @@ end
 -- tooltip that never hid. New native data is classified by its post-call.
 -- Plain SetText/AddLine content is visible again after a clear.
 local function Cleared(tooltip)
-    if concealedAlpha == nil or tooltip ~= GameTooltip then return end
+    if not concealed or tooltip ~= GameTooltip then return end
     Reveal(tooltip)
     WatchReveal(false)
 end
