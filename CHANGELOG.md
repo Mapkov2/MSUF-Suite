@@ -1,5 +1,20 @@
 # MSUF Suite Changelog
 
+## 0.944 Beta - 2026-12-26
+
+Changes since 0.943 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Setup and cooldowns
+
+- Setup previews now use the selected profile and module settings.
+- Each specialization keeps its cooldown bar layout when a profile variant stops controlling the bar.
+
+### Chat, bags and nameplates
+
+- Detached compact chat windows keep their height after a reload or a trip through the dock.
+- Bank tabs and Warband items respond to clicks again after scrolling or leaving combat.
+- Neutral nameplate auras return on the first click after the enemy group has been turned off.
+
 ## 0.943 Beta - 2026-12-24
 
 Changes since 0.942 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.

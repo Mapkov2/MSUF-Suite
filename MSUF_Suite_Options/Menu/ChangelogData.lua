@@ -2,6 +2,18 @@
 local _, P = ...
 local groups = {
     function(entries)
+        entries[#entries + 1] = { version = "0.944 Beta", date = "2026-12-26", sections = {} }
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "Setup and cooldowns", bullets = {
+            "Setup previews now use the selected profile and module settings.",
+            "Each specialization keeps its cooldown bar layout when a profile variant stops controlling the bar.",
+        } }
+        local sections = entries[#entries].sections
+        sections[#sections + 1] = { title = "Chat, bags and nameplates", bullets = {
+            "Detached compact chat windows keep their height after a reload or a trip through the dock.",
+            "Bank tabs and Warband items respond to clicks again after scrolling or leaving combat.",
+            "Neutral nameplate auras return on the first click after the enemy group has been turned off.",
+        } }
         entries[#entries + 1] = { version = "0.943 Beta", date = "2026-12-24", sections = {} }
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Profiles and action bars", bullets = {
@@ -53,6 +65,8 @@ local groups = {
             "Size and preview loss of control alerts in Edit Mode. The Micro Bar now follows its mouseover and health visibility choices.",
         } }
         entries[#entries + 1] = { version = "0.941 Beta", date = "2026-12-22", sections = {} }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Cooldowns and reminders", bullets = {
             "Reordering custom buffs keeps their timers running. Moving a reminder into an empty slot no longer plays its sound again.",
@@ -66,8 +80,6 @@ local groups = {
             "Open a party member's spell details during combat. Click-through meter windows now let clicks pass through the details panel too.",
             "Returning to the same instance after a reload outside keeps your meter data.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Chat, navigation and settings", bullets = {
             "Reopening a whisper conversation restores recent messages in order. On WoW Forever, privacy changes clear visible Group Finder whisper history.",
@@ -120,6 +132,8 @@ local groups = {
             "Improved icon cropping and shaped borders across action bars, player auras, bags and previews.",
             "Updated quest rewards, mail, the Forever group finder and Retail window skins. Reduced repeated updates for character stats, nameplates and action bars.",
         } }
+    end,
+    function(entries)
         entries[#entries + 1] = { version = "0.92 Beta", date = "2026-12-19", sections = {} }
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Nameplates and compatibility", bullets = {
@@ -127,8 +141,6 @@ local groups = {
             "Added Retail 12.2.0 PTR2 secret-object and access guards across Platform and Nameplates (IsForbidden, CanAnchor, Personal Resource Display auras, casts, layout, aura colors and text updates).",
             "Reduced redundant Nameplate update and target-host work during live refreshes.",
         } }
-    end,
-    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Character Panel, Skinning and Tooltips", bullets = {
             "Character Panel adds gear swapping, currency tracking into Bags from the currency context menu, look presets, a Basic skin preview, and keeps Blizzard's native Character window unskinned when the Character Panel module is off.",
@@ -187,6 +199,8 @@ local groups = {
             "Ready checks can warn about your own mana in any specialization and show low mana for assigned healers.",
             "Customize threat colors and health bar shapes for different nameplates. Highlight your own values in the damage meter.",
         } }
+    end,
+    function(entries)
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Fixes", bullets = {
             "Fixed compact damage meter numbers on Retail 12.2, including combat values with limited access.",
@@ -194,8 +208,6 @@ local groups = {
             "Restored action bar positioning after layout changes and improved preview scrolling in narrow windows.",
             "Undo and Redo now remember data bar and gallery selections.",
         } }
-    end,
-    function(entries)
         entries[#entries + 1] = { version = "0.89 Beta", date = "2026-12-16", sections = {} }
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Settings and previews", bullets = {
@@ -254,9 +266,9 @@ local groups = {
             "Improved equipment inspection when item links arrive late, friendly nameplate settings and the layout of stacked loot notices.",
             "Updated XP bar styling, window focus handling and translations across ten languages.",
         } }
-        entries[#entries + 1] = { version = "0.86 Beta", date = "2026-12-13", sections = {} }
     end,
     function(entries)
+        entries[#entries + 1] = { version = "0.86 Beta", date = "2026-12-13", sections = {} }
         local sections = entries[#entries].sections
         sections[#sections + 1] = { title = "Quest tracker and travel", bullets = {
             "Filter quests by zone or readiness for turn-in. Pin favorites, see progress on collapsed groups and hover over a quest for rewards and party progress.",
@@ -864,8 +876,8 @@ function P.CreateChangelog()
     local entries = {}
     for _, append in ipairs(groups) do append(entries) end
     return {
-        sourceSha256 = "D74A8DEE87A5534E8396FF4E871F05581E28D738F2064A93E1980DE6CFDAEAB8",
-        currentVersion = "0.943 Beta",
+        sourceSha256 = "10CBC5C0BD2C154B71973120C0D08F9EB27A1E291AA7FD848B940E4EC00F5B6E",
+        currentVersion = "0.944 Beta",
         entries = entries,
     }
 end
