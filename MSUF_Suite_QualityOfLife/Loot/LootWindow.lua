@@ -28,17 +28,31 @@ local function Native()
     if frame and not NS.Safety.IsForbidden(frame) then return frame end
 end
 
-local function MuteNative(self)
-    if self.muted then return true end
-    local frame = Native()
-    if frame and self.context:Mute(frame) then self.muted = frame end
-    return self.muted ~= nil
-end
-
 local function ReleaseNative(self)
     if not self.muted then return end
     self.context:Unmute(self.muted)
     self.muted = nil
+end
+
+local function MuteNative(self)
+    local frame = Native()
+    if self.muted and self.muted ~= frame then
+        ReleaseNative(self)
+        return false
+    end
+    if not frame then return false end
+    -- Leave an already open window alone. A previous mute may have returned to UIParent.
+    if not self.muted then
+        local shown = frame:IsShown()
+        if not S.Public(shown) or shown then return false end
+    end
+    if self.context:Mute(frame, UIParent) then
+        self.muted = frame
+        return true
+    end
+    self.context:Unmute(frame)
+    self.muted = nil
+    return false
 end
 
 local function Wanted(self)
@@ -350,10 +364,22 @@ local function Reveal(self, immediate)
     View.Paint(self.window, not immediate and self.config.fadeIn)
 end
 
+local function Revalidate(self)
+    if self.own and not MuteNative(self) then
+        self.own, self.revealed = false, false
+        View.Hide(self.window)
+    end
+    return self.own
+end
+
+local function RevealDelayed(self)
+    if Revalidate(self) then Reveal(self) end
+end
+
 local function HideWindow(self)
     local animate = self.revealed or self.window.fadingOut
     self.revealed = false
-    self.context:Cancel(Reveal)
+    self.context:Cancel(RevealDelayed)
     self.window.entries = self.entries
     View.Hide(self.window, animate and self.config.fadeOut)
 end
@@ -371,12 +397,14 @@ end
 
 ------------------------------------------------------------------ sessions
 -- LOOT_READY comes before Blizzard places its window on LOOT_OPENED: the
--- session is decided here. A later READY of the same session (fast loot
--- reads again) only refreshes the slots.
+-- session is decided here. Later READY or OPENED can give it up, never take it back.
 local function Begin(self, autoLoot)
     if autoLoot then self.autoLoot = true end
     local readable = ReadLoot(self)
-    if self.session then return end
+    if self.session then
+        if self.own and not Revalidate(self) then self.context:Cancel(RevealDelayed) end
+        return
+    end
     self.session = true
     Baseline(self)
     self.own = readable and Wanted(self) and not MasterLoot() and MuteNative(self)
@@ -392,7 +420,7 @@ local function Opened(self, _, autoLoot)
     if not self.own then return end
     ReadLoot(self)
     if self.autoLoot or FastLoot() then
-        self.context:After(REVEAL_DELAY, Reveal)
+        self.context:After(REVEAL_DELAY, RevealDelayed)
     else
         Reveal(self)
     end
@@ -518,9 +546,7 @@ function M:Enable()
     self.confirmJob = self.context:Coalesce(CONFIRM_DELAY, Confirm)
     Views(self)
     for event, callback in pairs(LOOT_EVENTS) do self.context:Event(event, callback, IN_COMBAT) end
-    -- An open loot window stays Blizzard's until it closes.
-    local native = Native()
-    if Wanted(self) and not (native and native:IsShown()) then MuteNative(self) end
+    if Wanted(self) then MuteNative(self) end
     if S.editMode then ShowSamples(self) end
 end
 
@@ -533,7 +559,7 @@ function M:Refresh()
         self.feedView.entries = self.feedEntries
     end
     HideSamples(self)
-    if self.revealed then Reveal(self, true) end
+    if self.revealed and Revalidate(self) then Reveal(self, true) end
     PaintFeed(self)
     NextExpiry(self)
     if S.editMode then ShowSamples(self) end

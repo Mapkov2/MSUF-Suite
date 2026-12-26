@@ -227,13 +227,16 @@ local muted = {}
 local context = NewContext("lootWindow", nil, { callbacks = {} })
 function context:Event(event, callback) self.callbacks[event] = Support.EventCallback(callback) end
 function context:RemoveEvent(event) self.callbacks[event] = nil end
-function context:Mute(frame)
+function context:Mute(frame, fromParent)
     muteHost = muteHost or New("Frame", UIParent)
+    if frame.parent == muteHost then return muted[frame] ~= nil end
+    if fromParent and frame.parent ~= fromParent then return false end
     muted[frame], frame.parent = frame.parent, muteHost
     return true
 end
 function context:Unmute(frame)
-    if muted[frame] then frame.parent, muted[frame] = muted[frame], nil end
+    if muted[frame] and frame.parent == muteHost then frame.parent = muted[frame] end
+    muted[frame] = nil
 end
 local P = { NS = NS, Suite = S }
 for _, file in ipairs({ "LootWindowView", "LootWindow" }) do

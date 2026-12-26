@@ -439,14 +439,10 @@ function Context:HideControl(frame, hidden)
 end
 
 ------------------------------------------------------------------ muted native frames
--- A native frame Blizzard shows on its own (a pooled alert, a fading zone
--- text, a banner) is muted by moving it under one shown host with alpha zero
--- and a scale so small that the frame keeps no hit area and no room in
--- Blizzard's anchor chains. Hide() or a hidden parent would run its OnHide
--- (an alert's pool release, a banner queue) inside this addon's call and
--- taint Blizzard's state; the move and its undo happen only while they leave
--- the frame's visibility unchanged, so none of its scripts run. Unprotected
--- frames only, so muting also works in combat.
+-- Keep Blizzard alerts and banners under a shown, transparent host scaled
+-- down to remove hit area and anchor spacing. Hide() or a hidden parent would
+-- run OnHide (pool release or banner queue) in addon code and taint it.
+-- Only move unprotected frames without changing visibility, optionally from one parent.
 local MUTE_SCALE = .001
 local muteHost
 
@@ -466,15 +462,18 @@ local function KeepsVisibility(frame, parent)
     return frame:IsVisible() == (frame:IsShown() and parent:IsVisible())
 end
 
-function Context:Mute(frame)
-    if not Accessible(frame) or frame:IsProtected() then return false end
+function Context:Mute(frame, fromParent)
+    if not Unprotected(frame) then return false end
     local host, parent = MuteHost(), frame:GetParent()
-    if parent == host then return true end
-    if not parent or not KeepsVisibility(frame, host) then return false end
+    if not Public(parent) or not parent then return false end
+    if parent == host then return not fromParent or (self.muted and self.muted[frame] ~= nil) end
+    if (fromParent and parent ~= fromParent) or not KeepsVisibility(frame, host) then return false end
     self.muted = self.muted or {}
     self.muted[frame] = { parent = parent, strata = frame:GetFrameStrata(), level = frame:GetFrameLevel() }
     frame:SetParent(host)
-    return true
+    if not fromParent then return true end
+    local actual = frame:GetParent()
+    return Public(actual) and actual == host
 end
 
 -- Gives a muted frame its parent back. When Blizzard moved it already, or
@@ -485,7 +484,8 @@ function Context:Unmute(frame)
     if not saved then return end
     local parent = saved.parent
     self.muted[frame] = nil
-    if Accessible(frame) and frame:GetParent() == muteHost and KeepsVisibility(frame, parent) then
+    local current = Unprotected(frame) and frame:GetParent()
+    if Public(current) and current == muteHost and KeepsVisibility(frame, parent) then
         frame:SetParent(parent)
         frame:SetFrameStrata(saved.strata)
         frame:SetFrameLevel(saved.level)
