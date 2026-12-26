@@ -121,8 +121,7 @@ local function StillHovered(unit, guid)
     if not tooltip or M.inspectTooltipUnit ~= unit or M.inspectHoverGUID ~= guid or not NS.Safety.CanAccessFrame(tooltip) then return end
     local shown = tooltip:IsShown()
     if not S.Public(shown) or shown ~= true then return end
-    local matches = tooltip:IsTooltipType(Enum.TooltipDataType.Unit)
-    if S.Public(matches) and matches == true and Identity(unit) == guid then return tooltip end
+    if Lines.IsType(tooltip, "Unit") and Identity(unit) == guid then return tooltip end
 end
 
 -- A new request, foreign inspect or hover exit cancels the queued retry.

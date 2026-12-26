@@ -78,7 +78,6 @@ local PanelView, panelView, panelWatched = {}, nil, false
 PanelView.plainNameLine = true
 
 function PanelView:NumLines() return #PANEL_LINES + self.used end
-function PanelView:IsTooltipType(kind) return kind == Enum.TooltipDataType.Unit end
 function PanelView:GetPrimaryTooltipData() return self.data end
 
 local function PanelRow(view, index)
@@ -232,6 +231,13 @@ function Lines.Open(tooltip)
     local data = tooltip:GetPrimaryTooltipData()
     if not S.Public(data) or type(data) ~= "table" or not canaccesstable(data) then return end
     return tooltip, data
+end
+
+-- Blizzard's IsTooltipType compares the type in our context, and the type of a restricted aura is secret there.
+function Lines.IsType(tooltip, kind)
+    local data = tooltip:GetPrimaryTooltipData()
+    if not S.Public(data) or type(data) ~= "table" or not canaccesstable(data) then return false end
+    return S.Public(data.type) and data.type == Enum.TooltipDataType[kind]
 end
 
 -- Sizes an open tooltip to lines added after its build; Show on a shown

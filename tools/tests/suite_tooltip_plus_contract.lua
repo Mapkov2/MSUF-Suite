@@ -97,7 +97,7 @@ function tooltip:GetAlpha() return self.alpha end
 function tooltip:SetAlpha(value) self.alpha = value end
 function tooltip:GetScale() return self.scale end
 function tooltip:SetScale(value) self.scale = value end
-function tooltip:IsTooltipType(kind) return self.tooltipType == kind end
+function tooltip:GetPrimaryTooltipData() return self.itemData or { type = self.tooltipType } end
 function tooltip:Show()
     local was = self.shown
     self.shown = true
@@ -255,7 +255,6 @@ do
     local icon = 1250
     C_Item.GetItemIconByID = function(id) assert(id == 42); reads = reads + 1; return icon end
     function tooltip:AppendText(text) self.itemAppend = (self.itemAppend or "") .. text end
-    function tooltip:GetPrimaryTooltipData() return self.itemData end
     ShoppingTooltip1 = { AppendText = tooltip.AppendText, GetPrimaryTooltipData = tooltip.GetPrimaryTooltipData }
     local other = { AppendText = tooltip.AppendText, GetPrimaryTooltipData = tooltip.GetPrimaryTooltipData }
     local row = ReadOnly({ type = Enum.TooltipDataLineType.ItemName, lineIndex = 1, leftText = "Sword" })
@@ -287,7 +286,7 @@ do
     visibility.config.itemHeaderIcon = false
     visibility:Refresh()
     Check(not BuildHeader(tooltip, data) and reads == 3, "switching the setting off still looked up item icons")
-    ShoppingTooltip1 = nil
+    ShoppingTooltip1, tooltip.itemData = nil, nil
 end
 
 ------------------------------------------------------------------ specialization

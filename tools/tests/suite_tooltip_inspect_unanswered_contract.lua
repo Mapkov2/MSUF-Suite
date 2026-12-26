@@ -43,7 +43,7 @@ local function Run(forever)
     function tooltip:Hide() self.shown = false self.scripts.OnHide(self) end
     function tooltip:HasScript() return true end
     function tooltip:HookScript(name, callback) self.scripts[name] = callback end
-    function tooltip:IsTooltipType(kind) return kind == Enum.TooltipDataType.Unit end
+    function tooltip:GetPrimaryTooltipData() return { type = Enum.TooltipDataType.Unit } end
     function tooltip:GetLeftLine() end
     GameTooltip = tooltip
     local window, server = OpenInspect(function() return forever end, function(guid) events.INSPECT_READY(modules.tooltipDetails, "INSPECT_READY", guid) end)

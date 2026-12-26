@@ -90,7 +90,6 @@ function tooltip:HookScript(name, callback)
     local old = self.scripts[name]
     self.scripts[name] = function(...) if old then old(...) end; callback(...) end
 end
-function tooltip:IsTooltipType(kind) return self.tooltipType == kind end
 -- SetOwner clears the tooltip (OnTooltipCleared); SetAnchorType only moves
 -- the current owner's anchor (ContainerFrame.lua, TooltipComparisonManager.lua).
 function tooltip:SetOwner(owner, anchor, x, y)

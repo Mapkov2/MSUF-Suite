@@ -100,7 +100,6 @@ local function Build(cardFirst, unitTip)
         function tip:GetPrimaryTooltipInfo() return self.info end
         function tip:GetProcessingTooltipInfo() return self.info end
         function tip:GetPrimaryTooltipData() return self.info and self.info.tooltipData end
-        function tip:IsTooltipType(kind) return self.info ~= nil and self.info.tooltipData.type == kind end
         function tip:AddDoubleLine(label, value) world.lines[label] = value end
         return tip
     end

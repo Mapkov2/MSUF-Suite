@@ -30,11 +30,6 @@ local watching, rulesEnabled = false, false
 local buildHooked, itemIconHooked, nativeUnitTooltip
 local Apply
 
-local function MatchesType(tooltip, kind)
-    local matches = tooltip:IsTooltipType(Enum.TooltipDataType[kind])
-    return S.Public(matches) and matches == true
-end
-
 local function Exempt(tooltip)
     -- GameTooltip is shared. MSUF's own unit/group visibility mode owns it
     -- until MSUF clears this marker on hide (also when another owner reuses it).
@@ -52,7 +47,7 @@ local function RulesHide(tooltip)
     local c = M.config
     for i = 1, #TYPE_CHOICES do
         local choice = TYPE_CHOICES[i]
-        if c[choice[1]] and MatchesType(tooltip, choice[2]) then return true end
+        if c[choice[1]] and S.TooltipLines.IsType(tooltip, choice[2]) then return true end
     end
     return false
 end
@@ -74,7 +69,7 @@ end
 
 local function SyncComparisons()
     if not concealed and next(comparisonAlpha) == nil then return end
-    local hidden = concealed and MatchesType(GameTooltip, "Item")
+    local hidden = concealed and S.TooltipLines.IsType(GameTooltip, "Item")
     SyncComparison(ShoppingTooltip1, hidden)
     SyncComparison(ShoppingTooltip2, hidden)
     return hidden

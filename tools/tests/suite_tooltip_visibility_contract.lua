@@ -23,19 +23,28 @@ Enum = { TooltipDataType = { Item = 1, Spell = 2, Unit = 3 } }
 -- GameTooltip as addon code meets it: Hide() would run GameTooltip_OnHide in
 -- the caller's context, so the helper must never call it.
 local built, buildHooks, ownerReads = nil, 0, 0
-suite.TooltipLines = { Add = function(_, kind, callback, comparisons)
-    assert(kind == "AllTypes" and comparisons, "comparison tooltips do not reach the visibility rules")
+suite.Dispatch = function(callback, ...) return callback(...) end
+canaccesstable = function() return true end
+TooltipDataProcessor = { AllTypes = "ALL", AddTooltipPostCall = function(kind, callback)
+    assert(kind == "ALL", "the visibility rules read one tooltip type only")
     built = callback
     buildHooks = buildHooks + 1
 end }
+assert(loadfile(root .. "/MSUF_Suite_Modules/TooltipLines.lua"))("MSUF_Suite_Modules", { NS = ns, Suite = suite })
 local tooltip = { shown = false, alpha = 1, scripts = {}, hooks = {} }
 function tooltip:IsShown() return self.shown end
 function tooltip:GetOwner() ownerReads = ownerReads + 1; return self.owner end
 function tooltip:GetAlpha() return self.alpha end
 function tooltip:SetAlpha(value) self.alpha = value end
+-- TooltipDataHandler.lua compares the type in the caller's context: a secret one (an aura while auras are
+-- restricted, TooltipInfoDocumentation.lua SecretWhenUnitAuraRestricted) raises there.
 function tooltip:IsTooltipType(kind)
-    if self.tooltipType == "secret" then return "secret" end
+    assert(self.tooltipType ~= "secret", "a secret tooltip type was compared")
     return self.tooltipType == kind
+end
+function tooltip:GetPrimaryTooltipData()
+    if self.secretData then return "secret" end
+    return self.tooltipType and { type = self.tooltipType } or nil
 end
 function tooltip:Show()
     if built then built(self, {}) end
@@ -135,6 +144,14 @@ assert(tooltip.alpha == 1, "the next tooltip of an unselected type stayed concea
 tooltip.tooltipType = "secret"
 tooltip:Show()
 assert(tooltip.alpha == 1, "secret tooltip type was interpreted")
+-- The same tooltip opened new, and with all of its data secret: OnShow judges it without a readable build.
+for _, all in ipairs({ false, true }) do
+    tooltip:NativeHide()
+    tooltip.secretData = all
+    tooltip:Show()
+    assert(tooltip.alpha == 1, "a restricted aura tooltip was concealed")
+end
+tooltip.secretData = nil
 module.config.hideItems, module.config.hideSpells, module.config.hideUnits = false, true, true
 module:Refresh()
 tooltip.tooltipType = Enum.TooltipDataType.Spell
