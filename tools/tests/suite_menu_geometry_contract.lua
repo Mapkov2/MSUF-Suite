@@ -504,4 +504,92 @@ do
         Check(math.abs(driver:GetAlpha() - 1) < 0.001, key .. " inherited another page's selection fill")
     end
 end
+-- The Suite tab of MSUF's Colors page after a menu resize, also one of the height only: every control and text stands
+-- where a page built at that size has it, in the open sub-tab and in one first opened after the resize.
+do
+    local height = 900
+    local function Open(newWidth, newHeight, fresh)
+        width, height = newWidth, newHeight
+        if fresh then M.InvalidatePage("opt_colors") end
+        M.activeKey = nil
+        M.SetMenuStateValue("colorsPainterCategory", "suite")
+        assert(M.SelectPage("opt_colors"))
+        local entry, ids = M.cache.opt_colors, {}
+        for id, section in pairs(entry.sections) do
+            if id:find("^colors_suite_") then
+                ids[#ids + 1] = id
+                section._msuf2CollapsibleEntry.SetOpenImmediate(true)
+                P.EnsureSectionContent(section)
+            end
+        end
+        mw:RunTimers(1000)
+        return entry, ids
+    end
+    local function Places(frame, path, found)
+        for kind, objects in pairs({ child = { frame:GetChildren() }, region = { frame:GetRegions() } }) do
+            for i, object in ipairs(objects) do
+                local name = path .. " > " .. kind .. " " .. i
+                local point, _, relativePoint, x, y = object:GetPoint(1)
+                found[name] = { at = tostring(point) .. tostring(relativePoint), x = x or 0, y = y or 0, w = object:GetWidth(),
+                    text = object._msuf2SearchText or object.GetText and object:GetText() or object:GetObjectType() }
+                -- Core lays out a tab strip's own buttons.
+                if kind == "child" and object._msuf2ControlKind ~= "segment" then Places(object, name, found) end
+            end
+        end
+        return found
+    end
+    -- Opens another sub-tab of every section that has some.
+    local function NextTab(entry, ids)
+        for _, id in ipairs(ids) do
+            for _, child in ipairs({ entry.sections[id]:GetChildren() }) do
+                if child._msuf2ControlKind == "segment" and child.buttons then
+                    MenuWorld.FireScript(child.buttons[2], "OnClick", "LeftButton")
+                end
+            end
+        end
+        mw:RunTimers(1000)
+    end
+    local metrics, Methods = M.GetContentMetrics, world.widgets.Methods
+    M.GetContentMetrics = function() return width, height end
+    -- Native: a frame held at its parent's left and right edge is as wide as that room.
+    local GetWidth = Methods.GetWidth
+    Methods.GetWidth = function(self)
+        local left, right
+        for i = 1, self:GetNumPoints() do
+            local point, relative, relativePoint, x = self:GetPoint(i)
+            if relative == self.parent and point == relativePoint then
+                if point == "TOPLEFT" or point == "BOTTOMLEFT" then left = x or 0
+                elseif point == "TOPRIGHT" or point == "BOTTOMRIGHT" then right = x or 0 end
+            end
+        end
+        if left and right and self.parent then return math.max(0, self.parent:GetWidth() + right - left) end
+        return GetWidth(self)
+    end
+    for _, case in ipairs({ { 820, 900, 820, 860 }, { 820, 900, 668, 900 }, { 668, 900, 820, 900 }, { 820, 900, 668, 900, true } }) do
+        local label = ("Suite colors from %dx%d to %dx%d%s"):format(case[1], case[2], case[3], case[4], case[5] and ", next sub-tab" or "")
+        local built = Open(case[1], case[2], true)
+        local resized, ids = Open(case[3], case[4])
+        Check(resized == built, label .. ": the page was rebuilt")
+        if case[5] then NextTab(resized, ids) end
+        local places, compared = {}, 0
+        for _, id in ipairs(ids) do Places(resized.sections[id], id, places) end
+        local fresh = Open(case[3], case[4], true)
+        if case[5] then NextTab(fresh, ids) end
+        for _, id in ipairs(ids) do
+            for name, place in pairs(Places(fresh.sections[id], id, {})) do
+                local got = assert(places[name], label .. ": " .. name .. " is missing")
+                compared = compared + 1
+                -- A tab strip (it has no caption) may stay narrower on a wider page, like the menu's other wide controls, and
+                -- keep a second row over its panels (the only plain frames).
+                Check(got.at == place.at and math.abs(got.x - place.x) <= 2
+                    and (math.abs(got.y - place.y) <= 2 or place.text == "Frame" and got.y < place.y)
+                    and (math.abs(got.w - place.w) <= 2 or place.text == "" and got.w < place.w),
+                    ("%s: %s (%s) is at %s %d, %d and %d wide, on a new page at %s %d, %d and %d wide"):format(label, name,
+                    tostring(place.text), got.at, got.x, got.y, got.w, place.at, place.x, place.y, place.w))
+            end
+        end
+        Check(compared > 1000, label .. ": only " .. compared .. " places were compared")
+    end
+    M.GetContentMetrics, Methods.GetWidth = metrics, GetWidth
+end
 print("PASS menu geometry/idle-toggle lifecycle "..flavor.." "..checks.." checks")

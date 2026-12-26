@@ -159,8 +159,7 @@ function P.AttachSkinColors(body, title, rows, getEngine)
 end
 
 local function AttachColorDefault(ctx, widget, row)
-    if not (widget and row and row.isModified and row.resetDefault) then return end
-    if widget._suiteDefaultHooked then return end
+    if not (widget and row and row.isModified and row.resetDefault) or widget._suiteDefaultHooked then return end
     widget._suiteDefaultHooked = true
     local marker = widget:CreateTexture(nil, "OVERLAY")
     if marker then
@@ -169,15 +168,12 @@ local function AttachColorDefault(ctx, widget, row)
         marker:SetPoint("TOPLEFT", widget, "TOPLEFT", 1, -1)
         marker:SetPoint("BOTTOMLEFT", widget, "BOTTOMLEFT", 1, 1)
     end
-    local function Paint()
-        if marker then marker:SetShown(row.isModified() == true) end
-    end
+    local function Paint() if marker then marker:SetShown(row.isModified() == true) end end
     widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local baseClick = widget:GetScript("OnClick")
     widget:SetScript("OnClick", function(self, button, ...)
         if button == "RightButton" then
-            if P.Combat() then return end
-            if self.IsEnabled and not self:IsEnabled() then return end
+            if P.Combat() or self.IsEnabled and not self:IsEnabled() then return end
             row.resetDefault()
             Paint()
             return
@@ -192,28 +188,31 @@ local function AttachColorDefault(ctx, widget, row)
 end
 
 function P.LayoutColorRows(parent, controls, rows, y, width, columns, ctx)
-    local gap, left = 18, 16
-    local cell = math.floor((width - gap * (columns - 1)) / columns)
-    local height = 34
-    for i, row in ipairs(rows) do
-        local column = (i - 1) % columns
-        local widget = controls[row.id]
-        AttachColorDefault(ctx, widget, row)
+    local gap, height, rowY = 18, 34, {}
+    local function Place(i, rowWidth)
+        local widget = controls[rows[i].id]
         local label = widget and HM.GetControlTitle(widget)
-        if label then
-            local x = left + column * (cell + gap)
-            label:SetWidth(math.max(36, cell - widget:GetWidth() - 12))
-            label:SetJustifyH("LEFT")
-            label:ClearAllPoints()
-            label:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
-            widget:ClearAllPoints()
-            widget:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + cell, y + 2)
-            height = math.max(height, math.ceil(label:GetStringHeight() or 0))
+        if not label then return 0 end
+        local cell = math.floor((rowWidth - gap * (columns - 1)) / columns)
+        local x = 16 + (i - 1) % columns * (cell + gap)
+        label:SetWidth(math.max(36, cell - widget:GetWidth() - 12))
+        label:SetJustifyH("LEFT")
+        label:ClearAllPoints()
+        label:SetPoint("TOPLEFT", parent, "TOPLEFT", x, rowY[i])
+        widget:ClearAllPoints()
+        widget:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + cell, rowY[i] + 2)
+        return math.ceil(label:GetStringHeight() or 0)
+    end
+    for i, row in ipairs(rows) do
+        AttachColorDefault(ctx, controls[row.id], row)
+        rowY[i] = y
+        height = math.max(height, Place(i, width))
+        if i % columns == 0 or i == #rows then
+            y, height = y - height - 6, 34
         end
-        if column == columns - 1 or i == #rows then
-            y = y - height - 6
-            height = 34
-        end
+    end
+    if ctx and ctx.AddResizeCallback then -- a resize first puts every widget back where the settings grid had placed it
+        ctx:AddResizeCallback(function() for i = 1, #rows do Place(i, parent:GetWidth() - 32) end end)
     end
     return y
 end
@@ -478,8 +477,9 @@ local function AddSubheading(parent, text, y, width, divider)
     if divider and parent.CreateTexture then
         local line = parent:CreateTexture(nil, "ARTWORK")
         line:SetColorTexture(1, 1, 1, 0.08)
-        line:SetSize(width, 1)
+        line:SetHeight(1)
         line:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y - 2)
+        line:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -16, y - 2)
         y = y - 14
     end
     local accent = P.T.colors and (P.T.colors.accent or P.T.colors.text)
@@ -543,7 +543,7 @@ local function BuildTabbedBody(ctx, b, body, tabs, state)
         local panel = panels[tab.id]
         if not built[tab.id] then
             built[tab.id] = true
-            local bottomY = tab.build(panel, width, -4)
+            local bottomY = tab.build(panel, panel:GetWidth() - 32, -4) -- a resize may have changed it since the section was built
             heights[tab.id] = math.max(36, -bottomY + 8)
             panel:SetHeight(heights[tab.id])
         end
