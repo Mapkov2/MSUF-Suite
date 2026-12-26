@@ -598,21 +598,24 @@ local function Layout(preview, fallbackWidth)
     local fit = math.min(1.5, width / (naturalWidth or STAGE_MAX))
     local scale = preview.viewZoom and preview.viewZoom:Scale(fit) or 1
     local stageWidth = math.max(120, math.min(STAGE_MAX, width / scale))
-    preview.inLayout = true
-    -- The toolbar uses 8 px of each stage margin and wraps within narrow columns.
+    local merchant = preview.looksActive and preview.stage == "window" and preview.sample == "active" and stageWidth >= 480
+    if merchant and (not section:IsVisible() or P.Combat()) then return end
+    local merchantChanged = merchant ~= preview.showMerchant
+    preview.lastWidth, preview.showMerchant, preview.inLayout = actual, merchant, true
     if preview.toolbar then
-        if preview.lastZoom ~= scale then
+        if merchantChanged or preview.lastZoom ~= scale then
             preview.lastZoom = scale
             preview.toolbar:Refresh()
         end
-        preview.toolbar:Layout(math.min(width, room) + 16)
+        local span = math.floor(math.min(width, room) + 16)
+        if not merchantChanged or preview.toolbar.rowWidth ~= span then preview.toolbar:Layout(span) end
     end
     preview.inLayout = nil
     local top, left = preview.stageTop, 16
-    local merchant = preview.looksActive and preview.stage == "window" and preview.sample == "active" and stageWidth >= 480
+    if preview.looksHint then preview.looksHint:SetShown(merchant or false) end
     if merchant then
-        local visible = preview.column:GetHeight() or 0
-        top = math.max(top + 22, (visible - 460 * scale) / 2)
+        preview.columnHeight = preview.column:GetHeight() or 0
+        top = math.max(top + math.max(22, math.ceil(preview.looksHint:GetStringHeight() or 0)), (preview.columnHeight - 460 * scale) / 2)
         left = math.max(16, (room + 32 - stageWidth * scale) / 2)
     end
     preview.canvas:SetScale(scale)
@@ -623,9 +626,7 @@ local function Layout(preview, fallbackWidth)
         if preview.gripDrag then StopGripDrag(preview, preview.grip) end
     end
     local testWidth, testHeight = preview.testGripWidth, preview.testGripHeight
-    if preview.looksHint then preview.looksHint:SetShown(merchant or false) end
-    if merchant ~= preview.showMerchant then
-        preview.showMerchant, preview.laidOutWidth = merchant, nil
+    if merchantChanged then
         if preview.looksHint then P.SkinningLooks.MerchantState(preview, merchant) end
         ApplyState(preview)
         preview.title:ClearAllPoints()
@@ -634,7 +635,7 @@ local function Layout(preview, fallbackWidth)
         preview.title:SetJustifyH(merchant and "CENTER" or "LEFT")
         P.SetTranslatedText(preview.title, Tr(merchant and "Merchant" or preview.subject))
     end
-    if preview.laidOutWidth ~= stageWidth or preview.laidOutWide ~= preview.wide or preview.laidOutTop ~= top
+    if merchantChanged or preview.laidOutWidth ~= stageWidth or preview.laidOutWide ~= preview.wide or preview.laidOutTop ~= top
         or preview.laidOutTestWidth ~= testWidth or preview.laidOutTestHeight ~= testHeight then
         preview.laidOutWidth, preview.laidOutWide, preview.laidOutTop = stageWidth, preview.wide, top
         preview.laidOutTestWidth, preview.laidOutTestHeight = testWidth, testHeight
@@ -791,8 +792,7 @@ function P.BuildSkinPreview(ctx, header, skin, width)
     AddStageApi(preview, skin)
     ApplyState(preview)
     section:HookScript("OnSizeChanged", function(_, width)
-        if preview.lastWidth == width and not preview.showMerchant then return end
-        preview.lastWidth = width
+        if preview.lastWidth == width and (not preview.showMerchant or preview.columnHeight == preview.column:GetHeight()) then return end
         preview.Layout()
     end)
     TrackPreview(preview, skin)

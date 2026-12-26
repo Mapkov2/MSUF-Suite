@@ -545,7 +545,6 @@ function Looks.MerchantState(preview, merchant)
     for _, record in ipairs(preview.captions) do
         record.cell:SetShown(not merchant or record.kind == "close")
     end
-    preview.toolbar:Refresh()
 end
 
 function Looks.LayoutMerchant(preview, width)
@@ -688,11 +687,18 @@ function Looks.Attach(ctx, ui, skin)
     if preview then
         Stone(preview.section)
         preview.column = ui.previewColumn
-        local hint = P.Text(preview.section, "Click a part to change it", 16, 0, 300, P.T.colors.title, P.T.EditorRole("editorSection"))
-        hint:ClearAllPoints()
+        local hint = P.T.Font(preview.section, "GameFontHighlight", "Click a part to change it", P.T.colors.title, P.T.EditorRole("editorSection", "card"))
         hint:SetPoint("TOPLEFT", preview.toolbar, "BOTTOMLEFT", 8, -4)
-        hint:SetWordWrap(false)
+        hint:SetPoint("TOPRIGHT", preview.toolbar, "BOTTOMRIGHT", -8, -4)
+        hint:SetJustifyH("LEFT")
+        hint:SetJustifyV("TOP")
+        hint:SetWordWrap(true)
         preview.looksHint = hint
+        if P.T.TrackTabLayout then
+            P.T.TrackTabLayout(preview.section, function(section)
+                if preview.showMerchant and section:IsVisible() and not P.Combat() then preview.Layout() end
+            end)
+        end
         preview.snap = P.PreviewSnap.Button(preview.column)
         preview.snap:SetPoint("BOTTOMRIGHT", preview.column, "BOTTOMRIGHT", -8, 8)
         preview.animate = P.T.Button(preview.column, "Animate", 84, 24)

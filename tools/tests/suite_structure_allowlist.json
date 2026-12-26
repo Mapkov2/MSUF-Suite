@@ -3429,6 +3429,12 @@
    "symbol": "choices (= P.S.DungeonPortalChoices)"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/Appearance/SkinningLooks.lua",
+   "kind": "addon",
+   "reason": "The 7.0 MSUF theme provides layout tracking. Older hosts lay the preview out once, as before.",
+   "symbol": "P.T.TrackTabLayout"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua",
    "kind": "lod",
    "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
