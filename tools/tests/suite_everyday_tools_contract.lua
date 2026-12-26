@@ -308,4 +308,45 @@ do
     assert(#window.spec.rows() == 0, "profile switch clears collected messages")
 end
 
+do
+    local config = { words = "Ready", party = true, guild = false, cooldown = 30, sound = true }
+    keywords.config = config
+    keywords:Refresh()
+    local start, printed, played = now, #messages, sounds
+    local function Send(seconds, event, word)
+        now = start + seconds
+        assert(keywords.context.events[event])
+        E:Emit(keywords, event, word, "Mage")
+    end
+    Send(0, "CHAT_MSG_PARTY", "Ready")
+    local notice = saved.entries[1]
+    now = start + 2
+    assert(S.Set("keywordAlerts", "guild", true))
+    Send(3, "CHAT_MSG_PARTY", "Ready")
+    Send(3, "CHAT_MSG_GUILD", "READY")
+    assert(#messages == printed + 1 and sounds == played + 1 and keywords.hitCount == 1 and notice.count == 1,
+        "enabling a second channel reset the original phrase deadline")
+
+    assert(S.Set("keywordAlerts", "words", "Other\n ready "))
+    Send(4, "CHAT_MSG_PARTY", "Other")
+    Send(29, "CHAT_MSG_PARTY", "Ready")
+    assert(#messages == printed + 2 and notice.count == 1, "cooldowns followed row numbers instead of folded phrases")
+    Send(30, "CHAT_MSG_GUILD", "Ready")
+    Send(30, "CHAT_MSG_PARTY", "Other")
+    assert(#messages == printed + 3 and sounds == played + 3 and notice.count == 2, "original expiry moved")
+
+    assert(S.Set("keywordAlerts", "words", "Other"))
+    assert(S.Set("keywordAlerts", "words", "Ready"))
+    Send(31, "CHAT_MSG_PARTY", "Ready")
+    assert(#messages == printed + 4, "a removed rule left a stale deadline")
+    keywords.config = { words = "Ready", party = true, guild = true, cooldown = 30, sound = true }
+    keywords:Refresh()
+    Send(32, "CHAT_MSG_PARTY", "Ready")
+    assert(#messages == printed + 5 and keywords.hitCount == 1, "another profile inherited a deadline")
+    keywords:Disable()
+    keywords:Enable()
+    Send(33, "CHAT_MSG_PARTY", "Ready")
+    assert(#messages == printed + 6 and keywords.hitCount == 1, "a restarted module inherited a deadline")
+end
+
 print("PASS everyday tools: bounded notices, literal scoped keywords, currency crossings, manual waypoints, sound lifecycle")

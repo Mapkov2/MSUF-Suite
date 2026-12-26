@@ -139,6 +139,12 @@ end
 local function Compile()
     local config = M.config
     local choices = ParseChoices(config.phraseOptions)
+    -- A phrase shares one deadline across routes. Only the previous compile can contribute.
+    local deadlines
+    if M.profile == config and M.compiledCooldown == config.cooldown then
+        deadlines = {}
+        for _, previous in ipairs(M.phrases) do deadlines[previous.key] = previous.nextAt end
+    end
     M.phrases = ParsePhrases(config.words)
     wipe(M.routes)
     wipe(M.publicNames)
@@ -153,7 +159,7 @@ local function Compile()
         phrase.kit, phrase.path = SoundValue(phrase.sound, config.sound, shared)
         phrase.title = S.Text("Keyword: %s"):format(phrase.label)
         phrase.noticeKey = "keyword:" .. phrase.key
-        phrase.nextAt = 0
+        phrase.nextAt = deadlines and deadlines[phrase.key] or 0
     end
 end
 
@@ -530,8 +536,8 @@ function M:Refresh()
         ClearHits()
         S.ToolListWindow.Close(self)
     end
-    self.profile = self.config
     Compile()
+    self.profile, self.compiledCooldown = self.config, self.config.cooldown
     if next(self.routes) and not self.hits[1] then
         for i = 1, MAX_HITS do self.hits[i] = {} end
     end
