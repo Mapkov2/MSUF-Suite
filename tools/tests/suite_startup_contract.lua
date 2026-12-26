@@ -123,7 +123,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
                 assert(starts == 1 and not fighting, "data-text repair ran before startup or while in combat")
                 dataTextRepairs = dataTextRepairs + 1
             end,
-            EnsureRetailForeverCooldownLayout = Noop, EnsureModernPanelLayout = Noop, EnsureModernDarkPetBar = Noop, EnsureRetailResourceStack = Noop },
+            EnsureModernPanelLayout = Noop, EnsureModernDarkPetBar = Noop, EnsureRetailResourceStack = Noop },
         Menu = { Watch = Noop, EndLogin = Noop },
         Installer = { MaybeShow = Noop },
     }
@@ -156,7 +156,17 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeMenu.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", owner)
     local rebased = 0
-    owner.ProfileVariants.Start = function(complete)
+    local layoutRepairs = 0
+    owner.SuiteProfiles.EnsureRetailForeverCooldownLayout = function()
+        assert(starts == 0, "CDM layout was repaired after module startup")
+        layoutRepairs = layoutRepairs + 1
+    end
+    owner.ProfileVariants.Start = function(complete, repair)
+        if not complete then
+            assert(repair == owner.SuiteProfiles.EnsureRetailForeverCooldownLayout,
+                "startup did not schedule the CDM repair on the stored profile")
+            repair()
+        end
         assert(starts == (complete and 1 or 0), "the login profile was reported complete at the wrong time")
         if complete then rebased = rebased + 1 end
     end
@@ -239,6 +249,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(minimapRepairs == starts, "minimap repair did not run exactly once after module startup")
     assert(cdmRepairs == starts, "Pre-Midnight repair did not run exactly once after module startup")
     assert(dataTextRepairs == starts, "data-text repair did not run exactly once after module startup")
+    assert(layoutRepairs == starts, "CDM layout repair did not run exactly once during startup")
     assert(deckRepairs == starts, "Steam Deck repair did not run once after module startup")
     assert(centeredRepairs == starts, "Centered UI repair did not run once after module startup")
     assert(nexusBuffRepairs == starts, "Nexus reminder repair did not run once after module startup")

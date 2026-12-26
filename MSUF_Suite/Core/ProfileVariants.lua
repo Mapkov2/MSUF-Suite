@@ -416,20 +416,20 @@ function P.HasOverlay()
     return V and V.HasExternalOverlay("suiteModules")
 end
 
-function P.OnActivated(name, settled)
-    if Suite.suppressProfileSync or not P.Register() then return end
-    if name ~= Suite.HostBridge.ActiveFrameProfileName() then return end
-    if not settled and (SuitePatches(FrameProfile(name)) or V.IsMaterialized(Suite.HostBridge.CurrentFrameProfile())) then
-        -- Migrations and repairs belong to the stored settings: lift the
-        -- overlay, normalize the base, then let the core lay it again.
+function P.OnActivated(name, settled, repair)
+    local active = not Suite.suppressProfileSync and P.Register() and name == Suite.HostBridge.ActiveFrameProfileName()
+    local refresh = active and not settled and (SuitePatches(FrameProfile(name)) or V.IsMaterialized(Suite.HostBridge.CurrentFrameProfile()))
+    if refresh then
+        -- Binding the login profile may already have applied a variant.
         V.Restore()
         NormalizeBase(name, Suite.Database.GetProfile(name))
-        runtime.Apply("SUITE_PROFILE_VARIANT_ACTIVATE", false)
     end
-    S.RebaseExternal("suiteModules", settled)
+    -- Keep startup repairs on the stored profile, including on hosts without variants.
+    if repair then Suite.Dispatch(repair) end
+    if refresh then runtime.Apply("SUITE_PROFILE_VARIANT_ACTIVATE", false) end
+    if active then S.RebaseExternal("suiteModules", settled) end
 end
 
-function P.Start(settled)
-    if not P.Register() then return end
-    P.OnActivated(Suite.Database.GetActiveProfileName(), settled)
+function P.Start(settled, repair)
+    P.OnActivated(Suite.Database.GetActiveProfileName(), settled, repair)
 end

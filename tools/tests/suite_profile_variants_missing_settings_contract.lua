@@ -17,7 +17,7 @@ local function Check(value, reason)
     return value
 end
 
-local function World(flavor)
+local function World(flavor, beforeSuite, stored)
     local mw = assert(loadfile(root .. "/tools/tests/menu_l4_world.lua"))()(root, flavor, {
         page = "home", clientScriptBindings = true, tocMetadata = true,
         beforeCore = function(world)
@@ -33,6 +33,7 @@ local function World(flavor)
         GetAddOnEnableState = function() return 2 end, LoadAddOn = function() return false, "MISSING" end,
         GetNumAddOns = function() return 0 end }
     env.UnitGUID = function(unit) return unit == "player" and "Player-1-00000001" or nil end
+    if beforeSuite then beforeSuite(mw) end
     for _, file in ipairs(Support.TocFiles(suiteRoot, "MSUF_Suite", "Mainline")) do
         if file:match("%.lua$") then
             local ok, why = mw.world:LoadFile(suiteRoot .. "/MSUF_Suite/" .. file, "MSUF_Suite", Suite)
@@ -41,7 +42,7 @@ local function World(flavor)
         if file == "Core/API.lua" then break end
     end
     env.MSUFSuite = Suite
-    assert(Suite.Database.Initialize(nil))
+    assert(Suite.Database.Initialize(stored))
     env.MSUFSuiteDB = Suite.RootDB
     -- The module addons are not under test; settings, profiles and variants are.
     Suite.Suite.Apply = function() return true end
@@ -145,6 +146,120 @@ local function Export(flavor, settings)
     assert(w.Variants.SaveRecording())
     return assert(w.Suite.SuiteProfiles.Export({})), assert(w.Host.MSUF_ExportSelectionToString("all"))
 end
+-- A Core-only session can edit a mixed variant without seeing the Suite settings.
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local sender = worlds[OTHER[flavor]]
+    label = OTHER[flavor] .. " to " .. flavor .. " late Suite"
+    local first, second = flavor == "Forever" and 1 or 62, flavor == "Forever" and 2 or 63
+    local schema = Schema({ Field("cooldownManager", "specPositions", false),
+        Field("chat", "windowWidth", 640), Field("chat", "windowHeight") }, {})
+    schema.entries[1].conditions = { specs = { [tostring(first)] = true } }
+    sender.env.MSUF_DB.profileVariants = schema
+    local frames = assert(sender.Host.MSUF_ExportSelectionToString("all"))
+    local baseWidth, width
+    local receiver = World(flavor, function(mw)
+        local host, variants = mw.core.PublicGlobals, mw.core.ProfileVariants
+        assert(host.MSUF_ImportFromString(frames))
+        local db = mw.env.MSUF_DB
+        local before = Sets(db.profileVariants, "Dungeon")
+        Check(before == "chat.windowHeight=default chat.windowWidth=640 cooldownManager.specPositions=false",
+            "import lost the dormant patch")
+        assert(variants.BeginRecording("Dungeon"))
+        assert(variants.SaveRecording())
+        Check(Sets(db.profileVariants, "Dungeon") == before, "saving without Suite dropped an untouched override")
+        assert(variants.BeginRecording("Dungeon"))
+        baseWidth = db.gf_party.width
+        width = baseWidth + 3
+        db.gf_party.width = width
+        assert(variants.SaveRecording())
+        Check(db.suiteModules == nil, "Core stored a copy of Suite settings")
+        assert(host.MSUF_ImportFromString(assert(host.MSUF_ExportSelectionToString("all"))))
+    end)
+    local db, variants = receiver.env.MSUF_DB, receiver.Variants
+    local cdm = receiver.Suite.Suite.Config("cooldownManager")
+    local chat = receiver.Suite.Suite.Config("chat")
+    Check(Sets(db.profileVariants, "Dungeon"):find("chat.windowHeight=default", 1, true), "lost an explicit default")
+    local baseChat = chat.windowWidth
+    for _, spec in ipairs({ first, second, first }) do
+        variants.Resolve(db, { spec = spec })
+        local active = spec == first
+        Check(cdm.specPositions == (not active) and chat.windowWidth == (active and 640 or baseChat),
+            "Suite did not recover its spec overrides")
+        Check(db.gf_party.width == (active and width or baseWidth), "the Core edit changed the base")
+    end
+    variants.Restore()
+    -- A preset's initial height need not equal the setting's reset value.
+    local height = receiver.Suite.SuiteCatalog.chat.rules.windowHeight.default
+    assert(receiver.Suite.Suite.Set("chat", "windowHeight", height))
+    assert(variants.BeginRecording("Dungeon"))
+    assert(receiver.Suite.Suite.Set("cooldownManager", "specPositions", true))
+    assert(variants.SaveRecording())
+    Check(not Sets(db.profileVariants, "Dungeon"):find("specPositions", 1, true), "returning to the base kept the override")
+    Check(Sets(db.profileVariants, "Dungeon"):find("chat.windowHeight=default", 1, true),
+        "saving with Suite lost an untouched default equal to the base")
+    variants.Restore()
+    assert(receiver.Suite.Suite.Set("chat", "windowHeight", height + 10))
+    assert(variants.BeginRecording("Dungeon"))
+    Check(chat.windowHeight == height, "the variant followed a later base edit instead of its default")
+    assert(variants.SaveRecording())
+    Check(Sets(db.profileVariants, "Dungeon"):find("chat.windowHeight=default", 1, true),
+        "saving with Suite replaced an untouched default with a fixed value")
+    assert(variants.BeginRecording("Dungeon"))
+    assert(receiver.Suite.Suite.Set("chat", "windowHeight", height + 20))
+    assert(variants.SaveRecording())
+    Check(Sets(db.profileVariants, "Dungeon"):find("chat.windowHeight=" .. (height + 20), 1, true),
+        "the old default displaced an explicit edit")
+end
+
+-- Startup repairs the stored layout after binding the profile, before its variant is applied.
+do
+    local w = World("Mainline")
+    local suite, db, variants = w.Suite, w.env.MSUF_DB, w.Variants
+    local profiles, store = suite.SuiteProfiles, suite.Database
+    local owner = assert(profiles.Active())
+    assert(store.Create("Other", true))
+    suite.Suite.started = false
+    local function Login(baseY, overlayY, rebind)
+        variants.Restore()
+        local config = suite.Suite.Config("cooldownManager")
+        config.enabled, config.ext_anchor, config.ext_y, config.def_x = true, 3, baseY, 137
+        if rebind then assert(store.Activate("Other", nil, true)) end
+        db.profileVariants = Schema({ Field("cooldownManager", "ext_y", overlayY) }, {})
+        db.profileVariants.entries[1].conditions = {}
+        local receipt = { status = "complete", profile = "forever", frameProfileName = owner }
+        suite.RootDB.installation = receipt
+        assert(profiles.SyncActive(owner, true))
+        if rebind then assert(variants.HasExternalOverlay("suiteModules"), "binding did not apply the variant") end
+        suite.ProfileVariants.Start(false, profiles.EnsureRetailForeverCooldownLayout)
+        config = suite.Suite.Config("cooldownManager")
+        assert(receipt.foreverAnchorRevision == 1 and config.ext_y == overlayY, "repair changed the live variant")
+        variants.Restore()
+        local repair = baseY == -380
+        assert(config.ext_anchor == (repair and 14 or 3) and config.ext_y == (repair and 0 or baseY)
+            and config.def_x == (repair and 0 or 137), "repair used the variant instead of the stored layout")
+        assert(Sets(db.profileVariants, "Dungeon") == "cooldownManager.ext_y=" .. overlayY, "repair rewrote the variant")
+        -- A fresh login must leave a personal layout alone, even at the old factory Y.
+        config.ext_anchor, config.ext_y, config.def_x = 3, -380, 73
+        local nextWorld = World("Mainline", function(mw)
+            mw.env.MSUF_DB.profileVariants = w.Fields.Copy(db.profileVariants)
+        end, suite.CopyValue(suite.RootDB))
+        local nextSuite = nextWorld.Suite
+        nextSuite.Suite.started = false
+        assert(nextSuite.SuiteProfiles.SyncActive(owner, true))
+        nextSuite.ProfileVariants.Start(false, nextSuite.SuiteProfiles.EnsureRetailForeverCooldownLayout)
+        config = nextSuite.Suite.Config("cooldownManager")
+        assert(config.ext_y == overlayY and nextSuite.RootDB.installation.foreverAnchorRevision == 1,
+            "a second login lost the variant or the migration receipt")
+        nextWorld.Variants.Restore()
+        assert(config.ext_anchor == 3 and config.ext_y == -380 and config.def_x == 73,
+            "a second login repaired the same layout twice")
+    end
+    for _, rebind in ipairs({ false, true }) do
+        Login(-100, -380, rebind)
+        Login(-380, -100, rebind)
+    end
+end
+
 local strings = {}
 for flavor, own in pairs(OWN) do
     strings[flavor] = { Export(flavor, { { "chat", "windowWidth", 640 }, own }) }

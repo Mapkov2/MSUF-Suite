@@ -161,9 +161,8 @@ local function PrepareProfiles(transition)
         Suite.Print(Suite.Text(why or "Profile switch failed"))
         return false
     end
-    Step(Suite.ProfileVariants,"Start")
+    Step(Suite.ProfileVariants, "Start", false, profiles.EnsureRetailForeverCooldownLayout)
     Step(Suite.EquipmentProfiles, "Start")
-    Step(profiles, "EnsureRetailForeverCooldownLayout")
     profilesPrepared = true
     return true
 end
