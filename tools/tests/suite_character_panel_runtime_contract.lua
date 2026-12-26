@@ -325,9 +325,9 @@ function context:Coalesce(_, fn)
     jobs[fn] = job
     return job
 end
-local function Flush()
+local function Flush(only)
     for fn, job in pairs(jobs) do
-        if job.pending then job.pending = nil fn() end
+        if job.pending and (not only or job == only) then job.pending = nil fn() end
     end
 end
 local function Event(module, event, ...)
@@ -983,7 +983,17 @@ local function Run(forever)
     locked = true
     local playerGUID = units.player
     units.player = secret
-    Press("C")
+    do
+        -- Count even failed lookups. A redundant SetEvents(false) need not call RemoveEvent.
+        local probes, reads = 0, setReads
+        assert(not getmetatable(runtime.subscriptions))
+        setmetatable(runtime.subscriptions, { __index = function(_, event)
+            if event == "EQUIPMENT_SETS_CHANGED" or event == "EQUIPMENT_SWAP_FINISHED" then probes = probes + 1 end
+        end })
+        Press("C")
+        setmetatable(runtime.subscriptions, nil)
+        assert(probes == 0 and setReads == reads and not callbacks.EQUIPMENT_SETS_CHANGED and not callbacks.EQUIPMENT_SWAP_FINISHED)
+    end
     local hostedView = assert(runtime.characterView, "first combat open missed its host")
     ns.UpdateTrackedReputation(47)
     assert(hostedView.trackedReputation == 47, "a new bar selection did not reach the open report")
@@ -1340,6 +1350,197 @@ local function Run(forever)
     Flush()
     assert(not FindRow("Active set", lastRail) and not callbacks.EQUIPMENT_SETS_CHANGED,
         "hiding the Overview section kept its UI or native set listener")
+    do
+        local sets, previousGearTab = ns.GearActions, runtime.config.showEquipmentTab
+        local function Rename(before, after)
+            local pane = assert(runtime.view.setManager)
+            assert(pane == runtime.setManager and pane.selected.name == before)
+            local draft = assert(sets.BeginEditor(pane, pane.selected))
+            assert(sets.SubmitEditor(draft, after, draft.icon))
+            sets.ReleaseEditor(draft)
+            assert(equipmentSets.sets[pane.selectedID].name == after)
+            local reads, inventory = setReads, gearReads
+            Event(runtime, "EQUIPMENT_SETS_CHANGED")
+            Flush()
+            assert(pane.selected.name == after and setReads == reads + 1 and gearReads == inventory)
+            sets.ReleaseEditor(assert(sets.BeginEditor(pane, pane.selected)))
+        end
+        local function Row(shown)
+            runtime.config.showEquipmentSetsInOverview = shown
+            runtime:Refresh()
+            Flush()
+        end
+        local function Inactive()
+            assert(runtime.tab == "overview" and not runtime.setManager and runtime.setName == nil)
+            assert(not callbacks.EQUIPMENT_SETS_CHANGED and not callbacks.EQUIPMENT_SWAP_FINISHED)
+            assert(callbacks.PLAYER_EQUIPMENT_CHANGED and not callbacks.BAG_UPDATE_DELAYED)
+        end
+        Inactive()
+        assert(runtime.view.ownRail and runtime.view.nativeLayout and lastWithModel and not lastCombatRail)
+        Row(true)
+        actions.railMode("equipment")
+        Rename("Dungeons", "Arena")
+        local reads = setReads
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        actions.railMode("attributes")
+        Flush()
+        assert(callbacks.EQUIPMENT_SETS_CHANGED and setReads == reads + 1 and FindRow("Active set", lastRail) == "Arena")
+        -- A rejected open must leave the row's outstanding read alone.
+        reads = setReads
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        equipmentSets.unavailable = true
+        actions.railMode("equipment")
+        equipmentSets.unavailable = false
+        assert(not runtime.setManager and runtime.dirtySets and setReads == reads)
+        Flush()
+        assert(setReads == reads + 1 and FindRow("Active set", lastRail) == "Arena")
+        local function Reopen()
+            local session, before = assert(runtime.setManager), setReads
+            Event(runtime, "EQUIPMENT_SETS_CHANGED")
+            actions.contextAction({})
+            assert(not runtime.setManager and runtime.dirtySets and callbacks.EQUIPMENT_SETS_CHANGED)
+            if runtime.tab == "gear" then actions.contextAction({}) else actions.railMode("equipment") end
+            local fresh = assert(runtime.setManager)
+            assert(fresh ~= session and fresh.revision == 1 and setReads == before + 1 and runtime.paintJob.pending)
+            Flush()
+            assert(runtime.setManager == fresh and fresh.revision == 1 and setReads == before + 1)
+        end
+        actions.railMode("equipment")
+        Reopen()
+        actions.railMode("attributes")
+        Row(false)
+        Inactive()
+        local add, remove, adds, removes = context.Event, context.RemoveEvent, 0, 0
+        function context:Event(name, ...)
+            if name == "EQUIPMENT_SETS_CHANGED" or name == "EQUIPMENT_SWAP_FINISHED" then adds = adds + 1 end
+            return add(self, name, ...)
+        end
+        function context:RemoveEvent(name)
+            if name == "EQUIPMENT_SETS_CHANGED" or name == "EQUIPMENT_SWAP_FINISHED" then removes = removes + 1 end
+            return remove(self, name)
+        end
+        reads = setReads
+        equipmentSets.unavailable = true
+        actions.railMode("equipment")
+        equipmentSets.unavailable = false
+        Inactive()
+        assert(adds == 0 and removes == 0 and setReads == reads)
+        actions.railMode("equipment")
+        actions.railMode("equipment")
+        assert(adds == 2 and removes == 0 and setReads == reads + 1 and callbacks.EQUIPMENT_SETS_CHANGED and callbacks.EQUIPMENT_SWAP_FINISHED)
+        Rename("Arena", "Raids")
+        Rename("Raids", "Dungeons")
+        reads = setReads
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        Event(runtime, "EQUIPMENT_SWAP_FINISHED")
+        Flush()
+        assert(setReads == reads + 1)
+        for _, reopen in ipairs({ true, false }) do
+            local before, gear = setReads, gearReads
+            Event(runtime, "EQUIPMENT_SETS_CHANGED")
+            Event(runtime, "PLAYER_EQUIPMENT_CHANGED", 1)
+            actions.contextAction({})
+            Inactive()
+            assert(not runtime.dirtySets and runtime.paintJob.pending and runtime.dirtySlot == 1)
+            Event(runtime, statEvent)
+            if reopen then actions.railMode("equipment") end
+            assert(runtime.dirtyPage and runtime.dirtyHeader and runtime.dirtySlot == 1)
+            Flush()
+            assert(setReads == before + (reopen and 1 or 0) and gearReads == gear + 1 and lastSlot == 1)
+        end
+        assert(adds == 4 and removes == 4)
+        context.Event, context.RemoveEvent = add, remove
+        Inactive()
+        reads = setReads
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        Flush()
+        assert(setReads == reads)
+        Row(true)
+        actions.railMode("equipment")
+        -- Run only the queued appearance change first. The same session still needs its read.
+        do
+            local pane, before = assert(runtime.setManager), setReads
+            Event(runtime, "EQUIPMENT_SETS_CHANGED")
+            runtime.config.showEquipmentSetsInOverview = false
+            runtime:Refresh()
+            assert(runtime.appearanceJob.pending)
+            Flush(runtime.appearanceJob)
+            assert(not runtime.showSets and runtime.setManager == pane and runtime.dirtySets and setReads == before)
+            Flush()
+            assert(runtime.setManager == pane and pane.revision == 2 and setReads == before + 1)
+        end
+        assert(runtime.setManager and callbacks.EQUIPMENT_SETS_CHANGED)
+        actions.railMode("attributes")
+        Inactive()
+        actions.railMode("equipment")
+        local old = assert(runtime.setManager)
+        locked = true
+        Event(runtime, "PLAYER_REGEN_DISABLED")
+        assert(not runtime.setManager and not callbacks.EQUIPMENT_SETS_CHANGED and not callbacks.EQUIPMENT_SWAP_FINISHED)
+        locked = false
+        Event(runtime, "PLAYER_REGEN_ENABLED")
+        Flush()
+        assert(runtime.setManager and runtime.setManager ~= old and callbacks.EQUIPMENT_SETS_CHANGED)
+        actions.railMode("attributes")
+        Inactive()
+        runtime.config.showEquipmentTab = true
+        runtime:Refresh()
+        Flush()
+        -- One event, then a different session before the shared paint. No bag event.
+        actions.railMode("equipment")
+        do
+            local previous, before = assert(runtime.setManager), setReads
+            equipmentSets.sets[0].name = "Raids"
+            Event(runtime, "EQUIPMENT_SETS_CHANGED")
+            assert(runtime.dirtySets and runtime.paintJob.pending and setReads == before)
+            actions.tab("gear")
+            local fresh = assert(runtime.setManager)
+            assert(runtime.tab == "gear" and fresh ~= previous and fresh.selected.name == "Raids" and fresh.revision == 1)
+            assert(setReads == before + 1 and runtime.paintJob.pending and not runtime.dirtySets)
+            Flush()
+            assert(runtime.setManager == fresh and fresh.revision == 1 and setReads == before + 1)
+            assert(callbacks.EQUIPMENT_SETS_CHANGED and callbacks.EQUIPMENT_SWAP_FINISHED)
+            equipmentSets.sets[0].name = "Dungeons"
+            Event(runtime, "EQUIPMENT_SETS_CHANGED")
+            Flush()
+            assert(fresh.selected.name == "Dungeons" and fresh.revision == 2 and setReads == before + 2)
+        end
+        currentSet = nil
+        Reopen()
+        assert(runtime.setName == false)
+        currentSet = 0
+        reads = setReads
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        Flush()
+        assert(runtime.setName == "Dungeons" and setReads == reads + 1)
+        assert(runtime.tab == "gear" and runtime.setManager and callbacks.EQUIPMENT_SETS_CHANGED)
+        actions.contextAction({})
+        assert(not runtime.setManager and callbacks.EQUIPMENT_SETS_CHANGED and callbacks.EQUIPMENT_SWAP_FINISHED)
+        actions.tab("overview")
+        Inactive()
+        Row(true)
+        -- A second change after the fresh read, still before the original paint, is new work.
+        reads = setReads
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        actions.tab("gear")
+        assert(setReads == reads + 1 and not runtime.dirtySets and runtime.paintJob.pending)
+        equipmentSets.sets[0].name = "Raids"
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        Flush()
+        assert(setReads == reads + 2 and runtime.setManager.revision == 2 and runtime.setManager.selected.name == "Raids")
+        equipmentSets.sets[0].name = "Dungeons"
+        reads = setReads
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        actions.tab("overview")
+        assert(not runtime.setManager and runtime.setName == "Dungeons" and setReads == reads + 1 and not runtime.dirtySets)
+        Flush()
+        assert(setReads == reads + 1 and FindRow("Active set", lastRail) == "Dungeons")
+        Row(false)
+        Inactive()
+        runtime.config.showEquipmentTab = previousGearTab
+        runtime:Refresh()
+        Flush()
+    end
     local initialCustom = runtime.config.customTabs
     runtime.config.customTabs = assert(ns.Host.CharacterTabs.Encode({ { id = "custom8", name = "Sets", cards = {
         { title = "Gear", rows = { { source = "equipmentSets", label = "My set" } } },
@@ -2446,6 +2647,30 @@ local function Run(forever)
     runtime:Refresh()
     Flush()
     assert(lastTab == "overview" and #frames == addedFrames, "stopping Suite replayed a stale gear request")
+    do
+        local shown = config.showEquipmentSetsInOverview
+        config.showEquipmentSetsInOverview = false
+        runtime:Refresh()
+        Flush()
+        actions.railMode("equipment")
+        assert(runtime.setManager and callbacks.EQUIPMENT_SETS_CHANGED)
+        Event(runtime, "EQUIPMENT_SETS_CHANGED")
+        local reads = setReads
+        Press("C")
+        actions.railMode("equipment")
+        actions.contextAction({})
+        assert(not runtime.kind and not runtime.setManager and not callbacks.EQUIPMENT_SETS_CHANGED and setReads == reads)
+        Press("C")
+        assert(runtime.tab == "overview" and not runtime.setManager and not callbacks.EQUIPMENT_SETS_CHANGED)
+        actions.railMode("equipment")
+        assert(runtime.setManager)
+        config.mode = 1
+        runtime:Refresh()
+        assert(not runtime.kind and not runtime.setManager and not callbacks.EQUIPMENT_SETS_CHANGED and not callbacks.EQUIPMENT_SWAP_FINISHED)
+        config.mode, config.showEquipmentSetsInOverview = 2, shown
+        runtime:Refresh()
+        Flush()
+    end
     Press("C")
     do
         local bindings = MSUFSuite.CharacterBindings

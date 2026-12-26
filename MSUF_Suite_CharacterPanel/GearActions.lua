@@ -352,7 +352,8 @@ function Actions.OpenManager(state, event)
     session.canUse = function()
         return state.setManager == session and not NS.Host.InCombat() and view.frame:IsShown() and not view:IsMinimized()
     end
-    state.setManager, state.slot = session, nil
+    -- A new session reads the latest sets now, even when the previous tab still has a queued paint.
+    state.setManager, state.slot, state.dirtySets = session, nil, nil
     state.setName = ReadManager(session)
     return true
 end
@@ -369,7 +370,10 @@ function Actions.Sync(state, event)
         return false
     end
     if state.wantsSetManager then Actions.OpenManager(state, event) end
-    if not state.setManager then state.setName = Actions.ActiveName() end
+    if not state.setManager then
+        state.dirtySets = nil
+        state.setName = Actions.ActiveName()
+    end
     return true
 end
 

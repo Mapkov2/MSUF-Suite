@@ -398,14 +398,16 @@ local function ToggleSetManager()
     if Module.setManager then GearActions.CloseManager(Module)
     elseif not GearActions.OpenManager(Module) then return end
     Module.wantsSetManager = Module.setManager ~= nil
+    if Module.tab == OVERVIEW and not Module.showSets then
+        SetEvents(SET_EVENTS, Module.wantsSetManager)
+        if not Module.wantsSetManager then Module.setName, Module.dirtySets = nil, nil end
+    end
     PaintContextAction()
     Paint()
 end
 
 local function RailMode(mode)
-    if Module.kind == PLAYER and not Host.InCombat() and (mode == "equipment") ~= (Module.setManager ~= nil) then
-        ToggleSetManager()
-    end
+    if Module.kind == PLAYER and not Host.InCombat() and (mode == "equipment") ~= (Module.setManager ~= nil) then ToggleSetManager() end
 end
 
 local function GroupClick(index, button, mouse)
