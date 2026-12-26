@@ -503,14 +503,14 @@ local function AddEmptyCategories(model, config, plan)
     end
 end
 
--- Orders a group's rows and picks the ones the grid shows. A collapsed group
--- (set by the player, not while one group is selected) keeps its header and
--- shows no rows; hidden counts the rows it holds.
+-- Only the unfiltered category overview uses the saved collapse state.
+-- A collapsed group keeps its header and counts its hidden rows.
 local function Arrange(group, selected, collapsed, order)
     local all = not selected or selected == "all"
     group.visible = all or selected == group.key
     group.includeAliases = not all
-    group.collapsed = all and collapsed ~= nil and collapsed[group.key] == true
+    group.collapsible = all and collapsed ~= nil
+    group.collapsed = group.collapsible and collapsed[group.key] == true
     group.hidden = 0
     -- Character gear is an aggregate filter; All keeps the original groups.
     if all and group.key == "myArmorSlot" then

@@ -147,6 +147,7 @@ function GridView.PaintHeader(pool, index, parent, anchor, x, y, width, group, t
         label = GridView.Font(parent)
         pool[index] = label
     end
+    if not group.collapsible then toggle = nil end
     local text = GridView.GroupLabel(group)
     local shift = toggle and group.collapsed and COLLAPSE_ICON or 0
     if shift > 0 or P.BagPresentation.IsPanel(M.config) then
@@ -167,6 +168,7 @@ function GridView.PaintHeader(pool, index, parent, anchor, x, y, width, group, t
     if toggle or price then
         PlaceHit(label, parent, anchor, x, y, width, group, toggle, price)
     elseif label.hit then
+        label.hit.toggle = nil
         label.hit:Hide()
     end
     return label
