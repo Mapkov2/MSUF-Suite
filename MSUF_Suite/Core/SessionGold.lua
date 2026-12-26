@@ -87,10 +87,12 @@ end
 
 -- The ledger's characters, nil without saved variables. Records of a ledger
 -- older than the account balances came from the Bags gold history alone.
-function Gold.Characters()
+function Gold.Characters(skipCreate)
     local root = Suite.RootDB
     if type(root) ~= "table" then return nil end
     local ledger = root.suiteBagGold
+    -- Painting an empty history must not recreate a cleared ledger.
+    if skipCreate and ledger == nil and root.goldLedger == nil then return {} end
     if type(ledger) ~= "table" or type(ledger.characters) ~= "table" then
         ledger = { characters = {}, version = LEDGER_VERSION }
         root.suiteBagGold = ledger
@@ -271,6 +273,7 @@ function Suite.ClearCharacterGold()
     local root = Suite.RootDB
     if type(root) ~= "table" then return false end
     root.goldLedger, root.suiteBagGold = nil, nil
+    if Gold.OnClear then Suite.Dispatch(Gold.OnClear) end
     QueueToday()
     return true
 end

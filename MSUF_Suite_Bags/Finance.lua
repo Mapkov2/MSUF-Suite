@@ -44,7 +44,7 @@ end
 
 -- The saved characters, checked once per session before their first use.
 local function Characters()
-    local characters = Gold.Characters()
+    local characters = Gold.Characters(true)
     if characters and not Finance.pruned then
         Prune(characters, LocalDay(GetServerTime()))
         Finance.pruned = true
@@ -234,6 +234,11 @@ local function WindowRows()
         Finance.labels[i].right:Hide()
     end
     Finance.content:SetHeight(math.max(24, #rows * 24))
+end
+
+function Gold.OnClear()
+    Finance.observed = nil
+    if M.active and M.config.showGoldHistory then WindowRows() end
 end
 
 -- The history records each money change independently of whether it has a
