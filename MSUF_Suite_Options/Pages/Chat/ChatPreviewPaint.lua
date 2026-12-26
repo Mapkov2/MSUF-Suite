@@ -109,19 +109,23 @@ function Paint.Fit(ui, width, height)
     -- Keep the canvas stable during size edits and avoid empty space in tall, narrow columns.
     local available = ui.fitHeight and math.min(ui.fitHeight, ui.width) or 216
     local fit = math.min(2, math.max(1, ui.width - 24) / width, available / height)
+    local tools = 0
+    if ui.looksShown then fit, tools, available = ui.layoutLooks(ui, fit, width, height, available) end
     local scale = ui.zoom and ui.zoom:Scale(fit) or math.min(1, fit)
-    ui.canvasHeight = ui.fitHeight and available or math.max(1, math.min(available, height * scale))
+    local bodyHeight = (ui.fitHeight or ui.looksShown) and available or math.max(1, math.min(available, height * scale))
+    ui.canvasHeight = bodyHeight + tools
     ui.viewport:SetHeight(ui.canvasHeight)
     ui.stageWidth, ui.stageHeight, ui.stageScale = width, height, scale
     local zoom = ui.zoom
     if zoom and zoom.input then
         local limitX = math.max(0, (width * scale + ui.width) / 2 - 24)
-        local limitY = math.max(0, (height * scale + ui.canvasHeight) / 2 - 24)
+        local limitY = math.max(0, (height * scale + bodyHeight) / 2 - 24)
         zoom.input:Bounds(limitX, -limitY, limitY)
     end
     ui.stage:SetScale(scale)
     ui.stage:ClearAllPoints()
-    P.PreviewCanvas.Anchor(zoom, ui.stage, "CENTER", ui.viewport, "CENTER", 0, 0, scale)
+    local center = ui.looksShown and ui.canvas or ui.viewport
+    P.PreviewCanvas.Anchor(zoom, ui.stage, "CENTER", center, "CENTER", 0, 0, scale)
 end
 
 -- The window alone on the stage: its size with the tab, input and sidebar room, the window at its place in it.

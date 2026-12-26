@@ -463,46 +463,213 @@ function Preview.ShowMe(chat, id)
     return true
 end
 
+-- The controls stay outside the panned canvas. Fit the unscaled labels around the measured chat.
+local TOOL_WIDTH = 84
+local function SizeTool(button)
+    local text = P.HM.GetControlLabel(button)
+    if not text then return end
+    -- Keep the host label's anchors and wrapping when Snap returns to the Chat tab.
+    button:SetWidth(TOOL_WIDTH)
+    local inset = math.max(0, button:GetWidth() - text:GetWidth())
+    local measure = text.GetUnboundedStringWidth or text.GetStringWidth
+    button:SetWidth(math.max(TOOL_WIDTH, math.ceil(measure(text) + inset) + 2))
+    button:SetHeight(math.max(24, math.ceil(text:GetStringHeight()) + 6))
+end
+
+local function SizeTag(tag)
+    local text = tag.text
+    local w, h = math.ceil(text:GetStringWidth()) + 14, math.max(20, math.ceil(text:GetStringHeight()) + 4)
+    if tag.labelWidth ~= w or tag.labelHeight ~= h then
+        tag.labelWidth, tag.labelHeight = w, h
+        tag:SetSize(w, h)
+    end
+    return h
+end
+
+local TAG_GAP = 4
+-- Move only on a real conflict, including for fields dragged past another row.
+-- Each step clears at least one of the (at most three) earlier labels for good.
+local function FreeRow(order, index, left, bottom, w, h, side)
+    for step = 1, index - 1 do
+        local start = bottom
+        for i = 1, index - 1 do
+            local other = order[i]
+            if other.leftX and left < other.rightX + TAG_GAP and left + w > other.leftX - TAG_GAP
+                and bottom < other.topY + TAG_GAP and bottom + h > other.bottomY - TAG_GAP then
+                if side > 0 then bottom = other.topY + TAG_GAP
+                else bottom = other.bottomY - TAG_GAP - h end
+            end
+        end
+        if bottom == start then break end
+    end
+    return bottom
+end
+
+-- Project each target into menu units. The stage can still be at the previous zoom and pan.
+local function PlaceTag(chat, tag, index, center, ratio)
+    local region, finite = tag.region, P.Suite.Finite
+    local x, y, width, height = region:GetRect()
+    local scale = region:GetEffectiveScale()
+    tag.leftX = nil
+    if not (finite(x) and finite(y) and finite(width) and finite(height) and finite(scale)) then return 0 end
+    scale = scale * ratio
+    x, y, width, height = x * scale - center, y * scale, width * scale, height * scale
+    local w, h = tag.labelWidth, tag.labelHeight
+    local point, relative, align, side = tag.point, tag.relative, tag.xAlign, tag.yDirection
+    if tag == chat.inputTag then
+        local above = chat.parts.settings.inputTop
+        local left = not above and chat.sidebarTag:IsShown() and chat.parts.settings.sidebarSide == 2
+        if width < w then left = x + width / 2 < 0 end
+        local top, bottom = left and "TOPLEFT" or "TOPRIGHT", left and "BOTTOMLEFT" or "BOTTOMRIGHT"
+        point, relative = above and bottom or top, above and top or bottom
+        align, side = left and 0 or 1, above and 1 or -1
+    end
+    local origin = x + (width - w) * align
+    local half = chat.width / 2 - 2
+    local left = math.max(-half, math.min(half - w, origin - (side == 0 and 4 or 0)))
+    local base = side > 0 and y + height or side < 0 and y - h or y + (height - h) / 2
+    local bottom = FreeRow(chat.tagOrder, index, left, base + side * 6, w, h, side)
+    tag.leftX, tag.rightX, tag.bottomY, tag.topY = left, left + w, bottom, bottom + h
+    local dx, dy = left - origin, bottom - base
+    if tag.anchor ~= point or math.abs(tag.offsetX - dx) > .001 or math.abs(tag.offsetY - dy) > .001 then
+        tag.anchor, tag.offsetX, tag.offsetY = point, dx, dy
+        tag:ClearAllPoints()
+        tag:SetPoint(point, region, relative, dx, dy)
+    end
+    return h + math.abs(dy)
+end
+
+local function TagHeight(chat, fit, height, available)
+    local center, scale = chat.stage:GetCenter(), chat.stage:GetEffectiveScale()
+    if not P.Suite.Finite(center) or not P.Suite.Finite(scale) or scale <= 0 then return available end
+    local extent = 0
+    for i, tag in ipairs(chat.tagOrder) do
+        if tag:IsShown() then
+            extent = math.max(extent, PlaceTag(chat, tag, i, center * fit, fit / scale))
+        else tag.leftX = nil end
+    end
+    -- Reserve the largest overhang on both sides, keeping the stage centred at the same scale.
+    return math.max(available, (height - 24) * fit + 2 * (extent + 2))
+end
+
+local function LayoutLooks(chat, fit, width, height, available)
+    local snap, animate, parts = chat.snap, chat.animate, chat.parts
+    SizeTool(snap)
+    SizeTool(animate)
+    local stacked = animate:GetWidth() + 6 + snap:GetWidth() > chat.width - 16
+    local top = math.ceil(chat.hint:GetStringHeight()) + 12
+    local bottom = 12 + math.max(snap:GetHeight(), animate:GetHeight())
+    animate:ClearAllPoints()
+    if stacked then
+        animate:SetPoint("BOTTOMRIGHT", snap, "TOPRIGHT", 0, 6)
+        bottom = 18 + snap:GetHeight() + animate:GetHeight()
+    else
+        animate:SetPoint("BOTTOMRIGHT", snap, "BOTTOMLEFT", -6, 0)
+    end
+    local canvas = chat.canvas
+    canvas:ClearAllPoints()
+    canvas:SetPoint("TOPLEFT", chat.viewport, "TOPLEFT", 0, -top)
+    canvas:SetPoint("BOTTOMRIGHT", chat.viewport, "BOTTOMRIGHT", 0, bottom)
+
+    local tallest = 0
+    for _, tag in ipairs(chat.tags) do
+        if tag:IsShown() then tallest = math.max(tallest, SizeTag(tag)) end
+    end
+    local sidebar = parts.sidebar:IsShown()
+    -- ChatFitPreview already includes 12 scaled units on each side.
+    local room = math.max(1, available - 2 * (tallest + 8))
+    fit = math.min(fit, room / math.max(1, height - 24))
+    if sidebar then
+        fit = math.min(fit, math.max(1, chat.width - chat.sidebarTag.labelWidth - 4) / math.max(1, width - 24))
+    end
+    return fit, top + bottom, TagHeight(chat, fit, height, available)
+end
+
+local function RefitTools(chat)
+    if chat.view == "chat" and chat.stageWidth then
+        chat.fitSample(chat, chat.stageWidth, chat.stageHeight)
+        chat.previewToolbar:Refresh()
+    end
+end
+
 -- Shown on the Chat tab only; another tab returns the chat to its live samples.
 function Preview.SetShowMeShown(chat, shown, looks)
     local row = chat and chat.showMeRow
     if not row then return end
+    local changed = chat.looksShown ~= (looks == true)
     chat.animate:SetShown(looks == true)
     chat.snap:SetShown(shown or looks == true)
     chat.hint:SetShown(shown or looks == true)
-    for _, tag in ipairs(chat.tags) do tag:SetShown(looks == true) end
+    chat.looksShown = looks == true
+    for _, tag in ipairs(chat.tags) do
+        tag:SetShown(chat.looksShown and (tag ~= chat.sidebarTag or chat.parts.sidebar:IsShown()))
+    end
     if chat.showMe then P.ChatPreviewMotion.Show(chat, "normal") end
     row:SetShown(shown == true)
+    if changed then
+        chat.hint:ClearAllPoints()
+        chat.hint:SetPoint("TOPLEFT", chat.viewport, "TOPLEFT", 12, -6)
+        if chat.looksShown then
+            chat.hint:SetPoint("TOPRIGHT", chat.viewport, "TOPRIGHT", -12, -6)
+        else
+            chat.snap:SetSize(TOOL_WIDTH, 24)
+            chat.canvas:ClearAllPoints()
+            chat.canvas:SetAllPoints(chat.viewport)
+        end
+        RefitTools(chat)
+    end
     if shown then LayoutShowMe(chat) else ReportHeight(chat) end
     PaintShowMe(chat)
 end
 
 local function BuildTools(chat)
     local T, viewport = P.T, chat.viewport
-    P.LookPage.Stone(chat.canvas)
+    chat.layoutLooks, chat.looksShown = LayoutLooks, false
+    P.LookPage.Stone(viewport)
+    local tools = CreateFrame("Frame", nil, viewport)
+    tools:SetAllPoints(viewport)
+    tools:SetFrameLevel(chat.stage:GetFrameLevel() + 24)
     local overlay = CreateFrame("Frame", nil, chat.canvas)
     overlay:SetAllPoints(chat.canvas)
-    overlay:SetFrameLevel(chat.stage:GetFrameLevel() + 24)
-    chat.hint = T.Font(overlay, "GameFontNormal", "Click a part to change it", T.colors.text,
+    overlay:SetFrameLevel(tools:GetFrameLevel())
+    chat.hint = T.Font(tools, "GameFontNormal", "Click a part to change it", T.colors.text,
             P.T.EditorRole("editorSection", "body"))
     chat.hint:SetPoint("TOPLEFT", viewport, "TOPLEFT", 12, -6)
+    chat.hint:SetJustifyH("LEFT")
     chat.tags = {}
-    local function Tag(region, label, point, relative, x, y)
+    local function Tag(region, label, point, relative, align, side)
         local tag = CreateFrame("Frame", nil, overlay, "BackdropTemplate")
         local text = T.Font(tag, "GameFontHighlightSmall", label, T.colors.text)
         text:SetPoint("CENTER")
-        tag:SetSize(math.ceil(text:GetStringWidth()) + 14, 20)
+        tag.text, tag.region = text, region
+        tag.point, tag.relative, tag.xAlign, tag.yDirection = point, relative, align, side
+        SizeTag(tag)
         T.ApplyBackdrop(tag, T.colors.panel, T.colors.borderSoft)
-        tag:SetPoint(point, region, relative, x, y)
+        tag:SetPoint(point, region, relative, side == 0 and -4 or 0, side * 6)
         chat.tags[#chat.tags + 1] = tag
+        return tag
     end
     local parts = chat.parts
-    Tag(parts.tabGroup, "Tabs", "BOTTOMLEFT", "TOPLEFT", 0, 6)
-    Tag(parts.sample, "Messages", "RIGHT", "RIGHT", -4, 0)
-    Tag(parts.sidebar, "Buttons", "TOP", "BOTTOM", 0, -6)
-    Tag(parts.input, "Input line", "TOPRIGHT", "BOTTOMRIGHT", 0, -6)
-    local snap = T.Button(overlay, "Snap on", 84, 24)
-    local function Caption() P.SetButtonText(snap, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off")) end
+    local tabs = Tag(parts.tabGroup, "Tabs", "BOTTOMLEFT", "TOPLEFT", 0, 1)
+    local messages = Tag(parts.sample, "Messages", "RIGHT", "RIGHT", 1, 0)
+    chat.sidebarTag = Tag(parts.sidebar, "Buttons", "TOP", "BOTTOM", .5, -1)
+    -- A preview paint can toggle the sidebar without a tab change.
+    parts.sidebar:HookScript("OnHide", function() chat.sidebarTag:Hide() end)
+    parts.sidebar:HookScript("OnShow", function() chat.sidebarTag:SetShown(chat.looksShown == true) end)
+    chat.inputTag = Tag(parts.input, "Input line", "TOPRIGHT", "BOTTOMRIGHT", 1, -1)
+    chat.tagOrder = { messages, tabs, chat.sidebarTag, chat.inputTag }
+    local snap = T.Button(tools, "Snap on", TOOL_WIDTH, 24)
+    local function Caption()
+        P.SetButtonText(snap, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off"))
+        if chat.looksShown then
+            local w, h = snap:GetWidth(), snap:GetHeight()
+            SizeTool(snap)
+            if w ~= snap:GetWidth() or h ~= snap:GetHeight() then
+                RefitTools(chat)
+                ReportHeight(chat)
+            end
+        end
+    end
     snap:SetPoint("BOTTOMRIGHT", viewport, "BOTTOMRIGHT", -8, 6)
     snap:SetScript("OnClick", function()
         if P.Combat() then return end
@@ -511,7 +678,7 @@ local function BuildTools(chat)
     end)
     snap:HookScript("OnShow", Caption)
     Caption()
-    local animate = T.Button(overlay, "Animate", 84, 24)
+    local animate = T.Button(tools, "Animate", TOOL_WIDTH, 24)
     animate:SetPoint("RIGHT", snap, "LEFT", -6, 0)
     animate:SetScript("OnClick", function()
         if not P.Combat() then Preview.ShowMe(chat, chat.showMe == "message" and "normal" or "message") end
