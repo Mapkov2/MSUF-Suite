@@ -4005,7 +4005,7 @@ mouse, up down, nudge, raise, lower, vertical, pointer, drop
 pin, anchor point, expand, grow, stick, origin, which way, edge
 sideways, left right, nudge, shift, x position, horizontal, across, pin
 up down, nudge, raise, lower, y position, vertical, drop, height
-modifier, shift, ctrl, alt, hotkey, reveal, peek, bind
+tooltip only with ctrl in combat, tooltip in combat only with a key, modifier, shift, ctrl, alt, hotkey, reveal, peek, bind
 bigger, smaller, scale, pixels, thumbnail, artwork, zoom, picture
 picture, artwork, thumbnail, symbol, graphic, glyph, show, hide
 picture, thumbnail, artwork, header image, gear picture, loot picture, equipment picture, gear art
@@ -4021,10 +4021,10 @@ sideways, left right, nudge, shift, x position, across, indent, pixels
 up down, nudge, raise, lower, y position, drop, height, pixels
 pin point, origin, pivot, attach corner, corner, edge, reference, hook
 left, right, above, below, top, bottom, beside, next to
-gear hover, bag hover, disable, turn off, suppress, mute, skip, no hover
+hide item tooltips, item tooltip in combat, gear hover, bag hover, disable, turn off, suppress, mute, skip, no hover
 mounts, mount journal, collected, steeds, flying, ride, travel, mount list
 ability number, texture number, numeric id, abilities, skill id, id number, ids, lookup number
-ability hover, skill hover, spellbook hover, disable, turn off, suppress, mute, skip
+hide spell tooltips, spell tooltip in combat, ability hover, skill hover, spellbook hover, disable, turn off, suppress, mute, skip
 player card, target look, mouseover card, look, skin, template, theme, hover card
 ilvl, gear level, player gear, equipment score, power level, gear score, gear rating, ilevel
 spec, talents, role, build, class spec, specc, tree, hero talents
@@ -4074,7 +4074,7 @@ placement, where, attach, pin, spot, side, corner, location
 hover box, hover card, mouseover, popup, hover info, info card, pop up, mouse over
 hover, mouseover, popup, pop up, hover box, enable, mouse over, hover info
 modifier, shift, ctrl, alt, hotkey, bind, trigger, chord
-no hover, disable, turn off, suppress, mute, skip, no mouseover, drop hover
+hide unit tooltips, unit tooltip in combat, no hover, disable, turn off, suppress, mute, skip, no mouseover, drop hover
 aggro, hate, aggro percent, pull, tank aggro, enmity, aggro number, hate value
 elite, rare, boss, rare elite, mob type, rank, creature rank, world boss
 aggro status, aggro state, hate status, pull state, aggro flag, tank status, who holds aggro, aggro marker
@@ -11475,10 +11475,10 @@ msufsuite.tooltipDetails.uiElementX	4014
 msufsuite.tooltipDetails.uiElementY	4015
 msufsuite.tooltipDetails.uiElementDirection	4016
 msufsuite.tooltipDetails.uiElementSide	4017
-msufsuite.tooltipVisibility.hideItems	4018
+msufsuite.tooltipVisibility.showItems	4018
 msufsuite.tooltipDetails.ownedMount	4019
 msufsuite.tooltipIDs.showSpellIcon	4020
-msufsuite.tooltipVisibility.hideSpells	4021
+msufsuite.tooltipVisibility.showSpells	4021
 suite_tooltips|suite_tooltips_tooltip_look|Unit tooltip style	4022
 msufsuite.tooltipDetails.itemLevel	4023
 msufsuite.tooltipDetails.spec	4024
@@ -11538,7 +11538,7 @@ suite_tooltips|suite_tooltips_position_unitFrame|MSUF tooltip position	4067
 suite_tooltips|suite_tooltips_position_unitFrame|Unit frame tooltip	4068
 suite_tooltips|suite_tooltips_position_unitFrame|Show unit frame tooltips	4069
 suite_tooltips|suite_tooltips_position_unitFrame|Key to hold	4070
-msufsuite.tooltipVisibility.hideUnits	4071
+msufsuite.tooltipVisibility.showUnits	4071
 msufsuite.tooltipDetails.unitThreatPercent	4072
 msufsuite.tooltipDetails.unitClassification	4073
 msufsuite.tooltipDetails.unitThreatStatus	4074
