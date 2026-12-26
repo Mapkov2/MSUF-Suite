@@ -133,10 +133,18 @@ local function TabButton(index)
 end
 
 ------------------------------------------------------------------ painting
-local function ArchiveRecording()
+local function ArchiveStatus()
     local chat = S.Config("chat")
-    return type(chat) == "table" and chat.enabled == true and chat.saveHistory == true
-        and chat.historyWhispers ~= false and chat.historyConversations == true
+    if not C.M.active and type(chat) == "table" and (chat.enabled or S.states.chat.unavailable) then
+        return NS.StatusText(S.Status("chat"))
+    end
+    if type(chat) ~= "table" or chat.enabled ~= true then return S.Text("Turn on %s"):format(S.Text("Chat")) end
+    if chat.saveHistory ~= true then return S.Text("Turn on %s"):format(S.Text("Chat history after login")) end
+    if chat.historyWhispers == false then return S.Text("Turn on %s"):format(S.Text("Save readable whispers")) end
+    if chat.historyConversations ~= true then
+        return S.Text("Turn on Archive whispers by character name under Chat > History to keep conversations.")
+    end
+    return ""
 end
 
 local function StatusText()
@@ -146,10 +154,16 @@ local function StatusText()
     if NS.ChatLocked() then return S.Text("Chat is restricted here: replies wait until it is allowed again.") end
     local tab = D.selected
     if tab and tab.kind == "bnet" then return S.Text("Battle.net conversations last for this session.") end
-    if config and config.showArchive ~= false and not ArchiveRecording() then
-        return S.Text("Turn on Archive whispers by character name under Chat > History to keep conversations.")
-    end
+    if config and config.showArchive ~= false then return ArchiveStatus() end
     return ""
+end
+
+-- A standalone Chat apply can change recording while the conversation stays open.
+function C.M.RefreshMessengerStatus()
+    if not config or config.showArchive == false or not W.IsShown() then return end
+    local text = StatusText()
+    local current = panel.status:GetText()
+    if not S.Public(current) or (current or "") ~= text then panel.status:SetText(text) end
 end
 
 local function PaintTab(button, tab)

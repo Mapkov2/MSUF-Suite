@@ -365,7 +365,9 @@ local function PageResetHandlers()
         for _, id in ipairs(modules) do
             local moved = key == "suite_qualityOfLife" and
                 (P.PlayerAurasPage.Relocated(id) or P.GameplayPage.Relocated(id))
-            if not moved and not S.Reset(id) then return false end
+            -- The messenger applies its own shape and recording status later in this page reset.
+            local alsoReset = key == "suite_chat" and id == "chat" and "chatMessenger"
+            if not moved and not S.Reset(id, alsoReset) then return false end
         end
         return true
     end

@@ -229,14 +229,27 @@ local function Refresh(target)
     end
 end
 
+-- A batch can change the shape and start Chat together. Its controls need the result of that start.
+local function RefreshChatControls()
+    pass = pass + 1
+    done.chat = pass
+    Refresh(byId.chat)
+end
+
 -- A global family change reaches every target that follows it, a Roundness change every target that draws rounded,
 -- a Slant strength or lean change every slanted one (they are the page's for all), a target's own choice only that
 -- target. The windows taking or dropping an own shape under Round all windows also reach the window targets that
 -- follow the page (RoundsAllWindows). The module `id` applies itself next, so it is not refreshed here.
 local function Route(id, config, before)
+    if id == "chat" then
+        if config.uiShape ~= before.uiShape then return RefreshChatControls end
+        return
+    end
     pass = pass + 1
     done[id] = pass
     local global = id == ID
+    local chat = global and NS.Suite.instances.chat
+    local wasActive = chat and chat.active
     local family = global and config.family ~= before.family
     local rounded = global and config.roundness ~= before.roundness
     local slanted = global and (config.slant ~= before.slant or config.lean ~= before.lean)
@@ -258,6 +271,10 @@ local function Route(id, config, before)
         elseif suite.states.playerAuraSkins.active then suite.Apply("playerAuraSkins", true) end
     end
     if global then FollowCore(config, before) end
+    -- A windows-only change can stop Chat without repainting the messenger.
+    if wasActive and not chat.active and done.chat == pass and done.chatMessenger ~= pass then
+        return chat.RefreshMessengerStatus
+    end
 end
 
 -- The skin draws the windows and controls (Skin.ApplySuiteShapes, MapkoSkin.lua, ignores a repeat). It takes their
@@ -321,8 +338,9 @@ function Shape.Applying(id, catalogPass)
     local direct = changed and not catalogPass
     if direct then generation = generation + 1 end
     if id == ID then PushSkin() end
-    if direct and next(before) then Route(id, config, before) end
+    local after = direct and next(before) and Route(id, config, before)
     for _, key in ipairs(keys) do before[key] = config[key] end
+    return after
 end
 
 ------------------------------------------------------------------ the Shapes page's list

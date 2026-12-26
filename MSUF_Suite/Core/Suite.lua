@@ -494,14 +494,14 @@ local function ApplyOne(id)
     if not Dispatch(Finish, ApplyModule, id) then Fail(id) end
     if surface then Dispatch(NS.Skin.SurfacesChanged, "after", surface, dependent) end
 end
-function S.Apply(id, catalogPass)
-    Dispatch(NS.Shape.Applying, id, catalogPass)
+function S.Apply(id, catalogPass, alsoReset)
+    local after = Dispatch(NS.Shape.Applying, id, catalogPass)
     ApplyOne(id)
     if id == "dataTexts" then NS.MinimizedWindows.Refresh() end
     if catalogPass then return end
-    -- A module that reads this one's settings (spec.follows) applies after it,
-    -- so a write, an undo or a profile change reaches it too; one still queued
-    -- for the combat end is left to the queue (catalog order).
+    local refresh = after or id == "chat" and not pending.chat and S.instances.chat and S.instances.chat.RefreshMessengerStatus
+    if refresh and not pending.chatMessenger and alsoReset ~= "chatMessenger" then Dispatch(refresh) end
+    -- Modules that read these settings (spec.follows) apply after the owner; queued ones wait for combat end.
     local followers = S.Followers(id)
     for i = 1, #followers do
         if not pending[followers[i]] then ApplyOne(followers[i]) end
@@ -716,7 +716,7 @@ function S.ResetKeys(id, values)
 end
 
 -- Page reset: defaults for this client, keeping enabled and parked other-client keys.
-function S.Reset(id)
+function S.Reset(id, alsoReset)
     local db = ActiveSuite()
     if NS.InCombat() or not S.catalog[id] or not db then return false end
     local old = S.Config(id)
@@ -729,7 +729,7 @@ function S.Reset(id)
     if id == "cooldownManager" then config.defaultsVersion = NS.CDM.DEFAULTS_VERSION end
     KeepLook(db, id)
     S.states[id].error = nil
-    S.Apply(id)
+    S.Apply(id, nil, alsoReset)
     Changed()
     return true
 end
