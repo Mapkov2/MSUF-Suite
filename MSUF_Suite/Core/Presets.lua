@@ -184,7 +184,7 @@ local function SetupTooltips(m, layout)
             fillColor = { .035, .039, .043, .96 }, borderColor = { .125, .137, .141, 1 },
             titleColor = { .898, .8, .51, 1 }, accentColor = { .157, .875, .675, 1 } }
     elseif layout == "yulu" then
-        t = { height = 40, iconSize = 24, x = 9, rule = false, unitHealthHeight = 6,
+        t = { height = 40, iconSize = 24, x = 9, rule = false, unitHealthHeight = 12,
             fillColor = { 0, 0, 0, .98 }, borderColor = { .025, .025, .025, 1 },
             titleColor = { 1, .84, .32, 1 }, accentColor = { 1, .8, .28, 1 } }
     elseif layout == "cinematic" then
