@@ -329,17 +329,22 @@ function Scene:Dock(bottom)
     end
     if self.inline then return end
     local panel = ui.panel
-    local scale = panel:GetScale()
-    local inset, shift, score = ToolbarInset(self.layout, panel, bottom, scale)
-    -- Only compress the controls when no clear slot exists at normal size.
+    local current = panel:GetScale()
+    local base = ui.compressedScale == current and ui.basePanelScale or current
+    ui.basePanelScale, ui.compressedScale = base, nil
+    local inset, shift, score = ToolbarInset(self.layout, panel, bottom, base)
+    -- Only compress the controls when no clear slot exists at base size.
     -- The preset and its inspector keep their own scale.
-    if score >= 1 and scale > .75 then
-        local y, x, compact = ToolbarInset(self.layout, panel, bottom, .75)
+    if score >= 1 then
+        local y, x, compact = ToolbarInset(self.layout, panel, bottom, base * .75)
         if compact < 1 or compact + .5 < score then
-            panel:SetScale(.75)
+            panel:SetScale(base * .75)
+            -- Read back: the client rounds a scale to single precision.
+            ui.compressedScale = panel:GetScale()
             return y, x
         end
     end
+    if current ~= base then panel:SetScale(base) end
     return inset, shift
 end
 
@@ -476,6 +481,8 @@ end
 function Scene:Detach()
     local ui = self.ui
     self:Close()
+    if ui.compressedScale and ui.panel:GetScale() == ui.compressedScale then ui.panel:SetScale(ui.basePanelScale) end
+    ui.basePanelScale, ui.compressedScale = nil, nil
     if ui.bar then ui.bar:Hide() end
     AnimateHUD(ui.hud, false)
     if ui.hud.clock then ui.hud.clock.start = nil end

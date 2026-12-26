@@ -565,6 +565,38 @@ local function CheckFittingRoom(client)
             scene.layout = actual
             Check(shift * normal <= -30, "toolbar ignores a partly covered boss")
         end
+        -- A crowded edge shrinks the toolbar to 75% of its own size; a clear edge and the end of the samples bring it back.
+        do
+            local scene = view.samples
+            local actual = scene.layout
+            -- The client keeps a scale in single precision.
+            local getScale = view.panel.GetScale
+            view.panel.GetScale = function(panel)
+                local part, exponent = math.frexp(getScale(panel))
+                return math.ldexp(math.floor(part * 2 ^ 24 + .5), exponent - 24)
+            end
+            for _, size in ipairs({ 1, 10 / 7 }) do
+                view.panel:SetScale(size)
+                local own = view.panel:GetScale()
+                -- The free strip at the bottom holds only a 75% toolbar, the one at the top a full one.
+                local width, height = view.panel:GetWidth() * size, view.panel:GetHeight() * size
+                local top, bottom = height + 30 * size, height * .9 + 14 * size
+                scene.layout = { width = width + 20, height = height * 9,
+                    { key = "boss", x = 0, y = top, width = width + 20, height = height * 9 - top - bottom } }
+                for _ = 1, 2 do
+                    view.dock(true)
+                    Check(math.abs(view.panel:GetScale() / own - .75) < .001, "a crowded edge scales the toolbar to " .. view.panel:GetScale())
+                    view.dock(false)
+                    Check(view.panel:GetScale() == own, "a clear edge keeps the toolbar at " .. view.panel:GetScale() .. ", not " .. own)
+                end
+                view.dock(true)
+                local ui = scene.ui
+                scene:Detach()
+                Check(ui.panel:GetScale() == own, "the closed samples left the toolbar at " .. ui.panel:GetScale() .. ", not " .. own)
+                scene:Mount(view.moduleLayer, view.panel, false, false, view.showModules, view.anchors, view.dock)
+            end
+            scene.layout, view.panel.GetScale = actual, getScale
+        end
         for _, scale in ipairs({ normal, 2 / 3 }) do
             view.panel:SetScale(scale)
             for _, bottom in ipairs({ true, false }) do
