@@ -26,7 +26,7 @@ local SHARED = { font = "bubbleFont", size = "bubbleFontSize", text = "bubbleTex
 local OWN = { font = "bubbleFont", size = "bubbleSize", text = "bubbleText", fill = "bubbleFill",
     opacity = "bubbleOpacity", edge = "bubbleEdge", pad = "bubblePad", width = "bubbleWidth" }
 -- MessengerWindow.lua: list width, header, input height, padding, tab height.
-local LIST, HEADER, INPUT, PAD, TAB = 140, 46, 24, 12, 20
+local LIST, HEADER, INPUT, PAD, TAB = 140, 58, 24, 12, 20
 
 local function Get(key) return P.PreviewValue(ID, key) end
 

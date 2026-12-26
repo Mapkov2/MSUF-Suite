@@ -15,7 +15,7 @@ local W = {}
 D.Window = W
 local MODULE = "chatMessenger"
 -- Twelve tabs (D.TABS_MAX) fit the list at the smallest window height (340).
-local TAB_HEIGHT, TAB_GAP, LIST_WIDTH, HEADER, INPUT_HEIGHT, PAD = 20, 2, 140, 46, 24, 12
+local TAB_HEIGHT, TAB_GAP, LIST_WIDTH, HEADER, INPUT_HEIGHT, PAD = 20, 2, 140, 58, 24, 12
 local LAUNCHER_X, LAUNCHER_Y = 14, 236
 local RESTORE_TABS = 4
 local Finite, PublicText = S.Finite, S.PublicText
@@ -358,7 +358,7 @@ local function CreateWindow()
     panel.status:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -32)
     panel.status:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -32)
     panel.status:SetJustifyH("LEFT")
-    panel.status:SetWordWrap(false)
+    panel.status:SetMaxLines(2)
     panel.status:SetTextColor(0.74, 0.81, 0.90)
     panel.list = S.CreateFrame("Frame", nil, panel)
     panel.list:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, -HEADER - 6)

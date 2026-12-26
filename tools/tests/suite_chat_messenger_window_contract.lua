@@ -12,7 +12,7 @@ local Frame = {}
 Frame.__index = Frame
 local function Noop() end
 for _, method in ipairs({
-    "SetAllPoints", "SetColorTexture", "SetJustifyH", "SetJustifyV", "SetWordWrap",
+    "SetAllPoints", "SetColorTexture", "SetJustifyH", "SetJustifyV",
     "SetFrameStrata", "SetMovable", "SetClampedToScreen", "RegisterForDrag",
     "SetAutoFocus", "SetMaxBytes", "SetSpacing", "SetScrollChild", "SetTextColor",
     "UpdateScrollChildRect", "SetVerticalScroll", "SetFocus", "ClearFocus", "RegisterForClicks",
@@ -31,7 +31,12 @@ function Frame:SetText(text) self.text = text end
 function Frame:GetText() return self.text or "" end
 function Frame:SetScript(event, callback) self.scripts[event] = callback end
 function Frame:ClearAllPoints() self.placementWrites = self.placementWrites + 1 end
-function Frame:SetPoint(_, _, _, x, y) self.left, self.bottom = x, y end
+function Frame:SetPoint(point, _, _, x, y)
+    self.left, self.bottom = x, y
+    if point == "TOPLEFT" then self.top = y end
+end
+function Frame:SetWordWrap(wrap) self.wrap = wrap end
+function Frame:SetMaxLines(count) self.maxLines = count end
 function Frame:GetLeft() return self.left end
 function Frame:GetBottom() return self.bottom end
 function Frame:StartMoving() self.moving = true end
@@ -131,6 +136,10 @@ end
 Check(launcher.label:GetText():find("(0)", 1, true) ~= nil, "launcher did not show 0 open whispers initially")
 Incoming("Alice", 1)
 Check(launcher.label:GetText():find("(1)", 1, true) ~= nil, "launcher did not show 1 open whisper")
+-- The status under the heading (11 px) names a setting: French and Russian need two lines of it at the default width.
+Check(panel.status.wrap ~= false and panel.status.maxLines == 2, "the status line cuts its hint off")
+Check(panel.status.top - panel.list.top >= 2 * 13, "the conversations cover the second status line")
+Check(340 + panel.list.top - 12 >= 12 * 22 - 2, "twelve conversations do not fit the smallest window")
 input:SetText("For Alice only")
 W.Hide()
 Incoming("Bob", 2)
