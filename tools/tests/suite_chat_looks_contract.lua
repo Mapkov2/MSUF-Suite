@@ -261,6 +261,35 @@ Check(M.Undo() and P.Get(ID, "allTimestamps"), "could not undo the timestamp chi
 Check(P.Set(ID, "allTimestamps", false) and P.Get(ID, "look") == 9 and Page.Selected(page) == 9,
     "Chat Time unselected Modern RPG")
 Check(P.SetMany(ID, { allTimestamps = true }) and P.Get(ID, "look") == 9, "timestamp batch unselected Modern RPG")
+-- What only the look before it brought goes with that look; what the player changed since stays.
+do
+    local function Extras(stamps, format, art, message)
+        Check(P.Get(ID, "allTimestamps") == stamps and P.Get(ID, "timestampFormat") == format
+            and P.Get(ID, "hideTabArt") == art, message)
+    end
+    local default = P.catalog[ID].rules.timestampFormat.default
+    Click(page.cards[4])
+    Extras(false, default, false, "Clean Modern kept the timestamps or hidden tab art of Modern RPG")
+    Check(M.Undo() and P.Get(ID, "look") == 9, "the pick after Modern RPG is not one undo step")
+    Extras(true, "%H:%M", true, "undo did not bring back what Modern RPG supplied")
+    Click(page.cards[9])
+    Extras(false, default, true, "Blizzard Classic kept the timestamps of Modern RPG")
+    P.Set(ID, "allTimestamps", true)
+    P.Set(ID, "look", 2)
+    Extras(true, default, false, "the style list lost the player's timestamps or kept the hidden tab art")
+    Click(page.cards[3])
+    Extras(true, default, false, "a look without timestamps turned the player's timestamps off")
+    Click(page.cards[8])
+    P.Set(ID, "allTimestamps", false)
+    local config = {}
+    for key in pairs(keys) do config[key] = P.Get(ID, key) end
+    P.Suite.SuiteLooks.ApplyToConfig(ID, config, "cleanModern")
+    Check(config.look == 5 and not config.allTimestamps and config.timestampFormat == default and not config.hideTabArt,
+        "the shared look kept what Modern RPG supplied")
+    P.Set(ID, "timestampFormat", "%I:%M")
+    Click(page.cards[4])
+    Extras(false, "%I:%M", true, "a look replaced settings of the player's Custom look")
+end
 Click(page.cards[1])
 -- 4. the page: Looks is the first tab on the first visit, a tab shows its view, "Show me" drives the samples.
 parent:Hide()

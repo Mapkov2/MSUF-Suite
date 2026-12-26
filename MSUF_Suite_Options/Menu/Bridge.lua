@@ -223,7 +223,7 @@ function P.ChoiceEdits(id, key, value)
         -- Choosing Jundies is an explicit request to use the nameplate skin.
         -- Older Forever profiles started with this optional module disabled.
         if id == "nameplates" and tonumber(value) == 1 then values.enabled = true end
-        return values
+        return Suite.SuiteLooks.DropExtras(id, S.Config(id), values)
     end
     if look.custom and look.visualKeys and look.visualKeys[key] and P.Get(id, lookKey) ~= look.custom then
         return { [key] = value, [lookKey] = look.custom }
@@ -283,8 +283,8 @@ function P.WithCustomLooks(id, values)
         end
         if custom then
             for setting, value in pairs(values) do custom[setting] = value end
-            values = custom
         end
+        values = Suite.SuiteLooks.DropExtras(id, S.Config(id), custom or values)
     end
     return values
 end

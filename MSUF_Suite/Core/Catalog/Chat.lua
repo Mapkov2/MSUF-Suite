@@ -180,6 +180,7 @@ for key in pairs(NS.ChatLookPresets[9]) do NS.ChatLookVisualKeys[key] = true end
 NS.SuiteCatalog[id].look = {
     key = "look", presets = NS.ChatLookPresets, visualKeys = NS.ChatLookVisualKeys,
     custom = 4, global = true, byName = { modernUI2010 = 11 },
+    extras = { hideTabArt = true, allTimestamps = true, timestampFormat = true },
 }
 local initial = NS.Client.isForever and forever or midnightDark
 

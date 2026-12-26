@@ -437,10 +437,24 @@ local function LookValues(id, lookName, config)
 end
 
 Looks.indexes = lookIndexes
+-- A look's own extras (look.extras) go with it: where the next preset has none, an unchanged one returns to its default.
+function Looks.DropExtras(id, config, values)
+    local look, rules = catalog[id].look, catalog[id].rules
+    local presets = look and look.extras and look.presets
+    local last = presets and presets[config[look.key]]
+    if not last or not presets[values[look.key]] or values[look.key] == config[look.key] then return values end
+    local result = {}
+    for key, value in pairs(values) do result[key] = value end
+    for key in pairs(look.extras) do
+        if values[key] == nil and last[key] ~= nil and config[key] == last[key] then result[key] = rules[key].default end
+    end
+    return result
+end
 function NS.SuiteLooks.ApplyToConfig(id, config, lookName)
     if lookName == "classColor" then Looks.RefreshClassColor() end
     local values = LookValues(id, lookName, config)
     if not values then return false end
+    values = Looks.DropExtras(id, config, values)
     local rules = catalog[id].rules
     local changed = false
     for key, value in pairs(values) do
