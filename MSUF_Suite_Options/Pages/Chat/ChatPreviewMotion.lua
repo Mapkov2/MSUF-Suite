@@ -125,7 +125,7 @@ local function Tick(ui)
             ui.clockWait = (ui.clockWait or 0) - dt
             if ui.clockWait <= 0 then
                 ui.clockWait = CLOCK_STEP
-                P.ChatPreviewText.Apply(ui, c)
+                P.ChatPreviewText.ApplyClock(ui.parts, c)
             end
         end
         return true

@@ -180,14 +180,19 @@ function Text.Unread(parts, c)
     return line
 end
 
--- After every paint: the live clock text and the unread marker.
-function Text.Apply(ui, c)
-    local parts = ui.parts
+-- A clock tick must leave the motion driver's unread visibility alone.
+function Text.ApplyClock(parts, c)
     local clock = parts.visual and parts.visual.headerClock
     if clock and c.headerClock then
         local text = Text.Clock(c)
         if clock:GetText() ~= text then clock:SetText(text) end
     end
+end
+
+-- A full paint can change which tabs are visible or selected.
+function Text.Apply(ui, c)
+    local parts = ui.parts
+    Text.ApplyClock(parts, c)
     parts.unreadLine = Text.Unread(parts, c)
 end
 
