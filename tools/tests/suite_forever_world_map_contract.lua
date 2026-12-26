@@ -31,6 +31,8 @@ local function Widget()
     function w:Hide() self.shown = false end
     function w:SetShown(shown) self.shown = shown end
     function w:IsShown() calls = calls + 1; return self.shown end
+    function w:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
+    function w:SetFrameStrata(strata) self.strata = strata end
     return w
 end
 local filterLabel = "Filtros do mapa"
@@ -98,6 +100,8 @@ local mapLoaded, combat = true, false
 local NS = { Client = { isForever = true, IsAddOnLoaded = function() return mapLoaded end }, InCombat = function() return combat end,
     Safety = {
         IsForbidden = function() return false end,
+        Field = function(target, key) return target[key] end,
+        Read = function(target, name) if target then return target[name](target) end end,
         IsTooltipOwned = function(owner) return GameTooltip and GameTooltip:IsOwned(owner) == true end,
         HideOwnedTooltip = function(owner) if GameTooltip and GameTooltip:IsOwned(owner) == true then GameTooltip:Hide() end end,
     } }
@@ -164,6 +168,8 @@ function GameTooltip:Hide() self.shown = false end
 function GameTooltip:IsShown() return self.shown end
 
 WorldMapFrame = Widget()
+WorldMapFrame.TitleCanvasSpacerFrame = Widget()
+WorldMapFrame.TitleCanvasSpacerFrame.parent = WorldMapFrame
 WorldMapFrame.QuestLog = Widget()
 function WorldMapFrame.QuestLog:HookScript(event, callback) self[event] = callback end
 function WorldMapFrame.QuestLog:Show() self.shown = true; self:OnShow() end
@@ -172,6 +178,8 @@ WorldMapFrame.BorderFrame = Widget()
 WorldMapFrame.BorderFrame.NineSlice = Widget()
 WorldMapFrame.BorderFrame.NineSlice:SetFrameLevel(500)
 WorldMapFrame.BorderFrame.TitleContainer = Widget()
+WorldMapFrame.BorderFrame.parent = WorldMapFrame
+WorldMapFrame.BorderFrame.TitleContainer.parent = WorldMapFrame.BorderFrame
 WorldMapFrame.BorderFrame.TitleContainer:SetFrameLevel(510)
 WorldMapFrame.id, WorldMapFrame.activePins = 1429, {}
 local nativeName = Widget()
@@ -264,15 +272,28 @@ Check(point == "TOPRIGHT" and relative == border and anchor == "TOPRIGHT",
     "map filters are anchored to the same title bar with or without the quest log")
 Check(y <= 0 and y - module.filters.height > -25, "map filters stay above the quest log and map navigation")
 Check(x <= -76, "map filters leave room for close, maximize and Suite minimize controls")
-Check(module.filters.parent == border.TitleContainer, "map filters inherit the native title layer")
+Check(module.filters.strata == "HIGH" and module.abandon.strata == "HIGH", "map buttons keep the strata of the native title")
 Check(module.filters.text == filterLabel and module.filters.width == #filterLabel * 6 + 40,
     "map filters size to the localized label with padding")
 local abandon = assert(module.abandon)
 local abandonPoint, abandonRelative, abandonAnchor, abandonX = unpack(abandon.point)
-Check(abandon:IsShown() and abandon.text == "Abandon all marked quests" and abandon.parent == border.TitleContainer
+Check(abandon:IsShown() and abandon.text == "Abandon all marked quests"
     and abandonPoint == "TOPRIGHT" and abandonRelative == module.filters and abandonAnchor == "TOPLEFT"
     and abandonX < 0 and abandon:GetFrameLevel() == module.filters:GetFrameLevel(),
     "bulk abandon button sits beside map filters above the drag strip")
+-- Leatrix Maps' simple map hides every child of the border.
+border.TitleContainer:Hide()
+Check(module.filters:IsVisible() and abandon:IsVisible(), "a hidden native title took both map buttons with it")
+border.TitleContainer:Show()
+-- Mapster's options button covers -167 to -72 of the title bar, both edges measured from its right end.
+MapsterOptionsButton = Widget()
+MapsterOptionsButton.parent = border.TitleContainer
+mapHooks.OnShow(WorldMapFrame)
+Check(module.filters:IsShown() and module.filters.point[4] < -167, "map filters cover Mapster's options button")
+MapsterOptionsButton:Hide()
+mapHooks.OnShow(WorldMapFrame)
+Check(module.filters.point[4] == x, "map filters stay moved without Mapster's options button")
+MapsterOptionsButton = nil
 local function ClickTitleAt(cursorX)
     -- Coordinates relative to the map's right edge. Model the actual Suite
     -- drag strip ending at -110 at NineSlice frame level + 15.

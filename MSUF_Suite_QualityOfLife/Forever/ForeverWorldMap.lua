@@ -309,14 +309,15 @@ local function ShowMapButtons(map, event)
     if NS.InCombat(event) or not map.BorderFrame then return end
     local border = map.BorderFrame
     if not M.filters then
-        local button = S.CreateFrame("Button", nil, border.TitleContainer, "UIPanelButtonTemplate")
-        -- Stay above the quest pane and clear the native and Suite window controls.
-        button:SetPoint("TOPRIGHT", border, "TOPRIGHT", -84, -1)
+        -- Leatrix Maps hides the border's children, so the spacer beside it owns both buttons.
+        local button = S.CreateFrame("Button", nil, map.TitleCanvasSpacerFrame, "UIPanelButtonTemplate")
+        button:SetFrameStrata("HIGH")
         button:SetTextToFit(S.Text("Map filters"))
         button:SetScript("OnClick", FilterMenu)
         M.filters = button
 
-        local abandon = S.CreateFrame("Button", nil, border.TitleContainer, "UIPanelButtonTemplate")
+        local abandon = S.CreateFrame("Button", nil, map.TitleCanvasSpacerFrame, "UIPanelButtonTemplate")
+        abandon:SetFrameStrata("HIGH")
         abandon:SetPoint("TOPRIGHT", button, "TOPLEFT", -4, 0)
         abandon:SetTextToFit(S.Text("Abandon all marked quests"))
         abandon:SetScript("OnClick", ConfirmAbandonMarkedQuests)
@@ -330,6 +331,10 @@ local function ShowMapButtons(map, event)
         S.Finite(sliceLevel) and sliceLevel or 0, S.Finite(titleLevel) and titleLevel or 0) + 16
     M.filters:SetFrameLevel(level)
     M.abandon:SetFrameLevel(level)
+    -- Stay above the quest pane and clear the native and Suite window controls.
+    -- Mapster's options button ends 167 from the edge at the same height.
+    local mapster = NS.Safety.Read(NS.Safety.Field(_G, "MapsterOptionsButton"), "IsVisible") == true
+    M.filters:SetPoint("TOPRIGHT", border, "TOPRIGHT", mapster and -171 or -84, -1)
     M.filters:Show()
     UpdateAbandonButton()
 end
