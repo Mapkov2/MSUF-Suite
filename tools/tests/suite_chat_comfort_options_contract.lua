@@ -38,6 +38,7 @@ C_CVar.GetCVar = C_CVar.GetCVar or function() return nil end
 GetClassAtlas = GetClassAtlas or function() return nil end
 GetGameTime = GetGameTime or function() return 9, 28 end
 UnitName = UnitName or function() return "Mapko" end
+GetRealmName = GetRealmName or function() return "Realm" end
 -- Font API behavior belongs to the real-host interactive preview contract.
 S.ChatStylePreviewFonts = function() end
 local create, textures = CreateFrame, {}
@@ -65,13 +66,6 @@ P.W.PageBuilder(ctx)
 local previewHost = CreateFrame("Frame")
 previewHost:SetSize(700, 400)
 P.ChatPreview.Build(ctx, previewHost)
-local editorRows = {}
-local function EditorRow(id, key, section)
-    local row = { frame = CreateFrame("Frame"), widgets = {} }
-    P.ChatEditor.adapter.Editors[id]({ ctx = ctx, sectionId = section, controlWidth = 400, width = 440 }, row, { keys = { key } })
-    editorRows[key] = row
-    return row
-end
 local function Refresh() for _, fn in ipairs(ctx.refreshers) do fn() end end
 Refresh()
 
@@ -124,4 +118,44 @@ assert(lines:GetText():find("|cff12ab34" .. UnitName("player") .. "|r", 1, true)
 assert(P.Set("chat", "highlightKeywords", false))
 Refresh()
 assert(not lines:GetText():find("[Raid]", 1, true), "the preview keeps the highlight line after the switch went off")
+
+-- The input home uses the Chat behavior arrow switch, even though typed history belongs to Chat.
+do
+    local function ComfortWidget(key)
+        local record = registry.Setting(key)
+        local part, group = registry.PartOf(key)
+        local row = { frame = CreateFrame("Frame"), widgets = {} }
+        P.ChatEditor.adapter.Editors[record.editor]({ ctx = ctx, sectionId = registry.SectionId(part, group),
+            controlWidth = 400, width = 440 }, row, { keys = { key }, record = record })
+        return assert(row.widgets[1])
+    end
+    local arrows, wheel = ComfortWidget("chatComfort:chatArrows"), ComfortWidget("chatComfort:chatWheel")
+    local _, entries = P.RuleGrid(ctx, CreateFrame("Frame"), ctx.key, "chat", { rules.saveInputHistory }, 0, 400)
+    local history = assert(entries[1].widget)
+    local function CheckArrows(enabled, saved)
+        eq(history.enabled, P.Get("chat", "enabled"), "typed history switch")
+        eq(arrows.enabled, enabled, "arrow keys while remembering typed lines")
+        eq(arrows.get(), saved, "saved arrow preference")
+        local reason, key, turnOff = arrows.disabledReason()
+        eq(reason, not enabled and P.Tr(P.catalog.chatComfort.rules.chatArrows.tooltip) or nil, "arrow reason")
+        if not enabled then assert(key == "saveInputHistory" and turnOff, "wrong control for unlocking arrow keys") end
+        assert(wheel.enabled, "typed history blocked independent mouse scrolling")
+    end
+    assert(P.SetMany("chatComfort", { enabled = true, chatArrows = true }))
+    assert(P.SetMany("chat", { enabled = true, saveInputHistory = false }))
+    CheckArrows(true, true)
+    history.set(true)
+    CheckArrows(false, true)
+    assert(P.Set("chatComfort", "enabled", false))
+    assert(not arrows.enabled and not wheel.enabled and history.enabled, "Chat behavior gates leaked across modules")
+    assert(P.Set("chatComfort", "enabled", true))
+    CheckArrows(false, true)
+    assert(P.Set("chat", "enabled", false))
+    CheckArrows(true, true)
+    arrows.set(false)
+    assert(P.Set("chat", "enabled", true))
+    CheckArrows(false, false)
+    history.set(false)
+    CheckArrows(true, false)
+end
 print("Chat comfort page: sections, gates and preview passed")

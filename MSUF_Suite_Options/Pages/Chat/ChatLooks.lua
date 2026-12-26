@@ -103,14 +103,28 @@ end
 
 ------------------------------------------------------------------ handy extras
 -- Extras keep the chosen look, even when a preset supplies a starting value for the switch.
+local function RestoresOtherSettings(key)
+    local function Active(other) return key ~= other and P.Get("chatComfort", other) == true end
+    return Active("chatWheel") or Active("chatClassColors") or Active("chatArrows") or Active("noChatFade")
+        or P.Get("chatComfort", "whisperWindows") ~= 1
+end
 local function Chip(key, name, module)
     local item = { key = key, name = name }
     if module then
         item.available = function() return P.Available(module) == true end
-        item.get = function() return P.Get(module, "enabled") == true and P.Get(module, key) == true end
+        if key == "chatArrows" then item.blocked = P.ChatRows.ArrowBlockReason end
+        item.get = function()
+            return P.Get(module, "enabled") == true and P.Get(module, key) == true and not (item.blocked and item.blocked())
+        end
     end
     function item.set(on)
         local label = P.SwitchStepLabel(name, on)
+        if module == "chatComfort" and on and not P.Get(module, "enabled") and RestoresOtherSettings(key) then
+            return P.Confirm("chat-restore-behavior", P.Tr("Enable Chat behavior with all its saved settings?"), function()
+                if P.Combat() or not item.available() or item.blocked and item.blocked() then return end
+                P.SetMany(module, { enabled = true, [key] = true }, label)
+            end)
+        end
         if module and on and key ~= "enabled" then return P.SetMany(module, { enabled = true, [key] = true }, label) end
         return P.SetSingle(module or ID, key, on, label)
     end

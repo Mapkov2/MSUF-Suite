@@ -33,6 +33,18 @@ end
 local Rows = {}
 P.ChatRows = Rows
 
+function Rows.ArrowBlockReason()
+    if P.Get(ID, "enabled") and P.Get(ID, "saveInputHistory") then
+        return P.catalog.chatComfort.rules.chatArrows.tooltip
+    end
+end
+
+P.Gates.chatComfort = function(rule)
+    local reason = rule.key == "chatArrows" and Rows.ArrowBlockReason()
+    if reason then return false, reason, "saveInputHistory", true end
+    return true
+end
+
 function Rows.CraftingWindow(section)
     local row = P.Meta(PAGE, ID, "ownTradeskillsWindow", "setting", section)
     row.id, row.label, row.kind = "ownTradeskillsWindow", Tr("Crafting filter chat window"), "dropdown"

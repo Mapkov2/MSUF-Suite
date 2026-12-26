@@ -208,6 +208,50 @@ for index, chip in ipairs(chips) do
         Click(chip)
     end
 end
+do
+    local saved = { enabled = P.Get("chatComfort", "enabled"), whisperWindows = P.Get("chatComfort", "whisperWindows"),
+        chatClassColors = P.Get("chatComfort", "chatClassColors"), chatArrows = P.Get("chatComfort", "chatArrows") }
+    local original, accept = P.Confirm
+    P.Confirm = function(_, _, callback) accept = callback end
+    P.SetMany("chatComfort", { enabled = false, whisperWindows = 2, chatClassColors = false, chatArrows = false })
+    page:Refresh(true)
+    local steps = #M.historyUndo
+    Click(chips[1])
+    Check(accept and not P.Get("chatComfort", "enabled") and #M.historyUndo == steps, "class colors silently restored whisper windows")
+    accept = nil
+    Click(chips[8])
+    Check(accept and not P.Get("chatComfort", "enabled") and #M.historyUndo == steps, "arrow keys silently restored whisper windows")
+    local combat = P.Combat
+    P.Combat = function() return true end
+    accept()
+    P.Combat = combat
+    Check(not P.Get("chatComfort", "enabled") and #M.historyUndo == steps, "a stale answer enabled chat behavior during combat")
+    accept = nil
+    Click(chips[8])
+    Check(accept, "retry after combat did not ask for a fresh confirmation")
+    accept()
+    Check(P.Get("chatComfort", "enabled") and P.Get("chatComfort", "chatArrows") and P.Get("chatComfort", "whisperWindows") == 2,
+        "confirmed chat behavior did not restore the saved preferences")
+    Check(#M.historyUndo == steps + 1 and M.Undo() and not P.Get("chatComfort", "enabled"), "chat behavior did not undo as one step")
+    P.Confirm = original
+    P.SetMany("chatComfort", saved)
+end
+do
+    local arrows = chips[8]
+    local saved = P.Get("chatComfort", "chatArrows")
+    local enabled = P.Get("chatComfort", "enabled")
+    P.SetMany("chatComfort", { enabled = true, chatArrows = true })
+    P.Set(ID, "saveInputHistory", true)
+    page:Refresh(true)
+    Check(arrows.reason and not arrows.tick:IsShown(), "arrow scrolling stays active while history owns the keys")
+    local steps = #M.historyUndo
+    Click(arrows)
+    Check(#M.historyUndo == steps and P.Get("chatComfort", "chatArrows"), "blocked arrow chip overwrote the preference")
+    P.Set(ID, "saveInputHistory", false)
+    page:Refresh(true)
+    Check(not arrows.reason and arrows.tick:IsShown(), "arrow scrolling did not resume after disabling history")
+    P.SetMany("chatComfort", { enabled = enabled, chatArrows = saved })
+end
 Click(page.cards[8])
 Check(P.Get(ID, "look") == 9 and P.Get(ID, "allTimestamps"), "Modern RPG did not supply timestamps")
 Click(chips[3])
