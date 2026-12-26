@@ -393,12 +393,14 @@ local function SyncUnitEvents(active)
 end
 
 -- config: the settings view of one plate type, prefix: its side.
-local function Compile(config, prefix)
+local function Compile(config, prefix, scope)
     local plan = { items = {}, events = {} }
     if config.look == P.Mode.LOOK_BLIZZARD or not config[prefix] then return plan end
+    -- NPC views also contain their side's player settings. Only Enemy and Friendly can show them.
+    local players = (scope == Kinds.ENEMY or scope == Kinds.FRIENDLY) and NS.NameplateExtensions.SkinEnabled(config, scope)
     for _, spec in ipairs(Style.Status or {}) do
         local key = prefix .. spec.key
-        if config[key] and Style.StatusSupported(spec, prefix) then
+        if config[key] and (not spec.player or players) and Style.StatusSupported(spec, prefix) then
             local point, x, y = Style.StatusPoint(config, prefix, spec)
             plan.items[spec.key] = { spec = spec, point = point, x = x, y = y,
                 size = config[key .. "Size"], layer = config[key .. "Layer"], color = config[key .. "Color"] }
@@ -436,7 +438,7 @@ function Status.Configure(module)
     for _, scope in ipairs(Kinds.List) do
         local config, side = Kinds.Views[scope], Kinds.Side[scope]
         raidEnabled = raidEnabled or Kinds.Skinned[scope] and RaidEnabled(config, side)
-        plans[scope] = Compile(config, side)
+        plans[scope] = Compile(config, side, scope)
         Status.inUse = Status.inUse or next(plans[scope].items) ~= nil
     end
     Status.EndRefresh()
