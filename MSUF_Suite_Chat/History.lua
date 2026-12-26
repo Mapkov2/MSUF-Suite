@@ -124,7 +124,7 @@ function C.SyncStoredFontSizes(self, adopt)
 end
 
 local function LineLimit()
-    local config = M.config or S.Config("chat")
+    local config = M.active ~= false and M.config or S.Config("chat")
     local value = config.historyLines
     return Finite(value) and math.max(20, math.min(1000, math.floor(value))) or 200
 end
