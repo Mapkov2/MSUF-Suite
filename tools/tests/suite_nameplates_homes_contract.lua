@@ -407,6 +407,32 @@ do
     Check(neutral and neutral.enabled, "Enemy look locked Neutral's shared NPC debuffs")
     P.Set(ID, "neutralLook", 2)
     Check(not PickerTick("auras", "neutral").enabled, "NPC debuffs unlocked with both looks unstyled")
+    -- Settings of every plate type (CVars.lua): open on each tab while a plate type they act on is styled.
+    local everyPlate = { "auraScaleMode", "auraDebuffPadding", "softTargetEnemy", "softTargetFriend", "softTargetInteract", "softTargetIconGate" }
+    local hostilePlates = { "threatSignalMode" }
+    local workspace = P.NameplatesWorkspace
+    local tab = workspace.Kind()
+    for _, case in ipairs({ { "enemyLook", "friendly", true, true }, { "enemyLook", "neutral", true, true },
+        { "neutralLook", "enemy", true, true }, { "friendlyLook", "enemy", true, false }, { "friendlyNpcLook", "friendly", true, false },
+        { "friendlyLook", "friendly", true, false }, { nil, "enemy", false, false } }) do
+        local styled, kind, every, hostile = case[1], case[2], case[3], case[4]
+        local looks = { enemyLook = 2, neutralLook = 2, friendlyLook = 2, friendlyNpcLook = 2 }
+        if styled then looks[styled] = 4 end
+        P.SetMany(ID, looks)
+        workspace.Select(workspace.ui, kind)
+        for keys, expected in pairs({ [everyPlate] = every, [hostilePlates] = hostile }) do
+            for _, key in ipairs(keys) do
+                Check((P.RuleEnabled(ID, rules[key]) and true or false) == expected,
+                    ("%s is %s on the %s tab with %s styled"):format(key, expected and "locked" or "open", kind, tostring(styled)))
+            end
+        end
+    end
+    local threat = config.threatSignalMode
+    P.SetMany(ID, { enemyLook = 4, threatSignalMode = 2 })
+    workspace.Select(workspace.ui, "neutral")
+    Check(P.RuleEnabled(ID, rules.threatFlash) and P.RuleEnabled(ID, rules.threatHighlight), "Neutral's Blizzard look locked the aggro flash")
+    P.SetMany(ID, { enemyLook = 2, neutralLook = 2, threatSignalMode = threat })
+    workspace.Select(workspace.ui, tab)
     -- A mixed profile can have no switch history after a reload.
     local switches = Suite.ProfileWorkbenchBridge.partSwitches
     local previous = switches[Suite.DB]
