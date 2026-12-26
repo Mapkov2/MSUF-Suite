@@ -787,11 +787,11 @@ do
     local typed = height < high and height + 1 or height - 1
     MenuWorld.FireScript(box, "OnEditFocusGained")
     box:SetText(tostring(typed))
-    box:GetScript("OnEditFocusLost")(box)
+    MenuWorld.FireScript(box, "OnEditFocusLost")
     assert(card.Setting("unitHealthHeight") == typed and entries == 1, "a typed bar height is not one undo step")
     MenuWorld.FireScript(box, "OnEditFocusGained")
     box:SetText(tostring(high + 50))
-    box:GetScript("OnEditFocusLost")(box)
+    MenuWorld.FireScript(box, "OnEditFocusLost")
     assert(card.Setting("unitHealthHeight") == high and low < high, "the bar height field ignores its limit")
     P.Refresh()
     Refresh()
