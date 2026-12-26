@@ -38,8 +38,9 @@ Data[#Data + 1] = function(B, ALL)
             { CARD .. "preset", SH, false, noControl = true, control = "preset" },
             { CARD .. "presetBase", SH, false, noControl = true, control = "preset" },
             { CARD .. "palette", SH, BUILDER, basics = true, shared = "title header background" },
-            { CARD .. "item", SH, false, noControl = true },
-            { CARD .. "spell", SH, false, noControl = true },
+            -- Legacy flags share their type's style control and search hit.
+            { CARD .. "item", I, false, noControl = true },
+            { CARD .. "spell", S, false, noControl = true },
             { "tooltipLayout", SH, false, noControl = true },
             { "configured", SH, false, noControl = true },
         },
