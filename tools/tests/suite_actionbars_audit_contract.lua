@@ -81,6 +81,19 @@ assert(S.SetMany("actionbars", { bar3Visibility = ENUM.VISIBILITY.COMBAT, bar3Si
 assert(Adapter.ResetBar(3))
 assert(config.bar3Visibility == ENUM.VISIBILITY.COMBAT and config.bar3Size == rules.bar3Size.default,
     "the bar reset changed the mode of a bar that is on")
+-- Visibility includes conditions, not just the mode at the top of the editor.
+do
+    local keep = { bar3Visibility = ENUM.VISIBILITY.CUSTOM, bar3UseGlobalVisibility = false,
+        bar3GroupOnly = true, bar3CondMouseover = false, bar3CondTarget = 2, bar3CondMounted = 2,
+        bar3CondCombat = 3, bar3CondCombine = ENUM.COMBINE.ALL, bar3CondFocus = 2, bar3CondFlying = 2,
+        bar3CondGroup = 3, bar3CondCasting = 2, bar3CondSkyriding = 2, bar3CondInstance = 2, bar3CondHousing = 2 }
+    if rules.bar3HideGamepad then keep.bar3HideGamepad = true end
+    local prior = {}
+    for key in pairs(keep) do prior[key] = config[key] end
+    assert(S.SetMany("actionbars", keep) and Adapter.ResetBar(3))
+    for key, value in pairs(keep) do assert(config[key] == value, "bar reset changed visibility: " .. key) end
+    assert(S.SetMany("actionbars", prior))
+end
 -- A bar that follows All bars keeps doing so, shown or hidden: its own stored mode does not take over.
 local ownRule = { globalVisibility = config.globalVisibility, bar3UseGlobalVisibility = config.bar3UseGlobalVisibility }
 for _, shared in ipairs({ ENUM.VISIBILITY.ALWAYS, ENUM.VISIBILITY.NEVER }) do

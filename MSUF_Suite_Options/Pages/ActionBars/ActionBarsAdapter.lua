@@ -114,10 +114,9 @@ function Adapter.ResetQuick()
     return P.ResetRules(ID, {}, nil, keys)
 end
 
--- One bar's reset: its visibility keys are its only on/off switch (Never =
--- off), so the reset of its other settings never brings a switched-off bar back.
--- A bar on the All bars rule stays on it: its own mode never ran while it did.
-local KEEP_ON_BAR_RESET = { Visibility = true, ResumeVisibility = true, UseGlobalVisibility = true }
+-- Keep the complete visibility rule, including the conditions that hide an otherwise visible bar.
+local KEEP_ON_BAR_RESET = { ResumeVisibility = true, UseGlobalVisibility = true, HideGamepad = true, GroupOnly = true }
+for _, suffix in ipairs(Suite.ActionBarVisibilitySuffixes) do KEEP_ON_BAR_RESET[suffix] = true end
 -- Bar 1's own settings outside its catalog section (the registry's Bar 1 tab).
 local BAR1_OWN = { "pageArrows", "pageArrowSide", "disableFormPaging", "disableMoonkinPaging", "disableSkyridingPaging",
     "pageFriendly", "pageHostile", "pageShift", "pageCtrl", "pageAlt" }
