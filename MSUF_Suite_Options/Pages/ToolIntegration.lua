@@ -126,10 +126,14 @@ local function ConsumableMacroRows(ctx, details, id, section, y, width)
         icon:SetPoint("TOPLEFT", 16, y - 2)
         icon:SetTexture(macro.icon)
         P.Text(details, macro.label, 52, y - 7, 150)
+        -- Anchored to the right edge: both follow a resized menu window.
         local status = P.Text(details, "", 210, y - 7, width - 352, P.T.colors.muted)
+        status:SetPoint("TOPRIGHT", -174, y - 7)
         local button = P.Button(ctx, details, "Create macro", width - 124, y, 140,
             function() local runtime = Runtime() if runtime then runtime:Use(macro.kind) end end,
             function() return Runtime() ~= nil end, P.Meta(page, id, "action.macro." .. macro.kind, "action", section))
+        button:ClearAllPoints()
+        button:SetPoint("TOPRIGHT", -16, y)
         P.M.TrackRefresh(ctx, function()
             local index = GetMacroIndexByName(macro.name)
             local made = NS.Finite(index) and index > 0

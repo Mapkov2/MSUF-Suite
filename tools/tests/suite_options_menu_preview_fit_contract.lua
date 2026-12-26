@@ -112,4 +112,50 @@ for _, entry in ipairs({ { "suite_bags", "bags" }, { "suite_tooltips", "tooltipA
     end
     CheckFit(editor, entry[2])
 end
+
+-- Buttons right of the first column stay inside a feature whose menu window was made narrower.
+local V, getSpellName = P.QoLView, C_Spell.GetSpellName
+UnitClass = function() return "Warrior", "WARRIOR", 1 end
+C_Spell.GetSpellName = function(spell) return "Spell " .. spell end
+local function Edge(widget, side)
+    local width, first = widget:GetParent():GetWidth()
+    for _, point in ipairs(widget.points) do
+        local at, relative, _, x = point[1], point[3], nil, point[4]
+        if type(point[2]) == "number" then relative, x = at, point[2] end
+        x = x + (relative:find("RIGHT") and width or relative:find("LEFT") and 0 or width / 2)
+        if at:find(side) then return x end
+        first = first or x
+    end
+    return side == "RIGHT" and first + widget:GetWidth() or first - widget:GetWidth()
+end
+local function CheckFeature(id, match, count)
+    local group = assert(V.FindFeature(id))
+    local ctx = { key = V.GetFeaturePage(group), width = 1200, refreshers = {}, widgets = {}, sections = {}, pageItems = {},
+        entry = { sections = {} } }
+    function ctx:AddResizeCallback() end
+    local details, buttons, button = Widget("Frame"), {}, P.Button
+    details:SetWidth(1100)
+    P.Button = function(c, parent, label, ...)
+        local made = button(c, parent, label, ...)
+        if label:find(match) then buttons[#buttons + 1] = made end
+        return made
+    end
+    local sectionId = V.FeatureSectionId(group)
+    local _, rules = V.FeatureRules(group)
+    V.BuildFeatureDetails(ctx, details, group, sectionId, 1100, {}, rules, "", function() end)
+    P.Button = button
+    Check(#buttons == count, id .. " built " .. #buttons .. " buttons")
+    for _, made in ipairs(buttons) do
+        local parent = made:GetParent()
+        for _, width in ipairs({ 1100, 640 }) do
+            parent:SetWidth(width)
+            local left, right = Edge(made, "LEFT"), Edge(made, "RIGHT")
+            Check(left >= 16 and right <= width - 16 and right - left >= 100,
+                id .. ": a button spans " .. left .. " to " .. right .. " in " .. width)
+        end
+    end
+end
+CheckFeature("macroBuilder", "^Create macro$", #P.Suite.ConsumableMacros)
+CheckFeature("combatMovementCue", "Spell %d", 4)
+C_Spell.GetSpellName = getSpellName
 assert(#failures == 0, table.concat(failures, ", "))

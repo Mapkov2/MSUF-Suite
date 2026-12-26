@@ -353,6 +353,10 @@ local function AddMovementChoices(ctx, details, y, width)
             local button = P.Button(ctx, details, label, 16 + column * (half + 8), y, half,
                 function() ToggleMovementSpell(spell) end,
                 function() return CanToggleMovementSpell(spell) end)
+            -- The columns meet in the middle of the section, also after the menu window is resized.
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", details, column == 0 and "TOPLEFT" or "TOP", column == 0 and 16 or 4, y)
+            button:SetPoint("TOPRIGHT", details, column == 0 and "TOP" or "TOPRIGHT", column == 0 and -4 or -16, y)
             P.M.TrackRefresh(ctx, function() button:SetActive(MovementSpells()[spell] == true) end)
             column = 1 - column
             if column == 0 then y = y - BUTTON_STEP end
