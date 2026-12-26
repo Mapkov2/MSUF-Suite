@@ -314,4 +314,45 @@ for flavor, w in pairs(worlds) do
     Check(Sets(w.env.MSUF_DB.profileVariants, "Dungeon") == "chat.windowWidth=640", "MSUF's own profile string lost its variant")
 end
 
-print(("suite_profile_variants_missing_settings_contract: %d checks passed (create, edit, refusals, strings between the clients)"):format(checks))
+-- A profile made from the one in use is no transfer: it keeps the variants whatever the profiles page's two switches say.
+for flavor, w in pairs(worlds) do
+    label = flavor .. " copies"
+    local P, host, source = w.Suite.SuiteProfiles, w.Host, w.env.MSUF_ActiveProfile
+    local minimap = assert(P.ExportModule("minimap"))
+    local makes = {
+        { "Save setup as", function(name) return P.SaveAs(name) end },
+        { "Setup with a frame color", function(name)
+            return P.InstallSuiteFactory(source, w.Suite.CopyValue(w.Suite.DB), nil, nil, nil,
+                { frameColors = { unit = "dark" }, colorProfileName = name, screenHeight = false })
+        end },
+        { "Module into a new profile", function(name) return P.ImportModuleIntoNew(name, minimap) end },
+        { "Module job into a new profile", function(name)
+            local job, reason = P.BeginImport(minimap, name)
+            local done, ok = false, false
+            while job and not done do done, ok, reason = job:Step() end
+            return ok, reason
+        end },
+    }
+    for index, off in ipairs({ "MSUF_Profiles_SetExportVariants", "MSUF_Profiles_SetImportVariants" }) do
+        host[off](false)
+        for _, make in ipairs(makes) do
+            local name = make[1] .. " " .. index
+            local ok, why = make[2](name)
+            Check(ok and w.env.MSUF_ActiveProfile == name, name .. " failed: " .. tostring(why))
+            Check(w.env.MSUF_DB.profileVariants and Sets(w.env.MSUF_DB.profileVariants, "Dungeon") == "chat.windowWidth=640",
+                name .. " lost the variants")
+            Check(P.Activate(source), "the source profile did not come back")
+        end
+        -- The switches still hold for a text.
+        local text = assert(P.Export({}))
+        local job, reason = P.BeginImport(text, "Text " .. index)
+        local done, ok = false, false
+        while job and not done do done, ok, reason = job:Step() end
+        Check(ok, "the text was refused: " .. tostring(reason))
+        Check(not w.env.MSUF_DB.profileVariants or #w.env.MSUF_DB.profileVariants.entries == 0, "a text ignored the switch")
+        Check(P.Activate(source), "the source profile did not come back")
+        host[off](true)
+    end
+end
+
+print(("suite_profile_variants_missing_settings_contract: %d checks passed (create, edit, refusals, strings between the clients, copies)"):format(checks))

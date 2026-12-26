@@ -233,7 +233,7 @@ local function MergeModule(profile, id, settings, companion, nameplateCVars, nam
 end
 
 local function ExportFrames()
-    local frames = Host.Profiles.Profiles_ExportSelectionToString("all")
+    local frames = Host.Profiles.Profiles_ExportSelectionToString("all", nil, true)
     if type(frames) ~= "string" then return nil, "Frame profile export failed" end
     return frames
 end
@@ -262,7 +262,7 @@ function Profiles.ImportModuleIntoNew(name, text, includeBindings)
         copied, skinProfile = CopySkin(SkinEngine())
         if not copied then return false, skinProfile end
     end
-    return OfferAfter(offer, Operations.Create(clean, frames, profile, skinProfile))
+    return OfferAfter(offer, Operations.Create(clean, frames, profile, skinProfile, true))
 end
 
 -- Jobs prepare private payloads. The final frame, Suite and Skin publication
@@ -367,7 +367,7 @@ local function Apply(job)
         return OfferAfter(job.actionBarOffer,
             ApplyModule(job.id, job.settings, job.companion, job.nameplateCVars, job.nameplateShared))
     end
-    local profile, frames = job.profile, job.frames
+    local profile, frames, copy = job.profile, job.frames, not job.bundle
     if job.bundle then
         if not skinProfile then
             local ok
@@ -389,7 +389,7 @@ local function Apply(job)
         end
     end
     return OfferAfter(job.actionBarOffer,
-        Operations.Create(job.name, frames, profile, skinProfile, nil, nil, job.hostJob))
+        Operations.Create(job.name, frames, profile, skinProfile, copy, nil, nil, job.hostJob))
 end
 
 local PHASES = {

@@ -650,9 +650,10 @@ function HostBridge.CurrentFrameProfile()
     return _G.MSUF_DB
 end
 
-function HostBridge.ImportFrameProfile(name, frames)
+-- copy: the frames are this account's own (Profiles_ExportSelectionToString with copy), so they keep their variants.
+function HostBridge.ImportFrameProfile(name, frames, copy)
     local native = _G.MSUF_Profiles_ImportIntoNewProfile
-    if type(native) == "function" then return native(name, frames) end
+    if type(native) == "function" then return native(name, frames, nil, copy) end
     local profiles = FrameProfiles()
     local ok, why = _G.MSUF_Profiles_ImportExternal(frames, name)
     if ok ~= true or type(profiles[name]) ~= "table" then

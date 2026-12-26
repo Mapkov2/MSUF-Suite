@@ -558,7 +558,7 @@ local function CommitFrameJob(_, job)
     return ok, reason
 end
 
-local function CreateProfiles(name, frames, profile, skinProfile, screenHeight, finish, hostJob)
+local function CreateProfiles(name, frames, profile, skinProfile, copy, screenHeight, finish, hostJob)
     IO.lastNameplateReport = nil
     local _, previousFrames, previousModules = P.Active()
     local previousProfile = DB.GetProfile(previousModules)
@@ -573,7 +573,7 @@ local function CreateProfiles(name, frames, profile, skinProfile, screenHeight, 
     previousFrames, restore = Suite.HostBridge.CaptureFrameSelection(previousFrames, name)
     local previousSync = Suite.suppressProfileSync
     Suite.suppressProfileSync = true
-    local finished, ok, reason = Dispatch(Finish, hostJob and CommitFrameJob or Suite.HostBridge.ImportFrameProfile, name, hostJob or frames)
+    local finished, ok, reason = Dispatch(Finish, hostJob and CommitFrameJob or Suite.HostBridge.ImportFrameProfile, name, hostJob or frames, copy)
     Suite.suppressProfileSync = previousSync
     if finished and ok then
         finished, ok, reason = Dispatch(Finish, PublishCreated, name, profile, skin, skinProfile, screenHeight)
@@ -654,12 +654,12 @@ function P.SaveAs(name)
     if not clean then return false, reason end
     local profile, why = PrepareActive()
     if not profile then return false, why end
-    local frames = Suite.HostBridge.Profiles.Profiles_ExportSelectionToString("all")
+    local frames = Suite.HostBridge.Profiles.Profiles_ExportSelectionToString("all", nil, true)
     if type(frames) ~= "string" then return false, "Frame profile export failed" end
     local skin = SkinEngine()
     local skinProfile = skin and Suite.CopyValue(skin.Database.GetProfile(skin.Database.GetActiveProfileName()))
     if skin and not skinProfile then return false, "Skin profile unavailable" end
-    return Create(clean, frames, profile, skinProfile)
+    return Create(clean, frames, profile, skinProfile, true)
 end
 
 -- Installer-owned factory data is already bundled and validated by the same
@@ -699,7 +699,7 @@ function P.PageSkinDefaults(skin)
     return profile
 end
 
-function P.InstallFactory(name, frames, modules, skinText, lookName, finish, options)
+function P.InstallFactory(name, frames, modules, skinText, lookName, finish, options, copy)
     local clean, reason = NewName(name)
     if not clean then return false, reason end
     if type(frames) ~= "string" or not frames:match("^MSUF[234]:") then
@@ -730,7 +730,7 @@ function P.InstallFactory(name, frames, modules, skinText, lookName, finish, opt
     end
     local screenHeight = not lookName and Suite.ForeverFactoryScreenHeight or nil
     if options and options.screenHeight ~= nil then screenHeight = options.screenHeight end
-    return Create(clean, frames, profile, skinProfile, screenHeight, finish)
+    return Create(clean, frames, profile, skinProfile, copy, screenHeight, finish)
 end
 
 -- Reusing frames normally updates only Suite and Skin. Explicit frame colors
@@ -741,9 +741,9 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
     if options and options.frameColors then
         local ready, why = Ready()
         if not ready then return false, why end
-        local frames = Suite.HostBridge.Profiles.Profiles_ExportSelectionToString("all")
+        local frames = Suite.HostBridge.Profiles.Profiles_ExportSelectionToString("all", nil, true)
         local bundledSkin = Suite.Client.AddOnEnabled("MSUF_Suite_Skin") and skinText or nil
-        return P.InstallFactory(options.colorProfileName, frames, modules, bundledSkin, lookName, finish, options)
+        return P.InstallFactory(options.colorProfileName, frames, modules, bundledSkin, lookName, finish, options, true)
     end
     local profile, reason = IO.PrepareTable(modules, false)
     if not profile then return false, reason end
