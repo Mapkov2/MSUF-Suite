@@ -188,16 +188,30 @@ local function BuildTop(ui, y)
 end
 
 local function BuildPackage(ui, y)
+    -- Targets belong to the decoded text. Replacing it also invalidates an open confirmation.
+    local function Remember(text)
+        if ui.text == text then return end
+        ui.text = text
+        if ui.packet then
+            ui.packet, ui.assignments = nil, {}
+            ui.refreshRows()
+        end
+    end
     local function Preview(ui)
         local api = Api()
-        local packet = api and api.Decode(ui.input:GetText())
+        local text = ui.input:GetText()
+        if ui.packet and ui.text == text then
+            if ui.view ~= "preview" then SetView(ui, "preview") end
+            return
+        end
+        local packet = api and api.Decode(text)
         if not packet then
             ui.packet, ui.assignments = nil, {}
             ui.refreshRows()
             Feedback("This action bar package could not be read.", "danger")
             return
         end
-        ui.packet, ui.assignments = packet, {}
+        ui.text, ui.packet, ui.assignments = text, packet, {}
         SetView(ui, "preview")
     end
 
@@ -209,7 +223,7 @@ local function BuildPackage(ui, y)
             Feedback("No action bar package could be exported.", "danger")
             return
         end
-        ui.text = value
+        Remember(value)
         ui.input:SetText(value)
         ui.input:SetFocus()
         ui.input:HighlightText()
@@ -220,12 +234,12 @@ local function BuildPackage(ui, y)
 
     local width, half = ui.width, ui.half
     ui.input = M.BindTextInputAt(ui.ctx, ui.body, Tr("Action bar package"), 16, y, width,
-        function() return ui.text end, function(text) ui.text = text end, false, Meta("package"))
+        function() return ui.text end, Remember, false, Meta("package"))
     ui.input:SetMaxLetters(200000)
     ui.input:HookScript("OnTextChanged", function(input, userInput)
-        if userInput then ui.text = input:GetText() end
+        if userInput then Remember(input:GetText()) end
     end)
-    ui.input:HookScript("OnEditFocusLost", function(input) ui.text = input:GetText() end)
+    ui.input:HookScript("OnEditFocusLost", function(input) Remember(input:GetText()) end)
     y = y - 54
     AddButton(ui, "Export account setups", 16, y, half, function() Export(ui) end,
         function() return Api() ~= nil end, "export")

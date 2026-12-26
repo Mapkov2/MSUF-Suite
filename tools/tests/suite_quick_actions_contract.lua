@@ -12,7 +12,7 @@ local function VerifyTransferPage()
         LoadEditors = function() loads = loads + 1 return true end,
         M = { RegisterPage = function(key, page) registered[key] = page end },
         W = { PageBuilder = function() return {} end },
-        LazySection = function(_, id, title, open) sections[id] = { title = title, open = open } end }
+        LazySection = function(_, id, title, open, parts) sections[id] = { title = title, open = open, build = parts.content } end }
     assert(loadfile(options .. "ActionBars/ActionBarsSnapshots.lua"))("MSUF_Suite_Options", P)
     local transfer = assert(registered.suite_actionbar_setups, "the quick action's transfer page is unregistered")
     Check(0, loads, "declaring the transfer page keeps editor content cold")
@@ -21,6 +21,84 @@ local function VerifyTransferPage()
     local section = assert(sections.suite_actionbars_account_transfer, "the page does not offer the transfer controls")
     Check("Account transfer", section.title, "existing transfer section")
     Check(true, section.open, "the tool opens with the transfer section expanded")
+
+    -- Exercise the page's real input, preview, assignment and confirmation callbacks.
+    local S = Fixture.New(root, false).S
+    local function Ignore() end
+    local input, buttons, accept, queued = S.CreateFrame("EditBox"), {}
+    input.SetMaxLetters = Ignore
+    P.HM.SkipHistoryCheckpoint, P.HM.GetSectionWidth = Ignore, Ignore
+    P.M.BindTextInputAt = function() return input end
+    local selectView, queuedTarget
+    P.M.TrackRefresh, P.Refresh = Ignore, Ignore
+    P.M.BindDropdownAt = function(_, _, _, _, _, _, _, _, set, key)
+        if key == "transfer.list" then selectView = set end
+    end
+    P.SetButtonText, P.SetTranslatedText = input.SetText, input.SetText
+    P.Meta = function(_, _, key) return key end
+    P.Combat = function() return false end
+    P.Text = function(body, label)
+        local text = S.QoLLabel(body, label)
+        text.SetMaxLines = Ignore
+        return text
+    end
+    P.Button = function(_, _, _, _, _, _, run, _, key)
+        local button = S.CreateFrame("Button")
+        buttons[key], button.run = button, run
+        return button
+    end
+    local destination = "Target"
+    P.AskText = function(_, _, submit) submit(destination) end
+    P.Confirm = function(_, _, callback) accept = callback end
+    P.Suite.ActionBarSnapshots = {
+        Status = function() return { saved = {}, pending = {} } end,
+        Decode = function(value) return { records = { { name = value, slots = {}, keys = {} } } } end,
+        Queue = function(packet, assignments)
+            queued, queuedTarget = packet.records[1].name, assignments[1]
+            return true
+        end,
+        Export = function() return "Exported" end,
+    }
+    section.build(S.CreateFrame("Frame"))
+    local function Paste(text) input:SetText(text) input.scripts.OnTextChanged(input, true) end
+    local preview, assign, queue = buttons["transfer.preview"], buttons["transfer.row1"], buttons["transfer.queue"]
+    Paste("A")
+    preview.run()
+    assign.run()
+    Check(true, queue.enabled, "assigning a previewed transfer enables queue")
+    preview.run()
+    Check(true, queue.enabled, "previewing the same package lost its assignments")
+    queue.run()
+    Paste("B")
+    Check(false, queue.enabled, "pasting a new package leaves the old transfer armed")
+    accept()
+    Check(nil, queued, "old confirmation queued the wrong package")
+    preview.run()
+    assign.run()
+    buttons["transfer.export"].run()
+    Check(false, queue.enabled, "export leaves the old transfer armed")
+    preview.run()
+    assign.run()
+    local enqueue, errorText = P.Suite.ActionBarSnapshots.Queue
+    P.M.ShowStatusFeedback = function(text) errorText = text end
+    P.Suite.ActionBarSnapshots.Queue = function() return nil, "duplicate" end
+    errorText = nil
+    queue.run()
+    accept()
+    assert(errorText and errorText:find("could not be queued", 1, true), "a refused queue reported " .. tostring(errorText))
+    Check(true, queue.enabled, "queue failure dropped the assignment")
+    assign.run()
+    destination = "Target | Raid"
+    assign.run()
+    selectView("saved")
+    Check(false, assign:IsShown(), "saved list retained an import row")
+    preview.run()
+    Check(true, assign:IsShown(), "preview did not reopen the import list")
+    P.Suite.ActionBarSnapshots.Queue = enqueue
+    queue.run()
+    accept()
+    Check("Exported", queued, "a fresh preview cannot be queued")
+    Check(destination, queuedTarget, "reopening the preview changed its assigned character or loadout")
 
     local handle = assert(io.open(options .. "ActionBars/ActionBars.lua", "rb"))
     local actionBars = handle:read("*a")
