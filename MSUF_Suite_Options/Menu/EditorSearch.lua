@@ -757,16 +757,16 @@ local function Units(host, result)
 end
 EditorSearch.Units = Units
 
--- A setting hit's current value as the list shows it: the catalog's short text, ":::" for a color, nothing
--- for a setting without a catalog rule or one the preview edits (position, size, layer).
+-- Show the translated group for source-specific offsets in place of a preview value.
 local function Value(mod, hit)
-    local owner = hit.hudModule or mod
-    local key = hit.key
+    local owner, key = hit.hudModule or mod, hit.key
     local rule = owner.rows.Rule(key)
     if not rule then return nil end
     local record = owner.registry.Setting(key)
     if rule.color or record and record.color then return COLOR_MARK end
-    if record and (owner.registry.PreviewEdited(record) or record.previewOnly) then return nil end
+    if record and (owner.registry.PreviewEdited(record) or record.previewOnly) then
+        return record.searchGroup and hit.path[#hit.path] or nil
+    end
     local spec, value = P.catalog[owner.id], nil
     if spec and spec.rules[key] then value = P.Get(owner.id, key) end
     local text = owner.rows.Format(key, value)

@@ -229,8 +229,8 @@ Data[#Data + 1] = function(B, ALL)
         local prefix = "tooltipDetails:" .. id
         local group = { id,
             { prefix .. "Anchor", bits, SOURCES, basics = true, requires = "tooltipDetails:enabled=true", hint = "T2" },
-            { prefix .. "X", bits, PREVIEW, geometry = "x" },
-            { prefix .. "Y", bits, PREVIEW, geometry = "y" },
+            { prefix .. "X", bits, PREVIEW, geometry = "x", searchGroup = true },
+            { prefix .. "Y", bits, PREVIEW, geometry = "y", searchGroup = true },
             { prefix .. "Direction", bits, PREVIEW, basics = true, anchor = "corner", control = id .. "Point",
                 requires = prefix .. "Anchor=3|4" },
             { prefix .. "CursorPoint", bits, PREVIEW, control = id .. "Point" } }
