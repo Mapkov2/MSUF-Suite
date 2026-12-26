@@ -239,7 +239,7 @@ local function Describe(key, family, saved, info)
     return { key = key, family = family, spell = spell or Number(saved.spell), base = Number(saved.spell) or base,
         override = Number(saved.override) or override, linked = type(saved.linked) == "table" and saved.linked or linked, name = name or key,
         texture = texture or C.Const.QUESTION_ICON, known = true, hasAura = hasAura or saved.hasAura == true, unavailable = name == nil,
-        spellCategory = category }
+        spellCategory = category, equipSlot = kind == "b" and equip or nil }
 end
 
 local CATEGORY = C.Catalog.BAR_OF

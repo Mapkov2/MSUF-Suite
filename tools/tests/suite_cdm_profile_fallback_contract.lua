@@ -133,6 +133,28 @@ do
     config.listsData, W.sets[5] = "", nil
 end
 
+-- Blizzard's Essential trinket records name their slot on a specialization never opened here too: they
+-- join Essential and give way to the trinket slot a list moves or hides.
+do
+    for id, slot in pairs({ [198603] = 13, [198604] = 14 }) do
+        Info(id, Enum.CooldownViewerCategory.EquipSlotEssential, { equipSlot = slot })
+        W.infos[id].spellID = nil
+    end
+    local function Essential(raid, lists)
+        config.raidEssentials = raid
+        config.listsData = lists and assert(CDM.Codec.EncodeLists(CDM.CleanLists(lists))) or ""
+        C.Catalog.generation = C.Catalog.generation + 1
+        local keys = {}
+        for _, row in ipairs(C.Editor.Context(62, W.classID, config).bars.ess) do keys[row.key] = true end
+        return keys
+    end
+    local rows = Essential(true)
+    Check(rows.b198603 and rows.b198604, "the editor dropped Blizzard's trinket records of a specialization never opened")
+    rows = Essential(false, { specs = { [62] = { uti = { "e13" } } }, hidden = { [62] = { e14 = true } } })
+    Check(not rows.b198603 and not rows.b198604, "the editor doubled a trinket slot that a list moved or hid")
+    config.listsData, config.raidEssentials = "", true
+end
+
 ------------------------------------------------------------------ options rule
 -- The Lists page asks the runtime the same question (Exports.lua).
 W.S.Finite = W.S.Finite or function(v) return type(v) == "number" end
