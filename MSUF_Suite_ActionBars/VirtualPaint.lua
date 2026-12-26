@@ -181,6 +181,7 @@ local function SetCount(frame, action, spell, config)
         frame:SetText("")
     end
     frame:SetAlpha(alpha)
+    return alpha == 1
 end
 
 local function Feedback(rec, spell, replace, itemActive)
@@ -228,7 +229,7 @@ function Virtual.Count(rec, spell)
     local action = rec.virtualAction
     if not action then return end
     if spell == nil then spell = VisualSpell(action) end
-    SetCount(rec.button.Count, action, spell, M.config)
+    rec.countShown = SetCount(rec.button.Count, action, spell, M.config)
 end
 
 function Virtual.CooldownAndCount(rec, spell)

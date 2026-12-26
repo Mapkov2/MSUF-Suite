@@ -375,7 +375,8 @@ local function StyleTexts(rec, size, border, fontScale)
     if count then
         count:ClearAllPoints()
         AnchorText(count, rec, "Count", "BOTTOMRIGHT", -1 - border, 2 + border)
-        Text(count, config[keys.CountSize], style.cr, style.cg, style.cb, rec.nativeCountAlpha ~= 0, "count")
+        Text(count, config[keys.CountSize], style.cr, style.cg, style.cb,
+            rec.nativeCountAlpha ~= 0 and rec.countShown ~= false, "count")
     end
     local name = button.Name
     if name then

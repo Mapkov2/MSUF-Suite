@@ -199,4 +199,33 @@ for _, control in ipairs(mover.extraControls) do
 end
 assert(not config.bar3UseGlobalVisibility and mover.restoreState(before))
 assert(config.bar3UseGlobalVisibility and config.bar3Visibility == 2, "undo failed to restore inheritance")
+-- A style pass leaves an empty charge count hidden on native, Suite and independent buttons.
+do
+    local SPELL, charges = 4001, { currentCharges = 0, maxCharges = 2, isActive = true, cooldownDuration = 20 }
+    local display, read = C_Spell.GetSpellDisplayCount, C_Spell.GetSpellCharges
+    C_Spell.GetSpellDisplayCount = function(id) if id == SPELL then return "0" end return display and display(id) or "" end
+    C_Spell.GetSpellCharges = function(id) if id == SPELL then return charges end return read and read(id) end
+    for _, at in ipairs({ 61, 13 }) do w.actions[at] = { kind = "spell", id = SPELL, texture = 161, count = "0", charges = charges } end
+    Change({ hideEmptyCharges = true })
+    assert(AB.Virtual.SetSnapshotSpell(1, false, SPELL))
+    Run()
+    for _, at in ipairs({ 61, 13 }) do Event("ACTIONBAR_SLOT_CHANGED", at) end
+    Event("SPELL_UPDATE_CHARGES")
+    local function Alpha(expected, case)
+        for _, bar in ipairs({ 2, 9, 10 }) do
+            assert(w.Button(bar, 1).button.Count:GetAlpha() == expected, ("bar %d: %s"):format(bar, case))
+        end
+    end
+    Alpha(0, "an empty charge count is shown")
+    Change({ borderSize = config.borderSize == 2 and 1 or 2 })
+    Alpha(0, "a border size showed the hidden charge count")
+    Change({ bar2CountSize = config.bar2CountSize + 1, bar9CountSize = config.bar9CountSize + 1, bar10CountSize = config.bar10CountSize + 1 })
+    Alpha(0, "a count size showed the hidden charge count")
+    charges.currentCharges = 1
+    Event("SPELL_UPDATE_CHARGES")
+    Alpha(1, "a returned charge stayed hidden")
+    Change({ borderSize = config.borderSize == 2 and 1 or 2 })
+    Alpha(1, "a border size hid a charge count")
+    C_Spell.GetSpellDisplayCount, C_Spell.GetSpellCharges = display, read
+end
 print("Action bar interaction and lifecycle checks passed")
