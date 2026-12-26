@@ -195,6 +195,10 @@ local function MenuLabel(entry)
     return label
 end
 
+-- Blizzard's menu stays open for an entry that returns a value.
+local function MenuEquip(entry) Swap.EquipItem(entry) end
+local function MenuUnequip(slot) Swap.Unequip(slot) end
+
 function Swap.OpenMenu(owner, slot, hasEquipped)
     if Host.InCombat() or not owner then return false end
     local list = Swap.Candidates(slot)
@@ -203,10 +207,10 @@ function Swap.OpenMenu(owner, slot, hasEquipped)
         root:CreateTitle(Text("Equip from bags"))
         for i = 1, #list do
             local entry = list[i]
-            root:CreateButton(MenuLabel(entry), Swap.EquipItem, entry)
+            root:CreateButton(MenuLabel(entry), MenuEquip, entry)
         end
         if hasEquipped then
-            root:CreateButton(Text("Unequip to bags"), Swap.Unequip, slot)
+            root:CreateButton(Text("Unequip to bags"), MenuUnequip, slot)
         end
     end)
     return true

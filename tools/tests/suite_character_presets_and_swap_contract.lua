@@ -215,8 +215,13 @@ local function TestGearSwap()
     assert(Swap.OpenMenu({}, 1, true) and openedMenu and openedMenu.title == "Equip from bags" and #openedMenu == 3,
         "OpenMenu did not open quick-swap context menu")
     equippedAction = nil
-    openedMenu[1].fn(openedMenu[1].arg)
+    -- Blizzard's menu closes only for an entry that returns nothing.
+    local response = openedMenu[1].fn(openedMenu[1].arg)
     assert(equippedAction and equippedAction.packed == 102, "context menu entry did not equip item")
+    assert(response == nil, "the menu stays open after a bag item was equipped")
+    unequippedSlot = nil
+    response = openedMenu[3].fn(openedMenu[3].arg)
+    assert(unequippedSlot == 1 and response == nil, "the menu stays open after the item was unequipped")
     equippedAction = nil
     C_Container.GetContainerItemLink = function() return "|cff0070dd|Hitem:103|h[Another Helm]|h|r" end
     openedMenu[1].fn(openedMenu[1].arg)
