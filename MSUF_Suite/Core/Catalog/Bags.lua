@@ -20,7 +20,7 @@ B.Module("bags", {
     description = "One combined bag window with item levels, categories and a list view.",
     core = true, page = "suite_bags", available = Available,
     conflicts = { "EllesmereUIBags", "ElvUI", "Bagnon", "BetterBags", "AdiBags", "ArkInventory", "Inventorian",
-        "Baganator", "Combuctor", "LiteBag" },
+        "Baganator", "Combuctor", "LiteBag", "Bagnonium" },
     cvars = { combinedBags = true },
     summary = "look windowScale windowMoved reagentWindowMoved showItemLevel itemLevelSize backgroundOpacity",
 })

@@ -20,11 +20,11 @@ local _, catalog = Support.CatalogDefaults(root, "bags")
 local rules = catalog.SuiteCatalog.bags.rules
 local BACKGROUND = catalog.BagsBankBackground
 do
-    -- The earlier replacements stay; the three missing ones join them.
+    -- Keep both the legacy Combuctor name and the current Bagnonium package.
     local listed = {}
     for _, name in ipairs(catalog.SuiteCatalog.bags.conflicts) do listed[name] = true end
     for _, name in ipairs({ "EllesmereUIBags", "ElvUI", "Bagnon", "BetterBags", "AdiBags", "ArkInventory",
-        "Inventorian", "Baganator", "Combuctor", "LiteBag" }) do
+        "Inventorian", "Baganator", "Combuctor", "LiteBag", "Bagnonium" }) do
         assert(listed[name], name .. " is not a Bags conflict")
     end
     -- Defaults keep today's bank: the dark panel, Blizzard's size and place.
@@ -344,12 +344,16 @@ P.ForgetAvailability()
 do
     local original = Suite.Client.IsAddOnLoaded
     assert(S.Availability("bags"), "harness: Bags is unavailable without a conflict")
-    for _, name in ipairs({ "Baganator", "Combuctor", "LiteBag" }) do
-        Suite.Client.IsAddOnLoaded = function(addon) return addon == name or original(addon) end
+    for _, name in ipairs({ "Baganator", "Combuctor", "LiteBag", "Bagnonium" }) do
+        Suite.Client.IsAddOnLoaded = function(addon)
+            return addon == name or (name == "Bagnonium" and addon == "BagBrother") or original(addon)
+        end
         local ok, why = S.Availability("bags")
         equal(ok, false, name .. " does not switch Bags off")
         equal(why, "Managed by " .. name, name .. " status")
     end
+    Suite.Client.IsAddOnLoaded = function(addon) return addon == "BagBrother" or original(addon) end
+    assert(S.Availability("bags"), "BagBrother alone must leave Bags available")
     Suite.Client.IsAddOnLoaded = original
 end
 
