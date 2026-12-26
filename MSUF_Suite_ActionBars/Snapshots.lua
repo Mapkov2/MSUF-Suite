@@ -158,7 +158,7 @@ local function CleanPacket(packet)
     return { kind = KIND, version = 1, flavor = packet.flavor, records = rows }
 end
 
-local function WriteCapture(data, identity)
+local function WriteCapture(data, identity, transient)
     local id = SetupKey(identity)
     if not data.saved[id] and Count(data.saved) >= LIMIT then return nil, "limit" end
     local snapshot, reason = Native.Capture()
@@ -173,7 +173,8 @@ local function WriteCapture(data, identity)
     if row.scope == "account" then
         data.accountKeys, row.keys = row.keys, nil
     end
-    data.saved[id], captured = row, row
+    data.saved[id] = row
+    if not transient then captured = row end
     return true
 end
 
@@ -222,8 +223,13 @@ end
 function Transfers.Export()
     local _, encode = NS.HostBridge.CompactCodec()
     if not encode then return nil, "codec" end
-    local ok, reason = Transfers.Capture()
-    local data = Store()
+    local identity, root = Current(), NS.RootDB
+    if not identity or not root then return nil, "unavailable" end
+    -- Overlay the live setup without replacing the saved setup, account keys or the automatic capture's comparison row.
+    local storeData = root.actionBarTransfers
+    local data = { saved = {}, accountKeys = storeData and storeData.accountKeys }
+    for id, row in pairs(storeData and storeData.saved or {}) do data.saved[id] = row end
+    local ok, reason = WriteCapture(data, identity, true)
     if not ok and reason ~= "limit" then return nil, reason or "unavailable" end
     local records = {}
     for _, row in ipairs(Rows(data)) do records[#records + 1] = CleanRecord(row) end
@@ -240,7 +246,7 @@ local function Match(row, identity)
 end
 
 local function VisibleRow(row)
-    return { id = row.id, name = row.name, realm = row.realm, label = row.label, waiting = row.waiting }
+    return { id = row.id, name = row.name, realm = row.realm, label = row.label, loadout = row.loadout, waiting = row.waiting }
 end
 
 local function ReadStatus(data, identity)

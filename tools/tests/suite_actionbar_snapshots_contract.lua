@@ -93,7 +93,9 @@ end
 function native.Capture()
     assert(not blocked, "capture ran while blocked")
     Called("capture")
-    local result = ContractData(active.slots, active.keys, active.scope)
+    local keys, scope = native.CaptureKeys()
+    if not keys then return nil, scope end
+    local result = ContractData(active.slots, keys, scope)
     result.independentSlots = Copy(active.independentSlots)
     return result
 end
@@ -228,6 +230,11 @@ Drain()
 assert(calls.capture == captureBefore and calls.identity == identityBefore and calls.request == requestBefore,
     "disabled snapshot capture did work on the action update path")
 
+do
+    local exported = assert(api.Decode(assert(api.Export())))
+    assert(#exported.records == 1 and exported.records[1].slots[1] == 101 and #api.Status().saved == 0,
+        "an account's first export created a saved setup")
+end
 assert(api.Capture())
 Login(sourcePriest)
 assert(api.Capture())
@@ -287,6 +294,30 @@ end
 assert(api.SetCapture(false))
 Login(sourceWarrior)
 assert(#api.Status().saved == 3, "account storage lost an offline source character")
+-- Export includes a live change without replacing the saved setup or its shared bindings, even on a codec error.
+do
+    local store = suite.RootDB.actionBarTransfers
+    local id = "source-warrior/arms-source"
+    local saved, account = store.saved[id], store.accountKeys
+    sourceWarrior.slots[1], sourceWarrior.keys["1"] = 188, "ACTIONBUTTON2"
+    local fresh = assert(api.Decode(assert(api.Export())))
+    local current = fresh.records[ByClass(fresh).WARRIOR]
+    assert(current.slots[1] == 188 and current.keys["1"] == "ACTIONBUTTON2", "export omitted unsaved changes")
+    assert(store.saved[id] == saved and saved.slots[1] == 101 and store.accountKeys == account and account["1"] == "ACTIONBUTTON1",
+        "export overwrote a saved setup or shared bindings")
+    local encode = MSUF_EncodeCompactTable
+    MSUF_EncodeCompactTable = function() return nil end
+    local result, reason = api.Export()
+    MSUF_EncodeCompactTable = encode
+    assert(not result and reason == "codec" and store.saved[id] == saved and store.accountKeys == account, "failed export wrote the setup")
+    keysUnreadable = true
+    local stale, failure = api.Export()
+    keysUnreadable = nil
+    assert(not stale and failure == "unavailable", "failed live capture exported an old setup")
+    assert(store.saved[id] == saved and saved.slots[1] == 101 and store.accountKeys == account and account["1"] == "ACTIONBUTTON1",
+        "failed live capture changed the saved setup or shared bindings")
+    sourceWarrior.slots[1], sourceWarrior.keys["1"] = 101, "ACTIONBUTTON1"
+end
 local code = assert(api.Export())
 local packet = assert(api.Decode(code))
 local byClass = ByClass(packet)
@@ -475,6 +506,7 @@ assert(api.Queue(loadoutPacket, { "Swords | Raid" }, true, false))
 Drain()
 assert(calls.apply == loadoutBefore and #api.Status().pending == 1,
     "a different native loadout in the same specialization consumed the import")
+assert(api.Status().pending[1].loadout == "Raid", "queued transfer lost the assigned destination loadout")
 destWarrior.identity.loadout = "Raid"
 destWarrior.identity.setup = "dest-raid"
 assert(events.SELECTED_LOADOUT_CHANGED, "a pending named loadout must watch native loadout changes")
@@ -505,6 +537,13 @@ do
         sourceWarrior.identity.setup = "capture-" .. index
         assert(api.Capture())
     end
+    local last = suite.RootDB.actionBarTransfers.saved["source-warrior/capture-64"]
+    sourceWarrior.slots[1] = 188
+    local full = assert(api.Decode(assert(api.Export())))
+    local updated = 0
+    for _, row in ipairs(full.records) do if row.slots[1] == 188 then updated = updated + 1 end end
+    assert(#full.records == 64 and updated == 1 and last.slots[1] == 101, "replacement in a full package saved or duplicated its source")
+    sourceWarrior.slots[1] = 101
     sourceWarrior.identity.setup = "new"
     local package, reason = api.Export()
     assert(reason == "limit" and #api.Decode(package).records == 64, "full account export lost saved setups")
