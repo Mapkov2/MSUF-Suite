@@ -55,7 +55,7 @@ local function Delivered(self, tab, body, outgoing, lineID, guid)
     D.Seed(tab)
     local seen = W.IsShown() and D.selected == tab
     if D.Receive(tab, body, outgoing, lineID, seen, guid) and not outgoing then Arrived(self, tab) end
-    W.Refresh()
+    W.Refresh(tab ~= D.selected)
 end
 
 -- CHAT_MSG_WHISPER(_INFORM): text, the other character, ..., the line ID

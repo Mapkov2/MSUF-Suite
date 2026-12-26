@@ -8,10 +8,9 @@ local D = P.Messenger
 -- inside Blizzard's chat code. The reply line is a Suite edit box; its text
 -- goes out through Messenger.lua's send path, never through Blizzard's chat
 -- edit box, so its chatType and tell target stay untouched.
--- The messages show in one word-wrapped string of a scroll frame, built
--- again only when a line arrives in the shown tab or another tab is chosen;
--- the window holds no chat text while it is hidden. Each open tab can
--- keep its own unsent draft in session memory.
+-- A delivery to another tab leaves the displayed transcript alone while
+-- selection and wrapping width stay the same. Hiding clears the text.
+-- Each open tab can keep its own unsent draft in session memory.
 local W = {}
 D.Window = W
 local MODULE = "chatMessenger"
@@ -197,8 +196,12 @@ local function EmptyText(tab)
 end
 
 -- Follows the newest line unless the player scrolled up in the same tab.
-local function RenderMessages()
+local function RenderMessages(backgroundDelivery)
     local scroll, tab = panel.scroll, D.selected
+    local width = scroll:GetWidth()
+    local sized = Finite(width) and width > 40
+    if backgroundDelivery == true and panel.renderedTab == tab and sized
+        and panel.renderedWidth == width then return end
     local range, current = scroll:GetVerticalScrollRange(), scroll:GetVerticalScroll()
     local follow = panel.renderedTab ~= tab or not (Finite(range) and Finite(current)) or current >= range - 4
     local parts = {}
@@ -206,8 +209,7 @@ local function RenderMessages()
         for index, entry in ipairs(tab.lines) do parts[index] = entry.text end
     end
     panel.text:SetText(#parts > 0 and table.concat(parts, "\n") or EmptyText(tab))
-    local width = scroll:GetWidth()
-    if Finite(width) and width > 40 then
+    if sized then
         panel.child:SetWidth(width)
         panel.text:SetWidth(width - 6)
     end
@@ -218,7 +220,7 @@ local function RenderMessages()
         local newest = scroll:GetVerticalScrollRange()
         if Finite(newest) then scroll:SetVerticalScroll(newest) end
     end
-    panel.renderedTab = tab
+    panel.renderedTab, panel.renderedWidth = tab, sized and width or nil
 end
 
 local function SetDraftTab(tab)
@@ -270,7 +272,7 @@ function W.IsShown()
     return panel ~= nil and panel:IsShown()
 end
 
-function W.Refresh()
+function W.Refresh(backgroundDelivery)
     W.UpdateLauncher()
     if not W.IsShown() then return end
     local unread = D.TotalUnread()
@@ -278,7 +280,7 @@ function W.Refresh()
     panel.heading:SetText(unread > 0 and title .. " |cffffd100(" .. unread .. ")|r" or title)
     panel.status:SetText(StatusText())
     RenderTabs()
-    RenderMessages()
+    RenderMessages(backgroundDelivery)
     RenderInput()
 end
 D.Changed = W.Refresh
@@ -342,7 +344,7 @@ local function WindowHidden()
     panel.input:ClearFocus()
     SetDraftTab(nil)
     panel.text:SetText("")
-    panel.renderedTab = nil
+    panel.renderedTab, panel.renderedWidth = nil, nil
     for _, button in ipairs(panel.tabs) do button.tab = nil end
 end
 
