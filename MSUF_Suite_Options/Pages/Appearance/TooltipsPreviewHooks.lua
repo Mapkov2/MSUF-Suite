@@ -76,7 +76,7 @@ local function LinesChanged(preview, inspecting)
 end
 
 -- The part's element in the preview; `scale` selects the whole tooltip's scale grip instead.
-local function SelectPart(ui, part, scale)
+local function SelectPart(ui, part, scale, offset)
     local preview = Page.preview
     if not (preview and preview.root:IsVisible()) or P.Combat() then return false end
     Page.selecting = true
@@ -87,8 +87,15 @@ local function SelectPart(ui, part, scale)
     end
     if part.key == POSITION then
         local Position = P.TooltipPositionPreview
+        if offset then preview.positionSource = offset.group.id end
         Position.EnsureSource(preview, P.TooltipKinds.Current())
         Position.SelectSource(preview, preview.positionSource)
+        if offset then
+            -- Cursor and fixed share the default source. Never offer the other mode's axes.
+            local x, y = Position.Keys(preview)
+            local bound = offset.geometry == "x" and x or y
+            if not bound or offset[1] ~= "tooltipDetails:" .. bound then preview.kit:Release() end
+        end
     else
         local handle = scale and preview.scaleButton or PartHandle(preview, part)
         if handle and handle:IsVisible() then preview.kit:Select(handle) else preview.kit:Release() end
@@ -137,11 +144,17 @@ end
 function adapter.SelectInPreview(partKey, key, ui)
     local part = registry.Part(partKey)
     ui = ui or mod.nav.ui
-    local kind = registry.GeometryKind(registry.Setting(key), key)
+    local record = registry.Setting(key)
+    local kind = registry.GeometryKind(record, key)
+    local offset = partKey == POSITION and kind and record
     local preview = Page.preview
     local scale = part ~= nil and part.key == Global() and kind ~= nil and preview ~= nil
         and preview.scaleButton ~= nil and preview.scaleButton:IsVisible()
-    if not (part and ui and SelectPart(ui, part, scale)) then return false end
+    if not (part and ui and SelectPart(ui, part, scale, offset)) then return false end
+    if offset and preview.kit:Selected() ~= preview.anchorSurface then
+        mod.allSettings.RevealGroup(ui, offset.group.id)
+        return false
+    end
     local selection = preview.selection
     if kind and selection and selection:IsShown() then FocusField(selection, kind, key) end
     return true
