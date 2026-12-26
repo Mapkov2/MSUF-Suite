@@ -26,17 +26,38 @@ local function State() return P.Suite.HostBridge.GetPersistentMenuState(P.M, STA
 function Snap.Enabled() return State().off ~= true end
 function Snap.SetEnabled(on) State().off = not on or nil end
 
-function Snap.Button(parent)
-    local button = P.T.Button(parent, "Snap on", 84, 24)
+function Snap.Button(parent, minWidth, height)
+    local button = P.T.Button(parent, "Snap on", minWidth or 84, height or 24)
     P.HM.SkipHistoryCheckpoint(button)
     local function Paint() P.SetButtonText(button, P.Tr(Snap.Enabled() and "Snap on" or "Snap off")) end
-    button:SetScript("OnShow", Paint)
+    -- Only previews with space-aware rows opt in. Clicks reuse the wider of the two translations.
+    button.snapWidth = minWidth
+    if minWidth and P.T.MeasureButtonWidth then
+        local function Fit(owner)
+            if owner and not owner:IsVisible() then return end
+            local on = Snap.Enabled()
+            P.SetButtonText(button, P.Tr(on and "Snap off" or "Snap on"))
+            local width = P.T.MeasureButtonWidth(button, minWidth)
+            P.SetButtonText(button, P.Tr(on and "Snap on" or "Snap off"))
+            width = P.T.MeasureButtonWidth(button, width)
+            local changed = width ~= button.snapWidth
+            if changed then
+                button.snapWidth = width
+                button:SetWidth(width)
+            end
+            if button.layoutSnap then button.layoutSnap(changed) end
+        end
+        P.MenuWorkspace.TrackZoomLayout(button, Fit)
+        Fit()
+    else
+        button:SetScript("OnShow", Paint)
+        Paint()
+    end
     button:SetScript("OnClick", function()
         if P.Combat() then return end
         Snap.SetEnabled(not Snap.Enabled())
         Paint()
     end)
-    Paint()
     return button
 end
 

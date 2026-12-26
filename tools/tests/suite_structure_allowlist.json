@@ -3051,6 +3051,12 @@
    "symbol": "popup.RefreshTargets"
   },
   {
+   "file": "MSUF_Suite_Options/Menu/PreviewSnap.lua",
+   "kind": "addon",
+   "reason": "Button width measurement is optional in the active Menu2 theme. The Snap button keeps its given width on an older host.",
+   "symbol": "P.T.MeasureButtonWidth"
+  },
+  {
    "file": "MSUF_Suite_Options/Menu/Workspace.lua",
    "kind": "addon",
    "reason": "Optional public MSUF host presentation API; the menu UX contract exercises tabs and exact navigation with the legacy API absent.",

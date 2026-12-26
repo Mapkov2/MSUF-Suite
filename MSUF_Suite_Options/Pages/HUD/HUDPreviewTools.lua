@@ -201,19 +201,7 @@ local function ChipChoice(ui, value)
 end
 
 function Tools.SnapButton(parent)
-    local button = P.T.Button(parent, "Snap on", 78, CHIP_H)
-    P.HM.SkipHistoryCheckpoint(button)
-    local function Caption()
-        P.SetButtonText(button, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off"))
-    end
-    button:SetScript("OnShow", Caption)
-    button:SetScript("OnClick", function()
-        if P.Combat() then return end
-        P.PreviewSnap.SetEnabled(not P.PreviewSnap.Enabled())
-        Caption()
-    end)
-    Caption()
-    return button
+    return P.PreviewSnap.Button(parent, 78, CHIP_H)
 end
 
 function Tools.SnapDrag(controller, layer)
@@ -233,11 +221,8 @@ local function BuildChips(ui, list)
     row:SetPoint("BOTTOMLEFT", ui.host, "BOTTOMLEFT", CHIP_INSET, CHIP_INSET)
     row:SetSize(1, CHIP_H)
     row:SetFrameLevel(ui.canvas:GetFrameLevel() + 20)
-    if ui.id == "announcements" or ui.id == "objectives" then
-        row.snap = Tools.SnapButton(row)
-        row.snap:SetPoint("BOTTOMLEFT", row, "BOTTOMRIGHT", 6, 0)
-    end
-    row.buttons = {}
+    local withSnap = ui.id == "announcements" or ui.id == "objectives"
+    row.buttons, row.widest = {}, 0
     for index, chip in ipairs(list) do
         local button = P.PreviewCanvas.FitToolbarButton(P.T.Button(row, chip[2], 40, CHIP_H))
         P.HM.SkipHistoryCheckpoint(button)
@@ -245,6 +230,31 @@ local function BuildChips(ui, list)
         button.value = chip[1]
         button:SetScript("OnClick", function() V.SetMode(ui, chip[1]) end)
         row.buttons[index] = button
+        if withSnap then
+            local width = button:GetWidth()
+            button.chipWidth = P.Suite.Finite(width) and width or 40
+            row.widest = math.max(row.widest, button.chipWidth)
+        end
+    end
+    if withSnap then
+        row.snap = Tools.SnapButton(row)
+        row.snap.layoutSnap = function(changed)
+            row.widest = 0
+            for _, button in ipairs(row.buttons) do
+                local label = P.HM.GetControlLabel(button)
+                local size = (label.GetUnboundedStringWidth or label.GetStringWidth)(label)
+                if P.Suite.Finite(size) then
+                    local width = math.max(40, math.ceil(size) + 10)
+                    if width ~= button.chipWidth then
+                        button.chipWidth = width
+                        button:SetWidth(width)
+                        changed = true
+                    end
+                end
+                row.widest = math.max(row.widest, button.chipWidth)
+            end
+            if changed and row:IsVisible() then ui:Paint() end
+        end
     end
     return row
 end
@@ -264,7 +274,20 @@ function Tools.Chips(ui)
         if shown then button:SetAlpha(mode == button.value and 1 or .72) end
     end
     row:Show()
-    return P.PreviewToolbar.LayoutChips(row, math.max(1, ui.width - 2 * CHIP_INSET - (row.snap and 84 or 0))) + 2 * CHIP_INSET
+    local width, extra = ui.width - 2 * CHIP_INSET, 0
+    if row.snap then
+        local room = width - row.snap.snapWidth - 6
+        local stacked = room < row.widest
+        if stacked then extra = CHIP_H + 4 else width = room end
+        if row.stacked ~= stacked then
+            row.stacked = stacked
+            row:SetPoint("BOTTOMLEFT", ui.host, "BOTTOMLEFT", CHIP_INSET, CHIP_INSET + extra)
+            row.snap:ClearAllPoints()
+            if stacked then row.snap:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -4)
+            else row.snap:SetPoint("BOTTOMLEFT", row, "BOTTOMRIGHT", 6, 0) end
+        end
+    end
+    return P.PreviewToolbar.LayoutChips(row, math.max(1, width)) + extra + 2 * CHIP_INSET
 end
 
 function Tools.Sync(ui)
