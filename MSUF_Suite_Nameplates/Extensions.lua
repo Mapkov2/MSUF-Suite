@@ -281,7 +281,14 @@ local function PresentIfLive(state)
 end
 
 -- Every plan has its own entries, so a new plan, plate type or display starts the texts, anchors and click area over.
-local function SetInteraction(state)
+local function SetInteraction(state, focused)
+    local prev = focusState
+    state.focus = focused
+    if focused or prev == state then focusState = focused and state or nil end
+    if focused and prev and prev ~= state then
+        prev.focus = false
+        PresentIfLive(prev)
+    end
     local entry = plan.interaction[state.scope]
     if entry ~= state.interaction then
         state.interaction, state.hitPlan, state.layoutPlan = entry, nil, nil
@@ -315,15 +322,7 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled, kind)
     local scope = X.OpacityScope(state.kind) or prefix
     if scope ~= state.scope then state.layoutPlan, state.scope = nil, scope end
     ObserveCast(state, state.cast ~= previousCast)
-    state.focus = plan[state.scope].focusScale ~= 1 and Same(unit, "focus") or false
-    if state.focus then
-        local prev = focusState
-        focusState = state
-        if prev and prev ~= state then prev.focus = false PresentIfLive(prev) end
-    elseif focusState == state then
-        focusState = nil
-    end
-    SetInteraction(state)
+    SetInteraction(state, plan[scope].focusScale ~= 1 and Same(unit, "focus"))
     if plan.range and Same(unit, "target") then
         local prev = targetState
         targetState = state
@@ -371,7 +370,8 @@ local function UpdateKind(uf, unit)
     state.kind, state.scope = kind, X.OpacityScope(kind) or state.prefix
     state.relevant = E.Relevant(state)
     ObserveCast(state)
-    SetInteraction(state)
+    -- Skin tracks the focused frame even when its previous scope had no focus scaling.
+    SetInteraction(state, plan[state.scope].focusScale ~= 1 and M.focusUF == uf)
     if state == targetState then SeedRange(state) end
     if plan.castLayout or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then L.Anchors(state) end
     PlateLayers(state)
