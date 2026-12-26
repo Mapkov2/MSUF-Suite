@@ -25,8 +25,9 @@ local player, class = true, "MAGE"
 UnitIsPlayer = function(unit) assert(unit == "target"); return player end
 UnitClass = function(unit) assert(unit == "target"); return "Mage", class end
 local tooltips = Support.TooltipFixture(root, suite, ns)
-assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipClassColors.lua"))(
-    "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
+local builtFor -- the unit the tooltip itself still knows (TooltipUnitDetails.lua Token)
+assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipClassColors.lua"))("MSUF_Suite_QualityOfLife",
+    { NS = ns, Suite = suite, TooltipUnitDetails = { Token = function() return builtFor end } })
 local module = assert(installed.tooltipClassColors)
 module.active = true
 module:Enable()
@@ -60,6 +61,10 @@ for _, value in ipairs({ secret, "UNKNOWN" }) do
 end
 class = "MAGE"
 assert(not Build(secret), "secret unit was used")
+builtFor = "target"
+color = Build(secret)
+assert(color and color[1] == .2 and #reported == 0, "a secret name line lost the class color of the tooltip's own unit")
+builtFor = nil
 blocked = true
 assert(not Build("target"), "forbidden tooltip was changed")
 blocked = false

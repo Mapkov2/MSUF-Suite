@@ -927,6 +927,7 @@ do
             assert(Edge("suite", mode, other) == "none" and Edge("suite", mode, 1) == "none", kind .. " draws an edge without its tint")
         end
         assert(Edge("custom", "title", choice) == tint and Edge("custom", "native", choice) == tint, kind .. " card lost its border color")
+        assert(Edge("custom", "suite", choice) == tint, kind .. " card with the Suite frame: the preview hides the border color the game shows")
         assert(Edge("custom", "custom", choice) == own, kind .. " card: the frame's own color does not win")
         assert(Edge("custom", "suite", 1) == theme and Edge("custom", "native", 1) == "none", kind .. " card: no border color changed the frame")
         card.SetTypeStyle(id, saved)
@@ -1042,6 +1043,15 @@ do
             local saved = provider.get()
             provider.previewSample("MSUF")
             assert(preview.usesPanel and provider.get() == saved)
+            -- MSUF's own panel takes the class color on the name only (TooltipClassColors.lua through the panel view).
+            local classColors = Suite.Suite.Config("tooltipClassColors")
+            local colored = classColors.enabled
+            classColors.enabled = true
+            Refresh()
+            local name = preview.header.title:IsShown() and preview.header.title or preview.compact
+            assert(("%.2f %.2f %.2f"):format(name:GetTextColor()) == "1.00 0.49 0.04", "the MSUF panel sample hides the class color")
+            classColors.enabled = colored
+            Refresh()
             provider.previewSample("GAME")
             assert(not preview.usesPanel and provider.get() == saved)
             provider.previewSample(nil)

@@ -254,7 +254,7 @@ function P.TooltipPreviewHidden(preview, sample)
 end
 
 local function NameColor(preview, sample)
-    if sample.id ~= "unit" or sample.enemy or preview.usesPanel or P.Available("tooltipClassColors") ~= true
+    if sample.id ~= "unit" or sample.enemy or P.Available("tooltipClassColors") ~= true
         or not P.Get("tooltipClassColors", "enabled") then return nil end
     return DRUID
 end
@@ -273,8 +273,10 @@ function P.PaintTooltipPreviewSample(preview, sample, rich, matching, sampling)
         card.SetUnifiedHeader(header, matching or not loot and unified)
         local kind = (metadata or sample.id == "spell") and sample.kind and sample.kind() or nil
         local level = metadata and sample.level and Tr("Item level %d"):format(sample.level) or nil
-        card.Draw(header, name, icon, kind, level, classColor or metadata and sample.color or nil, loot and 42 or nil,
+        card.Draw(header, name, icon, kind, level, not preview.usesPanel and classColor or metadata and sample.color or nil, loot and 42 or nil,
             preview.dragSize)
+        -- MSUF's own panel keeps its frame and accent line; only the name takes the class color.
+        if classColor and preview.usesPanel then header.title:SetTextColor(classColor.r, classColor.g, classColor.b) end
     end
     header.frame:SetShown(rich)
     header.icon:SetShown(rich and icon ~= nil and card.Setting("icon"))

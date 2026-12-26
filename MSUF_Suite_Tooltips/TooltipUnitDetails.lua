@@ -8,8 +8,9 @@ local function Readable(value)
     return S.Public(value) and type(value) == "table" and canaccesstable(value)
 end
 
--- Use an explicit GetUnit argument or the tooltip's own public GUID when
--- Blizzard did not expose a readable token on its name line.
+-- Use an explicit GetUnit argument or the tooltip's own GUID when Blizzard
+-- did not expose a readable token on its name line. The lookup takes a secret
+-- GUID; its answer stays readable for the group and is dropped when secret.
 function UnitDetails.Token(tooltip, data)
     local info = tooltip:GetProcessingTooltipInfo()
     if S.Public(info) and info == nil then info = tooltip:GetPrimaryTooltipInfo() end
@@ -17,8 +18,8 @@ function UnitDetails.Token(tooltip, data)
         local unit = S.PublicText(info.getterArgs[1])
         if unit then return unit end
     end
-    local guid = S.PublicText(data.guid)
-    if guid then return S.PublicText(UnitTokenFromGUID(guid)) end
+    local guid = data.guid
+    if not S.Public(guid) or guid then return S.PublicText(UnitTokenFromGUID(guid)) end
 end
 
 local function Target(tooltip, unit, highlight)

@@ -128,7 +128,7 @@ corePanel.line2:SetPoint("TOPLEFT", corePanel.name, "BOTTOMLEFT", 0, -2)
 function corePanel:CreateTexture(_, _, _, subLevel)
     return subLevel and coreFill or coreAccent
 end
-local coreStyler, deferredCoreStyle
+local coreStyler, deferredCoreStyle, reserved
 local textAPI = { Text = function(text) return text end, Skin = { GetWindowShape = Noop },
     Shape = { Family = function() return "square" end, Size = function() return 2 end, Lean = function() return 1 end },
     HostBridge = {
@@ -141,6 +141,11 @@ local textAPI = { Text = function(text) return text end, Skin = { GetWindowShape
 local vitals = { Refresh = function() return false end }
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, textAPI)
 local NS = {
+    -- The Suite's own line helpers have to stand before the card, which copies the finished title.
+    Suite = { TooltipLines = { Reserve = function(kind)
+        assert(not callbacks[Enum.TooltipDataType[kind]], "the card registered before the " .. kind .. " line helpers")
+        reserved = kind
+    end } },
     TooltipVitals = vitals,
     TooltipComparisonLayout = { Update = function(manager, owner, primary, secondary, _, firstShown, secondShown)
         if not firstShown then return end
@@ -207,6 +212,7 @@ local API = NS.ItemTooltipCard
 GameTooltip:Hide()
 GameTooltip.current = { type = 1, hyperlink = "item:1" }
 assert(API.SetTypeStyle("item", "custom"))
+assert(reserved == "Unit" and callbacks[Enum.TooltipDataType.Unit], "the card copies a unit's title before the helpers color it")
 local function Build(kind, primary, source)
     GameTooltip.scripts.OnTooltipCleared()
     GameTooltip.current = primary

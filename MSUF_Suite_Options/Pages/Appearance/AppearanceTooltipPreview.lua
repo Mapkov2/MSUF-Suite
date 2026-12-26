@@ -662,7 +662,7 @@ local function PaintCard(preview, sampling)
     local outlined = rich or matching or not loot and preview.palette.IsActive() or r ~= nil
     if outlined then
         local mode = Preview.Setting(preview, "borderMode")
-        if r then mode = rich and mode ~= "native" and mode or "title"
+        if r then mode = rich and (mode == "suite" and "tint" or mode ~= "native" and mode) or "title"
         elseif rich then r, g, b = header.r, header.g, header.b
         else r, g, b = preview.compact:GetTextColor() end
         card.PaintOutline(outline, preview.frame, preview.frame, r, g, b, preview.cardShape, mode)

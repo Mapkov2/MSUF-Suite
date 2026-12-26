@@ -5,8 +5,8 @@ local NS, S, Chrome = P.NS, P.Suite, P.TooltipChrome
 -- unit's class or reaction. The color is chosen once per tooltip build, from
 -- the item link of the tooltip data or the unit token (TooltipLines.lua), and
 -- given back when the tooltip clears or hides, and when the helper stops.
--- The active skin receives the override through Skin.TintEdge. With the
--- skin off, this helper colors and restores Blizzard's border directly.
+-- The tooltip chrome receives the override. Without it, or while combat
+-- protects the tooltip, this helper colors and restores Blizzard's border directly.
 local B = {}
 S.TooltipBorder = B
 -- Values of the "Tooltip border color" choice (1 keeps the border as it is).
@@ -57,9 +57,8 @@ function B.Restore(tooltip)
     local owner = painted[tooltip]
     painted[tooltip] = nil
     if not owner or not NS.Safety.CanAccessFrame(tooltip) then return end
-    if owner == SKIN then
-        Chrome.TintEdge(tooltip)
-    else
+    if Chrome then Chrome.TintEdge(tooltip) end
+    if owner == NATIVE then
         local slice, previous = tooltip.NineSlice, native[tooltip]
         if NS.Safety.CanAccessFrame(slice) then slice:SetBorderColor(previous[1], previous[2], previous[3], previous[4]) end
     end
@@ -67,10 +66,10 @@ end
 
 local function Paint(tooltip, r, g, b)
     B.Restore(tooltip)
-    if Chrome and Chrome.TintEdge(tooltip, r, g, b) then
-        painted[tooltip] = SKIN
-    elseif PaintNative(tooltip, r, g, b) then
+    if not (Chrome and Chrome.TintEdge(tooltip, r, g, b)) and PaintNative(tooltip, r, g, b) then
         painted[tooltip] = NATIVE
+    elseif Chrome then
+        painted[tooltip] = SKIN
     end
 end
 

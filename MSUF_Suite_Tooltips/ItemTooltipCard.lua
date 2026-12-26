@@ -2,8 +2,7 @@ local _, NS = ...
 
 -- Keep the native detail lines, widgets, comparison data and fade.
 local Card, Vitals = NS.ItemTooltipCard, NS.TooltipVitals
-local Safety, ComparisonLayout = NS.Safety, NS.TooltipComparisonLayout
-local Palette = NS.TooltipPalette
+local Safety, ComparisonLayout, Palette = NS.Safety, NS.TooltipComparisonLayout, NS.TooltipPalette
 local HEIGHT, MIN_CARD_WIDTH = 48, 160
 Card.HeaderBaseHeight = HEIGHT
 local Caption = NS.TooltipComparisonCaption
@@ -643,6 +642,7 @@ local function Install()
     AddView(GameTooltip, "GameTooltipTextLeft1")
     AddView(BuffFrameTooltip, "BuffFrameTooltipTextLeft1", true)
     RegisterNative(ITEM)
+    NS.Suite.TooltipLines.Reserve("Unit")
     for kind in pairs(nativeNames) do RegisterNative(kind) end
     for kind in pairs(spellLabels) do RegisterNative(kind) end
     events = CreateFrame("Frame")

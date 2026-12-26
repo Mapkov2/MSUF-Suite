@@ -446,9 +446,10 @@ end
 
 -- QoL supplies its item/class color through Surface.TintEdge. Keep the
 -- request with this tooltip so Blizzard style resets cannot overwrite it.
+-- The card's outline takes the tint on a tooltip that combat protects, too;
+-- the answer is whether Blizzard's own border can take it.
 function TooltipChrome.TintEdge(frame, r, g, b)
-    if not Safety.Public(frame) or not Safety.CanDecorate(frame) then return false end
-    local state = tooltips[frame]
+    local state = Safety.Public(frame) and tooltips[frame]
     if not state then return false end
     if Safety.Public(r) and r == nil then
         if state.tint then state.tint, state.tintCleared = nil, true end
@@ -462,7 +463,7 @@ function TooltipChrome.TintEdge(frame, r, g, b)
     end
     RequestPaint(frame)
     if state.tint then NS.ItemTooltipCard.TintChanged(frame) end
-    return true
+    return Safety.CanDecorate(frame)
 end
 
 local function Restore(region, paint)

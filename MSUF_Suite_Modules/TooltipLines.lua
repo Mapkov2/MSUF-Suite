@@ -55,6 +55,10 @@ local function CallbackList(kind)
     return list
 end
 
+-- The item card copies the finished title: its post-call has to come after the helpers' one, even
+-- when the first helper is switched on later.
+function Lines.Reserve(kind) CallbackList(kind) end
+
 -- The anchor runs before type-specific card and detail callbacks. It works
 -- with the primary build's identity and never reads its content.
 function Lines.SetPositioner(callback, kind)

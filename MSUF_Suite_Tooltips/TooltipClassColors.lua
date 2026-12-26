@@ -7,7 +7,13 @@ local S = P.Suite
 local M = {}
 
 local function ColorName(tooltip, data)
-    local unit, name = S.TooltipLines.UnitName(data, tooltip)
+    local lines = S.TooltipLines
+    local unit, name = lines.UnitName(data, tooltip)
+    if not unit then
+        -- The name line's own token can be secret in instanced combat; the tooltip may still know its unit.
+        unit = P.TooltipUnitDetails.Token(tooltip, data)
+        name = unit and lines.LeftLine(tooltip, 1)
+    end
     if not name then return end
     local player = UnitIsPlayer(unit)
     if not S.Public(player) or player ~= true then return end
