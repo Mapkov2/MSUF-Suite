@@ -243,6 +243,11 @@ local ENUM = Suite.ActionBarEnum
 local function Measure(bar, c, s)
     local p, index = "bar" .. bar.index, bar.index
     local n, vertical = c[p .. "Buttons"], c[p .. "Vertical"]
+    if index == ENUM.BAR.STANCE and not c[p .. "ShowEmpty"] then
+        -- Without empty buttons the bar is only as wide as the class's forms (Bars.lua AB.Count).
+        local forms = GetNumShapeshiftForms()
+        n = math.min(n, Suite.Public(forms) and type(forms) == "number" and forms or 0)
+    end
     local columns, rows, r = Suite.ActionBarGrid(n, c[p .. "Rows"], vertical)
     local percent = index <= ENUM.BAR.LAST_ACTION and not c[p .. "RoundButtons"]
         and Suite.ActionBarButtonShape(c.buttonShape, c.uiShape) == "RECTANGLE" and c[p .. "HeightPercent"] or 100

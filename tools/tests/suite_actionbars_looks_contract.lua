@@ -778,6 +778,31 @@ Click(tab)
 MenuWorld.FireScript(overview, "OnSizeChanged")
 local edge = overview.bars[1] and overview.bars[1].cells[1] and overview.bars[1].cells[1].edge
 Finding(edge and math.abs(edge:GetHeight() - edge:GetWidth() / 2) < 0.6, "the overview ignores the button height percent")
+-- The Stance bar is as wide as the class's forms until it shows empty buttons, as on the screen.
+do
+    local config, bar = P.S.Config(ID), P.Suite.ActionBarEnum.BAR.STANCE
+    local forms, old = F.env.GetNumShapeshiftForms, {}
+    for key, value in pairs({ bar11Buttons = 10, bar11Rows = 1, bar11Size = 30, bar11Spacing = 2, bar11ShowEmpty = false,
+        bar11Vertical = false, bar11Visibility = P.Suite.ActionBarEnum.VISIBILITY.ALWAYS, bar11UseGlobalVisibility = false }) do
+        old[key] = { config[key] }
+        config[key] = value
+    end
+    local function Width(count, empty)
+        F.env.GetNumShapeshiftForms = function() return count end
+        config.bar11ShowEmpty = empty
+        MenuWorld.FireScript(overview, "OnSizeChanged")
+        local box = overview.bars[bar].screenBox
+        return math.floor(box.w / overview.zoom.current + .5), box
+    end
+    local w, box = Width(3, false)
+    Finding(w == 94 and math.abs(box.left + box.w / 2 - overview.screen:GetWidth() / 2 - box.x) < .001,
+        "three stances are drawn " .. w .. " wide, not 94 around the bar's place")
+    Finding(Width(10, false) == 318 and Width(12, false) == 318, "the Stance bar grew past its Buttons setting")
+    Finding(Width(0, false) == 30, "a class without forms draws a wide Stance bar")
+    Finding(Width(3, true) == 318, "shown empty stance buttons are missing from the bar's width")
+    for key, value in pairs(old) do config[key] = value[1] end
+    F.env.GetNumShapeshiftForms = forms
+end
 -- A saved place off this screen's edge (a fresh profile on a small screen) still draws the bar inside the picture.
 P.SetMany(ID, { bar1Point = 5, bar1Y = -700, bar2Point = 8, bar2X = 1220 })
 MenuWorld.FireScript(overview, "OnSizeChanged")
