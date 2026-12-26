@@ -70,6 +70,9 @@ function M:Open()
         } })
 end
 function M:Enable() end
-function M:Refresh() if #self.rows > 0 then Scan() end end
+function M:Refresh()
+    -- Check the profile even when the last scan was empty or a parent hides the list.
+    if S.ToolListWindow.ValidateVisible(self) and #self.rows > 0 then Scan() end
+end
 function M:Disable() wipe(self.rows) S.ToolListWindow.Close(self) end
 S.Install("keyAudit", M)

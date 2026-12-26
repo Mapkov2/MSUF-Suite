@@ -155,12 +155,15 @@ local function DrawRows(window)
     end
 end
 
+local function CheckOpen(window)
+    if not window:IsShown() then return false end
+    if Valid(window) then return true end
+    Shut(window)
+    return false
+end
+
 local function Refresh(window)
-    if not window:IsShown() then return end
-    if not Valid(window) then
-        Shut(window)
-        return
-    end
+    if not CheckOpen(window) then return end
     if not window:IsVisible() then
         window.refreshPending = true -- drawn when the UI returns
         return
@@ -439,6 +442,10 @@ end
 
 function Tools.IsOpen(owner)
     return current and current.owner == owner and current:IsShown()
+end
+
+function Tools.ValidateVisible(owner)
+    return current and current.owner == owner and CheckOpen(current) and current:IsVisible()
 end
 
 function Tools.Refresh(owner)
