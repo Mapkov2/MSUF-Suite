@@ -92,13 +92,19 @@ local function Available()
 end
 CDM.Available = Available
 
+local CENTERED = "CooldownManagerCentered"
 B.Module("cooldownManager", {
     title = "Cooldown Manager",
     description = "Blizzard's cooldowns, buffs and buff bars on fast MSUF bars, with custom bars, glows and sounds.",
     core = true, page = "suite_cooldownManager", available = Available, prepareConfig = PrepareZoom,
-    conflicts = { "CooldownManagerCentered", "EllesmereUICooldownManager", "Ayije_CDM", "SkironCooldownManager",
+    conflicts = { CENTERED, "EllesmereUICooldownManager", "Ayije_CDM", "SkironCooldownManager",
         "QUI_CDM", "BetterCooldownManager", "MidnightCooldownManager" },
     cvars = { cooldownViewerEnabled = true },
+    -- Centered enables the viewer at login, even when our previous session already left it on.
+    cvarTakenOver = function(key, entry)
+        return key == "cooldownViewerEnabled" and entry.before == "0" and entry.applied == "1"
+            and NS.Client.IsAddOnLoaded(CENTERED) and NS.PublicText(C_AddOns.GetAddOnMetadata(CENTERED, "Version")) == "6.1.1"
+    end,
     -- A global look recolors texts, borders, glows and bars from its palette.
     look = {
         extra = function(values, lookIndex)

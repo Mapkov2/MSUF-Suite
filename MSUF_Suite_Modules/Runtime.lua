@@ -174,7 +174,8 @@ function S.RestoreSaved(id, onlyKey)
                 elseif OwnsCVar(id, key) then
                     local current = CVars.GetCVar(key)
                     if Public(current) and type(current) == "string" then
-                        if current == entry.applied then CVars.SetCVar(key, entry.before) end
+                        local taken = S.catalog[id] and S.catalog[id].cvarTakenOver
+                        if current == entry.applied and not (taken and taken(key, entry)) then CVars.SetCVar(key, entry.before) end
                         saved[key] = nil
                     end
                 end
