@@ -433,6 +433,44 @@ assert(NS.AddonSkins.SetOption("questie", true)) Flush()
 Check(paintCounts[windows.openMap] == openMapPaints, "enabling Questie repainted an unrelated addon")
 
 Check(not paints[ordinary] and not paints[fullscreen], "discovery skinned unrelated/fullscreen frames")
+do
+    local opens = 0
+    local function Open()
+        opens = opens + 1
+        BugSackFrame = BugSackFrame or Frame("Frame", UIParent)
+        BugSackFrame:Show()
+    end
+    BugSack = { OpenSack = Open, OpenConfig = Open }
+    SlashCmdList.BugSack = function() BugSack:OpenSack() end
+    local plugin = broker:NewDataObject("BugSack", {})
+    function plugin:OnClick(button)
+        if button == "RightButton" then BugSack:OpenConfig()
+        elseif BugSackFrame and BugSackFrame:IsShown() then BugSackFrame:Hide()
+        else BugSack:OpenSack() end
+    end
+    Event("ADDON_LOADED", "BugSack") Flush()
+    local sack, config = BugSack.OpenSack, BugSack.OpenConfig
+    NS.AddonSkins.InstallTriggers("bugSack")
+    Check(sack == BugSack.OpenSack and config == BugSack.OpenConfig, "duplicate BugSack hooks")
+    local reads, named, requests = sourceReads, NS.AddonSkins.CheckNamedRoots, 0
+    NS.AddonSkins.CheckNamedRoots = function(id)
+        if id == "bugSack" then requests = requests + 1 end
+        named(id)
+    end
+    SlashCmdList.BugSack() Flush()
+    Check(opens == 1 and paintCounts[BugSackFrame] == 1, "first BugSack slash missed the lazy root")
+    plugin:OnClick("LeftButton") Flush()
+    plugin:OnClick("LeftButton") Flush()
+    Check(opens == 2 and paintCounts[BugSackFrame] == 1, "clean BugSack reopen repainted the window")
+    BugSackFrame:Hide()
+    BugSackFrame = nil
+    plugin:OnClick("RightButton") Flush()
+    Check(opens == 3 and paintCounts[BugSackFrame] == 1, "BugSack config missed the lazy root")
+    NS.AddonSkins.CheckNamedRoots = named
+    Check(requests == 2 and sourceReads == reads, "BugSack missed a root or repeated discovery")
+    BugSackFrame:Hide()
+    SlashCmdList.BugSack, BugSack, BugSackFrame, brokerObjects.BugSack = nil, nil, nil, nil
+end
 local late
 SlashCmdList.LOOTTRIAGE = function()
     late = Frame("Frame", UIParent, "@Interface/AddOns/LootTriage/SettingsWindow.lua:27")

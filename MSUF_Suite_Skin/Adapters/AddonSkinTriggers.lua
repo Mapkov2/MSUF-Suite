@@ -88,6 +88,11 @@ local function Broker(library, name)
     if not Safety.Public(name) or type(name) ~= "string" then return end
     local id = brokerNames[name:lower():gsub("[^%w]", "")]
     if not id or not Skins.IsEnabled(id) then return end
+    if id == "bugSack" then
+        -- Both launcher paths are covered by the addon itself, including non-LDB calls.
+        local addon = Safety.Field(_G, "BugSack")
+        if Safety.HasMethod(addon, "OpenSack") and Safety.HasMethod(addon, "OpenConfig") then return end
+    end
     local object = Safety.Call(library, "GetDataObjectByName", name)
     Hook(object, "OnClick", callbacks[id])
 end
@@ -162,11 +167,23 @@ local function AuctionTabCreated(_, tabID)
     if tabID:match("^AuctionatorTabs_") then Skins.CheckNamedRoots("auctionator") end
 end
 
+-- BugSack's slash, broker and automatic error display call these openers.
+local function BugSackOpened()
+    -- Repeated errors can call OpenSack even when the window is already visible.
+    local frame = Safety.Field(_G, "BugSackFrame")
+    if Safety.Public(frame) and frame and not Skins.roots[frame] then Skins.CheckNamedRoots("bugSack") end
+end
+
 local function InstallEntry(entry)
     if not Skins.IsEnabled(entry.id) or Skins.cooperative[entry.id] then return end
     if entry.id == "auctionator" and NS.Client.IsAddOnLoaded("Auctionator") then
         local tabs = OptionalLibrary("LibAHTab-1-0")
         Hook(tabs, "CreateTab", AuctionTabCreated)
+    end
+    if entry.id == "bugSack" then
+        local addon = Safety.Field(_G, "BugSack")
+        Hook(addon, "OpenSack", BugSackOpened)
+        Hook(addon, "OpenConfig", BugSackOpened)
     end
     if entry.id == "questie" then NS.AddonSkinQuestie.Install() end
     if entry.id == "dungeonJournal" then NS.AddonSkinDungeonJournal.Install() end
