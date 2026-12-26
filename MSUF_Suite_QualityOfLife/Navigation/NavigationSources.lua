@@ -174,11 +174,11 @@ end
 
 function Navigation.Remember(point, source)
     if source ~= "route" then Navigation.travel = nil end
-    if source ~= "saved" then Navigation.route = nil end
     Navigation.SetQuests(nil)
     Navigation.generation = (Navigation.generation or 0) + 1
     source = source or "manual"
     Navigation.selected, Navigation.selectedSource = point, source
+    Navigation.route = source == "saved" and point or nil
     Navigation.SetGuidePin(not Navigation.CHOSEN[source] and point or nil)
 end
 

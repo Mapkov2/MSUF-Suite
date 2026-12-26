@@ -35,7 +35,6 @@ local function Click(pin, button)
     if button ~= "LeftButton" or NS.InCombat() or not Navigation.owner then return end
     if IsControlKeyDown() then Navigation.Remove(pin.point)
     else
-        Navigation.route = pin.point
         Navigation.Select(pin.point, "saved")
     end
 end

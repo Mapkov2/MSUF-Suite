@@ -113,8 +113,8 @@ C_Map = { GetBestMapForUnit = function() return 84 end, GetPlayerMapPosition = f
     CanSetUserWaypointOnMap = function() return true end, SetUserWaypoint = function(point) setPoint = point; return true end }
 UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { map = map, x = x, y = y } end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(value) tracked = value end }
-local guidePin = "guide"
-S.Navigation = { Changed = function() end, SetGuidePin = function(point) guidePin = point end }
+local remembered
+S.Navigation = { Changed = function() end, Remember = function(point, source) remembered = { point, source } end }
 E:Load("MSUF_Suite_QualityOfLife/Navigation/WaypointLists.lua")
 local waypoints = E:Start("waypointLists", { superTrack = true })
 waypoints:Open(); window.spec.actions[1].run(waypoints, nil, window)
@@ -125,7 +125,12 @@ assert(#points == 1 and points[1].map == 84 and not setPoint, "saving never acti
 waypoints:Open(); local rows = window.spec.rows()
 window.spec.actions[4].run(waypoints, rows[1], window)
 assert(setPoint.map == 84 and setPoint.x == .25 and tracked, "explicit activation uses exact saved coordinates")
-assert(guidePin == nil, "a saved place the player starts still counts as a guide's pin")
+assert(remembered and remembered[1] == nil and remembered[2] == "manual",
+    "a saved place started while Navigation is off leaves the old route or keeps a destination nobody clears")
+S.Navigation.owner = {}
+window.spec.actions[4].run(waypoints, rows[1], window)
+assert(remembered[1].map == 84 and remembered[2] == "manual", "a running Navigation misses the saved place the player starts")
+S.Navigation.owner = nil
 window.spec.actions[2].run(waypoints, nil, window)
 assert(#points == 1, "restricted map pin ignored")
 window.spec.actions[5].run(waypoints, rows[1]); local previous = NS.DB; NS.DB = {}

@@ -152,7 +152,6 @@ function Navigation.PrintStop()
 end
 
 local function Activate(_, row)
-    Navigation.route = row.point
     if Navigation.Select(row.point, "saved") then Navigation.PrintStop() end
 end
 
@@ -238,8 +237,10 @@ function Navigation.Advance(owner)
         local kind = C_SuperTrack.GetHighestPrioritySuperTrackingType()
         if not Suite.Public(kind) then return end
         if kind ~= nil and kind ~= Enum.SuperTrackingType.UserWaypoint then return end
-        if kind == Enum.SuperTrackingType.UserWaypoint and not Navigation.IsSelectedPoint(C_Map.GetUserWaypoint()) then return end
-        Navigation.route = point
+        -- Tracking can end before this callback, even when the player has placed another pin.
+        local pin = C_Map.GetUserWaypoint()
+        if not Suite.Public(pin) then return end
+        if (pin or kind == Enum.SuperTrackingType.UserWaypoint) and not Navigation.IsSelectedPoint(pin) then return end
         Navigation.Select(point, "saved")
     end
 end
