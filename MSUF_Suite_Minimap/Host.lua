@@ -37,7 +37,6 @@ local function Usable(frame)
 end
 MM.Usable = Usable
 
-
 -- One physical pixel in host units: S.PixelUnit is one in UIParent units,
 -- and the host may carry a scale of its own. 1 when the client cannot tell.
 function MM.Pixel()
@@ -115,12 +114,10 @@ function MM.UnlistenAll()
     end
 end
 
--- Deferred work runs once per frame in a fixed order (one ctx:Coalesce job;
--- requests in between ride along). Hooks only queue, so no suite code runs
--- inside a Blizzard call chain. A kind that raises does not strand the later
--- kinds: nothing re-arms the flush for work already queued. The job runs only
--- while the minimap is active; a stopped minimap queues nothing and drops
--- what was queued (ReleaseHost).
+-- Deferred work runs once per frame in a fixed order (one ctx:Coalesce job; requests in between ride
+-- along). Hooks only queue, so no suite code runs inside a Blizzard call chain. A kind that raises does
+-- not strand the later kinds: nothing re-arms the flush for work already queued. The job runs only while
+-- the minimap is active; a stopped minimap queues nothing and drops what was queued (ReleaseHost).
 local pending, flushers = {}, {}
 MM.flushers = flushers
 local ORDER = { "claim", "mask", "rotate", "stale", "hoverSize", "rows", "drawer", "hover", "inset" }
@@ -186,9 +183,8 @@ local function SetLayer(frame, strata, level)
     end
 end
 MM.SetLayer = SetLayer
--- The hooks on owned frames and on the map ignore the suite's own writes
--- while MM.placing or MM.placingMap is set. Those writes go to Blizzard and
--- addon frames and may raise: Dispatch reports the error and the flag is
+-- The hooks on owned frames and the map skip the suite's own writes (MM.placing, MM.placingMap).
+-- A write to a foreign frame may raise: Dispatch reports it and the flag is
 -- cleared either way, or no later move would be re-asserted.
 local function Placing(flag, write, ...)
     MM[flag] = true
@@ -201,6 +197,7 @@ local function WriteWant(frame, want)
     SetLayer(frame, want.strata, want.level)
     if want.scale and frame:GetScale() ~= want.scale then frame:SetScale(want.scale) end
     local scale = frame:GetScale()
+    want.applied = scale
     if not Finite(scale) or scale <= 0 then scale = 1 end
     frame:ClearAllPoints()
     frame:SetPoint(want.point, want.relative, want.relativePoint, want.x / scale, want.y / scale)
@@ -215,6 +212,16 @@ local function Defer()
     S.Queue("minimap")
 end
 MM.Defer = Defer
+-- Release gives back the parent another addon chose last, with the anchors and scale it set there.
+local function Rehome(frame, record)
+    local want = record.want
+    if not want or frame:GetParent() == want.parent then return end
+    local now = Record(frame)
+    local first = now.points and now.points[1]
+    record.parent = now.parent
+    if first and first[2] ~= want.relative then record.points = now.points end
+    if Finite(now.scale) and now.scale ~= want.applied then record.scale = now.scale end
+end
 function MM.Place(frame, parent, point, relative, relativePoint, x, y, scale, strata, level)
     if not Usable(frame) then return false end
     x, y = x or 0, y or 0
@@ -232,6 +239,7 @@ function MM.Place(frame, parent, point, relative, relativePoint, x, y, scale, st
             hooksecurefunc(frame, "SetParent", Moved)
         end
     end
+    Rehome(frame, record)
     local want = record.want
     if want and not stale[frame] and frame:GetParent() == parent and want.point == point and want.relative == relative
         and want.relativePoint == relativePoint and want.x == x and want.y == y and want.scale == scale
@@ -267,6 +275,7 @@ flushers.stale = function()
             Defer()
         else
             stale[frame] = nil
+            Rehome(frame, record)
             Put(frame, record.want)
         end
     end
@@ -543,8 +552,7 @@ local function WriteMap(map, size)
     map:SetPoint("CENTER", clip, "CENTER", 0, 0)
     map:SetSize(size, size)
 end
--- Canvas: always square; the host and clipping frame define the visible rect.
--- Hit insets keep hidden horizontal or vertical bands from taking the mouse.
+-- The canvas is always square and clipped by the host; hit insets keep the hidden bands from taking the mouse.
 function MM.ApplyMap(nudge)
     local map, clip, c = _G.Minimap, MM.clip, M.config
     if not Usable(map) or not clip then return end
@@ -560,24 +568,28 @@ function MM.ApplyMap(nudge)
     if nudge then Nudge(map) end
 end
 
-local mapHooked = setmetatable({}, weak)
+local mapHooked, mapRecord = setmetatable({}, weak)
 local function MapParentChanged(_, parent)
     if MM.placingMap or not M.active or not M.mapOwned or parent == MM.clip then return end
     M.mapOwned = false
     MM.UpdateMapClickArea()
     if NS.IsCombatLocked() then S.Queue("minimap") else MM.Queue("claim") end
 end
+-- The suite keeps the map at 1; a scale another addon sets meanwhile returns with ReleaseMap.
+local function MapScaleChanged(_, scale)
+    if not MM.placingMap and mapRecord and Finite(scale) then mapRecord.scale = scale end
+end
 function MM.HookMap()
     local map = _G.Minimap
     if Usable(map) and not mapHooked[map] then
         mapHooked[map] = true
         hooksecurefunc(map, "SetParent", MapParentChanged)
+        hooksecurefunc(map, "SetScale", MapScaleChanged)
     end
 end
 
--- Neutralise, never destroy: the cluster stays shown (alpha 0, no mouse), only
--- decorative textures fade, and MinimapBackdrop keeps running (encounter tools
--- read the compass rotation from it).
+-- Neutralise, never destroy: the cluster stays shown (alpha 0, no mouse), only decorative textures fade,
+-- and MinimapBackdrop keeps running (encounter tools read the compass rotation from it).
 function MM.ApplyDecorations()
     local ctx, cluster = M.context, _G.MinimapCluster
     if Usable(cluster) then
@@ -601,7 +613,6 @@ function MM.ApplyDecorations()
     if Usable(clock) then ctx:HideControl(clock, true) end
 end
 
-local mapRecord
 local function MapRecord(map)
     local record = Record(map)
     record.width, record.height = map:GetSize()
@@ -740,11 +751,10 @@ function MM.RemoveShape()
     installedShape, previousShape = nil, nil
 end
 
--- Show/Hide, never alpha: the engine draws terrain and blips regardless of
--- alpha. The map is protected, so combat conditions use a state driver that is
--- (un)registered out of combat only; mouseover waits for combat to end.
--- Pet battle and vehicle conditions and the session hide (Input.lua) join
--- that driver ahead of the mode.
+-- Show/Hide, never alpha: the engine draws terrain and blips regardless of alpha. The map is
+-- protected, so combat conditions use a state driver that is (un)registered out of combat only;
+-- mouseover waits for combat to end. Pet battle and vehicle conditions and the session hide
+-- (Input.lua) join that driver ahead of the mode.
 local function Mode()
     if S.editMode then return VISIBILITY.ALWAYS end
     if MM.HiddenByCondition() then return VISIBILITY.NEVER end

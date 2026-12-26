@@ -1085,6 +1085,52 @@ do
     print("Minimap SetParent reclaim: deferred one frame, queued in combat passed")
 end
 
+-- BetterBlizzFrames can move the mail icon to a holder of its own and rescale the map while the
+-- suite minimap runs. Disabling the minimap gives back that state, not the one from before.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, client)
+    W.editModeReady = true
+    H.Enable(W, { captured = true, showMail = true })
+    W.Step()
+    local map, mail = W.map, W.cluster.IndicatorFrame.MailFrame
+    local slot, holder = mail:GetParent(), W.G.CreateFrame("Frame", nil, map)
+    W.Blizzard(function()
+        mail:SetParent(holder)
+        mail:SetScale(1.25)
+        mail:ClearAllPoints()
+        mail:SetPoint("TOPLEFT", map, "CENTER", 40, 50)
+        map:SetScale(1.4)
+    end)
+    W.Step()
+    W.MM.ApplyMap()
+    check(mail:GetParent() == slot and map:GetScale() == 1, client .. ": the suite minimap gave up its mail icon or map scale")
+    assert(W.S.Set("minimap", "enabled", false))
+    local point, relative, _, x, y = mail:GetPoint(1)
+    check(mail:GetParent() == holder and mail:GetScale() == 1.25 and mail:GetNumPoints() == 1
+        and point == "TOPLEFT" and relative == map and x == 40 and y == 50,
+        client .. ": the mail icon did not return to the holder another addon had given it")
+    check(map:GetScale() == 1.4, client .. ": the map lost the scale another addon had set")
+    -- A new parent without new anchors keeps the anchors from before, never the suite's own slot.
+    assert(W.S.Set("minimap", "enabled", true))
+    W.Step()
+    W.Blizzard(function() mail:SetParent(W.cluster) end)
+    W.Step()
+    assert(W.S.Set("minimap", "enabled", false))
+    check(mail:GetParent() == W.cluster and select(2, mail:GetPoint(1)) == map, client .. ": the mail icon came back tied to a suite slot")
+    -- A hidden icon keeps the suite's last scale on the parking frame; a new parent does not make that the icon's own.
+    mail:SetScale(1)
+    assert(W.S.Set("minimap", "enabled", true))
+    W.Step()
+    check(mail:GetScale() ~= 1, client .. ": the test needs a mail icon the suite scales")
+    assert(W.S.Set("minimap", "showMail", false))
+    W.Step()
+    W.Blizzard(function() mail:SetParent(holder) end)
+    W.Step()
+    assert(W.S.Set("minimap", "enabled", false))
+    check(mail:GetParent() == holder and mail:GetScale() == 1, client .. ": the mail icon came back at the suite's scale")
+end
+print("Minimap gives back the mail icon and map scale another addon set meanwhile")
+
 -- Full restore on disable (Retail), Edit Mode mover and host suppression.
 do
     local W = H.New(root, "Mainline")
