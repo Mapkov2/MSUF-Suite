@@ -212,4 +212,25 @@ do
     assert(flat[2].a == flat[3].a and flat[2].a == W.config.backgroundOpacity / 100,
         "switching out of Forever left the former glass gradient attached")
 end
+-- Without the rail the free slot count shares the pager's row, also when Blizzard's currencies lift the money row.
+do
+    local W = H.New(root, { client = arg[2] or "Mainline", catalogPresentation = true,
+        config = { inventoryView = 5, showFreeSlots = true, showGoldHistory = true } })
+    Fill(W)
+    assert(W.config.windowPresentation == W.NS.BagsPresentation.PANEL)
+    local money, view = W.CF.MoneyFrame, W.P.InventoryView
+    for _, y in ipairs({ 8, 28 }) do
+        money:ClearAllPoints()
+        money:SetPoint("BOTTOMLEFT", W.CF, "BOTTOMLEFT", 8, y)
+        money:SetPoint("BOTTOMRIGHT", W.CF, "BOTTOMRIGHT", -8, y)
+        money:SetWidth(W.CF:GetWidth() - 16) -- the harness takes no width from two anchors
+        W.Native(function() W.CF:UpdateFrameSize() end)
+        W.Settle()
+        local _, freeY, _, freeHeight = W.Rect(view.free)
+        local _, pagerY, _, pagerHeight = W.Rect(view.previous)
+        assert(view.free:IsVisible() and Near(freeY, pagerY) and Near(freeHeight, pagerHeight),
+            "the free slot count left the pager's row with the money row at " .. y)
+        Inside(W, view.free, W.CF)
+    end
+end
 print("Side panel footprint/scale/native transitions/combat/warm reuse passed: " .. (arg[2] or "Mainline"))

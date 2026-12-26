@@ -483,9 +483,10 @@ local function PanelControls(g)
     if g.rail > 0 then
         view.free:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 8, 12)
     else
-        view.free:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 37)
+        -- The pager's row: Blizzard's currencies lift the money row and all above it.
+        view.free:SetPoint("BOTTOMRIGHT", frame.MoneyFrame, "TOPRIGHT", -4, 13)
     end
-    view.free:SetSize(g.rail > 0 and 96 or 180, 32)
+    view.free:SetSize(g.rail > 0 and 96 or 180, g.rail > 0 and 32 or 22)
     view.free:SetJustifyH(g.rail > 0 and "LEFT" or "RIGHT")
     view.free:SetWordWrap(g.rail > 0)
     view.position:SetWidth(g.rail > 0 and g.columns * 40 - 52 or 0)
