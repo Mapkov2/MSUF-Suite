@@ -308,18 +308,21 @@ function Art:FitZoom(ui, config, room, roomX, roomY)
         w, h = math.max(w, width + 2 * pad), math.max(h, height + 2 * pad)
     end
     local zoom = math.min(room / math.max(width, height), roomX / w, roomY / h)
-    local function Include(bw, bh, point, relative, x, y, minimum, gapX, gapY)
+    local drawerLeft
+    local function Include(bw, bh, point, relative, x, y, minimum, gapX, gapY, drawer)
         if gapX then
             zoom = math.min(zoom, FitGrip(roomX, width / 2 + x, gapX, bw), FitGrip(roomY, -height / 2 + y, gapY, bh))
             return
         end
+        local rx, px = Direction(relative, "LEFT", "RIGHT"), Direction(point, "LEFT", "RIGHT")
+        if drawer then drawerLeft = rx * width / 2 + x - (px + 1) * bw / 2 end
         zoom = math.min(zoom,
-            FitAxis(roomX, width, x, Direction(relative, "LEFT", "RIGHT"), Direction(point, "LEFT", "RIGHT"), bw),
+            FitAxis(roomX, width, x, rx, px, bw),
             FitAxis(roomY, height, y, Direction(relative, "BOTTOM", "TOP"), Direction(point, "BOTTOM", "TOP"), bh, minimum))
     end
     P.MinimapPreviewData.PaintElements(ui, config, Include)
     P.MinimapPreviewExtras.PaintDayNight(ui, config, Include, width, height)
-    return zoom
+    return zoom, drawerLeft
 end
 
 -- Paints the map and its frame exactly as the settings draw them (true

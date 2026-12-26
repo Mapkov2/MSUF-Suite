@@ -200,11 +200,13 @@ local TAGS = {
     drawer = { "Addon buttons", "TOPRIGHT", "BOTTOMLEFT", -8, -6 },
 }
 
+local GRID_SPAN = 13 -- Two five-unit steps plus one three-unit dot.
 function Looks.DrawerGrid(item, looks)
     local button = item.button
     if looks and not item.grid then
         item.grid = CreateFrame("Frame", nil, button)
         item.grid:SetAllPoints(button)
+        button.previewDrawerGrid = item.grid
         for i = 0, 8 do
             local dot = item.grid:CreateTexture(nil, "ARTWORK")
             dot:SetColorTexture(1, 1, 1, 1)
@@ -215,7 +217,272 @@ function Looks.DrawerGrid(item, looks)
     if item.grid then item.grid:SetShown(looks == true) end
 end
 
+local function TagWidth(tag, mail)
+    local label = tag.label
+    local width = (label.GetUnboundedStringWidth or label.GetStringWidth)(label)
+    local height = mail and label:GetStringHeight()
+    if width > 0 and (not mail or height > 0) then
+        if tag.pending then
+            tag.probe:SetScript("OnSizeChanged", nil)
+            tag.probe:ClearAllPoints()
+            tag.pending = nil
+        end
+        return math.ceil(width) + 12, width, height
+    end
+    -- A cold FontString can still be empty at the first visible fit. Observe its size only until it resolves.
+    if not tag.pending then
+        tag.pending = true
+        tag.probe = tag.probe or CreateFrame("Frame", nil, tag)
+        tag.probe:SetAllPoints(label)
+        tag.probe:SetScript("OnSizeChanged", tag.refresh)
+    end
+    return tag.natural, tag.inkWidth or 0, tag.inkHeight or 0
+end
+
+local function DrawerHeight(tag)
+    return tag.wrap > 0 and math.max(20, math.ceil(tag.label:GetStringHeight()) + 4) or 20
+end
+
+local function BindTag(ui, tag, label)
+    tag.label, tag.natural, tag.wrap = label, tag:GetWidth(), 0
+    local drawer = tag == ui.lookTags.drawer
+    if drawer then
+        label:SetWordWrap(true)
+        label:SetNonSpaceWrap(true)
+    end
+    tag.refresh = function()
+        if P.Combat() or not ui.body:IsVisible() or not tag:IsVisible() then return end
+        if not drawer then
+            local _, w, h = TagWidth(tag, true)
+            if w ~= tag.inkWidth or h ~= tag.inkHeight then Looks.LayoutDrawerTag(ui, true) end
+            return
+        end
+        if TagWidth(tag) == tag.natural and DrawerHeight(tag) == tag:GetHeight() then return end
+        if ui.state.autoFit then ui.Paint() else Looks.LayoutDrawerTag(ui) end
+    end
+    local track = P.T.TrackZoomTabLayout or P.T.TrackTabLayout
+    if track then track(tag, tag.refresh) end
+end
+
+-- Read the painted grips and their captions once, in the same screen units as preview snapping.
+local function AddRect(rects, n, frame, grid)
+    local l, b, r, t = P.PreviewSnap.ScreenRect(frame)
+    if not l then return n end
+    if grid then
+        -- The three dots span 5 + 5 + 3 even when the drawer button scales below that size.
+        local dx, dy = math.max(0, grid - (r - l)) / 2, math.max(0, grid - (t - b)) / 2
+        l, b, r, t = l - dx, b - dy, r + dx, t + dy
+    end
+    rects[n + 1], rects[n + 2], rects[n + 3], rects[n + 4] = l, b, r, t
+    return n + 4
+end
+
+-- Return the first free top edge in either direction. Each move clears at least one more obstacle.
+local function FreeTop(rects, n, left, right, top, bottom, height, gap, up)
+    local y = up and bottom + gap + height or top - gap
+    for _ = 1, n / 4 + 1 do
+        local before = y
+        for i = 1, n, 4 do
+            if rects[i] < right and rects[i + 2] > left and rects[i + 1] < y and rects[i + 3] > y - height then
+                y = up and rects[i + 3] + gap + height or rects[i + 1] - gap
+            end
+        end
+        if y - height < bottom or y > top then return end
+        if y == before then return y end
+    end
+end
+
+-- Share one set of grips for both captions. Ring pickers cover the map interior too.
+local function GripRects(ui, scale)
+    local rects = ui.lookRects
+    if rects.grips then return rects.grips end
+    local n = rects.labels
+    for _, handle in ipairs(ui.handles) do
+        if handle ~= ui.map and not handle.previewMapRing then
+            n = AddRect(rects, n, handle, handle.previewKey == "drawer" and GRID_SPAN * scale)
+        end
+    end
+    n = AddRect(rects, n, ui.snap)
+    rects.grips = AddRect(rects, n, ui.animate)
+    return rects.grips
+end
+
+local function DrawerSlot(ui, width, height)
+    local l, b, r, t = P.PreviewSnap.ScreenRect(ui.art.stage)
+    if not l then return 0, -2 end
+    local scale = (r - l) / ui.fitWidth
+    local rects, n = ui.lookRects, GripRects(ui, scale)
+    n = AddRect(rects, n, ui.map)
+    if ui.rings then
+        for _, ring in ipairs(ui.rings) do n = AddRect(rects, n, ring) end
+    end
+    if ui.lookTags.mail then n = AddRect(rects, n, ui.lookTags.mail) end
+    local room = math.max(0, (ui.fitWidth - width) / 2 - 8)
+    for i = 0, 2 do
+        local x = i == 0 and 0 or i == 1 and -room or room
+        local left = (l + r) / 2 + (x - width / 2) * scale
+        local y = FreeTop(rects, n, left, left + width * scale, t, b + (ui.snap:GetHeight() + 8) * scale, height * scale, 2 * scale)
+        if y then return x, (y - t) / scale end
+        if room == 0 then break end
+    end
+    return 0, -2
+end
+
+local function Occupied(rects, n, l, b, r, t)
+    for i = 1, n, 4 do
+        if rects[i] < r and rects[i + 2] > l and rects[i + 1] < t and rects[i + 3] > b then return true end
+    end
+    return false
+end
+
+-- A tall grip can cut across all three columns. Only then try its sides and the other exposed edges.
+local function SideSlot(rects, n, center, left, right, w, h, down, up, pad)
+    local x, y, best
+    for i = 1, n, 4 do
+        for side = 1, 2 do
+            local start = side == 1 and rects[i] - pad - w or rects[i + 2] + pad
+            local distance = math.abs(start - center)
+            if start >= left and start + w <= right and (not best or distance < best or distance == best and start < x) then
+                if down and not Occupied(rects, n, start, down - h, start + w, down) then x, y, best = start, -8, distance
+                elseif up and not Occupied(rects, n, start, up, start + w, up + h) then x, y, best = start, 8, distance end
+            end
+        end
+    end
+    return x, y
+end
+
+-- Test the original left anchor, independent of the last choice. The upper drawer caption is placed afterwards.
+local function MailOffset(ui, tag)
+    local button, drawer = tag:GetParent(), ui.lookTags.drawer
+    local grid = drawer and drawer:GetParent().previewDrawerGrid
+    if not grid then return end
+    local gl, gb, gr, gt = P.PreviewSnap.ScreenRect(grid)
+    if not gl then return end
+    local l, b, r, t = P.PreviewSnap.ScreenRect(button)
+    local scale = button:GetEffectiveScale()
+    if not l or not Suite.Number(scale) or scale <= 0 then return end
+    local w, h = tag:GetWidth() * scale, tag:GetHeight() * scale
+    local gap, span = 8 * scale, GRID_SPAN * scale
+    local x, y = l - gap - w / 2, (b + t) / 2
+    local hit = math.abs(2 * x - gl - gr) < tag.inkWidth * scale + span and math.abs(2 * y - gb - gt) < tag.inkHeight * scale + span
+    local rects = ui.lookRects
+    local left, bottom, right, top = P.PreviewSnap.ScreenRect(ui.canvas)
+    if not left or l >= right or r <= left or t <= bottom or b >= top then return end
+    if w > right - left or h > top - bottom then return nil, nil, true end
+    local safeLeft = not hit and x - w / 2 >= left and y - h / 2 >= bottom and y + h / 2 <= top
+    if safeLeft and not Occupied(rects, rects.labels, x - w / 2, y - h / 2, x + w / 2, y + h / 2) then return end
+
+    local n = GripRects(ui, scale)
+    -- The player arrow is a texture on the map clip, not a kit handle.
+    local ax, ay, aw, ah = ui.art.arrow:GetRect()
+    if Suite.Number(ax) and Suite.Number(ay) and Suite.Number(aw) and Suite.Number(ah) then
+        rects[n + 1], rects[n + 2], rects[n + 3], rects[n + 4] = ax * scale, ay * scale, (ax + aw) * scale, (ay + ah) * scale
+        n = n + 4
+    end
+    local centerLeft, down, up = (l + r - w) / 2, b - gap, t + gap
+    local below, above = down - h >= bottom, up + h <= top
+    local bestX, bestY
+    -- Prefer all immediate neighbours before jumping past grips. Compare vertical gaps across the three columns.
+    for pass = 1, 2 do
+        for i = 0, 2 do
+            local start = i == 0 and centerLeft or i == 1 and l - gap - w or r + gap
+            start = math.max(left, math.min(right - w, start))
+            local dx = (start - centerLeft) / scale
+            if pass == 1 then
+                if below and not Occupied(rects, n, start, down - h, start + w, down) then return dx, -8 end
+                if above and not Occupied(rects, n, start, up, start + w, up + h) then return dx, 8 end
+            else
+                local pad = 2 * scale
+                local low = below and FreeTop(rects, n, start, start + w, down + pad, bottom, h, pad)
+                local high = above and FreeTop(rects, n, start, start + w, top, up - pad, h, pad, true)
+                local dy = low and low - b
+                if high and (not dy or high - h - t < -dy) then dy = high - h - t end
+                if dy and (not bestY or math.abs(dy) < math.abs(bestY)) then bestX, bestY = dx, dy end
+            end
+        end
+    end
+    if bestY then return bestX, bestY / scale end
+
+    local pad = 2 * scale
+    local start, dy = SideSlot(rects, n, centerLeft, left, right, w, h, below and down, above and up, pad)
+    if start then return (start - centerLeft) / scale, dy end
+
+    -- No clear slot. Keep the text visible and off the dots even if another obstacle cannot be cleared.
+    if safeLeft then return nil, nil, true end
+    local fallback = (math.max(left, math.min(right - w, centerLeft)) - centerLeft) / scale
+    local low = math.min(down, (gb + gt - span) / 2 - pad)
+    local high = math.max(up, (gb + gt + span) / 2 + pad)
+    if low - h >= bottom then return fallback, (low - b) / scale, true end
+    if high + h <= top then return fallback, (high - t) / scale, true end
+    return nil, nil, true
+end
+
+local function LayoutMailTag(ui, deferred)
+    local tag = ui.lookTags.mail
+    local visible = tag and tag:IsVisible()
+    if not visible and not deferred then return end
+    local rects, n = ui.lookRects, 0
+    for _, other in pairs(ui.lookTags) do
+        if other ~= tag and other ~= deferred then n = AddRect(rects, n, other) end
+    end
+    rects.labels, rects.grips = n, nil
+    if not visible then return end
+    local width, textWidth, textHeight = TagWidth(tag, true)
+    tag.inkWidth, tag.inkHeight = textWidth, textHeight
+    local height = math.max(20, math.ceil(textHeight) + 4)
+    local resized = tag.natural ~= width or tag:GetHeight() ~= height
+    if resized then
+        tag.natural = width
+        tag:SetSize(width, height)
+    end
+    local x, y, noSpace
+    if textWidth > 0 and textHeight > 0 then x, y, noSpace = MailOffset(ui, tag) end
+    tag.noSpace = noSpace
+    if tag.dx == x and tag.dy == y then return resized end
+    tag.dx, tag.dy = x, y
+    tag:ClearAllPoints()
+    if not y then tag:SetPoint("RIGHT", tag:GetParent(), "LEFT", -8, 0)
+    elseif y < 0 then tag:SetPoint("TOP", tag:GetParent(), "BOTTOM", x, y)
+    else tag:SetPoint("BOTTOM", tag:GetParent(), "TOP", x, y) end
+    return true
+end
+
+-- Place only after every grip has its current anchor. Pan then moves the entire stage without remeasuring.
+function Looks.LayoutDrawerTag(ui, mailOnly)
+    local tag = ui.lookTags.drawer
+    if not tag or not tag:IsVisible() then return LayoutMailTag(ui) end
+    local above = ui.state.autoFit and tag.above
+    if not ui.state.autoFit then tag.natural = TagWidth(tag) end
+    local width = above and math.min(tag.natural, ui.fitWidth - 16) or tag.natural
+    local wrap = width < tag.natural and width - 12 or 0
+    if wrap ~= tag.wrap then
+        tag.wrap = wrap
+        tag.label:SetWidth(wrap)
+    end
+    local height = DrawerHeight(tag)
+    local resized = tag:GetWidth() ~= width or tag:GetHeight() ~= height
+    if resized then tag:SetSize(width, height) end
+    if not above then
+        if tag.dx then
+            local spec = TAGS.drawer
+            tag.dx, tag.dy = nil, nil
+            tag:ClearAllPoints()
+            tag:SetPoint(spec[2], tag:GetParent(), spec[3], spec[4], spec[5])
+        end
+        return LayoutMailTag(ui)
+    end
+    local moved = LayoutMailTag(ui, tag)
+    if mailOnly and not moved and not resized then return end
+    local x, y = DrawerSlot(ui, width, height)
+    if x == tag.dx and y == tag.dy then return end
+    tag.dx, tag.dy = x, y
+    tag:ClearAllPoints()
+    tag:SetPoint("TOP", ui.art.stage, "TOP", x, y)
+end
+
 function Looks.BuildPreview(ui)
+    ui.lookRects = {}
+    for _, ring in ipairs(ui.rings or {}) do ring.previewMapRing = true end
     local T = P.T
     ui.lookHint = T.Font(ui.body, "GameFontNormal", "Click something on the map to change it", T.colors.title, T.EditorRole("editorSection"))
     ui.lookHint:SetPoint("TOPLEFT", ui.body, "TOPLEFT", 12, 0)
@@ -244,6 +511,7 @@ function Looks.BuildPreview(ui)
             tag:SetSize(math.ceil(label:GetStringWidth()) + 12, 20)
             tag:SetPoint(spec[2] or "RIGHT", handle, spec[3] or "LEFT", spec[4] or -8, spec[5] or 0)
             ui.lookTags[handle.previewKey] = tag
+            if handle.previewKey == "drawer" or handle.previewKey == "mail" then BindTag(ui, tag, label) end
         end
     end
     ui.SetLooks = function(on)
@@ -269,7 +537,19 @@ end
 
 function Looks.Fit(ui, config)
     local room = math.min(ui.fitWidth * 0.58, ui.fitHeight * 0.72)
-    return math.max(0.01, ui.art:FitZoom(ui, config, room, ui.fitWidth - 16, ui.fitHeight - 48))
+    local roomX, roomY = ui.fitWidth - 16, ui.fitHeight - 48
+    local zoom, left = ui.art:FitZoom(ui, config, room, roomX, roomY)
+    local tag = ui.lookTags.drawer
+    if tag and ui.state.autoFit then tag.above = false end
+    if left and tag and tag:IsShown() and roomX > 12 and roomY > 0 then
+        local width = TagWidth(tag)
+        local available = roomX / 2 + TAGS.drawer[4] - width
+        -- Keep the side anchor unless fitting this caption would crowd out the intended map.
+        local above = available + left * zoom < 0 and available < room / 2
+        if ui.state.autoFit then tag.above, tag.natural = above, width end
+        if not above and left < 0 then zoom = math.min(zoom, available / -left) end
+    end
+    return math.max(0.01, zoom)
 end
 
 local function TabState() return Suite.HostBridge.GetPersistentMenuState(P.M, TAB_STATE) end

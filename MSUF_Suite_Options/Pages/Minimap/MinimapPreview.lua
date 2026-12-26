@@ -178,7 +178,10 @@ end
 local function NewState(ui)
     local state = { selected = nil, zoom = 1, autoFit = true, canvas = ui.canvas, x = 0, y = 0 }
     function state.Step(direction) SetZoom(ui, state.zoom + direction * 0.1, true) end
-    function state.Fit() return FitZoom(ui, S.Config(ID)) end
+    function state.Fit()
+        if ui.looks and P.Combat() then return state.zoom end
+        return FitZoom(ui, S.Config(ID))
+    end
     function state.Current() return state.zoom end
     function state.Set(zoom) SetZoom(ui, zoom) end
     function ui.Fit() MeasureCanvas(ui) SetZoom(ui) end
@@ -656,6 +659,7 @@ local function PaintSample(ui, config)
     ui.style:SetWidth(ui.art.width + (config.borderSize or 0) * base * 2)
     PaintElements(ui, config)
     P.MinimapPreviewExtras.Paint(ui, config)
+    if ui.looks then P.MinimapLooks.LayoutDrawerTag(ui) end
 end
 
 local function Paint(ui)

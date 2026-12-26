@@ -601,6 +601,7 @@ local function PaintIcon(ui, config, item, measure, index, single)
     local w, h, point, relative, x, y = IconBox(config, key, config.elementSize or RULES.elementSize.default, index)
     if ui.looks and key == "drawer" then
         point, relative, x, y = RowPosition(config.elementRow, index, config, "drawer")
+        if measure then return measure(w, h, point, relative, x, y, nil, nil, nil, true) end
     end
     if measure then
         if key == "folio" then
