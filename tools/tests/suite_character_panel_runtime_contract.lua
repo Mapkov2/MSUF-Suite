@@ -1324,6 +1324,37 @@ local function Run(forever)
         assert(not callbacks.QUEST_TURNED_IN)
         actions.tab("overview")
         assert(not callbacks.UPDATE_FACTION, "an inactive custom report retained faction events")
+        do
+            local function Names(rows)
+                local names = {}
+                for _, row in ipairs(rows) do
+                    if row.value == "Helm" or row.value == "Robe" then names[#names + 1] = row.value end
+                end
+                return table.concat(names, ",")
+            end
+            InstallCustom({ id = "custom5", name = "My gear", cards = {
+                { title = "Gear", rows = { { source = "equipmentReport", label = "" } } },
+            } })
+            itemWorn = true
+            Event(runtime, "UPDATE_INVENTORY_DURABILITY")
+            Flush()
+            actions.group("durability")
+            assert(runtime.gear.auditFocus == "durability", "fixture: the worn robe is not marked")
+            actions.tab("custom5")
+            assert(Names(lastReport[1].rows) == "Helm,Robe", "a mark from Overview hides items in a custom equipment report")
+            locked = true
+            Event(runtime, "PLAYER_REGEN_DISABLED")
+            assert(Names(lastReport[1].rows) == "Helm,Robe", "the custom equipment report lost items when combat started")
+            locked = false
+            Event(runtime, "PLAYER_REGEN_ENABLED")
+            Flush()
+            actions.tab("overview")
+            assert(runtime.gear.auditFocus == "durability" and runtime.gear.rows[2].marked, "the custom tab cleared the mark")
+            itemWorn = false
+            Event(runtime, "UPDATE_INVENTORY_DURABILITY")
+            Flush()
+            assert(not runtime.gear.auditFocus)
+        end
         if forever then
             InstallCustom({ id = "custom4", name = "My stats", cards = {
                 { title = "Stats", rows = { { source = "attributesReport", label = "" } } },
@@ -2268,6 +2299,19 @@ local function Run(forever)
     actions.tab("gear")
     assert(not nativeModel:IsVisible() and lastTab == "gear" and lastReport,
         "a report backing pane did not keep the Suite equipment data available")
+    itemWorn = true
+    Event(runtime, "UPDATE_INVENTORY_DURABILITY")
+    Flush()
+    assert(#lastReport[#lastReport].rows == 2, "the Equipment tab does not list every item")
+    actions.group("durability")
+    local marked = lastReport[#lastReport].rows
+    assert(#marked == 1 and marked[1].value == "Robe" and lastReport[1].rows[1].action == "durability",
+        "the Equipment tab does not narrow its list to the marked items beside the row that clears it")
+    actions.group("durability")
+    assert(#lastReport[#lastReport].rows == 2, "a second click did not show all items again")
+    itemWorn = false
+    Event(runtime, "UPDATE_INVENTORY_DURABILITY")
+    Flush()
     Press("C")
     assert(CharacterFrame:IsVisible() and hostedView.frame:IsShown() and nativeModel:IsVisible() and lastTab == "overview",
         "returning to PaperDoll lost the hosted view or native equipment")
@@ -2374,6 +2418,10 @@ local function Run(forever)
     if forever then
         if not CharacterFrame:IsShown() then Press("C") end
         actions.tab("overview")
+        itemWorn = true
+        Event(runtime, "UPDATE_INVENTORY_DURABILITY")
+        Flush()
+        actions.group("durability")
         for _, layoutName in ipairs({ "list", "classic", "modern" }) do
             characterView = layoutName
             lastReport = nil
@@ -2382,6 +2430,8 @@ local function Run(forever)
             assert(runtime.view == hostedView and hostedView.characterView == layoutName,
                 "open Suite character window ignored the profile's " .. layoutName .. " view")
             assert((lastReport ~= nil) == (layoutName == "list"), "the equipment list did not replace the model")
+            assert(not lastReport or runtime.gear.auditFocus and #lastReport[#lastReport].rows == 2,
+                "a mark from Overview hides items in the list view")
         end
     end
     runtime.config.mode = 1

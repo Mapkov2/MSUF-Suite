@@ -177,7 +177,8 @@ local function ItemLevel(row)
     return row and row.level and string.format("%.0f", row.level) or "—"
 end
 
-function Gear.EquipmentList(groups, model)
+-- `marked`: only the items of the chosen audit row. For a report that shows the rows which clear it again.
+function Gear.EquipmentList(groups, model, marked)
     local group = model.equipmentList
     if not group then
         group = { title = Text("Your equipment"), rows = {} }
@@ -186,7 +187,7 @@ function Gear.EquipmentList(groups, model)
     wipe(group.rows)
     for i = 1, #model.rows do
         local item = model.rows[i]
-        if item.name and (not model.auditFocus or item.marked) then
+        if item.name and (not marked or not model.auditFocus or item.marked) then
             local row = item.listRow
             if not row then
                 row = { label = item.label, action = item.slot }

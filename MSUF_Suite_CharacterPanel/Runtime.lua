@@ -147,7 +147,7 @@ local function Paint(event)
             view:ShowGear(model.left, model.right, model.weapons, groups, Module.slot, details, tab == OVERVIEW, combat)
         else
             local report = #details > 0 and details or groups
-            if #details == 0 and tab == EQUIPMENT and Module.reader then Gear.EquipmentList(report, model) end
+            if #details == 0 and tab == EQUIPMENT and Module.reader then Gear.EquipmentList(report, model, true) end
             view:ShowGroups(report, combat)
         end
     elseif tab == REPUTATION then
