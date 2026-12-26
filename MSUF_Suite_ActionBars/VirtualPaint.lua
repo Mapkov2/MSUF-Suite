@@ -465,6 +465,13 @@ function Virtual.SyncEvents(context)
     end
     macroActive = macro
     local range = (spell or macro) and M.config.rangeColoring
+    -- A fully faded mouseover bar skips both OnHide and the next paint.
+    if not range and registered.SPELL_RANGE_CHECK_UPDATE and bar then
+        for i = 1, #bar.buttons do
+            local rec = bar.buttons[i]
+            if rec.rangeSpell then Virtual.WatchRange(rec) end
+        end
+    end
     for event, handler in pairs(EVENTS) do
         local wanted = (event == "BAG_UPDATE_COOLDOWN" and items)
             or (event == "MODIFIER_STATE_CHANGED" and macro)

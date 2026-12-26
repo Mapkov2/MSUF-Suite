@@ -108,7 +108,12 @@ local function Apply(rec, action)
     local receiver = filled or nil
     if button:GetAttribute("ping-receiver") ~= receiver then button:SetAttribute("ping-receiver", receiver) end
     if button:GetAttribute("independentfilled") ~= filled then button:SetAttribute("independentfilled", filled) end
+    local previous = rec.virtualAction
     rec.virtualAttribute, rec.virtualAction = attribute, action
+    -- Release the old assignment now. A fully faded bar may not paint the new one until it is shown.
+    if rec.rangeSpell and (not action or not previous or previous.kind ~= action.kind or previous.id ~= action.id) then
+        AB.VirtualPaint.WatchRange(rec)
+    end
 end
 
 local function Repaint(bar, deferMarkers)
