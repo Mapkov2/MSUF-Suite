@@ -360,12 +360,16 @@ assert(not Suite.RootDB.profiles.Default.suite.modules.bags.enabled)
 assert(Suite.RootDB.profiles.Default.suite.modules.cooldownManager.raidEssentials == true
     and Suite.RootDB.profiles.Default.suite.modules.cooldownManager.listsData == "MSUF3:factoryRogue",
     "fresh Modern install should keep the bundled Rogue layout and use spec defaults elsewhere")
-assert(MSUF_DB.general.UIScale.Enabled == false and MSUF_DB.general.msufUiScale == 1)
-assert(#scaleChanges == 2 and scaleChanges[1][1] == "frame" and scaleChanges[2][1] == "reset")
+assert(MSUF_DB.general.UIScale.Enabled == true and MSUF_DB.general.msufUiScale == 0.9 and #scaleChanges == 0,
+    "kept frames lost their own scale although UI scaling stayed off")
 assert(Suite.RootDB.installation.status == "complete"
     and Suite.RootDB.installation.profile == "suite"
     and Suite.RootDB.installation.uiScaleEnabled == false)
 
+-- The scale paths below: kept frames with UI scaling turned on.
+Suite.Installer.Open()
+MSUFSuiteInstallFrame.keepFrames.scripts.OnClick()
+MSUFSuiteInstallFrame.scaleToggle.scripts.OnClick()
 local resetScale = MSUF_ResetGlobalUiScale
 MSUF_ResetGlobalUiScale = nil
 local applied = Suite.Installer.Apply()
@@ -416,7 +420,7 @@ assert(Suite.RootDB.profiles.Default == previousDefault,
     "a scale MSUF refused at apply kept the Modern install")
 hostRefusal = nil
 assert(Suite.Installer.Apply() and hostScales == 1 and Suite.RootDB.installation.status == "complete"
-    and MSUF_DB.general.msufUiScale == 1, "the v1 scale path did not install")
+    and MSUF_DB.general.msufUiScale == 0.9, "the v1 scale path did not install or changed the kept frames' own scale")
 UseHost(nil)
 -- An MSUF applier that raises partway through the legacy scale: the Modern
 -- install is rolled back and MSUF keeps its own scale settings (it keeps its
@@ -437,6 +441,25 @@ do
         and general.UIScale.Enabled == before[3] and general.UIScale.Scale == before[4],
         "a raising scale applier left MSUF's scale settings changed: msufUiScale " .. tostring(general.msufUiScale)
             .. ", uiScale " .. tostring(general.uiScale))
+end
+-- A frame color puts the kept frames into a new profile, and that starts without the manually chosen
+-- variant: its frame scale must come from the new profile, not from the variant active before.
+do
+    local source, install = MSUF_DB, Suite.SuiteProfiles.InstallSuiteFactory
+    source.general.msufUiScale = 0.7
+    Suite.SuiteProfiles.InstallSuiteFactory = function(name, profile, skin, look, finish, options)
+        assert(options.colorProfileName == "MSUF Suite Setup", "a frame color did not ask for a new profile")
+        MSUF_DB = Copy(source)
+        MSUF_DB.general.msufUiScale = 1.3
+        return install(name, profile, skin, look, finish, options)
+    end
+    Suite.InstallerFrameColors.Reset({ unit = "class" })
+    assert(Suite.Installer.Apply())
+    assert(MSUF_DB.general.msufUiScale == 1.3 and MSUF_DB.general.UIScale.Enabled == true,
+        "the new profile took the frame scale of the variant active before: " .. tostring(MSUF_DB.general.msufUiScale))
+    assert(source.general.msufUiScale == 0.7, "setup changed the frame scale of the profile it copied")
+    Suite.InstallerFrameColors.Reset()
+    MSUF_DB, Suite.SuiteProfiles.InstallSuiteFactory = source, install
 end
 
 local openedInCombat, openReason = Support.CombatStart(SetCombatFlag, function() return Suite.Installer.Open() end)

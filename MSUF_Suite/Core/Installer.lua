@@ -181,15 +181,15 @@ end
 -- The scale the installer applies, decided once before anything commits:
 -- MSUF's own frame scale back to 1 and, when chosen, the global UI scale
 -- (the pixel preset takes the screen's current pixel-perfect scale).
+-- Kept frames keep their own scale (FinishSetup); with scaling off nothing is applied to them.
 local function ScaleSpec()
-    if not useScale then return { msufScale = 1 } end
+    if not useScale then return not keepFrames and { msufScale = 1 } or nil end
     if scalePreset == "pixel" then scale = PixelPerfectScale(scale) end
     return { msufScale = 1, global = { preset = scalePreset, scale = scale } }
 end
 
--- Validate the scale before installation. FinishSetup runs with the new
--- profile active so the host can apply its tooltip choice and scale.
--- A refusal rolls back the transaction and frees the name for a retry.
+-- Validate the scale before installation. FinishSetup runs with the new profile active: the host can apply
+-- its tooltip choice and scale. A refusal rolls back the transaction and frees the name for a retry.
 function Installer.Apply()
     if Suite.InCombat() then return false, "Finish combat first." end
     local _, guid = DB.GetCharacterInstallationStatus()
@@ -197,7 +197,7 @@ function Installer.Apply()
     -- The Dashboard may be previewing from a Core profile that has no
     -- Suite settings yet. Keep the two owners separate for undo and receipts.
     local previousProfile, previousFrames = DB.GetActiveProfileName(), FrameProfileName()
-    local spec = not (previewSession and previewSession.quick) and (not backToUnitFrames or useScale) and ScaleSpec() or nil
+    local spec = not (previewSession and previewSession.quick) and ScaleSpec() or nil
     if spec then
         local ready, why = Suite.HostBridge.ScaleReady(spec)
         if not ready then return false, why end
@@ -215,6 +215,7 @@ function Installer.Apply()
     local function FinishSetup()
         if not keepFrames and not Suite.Presets.ApplyFrameTooltips(profile, frameColors) then return false end
         if not spec then return true end
+        if keepFrames then spec.msufScale = Suite.HostBridge.SavedFrameScale() end
         return Suite.HostBridge.ApplyScale(spec)
     end
     local target, created = InstallTarget()
@@ -598,7 +599,7 @@ local function ShowPage(f)
     f.defaultFrames:SetShown(staged)
     f.scaleToggle:SetShown(scaling)
     f.scaleControls:SetShown(scaling and useScale)
-    f.scaleHint:SetShown(scaling and not useScale and not backToUnitFrames)
+    f.scaleHint:SetShown(scaling and not useScale and not keepFrames)
     f.scaleSlider:SetShown(scaling and useScale)
     f.scaleLabel:SetShown(scaling and useScale)
     SetShownAll(f.presets, scaling and useScale)
@@ -689,7 +690,7 @@ local function PaintScaling(f)
     SetPageText(f, "UI scale", "UI scaling stays off unless you turn it on.")
     f.scaleToggle.title:SetText(useScale and Text("UI scaling is on") or Text("UI scaling is off"))
     f.scaleToggle.detail:SetText(useScale and Text("Choose a preset below or fine-tune with the slider.")
-        or Text(backToUnitFrames and "Scaling starts off and changes only if you enable it."
+        or Text(keepFrames and "Scaling starts off and changes only if you enable it."
             or "Off keeps your current Blizzard UI scale; click to enable scaling."))
     f.scaleToggle.mark:SetText(OnOff(useScale))
     Style(f.scaleToggle, useScale)
@@ -720,7 +721,7 @@ local function PaintReview(f)
     f.review[4].detail:SetText(useScale and (scalePreset == "pixel"
         and Text("Pixel perfect · adapts to resolution", true)
         or ("%d%%"):format(scale * 100 + 0.5))
-        or Text(backToUnitFrames and "Off" or "Off · Blizzard setting retained", true))
+        or Text(keepFrames and "Off" or "Off · Blizzard setting retained", true))
 end
 
 local function PaintComplete(f)

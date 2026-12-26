@@ -118,6 +118,14 @@ local function InRange(value, minimum, maximum)
     return Suite.Finite(value) and value >= minimum and value <= maximum
 end
 
+-- The active profile's own frame scale, read and clamped as MSUF reads it.
+function HostBridge.SavedFrameScale()
+    local db = HostBridge.CurrentFramePreview()
+    local general = db and type(db.general) == "table" and db.general or {}
+    local scale = tonumber(general.msufUiScale) or tonumber(general.uiScale) or 1
+    return math.max(MSUF_SCALE_MIN, math.min(MSUF_SCALE_MAX, scale))
+end
+
 -- A spec both paths can apply: scales MSUF accepts, a known preset.
 local function ValidSpec(spec)
     if type(spec) ~= "table" then return false end
