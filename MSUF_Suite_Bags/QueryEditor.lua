@@ -9,7 +9,7 @@ local Tree = P.QueryTree
 -- builder closes in combat and when the profile changes.
 local Editor = { rows = {}, entries = {} }
 P.QueryEditor = Editor
-local ROW, INDENT, WIDTH = 30, 18, 556
+local ROW, INDENT, WIDTH, REMOVE_WIDTH = 30, 18, 556, 70
 local Refresh, Preview
 
 local OPS = { ["="] = "equals", [">"] = "above", ["<"] = "below", [">="] = "at least", ["<="] = "at most",
@@ -19,12 +19,12 @@ local FLAGS = { equipment = "Equipment", bound = "Bound", boe = "Bind on Equip",
 local MODES = { ["and"] = "All of these (AND)", ["or"] = "Any of these (OR)" }
 
 function Editor.Close()
-    if Editor.frame then Editor.frame:Hide() end
-end
-
-local function ClearSession()
+    if not Editor.open then return end
     Editor.open, Editor.profile, Editor.target = nil, nil, nil
+    Editor.frame:UnregisterEvent("PLAYER_REGEN_DISABLED")
     NS.Registry.RemoveListener(Editor)
+    -- OnHide also runs when a parent hides and the window itself is still shown.
+    if Editor.frame:IsShown() then Editor.frame:Hide() end
 end
 
 local function ProfileChanged(_, domain)
@@ -189,11 +189,14 @@ local function CreateRow(index)
     row.value = P.BagWidgets.Input(row, 284, -3, 166)
     row.value.row = row
     row.value:SetScript("OnTextChanged", ValueChanged)
-    row.flag = Widget(row, "left", "", 166, FlagClicked, 284)
+    row.flag = Widget(row, "left", "", 166, FlagClicked, 194)
     row.mode = Widget(row, "left", "", 160, ModeClicked, 0)
     row.addTerm = Widget(row, "left", "Add filter", 92, AddTerm, 166)
     row.addGroup = Widget(row, "left", "Add group", 92, AddGroup, 262)
-    row.remove = Widget(row, "right", "Remove", 70, RemoveClicked)
+    row.remove = Widget(row, "right", "Remove", REMOVE_WIDTH, RemoveClicked)
+    -- Flags use the hidden operator column. Both controls follow the row as its depth changes.
+    row.value:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -REMOVE_WIDTH - 6, 3)
+    row.flag:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -REMOVE_WIDTH - 6, 3)
     Editor.rows[index] = row
     return row
 end
@@ -335,8 +338,7 @@ end
 local function Create()
     local frame = P.BagWidgets.Window("MSUFSuiteBagSearchBuilder", 600, 540, S.Text("Search builder"))
     Editor.frame = frame
-    frame:HookScript("OnHide", ClearSession)
-    frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    frame:HookScript("OnHide", Editor.Close)
     frame:SetScript("OnEvent", Editor.Close)
     Editor.scroll, Editor.child = P.BagWidgets.Scroll(frame, WIDTH)
     Editor.scroll:SetPoint("TOPLEFT", 16, -44)
@@ -360,10 +362,13 @@ end
 -- Opens the builder for target, a search box (or a category's rule box): its
 -- text becomes the tree to edit.
 function Editor.Open(target)
-    if NS.InCombat() then return end
+    if NS.InCombat() or not UIParent:IsVisible() then return end
     if not Editor.frame then Create() end
+    if not Editor.open then
+        Editor.frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+        NS.Registry.AddListener(Editor, ProfileChanged)
+    end
     Editor.target, Editor.profile, Editor.open = target, NS.DB, true
-    NS.Registry.AddListener(Editor, ProfileChanged)
     local text = target and P.InventorySearch.Query(target) or ""
     Editor.root = Tree.Parse(text)
     Editor.text:SetText(text)

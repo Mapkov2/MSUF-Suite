@@ -4,10 +4,14 @@ local Editor = { selected = 1, rows = {} }
 P.InventoryEditor = Editor
 local Refresh
 
-local function ClearSession()
-    P.BagTabSelection.HideList(Editor)
+function Editor.Hide()
+    if not Editor.open then return end
     Editor.profile, Editor.open = nil, nil
+    Editor.frame:UnregisterEvent("PLAYER_REGEN_DISABLED")
     NS.Registry.RemoveListener(Editor)
+    P.BagTabSelection.HideList(Editor)
+    -- OnHide also runs when a parent hides and the window itself is still shown.
+    if Editor.frame:IsShown() then Editor.frame:Hide() end
 end
 
 local function ProfileChanged(_, domain)
@@ -230,9 +234,8 @@ end
 local function Create()
     local frame = P.BagWidgets.Window("MSUFSuiteBagCategories", 410, 566, S.Text("Bag categories"))
     Editor.frame = frame
-    frame:HookScript("OnHide", ClearSession)
-    frame:RegisterEvent("PLAYER_REGEN_DISABLED")
-    frame:SetScript("OnEvent", function() Editor.Hide() end)
+    frame:HookScript("OnHide", Editor.Hide)
+    frame:SetScript("OnEvent", Editor.Hide)
     Label(frame, "Name", 18, -40)
     Editor.name = Input(frame, 24, -61, 357)
     Editor.name:SetMaxLetters(64)
@@ -259,12 +262,15 @@ local function Create()
 end
 
 function Editor.Show(pinned, index, rename)
-    if NS.InCombat() then return end
+    if NS.InCombat() or not UIParent:IsVisible() then return end
     Editor.editPins = pinned == true
     if not Editor.frame then Create() end
+    if not Editor.open then
+        Editor.frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+        NS.Registry.AddListener(Editor, ProfileChanged)
+    end
     Editor.profile, Editor.open = NS.DB, true
     if index then Editor.selected = index end
-    NS.Registry.AddListener(Editor, ProfileChanged)
     Refresh()
     Editor.frame:Show()
     P.BagWidgets.RaiseWindow(Editor.frame)
@@ -282,15 +288,10 @@ function Editor.ShowPinned()
     Editor.Show(true)
 end
 
-function Editor.Hide()
-    ClearSession()
-    if Editor.frame then Editor.frame:Hide() end
-end
-
 function Editor.FromSearch(query)
     if NS.InCombat() then return end
     local compiled = NS.InventoryRules.Compile(query)
     if not compiled or not NS.InventoryRules.HasTerms(compiled) then return end
     Editor.Show()
-    AddCategory(query)
+    if Editor.open then AddCategory(query) end
 end
