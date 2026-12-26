@@ -84,11 +84,7 @@ local slotNames = {
     "CharacterAmmoSlot",
 }
 
-local statCategoryFields = {
-    "ItemLevelCategory",
-    "AttributesCategory",
-    "EnhancementsCategory",
-}
+local statCategoryFields = { "ItemLevelCategory", "AttributesCategory", "EnhancementsCategory" }
 
 local FOREVER_TAB_FALLBACKS = {
     "Character", "Reputation", "Skills", "PvP", "Currency", "Statistics",
@@ -452,7 +448,10 @@ local function SkinStats(state)
     if state.active and NS.GearGeometry.DeferStats(SkinStats, state) then return true end
     local pane = CharacterStatsPane
     if not state.active or not Safety.CanDecorate(pane, not NS.IsCombatLocked()) then return false end
-    Fade(state, Field(pane, "ClassBackground"))
+    -- The pane keeps its keys when another addon moves the art to its own window.
+    local Inside = NS.AdapterKit.IsDescendantOf
+    local crest, itemLevel = Field(pane, "ClassBackground"), Field(pane, "ItemLevelFrame")
+    if Inside(crest, pane) then Fade(state, crest) end
     Attach(state, pane, NS.GearAnnotations.IsWide() and STATS_CARD_SPEC or STATS_PANEL_SPEC, true)
     local pool = Field(pane, "statsFramePool")
     local enumerable = HasMethod(pool, "EnumerateActive")
@@ -461,10 +460,9 @@ local function SkinStats(state)
         local category = Field(pane, statCategoryFields[index])
         if category then SkinStatHeader(state, category, modern) end
     end
-    local itemLevel = Field(pane, "ItemLevelFrame")
     if itemLevel then
         SkinStatHeader(state, itemLevel, modern)
-        FormatItemLevel(state, itemLevel)
+        if Inside(itemLevel, pane) then FormatItemLevel(state, itemLevel) end
     end
 
     if enumerable then

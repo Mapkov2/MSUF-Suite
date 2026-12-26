@@ -156,6 +156,7 @@ local itemLevelValue = { text = "612",
     SetText = function(self, value) self.text = value end }
 CharacterStatsPane.ItemLevelFrame = Frame()
 CharacterStatsPane.ItemLevelFrame.Value = itemLevelValue
+CharacterStatsPane.ItemLevelFrame.parent = CharacterStatsPane
 GetAverageItemLevel = function() return 615.5, 612.25 end
 PaperDollFrame_SetItemLevel = function() error("contract: the skin ran PaperDoll item-level code") end
 local modelBackgrounds = {}
@@ -548,6 +549,20 @@ assert(#synced == 1 and synced[1] == CharacterStatsPane and statsPasses == 1,
     "a stats update during combat did not refresh the safe stat pane")
 hooks.PaperDollFrame_UpdateStats()
 assert(#synced == 1 and statsPasses == 2, "an out-of-combat stats update did not run the stats pass")
+-- DejaCharacterStats moves the item level and the class crest to its own list; the pane keeps both keys.
+local foreignList, crest = Frame(), Texture()
+function crest:GetParent() return foreignList end
+CharacterStatsPane.ClassBackground, CharacterStatsPane.ItemLevelFrame.parent = crest, foreignList
+itemLevelValue.text = "613"
+hooks.PaperDollFrame_UpdateStats()
+assert(itemLevelValue.text == "613" and crest:GetAlpha() == 1,
+    "the skin wrote to the item level or class crest another addon had moved to its own list")
+function crest:GetParent() return CharacterStatsPane end
+CharacterStatsPane.ItemLevelFrame.parent = CharacterStatsPane
+itemLevelValue.text = "612"
+hooks.PaperDollFrame_UpdateStats()
+assert(itemLevelValue.text == "612.25 / 615.50" and crest:GetAlpha() == 0,
+    "the skin no longer styles the item level and class crest inside Blizzard's own pane")
 
 assert(ns.CharacterPanel.Disable("blizzardWindows")
     and left.surfaceVisible == false and right.surfaceVisible == false
