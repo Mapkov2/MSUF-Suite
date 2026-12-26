@@ -107,7 +107,7 @@ Refresh = function()
     Editor.status:SetText("")
     Editor.pinOwner = Editor.editPins and (S.Config("bags").personalPins == true)
     Editor.categories = Load()
-    Editor.selected = Editor.editPins and 1 or math.min(Editor.selected, #Editor.categories)
+    Editor.selected = Editor.editPins and 1 or math.min(math.max(Editor.selected, 1), #Editor.categories)
     for i = 1, #Editor.rows do Editor.rows[i]:Hide() end
     for i = 1, #Editor.categories do
         local row = Editor.rows[i]

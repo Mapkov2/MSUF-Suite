@@ -34,4 +34,17 @@ for _,host in ipairs({false,true}) do
     assert(E.enabled:GetChecked()==true and E.frame:IsShown(),"reopen loses category checkbox state")
     assert(#W.errors==0 and #W.taint==0 and #W.combatLayout==0,"editor UI error")
 end
+-- An empty list leaves no selection; the next list with categories starts at its first one.
+do
+    local W=H.New(root,{client=client,catalogPresentation=true,config={customCategories=""}})
+    W.Apply()
+    local E=W.P.InventoryEditor
+    E.Show()
+    assert(#E.categories==0 and not E.save:IsEnabled(),"an empty list offers something to save")
+    E.Hide()
+    W.config.customCategories="1|Gear|101\n1|Food|102"
+    E.Show()
+    assert(E.selected==1 and E.name:GetText()=="Gear" and E.save:IsEnabled() and E.remove:IsEnabled() and E.down:IsEnabled(),
+        "the editor opens without a selected category after an empty list")
+end
 print("MSUF editor host/fallback checkbox and input styling passed: "..client)
