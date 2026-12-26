@@ -129,24 +129,33 @@ local function LineLimit()
     return Finite(value) and math.max(20, math.min(1000, math.floor(value))) or 200
 end
 
--- Keeps the newest lines when the configured size changed or the saved ring
--- does not hold together (the file belongs to the player).
-local function Fit(ring, limit)
+-- A viewer can limit its scan without resizing the shared character archive.
+-- The second result tells the writer whether it can reuse the ring as is.
+local function ReadCount(ring, limit)
     local lines, count, nextIndex, size = ring.lines, ring.count, ring.next, ring.limit
     if size == limit and type(lines) == "table" and Finite(count) and count >= 0 and count <= limit
         and count % 1 == 0 and Finite(nextIndex) and nextIndex >= 1 and nextIndex <= limit
         and nextIndex % 1 == 0 then
-        return
+        return count, true
     end
-    local rows, kept = {}, 0
     if Finite(size) and size >= 1 and size <= 1000 and size % 1 == 0 and type(lines) == "table"
         and Finite(count) and Finite(nextIndex) and nextIndex % 1 == 0 then
-        for offset = math.min(limit, size, math.max(0, math.floor(count))), 1, -1 do
-            local row = lines[(nextIndex - offset - 1) % size + 1]
-            if type(row) == "table" and PublicText(row.text) then
-                kept = kept + 1
-                rows[kept] = row
-            end
+        return math.min(limit, size, math.max(0, math.floor(count)))
+    end
+    return 0
+end
+
+-- Keep the newest lines when the configured size changed or the saved ring needs repair.
+local function Fit(ring, limit)
+    local count, fits = ReadCount(ring, limit)
+    if fits then return end
+    local lines, nextIndex, size = ring.lines, ring.next, ring.limit
+    local rows, kept = {}, 0
+    for offset = count, 1, -1 do
+        local row = lines[(nextIndex - offset - 1) % size + 1]
+        if type(row) == "table" and PublicText(row.text) then
+            kept = kept + 1
+            rows[kept] = row
         end
     end
     ring.lines, ring.count, ring.limit, ring.next = rows, kept, limit, kept % limit + 1
@@ -593,8 +602,7 @@ function C.HistorySnapshot()
     local stamp, masked = S.Text("Saved message"), MaskWhispers()
     for _, tab in ipairs(tabs) do
         local ring = tab.ring
-        Fit(ring, LineLimit())
-        for offset = 1, ring.count do
+        for offset = 1, ReadCount(ring, LineLimit()) do
             local row = ring.lines[(ring.next - offset - 1) % ring.limit + 1]
             local saved = ArchiveText(row, masked)
             if saved then
@@ -615,8 +623,7 @@ function C.WhisperSnapshot()
     local contacts = {}
     if MaskWhispers() or type(ring) ~= "table" then return contacts end
     local peers = {}
-    Fit(ring, LineLimit())
-    for offset = 1, ring.count do
+    for offset = 1, ReadCount(ring, LineLimit()) do
         local row = ring.lines[(ring.next - offset - 1) % ring.limit + 1]
         if type(row) == "table" and PublicText(row.text) and #row.text <= MAX_TEXT and PublicText(row.peer) then
             local contact = peers[row.peer]
@@ -638,9 +645,8 @@ end
 function C.WhisperLines(matches, limit)
     local ring, rows = Store().whispers, {}
     if MaskWhispers() or type(ring) ~= "table" or not Finite(limit) or limit < 1 then return rows end
-    Fit(ring, LineLimit())
     local nextOrder = C.whisperSequence + 1
-    for offset = 1, ring.count do
+    for offset = 1, ReadCount(ring, LineLimit()) do
         if #rows >= limit then break end
         local row = ring.lines[(ring.next - offset - 1) % ring.limit + 1]
         if type(row) == "table" and PublicText(row.text) and #row.text <= MAX_TEXT and PublicText(row.peer)
