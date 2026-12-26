@@ -60,13 +60,24 @@ local function Current()
     Refresh()
 end
 
+local function SamePins(current, pins)
+    if not current then return not next(pins) end
+    for id in pairs(pins) do if current[id] ~= true then return false end end
+    for id in pairs(current) do if not pins[id] then return false end end
+    return true
+end
+
 local function Store(list)
     if not CurrentSession() then return false end
     if Editor.editPins then
         local state = S.ModuleState("bags")
         if not state then return false end
-        P.InventoryIndex.PinOwner(state, S.Config("bags").personalPins).pinned = list[1] and list[1].items or {}
-        P.InventoryView.Request()
+        local config = S.Config("bags")
+        local owner = P.InventoryIndex.PinOwner(state, config.personalPins)
+        local pins = list[1] and list[1].items or {}
+        if SamePins(owner.pinned, pins) then return true end
+        owner.pinned = pins
+        P.InventoryControls.PinsChanged(config)
         return true
     end
     local encoded = Model.EncodeCategories(list)

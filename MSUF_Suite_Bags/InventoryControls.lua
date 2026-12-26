@@ -77,6 +77,19 @@ local function SelectCategory(button, mouseButton)
     Request()
 end
 
+local function RefreshPins(view)
+    if not view.active then return end
+    -- A hidden parent can show old rows before the next build. nil is a valid bag selection.
+    view.context.selected = false
+    if view.frame:IsVisible() then view.Request() end
+end
+
+function Controls.PinsChanged(config)
+    if not config.showPinned then return end
+    RefreshPins(P.InventoryView)
+    RefreshPins(P.BankInventory)
+end
+
 local function DropCategory(button)
     if NS.IsCombatLocked() then return end
     local kind, itemID = GetCursorInfo()
@@ -84,7 +97,11 @@ local function DropCategory(button)
     local state = State()
     if not state then return end
     if button.categoryKey == "pinned" then
-        state.pinned[itemID] = true
+        if not state.pinned[itemID] then
+            state.pinned[itemID] = true
+            Controls.PinsChanged(M.config)
+        end
+        return ClearCursor()
     else
         local number = CustomNumber(button.categoryKey)
         local categories = Model.DecodeCategories(M.config.customCategories)

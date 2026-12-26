@@ -61,7 +61,7 @@ local function MatchScope(view)
         if c.inventoryView ~= NS.BagsView.CATEGORIES or c.collapseCategorySidebar then return false end
     end
     if selected == "keyring" then return false end
-    if view.renderedTab then return selected == "tab:" .. view.renderedTab end
+    if view.renderedTab then return view.context.selected == "all" and selected == "tab:" .. view.renderedTab end
     if selected ~= view.context.selected then return false end
     if selected and selected ~= "all" then return true end
     return view.smartQuery and view.smartQuery:find("%S") and NS.InventoryRules.HasTerms(view.model.queryRule)
