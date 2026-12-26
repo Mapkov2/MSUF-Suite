@@ -236,8 +236,8 @@ end
 -- changes and the authored Forever icon sizes/positions.
 function P.EnsureRetailForeverCooldownLayout()
     local installation = Suite.RootDB and Suite.RootDB.installation
-    if Suite.Client.isForever or type(installation) ~= "table" or installation.status ~= "complete"
-        or installation.profile ~= "forever" or installation.foreverAnchorRevision == 1 then
+    if Suite.Client.isForever or type(installation) ~= "table" or installation.status ~= "complete" or installation.profile ~= "forever"
+        or installation.foreverAnchorRevision == 1 or (installation.frameProfileName and installation.frameProfileName ~= P.Active()) then
         return false
     end
     local config = Suite.DB and Suite.DB.suite and Suite.DB.suite.modules

@@ -901,6 +901,27 @@ do
         "activating the receipt's own profile did not run the pending resource stack repair once")
 end
 Suite.CDM = { DEFAULTS_VERSION = 3, FRAME_ANCHORS = { [14] = "player" } }
+do
+    local previous = MSUF_ActiveProfile
+    assert(MSUF_SwitchProfile(DB.GetActiveProfileName()))
+    local name = assert(P.Active())
+    local receipt = { status = "complete", profile = "forever", frameProfileName = "OtherProfile" }
+    local config = { enabled = true, ext_anchor = 3, def_x = 137, specPositions = false, defaultsVersion = 0 }
+    Suite.RootDB.installation = receipt
+    Suite.DB.suite.modules.cooldownManager = config
+    for _, y in ipairs({ -380, -100 }) do
+        config.ext_y = y
+        assert(not P.EnsureRetailForeverCooldownLayout() and receipt.foreverAnchorRevision == nil
+            and config.ext_y == y and config.def_x == 137 and config.defaultsVersion == 0,
+            "a different profile took or consumed the named Forever layout repair")
+    end
+    receipt.frameProfileName, config.ext_y = name, -380
+    assert(P.EnsureRetailForeverCooldownLayout() and receipt.foreverAnchorRevision == 1
+        and config.def_x == 0 and config.specPositions == false, "owner did not receive its repair")
+    config.ext_anchor, config.ext_y = 3, -380
+    assert(not P.EnsureRetailForeverCooldownLayout() and config.ext_y == -380, "repair ran twice")
+    assert(MSUF_SwitchProfile(previous))
+end
 local foreverCooldowns = { enabled = true, ext_anchor = 3, ext_y = -380, defaultsVersion = 0 }
 Suite.DB.suite.modules.cooldownManager = foreverCooldowns
 Suite.RootDB.installation = { status = "complete", profile = "forever" }
