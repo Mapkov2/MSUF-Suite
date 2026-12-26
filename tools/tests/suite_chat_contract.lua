@@ -2211,6 +2211,25 @@ do
     module.config.windowHeight = 80
     module:Refresh()
     assert(minimal.panel.points[1][5] == 30 and tools.buttons[2] == search)
+    -- "Use class color for sidebar icons" colors the sidebar alone, never the header's icons, on or switched off again.
+    for _, classColor in ipairs({ true, false }) do
+        module.config.sidebarPanel, module.config.sidebarClassColor = classColor, classColor
+        module:Refresh()
+        if classColor then assert(math.abs(minimal.buttons[1].glyph.color[1] - 0.2) < 0.01) end
+        for _, entry in ipairs(tools.social) do
+            local icon, glyph = entry.button, entry.glyph
+            local rest = table.concat(glyph.color, " ")
+            for _, fighting in ipairs({ false, true }) do
+                inCombat = fighting
+                icon.scripts.OnEnter(icon)
+                assert(math.abs(glyph.color[1] - 0.2) > 0.01 and math.abs(entry.highlight.color[1] - 0.2) > 0.01,
+                    "a header icon took the sidebar's class color under the pointer")
+                if fighting then icon.scripts.OnLeave(icon) else module.panelDelegate.scripts.OnLeave(module.panelDelegate) end
+                assert(table.concat(glyph.color, " ") == rest, "a header icon looks different after the pointer left it")
+            end
+            inCombat = false
+        end
+    end
     -- The three header icons keep hover-only tools awake, on the icon itself (combat) and on its secure delegate.
     module.config.toolbarHoverOnly = true
     module:Refresh()

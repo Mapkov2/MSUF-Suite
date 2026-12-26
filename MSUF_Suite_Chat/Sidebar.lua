@@ -36,11 +36,13 @@ end
 function C.RefreshSidebarButton(self, entry)
     local c = self.config
     local hovered = entry.button.hovered
-    local color = self.sidebarClassColor or (hovered and c.accentColor or c.tabActiveColor)
+    -- The header's icons share the art, not the sidebar's class color.
+    local classColor = not entry.header and self.sidebarClassColor
+    local color = classColor or (hovered and c.accentColor or c.tabActiveColor)
     local r, g, b = RGB(color)
     if entry.definition.option then r, g, b = 1, 1, 1 end
-    entry.glyph:SetVertexColor(r, g, b, hovered and 1 or 0.94)
-    Tint(entry.highlight, self.sidebarClassColor or c.accentColor, hovered and 20 or 0)
+    entry.glyph:SetVertexColor(r, g, b, (hovered or entry.header) and 1 or 0.94)
+    Tint(entry.highlight, classColor or c.accentColor, hovered and 20 or 0)
 end
 
 local RefreshSidebarButton = C.RefreshSidebarButton
@@ -443,6 +445,7 @@ function C.PaintHeaderIcons(owner, c, live)
         for i = 1, 3 do
             local button = S.CreateFrame("Button", nil, owner)
             local entry = C.CreateSidebarArt(button, i)
+            entry.header = true
             button:SetPoint("LEFT", owner, "LEFT", (i - 1) * 26, 0)
             entry.glyph:SetSize(16, 16)
             if live then
