@@ -38,21 +38,21 @@ local function Scan()
     M.rows = rows
     S.ToolListWindow.Refresh(M)
 end
-local function Summary()
+local function Summary(self, filtered)
     local unbound, overridden = 0, 0
-    for _, row in ipairs(M.rows) do
+    for _, row in ipairs(filtered) do
         if row.unbound then unbound = unbound + 1 end
         if row.overridden then overridden = overridden + 1 end
     end
-    local scope = M.onlyIssues and S.Text("Issues only") or S.Text("All entries")
-    return S.Text("%s · %d shown · %d unbound · %d overridden", true):format(scope, #M.rows, unbound, overridden)
+    local scope = self.onlyIssues and S.Text("Issues only") or S.Text("All entries")
+    return S.Text("%s · %d shown · %d unbound · %d overridden", true):format(scope, #filtered, unbound, overridden)
 end
 function M:Open()
     M.onlyIssues = M.config.onlyIssues == true
     Scan()
     return S.ToolListWindow.Open(self, { title = "Action and key review", rows = function() return self.rows end,
         help = "A snapshot of your keys and Suite action bars; refresh after changes.",
-        empty = "No matching entries. Enable Suite action bars to include action slots.",
+        noMatches = "No matching entries. Enable Suite action bars to include action slots.",
         status = Summary,
         actions = {
             { label = "Refresh review", run = Scan, role = "primary" },

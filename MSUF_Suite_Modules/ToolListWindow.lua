@@ -137,7 +137,9 @@ local function DrawRows(window)
             button:Hide()
         end
     end
-    window.details:SetText(selected and selected.detail or S.Text(window.spec.empty or "Select an entry to see its details."))
+    -- Some lists use empty as their selection prompt. Only noMatches requires an empty result.
+    local hint = #window.filtered == 0 and window.spec.noMatches or window.spec.empty
+    window.details:SetText(selected and selected.detail or S.Text(hint or "Select an entry to see its details."))
     window.details:SetHeight(math.max(67, window.details:GetStringHeight() + 6))
     window.detailsChild:SetHeight(window.details:GetHeight())
     window.counter:SetText(S.Text("%d–%d of %d"):format(#window.filtered == 0 and 0 or window.offset + 1,
@@ -190,7 +192,7 @@ local function Refresh(window)
         local row = filtered[window.offset + 1]
         window.selected = row and row.key
     end
-    if window.spec.status then window.status:SetText(window.spec.status(window.owner) or "") end
+    if window.spec.status then window.status:SetText(window.spec.status(window.owner, filtered) or "") end
     local selectedTab = window.spec.currentTab and window.spec.currentTab(window.owner)
     for i = 1, #window.tabs do
         local tab, entry = window.tabs[i], window.spec.tabs and window.spec.tabs[i]
