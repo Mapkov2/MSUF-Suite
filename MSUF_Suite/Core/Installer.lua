@@ -570,7 +570,8 @@ local function ShowPage(f)
     -- Forever leaves the cooldown panel free for a two-line preset notice.
     local showCooldowns = page == 2 and not Suite.Client.isForever
     f.status:SetHeight(page == 2 and not showCooldowns and 40 or 17)
-    f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 36, showCooldowns and -141 or scaling and -376 or -403)
+    -- The one line no control covers: above the buttons, or above the cards where the cooldown panel reaches down to them.
+    f.status:SetPoint("TOPLEFT", f, "TOPLEFT", 36, showCooldowns and -91 or page == 2 and -403 or -438)
     local total, shownStep = StepNumber(REVIEW_STEP), StepNumber(page)
     if f.quick then total, shownStep = 2, page == 2 and 1 or 2 end
     f.step:SetText(complete and Text("Done") or shownStep and ("%d / %d"):format(shownStep, total) or "")

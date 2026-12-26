@@ -249,6 +249,52 @@ do
     f:Hide()
 end
 
+-- A refusal is readable on every page: no control and no text of the page shares its line. Controls are frames above the
+-- window's own texts, so one on the same line would cover it.
+for _, forever in ipairs({ false, true }) do
+    local Suite = H.Setup({ root = root, forever = forever })
+    assert(Suite.Installer.Open())
+    local f = MSUFSuiteInstallFrame
+    local function Edges(widget)
+        local p = widget.point
+        assert(p[2] == f and p[1] == p[3])
+        local top = p[1] == "TOPLEFT" and -p[5] or f:GetHeight() - p[5] - widget:GetHeight()
+        return top, top + widget:GetHeight()
+    end
+    local function CheckClear(name)
+        local top, bottom = Edges(f.status)
+        local shown = { f.next, f.back, f.close, f.keepFrames, f.cooldowns, f.colorLabel, f.colorFixedNote, f.moduleScroll,
+            f.moduleLegend, f.moduleFilterBox, f.moduleReset, f.scaleToggle, f.scaleControls, f.scaleHint, f.title,
+            f.layoutPreview.frameColorHint }
+        if f.body:GetText() ~= "" then shown[#shown + 1] = f.body end
+        for _, list in ipairs({ f.layoutCards, f.colors, f.review, f.progress, f.done, f.layoutPreview.frameColors[1].buttons,
+            f.layoutPreview.frameColors[2].buttons }) do
+            for _, widget in ipairs(list) do shown[#shown + 1] = widget end
+        end
+        for index, widget in ipairs(shown) do
+            if widget:IsShown() then
+                local first, last = Edges(widget)
+                assert(last <= top or first >= bottom, ("%s, %s: control %d (%d to %d) covers the status line (%d to %d)")
+                    :format(forever and "Forever" or "Retail", name, index, first, last, top, bottom))
+            end
+        end
+    end
+    for _, name in ipairs({ "presets", "colors", "modules", "scaling", "review" }) do
+        f.next.scripts.OnClick()
+        CheckClear(name)
+        if name == "scaling" then
+            f.scaleToggle.scripts.OnClick()
+            CheckClear("scaling on")
+        end
+    end
+    H.combat = true
+    f.next.scripts.OnClick()
+    H.combat = false
+    assert(f.status:GetText():find(Suite.Text("Finish combat first."), 1, true), "Install in combat gave no reason")
+    CheckClear("refused install")
+    f:Hide()
+end
+
 -- Automatic setup respects an existing MSUF layout. Manual setup starts with the preset's frames.
 do
     local Suite = H.Setup({ root = root, forever = false })
