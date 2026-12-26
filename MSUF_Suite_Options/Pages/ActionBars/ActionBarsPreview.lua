@@ -152,6 +152,7 @@ local function Font(label, config, prefix, group, default, x, y, size, color, sh
     if point then x, y = 0, 0 else point = default end
     label:ClearAllPoints()
     label:SetPoint(point, owner, point, x + config[prefix .. group .. "X"], y + config[prefix .. group .. "Y"])
+    label:SetJustifyH(point:find("LEFT", 1, true) and "LEFT" or point:find("RIGHT", 1, true) and "RIGHT" or "CENTER")
     label:SetTextColor(P.RGB(color))
     label:SetShown(shown)
 end

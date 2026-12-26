@@ -53,6 +53,20 @@ do
     ui.flyoutSample = false
     config.borderSize, config.iconZoom, config.borderArt = border, zoom, art
 end
+-- Key and macro text is as wide as its button, so its side is the justification (runtime: Style.lua AnchorText).
+do
+    local tile = ui.tiles[1]
+    local function Sides(choice, key, name, count, message)
+        config.bar1KeybindPoint, config.bar1MacroPoint, config.bar1CountPoint = choice, choice, choice
+        ui.Paint()
+        assert(tile.key.justifyH == key and tile.name.justifyH == name and tile.count.justifyH == count, message)
+    end
+    Sides(1, "RIGHT", "CENTER", "RIGHT", "default text places ignore the side the bar uses")
+    Sides(2, "LEFT", "LEFT", "LEFT", "Top left text is not on the left")
+    Sides(3, "CENTER", "CENTER", "CENTER", "Top text is not centered")
+    Sides(4, "RIGHT", "RIGHT", "RIGHT", "Top right text is not on the right")
+    config.bar1KeybindPoint, config.bar1MacroPoint, config.bar1CountPoint = 1, 1, 1
+end
 config.bar1Spacing = 0
 ui.Paint()
 pixels(ui.canvas.width, 184, "zero-gap row")
