@@ -339,8 +339,10 @@ local function PaintCells(list, row, data)
     row.fitKey = list.fitKey
 end
 
+-- Versions are slot-local. A pooled button can reuse its record for a different slot or link.
 local function Changed(row, data, item, list)
     return row.item ~= item or row.count ~= data.count or row.version ~= item.version or row.loaded ~= item.loaded
+        or row.slotKey ~= item.key or row.itemLink ~= item.link
         or row.recentCountText ~= data.recentCountText
         or row.fitKey ~= list.fitKey or row.level ~= item.listLevel or row.track ~= item.listTrack
         or row.binding ~= item.binding or row.fontEpoch ~= list.fontEpoch
@@ -348,6 +350,7 @@ end
 
 local function Remember(row, data, item)
     row.item, row.count, row.version, row.loaded = item, data.count, item.version, item.loaded
+    row.slotKey, row.itemLink = item.key, item.link
     row.recentCountText = data.recentCountText
     row.level, row.track, row.binding = item.listLevel, item.listTrack, item.binding
 end
