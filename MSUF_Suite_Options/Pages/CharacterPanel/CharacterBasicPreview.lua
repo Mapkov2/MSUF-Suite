@@ -219,6 +219,9 @@ local function BuildWindow(parent, onPart)
     return win
 end
 
+-- A list row is one line: name, enchant, upgrade step, gems. Offsets from the icon, up to the card's right end.
+local LIST_NAME_WIDTH, LIST_ENCH_X, LIST_TRACK_X, LIST_GEMS_X = 164, 174, 246, 290
+
 local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
     local allowOverlay = state.enabled and state.detailsEnabled and state.inlineGear and not state.blizzardOnly
     local wide, list = mode == "wide", mode == "list"
@@ -243,8 +246,8 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
     if widget.name:IsShown() then
         widget.name:ClearAllPoints()
         local rightWide = side == "right" and wide
-        widget.name:SetPoint(rightWide and "TOPRIGHT" or "TOPLEFT", rightWide and (-size - 6) or (size + 6), -1)
-        widget.name:SetWidth(list and 210 or 142)
+        widget.name:SetPoint(rightWide and "TOPRIGHT" or "TOPLEFT", rightWide and (-size - 6) or (size + 6), list and -6 or -1)
+        widget.name:SetWidth(list and LIST_NAME_WIDTH or 142)
         widget.name:SetJustifyH(rightWide and "RIGHT" or "LEFT")
         widget.name:SetText(Tr(entry[8]))
         if q then widget.name:SetTextColor(q[1], q[2], q[3], 1) else SetTextColor(widget.name, pal.text) end
@@ -257,7 +260,8 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
         SetTextColor(widget.ench, isMissing and pal.danger or pal.success)
         widget.ench:SetText(wide and (isMissing and "! " .. Tr("Missing enchant") or Tr("Enchanted")) or Tr(entry[5]))
         local rightSide = side == "right"
-        widget.ench:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", rightSide and (-size - 5) or (size + 5), wide and -14 or -2)
+        widget.ench:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", rightSide and (-size - 5) or (size + (list and LIST_ENCH_X or 5)),
+            wide and -14 or list and -7 or -2)
         widget.ench:SetJustifyH(rightSide and "RIGHT" or "LEFT")
     end
     local showTrack = allowOverlay and state.showUpgradeTrack and not P.Suite.Client.isForever
@@ -268,7 +272,8 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
         SetTextColor(widget.track, entry[6] == "MAX" and pal.success or pal.muted)
         widget.track:SetText(entry[6] == "MAX" and Tr("MAX") or entry[6])
         local rightSide = side == "right"
-        widget.track:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", rightSide and (-size - 5) or (size + 5), wide and -25 or -14)
+        widget.track:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", rightSide and (-size - 5) or (size + (list and LIST_TRACK_X or 5)),
+            wide and -25 or list and -7 or -14)
         widget.track:SetJustifyH(rightSide and "RIGHT" or "LEFT")
     end
     local showGems = allowOverlay and state.showGems and (entry[7] or 0) > 0 and (not compact or side ~= "weapon")
@@ -279,8 +284,8 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
         if on then
             g:ClearAllPoints()
             local rightSide = side == "right"
-            local gx = rightSide and (-size - 12 - (i - 1) * 9) or (size + 5 + (i - 1) * 9)
-            g:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", gx, wide and -26 or -24)
+            local gx = rightSide and (-size - 12 - (i - 1) * 9) or (size + (list and LIST_GEMS_X or 5) + (i - 1) * 9)
+            g:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", gx, wide and -26 or list and -8 or -24)
             SetColor(g, i == 2 and pal.danger or pal.accent)
         end
     end
@@ -386,7 +391,7 @@ local function PaintSlotsAndTabs(win, mode, state, pal, isInspect, w, h)
         local sx = mode == "list" and 16 or mode == "wide" and 536 or 294
         local sy = mode == "list" and (54 + (idx - 1) * step) or (58 + (i - 1) * step)
         if mode == "list" and idx > 15 then win.slots[idx]:Hide()
-        else PaintSlot(win.slots[idx], entry, sx, sy, slotSize, "right", mode, state, pal, isInspect) end
+        else PaintSlot(win.slots[idx], entry, sx, sy, slotSize, mode == "list" and "left" or "right", mode, state, pal, isInspect) end
     end
     for i, entry in ipairs(WEAPON_SLOTS) do
         idx = idx + 1

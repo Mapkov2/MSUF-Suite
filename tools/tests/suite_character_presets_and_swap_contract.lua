@@ -49,7 +49,7 @@ local function MakeRegion(kind, parent)
     function region:GetWidth() return self.width end
     function region:GetHeight() return self.height end
     function region:GetSize() return self.width, self.height end
-    function region:SetWidth(w) self.width = w end
+    function region:SetWidth(w) self.width, self.ownWidth = w, w end
     function region:SetHeight(h) self.height = h end
     function region:SetSize(w, h) self.width, self.height = w, h end
     function region:ClearAllPoints() Wipe(self.points) end
@@ -73,7 +73,7 @@ local function MakeRegion(kind, parent)
     function region:SetText(t) self.text = t end
     function region:GetText() return self.text end
     function region:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a or 1 } end
-    function region:SetJustifyH() end
+    function region:SetJustifyH(side) self.justifyH = side end
     function region:SetWordWrap() end
     function region:SetFont() end
     function region:GetUnboundedStringWidth() return #(self.text or "") * 6 end
@@ -446,6 +446,59 @@ local function TestShellFirstSkinOrder()
         "Turning on solidSurfaces did not restore opaque Suite chrome")
 end
 
+-- Every part the Basic preview draws beside a slot keeps its own place: inside the window and its slot's card, off the
+-- other slots and off the other parts. Texts count with their font size and .55 of it per letter (0 0 is the window's top left corner).
+local function CheckBasicPlaces(win, view)
+    local function Edges(region)
+        if region == win then return 0, 0, win.width, win.height end
+        local a, b, c, d, e = unpack(region.points[1])
+        local relative, relativePoint, x, y = region.parent, a, b, c
+        if type(b) == "table" then relative, relativePoint, x, y = b, c, d, e end
+        local left, top, right, bottom = Edges(relative)
+        x = (relativePoint:find("RIGHT") and right or relativePoint:find("LEFT") and left or (left + right) / 2) + (x or 0)
+        y = (relativePoint:find("BOTTOM") and bottom or relativePoint:find("TOP") and top or (top + bottom) / 2) - (y or 0)
+        local w, h = region.width, region.height
+        if region.kind == "FontString" then
+            w, h = #region.text * region.fontSize * .55, region.fontSize
+            if region.ownWidth then w = math.min(w, region.ownWidth) end
+        elseif #region.points == 2 then
+            w = right - left - 2 * math.abs(x - left)
+        end
+        left = a:find("RIGHT") and x - w or a:find("LEFT") and x or x - w / 2
+        top = a:find("BOTTOM") and y - h or a:find("TOP") and y or y - h / 2
+        return left, top, left + w, top + h
+    end
+    local parts = {}
+    local function Part(name, region, card)
+        if not region:IsShown() then return end
+        local left, top, right, bottom = Edges(region)
+        assert(left >= 0 and top >= 0 and right <= win.width and bottom <= win.height,
+            view .. ": " .. name .. " is outside the window")
+        if card and card:IsShown() then
+            local cardLeft, cardTop, cardRight, cardBottom = Edges(card)
+            assert(left >= cardLeft and top >= cardTop and right <= cardRight and bottom <= cardBottom,
+                view .. ": " .. name .. " is outside its row")
+        end
+        for _, other in ipairs(parts) do
+            assert(left >= other.right or other.left >= right or top >= other.bottom or other.top >= bottom,
+                view .. ": " .. name .. " covers " .. other.name)
+        end
+        parts[#parts + 1] = { name = name, left = left, top = top, right = right, bottom = bottom }
+    end
+    for index, slot in ipairs(win.slots) do
+        if slot:IsShown() then
+            Part("slot " .. index, slot)
+            for _, field in ipairs({ "name", "ench", "track" }) do Part(field .. " " .. index, slot[field], slot.card) end
+            for gem = 1, 2 do Part("gem " .. gem .. " of " .. index, slot.gems[gem], slot.card) end
+        end
+    end
+    if not win.statsPane:IsShown() then return end
+    Part("DR mark", win.drPill)
+    for index, row in ipairs(win.statRows) do
+        for _, field in ipairs({ "val", "sub", "dr" }) do Part("stat " .. field .. " " .. index, row[field]) end
+    end
+end
+
 -- 4. Character Presets (CharacterPanelLooks) & Basic Live Preview (CharacterBasicPreview) on Retail & Forever.
 local function TestPresetsAndBasicPreview(isForever)
     _G.CreateFrame = function(kind, _, parent) return MakeRegion(kind, parent) end
@@ -493,7 +546,7 @@ local function TestPresetsAndBasicPreview(isForever)
             GlobalFontPath = function() return "font" end,
             SetFont = function() end,
         },
-        S = { SetFont = function() end },
+        S = { SetFont = function(fs, _, size) fs.fontSize = size end },
         SkinPageKit = { Engine = function() return engine end, LoadedEngine = function() return engine end },
         Combat = function() return false end,
         Get = function(_, k) return suiteCfg[k] end,
@@ -557,6 +610,16 @@ local function TestPresetsAndBasicPreview(isForever)
         P.CharacterBasicPreview.Paint(ui, trial, 680)
         assert(ui.basicWindow.model:IsShown() and skinDB.characterDetails.view == saved, "classic hover missed Basic")
         assert(win.slots[1].ench:GetText() == "VZ +", "compact enchant sample kept English annotation")
+        local details, wide = skinDB.characterDetails, skinDB.characterDetails.wideLayout
+        details.wideLayout = true
+        for _, view in ipairs({ "list" }) do
+            trial.previewCharacterView = view
+            P.CharacterBasicPreview.Paint(ui, trial, 680)
+            assert(win.slots[2].gems[2]:IsShown() and win.slots[1].ench:IsShown() and win.slots[1].track:IsShown()
+                and win.width == (view == "modern" and 760 or view == "list" and 380 or 540), "fixture: not the full " .. view)
+            CheckBasicPlaces(win, view)
+        end
+        details.wideLayout = wide
     end
     skinDB.theme.solidSurfaces = true
     local h2 = P.CharacterBasicPreview.Paint(ui, { enabled = true, mode = 1 }, 680)
