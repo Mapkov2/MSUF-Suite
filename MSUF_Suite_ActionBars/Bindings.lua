@@ -59,7 +59,9 @@ end
 
 -- The displayed key is also used by the cooldown icons. No range dot.
 function AB.BindingText(rec)
-    return KeyText((GetBindingKey(rec.command)))
+    local key = GetBindingKey(rec.command)
+    if not Public(key) then return "" end
+    return KeyText(key)
 end
 
 -- Read-only presentation metadata for action-button aura displays. The
@@ -79,7 +81,7 @@ function S.ActionBarButtonSwipe(button)
     end
 end
 
--- Key text of the suite button that presses a spell, for the cooldown
+-- Key text of the suite button for a spell or item, for the cooldown
 -- manager's icons (MSUF_Suite_CooldownManager/Keybinds.lua): the text that
 -- button shows. Candidates in key preference: each bar's own page in bar
 -- order, including independent bar 10, then bar 1's custom pages and
@@ -99,11 +101,11 @@ local MODIFIER_PAGES = { { "pageShift", "SHIFT-" }, { "pageCtrl", "CTRL-" }, { "
 local function Modified(key)
     return key:find("^ALT%-.") or key:find("^CTRL%-.") or key:find("^SHIFT%-.") or key:find("^META%-.")
 end
-local function PageKey(main, page, modifier)
+local function PageKey(main, slots, match, page, modifier)
     if not page or page <= 1 or AB.ReservedPage(M.config, page) then return "" end
     local first = (page - 1) * 12
     for i = 1, #main.buttons do
-        if spellSlots[first + i] then
+        if slots[first + i] == match then
             local key = GetBindingKey(main.buttons[i].command)
             if Public(key) and type(key) == "string" and key ~= "" then
                 if not modifier then return KeyText(key) end
@@ -116,19 +118,56 @@ local function PageKey(main, page, modifier)
     end
     return ""
 end
-local function CustomPagesKey(main, config, current)
+local function CustomPagesKey(main, config, current, slots, match)
     local text = ""
     if not current and main.hasTargetPages then
-        text = PageKey(main, config.pageFriendly)
-        if text == "" then text = PageKey(main, config.pageHostile) end
+        text = PageKey(main, slots, match, config.pageFriendly)
+        if text == "" then text = PageKey(main, slots, match, config.pageHostile) end
     end
     if text == "" and main.hasModifierPages then
         for i = 1, #MODIFIER_PAGES do
-            text = PageKey(main, config[MODIFIER_PAGES[i][1]], MODIFIER_PAGES[i][2])
+            text = PageKey(main, slots, match, config[MODIFIER_PAGES[i][1]], MODIFIER_PAGES[i][2])
             if text ~= "" then break end
         end
     end
     return text
+end
+local function IndependentMatch(rec, spell, match)
+    if spell then return AB.Painter.ButtonSpell(rec) == spell end
+    local action = rec.virtualAction
+    if not Public(action) or not action then return false end
+    local kind, id = action.kind, action.id
+    return Public(kind) and kind == "item" and Public(id) and id == match
+end
+local function BindingFor(current, slots, match, spell)
+    for index = 1, 10 do
+        local bar = AB.bars[index]
+        if bar then
+            for i = 1, #bar.buttons do
+                local rec = bar.buttons[i]
+                if not rec.virtual and slots[current and rec.slot or rec.base] == match
+                    or rec.virtual and IndependentMatch(rec, spell, match) then
+                    local text = AB.BindingText(rec)
+                    if text ~= "" then return text end
+                end
+            end
+        end
+    end
+    local main = AB.bars[1]
+    if main then
+        local text = CustomPagesKey(main, M.config, current, slots, match)
+        if text ~= "" then return text end
+    end
+    if main and not current and not M.config.disableFormPaging then
+        -- With the Moonkin opt-out bar 1 never reaches page 10.
+        for slot = FORM_FIRST, M.config.disableMoonkinPaging and MOONKIN_FIRST - 1 or FORM_LAST do
+            if slots[slot] == match then
+                local text = AB.BindingText(main.buttons[(slot - FORM_FIRST) % 12 + 1])
+                if text ~= "" then return text end
+            end
+        end
+    end
+    return ""
 end
 function S.ActionBarsBindingForSpell(spell, current)
     if not M.active then return nil end
@@ -141,34 +180,13 @@ function S.ActionBarsBindingForSpell(spell, current)
             if Public(slot) and type(slot) == "number" then spellSlots[slot] = true end
         end
     end
-    for index = 1, 10 do
-        local bar = AB.bars[index]
-        if bar then
-            for i = 1, #bar.buttons do
-                local rec = bar.buttons[i]
-                if spellSlots[current and rec.slot or rec.base]
-                    or (rec.virtual and AB.Painter.ButtonSpell(rec) == spell) then
-                    local text = AB.BindingText(rec)
-                    if text ~= "" then return text end
-                end
-            end
-        end
-    end
-    local main = AB.bars[1]
-    if main then
-        local text = CustomPagesKey(main, M.config, current)
-        if text ~= "" then return text end
-    end
-    if main and not current and not M.config.disableFormPaging then
-        -- With the Moonkin opt-out bar 1 never reaches page 10.
-        for slot = FORM_FIRST, M.config.disableMoonkinPaging and MOONKIN_FIRST - 1 or FORM_LAST do
-            if spellSlots[slot] then
-                local text = AB.BindingText(main.buttons[(slot - FORM_FIRST) % 12 + 1])
-                if text ~= "" then return text end
-            end
-        end
-    end
-    return ""
+    return BindingFor(current, spellSlots, true, spell)
+end
+-- The CDM owns the public slot-to-item cache for this binding generation.
+function S.ActionBarsBindingForItem(item, current, slots)
+    if not M.active then return nil end
+    if not S.Finite(item) or item <= 0 or not Public(slots) or type(slots) ~= "table" then return "" end
+    return BindingFor(current, slots, item)
 end
 
 -- Cold integration seam for separately owned native aura decorations. Callers

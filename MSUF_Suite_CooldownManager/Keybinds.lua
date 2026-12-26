@@ -17,15 +17,10 @@ local wipe = C.wipe
 local KIND = C.Const.KIND
 local DELAY = 0.2
 
--- Action slots and the binding command that presses each, in the order a
--- key is preferred: the eight Blizzard bars, the suite's bars 9 (slots
--- 13-24) and 10 (slots 109-120), then the form pages (stances, shapeshift
--- forms) that the main bar keys press, which only count when no other slot
--- has a key. With Blizzard's bars the suite commands have no keys, so slots
--- 109-120 fall through to their form page. The suite action bars answer for
--- themselves while they run (S.ActionBarsBindingForSpell). With "Keep key
--- labels stable across action pages and forms" off, the main bar keys count
--- only for the page they press now (MainPage).
+-- Running suite bars resolve their own buttons. In the native fallback
+-- keep the legacy bar 10 alias for spells only. Native items on 109-120
+-- belong to the main bar's form pages, never to independent buttons.
+local SPELL_ONLY = {}
 local RANGES = {
     { 1, 12, "ACTIONBUTTON" }, { 61, 72, "MULTIACTIONBAR1BUTTON" }, { 49, 60, "MULTIACTIONBAR2BUTTON" },
     { 25, 36, "MULTIACTIONBAR3BUTTON" }, { 37, 48, "MULTIACTIONBAR4BUTTON" }, { 145, 156, "MULTIACTIONBAR5BUTTON" },
@@ -38,6 +33,7 @@ for i = 1, #RANGES do
     local first, last, prefix = RANGES[i][1], RANGES[i][2], RANGES[i][3]
     for slot = first, last do
         local n = #SLOTS + 1
+        if prefix == "MSUFSUITE_BAR10_BUTTON" then SPELL_ONLY[n] = true end
         SLOTS[n], COMMANDS[n], MAIN[n] = slot, prefix .. ((slot - first) % 12 + 1), prefix == "ACTIONBUTTON"
     end
 end
@@ -81,7 +77,7 @@ local function FirstKey(wanted, match)
         end
     end
     for i = 1, #SLOTS do
-        if wanted[SLOTS[i]] == match and not (follow and MAIN[i]) then
+        if wanted[SLOTS[i]] == match and not (follow and MAIN[i]) and (match == true or not SPELL_ONLY[i]) then
             local key = BoundKey(COMMANDS[i])
             if key then return S.KeyText(key) end
         end
@@ -139,6 +135,11 @@ local function ItemLookup(item)
             end
         end
     end
+    local export = S.ActionBarsBindingForItem
+    if export then
+        local text = export(item, C.state.keybindStable == false, itemSlots)
+        if Public(text) and type(text) == "string" then return text end
+    end
     return FirstKey(itemSlots, item)
 end
 
@@ -146,8 +147,13 @@ end
 -- custom items) takes the key of its item action, else its use spell's.
 -- An item family goes by the rank the bags hold (categoryItem).
 function Keybinds.EntryText(entry)
-    local item = entry.src == "i" and entry.categoryItem or entry.itemID
-    if item and (entry.equipSlot or entry.src == "e" or entry.src == "i") then
+    local item = entry.itemID
+    if entry.src == "i" then
+        local category = entry.categoryItem
+        if not Public(category) then return "" end
+        item = category or item
+    end
+    if (entry.equipSlot or entry.src == "e" or entry.src == "i") and S.Finite(item) then
         local text = itemMap[item]
         if text == nil then
             text = ItemLookup(item)
