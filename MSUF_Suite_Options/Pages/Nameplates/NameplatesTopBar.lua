@@ -32,7 +32,14 @@ local function TextWidth(text)
     return math.ceil(measure(probe) or 0)
 end
 
-function TopBar.ResetCaption(kind) return Tr(RESET_LABEL):format(Tr(Workspace().Label(kind))) end
+function TopBar.ResetCaption(kind)
+    local label = Workspace().Label(kind)
+    -- Core also uses "Reset %s" for completed resets and "Enemy" for a reaction.
+    local host = P.Suite.HostBridge.Namespace()
+    local action = host and host.LOCALE == "deDE" and rawget(P.Suite.L, "msufsuite.nameplates.resetAction")
+    if action then return action:format(Tr(label == "Enemy" and "enemy" or label)) end
+    return Tr(RESET_LABEL):format(Tr(label))
+end
 
 function TopBar.ResetWidth()
     local width = MIN_WIDTH

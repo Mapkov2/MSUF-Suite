@@ -194,6 +194,13 @@ for _, locale in ipairs(LOCALES) do
         -- Search reads these unspaced language dictionaries with rawget. Each feature
         -- has semicolon-separated concept groups, with localized alternatives in each.
         local dictionaries = {}
+        if locale == "deDE" then
+            local key = "msufsuite.nameplates.resetAction"
+            local action = rawget(entries, key)
+            dictionaries[key] = true
+            Check(action == "%s zurücksetzen" and entries.enemy == "Gegner", "German nameplate reset must be an action")
+            if action then CheckEntry(locale, "Reset %s", action) end
+        end
         if locale == "koKR" or locale == "zhCN" or locale == "zhTW" then
             for _, feature in ipairs({ "particles", "groupDeathAlert", "actionTracker", "battleRes", "groupBloodlust", "cursorEffects" }) do
                 local key = "msufsuite.search." .. feature

@@ -11,6 +11,8 @@ local function T(english, text)
     if current == nil or current == english then L[english] = text end
 end
 
+L["msufsuite.nameplates.resetAction"] = "%s zurücksetzen"
+
 T("Bar fade duration (seconds)", "Überblenddauer der Leiste (Sekunden)")
 T("Target opacity (%)", "Zieldeckkraft (%)")
 T("Bar visibility", "Sichtbarkeit der Leiste")

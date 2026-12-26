@@ -2195,10 +2195,13 @@ def lua_quote(text):
 def write_locale(locale, entries):
     path = locale_path(locale)
     lines = [HEADER.format(name=LOCALE_NAMES[locale], locale=locale)]
-    # Search reads these locale-scoped values with rawget, outside T() coverage.
+    # Keep locale-specific forms and search terms read with rawget alongside T() entries.
     if path.is_file():
-        metadata = [(key, value) for key, value in pack_entries(read_source(path)).items()
-                    if key.startswith("msufsuite.search.")]
+        fields = pack_entries(read_source(path))
+        action = fields.get("msufsuite.nameplates.resetAction")
+        if action is not None:
+            lines.append(f'L["msufsuite.nameplates.resetAction"] = {lua_quote(action)}\n\n')
+        metadata = [(key, value) for key, value in fields.items() if key.startswith("msufsuite.search.")]
         if metadata:
             lines.append("-- Search-only terms for unspaced questions. Semicolons divide required concepts.\n")
             for key, value in metadata:
