@@ -142,6 +142,7 @@ MM.flushers.hoverSize = function()
         return
     end
     MM.ApplyHost()
+    MM.ResizeZoomExtent()
     if M.mapOwned then MM.ApplyMap(true) end
     MM.ApplyBorder()
     if M.config.showNorth then MM.ApplyNorth() end
@@ -196,7 +197,11 @@ function M:Refresh()
         end
     end
     if dirty.border or dirty.geometry or MM.style:IconSkinChanged(self.config) then MM.ApplyBorder() end
-    if dirty.input then MM.ApplyInput() end
+    if dirty.input then
+        MM.ApplyInput()
+    elseif dirty.geometry then
+        MM.ResizeZoomExtent()
+    end
     if dirty.input or dirty.geometry or dirty.border then MM.ApplyNorth() end
     if dirty.elements or dirty.geometry then MM.LayoutElements() end
     -- Detached buttons and the quick bar's order are profile state, not settings.

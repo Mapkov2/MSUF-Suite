@@ -378,6 +378,15 @@ local function Adopt(button, mode, zoomOut)
     -- Parked buttons sit in a hidden frame, so Blizzard's hover show never renders them.
     if mode == ZOOM.HIDE then MM.Place(button, MM.park, "CENTER", MM.park, "CENTER", 0, 0) end
 end
+
+-- Both buttons are anchored at BOTTOMRIGHT. Only their overhang changes with the host size.
+local zoomFromRight, zoomFromBottom, zoomRight, zoomBottom
+function MM.ResizeZoomExtent()
+    if not zoomFromRight then return end
+    MM.SetExtent("zoom", math.max(0, zoomFromRight - (MM.width or 0)), zoomRight,
+        math.max(0, zoomFromBottom - (MM.height or 0)), zoomBottom)
+end
+
 local function PlaceZoom(mode)
     local zoomIn, zoomOut = ZoomButtons()
     local host = MM.host
@@ -385,6 +394,7 @@ local function PlaceZoom(mode)
     Adopt(zoomOut, mode, true)
     if mode == ZOOM.HIDE or not zoomIn or not zoomOut then
         PlaceZoomOutGlyph(nil)
+        zoomFromRight = nil
         MM.SetExtent("zoom", 0, 0, 0, 0)
         return
     end
@@ -395,9 +405,9 @@ local function PlaceZoom(mode)
     local placed = MM.Place(zoomOut, holder, "BOTTOMRIGHT", host, "BOTTOMRIGHT", ox, oy, Native.ZoomScale(c, zoomOut, "zoomOut"), nil, level)
     PlaceZoomOutGlyph(placed and zoomOut or nil)
     MM.Place(zoomIn, holder, "BOTTOMRIGHT", host, "BOTTOMRIGHT", ix, iy, Native.ZoomScale(c, zoomIn, "zoomIn"), nil, level)
-    local width, height = MM.width or 0, MM.height or 0
-    MM.SetExtent("zoom", math.max(0, iw - width - ix, ow - width - ox), math.max(0, ix, ox),
-        math.max(0, iy + ih - height, oy + oh - height), math.max(0, -iy, -oy))
+    zoomFromRight, zoomFromBottom = math.max(iw - ix, ow - ox), math.max(iy + ih, oy + oh)
+    zoomRight, zoomBottom = math.max(0, ix, ox), math.max(0, -iy, -oy)
+    MM.ResizeZoomExtent()
     if not zoomIn:IsShown() then zoomIn:Show() end
     if not zoomOut:IsShown() then zoomOut:Show() end
 end
