@@ -2097,6 +2097,20 @@ RunTimers()
 assert(Bar(11).count==8 and Bar(11).emptySlots[3].shown and not Bar(11).buttons[3].button.shown,
     "empty stance slots must be passive Suite art")
 do
+    -- Empty stance slots follow the bar's own round buttons, also when only ShowEmpty lays them out.
+    local bar = Bar(11)
+    local function Mask() local mask = bar.slotMasks and bar.slotMasks[bar.emptySlots[4]] return mask and mask.attached and mask.texture end
+    local round = c.bar11RoundButtons
+    assert(not round and not Mask(), "a square stance bar masks its empty slots")
+    assert(S.Set("actionbars", "bar11RoundButtons", true)); RunTimers()
+    assert(bar.buttons[1].roundLook and Mask() == bar.buttons[1].roundLook.fill, "empty stance slots stayed square beside round buttons")
+    assert(S.Set("actionbars", "bar11ShowEmpty", false)); RunTimers()
+    assert(S.Set("actionbars", "bar11ShowEmpty", true)); RunTimers()
+    assert(Mask() == bar.buttons[1].roundLook.fill, "ShowEmpty laid out square slots on a round stance bar")
+    assert(S.Set("actionbars", "bar11RoundButtons", round)); RunTimers()
+    assert(not Mask(), "empty stance slots kept the round mask")
+end
+do
     local color, alpha = c.slotColor, c.slotAlpha
     for _, count in ipairs({ 3, 1, 2 }) do
         forms = count

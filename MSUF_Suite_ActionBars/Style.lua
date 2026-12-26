@@ -704,16 +704,17 @@ end
 -- style change (rebuild set), else only those of bars whose styleGen moved.
 function AB.StyleStanceSlot(bar, slot, style)
     slot:SetColorTexture(style.sr, style.sg, style.sb, style.slotAlpha)
+    local fill = M.config[bar.key.RoundButtons] and RoundLook().fill or style.fill
     local masks = bar.slotMasks
     local mask = masks and masks[slot]
-    if style.fill then
+    if fill then
         if not mask then
             mask = bar.header:CreateMaskTexture()
             mask:SetAllPoints(slot)
             bar.slotMasks = masks or {}
             bar.slotMasks[slot] = mask
         end
-        mask:SetTexture(style.fill, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetTexture(fill, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
         if not mask.attached then slot:AddMaskTexture(mask) end
         mask.attached = true
     elseif mask and mask.attached then
