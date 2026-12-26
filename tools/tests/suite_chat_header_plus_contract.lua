@@ -158,6 +158,20 @@ local function Run(client)
         Check(x == parts.tabs[2]:GetRight() - sample:GetLeft() + 14, ("%s: the preview's + stands at %s, its last tab ends at %s"):format(
             client, x, parts.tabs[2]:GetRight() - sample:GetLeft()))
     end
+    -- On the tab row itself the clock stands left of the four tools, wherever the row was moved to.
+    c.separateHeader, c.headerClock, c.headerClock24Hour, c.tabGap = false, true, true, 0
+    S.ReadInfoSource, S.NextMinute, S.ScheduleDataTick = function() return 9, 28 end, function() return 60 end, function() return { Cancel = function() end } end
+    for _, offset in ipairs({ 0, -60, 60 }) do
+        c.tabX = offset
+        Refresh()
+        S.ChatPaintMenuPreview(parts, c)
+        for where, header in pairs({ window = { M.visuals[general].headerClock, M.toolbar },
+            preview = { parts.visual.headerClock, parts.toolbar } }) do
+            local clock, tools = select(4, header[1]:GetPoint(1)), select(4, header[2]:GetPoint(1)) - header[2]:GetWidth()
+            Check(tools == offset + c.padding - 80 and clock == offset - 88,
+                ("%s: with the row moved by %d the %s's clock ends at %d, its tools start at %d"):format(client, offset, where, clock, tools))
+        end
+    end
     CreateFrame, COMBATLOG = create, nil
 end
 

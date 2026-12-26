@@ -39,7 +39,9 @@ function C.PaintClock(visual, frame, config, top, text)
     if tools and config.separateHeader then
         label:SetPoint("LEFT", frame, "TOPLEFT", 0, C.SeparateHeight(config) - 15)
     else
-        label:SetPoint("RIGHT", frame, "TOPRIGHT", tools and -(C.TOOLBAR_WIDTH + 8) or config.copyMessages and -56 or -8,
+        -- The tools move with the tab row (PlaceToolbar), the copy button does not.
+        local x = tools and (config.tabX or 0) - C.TOOLBAR_WIDTH - 8 or config.copyMessages and -56 or -8
+        label:SetPoint("RIGHT", frame, "TOPRIGHT", x,
             math.max(21, top) - (config.tabHeight or 24) / 2 + (config.tabY or 0))
     end
     label:SetWidth(tools and 80 or 94)
