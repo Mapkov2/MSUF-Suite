@@ -612,7 +612,7 @@ local function TestPresetsAndBasicPreview(isForever)
         assert(win.slots[1].ench:GetText() == "VZ +", "compact enchant sample kept English annotation")
         local details, wide = skinDB.characterDetails, skinDB.characterDetails.wideLayout
         details.wideLayout = true
-        for _, view in ipairs({ "list" }) do
+        for _, view in ipairs({ "modern", "list", "classic", "list" }) do
             trial.previewCharacterView = view
             P.CharacterBasicPreview.Paint(ui, trial, 680)
             assert(win.slots[2].gems[2]:IsShown() and win.slots[1].ench:IsShown() and win.slots[1].track:IsShown()

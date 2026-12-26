@@ -175,7 +175,7 @@ local function BuildStatsPane(win, onPart)
     win.ilvlText = Text(win.statsPane, 14, "CENTER")
     win.ilvlText:SetPoint("CENTER", win.ilvlCard, "CENTER", 0, 0)
     win.drPill = Text(win.statsPane, 8, "RIGHT")
-    win.drPill:SetPoint("TOPRIGHT", -10, -148)
+    win.drPill:SetPoint("TOPRIGHT", -10, -132)
     win.statRows = {}
     for i = 1, 7 do
         win.statRows[i] = {
@@ -284,7 +284,9 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
         if on then
             g:ClearAllPoints()
             local rightSide = side == "right"
-            local gx = rightSide and (-size - 12 - (i - 1) * 9) or (size + (list and LIST_GEMS_X or 5) + (i - 1) * 9)
+            -- A wide card holds them behind the upgrade step, on the same line.
+            local gx = rightSide and (-size - (wide and 34 or 12) - (i - 1) * 9)
+                or (size + (list and LIST_GEMS_X or wide and 34 or 5) + (i - 1) * 9)
             g:SetPoint(rightSide and "TOPRIGHT" or "TOPLEFT", gx, wide and -26 or list and -8 or -24)
             SetColor(g, i == 2 and pal.danger or pal.accent)
         end
@@ -349,6 +351,9 @@ local function PaintStats(win, state, pal, x, y, w, h, shown)
     local ry = 72
     for i, item in ipairs(STAT_DATA) do
         local row = win.statRows[i]
+        local subOn = showDR and item[3] ~= nil
+        -- The DR mark has the line above the first rating.
+        if subOn and not STAT_DATA[i - 1][3] then ry = ry + 14 end
         row.label:ClearAllPoints()
         row.label:SetPoint("TOPLEFT", 10, -ry)
         row.label:SetText(Tr(item[1]))
@@ -357,7 +362,6 @@ local function PaintStats(win, state, pal, x, y, w, h, shown)
         row.val:SetPoint("TOPRIGHT", -10, -ry)
         row.val:SetText(item[2])
         SetTextColor(row.val, pal.text)
-        local subOn = showDR and item[3] ~= nil
         row.sub:SetShown(subOn)
         row.dr:SetShown(subOn)
         if subOn then
@@ -397,8 +401,9 @@ local function PaintSlotsAndTabs(win, mode, state, pal, isInspect, w, h)
         idx = idx + 1
         if mode == "list" then win.slots[idx]:Hide()
         else
-            local baseX = mode == "wide" and 254 or 132
-            PaintSlot(win.slots[idx], entry, baseX + (i - 1) * 38, h - 60, slotSize, "weapon", mode, state, pal, isInspect)
+            -- Wide weapons carry a card each, centered under the two columns.
+            local baseX, weaponStep = mode == "wide" and 96 or 132, mode == "wide" and 196 or 38
+            PaintSlot(win.slots[idx], entry, baseX + (i - 1) * weaponStep, h - 60, slotSize, "weapon", mode, state, pal, isInspect)
         end
     end
     local labels = isInspect and { Tr("Character"), Tr("PvP"), Tr("Guild") } or { Tr("Character"), Tr("Reputation"), Tr("Currency") }
