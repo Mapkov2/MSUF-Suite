@@ -21,7 +21,7 @@ function Data.Texts()
     TEXTS = {
         { "Clock", "12:34", "clock" }, { "FPS", "60 FPS", "fps" }, { "Latency", "23 ms", "latency" },
         { "Coordinates", "42.1, 56.7", "coordinates" }, { "Durability", "100%", "durability" },
-        { "Location", "Current zone", "location" }, { "Weather", "Clear", "weather" },
+        { "Location", "Current zone", "location" }, { "Weather", "Clear sky", "weather" },
         { "Difficulty", "5H", "difficulty" }, { "CalendarDay", "12", "calendarDay" },
     }
     return TEXTS

@@ -43,7 +43,7 @@ do
     kind = 0; W.Event("WEATHER_CHANGED")
     check(reads == hiddenReads, "hidden weather still queried the client")
     assert(S.Set("minimap", "visibility", 1))
-    check(entry.label.text == "Clear" and reads == hiddenReads + 1, "visible weather stayed stale")
+    check(entry.label.text == "Clear sky" and reads == hiddenReads + 1, "visible weather stayed stale")
     kind = 99; W.Event("WEATHER_CHANGED")
     check(entry.label.text == "--", "unknown weather was presented as known")
 
@@ -51,13 +51,14 @@ do
     -- entries keep a readable tooltip and reserve room for large icon sizes.
     assert(S.SetMany("minimap", { infoWeatherDisplay = 2, infoWeatherIconSize = 48, infoWeatherBox = 2 }))
     local native = { [0] = 535593, [1] = 132852, [2] = 135857, [3] = 463521 }
-    local names = { [0] = "Clear", [1] = "Rain", [2] = "Snow", [3] = "Sandstorm" }
+    local names = { [0] = "Clear sky", [1] = "Rain", [2] = "Snow", [3] = "Sandstorm" }
+    local files = { [0] = "Clear", [1] = "Rain", [2] = "Snow", [3] = "Sandstorm" }
     for style = 1, 2 do
         assert(S.Set("minimap", "infoWeatherIconStyle", style))
         for value = 0, 3 do
             kind = value; W.Event("WEATHER_CHANGED")
             local path = style == 1 and native[value]
-                or "Interface\\AddOns\\MSUF_Suite\\Media\\Weather\\" .. names[value] .. ".tga"
+                or "Interface\\AddOns\\MSUF_Suite\\Media\\Weather\\" .. files[value] .. ".tga"
             check(entry.label.text == "" and not entry.label.shown and entry.icon.shown
                 and entry.icon.texture == path and entry.icon.width == 48 and entry.icon.height == 48,
                 "icon-only weather must use a native texture with no text")

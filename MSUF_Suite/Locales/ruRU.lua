@@ -1988,6 +1988,7 @@ T("Clear saved chat history", "Удалить сохранённую истор�
 T("Clear saved selection", "Очистить сохраненный выбор")
 T("Clear search", "Очистить поиск")
 T("Clear selection", "Очистить выбор")
+T("Clear sky", "Ясно")
 T("Clear target", "Сбросить цель")
 T("Clear the existing recipient and subject before applying this template.", "Очистите текущие адрес и тему перед применением шаблона.")
 T("Clear the saved Suite notices for this character?", "Удалить сохранённые уведомления Suite этого персонажа?")

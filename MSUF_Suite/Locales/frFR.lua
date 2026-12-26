@@ -1989,6 +1989,7 @@ T("Clear saved chat history", "Effacer l’historique de discussion enregistré"
 T("Clear saved selection", "Effacer la sélection enregistrée")
 T("Clear search", "Effacer la recherche")
 T("Clear selection", "Effacer la sélection")
+T("Clear sky", "Dégagé")
 T("Clear target", "Effacer la cible")
 T("Clear the existing recipient and subject before applying this template.", "Effacez le destinataire et l’objet actuels avant d’appliquer ce modèle.")
 T("Clear the saved Suite notices for this character?", "Effacer les alertes Suite enregistrées pour ce personnage ?")

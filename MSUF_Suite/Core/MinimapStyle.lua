@@ -261,12 +261,13 @@ end
 -- Shared by the live weather entry and the options preview. WeatherType and
 -- Blizzard's weather auras come from upstream/forever WeatherConstantsDocumentation
 -- and Blizzard_PetBattleUI/Shared/Blizzard_PetBattleUI.lua respectively.
-local WEATHER_TYPES = { [0] = "Clear", [1] = "Rain", [2] = "Snow", [3] = "Sandstorm", [4] = "Other weather" }
+local WEATHER_TYPES = { [0] = "Clear sky", [1] = "Rain", [2] = "Snow", [3] = "Sandstorm", [4] = "Other weather" }
 -- BattlePetAbility.IconFileDataID for auras 403, 229, 205 and 454. Use the
 -- actual icon assets directly: Forever's GetAbilityInfoByID returns nil for
 -- these records. Falling back to Suite art made both styles look identical.
 local WEATHER_BLIZZARD = { [0] = 535593, [1] = 132852, [2] = 135857, [3] = 463521 }
 local WEATHER_ART = "Interface\\AddOns\\MSUF_Suite\\Media\\Weather\\"
+local WEATHER_FILES = { [0] = "Clear.tga", [1] = "Rain.tga", [2] = "Snow.tga", [3] = "Sandstorm.tga" }
 
 function Style.WeatherHeight(c)
     local textSize = c.infoWeatherSize or RULES.infoWeatherSize.default
@@ -284,7 +285,7 @@ function Style.WeatherContent(c, kind)
     if c.infoWeatherDisplay == WEATHER.TEXT then return label, label end
     local file = "Interface\\Icons\\INV_Misc_QuestionMark"
     if WEATHER_BLIZZARD[kind] then
-        file = c.infoWeatherIconStyle == ICONS.FOREVER and WEATHER_ART .. name .. ".tga" or WEATHER_BLIZZARD[kind]
+        file = c.infoWeatherIconStyle == ICONS.FOREVER and WEATHER_ART .. WEATHER_FILES[kind] or WEATHER_BLIZZARD[kind]
     end
     return c.infoWeatherDisplay == WEATHER.ICON and "" or label, label, file
 end
