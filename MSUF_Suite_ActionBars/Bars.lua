@@ -153,13 +153,15 @@ end
 
 -- Restricted snippets. Button visibility: inside the button count, and
 -- filled unless empty slots are shown or a drag reveal bit (2 and up) is
--- set. Press-and-hold follows the spell and keeps its value when the
--- action identity is unreadable, so empower casts never flip mid-fight.
+-- set. An addon that runs its own click on an empty slot (GSE sequences)
+-- fills it, too. Press-and-hold follows the spell and keeps its value when
+-- the action identity is unreadable, so empower casts never flip mid-fight.
 AB.SNIPPET.NATIVE_BUTTON = [[
 local bar=self:GetParent()
 local action=self:GetAttribute("action")
 local show=action and (self:GetAttribute("index") or 1)<=(bar:GetAttribute("count") or 12)
-if show and not bar:GetAttribute("showempty") and (bar:GetAttribute("gridmask") or 0)<2 and not HasAction(action) then show=false end
+if show and not bar:GetAttribute("showempty") and (bar:GetAttribute("gridmask") or 0)<2 and not HasAction(action)
+    and self:GetAttribute("type")~="click" then show=false end
 if show then self:Show() else self:Hide() end
 ]]
 AB.SNIPPET.BUTTON = AB.SNIPPET.NATIVE_BUTTON .. [[

@@ -2502,6 +2502,27 @@ if nativeReuse then
     assert(Button(2,2).button.shown and not Button(2,2).button.attrs.statehidden,
         "suite show-empty option was lost")
     c.bar2ShowEmpty=false;M:Refresh()
+    -- GSE runs a sequence from an empty slot: type "click" on Blizzard's button. Nothing that sorts out empty slots
+    -- hides it, not even in combat; its neighbour stays hidden, and so does the button once GSE gives it back.
+    do
+        local used,free=Button(2,2).button,Button(2,3).button
+        local function Check(shown,after)
+            assert(used.shown==shown and (not used.attrs.statehidden)==shown and not free.shown and free.attrs.statehidden,
+                "a button with another addon's click "..(shown and "was hidden" or "stayed").." after "..after)
+        end
+        used:SetAttribute("type","click");used:Show();used:SetAttribute("statehidden",nil)
+        local function HideEmpty() c.bar2ShowEmpty=true;M:Refresh();c.bar2ShowEmpty=false;M:Refresh() end
+        HideEmpty();Check(true,"hiding empty slots")
+        cursor="spell";AB.ApplyDrag()
+        assert(free.shown,"a drag showed no empty slot")
+        cursor=nil;AB.ApplyDrag();Check(true,"a drag")
+        AB.Reveal(8,true);AB.Reveal(8,false);Check(true,"Edit Mode")
+        combat,MultiBarBottomLeft.numButtonsShowable=true,1
+        MultiBarBottomLeft:UpdateShownButtons();Check(true,"a Blizzard hide in combat")
+        combat,MultiBarBottomLeft.numButtonsShowable=false,12
+        RunTimers()
+        used:SetAttribute("type","action");HideEmpty();Check(false,"GSE gave it back")
+    end
     c.bar2Visibility=6;M:Refresh()
     assert(not Bar(2).header:IsShown(),"suite visibility did not hide the native bar")
     c.bar2Visibility=1;M:Refresh()

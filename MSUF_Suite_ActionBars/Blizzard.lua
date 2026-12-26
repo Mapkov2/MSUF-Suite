@@ -178,7 +178,8 @@ if self:GetAttribute("statehidden") then return end
 local bar=self:GetParent()
 local action=self:GetAttribute("action")
 local show=action and (self:GetAttribute("index") or 1)<=(bar:GetAttribute("count") or 12)
-if show and not bar:GetAttribute("showempty") and (bar:GetAttribute("gridmask") or 0)<2 and not HasAction(action) then show=false end
+if show and not bar:GetAttribute("showempty") and (bar:GetAttribute("gridmask") or 0)<2 and not HasAction(action)
+    and self:GetAttribute("type")~="click" then show=false end
 if show then self:Show() end
 ]]
 
