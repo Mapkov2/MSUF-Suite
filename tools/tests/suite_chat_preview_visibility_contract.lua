@@ -4,6 +4,7 @@
 -- or the dock is far from the window (read before Blizzard laid the dock out: the measured fit then shrank the
 -- window to a dot and 1:1 put it outside the canvas until a setting change), and when no rect exists at a paint.
 -- The rects come from a small anchor layout model (points, two-sided sizes, scales) over the menu world's stubs.
+-- The speech bubbles and the messenger's conversations show the chat's shape, as the live ones do.
 -- usage: lua suite_chat_preview_visibility_contract.lua <root> <flavor> <MSUF 7.0>
 local root = assert(arg[1]):gsub("\\", "/")
 local flavor = arg[2] or "Mainline"
@@ -71,7 +72,7 @@ File("MSUF_Suite_Modules/Runtime.lua", "MSUF_Suite_Modules", {})
 File("MSUF_Suite_Modules/Surfaces.lua", "MSUF_Suite_Modules", {})
 local runtime = { NS = Suite, Suite = Suite.Suite }
 for _, file in ipairs({ "Shared", "HeaderClock", "InputAnimation", "Appearance", "MinimalChrome", "Unread", "Sidebar", "Positions",
-    "Floating", "ToolbarGeometry", "Toolbar", "CompleteMessages", "Window", "PreviewSnapshot", "Preview" }) do
+    "Floating", "ToolbarGeometry", "Toolbar", "CompleteMessages", "Window", "PreviewSnapshot", "Preview", "Bubbles" }) do
     File("MSUF_Suite_Chat/" .. file .. ".lua", "MSUF_Suite_Chat", runtime)
 end
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
@@ -353,6 +354,54 @@ zoom.Pan(zoom.x + 30, zoom.y - 20)
 local ax, ay = Centre(ui.targets.bubbleNearby)
 local k = ui.canvas:GetEffectiveScale()
 Check(math.abs(ax - bx - 30 * k) < .01 and math.abs(ay - by + 20 * k) < .01, "the Speech bubbles do not move by the zoom's pan")
+-- The Skin engine is not loaded here: each family is one geometry, a texture keeps the one it was sliced to.
+do
+    local Skin, shaped, native = Suite.Skin, setmetatable({}, { __mode = "k" }), {}
+    for _, name in ipairs({ "GetWindowShape", "GetOwnedControlGeometry", "ShapeOwnedTexture" }) do native[name] = Skin[name] end
+    Skin.GetWindowShape = function(family, _, _, most) return "window " .. family .. " " .. tostring(most) end
+    Skin.GetOwnedControlGeometry = function(height, family) return "control " .. family .. " " .. height end
+    Skin.ShapeOwnedTexture = function(texture, geometry) shaped[texture] = geometry end
+    local saved = P.Get("chat", "uiShape")
+    local function Shape(value)
+        assert(P.Set("chat", "uiShape", value))
+        ui.runtimeRefresh()
+    end
+    local function Bubble(state, family)
+        local bubble = ui.views.bubbles.bubbles[1]
+        local ring = bubble.edges.ring
+        Check(shaped[bubble.fill] == (family and "window " .. family .. " 8"),
+            state .. ": the preview's speech bubble is not " .. (family or "square"))
+        Check((ring ~= nil and ring:IsShown()) == (family ~= nil) and bubble.edges[1]:IsShown() == (family == nil),
+            state .. ": the preview's speech bubble has the wrong edge")
+    end
+    Shape(3)
+    Bubble("Rounded chat", "rounded")
+    if P.supportsDropdownPreview then
+        local field = env.CreateFrame("Frame", nil, ui.viewport)
+        P.BindDropdownPreview(field, { previewModule = "chat", previewKey = function() return "uiShape" end })
+        field._msuf2DropdownPaint(4)
+        Bubble("Slanted under the pointer", "slanted")
+        field._msuf2DropdownPaint(nil)
+        Bubble("shape list closed", "rounded")
+    end
+    Shape(2)
+    Bubble("Square chat", nil)
+    local messenger = P.Get("chatMessenger", "enabled")
+    assert(P.Set("chatMessenger", "enabled", true))
+    Check(P.ChatPreviewExtras.Show(ui, "messenger", true), "the messenger view did not open")
+    Shape(4)
+    for index, tab in ipairs(ui.views.messenger.messenger.tabs) do
+        Check(tab.fill and shaped[tab.fill] == "control slanted 20",
+            "Slanted chat: conversation " .. index .. " of the messenger preview is not slanted")
+    end
+    Shape(2)
+    Check(shaped[ui.views.messenger.messenger.tabs[1].fill or 0] == nil, "Square chat: a conversation stayed slanted")
+    Shape(saved)
+    P.ChatPreviewExtras.Show(ui, "chat", true)
+    assert(P.Set("chatMessenger", "enabled", messenger))
+    for name, method in pairs(native) do Skin[name] = method end
+    mw:RunTimers()
+end
 P.ChatPreviewExtras.Show(ui, "chat", true)
 mw:RunTimers()
 Check(zoom.part == nil and zoom.partScale == nil and zoom.x == 0 and zoom.y == 0, "switching the view kept the part's zoom")

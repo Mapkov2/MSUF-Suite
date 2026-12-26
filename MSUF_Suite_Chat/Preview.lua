@@ -241,6 +241,12 @@ function S.ChatPaintPreviewSidebarHover(parts, entry)
     C.RefreshSidebarButton(parts.previewOwner, entry)
 end
 
+-- A conversation of the menu's messenger sample: the live tabs' control shape (MessengerWindow.lua FlatButton).
+function S.ChatPaintPreviewMessengerTab(fill, height, c, hex, opacity)
+    C.ShapeFill(fill, C.ControlShape(height, c))
+    C.Tint(fill, hex, opacity)
+end
+
 function S.ChatFitPreview(ui)
     local parts = ui.parts
     local left, right, top, bottom = S.ChatPreviewBounds(parts, ui.stage)

@@ -107,7 +107,7 @@ local function NewBubble(ui, stage, source)
     return bubble
 end
 
-local function PaintBubble(bubble, y)
+local function PaintBubble(bubble, y, c)
     local source = bubble.source
     local font = P.Suite.ResolveFont(Extras.Look(source, "font")) or P.Suite.GlobalFontPath()
     local text, width = bubble.text, Extras.Look(source, "width")
@@ -129,13 +129,18 @@ local function PaintBubble(bubble, y)
     bubble.fill:ClearAllPoints()
     bubble.fill:SetPoint("TOPLEFT", bubble.body, "TOPLEFT", -pad, pad)
     bubble.fill:SetPoint("BOTTOMRIGHT", bubble.body, "BOTTOMRIGHT", pad, -pad)
-    Tint(bubble.fill, Extras.Look(source, "fill"), Extras.Look(source, "opacity") / 100)
-    for _, edge in ipairs(bubble.edges) do Tint(edge, Extras.Look(source, "edge"), 1) end
+    local fill, alpha, edge = Extras.Look(source, "fill"), Extras.Look(source, "opacity") / 100, Extras.Look(source, "edge")
+    if P.PreviewCanvas.Runtime("MSUF_Suite_Chat", "ChatPaintPreviewBubble") then
+        P.S.ChatPaintPreviewBubble(bubble.fill, bubble.edges, c, fill, alpha, edge)
+    else
+        Tint(bubble.fill, fill, alpha)
+        for _, line in ipairs(bubble.edges) do Tint(line, edge, 1) end
+    end
     return shown + 2 * pad, height + 2 * pad
 end
 
 local function PaintBubbles(ui, view)
-    P.PreviewChoice(ID, view.stage, Extras.Refresh, ui)
+    local c = P.PreviewConfig(ID, view.stage, Extras.Refresh, ui)
     view.bubbles = view.bubbles or {}
     local y, wide = GAP, 0
     local sample = ui.bubbleSample and not Extras.Available("bubbles")
@@ -147,7 +152,7 @@ local function PaintBubbles(ui, view)
         bubble.box:SetShown(shown)
         bubble.handle:SetShown(on and ui.view == "bubbles")
         if shown then
-            local width, height = PaintBubble(bubble, y)
+            local width, height = PaintBubble(bubble, y, c)
             y, wide = y + height + GAP, math.max(wide, width)
         end
     end
@@ -178,9 +183,8 @@ local function BuildMessenger(ui, view)
         local tab = CreateFrame("Frame", nil, frame)
         tab:SetSize(LIST, TAB)
         tab:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -HEADER - 6 - (index - 1) * (TAB + 2))
-        local back = Fill(tab, "BACKGROUND")
-        back:SetAllPoints(tab)
-        Tint(back, index == 1 and "2a3a4a" or "1a222b", .92)
+        tab.fill = Fill(tab, "BACKGROUND")
+        tab.fill:SetAllPoints(tab)
         local marker = Fill(tab, "ARTWORK")
         marker:SetPoint("TOPLEFT")
         marker:SetPoint("BOTTOMLEFT")
@@ -208,6 +212,12 @@ local function PaintMessenger(ui, view)
     local m = view.messenger or BuildMessenger(ui, view)
     local width, height = P.Get(MESSENGER, "width"), P.Get(MESSENGER, "height")
     m.frame:SetSize(width, height)
+    local c = P.PreviewConfig(ID, view.stage, Extras.Refresh, ui)
+    local ready = P.PreviewCanvas.Runtime("MSUF_Suite_Chat", "ChatPaintPreviewMessengerTab")
+    for index, tab in ipairs(m.tabs) do
+        local hex = index == 1 and "2a3a4a" or "1a222b"
+        if ready then P.S.ChatPaintPreviewMessengerTab(tab.fill, TAB, c, hex, 92) else Tint(tab.fill, hex, .92) end
+    end
     m.text:SetFont(P.Suite.GlobalFontPath(), P.Get(MESSENGER, "fontSize"), "")
     m.text:SetWidth(math.max(1, width - LIST - 3 * PAD))
     P.SetTranslatedText(m.text, P.ChatPreviewText.Whisper())

@@ -17,6 +17,7 @@ local M = C.M
 M.cvars = { chatBubbles = true, chatBubblesParty = true, chatBubblesRaid = true }
 local HEARD_SECONDS, PASS_SECONDS = 0.6, 0.15
 local MAX_BUBBLES, MAX_HEARD = 64, 48
+local BUBBLE_CORNERS = 8
 -- ChatBubbleTemplate's nine-slice pieces (NineSliceLayouts "ChatBubble") and its tail.
 local CHROME = {
     "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
@@ -176,6 +177,22 @@ local function PrepareLooks(c)
     end
 end
 
+local function PaintBackdrop(fill, edges, shape, r, g, b, alpha, edgeR, edgeG, edgeB)
+    C.ShapeFill(fill, shape)
+    C.Color(fill, r, g, b, alpha)
+    for i = 1, 4 do
+        edges[i]:SetColorTexture(edgeR, edgeG, edgeB, 1)
+        edges[i]:SetShown(not shape)
+    end
+    C.ShapeOutline(edges, fill, shape, true, edgeR, edgeG, edgeB, 1)
+end
+
+-- A bubble of the menu's preview, in the chat settings `c` it shows.
+function S.ChatPaintPreviewBubble(fill, edges, c, hex, alpha, edgeHex)
+    local r, g, b = RGB(hex)
+    PaintBackdrop(fill, edges, C.PanelShape(BUBBLE_CORNERS, c), r, g, b, alpha, RGB(edgeHex))
+end
+
 local function Paint(view, keys)
     local look, region = looks[keys], view.region
     OwnFont(view, look.path, look.size)
@@ -187,16 +204,9 @@ local function Paint(view, keys)
     fill:ClearAllPoints()
     fill:SetPoint("TOPLEFT", region, "TOPLEFT", -pad, pad)
     fill:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", pad, -pad)
-    local shape = M.bubbleShape
-    C.ShapeFill(fill, shape)
-    C.Color(fill, look.fillR, look.fillG, look.fillB, look.alpha)
+    PaintBackdrop(fill, view.edges, M.bubbleShape, look.fillR, look.fillG, look.fillB, look.alpha,
+        look.edgeR, look.edgeG, look.edgeB)
     fill:Show()
-    for i = 1, 4 do
-        local edge = view.edges[i]
-        edge:SetColorTexture(look.edgeR, look.edgeG, look.edgeB, 1)
-        edge:SetShown(not shape)
-    end
-    C.ShapeOutline(view.edges, fill, shape, true, look.edgeR, look.edgeG, look.edgeB, 1)
     view.painted = keys
 end
 
@@ -343,7 +353,7 @@ function C.BubblesRefresh(self)
     end
     PrepareLooks(c)
     -- Bubbles are small: corners of at most 8 px whatever the strength.
-    M.bubbleShape = C.PanelShape(8, c)
+    M.bubbleShape = C.PanelShape(BUBBLE_CORNERS, c)
     -- Changed settings reach the bubbles already styled.
     for _, view in pairs(views) do
         local keys = view.source
