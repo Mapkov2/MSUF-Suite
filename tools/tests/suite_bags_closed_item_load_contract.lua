@@ -171,6 +171,50 @@ local function BankSets(client)
         "closed bank still listens for equipment-set layout")
 end
 
+-- The last setting that reads item data takes its waiting items and the listener along (badges are Retail's).
+local function BadgesOff()
+    local function Listening(W) return W.M.context.callbacks.GET_ITEM_INFO_RECEIVED ~= nil end
+    local function Open(levels)
+        local W = H.New(root, { client = "Mainline", catalogPresentation = true,
+            config = { inventoryView = 1, showItemLevel = levels, showBindBadge = true } })
+        W.sizes[0] = 8
+        W.Define(999, { cached = false, bind = 2, class = 4, equipLoc = "INVTYPE_HEAD" })
+        W.Put(0, 1, 999, 1)
+        W.Apply()
+        W.OpenBags()
+        W.Settle()
+        assert(next(W.M.pending) == 999 and Listening(W), "a cold badge does not wait for its item")
+        return W
+    end
+    local function Idle(W, case)
+        assert(next(W.M.pending) == nil and W.M.loads.count == 0 and not Listening(W), case .. " still waits for item data")
+    end
+    for _, levels in ipairs({ false, true }) do
+        local W = Open(levels)
+        W.S.Set("bags", "showItemLevel", false)
+        W.Settle()
+        assert(next(W.M.pending) == 999 and Listening(W), "item levels off dropped the badge's item")
+        W.S.Set("bags", "showBindBadge", false)
+        W.Settle()
+        Idle(W, "badges turned off in open bags")
+    end
+    -- The item arrives unheard while the bags are closed.
+    local W = Open(false)
+    W.CloseBags()
+    W.Settle()
+    assert(not Listening(W), "closed bags listen for item data")
+    W.data[999].cached = true
+    W.Fire("GET_ITEM_INFO_RECEIVED", 999, true)
+    W.S.Set("bags", "showBindBadge", false)
+    W.EnterCombat()
+    W.OpenBags()
+    W.Settle()
+    W.LeaveCombat()
+    W.Settle()
+    Idle(W, "badges turned off in closed bags")
+end
+
+if not arg[2] or arg[2] == "native" then BadgesOff() end
 for _, client in ipairs({ "Mainline", "Forever" }) do
     if not arg[2] or arg[2] == "native" then NativeLevels(client) end
     if not arg[2] or arg[2] == "index" then IndexLoads(client) end

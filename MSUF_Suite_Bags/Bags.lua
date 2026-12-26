@@ -353,9 +353,6 @@ local function HideItemLevels(self)
     for _, record in pairs(self.overlays) do
         if record.label then record.label:Hide() end
     end
-    ClearPending(self)
-    Loads.Reset(self.loads)
-    if not next(self.bankPending) then self.context:RemoveEvent("GET_ITEM_INFO_RECEIVED") end
     self.itemLevelsHidden = true
 end
 
@@ -385,6 +382,11 @@ function M:UpdateVisible()
     end
 
     if not self.config.showItemLevel and not self.config.showBindBadge then
+        if next(self.pending) or self.loads.count > 0 then
+            ClearPending(self)
+            Loads.Reset(self.loads)
+            self:ResumeItemInfo()
+        end
         StyleVisibleSlots(self, frame)
         return
     end
