@@ -160,7 +160,8 @@ local function QueueWindows()
     C_Timer.After(0, Flush)
 end
 
--- A cheap signature of the open windows: count, shown, docked and in use.
+-- A cheap signature of the open windows: count, docked or shown, and in use. A docked window is shown while its tab is
+-- selected, which the dock reports itself.
 local observedWindows = setmetatable({}, { __mode = "v" })
 local observedCount = 0
 local function WindowSignature()
@@ -173,7 +174,7 @@ local function WindowSignature()
             observedWindows[index], topologyChanged = frame, true
         end
         if frame then
-            local state = (frame:IsShown() and 1 or 0) + (frame.isDocked and 2 or 0) + (frame.inUse and 4 or 0)
+            local state = (frame.isDocked and 2 or frame:IsShown() and 1 or 0) + (frame.inUse and 4 or 0)
             signature = (signature * 8 + state) % 2147483629
         end
     end

@@ -256,6 +256,32 @@ whisper.inUse, whisper.shown = false, false
 Tick(0.6)
 RunNextFrame()
 Check(Count("windows") == windows + 3, "a closed window was not reported")
+-- Another tab of the dock shows its window and hides the other: a selection, no window change. Undocked, the same window
+-- does report being closed.
+first.isDocked, second.isDocked, second.shown = 1, 1, false
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
+Tick(0.6)
+RunNextFrame()
+local docked, selections = Count("windows"), Count("selection")
+first.shown, second.shown = false, true
+GENERAL_CHAT_DOCK.selected, SELECTED_CHAT_FRAME = first, first
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
+Tick(0.6)
+RunNextFrame()
+Check(Count("selection") > selections and Count("windows") == docked, "a tab change in the dock was reported as a window change")
+first.isDocked, second.isDocked = nil, nil
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
+Tick(0.6)
+second.shown = false
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
+Tick(0.6)
+RunNextFrame()
+Check(Count("windows") > docked, "undocked windows that closed were not reported")
+first.shown, second.shown = true, true
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
+Tick(0.6)
+RunNextFrame()
+windows = Count("windows") - 3
 -- The tab menu's Font Size stores a size without an event: a click, then the check.
 events.OnEvent(events, "GLOBAL_MOUSE_UP")
 storedSizes[2] = 18
