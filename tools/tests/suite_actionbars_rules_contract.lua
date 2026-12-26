@@ -9,7 +9,7 @@ local defaults, NS = Support.CatalogDefaults(root, "actionbars", "ActionBars")
 local ENUM = NS.ActionBarEnum
 local VIS, COND, TARGET, COMBINE = ENUM.VISIBILITY, ENUM.CONDITION, ENUM.TARGET_CONDITION, ENUM.COMBINE
 local rules = NS.SuiteCatalog.actionbars.rules
-local forever = Support.CatalogDefaults(root, "actionbars", "ActionBars", { isForever = true })
+local forever, foreverNS = Support.CatalogDefaults(root, "actionbars", "ActionBars", { isForever = true })
 assert(defaults.iconZoom == 6 and forever.iconZoom == 4, "keep the client defaults")
 for key, look in pairs(NS.ActionBarLookPresets) do
     assert(look.iconZoom == (key == ENUM.LOOK.FOREVER and 4 or 6), "preserve each preset's zoom")
@@ -203,6 +203,142 @@ config.bar12GroupOnly = true
 assert(AB.VisibilityDriver(12, VIS.CUSTOM, true) == "[petbattle][nopet] hide; [nogroup] hide; [nomounted] show; hide", "pet bar")
 assert(AB.VisibilityDriver(11, VIS.CUSTOM, false) == "hide", "stance bar without forms")
 assert(AB.VisibilityDriver(1, VIS.NEVER, true) == "hide", "Never")
+
+-- The overview and the three visibility miniatures read the same four solo samples.
+do
+    local failures = {}
+    local function CheckSamples(ns, sample)
+        local reduced, now = false, 1
+        local function Nothing() end
+        local function Shown() return true end
+        local function Script(self, event, fn) self[event] = fn end
+        local bridge = { MenuReducedMotion = function() return reduced end }
+        local options = { Suite = setmetatable({ HostBridge = bridge }, { __index = ns }),
+            Tr = ns.Text, ActionBarPreview = {}, SetTranslatedText = Nothing }
+        local env = setmetatable({ GetTime = function() return now end, CreateFrame = function()
+            return { SetScript = Script, SetSize = Nothing, SetPoint = Nothing, RegisterEvent = Nothing,
+                UnregisterEvent = Nothing, IsVisible = Shown }
+        end }, { __index = _G })
+        local function Load(path)
+            setfenv(assert(loadfile(root .. "/MSUF_Suite_Options/" .. path)), env)("MSUF_Suite_Options", options)
+        end
+        Load("Menu/PreviewMotion.lua")
+        Load("Pages/ActionBars/ActionBarsPreviewMotion.lua")
+        local bar = { index = 1 }
+        local function Check(label, idle, overIdle, combat, overCombat)
+            options.ActionBarsPreviewMotion.OverviewRule(bar, sample, "bar1")
+            if bar.atRest ~= idle or bar.overRest ~= overIdle or bar.inCombat ~= combat or bar.overCombat ~= overCombat then
+                local client = ns.Client.isForever and "Forever" or "Retail"
+                failures[#failures + 1] = client .. " " .. label .. " got "
+                    .. table.concat({ bar.atRest, bar.overRest, bar.inCombat, bar.overCombat }, ", ")
+            end
+        end
+        sample.bar1UseGlobalVisibility, sample.bar1GroupOnly = false, false
+        sample.bar1Alpha, sample.bar1FadeAlpha, sample.bar1FadeDuration = 100, 50, 0
+
+        -- A failed required condition hides even a bar with nonzero resting opacity.
+        sample.bar1Visibility, sample.bar1CondCombine = VIS.CUSTOM, COMBINE.ALL
+        sample.bar1CondCombat, sample.bar1CondMouseover = COND.YES, true
+        assert(ns.ActionBarConditionBody(sample, 1) == "[combat] fade; hide")
+        Check("all, combat and hover", 0, 0, 0.5, 1)
+        sample.bar1FadeAlpha = 100
+        Check("all, full resting opacity", 0, 0, 1, 1)
+        sample.bar1FadeAlpha = 0
+        Check("all, transparent at rest", 0, 0, 0, 1)
+        sample.bar1CondCombine, sample.bar1FadeAlpha = COMBINE.ANY, 50
+        assert(ns.ActionBarConditionBody(sample, 1) == "[combat] show; fade")
+        Check("any, combat or hover", 0.5, 1, 1, 1)
+
+        -- The per-bar group requirement precedes local and shared visibility rules.
+        sample.bar1Visibility, sample.bar1GroupOnly = VIS.ALWAYS, true
+        Check("always, grouped only", 0, 0, 0, 0)
+        sample.bar1GroupOnly = false
+        Check("always, group requirement removed", 1, 1, 1, 1)
+        sample.bar1UseGlobalVisibility, sample.globalVisibility, sample.bar1GroupOnly = true, VIS.MOUSEOVER, true
+        Check("shared mouseover, grouped only", 0, 0, 0, 0)
+        sample.bar1GroupOnly = false
+        Check("shared mouseover", 0.5, 1, 0.5, 1)
+
+        -- A hidden hit area remains selectable but must not wake its neighbour.
+        local motion, o = options.ActionBarsPreviewMotion, { bars = {}, status = { SetShown = Nothing } }
+        for index = 1, 2 do
+            o.bars[index] = { index = index, overview = o, IsShown = Shown, demoLabel = "Bar " .. index,
+                tag = { SetTextColor = Nothing }, rest = { SetShown = Nothing }, fade = {},
+                canvas = { SetAlpha = function(self, alpha) self.alpha = alpha end } }
+        end
+        local first, second = o.bars[1], o.bars[2]
+        sample.bar1UseGlobalVisibility, sample.bar1Visibility = false, VIS.CUSTOM
+        sample.bar2UseGlobalVisibility, sample.bar2Visibility, sample.bar2GroupOnly = false, VIS.MOUSEOVER, false
+        sample.bar2Alpha, sample.bar2FadeAlpha, sample.bar2FadeDuration = 80, 20, 0
+        local function Paint(combine, group, together)
+            sample.bar1CondCombine, sample.bar1GroupOnly, sample.mouseoverShowAll = combine, group, together
+            motion.OverviewRule(first, sample, "bar1")
+            motion.OverviewRule(second, sample, "bar2")
+            motion.Overview(o, sample)
+            assert(second.canvas.alpha == .2 and o.motion.armed == not reduced)
+        end
+        local function Point(label, expected)
+            motion.OverviewPointer(first, true)
+            assert(second.canvas.alpha == expected, label .. " revealed the wrong neighbour opacity on "
+                .. (ns.Client.isForever and "Forever" or "Mainline") .. ": " .. second.canvas.alpha)
+            motion.OverviewPointer(first, false)
+            assert(second.canvas.alpha == .2, label .. " did not return to rest")
+        end
+        local function Advance(phase)
+            now = now + 2
+            o.motion.frame:OnUpdate(2)
+            assert(o.phase == phase, "missing visibility sample " .. phase)
+        end
+        Paint(COMBINE.ALL, false, true)
+        Point("ALL hide", .2)
+        Advance(1)
+        assert(first.canvas.alpha == 0 and second.canvas.alpha == .8, "hidden ALL joined the idle demo")
+        Advance(2)
+        Advance(3)
+        Point("ALL fade in combat", .8)
+        Advance(4)
+        assert(first.canvas.alpha == 1 and second.canvas.alpha == .8, "combat demo lost its shared hover")
+        Paint(COMBINE.ANY, false, true)
+        Point("ANY fade", .8)
+        Advance(1)
+        Advance(2)
+        Advance(3)
+        Point("ANY direct show in combat", .2)
+        Paint(COMBINE.ANY, true, true)
+        Point("solo group gate", .2)
+        Paint(COMBINE.ANY, false, false)
+        Point("shared reveal off", .2)
+        reduced, sample.bar1FadeAlpha = true, 100
+        Paint(COMBINE.ALL, false, true)
+        Point("reduced motion, hidden", .2)
+        Paint(COMBINE.ANY, false, true)
+        Point("equal resting and hover opacity", .8)
+        sample.bar1CondCasting = COND.NO
+        Paint(COMBINE.ANY, false, true)
+        Point("passing context still accepts hover", .8)
+
+        -- A real fade request should reach the animation driver only for an eligible source.
+        local ramp = { SetFromAlpha = Nothing, SetToAlpha = function(self, value) self.target = value end,
+            SetDuration = function(self, value) self.duration = value end }
+        local group = { CreateAnimation = function() return ramp end, SetScript = Script,
+            Play = function(self) self.playing = true end, IsPlaying = function(self) return self.playing end }
+        function second.canvas:CreateAnimationGroup() return group end
+        reduced, sample.bar1CondCasting, sample.bar2FadeDuration = false, COND.IGNORE, .25
+        Paint(COMBINE.ALL, false, true)
+        Point("no ramp from hide", .2)
+        assert(not group.playing)
+        Paint(COMBINE.ANY, false, true)
+        motion.OverviewPointer(first, true)
+        assert(group.playing and ramp.target == .8 and ramp.duration == .25, "missing shared reveal ramp")
+        group.playing = false
+        group:OnFinished()
+        o.motion.frame:OnHide()
+        assert(not o.motion.armed, "hidden preview kept its visibility animation")
+    end
+    CheckSamples(NS, Config())
+    CheckSamples(foreverNS, forever)
+    assert(#failures == 0, table.concat(failures, "\n"))
+end
 
 ------------------------------------------------------------------ Masque
 local lib, joined = nil, {}

@@ -176,38 +176,39 @@ local function Match(suffix, choice, combat)
     return choice == E.CONDITION.NO
 end
 
-local function Custom(c, index, combat, over)
+-- Resolve the solo sample once per phase. A matching ANY context can still
+-- accept hover, unlike a direct show or hide from the visibility driver.
+local function SampleRule(c, index, mode, combat)
+    if mode == V.MOUSEOVER_OR_COMBAT then return combat, not combat end
+    if mode == V.MOUSEOVER then return false, true end
+    if mode == V.COMBAT then return combat, false end
+    if mode == V.OUT_OF_COMBAT then return not combat, false end
+    if mode ~= V.CUSTOM then return mode == V.ALWAYS, false end
     local p = Suite.ActionBarVisibilityPrefix(c, index)
     local all = c[p .. "CondCombine"] == E.COMBINE.ALL
-    local has, matched = false, all
+    local has = false
     for _, suffix in ipairs(customKeys) do
         local choice = c[p .. suffix] or 1
         if choice > 1 and (suffix ~= "CondHousing" or not Suite.Client.isForever) then
             has = true
-            if Match(suffix, choice, combat) ~= all then
-                matched = not all
-                break
-            end
+            if Match(suffix, choice, combat) ~= all then return not all, false end
         end
     end
     local context = Suite.ActionBarHasContext(c, index)
-    local hover = c[p .. "CondMouseover"]
-    if has and matched ~= all then return matched end
+    local hover = c[p .. "CondMouseover"] == true
     if all then
-        if context and not Suite.ActionBarContextPasses(c, index, customIdle) then return false end
-        return not hover or over
+        if context and not Suite.ActionBarContextPasses(c, index, customIdle) then return false, false end
+        return not hover, hover
     end
-    if context and Suite.ActionBarContextPasses(c, index, customIdle) then return true end
-    return hover and over or not (has or context or hover)
+    if context and Suite.ActionBarContextPasses(c, index, customIdle) then return true, hover end
+    return not (has or context or hover), hover
 end
 
-local function Visible(c, index, mode, combat, over)
-    if mode == V.CUSTOM then return Custom(c, index, combat, over) end
-    if mode == V.MOUSEOVER_OR_COMBAT then return over or combat end
-    if mode == V.MOUSEOVER then return over end
-    if mode == V.COMBAT then return combat end
-    if mode == V.OUT_OF_COMBAT then return not combat end
-    return mode == V.ALWAYS
+local function SampleAlpha(c, index, mode, combat, opacity, rest)
+    local shown, hover = SampleRule(c, index, mode, combat)
+    if shown then return opacity, opacity, hover end
+    if hover then return rest, opacity, true end
+    return 0, 0, false
 end
 
 -- Cache the four outcomes at paint time. No config walk or new label on a motion tick.
@@ -215,21 +216,20 @@ local labels = { "Always", "In combat", "Out of combat", "Mouseover", "Mouseover
 function Motion.OverviewRule(bar, c, key)
     local index = bar.index
     local mode = Suite.ActionBarVisibilityMode(c, index)
-    local hover = Suite.ActionBarHoverFade(c, index, mode)
+    local sampleMode = c[key .. "GroupOnly"] and V.NEVER or mode
+    local hover = Suite.ActionBarHoverFade(c, index, sampleMode)
     local opacity, rest = c[key .. "Alpha"] / 100, hover and c[key .. "FadeAlpha"] / 100 or 0
-    bar.atRest = Visible(c, index, mode, false, false) and opacity or rest
-    bar.inCombat = Visible(c, index, mode, true, false) and opacity or rest
-    bar.overRest = Visible(c, index, mode, false, true) and opacity or rest
-    bar.overCombat = Visible(c, index, mode, true, true) and opacity or rest
+    bar.atRest, bar.overRest, bar.hoverRest = SampleAlpha(c, index, sampleMode, false, opacity, rest)
+    bar.inCombat, bar.overCombat, bar.hoverCombat = SampleAlpha(c, index, sampleMode, true, opacity, rest)
     bar.fadeTime = hover and c[key .. "FadeDuration"] or 0
     bar.rule = Tr(labels[mode])
-    bar.hoverRule, bar.custom = hover, mode == V.CUSTOM
+    bar.custom = mode == V.CUSTOM
 end
 
 local function Display(o, animate)
     local combat = o.phase >= 3
     local focus = o.pointer or o.phase == 1 and o.demo or o.phase == 4 and o.combatDemo
-    local together = focus and focus.hoverRule and o.together
+    local together = focus and o.together and focus[combat and "hoverCombat" or "hoverRest"]
     for _, bar in pairs(o.bars) do
         if bar:IsShown() then
             local over = bar == focus or together
