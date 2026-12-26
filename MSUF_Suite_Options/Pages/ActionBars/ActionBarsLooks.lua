@@ -338,6 +338,7 @@ local function PaintOverview(o)
     local c = P.PreviewConfig(ID, o, PaintOverview, o)
     local look = Resolve(nil, c)
     local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
+    o.screenWidth, o.screenHeight = screenWidth, screenHeight
     local width, height = o:GetWidth(), o:GetHeight()
     local tagW, tagH, any = 0, 0, false
     for index = 1, COUNT do
@@ -407,7 +408,19 @@ local function MoveBars(move, dx, dy)
 end
 
 local function BindOverview(o)
-    local host = Suite.PreviewKit.NewHost(nil, { frame = o, paint = function() PaintOverview(o) end })
+    local function Ready()
+        if not o:IsVisible() then return false end
+        if not P.Combat() then return true end
+        o:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return false
+    end
+    -- Core can set the new UI scale later in the same event. Compare after the kit coalesces the signals.
+    local host = Suite.PreviewKit.NewHost(nil, { frame = o, paint = function(_, reason)
+        if reason == "viewport" then
+            if not Ready() or o.screenWidth == UIParent:GetWidth() and o.screenHeight == UIParent:GetHeight() then return end
+        end
+        PaintOverview(o)
+    end })
     o.kit = P.PreviewInteraction.Handles(host, {
         pixels = true, manualDrag = true, overlap = false, rekey = true, ownsCommitPaint = true,
         bindings = { ownerName = "MSUF_SuiteBarsOverview_NudgeOwner", activeName = "MSUF_SuiteBarsOverview_ActiveNudgeBox",
@@ -428,8 +441,22 @@ local function BindOverview(o)
             else HM.Navigate(Module().adapter.SetScope, "bar" .. bar.index) end
         end,
     })
-    o:SetScript("OnEvent", function() o.kit:Release() end)
-    o:SetScript("OnHide", function() o.pointer = nil o.kit:Release() end)
+    o:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then return o.kit:Release() end
+        if event == "PLAYER_REGEN_ENABLED" then o:UnregisterEvent(event) end
+        if Ready() then host:Request("viewport") end
+    end)
+    o:SetScript("OnShow", function()
+        host:Activate()
+        o:RegisterEvent("DISPLAY_SIZE_CHANGED")
+        o:RegisterEvent("UI_SCALE_CHANGED")
+        if Ready() then PaintOverview(o) end
+    end)
+    o:SetScript("OnHide", function()
+        o.pointer = nil
+        o:UnregisterAllEvents()
+        host:Deactivate()
+    end)
     o:SetScript("OnMouseUp", function(_, key) if key == "LeftButton" and not IsShiftKeyDown() then o.kit:Release() end end)
     P.PreviewCanvas.BindView(o.zoom, o):Handles(o.kit)
 end
@@ -454,7 +481,6 @@ local function NewOverview(column)
     o.zoomBar:SetPoint("TOPRIGHT", o, "TOPRIGHT", -12, -12)
     o.screen = CreateFrame("Frame", nil, o)
     o:SetScript("OnSizeChanged", PaintOverview)
-    o:SetScript("OnShow", PaintOverview)
     o:Hide()
     return o
 end

@@ -89,6 +89,39 @@ for index = 1, P.Suite.ActionBarCount do
 end
 Check(drawn == on and on > 0, "the overview draws " .. drawn .. " of " .. on .. " bars that are on")
 
+-- A display change can resize UIParent without resizing the preview column.
+do
+    local parent, fire = F.mw.env.UIParent, MenuWorld.FireScript
+    local width, height = parent:GetSize()
+    local columnW, columnH = overview:GetSize()
+    fire(overview, "OnShow")
+    Check(overview.events.DISPLAY_SIZE_CHANGED and overview.events.UI_SCALE_CHANGED, "overview misses display changes")
+    local config, paints = P.PreviewConfig, 0
+    P.PreviewConfig = function(id, frame, ...)
+        if frame == overview then paints = paints + 1 end
+        return config(id, frame, ...)
+    end
+    local function Matches()
+        local scale = overview.zoom.current
+        return math.abs(overview.screen:GetHeight() / scale - parent:GetHeight()) < .001
+            and math.abs(overview.screen:GetWidth() / scale - parent:GetWidth()) < .001
+    end
+    fire(overview, "OnEvent", "DISPLAY_SIZE_CHANGED")
+    parent:SetSize(width * 4 / 3, height * 4 / 3)
+    F.mw:RunTimers(1000)
+    Check(paints == 1 and Matches() and overview:GetWidth() == columnW and overview:GetHeight() == columnH,
+        "same-column display change kept the old screen")
+    fire(overview, "OnEvent", "UI_SCALE_CHANGED")
+    F.mw:RunTimers(1000)
+    Check(paints == 1, "same logical screen repainted the overview")
+    parent:SetSize(width, height)
+    fire(overview, "OnEvent", "UI_SCALE_CHANGED")
+    fire(overview, "OnEvent", "DISPLAY_SIZE_CHANGED")
+    F.mw:RunTimers(1000)
+    Check(paints == 2 and Matches(), "return to the original screen did not paint exactly once")
+    P.PreviewConfig = config
+end
+
 -- Ctrl-wheel, drag on empty space, and pan on a clickable bar all move just the preview.
 do
     local env, fire = F.mw.env, MenuWorld.FireScript
