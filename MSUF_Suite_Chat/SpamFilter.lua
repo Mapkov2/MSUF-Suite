@@ -110,7 +110,8 @@ local function Filter(_, _, text, sender, _, channel, _, _, _, _, baseName, _, l
     -- A delivery without a usable ID can still match a phrase. It cannot be
     -- compared for repeats because native windows would count as new messages.
     if hasID then
-        return RememberDecision(lineID, rules.seconds > 0 and IsRepeat(text, guid, channel))
+        -- The channel's own name: its number changes when the player sorts the channels.
+        return RememberDecision(lineID, rules.seconds > 0 and IsRepeat(text, guid, PublicText(baseName) or channel))
     end
     return false
 end

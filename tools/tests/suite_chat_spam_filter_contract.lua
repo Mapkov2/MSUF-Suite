@@ -132,6 +132,8 @@ Configure(true, " BOOST ; 50% [off]\nFree carry", 20, " Trade, LookingForGroup "
 assert(adds == 1 and guidReads == 1 and Deliver(frameA, "sale", 207), "unchanged refresh reset repeat state")
 now = 30
 assert(not Deliver(frameA, "sale", 208), "suppressed repeats incorrectly extended the time window")
+-- Sorting the channels gives a channel another number, not another name.
+assert(Deliver(frameA, "sale", 209, nil, "3. Trade"), "a renumbered channel let a repeat through")
 
 -- Even a previously cached discard must let an unreadable payload pass.
 local watch = strict and strict.Watch(source, { strict = true })
@@ -163,6 +165,8 @@ for i = 1, 530 do
 end
 assert(not Deliver(frameA, "shared text", 2000, nil, nil, nil, "Player-1"), "evicted text collision was retained")
 assert(Deliver(frameB, "shared text", 2001, nil, nil, nil, "Player-530"), "text index broke during ring reuse")
+assert(not Deliver(frameA, "no base name", 2002, nil, nil, "") and Deliver(frameA, "no base name", 2003, nil, nil, ""),
+    "a channel without a base name lost the repeat filter")
 
 local stale = filter
 Configure(false, "", 600, "")
@@ -171,6 +175,7 @@ assert(not stale(frameA, "CHAT_MSG_CHANNEL", "boost", "Speaker-Realm"), "stale c
 Configure(true, "carry", 0, "")
 assert(adds == 2 and not Deliver(frameA, "ring sentinel", 901), "disable retained decision or repeat state")
 assert(Deliver(frameA, "carry", 901 + 1), "phrase-only configuration failed")
+assert(Deliver(frameA, "carry", 903, nil, nil, ""), "a channel without a base name lost the phrase filter")
 chat.SpamFilterDisable()
 chat.SpamFilterDisable()
 assert(not filter and removes == 2, "module disable was not idempotent")
