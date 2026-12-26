@@ -337,7 +337,7 @@ local function PaintBoard(board, shell)
     end
     for index = count + 1, #board.slots do board.slots[index]:Hide() end
     local hint = board.hint
-    local stackedTools = width < hint.fullWidth + 158
+    local stackedTools = width < hint.fullWidth + board.toolsRoom
     hint:ClearAllPoints()
     hint:SetPoint("TOPLEFT", board, "TOPLEFT", 10, stackedTools and -44 or -10)
     hint:SetWidth(math.min(math.max(1, width - 20), hint.fullWidth))
@@ -406,6 +406,26 @@ local function Tools(board, shell)
         button:SetPoint("RIGHT", previous, "LEFT", -5, 0)
         previous = button
     end
+    -- Measure on the board's show, font and zoom notification, before drawing any windows.
+    local fit, compact = board.fit, board.fit:GetWidth()
+    board.toolsRoom = 158
+    P.MenuWorkspace.TrackZoomLayout(board, function()
+        if not board:IsVisible() or P.Combat() then return end
+        T.CenterButtonLabel(fit)
+        fit:SetWidth(compact)
+        P.PreviewCanvas.FitToolbarButton(fit)
+        local room = 158 + (fit:GetWidth() - compact)
+        local hint, text = board.hint, board.hint.text
+        local measure = text.GetUnboundedStringWidth or text.GetStringWidth
+        local previous = not text.GetUnboundedStringWidth and text:GetWidth()
+        if previous then text:SetWidth(0) end
+        local full = measure(text) + 24
+        if previous then text:SetWidth(previous) end
+        if room ~= board.toolsRoom or full ~= hint.fullWidth then
+            board.toolsRoom, hint.fullWidth, board.paintedWidth = room, full, nil
+        end
+        PaintBoard(board, shell)
+    end)
     local snap = Button("snap", "Snap on", 84, function(button)
         P.PreviewSnap.SetEnabled(not P.PreviewSnap.Enabled())
         P.SetButtonText(button, Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off"))
@@ -448,7 +468,6 @@ local function Board(shell)
     board.hint.text:SetWordWrap(true)
     board.hint.fullWidth = board.hint.text:GetStringWidth() + 24
     board.hint:SetSize(board.hint.fullWidth, 30)
-    board:SetScript("OnShow", function() PaintBoard(board, shell) end)
     board:SetScript("OnSizeChanged", function() PaintBoard(board, shell) end)
     return board
 end
