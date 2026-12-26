@@ -581,6 +581,8 @@ for _, key in ipairs({ "showBattleground", "class_showBattleground" }) do
         key .. " is open while reminders show only in dungeons and raids: " .. tostring(reason))
 end
 Check(Visibility.UsesGlobal("consumableVisibility"), "a greyed PvP choice lights Same as All reminders")
+picked:repaint()
+Check(ShowInText():find(("In 9 of %d areas"):format(total), 1, true), "only dungeons and raids did not show: " .. tostring(ShowInText()))
 Visibility.Inherit("consumableVisibility")
 Check(P.Get(ID, PVP[1]) == choices[1] and P.Get(ID, PVP[2]) == choices[2],
     "Same as All reminders changed a PvP switch greyed by Show only in dungeons and raids")

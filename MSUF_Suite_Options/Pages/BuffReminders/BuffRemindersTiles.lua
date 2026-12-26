@@ -114,15 +114,19 @@ function Tiles.ShownIn(part)
     return PERSONAL[part.key] and "kindPersonal" or GROUP_KIND[part.listGroup]
 end
 
+-- What "Show only in dungeons and raids" keeps off (Controller.lua).
+local OUTSIDE = { showWorld = true, showScenarios = true, showBattleground = true, showArena = true }
+
 -- Where the tile's reminders show now, in words: every area is on for All reminders and for the kind, or some are.
 function Tiles.ShownText(kind)
-    local data, rules = P.BuffRemindersRegistryData, P.catalog[ID].rules
+    local data, rules, inside = P.BuffRemindersRegistryData, P.catalog[ID].rules, P.Get(ID, "instancesOnly")
     local prefix, on, total = kind == "areas" and "" or kind:sub(5):lower() .. "_", 0, 0
     for _, areas in ipairs({ data.AREAS, data.PVP_AREAS }) do
         for _, area in ipairs(areas) do
             if not rules[area].hidden then
                 total = total + 1
-                if P.Get(ID, area) ~= false and P.Get(ID, prefix .. area) ~= false then on = on + 1 end
+                local shown = P.Get(ID, area) ~= false and P.Get(ID, prefix .. area) ~= false
+                if shown and not (inside and OUTSIDE[area]) then on = on + 1 end
             end
         end
     end
