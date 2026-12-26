@@ -429,7 +429,8 @@ function M:UpdateVisibility(resample)
 end
 
 local function StyleSlot(button, style, font)
-    button.label:SetText(NO_VALUE)
+    -- PaintSlot skips unchanged degrees, so keep the label that matches its cache.
+    if not button.dataCompass or button.dataCompass.degrees == nil then button.label:SetText(NO_VALUE) end
     S.SetStyledFont(button.label, font, style.fontSize, OUTLINES[style.textOutline] or "OUTLINE",
         style.fontRendering, style.fontShadow, style.fontShadowOpacity, style.fontShadowDistance)
     button.label:SetJustifyH(ALIGN[style.textAlign] or "CENTER")
