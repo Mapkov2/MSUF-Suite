@@ -268,6 +268,9 @@ EXTRA = {
     "suite_profile_workbench_host_contract.lua": [[str(host)] for host in (MSUF_80, MSUF_70)],
     # Profile variants through MSUF's real Retail and WoW Forever worlds.
     "suite_profile_variants_host_contract.lua": [[str(host)] for host in (MSUF_80, MSUF_70)],
+    # Profile variants from before the tooltip choices, on every way they enter a profile.
+    "suite_tooltip_variants_contract.lua": [[str(host), way] for host in (MSUF_80, MSUF_70)
+        for way in ("login", "missing", "import", "restore", "sync")],
     # Host API v2: the current multi-client Menu2 protocol and Suite link files.
     "suite_host_api_v2_contract.lua": [[str(host)] for host in (MSUF_80, MSUF_70)],
     "suite_load_graph_contract.lua": BOTH_CLIENTS,

@@ -250,15 +250,18 @@ local function XPParentSlot(patch)
     if tracking == true and slot <= MAX_FIELDS then return slot end
 end
 
+local function VariantEntries(profile)
+    local schema = type(profile) == "table" and profile.profileVariants
+    local entries = type(schema) == "table" and schema.version == 1 and schema.entries
+    return type(entries) == "table" and #entries <= MAX_VARIANTS and entries or {}
+end
+
 -- Stored variants go through the host writer. Bundle routing owns a detached decode.
 function Clients.MigrateXPVariants(profile, before, after, write)
     if type(before) ~= "number" or not (before >= 0 and before < XP_PARENT_REVISION)
         or type(after) ~= "number" or after < XP_PARENT_REVISION then return end
-    local schema = type(profile) == "table" and profile.profileVariants
-    local entries = type(schema) == "table" and schema.version == 1 and schema.entries
-    if type(entries) ~= "table" or #entries > MAX_VARIANTS then return end
     local changed
-    for i, entry in ipairs(entries) do
+    for i, entry in ipairs(VariantEntries(profile)) do
         local patch = type(entry) == "table" and entry.patch
         local slot = XPParentSlot(patch)
         if slot then
@@ -269,6 +272,30 @@ function Clients.MigrateXPVariants(profile, before, after, write)
         end
     end
     return changed
+end
+
+-- The tooltip switches of the variants over a base with these old rules (Catalog/Tooltips.lua).
+function Clients.MigrateTooltipVariants(profile, rules, write)
+    local changed
+    for i, entry in ipairs(VariantEntries(profile)) do
+        local patch = type(entry) == "table" and entry.patch
+        if type(patch) == "table" and #patch <= MAX_FIELDS then
+            local current = Suite.MigrateTooltipPatch(patch, rules)
+            if current ~= patch then
+                if write then write(profile, { "profileVariants", "entries", i, "patch" }, current)
+                else entry.patch = current end
+                changed = true
+            end
+        end
+    end
+    return changed
+end
+
+function Clients.HasTooltipVariants(profile)
+    for _, entry in ipairs(VariantEntries(profile)) do
+        if type(entry) == "table" and type(entry.patch) == "table" and Suite.HasTooltipVariant(entry.patch) then return true end
+    end
+    return false
 end
 
 -- Variant fields by variant name as a parked value carries them; nil when
@@ -438,6 +465,7 @@ local function RouteFrames(frames, carried, mine, revision)
     if carried.revision ~= revision then
         for _, profile in ipairs(profiles) do
             if Clients.MigrateXPVariants(profile, carried.revision, revision) then changed = true end
+            if carried.tooltips and Clients.MigrateTooltipVariants(profile, carried.tooltips) then changed = true end
         end
     end
     if source == client and not changed then return frames, false end
@@ -615,8 +643,9 @@ end
 -- the action bars by client (envelope.actionBars, or a key map of an older
 -- build) and the raw settings of Clients.MODULES. nil and why when malformed.
 function Clients.Carried(envelope)
-    local _, revision = RawModule(envelope, "xpBar")
-    local carried = { source = Clients.Source(envelope), setups = {}, raw = {}, revision = revision }
+    local tooltips, revision = RawModule(envelope, "tooltipVisibility")
+    local carried = { source = Clients.Source(envelope), setups = {}, raw = {}, revision = revision,
+        tooltips = Suite.OldTooltipRules(revision, tooltips) }
     local bars = type(envelope) == "table" and envelope.actionBars or nil
     if bars ~= nil then
         if type(bars) ~= "table" then return nil, INVALID_BARS end

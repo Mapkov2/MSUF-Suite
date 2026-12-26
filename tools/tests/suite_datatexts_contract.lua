@@ -211,7 +211,7 @@ do
     local data = { barIds = "" }
     for bar = 1, 12 do for slot = 1, 6 do data["bar" .. bar .. "Slot" .. slot .. "Padding"] = 5 end end
     data.bar2Slot3Padding = 9
-    local old = { suite = { revision = S.MigrationRevision - 1, modules = { dataTexts = data } } }
+    local old = { suite = { revision = 49, modules = { dataTexts = data } } }
     S.Normalize(old)
     assert(table.concat(W.Suite.DataTextBarIDs(data), ",") == "1,2,3", "an old profile shows unused bars")
     assert(data.bar1Slot1Padding == -1 and data.bar2Slot3Padding == 9 and data.bar7Slot2Padding == -1,

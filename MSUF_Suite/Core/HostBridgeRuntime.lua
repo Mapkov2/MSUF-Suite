@@ -32,6 +32,14 @@ function HostBridge.RestartHistory()
     if clear then clear() end
 end
 
+-- MSUF's saved profile sync groups in place (MSUF_ProfileSync.lua), for a setting that got a new name.
+function HostBridge.ProfileSyncGroups()
+    local root = HostBridge.FrameStore()
+    local global = type(root) == "table" and root.global
+    local groups = type(global) == "table" and global.profileSyncGroups
+    return type(groups) == "table" and groups or {}
+end
+
 -- Early 8.0 stores the equipped entry index above 16 match bits. Older
 -- hosts report only the matches, which cannot identify an equipment choice.
 local function LegacyEquipmentVariant(variants)

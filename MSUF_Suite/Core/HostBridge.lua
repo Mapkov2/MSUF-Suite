@@ -628,8 +628,9 @@ function HostBridge.SuppressEditElement(owner, key, claim)
 end
 
 -- Profile references are read-only outside the host's variant adapter.
+function HostBridge.FrameStore() return _G.MSUF_GlobalDB end
 local function FrameProfiles()
-    local root = _G.MSUF_GlobalDB
+    local root = HostBridge.FrameStore()
     return type(root) == "table" and type(root.profiles) == "table" and root.profiles or nil
 end
 
@@ -639,7 +640,6 @@ function HostBridge.FrameProfile(name)
 end
 
 function HostBridge.HasFrameProfiles() return FrameProfiles() ~= nil end
-
 function HostBridge.FrameProfileNames()
     local names = {}
     for name in pairs(FrameProfiles() or {}) do names[#names + 1] = name end

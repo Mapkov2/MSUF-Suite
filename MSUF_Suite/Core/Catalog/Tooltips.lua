@@ -104,3 +104,116 @@ function Appearance.Engine()
     end
     return Suite.Tooltips
 end
+
+-- Tooltip visibility: the old Hide switches with their reveal key (None, Shift, Ctrl, Alt) as the choices with the same effect.
+local SHOWN = { hideItems = "showItems", hideSpells = "showSpells", hideUnits = "showUnits" }
+local ALWAYS, HELD, NEVER = 1, 4, 5
+local VISIBILITY_REVISION, MAX_FIELDS = 51, 512
+local function HasKey(key) return key == 2 or key == 3 or key == 4 end
+
+function Suite.MigrateTooltipVisibility(modules, db)
+    local config = modules.tooltipVisibility
+    if type(config) ~= "table" then return end
+    if type(db.moduleState) ~= "table" then db.moduleState = {} end
+    local states = db.moduleState
+    if type(states.tooltipVisibility) ~= "table" then states.tooltipVisibility = {} end
+    local state, key = states.tooltipVisibility, config.revealModifier
+    local edited = type(state.edited) == "table" and state.edited
+    -- Profile variants hold only differences from these. ProfileVariants.lua takes them, MSUF can be missing until then.
+    state.oldRules = { revealModifier = key }
+    if key == 4 then config.revealModifier = 1 end
+    for old, new in pairs(SHOWN) do
+        state.oldRules[old] = config[old]
+        if config[old] == true then config[new] = HasKey(key) and HELD or NEVER end
+        config[old] = nil
+        if edited and edited[old] then edited[new], edited[old] = true, nil end
+    end
+end
+
+-- The settings a profile sync group leaves alone (saved as paths) under their new names.
+function Suite.MigrateTooltipExclusions(group)
+    local list = type(group) == "table" and group.exclude
+    if type(list) ~= "table" then return end
+    local seen, count, size = {}, 0, #list
+    for i = 1, size do
+        local path, key = list[i], nil
+        if type(path) == "table" and #path == 3 and path[1] == "suiteModules" and path[2] == "tooltipVisibility" then
+            key = SHOWN[path[3]] or path[3]
+            path[3] = key
+        end
+        if not key or not seen[key] then
+            count = count + 1
+            list[count] = path
+        end
+        if key then seen[key] = true end
+    end
+    for i = count + 1, size do list[i] = nil end
+end
+
+-- The old rules of a suite table no migration has touched yet, nil for a current one.
+function Suite.OldTooltipRules(revision, config)
+    if type(revision) == "number" and revision >= VISIBILITY_REVISION then return nil end
+    return type(config) == "table" and config or {}
+end
+
+-- The tooltip visibility fields of a variant patch by key, nil without one.
+local function VisibilityFields(patch)
+    local fields
+    for _, field in ipairs(patch) do
+        local path = type(field) == "table" and field.path
+        if type(path) == "table" and #path == 3 and path[1] == "suiteModules" and path[2] == "tooltipVisibility" then
+            fields = fields or {}
+            fields[path[3]] = field
+        end
+    end
+    return fields
+end
+
+function Suite.HasTooltipVariant(patch)
+    local fields = VisibilityFields(patch)
+    return fields ~= nil and (fields.revealModifier or fields.hideItems or fields.hideSpells or fields.hideUnits) ~= nil
+end
+
+local function Choice(key, value, remove)
+    return { path = { "suiteModules", "tooltipVisibility", key }, value = value, remove = remove == true }
+end
+
+-- Whether the key shows what this variant hides: its own key, else the one of its base profile.
+local function VariantHolds(fields, rules, baseHolds)
+    local own = fields.revealModifier
+    if own then return HasKey(own.value) end
+    if rules then return HasKey(rules.revealModifier) end
+    return baseHolds()
+end
+
+-- A variant patch with the choices that do what its old switches did over a base with these old rules. Without rules
+-- (a shared variant) only fields no current build writes are old, and baseHolds says whether the base uses a key.
+-- Returns the patch itself when nothing changes.
+function Suite.MigrateTooltipPatch(patch, rules, baseHolds)
+    local fields = VisibilityFields(patch)
+    if not fields then return patch end
+    local own, hides = fields.revealModifier, fields.hideItems or fields.hideSpells or fields.hideUnits
+    if not (rules or hides or own and own.value == 4) then return patch end
+    local shown = (rules or hides) and VariantHolds(fields, rules, baseHolds) and HELD or NEVER
+    local out, swap = {}, {}
+    if own and own.value == 4 then swap[own] = Choice("revealModifier", 1) end
+    for old, new in pairs(SHOWN) do
+        local hide, show = fields[old], fields[new]
+        if hide then
+            swap[hide] = not show and Choice(new, not hide.remove and (hide.value == true and shown or ALWAYS) or nil, hide.remove)
+        elseif show and rules and not own and (show.value == HELD or show.value == NEVER) then
+            -- MSUF checked a restore point before its base was known.
+            swap[show] = Choice(new, shown)
+        elseif own and not show and rules and rules[old] == true and HasKey(rules.revealModifier) ~= (shown == HELD)
+            and #patch + #out < MAX_FIELDS then
+            out[#out + 1] = Choice(new, shown)
+        end
+    end
+    if #out == 0 and next(swap) == nil then return patch end
+    for _, field in ipairs(patch) do
+        local value = swap[field]
+        if value == nil then value = field end
+        if value then out[#out + 1] = value end
+    end
+    return out
+end

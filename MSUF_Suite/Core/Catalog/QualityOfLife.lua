@@ -223,16 +223,19 @@ Tooltips.Module("tooltipVisibility", {
     description = "Use the same tooltip visibility rules everywhere.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
 }).rules.enabled.label = "Tooltip visibility"
+-- The five choices of MSUF's own unit frame tooltips, in the same words.
+local TOOLTIP_SHOWN = { "Always, also in combat", "Only out of combat", "In combat only while holding a key",
+    "Only while holding a key", "Never" }
 B.Section("tooltipVisibility", "tooltip_visibility", "Tooltip visibility", {
     Bool("inCombat", "Hide main tooltip in combat"),
     Bool("inInstances", "Hide main tooltip in instances"),
-    Bool("hideItems", "Hide item tooltips"),
+    Choice("showItems", "Show item tooltips", 1, TOOLTIP_SHOWN),
     B.Tooltip(Bool("itemHeaderIcon", "Show item icons in tooltip headers"),
         "Shows the item icon beside the name in item and comparison tooltips outside combat."),
-    Bool("hideSpells", "Hide spell tooltips"),
-    Bool("hideUnits", "Hide unit tooltips"),
-    B.Tooltip(Choice("revealModifier", "Hold a key to show hidden tooltips", 1, { "None", "Shift", "Ctrl", "Alt" }),
-        "While you hold the key, a tooltip that the rules above would hide is shown."),
+    Choice("showSpells", "Show spell tooltips", 1, TOOLTIP_SHOWN),
+    Choice("showUnits", "Show unit tooltips", 1, TOOLTIP_SHOWN),
+    B.Tooltip(Choice("revealModifier", "Key to hold", 1, { "Alt", "Shift", "Ctrl" }),
+        "The key for item, spell and unit tooltips that show only while you hold a key."),
     B.Tooltip(Number("scale", "Main tooltip scale (%)", 100, 50, 150, 5),
         "Other tooltips keep their size."),
 })

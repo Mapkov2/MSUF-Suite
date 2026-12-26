@@ -86,7 +86,8 @@ local function NewWorld(label)
     assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipVisibility.lua"))("MSUF_Suite_QualityOfLife",
         { NS = ns, Suite = suite })
     world.qol.context = { Event = function() end, RemoveEvent = function() end }
-    world.qol.config = { inCombat = false, inInstances = false, revealModifier = 1, scale = 100 }
+    world.qol.config = { inCombat = false, inInstances = false, showItems = 1, showSpells = 1, showUnits = 1,
+        revealModifier = 1, scale = 100 }
     worlds[#worlds + 1] = world
     return world
 end

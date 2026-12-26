@@ -16,7 +16,7 @@ local _, P = ...
 -- kinds with their own settings and the frame (the shared header, title, background and border:
 -- a kind's tab finds them too); "creature" is the Enemy unit kind (it shares unitStyle).
 -- Families: "skin:theme.tooltipLayout.*Style" (the kind's style: Use preset, Suite style or the
--- Tooltip builder), "tooltipVisibility:hide*" (the kind's hide rule), "tooltipDetails:*ContentOrder"
+-- Tooltip builder), "tooltipVisibility:show*" (when the kind shows), "tooltipDetails:*ContentOrder"
 -- (the kind's line order, kept with the lines list). A gate's "@" is the inspected kind's style
 -- token (creature -> unit).
 -- Geometry (owner rule, integrator size override): x / y / size / width / height keys are
@@ -101,6 +101,7 @@ local function HintTable() return {
     T3 = { kind = "requires", text = "Works only while \"Tooltip visibility\" is on." },
     T4 = { kind = "requires", text = "Works only while \"Tooltip details and anchor\" is off." },
     T5 = { kind = "cost", text = "Asks the server for each hovered player's gear, in combat too; nearby only." },
+    T6 = { kind = "requires", text = "Works only while a choice above asks for a held key." },
 } end
 -- END REGISTRY TABLES
 

@@ -86,6 +86,61 @@ if scenario == "all" then
     assert(id == "xpBar" and settings.hideBlizzardTracking == false and payload.revision == S.MigrationRevision
         and not payload.moduleState and not payload.resetPreset, "module export lost the switch or exposed edit history")
     print("legacy XP edits: local preparation, inactive export and module round trip passed")
+
+    -- Hide item/spell/unit tooltips with their reveal key (1 None, 2 Shift, 3 Ctrl, 4 Alt) are one choice per kind now
+    -- (1 Always, 4 Only while holding a key, 5 Never) and the key (1 Alt, 2 Shift, 3 Ctrl).
+    revision = Support.MigrationStep(root, "NS.MigrateTooltipVisibility") - 1
+    local KINDS = { hideItems = "showItems", hideSpells = "showSpells", hideUnits = "showUnits" }
+    for _, case in ipairs({ { true, nil, 5, 1 }, { true, 1, 5, 1 }, { true, 2, 4, 2 }, { true, 3, 4, 3 }, { true, 4, 4, 1 },
+        { false, 1, 1, 1 }, { false, 2, 1, 2 }, { false, 4, 1, 1 }, { nil, nil, 1, 1 }, { nil, 3, 1, 3 } }) do
+        local hide, key, shown, keyNow = case[1], case[2], case[3], case[4]
+        for oldName, newName in pairs(KINDS) do
+            for _, enabled in ipairs({ true, false }) do
+                local label = ("%s=%s, key %s"):format(oldName, tostring(hide), tostring(key))
+                local profile = { suite = { schema = 1, revision = revision,
+                    modules = { tooltipVisibility = { enabled = enabled, [oldName] = hide, revealModifier = key,
+                        scale = 80, itemHeaderIcon = true, inCombat = true } },
+                    moduleState = { tooltipVisibility = { edited = { [oldName] = true, scale = true } } } } }
+                local before = Suite.CopyValue(profile)
+                local function Verify(suite, moment)
+                    local config = suite.modules.tooltipVisibility
+                    for _, name in pairs(KINDS) do
+                        assert(config[name] == (name == newName and shown or 1), label .. ": wrong " .. name .. " " .. moment)
+                    end
+                    assert(config.revealModifier == keyNow and config[oldName] == nil, label .. ": wrong key " .. moment)
+                    assert(config.enabled == enabled and config.scale == 80 and config.itemHeaderIcon == true,
+                        label .. ": another setting changed " .. moment)
+                end
+                Verify(assert(IO.PrepareTable(profile, false)).suite, "in a copied profile")
+                Verify(assert(IO.PrepareTable(profile, true)).suite, "in an imported profile")
+                assert(profile.suite.modules.tooltipVisibility[oldName] == before.suite.modules.tooltipVisibility[oldName]
+                    and profile.suite.modules.tooltipVisibility[newName] == nil, label .. ": the source changed")
+                S.Normalize(profile)
+                Verify(profile.suite, "at login")
+                local edited = profile.suite.moduleState.tooltipVisibility.edited
+                assert(edited[newName] and edited.scale and not edited[oldName], label .. ": the edit mark is lost")
+                S.Normalize(profile)
+                Verify(profile.suite, "at the second login")
+                -- "Always" chosen afterwards stays, also with the key that showed a hidden tooltip before.
+                profile.suite.modules.tooltipVisibility[newName] = 1
+                S.Normalize(profile)
+                assert(profile.suite.modules.tooltipVisibility[newName] == 1, label .. ": the old switch came back")
+            end
+        end
+    end
+    -- A shared module string of the older build.
+    local shared = "MSUFM2:" .. MSUF_EncodeCompactTable({ addon = "MSUF_Suite", format = 2, module = "tooltipVisibility",
+        revision = revision, settings = { hideSpells = true, revealModifier = 4 } }, "MSUF3")
+    local _, visibility = IO.PrepareModuleProfile(shared, true)
+    assert(visibility.showSpells == 4 and visibility.revealModifier == 1 and visibility.hideSpells == nil
+        and visibility.showItems == 1 and visibility.showUnits == 1,
+        "an older module string lost its spell rule or set another kind")
+    -- A string of this build comes back unchanged.
+    assert(S.SetMany("tooltipVisibility", { enabled = true, showItems = 3, showUnits = 2, revealModifier = 3 }))
+    local _, own = IO.PrepareModuleProfile(assert(IO.ExportModule("tooltipVisibility")))
+    assert(own.showItems == 3 and own.showUnits == 2 and own.showSpells == 1 and own.revealModifier == 3,
+        "a new module string changed its choices")
+    print("tooltip visibility: old hide switches and reveal keys became the choices with the same effect")
 end
 
 if scenario ~= "skin" then

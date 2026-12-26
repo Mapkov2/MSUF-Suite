@@ -19,6 +19,7 @@ world.widgets.Methods.IsVisible = function(self)
     local parent = self:GetParent()
     return self:IsShown() and (not parent or parent:IsVisible())
 end
+world.widgets.Methods.IsForbidden = function() return false end
 world.widgets.Methods.GetUnboundedStringWidth = function(self) return #(self:GetText() or "") * 7 end
 env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
 env.GetCurrentKeyBoardFocus = function() return nil end
@@ -938,12 +939,21 @@ do
     Kind("item")
     card.SetTypeStyle("item", "suite")
     Refresh()
-    visibility.enabled, visibility.hideItems, visibility.revealModifier = true, true, 2
+    visibility.enabled, visibility.showItems, visibility.revealModifier = true, 4, 2
     P.Refresh()
     Refresh()
     assert(preview.frame:GetAlpha() < 1 and (preview.bar.hint or ""):find("Shift", 1, true),
         "a hidden item tooltip is drawn as shown")
-    visibility.hideItems = false
+    visibility.showItems = 5
+    P.Refresh()
+    Refresh()
+    assert(preview.frame:GetAlpha() < 1 and preview.bar.hint and not preview.bar.hint:find("Shift", 1, true),
+        "an item tooltip that never shows names a key")
+    visibility.showItems = 3
+    P.Refresh()
+    Refresh()
+    assert(preview.frame:GetAlpha() == 1 and preview.bar.hint == nil, "a tooltip hidden only in combat is dimmed out of combat")
+    visibility.showItems = 1
     P.Refresh()
     Refresh()
     assert(preview.frame:GetAlpha() == 1 and preview.bar.hint == nil, "the hide rule stayed after it was turned off")
@@ -1334,6 +1344,61 @@ do
         details.enabled = false
         assert(P.RuleEnabled("tooltipAppearance", anchor, nil, true), "E15: the position greys without Tooltip details")
         details.enabled = enabled
+    end
+    -- E17: the key to hold greys while no choice asks for a key, and says which choice does; MSUF's own key too.
+    do
+        local HELD = P.Tr("Works only while a choice above asks for a held key.")
+        local visibility = Suite.Suite.Config("tooltipVisibility")
+        local before = {}
+        for name, value in pairs(visibility) do before[name] = value end
+        local revealKey = Rows.Rule("tooltipVisibility:revealModifier")
+        visibility.enabled = true
+        for _, shows in ipairs({ "showItems", "showSpells", "showUnits" }) do
+            visibility.showItems, visibility.showSpells, visibility.showUnits = 1, 1, 1
+            for choice, needsKey in ipairs({ false, false, true, true, false }) do
+                visibility[shows] = choice
+                local open, why = P.RuleEnabled("tooltipAppearance", revealKey, nil, true)
+                assert((open == true) == needsKey, "E17: wrong key row for " .. shows .. " " .. choice)
+                assert(needsKey or why == HELD, "E17: the greyed key row gives no reason")
+            end
+        end
+        for name, value in pairs(before) do visibility[name] = value end
+        -- Every choice of every kind undoes to the one before it and resets to Always.
+        visibility.enabled, visibility.showItems, visibility.showSpells, visibility.showUnits = true, 1, 1, 1
+        for _, shows in ipairs({ "showItems", "showSpells", "showUnits" }) do
+            for choice = 2, 5 do
+                local state = P.CaptureHistoryState()
+                assert(P.Set("tooltipVisibility", shows, choice) and P.Get("tooltipVisibility", shows) == choice
+                    and Rows.Changed("tooltipVisibility:" .. shows), "E17: the choice was not written")
+                local chosen = P.CaptureHistoryState()
+                assert(P.RestoreHistoryState(state) and P.Get("tooltipVisibility", shows) == 1, "E17: undo kept the choice")
+                assert(P.RestoreHistoryState(chosen) and P.Get("tooltipVisibility", shows) == choice, "E17: redo lost the choice")
+                assert(Rows.Reset({ "tooltipVisibility:" .. shows }) and P.Get("tooltipVisibility", shows) == 1
+                    and not Rows.Changed("tooltipVisibility:" .. shows), "E17: reset did not return to Always")
+            end
+        end
+        visibility = Suite.Suite.Config("tooltipVisibility")
+        for name, value in pairs(before) do visibility[name] = value end
+        details = P.S.Config("tooltipDetails")
+        local host, hostKey = Suite.HostBridge.UnitFrameTooltipAPI(), Rows.Rule("general.unitTooltipModifier")
+        if host then
+            local mode = host.GetUnitFrameTooltipSetting("unitTooltipMode")
+            local known = host.AcceptsUnitFrameTooltipSetting ~= nil
+            local offered = {}
+            for _, choice in ipairs(P.TooltipRows.Host(host, "position", P.TooltipRows.hostSpecs[3]).values) do
+                offered[choice.value] = choice.text
+            end
+            assert((offered.COMBAT_MODIFIER ~= nil) == known and offered.MODIFIER and offered.NEVER and offered.OOC,
+                "E17: MSUF's choices do not match the installed MSUF")
+            for value, needsKey in pairs({ ALWAYS = false, OOC = false, MODIFIER = true, NEVER = false,
+                COMBAT_MODIFIER = known or nil }) do
+                assert(host.SetUnitFrameTooltipSetting("unitTooltipMode", value), value)
+                local open, why = P.RuleEnabled("tooltipAppearance", hostKey, nil, true)
+                assert((open == true) == needsKey, "E17: wrong MSUF key row for " .. value)
+                assert(needsKey or why == HELD, "E17: MSUF's greyed key row gives no reason")
+            end
+            host.SetUnitFrameTooltipSetting("unitTooltipMode", mode)
+        end
     end
     -- E16: a part whose rows reach other kinds names all of them ("Items and Spells"), not only shared ones.
     local spells, named = P.Tr(mod.spec.scopeLabels.spell), false

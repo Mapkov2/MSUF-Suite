@@ -59,6 +59,16 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
 end
 
 local HOST_ANCHOR = { ["general.unitTooltipAnchor"] = true }
+local HOST_KEY = "general.unitTooltipModifier"
+-- The key to hold counts while a tooltip kind asks for it (3 in combat, 4 always).
+P.Gates.tooltipVisibility = function(rule)
+    if rule.key ~= "revealModifier" then return end
+    for _, shows in ipairs({ "showItems", "showSpells", "showUnits" }) do
+        local choice = P.Get("tooltipVisibility", shows)
+        if choice == 3 or choice == 4 then return end
+    end
+    return false, (registry.Hint("T6"))
+end
 local BaseRuleEnabled = P.RuleEnabled
 function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
     if rule._tooltipModule then
@@ -71,6 +81,9 @@ function P.RuleEnabled(id, rule, resolve, explain, editWhileOff)
         -- MSUF's own unit frame tooltip position counts only while the Suite places tooltips (its Position row).
         if HOST_ANCHOR[rule.key] and P.Get("tooltipDetails", "enabled") == true then
             return false, explain and Tr("Set in \"%s\""):format(Tr("Position")) or nil
+        end
+        if rule.key == HOST_KEY and not Adapter.Holds(registry.Setting(HOST_KEY).requires) then
+            return false, explain and Tr((registry.Hint("T6"))) or nil
         end
         return true
     end
@@ -222,7 +235,9 @@ function rows.HostRow(env, row, spec)
         M.RegisterControlMetadata(row.box, data, data.label, "textinput")
         return y
     end
-    return rows.PlainRows(env, row, { data }, spec.keys)
+    local bottom = rows.PlainRows(env, row, { data }, spec.keys)
+    if key == HOST_KEY then P.GateControls(env.ctx, ID, { { widget = row.widgets[#row.widgets], rule = rows.Rule(key) } }) end
+    return bottom
 end
 
 ------------------------------------------------------------------ presence
@@ -235,7 +250,7 @@ local function Holds(condition, scope)
     local value = Keys.Get((key:gsub("@", StyleToken(scope))))
     if value == nil then return false end
     if wanted == "true" or wanted == "false" then return value == (wanted == "true") end
-    return tostring(value) == wanted
+    return ("|" .. wanted .. "|"):find("|" .. tostring(value) .. "|", 1, true) ~= nil
 end
 Adapter.Holds = Holds
 
@@ -386,7 +401,7 @@ adapter.Words = {
         "inspect self",
     -- "where tooltips appear": the part's former name.
     position = "where tooltips appear cursor fixed corner growth world units objects unit frames buttons windows side offset position",
-    visibility = "hide reveal key",
+    visibility = "hide reveal key ctrl alt shift in combat",
     -- The parts list's former group title.
     health = "unit bars", healthText = "unit bars", power = "unit bars",
 }
@@ -401,7 +416,7 @@ function adapter.TargetKey(target)
     if rest then
         local field = rest:match("^skin%.(theme%.tooltipLayout%..+)$")
         local host = rest:match("^skin%.(unitTooltip%a+)$")
-        local module, rule = rest:match("^(%w+)%.(.+)$")
+        local module, rule = rest:gsub("^tooltipVisibility%.hide", "tooltipVisibility.show"):match("^(%w+)%.(.+)$")
         key = field and ("skin:" .. field) or host and ("general." .. host) or module and (module .. ":" .. rule)
     end
     return key and registry.Setting(key) and key or nil

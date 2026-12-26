@@ -78,6 +78,6 @@ P.TooltipsHomesData = {
             -- MSUF's own unit frame tooltip: when it shows is a When shown question.
             ["shown/When shown"] = "general.unitTooltipMode general.unitTooltipModifier",
         },
-        visibility = { ["When shown"] = "tooltipVisibility:enabled tooltipVisibility:hide* tooltipVisibility:revealModifier" },
+        visibility = { ["When shown"] = "tooltipVisibility:enabled tooltipVisibility:show* tooltipVisibility:revealModifier" },
     },
 }

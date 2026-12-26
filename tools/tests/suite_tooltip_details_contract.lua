@@ -842,7 +842,7 @@ do
             RemoveEvent = function(_, event) events[event] = nil end,
         }
         visibility.active = true
-        visibility.config = { hideItems = true, revealModifier = 1, scale = 100 }
+        visibility.config = { showItems = 5, showSpells = 1, showUnits = 1, revealModifier = 2, scale = 100 }
         config.uiElementCursorPoint = 3
         tooltip.alpha, tooltip.tooltipType = .8, item.type
         visibility:Enable()
@@ -894,7 +894,7 @@ do
         tooltip.scripts.OnTooltipCleared(tooltip)
         Check(Strict.IsSecret(tooltip.alpha) and #stop() == 0, "an opaque original alpha was interpreted or lost")
 
-        tooltip.alpha, visibility.config.revealModifier = .8, 2
+        tooltip.alpha, visibility.config.showItems = .8, 4
         visibility:Refresh()
         Frames(5, 3)
         tooltip.shift = true
@@ -902,7 +902,7 @@ do
         Check(tooltip.alpha == .8 and ShoppingTooltip1.alpha == .7, "Shift did not reveal both frames")
         tooltip.shift = false
         events.MODIFIER_STATE_CHANGED()
-        visibility.config.revealModifier = 1
+        visibility.config.showItems = 5
         visibility:Refresh()
         Frames(0, 0)
         visibility.active = false

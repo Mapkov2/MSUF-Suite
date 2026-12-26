@@ -113,8 +113,7 @@ function mod.adapter.HomeValue(home, scope)
         local style = layout and layout.unitStyle
         return Tr(style == "custom" and "Custom" or style == "suite" and "Suite style" or "Like all")
     elseif home.key == "shown" then
-        if not P.Get("tooltipVisibility", "enabled") or not P.Get("tooltipVisibility", "hideUnits") then return Tr("Always") end
-        return Tr("Hidden")
+        return P.TooltipsKeys.Format("tooltipVisibility:showUnits", not P.Get("tooltipVisibility", "enabled") and 1 or nil)
     elseif home.key == "lines" then
         local count = 0
         local part = registry.Part("lines")

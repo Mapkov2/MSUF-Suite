@@ -102,8 +102,10 @@ end
 ApproximatelyEqual = function(a, b) return math.abs(a - b) < .000001 end
 ns.Finite = function(value) return type(value) == "number" and value == value end
 assert(loadfile(root .. "/MSUF_Suite/Core/TooltipScale.lua"))("MSUF_Suite", ns)
-local shift = false
+local shift, held = false, {}
 IsShiftKeyDown = function() return shift end
+IsControlKeyDown = function() return held.ctrl or false end
+IsAltKeyDown = function() return held.alt or false end
 local context = { events = {} }
 function context:Event(name, callback) self.events[name] = callback end
 function context:RemoveEvent(name) self.events[name] = nil end
@@ -111,7 +113,13 @@ assert(loadfile(root .. "/MSUF_Suite_Tooltips/TooltipVisibility.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 assert(module)
 module.active, module.context = true, context
-module.config = { inCombat = false, inInstances = false, scale = 100 }
+-- The choices of a kind (Core/Catalog/QualityOfLife.lua): Always, Out of combat, In combat with a key, With a key, Never.
+local ALWAYS, OUT_OF_COMBAT, COMBAT_KEY, KEY, NEVER = 1, 2, 3, 4, 5
+local function Choose(items, spells, units)
+    module.config.showItems, module.config.showSpells, module.config.showUnits = items, spells or ALWAYS, units or ALWAYS
+end
+module.config = { inCombat = false, inInstances = false, scale = 100, revealModifier = 1 }
+Choose(ALWAYS)
 module:Enable()
 for _ = 1, 20 do tooltip:Show() end
 assert(buildHooks == 0 and ownerReads == 0, "scale-only tooltip registered visibility work")
@@ -130,7 +138,7 @@ for _, inCombat in ipairs({ false, true }) do
         tooltip:NativeHide()
     end
 end
-module.config.hideItems = true
+Choose(NEVER)
 module:Refresh()
 tooltip.tooltipType = Enum.TooltipDataType.Spell
 tooltip:Show()
@@ -152,7 +160,7 @@ for _, all in ipairs({ false, true }) do
     assert(tooltip.alpha == 1, "a restricted aura tooltip was concealed")
 end
 tooltip.secretData = nil
-module.config.hideItems, module.config.hideSpells, module.config.hideUnits = false, true, true
+Choose(ALWAYS, NEVER, NEVER)
 module:Refresh()
 tooltip.tooltipType = Enum.TooltipDataType.Spell
 tooltip:Show()
@@ -164,7 +172,7 @@ tooltip:NativeHide()
 -- DA-2: a concealed tooltip that the client reuses for plain text without a
 -- Hide in between (SetOwner/ClearLines run OnTooltipCleared) must come back; a
 -- rebuild from Blizzard data is judged again by the post-call.
-module.config.hideItems, module.config.hideSpells, module.config.hideUnits = true, false, false
+Choose(NEVER)
 module:Refresh()
 tooltip.tooltipType = Enum.TooltipDataType.Item
 tooltip:Show()
@@ -212,6 +220,7 @@ tooltip.tooltipType = Enum.TooltipDataType.Item
 tooltip:Show()
 Compare(tooltip) -- the key was pressed while the item was up
 assert(Comparisons(0, 0), "a comparison opened later showed beside a hidden item")
+Choose(KEY)
 module.config.revealModifier = 2
 module:Refresh()
 shift = true
@@ -220,7 +229,7 @@ assert(tooltip.alpha == 1 and Comparisons(.8, .7), "the reveal key did not show 
 shift = false
 context.events.MODIFIER_STATE_CHANGED()
 assert(tooltip.alpha == 0 and Comparisons(0, 0), "the comparison stayed after the reveal key was released")
-module.config.revealModifier = nil
+Choose(NEVER)
 module:Refresh()
 ShoppingTooltip1.alpha = .8
 TooltipComparisonManager:AnchorShoppingTooltips(true, true)
@@ -255,7 +264,7 @@ assert(tooltip.alpha == 1 and Comparisons(.8, .7), "disable left a comparison in
 Compare(tooltip)
 tooltip:NativeHide()
 module.active = true
-module.config.hideItems, module.config.hideSpells, module.config.hideUnits = false, true, true
+Choose(ALWAYS, NEVER, NEVER)
 module:Refresh()
 tooltip:Show()
 Compare(tooltip)
@@ -266,7 +275,7 @@ tooltip:Show()
 Compare(tooltip)
 assert(tooltip.alpha == 0 and Comparisons(.8, .7), "a hidden spell took a comparison with it")
 tooltip:NativeHide()
-module.config.hideItems = true
+Choose(NEVER, NEVER, NEVER)
 module:Refresh()
 -- The shared GameTooltip also renders MSUF unit/group frame tooltips.
 -- Their own Always/OOC/Modifier/Never setting must win over every QoL rule.
@@ -296,15 +305,14 @@ assert(tooltip.alpha == 0, "a restricted owner field exempted a foreign tooltip"
 tooltip.owner = nil
 tooltip:Show()
 assert(tooltip.alpha == 0)
-for _, option in ipairs({ "inCombat", "inInstances", "hideItems", "hideSpells", "hideUnits" }) do
-    module.config[option] = false
-end
+module.config.inCombat, module.config.inInstances = false, false
+Choose(ALWAYS)
 module:Refresh()
 assert(tooltip.alpha == 1 and next(context.events) == nil, "last rule left a tooltip or listener hidden")
 local reads = ownerReads
 for _ = 1, 20 do tooltip:Show() end
 assert(ownerReads == reads and tooltip.alpha == 1, "registered callback repeated inactive visibility work")
-module.config.hideSpells = true
+Choose(ALWAYS, NEVER)
 module:Refresh()
 assert(buildHooks == 1 and tooltip.alpha == 0, "reenabling a rule lost or duplicated its rebuild handling")
 module.active = false
@@ -314,6 +322,101 @@ tooltip:NativeHide()
 tooltip:Show()
 assert(tooltip.alpha == 1, "disabled module's permanent hook concealed the tooltip")
 
+-- Every choice, kind and key: out of combat, both combat edges with the tooltip open, a first hover in combat, the
+-- key pressed and released in combat. The client's combat lock starts after PLAYER_REGEN_DISABLED.
+module.active = true
+local KEYS = { function(down) held.alt = down end, function(down) shift = down end, function(down) held.ctrl = down end }
+local function Fires(event)
+    local callback = context.events[event]
+    if callback then callback(module, event) end
+end
+local function CombatStarts() Fires("PLAYER_REGEN_DISABLED") combat = true end
+local function CombatEnds() combat = false Fires("PLAYER_REGEN_ENABLED") end
+-- choice -> shown: out of combat, in combat, in combat with the key held, out of combat with the key held
+local SHOWN = {
+    [ALWAYS] = { true, true, true, true }, [OUT_OF_COMBAT] = { true, false, false, true },
+    [COMBAT_KEY] = { true, false, true, true }, [KEY] = { false, false, true, true }, [NEVER] = { false, false, false, false },
+}
+for kind, tooltipType in ipairs({ Enum.TooltipDataType.Item, Enum.TooltipDataType.Spell, Enum.TooltipDataType.Unit }) do
+    for choice, shown in ipairs(SHOWN) do
+        for modifier, Hold in ipairs(KEYS) do
+            combat = false
+            local picks = { ALWAYS, ALWAYS, ALWAYS }
+            picks[kind], module.config.revealModifier = choice, modifier
+            Choose(unpack(picks))
+            module:Refresh()
+            local watchesCombat = choice == OUT_OF_COMBAT or choice == COMBAT_KEY
+            local function Expect(want, moment)
+                assert((tooltip.alpha == 1) == want, ("kind %d, choice %d, key %d: wrong %s"):format(kind, choice, modifier, moment))
+                local watched = choice == KEY or choice == COMBAT_KEY and combat
+                assert((context.events.MODIFIER_STATE_CHANGED ~= nil) == (watched and tooltip.shown),
+                    ("choice %d: the key watch is wrong %s"):format(choice, moment))
+                assert((context.events.PLAYER_REGEN_DISABLED ~= nil) == watchesCombat
+                    and (context.events.PLAYER_REGEN_ENABLED ~= nil) == watchesCombat,
+                    ("choice %d: the combat events are wrong %s"):format(choice, moment))
+            end
+            local function Press(down) Hold(down) Fires("MODIFIER_STATE_CHANGED") end
+            tooltip.tooltipType = tooltipType
+            tooltip:Show()
+            Expect(shown[1], "out of combat")
+            Press(true)
+            Expect(shown[4], "with the key held out of combat")
+            Press(false)
+            CombatStarts()
+            Expect(shown[2], "when combat starts over an open tooltip")
+            Press(true)
+            Expect(shown[3], "with the key held in combat")
+            tooltip:Show()
+            Expect(shown[3], "when the client rebuilds the tooltip with the key held")
+            Press(false)
+            Expect(shown[2], "with the key released in combat")
+            for other, HoldOther in ipairs(KEYS) do
+                if other ~= modifier then
+                    HoldOther(true)
+                    Fires("MODIFIER_STATE_CHANGED")
+                    Expect(shown[2], "with another key held")
+                    HoldOther(false)
+                end
+            end
+            tooltip:NativeHide()
+            Expect(true, "after the tooltip closed in combat")
+            tooltip:Show()
+            Expect(shown[2], "on the first hover in combat")
+            CombatEnds()
+            Expect(shown[1], "when combat ends over an open tooltip")
+            Press(true)
+            CombatStarts()
+            Expect(shown[3], "when combat starts with the key held")
+            Press(false)
+            -- A readable key is needed to show; a type the client keeps secret matches no kind.
+            if modifier == 2 then
+                Press("secret")
+                Expect(shown[2], "with an unreadable key")
+                Press(false)
+            end
+            tooltip:NativeHide()
+            tooltip.tooltipType = "secret"
+            tooltip:Show()
+            assert(tooltip.alpha == 1, "a tooltip of a secret type was concealed in combat")
+            tooltip:NativeHide()
+            CombatEnds()
+            Expect(true, "after combat without a tooltip")
+        end
+    end
+end
+Choose(COMBAT_KEY)
+module:Refresh()
+tooltip.tooltipType = Enum.TooltipDataType.Item
+tooltip:Show()
+CombatStarts()
+assert(tooltip.alpha == 0)
+module.active = false
+module:Disable()
+assert(tooltip.alpha == 1 and not next(context.events), "disable in combat left a hidden tooltip or a listener")
+combat = false
+tooltip:NativeHide()
+tooltip:Show()
+
 -- The dedicated native unit tooltip uses its own base scale and is still
 -- governed by Core's unit-frame hover settings, including when Core loads later.
 function tooltip:GetScale() return self.scale or 1 end
@@ -322,7 +425,7 @@ local owned = setmetatable({ scripts = {}, alpha = 1, scale = .8 }, { __index = 
 local native
 ns.HostBridge = { UnitFrameNativeTooltip = function() return native end }
 module.active = true
-module.config.scale, module.config.hideUnits = 125, true
+module.config.scale, module.config.showUnits = 125, NEVER
 module:Enable()
 native = owned
 assert(context.events.ADDON_LOADED, "visibility did not wait for the late Core tooltip")(module, "ADDON_LOADED", "MidnightSimpleUnitFrames")

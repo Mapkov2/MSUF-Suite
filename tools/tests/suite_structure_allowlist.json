@@ -418,18 +418,6 @@
   },
   {
    "file": "MSUF_Suite/Core/HostBridge.lua",
-   "kind": "state",
-   "reason": "Read-only host profile root at the sole host boundary. SavedVariables or the profiles table may be absent before host initialization; callers refuse without a fallback write. Replaces the previous distributed root guards.",
-   "symbol": "root (= MSUF_GlobalDB)"
-  },
-  {
-   "file": "MSUF_Suite/Core/HostBridge.lua",
-   "kind": "state",
-   "reason": "Read-only host profile root at the sole host boundary. SavedVariables or the profiles table may be absent before host initialization; callers refuse without a fallback write. Replaces the previous distributed root guards.",
-   "symbol": "root.profiles (= MSUF_GlobalDB)"
-  },
-  {
-   "file": "MSUF_Suite/Core/HostBridge.lua",
    "kind": "addon",
    "reason": "Equipment variants are an optional MSUF profile service on legacy hosts.",
    "symbol": "variants.ApplyEquipmentVariant"
@@ -3217,6 +3205,12 @@
    "kind": "state",
    "reason": "The Skinning preview attaches numeric fields only in the geometry-capable preview mode.",
    "symbol": "preview.PlaceFields"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Appearance/AppearanceTooltipRows.lua",
+   "kind": "addon",
+   "reason": "MSUF export of the builds that know the combat key choice; an older MSUF lacks it and the choice is not offered",
+   "symbol": "host.AcceptsUnitFrameTooltipSetting"
   },
   {
    "file": "MSUF_Suite_Options/Pages/Appearance/AppearanceTooltips.lua",

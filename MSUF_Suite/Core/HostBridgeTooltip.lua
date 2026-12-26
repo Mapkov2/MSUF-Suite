@@ -33,7 +33,7 @@ local function ObserveShownUnit(panel, unit, opts)
     if ignoreMode ~= true then
         local mode = api.GetUnitFrameTooltipSetting("unitTooltipMode")
         if mode == "NEVER" or mode == "OOC" and Suite.InCombat() then return end
-        if mode == "MODIFIER" then
+        if mode == "MODIFIER" or mode == "COMBAT_MODIFIER" and Suite.InCombat() then
             local modifier = api.GetUnitFrameTooltipSetting("unitTooltipModifier")
             if not Suite.PublicText(modifier) then return end
             local down = modifierDown[modifier]

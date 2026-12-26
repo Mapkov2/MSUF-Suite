@@ -211,8 +211,8 @@ local detailEvents, visibilityEvents = {}, {}
 details.active, visibility.active = true, true
 details.config = { titles = true, itemLevel = true, inspectHovered = true, spec = true, mythicForces = true,
     borderColor = 1, anchor = 1, growth = 1, fixedX = -24, fixedY = 24 }
-visibility.config = { inCombat = false, inInstances = false, hideItems = false, hideSpells = false,
-    hideUnits = false, revealModifier = 1, scale = 100 }
+visibility.config = { inCombat = false, inInstances = false, showItems = 1, showSpells = 1,
+    showUnits = 1, revealModifier = 1, scale = 100 }
 details.context = Support.ModuleTimers(root, S, NS)("tooltipDetails", details, {
     Event = function(_, event, callback) detailEvents[event] = callback end,
     RemoveEvent = function(_, event) detailEvents[event] = nil end })
@@ -554,7 +554,7 @@ tooltip:Hide()
 visibility.config.scale = 100
 
 -- The reveal key is watched only while the rules hide a tooltip.
-visibility.config.hideItems, visibility.config.revealModifier = true, 2
+visibility.config.showItems, visibility.config.revealModifier = 4, 2
 visibility:Refresh()
 Check(not visibilityEvents.MODIFIER_STATE_CHANGED, "the reveal key was watched with nothing hidden")
 tooltip.tooltipType = Enum.TooltipDataType.Spell
@@ -591,19 +591,20 @@ tooltip.tooltipType = Enum.TooltipDataType.Spell
 fixture.Run(TooltipDataProcessor.AllTypes, tooltip, {})
 Check(tooltip.alpha == 1 and not visibilityEvents.MODIFIER_STATE_CHANGED, "the key was watched after the content changed")
 tooltip:Hide()
--- None never watches the key.
-visibility.config.revealModifier = 1
+-- Never never watches the key.
+visibility.config.showItems = 5
 visibility:Refresh()
 combat = true
 tooltip.tooltipType = Enum.TooltipDataType.Item
 tooltip:Show()
-Check(tooltip.alpha == 0 and not visibilityEvents.MODIFIER_STATE_CHANGED, "the None choice watched the key")
+Check(tooltip.alpha == 0 and not visibilityEvents.MODIFIER_STATE_CHANGED, "the Never choice watched the key")
 mods.shift = true
 tooltip:Hide()
 combat = false
 mods.shift = false
 -- Every choice has its key.
-for choice, key in pairs({ [3] = "ctrl", [4] = "alt" }) do
+visibility.config.showItems = 4
+for choice, key in pairs({ [1] = "alt", [3] = "ctrl" }) do
     visibility.config.revealModifier = choice
     visibility:Refresh()
     combat = true

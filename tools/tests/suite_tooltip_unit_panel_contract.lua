@@ -216,6 +216,22 @@ Hover("party1")
 Check(#Rows() == 0 and vitals == 5, "the panel got Suite rows while the Blizzard tooltip is the provider")
 settings.unitTooltipProvider = "MSUF"
 panel:Hide()
+
+-- MSUF's own choice decides when a hover counts as shown: { out of combat, in combat, in combat with the key held }.
+settings.unitTooltipModifier = "ALT"
+for mode, want in pairs({ ALWAYS = { true, true, true }, OOC = { true, false, false }, COMBAT_MODIFIER = { true, false, true },
+    MODIFIER = { false, false, true }, NEVER = { false, false, false } }) do
+    settings.unitTooltipMode = mode
+    for index, shown in ipairs(want) do
+        combat, alt = index > 1, index == 3
+        local before = vitals
+        Hover("party1")
+        Check((vitals > before) == shown, mode .. ": wrong Suite rows in case " .. index)
+        panel:Hide()
+    end
+end
+combat, alt, settings.unitTooltipMode = false, false, "ALWAYS"
+
 modules.tooltipMPlusScore.active = false
 Hover("party1")
 rows = Rows()

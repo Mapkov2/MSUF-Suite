@@ -435,14 +435,15 @@ end
 -- suite_tooltips_registry_contract check their switches and rows.
 for _, case in ipairs({
     { id = "inventoryProtection", page = "suite_bags", module = "bags", part = "tools" },
-    { id = "tooltipVisibility", page = "suite_tooltips", module = "tooltipAppearance", part = "visibility" },
+    { id = "tooltipVisibility", page = "suite_tooltips", module = "tooltipAppearance", part = "visibility",
+        key = "showItems" },
 }) do
     if P.Available(case.id) then
         Check(P.QoLView.GetFeaturePage(Feature(case.id)) == case.page, case.id .. " left its editor page")
         local mod = assert(P.EditorRegistry.Modules()[case.module], case.page .. " registered no editor module")
-        local rule = assert(FindDetail(case.id))
-        local key = "msufsuite." .. case.id .. "." .. rule.key
-        local part, group = mod.registry.PartOf(case.id .. ":" .. rule.key)
+        local name = case.key or assert(FindDetail(case.id)).key
+        local key = "msufsuite." .. case.id .. "." .. name
+        local part, group = mod.registry.PartOf(case.id .. ":" .. name)
         Check(part and part.key == case.part, key .. " is not in the " .. case.part .. " part of " .. case.page)
         local other
         for _, candidate in ipairs(mod.registry.Parts()) do

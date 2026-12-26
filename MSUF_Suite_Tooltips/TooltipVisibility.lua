@@ -9,24 +9,26 @@ local IN_COMBAT = { inCombat = true }
 -- alpha 0 and gets its alpha back when it hides, when a later Show() no longer
 -- matches a rule, or when it is cleared for new content (a reused tooltip
 -- need not hide in between). The comparison tooltips of a concealed item go
--- with it: they are UIParent's children and do not inherit its alpha. A held
--- reveal key shows a tooltip the rules would hide. The same OnShow hook sets the
+-- with it: they are UIParent's children and do not inherit its alpha. The held
+-- key shows a tooltip whose choice asks for it. The same OnShow hook sets the
 -- tooltip's scale percent with NS.TooltipScale, which composes it with
 -- Blizzard's own scale and any Minimap hover scale; OnHide gives it back.
 local M = {}
 local TYPE_CHOICES = {
-    { "hideItems", "Item" },
-    { "hideSpells", "Spell" },
-    { "hideUnits", "Unit" },
+    { "showItems", "Item" },
+    { "showSpells", "Spell" },
+    { "showUnits", "Unit" },
 }
+-- The five choices of a kind (Core/Catalog/QualityOfLife.lua TOOLTIP_SHOWN).
+local ALWAYS, OUT_OF_COMBAT, COMBAT_KEY, KEY, NEVER = 1, 2, 3, 4, 5
 local SCALE_SOURCE = "tooltipVisibility"
--- revealModifier choice -> the key that shows hidden tooltips (false: none).
-local REVEAL_KEYS = { false, IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown }
+-- revealModifier choice -> the key to hold.
+local REVEAL_KEYS = { IsAltKeyDown, IsShiftKeyDown, IsControlKeyDown }
 -- The original alpha can be opaque. It is not a flag for ownership.
 local concealed, concealedAlpha
 -- Comparison tooltip -> its own alpha while it is concealed with GameTooltip.
 local comparisonAlpha = {}
-local watching, rulesEnabled = false, false
+local watching, combatWatched, rulesEnabled = false, false, false
 local buildHooked, itemIconHooked, nativeUnitTooltip
 local Apply
 
@@ -42,14 +44,20 @@ local function Exempt(tooltip)
     return false
 end
 
-local function RulesHide(tooltip)
-    if Exempt(tooltip) then return false end
+-- What the choice of the tooltip's kind means now: ALWAYS, KEY or NEVER. A type the client keeps secret has no kind.
+local function ChoiceNow(tooltip, event)
+    if Exempt(tooltip) then return ALWAYS end
     local c = M.config
     for i = 1, #TYPE_CHOICES do
-        local choice = TYPE_CHOICES[i]
-        if c[choice[1]] and S.TooltipLines.IsType(tooltip, choice[2]) then return true end
+        local kind = TYPE_CHOICES[i]
+        local choice = c[kind[1]]
+        if choice ~= ALWAYS and S.TooltipLines.IsType(tooltip, kind[2]) then
+            if choice ~= OUT_OF_COMBAT and choice ~= COMBAT_KEY then return choice end
+            if not NS.InCombat(event) then return ALWAYS end
+            return choice == COMBAT_KEY and KEY or NEVER
+        end
     end
-    return false
+    return ALWAYS
 end
 
 local function SyncComparison(tip, hidden)
@@ -92,9 +100,8 @@ local function Reveal(tooltip)
     SyncComparisons()
 end
 
--- The reveal key is watched only while the rules hide a tooltip.
-local function WatchReveal(hidden)
-    local wanted = hidden and REVEAL_KEYS[M.config.revealModifier] and true or false
+-- The key is watched only while a tooltip on screen asks for it.
+local function WatchReveal(wanted)
     if wanted == watching then return end
     watching = wanted
     if wanted then
@@ -104,23 +111,30 @@ local function WatchReveal(hidden)
     end
 end
 
+-- Combat edges matter only to a tooltip that is open while they pass.
+local function WatchCombat(wanted)
+    if wanted == combatWatched then return end
+    combatWatched = wanted
+    for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+        if wanted then M.context:Event(event, Apply, IN_COMBAT) else M.context:RemoveEvent(event) end
+    end
+end
+
 local function RevealHeld()
-    local key = REVEAL_KEYS[M.config.revealModifier]
-    local held = key and key()
+    local held = REVEAL_KEYS[M.config.revealModifier]()
     return S.Public(held) and held == true
 end
 
-Apply = function()
+Apply = function(_, event)
     local tooltip = GameTooltip
     if not M.active or not rulesEnabled or not tooltip:IsShown() then return end
-    local hidden = RulesHide(tooltip)
-    WatchReveal(hidden)
-    if hidden and not RevealHeld() then
+    local choice = ChoiceNow(tooltip, event)
+    WatchReveal(choice == KEY)
+    if choice == NEVER or choice == KEY and not RevealHeld() then
         if not concealed then concealedAlpha, concealed = tooltip:GetAlpha(), true end
         tooltip:SetAlpha(0)
         local item = SyncComparisons()
-        P.skipCursorFollow = item and M.config.hideItems and M.config.revealModifier == 1
-            and S.Finite(concealedAlpha) and concealedAlpha > 0 and StillConcealed or nil
+        P.skipCursorFollow = item and choice == NEVER and S.Finite(concealedAlpha) and concealedAlpha > 0 and StillConcealed or nil
     else
         Reveal(tooltip)
     end
@@ -192,7 +206,7 @@ local function ItemIcon(tooltip, data)
     local icon = C_Item.GetItemIconByID(data.id)
     if S.Finite(icon) and icon > 0 then tooltip:AppendText(("  |T%d:15:15|t"):format(icon)) end
 end
--- The tooltip is Blizzard's again: its alpha, its scale, no reveal key watch.
+-- The tooltip is Blizzard's again: its alpha, its scale, no key watch.
 local function Released(tooltip)
     Reveal(tooltip)
     ReleaseScale()
@@ -227,7 +241,14 @@ end
 
 function M:Refresh()
     local c = self.config
-    rulesEnabled = c.hideItems or c.hideSpells or c.hideUnits
+    local combat = false
+    rulesEnabled = false
+    for i = 1, #TYPE_CHOICES do
+        local choice = c[TYPE_CHOICES[i][1]]
+        rulesEnabled = rulesEnabled or choice ~= ALWAYS
+        combat = combat or choice == OUT_OF_COMBAT or choice == COMBAT_KEY
+    end
+    WatchCombat(combat)
     -- A scale-only profile has no work on each Blizzard tooltip rebuild.
     if rulesEnabled and not buildHooked then
         -- The manager shows comparisons at any time; the socket window builds its own without it.
@@ -249,6 +270,7 @@ end
 
 function M:Disable()
     Released(GameTooltip)
+    WatchCombat(false)
     if nativeUnitTooltip then ReleaseScale(nativeUnitTooltip) end
     self.context:RemoveEvent("ADDON_LOADED")
 end

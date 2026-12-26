@@ -152,12 +152,27 @@ function P.BaseConfig(id, config)
     return UseBase(modules, name) and modules[id] or config
 end
 
+-- The rules a migrated base left for its variants (Suite.MigrateTooltipVisibility): used once, then gone.
+local function OldTooltipState(profile)
+    local states = profile.suite.moduleState
+    local state = type(states) == "table" and states.tooltipVisibility
+    return type(state) == "table" and type(state.oldRules) == "table" and state or nil
+end
+
+local function SettleTooltips(name, profile)
+    local state = OldTooltipState(profile)
+    if not state then return end
+    Suite.ProfileClients.MigrateTooltipVariants(FrameProfile(name), state.oldRules, F.Write)
+    state.oldRules = nil
+end
+
 local function NormalizeBase(name, profile)
     local before = profile.suite.revision
     Suite.Suite.Normalize(profile)
     if F.Write and before ~= profile.suite.revision then
         Suite.ProfileClients.MigrateXPVariants(FrameProfile(name), before, profile.suite.revision, F.Write)
     end
+    SettleTooltips(name, profile)
 end
 
 local normalized = setmetatable({}, { __mode = "k" })
@@ -176,7 +191,8 @@ local function Resolve(name, create)
     if profile and profile ~= Suite.DB and profile.suite and not normalized[profile] then
         local suite = Suite.Suite
         normalized[profile] = true
-        if suite.MigrationState and (suite.MigrationState(profile.suite) or 0) < suite.MigrationRevision then
+        if suite.MigrationState and ((suite.MigrationState(profile.suite) or 0) < suite.MigrationRevision
+            or OldTooltipState(profile)) then
             NormalizeBase(name, profile)
         end
     end
@@ -308,10 +324,21 @@ local function Dropped(id, key)
     return not rule or rule.profileData == true
 end
 
+-- Whether a held key shows tooltips in the active profile, for a shared variant that hides some without naming a key.
+local function KeyHolds()
+    local config = P.BaseConfig("tooltipVisibility", Suite.Suite.Config("tooltipVisibility"))
+    if config.revealModifier ~= 1 then return true end
+    for _, key in ipairs({ "showItems", "showSpells", "showUnits" }) do
+        if config[key] == 3 or config[key] == 4 then return true end
+    end
+    return false
+end
+
 -- Dropped fields leave the patch whenever the core validates it: when a
 -- variant is applied, saved, imported or recorded. The applied schema
 -- replaces the stored one, so stored variants lose them too.
 local function CleanPatch(patch)
+    patch = Suite.MigrateTooltipPatch(patch, nil, KeyHolds)
     local kept, bars, filled
     for i = 1, #patch do
         local path = patch[i].path
@@ -351,6 +378,18 @@ local function CoreReady()
         and runtime and runtime.Apply and Suite.Suite.CheckProfileValue
 end
 
+-- Before CleanPatch can see them, every stored profile converts its tooltip variants with its own old base.
+local function SettleStoredTooltips()
+    if not Suite.RootDB then return end
+    local host = Suite.HostBridge
+    for _, group in ipairs(host.ProfileSyncGroups()) do Suite.MigrateTooltipExclusions(group) end
+    for _, name in ipairs(host.FrameProfileNames()) do
+        if Suite.ProfileClients.HasTooltipVariants(FrameProfile(name)) then
+            if name == Suite.Database.GetActiveProfileName() then NormalizeBase(name, Suite.DB) else Resolve(name) end
+        end
+    end
+end
+
 function P.Register()
     if V then return true end
     F, V, S, runtime = Suite.HostBridge.ProfileVariantServices()
@@ -358,6 +397,7 @@ function P.Register()
         V = nil
         return false
     end
+    Suite.Dispatch(SettleStoredTooltips)
     F.RegisterExternal("suiteModules", {
         Resolve = Resolve,
         Allows = function(path) return #path == 3 and VariantRule(path[2], path[3]) ~= nil end,
@@ -424,6 +464,7 @@ function P.OnActivated(name, settled, repair)
         V.Restore()
         NormalizeBase(name, Suite.Database.GetProfile(name))
     end
+    if active then SettleTooltips(name, Suite.Database.GetProfile(name)) end
     -- Keep startup repairs on the stored profile, including on hosts without variants.
     local repaired = repair and Suite.Dispatch(repair)
     if refresh then runtime.Apply("SUITE_PROFILE_VARIANT_ACTIVATE", false) end

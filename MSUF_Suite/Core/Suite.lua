@@ -63,9 +63,8 @@ local function RepairedValue(rule, value)
     return value
 end
 ------------------------------------------------------------------ saved data upgrades
--- Append migrations in order. Never reorder or remove a step.
--- ProfileIO preserves suite.revision across copies, exports and imports
--- so each step runs once. Older profiles use a flag per completed step.
+-- Append migrations in order. Never reorder or remove a step. ProfileIO preserves suite.revision across copies,
+-- exports and imports so each step runs once. Older profiles use a flag per completed step.
 -- Idempotent repairs fill missing settings at every normalization.
 local Steps = NS.SuiteMigrationSteps
 local EnsureModule = Steps.EnsureModule
@@ -122,6 +121,7 @@ local MIGRATIONS = {
     { run = NS.MigrateShapeStrengths },
     { run = NS.MigrateBlizzardBars },
     { run = NS.MigrateDataTextPlacePadding },
+    { run = NS.MigrateTooltipVisibility },
 }
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {

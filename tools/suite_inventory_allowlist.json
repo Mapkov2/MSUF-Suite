@@ -25722,6 +25722,153 @@
       "evidence": "MSUF_Suite/Core/Catalog/Bags.lua hides the rule on Forever like listShowTrack; MSUF_Suite_Bags/InventoryDetails.lua reads no rank there. suite_practical_qol_contract and suite_bags_menu_preview_contract cover a saved switch.",
       "reason": "Upgrade ranks exist on Retail only, so the option drew nothing on Forever. Its metadata row changes from shown to hidden; saved values stay.",
       "date": "2026-12-26"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:tooltipVisibility.hideItems\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideItems switch is one choice with five values now (showItems): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:tooltipVisibility.hideItems\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideItems switch is one choice with five values now (showItems): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:tooltipVisibility.hideItems\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideItems switch is one choice with five values now (showItems): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:tooltipVisibility.hideItems\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideItems switch is one choice with five values now (showItems): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:tooltipVisibility.hideItems\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideItems switch is one choice with five values now (showItems): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "locale",
+      "item": "Hide item tooltips",
+      "replacement": "Show item tooltips",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideItems switch is one choice with five values now (showItems): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:tooltipVisibility.hideSpells\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideSpells switch is one choice with five values now (showSpells): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:tooltipVisibility.hideSpells\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideSpells switch is one choice with five values now (showSpells): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:tooltipVisibility.hideSpells\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideSpells switch is one choice with five values now (showSpells): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:tooltipVisibility.hideSpells\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideSpells switch is one choice with five values now (showSpells): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:tooltipVisibility.hideSpells\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideSpells switch is one choice with five values now (showSpells): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "locale",
+      "item": "Hide spell tooltips",
+      "replacement": "Show spell tooltips",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideSpells switch is one choice with five values now (showSpells): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "rules",
+      "item": "[\"*:tooltipVisibility.hideUnits\"]",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideUnits switch is one choice with five values now (showUnits): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "defaults",
+      "item": "[\"*:tooltipVisibility.hideUnits\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideUnits switch is one choice with five values now (showUnits): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "labels",
+      "item": "[\"*:tooltipVisibility.hideUnits\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideUnits switch is one choice with five values now (showUnits): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "sections",
+      "item": "[\"*:tooltipVisibility.hideUnits\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideUnits switch is one choice with five values now (showUnits): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"*:tooltipVisibility.hideUnits\",*",
+      "basis": "migration",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideUnits switch is one choice with five values now (showUnits): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
+    },
+    {
+      "category": "locale",
+      "item": "Hide unit tooltips",
+      "replacement": "Show unit tooltips",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
+      "reason": "The hideUnits switch is one choice with five values now (showUnits): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
+      "date": "2026-12-26"
     }
   ]
 }

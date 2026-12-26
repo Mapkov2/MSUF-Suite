@@ -6759,7 +6759,7 @@ msufsuite.tooltipDetails.cursorY	mouse, up down, nudge, raise, lower, vertical, 
 msufsuite.tooltipDetails.growth	pin, anchor point, expand, grow, stick, origin, which way, edge
 msufsuite.tooltipDetails.fixedX	sideways, left right, nudge, shift, x position, horizontal, across, pin
 msufsuite.tooltipDetails.fixedY	up down, nudge, raise, lower, y position, vertical, drop, height
-msufsuite.tooltipVisibility.revealModifier	modifier, shift, ctrl, alt, hotkey, reveal, peek, bind
+msufsuite.tooltipVisibility.revealModifier	tooltip only with ctrl in combat, tooltip in combat only with a key, modifier, shift, ctrl, alt, hotkey, reveal, peek, bind
 suite_tooltips|suite_tooltips_icon_size|Icon size	bigger, smaller, scale, pixels, thumbnail, artwork, zoom, picture
 suite_tooltips|suite_tooltips_icon_shown|Icon	picture, artwork, thumbnail, symbol, graphic, glyph, show, hide
 msufsuite.tooltipVisibility.itemHeaderIcon	picture, thumbnail, artwork, header image, gear picture, loot picture, equipment picture, gear art
@@ -6775,10 +6775,10 @@ msufsuite.tooltipDetails.uiElementX	sideways, left right, nudge, shift, x positi
 msufsuite.tooltipDetails.uiElementY	up down, nudge, raise, lower, y position, drop, height, pixels
 msufsuite.tooltipDetails.uiElementDirection	pin point, origin, pivot, attach corner, corner, edge, reference, hook
 msufsuite.tooltipDetails.uiElementSide	left, right, above, below, top, bottom, beside, next to
-msufsuite.tooltipVisibility.hideItems	gear hover, bag hover, disable, turn off, suppress, mute, skip, no hover
+msufsuite.tooltipVisibility.showItems	hide item tooltips, item tooltip in combat, gear hover, bag hover, disable, turn off, suppress, mute, skip, no hover
 msufsuite.tooltipDetails.ownedMount	mounts, mount journal, collected, steeds, flying, ride, travel, mount list
 msufsuite.tooltipIDs.showSpellIcon	ability number, texture number, numeric id, abilities, skill id, id number, ids, lookup number
-msufsuite.tooltipVisibility.hideSpells	ability hover, skill hover, spellbook hover, disable, turn off, suppress, mute, skip
+msufsuite.tooltipVisibility.showSpells	hide spell tooltips, spell tooltip in combat, ability hover, skill hover, spellbook hover, disable, turn off, suppress, mute, skip
 suite_tooltips|suite_tooltips_tooltip_look|Unit tooltip style	player card, target look, mouseover card, look, skin, template, theme, hover card
 msufsuite.tooltipDetails.itemLevel	ilvl, gear level, player gear, equipment score, power level, gear score, gear rating, ilevel
 msufsuite.tooltipDetails.spec	spec, talents, role, build, class spec, specc, tree, hero talents
@@ -6838,7 +6838,7 @@ suite_tooltips|suite_tooltips_position_unitFrame|MSUF tooltip position	placement
 suite_tooltips|suite_tooltips_position_unitFrame|Unit frame tooltip	hover box, hover card, mouseover, popup, hover info, info card, pop up, mouse over
 suite_tooltips|suite_tooltips_position_unitFrame|Show unit frame tooltips	hover, mouseover, popup, pop up, hover box, enable, mouse over, hover info
 suite_tooltips|suite_tooltips_position_unitFrame|Key to hold	modifier, shift, ctrl, alt, hotkey, bind, trigger, chord
-msufsuite.tooltipVisibility.hideUnits	no hover, disable, turn off, suppress, mute, skip, no mouseover, drop hover
+msufsuite.tooltipVisibility.showUnits	hide unit tooltips, unit tooltip in combat, no hover, disable, turn off, suppress, mute, skip, no mouseover, drop hover
 msufsuite.tooltipDetails.unitThreatPercent	aggro, hate, aggro percent, pull, tank aggro, enmity, aggro number, hate value
 msufsuite.tooltipDetails.unitClassification	elite, rare, boss, rare elite, mob type, rank, creature rank, world boss
 msufsuite.tooltipDetails.unitThreatStatus	aggro status, aggro state, hate status, pull state, aggro flag, tank status, who holds aggro, aggro marker

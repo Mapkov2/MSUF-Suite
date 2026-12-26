@@ -242,15 +242,17 @@ function P.TooltipPreviewBorderColor(preview, sample)
     if color then return color.r, color.g, color.b end
 end
 
--- Tooltip visibility's hide rules: the kind's tooltip does not show in the game (unless the reveal
--- key is held). Returns true and the key's name, or nil.
-local HIDES = { item = "hideItems", spell = "hideSpells", unit = "hideUnits" }
-local REVEAL_KEYS = { [2] = "Shift", [3] = "Ctrl", [4] = "Alt" }
+-- The kind's tooltip does not show out of combat (4: unless the key is held, 5: never). Returns true and the
+-- key's name, or nil.
+local SHOWS = { item = "showItems", spell = "showSpells", unit = "showUnits" }
 function P.TooltipPreviewHidden(preview, sample)
-    local rule = HIDES[sample.id]
+    local rule = SHOWS[sample.id]
     if not rule or preview.usesPanel or P.Available("tooltipVisibility") ~= true
-        or not P.Get("tooltipVisibility", "enabled") or not P.Get("tooltipVisibility", rule) then return nil end
-    return true, REVEAL_KEYS[P.PreviewValue("tooltipVisibility", "revealModifier")]
+        or not P.Get("tooltipVisibility", "enabled") then return nil end
+    local choice = P.PreviewValue("tooltipVisibility", rule)
+    if choice < 4 then return nil end
+    return true, choice == 4
+        and P.catalog.tooltipVisibility.rules.revealModifier.choices[P.PreviewValue("tooltipVisibility", "revealModifier")] or nil
 end
 
 local function NameColor(preview, sample)

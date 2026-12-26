@@ -446,7 +446,10 @@ Bridge.Register({
     Restore = P.RestoreWorkbenchSkin,
     MigrateVariants = function(snapshot, variants)
         if Suite.RootDB and snapshot.suite and snapshot.suite.revision ~= Suite.DB.suite.revision then
-            Suite.ProfileClients.MigrateXPVariants({ profileVariants = variants }, snapshot.suite.revision, Suite.DB.suite.revision)
+            local clients, staged, suite = Suite.ProfileClients, { profileVariants = variants }, snapshot.suite
+            clients.MigrateXPVariants(staged, suite.revision, Suite.DB.suite.revision)
+            local rules = Suite.OldTooltipRules(suite.revision, suite.modules and suite.modules.tooltipVisibility)
+            if rules then clients.MigrateTooltipVariants(staged, rules) end
         end
         return true
     end,

@@ -79,8 +79,9 @@ Rows.hostSpecs = {
         { value = "CURSOR", text = "At the cursor" },
     } },
     { "unitTooltipMode", "Show unit frame tooltips", {
-        { value = "ALWAYS", text = "Always" }, { value = "OOC", text = "Out of combat" },
-        { value = "MODIFIER", text = "While holding a key" }, { value = "NEVER", text = "Never" },
+        { value = "ALWAYS", text = "Always, also in combat" }, { value = "OOC", text = "Only out of combat" },
+        { value = "COMBAT_MODIFIER", text = "In combat only while holding a key", asksHost = true },
+        { value = "MODIFIER", text = "Only while holding a key" }, { value = "NEVER", text = "Never" },
     } },
     { "unitTooltipModifier", "Key to hold", {
         { value = "ALT", text = "Alt" }, { value = "CTRL", text = "Ctrl" }, { value = "SHIFT", text = "Shift" },
@@ -91,7 +92,13 @@ Rows.hostSpecs = {
 function Rows.Host(host, section, spec)
     local field, label = spec[1], spec[2]
     local values = {}
-    for _, choice in ipairs(spec[3]) do values[#values + 1] = { value = choice.value, text = Tr(choice.text) } end
+    for _, choice in ipairs(spec[3]) do
+        -- An older MSUF would store "always" for a value it does not know.
+        if not choice.asksHost or host.AcceptsUnitFrameTooltipSetting
+            and host.AcceptsUnitFrameTooltipSetting(field, choice.value) then
+            values[#values + 1] = { value = choice.value, text = Tr(choice.text) }
+        end
+    end
     local row = Kit.Row("dropdown", label, field, section,
         function() return host.GetUnitFrameTooltipSetting(field) or spec[3][1].value end,
         function(value)
