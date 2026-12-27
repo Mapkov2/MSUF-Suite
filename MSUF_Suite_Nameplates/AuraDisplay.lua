@@ -151,7 +151,7 @@ function Display.Restore(uf)
         for _, side in pairs(state.sides) do
             for _, record in pairs(side.records) do
                 if Accessible(record.frame) then record.frame:SetEnabled(false) end
-                for _, slot in ipairs(record.slots) do slot.anchor:Hide() end
+                for index = 1, record.slotCount do record.slots[index].anchor:Hide() end
                 record.unit, record.shown = nil, false
             end
         end
@@ -401,7 +401,7 @@ local function NewRecord(state, c)
     local frame = CreateFrame("AuraContainer", nil, state.wrapper, "CustomAuraContainerTemplate")
     frame:SetEnabled(false)
     NS.Client.RealAurasOnly(frame)
-    return { frame = frame, parts = {}, slots = {}, groups = {}, key = c.key, made = {}, want = {}, allowed = {} }
+    return { frame = frame, parts = {}, slots = {}, slotCount = 0, groups = {}, key = c.key, made = {}, want = {}, allowed = {} }
 end
 
 local function Place(state, record, c)
@@ -417,21 +417,12 @@ local function Place(state, record, c)
     frame:SetFlowLayoutPadding(c.padding, c.padding, c.padding, c.padding)
 end
 
--- A slot or group that was added once stays; one without candidates is empty.
-local function ClearSlots(record, first)
-    for index = first, #record.slots do
-        local slot = record.slots[index]
-        slot.anchor:Hide()
-        if slot.added then record.frame:SetAuraSlotCandidateFilters(slot.key, EMPTY) end
-    end
-end
-
 local function ClearGroups(record)
     for name in pairs(record.groups) do record.frame:SetAuraGroupCandidateFilters(name, EMPTY) end
 end
 
 local function NewSlot(state, record, index)
-    local slot = { key = "slot" .. index, anchor = CreateFrame("Frame", nil, state.wrapper) }
+    local slot = { index = index, key = "slot" .. index, anchor = CreateFrame("Frame", nil, state.wrapper) }
     slot.texture = slot.anchor:CreateTexture(nil, "BACKGROUND")
     slot.texture:SetAllPoints(slot.anchor)
     slot.texture:SetDesaturated(true)
@@ -439,43 +430,50 @@ local function NewSlot(state, record, index)
     return slot
 end
 
--- Fixed slots: one native aura slot per tracked aura, in list order, with an
--- optional faded icon while the aura is missing.
-local function Slots(state, record, c)
+-- Hold the first changed candidate until we know whether a visible row needs a batch.
+local function Slots(state, record, c, batch)
+    local pending
+    if record.slotCount == 0 then ClearGroups(record) end
     for index, row in ipairs(c.rows) do
-        local slot = record.slots[index] or NewSlot(state, record, index)
-        local fixed = c.fixedSlots[index]
-        slot.appearance = fixed.appearance
-        local appearance = slot.appearance or c
-        slot.anchor:SetSize(appearance.width, appearance.height)
-        slot.anchor:ClearAllPoints()
-        slot.anchor:SetPoint(c.flowPoint, record.frame, c.flowPoint, fixed.x, fixed.y)
-        slot.anchor:SetFrameLevel(record.level)
-        local id = fixed.artID
+        local slot, fixed = record.slots[index] or NewSlot(state, record, index), c.fixedSlots[index]
+        local anchor, appearance, id = slot.anchor, fixed.appearance or c, fixed.artID
+        slot.appearance, slot.any = fixed.appearance, row.any
+        anchor:SetSize(appearance.width, appearance.height)
+        anchor:ClearAllPoints()
+        anchor:SetPoint(c.flowPoint, record.frame, c.flowPoint, fixed.x, fixed.y)
+        anchor:SetFrameLevel(record.level)
         local texture = id and Filter.SpellArt(plan, id)
         if texture or slot.artID ~= id then Filter.MissingArt(slot, texture) end
         slot.artID = id
         slot.texture:SetTexCoord(c.crop, c.cropMax, c.crop, c.cropMax)
         slot.texture:SetAlpha(c.missingOpacity)
         slot.texture:SetShown(slot.artID ~= nil)
-        slot.anchor:SetShown(record.shown == true)
-        slot.any = row.any
-        local candidate = fixed.candidate
-        if not slot.added then
+        anchor:SetShown(record.shown == true)
+        local old, candidate = slot.candidate, fixed.candidate
+        if not old then
             record.frame:AddAuraSlot(slot.key, row.filter, { candidateFilters = candidate,
                 sortMethod = AuraContainerSortMethod.ExpirationOnly,
                 initializeFrame = function(button) Initialize(record, button, slot) end })
-            slot.added = true
         else
-            record.frame:SetAuraSlotCandidateFilters(slot.key, candidate)
-            record.frame:SetAuraSlotFilterString(slot.key, row.filter)
+            if old.maxDuration ~= candidate.maxDuration or not SameIDs(old.includeSpellIDs, candidate.includeSpellIDs)
+                or not SameIDs(old.excludeSpellIDs, candidate.excludeSpellIDs) then
+                if record.shown and not batch and (pending or c.count ~= record.slotCount) then
+                    record.frame:SetEnabled(false)
+                    batch = true
+                end
+                if record.shown and not batch then pending = slot
+                else record.frame:SetAuraSlotCandidateFilters(slot.key, candidate) end
+            end
+            if slot.filter ~= row.filter then record.frame:SetAuraSlotFilterString(slot.key, row.filter) end
+            if index > record.slotCount then record.frame:SetAuraSlotEnabled(slot.key, true) end
         end
+        slot.candidate, slot.filter = candidate, row.filter
     end
-    ClearSlots(record, #c.rows + 1)
+    if pending then record.frame:SetAuraSlotCandidateFilters(pending.key, pending.candidate) end
+    return batch
 end
 
--- Flow: one native aura group packs the active auras; auras from every
--- player (index 2) need their own filter and follow as a second group.
+-- Flow packs active auras. Auras from every player need a separate group and filter.
 local function Group(record, c, name, index, filter, candidate, count, anyGroup, emphasis)
     local frame = record.frame
     -- The limit is set before the group exists: Blizzard may make buttons at once.
@@ -511,22 +509,28 @@ local function Group(record, c, name, index, filter, candidate, count, anyGroup,
         c.reverse and AuraContainerSortDirection.Reverse or AuraContainerSortDirection.Normal)
 end
 
--- A button this pass makes is styled by Initialize and sealed by Blizzard as
--- soon as that returns, so only the buttons from before take the new style.
+-- Blizzard seals new buttons after Initialize, so only restyle existing ones.
 local function Configure(state, record, c, excluded)
-    local styled = #record.parts
+    local styled, count = #record.parts, c.fixed and c.count or 0
     record.c = c
     if c.hideDuplicates and not record.dedup then record.dedup = {} end
     if c.enabled then
         Place(state, record, c)
-        if c.fixed then
-            ClearGroups(record)
-            Slots(state, record, c)
-        else
-            ClearSlots(record, 1)
-            Filter.ConfigureGroups(record, c, Group, ClearGroups, EMPTY)
+        local batch = record.shown and (math.abs(record.slotCount - count) > 1 or (count == 0) ~= (record.slotCount == 0))
+        if batch then record.frame:SetEnabled(false) end
+        if c.fixed then batch = Slots(state, record, c, batch) end
+        for index = count + 1, record.slotCount do
+            local slot = record.slots[index]
+            slot.anchor:Hide()
+            record.frame:SetAuraSlotEnabled(slot.key, false)
         end
-        for index = 1, styled do StylePart(record, record.parts[index]) end
+        record.slotCount = count
+        if not c.fixed then Filter.ConfigureGroups(record, c, Group, ClearGroups, EMPTY) end
+        if batch then record.frame:SetEnabled(true) end
+        for index = 1, styled do
+            local part = record.parts[index]
+            if not part.slot or part.slot.index <= count then StylePart(record, part) end
+        end
     end
     record.sig, record.style, record.iconLook, record.iconShape = c.sig, c.look.style, plan.iconLook, plan.iconShape
     record.excluded, record.fontRevision = excluded, plan.fontRevision
@@ -545,9 +549,7 @@ local function Mutable(side)
     return true
 end
 
--- Builds the containers this side uses and applies the plan to the ones it
--- changed. A container that never showed is built at once; one that already
--- holds buttons waits until its regions may be edited (false).
+-- Build new containers immediately. Only edit existing ones while their regions are accessible.
 local function ConfigureSide(state, kind, target)
     local side, mutable = state.sides[kind], nil
     local exclusions = plan.exclusions[kind]
@@ -607,12 +609,12 @@ local function Show(state, unit, kind, target)
                         if allowed and allowed < record.want[name] and (record.made[name] or 0) >= allowed then Ramp(record) end
                     end
                 end
-                for index, slot in ipairs(record.slots) do
-                    local on = shown and c.fixed and index <= #c.rows
+                for index = 1, record.slotCount do
+                    local slot = record.slots[index]
                     -- Filter.RepaintArt passes by a hidden row: it takes the current art when it returns.
-                    local texture = on and slot.artID and plan.spellArt[slot.artID]
+                    local texture = shown and slot.artID and plan.spellArt[slot.artID]
                     if texture and slot.art ~= texture and Accessible(slot.texture) then Filter.MissingArt(slot, texture) end
-                    slot.anchor:SetShown(on)
+                    slot.anchor:SetShown(shown)
                 end
             end
             record.unit, record.shown = shown and unit or nil, shown

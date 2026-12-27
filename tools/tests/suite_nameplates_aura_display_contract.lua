@@ -9,6 +9,12 @@ local up, out = root, root
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 canaccesstable = function(t) return t.accessible ~= false end
 
+local function AuraList(count)
+    local ids = {}
+    for i = 1, count do ids[i] = 10000 + i end
+    return table.concat(ids, ",")
+end
+
 -- Model, catalog and migration
 do
     local function load(path, ...)
@@ -142,6 +148,14 @@ do
     -- the other client reads its own list; Sunder joins as an every-player slot
     local F = NewNS(true)
     F.HostBridge = { ForeverAuraAliases = function(id) if id == 11 then return { 11, 12 } end end }
+    do
+        local list = "11,12," .. AuraList(16)
+        local cfg = { auraFriendlyCustom1Visible = true, auraFriendlyCustom1Display = 1,
+            auraFriendlyCustom1Max = 40, auraFriendlyCustom1SpellsForever = list }
+        local fixed = C(Plan(cfg, F), "friendly", "custom1")
+        assert(fixed.count == 17 and fixed.rows[1].candidate.includeSpellIDs[12] and fixed.rows[17].id == 10016,
+            "fixed slots must follow resolved rows up to the configured maximum")
+    end
     local FM = F.NameplateAuraDisplay
     config.auraSunder = true
     local fplan = Plan(config, F)
@@ -289,17 +303,31 @@ do
     function methods:CreateTexture(_, layer) local texture = Frame("Texture", self) texture.drawLayer = layer return texture end
     function methods:CreateMaskTexture() return Frame("MaskTexture", self) end
     function methods:CreateFontString() return Frame("FontString", self) end
-    function methods:SetEnabled(v) self.enabled = v end
+    function methods:SetEnabled(v)
+        self.enabled = v
+        self.calls.SetEnabled = (self.calls.SetEnabled or 0) + 1
+    end
     function methods:SetUnit(u) self.unit = u end
     function methods:AddAuraSlot(key, filter, options)
         self.slots = rawget(self, "slots") or {}
-        self.slots[key] = { filter = filter, candidate = options.candidateFilters }
+        self.slots[key] = { filter = filter, candidate = options.candidateFilters, enabled = true }
         log[#log + 1] = "slot:" .. key
         self.slots[key].button = AuraButton(self, options.initializeFrame)
     end
+    function methods:SetAuraSlotEnabled(key, enabled)
+        local slot = self.slots[key]
+        assert(not combat and not secret and slot.enabled ~= enabled, "unsafe or redundant slot toggle")
+        slot.enabled = enabled
+        if enabled then slot.enabledFilter, slot.enabledCandidate = slot.filter, slot.candidate end
+        log[#log + 1] = "toggle:" .. key
+    end
     function methods:GetAuraSlotFrame(key) return self.slots[key].button end
     function methods:SetAuraSlotCandidateFilters(key, c) self.slots[key].candidate = c log[#log + 1] = "slotc:" .. key end
-    function methods:SetAuraSlotFilterString(key, f) self.slots[key].filter = f end
+    function methods:SetAuraSlotFilterString(key, f)
+        assert(self.slots[key].filter ~= f, "redundant fixed slot filter update")
+        self.slots[key].filter = f
+        log[#log + 1] = "filter:" .. key
+    end
     -- Blizzard makes a group's buttons on demand: min(auras, limit). SetAuraGroupMaxFrameCount only stores the limit;
     -- the stub makes the buttons it allows at once (Blizzard makes them on its next refresh, through initializeFrame).
     local function Fill(frame, key)
@@ -312,8 +340,8 @@ do
     end
     function methods:AddAuraGroup(key, filter, options)
         self.groups = rawget(self, "groups") or {}
-        self.groups[key] = { filter = filter, candidate = options.candidateFilters, max = options.maxFrameCount, init = options.initializeFrame, made = 0,
-            buttons = {} }
+        self.groups[key] = { addedWhileEnabled = self.enabled, filter = filter, candidate = options.candidateFilters,
+            max = options.maxFrameCount, init = options.initializeFrame, made = 0, buttons = {} }
         log[#log + 1] = "group:" .. key
         Fill(self, key)
     end
@@ -686,14 +714,14 @@ do
     combat = false
     D.Resume()
     assert(repaints == 1 and dots.SetSizeArgs[1] == 82 and size == 50, tostring(dots.SetSizeArgs[1]) .. "/" .. tostring(size))
-    -- fewer tracked auras: the extra slot is emptied, not removed
+    -- fewer tracked auras: the extra slot stays registered but no longer processes auras
     config.auraEnemyDotsIDsRetail = "589"
     Configure(config)
-    assert(D.Apply(uf, "nameplate2", true) and next(dots.slots.slot2.candidate.includeSpellIDs) == nil)
+    assert(D.Apply(uf, "nameplate2", true) and dots.slots.slot1.enabled and dots.slots.slot2.enabled == false)
     -- fixed -> flow
     config.auraEnemyDotsDisplay = 2
     Configure(config)
-    assert(D.Apply(uf, "nameplate2", true) and dots.groups.auras.candidate.includeSpellIDs[589] and next(dots.slots.slot1.candidate.includeSpellIDs) == nil)
+    assert(D.Apply(uf, "nameplate2", true) and dots.groups.auras.candidate.includeSpellIDs[589] and dots.slots.slot1.enabled == false)
     -- Blizzard hides its aura frame: ours follows
     local wrapper
     for _, f in ipairs(frames) do if f.template == "DisableUntrustedLayoutScriptsTemplate" then wrapper = f end end
@@ -1297,6 +1325,145 @@ do
         C_Spell.GetSpellTexture = original
         Configure({ auraDisplayEnabled = false })
     end
+    do
+        local first, plate = #frames + 1, Plate()
+        local cfg = { auraDisplayEnabled = true, auraEnemyCustom1Visible = true, auraEnemyCustom1Display = 1,
+            auraEnemyCustom1SpellsRetail = AuraList(40) }
+        Configure(cfg)
+        assert(D.Apply(plate, "nameplate1", true))
+        local boxes = Containers(first)
+        local slots = boxes[1].slots
+        assert(Total(boxes) == 8 and slots.slot8, "fixed slots exceeded the default maximum")
+        for _, max in ipairs({ 16, 17, 40 }) do
+            cfg.auraEnemyCustom1Max = max
+            Configure(cfg)
+            assert(D.Apply(plate, "nameplate1", true))
+            local last = slots["slot" .. max]
+            assert(Total(boxes) == max and last and last.candidate.includeSpellIDs[10000 + max],
+                "fixed slots ignored maximum " .. max)
+        end
+        local made, lastButton = #frames, slots.slot40.button
+        local sizeWrites, switches = lastButton.calls.SetSize, boxes[1].calls.SetEnabled
+        local function CheckActive(count)
+            assert(boxes[1].enabled, "slot update left the container disabled")
+            for i = 1, 40 do
+                local slot = slots["slot" .. i]
+                assert(slot.enabled == (i <= count), "wrong active slot " .. i .. " at " .. count)
+                assert(slot.button.SetAllPointsArgs[1].shown == slot.enabled, "wrong placeholder state")
+            end
+        end
+        CheckActive(40)
+        combat, cfg.auraEnemyCustom1Max = true, 8
+        Configure(cfg)
+        assert(D.Apply(plate, "nameplate1", true))
+        CheckActive(40)
+        combat, secret = false, true
+        assert(D.Apply(plate, "nameplate1", true))
+        CheckActive(40)
+        secret, active[uf], active[plate] = false, nil, { "nameplate1", true }
+        D.Resume()
+        active[plate] = nil
+        CheckActive(8)
+        assert(boxes[1].calls.SetEnabled == switches + 2, "visible shrink did not batch slot changes")
+        switches = boxes[1].calls.SetEnabled
+        cfg.auraEnemyCustom1Size = 32
+        S.FontRevision = S.FontRevision + 1
+        S.ResolveFont = function() return "changed while retired" end
+        Configure(cfg)
+        assert(D.Apply(plate, "nameplate1", true) and slots.slot8.button.SetSizeArgs[1] == 32)
+        assert(lastButton.calls.SetSize == sizeWrites and boxes[1].calls.SetEnabled == switches,
+            "style edit repainted an inactive slot or toggled the container")
+        D.Restore(plate)
+        assert(not boxes[1].enabled and D.Apply(plate, "nameplate2", true))
+        CheckActive(8)
+        cfg.auraEnemyCustom1Max = 40
+        Configure(cfg)
+        switches = boxes[1].calls.SetEnabled
+        local beforeRestore = #log
+        assert(D.Apply(plate, "nameplate2", true) and #frames == made)
+        assert(#log == beforeRestore + 32, "restoring unchanged filters should only activate the 32 retired slots")
+        CheckActive(40)
+        assert(boxes[1].calls.SetEnabled == switches + 2 and lastButton.SetSizeArgs[1] == 32)
+        local labels = 0
+        for label, font in pairs(S.fonts) do
+            if label.parent.parent == lastButton then
+                assert(font == "changed while retired")
+                labels = labels + 1
+            end
+        end
+        assert(labels == 2, "retired button did not take both current fonts")
+        S.ResolveFont = function() return nil end
+        local function EditFixed(toggles)
+            local before = boxes[1].calls.SetEnabled
+            Configure(cfg)
+            assert(D.Apply(plate, "nameplate2", true))
+            CheckActive(40)
+            assert(boxes[1].calls.SetEnabled == before + toggles, "unexpected container switches on fixed edit")
+        end
+        cfg.auraEnemyCustom1MaxDuration = 30
+        EditFixed(2)
+        for i = 1, 40 do assert(slots["slot" .. i].candidate.maxDuration == 30) end
+        cfg.auraEnemyCustom1MaxDuration = nil
+        EditFixed(2)
+        for i = 1, 40 do assert(not slots["slot" .. i].candidate.maxDuration) end
+        cfg.auraEnemyCustom1SpellsRetail = AuraList(39) .. ",20040"
+        EditFixed(0)
+        assert(slots.slot40.candidate.includeSpellIDs[20040])
+        cfg.auraEnemyCustom1SpellsRetail = AuraList(40):gsub("^10001,", "20001,")
+        EditFixed(2)
+        assert(slots.slot1.candidate.includeSpellIDs[20001] and slots.slot40.candidate.includeSpellIDs[10040])
+        cfg.auraEnemyCustom1SpellsRetail = AuraList(40)
+        EditFixed(0)
+        cfg.auraEnemyCustom1OnlyMine = true
+        EditFixed(0)
+        assert(slots.slot40.filter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY")
+        cfg.auraEnemyCustom1OnlyMine = false
+        EditFixed(0)
+        plate.AurasFrame.auraItemFramePool = { GetNextActive = function() end }
+        cfg.auraEnemyCustom2Visible, cfg.auraEnemyCustom2HideDuplicates = true, true
+        cfg.auraEnemyCustom2SpellsRetail, cfg.auraEnemyCustom2Display = "10002", 1
+        EditFixed(2)
+        assert(slots.slot40.candidate.excludeSpellIDs[10002])
+        cfg.auraEnemyCustom2Visible = false
+        EditFixed(2)
+        assert(not slots.slot1.candidate.excludeSpellIDs)
+        sizeWrites, switches = lastButton.calls.SetSize, boxes[1].calls.SetEnabled
+        cfg.auraEnemyCustom1Display = 2
+        Configure(cfg)
+        assert(D.Apply(plate, "nameplate2", true))
+        CheckActive(0)
+        assert(not boxes[1].groups.auras.addedWhileEnabled, "flow group registered before the batch ended")
+        assert(boxes[1].calls.SetEnabled == switches + 2)
+        cfg.auraEnemyCustom1OnlyMine = true
+        Configure(cfg)
+        assert(D.Apply(plate, "nameplate2", true))
+        CheckActive(0)
+        assert(lastButton.calls.SetSize == sizeWrites, "flow restyled retired fixed buttons")
+        cfg.auraEnemyCustom1Display, cfg.auraEnemyCustom1SpellsRetail = 1, AuraList(39) .. ",20040"
+        Configure(cfg)
+        assert(D.Apply(plate, "nameplate2", true))
+        CheckActive(40)
+        assert(boxes[1].calls.SetEnabled == switches + 4)
+        switches = boxes[1].calls.SetEnabled
+        cfg.auraEnemyCustom1Max = 39
+        Configure(cfg)
+        assert(D.Apply(plate, "nameplate2", true) and boxes[1].calls.SetEnabled == switches,
+            "single slot change toggled the container")
+        CheckActive(39)
+        local last = slots.slot40
+        assert(last.button == lastButton and last.enabledCandidate.includeSpellIDs[20040]
+            and not last.enabledCandidate.includeSpellIDs[10040] and last.enabledFilter == "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY",
+            "slot was enabled before updating both filters")
+        Configure({ auraDisplayEnabled = false })
+        assert(not boxes[1].enabled)
+        cfg.auraEnemyCustom1Max = 8
+        Configure(cfg)
+        switches = boxes[1].calls.SetEnabled
+        assert(D.Apply(plate, "nameplate3", true) and boxes[1].calls.SetEnabled == switches + 1,
+            "hidden container was enabled before its slots were ready")
+        CheckActive(8)
+        Configure({ auraDisplayEnabled = false })
+    end
     -- A plate that shows only its name has no aura row, selected or not.
     do
         local first, uf = #frames + 1, Plate()
@@ -1624,6 +1791,12 @@ do
         config.auraEnemyCustom1Display = 1
         UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
         assert(not custom.frame.shown, "empty fixed slots should stay hidden")
+        sample.state.target = true
+        config.auraEnemyDotsDisplay, config.auraEnemyDotsMissing = 1, true
+        config.auraEnemyDotsIDsRetail, config.auraEnemyDotsMax = AuraList(40), 40
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
+        local last = state.containers.dots.icons[40]
+        assert(last and last.frame.shown and last.icon.texture == 10040, "fixed DoT preview stopped before slot 40")
 
     end
     -- short labels reach the grid, the catalog keeps the full ones

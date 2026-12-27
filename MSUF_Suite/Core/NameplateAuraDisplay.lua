@@ -1,7 +1,7 @@
 local _, NS = ...
 -- Settings shared by the options, preview and the tracked aura containers.
 -- The built-in nameplate rows are used unless a tracked row requests exclusions.
-local Display = { LIMIT = 16, MAX_ICONS = 40, LIST_BYTES = 2048 }
+local Display = { MAX_ICONS = 40, LIST_BYTES = 2048 }
 NS.NameplateAuraDisplay = Display
 local Public, floor, min, max = NS.Public, math.floor, math.min, math.max
 
@@ -386,7 +386,7 @@ local function Tracking(c, values, prefix, rows)
     c.helpful = base == "HELPFUL"
     c.rows, c.count, c.groupCount, c.anyCount = {}, 0, 0, 0
     if c.fixed then
-        for index = 1, min(#rows, c.max, Display.LIMIT) do
+        for index = 1, min(#rows, c.max) do
             local row = rows[index]
             c.rows[index] = { id = row.id, any = row.any, filter = row.any and c.anyFilter or c.filter,
                 candidate = Candidate(row.ids, limit) }
