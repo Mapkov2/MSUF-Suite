@@ -24,6 +24,7 @@ function HostBridge.SharedCastbarStyle()
     local host, db = HostBridge.Namespace(), HostBridge.CurrentFrameProfile()
     local g = type(db) == "table" and db.general
     if not host or type(g) ~= "table" then return end
+    local shortening = g.castbarSpellNameShortening
     local bars = type(db.bars) == "table" and db.bars
     local bgR, bgG, bgB, bgA = CastbarValue(host, "MSUF_GetCastbarBackgroundColor")
     local textR, textG, textB = CastbarValue(host, "MSUF_GetCastbarTextColor")
@@ -48,7 +49,7 @@ function HostBridge.SharedCastbarStyle()
         artwork = g.castbarArtworkEnabled == true, artworkNamePanel = g.castbarArtworkNamePanel ~= false,
         textR = ColorComponent(textR or g.castbarFontR), textG = ColorComponent(textG or g.castbarFontG),
         textB = ColorComponent(textB or g.castbarFontB), textA = 1,
-        shortenName = tonumber(g.castbarSpellNameShortening) == 1,
+        shortenName = shortening == true or (tonumber(shortening) or 0) > 0,
         nameMax = math.max(6, math.min(30, math.floor(tonumber(g.castbarSpellNameMaxLen) or 30))),
         nameReserve = math.max(0, math.min(30, tonumber(g.castbarSpellNameReservedSpace) or 8)),
         showPushback = g.castbarShowPushback == true,

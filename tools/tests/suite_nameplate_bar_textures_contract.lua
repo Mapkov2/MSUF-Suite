@@ -562,6 +562,25 @@ do
     assert(T.SharedCastbar(suiteMode) == nil, "the Blizzard look applied the Suite warning")
     assert(style.reverseFill and style.showSpark and not style.sparkOverflow)
     assert(style.nameMax == 17 and style.shortenName and style.showPushback and style.textB == 1)
+    do
+        local general, mapko = coreProfile.general, { look = 4 }
+        local enabled = T.SharedCastbar(mapko)
+        assert(enabled.shortenName == true)
+        for _, mode in ipairs({ true, 2, 3, "2", "1" }) do
+            general.castbarSpellNameShortening = mode
+            assert(T.SharedCastbar(mapko, enabled) == enabled, "lost spell shortening for " .. tostring(mode))
+            assert(general.castbarSpellNameShortening == mode, "reading the style rewrote the saved mode")
+        end
+        general.castbarSpellNameShortening = nil
+        local disabled = T.SharedCastbar(mapko, enabled)
+        assert(disabled.shortenName == false)
+        for _, mode in ipairs({ false, 0, "0", -1, "invalid" }) do
+            general.castbarSpellNameShortening = mode
+            assert(T.SharedCastbar(mapko, disabled) == disabled, "unexpected spell shortening for " .. tostring(mode))
+        end
+        general.castbarSpellNameShortening = 1
+        assert(T.SharedCastbar(mapko, disabled).shortenName == true)
+    end
     local owner, visual = {}, { edges = {} }
     for index = 1, 4 do
         local edge = Region()
