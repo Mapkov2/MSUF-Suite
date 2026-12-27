@@ -179,20 +179,34 @@ suite.ToolListWindow = {
     Refresh = function() end,
 }
 C_Map.GetMapInfo = function(id) return { name = "Zone " .. id } end
-suite.Navigation = { Parse = function() return nil end, Changed = function() changes = changes + 1 end }
-assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/WaypointLists.lua"))("MSUF_Suite_QualityOfLife",
-    { NS = { InCombat = function() return combat end }, Suite = suite })
+local private = { NS = { InCombat = function() return combat end }, Suite = suite }
+for _, file in ipairs({ "WaypointLists", "NavigationModel", "NavigationTargets" }) do
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/" .. file .. ".lua"))("MSUF_Suite_QualityOfLife", private)
+end
+suite.Navigation.Changed = function() changes = changes + 1 end
 module.active = true
 module:Open()
 opened.actions[3].run()
 assert(editor.multiline)
-assert(editor.onSave(module, "/way #11 12.3 45.6\r\n/way 1000 5 5\n/way 11 12,3 45,6\n/way 20 30"))
+local accepted, reason = editor.onSave(module, "/way #11 40 Camp\n/way #11 50")
+assert(accepted == false and reason == "0 new waypoints, 2 invalid lines, 0 duplicates." and #points == 0,
+    "a map ID with only one coordinate became a local waypoint")
+assert(editor.onSave(module, "/way #11 12.3 45.6\r\n/way 1000 5 5\n/way 11 12,3 45,6\n/way 20 30"
+    .. "\n/way #11 40 Camp\n/way #11 40,5 60 Inn\n/way 11 40 Camp"))
 local preview = opened.rows()
-assert(opened.help == "2 new waypoints, 1 invalid lines, 1 duplicates." and #preview == 2
-    and preview[2].label:find("^4%.") and #points == 0 and placed == oldPoint,
+assert(opened.help == "4 new waypoints, 2 invalid lines, 1 duplicates." and #preview == 4
+    and preview[2].label:find("^4%.") and preview[3].label == "6. Inn" and preview[4].label == "7. Camp"
+    and #points == 0 and placed == oldPoint,
     "the preview did not preserve source lines or allowed an early save")
+combat = true
 opened.actions[1].run()
-assert(#points == 2 and points[1].map == 11 and points[2].map == 22
+assert(#points == 0 and changes == 0, "an import was saved after combat began")
+combat = false
+opened.actions[1].run()
+assert(#points == 4 and points[1].map == 11 and points[1].name == "12.3, 45.6"
+    and points[2].map == 22 and points[2].x == .2 and points[2].y == .3
+    and points[3].map == 11 and points[3].x == .405 and points[3].y == .6 and points[3].name == "Inn"
+    and points[4].map == 22 and points[4].x == .11 and points[4].y == .4 and points[4].name == "Camp"
     and points[1].list == "Imported waypoints" and opened.title == "Saved waypoint lists" and changes == 1,
     "the preview did not save exactly the accepted waypoints")
 print("Suite waypoint command lifecycle passed")

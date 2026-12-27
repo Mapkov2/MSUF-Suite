@@ -117,7 +117,7 @@ local function ParseImport(text, points)
         if line:find("%S") then
             local input = line:match("^%s*/[Ww][Aa][Yy]%s+(.+)$")
             local map, x, y, named
-            if input then map, x, y, named = S.ParseSuiteWaypoint((input:gsub("^%s*#(%d+)%s+", "%1 ")), current) end
+            if input then map, x, y, named = S.ParseSuiteWaypoint(input, current) end
             local allowed = S.Finite(map) and map >= 1 and map % 1 == 0 and C_Map.CanSetUserWaypointOnMap(map)
             if not S.Public(allowed) or allowed ~= true or not S.Finite(x) or not S.Finite(y)
                 or x < 0 or x > 1 or y < 0 or y > 1 then
