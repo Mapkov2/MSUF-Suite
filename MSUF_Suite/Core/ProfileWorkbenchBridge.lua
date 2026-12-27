@@ -440,6 +440,9 @@ Bridge.Register({
             or text:match("^%s*MSKIN1:")) ~= nil
     end,
     PrepareImport = PrepareWorkbenchImport,
+    ValidateReview = function(snapshot, before)
+        return Suite.NameplateProfiles.ValidateReview(snapshot.suite.modules.nameplates, before.suite.modules.nameplates)
+    end,
     Capture = P.CaptureWorkbenchSkin,
     CaptureHistoryView = function() return CaptureWorkbenchSkin(true) end,
     RenewHistory = RenewHistory,

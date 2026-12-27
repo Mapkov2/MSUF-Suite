@@ -285,6 +285,21 @@ function Profiles.ResolveClassStyle(settings, current, batch)
     end
 end
 
+-- Review rows can be deselected independently after the import preview was built.
+function Profiles.ValidateReview(settings, current)
+    if not settings.classStyle then return true end
+    for key, color in pairs(Palette(settings)) do
+        if settings[key] ~= color then
+            local kinds = NS.NameplateKinds
+            local look = kinds.Key(kinds.KindOf(key), "look")
+            if not current.classStyle or settings[look] ~= current[look] or settings[key] ~= current[key] then
+                return false, "Class Style controls nameplate colors. Review the look and frame colors together."
+            end
+        end
+    end
+    return true
+end
+
 function Profiles.Inspect(text, options)
     local id, settings, reason, _, native, shared, selected = NS.ProfileIO.PrepareModuleProfile(text, true, nil, Profiles.Selection(options))
     if id ~= ID then return nil, reason or "Invalid nameplate template" end

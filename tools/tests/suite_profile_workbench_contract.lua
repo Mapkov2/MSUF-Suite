@@ -231,6 +231,36 @@ Case("SR1-1 module export", function()
         "the workbench claims a string no Suite parser reads on its own")
 end)
 
+Case("reviewed nameplate colors follow the selected look", function()
+    local before = assert(provider.Capture())
+    local settings = before.suite.modules.nameplates
+    settings.classStyle = true
+    Suite.SuiteLooks.RefreshConfig("nameplates", settings)
+    for _, kind in ipairs(Suite.NameplateKinds.List) do
+        local look, border, background = kind .. "Look", kind .. "BorderColor", kind .. "BackdropColor"
+        settings.classStyle, settings[look], settings[border], settings[background] = true, 2, "123456", "654321"
+        local selected = Suite.CopyValue(before)
+        local plates = selected.suite.modules.nameplates
+        plates[look] = 3
+        local ok, why = provider.ValidateReview(selected, before)
+        assert(not ok and why:find("Class Style", 1, true), "kept colors would change for " .. kind)
+        assert(plates.classStyle and plates[border] == "123456" and plates[background] == "654321")
+        plates.classStyle = false
+        assert(provider.ValidateReview(selected, before))
+        plates.classStyle, plates[look] = true, 2
+        assert(provider.ValidateReview(selected, before))
+        settings[look] = 3
+        Suite.SuiteLooks.RefreshConfig("nameplates", settings)
+        plates[look], plates[border], plates[background] = 3, settings[border], settings[background]
+        assert(provider.ValidateReview(selected, before))
+        for _, key in ipairs({ border, background }) do
+            plates[key] = "abcdef"
+            assert(not provider.ValidateReview(selected, before), "accepted color would be lost for " .. key)
+            plates[key] = settings[key]
+        end
+    end
+end)
+
 Case("E4 untrimmed module string", function()
     local text = assert(IO.ExportModule("objectives"))
     assert(IO.PrepareModuleProfile(" \r\n" .. text .. " \n", true) == "objectives",
