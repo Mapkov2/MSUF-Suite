@@ -43,6 +43,13 @@ methods.IsVisible = function(self)
     local parent = self:GetParent()
     return self:IsShown() and (not parent or parent:IsVisible())
 end
+-- Model the native font family inherited by ChatBubbleTemplate.String.
+local createFontString = methods.CreateFontString
+function methods:CreateFontString(name, layer, template)
+    local text = createFontString(self, name, layer, template)
+    if template == "ChatBubbleFont" then text:SetFont("NativeBubble.ttf", 13, "") end
+    return text
+end
 local combat = false
 env.InCombatLockdown, env.UnitAffectingCombat = function() return combat end, function() return false end
 env.GetCurrentKeyBoardFocus = function() return nil end
@@ -295,12 +302,12 @@ local widthField = chat.properties.fields["windowWidth|width"]
 Check(widthField and widthField.box and Props.Read(widthField.entry) == 500, "the W field shows another value")
 MenuWorld.FireScript(widthField.box, "OnEditFocusGained")
 widthField.box:SetText("640")
-widthField.box:GetScript("OnEditFocusLost")(widthField.box)
+MenuWorld.FireScript(widthField.box, "OnEditFocusLost")
 Check(P.Get("chat", "windowWidth") == 640, "the W field did not write windowWidth")
 assert(P.SetMany("chat", { lockWindowSize = false }))
 MenuWorld.FireScript(widthField.box, "OnEditFocusGained")
 widthField.box:SetText("600")
-widthField.box:GetScript("OnEditFocusLost")(widthField.box)
+MenuWorld.FireScript(widthField.box, "OnEditFocusLost")
 Check(P.Get("chat", "windowWidth") == 600 and P.Get("chat", "lockWindowSize") == true,
     "the W field did not take the size lock in the same write")
 Check(Props.FieldFor(chat, "windowHeight") ~= nil, "the H field is not reachable for its key")
@@ -342,6 +349,23 @@ if P.supportsDropdownPreview then
     field._msuf2DropdownPaint(nil)
     P.Suite.ResolveFont = resolve
     Check(label:GetFont() == original, "closing the font dropdown did not restore the speech bubble")
+end
+do
+    local label = chat.views.bubbles.bubbles[1].text
+    local global = P.Suite.GlobalFontPath()
+    for _, key in ipairs({ "bubbleFont", "bubbleFontNearby" }) do
+        local function Choose(value)
+            assert(P.SetMany("chat", { bubbleOwnNearby = key == "bubbleFontNearby", [key] = value }))
+            Extras.Refresh(chat)
+            return label:GetFont()
+        end
+        Check(Choose("Fonts/Picked.ttf") == "Fonts/Picked.ttf", key .. " missed custom preview")
+        local path, size = Choose("__BLIZZARD_CHAT_FONT__")
+        Check(path == "NativeBubble.ttf" and size == Extras.Look(Extras.Sources()[1], "size"), key .. " missed Blizzard preview")
+        Check(Choose("") == global, key .. " missed inherited preview")
+    end
+    assert(P.SetMany("chat", { bubbleOwnNearby = false }))
+    Extras.Refresh(chat)
 end
 local bubble = SpecOf(Selected())
 Check(bubble and bubble.edges and bubble.edges.axes == "x" and bubble.edges.write(360) and P.Get("chat", "bubbleMaxWidth") == 360,

@@ -405,8 +405,7 @@ function Suite.PaintActionBarMediaBorder(record, button, path, config, r, g, b)
     frame:Show()
 end
 
--- Font keys are MSUF/SharedMedia font keys; "" delegates to the caller's default.
--- Shared by the module runtime (S.ResolveFont) and the menu previews.
+-- Runtime and previews resolve MSUF/SharedMedia keys. "" delegates to the caller's default.
 function Suite.ResolveFont(key)
     if type(key) ~= "string" or key == "" then return nil end
     -- MSUF's font list may hand out file paths as selection values.
@@ -420,6 +419,10 @@ function Suite.ResolveFont(key)
     return type(path) == "string" and path ~= "" and path or nil
 end
 
+function Suite.ResolveChatFont(key)
+    if key == "__BLIZZARD_CHAT_FONT__" then return nil end
+    return Suite.ResolveFont(key) or Suite.GlobalFontPath()
+end
 -- Texture keys are MSUF/SharedMedia statusbar keys; "" means the caller's default.
 function Suite.ResolveTexture(key, fallback)
     if type(key) ~= "string" or key == "" then return fallback end

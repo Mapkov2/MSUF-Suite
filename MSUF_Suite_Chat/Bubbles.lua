@@ -24,7 +24,7 @@ local CHROME = {
     "TopEdge", "BottomEdge", "LeftEdge", "RightEdge", "Center", "Tail",
 }
 local PublicText, Public, Finite, RGB = S.PublicText, S.Public, S.Finite, S.RGB
-local IsForbidden = NS.Safety.IsForbidden
+local IsForbidden, IsSecret = NS.Safety.IsForbidden, NS.IsSecret
 -- chat event -> the setting keys of its source
 local sourceKeys, looks = {}, {}
 for _, source in ipairs(NS.ChatBubbleSources) do
@@ -46,19 +46,34 @@ local scanner
 local inInstance = false
 
 local function Same(current, applied)
-    return applied ~= nil and Public(current) and current == applied
+    return applied ~= nil and not IsSecret(current) and current == applied
 end
 
 ------------------------------------------------------------------ owned values
+local HasSecret = hasanysecretvalues
+local function ReadFont(region)
+    local path, size, flags = region:GetFont()
+    if HasSecret then
+        if HasSecret(path, size, flags) then return end
+    elseif IsSecret(path) or IsSecret(size) or IsSecret(flags) then
+        return
+    end
+    return path, size, flags
+end
+
 local function OwnFont(view, fontPath, fontSize)
     local region = view.region
-    local path, size, flags = region:GetFont()
-    if not (Same(path, view.appliedPath) and Same(size, view.appliedSize)) then
-        if not (PublicText(path) and Finite(size) and Public(flags)) then return end
+    local path, size, flags = ReadFont(region)
+    if not path then return end
+    local changedFace = path ~= view.appliedPath
+    -- A flags-only edit changes what we return, not which face is native.
+    if changedFace or size ~= view.appliedSize or flags ~= view.appliedFlags then
+        if type(path) ~= "string" or path == "" or type(size) ~= "number" or size - size ~= 0 then return end
+        if changedFace then view.nativePath = path end
         view.fontPath, view.fontSize, view.fontFlags = path, size, flags
     end
-    region:SetFont(fontPath, fontSize, view.fontFlags)
-    view.appliedPath, view.appliedSize = region:GetFont()
+    region:SetFont(fontPath or view.nativePath, fontSize, view.fontFlags)
+    view.appliedPath, view.appliedSize, view.appliedFlags = ReadFont(region)
 end
 
 local function OwnColor(view, r, g, b)
@@ -104,12 +119,12 @@ local function Release(view)
     for i = 1, 4 do view.edges[i]:Hide() end
     if view.edges.ring then view.edges.ring:Hide() end
     local region = view.region
-    if view.appliedPath ~= nil then
-        local path, size = region:GetFont()
-        if Same(path, view.appliedPath) and Same(size, view.appliedSize) then
+    if view.appliedPath then
+        local path, size, flags = ReadFont(region)
+        if path == view.appliedPath and size == view.appliedSize and flags == view.appliedFlags then
             region:SetFont(view.fontPath, view.fontSize, view.fontFlags)
         end
-        view.appliedPath, view.appliedSize = nil, nil
+        view.appliedPath, view.appliedSize, view.appliedFlags = nil, nil, nil
     end
     if view.appliedR ~= nil then
         local r, g, b = region:GetTextColor()
@@ -167,7 +182,7 @@ end
 local function PrepareLooks(c)
     for keys, look in pairs(looks) do
         if c[keys.style] then
-            look.path = S.ResolveFont(Look(c, keys, "font")) or S.GlobalFontPath()
+            look.path = NS.ResolveChatFont(Look(c, keys, "font"))
             look.size, look.width, look.pad = Look(c, keys, "size"), Look(c, keys, "width"), Look(c, keys, "pad")
             look.r, look.g, look.b = RGB(Look(c, keys, "textColor"))
             look.fillR, look.fillG, look.fillB = RGB(Look(c, keys, "fill"))

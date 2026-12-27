@@ -96,7 +96,8 @@ local function NewBubble(ui, stage, source)
     bubble.fill = Fill(bubble.box, "BACKGROUND")
     bubble.edges = Edges(bubble.box, bubble.fill)
     bubble.body = CreateFrame("Frame", nil, bubble.box)
-    bubble.text = bubble.body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    bubble.text = bubble.body:CreateFontString(nil, "OVERLAY", "ChatBubbleFont")
+    bubble.nativeFont = P.Suite.PublicText(bubble.text:GetFont())
     bubble.text:SetPoint("TOPLEFT", bubble.body, "TOPLEFT", 0, 0)
     bubble.text:SetJustifyH("LEFT")
     -- Longer than the widest bubble text, so the width shows how the text wraps.
@@ -109,7 +110,7 @@ end
 
 local function PaintBubble(bubble, y, c)
     local source = bubble.source
-    local font = P.Suite.ResolveFont(Extras.Look(source, "font")) or P.Suite.GlobalFontPath()
+    local font = P.Suite.ResolveChatFont(Extras.Look(source, "font")) or bubble.nativeFont or P.Suite.GlobalFontPath()
     local text, width = bubble.text, Extras.Look(source, "width")
     text:SetFont(font, Extras.Look(source, "size"), "")
     local r, g, b = P.Suite.RGB(Extras.Look(source, "text"))

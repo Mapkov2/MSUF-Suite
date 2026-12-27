@@ -483,6 +483,11 @@ local private = { NS = NS, Suite = S }
 -- fills it from _G.MSUFSuite, which this fixture passes in directly).
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local chatDefaults, catalogNS = Support.CatalogDefaults(root, "chat")
+do
+    local fonts = Support.LoadPlatform(root)
+    fonts.ResolveFont, fonts.GlobalFontPath = S.ResolveFont, S.GlobalFontPath
+    NS.ResolveChatFont = fonts.ResolveChatFont
+end
 NS.ChatBubbleSources, NS.ChatSoundChannels = catalogNS.ChatBubbleSources, catalogNS.ChatSoundChannels
 NS.ChatLineLimits = catalogNS.ChatLineLimits
 local CHAT_FILES = { "Bootstrap.lua", "Shared.lua", "HeaderClock.lua", "InputAnimation.lua", "Appearance.lua", "Comfort.lua", "MinimalChrome.lua", "FadeAnimation.lua", "Unread.lua", "Sidebar.lua", "Copy.lua", "History.lua", "HistoryBrowser.lua", "Fade.lua",

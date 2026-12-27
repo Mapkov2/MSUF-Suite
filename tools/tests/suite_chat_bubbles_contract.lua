@@ -77,11 +77,18 @@ C_Timer = { NewTimer = function() error("bubble discovery used a timer") end, Af
 local scanner
 local fontReads = 0
 local secretChild = setmetatable({}, { __index = function() error("restricted bubble child was indexed") end })
+hasanysecretvalues = function(path, size, flags)
+    return path == secretChild or size == secretChild or flags == secretChild
+end
 local S = {
     Public = function(value) return not rawequal(value, secretChild) end,
     PublicText = function(v) return type(v) == "string" and v ~= "" and v or nil end,
     Finite = function(v) return type(v) == "number" end,
-    ResolveFont = function() fontReads = fontReads + 1; return "Custom" end, GlobalFontPath = function() return "Custom" end,
+    ResolveFont = function(key)
+        fontReads = fontReads + 1
+        if key == "Picked" then return "Picked.ttf" end
+    end,
+    GlobalFontPath = function() return "Custom" end,
     RGB = function(hex) return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255 end,
     RestoreCVar = function(_, name) restoredCVars[name] = true end,
     Queue = function() error("bubbles queued the module for combat end") end,
@@ -109,6 +116,10 @@ local NS = { Safety = { IsForbidden = function(frame) return frame.forbidden == 
     IsCombatLocked = function() return true end, ChatBubbleSources = catalogNS.ChatBubbleSources,
     -- The chat's Shapes family (MSUF_Suite/Core/Shape.lua) at Square: bubbles keep today's square paint.
     Shape = { Family = function() return "square" end } }
+NS.IsSecret = function(value) return value == secretChild end
+local fonts = Support.LoadPlatform(root)
+fonts.ResolveFont, fonts.GlobalFontPath = S.ResolveFont, S.GlobalFontPath
+NS.ResolveChatFont = fonts.ResolveChatFont
 -- The production listener helper (Shared.lua) registers the bubble events.
 local shared = { NS = NS, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite_Chat/Shared.lua"))("MSUF_Suite_Chat", shared)
@@ -307,6 +318,96 @@ Frames(1)
 eq(fresh.String.font, "Custom", "a full set of expired heard lines rejected every new line")
 for i = 1, 48 do Hide(crowd[i]) end
 Hide(fresh)
+-- Reuse one bubble with different native faces, first shared and then per source.
+local sample = Bubble()
+for i = 0, #NS.ChatBubbleSources do
+    local source = NS.ChatBubbleSources[math.max(1, i)]
+    local own, key = "bubbleOwn" .. source.key, "bubbleFont" .. (i == 0 and "" or source.key)
+    local savedOwn, savedFont = config[own], config[key]
+    local native, size = "Native" .. i, i == 0 and config.bubbleFontSize or config["bubbleSize" .. source.key]
+    sample.String:SetFont(native, 12, "OUTLINE")
+    config[own], config[key] = i ~= 0, "Picked"
+    C.BubblesRefresh(M)
+    Show(sample, key)
+    Speech(source.events[1], key)
+    Frames(0.05)
+    eq(sample.String.font, "Picked.ttf", key .. " chosen face")
+    config[key] = "__BLIZZARD_CHAT_FONT__"
+    C.BubblesRefresh(M)
+    eq(sample.String.font, native, key .. " Blizzard face after custom")
+    eq(sample.String.size, size, key .. " configured size")
+    eq(sample.String.flags, "OUTLINE", key .. " native flags")
+    config[key] = ""
+    C.BubblesRefresh(M)
+    eq(sample.String.font, "Custom", key .. " inherited global face")
+    Hide(sample)
+    eq(sample.String.font, native, key .. " restore face")
+    eq(sample.String.size, 12, key .. " restore size")
+    eq(sample.String.flags, "OUTLINE", key .. " restore flags")
+    config[own], config[key] = savedOwn, savedFont
+end
+-- Another writer can change only flags while the face and size still match.
+do
+    local marker = "__BLIZZARD_CHAT_FONT__"
+    local function Styled(key, line)
+        config.bubbleFont = key
+        C.BubblesRefresh(M)
+        local b = Bubble()
+        Show(b, line)
+        Speech("CHAT_MSG_SAY", line)
+        Frames(1)
+        eq(b.String.size, 18, line .. " styled size")
+        eq(b.String.flags, "", line .. " initial flags")
+        return b, b.String
+    end
+    for _, action in ipairs({ "control", "hide", "refresh", "disable" }) do
+        local b, text = Styled(marker, action)
+        eq(text.font, "Native", action .. " native choice")
+        if action ~= "control" then text:SetFont("Native", 18, "OUTLINE") end
+        if action == "refresh" then
+            C.BubblesRefresh(M)
+            eq(text.flags, "OUTLINE", "refresh replaced external flags")
+        end
+        if action == "disable" then C.BubblesDisable() end
+        Hide(b)
+        eq(text.font, "Native", action .. " face")
+        eq(text.flags, action == "control" and "" or "OUTLINE", action .. " flags")
+        eq(text.size, action == "control" and 12 or 18, action .. " size")
+    end
+    local b, text = Styled("Picked", "foreign flags on a custom face")
+    eq(text.font, "Picked.ttf", "custom face before external edit")
+    text:SetFont("Picked.ttf", 18, "OUTLINE")
+    config.bubbleFont = marker
+    C.BubblesRefresh(M)
+    eq(text.font, "Native", "external flags promoted the custom face to native")
+    eq(text.flags, "OUTLINE", "native choice lost external flags")
+    Hide(b)
+    eq(text.font, "Picked.ttf", "release lost the last external face")
+    eq(text.size, 18, "release lost the last external size")
+    eq(text.flags, "OUTLINE", "release lost the last external flags")
+    b, text = Styled(marker, "normalized readback")
+    local setFont = text.SetFont
+    function text:SetFont(path, size, flags)
+        setFont(self, path, size, size == 18 and "MONOCHROME" or flags)
+    end
+    C.BubblesRefresh(M)
+    eq(text.flags, "MONOCHROME", "fixture did not normalize flags")
+    Hide(b)
+    eq(text.size, 12, "release ignored actual readback flags")
+    eq(text.flags, "", "normalized flags replaced the original")
+    b, text = Styled(marker, "unreadable visual values")
+    b.Tail.alpha, text.width, text.color[1] = secretChild, secretChild, secretChild
+    Hide(b)
+    assert(rawequal(b.Tail.alpha, secretChild) and rawequal(text.width, secretChild)
+        and rawequal(text.color[1], secretChild), "release overwrote restricted visual values")
+    b, text = Styled(marker, "unreadable flags")
+    text.flags = secretChild
+    C.BubblesRefresh(M)
+    Hide(b)
+    assert(rawequal(text.flags, secretChild) and text.size == 18, "unreadable flags were overwritten")
+    config.bubbleFont = ""
+    C.BubblesRefresh(M)
+end
 -- Disabling restores every styled bubble and stops listening.
 Show(hello, "hello")
 Speech("CHAT_MSG_SAY", "hello")

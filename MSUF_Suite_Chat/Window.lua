@@ -211,10 +211,7 @@ function C.TabFollowsFrame(visual)
     M.context:UnprotectedProperty(tab, "GetAlpha", "SetAlpha", 1)
 end
 
-local function ChosenFont(key)
-    if key == "__BLIZZARD_CHAT_FONT__" then return nil end
-    return S.ResolveFont(key) or S.GlobalFontPath()
-end
+local ChosenFont = NS.ResolveChatFont
 
 function S.ChatStylePreviewFonts(parts, fonts, c)
     for index, tab in ipairs(parts.tabs) do

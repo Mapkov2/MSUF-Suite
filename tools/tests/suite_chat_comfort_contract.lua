@@ -744,6 +744,9 @@ do
     IsInInstance = function() return false end
     Suite.RestoreCVar, Suite.ResolveFont = function() end, function() end
     Suite.GlobalFontPath = function() return "Fonts\\x.ttf" end
+    local fonts = Support.LoadPlatform(root)
+    fonts.ResolveFont, fonts.GlobalFontPath = Suite.ResolveFont, Suite.GlobalFontPath
+    NS.ResolveChatFont = fonts.ResolveChatFont
     for _, channel in ipairs(NS.ChatSoundChannels) do config[channel.kit] = 3081 end
     for _, bubbles in ipairs({ false, true }) do
         config.styleBubbles = bubbles
