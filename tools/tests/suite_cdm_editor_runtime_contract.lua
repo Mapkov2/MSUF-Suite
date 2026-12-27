@@ -148,6 +148,28 @@ do
         Create = function() return {} end, SetTexture = noop, Apply = noop, Hide = noop,
     }
     bridge.BorderStyles = function() return styles end
+    local fit, fits = NS.ShapeArt.FitBorder, 0
+    NS.ShapeArt.FitBorder = function(...)
+        fits = fits + 1
+        return fit(...)
+    end
+    local function CheckFit(border, width, height, unit, expected, calls)
+        local row = { kind = C.Const.KIND.COOLDOWN, cooldownDuration = true, barIcon = true,
+            barWidth = width, barHeight = height, borderArt = NS.ShapeArt.BorderLook("GLOW", border) }
+        fits = 0
+        local w, h = C.Grid.Cells(row, unit)
+        assert(w == expected and h == math.floor(height / unit + .5) and fits == calls,
+            ("GLOW %d at %dx%d returned %dx%d (grid fits = %d)"):format(border, width, height, w, h, fits))
+    end
+    CheckFit(3, 16, 8, 1, 16, 0)
+    CheckFit(3, 14, 8, 1, 14, 0)
+    CheckFit(1, 8, 8, 1, 11, 0)
+    CheckFit(1, 11, 8, 1, 11, 0)
+    CheckFit(1, 13, 8, 1, 13, 0)
+    CheckFit(1, 14, 8, .82, 18, 1)
+    -- Just below a gap rounding boundary the fitted edge can reach two pixels.
+    CheckFit(3, 14, 9, 1 - 2^-53, 15, 1)
+    NS.ShapeArt.FitBorder = fit
     for _, slot in ipairs({ "ess", "bar" }) do
         local k, restore = CDM.KEYS[slot], {}
         for _, key in pairs(k) do restore[key] = config[key] end

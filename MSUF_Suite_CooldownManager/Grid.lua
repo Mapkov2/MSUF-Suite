@@ -40,18 +40,20 @@ local function TimerPixels(view, unit)
     local border = art and 0 or decor and view.kind == COOLDOWN and decor.view and decor.view.border or BorderWidth(view)
     local inner = 2 * border + 1
     if thickness < inner then thickness = inner end
-    local minimum = inner
-    if view.barIcon ~= false then
-        minimum = view.kind == AURA_BAR and thickness + border + 1 or thickness + ceil(2 / unit) + inner
+    if view.barIcon == false then return length < inner and inner or length, thickness end
+    if view.kind == AURA_BAR then
+        local minimum = thickness + border + 1
+        return length < minimum and minimum or length, thickness
     end
-    if length < minimum then length = minimum end
-    -- FitBorder leaves a pixel unless the two insets after a cooldown icon can exceed one fitted edge.
-    if art and view.kind == COOLDOWN and view.barIcon ~= false and 2 * art.inset > art.edge then
-        while length < minimum + 2 * art.inset do
+    local minimum = thickness + ceil(2 / unit) + inner
+    if length <= minimum then return minimum, thickness end
+    if art then
+        -- With the two-thirds row cap, only rounding at one spare pixel or an uncut edge at three can consume the fill.
+        local spare = length - minimum
+        if (spare == 1 or spare == 3 and art.edge == spare) and 2 * art.inset > art.edge then
             local _, inset = NS.ShapeArt.FitBorder(art, length * unit, thickness * unit, unit)
             local needed = minimum + 2 * inset
-            if length >= needed then break end
-            length = needed
+            if length < needed then length = needed end
         end
     end
     return length, thickness
