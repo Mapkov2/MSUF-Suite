@@ -292,6 +292,52 @@ do
     assert(not next(assert(profiles.Inspect(Encode(old))).settings))
     assert(P.ImportModule(original))
 end
+do
+    assert(S.SetMany("nameplates", { classStyle = true, enemyLook = 3, neutralLook = 2 }))
+    local border = config.enemyBorderColor
+    local full = assert(P.ExportModule("nameplates"))
+    for _, group in ipairs({ "casts", "text", "auras", "colors" }) do
+        local text = assert(P.ExportModule("nameplates", { nameplateSections = { [group] = true } }))
+        local inspect = assert(profiles.Inspect(text))
+        assert(#inspect.changes == 0 and inspect.settings.classStyle == nil)
+        assert(profiles.Apply(text))
+        assert(config.classStyle, group .. " disabled Class Style without changing a color")
+        assert(profiles.RestorePrevious() and config.classStyle)
+    end
+    local function Check(settings, expected, group)
+        local text = Encode({ addon = "MSUF_Suite", module = "nameplates", format = 2,
+            revision = S.MigrationRevision, settings = settings, nameplateSections = group })
+        local preview = assert(profiles.Inspect(text))
+        local changed
+        for _, change in ipairs(preview.changes) do
+            if change.key == "classStyle" then changed = change.value end
+        end
+        assert(expected and changed == nil or not expected and changed == false, "incorrect Class Style preview")
+        local staged = { schema = 1, revision = S.MigrationRevision, modules = { nameplates = Suite.CopyValue(config) } }
+        local id, values = IO.PrepareModuleProfile(text, true)
+        IO.MergeModuleSettings(staged, id, values)
+        S.Normalize({ suite = staged })
+        local job = assert(P.BeginImport(text))
+        assert(not job:Step())
+        local done, ok = job:Step()
+        assert(done and ok and config.classStyle == expected and staged.modules.nameplates.classStyle == expected)
+        for key, value in pairs(settings) do
+            assert(config[key] == value and staged.modules.nameplates[key] == value, "lost imported " .. key)
+        end
+        assert(P.ImportModule(full) and config.classStyle and config.enemyBorderColor == border)
+    end
+    Check({ enemyCastHeight = 14, enemyNativeCastFillColor = "123456" }, true, { casts = true })
+    Check({ enemyCasterColor = "123456", neutralBorderColor = "123456" }, true, { colors = true })
+    Check({ enemyBorderColor = "123456" }, false, { colors = true })
+    Check({ enemyBackdropColor = "234567" }, false, { colors = true })
+    Check({ enemyLook = 2, enemyBorderColor = "123456" }, true, { layout = true, colors = true })
+    Check({ neutralLook = 3, neutralBorderColor = "123456" }, false, { layout = true, colors = true })
+    Check({ classStyle = false }, false, { layout = true })
+    assert(S.SetMany("nameplates", { classStyle = false, enemyBorderColor = "123456" }))
+    assert(P.ImportModule(full) and config.classStyle and config.enemyBorderColor == border)
+    assert(S.Set("nameplates", "enemyNativeCastFillColor", "123456") and not config.classStyle)
+    assert(P.ImportModule(original))
+end
 local selection = { nameplateSections = { auras = true } }
 local partial = Decode(assert(IO.ExportModule("nameplates", selection)))
 assert(partial.settings.enemyAurasOffsetX == 37 and partial.settings.enemyAurasOffsetY == -11)

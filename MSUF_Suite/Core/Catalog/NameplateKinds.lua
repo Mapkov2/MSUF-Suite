@@ -247,10 +247,11 @@ SplitLookKeys()
 
 -- Frame colors follow an explicit Suite palette. Blizzard plates and gameplay
 -- signals (health, threat, interrupts and class colors) keep their own rules.
-spec.look.extra = function(values, lookIndex, config)
+spec.look.extra = function(values, lookIndex, config, incoming)
     local palette = NS.DataTextLooks[lookIndex]
     for _, kind in ipairs(Kinds.List) do
-        if config[Key(kind, "look")] ~= Kinds.LOOK_BLIZZARD then
+        local key = Key(kind, "look")
+        if (incoming and incoming[key] or config[key]) ~= Kinds.LOOK_BLIZZARD then
             values[Key(kind, "enemyBorderColor")] = palette.border
             values[Key(kind, "enemyBackdropColor")] = palette.background
         end

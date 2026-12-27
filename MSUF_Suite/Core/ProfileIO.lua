@@ -679,8 +679,8 @@ local function CompanionSettings(id, envelope, modules)
     end
 end
 
--- Into a staged suite table. Imported colors settle there like a direct import: the next switch-on keeps them.
 function IO.MergeModuleSettings(suite, id, settings, companion)
+    if id == NAMEPLATES then Suite.NameplateProfiles.ResolveClassStyle(settings, suite.modules[id]) end
     for key, value in pairs(settings) do suite.modules[id][key] = value end
     Suite.Suite.SettleLook(suite, id, settings)
     if companion then IO.MergeModuleSettings(suite, companion.id, companion.settings) end

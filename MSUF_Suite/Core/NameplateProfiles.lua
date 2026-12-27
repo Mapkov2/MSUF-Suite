@@ -259,11 +259,28 @@ local function SharedValues(shared)
     return values
 end
 
+-- Only a changed color that Class Style would repaint requires leaving the palette.
+function Profiles.ResolveClassStyle(settings, current, batch)
+    if settings.classStyle ~= nil or not current.classStyle then return end
+    local managed = {}
+    NS.SuiteCatalog[ID].look.extra(managed, NS.SuiteLooks.indexes.classColor, current, settings)
+    for key in pairs(managed) do
+        if settings[key] ~= nil and settings[key] ~= current[key] then
+            settings.classStyle = false
+            return
+        end
+    end
+    -- SetMany treats an omitted switch as a manual color edit.
+    if batch then settings.classStyle = true end
+end
+
 function Profiles.Inspect(text, options)
     local id, settings, reason, _, native, shared, selected = NS.ProfileIO.PrepareModuleProfile(text, true, nil, Profiles.Selection(options))
     if id ~= ID then return nil, reason or "Invalid nameplate template" end
     options = selected and { nameplateSections = selected } or options
-    local changes = Changes(settings, NS.Suite.Config(ID))
+    local current = NS.Suite.Config(ID)
+    Profiles.ResolveClassStyle(settings, current)
+    local changes = Changes(settings, current)
     local nativeChanges = Changes(native, NS.ProfileIO.CaptureNameplateCVars() or {})
     local sharedChanges = Changes(SharedValues(shared), SharedValues(NS.ProfileIO.CaptureNameplateShared()))
     local encoded, why = NS.ProfileIO.EncodeNameplateProfile(settings, native, shared, options)
