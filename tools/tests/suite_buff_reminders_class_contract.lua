@@ -29,7 +29,7 @@ local MUTATIONS = {
     allyPlayer = { "Group.lua", "if ally and unit == \"player\" then return false end", "" },
     allySpell = { "Group.lua", "if Listed(aliases, spellID) then return true end", "if true then return true end" },
     resting = { "Preparation.lua", "or Public(resting) and resting == true", "or false" },
-    dismiss = { "Controller.lua", " and not (entry and entry.dismissed)", "" },
+    dismiss = { "Controller.lua", " and (not entry or not entry.dismissed or S.editMode)", "" },
     secure = { "Alerts.lua", "    entry.dismissed = true\n", "    entry.dismissed = true\n    button:SetAttribute(\"type1\", nil)\n" },
     sounds = { "Alerts.lua", "\"MAP_PING\",", "" },
 }
@@ -485,7 +485,7 @@ end
 do
     Reset({ "PRIEST", 258 })
     Set(232698)
-    Start({ classReminders = true, spellIDs = "777" })
+    Start({ classReminders = true, spellIDs = "777", reminderSound = 2 })
     eq(Shown(), "232698,777", "fixture")
     local button = module.view.buttons[1]
     local clicks = table.concat(button.clicks, ",")
@@ -517,6 +517,14 @@ do
     button.PostClick(button, "RightButton", false)
     eq(Shown(), "777", "a right click did not dismiss the reminder")
     eq(Snapshot(button), before, "dismissing changed the secure attributes")
+    local sounds = #played
+    S.editMode = true
+    module:Refresh()
+    eq(Shown(), "232698,777", "Edit Mode omitted a dismissed reminder")
+    S.editMode = false
+    module:Refresh()
+    eq(Shown(), "777", "leaving Edit Mode lost the dismissal")
+    eq(#played, sounds, "previewing a dismissed reminder played a sound")
     -- It lasts: the aura coming and going, a recompile and the other reminder's changes.
     playerAuras[232698] = {}
     Fire("UNIT_AURA", "player")

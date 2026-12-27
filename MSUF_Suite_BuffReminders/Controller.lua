@@ -460,8 +460,8 @@ local function ShowMask(self, mask)
     for index, button in ipairs(view.buttons) do
         local entry = entries[index]
         local bit = entry and entry.bit or 2 ^ (index - 1)
-        -- A dismissed reminder keeps its bit and stays hidden (R.DismissClick).
-        local visible = mask % (bit * 2) >= bit and not (entry and entry.dismissed)
+        -- Dismissals only hide live reminders. On preview exit, view.previewing still mutes alerts.
+        local visible = mask % (bit * 2) >= bit and (not entry or not entry.dismissed or S.editMode)
         R.AlertTransition(self, button, entry, visible)
         if visible then
             R.PositionIcon(button, view.host, shown, self.config, self.raid.offset)
