@@ -623,6 +623,12 @@
   {
    "file": "MSUF_Suite/Core/HostBridgeScale.lua",
    "kind": "addon",
+   "reason": "MSUF 8 exports GetBlizzardUiScale through Runtime/MSUF_HostAPI.lua. MSUF 7 also has host API v1 but lacks this getter. Without it the installer uses the current effective UI scale for layout and preview.",
+   "symbol": "api.GetBlizzardUiScale"
+  },
+  {
+   "file": "MSUF_Suite/Core/HostBridgeScale.lua",
+   "kind": "addon",
    "reason": "Legacy MSUF hosts may not publish a profile-wide scale applier. The installer uses the available legacy scale operations.",
    "symbol": "apply (= HostBridge.Profiles.ApplyCurrentProfileGlobalUiScale)"
   },
@@ -2641,6 +2647,12 @@
    "kind": "addon",
    "reason": "P.M is MSUF2 (Menu/Bridge.lua). RegisterControlMetadata (Shell/Menu2/MSUF_Menu2_ControlCatalog.lua on the Main and Classic hosts) gives a number field its setting's search identity; without it the setting is still found through the page's missing-section resolver.",
    "symbol": "M.RegisterControlMetadata"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorSettingRows.lua",
+   "kind": "addon",
+   "reason": "Menu/Bridge.lua forwards P.W to MSUF2.Widgets. MSUF 8 exports PlaceSettingsField to retain a wrapped title offset across layout passes. MSUF 7 lacks this helper, so the Suite moves the field below its title with SetPoint.",
+   "symbol": "P.W.PlaceSettingsField"
   },
   {
    "file": "MSUF_Suite_Options/Menu/EditorSettingRows.lua",
