@@ -73,8 +73,10 @@ end
 local function Click(view, button)
     if P.Combat() then return end
     local mod = Module()
+    local tab = mod.adapter.HomesTab(view.shell)
     local key = Pane.PartOf(button and button.entry)
-    if key and mod.registry.Part(key) and mod.adapter.HomesTab(view.shell) ~= "icons" then
+    if tab == "reminders" and button.overviewShown then key = "otherClassBuffs" end
+    if key and mod.registry.Part(key) and tab ~= "icons" then
         mod.nav.SelectPart(key, { view = true })
         return
     end

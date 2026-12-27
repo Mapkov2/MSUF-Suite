@@ -494,6 +494,22 @@ Check(ui.inspectedKey == "icons", "a click on an icon on Icons and place did not
 Adapter.page.showTab("reminders")
 P.BuffRemindersPreview.Click(preview, icon)
 Check(ui.inspectedKey == "classBuff", "a click on an icon on Reminders did not pick its reminder")
+do
+    local coverage = { overviewShown = true, buffID = flavor == "Forever" and 1243 or 21562 }
+    P.BuffRemindersPreview.Click(preview, coverage)
+    Check(mod.adapter.HomesTab(ui) == "reminders" and ui.inspectedKey == "otherClassBuffs",
+        "raid coverage did not open Buffs from other classes on Reminders")
+    Adapter.page.showTab("reminders")
+    P.BuffRemindersPreview.Click(preview, { entry = { kind = "spell", id = coverage.buffID, group = true } })
+    Check(ui.inspectedKey == "groupBuff", "the same spell in the reminder row lost its own tile")
+    Adapter.page.showTab("shown")
+    P.BuffRemindersPreview.Click(preview, coverage)
+    Check(ui.inspectedKey == "icons", "raid coverage changed the When shown click target")
+    Adapter.page.showTab("icons")
+    Nav.SelectPart("place", { view = true })
+    P.BuffRemindersPreview.Click(preview, coverage)
+    Check(ui.inspectedKey == "icons", "raid coverage did not pick the icon look on Icons and place")
+end
 
 -- The preview's frame follows the tab: the pick a tab opens is the one the preview marks.
 Adapter.page.showTab("reminders")
