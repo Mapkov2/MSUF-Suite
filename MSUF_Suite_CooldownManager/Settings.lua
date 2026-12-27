@@ -107,6 +107,7 @@ Work({ "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSi
     "barStacks", "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor",
     "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3", "barChargeSegments",
     "barChargeDim", "barSpark" }, { bar = true, style = true, behavior = true })
+Work({ "barIcon", "border", "showIconBorder" }, { timerLayout = true })
 Work({ "barStacks" }, { index = true, resolve = true })
 Work({ "name" }, { named = true })
 -- A fresh view (first read, activation) does everything once.
@@ -412,7 +413,7 @@ function Settings.ReadViews(config, all, text)
             end
         end
         ReadWidth(view)
-        if ReadSkin(view) then hit.style, hit.overlay, hit.relook = true, true, true end
+        if ReadSkin(view) then hit.style, hit.overlay, hit.relook, hit.timerLayout = true, true, true, true end
         if text then hit.style, hit.relook = true, true end
         if not def.builtin then
             local kind = view.kind
@@ -430,6 +431,7 @@ function Settings.ReadViews(config, all, text)
         decor = decor or view.decor ~= false
         if next(hit) ~= nil then
             local aura = AURA_KINDS[view.kind] == true
+            if hit.timerLayout and (view.kind == KIND.AURA_BAR or not aura and view.cooldownDuration) then hit.layout, hit.flow = true, true end
             if hit.layout then
                 view.layoutGen = view.layoutGen + 1
                 dirty.layout = true

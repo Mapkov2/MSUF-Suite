@@ -31,15 +31,29 @@ local function Grow(view)
     return DOWN
 end
 
+-- One physical pixel of fill beyond the square icon and the row insets.
+local function TimerPixels(view, unit)
+    local length = floor((view.barW or view.barWidth or 200) / unit + .5)
+    local thickness = floor((view.barHeight or 18) / unit + .5)
+    local border = C.Const.BorderWidth(view)
+    local inner = 2 * border + 1
+    if thickness < inner then thickness = inner end
+    local minimum = inner
+    if view.barIcon ~= false then
+        minimum = view.kind == AURA_BAR and thickness + border + 1 or thickness + ceil(2 / unit) + inner
+    end
+    if length < minimum then length = minimum end
+    return length, thickness
+end
+Grid.TimerPixels = TimerPixels
+
 -- Cell size and spacing in whole pixels, stride, flow and alignment.
 local function Cells(view, unit)
     if view.kind == AURA_BAR or view.kind == COOLDOWN and view.cooldownDuration then
-        if (view.fillAxis or 1) > 2 then
-            return max(1, Round((view.barHeight or 18) / unit)), max(1, Round((view.barW or view.barWidth or 200) / unit)),
-                Round((view.spacing or 2) / unit), 1, true, Grow(view), CENTER
-        end
-        return max(1, Round((view.barW or view.barWidth or 200) / unit)), max(1, Round((view.barHeight or 18) / unit)),
-            Round((view.spacing or 2) / unit), 1, false, Grow(view), CENTER
+        local w, h = TimerPixels(view, unit)
+        local tall = (view.fillAxis or 1) > 2
+        if tall then w, h = h, w end
+        return w, h, Round((view.spacing or 2) / unit), 1, tall, Grow(view), CENTER
     end
     local size = view.size or 36
     local per = floor(view.perRow or 1)

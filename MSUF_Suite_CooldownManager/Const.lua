@@ -422,13 +422,13 @@ function K.Snap(value)
 end
 function K.Pixels(count) return count * K.Px() end
 
--- Icon footprint in UI units, snapped to whole physical pixels.
 function K.IconSize(view)
-    if view.kind == COOLDOWN and view.cooldownDuration then
-        if (view.fillAxis or 1) > 2 then return K.Snap(view.barHeight or 18), K.Snap(view.barW or view.barWidth or 200) end
-        return K.Snap(view.barW or view.barWidth or 200), K.Snap(view.barHeight or 18)
-    end
     local px = K.Px()
+    if view.kind == COOLDOWN and view.cooldownDuration then
+        local w, h = C.Grid.TimerPixels(view, px)
+        if (view.fillAxis or 1) > 2 then return h * px, w * px end
+        return w * px, h * px
+    end
     local size = view.size or 36
     local w = max(px, K.Snap(size))
     local h = max(px, K.Snap(size * (view.height or 100) / 100))

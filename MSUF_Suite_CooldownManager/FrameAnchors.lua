@@ -216,14 +216,17 @@ end
 -- A cooldown timer's square icon fills the height of its row.
 local function SkinOutsets(view, skin)
     local K = C.Const
-    local w, h = K.IconSize(view)
+    local w, h
     local auraTimer = view.kind == K.KIND.AURA_BAR
     local timer = auraTimer or (view.kind == K.KIND.COOLDOWN and view.cooldownDuration)
     local inset = 0
     if auraTimer then
-        inset = view.showIconBorder ~= false and math.floor(view.border or 1) * K.Px() or 0
-        h = math.max(0, K.Snap(view.barHeight or 18) - 2 * inset)
+        local px = K.Px()
+        inset = view.showIconBorder ~= false and math.floor(view.border or 1) * px or 0
+        h = select(2, C.Grid.TimerPixels(view, px)) * px - 2 * inset
         if view.barIcon == false then skin = nil end
+    else
+        w, h = K.IconSize(view)
     end
     local tall = timer and (view.fillAxis or 1) > 2
     if tall and not auraTimer then h = w end

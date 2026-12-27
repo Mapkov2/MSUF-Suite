@@ -130,7 +130,8 @@ local function Look(rec, view)
     local px = Px()
     local w, h
     if bar then
-        w, h = max(px, Snap(view.barW or view.barWidth or 200, px)), max(px, Snap(view.barHeight or 18, px))
+        w, h = C.Grid.TimerPixels(view, px)
+        w, h = w * px, h * px
     else
         local size = view.size or 36
         w, h = max(px, Snap(size, px)), max(px, Snap(size * (view.height or 100) / 100, px))

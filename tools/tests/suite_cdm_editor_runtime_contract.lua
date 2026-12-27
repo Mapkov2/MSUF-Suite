@@ -136,6 +136,53 @@ do
         Copy(0)
         assert(Drawn(axis, assert(C.views.bar.barW)), "a bar back at width 0 does not match again")
     end
+    -- The preview holder, hit region and fill must agree even below the icon size.
+    for _, slot in ipairs({ "bar", "ess" }) do
+        local k, restore = CDM.KEYS[slot], {}
+        local function Set(key, value)
+            if restore[key] == nil then restore[key] = config[key] end
+            config[key] = value
+        end
+        if slot == "ess" then Set(k.cooldownDuration, true) end
+        Set(k.barWidth, 10)
+        Set(k.barHeight, 40)
+        Set(k.border, 2)
+        for axis = 1, 4 do
+            Set(k.fillAxis, axis)
+            for _, side in ipairs({ 1, 2, 0 }) do
+                Set(k.barIcon, side ~= 0)
+                Set(k.barIconSide, math.max(1, side))
+                C.Cold()
+                local drawn = S.CooldownManagerRenderPreview(stage, slot, 1000, 400, ctx)
+                local item = assert(drawn.items[1])
+                local icon = item.icon or item.tex
+                local length = axis > 2 and item:GetHeight() or item:GetWidth()
+                assert(length == (axis > 2 and drawn.pvH or drawn.pvW))
+                assert(config[k.barWidth] == 10 and icon:IsShown() == (side ~= 0))
+                if side == 0 then
+                    assert(math.abs(length - 10) < 1)
+                else
+                    assert(length > icon:GetWidth() and icon:GetWidth() == icon:GetHeight(), "timer icon exceeds " .. slot)
+                    if slot == "ess" then
+                        assert(item.timerBar.innerWidth > 0 and item.timerBar.innerHeight > 0)
+                    end
+                end
+            end
+        end
+        local view = C.views[slot]
+        local gen = view.layoutGen
+        Set(k.barIcon, true)
+        C.Settings.ReadViews(config)
+        assert(view.layoutGen > gen and view.barWidth == 10)
+        Set(k.barWidth, 0)
+        C.Settings.ReadViews(config)
+        C.Settings.MatchWidth(slot, 10)
+        local _, length = C.Layout.Metrics(view)
+        assert(length > 40 and view.barW == 10 and view.barWidth == 0)
+        C.Settings.MatchWidth(slot, 90)
+        assert(math.abs(select(2, C.Layout.Metrics(view)) - 90) < 1)
+        for key, value in pairs(restore) do config[key] = value end
+    end
     material = "DEFAULT"
     Copy(300)
     material = nil
