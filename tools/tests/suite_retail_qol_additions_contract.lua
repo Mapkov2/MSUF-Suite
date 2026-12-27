@@ -66,6 +66,22 @@ local function TestHistory()
     window.actions[1].run()
     confirmation.callback()
     assert(not h.Previous("G501") and #window.rows() == 0)
+
+    config.statistics = true
+    assert(h.Changed(502, "applied", "none", config))
+    assert(h.Changed(503, "applied", "none", config))
+    local pending, replaced = h.Previous("G502"), h.Previous("G503")
+    config.history = false
+    h.HistoryEnabled(false)
+    assert(h.Changed(503, "cancelled", "applied", config))
+    assert(h.Changed(503, "applied", "none", config))
+    config.history = true
+    h.HistoryEnabled(true)
+    assert(h.Changed(503, "declined", "applied", config))
+    assert(replaced.outcome == "applied" and h.Previous("G503") == replaced)
+    assert(h.Changed(502, "declined", "applied", config))
+    assert(pending.outcome == "declined" and h.Previous("G502") == pending)
+    assert(h.session.applied == 3 and h.session.declined == 2 and h.session.cancelled == 1)
 end
 
 local function TestBonus()

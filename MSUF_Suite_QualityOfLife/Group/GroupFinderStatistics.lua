@@ -118,23 +118,34 @@ function Stats.Invalidate()
     S.ToolListWindow.Refresh(Stats)
 end
 
+local paused = false
 function Stats.HistoryEnabled(enabled)
     if not enabled then
         if store then
             S.ToolListWindow.Close(Stats)
-            for _, record in pairs(Stats.applications) do record.entry = nil end
-            recent, store, view = {}, nil, nil
+            recent, store, view, paused = {}, nil, nil, true
         end
         return
     end
     if store then return end
     store = NS.CharacterData("applicationHistory")
-    if not store then return end
-    if not S.Finite(store.head) or store.head < 0 or store.head > LIMIT or store.head % 1 ~= 0 then store.head = 0 end
-    for i = 1, LIMIT do
-        local entry = store[(store.head - i) % LIMIT + 1]
-        if type(entry) == "table" and type(entry.guid) == "string" and not recent[entry.guid] then
-            recent[entry.guid] = entry
+    if store then
+        if not S.Finite(store.head) or store.head < 0 or store.head > LIMIT or store.head % 1 ~= 0 then store.head = 0 end
+        for i = 1, LIMIT do
+            local entry = store[(store.head - i) % LIMIT + 1]
+            if type(entry) == "table" and type(entry.guid) == "string" and not recent[entry.guid] then
+                recent[entry.guid] = entry
+            end
+        end
+    end
+    if not paused then return end
+    paused = false
+    -- Statistics can keep tracking while history is paused. Only resume the original pending row.
+    for _, record in pairs(Stats.applications) do
+        local entry = record.entry
+        if entry and (record.terminal or recent[record.identity] ~= entry
+            or (entry.outcome ~= "applied" and entry.outcome ~= "invited")) then
+            record.entry = nil
         end
     end
 end
