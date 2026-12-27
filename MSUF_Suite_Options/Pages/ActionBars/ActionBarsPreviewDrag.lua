@@ -199,13 +199,21 @@ local function Uniform(key)
     local rule = Rule(key)
     if not rule or type(rule.min) ~= "number" or type(rule.max) ~= "number" then return nil end
     local step = rule.step or 1
+    local snap
     return { mode = "uniform", grow = { .5, .5 }, live = "size",
-        read = function() return tonumber(P.Get(ID, key)) or rule.default end,
+        read = function()
+            -- A grip can start another gesture after the shared switch changes.
+            snap = nil
+            return tonumber(P.Get(ID, key)) or rule.default
+        end,
         clamp = function(value, _, free)
             value = math.floor(value / step + .5) * step
             value = math.max(rule.min, math.min(rule.max, value))
             local look = P.EditorRegistry.Module(ID).rows.LookValue(key)
-            if not free and type(look) == "number" and math.abs(value - look) <= step * 2 then value = look end
+            if not free and value ~= look and type(look) == "number" and math.abs(value - look) <= step * 2 then
+                if snap == nil then snap = P.PreviewSnap.Enabled() end
+                if snap then value = look end
+            end
             return value, nil, value == rule.min or value == rule.max, value == look
         end,
         text = function(value) return P.Tr("Size %d"):format(value) end,

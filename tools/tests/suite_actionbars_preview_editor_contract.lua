@@ -165,6 +165,46 @@ config.bar1BackgroundPadding = rules.bar1BackgroundPadding.default
 config.buttonShape = ENUM.BUTTON_SHAPE.SQUARE
 local button = assert(Drag.SizeSpec(ui, "button", Region(40, 40)), "the button has no grips")
 assert(button.mode == "uniform" and button.edges and button.edges.axes == "y", "the button's edge grip is not its height")
+do
+    local snap = NS.PreviewSnap
+    local enabled, readSnap, reads = snap.Enabled(), snap.Enabled, 0
+    snap.Enabled = function()
+        reads = reads + 1
+        return readSnap()
+    end
+    local function CheckSnap(spec, key)
+        local look = mod.rows.LookValue(key)
+        local near = look + 2
+        snap.SetEnabled(true)
+        reads = 0
+        spec.read()
+        assert(spec.clamp(near, nil, true) == near, key .. ": Alt failed")
+        assert(spec.clamp(look + 3, nil, false) == look + 3, key .. ": snapped outside the Look range")
+        assert(select(4, spec.clamp(look, nil, false)), key .. ": exact Look lost its tag")
+        assert(reads == 0, key .. ": read Snap without a candidate")
+        assert(spec.clamp(near, nil, false) == look and spec.clamp(near - 1, nil, false) == look, key .. ": Snap failed")
+        local firstReads = reads
+        -- Cancel before writing, then start a new gesture on the same handle.
+        snap.SetEnabled(false)
+        reads = 0
+        spec.read()
+        local value, _, atLimit, onLook = spec.clamp(near, nil, false)
+        assert(value == near and not atLimit and not onLook, key .. ": Snap off still pulled the size to the Look")
+        assert(spec.clamp(near - 1, nil, false) == near - 1, key .. ": Snap off lost the next step")
+        assert(spec.clamp(near - .2, nil, false) == near, key .. ": Snap off did not preserve rounding")
+        assert(firstReads == 1 and reads == 1, key .. ": Snap must be read only once per gesture")
+        assert(select(4, spec.clamp(look, nil, false)), key .. ": exact Look lost its tag")
+        value, _, atLimit = spec.clamp(10000, nil, false)
+        assert(value == rules[key].max and atLimit, key .. ": Snap off lost the limit")
+        snap.SetEnabled(true)
+        spec.read()
+        assert(spec.clamp(near, nil, false) == look, key .. ": re-enabling Snap did not restore attraction")
+    end
+    CheckSnap(button, "bar1Size")
+    CheckSnap(assert(Drag.SizeSpec(ui, "key", Region(16, 16))), "bar1KeybindSize")
+    snap.Enabled = readSnap
+    snap.SetEnabled(enabled)
+end
 button.edges.write(40, 30)
 assert(config.bar1HeightPercent == 75, "the height grip wrote " .. tostring(config.bar1HeightPercent))
 config.bar1HeightPercent = 100
