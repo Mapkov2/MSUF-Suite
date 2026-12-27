@@ -46,7 +46,7 @@ function R.Initialize()
         if not spec.prefix then return 0, 0 end
         if spec.lock and not P.Get(ID, spec.lock) then
             local x, y = R.NativeWindow()
-            if x then return math.floor(x + .5), math.floor(y + .5) end
+            if x then return x, y end
         end
         if spec.icon and not P.Get(ID, spec.prefix .. "Moved") then
             local region, sidebar = ui.parts.icons[spec.icon], ui.parts.sidebar
@@ -62,7 +62,9 @@ function R.Initialize()
         local rules, values = P.catalog[ID].rules, {}
         for axis, value in pairs({ X = x, Y = y }) do
             local key = spec.prefix .. axis
-            values[key] = math.max(rules[key].min, math.min(rules[key].max, math.floor(value + .5)))
+            local rule = rules[key]
+            if rule.step == 1 then value = math.floor(value + .5) end
+            values[key] = math.max(rule.min, math.min(rule.max, value))
         end
         if spec.icon then values[spec.prefix .. "Moved"] = true end
         if spec.lock then values[spec.lock] = true end

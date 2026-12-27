@@ -180,6 +180,23 @@ local R = P.ChatPreviewPositions
 Check(R.Allowed(chat.targets.window.spec), "the unanchored window refuses a move")
 Check(R.Write(chat.targets.window.spec, 40, 50) and P.Get("chat", "lockWindowPosition") == true
     and P.Get("chat", "windowX") == 40 and P.Get("chat", "windowY") == 50, "a window move did not take the anchor")
+do
+    local spec, native = chat.targets.window.spec, R.NativeWindow
+    R.NativeWindow = function() return 40.25, 50.75 end
+    for _, pinned in ipairs({ true, false }) do
+        for _, axis in ipairs({ "X", "Y" }) do
+            assert(P.SetMany("chat", { lockWindowPosition = pinned,
+                windowX = pinned and 40.25 or 12, windowY = pinned and 50.75 or 12 }))
+            local x, y = R.Read(chat, spec)
+            Check(x == 40.25 and y == 50.75, "reading the chat anchor rounded its offsets")
+            if axis == "X" then x = 61 else y = 71 end
+            Check(R.Write(spec, x, y) and P.Get("chat", "lockWindowPosition")
+                and P.Get("chat", "windowX") == x and P.Get("chat", "windowY") == y,
+                "editing window" .. axis .. " changed the other offset")
+        end
+    end
+    R.NativeWindow = native
+end
 Check(R.Reset(chat.targets.window.spec) and P.Get("chat", "lockWindowPosition") == false,
     "Reset position kept the anchor (Edit Mode's reset gives it back)")
 assert(P.SetMany("chat", { lockWindowPosition = true, lockWindowSize = true, inputWidth = 0 }))
