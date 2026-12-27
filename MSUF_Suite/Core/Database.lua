@@ -361,6 +361,34 @@ local function StoreNewProfile(name, profile)
     if Storage then Storage.Queue(root, name) end
 end
 
+-- Shortcuts.lua stores one-based action IDs. Older strips can omit actions.
+local function QuickOrder(value)
+    local order = Suite.PublicText(value)
+    if not order or #order > 9 then return end
+    local seen = {}
+    for id in (order .. ","):gmatch("(.-),") do
+        if not id:match("^[1-5]$") or seen[id] then return end
+        seen[id] = true
+    end
+    return order
+end
+
+-- Local copies also inherit actions arranged outside Edit Mode, unlike undo or Cancel.
+function Database.CopySetupLayout(profile, source)
+    local states = source.suite.moduleState
+    if Suite.IsSecret(states) or type(states) ~= "table" then return end
+    for id, keys in pairs(Database.PROFILE_LAYOUT_STATE) do
+        local original = states[id]
+        if not Suite.IsSecret(original) and type(original) == "table" then
+            local layout = {}
+            for _, key in ipairs(keys) do layout[key] = Copy(original[key]) end
+            if id == "minimap" then layout.quickOrder = QuickOrder(original.quickOrder) end
+            profile.suite.moduleState = profile.suite.moduleState or {}
+            profile.suite.moduleState[id] = layout
+        end
+    end
+end
+
 -- In-place setup replaces settings. Keep the player's data independent
 -- from the old profile so a failed activation can roll back untouched.
 function Database.CarryModuleState(profile, previous)

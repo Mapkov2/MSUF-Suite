@@ -636,16 +636,7 @@ local function PrepareActive()
     profile.suite.keptLooks = Suite.SuiteLooks.KeptStyles(profile.suite, source.suite.keptLooks)
     profile.nameplateCVars = IO.NameplateSnapshot(source.nameplateCVars)
     profile.nameplateShared = IO.SharedForSetup()
-    local state = source.suite.moduleState
-    for id, keys in pairs(DB.PROFILE_LAYOUT_STATE) do
-        local original = state and state[id]
-        if original then
-            profile.suite.moduleState = profile.suite.moduleState or {}
-            local layout = {}
-            profile.suite.moduleState[id] = layout
-            for i = 1, #keys do layout[keys[i]] = Suite.CopyValue(original[keys[i]]) end
-        end
-    end
+    DB.CopySetupLayout(profile, source)
     return profile
 end
 

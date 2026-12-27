@@ -156,8 +156,16 @@ do
     local fonts, capture = Suite.HostBridge.HasNameplateFontSettings, IO.CaptureNameplateShared
     Suite.HostBridge.HasNameplateFontSettings = function() return true end
     IO.CaptureNameplateShared = function() return { version = 1, nameplates = { fontOverride = true, fontSize = 31 } } end
+    local map = Suite.Suite.ModuleState("minimap")
+    map.quickOrder, map.detachedButtons, map.transient = "2,3,1,4,5", { A = { x = 17 } }, true
     assert(IO.ExportProfile() and not encodings[#encodings].profile.nameplateShared, "full export froze inherited typography")
+    assert(not encodings[#encodings].profile.suite.moduleState, "shared export included private minimap layout")
+    assert(not P.CaptureWorkbenchSkin().layout.minimap.quickOrder, "undo captured the quick actions order")
     assert(P.SaveAs(" Raid "))
+    local copy = Suite.Suite.ModuleState("minimap", false)
+    assert(copy and copy.quickOrder == "2,3,1,4,5" and not copy.transient, "SaveAs lost the quick actions order or copied runtime data")
+    copy.detachedButtons.A.x, copy.quickOrder = 20, "2,3,1,4"
+    assert(map.detachedButtons.A.x == 17 and map.quickOrder == "2,3,1,4,5", "editing the copy changed the original")
     assert(not Suite.DB.nameplateShared, "SaveAs froze inherited typography")
     Suite.HostBridge.HasNameplateFontSettings, IO.CaptureNameplateShared = fonts, capture
 end
@@ -323,7 +331,7 @@ do
     assert(P.Activate("Shared"))
     local original = raid.suite.moduleState
     local data = { bags = { pinned = { 71 }, edited = { x = true } }, nameplates = { beforeClassic = {} },
-        minimap = { detachedButtons = { "A" } } }
+        minimap = { detachedButtons = { "A" }, quickOrder = "2,1" } }
     raid.suite.moduleState = data
     refused, why = P.InstallSuiteFactory("Raid", raid, nil, nil, Refuse)
     assert(not refused and why == "injected scale refusal" and calls == 4
@@ -334,6 +342,7 @@ do
     local kept = Suite.DB.suite.moduleState
     assert(kept and kept.bags.pinned[1] == 71 and kept.bags.pinned ~= data.bags.pinned, "setup lost or aliased bag data")
     assert(not kept.bags.edited and not kept.nameplates.beforeClassic and not kept.minimap.detachedButtons)
+    assert(kept.minimap.quickOrder == "2,1", "in-place setup cleared the existing quick actions order")
     assert(data.bags.edited.x and data.nameplates.beforeClassic and data.minimap.detachedButtons[1] == "A")
     raid.suite.moduleState = original
     Suite.RootDB.profiles.Raid = raid
@@ -409,8 +418,10 @@ assert(P.ImportModule(dataTexts) and Suite.DB.suite.modules.dataTexts.bar1Slot4 
     and Suite.DB.suite.modules.dataTexts.bar1TextOutline == 2,
     "DataTexts places or own styling were not restored by module profile import")
 assert(not P.ImportModule("MSUFM2:MSUF3:missing"), "invalid module import was accepted")
+Suite.Suite.ModuleState("minimap").quickOrder = "2,3,1,4"
 assert(P.ImportModuleIntoNew("ModuleCopy", minimap) and P.Active() == "ModuleCopy"
     and Suite.DB.suite.modules.minimap.enabled, "module import into a new unified profile failed")
+assert(Suite.Suite.ModuleState("minimap").quickOrder == "2,3,1,4", "module copy reset the local quick actions order")
 
 local skinProfiles, skinActive = { Default = { look = "gold" } }, "Default"
 local skin = { addonName = "MSUF_Suite_Skin", Defaults = { look = "default" } }
@@ -1222,10 +1233,12 @@ do
     end
     job = StageJob(moduleText, "Stepped Module New")
     assert(exports == 0, "a module-to-new import exported its inherited frames before applying")
+    Suite.Suite.ModuleState("minimap").quickOrder = "2,3,1"
     frameVersion = "latest"
     done, ok = job:Step()
     MSUF_Profiles_ExportSelectionToString, MSUF_Profiles_ImportIntoNewProfile = exportFrames, importFrames
     assert(done and ok and exports == 1 and P.Active() == "Stepped Module New" and frameImports == imports + 2)
+    assert(Suite.Suite.ModuleState("minimap").quickOrder == "2,3,1", "staged import lost the latest partial quick actions order")
 
     local skinText = assert(P.ExportModule("skin"))
     local savedSkin = skinProfiles[skinActive]
@@ -1527,4 +1540,22 @@ do
     LookChangedWhileOff()
     assert(P.ImportModuleIntoNew("Objectives Only", objectives) and ColorAfterSwitchOn() ~= "12ab34",
         "another module's string settled the look chat still has to adopt")
+end
+
+do
+    local state = Suite.DB.suite.moduleState
+    local function PreparedOrder()
+        local copied = assert(P.ImportOperations.PrepareActive()).suite.moduleState
+        return copied and copied.minimap and copied.minimap.quickOrder
+    end
+    Suite.DB.suite.moduleState = nil
+    assert(PreparedOrder() == nil, "old profile gained a quick actions order")
+    Suite.DB.suite.moduleState = { minimap = true }
+    assert(PreparedOrder() == nil, "invalid minimap state was inherited")
+    local map = Suite.Suite.ModuleState("minimap")
+    for _, invalid in ipairs({ false, 1, {}, "", "bad", "1,,2", "1,1", "0,1", "1,99" }) do
+        map.quickOrder = invalid
+        assert(PreparedOrder() == nil and map.quickOrder == invalid, "invalid order was inherited or changed")
+    end
+    Suite.DB.suite.moduleState = state
 end
