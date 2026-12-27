@@ -384,7 +384,7 @@ local function Holder(parent)
         holder.icons, holder.rows, holder.fakes, holder.out, holder.look = {}, {}, {}, {}, { gen = 0 }
         holder.keys, holder.dim, holder.textures, holder.names = {}, {}, {}, {}
         holder.items = holder.icons
-        holder.count, holder.shown = 0, false
+        holder.count, holder.shown, holder.contentRevision = 0, false, 0
         holder.menuSample = true -- its buff rows are not on MSUF's layer scale (AuraButtons.Sample)
         canvases[parent] = holder
     end
@@ -682,6 +682,7 @@ end
 local function ClassContent(holder, sample)
     if holder.classSample == sample then return 3 end
     holder.classSample, holder.cSlot = sample, nil
+    holder.contentRevision = holder.contentRevision + 1
     for i = 1, 3 do
         local id = sample[i + 2]
         holder.textures[i] = C_Spell.GetSpellTexture(id) or sample[6]
@@ -731,6 +732,7 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKe
         local rows = editor.bars[slot] or EMPTY
         if holder.editorRows ~= rows then
             holder.editorRows = rows
+            holder.contentRevision = holder.contentRevision + 1
             n = #rows
             for i = 1, n do
                 local row, ov = rows[i], editor.choices[rows[i].key]
@@ -749,6 +751,7 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKe
         if holder.classSample then holder.classSample, holder.cSlot = nil, nil end
         if not SameContent(holder, slot, kind) or not n then
             n = Content(slot, kind, holder)
+            holder.contentRevision = holder.contentRevision + 1
             holder.n = n
         end
     end

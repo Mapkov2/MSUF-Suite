@@ -419,7 +419,9 @@ function Page.EditorBlocked()
         if Suite.Client.IsAddOnLoaded(RUNTIME) then return Tr("Cooldown Manager needs an update. Reload the interface.") end
         return Tr("Open this page out of combat to load Cooldown Manager.")
     end
-    if not Page.Spec() then return Tr("Your specialization is not known yet.") end
+    local spec = Page.Spec()
+    if not spec then return Tr("Your specialization is not known yet.") end
+    return nil, spec
 end
 
 function Page.Spec()

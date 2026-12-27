@@ -1915,9 +1915,15 @@ if P.supportsDropdownPreview then
     hud:SetSize(220, 24)
     hud.liveTile, hud.markOn, hud.ruleOn = auras[1], false, false
     local screen = { slot = "bar", kind = CDM.KIND.AURA_BAR, hits = { hud }, hitCount = 1 }
+    local lookups, tile = 0, ui.grid.Tile
+    ui.grid.Tile = function(...)
+        lookups = lookups + 1
+        return tile(...)
+    end
     local function Sample(key, pick, point)
-        local before, measurements = draws, reads
+        local before, measurements, prior = draws, reads, lookups
         grids[key].widget._msuf2DropdownPaint(pick)
+        assert(lookups == prior, "geometry preview reread spell tiles")
         assert(reads == measurements + 1, "expected one shared badge measurement")
         assert(draws == before + 1 and choice == (pick and key) and value == pick, "expected one dock sample")
         assert(hit.placeBadge == badge and badge.point == point, "shared badge missed " .. point)
@@ -1954,6 +1960,34 @@ if P.supportsDropdownPreview then
     Sample(k.fillAxis, nil, "TOPLEFT")
     Sample(k.fillAxis, 2, "BOTTOMLEFT")
     Sample(k.fillAxis, nil, "TOPLEFT")
+    local size = hit.GetSize
+    hit.GetSize = function() return 0, 0 end
+    Page.PaintPreviewMarks(ui)
+    assert(not badge.texture)
+    hit.GetSize = size
+    Sample(k.fillAxis, 1, "BOTTOMLEFT")
+    assert(badge.texture == 7766)
+    local current = assert(ui.grid:Tile(hit.key))
+    current.guestTexture, current.hidden = nil, true
+    Page.PaintPreviewMarks(ui)
+    local prior = lookups
+    grids[k.fillAxis].widget._msuf2DropdownPaint(nil)
+    assert(hit.ruleOn and not badge.texture and lookups == prior)
+    current.guestTexture, current.hidden = 8877, false
+    Page.PaintPreviewMarks(ui)
+    assert(not hit.ruleOn and badge.texture == 8877)
+    local holder = ui.readyHolder
+    holder.contentRevision = (holder.contentRevision or 0) + 1
+    current.guestTexture, current.hidden = 9911, true
+    prior = lookups
+    grids[k.fillAxis].widget._msuf2DropdownPaint(3)
+    assert(lookups > prior and badge.texture == 9911 and hit.ruleOn, "changed content reused marks")
+    current.guestTexture = nil
+    Page.PaintPreviewIcons(ui, nil, false)
+    assert(not ui.firstGuest and not hit.guestTexture and not hit.nextGuest)
+    grids[k.fillAxis].widget._msuf2DropdownPaint(nil)
+    assert(not badge.texture and not ui.firstGuest and ui.hitCount == 1)
+    ui.grid.Tile = tile
     S.CooldownManagerRenderPreview = render
 end
 F.MenuWorld.FireScript(ui.previewBody, "OnHide")

@@ -106,7 +106,7 @@ function Page.Deactivate(ui)
     local stage = ui and ui.stage
     if ui and ui.overview then Page.ReleaseOverview(ui) end
     if stage and S.CooldownManagerReleasePreview then S.CooldownManagerReleasePreview(stage) end
-    if ui then ui.live, ui.cdmLayoutPending, ui.cdmShownRevision = false, nil, nil end
+    if ui then ui.live, ui.cdmLayoutPending, ui.cdmShownRevision, ui.hitData = false, nil, nil, nil end
     if ui and Page.ui ~= ui then return end
     Page.RefreshScreenEditor(false)
     if ui then ui.screenEditor = nil end
@@ -536,19 +536,34 @@ local function Paint(ui)
     return Page.PaintBar(ui)
 end
 
-local function SyncHits(ui, frame)
+local function SyncHits(ui, frame, dropdown)
     local reflow = frame and frame.reflowing == true
     if ui.previewReflow ~= reflow then
         ui.previewReflow = reflow
         ui.PaintPreviewNote()
     end
-    PaintHits(ui, frame, frame ~= nil and not frame.compacted and not ui.previewReflow and not Page.EditorBlocked())
+    local editable, spec = false
+    if frame and not frame.compacted and not reflow then
+        local blocked
+        blocked, spec = Page.EditorBlocked()
+        editable = not blocked
+    end
+    local data = editable and P.Get(ID, "spellsData")
+    -- A pooled holder can replace its keys in place, even at unchanged count.
+    if dropdown and editable and ui.plus.pvShown and ui.plus.frame == frame and ui.kind == frame.kind
+        and ui.hitCount == frame.count and ui.hitContent == frame.contentRevision and ui.hitSpec == spec
+        and ui.hitData == data and ui.hitRevision == P.dataRevision then
+        Page.RefitPreviewIcons(ui, frame)
+    else
+        PaintHits(ui, frame, editable)
+        ui.hitContent, ui.hitSpec, ui.hitData, ui.hitRevision = frame and frame.contentRevision, spec, data, P.dataRevision
+    end
     if ui.workspace then ui.readyHolder = frame end
     FollowPopover(ui)
 end
 
 function PaintDropdown(ui)
-    SyncHits(ui, Render(ui))
+    SyncHits(ui, Render(ui), true)
 end
 
 -- Refit the current sample without reactivating the editor or restarting its inputs.

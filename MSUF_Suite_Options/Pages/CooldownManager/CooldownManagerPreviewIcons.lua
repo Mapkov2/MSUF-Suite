@@ -503,6 +503,7 @@ end
 -- the spell list's tiles (which know what a bar rule hides); called after
 -- either changes. Writes on change only.
 local function PaintMarks(ui)
+    ui.firstGuest = nil
     if ui.hitCount == 0 then return end
     local spells, grid = Page.EffectiveSpells(), ui.grid
     local point = ui.kind ~= KIND.AURA_BAR and "BOTTOMRIGHT"
@@ -522,7 +523,15 @@ local function PaintMarks(ui)
         end
         local drawn = tile or hit.liveTile
         local texture = drawn and Page.Plain(drawn.guestTexture)
-        if texture and not point then point = BadgePoint(ui) end
+        if texture then
+            if not point then point = BadgePoint(ui) end
+            if not ui.slot then
+                hit.guestTexture, hit.nextGuest = texture, ui.firstGuest
+                ui.firstGuest = hit
+            end
+        elseif hit.guestTexture then
+            hit.guestTexture, hit.nextGuest = nil, nil
+        end
         Page.PaintPlaceBadge(hit, texture, hit, point)
     end
 end
@@ -531,6 +540,33 @@ local function AddOnLeft(ui, anchor, size)
     local right, width = anchor:GetRight(), UIParent:GetWidth()
     if not Page.Public(right) or not Page.Public(width) or type(right) ~= "number" or type(width) ~= "number" then return false end
     return (right + size + PLUS_GAP) * Page.Scale(anchor) > width * Page.Scale(UIParent)
+end
+
+local function SizePlus(ui, anchor, region, dockScale)
+    -- As tall as one drawn icon (or row), within 16 and PLUS.
+    local plus, size = ui.plus, PLUS
+    local height = region and region:GetHeight()
+    if Page.Public(height) and type(height) == "number" and height > 0 then
+        local scale = dockScale or ui.slot and 1 or (tonumber((anchor:GetScale())) or 1) * (tonumber((ui.stage:GetScale())) or 1)
+        size = max(16, min(PLUS, floor(height * scale + 0.5)))
+    end
+    if plus.size ~= size then
+        plus.size = size
+        plus:SetSize(size, size)
+    end
+    return size
+end
+
+-- Keep requested guests even when the previous hit size was temporarily unreadable.
+function Page.RefitPreviewIcons(ui, frame)
+    SizePlus(ui, frame, ui.hitCount > 0 and frame.items[1], ui.handle.scale * ui.stageScale)
+    local hit = ui.firstGuest
+    if not hit then return end
+    local point = ui.kind == KIND.AURA_BAR and BadgePoint(ui) or "BOTTOMRIGHT"
+    while hit do
+        Page.PaintPlaceBadge(hit, hit.guestTexture, hit, point)
+        hit = hit.nextGuest
+    end
 end
 
 -- Lays the buttons over what the runtime drew (see Preview.lua for the
@@ -568,23 +604,14 @@ local function PaintHits(ui, frame, editable)
     end
     if ui.drag.hit and ui.drag.hit.index > shown then DragCancel(ui.drag) end
     for i = shown + 1, #ui.hits do
-        ui.hits[i].key, ui.hits[i].liveTile = nil, nil
+        local hit = ui.hits[i]
+        hit.key, hit.liveTile, hit.guestTexture, hit.nextGuest = nil, nil, nil, nil
     end
     ui.host:ReleaseAll("hit", shown + 1)
     ui.hitCount, ui.kind = shown, frame and frame.kind or KIND.COOLDOWN
     local plus, show = ui.plus, editable and frame ~= nil
     if show then
-        -- As tall as one drawn icon (or row), within 16 and PLUS.
-        local size, region = PLUS, shown > 0 and items[1] or nil
-        local height = region and region:GetHeight()
-        if Page.Public(height) and type(height) == "number" and height > 0 then
-            local scale = ui.slot and 1 or (tonumber((anchor:GetScale())) or 1) * (tonumber((ui.stage:GetScale())) or 1)
-            size = max(16, min(PLUS, floor(height * scale + 0.5)))
-        end
-        if plus.size ~= size then
-            plus.size = size
-            plus:SetSize(size, size)
-        end
+        local size = SizePlus(ui, anchor, shown > 0 and items[1])
         local left = AddOnLeft(ui, anchor, size)
         if plus.frame ~= anchor or plus.left ~= left then
             plus.frame, plus.left = anchor, left
