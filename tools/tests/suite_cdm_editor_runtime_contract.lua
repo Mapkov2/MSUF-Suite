@@ -75,7 +75,7 @@ do
     local HB = NS.HostBridge
     local look, paint = HB.IconSkinLook, HB.PaintIconSkin
     local LOOK = { signature = "K:EDITOR", skin = {} }
-    HB.IconSkinLook = function(choice) if choice == "DEFAULT" then return LOOK end end
+    HB.IconSkinLook = function(choice) if choice == "DEFAULT" or choice == "FRAME_BEVEL" then return LOOK end end
     HB.PaintIconSkin = function(_, skin) return skin ~= nil end
     S.ClassRGB = function(token) if token == "WARLOCK" then return .4, .2, .8 end return .9, .9, .9 end
     local keys = CDM.KEYS.ess
@@ -96,6 +96,43 @@ do
     S.CooldownManagerRenderPreview(stage, "ess", 600, 200, skinned)
     C.Icons.StyleIcon = inner
     assert(restyles == 0, "a warm skinned foreign preview restyled " .. restyles .. " icons")
+    -- A skin replaces the cooldown row's border only while the icon is visible.
+    local widget = getmetatable(stage)
+    function widget:SetOrientation(value) self.orientation = value end
+    function widget:SetReverseFill(value) self.reversed = value end
+    local previous = { config[keys.barWidth], config[keys.barHeight], config[keys.border], config[keys.barIcon], config[keys.fillAxis] }
+    config[keys.border] = 4
+    local function CheckTimer(axis, width, height, look, show, length, thickness)
+        config[keys.fillAxis], config[keys.barWidth], config[keys.barHeight] = axis, width, height
+        config[keys.iconSkin], config[keys.barIcon] = look, show
+        C.Settings.ReadViews(config)
+        if width == 0 then C.Settings.MatchWidth("ess", 10) end
+        local live = C.views.ess
+        local w, h = C.Grid.Cells(live, 1)
+        if axis > 2 then w, h = h, w end
+        assert(w == length and h == thickness, ("timer grid %s %dx%d, expected %dx%d"):format(look, w, h, length, thickness))
+        local holder = S.CooldownManagerRenderPreview(stage, "ess", 1000, 400, skinned)
+        local item = holder.items[1]
+        local cw, ch = C.Layout.Metrics(live)
+        assert(item:GetWidth() == cw and item:GetHeight() == ch, "skinned hit region differs from live cell")
+        assert((axis > 2 and holder.pvH or holder.pvW) == (axis > 2 and ch or cw))
+        assert(item.timerBar.innerWidth > 0 and item.timerBar.innerHeight > 0 and config[keys.barWidth] == width)
+    end
+    for axis = 1, 4 do
+        CheckTimer(axis, 180, 40, "FRAME_BEVEL", true, 180, 40)
+        CheckTimer(axis, 10, 40, "CUSTOM", true, 51, 40)
+        CheckTimer(axis, 10, 40, "FRAME_BEVEL", true, 43, 40)
+        CheckTimer(axis, 10, 8, "FRAME_BEVEL", true, 11, 8)
+        CheckTimer(axis, 10, 8, "FRAME_BEVEL", false, 10, 9)
+        CheckTimer(axis, 180, 8, "FRAME_BEVEL", true, 180, 8)
+        CheckTimer(axis, 180, 8, "CUSTOM", true, 180, 9)
+        CheckTimer(axis, 0, 40, "FRAME_BEVEL", true, 43, 40)
+        config[keys.showIconBorder] = false
+        CheckTimer(axis, 10, 8, "FRAME_BEVEL", true, 11, 8)
+        assert(not C.views.ess.skin)
+        config[keys.showIconBorder] = true
+    end
+    config[keys.barWidth], config[keys.barHeight], config[keys.border], config[keys.barIcon], config[keys.fillAxis] = unpack(previous, 1, 5)
     config[keys.iconSkin], config[keys.cooldownDuration], config[keys.barClass], config[keys.showIconBorder] = saved[1], saved[2], saved[3], saved[4]
     HB.IconSkinLook, HB.PaintIconSkin, S.ClassRGB = look, paint, color
     C.Cold()
@@ -106,9 +143,7 @@ do
     local keys, follow = CDM.KEYS.bar, NS.ShapeArt.Follow
     local saved = { config[keys.barWidth], config[keys.fillAxis] }
     local ctx = S.CooldownManagerEditorContext(266, 9, "WARLOCK")
-    local widget, material = getmetatable(stage)
-    function widget:SetOrientation(value) self.orientation = value end
-    function widget:SetReverseFill(value) self.reversed = value end
+    local material
     NS.ShapeArt.Follow = function() return nil, material end
     local function Copy(width)
         config[keys.barWidth] = width
@@ -180,7 +215,12 @@ do
         local _, length = C.Layout.Metrics(view)
         assert(length > 40 and view.barW == 10 and view.barWidth == 0)
         C.Settings.MatchWidth(slot, 90)
-        assert(math.abs(select(2, C.Layout.Metrics(view)) - 90) < 1)
+        gen = view.layoutGen
+        C.Settings.ReadViews(config)
+        assert(view.layoutGen == gen and math.abs(select(2, C.Layout.Metrics(view)) - 90) < 1)
+        Set(k.barWidth, 10)
+        C.Settings.ReadViews(config)
+        assert(view.layoutGen > gen and not view.barW and not view.matchW)
         for key, value in pairs(restore) do config[key] = value end
     end
     material = "DEFAULT"

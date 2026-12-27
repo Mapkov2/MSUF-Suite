@@ -11,7 +11,7 @@ local Grid = {}
 C.Grid = Grid
 local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 local type = type
-local KIND = C.Const.KIND
+local KIND, BorderWidth = C.Const.KIND, C.Const.BorderWidth
 local COOLDOWN, AURA_ICON, AURA_BAR = KIND.COOLDOWN, KIND.AURA_ICON, KIND.AURA_BAR
 local DOWN, UP = C.Const.GROW.DOWN, C.Const.GROW.UP
 local CENTER, START, END = C.Const.ALIGN.CENTER, C.Const.ALIGN.START, C.Const.ALIGN.END
@@ -35,7 +35,9 @@ end
 local function TimerPixels(view, unit)
     local length = floor((view.barW or view.barWidth or 200) / unit + .5)
     local thickness = floor((view.barHeight or 18) / unit + .5)
-    local border = C.Const.BorderWidth(view)
+    -- Only a cooldown skin replaces the row border. Aura skins sit inside it.
+    local decor = view.decor
+    local border = decor and view.kind == COOLDOWN and decor.view and decor.view.border or BorderWidth(view)
     local inner = 2 * border + 1
     if thickness < inner then thickness = inner end
     local minimum = inner

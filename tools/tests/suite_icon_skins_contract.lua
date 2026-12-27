@@ -389,7 +389,7 @@ C.Effects = { Refit = function() end, Shapes = function() end, Reshaped = functi
     end }
 C.Ranks = { on = false }
 local P = { NS = NS, Suite = S, CDM = C }
-for _, file in ipairs({ "Const.lua", "IconFrames.lua", "Icons.lua", "TrackingBars.lua", "Index.lua", "Settings.lua" }) do
+for _, file in ipairs({ "Const.lua", "IconFrames.lua", "Icons.lua", "TrackingBars.lua", "Index.lua", "Grid.lua", "Settings.lua" }) do
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/" .. file))("MSUF_Suite_CooldownManager", P)
 end
 local K, Icons, Settings = C.Const, C.Icons, C.Settings

@@ -324,7 +324,8 @@ local function DefaultWidth(slot)
     local rule = NS.SuiteCatalog[ID].rules[KEYS[slot].barWidth]
     return (rule and rule.default or 200) * C.views[slot].scale
 end
-local function ReadWidth(view)
+local function ReadTimerLayout(view, aura)
+    if hit.timerLayout and (view.kind == KIND.AURA_BAR or not aura and view.cooldownDuration) then hit.layout, hit.flow = true, true end
     if view.barWidth == 0 then
         view.barW = view.matchW or DefaultWidth(view.key)
     elseif view.barW then
@@ -412,7 +413,6 @@ function Settings.ReadViews(config, all, text)
                 hit[key] = true
             end
         end
-        ReadWidth(view)
         if ReadSkin(view) then hit.style, hit.overlay, hit.relook, hit.timerLayout = true, true, true, true end
         if text then hit.style, hit.relook = true, true end
         if not def.builtin then
@@ -431,7 +431,7 @@ function Settings.ReadViews(config, all, text)
         decor = decor or view.decor ~= false
         if next(hit) ~= nil then
             local aura = AURA_KINDS[view.kind] == true
-            if hit.timerLayout and (view.kind == KIND.AURA_BAR or not aura and view.cooldownDuration) then hit.layout, hit.flow = true, true end
+            ReadTimerLayout(view, aura)
             if hit.layout then
                 view.layoutGen = view.layoutGen + 1
                 dirty.layout = true
