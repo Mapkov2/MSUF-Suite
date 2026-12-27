@@ -123,7 +123,13 @@ do
         Field("layout", kind .. "RaidIconOffsetX", 17, -8)
         Field("casts", kind .. "CastIconRelativeAnchor", 2, 1)
         Field("casts", kind .. "NameDuringCast", 3, 1)
+        Field("casts", kind .. "CastSeamLine", i % 2 == 0, i % 2 == 1)
+        Field("casts", kind .. "CastIconCombinedHeight", i % 2 == 1, i % 2 == 0)
+        Field("casts", kind .. "CastTargetHighlightStyle", i % 2 + 1, 2 - i % 2)
         if i <= 2 then
+            Field("colors", kind .. "CastHealthColors", i == 1, i == 2)
+            Field("colors", kind .. "CastHealthInterruptible", "445566", "102030")
+            Field("colors", kind .. "CastHealthLocked", "665544", "302010")
             Field("colors", kind .. "CasterEnabled", i == 2, i == 1)
             Field("colors", kind .. "CasterColor", i == 1 and "aa3311" or "bb4422", "1188ee")
             Field("colors", kind .. "MeleeColor", "ffaabb", "112233")
@@ -169,6 +175,24 @@ do
     end
     assert(P.ImportModule(full))
     Check(config, "all")
+
+    -- Older layout exports included cast controls, while cast and color exports omitted them.
+    local layout = Decode(exports.layout)
+    for key, value in pairs(source) do layout.settings[key] = value end
+    assert(S.SetMany("nameplates", target))
+    assert(P.ImportModule(Encode(layout)))
+    Check(config, "layout", target)
+    for _, group in ipairs({ "casts", "colors" }) do
+        local sparse = Decode(exports[group])
+        sparse.settings = group == "casts" and { enemyCastHeight = 17 } or { enemyCastHealthLocked = "135790" }
+        assert(S.SetMany("nameplates", target))
+        assert(P.ImportModule(Encode(sparse)))
+        for key, before in pairs(target) do
+            local expected = sparse.settings[key]
+            if expected == nil then expected = before end
+            assert(config[key] == expected, "sparse " .. group .. " changed " .. key)
+        end
+    end
 
     -- Earlier color and layout strings omitted the caster palette and raid anchors.
     local old = Decode(exports.colors)

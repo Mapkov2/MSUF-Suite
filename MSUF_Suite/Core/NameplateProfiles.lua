@@ -46,7 +46,8 @@ function Profiles.SettingGroup(key, rule)
     if key:match("Offset[XY]$") then return "layout" end
     if section == "nameText" or section == "plateExtraText" or key:find("Font", 1, true)
         or key:find("Name", 1, true) or key:find("Text", 1, true) and not key:find("Texture", 1, true) then return "text" end
-    if rule.color or section == "signals" then return "colors" end
+    if rule.color or section == "signals" or key == "castHealthColors" then return "colors" end
+    if key == "castSeamLine" or key == "castIconCombinedHeight" or key == "castTargetHighlightStyle" then return "casts" end
     return "layout"
 end
 
