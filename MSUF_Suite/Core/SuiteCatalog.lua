@@ -437,6 +437,7 @@ local function LookValues(id, lookName, config)
 end
 
 Looks.indexes = lookIndexes
+Looks.Values = LookValues
 -- A look's own extras (look.extras) go with it: where the next preset has none, an unchanged one returns to its default.
 function Looks.DropExtras(id, config, values)
     local look, rules = catalog[id].look, catalog[id].rules

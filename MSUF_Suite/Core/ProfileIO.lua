@@ -680,7 +680,7 @@ local function CompanionSettings(id, envelope, modules)
 end
 
 function IO.MergeModuleSettings(suite, id, settings, companion)
-    if id == NAMEPLATES then Suite.NameplateProfiles.ResolveClassStyle(settings, suite.modules[id]) end
+    if id == NAMEPLATES then Suite.NameplateProfiles.ResolveClassStyle(settings, suite.modules[id], suite) end
     for key, value in pairs(settings) do suite.modules[id][key] = value end
     Suite.Suite.SettleLook(suite, id, settings)
     if companion then IO.MergeModuleSettings(suite, companion.id, companion.settings) end

@@ -265,8 +265,16 @@ local function Palette(current, settings)
     return managed
 end
 
-function Profiles.ResolveClassStyle(settings, current, batch)
+function Profiles.ResolveClassStyle(settings, current, suite, batch)
     local style = settings.classStyle
+    local prior = suite and suite.moduleLooks and suite.moduleLooks[ID]
+    if style == nil and suite and prior ~= suite.globalLook and not NS.Suite.HasAppearance(ID, settings) then
+        -- Only activation adopts a pending global look. SetMany already does this for direct imports.
+        if not batch and settings.enabled and NS.SuiteLooks.indexes[suite.globalLook] then
+            for key, value in pairs(NS.SuiteLooks.Values(ID, suite.globalLook, current)) do settings[key] = value end
+        end
+        return
+    end
     if style == false or style == nil and not current.classStyle or batch and style then return end
     local managed = Palette(current, settings)
     if style == nil then
@@ -308,7 +316,7 @@ function Profiles.Inspect(text, options)
     local encoded, why = NS.ProfileIO.EncodeNameplateProfile(settings, native, shared, options)
     if not encoded then return nil, why end
     local current = NS.Suite.Config(ID)
-    Profiles.ResolveClassStyle(settings, current)
+    Profiles.ResolveClassStyle(settings, current, NS.DB and NS.DB.suite)
     local changes = Changes(settings, current)
     local nativeChanges = Changes(native, NS.ProfileIO.CaptureNameplateCVars() or {})
     local sharedChanges = Changes(SharedValues(shared), SharedValues(NS.ProfileIO.CaptureNameplateShared()))

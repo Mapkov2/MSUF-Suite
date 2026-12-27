@@ -246,14 +246,14 @@ end
 local function KeepLook(db, id)
     if Looks.Supports(id) then Looks.Records(db)[id] = db.globalLook end
 end
-function S.SettleLook(db, id, values)
-    for key in pairs(values) do
-        if AppearanceKey(S.catalog[id], key) then
-            KeepLook(db, id)
-            return true
-        end
-    end
+function S.HasAppearance(id, values)
+    for key in pairs(values) do if AppearanceKey(S.catalog[id], key) then return true end end
     return false
+end
+function S.SettleLook(db, id, values)
+    if not S.HasAppearance(id, values) then return false end
+    KeepLook(db, id)
+    return true
 end
 S.StyleProfile = Looks.StyleProfile
 

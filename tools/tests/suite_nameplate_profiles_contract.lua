@@ -310,6 +310,50 @@ do
     assert(P.ImportModule(original))
 end
 do
+    local db = Suite.DB.suite
+    local global, records = db.globalLook, db.moduleLooks
+    local function Pending(look, active)
+        db.globalLook, db.moduleLooks = "midnight", {}
+        assert(S.SetMany("nameplates", { enabled = false, enemyLook = 3, enemyBorderColor = "123456", classStyle = active }))
+        db.globalLook = look
+    end
+    local function Activate(style, look, expected, active)
+        Pending(look, active)
+        local before = config.enemyBorderColor
+        local text = assert(IO.EncodeNameplateProfile({ enabled = true, classStyle = style }, nil, nil, { nameplateSections = { layout = true } }))
+        local preview = assert(profiles.Inspect(text))
+        assert(Decode(preview.text).settings.classStyle == style)
+        local copy = Suite.CopyValue(db)
+        local id, values = IO.PrepareModuleProfile(text, true)
+        IO.MergeModuleSettings(copy, id, values)
+        assert(profiles.Apply(text))
+        assert(config.enabled and config.classStyle == expected, "activation overrode imported style for " .. look)
+        assert(db.moduleLooks.nameplates == look and copy.moduleLooks.nameplates == look, "unsettled look after activation")
+        assert(copy.modules.nameplates.classStyle == expected and preview.settings.classStyle == expected)
+        assert(config.enemyBorderColor == (preview.settings.enemyBorderColor or before))
+        assert(config.enemyBorderColor == copy.modules.nameplates.enemyBorderColor)
+        if style == false then assert(config.enemyBorderColor == "123456") end
+        assert(S.Set("nameplates", "enabled", false) and S.Set("nameplates", "enabled", true))
+        assert(config.classStyle == expected and config.enemyBorderColor == copy.modules.nameplates.enemyBorderColor)
+        assert(profiles.RestorePrevious() and not config.enabled and config.classStyle == active)
+        assert(config.enemyBorderColor == before and db.moduleLooks.nameplates == "midnight")
+        local job = assert(P.BeginImport(text))
+        assert(not job:Step())
+        local done, ok = job:Step()
+        assert(done and ok and config.classStyle == expected and config.enemyBorderColor == copy.modules.nameplates.enemyBorderColor)
+    end
+    Activate(false, "classColor", false, false)
+    Activate(true, "midnightDark", true, false)
+    Activate(nil, "classColor", true, false)
+    Activate(nil, "midnightDark", false, true)
+    Pending("midnightDark", true)
+    local empty = assert(IO.EncodeNameplateProfile({}, nil, nil, { nameplateSections = { layout = true } }))
+    assert(P.ImportModule(empty) and db.moduleLooks.nameplates == "midnight" and config.classStyle)
+    assert(S.Set("nameplates", "enabled", true) and not config.classStyle)
+    assert(P.ImportModule(original))
+    db.globalLook, db.moduleLooks = global, records
+end
+do
     assert(S.SetMany("nameplates", { classStyle = true, enemyLook = 3, neutralLook = 2 }))
     local border = config.enemyBorderColor
     local full = assert(P.ExportModule("nameplates"))

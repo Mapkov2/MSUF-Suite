@@ -107,7 +107,7 @@ end
 local function CommitModule(change)
     IO.lastNameplateReport = nil
     if change.id == "cooldownManager" then ImportTalentGroup(change.settings) end
-    if change.id == "nameplates" then Suite.NameplateProfiles.ResolveClassStyle(change.settings, change.before, true) end
+    if change.id == "nameplates" then Suite.NameplateProfiles.ResolveClassStyle(change.settings, change.before, Suite.DB.suite, true) end
     local ok, reason = Suite.Suite.SetMany(change.id, change.settings)
     if ok and change.companion then
         ok, reason = Suite.Suite.SetMany(change.companion.id, change.companion.settings)

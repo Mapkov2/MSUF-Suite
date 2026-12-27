@@ -244,6 +244,7 @@ SplitControls()
 FollowKind()
 SplitLook()
 SplitLookKeys()
+spec.look.visualKeys.classStyle = true
 
 -- Frame colors follow an explicit Suite palette. Blizzard plates and gameplay
 -- signals (health, threat, interrupts and class colors) keep their own rules.
