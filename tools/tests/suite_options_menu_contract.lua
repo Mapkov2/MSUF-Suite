@@ -829,6 +829,7 @@ W.AttachContextColorShortcut = function(section, opts)
     end
     return shortcut
 end
+W.WireDisabledReason = function(widget) widget.motionScriptsWhileDisabled = true end
 W.SetControlDisabledReason = function(widget, reason) widget.disabledReason = reason end
 W.SetControlEnabled = function(widget, enabled) widget.enabled = enabled and true or false end
 W.SetControlShown = function(widget, shown)
@@ -4135,6 +4136,13 @@ for _, id in ipairs(Suite.SuiteOrder) do
                 "Suite accordion dots omit " .. id .. "." .. rule.key)
         end
     end
+end
+do
+    local chat = optionsNS.EditorRegistry.Modules().chat
+    assert(chat.nav.SelectPart("tabs"))
+    local switch = chat.allSettings.Current(chat.nav.ui).groups.Underline.header.homeSwitch
+    assert(switch.motionScriptsWhileDisabled and switch.tooltip and type(switch.tooltip.body) == "function",
+        "the Chat Underline switch cannot explain why it is disabled on hover")
 end
 -- A homes page (Menu/EditorHomes.lua) has no accordion shortcut: a bar's colors sit behind the ::: of that bar's
 -- own section, so its picker writes only the bar it shows.
