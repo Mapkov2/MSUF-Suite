@@ -61,7 +61,7 @@ local function BuildFields()
           help = "Automatic includes Blizzard's group buffs; debuffs stay on your target." },
         { key = "stackGlow", label = "Glow at stacks", kind = "number", stack = true, off = true, step = 1, max = 99,
           op = "stackGlowOp", offRule = "The stack glow is off.", help = "0 = off" },
-        { key = "hideAvailableCharges", label = "Hide while a charge is available", kind = "bool", cd = true, spellOnly = true,
+        { key = "hideAvailableCharges", label = "Hide while a charge is available", kind = "bool", cd = true, spellOnly = true, switch = true,
           help = "Fades the spell while a charge is usable; its space stays reserved." },
         -- inline: no row of its own; its choice sits in front of its threshold
         -- (stackGlow, stackIcon: op) and shows the mark (third value). rule:

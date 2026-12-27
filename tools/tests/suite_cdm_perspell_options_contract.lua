@@ -84,6 +84,22 @@ config.spellsData = ""
 Page.spellSpecScope = false
 pop = Open("b1", "ess", CDM.FAMILY.COOLDOWN, true)
 do
+    local hide = pop.rows.hideAvailableCharges
+    Fire(hide.off, "OnClick")
+    assert(config.spellsData == "" and not hide.reset:IsShown(), "shared Off created a charge override")
+    Fire(hide.on, "OnClick")
+    assert(Effective("b1").hideAvailableCharges and hide.reset:IsShown())
+    Fire(pop.spec, "OnClick")
+    Fire(hide.off, "OnClick")
+    assert(Effective("b1").hideAvailableCharges == false, "spec Off must mask shared On")
+    Fire(hide.reset, "OnClick")
+    assert(Effective("b1").hideAvailableCharges == true, "spec reset must inherit shared On")
+    Fire(pop.all, "OnClick")
+    Fire(hide.off, "OnClick")
+    assert(config.spellsData == "" and not hide.reset:IsShown() and not Page.CustomLine("b1"),
+        "shared On then Off left the spell customized")
+end
+do
     local original = Page.OpenSoundPicker
     local pick
     Page.OpenSoundPicker = function(_, _, callback) callback(pick) end
