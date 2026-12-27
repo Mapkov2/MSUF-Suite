@@ -58,10 +58,7 @@ end
 
 -- Friend events also fire in combat; the count label is plain suite text.
 local function UpdateFriendsCount(self)
-    local visual = self.visuals[_G.ChatFrame1]
-    local label = visual and visual.friendCount
-    local tools = self.toolbar and self.toolbar.social
-    local count = tools and self.config.separateHeader and self.config.headerToolbar and tools[1].count
+    local label, count = self.sidebarFriendCount, self.headerFriendCount
     if not label and not count then return end
     local value = C.SidebarFriendsText()
     if not value then return end
@@ -478,7 +475,12 @@ function C.PaintHeaderIcons(owner, c, live)
         owner.countFont = font
     end
     count:SetTextColor(r, g, b)
-    if live then UpdateFriendsCount(M) else count:SetText("3") end
+    if live then
+        M.headerFriendCount = count
+        UpdateFriendsCount(M)
+    else
+        count:SetText("3")
+    end
 end
 
 local function PaintDurability(self)
@@ -645,7 +647,9 @@ local function LayoutButtons(self, sidebar, visual)
         local button = entry.button
         C.PlaceSidebarButton(button, c, i, sidebar, nil, entry.definition.scroll)
         C.ShapeFill(entry.highlight, C.ControlShape(24, c))
-        button:SetShown(C.SidebarButtonAvailable(i))
+        local available = C.SidebarButtonAvailable(i)
+        button:SetShown(available)
+        if i == 1 then self.sidebarFriendCount = available and entry.count end
         RefreshSidebarButton(self, entry)
     end
 end
@@ -688,5 +692,6 @@ function C.ApplySidebar(self, visual, frame)
     LayoutButtons(self, sidebar, visual)
     sidebar:Show()
     SyncNativeControls(self, true, visual.buttons[MENU_INDEX].button)
-    UpdateFriendsCount(self)
+    -- The separate header is painted next and seeds both counts with one sample.
+    if not (c.headerToolbar and c.separateHeader) then UpdateFriendsCount(self) end
 end

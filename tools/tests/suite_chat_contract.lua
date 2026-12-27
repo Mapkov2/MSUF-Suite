@@ -566,6 +566,7 @@ function ctx:RestorePoints(frame)
     self.points[frame] = nil
 end
 function ctx:HideControl(frame, hidden)
+    if not frame then return end
     if hidden then
         self:Alpha(frame, 0)
         self:Property(frame, "IsMouseEnabled", "EnableMouse", false)
@@ -726,10 +727,17 @@ S.Queue = anchorQueue
 -- combat (the context's allowCombat). The message and bubble contracts
 -- check their own listeners.
 assert(module.geometry == true, "Chat is no longer a geometry module")
-for _, event in ipairs({ "FRIENDLIST_UPDATE", "BN_FRIEND_LIST_SIZE_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE",
-    "BN_FRIEND_ACCOUNT_OFFLINE", "BN_CONNECTED", "BN_DISCONNECTED" }) do
-    assert(ctx.callbacks[event] and ctx.combat[event] == true, event .. " does not also run in combat")
+function ctx:CheckFriendEvents(wanted)
+    for _, event in ipairs({ "FRIENDLIST_UPDATE", "BN_FRIEND_LIST_SIZE_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE",
+        "BN_FRIEND_ACCOUNT_OFFLINE", "BN_CONNECTED", "BN_DISCONNECTED" }) do
+        if wanted then
+            assert(ctx.callbacks[event] and ctx.combat[event] == true, event .. " does not also run in combat")
+        else
+            assert(not ctx.callbacks[event] and not ctx.combat[event], event .. " still bound without a friends counter")
+        end
+    end
 end
+ctx:CheckFriendEvents(true)
 for _, event in ipairs({ "UPDATE_CHAT_WINDOWS", "UPDATE_FLOATING_CHAT_WINDOWS", "ADDON_LOADED" }) do
     assert(ctx.callbacks[event] and ctx.combat[event] == nil, event .. " runs in combat")
 end
@@ -1274,8 +1282,24 @@ assert(sidebar.input.allPoints == ChatFrame1EditBox and ChatFrame1EditBox:GetHei
     "the input backdrop did not follow the native edit box")
 ChatFrame1EditBox.height = nil
 module:Refresh()
+do
+    local native, friends = QuickJoinToastButton, BNGetNumFriends
+    QuickJoinToastButton = nil
+    BNGetNumFriends = function() return 5, 4 end
+    module:Refresh()
+    assert(sidebar.sidebarFrame.shown and not sidebar.buttons[1].button:IsShown(), "missing Quick Join kept its sidebar button")
+    ctx:CheckFriendEvents(false)
+    assert(sidebar.friendCount.value == "5", "a hidden sidebar button received the new count")
+    QuickJoinToastButton = native
+    ctx.callbacks.ADDON_LOADED(module, "ADDON_LOADED", "Blizzard_QuickJoin")
+    ctx:CheckFriendEvents(true)
+    assert(sidebar.buttons[1].button:IsShown() and sidebar.friendCount.value == "6", "late Quick Join did not seed the sidebar")
+    BNGetNumFriends = friends
+    ctx.callbacks.FRIENDLIST_UPDATE(module, "FRIENDLIST_UPDATE")
+end
 module.config.sidebarPanel = false
 module:Refresh()
+ctx:CheckFriendEvents(false)
 assert(not sidebar.sidebarFrame.shown and QuickJoinToastButton.alpha == 1 and QuickJoinToastButton.mouse,
     "turning off the sidebar did not restore native buttons")
 assert(ChatFrameMenuButton:GetWidth() == 32 and ChatFrameMenuButton:GetHeight() == 32
@@ -1286,7 +1310,19 @@ module.config.hideNativeButtons = true
 module:Refresh()
 assert(not ChatFrameMenuButton.mouse and ChatFrameMenuButton.alpha == 0)
 module.config.sidebarPanel = true
-module:Refresh()
+do
+    local alpha, friends = module.config.panelAlpha, BNGetNumFriends
+    module.config.panelAlpha = 0
+    module:Refresh()
+    ctx:CheckFriendEvents(false)
+    BNGetNumFriends = function() return 5, 4 end
+    module.config.panelAlpha = alpha
+    module:Refresh()
+    ctx:CheckFriendEvents(true)
+    assert(sidebar.friendCount.value == "6", "reopening the sidebar kept the old friends count")
+    BNGetNumFriends = friends
+    ctx.callbacks.FRIENDLIST_UPDATE(module, "FRIENDLIST_UPDATE")
+end
 assert(ChatFrameMenuButton.mouse and ChatFrameMenuButton.alpha == 0
     and select(2, ChatFrameMenuButton:GetPoint(1)) == menuIcon, "the native menu stayed muted on re-enable")
 module.config.hideNativeButtons = false
@@ -2238,6 +2274,35 @@ do
             end
             inCombat = false
         end
+    end
+    do
+        ctx:CheckFriendEvents(true)
+        local old, friends = minimal.friendCount.value, BNGetNumFriends
+        BNGetNumFriends = function() return 5, 4 end
+        inCombat = true
+        ctx.callbacks.FRIENDLIST_UPDATE(module, "FRIENDLIST_UPDATE")
+        inCombat = false
+        assert(tools.social[1].count.value == "6" and minimal.friendCount.value == old,
+            "a header-only friends event must update only the social header")
+        BNGetNumFriends = friends
+        ctx.callbacks.FRIENDLIST_UPDATE(module, "FRIENDLIST_UPDATE")
+    end
+    do
+        local native, friends = QuickJoinToastButton, BNGetNumFriends
+        QuickJoinToastButton, module.config.sidebarPanel = nil, true
+        module:Refresh()
+        assert(not minimal.buttons[1].button:IsShown() and tools.social[1].button:IsShown(),
+            "missing Quick Join must hide only the sidebar button")
+        ctx:CheckFriendEvents(true)
+        local old = minimal.friendCount.value
+        BNGetNumFriends = function() return 5, 4 end
+        inCombat = true
+        ctx.callbacks.FRIENDLIST_UPDATE(module, "FRIENDLIST_UPDATE")
+        inCombat = false
+        assert(tools.social[1].count.value == "6" and minimal.friendCount.value == old,
+            "the visible header must update independently of missing Quick Join")
+        QuickJoinToastButton, BNGetNumFriends, module.config.sidebarPanel = native, friends, false
+        module:Refresh()
     end
     -- The three header icons keep hover-only tools awake, on the icon itself (combat) and on its secure delegate.
     module.config.toolbarHoverOnly = true

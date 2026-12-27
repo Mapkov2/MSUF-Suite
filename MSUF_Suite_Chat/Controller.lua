@@ -99,6 +99,18 @@ end
 
 local function ApplyNativeWindow(self, frame) ApplyWindow(self, frame, true) end
 
+local function SyncFriendEvents(self, wasListening)
+    local wanted = self.sidebarFriendCount or self.headerFriendCount
+    if (not wanted) == (not wasListening) then return end
+    for _, event in ipairs(FRIEND_EVENTS) do
+        if wanted then
+            C.ListenInCombat(self.context, event, UpdateFriendsCount)
+        else
+            self.context:RemoveEvent(event)
+        end
+    end
+end
+
 local function ApplyAll(self, nativeRefresh)
     if C.LayoutLocked() then
         S.Queue("chat")
@@ -122,8 +134,11 @@ local function ApplyAll(self, nativeRefresh)
     if C.SyncStoredFontSizes(self, true) then return end
     if nativeRefresh then C.NoteNativeWindowPosition() end
     C.ApplyClockSettings()
+    local wasListening = self.sidebarFriendCount or self.headerFriendCount
+    self.sidebarFriendCount, self.headerFriendCount = nil, nil
     ForEachChatFrame(nativeRefresh and S.editMode and ApplyNativeWindow or ApplyWindow, self)
     if self.config.headerToolbar or self.toolbar then C.ApplyToolbar() end
+    SyncFriendEvents(self, wasListening)
     C.DockGeometry()
     C.UpdateWindowMoverBounds(self)
     if C.UpdateFloatingMoverBounds(self) and not nativeRefresh then S.RefreshOwnedMovers("chat") end
@@ -294,7 +309,6 @@ function M:Enable()
     self.windowUpdates = self.context:Coalesce(0, ReconcileWindows)
     self.context:Event("UPDATE_CHAT_WINDOWS", NativeWindowsUpdated)
     self.context:Event("UPDATE_FLOATING_CHAT_WINDOWS", NativeWindowsUpdated)
-    for _, event in ipairs(FRIEND_EVENTS) do C.ListenInCombat(self.context, event, UpdateFriendsCount) end
     self.context:Event("ADDON_LOADED", AddonLoaded)
     C.ScanFloatingClosures()
     self:Refresh()
@@ -347,6 +361,7 @@ function M:OnEditModeChanged()
 end
 
 function M:Disable()
+    self.sidebarFriendCount, self.headerFriendCount = nil, nil
     self.chatWatch = nil
     NS.ChatState.Unwatch(self)
     self.toolbarRefreshPending, self.toolbarRefreshContext, self.nativeDragRefreshPending = nil, nil, nil
