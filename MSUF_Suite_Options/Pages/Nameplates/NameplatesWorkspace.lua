@@ -215,11 +215,15 @@ local function ApplyCopy(source, target, selected, owner)
     if P.Combat() then return Refuse("Not available in combat.") end
     if (owner or source) ~= current then return false end
     local values = Workspace.CopyValues(source, target, selected)
+    local lookKey = Kinds.Key(target, "look")
+    local look = values[lookKey]
     for key, value in pairs(values) do
         if P.Get(ID, key) == value then values[key] = nil end
     end
     if not next(values) then return Refuse("Nothing was copied.") end
     local label = P.M.HistoryStepLabel and P.CopyStepLabel(ID, values, Tr(LABELS[target]))
+    -- An explicitly copied look prevents Custom, but only changed fields count towards the undo label.
+    if look ~= nil then values[lookKey] = look end
     return P.SetMany(ID, values, label)
 end
 

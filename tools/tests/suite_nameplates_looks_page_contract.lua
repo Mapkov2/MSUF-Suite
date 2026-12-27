@@ -830,5 +830,46 @@ for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
     end
 end
 Check(ownerOf.friendlyNPCs ~= "friendly", "Reset Friendly resets the Friendly NPC display")
+-- 8. Candies has different outlines on Enemy and Friendly. Copying Style includes the preset itself.
+do
+    local function Copy(target, category, from)
+        ui.copy:Click()
+        local popup = assert(ui.copyPopup.GetPopup())
+        if from then popup.from:Click() end
+        popup._targetBtns[target]:Click()
+        for index, box in ipairs(popup._checks) do
+            if box:IsEnabled() and (box:GetChecked() == true) ~= (index == category) then
+                box:SetChecked(index == category)
+                box:Click()
+            end
+        end
+        assert(popup:IsShown() and popup._runBtn:IsEnabled())
+        popup._runBtn:Click()
+        return popup
+    end
+    assert(P.SetMany(ID, { enemy = true, friendly = true, enemySkinEnabled = true, friendlySkinEnabled = true }))
+    assert(Workspace.Open("enemy") and P.Set(ID, "enemyLook", 1))
+    local config = P.S.Config(ID)
+    for _, initial in ipairs({ 4, 1 }) do
+        assert(P.Set(ID, "friendlyLook", initial))
+        assert(config.enemyOutlineMode == 3 and config.friendlyOutlineMode ~= 3)
+        local popup = Copy("friendly", 2)
+        Check(not popup:IsShown() and config.friendlyOutlineMode == 3 and config.friendlyLook == 1
+            and config.enemyLook == 1, "Copy Style lost Candies from starting look " .. initial)
+    end
+    local steps = #M.historyUndo
+    local popup = Copy("friendly", 2)
+    Check(popup:IsShown() and #M.historyUndo == steps, "an identical style created a copy step")
+    popup:Hide()
+    if popup.from then
+        assert(P.Set(ID, "friendlyLook", 1))
+        Copy("friendly", 2, true)
+        Check(config.enemyLook == 1 and config.enemyOutlineMode == 4, "Copy From lost the matching Candies look")
+    end
+    assert(config.enemyHealthWidthDelta ~= config.friendlyHealthWidthDelta)
+    Copy("friendly", 1)
+    Check(config.friendlyHealthWidthDelta == config.enemyHealthWidthDelta and config.friendlyLook == look.custom,
+        "copying dimensions without Style did not select Custom")
+end
 print(("ok Nameplates looks page (%s, %s): %d checks"):format(flavor,
     view and ui.layoutButton and "two Layout orders" or "host without Layout orders", checks))
