@@ -646,8 +646,7 @@ function P.Button(ctx, parent, label, x, y, width, onClick, enabled, meta, optio
     local button = T.Button(parent, label, width or 180, height)
     if not (options and options.height) then button:SetHitRectInsets(0, 0, 0, -T.spacing.optical) end -- 26 high before: same click area
     if options then
-        if options.role == "success" then T.SkinSuccessButton(button)
-        elseif options.role then T.ApplyButtonRole(button, options.role) end
+        if options.role then T.ApplyButtonRole(button, options.role) end
         local text = HM.GetControlLabel(button)
         if options.fontRole then ApplyMenuFont(text, options.fontRole) end
         if text and options.wrap then
