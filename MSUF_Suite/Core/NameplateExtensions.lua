@@ -287,6 +287,10 @@ local function AddOpacity(plan, c)
     end
 end
 
+function X.ScaleFactor(percent)
+    return Number(percent, 110, 50, 200) / 100
+end
+
 -- What the extensions apply to the plates of one plate type; the identity icons belong to the player types.
 local function ScopePlan(c, scope)
     local Kinds = NS.NameplateKinds
@@ -315,8 +319,8 @@ local function ScopePlan(c, scope)
         interruptWho = Own("interruptFeedbackWho") ~= false,
         execute = Own("executePulseEnabled") == true, executeAt = Number(Own("executePulsePercent"), 20, 1, 99) / 100,
         executeColor = Own("executePulseColor") or "ff3030", executeAlpha = Number(Own("executePulseAlpha"), 60, 0, 100) / 100,
-        focusScale = Own("focusScaleEnabled") and Number(Own("focusScalePercent"), 110, 50, 200) / 100 or 1,
-        castScale = Own("castingScaleEnabled") and Number(Own("castingScalePercent"), 110, 50, 200) / 100 or 1,
+        focusScale = Own("focusScaleEnabled") and X.ScaleFactor(Own("focusScalePercent")) or 1,
+        castScale = Own("castingScaleEnabled") and X.ScaleFactor(Own("castingScalePercent")) or 1,
     }
 end
 

@@ -243,6 +243,36 @@ assert(s.interruptPreview and s.interruptPreview.frame:IsShown() and not s.anima
 assert(preview.motion.groups.interruptFlash and preview.motion.groups.interruptFlash:IsPlaying(), "the interrupt flash does not play")
 Tools.ToggleSample(preview, "interruptedSample")
 assert(s.animateCast and not preview.motion.groups.interruptFlash, "the cast did not resume after Interrupted")
+do
+    assert(P.SetMany(ID, { enemyFocusScaleEnabled = true, enemyFocusScalePercent = 150,
+        enemyCastingScaleEnabled = true, enemyCastingScalePercent = 120, targetScaleEnabled = true, targetScalePercent = 125 }))
+    local function Sample(key, on, expected)
+        assert(Tools.SetSample(preview, key, on))
+        assert(math.abs(s.cell:GetScale() - expected) < .00001, key .. " scale should be " .. expected)
+    end
+    Sample("castingSample", false, 1)
+    local all = preview.showAll
+    preview.showAll, preview.focusSample = true, nil
+    preview:Paint()
+    assert(State.Shown(preview, "focus") and not s.state.focus and s.cell:GetScale() == 1, "the focus marker scaled the plate")
+    preview.showAll = all
+    Sample("focusSample", true, 1.5)
+    Sample("castingSample", true, 1.8)
+    Sample("targetSample", true, 2.25)
+    Sample("targetSample", false, 1.8)
+    Sample("focusSample", false, 1.2)
+    Sample("interruptedSample", true, 1)
+    Sample("interruptedSample", false, 1.2)
+    local cast = preview.layers.cast
+    preview.layers.cast = false
+    preview:Paint()
+    assert(s.cell:GetScale() == 1, "hidden cast still scaled the plate")
+    preview.layers.cast = cast
+    assert(P.SetMany(ID, { enemyFocusScaleEnabled = false, enemyCastingScaleEnabled = false, targetScaleEnabled = false }))
+    Sample("focusSample", true, 1)
+    preview.focusSample, preview.targetSample, preview.castingSample = nil, nil, nil
+    preview:Paint()
+end
 -- The cast-target warning outline (Core NameplateCastWarning): the sample's cast targets you.
 assert(P.SetMany(ID, { enemyCastTargetHighlightStyle = 1, neutralCastTargetHighlightStyle = 1, friendlyCastTargetHighlightStyle = 1, friendlyNpcCastTargetHighlightStyle = 1, enemyCastDisplay = 1 }))
 preview:Paint()

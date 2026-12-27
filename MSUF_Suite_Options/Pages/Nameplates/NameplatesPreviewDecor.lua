@@ -787,7 +787,14 @@ function Preview.Paint(editor, s, m)
     elseif editor.statusSample == "focusMarker" or editor.allStatusSamples then
         focusSample = true
     end
-    local scale = s.state.target and Draw.TargetScale(m.view, NativeScale()) or 1
+    local view = m.view
+    local scale = s.state.target and Draw.TargetScale(view, NativeScale()) or 1
+    if m.styled and not s.static then
+        if s.state.focus and view.focusScaleEnabled then scale = scale * X.ScaleFactor(view.focusScalePercent) end
+        if m.showCast and view.castingScaleEnabled and editor.castingSample ~= false and not State.Get(editor, "interrupted") then
+            scale = scale * X.ScaleFactor(view.castingScalePercent)
+        end
+    end
     s.cell:SetScale(scale)
     if m.skinDisabled or m.namesOnly or not editor:LayerOn("health") or Get(m, "look") == 2 or not Get(m, s.prefix) then
         Draw.Hide(s.decor)
