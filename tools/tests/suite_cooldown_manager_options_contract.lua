@@ -2084,6 +2084,12 @@ do
         Fire(warning.swatch, "OnClick")
         local r, g, b = target.get()
         assert(r == 0 and g == 1 and b == 1, "the picker opens on the shared warning color")
+        local pickerOpen, watch = W.IsColorContextPickerOpen
+        for _, frame in ipairs(frames) do if frame.events.GLOBAL_MOUSE_DOWN then watch = frame end end
+        W.IsColorContextPickerOpen = function() return true end
+        Fire(assert(watch), "OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")
+        assert(pop:IsShown() and pop.key == "b2", "picker click dismissed the spell popover")
+        W.IsColorContextPickerOpen = pickerOpen
         target.set(1, 0, 0)
         finish(true)
         assert(not Page.SpellField("b2", "thresholdColor") and historyWrites == writes, "cancel leaves the shared color inherited")
@@ -3673,7 +3679,12 @@ do
 end
 Click(handle, "LeftButton")
 assert(focused == nil and handle.scripts.OnUpdate == nil, "preview handle accepted combat input")
-Fire(watcher, "OnEvent", "PLAYER_REGEN_DISABLED")
+do
+    local pickerOpen = W.IsColorContextPickerOpen
+    W.IsColorContextPickerOpen = function() return true end
+    Fire(watcher, "OnEvent", "PLAYER_REGEN_DISABLED")
+    W.IsColorContextPickerOpen = pickerOpen
+end
 assert(not pop.shown and not watcher.events.PLAYER_REGEN_DISABLED, "combat did not close the popups")
 assert(not Page.AddEntry("ess", "b5", 1) and not Page.RemoveEntry("ess", "b1") and not Page.MoveEntry("b1", "uti"),
     "list edits must be refused in combat")

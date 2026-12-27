@@ -120,7 +120,7 @@ local function OnWatchEvent(_, event)
         Page.ClosePopups()
         return
     end
-    if MouseOver(_G.MSUF2NativeDropdownList) then return end
+    if (W.IsColorContextPickerOpen and W.IsColorContextPickerOpen()) or MouseOver(_G.MSUF2NativeDropdownList) then return end
     for i = 1, #Page.popups do if MouseOver(Page.popups[i]) then return end end
     for i = 1, #Page.popups do
         local popup = Page.popups[i]
