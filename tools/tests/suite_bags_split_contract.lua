@@ -27,7 +27,10 @@ local function Click(W, button) W.Insecure(button.scripts.OnClick, button, "Left
 
 local function Preset(W, text)
     for _, child in ipairs(Panel(W).frame.children) do
-        if child.text == text then return child end
+        if child:GetObjectType() == "Button" and child.text == text then
+            assert(child:IsVisible() and child:IsEnabled() and child.scripts.OnClick, "inactive split preset " .. text)
+            return child
+        end
     end
     error("no split preset " .. text)
 end

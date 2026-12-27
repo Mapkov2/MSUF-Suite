@@ -162,6 +162,79 @@ do
     assert(not tab.shown and #tab.points == 0, "a closed bank kept the tab overlay")
 end
 
+---------------------------------------------------------------- the native bag split can still be open behind the bank split
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = Bank({ client = client, config = { bankView = 2, stackSplitter = false } })
+    W.Define(11, { name = "Flask", class = 0, maxStack = 20 })
+    W.Put(0, 2, 11, 8)
+    W.BagChanged(0)
+    W.OpenBags()
+    W.Settle()
+    local bag, bank, panel = nil, Button(W, 6, 1), W.P.StackSplitter
+    for _, button in W.CF:EnumerateValidItems() do
+        if button:GetBagID() == 0 and button:GetID() == 2 then bag = button end
+    end
+    assert(bag:IsVisible() and bank:IsVisible())
+    W.ShiftClick(bag)
+    W.ShiftClick(bank)
+    assert(StackSplitFrame:IsShown() and StackSplitFrame.owner == bag and panel.owner == bank and panel.box:IsVisible())
+    panel.box.text = "3"
+    W.Insecure(panel.box.scripts.OnTextChanged, panel.box, true)
+    assert(panel.amount == 3 and W.P.Suite.Set("bags", "stackSplitter", true))
+    W.Settle()
+    assert(panel.owner == bank and not panel.attached and panel.amount == 3 and panel.auto:IsVisible() and panel.box:IsVisible(),
+        client .. ": enabling presets switched the bank split to the older bag stack")
+    assert(StackSplitFrame:IsShown() and StackSplitFrame.owner == bag and StackSplitFrame.split == 1)
+    Click(W, panel.take)
+    assert(W.cursor and W.cursor.id == 10 and W.cursor.count == 3 and W.Item(6, 1).count == 1 and W.Item(0, 2).count == 8)
+    assert(#W.taint == 0)
+end
+
+---------------------------------------------------------------- optional bank split controls
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = Bank({ client = client, config = { bankView = 2, stackSplitter = false } })
+    local panel = W.P.StackSplitter
+    local function Extras(enabled)
+        assert(panel.box:IsVisible() and panel.take:IsVisible() and panel.close:IsVisible() and not StackSplitFrame:IsShown())
+        local count = 0
+        for _, child in ipairs(panel.frame.children) do
+            if child:IsVisible() and (child.amount or child.half or child == panel.auto or child.text == "Stop") then
+                count = count + 1
+            end
+        end
+        assert(count == (enabled and 7 or 0), client .. ": the bank ignored the split presets and automatic splitting setting")
+    end
+    W.ShiftClick(Button(W, 6, 1))
+    Extras(false)
+    assert(not panel.auto, "manual splitting built the automatic controls")
+    panel.box.text = "3"
+    W.Insecure(panel.box.scripts.OnTextChanged, panel.box, true)
+    assert(W.P.Suite.Set("bags", "stackSplitter", true))
+    Extras(true)
+    assert(panel.amount == 3 and panel.auto.text == "Auto split by 3", "enabling presets lost the manual amount")
+    for _, child in ipairs(panel.frame.children) do
+        if child.text == "Half" then Click(W, child) end
+    end
+    assert(panel.amount == 2 and #W.calls.splits == 0)
+    Click(W, panel.auto)
+    assert(W.P.AutoSplit.job and #W.calls.splits == 1)
+    assert(W.P.Suite.Set("bags", "stackSplitter", false))
+    Extras(false)
+    assert(not W.P.AutoSplit.job and panel.amount == 2)
+    W.Settle()
+    assert(W.cursor and W.cursor.count == 2 and not W.Item(6, 2), "a disabled job kept placing items")
+    W.cursor = nil
+    Click(W, panel.close)
+    assert(not panel.frame:IsShown())
+    W.ShiftClick(Button(W, 6, 1))
+    Extras(false)
+    assert(W.P.Suite.Set("bags", "stackSplitter", true))
+    Extras(true)
+    assert(W.P.Suite.Set("bags", "stackSplitter", false))
+    Click(W, panel.take)
+    assert(W.cursor and W.cursor.count == 1 and not panel.frame:IsShown() and #W.taint == 0)
+end
+
 ---------------------------------------------------------------- a replaced stack
 -- The slot keeps its button while another stack enters it: the open panel
 -- must not split that one.

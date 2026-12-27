@@ -7,7 +7,7 @@ local NS, S, M = P.NS, P.Suite, P.BagsModule
 -- (StackSplitFrame.lua), which must stay Blizzard's own secure code.
 local Splitter = { amount = 1, stack = 1 }
 P.StackSplitter = Splitter
-local PRESETS = { 1, 5, 10, 20 }
+local extras, extrasShown
 
 local function Close()
     if Splitter.frame then Splitter.frame:Hide() end
@@ -15,13 +15,17 @@ local function Close()
 end
 Splitter.Close = Close
 
+local function SetAutoText()
+    Splitter.auto:SetText(string.format(S.Text("Auto split by %d"), Splitter.amount))
+end
+
 -- typed: the amount box is being edited; it keeps the player's text unless
 -- the amount had to be clamped.
 local function SetAmount(amount, typed)
     if not S.Finite(amount) then amount = 1 end
     Splitter.amount = math.max(1, math.min(Splitter.stack, math.floor(amount)))
     Splitter.take:SetText(string.format(S.Text("Pick up %d"), Splitter.amount))
-    Splitter.auto:SetText(string.format(S.Text("Auto split by %d"), Splitter.amount))
+    if extrasShown then SetAutoText() end
     local box = Splitter.box
     if box and (not typed or tonumber(box:GetText()) ~= Splitter.amount) then box:SetText(tostring(Splitter.amount)) end
 end
@@ -90,28 +94,18 @@ local function Button(text, width, callback)
     return button
 end
 
-local function Create()
-    local frame = S.CreateFrame("Frame", nil, UIParent)
-    Splitter.frame = frame
-    frame:SetFrameStrata("DIALOG")
-    frame:SetClampedToScreen(true)
-    frame:SetSize(260, 69)
-    frame:EnableMouse(true)
-    local background = S.CreateTexture(frame, nil, "BACKGROUND")
-    background:SetAllPoints(frame)
-    background:SetColorTexture(0.06, 0.07, 0.08, 1)
-    for i, amount in ipairs(PRESETS) do
+local function CreateExtras()
+    extras = {}
+    for i, amount in ipairs({ 1, 5, 10, 20 }) do
         local button = Button(tostring(amount), 37, Preset)
         button:SetPoint("TOPLEFT", 7 + (i - 1) * 40, -8)
         button.amount = amount
+        extras[i] = button
     end
     local half = Button(S.Text("Half"), 60, Preset)
     half:SetPoint("TOPLEFT", 167, -8)
     half.half = true
-    Splitter.close = Button("X", 23, Close)
-    Splitter.close:SetPoint("TOPRIGHT", -7, -8)
-    Splitter.take = Button("", 80, Take)
-    Splitter.take:SetPoint("BOTTOMLEFT", 7, 7)
+    extras[#extras + 1] = half
     Splitter.auto = Button("", 104, Auto)
     Splitter.auto:SetPoint("LEFT", Splitter.take, "RIGHT", 4, 0)
     Splitter.auto:SetScript("OnEnter", AutoEnter)
@@ -120,8 +114,25 @@ local function Create()
     -- A closure: P.AutoSplit.Stop is read when the button is clicked, not captured here.
     local stop = Button(S.Text("Stop"), 52, function() P.AutoSplit.Stop() end)
     stop:SetPoint("BOTTOMRIGHT", -7, 7)
+    extras[#extras + 1] = Splitter.auto
+    extras[#extras + 1] = stop
+end
+
+local function Create()
+    local frame = S.CreateFrame("Frame", nil, UIParent)
+    Splitter.frame = frame
+    frame:SetFrameStrata("DIALOG")
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    local background = S.CreateTexture(frame, nil, "BACKGROUND")
+    background:SetAllPoints(frame)
+    background:SetColorTexture(0.06, 0.07, 0.08, 1)
+    Splitter.close = Button("X", 23, Close)
+    Splitter.close:SetPoint("TOPRIGHT", -7, -8)
+    Splitter.take = Button("", 80, Take)
+    Splitter.take:SetPoint("BOTTOMLEFT", 7, 7)
     local less = Button("<", 23, Step)
-    less:SetPoint("TOPLEFT", 7, -36)
+    less:SetPoint("BOTTOMLEFT", 7, 38)
     less.step = -1
     local box = S.CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
     box:SetSize(52, 20)
@@ -139,6 +150,18 @@ local function Create()
     Splitter.box, Splitter.stepper = box, { less, box, more }
 end
 
+local function Layout(attached, enabled)
+    if enabled ~= extrasShown then
+        if extras then
+            for i = 1, #extras do extras[i]:SetShown(enabled) end
+        elseif enabled then
+            CreateExtras()
+        end
+        extrasShown = enabled
+    end
+    Splitter.frame:SetSize(enabled and 260 or 160, enabled and not attached and 97 or 69)
+end
+
 local function Show(owner, stack, attached)
     if not Splitter.frame then Create() end
     Splitter.owner, Splitter.stack, Splitter.attached, Splitter.link = owner, math.max(1, stack), attached, nil
@@ -151,7 +174,7 @@ local function Show(owner, stack, attached)
     end
     Splitter.close:SetShown(not attached)
     -- Attached, Blizzard's own arrows and typing set the amount.
-    frame:SetHeight(attached and 69 or 97)
+    Layout(attached, M.config.stackSplitter)
     for _, control in ipairs(Splitter.stepper) do control:SetShown(not attached) end
     if attached then Splitter.box:ClearFocus() end
     frame:Show()
@@ -206,5 +229,18 @@ function Splitter.Refresh()
         P.AutoSplit.onStop = AutoStopped
         Splitter.hooked = true
     end
-    if StackSplitFrame:IsShown() then OpenAttached() end
+    local enabled = M.config.stackSplitter
+    if not enabled then
+        if P.AutoSplit.job then P.AutoSplit.Stop() end
+        if Splitter.attached then Close() end
+    end
+    -- A native split can still be open behind the active bank split.
+    if Splitter.owner and not Splitter.attached then
+        if enabled ~= extrasShown then
+            Layout(false, enabled)
+            if enabled then SetAutoText() end
+        end
+    elseif enabled and StackSplitFrame:IsShown() then
+        OpenAttached()
+    end
 end
