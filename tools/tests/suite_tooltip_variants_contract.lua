@@ -210,10 +210,23 @@ local function CheckOverlap(session, name, enabled)
     Check(variants.SetManual("Override"))
     hidden.revealModifier, hidden.hideUnits = NONE, false
     Resolve("raid", 62, hidden)
-    variants.ExchangeSelection("Override", "Raid")
-    hidden.revealModifier = SHIFT
-    Resolve("raid", 62, hidden)
-    variants.ExchangeSelection(nil)
+    if host:find("7%.0$") then
+        -- Outside a raid only the equipment choice can supply Shift, replacing the manual override.
+        local bridge = session.Suite.HostBridge
+        Check(bridge.ManualProfileVariant() == "Override", "manual override was not active")
+        Check(bridge.ApplyEquipmentVariant("Raid"))
+        Check(bridge.ManualProfileVariant() == nil, "equipment kept the manual override")
+        hidden.revealModifier, hidden.hideUnits = SHIFT, true
+        Resolve("solo", 62, hidden)
+        Check(bridge.ApplyEquipmentVariant(nil))
+        hidden.revealModifier = NONE
+        Resolve("solo", 62, hidden)
+    else
+        variants.ExchangeSelection("Override", "Raid")
+        hidden.revealModifier = SHIFT
+        Resolve("raid", 62, hidden)
+        variants.ExchangeSelection(nil)
+    end
     local current = Variants({ showItems = 5, showSpells = 3 }).entries[1]
     current.name = "Current"
     table.insert(db.profileVariants.entries, 1, current)
