@@ -178,13 +178,6 @@ function R.Threshold(self)
     return (c.remindBeforeMinutes or Default("remindBeforeMinutes")) * 60
 end
 
-function R.PrepareReadyCheck(self)
-    local config = self.config
-    self.readyCheck.enabled = config.readyCheckMana or config.readyCheckIssues
-        or NS.Client.modernEquipment and config.readyCheckRaidBuffNames
-    if not config.readyCheckRaidBuffNames then R.CloseReadyRaidBuffNames(self) end
-end
-
 -- A bag update can request Forever food even when no potion is pending.
 function R.SyncItemDataEvent(self, callback)
     if self.listen.suspended then
@@ -213,15 +206,17 @@ function R.SyncPreparationEvents(self, callback)
     end
 end
 
+local function HideReadyMana(ready)
+    for i = 1, ready.manaSlots or 0 do ready.manaLabels[i]:Hide() end
+    ready.hasManaText, ready.manaSlots, ready.details = nil, nil, nil
+end
+
 -- The note hides after config.readyCheckDuration seconds (a context wait).
 function R.HideReadyCheck(self)
     self.context:Cancel(R.HideReadyCheck)
-    local label = self.readyCheck.label
-    if label then label:Hide() end
-    local labels = self.readyCheck.manaLabels
-    if labels then
-        for i = 1, #labels do labels[i]:Hide() end
-    end
+    local ready = self.readyCheck
+    if ready.label then ready.label:Hide() end
+    if ready.hasManaText or ready.manaSlots then HideReadyMana(ready) end
 end
 
 -- The note hangs above the row. Where the notice lines hang there too (a bottom
@@ -419,6 +414,25 @@ local function PlaceReadyNote(self, text, issues, lineCount, slots)
     end
 end
 
+function R.PrepareReadyCheck(self)
+    local config, ready = self.config, self.readyCheck
+    ready.enabled = config.readyCheckMana or config.readyCheckIssues
+        or NS.Client.modernEquipment and config.readyCheckRaidBuffNames
+    if not config.readyCheckRaidBuffNames then R.CloseReadyRaidBuffNames(self) end
+    if not ready.enabled then
+        R.HideReadyCheck(self)
+    elseif not config.readyCheckMana and (ready.hasManaText or ready.manaSlots) then
+        if not (config.readyCheckIssues and ready.details) then return R.HideReadyCheck(self) end
+        -- Keep the original preparation snapshot, action and deadline.
+        if ready.hasManaText then
+            ready.label:SetText(ready.details)
+            ready.label:SetTextColor(1, .82, 0)
+        end
+        HideReadyMana(ready)
+        PlaceReadyNote(self, ready.label, true, 0, 0)
+    end
+end
+
 function R.ReadyCheck(self, manaOnly)
     R.HideReadyCheck(self)
     if NS.IsCombatLocked() then return end
@@ -429,8 +443,10 @@ function R.ReadyCheck(self, manaOnly)
     end
     if not message and not issues and (slots or 0) == 0 then return end
     self.context:After(NumberSetting(self.config, "readyCheckDuration"), R.HideReadyCheck)
-    if not message and not issues then return end
     local readyCheck = self.readyCheck
+    if slots and slots > 0 then readyCheck.manaSlots = slots end
+    if not message and not issues then return end
+    if message then readyCheck.hasManaText = true end
     local text = readyCheck.label
     if not text then
         text = S.CreateFontString(self.view.host, nil, "OVERLAY", "GameFontNormalLarge")
@@ -447,6 +463,7 @@ function R.ReadyCheck(self, manaOnly)
     end
     if issues then
         local details = S.Text("Ready check") .. "\n" .. issues
+        if message or readyCheck.manaSlots then readyCheck.details = details end
         message = message and message .. "\n" .. details or details
     end
     text:SetText(message)

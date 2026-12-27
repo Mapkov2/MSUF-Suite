@@ -84,7 +84,8 @@ R.STATE = {
     environment = { "instanceType", "key", "preKey", "keystoneSeconds", "challengeStarted", "hidden" },
     -- The ready check note and its separate native mana rows share a hide
     -- timer. The cached curve depends only on the configured percentage.
-    readyCheck = { "label", "action", "wrapped", "enabled", "manaLabels", "manaCurve", "manaLimit" },
+    readyCheck = { "label", "action", "wrapped", "enabled", "manaLabels", "manaCurve", "manaLimit",
+        "hasManaText", "manaSlots", "details" },
     -- The options stage owns a separate entry buffer and selection snapshot;
     -- no menu drawing uses the live controller's mutable list or view.
     menuPreview = { "buffer", "settings" },

@@ -746,7 +746,6 @@ function M:Refresh()
     R.SyncPreparationEvents(self, OnEvent)
     R.SyncEnvironmentEvents(self, OnEvent)
     RegisterEvents(self)
-    if not self.readyCheck.enabled then R.HideReadyCheck(self) end
     R.RefreshSpecialControls(self)
     self:Compile()
     self.view.mask = nil

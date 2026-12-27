@@ -1038,7 +1038,31 @@ do
     function label:SetPoint(...) self.lastPoint = { ... } end
     local oldIssues, oldRead, oldWidth = c.readyCheckIssues, S.ReadyCheckPreparation, UIParent.GetWidth
     function label:SetWordWrap(wrap) self.wrap=wrap end
-    c.readyCheckIssues=true
+    local oldNames, oldPower = c.readyCheckRaidBuffNames, UnitPower
+    S.ReadyCheckPreparation = function() return nil end
+    for _, names in ipairs({ false, true }) do
+        c.readyCheckMana, c.readyCheckIssues, c.readyCheckRaidBuffNames = true, true, false
+        module:Refresh()
+        eventFrame.OnEvent(eventFrame, "READY_CHECK")
+        assert(label.shown and label.text:find("50%%") and ReadyNotePending())
+        c.readyCheckMana, c.readyCheckIssues, c.readyCheckRaidBuffNames = false, not names, names
+        module:Refresh()
+        assert(eventFrame.events.READY_CHECK and not label.shown and not ReadyNotePending(),
+            "another ready check listener kept disabled mana visible")
+    end
+    c.readyCheckMana, c.readyCheckIssues, c.readyCheckRaidBuffNames = true, true, oldNames
+    UnitPower = function() return 20 end
+    S.ReadyCheckPreparation = function() return "Low durability" end
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    assert(label.text:find("20%%") and label.color[2] < .5 and label.text:find("Low durability"))
+    local wait = module.context.timers[private.BuffReminders.HideReadyCheck]
+    local due, duration = wait.due, c.readyCheckDuration
+    c.readyCheckMana, c.readyCheckDuration = false, duration + 1
+    S.ReadyCheckPreparation = function() error("refresh resampled the ready check") end
+    module:Refresh()
+    assert(label.shown and label.text == "Ready check\nLow durability" and label.color[2] > .5 and wait.due == due,
+        "disabling mana lost, recolored or restarted the remaining preparation note")
+    c.readyCheckMana, c.readyCheckDuration, UnitPower = true, duration, oldPower
     S.ReadyCheckPreparation=function() return "Missing buffs\nLow durability" end
     UIParent.GetWidth=function() return 2560 end
     c.point,c.y,c.anchorTarget=3,-8,""
@@ -1099,6 +1123,20 @@ do
     assert(note and note.shown and scales.player and gates.player and rawequal(note.alpha,gates.player)
         and rawequal(note.args[1],scales.player) and ReadyNotePending(), "protected personal mana never reached the ready check")
     assert(not module.readyCheck.label.shown, "protected mana was painted as a public number")
+    local oldIssues, oldRead = module.config.readyCheckIssues, S.ReadyCheckPreparation
+    module.config.readyCheckMana, module.config.readyCheckIssues = false, true
+    S.ReadyCheckPreparation = function() return nil end
+    module:Refresh()
+    assert(not note.shown and not ReadyNotePending(), "disabled protected mana row or timer survived refresh")
+    module.config.readyCheckMana = true
+    S.ReadyCheckPreparation = function() return "Missing buffs" end
+    eventFrame.OnEvent(eventFrame, "READY_CHECK")
+    assert(note.shown and module.readyCheck.label.shown)
+    module.config.readyCheckMana = false
+    module:Refresh()
+    assert(not note.shown and module.readyCheck.label.shown and ReadyNotePending(),
+        "removing protected mana also removed preparation")
+    module.config.readyCheckMana, module.config.readyCheckIssues, S.ReadyCheckPreparation = true, oldIssues, oldRead
     local first = samples.player
     module.config.readyCheckManaPercent = 80
     eventFrame.OnEvent(eventFrame, "READY_CHECK")
