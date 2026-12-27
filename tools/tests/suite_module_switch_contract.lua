@@ -43,8 +43,18 @@ local function Setup()
         log.history, log.scope = log.history + 1, scope
         return fn()
     end
-    P.Confirm = function(key, text) log.confirms[#log.confirms + 1] = key .. "|" .. text end
-    P.Refresh = function() log.refreshes = log.refreshes + 1 end
+    P.Confirm = function(key, text, accept)
+        log.confirms[#log.confirms + 1] = key .. "|" .. text
+        log.question, log.accept = key, accept
+    end
+    P.HideQuestion = function(key)
+        assert(log.question == key, "withdrew the wrong question")
+        log.question, log.accept = nil, nil
+    end
+    P.Refresh = function()
+        log.refreshes = log.refreshes + 1
+        P.RefreshModulePageShape()
+    end
     P.MarkEdited = function(id, values) log.marks[id] = values.enabled end
     P.M.RebuildPageKeepingScroll = function(page) log.rebuilt[#log.rebuilt + 1] = page return true end
     P.M.InvalidatePage = function(page) log.invalidated[#log.invalidated + 1] = page end
@@ -75,7 +85,29 @@ do
     assert(not Switch.On("suite_cooldownManager"), "lead off reads off")
     assert(not Switch.Set("suite_cooldownManager", false) and log.history == 1, "an unchanged state writes nothing")
     assert(Switch.Set("suite_cooldownManager", true) and enabled.cooldownManager == true, "lead on again")
-    assert(#log.confirms == 1, "on asks nothing")
+    assert(#log.confirms == 1 and not log.question, "on withdraws the off question")
+end
+
+-- The shared question follows the latest page, including Undo while another page is open.
+do
+    local Switch, P, enabled, log = Setup()
+    Switch.Built("suite_chat")
+    Switch.Built("suite_cooldownManager")
+    P.M.activeKey = "suite_chat"
+    assert(Switch.Set("suite_cooldownManager", false))
+    assert(Switch.Set("suite_chat", false))
+    local accept = assert(log.accept)
+    assert(Switch.Set("suite_cooldownManager", true))
+    assert(log.accept == accept, "another page coming back must leave Chat's question intact")
+    P.M.activeKey = "suite_cooldownManager"
+    enabled.chat = true
+    local previous, reloads = ReloadUI, 0
+    ReloadUI = function() reloads = reloads + 1 end
+    accept()
+    ReloadUI = previous
+    assert(reloads == 0, "an answer before the refresh must check that Chat is still off")
+    P.Refresh()
+    assert(not log.question, "Undo restoring a module must withdraw the page's question")
 end
 
 -- A page of many modules: the modules it shows (Quality of Life helpers it owns included, not another page's).

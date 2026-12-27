@@ -115,6 +115,9 @@ local function TurnOn(page, lead)
     return true
 end
 
+local RELOAD_KEY = "module-switch-reload"
+local reloadPage
+
 function Switch.Set(page, on)
     on = on == true
     if P.Combat() or not (P.Suite.DB and P.Suite.DB.suite) or not Switch.Has(page) or Switch.On(page) == on then
@@ -126,8 +129,9 @@ function Switch.Set(page, on)
         return TurnOff(page, lead)
     end, "provider:MSUF_Suite")
     if done and not on then
-        P.Confirm("module-switch-reload", Tr("%s module is off. A reload unloads it completely. Reload now?"):format(Tr(title)),
-            function() if not P.Combat() then ReloadUI() end end, Tr("Reload"), Tr("Not now"))
+        reloadPage = page
+        P.Confirm(RELOAD_KEY, Tr("%s module is off. A reload unloads it completely. Reload now?"):format(Tr(title)),
+            function() if not P.Combat() and not Switch.On(page) then ReloadUI() end end, Tr("Reload"), Tr("Not now"))
     end
     P.Refresh()
     return done
@@ -221,6 +225,15 @@ function Switch.RefreshShape()
                 built[page] = nil
                 if M.InvalidatePage then M.InvalidatePage(page) end
             end
+        end
+    end
+    if reloadPage then
+        -- Undo can restore a page whose cached view has already been invalidated.
+        local on = built[reloadPage]
+        if on == nil then on = Switch.On(reloadPage) end
+        if on then
+            reloadPage = nil
+            P.HideQuestion(RELOAD_KEY)
         end
     end
 end
