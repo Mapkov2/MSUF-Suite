@@ -274,10 +274,10 @@ end
 
 ------------------------------------------------------------------ preview
 -- Center the bar and its add button together.
-local function PlacePreview(frame, stage, x, y)
-    local own = tonumber((frame:GetScale())) or 1
+local function PlacePreview(frame, stage, x, y, own)
+    local scale = max(own, 0.001)
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", stage, "CENTER", x / max(own, 0.001), y / max(own, 0.001))
+    frame:SetPoint("CENTER", stage, "CENTER", x / scale, y / scale)
 end
 local function HandleTip(self, entering)
     if not entering then
@@ -491,7 +491,7 @@ local function Render(ui)
         local y = inset / (2 * ui.stageScale)
         if handle.frame ~= frame or handle.room ~= room or handle.scale ~= own or handle.y ~= y or handle.dx ~= dx or handle.dy ~= dy then
             handle.room, handle.scale, handle.y, handle.dx, handle.dy = room, own, y, dx, dy
-            PlacePreview(frame, ui.stage, -room / 2 + dx * own / 2, y + dy * own / 2)
+            PlacePreview(frame, ui.stage, -room / 2 + dx * own / 2, y + dy * own / 2, own)
         end
         if handle.frame ~= frame then
             handle.frame = frame

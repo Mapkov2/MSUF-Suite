@@ -1653,6 +1653,12 @@ if P.supportsDropdownPreview then
     local icon, row = F.env.CreateFrame("Frame", nil, ui.stage), F.env.CreateFrame("Frame", nil, ui.stage)
     icon:SetSize(36, 36)
     row:SetSize(200, 18)
+    local holder = ui.stage.sample
+    local getScale, reads = holder.GetScale, 0
+    function holder:GetScale()
+        reads = reads + 1
+        return getScale(self)
+    end
     local compact
     S.CooldownManagerRenderPreview = function(parent, slot, w, h, context, key, pick)
         local frame = render(parent, slot, w, h)
@@ -1662,12 +1668,15 @@ if P.supportsDropdownPreview then
             frame.kind, frame.count, frame.compacted = kind, 1, compact
             frame.items, frame.keys = { item }, { "a1459" }
             frame:SetSize(item:GetSize())
+            frame:SetScale(item == row and .8 or 1)
+            reads = 0
         end
         return frame
     end
     local function Check(item)
         assert(ui.hits[1].region == item and ui.hitCount == 1, "type preview retained the hidden renderer")
-        local size = item:GetHeight() * ui.stage:GetScale() * ui.readyHolder:GetScale()
+        assert(reads == 1, "holder scale reads per paint: " .. reads)
+        local size = item:GetHeight() * ui.stage:GetScale() * getScale(holder)
         assert(ui.plus:IsShown() and ui.plus.size == math.max(16, math.min(28, math.floor(size + .5))))
     end
     for _, kind in ipairs({ CDM.KIND.AURA_ICON, CDM.KIND.AURA_BAR }) do
@@ -1693,6 +1702,8 @@ if P.supportsDropdownPreview then
     end
     S.CooldownManagerRenderPreview, Page.SyncScreenEditor = render, sync
     local frame = ui.readyHolder
+    holder.GetScale = getScale
+    holder:SetScale(1)
     frame.kind, frame.count, frame.items, frame.keys = nil, nil, nil, nil
     frame:SetSize(200, 48)
     P.Set(ID, k.kind, saved)

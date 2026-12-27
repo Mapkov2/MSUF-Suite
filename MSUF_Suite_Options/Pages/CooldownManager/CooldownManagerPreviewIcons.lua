@@ -542,12 +542,12 @@ local function AddOnLeft(ui, anchor, size)
     return (right + size + PLUS_GAP) * Page.Scale(anchor) > width * Page.Scale(UIParent)
 end
 
-local function SizePlus(ui, anchor, region, dockScale)
+local function SizePlus(ui, region, dockScale)
     -- As tall as one drawn icon (or row), within 16 and PLUS.
     local plus, size = ui.plus, PLUS
     local height = region and region:GetHeight()
     if Page.Public(height) and type(height) == "number" and height > 0 then
-        local scale = dockScale or ui.slot and 1 or (tonumber((anchor:GetScale())) or 1) * (tonumber((ui.stage:GetScale())) or 1)
+        local scale = dockScale or ui.slot and 1 or ui.handle.scale * (tonumber((ui.stage:GetScale())) or 1)
         size = max(16, min(PLUS, floor(height * scale + 0.5)))
     end
     if plus.size ~= size then
@@ -559,7 +559,7 @@ end
 
 -- Keep requested guests even when the previous hit size was temporarily unreadable.
 function Page.RefitPreviewIcons(ui, frame)
-    SizePlus(ui, frame, ui.hitCount > 0 and frame.items[1], ui.handle.scale * ui.stageScale)
+    SizePlus(ui, ui.hitCount > 0 and frame.items[1], ui.handle.scale * ui.stageScale)
     local hit = ui.firstGuest
     if not hit then return end
     local point = ui.kind == KIND.AURA_BAR and BadgePoint(ui) or "BOTTOMRIGHT"
@@ -611,7 +611,7 @@ local function PaintHits(ui, frame, editable)
     ui.hitCount, ui.kind = shown, frame and frame.kind or KIND.COOLDOWN
     local plus, show = ui.plus, editable and frame ~= nil
     if show then
-        local size = SizePlus(ui, anchor, shown > 0 and items[1])
+        local size = SizePlus(ui, shown > 0 and items[1])
         local left = AddOnLeft(ui, anchor, size)
         if plus.frame ~= anchor or plus.left ~= left then
             plus.frame, plus.left = anchor, left
