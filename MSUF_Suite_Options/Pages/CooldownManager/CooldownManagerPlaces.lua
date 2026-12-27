@@ -29,10 +29,14 @@ function Page.PlaceText(tile)
 end
 -- A hit covers the whole bar, including the space beyond its icon.
 function Page.PaintPlaceBadge(owner, texture, icon, point)
-    local badge, side = owner.placeBadge
+    local badge, side, offset = owner.placeBadge
     if texture then
         local width, height = icon:GetSize()
-        if Public(width) and Public(height) then side = math.min(width, height) end
+        if Public(width) and Public(height) then
+            side = math.min(width, height)
+            -- The square icon follows the cross-axis even on a shorter bar.
+            offset = point == "BOTTOMLEFT" and height or point == "TOPLEFT" and width or 0
+        end
         if not side or side <= 0 then texture = nil end
     end
     if not badge then
@@ -45,12 +49,15 @@ function Page.PaintPlaceBadge(owner, texture, icon, point)
         owner.placeBadge = badge
     end
     point = point or "BOTTOMRIGHT"
-    if texture and (badge.side ~= side or badge.point ~= point) then
-        badge.side, badge.point = side, point
+    if texture and badge.side ~= side then
+        badge.side = side
         local size = math.min(side, max(10, floor(side * 0.45)))
         badge.edge:SetSize(size, size)
+    end
+    if texture and (badge.point ~= point or badge.offset ~= offset) then
+        badge.point, badge.offset = point, offset
         badge.edge:ClearAllPoints()
-        badge.edge:SetPoint("BOTTOMRIGHT", icon, point, point == "BOTTOMRIGHT" and 0 or side, point == "TOPLEFT" and -side or 0)
+        badge.edge:SetPoint("BOTTOMRIGHT", icon, point, offset, point == "TOPLEFT" and -offset or 0)
     end
     if badge.texture == texture then return end
     badge.texture = texture

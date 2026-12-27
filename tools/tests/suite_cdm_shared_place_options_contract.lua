@@ -273,6 +273,26 @@ config.bar_barIconSide = CDM.BAR_ICON_SIDE.RIGHT
 Badge(20, 220, 10, "BOTTOMRIGHT", 0, 0)
 config.bar_fillAxis = 1
 Badge(220, 20, 10, "BOTTOMRIGHT", 0, 0)
+-- Short timer rows keep a square icon even when it extends past the hit.
+for _, dock in ipairs({ false, true }) do
+    ui.slot, Page.selected = "bar", "bar"
+    if dock then ui.slot = nil end
+    for axis = 1, 4 do
+        config.bar_fillAxis, config.bar_barIconSide = axis, CDM.BAR_ICON_SIDE.LEFT
+        if axis <= 2 then
+            Badge(10, 40, 10, "BOTTOMLEFT", 40, 0)
+            Badge(10, 32, 10, "BOTTOMLEFT", 32, 0)
+            config.bar_barIconSide = CDM.BAR_ICON_SIDE.RIGHT
+            Badge(10, 32, 10, "BOTTOMRIGHT", 0, 0)
+        else
+            Badge(40, 10, 10, "TOPLEFT", 40, -40)
+            Badge(32, 10, 10, "TOPLEFT", 32, -32)
+            config.bar_barIconSide = CDM.BAR_ICON_SIDE.RIGHT
+            Badge(32, 10, 10, "BOTTOMRIGHT", 0, 0)
+        end
+    end
+end
+config.bar_fillAxis = 1
 config.bar_barIconSide, config.bar_barIcon = CDM.BAR_ICON_SIDE.LEFT, false
 Badge(220, 8, 8, "BOTTOMRIGHT", 0, 0)
 ui.slot, ui.kind, Page.selected = nil, CDM.KIND.AURA_ICON, "buf"
