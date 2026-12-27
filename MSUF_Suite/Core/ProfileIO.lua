@@ -544,7 +544,7 @@ end
 -- migrations run first: a step may read a key the catalog has retired since
 -- the string was made.
 -- keep: modules whose character-bound settings a marked shared string keeps.
-function IO.PrepareTable(profile, shared, keep)
+function IO.PrepareTable(profile, shared, keep, nameplateKeys)
     local modules = {}
     local why, hostSettings = IO.TableRefusal(profile, modules)
     if why then return nil, why end
@@ -564,6 +564,8 @@ function IO.PrepareTable(profile, shared, keep)
         result.suite.moduleState, result.suite.resetPreset = EditedState(profile), data.resetPreset
     end
     Suite.Suite.Migrate(result.suite)
+    -- A partial transfer carries migrated keys, never defaults supplied by normalization.
+    if nameplateKeys then for key in pairs(modules[NAMEPLATES]) do nameplateKeys[key] = true end end
     result.suite.moduleState, result.suite.resetPreset = nil, nil
     for _, id in ipairs(Suite.SuiteOrder) do
         local spec = Suite.SuiteCatalog[id]
@@ -692,7 +694,7 @@ function IO.Trim(text)
     return text:sub(first, #text - (text:reverse():find("%S") - 1))
 end
 
-function IO.PrepareModuleProfile(text, preservePersonal, includeBindings)
+function IO.PrepareModuleProfile(text, preservePersonal, includeBindings, requestedSections)
     local prefix = IO.modulePrefix
     -- MSUF matches ^%s* and passes the pasted text as it is.
     text = type(text) == "string" and #text <= IO.maxBytes + #prefix and IO.Trim(text)
@@ -711,9 +713,9 @@ function IO.PrepareModuleProfile(text, preservePersonal, includeBindings)
     end
     local id = envelope.module
     local revision = type(envelope.revision) == "number" and envelope.revision or nil
-    local clean, reason = IO.PrepareTable({ suite = {
-        schema = 1, revision = revision, modules = { [id] = envelope.settings },
-    } }, true, MarkedModules({ [id] = envelope.characterBound }))
+    local plateKeys = id == NAMEPLATES and (requestedSections or envelope.nameplateSections) and (revision or 0) < Suite.Suite.MigrationRevision and {}
+    local clean, reason = IO.PrepareTable({ suite = { schema = 1, revision = revision, modules = { [id] = envelope.settings } } },
+        true, MarkedModules({ [id] = envelope.characterBound }), plateKeys)
     if not clean then return nil, nil, reason end
     if id == "mapQuickSwitch" then
         -- A former helper-only export changes only the integrated button.
@@ -738,14 +740,13 @@ function IO.PrepareModuleProfile(text, preservePersonal, includeBindings)
     local native, shared, selected
     if id == NAMEPLATES then
         native = CleanNameplateCVars(envelope.nameplateCVars)
-        local why
-        shared, why = Suite.HostBridge.NormalizeNameplateSettings(envelope.nameplateShared)
-        if why then return nil, nil, "Invalid nameplate text or interrupt settings" end
+        shared, reason = Suite.HostBridge.NormalizeNameplateSettings(envelope.nameplateShared)
+        if reason then return nil, nil, "Invalid nameplate text or interrupt settings" end
         if envelope.nameplateSections ~= nil and type(envelope.nameplateSections) ~= "table" then
             return nil, nil, "Invalid nameplate import selection"
         end
-        selected = Suite.NameplateProfiles.Selection({ nameplateSections = envelope.nameplateSections })
-        settings = Suite.NameplateProfiles.FilterSettings(settings, selected, envelope.settings, revision)
+        selected = Suite.NameplateProfiles.Selection(envelope, requestedSections)
+        settings = Suite.NameplateProfiles.FilterSettings(settings, selected, plateKeys or envelope.settings, revision)
         shared = Suite.NameplateProfiles.FilterShared(shared, selected)
         if selected and not selected.blizzard then native = nil end
     end

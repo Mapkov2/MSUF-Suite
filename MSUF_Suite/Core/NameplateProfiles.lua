@@ -12,12 +12,12 @@ Profiles.Groups = {
     { key = "blizzard", label = "General Blizzard nameplate settings" },
 }
 
-function Profiles.Selection(options)
+function Profiles.Selection(options, requested)
     local source = options and options.nameplateSections
-    if type(source) ~= "table" then return nil end
+    if type(source) ~= "table" then return requested end
     local selected = {}
     for _, group in ipairs(Profiles.Groups) do
-        if source[group.key] == true then selected[group.key] = true end
+        if source[group.key] == true and (not requested or requested[group.key]) then selected[group.key] = true end
     end
     return selected
 end
@@ -40,27 +40,33 @@ function Profiles.SettingGroup(key, rule)
         or section:match("StyleTextures$") then return "colors" end
     if section:lower():find("aura", 1, true) or key:find("Auras", 1, true)
         or key:find("Buffs", 1, true) or key:find("ControlAura", 1, true) then return "auras" end
+    if section == "roleColors" or section == "enemyColors" then return "colors" end
+    if key:match("RaidRelativeAnchor$") then return "layout" end
     if key:find("Cast", 1, true) or section:lower():find("cast", 1, true) == 1 then return "casts" end
     if key:match("Offset[XY]$") then return "layout" end
     if section == "nameText" or section == "plateExtraText" or key:find("Font", 1, true)
         or key:find("Name", 1, true) or key:find("Text", 1, true) and not key:find("Texture", 1, true) then return "text" end
-    if rule.color or section == "roleColors" or section == "signals" then return "colors" end
+    if rule.color or section == "signals" then return "colors" end
     return "layout"
 end
 
--- After normalizing a partial module string, omit new friendly arrow switches the string could not supply.
--- Prior to revision 40 its enemyTargetMarker supplied both; current module strings name them independently.
-local function CarriedArrow(source, key, revision)
-    if not source or key ~= "friendlyTargetMarker" and key ~= "friendlyNpcTargetMarker" then return true end
-    return source[key] ~= nil or (revision or 0) < 40 and source.enemyTargetMarker ~= nil
+local function CarriedSetting(source, key, revision, selected)
+    if not source or source[key] ~= nil then return true end
+    -- Before revision 40 the enemy switch also supplied both friendly arrows, even for full imports.
+    if key == "friendlyTargetMarker" or key == "friendlyNpcTargetMarker" then
+        return (revision or 0) < 40 and source.enemyTargetMarker ~= nil
+    end
+    return not selected
 end
 
 function Profiles.FilterSettings(settings, selected, source, revision)
     local result, rules = {}, NS.SuiteCatalog[ID].rules
     for key, value in pairs(settings) do
         local rule = rules[key]
-        if rule and key ~= "protectImport" and key ~= "nativeProfileMode" and CarriedArrow(source, key, revision)
-            and (not selected or selected[Profiles.SettingGroup(key, rule)]) then result[key] = value end
+        if rule and key ~= "protectImport" and key ~= "nativeProfileMode" and CarriedSetting(source, key, revision, selected)
+            and (not selected or selected[Profiles.SettingGroup(key, rule)]) then
+            result[key] = value
+        end
     end
     return result
 end
@@ -243,16 +249,9 @@ local function SharedValues(shared)
 end
 
 function Profiles.Inspect(text, options)
-    local id, settings, reason, _, native, shared, included = NS.ProfileIO.PrepareModuleProfile(text, true)
+    local id, settings, reason, _, native, shared, selected = NS.ProfileIO.PrepareModuleProfile(text, true, nil, Profiles.Selection(options))
     if id ~= ID then return nil, reason or "Invalid nameplate template" end
-    local selected = Profiles.Selection(options)
-    if included then
-        if not selected then selected = included
-        else for key in pairs(selected) do if not included[key] then selected[key] = nil end end end
-    end
     options = selected and { nameplateSections = selected } or options
-    settings, shared = Profiles.FilterSettings(settings, selected), Profiles.FilterShared(shared, selected)
-    if selected and not selected.blizzard then native = nil end
     local changes = Changes(settings, NS.Suite.Config(ID))
     local nativeChanges = Changes(native, NS.ProfileIO.CaptureNameplateCVars() or {})
     local sharedChanges = Changes(SharedValues(shared), SharedValues(NS.ProfileIO.CaptureNameplateShared()))

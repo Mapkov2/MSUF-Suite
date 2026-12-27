@@ -113,6 +113,106 @@ assert(packet.nameplateShared.nameplates.fontSize == 12 and packet.nameplateShar
 local casting = Decode(assert(IO.ExportModule("nameplates", { nameplateSections = { casts = true } })))
 assert(casting.settings.enemyInterruptFeedbackEnabled ~= nil and casting.settings.neutralInterruptFeedbackEnabled ~= nil and casting.settings.enemyNameDuringCast ~= nil
     and casting.settings.enemyHealthWidthDelta == nil, "cast feedback escaped its transfer group")
+do
+    local source, target, groups = {}, {}, {}
+    local function Field(group, key, value, before)
+        source[key], target[key], groups[key] = value, before, group
+    end
+    for i, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+        Field("layout", kind .. "RaidRelativeAnchor", i + 1, 1)
+        Field("layout", kind .. "RaidIconOffsetX", 17, -8)
+        Field("casts", kind .. "CastIconRelativeAnchor", 2, 1)
+        Field("casts", kind .. "NameDuringCast", 3, 1)
+        if i <= 2 then
+            Field("colors", kind .. "CasterEnabled", i == 2, i == 1)
+            Field("colors", kind .. "CasterColor", i == 1 and "aa3311" or "bb4422", "1188ee")
+            Field("colors", kind .. "MeleeColor", "ffaabb", "112233")
+            Field("casts", kind .. "CastHeight", 14, 8)
+            Field("casts", kind .. "InterruptFeedbackEnabled", true, false)
+        end
+    end
+    local function Check(values, group, baseline)
+        for key, value in pairs(source) do
+            local expected
+            if group == "all" or groups[key] == group then expected = value
+            elseif baseline then expected = baseline[key] end
+            assert(values[key] == expected, group .. " transfer of " .. key .. " got " .. tostring(values[key]))
+        end
+    end
+    assert(S.SetMany("nameplates", source))
+    local full = assert(P.ExportModule("nameplates"))
+    local exports = {}
+    for _, group in ipairs({ "casts", "colors", "layout" }) do
+        exports[group] = assert(P.ExportModule("nameplates", { nameplateSections = { [group] = true } }))
+        Check(Decode(exports[group]).settings, group)
+    end
+    for group, text in pairs(exports) do
+        assert(S.SetMany("nameplates", target))
+        assert(P.ImportModule(text))
+        Check(config, group, target)
+        assert(S.SetMany("nameplates", target))
+        local job = assert(P.BeginImport(text))
+        assert(not job:Step())
+        local done, ok = job:Step()
+        assert(done and ok)
+        Check(config, group, target)
+        assert(S.SetMany("nameplates", target))
+        local options = { nameplateSections = { [group] = true } }
+        local inspected = assert(profiles.Inspect(full, options))
+        Check(inspected.settings, group)
+        Check(Decode(inspected.text).settings, group)
+        Check(config, "none", target)
+        assert(profiles.Apply(full, options))
+        Check(config, group, target)
+        assert(profiles.RestorePrevious())
+        Check(config, "none", target)
+    end
+    assert(P.ImportModule(full))
+    Check(config, "all")
+
+    -- Earlier color and layout strings omitted the caster palette and raid anchors.
+    local old = Decode(exports.colors)
+    old.nameplateSections.layout = true
+    old.settings = { enemyMeleeColor = "123456", enemyRaidIconOffsetX = 29, enemyCasterEnabled = false }
+    local function Sparse()
+        local text = Encode(old)
+        local preview = assert(profiles.Inspect(text))
+        local encoded = Decode(preview.text).settings
+        assert(encoded.enemyCasterEnabled == false and encoded.enemyMeleeColor == "123456" and encoded.enemyRaidIconOffsetX == 29)
+        assert(encoded.enemyCasterColor == nil and encoded.enemyRaidRelativeAnchor == nil and encoded.friendlyNpcRaidRelativeAnchor == nil)
+        assert(S.SetMany("nameplates", source))
+        assert(profiles.Apply(text))
+        assert(config.enemyCasterColor == source.enemyCasterColor and config.enemyRaidRelativeAnchor == source.enemyRaidRelativeAnchor)
+        assert(config.friendlyNpcRaidRelativeAnchor == source.friendlyNpcRaidRelativeAnchor and config.enemyCasterEnabled == false)
+        return encoded
+    end
+    assert(Sparse().neutralCasterEnabled == nil, "a missing per-type switch inherited another type's value")
+    old.revision = Support.MigrationStep(root, "Steps.NameplatePerType") - 1
+    assert(Sparse().neutralCasterEnabled == false, "lost a shared pre-split false")
+    old.settings.neutralCasterEnabled = true
+    assert(Sparse().neutralCasterEnabled == true, "lost an explicit per-type override")
+    local legacy = Decode(exports.casts)
+    for key, value in pairs(source) do legacy.settings[key] = value end
+    assert(S.SetMany("nameplates", target))
+    assert(P.ImportModule(Encode(legacy)))
+    Check(config, "casts", target)
+    local overlap = assert(profiles.Inspect(Encode(old), { nameplateSections = { colors = true, casts = true } }))
+    assert(overlap.settings.enemyCasterEnabled == false and overlap.settings.enemyRaidIconOffsetX == nil)
+    assert(not Decode(overlap.text).nameplateSections.casts, "selection extended a partial string")
+    local sparseFull = Decode(full)
+    sparseFull.settings.enemyCastHeight = nil
+    local restricted = assert(profiles.Inspect(Encode(sparseFull), { nameplateSections = { casts = true } }))
+    assert(Decode(restricted.text).settings.enemyCastHeight == nil, "selective Apply synthesized a missing cast height")
+    local job = assert(P.BeginImport(exports.colors))
+    assert(not job:Step())
+    local affecting = UnitAffectingCombat
+    UnitAffectingCombat = function() return true end
+    local done, ok = job:Step()
+    assert(done and not ok and not P.BeginImport(exports.colors) and not P.ExportModule("nameplates"))
+    UnitAffectingCombat = affecting
+    Check(config, "casts", target)
+    assert(P.ImportModule(original))
+end
 local selection = { nameplateSections = { auras = true } }
 local partial = Decode(assert(IO.ExportModule("nameplates", selection)))
 assert(partial.settings.enemyAurasOffsetX == 37 and partial.settings.enemyAurasOffsetY == -11)
