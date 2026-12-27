@@ -136,7 +136,7 @@ local function PaintModuleLines(preview, sample, Append)
             end
         end
         if On("auctionPriceTooltip") then Append("auctionPriceTooltip", "AH buyout price", "12g 50s", true) end
-    elseif kind == "unit" and On("tooltipMPlusScore") then
+    elseif kind == "unit" and not sample.nonPlayer and On("tooltipMPlusScore") then
         Append("tooltipMPlusScore", "Mythic+ score", sample.own and "2,814" or "2,503", true)
     elseif kind == "quest" and On("gatheringTooltips") and P.Get("gatheringTooltips", "worldTooltips") then
         -- A gathering node's skill line (GatheringTooltips.lua): what it needs and what you have.

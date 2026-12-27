@@ -125,6 +125,17 @@ do
     Check(Shows("Other player")["Item level"] == "638" and Shows("Player")["Item level"] == "642",
         "combat restrictions dropped the inspected or your own item level")
     details.inspectHovered, stub.restricted = false, false
+    local score, label = fixture.S.Config("tooltipMPlusScore"), "Mythic+ score"
+    local saved = score.enabled
+    score.enabled = true
+    if options.Suite.Client.isForever then
+        Check(not Shows("Player")[label], "the Retail score appeared on Forever")
+    else
+        Check(Shows("Player")[label] == "2,814" and Shows("Other player")[label] == "2,503", "missing player score")
+        Check(not Shows("NPC")[label], "the NPC sample showed a player score")
+        Check(not Shows("Pet")[label], "the pet sample showed a player score")
+    end
+    score.enabled = saved
     Check(options.TooltipPreview.SAMPLES[options.TooltipPreview.UnitChoices[3][2]].name() == "Kaelith",
         "the Other player sample is not the third Show me chip")
 end
