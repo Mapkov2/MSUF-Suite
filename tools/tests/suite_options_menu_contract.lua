@@ -666,6 +666,15 @@ M.AddTooltip = function(widget, title, body, opts)
 end
 M.SelectPage = function(key) M.selectedPage = key end
 local current
+M.rebuiltViews, M.invalidations = {}, {}
+M.RebuildPageKeepingScroll = function(key)
+    assert(current and key == current.key and key == M.activeKey, "rebuilt the wrong menu page")
+    M.rebuiltViews[#M.rebuiltViews + 1] = M.pages[key].variantKey(key)
+    return true
+end
+M.InvalidatePage = function(key)
+    M.invalidations[key] = (M.invalidations[key] or 0) + 1
+end
 M.TrackRefresh = function(ctx, fn) ctx.refreshers[#ctx.refreshers + 1] = fn end
 M.RequestRefresh = function()
     if current then for _, fn in ipairs(current.refreshers) do fn() end end
@@ -2162,6 +2171,7 @@ do
     local confirmSkin
     local registerNS = {
         Suite = Suite, M = M, T = T, HM = optionsNS.HM, pages = optionsNS.pages, Tr = Tr, host = MSUF_NS,
+        ModuleSwitch = optionsNS.ModuleSwitch, -- ModuleView uses rawget, bypassing __index.
         Refresh = function() end,
         BuildColorsCategory = optionsNS.BuildColorsCategory, ApplyForeverStyle = optionsNS.ApplyForeverStyle,
         ForgetAvailability = optionsNS.ForgetAvailability, GameplayPage = optionsNS.GameplayPage, NameplateFonts = optionsNS.NameplateFonts, QoLOwners = optionsNS.QoLOwners,
@@ -4171,11 +4181,18 @@ current = contexts.suite_actionbars
 M.RequestRefresh()
 assert(S.Availability("actionbars") == false and actionBarsHeader.enabled,
     "unavailable action bars locked their module switch")
+M.activeKey = current.key
 actionBarsHeader.set(false)
+assert(#M.rebuiltViews == 1 and M.rebuiltViews[1] == "off", "disabling action bars did not show the off card once")
 actionBarsHeader.set(true)
+assert(#M.rebuiltViews == 2 and M.rebuiltViews[2] == "on" and not M.invalidations[current.key],
+    "re-enabling action bars must restore the editor once and keep both views cached")
 assert(S.Config("actionbars").enabled and not S.states.actionbars.active,
     "unavailable action bars started or failed to save their enabled preference")
+M.activeKey = nil
 actionBarsHeader.set(false)
+assert(M.invalidations[current.key] == 1 and S.Config("actionbars").enabled == false,
+    "disabling inactive action bars must save the choice and invalidate the page once")
 loaded.Bartender4 = nil
 M.RequestRefresh()
 local qolPage = contexts.suite_qualityOfLife
