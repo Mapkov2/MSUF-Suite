@@ -98,6 +98,18 @@ end
 -- Rows carry a stripe in the group color or, with group underlines on, a line
 -- under the heading.
 local QUEST_NAMES = { complete = "Defending the Gates", quests = "The Lost Expedition", world = "Arathi Signal Fires" }
+local LOG_QUEST = { quests = true, focused = true, campaign = true, important = true, complete = true }
+
+local function QuestTitle(c, id)
+    local symbol = c.questIconStyle == 1 and "" or c.questIconStyle == 2 and "! "
+        or "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16|t "
+    if c.extendedTags and id == "quests" then symbol = symbol .. "[" .. Tr("Dungeon") .. " 5] " end
+    local level = c.showQuestLevel and "[24] " or ""
+    local title = Tr(QUEST_NAMES[id] or "Example Quest")
+    if c.questDifficultyColor and LOG_QUEST[id] then return symbol .. "|cffff8000" .. level .. title .. "|r" end
+    return symbol .. level .. title
+end
+
 local function Group(ui, group, y, id, secondary)
     local c, width = ui.config, ui.config.width
     local compact = c.compactQuestRows
@@ -121,10 +133,6 @@ local function Group(ui, group, y, id, secondary)
         Fill(ui, 13, y + UNDERLINE_HEIGHT, width - 17, UNDERLINE_HEIGHT, { P.RGB(c.dividerColor) }, .55)
     end
     local text = { Color(c, "textColor", TEXT, "text") }
-    local symbol = c.questIconStyle == 1 and "" or c.questIconStyle == 2 and "! "
-        or "|TInterface\\GossipFrame\\AvailableQuestIcon:16:16|t "
-    if c.showQuestLevel then symbol = symbol .. "[24] " end
-    if c.extendedTags and id == "quests" then symbol = symbol .. "[" .. Tr("Dungeon") .. " 5] " end
     local titleColor = group == TRACKER_GROUPS.focused and c.focusedTitleColor and color or text
     local hasInlineTimer = compact and c.showTimers and id ~= "complete"
     local item = QuestItem(ui, id, y, secondary)
@@ -134,7 +142,7 @@ local function Group(ui, group, y, id, secondary)
         V.Icon(ui, "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", width - inset - 1, y - 2, 14)
         inset = inset + 20
     end
-    DrawText(ui, symbol .. Tr(QUEST_NAMES[id] or "Example Quest"), 18, y, width - inset, c.entrySize, titleColor)
+    DrawText(ui, QuestTitle(c, id), 18, y, width - inset, c.entrySize, titleColor)
     if compact then DrawText(ui, "-", width - (hasInlineTimer and 78 or 26) - item, y, 10, c.entrySize, color) end
     if hasInlineTimer then
         Tag(ui, secondary or "countdown")

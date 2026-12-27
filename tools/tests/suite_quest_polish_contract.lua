@@ -190,6 +190,24 @@ local function Preview(forever)
     V.Render.objectives(ui, "focused")
     assert(positions["2:34"] == positions["Example Quest"], "the compact preview must keep the timer beside the quest")
     assert(labels["3/8  Collect supplies"][1] == .4, "unfinished objectives must use their detail color")
+
+    local function Title(mode, expected, red)
+        labels = {}
+        V.Render.objectives(ui, mode)
+        assert(labels[expected] and labels[expected][1] == red, "unexpected quest preview, expected " .. expected)
+    end
+    c.showQuestLevel, c.extendedTags = true, true
+    Title("quests", "[Dungeon 5] [24] The Lost Expedition", .9)
+    c.questIconStyle, c.questDifficultyColor = 2, true
+    Title("quests", "! [Dungeon 5] |cffff8000[24] The Lost Expedition|r", .9)
+    c.showQuestLevel, c.extendedTags, c.questIconStyle = false, false, 1
+    Title("quests", "|cffff8000The Lost Expedition|r", .9)
+    Title("focused", "|cffff8000Example Quest|r", .2)
+    c.showAchievements = true
+    Title("achievements", "Example Quest", .9)
+    c.questDifficultyColor = false
+    Title("focused", "Example Quest", .2)
+    Title("quests", "The Lost Expedition", .9)
 end
 
 local function Signature(forever)
