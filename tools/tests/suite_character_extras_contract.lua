@@ -102,7 +102,11 @@ end
 local socketed = 1
 local statReads = 0
 GetInventoryItemLink = function(_, slot) if slot == 1 then return "helmet" elseif slot == 2 then return "neck" end end
-GetInventoryItemDurability = function(slot) if slot == 1 then return 25, 50 elseif slot == 2 then return 100, 100 end end
+local durabilityReads = 0
+GetInventoryItemDurability = function(slot)
+    durabilityReads = durabilityReads + 1
+    if slot == 1 then return 25, 50 elseif slot == 2 then return 100, 100 end
+end
 GetAverageItemLevel = function() return 600, 610, 620 end
 C_Item = {
     GetItemStats = function(link) statReads = statReads + 1 return link == "helmet" and { EMPTY_SOCKET_PRISMATIC = 2 } or {} end,
@@ -244,6 +248,48 @@ local model = m.modelText
 local point, relative, _, x, y = unpack(model.points[1])
 Check(model.shown and model.parent == CharacterModelScene and model.text == "Durability 83%" and point == "CENTER"
     and relative == CharacterModelScene and x == 12 and y == -90, "durability is not on the model at its offsets")
+
+-- A hidden summary keeps its saved options. Only visible consumers need gear data.
+do
+    m.events.UPDATE_INVENTORY_DURABILITY(m, "UPDATE_INVENTORY_DURABILITY")
+    local before = durabilityReads
+    m.config.summaryPanel, m.config.modelDurability = false, false
+    m:Refresh()
+    RunFrame()
+    Check(durabilityReads == before and not next(m.events) and not panel.shown and not model.shown,
+        "equipment choices alone kept gear listeners or read durability on refresh")
+    CharacterFrame:Hide()
+    combat = true
+    CharacterFrame:Show()
+    Check(durabilityReads == before and not next(m.events), "opening for equipment choices alone started gear work")
+    combat = false
+    m.config.modelDurability = true
+    m:Refresh()
+    Check(durabilityReads == before + 19 and model.shown and m.events.PLAYER_EQUIPMENT_CHANGED
+        and m.events.UPDATE_INVENTORY_DURABILITY and not m.events.GET_ITEM_INFO_RECEIVED and not m.events.SOCKET_INFO_UPDATE,
+        "model durability did not resume independently of the summary")
+    m.config.summaryPanel, m.config.summaryDurability, m.config.modelDurability = true, false, false
+    m:Refresh()
+    before = durabilityReads
+    Check(m.events.SOCKET_INFO_UPDATE and m.events.GET_ITEM_INFO_RECEIVED and not m.events.UPDATE_INVENTORY_DURABILITY
+        and not model.shown and not panel.durability.shown, "the socket summary kept wear events or lost item events")
+    local stats = statReads
+    for _ = 1, 5 do
+        m.events.GET_ITEM_INFO_RECEIVED(m, "GET_ITEM_INFO_RECEIVED", 123)
+        RunFrame()
+    end
+    Check(durabilityReads == before and statReads > stats, "socket refresh skipped its data or read hidden durability")
+    m.config.summarySockets = false
+    m:Refresh()
+    Check(m.events.PLAYER_EQUIPMENT_CHANGED and m.events.GET_ITEM_INFO_RECEIVED and not m.events.SOCKET_INFO_UPDATE
+        and panel.pvp.shown and durabilityReads == before, "PvP alone lost its updates or kept unrelated work")
+    m.config.summaryPvP = false
+    m:Refresh()
+    Check(not next(m.events) and durabilityReads == before and panel.vault.shown, "shortcuts alone kept gear work")
+    m.config.summaryPvP, m.config.summarySockets, m.config.summaryDurability, m.config.modelDurability = true, true, true, true
+    m:Refresh()
+    Check(durabilityReads == before + 19 and model.shown and panel.durability.shown, "both displays must share a scan")
+end
 
 -- Slot icons and arrows.
 m.config.slotIconCrop, m.config.slotArrowsHidden = 10, true

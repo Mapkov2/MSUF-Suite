@@ -12,8 +12,6 @@ local NS, S = P.NS, P.Suite
 local M = { rows = {}, flyoutLabels = setmetatable({}, { __mode = "k" }) }
 local FIRST_SLOT, LAST_SLOT = 1, 19 -- INVSLOT_FIRST_EQUIPPED .. INVSLOT_LAST_EQUIPPED
 local MAX_ROWS, ROW_HEIGHT, BUTTON_HEIGHT = 12, 18, 22
-local GEAR_EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "UPDATE_INVENTORY_DURABILITY",
-    "GET_ITEM_INFO_RECEIVED", "SOCKET_INFO_UPDATE" }
 -- Gear slot buttons of PaperDollFrame.xml and InspectPaperDollFrame.xml.
 local SLOTS = { "Head", "Neck", "Shoulder", "Back", "Chest", "Shirt", "Tabard", "Wrist", "Hands", "Waist",
     "Legs", "Feet", "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "SecondaryHand" }
@@ -226,30 +224,46 @@ local function PaintSummary(self, panel, durability)
     panel:Show()
 end
 
+-- Item data and gear events arrive in bursts: each requests the one repaint
+-- of the next frame.
+local function GearEvent(event, needed)
+    if needed then M.context:Event(event, M.repaint) else M.context:RemoveEvent(event) end
+end
+
+local function SyncGear(open)
+    local c = M.config
+    local summary = open and c.summaryPanel
+    local sockets = summary and c.summarySockets
+    local items = sockets or (summary and c.summaryPvP)
+    M.sheetOpen = open
+    M.readDurability = open and (c.modelDurability or (summary and c.summaryDurability))
+    GearEvent("PLAYER_EQUIPMENT_CHANGED", items or M.readDurability)
+    GearEvent("UPDATE_INVENTORY_DURABILITY", M.readDurability)
+    GearEvent("GET_ITEM_INFO_RECEIVED", items)
+    GearEvent("SOCKET_INFO_UPDATE", sockets)
+end
+
 -- A direct repaint consumes a repaint still due (self.repaint).
 function M:Update()
     self.repaint:Clear()
-    local open = self.active and PaperDollFrame:IsVisible()
-    local durability = open and DurabilityPercent()
-    ModelDurability(self, durability or nil)
+    local durability = self.readDurability and DurabilityPercent() or nil
+    ModelDurability(self, durability)
     Restyle(self)
-    if not open or not self.config.summaryPanel then
+    if not self.sheetOpen or not self.config.summaryPanel then
         if self.panel then self.panel:Hide() end
         return
     end
-    PaintSummary(self, Build(self), durability or nil)
+    PaintSummary(self, Build(self), durability)
 end
 
--- Item data and gear events arrive in bursts: each requests the one repaint
--- of the next frame.
 local function SheetShown()
     if not M.active then return end
-    for _, event in ipairs(GEAR_EVENTS) do M.context:Event(event, M.repaint) end
+    SyncGear(true)
     M:Update()
 end
 
 local function SheetHidden()
-    for _, event in ipairs(GEAR_EVENTS) do M.context:RemoveEvent(event) end
+    SyncGear(false)
     M.repaint:Clear()
 end
 
@@ -373,6 +387,7 @@ end
 
 function M:Refresh()
     Slots(self)
+    if self.sheetOpen then SyncGear(true) end
     self:Update()
     if EquipmentFlyoutFrame:IsShown() then Flyout() end
 end
