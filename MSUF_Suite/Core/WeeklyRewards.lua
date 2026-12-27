@@ -73,11 +73,15 @@ local function ActivityLevel(activity)
     end
     if NonNegative(activity.activityTierID) then
         local difficulty = C_WeeklyRewards.GetDifficultyIDForActivityTier(activity.activityTierID)
-        if NonNegative(difficulty) and difficulty == DifficultyUtil.ID.DungeonHeroic then
-            return S.Suite.BlizzardText("PLAYER_DIFFICULTY2", "Heroic")
+        if NonNegative(difficulty) then
+            if difficulty == DifficultyUtil.ID.DungeonHeroic then
+                return S.Suite.BlizzardText("PLAYER_DIFFICULTY2", "Heroic")
+            elseif level == 0 and difficulty == DifficultyUtil.ID.DungeonMythic then
+                return S.Suite.BlizzardText("PLAYER_DIFFICULTY6", "Mythic")
+            end
         end
     end
-    return S.Text("Keystone level %d"):format(level)
+    if level > 0 then return S.Text("Keystone level %d"):format(level) end
 end
 
 function W.AppendTooltip(tooltip, levels)
@@ -99,8 +103,10 @@ function W.AppendTooltip(tooltip, levels)
                 local progress = math.floor(math.min(activity.progress, activity.threshold)) ..
                     "/" .. math.floor(activity.threshold)
                 local label = category .. " " .. math.floor(activity.index)
-                if complete and NonNegative(activity.level) and activity.level > 0 then
-                    label = label .. " - " .. ActivityLevel(activity)
+                if complete and NonNegative(activity.level)
+                    and (activity.level > 0 or activity.type == Enum.WeeklyRewardChestThresholdType.Activities) then
+                    local detail = ActivityLevel(activity)
+                    if detail then label = label .. " - " .. detail end
                 end
                 if complete and levels then
                     local level = RewardLevel(activity, levels)

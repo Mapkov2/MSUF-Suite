@@ -650,6 +650,30 @@ do
     check(vaultReads == 1 and #tip.lines == 5 and tip.lines[3]:find("Gegenstandsstufe 610", 1, true)
         and tip.lines[5]:find("World activities 1 - Stufe 8", 1, true) == 1, "vault: " .. table.concat(tip.lines, " | "))
     check(events.WEEKLY_REWARDS_UPDATE and not events.GET_ITEM_INFO_RECEIVED, "vault events")
+    local dungeon, reads = activities[2], 0
+    G.DifficultyUtil = { ID = { DungeonHeroic = 2, DungeonMythic = 23 } }
+    G.PLAYER_DIFFICULTY2, G.PLAYER_DIFFICULTY6 = "Heroisch", "Mythisch"
+    local tiers = { [410] = 2, [411] = 23, [413] = W.secret }
+    G.C_WeeklyRewards.GetDifficultyIDForActivityTier = function(id)
+        reads = reads + 1
+        return tiers[id]
+    end
+    local function Dungeon(tier, suffix, expectedReads)
+        dungeon.activityTierID, reads = tier, 0
+        W.Event("WEEKLY_REWARDS_UPDATE")
+        local expected = "Dungeons 1" .. suffix .. " | " .. dungeon.progress .. "/4"
+        check(tip.lines[4]:find(expected, 1, true) == 1 and reads == expectedReads, "vault dungeon: " .. tip.lines[4])
+    end
+    Dungeon(410, "", 0)
+    dungeon.progress = 4
+    Dungeon(410, " - Heroisch", 1)
+    Dungeon(411, " - Mythisch", 1)
+    Dungeon(412, "", 1)
+    Dungeon(413, "", 1)
+    Dungeon(W.secret, "", 0)
+    Dungeon(nil, "", 0)
+    dungeon.level = 5
+    Dungeon(411, " - Keystone level 5", 1)
     itemLevel = nil
     W.Event("WEEKLY_REWARDS_UPDATE")
     check(events.GET_ITEM_INFO_RECEIVED, "item info wait")
