@@ -322,6 +322,45 @@ local function Run(flavor)
     Tick()
     Check(macros[index].body:find("/stopcasting", 1, true), "a settings edit did not rewrite the macro")
 
+    -- With no stock, keep only the generated items and apply each setting independently.
+    do
+        local both = "#showtooltip\n/stopcasting\n/castsequence reset=combat "
+        local plain = "#showtooltip\n/castsequence "
+        local function RefreshHealth()
+            module:Refresh()
+            Tick()
+            return macros[index].body
+        end
+        bag = { 118 }
+        Check(RefreshHealth() == both .. "item:118", "stocked health macro lost its settings")
+        Event("PLAYER_REGEN_DISABLED")
+        combat, bag = true, {}
+        module.config.healthStopCasting = false
+        local prior = edits
+        Check(RefreshHealth() == both .. "item:118" and edits == prior, "empty health macro changed during combat")
+        combat = false
+        Event("PLAYER_REGEN_ENABLED")
+        Tick()
+        Check(macros[index].body == plain .. "reset=combat item:118", "empty health macro still stops casting after combat")
+        module.config.healthResetCombat = false
+        Check(RefreshHealth() == plain .. "item:118", "empty health macro kept combat reset")
+        Check(RefreshHealth() == plain .. "item:118" and edits == prior + 2, "unchanged health macro was rewritten")
+        module.config.healthStopCasting, module.config.healthResetCombat = true, true
+        for _, sequence in ipairs({ "item:5512", "item:118", "item:5512,item:118" }) do
+            Check(Build("health", module.config, {}, plain .. sequence) == both .. sequence, "lost health sequence " .. sequence)
+        end
+        for _, text in ipairs({ plain .. "item:159", plain .. "item:118,item:5512", plain .. "item:999999",
+            plain .. "item:5512,item:118,item:858", plain .. "item:118\n/say mine", plain .. "reset=5 item:118",
+            "#showtooltip\n/other\n/castsequence item:118" }) do
+            Check(Build("health", module.config, {}, text) == nil, "replaced custom health macro " .. text)
+        end
+        macros[index].body = secret
+        Check(RefreshHealth() == secret and edits == prior + 2, "unreadable macro text was replaced")
+        macros[index].body = plain .. "item:118"
+        bag = { 5512, 858 }
+        Check(RefreshHealth() == both .. "item:5512,item:858", "restock did not replace the previous potion")
+    end
+
     -- The combat line of the drink macro follows its option and the mana potion in the bags;
     -- the food and drink lines keep their last item.
     macros[index + 1] = nil

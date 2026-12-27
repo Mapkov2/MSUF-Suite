@@ -149,17 +149,42 @@ local function Token(item)
     return "item:" .. item.id
 end
 
--- Health is fixed: Healthstone first, then the best healing potion.
-local function Health(options, entries, lines)
-    local sequence = {}
-    for _, kind in ipairs({ "stone", "potion" }) do
-        local item = Best(entries, kind, options)
-        if item then sequence[#sequence + 1] = Token(item) end
+local STOP_CASTING, RESET_COMBAT = "/stopcasting\n", "reset=combat "
+
+-- Only reuse a complete generated Health sequence, never a player's extra commands.
+local function LastHealthSequence(last, stop, reset)
+    local oldStop, oldReset, start = last:match("^#showtooltip\n(.-)/castsequence (.-)()item:")
+    if not start or oldStop == stop and oldReset == reset then return end
+    if oldStop ~= "" and oldStop ~= STOP_CASTING or oldReset ~= "" and oldReset ~= RESET_COMBAT then return end
+    local sequence = last:sub(start)
+    local first, tail = sequence:match("^item:([1-9]%d*)(.*)$")
+    if not first then return end
+    local item = Data.Get(tonumber(first))
+    if not item then return end
+    if tail == "" then
+        if item.kind == "stone" or item.kind == "potion" then return sequence end
+    elseif item.kind == "stone" then
+        local second = tail:match("^,item:([1-9]%d*)$")
+        local potion = second and Data.Get(tonumber(second))
+        if potion and potion.kind == "potion" then return sequence end
     end
-    if #sequence == 0 then return false end
-    if options.healthStopCasting then lines[#lines + 1] = "/stopcasting" end
-    lines[#lines + 1] = "/castsequence " .. (options.healthResetCombat and "reset=combat " or "") .. table.concat(sequence, ",")
-    return true
+end
+
+-- Health is fixed: Healthstone first, then the best healing potion.
+local function Health(options, entries, last)
+    local stone = Best(entries, "stone", options)
+    local potion = Best(entries, "potion", options)
+    local stop = options.healthStopCasting and STOP_CASTING or ""
+    local reset = options.healthResetCombat and RESET_COMBAT or ""
+    local sequence
+    if stone and potion then
+        sequence = Token(stone) .. "," .. Token(potion)
+    elseif stone or potion then
+        sequence = Token(stone or potion)
+    elseif last then
+        sequence = LastHealthSequence(last, stop, reset)
+    end
+    if sequence then return "#showtooltip\n" .. stop .. "/castsequence " .. reset .. sequence end
 end
 
 local function IsFood(line)
@@ -190,15 +215,14 @@ end
 
 -- kind: health, drink, food (buff food), flask or bandage; options: the module's settings;
 -- entries: an earlier Scan() of this pass, if any; last: the text of the macro to update.
--- Returns the macro text, or nil in combat and when no matching item is in the bags.
+-- Returns the macro text, or nil in combat or when there is no replacement.
 function Consumables.Build(kind, options, entries, last)
     if NS.InCombat() then return nil end
     entries = entries or Consumables.Scan()
+    if kind == "health" then return Health(options, entries, last) end
     local lines = { "#showtooltip" }
     local available
-    if kind == "health" then
-        available = Health(options, entries, lines)
-    elseif kind == "drink" then
+    if kind == "drink" then
         available = Recovery(options, entries, lines, last)
     else
         local item = Best(entries, kind == "food" and "bufffood" or kind, options)
