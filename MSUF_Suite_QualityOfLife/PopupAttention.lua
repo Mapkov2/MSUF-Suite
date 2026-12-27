@@ -200,7 +200,8 @@ end
 -- RESURRECT, RESURRECT_NO_SICKNESS and RESURRECT_NO_TIMER offers: a frame
 -- around the dialog (optionally with a sound) and one around its accept
 -- button (GameDialogMixin:GetButton1).
-local function MarkRevive(dialog)
+local function PaintDialog(dialog, announce)
+    ApplyLook(dialog)
     local which = S.PublicText(dialog.which)
     local revive = which ~= nil and which:find("^RESURRECT") ~= nil
     local wanted = M.config.reviveCue
@@ -210,7 +211,7 @@ local function MarkRevive(dialog)
         local cue = Cue(M.cues, dialog, 3, UIParent)
         cue:SetFrameStrata(dialog:GetFrameStrata())
         cue:Show()
-        if wanted == CUE_SOUND then PlaySound(SOUNDKIT.READY_CHECK) end
+        if wanted == CUE_SOUND and announce then PlaySound(SOUNDKIT.READY_CHECK) end
     elseif M.cues[dialog] then
         M.cues[dialog]:Hide()
     end
@@ -296,8 +297,7 @@ end
 ------------------------------------------------------------------ hooks
 local function DialogShown(dialog)
     if not M.active then return end
-    ApplyLook(dialog)
-    MarkRevive(dialog)
+    PaintDialog(dialog, true)
 end
 
 local function DialogHidden(dialog)
@@ -379,7 +379,7 @@ local function Repaint(self)
     for index = 1, DIALOG_COUNT do
         local dialog = Dialog(index)
         if dialog:IsShown() then
-            if self.active then DialogShown(dialog) else DialogHidden(dialog) end
+            if self.active then PaintDialog(dialog, false) else DialogHidden(dialog) end
         end
     end
     if placing then Place() end

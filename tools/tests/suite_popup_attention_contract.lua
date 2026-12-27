@@ -299,10 +299,23 @@ popup.config.reviveButton = true
 popup.config.reviveCue = 3
 revive = ShowPopup("RESURRECT_NO_SICKNESS", 1)
 Check(popup.cues[revive].shown and sounds[1] == 8960, "the resurrection sound did not play")
+revive:Resize()
+popup.config.moneyToastFrame = false
+popup:Refresh()
+Check(#sounds == 1, "refreshing a visible resurrection offer repeated its sound")
+popup.config.moneyToastFrame = true
+popup.config.reviveButton = false
+popup:Refresh()
+Check(popup.cues[revive].shown and not popup.buttonCues[revive.Button1].shown and #sounds == 1,
+    "refreshing an offer must update its frames silently")
 revive:Hide()
+popup.config.reviveButton = true
+local nextOffer = ShowPopup("RESURRECT_NO_TIMER", 1)
+Check(nextOffer == revive and #sounds == 2 and sounds[2] == 8960, "a new offer in the same slot needs its own sound")
+nextOffer:Hide()
 popup.config.reviveCue = 1
 revive = ShowPopup("RESURRECT", 1)
-Check(not popup.cues[revive].shown and #sounds == 1, "No mark still marked a resurrection offer")
+Check(not popup.cues[revive].shown and #sounds == 2, "No mark still marked a resurrection offer")
 revive:Hide()
 local other = ShowPopup("CONFIRM_SOMETHING", 1)
 Check((not popup.cues[other] or not popup.cues[other].shown)
