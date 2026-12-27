@@ -474,6 +474,23 @@ local function PaintPick(mod, tile, focus, scope)
     if tile.paintArt then tile.paintArt(not shown or on) end
     tile.tick:SetShown(shown)
     List.PaintSwitch(tile.tick, on, enabled)
+    return shown
+end
+
+local function PlainTileHeight(tile, width, reserveSwitch)
+    local scale = TICK / tile.tick:GetHeight()
+    tile.tick:SetScale(scale)
+    local text = P.HM.GetControlLabel(tile)
+    if not text then return TILE_H end
+    local room = reserveSwitch and math.ceil(tile.tick:GetWidth() * scale) + TILE_GAP or 0
+    text:ClearAllPoints()
+    text:SetPoint("LEFT", tile, "LEFT", TILE_GAP, 0)
+    text:SetWidth(width - 2 * TILE_GAP - room)
+    text:SetWordWrap(true)
+    text:SetNonSpaceWrap(true)
+    text:SetMaxLines(0)
+    text:SetHeight(0)
+    return math.ceil(text:GetStringHeight()) + 8
 end
 
 local function PickTile(mod, env, row, part, width, art)
@@ -510,8 +527,6 @@ local function PickTile(mod, env, row, part, width, art)
         text:SetMaxLines(0)
         text:SetHeight(0)
         tile:SetHeight(top + math.max(18, math.ceil(text:GetStringHeight())) + 6)
-    else
-        tile.tick:SetScale(TICK / tile.tick:GetHeight())
     end
     return tile
 end
@@ -522,12 +537,16 @@ function HomesList.PickerRow(mod, env, row, spec, art)
     for _, part in ipairs(mod.homes.PartsOn(spec.home, env.scope)) do
         if mod.homes.HomeOf(part) == spec.home then parts[#parts + 1] = part end
     end
-    local columns = art and math.max(1, math.min(3, math.floor((env.controlWidth + TILE_GAP) / 118))) or 3
+    local columns = math.max(1, math.min(3, math.floor((env.controlWidth + TILE_GAP) / 118)))
     local width = math.floor((env.controlWidth - TILE_GAP * (columns - 1)) / columns)
     local tiles, height = {}, TILE_H
+    local initialFocus = env.ui and mod.inspector.Part(env.ui)
     for index, part in ipairs(parts) do
         local tile = PickTile(mod, env, row, part, width, art)
-        height = math.max(height, tile:GetHeight())
+        local shown = PaintPick(mod, tile, initialFocus, env.scope)
+        -- A hosted module:setting switch can become available on a repaint of this same row.
+        local reserve = shown or mod.adapter.PresenceKey and part.presenceKey and part.presenceKey:find(":", 1, true)
+        height = math.max(height, art and tile:GetHeight() or PlainTileHeight(tile, width, reserve))
         tiles[index], row.widgets[#row.widgets + 1] = tile, tile
     end
     for index, tile in ipairs(tiles) do
@@ -539,7 +558,6 @@ function HomesList.PickerRow(mod, env, row, spec, art)
         local focus = env.ui and mod.inspector.Part(env.ui)
         for _, tile in ipairs(tiles) do PaintPick(mod, tile, focus, env.scope) end
     end
-    Paint()
     M.TrackRefresh(env.ctx, Paint)
     -- EditorAllSettings repaints it on every layout: a new part in focus moves the highlight at once.
     row.repaint = Paint

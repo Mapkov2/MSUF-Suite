@@ -27,7 +27,7 @@ local function Parts(spec, client)
     for _, chunk in ipairs(spec.data) do
         for _, row in ipairs(chunk({ all = 1 }, 1)) do
             if type(row[2]) == "string" then
-                part = { key = row[1], records = {}, absent = row[4] == 0, switch = row.presence }
+                part = { key = row[1], label = row[2], records = {}, absent = row[4] == 0, switch = row.presence }
                 parts[part.key], order[#order + 1] = part, part.key
             else
                 for i = 2, #row do
@@ -166,10 +166,135 @@ local function Catalog(flavor)
     return ns.SuiteCatalog.minimap
 end
 
+-- Exercise the actual picker, including the list switch's anchor and scale. The fixture
+-- supplies a deterministic wrapped font height, not a native font measurement.
+local function PickerWorld(flavor)
+    local W = dofile(root .. "/tools/tests/suite_minimap_harness.lua").New(root, flavor, { clientSecurity = true })
+    local function Ignore() end
+    local T = { colors = { text = { 1, 1, 1 } }, controlHeights = { switchList = 16, buttonMini = 18 } }
+    local P = { T = T, M = { TrackRefresh = Ignore }, Suite = { HostBridge = { Namespace = Ignore } },
+        HM = { GetControlLabel = function(tile) return tile.label end, SkipHistoryCheckpoint = Ignore,
+            SetCommandAction = Ignore, ExcludeFromSearch = Ignore, PlayMenuClickSound = Ignore },
+        Combat = function() return W.combat end, RuleEnabled = function() return true end,
+        MergedRows = { RowShown = Ignore, Editors = {} } }
+    function T.Button(parent, name, width, height)
+        local tile = W.G.CreateFrame("Button", nil, parent)
+        tile:SetSize(width, height)
+        local label = tile:CreateFontString()
+        tile.label = label
+        label:SetText(name)
+        label:SetPoint("LEFT", 12, 0)
+        label:SetPoint("RIGHT", -12, 0)
+        function label:SetMaxLines(lines) self.limit = lines end
+        function label:SetNonSpaceWrap(value) self.split = value end
+        function label:GetStringHeight()
+            return 15 * math.ceil(self:GetStringWidth() / math.max(1, self:GetWidth()))
+        end
+        return tile
+    end
+    for _, file in ipairs({ "Menu/ElementList", "Menu/ElementListOptions", "Menu/EditorHomesList", "Pages/Minimap/MinimapAdapter" }) do
+        setfenv(assert(loadfile(root .. "/MSUF_Suite_Options/" .. file .. ".lua")), W.G)("MSUF_Suite_Options", P)
+    end
+    return W, P
+end
+
+-- The portal switch belongs to a separately loadable module. Its availability
+-- can change on a repaint without replacing the picker row.
+local function PortalSwitch(P, mod, portal)
+    local available, foreign, empty = false, { portal.switch }, {}
+    portal.presenceKey = portal.switch
+    P.Available = function(id) return id == "dungeonPortals" and available end
+    P.catalog = { dungeonPortals = { rules = { showMinimap = {} } } }
+    local list, rule, presence = mod.registry.PresenceFor, mod.rows.Rule, mod.rows.Presence
+    mod.registry.PresenceFor = function(part) return part == portal and foreign or list(part) end
+    mod.rows.Rule = function(key) if key ~= portal.switch then return rule(key) end end
+    mod.rows.Presence = function(part)
+        if part == portal then return empty, false end
+        return presence(part)
+    end
+    return function(row, show)
+        local tile
+        for _, widget in ipairs(row.widgets) do if widget.part == portal then tile = widget end end
+        local label, tick = tile.label, tile.tick
+        local width, height = label:GetWidth(), tile:GetHeight()
+        assert(tick:IsShown() ~= show, "missing portal switch transition")
+        available = show
+        row.repaint()
+        assert(tile.tick == tick and tick:IsShown() == show and tile.label == label, "portal switch did not refresh in place")
+        local _, _, _, x = label:GetPoint()
+        local _, _, _, inset = tick:GetPoint()
+        assert(not show or x + label:GetWidth() < tile:GetWidth() + (inset - tick:GetWidth()) * tick:GetScale(),
+            "available portal switch covers text")
+        assert(label:GetWidth() == width and tile:GetHeight() == height, "portal availability shifted the row")
+        checks = checks + 1
+    end
+end
+
+local function ButtonPicker(flavor, data, parts)
+    local W, P = PickerWorld(flavor)
+    local home, picked, toggled
+    for _, def in ipairs(data.homes) do if def.key == "buttons" then home = def end end
+    local entries, keys = {}, { "presence" }
+    for _, key in ipairs(home.parts) do
+        if not parts[key].absent then entries[#entries + 1] = parts[key] end
+    end
+    local function Keys() return keys end
+    local mod = { adapter = P.MinimapAdapter, homes = { PartsOn = function() return entries end, HomeOf = function() return home end },
+        registry = { PresenceFor = Keys, Dropped = function() return false end, Label = function(part) return part.label end },
+        nav = { SelectPart = function(key) picked = key end },
+        rows = { Rule = Keys, Presence = Keys, SetPresence = function(part) toggled = part.key return true end } }
+    local portals = flavor == "Mainline" and PortalSwitch(P, mod, parts.portals)
+    for _, width in ipairs({ 372, 264 }) do
+        if width == 264 then
+            if portals then parts.portals.label = "Dungeonportal-Schaltfläche" end
+            parts.tracking.label, parts.mail.label = "Aufspür-Button", "Postanzeige"
+            parts.crafting.label, parts.zoom.label = "Anzeige für Handwerksaufträge", "Zoom-Button"
+        end
+        local row = { frame = W.G.CreateFrame("Frame"), widgets = {} }
+        local bottom = mod.adapter.PickerRow(mod, { controlWidth = width }, row, { home = home })
+        assert(#row.widgets == (flavor == "Mainline" and 9 or 8), "missing minimap button")
+        if portals then portals(row, true) end
+        for i, tile in ipairs(row.widgets) do
+            local label, tick = tile.label, tile.tick
+            local _, _, _, x, y = tile:GetPoint()
+            local anchor, parent, _, left = label:GetPoint()
+            local _, _, _, inset = tick:GetPoint()
+            local switchLeft = tile:GetWidth() + (inset - tick:GetWidth()) * tick:GetScale()
+            assert(anchor == "LEFT" and parent == tile and label:GetNumPoints() == 1 and label:GetWidth() > 0
+                and left + label:GetWidth() < switchLeft, tile.part.key .. ": switch covers text")
+            assert(label:GetText() == entries[i].label and label.wrapWords and label.split and label.limit == 0, "clipped text")
+            assert(tile:GetHeight() >= label:GetStringHeight() + 4 and y - tile:GetHeight() >= bottom, "label leaves row")
+            assert(x + tile:GetWidth() <= width + 16 and tick:IsShown() and tick:GetHeight() * tick:GetScale() == 14)
+            if i > 1 then
+                local prev = row.widgets[i - 1]
+                local _, _, _, px, py = prev:GetPoint()
+                assert(y == py and x > px + prev:GetWidth() or y < py - prev:GetHeight(), "picker tiles overlap")
+            end
+            picked, toggled = nil, nil
+            tile:Click()
+            assert(picked == tile.part.key and not toggled)
+            picked = nil
+            tick:Click()
+            assert(not picked and toggled == tile.part.key)
+            checks = checks + 1
+        end
+        if portals then portals(row, false) end
+        local tile = row.widgets[1]
+        assert(tile:GetWidth() >= 112, "too many columns for the available width")
+        W.SetCombat(true)
+        row.repaint()
+        assert(not tile.tick.enabled)
+        W.SetCombat(false)
+        row.repaint()
+        assert(tile.tick.enabled)
+    end
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local client = flavor == "Forever" and "forever" or "retail"
     local spec, data = Spec(flavor)
     local parts, order = Parts(spec, client)
+    ButtonPicker(flavor, data, parts)
     local catalog = Catalog(flavor)
     local problems, placed = Problems(data, parts, order, catalog.rules)
     checks = checks + 1
