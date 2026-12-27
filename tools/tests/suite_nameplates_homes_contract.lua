@@ -17,7 +17,7 @@ local function InstallLineMethods(world)
         if not methods[name] then methods[name] = function(self, ...) self[name .. "Args"] = { ... } end end
     end
 end
-local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, beforeCore = InstallLineMethods })
+local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, tocMetadata = true, beforeCore = InstallLineMethods })
 local env, M, world = mw.env, mw.M, mw.world
 local methods = world.widgets.Methods
 methods.SetTextHeight = function(self, value) self.textHeight = value end
