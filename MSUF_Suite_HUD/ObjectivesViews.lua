@@ -383,19 +383,17 @@ end
 function O.UpdateViewBar(self, special)
     local mode, c = O.ViewMode(self), self.config
     local tabs = c.quickViews or mode == "city"
-    local shown = not special and (tabs or self.journeyStep or self.routeIDs) and mode ~= "dungeon"
-        and not (self.focusCombat and c.focusQuestInCombat and not S.editMode)
+    local blocked = special or mode == "dungeon" or (self.focusCombat and c.focusQuestInCombat and not S.editMode)
+    local running = not blocked and O.RouteActive(self)
     local bar = self.viewBar
-    if not shown then
+    if blocked or not (tabs or self.journeyStep or running) then
         if bar then bar:Hide() end
         return 0
     end
     bar = bar or CreateBar(self)
     local list = self.sources.quests
     local ready = list and (list.completedCount or list.readyCount) or 0
-    local route = list and list.readyCount > 0 or false
-    local running = O.RouteActive(self)
-    route = running or route
+    local route = running or list and list.readyCount > 0 or false
     local extra = self.journeyStep and tabs and mode ~= "city" and 20 or 0
     if bar.hasRoute == route and bar.mode == mode and bar.step == self.journeyStep
         and bar.readyCount == ready and bar.running == running and bar.revision == self.textRevision
@@ -422,7 +420,7 @@ function O.UpdateViewBar(self, special)
     else
         bar.zone:Hide() bar.pins:Hide() bar.ready:Hide()
     end
-    if not city and (tabs and route or self.routeIDs) then
+    if not city and (tabs and route or running) then
         Tab(self, bar.route, "", running, width - 28, 28, size)
         RouteIcon(bar.route, running)
     else
@@ -439,7 +437,7 @@ function O.UpdateViewBar(self, special)
         local anchor = tabs and "BOTTOM" or "TOP"
         bar.stepLabel:ClearAllPoints()
         bar.stepLabel:SetPoint("TOPLEFT", bar, anchor .. "LEFT", 0, -3)
-        bar.stepLabel:SetPoint("TOPRIGHT", bar, anchor .. "RIGHT", not tabs and self.routeIDs and -30 or 0, -3)
+        bar.stepLabel:SetPoint("TOPRIGHT", bar, anchor .. "RIGHT", not tabs and running and -30 or 0, -3)
         O.StyleRowText(self, bar.stepLabel, 12)
         bar.stepLabel:SetText(self.journeyStep)
         bar.stepLabel:Show()

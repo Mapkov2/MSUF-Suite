@@ -1498,7 +1498,7 @@ do
     Click(hover, "RightButton")
     lastMenu.buttons["Open quest chain - BtWQuests"]()
     assert(chain == 37)
-    S.Navigation = { owner = true, RouteQuests = function(ids, n)
+    S.Navigation = { owner = { config = { trackerLinks = false } }, RouteQuests = function(ids, n)
         assert(ids[1] == 45 and n == 1, "include zero-XP turn-ins, skip auto-complete")
         S.Navigation.quests, routeCount = ids, n
         return true
@@ -1512,7 +1512,21 @@ do
     Click(bar.route)
     assert(not S.Navigation.quests)
     RouteIcon(false, "after the Suite's navigation stopped")
-    S.Navigation = nil
+    Click(bar.route)
+    config.quickViews = false
+    tracker:Refresh()
+    assert(S.Navigation.quests and tracker.host.shown and bar.shown and tracker.barHeight == 25 and not bar.zone.shown,
+        "an active Navigation route must keep its stop control without quick filters")
+    RouteIcon(true, "without quick filters")
+    combat = true
+    Click(bar.route)
+    assert(S.Navigation.quests, "combat must refuse the stop click")
+    combat = false
+    Click(bar.route)
+    assert(not S.Navigation.quests and not bar.shown and tracker.barHeight == 0, "no start button without quick filters")
+    config.quickViews = true
+    tracker:Refresh()
+    RouteIcon(false, "after restoring quick filters")
     local heading = { text = "Tasks" }
     O.GroupProgress(heading, { { standardQuest = true, complete = true }, { standardQuest = true } })
     assert(heading.text == "Tasks  1/2")
@@ -1530,14 +1544,20 @@ do
         Click(Entry("quests", 41), "RightButton")
         lastMenu.buttons["Plan journey - Shortest Path Forever"]()
         assert(goal[1] == 10 and goal[2] == .5)
+        Click(bar.route)
         config.quickViews = false
         tracker:Refresh()
-        assert(not bar.zone.shown and bar.stepLabel.shown and tracker.barHeight == 25)
+        assert(bar.shown and not bar.zone.shown and bar.stepLabel.shown and tracker.barHeight == 25)
+        RouteIcon(true, "beside the journey step")
+        assert(S.Navigation.quests and bar.stepLabel.point[1] == "TOPRIGHT" and bar.stepLabel.point[4] == -30)
+        Click(bar.route)
+        assert(not S.Navigation.quests and not bar.route.shown and bar.stepLabel.shown and bar.stepLabel.point[4] == 0)
         config.questProviders = false
         tracker:Refresh()
         assert(not bar.shown)
         assert(not listener and not tracker.journeyStep)
     end
+    S.Navigation = nil
 end
 
 -- Burning Steppes: a watched delivery belongs to this log section even if
