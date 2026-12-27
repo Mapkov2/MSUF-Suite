@@ -2102,6 +2102,27 @@ do
         assert(Page.SpellField("b2", "thresholdColor") == "336699" and historyWrites == writes + 1
             and warning.swatch.fill.color[1] == .2, "accept saves and paints one warning color override")
         W.OpenContextColors = openColors
+        local function CopyWarning(color, threshold)
+            local before = config.spellsData
+            assert(pop.more:IsShown(), "missing look action for a warning color")
+            Fire(pop.more, "OnClick")
+            assert(lastDropdown.owner == pop.more and lastDropdown.values[1].value == 6)
+            lastDropdown.onSelect(6)
+            local fields = assert(Page.OwnSpellFields("b1"))
+            assert(fields.thresholdColor == color and fields.threshold == threshold, "incomplete warning look")
+            Page.RunUndo()
+            assert(config.spellsData == before, "warning copy undo")
+        end
+        CopyWarning("336699", 3.5)
+        Fire(warning.reset, "OnClick")
+        assert(Page.SetSpellField("b2", "thresholdColor", "336699"))
+        CopyWarning("336699", nil)
+        Fire(pop.spec, "OnClick")
+        assert(not Page.SpellLook("b2"), "inherited color should not be copied")
+        assert(Page.SetSpellField("b2", "thresholdColor", ""))
+        CopyWarning("", nil)
+        Fire(warning.reset, "OnClick")
+        Fire(pop.all, "OnClick")
         Fire(warning.reset, "OnClick")
         assert(not Page.SpellOverrides().e.b2 and warning.value.text == "5.5" and warning.swatch.fill.color[2] == 1,
             "the linked reset restores the shared warning threshold and color")

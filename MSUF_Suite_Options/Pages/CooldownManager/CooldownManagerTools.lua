@@ -311,7 +311,7 @@ end
 -- A bulk edit only copies appearance. Conditions, sounds and spell IDs stay
 -- individual. The currently selected shared/spec scope owns the changes.
 local LOOK = { "glowStyle", "glowColor", "desat", "swipe", "cdAlpha", "readyAlpha", "blackCooldown", "timeText",
-    "stackText", "textTop", "chargeSwipe", "chargeEdge", "threshold", "tenthsSeconds", "barColor", "showGCD" }
+    "stackText", "textTop", "chargeSwipe", "chargeEdge", "threshold", "thresholdColor", "tenthsSeconds", "barColor", "showGCD" }
 function Page.SpellLook(key)
     local fields = Page.OwnSpellFields(key)
     local look = {}
