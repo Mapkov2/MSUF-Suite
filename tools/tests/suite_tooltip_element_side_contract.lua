@@ -132,6 +132,7 @@ local function NewTooltip(name)
     function tip:GetName() return name end
     function tip:GetLeftLine() return title end
     function tip:GetOwner() return self.owner end
+    function tip:IsOwned(owner) return self.owner == owner end
     function tip:GetAnchorType() return self.anchorType, 0, 0 end
     function tip:SetAnchorType(anchor) self.anchorType = anchor end
     function tip:SetOwner(owner, anchor)
@@ -228,11 +229,12 @@ local function LoadHost(flavor, provider)
     MSUF_SetFontChecked, MSUF_EnsureDB, MSUF_RegisterAnyEditModeListener = Noop, Noop, Noop
     MSUF_NS = { Optional = function(name) return _G[name] end, Require = function(name) return assert(_G[name], name) end,
         ExportPublic = function(name, value) _G[name] = value return value end, Translate = function(text) return text end,
-        Util = { IsSecret = No, InCombat = No }, Client = { TaggedSecrets = flavor == "Mainline" }, Specialization = {},
+        Util = { IsSecret = No, InCombat = No }, Client = { IsRetail = true, TaggedSecrets = flavor == "Mainline" }, Specialization = {},
         Lifecycle = { OwnSystemFrame = function(_, frame) return frame end }, EditMode = {} }
     assert(loadfile(hostTooltips))("MidnightSimpleUnitFrames", MSUF_NS)
     local tooltips = MSUF_NS.Tooltips
     MSUF_HostAPI = { version = 1, ApplyUIScaleProfile = Noop, SetResourceStack = Noop, SetUnitFrameTooltipSetting = Noop,
+        GetSharedUnitTooltipOwner = tooltips.GetSharedUnitTooltipOwner,
         GetNativeUnitFrameTooltip = function() return tooltips.NativeUnitTooltip end,
         GetUnitFrameTooltipSetting = function(key) return tooltips.GetGeneral()[key] end,
         SetUnitFrameTooltipPanelStyler = tooltips.SetPanelStyler }
@@ -375,6 +377,58 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
                     host.HideUnit(unitFrame)
                 end
             end
+        end
+
+        if provider == "GAME" then
+            label = flavor .. ", native unit tooltip: "
+            At(RIGHT)
+            MSUF_DB.general.unitTooltipAnchor = "EXTERNAL"
+            if not host.NativeUnitTooltip then
+                local defaultAnchor = GameTooltip_SetDefaultAnchor
+                GameTooltip_SetDefaultAnchor = function(t, frame)
+                    defaultAnchor(t, frame)
+                    t:SetOwner(UIParent, "ANCHOR_NONE")
+                end
+                local tip = HoverUnit()
+                Check(tip:GetOwner() == UIParent, label .. "the external anchor was not applied")
+                Expect(tip, unitFrame, RIGHT, "externally anchored unit")
+                host.HideUnit(unitFrame)
+                Check(not tip:IsShown(), label .. "external tooltip survived leave")
+                GameTooltip_SetDefaultAnchor = defaultAnchor
+            end
+            for _, anchor in ipairs({ "CURSOR", "FIXED" }) do
+                MSUF_DB.general.unitTooltipAnchor = anchor
+                local tip = HoverUnit()
+                Expect(tip, unitFrame, RIGHT, anchor)
+                Check(tip:GetOwner() == (host.NativeUnitTooltip and UIParent or unitFrame), label .. "wrong native owner")
+                host.HideUnit(unitFrame)
+                if tip == GameTooltip then
+                    -- Another addon calls SetOwner during the first build, before Show can trigger a later OnHide.
+                    local callbacks = postCalls[TooltipDataProcessor.AllTypes]
+                    local function TakeOver(t)
+                        table.remove(callbacks, 1)
+                        t:SetOwner(UIParent, "ANCHOR_NONE")
+                        t:SetPoint("TOP", UIParent, "TOP", 0, -9)
+                        t:SetUnit("target")
+                    end
+                    GameTooltipDefaultContainer = NewRegion("Frame", UIParent)
+                    GameTooltipDefaultContainer:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -9, 85)
+                    for _, scoped in ipairs({ true, false }) do
+                        details.config.unitFrameAnchor, details.config.uiElementAnchor = scoped and 5 or 1, scoped and 5 or 1
+                        details:Refresh()
+                        table.insert(callbacks, 1, TakeOver)
+                        HoverUnit()
+                        local point, parent, _, _, y = tip:GetPoint(1)
+                        Check(point == "TOP" and parent == UIParent and y == -9, label .. "moved a new owner's tooltip")
+                        host.HideUnit(unitFrame)
+                        Check(tip:IsShown(), label .. "closed a new owner's tooltip")
+                        tip:Hide()
+                    end
+                    GameTooltipDefaultContainer = nil
+                    At(RIGHT)
+                end
+            end
+            MSUF_DB.general.unitTooltipAnchor = "EXTERNAL"
         end
 
         -- Bars that change while the tooltip is open keep the distance; a steady tooltip is not anchored again.

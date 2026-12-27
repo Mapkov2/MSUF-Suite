@@ -553,15 +553,19 @@ end
 local function AnchorSource(t, data)
     if not canaccesstable(data) or not S.Public(data.type) or data.type == nil then return end
     local isUnit = data.type == Enum.TooltipDataType.Unit
-    local host = NS.HostBridge
+    local host, hostUnit, frame = NS.HostBridge
     if isUnit and t == Lines.NativeUnitTooltip() then
         local owner = host.UnitFrameTooltipOwner(t)
-        return Positions.byID.unitFrame, owner, true
+        return Positions.byID.unitFrame, owner, owner ~= nil
     end
     local owner = t:GetOwner()
-    if not S.Public(owner) or not owner then return nil, nil, isUnit end
-    local id
-    local world = owner == WorldFrame
+    if not S.Public(owner) then owner = nil end
+    if isUnit and host and host.OwnsUnitFrameTooltip then
+        hostUnit, frame = host.OwnsUnitFrameTooltip(t, owner or false)
+        if frame then return Positions.byID.unitFrame, frame, true end
+    end
+    if not owner then return nil, nil, hostUnit end
+    local world, id = owner == WorldFrame
     if owner == UIParent then
         local info = t:GetPrimaryTooltipInfo()
         if PublicTable(info) and S.PublicText(info.getterName) == "GetWorldCursor" then
@@ -576,7 +580,7 @@ local function AnchorSource(t, data)
     elseif owner ~= UIParent then
         id = isUnit and "unitFrame" or "uiElement"
     end
-    return Positions.byID[id], owner, isUnit
+    return Positions.byID[id], owner, hostUnit
 end
 
 -- Explicit SetOwner callers (bags, spells, auras and unit frames) bypass
@@ -586,10 +590,7 @@ local function AnchorData(t, data)
     local primary = t:GetPrimaryTooltipData()
     if not S.Public(primary) or not rawequal(primary, data) then return end
     if not scopedAnchors then return ApplyAnchor(t) end
-    local source, owner, isUnit = AnchorSource(t, data)
-    local host = NS.HostBridge
-    local hostUnit = isUnit and host and host.OwnsUnitFrameTooltip and host.OwnsUnitFrameTooltip(t)
-    ApplyAnchor(t, source, owner, hostUnit)
+    ApplyAnchor(t, AnchorSource(t, data))
 end
 
 -- Plain SetText tooltips have no data post-call. Give them the shared anchor

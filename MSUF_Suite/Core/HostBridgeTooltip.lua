@@ -12,8 +12,21 @@ function HostBridge.UnitFrameTooltipOwner(tooltip)
     if Suite.Public(owner) then return owner end
 end
 
-function HostBridge.OwnsUnitFrameTooltip(tooltip)
-    return HostBridge.UnitFrameTooltipOwner(tooltip) ~= nil
+function HostBridge.OwnsUnitFrameTooltip(tooltip, current)
+    local owner = HostBridge.UnitFrameTooltipOwner(tooltip)
+    if owner == nil then return false end
+    if tooltip ~= GameTooltip then return true end
+    local api = HostBridge.CoreAPI()
+    if not api or not api.GetSharedUnitTooltipOwner then return true end
+    local expected = api.GetSharedUnitTooltipOwner()
+    if not Suite.Public(expected) or not expected then return false end
+    -- AnchorSource supplies a public owner or false. Only the default positioner omits it.
+    if current == nil then
+        current = tooltip:GetOwner()
+        if not Suite.Public(current) then return false end
+    end
+    if current == expected then return true, owner end
+    return false
 end
 
 local function ObserveShownUnit(panel, unit, opts)
