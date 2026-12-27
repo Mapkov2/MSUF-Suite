@@ -236,18 +236,16 @@ local function AdoptLook(db, id, config)
     if not prior and S.catalog[id].look.skinSource then return false end
     return ApplyLookToConfig(id, config, db.globalLook)
 end
--- An explicit appearance (a colour, the module's own look choice or one of
--- its visual settings) settles the module under the active global look.
+-- A look selector also reactivates Class Style colors when leaving Blizzard plates.
 local function AppearanceKey(spec, key)
     local rule, look = spec.rules[key], spec.look
     if key == "enabled" or not rule then return false end
     local lookKey = look and (look.key or look.keyFor and look.keyFor(key))
-    return (rule.color or look and (key == lookKey or look.visualKeys and look.visualKeys[key])) and true or false
+    return (rule.color or look and (key == lookKey or look.visualKeys and look.visualKeys[key])) and true or false, key == lookKey
 end
 local function KeepLook(db, id)
     if Looks.Supports(id) then Looks.Records(db)[id] = db.globalLook end
 end
--- True when the values hold an explicit appearance, which is then settled. Staged profile copies pass their own db.
 function S.SettleLook(db, id, values)
     for key in pairs(values) do
         if AppearanceKey(S.catalog[id], key) then
@@ -574,10 +572,12 @@ end
 local function SetOne(db, id, key, value, config, state, unchanged)
     config[key] = value
     if S.catalog[id].rules.classStyle and S.catalog[id].rules[key].color then config.classStyle = false end
+    local appearance, selectsLook = AppearanceKey(S.catalog[id], key)
     if key == "enabled" and value == true and not unchanged then
         AdoptLook(db, id, config)
-    elseif AppearanceKey(S.catalog[id], key) then
+    elseif appearance then
         KeepLook(db, id)
+        if selectsLook and config.classStyle then Looks.RefreshConfig(id, config) end
     end
     state.error = nil
     S.Apply(id)

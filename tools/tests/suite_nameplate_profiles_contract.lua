@@ -293,6 +293,23 @@ do
     assert(P.ImportModule(original))
 end
 do
+    for _, kind in ipairs(Suite.NameplateKinds.List) do
+        local look, border, back = kind .. "Look", kind .. "BorderColor", kind .. "BackdropColor"
+        assert(S.SetMany("nameplates", { [look] = 3, classStyle = true }))
+        local edge, fill = config[border], config[back]
+        assert(S.SetMany("nameplates", { [look] = 2, [border] = "123456", [back] = "654321", classStyle = true }))
+        assert(config[border] == "123456" and config[back] == "654321")
+        assert(S.Set("nameplates", look, 3))
+        assert(config.classStyle and config[border] == edge and config[back] == fill, "single look missed palette for " .. kind)
+        local full = Decode(assert(P.ExportModule("nameplates"))).settings
+        assert(full[border] == config[border] and full[back] == config[back])
+        assert(S.Set("nameplates", border, "abcdef") and not config.classStyle)
+        assert(S.Set("nameplates", look, 2) and S.Set("nameplates", look, 3))
+        assert(config[border] == "abcdef" and not config.classStyle)
+    end
+    assert(P.ImportModule(original))
+end
+do
     assert(S.SetMany("nameplates", { classStyle = true, enemyLook = 3, neutralLook = 2 }))
     local border = config.enemyBorderColor
     local full = assert(P.ExportModule("nameplates"))
