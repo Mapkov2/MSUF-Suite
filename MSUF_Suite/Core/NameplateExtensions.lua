@@ -135,17 +135,28 @@ function X.ContextEnabled(config, kind)
     return config.plateContextEnabled == true
 end
 
-function X.SeparateContexts(config)
+function X.SeparateContexts(config, carried)
     if config.neutralContextEnabled == nil then
         local kind = X.ContextKind(config, "neutralNpc")
         config.neutralContextEnabled = X.ContextEnabled(config, "neutralNpc")
+        -- A partial import owns only successors of supplied settings, including a shared false.
+        if carried and (config.neutralNpcContextOverride or carried.enemyContextEnabled or carried.plateContextEnabled) then
+            carried.neutralContextEnabled = true
+        end
         if kind == "enemyNpc" and config.neutralContextEnabled then
-            for _, field in ipairs(X.ContextFields) do config["neutralNpc" .. field] = config["enemyNpc" .. field] end
+            for _, field in ipairs(X.ContextFields) do
+                local neutral, enemy = "neutralNpc" .. field, "enemyNpc" .. field
+                config[neutral] = config[enemy]
+                if carried then carried[neutral] = carried[enemy] end
+            end
         end
     end
     for _, scope in ipairs(X.OpacityScopes) do
         local key = X.ContextKeys[scope]
-        if config[key] == nil then config[key] = config.plateContextEnabled == true end
+        if config[key] == nil then
+            config[key] = config.plateContextEnabled == true
+            if carried then carried[key] = carried.plateContextEnabled end
+        end
     end
 end
 

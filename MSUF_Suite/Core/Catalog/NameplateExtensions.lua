@@ -259,9 +259,9 @@ end
 -- neutral defaults so switching back to a preset also clears extensions.
 local spec = NS.SuiteCatalog[id]
 local prepare = spec.prepareConfig
-spec.prepareConfig = function(config)
+spec.prepareConfig = function(config, carried)
     if prepare then prepare(config) end
-    X.SeparateContexts(config)
+    X.SeparateContexts(config, carried)
 end
 local look = spec.look
 for _, rule in ipairs(spec.controls) do

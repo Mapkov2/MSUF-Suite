@@ -250,6 +250,48 @@ do
     VerifyFull(expected)
     assert(P.ImportModule(original))
 end
+do
+    local old = { addon = "MSUF_Suite", module = "nameplates", format = 2,
+        nameplateSections = { layout = true, casts = true } }
+    local X = Suite.NameplateExtensions
+    for _, enabled in ipairs({ true, false }) do
+        old.settings = { plateContextEnabled = enabled }
+        for _, key in pairs(X.ContextKeys) do config[key] = not enabled end
+        local inspect = assert(profiles.Inspect(Encode(old)))
+        assert(inspect.settings.neutralNpcWorldVisible == nil)
+        assert(profiles.Apply(inspect.text))
+        for _, key in pairs(X.ContextKeys) do
+            assert(inspect.settings[key] == enabled and config[key] == enabled, "lost legacy " .. key)
+        end
+        assert(profiles.RestorePrevious())
+        for _, key in pairs(X.ContextKeys) do assert(config[key] == not enabled) end
+    end
+    old.revision = 26
+    old.settings = { plateContextEnabled = true, friendlyContextEnabled = false, enemyNpcScale = 130,
+        enemyNpcOpacity = 72, enemyNpcCastVisibility = 2, enemyNpcWorldVisible = false,
+        enemyNpcDungeonVisible = false, enemyNpcRaidVisible = false, enemyNpcPvPVisible = false }
+    local prepared = assert(profiles.Inspect(Encode(old))).settings
+    assert(prepared.friendlyContextEnabled == false and prepared.friendlyNpcContextEnabled == true)
+    assert(P.ImportModule(Encode(old)))
+    for _, field in ipairs(X.ContextFields) do
+        local key, expected = "neutralNpc" .. field, old.settings["enemyNpc" .. field]
+        assert(expected ~= nil and prepared[key] == expected and config[key] == expected, "lost inherited " .. key)
+    end
+    assert(not X.Visibility(X.Plan(config), "neutralNpc", X.Context("none"), false))
+    old.nameplateSections.casts = nil
+    assert(assert(profiles.Inspect(Encode(old))).settings.neutralNpcCastVisibility == nil)
+    old.settings = { neutralNpcContextOverride = true, neutralNpcWorldVisible = false, enemyNpcWorldVisible = true }
+    prepared = assert(profiles.Inspect(Encode(old))).settings
+    assert(prepared.neutralContextEnabled == true and prepared.neutralNpcWorldVisible == false)
+    assert(prepared.enemyContextEnabled == nil and prepared.friendlyNpcContextEnabled == nil)
+    old.settings = { plateContextEnabled = true, neutralContextEnabled = false, neutralNpcWorldVisible = false,
+        enemyNpcWorldVisible = true }
+    prepared = assert(profiles.Inspect(Encode(old))).settings
+    assert(prepared.neutralContextEnabled == false and prepared.neutralNpcWorldVisible == false)
+    old.settings = {}
+    assert(not next(assert(profiles.Inspect(Encode(old))).settings))
+    assert(P.ImportModule(original))
+end
 local selection = { nameplateSections = { auras = true } }
 local partial = Decode(assert(IO.ExportModule("nameplates", selection)))
 assert(partial.settings.enemyAurasOffsetX == 37 and partial.settings.enemyAurasOffsetY == -11)
