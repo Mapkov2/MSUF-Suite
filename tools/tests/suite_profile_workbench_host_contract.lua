@@ -200,6 +200,24 @@ do
     assert(W.Restore(id) and plates.nameplateDebuffPadding == "3" and env.MSUF_DB.nameplates.fontSize == 23,
         "the restore point skipped nameplate settings")
     assert(skin.accent == 1, "the restore point did not bring its skin profile back")
+
+    local initial = Suite.DB.suite.modules.nameplates
+    local enabled, pulse = initial.enemyBaseFillEnabled, initial.neutralAggroPulse
+    local color, width = initial.enemyBaseFillColor, initial.enemyHealthWidthDelta
+    local changes = { enemyBaseFillEnabled = not enabled, neutralAggroPulse = not pulse,
+        enemyBaseFillColor = color == "1a2b3c" and "aabbcc" or "1a2b3c", enemyHealthWidthDelta = width == 27 and 28 or 27 }
+    local function CheckSection(base, flash, rgb, size)
+        local current = Suite.DB.suite.modules.nameplates
+        assert(current.enemyBaseFillEnabled == base and current.neutralAggroPulse == flash, "wrong reviewed health color switches")
+        assert(current.enemyBaseFillColor == rgb and current.enemyHealthWidthDelta == size, "wrong reviewed color or width")
+    end
+    for _, group in ipairs({ "colors", "layout" }) do
+        Import(assert(Suite.ProfileIO.EncodeNameplateProfile(changes, nil, nil, { nameplateSections = { [group] = true } })))
+        if group == "colors" then CheckSection(not enabled, not pulse, changes.enemyBaseFillColor, width)
+        else CheckSection(enabled, pulse, color, changes.enemyHealthWidthDelta) end
+        assert(core.History.Undo())
+        CheckSection(enabled, pulse, color, width)
+    end
     P.WorkbenchSkinEngine, P.WorkbenchSkinSnapshot, env.C_CVar = function() end, function() end, native
 end
 

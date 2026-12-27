@@ -127,6 +127,16 @@ do
         Field("casts", kind .. "CastIconCombinedHeight", i % 2 == 1, i % 2 == 0)
         Field("casts", kind .. "CastTargetHighlightStyle", i % 2 + 1, 2 - i % 2)
         if i <= 2 then
+            Field("layout", kind .. "HealthWidthDelta", 27, -9)
+            Field("layout", kind .. "RangeAuto", i == 2, i == 1)
+            for _, suffix in ipairs({ "BaseFillEnabled", "RoleColors", "UnitFrameColors", "ColorsInDungeons", "ColorsOutside",
+                "QuestColors", "QuestReactionColors", "AggroFillEnabled", "AggroPulse", "TankMode", "ThreatTransitionEnabled" }) do
+                Field("colors", kind .. suffix, i == 1, i == 2)
+            end
+            for _, suffix in ipairs({ "BaseFillColor", "AggroFillColor", "QuestColor", "QuestNeutralColor", "QuestHostileColor",
+                "TankModeColor", "ThreatTransitionColor" }) do
+                Field("colors", kind .. suffix, i == 1 and "1a2b3c" or "1b2c3d", "aabbcc")
+            end
             Field("colors", kind .. "CastHealthColors", i == 1, i == 2)
             Field("colors", kind .. "CastHealthInterruptible", "445566", "102030")
             Field("colors", kind .. "CastHealthLocked", "665544", "302010")
@@ -147,6 +157,7 @@ do
     end
     assert(S.SetMany("nameplates", source))
     local full = assert(P.ExportModule("nameplates"))
+    Check(Decode(full).settings, "all")
     local exports = {}
     for _, group in ipairs({ "casts", "colors", "layout" }) do
         exports[group] = assert(P.ExportModule("nameplates", { nameplateSections = { [group] = true } }))
@@ -176,7 +187,7 @@ do
     assert(P.ImportModule(full))
     Check(config, "all")
 
-    -- Older layout exports included cast controls, while cast and color exports omitted them.
+    -- Older layout exports included cast and health color controls omitted from their own sections.
     local layout = Decode(exports.layout)
     for key, value in pairs(source) do layout.settings[key] = value end
     assert(S.SetMany("nameplates", target))
@@ -212,7 +223,10 @@ do
     end
     assert(Sparse().neutralCasterEnabled == nil, "a missing per-type switch inherited another type's value")
     old.revision = Support.MigrationStep(root, "Steps.NameplatePerType") - 1
-    assert(Sparse().neutralCasterEnabled == false, "lost a shared pre-split false")
+    old.settings.questReactionColors = false
+    local migrated = Sparse()
+    assert(migrated.neutralCasterEnabled == false, "lost a shared pre-split false")
+    assert(migrated.enemyQuestReactionColors == false and migrated.neutralQuestReactionColors == false)
     old.settings.neutralCasterEnabled = true
     assert(Sparse().neutralCasterEnabled == true, "lost an explicit per-type override")
     local legacy = Decode(exports.casts)

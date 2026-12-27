@@ -40,7 +40,10 @@ function Profiles.SettingGroup(key, rule)
         or section:match("StyleTextures$") then return "colors" end
     if section:lower():find("aura", 1, true) or key:find("Auras", 1, true)
         or key:find("Buffs", 1, true) or key:find("ControlAura", 1, true) then return "auras" end
-    if section == "roleColors" or section == "enemyColors" then return "colors" end
+    if section == "roleColors" or section == "enemyColors" or section == "aggroHealth" or section == "threatDetail" then return "colors" end
+    if section == "enemy" and (key == "enemyRoleColors" or key == "enemyColorsInDungeons" or key == "enemyColorsOutside"
+        or key == "enemyQuestColors" or key == "enemyTankMode") then return "colors" end
+    if section == "plateExtras" and (key == "enemyUnitFrameColors" or key == "questReactionColors") then return "colors" end
     if key:match("RaidRelativeAnchor$") then return "layout" end
     if key:find("Cast", 1, true) or section:lower():find("cast", 1, true) == 1 then return "casts" end
     if key:match("Offset[XY]$") then return "layout" end
