@@ -2090,6 +2090,34 @@ assert(tracker.mplusActive and ticker and tracker.mplus.frame.shown
     and not tracker.rows["entry:quests:43"].shown
     and questUpdates == beforeKeyUpdates,
     "active M+ must replace quest rows and cancel pending quest work")
+do
+    local c, v = tracker.config, tracker.mplus
+    local oldWidth, oldPercent = c.width, c.forcesBarWidth
+    local getWidth, setPoint = v.bar.GetWidth, v.forcesBar.SetPoint
+    -- The timer follows the current content until PlaceHost applies the new tracker width.
+    function v.bar:GetWidth() return tracker.content:GetWidth() - 8 end
+    local offsets = {}
+    function v.forcesBar:SetPoint(point, x, y)
+        offsets[point] = x
+        setPoint(self, point, x, y)
+    end
+    local function CheckForcesWidth(width, percent, expected)
+        c.width, c.forcesBarWidth = width, percent
+        tracker:Refresh()
+        local span = tracker.content:GetWidth() + offsets.TOPRIGHT - offsets.TOPLEFT
+        assert(offsets.TOPLEFT == -offsets.TOPRIGHT and math.abs(span - expected) < .001,
+            ("enemy forces at %d / %d%%: expected %.1f, got %.1f"):format(width, percent, expected, span))
+    end
+    CheckForcesWidth(220, 100, 198)
+    CheckForcesWidth(220, 30, 59.4)
+    CheckForcesWidth(520, 30, 149.4)
+    CheckForcesWidth(220, 30, 59.4)
+    v.bar.GetWidth = getWidth
+    CheckForcesWidth(310, 30, 86.4)
+    v.forcesBar.SetPoint = setPoint
+    c.width, c.forcesBarWidth = oldWidth, oldPercent
+    tracker:Refresh()
+end
 tracker.mplus.bar.OnSizeChanged(tracker.mplus.bar, 400)
 assert(tracker.mplus.thresholds[1].point[4] == 240 and tracker.mplus.thresholds[2].point[4] == 320,
     "timer threshold markers must follow the actual native bar width")

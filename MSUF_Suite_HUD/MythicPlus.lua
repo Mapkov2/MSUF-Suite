@@ -171,8 +171,8 @@ local function ThemeBars(owner)
     view.barText:SetShown(c.timerBarText == true)
     StyleText(view.barText, c, owner.font or S.GlobalFontPath(), 11)
     SetText(view.barText, Clock(view.lastElapsed) .. " / " .. Clock(view.limit))
-    local width = view.bar:GetWidth()
-    if not Finite(width) or width <= 0 then width = math.max(1, (c.width or 310) - 8) end
+    -- Theme runs before placement. Allow 7 per side for the tracker and 4 for the bar.
+    local width = math.max(1, (c.width or 310) - 22)
     for i, tick in ipairs(view.thresholds) do
         tick:ClearAllPoints()
         tick:SetPoint("CENTER", view.bar, "LEFT", width * (i == 1 and .6 or .8), 0)
