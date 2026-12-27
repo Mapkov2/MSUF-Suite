@@ -111,6 +111,7 @@ local ns = { DB = {}, IsCombatLocked = function() return combat end,
 ns.ChatState = Support.ChatStateMock()
 local suite = { catalog = catalogNS.SuiteCatalog, states = { chat = { active = true } }, instances = {},
     Text = function(text) return text end, Config = function() return config end,
+    Public = Suite.Public,
     Finite = function(value) return type(value) == "number" and value == value end,
     CanOpenNativeWindow = function() return not combat end,
     Apply = function(id) applied[#applied + 1] = id end,
@@ -164,7 +165,7 @@ local cornerPatches = {
 }
 local function LoadChat(name)
     local path = root .. "/MSUF_Suite_Chat/" .. name .. ".lua"
-    local patch = arg[2] and cornerPatches[arg[2]]
+    local patch = cornerPatches[arg[3]]
     if patch and patch[1] == name then
         local file = assert(io.open(path, "rb")); local source = file:read("*a"); file:close()
         local first, last = source:find(patch[2], 1, true)
