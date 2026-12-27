@@ -717,6 +717,9 @@ CreateFrame = function()
     watcher = r
     return r
 end
+NS.IsCombatLocked = NS.InCombat
+assert(loadfile(root .. "/MSUF_Suite/Appearance/Bootstrap.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Appearance/CombatGate.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesAuraDraft.lua"))("MSUF_Suite_Options", P)
 local D = P.NameplatesAuraDraft
 -- The page's profile listener (Register.lua fans profile notifications out to P.listeners while the menu is open).
@@ -728,7 +731,7 @@ D.Set("enemyAuraColorsEnabled", false)
 D.Set("enemyAuraColorsAll", "abcdef")
 assert(D.Get("enemyAuraColorsEnabled") == false and config.enemyAuraColorsAll == "ffffff" and changes == 0 and D.Pending())
 watcher.callback()
-assert(changes == 0, "early combat-exit event wrote before lockdown ended")
+assert(changes == 0 and watcher.event == "PLAYER_REGEN_ENABLED", "early combat-exit event lost the pending draft or wrote during lockdown")
 combat = false
 watcher.callback()
 assert(changes == 1 and config.enemyAuraColorsAll == "abcdef" and not D.Pending(), "latest draft was not applied atomically")
@@ -769,6 +772,7 @@ assert(staleSet("121212") == false and staleGet() == "48af97")
 combat = true
 D.Set("enemyAuraColorsAll", "123456")
 D.Discard()
+assert(not watcher.event and not D.Pending(), "discard left an active combat draft")
 combat = false
 watcher.callback()
 assert(config.enemyAuraColorsAll == "48af97", "discarded draft applied")

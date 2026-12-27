@@ -57,13 +57,13 @@ function D.Pending() return draft ~= nil and Owns() end
 function D.Discard()
     draft = nil
     if watcher then watcher:UnregisterEvent("PLAYER_REGEN_ENABLED") end
-    if P.Suite.CombatGate then P.Suite.CombatGate.Cancel("nameplates:aura-draft") end
+    P.Suite.CombatGate.Cancel("nameplates:aura-draft")
     P.Refresh()
 end
 
 local function Flush()
     if P.Combat() then
-        if P.Suite.CombatGate and not P.Suite.IsCombatLocked() then
+        if not P.Suite.IsCombatLocked() then
             if watcher then watcher:UnregisterEvent("PLAYER_REGEN_ENABLED") end
             P.Suite.CombatGate.RunOrDefer("nameplates:aura-draft", Flush)
         end

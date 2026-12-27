@@ -103,8 +103,9 @@ def ordered(addon, files, source=None):
 
 
 
-ordered("MSUF_Suite", ["Core/Platform.lua", "Core/Database.lua", "Core/SessionGold.lua", "Core/SuiteCatalog.lua",
-                       "Core/Catalog/ActionBars.lua", "Core/MinimapStyle.lua", "Core/Suite.lua", "Core/Startup.lua"])
+ordered("MSUF_Suite", ["Core/Platform.lua", "Appearance/Bootstrap.lua", "Appearance/Safety.lua", "Appearance/CombatGate.lua",
+                       "Core/Database.lua", "Core/SessionGold.lua", "Core/SuiteCatalog.lua", "Core/Catalog/ActionBars.lua",
+                       "Core/MinimapStyle.lua", "Core/Suite.lua", "Core/EquipmentProfiles.lua", "Core/Startup.lua"])
 ordered("MSUF_Suite_EditorContent", ["Pages/Minimap/MinimapPreviewArt.lua", "Pages/Minimap/MinimapPreviewPaint.lua",
                                "Pages/Minimap/MinimapPreview.lua", "Pages/Minimap/Minimap.lua"], source="MSUF_Suite_Options")
 ordered("MSUF_Suite_EditorContent", ["Pages/CooldownManager/CooldownManagerData.lua", "Pages/CooldownManager/CooldownManagerLists.lua",

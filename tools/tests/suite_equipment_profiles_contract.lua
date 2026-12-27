@@ -32,7 +32,9 @@ end
 function suite.Finite(value) return type(value) == "number" end
 function suite.Public(value) return value ~= "secret" end
 function suite.PublicText(value) return type(value) == "string" and value or nil end
-function suite.InCombat() return combat end
+local settling = false
+function suite.InCombat() return combat or settling end
+function suite.IsCombatLocked() return combat end
 function suite.Dispatch(callback, ...) return callback(...) end
 function suite.Print() failures = failures + 1 end
 suite.Database = { IsProfileName = function(name) return type(name) == "string" end }
@@ -49,6 +51,8 @@ suite.SuiteProfiles = {
     Active = function() return active end,
     Activate = function(name) switches, active = switches + 1, name return true end,
 }
+assert(loadfile(root .. "/MSUF_Suite/Appearance/Bootstrap.lua"))("MSUF_Suite", suite)
+assert(loadfile(root .. "/MSUF_Suite/Appearance/CombatGate.lua"))("MSUF_Suite", suite)
 assert(loadfile(root .. "/MSUF_Suite/Core/EquipmentProfiles.lua"))("MSUF_Suite", suite)
 local profiles = suite.EquipmentProfiles
 local function Event(event, ...)
@@ -124,4 +128,24 @@ profiles.Assign(2, "Other gear", nil)
 assert(not next(frames[1].events), "removing the last assignment kept the equipment listeners active")
 profiles.Assign(2, "Other gear", "Alternate")
 assert(#frames == 1 and frames[1].events.EQUIPMENT_SWAP_FINISHED, "assigning again did not reuse the event frame")
+-- The player flag can outlast lockdown and the regen event.
+local resume, before = nil, variants
+InCombatLockdown = suite.IsCombatLocked
+suite.AppearancePrimitives.Safety = { Dispatch = suite.Dispatch }
+function C_Timer.NewTimer(delay, run)
+    assert(delay == 0 and not resume)
+    resume = run
+    return { Cancel = function() resume = nil end }
+end
+combat = true
+Event("EQUIPMENT_SWAP_FINISHED", true, 2)
+Flush()
+assert(frames[1].events.PLAYER_REGEN_ENABLED and variants == before)
+combat, settling = false, true
+Event("PLAYER_REGEN_ENABLED")
+Flush()
+assert(variants == before and not frames[1].events.PLAYER_REGEN_ENABLED and suite.CombatGate.IsPending("suite:equipment-profiles"))
+settling = false
+resume()
+assert(variants == before + 1 and suite.CombatGate.GetPendingCount() == 0 and not next(frames[2].events))
 print("Equipment set profile bindings, swap results, combat deferral and profile lifecycle passed")

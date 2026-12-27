@@ -140,6 +140,9 @@ function tools.Close(owner)
 end
 
 private.NS = { InCombat = function() return combat end, Safety = { IsForbidden = function() return false end } }
+private.NS.IsCombatLocked = private.NS.InCombat
+assert(loadfile(root .. "/MSUF_Suite/Appearance/Bootstrap.lua"))("MSUF_Suite", private.NS)
+assert(loadfile(root .. "/MSUF_Suite/Appearance/CombatGate.lua"))("MSUF_Suite", private.NS)
 private.Suite = {
     ToolListWindow = tools, Public = Public, Finite = Finite, PublicText = Text, PublicField = Field,
     Text = function(value) return value end, ClockText = tostring,
@@ -228,6 +231,8 @@ button.click()
 Emit("QUEST_POI_UPDATE")
 assert(#timers == 0)
 
+Emit("PLAYER_REGEN_ENABLED")
+assert(not button.shown and events.PLAYER_REGEN_ENABLED and #timers == 0, "resumed the map during lockdown")
 combat = false
 Emit("PLAYER_REGEN_ENABLED")
 assert(button.shown and not window and not mapCallback)
