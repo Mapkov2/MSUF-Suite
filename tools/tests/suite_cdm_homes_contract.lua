@@ -1568,6 +1568,24 @@ for _, kind in ipairs({ CDM.KIND.AURA_ICON, CDM.KIND.AURA_BAR, CDM.KIND.COOLDOWN
     VisibleHomes("c1")
 end
 mod.inspector.RefreshCurrent = refreshCurrent
+do
+    local k = CDM.KEYS.c1
+    local saved = P.Get(ID, k.readyPulse)
+    for _, kind in ipairs({ CDM.KIND.AURA_ICON, CDM.KIND.COOLDOWN, CDM.KIND.AURA_BAR, CDM.KIND.COOLDOWN }) do
+        assert(mod.nav.Reveal(k.kind))
+        assert(P.SetMany(ID, { [k.kind] = kind, [k.readyPulse] = true }))
+        assert(mod.nav.Reveal(k.readyPulse))
+        local editor, count = assert(ui.readyEditor), 0
+        assert(editor.slot == "c1" and editor.labels:IsShown())
+        for _, widget in ipairs(editor.row.widgets) do
+            if widget:GetParent() == editor.labels and widget:IsShown() then count = count + 1 end
+        end
+        local aura = kind ~= CDM.KIND.COOLDOWN
+        assert(count == (aura and 1 or 2), "stale charge toggle for kind " .. kind)
+        assert((editor.gain and editor.gain:IsShown() or false) == aura and editor.trigger:IsShown() == not aura)
+    end
+    P.Set(ID, k.readyPulse, saved)
+end
 -- Refresh just the inspector, as when returning to the Direction controls.
 -- A full page repaint must not be needed to change either dropdown caption.
 do

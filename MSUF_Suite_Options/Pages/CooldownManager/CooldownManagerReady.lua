@@ -246,9 +246,11 @@ local function Details(self)
     Animation(self, "motion", "pulseMotion", "Animation")
     Band(self, "size", { Field(self, "pulseSize", "Size"), Field(self, "pulseHold", "Hold (s)") })
     local labels = { Field(self, "pulseName", "Spell name") }
-    if not self.aura then labels[2] = Field(self, "pulseCount", "Charges") end
-    Band(self, "labels", labels)
-    if self.aura then
+    local custom = Page.SlotInfo(self.slot).custom
+    if custom or not self.aura then labels[2] = Field(self, "pulseCount", "Charges") end
+    local grid = Band(self, "labels", labels)
+    if custom then self.pulseCount = grid.controls[labels[2].id] end
+    if custom or self.aura then
         self.gain = Page.Label(self.row.frame, "GameFontDisableSmall", Tr("On aura gain"), "muted")
         self.gain:SetSize(self.width, 18)
     end
@@ -309,6 +311,7 @@ local function Refresh(self)
         for _, refresh in ipairs(self.details) do refresh() end
     end
     if self.tabs then
+        if self.pulseCount then self.pulseCount:SetShown(not self.aura) end
         self.bar:SetActive(bar)
         self.display:SetActive(screen)
         self.move:SetEnabled(screen and available and P.EditModeReady())
