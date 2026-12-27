@@ -502,10 +502,11 @@ end
 -- The marks follow the spell options in effect for this specialization and
 -- the spell list's tiles (which know what a bar rule hides); called after
 -- either changes. Writes on change only.
-local function PaintMarks(ui)
+local function PaintMarks(ui, spec, spells)
     ui.firstGuest = nil
-    if ui.hitCount == 0 then return end
-    local spells, grid = Page.EffectiveSpells(), ui.grid
+    if ui.hitCount == 0 then return spells end
+    spells = spells or Page.EffectiveSpells(spec)
+    local grid = ui.grid
     local point = ui.kind ~= KIND.AURA_BAR and "BOTTOMRIGHT"
     for i = 1, ui.hitCount do
         local hit = ui.hits[i]
@@ -534,6 +535,7 @@ local function PaintMarks(ui)
         end
         Page.PaintPlaceBadge(hit, texture, hit, point)
     end
+    return spells
 end
 local function AddOnLeft(ui, anchor, size)
     if not ui.slot then return false end
@@ -571,7 +573,7 @@ end
 
 -- Lays the buttons over what the runtime drew (see Preview.lua for the
 -- holder fields). Writes only what changed.
-local function PaintHits(ui, frame, editable)
+local function PaintHits(ui, frame, editable, spec, spells)
     local items, keys, dims = frame and frame.items, frame and frame.keys, frame and frame.dim
     local tiles, anchor = frame and frame.tiles, frame and (frame.anchor or frame)
     local count = editable and type(items) == "table" and type(keys) == "table" and tonumber(frame.count) or 0
@@ -627,7 +629,7 @@ local function PaintHits(ui, frame, editable)
         plus.pvShown = show
         plus:SetShown(show)
     end
-    PaintMarks(ui)
+    return PaintMarks(ui, spec, spells)
 end
 -- An open popover follows its entry to the icon that holds it now.
 local function FollowPopover(ui)

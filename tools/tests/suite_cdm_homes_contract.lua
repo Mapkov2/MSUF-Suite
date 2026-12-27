@@ -1200,6 +1200,55 @@ do
 end
 local tile = assert(ui.grid:Tile("s133"))
 assert(tile.title:GetText() == "Fireball" and ui.grid.plus:IsShown())
+-- One synchronous binding uses one specialization, even with multiple live bars.
+do
+    local getSpec, overrides, bar = Page.Spec, Page.SpellOverrides, S.CooldownManagerEditorBar
+    local holder, calls, spec = ui.stage.sample, 0, 71
+    local data = { e = {}, s = { [71] = { s133 = { glowStyle = 2 } } } }
+    Page.Spec = function() calls = calls + 1 return spec, "Arms" end
+    Page.SpellOverrides = function() return data end
+    holder.items, holder.keys, holder.count = { holder }, { "s133" }, 1
+    local anchors = { ess = F.env.CreateFrame("Frame"), uti = F.env.CreateFrame("Frame") }
+    S.CooldownManagerEditorBar = function(slot, out)
+        local anchor = anchors[slot]
+        if not anchor then return false end
+        anchor:SetSize(36, 36)
+        out.items[1], out.keys[1], out.anchor, out.count = anchor, "s133", anchor, 1
+        return true
+    end
+    local function Check(hit)
+        assert(hit.key == "s133" and hit.mark:IsShown() == (spec == 71))
+    end
+    for _, id in ipairs({ 71, 72, 71 }) do
+        spec, calls = id, 0
+        Page.PaintBar(ui)
+        Check(ui.hits[1])
+        local dock = calls
+        calls = 0
+        Page.RefreshScreenEditor(true)
+        local hud, seen = calls, 0
+        Page.ScreenPickTargets({}, function(_, surface)
+            seen = seen + 1
+            Check(surface.hits[1])
+        end)
+        assert(seen == 2)
+        calls, ui.grid.valid = 0, false
+        ui.grid:Refresh()
+        assert(tile.mark:IsShown() == (spec == 71))
+        Check(ui.hits[1])
+        local list = calls
+        calls = 0
+        ui.grid:Refresh()
+        assert(dock == 1 and hud == 1 and list == 1 and calls == 1,
+            ("spec reads dock %d HUD %d list %d stable %d"):format(dock, hud, list, calls))
+    end
+    Page.RefreshScreenEditor(false)
+    Page.Spec, Page.SpellOverrides, S.CooldownManagerEditorBar = getSpec, overrides, bar
+    holder.items, holder.keys, holder.count = nil, nil, nil
+    Page.PaintBar(ui)
+    ui.grid.valid = false
+    ui.grid:Refresh()
+end
 -- Reuse the same row for every hidden reason and for a visible spell again.
 do
     local entry, grid = entries[1], ui.grid

@@ -519,12 +519,12 @@ local function BarsSignature()
     end
     return sig
 end
-function Grid:Same(slot, blocked)
+function Grid:Same(slot, blocked, spec)
     local k = KEYS[slot]
     -- The catalog generation comes with the cooldown manager addon.
     local generation = S.CooldownManagerGeneration
     local gen = generation and generation() or 0
-    local spec = Page.Spec() or 0
+    spec = spec or Page.Spec() or 0
     local lists, spells = P.Get(ID, "listsData"), P.Get(ID, "spellsData")
     local cap = k.maxIcons and P.Get(ID, k.maxIcons) or 0
     local hide = k.hideReady and P.Get(ID, k.hideReady) or false
@@ -545,7 +545,7 @@ end
 
 -- Fills one pooled tile from a runtime entry. Returns true while the
 -- client has not loaded the entry's icon yet (asked again next refresh).
-local function PaintTile(tile, entry, key, slot, spells, lit)
+local function PaintTile(tile, entry, key, slot, spells, lit, spec)
     local wasHidden = tile.hidden
     tile.key, tile.name, tile.texture = key, Page.MarkedName(key, entry.name), entry.texture
     tile.known, tile.hidden, tile.family = Plain(entry.known) ~= false, Plain(entry.hidden) == true, EntryFamily(entry, slot)
@@ -576,7 +576,7 @@ local function PaintTile(tile, entry, key, slot, spells, lit)
     if tile.title then
         SetRaw(tile.title, Plain(tile.name) or key)
         local state = tile.hidden and HiddenStatus(tile.hiddenBy) or Page.PlaceText(tile)
-        SetRaw(tile.detail, state or Page.CustomLine(key) or Page.ShortName(slot))
+        SetRaw(tile.detail, state or Page.CustomLine(key, spec, spells) or Page.ShortName(slot))
     end
     PaintEdge(tile, lit)
     tile:Show()
@@ -585,10 +585,10 @@ end
 
 -- Tiles for the entries (pooled; one per key), then the unused ones hidden.
 -- Returns the tile count, the tile of the open popover's entry and whether
--- an icon is still loading.
-function Grid:PaintTiles(entries, slot, openKey, fromGrid)
+-- an icon is still loading, plus the same choices for the preview marks.
+function Grid:PaintTiles(entries, slot, openKey, fromGrid, spec)
     -- Own options in effect for this specialization, as the runtime reads them.
-    local spells = Page.EffectiveSpells()
+    local spells = entries and Page.EffectiveSpells(spec)
     local count, openTile, loading = 0, nil, false
     local byKey = self.byKey
     for key in pairs(byKey) do byKey[key] = nil end
@@ -603,7 +603,7 @@ function Grid:PaintTiles(entries, slot, openKey, fromGrid)
                 self.tiles[count] = tile
             end
             if byKey[key] == nil then byKey[key] = tile end
-            if PaintTile(tile, entry, key, slot, spells, fromGrid and key == openKey) then loading = true end
+            if PaintTile(tile, entry, key, slot, spells, fromGrid and key == openKey, spec) then loading = true end
             if key == openKey then openTile = tile end
         end
     end
@@ -613,7 +613,7 @@ function Grid:PaintTiles(entries, slot, openKey, fromGrid)
         tile:Hide()
     end
     self.count = count
-    return count, openTile, loading
+    return count, openTile, loading, spells
 end
 
 -- Rows of tiles with the + tile last; returns the tiles per row.
@@ -630,9 +630,9 @@ end
 -- Lays out the selected bar's entries; returns the grid height.
 function Grid:Refresh()
     local slot = Page.selected
-    local blocked = Page.EditorBlocked()
+    local blocked, spec = Page.EditorBlocked()
     local popover = Page.popover
-    if self:Same(slot, blocked) then
+    if self:Same(slot, blocked, spec) then
         -- Bar values shown as hints in the open popover may have changed.
         if popover and popover:IsShown() then Page.PaintPopover() end
         return self.height
@@ -643,7 +643,7 @@ function Grid:Refresh()
     local openKey = not fromLive and popover and popover:IsShown() and popover.slot == slot and popover.key or nil
     -- A popover opened from the preview stays on its preview icon.
     local fromGrid = openKey ~= nil and popover.anchor ~= nil and popover.anchor.grid == self
-    local count, openTile, loading = self:PaintTiles(entries, slot, openKey, fromGrid)
+    local count, openTile, loading, spells = self:PaintTiles(entries, slot, openKey, fromGrid, spec)
     local perRow = self:Layout(count)
     self.plus:SetShown(entries ~= nil)
     if blocked then
@@ -676,7 +676,7 @@ function Grid:Refresh()
     if loading then self.valid = false end
     -- The preview marks its icons from these tiles.
     local ui = self.ui
-    if ui and ui.PaintHitMarks then ui.PaintHitMarks() end
+    if ui and ui.PaintHitMarks then ui.PaintHitMarks(spells) end
     return height
 end
 

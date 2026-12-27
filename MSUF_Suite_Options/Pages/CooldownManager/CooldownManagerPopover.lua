@@ -87,10 +87,10 @@ end
 -- "Own options: ..." for tooltips, built once per entry and stored string.
 local customLines, customText = {}, nil
 local customSpec
-function Page.CustomLine(key)
+function Page.CustomLine(key, spec, spells)
     Page.CompleteFields()
     local text = P.Get(ID, "spellsData")
-    local spec = Page.Spec()
+    spec = spec or Page.Spec()
     if customText ~= text or customSpec ~= spec then
         for entry in pairs(customLines) do customLines[entry] = nil end
         customText = text
@@ -98,7 +98,7 @@ function Page.CustomLine(key)
     end
     local line = customLines[key]
     if line == nil then
-        local fields = Page.SpellFields(key, true)
+        local fields = (spells or Page.EffectiveSpells(spec))[key]
         line = false
         if fields then
             local names = {}

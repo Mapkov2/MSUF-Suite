@@ -38,7 +38,7 @@ local function Release()
     owner = nil
 end
 
-local function PaintBar(slot, page, get)
+local function PaintBar(slot, page, get, spec, spells)
     local record = data[slot]
     if not record then
         record = { items = {}, keys = {}, tiles = {} }
@@ -47,7 +47,7 @@ local function PaintBar(slot, page, get)
     local surface = surfaces[slot]
     if not get(slot, record) or not P.Suite.Safety.CanAnchor(record.anchor) then
         Hide(surface)
-        return
+        return spells
     end
     local anchor = record.anchor
     if not surface then
@@ -65,24 +65,32 @@ local function PaintBar(slot, page, get)
     if S.editMode then strata, level = "FULLSCREEN", EDIT_LEVEL end
     if canvas:GetFrameStrata() ~= strata then canvas:SetFrameStrata(strata) end
     if canvas:GetFrameLevel() ~= level then canvas:SetFrameLevel(level) end
-    Page.PaintPreviewIcons(surface, record, true)
+    spells = Page.PaintPreviewIcons(surface, record, true, spec, spells)
     Page.FollowPreviewPopover(surface)
+    return spells
 end
 
-local function Wants(page)
-    return page and page.live and page.previewBody:IsVisible() and not P.Combat()
-        and S.CooldownManagerEditorBar ~= nil and not Page.ForeignSpec() and not Page.EditorBlocked()
+local function ScreenSpec(page)
+    if page and page.live and page.previewBody:IsVisible() and not P.Combat()
+        and S.CooldownManagerEditorBar and not Page.ForeignSpec() then
+        local _, spec = Page.EditorBlocked()
+        return spec
+    end
+end
+
+local function PaintBars(page, spec)
+    owner = page
+    -- The first populated bar resolves the choices for this paint.
+    local get, spells = S.CooldownManagerEditorBar
+    for _, slot in ipairs(slots) do spells = PaintBar(slot.key, page, get, spec, spells) end
 end
 
 -- Called after a live layout settles, and when the menu enters or leaves the editor.
 function Page.RefreshScreenEditor(ready)
     local page = Page.ui
-    if not ready or not Wants(page) then
-        Release()
-        return
-    end
-    owner = page
-    for _, slot in ipairs(slots) do PaintBar(slot.key, page, S.CooldownManagerEditorBar) end
+    local spec = ready and ScreenSpec(page)
+    if not spec then return Release() end
+    PaintBars(page, spec)
 end
 
 -- A frame edge in screen units; nil while the client does not answer it.
@@ -162,9 +170,10 @@ end
 
 -- Switching to an offline specialization does not move or select the live bars.
 function Page.SyncScreenEditor(page)
-    local wanted = Wants(page) == true
+    local spec = ScreenSpec(page)
+    local wanted = spec ~= nil
     if page.screenEditor == wanted then return end
     page.screenEditor = wanted
-    Page.RefreshScreenEditor(wanted)
+    if wanted then PaintBars(page, spec) else Release() end
     if page.PaintPreviewNote then page.PaintPreviewNote() end
 end

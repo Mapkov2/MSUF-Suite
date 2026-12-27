@@ -291,8 +291,8 @@ local function HandleTip(self, entering)
     Page.ShowTip(self, Page.BarName(slot), Tr("Rows and size"))
 end
 
-local function StatusText()
-    local _, specName = Page.Spec()
+local function StatusText(spec, specName)
+    if not spec then spec, specName = Page.Spec() end
     local slot = Page.selected
     local text = specName and format(Tr("Spells for %s."), specName) or ""
     if Page.ForeignSpec() then
@@ -542,24 +542,25 @@ local function SyncHits(ui, frame, dropdown)
         ui.previewReflow = reflow
         ui.PaintPreviewNote()
     end
-    local editable, spec = false
+    local blocked, spec, name = true
     if frame and not frame.compacted and not reflow then
-        local blocked
-        blocked, spec = Page.EditorBlocked()
-        editable = not blocked
+        blocked, spec, name = Page.EditorBlocked()
     end
+    local editable = not blocked
     local data = editable and P.Get(ID, "spellsData")
+    local plus = ui.plus
     -- A pooled holder can replace its keys in place, even at unchanged count.
-    if dropdown and editable and ui.plus.pvShown and ui.plus.frame == frame and ui.kind == frame.kind
+    if dropdown and editable and plus.pvShown and plus.frame == frame and ui.kind == frame.kind
         and ui.hitCount == frame.count and ui.hitContent == frame.contentRevision and ui.hitSpec == spec
         and ui.hitData == data and ui.hitRevision == P.dataRevision then
         Page.RefitPreviewIcons(ui, frame)
     else
-        PaintHits(ui, frame, editable)
+        PaintHits(ui, frame, editable, spec)
         ui.hitContent, ui.hitSpec, ui.hitData, ui.hitRevision = frame and frame.contentRevision, spec, data, P.dataRevision
     end
     if ui.workspace then ui.readyHolder = frame end
     FollowPopover(ui)
+    return spec, name
 end
 
 function PaintDropdown(ui)
@@ -570,12 +571,12 @@ end
 function Page.PaintBar(ui)
     local frame = Render(ui)
     if ui.showAs then Page.PaintShowAs(ui, frame) end
-    SyncHits(ui, frame)
+    local spec, name = SyncHits(ui, frame)
     if ui.workspace and ui.readyEditor then ui.readyEditor:Preview() end
     ui.handle:EnableMouse(true)
     ui.simulate:SetEnabled(not Page.ForeignSpec() and S.CooldownManagerSimulate ~= nil and Page.Running())
     ui.simulate:SetActive(Page.simulating == true)
-    Page.SetRaw(ui.status, StatusText())
+    Page.SetRaw(ui.status, StatusText(spec, name))
 end
 local function ApplyCompact(body, compact)
     local ui = body._cdmUI
@@ -613,7 +614,7 @@ local function BuildBody(section, ui)
     ui.status:SetWordWrap(true)
     ui.status:SetHeight(42)
     ui.PaintPreview = function() Paint(ui) end
-    ui.PaintHitMarks = function() PaintMarks(ui) end
+    ui.PaintHitMarks = function(spells) PaintMarks(ui, nil, spells) end
     if not ui.workspace then P.MenuWorkspace.TrackZoomLayout(body, function()
         if body:IsVisible() and not P.Combat() then FitCanvas(ui, true) end
     end) end

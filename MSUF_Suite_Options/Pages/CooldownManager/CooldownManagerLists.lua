@@ -49,9 +49,9 @@ end
 -- Every spell's choices in effect for the current specialization (shared
 -- choices with this specialization's on top), as the runtime reads them.
 local effectiveData, effectiveSpec, effectiveChoices
-function Page.EffectiveSpells()
+function Page.EffectiveSpells(spec)
     local data = Page.SpellOverrides()
-    local spec = Page.Spec()
+    spec = spec or Page.Spec()
     if not spec then return data.e end
     if effectiveData ~= data or effectiveSpec ~= spec then
         effectiveData, effectiveSpec = data, spec
