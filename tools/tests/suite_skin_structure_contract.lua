@@ -412,11 +412,15 @@ do
     ButtonGroupBaseMixin = { Event = { Selected = "Selected" } }
     DropdownButtonMixin = { Event = { OnMenuOpen = "OnMenuOpen", OnMenuClose = "OnMenuClose" } }
     local refreshedTabs, released, actionRestores = {}, {}, 0
+    local flushRoot
     local function NoAction() return false end
     local NS = {
         DB = { enabled = true },
         IsCombatLocked = function() return false end,
-        Registry = { AddListener = function() end },
+        Registry = { AddListener = function() end, RegisterRootFlush = function(callback)
+            Check(not flushRoot and type(callback) == "function", "invalid or duplicate checkmark root flush")
+            flushRoot = callback
+        end },
         BlizzardYellow = { TrackDropdown = function() end },
         WindowActionSkin = {
             GetExplicitKind = NoAction,
@@ -437,6 +441,7 @@ do
         assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
     end
     local Checkmarks = NS.Checkmarks
+    Check(flushRoot ~= nil, "Checkmarks did not register its closed-window replay")
 
     local categoryList = { ScrollBox = Registry() }
     function categoryList.ScrollBox:ForEachFrame() end

@@ -159,7 +159,6 @@ local function SkinAchievementIcon(group, iconHolder)
 end
 
 local function PaintFilterArrow(arrow, button)
-    if not arrow then return end
     local role = Read(button, "IsEnabled") == false and "disabled" or "blizzardArrow"
     local r, g, b, a = NS.Theme.GetColor(role)
     arrow:SetVertexColor(r, g, b, a or 1)
@@ -170,27 +169,23 @@ local function AttachFilterArrow(group, filter)
     local arrow = filterArrows[filter]
     if not arrow then
         arrow = filter:CreateTexture(nil, "OVERLAY")
-        if type(arrow.SetTexture) == "function" then
-            arrow:SetTexture(ARROW_TEXTURE)
-            arrow:SetSize(12, 12)
-            arrow:SetPoint("RIGHT", filter, "RIGHT", -4, 0)
-            arrow:SetRotation(ARROW_ROTATION)
-        end
+        arrow:SetTexture(ARROW_TEXTURE)
+        arrow:SetSize(12, 12)
+        arrow:SetPoint("RIGHT", filter, "RIGHT", -4, 0)
+        arrow:SetRotation(ARROW_ROTATION)
         filterArrows[filter] = arrow
     end
     group.filterArrow = arrow
     group.filterButton = filter
-    if type(arrow.SetVertexColor) == "function" then PaintFilterArrow(arrow, filter) end
-    if type(arrow.Show) == "function" then arrow:Show() end
+    PaintFilterArrow(arrow, filter)
+    arrow:Show()
 end
 
 local function OnThemeChanged(_, domain)
     if domain ~= "theme" and domain ~= "color" and domain ~= "profile" then return end
     ForEachActiveGroup(function(_, group)
         Kit.RefreshTextColors(group.textColors)
-        if group.filterArrow and type(group.filterArrow.SetVertexColor) == "function" then
-            PaintFilterArrow(group.filterArrow, group.filterButton)
-        end
+        if group.filterArrow then PaintFilterArrow(group.filterArrow, group.filterButton) end
     end)
 end
 
@@ -748,9 +743,7 @@ end
 
 local function CleanupAchievements(group)
     Kit.CancelHidden(group)
-    if group.filterArrow and type(group.filterArrow.Hide) == "function" then
-        group.filterArrow:Hide()
-    end
+    if group.filterArrow then group.filterArrow:Hide() end
     group.filterArrow, group.filterButton = nil, nil
     if not group.textColors then return end
     RestoreSummaryHeading(group)

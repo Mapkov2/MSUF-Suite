@@ -424,9 +424,10 @@ local function FlushDeferredColors()
     end
 end
 local function NotifyColorKey(key)
-    if NS.Registry.NotifyListeners("color", key) or not NS.CombatGate then return end
-    deferredColorKeys[key] = true
-    NS.CombatGate.RunOrDefer("theme:color-notify", FlushDeferredColors)
+    if NS.Registry.NotifyListeners("color", key) == false then
+        deferredColorKeys[key] = true
+        NS.CombatGate.RunOrDefer("theme:color-notify", FlushDeferredColors)
+    end
 end
 function Theme.NotifyColor(key, micro, previous)
     if micro and micro.preset ~= previous then
@@ -486,13 +487,8 @@ function Theme.SetClassColor(key, on)
     return true
 end
 function Theme.MicroPresetBeforeClassColor() return NS.DB.theme.classColorBase.microPreset end
-local function CombatEdgeLocked()
-    local core = NS.SuiteCore()
-    if core and core.IsCombatLocked then return core.IsCombatLocked() end
-    return InCombatLockdown and InCombatLockdown() == true or false
-end
 function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classColor, priorBar, onCombatEdge)
-    local locked = onCombatEdge == true and CombatEdgeLocked() or onCombatEdge ~= true and NS.IsCombatLocked()
+    local locked = onCombatEdge == true and NS.SuiteCore().IsCombatLocked() or onCombatEdge ~= true and NS.IsCombatLocked()
     if locked or not NS.Defaults.theme.colors[key] then return false end
     WriteColor(key, r, g, b, a)
     if classColor ~= nil then

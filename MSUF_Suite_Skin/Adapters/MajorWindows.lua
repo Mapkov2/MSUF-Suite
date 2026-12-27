@@ -381,7 +381,7 @@ local function SkinHousingDashboard(root, state)
     local applied, reason = ApplyGeneric(root, state.owner, HOUSING_MODE)
     if not applied then return false, reason end
     SkinHousingContent(root, state)
-    if MajorWindows.ApplyHousingOverview then MajorWindows.ApplyHousingOverview(root, state) end
+    MajorWindows.ApplyHousingOverview(root, state)
     return true, "applied"
 end
 
@@ -783,7 +783,7 @@ function MajorWindows.Disable(owner)
     local state = MajorWindows.owners[owner]
     if not state then return true end
     if NS.IsCombatLocked() then return false, "combat" end
-    if MajorWindows.DisablePVPButtons then MajorWindows.DisablePVPButtons(state) end
+    MajorWindows.DisablePVPButtons(state)
     if state.housingLists then MajorWindows.DisableHousingOverview(state) end
     if state.profBook then MajorWindows.DisableProfessionBook(state) end
     Owners.Release(state)

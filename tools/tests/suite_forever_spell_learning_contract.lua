@@ -127,7 +127,7 @@ C_SpellBook = {
     end,
 }
 C_Spell = { GetSpellName = function(id) return spellNames[id] or "Spell " .. id end, GetSpellTexture = function() return 1 end }
-local suite = { InCombat = function() return combat or combatEdge end }
+local suite = { InCombat = function() return combat or combatEdge end, IsCombatLocked = function() return combat end }
 assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", suite)
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, suite)
 local ns = {
@@ -570,7 +570,17 @@ assert(not state.learningButton:IsShown() and ns.DB.foreverSpellLearning == fals
 ns.SpellLearning.SetEnabled(true)
 assert(state.learningButton:IsShown() and not panel:IsShown())
 
-local trainerDriver, noticeTimer
+local trainerDriver, noticeTimer, deferredNotice
+ns.CombatGate = {
+    RunOrDefer = function(key, callback)
+        assert(key == "skin:forever-trainer-notice" and combatEdge and not combat)
+        deferredNotice = callback
+    end,
+    Cancel = function(key)
+        assert(key == "skin:forever-trainer-notice")
+        deferredNotice = nil
+    end,
+}
 local oldCreate = CreateFrame
 CreateFrame = function(...)
     trainerDriver = oldCreate(...)
@@ -588,7 +598,7 @@ local trainerEvent = trainerDriver.scripts.OnEvent
 trainerEvent(trainerDriver, "PLAYER_LEVEL_UP", "secret")
 assert(not noticeTimer)
 local beforeNotice = #notices
-combatEdge = true
+combat = true
 trainerEvent(trainerDriver, "PLAYER_LEVEL_UP", 22)
 trainerEvent(trainerDriver, "PLAYER_LEVEL_UP", 23)
 assert(noticeTimer)
@@ -596,17 +606,27 @@ local Flush = noticeTimer
 noticeTimer = nil
 Flush()
 assert(#notices == beforeNotice and trainerDriver.events.PLAYER_REGEN_ENABLED and not noticeTimer)
-combatEdge = false
+combat, combatEdge = false, true
 trainerEvent(trainerDriver, "PLAYER_REGEN_ENABLED")
 assert(noticeTimer)
 Flush = noticeTimer
 noticeTimer = nil
 Flush()
+assert(not trainerDriver.events.PLAYER_REGEN_ENABLED and deferredNotice == Flush and #notices == beforeNotice,
+    "the lingering combat flag must defer the notice without waiting for another regen event")
+combatEdge = false
+deferredNotice()
+assert(not deferredNotice)
 assert(#notices == beforeNotice + 1 and notices[#notices]:find("Training Spell (Rank 2)", 1, true), "only the highest newly trainable rank")
 assert(not notices[#notices]:find("Rank 1", 1, true) and not notices[#notices]:find("Spell 503", 1, true)
     and not notices[#notices]:find("Spell 504", 1, true))
 assert(not trainerDriver.events.PLAYER_REGEN_ENABLED)
+combatEdge = true
+trainerEvent(trainerDriver, "PLAYER_LEVEL_UP", 22)
+noticeTimer()
+assert(deferredNotice and not trainerDriver.events.PLAYER_REGEN_ENABLED)
 ns.SpellLearning.SetTrainerNotice(false)
-assert(not next(trainerDriver.events))
+assert(not next(trainerDriver.events) and not deferredNotice)
+combatEdge = false
 
 print("suite_forever_spell_learning_contract: ok")

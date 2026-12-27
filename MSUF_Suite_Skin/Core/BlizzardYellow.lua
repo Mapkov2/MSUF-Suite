@@ -691,6 +691,6 @@ function BlizzardYellow.GetStatus()
 end
 
 NS.Registry.AddListener(BlizzardYellow, BlizzardYellow.OnThemeChanged)
-if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end
+NS.Registry.RegisterRootFlush(FlushClosedRoot)
 
 return BlizzardYellow

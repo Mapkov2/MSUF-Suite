@@ -25,4 +25,15 @@ protection:Open()
 local rows = spec.rows()
 assert(#rows == 1 and rows[1].itemID == 500 and rows[1].label,
     "the protection list could not resolve its late data provider")
+assert(E.S.BagsProtectionChanged == nil, "this case requires Bags to be unloaded")
+protection:Disable()
+assert(not next(protection.items), "disabling without Bags kept protected items")
+local changes = 0
+E.S.BagsProtectionChanged = function() changes = changes + 1 end
+protection:Refresh()
+protection:Refresh()
+assert(changes == 1, "loading Bags late lost or duplicated the protection update")
+protection:Disable()
+protection:Disable()
+assert(changes == 2, "Bags must see exactly one removal of the last protected item")
 print("Suite inventory protection: shipped provider order, junk safety and list rows passed")

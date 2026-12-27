@@ -105,6 +105,8 @@ assert(P.Get(ID, "itemIDs") == "4304" and writes == before + 1 and input:GetText
     "adding an item is not one undo step")
 local height = items.height
 local line = list.lines[1]
+assert(line.scripts.OnLeave == P.Suite.Safety.HideOwnedTooltip and line.scripts.OnHide == line.scripts.OnLeave,
+    "loot tooltip exits must use the shared ownership check directly")
 assert(line:IsShown() and line.name.text == "Thick Leather" and line.idText.text == "4304" and line.icon.texture == 104304
     and line.name.textColor[1] == .1, "the listed item does not show its icon, name, quality color and ID")
 assert(not list.empty:IsShown(), "the empty note shows under a list")

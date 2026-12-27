@@ -141,7 +141,7 @@ local flushPending = setmetatable({}, { __mode = "k" })
 -- the Forever mailbox with its bags, whose own show handler still has to run a protected emote.
 local function FlushStaleRoot(root)
     if NS.IsCombatLocked() and (NS.Safety.GetProtection(root) or NS.WindowControlPolicy.MailIsOpen()) then
-        if NS.CombatGate and not flushPending[root] then
+        if not flushPending[root] then
             flushPending[root] = true
             NS.CombatGate.RunOrDefer("registry:root:" .. tostring(root), function()
                 flushPending[root] = nil
@@ -173,7 +173,7 @@ local function EvaluateRoot(root)
     local getScript = Safety.GetMethod(root, "GetScript")
     local hasNative = getScript and getScript(root, "OnShow") ~= nil
     if not hasNative then
-        if not CreateFrame or (Safety.NativeLayoutRoot and Safety.NativeLayoutRoot(root))
+        if Safety.NativeLayoutRoot(root)
             or not Safety.CanCreateRegions(root, true) then return false end
     end
     if not rootShowHooked[root] then
@@ -198,7 +198,7 @@ function Registry.ClosedWindowRoot(target, known)
         cachedGetProt = Safety and Safety.GetProtection or nil
         cachedRead = Safety and Safety.Read or nil
     end
-    if not target or not cachedGetProt or not Safety.HookScript or not UIParent then return nil end
+    if not target or not cachedGetProt or not Safety.HookScript then return nil end
     local _, te = cachedGetProt(target)
     if te then return nil end
     known = known or flushClosedKnown

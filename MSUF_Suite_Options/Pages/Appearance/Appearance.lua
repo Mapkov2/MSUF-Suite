@@ -769,7 +769,7 @@ local function FlushCombatPages()
 end
 local function OnCombatEndEvent()
     if Suite.IsCombatLocked() then return end
-    if P.Combat() and Suite.CombatGate then return Suite.CombatGate.RunOrDefer("options:appearance-combat-end", FlushCombatPages) end
+    if P.Combat() then return Suite.CombatGate.RunOrDefer("options:appearance-combat-end", FlushCombatPages) end
     FlushCombatPages()
 end
 local function WatchCombatEnd(pageKey)

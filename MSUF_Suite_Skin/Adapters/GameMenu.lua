@@ -55,7 +55,7 @@ end
 local primaryFont
 local function StyleLabel(button, buttons, launcher)
     local base = GameFontHighlightLarge
-    if not base or not Safety.HasMethod(button, "SetNormalFontObject")
+    if not Safety.HasMethod(button, "SetNormalFontObject")
         or not Safety.HasMethod(button, "SetHighlightFontObject") then return end
     local normal = Safety.Read(button, "GetNormalFontObject")
     local hover = Safety.Read(button, "GetHighlightFontObject")

@@ -31,7 +31,7 @@ local function SpecCount()
 end
 
 local function OnEnter(button)
-    if not GameTooltip or NS.Safety.IsForbidden(GameTooltip) then return end
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(button, "ANCHOR_LEFT")
     MM.ScaleTooltip(button)
     GameTooltip:SetText(S.Text("Quick specialization"))

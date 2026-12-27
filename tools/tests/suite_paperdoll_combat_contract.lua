@@ -22,7 +22,7 @@ local function Region()
     function region:CreateTexture() writes = writes + 1 return Region() end
     return region
 end
-local pending, watcher = {}, nil
+local pending, watcher, flushRoot = {}, nil, nil
 local suiteArt = false
 local NS = { IsCombatLocked = function() return combat end,
     ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end },
@@ -31,7 +31,8 @@ local NS = { IsCombatLocked = function() return combat end,
     Defaults = { theme = { iconBorderStyle = "quality" } },
     Theme = { GetColor = function() return 1, 1, 1, 1 end },
     Client = { IsAddOnLoaded = function() return true end },
-    Registry = { WatchSettings = function(callback) watcher = callback end, GetSurface = function() return nil end },
+    Registry = { RegisterRootFlush = function(callback) flushRoot = callback end,
+        WatchSettings = function(callback) watcher = callback end, GetSurface = function() return nil end },
     SuiteOwnership = { Owns = function() return false end, Owned = function() return false end },
     GenericWindows = { IsCategoryEnabled = function() return true end },
     CombatGate = {
@@ -59,6 +60,7 @@ NS.Surface = { Attach = function(target)
 end, SetVisible = Noop }
 NS.Surface.Ensure = NS.Surface.Attach
 Load("Rendering/IconSkin.lua")
+Check(type(flushRoot) == "function", "icons did not register their closed-window replay")
 Load("Adapters/AdapterKit.lua")
 Load("Adapters/PaperDollChrome.lua")
 CharacterFrame, CharacterHeadSlot = Region(), Region()

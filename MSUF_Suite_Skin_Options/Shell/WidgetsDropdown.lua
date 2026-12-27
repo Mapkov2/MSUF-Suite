@@ -140,7 +140,7 @@ end
 
 local function ShowFullLabel(button)
     local tooltip = GameTooltip
-    if not tooltip or NS.Safety.IsForbidden(tooltip) or NS.IsCombatLocked() then return end
+    if NS.Safety.IsForbidden(tooltip) or NS.IsCombatLocked() then return end
     local title = TruncatedText(button.fieldLabel)
     local value = TruncatedText(button.caption)
     if not (title or value) then return end

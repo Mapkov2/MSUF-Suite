@@ -115,6 +115,24 @@ if arg[2] == "Forever" then
     F.Settle()
     assert(not overrides.B and not overrides.F12 and overrides.I == "OPENALLBAGS",
         "the new key did not take over after combat")
+    do
+        local replay
+        F.NS.CombatGate = {
+            RunOrDefer = function(key, callback)
+                assert(key == "bags:backpack-bindings")
+                replay = callback
+            end,
+            Cancel = function(key) if key == "bags:backpack-bindings" then replay = nil end end,
+        }
+        local module = F.P.BagsModule
+        F.fighting = true
+        F.P.EquippedBags.ResumeBackpackBindings(module, true)
+        assert(replay and writes == before + 1, "the combat edge did not hold the binding change")
+        F.fighting, module.active, primary = false, false, "J"
+        replay()
+        assert(writes == before + 1 and overrides.I, "inactive Bags rewrote a binding on replay")
+        module.active, primary, F.NS.CombatGate = true, "I", nil
+    end
     F.sizes[5] = 0
     F.Fire("BAG_UPDATE", 5)
     assert(not next(overrides), "Backpack bindings were replaced without an equipped reagent bag")

@@ -1,6 +1,9 @@
 local root = assert(arg[1], "Suite root required")
 local hooks, walks, reads = 0, 0, 0
 local combat = false
+local now = 1
+GetTime = function() return now end
+wipe = function(t) for key in pairs(t) do t[key] = nil end return t end
 local gold, gray = { 1, 0.82, 0, 1 }, { 0.5, 0.5, 0.5, 1 }
 local white = { 1, 1, 1, 1 }
 local disabled = { 0.3, 0.33, 0.37, 1 }
@@ -17,7 +20,8 @@ hooksecurefunc = function(target, method, callback)
         return result
     end
 end
-EventRegistry = { RegisterCallback = Noop, UnregisterCallback = Noop }
+local categoryChanged
+EventRegistry = { RegisterCallback = function(_, _, callback) categoryChanged = callback end, UnregisterCallback = Noop }
 ScrollBoxListMixin = { Event = { OnInitializedFrame = "init" } }
 ButtonGroupBaseMixin = { Event = { Selected = "selected" } }
 
@@ -25,10 +29,10 @@ local NS = { Client = { hasSecrets = false }, Public = function() return true en
     DB = { enabled = true }, IsCombatLocked = InCombatLockdown,
     Theme = { GetColor = function(role) return unpack(role == "disabled" and disabled or desired) end },
     AdapterKit = { textOwners = {} }, QuestText = { colors = {} },
-    Registry = { AddListener = Noop }, BlizzardFontNames = {},
+    BlizzardFontNames = {},
     WindowActionSkin = { HasOwnedStates = Noop, GetExplicitKind = Noop, IsApplied = Noop, DisableOwner = Noop },
 }
-for _, path in ipairs({ "Safety", "BlizzardYellow", "Checkmarks", "NativeMenuRows", "CheckmarksMenus" }) do
+for _, path in ipairs({ "Safety", "Registry", "BlizzardYellow", "Checkmarks", "NativeMenuRows", "CheckmarksMenus" }) do
     assert(loadfile(root .. (path == "Safety" and "/MSUF_Suite/Appearance/" or "/MSUF_Suite_Skin/Core/") .. path .. ".lua"))("MSUF_Suite_Skin", NS)
 end
 
@@ -91,6 +95,20 @@ local panel = { GetSettingsList = function() return { ScrollBox = scroll } end }
 local marks, yellow = NS.Checkmarks, NS.BlizzardYellow
 assert(marks.TrackSettingsCategories(categories, "settings", panel))
 scroll.init(scroll.state, checkbox)
+do
+    local probes = 0
+    function slider:IsSliderEnabled() probes = probes + 1 end
+    scroll.init(scroll.state, music)
+    local afterInit = probes
+    categoryChanged(scroll.state, {})
+    assert(afterInit > 0 and probes == afterInit, "fresh settings row was painted twice in the same frame")
+    scroll.init(scroll.state, music)
+    afterInit = probes
+    now = now + 1
+    categoryChanged(scroll.state, {})
+    assert(probes > afterInit, "a previous frame's settings row was skipped")
+    slider.IsSliderEnabled = nil
+end
 
 -- Initial paint comes from GenericWindows. Master-volume changes re-evaluate
 -- its dependent sliders and can also re-evaluate checkbox rows.

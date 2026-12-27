@@ -8,13 +8,14 @@ securecallfunction = function(callback, ...) return callback(...) end
 local NS = { Client = { hasSecrets = true }, IsSecret = issecretvalue, Public = function(v) return not issecretvalue(v) end,
     DB = { enabled = true }, IsCombatLocked = function() return combat end,
     Theme = { GetColor = function() return .2, .4, .7, 1 end },
-    Registry = { AddListener = function() end }, BlizzardFontNames = {},
+    BlizzardFontNames = {},
     WindowActionSkin = { HasOwnedStates = function() return false end,
         GetExplicitKind = function() return nil end,
         IsApplied = function() return false end, Track = function() end },
     CombatGate = { RunOrDefer = function() error("target refresh queued global work") end } }
 local function Load(name) return assert(loadfile(root .. "/MSUF_Suite_Skin/" .. name .. ".lua"))("MSUF_Suite_Skin", NS) end
 NS.Safety = Load("../MSUF_Suite/Appearance/Safety")
+Load("Core/Registry")
 local yellow, checksArt = Load("Core/BlizzardYellow"), Load("Core/Checkmarks")
 local function Check(value, message) assert(value, message); checks = checks + 1 end
 local function Target(kind)

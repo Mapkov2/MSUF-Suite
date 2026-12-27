@@ -11,12 +11,12 @@ function Editor.Runtime()
 end
 
 function Editor.Test()
-    if not Editor.Runtime() or not NS.TestAFKScreen then return end
+    if not Editor.Runtime() then return end
     local restore
-    if NS.TestAFKScreen(function() if restore then restore() end end) then
-        restore = NS.HostBridge.ParkAFKMenu()
-        return true
-    end
+    local started = NS.TestAFKScreen(function() if restore then restore() end end)
+    if not started then return end
+    restore = NS.HostBridge.ParkAFKMenu()
+    return true
 end
 
 local function Layout() return P.Get(ID, "layout") end
@@ -267,7 +267,7 @@ local function Appearance(ed, container)
     local input = M.BindTextInputAt(ed.ctx, parent, "", 148, -154 + (P.W.TEXT_INPUT_OFFSET or 22), 344,
         function() return Read("Message", "") end, ApplyText, true)
     P.StyleMenuControl(input)
-    if input.SetMaxLetters then input:SetMaxLetters(44) end
+    input:SetMaxLetters(44)
     if input.SetMaxBytes then input:SetMaxBytes(177) end
     P.SetTextPlaceholder(input, "Be right back.")
     ed.input = input

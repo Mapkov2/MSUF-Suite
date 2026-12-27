@@ -102,21 +102,28 @@ local function MakeRegion(kind, parent)
     return region
 end
 
+local Secrets = dofile("tools/tests/suite_test_support.lua").StrictSecrets(".")
+Secrets.GUARD_NAMES.falsy.Public = true
+
 -- 1. GearSwap: bag candidates, unpack fallback, equip/unequip/cursor/drag, combat gating, context menu.
 local function TestGearSwap()
     local combat, casting, cursorItem, cursorInfo = false, nil, false, nil
-    local equippedAction, unequippedSlot, pickedInv, pickedBag, putInBag, openedMenu
+    local equippedAction, unequippedSlot, pickedInv, pickedBag, openedMenu
     _G.wipe = Wipe
     _G.EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION = 0xFFFFFFFD
+    _G.ITEM_QUALITY_COLORS = { [4] = { hex = "|cffa335ee" } }
     local items = {
         [101] = true, -- ilvl 120 in bag 0 slot 2
         [102] = true, -- ilvl 135 in bag 1 slot 4
+        [EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION] = true,
         [0xFFFFFFFE] = true, -- special location ignored
     }
     _G.GetInventoryItemsForSlot = function(slot, out)
         if slot == 1 then for k, v in pairs(items) do out[k] = v end end
     end
+    _G.EquipmentManager_UnpackLocation = function() error("legacy decoder used despite the table decoder") end
     _G.EquipmentManager_GetLocationData = function(packed)
+        assert(packed < EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION, "decoded a special location")
         if packed == 101 then return { isBags = true, bag = 0, slot = 2 } end
         if packed == 102 then return { isBags = true, bag = 1, slot = 4 } end
         return { isBags = false }
@@ -145,7 +152,7 @@ local function TestGearSwap()
     _G.CursorHasItem = function() return cursorItem end
     _G.GetCursorInfo = function() return cursorInfo end
     _G.PickupInventoryItem = function(slot) pickedInv = slot end
-    _G.PutItemInBackpack = function() putInBag = true end
+    _G.PutItemInBackpack = function() error("unequip bypassed the equipment manager") end
 
     local ns = {
         Host = { InCombat = function() return combat end },
@@ -165,7 +172,7 @@ local function TestGearSwap()
         Text = function(s) return s end,
         Number = function(v) return type(v) == "number" and v or nil end,
         String = function(v) return type(v) == "string" and v or nil end,
-        Public = function() return true end,
+        Public = function(value) return not Secrets.IsSecret(value) end,
     }
     Load("MSUF_Suite_CharacterPanel/GearSwap.lua", "MSUF_Suite_CharacterPanel", ns)
     local Swap = assert(ns.GearSwap)
@@ -175,10 +182,15 @@ local function TestGearSwap()
         and list[2].name == "Lower Helm" and list[2].level == 120,
         "bag swap candidates did not sort descending by item level")
 
-    -- Fallback to EquipmentManager_UnpackLocation when GetLocationData is absent (Forever-style).
+    -- Candidates reuses its list. Keep the actual entry across decoder and combat checks.
+    local item = list[1]
+    -- Legacy hosts expose only the tuple decoder.
     local savedGetLoc = _G.EquipmentManager_GetLocationData
     _G.EquipmentManager_GetLocationData = nil
+    _G.EquipmentManager_UnpackLocation = nil
+    assert(#Swap.Candidates(1) == 0, "missing decoders yielded a bag location")
     _G.EquipmentManager_UnpackLocation = function(packed)
+        assert(packed < EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION, "legacy decoder saw a special location")
         if packed == 102 then return false, false, true, false, 4, 1 end
         return false, false, false, false, 0, 0
     end
@@ -187,17 +199,35 @@ local function TestGearSwap()
         "UnpackLocation fallback did not resolve bag candidates")
     _G.EquipmentManager_GetLocationData, _G.EquipmentManager_UnpackLocation = savedGetLoc, nil
 
-    assert(Swap.EquipItem(list[1]) and equippedAction and equippedAction.packed == 102 and equippedAction.slot == 1,
+    assert(Swap.EquipItem(item) and equippedAction and equippedAction.packed == 102 and equippedAction.slot == 1,
         "EquipItem did not run Blizzard's equipment manager action")
     assert(Swap.Unequip(1) and unequippedSlot == 1, "Unequip did not run Blizzard's unequip action")
 
+    assert(Swap.EquipItem({ bag = item.bag, bagSlot = item.bagSlot, slot = 1, link = item.link })
+        and pickedBag[1] == item.bag and pickedBag[2] == item.bagSlot and pickedInv == 1,
+        "an unpacked bag entry did not use the cursor route")
+    pickedBag, pickedInv = nil, nil
+
     -- Combat & casting refusal.
     combat, equippedAction, unequippedSlot = true, nil, nil
-    assert(not Swap.EquipItem(list[1]) and not Swap.Unequip(1) and #Swap.Candidates(1) == 0,
+    assert(not Swap.EquipItem(item) and not Swap.Unequip(1) and #Swap.Candidates(1) == 0,
         "GearSwap did not refuse actions in combat")
     combat, casting = false, "Fireball"
-    assert(not Swap.EquipItem(list[1]) and not Swap.Unequip(1), "GearSwap did not refuse actions while casting")
+    assert(not Swap.EquipItem(item) and not Swap.Unequip(1), "GearSwap did not refuse actions while casting")
+    local stop = Secrets.Watch("MSUF_Suite_CharacterPanel/GearSwap.lua", {
+        strict = true, secretCalls = { "UnitCastingInfo", "GetCursorInfo", "CursorHasItem" },
+    })
+    casting = Secrets.New("string")
+    assert(not Swap.EquipItem(item) and not Swap.Unequip(1) and not equippedAction and not unequippedSlot,
+        "an inaccessible cast allowed a gear action")
     casting = nil
+    cursorInfo, cursorItem = Secrets.New("string"), Secrets.New("boolean")
+    assert(not Swap.PickupSlot(1) and not Swap.EquipCursor(1) and not pickedInv, "unsafe cursor changed gear")
+    local errors = stop()
+    assert(#errors == 0, table.concat(errors, ", "))
+    cursorInfo = "spell"
+    assert(not Swap.PickupSlot(1) and not pickedInv, "pickup displaced a spell on the cursor")
+    cursorInfo = nil
 
     -- Cursor drop & slot pickup.
     cursorItem = true
@@ -212,9 +242,19 @@ local function TestGearSwap()
     assert(#groups == 1 and groups[1].title == "Equip from bags" and #groups[1].rows == 3
         and groups[1].rows[3].label == "Unequip to bags",
         "AppendDetailGroup did not add bag items and unequip row")
+    local hovered
+    local tip = { SetBagItem = function(_, bag, slot) hovered = bag * 100 + slot end }
+    local detail = groups[1].rows[1]
+    detail.tooltip(tip, detail.tooltipArgument)
+    assert(hovered == 104, "gear tooltip did not use the current bag location")
+    combat, hovered = true, nil
+    detail.tooltip(tip, detail.tooltipArgument)
+    assert(not hovered, "gear tooltip read a bag in combat")
+    combat = false
     assert(Swap.OpenMenu({}, 1, true) and openedMenu and openedMenu.title == "Equip from bags" and #openedMenu == 3,
         "OpenMenu did not open quick-swap context menu")
     equippedAction = nil
+    assert(openedMenu[1].text:find("|cffa335eeHigher Helm|r", 1, true), "missing item quality in equipment menu")
     -- Blizzard's menu closes only for an entry that returns nothing.
     local response = openedMenu[1].fn(openedMenu[1].arg)
     assert(equippedAction and equippedAction.packed == 102, "context menu entry did not equip item")
@@ -649,6 +689,7 @@ end
 local function TestProfessionsPvPAndBagCurrency(isForever)
     local combat, gamepad, bagsOn, bagsAvail = false, false, false, true
     local bagConfig = { enabled = false, currencyIDs = "" }
+    local bagReads = 0
     local charConfig = { currencyFavorites = "" }
     local openedSkill, bookToggles, nativeToggles, visCalls = nil, 0, {}, {}
     local openedMenu
@@ -754,7 +795,10 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
             CanOpenNativeWindow = function() return not combat and not gamepad end,
             Finish = function(fn, ...) return true, fn(...) end,
             Dispatch = function(fn, ...) return fn(...) end,
-            Config = function(id) return id == "bags" and bagConfig or charConfig end,
+            Config = function(id)
+                if id == "bags" then bagReads = bagReads + 1 return bagConfig end
+                return charConfig
+            end,
             Availability = function(id) return id ~= "bags" or bagsAvail end,
             Set = function(id, key, value)
                 if id == "bags" then bagConfig[key] = value else charConfig[key] = value end
@@ -781,7 +825,7 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
         },
         Number = function(v) return type(v) == "number" and v or nil end,
         String = function(v) return type(v) == "string" and v or nil end,
-        Public = function(v) return v ~= nil end,
+        Public = function(v) return not Secrets.IsSecret(v) end,
         Text = function(s) return s end,
         Reputation = { OptionsKey = function() return "r" end },
     }
@@ -816,10 +860,33 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
     end
     assert(ns.Routing.OpenAction(tailoringRow.action) and openedSkill == (isForever and 2948 or 197),
         "Clicking Tailoring did not open Tailoring trade skill")
+    -- Neither load-on-demand window exists before the bootstrap's first call.
+    local book, frame, toggle = ProfessionsBookFrame, ProfessionsFrame, ToggleProfessionsBook
+    ProfessionsBookFrame, ProfessionsFrame = nil, nil
+    ToggleProfessionsBook = function()
+        if isForever then ProfessionsFrame = frame else ProfessionsBookFrame = book end
+        toggle()
+    end
     assert(ns.Routing.OpenAction(fishingRow.action) and bookToggles == 1,
         "Clicking Fishing did not fall back to Professions Book")
     assert(ns.Routing.OpenAction(fishingRow.action) and bookToggles == 1,
         "Clicking Fishing while Professions Book is already shown toggled it closed")
+
+    -- An embedded frame can exist before its book page. Never inspect a hidden visibility value.
+    local page = frame.BookPage
+    ProfessionsBookFrame, ProfessionsFrame, frame.BookPage = nil, frame, nil
+    ToggleProfessionsBook = function() bookToggles = bookToggles + 1 end
+    assert(ns.Routing.OpenAction(fishingRow.action) and bookToggles == 2, "missing book page blocked opening")
+    frame.BookPage, ProfessionsBookFrame = page, book
+    local bookShown, frameShown = book.IsShown, frame.IsShown
+    local hidden = Secrets.New("boolean")
+    book.IsShown = function() return hidden end
+    frame.IsShown = book.IsShown
+    local stop = Secrets.Watch("MSUF_Suite_CharacterPanel/Routing.lua", { strict = true })
+    assert(ns.Routing.OpenAction(fishingRow.action) and bookToggles == 3, "inaccessible book treated as visible")
+    local errors = stop()
+    assert(#errors == 0, table.concat(errors, ", "))
+    book.IsShown, frame.IsShown, ToggleProfessionsBook = bookShown, frameShown, toggle
 
     -- Combat blocks profession opening.
     combat, openedSkill = true, nil
@@ -901,12 +968,18 @@ local function TestProfessionsPvPAndBagCurrency(isForever)
     RightClick("Crests")
     assert(openedMenu and #openedMenu == 1, "Currency right-click showed bag tracking when Bags is unavailable")
     -- Bags ON and available -> checkbox shown, toggles bags.currencyIDs cleanly.
-    bagsAvail = true
+    bagsAvail, bagReads = true, 0
     RightClick("Crests")
+    assert(bagReads == 1, "currency menu read the enabled bag profile twice")
     assert(openedMenu and #openedMenu == 2 and openedMenu[2].text == "Track this currency in bag"
         and openedMenu[2].enabled and openedMenu[2].get(openedMenu[2].data) == false,
         "Currency right-click missing enabled 'Track this currency in bag' checkbox")
+    bagsAvail = false
     openedMenu[2].fn(openedMenu[2].data)
+    assert(bagConfig.currencyIDs == "", "an open menu tracked a currency after Bags became unavailable")
+    bagsAvail, bagReads = true, 0
+    openedMenu[2].fn(openedMenu[2].data)
+    assert(bagReads == 1, "currency toggle read the enabled bag profile twice")
     assert(bagConfig.currencyIDs == "2815", "Tracking currency did not write bags.currencyIDs")
     RightClick("Crests")
     assert(openedMenu[2].get(openedMenu[2].data) == true, "Tracked currency checkbox was not checked")

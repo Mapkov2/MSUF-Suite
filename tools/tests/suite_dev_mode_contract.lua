@@ -229,7 +229,18 @@ assert(not Dev.Set("scriptErrors", "1") and #writes == before, "unlisted diagnos
 assert(Suite.RootDB.devModeCVars == nil, "rejected changes persisted")
 -- Sidebar visibility: hidden by default, shown when pinned, active, or currently open.
 assert(not Dev.HasActiveState() and not Dev.IsShownInMenu(), "fresh Dev Mode must stay hidden in the sidebar")
+do
+    local running = Suite.DevBarAnimation.IsRunning
+    Suite.DevBarAnimation.IsRunning = function() return true end
+    assert(Dev.HasActiveState(), "bar animation alone did not surface Dev Mode")
+    Suite.DevBarAnimation.IsRunning = running
+    assert(not Dev.HasActiveState(), "stopped bar animation kept Dev Mode visible")
+end
 local refreshes = 0
+MSUF2 = {}
+Run("show")
+assert(Dev.IsShownInMenu(), "a loaded menu without sidebar refresh lost the pin")
+Run("hide")
 MSUF2 = { RefreshNavAvailability = function() refreshes = refreshes + 1 end }
 Run("show")
 assert(refreshes == 1, "show skipped the loaded sidebar")

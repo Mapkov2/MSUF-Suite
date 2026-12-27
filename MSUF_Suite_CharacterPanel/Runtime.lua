@@ -721,13 +721,13 @@ local function LeaveCombat(_, event)
         end
         return
     end
-    if Host.CombatGate and Host.InCombat() then
+    if Host.InCombat() then
         return Host.CombatGate.RunOrDefer("characterPanel:combat-end", FinishPlayerCombatEnd)
     end
     FinishPlayerCombatEnd(event)
 end
 local function EnterCombat(_, event)
-    if Host.CombatGate then Host.CombatGate.Cancel("characterPanel:combat-end") end
+    Host.CombatGate.Cancel("characterPanel:combat-end")
     Routing.ReleaseGearClick()
     if Module.kind == INSPECT then
         Module.view:CancelWindowGestures()
@@ -788,7 +788,7 @@ function Module:Refresh()
 end
 Module.Enable = Module.Refresh
 function Module:Disable()
-    if Host.CombatGate then Host.CombatGate.Cancel("characterPanel:combat-end") end
+    Host.CombatGate.Cancel("characterPanel:combat-end")
     Routing.RefreshBindings(nil, self.context)
     self.running = nil
     Routing.Sync(nil)

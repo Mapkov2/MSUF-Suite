@@ -68,7 +68,7 @@ local function CombatLogTab()
     if not S.Public(log) or log ~= frame or not S.Public(docked) or not docked or not S.Public(static) or not static then return end
     local tab, primary, selected = ChatFrame2Tab, ChatFrame1Tab, GENERAL_CHAT_DOCK.selected
     if not S.Public(selected) or not selected or not S.Public(tab) or not tab or not NS.Safety.CanAnchor(tab) then return end
-    if S.Public(primary) and primary and not NS.Safety.IsForbidden(primary) then return tab, primary, selected == frame end
+    if S.Public(primary) and not NS.Safety.IsForbidden(primary) then return tab, primary, selected == frame end
 end
 
 function S.ChatCanHideCombatLog()

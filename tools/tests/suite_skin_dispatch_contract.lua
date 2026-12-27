@@ -494,7 +494,7 @@ local marks = {
     Safety = NS.Safety,
     DB = { enabled = true },
     IsCombatLocked = function() return false end,
-    Registry = { AddListener = function() end },
+    Registry = { AddListener = function() end, RegisterRootFlush = assert },
     Theme = { GetColor = function() return 1, 1, 1, 1 end },
     -- BlizzardYellow loads before, WindowActionSkin after these files; no
     -- button here is a window action.

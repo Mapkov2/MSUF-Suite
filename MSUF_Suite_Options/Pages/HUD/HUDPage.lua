@@ -210,7 +210,7 @@ local function Shell(ui, tab)
     local preview = tab.preview and P.HUDPagePreview.For(ui, tab) or nil
     shell = P.EditorShell.Attach(ui.ctx, { module = tab.registry, body = panel, previewPage = ui, title = tab.label, preview = preview,
         adapter = P.HUDPageAdapter.For(tab) or nil })
-    if tab.registry == "characterPanel" and P.CharacterPanelLooks then P.CharacterPanelLooks.Attach(ui.ctx, shell) end
+    if tab.registry == "characterPanel" then P.CharacterPanelLooks.Attach(ui.ctx, shell) end
     if tab.registry == "afkScreen" then P.AFKEditor.Attach(ui, shell) end
     if mod.adapter.RowShown then P.MergedRows.Watch(ui.ctx, tab.registry) end
     shell.hudTab = tab

@@ -252,8 +252,7 @@ end
 
 function WindowActionSkin.DeferClosed(button, known)
     if NS.DB and NS.DB.enabled == false then return false end
-    local closedRoot = NS.Registry.ClosedWindowRoot
-    local root = closedRoot and closedRoot(button, known) or nil
+    local root = NS.Registry.ClosedWindowRoot(button, known)
     if not root then return false end
     local bucket = deferredActions[root]
     if not bucket then
@@ -265,4 +264,4 @@ function WindowActionSkin.DeferClosed(button, known)
 end
 
 NS.Registry.AddListener(WindowActionSkin, WindowActionSkin.OnThemeChanged)
-if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end
+NS.Registry.RegisterRootFlush(FlushClosedRoot)

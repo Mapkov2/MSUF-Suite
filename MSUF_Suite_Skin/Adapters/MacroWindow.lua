@@ -147,13 +147,13 @@ local function FollowsDividerLeft(region)
 end
 
 local function StyleFrameRegions(state, ...)
-    local title = _G.CREATE_MACROS
+    local title = NS.SuiteCore().PublicText(_G.CREATE_MACROS)
     for index = 1, select("#", ...) do
         local region = select(index, ...)
         if Safety.HasMethod(region, "GetTexture")
             and (TexturePath(region) == divider or FollowsDividerLeft(region)) then
             HideNative(state, region)
-        elseif Public(title) and type(title) == "string" and Read(region, "GetObjectType") == "FontString"
+        elseif title and Read(region, "GetObjectType") == "FontString"
             and Read(region, "GetText") == title then
             NS.BlizzardYellow.SetSettingsText(state.titles, region, "title")
         end

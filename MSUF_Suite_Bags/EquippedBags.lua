@@ -15,7 +15,8 @@ local function HasReagentBag()
 end
 
 local function FinishBackpackBindings()
-    if P.BagsModule and P.BagsModule.active and not NS.InCombat() then Equipped.RefreshBackpackBindings(P.BagsModule) end
+    local module = P.BagsModule
+    if module.active and not NS.InCombat() then Equipped.RefreshBackpackBindings(module) end
 end
 
 function Equipped.ClearBackpackBindings()

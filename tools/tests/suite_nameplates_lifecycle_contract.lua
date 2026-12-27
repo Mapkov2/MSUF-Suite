@@ -72,6 +72,7 @@ local NS = {
         return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
     end,
     IsCombatLocked = function() return combat end,
+    InCombat = function() return combat end,
     ResolveTexture = function(key) return key end,
 }
 NS.PublicFunction = function(value) return NS.Public(value) and type(value) == "function" end

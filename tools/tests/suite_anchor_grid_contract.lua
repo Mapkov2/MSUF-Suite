@@ -414,6 +414,14 @@ do
     Check(tip.lines[1] == Tr(LABELS[holder.cells[3].point]), "the cell tooltip does not name its point")
     MenuWorld.FireScript(holder.cells[3], "OnLeave")
     Check(not tip.shown, "leaving a cell kept its tooltip")
+    env.GameTooltip = nil
+    MenuWorld.FireScript(holder.cells[3], "OnEnter")
+    MenuWorld.FireScript(holder.cells[3], "OnHide")
+    env.GameTooltip = tip
+    MenuWorld.FireScript(holder.cells[3], "OnEnter")
+    Check(tip.shown and tip.owner == holder.cells[3], "a returning tooltip did not follow the cell")
+    MenuWorld.FireScript(holder.cells[3], "OnHide")
+    Check(not tip.shown, "hiding a cell kept its tooltip")
     P.S.Set("buffReminders", "enabled", true)
     P.Refresh()
     mw:RunTimers(1000)

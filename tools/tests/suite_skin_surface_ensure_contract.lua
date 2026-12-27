@@ -458,8 +458,11 @@ do
 
     -- An unprotected window opened in combat paints at once. A protected one, and
     -- the Forever mailbox before its protected reading emote, wait for its end.
-    local jobs, mailOpen, flushed = {}, false, nil
-    NS.CombatGate = { RunOrDefer = function(key, job) jobs[key] = job end }
+    local jobs, mailOpen, flushed, scheduled = {}, false, nil, 0
+    NS.CombatGate = { RunOrDefer = function(key, job)
+        scheduled = scheduled + 1
+        jobs[key] = job
+    end }
     NS.WindowControlPolicy = { MailIsOpen = function() return mailOpen end }
     local function EndCombat()
         locked, mailOpen = false, false
@@ -471,6 +474,9 @@ do
     locked, flushed = true, flushCount
     closedWin:Show()
     implicitWin:Show()
+    implicitWin.shown = false
+    implicitWin:Show()
+    Check(scheduled == 1, "repeated protected opens did not share one combat replay")
     Check(closedPaints == 2 and closedState.stale == nil and flushCount == flushed + 1,
         "an unprotected window opened in combat kept its old colors")
     Check(implPaints == 1 and implState.stale == true, "a protected window was painted in combat")

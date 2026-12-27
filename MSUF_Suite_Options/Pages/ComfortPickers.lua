@@ -124,9 +124,7 @@ function P.ComfortDungeonMenu(anchor)
         end
     end)
 end
-local function HideOwnedTip(owner)
-    if GameTooltip then NS.Safety.HideOwnedTooltip(owner) end
-end
+local HideOwnedTip = NS.Safety.HideOwnedTooltip
 local function NativeItemID(text)
     local id = type(text) == "string" and tonumber(text)
     return NS.Finite(id) and id > 0 and id < 2147483647 and id % 1 == 0 and id or nil

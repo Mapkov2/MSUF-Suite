@@ -76,6 +76,7 @@ local NS = {
     Registry = {
         QueueJob = function(fn) fn() end,
         AddListener = function(owner, callback) listeners[owner] = callback end,
+        RegisterRootFlush = assert,
         RemoveListener = function(owner) listeners[owner] = nil end,
         GetSurface = function(frame) return surfaces[frame] end,
         RegisterSurface = function(frame, state)

@@ -57,6 +57,7 @@ F.M.pages.suite_hud.build(ctx)
 local ui = assert(Page.ui)
 Page.Choose(ui, "afkScreen")
 local ed = assert(ui.shells.afkScreen.afkEditor)
+assert(ed.input.maxLetters == 44 and ed.input.maxBytes == 177, "AFK message lost its character or byte limit")
 local testButton = ui.actionBars.afkScreen.topActions.testAFK
 local point = testButton.points[1]
 assert(point[1] == "RIGHT" and point[2] == ed.enabled and point[3] == "LEFT")
@@ -270,6 +271,12 @@ menu.RestoreMinimizedSlashMenu = function(frame, immediate)
     menu.minimizedBar:Hide()
     frame:Show()
 end
+combat = true
+assert(not action[2]() and not closed and menu.frame:IsShown(), "AFK test started in combat")
+combat = false
+NS.AFKView = nil
+assert(not action[2]() and not closed and menu.frame:IsShown(), "missing HUD runtime parked the menu")
+NS.AFKView = A
 assert(action[2]() and not menu.frame:IsShown() and menu.minimizedBar:IsShown())
 closed()
 assert(menu.frame:IsShown() and not menu.minimizedBar:IsShown())

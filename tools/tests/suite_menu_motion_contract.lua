@@ -331,7 +331,18 @@ do
     local legacy = env.CreateFrame("Frame", nil, parent)
     legacy:SetSize(240, 200)
     Panel.AttachScroll(legacy)
+    legacy.clip:SetSize(0, 200)
+    legacy:SetWidth(0)
+    Panel.Scroll(legacy, 0)
+    Check(legacy.content:GetWidth() == parent:GetWidth() - 2, "scroll: lost parent width before first layout")
+    legacy:SetParent(nil)
+    Panel.Scroll(legacy, 0)
+    Check(legacy.content:GetWidth() == 1, "scroll: detached holder needs the minimum width")
+    legacy:SetParent(parent)
+    legacy:SetWidth(240)
     legacy.clip:SetSize(240, 200)
+    Panel.Scroll(legacy, 0)
+    Check(legacy.content:GetWidth() == 240, "scroll: a measured clip must take precedence")
     Panel.Thumb(legacy, legacy.clip, 600, 0)
     Check(legacy.scrollThumb ~= nil and legacy.scrollThumb:IsShown(), "scroll: an older host lost its fallback scrollThumb")
     local preview = env.CreateFrame("Frame", nil, parent)
@@ -340,6 +351,11 @@ do
     Check(preview.scrollThumb ~= nil and preview.scrollThumb:IsShown(), "scroll: a plain preview frame lost its scrollThumb")
     T.StyleScrollFrame = style
 end
+
+-- A blocked first click never created the host's pooled dropdown list.
+Without(env, "MSUF2NativeDropdownScroll", function()
+    P.HM.FollowDropdownRows({ _msuf2DropdownFocus = function() error("focused a row before the list opened") end })
+end)
 
 -- Try a choice through the actual host grid. The display changes, the value and the
 -- live module do not. Older hosts retain the ordinary click path.

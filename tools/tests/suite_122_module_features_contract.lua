@@ -126,10 +126,9 @@ S.CreateFontString = function()
     return label
 end
 S.Text=function(value) return value end
-NS.SuiteCore=function() return {Suite=S,InCombat=NS.InCombat} end
+NS.SuiteCore=function() return {Suite=S,Safety=platform.Safety,InCombat=NS.InCombat} end
 NS.IsCombatLocked=NS.InCombat
 NS.Safety={Field=function(v,k) return v and v[k] end, Dispatch=function(fn,...) return fn(...) end}
-NS.Safety.HideOwnedTooltip = dofile(root .. "/tools/tests/suite_test_support.lua").LoadPlatform(root).Safety.HideOwnedTooltip
 local priceCount, scans, selection = 0,0,nil
 Enum.ItemBind = {OnEquip=2,OnUse=3}
 ITEM_QUALITY_COLORS={[3]={r=0,g=.5,b=1}}
@@ -352,7 +351,13 @@ S.QoLItemGUID=function() return slotGUID end
 P.InventoryView={TransactionOpen=function() return false end,Request=Noop}
 P.BagOffline={Active=function() return false end}
 P.BagsModule.config.bagTools=true
-GameTooltip.SetOwner,GameTooltip.SetHyperlink,GameTooltip.AddLine,GameTooltip.Show=Noop,Noop,Noop,Noop
+-- Bags receives the core namespace directly, unlike the skin adapter above.
+NS.Safety = platform.Safety
+local tooltipOwner
+function GameTooltip:SetOwner(owner) tooltipOwner = owner end
+function GameTooltip:IsOwned(owner) return tooltipOwner == owner end
+function GameTooltip:Hide() tooltipOwner = nil end
+GameTooltip.SetHyperlink,GameTooltip.AddLine,GameTooltip.Show=Noop,Noop,Noop
 C_SpellBook={IsSpellKnown=function() return true end}
 C_Spell={GetSpellName=function() return "Disenchant" end,GetSpellTexture=function() return 1 end}
 C_TooltipInfo={GetBagItem=function() return {lines={}} end}
@@ -374,6 +379,7 @@ action()
 local paint=actions.Begin(P.InventoryView)
 paint({itemID=3,bag=0,slot=1,link="item:3",classID=4,quality=3,button=SlotWidget()})
 shield:OnEnter()
+assert(tooltipOwner == shield, "the item tooltip belongs to the slot overlay")
 assert(not delegate.type1)
 slotGUID="item-b"
 delegate:PreClick()
@@ -387,6 +393,7 @@ delegate:PreClick()
 assert(delegate.type1=="spell" and delegate.spell==13262 and delegate["target-slot"]==1)
 delegate:PostClick()
 assert(not delegate.type1 and not delegate:IsShown())
+assert(not tooltipOwner, "the item tooltip survived release of its click delegate")
 -- A full lock list says so instead of dropping the click.
 assert(loadfile(root.."/MSUF_Suite/Core/InventoryLists.lua"))("MSUF_Suite",NS)
 local lines,printed={},nil

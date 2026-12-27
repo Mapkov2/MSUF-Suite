@@ -55,6 +55,7 @@ local private = {
             return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
         end,
         IsCombatLocked = function() return combat end,
+        InCombat = function() return combat end,
         ResolveTexture = function(key)
             reads = reads + 1
             return key
@@ -247,7 +248,21 @@ cast:OnEvent("UNIT_SPELLCAST_CHANNEL_START")
 assert(fill.locked and cast.color[1] == .2 and cast.color[3] == .8 and events.PLAYER_REGEN_ENABLED,
     "a replacement whose texture cannot be accessed left the native bar white")
 cast.lockNewFill, fill.locked, fill.slice = false, false, { 1, 1, 1, 1 }
-EndCombat()
+do
+    local replay, inCombat = nil, private.NS.InCombat
+    private.NS.InCombat = function() return true end
+    private.NS.CombatGate = { RunOrDefer = function(key, callback)
+        assert(key == "nameplates:textures")
+        replay = callback
+    end }
+    combat = false
+    local frame = assert(events.PLAYER_REGEN_ENABLED)
+    frame.event(frame)
+    assert(replay and fill.slice, "the native fill changed while the player was still fighting")
+    private.NS.InCombat, private.NS.CombatGate = inCombat, nil
+    replay()
+    assert(not events.PLAYER_REGEN_ENABLED, "the completed texture replay retained its event")
+end
 assert(fill.tint[1] == .2 and fill.tint[3] == .8 and not fill.slice,
     "retry did not finish preparing the replacement region")
 local textureWrites = fill.writes
@@ -1064,7 +1079,6 @@ do
 end
 do
     private.NS.Finite = function(value) return type(value) == "number" end
-    private.NS.InCombat = private.NS.IsCombatLocked
     local path = os.getenv("SUITE_CAST_APPEARANCE_OVERRIDE") or root .. "/MSUF_Suite_Nameplates/CastAppearance.lua"
     assert(loadfile(path))("Nameplates", private)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastOutline.lua"))("Nameplates", private)

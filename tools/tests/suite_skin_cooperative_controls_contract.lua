@@ -76,7 +76,16 @@ end
 
 Load("Core/Registry")
 Load("../MSUF_Suite/Appearance/Cosmetics")
-Load("Rendering/ScrollBarSkin")
+do
+    local register, flushRoot = NS.Registry.RegisterRootFlush
+    NS.Registry.RegisterRootFlush = function(callback)
+        flushRoot = callback
+        register(callback)
+    end
+    Load("Rendering/ScrollBarSkin")
+    NS.Registry.RegisterRootFlush = register
+    Check(type(flushRoot) == "function", "scroll bars did not register their closed-window replay")
+end
 NS.publicAPIMajor, NS.publicAPIMinor = 2, 6
 NS.DB.addonSkins, NS.DB.blizzardWindowsEnabled = { registered = true, enabled = false }, false
 NS.Clamp = function(n, low, high) return math.max(low, math.min(high, tonumber(n) or low)) end

@@ -255,8 +255,10 @@ end
 -- hidden already and only its owner is forgotten.
 local resumeIcon
 local function ReleaseDelegate()
-    if P.NS.CombatGate then P.NS.CombatGate.Cancel("chat:sidebar-delegate") end
-    resumeIcon = nil
+    if resumeIcon then
+        P.NS.CombatGate.Cancel("chat:sidebar-delegate")
+        resumeIcon = nil
+    end
     local owner = delegate and delegate.owner
     if not owner then return end
     delegate.owner = nil
@@ -282,7 +284,7 @@ end
 local function CombatEnd()
     M.context:RemoveEvent("PLAYER_REGEN_ENABLED")
     if not resumeIcon then return end
-    if P.NS.InCombat() and not P.NS.IsCombatLocked() and P.NS.CombatGate then
+    if P.NS.InCombat() and not P.NS.IsCombatLocked() then
         P.NS.CombatGate.RunOrDefer("chat:sidebar-delegate", FinishCombatResume)
         return
     end

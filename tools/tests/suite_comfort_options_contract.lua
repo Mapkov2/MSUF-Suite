@@ -1,6 +1,7 @@
 local root = assert(arg[1])
 local F = dofile(root .. "/tools/tests/comfort_fixture.lua")
 local e = F.New(root, true)
+e.NS.Safety.HideOwnedTooltip = dofile(root .. "/tools/tests/suite_test_support.lua").LoadPlatform(root).Safety.HideOwnedTooltip
 local settings = { fishingComfort = { rod = "", lure = "" }, dataTexts = { suppliesItems = "" }, groupFinderTools = { activities = "" } }
 local state, menu, prompt, calls, anchoredOwner = {}, nil, nil, 0
 local P = { Suite = e.NS, S = e.S, Tr = function(v) return v end, Combat = function() return e.NS.InCombat() end,
@@ -85,9 +86,9 @@ assert(settings.groupFinderTools.activities == "7,8", "an unavailable picker sti
 local controls, refreshers = {}, {}
 P.W = {
     Dropdown = function(_, title)
-        local control = { HookScript = function() end, SetScript = function(self, script, callback)
-            self[script] = callback
-        end }
+        local control = {}
+        function control:SetScript(script, callback) self[script] = callback end
+        control.HookScript = control.SetScript
         controls[title] = control
         return control
     end,
@@ -108,6 +109,8 @@ for _, refresh in ipairs(refreshers) do refresh() end
 local rod = assert(controls["Choose fishing rod from bags"], "fishing rod picker is not a dropdown")
 assert(rod.kind == "dropdown" and rod.meta == "action.rod" and rod.text == "Item41",
     "rod dropdown lost its action identity or selected item")
+assert(rod.OnLeave == e.NS.Safety.HideOwnedTooltip and rod.OnHide == rod.OnLeave,
+    "rod tooltip exits must use the shared ownership check directly")
 rod.OnClick(rod)
 assert(anchoredOwner == rod, "rod dropdown click did not anchor its list")
 menu.entries["Clear selection"].click()

@@ -227,7 +227,7 @@ end
 -- The host's tooltip anchor and colours (MSUF_Menu2_Support.lua AddTooltip).
 local function ShowTip(button, title, reason)
     local tip = GameTooltip
-    if not tip or Suite.Safety.IsForbidden(tip) then return end
+    if Suite.Safety.IsForbidden(tip) or not tip then return end
     tip:SetOwner(button, "ANCHOR_RIGHT")
     tip:SetText(title, 1, 1, 1, 1, true)
     local note = button.holder.row.anchorNote
@@ -237,9 +237,7 @@ local function ShowTip(button, title, reason)
 end
 
 -- Hides only a tooltip this button owns (W.HideDisabledReason).
-local function HideTip(button)
-    if GameTooltip then Suite.Safety.HideOwnedTooltip(button) end
-end
+local HideTip = Suite.Safety.HideOwnedTooltip
 
 local function CellEnter(cell)
     local holder = cell.holder

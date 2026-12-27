@@ -234,7 +234,7 @@ local function Enter(button)
     local entry, box = button.entry, button:GetParent()
     if not entry or box.tooltip == TOOLTIP.NEVER or box.tooltip == TOOLTIP.OUT_OF_COMBAT and NS.InCombat() then return end
     local tip = GameTooltip
-    if not tip or NS.Safety.IsForbidden(tip) then return end
+    if NS.Safety.IsForbidden(tip) then return end
     tip:SetOwner(button, "ANCHOR_RIGHT")
     if entry.kind == "toy" then
         tip:SetToyByItemID(entry.id)

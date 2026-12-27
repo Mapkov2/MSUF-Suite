@@ -279,6 +279,9 @@ NS = {
     },
     ScrollBarSkin = { DisableOwner = function() end },
     Registry = {
+        RegisterRootFlush = assert,
+        ClosedWindowRoot = function() end,
+        ClosedCache = function() return {} end,
         AddListener = function(owner, callback)
             listeners[owner] = callback
             if owner == NS.GenericWindows then listener = callback end
@@ -2346,6 +2349,7 @@ Section("Retail achievement list cards, objectives, filter, search and compariso
         and tinted[objBarTex] == "accentBright", "objective progress bar missed track or border fade")
 
     Check(filter.surfaceSpec and concealed[filter.Background] and filterArrowTex.shown
+        and filterArrowTex.texture and filterArrowTex.w == 12 and filterArrowTex.h == 12 and filterArrowTex.point[2] == filter
         and filterArrowTex.rotation < 0 and filterArrowTex.color and filterArrowTex.color[1] > 0.8,
         "FilterDropdown missed its skin, Background concealment or owned arrow")
     Check(searchInput.surfaceSpec and concealed[searchInput.Left] and concealed[searchInput.Middle] and concealed[searchInput.Right]
@@ -5738,7 +5742,7 @@ Section("generic traversal secrets", function()
 end)
 
 Section("shared checkmark walk and hidden native pages", function()
-    local real = setmetatable({ Registry = { AddListener = function() end } }, { __index = NS })
+    local real = setmetatable({ Registry = { AddListener = function() end, RegisterRootFlush = assert } }, { __index = NS })
     assert(loadfile(ColdSource("Core/Checkmarks.lua")))("MSUF_Suite_Skin", real)
     local previous = NS.Checkmarks.TrackFrame
     local tracked = {}
@@ -7310,7 +7314,7 @@ Section("recipe browser tooltip ownership", function()
         PrepareIconTexture = function(t) return t end,
         SetFont = Noop,
     }
-    NS.SuiteCore = function() return { Suite = suite, InCombat = function() return locked end } end
+    NS.SuiteCore = function() return { Suite = suite, Safety = platform.Safety, InCombat = function() return locked end } end
     NS.ProfessionTools = { Chance = function() return nil end }
     Enum = { ItemBind = { OnEquip = 2, OnUse = 3 } }
     ITEM_QUALITY_COLORS = { [3] = { r = 0, g = 0.5, b = 1 } }
@@ -7349,6 +7353,9 @@ Section("recipe browser tooltip ownership", function()
     for _, w in ipairs(widgets) do if w.OnMouseWheel and w.rows then panel = w end end
     local row2 = panel and panel.rows[2]
     Expect(panel and row2 and row2.recipe, "RecipeBrowser panel did not populate page 1 rows")
+    local release = platform.Safety.HideOwnedTooltip
+    Expect(row2.OnLeave == release and row2.OnHide == release and tabBtn.OnLeave == release and tabBtn.OnHide == release,
+        "recipe rows and tabs must release tooltips through the core owner check")
     row2:OnEnter()
     Expect(tipShown and GameTooltip:IsOwned(row2), "hovered recipe row did not own tooltip")
     panel:OnMouseWheel(-1)

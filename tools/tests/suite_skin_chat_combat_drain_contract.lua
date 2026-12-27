@@ -75,7 +75,7 @@ local NS = {
         local color = palette[role] or { 0.5, 0.5, 0.5, 1 }
         return color[1], color[2], color[3], color[4]
     end },
-    Registry = { AddListener = Noop, QueueJob = Noop },
+    Registry = { AddListener = Noop, RegisterRootFlush = assert, QueueJob = Noop },
     SuiteCore = function() return _G.MSUFSuite end, -- Core/Bootstrap.lua
     WindowActionSkin = { Apply = function() return nil, "owned by another adapter" end, DisableOwner = Noop },
 }

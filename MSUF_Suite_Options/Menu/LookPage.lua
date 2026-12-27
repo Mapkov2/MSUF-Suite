@@ -313,19 +313,17 @@ local function Chip(page, parent, item)
     P.SetTranslatedText(frame.text, Tr(item.name))
     frame:SetScript("OnClick", function() Toggle(page, item) end)
     -- A chip that cannot be used now (item.blocked returns the reason) tells why.
-    local function HideChipTip(self)
-        if GameTooltip then P.Suite.Safety.HideOwnedTooltip(self) end
-    end
     frame:HookScript("OnEnter", function(self)
+        if not self.reason then return end
         local tip = GameTooltip
-        if not (self.reason and tip) or P.Suite.Safety.IsForbidden(tip) then return end
+        if P.Suite.Safety.IsForbidden(tip) or not tip then return end
         tip:SetOwner(self, "ANCHOR_RIGHT")
         tip:SetText(Tr(item.name), 1, 1, 1, 1, true)
         tip:AddLine(Tr(self.reason), 1, 0.82, 0, true)
         tip:Show()
     end)
-    frame:HookScript("OnLeave", HideChipTip)
-    frame:HookScript("OnHide", HideChipTip)
+    frame:HookScript("OnLeave", P.Suite.Safety.HideOwnedTooltip)
+    frame:HookScript("OnHide", P.Suite.Safety.HideOwnedTooltip)
     return frame
 end
 

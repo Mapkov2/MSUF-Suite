@@ -70,7 +70,10 @@ function Panel.Scroll(holder, offset, keepMotion)
     local height = math.max(1, holder.contentHeight or 1)
     local width = clip:GetWidth() or 0
     if width < 1 then width = (holder:GetWidth() or 0) - 2 end
-    if width < 1 and holder.GetParent then width = (holder:GetParent():GetWidth() or 0) - 2 end
+    if width < 1 then
+        local parent = holder:GetParent()
+        if parent then width = (parent:GetWidth() or 0) - 2 end
+    end
     holder.content:SetSize(math.max(1, width), height)
     local limit = math.max(0, height - clip:GetHeight())
     P.Suite.HostBridge.SyncScrollRange(clip, limit)

@@ -10,7 +10,7 @@ local swapGroup = { title = Text("Equip from bags"), rows = {} }
 
 local function LocationData(packed)
     if not Public(packed) or type(packed) ~= "number" then return end
-    if EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION and packed >= EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION then return end
+    if packed >= EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION then return end
     if type(EquipmentManager_GetLocationData) == "function" then
         local data = EquipmentManager_GetLocationData(packed)
         if Public(data) and type(data) == "table" and Public(data.isBags) and data.isBags == true then
@@ -29,9 +29,9 @@ local function LocationData(packed)
 end
 
 local function ReadBagItem(bag, bagSlot)
-    local link = C_Container and C_Container.GetContainerItemLink and String(C_Container.GetContainerItemLink(bag, bagSlot))
+    local link = String(C_Container.GetContainerItemLink(bag, bagSlot))
     if not link then return end
-    local info = C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, bagSlot)
+    local info = C_Container.GetContainerItemInfo(bag, bagSlot)
     local icon = Public(info) and type(info) == "table" and Number(info.iconFileID) or nil
     local name, _, quality, itemLevel, _, _, _, _, _, infoIcon = C_Item.GetItemInfo(link)
     local detailed = C_Item.GetDetailedItemLevelInfo and Number(C_Item.GetDetailedItemLevelInfo(link))
@@ -50,7 +50,7 @@ end
 
 function Swap.Candidates(slot)
     wipe(candidates)
-    if Host.InCombat() or not Number(slot) or type(GetInventoryItemsForSlot) ~= "function" then return candidates end
+    if Host.InCombat() or not Number(slot) then return candidates end
     wipe(scratch)
     GetInventoryItemsForSlot(slot, scratch)
     local seen = {}
@@ -76,7 +76,7 @@ end
 
 local function Busy()
     if Host.InCombat() then return true end
-    local casting = UnitCastingInfo and UnitCastingInfo("player")
+    local casting = UnitCastingInfo("player")
     if not Public(casting) or casting ~= nil then return true end
     return false
 end
@@ -95,16 +95,12 @@ function Swap.EquipItem(entry)
     if not entry or Busy() then return false end
     -- The place is all Blizzard's swap takes: another item may lie there by now.
     if String(C_Container.GetContainerItemLink(entry.bag, entry.bagSlot)) ~= entry.link then return false end
-    if type(EquipmentManager_EquipItemByLocation) == "function" and type(EquipmentManager_RunAction) == "function"
-        and entry.packed then
+    if entry.packed then
         Suite.Dispatch(RunEquipAction, entry.packed, entry.slot)
-        return true
-    end
-    if C_Container and type(C_Container.PickupContainerItem) == "function" and type(PickupInventoryItem) == "function" then
+    else
         Suite.Dispatch(RunPickupSwap, entry.bag, entry.bagSlot, entry.slot)
-        return true
     end
-    return false
+    return true
 end
 
 local function RunUnequipAction(slot)
@@ -112,27 +108,14 @@ local function RunUnequipAction(slot)
     if action then EquipmentManager_RunAction(action) end
 end
 
-local function RunBackpackUnequip(slot)
-    PickupInventoryItem(slot)
-    if type(PutItemInBackpack) == "function" then PutItemInBackpack() end
-end
-
 function Swap.Unequip(slot)
     if not Number(slot) or Busy() then return false end
-    if type(EquipmentManager_UnequipItemInSlot) == "function" and type(EquipmentManager_RunAction) == "function" then
-        Suite.Dispatch(RunUnequipAction, slot)
-        return true
-    end
-    if type(PickupInventoryItem) == "function" then
-        Suite.Dispatch(RunBackpackUnequip, slot)
-        return true
-    end
-    return false
+    Suite.Dispatch(RunUnequipAction, slot)
+    return true
 end
 
 function Swap.EquipCursor(slot)
-    if not Number(slot) or Host.InCombat() or type(CursorHasItem) ~= "function"
-        or type(PickupInventoryItem) ~= "function" then return false end
+    if not Number(slot) or Host.InCombat() then return false end
     local held = CursorHasItem()
     if not Public(held) or held ~= true then return false end
     Suite.Dispatch(PickupInventoryItem, slot)
@@ -140,8 +123,7 @@ function Swap.EquipCursor(slot)
 end
 
 function Swap.PickupSlot(slot)
-    if not Number(slot) or Host.InCombat() or type(GetCursorInfo) ~= "function"
-        or type(PickupInventoryItem) ~= "function" then return false end
+    if not Number(slot) or Host.InCombat() then return false end
     local held = GetCursorInfo()
     if not Public(held) or held ~= nil then return false end
     Suite.Dispatch(PickupInventoryItem, slot)
@@ -157,7 +139,7 @@ end
 
 local function BagItemTooltip(tip, entry)
     if not entry or Host.InCombat() then return end
-    if type(tip.SetBagItem) == "function" then tip:SetBagItem(entry.bag, entry.bagSlot) end
+    tip:SetBagItem(entry.bag, entry.bagSlot)
 end
 
 function Swap.AppendDetailGroup(groups, slot, hasEquipped)
@@ -188,7 +170,7 @@ end
 
 local function MenuLabel(entry)
     local label = entry.name
-    local color = entry.quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[entry.quality]
+    local color = entry.quality and ITEM_QUALITY_COLORS[entry.quality]
     if color and color.hex then label = color.hex .. label .. "|r" end
     if entry.level then label = label .. " (" .. math.floor(entry.level) .. ")" end
     if entry.icon then label = ("|T%d:16|t %s"):format(entry.icon, label) end

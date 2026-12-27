@@ -109,6 +109,9 @@ C_EquipmentSet = {
     end,
     PickupEquipmentSet = function(id) equipmentSets.setCursor = id end,
 }
+function CursorHasItem() return false end
+function GetInventoryItemsForSlot() end
+EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION = 0xFFFFFFFD
 function GetCursorInfo()
     if equipmentSets.setCursor ~= nil then return "equipmentset", equipmentSets.setCursor end
 end
@@ -330,6 +333,13 @@ local function Flush(only)
         if job.pending and (not only or job == only) then job.pending = nil fn() end
     end
 end
+function context:EndCombat()
+    self.fighting = false
+    for key, job in pairs(self.pendingCombat) do
+        self.pendingCombat[key] = nil
+        job()
+    end
+end
 local function Event(module, event, ...)
     if event == "PLAYER_REGEN_ENABLED" and context.afterCombat then
         local job = context.afterCombat
@@ -544,6 +554,7 @@ local function SetupInspect()
 end
 
 local function Run(forever)
+    context.pendingCombat = {}
     local runtime, controller
     local decimalSeparator = forever and "," or "."
     DECIMAL_SEPERATOR = decimalSeparator
@@ -699,6 +710,12 @@ local function Run(forever)
     MSUFSuite = {
         Safety = { HookScript = function(frame, script, fn) frame:HookScript(script, fn) end },
         Suite = controller, Text = function(text) return text end, Client = { isForever = forever, isMainline = true },
+        CombatGate = {
+            RunOrDefer = function(key, job)
+                if locked or context.fighting then context.pendingCombat[key] = job else job() end
+            end,
+            Cancel = function(key) context.pendingCombat[key] = nil end,
+        },
         InCombat = function(event)
             return locked or event == "PLAYER_REGEN_DISABLED" or context.fighting and event ~= "PLAYER_REGEN_ENABLED" or false
         end,
@@ -1016,7 +1033,15 @@ local function Run(forever)
     units.player = playerGUID
     locked, readerAvailable, context.fighting = false, true, true
     Event(runtime, "PLAYER_REGEN_ENABLED")
-    context.fighting = false
+    assert(context.pendingCombat["characterPanel:combat-end"], "player repaint skipped the combat gate at regen")
+    locked = true
+    Event(runtime, "PLAYER_REGEN_DISABLED")
+    assert(not context.pendingCombat["characterPanel:combat-end"] and gearReads == coldReads,
+        "new combat left the previous repaint queued or read equipment")
+    locked = false
+    Event(runtime, "PLAYER_REGEN_ENABLED")
+    assert(context.pendingCombat["characterPanel:combat-end"], "second combat exit lost its repaint")
+    context:EndCombat()
     assert(not lastCombatRail, "combat exit repainted restricted stats")
     Flush()
     assert(runtime.reader == reader and gearReads == coldReads + 1 and hostedView.frame:IsShown(),
@@ -1659,10 +1684,11 @@ local function Run(forever)
         and lastContext == "Equipment set: PvP")
     do -- a selected slot keeps its bag list current, whatever selected or suspended it
         local slot, bagItem = runtime.gear.rows[1].slot, "First helm"
-        local oldContainer, oldItem = C_Container, C_Item
+        local oldContainer, oldItem, oldSlots = C_Container, C_Item, GetInventoryItemsForSlot
         GetInventoryItemsForSlot = function(wanted, items) if wanted == slot then items[42] = true end end
         EquipmentManager_GetLocationData = function() return { isBags = true, bag = 0, slot = 3 } end
-        C_Container = { GetContainerItemLink = function() return "item:1:[" .. bagItem .. "]" end }
+        C_Container = { GetContainerItemLink = function() return "item:1:[" .. bagItem .. "]" end,
+            GetContainerItemInfo = function() return nil end }
         C_Item = { GetItemInfo = function(link) return link:match("%[(.-)%]") end }
         local function Follows(name, stage)
             bagItem = name
@@ -1692,7 +1718,7 @@ local function Run(forever)
             Follows("Helm " .. tostring(shown), "a settings change")
         end
         runtime.config.showEquipmentSetsInOverview = nil
-        GetInventoryItemsForSlot, EquipmentManager_GetLocationData, C_Container, C_Item = nil, nil, oldContainer, oldItem
+        GetInventoryItemsForSlot, EquipmentManager_GetLocationData, C_Container, C_Item = oldSlots, nil, oldContainer, oldItem
         actions.tab("gear")
         actions.contextAction({})
     end
@@ -2452,7 +2478,7 @@ local function Run(forever)
     actions.tab("reputation")
     locked, context.fighting = false, true
     Event(runtime, "PLAYER_REGEN_ENABLED")
-    context.fighting = false
+    context:EndCombat()
     assert(runtime.view == hostedView and runtime.view.frame:IsShown() and lastTab == "reputation"
         and geometryApplied == beforeFallback + 1 and not runtime.dockView.frame:IsShown(),
         "combat exit did not restore wide art and retain the selected tab")
@@ -2838,7 +2864,7 @@ local function Run(forever)
         SetBindingState("suite")
         externalKeys.TOGGLEPROFESSIONBOOK[1], context.fighting = "F4", true
         Event(runtime, "PLAYER_REGEN_ENABLED")
-        context.fighting = false
+        context:EndCombat()
         assert(overrideKeys.F4 == professions and not overrideKeys.F6, "stale key after combat")
         externalKeys.TOGGLEPROFESSIONBOOK[1] = "F6"
         Event(runtime, "UPDATE_BINDINGS")

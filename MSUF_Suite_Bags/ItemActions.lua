@@ -304,18 +304,19 @@ end
 function Actions.ProtectionChanged()
     if not M.itemToolsActive or not M.active or NS.InCombat() or not M.config.bagTools or P.BagOffline.Active() then return end
     local hasProtected = S.InventoryProtection and S.InventoryProtection.active and next(S.InventoryProtection.items) ~= nil
+    local shown = not NS.Safety.IsForbidden(MerchantFrame) and MerchantFrame:IsShown()
+    local atMerchant = S.Public(shown) and shown
     if slots and mode ~= "cast" then
         slots.onBagChanged = (mode or hasProtected) and BagChanged or nil
-        merchantPaint = (mode or hasProtected) and MerchantFrame and not NS.Safety.IsForbidden(MerchantFrame)
-            and MerchantFrame:IsShown() or nil
+        merchantPaint = (mode or hasProtected) and atMerchant or nil
     end
-    if MerchantFrame and not NS.Safety.IsForbidden(MerchantFrame) and MerchantFrame:IsShown() then
+    if atMerchant then
         local view = P.InventoryView
-        local records = view.index and view.index.records
+        local records = view.index and view.index.ordered and view.index.records
         for owner in pairs(view.visibleButtons) do
-            local item = view.index and view.index.ordered and records and records[owner]
-            local bag = item and item.bag or owner.GetBagID and owner:GetBagID()
-            local slot = item and item.slot or owner.GetID and owner:GetID()
+            local item = records and records[owner]
+            local bag = item and item.bag or owner:GetBagID()
+            local slot = item and item.slot or owner:GetID()
             if S.Finite(bag) and S.Finite(slot) then MerchantSlot(owner, bag, slot) end
         end
     end

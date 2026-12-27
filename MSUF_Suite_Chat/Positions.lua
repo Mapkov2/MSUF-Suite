@@ -59,10 +59,12 @@ function C.UpdateCompactHeight(visual, expanded)
     if not m.active or m.toolbarGesture or NS.ChatState.IsMoving() then return end
     local docked = frame.isDocked
     if not S.Public(docked) then return end
-    local primary = frame == ChatFrame1 or docked
+    local main = ChatFrame1
+    local primary = frame == main or docked
     if primary then
-        if frame ~= (C.DockSelection() or ChatFrame1) then return end
-        frame = ChatFrame1
+        local selected = C.DockSelection() or main
+        if frame ~= selected then return end
+        frame = main
     end
     local owner = m.visuals[frame]
     if not owner or NS.Safety.IsForbidden(frame) then return end

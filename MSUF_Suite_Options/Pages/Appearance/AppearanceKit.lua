@@ -143,7 +143,7 @@ end
 -- Rebuild on dropdown open so late SharedMedia registrations are available.
 function Kit.SolidTextureValues(skin)
     local selected = skin.DB.theme.solidTexture or ""
-    local media = skin.SharedMedia and skin.SharedMedia.library
+    local media = skin.SharedMedia.library
     local items, found = { { value = "", text = Tr("None") } }, selected == ""
     for _, kind in ipairs({ "background", "statusbar" }) do
         local suffix = kind == "background" and Tr("Background") or Tr("Bar")

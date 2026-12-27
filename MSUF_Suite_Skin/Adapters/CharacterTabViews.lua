@@ -114,10 +114,8 @@ local function RegisterSidebarList(state, pane, callback)
     local registration = lists[box]
     if not registration then
         registration = { state = state }
-        local event = ScrollBoxListMixin and ScrollBoxListMixin.Event and ScrollBoxListMixin.Event.OnInitializedFrame
-        if event and Safety.Invoke(box, "RegisterCallback", event, callback, registration) then
-            registration.event = event
-        end
+        local event = ScrollBoxListMixin.Event.OnInitializedFrame
+        if Safety.Invoke(box, "RegisterCallback", event, callback, registration) then registration.event = event end
         lists[box] = registration
     end
     Kit.ForEachRow(box, function(row) callback(registration, row) end)

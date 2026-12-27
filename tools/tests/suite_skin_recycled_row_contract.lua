@@ -48,7 +48,7 @@ local NS = {
     DB = { enabled = true },
     IsCombatLocked = function() return false end,
     CombatGate = { RunOrDefer = function() return false, "combat" end },
-    Registry = { AddListener = function() end, QueueJob = function(job) job() end },
+    Registry = { AddListener = function() end, RegisterRootFlush = assert, QueueJob = function(job) job() end },
     Theme = {
         GetColor = function(key)
             if key == "blizzardYellow" then return desired[1], desired[2], desired[3], desired[4] end

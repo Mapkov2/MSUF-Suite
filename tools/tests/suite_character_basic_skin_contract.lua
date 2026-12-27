@@ -377,6 +377,8 @@ do
         Check(not region:IsShown() and region:GetAlpha() == 0,
             "native repaint revealed concealed Retail CharacterFrame decoration")
     end
+    Check(titleBox.event == ScrollBoxListMixin.Event.OnInitializedFrame and gearBox.event == titleBox.event
+        and titleBox.cb and gearBox.cb, "recycled character sidebar rows lack their initialization callbacks")
     Check(titleBar.skinned and titleRow.surface and titleRow.BgTop:GetAlpha() == 0 and titleRow.Stripe:GetAlpha() == 0,
         "Retail TitleManagerPane rows or scrollbar stayed unskinned")
     Check(gearBar.skinned and gearRow.surface and gearRow.BgMiddle:GetAlpha() == 0

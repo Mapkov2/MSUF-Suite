@@ -84,15 +84,12 @@ end
 
 local BAG_CURRENCY_LIMIT = 8
 
-local function BagsEnabled()
-    local config = Suite.Config and Suite.Config("bags")
-    if not config or config.enabled ~= true then return false end
-    if Suite.Availability and not Suite.Availability("bags") then return false end
-    return true
+local function EnabledBags()
+    local config = Suite.Config("bags")
+    if config and config.enabled == true and Suite.Availability("bags") then return config end
 end
 
-local function BagCurrencies(id)
-    local config = Suite.Config and Suite.Config("bags")
+local function BagCurrencies(config, id)
     local list, seen, found = {}, {}, false
     for value in (config and config.currencyIDs or ""):gmatch("%d+") do
         local num = tonumber(value)
@@ -106,13 +103,15 @@ local function BagCurrencies(id)
 end
 
 local function BagCurrencyChecked(entry)
-    local _, tracked = BagCurrencies(entry.id)
+    local _, tracked = BagCurrencies(Suite.Config("bags"), entry.id)
     return tracked
 end
 
 local function ToggleBagCurrency(entry)
-    if not Current(entry.state) or not BagsEnabled() then return end
-    local list, tracked = BagCurrencies(entry.id)
+    if not Current(entry.state) then return end
+    local config = EnabledBags()
+    if not config then return end
+    local list, tracked = BagCurrencies(config, entry.id)
     if tracked then
         for i = #list, 1, -1 do
             if list[i] == entry.id then table.remove(list, i) break end
@@ -128,10 +127,11 @@ end
 local function RowChoices(_, menu, entry)
     local _, pinned = Favorites(entry.state.module.config, entry.id)
     menu:CreateButton(Text(pinned and "Remove from favorites" or "Add to favorites"), ToggleFavorite, entry)
-    if BagsEnabled() then
-        local list, tracked = BagCurrencies(entry.id)
+    local config = EnabledBags()
+    if config then
+        local list, tracked = BagCurrencies(config, entry.id)
         local option = menu:CreateCheckbox(Text("Track this currency in bag"), BagCurrencyChecked, ToggleBagCurrency, entry)
-        if option and option.SetEnabled then option:SetEnabled(tracked or #list < BAG_CURRENCY_LIMIT) end
+        option:SetEnabled(tracked or #list < BAG_CURRENCY_LIMIT)
     end
 end
 

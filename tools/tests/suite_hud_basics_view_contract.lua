@@ -354,6 +354,7 @@ assert(objectives.nav.Reveal("illustratedGroupHeadings")
 assert(ui.searchBar == nil and shell.elementPanel.find, "the shown tab's parts list has no search field")
 Page.Choose(ui, "characterPanel")
 assert(ui.shells.characterPanel.elementPanel.find, "the character panel's parts list has no search field")
+local characterLooks = assert(ui.shells.characterPanel.characterLooks, "character presets were not attached")
 
 -- Edit Mode's Settings of a HUD display that QoL owned (QoLOwners PAGES suite_hud) opens its HUD tab.
 for _, id in ipairs({ "xpBar", "lootToastFilter", flavor == "Forever" and "flightTimer" or "skyriding" }) do
@@ -392,6 +393,7 @@ assert(api.Open(hits[1]) and ui.selected ~= "objectives" and target.nav.ui == ui
 local character = P.EditorRegistry.Modules().characterPanel
 Page.Choose(ui, "characterPanel")
 mw:RunTimers(200)
+assert(ui.shells.characterPanel.characterLooks == characterLooks, "returning to Character rebuilt the presets")
 character.adapter.SetScope("inspect")
 assert(P.EditorRegistry.Scope(character) == "inspect", "the Character Panel scope did not switch")
 if ui.characterPreview then

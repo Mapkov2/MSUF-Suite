@@ -352,7 +352,7 @@ local function RefreshSettingsControls(state, skipFresh)
     local scrollBox = state.settingsScrollBox
     if type(Field(scrollBox, "ForEachFrame")) ~= "function" then return false end
     local skip = skipFresh and state.freshRows
-    if skip and GetTime and state.freshTime ~= GetTime() then skip = nil end
+    if skip and state.freshTime ~= GetTime() then skip = nil end
     ForEachStateRow(state, scrollBox, TrackWalkedControlRow, skip)
     if state.freshRows then wipe(state.freshRows) end
     return true
@@ -395,7 +395,7 @@ local function OnCategoryChanged(state, category)
     -- Blizzard finishes DisplayCategory (including ScrollBox row
     -- initialization) before this event. Revisit only rows not already
     -- initialized during this exact DisplayCategory frame.
-    RefreshSettingsControls(state, category ~= nil and GetTime ~= nil)
+    RefreshSettingsControls(state, category ~= nil)
     RefreshSettingsTabs(state)
     if category ~= nil then SettingsMotion(state, category) end
 end
@@ -410,7 +410,7 @@ end
 
 local function OnSettingsRowInitialized(state, row)
     TrackSettingsControlTree(state, row)
-    if GetTime and state and state.active and row then
+    if state and state.active and row then
         local now = GetTime()
         if state.freshTime ~= now then
             state.freshTime = now

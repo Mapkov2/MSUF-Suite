@@ -160,9 +160,9 @@ end
 
 function cases.merchantLocks(client)
     local secrets = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
-    local secret = secrets.New("number")
+    local secret, hidden = secrets.New("number"), secrets.New("boolean")
     local W = World(client, { bagTools = true, inventoryView = 2, mergeStacks = false, hideEmptySlots = true }, false,
-        function(value) return rawequal(value, secret) end)
+        function(value) return rawequal(value, secret) or rawequal(value, hidden) end)
     local frames, create = {}, W.P.ChildFrame
     W.P.ChildFrame = function(...)
         local b = create(...)
@@ -200,6 +200,33 @@ function cases.merchantLocks(client)
     Check(2)
     assert(not W.P.PhysicalSort.Start() and not W.P.PhysicalSort.Cleanup())
     rebinding = true
+    do
+        local shown, forbidden, checks = MerchantFrame.IsShown, MerchantFrame.IsForbidden, 0
+        MerchantFrame.IsShown = function(self)
+            checks = checks + 1
+            return shown(self)
+        end
+        W.S.BagsProtectionChanged()
+        assert(checks == 1, "one protection change queried the merchant more than once")
+        Check(2)
+        local before = reads
+        MerchantFrame.IsForbidden = function() return true end
+        W.S.BagsProtectionChanged()
+        assert(checks == 1 and reads == before, "a forbidden merchant was inspected")
+        MerchantFrame.IsForbidden = forbidden
+        MerchantFrame.IsShown = function() return hidden end
+        secrets.GUARD_NAMES.falsy.Public = true
+        local stop = secrets.Watch(root .. "/MSUF_Suite_Bags/ItemActions.lua",
+            { strict = true, secretCalls = { "MerchantFrame:IsShown" } })
+        W.S.BagsProtectionChanged()
+        local errors = stop()
+        assert(#errors == 0, table.concat(errors, ", "))
+        assert(reads == before, "secret merchant visibility triggered a slot scan")
+        MerchantFrame.IsShown = shown
+        W.S.BagsProtectionChanged()
+        W.Settle()
+        Check(2)
+    end
     local function Resize(size)
         W.sizes[0] = size
         W.Native(function() W.CF:UpdateItemSlots(); W.CF:UpdateItems(); W.CF:UpdateItemLayout() end)
@@ -214,6 +241,9 @@ function cases.merchantLocks(client)
     Resize(10)
     W.sizes[0], W.reversePool = 16, 16
     W.Native(function() W.CF:UpdateItemSlots(); W.CF:UpdateItems(); W.CF:UpdateItemLayout() end)
+    Check(2)
+    assert(not V.index.ordered, "the native slot reassignment did not invalidate the index")
+    W.S.BagsProtectionChanged()
     Check(2)
     W.items[0][1], W.items[0][2] = W.items[0][2], W.items[0][1]
     W.Fire("BAG_UPDATE", 0)

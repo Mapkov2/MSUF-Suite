@@ -169,9 +169,7 @@ local function ItemTip(line)
     GameTooltip:Show()
 end
 
-local function HideTip(line)
-    if GameTooltip then P.Suite.Safety.HideOwnedTooltip(line) end
-end
+local HideTip = P.Suite.Safety.HideOwnedTooltip
 
 ------------------------------------------------------------------ the row
 local Paint

@@ -79,7 +79,13 @@ do
     skin.Registry.AddListener({}, function(_, domain, key)
         if domain == "color" then notified[#notified + 1] = key end
     end)
+    locked, affecting = true, true
+    Check(not skin.Theme.RestoreColor("windowOutline", 0.1, 0.4, 0.6, 1, "midnight", "midnight", nil, false, nil, true)
+        and skin.DB.theme.colors.windowOutline[1] == 0.9 and not core.CombatGate.IsPending("theme:color-notify"),
+        "active lockdown allowed an edge rollback or queued its notification")
     locked, affecting = false, true
+    Check(not skin.Theme.RestoreColor("windowOutline", 0.1, 0.4, 0.6, 1)
+        and skin.DB.theme.colors.windowOutline[1] == 0.9, "ordinary writes bypassed combat entry")
     local restored = skin.Theme.RestoreColor("windowOutline", 0.2, 0.4, 0.6, 1, "midnight", "midnight", nil, false, nil, true)
     Check(restored and skin.DB.theme.colors.windowOutline[1] == 0.2, "combat-edge windowOutline rollback failed")
     Check(#notified == 0 and core.CombatGate.IsPending("theme:color-notify"),

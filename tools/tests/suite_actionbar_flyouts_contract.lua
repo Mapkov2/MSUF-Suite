@@ -484,7 +484,7 @@ local function Load(forever)
             AB.owned[#AB.owned + 1] = rec
         end
     end
-    Suite.Safety = { IsForbidden = function() return false end,
+    Suite.Safety = { IsForbidden = function(frame) return frame == GameTooltip and frame.forbidden end,
         CanAccessFrame = function(frame) return type(frame) == "table" end,
         HideOwnedTooltip = function(owner) if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end }
     local P = { NS = Suite, Suite = S, ActionBars = AB }
@@ -952,6 +952,11 @@ local function KeyPresetCases(S, AB, forever)
     Click("MSUFSuiteFlyouts", tostring(id))
     local box = AB.Diagnostics.Flyouts.Box(id)
     assert(box.count == 1 and box.entries[1].entry.id == 501 and not box.entries[1].attrs.type)
+    local owner, bag = GameTooltip.owner, GameTooltip.bag
+    GameTooltip.forbidden = true
+    Run(box.entries[1], "OnEnter")
+    assert(GameTooltip.owner == owner and GameTooltip.bag == bag, "a forbidden flyout tooltip was populated")
+    GameTooltip.forbidden = nil
     Run(box.entries[1], "OnEnter")
     assert(GameTooltip.bag == 0 and GameTooltip.slot == 2, "a keystone tooltip lost its dungeon and level")
     Run(box.entries[1], "OnLeave")

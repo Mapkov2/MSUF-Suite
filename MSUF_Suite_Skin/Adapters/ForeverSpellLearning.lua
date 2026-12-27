@@ -644,7 +644,7 @@ local function FlushTrainerNotice()
     if not firstLevel or not TrainerNoticeEnabled() then return end
     local core = NS.SuiteCore()
     if core.InCombat() then
-        if core.IsCombatLocked and not core.IsCombatLocked() and NS.CombatGate then
+        if not core.IsCombatLocked() then
             noticeFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
             NS.CombatGate.RunOrDefer("skin:forever-trainer-notice", FlushTrainerNotice)
         else
@@ -653,7 +653,7 @@ local function FlushTrainerNotice()
         return
     end
     noticeFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-    if NS.CombatGate then NS.CombatGate.Cancel("skin:forever-trainer-notice") end
+    NS.CombatGate.Cancel("skin:forever-trainer-notice")
     local first, last = firstLevel, lastLevel
     firstLevel, lastLevel = nil, nil
     local entries = TrainerSpells(first, last)
@@ -686,7 +686,7 @@ function Learning.SyncTrainerNotice()
         end
         noticeFrame:RegisterEvent("PLAYER_LEVEL_UP")
     elseif noticeFrame then
-        if NS.CombatGate then NS.CombatGate.Cancel("skin:forever-trainer-notice") end
+        NS.CombatGate.Cancel("skin:forever-trainer-notice")
         noticeFrame:UnregisterAllEvents()
         firstLevel, lastLevel = nil, nil
     end

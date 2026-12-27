@@ -550,7 +550,7 @@ local function FlushClosedRoot(root)
     end
 end
 
-if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end
+NS.Registry.RegisterRootFlush(FlushClosedRoot)
 
 local function RefreshAll()
     if NS.IsCombatLocked() then

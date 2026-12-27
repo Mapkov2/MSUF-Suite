@@ -321,13 +321,12 @@ end
 
 local function TryOpenTradeSkill(skillLine)
     if not NS.Number(skillLine) or skillLine <= 0 then return false end
-    if not C_TradeSkillUI or not C_TradeSkillUI.OpenTradeSkill then return false end
     local ok, opened = Suite.Dispatch(Suite.Finish, C_TradeSkillUI.OpenTradeSkill, skillLine)
     return ok and NS.Public(opened) and opened == true
 end
 
 local function MatchProfessionLine(name, tried)
-    if not name or not GetProfessions or not GetProfessionInfo then return end
+    if not name then return end
     local p1, p2, s1, s2, s3 = GetProfessions()
     for _, index in ipairs({ p1 or false, p2 or false, s1 or false, s2 or false, s3 or false }) do
         if index then
@@ -339,15 +338,14 @@ local function MatchProfessionLine(name, tried)
 end
 
 local function OpenProfessionsBook()
-    if not ToggleProfessionsBook then return false end
     local book = ProfessionsBookFrame
-    if book and NS.Public(book) and book.IsShown then
+    if NS.Public(book) and book then
         local shown = book:IsShown()
         if NS.Public(shown) and shown == true then return true end
     end
     local frame = ProfessionsFrame
-    local bookPage = frame and NS.Public(frame) and frame.BookPage
-    if bookPage and NS.Public(bookPage) and frame.IsShown and bookPage.IsShown then
+    local bookPage = NS.Public(frame) and frame and frame.BookPage
+    if NS.Public(bookPage) and bookPage then
         local fShown, bShown = frame:IsShown(), bookPage:IsShown()
         if NS.Public(fShown) and fShown == true and NS.Public(bShown) and bShown == true then return true end
     end
@@ -364,7 +362,7 @@ end
 
 function Routing.ShowNativePane(subframe)
     if not CanOpenWindow() or not onVisibility or not root or not root:IsVisible()
-        or not ToggleCharacter or not NS.String(subframe) then return false end
+        or not NS.String(subframe) then return false end
     nativeBypass, requestedGear, requestedShortcut, requestedRail = subframe, nil, nil, nil
     if NS.String(root.activeSubframe) ~= subframe then
         Suite.Dispatch(Suite.Finish, ToggleCharacter, subframe, true)

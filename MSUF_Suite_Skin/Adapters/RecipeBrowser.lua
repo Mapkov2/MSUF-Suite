@@ -127,10 +127,7 @@ local function Enter(button)
     GameTooltip:Show()
 end
 
-local function Leave(button)
-    if Safety.HideOwnedTooltip then return Safety.HideOwnedTooltip(button) end
-    if Safety.Read(GameTooltip, "IsOwned", button) == true then GameTooltip:Hide() end
-end
+local Leave = NS.SuiteCore().Safety.HideOwnedTooltip
 
 local function Select(button)
     if Blocked() or not button.recipe then return end

@@ -993,6 +993,23 @@ if P.Available("combatMovementCue") then
     -- The cue reads eight IDs: a full list refuses a ninth spell, but still gives one back.
     local first, second = buttons[1], buttons[2]
     local config = S.Config("combatMovementCue")
+    -- Exercise the real picker on the cold page, without loading the cue runtime.
+    do
+        local enabled, sound, choice = config.enabled, config.sound, config.soundChoice
+        config.enabled, config.sound = true, true
+        P.Refresh()
+        Settle()
+        local anchor = assert(Widget("msufsuite.combatMovementCue.soundChoice"), "movement sound row missing")
+        MenuWorld.FireScript(anchor, "OnClick", "LeftButton")
+        local picker = P.CDMPage.soundPicker
+        Check(picker and picker:IsShown() and picker.anchor == anchor and picker.fixedChoices
+            and picker.current == (choice or ""), "movement sound did not open the shared picker")
+        MenuWorld.FireScript(anchor, "OnHide")
+        Check(not picker:IsShown() and config.soundChoice == choice, "hiding the sound row changed the selection")
+        config.enabled, config.sound = enabled, sound
+        P.Refresh()
+        Settle()
+    end
     local function Fill(text)
         P.Set("combatMovementCue", "spellIDs", text)
         P.Refresh()

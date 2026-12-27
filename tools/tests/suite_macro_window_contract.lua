@@ -54,7 +54,7 @@ hooksecurefunc = function(target, method, callback)
 end
 local windowMode, geometryOwners = "extended", {}
 local palette = { text = { .8, .9, 1, 1 }, muted = { .5, .6, .7, 1 }, title = { .9, .8, .7, 1 }, disabled = { .3, .3, .3, 1 } }
-local refreshColors
+local refreshColors, flushRoot
 local function Label()
     local label = { color = { 1, 1, 1, 1 } }
     function label:GetObjectType() return "FontString" end
@@ -63,7 +63,11 @@ local function Label()
     return label
 end
 local locked, deferred = false, {}
+local secretTitle = "restricted macro caption"
+issecretvalue = function(value) return rawequal(value, secretTitle) end
+local platform = dofile(root .. "/tools/fixtures/core_public_values.lua")
 local NS = {
+    SuiteCore = function() return platform end,
     DB = { enabled = true },
     QuestText = { colors = {} },
     ControlSkin = {
@@ -101,6 +105,7 @@ local NS = {
     },
     Client = { HasAddOn = function() return true end },
     Registry = { GetSurface = function(target) return surfaces[target] end, AddListener = function() end,
+        RegisterRootFlush = function(callback) flushRoot = callback end,
         WatchSettings = function(job) refreshColors = job end },
     PublicAPI = {},
     Theme = { GetWindowAnimationMode = function() return windowMode end, GetColor = function(key) return unpack(palette[key]) end },
@@ -118,6 +123,7 @@ assert(loadfile(root .. "/MSUF_Suite/Appearance/Cosmetics.lua"))("MSUF_Suite_Ski
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterKit.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterTextColors.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Core/BlizzardYellow.lua"))("MSUF_Suite_Skin", NS)
+assert(type(flushRoot) == "function", "yellow text did not register its closed-window replay")
 assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/SharedChrome.lua"))("MSUF_Suite_Skin", NS)
 local MacroWindow = assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/MacroWindow.lua"))("MSUF_Suite_Skin", NS)
 assert(loadfile(root .. "/MSUF_Suite_Skin/Rendering/ContentMotion.lua"))("MSUF_Suite_Skin", NS)
@@ -166,7 +172,11 @@ NS.BlizzardYellow.directStates[MacroFrameSelectedMacroName] = { original = { 1, 
 MacroSaveButton = {}
 CREATE_MACROS = "Create Macros"
 local heading = Label()
-function heading:GetText() return CREATE_MACROS end
+local titleReads = 0
+function heading:GetText()
+    titleReads = titleReads + 1
+    return CREATE_MACROS
+end
 local input = Label()
 input.IconSelectorPopupNameLeft = Region()
 MacroPopupFrame = { BorderBox = { IconSelectorEditBox = input, IconSelectionText = Label(), EditBoxHeaderText = Label() } }
@@ -372,5 +382,14 @@ for _ = 1, 2 do
     NS.Cosmetics.RestoreOwner("blizzardWindows")
     assert(shared.alpha == 1 and shared.shown, "the Macro window kept no background after its skin was released")
 end
+
+local reads, caption = titleReads, CREATE_MACROS
+for _, invalid in ipairs({ "", secretTitle }) do
+    CREATE_MACROS = invalid
+    assert(MacroWindow.Apply(frame, "blizzardWindows"))
+    assert(titleReads == reads, "an empty or restricted caption scanned anonymous macro labels")
+    assert(MacroWindow.Disable("blizzardWindows"))
+end
+CREATE_MACROS = caption
 
 print("Macro window: native actions preserved, pooled slots, selection and disable passed")

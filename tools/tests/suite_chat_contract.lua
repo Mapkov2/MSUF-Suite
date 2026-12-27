@@ -1197,6 +1197,24 @@ delegate.scripts.OnLeave(delegate)
 assert(not delegate.shown and #delegate.points == 0 and not delegate.owner and not ctx.callbacks.PLAYER_REGEN_DISABLED
     and not friendsIcon.hovered and not GameTooltip.shown,
     "leaving the delegate did not let it go and end the icon's hover")
+do
+    local resumes, cancels = {}, 0
+    NS.CombatGate = {
+        RunOrDefer = function(key, callback) resumes[key] = callback end,
+        Cancel = function(key) resumes[key], cancels = nil, cancels + 1 end,
+    }
+    private.Chat.ReleasePanelDelegate()
+    assert(cancels == 0, "an idle delegate cancelled a combat job")
+    friendsIcon.scripts.OnEnter(friendsIcon)
+    inCombat = true
+    ctx.callbacks.PLAYER_REGEN_DISABLED(module, "PLAYER_REGEN_DISABLED")
+    ctx.callbacks.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+    assert(resumes["chat:sidebar-delegate"] and not delegate.owner, "the combat flag did not hold the delegate")
+    private.Chat.ReleasePanelDelegate()
+    assert(not next(resumes) and cancels == 1, "release left the sidebar combat job pending")
+    inCombat = false
+    friendsIcon.scripts.OnLeave(friendsIcon)
+end
 -- PLAYER_REGEN_DISABLED comes before the lockdown: the delegate lets go of
 -- the sidebar then, and a panel icon clicked in combat refuses with the
 -- restricted notice instead of calling ShowUIPanel from tainted code.
@@ -1651,6 +1669,13 @@ do
     local frames, content = dock.DOCKED_CHAT_FRAMES, ChatFrame2:IsShown()
     local previousScale = ChatFrame2Tab:GetScale()
     ChatFrame2Tab:SetScale(.9)
+    ChatFrame1Tab.forbidden = true
+    assert(not S.ChatCanHideCombatLog(), "a forbidden General tab was offered as an anchor")
+    ChatFrame1Tab.forbidden = nil
+    local primary = ChatFrame1Tab
+    ChatFrame1Tab = "secret"
+    assert(not S.ChatCanHideCombatLog(), "a secret General tab was used as an anchor")
+    ChatFrame1Tab = primary
     local eligible, current = S.ChatCanHideCombatLog()
     assert(eligible and not current, "a docked combat log is missing in Delete chat tabs")
     COMBATLOG = nil
@@ -1688,6 +1713,14 @@ do
     Hidden()
     local queue, queued = S.Queue, 0
     S.Queue = function() queued = queued + 1 end
+    local fallback = SELECTED_DOCK_FRAME
+    dock.selected, SELECTED_DOCK_FRAME, inCombat = nil, nil, true
+    C.UpdateCompactHeight(module.visuals[ChatFrame1])
+    assert(queued == 1, "compact height lost the General fallback")
+    dock.selected = ChatFrame2
+    C.UpdateCompactHeight(module.visuals[ChatFrame1])
+    assert(queued == 1, "compact height queued a nonselected tab")
+    dock.selected, SELECTED_DOCK_FRAME, inCombat, queued = ChatFrame1, fallback, false, 0
     local forbidden = NS.Safety.CanAnchor
     NS.Safety.CanAnchor = function() error("combat touched tab geometry") end
     inCombat = true

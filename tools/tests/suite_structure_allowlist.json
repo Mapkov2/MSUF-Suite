@@ -33,6 +33,24 @@
    "symbol": "LoggingCombat"
   },
   {
+   "file": "MSUF_Suite/Core/HostBridgeChoice.lua",
+   "kind": "state",
+   "reason": "Menu2 creates its dropdown scroll frame on first open. An intercepted click can arrive before that frame exists.",
+   "symbol": "scroll (= MSUF2NativeDropdownScroll)"
+  },
+  {
+   "file": "MSUF_Suite/Core/HostBridgeMenu.lua",
+   "kind": "addon",
+   "reason": "Core 7 hosts without the QuickSetup export use the legacy launcher. A present export returning false means the session was declined.",
+   "symbol": "api.QuickSetup"
+  },
+  {
+   "file": "MSUF_Suite/Core/HostBridgeMenu.lua",
+   "kind": "addon",
+   "reason": "The host publishes MSUF2 before the options navigation rail loads. Dev mode can change while the menu is still unloaded.",
+   "symbol": "m.RefreshNavAvailability"
+  },
+  {
    "file": "MSUF_Suite/Core/InstallerYulu.lua",
    "kind": "addon",
    "reason": "LibSharedMedia-3.0 comes from another addon. Register Yulu statusbar artwork only when that external library publishes the registration method.",
@@ -45,10 +63,40 @@
    "symbol": "layers.SetHealthMotionFactor"
   },
   {
+   "file": "MSUF_Suite/Core/Platform.lua",
+   "kind": "state",
+   "reason": "The shared tooltip can be absent while the view is closing. IsForbidden(nil) is false. Use the same checked tooltip for ownership and release.",
+   "symbol": "tip (= GameTooltip)"
+  },
+  {
    "file": "MSUF_Suite_ActionBars/Bars.lua",
    "kind": "client",
    "reason": "Retail 12.1.0 lacks the showtooltip macro query. Skip macro pings there and keep direct spell and item pings.",
    "symbol": "C_ActionBar.IsMacroActionWithShowTooltip"
+  },
+  {
+   "file": "MSUF_Suite_CharacterPanel/GearSwap.lua",
+   "kind": "client",
+   "reason": "Retail and Forever use the table decoder when present. The legacy equipment contract provides only UnpackLocation, which returns multiple values.",
+   "symbol": "EquipmentManager_GetLocationData"
+  },
+  {
+   "file": "MSUF_Suite_CharacterPanel/GearSwap.lua",
+   "kind": "client",
+   "reason": "Current Retail and Forever do not guarantee the legacy tuple decoder. Use it only on hosts without the table decoder.",
+   "symbol": "EquipmentManager_UnpackLocation"
+  },
+  {
+   "file": "MSUF_Suite_CharacterPanel/Routing.lua",
+   "kind": "addon",
+   "reason": "Blizzard_ProfessionsBook creates a separate window on demand. The embedded book can be open without this global.",
+   "symbol": "book (= ProfessionsBookFrame)"
+  },
+  {
+   "file": "MSUF_Suite_CharacterPanel/Routing.lua",
+   "kind": "addon",
+   "reason": "Blizzard_Professions may still be unloaded when the separate book is requested. Only read the embedded BookPage on an existing public frame.",
+   "symbol": "frame (= ProfessionsFrame)"
   },
   {
    "file": "MSUF_Suite_Chat/Copy.lua",
@@ -1545,12 +1593,6 @@
    "symbol": "UnitDefenseSkill"
   },
   {
-   "file": "MSUF_Suite_CharacterPanel/Pages.lua",
-   "kind": "client",
-   "reason": "Forever supplies faction-based PvP progression; Retail uses the honor APIs. The character pages contract exercises both readers.",
-   "symbol": "progression (= C_MajorFactions.GetMajorFactionProgressionInfo)"
-  },
-  {
    "file": "MSUF_Suite_CharacterPanel/ReputationBar.lua",
    "kind": "lod",
    "reason": "The Suite XP bar is optional and its Quality of Life addon may not be loaded. Use native XP bounds when no Suite bar is available.",
@@ -1743,6 +1785,42 @@
    "symbol": "C_Spell.SpellHasRange"
   },
   {
+   "file": "MSUF_Suite_Options/Menu/AnchorGridWidget.lua",
+   "kind": "state",
+   "reason": "A cell may be entered with no accessible tooltip. Check the same local reference for forbidden values and absence before SetOwner.",
+   "symbol": "tip (= GameTooltip)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorShell.lua",
+   "kind": "state",
+   "reason": "Only the action bar preview adapter carries a separate frame position per scope. Zero is a valid saved position.",
+   "symbol": "mod.adapter.FramePlace"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorTopBar.lua",
+   "kind": "addon",
+   "reason": "Older Menu2 hosts offer a segment widget without selection motion. Keep tab placement and value changes independent of this animation.",
+   "symbol": "W.RefreshSelectionMotion"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/EditorTopBar.lua",
+   "kind": "state",
+   "reason": "Rows with composite keys supply a reset reader. Standard rows use the ordinary setting reader instead.",
+   "symbol": "mod.rows.ResetValues"
+  },
+  {
+   "file": "MSUF_Suite_Options/Menu/LookPage.lua",
+   "kind": "state",
+   "reason": "A disabled chip may have no accessible tooltip. Check the local reference after the forbidden check before setting its owner.",
+   "symbol": "tip (= GameTooltip)"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Chat/ChatPreviewWindows.lua",
+   "kind": "lod",
+   "reason": "The options preview can check whether a tab can be deleted before the Chat module loads and exports ChatCanHideCombatLog.",
+   "symbol": "S.ChatCanHideCombatLog"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerTools.lua",
    "symbol": "catalog (= P.S.CooldownManagerConsumableCatalog)",
    "kind": "lod",
@@ -1915,12 +1993,6 @@
    "kind": "client",
    "reason": "not in the UI source: these C functions only back key bindings, so their presence on every client is unproven",
    "symbol": "MoveViewLeftStart"
-  },
-  {
-   "file": "MSUF_Suite_HUD/AFKScreen.lua",
-   "kind": "client",
-   "reason": "not in the UI source: these C functions only back key bindings, so their presence on every client is unproven",
-   "symbol": "MoveViewLeftStop"
   },
   {
    "file": "MSUF_Suite_HUD/AFKScreen.lua",
@@ -3867,6 +3939,12 @@
    "symbol": "P.M.InvalidateSearchProvider"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/HUD/AFKEditor.lua",
+   "kind": "addon",
+   "reason": "The Menu2 input adapter guarantees SetMaxLetters, but its contract does not require the separate byte-limit setter. Preserve the AFK byte cap when supported.",
+   "symbol": "input.SetMaxBytes"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/HUD/HUD.lua",
    "kind": "addon",
    "reason": "P.M is the external MSUF2 menu export assigned by Menu/Bridge.lua. Explicit result previews dismiss its window when available, as MoveOnScreen does; suite_hud_preview_menu_contract covers hosts without the frame or Hide method.",
@@ -3913,6 +3991,12 @@
    "kind": "review",
    "reason": "Pre-existing in a page file pass 4 touched for the framework hooks; the page's owner confirms or removes the guard.",
    "symbol": "indicator.Focus"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/HUD/HUDPageAdapter.lua",
+   "kind": "addon",
+   "reason": "Host theme buttons used for the preset picker do not all implement SetSelected. Visibility and alpha still apply to plain buttons.",
+   "symbol": "self.presets.SetSelected"
   },
   {
    "file": "MSUF_Suite_Options/Pages/HUD/HUDPageAdapter.lua",
@@ -4353,6 +4437,24 @@
    "symbol": "S.ResetXPSession"
   },
   {
+   "file": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeAccordions.lua",
+   "kind": "addon",
+   "reason": "Only capture wheel events over a disabled group if the external Menu2 host can forward them to the scroll container.",
+   "symbol": "P.M.ForwardMenuScrollWheel"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeAccordions.lua",
+   "kind": "addon",
+   "reason": "A locked group blocks input even on Menu2 themes that omit this optional feedback animation.",
+   "symbol": "P.T.PlayNeonFlash"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeAccordions.lua",
+   "kind": "addon",
+   "reason": "The Menu2 host may omit its child-control gate helper. The local click shield continues to block edits.",
+   "symbol": "gates (= P.M.ControlGates)"
+  },
+  {
    "file": "MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifePreview.lua",
    "kind": "lod",
    "reason": "The Glimmer LoD renderer may be absent when a cold combat preview closes before the QoL addon loads; the preview contract covers cleanup both before and after loading.",
@@ -4537,6 +4639,12 @@
    "kind": "lod",
    "reason": "The Bags addon publishes its toolbar refresh while loaded. Inventory tools also run without an open or loaded Bags editor.",
    "symbol": "S.BagsToolsChanged"
+  },
+  {
+   "file": "MSUF_Suite_QualityOfLife/Inventory/InventoryProtection.lua",
+   "kind": "lod",
+   "reason": "Only the loaded Bags module publishes this callback. Inventory protection can refresh or shut down before Bags loads.",
+   "symbol": "S.BagsProtectionChanged"
   },
   {
    "file": "MSUF_Suite_QualityOfLife/Inventory/InventoryTransfers.lua",
@@ -5037,6 +5145,12 @@
    "symbol": "v.root.UpdateSize"
   },
   {
+   "file": "MSUF_Suite_Skin/Adapters/GearGeometry.lua",
+   "kind": "client",
+   "reason": "Retail names the PaperDoll overlay globally. Forever provides only the BackgroundOverlay parent key on the model.",
+   "symbol": "globalOverlay (= CharacterModelFrameBackgroundOverlay)"
+  },
+  {
    "file": "MSUF_Suite_Skin/Adapters/GenericWindowsCatalog.lua",
    "kind": "addon",
    "reason": "Blizzard quest UI creates its native window when that addon opens.",
@@ -5059,18 +5173,6 @@
    "kind": "addon",
    "reason": "Blizzard load-on-demand UI (Blizzard_InspectUI); the frame exists only after that addon loads",
    "symbol": "overlay (= InspectModelFrameBackgroundOverlay)"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Adapters/MacroWindow.lua",
-   "kind": "addon",
-   "reason": "Blizzard load-on-demand UI (Blizzard_MacroUI); the frame exists only after that addon loads",
-   "symbol": "MacroFrame"
-  },
-  {
-   "file": "MSUF_Suite_Skin/Adapters/MacroWindow.lua",
-   "kind": "addon",
-   "reason": "Blizzard load-on-demand UI (Blizzard_MacroUI); the frame exists only after that addon loads",
-   "symbol": "background (= MacroFrameTextBackground)"
   },
   {
    "file": "MSUF_Suite_Skin/Adapters/MajorWindows.lua",
@@ -5587,12 +5689,6 @@
    "kind": "addon",
    "reason": "Dropdown placement accepts external or native owners and reads their top edge only when supported.",
    "symbol": "owner.GetTop"
-  },
-  {
-   "file": "MSUF_Suite_Skin_Options/Shell/WidgetsDropdown.lua",
-   "kind": "addon",
-   "reason": "The skin options accept a native tooltip or a host replacement. Only a native-style tooltip exposes ownership.",
-   "symbol": "tooltip.GetOwner"
   },
   {
    "file": "MSUF_Suite_Tooltips/Appearance.lua",

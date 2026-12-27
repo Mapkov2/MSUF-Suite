@@ -654,7 +654,7 @@ local function Apply(uf, reset, look, background, deferSpark)
     return healthDone and castDone and absorbDone and shapeDone
 end
 local function DrainDeferred()
-    if NS.InCombat and NS.InCombat() or NS.IsCombatLocked() then return end
+    if NS.InCombat() or NS.IsCombatLocked() then return end
     if restoreFrame then restoreFrame:UnregisterEvent("PLAYER_REGEN_ENABLED") end
     listening = false
     for uf, restore in pairs(deferred) do
@@ -668,7 +668,7 @@ local function DrainDeferred()
 end
 local function FlushDeferred()
     if NS.IsCombatLocked() then return end
-    if NS.CombatGate and NS.InCombat and NS.InCombat() then
+    if NS.InCombat() then
         NS.CombatGate.RunOrDefer("nameplates:textures", DrainDeferred)
         return
     end
@@ -676,7 +676,7 @@ local function FlushDeferred()
 end
 
 Defer = function(uf, restore)
-    if not (NS.InCombat and NS.InCombat() or NS.IsCombatLocked()) then return end
+    if not (NS.InCombat() or NS.IsCombatLocked()) then return end
     deferred[uf] = restore
     if listening then return end
     if not restoreFrame then

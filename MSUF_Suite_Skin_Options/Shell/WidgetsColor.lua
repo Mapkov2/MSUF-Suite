@@ -13,12 +13,6 @@ local WatchCombat = Widgets.WatchCombat
 -- Cancels our color picker if it is still the one Blizzard shows.
 local PixelLayoutRegion = O.PixelLayoutRegion
 
-local function InLockdown()
-    local core = NS.SuiteCore()
-    if core and core.IsCombatLocked then return core.IsCombatLocked() end
-    return InCombatLockdown and InCombatLockdown() == true or false
-end
-
 local function CancelColorPicker()
     local cancel = popups.pickerCancel
     popups.pickerCancel = nil
@@ -146,7 +140,7 @@ local function OpenBlizzardColorPicker(colorKey)
         end
         local allowed
         if onCombatEdge == true then
-            allowed = not InLockdown()
+            allowed = not NS.SuiteCore().IsCombatLocked()
         else
             allowed = CanChange()
         end

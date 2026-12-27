@@ -273,6 +273,16 @@ local function HoverBar(index,state)
 end
 local fading=HoverBar(1,"fade")
 local button=fading.buttons[1].button
+do
+    local owner = tip.owner
+    GameTooltip.IsForbidden = function() return secret end
+    AB.ShowTooltip(fading.buttons[1])
+    assert(tip.owner == owner, "a restricted tooltip was anchored to an action")
+    GameTooltip.IsForbidden = nil
+    AB.ShowTooltip(fading.buttons[1])
+    assert(tip.owner == button, "the usable tooltip was not anchored to the action")
+    GameTooltip:Hide()
+end
 config.bar1Visibility,config.bar1FadeAlpha,config.bar1Alpha=VIS.MOUSEOVER,0,100
 config.bar1FadeDuration=.3
 AB.ApplyVisibility({[fading]=true})

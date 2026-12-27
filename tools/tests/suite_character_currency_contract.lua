@@ -243,6 +243,7 @@ local function Client(forever)
 
     -- Clicks on what the list painted: a header folds its category, a currency opens its menu or links itself in chat.
     local menu, linked, shift, button = nil, nil, false, {}
+    ns.Suite.Config = function(id) assert(id == "bags") return nil end
     ns.Suite.Set = function(_, key, value) module.config[key] = value end
     ns.Suite.ContextMenu = function(owner, build, entry)
         assert(owner == button, "the currency menu opened on another frame")

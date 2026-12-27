@@ -4,7 +4,8 @@
 local refreshers = {}
 local frames = {}
 local function Frame()
-    local frame = { scripts = {}, events = {} }
+    local frame = { scripts = {}, events = {}, hooks = {} }
+    function frame:HookScript(event, callback) self.hooks[event] = callback end
     function frame:SetScript(event, callback) self.scripts[event] = callback end
     function frame:GetScript(event) return self.scripts[event] end
     function frame:SetValue(value)
@@ -50,7 +51,7 @@ end
 local locked = false
 local colors = { accent = { 0.2, 0.4, 0.6, 1 } }
 local setColors = 0
-local suite = { HostBridge = { LoadedMenu = function() end }, PixelLayoutRegion = function(region) return region end }
+local suite = { IsCombatLocked = function() return locked end, HostBridge = { LoadedMenu = function() end }, PixelLayoutRegion = function(region) return region end }
 assert(loadfile("MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", suite)
 dofile("tools/tests/suite_test_support.lua").IconSampling(".", suite)
 local NS = { SuiteCore = function() return suite end,
@@ -59,8 +60,8 @@ local NS = { SuiteCore = function() return suite end,
     IsCombatLocked = function() return locked end,
     L = setmetatable({}, { __index = function(_, key) return key end }),
     DB = { theme = { look = "midnight", preset = "midnight" } },
-    Safety = { Read = function(target, name)
-        if type(target) == "table" and type(target[name]) == "function" then return target[name](target) end
+    Safety = { IsForbidden = function(target) return target.forbidden end, Read = function(target, name, ...)
+        if type(target) == "table" and type(target[name]) == "function" then return target[name](target, ...) end
     end },
     Surface = {
         SkinOwnedButton = function() return {} end,
@@ -93,7 +94,7 @@ NS.Theme = {
 }
 local restores = {}
 NS.Theme.RestoreColor = function(key, r, g, b, a, preset, look, microPreset, classColor, priorBar, onCombatEdge)
-    local blocked = onCombatEdge == true and (NS.SuiteCore().IsCombatLocked and NS.SuiteCore().IsCombatLocked() or false)
+    local blocked = onCombatEdge == true and NS.SuiteCore().IsCombatLocked()
         or onCombatEdge ~= true and locked
     if blocked then return false end
     restores[#restores + 1] = { key = key, preset = preset, look = look, micro = microPreset,
@@ -329,6 +330,14 @@ assert(not ColorPickerFrame.shown and colors.accent[1] == 0.2 and NS.DB.theme.lo
     and restores[#restores] and restores[#restores].onCombatEdge == true,
     "pre-lockdown combat edge did not roll back open color picker")
 locked, coreLocked = false, false
+swatch:GetScript("OnClick")(swatch)
+ColorPickerFrame.info.swatchFunc()
+local beforeLock = #restores
+locked, coreLocked = true, true
+watcher:GetScript("OnEvent")(watcher, "PLAYER_REGEN_DISABLED")
+assert(not ColorPickerFrame.shown and colors.accent[1] == 0.9 and #restores == beforeLock,
+    "picker rollback changed the profile after native lockdown")
+locked, coreLocked = false, false
 NS.SuiteCore = prevCore
 
 -- Setting widgets refuse in combat, including the ones without history.
@@ -465,6 +474,30 @@ for index = 1, 20 do choices[index] = "Choice " .. index end
 choices[2] = "Choice 2 ÉTÉ"
 local _, valueButton = O.CreateDropdown(Frame(), "Dropdown", choices, function() return choices[1] end,
     function() end, 400)
+do
+    local previous = GameTooltip
+    GameTooltip = Frame()
+    function GameTooltip:SetOwner(owner) self.owner = owner end
+    function GameTooltip:IsOwned(owner) return self.owner == owner end
+    function valueButton.caption:IsTruncated() return true end
+    local hooks = valueButton.hooks
+    GameTooltip.forbidden = true
+    hooks.OnEnter(valueButton)
+    assert(not GameTooltip.owner, "a forbidden tooltip acquired a dropdown owner")
+    GameTooltip.forbidden, locked = false, true
+    hooks.OnEnter(valueButton)
+    assert(not GameTooltip.owner, "combat opened a dropdown tooltip")
+    locked = false
+    hooks.OnEnter(valueButton)
+    assert(GameTooltip.shown and GameTooltip:IsOwned(valueButton), "truncated label did not open its tooltip")
+    hooks.OnHide(valueButton)
+    assert(not GameTooltip.shown, "hidden dropdown retained the shared tooltip")
+    GameTooltip:SetOwner(UIParent)
+    GameTooltip:Show()
+    hooks.OnLeave(valueButton)
+    assert(GameTooltip.shown, "dropdown hid a foreign tooltip")
+    GameTooltip = previous
+end
 locked = true
 valueButton:GetScript("OnClick")(valueButton, "LeftButton")
 local dropdown = O.dropdownState

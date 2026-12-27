@@ -173,6 +173,37 @@ S.states.damageMeter.error = nil
 -- Skinning and Tooltips are editor pages (Parts | Inspector | Preview, Menu/EditorShell.lua).
 local Skinning = optionsNS.EditorRegistry.Module("skinning")
 local Tooltips = optionsNS.EditorRegistry.Module("tooltipAppearance")
+-- Regen can precede the end of the player combat flag. Only the active page is rebuilt.
+do
+    local create, watcher, deferred = CreateFrame, F.Widget("Frame")
+    local locked, combat = Suite.IsCombatLocked, optionsNS.Combat
+    local gate = Suite.CombatGate
+    local active, invalidate, selectPage = M.activeKey, M.InvalidatePage, M.SelectPage
+    local calls = {}
+    M.activeKey = "suite_skin"
+    M.InvalidatePage = function(key) calls[#calls + 1] = "invalidate " .. key end
+    M.SelectPage = function(key) calls[#calls + 1] = "select " .. key end
+    function watcher:UnregisterEvent(event) self._events[event] = nil end
+    CreateFrame = function() return watcher end
+    optionsNS.SkinPageKit.WatchCombatEnd("suite_skin")
+    CreateFrame = create
+    optionsNS.SkinPageKit.WatchCombatEnd("suite_tooltips")
+    Suite.IsCombatLocked = function() return false end
+    optionsNS.Combat = function() return true end
+    Suite.CombatGate = { RunOrDefer = function(key, callback)
+        assert(key == "options:appearance-combat-end")
+        deferred = callback
+    end }
+    watcher:GetScript("OnEvent")(watcher, "PLAYER_REGEN_ENABLED")
+    Check(deferred and #calls == 0, "regen did not defer the active page while combat was still flagged")
+    optionsNS.Combat = function() return false end
+    deferred()
+    Check(not watcher._events.PLAYER_REGEN_ENABLED and table.concat(calls, ",") == "invalidate suite_skin,select suite_skin",
+        "wrong page refreshed or watcher remained active after combat")
+    Suite.IsCombatLocked, optionsNS.Combat, Suite.CombatGate = locked, combat, gate
+    M.activeKey, M.InvalidatePage, M.SelectPage = active, invalidate, selectPage
+end
+
 local built = {}
 local function BuildSkinPage(key)
     key = key or "suite_skin"
@@ -673,6 +704,12 @@ do
         and choices[3].value == "statusbar:Linen" and choices[3].texturePreview == "statusbar.blp", "texture choices")
     texture.set(choices[2].value)
     Check(skin.DB.theme.solidTexture == "background:Linen" and optionsNS.SkinningStore.Changed(key), "texture setter")
+    local library = skin.SharedMedia.library
+    skin.SharedMedia.library = nil
+    local missing = optionsNS.SkinningStore.Row(key).values()
+    Check(#missing == 2 and missing[2].value == "background:Linen", "temporarily unavailable texture was lost")
+    skin.SharedMedia.library = library
+    Check(optionsNS.SkinningStore.Row(key).values()[2].texture == "background.blp", "later texture registration was ignored")
     Check(Skinning.nav.SelectPart("material"), "material part missing")
     Repaint()
     ClickReset(Skinning.nav.ui.inspector.statusReset)

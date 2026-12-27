@@ -529,16 +529,16 @@ function Suite.Safety.IsForbidden(frame)
     local forbidden = check(frame)
     return IsSecret(forbidden) or forbidden == true
 end
-
-function Suite.Safety.IsTooltipOwned(owner)
+local function CheckTooltipOwner(owner, hide)
     local tip = GameTooltip
     if Suite.Safety.IsForbidden(tip) or not tip then return false end
     local owned = tip:IsOwned(owner)
-    return Public(owned) and owned == true
+    if not Public(owned) or owned ~= true then return false end
+    if hide then tip:Hide() end
+    return true
 end
-function Suite.Safety.HideOwnedTooltip(owner)
-    if Suite.Safety.IsTooltipOwned(owner) then GameTooltip:Hide() end
-end
+function Suite.Safety.IsTooltipOwned(owner) return CheckTooltipOwner(owner, false) end
+function Suite.Safety.HideOwnedTooltip(owner) CheckTooltipOwner(owner, true) end
 
 -- Some native frames deny addon reads for the current restriction state.
 function Suite.Safety.CanAccessFrame(frame)

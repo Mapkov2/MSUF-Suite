@@ -789,7 +789,7 @@ end
 function Checkmarks.GetStatus() return { applied = Checkmarks.count } end
 
 NS.Registry.AddListener(Checkmarks, Checkmarks.OnThemeChanged)
-if NS.Registry.RegisterRootFlush then NS.Registry.RegisterRootFlush(FlushClosedRoot) end
+NS.Registry.RegisterRootFlush(FlushClosedRoot)
 
 NS.CheckmarksShared = {
     Field = Field, Getter = Getter, CanTrack = CanTrack, OwnerSet = OwnerSet,

@@ -440,11 +440,36 @@ local fade = own.rows[2].items[2]
 -- The simulated tooltip lacks the game's IsOwned.
 local tip = env.GameTooltip
 if tip and not tip.IsOwned then tip.IsOwned = function() return true end end
-own:Refresh()
-Click(fade)
-F.MenuWorld.FireScript(fade, "OnEnter")
-Check(not fadeSet and fade.reason == "Reduced motion is on" and fade:GetAlpha() < 1, "a blocked chip was usable")
-F.MenuWorld.FireScript(fade, "OnLeave")
+do
+    local other, owned = {}, {}
+    function owned:SetOwner(owner) self.owner = owner end
+    function owned:IsOwned(owner) return self.owner == owner end
+    function owned:IsForbidden() return self.blocked end
+    function owned:SetText() end
+    function owned:AddLine() end
+    function owned:Show() end
+    function owned:Hide() self.owner = nil end
+    own:Refresh()
+    Click(fade)
+    env.GameTooltip = owned
+    F.MenuWorld.FireScript(fade, "OnEnter")
+    Check(not fadeSet and fade.reason == "Reduced motion is on" and fade:GetAlpha() < 1, "a blocked chip was usable")
+    Check(owned.owner == fade, "blocked chip lost its reason tooltip")
+    owned.owner = other
+    F.MenuWorld.FireScript(fade, "OnHide")
+    Check(owned.owner == other, "a hidden chip closed another control's tooltip")
+    owned.blocked = true
+    F.MenuWorld.FireScript(fade, "OnEnter")
+    Check(owned.owner == other, "chip claimed a forbidden tooltip")
+    owned.blocked = false
+    F.MenuWorld.FireScript(fade, "OnEnter")
+    F.MenuWorld.FireScript(fade, "OnLeave")
+    Check(owned.owner == nil, "leaving a chip kept its tooltip")
+    F.MenuWorld.FireScript(fade, "OnEnter")
+    F.MenuWorld.FireScript(fade, "OnHide")
+    Check(owned.owner == nil, "hiding a chip kept its tooltip")
+    env.GameTooltip = tip
+end
 -- An Undo back to an earlier pick marks that card.
 Check(Page.Apply(own, "one") and Page.Apply(own, "two") and Page.Selected(own) == "two", "the second pick is not marked")
 store.a, store.b = 1, 1

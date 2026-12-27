@@ -67,6 +67,11 @@ do
     assert(Q.icon.texture == 102, "spec event must refresh the icon")
     -- Its lines translate as whole format strings, never as a prefix.
     W.Suite.L["Current spec: %s"], W.Suite.L["Loot: %s"] = "Aktuell: %s", "Beute: %s"
+    local allowed, previousOwner, previousReads = W.G.GameTooltip.IsForbidden, W.G.GameTooltip:GetOwner(), W.reads
+    W.G.GameTooltip.IsForbidden = function() return true end
+    W.Fire(Q.button, "OnEnter")
+    assert(W.G.GameTooltip:GetOwner() == previousOwner and W.reads == previousReads, "a forbidden tooltip read or displayed the spec")
+    W.G.GameTooltip.IsForbidden = allowed
     W.Fire(Q.button, "OnEnter")
     local lines = W.G.GameTooltip.lines
     assert(W.G.GameTooltip:IsShown() and lines[2] == "Aktuell: Spec 2" and lines[3] == "Beute: Loot 72",

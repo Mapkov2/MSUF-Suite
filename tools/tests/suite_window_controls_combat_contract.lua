@@ -175,9 +175,14 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         local folder = root .. "/MSUF_Suite_Skin/"
         NS.DB.icons = NS.Defaults.icons
         NS.Registry.GetSurface = function() end
+        local flushes = {}
+        NS.Registry.RegisterRootFlush = function(callback) flushes[#flushes + 1] = callback end
+        NS.Registry.ClosedWindowRoot = function() end
+        NS.Registry.ClosedCache = function() return {} end
         assert(loadfile(folder .. "Core/Checkmarks.lua"))("MSUF_Suite_Skin", NS)
         assert(loadfile(folder .. "Rendering/WindowActionSkin.lua"))("MSUF_Suite_Skin", NS)
         assert(loadfile(folder .. "Rendering/WindowActionSettings.lua"))("MSUF_Suite_Skin", NS)
+        Check(#flushes == 2 and flushes[1] ~= flushes[2], "checkmarks and window actions must each replay closed roots")
         local friends = Frame("FriendsFrame", UIParent)
         friends.width, friends.height = 385, 424
         friends.scripts.OnShow, friends.scripts.OnHide = function() end, function() end

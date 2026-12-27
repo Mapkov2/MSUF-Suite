@@ -291,7 +291,7 @@ end
 
 function Dev.HasActiveState()
     if SavedCVars() ~= nil then return true end
-    if Animation and Animation.IsRunning and Animation.IsRunning() then return true end
+    if Animation.IsRunning() then return true end
     local monitor = Dev.GetStutterMonitor()
     return monitor ~= nil and monitor.IsRunning() == true
 end
