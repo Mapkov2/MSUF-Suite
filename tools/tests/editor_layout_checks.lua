@@ -414,3 +414,30 @@ if colorRules > 0 or ID == "skinning" then
         end
     end
 end
+
+-- Leave the already visited editor and follow its real Colors link back through the host.
+if ID == "chat" or ID == "actionbars" then
+    local function Settle()
+        mw:RunTimers(1000)
+        if M.Theme.StopAllMenuAnimations then M.Theme.StopAllMenuAnimations() end
+    end
+    local cached = assert(Nav.ui)
+    assert(M.SelectPage("opt_colors"))
+    Settle()
+    assert(M.ColorsSetPainterCategory and M.ColorsEnsureCategoryBuilt, ID .. ": Colors page did not bind its category controls")
+    M.ColorsSetPainterCategory("suite")
+    M.ColorsEnsureCategoryBuilt(sectionId)
+    local section = assert(M.cache.opt_colors.sections[sectionId], sectionId)
+    section._msuf2CollapsibleEntry.SetOpenImmediate(true)
+    Settle()
+    local link
+    Walk(section, function(frame)
+        if frame._msufSuitePreviewEditor == ID and frame:IsVisible() and frame:IsEnabled() then link = frame end
+    end)
+    assert(link and M.activeKey == "opt_colors" and not cached.inspector:IsVisible(), ID .. ": invalid Colors fixture")
+    link:Click("LeftButton")
+    Settle()
+    assert(M.activeKey == mod.page and Nav.ui == cached and cached.inspector:IsVisible() and not link:IsVisible(),
+        ID .. ": Open preview did not reopen the cached editor from Colors")
+    print("ok cached Colors preview " .. ID)
+end

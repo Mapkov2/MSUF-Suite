@@ -227,11 +227,11 @@ local function PageTitle(pageKey)
     return pageKey
 end
 
--- "Edit in <page>": the page, the first part (parts-list order, every scope) whose ::: holds colors,
--- that shortcut flashing; a module without one opens on its global part.
+-- A cached editor can be hidden. Open its page before choosing the first part with colors.
 local function EditIn(id)
     if P.Combat() then return false end
     local mod = P.EditorShell.Ensure(P.EditorRegistry.Module(id))
+    if P.M.activeKey ~= mod.page and not P.M.SelectPage(mod.page) then return false end
     local ui = mod.nav.Ui(true)
     if not (ui and ui.inspector) then return false end
     -- A homes page: the first section with colors opens, its heading's ::: (or its color row) flashing.
