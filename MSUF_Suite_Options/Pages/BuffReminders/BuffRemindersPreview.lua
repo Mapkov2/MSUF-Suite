@@ -165,8 +165,6 @@ local function Refresh(view)
     end
     if not viewport:IsVisible() then return end
     local width = Width(view)
-    viewport:SetWidth(width)
-    stage:SetWidth(width)
     local config = P.PreviewConfig(ID, viewport, Refresh, view)
     local changed = P.PreviewCanvas.Changed(view.settings, config, P.catalog[ID].rules)
     local nativeScale = UIParent:GetEffectiveScale() / viewport:GetEffectiveScale()
@@ -195,6 +193,8 @@ local function Refresh(view)
         view.caption:SetText(view.class and "Class samples keep your saved reminders unchanged."
             or "Click the icon to use it while something is missing.")
     else
+        viewport:SetWidth(width)
+        stage:SetWidth(width)
         P.SetTranslatedText(view.status, loadFailure and Tr("Cannot load %s: %s"):format(Tr("Buff Reminders"), loadFailure)
             or Tr("Preview is available outside combat."))
     end

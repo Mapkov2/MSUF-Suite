@@ -414,13 +414,22 @@ Check(preview.fields:BoxFor("y"), "Reveal of y shows no field for it")
 -- The preview toolbar knows what shows at build (the view switch and the Class menu) and wraps in a narrow column:
 -- no control leaves the row, no caption is clipped.
 do
-    local draw, builds = P.S.BuffRemindersDrawPreview, 0
-    P.S.BuffRemindersDrawPreview = function(_, _, dirty)
+    local draw, builds, draws = P.S.BuffRemindersDrawPreview, 0, 0
+    P.S.BuffRemindersDrawPreview = function(stage, _, dirty)
+        draws = draws + 1
+        stage:SetSize(40, 40)
         if dirty then builds = builds + 1 end
         return 40, 40, 0
     end
     preview.dirty = true
     preview:Refresh()
+    local fitted = preview.viewport:GetWidth()
+    Check(fitted < preview.laidWidth and preview.stage:GetWidth() == 40, "expected a narrow reminder row")
+    for i = 1, 2 do
+        preview:Refresh()
+        Check(draws == 1 and preview.viewport:GetWidth() == fitted and preview.stage:GetWidth() == 40,
+            "unchanged reminder refresh " .. i .. " redrew or widened the fitted row")
+    end
     -- Only loaded item data can change the sample: a failed load asked for again would answer forever.
     local onEvent = preview.viewport:GetScript("OnEvent")
     builds = 0
@@ -436,6 +445,7 @@ do
     preview.stage.buffReminderPreview = saved
     onEvent(preview.viewport, "BAG_UPDATE_DELAYED")
     Check(builds == 2, "loaded item data or a bag update did not rebuild the sample")
+    Check(preview.viewport:GetWidth() == fitted and preview.stage:GetWidth() == 40, "bag update changed the fitted row")
     Check(not preview.status:GetText():find("No reminders are configured", 1, true), "F-1 empty sample is not configuration")
     P.S.BuffRemindersDrawPreview = draw
 end
