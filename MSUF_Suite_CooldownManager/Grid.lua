@@ -36,8 +36,8 @@ local function TimerPixels(view, unit)
     local length = floor((view.barW or view.barWidth or 200) / unit + .5)
     local thickness = floor((view.barHeight or 18) / unit + .5)
     -- Only a cooldown skin replaces the row border. Aura skins sit inside it.
-    local decor = view.decor
-    local border = decor and view.kind == COOLDOWN and decor.view and decor.view.border or BorderWidth(view)
+    local art, decor = view.borderArt, view.decor
+    local border = art and 0 or decor and view.kind == COOLDOWN and decor.view and decor.view.border or BorderWidth(view)
     local inner = 2 * border + 1
     if thickness < inner then thickness = inner end
     local minimum = inner
@@ -45,6 +45,15 @@ local function TimerPixels(view, unit)
         minimum = view.kind == AURA_BAR and thickness + border + 1 or thickness + ceil(2 / unit) + inner
     end
     if length < minimum then length = minimum end
+    -- FitBorder leaves a pixel unless the two insets after a cooldown icon can exceed one fitted edge.
+    if art and view.kind == COOLDOWN and view.barIcon ~= false and 2 * art.inset > art.edge then
+        while length < minimum + 2 * art.inset do
+            local _, inset = NS.ShapeArt.FitBorder(art, length * unit, thickness * unit, unit)
+            local needed = minimum + 2 * inset
+            if length >= needed then break end
+            length = needed
+        end
+    end
     return length, thickness
 end
 Grid.TimerPixels = TimerPixels

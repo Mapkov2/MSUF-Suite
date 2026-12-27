@@ -137,6 +137,68 @@ do
     HB.IconSkinLook, HB.PaintIconSkin, S.ClassRGB = look, paint, color
     C.Cold()
 end
+-- A timer texture fits its edge to the row before reserving room for the icon and fill.
+do
+    local bridge, noop = NS.HostBridge, function() end
+    local old = bridge.BorderStyles
+    local styles = {
+        Resolve = function(key) return key end,
+        Placement = function(key) return key == "SHADOW" and "inner" or "outer" end,
+        EdgeSize = function(key, n) return (key == "GLOW" and 3 or 4) * n end,
+        Create = function() return {} end, SetTexture = noop, Apply = noop, Hide = noop,
+    }
+    bridge.BorderStyles = function() return styles end
+    for _, slot in ipairs({ "ess", "bar" }) do
+        local k, restore = CDM.KEYS[slot], {}
+        for _, key in pairs(k) do restore[key] = config[key] end
+        if slot == "ess" then config[k.cooldownDuration], config[k.iconSkin] = true, "CUSTOM" end
+        config[k.showIconBorder], config[k.border], config[k.barHeight] = true, 4, 8
+        local function Check(axis, texture, width, show, expected)
+            config[k.fillAxis], config[k.borderTexture], config[k.barWidth], config[k.barIcon] = axis, texture, width, show
+            C.Settings.ReadViews(config)
+            if width == 0 then C.Settings.MatchWidth(slot, 16) end
+            local view = C.views[slot]
+            local length, height = C.Grid.Cells(view, 1)
+            if axis > 2 then length, height = height, length end
+            assert(length == expected and height == 8, ("%s %s timer %dx%d"):format(slot, texture, length, height))
+            local w, h = C.Layout.Metrics(view)
+            local drawn = S.CooldownManagerRenderPreview(stage, slot, 1000, 400, context)
+            local item = drawn.items[1]
+            assert(item:GetWidth() == w and item:GetHeight() == h and config[k.barWidth] == width)
+            local px = C.Const.Px()
+            local _, inset = NS.ShapeArt.FitBorder(assert(view.borderArt), w, h, px)
+            local side = (axis > 2 and w or h) - 2 * inset * px
+            assert(math.abs((item.icon or item.tex):GetWidth() - side) < .001 and side >= px)
+            if slot == "ess" then
+                assert(math.min(item.timerBar.innerWidth, item.timerBar.innerHeight) >= px - .001)
+            end
+        end
+        for axis = 1, 4 do
+            Check(axis, "SHADOW", 180, true, 180)
+            Check(axis, "GLOW", 180, true, 180)
+            Check(axis, "GLOW", 16, true, 16)
+            Check(axis, "BLIZZARD", 16, true, 16)
+            Check(axis, "GLOW", 0, true, 16)
+            Check(axis, "GLOW", 8, true, slot == "ess" and 11 or 9)
+            Check(axis, "GLOW", 8, false, 8)
+            Check(axis, "SHADOW", 180, true, 180)
+        end
+        config[k.fillAxis], config[k.borderTexture], config[k.border], config[k.barWidth] = 1, "GLOW", 1, 14
+        C.Settings.ReadViews(config)
+        local view = C.views[slot]
+        local w, h = C.Grid.Cells(view, .82)
+        -- At 17 pixels, two 2px insets and the 2 UI unit gap leave only .56px on cooldown timers.
+        assert(w == (slot == "ess" and 18 or 17) and h == 10, "fractional timer fill")
+        config[k.barWidth], config[k.barHeight] = 3, 40
+        C.Settings.ReadViews(config)
+        assert(C.Grid.Cells(view, 1) == (slot == "ess" and 43 or 41), "short timer fitted on wrong axis")
+        for key, value in pairs(restore) do config[key] = value end
+        C.Settings.ReadViews(config)
+        S.CooldownManagerRenderPreview(stage, slot, 1000, 400, context)
+    end
+    bridge.BorderStyles = old
+    C.Cold()
+end
 -- The preview copy of another spec follows a live view that drops a field:
 -- a matched bar width, a bar shape.
 do
