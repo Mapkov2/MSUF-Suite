@@ -415,6 +415,71 @@ function Impl.GroupOfGroup(mod, panelPart, part, groupId, scope, variant, focus)
     end
 end
 
+-- Only grids that supply their own layout and rows with known local geometry can reflow.
+function Homes.CanResizeRow(row)
+    if row.resizeCell then return #row.widgets == 1 or row.resizeActions ~= nil end
+    return row.spec.note or row.overlayButton or row.inputBottom or row.box and not row.spec.editor
+end
+
+local function ResizeLine(frame, line, width, y)
+    line:SetPoint("TOPLEFT", frame, "TOPLEFT", T.indent, y)
+    line:SetWidth(width)
+    return y - math.ceil(line:GetStringHeight() or 12)
+end
+
+function Homes.ResizeRow(row, width)
+    local frame, y = row.frame, 0
+    local room = width - P.EditorSettingRows.RESET_SLOT - T.indent
+    frame:SetWidth(width)
+    if row.resizeCell or row.inputBottom then
+        local widget = row.widgets[1]
+        if row.wrappedTitle then
+            -- Release the previous wrap before the host measures the next width.
+            row.wrappedTitle:SetHeight(0)
+            row.wrappedTitle = nil
+        end
+        if row.inputBottom then
+            local place = P.W.PlaceSettingsField or P.W.MoveWidget
+            place(widget, frame, T.indent, 0, room)
+            y = row.inputBottom
+        else
+            y = row.resizeCell(widget, frame, T.indent, 0, room, row.baseHeight)
+        end
+        y = P.EditorSettingRows.FitFieldCaption(row, y)
+        if row.resizeActions then y = row.resizeActions(row, room, y) end
+    elseif row.box then
+        row.label:SetWidth(math.max(60, room - 120))
+        y = -math.max(T.controlHeights.inputCompact + T.spacing.md - T.spacing.xs, math.ceil(row.label:GetStringHeight() or 12) + 10)
+    elseif row.overlayButton then
+        row.overlayButton:SetWidth(room)
+        y = -P.EditorSettingRows.BUTTON_LINE
+    end
+    local shortcut = frame.previewLink
+    if shortcut then
+        shortcut:SetWidth(room)
+        shortcut:SetPoint("TOPLEFT", frame, "TOPLEFT", T.indent, y - 4)
+        y = y - shortcut:GetHeight() - 8
+    end
+    local bareHeight = math.max(24, math.ceil(-y) + T.spacing.xs)
+    if row.costTag then
+        row.costTag:SetPoint("TOPLEFT", frame, "TOPLEFT", T.indent + 6, y - 2)
+        y = y - math.ceil(row.costTag:GetStringHeight() or 12) - 6
+    end
+    if row.hint then y = ResizeLine(frame, row.hint, room, y) end
+    if row.hintLink then
+        local link = row.hintLink
+        link.text:SetWidth(room)
+        link:SetPoint("TOPLEFT", frame, "TOPLEFT", T.indent, y)
+        link:SetSize(room, math.ceil(link.text:GetStringHeight() or 12))
+        y = y - link:GetHeight()
+    end
+    if row.applies then y = ResizeLine(frame, row.applies, room, y) end
+    if row.hint or row.applies then y = y - T.spacing.xs end
+    row.height, row.placedLinkHeight = math.max(24, math.ceil(-y) + T.spacing.xs), nil
+    if row.tag then row.fullHeight, row.bareHeight = row.height, bareHeight end
+    frame:SetHeight(row.height)
+end
+
 ------------------------------------------------------------------ editors
 -- Color cells: the swatch, its name after it on one line, in the tiles' grid. The host's color row puts the name in
 -- a 100 px box left of the swatch, which wraps long names and runs past the column at three a line.

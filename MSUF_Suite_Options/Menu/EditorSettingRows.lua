@@ -294,7 +294,8 @@ function Impl.Proxy(mod, rule)
     return proxy
 end
 
-local function Remember(row, entries)
+function EditorRows.Remember(row, entries, grid)
+    if grid and row.group then row.resizeCell, row.baseHeight = grid.resizeCell, grid.baseHeight end
     for _, entry in ipairs(entries or {}) do
         if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
     end
@@ -313,9 +314,10 @@ function Impl.CatalogRow(mod, env, row, spec)
     end
     -- A part row's editWhileOff (registry) keeps its controls editable while the module is off.
     local editWhileOff = env.part and env.part.row and env.part.row.editWhileOff or nil
-    local y, entries = P.RuleGrid(env.ctx, row.frame, mod.page, mod.id, { proxy }, 0, env.controlWidth, keyFn,
+    local y, entries, grid = P.RuleGrid(env.ctx, row.frame, mod.page, mod.id, { proxy }, 0, env.controlWidth, keyFn,
         env.sectionId, 1, built, editWhileOff)
-    Remember(row, entries)
+    EditorRows.Remember(row, entries, grid)
+    if not grid and #entries == 1 then row.inputBottom = y end
     return y
 end
 
@@ -328,6 +330,7 @@ function Impl.PlainRows(_, env, row, data, keys)
         local label = widget and HM.GetControlLabel(widget)
         if label and spec.get then M.TrackRefresh(env.ctx, function() P.PaintSettingState(label, spec) end) end
     end
+    if row.spec and (row.spec.presencePart or row.spec.checklist) then row.resizeCell, row.baseHeight = grid.resizeCell, grid.baseHeight end
     row.hostKeys = keys
     return grid.bottomY
 end
@@ -655,29 +658,28 @@ local function Hint(mod, env, row, y)
     return y - HINT_BELOW
 end
 
--- The Suite applies its settings font after the host grid measures the original caption.
--- A title above a single field needs room for the second line in that final font: every title wider than its
--- region, also by a fraction of a unit (the client wraps it all the same).
-local function FitFieldCaption(row, bottom)
+-- The Suite font can wrap a title that fit when the host measured it.
+function EditorRows.FitFieldCaption(row, bottom)
     if #row.widgets ~= 1 then return bottom end
     local field = row.widgets[1]
     local title = HM.GetControlTitle(field)
     if not title or not title.GetPoint or not field.GetPoint then return bottom end
-    local width = title:GetWidth()
-    local measure = title.GetUnboundedStringWidth or title.GetStringWidth
+    local width, measure = title:GetWidth(), title.GetUnboundedStringWidth or title.GetStringWidth
     if width <= 0 or measure(title) <= width then return bottom end
     local tp, parent, ta, tx, ty = title:GetPoint(1)
     local fp, owner, fa, fx, fy = field:GetPoint(1)
-    if tp ~= "TOPLEFT" or fp ~= tp or parent ~= row.frame or owner ~= parent or ta ~= fa or tx ~= fx or fy >= ty then
-        return bottom
-    end
+    if tp ~= "TOPLEFT" or fp ~= tp or parent ~= row.frame or owner ~= parent
+        or ta ~= fa or tx ~= fx or fy >= ty then return bottom end
+    if row.resizeCell or row.inputBottom then row.wrappedTitle = title end
     title:SetWordWrap(true)
     title:SetNonSpaceWrap(true)
     local _, size = title:GetFont()
     local height = math.ceil(math.max(title:GetStringHeight(), 2 * (size or 12) + 2))
     title:SetHeight(height)
-    local extra = math.max(0, height + 4 - (ty - fy))
-    if extra > 0 then field:SetPoint(fp, owner, fa, fx, fy - extra) end
+    local extra = height + 4 - (ty - fy)
+    if extra <= 0 then return bottom end
+    if row.wrappedTitle and P.W.PlaceSettingsField then P.W.PlaceSettingsField(field, parent, tx, ty, nil, height + 4)
+    else field:SetPoint(fp, owner, fa, fx, fy - extra) end
     return bottom - extra
 end
 
@@ -691,7 +693,7 @@ function Impl.Build(mod, env, spec)
     env.controlWidth = env.width - EditorRows.RESET_SLOT - T.indent
     local y
     row.refreshers, y = mod.rows.Capture(env.ctx, Content, mod, env, row, spec)
-    y = P.PreviewFields.RowShortcut(mod, env, row, FitFieldCaption(row, y or 0))
+    y = P.PreviewFields.RowShortcut(mod, env, row, EditorRows.FitFieldCaption(row, y or 0))
     local bareHeight = math.max(24, math.ceil(-y) + ROW_GAP)
     y = Hint(mod, env, row, y or 0)
     row.height = math.max(24, math.ceil(-y) + ROW_GAP)

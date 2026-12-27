@@ -120,12 +120,6 @@ function A.ReasonText(reason)
 end
 
 ------------------------------------------------------------------ rows
-local function Remember(row, entries)
-    for _, entry in ipairs(entries or {}) do
-        if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
-    end
-end
-
 local function NumberRow(env, row, module, rule)
     local data = P.RuleRow(PAGE, module, rule, nil, env.sectionId)
     if not (data and data.set) then return 0 end
@@ -164,8 +158,8 @@ local function ForeignRow(env, row, spec)
         data.label = Tr(spec.record.label)
         built = { rows = { data }, pending = { rule }, strings = {} }
     end
-    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, module, { rule }, 0, env.controlWidth, nil, env.sectionId, 1, built)
-    Remember(row, entries)
+    local y, entries, grid = P.RuleGrid(env.ctx, row.frame, PAGE, module, { rule }, 0, env.controlWidth, nil, env.sectionId, 1, built)
+    P.EditorSettingRows.Remember(row, entries, grid)
     return y
 end
 
@@ -198,9 +192,9 @@ local function FadeOrTexture(env, row, spec)
         if value == FADE_CHOICE then return { [gradient] = true }, gradient end
         return { [gradient] = false, [texture] = value or "" }
     end)
-    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { proxy }, 0, env.controlWidth, nil, env.sectionId, 1,
+    local y, entries, grid = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { proxy }, 0, env.controlWidth, nil, env.sectionId, 1,
         { rows = { data }, pending = { proxy }, strings = {} })
-    Remember(row, entries)
+    P.EditorSettingRows.Remember(row, entries, grid)
     return y
 end
 
@@ -245,9 +239,9 @@ end
 
 local function SoundKitRow(env, row, spec)
     local data, proxy = SoundKitData(spec.keys[1], env.sectionId)
-    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { proxy }, 0, env.controlWidth, nil, env.sectionId, 1,
+    local y, entries, grid = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { proxy }, 0, env.controlWidth, nil, env.sectionId, 1,
         { rows = { data }, pending = { proxy }, strings = {} })
-    Remember(row, entries)
+    P.EditorSettingRows.Remember(row, entries, grid)
     return y
 end
 
@@ -268,9 +262,9 @@ end
 -- A chat setting's own control.
 local function RuleControl(env, row, key)
     local rule = P.catalog[ID].rules[key]
-    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { Editor.mod.rows.Proxy(rule) }, 0, env.controlWidth, nil,
+    local y, entries, grid = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { Editor.mod.rows.Proxy(rule) }, 0, env.controlWidth, nil,
         env.sectionId, 1)
-    Remember(row, entries)
+    P.EditorSettingRows.Remember(row, entries, grid)
     return y
 end
 
@@ -293,10 +287,21 @@ local ACTION_ROWS = {
     },
 }
 
+local function ResizeActions(row, room, y)
+    for i = 2, #row.widgets do
+        local button = row.widgets[i]
+        button:SetWidth(room - 16)
+        button:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16, y - 4)
+        y = y - 32
+    end
+    return y
+end
+
 -- A chat setting with the old page's actions under it (link rows).
 local function ActionRow(id)
     return function(env, row, spec)
         local y = RuleControl(env, row, spec.keys[1])
+        row.resizeActions = ResizeActions
         return Buttons(env, row, y, ACTION_ROWS[id])
     end
 end

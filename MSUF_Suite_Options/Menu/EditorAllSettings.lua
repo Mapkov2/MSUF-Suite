@@ -1,26 +1,6 @@
 local _, P = ...
--- The inspector's "All settings" tab of an editor: the selected part's groups
--- in registry order (size, look, colors, text, when shown, then the part's
--- own) with the real controls (EditorSettingRows). A group's heading is the
--- parts list's (List.Heading, List.FoldHeader, List.HeadingLook), as in MSUF
--- 8.0's full list: every group of one or more setting rows folds on every part
--- (a click folds or opens it with the host's fold motion, a Shift-click all of
--- the part at once), and a group that holds only notes (the hints of settings
--- without a row) has no heading. A folded group keeps its row count and how many
--- of its settings differ from the Look. Never set, every group of a one-page
--- part is open and only the first of a big part (the one with a Basics tab,
--- EditorInspector.Split); the menu state (spec.inspectorState, default
--- "MSUF_Suite_Editor_<id>") keeps only what the player, a reveal or a
--- Shift-click set. A row whose registry `requires` names a switch above it in
--- its group sits one step (INDENT) under it. A checklist group (registry part
--- field checklist) holds the checkboxes of its items; the checkbox of the item
--- the preview selected is marked (Mark).
---
--- Cost: one panel per part, built on its first open; its rows are built when
--- their group first opens on a scope (a folded group builds none) and reused
--- for every scope that lists them. The rows' refreshers stay with the rows,
--- and the one page refresher runs only the shown panel's open rows. Nothing
--- runs per frame but a moving fold (the host's 150 ms driver).
+-- Full list: one panel per part or home, lazy rows per open group and scope.
+-- Only the visible panel refreshes. Closed groups reflow when next opened.
 -- P.EditorAllSettings.New(mod) returns mod.allSettings (P.NameplatesAllSettings).
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
@@ -208,7 +188,6 @@ end
 
 local function NewGroup(panel, registryGroup)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, panel.frame))
-    frame:SetWidth(panel.width)
     local group = { registry = registryGroup, frame = frame, rows = {} }
     local header = PixelLayoutRegion(P.ElementList.Heading(frame, registryGroup.title or registryGroup.id, true))
     header:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
@@ -263,13 +242,19 @@ end
 local function EnsureRow(mod, ui, panel, group, spec, stale)
     local cacheKey = CacheKey(panel, spec)
     local row = group.rows[cacheKey]
+    if row and row.panelWidth ~= panel.width then
+        P.EditorHomes.ResizeRow(row, panel.width - row.indent)
+        row.panelWidth = panel.width
+        if not stale and row.frame:IsShown() then P.EditorChips.RefreshNeedsLink(mod, row) end
+    end
     if row and (stale or not row.frame:IsShown()) then mod.rows.Refresh(row) end
     if not row then
         if P.Combat() then return nil end
         local env, indent = RowEnv(mod, ui, panel, group, spec), Under(mod, group, spec, panel.kind)
         env.width = env.width - indent
         row = mod.rows.Build(env, spec)
-        row.indent = indent
+        row.indent, row.panelWidth = indent, panel.width
+        if panel.part.home and not P.EditorHomes.CanResizeRow(row) then panel.fixedWidth = true end
         group.rows[cacheKey] = row
         -- A shared setting shown here too keeps its one search identity at home (registry Borrow).
         if spec.keys[1] and mod.registry.HomeOf(spec.keys[1]) ~= (spec.part or panel.part) then
@@ -326,6 +311,10 @@ local function PlaceHeader(mod, ui, panel, group, style)
 end
 
 local function LayoutGroup(mod, ui, panel, group, open, style)
+    if group.width ~= panel.width then
+        group.width = panel.width
+        group.frame:SetWidth(panel.width)
+    end
     PlaceHeader(mod, ui, panel, group, style)
     if open and group.open == false then group.stale = true end
     group.open = open
@@ -369,17 +358,19 @@ function Links(mod, ui, panel, single, top)
 end
 
 -- The panel's left edge is the holder's, as Basics' rows; its rows end where Basics' rows end.
+local function PanelWidth(mod, ui, holder)
+    local base = holder.clip:GetWidth() or 0
+    if base < 200 then base = ui.inspector:GetWidth() or 0 end
+    if base < 200 then base = mod.inspector.WIDTH end
+    return math.floor(math.max(240, base - SCROLL_ROOM))
+end
+
 local function NewPanel(mod, ui, holder, part)
     local frame = PixelLayoutRegion(CreateFrame("Frame", nil, holder.content))
     frame:SetPoint("TOPLEFT", holder.content, "TOPLEFT", 0, 0)
     frame:SetPoint("TOPRIGHT", holder.content, "TOPRIGHT", 0, 0)
-    -- Rows are built at the inspector's width (inspector WIDTH, NARROW_WIDTH in
-    -- narrow windows); a new width keeps them for a switch back and builds new ones (Fit).
-    local base = holder.clip:GetWidth() or 0
-    if base < 200 then base = ui.inspector:GetWidth() or 0 end
-    if base < 200 then base = mod.inspector.WIDTH end
-    local width = math.floor(math.max(240, base - SCROLL_ROOM))
-    local panel = { part = part, frame = frame, width = width, groups = {}, rowByKey = {}, order = {}, plans = {} }
+    local panel = { part = part, frame = frame, width = PanelWidth(mod, ui, holder), basis = holder.width,
+        groups = {}, rowByKey = {}, order = {}, plans = {} }
     holder.panels[part.key] = panel
     return panel
 end
@@ -549,10 +540,17 @@ function Impl.Show(mod, ui, part, kind)
     if home and not P.EditorHomesList.OnTab(mod, ui, home) then return holder.current end
     if home then part = home.panel end
     local panel = holder.panels[part.key]
+    if panel and panel.basis ~= holder.width then
+        if P.Combat() then return nil end
+        if home and not panel.fixedWidth then
+            panel.width, panel.basis = PanelWidth(mod, ui, holder), holder.width
+        else
+            Drop({ panel })
+            panel = nil
+        end
+    end
     if not panel then
         if P.Combat() then return nil end
-        local other = holder.other and holder.other.panels[part.key]
-        if other then Drop({ other }) holder.other.panels[part.key] = nil end
         panel = NewPanel(mod, ui, holder, part)
     end
     local entering = holder.current ~= panel or not panel.frame:IsShown()
@@ -586,27 +584,19 @@ function Impl.Current(_, ui)
     return holder and holder.current
 end
 
--- The inspector changed width: the panels are built at one width, so the shown one builds again. The last width's
--- panels stay (a page whose tabs set their own width, like Buff Reminders, switches back without a rebuild); a
--- third width drops them, and a part's panel lives at one width only (Show).
+-- A hidden home keeps its own dimensions until Show selects it again.
 function Impl.Fit(_, ui, width)
     local holder = Holder(ui)
     if not holder or holder.width == width then return end
     StopFold(holder)
-    if holder.current then holder.current.frame:Hide() end
-    local back = holder.other and holder.other.width == width and holder.other.panels
-    if holder.other and not back then Drop(holder.other.panels) end
-    holder.other = { width = holder.width, panels = holder.panels }
-    holder.panels, holder.width, holder.current, holder.offset = back or {}, width, nil, 0
+    holder.width = width
 end
 
--- Drops every cached panel at every width.
 function Impl.Discard(_, ui)
     local holder = Holder(ui)
     if not holder then return end
     StopFold(holder)
     Drop(holder.panels)
-    if holder.other then Drop(holder.other.panels) end
     holder.current, holder.offset = nil, 0
 end
 

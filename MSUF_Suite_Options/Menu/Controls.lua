@@ -348,10 +348,10 @@ end
 function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId, columns, built, editWhileOff)
     built = built or P.RuleRows(pageKey, id, rules, keyFn, sectionId)
     local rows, pending, strings = built.rows, built.pending, built.strings
-    local entries = {}
+    local entries, grid = {}
     if #rows > 0 then
         local cols = columns or (width >= 560 and 2 or 1)
-        local grid = W.SettingsRows(ctx, parent, {
+        grid = W.SettingsRows(ctx, parent, {
             x = 16, y = y, width = width, columns = cols, rows = rows,
         })
         local layoutColors = pageKey == "colors" and P.LayoutColorRows
@@ -387,7 +387,7 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
     end
     P.GateControls(ctx, id, entries, keyFn, editWhileOff)
     P.AttachRowsSummary(ctx, parent, rows)
-    return y, entries
+    return y, entries, grid
 end
 
 -- A collapsed section still answers what it currently does. Read the same declared getters as its controls, including

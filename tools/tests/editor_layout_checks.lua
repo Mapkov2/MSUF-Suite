@@ -199,6 +199,148 @@ for _, order in ipairs(view and { "first", "center", "right", "previewPartsSetti
 end
 if view then view.order = initial end
 
+-- Resize the same full list through the page's actual size handler, including a same-column control.
+if ID == "chat" and P.EditorHomes.Of(mod) then
+    local holder, entry = ui.inspector.allHolder, ui.ctx.entry
+    local kind, part, tab = Nav.Current()
+    -- Probe the host separately so losing the Suite's grid binding fails on a capable host.
+    local fixture = env.CreateFrame("Frame", nil, env.UIParent)
+    fixture:Hide()
+    local supportsResize = M.Widgets.SettingsRows({ key = "test", refreshers = {} }, fixture, {
+        width = 300, columns = 1, rows = { { id = "resize", kind = "toggle", label = "Test",
+            get = function() return false end, set = function() end } },
+    }).resizeCell
+    local home
+    local function Resize(width)
+        ui.body:SetSize(width, HEIGHT)
+        c.fire(ui.body, "OnSizeChanged", width, HEIGHT)
+        mw:RunTimers(1000)
+        local panel = assert(mod.allSettings.Current(ui))
+        assert(ui.ctx.entry == entry and panel.part.home.key == home and panel.frame:IsShown())
+        local frames, visible = 0, 0
+        Walk(holder.content, function(frame) frames = frames + 1 end)
+        for _, child in ipairs({ holder.content:GetChildren() }) do
+            if child:IsShown() then visible = visible + 1 end
+        end
+        assert(visible == 1, "Chat resize left another full list visible")
+        InspectorFits(width, "Chat " .. home)
+        return panel, frames, #entry.searchWidgets, ui.inspector.panelWidth
+    end
+    local function CheckCaption(panel, label, checkNarrow)
+        local wide = label:GetWidth()
+        local h, u, w = label.GetStringHeight, label.GetUnboundedStringWidth, label.GetStringWidth
+        label.GetStringHeight = function(self) return self:GetWidth() < wide and 42 or 14 end
+        label.GetUnboundedStringWidth = function() return wide - 4 end
+        label.GetStringWidth = label.GetUnboundedStringWidth
+        assert(Resize(900) == panel and label:GetWidth() < wide)
+        checkNarrow()
+        assert(Resize(1310) == panel and label:GetWidth() == wide)
+        label.GetStringHeight, label.GetUnboundedStringWidth, label.GetStringWidth = h, u, w
+    end
+    local function CheckPageHeight(field, title)
+        local width, column = field:GetWidth(), ui.inspector.panelWidth
+        local metrics, pageWidth, pageHeight = M.GetContentMetrics, entry.layoutWidth, entry.layoutHeight
+        local function SetHeight(height)
+            M.GetContentMetrics = function() return pageWidth, height end
+            assert(M.PageEntryMatchesLayout(entry, entry.layoutSlot))
+            mw:RunTimers(1000)
+            M.GetContentMetrics = metrics
+            assert(entry.layoutHeight == height and ui.ctx.entry == entry and ui.inspector.panelWidth == column)
+            local point, _, _, _, y = field:GetPoint(field:GetNumPoints())
+            assert(field:GetWidth() == width and field:IsVisible() and point == "TOPLEFT"
+                and y <= -title:GetHeight() - 4, "page height change lost the wrapped title offset")
+        end
+        SetHeight(pageHeight + 2)
+        SetHeight(pageHeight)
+    end
+    local function CheckField(panel, row)
+        local field = row.widgets[1]
+        local title = assert(P.HM.GetControlTitle(field))
+        -- The host creates auto-height titles. The stub stores only explicit sizes.
+        local getHeight, setHeight = title.GetHeight, title.SetHeight
+        local fullWidth, natural, fixed = title:GetWidth(), 14
+        function title:GetHeight() return fixed or (self:GetWidth() < fullWidth and 42 or natural) end
+        function title:SetHeight(h) fixed = h ~= 0 and h or nil end
+        local offset, rowHeight = select(5, field:GetPoint(1)), row.height
+        local function CheckWrap()
+            CheckCaption(panel, title, function()
+                assert(title:GetHeight() >= 42 and row.height > rowHeight, "field title did not wrap")
+                local point, _, _, _, y = field:GetPoint(field:GetNumPoints())
+                assert(point == "TOPLEFT" and y <= -title:GetHeight() - 4, "field overlaps its title")
+                CheckPageHeight(field, title)
+            end)
+            assert(title:GetHeight() == natural and select(5, field:GetPoint(1)) == offset and row.height == rowHeight,
+                "field title did not reset at wide width: " .. row.id)
+        end
+        CheckWrap()
+        natural = getHeight(title)
+        assert(title:GetHeight() == natural, "field title kept a fixed height")
+        CheckWrap()
+        title.GetHeight, title.SetHeight = getHeight, setHeight
+    end
+    local function CheckHome(name, key)
+        home = name
+        assert(Nav.SelectPart(home) and Nav.Reveal(key, { quiet = true }))
+        mw:RunTimers(1000)
+        local first, frames, refs, wide = Resize(1310)
+        local field = assert(first.rowByKey[key].widgets[1])
+        local searchId = assert(field._msuf2SearchRegistryId, key .. " lacks a search identity")
+        local input = name == "sounds" and assert(first.rowByKey.whisperSound.widgets[1])
+        if input then
+            assert(input ~= field and first.rowByKey.whisperSoundKit.widgets[1] == field,
+                "Sound picker and custom input must be separate controls")
+        end
+        local inset = first.width - field:GetWidth()
+        if supportsResize then
+            CheckField(first, first.rowByKey[key])
+            if input then CheckField(first, first.rowByKey.whisperSound) end
+        end
+        for _, width in ipairs({ 1312, 900, 1310, 900, 1310, 1310 }) do
+            local panel, count, widgets, column = Resize(width)
+            assert((width == 900 and column < wide) or (width ~= 900 and column == wide), "Chat column did not follow body")
+            if supportsResize then
+                assert(panel == first and count == frames and widgets == refs,
+                    ("Chat %s resize %d retained frames %d -> %d, search references %d -> %d"):format(home, width, frames, count, refs, widgets))
+                assert(panel.rowByKey[key].widgets[1] == field and field._msuf2SearchRegistryId == searchId,
+                    "Chat search target changed on resize")
+                if input then
+                    assert(panel.rowByKey.whisperSound.widgets[1] == input, "Custom sound input changed on resize")
+                    assert(input:GetWidth() == field:GetWidth(),
+                        ("Custom sound input width %d, picker %d at %d"):format(input:GetWidth(), field:GetWidth(), width))
+                end
+            else
+                field = assert(panel.rowByKey[key].widgets[1])
+            end
+            assert(panel.width == holder.clip:GetWidth() - 10, "Chat full list kept its old width")
+            assert(field:GetWidth() == panel.width - inset,
+                ("Chat field width %d, expected %d at %d"):format(field:GetWidth(), panel.width - inset, width))
+            for _, group in ipairs(panel.order) do
+                assert(group.frame:GetWidth() == panel.width, "Chat section kept its old width")
+                for _, row in ipairs(group.shown) do
+                    assert(row.frame:GetWidth() == panel.width - row.indent, "Chat row kept its old width")
+                end
+            end
+        end
+        assert(Nav.Reveal(key, { quiet = true }))
+        mw:RunTimers(1000)
+        assert(mod.allSettings.Current(ui).rowByKey[key].widgets[1] == field and field:IsVisible(), key .. " reveal lost its field")
+    end
+    CheckHome("window", "panelGradient")
+    if supportsResize then
+        assert(Nav.Reveal("insetBorder", { quiet = true }))
+        mw:RunTimers(1000)
+        local panel = Resize(1310)
+        local toggle = assert(panel.rowByKey.insetBorder.widgets[1])
+        local label, hit = assert(P.HM.GetControlLabel(toggle)), assert(toggle._msuf2LabelHit)
+        CheckCaption(panel, label, function()
+            assert(hit:GetHeight() == 48 and label:GetPoint(1) == "TOPLEFT", "wrapped toggle hit area")
+        end)
+        assert(hit:GetHeight() == 28 and label:GetPoint(1) == "LEFT", "wide toggle did not reset")
+    end
+    CheckHome("sounds", "whisperSoundKit")
+    assert(Nav.SelectPart(part, { kind = kind, tab = tab }))
+end
+
 ------------------------------------------------------------------ (ii) the preview column scrolls
 if ui.mod == mod and ui.preview then
     ui.body:SetSize(1072, HEIGHT)

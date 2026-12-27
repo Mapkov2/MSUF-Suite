@@ -740,9 +740,7 @@ function Impl.Focus(mod, ui)
     return true
 end
 
--- The panels are built at the inspector's width (WIDTH, NARROW_WIDTH or 360, as EditorShell.Columns gives it, or
--- a page tab's own). A new width builds the shown one again; the last width's panels stay for a switch back
--- (BasicsPanel.Fit, EditorAllSettings Fit: one search identity per setting). In combat the cached ones stay.
+-- Basics keeps the previous column. All settings fits the selected home on demand.
 local function FitPanels(mod, ui, inspector)
     local width = math.floor((inspector:GetWidth() or 0) + 0.5)
     if width < 200 or inspector.panelWidth == width or P.Combat() then return end
