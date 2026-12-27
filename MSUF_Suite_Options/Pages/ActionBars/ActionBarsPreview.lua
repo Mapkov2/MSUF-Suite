@@ -678,7 +678,8 @@ end
 local function LayoutTiles(ui, m, slots, columns, rows, r, vertical, start)
     if m.slots == slots and m.rowLimit == r and m.vertical == vertical and m.start == start then return end
     m.slots, m.rowLimit, m.vertical, m.start = slots, r, vertical, start
-    local dx, dy = m.width + m.spacing, m.height + m.spacing
+    local dx, dy = m.width + m.spacing, m.rowStep
+    local rowGap = dy - m.height
     for i = 1, slots do
         local tile = ui.tiles[i]
         local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, vertical, start)
@@ -686,7 +687,7 @@ local function LayoutTiles(ui, m, slots, columns, rows, r, vertical, start)
         tile:ClearAllPoints()
         tile:SetPoint("TOPLEFT", ui.canvas, "TOPLEFT", col * dx, -row * dy)
         -- A shared grid edge stays closed when the menu fits the sample at a fractional scale.
-        tile:SetPoint("BOTTOMRIGHT", ui.canvas, "TOPLEFT", (col + 1) * dx - m.spacing, -(row + 1) * dy + m.spacing)
+        tile:SetPoint("BOTTOMRIGHT", ui.canvas, "TOPLEFT", (col + 1) * dx - m.spacing, -(row + 1) * dy + rowGap)
     end
 end
 
@@ -707,7 +708,7 @@ local function Paint(ui)
     local metrics = Preview.ButtonMetrics(ui, c[p .. "Size"], c[p .. "Spacing"], percent)
     local size, gap, buttonHeight = metrics.width, metrics.spacing, metrics.height
     local columns, rows, r = Suite.ActionBarGrid(gridCount, c[p .. "Rows"], c[p .. "Vertical"])
-    local width, height = columns * size + (columns - 1) * gap, rows * buttonHeight + (rows - 1) * gap
+    local width, height = columns * size + (columns - 1) * gap, buttonHeight + (rows - 1) * metrics.rowStep
     local arrowSide = Preview.PageArrowSide(bar, c)
     local left, right, bottom, top = Bounds(c, p, width, height, size, buttonHeight, arrowSide)
     if ui.showAs and ui.sampleBar ~= bar then
@@ -721,7 +722,7 @@ local function Paint(ui)
     ui.flyoutTile, ui.flyoutBar = flyoutTile, bar
     if flyoutTile then
         local col, row = Suite.ActionBarCell(flyoutTile.ordinal - 1, columns, rows, r, c[p .. "Vertical"], c[p .. "Start"])
-        local x, y = col * (size + gap) - width / 2, height / 2 - row * (buttonHeight + gap)
+        local x, y = col * (size + gap) - width / 2, height / 2 - row * metrics.rowStep
         left, right, bottom, top = FlyoutBounds(left, right, bottom, top, x, y, size, buttonHeight, entrySize, direction)
     end
     local fit = math.min(2, ui.width / (right - left), (ui.height - 44) / (top - bottom))

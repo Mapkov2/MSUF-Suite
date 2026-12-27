@@ -431,11 +431,17 @@ function AB.FitBars()
     end
 end
 
-local function PlaceBarHeader(bar, columns, rows, size, height, spacing)
+function AB.ButtonMetrics(config, keys, action, spacing)
+    local percent = action and not config[keys.RoundButtons] and NS.ActionBarButtonShape(config.buttonShape) == "RECTANGLE"
+        and config[keys.HeightPercent] or 100
+    return NS.ActionBarButtonMetrics(config[keys.Size], spacing, percent, S.PixelUnit())
+end
+
+local function PlaceBarHeader(bar, columns, rows, size, height, spacing, rowStep)
     local config, keys, header = M.config, bar.key, bar.header
     local box = bar.screenBox or {}
     bar.screenBox = box
-    box.w, box.h = columns * size + (columns - 1) * spacing, rows * height + (rows - 1) * spacing
+    box.w, box.h = columns * size + (columns - 1) * spacing, height + (rows - 1) * rowStep
     box.point = NS.ActionBarAnchorPoints[config[keys.Point]] or "CENTER"
     box.x, box.y = AB.Snap(config[keys.X]), AB.Snap(config[keys.Y])
     box.liveX, box.liveY = box.x, box.y
@@ -456,17 +462,14 @@ function AB.LayoutBar(bar)
     local count = AB.Count(bar, config)
     local vertical, start = config[keys.Vertical], config[keys.Start]
     local columns, rows, r = AB.Grid(max(count, 1), config[keys.Rows], vertical)
-    local size, spacing = AB.Snap(config[keys.Size]), AB.Snap(config[keys.Spacing])
-    local height = bar.owned and not config[keys.RoundButtons]
-        and NS.ActionBarButtonShape(config.buttonShape) == "RECTANGLE"
-        and AB.Snap(config[keys.Size] * (config[keys.HeightPercent] or 100) / 100) or size
+    local size, spacing, height, rowStep = AB.ButtonMetrics(config, keys, bar.owned, config[keys.Spacing])
     local step = size + spacing
-    PlaceBarHeader(bar, columns, rows, size, height, spacing)
+    PlaceBarHeader(bar, columns, rows, size, height, spacing, rowStep)
     for i = 1, min(count, #bar.buttons) do
         local button = bar.buttons[i].button
         local col, row = AB.Cell(i - 1, columns, rows, r, vertical, start)
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", header, "TOPLEFT", col * step, -row * (height + spacing))
+        button:SetPoint("TOPLEFT", header, "TOPLEFT", col * step, -row * rowStep)
         button:SetSize(size, height)
     end
     if bar.index == BAR.STANCE then AB.LayoutStanceSlots(bar, count, size, columns, rows, r, step) end

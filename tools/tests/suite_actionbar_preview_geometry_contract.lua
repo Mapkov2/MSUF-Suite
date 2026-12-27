@@ -112,6 +112,23 @@ equal(ui.tiles[1].height, 17 * .85, "unreadable pixel size uses the runtime's lo
 factor = 1
 ui.Paint()
 equal(ui.tiles[1].height, 14, "unreadable screen geometry was cached")
+-- A fractional UI pixel separates rows even when the independently snapped gap cancels the height.
+config.bar1Size, config.bar1HeightPercent, config.bar1Spacing = 20, 50, -10
+factor = 768 / 1080
+ui.Paint()
+local _, rowY = point(5)
+equal(rowY, -factor, "overlapping rows must advance one physical pixel")
+equal(ui.canvas.height, 15 * factor, "two-row preview height")
+equal(ui.tiles[5].points[2][5], -ui.canvas.height, "last tile ends at the canvas edge")
+equal(point(2), 14 * factor, "negative column spacing preserved")
+factor = nil
+ui.host.scripts.OnEvent(ui.host, "DISPLAY_SIZE_CHANGED")
+assert(repaint)()
+equal(select(2, point(5)), -1, "unreadable pixel fallback keeps rows distinct")
+config.bar1Spacing = -4
+factor = 1
+ui.Paint()
+equal(select(2, point(5)), -6, "valid overlap restored")
 chosen, ui.width = 11, 600
 config.bar11Buttons, config.bar11Size, config.bar11Rows = 8, 24, 2
 config.bar11Spacing, config.bar11Start, config.bar11Vertical = 0, 1, false

@@ -71,6 +71,16 @@ do
         assert(values[p.."Visibility"]==nil,"position recovery changed visibility")
     end
     assert(values.bar5X==0 and values.bar5Y==0,"first import ignored effective scale")
+    local c = S.Config("actionbars")
+    local shape, round, size, percent = c.buttonShape, c.bar1RoundButtons, c.bar1Size, c.bar1HeightPercent
+    c.buttonShape, c.bar1RoundButtons, c.bar1Size, c.bar1HeightPercent = AB.ENUM.BUTTON_SHAPE.SQUARE, false, 20, 50
+    local function ImportY(y)
+        local frame = Native(512, y, true)
+        frame.numRows, frame.numButtonsShowable, frame.buttonPadding = 2, 2, -10
+        return AB.BuildImport({ { frame = frame } }).bar1Y
+    end
+    assert(ImportY(762.5) == 378.5 and ImportY(763) == 0, "import must fit the full eleven-pixel header")
+    c.buttonShape, c.bar1RoundButtons, c.bar1Size, c.bar1HeightPercent = shape, round, size, percent
     state[1].frame=Native(0/0,400,true)
     values=AB.BuildImport(state)
     assert(values.bar1X==0 and values.bar1Y==0,"invalid native geometry lost center fallback")
@@ -227,6 +237,30 @@ config.bar4Background,config.bar4BackgroundPadding,config.bar4BackgroundColor,co
 AB.LayoutBar(layout)
 local bg=layout.background
 assert(bg.shown and bg.points[1][4]==-3 and bg.points[1][5]==3 and bg.color[1]==1 and bg.color[4]==.4)
+-- Short action buttons can overlap, but adjacent rows must keep their order.
+do
+    local saved = SecureHandlerExecute
+    SecureHandlerExecute = function() end
+    local c = {}
+    for key, value in pairs(config) do c[key] = value end
+    AB.M.config, layout.owned = c, true
+    c.buttonShape, c.bar4RoundButtons, c.bar4HeightPercent = AB.ENUM.BUTTON_SHAPE.SQUARE, false, 50
+    local function CheckRows(gap, step, height)
+        c.bar4Spacing = gap
+        AB.LayoutBar(layout)
+        local anchor = layout.buttons[1].button.points[1]
+        assert(anchor[5] == -2 * step and layout.buttons[7].button.points[1][5] == 0, "bottom-up rows collapsed or reversed")
+        assert(header.height == height + 2 * step and layout.height == height, "header does not enclose all rows")
+        assert(anchor[4] == 2 * (c.bar4Size + gap) and c.bar4Spacing == gap, "horizontal or saved spacing changed")
+    end
+    CheckRows(-4, 6, 10)
+    CheckRows(-10, 1, 10)
+    c.bar4Size, c.bar4HeightPercent = 16, 40
+    CheckRows(-10, 1, 6)
+    c.bar4RoundButtons = true
+    CheckRows(-10, 6, 16)
+    AB.M.config, layout.owned, SecureHandlerExecute = config, false, saved
+end
 -- A profile from a larger display must leave the hover area reachable.
 do
     local saved = AB.bars

@@ -778,6 +778,83 @@ Click(tab)
 MenuWorld.FireScript(overview, "OnSizeChanged")
 local edge = overview.bars[1] and overview.bars[1].cells[1] and overview.bars[1].cells[1].edge
 Finding(edge and math.abs(edge:GetHeight() - edge:GetWidth() / 2) < 0.6, "the overview ignores the button height percent")
+do
+    local c, old = P.S.Config(ID), {}
+    for key, value in pairs({ bar1Buttons = 2, bar1Rows = 2, bar1Size = 20, bar1Spacing = -10, bar1Start = 1, bar1ShowEmpty = true }) do
+        old[key] = { c[key] }
+        c[key] = value
+    end
+    MenuWorld.FireScript(overview, "OnSizeChanged")
+    local bar = overview.bars[1]
+    local _, _, _, _, secondY = bar.cells[2].edge:GetPoint()
+    Finding(secondY < 0 and math.abs(bar:GetHeight() - bar.cells[2].edge:GetHeight() + secondY) < .001,
+        "the overview collapsed overlapping rows or clipped the last button")
+    local function CheckViewport()
+        local env, fire, host = F.env, MenuWorld.FireScript, overview.kit.host
+        local parent, timers = env.UIParent, F.world.widgets.timers
+        local original, scale, config = rawget(env, "PixelUtil"), parent:GetScale(), P.PreviewConfig
+        local preview, unit = P.ActionBarPreview, P.ActionBarPreview.PixelUnit
+        local physicalHeight, reads, paints = 1080, 0, 0
+        -- The world's unknown API proxy drops field writes. Supply a real pixel source for this display.
+        env.PixelUtil = setmetatable({ GetPixelToUIUnitFactor = function()
+            if physicalHeight then return 768 / physicalHeight end
+        end }, { __index = env.PixelUtil })
+        preview.PixelUnit = function()
+            reads = reads + 1
+            return unit()
+        end
+        parent:SetScale(768 / 1080)
+        P.PreviewConfig = function(id, frame, ...)
+            if frame == overview then paints = paints + 1 end
+            return config(id, frame, ...)
+        end
+        local function Display(height, step, expectedPaints, expectedReads, burst)
+            physicalHeight, paints, reads = height, 0, 0
+            fire(overview, "OnEvent", "DISPLAY_SIZE_CHANGED")
+            if burst then fire(overview, "OnEvent", "UI_SCALE_CHANGED") end
+            local pos
+            for i, entry in ipairs(timers) do
+                if entry.callback == host.flush then
+                    Check(not pos and entry.delay == 0, "duplicate overview callback")
+                    pos = i
+                end
+            end
+            assert(pos, "missing overview callback")
+            table.remove(timers, pos).callback()
+            local y = select(5, bar.cells[2].edge:GetPoint())
+            Check(math.abs(y / overview.zoom.current + step) < .001 and math.abs(bar:GetHeight() / overview.zoom.current - 10 - step) < .001,
+                "same logical viewport kept old action bar row pitch")
+            Check(paints == expectedPaints and reads == expectedReads, "unexpected overview paints or pixel reads")
+        end
+        fire(overview, "OnShow")
+        Display(2160, .5, 1, 1)
+        Display(2160, .5, 0, 1, true)
+        Display(nil, 1, 1, 1, true)
+        Display(nil, 1, 0, 1)
+        Display(2160, .5, 1, 1)
+        c.bar1Spacing, c.bar2Spacing, reads = -4, -4, 0
+        fire(overview, "OnSizeChanged")
+        Check(overview.bars[2]:IsShown() and reads == 1, "overlapping bars must share one pixel sample")
+        c.bar1Spacing, c.bar2Spacing, reads = 2, 2, 0
+        fire(overview, "OnSizeChanged")
+        Check(reads == 0, "unaffected bars queried the pixel grid")
+        Display(1080, 12, 0, 0)
+        env.PixelUtil, P.PreviewConfig, preview.PixelUnit = original, config, unit
+        parent:SetScale(scale)
+    end
+    for key, value in pairs({ bar2Buttons = 2, bar2Rows = 2, bar2Size = 20, bar2RoundButtons = false, bar2HeightPercent = 50,
+        bar2Spacing = -10, bar2Visibility = P.Suite.ActionBarEnum.VISIBILITY.ALWAYS, bar2UseGlobalVisibility = false }) do
+        old[key] = { c[key] }
+        c[key] = value
+    end
+    for i = 3, 10 do
+        local key = "bar" .. i .. "Spacing"
+        old[key] = { c[key] }
+        c[key] = 2
+    end
+    CheckViewport()
+    for key, value in pairs(old) do c[key] = value[1] end
+end
 -- The Stance bar is as wide as the class's forms until it shows empty buttons, as on the screen.
 do
     local config, bar = P.S.Config(ID), P.Suite.ActionBarEnum.BAR.STANCE

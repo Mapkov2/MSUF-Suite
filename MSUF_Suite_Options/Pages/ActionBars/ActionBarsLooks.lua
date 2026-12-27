@@ -240,7 +240,8 @@ end
 -- A bar's screen box (anchor point and offset on the screen, scaled by s) and its buttons as the bar lays them out
 -- (square action buttons at their height percent, as the bar preview draws them).
 local ENUM = Suite.ActionBarEnum
-local function Measure(bar, c, s)
+local function Measure(bar, c, scale, pixel)
+    local s = scale or 1
     local p, index = "bar" .. bar.index, bar.index
     local n, vertical = c[p .. "Buttons"], c[p .. "Vertical"]
     if index == ENUM.BAR.STANCE and not c[p .. "ShowEmpty"] then
@@ -253,17 +254,32 @@ local function Measure(bar, c, s)
         and Suite.ActionBarButtonShape(c.buttonShape, c.uiShape) == "RECTANGLE" and c[p .. "HeightPercent"] or 100
     local size, gap = math.max(4, c[p .. "Size"] * s), c[p .. "Spacing"] * s
     local height = math.max(2, size * percent / 100)
-    local width, tall = math.max(1, columns * size + (columns - 1) * gap), math.max(1, rows * height + (rows - 1) * gap)
     local box = bar.screenBox or {}
+    local rowStep = height + gap
+    if rows > 1 and percent < 100 and gap < 0 then
+        -- Measure once on the root grid, then scale that same pitch with the overview.
+        if not scale then
+            local o = bar.overview
+            -- nil means no visible bar needs pixels, false means the shared sample was unreadable.
+            if o.rowPixel == nil then
+                if pixel == nil then pixel = Preview.PixelUnit() or false end
+                o.rowPixel = pixel
+            end
+            local _, _, h, step = Suite.ActionBarButtonMetrics(size, gap, percent, o.rowPixel)
+            box.buttonHeight, box.rowStep = h, step
+        end
+        height, rowStep = math.max(2, box.buttonHeight * s), box.rowStep * s
+    end
+    local width, tall = math.max(1, columns * size + (columns - 1) * gap), height + (rows - 1) * rowStep
     bar.screenBox = box
     box.point = Suite.AnchorPoints[c[p .. "Point"]] or "BOTTOM"
     box.x, box.y = c[p .. "X"] * s, c[p .. "Y"] * s
     box.w, box.h, box.on = width, tall, true
-    return p, n, vertical, columns, rows, r, size, gap, height
+    return p, n, vertical, columns, rows, r, size, gap, height, rowStep
 end
 
 local function PaintBar(bar, c, look, s)
-    local p, n, vertical, columns, rows, r, size, gap, height = Measure(bar, c, s)
+    local p, n, vertical, columns, rows, r, size, gap, height, rowStep = Measure(bar, c, s)
     local index, width, tall = bar.index, bar.screenBox.w, bar.screenBox.h
     bar:SetSize(width, tall)
     PlaceOutline(bar.rest, width, tall)
@@ -272,7 +288,7 @@ local function PaintBar(bar, c, look, s)
         bar.cells[i] = cell
         if i <= n then
             local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, vertical, c[p .. "Start"])
-            PaintCell(cell, bar.icons, col * (size + gap), row * (height + gap), size, height, index, i, look, c[p .. "Keybind"],
+            PaintCell(cell, bar.icons, col * (size + gap), row * rowStep, size, height, index, i, look, c[p .. "Keybind"],
                 c[p .. "ShowEmpty"])
         else
             ShowCell(cell, false)
@@ -336,14 +352,27 @@ local function PlaceTags(o, viewL, viewB, viewR, viewT)
     end
 end
 
+local function OverviewReady(o, defer)
+    if not o:IsVisible() then return false end
+    if not P.Combat() then return true end
+    if defer then o:RegisterEvent("PLAYER_REGEN_ENABLED") end
+    return false
+end
+
 -- Fit frames the bars that show and their name tags, at most at their real size; with no bar it shows the whole
 -- screen. The screen frame keeps the bars' screen places, its part around them in view.
-local function PaintOverview(o)
-    if not o:IsVisible() or P.Combat() then return end
+local function PaintOverview(o, reason)
+    if not OverviewReady(o, reason == "viewport" or reason == "show") then return end
+    local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
+    local pixel
+    if reason == "viewport" and o.screenWidth == screenWidth and o.screenHeight == screenHeight then
+        if o.rowPixel == nil then return end
+        pixel = Preview.PixelUnit() or false
+        if pixel == o.rowPixel then return end
+    end
+    o.screenWidth, o.screenHeight, o.rowPixel = screenWidth, screenHeight, nil
     local c = P.PreviewConfig(ID, o, PaintOverview, o)
     local look = Resolve(nil, c)
-    local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
-    o.screenWidth, o.screenHeight = screenWidth, screenHeight
     local width, height = o:GetWidth(), o:GetHeight()
     local tagW, tagH, any = 0, 0, false
     for index = 1, COUNT do
@@ -351,7 +380,7 @@ local function PaintOverview(o)
         local bar = (shown or o.bars[index]) and OverviewBar(o, index)
         if bar then bar:SetShown(shown) end
         if shown then
-            Measure(bar, c, 1)
+            Measure(bar, c, nil, pixel)
             Motion.OverviewRule(bar, c, "bar" .. index)
             bar.description = bar.name .. " · " .. bar.rule
             bar.demoLabel = bar.name .. " · " .. Tr("Mouseover")
@@ -413,18 +442,9 @@ local function MoveBars(move, dx, dy)
 end
 
 local function BindOverview(o)
-    local function Ready()
-        if not o:IsVisible() then return false end
-        if not P.Combat() then return true end
-        o:RegisterEvent("PLAYER_REGEN_ENABLED")
-        return false
-    end
     -- Core can set the new UI scale later in the same event. Compare after the kit coalesces the signals.
     local host = Suite.PreviewKit.NewHost(nil, { frame = o, paint = function(_, reason)
-        if reason == "viewport" then
-            if not Ready() or o.screenWidth == UIParent:GetWidth() and o.screenHeight == UIParent:GetHeight() then return end
-        end
-        PaintOverview(o)
+        PaintOverview(o, reason)
     end })
     o.kit = P.PreviewInteraction.Handles(host, {
         pixels = true, manualDrag = true, overlap = false, rekey = true, ownsCommitPaint = true,
@@ -449,13 +469,13 @@ local function BindOverview(o)
     o:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" then return o.kit:Release() end
         if event == "PLAYER_REGEN_ENABLED" then o:UnregisterEvent(event) end
-        if Ready() then host:Request("viewport") end
+        if OverviewReady(o, true) then host:Request("viewport") end
     end)
     o:SetScript("OnShow", function()
         host:Activate()
         o:RegisterEvent("DISPLAY_SIZE_CHANGED")
         o:RegisterEvent("UI_SCALE_CHANGED")
-        if Ready() then PaintOverview(o) end
+        PaintOverview(o, "show")
     end)
     o:SetScript("OnHide", function()
         o.pointer = nil
@@ -485,7 +505,7 @@ local function NewOverview(column)
     o.zoomBar = P.PreviewToolbar.New(o, { actions = o.zoom.actions })
     o.zoomBar:SetPoint("TOPRIGHT", o, "TOPRIGHT", -12, -12)
     o.screen = CreateFrame("Frame", nil, o)
-    o:SetScript("OnSizeChanged", PaintOverview)
+    o:SetScript("OnSizeChanged", function(frame) PaintOverview(frame) end)
     o:Hide()
     return o
 end

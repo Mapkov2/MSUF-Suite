@@ -21,11 +21,9 @@ local function ImportFits(values, index, x, y, width, height)
     local vertical = values[keys.Vertical]
     if vertical == nil then vertical = config[keys.Vertical] end
     local columns, gridRows = AB.Grid(count, rows, vertical)
-    local size, spacing = AB.Snap(config[keys.Size]), AB.Snap(values[keys.Spacing] or config[keys.Spacing])
-    local buttonHeight = index <= BAR.LAST_ACTION and not config[keys.RoundButtons]
-        and NS.ActionBarButtonShape(config.buttonShape) == "RECTANGLE"
-        and AB.Snap(config[keys.Size] * config[keys.HeightPercent] / 100) or size
-    local barWidth, barHeight = columns * size + (columns - 1) * spacing, gridRows * buttonHeight + (gridRows - 1) * spacing
+    local gap = values[keys.Spacing] or config[keys.Spacing]
+    local size, spacing, buttonHeight, rowStep = AB.ButtonMetrics(config, keys, index <= BAR.LAST_ACTION, gap)
+    local barWidth, barHeight = columns * size + (columns - 1) * spacing, buttonHeight + (gridRows - 1) * rowStep
     return math.abs(x) + barWidth / 2 <= width / 2 and math.abs(y) + barHeight / 2 <= height / 2
 end
 

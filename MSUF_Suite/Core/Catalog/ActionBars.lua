@@ -101,11 +101,19 @@ function NS.ActionBarBackgroundShape(border, shape, trial)
     return NS.ActionBarPanelShape(trial) or 1
 end
 
--- The bar layout, in the core so the options preview draws it without the
--- action bar addon (MSUF_Suite_ActionBars/Bars.lua AB.Grid and AB.Cell are
--- the runtime's copy). n buttons, R = clamp(rows). Rows first: perRow =
--- ceil(n/R), rows = ceil(n/perRow). Columns first: perColumn = R,
--- columns = ceil(n/R), rows = min(R, n). Returns columns, rows, R.
+-- Round independently as on the live bar. Overlapping rows must still advance one root pixel.
+function NS.ActionBarButtonMetrics(size, gap, percent, pixel)
+    local height = percent == 100 and size or size * percent / 100
+    if pixel then
+        size = math.floor(size / pixel + .5) * pixel
+        gap = math.floor(gap / pixel + .5) * pixel
+        height = percent == 100 and size or math.floor(height / pixel + .5) * pixel
+    end
+    local step = height + gap
+    return size, gap, height, step > 0 and step or pixel or 1
+end
+
+-- Options can draw bars without the runtime. As in AB.Grid, return columns, rows and the clamped row limit.
 function NS.ActionBarGrid(n, rows, vertical)
     n = math.max(1, math.floor(n))
     local r = math.min(math.max(math.floor(rows), 1), n)
@@ -156,9 +164,7 @@ function NS.FitActionBars(bars, sw, sh, gap)
     end
 end
 
--- Cell of 0-based button i. Row 0 is the top row and column 0 the left
--- column for "Top left"; a right corner mirrors the columns, a bottom corner
--- the rows.
+-- Zero-based cells start at the top left. Right corners mirror columns, bottom corners mirror rows.
 function NS.ActionBarCell(i, columns, rows, r, vertical, start)
     local col, row
     if vertical then
