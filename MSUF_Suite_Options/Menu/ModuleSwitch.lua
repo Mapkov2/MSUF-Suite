@@ -220,10 +220,10 @@ function Switch.RefreshShape()
         if Switch.On(page) ~= on then
             -- Returning to a cached view runs its refreshers without calling PageBuilder again.
             built[page] = not on
-            local rebuilt = M.activeKey == page and M.RebuildPageKeepingScroll and M.RebuildPageKeepingScroll(page)
+            local rebuilt = M.activeKey == page and M.RebuildPageKeepingScroll(page)
             if not rebuilt then
                 built[page] = nil
-                if M.InvalidatePage then M.InvalidatePage(page) end
+                M.InvalidatePage(page)
             end
         end
     end

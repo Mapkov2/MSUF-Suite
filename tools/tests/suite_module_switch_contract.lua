@@ -182,4 +182,22 @@ do
     assert(#log.rebuilt == 2, "a cached off card could not return to its editor exactly once")
 end
 
+-- When the host declines a rebuild, invalidate once after combat and wait for the next build.
+do
+    local Switch, P, enabled, log = Setup()
+    local page = "suite_cooldownManager"
+    P.M.activeKey = page
+    P.M.RebuildPageKeepingScroll = function(key) log.rebuilt[#log.rebuilt + 1] = key return false end
+    Switch.Built(page)
+    enabled.cooldownManager = false
+    P.combat = true
+    Switch.RefreshShape()
+    assert(#log.rebuilt == 0 and #log.invalidated == 0, "combat changed the active page")
+    P.combat = false
+    Switch.RefreshShape()
+    Switch.RefreshShape()
+    assert(#log.rebuilt == 1 and log.rebuilt[1] == page, "the failed rebuild was repeated")
+    assert(#log.invalidated == 1 and log.invalidated[1] == page, "the stale page must be invalidated once")
+end
+
 print("Module switch: lead and many-module pages, off lists, Undo and page rebuilds")
