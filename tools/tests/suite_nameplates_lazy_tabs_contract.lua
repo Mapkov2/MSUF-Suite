@@ -1105,6 +1105,54 @@ do
         end
         for key in pairs(config) do config[key] = nil end
         for key, value in pairs(before) do config[key] = value end
+        do
+            local hostile = { enemy = true, neutral = true }
+            local supports = {
+                Forces = { enemy = true }, Title = { enemy = true, neutral = true, friendlyNpc = true },
+                Guild = { enemy = true, friendly = true }, Threat = hostile, TankThreat = hostile,
+            }
+            local raid = { enemy = { "enemyNpc", "enemyPlayer" }, neutral = { "neutralNpc" },
+                friendly = { "friendlyPlayer" }, friendlyNpc = { "friendlyNpc" } }
+            for from in pairs(raid) do
+                for to, kinds in pairs(raid) do
+                    if from ~= to then
+                        local copied = P.NameplatesWorkspace.CopyValues(from, to, all)
+                        for group, enabled in pairs(supports) do
+                            for _, field in ipairs({ "", "Anchor", "X", "Y", "Size", "Color", "Unknown", "Layer" }) do
+                                if field ~= "Layer" or group == "Threat" then
+                                    local key = to .. "ExtraText" .. group .. field
+                                    assert((copied[key] ~= nil) == (enabled[from] and enabled[to] or false), from .. " to " .. key)
+                                end
+                            end
+                        end
+                        for _, kind in ipairs(kinds) do
+                            assert((copied[kind .. "RaidVisible"] ~= nil) == (hostile[from] and hostile[to] or false),
+                                from .. " to " .. kind .. " raid visibility")
+                            assert(copied[kind .. "WorldVisible"] ~= nil, from .. " to " .. kind .. " open world")
+                        end
+                    end
+                end
+            end
+            config.friendlyExtraTextThreatX, config.enemyExtraTextThreatX = -213, 87
+            config.enemyExtraTextThreat, config.enemyExtraTextThreatColor = true, "aabbcc"
+            config.enemyNpcRaidVisible, config.enemyPlayerRaidVisible = false, false
+            config.friendlyExtraTextTargetX, config.enemyExtraTextTargetX = 24, 93
+            assert(P.NameplatesWorkspace.Open("friendly"))
+            ui.copy:Click()
+            copyPopup._targetBtns.enemy:Click()
+            local affecting = env.UnitAffectingCombat
+            env.UnitAffectingCombat = function() return true end
+            copyPopup._runBtn:Click()
+            assert(config.enemyExtraTextTargetX == 93, "Copy wrote while entering combat")
+            env.UnitAffectingCombat = affecting
+            copyPopup._runBtn:Click()
+            assert(config.enemyExtraTextTargetX == 24 and config.enemyExtraTextThreatX == 87
+                and config.enemyExtraTextThreat and config.enemyExtraTextThreatColor == "aabbcc"
+                and config.enemyNpcRaidVisible == false and config.enemyPlayerRaidVisible == false,
+                "Copy applied inaccessible Friendly settings to Enemy")
+            for key in pairs(config) do config[key] = nil end
+            for key, value in pairs(before) do config[key] = value end
+        end
         -- The places of the focus diamond and the class resource go with Position, not with Style.
         for _, pair in ipairs({ { "enemy", "neutral" }, { "neutral", "enemy" }, { "friendly", "friendlyNpc" }, { "friendlyNpc", "friendly" } }) do
             local style = P.NameplatesWorkspace.CopyValues(pair[1], pair[2], { style = true })
