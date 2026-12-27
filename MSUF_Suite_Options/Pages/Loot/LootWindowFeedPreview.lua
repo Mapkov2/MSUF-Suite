@@ -21,9 +21,9 @@ local function Listed(samples, config, t)
     local loop = math.max(0, #samples - 1) * ARRIVE + config.feedSeconds + (config.feedFadeOut or 0) + PAUSE
     t = t % loop
     local shown = {}
-    for index, entry in ipairs(samples) do
+    for index = #samples, 1, -1 do
         local start = (index - 1) * ARRIVE
-        if t >= start and t < start + config.feedSeconds then shown[#shown + 1] = entry end
+        if t >= start and t < start + config.feedSeconds then shown[#shown + 1] = samples[index] end
     end
     return shown
 end

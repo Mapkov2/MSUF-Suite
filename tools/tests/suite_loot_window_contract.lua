@@ -522,4 +522,30 @@ Check(feedHost.shown and feedHost.group.playing and feedHost.group.animation.to 
     and feedHost.group.animation.duration == config.feedFadeIn, "the next sample loot must fade the feed in")
 S.HideLootWindowPreview(feedStage)
 Check(not feedHost.shown and not feedHost.group.playing, "hiding the preview must hide its feed")
+-- Run the editor's animation and repaint against the live feed's newest-first order.
+CreateFrame = S.CreateFrame
+function Widget:RegisterEvent() end
+function Widget:UnregisterEvent() end
+P.S, P.PreviewConfig, P.Combat = S, S.Config, function() return false end
+for _, file in ipairs({ "Menu/PreviewMotion", "Pages/Loot/LootWindowFeedPreview" }) do
+    assert(loadfile(root .. "/MSUF_Suite_Options/" .. file .. ".lua"))("MSUF_Suite_Options", P)
+end
+for growth = 1, 2 do
+    config.feedGrowth, config.feedRows, config.feedSeconds = growth, 1, 6
+    local ui = { stage = feedStage, width = 620, height = 240, viewport = feedPort, feedTarget = New("Button", feedStage) }
+    S.DrawLootWindowPreview(feedStage, config, nil, feedPort)
+    local function Paint() P.LootWindowFeedPreview.Paint(ui, feedStage.suiteLootWindowPreview) end
+    Paint()
+    Check(#Rows(feedView) == 1 and feedView.rows[1].name.text == listed[1].name, "the first sample must arrive alone")
+    local driver = ui.feedMotion.frame
+    clock.Advance(.9)
+    driver.scripts.OnUpdate(driver, .9)
+    Check(#Rows(feedView) == 1 and feedView.more.shown and feedView.more.text == "+1"
+        and feedView.rows[1].name.text == listed[2].name, "the newest sample must replace the first at the row limit")
+    config.feedRows = 2
+    Paint()
+    Check(#Rows(feedView) == 2 and feedView.rows[1].name.text == listed[2].name and feedView.rows[2].name.text == listed[1].name,
+        "an editor repaint must keep the newest sample first in either growth direction")
+    driver:Hide()
+end
 print("suite_loot_window_contract: ok (" .. checks .. " checks)")
