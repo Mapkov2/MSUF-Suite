@@ -364,16 +364,16 @@ local function RouteIcon(button, running)
     end
 end
 
-local function Tab(self, button, text, active, left, width)
+local function Tab(self, button, text, active, left, width, size)
     button:ClearAllPoints()
     button:SetPoint("LEFT", left, 0)
     button:SetWidth(width)
     button.fill:SetShown(active == true)
-    O.StyleRowText(self, button.label, math.min(13, self.config.sectionSize or 13))
+    O.StyleRowText(self, button.label, size)
     button.label:SetText(text)
     local length = button.label:GetStringWidth()
     if Finite(length) and length > width - 3 then
-        O.StyleRowText(self, button.label, math.max(9, math.floor(13 * (width - 3) / length)))
+        O.StyleRowText(self, button.label, math.max(9, math.floor(size * (width - 3) / length)))
     end
     if active then button.label:SetTextColor(1, .84, .44)
     else button.label:SetTextColor(unpack(self.textRGB)) end
@@ -408,21 +408,22 @@ function O.UpdateViewBar(self, special)
     bar:SetWidth(width)
     bar.hasRoute = route
     local city = mode == "city"
+    local size = (tabs or running) and math.min(13, c.sectionSize or 13)
     local unit = (width - (route and 28 or 0)) / 4.45
     if tabs then
-        Tab(self, bar.all, city and S.Text("Show all objectives") or S.Text("All"), mode == nil, 0, city and width or unit)
+        Tab(self, bar.all, city and S.Text("Show all objectives") or S.Text("All"), mode == nil, 0, city and width or unit, size)
     else
         bar.all:Hide()
     end
     if tabs and not city then
-        Tab(self, bar.zone, S.Text("Zone"), mode == "zone", unit, unit)
-        Tab(self, bar.pins, S.Text("Pins"), mode == "pins", unit * 2, unit)
-        Tab(self, bar.ready, S.Text("Ready") .. " " .. ready, mode == "ready", unit * 3, unit * 1.45)
+        Tab(self, bar.zone, S.Text("Zone"), mode == "zone", unit, unit, size)
+        Tab(self, bar.pins, S.Text("Pins"), mode == "pins", unit * 2, unit, size)
+        Tab(self, bar.ready, S.Text("Ready") .. " " .. ready, mode == "ready", unit * 3, unit * 1.45, size)
     else
         bar.zone:Hide() bar.pins:Hide() bar.ready:Hide()
     end
     if not city and (tabs and route or self.routeIDs) then
-        Tab(self, bar.route, "", running, width - 28, 28)
+        Tab(self, bar.route, "", running, width - 28, 28, size)
         RouteIcon(bar.route, running)
     else
         bar.route:Hide()

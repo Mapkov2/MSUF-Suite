@@ -1169,6 +1169,29 @@ do
     Fire("QUEST_LOG_UPDATE")
 end
 
+-- The route button can narrow a previously fitting eight-glyph filter label.
+do
+    local config = { quickViews = true, width = 220, titleSize = 18, sectionSize = 10 }
+    local quests = { readyCount = 0 }
+    local view = { config = config, sources = { quests = quests }, host = Widget(), headerClick = Widget(),
+        textRGB = { 1, 1, 1 }, textRevision = 1, rowFontArgs = {} }
+    local text = S.Text
+    S.Text = function(key) return key == "Pins" and "My goals" or text(key) end
+    O.UpdateViewBar(view)
+    local bar = view.viewBar
+    assert(not bar.route.shown and bar.pins.label.fontSize == 10)
+    quests.readyCount = 1
+    O.UpdateViewBar(view)
+    assert(bar.route.shown and bar.pins.label.fontSize == 9, "a narrow tab must shrink from its measured font size")
+    quests.readyCount = 0
+    O.UpdateViewBar(view)
+    assert(bar.pins.label.fontSize == 10, "removing the route must restore the configured size")
+    config.sectionSize, config.width, quests.readyCount = 12, 250, 1
+    O.UpdateViewBar(view)
+    assert(bar.pins.label.fontSize == 10, "a wider tab must shrink proportionally above the minimum")
+    S.Text = text
+end
+
 -- Exercise the full projection and event wiring with real pooled rows.
 do
     local config, bar = tracker.config, assert(tracker.viewBar)
