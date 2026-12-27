@@ -10,6 +10,7 @@ local function Run(flavor)
     local H = assert(loadfile(root .. "/tools/tests/suite_skin_menu_transitions_contract.lua"))()
     arg[3] = nil
     local NS, Frame, Load = H.NS, H.Frame, H.Load
+    Load("../MSUF_Suite/Appearance/CombatGate.lua")
     local jobs = {}
     NS.DB.skins = {}
     NS.Registry.QueueJob = function(callback) jobs[callback] = true end
@@ -167,6 +168,7 @@ local function Run(flavor)
 
     Check(NS.Adapters.SetEnabled("worldMap", false), "map skin failed to disable")
     Flush()
+    Check(not NS.CombatGate.IsPending("world-map-quest-layout"), "disabled map retained a quest layout job")
     Check(not Content.HasOpeningFade(map) and not Content.HasOpeningFade(quest),
         "disable retained map opening motion")
     Check(not next(Legacy.states[questScroll].owners), "disable retained quest scroll ownership")

@@ -459,6 +459,8 @@ local function Run(flavor)
         Disable = function(owner) NS.Cosmetics.RestoreOwner(owner) end }
     NS.CombatGate = { RunOrDefer = function(key, callback)
         if combat then delayed[key] = callback else callback() end
+    end, Cancel = function(key)
+        if delayed[key] then delayed[key] = nil end
     end }
     Load("../MSUF_Suite/Appearance/Cosmetics.lua")
     Load("Adapters/AdapterKit.lua")
@@ -999,7 +1001,12 @@ local function Run(flavor)
         HoldSkinJobs, FlushSkinJobs, External, CombatRebuild, cvarEvents)
     holdSkinJobs, skinJobs = true, {}
     QuestLogQuests_Update()
+    delayed["world-map-quest-layout"] = NS.WorldMapQuests.Refresh
+    delayed.unrelated = Noop
     NS.WorldMapSkin.Disable(map, "map-quests")
+    Check(not delayed["world-map-quest-layout"] and delayed.unrelated == Noop,
+        "quest release did not cancel just its own combat replay")
+    delayed.unrelated = nil
     visits = enumerations
     FlushSkinJobs()
     Check(enumerations == visits, "queued quest paint walked the released adapter")
