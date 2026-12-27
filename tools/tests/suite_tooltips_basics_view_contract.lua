@@ -1418,6 +1418,7 @@ do
     assert(P.TooltipsKeys.SetCard("unitHealth", "show") ~= false)
     assert(P.TooltipsKeys.SetCard("unitPower", true) ~= false)
     assert(P.TooltipsKeys.SetCard("unitHealthTextFormat", "value") ~= false)
+    preview.card.Set("unitBarsFit", false)
     assert(P.TooltipsKeys.SetCard("unitHealthX", 0) ~= false and P.TooltipsKeys.SetCard("unitHealthY", 0) ~= false)
     assert(P.TooltipsKeys.SetCard("unitPowerX", 0) ~= false and P.TooltipsKeys.SetCard("unitPowerY", 0) ~= false)
     assert(P.TooltipsKeys.SetCard("unitHealthTextX", 2) ~= false and P.TooltipsKeys.SetCard("unitHealthTextY", 1) ~= false)
@@ -1486,8 +1487,6 @@ do
         "player tooltip multi-select: live drag did not move title target")
     held = false
     hTitle:GetScript("OnMouseUp")(hTitle, "LeftButton")
-    env.GetCursorPosition, env.IsMouseButtonDown = origCursor, origDown
-    P.PreviewSnap.SetEnabled(origSnap)
     Refresh()
     assert(preview.card.Setting("x") == startTitleX + 8 and preview.card.Setting("y") == startTitleY + 4
         and preview.card.Setting("unitHealthX") == 19 and preview.card.Setting("unitHealthY") == -3
@@ -1495,6 +1494,85 @@ do
         "player tooltip multi-select: drag did not commit title + health + power together")
     assert(preview.dragSize == nil, "player tooltip multi-select: drag state leaked")
     preview.kit:Ungroup()
+
+    -- Fit owns the bar edges. Keep each free X through exact input, mixed moves and a drag.
+    local card, kit, bar = preview.card, preview.kit, preview.selection
+    local _, limit = card.Range("unitPowerX")
+    card.SetUnitBarOffsets("unitPower", limit, 0)
+    card.Set("unitBarsFit", true)
+    Refresh()
+    local function Enter(edit, value)
+        MenuWorld.FireScript(edit, "OnEditFocusGained")
+        edit:SetText(tostring(value))
+        MenuWorld.FireScript(edit, "OnEnterPressed")
+    end
+    for handle, prefix in pairs({ [hHealth] = "unitHealth", [hPower] = "unitPower" }) do
+        kit:Select(handle)
+        local x = card.Setting(prefix .. "X")
+        Enter(bar.editX, 27)
+        Enter(bar.editY, -5)
+        assert(card.Setting(prefix .. "X") == x and card.Setting(prefix .. "Y") == -5, prefix .. " fitted exact offsets")
+        assert(not bar.editX:IsVisible() and bar.editY:IsVisible(), prefix .. " fitted axes")
+        assert(not kit:Nudge(3, 0) and card.Setting(prefix .. "X") == x, prefix .. " accepted a horizontal step")
+    end
+    kit:Select(hTitle)
+    assert(kit:Toggle(hHealth) and kit:Toggle(hPower) and kit:Toggle(hText))
+    assert(bar.editX:IsVisible() and kit:Nudge(3, -1), "fitted bars blocked the other members")
+    Refresh()
+    assert(card.Setting("x") == startTitleX + 11 and card.Setting("unitHealthTextX") == 5
+        and card.Setting("unitHealthTextY") == 1, "text must ride only the fitted health bar's Y")
+    assert(card.Setting("unitHealthX") == 19 and card.Setting("unitPowerX") == limit
+        and card.Setting("unitHealthY") == -6 and card.Setting("unitPowerY") == -6, "fitted group offsets")
+    kit:Ungroup()
+    kit:Select(hHealth)
+    cx, cy, held = 200, 200, true
+    scale = hHealth:GetEffectiveScale()
+    MenuWorld.FireScript(hHealth, "OnMouseDown", "LeftButton")
+    cx, cy = cx + 7 * scale, cy + 4 * scale
+    MenuWorld.FireScript(hHealth, "OnUpdate", 0.016)
+    local shape = preview.vitals.healthShape
+    assert(shape.x == 19 and shape.y == -2, "fitted drag changed the free X in the preview")
+    held = false
+    MenuWorld.FireScript(hHealth, "OnMouseUp", "LeftButton")
+    env.GetCursorPosition, env.IsMouseButtonDown = origCursor, origDown
+    P.PreviewSnap.SetEnabled(origSnap)
+    local combat = env.UnitAffectingCombat
+    env.UnitAffectingCombat = function() return true end
+    assert(not kit:Nudge(1, 1), "a fitted bar moved at combat start")
+    env.UnitAffectingCombat = combat
+    kit:Select(hPower)
+    MenuWorld.FireScript(bar.resetButton, "OnClick")
+    assert(card.Setting("unitPowerX") == limit and card.Setting("unitPowerY") == 0, "fitted reset lost the free X")
+    kit:Select(hHealth)
+    card.Set("unitBarsFit", false)
+    Refresh()
+    assert(bar.editX:IsVisible() and (shape.left + shape.right) / 2 == 19 and card.Setting("unitHealthY") == -2
+        and card.Setting("unitPowerX") == limit, "Fit off did not restore the free positions")
+    Enter(bar.editX, 12)
+    assert(card.Setting("unitHealthX") == 12, "free X remained locked")
+
+    -- A fitted Y edit must never normalize the saved free coordinate.
+    for _, row in ipairs({ { hHealth, "unitHealth", 12.75, shape }, { hPower, "unitPower", -12.75, preview.vitals.powerShape } }) do
+        local handle, prefix, saved, drawn = unpack(row)
+        local x, y = prefix .. "X", prefix .. "Y"
+        assert(P.TooltipsKeys.SetCard(x, saved) ~= false)
+        card.Set("unitBarsFit", true)
+        Refresh()
+        kit:Select(handle)
+        local start, top = card.Setting(y), drawn.top
+        assert(card.Setting(x) == saved and kit:Nudge(0, -1))
+        Refresh()
+        assert(card.Setting(x) == saved and card.Setting(y) == start - 1 and drawn.top == top - 1,
+            prefix .. " fitted Y step changed free X or did not repaint")
+        local _, high = card.Range(y)
+        Enter(bar.editY, high + 10)
+        assert(card.Setting(y) == high and card.Setting(x) == saved, prefix .. " fitted Y limit")
+        MenuWorld.FireScript(bar.resetButton, "OnClick")
+        card.Set("unitBarsFit", false)
+        Refresh()
+        assert(card.Setting(y) == 0 and card.Setting(x) == saved and (drawn.left + drawn.right) / 2 == saved,
+            prefix .. " lost fractional free X after reset")
+    end
 end
 -- Undo also schedules unrelated host refreshes, so exercise its history after the preview timers.
 do

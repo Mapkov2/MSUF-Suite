@@ -47,7 +47,7 @@ end
 -- both sides; its height grows down. With "Fit bars to the tooltip" the width has no grip.
 local function BarSpec(preview, handle, prefix)
     local card = Card(preview)
-    local fit = card.Setting("unitBarsFit") == true
+    local fit = Grips.Fitted(preview, handle)
     local function Unit() return math.max(1, preview.frame:GetWidth() - 4) / 100 end
     local function Percent(a)
         return Clamp(preview, prefix .. "Width", a / Unit())
@@ -98,6 +98,10 @@ end
 
 local BARS = { health = "unitHealth", power = "unitPower" }
 
+function Grips.Fitted(preview, handle)
+    return BARS[handle.spec[1]] ~= nil and preview.card.Setting("unitBarsFit") == true
+end
+
 -- The grip spec of a selected handle, or nil (no size of its own, or it cannot change now).
 function Grips.Spec(preview, handle)
     if not handle or not handle.spec or P.Combat() then return nil end
@@ -138,12 +142,12 @@ local function SizeData(preview, prefix, side, label)
         reset = function() return Write(Default()) end }
 end
 
-local function SizeIds(preview, handle)
+local function SizeIds(preview, handle, fitted)
     local prefix = handle and handle.spec and BARS[handle.spec[1]]
     if not (prefix and handle:IsVisible() and preview.movable(preview, handle)) then return {} end
     local bar, ids = preview.sizeFields, {}
     for _, side in ipairs(SIDES) do
-        if side == "Height" or Card(preview).Setting("unitBarsFit") ~= true then
+        if side == "Height" or not fitted then
             local id = prefix .. side
             if not bar.fields[id] then bar:Field(id, SizeData(preview, prefix, side, handle.spec[2])) end
             ids[#ids + 1] = id
@@ -157,7 +161,13 @@ function Grips.RefreshFields(preview)
     local bar, selection = preview.sizeFields, preview.selection
     if not bar then return end
     local shown = selection and selection:IsShown()
-    local ids = shown and SizeIds(preview, preview.kit:Selected()) or {}
+    local handle = shown and preview.kit:Selected()
+    local fitted = handle and Grips.Fitted(preview, handle) or false
+    local ids = shown and SizeIds(preview, handle, fitted) or {}
+    if shown and (bar.fitted or false) ~= fitted then
+        bar.fitted = fitted
+        selection.axisX:SetShown(not fitted)
+    end
     bar:ClearAllPoints()
     if shown then bar:SetPoint("TOPLEFT", selection, "BOTTOMLEFT", 0, -4) end
     preview.fieldsHeight = bar:ShowFields(ids, preview.availableWidth or 300)

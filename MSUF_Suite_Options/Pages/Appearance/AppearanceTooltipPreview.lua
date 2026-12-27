@@ -322,12 +322,18 @@ local function WriteOffsets(preview, x, y, handle)
     if handle and handle == preview.scaleButton then return Position.WriteScale(preview, x) end
     local prefix = BarPrefix(handle)
     if prefix then
+        local yKey = P.TooltipsPreviewGrips.Fitted(preview, handle) and prefix .. "Y"
+        if yKey then
+            local current = preview.card.Setting(yKey)
+            if y ~= current then y = Clamp(y, preview.card.Range(yKey)) end
+            if y == current then return false end
+        end
         return Kit.Change(preview.skin, handle.spec[2], LAYOUT .. prefix .. "Position", function()
+            if yKey then return preview.card.Set(yKey, y) end
             return preview.card.SetUnitBarOffsets(prefix, x, y)
         end)
     end
-    local kind = SAMPLES[preview.selected].id
-    local size = SizeField(handle)
+    local kind, size = SAMPLES[preview.selected].id, SizeField(handle)
     if size then
         local min, max = preview.card.Range(size)
         return Kit.Change(preview.skin, handle.spec[2], LAYOUT .. size, function()
@@ -433,18 +439,16 @@ local function BindBarDrag(preview, handle)
     local ay, by = card.Range(keyB)
     local function Read() return card.Setting(keyA), card.Setting(keyB) end
     local function Write(x, y, dragged)
-        if dragged and not (preview.dragProfile and preview.dragProfile() and preview.dragDatabase == preview.skin.DB) then
-            return false
-        end
+        if dragged and not (preview.dragProfile and preview.dragProfile() and preview.dragDatabase == preview.skin.DB) then return false end
         if not Movable(preview, handle) then return false end
-        return WriteOffsets(preview, Clamp(x, ax, bx), Clamp(y, ay, by), handle)
+        return WriteOffsets(preview, x, y, handle)
     end
     local function Follow(_, dx, dy)
-        local x, y = Read()
         preview.dragSize = preview.dragSize or {}
-        local draft = preview.dragSize[prefix] or {}
+        local drag, draft = preview.kit.drag, preview.dragSize[prefix] or {}
         preview.dragSize[prefix] = draft
-        draft.x, draft.y = Clamp(x + dx, ax, bx), Clamp(y + dy, ay, by)
+        draft.x = drag and not P.TooltipsPreviewGrips.Fitted(preview, handle) and Clamp(drag.ox + dx, ax, bx) or nil
+        draft.y = drag and Clamp(drag.oy + dy, ay, by) or nil
         Paint(preview)
     end
     return Read, Write, Follow
@@ -457,13 +461,9 @@ end
 
 local function GroupLimits(preview, handle)
     local card, prefix = preview.card, BarPrefix(handle)
-    if prefix then
-        local ax, bx = card.Range(prefix .. "X")
-        local ay, by = card.Range(prefix .. "Y")
-        return { min = ax, max = bx }, { min = ay, max = by }
-    end
-    local minX, maxX = card.Range("x")
-    local minY, maxY = card.Range("y")
+    local minY, maxY = card.Range(prefix and prefix .. "Y" or "y")
+    if P.TooltipsPreviewGrips.Fitted(preview, handle) then return false, { min = minY, max = maxY } end
+    local minX, maxX = card.Range(prefix and prefix .. "X" or "x")
     return { min = minX, max = maxX }, { min = minY, max = maxY }
 end
 
@@ -479,7 +479,8 @@ local function TooltipGroup(preview)
         limits = function(handle) return GroupLimits(preview, handle) end,
         target = function(handle) return GroupTarget(preview, handle) end,
         rides = function(handle, set)
-            return handle == preview.handles.healthText and set[preview.handles.health] == true or false
+            if handle ~= preview.handles.healthText or not set[preview.handles.health] then return false end
+            return P.TooltipsPreviewGrips.Fitted(preview, preview.handles.health) and "y" or true
         end,
         guard = function()
             local db, profile = preview.skin and preview.skin.DB, P.ProfileGuard()
