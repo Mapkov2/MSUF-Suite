@@ -570,7 +570,7 @@ function IO.PrepareTable(profile, shared, keep, nameplateKeys, plateSections)
     for _, id in ipairs(Suite.SuiteOrder) do
         local spec = Suite.SuiteCatalog[id]
         DropRetired(spec, modules[id])
-        if data.modules[id] and spec.prepareConfig then spec.prepareConfig(modules[id], nameplateKeys) end
+        if data.modules[id] and spec.prepareConfig then spec.prepareConfig(modules[id], nameplateKeys, plateSections and not nameplateKeys) end
     end
     Suite.Suite.Normalize(result, plateSections and NAMEPLATES)
     if shared then

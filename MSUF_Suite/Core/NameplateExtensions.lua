@@ -135,8 +135,9 @@ function X.ContextEnabled(config, kind)
     return config.plateContextEnabled == true
 end
 
-function X.SeparateContexts(config, carried)
-    if config.neutralContextEnabled == nil then
+function X.SeparateContexts(config, carried, currentPartial)
+    -- Only full or legacy profiles inherit enemy values when the neutral switch is absent.
+    if config.neutralContextEnabled == nil and not currentPartial then
         local kind = X.ContextKind(config, "neutralNpc")
         config.neutralContextEnabled = X.ContextEnabled(config, "neutralNpc")
         -- A partial import owns only successors of supplied settings, including a shared false.

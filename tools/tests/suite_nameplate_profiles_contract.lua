@@ -328,6 +328,23 @@ do
     assert(prepared.neutralContextEnabled == false and prepared.neutralNpcWorldVisible == false)
     old.settings = {}
     assert(not next(assert(profiles.Inspect(Encode(old))).settings))
+    -- A full profile inherits the enemy context. A current selection carries only the supplied fields.
+    for _, visible in ipairs({ false, true }) do
+        local values = { enemyContextEnabled = true, enemyNpcWorldVisible = not visible, neutralNpcWorldVisible = visible }
+        local payload = { addon = "MSUF_Suite", module = "nameplates", format = 2, revision = S.MigrationRevision, settings = values }
+        local _, full = IO.PrepareModuleProfile(Encode(payload), true)
+        assert(full.neutralContextEnabled and full.neutralNpcWorldVisible == not visible)
+        payload.nameplateSections = { layout = true }
+        local text = Encode(payload)
+        assert(S.SetMany("nameplates", { neutralContextEnabled = not visible, neutralNpcWorldVisible = not visible }))
+        local preview = assert(profiles.Inspect(text))
+        assert(preview.settings.neutralContextEnabled == nil and preview.settings.neutralNpcWorldVisible == visible,
+            "a partial import replaced explicit neutral visibility with the enemy value")
+        local encoded = Decode(preview.text).settings
+        assert(encoded.neutralContextEnabled == nil and encoded.neutralNpcWorldVisible == visible)
+        assert(profiles.Apply(text) and config.neutralContextEnabled == not visible and config.neutralNpcWorldVisible == visible)
+        assert(profiles.RestorePrevious() and config.neutralNpcWorldVisible == not visible)
+    end
     assert(P.ImportModule(original))
 end
 do
