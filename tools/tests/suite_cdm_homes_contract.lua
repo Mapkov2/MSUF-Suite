@@ -1795,11 +1795,16 @@ if P.supportsDropdownPreview then
     assert(mod.nav.Reveal(k.barIconSide, { kind = "bar", quiet = true }))
     ui.grid.valid = false
     ui.grid:Refresh()
+    ui.canvas:SetSize(520, 132)
     local draws, choice, value = 0
     S.CooldownManagerRenderPreview = function(parent, slot, w, h, context, key, pick)
         local frame = render(parent, slot, w, h)
         if parent == ui.stage and slot == "bar" then
             draws, choice, value = draws + 1, key, pick
+            local axis = key == k.fillAxis and pick or P.Get(ID, k.fillAxis)
+            local width, height = axis > 2 and 24 or 400, axis > 2 and 400 or 24
+            frame:SetSize(width, height)
+            frame:SetScale(math.max(.1, math.min(1, w / width, h / height)))
             frame.kind, frame.count = CDM.KIND.AURA_BAR, 1
             frame.items, frame.keys = { frame }, { auras[1].key }
         end
@@ -1807,7 +1812,13 @@ if P.supportsDropdownPreview then
     end
     Page.PaintBar(ui)
     local hit = assert(ui.hits[1])
-    hit:SetSize(24, 24)
+    -- SetAllPoints follows the scaled row, but the hit belongs to the canvas.
+    local reads = 0
+    function hit:GetSize()
+        reads = reads + 1
+        local scale = self.region:GetScale() * ui.stage:GetScale()
+        return self.region:GetWidth() * scale, self.region:GetHeight() * scale
+    end
     Page.PaintBar(ui)
     local badge = assert(hit.placeBadge)
     local hud = F.env.CreateFrame("Frame")
@@ -1815,10 +1826,19 @@ if P.supportsDropdownPreview then
     hud.liveTile, hud.markOn, hud.ruleOn = auras[1], false, false
     local screen = { slot = "bar", kind = CDM.KIND.AURA_BAR, hits = { hud }, hitCount = 1 }
     local function Sample(key, pick, point)
-        local before = draws
+        local before, measurements = draws, reads
         grids[key].widget._msuf2DropdownPaint(pick)
+        assert(reads == measurements + 1, "expected one shared badge measurement")
         assert(draws == before + 1 and choice == (pick and key) and value == pick, "expected one dock sample")
         assert(hit.placeBadge == badge and badge.point == point, "shared badge missed " .. point)
+        local side = 24 * hit.region:GetScale() * ui.stage:GetScale()
+        local from, target, to, x, y = badge.edge:GetPoint()
+        local offset = point == "BOTTOMRIGHT" and 0 or side
+        assert(from == "BOTTOMRIGHT" and target == hit and to == point)
+        assert(math.abs(x - offset) < .001 and math.abs(y + (point == "TOPLEFT" and side or 0)) < .001,
+            ("shared badge at %.2f,%.2f for %.2f icon (%s)"):format(x, y, side, point))
+        local size = math.min(side, math.max(10, math.floor(side * .45)))
+        assert(badge.edge:GetWidth() == size and badge.edge:GetHeight() == size, "stale shared badge size")
     end
     Sample(k.barIconSide, CDM.BAR_ICON_SIDE.RIGHT, "BOTTOMRIGHT")
     Page.PaintPreviewMarks(screen)
@@ -1827,10 +1847,16 @@ if P.supportsDropdownPreview then
     assert(badge.point == "BOTTOMRIGHT", "repaint dropped the sampled side")
     Sample(k.barIconSide, nil, "BOTTOMLEFT")
     assert(mod.nav.Reveal(k.fillAxis, { kind = "bar", quiet = true }))
-    Sample(k.fillAxis, 3, "TOPLEFT")
-    Page.PaintPreviewMarks(screen)
-    assert(hud.placeBadge.point == "BOTTOMLEFT" and P.Get(ID, k.fillAxis) == 1)
-    Sample(k.fillAxis, nil, "BOTTOMLEFT")
+    for _, action in ipairs({ "zoomFit", "zoomOne" }) do
+        Click(ui.zoomBar.actions[action])
+        local scale = ui.stage:GetScale()
+        Sample(k.fillAxis, 3, "TOPLEFT")
+        if action == "zoomOne" then assert(ui.stage:GetScale() ~= scale, "expected a zoom correction") end
+        Page.PaintPreviewMarks(screen)
+        assert(hud.placeBadge.point == "BOTTOMLEFT" and P.Get(ID, k.fillAxis) == 1)
+        Sample(k.fillAxis, nil, "BOTTOMLEFT")
+        assert(ui.stage:GetScale() == scale)
+    end
     Sample(k.fillAxis, 4, "TOPLEFT")
     grids[k.fillAxis].field.set(4)
     Page.PaintBar(ui)

@@ -474,7 +474,6 @@ local function Render(ui, dropdown)
         draft and draft.key, draft and draft.config[draft.key], state == "rows")
     if frame then
         if ui.showAs and S.CooldownManagerPreviewState then S.CooldownManagerPreviewState(ui.stage, state, focus, ui.sampleStamp, setting) end
-        if dropdown and frame.kind == P.Suite.CDM.KIND.AURA_BAR then PaintMarks(ui) end
         if frame.cursorPadX then dx, dy = frame.cursorPadX, frame.cursorPadY end
         local own = tonumber((frame:GetScale())) or 1
         if ui.zoom then
@@ -499,6 +498,7 @@ local function Render(ui, dropdown)
             handle:SetPoint("TOPLEFT", frame, "TOPLEFT", -RIM, RIM)
             handle:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", RIM, -RIM)
         end
+        if dropdown and frame.kind == P.Suite.CDM.KIND.AURA_BAR then PaintMarks(ui) end
         handle:Show()
         P.PreviewInteraction.Outline(handle, true)
         message:Hide()
