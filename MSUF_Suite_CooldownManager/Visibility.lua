@@ -314,9 +314,10 @@ PaintFx = function(slot, bar, view)
     if not state.inCombat then alpha = Percent(view.oocAlpha, 1) end
     if hidden then alpha = min(alpha, Percent(view.hiddenAlpha, 0)) end
     local reveal = view.hoverShow == true and not view.followCursor
-    local concealed = reveal and (alpha < full or HUD and HUD.Factor("cooldownManager", false) < HUD.Factor("cooldownManager", true)) or false
-    Probe(slot, bar, concealed)
-    if concealed and bar.hover then alpha = full end
+    Probe(slot, bar, reveal and (alpha < full or alpha > 0 and HUD
+        and HUD.Factor("cooldownManager", false) < HUD.Factor("cooldownManager", true)))
+    -- Lifting the HUD fade must not lower a brighter out-of-combat opacity.
+    if bar.hover and alpha < full then alpha = full end
     if HUD then alpha = alpha * HUD.Factor("cooldownManager", bar.hover) end
     Commit(slot, bar, alpha, view.fadeTime)
 end

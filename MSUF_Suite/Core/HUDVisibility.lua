@@ -56,6 +56,15 @@ function Hub.Factor(scope, hovered)
     return alpha
 end
 
+-- Editing depends on possible dimming, even while a target keeps the HUD bright.
+local ALWAYS = 4
+function Hub.CanDim(scope, requireHover)
+    if not scopes[scope] or requireHover and not hoverReveal then return false end
+    local c = Suite.Suite.Config("hudVisibility")
+    return (c.mode ~= ALWAYS or c.onTaxi) and c.opacity < 100
+        or c.dimMounted and c.mountedOpacity < 100
+end
+
 -- The owner publishes a fresh scope table after settings changes and
 -- reuses that immutable selection on its state transitions.
 function Hub.Changed(newScopes, newAlpha, newHover)

@@ -222,6 +222,8 @@ local C = { M = M, state = { inCombat = false, preview = false }, views = {}, ba
 local S = { Public = function(value) return not issecretvalue(value) end, CreateFrame = function(...) return CreateFrame(...) end }
 local framesBeforeLoad = #frames
 local runtime = { NS = NS, Suite = S, CDM = C }
+NS.Dispatch = function(callback) callback() end
+assert(loadfile(root .. "/MSUF_Suite/Core/HUDVisibility.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Visibility.lua"))("MSUF_Suite_CooldownManager", runtime)
 assert(loadfile(root .. "/MSUF_Suite_CooldownManager/DisplayRules.lua"))("MSUF_Suite_CooldownManager", runtime)
 local V = C.Visibility
@@ -525,6 +527,44 @@ Paint(Case({}), false, false)
 for _, frame in ipairs(frames) do Check(frame.scripts.OnUpdate == nil, "a frame runs a per-frame script") end
 for _, group in ipairs(groups) do Check(group.scripts.OnUpdate == nil, "a fade runs a per-frame script") end
 
+-- HUD reveal removes the multiplier and may raise, never lower, the local opacity.
+do
+    local scopes = { cooldownManager = true }
+    NS.HUDVisibility.Changed(scopes, .25, true)
+    for _, level in ipairs({ 10, 0 }) do
+        Paint(Case({ hoverShow = true, alpha = level }), false, false)
+        Check(probe.motion and Near(essBar.frame.alpha, .25), "only HUD dimming is active")
+        Enter(probe)
+        Check(essBar.frame.alpha == 1 and not essBar.hidden, "HUD hover must retain brighter out-of-combat opacity")
+        Leave(probe)
+        Check(Near(essBar.frame.alpha, .25), "leaving restores HUD dimming")
+    end
+    Enter(probe)
+    Paint(Case({ hoverShow = true, alpha = 0, oocAlpha = 0 }), false, false)
+    Check(not probe.motion and not essBar.hover and essBar.hidden and essBar.frame.alpha == 0,
+        "HUD hover cannot reveal a bar with both opacities at zero")
+    NS.HUDVisibility.Changed(scopes, 1, true)
+    NS.HUDVisibility.Changed(scopes, .25, true)
+    Check(not probe.motion and essBar.hidden and essBar.frame.alpha == 0, "HUD changes leave zero opacity alone")
+    Paint(Case({ hoverShow = true, alpha = 0 }), false, false)
+    Check(probe.motion and Near(essBar.frame.alpha, .25), "restoring outside opacity reactivates HUD reveal")
+    Enter(probe)
+    Check(essBar.frame.alpha == 1, "restored outside opacity lifts on hover")
+    Leave(probe)
+    Paint(Case({ hoverShow = true, oocAlpha = 0 }), false, false)
+    Check(probe.motion and essBar.hidden, "local reveal still works from zero outside opacity")
+    Enter(probe)
+    Check(essBar.frame.alpha == 1, "local reveal lifts zero to the positive combat opacity")
+    Leave(probe)
+    Paint(Case({ hoverShow = true, alpha = 90, oocAlpha = 40 }), false, false)
+    Enter(probe)
+    Check(Near(essBar.frame.alpha, .9), "HUD and local fades both lift on hover")
+    Leave(probe)
+    Check(Near(essBar.frame.alpha, .1), "both fades return on leave")
+    NS.HUDVisibility.Changed({}, 1, false)
+    Paint(Case({}), false, false)
+end
+
 ------------------------------------------------------------------ release
 ess.hoverShow, ess.hideWorld = true, true
 V.Apply("ess"); V.state.ess = "hide"; V.Paint("ess")
@@ -609,13 +649,15 @@ do
         .. "hideSolo,hideWorld,hideFlying,hideDead,hideOutOfStock,hideNoCharges,hiddenAlpha,fadeTime,hoverShow,tooltips", "visibility section order: " .. table.concat(order, ","))
     Check(not text:find("Check visibility settings", 1, true) and not text:find("BuildInspection", 1, true),
         "visibility options still show the duplicate inspection UI")
-    -- The gate: opacity while hidden needs a hide rule, mouseover and fade
-    -- time a hide rule or a fade out of combat.
+    -- HUD dimming enables transitions even when HUD hover reveal is disabled.
     local config = {}
     for key, rule in pairs(rules) do config[key] = rule.default end
-    local P = { Suite = { CDM = CDM, Public = S.Public }, S = {}, T = {}, Tr = function(t) return t end,
+    local hud = { enabled = false, cooldownManager = true, hover = true, mode = 3, opacity = 25, mountedOpacity = 25 }
+    local function Config(id) return id == "hudVisibility" and hud or config end
+    NS.Suite.Config = Config
+    local P = { Suite = NS, S = NS.Suite, T = {}, Tr = function(t) return t end,
         catalog = { cooldownManager = { rules = rules } }, Gates = {}, SearchPreparers = {},
-        Get = function(_, key) return config[key] end }
+        Get = function(id, key) return Config(id)[key] end }
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerData.lua"))("MSUF_Suite_Options", P)
     local Page, Gate = P.CDMPage, P.Gates.cooldownManager
     Page.selected = "ess"
@@ -625,6 +667,56 @@ do
     local ok, why = Allowed("hiddenAlpha")
     Check(ok == false and why == "Nothing hides or fades this bar." and not Allowed("hoverShow") and not Allowed("fadeTime"),
         "nothing hides: the dependent controls grey out with a reason")
+    local function Publish(alpha)
+        local scopes = { cooldownManager = hud.enabled and hud.cooldownManager }
+        NS.HUDVisibility.Changed(scopes, alpha, hud.enabled and hud.hover)
+    end
+    hud.enabled, hud.hover = true, false
+    Paint(Case({ fadeTime = .8 }), false, false)
+    Publish(.25)
+    Check(fader.playing and Near(fader.alphaAnim.to, .25) and Near(fader.alphaAnim.duration, .6),
+        "HUD-only dimming uses the saved fade duration with hover off")
+    Finish(fader)
+    Check(Allowed("fadeTime") and not Allowed("hoverShow") and not Allowed("hiddenAlpha"),
+        "HUD-only dimming must allow editing fade duration with hover off")
+    Paint(Case({}), false, false)
+    hud.hover = true
+    Publish(.25)
+    Check(Allowed("hoverShow") and not Allowed("hiddenAlpha") and Allowed("fadeTime"),
+        "HUD hover reveal enables mouseover independently of local hide rules")
+    config.ess_alpha, config.ess_oocAlpha = 0, 0
+    Check(not Allowed("hoverShow") and not Allowed("fadeTime"), "HUD cannot change two zero opacities")
+    config.ess_hoverShow = true
+    Check(not Allowed("hoverShow") and not Allowed("fadeTime") and config.ess_hoverShow,
+        "zero opacity disables both controls without clearing saved mouseover")
+    config.ess_oocAlpha = 100
+    Check(Allowed("hoverShow") and Allowed("fadeTime") and config.ess_hoverShow,
+        "restoring outside opacity restores HUD-only controls")
+    config.ess_alpha = 100
+    Publish(1)
+    Check(Allowed("hoverShow") and Allowed("fadeTime"), "temporarily full HUD opacity keeps both settings editable")
+    config.ess_followCursor = true
+    Check(not Allowed("hoverShow") and Allowed("fadeTime"), "cursor following disables only mouseover")
+    config.ess_followCursor = false
+    hud.mode = 4
+    Check(not Allowed("hoverShow") and not Allowed("fadeTime"), "always bright HUD without exceptions")
+    hud.onTaxi = true
+    Check(Allowed("hoverShow"), "flight path dimming can reveal on hover")
+    hud.opacity = 100
+    Check(not Allowed("hoverShow") and not Allowed("fadeTime"), "full flight path opacity cannot reveal")
+    hud.dimMounted = true
+    Check(Allowed("hoverShow"), "mounted opacity can dim independently")
+    hud.mountedOpacity = 100
+    Check(not Allowed("hoverShow") and not Allowed("fadeTime"), "no dimming at full mounted opacity")
+    hud.mode, hud.opacity, hud.hover = 3, 25, false
+    Publish(.25)
+    Check(not Allowed("hoverShow"), "HUD hover reveal disabled")
+    hud.hover, hud.cooldownManager = true, false
+    Publish(.25)
+    Check(not Allowed("hoverShow") and not Allowed("fadeTime"), "HUD excludes cooldown manager")
+    hud.cooldownManager, hud.enabled = true, false
+    Publish(1)
+    Check(not Allowed("hoverShow") and not Allowed("fadeTime") and config.ess_hoverShow, "disabled HUD preserves saved mouseover")
     config.ess_oocAlpha = 50
     Check(not Allowed("hiddenAlpha") and Allowed("hoverShow") and Allowed("fadeTime"), "a fade out of combat enables mouseover and fades")
     config.ess_oocAlpha, config.ess_alpha = 100, 50

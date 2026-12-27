@@ -224,6 +224,7 @@ function Page.Conceals(slot, how)
     end
     local outside, normal = P.Get(ID, keys.oocAlpha) or 100, P.Get(ID, keys.alpha) or 100
     if how == "fade" and outside < normal or how == "transition" and outside ~= normal then return true end
+    if how ~= "hide" and (outside > 0 or normal > 0) and Suite.HUDVisibility.CanDim(ID, how == "fade") then return true end
     return false, "Nothing hides or fades this bar."
 end
 -- A total cap at or below the first-row count leaves no later row.
