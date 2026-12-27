@@ -94,6 +94,10 @@ function Feed.Paint(ui, view)
     ui.feedKey = #shown > 0 and (shown[1].name .. #shown) or ""
     local feed = S.DrawLootFeedPreview(ui.stage, config, shown, "layout", Viewport(ui))
     Place(ui, feed, config)
+    if #ui.feedSamples == 0 then
+        if ui.feedMotion then ui.feedMotion:Untrack("feed") end
+        return
+    end
     if not ui.feedMotion then ui.feedMotion = P.PreviewMotion.New(ui.stage, { fps = 10 }) end
     ui.feedMotion:Track("feed", function() return Step(ui) end)
     ui.feedMotion:Refresh()

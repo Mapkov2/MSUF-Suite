@@ -544,8 +544,14 @@ for growth = 1, 2 do
     local ui = { stage = New("Frame", UIParent), width = 620, height = 240, viewport = feedPort, moves = moves }
     local window = S.DrawLootWindowPreview(ui.stage, config, nil, feedPort)
     local function Paint() P.LootWindowFeedPreview.Paint(ui, ui.stage.suiteLootWindowPreview) end
+    config.feedQuality, config.feedMoney = 5, false
     Paint()
     local feedView, target = ui.stage.suiteLootFeedPreview, ui.feedTarget
+    Check(#ui.feedSamples == 0 and not ui.feedMotion and not feedView.host:IsShown() and not target:IsVisible(),
+        "a fully filtered preview must start without a motion driver")
+    config.feedQuality, config.feedMoney = 0, true
+    Paint()
+    Check(target:IsVisible() and ui.feedTarget == target, "allowing samples must restore the original hit area")
     Check(#Rows(feedView) == 1 and feedView.rows[1].name.text == listed[1].name, "the first sample must arrive alone")
     local driver = ui.feedMotion.frame
     clock.Advance(.9)
@@ -570,6 +576,7 @@ for growth = 1, 2 do
     Check(not ui.grips or not ui.grips.active, "a resize started during the fade must end with the feed")
     Paint()
     Check(not target:IsVisible(), "repainting an empty feed must leave the hit area hidden")
+    Check(driver.scripts.OnUpdate, "a repaint during the gap between samples must keep motion active")
     config.feed = false
     Paint()
     driver.scripts.OnUpdate(driver, .1)
@@ -584,6 +591,19 @@ for growth = 1, 2 do
         "the next sample must restore the same hit area")
     Check(feedView.host.points == anchors and anchors[1][1] == (growth == 2 and "BOTTOM" or "TOP"),
         "sample changes must preserve the layout anchor")
+    config.feedQuality, config.feedMoney = 6, false
+    Paint()
+    Check(not driver.scripts.OnUpdate and #ui.feedSamples == 0 and not target:IsVisible(),
+        "filtering the active feed must stop motion and input immediately")
+    driver.scripts.OnEvent(driver, "PLAYER_REGEN_DISABLED")
+    driver.scripts.OnEvent(driver, "PLAYER_REGEN_ENABLED")
+    Check(not driver.scripts.OnUpdate and not feedView.host:IsShown() and not target:IsVisible(),
+        "removing the last eligible sample must stop motion even across combat")
+    config.feedMoney = true
+    Paint()
+    Check(driver.scripts.OnUpdate and feedView.host:IsShown() and #ui.feedSamples == 1 and target:IsVisible() and ui.feedTarget == target,
+        "allowing money must restart the filtered preview and restore input")
+    config.feedQuality = 0
     driver:Hide()
 
     previewCombat = true
