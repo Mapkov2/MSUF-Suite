@@ -325,6 +325,17 @@ local function Create(self)
     self.toggle, self.flyout = toggle, flyout
 end
 
+local function ScalePopup(self, opening)
+    local scale = self.config.popupScale or 100
+    if self.appliedPopupScale == scale then return end
+    if not opening then
+        local shown = self.popup:IsShown()
+        if not Public(shown) or not shown then return end
+    end
+    self.popup:SetScale(scale / 100)
+    self.appliedPopupScale = scale
+end
+
 local function Popup(self, spell)
     if not self.popup then
         local frame = S.CreateFrame("Frame", nil, self.host, "SecureHandlerBaseTemplate")
@@ -352,7 +363,7 @@ local function Popup(self, spell)
     self.popup.cast:SetAttribute("spell", spell.id)
     self.popup.cast.icon:SetTexture(spell.icon)
     self.popup.label:SetText(spell.destination or spell.name)
-    self.popup:SetScale((self.config.popupScale or 100) / 100)
+    ScalePopup(self, true)
     if self.popup:IsShown() then Cooldowns(self) else self.popup:Show() end
 end
 
@@ -549,6 +560,7 @@ function M:Refresh()
     self.paused = nil
     if self.onDemand then return self:Rescan() end
     Watch(self)
+    if self.popup and self.config.joinPopup then ScalePopup(self, false) end
     self:PlaceButton(S.Config("minimap"))
     CopyMinimap(self)
     self:Rescan()

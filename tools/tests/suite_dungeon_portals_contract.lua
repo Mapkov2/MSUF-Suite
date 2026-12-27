@@ -21,7 +21,10 @@ local function Widget(_, _, parent)
     function w:SetAttribute(key, value) self.attributes[key] = value end
     function w:SetFrameRef(key, value) self[key] = value end
     function w:SetScript(key, value) self.scripts[key] = value end
-    function w:SetScale(value) self.scale = value end
+    function w:SetScale(value)
+        assert(not combat, "protected portal scale changed in combat")
+        self.scale, self.scaleWrites = value, (self.scaleWrites or 0) + 1
+    end
     function w:SetTexCoord(...) self.texCoord = { ... } end
     function w:SetTexture(value) self.texture = value end
     function w:SetText(value) self.text = value end
@@ -134,6 +137,14 @@ Fire("LFG_LIST_JOINED_GROUP", 1)
 assert(module.popup.shown and module.popup.cast.attributes.spell == 354464)
 assert(module.context.events.SPELL_UPDATE_COOLDOWN and module.popup.cast.cooldown.duration == secret,
     "the suggestion did not read its cooldown")
+local popup = module.popup
+assert(popup.scale == 1)
+module.config.popupScale = 150
+module:Refresh()
+assert(module.popup == popup and popup.shown and popup.scale == 1.5 and module.flyout.scale == 1.25,
+    "the open suggestion must resize independently of the flyout")
+module:Refresh()
+assert(popup.scaleWrites == 2, "unchanged settings rewrote the suggestion scale")
 -- The DataTexts portal menu reuses the kept list instead of a new scan.
 local before = scans
 assert(S.LearnedDungeonPortals() == module.spells and scans == before, "the export rescanned the spell book")
@@ -176,7 +187,11 @@ C_ChallengeMode.GetMapUIInfo = function(id)
     assert(id == 375); return "Localized dungeon name", id, 1800, nil, nil, 2290
 end
 C_LFGList.GetActivityInfoTable = function() return { categoryID = 2, shortName = "Different localized label", mapID = 2290 } end
-module:Refresh(); Fire("LFG_LIST_JOINED_GROUP", 1)
+module.config.popupScale = nil
+module:Refresh()
+assert(not popup.shown and popup.scaleWrites == 2, "refresh resized a dismissed suggestion")
+Fire("LFG_LIST_JOINED_GROUP", 1)
+assert(module.popup == popup and popup.scale == 1, "the next suggestion missed the reset scale")
 assert(module.popup.shown and module.popup.cast.attributes.spell == 354464,
     "verified native map IDs must work independently of localized text")
 module.popup:Hide()
