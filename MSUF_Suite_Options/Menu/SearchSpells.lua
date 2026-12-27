@@ -137,6 +137,8 @@ local function AppendRaidBuffRows(rows, page, spec, checkpoint)
     end
 end
 
+local CLASS_NAME_LIMIT = 8
+
 local function AppendClassReminderRows(rows, page, spec, checkpoint)
     local isForever = Suite.Client.isForever == true
     local classTitle, trackingTitle = Tr("Class reminders"), Tr("General reminders")
@@ -147,15 +149,30 @@ local function AppendClassReminderRows(rows, page, spec, checkpoint)
             local sectionId = "suite_buffReminders_" .. (item.standalone and "tracking" or "classReminders")
             local ids, idSeen = {}, {}
             CollectPlanSpellIDs(plan, ids, idSeen)
-            local addedNames = {}
-            for i = 1, math.min(#ids, 8) do
+            local byName, limit, ruleLabel = {}, #rows + CLASS_NAME_LIMIT
+            for i = 1, #ids do
+                if checkpoint and i > 1 then checkpoint() end
                 local id = ids[i]
-                local live = SafeSpellName(id)
-                if live and not addedNames[live] then
-                    addedNames[live] = true
-                    local kw, seen = {}, {}
+                local live = SafeSpellName(id) or Tr(item.label)
+                local kw = byName[live]
+                if not kw and #rows == limit then
+                    -- Keep excess names searchable under the rule, not an unrelated spell.
+                    ruleLabel = ruleLabel or Tr(item.label)
+                    kw = byName[ruleLabel]
+                    if not kw then
+                        rows[limit].label = ruleLabel
+                        kw = rows[limit].keywords
+                        byName[ruleLabel] = kw
+                    end
+                    if live ~= ruleLabel then
+                        kw[#kw + 1] = live
+                        byName[live] = kw
+                    end
+                elseif not kw then
+                    local seen = {}
+                    kw = {}
+                    byName[live] = kw
                     AddUnique(kw, seen, live)
-                    AddUnique(kw, seen, tostring(id))
                     AddBoth(kw, seen, item.label)
                     AddBoth(kw, seen, "Buff Reminders")
                     AddBoth(kw, seen, "Class reminders")
@@ -167,6 +184,18 @@ local function AppendClassReminderRows(rows, page, spec, checkpoint)
                         prepareValue = "buffReminders:" .. item.key .. ":" .. sectionId,
                         keywords = kw,
                     }
+                end
+                kw[#kw + 1] = tostring(id)
+                -- Explicit ranks belong to this base spell and need no extra name lookups.
+                local ranks = plan.ranks and plan.ranks[id]
+                if ranks then
+                    for j = 1, #ranks do
+                        local rank = ranks[j]
+                        if not idSeen[rank] then
+                            idSeen[rank] = true
+                            kw[#kw + 1] = tostring(rank)
+                        end
+                    end
                 end
             end
         end

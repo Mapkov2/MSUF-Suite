@@ -61,6 +61,51 @@ P.S.CooldownManagerBarEntries = function(slot)
 end
 Check("c1:s106")
 
+-- Class spell IDs stay searchable even when a plan has many ranks or localized names coincide.
+do
+    Load("MSUF_Suite/Core/Catalog/BuffReminders.lua", Suite)
+    P.Available = function(id) return id == "buffReminders" end
+    local name = C_Spell.GetSpellName
+    C_Spell.GetSpellName = function(id)
+        if id == 10952 or id == 588 then return "Inner Fire" end
+        return name(id)
+    end
+    local classRules = {}
+    for _, item in ipairs(Suite.BuffReminderClassReminders) do classRules[item.key] = true end
+    local function Index(forever)
+        Suite.Client.isForever = forever
+        local rows, byRule, counts = {}, {}, {}
+        P.AppendSpellSearchRows(rows, { suite_buffReminders = { key = "suite_buffReminders" } })
+        for _, row in ipairs(rows) do
+            local rule = row.suiteRuleKey
+            if classRules[rule] then
+                counts[rule] = (counts[rule] or 0) + 1
+                assert(counts[rule] <= 8 and #row.keywords <= 96, "oversized reminder index for " .. rule)
+                byRule[rule] = byRule[rule] or {}
+                for _, word in ipairs(row.keywords) do
+                    local id = tonumber(word)
+                    if id then
+                        assert(not byRule[rule][id], "duplicate reminder ID " .. word)
+                        byRule[rule][id] = row
+                    end
+                end
+            end
+        end
+        return byRule
+    end
+    local retail = Index(false)
+    assert(retail.classShadowform[232698] and not retail.classPaladinBlessing)
+    local forever = Index(true)
+    local blessing = forever.classPaladinBlessing
+    assert(blessing[20217] and blessing[19740] and blessing[25290] and blessing[19742],
+        "missing blessing ID after the first eight casts")
+    assert(blessing[19742].prepareValue == "buffReminders:classPaladinBlessing:suite_buffReminders_classReminders")
+    assert(forever.classPaladinAura[465] and forever.classPaladinAura[10293], "missing explicit rank")
+    local fire = forever.classInnerFire
+    assert(fire[10952] and fire[10952] == fire[588], "same-name ranks need one row with both IDs")
+    C_Spell.GetSpellName = name
+end
+
 -- Nameplates: the DoTs saved for the health colors, by plate type and for every specialization.
 Load("MSUF_Suite/Core/NameplateExtensions.lua", Suite)
 Load("MSUF_Suite/Core/Catalog/NameplateKindData.lua", Suite)
