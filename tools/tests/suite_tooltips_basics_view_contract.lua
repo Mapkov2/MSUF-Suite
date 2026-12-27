@@ -885,6 +885,21 @@ do
             "Move earlier on Target: sample " .. sample .. ", list " .. list .. ", game " .. game)
         details.unitContentOrder = ""
     end
+    -- Threat belongs to Enemies only. A single move on Units crosses its saved slot.
+    local order, enemy = P.TooltipLineOrder, details.creatureContentOrder
+    details.creatureContentOrder = ""
+    assert(order.Move("unit", "unitTargeters", -1) and details.unitContentOrder == "guild,target,watchers,threat,location",
+        "Move earlier on Who targets it did not swap with Zone")
+    local zone, count = order.Place("unit", "unitLocation")
+    assert(zone == 4 and count == zone and not order.Move("unit", "unitLocation", 1))
+    assert(not order.Place("unit", "unitThreatStatus") and details.creatureContentOrder == "")
+    assert(order.Place("creature", "unitThreatStatus") == 3 and order.Place("creature", "unitThreatPercent") == 3)
+    details.unitContentOrder, details.creatureContentOrder = "", "threat,target,watchers"
+    assert(order.Move("unit", "unitLocation", 1) and details.unitContentOrder == "guild,target,watchers,threat,location")
+    assert(order.Place("creature", "unitThreatStatus") == 1 and details.creatureContentOrder == "threat,target,watchers")
+    details.unitContentOrder = "threat,watchers,target"
+    assert(order.Place("unit", "unitTargeters") == 1 and not order.Move("unit", "unitTargeters", -1))
+    details.unitContentOrder, details.creatureContentOrder = "", enemy
     details.guildRank = guildRank
     preview.kit:Release()
     Kind("item")

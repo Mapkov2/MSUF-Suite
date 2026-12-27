@@ -34,24 +34,6 @@ local function FieldOf(key) return key:match("^" .. DETAILS .. ":(.+)$") end
 -- The name the preview's samples know a line by: its field, or its module ("tooltipIDs:enabled" -> "tooltipIDs").
 local function SampleKey(key) return FieldOf(key) or key:match("^(%w+):enabled$") end
 
--- The reorderable group of each line field of a kind (Content groups), built once per kind.
-local groupMaps = {}
-local function GroupMap(kind)
-    local map = groupMaps[kind]
-    if map then return map end
-    map = {}
-    for _, group in ipairs(Content.Groups(kind) or {}) do
-        for _, field in ipairs(group[3]) do map[field] = group[1] end
-    end
-    groupMaps[kind] = map
-    return map
-end
-
-local function IsOrdered(kind, key)
-    local field = FieldOf(key)
-    return field ~= nil and Content.Fields[kind] ~= nil and GroupMap(kind)[field] ~= nil
-end
-
 -- The line keys of a row (the registry's order setting keys hold the saved order, they are no lines).
 local function LineKeys(keys)
     local lines = {}
@@ -68,7 +50,8 @@ local function Sequence(kind, keys)
     local ranks = Content.Priorities(kind, P.TooltipLineOrder.Saved(kind))
     local slots, moved = {}, {}
     for index, key in ipairs(keys) do
-        local rank = IsOrdered(kind, key) and ranks[FieldOf(key)]
+        local field = FieldOf(key)
+        local rank = P.TooltipLineOrder.IsOrdered(kind, field) and ranks[field]
         if rank then
             slots[#slots + 1] = index
             moved[#moved + 1] = { key = key, rank = rank, index = index }
@@ -206,7 +189,7 @@ local function BuildLine(env, row, kind, key)
         line.choiceFrame:SetHeight(height)
         if widget then row.widgets[#row.widgets + 1] = widget end
     end
-    if IsOrdered(kind, key) then OrderLine(env, row, kind, line) end
+    if P.TooltipLineOrder.IsOrdered(kind, FieldOf(key)) then OrderLine(env, row, kind, line) end
     return line
 end
 

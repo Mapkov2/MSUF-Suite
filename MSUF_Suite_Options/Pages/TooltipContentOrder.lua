@@ -18,38 +18,65 @@ local function Saved(kind)
 end
 Order.Saved = Saved
 
-local function Shift(kind, row, direction)
-    local groups = Content.Order(kind, Saved(kind))
-    local nextRow = row + direction
-    if P.Combat() or nextRow < 1 or nextRow > #groups then return false end
-    groups[row], groups[nextRow] = groups[nextRow], groups[row]
-    -- The hidden order field has no control label for the host's history formatter.
-    return P.SetMany(MODULE, { [Content.Fields[kind]] = table.concat(groups, ",") }, P.Tr("Order")) ~= false
-end
-
--- Where a line (a Tooltip details key) sits in its kind's order: its group's place and the
--- number of groups, or nil when the line has no place in that order.
-function Order.Place(kind, key)
-    local groups = Content.Fields[kind] and key and Content.Groups(kind)
-    if not groups then return nil end
-    local group
-    for _, def in ipairs(groups) do
-        for _, field in ipairs(def[3]) do
-            if field == key then group = def[1] end
+-- Units store Threat for Enemies. Only groups offered on this tab take a step, even when unticked.
+local tabs = {}
+local function Tab(kind)
+    if tabs[kind] then return tabs[kind] end
+    local keys, tab = {}, { fields = {}, groups = {} }
+    for _, key in ipairs(P.TooltipsRegistry.RowKeys("lines", "lines", kind)) do keys[key] = true end
+    for _, group in ipairs(Content.Groups(kind)) do
+        for _, field in ipairs(group[3]) do
+            if keys[MODULE .. ":" .. field] then
+                tab.fields[field] = group[1]
+                tab.groups[group[1]] = true
+            end
         end
     end
-    if not group then return nil end
+    tabs[kind] = tab
+    return tab
+end
+
+local function OfferedGroup(kind, field)
+    if not field or not Content.Fields[kind] then return nil end
+    local tab = Tab(kind)
+    return tab.fields[field], tab.groups
+end
+
+function Order.IsOrdered(kind, field)
+    return OfferedGroup(kind, field) ~= nil
+end
+
+local function Locate(kind, key)
+    local group, offered = OfferedGroup(kind, key)
+    if not group then return end
     local order = Content.Order(kind, Saved(kind))
     for index, name in ipairs(order) do
-        if name == group then return index, #order end
+        if name == group then return order, offered, index end
     end
 end
 
--- Moves the line's group one place (direction -1 earlier, 1 later); false at an end or in combat.
+function Order.Place(kind, key)
+    local order, offered, slot = Locate(kind, key)
+    if not slot then return nil end
+    local row, count = 0, 0
+    for index, name in ipairs(order) do
+        if offered[name] then count = count + 1 end
+        if index == slot then row = count end
+    end
+    return row, count
+end
+
+-- Swap adjacent offered groups in the full order, leaving other slots intact.
 function Order.Move(kind, key, direction)
-    if not P.TooltipDetailsEnabled() then return false end
-    local row = Order.Place(kind, key)
-    return row ~= nil and Shift(kind, row, direction)
+    if not P.TooltipDetailsEnabled() or P.Combat() then return false end
+    local order, offered, slot = Locate(kind, key)
+    if not slot then return false end
+    local other = slot + direction
+    while order[other] and not offered[order[other]] do other = other + direction end
+    if not order[other] then return false end
+    order[slot], order[other] = order[other], order[slot]
+    -- The hidden order field has no control label for the host's history formatter.
+    return P.SetMany(MODULE, { [Content.Fields[kind]] = table.concat(order, ",") }, P.Tr("Order")) ~= false
 end
 
 ------------------------------------------------------------------ the preview's line buttons
