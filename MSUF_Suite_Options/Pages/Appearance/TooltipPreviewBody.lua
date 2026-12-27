@@ -163,14 +163,21 @@ function P.PaintTooltipPreviewBody(preview, sample)
     preview.lockedLines = locked
     local details = rows and show and not panel
     local nativePlayer = ShowsNativePlayerDetails(preview, sample)
-    local function Row(index, label, value, detail)
+    local function Row(index, label, value, detail, key)
         local row = preview.rows[index]
         if preview.rowSettings then preview.rowSettings[index] = nil end
         if preview.rowAlias then preview.rowAlias[index] = nil end
         row[1]:SetText(label)
         row[1]:SetTextColor(detail and .65 or 1, detail and .81 or 1, detail and .87 or 1)
         row[2]:SetText(value)
-        row[2]:SetTextColor(detail and .9 or .62, detail and .9 or .83, detail and .9 or 1)
+        if not detail then
+            row[2]:SetTextColor(.62, .83, 1)
+        elseif key == "gatheringTooltips" then
+            -- Skill 75 against 1 is green with or without margin colors (GatheringTooltips.lua).
+            row[2]:SetTextColor(.25, 1, .35)
+        else
+            row[2]:SetTextColor(.9, .9, .9)
+        end
     end
     local function Append(key, label, value, detail, alias)
         lines[#lines + 1] = { key, label, value, detail, alias }
@@ -206,13 +213,10 @@ function P.PaintTooltipPreviewBody(preview, sample)
     OrderPreviewDetails(sample, lines)
     for i, line in ipairs(lines) do
         local index, key = 3 + i, line[1]
-        Row(index, Tr(line[2]), line[3], line[4])
+        Row(index, Tr(line[2]), line[3], line[4], key)
         if preview.rowSettings then preview.rowSettings[index] = key end
         if preview.rowAlias then preview.rowAlias[index] = line[5] end
         if key == "unitThreatStatus" then preview.rows[index][2]:SetTextColor(1, .2, .2) end
-        if key == "gatheringTooltips" and P.Get("gatheringTooltips", "skillColors") then
-            preview.rows[index][2]:SetTextColor(.25, .75, .25)
-        end
     end
     for i = 4 + #lines, #preview.rows do Row(i, "", "", false) end
     return #lines * 19

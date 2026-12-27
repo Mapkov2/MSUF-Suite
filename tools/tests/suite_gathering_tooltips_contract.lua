@@ -30,7 +30,7 @@ end
 C_SkillInfo = { GetSkillLineInfoByID = function(id)
     reads = reads + 1
     if id == 186 then return { rank = skill, modifier = 0, name = "Mining" } end
-    if id == 182 then return { rank = 50, modifier = 0, name = "Herbalism" } end
+    if id == 182 then return { rank = 75, modifier = 0, name = "Herbalism" } end
 end }
 C_Item = {
     GetItemNameByID = function(id) return items[id] end,
@@ -82,6 +82,42 @@ callbacks[4](GameTooltip, secret)
 callbacks[4]({}, object)
 Check(#GameTooltip.result == 0, "shared dispatcher rejects secret data and foreign tooltips")
 Check(Paint(4, { lines = { { leftText = "Silverleaf" } } })[1] == "Silverleaf (Herbalism)", "herb names use the client cache")
+-- Compare the quest sample with the registered Silverleaf callback for the same skill.
+do
+    local ui = { Suite = NS, Tr = S.Text, TooltipPositionPreview = {} }
+    function ui.Available(id) return id == "gatheringTooltips" end
+    function ui.Get(_, key)
+        if key == "enabled" then return module.active end
+        return module.config[key]
+    end
+    local pages = root .. "/MSUF_Suite_Options/Pages/Appearance/"
+    assert(loadfile(pages .. "TooltipPreviewBody.lua"))("MSUF_Suite_EditorContent", ui)
+    assert(loadfile(pages .. "AppearanceTooltipPreview.lua"))("MSUF_Suite_EditorContent", ui)
+    local quest = ui.TooltipPreview.SAMPLES[ui.TooltipPreview.KIND_SAMPLES.quest]
+    local function Font()
+        return {
+            SetText = function(self, text) self.text = text end,
+            SetTextColor = function(self, r, g, b) self.r, self.g, self.b = r, g, b end,
+        }
+    end
+    local preview = { rows = {}, rowSettings = {} }
+    for i = 1, 4 do preview.rows[i] = { Font(), Font() } end
+    local value = preview.rows[4][2]
+    for _, enabled in ipairs({ true, false, true }) do
+        module.config.skillColors = enabled
+        module:Refresh()
+        local herb = Paint(4, { lines = { { leftText = "Silverleaf" } } })
+        ui.PaintTooltipPreviewBody(preview, quest)
+        Check(preview.rowSettings[4] == "gatheringTooltips" and value.text == herb[2]
+            and herb[2] == "Required: 1 - Current: 75", "quest sample and Silverleaf must show the same skill")
+        Check(value.r == herb[3] and value.g == herb[4] and value.b == herb[5],
+            "quest sample differs from Silverleaf with skillColors=" .. tostring(enabled))
+    end
+    preview.restricted = true
+    ui.PaintTooltipPreviewBody(preview, quest)
+    Check(not preview.rowSettings[4] and value.text == "" and value.r == .62 and value.g == .83 and value.b == 1,
+        "restricted sample retained the gathering line or its color")
+end
 items[2447] = "Peacebloom"
 events.ITEM_DATA_LOAD_RESULT(module, "ITEM_DATA_LOAD_RESULT", 2447, true)
 Check(Paint(4, { lines = { { leftText = "Peacebloom" } } }) ~= nil, "late item names join the lookup")
