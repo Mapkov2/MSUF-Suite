@@ -338,7 +338,13 @@ assert(RunThreatPaint()==1 and reads==3 and rawequal(second.session,win.session)
 -- sample, a due tick moves it and a threat list update leaves it alone; beside a live threat
 -- window neither borrows the other's session; the end puts the live threat list back.
 do
-    local menu=assert(S.DamageMeterDrawMenuPreview(CreateFrame("Frame",nil,UIParent),1))
+    local draft = {}
+    for key, value in pairs(S.Config("damageMeter")) do draft[key] = value end
+    draft.markSelf = true
+    local parent = CreateFrame("Frame",nil,UIParent)
+    local menu = assert(S.DamageMeterDrawMenuPreview(parent,1,false,nil,draft,"w1Type"))
+    assert(menu.meterType == D.THREAT and menu.rows[3].marked, "missing own row in the threat draft")
+    menu = assert(S.DamageMeterDrawMenuPreview(parent,1))
     assert(S.DamageMeterPreview(true) and rawequal(D.FetchSession(win),D.previewSample)
         and rawequal(win.session,D.previewSample) and rawequal(second.session,D.previewSample),
         "a threat window on All windows did not fetch the sample fight")

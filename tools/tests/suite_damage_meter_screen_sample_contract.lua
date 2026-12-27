@@ -134,6 +134,38 @@ assert(S.DamageMeterPreview(false))
 local editMode = D.Sample(D.TYPE.DamageDone).combatSources[1]
 assert(editMode.name == "WARRIOR-Realm" and D.Short(editMode.name) == "WARRIOR", "an Edit Mode sample player has no realm")
 
+-- The local identity belongs to the player, even when the order changes or the sample repeats classes.
+Settings({ markSelf = true, showPlayer = true, totalRow = false, w1Height = 220, w2Type = D.TYPE.Dispels + 1 })
+local stage = CreateFrame("Frame", nil, UIParent)
+local function CheckMarker(win, rank)
+    local sources = (win.sampleFight or win.session).combatSources
+    for i, source in ipairs(sources) do
+        assert((source.isLocalPlayer == true) == (i == rank) and (i ~= rank or source.rank == 3), "wrong local sample player at rank " .. i)
+        local marker = win.rows[i].marker
+        assert((marker and marker:IsShown() or false) == (i == rank), "wrong sample highlight at rank " .. i)
+    end
+end
+assert(S.DamageMeterPreview(true))
+Tick(95, 0)
+CheckMarker(one, 3)
+CheckMarker(two, 3)
+CheckMarker(S.DamageMeterDrawMenuPreview(stage, 1, false, "looks"), 3)
+CheckMarker(S.DamageMeterDrawMenuPreview(stage, 1, false, "raid"), 3)
+local sample = S.DamageMeterDrawMenuPreview(stage, 1)
+CheckMarker(sample, 3)
+assert(S.DamageMeterTickMenuPreview(sample, 155, 60))
+CheckMarker(sample, 4)
+CheckMarker(one, 4)
+Settings({ w1Height = 70, barHeight = 18, barSpacing = 1, headerHeight = 22, w1Type = D.TYPE.Interrupts + 1 })
+Tick(95, 0)
+local pinned = one.rows[2]
+assert(one.capacity == 2 and pinned.index == 3 and pinned.sepShown and pinned.marker:IsShown(), "missing sample pin")
+Settings({ showPlayer = false })
+assert(pinned.index == 2 and not pinned.sepShown and not pinned.marker:IsShown(), "stale sample pin")
+Settings({ showPlayer = true, markSelf = false })
+assert(pinned.index == 3 and pinned.sepShown and not pinned.marker:IsShown(), "pin depends on highlight")
+assert(S.DamageMeterPreview(false))
+
 -- Switching the module off ends it.
 assert(S.DamageMeterPreview(2))
 Settings({ enabled = false })

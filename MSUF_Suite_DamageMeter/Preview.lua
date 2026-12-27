@@ -22,7 +22,7 @@ local function Source(i)
     local name = D.SampleName(S.Text("Player %d"):format(i))
     if i <= #CLASS then
         source = { name = name, classFilename = CLASS[i], specIconID = SPEC[i], totalAmount = 125000 - (i - 1) * 18000,
-            amountPerSecond = 12500 - (i - 1) * 1800, deathTimeSeconds = 95 - i,
+            amountPerSecond = 12500 - (i - 1) * 1800, deathTimeSeconds = 95 - i, isLocalPlayer = i == 3,
             percent = 100 - (i - 1) * 16, points = 125000 - (i - 1) * 18000, rank = i }
     else
         local first = Source((i - 1) % #CLASS + 1)
