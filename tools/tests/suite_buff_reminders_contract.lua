@@ -440,6 +440,24 @@ eventFrame.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
 assert(module.view.mask == 6 and not module.view.buttons[4].shown, "weapon enchant presence was ignored")
 assert(eventFrame.events.UNIT_AURA == "player" and eventFrame.events.UNIT_INVENTORY_CHANGED == "player"
     and eventFrame.events.BAG_UPDATE_DELAYED, "combat end did not restore the event listeners")
+do
+    local replay, inCombat = nil, NS.InCombat
+    eventFrame.OnEvent(eventFrame, "PLAYER_REGEN_DISABLED")
+    local previousAuras, previousItems = auraReads, itemReads
+    NS.InCombat = function() return true end
+    NS.CombatGate = {
+        RunOrDefer = function(key, callback, cancelOnCombat)
+            assert(key == "buffReminders:resume" and cancelOnCombat)
+            replay = callback
+        end,
+    }
+    eventFrame.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
+    assert(replay and module.listen.suspended and auraReads == previousAuras and itemReads == previousItems,
+        "the player combat flag did not hold the reminder rebuild")
+    NS.InCombat, NS.CombatGate = inCombat, nil
+    replay()
+    assert(not module.listen.suspended and module.view.mask == 6, "reminders did not resume after the player left combat")
+end
 auras[888] = { secret=true }
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player")
 assert(module.view.mask == 2 and not module.view.buttons[3].shown, "secret aura result created a false reminder")

@@ -651,7 +651,7 @@ local function FinishCombatResume()
     CompleteRegen(M, M.listen.suspended)
 end
 local function DeferRegenResume(self)
-    if not (NS.CombatGate and NS.InCombat and NS.InCombat() and not NS.IsCombatLocked()) then return false end
+    if not NS.InCombat() or NS.IsCombatLocked() then return false end
     if not (self.listen.suspended or (self.view.buffKeyEnabled and not self.view.selfBuffButton) or self.targeting.entry) then
         return false
     end

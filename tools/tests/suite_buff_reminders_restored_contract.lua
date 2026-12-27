@@ -125,6 +125,7 @@ local config, catalogNS = Support.CatalogDefaults(root, "buffReminders")
 local NS = { Safety = Support.LoadPlatform(root).Safety, IsCombatLocked = function() return false end, Client = { isForever = false, modernEquipment = true,
     SupportsEvent = function() return true end }, AnchorPoints = { "CENTER" },
     BuffReminderDemons = catalogNS.BuffReminderDemons }
+function NS.InCombat() return NS.IsCombatLocked() end
 -- The module reads the catalog defaults where a profile lacks a key.
 catalogNS.Defaults = {}
 catalogNS.FinalizeCatalog()

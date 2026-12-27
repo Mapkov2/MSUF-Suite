@@ -183,6 +183,7 @@ local NS = { Safety = Support.LoadPlatform(root).Safety, IsCombatLocked = functi
     Client = { isForever = false, modernEquipment = true, ForeverBuild = function() return nil end, SupportsEvent = function() return true end },
     AnchorPoints = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" },
     BuffReminderClassReminders = catalogNS.BuffReminderClassReminders }
+NS.InCombat = NS.IsCombatLocked
 catalogNS.Defaults = {}
 catalogNS.FinalizeCatalog()
 NS.Defaults, NS.IconShapeIds = catalogNS.Defaults, catalogNS.IconShapeIds

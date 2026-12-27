@@ -6,7 +6,7 @@ local NS = {
     Client = { isForever = false },
     HostBridge = { WatchMenuAppearance = function() end, MenuInput = function() end, MenuButton = function() end },
     Safety = {
-        IsForbidden = function() return false end,
+        IsForbidden = function(frame) return type(frame) == "table" and frame.forbidden == true end,
         CanAnchor = function() return true end,
         HideOwnedTooltip = function(owner) if GameTooltip and GameTooltip:IsOwned(owner) then GameTooltip:Hide() end end,
     },
@@ -946,6 +946,10 @@ module:Refresh()
 assert(sidebar.copyButton.points[1][4] == copyX + 18
     and sidebar.copyButton.points[1][5] == copyY - 12,
     "Copy button X/Y settings did not move the button")
+GameTooltip.forbidden = true
+private.Chat.ShowTooltip(sidebar.copyButton, "blocked")
+assert(GameTooltip.owner ~= sidebar.copyButton and GameTooltip.text ~= "blocked", "a forbidden chat tooltip was populated")
+GameTooltip.forbidden = nil
 sidebar.copyButton.scripts.OnEnter(sidebar.copyButton)
 assert(GameTooltip.owner == sidebar.copyButton and GameTooltip.text == "Copy a recent chat message"
     and GameTooltip.shown, "the Copy button did not explain itself")

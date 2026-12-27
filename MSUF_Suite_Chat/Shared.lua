@@ -228,7 +228,7 @@ function C.ColorOnlineName(text)
 end
 
 function C.ShowTooltip(owner, text)
-    if not GameTooltip or NS.Safety.IsForbidden(GameTooltip) then return end
+    if NS.Safety.IsForbidden(GameTooltip) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:SetText(text)
     GameTooltip:Show()
