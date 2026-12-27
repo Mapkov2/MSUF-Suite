@@ -176,11 +176,10 @@ function S.ChatPaintMenuPreview(parts, c)
         parts.pushMessagesEnabled = pushMessages
         if play then S.ChatPreviewInputAnimation(parts.input, c, parts) end
     end
-    parts.copy:ClearAllPoints()
-    parts.copy:SetPoint("TOPRIGHT", parts.sample, "TOPRIGHT", -4 + c.copyButtonX, math.max(21, top) - 3 + c.copyButtonY)
+    C.PlaceCopyButton(parts.copy, parts.sample, c, top, true)
     C.ShapeFill(parts.copyFill, C.ControlShape(parts.copy:GetHeight(), c))
     C.Tint(parts.copyFill, c.panelColor, 95)
-    parts.copy:SetShown(c.copyMessages and not c.headerToolbar)
+    parts.copy:SetShown(c.copyMessages and not C.HeaderHasCopy(c))
     if c.headerToolbar then
         parts.toolbar = parts.toolbar or S.CreateFrame("Frame", nil, parts.sample)
         C.PaintToolbar(parts.toolbar, c, false)

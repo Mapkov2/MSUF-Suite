@@ -158,6 +158,139 @@ local function Run(client)
         Check(x == parts.tabs[2]:GetRight() - sample:GetLeft() + 14, ("%s: the preview's + stands at %s, its last tab ends at %s"):format(
             client, x, parts.tabs[2]:GetRight() - sample:GetLeft()))
     end
+    -- The separate header searches saved history. Copy still needs its own slot for live messages.
+    c.tabX, c.copyMessages = 0, true
+    general.messages = { "only in General", "secret" }
+    general:SetWidth(240)
+    sample:SetWidth(240)
+    parts.copy:SetSize(46, 19)
+    Dock(general, trade, guild, long)
+    Refresh()
+    S.ChatPaintMenuPreview(parts, c)
+    local copy, slot = M.visuals[general].copyButton, M.toolbar.buttons[2]
+    Check(copy and copy:IsShown() and slot.action == "search", client .. ": missing Copy beside history search")
+    Check(parts.copy:IsShown() and parts.toolbar.buttons[2].action == "search", client .. ": missing preview Copy")
+    local plus = M.toolbar.buttons[1]
+    local function CheckRow()
+        local _, _, _, x, y = plus:GetPoint(1)
+        local _, _, _, dx, dy = copy:GetPoint(1)
+        local _, _, _, px, py = parts.copy:GetPoint(1)
+        local _, _, _, _, previewY = parts.toolbar.buttons[1]:GetPoint(1)
+        local half = plus:GetWidth() / 2
+        Check(copy:IsShown() and plus:IsShown() and parts.copy:IsShown() and dx == c.copyButtonX - 4
+            and dx == px and dy == py and y == previewY, client .. ": Copy or tab position differs in preview")
+        Check(dock:GetWidth() == parts.tabGroup:GetWidth() and dock:GetWidth() == general:GetWidth() - 24,
+            client .. ": Copy took space from native tabs")
+        Check(x + half < general:GetWidth() + dx - copy:GetWidth() or y - half > dy or y + half < dy - copy:GetHeight(),
+            client .. ": Copy overlaps the plus")
+        Check(select(5, dock:GetPoint(1)) > dy and dy - copy:GetHeight() >= F.Chat.SeparateHeight(c),
+            client .. ": Copy overlaps the dock or the header tools")
+    end
+    for _, offsets in ipairs({ { 0, 0, 0, 0 }, { 30, 0, 0, 0 }, { -30, 6, -40, 8 }, { 0, -8, -24, -10 } }) do
+        c.tabX, c.tabY, c.copyButtonX, c.copyButtonY = unpack(offsets)
+        Refresh()
+        S.ChatPaintMenuPreview(parts, c)
+        CheckRow()
+        Check(dock:GetRight() <= general:GetLeft() + select(4, plus:GetPoint(1)) - plus:GetWidth() / 2,
+            client .. ": the plus blocks overflow")
+        Check(c.tabX == offsets[1] and c.tabY == offsets[2] and c.copyButtonX == offsets[3] and c.copyButtonY == offsets[4],
+            client .. ": layout changed saved offsets")
+    end
+    -- No displacement when the saved row is already clear horizontally or vertically.
+    for _, offsets in ipairs({ { -80, 0 }, { 0, 60 } }) do
+        c.tabX, c.tabY, c.copyButtonX, c.copyButtonY = offsets[1], offsets[2], -12, 4
+        Refresh()
+        S.ChatPaintMenuPreview(parts, c)
+        Check(select(5, dock:GetPoint(1)) == 3 + 56 + c.tabY and select(5, copy:GetPoint(1)) == 81
+            and select(5, parts.copy:GetPoint(1)) == 81, client .. ": a clear saved position moved")
+    end
+    c.tabX, c.tabY, c.copyButtonX, c.copyButtonY = 0, 0, 0, 0
+    general:SetWidth(200)
+    sample:SetWidth(200)
+    Dock(general, log)
+    for _, enabled in ipairs({ false, true, false }) do
+        c.copyMessages = enabled
+        Refresh()
+        S.ChatPaintMenuPreview(parts, c)
+        Check(ChatFrame2Tab:IsShown() and plus:IsShown() and copy:IsShown() == enabled and parts.copy:IsShown() == enabled,
+            client .. ": a static tab or control disappeared at minimum width")
+        Expect("minimum width", ChatFrame2Tab)
+        Check(ChatFrame2Tab:GetRight() <= general:GetLeft() + select(4, plus:GetPoint(1)) - plus:GetWidth() / 2,
+            client .. ": the plus covers the combat log")
+        if enabled then CheckRow() end
+    end
+    c.copyMessages = true
+    Dock(general, trade, guild, long)
+    general:SetWidth(240)
+    sample:SetWidth(240)
+    Refresh()
+    local detached = M.visuals[log].copyButton
+    Check(detached:IsShown() and select(5, detached:GetPoint(1)) == math.max(21, F.Chat.HeaderTop(c, log)) - 3,
+        client .. ": detached Copy moved with the dock")
+    -- The upper input follows the occupied header, then applies the user's own offset.
+    local function UpperInput(gap, offset, enabled, inputY)
+        c.tabPanelGap, c.copyButtonY, c.copyMessages, c.inputY = gap, offset, enabled, inputY
+        Refresh()
+        S.ChatPaintMenuPreview(parts, c)
+        local _, _, _, x, y = general.editBox:GetPoint(1)
+        local _, _, _, px, py = parts.input:GetPoint(1)
+        Check(x == px and y == py and x == c.inputX - c.padding, client .. ": upper input differs in preview")
+        Check(copy:IsShown() == enabled and parts.copy:IsShown() == enabled and slot.action == "search",
+            client .. ": switching Copy changed the separate header actions")
+        local base = 56 + 24 + gap
+        if enabled then
+            local _, _, _, dx, dy = copy:GetPoint(1)
+            Check(dx == -4 and dy == base - 3 + offset and select(5, parts.copy:GetPoint(1)) == dy,
+                client .. ": upper input displaced Copy")
+            Check(y - inputY >= dy + 2, client .. ": automatic upper input overlaps Copy")
+            if dy - copy:GetHeight() >= 93 then
+                Check(select(5, dock:GetPoint(1)) == 59 and y == dy + 2 + inputY,
+                    client .. ": free tabs moved or the user's input offset was clamped")
+            end
+        else
+            Check(y == base + 2 + inputY, client .. ": hidden Copy still occupies the header")
+        end
+    end
+    local oldTop, oldHeight = c.inputTop, c.inputHeight
+    c.inputTop, c.inputHeight = true, 32
+    for _, pair in ipairs({ { 0, 35 }, { 12, 24 } }) do
+        local gap, offset = unpack(pair)
+        UpperInput(gap, 34 - gap, true, 0)
+        UpperInput(gap, offset, true, 0)
+        UpperInput(gap, offset, false, 0)
+        local sidebar = F.Chat.SidebarTop(c, general)
+        UpperInput(gap, offset, true, 0)
+        Check(F.Chat.SidebarTop(c, general) == sidebar, client .. ": a raised Copy moved the sidebar")
+    end
+    c.inputX = 12
+    UpperInput(0, 35, true, -12)
+    c.inputTop, c.inputHeight, c.inputX, c.inputY, c.copyButtonY, c.tabPanelGap = oldTop, oldHeight, 0, 0, 0, 0
+    Refresh()
+    local function CopyLine(button)
+        button:Click("LeftButton")
+        local dialog = M.copyDialog
+        Check(dialog and dialog:IsShown() and dialog.chatFrame == general and dialog.rows[1].message == "only in General"
+            and not dialog.rows[2]:IsShown(), client .. ": Copy did not show just the readable live line")
+        F.Chat.HideCopyDialog(dialog)
+    end
+    F.combat(true)
+    CopyLine(copy)
+    F.combat(false)
+    c.separateHeader = false
+    Refresh()
+    S.ChatPaintMenuPreview(parts, c)
+    Check(not copy:IsShown() and not parts.copy:IsShown() and slot.action == "copy", client .. ": duplicate Copy")
+    CopyLine(slot)
+    c.separateHeader, c.copyMessages = true, false
+    general:SetWidth(420)
+    sample:SetWidth(420)
+    Refresh()
+    S.ChatPaintMenuPreview(parts, c)
+    Check(not copy:IsShown() and not parts.copy:IsShown() and slot.action == "search", client .. ": Copy stayed on")
+    Expect("Copy disabled", ChatFrame6Tab)
+    Check(dock:GetWidth() == general:GetWidth() - 24 and parts.tabGroup:GetWidth() == dock:GetWidth(),
+        client .. ": disabling Copy did not release its tab space")
+
     -- On the tab row itself the clock stands left of the four tools, wherever the row was moved to.
     c.separateHeader, c.headerClock, c.headerClock24Hour, c.tabGap = false, true, true, 0
     S.ReadInfoSource, S.NextMinute, S.ScheduleDataTick = function() return 9, 28 end, function() return 60 end, function() return { Cancel = function() end } end

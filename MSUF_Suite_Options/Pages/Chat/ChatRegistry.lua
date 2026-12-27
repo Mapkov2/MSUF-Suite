@@ -61,7 +61,7 @@ local function DroppedTable() return {
 -- Conditions a setting works under (its hint field holds the code).
 local function HintTable() return {
     H1 = { kind = "requires", text = "Hidden while the background opacity is 0." },
-    H4 = { kind = "override", text = "Docked windows use the header tools' copy button while those are on." },
+    H4 = { kind = "override", text = "Only header tools on the tab row replace the Copy button in docked windows." },
     H5 = { kind = "requires", text = "Turn on \"Inside the chat window\" to show tab backgrounds." },
     H7 = { kind = "requires", text = "Used only while the input animation or the message push is on." },
 } end

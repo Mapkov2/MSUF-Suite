@@ -254,13 +254,44 @@ function C.SeparateHeight(config)
     return config.lockWindowSize and config.windowHeight and config.windowHeight < 100 and 30 or 52
 end
 
+C.COPY_WIDTH, C.COPY_HEIGHT = 46, 19
+local COPY_RIGHT = 4
+
+-- Keep Copy relative to the window, independent of the dock's final lift.
+local function SeparateCopyTop(c, height)
+    local y = height + 4 + (c.tabHeight or 24) + (c.tabPanelGap or 0) - 3 + (c.copyButtonY or 0)
+    return y > 0 and math.max(y, height + C.COPY_HEIGHT + 2) or y
+end
+
+function C.PlaceCopyButton(button, frame, c, top, docked)
+    local y
+    if c.headerToolbar and c.separateHeader and docked then
+        y = SeparateCopyTop(c, C.SeparateHeight(c))
+    else
+        y = math.max(21, top) - 3 + (c.copyButtonY or 0)
+    end
+    button:ClearAllPoints()
+    button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", (c.copyButtonX or 0) - COPY_RIGHT, y)
+end
+
 function C.DockLift(config)
     local height = C.SeparateHeight(config)
-    return height > 0 and height + 4 or 0
+    if height == 0 then return 0 end
+    local lift = height + 4
+    if config.copyMessages and (config.copyButtonX or 0) - COPY_RIGHT - C.COPY_WIDTH < (config.tabX or 0) + 2 then
+        -- Static tabs never shrink. Clear Copy vertically, including the native 32px tab hit area.
+        local y = SeparateCopyTop(config, height)
+        local offset = config.tabY or 0
+        local row = lift + offset
+        if y + 3 > row and y - C.COPY_HEIGHT < row + 3 + math.max(32, config.tabHeight or 24) + 2 then
+            lift = y + 3 - offset
+        end
+    end
+    return lift
 end
 S.ChatHeaderLift = C.DockLift
 
-function C.HeaderTop(config, frame, preview)
+function C.HeaderTop(config, frame, preview, forInput)
     local tools = config.headerToolbar and (preview or frame == ChatFrame1 or frame.isDocked)
     if not config.tabPanel and not tools then return config.hideTabArt and 0 or config.padding end
     local top = (config.tabHeight or 24) + (config.tabPanelGap or 0)
@@ -273,6 +304,10 @@ function C.HeaderTop(config, frame, preview)
     if quickBar then
         local height = quickBar:GetHeight()
         if Finite(height) and height > 0 then top = top + height + 3 end
+    end
+    -- Copy can clear the tabs but still occupy the upper input's default anchor.
+    if forInput and tools and config.separateHeader and config.copyMessages then
+        top = math.max(top, SeparateCopyTop(config, C.SeparateHeight(config)))
     end
     return top
 end

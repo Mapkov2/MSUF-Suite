@@ -10,7 +10,7 @@ local ROWS, WIDTH, INSET = 10, 500, 16
 local ALL_BUTTON_WIDTH, ACTION_HEIGHT = 130, 27
 local CHOOSER = { rows = ROWS, height = 457 }
 local SEARCH_ROW_TOP, ROW_STEP = -112, 26
-local COPY_HEIGHT = 19
+local COPY_HEIGHT = C.COPY_HEIGHT
 -- InputScrollFrameTemplate keeps native scrolling and selection. Only the
 -- inherited background pieces are replaced, on our own scroll frame.
 local INPUT_ART = {
@@ -449,7 +449,7 @@ local function CopyButtonEnter(button) ShowTooltip(button, TEXT.copyTooltip) end
 local function CreateCopyButton(frame)
     local button = S.CreateFrame("Button", nil, frame)
     button.chatFrame = frame
-    button:SetSize(46, COPY_HEIGHT)
+    button:SetSize(C.COPY_WIDTH, COPY_HEIGHT)
     button:SetFrameStrata("MEDIUM")
     local fill = Fill(button, "BACKGROUND")
     fill:SetAllPoints(button)
@@ -464,11 +464,15 @@ local function CreateCopyButton(frame)
     return button
 end
 
+-- The separate header uses its second slot for history search.
+function C.HeaderHasCopy(config)
+    return config.headerToolbar and not config.separateHeader
+end
+
 function C.ApplyCopyButton(self, visual, frame, top)
-    if not self.config.copyMessages or self.config.headerToolbar and frame.isDocked then
+    if not self.config.copyMessages or C.HeaderHasCopy(self.config) and frame.isDocked then
         if visual.copyButton then visual.copyButton:Hide() end
-        -- A dock refresh hands the action to the toolbar. URLs, transcripts
-        -- and individual lines also work without either chooser button.
+        -- URLs, transcripts and individual lines also work without either chooser button.
         local panel = self.copyDialog
         if panel and panel.chatFrame and not self.config.copyMessages and not self.config.headerToolbar then
             HideCopyDialog(panel)
@@ -477,9 +481,7 @@ function C.ApplyCopyButton(self, visual, frame, top)
     end
     local button = visual.copyButton or CreateCopyButton(frame)
     visual.copyButton = button
-    button:ClearAllPoints()
-    button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -4 + (self.config.copyButtonX or 0),
-        math.max(21, top) - 3 + (self.config.copyButtonY or 0))
+    C.PlaceCopyButton(button, frame, self.config, top, frame.isDocked)
     button:SetFrameLevel(frame:GetFrameLevel() + 4)
     C.ShapeFill(button.fill, C.ControlShape(COPY_HEIGHT, self.config))
     Tint(button.fill, self.config.panelColor, 95)

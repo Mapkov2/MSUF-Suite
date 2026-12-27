@@ -461,7 +461,7 @@ local function ApplyInput(self, visual, frame, input)
     context:RestorePoints(input)
     local x, y = -c.padding + c.inputX, c.inputY
     if c.inputTop then
-        context:Anchor(input, "BOTTOMLEFT", frame, "TOPLEFT", x, HeaderTop(c, frame, self.preview) + 2 + y)
+        context:Anchor(input, "BOTTOMLEFT", frame, "TOPLEFT", x, HeaderTop(c, frame, self.preview, true) + 2 + y)
     else
         context:Anchor(input, "TOPLEFT", frame, "BOTTOMLEFT", x, y - c.padding - 2)
     end
