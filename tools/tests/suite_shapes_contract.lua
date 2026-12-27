@@ -495,7 +495,8 @@ list = Shape.Targets()
 assert(#list == #NS.ShapeTargets and list[3].id ~= "frames", "an older host lists no MSUF row")
 
 ------------------------------------------------------------------ migration (old size -> roundness / slant)
-local oldDB = { suite = { revision = S.MigrationRevision - 1, schema = 1,
+-- Revision 47 is the last profile format before MigrateShapeStrengths.
+local oldDB = { suite = { revision = 47, schema = 1,
     modules = { shapes = { family = 3, size = 1 } },
     moduleState = { shapes = { edited = { size = true } } } } }
 S.Normalize(oldDB)
@@ -505,4 +506,18 @@ assert(migrated.roundness == 2 and migrated.slant == 1 and migrated.size == nil,
 local edited = oldDB.suite.moduleState.shapes.edited
 assert(edited.roundness == true and edited.slant == true and edited.size == nil,
     "migration moved edited.size to roundness and slant")
+assert(oldDB.suite.revision == S.MigrationRevision, "the strength migration did not advance the profile revision")
+migrated.roundness, migrated.slant = 4, 5
+S.Normalize(oldDB)
+local current = oldDB.suite.modules.shapes
+assert(current.roundness == 4 and current.slant == 5 and current.size == nil,
+    "normalizing a migrated profile replaced the edited strengths")
+for _, revision in ipairs({ 48, S.MigrationRevision }) do
+    local profile = { suite = { revision = revision, schema = 1,
+        modules = { shapes = { family = 3, size = 1, roundness = 5, slant = 4 } } } }
+    S.Normalize(profile)
+    local shapes = profile.suite.modules.shapes
+    assert(shapes.roundness == 5 and shapes.slant == 4,
+        "revision " .. revision .. " reapplied a retired size over the selected strengths")
+end
 print(("shapes: %d targets, resolver, own and reset, routing, auras, migration ok"):format(#NS.ShapeTargets))
