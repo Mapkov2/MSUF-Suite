@@ -81,6 +81,7 @@ function methods:GetWidth() return self.width end
 function methods:SetHeight(v) self.height = v end
 function methods:GetHeight() return self.height end
 function methods:SetSize(a, b) self.width, self.height = a, b end
+function methods:GetSize() return self.width, self.height end
 function methods:GetPoint(index) return unpack(self.points[index or 1] or {}) end
 function methods:GetLeft() return self.left end
 function methods:GetRight() return self.right end

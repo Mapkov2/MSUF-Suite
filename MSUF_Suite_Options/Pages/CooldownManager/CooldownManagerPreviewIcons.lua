@@ -491,12 +491,20 @@ local function NewPlus(ui)
     return plus
 end
 
+local function BadgePoint(ui)
+    local cdm = P.Suite.CDM
+    local keys = cdm.KEYS[BarSlot(ui)]
+    if not P.Get(ID, keys.barIcon) or P.Get(ID, keys.barIconSide) == cdm.BAR_ICON_SIDE.RIGHT then return "BOTTOMRIGHT" end
+    return P.Get(ID, keys.fillAxis) > 2 and "TOPLEFT" or "BOTTOMLEFT"
+end
+
 -- The marks follow the spell options in effect for this specialization and
 -- the spell list's tiles (which know what a bar rule hides); called after
 -- either changes. Writes on change only.
 local function PaintMarks(ui)
     if ui.hitCount == 0 then return end
     local spells, grid = Page.EffectiveSpells(), ui.grid
+    local point = ui.kind ~= KIND.AURA_BAR and "BOTTOMRIGHT"
     for i = 1, ui.hitCount do
         local hit = ui.hits[i]
         local key = hit.key
@@ -512,7 +520,9 @@ local function PaintMarks(ui)
             hit.ruleMark:SetShown(hidden)
         end
         local drawn = tile or hit.liveTile
-        Page.PaintPlaceBadge(hit, drawn and drawn.guestTexture, hit)
+        local texture = drawn and Page.Plain(drawn.guestTexture)
+        if texture and not point then point = BadgePoint(ui) end
+        Page.PaintPlaceBadge(hit, texture, hit, point)
     end
 end
 local function AddOnLeft(ui, anchor, size)

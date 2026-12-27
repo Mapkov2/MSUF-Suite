@@ -27,10 +27,14 @@ function Page.PlaceText(tile)
     if tile.placeOf then return format(Tr("On the place of %s"), tile.placeOf) end
     if tile.guests then return format(Tr("Shares its place with %s"), tile.guests) end
 end
--- The first other buff of a shared place, as a small icon in the lower right
--- corner of `icon` (a buff bar's icon is the square at its left end).
-function Page.PaintPlaceBadge(owner, texture, icon)
-    local badge = owner.placeBadge
+-- A hit covers the whole bar, including the space beyond its icon.
+function Page.PaintPlaceBadge(owner, texture, icon, point)
+    local badge, side = owner.placeBadge
+    if texture then
+        local width, height = icon:GetSize()
+        if Public(width) and Public(height) then side = math.min(width, height) end
+        if not side or side <= 0 then texture = nil end
+    end
     if not badge then
         if not texture then return end
         badge = { edge = owner:CreateTexture(nil, "OVERLAY", nil, 3),
@@ -40,13 +44,13 @@ function Page.PaintPlaceBadge(owner, texture, icon)
         badge.icon:SetPoint("BOTTOMRIGHT", badge.edge, "BOTTOMRIGHT", -1, 1)
         owner.placeBadge = badge
     end
-    local height = texture and icon:GetHeight()
-    height = Public(height) and type(height) == "number" and height or 0
-    if texture and badge.height ~= height then
-        badge.height = height
-        badge.edge:SetSize(max(10, floor(height * 0.45)), max(10, floor(height * 0.45)))
+    point = point or "BOTTOMRIGHT"
+    if texture and (badge.side ~= side or badge.point ~= point) then
+        badge.side, badge.point = side, point
+        local size = math.min(side, max(10, floor(side * 0.45)))
+        badge.edge:SetSize(size, size)
         badge.edge:ClearAllPoints()
-        badge.edge:SetPoint("BOTTOMRIGHT", icon, "BOTTOMLEFT", height, 0)
+        badge.edge:SetPoint("BOTTOMRIGHT", icon, point, point == "BOTTOMRIGHT" and 0 or side, point == "TOPLEFT" and -side or 0)
     end
     if badge.texture == texture then return end
     badge.texture = texture

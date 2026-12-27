@@ -9,7 +9,7 @@ local source = file:read("*a"):gsub("\r\n", "\n")
 file:close()
 local stop = assert(source:find("------------------------------------------------------------------ per-spell popover", 1, true))
 source = source:sub(1, stop - 1) .. [[
-return { Page = Page, P = P, CDM = CDM, S = S, M = M, Config = Config, Fire = Fire, Grid = grid,
+return { Page = Page, P = P, CDM = CDM, S = S, M = M, Config = Config, Fire = Fire, Grid = grid, Secret = Secret,
     Dropdown = function() return lastDropdown end, Combat = function(on) combat = on end, Writes = function() return historyWrites end }
 ]]
 local world = assert(loadstring(source, "@shared-place-world"))()
@@ -251,4 +251,38 @@ assert(tile.placeBadge.icon:IsShown() and tile.placeBadge.texture == 111, "the s
 Page.PaintPlaceBadge(tile, nil, tile.icon)
 assert(not tile.placeBadge.icon:IsShown() and not tile.placeBadge.edge:IsShown(), "the small icon stayed on a place of its own")
 Page.popover:Hide()
+
+-- Reuse one hit and texture across changes of orientation, side and bar type.
+local hit = CreateFrame("Frame")
+hit.liveTile, hit.markOn, hit.ruleOn = { guestTexture = 111 }, false, false
+local ui = { slot = "bar", kind = CDM.KIND.AURA_BAR, hits = { hit }, hitCount = 1 }
+local function Badge(w, h, size, point, x, y)
+    hit:SetSize(w, h)
+    Page.PaintPreviewMarks(ui)
+    local edge = hit.placeBadge.edge
+    local from, region, to, dx, dy = edge:GetPoint()
+    if not size then return assert(not edge:IsShown(), "badge with hidden dimensions") end
+    assert(edge:IsShown() and edge:GetWidth() == size and edge:GetHeight() == size, "badge exceeds icon size")
+    assert(from == "BOTTOMRIGHT" and region == hit and to == point and dx == x and dy == y, "badge missed " .. point)
+end
+config.bar_barIcon, config.bar_fillAxis, config.bar_barIconSide = true, 1, CDM.BAR_ICON_SIDE.LEFT
+Badge(220, 20, 10, "BOTTOMLEFT", 20, 0)
+config.bar_fillAxis = 3
+Badge(20, 220, 10, "TOPLEFT", 20, -20)
+config.bar_barIconSide = CDM.BAR_ICON_SIDE.RIGHT
+Badge(20, 220, 10, "BOTTOMRIGHT", 0, 0)
+config.bar_fillAxis = 1
+Badge(220, 20, 10, "BOTTOMRIGHT", 0, 0)
+config.bar_barIconSide, config.bar_barIcon = CDM.BAR_ICON_SIDE.LEFT, false
+Badge(220, 8, 8, "BOTTOMRIGHT", 0, 0)
+ui.slot, ui.kind, Page.selected = nil, CDM.KIND.AURA_ICON, "buf"
+Badge(60, 24, 10, "BOTTOMRIGHT", 0, 0)
+Badge(30, 27, 12, "BOTTOMRIGHT", 0, 0)
+hit.liveTile.guestTexture = world.Secret()
+Page.PaintPreviewMarks(ui)
+assert(not hit.placeBadge.edge:IsShown())
+hit.liveTile.guestTexture = 111
+Badge(world.Secret(), 27)
+Badge(30, world.Secret())
+Badge(30, 27, 12, "BOTTOMRIGHT", 0, 0)
 print("suite_cdm_shared_place_options_contract: ok")

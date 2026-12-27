@@ -553,7 +553,7 @@ local function PaintTile(tile, entry, key, slot, spells, lit)
     -- "Automatic" tracks its buff on.
     tile.auraHelpful = Plain(entry.auraHelpful)
     tile.hiddenBy, tile.unit, tile.movedTo = Plain(entry.hiddenBy), Plain(entry.unit), Plain(entry.movedTo)
-    tile.placeOf, tile.guests, tile.guestTexture = Plain(entry.placeOf), Plain(entry.guests), entry.guestTexture
+    tile.placeOf, tile.guests, tile.guestTexture = Plain(entry.placeOf), Plain(entry.guests), Plain(entry.guestTexture)
     Page.PaintPlaceBadge(tile, tile.guestTexture, tile.icon)
     -- A cooldown that tracks a buff shows it on the icon (stack options).
     tile.aura = tile.family == FAMILY.AURA or Plain(entry.hasAura) == true
