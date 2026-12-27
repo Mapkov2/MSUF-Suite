@@ -3,9 +3,8 @@ local _, P = ...
 -- Keep the same search identity across scopes and let the parts list own presence switches.
 local M, T, Tr, HM = P.M, P.T, P.Tr, P.HM
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
-local EditorRows = {}
+local EditorRows = { RESET_SLOT = 24 }
 P.EditorSettingRows = EditorRows
-EditorRows.RESET_SLOT = 24
 -- A hint stands right under its controls' cell and HINT_BELOW above the row's end: nearer its own row than the next.
 local HINT_BELOW, ROW_GAP, BOX_WIDTH = T.spacing.xs, T.spacing.xs, 52
 -- Width of both step buttons, their gaps and the value box.
@@ -268,18 +267,15 @@ function Impl.OverlayKeys(mod, part, overlay, scope)
 end
 
 ------------------------------------------------------------------ build
-local function PageRefreshers(ctx) return ctx.refreshers or ctx.entry and ctx.entry.refreshers end
-
 -- Runs build(...) and moves the refreshers it added to the page into a list of
 -- its own (BasicsPanel's pattern): a page refresh runs only shown rows.
 function Impl.Capture(_, ctx, build, ...)
-    local list = PageRefreshers(ctx)
+    local list = ctx.refreshers or ctx.entry and ctx.entry.refreshers
     local first = list and #list + 1
     local a, b = build(...)
     local own = {}
     if list then
-        for index = first, #list do own[#own + 1] = list[index] end
-        for index = #list, first, -1 do list[index] = nil end
+        for index = first, #list do own[#own + 1], list[index] = list[index], nil end
     end
     return own, a, b
 end
