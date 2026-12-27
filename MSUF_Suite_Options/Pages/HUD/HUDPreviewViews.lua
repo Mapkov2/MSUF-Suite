@@ -25,14 +25,14 @@ local function Elapsed(ui, late) return (late and SAMPLE_LATE_ELAPSED or SAMPLE_
 
 -- The timer bar, its fill in the bracket color (over time: the late color),
 -- the upgrade thresholds and the time inside it.
-local function TimerBar(ui, y, late)
+local function TimerBar(ui, y, elapsed, colors)
     local c, width = ui.config, ui.config.width
-    local elapsed = Elapsed(ui, late)
+    local fraction = elapsed / SAMPLE_LIMIT
     local barWidth = width - 22
     Tag(ui, "timerBar")
-    local color = { Color(c, late and "lateColor" or "scenarioColor", late and LATE or SCENARIO) }
+    local color = fraction > 1 and { Color(c, "lateColor", LATE) } or colors[fraction < .8 and 2 or 3]
     Fill(ui, 11, y, barWidth, c.timerBarHeight, { .15, .17, .20 }, .55)
-    Fill(ui, 11, y, barWidth * math.min(1, elapsed / SAMPLE_LIMIT), c.timerBarHeight, color)
+    Fill(ui, 11, y, barWidth * math.min(1, fraction), c.timerBarHeight, color)
     if c.timerThresholds then
         for _, share in ipairs({ .6, .8 }) do
             Fill(ui, 11 + barWidth * share, y + 2, 1, c.timerBarHeight + 4, { 1, 1, 1 }, .75)
@@ -58,10 +58,10 @@ local function Timer(ui, y, late)
     local left = SAMPLE_LIMIT - elapsed
     Right(DrawText(ui, left >= 0 and Tr("%s LEFT"):format(Clock(left)) or Tr("%s OVER"):format(Clock(-left)),
         11, y - 6, width - 22, c.objectiveSize, muted))
-    y = TimerBar(ui, y - clockSize - 10, late)
-    Tag(ui, "mythic")
     local colors = { { Color(c, "completeGroupColor", COMPLETE) }, { Color(c, "scenarioColor", SCENARIO) },
         { Color(c, "focusedColor", FOCUSED) } }
+    y = TimerBar(ui, y - clockSize - 10, elapsed, colors)
+    Tag(ui, "mythic")
     for window = 3, 1, -1 do
         local cutoff = SAMPLE_LIMIT * (1 - (window - 1) * .2)
         DrawText(ui, "+" .. window .. "  " .. Clock(cutoff), 11, y, width - 22, c.objectiveSize, colors[4 - window])

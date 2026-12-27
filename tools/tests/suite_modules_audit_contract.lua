@@ -209,7 +209,8 @@ do
             calls.labels[#calls.labels + 1] = { text = text, size = size, color = color, role = role }
             return Widget()
         end
-        function V.Fill(_, x, y, width, height, color)
+        function V.Fill(ui, x, y, width, height, color, alpha)
+            if ui.tag == "timerBar" and (alpha or 1) == 1 then calls.timerColor = color end
             calls.fills[#calls.fills + 1] = { x = x, y = y, width = width, height = height, color = color }
             return Widget()
         end
@@ -219,7 +220,7 @@ do
         end
         -- The hit-target tags of the HUD preview (HUDPreview.lua V.Tag / V.Area) and its icons draw nothing.
         function V.ShapePanel(panel) return panel end
-        function V.Tag() end
+        function V.Tag(ui, tag) ui.tag = tag end
         function V.Area() end
         function V.Icon(_, path) calls.icons[#calls.icons + 1] = path end
         local P = { HUDPreview = V, Tr = function(text) return text end,
@@ -307,6 +308,23 @@ do
         "the observed pull is not previewed")
     Check(not Texts(Draw(RETAIL, "mythic", { showForcesText = false })):find("ENEMY FORCES", 1, true),
         "the forces text switch does not change the Mythic+ preview")
+    -- The running sample starts at 23:42. The limit itself is still in time.
+    local config = Defaults(RETAIL)
+    config.colorStyle, config.scenarioColor, config.focusedColor, config.lateColor = 2, "123456", "987654", "fedcba"
+    local view, calls, ui = Preview(RETAIL, config)
+    local function CheckTimer(tick, key)
+        ui.clock, calls.timerColor = tick, nil
+        view.Render.objectives(ui, "mythic")
+        local r, g, b = Rgb(config[key])
+        local color = calls.timerColor
+        Check(color and color[1] == r and color[2] == g and color[3] == b,
+            "Mythic+ timer at tick " .. tick .. " should use " .. key)
+    end
+    CheckTimer(17, "scenarioColor")
+    CheckTimer(18, "focusedColor")
+    CheckTimer(378, "focusedColor")
+    CheckTimer(379, "lateColor")
+    CheckTimer(0, "scenarioColor")
     local late = Draw(RETAIL, "mythicLate", { lateColor = "ff0000" })
     local sawLate
     for _, fill in ipairs(late.fills) do
