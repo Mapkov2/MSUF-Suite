@@ -129,6 +129,28 @@ end
 local function Quiet(T) return #T.quotes == 0 and #T.purchases == 0 and T.refused == 0 end
 local function Idle(T) return not T.Listening() and not next(T.E.timers) and T.Status() == "" and not T.Can("Buy") end
 
+-- Changing the auction setting keeps the current stock list and its selection.
+do
+    local t = New(false)
+    t.planner:Open()
+    t.window.search:SetText("Item " .. HERB)
+    t.Select(HERB)
+    assert(t.Can("Auction house"))
+    for _, enabled in ipairs({ false, true }) do
+        assert(t.E.S.Set("restockPlanner", "auction", enabled))
+        assert(t.Can("Auction house") == enabled, "auction action did not follow the setting")
+        t.Click("Refresh")
+        t.Emit("BAG_UPDATE_DELAYED")
+        assert((t.Button("Auction house") ~= nil) == enabled, "wrong auction action visibility after redraw")
+        assert(t.window.search:GetText() == "Item " .. HERB and t.window:Selected().itemID == HERB, "stock list reset")
+    end
+    AuctionHouseFrame:Show()
+    t.Click("Auction house")
+    assert(t.Button("Back") and not t.Button("Refresh"))
+    assert(t.E.S.Set("restockPlanner", "auction", false))
+    assert(not t.window:IsShown() and Quiet(t), "disabling auctions left the auction view open")
+end
+
 -- The whole order: check, buy, confirm.
 local T = New(false)
 T.OpenList()

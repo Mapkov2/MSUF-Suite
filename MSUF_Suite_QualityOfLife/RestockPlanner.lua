@@ -168,19 +168,29 @@ local function MerchantEvent(self, event)
     MerchantTabChanged(self, event)
 end
 
+local function MainActions(self)
+    local actions = self.mainActions
+    if not actions then
+        actions = {
+            { label = "Edit targets", run = function(owner) owner:Edit() end, drop = function(owner, id) owner:Edit(id) end },
+            { label = "Refresh", run = function() S.ToolListWindow.Refresh(M) end },
+        }
+        self.mainActions = actions
+    end
+    actions[3] = not NS.Client.isForever and self.config.auction and P.RestockAuction.Action or nil
+    return actions
+end
+
 function M:Open()
     S.ToolListWindow.Open(self, { title = "Stock targets", rows = M.Rows,
         help = "Missing amounts use your bags; bank amounts come from the last archive snapshot.",
         empty = "No stock targets yet. Choose Edit targets to add your consumables or materials.",
-        actions = {
-            { label = "Edit targets", run = function(owner) owner:Edit() end, drop = function(owner, id) owner:Edit(id) end },
-            { label = "Refresh", run = function() S.ToolListWindow.Refresh(M) end },
-            not NS.Client.isForever and self.config.auction and P.RestockAuction.Action or nil,
-        } })
+        actions = MainActions(self) })
 end
 function M:Refresh()
     if not NS.Client.isForever and self.active then P.RestockAuction.Refresh(self) end
     if NS.InCombat() then return end
+    if self.mainActions then MainActions(self) end
     if self.context and self.active then
         if self.config.merchantPreview == false then
             self.context:RemoveEvent("MERCHANT_SHOW")
