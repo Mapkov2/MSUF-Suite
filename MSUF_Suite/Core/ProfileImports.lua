@@ -120,7 +120,7 @@ local function CommitModule(change)
         Suite.DB.nameplateCVars = Suite.CopyValue(restore.storedNative)
         Suite.DB.nameplateShared = Suite.CopyValue(restore.storedShared)
         Suite.DB.nameplateSharedPending = Suite.CopyValue(restore.pending)
-        if Suite.DB.suite.moduleLooks then Suite.DB.suite.moduleLooks.nameplates = restore.look end
+        Suite.SuiteLooks.SetRecord(Suite.DB.suite, "nameplates", restore.look)
         Suite.Suite.Apply("nameplates")
     end
     return ok, reason

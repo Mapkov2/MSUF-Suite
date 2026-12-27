@@ -549,6 +549,21 @@ function Looks.Records(db)
     return records
 end
 
+-- Empty records would appear as a selectable change in the profile workbench.
+function Looks.SetRecord(db, id, lookName)
+    if not Looks.Supports(id) then return false end
+    local records = db.moduleLooks
+    local prior = type(records) == "table" and records[id] or nil
+    if prior == lookName then return false end
+    if lookName ~= nil then
+        Looks.Records(db)[id] = lookName
+    else
+        records[id] = nil
+        if not next(records) then db.moduleLooks = nil end
+    end
+    return true, prior
+end
+
 -- Only known modules the global look styles, with a known look name.
 function Looks.CleanRecords(records)
     if type(records) ~= "table" then return nil end

@@ -376,6 +376,14 @@ end
 do
     local db = Suite.DB.suite
     local global, records = db.globalLook, db.moduleLooks
+    for _, values in ipairs({ { enabled = true }, { enabled = true, classStyle = false } }) do
+        local draft = { modules = { nameplates = Suite.CopyValue(config) } }
+        IO.MergeModuleSettings(draft, "nameplates", values)
+        assert(draft.moduleLooks == nil, "a missing look became an empty review change")
+        draft.moduleLooks = { chat = "midnightDark", nameplates = "midnight" }
+        IO.MergeModuleSettings(draft, "nameplates", values)
+        assert(draft.moduleLooks.chat == "midnightDark" and draft.moduleLooks.nameplates == nil)
+    end
     local function Pending(look, active)
         db.globalLook, db.moduleLooks = "midnight", {}
         assert(S.SetMany("nameplates", { enabled = false, enemyLook = 3, enemyBorderColor = "123456", classStyle = active }))
@@ -393,7 +401,11 @@ do
         IO.MergeModuleSettings(copy, id, values)
         assert(profiles.Apply(text))
         assert(config.enabled and config.classStyle == expected, "activation overrode imported style for " .. tostring(look))
-        assert(db.moduleLooks.nameplates == look and copy.moduleLooks.nameplates == look, "unsettled look after activation")
+        if look then
+            assert(db.moduleLooks.nameplates == look and copy.moduleLooks.nameplates == look, "unsettled look after activation")
+        else
+            assert(db.moduleLooks == nil and copy.moduleLooks == nil, "clearing the last look left empty records")
+        end
         assert(copy.modules.nameplates.classStyle == expected)
         if look == nil and style == nil then assert(preview.settings.classStyle == nil)
         else assert(preview.settings.classStyle == expected) end

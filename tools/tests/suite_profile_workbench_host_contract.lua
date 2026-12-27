@@ -164,6 +164,22 @@ do
         for _, change in ipairs(plateReview.changes) do change.selected = change.path[#change.path] ~= keep end
         assert(W.CommitReview(plateReview))
     end
+    -- A missing look must not become an independently selectable empty change.
+    local db = Suite.DB.suite
+    local global, records, enabled = db.globalLook, db.moduleLooks, db.modules.nameplates.enabled
+    db.globalLook, db.moduleLooks = nil, nil
+    local activate = assert(Suite.ProfileIO.EncodeNameplateProfile({ enabled = true }, nil, nil, { nameplateSections = { layout = true } }))
+    for _, active in ipairs({ false, true }) do
+        db.modules.nameplates.enabled = active
+        local full = assert(P.ExportModule("nameplates"))
+        for _, code in ipairs({ activate, full }) do
+            local staged = assert(W.ReviewImport(code))
+            for _, change in ipairs(staged.changes) do
+                assert(change.path[3] ~= "moduleLooks", "an empty look change can displace a restore point")
+            end
+        end
+    end
+    db.globalLook, db.moduleLooks, db.modules.nameplates.enabled = global, records, enabled
     Change(35, "8")
     local wide = assert(P.ExportModule("nameplates"))
     Change(23, "3")

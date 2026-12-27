@@ -228,12 +228,8 @@ local ApplyLookToConfig = Looks.ApplyToConfig
 
 -- Adopt the current global look only when a module still follows an older look.
 local function AdoptLook(db, id, config)
-    if not Looks.Supports(id) then return false end
-    local records = Looks.Records(db)
-    local prior = records[id]
-    if prior == db.globalLook then return false end
-    records[id] = db.globalLook
-    if not prior and S.catalog[id].look.skinSource then return false end
+    local changed, prior = Looks.SetRecord(db, id, db.globalLook)
+    if not changed or (not prior and S.catalog[id].look.skinSource) then return false end
     return ApplyLookToConfig(id, config, db.globalLook)
 end
 -- A look selector also reactivates Class Style colors when leaving Blizzard plates.
@@ -244,7 +240,7 @@ local function AppearanceKey(spec, key)
     return (rule.color or look and (key == lookKey or look.visualKeys and look.visualKeys[key])) and true or false, key == lookKey
 end
 local function KeepLook(db, id)
-    if Looks.Supports(id) then Looks.Records(db)[id] = db.globalLook end
+    Looks.SetRecord(db, id, db.globalLook)
 end
 function S.HasAppearance(id, values)
     for key in pairs(values) do if AppearanceKey(S.catalog[id], key) then return true end end
