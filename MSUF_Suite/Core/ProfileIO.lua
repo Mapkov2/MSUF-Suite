@@ -682,7 +682,7 @@ end
 function IO.MergeModuleSettings(suite, id, settings, companion)
     if id == NAMEPLATES then Suite.NameplateProfiles.ResolveClassStyle(settings, suite.modules[id], suite) end
     for key, value in pairs(settings) do suite.modules[id][key] = value end
-    Suite.Suite.SettleLook(suite, id, settings)
+    Suite.Suite.SettleLook(suite, id, settings, id == NAMEPLATES and suite.modules[id])
     if companion then IO.MergeModuleSettings(suite, companion.id, companion.settings) end
 end
 

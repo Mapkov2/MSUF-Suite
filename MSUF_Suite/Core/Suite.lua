@@ -250,10 +250,10 @@ function S.HasAppearance(id, values)
     for key in pairs(values) do if AppearanceKey(S.catalog[id], key) then return true end end
     return false
 end
-function S.SettleLook(db, id, values)
-    if not S.HasAppearance(id, values) then return false end
-    KeepLook(db, id)
-    return true
+function S.SettleLook(db, id, values, config)
+    if S.HasAppearance(id, values) then KeepLook(db, id) return true end
+    if config and values.enabled == true then AdoptLook(db, id, config) end
+    return false
 end
 S.StyleProfile = Looks.StyleProfile
 
@@ -646,7 +646,7 @@ local function ApplyBatch(db, spec, id, clean, confirm)
     local bundle = confirm and SaveBundle(db, id)
     local config = StoreValues(spec, id, clean)
     -- An explicit imported palette takes precedence over the global look.
-    if not S.SettleLook(db, id, clean) and clean.enabled == true then AdoptLook(db, id, config) end
+    S.SettleLook(db, id, clean, config)
     Looks.RefreshClassColor()
     Looks.RefreshConfig(id, config)
     S.states[id].error = nil

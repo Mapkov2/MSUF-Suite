@@ -363,13 +363,16 @@ do
         local text = assert(IO.EncodeNameplateProfile({ enabled = true, classStyle = style }, nil, nil, { nameplateSections = { layout = true } }))
         local preview = assert(profiles.Inspect(text))
         assert(Decode(preview.text).settings.classStyle == style)
+        assert(db.moduleLooks.nameplates == "midnight" and not config.enabled, "preview settled the active look")
         local copy = Suite.CopyValue(db)
         local id, values = IO.PrepareModuleProfile(text, true)
         IO.MergeModuleSettings(copy, id, values)
         assert(profiles.Apply(text))
-        assert(config.enabled and config.classStyle == expected, "activation overrode imported style for " .. look)
+        assert(config.enabled and config.classStyle == expected, "activation overrode imported style for " .. tostring(look))
         assert(db.moduleLooks.nameplates == look and copy.moduleLooks.nameplates == look, "unsettled look after activation")
-        assert(copy.modules.nameplates.classStyle == expected and preview.settings.classStyle == expected)
+        assert(copy.modules.nameplates.classStyle == expected)
+        if look == nil and style == nil then assert(preview.settings.classStyle == nil)
+        else assert(preview.settings.classStyle == expected) end
         assert(config.enemyBorderColor == (preview.settings.enemyBorderColor or before))
         assert(config.enemyBorderColor == copy.modules.nameplates.enemyBorderColor)
         if style == false then assert(config.enemyBorderColor == "123456") end
@@ -386,6 +389,9 @@ do
     Activate(true, "midnightDark", true, false)
     Activate(nil, "classColor", true, false)
     Activate(nil, "midnightDark", false, true)
+    Activate(false, nil, false, false)
+    Activate(nil, nil, false, false)
+    Activate(nil, nil, true, true)
     Pending("midnightDark", true)
     local empty = assert(IO.EncodeNameplateProfile({}, nil, nil, { nameplateSections = { layout = true } }))
     assert(P.ImportModule(empty) and db.moduleLooks.nameplates == "midnight" and config.classStyle)
@@ -728,20 +734,39 @@ end
 do
     local text = assert(IO.EncodeNameplateProfile({ neutralLook = 3, neutralBorderColor = "123456" }, nil, nil,
         { nameplateSections = { layout = true, colors = true } }))
-    for _, name in ipairs({ "PaletteDirect", "PaletteJob" }) do
-        assert(S.SetMany("nameplates", { neutralLook = 2, neutralBorderColor = "123456", classStyle = true }))
-        local old = S.Config("nameplates")
-        if name == "PaletteDirect" then
-            assert(P.ImportModuleIntoNew(name, text))
-        else
-            local job = assert(P.BeginImport(text, name))
+    local function ImportNew(name, template, queued)
+        if queued then
+            local job = assert(P.BeginImport(template, name))
             local done, ok
             repeat done, ok = job:Step() until done
             assert(ok)
+        else
+            assert(P.ImportModuleIntoNew(name, template))
         end
-        local new = S.Config("nameplates")
+        assert(P.Active() == name)
+        return S.Config("nameplates")
+    end
+    for _, name in ipairs({ "PaletteDirect", "PaletteJob" }) do
+        assert(S.SetMany("nameplates", { neutralLook = 2, neutralBorderColor = "123456", classStyle = true }))
+        local old = S.Config("nameplates")
+        local new = ImportNew(name, text, name == "PaletteJob")
         assert(new.neutralLook == 3 and not new.classStyle and new.neutralBorderColor == "123456")
         assert(old.neutralLook == 2 and old.classStyle and old.neutralBorderColor == "123456")
+    end
+    local activation = assert(IO.EncodeNameplateProfile({ enabled = true }, nil, nil, { nameplateSections = { layout = true } }))
+    for _, name in ipairs({ "EnableDirect", "EnableJob" }) do
+        local old = Suite.DB.suite
+        old.globalLook = "midnight"
+        assert(S.SetMany("nameplates", { enabled = false, enemyLook = 3, enemyBorderColor = "ff0000", classStyle = false }))
+        old.globalLook = nil
+        local new = ImportNew(name, activation, name == "EnableJob")
+        local db = Suite.DB.suite
+        assert(old ~= db and not old.modules.nameplates.enabled and old.moduleLooks.nameplates == "midnight")
+        assert(new.enabled and not new.classStyle and new.enemyBorderColor == "ff0000")
+        assert(not (db.moduleLooks and db.moduleLooks.nameplates), "new profile retained the previous look")
+        assert(S.Set("nameplates", "enabled", false))
+        db.globalLook = "midnight"
+        assert(S.Set("nameplates", "enabled", true) and new.enemyBorderColor == Suite.DataTextLooks[Suite.SuiteLooks.indexes.midnight].border)
     end
 end
 local npcColor = Suite.HostBridge.NPCNameColor
