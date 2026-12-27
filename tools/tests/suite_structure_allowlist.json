@@ -1737,10 +1737,16 @@
    "symbol": "C_Spell.SpellHasRange"
   },
   {
-   "file": "MSUF_Suite_CooldownManager/FrameAnchors.lua",
-   "symbol": "frame.GetRect",
-   "kind": "addon",
-   "reason": "The player names a global frame: it may hold any value (a number, a table of another add-on), and only a frame has GetRect. Frames.Named refuses everything else (suite_cdm_layout_extras_contract)."
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerTools.lua",
+   "symbol": "catalog (= P.S.CooldownManagerConsumableCatalog)",
+   "kind": "lod",
+   "reason": "The load-on-demand Cooldown Manager can be unavailable while configuring bars. Keep the built-in choices without its consumable catalog."
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerTools.lua",
+   "symbol": "show (= P.S.CooldownManagerPreviewAction)",
+   "kind": "lod",
+   "reason": "Only the load-on-demand Cooldown Manager exports live previews. The options page falls back to the sample when that module is unavailable."
   },
   {
    "file": "MSUF_Suite_CooldownManager/IconFrames.lua",

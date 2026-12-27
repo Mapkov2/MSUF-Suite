@@ -21,8 +21,8 @@ function Page.DynamicChoices(field, key, value)
     end
     if hero then
         local ct = C_ClassTalents
-        local config = ct and ct.GetActiveConfigID and ct.GetActiveConfigID()
-        if Page.Public(config) and type(config) == "number" and ct.GetHeroTalentSpecsForClassSpec then
+        local config = ct.GetActiveConfigID()
+        if Page.Public(config) and type(config) == "number" then
             local ids = ct.GetHeroTalentSpecsForClassSpec(config)
             if not Page.Public(ids) or type(ids) ~= "table" then return false end
             for _, id in ipairs(ids) do
@@ -30,7 +30,7 @@ function Page.DynamicChoices(field, key, value)
                 if Page.Public(info) and info then Offer(id, info.name) end
             end
         end
-    elseif GetNumShapeshiftForms then
+    else
         local count = GetNumShapeshiftForms()
         if not Page.Public(count) or type(count) ~= "number" then return false end
         local stored = value or key and Page.SpellField(key, field.key)
@@ -117,7 +117,7 @@ local function PickTalent(button)
 end
 
 function Page.TalentButton(row)
-    if P.Suite.Client.isForever or not C_ClassTalents or not C_Traits then return end
+    if P.Suite.Client.isForever then return end
     row.talents = Page.Button(row, "Pick talent", 86, 22, PickTalent)
     row.talents.field = row.field.key
     row.talents:SetPoint("LEFT", row.edit, "RIGHT", 4, 0)
@@ -291,7 +291,7 @@ function Page.BarTools(slot, n, item)
             item(n, "autoBuffs", on and "Stop adding Blizzard buff bars here" or "Add new Blizzard buff bars here").tooltip =
                 Tr("Adds unassigned Blizzard buff bars for this specialization and keeps manual placements.")
         end
-        if Page.SpecTitle and #Extras(slot) > 0 and #Page.ClassSpecs({}) > 1 then
+        if #Extras(slot) > 0 and #Page.ClassSpecs({}) > 1 then
             n = n + 1
             item(n, "shareExtras", "Copy items, racials and buffs to…").tooltip =
                 Tr("Adds only missing trinkets, potions, racials and buffs to the selected specialization.")

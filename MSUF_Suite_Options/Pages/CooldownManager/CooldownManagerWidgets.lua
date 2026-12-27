@@ -84,12 +84,10 @@ local function Scale(frame)
 end
 Page.Cursor, Page.Scale = Cursor, Scale
 local tipHideHooked = setmetatable({}, { __mode = "k" })
-local function HideTip(owner)
-    if GameTooltip then P.Suite.Safety.HideOwnedTooltip(owner) end
-end
+local HideTip = P.Suite.Safety.HideOwnedTooltip
 local function ShowTip(owner, title, first, second, third)
     local tip = GameTooltip
-    if not tip or P.Suite.Safety.IsForbidden(tip) then return end
+    if P.Suite.Safety.IsForbidden(tip) then return end
     if owner and not tipHideHooked[owner] and owner.HookScript then
         tipHideHooked[owner] = true
         owner:HookScript("OnHide", HideTip)

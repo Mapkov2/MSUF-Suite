@@ -223,7 +223,7 @@ local function Leave(key)
 end
 local function OpenMenu(self)
     local key = Page.popover.key
-    if P.Combat() or not P.W.OpenDropdown or not Places() then return end
+    if P.Combat() or not Places() then return end
     local items, owner, refused, order = {}, places.hosts[key] or key, {}, {}
     for i = 1, #places.rows do
         local row = places.rows[i]

@@ -34,6 +34,9 @@ local function IsSecret(value) return getmetatable(value) == SecretMT end
 issecretvalue = IsSecret
 -- Both clients have UnitClass; the preview canvas reads the player's class.
 UnitClass = function() return "Mage", "MAGE", 8 end
+GetNumShapeshiftForms = function() return 0 end
+C_ClassTalents = { GetActiveConfigID = function() return nil end }
+C_Traits = {}
 
 ------------------------------------------------------------------ frames
 local frames, shownFrames = {}, {}
@@ -697,6 +700,60 @@ for _, file in ipairs({ "Menu/Bridge.lua", "Menu/StepLabels.lua", "Menu/Dropdown
     chunk("MSUF_Suite_Options", P)
 end
 local Page = assert(P.CDMPage, "page state missing")
+do
+    local hero = { key = "glowHero", menu = { { value = 0 } } }
+    local talents, traits, forever = C_ClassTalents, C_Traits, Suite.Client.isForever
+    Suite.Client.isForever = false
+    assert(not Page.DynamicChoices(hero), "no active configuration must hide hero choices")
+    local reads, api = 0, {
+        GetActiveConfigID = function() return 7 end,
+        GetHeroTalentSpecsForClassSpec = function(config) assert(config == 7) return { 99 } end,
+    }
+    C_ClassTalents = setmetatable({}, { __index = function(_, key) reads = reads + 1 return api[key] end })
+    C_Traits = { GetSubTreeInfo = function(config, id) assert(config == 7 and id == 99) return { name = "Fire" } end }
+    Suite.Client.isForever = true
+    assert(not Page.DynamicChoices(hero) and reads == 0, "Forever queried Retail hero talents")
+    assert(not Page.DynamicChoices({ key = "formRule", menu = { {} } }), "unexpected form for a mage")
+    Suite.Client.isForever = false
+    assert(Page.DynamicChoices(hero) and hero.menu[2].value == 99 and hero.menu[2].text == "Fire")
+    assert(reads == 2, "hero choices must read each native query only once")
+    C_ClassTalents, C_Traits, Suite.Client.isForever = talents, traits, forever
+end
+do
+    local owner, other = Widget("Button"), Widget("Button")
+    GameTooltip = Secret()
+    Page.ShowTip(owner, "Secret")
+    Page.HideTip(owner)
+    assert(not owner.hooks.OnHide, "secret tooltip installed an owner hook")
+    GameTooltip = tooltip
+    local isOwned = tooltip.IsOwned
+    tooltip.IsOwned = function() error("queried ownership of a restricted tooltip") end
+    tooltip.IsForbidden = function() return true end
+    Page.ShowTip(owner, "Forbidden")
+    Page.HideTip(owner)
+    assert(not tooltip.shown and not tooltip.owner and not owner.hooks.OnHide, "forbidden tooltip was opened or hooked")
+    tooltip.IsForbidden = Secret
+    Page.ShowTip(owner, "Unknown restriction")
+    Page.HideTip(owner)
+    assert(not tooltip.shown and not tooltip.owner and not owner.hooks.OnHide, "secret restriction was ignored")
+    tooltip.IsForbidden, tooltip.IsOwned = nil, isOwned
+    Page.ShowTip(owner, "Owned")
+    assert(tooltip.shown and tooltip.owner == owner and owner.hooks.OnHide == Suite.Safety.HideOwnedTooltip
+        and Page.HideTip == owner.hooks.OnHide, "tooltip exits must use the shared ownership check directly")
+    tooltip.IsOwned = Secret
+    Page.HideTip(owner)
+    assert(tooltip.shown, "secret ownership allowed the tooltip to close")
+    tooltip.IsOwned = isOwned
+    Page.ShowTip(other, "Transferred")
+    Page.HideTip(owner)
+    Fire(owner, "OnHide")
+    assert(tooltip.shown and tooltip.owner == other, "former owner closed the transferred tooltip")
+    Fire(other, "OnHide")
+    assert(not tooltip.shown, "hidden owner kept its tooltip")
+    Page.ShowTip(owner, "Reused")
+    Page.HideTip(owner)
+    assert(not tooltip.shown, "leaving the current owner kept its tooltip")
+end
 do
     local query = Page.Query({ GetText = function() return "  цЕЛЬ été  " end })
     assert(Page.SearchText("Цель ÉTÉ", "s1", 42):find(query, 1, true), "localized spell name missing")
