@@ -46,7 +46,7 @@ local function LoadPage(ns, config)
         return { id = id }
     end, Module = function() return {} end }
     P.Tr = function(text) return text end
-    for _, name in ipairs({ "DataTextsRegistryData", "DataTextsHomesData", "DataTextsRegistry", "DataTextsPreviewMeta" }) do
+    for _, name in ipairs({ "DataTextsRegistryData", "DataTextsHomesData", "DataTextsRegistry", "DataTextsPreviewMeta", "DataTextsPreviewIcons" }) do
         assert(loadfile(PAGE_DIR .. name .. ".lua"))("MSUF_Suite_Options", P)
     end
     assert(captured.id == "dataTexts" and captured.spec == P.DataTextsRegistry.spec, "the registry did not register dataTexts")
@@ -452,6 +452,14 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(index.byKey.place3 and index.owner["bar*Slot3"])
     assert(P.DataTextsRegistry.KeyFor("bar*Slot3", "bar1") == "bar1Slot3")
     string.gsub = gsub
+    local sources = " " .. index.owner["bar*Slot3IconColor"].sources .. " "
+    for _, source in ipairs({ "specialization", "specLoot", "clock" }) do
+        local expected = source == "specialization" or (source == "specLoot" and flavor == "Mainline")
+        local allowed = sources:find(" " .. source .. " ", 1, true) ~= nil
+        local width = P.DataTextsPreviewIcons.Width(source)
+        assert(allowed == expected and width == (expected and 18 or 0),
+            ("%s %s: icon color %s, preview width %d"):format(flavor, source, tostring(allowed), width))
+    end
     if verbose then print(flavor .. ":") end
     Shape(index, P, client)
     Homes(index, spec, client)

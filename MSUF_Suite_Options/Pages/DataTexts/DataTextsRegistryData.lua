@@ -51,6 +51,8 @@ Data[#Data + 1] = function(BITS, ALL) local BAR, SHARED = BITS.bar, BITS.allBars
 -- The places 1..12 of the bar scopes (one part each, on every bar: both searches find them); the
 -- parts list shows a place while it holds data (DataTextsRegistry.PlaceListed).
 Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
+    local iconSources = "broker currency professions specialization hearth crests supplies"
+    if P.Suite.DataTextSourceAvailable("specLoot") then iconSources = iconSources .. " specLoot" end
     for slot = 1, 12 do
         local slotText = tostring(slot)
         local function K(template) return (template:gsub("#", slotText)) end
@@ -73,7 +75,7 @@ Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
             { K("bar*Slot#Alpha"), BAR, details, basics = true },
             { K("bar*Slot#Background"), BAR, details },
             { K("bar*Slot#IconColor"), BAR, details, hint = "H13",
-                sources = "broker currency professions specialization hearth crests supplies" },
+                sources = iconSources },
         }
         rows[#rows + 1] = { "data",
             { K("bar*Slot#"), BAR, data, basics = true, presence = true, off = 1, editor = "sourcePicker" },

@@ -18,6 +18,7 @@ local SAMPLES = {
     crests = { ICON .. "Spell_Holy_Renew", ICON .. "Spell_Nature_Lightning" },
     supplies = { ICON .. "INV_Potion_54", ICON .. "INV_Misc_Food_15" },
 }
+if P.Suite.DataTextSourceAvailable("specLoot") then SAMPLES.specLoot = SAMPLES.specialization end
 
 -- The width the icons add to a place of that source (0 without icons).
 function Icons.Width(source)
