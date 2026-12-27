@@ -512,6 +512,10 @@ function M:Enable()
 end
 
 function M:Refresh()
+    if Sources.sink and self.config.otherAddons == false then
+        self.sourcesExpireAt = nil
+        Sources.Detach()
+    end
     PaintWindow(self)
     Register()
 end

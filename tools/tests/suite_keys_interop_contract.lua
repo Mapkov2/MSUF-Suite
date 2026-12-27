@@ -368,6 +368,31 @@ now = 143
 libs.LibKeystone.Answer(11, 161, "Xia", "PARTY")
 Check(not Row("Xia-Realm"), "a library answer was taken after its window")
 
+-- Turning off library reads during a request keeps existing rows and the Suite channel.
+now = 145
+command("group")
+libs.LibKeystone.Answer(9, 375, "Alex")
+local priorStatus, priorNotices = keys.status.text, #notices
+keys.config.otherAddons = false
+keys:Refresh()
+now = 146
+libs.LibKeystone.Answer(11, 161, "Bela")
+libs["LibOpenRaid-1.0"].Answer("Carol", 10, 501)
+Check(Row("Alex-Realm") == "Mists of Tirna Scithe +9" and not Row("Bela-Realm") and not Row("Carol-Realm")
+    and keys.status.text == priorStatus and #notices == priorNotices, "disabling library reads changed the list or let late answers through")
+Check(not next(libs.LibKeystone.callbacks) and #libs["LibOpenRaid-1.0"].callbacks == 0,
+    "disabling library reads left a callback attached")
+Answer("Alice-Realm", "K:161:12")
+Check(Row("Alice-Realm") == "Skyreach +12", "disabling library reads closed the Suite answer window")
+keys.config.otherAddons = true
+keys:Refresh()
+now = 148
+command("group")
+libs.LibKeystone.Answer(11, 161, "Bela")
+libs["LibOpenRaid-1.0"].Answer("Carol", 10, 501)
+Check(Row("Bela-Realm") == "Skyreach +11" and Row("Carol-Realm") == "The Stonevault +10",
+    "the next request did not restore both libraries")
+
 ------------------------------------------------------------------ throttle
 now = 200
 Reset()
