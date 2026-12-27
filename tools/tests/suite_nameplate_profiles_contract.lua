@@ -333,6 +333,17 @@ do
     Check({ enemyLook = 2, enemyBorderColor = "123456" }, true, { layout = true, colors = true })
     Check({ neutralLook = 3, neutralBorderColor = "123456" }, false, { layout = true, colors = true })
     Check({ classStyle = false }, false, { layout = true })
+    for _, style in ipairs({ "omitted", false, true }) do
+        local values = { enemyBorderColor = "123456", enemyCastHeight = 14 }
+        if style ~= "omitted" then values.classStyle = style end
+        local text = Encode({ addon = "MSUF_Suite", module = "nameplates", format = 2, revision = S.MigrationRevision,
+            settings = values, nameplateSections = { layout = true, colors = true, casts = true } })
+        local preview = assert(profiles.Inspect(text))
+        local ok, key = profiles.Save("Partial palette", preview.text, true)
+        assert(ok and profiles.Apply(assert(profiles.Read(key)), { nameplateSections = { layout = true, casts = true } }))
+        assert(config.classStyle == (style ~= false) and config.enemyCastHeight == 14, "template persisted a preview-only switch")
+        assert(profiles.RestorePrevious() and config.classStyle and profiles.Delete(key))
+    end
     assert(S.SetMany("nameplates", { classStyle = false, enemyBorderColor = "123456" }))
     assert(P.ImportModule(full) and config.classStyle and config.enemyBorderColor == border)
     assert(S.Set("nameplates", "enemyNativeCastFillColor", "123456") and not config.classStyle)

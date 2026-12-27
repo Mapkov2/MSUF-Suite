@@ -278,13 +278,14 @@ function Profiles.Inspect(text, options)
     local id, settings, reason, _, native, shared, selected = NS.ProfileIO.PrepareModuleProfile(text, true, nil, Profiles.Selection(options))
     if id ~= ID then return nil, reason or "Invalid nameplate template" end
     options = selected and { nameplateSections = selected } or options
+    -- Only the preview depends on the destination. Saved templates must keep omitted fields absent.
+    local encoded, why = NS.ProfileIO.EncodeNameplateProfile(settings, native, shared, options)
+    if not encoded then return nil, why end
     local current = NS.Suite.Config(ID)
     Profiles.ResolveClassStyle(settings, current)
     local changes = Changes(settings, current)
     local nativeChanges = Changes(native, NS.ProfileIO.CaptureNameplateCVars() or {})
     local sharedChanges = Changes(SharedValues(shared), SharedValues(NS.ProfileIO.CaptureNameplateShared()))
-    local encoded, why = NS.ProfileIO.EncodeNameplateProfile(settings, native, shared, options)
-    if not encoded then return nil, why end
     return { text = encoded, settings = settings, changes = changes, native = native, shared = shared, legacy = not native,
         nativeChanges = nativeChanges, sharedChanges = sharedChanges }
 end
