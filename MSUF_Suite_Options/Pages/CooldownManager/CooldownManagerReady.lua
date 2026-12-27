@@ -200,6 +200,7 @@ end
 -- effect takes vertical space. Screen settings always use shared keys.
 local function Field(self, key, label)
     local field = P.RuleRow(PAGE, ID, rules[key], nil, self.section)
+    if key:find("^pulse") then field.isEnabled = self.pulseGate end
     if label then field.label = Tr(label) end
     return field
 end
@@ -240,6 +241,11 @@ local function Relayout(self)
 end
 local function Details(self)
     local keys = self.keys
+    -- All screen fields share one active-bar check per refresh.
+    self.pulseGate = function(explain)
+        if explain then return P.RuleEnabled(ID, rules.pulseName, nil, true) end
+        return self.pulseEnabled
+    end
     if keys.readyTrigger then Band(self, "trigger", { Field(self, keys.readyTrigger, "Trigger") }) end
     Animation(self, "style", keys.flashStyle)
     Band(self, "duration", { Field(self, keys.flashTime) })
@@ -308,6 +314,7 @@ local function Refresh(self)
         end
     end
     if self.details and (flash or pulse) then
+        self.pulseEnabled = pulse and P.RuleEnabled(ID, rules.pulseName)
         for _, refresh in ipairs(self.details) do refresh() end
     end
     if self.tabs then

@@ -16,7 +16,7 @@ function P.W.SettingsRows(ctx, parent, spec)
     for _, field in ipairs(spec.rows) do
         local key = tostring(field.id)
         if key:match("_anchor$") or key:find("_hiddenAlpha", 1, true) or key:match("_grow$") or key:match("_vertical$")
-            or key:match("_fillAxis$") or key:match("_barIconSide$") then
+            or key:match("_fillAxis$") or key:match("_barIconSide$") or key:match("^pulse") then
             grids[field.id] = { field = field, parent = parent, widget = grid.controls[field.id] }
         end
     end
@@ -1619,7 +1619,29 @@ do
         assert(proxy:IsVisible() == not aura)
         assert((editor.gain and editor.gain:IsShown() or false) == aura and editor.trigger:IsShown() == not aura)
     end
-    P.Set(ID, k.readyPulse, saved)
+    local editor, ess = ui.readyEditor, CDM.KEYS.ess
+    local restore = { [k.on] = P.Get(ID, k.on), [k.readyPulse] = saved, [ess.on] = P.Get(ID, ess.on),
+        [ess.readyPulse] = P.Get(ID, ess.readyPulse) }
+    for _, active in ipairs({ false, true, false }) do
+        P.SetMany(ID, { [k.on] = false, [ess.on] = true, [ess.readyPulse] = active })
+        editor:Refresh()
+        assert(not editor.buttons[2]:IsEnabled() and editor.labels:IsVisible())
+        for _, key in ipairs({ "pulseName", "pulseCount", "pulseCombat", "pulseSize", "pulseHold", "pulseMotion" }) do
+            local control = grids[key].widget
+            assert(control:IsVisible() and P.RuleEnabled(ID, rules[key]) == active, key)
+            assert(control:IsEnabled() == active, "shared pulse gate " .. key)
+            if control._msuf2LabelHit then
+                local value = P.Get(ID, key)
+                Click(control._msuf2LabelHit)
+                assert((P.Get(ID, key) ~= value) == active, key)
+                if active then Click(control._msuf2LabelHit) end
+            end
+        end
+    end
+    P.Set(ID, k.on, true)
+    editor:Refresh()
+    assert(editor.pulseCount:IsEnabled())
+    P.SetMany(ID, restore)
 end
 -- Refresh just the inspector, as when returning to the Direction controls.
 -- A full page repaint must not be needed to change either dropdown caption.
