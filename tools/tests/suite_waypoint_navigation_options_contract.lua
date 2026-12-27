@@ -10,15 +10,19 @@ M.Widgets.BindDropdownPreview = function(widget, paint) widget.trial = paint end
 fixture.S.Navigation = { Sample = function(model, _, scene, distance)
     model.scene, model.distance = scene, distance
 end, Turn = function(view, angle) view.angle = angle end }
-fixture.S.DrawNavigationPreview = function(parent, _, model)
+fixture.S.DrawNavigationPreview = function(parent, settings, model)
     local view = rawget(parent, "testNavigationView")
     if not view then
         view = { root = fixture.Widget("Frame"), card = fixture.Widget("Frame"),
-            beam = fixture.Widget("Frame"), distance = fixture.Widget("Frame") }
+            beam = fixture.Widget("Frame"), distance = fixture.Widget("Frame"), pulseGroup = fixture.Widget("AnimationGroup") }
+        function view.pulseGroup:IsPlaying() return self.playing == true end
         view.root.SetScale = function(self, scale) self.testScale = scale end
         view.root.GetScale = function(self) return self.testScale end
         parent.testNavigationView = view
     end
+    view.arrow = model.scene == 3 and settings.navigatorStyle ~= 3
+    view.beamOn = model.scene == 1 and settings.beam
+    view.pulses = view.beamOn and settings.beamPulse
     view.scale = model.scene ~= 4 and .5 or nil
     view.root:SetShown(model.scene ~= 4)
     lastView = view
@@ -88,12 +92,18 @@ do
         if widget.meta and widget.meta.settingKey == "msufsuite.navigation.navigator" then picker = widget end
     end
     local initial = config.navigatorStyle
-    for _, value in ipairs({ 2, 3 }) do
+    local pulse = lastView.pulseGroup
+    assert(ui.motion.groups.beam == pulse and pulse:IsPlaying(), "the far sample did not start its pulse")
+    for _, value in ipairs({ 2, 3, 2 }) do
         picker.trial(value)
         assert(ui.sample.scene == 3 and ui.direction:IsShown(), "direction style did not show an off-screen sample")
+        assert((ui.motion.movers.turn ~= nil) == (value == 2) and ui.motion.armed == (value == 2),
+            "only a visible direction arrow should run the mover")
+        assert(not ui.motion.groups.beam and not pulse:IsPlaying(), "the off-screen sample kept the hidden pulse")
         assert(ui.scene == 1 and config.navigatorStyle == initial, "direction hover changed the selected scene or setting")
     end
     picker.trial(nil)
+    assert(ui.motion.groups.beam == pulse and pulse:IsPlaying(), "leaving the dropdown did not restore the pulse")
     assert(ui.sample.scene == 1 and not ui.direction:IsShown() and not ui.motion.movers.turn, "direction style did not restore the far sample")
 end
 local card

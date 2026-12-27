@@ -34,12 +34,12 @@ local function TargetShown(ui, item, region)
     return true
 end
 
-local function Animate(ui, config)
+local function Animate(ui)
     local view = ui.view
     if not ui.motion then ui.motion = P.PreviewMotion.New(ui.stage, { fps = 15 }) end
-    local pulse = config.beam == true and config.beamPulse == true and view.pulseGroup or nil
+    local pulse = view.pulses and view.pulseGroup or nil
     ui.motion:Group("beam", pulse)
-    if ui.drawnScene == DIRECTION and view.root:IsShown() and Suite.Navigation.Turn then
+    if ui.drawnScene == DIRECTION and view.arrow and view.root:IsShown() and Suite.Navigation.Turn then
         ui.motion:Track("turn", function()
             local t = (GetTime() or 0) - ui.motionStart
             Suite.Navigation.Turn(ui.view, -.65 + math.sin(t * TURN) * SWING)
@@ -86,7 +86,7 @@ local function Paint(ui)
     if selected and not draft and not selected:IsShown() then ui.handles:Select(nil) end
 
     if ui.grips and not ui.grips.active then ui.grips:Attach(ui.handles:Selected()) end
-    Animate(ui, config)
+    Animate(ui)
 end
 
 ------------------------------------------------------------------ grips
