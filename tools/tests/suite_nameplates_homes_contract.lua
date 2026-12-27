@@ -11,6 +11,7 @@ local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
 local openOnly, noHomes = arg[4] ~= nil, arg[4] == "nohomes"
 local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
 local function InstallLineMethods(world)
+    MenuWorld.InstallNativeUnitInputs(world)
     local methods = world.widgets.Methods
     for _, name in ipairs({ "SetStartPoint", "SetEndPoint", "SetThickness" }) do
         if not methods[name] then methods[name] = function(self, ...) self[name .. "Args"] = { ... } end end
@@ -203,6 +204,67 @@ end
 local function ByHome(list, key)
     for _, row in ipairs(list) do if row.def.home.key == key then return row end end
     error("missing list row: " .. key)
+end
+-- Undo skips hidden overlay controls. A local search must show the restored state on the same row.
+do
+    Shown("enemy")
+    mw:RunTimers(1000)
+    assert(M.SyncExternalHistoryState())
+    local key, find, overlay = "enemyClickboxEnabled", panel.find, P.NameplatesOverlay
+    find.box:SetText("Customize the nameplate click area")
+    MenuWorld.FireScript(find.box, "OnTextChanged", true)
+    mw:RunTimers(1000)
+    local function Click(button)
+        assert(button:IsVisible() and button:IsEnabled())
+        button:Click("LeftButton")
+        mw:RunTimers(1000)
+    end
+    local function Hit()
+        for _, button in ipairs(find.order) do
+            if type(button.target) == "table" and button.target.key == key then return button end
+        end
+        error("missing local search result for " .. key)
+    end
+    Click(Hit())
+    local row = assert(overlay.Current().rowByKey[key])
+    local box = row.widgets[1]
+    local function State(expected)
+        assert(overlay.Current().rowByKey[key] == row and row.frame:IsVisible() and box:IsVisible())
+        assert(P.Get(ID, key) == expected and (not not box:GetChecked()) == expected
+            and (not not row.dot:IsShown()) == expected and (not not row.reset:IsShown()) == expected,
+            "stale click area checkbox or change marker")
+    end
+    local function EditBackUndo()
+        State(false)
+        box:SetChecked(true)
+        Click(box)
+        State(true)
+        Click(overlay.frame.back)
+        assert(not overlay.IsOpen() and M.Undo())
+        mw:RunTimers(1000)
+        assert(not overlay.IsOpen() and P.Get(ID, key) == false)
+    end
+    local function Reopen(button, route)
+        local refresh, calls = mod.rows.Refresh, 0
+        mod.rows.Refresh = function(r)
+            if r == row then calls = calls + 1 end
+            return refresh(r)
+        end
+        assert(button:IsVisible() and button:IsEnabled())
+        button:Click("LeftButton")
+        State(false)
+        mw:RunTimers(1000)
+        mod.rows.Refresh = refresh
+        State(false)
+        assert(calls == 1, route .. " refreshed the click area row " .. calls .. " times")
+    end
+    EditBackUndo()
+    Reopen(Hit(), "local search")
+    EditBackUndo()
+    Reopen(assert(AllSettings.Current(ui).rowByKey[key].overlayButton), "inspector")
+    Click(overlay.frame.back)
+    MenuWorld.FireScript(find.box, "OnEscapePressed")
+    MenuWorld.FireScript(find.box, "OnTextChanged", false)
 end
 local rows = Shown("enemy")
 CheckCaptions(rows)

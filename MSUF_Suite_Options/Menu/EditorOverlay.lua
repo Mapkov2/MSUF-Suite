@@ -59,8 +59,11 @@ local function Layout(mod, ui, content, kind)
     content.shown = {}
     local special = Special(mod, content.overlay)
     if not special then
+        local opening = content.opening
+        content.opening = nil
         for _, key in ipairs(mod.rows.OverlayKeys(content.part, content.overlay, kind)) do
             local row = content.rowByKey[key]
+            local reused = opening and row
             if not row and Shows(mod, key, suiteFont) and not P.Combat() then
                 local spec = RowSpec(mod, key)
                 row = mod.rows.Build({ ctx = ui.ctx, ui = ui, part = content.part, parent = content.frame, scope = kind,
@@ -69,6 +72,7 @@ local function Layout(mod, ui, content, kind)
             end
             if row and not shown[row] and Shows(mod, key, suiteFont) then
                 shown[row] = true
+                if reused then mod.rows.Refresh(row) end
                 content.shown[#content.shown + 1] = row
             end
         end

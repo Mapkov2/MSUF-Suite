@@ -656,10 +656,11 @@ function P.Button(ctx, parent, label, x, y, width, onClick, enabled, meta, optio
         end
     end
     button:SetPoint("TOPLEFT", x, y)
+    local navigationOnly = options and options.navigationOnly
     button:SetScript("OnClick", function()
         if P.Combat() then return end
         onClick()
-        P.Refresh()
+        if not navigationOnly then P.Refresh() end
     end)
     if meta and M.RegisterControlMetadata then M.RegisterControlMetadata(button, meta, label, "button") end
     M.TrackRefresh(ctx, function()

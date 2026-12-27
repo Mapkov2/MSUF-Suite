@@ -359,11 +359,15 @@ function Impl.OverlayTitle(mod, overlay, record)
     return title and Tr(title) or ""
 end
 
+-- Standard overlays refresh their own rows on open without writing any settings.
+local OPEN_ONLY = { navigationOnly = true }
 local function OverlayRow(mod, env, row, spec)
     local title = mod.rows.OverlayTitle(spec.overlay, spec.record)
+    local specials = mod.adapter.Overlays
+    local options = not (specials and specials[spec.overlay]) and OPEN_ONLY or nil
     local button = P.Button(env.ctx, row.frame, title .. "  \226\128\186", 16, 0, env.controlWidth, function()
         mod.overlay.Open(env.ui, spec.overlay, env.part, nil)
-    end, nil, P.Meta(mod.page, mod.id, "overlay." .. spec.overlay .. "." .. env.part.key, "action", env.sectionId))
+    end, nil, P.Meta(mod.page, mod.id, "overlay." .. spec.overlay .. "." .. env.part.key, "action", env.sectionId), options)
     row.widgets[#row.widgets + 1] = button
     row.overlayButton = button
     return -BUTTON_LINE
