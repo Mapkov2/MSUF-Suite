@@ -1058,8 +1058,21 @@ do
         P.TooltipPositionPreview.SelectSource(preview, "unitFrame")
         Refresh()
         assert(preview.cursorMarker and preview.cursorMarker:IsShown(), "MSUF's cursor anchor for unit frames draws no cursor")
+        local anchorRow = P.TooltipRows.Host(hostApi, "position", P.TooltipRows.hostSpecs[2])
+        local savedProvider = hostApi.GetUnitFrameTooltipSetting("unitTooltipProvider")
+        local external
+        for _, item in ipairs(anchorRow.values) do
+            if item.value == "EXTERNAL" then external = item end
+        end
+        assert(external and external.disabled, "external placement needs a provider gate")
+        hostApi.SetUnitFrameTooltipSetting("unitTooltipProvider", "GAME")
+        assert(external.disabled() == false, "Blizzard must allow external placement")
+        hostApi.SetUnitFrameTooltipSetting("unitTooltipProvider", "MSUF")
+        assert(external.disabled() and anchorRow.get() == "CURSOR", "the MSUF panel must keep its cursor anchor")
+        hostApi.SetUnitFrameTooltipSetting("unitTooltipProvider", "GAME")
+        assert(external.disabled() == false, "returning to Blizzard must unlock the same choice")
+        hostApi.SetUnitFrameTooltipSetting("unitTooltipProvider", savedProvider or "GAME")
         if P.supportsDropdownPreview then
-            local anchorRow = P.TooltipRows.Host(hostApi, "position", P.TooltipRows.hostSpecs[2])
             anchorRow.previewSample("FIXED")
             assert(not preview.cursorMarker:IsShown() and anchorRow.get() == "CURSOR", "host anchor trial failed")
             anchorRow.previewSample(nil)

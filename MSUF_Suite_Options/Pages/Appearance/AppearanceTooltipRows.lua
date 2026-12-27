@@ -96,7 +96,11 @@ function Rows.Host(host, section, spec)
         -- An older MSUF would store "always" for a value it does not know.
         if not choice.asksHost or host.AcceptsUnitFrameTooltipSetting
             and host.AcceptsUnitFrameTooltipSetting(field, choice.value) then
-            values[#values + 1] = { value = choice.value, text = Tr(choice.text) }
+            local item = { value = choice.value, text = Tr(choice.text) }
+            if field == "unitTooltipAnchor" and choice.value == "EXTERNAL" then
+                item.disabled = function() return host.GetUnitFrameTooltipSetting("unitTooltipProvider") == "MSUF" end
+            end
+            values[#values + 1] = item
         end
     end
     local row = Kit.Row("dropdown", label, field, section,
