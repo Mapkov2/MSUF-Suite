@@ -80,6 +80,50 @@ Check(mapView.lookTags.infoClock and mapView.lookTags.drawer, "missing map label
 mapView.canvas:SetSize(620, 640)
 F.MenuWorld.FireScript(mapView.canvas, "OnSizeChanged")
 Check(mapView.map:GetWidth() > 270 and not mapView.selection:IsShown(), "Looks kept the small editor map")
+do
+    local config, env = P.S.Config(ID), F.env
+    local cluster, calendar, source = env.MinimapCluster, env.GameTimeFrame, P.S.MinimapDrawerPreviewSource
+    local function Widget(kind)
+        local frame = env.CreateFrame(kind, nil, env.UIParent)
+        frame:SetSize(23, 23)
+        frame:Show()
+        return frame
+    end
+    local tracking, mailbox = Widget("Frame"), Widget("Frame")
+    tracking.Button = Widget("Button")
+    mailbox:Hide()
+    env.MinimapCluster = { Tracking = tracking, IndicatorFrame = { MailFrame = mailbox } }
+    env.GameTimeFrame = Widget("Button")
+    P.S.MinimapDrawerPreviewSource = function() return true, nil, true end
+    local icons = {}
+    for _, item in ipairs(mapView.iconItems) do icons[item.spec[1]] = item end
+    local drawer, mail = icons.drawer.button, icons.mail.button
+    local step = config.elementSize + config.elementSpacing
+    local function CheckPacking(row)
+        config.drawerRow = row
+        mapView.Paint()
+        Check(mapView.looks and drawer:IsVisible() and drawer.previewDrawerGrid:IsVisible() and mail:IsVisible()
+            and icons.mail.sampleRow and mapView.layerWanted.tracking and mapView.layerWanted.calendar,
+            "expected visible tracking and calendar, the Looks drawer and an empty mailbox sample")
+        local point, parent, relative, x, y = drawer:GetPoint(1)
+        local mp, target, mr, mx, my = mail:GetPoint(1)
+        local delta = (y - my) / mapView.art.scale
+        Check(point == "TOPRIGHT" and relative == "TOPLEFT" and parent == mapView.map
+            and point == mp and target == parent and relative == mr and x == mx, "drawer and mail have different anchors")
+        Check(math.abs(delta - step) < .001, ("mail must follow the Looks drawer by one slot (row %d, delta %.3f)"):format(row, delta))
+        return y / mapView.art.scale
+    end
+    local saved = config.drawerRow
+    Check(config.elementRow == 1 and saved == 5, "expected default minimap rows")
+    CheckPacking(config.elementRow)
+    local slot = CheckPacking(saved)
+    P.S.MinimapDrawerPreviewSource = function() return false end
+    mapView.Paint()
+    Check(not drawer:IsShown() and mail:IsVisible() and math.abs(select(5, mail:GetPoint(1)) / mapView.art.scale - slot) < .001,
+        "an empty drawer reserved a slot before mail")
+    env.MinimapCluster, env.GameTimeFrame, P.S.MinimapDrawerPreviewSource = cluster, calendar, source
+    mapView.Paint()
+end
 for _, def in ipairs(ui.elementPanel.model.LIST) do
     if def.home.key == "map" then Check(ui.elementPanel.model.PresenceLabel(ui, def) == "", "Map has a switch count") end
     if def.home.key == "visibility" then Check(def.home.value == "visibility", "missing visibility value") end

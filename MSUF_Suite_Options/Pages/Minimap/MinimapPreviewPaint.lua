@@ -684,7 +684,7 @@ local function PaintIcons(ui, config, measure)
         if ui.looks then single = nil end
         PaintIcon(ui, config, drawerItem, measure, count, single)
     end
-    if config.drawerRow == config.elementRow and (drawerItem or drawer and config.collectButtons) then count = count + 1 end
+    if (drawerItem and ui.looks) or (config.drawerRow == config.elementRow and (drawerItem or drawer and config.collectButtons)) then count = count + 1 end
     for _, item in ipairs(ui.iconItems) do
         if item.sampleRow then
             PaintIcon(ui, config, item, measure, count)
