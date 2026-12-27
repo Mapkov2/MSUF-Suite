@@ -202,13 +202,13 @@ for _, forever in ipairs({ false, true }) do
     assert(math.abs(assert(Region(panel, "frames", "Player")).point[4] - 67 * 1440 / 1080 * 312 / 2560) < .000001,
         "an unanchored relative-height frame lost its supported adaptation")
     MSUF_DB.player.screenPositionMode, MSUF_DB.player.screenPositionHeight = nil, nil
-    -- Off restores Blizzard's unchanged scale; the schematic explicitly shows
-    -- current scale until it is applied, even when an MSUF overlay differs.
+    -- Retained frames stay on the active overlay even with a different Blizzard scale.
+    MSUF_HostAPI.GetBlizzardUiScale = function() error("kept frames requested a reset") end
     local cvar = C_CVar.GetCVar
     C_CVar.GetCVar = function(key) return key == "uiScale" and "0.6" or "1" end
     window.scaleToggle.scripts.OnClick()
     assert(panel.viewport:GetText():find("Current UI scale 80%", 1, true)
-        and window.scaleHint:GetText():find("This preview uses the current UI scale.", 1, true),
+        and not window.scaleHint:IsShown(),
         "scaling Off promises the current overlay as the later Blizzard setting")
     assert(UIParent:GetEffectiveScale() == .8 and C_CVar.GetCVar("uiScale") == "0.6",
         "preview wrote the parent scale or Blizzard CVars")
@@ -227,8 +227,94 @@ for _, forever in ipairs({ false, true }) do
     end
     assert(#H.appliedScales == 0 and #otherLoads == 0 and #H.reported == 0,
         "preview applied a scale, loaded an optional addon or raised an error")
+    MSUF_HostAPI.GetBlizzardUiScale = nil
     Suite.Installer.Open()
     assert(rawget(window, "moduleFocus") == nil and rawget(panel, "selectedModule") == nil and scroll:GetVerticalScroll() == 0,
         "reopened setup retained another session's selection or scroll")
+end
+
+local function CheckScaleOptions(Suite, window, panel)
+    for _ = 1, 4 do window.next.scripts.OnClick() end
+    assert(window.scaleToggle:IsShown())
+    MSUF_HostAPI.GetBlizzardUiScale = nil
+    Suite.Installer.Refresh()
+    assert(window.scaleHint:IsShown() and window.scaleHint:GetText():find("This preview uses the current UI scale.", 1, true))
+    MSUF_HostAPI.GetBlizzardUiScale = function() return 1 end
+    window.scaleToggle.scripts.OnClick()
+    window.scaleSlider:SetValue(.8)
+    assert(panel.layoutScene.height == 960, "explicit scale lost to the Blizzard default")
+    window.scaleToggle.scripts.OnClick()
+end
+
+-- A replacement profile releases the outgoing overlay. Fit the Deck chat,
+-- the frame payload and page resets in the same post-install coordinates.
+local function CheckDeck(forever, previous, quick)
+    local Suite = H.Setup({ root = root, forever = forever, uiWidth = 1366 / previous, uiHeight = 768 / previous,
+        uiScale = previous, physicalWidth = 1366, physicalHeight = 768,
+        -- Activating the bundled frames releases the overlay even without an explicit scale request.
+        afterImport = function()
+            UIParent:SetScale(1)
+            UIParent:SetSize(1366, 768)
+        end })
+    MSUF_DB.general.UIScale = { Enabled = previous ~= 1, Scale = previous }
+    MSUF_HostAPI.GetBlizzardUiScale = function() return 1 end
+    local prepare = Suite.ProfileIO.PrepareProfile
+    Suite.ProfileIO.PrepareProfile = function(...)
+        local profile = assert(prepare(...))
+        local chat = profile.suite.modules.chat
+        chat.enabled, chat.lockWindowSize, chat.lockWindowPosition, chat.inputTop = true, true, true, false
+        chat.windowWidth, chat.windowHeight, chat.padding = 535, 278, 4
+        return profile
+    end
+    local compact, frameView = Suite.HostBridge.LayoutFrameCompact
+    Suite.HostBridge.LayoutFrameCompact = function(layout, view)
+        frameView = view
+        return compact(layout, view)
+    end
+    assert(Suite.Installer.Open(nil, false, "deck", quick and { quick = true } or nil))
+    local window = MSUFSuiteInstallFrame
+    local panel = window.layoutPreview
+    if not quick then CheckScaleOptions(Suite, window, panel) end
+    local preview, hint, label = panel.layoutScene, window.scaleHint:IsShown(), panel.viewport:GetText()
+    assert(UIParent:GetEffectiveScale() == previous and #H.appliedScales == 0)
+    H.combat = true
+    assert(not Suite.Installer.Apply() and #H.appliedScales == 0)
+    H.combat = false
+    assert(Suite.Installer.Apply())
+    assert(UIParent:GetHeight() == 768 and UIParent:GetScale() == 1, "Deck activation did not release the overlay")
+    if quick then
+        assert(#H.appliedScales == 0, "Quick Setup explicitly applied a scale")
+        assert(Suite.DB.suite.modules.chat.windowY == 496, "Quick Setup fitted chat to the outgoing overlay")
+        assert(Suite.Database.Initialize(Suite.CopyValue(Suite.RootDB)))
+        assert(Suite.SuiteProfiles.SyncActive(MSUF_ActiveProfile, true))
+        Suite.Suite.Normalize(Suite.DB)
+        Suite.SuiteProfiles.EnsureDeckLayout()
+    else
+        assert(#H.appliedScales == 1 and not H.appliedScales[1].global)
+    end
+    assert(not Suite.RootDB.installation.uiScaleEnabled)
+    local data = Suite.DB.suite
+    local chat, reset = data.modules.chat, Suite.Presets.PageDefaults().chat
+    assert(chat.windowY == 496 and chat.windowWidth == 411 and chat.windowHeight == 214,
+        "Deck chat fitted to outgoing scale " .. previous .. " at y=" .. tostring(chat.windowY))
+    assert(reset.windowY == chat.windowY and reset.windowHeight == chat.windowHeight, "Deck page reset lost the target viewport")
+    assert(math.abs(frameView.width - 1366) < .001 and frameView.height == 768 and data.resetPreset.height == 768,
+        "Deck frame import or reset recorded the outgoing viewport")
+    assert(not hint and math.abs(preview.width - 1366) < .001 and preview.height == 768 and label:find("UI scale 100%", 1, true))
+    if not quick and previous ~= 1 then
+        MSUF_DB.general.UIScale = { Enabled = true, Scale = previous }
+        UIParent:SetScale(previous)
+        UIParent:SetSize(1366 / previous, 768 / previous)
+        MSUF_DB.player, MSUF_DB.general.msufUiScale = { width = 319, height = 57 }, .83
+        assert(Suite.Installer.Open(nil, true, "deck") and Suite.Installer.Apply())
+        assert(MSUF_DB.player.width == 319 and MSUF_DB.player.height == 57 and MSUF_DB.general.msufUiScale == .83
+            and Suite.DB.suite.resetPreset.height == 1280 and #H.appliedScales == 1, "kept frames lost their own size")
+    end
+end
+for _, forever in ipairs({ false, true }) do
+    CheckDeck(forever, .6)
+    CheckDeck(forever, 1)
+    CheckDeck(forever, .6, true)
+    CheckDeck(forever, 1, true)
 end
 print("useful installer preview: navigation, module choices, retained frames, staged scale, review and read-only state passed")

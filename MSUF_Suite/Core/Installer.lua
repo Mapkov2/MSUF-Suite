@@ -4,13 +4,9 @@ Suite.Installer = Installer
 local DB = Suite.Database
 local Appearance = Suite.InstallerAppearance
 local Picker = Suite.InstallerProfiles
-local selected = Picker.DefaultLayout
-local chosenLook
-local keepFrames = true
-local useRaidEssentials = true
-local useScale = false
-local scale = 1
-local scalePreset = "custom"
+local selected, chosenLook = Picker.DefaultLayout, nil
+local keepFrames, useRaidEssentials = true, true
+local useScale, scale, scalePreset = false, 1, "custom"
 local page, previewOrigin = 1, nil
 local frame, backToUnitFrames
 -- Dashboard previews belong to the open window. No settings are written until Install.
@@ -104,6 +100,12 @@ local function ModuleEnabled(profile, id)
     return Suite.InstallerModules.Enabled(profile, id, moduleOverrides[selected])
 end
 
+local function LayoutScale()
+    if useScale then return scale end
+    -- Bundled frames release the outgoing overlay on activation, even in Quick Setup.
+    if not keepFrames then return Suite.HostBridge.BlizzardScale() end
+end
+
 local function PreparedProfile()
     local factory, reason = FactoryProfile()
     if not factory then return false, reason end
@@ -111,7 +113,8 @@ local function PreparedProfile()
     local modules = profile.suite.modules
     Picker.PrepareCooldowns(modules.cooldownManager, selected, keepFrames, useRaidEssentials)
     local preset = { layout = selected, look = AppliedLook(), overrides = moduleOverrides[selected] }
-    local view = Suite.InstallerPreviewModel.Viewport({ useScale = useScale, scale = scale })
+    local target = LayoutScale()
+    local view = Suite.InstallerPreviewModel.Viewport({ useScale = target ~= nil, scale = target })
     preset.width, preset.height = view.width, view.height
     profile.suite.resetPreset = preset
     Suite.Presets.ApplyLayout(modules, preset)
@@ -178,10 +181,7 @@ local function ChangeProfile(action, ...)
     return ok, reason
 end
 
--- The scale the installer applies, decided once before anything commits:
--- MSUF's own frame scale back to 1 and, when chosen, the global UI scale
--- (the pixel preset takes the screen's current pixel-perfect scale).
--- Kept frames keep their own scale (FinishSetup); with scaling off nothing is applied to them.
+-- Resolve pixel scale before fitting. FinishSetup preserves the kept profile's own frame scale.
 local function ScaleSpec()
     if not useScale then return not keepFrames and { msufScale = 1 } or nil end
     if scalePreset == "pixel" then scale = PixelPerfectScale(scale) end
@@ -342,8 +342,7 @@ end
 local function BuildProfileSteps(window)
     local function Mode(quick)
         if Suite.InCombat() or window.quick == quick then return end
-        -- Quick uses the current resolution for both the preview and the
-        -- installed geometry. Preserve the full setup draft for Back.
+        -- Quick skips explicit scaling. Preserve the full setup draft for Back.
         if quick then
             previewSession.fullScale, useScale = useScale, false
         else
@@ -528,9 +527,10 @@ local function Build()
     Suite.InstallerPreview.Build(window, function(layout)
         layout = layout or selected
         local choices = Suite.InstallerModules.PreviewChoices(window, moduleOverrides[layout])
-        return FactoryProfile(layout), choices, { keepFrames = keepFrames, useScale = useScale,
+        local target = LayoutScale()
+        return FactoryProfile(layout), choices, { keepFrames = keepFrames, useScale = target ~= nil,
             look = Picker.HasPaletteChoice(layout) and chosenLook, useRaidEssentials = useRaidEssentials,
-            scale = scale, defaultFrames = defaultFrames, frameSourceLabel = layout ~= selected and Text(Picker.LayoutName(layout)) or FrameSourceLabel(),
+            scale = target, defaultFrames = defaultFrames, frameSourceLabel = layout ~= selected and Text(Picker.LayoutName(layout)) or FrameSourceLabel(),
             frameColorsStep = page == COLORS_STEP, layoutStep = page == 2, modulesStep = page == MODULES_STEP, reviewStep = page == REVIEW_STEP,
             plan = page == COLORS_STEP and InstallPlan() or nil }
     end, FramePreview, function(id)
@@ -600,7 +600,7 @@ local function ShowPage(f)
     f.defaultFrames:SetShown(staged)
     f.scaleToggle:SetShown(scaling)
     f.scaleControls:SetShown(scaling and useScale)
-    f.scaleHint:SetShown(scaling and not useScale and not keepFrames)
+    f.scaleHint:SetShown(scaling and not keepFrames and not f.layoutPreview.source.options.useScale)
     f.scaleSlider:SetShown(scaling and useScale)
     f.scaleLabel:SetShown(scaling and useScale)
     SetShownAll(f.presets, scaling and useScale)

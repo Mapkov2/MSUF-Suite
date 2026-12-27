@@ -5,6 +5,10 @@ local _, Suite = ...
 local HostBridge = Suite.HostBridge
 local CoreAPI = HostBridge.CoreAPI
 
+local function HasGlobalScaleSetter()
+    return type(_G.MSUF_SetGlobalUiScale) == "function"
+end
+
 -- The legacy path: MSUF's own scale settings and appliers, written in the
 -- order MSUF applies them.
 local function LegacyScaleReady(spec)
@@ -16,7 +20,7 @@ local function LegacyScaleReady(spec)
         or type(_G.MSUF_ApplyMsufScale) ~= "function" then
         return false, "MSUF scale controls unavailable"
     end
-    if spec.global and type(_G.MSUF_SetGlobalUiScale) ~= "function" then
+    if spec.global and not HasGlobalScaleSetter() then
         return false, "MSUF UI scale control unavailable"
     end
     return true
@@ -81,7 +85,7 @@ local function ReapplyGlobalScale(saved)
     local ui, apply = saved.contents, HostBridge.Profiles.ApplyCurrentProfileGlobalUiScale
     if apply then
         apply()
-    elseif ui and ui.Enabled == true and Suite.Finite(ui.Scale) and type(_G.MSUF_SetGlobalUiScale) == "function" then
+    elseif ui and ui.Enabled == true and Suite.Finite(ui.Scale) and HasGlobalScaleSetter() then
         _G.MSUF_SetGlobalUiScale(ui.Scale, true)
     else
         _G.MSUF_ResetGlobalUiScale(true)
@@ -116,6 +120,12 @@ local GLOBAL_SCALE_MIN, GLOBAL_SCALE_MAX = 0.3, 1.5
 
 local function InRange(value, minimum, maximum)
     return Suite.Finite(value) and value >= minimum and value <= maximum
+end
+
+-- Older hosts cannot project the scale that their reset will restore.
+function HostBridge.BlizzardScale()
+    local api = CoreAPI()
+    if api and type(api.GetBlizzardUiScale) == "function" then return api.GetBlizzardUiScale() end
 end
 
 -- The active profile's own frame scale, read and clamped as MSUF reads it.
