@@ -213,6 +213,43 @@ do
     Check(config, "casts", target)
     assert(P.ImportModule(original))
 end
+do
+    -- A pre-split partial string must not manufacture bar overrides or re-enable either side.
+    local legacy = { enemyCasterEnabled = false, friendlyRaidRelativeAnchor = 4 }
+    local old = { addon = "MSUF_Suite", module = "nameplates", format = 2, settings = legacy }
+    local function VerifyFull(expected)
+        local profile = { suite = { schema = 1, modules = { nameplates = Suite.CopyValue(legacy) } } }
+        S.Normalize(profile)
+        local migrated = profile.suite.modules.nameplates
+        assert(P.ImportModule(Encode(old)))
+        for key, value in pairs(expected) do
+            assert(migrated[key] == value and config[key] == value, "full legacy transfer disagreed on " .. key)
+        end
+    end
+    VerifyFull({ enemy = true, friendly = true, enemyBarsOverride = false, neutralBarsOverrideSaved = false,
+        neutralCasterEnabled = false, friendlyNpcRaidRelativeAnchor = 4 })
+    local untouched = { enemy = false, friendly = false, neutralBarsOverride = true, friendlyNpcBarsOverrideSaved = true }
+    assert(S.SetMany("nameplates", untouched))
+    old.nameplateSections = { colors = true, layout = true }
+    local prepared = assert(profiles.Inspect(Encode(old))).settings
+    assert(prepared.neutralCasterEnabled == false and prepared.friendlyNpcRaidRelativeAnchor == 4)
+    for key in pairs(untouched) do assert(prepared[key] == nil, "sparse migration invented " .. key) end
+    assert(P.ImportModule(Encode(old)))
+    for key, value in pairs(untouched) do assert(config[key] == value, "sparse legacy import changed " .. key) end
+
+    legacy.enemy, legacy.friendly = false, false
+    legacy.barsOverride, legacy.barsOverrideSaved = false, true
+    legacy.neutralStyleOutlineOverride, legacy.neutralStyleBorderColor = true, "123abc"
+    legacy.friendlyNpcBarsOverrideSaved = false
+    local expected = { enemy = true, friendly = true, neutralSkinEnabled = false, friendlyNpcSkinEnabled = false,
+        enemyBarsOverride = false, neutralBarsOverride = true, neutralBorderColor = "123abc",
+        neutralBarsOverrideSaved = true, friendlyNpcBarsOverrideSaved = false }
+    prepared = assert(profiles.Inspect(Encode(old))).settings
+    for key, value in pairs(expected) do assert(prepared[key] == value, "missing legacy override " .. key) end
+    old.nameplateSections = nil
+    VerifyFull(expected)
+    assert(P.ImportModule(original))
+end
 local selection = { nameplateSections = { auras = true } }
 local partial = Decode(assert(IO.ExportModule("nameplates", selection)))
 assert(partial.settings.enemyAurasOffsetX == 37 and partial.settings.enemyAurasOffsetY == -11)

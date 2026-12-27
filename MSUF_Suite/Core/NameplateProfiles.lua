@@ -50,6 +50,17 @@ function Profiles.SettingGroup(key, rule)
     return "layout"
 end
 
+-- Older migrations set both sides on and unused bar overrides off even for an empty module.
+-- A partial transfer owns those switches only when supplied or enabled by a migrated custom look.
+function Profiles.MigratedKeys(keys, source, migrated)
+    for key, value in pairs(migrated) do
+        local legacy = LegacyName(key)
+        local defaultSwitch = key == "enemy" or key == "friendly"
+            or value == false and (legacy == "barsOverride" or legacy == "barsOverrideSaved")
+        if not defaultSwitch or source[key] ~= nil or source[legacy] ~= nil then keys[key] = true end
+    end
+end
+
 local function CarriedSetting(source, key, revision, selected)
     if not source or source[key] ~= nil then return true end
     -- Before revision 40 the enemy switch also supplied both friendly arrows, even for full imports.

@@ -565,7 +565,7 @@ function IO.PrepareTable(profile, shared, keep, nameplateKeys)
     end
     Suite.Suite.Migrate(result.suite)
     -- A partial transfer carries migrated keys, never defaults supplied by normalization.
-    if nameplateKeys then for key in pairs(modules[NAMEPLATES]) do nameplateKeys[key] = true end end
+    if nameplateKeys then Suite.NameplateProfiles.MigratedKeys(nameplateKeys, data.modules[NAMEPLATES], modules[NAMEPLATES]) end
     result.suite.moduleState, result.suite.resetPreset = nil, nil
     for _, id in ipairs(Suite.SuiteOrder) do
         local spec = Suite.SuiteCatalog[id]
