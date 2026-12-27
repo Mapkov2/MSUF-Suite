@@ -437,7 +437,8 @@ local function BuildNoteLine(ui, body)
 end
 
 -- Draws the selected bar through the runtime at its in-game size.
-local function Render(ui, dropdown)
+local PaintDropdown
+local function Render(ui)
     local render, canvas, handle, message = S.CooldownManagerRenderPreview, ui.canvas, ui.handle, ui.message
     if not render then
         Page.SetRaw(message, Page.EditorBlocked() or Tr("The preview needs Cooldown Manager."))
@@ -468,7 +469,7 @@ local function Render(ui, dropdown)
     end
     local availW, availH = max(40, w - 12 - room), max(20, h - 12)
     -- Redraw only the canvas. A hover must never activate the HUD editor or sync screen anchors.
-    local draft = P.PreviewChoice(ID, ui.previewBody, Render, ui, true)
+    local draft = P.PreviewChoice(ID, ui.previewBody, PaintDropdown, ui)
     local state, focus, setting = Page.SampleState(ui, draft)
     local frame = render(ui.stage, Page.selected, availW, availH, Page.TargetContext(),
         draft and draft.key, draft and draft.config[draft.key], state == "rows")
@@ -498,7 +499,6 @@ local function Render(ui, dropdown)
             handle:SetPoint("TOPLEFT", frame, "TOPLEFT", -RIM, RIM)
             handle:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", RIM, -RIM)
         end
-        if dropdown and frame.kind == P.Suite.CDM.KIND.AURA_BAR then PaintMarks(ui) end
         handle:Show()
         P.PreviewInteraction.Outline(handle, true)
         message:Hide()
@@ -536,22 +536,28 @@ local function Paint(ui)
     return Page.PaintBar(ui)
 end
 
--- Refit the current sample without reactivating the editor or restarting its inputs.
-function Page.PaintBar(ui)
-    local frame = Render(ui)
-    if ui.showAs then Page.PaintShowAs(ui, frame) end
+local function SyncHits(ui, frame)
     local reflow = frame and frame.reflowing == true
     if ui.previewReflow ~= reflow then
         ui.previewReflow = reflow
         ui.PaintPreviewNote()
     end
     PaintHits(ui, frame, frame ~= nil and not frame.compacted and not ui.previewReflow and not Page.EditorBlocked())
-    if ui.workspace then
-        ui.readyHolder = frame
-        if ui.readyEditor then ui.readyEditor:Preview() end
-    end
-    ui.handle:EnableMouse(true)
+    if ui.workspace then ui.readyHolder = frame end
     FollowPopover(ui)
+end
+
+function PaintDropdown(ui)
+    SyncHits(ui, Render(ui))
+end
+
+-- Refit the current sample without reactivating the editor or restarting its inputs.
+function Page.PaintBar(ui)
+    local frame = Render(ui)
+    if ui.showAs then Page.PaintShowAs(ui, frame) end
+    SyncHits(ui, frame)
+    if ui.workspace and ui.readyEditor then ui.readyEditor:Preview() end
+    ui.handle:EnableMouse(true)
     ui.simulate:SetEnabled(not Page.ForeignSpec() and S.CooldownManagerSimulate ~= nil and Page.Running())
     ui.simulate:SetActive(Page.simulating == true)
     Page.SetRaw(ui.status, StatusText())

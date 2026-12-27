@@ -1643,6 +1643,60 @@ do
     assert(editor.pulseCount:IsEnabled())
     P.SetMany(ID, restore)
 end
+-- A kind trial swaps renderer pools. A full paint during the trial must not strand the hit on cancel.
+if P.supportsDropdownPreview then
+    local k, render, sync = CDM.KEYS.c1, S.CooldownManagerRenderPreview, Page.SyncScreenEditor
+    local saved, synced = P.Get(ID, k.kind), 0
+    local owner = F.env.CreateFrame("Button", nil, ui.previewBody)
+    P.BindDropdownPreview(owner, P.RuleRow(Page.PAGE, ID, rules[k.kind]))
+    Page.SyncScreenEditor = function() synced = synced + 1 end
+    local icon, row = F.env.CreateFrame("Frame", nil, ui.stage), F.env.CreateFrame("Frame", nil, ui.stage)
+    icon:SetSize(36, 36)
+    row:SetSize(200, 18)
+    local compact
+    S.CooldownManagerRenderPreview = function(parent, slot, w, h, context, key, pick)
+        local frame = render(parent, slot, w, h)
+        if parent == ui.stage and slot == "c1" then
+            local kind = key == k.kind and pick or P.Get(ID, k.kind)
+            local item = kind == CDM.KIND.AURA_BAR and row or icon
+            frame.kind, frame.count, frame.compacted = kind, 1, compact
+            frame.items, frame.keys = { item }, { "a1459" }
+            frame:SetSize(item:GetSize())
+        end
+        return frame
+    end
+    local function Check(item)
+        assert(ui.hits[1].region == item and ui.hitCount == 1, "type preview retained the hidden renderer")
+        local size = item:GetHeight() * ui.stage:GetScale() * ui.readyHolder:GetScale()
+        assert(ui.plus:IsShown() and ui.plus.size == math.max(16, math.min(28, math.floor(size + .5))))
+    end
+    for _, kind in ipairs({ CDM.KIND.AURA_ICON, CDM.KIND.AURA_BAR }) do
+        assert(P.Set(ID, k.kind, kind) and mod.nav.Reveal(k.kind))
+        local timer = kind == CDM.KIND.AURA_BAR
+        local current, other = timer and row or icon, timer and icon or row
+        local trial = timer and CDM.KIND.AURA_ICON or CDM.KIND.AURA_BAR
+        Page.PaintBar(ui)
+        Check(current)
+        synced = 0
+        owner._msuf2DropdownPaint(trial)
+        Check(other)
+        Page.PaintBar(ui)
+        owner._msuf2DropdownPaint(nil)
+        Check(current)
+        compact = true
+        owner._msuf2DropdownPaint(trial)
+        assert(ui.hitCount == 0 and not ui.plus:IsShown())
+        compact = nil
+        owner._msuf2DropdownPaint(nil)
+        Check(current)
+        assert(synced == 0 and P.Get(ID, k.kind) == kind)
+    end
+    S.CooldownManagerRenderPreview, Page.SyncScreenEditor = render, sync
+    local frame = ui.readyHolder
+    frame.kind, frame.count, frame.items, frame.keys = nil, nil, nil, nil
+    frame:SetSize(200, 48)
+    P.Set(ID, k.kind, saved)
+end
 -- Refresh just the inspector, as when returning to the Direction controls.
 -- A full page repaint must not be needed to change either dropdown caption.
 do
