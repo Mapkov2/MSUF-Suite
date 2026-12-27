@@ -69,7 +69,7 @@ local S = {
     end,
 }
 local NS = {
-    Safety = { IsForbidden = function() return false end },
+    Safety = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety,
     IsCombatLocked = function() return combat end,
     InCombat = function() return combat end,
     Dispatch = function(callback, ...) return callback(...) end,
@@ -103,6 +103,10 @@ assert(not module.panel.rows[3]:IsShown(), "non-gems were displayed")
 module.panel.rows[1].OnEnter(module.panel.rows[1]) -- Native bag tooltip remains available.
 module.panel.rows[2].OnLeave(module.panel.rows[2])
 assert(GameTooltip.shown, "leaving another gem row hid this row's tooltip")
+GameTooltip.IsForbidden = function() return true end
+module.panel.rows[1].OnHide(module.panel.rows[1])
+assert(GameTooltip.shown, "hiding a gem row touched a forbidden tooltip")
+GameTooltip.IsForbidden = nil
 module.panel.rows[1].OnLeave(module.panel.rows[1])
 assert(not GameTooltip.shown, "leaving a gem row kept its tooltip")
 
