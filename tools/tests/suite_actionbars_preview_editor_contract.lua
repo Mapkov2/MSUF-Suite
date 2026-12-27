@@ -219,6 +219,28 @@ if not Suite.Client.isForever then
     local assist = assert(Drag.SizeSpec(ui, "assist", Region(44, 44)), "the recommendation has no expansion grip")
     assist.write(52, 52)
     assert(config.assistExpansion == 6, "the expansion grip wrote " .. tostring(config.assistExpansion))
+
+    -- The controller sizes the ring before painting the label and restores it before writing.
+    config.assistExpansion = 2
+    local ring = CreateFrame("Frame")
+    ring:SetSize(44, 44)
+    local grip = assert(Drag.SizeSpec(ui, "assist", ring))
+    local w, h = grip.read()
+    ring:SetSize(grip.clamp(w + 8, h))
+    local firstTag = grip.text(ring:GetWidth(), ring:GetHeight())
+    local width, height = grip.clamp(w + 12, h)
+    assert(width == 56 and height == 56, "the ring shrank on the second outward move")
+    ring:SetSize(width, height)
+    local expansion = NS.Tr("Expansion %d")
+    assert(firstTag == expansion:format(6) and grip.text(width, height) == expansion:format(8), "stale expansion label")
+    ring:SetSize(w, h)
+    grip.write(width, height)
+    assert(config.assistExpansion == 8, "the split drag lost its expansion")
+
+    ring:SetSize(64, 46)
+    w, h = grip.read()
+    width, height = grip.clamp(w, h - 6)
+    assert(width == 58 and height == 40 and grip.text(width, height) == expansion:format(5), "stale ring geometry on reuse")
     config.assistExpansion = rules.assistExpansion.default
 end
 

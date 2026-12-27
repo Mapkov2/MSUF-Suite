@@ -280,20 +280,30 @@ local function Expansion(region)
     local key = "assistExpansion"
     if not Live(key) then return nil end
     local rule = Rule(key)
+    local e0, width, height
+    -- The live ring changes size during the drag. Keep the button dimensions from mouse-down.
+    local function ReadRing()
+        local w, h = region:GetWidth(), region:GetHeight()
+        e0 = tonumber(P.Get(ID, key)) or 0
+        width, height = w - 2 * e0, h - 2 * e0
+        return w, h
+    end
     local function Pick(a, b)
-        local e0 = tonumber(P.Get(ID, key)) or 0
-        local width, height = region:GetWidth() - 2 * e0, region:GetHeight() - 2 * e0
         local ea, eb = (a - width) / 2, (b - height) / 2
-        return Clamp(rule, math.abs(ea - e0) >= math.abs(eb - e0) and ea or eb), width, height
+        return Clamp(rule, math.abs(ea - e0) >= math.abs(eb - e0) and ea or eb)
     end
     return { mode = "wh", axes = "xy", grow = { .5, .5 },
-        read = function() return region:GetWidth(), region:GetHeight() end,
+        read = ReadRing,
         clamp = function(a, b)
-            local e, width, height = Pick(a, b)
+            local e = Pick(a, b)
             return width + 2 * e, height + 2 * e, e == rule.min or e == rule.max, false
         end,
-        text = function(a, b) return P.Tr("Expansion %d"):format((Pick(a, b))) end,
-        write = function(a, b) if not P.Combat() then return P.Set(ID, key, (Pick(a, b))) end end }
+        text = function(a, b) return P.Tr("Expansion %d"):format(Pick(a, b)) end,
+        write = function(a, b)
+            if P.Combat() then return end
+            if not width then ReadRing() end
+            return P.Set(ID, key, Pick(a, b))
+        end }
 end
 
 -- The grips' spec of a selected handle on this tab, or nil (no grips).
