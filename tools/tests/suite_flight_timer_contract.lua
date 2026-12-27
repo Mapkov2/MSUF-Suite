@@ -1062,6 +1062,28 @@ do
     assert(m.duration.finish==3591 and m.host.status.text=="Estimated time" and Running()==0,
         "the first trip did not start an estimated native countdown")
     saved=SaveForReload(2920)
+    for style=3,4 do
+        m.config.displayStyle=style
+        Boot(2930,CopySaved(saved),"reload",true)
+        local host=m.host
+        assert(m.legTotal==691 and m.duration.finish==3591 and host.nextStop.text=="Next stop (Darkshire)",
+            "reload lost the distance-timed stops on the estimated journey")
+        for i=1,5 do
+            local pin=host.stopPins[i]
+            assert(host.stops[i].shown and pin.shown and pin.mouse and pin.enabled,"reload lost a selectable stop")
+        end
+        host.stopPins[1].OnClick()
+        assert(m.plannedStop==1 and m.confirmStop==1,"the first stop could not be selected after reload")
+        host.stopPins[1].OnClick()
+        now=2992
+        FlushDeadlines()
+        assert(m.nextLeg==2 and host.nextStop.text=="Next stop (Lakeshire)","the restored journey did not advance")
+    end
+    local learned=CopySaved(saved)
+    learned.timings["Farholde Keep > Thelsamar"]=173
+    Boot(2930,learned,"reload",true)
+    assert(m.legTotal==691 and not m.flightDistances,"a fully timed journey loaded distances on reload")
+    m.config.displayStyle=1
     Boot(2930,saved,"reload",true)
     assert(m.duration.finish==3591 and m.host.status.text=="Estimated time" and Running()==0,
         "reload lost the estimated countdown")

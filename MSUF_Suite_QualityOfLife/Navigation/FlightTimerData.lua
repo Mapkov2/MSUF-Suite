@@ -46,10 +46,18 @@ local function PairValue(values, from, to)
     return row and row[to]
 end
 
+local function LoadFlightDistances(self)
+    local distances = P.LoadForeverFlightDistances()
+    self.flightDistances = distances
+    return distances
+end
+
 local function LegEstimate(self, from, to)
     local measured = PairValue(self.flightTimes, from, to)
     if measured then return measured end
-    local yards = PairValue(self.flightDistances, from, to)
+    -- A resumed journey can need a distance before the taxi map opens.
+    local distances = self.flightDistances or (self.resumed and from and to and LoadFlightDistances(self))
+    local yards = PairValue(distances, from, to)
     if yards then return math.max(1, math.floor(yards / TAXI_YARDS_PER_SECOND + .5)), true end
 end
 
@@ -102,9 +110,7 @@ local function ReadRoutes(self, system)
     wipe(self.routes)
     self.startNode = nil
     LoadFlightTimes(self)
-    if not self.flightDistances then
-        self.flightDistances = P.LoadForeverFlightDistances()
-    end
+    if not self.flightDistances then LoadFlightDistances(self) end
     local count = NumTaxiNodes()
     count = S.Finite(count) and math.min(256, count) or 0
     for i = 1, count do
