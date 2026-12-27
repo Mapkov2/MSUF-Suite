@@ -34,8 +34,7 @@ function Page.PaintPlaceBadge(owner, texture, icon, point)
         local width, height = icon:GetSize()
         if Public(width) and Public(height) then
             side = math.min(width, height)
-            -- The square icon follows the cross-axis even on a shorter bar.
-            offset = point == "BOTTOMLEFT" and height or point == "TOPLEFT" and width or 0
+            offset = (point == "BOTTOMLEFT" or point == "TOPLEFT") and side or 0
         end
         if not side or side <= 0 then texture = nil end
     end
