@@ -453,6 +453,32 @@ do
     Click(board.fit)
     assert(P.SetMany(ID, original))
 end
+-- The overview replaces the ordinary header. Its title must still end before the changing clock.
+do
+    local settings = { w1Type = 9, w1Session = 2, w1Width = 150, titleSize = 14, headerTimerSize = 40,
+        headerVisible = true, showTitle = true, combatTime = true, headerTimer = true, w1HideHeaderTimer = false }
+    local restore = {}
+    for key in pairs(settings) do restore[key] = P.Get(ID, key) end
+    assert(P.SetMany(ID, settings))
+    M.Refresh(ui.ctx)
+    local win = board.slots[1].stage.damageMeterMenuPreview
+    local function CheckTitle()
+        local side, relative, edge, gap = win.title:GetPoint(2)
+        Check(side == "RIGHT" and relative == win.timer and edge == "LEFT" and gap < 0,
+            "overview title can overlap the sample clock")
+    end
+    Check(win.overall and win.title:IsShown() and win.timer:GetText() == "2:34", "missing overall sample header")
+    CheckTitle()
+    assert(P.SetMany(ID, { w1Session = 1 }))
+    M.Refresh(ui.ctx)
+    P.S.DamageMeterTickMenuPreview(win, 3599, 3504)
+    Check(win.timer:GetText():find("59:59", 1, true), "overview clock did not grow")
+    CheckTitle()
+    assert(P.SetMany(ID, { showTitle = false, headerVisible = false }))
+    M.Refresh(ui.ctx)
+    Check(not win.title:IsShown() and not win.header:IsShown(), "overview restored a hidden title or header")
+    assert(P.SetMany(ID, restore))
+end
 -- A window taller than the column: the board declares its whole height and scrolls with the column's wheel.
 assert(P.SetMany(ID, { w1Height = 900, w1Width = 150, w2Width = 150 }))
 ui.body:SetSize(1500, 400)

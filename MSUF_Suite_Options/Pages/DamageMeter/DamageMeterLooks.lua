@@ -305,6 +305,7 @@ local function SampleHeader(win)
     win.title:SetPoint("LEFT", win.header, "LEFT", 6, 0)
     win.timer:ClearAllPoints()
     win.timer:SetPoint("RIGHT", win.header, "RIGHT", -6, 0)
+    win.title:SetPoint("RIGHT", win.timer, "LEFT", -6, 0)
     win.timer:SetText("2:34")
     win.timer:Show()
 end
