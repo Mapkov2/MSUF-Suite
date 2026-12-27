@@ -186,6 +186,69 @@ local function Stored(active)
 end
 
 local mode = arg[3]
+-- Record separate differences and let Core choose the last matching owner of each field.
+local function CheckOverlap(session, name)
+    local config = session.Activate(name)
+    local db, variants = session.frames[name], session.V
+    local function Resolve(location, spec, patch)
+        local _, why = variants.Resolve(db, { location = location, spec = spec })
+        Check(why == nil, why)
+        Verify(config, OldEffect(BASES[1], patch), name .. " " .. location .. " " .. spec)
+    end
+    local hidden = { hideItems = true, hideSpells = true, hideUnits = true }
+    Resolve("solo", 63, {})
+    Resolve("raid", 63, { revealModifier = SHIFT })
+    Resolve("solo", 62, hidden)
+    hidden.revealModifier = SHIFT
+    Resolve("raid", 62, hidden)
+    local base = Check(session.Suite.ProfileVariants.BaseProfile(name))
+    Verify(base.suite.modules.tooltipVisibility, OldEffect(BASES[1]), "base during overlap")
+    Check(variants.SetManual("Override"))
+    hidden.revealModifier, hidden.hideUnits = NONE, false
+    Resolve("raid", 62, hidden)
+    variants.ExchangeSelection("Override", "Raid")
+    hidden.revealModifier = SHIFT
+    Resolve("raid", 62, hidden)
+    variants.ExchangeSelection(nil)
+    local current = Variants({ showItems = 5, showSpells = 3 }).entries[1]
+    current.name = "Current"
+    table.insert(db.profileVariants.entries, 1, current)
+    Check(variants.Resolve(db, { location = "raid", spec = 63 }))
+    Check(config.showItems == 5 and config.showSpells == 3, "a current choice was treated as a legacy switch")
+    table.remove(db.profileVariants.entries, 1)
+    Resolve("solo", 63, {})
+    variants.Restore()
+end
+
+if not mode or mode == "login" then
+    for _, reverse in ipairs({ false, true }) do
+        local first = cases[1].name
+        local saved = Stored(first)
+        local schema = Variants({ revealModifier = SHIFT })
+        local other = Variants({ hideItems = true, hideUnits = true, hideSpells = true }).entries[1]
+        other.name, other.conditions = "Spec", { specs = { ["62"] = true } }
+        table.insert(schema.entries, reverse and 1 or 2, other)
+        local manual = Variants({ revealModifier = NONE, hideUnits = false }).entries[1]
+        manual.name, manual.conditions = "Override", { manual = true }
+        schema.entries[3] = manual
+        saved.frames[first].profileVariants = schema
+        local session = Login(saved, first)
+        CheckOverlap(session, first)
+        session = Login(session.Logout(), first)
+        CheckOverlap(session, first)
+        -- Core captures live edits at snapshot boundaries, including an edit back to the original display.
+        local config, db = session.Activate(first), session.frames[first]
+        Check(session.V.Resolve(db, { location = "solo", spec = 62 }))
+        config.showItems = 1
+        Check(session.V.BaseSnapshot(db, true))
+        config.showItems = 5
+        Check(session.V.BaseSnapshot(db, true))
+        Check(session.V.Resolve(db, { location = "raid", spec = 62 }))
+        Check(config.showItems == 5 and config.showSpells == 4, "a deliberate Never was recaptured as an old hide switch")
+        session.V.Restore()
+    end
+end
+
 ------------------------------------------------------------------ login, inactive profiles, second login
 if not mode or mode == "login" then
     local first = cases[1].name
@@ -296,6 +359,49 @@ if not mode or mode == "import" then
     for i = 2, 512 do full.entries[1].patch[i] = { path = { "player", "field" .. i }, value = 1 } end
     clients.MigrateTooltipVariants({ profileVariants = full }, { hideItems = true })
     Check(#full.entries[1].patch == 512 and session.V.Validate(full), "a full variant passed MSUF's field limit")
+    -- Real catalog fields leave no room for derived fields, in either direction.
+    local function Full(base, key, size)
+        local schema = Variants({ revealModifier = key })
+        local fields = schema.entries[1].patch
+        for _, id in ipairs(Suite.SuiteOrder) do
+            if id ~= "tooltipVisibility" then
+                for setting, rule in pairs(Suite.SuiteCatalog[id].rules) do
+                    if #fields == size then break end
+                    if type(rule.default) == "boolean" and not rule.hidden and setting ~= "enabled" then
+                        local value, ok = Suite.ProfileVariants.VariantFieldValue(id, setting, not rule.default)
+                        if ok then fields[#fields + 1] = { path = { "suiteModules", id, setting }, value = value } end
+                    end
+                end
+            end
+        end
+        Check(#fields == size, "not enough catalog fields")
+        local saved = { frames = { [first] = { general = {}, profileVariants = schema } },
+            suite = { schema = 1, activeProfile = first, profiles = { [first] = OldSuite(base) } } }
+        local active = Login(saved, first)
+        local config, db = active.Activate(first), active.frames[first]
+        Check(active.V.ValidateForProfile(db, db.profileVariants))
+        Check(active.V.Resolve(db, { location = "raid" }))
+        Verify(config, OldEffect(base, { revealModifier = key }), "full " .. size)
+        Check(#db.profileVariants.entries[1].patch == size, "a full variant changed size")
+        for i = 2, size do
+            local field = fields[i]
+            Check(active.core.ProfileFields.Read(db, field.path) == field.value, "missing " .. table.concat(field.path, "."))
+        end
+        local copy = Check(active.Suite.ProfileVariants.BaseProfile(first))
+        Verify(copy.suite.modules.tooltipVisibility, OldEffect(base), "base during full variant")
+        active.V.Restore()
+        Verify(config, OldEffect(base), "base after full variant")
+        local before = Copy(db.profileVariants)
+        Check(active.V.BeginRecording("Raid"))
+        Check(active.V.SaveRecording())
+        Check(active.core.ProfileFields.Equal(before, db.profileVariants), "re-recording changed a full variant")
+        active.V.Restore()
+    end
+    for _, size in ipairs({ 511, 512 }) do
+        for _, key in ipairs({ NONE, SHIFT }) do
+            Full({ hideItems = true, hideSpells = true, hideUnits = true, revealModifier = key == NONE and SHIFT or NONE }, key, size)
+        end
+    end
 end
 
 ------------------------------------------------------------------ restore points from before the update

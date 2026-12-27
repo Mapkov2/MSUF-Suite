@@ -14,6 +14,14 @@ Suite.ProfileVariants = P
 local runtime, F, V, S
 local Snapshot
 local hadOverlay = false
+local tooltipRoots
+
+local function TooltipInputs(profile, modules)
+    local root = tooltipRoots and tooltipRoots[profile]
+    if root and modules.tooltipVisibility and root.tooltipVisibility.config == profile.suite.modules.tooltipVisibility then
+        Suite.TooltipVariantInputs(root.tooltipVisibility, modules.tooltipVisibility)
+    end
+end
 
 local function Allowed(id)
     local spec = Suite.SuiteCatalog[id]
@@ -84,6 +92,7 @@ end
 local function UseBase(modules, name)
     local snapshot, why
     if V.ProjectBaseRoot then
+        if tooltipRoots then TooltipInputs(Suite.Database.ReadProfile(name), modules) end
         if not V.ProjectBaseRoot(FrameProfile(name), "suiteModules", modules) then return false, "invalid setting value" end
         local projected, valid = Snapshot(modules)
         if not valid then return false, "invalid setting value" end
@@ -196,7 +205,14 @@ local function Resolve(name, create)
             NormalizeBase(name, profile)
         end
     end
-    return profile and profile.suite and profile.suite.modules
+    local modules = profile and profile.suite and profile.suite.modules
+    if not tooltipRoots or not modules or not modules.tooltipVisibility then return modules end
+    local root = tooltipRoots[profile]
+    if not root or getmetatable(root).__index ~= modules or root.tooltipVisibility.config ~= modules.tooltipVisibility then
+        root = Suite.TooltipVariantRoot(modules, V.Source)
+        tooltipRoots[profile] = root
+    end
+    return root
 end
 
 -- A patch outside the variant layer is invalid, so a shared variant that
@@ -208,6 +224,10 @@ local function Check(path, value, remove)
     local rule = #path == 3 and SnapshotRule(path[2], path[3])
     if not rule then return nil, false end
     if remove then return rule.default, true end
+    if path[2] == "tooltipVisibility" and Suite.LegacyTooltipValue(path[3], value) then
+        tooltipRoots = tooltipRoots or setmetatable({}, { __mode = "k" })
+        return value, true
+    end
     local checked = Suite.Suite.CheckProfileValue(rule, value)
     return checked, checked ~= nil
 end
@@ -224,6 +244,9 @@ function P.VariantFieldValue(id, key, value, remove)
 end
 
 Snapshot = function(source)
+    local root = tooltipRoots and getmetatable(source)
+    local view = root and root.tooltipView
+    if view then source = root.__index end
     local out = {}
     -- Resolve once per snapshot; every value still uses the current validator.
     local CheckValue, getmt, rget = Suite.Suite.CheckProfileValue, getmetatable, rawget
@@ -259,6 +282,7 @@ Snapshot = function(source)
             out[id] = values
         end
     end
+    if view then Suite.TooltipVariantInputs(view, out.tooltipVisibility) end
     return out, true
 end
 
@@ -271,6 +295,11 @@ function P.IsRecording() return V ~= nil and V.IsRecording() == true end
 local function Restore(target, source)
     local prepared, valid = Snapshot(source)
     if not valid then return false, "invalid setting value" end
+    local root = tooltipRoots and getmetatable(target)
+    if root and root.tooltipView then
+        wipe(root.tooltipView.inputs)
+        target = root.__index
+    end
     local recording = P.IsRecording()
     for id, values in pairs(prepared) do
         local config = target[id]

@@ -108,7 +108,7 @@ end
 -- Tooltip visibility: the old Hide switches with their reveal key (None, Shift, Ctrl, Alt) as the choices with the same effect.
 local SHOWN = { hideItems = "showItems", hideSpells = "showSpells", hideUnits = "showUnits" }
 local ALWAYS, HELD, NEVER = 1, 4, 5
-local VISIBILITY_REVISION, MAX_FIELDS = 51, 512
+local VISIBILITY_REVISION = 51
 local function HasKey(key) return key == 2 or key == 3 or key == 4 end
 
 function Suite.MigrateTooltipVisibility(modules, db)
@@ -178,42 +178,119 @@ local function Choice(key, value, remove)
     return { path = { "suiteModules", "tooltipVisibility", key }, value = value, remove = remove == true }
 end
 
--- Whether the key shows what this variant hides: its own key, else the one of its base profile.
-local function VariantHolds(fields, rules, baseHolds)
-    local own = fields.revealModifier
-    if own then return HasKey(own.value) end
-    if rules then return HasKey(rules.revealModifier) end
-    return baseHolds()
+-- Core journals one number per setting. Negative patch values distinguish old switches from explicit choices.
+local WEIGHT = { showItems = 1, showSpells = 2, showUnits = 4 }
+local KEY_COUNT = 4
+-- One of four old keys plus the three inherited hide flags still fits the original modifier field.
+local function LegacyKey(key, rules)
+    local mask = 0
+    if rules and HasKey(key) ~= HasKey(rules.revealModifier) then
+        for old, new in pairs(SHOWN) do
+            if rules[old] == true then mask = mask + WEIGHT[new] end
+        end
+    end
+    return -(mask * KEY_COUNT + key)
 end
 
--- A variant patch with the choices that do what its old switches did over a base with these old rules. Without rules
--- (a shared variant) only fields no current build writes are old, and baseHolds says whether the base uses a key.
--- Returns the patch itself when nothing changes.
+local function KeyNumber(value)
+    return (-value - 1) % KEY_COUNT + 1
+end
+
+function Suite.LegacyTooltipValue(key, value)
+    if type(value) ~= "number" or Suite.IsSecret(value) or value >= 0 then return false end
+    if key == "revealModifier" then return value >= -8 * KEY_COUNT and value <= -1 and value % 1 == 0 end
+    return WEIGHT[key] ~= nil and (value == -HELD or value == -NEVER)
+end
+
+-- Keep the key and hide overrides independent until Core applies the matching entries in priority order.
 function Suite.MigrateTooltipPatch(patch, rules, baseHolds)
     local fields = VisibilityFields(patch)
     if not fields then return patch end
     local own, hides = fields.revealModifier, fields.hideItems or fields.hideSpells or fields.hideUnits
     if not (rules or hides or own and own.value == 4) then return patch end
-    local shown = (rules or hides) and VariantHolds(fields, rules, baseHolds) and HELD or NEVER
+    local held = rules and HasKey(rules.revealModifier)
+    if not rules and hides then held = baseHolds() end
     local out, swap = {}, {}
-    if own and own.value == 4 then swap[own] = Choice("revealModifier", 1) end
+    if own then
+        local key = own.value
+        if own.remove then key = 1
+        elseif Suite.LegacyTooltipValue("revealModifier", key) then key = KeyNumber(key) end
+        if key == 1 or HasKey(key) then swap[own] = Choice("revealModifier", LegacyKey(key, rules)) end
+    end
     for old, new in pairs(SHOWN) do
         local hide, show = fields[old], fields[new]
         if hide then
-            swap[hide] = not show and Choice(new, not hide.remove and (hide.value == true and shown or ALWAYS) or nil, hide.remove)
-        elseif show and rules and not own and (show.value == HELD or show.value == NEVER) then
-            -- MSUF checked a restore point before its base was known.
-            swap[show] = Choice(new, shown)
-        elseif own and not show and rules and rules[old] == true and HasKey(rules.revealModifier) ~= (shown == HELD)
-            and #patch + #out < MAX_FIELDS then
-            out[#out + 1] = Choice(new, shown)
+            local choice = hide.value == true and (held and -HELD or -NEVER) or ALWAYS
+            swap[hide] = not show and Choice(new, not hide.remove and choice or nil, hide.remove)
+        elseif show and rules and Suite.LegacyTooltipValue(new, show.value) then
+            -- A restore point may have been checked before its own base was known.
+            swap[show] = Choice(new, held and -HELD or -NEVER)
         end
     end
-    if #out == 0 and next(swap) == nil then return patch end
+    if next(swap) == nil then return patch end
     for _, field in ipairs(patch) do
         local value = swap[field]
         if value == nil then value = field end
         if value then out[#out + 1] = value end
     end
     return out
+end
+
+-- The external root reads the original inputs for Core's journal. The actual profile only sees menu choices.
+local function ReadInput(view, key)
+    local value, input = view.config[key], view.inputs[key]
+    if input then
+        if value == view.display[key] then return input end
+        -- A captured menu edit now owns this field, even if a later edit returns to the same display.
+        view.inputs[key] = nil
+    end
+    return value
+end
+
+local function Display(view, key, input, value)
+    view.config[key] = value
+    view.inputs[key] = input ~= value and input or nil
+    view.display[key] = value
+end
+
+local function ShowChoice(view, key, input, modifier, path)
+    if input == nil then return end
+    local choice = input
+    if input < 0 then
+        choice = modifier < 0 and (HasKey(KeyNumber(modifier)) and HELD or NEVER) or -input
+    elseif path and modifier < 0 and (input == HELD or input == NEVER) then
+        local mask = math.floor((-modifier - 1) / KEY_COUNT)
+        if math.floor(mask / WEIGHT[key]) % 2 == 1 and not view.source(path) then
+            choice = HasKey(KeyNumber(modifier)) and HELD or NEVER
+        end
+    end
+    Display(view, key, input, choice)
+end
+
+local paths = {}
+for key in pairs(WEIGHT) do paths[key] = { "suiteModules", "tooltipVisibility", key } end
+
+local function WriteInput(view, key, value)
+    if key == "revealModifier" and value then
+        local modifier = value < 0 and KeyNumber(value) or value
+        Display(view, key, value, modifier == 4 and 1 or modifier)
+        for name, path in pairs(paths) do
+            ShowChoice(view, name, ReadInput(view, name), value, path)
+        end
+    elseif WEIGHT[key] and value then
+        ShowChoice(view, key, value, ReadInput(view, "revealModifier") or 1)
+    else
+        view.config[key] = value
+    end
+end
+
+local viewMeta = { __index = ReadInput, __newindex = WriteInput }
+
+function Suite.TooltipVariantRoot(modules, source)
+    local view = setmetatable({ config = modules.tooltipVisibility, inputs = {}, display = {}, source = source }, viewMeta)
+    return setmetatable({ tooltipVisibility = view }, { __index = modules, __newindex = modules, tooltipView = view })
+end
+
+function Suite.TooltipVariantInputs(view, copy)
+    for key in pairs(view.inputs) do copy[key] = ReadInput(view, key) end
 end
