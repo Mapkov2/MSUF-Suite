@@ -437,7 +437,9 @@ function X.Plan(c)
     plan.neutralContext = X.ContextKind(c, "neutralNpc") == "neutralNpc"
         and (X.ContextEnabled(c, "neutralNpc") or X.ContextEnabled(c, "enemyNpc"))
     -- The plate kind can differ from the unit's: context rules promote an engaged neutral to enemy (PlateKind).
-    plan.promotes = (plan.neutralContext or plan.enemyLoad or plan.opacity or plan.hostileScoped) and true or false
+    local opacity = plan.opacity
+    plan.promotes = (plan.neutralContext or plan.enemyLoad or plan.hostileScoped
+        or opacity and (opacity.enemy or opacity.neutral)) and true or false
     plan.enabled = plan.contextEnabled or plan.opacity ~= nil or plan.enemyLoad ~= nil or plan.interrupt or plan.focusReminder
         or plan.execute or plan.focusScaled or plan.castScaled or plan.scoped or plan.hideIncomingHeals
         or plan.castLayout or plan.identity

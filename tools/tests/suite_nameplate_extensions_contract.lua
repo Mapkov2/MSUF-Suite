@@ -1102,7 +1102,7 @@ do
     UnitInParty = function() return grouped end
     UnitInRaid = function() return false end
     P.Mode.GROUP_NAMES_ONLY = 3
-    P.Mouseover = { textInUse = false }
+    P.Mouseover.textInUse = false
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/FriendlyNames.lua"))("Plates", P)
     local names = P.FriendlyNames
     names.Bind(M)
@@ -1258,9 +1258,10 @@ for _, forever in ipairs({ false, true }) do
     M.active, M.unitEvents = true, function() end
     local native, unit = { { point = "TOPLEFT" }, { point = "BOTTOMRIGHT" } }, "nameplate2"
     local outer, frame, bar, castingBar
-    local function Appear(kind, inCombat, rules)
-        combat, target, focus, reaction, fighting, casts[unit] = false, nil, nil, 4, false, nil
-        rules.enemy, rules.friendly, rules.look, rules.enemyContextEnabled = true, true, 3, true
+    local function Appear(kind, inCombat, rules, engaged)
+        combat, target, focus, reaction, fighting, casts[unit] = false, nil, nil, 4, engaged or false, nil
+        rules.enemy, rules.friendly, rules.look = true, true, 3
+        if rules.enemyContextEnabled == nil then rules.enemyContextEnabled = true end
         M.config = dofile(root .. "/tools/tests/suite_test_support.lua").NameplateConfig(NS, rules)
         X.Configure(M)
         outer, frame, bar, castingBar = Plate(unit)
@@ -1310,6 +1311,28 @@ for _, forever in ipairs({ false, true }) do
         Appear("enemyNpc", inCombat, { enemyNpcCastVisibility = 2, enemyNpcWorldVisible = false })
         assert(Casting(true) == 0 and #outer.hitPoints == 0, "a cast showed an enemy that is hidden outside" .. where)
         X.Restore(frame)
+        for _, fade in ipairs({ 100, 50, 100 }) do
+            Appear("neutralNpc", inCombat, { enemyContextEnabled = false, neutralContextEnabled = false,
+                neutralCastingScaleEnabled = true, neutralCastingScalePercent = 150, friendlyFadeHealth = fade }, true)
+            Casting(true)
+            assert(frame.scale == 1.5, "a friendly health fade changed an engaged neutral's cast scale" .. where)
+            assert(not X.NeutralHandler(), "friendly opacity requested neutral combat updates" .. where)
+            Casting(false)
+            assert(frame.scale == 1, "the neutral kept its cast scale" .. where)
+            X.Restore(frame)
+        end
+        for _, side in ipairs({ "enemy", "neutral" }) do
+            Appear("neutralNpc", inCombat, { enemyContextEnabled = false, neutralContextEnabled = false, [side .. "FadeHealth"] = 50 })
+            local idle = side == "neutral" and .5 or 1
+            assert(bar.fill.alpha == idle)
+            fighting = true
+            X.NeutralHandler()(M, "UNIT_FLAGS", unit)
+            assert(bar.fill.alpha == (side == "enemy" and .5 or 1), "wrong fade on entering combat" .. where)
+            fighting = false
+            X.NeutralHandler()(M, "UNIT_THREAT_LIST_UPDATE", unit)
+            assert(bar.fill.alpha == idle, "wrong fade on leaving combat" .. where)
+            X.Restore(frame)
+        end
         -- An engaged neutral counts as an enemy (NameplateExtensions PlateKind).
         Appear("neutralNpc", inCombat, { neutralContextEnabled = true, neutralNpcWorldVisible = false })
         assert(frame.alpha == 0, "a hidden neutral shows" .. where)
