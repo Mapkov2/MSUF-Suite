@@ -1603,6 +1603,20 @@ do
         end
         local aura = kind ~= CDM.KIND.COOLDOWN
         assert(count == (aura and 1 or 2), "stale charge toggle for kind " .. kind)
+        local toggle = assert(editor.pulseCount)
+        local proxy = assert(toggle._msuf2LabelHit)
+        for _, part in ipairs({ toggle, assert(toggle._msuf2Label), proxy }) do
+            assert(part:IsVisible() == not aura, "stale charge control for kind " .. kind)
+        end
+        local before = P.Get(ID, "pulseCount")
+        if proxy:IsVisible() then
+            Click(proxy)
+            assert(P.Get(ID, "pulseCount") ~= before)
+            Click(proxy)
+        end
+        assert(P.Get(ID, "pulseCount") == before)
+        editor:Refresh()
+        assert(proxy:IsVisible() == not aura)
         assert((editor.gain and editor.gain:IsShown() or false) == aura and editor.trigger:IsShown() == not aura)
     end
     P.Set(ID, k.readyPulse, saved)

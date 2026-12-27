@@ -311,7 +311,10 @@ local function Refresh(self)
         for _, refresh in ipairs(self.details) do refresh() end
     end
     if self.tabs then
-        if self.pulseCount then self.pulseCount:SetShown(not self.aura) end
+        if self.pulseCount and self.countForAura ~= self.aura then
+            self.countForAura = self.aura
+            P.W.SetControlShown(self.pulseCount, not self.aura)
+        end
         self.bar:SetActive(bar)
         self.display:SetActive(screen)
         self.move:SetEnabled(screen and available and P.EditModeReady())
