@@ -88,6 +88,7 @@ GetTime = function() return 0 end
 local configs = {
     xpBar = { width = 400, height = 18, scale = 100, layer = -1, levelTextSize = 0, levelTextX = 6, levelTextY = 0 },
     skyriding = { width = 300, scale = 100, barHeight = 10, speedHeight = 0, vigorHeight = 14, windHeight = 0,
+        showSpeed = true, showVigor = true, showSecondWind = true, showWhirlingSurge = true,
         fontSize = 15, speedTextX = 0, speedTextY = 0, vigorDisplay = 1, surgeAutoSize = true, surgeSize = 28 },
     characterPanel = { headerNameSize = 16, headerNameX = 4, headerNameY = -2 },
 }
@@ -185,6 +186,7 @@ local drivers = {}
 P.PreviewMotion = { New = function(parent, opts)
     local driver = { parent = parent, opts = opts, movers = {}, refreshes = 0 }
     function driver:Track(key, tick) self.movers[key] = tick end
+    function driver:Untrack(key) self.movers[key] = nil end
     function driver:Refresh() self.refreshes = self.refreshes + 1 return next(self.movers) ~= nil end
     drivers[#drivers + 1] = driver
     return driver
@@ -556,6 +558,16 @@ do
     local draft, paint = {}, P.PreviewConfig
     for key, value in pairs(configs.skyriding) do draft[key] = value end
     P.PreviewConfig = function(id) return id == "skyriding" and draft or paint(id) end
+    for _, key in ipairs({ "showSpeed", "showVigor" }) do
+        draft.showSpeed, draft.showVigor = false, false
+        sky.Paint()
+        Check(not drivers[1].movers.sample, "static Wind and Surge kept the sample moving")
+        local count = drivers[1].refreshes
+        draft[key] = true
+        sky.Paint()
+        Check(drivers[1].movers.sample == mover and drivers[1].refreshes > count, key .. " alone did not resume the sample")
+    end
+    draft.showSpeed = true
     for _, value in ipairs({ 1, 2 }) do
         draft.vigorDisplay = value
         sky.Paint()
@@ -563,8 +575,12 @@ do
         Check(sky.layer.suiteFlightPreview.painted == value and configs.skyriding.vigorDisplay == 2,
             "a live sample tick overwrote the hovered vigor display")
     end
+    draft.showSpeed, draft.showVigor = false, false
+    sky.Paint()
+    Check(not drivers[1].movers.sample, "static dropdown preview kept the mover")
     P.PreviewConfig = paint
     sky.Paint()
+    Check(#drivers == 1 and drivers[1].movers.sample == mover, "cancelling the dropdown did not restore the mover")
     mover(.2)
     Check(sky.layer.suiteFlightPreview.painted == 2, "cancelling the vigor display left a trial in the animation")
 end

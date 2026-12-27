@@ -167,12 +167,17 @@ local function Live(ui, dt)
     return true
 end
 
-local function Motion(ui)
+local function Motion(ui, config)
     if ui.id ~= "skyriding" then return end
+    if not config.showSpeed and not config.showVigor then
+        if ui.motion then ui.motion:Untrack("sample") end
+        return
+    end
     if not ui.motion then
         ui.motion = P.PreviewMotion.New(ui.stage, { fps = 10, paused = function() return ui.geo.resizing == true end })
-        ui.motion:Track("sample", function(dt) return Live(ui, dt) end)
+        ui.liveSample = function(dt) return Live(ui, dt) end
     end
+    ui.motion:Track("sample", ui.liveSample)
     ui.motion:Refresh()
 end
 
@@ -210,7 +215,7 @@ local function Paint(ui)
     host:Show()
     BindTargets(ui, host)
     ui.geo:Refresh()
-    Motion(ui)
+    Motion(ui, config)
 end
 
 ------------------------------------------------------------------ toolbar
