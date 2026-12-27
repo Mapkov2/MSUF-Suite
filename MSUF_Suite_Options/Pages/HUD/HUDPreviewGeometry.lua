@@ -277,21 +277,22 @@ function Geometry:Select(id, quiet)
     return self.selected
 end
 
-local function Names(entry, key)
-    for _, map in ipairs({ entry.move or {}, entry.resize or {} }) do
-        for _, value in pairs(map) do if value == key then return true end end
-    end
-    return entry.layer == key or entry.order == key
+local function Names(map, key)
+    if not map then return false end
+    for _, value in pairs(map) do if value == key then return true end end
+    return false
 end
 
--- The handle that edits key (the part's own first), else the part's first shown handle.
+-- Prefer the part's own editor, then a grip or drag target before a shared field.
 function Geometry:Focus(key, part)
     local best, rank = nil, 0
     for id, button in pairs(self.buttons) do
         local entry = button.entry
         if button:IsShown() then
-            local names, own = key ~= nil and Names(entry, key), part ~= nil and entry.part == part
-            local score = (names and own and 3) or (names and 2) or (own and 1) or 0
+            local own = part ~= nil and entry.part == part
+            local direct = key ~= nil and (Names(entry.move, key) or Names(entry.resize, key) or entry.layer == key or entry.order == key)
+            local names = direct or key ~= nil and Names(entry.fields, key)
+            local score = names and (own and 4 or direct and 3 or 2) or (own and 1) or 0
             if score > rank or score == rank and score > 0 and id < best then best, rank = id, score end
         end
     end

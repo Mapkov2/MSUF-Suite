@@ -229,6 +229,9 @@ P.S.DrawSkyridingPreview = function(stage, config)
         stage.suiteFlightPreview = view
     end
     view.painted = config.vigorDisplay
+    view.title:SetShown(config.displayStyle ~= 2)
+    view.speed:SetShown(config.showSpeed ~= false)
+    view.speedValue:SetShown(config.showSpeed ~= false)
     view.host:SetSize(config.width, 120)
     view.surge:SetShown(true)
     return view.host, config.width, 120
@@ -475,6 +478,50 @@ Check(xp.Focus("percentTextSize") and editors[1].selected == editors[1].kit.list
 
 ------------------------------------------------------------------ skyriding
 local sky = P.HUDIndicatorPreview.Build({}, Widget("Frame", UIParent), "skyriding", 520)
+do
+    local config, bar = configs.skyriding, sky.geo.values
+    local function FocusFont(part, expected)
+        local field = bar.fields.fontSize
+        if field then field.box.focused = false end
+        local found = sky.Focus("fontSize", part)
+        local box = bar:BoxFor("fontSize")
+        Check(found and sky.geo.selected == expected and box and box:HasFocus(),
+            "shared font size did not focus on " .. expected)
+    end
+    config.displayStyle, config.showSpeed = 2, false
+    sky.Paint()
+    sky.stage:Click()
+    local font = bar.fields.fontSize
+    Check(bar:BoxFor("fontSize") and font.source.label == "Font size" and bar:BoxFor("width")
+        and bar:BoxFor("x") and bar:BoxFor("y"), "the Minimal background needs X, Y, width and Font size")
+    sky.host:SetScale(1.5)
+    local grip = sky.geo.grips.opts.spec(sky.geo.buttons.host)
+    Check(grip and grip.axes == "x" and grip.read() == config.width * 1.5, "the background lost its scaled width grip")
+    sky.host:SetScale(1)
+    sky.geo.buttons.vigor:Click()
+    FocusFont("skyText", "host")
+    if font then
+        P.W.SetControlEnabled = function(widget, on) widget:SetEnabled(on) end
+        Load("MSUF_Suite_Options/Menu/EditorChips.lua")
+        local size, width = config.fontSize, config.width
+        font.plus:Click()
+        Check(config.fontSize == size + 1 and config.width == width, "the background did not edit the shared font size")
+        combat = true
+        font.plus:Click()
+        Check(config.fontSize == size + 1, "the shared size changed in combat")
+        combat = false
+        font.minus:Click()
+        Check(config.fontSize == size, "the shared size stayed locked after combat")
+    end
+    config.showSpeed = true
+    sky.Paint()
+    FocusFont("skySpeed", "speedText")
+    config.displayStyle = 1
+    sky.Paint()
+    FocusFont("skyText", "title")
+    FocusFont(nil, "title")
+    Check(bar.fields.fontSize == font, "the title did not reuse the background's font field")
+end
 local speed = sky.geo.buttons.speed
 Check(speed and speed:IsShown(), "the speed bar has no hit target")
 speed:Click()

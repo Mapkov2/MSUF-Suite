@@ -92,7 +92,7 @@ local function AFKScreen() return {
 -- use their dedicated scene and exact fields in Pages/HUD/HUDFeaturePreviewTravel.lua.
 local function Extras() return {
     host = { part = "skyriding", move = { x = "x", y = "y" }, screen = true, resize = { width = "width" }, grow = "@point",
-        limits = "catalog", note = "scale and the default bar height (barHeight) stay controls" },
+        fields = { size = "fontSize" }, font = true, limits = "catalog", note = "scale and the default bar height (barHeight) stay controls" },
     title = { part = "skyText", resize = { size = "fontSize" }, font = true, grow = "TOPLEFT", limits = "catalog" },
     state = { part = "skyriding" },
     speed = { part = "skySpeed", resize = { height = "speedHeight" }, grow = "TOPLEFT", limits = "catalog" },

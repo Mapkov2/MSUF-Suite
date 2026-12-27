@@ -47,7 +47,7 @@ local function Meta(ui)
     for id, entry in pairs(source) do
         local copy = {}
         for key, value in pairs(entry) do copy[key] = value end
-        if copy.resize and not copy.font and not copy.resize.size then copy.unit = unit end
+        if copy.resize and not copy.resize.size then copy.unit = unit end
         meta[id] = copy
     end
     if meta.vigor then meta.vigor.enabled = function() return P.PreviewConfig("skyriding").vigorDisplay ~= 2 end end
@@ -84,7 +84,7 @@ local function Picked(ui, id, button)
     local entry = button and button.entry
     if ui.resetSize then ui.resetSize:SetShown(id == "displayStyle") end
     local label = id == "displayStyle" and Tr("Bar") or entry and Tr(PartLabel(ui, entry.part)) or ""
-    if ui.id == "skyriding" and (id == "speedText" or id == "title") then label = label .. "  ·  " .. Tr("Shared text style") end
+    if ui.id == "skyriding" and entry and entry.font then label = label .. "  ·  " .. Tr("Shared text style") end
     P.SetTranslatedText(ui.selectionLabel, label)
     -- A bar or row selection releases the experience bar's text handle (one selection at a time).
     if id and ui.xpEditor and not P.Suite.ExperienceBarLayout.ByID[id] and ui.xpEditor.selected and not ui.adopting then
