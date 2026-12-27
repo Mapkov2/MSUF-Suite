@@ -262,8 +262,7 @@ end
 -- by turning one of its parts off.
 local function IsClassicDetailsOptOut(details)
     return type(details) == "table" and details.view == nil
-        and (details.enabled == false or details.inlineGear == false
-            or details.wideLayout == false)
+        and (details.enabled == false or details.inlineGear == false or details.wideLayout == false)
 end
 
 local function NormalizeCharacter(db, classicOptOut)
@@ -781,6 +780,7 @@ end
 function Database.SanitizeProfile(profile)
     if type(profile) ~= "table" then return nil end
     local safe = SanitizeValue(profile, NS.Defaults)
+    if IsClassicDetailsOptOut(profile.characterDetails) then safe.characterDetails.view = nil end
     safe.menuEdits = CopyMenuEdits(profile.menuEdits)
     -- Preserve old skin profiles until the Suite-owned Tooltips module imports their validated settings.
     local layout = type(profile.theme) == "table" and profile.theme.tooltipLayout

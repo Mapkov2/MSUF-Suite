@@ -408,6 +408,35 @@ Check(layout.itemStyle == "custom" and layout.spellStyle == "suite" and layout.u
     and layout.borderMode == "custom" and layout.borderWidth == 3 and layout.borderColor[4] == .8,
     "tooltip type choices or custom frame were lost in export and import")
 
+-- MapkoSkin 0.34.1 (revision 29) exported the toggles before a view selector existed.
+local function PrepareDetails(details, revision)
+    local payload = { revision = revision, characterDetails = details }
+    local text = IO.prefix .. C_EncodingUtil.SerializeCBOR({ addon = "MapkoSkin", format = 1,
+        kind = "profile", name = "Legacy", payload = payload })
+    return assert(IO.PrepareProfile(text)).characterDetails, text
+end
+local legacy = { enabled = true, inlineGear = false, wideLayout = true }
+local staged, legacyText = PrepareDetails(legacy, 29)
+Check(staged.view == "classic" and staged.inlineGear == false and staged.enabled and staged.wideLayout,
+    "staging a 0.34.1 inline gear opt-out changed its character layout")
+Check(Database.SanitizeProfile({ characterDetails = legacy }).characterDetails.view == "classic" and legacy.view == nil,
+    "sanitizing a legacy opt-out lost its view or modified the source")
+Check(IO.ImportProfile(legacyText, "Legacy") and Database.Initialize().characterDetails.view == "classic",
+    "the imported classic view did not survive activation and reload")
+for _, key in ipairs({ "enabled", "wideLayout" }) do
+    local details = PrepareDetails({ [key] = false }, 29)
+    Check(details.view == "classic" and details[key] == false, "lost legacy opt-out: " .. key)
+end
+for _, view in ipairs({ "modern", "classic", "list" }) do
+    local details = PrepareDetails({ view = view, inlineGear = false }, 30)
+    Check(details.view == view and details.inlineGear == false, "overrode explicit character view: " .. view)
+end
+Check(PrepareDetails(nil, 29).view == "modern" and PrepareDetails({ expanded = false }, 29).view == "modern"
+    and PrepareDetails({ enabled = true, inlineGear = true, wideLayout = true }, 29).view == "modern",
+    "a missing view without a legacy opt-out changed the default")
+Check(PrepareDetails({ view = false, inlineGear = false }, 30).view == "modern"
+    and PrepareDetails({ inlineGear = "false" }, 29).view == "modern", "invalid fields triggered a legacy opt-out")
+
 ------------------------------------------------------------------ archives
 -- "Import all" keeps every stored name as it is: names that differ by their
 -- outer spaces are two profiles. A repaired name never replaces another one.
@@ -429,4 +458,11 @@ Check(not ok and reason == "profile-exists" and #Database.GetProfileNames() == 3
 blobs[#blobs].payload.Raid = nil
 ok, name = IO.ImportAll(IO.prefix .. "cbor:" .. #blobs)
 Check(ok and name == "Raid" and math.abs(Accent("Raid") - 0.6) < 1e-9, "an archive name was not repaired: " .. tostring(name))
+-- Only the internal archive importer accepts a database envelope.
+local legacyArchive = IO.prefix .. C_EncodingUtil.SerializeCBOR({ addon = "MapkoSkin", format = 1, kind = "database",
+    activeProfile = "Legacy", payload = { Legacy = { revision = 29, characterDetails = legacy }, Control = { revision = 29 } } })
+local rejected, why = IO.PrepareProfile(legacyArchive)
+Check(not rejected and why == "not-a-profile", "single-profile staging accepted an archive")
+Check(IO.ImportAll(legacyArchive) and NS.DB.characterDetails.view == "classic"
+    and Database.GetProfile("Control").characterDetails.view == "modern", "archive migration mixed up character views")
 print("Suite skin profile import: " .. checks .. " checks passed")
