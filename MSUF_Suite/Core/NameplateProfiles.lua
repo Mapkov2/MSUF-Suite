@@ -259,19 +259,30 @@ local function SharedValues(shared)
     return values
 end
 
--- Only a changed color that Class Style would repaint requires leaving the palette.
-function Profiles.ResolveClassStyle(settings, current, batch)
-    if settings.classStyle ~= nil or not current.classStyle then return end
+local function Palette(current, settings)
     local managed = {}
     NS.SuiteCatalog[ID].look.extra(managed, NS.SuiteLooks.indexes.classColor, current, settings)
-    for key in pairs(managed) do
-        if settings[key] ~= nil and settings[key] ~= current[key] then
-            settings.classStyle = false
-            return
+    return managed
+end
+
+function Profiles.ResolveClassStyle(settings, current, batch)
+    local style = settings.classStyle
+    if style == false or style == nil and not current.classStyle or batch and style then return end
+    local managed = Palette(current, settings)
+    if style == nil then
+        -- A dormant Blizzard swatch can equal the requested RGB and still be lost on a look change.
+        for key, color in pairs(managed) do
+            if settings[key] ~= nil and settings[key] ~= color then
+                settings.classStyle = false
+                return
+            end
         end
     end
-    -- SetMany treats an omitted switch as a manual color edit.
-    if batch then settings.classStyle = true end
+    -- SetMany applies the palette itself but treats an omitted switch as a manual color edit.
+    if batch then settings.classStyle = true return end
+    for key, color in pairs(managed) do
+        if settings[key] ~= nil or current[key] ~= color then settings[key] = color end
+    end
 end
 
 function Profiles.Inspect(text, options)

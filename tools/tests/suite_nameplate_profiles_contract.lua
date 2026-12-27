@@ -333,6 +333,34 @@ do
     Check({ enemyLook = 2, enemyBorderColor = "123456" }, true, { layout = true, colors = true })
     Check({ neutralLook = 3, neutralBorderColor = "123456" }, false, { layout = true, colors = true })
     Check({ classStyle = false }, false, { layout = true })
+    local sections = { layout = true, colors = true }
+    local dormant = { neutralLook = 2, neutralBorderColor = "123456", neutralBackdropColor = "654321", classStyle = true }
+    assert(S.SetMany("nameplates", dormant))
+    local function Template(values)
+        return assert(IO.EncodeNameplateProfile(values, nil, nil, { nameplateSections = sections }))
+    end
+    for _, key in ipairs({ "neutralBorderColor", "neutralBackdropColor" }) do
+        local text = Template({ neutralLook = 3, [key] = dormant[key] })
+        local preview = assert(profiles.Inspect(text))
+        assert(preview.settings.classStyle == false, "the new palette would overwrite " .. key)
+        assert(profiles.Apply(preview.text) and not config.classStyle and config[key] == dormant[key])
+        assert(profiles.RestorePrevious() and config.classStyle and config.neutralLook == 2)
+        local job = assert(P.BeginImport(text))
+        assert(not job:Step())
+        local done, ok = job:Step()
+        assert(done and ok and not config.classStyle and config[key] == dormant[key])
+        assert(S.SetMany("nameplates", dormant))
+    end
+    for _, values in ipairs({ { neutralLook = 3 }, { neutralLook = 3, neutralBorderColor = border },
+        { neutralLook = 3, classStyle = true } }) do
+        local preview = assert(profiles.Inspect(Template(values)))
+        assert(#preview.changes == 3 and preview.settings.neutralBorderColor == border
+            and preview.settings.neutralBackdropColor == config.enemyBackdropColor, "preview missed a derived frame color")
+        assert(P.ImportModule(preview.text) and config.classStyle and config.neutralLook == 3)
+        assert(config.neutralBorderColor == border and config.neutralBackdropColor == config.enemyBackdropColor)
+        assert(S.SetMany("nameplates", dormant))
+    end
+    assert(P.ImportModule(full))
     for _, style in ipairs({ "omitted", false, true }) do
         local values = { enemyBorderColor = "123456", enemyCastHeight = 14 }
         if style ~= "omitted" then values.classStyle = style end
@@ -595,6 +623,25 @@ do
     assert(broken and Suite.DB.suite.moduleLooks.nameplates == "cleanModern", "failed undo leaked its look record")
     assert(profiles.RestorePrevious())
     Suite.DB.suite.globalLook, Suite.DB.suite.moduleLooks.nameplates = global, look
+end
+do
+    local text = assert(IO.EncodeNameplateProfile({ neutralLook = 3, neutralBorderColor = "123456" }, nil, nil,
+        { nameplateSections = { layout = true, colors = true } }))
+    for _, name in ipairs({ "PaletteDirect", "PaletteJob" }) do
+        assert(S.SetMany("nameplates", { neutralLook = 2, neutralBorderColor = "123456", classStyle = true }))
+        local old = S.Config("nameplates")
+        if name == "PaletteDirect" then
+            assert(P.ImportModuleIntoNew(name, text))
+        else
+            local job = assert(P.BeginImport(text, name))
+            local done, ok
+            repeat done, ok = job:Step() until done
+            assert(ok)
+        end
+        local new = S.Config("nameplates")
+        assert(new.neutralLook == 3 and not new.classStyle and new.neutralBorderColor == "123456")
+        assert(old.neutralLook == 2 and old.classStyle and old.neutralBorderColor == "123456")
+    end
 end
 local npcColor = Suite.HostBridge.NPCNameColor
 Suite.HostBridge.NPCNameColor = function(kind) assert(kind == "enemy") return .7, .2, .1 end
