@@ -707,14 +707,34 @@ end
 local suffixes = { "cdText", "stackText", "keybind", "readyGlow", "desat" }
 for i, chip in ipairs(looks.rows[2].items) do
     local beforeClick = chip.item.get()
+    local hidden = {}
+    for _, info in ipairs(CDM.SLOTS) do
+        if not Page.Listed(info.key) then
+            local key = CDM.KEYS[info.key][suffixes[i]]
+            hidden[key] = P.Get(ID, key)
+        end
+    end
+    assert(next(hidden), "expected unused custom slots")
     local steps = #M.historyUndo
     Click(chip)
     local expectedValue = beforeClick ~= true
     assert(chip.item.get() == expectedValue and chip.selected == expectedValue, chip.item.name)
     for _, info in ipairs(CDM.SLOTS) do
-        if Page.Relevant(info.key, suffixes[i]) then assert(P.Get(ID, CDM.KEYS[info.key][suffixes[i]]) == expectedValue) end
+        if Page.Listed(info.key) and Page.Relevant(info.key, suffixes[i]) then
+            assert(P.Get(ID, CDM.KEYS[info.key][suffixes[i]]) == expectedValue)
+        end
     end
+    for key, value in pairs(hidden) do assert(P.Get(ID, key) == value, "changed unused " .. key) end
     assert(#M.historyUndo == steps + 1 and M.Undo() and chip.item.get() == beforeClick, chip.item.name)
+end
+do
+    local chip = looks.rows[2].items[3]
+    assert(P.SetMany(ID, { ess_keybind = true, uti_keybind = true, def_keybind = true, ext_keybind = true }))
+    looks:Refresh()
+    assert(chip.item.get() == true and not chip.mixed, "unused slots made keybinds mixed")
+    Click(chip)
+    assert(chip.item.get() == false and not P.Get(ID, "ess_keybind"), "one click must disable keybinds")
+    assert(M.Undo() and M.Undo())
 end
 local key = CDM.KEYS.ess.cdText
 P.Set(ID, key, not P.Get(ID, CDM.KEYS.uti.cdText))

@@ -147,7 +147,7 @@ local function Every(name, suffix)
     local function Get()
         local first
         for _, info in ipairs(CDM.SLOTS) do
-            if Page.Relevant(info.key, suffix) then
+            if Page.Listed(info.key) and Page.Relevant(info.key, suffix) then
                 local value = P.Get(ID, CDM.KEYS[info.key][suffix])
                 if first ~= nil and first ~= value then return "mixed" end
                 first = value
@@ -158,7 +158,7 @@ local function Every(name, suffix)
     local function Set(on)
         local values = {}
         for _, info in ipairs(CDM.SLOTS) do
-            if Page.Relevant(info.key, suffix) then values[CDM.KEYS[info.key][suffix]] = on end
+            if Page.Listed(info.key) and Page.Relevant(info.key, suffix) then values[CDM.KEYS[info.key][suffix]] = on end
         end
         P.WithHistory(Tr("All bars, %s: %s"):format(Tr(name), Tr(on and "On" or "Off")), "suite:" .. ID .. "." .. suffix,
             function() return P.SetMany(ID, values) end, "provider:MSUF_Suite")
