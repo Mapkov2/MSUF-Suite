@@ -437,7 +437,7 @@ local function BuildNoteLine(ui, body)
 end
 
 -- Draws the selected bar through the runtime at its in-game size.
-local function Render(ui)
+local function Render(ui, dropdown)
     local render, canvas, handle, message = S.CooldownManagerRenderPreview, ui.canvas, ui.handle, ui.message
     if not render then
         Page.SetRaw(message, Page.EditorBlocked() or Tr("The preview needs Cooldown Manager."))
@@ -468,12 +468,13 @@ local function Render(ui)
     end
     local availW, availH = max(40, w - 12 - room), max(20, h - 12)
     -- Redraw only the canvas. A hover must never activate the HUD editor or sync screen anchors.
-    local draft = P.PreviewChoice(ID, ui.previewBody, Render, ui)
+    local draft = P.PreviewChoice(ID, ui.previewBody, Render, ui, true)
     local state, focus, setting = Page.SampleState(ui, draft)
     local frame = render(ui.stage, Page.selected, availW, availH, Page.TargetContext(),
         draft and draft.key, draft and draft.config[draft.key], state == "rows")
     if frame then
         if ui.showAs and S.CooldownManagerPreviewState then S.CooldownManagerPreviewState(ui.stage, state, focus, ui.sampleStamp, setting) end
+        if dropdown and frame.kind == P.Suite.CDM.KIND.AURA_BAR then PaintMarks(ui) end
         if frame.cursorPadX then dx, dy = frame.cursorPadX, frame.cursorPadY end
         local own = tonumber((frame:GetScale())) or 1
         if ui.zoom then

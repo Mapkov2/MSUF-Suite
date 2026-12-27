@@ -494,8 +494,9 @@ end
 local function BadgePoint(ui)
     local cdm = P.Suite.CDM
     local keys = cdm.KEYS[BarSlot(ui)]
-    if not P.Get(ID, keys.barIcon) or P.Get(ID, keys.barIconSide) == cdm.BAR_ICON_SIDE.RIGHT then return "BOTTOMRIGHT" end
-    return P.Get(ID, keys.fillAxis) > 2 and "TOPLEFT" or "BOTTOMLEFT"
+    local get = ui.slot and P.Get or P.PreviewValue
+    if not get(ID, keys.barIcon) or get(ID, keys.barIconSide) == cdm.BAR_ICON_SIDE.RIGHT then return "BOTTOMRIGHT" end
+    return get(ID, keys.fillAxis) > 2 and "TOPLEFT" or "BOTTOMLEFT"
 end
 
 -- The marks follow the spell options in effect for this specialization and

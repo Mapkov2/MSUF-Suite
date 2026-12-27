@@ -15,7 +15,8 @@ function P.W.SettingsRows(ctx, parent, spec)
     local grid = settingsRows(ctx, parent, spec)
     for _, field in ipairs(spec.rows) do
         local key = tostring(field.id)
-        if key:match("_anchor$") or key:find("_hiddenAlpha", 1, true) or key:match("_grow$") or key:match("_vertical$") or key:match("_fillAxis$") then
+        if key:match("_anchor$") or key:find("_hiddenAlpha", 1, true) or key:match("_grow$") or key:match("_vertical$")
+            or key:match("_fillAxis$") or key:match("_barIconSide$") then
             grids[field.id] = { field = field, parent = parent, widget = grid.controls[field.id] }
         end
     end
@@ -1786,6 +1787,59 @@ for _, slot in ipairs({ "ess", "buf", "bar", "all" }) do hits = hits + CheckReve
 assert(Page.Relevant("ess", "maxIcons") and not Page.Relevant("buf", "maxIcons") and Page.Relevant("buf", "perRow"))
 assert(hits >= 254)
 print("Exact setting reveals", hits)
+-- A dropdown sample moves the shared buff badge with the icon, without changing the HUD.
+if P.supportsDropdownPreview then
+    local k, render = CDM.KEYS.bar, S.CooldownManagerRenderPreview
+    P.SetMany(ID, { [k.barIcon] = true, [k.barIconSide] = CDM.BAR_ICON_SIDE.LEFT, [k.fillAxis] = 1 })
+    auras[1].guestTexture = 7766
+    assert(mod.nav.Reveal(k.barIconSide, { kind = "bar", quiet = true }))
+    ui.grid.valid = false
+    ui.grid:Refresh()
+    local draws, choice, value = 0
+    S.CooldownManagerRenderPreview = function(parent, slot, w, h, context, key, pick)
+        local frame = render(parent, slot, w, h)
+        if parent == ui.stage and slot == "bar" then
+            draws, choice, value = draws + 1, key, pick
+            frame.kind, frame.count = CDM.KIND.AURA_BAR, 1
+            frame.items, frame.keys = { frame }, { auras[1].key }
+        end
+        return frame
+    end
+    Page.PaintBar(ui)
+    local hit = assert(ui.hits[1])
+    hit:SetSize(24, 24)
+    Page.PaintBar(ui)
+    local badge = assert(hit.placeBadge)
+    local hud = F.env.CreateFrame("Frame")
+    hud:SetSize(220, 24)
+    hud.liveTile, hud.markOn, hud.ruleOn = auras[1], false, false
+    local screen = { slot = "bar", kind = CDM.KIND.AURA_BAR, hits = { hud }, hitCount = 1 }
+    local function Sample(key, pick, point)
+        local before = draws
+        grids[key].widget._msuf2DropdownPaint(pick)
+        assert(draws == before + 1 and choice == (pick and key) and value == pick, "expected one dock sample")
+        assert(hit.placeBadge == badge and badge.point == point, "shared badge missed " .. point)
+    end
+    Sample(k.barIconSide, CDM.BAR_ICON_SIDE.RIGHT, "BOTTOMRIGHT")
+    Page.PaintPreviewMarks(screen)
+    assert(hud.placeBadge.point == "BOTTOMLEFT" and P.Get(ID, k.barIconSide) == CDM.BAR_ICON_SIDE.LEFT)
+    Page.PaintBar(ui)
+    assert(badge.point == "BOTTOMRIGHT", "repaint dropped the sampled side")
+    Sample(k.barIconSide, nil, "BOTTOMLEFT")
+    assert(mod.nav.Reveal(k.fillAxis, { kind = "bar", quiet = true }))
+    Sample(k.fillAxis, 3, "TOPLEFT")
+    Page.PaintPreviewMarks(screen)
+    assert(hud.placeBadge.point == "BOTTOMLEFT" and P.Get(ID, k.fillAxis) == 1)
+    Sample(k.fillAxis, nil, "BOTTOMLEFT")
+    Sample(k.fillAxis, 4, "TOPLEFT")
+    grids[k.fillAxis].field.set(4)
+    Page.PaintBar(ui)
+    assert(P.Get(ID, k.fillAxis) == 4 and badge.point == "TOPLEFT")
+    Sample(k.fillAxis, nil, "TOPLEFT")
+    Sample(k.fillAxis, 2, "BOTTOMLEFT")
+    Sample(k.fillAxis, nil, "TOPLEFT")
+    S.CooldownManagerRenderPreview = render
+end
 F.MenuWorld.FireScript(ui.previewBody, "OnHide")
 assert(not live and not ui.live and released[ui.stage])
 -- Stacked layout must refuse zero height instead of placing the preview above the body.
