@@ -5,6 +5,7 @@ local flavor = arg[2] or "Mainline"
 local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
 local options = ...
 local mw = MenuWorld.Open(host, flavor, { locale = "deDE", clientScriptBindings = true,
+    nativeButtonLifecycle = type(options) == "table" and options.nativeButtonLifecycle,
     beforeCore = function(world)
         if type(options) == "table" and options.nativeUnitInputs then MenuWorld.InstallNativeUnitInputs(world) end
         world.widgets.Methods.SetParent = function(self, parent)

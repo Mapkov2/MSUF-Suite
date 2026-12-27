@@ -665,13 +665,13 @@ local function EnsureNeedsLink(mod, parent, owner, level)
         self.text:SetTextColor(c[1], c[2], c[3], 1)
     end)
     M.AddTooltip(link, function() return link.cached end, nil, { hook = true })
+    link:HookScript("OnHide", P.Suite.Safety.HideOwnedTooltip)
     link:SetScript("OnClick", function(self)
         if self.needKey and not P.Combat() then mod.nav.Reveal(self.needKey, { beacon = true }) end
     end)
     link:Hide()
     return link
 end
-
 -- Use the full caption width. A link that cannot fit beside it goes below the control and its notes.
 local function PlaceNeedsLink(link, textW, widget, row)
     local pad = P.EditorSettingRows.RESET_SLOT + 2
@@ -699,7 +699,7 @@ local function PlaceNeedsLink(link, textW, widget, row)
         if gear then room = room - gear:GetWidth() - 6 end
     end
     if not room or row and row.hint and not link.needKey and textW > room then return false end
-    local below = textW > room and row and row.group and not row.needsY or false
+    local below = row and row.group and not row.needsY and (textW > room or row.spec and row.spec.editor == "homeTiles") or false
     link.text:SetWordWrap(below)
     link.text:SetJustifyH(below and "LEFT" or "RIGHT")
     if below then
@@ -737,12 +737,9 @@ local function ApplyNeedsLink(mod, link, text, needKey, widget, row)
         P.SetTranslatedText(link.text, text)
     end
     local textW = math.ceil(MeasureWidth(link.text)) + link.lock:GetWidth() + 7
-    if PlaceNeedsLink(link, textW, widget, row) then
-        link:EnableMouse(needKey ~= nil or textW > link:GetWidth())
-        link:Show()
-    else
-        HideLink(link)
-    end
+    if not PlaceNeedsLink(link, textW, widget, row) then return HideLink(link) end
+    link:EnableMouse(needKey ~= nil or textW > link:GetWidth())
+    link:Show()
 end
 
 function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
@@ -750,19 +747,22 @@ function Chips.RefreshNeedsLink(mod, row, inspector, keyFn, editWhileOff)
     row.linkHeight = nil
     inspector = inspector or row.inspector
     if inspector and inspector.partOff then return HideLink(row.needsLink) end
-    local spec = row.spec
+    local spec, widget = row.spec, row.box or (row.widgets and row.widgets[1])
     if spec and (spec.note or spec.overlay or spec.checklist or spec.editor == "edgeSwitches") then
         return HideLink(row.needsLink)
     end
-    local widget = row.box or (row.widgets and row.widgets[1])
     if widget and widget._msuf2AppliedEnabled == true then return HideLink(row.needsLink) end
+    -- Older hosts return only text. Recover a target only from the same tile or catalog reason.
     local needKey, isOff, needVal, why
     local readReason = P.W.DisabledReasonText
     if widget and readReason and widget._msuf2AppliedEnabled == false and not row.needsKey then
         why, needKey, isOff, needVal = readReason(widget)
         if not why then return HideLink(row.needsLink) end
+        if not needKey and spec and spec.editor == "homeTiles" and widget.blocked then
+            local reason, target = widget.blocked()
+            if why == reason then needKey = target end
+        end
     end
-    -- Older hosts return just the message. Recover the link only for that same catalog reason.
     if not why or row.group and not needKey then
         local key = row.keys and row.keys[1]
         local rule = key and mod.rows.Rule(key)

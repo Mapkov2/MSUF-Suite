@@ -9,7 +9,7 @@
 -- usage: lua suite_chat_looks_contract.lua <suite root> <Mainline|Forever> <host root>
 local root, mode = assert(arg[1]):gsub("\\", "/"), arg[4]
 arg[4] = "fixture"
-local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))()
+local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))({ nativeButtonLifecycle = true })
 arg[4] = mode
 local env, M, P = F.env, F.M, F.P
 local checks = 0
@@ -43,6 +43,11 @@ Check(#Homes.Check(P, "chat") == 0, "the homes check did not recover")
 assert(M.SyncExternalHistoryState(), "no undo baseline")
 local Page, Looks, Tr = assert(P.LookPage, "LookPage.lua is not loaded"), assert(P.ChatLooks, "ChatLooks.lua is not loaded"), P.Tr
 local methods = F.world.widgets.Methods
+-- Older menu fixtures model button clicks but omit the disabled-hover state.
+if not methods.SetMotionScriptsWhileDisabled and not methods.GetMotionScriptsWhileDisabled then
+    methods.SetMotionScriptsWhileDisabled = function(self, on) self.motionWhileDisabled = on == true end
+    methods.GetMotionScriptsWhileDisabled = function(self) return self.motionWhileDisabled == true end
+end
 methods.IsVisible = function(self)
     local parent = self:GetParent()
     return self:IsShown() and (not parent or parent:IsVisible())
@@ -428,7 +433,9 @@ do
     Click(tiles[index])
     Check(M.historyUndo[#M.historyUndo].label == Tr(index == 2 and "Chat, Tabs: Boxes" or "Chat, Tabs: Plain"), "tab style history")
     Check(M.Undo(), "tab style did not undo")
+    local underline
     for _, group in ipairs(panel.order) do
+        if group.registry.switchKey == "tabAccent" then underline = group end
         local header = group.header
         if header.homeSwitch and (group.registry.title == "Tab boxes" or group.registry.title == "Underline") then
             Click(header.homeSwitch)
@@ -436,6 +443,105 @@ do
             Check(M.Undo(), "section switch undo")
         end
     end
+    local switch = assert(underline.header.homeSwitch)
+    local function TabStyle(available, selected)
+        local row = panel.rowByKey.tabIndividualPanels
+        mod.rows.Refresh(row)
+        P.EditorHomesList.PaintHeader(mod, underline)
+        Check(runtime.Chat.HasTabStyle(P.S.Config(ID)) == available, "unexpected tab renderer state")
+        Check((tiles[1].fill.testColor[4] > 0) == selected and switch.on == selected, "misleading Underline selection")
+        Check(tiles[1]:IsEnabled() == available and switch.enabled == available, "wrong Underline availability")
+        local reason = P.W.DisabledReasonText(tiles[1])
+        Check(reason == switch.reason and (available and not reason or not available and reason
+            and reason:find(Tr("Hide Blizzard tab backgrounds"), 1, true)), "missing Underline prerequisite")
+        Check(available and not row.linkHeight or not available and row.linkHeight and row.needsLink:IsShown()
+            and row.needsLink.needKey == "hideTabArt", "the prerequisite must sit below the pictures and lead to tab art")
+    end
+    local steps = #M.historyUndo
+    P.SetMany(ID, { enabled = true, tabPanel = true, hideTabArt = false, tabAccent = true,
+        tabIndividualPanels = false, panelAlpha = 82, accentAlpha = 78, minimalChrome = false })
+    TabStyle(true, true)
+    P.Set(ID, "tabPanel", false)
+    TabStyle(false, false)
+    Check(P.Get(ID, "tabAccent"), "native tabs discarded the saved underline")
+    local tip, owner, hint = env.GameTooltip
+    env.GameTooltip = {
+        SetOwner = function(_, button) owner, hint = button, nil end, SetText = tip.SetText, Show = tip.Show,
+        AddLine = function(_, line) if line:find(switch.reason, 1, true) then hint = line end end,
+        IsShown = function() return owner ~= nil end, GetOwner = function() return owner end,
+        IsOwned = function(_, button) return owner == button end, Hide = function() owner = nil end,
+    }
+    for _, button in ipairs({ tiles[1], switch }) do
+        Check(button:GetObjectType() == "Button" and button:GetMotionScriptsWhileDisabled(), "disabled tab control cannot hover")
+        F.MenuWorld.FireScript(button, "OnEnter")
+        Check(owner == button and hint, "disabled tab control did not explain its prerequisite")
+        F.MenuWorld.FireScript(button, "OnHide")
+        Check(not owner, "hidden tab control kept its tooltip")
+        F.MenuWorld.FireScript(button, "OnLeave")
+    end
+    do
+        local link = assert(panel.rowByKey.tabIndividualPanels.needsLink)
+        Check(link:IsShown() and link.needKey == "hideTabArt", "missing prerequisite link")
+        F.MenuWorld.FireScript(link, "OnEnter")
+        Check(owner == link, "prerequisite tooltip not acquired")
+        F.MenuWorld.FireScript(link, "OnHide")
+        Check(not owner, "hidden prerequisite link kept its tooltip")
+        env.GameTooltip:SetOwner(tiles[2], "ANCHOR_RIGHT")
+        F.MenuWorld.FireScript(link, "OnHide")
+        Check(owner == tiles[2], "hidden prerequisite link stole another tooltip")
+        env.GameTooltip:Hide()
+    end
+    env.GameTooltip = tip
+    do
+        local row, read = panel.rowByKey.tabIndividualPanels, P.W.DisabledReasonText
+        local original, flash, landed = rawget(P.W, "DisabledReasonText"), mod.rows.Flash
+        mod.rows.Flash = function(target) landed = target return flash(target) end
+        P.W.DisabledReasonText = function(widget, ...)
+            if widget == tiles[1] then return "Other requirement" end
+            return read(widget, ...)
+        end
+        mod.rows.Refresh(row)
+        Click(row.needsLink)
+        Check(not landed and not row.needsLink.needKey and row.needsLink.cached == "Other requirement",
+            "another disabled reason inherited the tab art link")
+        -- A text-only host drops the target even when the tile provided it.
+        P.W.DisabledReasonText = function(...) return (read(...)) end
+        mod.rows.Refresh(row)
+        Check(row.needsLink.needKey == "hideTabArt", "text-only host lost the tab art link")
+        Click(row.needsLink)
+        Check(landed and landed == mod.allSettings.Current(ui).rowByKey.hideTabArt and landed.frame:IsShown(),
+            "the tab art link did not reach its setting")
+        P.W.DisabledReasonText, mod.rows.Flash = original, flash
+    end
+    Click(tiles[3])
+    local plain = #M.historyUndo
+    Click(tiles[1])
+    Click(tiles[1])
+    Click(switch)
+    Check(not P.Get(ID, "tabAccent") and not P.Get(ID, "tabPanel") and not P.Get(ID, "hideTabArt")
+        and #M.historyUndo == plain, "blocked Underline changed the profile")
+    Click(tiles[2])
+    TabStyle(true, false)
+    local combat = P.Combat
+    P.Combat = function() return true end
+    Click(tiles[1])
+    Click(switch)
+    P.Combat = combat
+    Check(not P.Get(ID, "tabAccent") and P.Get(ID, "tabIndividualPanels"), "combat changed tab style")
+    Click(tiles[1])
+    TabStyle(true, true)
+    P.SetMany(ID, { tabPanel = false, hideTabArt = true })
+    TabStyle(true, true)
+    Click(switch)
+    TabStyle(true, false)
+    Click(tiles[1])
+    Check(not P.Get(ID, "tabPanel"), "Underline moved the outside tabs")
+    TabStyle(true, true)
+    P.SetMany(ID, { tabPanel = true, hideTabArt = false, panelAlpha = 0 })
+    TabStyle(false, false)
+    P.Set(ID, "minimalChrome", true)
+    TabStyle(true, true)
+    while #M.historyUndo > steps do Check(M.Undo(), "tab style undo failed") end
     chat.width = 720
     P.ChatPreview.Select(chat, "tab")
     Check(chat.selection.inlineHeight and chat.fieldsHeight == 0 and select(2, chat.properties:GetPoint(1)) == chat.selection,

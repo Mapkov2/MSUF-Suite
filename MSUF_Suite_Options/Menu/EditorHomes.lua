@@ -31,6 +31,7 @@ local function Parse(home, data)
         local style = def.styles and def.styles[title]
         local section = { id = title, title = title, home = home, style = plain and FOLD or TITLE, caption = mark == "~" or nil,
             closed = plain and style ~= "open", switch = def.switches and def.switches[title],
+            switchBlocker = def.switchBlockers and def.switchBlockers[title],
             tiles = style == "tiles" and (data.tiles or NONE)[def.key .. "/" .. title] or nil, swatches = style == "tiles" or nil }
         home.sections[#home.sections + 1], home.byName[title] = section, section
     end
@@ -536,8 +537,13 @@ local function Tile(mod, parent, def, values, width, section)
         label:ClearAllPoints()
         label:SetPoint("BOTTOM", button, "BOTTOM", 0, 6)
     end
+    if def.blocked then
+        button.blocked = def.blocked
+        P.W.SetControlDisabledReason(button, def.blocked)
+        button:HookScript("OnHide", P.Suite.Safety.HideOwnedTooltip)
+    end
     button:SetScript("OnClick", function()
-        if P.Combat() or Matches(mod, values) then return end
+        if P.Combat() or def.blocked and def.blocked() or Matches(mod, values) then return end
         local label = Tr(def.label)
         if def.scope then
             label = Tr(def.scope) .. ": " .. label
@@ -564,7 +570,11 @@ local function TilesRow(mod, env, row, spec)
         tiles[index], row.widgets[#row.widgets + 1] = tile, tile
     end
     local function Paint()
-        for _, tile in ipairs(tiles) do PaintTile(tile, Matches(mod, tile.values)) end
+        for _, tile in ipairs(tiles) do
+            local reason = tile.blocked and tile.blocked()
+            if tile.blocked then P.W.SetControlEnabled(tile, not reason) end
+            PaintTile(tile, not reason and Matches(mod, tile.values))
+        end
     end
     Paint()
     M.TrackRefresh(env.ctx, Paint)

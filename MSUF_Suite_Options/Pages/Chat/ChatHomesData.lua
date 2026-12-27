@@ -22,6 +22,15 @@ for index = 1, #OWN, 2 do
         :gsub("%%s", key)
 end
 
+-- Match HasTabStyle even when the optional Chat runtime is not loaded.
+local nativeTabReason
+local function UnderlineBlocked()
+    if P.Get("chat", "hideTabArt") or P.Get("chat", "tabPanel")
+        and (P.Get("chat", "panelAlpha") > 0 or P.Get("chat", "minimalChrome")) then return end
+    nativeTabReason = nativeTabReason or P.Tr("Turn on \"%s\" to change this."):format(P.Tr(P.catalog.chat.rules.hideTabArt.label))
+    return nativeTabReason, "hideTabArt"
+end
+
 local function TabPicture(button, width, values)
     local half = math.floor((width - 10) / 2)
     for index, name in ipairs({ "General", "Guild" }) do
@@ -62,6 +71,7 @@ local Data = {
             parts = { "tabs", "tabBackgrounds", "tabAccent" },
             sections = { "+Style", "+Colors", "+Place and size", "Tab boxes", "Underline", "More" },
             switches = { ["Tab boxes"] = "tabIndividualPanels", ["Underline"] = "tabAccent" },
+            switchBlockers = { ["Underline"] = UnderlineBlocked },
             styles = { ["Style"] = "tiles" } },
         { key = "input", label = "Input line", sub = "Place, background, history", tab = "chat", parts = { "input" },
             sections = { "+Place", "+Background", "Typing", "Animation" }, switches = { ["Animation"] = "animateInput" } },
@@ -172,7 +182,7 @@ local Data = {
     -- Underline and Tab boxes sections show them too). Tab boxes draw only inside the chat frame (hint H5).
     tiles = {
         ["tabs/Style"] = {
-            { paint = TabPicture, height = 72, scope = "Chat, Tabs", label = "Underline",
+            { paint = TabPicture, height = 72, scope = "Chat, Tabs", label = "Underline", blocked = UnderlineBlocked,
                 set = { tabAccent = true, tabIndividualPanels = false } },
             { paint = TabPicture, height = 72, scope = "Chat, Tabs", label = "Boxes",
                 set = { tabAccent = false, tabIndividualPanels = true, tabPanel = true } },

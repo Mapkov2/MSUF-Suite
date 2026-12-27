@@ -588,6 +588,10 @@ end
 -- The heading switch's state: a part's switch goes through its presence (both keys of a two-key part, the gate), any
 -- other on/off setting through its own row. Returns on, enabled.
 local function SwitchState(mod, header)
+    if header.homeBlocker then
+        header.homeSwitch.reason = header.homeBlocker()
+        if header.homeSwitch.reason then return false, false end
+    end
     local part, scope = header.homePart, header.homeScope
     if part then
         local keys, on = mod.rows.Presence(part, scope)
@@ -597,7 +601,7 @@ local function SwitchState(mod, header)
     return row.get() == true, row.isEnabled()
 end
 
-local function HeaderSwitch(mod, header)
+local function HeaderSwitch(mod, header, blocker)
     local holder = { texts = { presenceTitle = "On", presenceHelp = "Turns this on or off." }, model = {} }
     holder.model.Presence = function() return header.homeKey, (SwitchState(mod, header)) end
     holder.model.Locked = function() return not select(2, SwitchState(mod, header)) or nil end
@@ -619,6 +623,11 @@ local function HeaderSwitch(mod, header)
         return done
     end
     header.homeSwitch = List.Switch(holder, header, {})
+    if blocker then
+        header.homeBlocker = blocker
+        P.W.WireDisabledReason(header.homeSwitch)
+        header.homeSwitch:HookScript("OnHide", P.Suite.Safety.HideOwnedTooltip)
+    end
     header.homeSwitch:ClearAllPoints()
     header.homeSwitch:SetPoint("RIGHT", header.count, "RIGHT", 0, 0)
 end
@@ -635,7 +644,7 @@ function HomesList.PaintHeader(mod, group)
     local switch = part ~= nil or rule and type(rule.default) == "boolean" and not rule.choices
     if header.homeSwitch then header.homeSwitch:SetShown(switch == true) end
     if switch then
-        if not header.homeSwitch then HeaderSwitch(mod, header) end
+        if not header.homeSwitch then HeaderSwitch(mod, header, registry.section.switchBlocker) end
         header.homeKey, header.homePart, header.homeScope = key, part, scope
         group.count:SetText("")
         List.PaintSwitch(header.homeSwitch, SwitchState(mod, header))
