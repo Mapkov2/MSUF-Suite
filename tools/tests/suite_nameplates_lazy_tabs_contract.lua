@@ -1746,7 +1746,7 @@ do
         MenuWorld.FireScript(field, "OnEditFocusGained")
         assert(tonumber(field:GetText()) == 17, "focused automatic size did not expose the drawn font size")
         field:SetText("21")
-        field:GetScript("OnEditFocusLost")(field)
+        MenuWorld.FireScript(field, "OnEditFocusLost")
         assert(drawn == 21 and field:GetText() == "21", "Font edit did not repaint the selected spell name")
         local shared = text.Shared(View("enemy"))
         assert(text.FontStyle(View("enemy"), "enemyCast", shared).size == 21 and config.enemyCastSize == legacy,
