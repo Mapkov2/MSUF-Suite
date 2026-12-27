@@ -6,8 +6,8 @@ local owner, generation = nil, 0
 local StyleScopes, Kinds = NS.NameplateExtensions, NS.NameplateKinds
 local PlateScope = private.PlateScope
 local patterns, patternEvents = {}, {}
--- By plate type: the highlight order, the cast tint colors and the size of the threat frame.
-local orders, colors, frameSizes = {}, {}, {}
+-- Per plate type: highlight order, cast tint, threat border and combined icon crop.
+local orders, colors, frameSizes, iconInsets = {}, {}, {}, {}
 local sharedPatterns, threatNamesActive
 local threatRgbCache = {}
 local states = setmetatable({}, { __mode = "k" })
@@ -180,44 +180,49 @@ end
 local function Icon(state)
     local cast = state.cast
     local native = cast and cast.Icon
-    local visible = Writable(native) and native:IsShown()
-    local enabled = state.view.castIconCombinedHeight and NS.Public(visible) and visible == true
-    if not enabled then
+    local inset = iconInsets[state.scope]
+    local visible = inset and Writable(native) and native:IsShown()
+    if not NS.Public(visible) or visible ~= true then
         if state.icon then state.icon:Hide() end
         if state.iconAlpha and Writable(native) then native:SetAlpha(state.iconAlpha) state.iconAlpha = nil end
         return
     end
-    if not state.icon then
-        state.icon = cast:CreateTexture(nil, "ARTWORK", nil, 4)
-        NS.PrepareIconTexture(state.icon, true)
-        state.icon:SetPoint("TOPRIGHT", state.health, "TOPLEFT", -2, 0)
-        state.icon:SetPoint("BOTTOMRIGHT", cast, "BOTTOMLEFT", -2, 0)
+    local icon = state.icon
+    if not icon then
+        icon = cast:CreateTexture(nil, "ARTWORK", nil, 4)
+        state.icon = icon
+        icon:SetPoint("TOPRIGHT", state.health, "TOPLEFT", -2, 0)
+        icon:SetPoint("BOTTOMRIGHT", cast, "BOTTOMLEFT", -2, 0)
     end
     local healthHeight, castHeight = state.health:GetHeight(), cast:GetHeight()
     if not NS.Finite(healthHeight) or not NS.Finite(castHeight) then
-        state.icon:Hide()
+        icon:Hide()
         if state.iconAlpha then native:SetAlpha(state.iconAlpha) state.iconAlpha = nil end
         return
     end
     local gap = NamePlateSetupOptions.castBarToHealthBarSpacing
     local size = healthHeight + castHeight + (NS.Finite(gap) and gap or 2)
-    if state.iconWidth ~= size then state.icon:SetWidth(size) state.iconWidth = size end
+    if state.iconWidth ~= size then icon:SetWidth(size) state.iconWidth = size end
+    if state.iconInset ~= inset then
+        icon:SetTexCoord(inset, 1 - inset, inset, 1 - inset)
+        state.iconInset = inset
+    end
     local texture = native:GetTexture()
     local caps = NS.Client and NS.Client.SecretCaps
     if caps and NS.IsSecret(texture) and not NS.Client.HasSecretCaps(texture, caps.Asset) then
         texture = native:GetTextureFileID()
     end
-    state.icon:SetTexture(texture)
+    icon:SetTexture(texture)
     if state.iconAlpha == nil then
         local alpha = native:GetAlpha()
         if not NS.Finite(alpha) then
-        state.icon:Hide()
-        return
-    end
+            icon:Hide()
+            return
+        end
         state.iconAlpha = alpha
     end
     native:SetAlpha(0)
-    state.icon:Show()
+    icon:Show()
 end
 
 local function OnCast(cast)
@@ -308,6 +313,7 @@ local function CompileTypes()
     threatNamesActive = false
     for _, scope in ipairs(Kinds.List) do
         local view = Kinds.Views[scope]
+        iconInsets[scope] = view.castIconCombinedHeight and StyleScopes.CastIconInset(view[Kinds.Side[scope] .. "CastIconZoom"] or 100, true)
         orders[scope] = Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)
         colors[scope] = view.castHealthColors and {
             interruptible = CreateColor(NS.RGB(view.castHealthInterruptible or "4fb3ff")),
@@ -348,7 +354,7 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
         if Mutable(state) then
             if state.cast ~= cast and state.castDirty then
                 RestoreCast(state)
-                state.icon, state.iconWidth, state.castDirty = nil, nil, nil
+                state.icon, state.iconWidth, state.iconInset, state.castDirty = nil, nil, nil, nil
             end
             state.prefix, state.unit, state.enabled, state.cast = prefix, unit, true, cast
             local scope = PlateScope(uf)

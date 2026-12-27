@@ -164,6 +164,52 @@ for _ = 1, 100 do p.EasyFeatures.Paint(uf, health, cast, "enemy", "nameplate1", 
 p.SlantedHealth = nil
 assert(rawequal(tint.boolean,locked), "cast lock was transformed in Lua")
 assert(cast.Icon.alpha == 0, "combined icon did not replace the native icon visually")
+do
+    local copy
+    for _, texture in ipairs(cast.textures) do if texture.texture == 123 then copy = texture end end
+    local function Crop(icon, inset)
+        local c = assert(icon.coords)
+        assert(math.abs(c[1] - inset) < 1e-6 and math.abs(c[2] - (1 - inset)) < 1e-6
+            and c[3] == c[1] and c[4] == c[2], "wrong cast icon crop at inset " .. inset)
+    end
+    local function Paint(combined, zoom)
+        config.castIconCombinedHeight, config.enemyCastIconZoom = combined, zoom
+        owner.config = plateSupport.NameplateConfig(ns, config)
+        p.EasyFeatures.Configure(owner)
+        p.EasyFeatures.Paint(uf, health, cast, "enemy", "nameplate1", true, "ThreatLost")
+        assert(copy.shown == combined and cast.Icon.alpha == (combined and 0 or 1))
+    end
+    Crop(copy, .08)
+    Paint(true, 200)
+    Crop(copy, .29)
+    local coords = copy.coords
+    cast.Icon.texture = 456
+    cast:UpdateIconShown()
+    assert(copy.texture == 456 and copy.coords == coords, "spell swap rewrote the combined crop")
+    Paint(true, 200)
+    assert(copy.coords == coords, "unchanged zoom repainted the combined icon")
+    local isShown, reads = cast.Icon.IsShown, 0
+    cast.Icon.IsShown = function(self) reads = reads + 1 return isShown(self) end
+    Paint(false, 200)
+    cast.Icon.IsShown = isShown
+    assert(reads == 0, "disabling the combined icon queried native visibility")
+    Paint(true, 150)
+    Crop(copy, .22)
+    cast.Icon.texture = 123
+    Paint(true, nil)
+    Crop(copy, .08)
+end
+do
+    local options = { Suite = ns, NameplatesPreviewState = { Value = function(m, key) return m[key] end } }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"))("Options", options)
+    local metrics = { enemy = true, look = 3, enemyCastIconZoom = 200, castIconCombinedHeight = true }
+    local sample = { prefix = "enemy", metrics = metrics, castIconFill = Frame() }
+    options.NameplatesPreviewDecor.CastIcon(sample)
+    assert(math.abs(sample.castIconFill.coords[1] - .29) < 1e-6, "combined preview lost its tile crop")
+    metrics.castIconCombinedHeight = false
+    options.NameplatesPreviewDecor.CastIcon(sample)
+    assert(sample.castIconFill.coords[1] == .25, "native preview inherited the combined crop")
+end
 p.EasyFeatures.SetOpacity(uf,.5)
 assert(pattern.alpha == .175 and tint.alpha == .5, "layer fade discarded the configured pattern opacity")
 cast:UpdateInterruptibleState(locked)

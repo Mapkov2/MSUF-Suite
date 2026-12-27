@@ -643,7 +643,7 @@ function Preview.CastIcon(sample, place)
         zoom = Get(m, prefix .. "CastIconZoom") or 100
         choice = Get(m, prefix .. "CastIconRelativeAnchor") or 1
     end
-    local inset = (1 - 100 / zoom) / 2
+    local inset = X.CastIconInset(zoom, styled and Get(m, "castIconCombinedHeight"))
     if sample.castIconFill then sample.castIconFill:SetTexCoord(inset, 1 - inset, inset, 1 - inset) end
     local border = styled and Get(m, prefix .. "CastIconBorder")
     if border and not sample.castIconBorder then sample.castIconBorder = P.NameplatesEditorTools.PixelBorder(sample.castIcon) end

@@ -246,6 +246,12 @@ function X.HealthDimensions(config, side, kind)
     return config[Key(scope, side .. "HealthWidthDelta")] or 0, config[Key(scope, side .. "HealthHeightDelta")] or 0
 end
 
+-- Zoom from the original tile trim for a combined icon, or the full image for the native preview.
+function X.CastIconInset(zoom, combined)
+    local trim = combined and .08 or 0
+    return trim + (.5 - trim) * (1 - 100 / zoom)
+end
+
 function X.Context(instanceType)
     if NS.IsSecret(instanceType) then return end
     if instanceType == "none" then return "World" end
