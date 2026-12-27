@@ -3688,6 +3688,19 @@ assert(pop.shown, "popover should be open before combat")
 local watcher
 for _, frame in ipairs(frames) do if frame.events.PLAYER_REGEN_DISABLED then watcher = frame end end
 assert(watcher and watcher.events.GLOBAL_MOUSE_DOWN, "popups do not listen for combat and outside clicks")
+do
+    local pickerOpen = W.IsColorContextPickerOpen
+    W.IsColorContextPickerOpen = nil
+    Fire(watcher, "OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")
+    assert(not pop.shown and not watcher.events.GLOBAL_MOUSE_DOWN, "outside click on a host without picker state")
+    Click(grid.tiles[1], "LeftButton")
+    W.IsColorContextPickerOpen = function() return false end
+    Fire(watcher, "OnEvent", "GLOBAL_MOUSE_DOWN", "LeftButton")
+    assert(not pop.shown and not watcher.events.GLOBAL_MOUSE_DOWN, "a closed picker must not retain the spell popover")
+    W.IsColorContextPickerOpen = pickerOpen
+    Click(grid.tiles[1], "LeftButton")
+    assert(pop.shown and watcher.events.PLAYER_REGEN_DISABLED, "reopened popover must still close on combat")
+end
 combat = true
 focused = nil
 -- Even an invalidated editor must leave the spell list and its visibility marks alone in combat.

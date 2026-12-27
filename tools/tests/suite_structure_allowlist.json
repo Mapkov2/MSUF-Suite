@@ -3707,6 +3707,12 @@
   {
    "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
    "kind": "addon",
+   "reason": "MSUF 7.0 can open context colors without exposing picker state. Only hosts with the 8.0 query can distinguish picker clicks from outside clicks.",
+   "symbol": "W.IsColorContextPickerOpen"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
+   "kind": "addon",
    "reason": "MSUF Menu2 export (widgets, preview helpers, menu timer); the Retail (Main) and Classic MSUF menus do not provide the same ones",
    "symbol": "frame.IsMouseOver"
   },
