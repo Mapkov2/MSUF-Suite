@@ -187,7 +187,7 @@ end
 
 local mode = arg[3]
 -- Record separate differences and let Core choose the last matching owner of each field.
-local function CheckOverlap(session, name)
+local function CheckOverlap(session, name, enabled)
     local config = session.Activate(name)
     local db, variants = session.frames[name], session.V
     local function Resolve(location, spec, patch)
@@ -197,11 +197,15 @@ local function CheckOverlap(session, name)
     end
     local hidden = { hideItems = true, hideSpells = true, hideUnits = true }
     Resolve("solo", 63, {})
+    Check(config.enabled == enabled, name .. ": wrong base activation")
     Resolve("raid", 63, { revealModifier = SHIFT })
+    Check(config.enabled == enabled, "key alone changed visibility activation")
     Resolve("solo", 62, hidden)
     hidden.revealModifier = SHIFT
     Resolve("raid", 62, hidden)
+    Check(config.enabled == true, "the spec did not enable tooltip visibility")
     local base = Check(session.Suite.ProfileVariants.BaseProfile(name))
+    Check(base.suite.modules.tooltipVisibility.enabled == enabled, "the spec changed the base switch")
     Verify(base.suite.modules.tooltipVisibility, OldEffect(BASES[1]), "base during overlap")
     Check(variants.SetManual("Override"))
     hidden.revealModifier, hidden.hideUnits = NONE, false
@@ -220,22 +224,59 @@ local function CheckOverlap(session, name)
     variants.Restore()
 end
 
-if not mode or mode == "login" then
+if not mode or mode == "login" or mode == "edit" then
+    local name = "Edited"
+    local patch = { hideItems = true, hideSpells = true, hideUnits = true, revealModifier = SHIFT }
+    local saved = { frames = { [name] = { general = {}, profileVariants = Variants(patch) } },
+        suite = { schema = 1, activeProfile = name, profiles = { [name] = OldSuite(BASES[1]) } } }
+    local session = Login(saved, name)
+    local config, db = session.Activate(name), session.frames[name]
+    local variants, settings = session.V, session.Suite.Suite
+    Check(variants.BeginRecording("Raid"))
+    Check(settings.Set("tooltipVisibility", "revealModifier", CTRL))
+    Check(variants.SaveRecording())
+    Check(variants.Resolve(db, { location = "raid" }))
+    patch.revealModifier = CTRL
+    Verify(config, OldEffect(BASES[1], patch), "recorded Ctrl")
+    Check(settings.Set("tooltipVisibility", "revealModifier", 1))
+    Check(settings.Set("tooltipVisibility", "showUnits", 5))
+    Check(variants.BaseSnapshot(db, true))
+    variants.Restore()
+    Verify(config, OldEffect(BASES[1]), "base after key edit")
+    session = Login(session.Logout(), name)
+    config = session.Activate(name)
+    Check(session.V.Resolve(session.frames[name], { location = "raid" }))
+    Verify(config, { showItems = "Alt", showSpells = "Alt", showUnits = "never" }, "active edit after login")
+    session.V.Restore()
+end
+
+if not mode or mode == "login" or mode == "partial" then
     for _, reverse in ipairs({ false, true }) do
         local first = cases[1].name
         local saved = Stored(first)
         local schema = Variants({ revealModifier = SHIFT })
-        local other = Variants({ hideItems = true, hideUnits = true, hideSpells = true }).entries[1]
+        local other = Variants({ enabled = true, hideItems = true, hideUnits = true, hideSpells = true }).entries[1]
         other.name, other.conditions = "Spec", { specs = { ["62"] = true } }
         table.insert(schema.entries, reverse and 1 or 2, other)
         local manual = Variants({ revealModifier = NONE, hideUnits = false }).entries[1]
         manual.name, manual.conditions = "Override", { manual = true }
         schema.entries[3] = manual
         saved.frames[first].profileVariants = schema
-        local session = Login(saved, first)
-        CheckOverlap(session, first)
-        session = Login(session.Logout(), first)
-        CheckOverlap(session, first)
+        local names = { first, "Empty", "Missing", "Scalar", "Disabled" }
+        for i = 2, #names do
+            local name = names[i]
+            saved.frames[name] = Copy(saved.frames[first])
+            saved.suite.profiles[name] = OldSuite({})
+        end
+        saved.suite.profiles.Empty.suite.modules.tooltipVisibility = {}
+        saved.suite.profiles.Missing.suite.modules.tooltipVisibility = nil
+        saved.suite.profiles.Scalar.suite.modules.tooltipVisibility = false
+        saved.suite.profiles.Disabled.suite.modules.tooltipVisibility.enabled = false
+        local active = reverse and "Missing" or first
+        local session = Login(saved, active)
+        for _, name in ipairs(names) do CheckOverlap(session, name, name == first) end
+        session = Login(session.Logout(), active)
+        for _, name in ipairs(names) do CheckOverlap(session, name, name == first) end
         -- Core captures live edits at snapshot boundaries, including an edit back to the original display.
         local config, db = session.Activate(first), session.frames[first]
         Check(session.V.Resolve(db, { location = "solo", spec = 62 }))
@@ -245,6 +286,11 @@ if not mode or mode == "login" then
         Check(session.V.BaseSnapshot(db, true))
         Check(session.V.Resolve(db, { location = "raid", spec = 62 }))
         Check(config.showItems == 5 and config.showSpells == 4, "a deliberate Never was recaptured as an old hide switch")
+        Check(session.Suite.Suite.Set("tooltipVisibility", "revealModifier", CTRL))
+        Check(session.V.Resolve(db, { location = "raid", spec = 62 }))
+        Verify(config, { showItems = "never", showSpells = "Ctrl", showUnits = "Ctrl" }, "split key edit")
+        Check(session.V.Resolve(db, { location = "solo", spec = 62 }))
+        Check(config.revealModifier == 1 and config.showSpells == 5, "the spec took ownership of the raid key")
         session.V.Restore()
     end
 end
@@ -395,6 +441,14 @@ if not mode or mode == "import" then
         Check(active.V.BeginRecording("Raid"))
         Check(active.V.SaveRecording())
         Check(active.core.ProfileFields.Equal(before, db.profileVariants), "re-recording changed a full variant")
+        if size == 512 and key == SHIFT then
+            Check(active.V.BeginRecording("Raid"))
+            Check(active.Suite.Suite.Set("tooltipVisibility", "revealModifier", CTRL))
+            Check(active.V.SaveRecording())
+            Check(active.V.Resolve(db, { location = "raid" }))
+            Verify(config, OldEffect(base, { revealModifier = CTRL }), "inherited hides after Ctrl")
+            Check(#db.profileVariants.entries[1].patch == size, "a key edit added fields")
+        end
         active.V.Restore()
     end
     for _, size in ipairs({ 511, 512 }) do

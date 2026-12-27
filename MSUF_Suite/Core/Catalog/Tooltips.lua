@@ -112,8 +112,7 @@ local VISIBILITY_REVISION = 51
 local function HasKey(key) return key == 2 or key == 3 or key == 4 end
 
 function Suite.MigrateTooltipVisibility(modules, db)
-    local config = modules.tooltipVisibility
-    if type(config) ~= "table" then return end
+    local config = Suite.SuiteMigrationSteps.EnsureModule(modules, "tooltipVisibility")
     if type(db.moduleState) ~= "table" then db.moduleState = {} end
     local states = db.moduleState
     if type(states.tooltipVisibility) ~= "table" then states.tooltipVisibility = {} end
@@ -241,6 +240,15 @@ local function ReadInput(view, key)
     local value, input = view.config[key], view.inputs[key]
     if input then
         if value == view.display[key] then return input end
+        if key == "revealModifier" and input < 0 and value then
+            -- Keep the inherited hide mask when rebinding a held key. Today's Alt (1) was 4.
+            local oldKey = KeyNumber(input)
+            if HasKey(oldKey) then
+                input = input + oldKey - (value == 1 and 4 or value)
+                view.inputs[key], view.display[key] = input, value
+                return input
+            end
+        end
         -- A captured menu edit now owns this field, even if a later edit returns to the same display.
         view.inputs[key] = nil
     end
