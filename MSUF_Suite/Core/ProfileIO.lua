@@ -544,7 +544,7 @@ end
 -- migrations run first: a step may read a key the catalog has retired since
 -- the string was made.
 -- keep: modules whose character-bound settings a marked shared string keeps.
-function IO.PrepareTable(profile, shared, keep, nameplateKeys)
+function IO.PrepareTable(profile, shared, keep, nameplateKeys, plateSections)
     local modules = {}
     local why, hostSettings = IO.TableRefusal(profile, modules)
     if why then return nil, why end
@@ -564,7 +564,7 @@ function IO.PrepareTable(profile, shared, keep, nameplateKeys)
         result.suite.moduleState, result.suite.resetPreset = EditedState(profile), data.resetPreset
     end
     Suite.Suite.Migrate(result.suite)
-    -- A partial transfer carries migrated keys, never defaults supplied by normalization.
+    -- Partial transfers carry migrated keys and defer the palette until the destination look is known.
     if nameplateKeys then Suite.NameplateProfiles.MigratedKeys(nameplateKeys, data.modules[NAMEPLATES], modules[NAMEPLATES]) end
     result.suite.moduleState, result.suite.resetPreset = nil, nil
     for _, id in ipairs(Suite.SuiteOrder) do
@@ -572,7 +572,7 @@ function IO.PrepareTable(profile, shared, keep, nameplateKeys)
         DropRetired(spec, modules[id])
         if data.modules[id] and spec.prepareConfig then spec.prepareConfig(modules[id], nameplateKeys) end
     end
-    Suite.Suite.Normalize(result)
+    Suite.Suite.Normalize(result, plateSections and NAMEPLATES)
     if shared then
         Suite.Suite.SanitizeImport(result)
         ResetPersonal(result, keep)
@@ -641,7 +641,7 @@ function IO.EncodeNameplateProfile(settings, native, shared, options)
     local selected = Suite.NameplateProfiles.Selection(options)
     local profile, reason = IO.PrepareTable({ suite = { schema = 1,
         revision = Suite.Suite.MigrationRevision, modules = { [NAMEPLATES] = settings } },
-        nameplateCVars = native, nameplateShared = shared }, false)
+        nameplateCVars = native, nameplateShared = shared }, false, nil, nil, selected)
     if not profile then return nil, reason end
     local encoded = EncodeCompact({ addon = "MSUF_Suite", format = 2, module = NAMEPLATES,
         revision = profile.suite.revision,
@@ -713,9 +713,10 @@ function IO.PrepareModuleProfile(text, preservePersonal, includeBindings, reques
     end
     local id = envelope.module
     local revision = type(envelope.revision) == "number" and envelope.revision or nil
-    local plateKeys = id == NAMEPLATES and (requestedSections or envelope.nameplateSections) and (revision or 0) < Suite.Suite.MigrationRevision and {}
+    local selected = id == NAMEPLATES and Suite.NameplateProfiles.Selection(envelope, requestedSections) or nil
+    local plateKeys = selected and (revision or 0) < Suite.Suite.MigrationRevision and {}
     local clean, reason = IO.PrepareTable({ suite = { schema = 1, revision = revision, modules = { [id] = envelope.settings } } },
-        true, MarkedModules({ [id] = envelope.characterBound }), plateKeys)
+        true, MarkedModules({ [id] = envelope.characterBound }), plateKeys, selected)
     if not clean then return nil, nil, reason end
     if id == "mapQuickSwitch" then
         -- A former helper-only export changes only the integrated button.
@@ -737,7 +738,7 @@ function IO.PrepareModuleProfile(text, preservePersonal, includeBindings, reques
     end
     local companion, companionWhy = CompanionSettings(id, envelope, clean.suite.modules)
     if companionWhy then return nil, nil, companionWhy end
-    local native, shared, selected
+    local native, shared
     if id == NAMEPLATES then
         native = CleanNameplateCVars(envelope.nameplateCVars)
         shared, reason = Suite.HostBridge.NormalizeNameplateSettings(envelope.nameplateShared)
@@ -745,7 +746,6 @@ function IO.PrepareModuleProfile(text, preservePersonal, includeBindings, reques
         if envelope.nameplateSections ~= nil and type(envelope.nameplateSections) ~= "table" then
             return nil, nil, "Invalid nameplate import selection"
         end
-        selected = Suite.NameplateProfiles.Selection(envelope, requestedSections)
         settings = Suite.NameplateProfiles.FilterSettings(settings, selected, plateKeys or envelope.settings, revision)
         shared = Suite.NameplateProfiles.FilterShared(shared, selected)
         if selected and not selected.blizzard then native = nil end

@@ -310,6 +310,46 @@ do
     assert(P.ImportModule(original))
 end
 do
+    local opts = { nameplateSections = { layout = true, colors = true } }
+    local values, native = { classStyle = true }, { classStyle = false }
+    for _, kind in ipairs(Suite.NameplateKinds.List) do
+        values[kind .. "BorderColor"], values[kind .. "BackdropColor"] = "abcdef", "987654"
+        native[kind .. "Look"] = 2
+    end
+    local text = Encode({ addon = "MSUF_Suite", module = "nameplates", format = 2,
+        revision = S.MigrationRevision, settings = values, nameplateSections = opts.nameplateSections })
+    local function CheckDormant(settings, look)
+        for _, kind in ipairs(Suite.NameplateKinds.List) do
+            assert(settings[kind .. "Look"] == look)
+            assert(settings[kind .. "BorderColor"] == "abcdef", "partial border replaced for " .. kind)
+            assert(settings[kind .. "BackdropColor"] == "987654", "partial backdrop replaced for " .. kind)
+        end
+    end
+    assert(S.SetMany("nameplates", native))
+    local preview = assert(profiles.Inspect(text))
+    CheckDormant(preview.settings, nil)
+    CheckDormant(Decode(assert(IO.EncodeNameplateProfile(values, nil, nil, opts))).settings, nil)
+    assert(profiles.Save("Dormant", preview.text, true))
+    local saved = assert(profiles.Read("saved:Dormant"))
+    CheckDormant(Decode(saved).settings, nil)
+    local staged = Suite.CopyValue(Suite.DB.suite)
+    local id, incoming = IO.PrepareModuleProfile(text, true)
+    IO.MergeModuleSettings(staged, id, incoming)
+    CheckDormant(staged.modules.nameplates, 2)
+    assert(profiles.Apply(saved) and config.classStyle)
+    CheckDormant(config, 2)
+    CheckDormant(Decode(assert(P.ExportModule("nameplates"))).settings, 2)
+    assert(profiles.RestorePrevious() and not config.classStyle)
+    assert(S.Set("nameplates", "enemyLook", 3))
+    local mixed = assert(profiles.Inspect(saved))
+    local palette = Suite.DataTextLooks[Suite.SuiteLooks.indexes.classColor]
+    assert(mixed.settings.enemyBorderColor == palette.border and mixed.settings.enemyBackdropColor == palette.background)
+    assert(mixed.settings.neutralBorderColor == "abcdef" and mixed.settings.neutralBackdropColor == "987654")
+    CheckDormant(Decode(mixed.text).settings, nil)
+    assert(P.ImportModule(saved) and config.enemyBorderColor == palette.border and config.neutralBorderColor == "abcdef")
+    assert(profiles.Delete("saved:Dormant") and P.ImportModule(original))
+end
+do
     local db = Suite.DB.suite
     local global, records = db.globalLook, db.moduleLooks
     local function Pending(look, active)

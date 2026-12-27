@@ -185,7 +185,7 @@ S.Migrate = RunMigrations
 -- Idempotent: every module table exists and every rule holds a valid value.
 -- A raising prepareConfig or look refresh is reported; the rules still
 -- repair every value, so the module starts from a valid config.
-local function ApplyCatalogRules(modules)
+local function ApplyCatalogRules(modules, deferredLook)
     Dispatch(NS.SuiteLooks.RefreshClassColor)
     for i = 1, #S.order do
         local id = S.order[i]
@@ -194,7 +194,7 @@ local function ApplyCatalogRules(modules)
         for key, rule in pairs(spec.rules) do
             config[key] = RepairedValue(rule, config[key])
         end
-        Dispatch(NS.SuiteLooks.RefreshConfig, id, config)
+        if id ~= deferredLook then Dispatch(NS.SuiteLooks.RefreshConfig, id, config) end
     end
 end
 -- Returns the suite table of a profile, or nil when a newer build owns it.
@@ -212,12 +212,12 @@ local function SuiteTable(profile)
     db.moduleLooks = NS.SuiteLooks.CleanRecords(db.moduleLooks)
     return db
 end
-function S.Normalize(profile)
+function S.Normalize(profile, deferredLook)
     local db = SuiteTable(profile)
     if not db then return end
     RunMigrations(db)
     for i = 1, #REPAIRS do Dispatch(REPAIRS[i], db.modules, db) end
-    ApplyCatalogRules(db.modules)
+    ApplyCatalogRules(db.modules, deferredLook)
 end
 ------------------------------------------------------------------ looks
 -- The Skinning look is a deliberate suite-wide gesture. Keep the choice in
