@@ -5,7 +5,7 @@ local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return r
 local Page = P.CDMPage
 local M, UIParent = P.M, UIParent
 local ID, PAGE = Page.ID, Page.PAGE
-local KIND, ALIGN = P.Suite.CDM.KIND, P.Suite.CDM.ALIGN
+local KIND, ALIGN, GROW = P.Suite.CDM.KIND, P.Suite.CDM.ALIGN, P.Suite.CDM.GROW
 local SECTION = "suite_cooldownManager_preview"
 -- The + tile beside the drawing (canvas units).
 local PLUS, PLUS_GAP = 28, 6
@@ -66,9 +66,7 @@ local function HitLeave(self)
 end
 
 -- Drag within the drawing; an icon of a live bar also drops on another live
--- bar of its family. The flow (axis and direction from the first item to the
--- second) is read when the drag starts and when it reaches another bar; the
--- marker moves only when the target changes.
+-- bar of its family. Read the flow at drag start and on bar changes.
 local function DragCancel(drag)
     drag.host:SetScript("OnUpdate", nil)
     local hit, active = drag.hit, drag.active
@@ -91,6 +89,26 @@ local function DragCancel(drag)
 end
 local function Flow(drag, ui)
     drag.flowUi = ui
+    local view = ui.layoutView
+    local cooldown = ui.kind == KIND.COOLDOWN and not view.cooldownDuration
+    local later = cooldown and view.laterPerRow or 0
+    drag.perRow = nil
+    if (cooldown or ui.kind == KIND.AURA_ICON) and view.centerFirst and view.align == ALIGN.CENTER then
+        drag.perRow = view.perRow
+        drag.laterPerRow = later > 0 and later or view.perRow
+    end
+    if cooldown and ui.hitCount >= 2 then
+        local vertical = view.vertical
+        -- With one icon per occupied row, alignment can shift the centers farther sideways than along the stack.
+        if view.perRow == 1 and (later <= 1 or ui.hitCount == 2) then
+            local sign = vertical and 1 or -1
+            drag.axis = vertical and "x" or "y"
+            drag.sign = view.grow == GROW.UP and -sign or sign
+        else
+            drag.axis, drag.sign = vertical and "y" or "x", vertical and -1 or 1
+        end
+        return
+    end
     local axis, sign = "x", 1
     if ui.kind == KIND.AURA_BAR then axis, sign = "y", -1 end
     local first, second = ui.hits[1], ui.hits[2]
@@ -108,16 +126,13 @@ local function Flow(drag, ui)
         end
     end
     drag.axis, drag.sign = axis, sign
-    local keys = P.Suite.CDM.KEYS[BarSlot(ui)]
-    drag.centerOut = ui.kind ~= KIND.AURA_BAR and P.Get(ID, keys.align) == ALIGN.CENTER
-        and P.Get(ID, keys.centerFirst) == true
-    drag.perRow = drag.centerOut and (tonumber(P.Get(ID, keys.perRow)) or 1) or 1
 end
 -- Center-out icons alternate sides of the midpoint in list order.
 -- Each hit's outer half inserts after it; its inner half inserts before it.
 local function TargetSign(drag, target)
-    if not drag.centerOut or target.plus then return drag.sign end
-    local ordinal = (target.index - 1) % max(1, drag.perRow)
+    if not drag.perRow or target.plus then return drag.sign end
+    local ordinal = target.index - 1
+    if ordinal >= drag.perRow then ordinal = (ordinal - drag.perRow) % drag.laterPerRow end
     return ordinal > 0 and ordinal % 2 == 0 and -drag.sign or drag.sign
 end
 local function DragStart(drag)
@@ -142,7 +157,7 @@ local function Mark(drag, target, after)
         return
     end
     marker:ClearAllPoints()
-    local lead = after == (TargetSign(drag, target) > 0)
+    local lead = after == (drag.targetSign > 0)
     if drag.axis == "y" and not target.plus then
         marker:SetSize(max(8, (tonumber((target:GetWidth())) or 20) + 4), 2)
         marker:SetPoint("CENTER", target, lead and "TOP" or "BOTTOM", 0, 0)
@@ -167,7 +182,7 @@ local function After(drag, target, x, y)
     local scale = Page.Scale(target)
     if not (Page.Public(cx) and Page.Public(cy) and type(cx) == "number" and type(cy) == "number") then return false end
     local delta = drag.axis == "y" and (y / scale - cy) or (x / scale - cx)
-    return delta * TargetSign(drag, target) > 0
+    return delta * drag.targetSign > 0
 end
 local function DragTarget(drag, x, y)
     local ui = drag.hit.ui
@@ -189,7 +204,10 @@ local function DragTarget(drag, x, y)
         into, target = Page.ScreenDropTarget(ui.slot, drag.family)
         if into then drag.dropSlot, drag.dropUi = into.slot, into end
     end
-    if target and drag.flowUi ~= into then Flow(drag, into) end
+    if target and target ~= drag.dropHit then
+        if drag.flowUi ~= into then Flow(drag, into) end
+        drag.targetSign = TargetSign(drag, target)
+    end
     local after = target and After(drag, target, x, y) or false
     drag.dropHit, drag.dropAfter = target, after
     Mark(drag, target, after)
@@ -611,6 +629,7 @@ local function PaintHits(ui, frame, editable, spec, spells)
     end
     ui.host:ReleaseAll("hit", shown + 1)
     ui.hitCount, ui.kind = shown, frame and frame.kind or KIND.COOLDOWN
+    ui.layoutView = frame and frame.layoutView
     local plus, show = ui.plus, editable and frame ~= nil
     if show then
         local size = SizePlus(ui, shown > 0 and items[1])

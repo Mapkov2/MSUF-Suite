@@ -189,7 +189,7 @@ function Preview.EditorBar(slot, out)
         end
     end
     for i = count + 1, out.count or 0 do out.items[i], out.keys[i] = nil, nil end
-    out.anchor, out.count = bar.frame, count
+    out.anchor, out.count, out.layoutView = bar.frame, count, view
     out.kind = cooldown and view.cooldownDuration and KIND.AURA_BAR or view.kind
     return true
 end

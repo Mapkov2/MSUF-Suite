@@ -610,6 +610,11 @@ InstallRuntime = function()
     -- Like Preview.lua's canvas: per drawn item its region (icon, or row for
     -- buff bars), entry key (false for a sample) and dim flag, capped by
     -- the bar's icon limit; regions are pooled.
+    local function LayoutView(slot)
+        local cfg, keys = Config(), CDM.KEYS[slot]
+        return { centerFirst = cfg[keys.centerFirst], align = cfg[keys.align], perRow = cfg[keys.perRow], grow = cfg[keys.grow],
+            laterPerRow = cfg[keys.laterPerRow], vertical = cfg[keys.vertical], cooldownDuration = cfg[keys.cooldownDuration] }
+    end
     S.CooldownManagerRenderPreview = function(parent, slot, w, h)
         runtime.rendered = { parent = parent, slot = slot, w = w, h = h }
         local frame = runtime.frame or Widget("Frame", parent)
@@ -631,7 +636,7 @@ InstallRuntime = function()
         local count = n
         frame.items = kind == 3 and frame.rows or frame.icons
         for i = 1, count do frame.items[i] = frame.items[i] or Widget(kind == 3 and "Row" or "Icon", frame) end
-        frame.count, frame.kind = count, kind
+        frame.count, frame.kind, frame.layoutView = count, kind, LayoutView(slot)
         frame.reflowing = runtime.reflowCanvas and runtime.simulate and kind == CDM.KIND.AURA_ICON
         return frame
     end
@@ -653,6 +658,7 @@ InstallRuntime = function()
         local hud = runtime.hud[slot]
         if not (hud and runtime.previewOn and Config()[slot .. "_on"]) then return false end
         out.anchor, out.count, out.kind = hud.anchor, hud.count or 1, (slot == "ess" or slot == "uti") and 1 or 2
+        out.layoutView = LayoutView(slot)
         local spell = hud.key and CATALOG[hud.key]
         out.items[1], out.keys[1] = hud.icon, hud.key
         out.tiles[1] = spell and { key = hud.key, name = spell.name, family = spell.family, texture = spell.texture } or nil
@@ -3130,6 +3136,9 @@ do
         and ui.previewLine.text == HINT, "Undo under the preview must bring the spell back")
 
     -- Whole-row Center retains left-to-right insertion on every tile.
+    local previousVertical = Config().ess_vertical
+    Config().ess_vertical = false
+    M.RequestRefresh()
     hits[1].cx,hits[2].cx,hits[3].cx=80,120,160
     for i=1,3 do hits[i].cy=50 end
     cursorX,cursorY=80,50
@@ -3143,6 +3152,113 @@ do
     -- Center-out cooldowns are drawn in list order: center, right, left.
     -- The outer half of each icon inserts after it; the inner half before.
     Config()[CDM.KEYS.ess.centerFirst]=true
+    do
+        local cfg, lists = Config(), Lists()
+        local per, later, vertical, timer = cfg.ess_perRow, cfg.ess_laterPerRow, cfg.ess_vertical, cfg.ess_cooldownDuration
+        lists.specs[62].ess = { "b3", "b1", "i5512", "s4", "s5", "s6", "s7", "s8", "s9" }
+        cfg.listsData = assert(encodeLists(lists))
+        cfg.ess_perRow, cfg.ess_laterPerRow, cfg.ess_vertical = 3, 2, false
+        M.RequestRefresh()
+        assert(ui.hitCount == 9 and hits[9].key == "s9")
+        -- The last row starts at eight. Nine is right of center, unlike a uniform three-wide grid.
+        hits[1].cx, hits[2].cx, hits[9].cx = 100, 140, 140
+        hits[1].cy, hits[2].cy, hits[9].cy = 170, 170, 50
+        cursorX, cursorY = 100, 170
+        Fire(hits[1], "OnMouseDown", "LeftButton")
+        hits[9].mouseOver = true
+        cursorX, cursorY = 135, 50
+        Fire(drag.host, "OnUpdate", 0.01)
+        assert(drag.dropHit == hits[9] and not drag.dropAfter and drag.marker.points[1][3] == "LEFT", "mixed row inner half")
+        cursorX = 145
+        Fire(drag.host, "OnUpdate", 0.01)
+        assert(drag.dropAfter and drag.marker.points[1][3] == "RIGHT", "mixed row outer half")
+        writes = historyWrites
+        Fire(hits[1], "OnMouseUp", "LeftButton")
+        hits[9].mouseOver = false
+        assert(Keys("ess") == "b1,i5512,s4,s5,s6,s7,s8,s9,b3" and historyWrites == writes + 1, "mixed row saved order")
+
+        cfg.listsData, cfg.ess_cooldownDuration, cfg.ess_laterPerRow = listsBefore, true, 0
+        M.RequestRefresh()
+        hits[1].cx, hits[2].cx, hits[3].cx = 100, 100, 100
+        hits[1].cy, hits[2].cy, hits[3].cy = 130, 90, 50
+        cursorX, cursorY = 100, 130
+        Fire(hits[1], "OnMouseDown", "LeftButton")
+        hits[3].mouseOver, cursorY = true, 45
+        Fire(drag.host, "OnUpdate", 0.01)
+        assert(drag.dropAfter and drag.marker.points[1][3] == "BOTTOM", "timer rows ignore saved center-first")
+        Page.CancelPreviewDrag(drag)
+        hits[3].mouseOver = false
+        -- Use real grid positions, including More rows wrapping a saved width of three after one icon.
+        local engine = { Const = CDM }
+        assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Grid.lua"))("Suite", { CDM = engine, NS = Suite })
+        local grid, offsets, hud = engine.Grid, {}, assert(runtime.Surface("ess"))
+        lists.specs[62].ess = { "b3", "b1" }
+        local pair = assert(encodeLists(lists))
+        cfg.ess_cooldownDuration = false
+        local function CheckDrop(surface, view, n, dx, dy, after, label)
+            local data = n == 2 and pair or listsBefore
+            if cfg.listsData ~= data or canvas.count ~= n then
+                cfg.listsData = data
+                M.RequestRefresh()
+            end
+            canvas.layoutView = view
+            Page.PaintPreviewIcons(surface, canvas, true, 62)
+            assert(surface.hitCount == n, label)
+            local buttons, state = surface.hits, surface.drag
+            for i = 1, n do
+                local w, h = grid.Footprint(view, i, 1)
+                buttons[i].cx, buttons[i].cy = 100 + offsets[2*i-1] + w/2, 200 + offsets[2*i] - h/2
+            end
+            local first, target = buttons[1], buttons[n]
+            if view.size == 16 and not view.vertical and view.align ~= CDM.ALIGN.CENTER then
+                assert(math.abs(target.cx - first.cx) == 32 and math.abs(target.cy - first.cy) == 26, label .. " diagonal")
+            end
+            cursorX, cursorY = first.cx, first.cy
+            Fire(first, "OnMouseDown", "LeftButton")
+            target.mouseOver = true
+            cursorX, cursorY = target.cx + dx, target.cy + dy
+            Fire(state.host, "OnUpdate", 0.01)
+            local edge = dx > 0 and "RIGHT" or dx < 0 and "LEFT" or dy > 0 and "TOP" or "BOTTOM"
+            assert(state.dropHit == target and state.dropAfter == after and state.marker.points[1][3] == edge, label .. " " .. edge)
+            local previous = historyWrites
+            Fire(first, "OnMouseUp", "LeftButton")
+            target.mouseOver = false
+            local expected = n == 2 and (after and "b1,b3" or "b3,b1") or (after and "b1,i5512,b3" or "b1,b3,i5512")
+            assert(Keys("ess") == expected and historyWrites == previous + (n == 2 and not after and 0 or 1), label .. " saved order")
+        end
+        local function CheckRows(n, laterCount, align, size, laterSize, height, spacing)
+            for bits = 0, 7 do
+                local column, up, center = bits >= 4, bits % 4 >= 2, bits % 2 == 1
+                local view = { kind = CDM.KIND.COOLDOWN, perRow = 1, laterPerRow = laterCount, vertical = column,
+                    grow = up and CDM.GROW.UP or CDM.GROW.DOWN, align = align, centerFirst = center,
+                    size = size, laterSize = laterSize, height = height, spacing = spacing }
+                grid.Offsets(view, n, offsets, 1)
+                -- With equal sizes the last two centers share one coordinate. Unequal pairs advance across rows.
+                local dx, dy = offsets[2*n-1] - offsets[2*n-3], offsets[2*n] - offsets[2*n-2]
+                if laterSize > 0 then
+                    if column then dy = 0 else dx = 0 end
+                end
+                assert((dx == 0) ~= (dy == 0))
+                dx, dy = dx == 0 and 0 or dx > 0 and 5 or -5, dy == 0 and 0 or dy > 0 and 5 or -5
+                for _, surface in ipairs({ ui, hud }) do
+                    local label = table.concat({ surface.slot or "canvas", n, laterCount, align, size, laterSize, bits }, "/")
+                    CheckDrop(surface, view, n, -dx, -dy, false, label)
+                    CheckDrop(surface, view, n, dx, dy, true, label)
+                end
+            end
+        end
+        for n = 2, 3 do
+            for width = 0, 2 do CheckRows(n, width, CDM.ALIGN.CENTER, 32, 0, 100, 4) end
+        end
+        for _, align in ipairs({ CDM.ALIGN.START, CDM.ALIGN.END, CDM.ALIGN.CENTER }) do
+            CheckRows(2, 2, align, 16, 80, 50, 2)
+            CheckRows(2, 2, align, 96, 32, 40, 4)
+        end
+        cfg.listsData = listsBefore
+        cfg.ess_perRow, cfg.ess_laterPerRow, cfg.ess_vertical, cfg.ess_cooldownDuration = per, later, vertical, timer
+        M.RequestRefresh()
+        runtime.editor(true)
+    end
     hits[1].cx, hits[2].cx, hits[3].cx = 100, 140, 60
     for i = 1, 3 do hits[i].cy = 50 end
     cursorX, cursorY = 100, 50
@@ -3338,6 +3454,7 @@ do
 
     Page.ClearNote()
     Config()[CDM.KEYS.ess.centerFirst]=nil
+    Config().ess_vertical = previousVertical
     Config().listsData = listsBefore
     picker.set("ess")
     M.RequestRefresh()
