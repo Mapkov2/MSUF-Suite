@@ -43,17 +43,21 @@ local function Place(ui, host, config)
 
     local target = ui.feedTarget
     if not target then
-        target = CreateFrame("Button", nil, ui.stage)
+        target = CreateFrame("Button", nil, host)
         target.layer, target.label = "feed", "Loot feed"
         target.level = ui.stage:GetFrameLevel() + 18
         target:SetFrameLevel(target.level)
         P.HM.SkipHistoryCheckpoint(target)
         ui.moves:Add("feed", target, function() return 0, 0 end, nil, {})
         ui.feedTarget = target
+        target:SetAllPoints(host)
+        -- The controller keeps hidden selections, but a fade can finish between paints.
+        host:SetScript("OnHide", function()
+            if ui.moves:Selected() == target then ui.moves:Select(nil) end
+            if ui.grips and ui.grips.active and ui.grips.active.handle == target then ui.grips:Hide() end
+        end)
     end
-    target:ClearAllPoints()
-    target:SetAllPoints(host)
-    target:SetShown(host:IsShown() and not P.Combat())
+    target:SetShown(not P.Combat())
 end
 
 local function Step(ui)
@@ -64,8 +68,7 @@ local function Step(ui)
     local key = #shown > 0 and (shown[1].name .. #shown) or ""
     if key ~= ui.feedKey then
         ui.feedKey = key
-        local host = S.DrawLootFeedPreview(ui.stage, config, shown, "step", Viewport(ui))
-        if host then Place(ui, host, config) end
+        S.DrawLootFeedPreview(ui.stage, config, shown, "step", Viewport(ui))
     end
     return true
 end
