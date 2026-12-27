@@ -51,6 +51,9 @@ function Extras.AggroHealth(editor, s, m, hex)
         s.pulseMask = Style.ReplaceSlantedMask(s.healthPulse, s.pulseMask, mask)
         s.healthPulse:Show()
     elseif s.healthPulse then s.healthPulse:Hide() end
+    if enabled and m.showCast and m.styled and Get(m, "castHealthColors") and not State.Get(editor, "interrupted") then
+        return Get(m, State.Get(editor, "uninterruptible") and "castHealthLocked" or "castHealthInterruptible")
+    end
     if aggro and Get(m, "enemyAggroFillEnabled") then return Get(m, "enemyAggroFillColor") end
     if enabled and Get(m, "enemyBaseFillEnabled") then return Get(m, "enemyBaseFillColor") end
     return hex

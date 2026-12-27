@@ -820,4 +820,20 @@ do
     end
     env.NamePlateSetupOptions = savedSetup
 end
+-- Both tabs share a sample, but each cast uses the active type's own health colors.
+for _, scope in ipairs({ "enemy", "neutral" }) do
+    Workspace.PickTab(scope)
+    local ui = Workspace.ui.preview
+    local sample = ui.samplesByPrefix.enemy
+    local normal, locked = scope == "enemy" and "ff00ff" or "12abcd", scope == "enemy" and "00ff00" or "ef3412"
+    assert(P.SetMany(ID, { [scope .. "CastHealthColors"] = true, [scope .. "CastHealthInterruptible"] = normal,
+        [scope .. "CastHealthLocked"] = locked, [scope .. "InterruptFeedbackEnabled"] = true }))
+    assert(Tools.SetSample(ui, "castingSample", false))
+    local base = sample.healthFillColor
+    assert(Tools.SetSample(ui, "castingSample", true) and sample.cast:IsShown() and sample.healthFillColor == normal, scope .. " cast")
+    assert(Tools.SetSample(ui, "interruptedSample", true) and sample.healthFillColor == base, scope .. " interrupted")
+    assert(Tools.SetSample(ui, "interruptedSample", false) and sample.healthFillColor == normal, scope .. " resumed")
+    assert(Tools.SetSample(ui, "uninterruptibleSample", true) and sample.healthFillColor == locked, scope .. " locked")
+    assert(Tools.SetSample(ui, "castingSample", false) and sample.healthFillColor == base, scope .. " ended")
+end
 print("ok Nameplates true preview (" .. flavor .. ")")
