@@ -1079,10 +1079,12 @@ do
         assert(key == "suite.cdm.resetHome")
         accept()
     end
-    local function ResetRows(slot, on, anchor, converter, expectedY)
+    local function ResetRows(slot, on, anchor, converter, expectedY, extra)
         local k, pick = CDM.KEYS[slot]
-        assert(P.SetMany(ID, { [k.on] = on, [k.anchor] = anchor, [k.x] = 5, [k.y] = 30 }))
-        assert(mod.nav.Reveal(k.perRow, { kind = slot, quiet = true }))
+        local values = { [k.on] = on, [k.anchor] = anchor, [k.x] = 5, [k.y] = 30 }
+        for suffix, value in pairs(extra or {}) do values[k[suffix]] = value end
+        assert(P.SetMany(ID, values))
+        assert(mod.nav.Reveal(extra and k.anchor or k.perRow, { kind = slot, quiet = true }))
         S.CooldownManagerConvertAnchor = converter
         P.W.OpenDropdown = function(_, items, _, choose)
             for _, item in ipairs(items) do if item.value == "sectionReset" then pick = choose end end
@@ -1092,11 +1094,15 @@ do
         P.W.OpenDropdown = dropdown
         local steps = #M.historyUndo
         pick("sectionReset")
+        for suffix in pairs(extra or {}) do
+            assert(P.Get(ID, k[suffix]) == rules[k[suffix]].default, "reset skipped " .. suffix)
+        end
         assert(P.Get(ID, k.on) == on and P.Get(ID, k.anchor) == rules[k.anchor].default
             and P.Get(ID, k.x) == 0 and P.Get(ID, k.y) == expectedY,
             slot .. " Rows and size reset used the old anchor, Y = " .. P.Get(ID, k.y))
         assert(#M.historyUndo == steps + 1 and M.Undo() and P.Get(ID, k.anchor) == anchor
             and P.Get(ID, k.x) == 5 and P.Get(ID, k.y) == 30, "Rows and size did not undo as one step")
+        for suffix, value in pairs(extra or {}) do assert(P.Get(ID, k[suffix]) == value, suffix) end
         assert(M.Undo()) -- restore the fixture
     end
     local player = rules[CDM.KEYS.def.anchor].default
@@ -1105,6 +1111,14 @@ do
     ResetRows("def", true, CDM.ANCHOR.FREE, nil, 0)
     ResetRows("ess", false, player, function(_, anchor) return { ess_anchor = anchor, essOnViewer = false } end, defaultY)
     ResetRows("ess", true, player, nil, defaultY)
+    ResetRows("ess", true, player, nil, defaultY, {
+        cooldownDuration = true, size = 64, perRow = 4, height = 60, vertical = true,
+        align = 2, centerFirst = true, laterPerRow = 3, laterSize = 24,
+    })
+    for _, cursor in ipairs({ false, true }) do
+        ResetRows("uti", true, cursor and rules[CDM.KEYS.uti.anchor].default or CDM.ANCHOR.FREE, nil, rules[CDM.KEYS.uti.y].default,
+            { followCursor = cursor, emptyX = 50, emptyY = -30 })
+    end
     S.CooldownManagerConvertAnchor, P.Confirm = convert, confirm
 end
 -- The attachment picker locks when a bar is off. Its reset and the bar reset still work.

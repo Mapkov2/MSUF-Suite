@@ -706,7 +706,7 @@ local function ResetHome(home, slot)
     if Page.selected ~= slot then return end
     local rules = {}
     for _, suffix in ipairs(home.suffixes) do
-        if suffix ~= "name" and suffix ~= "kind" and suffix ~= "on" and Page.Relevant(slot, suffix) then
+        if suffix ~= "name" and suffix ~= "kind" and suffix ~= "on" and Page.Relevant(slot, suffix, true) then
             rules[#rules + 1] = RULES[KEYS[slot][suffix]]
         end
     end
