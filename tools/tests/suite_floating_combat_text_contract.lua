@@ -669,7 +669,56 @@ local function CheckForeverGainFeeds()
     eventReads = 0
 end
 CheckForeverGainFeeds()
-
+local function CheckVisibleRollovers()
+    local oldLevel, oldXP, oldMax = level, xp, maxXP
+    local cases = {
+        {ready=true}, {}, {early=25}, {early=35, settled=35}, {early=900}, {early=900, settled=900}, {atLevel=900},
+        {consecutive=true, duplicate=true}, {consecutive=true},
+    }
+    for _, notices in ipairs({true, false}) do
+        for _, case in ipairs(cases) do
+            level, xp, maxXP, M.config.showXP, M.config.showLevelUp = 10, 900, 1000, true, notices
+            M:Refresh()
+            local count, timers, events = paints, #pendingTimers, context.directFrame.events
+            inCombat, xp = not notices, 25
+            Emit("PLAYER_XP_UPDATE", "player")
+            assert(not M.worldTextHidden and paints == count and M.xpValue == 900)
+            level, maxXP, xp = case.ready and 11 or 10, case.ready and 1200 or 1000, case.atLevel or 25
+            Emit("PLAYER_LEVEL_UP", 11)
+            assert(paints == count + (notices and 2 or 1) and D.slots[D.cursor].text.format == "+%s XP" and D.slots[D.cursor].text.amount == 125)
+            assert(M.xpLevel == 11 and M.xpValue == 25 and #pendingTimers == timers and not not events.PLAYER_LEVEL_UP == notices)
+            if case.early then
+                xp, count = case.early, paints + (case.early == 35 and 1 or 0)
+                Emit("PLAYER_XP_UPDATE", "player")
+                assert(paints == count and M.xpValue == (xp == 35 and 35 or 25), "Wrong XP before UnitLevel caught up")
+                Emit("PLAYER_XP_UPDATE", "player")
+                assert(paints == count and M.xpLevel == 11 and (xp ~= 35 or D.slots[D.cursor].text.amount == 10))
+            end
+            level, maxXP, xp, count = 11, 1200, case.settled or 25, paints
+            Emit("PLAYER_LEVEL_CHANGED", 10, 11, true)
+            assert(M.xpValue == xp and not events.PLAYER_LEVEL_CHANGED and paints == count + (xp == 900 and 1 or 0), "Confirmed XP was not reconciled")
+            assert(M.xpLevel == 11 and M.xpMax == 1200, "Level confirmation left the previous XP maximum")
+            if case.consecutive then
+                if case.duplicate then Emit("PLAYER_XP_UPDATE", "player") end
+                assert(paints == count and M.xpValue == 25 and M.xpMax == 1200)
+                level, xp, maxXP = 12, 15, 1400
+                Emit("PLAYER_XP_UPDATE", "player")
+                assert(paints == count + 1 and D.slots[D.cursor].text.amount == 1190, "Second rollover used a stale XP maximum")
+                Emit("PLAYER_LEVEL_UP", 12)
+                Emit("PLAYER_LEVEL_CHANGED", 11, 12, true)
+                assert(paints == count + (notices and 2 or 1) and M.xpLevel == 12 and M.xpValue == 15 and M.xpMax == 1400)
+                assert(not events.PLAYER_LEVEL_CHANGED and not not events.PLAYER_LEVEL_UP == notices and #pendingTimers == timers)
+            end
+            inCombat, xp, count = false, xp + 10, paints
+            Emit("PLAYER_XP_UPDATE", "player")
+            assert(paints == count + 1 and D.slots[D.cursor].text.amount == 10 and M.xpValue == xp and M.xpMax == maxXP)
+            M.config.showXP, M.config.showLevelUp = false, true
+            M:Refresh()
+        end
+    end
+    level, xp, maxXP = oldLevel, oldXP, oldMax
+end
+CheckVisibleRollovers()
 M.active = false
 M:Disable()
 CheckOwners()
@@ -723,6 +772,7 @@ assert(paints == prev, "Default settings displayed extra XP")
 Emit("PLAYER_LEVEL_UP", level)
 assert(D.slots[D.cursor].text.format == "Level %d", "Default XP setting disabled level-up notices")
 
+CheckVisibleRollovers()
 M.config.showXP, M.config.gainSide = true, 1
 M:Refresh()
 xp = xp + 40

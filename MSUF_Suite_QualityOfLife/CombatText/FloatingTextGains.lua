@@ -89,15 +89,44 @@ local function CombatText(self, _, messageType)
     end
 end
 
-local function XP()
-    local level, current, maximum = UnitLevel("player"), UnitXP("player"), UnitXPMax("player")
-    if S.Finite(level) and S.Finite(current) and S.Finite(maximum)
-        and level > 0 and current >= 0 and maximum >= 0 then
+local function XP(level)
+    if not level then
+        level = UnitLevel("player")
+        if not S.Finite(level) or level <= 0 then return end
+    end
+    local current, maximum = UnitXP("player"), UnitXPMax("player")
+    if S.Finite(current) and S.Finite(maximum) and current >= 0 and maximum >= 0 then
         return level, current, maximum
     end
 end
 
+local RefreshLevelEvent
+
+local function SetXPRollover(self, pending)
+    self.xpRollover = pending
+    -- With notices off, only an unresolved rollover needs the level event.
+    if not self.display.enabled.level and not self.worldTextHidden then RefreshLevelEvent(self) end
+end
+
+local ConfirmXP
+
+local function AwaitXPConfirmation(self)
+    if self.xpConfirming then return end
+    self.xpConfirming = true
+    self.context:Event("PLAYER_LEVEL_CHANGED", ConfirmXP, DIRECT)
+end
+
+local function ClearXPAnnouncement(self)
+    self.xpBeforeRollover = nil
+    if self.xpConfirming then
+        self.xpConfirming = nil
+        self.context:RemoveEvent("PLAYER_LEVEL_CHANGED")
+    end
+end
+
 local function SeedXP(self)
+    if self.xpBeforeRollover then ClearXPAnnouncement(self) end
+    if self.xpRollover then SetXPRollover(self, nil) end
     if self.listeningXP then self.xpLevel, self.xpValue, self.xpMax = XP() end
 end
 
@@ -121,15 +150,44 @@ local function ProgressDelta(level, current, previousLevel, previous, previousMa
     end
 end
 
-local function ReconcileXP(self)
-    local level, current, maximum = XP()
+local function ReconcileXP(self, announcedLevel)
+    local level, current, maximum = XP(announcedLevel)
     if not level then return end
     local previousLevel, previous, previousMax = self.xpLevel, self.xpValue, self.xpMax
-    -- The rollover can update the counter before the unit's level.
-    if level == previousLevel and current < previous then return end
+    if level ~= previousLevel then
+        if self.xpBeforeRollover and level + 1 == previousLevel then
+            if current <= previous then return end
+            -- Only the applied level distinguishes a replay from a gain to the same value.
+            if current == self.xpBeforeRollover then
+                AwaitXPConfirmation(self)
+                return
+            end
+            level, maximum = previousLevel, previousMax
+        else
+            if self.xpBeforeRollover then ClearXPAnnouncement(self) end
+            if announcedLevel then
+                self.xpBeforeRollover = previous
+                -- The announced level can still carry the previous level's XP maximum.
+                if current ~= self.xpRollover or maximum == previousMax then
+                    current = self.xpRollover
+                    AwaitXPConfirmation(self)
+                end
+            end
+        end
+    elseif current < previous then
+        if not self.xpRollover then SetXPRollover(self, current) end
+        return
+    elseif self.xpBeforeRollover then
+        ClearXPAnnouncement(self)
+    end
+    if self.xpRollover then SetXPRollover(self, nil) end
     self.xpLevel, self.xpValue, self.xpMax = level, current, maximum
     local gain = ProgressDelta(level, current, previousLevel, previous, previousMax)
     if gain and gain > 0 then self.display:Show("xp", false, XP_FORMAT, gain) end
+end
+
+ConfirmXP = function(self)
+    ReconcileXP(self)
 end
 
 local function RecheckXP(self)
@@ -151,8 +209,16 @@ local function XPChanged(self, _, unit)
 end
 
 local function LevelUp(self, _, level)
-    if self.listeningXP and self.worldTextHidden then QueueXP(self) end
-    if self.display.enabled.level and S.Finite(level) then self.display:Show("gain", true, LEVEL_FORMAT, level) end
+    local notice = self.display.enabled.level
+    if self.listeningXP and self.worldTextHidden then
+        QueueXP(self)
+        if not notice then return end
+    end
+    local readable = S.Finite(level)
+    if notice and readable then self.display:Show("gain", true, LEVEL_FORMAT, level) end
+    if self.xpRollover and not self.worldTextHidden then
+        ReconcileXP(self, readable and level == self.xpLevel + 1 and level or nil)
+    end
 end
 
 local function SeedHonor(self)
@@ -235,6 +301,11 @@ local function SetEvent(context, event, callback, active)
     if active then context:Event(event, callback, DIRECT) else context:RemoveEvent(event) end
 end
 
+RefreshLevelEvent = function(self)
+    local needed = self.display.enabled.level or self.xpRollover or (self.listeningXP and self.worldTextHidden)
+    SetEvent(self.context, "PLAYER_LEVEL_UP", LevelUp, needed and Feed.LevelUp())
+end
+
 local function RefreshPlayerGains(self, enabled, context)
     -- The world-text renderer can be hidden while the player's own counters
     -- continue updating. Use one source per gain to avoid double messages.
@@ -262,12 +333,17 @@ function Gains.Refresh(self)
     local xp = (enabled.xp or self.worldTextHidden) and Feed.Experience() or false
     if self.listeningXP ~= xp then
         self.listeningXP = xp
-        if xp then SeedXP(self) else self.xpLevel, self.xpValue, self.xpMax = nil, nil, nil end
+        if xp then
+            SeedXP(self)
+        else
+            ClearXPAnnouncement(self)
+            self.xpLevel, self.xpValue, self.xpMax, self.xpRollover = nil, nil, nil, nil
+        end
         SetEvent(context, "PLAYER_XP_UPDATE", XPChanged, xp)
     end
     local replaceXP = xp and self.worldTextHidden
     SetEvent(context, "CHAT_MSG_COMBAT_XP_GAIN", QueueXP, replaceXP)
-    SetEvent(context, "PLAYER_LEVEL_UP", LevelUp, (enabled.level or replaceXP) and Feed.LevelUp())
+    RefreshLevelEvent(self)
     RefreshPlayerGains(self, enabled, context)
     local gains = (enabled.reputation or enabled.power or enabled.honor) and Feed.Gains()
     if self.listeningGains ~= gains then
@@ -280,7 +356,8 @@ function Gains.Refresh(self)
 end
 
 function Gains.Disable(self)
-    self.listeningGains = nil
+    ClearXPAnnouncement(self)
+    self.listeningGains, self.xpRollover = nil, nil
     self.listeningXP, self.xpLevel, self.xpValue, self.xpMax, self.xpRecheck = nil, nil, nil, nil, nil
     self.listeningHonor, self.honorLevel, self.honorValue, self.honorMax = nil, nil, nil, nil
     self.powerValues, self.powerGains = nil, nil
