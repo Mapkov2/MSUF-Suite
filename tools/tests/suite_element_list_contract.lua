@@ -29,3 +29,46 @@ row.status.SetPoint = function(self, _, _, _, _, y) self.y = y end
 P.ElementList.Place(row, {}, 0, 152)
 assert(row.text.width >= row.text:GetUnboundedStringWidth() and row.sub.width == row.text.width
     and row.status.y <= -3 - 17 - 14 and row._placeH >= -row.status.y + 17, "long status erased the home title")
+
+-- Heading has already translated the key. Only English menus need the long section name.
+local function CheckSection(client, host, key, translated, expected)
+    local function Frame()
+        return { CreateTexture = Frame, SetPoint = Noop, ClearAllPoints = Noop, SetHeight = Noop,
+            SetJustifyH = Noop, SetWordWrap = Noop, SetMaxLines = Noop, SetNonSpaceWrap = Noop,
+            EnableMouse = Noop, SetColorTexture = Noop, SetTextColor = Noop, SetScript = Noop,
+            HookScript = Noop, SetShown = Noop }
+    end
+    local scope = setmetatable({ CreateFrame = Frame, GetTime = function() return 1 end,
+        GetLocale = function() return client end }, { __index = _G })
+    local white = { 1, 1, 1 }
+    local theme = { colors = { accent = white, text = white, muted = white }, ApplyMenuFont = Noop,
+        controlHeights = { switchList = 16, buttonMini = 20 }, EditorRole = Noop }
+    function theme.Font(_, _, text)
+        local font = Frame()
+        font.text = text == key and translated or text
+        return font
+    end
+    local options = { M = {}, T = theme, SetTranslatedText = P.SetTranslatedText,
+        Suite = { HostBridge = { Namespace = function() return host end } },
+        BasicsPanel = { Surface = Noop, AttachScroll = function(panel) panel.clip, panel.content = Frame(), Frame() end } }
+    for _, name in ipairs({ "ElementList.lua", "ElementListOptions.lua" }) do
+        local chunk = assert(loadfile(menu .. name, "t", scope))
+        if setfenv then setfenv(chunk, scope) end
+        chunk("Options", options)
+    end
+    local model = { OPTIONS = { dimOff = true }, LIST = {}, GROUPS = {
+        { id = "section", title = key, section = true }, { id = "ordinary", title = key } } }
+    local headers = options.ElementList.Build(Frame(), {}, model, {}).headers
+    assert(headers.ordinary.title.text == translated, "ordinary heading lost its translation")
+    assert(headers.section.title.text == expected, client .. " section showed " .. headers.section.title.text .. " instead of " .. expected)
+end
+local german = { GetEffectiveLocale = function() return "deDE" end, PendingLocale = "enUS" }
+CheckSection("enUS", german, "Bars", "Balken", "Balken")
+CheckSection("enGB", german, "Auras", "Auren", "Auren")
+CheckSection("frFR", german, "Appearance", "Aussehen", "Aussehen")
+CheckSection("deDE", { LOCALE = "deDE" }, "Alerts", "Hinweise", "Hinweise")
+CheckSection("enUS", { LOCALE = "deDE" }, "Bars", "Balken", "Balken")
+CheckSection("deDE", { GetEffectiveLocale = function() return "enUS" end }, "Indicators", "Icons", "Indicators")
+CheckSection("frFR", { LOCALE = "enGB" }, "Indicators", "Icons", "Indicators")
+CheckSection("enGB", nil, "Indicators", "Icons", "Indicators")
+CheckSection("deDE", {}, "Bars", "Balken", "Balken")

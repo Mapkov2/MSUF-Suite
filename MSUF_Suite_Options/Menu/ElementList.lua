@@ -701,9 +701,15 @@ local function FitCaption(header, free, natural)
     end
 end
 
+-- The active menu language lasts until reload. Do not cache a missing host.
+local sectionLocale
 -- Section labels are passive. The muted explanation for dimmed homes keeps its own style.
 local function StyleSection(header, title)
-    local color, locale = Accent(), GetLocale()
+    if not sectionLocale then
+        local host = P.Suite.HostBridge.Namespace()
+        sectionLocale = host and (host.GetEffectiveLocale and host.GetEffectiveLocale() or host.LOCALE)
+    end
+    local color, locale = Accent(), sectionLocale or GetLocale()
     header:EnableMouse(false)
     header.baseHeight, header.labelInset, header.fitCaption = 24, 16, FitCaption
     header.title:ClearAllPoints()
