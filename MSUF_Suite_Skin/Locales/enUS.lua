@@ -598,6 +598,8 @@ NS.RegisterLocale("enUS", {
     ["All profiles exported"] = "All profiles exported",
     ["Import profile"] = "Import profile",
     ["Import all"] = "Import all",
+    ["AllProfilesWarning"] =
+        "%s: This replaces all skin profiles. Profiles missing from the import will be lost. Export your profiles first to keep a backup.",
     ["Confirm delete"] = "Confirm delete",
     ["Click Confirm delete within 5 seconds to delete profile %s."] = "Click Confirm delete within 5 seconds to delete profile %s.",
     ["Confirm replace"] = "Confirm replace",

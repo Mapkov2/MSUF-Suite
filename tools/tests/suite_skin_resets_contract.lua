@@ -868,6 +868,16 @@ do
     Suite.Skin.SetEnabled(true)
 end
 
+-- A window style of its own (setup, Skin step) belongs to the windows: the Suite keeps the look of its preset.
+do
+    local old, factoryLook = Suite.Presets.PageDefaults, skin.Defaults.theme.look
+    Suite.Presets.PageDefaults = function() return {}, nil, nil, "midnight" end
+    Check(optionsNS.ResetSkinPage() and Suite.DB.suite.globalLook == "midnight" and skin.DB.theme.look == factoryLook,
+        "Reset page gives the whole Suite the look of the windows: " .. tostring(Suite.DB.suite.globalLook))
+    Suite.Presets.PageDefaults = old
+    Check(optionsNS.ResetSkinPage(), "Reset page was refused")
+end
+
 do
     local old = Suite.Presets.PageDefaults
     Suite.Presets.PageDefaults = function() return {}, "blizzard" end

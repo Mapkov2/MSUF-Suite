@@ -75,9 +75,9 @@ local function BuildProfileControls(page, view)
     return create
 end
 
-local function CreateTransferBox(transfer)
+local function CreateTransferBox(transfer, warning)
     local scroll = CreateFrame("ScrollFrame", nil, transfer)
-    scroll:SetPoint("TOPLEFT", 12, -58)
+    scroll:SetPoint("TOPLEFT", warning, "BOTTOMLEFT", -2, -8)
     scroll:SetPoint("BOTTOMRIGHT", -12, 50)
     NS.Surface.Attach(scroll, { role = "input", shape = "continuous", radius = 4, border = 1 })
 
@@ -149,7 +149,10 @@ local function BuildTransfer(page, anchor, view)
         11, "muted")
     transferHint:SetPoint("TOPLEFT", transferTitle, "BOTTOMLEFT", 0, -6)
     transferHint:SetPoint("RIGHT", -14, 0)
-    local edit = CreateTransferBox(transfer)
+    local warning = O.CreateText(transfer, L["AllProfilesWarning"]:format(L["Import all"]), 11, "text")
+    warning:SetPoint("TOPLEFT", transferHint, "BOTTOMLEFT", 0, -4)
+    warning:SetPoint("RIGHT", -14, 0)
+    local edit = CreateTransferBox(transfer, warning)
 
     local function Export(exporter, successText)
         local text, reason = exporter()
