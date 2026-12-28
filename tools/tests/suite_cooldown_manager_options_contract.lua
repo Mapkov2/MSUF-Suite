@@ -373,6 +373,14 @@ end
 local registered = {}
 M.RegisterControlMetadata = function(widget, meta) if meta and meta.controlId then registered[meta.controlId] = widget end end
 local current
+-- Menu2 switches the shown page between its cached editor and off card.
+M.RebuildPageKeepingScroll = function(key)
+    assert(current and key == current.key and key == M.activeKey and M.frame:IsShown(), "rebuilt the wrong menu page")
+    local view = M.pages[key].variantKey(key)
+    assert(not combat and view ~= current.moduleView, "unexpected rebuild of the active module view")
+    current.moduleView = view
+    return true
+end
 M.TrackRefresh = function(ctx, fn) ctx.refreshers[#ctx.refreshers + 1] = fn end
 M.RequestRefresh = function() if current then for _, fn in ipairs(current.refreshers) do fn() end end end
 local function Bind(ctx, widget, get, set, meta, label)
@@ -858,6 +866,7 @@ end
 assert(not ctx.headers, "suite pages have no page header")
 assert(runtimeLoads == 0 and not S.CooldownManagerBarEntries, "the runtime must load on activation, not while building")
 for _, section in ipairs(ctx.sections) do assert(section.finished, "section not finished: " .. section.sectionId) end
+M.activeKey, ctx.moduleView = PAGE, spec.variantKey(PAGE)
 ctx.fixedPreview.record.onActivate()
 assert(runtimeLoads == 1 and runtime.previewOn == true, "activation did not load the runtime and start its preview mode")
 assert(ctx.fixedPreview.section.expander.expanded, "preferred expanded preview did not open")
@@ -1110,7 +1119,9 @@ do
         bar.set(false)
         assert(toggle.get() and not bar.get() and not Config()[key], "turning off the bar must leave the module on")
         toggle.set(false)
+        assert(ctx.moduleView == "off", "disabling the module did not select the off card")
         toggle.set(true)
+        assert(ctx.moduleView == "on", "enabling the module did not restore the editor")
         assert(toggle.get() and bar.get(), "the module switch must still start the selected bar")
         toggle.set(false)
         assert(not toggle.get() and not bar.get() and Config()[key], "module off must retain the bar preference")
@@ -1121,9 +1132,11 @@ do
         toggle.set(true)
         combat = false
         assert(not toggle.get() and not bar.get() and Config()[key], "combat must refuse both enable writes")
+        assert(ctx.moduleView == "off", "combat changed the selected module view")
         assert(Page.OpenBarMenu(picker, slot.key), "could not open the bar actions: " .. slot.key)
         assert(lastDropdown.values[1].value == "show", "the bar actions must offer Show when the module is off")
         lastDropdown.onSelect("show")
+        assert(ctx.moduleView == "on", "showing a bar did not restore the editor")
         assert(toggle.get() and bar.get(), "Show this bar must work from the bar actions: " .. slot.key)
         for otherKey, value in pairs(other) do
             assert(Config()[otherKey] == value, "the selected bar switch changed another bar: " .. otherKey)
