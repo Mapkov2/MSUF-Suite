@@ -107,12 +107,96 @@ for _, tip in ipairs(state.overlay.tips) do
     Check(tip.label:GetText() ~= nil and tip.lookTip ~= nil, "the " .. tip.kind .. " tooltip is not drawn")
 end
 do
+    local board, title = state.overlay, state.overlay.title
+    local _, minus, edge, gap = title:GetPointByName("TOPRIGHT")
+    Check(minus and edge == "TOPLEFT" and gap < 0 and title.wordWrap and title.nonSpaceWrap,
+        "the overview title must wrap before the zoom controls")
+    local _, plus = minus:GetPointByName("RIGHT")
+    Check(plus and select(2, plus:GetPointByName("RIGHT")) == board.fit, "title does not follow the leftmost zoom button")
+    local function Left(button, width)
+        local point, parent, relative, x = button:GetPoint()
+        if point == "TOPRIGHT" and parent == board and relative == "TOPRIGHT" then return width + x - button:GetWidth() end
+        Check(point == "RIGHT" and relative == "LEFT", "unexpected zoom anchor")
+        return Left(parent, width) + x - button:GetWidth()
+    end
+    local function Overview(width, textHeight)
+        local _, parent, relative, x, y = title:GetPointByName("TOPLEFT")
+        local available = Left(minus, width) + gap - x
+        Check(parent == board and relative == "TOPLEFT" and available > 0, "title has no space for text")
+        -- The host stub does not resolve anchors or wrap text. Use the unobstructed 80% sample for the line width.
+        title.stringHeight = textHeight or 18 * math.ceil((321 / .96) / available)
+        board:SetSize(width, 550)
+        MenuWorld.FireScript(board, "OnSizeChanged")
+        local top = -select(5, board.tips[1]:GetPoint())
+        local lower = -select(5, board.tips[3]:GetPoint())
+        Check(top > title.stringHeight - y, "first row overlaps the wrapped title")
+        Check(lower > top + board.tips[1]:GetHeight() and lower + board.tips[3]:GetHeight() <= 550,
+            "wrapped title displaced the lower row outside the preview")
+        return top
+    end
+    local fitWidth = board.fit:GetWidth()
+    for _, width in ipairs({ fitWidth, fitWidth + 32 }) do
+        board.fit:SetWidth(width)
+        local wide = Overview(693 / .96)
+        Check(Overview(547 / 1.5) > wide, "narrow overview did not reserve space for another line")
+        Check(Overview(693 / .96) == wide and wide == 48, "the wide overview lost its original spacing")
+        Overview(320, 72)
+    end
+    board.fit:SetWidth(fitWidth)
+    Overview(693 / .96)
+    title.stringHeight = nil
+end
+do
     local overlay, pictures = state.overlay, P.TooltipsLookPictures
     local paint, calls = pictures.Paint, 0
     pictures.Paint = function(holder, ...)
         if holder:GetParent() == overlay.origin then calls = calls + 1 end
         return paint(holder, ...)
     end
+    local title, sizes, clears, anchors, restore = overlay.title, 0, 0, 0, {}
+    local function CountWrite(widget, key)
+        local method, original = widget[key], rawget(widget, key)
+        restore[#restore + 1] = function() widget[key] = original end
+        widget[key] = function(self, ...)
+            if key == "SetSize" then sizes = sizes + 1
+            elseif key == "ClearAllPoints" then clears = clears + 1
+            else anchors = anchors + 1 end
+            return method(self, ...)
+        end
+    end
+    CountWrite(overlay.origin, "SetSize")
+    for _, tip in ipairs(overlay.tips) do
+        CountWrite(tip, "ClearAllPoints")
+        CountWrite(tip, "SetPoint")
+        CountWrite(tip, "SetSize")
+    end
+    local function FontChange(height, top, cell, expected, moves)
+        title.stringHeight, calls, sizes, clears, anchors = height, 0, 0, 0, 0
+        M.Theme.RefreshTabLayouts(true)
+        for i, tip in ipairs(overlay.tips) do
+            local rowTop = top + (i > 2 and cell + 12 or 0)
+            Check(-select(5, tip:GetPoint()) == rowTop and tip:GetHeight() == cell, "wrong sample geometry after font change")
+        end
+        moves = moves or expected
+        Check(calls == expected and sizes == expected and clears == moves and anchors == moves,
+            ("font height %d at %d: unexpected %d sample paints, %d sizes, %d clears, %d anchors")
+                :format(height, overlay:GetHeight(), calls, sizes, clears, anchors))
+    end
+    title.stringHeight = 18
+    overlay:SetSize(610, 550)
+    MenuWorld.FireScript(overlay, "OnSizeChanged")
+    FontChange(18, 48, 240, 0)
+    FontChange(20, 48, 240, 0)
+    FontChange(54, 80, 224, 4)
+    FontChange(18, 48, 240, 4)
+    overlay:SetSize(610, 740)
+    MenuWorld.FireScript(overlay, "OnSizeChanged")
+    FontChange(54, 90, 280, 0)
+    FontChange(72, 98, 280, 0, 4)
+    FontChange(54, 90, 280, 0, 4)
+    FontChange(18, 90, 280, 0)
+    for _, undo in ipairs(restore) do undo() end
+    title.stringHeight, calls = nil, 0
     state.Refresh()
     Check(calls == 0, "unchanged overview repainted its samples")
     overlay.zoom.Step(1)

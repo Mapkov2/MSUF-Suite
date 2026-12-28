@@ -191,33 +191,37 @@ local function KindTip(overlay, index, kind, label)
     return holder
 end
 
-local function PlaceKinds(overlay, width, height)
+local MAX_KIND_HEIGHT = 280
+local function PlaceKinds(overlay, width, cellHeight, top, resize)
     if width < 40 then return end
-    local cellWidth, cellHeight = (width - 36) / 2, math.max(1, math.min(280, (height - 70) / 2))
-    local top = math.max(48, (height - 2 * cellHeight) / 2)
+    local cellWidth = (width - 36) / 2
     for index, holder in ipairs(overlay.tips) do
         local column, line = (index - 1) % 2, math.floor((index - 1) / 2)
         holder:ClearAllPoints()
         holder:SetPoint("TOPLEFT", overlay.origin, "TOPLEFT", 12 + column * (cellWidth + 12), -(top + line * (cellHeight + 12)))
-        holder:SetSize(cellWidth, cellHeight)
+        if resize then holder:SetSize(cellWidth, cellHeight) end
     end
 end
 
-local function PaintKinds(overlay)
+local function PaintKinds(overlay, measureTitle)
     if P.Combat() or not overlay:IsVisible() then return end
     local width, height = overlay:GetWidth() or 0, overlay:GetHeight() or 0
-    if overlay.paintRevision == P.dataRevision and overlay.paintWidth == width and overlay.paintHeight == height then return end
-    overlay.origin:SetSize(math.max(1, width), math.max(1, height))
-    PlaceKinds(overlay, width, height)
+    local current = overlay.paintRevision == P.dataRevision and overlay.paintWidth == width and overlay.paintHeight == height
+    if current and not measureTitle then return end
+    local titleHeight = overlay.title:GetStringHeight()
+    if P.Suite.IsSecret(titleHeight) then return end
+    -- A taller title can move the rows while both cells remain at their height limit.
+    local top = math.max(48, 18 + titleHeight + 8, height / 2 - MAX_KIND_HEIGHT)
+    if current and overlay.paintTop == top then return end
+    if not current then overlay.origin:SetSize(math.max(1, width), math.max(1, height)) end
+    local cellHeight = math.max(1, math.min(MAX_KIND_HEIGHT, (height - top - 12 - 10) / 2))
+    local resize = not current or overlay.paintCellHeight ~= cellHeight
+    PlaceKinds(overlay, width, cellHeight, top, resize)
+    overlay.paintTop = top
+    if not resize then return end
+    overlay.paintCellHeight = cellHeight
     for _, holder in ipairs(overlay.tips) do Pictures.Paint(holder, nil, holder.kind) end
     overlay.paintRevision, overlay.paintWidth, overlay.paintHeight = P.dataRevision, width, height
-end
-
--- Covers the shell's preview column while the look tab shows (every Layout order keeps it in that column).
-local function BindOverlay(overlay)
-    overlay:SetClipsChildren(true)
-    overlay.origin = CreateFrame("Frame", nil, overlay)
-    P.PreviewCanvas.ZoomStage(overlay, overlay, overlay.origin)
 end
 
 local FIT_MIN_WIDTH = 38
@@ -228,6 +232,29 @@ local function ResizeFit(overlay)
     if width ~= fit:GetWidth() then fit:SetWidth(width) end
 end
 
+local function LayoutTitle(overlay)
+    ResizeFit(overlay)
+    PaintKinds(overlay, true)
+end
+
+-- Covers the shell's preview column while the look tab shows (every Layout order keeps it in that column).
+local function BindOverlay(overlay)
+    overlay:SetClipsChildren(true)
+    overlay.origin = CreateFrame("Frame", nil, overlay)
+    P.PreviewCanvas.ZoomStage(overlay, overlay, overlay.origin)
+end
+
+local function KindTitle(overlay, firstButton)
+    local T = P.T
+    local title = T.Font(overlay, "GameFontNormal", "Click a tooltip to change only that kind", T.colors.title, T.EditorRole("editorSection"))
+    title:SetPoint("TOPLEFT", overlay, "TOPLEFT", 16, -18)
+    title:SetPoint("TOPRIGHT", firstButton, "TOPLEFT", -8, -6)
+    title:SetJustifyH("LEFT")
+    title:SetWordWrap(true)
+    title:SetNonSpaceWrap(true)
+    return title
+end
+
 local function Overlay(ui)
     local T = P.T
     local overlay = PixelLayoutRegion(CreateFrame("Frame", nil, ui.previewColumn))
@@ -235,8 +262,6 @@ local function Overlay(ui)
     overlay:SetFrameLevel(ui.previewColumn:GetFrameLevel() + 30)
     overlay:EnableMouse(true)
     P.LookPage.Stone(overlay)
-    overlay.title = T.Font(overlay, "GameFontNormal", "Click a tooltip to change only that kind", T.colors.title, T.EditorRole("editorSection"))
-    overlay.title:SetPoint("TOPLEFT", overlay, "TOPLEFT", 16, -18)
     local function Button(label, width, run, isFit)
         local button = T.Button(overlay, label, width, 24)
         if isFit then overlay.fit = P.PreviewCanvas.FitToolbarButton(button) else T.CenterButtonLabel(button) end
@@ -259,6 +284,7 @@ local function Overlay(ui)
         button:SetPoint("RIGHT", previous, "LEFT", -5, 0)
         previous = button
     end
+    overlay.title = KindTitle(overlay, previous)
     local function Caption()
         P.SetButtonText(overlay.snap, P.Tr(P.PreviewSnap.Enabled() and "Snap on" or "Snap off"))
     end
@@ -289,11 +315,10 @@ local function Overlay(ui)
     overlay:SetScript("OnShow", function(self)
         registry.AddListener(self, OnMedia)
         self.paintRevision = nil
-        PaintKinds(self)
     end)
+    P.MenuWorkspace.TrackZoomLayout(overlay, LayoutTitle)
     overlay:SetScript("OnHide", function(self) registry.RemoveListener(self) end)
-    overlay:SetScript("OnSizeChanged", PaintKinds)
-    P.MenuWorkspace.TrackZoomLayout(overlay, ResizeFit)
+    overlay:SetScript("OnSizeChanged", function(self) PaintKinds(self) end)
     overlay:Hide()
     return overlay
 end
