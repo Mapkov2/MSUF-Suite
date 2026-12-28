@@ -168,6 +168,22 @@ with tempfile.TemporaryDirectory() as directory:
         check(not tool.schema_identifier(page, "field:label", [key])
               and not tool.schema_identifier(page, sink, ["Visible text "]),
               "metadata hid a visible caption in " + rel)
+    # Appearance stores an internal path next to each translated row label.
+    for file, slot, caption, prefix in (
+        ("Appearance", "Row#2", "Row#1", "icons.microMenu."),
+        ("AppearanceAddons", "Kit.Row#2", "Kit.Row#1", "addonSkins."),
+        ("AppearanceKit", "Row#2", "Row#1", "controlAlert."),
+        ("AppearanceKit", "TrackSetting#1", "TrackSetting#0", "color."),
+        ("AppearanceTooltipRows", "Kit.Row#2", "Kit.Row#1", "theme.tooltipLayout."),
+    ):
+        path = tree / "MSUF_Suite_Options/Pages/Appearance" / (file + ".lua")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+        page = tool.LuaFile(tree, path)
+        check(tool.schema_identifier(page, slot, [prefix]), "lost appearance setting ID in " + file)
+        check(not tool.schema_identifier(page, caption, [prefix])
+              and not tool.schema_identifier(page, slot, ["Visible label "])
+              and not tool.schema_identifier(page, "field:label", [prefix]), "hidden caption in " + file)
     lookups = [row for row in extractor.dynamic if row[2] == "Get#1"]
     check(len(lookups) == 1 and "visible label" in lookups[0][3], "confused a preview lookup with a caption")
     found = extractor.found

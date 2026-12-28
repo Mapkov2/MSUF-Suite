@@ -867,9 +867,9 @@ PARAMETER_PROJECTIONS = {
 # AppearanceKit.Values maps these native enums through CHOICE_LABELS before
 # the dropdown translates them. Follow that mapping at its values argument.
 DISPLAY_ENUM_LABELS = {
-    ("MSUF_Suite_Options/Pages/Appearance/Appearance.lua", "ConfigRow#7"): {
+    ("MSUF_Suite_Options/Pages/Appearance/" + page, "ConfigRow#7"): {
         "HORIZONTAL": "Horizontal", "VERTICAL": "Vertical",
-    },
+    } for page in ("Appearance.lua", "AppearanceKit.lua")
 }
 # These helpers preserve the complete value shape. Walking the recursive
 # copier's memo table instead invents an additional list level each round.
@@ -894,6 +894,8 @@ NON_TEXT_RESULTS = {
     # Home navigation maps old routes to part/group IDs, and presets return encoded settings.
     ("MSUF_Suite_Options/Pages/Nameplates/NameplatesRegistry.lua", "LegacyTable"),
     ("MSUF_Suite/Core/Presets.lua", "Presets.Layout"),
+    # NameKey builds a stored aura setting key. Its value is read by Display.CustomName.
+    ("MSUF_Suite_Options/Pages/Nameplates/NameplatesRegistry.lua", "NameKey"),
     # Native font flags and border texture keys are consumed by rendering.
     ("MSUF_Suite/Core/NameplatePortableText.lua", "Portable.Resolve"),
     ("MSUF_Suite/Core/Catalog/HUD.lua", "NS.HUDTextArgs"),
@@ -1083,7 +1085,11 @@ SCHEMA_KEY_ARGS = {
     "ActionBars/ActionBarsAdapter.lua": {"P.ActionBarsScopeLabel#0", "mod.registry.Setting#0", "Adapter.OnTab#0"},
     "ActionBars/ActionBarsPaging.lua": {"P.Set#1"},
     "ActionBars/ActionBarsPreviewDrag.lua": {"Live#0"},
+    "Appearance/Appearance.lua": {"Row#2"},
+    "Appearance/AppearanceAddons.lua": {"Kit.Row#2"},
+    "Appearance/AppearanceKit.lua": {"Row#2", "TrackSetting#1"},
     "Appearance/AppearanceTooltipPositions.lua": {"registry.Setting#0"},
+    "Appearance/AppearanceTooltipRows.lua": {"Kit.Row#2"},
     "Appearance/TooltipsAdapter.lua": {"mod.registry.Setting#0"},
     "Appearance/TooltipsPreviewGrips.lua": {"card.Setting#0"},
     "CharacterPanel/CharacterPanelBindings.lua": {"Button#2"},
@@ -1438,6 +1444,11 @@ class Extractor:
             return []
         # Exact names reach the addon and the core; a match by the last name
         # part (B.Bool -> Build.Bool) stays inside the calling addon.
+        # Auras and Model both point to the core display. The adapter's own
+        # CustomName takes a part and scope, not the stored configuration key.
+        if resolved == "P.Suite.NameplateAuraDisplay.CustomName":
+            return [d for d in self.defs_by_name.get("Display.CustomName", [])
+                    if d.file.rel == "MSUF_Suite/Core/NameplateAuraDisplay.lua"]
         candidates = [d for d in self.defs_by_name.get(resolved, []) if self.visible(f, d)]
         if not candidates and resolved != callee and ("." in callee or ":" in callee):
             candidates = [d for d in self.defs_by_name.get(callee, []) if self.visible(f, d)]
@@ -1612,6 +1623,9 @@ class Extractor:
             self.apply_returns(d, index, shape, sink, f, call)
 
     def apply_returns(self, d, index, shape, sink, caller=None, call=None):
+        # The validated setting is data. The second return is a translatable error.
+        if index == 0 and (d.file.rel, d.name) == ("MSUF_Suite/Core/Suite.lua", "CheckedValue"):
+            return
         if (d.file.rel, d.name) in NON_TEXT_RESULTS:
             return
         # A recursive return flow: a function's result reaches the same call
@@ -1803,7 +1817,7 @@ class Extractor:
             if kind == "l":
                 # Preserve the storage-key identity when a wildcard read reaches a color picker row.
                 field_sink = sink
-                if (sink == "field:rows" and keyed in ("settingKey", "sourceSettingKey")
+                if (sink in ("field:rows", "field:meta") and keyed in ("settingKey", "sourceSettingKey")
                         and f.rel == "MSUF_Suite_Options/Menu/Controls.lua"):
                     field_sink = "field:settingKey"
                 self.apply(shape[1], f, (start, end), owner, field_sink, direct=False)
@@ -1882,6 +1896,10 @@ class Extractor:
         raise ProjectionLimitError(f"Suite locale extraction did not converge in {MAX_PROJECTION_ROUNDS} rounds")
 
 
+# Written by tools/search_words/build_search_words.py: ids, words players type and their vectors, never shown.
+SEARCH_WORDS = "MSUF_Suite_Options/Menu/SearchWords.lua"
+
+
 def source_files(root):
     """Suite Lua sources that can show text through MSUF's locale table. The
     skin reads its text by key from its English table (skin_strings)."""
@@ -1890,7 +1908,7 @@ def source_files(root):
             continue
         for path in sorted(folder.rglob("*.lua")):
             parts = path.relative_to(root).parts
-            if "Locales" in parts or "Libs" in parts:
+            if "Locales" in parts or "Libs" in parts or "/".join(parts) == SEARCH_WORDS:
                 continue
             yield path
 

@@ -211,6 +211,7 @@ FORMATS = [
     ("%s whispers: Do you have a spare flask?", OPTIONS + "Chat/ChatPreviewText.lua"),
     ("gz %s!", OPTIONS + "Chat/ChatPreviewText.lua"),
     ("%s (off)", OPTIONS + "CooldownManager/CooldownManager.lua"),
+    ("%s\n\nRight now: %s", OPTIONS + "CooldownManager/CooldownManager.lua"),
     ("Sound kit %s", OPTIONS + "CooldownManager/CooldownManagerData.lua"),
     ("Sound file %s", OPTIONS + "CooldownManager/CooldownManagerData.lua"),
     ("Trinket slot %d: %s", OPTIONS + "CooldownManager/CooldownManagerPicker.lua"),
