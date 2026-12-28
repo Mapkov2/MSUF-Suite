@@ -158,7 +158,7 @@ end
 
 function Rows.ClearHistory()
     P.Confirm("clear-chat-history",
-        Tr("Clear the saved chat history of this character in every chat window? This cannot be undone."),
+        Tr("Delete this character's saved messages in all chat windows, whisper archive and typed lines? This cannot be undone."),
         function() Rows.History(true) end)
 end
 

@@ -257,7 +257,7 @@ do
     _G.StaticPopup_ShowCustomGenericConfirmation = function(data) asked = data end
     clear.scripts.OnClick(clear)
     assert(asked and asked.text_arg1 == P.Tr(
-        "Clear the saved chat history of this character in every chat window? This cannot be undone.")
+        "Delete this character's saved messages in all chat windows, whisper archive and typed lines? This cannot be undone.")
         and not loaded and cleared == 0, "Clear saved chat history cleared without asking")
     asked.callback()
     assert(loaded and cleared == 1, "clearing chat history needed the Chat module to be running")

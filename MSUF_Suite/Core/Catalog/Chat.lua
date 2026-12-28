@@ -195,7 +195,7 @@ B.Section(id, "window", "Chat window", {
     B.Bool("lockWindowSize", "Keep the main chat window at a fixed size", false),
     B.Number("windowWidth", "Locked width", 420, 200, 1200),
     B.Number("windowHeight", "Locked height", 180, 80, 800),
-    B.Tooltip(B.Bool("lockWindowPosition", "Pin the main chat window to the bottom left", false),
+    B.Tooltip(B.Bool("lockWindowPosition", "Keep the main chat window at a fixed position", false),
         "While off, Blizzard's Edit Mode places the window."),
     B.Number("windowX", "Horizontal position", 12, -4000, 4000, 0.01),
     B.Number("windowY", "Vertical position", 12, -3000, 3000, 0.01),
