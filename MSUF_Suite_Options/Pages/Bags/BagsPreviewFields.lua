@@ -183,11 +183,11 @@ end
 local function TextSpec(key, point)
     local rule = Rule(key)
     local fx, fy = P.PreviewResize.Fraction(point)
-    local spec = { mode = "uniform", live = "scale", grow = { fx, fy } }
+    local spec = { usesAlt = true, mode = "uniform", live = "scale", grow = { fx, fy } }
     function spec.read() return P.Get(ID, key) end
-    function spec.clamp(value)
+    function spec.clamp(value, _, free)
         local clamped, limit = Clamp(value, rule)
-        if P.PreviewSnap.Enabled() and not IsAltKeyDown() and math.abs(value - rule.default) < 1 then
+        if not free and math.abs(value - rule.default) < 1 and P.PreviewSnap.Enabled() then
             clamped = rule.default
         end
         return clamped, nil, limit, false

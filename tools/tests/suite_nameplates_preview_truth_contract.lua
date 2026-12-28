@@ -490,7 +490,7 @@ assert(P.SetMany(ID, { enemyCastHeight = castHeight }))
 local Auras = P.Suite.NameplateAuraDisplay
 assert(P.SetMany(ID, { auraEnemyCustom1Visible = true,
     [Auras.ListKey(Auras.Scope("enemy"), Auras.Container("custom1"))] = "589", auraEnemyCustom1DurationBar = true,
-    auraEnemyCustom1Size = 12, auraEnemyCustom1HeightPercent = 100, auraEnemyCustom1Gap = 2, auraEnemyCustom1Padding = 0 }))
+    auraEnemyCustom1Size = 12, auraEnemyCustom1HeightPercent = 100, auraEnemyCustom1Gap = 2, auraEnemyCustom1Padding = 0, auraEnemyCustom1Anchor = 2 }))
 preview:Paint()
 local group = assert(preview.kit.entries["enemy.CustomOne"], "the custom aura group has no handle").region
 assert(group:IsVisible() and Size.Keys(group) == "auraEnemyCustom1Size", "the custom aura group is not drawn")
@@ -530,6 +530,43 @@ assert(#calls == 1 and calls[1].auraEnemyCustom1HeightPercent == expected and ca
 assert(P.SetMany(ID, { auraEnemyCustom1HeightPercent = 100 }))
 preview:Paint()
 assert(firstIcon:GetHeight() == 12, "the release did not paint the written icon height")
+-- At 12 px both 105% and 110% draw 13 px. The tag must still match the one write on release.
+do
+    local wrong = {}
+    local function PercentDrag(route, steps)
+        preview:Paint()
+        group.left, group.bottom, group.width, group.height = 200, 200, 12, 12
+        group:SetScale(2 / group:GetParent():GetEffectiveScale())
+        assert(preview.grips:Attach(group) and edgeGrip:IsShown() and edgeGrip.point == "TOP")
+        calls = {}
+        P.SetMany = function(id, values) calls[#calls + 1] = values return setMany(id, values) end
+        cursorX, cursorY, mouseDown, altDown = 400, 300, true, true
+        edgeGrip:GetScript("OnMouseDown")(edgeGrip, "LeftButton")
+        for step = 1, steps do
+            cursorY = 300 + step
+            edgeGrip:GetScript("OnUpdate")(edgeGrip)
+            local tag = preview.grips.tag
+            assert(tag:IsShown() and group:GetHeight() == 13 and firstIcon:GetHeight() == 13 and #calls == 0)
+            local wanted = P.Tr("H %d%%"):format(100 + 5 * step)
+            if tag.text:GetText() ~= wanted then
+                wrong[#wrong + 1] = route .. " shows " .. tostring(tag.text:GetText()) .. " instead of " .. wanted
+            end
+        end
+        mouseDown = false
+        edgeGrip:GetScript(route)(edgeGrip, "LeftButton")
+        P.SetMany, altDown = setMany, false
+        local percent = 100 + 5 * steps
+        assert(#calls == 1 and calls[1].auraEnemyCustom1HeightPercent == percent and calls[1].auraEnemyCustom1Size == nil
+            and P.Get(ID, "auraEnemyCustom1HeightPercent") == percent and not edgeGrip:GetScript("OnUpdate"), route .. " percent write")
+        assert(P.SetMany(ID, { auraEnemyCustom1HeightPercent = 100 }))
+    end
+    for _, route in ipairs({ "OnMouseUp", "OnUpdate" }) do
+        PercentDrag(route, 1)
+        PercentDrag(route, 2)
+    end
+    preview:Paint()
+    assert(#wrong == 0, table.concat(wrong, ", "))
+end
 -- The corners: the icons grow live with the size (PreviewResize calls the
 -- spec's step after each new value); the next paint draws the stored size again.
 local cornerSpec = assert(Geometry.Spec(preview, group), "the custom aura group lost its resize spec")

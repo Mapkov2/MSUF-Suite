@@ -124,7 +124,7 @@ local function WHSpec(ui, handle, first, second, labelX)
     local Size = P.NameplatesSize
     local wKey, hKey = labelX == "W" and first or nil, labelX == "H" and first or second
     return {
-        mode = "wh", apart = true, axes = wKey and hKey and "xy" or wKey and "x" or "y", grow = handle._npGrow,
+        usesAlt = true, mode = "wh", apart = true, axes = wKey and hKey and "xy" or wKey and "x" or "y", grow = handle._npGrow,
         read = function()
             return wKey and Drawn(handle, wKey) or nil, hKey and Drawn(handle, hKey) or nil
         end,
@@ -151,7 +151,7 @@ end
 local function UniformSpec(ui, handle, key, label)
     local Size = P.NameplatesSize
     return {
-        mode = "uniform", grow = handle._npGrow,
+        usesAlt = true, mode = "uniform", grow = handle._npGrow,
         live = (FONT_LIVE[label] or handle.previewText) and "scale" or "size",
         read = function() return Size.Resolved(handle, key) end,
         clamp = function(value, _, free, tolerance)
@@ -186,7 +186,7 @@ local function PercentEdges(ui, handle, sizeKey, key)
     local function IconHeight(height) return (height - pad + gap) / rows - gap end
     local last = Size.Value(handle, key)
     return {
-        mode = "wh", axes = "y", grow = handle._npGrow,
+        usesAlt = true, mode = "wh", axes = "y", grow = handle._npGrow,
         read = function() return nil, Height(Size.Value(handle, key)) end,
         clamp = function(w, h, free, tolerance)
             local percent, limit, look = ClampAxis(handle, key, IconHeight(h) * 100 / size, free, tolerance * 100 / (rows * size))

@@ -31,6 +31,7 @@ local _, P = ...
 --   live   "size" (SetSize, default) or "scale" (SetScale: text, % rows)
 --   read() -> w, h (wh, handle units; nil for an axis without key) or value
 --          (uniform; a 0 = "inherit" value resolved to the drawn size first)
+--   usesAlt   true if free changes the clamped size or its tag (including the limit color)
 --   clamp(a, b, free, tolerance) -> a', b', atLimit, onLook: rounded to the
 --          setting's step and clamped to its min/max; pulls toward the Look
 --          value within `tolerance` (in the value's units) unless free (Alt)
@@ -42,8 +43,8 @@ local _, P = ...
 --          second size of the part (an icon's height in percent) beside the
 --          corners' uniform value
 -- Performance: no OnUpdate while idle. During a gesture one OnUpdate on the
--- grip resizes the handle directly (no repaint) and changes the tag only when
--- the rounded value changes.
+-- grip resizes the handle directly (no repaint) and updates the tag only when
+-- its value, Look marker or limit color changes.
 local Resize = {}
 P.PreviewResize = Resize
 local Controller = {}
@@ -115,7 +116,7 @@ local function BuildGrip(self, layer, def, color)
     grip:EnableMouse(true)
     P.M.AddTooltip(grip, Tr("Size"), Tr("Drag to resize this element."))
     grip:SetScript("OnMouseDown", function(_, button) self:Begin(grip, button) end)
-    grip:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then self:Finish(true) end end)
+    grip:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then self:Update(false, true) end end)
     grip:SetScript("OnHide", function() if self.active and self.active.grip == grip then self:Cancel() end end)
     grip:Hide()
     return grip
@@ -224,6 +225,7 @@ function Controller:Begin(grip, button)
     local g = { grip = grip, handle = handle, spec = spec, x = x, y = y, l = l, bottom = b, w = w, h = h, es = es,
         pl = pl, pb = pb, points = points, width = handle:GetWidth(), height = handle:GetHeight(),
         scale = handle:GetScale(), fx = fx, fy = fy, a0 = a0, b0 = b0, ux = ux, uy = uy }
+    if spec.usesAlt then g.altDown = IsAltKeyDown end
     g.ia, g.ib = spec.clamp(a0, b0, true, 0)
     self.active = g
     if self.opts.begin then self.opts.begin(handle) end
@@ -302,42 +304,58 @@ local function Restore(g)
 end
 
 local function PaintTag(self, g, limit, look)
+    local tag = self.tag
+    if not tag.value or tag.atLimit ~= limit then
+        tag.atLimit = limit
+        local color = limit and AMBER or T.colors.text or AMBER
+        tag.text:SetTextColor(color[1], color[2], color[3], color[4] or 1)
+    end
+    -- Different percentages can draw the same pixel height.
     local text = g.spec.text(g.a, g.b)
     if look then text = Tr("%s · Look", true):format(text) end
-    local state = text .. (limit and "!" or "")
-    local tag = self.tag
-    if tag.value == state then return end
-    tag.value = state
+    if tag.value == text then return end
+    tag.value = text
     P.SetTranslatedText(tag.text, text)
-    local color = limit and AMBER or T.colors.text or AMBER
-    tag.text:SetTextColor(color[1], color[2], color[3], color[4] or 1)
     tag:SetWidth(math.ceil(tag.text:GetStringWidth() or 0) + 10)
     tag:Show()
     return true
 end
 
-function Controller:Update(first)
+function Controller:Update(first, released)
     local g = self.active
     if not g then return end
     if self:Blocked() then return self:Cancel() end
-    if not first and not IsMouseButtonDown("LeftButton") then return self:Finish(true) end
+    released = released or (not first and not IsMouseButtonDown("LeftButton"))
     local x, y = GetCursorPosition()
-    if not first and x == g.cx and y == g.cy then
-        if self.smart then self.smart.Update(self.smartOwner, 0, 0, true) end
-        return
+    local free
+    if x == g.cx and y == g.cy then
+        -- Only a changed unsnapped size can respond to Alt.
+        if g.free ~= nil then free = g.altDown() end
+        if free == g.free then
+            if released then return self:Finish(true) end
+            if self.smart then self.smart.Update(self.smartOwner, 0, 0, true) end
+            return
+        end
     end
-    g.cx, g.cy = x, y
     -- Snapping must not start a resize or change the value when the cursor returns.
     local width, height, a, b, limit, look = Compute(g, x, y, true)
     if not first and (a ~= g.ia or b ~= g.ib) then
         if not g.started then
             g.started = true
             local interaction = P.PreviewInteraction
-            if interaction then interaction.BeginResize(self, g.handle) end
+            if interaction and not released then interaction.BeginResize(self, g.handle) end
         end
-        if not (IsAltKeyDown and IsAltKeyDown()) then
-            width, height, a, b, limit, look = Compute(g, x, y, false)
+        if g.spec.usesAlt then
+            if free == nil and g.altDown then free = g.altDown() end
+            if not free then width, height, a, b, limit, look = Compute(g, x, y, false) end
         end
+    else
+        free = nil
+    end
+    g.cx, g.cy, g.free = x, y, free
+    if released then
+        g.a, g.b = a, b
+        return self:Finish(true)
     end
     local moved = a ~= g.a or b ~= g.b or first
     if moved then

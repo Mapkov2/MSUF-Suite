@@ -188,7 +188,7 @@ local function WH(geo, button, resize)
         return stored * unit, not free and (stored == rule.min or stored == rule.max)
     end
     return {
-        mode = "wh", axes = wKey and hKey and "xy" or wKey and "x" or "y", grow = button._hudGrow,
+        usesAlt = true, mode = "wh", axes = wKey and hKey and "xy" or wKey and "x" or "y", grow = button._hudGrow,
         read = function() return Of(wKey, "x"), Of(hKey, "y") end,
         clamp = function(w, h, free)
             local wLimit, hLimit
@@ -197,10 +197,10 @@ local function WH(geo, button, resize)
             return w, h, wLimit or hLimit, false
         end,
         text = function(w, h)
-            local parts = {}
-            if wKey and w then parts[#parts + 1] = Tr("W %d"):format(math.floor(w / Unit(button, "x") + .5)) end
-            if hKey and h then parts[#parts + 1] = Tr("H %d"):format(math.floor(h / Unit(button, "y") + .5)) end
-            return table.concat(parts, " - ")
+            local width = wKey and w and Tr("W %d"):format(math.floor(w / Unit(button, "x") + .5))
+            local height = hKey and h and Tr("H %d"):format(math.floor(h / Unit(button, "y") + .5))
+            if width and height then return width .. " - " .. height end
+            return width or height or ""
         end,
         write = function(w, h)
             local values = {}
@@ -213,7 +213,7 @@ end
 
 local function Uniform(geo, button, key, font)
     return {
-        mode = "uniform", grow = button._hudGrow, live = "size",
+        usesAlt = true, mode = "uniform", grow = button._hudGrow, live = "size",
         read = function() return Start(geo, button, key) end,
         clamp = function(value, _, free)
             local _, rule = geo:Rule(key)

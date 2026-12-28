@@ -66,6 +66,107 @@ local spec = assert(Spec(nil), "the whole bar has no grips")
 assert(spec.mode == "wh" and spec.axes == "xy", "the bar is not resized on both axes")
 local w, h = spec.read()
 assert(w == config.bar2Width and h == config.bar2Height, "the grips read another bar")
+-- A stationary modifier change affects both the live sample and the one write on release.
+do
+    local env = F.env
+    local cursor, pressed, modifier, write = env.GetCursorPosition, env.IsMouseButtonDown, env.IsAltKeyDown, P.SetMany
+    local layer = env.CreateFrame("Frame", nil, env.UIParent)
+    layer:SetSize(600, 300)
+    local sample = env.CreateFrame("Frame", nil, layer)
+    sample:SetSize(w, 36)
+    sample:SetPoint("CENTER", layer, "CENTER")
+    function sample:GetEffectiveScale() return 1 end
+    config.bar2Height = 36
+    local x, altReads = 100, 0
+    local y, alt, down, saved, blocked
+    env.GetCursorPosition = function() return x, y end
+    env.IsMouseButtonDown = function() return down end
+    env.IsAltKeyDown = function()
+        altReads = altReads + 1
+        return alt
+    end
+    P.SetMany = function(id, values)
+        assert(id == ID and not saved and not down and not blocked and values.bar2Height and not values.bar2Width)
+        saved = values.bar2Height
+        return true
+    end
+    local grips = P.PreviewResize.New({ layer = layer, spec = function() return spec end,
+        combat = function() return blocked end })
+    assert(grips:Attach(sample))
+    local top
+    for _, grip in ipairs(grips.grips) do if grip.point == "TOP" then top = grip end end
+    assert(top and top:IsShown() and P.PreviewSnap.Enabled())
+    local function Pull(route, startAlt, heldAlt, releaseAlt, last, expected, stop)
+        y, alt, down, saved, blocked = 100, startAlt, true, nil, false
+        top:GetScript("OnMouseDown")(top, "LeftButton")
+        local update = assert(top:GetScript("OnUpdate"))
+        y = 96
+        update(top)
+        assert(sample:GetHeight() == (startAlt and 28 or 26), "initial grip size")
+        alt = heldAlt
+        update(top)
+        assert(sample:GetHeight() == (heldAlt and 28 or 26), "stationary Alt change missed")
+        y, alt, down, blocked = 100 - last, releaseAlt, false, stop == "combat"
+        if stop == "hide" then top:GetScript("OnHide")(top) else top:GetScript(route)(top, "LeftButton") end
+        top:GetScript("OnMouseUp")(top, "LeftButton")
+        assert(saved == expected, route .. " saved " .. tostring(saved) .. " instead of " .. tostring(expected))
+        assert(not top:GetScript("OnUpdate") and sample:GetHeight() == 36)
+    end
+    for _, route in ipairs({ "OnMouseUp", "OnUpdate" }) do
+        x, y, alt, down, saved, blocked, altReads = 100, 100, false, true, nil, false, 0
+        top:GetScript("OnMouseDown")(top, "LeftButton")
+        local update = assert(top:GetScript("OnUpdate"))
+        x = 104
+        update(top)
+        alt = true
+        update(top)
+        assert(altReads == 0 and sample:GetHeight() == 36, "sideways movement polled Alt on the top grip")
+        y = 96
+        update(top)
+        assert(altReads == 1 and sample:GetHeight() == 28)
+        y = 99.9
+        update(top)
+        alt, down = false, false
+        top:GetScript(route)(top, "LeftButton")
+        assert(altReads == 1 and not saved, "rounded return to the initial height kept polling Alt")
+        x = 100
+        Pull(route, false, true, true, 4, 28)
+        Pull(route, true, false, false, 4, 26)
+        Pull(route, true, true, true, 6, 24)
+        Pull(route, false, false, true, 4, 28)
+        Pull(route, true, true, true, 0, nil)
+        Pull(route, true, true, true, 6, nil, "combat")
+        Pull(route, true, true, true, 6, nil, "hide")
+        -- Even a snap back to the initial height must still respond to Alt.
+        config.bar2Height = 26
+        sample:SetHeight(26)
+        y, alt, down, saved, blocked = 100, false, true, nil, false
+        top:GetScript("OnMouseDown")(top, "LeftButton")
+        y = 101
+        update = assert(top:GetScript("OnUpdate"))
+        update(top)
+        assert(sample:GetHeight() == 26)
+        alt = true
+        update(top)
+        assert(sample:GetHeight() == 28)
+        down = false
+        top:GetScript(route)(top, "LeftButton")
+        assert(saved == 28)
+        config.bar2Height = 36
+        sample:SetHeight(36)
+        for _, last in ipairs({ 0, 6 }) do
+            y, alt, down, saved, blocked = 100, true, true, nil, false
+            top:GetScript("OnMouseDown")(top, "LeftButton")
+            y, down = 100 - last, false
+            top:GetScript(route)(top, "LeftButton")
+            assert(saved == (last == 6 and 24 or nil), "click or movement before the first update")
+        end
+    end
+    grips:Hide()
+    layer:Hide()
+    config.bar2Height = h
+    env.GetCursorPosition, env.IsMouseButtonDown, env.IsAltKeyDown, P.SetMany = cursor, pressed, modifier, write
+end
 local width, height = spec.clamp(503, 31, true, 0)
 assert(width == 505 and height == 31, "the bar width did not snap to its step")
 assert(spec.write(width, height) and config.bar2Width == 505 and config.bar2Height == 31, "the grips did not write bar 2")

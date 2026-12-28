@@ -192,7 +192,7 @@ end
 local function UniformSpec(entry, meta)
     local key, rule = entry[2], Rule(entry[2])
     local tag = entry.font and "Font %d" or entry.percent and "%d%%" or "Size %d"
-    return { mode = "uniform", grow = Grow(meta), live = entry.font and "scale" or "size",
+    return { usesAlt = true, mode = "uniform", grow = Grow(meta), live = entry.font and "scale" or "size",
         read = function() return tonumber(Value(key)) or rule.default end,
         clamp = function(value, _, free, tolerance)
             local rounded = Round(value, rule)

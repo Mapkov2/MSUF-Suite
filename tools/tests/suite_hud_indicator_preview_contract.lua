@@ -433,6 +433,9 @@ Check(spec and spec.mode == "wh" and spec.axes == "xy", "the bar's grips are not
 if spec then
     local w, h = spec.read()
     Check(w == 400 and h == 18, "the bar's grips start from the wrong size")
+    Check(spec.text(w, h) == "W 400 - H 18", "the bar's label lost an axis or its separator")
+    Check(spec.text(w, nil) == "W 400" and spec.text(nil, h) == "H 18", "one axis added a separator or the other value")
+    Check(spec.text(nil, nil) == "", "the empty size label is not blank")
     spec.write(453, 21)
     Check(configs.xpBar.width == 455 and configs.xpBar.height == 21, "the bar's grips did not write rounded, clamped sizes")
 end

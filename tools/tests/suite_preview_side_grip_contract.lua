@@ -11,6 +11,64 @@ local root = assert(arg[1]):gsub("\\", "/")
 local HOST = root .. "/../MidnightSimpleUnitFrames-8.0"
 local wrong, checks = {}, 0
 
+-- At the tracker width limit, Alt changes the warning color alone.
+local function TrackerLimit(F, Drawn, Check)
+    local P, env = F.P, F.env
+    local config = P.S.Config("objectives")
+    config.enabled, config.width = true, 310
+    local layer = Drawn(env.CreateFrame("Frame", nil, env.UIParent), 600, 300)
+    local tracker = Drawn(env.CreateFrame("Frame", nil, layer), 310, 100)
+    tracker:SetPoint("TOPRIGHT", layer, "TOPRIGHT")
+    tracker.entry = P.HUDPreviewMeta.Handles("objectives").tracker
+    local grips = P.HUDPreviewGeometry.New({ module = "objectives", layer = layer }).grips
+    assert(grips:Attach(tracker))
+    local grip
+    for _, button in ipairs(grips.grips) do if button.point == "LEFT" then grip = button end end
+    assert(grip and grip:IsShown())
+    local x, alt = 400, false
+    env.GetCursorPosition = function() return x, 100 end
+    env.IsMouseButtonDown = function() return true end
+    env.IsAltKeyDown = function() return alt end
+    local tag, colors, measures = grips.tag, 0, 0
+    local label, r, g, b, a = tag.text
+    local width = label.GetStringWidth
+    function label:GetStringWidth()
+        measures = measures + 1
+        return width(self)
+    end
+    function label:SetTextColor(red, green, blue, alpha)
+        colors, r, g, b, a = colors + 1, red, green, blue, alpha
+    end
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    x = 150
+    local tick = grip:GetScript("OnUpdate")
+    tick(grip, .02)
+    local point, parent, anchor, dx, dy = tag:GetPoint()
+    local normal = P.T.colors.text
+    local function Verify(free, changes)
+        local color = free and normal or { 1, .72, .25, 1 }
+        Check(r == color[1] and g == color[2] and b == color[3] and a == (color[4] or 1), "wrong tracker limit color")
+        Check(colors == changes and measures == 0, "tracker limit repainted an unchanged label")
+        local p, owner, relative, xOffset, yOffset = tag:GetPoint()
+        Check(point and p == point and parent == grip and owner == grip and relative == anchor and dx == xOffset and dy == yOffset,
+            "tracker limit moved the tag")
+        Check(tag:IsShown() and tracker:GetWidth() == 520 and label:GetText() == P.Tr("W %d"):format(520), "wrong tracker limit label")
+    end
+    assert(colors > 0 and measures > 0)
+    colors, measures = 0, 0
+    Verify(false, 0)
+    for _, free in ipairs({ true, false }) do
+        alt = free
+        tick(grip, .02)
+        Verify(free, 1)
+        colors = 0
+        tick(grip, .02)
+        Verify(free, 0)
+    end
+    grips:Cancel()
+    Check(not tag:IsShown() and not grip:GetScript("OnUpdate") and config.width == 310, "tracker cancel did not restore")
+end
+
 local function Client(flavor)
     arg = { root, flavor, HOST, "fixture" }
     local F = dofile(root .. "/tools/tests/suite_menu_geometry_contract.lua")
@@ -145,6 +203,7 @@ local function Client(flavor)
         Gesture("background plate", "minimap", { styleBackdrop = true, styleBackdropPadding = 4 }, Plate, move, {})
         Check(P.Get("minimap", "styleBackdropPadding") > 4, "the background plate's " .. point .. " grip did not size its space")
     end
+    TrackerLimit(F, Drawn, Check)
 end
 
 for _, flavor in ipairs({ "Mainline", "Forever" }) do Client(flavor) end

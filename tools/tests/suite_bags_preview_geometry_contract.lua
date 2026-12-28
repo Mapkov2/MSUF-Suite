@@ -64,7 +64,7 @@ local field = set and set.rows.windowX
 if Check(field and field.box and view.focusedKey == "windowX", "the selection bar did not focus the X field") then
     shared.fire(field.box, "OnEditFocusGained")
     field.box:SetText("120")
-    field.box:GetScript("OnEditFocusLost")(field.box)
+    shared.fire(field.box, "OnEditFocusLost")
     Check(config.windowX == 120 and config.windowMoved == true, "a typed X did not place the window like a drag")
     local reset
     for _, frame in ipairs(set.frames) do
@@ -82,7 +82,7 @@ do
     local function Type(input, text)
         shared.fire(input.box, "OnEditFocusGained")
         input.box:SetText(text)
-        input.box:GetScript("OnEditFocusLost")(input.box)
+        shared.fire(input.box, "OnEditFocusLost")
     end
     local prefixes = { window = "window", reagentWindow = "reagentWindow", bank = shared.client == "retail" and "bankWindow" or nil }
     for part, prefix in pairs(prefixes) do
@@ -212,6 +212,82 @@ if Check(spec and spec.mode == "uniform", "the item level text has no size grip"
     Check(value == rule.max and limit == true, "the text grip ignores the size limits")
     Check(spec.write(14) ~= false and config.itemLevelSize == 14, "the text grip wrote " .. tostring(config.itemLevelSize))
     Check(spec.text(14) == "Size 14", "the text grip tag reads " .. tostring(spec.text(14)))
+end
+-- Both text corners snap to 12, but a stationary Alt change must reveal the free size 13.
+do
+    local cursor, pressed, modifier, write = env.GetCursorPosition, env.IsMouseButtonDown, env.IsAltKeyDown, P.Set
+    local layer = env.CreateFrame("Frame", nil, env.UIParent)
+    layer:SetSize(600, 300)
+    local sample = env.CreateFrame("Frame", nil, layer)
+    function sample:GetEffectiveScale() return 1 end
+    local testView = { frame = layer, preview = { window = sample, geometry = { nativeBackpack = true } }, selectedPart = "window" }
+    local grips = Fields.Grips(testView)
+    local x, y, down, alt, saved, reads
+    env.GetCursorPosition = function() return x, y end
+    env.IsMouseButtonDown = function() return down end
+    env.IsAltKeyDown = function()
+        reads = reads + 1
+        return alt
+    end
+    P.Set = function(id, key, value)
+        assert(id == ID and key == sample.key and not down and not saved)
+        saved = value
+        return true
+    end
+    local function Attach(key, point, corner, width, height)
+        sample.key, sample.grow = key, point
+        sample:ClearAllPoints()
+        sample:SetPoint(point, layer, point)
+        sample:SetSize(width, height)
+        assert(grips:Attach(sample))
+        for _, grip in ipairs(grips.grips) do if grip.point == corner and grip:IsShown() then return grip end end
+        error(key .. " missing " .. corner)
+    end
+    local function Text(key, point, corner, height, dx, dy)
+        local old = config[key]
+        config[key] = 12
+        local grip = Attach(key, point, corner, 24, height)
+        for _, route in ipairs({ "OnMouseUp", "OnUpdate" }) do
+            for _, mode in ipairs({ "held", "snap", "late", "release", "lateOff", "releaseOff" }) do
+                local initial = mode == "held" or mode == "lateOff" or mode == "releaseOff"
+                x, y, down, alt, saved, reads = 100, 100, true, initial, nil, 0
+                grip:GetScript("OnMouseDown")(grip, "LeftButton")
+                local tick = assert(grip:GetScript("OnUpdate"))
+                x, y = x + dx, y + dy
+                tick(grip)
+                assert(grips.active.a == (initial and 13 or 12))
+                if mode == "late" or mode == "lateOff" then alt = not alt end
+                tick(grip)
+                assert(grips.active.a == (alt and 13 or 12), key .. " missed " .. mode)
+                if mode == "release" or mode == "releaseOff" then alt = not alt end
+                down = false
+                grip:GetScript(route)(grip, "LeftButton")
+                grip:GetScript("OnMouseUp")(grip, "LeftButton")
+                assert(saved == (alt and 13 or nil) and not grip:GetScript("OnUpdate"), key .. " " .. mode .. " " .. route)
+            end
+        end
+        config[key] = old
+    end
+    testView.textProxy = sample
+    Text("itemLevelSize", "TOPRIGHT", "BOTTOMLEFT", 12, -1, -1)
+    Text("itemCountSize", "BOTTOMRIGHT", "TOPLEFT", 16, -3, 0)
+    testView.textProxy = nil
+    local old = config.windowScale
+    config.windowScale = 1
+    local grip = Attach("windowScale", "TOPLEFT", "BOTTOMRIGHT", 100, 60)
+    x, y, down, alt, saved, reads = 100, 100, true, false, nil, 0
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    x = 120
+    grip:GetScript("OnUpdate")(grip)
+    alt = true
+    grip:GetScript("OnUpdate")(grip)
+    down = false
+    grip:GetScript("OnMouseUp")(grip, "LeftButton")
+    assert(reads == 0 and math.abs(saved - 1.1) < .001, "window scale must ignore Alt")
+    config.windowScale = old
+    grips:Hide()
+    layer:Hide()
+    env.GetCursorPosition, env.IsMouseButtonDown, env.IsAltKeyDown, P.Set = cursor, pressed, modifier, write
 end
 -- A part with two texts (the keystone, Retail) takes the grip on the text of the size
 -- selected, else on the text clicked last (BagsPreviewPane PartFrame).

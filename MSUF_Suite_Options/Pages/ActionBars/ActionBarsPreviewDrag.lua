@@ -200,7 +200,7 @@ local function Uniform(key)
     if not rule or type(rule.min) ~= "number" or type(rule.max) ~= "number" then return nil end
     local step = rule.step or 1
     local snap
-    return { mode = "uniform", grow = { .5, .5 }, live = "size",
+    return { usesAlt = true, mode = "uniform", grow = { .5, .5 }, live = "size",
         read = function()
             -- A grip can start another gesture after the shared switch changes.
             snap = nil

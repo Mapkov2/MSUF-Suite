@@ -45,7 +45,7 @@ local function SampleSpec()
     if vertical then wKey, hKey = hKey, wKey end
     local axes = full and (vertical and "x" or "y") or "xy"
     if axes == "x" then hKey = nil elseif axes == "y" then wKey = nil end
-    return { mode = "wh", apart = true, axes = axes, grow = { .5, .5 },
+    return { usesAlt = true, mode = "wh", apart = true, axes = axes, grow = { .5, .5 },
         read = function() return wKey and P.Get(ID, wKey) or nil, hKey and P.Get(ID, hKey) or nil end,
         clamp = function(a, b, free, tolerance)
             local w, wLimit, wLook = Clamp(wKey, a, free, tolerance)
@@ -68,7 +68,7 @@ end
 -- weight by the drawn length (the other places rebalance on the repaint).
 local function WeightSpec(key, vertical)
     local base, drawn
-    return { mode = "wh", axes = vertical and "y" or "x", grow = { 0, 1 }, live = "size",
+    return { usesAlt = true, mode = "wh", axes = vertical and "y" or "x", grow = { 0, 1 }, live = "size",
         read = function()
             base, drawn = P.Get(ID, key) or 100, nil
             return nil, nil
@@ -95,7 +95,7 @@ end
 
 local function UniformSpec(key, live, format, grow)
     if not Rule(key) then return nil end
-    return { mode = "uniform", grow = grow or { .5, .5 }, live = live,
+    return { usesAlt = true, mode = "uniform", grow = grow or { .5, .5 }, live = live,
         read = function() return P.Get(ID, key) end,
         clamp = function(a, _, free, tolerance)
             local value, limited, onLook = Clamp(key, a, free, tolerance)
