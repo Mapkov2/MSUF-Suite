@@ -445,6 +445,8 @@ NS.Defaults = {
             loadHideSolo = false,
             loadHideStealthed = false,
             loadShowWhenInjured = false,
+            -- The bar stays while Blizzard's windows keep their own look (chosen in the setup).
+            keepWithBlizzardWindows = false,
             locked = true,
             orientation = "horizontal",
             growth = "LEFT_UP",

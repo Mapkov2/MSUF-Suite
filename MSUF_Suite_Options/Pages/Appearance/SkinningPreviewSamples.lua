@@ -68,7 +68,8 @@ end
 
 local function MicroShown(skin)
     local db = skin.DB
-    return db.enabled ~= false and db.blizzardWindowsEnabled ~= false and db.skins ~= nil and db.skins.microMenu == true
+    return db.enabled ~= false and (db.blizzardWindowsEnabled ~= false or db.icons.microMenu.keepWithBlizzardWindows == true)
+        and db.skins ~= nil and db.skins.microMenu == true
 end
 
 -- The buttons the game's menu shows now; all of them without that menu.

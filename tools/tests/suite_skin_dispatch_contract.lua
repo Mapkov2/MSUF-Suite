@@ -554,6 +554,21 @@ assert(Adapters.GetStatus("after") == "disabled", "native switch left a native a
 assert(Adapters.SetMasterEnabled(false) and Adapters.SetMasterEnabled(true) and NS.DB.blizzardWindowsEnabled == false,
     "master cycle lost the native window preference")
 
+-- Blizzard's windows chosen in the setup keep the preset's Micro Bar; the switch on the Skinning page alone takes it along.
+do
+    local icons, skins, menu, micro = NS.DB.icons, NS.DB.skins, _G.MicroMenu, NS.MicroMenuSkin
+    local bar
+    NS.DB.icons, NS.DB.skins = { microMenu = {} }, { microMenu = true }
+    _G.MicroMenu = Frame()
+    NS.MicroMenuSkin = { Apply = function() bar = true return true end, Disable = function() bar = false return true end }
+    for _, keep in ipairs({ false, true }) do
+        NS.DB.icons.microMenu.keepWithBlizzardWindows = keep
+        assert(Adapters.SetBlizzardWindowsEnabled(true) and bar == true, "the Micro Bar does not start with the windows")
+        assert(Adapters.SetBlizzardWindowsEnabled(false) and bar == keep, "Blizzard's windows and the Micro Bar: " .. tostring(keep))
+    end
+    NS.DB.icons, NS.DB.skins, _G.MicroMenu, NS.MicroMenuSkin = icons, skins, menu, micro
+end
+
 -- Profile activation and the look: each stage is its own boundary, and the
 -- Suite's look callback is foreign code.
 local engine = {

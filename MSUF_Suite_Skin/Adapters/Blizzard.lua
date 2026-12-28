@@ -110,7 +110,8 @@ local function DisableDefinition(definition, frame)
 end
 
 local function DefinitionEnabled(definition)
-    if NS.DB.blizzardWindowsEnabled == false and not externalAdapters[definition.id] then return false end
+    if NS.DB.blizzardWindowsEnabled == false and not externalAdapters[definition.id]
+        and not (definition.id == "microMenu" and NS.DB.icons.microMenu.keepWithBlizzardWindows == true) then return false end
     local configured = NS.DB.skins[definition.id]
     if configured == nil then
         return definition.defaultEnabled ~= false
