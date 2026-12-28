@@ -520,6 +520,38 @@ assert(P.SetMany(ID, { auraEnemyCustom1Visible = true,
 preview:Paint()
 local group = assert(preview.kit.entries["enemy.CustomOne"], "the custom aura group has no handle").region
 assert(group:IsVisible() and Size.Keys(group) == "auraEnemyCustom1Size", "the custom aura group is not drawn")
+-- Use the registered mover so the static timer example cannot hide a lost threshold.
+do
+    local saved = { enemyAuraTimeText = P.Get(ID, "enemyAuraTimeText"),
+        auraEnemyCustom1TimeText = P.Get(ID, "auraEnemyCustom1TimeText"),
+        auraEnemyCustom1TimeDecimals = P.Get(ID, "auraEnemyCustom1TimeDecimals") }
+    local clock = s.timerClock
+    local function Countdown(threshold, first, last)
+        assert(P.SetMany(ID, { enemyAuraTimeText = true, auraEnemyCustom1TimeText = true,
+            auraEnemyCustom1TimeDecimals = threshold }))
+        preview:Paint()
+        local record = s.auraPreviewState.containers.custom1
+        local timer = record.icons[1].Time
+        assert(record.c.timeDecimals == threshold and timer:IsShown(), "timer setting did not reach the sample")
+        local tick = assert(motion.movers.auraTimers, "custom timer did not arm")
+        s.timerClock = 0
+        tick(2.6)
+        assert(tostring(timer:GetText()) == "5", "timer above the threshold lost integer rounding")
+        tick(2)
+        assert(tostring(timer:GetText()) == first, "wrong animated precision at 2.4 seconds")
+        tick(2)
+        assert(tostring(timer:GetText()) == last, "wrong animated precision at 0.4 seconds")
+        tick(0.5)
+        assert(tostring(timer:GetText()) == "7", "timer did not wrap to seven seconds")
+    end
+    Countdown(0, "3", "1")
+    Countdown(4, "2.4", "0.4")
+    Countdown(2, "3", "0.4")
+    Countdown(0, "3", "1")
+    s.timerClock = clock
+    assert(P.SetMany(ID, saved))
+    preview:Paint()
+end
 -- The stub world draws no layout: the group's rectangle (one 12 px icon at 200%).
 group.left, group.bottom, group.width, group.height, group.scale = 200, 200, 12, 12, 2
 group:GetParent().left, group:GetParent().bottom = 0, 0

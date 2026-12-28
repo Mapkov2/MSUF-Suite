@@ -106,26 +106,31 @@ local function Swipes(motion, s)
     end
 end
 
--- The first timer of each shown custom aura group counts down 7 .. 1.
-local function TimerLabels(s)
-    local state, labels = s and s.auraPreviewState, {}
+-- One representative tenth per second, matching the static 2.4 example.
+local TIMER_SAMPLES = { "0.4", "1.4", "2.4", "3.4", "4.4", "5.4", "6.4" }
+local function TimerGroups(s)
+    local state, groups = s and s.auraPreviewState, {}
     for _, record in pairs(state and state.containers or {}) do
         local part = record.icons[1]
-        if record.frame:IsShown() and part and part.frame:IsShown() and part.Time:IsShown() then labels[#labels + 1] = part.Time end
+        if record.frame:IsShown() and part and part.frame:IsShown() and part.Time:IsShown() then groups[#groups + 1] = record end
     end
-    return labels
+    return groups
 end
 
 local function Timers(motion, s)
-    local labels = TimerLabels(s)
-    if #labels == 0 then return motion:Untrack("auraTimers") end
-    s.timerLabels = labels
+    local groups = TimerGroups(s)
+    if #groups == 0 then return motion:Untrack("auraTimers") end
+    s.timerGroups = groups
     s.timerMover = s.timerMover or function(dt)
         s.timerClock = ((s.timerClock or 0) + dt) % TIMER_FROM
         local value = TIMER_FROM - math.floor(s.timerClock)
         if value == s.timerShown and not s.timerDirty then return true end
         s.timerShown, s.timerDirty = value, nil
-        for _, label in ipairs(s.timerLabels) do label:SetText(value) end
+        local groups = s.timerGroups
+        for i = 1, #groups do
+            local record = groups[i]
+            record.icons[1].Time:SetText(value <= record.c.timeDecimals and TIMER_SAMPLES[value] or value)
+        end
         return true
     end
     s.timerDirty = true
