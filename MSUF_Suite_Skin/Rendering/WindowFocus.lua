@@ -449,9 +449,38 @@ driver:SetScript("OnEvent", function(_, event)
     end
 end)
 
+-- Parked roots stay natively shown, including during adapter rediscovery.
+local controls, parents = NS.WindowControls.states, NS.WindowControlPolicy.FocusParents
+local children, pageRoots = {}, NS.WindowControlPolicy.FocusPageRoots
+for child, parent in pairs(parents) do
+    local root = pageRoots[parent] or parent
+    local group = children[root]
+    if not group then group = {} children[root] = group end
+    group[#group + 1] = child
+end
+
+-- Only declared page children need the second native parent check.
+local function BelongsToRoot(child, parentName, root, parent)
+    if parent == nil then parent = Safety.Read(child, "GetParent") end
+    if not pageRoots[parentName] then return parent == root end
+    local page = Safety.Field(_G, parentName)
+    return Safety.Public(page) and page and parent == page and Safety.Read(page, "GetParent") == root
+end
+
+local function Parked(frame, name, checkedParent)
+    local state = controls[frame]
+    if state and state.park then return true end
+    local parentName = parents[name]
+    if not parentName then return end
+    local root = Safety.Field(_G, pageRoots[parentName] or parentName)
+    if not Safety.Public(root) or not root then return end
+    local owner = controls[root]
+    return owner and owner.park and BelongsToRoot(frame, parentName, root, checkedParent)
+end
+
 local function Shown(frame)
     local state = Focus.records[frame]
-    if not state or not Owned(state) or not IsVisible(frame) then return end
+    if not state or Parked(frame, state.name) or not Owned(state) or not IsVisible(frame) then return end
     if not visible[frame] then
         visible[frame], count = state, count + 1
         -- Validate the previous visible contour on demand. Hidden roots never
@@ -481,7 +510,7 @@ local function HideTrackedState(frame, state)
 end
 
 local function Hidden(frame)
-    local state = Focus.records[frame]
+    local state = visible[frame]
     if not state then return end
     HideTrackedState(frame, state)
     Reconcile()
@@ -609,7 +638,7 @@ function Focus.OwnedContourChanged(frame)
 end
 
 function Focus.Track(frame, owner)
-    local name = NS.WindowControlPolicy.IdentifyFocusWindow(frame)
+    local name, _, _, parent = NS.WindowControlPolicy.IdentifyFocusWindow(frame)
     if not name or not Safety.HasMethod(frame, "HookScript") then return false end
     local state = Focus.records[frame]
     if not state then
@@ -617,6 +646,7 @@ function Focus.Track(frame, owner)
         state.nativeLayout = Safety.NativeLayoutRoot(frame)
         Focus.records[frame] = state
         Observe(frame, state.nativeLayout)
+        parent = nil -- Hooks may have changed the native parent.
     end
     -- A Bags-owned shell still takes part in focus, veils and cutouts, but
     -- nothing below its root is walked. The
@@ -630,7 +660,7 @@ function Focus.Track(frame, owner)
     owner = owner or "blizzardWindows"
     if generations[owner] == nil then generations[owner] = 0 end
     state.owners[owner] = generations[owner]
-    if IsVisible(frame) and not visible[frame] then
+    if not visible[frame] and not Parked(frame, name, parent) and IsVisible(frame) then
         visible[frame], count = state, count + 1
         state.focusVisible, state.chromeDirty = true, true
         UpdateOpeningOutline(state)
@@ -685,6 +715,25 @@ function Focus.RefreshChrome(frame, faded)
 end
 NS.WindowFocusChrome.SetHidden(NS.WindowControlChrome.IsFaded)
 NS.WindowControlChrome.SetFocusRefresh(Focus.RefreshChrome)
+-- An anchored companion stays natively shown when its parent is parked.
+local function UpdateParkGroup(frame, group, update, records)
+    for index = 1, #group do
+        local name = group[index]
+        local child = Safety.Field(_G, name)
+        if Safety.Public(child) and child and records[child] and BelongsToRoot(child, parents[name], frame) then
+            update(child)
+        end
+    end
+    update(frame)
+end
+
+local function ParkChanged(frame, name, parked)
+    local update = parked and Hidden or Shown
+    local group = children[name]
+    if not group then return update(frame) end
+    Focus.WithBatch(UpdateParkGroup, frame, group, update, parked and visible or Focus.records)
+end
+NS.WindowControlPolicy.SetParkHandler(ParkChanged)
 -- Reuse the panel and bag post-layout signals. The geometry pass runs
 -- after native placement, including controls that lack a size handler.
 local function NativeLayoutSettled()

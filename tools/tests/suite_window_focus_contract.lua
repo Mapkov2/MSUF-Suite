@@ -6,7 +6,7 @@ file:close()
 local stop = assert(source:find('assert(loadfile(arg[2] or root .. "/MSUF_Suite_Skin/Rendering/WindowControls.lua"))', 1, true))
 local fixture = "issecretvalue = function(value) return type(value) == 'table' and value.secret == true end\n"
     .. source:sub(1, stop - 1) .. [[
-return { NS = NS, Frame = Frame, frames = createdFrames, jobs = combatJobs }
+return { NS = NS, Frame = Frame, frames = createdFrames, jobs = combatJobs, nextFrame = NextFrame }
 ]]
 local checks = 0
 local function Check(value, message) assert(value, message); checks = checks + 1 end
@@ -712,5 +712,147 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     forbidden.IsForbidden = function() return true end
     forbidden.GetName = function() error("forbidden native frame inspected") end
     Check(not F.Track(forbidden, "forbidden"), "forbidden native root was adopted")
+
+    -- Parking keeps the native page shown below the screen, without OnHide.
+    NS.DB.windowControls.enabled = true
+    local bags = Native("ContainerFrameCombinedBags", 1420, 200, 400, 500)
+    local book = Native("PlayerSpellsFrame", 60, 200, 960, 500)
+    book.protected = true
+    function book:GetBottom() return self:GetTop() - self:GetHeight() end
+    Check(W.TrackFocus(bags, "bags") and W.Attach(book, "playerSpells"), "missing focus pair")
+    local state, record = W.states[book], F.records[book]
+    local function Minimize(controls)
+        Click(controls.minimize)
+        controls.minimize:GetScript("OnClick")(controls.minimize, "LeftButton")
+        if driver.events.GLOBAL_MOUSE_UP then driver.scripts.OnEvent(driver, "GLOBAL_MOUSE_UP") end
+        Tick()
+    end
+    local function ParkBook()
+        Minimize(state)
+        Check(book:IsVisible() and book:GetTop() < 0 and state.restore:IsVisible(), "book did not park")
+        Check(F.active.frame == bags and not Dimmed(bags) and not driver.events.GLOBAL_MOUSE_DOWN,
+            "parked spellbook kept the only visible window dimmed")
+        Check(not record.focusVisible and not (record.outlineArt and record.outlineArt:IsShown()), "parked outline remained")
+    end
+    Tick()
+    Check(F.active == record and Dimmed(bags), "opening the book did not dim the bag")
+    _G.combatEdge = true
+    state.minimize:GetScript("OnClick")(state.minimize, "LeftButton")
+    _G.combatEdge = false
+    Check(not state.park and F.active == record and Dimmed(bags), "combat refusal withdrew the book")
+    ParkBook()
+    W.TrackFocus(book, "playerSpells")
+    Tick()
+    Check(F.active.frame == bags and not Dimmed(bags), "tracking revived a parked book")
+    state.restore:GetScript("OnClick")(state.restore, "LeftButton")
+    Tick()
+    Check(book:GetTop() > 0 and F.active == record and Dimmed(bags), "restoring lost spellbook focus")
+    ParkBook()
+    book:Hide()
+    H.nextFrame()
+    Tick()
+    Check(not state.park and not record.focusVisible and F.active.frame == bags and not Dimmed(bags),
+        "closing a parked book reactivated it")
+    book:Show()
+    Tick()
+    Check(F.active == record and Dimmed(bags), "reopening the closed book lost focus")
+    book:Hide()
+    Check(F.active.frame == bags and not Dimmed(bags) and not driver.events.GLOBAL_MOUSE_DOWN,
+        "ordinary close left a duplicate focus entry")
+
+    Load("Adapters/CatalogGlass.lua")
+    UIPanelWindows.CalendarFrame = { area = "doublewide" }
+    local calendar = Native("CalendarFrame", 15, 376, 659, 624)
+    local holiday = Native("CalendarViewHolidayFrame", 674, 656, 320, 320)
+    holiday:SetParent(calendar)
+    calendar.GetBottom, holiday.GetBottom = book.GetBottom, book.GetBottom
+    function holiday:GetTop() return calendar:GetTop() - 24 end
+    Check(W.Attach(calendar, "calendar") and W.TrackFocus(holiday, "holiday"), "missing calendar focus pair")
+    local panel, child = W.states[calendar], F.records[holiday]
+    local function OnlyBag()
+        Check(F.active == F.records[bags] and not Dimmed(bags) and not driver.events.GLOBAL_MOUSE_DOWN
+            and not F.records[calendar].focusVisible and not child.focusVisible, "calendar detail kept focus off screen")
+    end
+    local function RestoreCalendar(included)
+        panel.restore:GetScript("OnClick")(panel.restore, "LeftButton")
+        Tick()
+        Check(not panel.park and calendar:GetTop() > 0 and F.records[calendar].focusVisible and Dimmed(bags)
+            and (child.focusVisible == true) == included, "restore lost or revived a calendar detail")
+    end
+    holiday:Hide()
+    Minimize(panel)
+    OnlyBag()
+    RestoreCalendar(false)
+    holiday:Show()
+    Tick()
+    Check(F.active == child and Dimmed(bags), "holiday did not take independent focus")
+    Minimize(panel)
+    Check(panel.park and panel.restore:IsVisible() and holiday:IsVisible() and holiday:GetTop() == -120, "holiday did not follow calendar")
+    OnlyBag()
+    W.TrackFocus(calendar, "calendar")
+    local parentReads, getParent = 0, holiday.GetParent
+    function holiday:GetParent()
+        parentReads = parentReads + 1
+        return getParent(self)
+    end
+    W.TrackFocus(holiday, "holiday")
+    holiday.GetParent = getParent
+    Tick()
+    OnlyBag()
+    holiday:Hide()
+    holiday:Show()
+    Tick()
+    OnlyBag()
+    RestoreCalendar(true)
+    Minimize(panel)
+    W.DisableOwner("holiday")
+    RestoreCalendar(false)
+    Check(W.TrackFocus(holiday, "holiday") and child.focusVisible, "holiday owner could not rejoin")
+    holiday:Hide()
+    calendar:Hide()
+    OnlyBag()
+
+    if not NS.Client.isForever then
+        local character = Native("CharacterFrame", 60, 300, 500, 500)
+        character.activeSubframe = "TokenFrame"
+        character.GetBottom = book.GetBottom
+        local page = Native("TokenFrame", 60, 300, 500, 500)
+        page:SetParent(character)
+        function page:GetTop() return self.parent:GetTop() end
+        local log = Native("CurrencyTransferLog", 565, 400, 340, 400)
+        log:SetParent(page)
+        log.GetTop, log.GetBottom = page.GetTop, book.GetBottom
+        Check(W.Attach(character, "character") and W.TrackFocus(log, "currency"), "missing currency focus pair")
+        local controls, transfer = W.states[character], F.records[log]
+        Tick()
+        Check(F.active == transfer and Dimmed(bags) and not F.records[page], "currency log lacked independent focus")
+        local function CheckParked()
+            Check(controls.park and controls.restore:IsVisible() and character:GetTop() == -96
+                and log:IsVisible() and log:GetTop() == -96, "currency page did not follow its parked character")
+            Check(not transfer.focusVisible and F.active == F.records[bags] and not Dimmed(bags)
+                and not driver.events.GLOBAL_MOUSE_DOWN, "parked character kept the currency transfer log focused")
+        end
+        Minimize(controls)
+        CheckParked()
+        Check(W.TrackFocus(log, "currency"), "parked currency log lost ownership")
+        log:Hide()
+        log:Show()
+        Tick()
+        CheckParked()
+        controls.restore:GetScript("OnClick")(controls.restore, "LeftButton")
+        Tick()
+        Check(not controls.park and log:GetTop() > 0 and transfer.focusVisible and Dimmed(bags)
+            and F.active == F.records[character], "restoring character lost its open currency log")
+        page:SetParent(UIParent)
+        Minimize(controls)
+        Check(controls.park and transfer.focusVisible and F.active == transfer and Dimmed(bags),
+            "parking a character withdrew a detached currency log")
+        controls.restore:GetScript("OnClick")(controls.restore, "LeftButton")
+        log:Hide()
+        character:Hide()
+        Tick()
+        OnlyBag()
+    end
+    Check(parentReads == 1, "parked holiday track read the native parent twice")
 end
 print("Window focus controller: " .. checks .. " checks passed")

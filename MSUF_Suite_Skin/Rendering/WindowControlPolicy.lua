@@ -382,6 +382,8 @@ end
 -- interaction. Keep the native panel shown and move its entire hit area below
 -- the viewport. Blizzard can still close it via Escape or an interaction end.
 local PARK_Y = -96
+local ParkChanged = function() end
+function Policy.SetParkHandler(callback) ParkChanged = callback end
 
 -- A native layout can reclaim the window before the pending restore runs.
 local function LaidOut(frame)
@@ -455,6 +457,7 @@ function Policy.Park(state, installLayoutHook)
     WatchPark(state)
     installLayoutHook()
     Policy.HoldPark(state, true)
+    ParkChanged(frame, state.name, true)
     state.restore:Show()
 end
 
@@ -469,6 +472,7 @@ function Policy.RestorePark(state)
         for _, point in ipairs(park.points) do frame:SetPoint(unpack(point, 1, 5)) end
     end
     if park.clamped then frame:SetClampedToScreen(true) end
+    ParkChanged(frame, state.name, false)
     return true
 end
 
@@ -738,6 +742,8 @@ local focusParents = {
     CalendarTexturePickerFrame = "CalendarFrame", CurrencyTransferLog = "TokenFrame",
     SideDressUpFrame = "RecruitAFriendRewardsFrame",
 }
+Policy.FocusParents = focusParents
+Policy.FocusPageRoots = { TokenFrame = "CharacterFrame" }
 
 local function IdentifyWindow(frame, focus)
     if not frame or Safety.IsForbidden(frame) then return nil end
@@ -769,7 +775,7 @@ local function IdentifyWindow(frame, focus)
     if parent ~= UIParent and not inventoryRoots[name] and not (standalone and parent == nil)
         and not (nativeParentRoots[name] and parent == Safety.Read(_G, "GetAppropriateTopLevelParent"))
         and not (focus and focusParents[name] and parent == Safety.Field(_G, focusParents[name])) then return nil end
-    if focus then return name, entry, panel end
+    if focus then return name, entry, panel, parent or false end
     local width, height = Safety.Read(frame, "GetWidth"), Safety.Read(frame, "GetHeight")
     -- Professions starts at width one; its native SetTab sizes the root after
     -- showing it. Our anchors follow that layout without another skin pass.
