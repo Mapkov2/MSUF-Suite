@@ -20,7 +20,7 @@ GetBindingAction = function(keyName, overrides)
     return effective
 end
 GetBindingText = function(value) return value end
-Settings = { KEYBINDINGS_CATEGORY_ID = 9, OpenToCategory = function(id, category) opened = { id, category } end }
+fixture.Suite.HostBridge.OpenKeyBindings = function(_, group) opened = group end
 fixture.Suite.ToggleMapOverlay = function() toggled = true end
 S.HasOwnedMover = function(id, element) return id == "navigationHUD" and (element == "map" or element == "compass") end
 P.MoveOnScreen = function(id, element, popup) selected = { id, element, popup } end
@@ -111,7 +111,7 @@ key = "ALT-M"
 shortcut.scripts.OnEvent()
 assert(shortcut.mapShortcutLabel:find(key, 1, true))
 shortcut.scripts.OnClick()
-assert(opened[1] == 9 and opened[2] == "MSUF Suite", "shortcut button did not open native bindings")
+assert(opened == "suite", "shortcut button did not open the Suite keys under Miscellaneous")
 
 mode.set(1)
 status, config.enabled, config.showCompass = "Active", true, true

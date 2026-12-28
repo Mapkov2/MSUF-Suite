@@ -412,9 +412,9 @@ local function VerifyBindingXml()
     local scripts = {}
     for name, flags, script in xml:gmatch('<Binding name="(MSUFSUITE_CHARACTER_[A-Z0-9]+)"([^>]*)>([^<]+)</Binding>') do
         assert(flags:find('category="CHARACTER_BUTTON"', 1, true) and not scripts[name])
+        assert(flags:find('hidden="true"', 1, true), name .. " still shows on the game's key binding page")
         scripts[name] = script
     end
-    assert(xml:find('header="MSUFSUITE_CHARACTER"', 1, true))
     for _, group in ipairs({ bindings.Direct, bindings.Slots }) do
         for _, entry in ipairs(group) do
             local called

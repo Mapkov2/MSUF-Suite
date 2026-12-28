@@ -52,6 +52,8 @@ CLIENTS_BOTH_HOSTS = [[flavor, str(host)] for flavor in FLAVORS for host in (MSU
 DEFAULT_AND_FOREVER = [[], ["Forever"]]
 EXTRA = {
     "suite_cdm_homes_contract.lua": CLIENTS_BOTH_HOSTS,
+    # The Suite's sections of MSUF 8.0's Miscellaneous page; 7.0 has none.
+    "suite_key_bindings_contract.lua": CLIENTS_BOTH_HOSTS,
     "suite_menu_setting_rules_contract.lua": [[flavor, str(MSUF_80)] for flavor in FLAVORS],
     "suite_qol_additions_contract.lua": DEFAULT_AND_FOREVER,
     "suite_tooltip_enchant_contract.lua": DEFAULT_AND_FOREVER,

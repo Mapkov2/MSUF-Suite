@@ -174,7 +174,7 @@ local shortBuffWarning = B.Tooltip(Number("personalBuffWarningSeconds", "Class b
 B.Section(id, "tracking", "General reminders", {
     shortBuffWarning,
     B.Tooltip(Bool("selfBuffKey", "Enable next missing self-buff key", false),
-        "Bind the key under Keybindings > MSUF Suite > Cast next missing self-buff."),
+        "Bind the key under Miscellaneous > Key bindings: MSUF Suite > Cast next missing self-buff."),
     Bool("classBuff", "Remind me of my known class raid buff", true),
     Bool("foreverShadowProtection", "Shadow Protection reminders", false),
     Bool("groupBuff", "Remind me when others need my group buff", false),

@@ -385,10 +385,10 @@ local function BuildContent(ctx, body, width)
         function(self) ChooseSlot(ui, self) end)
     KeyRow(ui, DIRECT, y - BUTTON_HEIGHT - GAP, half)
     y = y - 2 * (BUTTON_HEIGHT + GAP) - 8
-    ui.open = Button(ui, "Open Blizzard key bindings", "openBlizzardBindings", 16, y, width, function()
+    ui.open = Button(ui, "Open MSUF key bindings", "openKeyBindings", 16, y, width, function()
         Cancel(ui)
         Bindings.RefreshLabels(Config())
-        Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, Suite.Text("Character Panel"))
+        Suite.HostBridge.OpenKeyBindings(M, "character")
     end)
     M.TrackRefresh(ctx, function()
         if body:IsVisible() then Paint(ui) end

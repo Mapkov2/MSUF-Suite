@@ -1,9 +1,10 @@
 local _, NS = ...
 -- Labels for the key binding commands in Bindings.xml (loaded by the client
 -- from the addon root). Suite bars 9/10 and the friendly NPC toggle need their
--- own commands; bars 1-8, stance and pet keep Blizzard's commands. The
--- Keybindings UI resolves these globals when it opens, so plain strings
--- from the always-loaded core are enough. Core/Catalog/ActionBars.lua loads
+-- own commands; bars 1-8, stance and pet keep Blizzard's commands. MSUF's
+-- Miscellaneous page (Core/KeyBindings.lua) and the game's messages about a
+-- replaced key read these globals, so plain strings from the always-loaded
+-- core are enough. Core/Catalog/ActionBars.lua loads
 -- right before this file.
 local Text = NS.Text
 
@@ -169,8 +170,8 @@ function NS.ActionBarSwitchValues(config, index, on)
 end
 
 _G.BINDING_HEADER_MSUFSUITE = "MSUF Suite"
--- Headers inside the MSUF Suite category; the 12.x Keybindings UI draws
--- each as a spacer row (Blizzard_SettingsDefinitions_Frame/Keybindings.lua).
+-- Bindings.xml declares no headers any more; the feature inventory
+-- (tools/suite_inventory_baseline.json) still counts these labels.
 _G.BINDING_HEADER_MSUFSUITE_TOGGLES = Text("Action bars")
 _G.BINDING_HEADER_MSUFSUITE_DAMAGEMETER = Text("Damage meter")
 local toggleFormat = Text("Toggle %s")

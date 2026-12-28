@@ -4,31 +4,38 @@ local M = { rows = {} }
 local function BindingName(command)
     return S.PublicText(_G["BINDING_NAME_" .. command]) or command
 end
+local function Binding(rows, command, first, second)
+    if S.PublicText(command) and (S.PublicText(first) or S.PublicText(second)) then
+        local context = C_KeyBindings.GetBindingContextForAction(command)
+        if not S.Public(context) then context = nil end
+        local keys, overridden = {}, false
+        for index = 1, 2 do
+            local key = index == 1 and first or second
+            if S.PublicText(key) then
+                local effective = GetBindingAction(key, true, context)
+                local changed = S.PublicText(effective) and effective ~= "" and effective ~= command
+                overridden = overridden or changed
+                keys[#keys + 1] = changed and S.Text("%s -> %s"):format(key, BindingName(effective)) or key
+            end
+        end
+        if not M.onlyIssues or overridden then
+            rows[#rows + 1] = { key = "binding:" .. command, label = BindingName(command), overridden = overridden,
+                detail = table.concat(keys, "\n") .. "\n" .. S.Text(overridden
+                    and "Another route currently overrides this binding. Suite paging can do this intentionally."
+                    or "This binding currently follows its saved command.") }
+        end
+    end
+end
 local function Bindings(rows)
     local count = GetNumBindings()
     if not S.Finite(count) then return end
     for i = 1, math.min(count, 3000) do
         local command, _, first, second = GetBinding(i)
-        if S.PublicText(command) and (S.PublicText(first) or S.PublicText(second)) then
-            local context = C_KeyBindings.GetBindingContextForAction(command)
-            if not S.Public(context) then context = nil end
-            local keys, overridden = {}, false
-            for index = 1, 2 do
-                local key = index == 1 and first or second
-                if S.PublicText(key) then
-                    local effective = GetBindingAction(key, true, context)
-                    local changed = S.PublicText(effective) and effective ~= "" and effective ~= command
-                    overridden = overridden or changed
-                    keys[#keys + 1] = changed and S.Text("%s -> %s"):format(key, BindingName(effective)) or key
-                end
-            end
-            if not M.onlyIssues or overridden then
-                rows[#rows + 1] = { key = "binding:" .. command, label = BindingName(command), overridden = overridden,
-                    detail = table.concat(keys, "\n") .. "\n" .. S.Text(overridden
-                        and "Another route currently overrides this binding. Suite paging can do this intentionally."
-                        or "This binding currently follows its saved command.") }
-            end
-        end
+        Binding(rows, command, first, second)
+    end
+    -- GetBinding leaves out the hidden commands of MSUF and the Suite.
+    for _, group in ipairs(NS.HostBridge.KeyBindingGroups()) do
+        for _, command in ipairs(group.commands) do Binding(rows, command, GetBindingKey(command)) end
     end
 end
 local function Scan()

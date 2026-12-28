@@ -68,7 +68,7 @@ function P.BuildQoLComfortActions(ctx, body, id, section, y, width)
     Add("Choose fishing rod from bags", "rod", "Equipped fishing rod")
     Add("Choose lure from bag consumables", "lure", "No lure")
     P.Button(ctx, body, "Open fishing key bindings", 16, y, width,
-        function() if not P.Combat() then Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, "MSUF Suite") end end,
+        function() if not P.Combat() then NS.HostBridge.OpenKeyBindings(P.M, "suite") end end,
         function() return not P.Combat() end,
         P.Meta("suite_qualityOfLife", id, "action.bindings", "action", section))
     return y - 42

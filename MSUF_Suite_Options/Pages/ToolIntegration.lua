@@ -76,8 +76,8 @@ local function NavigationHUDActions(ctx, details, id, section, y, width)
     y = y - P.T.spacing.lg   -- the section's colours shortcut stands in the top right corner: the buttons start under it
     P.Button(ctx, details, "Toggle map overlay", 16, y, width, function() P.Suite.ToggleMapOverlay() end,
         Ready, P.Meta(page, id, "action.toggleMap", "action", section))
-    local keys = P.Button(ctx, details, "Open Blizzard key bindings", 16, y - 34, width, function()
-        Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, "MSUF Suite")
+    local keys = P.Button(ctx, details, "Open MSUF key bindings", 16, y - 34, width, function()
+        P.Suite.HostBridge.OpenKeyBindings(P.M, "suite")
     end, nil,
         P.Meta(page, id, "action.mapShortcut", "action", section), { wrap = true })
     -- The Map overlay shortcut row above names Shift+M; this button shows the custom binding it can open.

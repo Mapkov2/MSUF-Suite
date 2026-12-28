@@ -77,7 +77,7 @@ B.Module("dialogKeys", {
 })
 B.Section("dialogKeys", "dialog_keys", "Quest dialog keys", {
     B.Tooltip(B.Bool("useSpace", "Use Space to advance dialog", true),
-        "Set Advance NPC dialogue in Keybindings > MSUF Suite to use a different key."),
+        "Set Advance NPC dialogue in Miscellaneous > Key bindings: MSUF Suite to use a different key."),
     B.Bool("numberChoices", "Use number keys for dialog and reward choices", true),
 })
 B.Module("fishingComfort", {

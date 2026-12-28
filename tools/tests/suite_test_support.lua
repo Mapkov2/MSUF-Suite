@@ -450,9 +450,8 @@ end
 -- tooltip type and line pre-calls are recorded; fixture.Run(kind, tooltip,
 -- data) runs the post-calls of one build. Loads the shared TooltipLines.lua.
 -- Loads the Suite's real catalog, editor and host in an isolated client for page contracts.
-function Support.MenuOptions(root, flavor)
-    flavor = flavor or "Mainline"
-    local host = HostRoot(root)
+function Support.MenuOptions(root, flavor, host)
+    flavor, host = flavor or "Mainline", host or HostRoot(root)
     local menuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
     local mw = menuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true })
     local env, world = mw.env, mw.world

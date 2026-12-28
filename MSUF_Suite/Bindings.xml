@@ -1,154 +1,157 @@
 <Bindings>
-	<Binding name="MSUFSUITE_QUICK_ACTIONS" header="MSUFSUITE" category="MSUF Suite">
+	<!-- hidden: the game's key binding page builds a row for every listed command, and a row named by an addon costs
+	     it more than twice as much as its own. MSUF's Miscellaneous page sets these keys instead
+	     (Core/KeyBindings.lua). Saved keys keep working. -->
+	<Binding name="MSUFSUITE_QUICK_ACTIONS" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.ToggleQuickActions then MSUFSuite.ToggleQuickActions() end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_FRIENDLY_NPCS" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_FRIENDLY_NPCS" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.ToggleFriendlyNPCNameplates then MSUFSuite.ToggleFriendlyNPCNameplates() end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_MAP_OVERLAY" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_MAP_OVERLAY" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.ToggleMapOverlay then MSUFSuite.ToggleMapOverlay() end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_MINIMAP" header="MSUFSUITE_MINIMAP" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_MINIMAP" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.ToggleMinimap then MSUFSuite.ToggleMinimap() end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_MINIMAP_DRAWER" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_MINIMAP_DRAWER" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.ToggleMinimapDrawer then MSUFSuite.ToggleMinimapDrawer() end
 	</Binding>
-	<Binding name="MSUFSUITE_LOOT_ROLL_HISTORY" header="MSUFSUITE_LOOT_ROLLS" category="MSUF Suite">
+	<Binding name="MSUFSUITE_LOOT_ROLL_HISTORY" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.ToggleLootRollHistory then MSUFSuite.ToggleLootRollHistory() end
 	</Binding>
-	<Binding name="MSUFSUITE_LOOT_ROLL_RECENT" category="MSUF Suite">
+	<Binding name="MSUFSUITE_LOOT_ROLL_RECENT" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.ToggleLootRollHistory then MSUFSuite.ToggleLootRollHistory(true) end
 	</Binding>
-	<Binding name="MSUFSUITE_LOOT_ROLL_LIST" category="MSUF Suite">
+	<Binding name="MSUFSUITE_LOOT_ROLL_LIST" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.ToggleLootRollLists then MSUFSuite.ToggleLootRollLists() end
 	</Binding>
-	<Binding name="MSUFSUITE_LOOT_ROLL_OPTIONS" category="MSUF Suite">
+	<Binding name="MSUFSUITE_LOOT_ROLL_OPTIONS" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.OpenLootRollSettings then MSUFSuite.OpenLootRollSettings() end
 	</Binding>
 	<!-- Commands for the suite-only action bars 9 and 10. They have no bodies:
 	     MSUF Suite routes keys bound here to its buttons with override click
 	     bindings while the action bar module is active. -->
-	<Binding name="MSUFSUITE_BAR9_BUTTON1" header="MSUFSUITE_BAR9" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON2" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON3" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON4" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON5" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON6" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON7" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON8" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON9" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON10" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON11" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR9_BUTTON12" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON1" header="MSUFSUITE_BAR10" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON2" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON3" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON4" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON5" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON6" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON7" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON8" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON9" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON10" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON11" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_BAR10_BUTTON12" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_TOGGLE_BAR1" header="MSUFSUITE_TOGGLES" category="MSUF Suite">
+	<Binding name="MSUFSUITE_BAR9_BUTTON1" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON2" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON3" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON4" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON5" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON6" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON7" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON8" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON9" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON10" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON11" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR9_BUTTON12" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON1" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON2" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON3" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON4" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON5" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON6" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON7" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON8" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON9" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON10" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON11" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_BAR10_BUTTON12" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_TOGGLE_BAR1" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(1) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR2" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR2" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(2) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR3" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR3" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(3) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR4" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR4" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(4) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR5" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR5" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(5) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR6" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR6" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(6) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR7" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR7" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(7) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR8" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR8" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(8) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR9" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR9" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(9) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR10" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR10" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(10) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR11" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR11" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(11) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_BAR12" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_BAR12" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleActionBar then MSUFSuite.Suite.ToggleActionBar(12) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_DAMAGE_METER" header="MSUFSUITE_DAMAGEMETER" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_DAMAGE_METER" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleDamageMeterViews then MSUFSuite.Suite.ToggleDamageMeterViews() end
 	</Binding>
-	<Binding name="MSUFSUITE_RESET_DAMAGE_METER" category="MSUF Suite">
+	<Binding name="MSUFSUITE_RESET_DAMAGE_METER" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.DamageMeterReset then MSUFSuite.Suite.DamageMeterReset(false) end
 	</Binding>
-	<Binding name="MSUFSUITE_TOGGLE_FPS" category="MSUF Suite">
+	<Binding name="MSUFSUITE_TOGGLE_FPS" category="MSUF Suite" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.ToggleCombatStatsFPS then MSUFSuite.Suite.ToggleCombatStatsFPS() end
 	</Binding>
-	<Binding name="CLICK MSUFSuiteQuestItem:LeftButton" category="MSUF Suite"/>
-	<Binding name="CLICK MSUFSuiteQuestContinue:LeftButton" category="MSUF Suite"/>
-	<Binding name="CLICK MSUFSuiteFishing:LeftButton" category="MSUF Suite"/>
-	<Binding name="CLICK MSUFSuiteFishingLure:LeftButton" category="MSUF Suite"/>
-	<Binding name="CLICK MSUFSuiteSelfBuff:LeftButton" category="MSUF Suite"/>
-	<Binding name="MSUFSUITE_CHARACTER_OVERVIEW" header="MSUFSUITE_CHARACTER" category="CHARACTER_BUTTON">
+	<Binding name="CLICK MSUFSuiteQuestItem:LeftButton" category="MSUF Suite" hidden="true"/>
+	<Binding name="CLICK MSUFSuiteQuestContinue:LeftButton" category="MSUF Suite" hidden="true"/>
+	<Binding name="CLICK MSUFSuiteFishing:LeftButton" category="MSUF Suite" hidden="true"/>
+	<Binding name="CLICK MSUFSuiteFishingLure:LeftButton" category="MSUF Suite" hidden="true"/>
+	<Binding name="CLICK MSUFSuiteSelfBuff:LeftButton" category="MSUF Suite" hidden="true"/>
+	<Binding name="MSUFSUITE_CHARACTER_OVERVIEW" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_OVERVIEW") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_GEAR" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_GEAR" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_GEAR") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_REPUTATION" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_REPUTATION" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_REPUTATION") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_ATTRIBUTES" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_ATTRIBUTES" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_ATTRIBUTES") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_SKILLS" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_SKILLS" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_SKILLS") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_PVP" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_PVP" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_PVP") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CURRENCY" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CURRENCY" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CURRENCY") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_STATISTICS" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_STATISTICS" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_STATISTICS") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CUSTOM1" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CUSTOM1" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CUSTOM1") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CUSTOM2" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CUSTOM2" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CUSTOM2") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CUSTOM3" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CUSTOM3" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CUSTOM3") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CUSTOM4" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CUSTOM4" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CUSTOM4") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CUSTOM5" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CUSTOM5" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CUSTOM5") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CUSTOM6" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CUSTOM6" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CUSTOM6") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CUSTOM7" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CUSTOM7" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CUSTOM7") end
 	</Binding>
-	<Binding name="MSUFSUITE_CHARACTER_CUSTOM8" category="CHARACTER_BUTTON">
+	<Binding name="MSUFSUITE_CHARACTER_CUSTOM8" category="CHARACTER_BUTTON" hidden="true">
 		if MSUFSuite and MSUFSuite.Suite and MSUFSuite.Suite.OpenBoundCharacterTab then MSUFSuite.Suite.OpenBoundCharacterTab("MSUFSUITE_CHARACTER_CUSTOM8") end
 	</Binding>
 	<Binding name="MSUFSUITE_CHARACTER_FROM_PVP" hidden="true">

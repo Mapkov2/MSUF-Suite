@@ -693,6 +693,12 @@
    "symbol": "tooltips.ShowUnit"
   },
   {
+   "file": "MSUF_Suite/Core/KeyBindings.lua",
+   "kind": "addon",
+   "reason": "MSUF 7.0 has no key binding sections. Saved Suite keys keep working there; suite_key_bindings_contract covers both hosts.",
+   "symbol": "host.AddKeyBindings"
+  },
+  {
    "file": "MSUF_Suite/Core/Installer.lua",
    "kind": "addon",
    "reason": "Finite late-resolved legacy MSUF profile adapter. The host operation can be absent on older hosts; this is an external capability check, not a missing Suite dependency. Moved from the same pre-existing profile/installer guard; profile, rename, installer and old/new host contracts retain the behavior.",

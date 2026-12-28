@@ -134,6 +134,7 @@ Core\HostBridgeMenu.lua
 Core\HostBridgeMenuPages.lua
 Core\HostBridgeChoice.lua
 Core\HostBridgeLayer.lua
+Core\KeyBindings.lua
 Core\NameplateProfiles.lua
 Core\ProfileClients.lua
 Core\ProfileIO.lua

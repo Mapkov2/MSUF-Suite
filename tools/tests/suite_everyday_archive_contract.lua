@@ -81,7 +81,13 @@ GetActionInfo = function(slot)
     if filled then return "spell", 7 end
 end
 local binding
-GetBindingKey = function() return binding end
+-- The local host includes hidden Suite bindings. Only the action slot has a key.
+NS.HostBridge = { KeyBindingGroups = function()
+    return { { commands = { "MSUFSUITE_QUICK_ACTIONS" } } }
+end }
+GetBindingKey = function(command)
+    if command == "ACTIONBUTTON1" then return binding end
+end
 C_Spell = { GetSpellInfo = function() return { name = "Heal" } end }
 NS.ActionBarVisibilityMode = function(config, index) return config["bar" .. index .. "Visibility"] end
 E:Load("MSUF_Suite_ActionBars/KeyAudit.lua")

@@ -74,10 +74,7 @@ local function Run(forever)
     _G.GetConvertedKeyOrButton = function(key) return key end
     _G.IsKeyPressIgnoredForBinding = function(key) return key == "LCTRL" end
     _G.CreateKeyChordStringUsingMetaKeyState = function(key) return pendingModifiers .. key end
-    local openCategory, openSearch
-    _G.Settings = { KEYBINDINGS_CATEGORY_ID = 42, OpenToCategory = function(category, search)
-        openCategory, openSearch = category, search
-    end }
+    local openGroup
 
     local Methods = {}
     Methods.__index = Methods
@@ -116,6 +113,7 @@ local function Run(forever)
         Dispatch = function(fn, ...) return fn(...) end,
         Finish = function(fn, ...) return true, fn(...) end,
         Print = function(message) notices[#notices + 1] = message end,
+        HostBridge = { OpenKeyBindings = function(_, group) openGroup = group end },
     }
     Load("MSUF_Suite/Core/CharacterBindings.lua", Suite)
     local P = {
@@ -184,7 +182,7 @@ local function Run(forever)
     local bottom = editor.Overlay({ ctx = ctx }, { frame = body }, nil, 0, 496)
     assert(type(bottom) == "number" and bottom < 0, "the overlay returned no bottom")
     for _, entry in ipairs(ctx.characterBindingEditor.entries) do controls[entry.meta] = entry.widget end
-    eventOwner = controls.openBlizzardBindings
+    eventOwner = controls.openKeyBindings
     assert(eventOwner.events.UPDATE_BINDINGS and controls.directBinding.text == "Raid Prep")
     assert(not controls.directKey1.enabled, "custom command was available before explicit assignment")
     controls.shortcutSlot:Fire("OnClick", "LeftButton")
@@ -207,8 +205,8 @@ local function Run(forever)
     controls.shortcutSlot:Fire("OnClick", "LeftButton")
     menu["Custom tab shortcut 1 (F9)"]()
     assert(config.characterBindingSlot1 == "custom23" and controls.directKey1.text == "F9")
-    controls.openBlizzardBindings:Fire("OnClick", "LeftButton")
-    assert(openCategory == 42 and openSearch == "Character Panel")
+    controls.openKeyBindings:Fire("OnClick", "LeftButton")
+    assert(openGroup == "character")
     assert(_G.BINDING_NAME_MSUFSUITE_CHARACTER_CUSTOM1 == "Custom tab shortcut 1 (Raid Prep)")
     controls.shortcutSlot:Fire("OnClick", "LeftButton")
     local staleRemoval = menu["Remove shortcut slot"]

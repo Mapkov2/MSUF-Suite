@@ -28,6 +28,7 @@
     "Core/MinimapDock.lua",
     "Core/Bindings.lua",
     "Core/CharacterBindings.lua",
+    "Core/KeyBindings.lua",
     "Core/Catalog/ActionBars.lua",
     "Core/Catalog/ActionBarConditions.lua",
     "Core/Catalog/ActionBarFlyouts.lua",
