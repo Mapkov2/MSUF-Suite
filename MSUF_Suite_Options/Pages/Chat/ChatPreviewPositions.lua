@@ -13,8 +13,8 @@ function R.NativeWindow()
         and Finite(uiScale) and uiScale > 0) then return nil end
     return left - uiLeft * uiScale / scale, bottom - uiBottom * uiScale / scale
 end
-function R.Initialize()
-    if R.elements then return end
+
+local function BuildElements()
     R.elements = {
         -- The window's X/Y take the anchor like MSUF Edit Mode does: a move turns
         -- "Keep the main chat window at a fixed position" on in the same write.
@@ -33,6 +33,11 @@ function R.Initialize()
     for _, spec in ipairs(R.elements) do
         R.keys[spec.prefix .. "X"], R.keys[spec.prefix .. "Y"] = spec, spec
     end
+end
+
+function R.Initialize()
+    if R.elements then return end
+    BuildElements()
 
     function R.Allowed(spec)
         if not spec.prefix then return false end
