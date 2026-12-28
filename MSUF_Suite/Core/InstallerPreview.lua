@@ -1,12 +1,16 @@
 local _, Suite = ...
 local PixelLayoutRegion = Suite.PixelLayoutRegion or function(region) return region end
+-- The live scene of the setup. A preset is read and prepared once per visible
+-- session; a repaint happens only when what the scene shows has changed.
 local Preview = {}
 Suite.InstallerPreview = Preview
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local max, min = math.max, math.min
-local Text, Appearance = Suite.Text, Suite.InstallerAppearance
+local Text, A = Suite.Text, Suite.InstallerAppearance
 local ICONS = { "Interface\\Icons\\Spell_Holy_WordFortitude", "Interface\\Icons\\Spell_Holy_Renew",
     "Interface\\Icons\\Spell_Frost_FrostNova", "Interface\\Icons\\Spell_Nature_Lightning" }
+local TAG_HEIGHT, NONE = 22, {}
+local FRAME_FOCUS = { "player", "party", "party1", "party2", "party3", "party4" }
 
 local function Texture(parent, layer)
     local texture = PixelLayoutRegion(parent:CreateTexture(nil, layer or "ARTWORK"))
@@ -14,10 +18,28 @@ local function Texture(parent, layer)
     return texture
 end
 
+-- The name of an element sits on the element itself, below it where the scene ends.
+local function PlaceTag(panel, region, text)
+    local tag = panel.tag
+    tag:SetShown(region ~= false)
+    if not region then return end
+    panel.info:SetText(text)
+    tag:SetWidth(max(40, min(320, (panel.info:GetUnboundedStringWidth() or 0) + 16)))
+    tag:ClearAllPoints()
+    if region.top >= TAG_HEIGHT then tag:SetPoint("BOTTOMLEFT", region, "TOPLEFT", 0, 0)
+    else tag:SetPoint("TOPLEFT", region, "BOTTOMLEFT", 0, 0) end
+end
+
+local function ShowSelection(panel)
+    local region = panel.selectedRegion
+    panel.mark:SetShown(region ~= false)
+    if region then panel.mark:SetAllPoints(region) end
+    PlaceTag(panel, region, panel.selectionText)
+end
+
 local function Hover(frame, entered)
-    local panel = frame.panel
-    local info = panel.zoom and panel.zoom:IsShown() and panel.zoom.info or panel.info
-    info:SetText(entered and Text(frame.label) or panel.selectionText)
+    if entered then PlaceTag(frame.panel, frame, Text(frame.label))
+    else ShowSelection(frame.panel) end
 end
 
 local function Region(canvas, interactive)
@@ -29,9 +51,7 @@ local function Region(canvas, interactive)
     frame:SetScript("OnEnter", function() Hover(frame, true) end)
     frame:SetScript("OnLeave", function() Hover(frame, false) end)
     frame:SetScript("OnClick", function()
-        local panel = frame.panel
-        panel.selectedModule = frame.module
-        if panel.navigate then panel.navigate(frame.module) end
+        if frame.panel.navigate then frame.panel.navigate(frame.module) end
     end)
     if interactive then return frame end
     frame.edge = Texture(frame, "BACKGROUND")
@@ -232,18 +252,42 @@ local function ZoomName(region, item, zoom)
     label:Show()
 end
 
+-- One axis of the scene on the stage: centered while it fits, else around a point and never past its ends.
+local function Along(room, size, point)
+    if size <= room or not point then return (room - size) / 2 end
+    return max(room - size, min(0, room / 2 - point))
+end
+
+-- Colors are chosen for the player and the group: bring those close enough to read.
+local function Near(scene, w, h, whole)
+    local left, top, right, bottom
+    for _, key in ipairs(FRAME_FOCUS) do
+        local item = scene[key]
+        if item then
+            left, top = min(left or item.x, item.x), min(top or item.y, item.y)
+            right, bottom = max(right or 0, item.x + item.width), max(bottom or 0, item.y + item.height)
+        end
+    end
+    local scale = left and max(whole, min(w / (right - left + 120), h / (bottom - top + 120), whole * 2.4)) or whole
+    return scale, Along(w, scene.width * scale, left and (left + right) / 2 * scale),
+        Along(h, scene.height * scale, left and (top + bottom) / 2 * scale)
+end
+
 -- The canvas and its pooled buttons move together. Reproject the original
 -- scene, so a two-pixel minimum on the thumbnail never inflates a hit area.
 local function Draw(panel, zoom)
     local scene, meter = panel.layoutScene, panel.meter
     local color, background, border = meter.barColor or "e6ecf2", meter.bgColor or "101010", meter.borderColor or "575b58"
-    local w, h = 312, 175.5
+    local w, h = panel:GetWidth(), panel:GetHeight()
     if zoom then w, h = max(1, zoom:GetWidth() - 28), max(1, zoom:GetHeight() - 58) end
     local scale = min(w / scene.width, h / scene.height)
-    local width, height = scene.width * scale, scene.height * scale
-    panel.canvas:SetSize(width, height)
+    local x, y = (w - scene.width * scale) / 2, (h - scene.height * scale) / 2
+    if zoom then x, y = x + 14, y + 44
+    elseif panel.near then scale, x, y = Near(scene, w, h, scale) end
+    panel.canvas:SetSize(scene.width * scale, scene.height * scale)
     panel.canvas:ClearAllPoints()
-    panel.canvas:SetPoint("TOPLEFT", zoom or panel, "TOPLEFT", 14 + (w - width) / 2, -44 - (h - height) / 2)
+    panel.canvas:SetPoint("TOPLEFT", zoom or panel, "TOPLEFT", x, -y)
+    panel.selectedRegion = false
     local interactive = panel.window.setupPreview
     if interactive then
         if not panel.canvas:IsVisible() then return end
@@ -254,15 +298,17 @@ local function Draw(panel, zoom)
             return
         end
     end
+    local above = panel.canvas:GetFrameLevel() + 120
     for index, item in ipairs(scene) do
         local region = panel.kit:Acquire("region", index)
-        region.panel, region.label, region.module = panel, item.label, item.module
+        region.panel, region.label, region.module, region.top = panel, item.label, item.module, item.y * scale + y
         region:ClearAllPoints()
         region:SetPoint("TOPLEFT", panel.canvas, "TOPLEFT", item.x * scale, -item.y * scale)
         region:SetSize(max(2, item.width * scale), max(2, item.height * scale))
+        if panel.marking and item.module == panel.selectedModule and not panel.selectedRegion then panel.selectedRegion = region end
         if interactive then
             -- Hit targets stay above the shared scene, including in the enlarged view.
-            region:SetFrameLevel(panel.canvas:GetFrameLevel() + 120)
+            region:SetFrameLevel(above)
         else
             Body(region, item, color, background, panel.selectedModule == item.module and color or border)
             Details(region, item, color)
@@ -270,6 +316,9 @@ local function Draw(panel, zoom)
         end
     end
     panel.kit:ReleaseAll("region", #scene + 1)
+    panel.mark:SetFrameLevel(above + 1)
+    panel.tag:SetFrameLevel(above + 2)
+    ShowSelection(panel)
 end
 
 local function DockCanvas(panel, parent)
@@ -283,37 +332,47 @@ local function DockCanvas(panel, parent)
     end
 end
 
-local function Enlarge(panel)
-    if Suite.InCombat() or not panel.layoutScene or not panel.canvas:IsShown() then return end
-    local zoom = panel.zoom
-    if not zoom then
-        zoom = PixelLayoutRegion(CreateFrame("Frame", nil, panel))
-        panel.zoom = zoom
-        zoom:Hide()
-        zoom:SetPoint("CENTER", UIParent, "CENTER")
-        zoom:SetFrameLevel(600)
-        zoom:EnableMouse(true)
-        local shade = Texture(zoom, "BACKGROUND")
-        shade:SetAllPoints(zoom)
-        shade:SetColorTexture(.025, .035, .045, .98)
-        zoom.info = Appearance.Label(zoom, "GameFontNormal", 14, -12, 1, 24, "section")
-        local function Close() zoom:Hide() end
-        zoom.close = Appearance.Button(zoom, 0, 0, 116, "-  " .. Text("Close"), Close)
-        zoom.close:ClearAllPoints()
-        zoom.close:SetPoint("TOPRIGHT", zoom, "TOPRIGHT", -14, -7)
-        zoom.close:SetFrameLevel(zoom:GetFrameLevel() + 1)
-        zoom:SetScript("OnHide", function()
-            DockCanvas(panel, panel)
-            if panel.layoutScene then Draw(panel) end
-            panel.info:SetText(panel.selectionText)
-        end)
-        Suite.PreviewKit.Handles(panel.kit, { owner = zoom, escape = Close })
-        Suite.Client.AttachControllerWindow(zoom)
-    end
+local function BuildZoom(panel)
+    local zoom = PixelLayoutRegion(CreateFrame("Frame", nil, panel.window))
+    panel.zoom = zoom
+    zoom:Hide()
+    zoom:SetPoint("CENTER", UIParent, "CENTER")
+    zoom:SetFrameLevel(panel.window:GetFrameLevel() + 200)
+    zoom:EnableMouse(true)
+    local shade = Texture(zoom, "BACKGROUND")
+    shade:SetAllPoints(zoom)
+    shade:SetColorTexture(A.RGB("inset"))
+    zoom.info = A.Text(zoom, 15, 16, 12, 1, 24)
+    local function Close() zoom:Hide() end
+    zoom.close = A.Action(zoom, 0, 0, 116, 30, Text("Close"), Close)
+    zoom.close:ClearAllPoints()
+    zoom.close:SetPoint("TOPRIGHT", zoom, "TOPRIGHT", -14, -7)
+    zoom:SetScript("OnHide", function()
+        if Suite.InCombat() then
+            panel.dockOwed = true
+            return
+        end
+        panel.dockOwed = false
+        DockCanvas(panel, panel)
+        if panel.layoutScene then Draw(panel) end
+    end)
+    Suite.PreviewKit.Handles(panel.kit, { owner = zoom, escape = Close })
+    Suite.Client.AttachControllerWindow(zoom)
+    return zoom
+end
+
+local function FitZoom(panel, zoom)
     zoom:SetScale(1 / panel.window:GetScale())
     zoom:SetSize(UIParent:GetWidth(), UIParent:GetHeight())
     zoom.info:SetWidth(max(1, zoom:GetWidth() - 160))
-    zoom.info:SetText(panel.selectionText)
+end
+
+local function Enlarge(panel)
+    if Suite.InCombat() or not panel.layoutScene or not panel.canvas:IsShown() then return end
+    local zoom = panel.zoom or BuildZoom(panel)
+    FitZoom(panel, zoom)
+    -- Only the later steps have modules to choose; a preset in the gallery or a profile is just looked at.
+    zoom.info:SetText(not panel.browse and panel.layoutScene.layout and Text("Click an element to choose its module.") or "")
     zoom:SetPropagateKeyboardInput(true)
     DockCanvas(panel, zoom)
     Draw(panel, zoom)
@@ -321,44 +380,70 @@ local function Enlarge(panel)
     Suite.Client.ResumeControllerWindow(zoom)
 end
 
+-- The whole screen: a preset is tried on there, any later step only looks closer.
+function Preview.FullScreen(window, layout)
+    local panel = window.layoutPreview
+    if window.setupPreview and panel.browse then return Preview.TryLayout(window, layout) end
+    -- A preset still being read is read to its end now: its picture would close the large one again.
+    if panel.loading then
+        panel.known[layout] = true
+        Suite.Installer.Refresh()
+    end
+    Enlarge(panel)
+end
+
 local function ClearScene(panel)
-    panel.source = nil
-    panel.layoutScene, panel.meter, panel.draft = false, false, nil
+    panel.source, panel.key, panel.layoutScene, panel.meter, panel.draft, panel.selectedRegion = false, false, false, false, false, false
     if panel.zoom then panel.zoom:Hide() end
+end
+
+-- Normalizing the frames is the slow half of a preset: once per source, before any
+-- fitting, so scaling back never compounds offsets. Colors go on a copy of it.
+-- Weak: the frames of an imported text go with the text.
+local BASES = { __mode = "k" }
+local function NewBases() return setmetatable({}, BASES) end
+local function Base(panel, frames)
+    local renderer = panel.window.setupPreview
+    if not (renderer and frames and (frames.player or frames.target or frames.focus)) then return end
+    local base = panel.bases[frames]
+    if base == nil then
+        base = renderer.Prepare(frames) or false
+        panel.bases[frames] = base
+    end
+    return base or nil
 end
 
 -- Both sizes and the fitting room use the exact same staged options, including
 -- module overrides, per-preset fitting, frame colors and the pending UI scale.
-local function Stage(panel, layout)
-    local profile, overrides, options = panel.profile(layout)
-    local frames
-    if options and options.keepFrames then frames = Suite.HostBridge.CurrentFramePreview()
-    else frames = panel.frames(layout) end
-    frames = Suite.InstallerFrameColors.Preview(frames)
-    local renderer = panel.window.setupPreview
-    -- Normalize once, before fitting. Every resize starts with the same
-    -- private input so scaling back never compounds offsets or imports again.
-    local base = renderer and frames and (frames.player or frames.target or frames.focus) and renderer.Prepare(frames)
-    return { profile = profile, overrides = overrides, options = options, frames = frames, base = base }
+local function Source(panel, layout, options)
+    if options and options.keepFrames then return Suite.HostBridge.CurrentFramePreview() end
+    return panel.frames(layout)
 end
 
-local function Project(panel, layout, source)
+local function Stage(panel, layout)
+    local profile, overrides, options = panel.profile(layout)
+    local frames = Source(panel, layout, options)
+    local base = Base(panel, frames)
+    local painted = Suite.InstallerFrameColors.Preview(base or frames)
+    return { profile = profile, overrides = overrides, options = options, frames = painted, ready = base ~= nil }
+end
+
+local function Viewport(options)
+    local viewport = Suite.InstallerPreviewModel.Viewport(options)
+    if options then viewport.look, viewport.useRaidEssentials = options.look, options.useRaidEssentials end
+    return viewport
+end
+
+local function Project(panel, layout, source, viewport)
     source = source or Stage(panel, layout)
-    local options = source.options
-    if options and options.pixelScale then options.scale = options.pixelScale() end
-    local viewport = Suite.InstallerPreviewModel.Viewport(source.options)
-    if source.options then
-        viewport.look, viewport.useRaidEssentials = source.options.look, source.options.useRaidEssentials
-    end
-    local scene, fitted, modules = Suite.InstallerPreviewModel.Build(source.profile, source.base or source.frames,
+    viewport = viewport or Viewport(source.options)
+    local scene, fitted, modules = Suite.InstallerPreviewModel.Build(source.profile, source.frames,
         layout, source.overrides, viewport)
     local samples = Suite.Presets.samples
-    if samples and source.base and source.profile then
-        local opts = source.options
-        samples.Attach(scene, source.profile, source.overrides, panel.window.moduleRows,
-            opts and opts.modulesStep and panel.selectedModule, modules)
+    if samples and source.ready and source.profile then
+        samples.Attach(scene, source.profile, source.overrides, panel.window.moduleRows, nil, modules)
     end
-    return source.base and fitted, scene, source.profile, source.overrides, source.options, viewport, source.frames
+    return source.ready and fitted, scene, source.profile, source.overrides, source.options, viewport, source.frames
 end
 
 function Preview.TryLayout(window, layout)
@@ -368,65 +453,91 @@ function Preview.TryLayout(window, layout)
     for i, entry in ipairs(Suite.InstallerProfiles.Layouts) do
         choices[i] = { key = entry[1], value = entry[1], label = Text(entry[2]) }
     end
-    local function Restore() Suite.Installer.Refresh() end
+    local function Restore()
+        panel.key = false
+        Suite.Installer.Refresh()
+    end
+    -- A preset still being read would draw the small preview and so close the large one.
+    panel.loading = false
+    panel.still:Hide()
     window.setupPreview.Open(choices, layout, true, function(item)
         return Project(panel, item.key)
-    end, function(item) window.chooseLayout(item.key) end, Restore, window)
+    end, function(item)
+        panel.key = false
+        window.chooseLayout(item.key)
+    end, Restore, window)
 end
 
-function Preview.Build(window, profile, frames, navigate)
-    window.setupPreview = rawget(window, "setupPreview") or false
-    local panel
-    if window.setupPreview then
-        panel = window.setupPreview.PreviewPanel(window, Appearance.Panel, Appearance.Label, PixelLayoutRegion, CreateFrame)
-    else
-        panel = Appearance.Panel(window, 564, 58, 340, 390)
-        panel.title = Appearance.Label(panel, "GameFontNormal", 14, -12, 312, 24, "section")
-        panel.canvas = PixelLayoutRegion(CreateFrame("Frame", nil, panel))
-        panel.canvas:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -44)
-        panel.canvas:SetSize(312, 175.5)
-        panel.canvas:SetClipsChildren(true)
+local function BuildMarks(panel)
+    local canvas = panel.canvas
+    panel.mark = CreateFrame("Frame", nil, canvas)
+    panel.mark:EnableMouse(false)
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", 0, 2 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 2 },
+        { "TOPLEFT", "BOTTOMLEFT", 2, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 2, 0 } }) do
+        local edge = Texture(panel.mark, "OVERLAY")
+        edge:SetPoint(side[1], panel.mark, side[1], 0, 0)
+        edge:SetPoint(side[2], panel.mark, side[2], 0, 0)
+        if side[3] > 0 then edge:SetWidth(side[3]) else edge:SetHeight(side[4]) end
+        edge:SetColorTexture(A.RGB("accent"))
     end
-    panel.title:SetText(Text("Layout preview"))
-    local background = Texture(panel.canvas, "BACKGROUND")
-    background:SetAllPoints(panel.canvas)
-    background:SetColorTexture(.025, .035, .045, 1)
+    panel.mark:Hide()
+    panel.tag = CreateFrame("Frame", nil, canvas)
+    panel.tag:SetSize(40, TAG_HEIGHT)
+    panel.tag:SetClampedToScreen(true)
+    A.Fill(panel.tag, 0, 0, 40, TAG_HEIGHT, "dim"):SetAllPoints(panel.tag)
+    panel.info = A.Text(panel.tag, 13, 8, 0, 320, TAG_HEIGHT, "onAccent")
+    panel.info:SetJustifyV("MIDDLE")
+    panel.info:SetWordWrap(false)
+    panel.tag:Hide()
+end
+
+-- profile(layout, preload) reads only the factory during preload. Staging also requests choices and options.
+-- frames(layout) supplies the preset's MSUF frames. navigate(module) handles a click in the scene.
+function Preview.Build(window, profile, options, frames, navigate)
+    window.setupPreview = rawget(window, "setupPreview") or false
+    local panel = PixelLayoutRegion(CreateFrame("Frame", nil, window))
+    panel:SetClipsChildren(true)
+    local ground = Texture(panel, "BACKGROUND")
+    ground:SetAllPoints(panel)
+    ground:SetColorTexture(A.RGB("inset"))
+    panel.canvas = PixelLayoutRegion(CreateFrame("Frame", nil, panel))
+    panel.canvas.setupWindow = window
+    panel.canvas:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+    panel.canvas:SetSize(A.STAGE_WIDTH, A.STAGE_HEIGHT)
     panel.kit = Suite.PreviewKit.NewHost(nil, { frame = panel,
         pools = { region = function() return Region(panel.canvas, window.setupPreview) end } })
     panel.regions = panel.kit:List("region")
-    panel.viewport = Appearance.Label(panel, "GameFontHighlightSmall", 14, -226, 312, 18)
-    panel.frameSource = Appearance.Label(panel, "GameFontHighlightSmall", 14, -248, 312, 18)
-    panel.info = Appearance.Label(panel, "GameFontHighlightSmall", 14, -274, 312, 18, "section")
-    panel.note = Appearance.Label(panel, "GameFontHighlightSmall", 14, -298, 312, 44)
-    panel.modules = Appearance.Button(panel, 14, 12, 312, Text("Choose modules"), function()
-        if panel.browse then Preview.TryLayout(window, panel.layoutScene.layout)
-        elseif panel.navigate then panel.navigate() end
-    end)
-    panel.window = window
+    BuildMarks(panel)
+    -- The preset's own picture stands in while a preset is read for the first time.
+    panel.still = CreateFrame("Frame", nil, panel)
+    panel.still:SetAllPoints(panel)
+    panel.still.art = PixelLayoutRegion(panel.still:CreateTexture(nil, "ARTWORK"))
+    panel.still.art:SetAllPoints(panel.still)
+    panel.still:Hide()
+    panel.note = A.Text(panel, 12, 8, 6, 500, 32, "soft")
+    panel.window, panel.selectionText, panel.bases, panel.known = window, "", NewBases(), {}
+    panel.zoom, panel.near, panel.browse, panel.marking, panel.dockOwed = false, false, false, false, false
+    panel.layoutScene, panel.meter, panel.draft, panel.source, panel.key = false, false, false, false, false
+    panel.selectedRegion, panel.selectedModule, panel.loading = false, false, false
     if window.setupPreview then
-        panel.unavailable = Appearance.Label(panel.canvas, "GameFontHighlightSmall", 0, -62, 312, 44)
+        panel.unavailable = A.Text(panel, 14, 24, 24, 400, 44, "soft")
         panel.unavailable:SetText(Text("MSUF frame preview unavailable"))
-        panel.unavailable:SetJustifyH("CENTER")
         panel.unavailable:Hide()
         panel.canvas:SetScript("OnShow", function()
-            if panel.layoutScene then
+            if panel.layoutScene and not Suite.InCombat() then
                 local zoom = panel.zoom
                 Draw(panel, zoom and panel.canvas:GetParent() == zoom and zoom)
             end
         end)
     end
-    panel.navigate = navigate
+    panel.navigate, panel.profile, panel.options, panel.frames = navigate, profile, options, frames
     window.layoutPreview = panel
-    panel.profile, panel.frames = profile, frames
     panel.refit = function()
-        Preview.Show(window, true, panel.layoutScene.layout, panel.source)
+        -- A late viewer callback must leave zoom and any pending card selection intact.
+        if not panel.loading and panel:IsVisible() and panel.source and not Suite.InCombat() then
+            Suite.Installer.ScreenChanged(window)
+        end
     end
-    Suite.InstallerFrameColors.Build(panel)
-    panel.zoom = false
-    panel.zoomIn = Appearance.Button(panel, 296, 350, 30, "+", function() Enlarge(panel) end)
-    panel.zoomIn:HookScript("OnEnter", function() panel.info:SetText(Text("Zoom in")) end)
-    panel.zoomIn:HookScript("OnLeave", function() panel.info:SetText(panel.selectionText) end)
-    Suite.InstallerScreenshot.Build(panel, function() Suite.Installer.Refresh() end)
     panel:Hide()
     return panel
 end
@@ -434,48 +545,128 @@ end
 function Preview.Close(window)
     local panel = window.layoutPreview
     ClearScene(panel)
-    if panel.screenshotZoom then panel.screenshotZoom:Hide() end
+    panel.bases, panel.known, panel.loading = NewBases(), {}, false
+    panel.still:Hide()
 end
 
-local function Context(panel, profile, overrides, options, viewport, scene)
+-- Everything the picture depends on. The tables are the session's own caches, so
+-- the same table always means the same content.
+local function Key(panel, layout, source, viewport)
+    local options = source.options or NONE
+    local parts = { tostring(layout), tostring(source.profile), tostring(source.frames), tostring(viewport.width),
+        tostring(viewport.height), tostring(options.keepFrames), tostring(options.look), tostring(options.useRaidEssentials),
+        tostring(panel.near), panel.marking and tostring(panel.selectedModule) or "", tostring(panel:GetWidth()) }
+    for _, row in ipairs(panel.window.moduleRows) do
+        local override = source.overrides and source.overrides[row.id]
+        if override ~= nil then parts[#parts + 1] = row.id .. tostring(override) end
+    end
+    return table.concat(parts, ";")
+end
+
+local function Describe(panel, source)
     local id = panel.selectedModule
     local spec = id and Suite.SuiteCatalog[id]
-    local enabled = spec and profile and Suite.InstallerModules.Enabled(profile, id, overrides)
-    panel.selectionText = spec and Text("%s - %s"):format(Text(spec.title), enabled and Text("On") or Text("Off"))
-        or Text("Click an element to choose its module.")
-    panel.info:SetText(panel.selectionText)
-    local scaleText = options and options.useScale and Text("%d x %d - UI scale %.0f%%")
-        or Text("%d x %d - Current UI scale %.0f%%")
-    panel.viewport:SetText(scaleText:format(
-        viewport.physicalWidth, viewport.physicalHeight, viewport.scale * 100))
-    panel.frameSource:SetText(not scene.frameSettingsAvailable and Text("MSUF frame preview unavailable")
-        or options and options.frameSourceLabel or Text("Factory MSUF frames"))
-    panel.note:SetText(scene.externalFrames and Text("Externally anchored frames are not shown. Icons use sample values.")
-        or Text("Module choices and UI scale update here. Icons use sample values."))
+    local enabled = spec and source.profile and Suite.InstallerModules.Enabled(source.profile, id, source.overrides)
+    panel.selectionText = spec and Text("%s - %s"):format(Text(spec.title), enabled and Text("On") or Text("Off")) or ""
+end
+
+-- The gallery shows the scene beside the other presets; every later step gives it the stage.
+local function Place(panel, options)
+    local gallery = options and options.layoutStep
+    panel:ClearAllPoints()
+    if gallery then
+        panel:SetPoint("TOPLEFT", panel.window, "TOPLEFT", A.PAD, -(A.HEAD + 12))
+        panel:SetSize(616, 347)
+    else
+        panel:SetPoint("TOPLEFT", panel.window, "TOPLEFT", A.RAIL, -A.HEAD)
+        panel:SetSize(A.STAGE_WIDTH - 1, A.STAGE_HEIGHT)
+    end
+    panel.near = options and options.near == true or false
+    panel.browse = gallery == true
+    panel.marking = options and options.modulesStep == true or false
+end
+
+-- A preset seen for the first time: its picture at once, then one part per screen
+-- frame - modules, frames, the prepared copy - and the scene. The last click wins.
+local function Load(panel, layout, options)
+    local job, frames = {}, nil
+    panel.loading = job
+    Suite.InstallerGallery.Picture(panel.still.art, layout)
+    panel.still:SetFrameLevel(panel.canvas:GetFrameLevel() + 130)
+    panel.still:Show()
+    local steps = {
+        function() panel.profile(layout, true) end,
+        function() frames = Source(panel, layout, options) end,
+        function() Base(panel, frames) end,
+        function()
+            panel.known[layout] = true
+            Suite.Installer.Refresh()
+        end,
+    }
+    local function Step()
+        if panel.loading ~= job or not panel.window:IsShown() or Suite.InCombat() then return end
+        table.remove(steps, 1)()
+        if steps[1] then C_Timer.After(0, Step) end
+    end
+    C_Timer.After(0, Step)
+end
+
+local function Present(panel, layout, source, viewport, zoom)
+    local key = Key(panel, layout, source, viewport)
+    panel.source, panel.viewport = source, viewport
+    if key == panel.key then
+        if zoom then Draw(panel, zoom) end
+        return
+    end
+    local draft, scene, profile = Project(panel, layout, source, viewport)
+    panel.layoutScene, panel.draft = scene, draft or false
+    panel.meter = profile and profile.suite and profile.suite.modules.damageMeter or {}
+    Draw(panel, zoom)
+    panel.key = panel.canvas:IsVisible() and key or false
+    panel.note:SetText(scene.externalFrames and Text("Externally anchored frames are not shown. Icons use sample values.") or "")
+end
+
+function Preview.Resize(panel)
+    -- Page navigation can already have drawn a different screen without a resize event.
+    local old, view = panel.viewport, Viewport(panel.source.options)
+    if old.width == view.width and old.height == view.height and old.scale == view.scale
+        and old.physicalWidth == view.physicalWidth and old.physicalHeight == view.physicalHeight
+        and old.currentScale == view.currentScale then return false end
+    local zoom = panel.zoom and panel.zoom:IsShown() and panel.zoom
+    if zoom then FitZoom(panel, zoom) end
+    Present(panel, panel.layoutScene.layout, panel.source, view, zoom)
+    return true
 end
 
 function Preview.Show(window, shown, layout, source)
     local panel = window.layoutPreview
     if not panel then return end
-    ClearScene(panel)
-    window:SetWidth(shown and 940 or 580)
-    panel:SetShown(shown)
-    local width, height = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
-    local scale = min(1, max(.1, (width - 32) / window:GetWidth()), max(.1, (height - 32) / window:GetHeight()))
-    window:SetScale(scale)
+    if panel.zoom then panel.zoom:Hide() end
+    if panel.dockOwed and not Suite.InCombat() then
+        panel.dockOwed = false
+        DockCanvas(panel, panel)
+    end
+    panel.loading = false
+    panel.still:Hide()
     if not shown then
-        Suite.InstallerFrameColors.Show(panel, false)
+        ClearScene(panel)
+        panel:Hide()
         return
     end
-    panel.source = source or Stage(panel, layout)
-    local draft, scene, profile, overrides, options, viewport, frames = Project(panel, layout, panel.source)
-    panel.browse = scene.samples and options and options.modulesStep or false
-    panel.modules:SetShown(panel.browse or not (options and (options.modulesStep or options.reviewStep)))
-    panel.modules.caption:SetText(panel.browse and Text("Preview") or Text("Choose modules"))
-    panel.layoutScene, panel.draft = scene, draft or false
-    panel.meter = profile and profile.suite and profile.suite.modules.damageMeter or {}
-    Draw(panel)
-    Context(panel, profile, overrides, options, viewport, panel.layoutScene)
-    Suite.InstallerFrameColors.Show(panel, options and options.frameColorsStep, options and options.plan, frames)
-    Suite.InstallerScreenshot.Show(panel, layout, options)
+    local options = source and source.options or panel.options()
+    Place(panel, options)
+    panel:Show()
+    if not source and not panel.known[layout] then return Load(panel, layout, options) end
+    source = source or Stage(panel, layout)
+    Describe(panel, source)
+    Present(panel, layout, source, Viewport(source.options))
+end
+
+-- A saved or imported profile as it is, without a preset's fitting or the staged choices.
+function Preview.ShowProfile(window, profile, frames)
+    local panel = window.layoutPreview
+    local options = { keepFrames = true }
+    local base = Base(panel, frames)
+    Preview.Show(window, true, nil, { profile = profile or { suite = { modules = {} } }, overrides = NONE, options = options,
+        frames = base or frames, ready = base ~= nil })
 end

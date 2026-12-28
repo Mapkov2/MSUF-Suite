@@ -314,19 +314,23 @@ local function ToolbarInset(scene, panel, bottom, scale)
     return inset, shift, best
 end
 
+local function PlaceBox(self, ui, box, bottom)
+    if not box then return end
+    box:ClearAllPoints()
+    if self.inline then
+        box:SetPoint("CENTER", ui.layer, "CENTER")
+        box:SetScale(min(self.layout.width / (WIDTH + 40), self.layout.height / (HEIGHT + 40)) * .82)
+    else
+        box:SetScale(1)
+        box:SetPoint(bottom and "BOTTOM" or "TOP", ui.panel, bottom and "TOP" or "BOTTOM", 0, bottom and 6 or -6)
+    end
+end
+
 function Scene:Dock(bottom)
     local ui = self.ui
     ui.bottom = bottom
-    for _, box in ipairs({ ui.detail, ui.picker }) do
-        box:ClearAllPoints()
-        if self.inline then
-            box:SetPoint("CENTER", ui.layer, "CENTER")
-            box:SetScale(min(self.layout.width / (WIDTH + 40), self.layout.height / (HEIGHT + 40)) * .82)
-        else
-            box:SetScale(1)
-            box:SetPoint(bottom and "BOTTOM" or "TOP", ui.panel, bottom and "TOP" or "BOTTOM", 0, bottom and 6 or -6)
-        end
-    end
+    PlaceBox(self, ui, ui.detail, bottom)
+    PlaceBox(self, ui, ui.picker, bottom)
     if self.inline then return end
     local panel = ui.panel
     local current = panel:GetScale()
@@ -484,6 +488,10 @@ function Scene:Detach()
     if ui.compressedScale and ui.panel:GetScale() == ui.compressedScale then ui.panel:SetScale(ui.basePanelScale) end
     ui.basePanelScale, ui.compressedScale = nil, nil
     if ui.bar then ui.bar:Hide() end
+    if ui.compressedScale and ui.basePanelScale and ui.panel and ui.panel:GetScale() == ui.compressedScale then
+        ui.panel:SetScale(ui.basePanelScale)
+    end
+    ui.basePanelScale, ui.compressedScale = nil, nil
     AnimateHUD(ui.hud, false)
     if ui.hud.clock then ui.hud.clock.start = nil end
     if ui.hud.panels then

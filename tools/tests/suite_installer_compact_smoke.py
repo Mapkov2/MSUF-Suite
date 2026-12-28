@@ -12,7 +12,7 @@ import build_cinematic_factory as cinematic
 import build_yulu_factory as yulu
 import build_sha_factory as sha
 from build_forever_factory_preview import decode
-from build_modern_dark_factory import literal, PRESETS
+from build_modern_dark_factory import CORE, literal, PRESETS
 
 CHECK = r"""
 local root = arg[1]
@@ -838,8 +838,9 @@ for _,forever in ipairs({false,true}) do
         local before=MSUF_DB
         assert(S.Installer.Open(nil,false,key))
         local window=MSUFSuiteInstallFrame
-        window.next.scripts.OnClick()
-        assert(window[key].mark:GetText()==S.Text("Selected"))
+        H.Way(window, "full")
+        -- The private preset has no card, but the setup still shows and installs it.
+        assert(window.layoutPreview.layoutScene.layout==key and (window[key].chosen or key=="sha"))
         local profile=assert(S.ProfileIO.PrepareProfile(S.Presets.Layout(key,"Module"),false))
         for _,size in ipairs({{1280,720},{1280,800},{1024,768},{1920,1080},{2560,1440},{3440,1440}}) do
             if key == "centered" or key == "deck" then checkView(S,profile,key,size[1],size[2]) end
@@ -1095,7 +1096,9 @@ def main():
             fixtures[text[7:] if part == "Module" else text] = value
     for key in ("Sha", "Yulu", "Cinematic", "Glow", "Nexus", "PreMidnight", "PreMidnightForever", "ModernDark", "Blizzard", "Wayfarer"):
         for part, prefix in (("Frames", "MSUF3:"), ("Module", factory.MODULE)):
-            text = literal(PRESETS / (key + "Factory.lua"), "Suite." + key + part + "Compact")
+            source = (CORE / (key + "Defaults.lua") if key.startswith("PreMidnight") and part == "Module"
+                      else PRESETS / (key + "Factory.lua"))
+            text = literal(source, "Suite." + key + part + "Compact")
             fixtures[text[7:] if part == "Module" else text] = decode(text, prefix)
     assert (PRESETS / "GlowFactory.lua").read_text(encoding="utf-8").strip() == glow.build().strip()
     assert (PRESETS / "CinematicFactory.lua").read_text(encoding="utf-8").strip() == cinematic.build().strip()

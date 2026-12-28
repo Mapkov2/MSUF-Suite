@@ -149,7 +149,8 @@ def validate_preset_media(payload):
                     _require_preset_asset(payload, origin, value)
     # Static art used by the bundled preset features.
     preset_renderers = (
-        "MSUF_Suite/Core/InstallerScreenshot.lua",
+        "MSUF_Suite/Core/InstallerGallery.lua",
+        "MSUF_Suite/Core/InstallerStart.lua",
         "MSUF_Suite/Core/Compass.lua",
         "MSUF_Suite/Core/AnnouncementArt.lua",
         "MSUF_Suite/Core/QoLCardPalette.lua",

@@ -16,9 +16,9 @@ payload = {path: (root / path).read_bytes() for path in tracked_files(root)
            and (root / path).is_file()}
 validate_preset_media(payload)
 
-for asset in ("WayfarerPlaque.tga", "WayfarerEndcap.tga", "WayfarerPreview.tga", "WayfarerMinimapFrame.tga",
+for asset in ("WayfarerPlaque.tga", "WayfarerEndcap.tga", "WayfarerMinimapFrame.tga",
               "WayfarerClear.tga", "WayfarerCompass.tga", "WayfarerGleam.tga",
-              "QuestVoiceControls.tga", "ModernDarkLayout.tga",
+              "QuestVoiceControls.tga", "SetupMoon.blp", "SetupPresetsRetail.blp", "SetupPresetsForever.blp",
               "BlizzardFrames/UnitFrame.tga", "Nameplates/SlantedHealthMask.tga",
               "Nameplates/SlantedHealthEdge.tga"):
     key = f"MSUF_Suite/Media/{asset}"

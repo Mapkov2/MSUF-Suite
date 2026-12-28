@@ -155,12 +155,15 @@ Core\ProfileWorkbenchBridge.lua
 Core\ProfileVariants.lua
 Core\ModernDarkMinimap.lua
 Core\InstallerProfiles.lua
-Core\InstallerModules.lua
 Core\InstallerAppearance.lua
+Core\InstallerModules.lua
 Core\InstallerFrameColors.lua
-Core\InstallerScreenshot.lua
 Core\InstallerPreviewModel.lua
+Core\InstallerGallery.lua
 Core\InstallerPreview.lua
+Core\InstallerStart.lua
+Core\InstallerSkin.lua
+Core\InstallerPages.lua
 Core\Installer.lua
 Core\UpdateNotice.lua
 Core\Menu.lua

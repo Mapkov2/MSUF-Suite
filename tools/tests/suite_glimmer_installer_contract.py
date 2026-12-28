@@ -25,22 +25,22 @@ for _, forever in ipairs({ false, true }) do
         -- a separate factory profile, whose own defaults are independent.
         local old = Suite.DB.suite.modules.glimmer
         old.enabled, old.foreverDefaultApplied, old.style = false, true, 5
-        assert(Suite.Installer.Open())
-        local window = MSUFSuiteInstallFrame
-        window.next.scripts.OnClick()
-        window[layout].scripts.OnClick()
+        local window = H.Open(Suite)
+        H.Click(window[layout])
+        H.RunTimers()
         local staged = window.previewProfile(layout).suite.modules.glimmer
         assert(staged.enabled == forever and staged.questSparkle and staged.style == 3,
             layout .. " has incorrect Glimmer defaults")
         assert(Suite.Suite.Availability("glimmer") == forever, "Glimmer availability escaped Forever")
-        window.next.scripts.OnClick() -- frame colors
-        window.next.scripts.OnClick() -- modules
+        H.Click(window.next) -- frame colors
+        H.Click(window.next) -- window style
+        H.Click(window.next) -- modules
         local row
         for _, candidate in ipairs(window.moduleRows) do
             if candidate.id == "glimmer" then row = candidate end
         end
         -- Glimmer runs only on Forever: Retail setup does not offer it.
-        assert(forever and row and row.state.text == Suite.Text("On") or not forever and row == nil,
+        assert(forever and row and row.on == true or not forever and row == nil,
             "installer picker disagrees with factory Glimmer default")
         local ok, why = Suite.Installer.Apply()
         assert(ok, why)
@@ -65,14 +65,13 @@ for _, forever in ipairs({ false, true }) do
         end
 
         if forever then
-            assert(Suite.Installer.Open())
-            window = MSUFSuiteInstallFrame
-            window.next.scripts.OnClick()
-            window[layout].scripts.OnClick()
-            window.next.scripts.OnClick()
-            window.next.scripts.OnClick()
+            window = H.Open(Suite)
+            H.Click(window[layout])
+            H.RunTimers()
+            H.Click(window.next)
+            H.Click(window.next)
             for _, candidate in ipairs(window.moduleRows) do
-                if candidate.id == "glimmer" then candidate.scripts.OnClick() end
+                if candidate.id == "glimmer" then candidate.scripts.OnClick(candidate) end
             end
             assert(window.previewProfile(layout).suite.modules.glimmer.enabled,
                 "picker modified the cached factory")
@@ -111,8 +110,8 @@ def main():
         ("CinematicFactory.lua", "CinematicModuleCompact"),
         ("YuluFactory.lua", "YuluModuleCompact"),
         ("ShaFactory.lua", "ShaModuleCompact"),
-        ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
-        ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact"),
+        ("PreMidnightDefaults.lua", "PreMidnightModuleCompact"),
+        ("PreMidnightForeverDefaults.lua", "PreMidnightForeverModuleCompact"),
     ):
         text = literal(factory_file(root, filename), "Suite." + name)
         module = "Module" in name

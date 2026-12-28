@@ -228,7 +228,7 @@ local function CheckFramePaint(world, UF, env, flavor, Host)
     local preview = assert(world.core.Castbars.Pools.previews.boss:Create(1))
     world.core.Castbars.Pools.previews.boss:ApplyLayout(preview, 1)
     preview:Show()
-    local config = Host("MSUF_DB").general
+    local config = env.MSUF_DB.general
     assert(config.castbarArtworkEnabled and config.castbarArtworkNamePanel, "preset omitted native artwork")
     for _, frame in ipairs({ playerCast, targetCast, preview }) do
         local art = assert(frame._msufCastbarArtwork, "native artwork missing from live bar or preview")
@@ -310,24 +310,18 @@ for _, forever in ipairs({ false, true }) do
         Suite.DB.suite.modules.cooldownManager.spellsData = "personal-spell-look"
         local previous = Suite.CopyValue(Suite.DB)
         local oldFrames = Suite.CopyValue(MSUF_DB)
-        assert(Suite.Installer.Open())
-        local w = MSUFSuiteInstallFrame
-        w.next.scripts.OnClick()
-        assert(w.blizzard:IsShown(), "preset missing from the first installer")
-        w.colors[6].scripts.OnClick()
-        w.blizzard.scripts.OnClick()
+        local w = H.Open(Suite)
+        assert(w.blizzard:IsVisible(), "preset missing from the first installer")
+        for _, tile in ipairs({ w.modernDark, w.colors[6], w.blizzard }) do
+            assert(tile:IsVisible())
+            tile.scripts.OnClick(tile)
+            H.RunTimers()
+        end
         assert(not w.colors[6]:IsShown(), "global palette can overwrite the reference geometry")
-        assert(w.blizzard.mark.text == Suite.Text("Selected"))
+        assert(w.blizzard.chosen)
         local p = w.layoutPreview
-        assert(p.screenshot:IsShown() and p.screenshot.art.texture:match("BlizzardPreviewSolo.tga$"))
-        assert(p.screenshotNext:IsShown() and p.note.text:find("another UI", 1, true), "reference is misrepresented")
-        assert(math.abs(p.screenshot:GetWidth() / p.screenshot:GetHeight() - 2560 / 1072) < .001)
-        p.screenshotNext.scripts.OnClick()
-        assert(p.screenshot.art.texture:match("BlizzardPreviewGroup.tga$"))
-        p.screenshot.scripts.OnClick()
-        assert(p.screenshotZoom:IsShown() and p.screenshotZoom.art.texture == p.screenshot.art.texture)
-        p.screenshotToggle.scripts.OnClick()
-        assert(p.canvas:IsShown() and not p.screenshot:IsShown() and not p.screenshotZoom:IsShown())
+        assert(p.canvas:IsVisible() and p.layoutScene.layout == "blizzard" and not p.still:IsShown(),
+            "the live scene does not show the chosen preset")
         local staged = assert(Suite.ProfileIO.PrepareProfile(Suite.BlizzardModuleCompact, false))
         if skinState == "missing" then
             for _, id in ipairs({ "preMidnight", "modernDark", "blizzard", "wayfarer", "nexus", "centered", "deck", "darkRaid" }) do
@@ -442,26 +436,30 @@ for _, forever in ipairs({ false, true }) do
         H.combat = true
         assert(not Suite.Installer.Apply(), "combat installation was allowed")
         H.combat = false
-        for _ = 1, 4 do w.next.scripts.OnClick() end
-        assert(w.review[1].detail.text:find("MSUF Blizzard", 1, true))
+        -- The Skin step on the way to the review loads the engine for its samples, so it is refused from here on.
+        local load = C_AddOns.LoadAddOn
         if skin then
-            local load = C_AddOns.LoadAddOn
             C_AddOns.LoadAddOn = function(name)
                 if name == "MSUF_Suite_Skin" then return false, "skin-load-refused" end
                 return load(name)
             end
+        end
+        for _ = 1, 5 do w.next.scripts.OnClick() end
+        assert(w.review[1].detail.text:find("MSUF Blizzard", 1, true))
+        if skin then
             assert(not Suite.Installer.Apply(), "enabled but unloadable Skin silently skipped")
             C_AddOns.LoadAddOn = load
             assert(not Suite.Database.GetProfile("MSUF Blizzard") and not Suite.Skin.enabled)
             assert(Equal(Suite.DB, previous) and Equal(MSUF_DB, oldFrames))
         end
         local scaleApply = Suite.HostBridge.ApplyScale
+        Suite.Installer.state.useScale = true
         Suite.HostBridge.ApplyScale = function() return false, "test refusal" end
         assert(not Suite.Installer.Apply(), "failed scale did not roll back")
         assert(Equal(Suite.DB, previous) and Equal(MSUF_DB, oldFrames), "rollback changed the previous profile")
         assert(not Suite.Database.GetProfile("MSUF Blizzard"), "rollback leaked a profile")
         assert(not Suite.Skin.enabled and Suite.RootDB.skinEnabled == false, "rollback activated skinning")
-        Suite.HostBridge.ApplyScale = scaleApply
+        Suite.HostBridge.ApplyScale, Suite.Installer.state.useScale = scaleApply, false
         local expectedOriginal = Suite.CopyValue(previous)
         expectedOriginal.nameplateCVars = Suite.ProfileIO.NameplateSnapshot(previous.nameplateCVars)
         assert(Suite.Installer.Apply())
@@ -552,7 +550,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local playerAuras = assert(aura.ResolveUnitFrameConfig("player"))
     assert(not playerAuras.enabled and not playerAuras.lanes.buff and not playerAuras.lanes.debuff,
         "duplicate player auras cover the name header")
-    local nativeAuras = Host("MSUF_DB").auras3.shared
+    local nativeAuras = env.MSUF_DB.auras3.shared
     assert(not nativeAuras.hideBlizzardBuffFrame and not nativeAuras.hideBlizzardDebuffFrame,
         "native top-right auras were hidden")
     for _, kind in ipairs({ "boss", "arena" }) do
@@ -584,9 +582,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local power = UF.Config.GetSpec("player").power
     assert(power.enabled and power.detached and not power.detachedAnchorClass and power.mode == "power")
     assert(power.detachedY == 34 and power.detachedX == 350 and power.detachedHeight == 6)
-    local party = Host("MSUF_DB").gf_party
+    local party = env.MSUF_DB.gf_party
     assert(party.offsetX == 0 and party.growth == "RIGHT", "party import: " .. tostring(party.offsetX) .. "/" .. tostring(party.growth))
-    assert(Host("MSUF_DB").general.playerCastbarOverrideEnabled == false)
+    assert(env.MSUF_DB.general.playerCastbarOverrideEnabled == false)
     local viewer = env.CreateFrame("Frame", nil, env.UIParent)
     viewer:SetSize(334, 40)
     env.EssentialCooldownViewer, env.MSUF_ClassPowerContainer = viewer, nil
@@ -680,8 +678,10 @@ def main():
         ('ShaFactory.lua', ['ShaFramesCompact', 'ShaModuleCompact']),
         ('NexusFactory.lua', ['NexusFramesCompact', 'NexusModuleCompact']),
         ('DarkRaidFactory.lua', ['DarkRaidModuleCompact']),
-        ('PreMidnightFactory.lua', ['PreMidnightFramesCompact', 'PreMidnightModuleCompact']),
-        ('PreMidnightForeverFactory.lua', ['PreMidnightForeverFramesCompact', 'PreMidnightForeverModuleCompact'])):
+        ('PreMidnightFactory.lua', ['PreMidnightFramesCompact']),
+        ('PreMidnightDefaults.lua', ['PreMidnightModuleCompact']),
+        ('PreMidnightForeverFactory.lua', ['PreMidnightForeverFramesCompact']),
+        ('PreMidnightForeverDefaults.lua', ['PreMidnightForeverModuleCompact'])):
         for name in names:
             text = literal(factory_file(root, filename), 'Suite.' + name)
             module = 'Module' in name

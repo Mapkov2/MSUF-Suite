@@ -4,7 +4,7 @@ local _, Suite = ...
 local Picker = {}
 Suite.InstallerProfiles = Picker
 local Text = Suite.Text
-local COLORS = {
+Picker.Palettes = {
     { "authored", "Same as preset" },
     { "midnight", "Midnight Blue" },
     { "midnightDark", "Midnight Dark" },
@@ -390,6 +390,32 @@ function Picker.FitFrames(source, request)
     return frames
 end
 
+-- The standalone frame factory keeps the center free and has no panels on
+-- the right. Restore the authored anchors on the fitted copy only. Its bar
+-- colors, gameplay settings and UI scale remain the Core factory's.
+function Picker.FitNewProfile(source)
+    local frame = {}
+    for _, key in ipairs({ "general", "bars", "player", "target", "focus", "boss", "pet", "auras3",
+        "gf_party", "gf_raid", "gf_mythicraid" }) do frame[key] = source[key] end
+    local f = Picker.FitFrames(frame, { layout = Picker.DefaultLayout, view = Suite.InstallerPreviewModel.Viewport() })
+    local g, bars = f.general, f.bars
+    g.anchorName, g.anchorToCooldown = "EssentialCooldownViewer", true
+    g.castbarPlayerAnchorToUtility, g.castbarPlayerMatchWidth = true, "utility"
+    g.castbarPlayerDetached, g.castbarPlayerOffsetY = false, 0
+    bars.classPowerAnchorToCooldown, bars.classPowerOffsetX, bars.classPowerOffsetY = true, 0, -7
+    bars.classPowerWidthMode, bars.detachedPowerBarWidthMode = "cooldown", "cooldown"
+    for _, unit in ipairs({ "player", "target" }) do
+        local row = f[unit]
+        row.anchorFrameName, row.anchorToUnitframe = g.anchorName, "GLOBAL"
+        row.offsetX, row.offsetY = unit == "player" and 0 or -1, -.5
+    end
+    f.boss.offsetX = -411
+    if Suite.Client.AddOnEnabled("MSUF_Suite_Tooltips") then
+        g.unitTooltipProvider, g.unitTooltipAnchor = "MSUF", "CURSOR"
+    end
+    return f
+end
+
 -- Only edit private setup copies, before the installer's module choices.
 local function SetupGroupTools(m, layout)
     local dark, raid = layout == "modernDark", layout == "preMidnight"
@@ -502,228 +528,21 @@ function Picker.FitUtilities(m, view, layout)
     row.x = edge - width - 6
 end
 
-local function ExistingRows(window, button, choose)
-    local names = Suite.SuiteProfiles.Names()
-    local height = math.max(177, #names * 36)
-    window.existingProfileContent:SetHeight(height)
-    for index, name in ipairs(names) do
-        local row = window.existingProfileRows[index]
-        if not row then
-            row = button(window.existingProfileContent, 0, 0, 484, "", function(self)
-                if window:IsShown() and window.existingProfilesOpen then choose(self.profileName) end
-            end)
-            window.existingProfileRows[index] = row
-        end
-        row.profileName = name
-        row.caption:SetText(Text("Use profile: %s"):format(name))
-        row:ClearAllPoints()
-        row:SetPoint("BOTTOMLEFT", window.existingProfileContent, "BOTTOMLEFT", 0, height - index * 36 + 6)
-        row:Show()
-    end
-    for index = #names + 1, #window.existingProfileRows do window.existingProfileRows[index]:Hide() end
-    window.existingProfiles:SetVerticalScroll(0)
-    return #names > 0
-end
-
-function Picker.BuildExisting(window, button, choose)
-    window.existingProfileRows = {}
-    local scroll = CreateFrame("ScrollFrame", nil, window, "ScrollFrameTemplate")
-    scroll:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 110)
-    scroll:SetSize(484, 177)
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(484, 177)
-    scroll:SetScrollChild(content)
-    scroll:Hide()
-    window.existingProfiles, window.existingProfileContent = scroll, content
-    window.existingProfileButton = button(window, 36, 300, 508, Text("Use an existing profile"), function()
-        window.existingProfilesOpen = not window.existingProfilesOpen and ExistingRows(window, button, choose) or false
-        Suite.Installer.Refresh()
-        Suite.Client.ResumeControllerWindow(window)
-    end)
-end
-
-function Picker.ShowExisting(window, shown)
-    if not shown then window.existingProfilesOpen = false end
-    window.existingProfileButton:SetShown(shown and #Suite.SuiteProfiles.Names() > 0)
-    window.existingProfileButton.caption:SetText(window.existingProfilesOpen and Text("Back") or Text("Use an existing profile"))
-    window.existingProfiles:SetShown(shown and window.existingProfilesOpen)
-end
-
 function Picker.LookLabel(look)
-    for _, choice in ipairs(COLORS) do
+    for _, choice in ipairs(Picker.Palettes) do
         if choice[1] == look then return Text(choice[2]) end
     end
-    return Text(COLORS[1][2])
+    return Text(Picker.Palettes[1][2])
 end
 
--- Only a temporary module-sized palette is restyled. Previewing never
--- activates profiles, loads the meter runtime or writes the saved settings.
-local function Colors(profile, look)
-    local config = profile and profile.suite.modules.damageMeter
-    if not config then return nil end
-    local colors = { bgColor = config.bgColor, barColor = config.barColor,
-        borderColor = config.borderColor, leftColor = config.leftColor, bgAlpha = config.bgAlpha }
-    if look ~= "authored" then Suite.SuiteLooks.ApplyToConfig("damageMeter", colors, look) end
-    return colors
-end
-
-local function Tint(region, hex, alpha)
-    local r, g, b = Suite.RGB(hex)
-    region:SetVertexColor(r, g, b, alpha or 1)
-end
-
-local function Sample(parent)
-    local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(104, 17)
-    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 279, -1)
-    frame.edge = frame:CreateTexture(nil, "BACKGROUND")
-    frame.edge:SetTexture("Interface\\Buttons\\WHITE8X8")
-    frame.edge:SetAllPoints(frame)
-    frame.background = frame:CreateTexture(nil, "ARTWORK")
-    frame.background:SetTexture("Interface\\Buttons\\WHITE8X8")
-    frame.background:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
-    frame.background:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
-    frame.fill = frame:CreateTexture(nil, "ARTWORK", nil, 1)
-    frame.fill:SetTexture("Interface\\Buttons\\WHITE8X8")
-    frame.fill:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
-    -- Keep the sample text on the background, clear of light class colors.
-    frame.fill:SetSize(22, 15)
-    frame.caption = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.caption:SetPoint("TOPLEFT", frame, "TOPLEFT", 24, -1)
-    frame.caption:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
-    frame.caption:SetText(Text("Preview"))
-    return frame
-end
-
-local function PaintSample(frame, colors)
-    frame:SetShown(colors ~= nil)
-    if not colors then return end
-    Tint(frame.edge, colors.borderColor)
-    Tint(frame.background, colors.bgColor, colors.bgAlpha / 100)
-    Tint(frame.fill, colors.barColor)
-    frame.caption:SetTextColor(Suite.RGB(colors.leftColor))
-end
-
-local function Swatches(control)
-    control.swatches = {}
-    control:SetSize(80, 38)
-    control.caption:ClearAllPoints()
-    control.caption:SetPoint("CENTER", control, "CENTER", 0, 5)
-    control.caption:SetSize(74, 24)
-    for index = 1, 4 do
-        local texture = control:CreateTexture(nil, "ARTWORK")
-        texture:SetTexture("Interface\\Buttons\\WHITE8X8")
-        texture:SetSize(15, 5)
-        texture:SetPoint("BOTTOMLEFT", control, "BOTTOMLEFT", 8 + (index - 1) * 16, 4)
-        control.swatches[index] = texture
-    end
-end
-
-local function PaintPreviews(window, layout, look)
-    local selectedProfile
-    if not window.setupPreview then
-        for _, card in ipairs(window.layoutCards) do
-            local profile = window.previewProfile(card.layout)
-            local palette = Picker.HasPaletteChoice(card.layout) and look or "authored"
-            PaintSample(card.preview, Colors(profile, palette))
-            if card.layout == layout then selectedProfile = profile end
-        end
-    end
-    if not Picker.HasPaletteChoice(layout) then return end
-    if window.setupPreview then selectedProfile = window.previewProfile(layout) end
-    local keys = { "bgColor", "borderColor", "barColor", "leftColor" }
-    for _, control in ipairs(window.colors) do
-        local colors = Colors(selectedProfile, control.look)
-        for index, texture in ipairs(control.swatches) do
-            texture:SetShown(colors ~= nil)
-            if colors then Tint(texture, colors[keys[index]]) end
-        end
-    end
-end
-
-function Picker.Build(window, label, card, button, style, chooseLayout, chooseLook, previewProfile)
-    local cards = {}
-    window.chooseLayout = chooseLayout
-    for index, entry in ipairs(Picker.Layouts) do
-        local layout, name, description = entry[1], entry[2], entry[3]
-        local title = layout == Picker.DefaultLayout and Text("%s (recommended)"):format(Text(name)) or Text(name)
-        local function Choose() chooseLayout(layout) end
-        local control
-        if window.setupPreview then
-            control = window.setupPreview.PresetRow(window, index, card, button, title, Choose,
-                function() Suite.InstallerPreview.TryLayout(window, layout) end)
-        else
-            control = card(window, 36, 343 - (index - 1) * 20, Choose)
-            control.title:SetText(title)
-            control:SetHeight(19)
-            control.title:SetSize(256, 17)
-            control.mark:SetPoint("TOPLEFT", control, "TOPLEFT", 388, -1)
-            control.title:SetPoint("TOPLEFT", control, "TOPLEFT", 16, -1)
-            control.preview = Sample(control)
-        end
-        control.layout = layout
-        control.detail:SetText(Text(description))
-        control.detail:Hide()
-        control:HookScript("OnEnter", function(self)
-            if not Suite.Safety.IsForbidden(GameTooltip) then
-                GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-                GameTooltip:SetText(Text(name))
-                GameTooltip:AddLine(Text(description), .82, .87, .92, true)
-                GameTooltip:Show()
-            end
-            if (window.quick or window.setupPreview) and window.hoverPreset then window.hoverPreset(layout) end
-        end)
-        control:HookScript("OnLeave", function(self)
-            Suite.Safety.HideOwnedTooltip(self)
-            if (window.quick or window.setupPreview) and window.hoverPreset then window.hoverPreset() end
-        end)
-        control:HookScript("OnHide", Suite.Safety.HideOwnedTooltip)
-        cards[index], window[layout] = control, control
-    end
-    window.layoutCards, window.previewProfile = cards, previewProfile
-    window.colorLabel = label(window, "GameFontNormalSmall", 36, -342, 508, 12)
-    window.colorLabel:SetText(Text("Style"))
-    window.colorFixedNote = label(window, "GameFontHighlightSmall", 36, -344, 508, 28, "muted")
-    window.colorFixedNote:SetText(Text("This preset uses its own style."))
-    window.colorFixedNote:Hide()
-    window.colors, window.colorStyle = {}, style
-    for index, choice in ipairs(COLORS) do
-        local key = choice[1]
-        local control = button(window, 36 + (index - 1) * 85, 104, 80, Text(choice[2]),
-            function() chooseLook(key ~= "authored" and key or nil) end)
-        control.look = key
-        control.caption:SetSize(74, 28)
-        control.caption:SetFontObject("GameFontHighlightSmall")
-        control.caption:SetJustifyH("CENTER")
-        Swatches(control)
-        window.colors[index] = control
-    end
-end
-
-function Picker.Show(window, shown, layout, look)
-    window.colorChoice = look
-    for _, card in ipairs(window.layoutCards) do
-        local selected = card.layout == layout
-        card:SetShown(shown)
-        window.colorStyle(card, selected)
-        card.mark:SetText(selected and Text("Selected") or "")
-    end
-    if shown then PaintPreviews(window, layout, look) end
-    local palettes = shown and Picker.HasPaletteChoice(layout)
-    window.colorLabel:SetShown(palettes)
-    if window.colorFixedNote then window.colorFixedNote:SetShown(shown and not palettes) end
-    for _, control in ipairs(window.colors) do
-        control:SetShown(palettes)
-        window.colorStyle(control, control.look == look)
-    end
-end
-
--- preview (page text): an unloaded Skin addon is not loaded just to read its profile names.
 function Picker.NextFactoryName(base, preview)
     local name, index = base, 2
     local skin = not preview or Suite.Client.IsAddOnLoaded("MSUF_Suite_Skin")
     while Suite.Database.HasProfile(name) or Suite.HostBridge.FrameProfile(name) or skin and Suite.SuiteProfiles.SkinProfileExists(name) do
-        name = base .. " " .. index
+        local number = " " .. index
+        -- A long name gives up whole letters for its number.
+        while #base + #number > Suite.Database.MAX_PROFILE_NAME_BYTES do base = base:gsub("[^\128-\191][\128-\191]*$", "") end
+        name = base .. number
         index = index + 1
     end
     return name
@@ -734,7 +553,9 @@ function Picker.PrepareCooldowns(cooldowns, selected, keepFrames, useRaidEssenti
         cooldowns.raidEssentials = useRaidEssentials
         if keepFrames or Suite.InstallerLayout.IsCompact(selected) or selected == "wayfarer" or selected == "modernDark"
             or selected == "nexus" or selected == "sha" or selected == "yulu" or selected == "glow" or selected == "cinematic" then
-            local active = Suite.Database.GetProfile(Suite.Database.GetActiveProfileName())
+            -- The frames name the profile in use; the modules may not have followed the last switch yet.
+            local db, name = Suite.Database, Suite.HostBridge.ActiveFrameProfileName()
+            local active = db.GetProfile(name and db.HasProfile(name) and name or db.GetActiveProfileName())
             local old = active and active.suite and active.suite.modules and active.suite.modules.cooldownManager
             if old and type(old.listsData) == "string" then cooldowns.listsData = old.listsData end
             if old and type(old.spellsData) == "string" then cooldowns.spellsData = old.spellsData end
@@ -743,16 +564,42 @@ function Picker.PrepareCooldowns(cooldowns, selected, keepFrames, useRaidEssenti
 end
 
 -- At login, give a visible MSUF welcome/Quick Setup/import priority.
--- Unopened Options must not hold setup; the host still hands off with MaybeShow().
 local function HostFirstRunPending()
-    if Suite.Host.build ~= "Classic" then return false end
-    return Suite.HostBridge.FirstRunVisible()
+    return Suite.Host.build == "Classic" and Suite.HostBridge.FirstRunVisible() or false
 end
-
+local reservedSession
+local function FinishReservedQuickSetup()
+    if Suite.Suite.started and not Suite.InCombat() and reservedSession then Picker.MaybeShow("login") end
+end
+function Picker.OfferQuickSetup(session)
+    local Installer = Suite.Installer
+    if Installer.IsOpen() then return true end
+    if not Installer.IsFirstRunPending() then return false end
+    if not Suite.Suite.started or Suite.InCombat() then
+        reservedSession = session
+        if Suite.Suite.started and Suite.CombatGate then
+            Suite.CombatGate.RunOrDefer("suite:startup-installer", FinishReservedQuickSetup)
+        end
+        return true
+    end
+    reservedSession = nil
+    return Installer.Open(nil, false, Picker.DefaultLayout, session)
+end
+function Picker.IsEditorPending()
+    local pending = Suite.RootDB and Suite.RootDB.installerEditor
+    if type(pending) ~= "table" then return false end
+    local _, guid = Suite.Database.GetCharacterInstallationStatus()
+    return guid ~= nil and pending.guid == guid
+end
+function Picker.ReserveFirstRun()
+    local Installer = Suite.Installer
+    if reservedSession or Installer.IsOpen() or not Installer.IsFirstRunPending()
+        or Suite.SuiteProfiles.NewCharacterDefault() then return false end
+    return Suite.HostBridge.OpenUnitFrameSetup(true, Picker.OfferQuickSetup) == true
+end
 function Picker.MaybeShow(reason)
     local Installer, DB = Suite.Installer, Suite.Database
-    if not IsLoggedIn() then return false end
-    if Installer.IsOpen() then return false end
+    if not IsLoggedIn() or Installer.IsOpen() then return false end
     local pending = Suite.RootDB and Suite.RootDB.installerEditor
     if reason == "login" and type(pending) == "table" then
         if Suite.InCombat() then return false end
@@ -762,26 +609,20 @@ function Picker.MaybeShow(reason)
             if pending.profile == DB.GetActiveProfileName() then return Suite.Menu.Open() end
         end
     end
-    if Suite.SuiteProfiles.NewCharacterDefault() then
-        DB.SetCharacterInstallationStatus("complete")
-        return false
+    if reason == "login" and reservedSession then
+        if Suite.InCombat() then return false end
+        local session = reservedSession
+        reservedSession = nil
+        return Installer.IsFirstRunPending() and Installer.Open(nil, false, Picker.DefaultLayout, session) or false
     end
+    if Suite.SuiteProfiles.NewCharacterDefault() then DB.SetCharacterInstallationStatus("complete") return false end
     if not Installer.IsFirstRunPending() or (reason == "login" and HostFirstRunPending()) then return false end
     if reason == "login" then
-        -- Only 8.0 can distinguish an unconfigured account from a twink or an upgrade.
-        local offer = Suite.HostBridge.OpenUnitFrameSetup(true, function(session)
-            if Installer.IsOpen() then return true end
-            if not Installer.IsFirstRunPending() then return false end
-            return Installer.Open(nil, false, Picker.DefaultLayout, session)
-        end)
-        if offer ~= nil then
-            if not offer then Installer.deferred = true end
-            return offer
-        end
+        local offer = Suite.HostBridge.OpenUnitFrameSetup(true, Picker.OfferQuickSetup)
+        if offer ~= nil then if not offer then Installer.deferred = true end return offer end
         if Suite.Client.isForever and Suite.HostBridge.HasFreshFrameSetup() then return Installer.Open() end
         local opened = Suite.HostBridge.OpenUnitFrameSetup(true)
-        if opened == true then return true end
-        if opened == false then return Installer.Open(nil, true) end
+        if opened ~= nil then return opened or Installer.Open(nil, true) end
     end
     return Installer.OpenKeepingFramesInUse()
 end

@@ -257,9 +257,10 @@ for _, forever in ipairs({ false, true }) do
     end
     assert(Suite.API.OpenInstaller())
     local window = MSUFSuiteInstallFrame
-    window.next.scripts.OnClick()
-    window.nexus.scripts.OnClick()
-    assert(window.nexus:IsShown() and window.nexus.mark:GetText() == Suite.Text("Selected"))
+    H.Way(window, "full")
+    H.Click(window.nexus)
+    H.RunTimers()
+    assert(window.nexus.chosen and window.layoutPreview.layoutScene.layout == "nexus")
     assert(MSUF_DB == previous and not window.colors[1]:IsShown())
     for _, size in ipairs({ {2133.33,1200}, {2560,1440}, {1920,1080}, {1600,900}, {1920,720}, {1280,720}, {1024,768} }) do
         local view = {width=size[1],height=size[2]}

@@ -74,11 +74,10 @@ for _, forever in ipairs({ false, true }) do
         local oldCD = Suite.DB.suite.modules.cooldownManager
         oldCD.listsData, oldCD.spellsData = "user-lists", "user-spells"
         originalModules = Suite.CopyValue(Suite.DB)
-        assert(Suite.Installer.Open())
-        local window = MSUFSuiteInstallFrame
-        window.next.scripts.OnClick()
-        window.modernDark.scripts.OnClick()
-        assert(window.modernDark.mark.text == Suite.Text("Selected"))
+        local window = H.Open(Suite)
+        H.Click(window.modernDark)
+        H.RunTimers()
+        assert(window.modernDark.chosen and window.layoutPreview.layoutScene.layout == "modernDark")
         local preview = assert(Suite.HostBridge.FactoryFramePreview("modernDark"))
         assert(Equal(preview, frameData.payload), "preview differs from installed frame payload")
         local staged = assert(Suite.ProfileIO.PrepareProfile(Suite.ModernDarkModuleCompact, false))
@@ -117,9 +116,10 @@ for _, forever in ipairs({ false, true }) do
             chat.lockWindowPosition = true
         end
         local paintWindow = H.Widget("Frame")
-        paintWindow:SetSize(580, 500)
-        Suite.InstallerPreview.Build(paintWindow, function() return staged end, function() return preview end)
-        Suite.InstallerPreview.Show(paintWindow, true, "modernDark")
+        paintWindow:SetSize(Suite.InstallerAppearance.WIDTH, Suite.InstallerAppearance.HEIGHT)
+        paintWindow.moduleRows = {}
+        Suite.InstallerPreview.Build(paintWindow, function() return staged end, function() end, function() return preview end)
+        Suite.InstallerPreview.Show(paintWindow, true, "modernDark", { profile = staged, frames = preview })
         local painted = Suite.InstallerPreviewModel.Build(staged, preview, "modernDark", nil,
             Suite.InstallerPreviewModel.Viewport())
         for index, item in ipairs(painted) do
@@ -347,8 +347,8 @@ def main():
                            ("CinematicFactory.lua", "CinematicModuleCompact"),
                            ("YuluFactory.lua", "YuluModuleCompact"),
                            ("ShaFactory.lua", "ShaModuleCompact"),
-                           ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
-                           ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact")):
+                           ("PreMidnightDefaults.lua", "PreMidnightModuleCompact"),
+                           ("PreMidnightForeverDefaults.lua", "PreMidnightForeverModuleCompact")):
         value = literal(factory_file(root, filename), "Suite." + name)
         is_module = "Module" in name
         fixtures[value[7:] if is_module else value] = decode(value, "MSUFM1:MSUF3:" if is_module else "MSUF3:")

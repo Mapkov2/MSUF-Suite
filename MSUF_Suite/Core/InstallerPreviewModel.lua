@@ -25,7 +25,7 @@ function Model.Viewport(options)
     return { width = max(1, Number(parent:GetWidth(), WIDTH)) * current / scale,
         height = max(1, Number(parent:GetHeight(), HEIGHT)) * current / scale,
         physicalWidth = max(1, Number(width, WIDTH)), physicalHeight = max(1, Number(height, HEIGHT)),
-        scale = scale, keepFrames = options and options.keepFrames, defaultFrames = options and options.defaultFrames }
+        scale = scale, currentScale = current, keepFrames = options and options.keepFrames, defaultFrames = options and options.defaultFrames }
 end
 
 local function Add(scene, key, label, x, y, width, height, kind, config)

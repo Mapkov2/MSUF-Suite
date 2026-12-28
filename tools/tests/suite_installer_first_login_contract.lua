@@ -83,8 +83,8 @@ do
         if forever then
             local window = MSUFSuiteInstallFrame
             Check(coreOpens == 0 and window:IsShown(), "fresh Forever deferred to an old Core frame picker")
-            window.next.scripts.OnClick()
-            Check(window.keepFrames.caption:GetText() == suite.Text("Keep current MSUF frames: %s"):format(suite.Text("Off")),
+            H.Way(window, "full")
+            Check(window.keepFrames:IsVisible() and not window.keepFrames.on,
                 "fresh Forever kept the standalone Core frames")
             window:Hide()
             firstLoad:GetState().installKind = "upgrade"
@@ -95,9 +95,8 @@ do
         Check(suite.Installer.MaybeShow("login"), "configured Core did not open Suite setup")
         local window = MSUFSuiteInstallFrame
         Check(window:IsShown() and not window.back:IsShown(), "configured Core entered the shared continuation")
-        window.next.scripts.OnClick()
-        Check(window.keepFrames:IsShown()
-            and window.keepFrames.caption:GetText() == suite.Text("Keep current MSUF frames: %s"):format(suite.Text("On")),
+        H.Way(window, "full")
+        Check(window.keepFrames:IsVisible() and window.keepFrames.on,
             "Suite first login must offer the full installer and default to keeping existing frames")
         window:Hide()
         Check(suite.Installer.Open(function() namespace.HostAPI.OpenUnitFrameSetup(false) end), "continuation failed to open")
@@ -131,6 +130,8 @@ local function QuickLogin(forever, saved)
     MSUF2, MSUF_UI, MSUF, MSUFSuiteInstallFrame = nil, nil, nil, nil
     local ns = { Client = { Flavor = "Mainline", IsRetail = true, IsForever = forever, SupportsOnboardingScenes = not forever } }
     local suite = H.Setup({ root = root, forever = forever, msuf = ns })
+    -- Startup.lua, which starts the modules before it offers setup, is not part of this fixture.
+    suite.Suite.started = true
     MSUF_GlobalDB, MSUF_DB, MSUF_ActiveProfile = saved, nil, "Default"
     local hostRoot = root .. "/../MidnightSimpleUnitFrames-8.0/MidnightSimpleUnitFrames/"
     assert(loadfile(hostRoot .. "Kernel/MSUF_SuiteLink.lua"))("MidnightSimpleUnitFrames", ns)
@@ -155,9 +156,9 @@ for _, forever in ipairs({ false, true }) do
     Check(not existing.Installer.MaybeShow("login"), "8.0 upgrade or alt prompted")
     local suite, first, ns = QuickLogin(forever)
     local cues = 0
-    ns.HostAPI.PlaySetupSound = function()
+    ns.HostAPI.PlaySetupSound = function(cue)
         Check(suite.Installer.IsOpen(), "setup cue before the window opened")
-        cues = cues + 1
+        if not cue then cues = cues + 1 end
     end
     Check(first.ArmFirstOpen(), "fresh account did not arm")
     if forever then ns.FIRST_FRAME_RENDERED() else ns.PLAYER_ENTERING_WORLD() end
@@ -175,44 +176,58 @@ for _, forever in ipairs({ false, true }) do
     Check(ns.PLAYER_REGEN_ENABLED(), "fresh setup missing")
     Check(cues == 1, "the visible Suite setup did not call the host greeting")
     local w = MSUFSuiteInstallFrame
-    Check(w.quick and w.step:GetText() == "1 / 2" and first:GetState().firstOpenAt, "missing two-step handoff")
+    Check(first:GetState().firstOpenAt and w.ways[1].way == "quick" and w.ways[2].way == "full"
+        and w.ways[1]:IsVisible() and w.ways[2]:IsVisible(), "a fresh account is not asked for its way")
+    H.Way(w, "quick")
+    Check(w.quick and w.step:GetText() == "1 / 3", "missing three-step handoff")
     Check(not suite.Installer.MaybeShow("login"), "opened twice")
     local name = suite.Database.GetActiveProfileName()
-    w.hoverPreset("modernDark")
-    w.hoverPreset()
+    local scene = w.layoutPreview.layoutScene
+    w.modernDark.scripts.OnEnter(w.modernDark)
+    w.modernDark.scripts.OnLeave(w.modernDark)
+    H.RunTimers()
     Check(suite.Database.GetActiveProfileName() == name and first:GetState().status == "pending", "hover changed profile")
+    Check(w.layoutPreview.layoutScene == scene and w.preMidnight.chosen, "hover drew or chose a preset")
     w.modernDark.scripts.OnClick()
+    H.RunTimers()
+    Check(w.layoutPreview.layoutScene.layout == "modernDark" and not w.install:IsShown(), "the chosen preset is not shown")
     w.next.scripts.OnClick()
-    Check(w.step:GetText() == "2 / 2" and w.quickButtons[1]:IsShown(), "missing quick choices")
-    Check(w.quickBlocked.actionbars == "Bartender4" and w.body:GetText():find("Bartender4"), "conflict hidden")
+    Check(w.step:GetText() == "2 / 3" and w.quickButtons[1]:IsVisible(), "missing quick choices")
+    w.next.scripts.OnClick()
+    Check(w.step:GetText() == "3 / 3" and w.skins[1]:IsVisible()
+        and w.next.caption:GetText() == suite.Text("Install and reload"), "missing window styles in the quick setup")
+    w.back.scripts.OnClick()
+    Check(w.quickBlocked.actionbars == "Bartender4" and w.quickHint:GetText():find("Bartender4"), "conflict hidden")
     local sample = { general = { castbarPlayerBackend = "MSUF", enablePlayerCastbar = true } }
     local copy = suite.InstallerFrameColors.Apply(sample, { playerCastbar = false })
     Check(copy.general.castbarPlayerBackend == "BLIZZARD" and copy.general.enablePlayerCastbar == false,
         "reload would undo the disabled player castbar")
     Check(sample.general.castbarPlayerBackend == "MSUF" and sample.general.enablePlayerCastbar, "preset changed")
     w.back.scripts.OnClick()
-    Check(w.step:GetText() == "1 / 2", "back lost preset page")
-    Check(w.fullMode:IsShown() and w.quickMode:IsShown(), "fresh Suite install lost the full setup choice")
-    w.fullMode.scripts.OnClick()
-    Check(not w.quick and w.step:GetText() == "1 / 5", "full setup did not expose all steps")
-    w.next.scripts.OnClick()
-    w.next.scripts.OnClick()
-    Check(w.step:GetText() == "3 / 5" and w.moduleRows[1]:IsShown(), "full setup skipped the module list")
+    Check(w.step:GetText() == "1 / 3", "back lost preset page")
+    w.back.scripts.OnClick()
+    H.Way(w, "full") -- fails when a fresh Suite install loses the full setup choice
+    Check(not w.quick and w.step:GetText() == "1 / 6", "full setup did not expose all steps")
+    for _ = 1, 3 do w.next.scripts.OnClick() end
+    Check(w.step:GetText() == "4 / 6" and w.moduleRows[1]:IsVisible(), "full setup skipped the module list")
     local normalWidth = w.layoutPreview.layoutScene.width
     w.next.scripts.OnClick()
     w.scaleToggle.scripts.OnClick()
     w.presets[2].scripts.OnClick()
     local fullWidth = w.layoutPreview.layoutScene.width
     Check(fullWidth ~= normalWidth, "full setup ignored scale")
-    for _ = 1, 3 do w.back.scripts.OnClick() end
-    w.quickMode.scripts.OnClick()
+    for _ = 1, 5 do w.back.scripts.OnClick() end
+    H.Way(w, "quick")
     Check(w.layoutPreview.layoutScene.width == normalWidth, "quick setup inherited full scale")
-    w.fullMode.scripts.OnClick()
+    w.back.scripts.OnClick()
+    H.Way(w, "full")
     Check(w.layoutPreview.layoutScene.width == fullWidth, "returning to full setup lost its scale")
-    w.quickMode.scripts.OnClick()
-    Check(w.quick and w.step:GetText() == "1 / 2", "could not return to quick setup")
+    w.back.scripts.OnClick()
+    H.Way(w, "quick")
+    Check(w.quick and w.step:GetText() == "1 / 3", "could not return to quick setup")
     local destination
     ns.OpenOptionsFromLauncher = function(page) destination = page end
+    Check(w.close.caption:GetText() == suite.Text("Later"), "a first run is not told that it can wait")
     w.close.scripts.OnClick()
     Check(destination == "home", "Later did not go to Dashboard")
     Check(not suite.Installer.MaybeShow("login") and not first:ShouldShowDashboard(), "later reopened")
@@ -442,6 +457,32 @@ local function CheckExamples(suite, view, window, panel, card, key, client, core
     end
 end
 
+local function LinkFixtures(w, panel)
+    -- The two widget fixtures model parent links differently. Supply the
+    -- native visibility and scale fields read across that boundary.
+    w.children, panel.canvas.children, UIParent.parent = {}, {}, false
+    panel.canvas.scale, panel.scale, w.scale = 1, 1, w:GetScale()
+    panel.canvas.strata, w.strata = "DIALOG", "DIALOG"
+    w.IsVisible, panel.canvas.IsVisible = w.IsShown, panel.canvas.IsShown
+end
+
+local function CheckSizes(w, panel, view)
+    local thumbnail = panel.canvas:GetWidth()
+    Check(math.abs(thumbnail - 616) < .001 and math.abs(panel.canvas:GetHeight() - 346.5) < .001, "gallery preview size changed")
+    -- At the presets full screen is the fitting room; from the next step on it only looks closer.
+    w.next.scripts.OnClick()
+    local stage = panel.canvas:GetWidth()
+    Check(panel.canvas.point[2] == panel and stage > thumbnail, "the color step kept the small preview")
+    w.fullScreen.scripts.OnClick()
+    -- The harness does not dispatch inherited OnShow when the zoom parent appears.
+    panel.canvas.scripts.OnShow(panel.canvas)
+    Check(panel.canvas.point[2] == panel.zoom and view.inline, "zoom redocked to the stage")
+    panel.zoom.close.scripts.OnClick()
+    Check(panel.canvas.point[2] == panel and panel.canvas:GetWidth() == stage, "zoom did not restore the stage")
+    w.back.scripts.OnClick()
+    Check(math.abs(panel.canvas:GetWidth() - thumbnail) < .001, "Back did not restore the small preview")
+end
+
 local function CheckFittingRoom(client)
     local host = root .. "/../MidnightSimpleUnitFrames-8.0"
     local MenuWorld = dofile(host .. "/tools/tests/menu_core_world.lua")
@@ -469,7 +510,10 @@ local function CheckFittingRoom(client)
     local suite = H.Setup({ root = root, forever = client == "Forever", msuf = core, uiWidth = 1920, uiHeight = 1080 })
     C_TrainingRoom, TRAINING_ROOM_ENCOUNTER_PANEL_TITLE = previousRoom, previousTitle
     Check((suite.SuiteCatalog.chamberControls ~= nil) == (client == "Mainline"), "training room fixture")
-    GetTime = env.GetTime
+    -- The world's clock, a second later at every look, so no two clicks of the test are a double-click.
+    local later = 0
+    GetTime = function() later = later + 1 return env.GetTime() + later end
+    GetTimePreciseSec = GetTime
     C_Timer.NewTicker = function(interval, callback)
         return { interval = interval, tick = callback, Cancel = function(ticker) ticker.stopped = true end }
     end
@@ -478,26 +522,20 @@ local function CheckFittingRoom(client)
     SlashCmdList.MSUFSUITEINSTALL("install")
     local w = assert(MSUFSuiteInstallFrame)
     local panel = w.layoutPreview
+    LinkFixtures(w, panel)
+    H.Way(w, "full")
     Check(w.setupPreview == core.HostAPI.GetSetupPreview() and panel:IsShown(), "slash command missed the live preset list")
-    Check(w.brand:GetText() == menu.Tr("Setup") and w:GetWidth() == 940 and w:GetHeight() == 500,
-        "Suite did not use the shared installer header and window size")
-    Check(w.layoutCards[1].try.caption:GetText() == "Anprobieren", "trial caption preceded locale loading")
-    Check(panel.canvas:GetWidth() == 312 and panel.canvas:GetHeight() == 175.5, "shared preview pane changed")
-    -- The two widget fixtures model parent links differently. Supply the
-    -- native visibility and scale fields read across that boundary.
-    w.children, panel.canvas.children, UIParent.parent = {}, {}, false
-    panel.canvas.scale, panel.scale = 1, 1
-    panel.canvas.strata, w.strata = "DIALOG", "DIALOG"
-    w.IsVisible, panel.canvas.IsVisible = w.IsShown, panel.canvas.IsShown
+    Check(w:GetWidth() == 1240 and w:GetHeight() == 700, "wrong window size")
+    Check(w.fullScreen.caption:GetText() == "Vollbild", "trial caption preceded locale loading")
     panel.canvas.scripts.OnShow(panel.canvas)
     local view = assert(menu.setupPreview)
     MenuWorld.FireVisibilityScripts(view)
-    panel.zoomIn.scripts.OnClick()
-    -- The harness does not dispatch inherited OnShow when the zoom parent appears.
-    panel.canvas.scripts.OnShow(panel.canvas)
-    Check(panel.canvas.point[2] == panel.zoom and panel.canvas:GetWidth() > 312, "zoom redocked to thumbnail")
-    panel.zoom.close.scripts.OnClick()
-    Check(panel.canvas.point[2] == panel and panel.canvas:GetWidth() <= 312, "zoom did not restore thumbnail")
+    CheckSizes(w, panel, view)
+    local function Try(card)
+        card.scripts.OnClick(card)
+        H.RunTimers()
+        w.fullScreen.scripts.OnClick()
+    end
     Check(#w.layoutCards == #suite.InstallerProfiles.Layouts and #w.layoutCards >= 10, "missing preset rows")
     local function CheckPortraits(layout)
         for unit, sample in pairs(view.root.units) do
@@ -538,6 +576,7 @@ local function CheckFittingRoom(client)
     for _, card in ipairs(w.layoutCards) do
         local key = card.layout
         card.scripts.OnClick()
+        H.RunTimers()
         Check(view.inline and view.db and view.modules.layout == key and view.slots[1]:IsShown(), key .. " inline")
         CheckPortraits(key)
         CheckPaint(key)
@@ -548,7 +587,7 @@ local function CheckFittingRoom(client)
             Check(actual and actual.width == item.width and actual.height == item.height
                 and actual.x == item.x and actual.y == item.y, key .. " drifted from preset: " .. item.key)
         end
-        assert(rawget(card, "try"), key).scripts.OnClick()
+        w.fullScreen.scripts.OnClick()
         Check(not view.inline and view.db and view.modules.layout == key and view:IsShown(), key .. " full screen")
         CheckPortraits(key)
         CheckPaint(key)
@@ -641,11 +680,11 @@ local function CheckFittingRoom(client)
     core.EventBus:Publish("PLAYER_ENTERING_WORLD")
     Check(view.inline and view.db == staged and view.root.units.player:IsActive(), "world entry rebuilt the staged profile")
     for _, event in ipairs({ "UI_SCALE_CHANGED", "PLAYER_ENTERING_WORLD" }) do
-        w.layoutCards[1].try.scripts.OnClick()
+        Try(w.layoutCards[1])
         core.EventBus:Publish(event)
         Check(view.inline and view:IsShown() and view:GetParent() == panel.canvas, event .. " lost the installer preview")
     end
-    w.layoutCards[1].try.scripts.OnClick()
+    Try(w.layoutCards[1])
     view:GetScript("OnKeyDown")(view, "RIGHT")
     view.keep:Click()
     Check(view.inline and view.modules.layout == w.layoutCards[2].layout, "selection lost")
@@ -665,7 +704,7 @@ local function CheckFittingRoom(client)
         core.EventBus:Publish("CONFIG_APPLIED", "profile")
     end
     for _, fullscreen in ipairs({ false, true }) do
-        if fullscreen then w.layoutCards[1].try.scripts.OnClick() end
+        if fullscreen then Try(w.layoutCards[1]) end
         Check(view:IsShown() and panel.regions[1]:IsShown(), "missing interactive scene")
         if not fullscreen then core.EventBus:Publish("UI_SCALE_CHANGED") end
         Switch("other profile")
@@ -673,7 +712,7 @@ local function CheckFittingRoom(client)
         Check(not w:IsShown() and not view:IsShown() and not view.identity and not panel.layoutScene,
             "external profile change left active installer targets")
         Switch(name)
-        Check(suite.Installer.Open(), "installer could not reopen after external profile change")
+        Check(H.Open(suite) == w, "installer could not reopen after external profile change")
         panel.canvas.scripts.OnShow(panel.canvas)
         Check(view:IsShown() and panel.regions[1]:IsShown(), "reopened preview is not interactive")
     end
@@ -693,6 +732,30 @@ local function CheckFittingRoom(client)
         Check(invoked and not ok and why == "refused", method .. " did not test rollback: " .. tostring(why))
         Check(w:IsShown() and view:IsShown() and core.ProfileRuntime.IsCurrentIdentity(view.identity), "rollback lost draft")
     end
+    -- A saved profile shown on the first page belongs to the setup as well: a refused switch leaves its picture.
+    w:Hide()
+    MSUF_GlobalDB.profiles[name], MSUF_GlobalDB.profiles["Z second"] = menu.DeepCopy(original), menu.DeepCopy(original)
+    assert(suite.Database.Create("Z second", false))
+    Check(H.Begin(suite, "existing") == w and w.existing.rows[1].profileName == name, "the saved profiles did not open")
+    H.Click(w.existing.rows[1])
+    panel.canvas.scripts.OnShow(panel.canvas)
+    Check(view:IsShown() and view.installer == w, "a saved profile is not shown by the setup")
+    local activateProfile = profiles.Activate
+    profiles.Activate = function()
+        Switch("installer target")
+        core.EventBus:Publish("UI_SCALE_CHANGED")
+        core.Scheduler.frame:GetScript("OnUpdate")()
+        Switch(name)
+        return false, "refused"
+    end
+    H.Click(w.next)
+    profiles.Activate = activateProfile
+    core.EventBus:Publish("UI_SCALE_CHANGED")
+    core.Scheduler.frame:GetScript("OnUpdate")()
+    Check(w:IsShown() and view:IsShown() and view.identity, "a refused switch left the first page without its picture")
+    w:Hide()
+    Check(H.Open(suite) == w, "the setup did not open again")
+    panel.canvas.scripts.OnShow(panel.canvas)
     Check(#H.reported == 0, table.concat(H.reported, "\n"))
     local activate = profiles.Activate
     profiles.Activate = function()
@@ -706,10 +769,11 @@ local function CheckFittingRoom(client)
     Switch(name)
     Check(not w:IsShown() and not view:IsShown(), "an interrupted transaction claimed the next profile change")
     local function Reopen()
-        Check(suite.Installer.Open(), "synchronous reopen failed")
+        Check(H.Open(suite) == w, "synchronous reopen failed")
         panel.canvas.scripts.OnShow(panel.canvas)
     end
     Check(suite.Installer.Open(nil, false, "yulu", { onBack = Reopen }), "staged open failed")
+    H.RunTimers()
     panel.canvas.scripts.OnShow(panel.canvas)
     w:Hide()
     Check(w:IsShown() and panel.source and panel.layoutScene and view:IsShown(), "old OnHide cleared the reopened scene")

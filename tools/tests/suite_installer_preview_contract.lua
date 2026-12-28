@@ -92,34 +92,69 @@ assert(frames.bars.classPowerWidthMode == "player" and frames.bars.classPowerOff
 local disabled = Model.Build(profile, frames, "classic", { actionbars = false, dataTexts = false })
 assert(not ByKey(disabled, "bar1") and not ByKey(disabled, "data1"), "module choices do not reach the preview")
 assert(Equal(modules, original), "preview choices changed cached module enable states")
-local window = H.Widget("Frame")
-window:SetSize(580, 470)
-function window:SetScale(scale) self.scale = scale end
-Preview.Build(window, function() return profile end, function() return frames end)
-assert(not window.layoutPreview:IsShown(), "overview is visible outside the profile step")
+local A = Suite.InstallerAppearance
+local step = {}
+local function PreviewWindow(readProfile, readFrames)
+    local window = H.Widget("Frame")
+    window:SetSize(A.WIDTH, A.HEIGHT)
+    window.moduleRows = {}
+    Preview.Build(window, function() return readProfile(), nil, step end, function() return step end, readFrames)
+    return window
+end
+-- The preset is read over the next frames; the installer then paints its page again.
+local function Show(window, layout)
+    Suite.Installer.Refresh = function() Preview.Show(window, true, layout) end
+    Preview.Show(window, true, layout)
+    H.RunTimers()
+end
+local reads = 0
+local window = PreviewWindow(function()
+    reads = reads + 1
+    return profile
+end, function() return frames end)
+local panel = window.layoutPreview
+assert(not panel:IsShown(), "overview is visible outside the profile step")
+step.layoutStep = true
 Preview.Show(window, true, "classic")
-assert(window:GetWidth() == 940 and window.scale < 1 and window:GetWidth() * window.scale <= 768,
-    "expanded installer escapes a small viewport")
-local regions = #window.layoutPreview.regions
+assert(panel:IsShown() and panel.still:IsShown() and reads == 0 and not panel.layoutScene,
+    "a preset seen for the first time is read while its page is painted")
+Show(window, "classic")
+assert(not panel.still:IsShown() and panel.layoutScene.layout == "classic", "the scene did not replace the preset's picture")
+A.Fit(window)
+assert(window:GetWidth() == A.WIDTH and window:GetScale() < 1 and A.WIDTH * window:GetScale() <= 768
+    and A.HEIGHT * window:GetScale() <= 568, "expanded installer escapes a small viewport")
+local galleryWidth, builds, Build = panel:GetWidth(), 0, Model.Build
+Model.Build = function(...)
+    builds = builds + 1
+    return Build(...)
+end
+Preview.Show(window, true, "classic")
+assert(builds == 0, "painting a page again redrew an unchanged scene")
+step.layoutStep = false
+Show(window, "classic")
+assert(builds == 1 and panel:GetWidth() == A.STAGE_WIDTH - 1 and galleryWidth < panel:GetWidth(),
+    "the scene did not grow for the later steps")
+Model.Build = Build
+Show(window, "forever")
+local regions = #panel.regions
 -- Reused row textures must regain full opacity when they become icons.
 local compactModules = { damageMeter = modules.damageMeter }
 local compactProfile = { suite = { modules = compactModules } }
 local current = compactProfile
-local pooledWindow = H.Widget("Frame")
-pooledWindow:SetSize(580, 470)
-Preview.Build(pooledWindow, function() return current end, function() return nil end)
-Preview.Show(pooledWindow, true, "forever")
+local pooledWindow = PreviewWindow(function() return current end, function() return nil end)
+Show(pooledWindow, "forever")
 local pooled = pooledWindow.layoutPreview.regions[1]
 assert(pooled.details[1]:GetAlpha() == .8, "sample meter does not use muted rows")
 current = { suite = { modules = { actionbars = modules.actionbars } } }
-Preview.Show(pooledWindow, true, "forever")
+Show(pooledWindow, "forever")
 assert(pooledWindow.layoutPreview.regions[1] == pooled and pooled.details[1]:GetAlpha() == 1,
     "pooled icons retained the meter's muted alpha")
-Preview.Show(window, true, "classic")
-assert(#window.layoutPreview.regions == regions, "refresh allocated another set of overview widgets")
+Show(window, "classic")
+Show(window, "forever")
+assert(#panel.regions == regions, "refresh allocated another set of overview widgets")
 Preview.Show(window, false, "classic")
-assert(window:GetWidth() == 580 and window.scale == 1 and not window.layoutPreview:IsShown(),
-    "leaving the profile step retained its expanded layout")
+assert(window:GetWidth() == A.WIDTH and not panel:IsShown() and not panel.layoutScene,
+    "leaving the preview kept its scene or resized the window")
 -- Host bridges cache successes, retry unavailable exports, and choose the
 -- same host factory as ApplyClassic/ApplyForever on both supported clients.
 local bridge, decode = Suite.HostBridge, MSUF_TryDecodeCompactString

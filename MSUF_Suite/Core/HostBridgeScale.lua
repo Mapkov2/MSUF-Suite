@@ -122,10 +122,11 @@ local function InRange(value, minimum, maximum)
     return Suite.Finite(value) and value >= minimum and value <= maximum
 end
 
--- Older hosts cannot project the scale that their reset will restore.
+-- Older hosts leave the projection at UIParent's current scale.
 function HostBridge.BlizzardScale()
     local api = CoreAPI()
-    if api and type(api.GetBlizzardUiScale) == "function" then return api.GetBlizzardUiScale() end
+    local get = api and api.GetBlizzardUiScale
+    if type(get) == "function" then return get() end
 end
 
 -- The active profile's own frame scale, read and clamped as MSUF reads it.
@@ -145,6 +146,15 @@ local function ValidSpec(spec)
     if global == nil then return true end
     return type(global) == "table" and (global.preset == "pixel" or global.preset == "custom")
         and InRange(global.scale, GLOBAL_SCALE_MIN, GLOBAL_SCALE_MAX)
+end
+
+-- The installer can preview the active scale without building a write specification.
+function HostBridge.CurrentGlobalScale()
+    local db = HostBridge.CurrentFrameProfile()
+    local general = type(db) == "table" and db.general
+    local ui = type(general) == "table" and general.UIScale
+    if type(ui) ~= "table" or ui.Enabled ~= true or not InRange(ui.Scale, GLOBAL_SCALE_MIN, GLOBAL_SCALE_MAX) then return nil end
+    return ui.Scale, general.globalUiScalePreset == "pixel" and "pixel" or "custom"
 end
 
 -- The v1 host's refusals in the installer's words (host API v1: "combat",

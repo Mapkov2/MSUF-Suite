@@ -20,66 +20,88 @@ local function Hex(suite, value)
     return { r, g, b, 1 }
 end
 
+-- Body and edge of each state, by the installer's own color names: its palette can change without this test, but no
+-- skin and no menu theme may put another color there.
+local STATES = {
+    window = { "popup", "border" }, action = { "switchOn", "switchOnEdge" }, actionHover = { "switchOnHover", "switchOnEdge" },
+    idle = { "pillBase", "borderSoft" }, hover = { "pillHover", "pillEdgeHover" }, chosen = { "pillActive", "pillEdgeActive" },
+}
+-- A panel of the installer is two fills: the whole of it in the edge color, the body inset by the edge.
+local function Painted(suite, panel, state, message)
+    local color = suite.InstallerAppearance.RGB
+    SameColor(panel.fillColor.color, { color(STATES[state][1]) }, message .. " body")
+    SameColor(panel.edgeColor.color, { color(STATES[state][2]) }, message .. " edge")
+end
+
+local function Wrap(frame, parent)
+    local index = getmetatable(frame).__index
+    setmetatable(frame, { __index = function(self, key)
+        if key:sub(1, 1) == "_" then return nil end
+        return index(self, key)
+    end })
+    frame.parent, frame.font, frame.events = parent, { "Fonts\\FRIZQT__.TTF", 13, "" }, {}
+    local scripts, hooks = {}, {}
+    local function Bind(name)
+        frame.scripts[name] = function(self, ...)
+            if scripts[name] then scripts[name](self, ...) end
+            for _, hook in ipairs(hooks[name] or {}) do hook(self, ...) end
+        end
+    end
+    function frame:SetScript(name, callback)
+        scripts[name], hooks[name] = callback, nil
+        Bind(name)
+    end
+    function frame:GetScript(name) return scripts[name] end
+    function frame:HookScript(name, callback)
+        hooks[name] = hooks[name] or {}
+        hooks[name][#hooks[name] + 1] = callback
+        Bind(name)
+    end
+    function frame:Show()
+        local previous = self.shown
+        self.shown = true
+        if not previous and self.scripts.OnShow then self.scripts.OnShow(self) end
+    end
+    function frame:RegisterEvent(event) self.events[event] = true end
+    function frame:UnregisterEvent(event) self.events[event] = nil end
+    function frame:SetBackdrop(value) self.backdrop = value end
+    function frame:SetColorTexture(...) self.color = { ... } end
+    function frame:SetVertexColor(...) self.color = { ... } end
+    function frame:SetTextColor(...) self.textColor = { ... } end
+    function frame:SetFont(path, size, flags)
+        self.font = { path, size, flags }
+        return true
+    end
+    function frame:GetFont() return unpack(self.font) end
+    function frame:SetFontObject() end
+    function frame:IsEnabled() return self.enabled ~= false end
+    function frame:CreateFontString() return Wrap(H.Widget("FontString"), self) end
+    function frame:CreateTexture(_, layer, _, sublevel)
+        local texture = Wrap(H.Widget("Texture"), self)
+        if layer == "BACKGROUND" and sublevel == -8 then self.edgeColor = texture end
+        if layer == "BACKGROUND" and sublevel == -7 then self.fillColor = texture end
+        return texture
+    end
+    return frame
+end
+
 local function Instrument()
     local made = {}
-    local deferred = {}
-    C_Timer.After = function(delay, callback)
-        Check(delay == 0, "appearance started a delayed timer")
-        deferred[#deferred + 1] = callback
+    for _, name in ipairs({ "After", "NewTimer" }) do
+        local start = C_Timer[name]
+        C_Timer[name] = function(delay, callback)
+            Check(delay == 0, "appearance started a delayed timer")
+            return start(delay, callback)
+        end
     end
     local function Flush()
-        local jobs = deferred
-        deferred = {}
-        for _, callback in ipairs(jobs) do callback() end
-        return #jobs
+        local jobs = #H.timers
+        H.RunTimers()
+        return jobs
     end
-    local function Wrap(frame, parent)
-        local index = getmetatable(frame).__index
-        setmetatable(frame, { __index = function(self, key)
-            if key:sub(1, 1) == "_" then return nil end
-            return index(self, key)
-        end })
-        frame.parent, frame.font, frame.events = parent, { "Fonts\\FRIZQT__.TTF", 13, "" }, {}
-        local scripts, hooks = {}, {}
-        local function Bind(name)
-            frame.scripts[name] = function(self, ...)
-                if scripts[name] then scripts[name](self, ...) end
-                for _, hook in ipairs(hooks[name] or {}) do hook(self, ...) end
-            end
-        end
-        function frame:SetScript(name, callback) scripts[name], hooks[name] = callback, nil; Bind(name) end
-        function frame:GetScript(name) return scripts[name] end
-        function frame:HookScript(name, callback)
-            hooks[name] = hooks[name] or {}
-            hooks[name][#hooks[name] + 1] = callback
-            Bind(name)
-        end
-        function frame:Show()
-            local previous = self.shown
-            self.shown = true
-            if not previous and self.scripts.OnShow then self.scripts.OnShow(self) end
-        end
-        function frame:RegisterEvent(event) self.events[event] = true end
-        function frame:UnregisterEvent(event) self.events[event] = nil end
-        function frame:SetBackdrop(value) self.backdrop = value end
-        function frame:GetBackdropColor() return unpack(rawget(self, "fill") or { 1, 1, 1, 1 }) end
-        function frame:GetBackdropBorderColor() return unpack(rawget(self, "edge") or { 1, 1, 1, 1 }) end
-        function frame:SetBackdropColor(...) self.fill = { ... } end
-        function frame:SetBackdropBorderColor(...) self.edge = { ... } end
-        function frame:SetColorTexture(...) self.color = { ... } end
-        function frame:SetVertexColor(...) self.color = { ... } end
-        function frame:SetTextColor(...) self.textColor = { ... } end
-        function frame:SetFont(path, size, flags) self.font = { path, size, flags }; return true end
-        function frame:GetFont() return unpack(self.font) end
-        function frame:SetFontObject() end
-        function frame:IsEnabled() return self.enabled ~= false end
-        function frame:CreateFontString() return Wrap(H.Widget("FontString"), self) end
-        function frame:CreateTexture() return Wrap(H.Widget("Texture"), self) end
-        return frame
-    end
+    local create = CreateFrame
     CreateFrame = function(kind, name, parent)
-        local frame = Wrap(H.Widget(kind), parent)
-        if name then _G[name] = frame end
+        local frame = Wrap(create(kind, name, parent), parent)
         made[#made + 1] = frame
         return frame
     end
@@ -177,23 +199,32 @@ for _, forever in ipairs({ false, true }) do
     local suite, _, loads = Setup(forever)
     Check(suite.Installer.Open(), "older host could not open setup")
     local frame = MSUFSuiteInstallFrame
-    SameColor(frame.next.edge, Hex(suite, forever and "ddb45e" or "78b8f0"), "client-specific action")
-    SameColor(frame.fill, Hex(suite, forever and "0e1013" or "151719"), "client-specific background")
-    Check(frame.backdrop.edgeFile == "Interface\\Buttons\\WHITE8X8" and frame.backdrop.edgeSize == 1,
-        "cold installer kept its separate tooltip frame")
+    Painted(suite, frame.next, "action", "cold action")
+    Painted(suite, frame, "window", "cold window")
+    local inset = frame.fillColor.point
+    Check(rawget(frame, "backdrop") == nil and inset[1] == "BOTTOMRIGHT" and inset[2] == frame and inset[4] == -1 and inset[5] == 1,
+        "cold installer has no even one-pixel edge")
     Check(loads() == 0, "appearance loaded an optional addon")
 end
 
 do
     local suite, emit, loads, flush = Setup(true)
     local host = SharedUI()
+    local FONTS = "Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\Fonts\\Expressway "
+    MSUF_DB.general.menuFontKey = FONTS .. "Regular.ttf"
     Check(suite.Installer.Open(), "cold shared UI installer could not open")
     local frame = MSUFSuiteInstallFrame
-    local graphite, gold = Hex(suite, "0e1013"), Hex(suite, "ddb45e")
-    SameColor(frame.fill, graphite, "Forever graphite background")
-    SameColor(frame.next.edge, gold, "Forever gold action")
-    Check(frame.title.font[2] == host.UI.FontSize("hero") and frame.next.caption.font[2] == host.UI.FontSize("control"),
-        "cold installer ignored shared font roles")
+    local accent = { suite.InstallerAppearance.RGB("accent") }
+    Painted(suite, frame, "window", "window with the shared UI")
+    Painted(suite, frame.next, "action", "action with the shared UI")
+    local function CheckFonts(message)
+        for label, font in pairs({ [frame.title] = { "SemiBold.ttf", 22 }, [frame.next.caption] = { "SemiBold.ttf", 15 },
+            [frame.status] = { "Regular.ttf", 13 } }) do
+            Check(label.font[1] == FONTS .. font[1] and label.font[2] == font[2],
+                message .. ": " .. label.font[1] .. " " .. label.font[2])
+        end
+    end
+    CheckFonts("cold installer ignored shared font roles")
     Check(MSUF2 == nil and MSUF_AddUIThemeListener == nil and loads() == 0,
         "cold appearance needed the dormant bridge or loaded Options")
     local installation = suite.RootDB.installation
@@ -205,8 +236,11 @@ do
     emit("MSUF_Suite_Skin")
     Check(#hooks == 2, "appearance hooks accumulated")
     local refresh, refreshes = suite.InstallerAppearance.Refresh, 0
-    suite.InstallerAppearance.Refresh = function() refreshes = refreshes + 1; refresh() end
-    frame.next.scripts.OnClick() -- the preset step lights the first progress segment; Welcome is no step
+    suite.InstallerAppearance.Refresh = function()
+        refreshes = refreshes + 1
+        refresh()
+    end
+    H.Way(frame, "full") -- the preset step lights the first progress segment; the first page is no step
     for _, index in ipairs({ 1, 2, 3, 1 }) do
         local before = refreshes
         setLook(index)
@@ -217,16 +251,15 @@ do
         Check(#H.reported == 0, "shared provider repaint raised: " .. tostring(H.reported[1]))
         Check(frame:IsShown(), "provider transition hid the installer")
         Check(not surfaces[frame] and not surfaces[frame.next], "the host skin recolored the installer")
-        SameColor(frame.fill, graphite, "Forever background after a host look change")
-        Check(frame.next.suiteSelectionMarker:IsShown(), "skin hid the primary action marker")
-        SameColor(frame.next.suiteSelectionMarker.color, gold, "Forever primary marker")
-        SameColor(frame.progress[1].color, gold, "Forever progress")
+        Painted(suite, frame, "window", "window after a host look change")
+        Painted(suite, frame.next, "action", "primary action after a host look change")
+        SameColor(frame.progress[1].color, accent, "progress")
     end
     setLook(3, false)
     api:OnAppearanceChanged("adapter", "master")
     flush()
     Check(not host.MenuSkin.IsActive(), "disabled skin still owns the cold palette")
-    SameColor(frame.fill, graphite, "disabled provider fallback")
+    Painted(suite, frame, "window", "disabled provider fallback")
     -- A late Menu2 must replace the cold accessor; an absent theme is never cached.
     local colors = { popup = { .12, .13, .14, .99 }, panel2 = { .17, .18, .19, .88 },
         pillBase = { .20, .21, .22, .91 }, pillHover = { .30, .31, .32, .95 },
@@ -235,7 +268,8 @@ do
         accent = { .9, .8, .4, 1 }, text = { .9, .91, .92, 1 }, muted = { .7, .71, .72, 1 } }
     MSUF2 = { Theme = { colors = colors,
         ApplyBackdrop = function(panel, fill, edge)
-            panel:SetBackdropColor(unpack(fill)); panel:SetBackdropBorderColor(unpack(edge))
+            panel:SetBackdropColor(unpack(fill))
+            panel:SetBackdropBorderColor(unpack(edge))
         end,
         StyleFontString = function(label, color, _, role)
             label.role = role
@@ -243,32 +277,42 @@ do
         end } }
     host.UI.BindMenu2Theme(MSUF2.Theme)
     emit("MidnightSimpleUnitFrames_Options")
-    SameColor(frame.fill, graphite, "late Menu2 changed the Forever color palette")
-    Check(frame.title.role == "hero" and frame.next.caption.role == "control", "late Menu2 font roles were not applied")
+    Painted(suite, frame, "window", "window after a late Menu2")
+    Check(frame.title.role == "section" and frame.next.caption.role == "section" and frame.status.role == "body",
+        "late Menu2 font roles were not applied")
+    CheckFonts("late Menu2 changed the installer's own type sizes")
     frame.next.scripts.OnEnter(frame.next)
-    SameColor(frame.next.fill, Hex(suite, "675e40"), "primary hovered action")
+    Painted(suite, frame.next, "actionHover", "primary hovered action")
     frame.next.scripts.OnLeave(frame.next)
-    SameColor(frame.next.edge, gold, "primary after leave")
-    Check(frame.preMidnight.mark:GetText() == suite.Text("Selected"), "appearance changed the layout selection")
-    Check(frame.preMidnight.suiteSelectionMarker:IsShown() and not frame.blizzard.suiteSelectionMarker:IsShown(),
-        "layout selection has no independent accent marker")
-    local layout, zoom = frame.blizzard, frame.layoutPreview.zoomIn
+    Painted(suite, frame.next, "action", "primary after leave")
+    -- A chosen tile has an edge twice as wide.
+    local function Selected(tile, message)
+        Painted(suite, tile, "chosen", message)
+        Check(tile.fillColor.point[4] == -2, message .. " has no wide edge")
+    end
+    local function Idle(tile, message)
+        Painted(suite, tile, "idle", message)
+        Check(tile.fillColor.point[4] == -1, message .. " kept the wide edge")
+    end
+    local layout, zoom = frame.blizzard, frame.fullScreen
+    Check(frame.preMidnight.chosen and not layout.chosen, "appearance changed the layout selection")
+    Selected(frame.preMidnight, "selected layout")
+    Idle(layout, "other layout")
+    -- The presets explain themselves on the page: pointing at one leaves the game's tooltip to its owner.
     local oldTip = GameTooltip
-    GameTooltip = { SetOwner = function(self, owner) self.owner = owner end, SetText = function() end,
-        AddLine = function() end, Show = function() end, Hide = function(self) self.owner = nil end,
-        IsOwned = function(self, owner) return self.owner == owner end }
+    GameTooltip = setmetatable({}, { __index = function(_, key) error("a preset touched the tooltip: " .. key) end })
     layout.scripts.OnEnter(layout)
-    SameColor(layout.fill, Hex(suite, "303332"), "layout hover")
-    GameTooltip.owner = frame
+    Painted(suite, layout, "hover", "layout hover")
     layout.scripts.OnLeave(layout)
-    Check(GameTooltip.owner == frame, "profile closed another tooltip")
+    Idle(layout, "layout after leave")
     GameTooltip = oldTip
     zoom.scripts.OnEnter(zoom)
-    SameColor(zoom.fill, Hex(suite, "303332"), "zoom hover")
+    Painted(suite, zoom, "hover", "full screen hover")
     zoom.scripts.OnLeave(zoom)
-    SameColor(zoom.fill, Hex(suite, "212426"), "zoom leave")
+    Painted(suite, zoom, "idle", "full screen leave")
     frame.modernDark.scripts.OnClick()
-    local selected = frame.colors[1]
+    flush()
+    local selected, idle = frame.colors[1], frame.colors[2]
     local swatch = selected.swatches[3]
     local previewColor = { unpack(swatch.color) }
     colors.accent[1] = .13
@@ -276,27 +320,27 @@ do
     SameColor(swatch.color, previewColor, "profile color swatch after menu accent edit")
     selected.scripts.OnEnter(selected)
     selected.scripts.OnLeave(selected)
-    SameColor(selected.fill, Hex(suite, "675e40"), "selected palette after hover")
-    local idle = frame.colors[2]
+    Selected(selected, "selected palette after hover")
     idle.scripts.OnEnter(idle)
-    SameColor(idle.fill, Hex(suite, "303332"), "inactive palette hover")
+    Painted(suite, idle, "hover", "inactive palette hover")
     idle.scripts.OnHide(idle)
-    SameColor(idle.fill, Hex(suite, "212426"), "hidden palette")
-    frame.colors[2].scripts.OnClick()
+    Idle(idle, "hidden palette")
+    idle.scripts.OnClick()
     Check(frame.colorChoice == "midnight", "appearance changed the chosen install palette")
-    Check(frame.colors[2].suiteSelectionMarker:IsShown() and not selected.suiteSelectionMarker:IsShown(),
-        "palette marker did not follow the staged choice")
+    Selected(idle, "newly chosen palette")
+    Idle(selected, "palette after another was chosen")
     frame.next.scripts.OnClick()
     frame.next.scripts.OnClick()
-    frame.moduleTabs.qol.scripts.OnEnter(frame.moduleTabs.qol)
-    frame.moduleTabs.qol.scripts.OnLeave(frame.moduleTabs.qol)
-    SameColor(frame.moduleTabs.qol.fill, Hex(suite, "212426"), "inactive tab after leave")
-    frame.moduleTabs.qol.scripts.OnEnter(frame.moduleTabs.qol)
-    frame.moduleTabs.qol.scripts.OnClick()
-    frame.moduleTabs.qol.scripts.OnLeave(frame.moduleTabs.qol)
-    SameColor(frame.moduleTabs.qol.fill, Hex(suite, "675e40"), "selected module tab after hover")
-    Check(frame.moduleTabs.qol.suiteSelectionMarker:IsShown() and not frame.moduleTabs.modules.suiteSelectionMarker:IsShown(),
-        "module tab marker did not follow the active group")
+    local modules, qol = unpack(frame.moduleTabs)
+    qol.scripts.OnEnter(qol)
+    qol.scripts.OnLeave(qol)
+    Painted(suite, qol, "idle", "inactive tab after leave")
+    qol.scripts.OnEnter(qol)
+    qol.scripts.OnClick()
+    qol.scripts.OnLeave(qol)
+    Painted(suite, qol, "chosen", "selected module tab after hover")
+    SameColor(qol.bar.color, accent, "module tab marker")
+    Check(qol.bar:IsShown() and not modules.bar:IsShown(), "module tab marker did not follow the active group")
     Check(suite.RootDB.installation == installation and installation.status == "pending" and loads() == 1
         and C_AddOns.IsAddOnLoaded("MSUF_Suite_Presets"),
         "appearance changed saved installation state or loaded dependencies")
@@ -313,9 +357,9 @@ do
         ApplyFontRole = function(label, role) label.role = role end }
     Check(suite.Installer.Open(), "partial older appearance prevented setup")
     local frame = MSUFSuiteInstallFrame
-    SameColor(frame.fill, Hex(suite, "0e1013"), "Forever popup with partial older appearance")
-    SameColor(frame.next.edge, Hex(suite, "ddb45e"), "Forever button with partial older appearance")
-    Check(frame.title.role == "hero" and frame.next.caption.role == "control",
+    Painted(suite, frame, "window", "window with a partial older appearance")
+    Painted(suite, frame.next, "action", "action with a partial older appearance")
+    Check(frame.title.role == "section" and frame.status.role == "body" and frame.title.font[2] == 22,
         "partial older font renderer was not bound")
     local menuPopup = { .11, .12, .13, .98 }
     MSUF2 = { Theme = { colors = { popup = menuPopup }, StyleFontString = function(label, color, _, role)
@@ -323,8 +367,8 @@ do
         label:SetTextColor(unpack(color))
     end } }
     emit("MidnightSimpleUnitFrames_Options")
-    SameColor(frame.fill, Hex(suite, "0e1013"), "Forever popup after late partial Menu2")
-    Check(frame.title.menuRole == "hero" and frame.next.caption.menuRole == "control",
+    Painted(suite, frame, "window", "window after a late partial Menu2")
+    Check(frame.title.menuRole == "section" and frame.status.menuRole == "body" and frame.title.font[2] == 22,
         "late partial Menu2 renderer did not replace core font roles")
     Check(#H.reported == 0 and loads() == 0, "partial appearance raised or loaded dependencies")
 end
@@ -347,12 +391,11 @@ do
     local host = SharedUI()
     Check(suite.Installer.Open(), "Retail dark installer could not open")
     local frame = MSUFSuiteInstallFrame
-    local dark = Hex(suite, suite.DamageMeterLookPresets[2].bgColor)
-    SameColor(frame.fill, dark, "Retail dark background")
+    Painted(suite, frame, "window", "Retail window")
     host.UI.colors.popup = { .8, .6, .2, 1 }
     emit("MidnightSimpleUnitFrames_Options")
     suite.InstallerAppearance.Refresh()
-    SameColor(frame.fill, dark, "external palette changed the Retail installer")
-    SameColor(frame.next.edge, Hex(suite, "78b8f0"), "Retail action border")
+    Painted(suite, frame, "window", "Retail window after an external palette")
+    Painted(suite, frame.next, "action", "Retail action after an external palette")
 end
 print("installer appearance: " .. checks .. " shared UI/provider/Menu2/state checks passed")

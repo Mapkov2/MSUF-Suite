@@ -65,10 +65,12 @@ for _, forever in ipairs({ false, true }) do
     end
     assert(Suite.API.OpenInstaller())
     local window = MSUFSuiteInstallFrame
-    window.next.scripts.OnClick()
-    window.colors[2].scripts.OnClick()
-    window.wayfarer.scripts.OnClick()
-    assert(window.wayfarer:IsShown() and window.wayfarer.mark:GetText() == Suite.Text("Selected"))
+    H.Way(window, "full")
+    H.Click(window.modernDark)
+    H.Click(window.colors[2])
+    H.Click(window.wayfarer)
+    H.RunTimers()
+    assert(window.wayfarer.chosen and window.layoutPreview.layoutScene.layout == "wayfarer")
     assert(not window.colors[2]:IsShown() and window.colorChoice == "authored")
     assert(MSUF_DB == previous and Suite.Database.GetActiveProfileName() == "Default")
 
@@ -246,7 +248,7 @@ for _, forever in ipairs({ false, true }) do
     assert(MSUF_GlobalDB.profiles.Default == previous)
     local receipt = Suite.RootDB.installation
     assert(receipt.profile == "wayfarer" and receipt.look == "authored")
-    assert(not receipt.uiScaleEnabled and #H.appliedScales == 1 and not H.appliedScales[1].global)
+    assert(not receipt.uiScaleEnabled and #H.appliedScales == 0, "setup resized the interface with UI scaling off")
     assert(C_CVar.GetCVar("nameplateShowAll") == "1" and C_CVar.GetCVar("nameplateCastBarDisplay") == "\2_")
     local modules = Suite.DB.suite.modules
     for id, config in pairs(modules) do
@@ -539,15 +541,16 @@ for _, forever in ipairs({ false, true }) do
     assert(not repair())
     local installed = MSUF_DB
     assert(Suite.Installer.Open(function() end))
-    window.next.scripts.OnClick()
-    window.wayfarer.scripts.OnClick()
+    H.Click(window.wayfarer)
+    H.RunTimers()
     ok, reason = Suite.Installer.Apply()
     assert(ok, reason)
     assert(MSUF_DB == installed and MSUF_GlobalDB.profiles["Wayfarer 2"] == nil)
     assert(Suite.DB.suite.modules.minimap.shape == 1)
     SlashCmdList.MSUFSUITEINSTALL("")
-    window.next.scripts.OnClick()
-    window.wayfarer.scripts.OnClick()
+    H.Way(window, "full")
+    H.Click(window.wayfarer)
+    H.RunTimers()
     ok, reason = Suite.Installer.Apply()
     assert(ok, reason)
     assert(MSUF_ActiveProfile == "Wayfarer 2" and MSUF_GlobalDB.profiles.Wayfarer == installed)

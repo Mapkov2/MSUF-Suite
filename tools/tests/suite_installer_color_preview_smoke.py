@@ -2,7 +2,7 @@
 
 Only the bundled profile copies and owned preview frames may change. This uses
 actual decoded Modern/Forever profiles, normalized by ProfileIO, and compares
-both cards and all six color buttons with the actual staged install colors.
+all six palette chips with the actual staged install colors.
 """
 import re
 import subprocess
@@ -18,6 +18,7 @@ from factory_sources import factory_file
 
 CHECK = r"""
 local profiles = {}
+GetTimePreciseSec = function() return 1 end
 MSUF_TryDecodeCompactString = function(text)
     decodes = decodes + 1
     -- Keep each Lua 5.1 branch short even with all factories expanded.
@@ -61,20 +62,21 @@ local function Equal(a, b)
     for k in pairs(b) do if a[k] == nil then return false end end
     return true
 end
+local function Nothing() end
 local function Frame(parent)
     local frame = { parent = parent, shown = true, scripts = {} }
     function frame:SetSize(w, h) self.width, self.height = w, h end
+    function frame:SetWidth(w) self.width = w end
     function frame:SetHeight(h) self.height = h end
     function frame:SetPoint(...) self.point = { ... } end
-    function frame:ClearAllPoints() self.point = nil end
-    function frame:SetAllPoints(owner) self.allPoints = owner end
     function frame:SetTexture(value) self.texture = value end
-    function frame:SetVertexColor(...) self.color = { ... } end
-    function frame:SetTextColor(...) self.textColor = { ... } end
+    function frame:SetTexCoord(...) self.coords = { ... } end
+    function frame:SetColorTexture(...) self.color = { ... } end
     function frame:SetText(value) self.text = value end
-    function frame:SetFontObject(value) self.font = value end
-    function frame:SetJustifyH(value) self.justify = value end
+    function frame:GetParent() return self.parent end
+    function frame:GetEffectiveScale() return 1 end
     function frame:SetScript(key, callback) self.scripts[key] = callback end
+    function frame:GetScript(key) return self.scripts[key] end
     function frame:HookScript(key, callback)
         local before = self.scripts[key]
         self.scripts[key] = function(...)
@@ -83,95 +85,104 @@ local function Frame(parent)
         end
     end
     function frame:SetShown(value) self.shown = value end
+    function frame:Show() self:SetShown(true) end
     function frame:Hide() self:SetShown(false) end
     function frame:IsVisible() return self.shown and (not parent or parent:IsVisible()) end
     function frame:CreateTexture() return Frame(self) end
     function frame:CreateFontString() return Frame(self) end
-    return frame
+    return setmetatable(frame, { __index = function(_, key) return key:find("^%u") and Nothing or nil end })
 end
 CreateFrame = function(_, _, parent) return Frame(parent) end
 local window, reads, choices = Frame(), 0, {}
-window:SetSize(580, 470)
-local function Label(parent) return Frame(parent) end
-local function Card(parent, x, y, callback)
-    local frame = Frame(parent)
-    frame:SetSize(508, 64)
-    frame:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
-    frame.title, frame.detail, frame.mark = Frame(frame), Frame(frame), Frame(frame)
-    frame:SetScript("OnClick", callback)
-    return frame
+local page = Frame(window)
+window.layoutPreview = { known = {} }
+for _, name in ipairs({ "InstallerProfiles", "InstallerAppearance", "InstallerGallery" }) do
+    assert(loadfile(root .. "/MSUF_Suite/Core/" .. name .. ".lua"))("MSUF_Suite", Suite)
 end
-local function Button(parent, x, y, width, text, callback)
-    local frame = Frame(parent)
-    frame:SetSize(width, 30)
-    frame:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, y)
-    frame.caption = Frame(frame)
-    frame.caption:SetText(text)
-    frame:SetScript("OnClick", callback)
-    return frame
+local Gallery, A = Suite.InstallerGallery, Suite.InstallerAppearance
+local Style = A.Style
+A.Style = function(panel, selected, ...)
+    panel.selected = selected
+    return Style(panel, selected, ...)
 end
-local function Style(frame, selected) frame.selected = selected end
-local function Preview(layout) reads = reads + 1; return profiles[layout] end
-assert(loadfile(root .. "/MSUF_Suite/Core/InstallerProfiles.lua"))("MSUF_Suite", Suite)
-Suite.InstallerProfiles.Build(window, Label, Card, Button, Style,
-    function(layout) choices.layout = layout end, function(look) choices.look = look end, Preview)
+Gallery.Build(window, page, { chooseLayout = function(layout) choices.layout = layout end,
+    chooseLook = function(look) choices.look = look end,
+    previewProfile = function(layout) reads = reads + 1; return profiles[layout] end })
+local function Paint(layout, look)
+    Gallery.Paint(window, { layout = layout, look = look ~= "authored" and look or nil, frames = true })
+end
 local function Expected(layout, look)
     if layout ~= "modernDark" then look = "authored" end
     local copy = Copy(profiles[layout])
     if look ~= "authored" then assert(Suite.Suite.StyleProfile(copy, look)) end
     return copy.suite.modules.damageMeter
 end
-local function Color(actual, hex, alpha, message)
+local function Color(actual, hex, message)
     local r, g, b = Suite.RGB(hex)
     assert(actual and math.abs(actual[1] - r) < 0.000001 and math.abs(actual[2] - g) < 0.000001
         and math.abs(actual[3] - b) < 0.000001, message .. ": incorrect RGB")
-    if alpha then assert(actual[4] == alpha, message .. ": incorrect opacity") end
 end
-local function CheckCard(layout, look)
-    local frame, expected = window[layout].preview, Expected(layout, look)
-    assert(frame:IsVisible(), layout .. ": preview hidden")
-    Color(frame.edge.color, expected.borderColor, 1, layout .. " border")
-    Color(frame.background.color, expected.bgColor, expected.bgAlpha / 100, layout .. " background")
-    Color(frame.fill.color, expected.barColor, 1, layout .. " accent")
-    Color(frame.caption.textColor, expected.leftColor, nil, layout .. " text")
-    assert(frame.parent == window[layout] and frame.point[4] >= window[layout].title.width + 16
-        and frame.point[4] + frame.width <= window[layout].mark.point[4]
-        and frame.point[4] + frame.width <= 508 and -frame.point[5] + frame.height <= window[layout].height,
-        layout .. ": preview overlaps the detail or leaves its card")
+-- Every card shows its own cell of the client's sheet, inside the card.
+local function CheckCards()
+    local sheet = client == "forever" and "SetupPresetsForever.blp" or "SetupPresetsRetail.blp"
+    local cells = {}
+    for index, card in ipairs(window.layoutCards) do
+        local picture = card.picture
+        local left, right, top, bottom = unpack(picture.coords)
+        assert(card.layout == Suite.InstallerProfiles.Layouts[index][1] and picture.texture:match("[^\\]+$") == sheet,
+            card.layout .. ": picture of another client")
+        assert(left >= 0 and left < right and right <= 1 and top >= 0 and top < bottom and bottom <= 1,
+            card.layout .. ": picture leaves its sheet")
+        for _, cell in ipairs(cells) do
+            assert(right <= cell[1] or cell[2] <= left or bottom <= cell[3] or cell[4] <= top, card.layout .. ": picture of another preset")
+        end
+        cells[index] = picture.coords
+        assert(picture.point[4] + picture.width <= card.width and -picture.point[5] + picture.height <= card.height,
+            card.layout .. ": picture leaves its card")
+        card.scripts.OnClick(card)
+        assert(choices.layout == card.layout, "card selects a different preset")
+    end
+    assert(#cells == 10)
 end
 local looks = { "authored", "midnight", "midnightDark", "foreverGlass", "cleanModern", "classColor" }
 local slots = { "bgColor", "borderColor", "barColor", "leftColor" }
 local paints = 0
 local layouts = { "preMidnight", "blizzard", "modernDark", "wayfarer", "nexus", "centered", "deck", "glow", "cinematic", "yulu" }
+CheckCards()
+Paint("modernDark", "authored")
+assert(reads == 0 and window.colors[1]:IsVisible() and not window.colors[1].swatches[1]:IsVisible(),
+    "painting the page reads a preset the scene has not read yet")
+for _, layout in ipairs(layouts) do window.layoutPreview.known[layout] = true end
 for _, layout in ipairs(layouts) do
     for _, look in ipairs(looks) do
-        Suite.InstallerProfiles.Show(window, true, layout, look)
-        for _, card in ipairs(layouts) do CheckCard(card, look) end
-        assert(window[layout].selected, "layout highlight lost")
+        Paint(layout, look)
+        for _, card in ipairs(window.layoutCards) do
+            assert(card:IsVisible() and card.selected == (card.layout == layout), "layout highlight lost")
+        end
         local palettes = layout == "modernDark"
         for index, control in ipairs(window.colors) do
             local expected = Expected(layout, looks[index])
             assert(control.selected == (looks[index] == look), "palette highlight lost")
-            assert(control.height == 38 and control.width == 80, "swatches did not get space")
             for slot, swatch in ipairs(control.swatches) do
                 assert(swatch:IsVisible() == palettes, "palette visibility differs from applied reference style")
                 if palettes then
-                    Color(swatch.color, expected[slots[slot]], 1, looks[index] .. " swatch " .. slot)
+                    Color(swatch.color, expected[slots[slot]], looks[index] .. " swatch " .. slot)
                 end
                 assert(swatch.point[4] + swatch.width <= control.width
-                    and swatch.point[5] + swatch.height <= control.height, "swatch leaves button")
+                    and -swatch.point[5] + swatch.height <= control.height, "swatch leaves button")
             end
-            control.scripts.OnClick()
+            control.scripts.OnClick(control)
             assert(choices.look == (looks[index] ~= "authored" and looks[index] or nil),
                 "preview button selects a different palette")
+            control.scripts.OnEnter(control)
+            assert(window.paletteName.text == Suite.InstallerProfiles.Palettes[index][2], "palette under the mouse is not named")
+            control.scripts.OnLeave(control)
+            assert(window.paletteName.text == Suite.InstallerProfiles.LookLabel(look), "chosen palette is not named")
         end
         paints = paints + 1
-        Suite.InstallerProfiles.Show(window, false, layout, look)
-        assert(not window.preMidnight.preview:IsVisible() and not window.modernDark.preview:IsVisible(),
-            "preview visible outside the profile page")
     end
 end
-assert(reads == paints * #layouts, "hidden pages or palettes request extra factory profiles")
+assert(reads == #looks, "presets without a palette choice request extra factory profiles")
 assert(decodes == #layouts, "painting redecoded full profiles")
 assert(Equal(originals, profiles), "preview modified the authored profiles")
 assert(Suite.DB == nil and MSUF_DB == nil and MSUFSuiteDB == nil, "preview initialized saved settings")
@@ -179,7 +190,7 @@ assert(#reported == 0, tostring(reported[1]))
 local class = Expected("modernDark", "classColor").barColor
 assert(class ~= "e6ecf2", "Class Style is not a character color")
 print("Installer preview on " .. client .. ": " .. paints .. " layout/palette states, class " .. class
-    .. ", ten profile cards, six swatch strips; no authored or saved-setting writes")
+    .. ", ten preset pictures, six swatch strips; no authored or saved-setting writes")
 """
 
 
@@ -200,7 +211,7 @@ def main():
     deck = decode(literal(factory_file(root, "DeckFactory.lua"), "Suite.DeckModuleCompact"), "MSUFM1:MSUF3:")
     nexus = decode(literal(factory_file(root, "NexusFactory.lua"), "Suite.NexusModuleCompact"), "MSUFM1:MSUF3:")
     wayfarer = decode(literal(factory_file(root, "WayfarerFactory.lua"), "Suite.WayfarerModuleCompact"), "MSUFM1:MSUF3:")
-    video = decode(literal(factory_file(root, "PreMidnightFactory.lua"), "Suite.PreMidnightModuleCompact"), "MSUFM1:MSUF3:")
+    video = decode(literal(factory_file(root, "PreMidnightDefaults.lua"), "Suite.PreMidnightModuleCompact"), "MSUFM1:MSUF3:")
     for client in ("retail", "forever"):
         for character in ("WARLOCK", "PALADIN"):
             color = "r = 0.58, g = 0.51, b = 0.79" if character == "WARLOCK" else "r = 0.96, g = 0.55, b = 0.73"

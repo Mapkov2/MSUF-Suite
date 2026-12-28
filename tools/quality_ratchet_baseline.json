@@ -103,7 +103,6 @@
   "MSUF_Suite/Core/InstallerPreview.lua": [481, 66, 29, 9, 2, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/InstallerPreviewModel.lua": [807, 70, 50, 19, 1, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/InstallerProfiles.lua": [787, 58, 26, 6, 0, 0, 0, 0, 0, 0],
-  "MSUF_Suite/Core/InstallerScreenshot.lua": [132, 36, 13, 6, 0, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/InstallerSha.lua": [219, 33, 18, 9, 0, 0, 0, 0, 0, 0],
   "MSUF_Suite/Core/InstallerYulu.lua": [259, 44, 21, 6, 0, 1, 0, 0, 0, 0],
   "MSUF_Suite/Core/InventoryLists.lua": [59, 14, 4, 2, 0, 0, 0, 0, 0, 0],

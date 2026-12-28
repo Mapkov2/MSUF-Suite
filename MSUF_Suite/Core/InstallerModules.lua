@@ -3,7 +3,7 @@ local _, Suite = ...
 -- This view only stages choices; Installer owns the profile transaction.
 local List = {}
 Suite.InstallerModules = List
-local Text = Suite.Text
+local Text, A = Suite.Text, Suite.InstallerAppearance
 
 -- A module choice overrides the factory value. Absent modules have no value.
 function List.Enabled(profile, id, overrides)
@@ -14,109 +14,119 @@ function List.Enabled(profile, id, overrides)
     return config.enabled == true
 end
 
-function List.Paint(f, profile, overrides)
-    for _, row in ipairs(f.moduleRows) do
+local function Blocked(window, id) return window.quick and window.quickBlocked[id] end
+
+-- Whether the player chose something else than the preset. A module another addon owns is off without a choice.
+function List.Changed(window, profile, overrides, id)
+    return profile ~= nil and overrides[id] ~= nil and not Blocked(window, id) and List.Enabled(profile, id) ~= overrides[id]
+end
+
+-- How many of the offered modules are on and how many differ from the preset; group: only that tab.
+function List.Count(window, profile, overrides, group)
+    local on, changed, total = 0, 0, 0
+    for _, row in ipairs(group and window.moduleGroups[group] or window.moduleRows) do
+        total = total + 1
+        if profile and List.Enabled(profile, row.id, overrides) then on = on + 1 end
+        if List.Changed(window, profile, overrides, row.id) then changed = changed + 1 end
+    end
+    return on, changed, total
+end
+
+local function Title(id)
+    local spec = Suite.SuiteCatalog[id]
+    return Text(spec and spec.title or id)
+end
+
+-- What the module does, for the dock: the row under the mouse, else the chosen one.
+function List.Describe(window, id)
+    id = id or window.moduleFocus
+    local spec = id and Suite.SuiteCatalog[id]
+    if not spec then
+        window.dockTitle:SetText(Text("Modules"))
+        window.dockText:SetText(Text("Point at a module to read what it does."))
+        return
+    end
+    local available, reason = Suite.Suite.Availability(id)
+    window.dockTitle:SetText(Title(id))
+    window.dockText:SetText(not available and reason and Suite.StatusText(tostring(reason), Text)
+        or type(spec.description) == "string" and Text(spec.description) or "")
+end
+
+local function PaintRow(window, row)
+    row.back:SetShown(row.hovered == true or row.id == window.moduleFocus)
+end
+
+function List.Paint(window, profile, overrides)
+    for _, row in ipairs(window.moduleRows) do
         local enabled = profile ~= nil and List.Enabled(profile, row.id, overrides) == true
-        local blocked = f.quick and f.quickBlocked[row.id]
+        local blocked = Blocked(window, row.id)
         row:SetEnabled(not blocked)
         row:SetAlpha(blocked and .55 or 1)
-        Suite.InstallerAppearance.Style(row, enabled)
-        local tag = Text(enabled and "On" or "Off")
-        row.state:SetText(overrides[row.id] ~= nil and ("* " .. tag) or tag)
+        A.SetOn(row, enabled)
+        A.Tone(row.caption, enabled and "text" or "muted")
+        row.dot:SetShown(List.Changed(window, profile, overrides, row.id))
+        PaintRow(window, row)
     end
-    if f.moduleReset then
-        local dirty = next(overrides) ~= nil
-        f.moduleReset:SetAlpha(dirty and 1 or 0.45)
-        f.moduleReset:SetEnabled(dirty)
+    for index, key in ipairs({ "modules", "qol" }) do
+        window.moduleTabs[index].caption:SetText(("%s (%d)"):format(Text(key == "modules" and "Modules" or "Quality of Life"),
+            (List.Count(window, profile, overrides, key))))
     end
+    local _, changed = List.Count(window, profile, overrides)
+    window.moduleChanged:SetText(changed > 0 and Text("%d changed from the preset"):format(changed) or Text("Nothing changed from the preset"))
+    A.Enable(window.moduleReset, changed > 0)
+    List.Describe(window)
 end
 
--- Counts the modules step 4 offers on this client.
-function List.Summary(frame, profile, overrides, useRaidEssentials)
-    local enabled = 0
-    for _, row in ipairs(frame.moduleRows) do
-        if profile and List.Enabled(profile, row.id, overrides) then enabled = enabled + 1 end
-    end
-    local summary = Text("%d / %d enabled"):format(enabled, #frame.moduleRows)
-    if not Suite.Client.isForever and profile and List.Enabled(profile, "cooldownManager", overrides) then
-        summary = summary .. " - " .. (useRaidEssentials and Text("MSUF spec cooldowns") or Text("Blizzard cooldowns"))
-    end
-    return summary
-end
-
-local function ModuleRow(parent, id, panel, label, toggle)
-    local card = panel(parent, 0, 0, 250, 22, true)
-    card.id = id
-    card.label = label(card, "GameFontHighlightSmall", 10, -4, 188, 16)
-    card.label:SetText(Text((Suite.SuiteCatalog[id] and Suite.SuiteCatalog[id].title) or id))
-    card.state = label(card, "GameFontNormalSmall", 198, -4, 42, 16)
-    card.state:SetJustifyH("RIGHT")
-    card.focus = label(card, "GameFontNormalSmall", 0, -4, 8, 16, "section")
-    card.focus:SetText(">")
-    card.focus:Hide()
-    card:SetScript("OnClick", function() toggle(id) end)
-    card:HookScript("OnEnter", function(self)
-        local spec = Suite.SuiteCatalog[id]
-        if not spec or Suite.Safety.IsForbidden(GameTooltip) then return end
-        local tooltip = GameTooltip
-        tooltip:SetOwner(self, "ANCHOR_RIGHT")
-        tooltip:SetText(Text(spec.title or id))
-        if type(spec.description) == "string" and spec.description ~= "" then
-            tooltip:AddLine(Text(spec.description), 0.78, 0.84, 0.89, true)
-        end
-        local available, reason = Suite.Suite.Availability(id)
-        if not available and reason then
-            tooltip:AddLine(Suite.StatusText(tostring(reason), Text), 1, 0.45, 0.4, true)
-        end
-        tooltip:Show()
+local function ModuleRow(window, content, id, toggle)
+    local row = A.Switch(content, 0, 0, 372, Title(id), function() toggle(id) end, 10)
+    row.id = id
+    row.back = A.Fill(row, 0, 0, 372, 28, "pillBase")
+    row.back:SetDrawLayer("BACKGROUND", -1)
+    row.back:Hide()
+    row.dot = A.Dot(row)
+    row.dot:SetPoint("RIGHT", row, "RIGHT", -56, 0)
+    row.searchText = (Title(id) .. " " .. (Suite.SuiteCatalog[id] and Suite.SuiteCatalog[id].title or "") .. " " .. id):lower()
+    row:HookScript("OnEnter", function(self)
+        self.hovered = true
+        PaintRow(window, self)
+        List.Describe(window, id)
     end)
-    card:HookScript("OnLeave", Suite.Safety.HideOwnedTooltip)
-    card:HookScript("OnHide", Suite.Safety.HideOwnedTooltip)
-    return card
+    row:HookScript("OnLeave", function(self)
+        self.hovered = false
+        PaintRow(window, self)
+        List.Describe(window)
+    end)
+    return row
 end
 
 local function MatchesFilter(row, query)
-    if query == "" then return true end
-    local text = row.searchText or ""
-    return text:find(query, 1, true) ~= nil
+    return query == "" or row.searchText:find(query, 1, true) ~= nil
 end
 
-function List.Show(window, shown)
-    local scroll = window.moduleScroll
-    scroll:SetShown(shown)
-    if window.moduleFilterBox then window.moduleFilterBox:SetShown(shown) end
-    if window.moduleReset then window.moduleReset:SetShown(shown) end
-    window.moduleLegend:SetShown(shown)
-    for key, tab in pairs(window.moduleTabs) do
-        tab:SetShown(shown)
-        window.moduleTabStyle(tab, key == window.moduleTab)
-    end
-    local query = (window.moduleFilterText or ""):lower()
-    local source = query ~= "" and window.moduleRows or window.moduleGroups[window.moduleTab]
-    local group = {}
-    for _, row in ipairs(source) do
-        if MatchesFilter(row, query) then group[#group + 1] = row end
-    end
-    local perColumn = math.max(1, math.ceil(#group / 2))
-    Suite.Skin.RegisterMenu(scroll, "installerMotion")
-    local content = scroll:GetScrollChild()
-    content:SetSize(508, math.max(172, perColumn * 25))
-    for _, row in ipairs(window.moduleRows) do
-        row:Hide()
-        row.focus:SetShown(shown and row.id == window.moduleFocus)
-    end
-    for index, row in ipairs(group) do
-        local column = index > perColumn and 1 or 0
-        local line = column == 0 and index - 1 or index - perColumn - 1
-        row:ClearAllPoints()
-        row:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", column * 258, content:GetHeight() - 22 - line * 25)
-        row:SetShown(shown)
-        if shown and window.moduleFocusPending and row.id == window.moduleFocus then
-            scroll:SetVerticalScroll(math.min(line * 25, math.max(0, content:GetHeight() - scroll:GetHeight())))
-            window.moduleFocusPending = nil
+-- The rows of the chosen tab, or of both while a search is typed.
+function List.Layout(window)
+    local query, scroll = window.moduleFilterText:lower(), window.moduleScroll
+    local content, shown = scroll:GetScrollChild(), 0
+    A.Choose(window.moduleTabs, window.moduleTab == "qol" and 2 or 1)
+    for _, row in ipairs(window.moduleRows) do row:Hide() end
+    for _, row in ipairs(query ~= "" and window.moduleRows or window.moduleGroups[window.moduleTab]) do
+        if MatchesFilter(row, query) then
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -shown * 30)
+            row:Show()
+            if window.moduleFocusPending and row.id == window.moduleFocus then
+                window.moduleFocusPending = shown * 30
+            end
+            shown = shown + 1
         end
     end
-    if shown then Suite.Skin.AnimateContent(content, window.moduleTab, "installerMotion") end
+    content:SetHeight(math.max(scroll:GetHeight(), shown * 30))
+    window.moduleNone:SetShown(shown == 0)
+    local target = window.moduleFocusPending
+    if type(target) == "number" then
+        scroll:SetVerticalScroll(math.min(target, math.max(0, content:GetHeight() - scroll:GetHeight())))
+    end
+    window.moduleFocusPending = nil
 end
 
 function List.Focus(window, id)
@@ -124,11 +134,12 @@ function List.Focus(window, id)
         for _, row in ipairs(group) do
             if row.id == id then
                 -- A filter that does not match would keep the chosen row hidden: the click wins.
-                if not MatchesFilter(row, (window.moduleFilterText or ""):lower()) then
+                if not MatchesFilter(row, window.moduleFilterText:lower()) then
                     window.moduleFilterText = ""
                     window.moduleFilter:SetText("")
                 end
                 window.moduleTab, window.moduleFocus, window.moduleFocusPending = key, id, true
+                List.Layout(window)
                 return true
             end
         end
@@ -136,88 +147,57 @@ function List.Focus(window, id)
     return false
 end
 
-local function BuildFilterBar(window, panel, label, navButton, scroll, onReset)
-    local box = panel(window, 36, 260, 342, 24)
-    local input = CreateFrame("EditBox", nil, box)
-    input:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -2)
-    input:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -8, 2)
-    input:SetAutoFocus(false)
-    input:SetFontObject("GameFontHighlightSmall")
-    local hint = label(box, "GameFontDisableSmall", 8, -5, 320, 14, "muted")
-    hint:SetText(Text("Filter modules…"))
+local function BuildSearch(window, page)
     window.moduleFilterText = ""
-    local function Sync()
-        local raw = input:GetText()
-        local text = raw:match("^%s*(.-)%s*$") or ""
-        hint:SetShown(text == "")
+    window.moduleFilter = A.Input(page, A.PAD, 186, A.CONTENT, 32, Text("Search modules"), function(text)
+        text = text:match("^%s*(.-)%s*$") or ""
         -- Focus stores the cleared query itself: only a changed query relists and returns to the top.
         if text == window.moduleFilterText then return end
         window.moduleFilterText = text
-        if scroll:IsShown() then
-            List.Show(window, true)
-            scroll:SetVerticalScroll(0)
-        end
-    end
-    input:SetScript("OnTextChanged", Sync)
-    input:SetScript("OnEscapePressed", function(self)
-        if self:GetText() ~= "" then self:SetText("") end
-        self:ClearFocus()
+        List.Layout(window)
+        window.moduleScroll:SetVerticalScroll(0)
     end)
-    input:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    window.moduleFilterBox, window.moduleFilter = box, input
-    local reset = navButton(window, 386, 260, 158, Text("Reset defaults"), function()
-        if onReset then onReset() end
-    end)
-    reset:SetHeight(24)
-    window.moduleReset = reset
-    window.moduleLegend = label(window, "GameFontHighlightSmall", 36, -424, 508, 14, "muted")
-    window.moduleLegend:SetText(Text("* = changed from the preset"))
+    window.moduleNone = A.Text(page, 14, A.PAD + 10, 236, A.CONTENT - 20, 40, "muted")
+    window.moduleNone:SetText(Text("No module matches this search."))
 end
 
 function List.Offered(spec)
     return not (spec and (spec.settingsOnly or spec.available and not spec.available()))
 end
 
-function List.Build(window, panel, label, navButton, style, toggle, onReset)
-    -- ScrollFrameTemplate supplies native wheel input and a draggable bar on
-    -- Retail and Forever. Content never extends into the footer/navigation.
-    local scroll = CreateFrame("ScrollFrame", nil, window, "ScrollFrameTemplate")
-    scroll:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 36, 82)
-    scroll:SetSize(508, 172)
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(508, 172)
-    scroll:SetScrollChild(content)
-    window.moduleScroll, window.moduleRows = scroll, {}
-    window.moduleTab, window.moduleTabStyle = "modules", style
-    window.moduleGroups, window.moduleTabs = { modules = {}, qol = {} }, {}
+function List.Build(window, page, toggle, reset)
+    window.moduleTab, window.moduleRows, window.moduleGroups = "modules", {}, { modules = {}, qol = {} }
+    window.moduleTabs = A.Segments(page, A.PAD, 146, A.CONTENT, { "", "" }, function(index)
+        window.moduleTab = index == 2 and "qol" or "modules"
+        List.Layout(window)
+        window.moduleScroll:SetVerticalScroll(0)
+        Suite.Skin.AnimateContent(window.moduleScroll:GetScrollChild(), window.moduleTab, "installerMotion")
+    end)
+    BuildSearch(window, page)
+    window.moduleScroll = A.List(page, A.PAD, 230, 372, 390)
+    local content = window.moduleScroll:GetScrollChild()
     for _, id in ipairs(Suite.SuiteOrder) do
         local spec = Suite.SuiteCatalog[id]
         -- The catalog's client requirement: a module this client cannot run is not offered; settings only
         -- (Shapes) are no module to turn on.
         if List.Offered(spec) then
-            local row = ModuleRow(content, id, panel, label, toggle)
-            local title = (spec and spec.title) or id
-            row.searchText = (Text(title) .. " " .. title .. " " .. id):lower()
+            local row = ModuleRow(window, content, id, toggle)
             window.moduleRows[#window.moduleRows + 1] = row
             local group = window.moduleGroups[spec and spec.addon == "MSUF_Suite_QualityOfLife" and "qol" or "modules"]
             group[#group + 1] = row
         end
     end
-    for index, key in ipairs({ "modules", "qol" }) do
-        local tab = navButton(window, 36 + (index - 1) * 258, 292, 250,
-            Text(key == "modules" and "Modules" or "Quality of Life"), function()
-                window.moduleTab = key
-                List.Show(window, true)
-                scroll:SetVerticalScroll(0)
-            end)
-        window.moduleTabs[key] = tab
-    end
-    BuildFilterBar(window, panel, label, navButton, scroll, onReset)
+    window.moduleChanged = A.Text(page, 14, 908, A.DOCK + 18, 308, 20, "soft")
+    window.moduleReset = A.Action(page, 908, A.DOCK + 40, 308, 24, Text("Reset modules to the preset"), reset, "link")
+    window.moduleHint = A.Text(page, 13, 908, A.DOCK + 72, 308, 40, "muted")
+    window.moduleHint:SetText(Text("Click an element in the preview to find its module."))
+    List.Layout(window)
 end
 
--- A first install stages only the requested exceptions to the preset. The
--- advanced installer still exposes the full catalog, scaling and review.
-local function BlockedModules(window)
+------------------------------------------------------------------ quick setup
+-- A first install stages only the requested exceptions to the preset. The full setup still exposes the whole
+-- catalog, scaling and review.
+function List.FindBlocked(window)
     local blocked, notices = {}, {}
     for _, row in ipairs(window.moduleRows) do
         local spec = Suite.SuiteCatalog[row.id]
@@ -229,12 +209,11 @@ local function BlockedModules(window)
             end
         end
     end
-    window.quickBlocked = blocked
-    window.quickNotice = table.concat(notices, "  /  ")
+    window.quickBlocked, window.quickNotice = blocked, table.concat(notices, "  /  ")
 end
 
--- Trying another preset does not select it. Its conflicts still apply, but
--- previewing it must not write choices into that preset's draft.
+-- A module another addon owns stays off in the quick setup, in the preview and in what Install writes. The
+-- draft itself is left alone: the full setup shows the preset's own choice again.
 function List.PreviewChoices(window, overrides)
     if not window.quick then return overrides end
     local choices = overrides
@@ -247,75 +226,41 @@ function List.PreviewChoices(window, overrides)
     return choices
 end
 
-function List.PrepareQuick(window, layout, overrides, factory)
-    if not window.quick then return end
-    if not window.quickLayout then BlockedModules(window) end
-    window.quickLayout = layout
-    window.quickProfile = factory()
-    if not window.quickProfile then return end
-    local modules = window.quickProfile.suite.modules
-    for id in pairs(window.quickBlocked) do
-        if modules[id] then overrides[id] = false end
-    end
-end
+local QUICK = { "cast", "actionbars", "cooldownManager", "buffReminders" }
 
-local function QuickButtons(window, toggle)
-    local buttons = {}
-    local function Add(id, name, click)
-        local button = Suite.InstallerAppearance.Button(window, 36 + #buttons * 129, 136, 121, "", click)
-        button.caption:SetFontObject("GameFontHighlightSmall")
-        button.caption:SetSize(117, 30)
-        button.key, button.title = id, name
-        button:HookScript("OnEnter", function(self)
-            if not self.reason or Suite.Safety.IsForbidden(GameTooltip) then return end
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.reason)
-            GameTooltip:Show()
-        end)
-        button:HookScript("OnLeave", Suite.Safety.HideOwnedTooltip)
-        button:HookScript("OnHide", Suite.Safety.HideOwnedTooltip)
-        buttons[#buttons + 1] = button
-    end
-    Add("cast", Text("Player Castbar"), function()
-        local frames = window.layoutPreview.frameColorFrames
-        if type(frames) == "table" and frames.general then
-            Suite.InstallerFrameColors.SetPlayerCastbar(frames.general.enablePlayerCastbar == false)
-            Suite.Installer.Refresh()
-        end
-    end)
-    for _, id in ipairs({ "actionbars", "cooldownManager", "buffReminders" }) do
+function List.BuildQuick(window, page, toggle)
+    window.quickButtons = {}
+    for _, id in ipairs(QUICK) do
         local spec = Suite.SuiteCatalog[id]
-        if spec and not (spec.available and not spec.available()) then
-            Add(id, Text(spec.title), function() toggle(id) end)
+        if id == "cast" or spec and not (spec.available and not spec.available()) then
+            local index = #window.quickButtons
+            local row = A.Switch(page, A.PAD + (index % 2) * 204, 536 + math.floor(index / 2) * 32, 188,
+                id == "cast" and Text("Player Castbar") or Text(spec.title), function() toggle(id) end)
+            row.key = id
+            window.quickButtons[index + 1] = row
         end
     end
-    return buttons
+    window.quickHint = A.Text(page, 12, A.PAD, 604, A.CONTENT, 32, "muted")
 end
 
-function List.PaintQuick(window, second, toggle, enabled)
-    local visible = window.quick and second
-    if visible then
-        window.quickButtons = window.quickButtons or QuickButtons(window, toggle)
-        if window.quickNotice ~= "" then window.body:SetText(window.quickNotice) end
-    end
-    for _, button in ipairs(window.quickButtons or {}) do
-        button:SetShown(visible)
-        if visible then
-            local id, on, available = button.key
-            if id == "cast" then
-                local frames = window.layoutPreview.frameColorFrames
-                available = type(frames) == "table" and frames.general ~= nil
-                on = available and frames.general.enablePlayerCastbar ~= false
-            else
-                local ok, reason = Suite.Suite.Availability(id)
-                button.reason = not ok and reason and Suite.StatusText(reason, Text) or nil
-                local value = window.quickProfile and enabled(window.quickProfile, id)
-                available, on = ok and value ~= nil and not window.quickBlocked[id], ok and value
-            end
-            button:SetEnabled(available == true)
-            button:SetAlpha(available and 1 or .55)
-            Suite.InstallerAppearance.Style(button, on == true)
-            button.caption:SetText(button.title .. "|n" .. Text(on and "On" or "Off"))
+-- frames: the MSUF frames the preview shows; profile and choices: the staged Suite profile.
+function List.PaintQuick(window, frames, profile, choices)
+    local notice = window.quickNotice
+    for _, row in ipairs(window.quickButtons) do
+        local on, available = false, false
+        row:SetShown(window.quick)
+        if row.key == "cast" then
+            available = type(frames) == "table" and frames.general ~= nil
+            on = available and frames.general.enablePlayerCastbar ~= false
+        elseif window.quick then
+            -- A module whose addon is off cannot run yet. Its choice is written all the same, so the switch shows it.
+            local ok, reason = Suite.Suite.Availability(row.key)
+            local value = profile and List.Enabled(profile, row.key, choices)
+            available, on = value ~= nil and not window.quickBlocked[row.key], value == true
+            if not ok and reason and notice == "" then notice = row.caption:GetText() .. " - " .. Suite.StatusText(reason, Text) end
         end
+        A.Enable(row, available)
+        A.SetOn(row, on)
     end
+    window.quickHint:SetText(window.quick and notice or "")
 end

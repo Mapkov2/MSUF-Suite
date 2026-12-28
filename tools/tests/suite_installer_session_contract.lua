@@ -49,14 +49,13 @@ end
 -- shows the scale the label shows and Install applies.
 do
     local Suite = H.Setup({ root = root, forever = true })
-    assert(Suite.Installer.Open())
-    local f = _G.MSUFSuiteInstallFrame
+    local f = H.Open(Suite)
     for _ = 1, 4 do f.next.scripts.OnClick() end
     f.scaleToggle.scripts.OnClick()
     f.presets[3].scripts.OnClick()
     assert(f.scaleSlider:GetValue() == 0.7 and f.scaleLabel:GetText() == "70%", "the Medium preset was not chosen")
     f.close.scripts.OnClick()
-    assert(Suite.Installer.Open())
+    H.Open(Suite)
     for _ = 1, 4 do f.next.scripts.OnClick() end
     f.scaleToggle.scripts.OnClick()
     assert(f.scaleLabel:GetText() == "100%", "the reopened setup does not start at 100 percent")
@@ -98,10 +97,26 @@ for _, forever in ipairs({ false, true }) do
     UnitGUID = function() return "Player-Setup" end
     assert(Suite.Installer.Open())
     local window = MSUFSuiteInstallFrame
+    local function CheckClose(name, caption)
+        assert(window.close:IsShown() and window.close.caption:GetText() == Suite.Text(caption),
+            name .. " has no visible skip named for what it does")
+    end
+    CheckClose("the first page", "Skip Suite Setup")
+    -- The only profile, already in use, is no choice.
+    for _, tile in ipairs(window.ways) do assert(not tile:IsShown() or tile.way ~= "existing", "one profile is offered to itself") end
+    MSUF_GlobalDB.profiles.Second = { general = {} }
+    assert(db.Create("Second", false))
+    Suite.Installer.Refresh()
+    for _, way in ipairs({ "import", "existing" }) do
+        H.Way(window, way)
+        CheckClose("the first page's " .. way .. " view", "Skip Suite Setup")
+        window.back.scripts.OnClick()
+    end
+    H.Way(window, "full")
     for step = 1, 6 do
-        assert(window.close:IsShown() and window.close.caption:GetText()
-            == Suite.Text(step == 1 and "Skip Suite Setup" or "Close without installing"),
-            "step " .. step .. " has no visible skip named for what it does")
+        assert(window.step:GetText() == step .. " / 6")
+        -- The button keeps its name while it keeps its effect: the setup does not ask this character again.
+        CheckClose("step " .. step, "Skip Suite Setup")
         if step < 6 then window.next.scripts.OnClick() end
     end
     window.close.scripts.OnClick()
@@ -195,9 +210,10 @@ for _, forever in ipairs({false, true}) do
                 SlashCmdList.MSUFSUITEINSTALL("")
             end
             local f = MSUFSuiteInstallFrame
-            f.next.scripts.OnClick()
+            H.Way(f, "full")
             f[layout].scripts.OnClick()
-            for step = 1, 4 do f.next.scripts.OnClick() end
+            H.RunTimers()
+            for step = 1, 5 do f.next.scripts.OnClick() end
             assert(MSUF_ActiveProfile == previous and imports == before, "preview changed profile")
             f.next.scripts.OnClick()
             assert(MSUF_ActiveProfile == name and Suite.Database.GetActiveProfileName() == name,
@@ -212,86 +228,49 @@ for _, forever in ipairs({false, true}) do
     assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
 end
 
--- The status area must stay clear of cards and never announce a different preset.
-do
-    local Suite = H.Setup({ root = root, forever = true })
-    assert(Suite.Installer.Open())
-    local f = MSUFSuiteInstallFrame
-    local function Top(widget)
-        local p = widget.point
-        assert(p[2] == f and p[1] == p[3])
-        if p[1] == "TOPLEFT" then return -p[5] end
-        assert(p[1] == "BOTTOMLEFT")
-        return f:GetHeight() - p[5] - widget:GetHeight()
-    end
-    local function CheckNote()
-        assert(f.status:GetText() == "", "Forever announced a frame substitution")
-        assert(not f.cooldowns:IsShown() and f.colorFixedNote:IsShown())
-        for _, card in ipairs(f.layoutCards) do
-            assert(Top(card) + card:GetHeight() + 4 <= Top(f.status), "preset covers status area")
-        end
-        assert(Top(f.colorFixedNote) + f.colorFixedNote:GetHeight() + 4 <= Top(f.status))
-        assert(f.status:GetHeight() >= 34 and Top(f.status) + f.status:GetHeight() + 4 <= Top(f.next))
-    end
-    f.next.scripts.OnClick()
-    CheckNote()
-    f.keepFrames.scripts.OnClick()
-    assert(f.status:GetText() == "")
-    f.keepFrames.scripts.OnClick()
-    f.modernDark.scripts.OnClick()
-    assert(f.status:GetText() == "")
-    f.preMidnight.scripts.OnClick()
-    CheckNote()
-    f.back.scripts.OnClick()
-    assert(f.status:GetHeight() == 17 and f.status:GetText() == "")
-    f.next.scripts.OnClick()
-    CheckNote()
-    f:Hide()
-end
-
--- A refusal is readable on every page: no control and no text of the page shares its line. Controls are frames above the
--- window's own texts, so one on the same line would cover it.
+-- The status text shares the bar with the buttons: it stays clear of them and of the presets, and it names
+-- exactly the preset that is chosen.
 for _, forever in ipairs({ false, true }) do
     local Suite = H.Setup({ root = root, forever = forever })
-    assert(Suite.Installer.Open())
-    local f = MSUFSuiteInstallFrame
-    local function Edges(widget)
+    local f = H.Open(Suite)
+    local function Box(widget)
         local p = widget.point
-        assert(p[2] == f and p[1] == p[3])
-        local top = p[1] == "TOPLEFT" and -p[5] or f:GetHeight() - p[5] - widget:GetHeight()
-        return top, top + widget:GetHeight()
+        assert(p[1] == "TOPLEFT" and p[3] == "TOPLEFT" and (p[2] == f or p[2] == f.pages[2]))
+        return p[4], -p[5], p[4] + widget:GetWidth(), -p[5] + widget:GetHeight()
     end
-    local function CheckClear(name)
-        local top, bottom = Edges(f.status)
-        local shown = { f.next, f.back, f.close, f.keepFrames, f.cooldowns, f.colorLabel, f.colorFixedNote, f.moduleScroll,
-            f.moduleLegend, f.moduleFilterBox, f.moduleReset, f.scaleToggle, f.scaleControls, f.scaleHint, f.title,
-            f.layoutPreview.frameColorHint }
-        if f.body:GetText() ~= "" then shown[#shown + 1] = f.body end
-        for _, list in ipairs({ f.layoutCards, f.colors, f.review, f.progress, f.done, f.layoutPreview.frameColors[1].buttons,
-            f.layoutPreview.frameColors[2].buttons }) do
-            for _, widget in ipairs(list) do shown[#shown + 1] = widget end
-        end
-        for index, widget in ipairs(shown) do
-            if widget:IsShown() then
-                local first, last = Edges(widget)
-                assert(last <= top or first >= bottom, ("%s, %s: control %d (%d to %d) covers the status line (%d to %d)")
-                    :format(forever and "Forever" or "Retail", name, index, first, last, top, bottom))
-            end
-        end
+    local function Apart(first, second)
+        local left, top, right, bottom = Box(first)
+        local otherLeft, otherTop, otherRight, otherBottom = Box(second)
+        return right + 4 <= otherLeft or otherRight + 4 <= left or bottom <= otherTop or otherBottom <= top
     end
-    for _, name in ipairs({ "presets", "colors", "modules", "scaling", "review" }) do
-        f.next.scripts.OnClick()
-        CheckClear(name)
-        if name == "scaling" then
-            f.scaleToggle.scripts.OnClick()
-            CheckClear("scaling on")
+    local function CheckStatus(layout)
+        local name = Suite.Text(Suite.InstallerProfiles.LayoutName(layout))
+        assert(f.status:GetText() == Suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
+            :format(name, "Default"), "the status announces something else than " .. name .. ": " .. f.status:GetText())
+        assert(f.cooldowns:IsShown() == not forever and f.cooldownHint:IsShown() == not forever)
+        assert(f.colors[1]:IsShown() == (layout == "modernDark") and f.paletteName:IsShown() == (layout == "modernDark"),
+            "palettes are offered for a preset with its own style")
+        for _, card in ipairs(f.layoutCards) do assert(Apart(card, f.status), "preset covers status area") end
+        for _, button in ipairs({ f.close, f.fullScreen, f.install, f.back, f.next }) do
+            assert(button:IsShown() and Apart(button, f.status), "a button covers the status area")
         end
+        local _, _, _, bottom = Box(f.status)
+        assert(f.status:GetHeight() >= 34 and bottom <= f:GetHeight(), "the status has no room for two lines")
     end
-    H.combat = true
-    f.next.scripts.OnClick()
-    H.combat = false
-    assert(f.status:GetText():find(Suite.Text("Finish combat first."), 1, true), "Install in combat gave no reason")
-    CheckClear("refused install")
+    CheckStatus("preMidnight")
+    f.keepFrames.scripts.OnClick()
+    assert(f.status:GetText() == Suite.Text('Install changes the modules and skin of "%s", not its frames.'):format("Default"))
+    f.keepFrames.scripts.OnClick()
+    for _, layout in ipairs({ "modernDark", "preMidnight" }) do
+        f[layout].scripts.OnClick()
+        CheckStatus(layout)
+        H.RunTimers()
+        CheckStatus(layout)
+    end
+    f.back.scripts.OnClick()
+    assert(f.ways[1]:IsShown() and f.status:GetText() == "", "the first page kept the text of the presets")
+    H.Way(f, "full")
+    CheckStatus("preMidnight")
     f:Hide()
 end
 
@@ -302,29 +281,35 @@ do
     local function Keep(opened)
         assert(opened, "setup did not open")
         local f = MSUFSuiteInstallFrame
-        f.next.scripts.OnClick()
-        local caption = f.keepFrames:IsShown() and f.keepFrames.caption:GetText()
+        H.Way(f, "full")
+        local kept = f.keepFrames:IsShown() and f.keepFrames.on
         f:Hide()
-        return caption
+        return kept
     end
-    local on = Suite.Text("Keep current MSUF frames: %s"):format(Suite.Text("On"))
-    local off = Suite.Text("Keep current MSUF frames: %s"):format(Suite.Text("Off"))
-    assert(Keep(Suite.API.OpenInstaller()) == off, "Dashboard skipped preset frames")
-    assert(Keep(Suite.API.OpenInstaller("current")) == on, "Core's explicit profile choice was lost")
-    assert(Keep(Suite.API.OpenInstaller("wayfarer")) == on, "the Core preview must retain the frames it just imported")
+    assert(Keep(Suite.API.OpenInstaller()) == false, "Dashboard skipped preset frames")
+    assert(Keep(Suite.API.OpenInstaller("current")) == true, "Core's explicit profile choice was lost")
+    assert(Keep(Suite.API.OpenInstaller("wayfarer")) == true, "the Core preview must retain the frames it just imported")
     local returns = 0
     local preview = { unit = "dark", group = "class", onBack = function() returns = returns + 1 end,
         factory = function() return { player = { width = 270 }, general = {} } end }
     local installation = Suite.RootDB.installation
     assert(Suite.API.PreviewSetup("wayfarer", preview))
     local dialog = MSUFSuiteInstallFrame
-    assert(dialog.step:GetText() == "1 / 5" and dialog.presetFrames:IsShown() and dialog.wayfarer.mark:GetText() == Suite.Text("Selected"), "preview missed the chosen layout")
+    local function Source(index)
+        local button = dialog.frameSources[index]
+        return button:IsShown() and button.bar:IsShown()
+    end
+    assert(dialog.step:GetText() == "1 / 6" and Source(1) and not Source(2) and dialog.wayfarer.chosen
+        and not dialog.keepFrames:IsShown(), "preview missed the chosen layout")
+    -- The preset's own picture stands in only until the staged layout is read.
     local live = dialog.layoutPreview
-    assert(live.canvas:IsShown() and not live.screenshot:IsShown(), "a reference image hid the staged layout")
-    live.screenshotToggle.scripts.OnClick()
-    assert(live.screenshot:IsShown() and not live.canvas:IsShown())
-    dialog.presetFrames.scripts.OnClick()
-    assert(live.canvas:IsShown() and not live.screenshot:IsShown(), "selecting a frame source must reveal it")
+    assert(live.still:IsShown() and not live.layoutScene, "a preset seen for the first time was read by the click itself")
+    H.RunTimers()
+    assert(live.canvas:IsVisible() and live.layoutScene and not live.still:IsShown(), "a reference image hid the staged layout")
+    dialog.frameSources[3].scripts.OnClick()
+    assert(Source(3) and live.canvas:IsVisible() and not live.still:IsShown(), "selecting a frame source must reveal it")
+    dialog.frameSources[1].scripts.OnClick()
+    assert(Source(1) and live.canvas:IsVisible() and not live.still:IsShown())
     local colors = Suite.InstallerFrameColors.Choices()
     assert(colors and colors.unit == "dark" and colors.group == "class", "preview did not stage the colors")
     dialog.close.scripts.OnClick()
@@ -335,58 +320,60 @@ do
         assert(not Suite.API.PreviewSetup(key, preview) and not dialog:IsShown(), "private preset opened in preview")
     end
     assert(Suite.API.PreviewSetup("current", preview))
-    assert(dialog.currentFrames:IsShown() and dialog.currentFrames.caption:GetText() == Suite.Text("Current MSUF frames"))
-    assert(dialog.layoutPreview.profile and select(3, dialog.layoutPreview.profile()).keepFrames == true)
+    H.RunTimers()
+    assert(Source(2) and dialog.frameSources[2].caption:GetText() == Suite.Text("Current"))
+    assert(live.source.options.keepFrames == true)
     dialog.back.scripts.OnClick()
     assert(returns == 2 and not dialog:IsShown(), "preview back did not return to Core")
-    assert(Suite.API.PreviewSetup("preMidnight", preview))
-    assert(live.modules:IsShown() and live.zoomIn.caption:GetText():find(Suite.Text("Zoom in"), 1, true))
-    local map
-    for _, region in ipairs(live.regions) do
-        if region:IsShown() and region.module == "minimap" then map = region end
-    end
-    assert(map, "fixture did not draw the minimap")
-    map.scripts.OnClick()
-    assert(dialog:IsShown() and dialog.moduleFocus == "minimap" and not live.modules:IsShown(),
-        "clicking the staged map did not open its module")
-    dialog.back.scripts.OnClick()
-    assert(dialog.step:GetText() == "1 / 5" and live.modules:IsShown(), "Back lost the preset page")
-    dialog.close.scripts.OnClick()
-    assert(returns == 3 and not dialog:IsShown())
     local factory = Suite.HostBridge.FactoryFramePreview
     Suite.HostBridge.FactoryFramePreview = function()
         return { player = { width = 270, height = 37 }, general = {},
             gf_party = { enabled = true, width = 156, height = 38, offsetX = 82, offsetY = -54, spacing = 4 } }
     end
     assert(Suite.API.PreviewSetup("preMidnight", preview))
-    assert(rawget(live, "zoomIn"), "dashboard cannot enlarge the layout")
-    live.zoomIn.scripts.OnClick()
-    local party
-    for _, region in ipairs(live.regions) do
-        if region:IsShown() and region.label == "Party" then party = region break end
+    H.RunTimers()
+    local function Region(module, label)
+        for _, region in ipairs(live.regions) do
+            if region:IsShown() and region.module == module and (not label or region.label == label) then return region end
+        end
     end
-    assert(party and party:GetWidth() > 130 and party:GetHeight() > 30, "party did not become a useful target")
+    -- The gallery's small picture grows; it leads to no step, so the presets stay in view.
+    assert(Region("minimap"), "fixture did not draw the minimap").scripts.OnClick()
+    assert(dialog.step:GetText() == "1 / 6" and live.zoom:IsShown(), "clicking the small preview did not enlarge it")
+    local party = assert(Region("frames", "Party"))
+    assert(party:GetWidth() > 130 and party:GetHeight() > 30, "party did not become a useful target")
     local name = rawget(party, "zoomName")
     assert(name and name:IsShown() and name:GetText() == Suite.Text("Party"), "Party is blank at full size")
     live.zoom.close.scripts.OnClick()
     assert(not name:IsShown(), "zoom caption covered the thumbnail")
-    live.zoomIn.scripts.OnClick()
-    assert(name == party.zoomName and name:IsShown())
+    -- From the color step on, a click opens the step of that part and Back goes through the steps in order.
+    dialog.next.scripts.OnClick()
+    assert(dialog.step:GetText() == "2 / 6")
+    Region("minimap").scripts.OnClick()
+    assert(dialog:IsShown() and dialog.moduleFocus == "minimap" and dialog.step:GetText() == "4 / 6"
+        and dialog.moduleScroll:IsVisible(), "clicking the staged map did not open its module")
+    dialog.back.scripts.OnClick()
+    assert(dialog.step:GetText() == "3 / 6" and dialog.skins[1]:IsVisible(), "Back skips the window style the click jumped over")
+    dialog.next.scripts.OnClick()
+    dialog.fullScreen.scripts.OnClick()
+    assert(live.zoom:IsShown(), "dashboard cannot enlarge the layout")
+    party = assert(Region("frames", "Party"))
+    assert(rawget(party, "zoomName"):IsShown())
     party.scripts.OnClick()
-    assert(dialog:IsShown() and dialog.step:GetText() == "2 / 5" and not live.zoom:IsShown(),
+    assert(dialog:IsShown() and dialog.step:GetText() == "2 / 6" and not live.zoom:IsShown(),
         "clicking Party in the enlarged preview did not open health bar colors")
     dialog.close.scripts.OnClick()
-    assert(returns == 4 and not dialog:IsShown())
+    assert(returns == 3 and not dialog:IsShown())
     Suite.HostBridge.FactoryFramePreview = factory
     assert(Suite.RootDB.installation == installation and Suite.Database.GetActiveProfileName() == "Default")
     SlashCmdList.MSUFSUITEINSTALL("")
     assert(not Suite.InstallerFrameColors.Choices(), "preview colors leaked into another setup")
-    assert(Keep(true) == off, "/msufsuite skipped preset frames")
+    assert(Keep(true) == false, "/msufsuite skipped preset frames")
     MSUF_NS.FirstLoad6 = { GetState = function() return { installKind = "fresh", status = "pending" } end }
-    assert(Keep(Suite.API.OpenInstaller()) == off, "MSUF's pending first run started with the frames kept")
-    assert(Keep(Suite.Installer.MaybeShow("manual")) == off, "the automatic true first run started with the frames kept")
+    assert(Keep(Suite.API.OpenInstaller()) == false, "MSUF's pending first run started with the frames kept")
+    assert(Keep(Suite.Installer.MaybeShow("manual")) == false, "the automatic true first run started with the frames kept")
     MSUF_NS.FirstLoad6 = nil
-    assert(Keep(Suite.Installer.MaybeShow("manual")) == on, "the automatic open dropped the MSUF frames in use")
+    assert(Keep(Suite.Installer.MaybeShow("manual")) == true, "the automatic open dropped the MSUF frames in use")
 end
 
 -- presetKey from MSUF's first-run card selects that preset (the key GetSetupFramePresets supplies, or an older
@@ -397,7 +384,6 @@ do
     local presets = Suite.API.GetSetupFramePresets()
     assert(presets[5] and presets[5].key == "nexus" and presets[5].name == "Nexus", "missing Nexus preset")
     assert(presets[3].key == "modernDark" and presets[4].key == "wayfarer", "setup presets carry no key")
-    local selected = Suite.Text("Selected")
     for _, case in ipairs({ { presets[3].key, "modernDark" }, { "Wayfarer", "wayfarer" }, { nil, "preMidnight" },
         { "Pre-Midnight", "preMidnight" }, { "Modern Raid UI", "preMidnight" },
         { "sha", "preMidnight" }, { "Sha Season 1", "preMidnight" },
@@ -407,39 +393,52 @@ do
         { presets[6].key, "centered" }, { presets[7].key, "deck" }, { "retired", "preMidnight" }, { presets[5].key, "nexus" }, { "Nexus", "nexus" } }) do
         assert(Suite.API.OpenInstaller(case[1]))
         local f = MSUFSuiteInstallFrame
-        assert(f.step:GetText() == "" and f.intro[5]:IsShown(), "the welcome page counts itself as a step")
-        f.next.scripts.OnClick()
-        assert(f[case[2]].mark:GetText() == selected and f.step:GetText() == "1 / 5",
-            tostring(case[1]) .. " did not select " .. case[2])
-        assert(f.preMidnight.title:GetText() == Suite.Text("%s (recommended)"):format(Suite.Text("Modern Raid UI")),
-            "the recommendation is lost once a preset is selected")
+        assert(f.step:GetText() == Suite.Text("Setup"), "the first page counts itself as a step")
+        for _, tab in ipairs(f.steps) do assert(not tab:IsShown(), "the first page shows the steps before a way is chosen") end
+        H.Way(f, "full")
+        assert(f.step:GetText() == "1 / 6" and #f.steps == 6 and f.steps[6]:IsShown())
+        for _, card in ipairs(f.layoutCards) do
+            assert(card.chosen == (card.layout == case[2]), tostring(case[1]) .. " did not select " .. case[2])
+        end
+        assert(f.preMidnight.title:GetText() == Suite.Text("Modern Raid UI") and f.preMidnight.mark:IsShown()
+            and f.preMidnight.mark:GetText() == Suite.Text("Recommended"), "the recommendation is lost once a preset is selected")
         f:Hide()
     end
     MSUF_DB.player = { enabled = true, width = 220, height = 40, offsetX = -200, offsetY = -120 }
     assert(Suite.API.OpenAfterUnitFrameSetup(function() end, presets[4].key))
     local f = MSUFSuiteInstallFrame
-    assert(f.brand:GetText() == Suite.Text("Suite Setup"), "the way in from MSUF's card has its own header")
-    assert(not f.intro[5]:IsShown() and f.intro[2].title:GetText() == "2. " .. Suite.Text("Modules"),
-        "the welcome cards name a step this way in skips")
-    f.next.scripts.OnClick()
-    assert(f.wayfarer.mark:GetText() == selected and f.step:GetText() == "1 / 4" and not f.keepFrames:IsShown(),
-        "the preset picked in MSUF's card was not selected after its unit frame setup")
+    H.RunTimers()
+    assert(f.brand:GetText() == "MSUF Suite", "the way in from MSUF's card has its own header")
+    assert(f.wayfarer.chosen and f.step:GetText() == "1 / 5" and f.pages[2]:IsShown() and not f.keepFrames:IsShown()
+        and not f.frameSources[1]:IsShown(), "the preset picked in MSUF's card was not selected after its unit frame setup")
+    for index, step in ipairs({ "Preset", "Skin", "Modules", "UI scale", "Review" }) do
+        assert(f.steps[index]:IsShown() and f.steps[index].caption:GetText() == Suite.Text(step),
+            "the step tabs name a step this way in skips")
+    end
+    assert(not f.steps[6]:IsShown())
     local function FrameRegion(panel)
         for _, region in ipairs(panel.regions) do
             if region:IsShown() and region.module == "frames" then return region end
         end
     end
-    local titleBefore = f.title:GetText()
-    local frameRegion = assert(FrameRegion(f.layoutPreview), "continuation preview lost its frame region")
-    frameRegion.scripts.OnClick()
-    assert(f.step:GetText() == "1 / 4" and f.title:GetText() == titleBefore
-        and Suite.InstallerFrameColors.Choices() == nil,
-        "clicking a frame in a continuation preview opened the skipped color step")
-    f.layoutPreview.zoomIn.scripts.OnClick()
-    assert(FrameRegion(f.layoutPreview), "enlarged continuation preview lost its frame region").scripts.OnClick()
-    assert(f.step:GetText() == "1 / 4" and f.title:GetText() == titleBefore
-        and Suite.InstallerFrameColors.Choices() == nil,
-        "clicking a frame in the enlarged continuation preview opened the skipped color step")
+    local function CheckSkipped(step)
+        local titleBefore = f.title:GetText()
+        assert(FrameRegion(f.layoutPreview), "continuation preview lost its frame region").scripts.OnClick()
+        assert(f.step:GetText() == step and f.title:GetText() == titleBefore and Suite.InstallerFrameColors.Choices() == nil,
+            "clicking a frame in a continuation preview opened the skipped color step")
+        f.fullScreen.scripts.OnClick()
+        assert(f.layoutPreview.zoom:IsShown())
+        assert(FrameRegion(f.layoutPreview), "enlarged continuation preview lost its frame region").scripts.OnClick()
+        assert(f.step:GetText() == step and f.title:GetText() == titleBefore and Suite.InstallerFrameColors.Choices() == nil,
+            "clicking a frame in the enlarged continuation preview opened the skipped color step")
+        f.layoutPreview.zoom.close.scripts.OnClick()
+    end
+    CheckSkipped("1 / 5")
+    f.next.scripts.OnClick()
+    assert(f.pages[7]:IsShown(), "the step after the preset is not the window style")
+    f.next.scripts.OnClick()
+    assert(f.pages[4]:IsShown(), "the step after the window style is not the module list")
+    CheckSkipped("3 / 5")
     f:Hide()
 end
 
@@ -451,24 +450,28 @@ do
     MSUF_HostAPI.GetProfileWorkbench = function()
         return { Checkpoint = function(label) checkpoints[#checkpoints + 1] = label return true end }
     end
-    assert(Suite.Installer.Open())
-    local f = MSUFSuiteInstallFrame
+    local f = H.Open(Suite)
     for _ = 1, 5 do f.next.scripts.OnClick() end
-    assert(f.body:GetText() == Suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
-        :format("Modern Raid UI", "Default"), "Review does not say which profile Install creates: " .. f.body:GetText())
-    for _ = 1, 4 do f.back.scripts.OnClick() end
+    assert(f.targets[1].name:GetText() == "Modern Raid UI" and f.targets[1].state:GetText() == Suite.Text("New, in use")
+        and f.targets[2]:IsVisible() and f.targets[2].name:GetText() == "Default"
+        and f.targets[2].state:GetText() == Suite.Text("Unchanged"), "Review names the wrong profiles")
+    assert(f.dockText:GetText() == Suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
+        :format("Modern Raid UI", "Default"), "Review does not say which profile Install creates: " .. f.dockText:GetText())
+    for _ = 1, 5 do f.back.scripts.OnClick() end
     f.keepFrames.scripts.OnClick()
-    for _ = 1, 4 do f.next.scripts.OnClick() end
-    local replace = 'Install replaces the Suite settings of profile "%s" and keeps a restore point "Before Suite setup".'
-    assert(f.body:GetText() == Suite.Text(replace):format("Default"), "Review hides the replace: " .. f.body:GetText())
+    for _ = 1, 5 do f.next.scripts.OnClick() end
+    local replace = 'Install changes the modules and skin of "%s", not its frames. It keeps a restore point "Before Suite setup".'
+    assert(f.dockText:GetText() == Suite.Text(replace):format("Default"), "Review hides the replace: " .. f.dockText:GetText())
+    assert(f.targets[1].name:GetText() == "Default" and f.targets[1].state:GetText() == Suite.Text("Suite part replaced")
+        and not f.targets[2]:IsShown(), "Review promises to keep the profile it replaces")
     f.next.scripts.OnClick()
     assert(checkpoints[1] == "Before Suite setup", "Review promised a restore point the install did not keep")
-    assert(f.title:GetText() == Suite.Text("Suite Setup complete") and f.brand:GetText() == Suite.Text("Suite Setup"))
+    assert(f.title:GetText() == Suite.Text("Suite Setup complete") and f.step:GetText() == Suite.Text("Done"))
     assert(f.done[1].title:GetText() == Suite.Text("Active profile: %s"):format("Default")
         and f.done[1].detail:GetText() == Suite.Text('To undo, restore "Before Suite setup" on the Profiles page.'),
         "the last page does not say how to undo the replace")
     MSUF_HostAPI.GetProfileWorkbench = nil
-    assert(Suite.Installer.Open())
+    H.Open(Suite)
     for _ = 1, 6 do f.next.scripts.OnClick() end
     assert(f.done[1].title:GetText() == Suite.Text("Active profile: %s"):format("Modern Raid UI")
         and f.done[1].detail:GetText()

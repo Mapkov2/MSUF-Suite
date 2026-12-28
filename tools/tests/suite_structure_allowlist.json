@@ -672,12 +672,6 @@
   {
    "file": "MSUF_Suite/Core/HostBridgeScale.lua",
    "kind": "addon",
-   "reason": "MSUF 8 exports GetBlizzardUiScale through Runtime/MSUF_HostAPI.lua. MSUF 7 also has host API v1 but lacks this getter. Without it the installer uses the current effective UI scale for layout and preview.",
-   "symbol": "api.GetBlizzardUiScale"
-  },
-  {
-   "file": "MSUF_Suite/Core/HostBridgeScale.lua",
-   "kind": "addon",
    "reason": "Legacy MSUF hosts may not publish a profile-wide scale applier. The installer uses the available legacy scale operations.",
    "symbol": "apply (= HostBridge.Profiles.ApplyCurrentProfileGlobalUiScale)"
   },

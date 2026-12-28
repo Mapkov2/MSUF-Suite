@@ -1,4 +1,14 @@
 local root = assert(arg[1])
+-- The Suite is set up afresh for every combination below: compile each of its files only once.
+local compiled, compile = {}, loadfile
+function loadfile(path)
+    local chunk, reason = compiled[path], nil
+    if not chunk then
+        chunk, reason = compile(path)
+        compiled[path] = chunk
+    end
+    return chunk, reason
+end
 local H = assert(loadfile(root .. "/tools/tests/suite_installer_harness.lua"))()
 local function Copy(value)
     if type(value) ~= "table" then return value end
@@ -95,8 +105,22 @@ local function Setup(forever)
             return { addon = "MSUF", fmt = 2, schema = full.schema, kind = full.kind, payload = full.payload }
         end }
     end
+    local A = Suite.InstallerAppearance
+    local style = A.Style
+    A.Style = function(panel, selected, ...)
+        panel.selected = selected == true
+        return style(panel, selected, ...)
+    end
     assert(Suite.Installer.Open())
     return Suite, assert(MSUFSuiteInstallFrame)
+end
+
+-- The step a tab of the full setup opens.
+local PRESET, COLORS, MODULES, REVIEW = 1, 2, 4, 6
+local function Step(window, index)
+    window.steps[index].scripts.OnClick(window.steps[index])
+    H.RunTimers()
+    assert(window.step:GetText() == index .. " / 6", "a step tab opened " .. window.step:GetText())
 end
 
 local function FrameRegion(panel, label)
@@ -106,7 +130,7 @@ local function FrameRegion(panel, label)
 end
 
 -- The host can be on a new profile before its Suite counterpart exists.
--- Follow the Dashboard through the Party click, Review, and the return hint.
+-- Follow the Dashboard through the Party click, Review, and the way back.
 for _, forever in ipairs({ false, true }) do
     local suite, f = Setup(forever)
     assert(loadfile(root .. "/MSUF_Suite/Core/API.lua"))("MSUF_Suite", suite)
@@ -122,27 +146,22 @@ for _, forever in ipairs({ false, true }) do
     local preview = { unit = "dark", group = "class", onBack = function() end,
         factory = function() error("preset request read MSUF Default") end }
     assert(suite.API.PreviewSetup("preMidnight", preview))
+    H.RunTimers()
     local panel = f.layoutPreview
-    assert(panel.frames("preMidnight") == frames and f.preMidnight.mark:GetText() == suite.Text("Selected"))
-    assert(panel.frameSource:GetText() == title, "preset source was labelled " .. panel.frameSource:GetText())
-    f.hoverPreset("blizzard")
-    assert(panel.layoutScene.layout == "blizzard" and panel.frameSource:GetText() == suite.Text(suite.InstallerProfiles.LayoutName("blizzard")))
-    f.hoverPreset()
-    assert(panel.frameSource:GetText() == title)
-    f.currentFrames.scripts.OnClick()
-    f.hoverPreset("nexus")
-    assert(panel.layoutScene.layout == "nexus" and panel.layoutScene.player.width == old.player.width)
-    assert(panel.frameSource:GetText() == suite.Text("Current MSUF frames"), "hover relabelled current frames")
-    f.hoverPreset()
-    f.presetFrames.scripts.OnClick()
-    assert(FrameRegion(panel, "Party"), "missing party sample").scripts.OnClick()
-    assert(f.step:GetText() == "2 / 5" and panel.frameSource:GetText() == title)
-    assert(panel.frameColorFrames.player.width == frames.player.width and panel.frameColorFrames.player.healthColorMode == "DARK")
     local plan = suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
         :format("Modern Raid UI 2", "LunaPTR")
-    assert(panel.frameColorHint:GetText() == plan, panel.frameColorHint:GetText())
-    for _ = 1, 3 do f.next.scripts.OnClick() end
-    assert(f.body:GetText() == plan and f.review[1].detail:GetText():sub(1, #title) == title)
+    assert(panel.frames("preMidnight") == frames and f.preMidnight.chosen and f.presetTitle:GetText() == title)
+    assert(f.frameSources[1].selected and not f.frameSources[2].selected and not f.frameSources[3].selected,
+        "the preset's own frames are not the chosen source")
+    assert(f.status:GetText() == plan, f.status:GetText())
+    Step(f, MODULES)
+    assert(FrameRegion(panel, "Party"), "missing party sample").scripts.OnClick()
+    assert(f.step:GetText() == "2 / 6" and f.pages[3]:IsShown(), "clicking Party did not open the colors")
+    assert(panel.frameColorFrames.player.width == frames.player.width and panel.frameColorFrames.player.healthColorMode == "DARK")
+    Step(f, REVIEW)
+    assert(f.dockText:GetText() == plan and f.targets[1].name:GetText() == "Modern Raid UI 2"
+        and f.targets[2].name:GetText() == "LunaPTR", f.dockText:GetText())
+    assert(f.review[1].detail:GetText():sub(1, #title) == title)
     assert(MSUF_DB == old and suite.Database.GetActiveProfileName() == "Default")
     f.next.scripts.OnClick()
     assert(MSUF_ActiveProfile == "Modern Raid UI 2" and MSUF_GlobalDB.profiles.LunaPTR == old)
@@ -172,32 +191,32 @@ for _, forever in ipairs({ false, true }) do
         onBack = function() returns = returns + 1 end, onInstall = function() commits = commits + 1 end }
     local previous, oldProfile = MSUF_DB, MSUF_ActiveProfile
     assert(suite.API.PreviewSetup("default", preview))
-    assert(f.defaultFrames:IsShown() and f.currentFrames:IsShown() and f.presetFrames:IsShown() and not f.keepFrames:IsShown())
+    H.RunTimers()
+    local preset, current, default = unpack(f.frameSources)
+    assert(default:IsShown() and current:IsShown() and preset:IsShown() and not f.keepFrames:IsShown())
+    assert(default.selected and not current.selected and not preset.selected, "MSUF Default is not the chosen source")
     local function Source() return f.layoutPreview.frames("preMidnight") end
     assert(Source().gf_raid.maxColumns == 8 and calls == 1)
     f.preMidnight.scripts.OnClick()
     assert(Source().player.width == 359, "clicking the selected layout dropped MSUF Default")
-    f.presetFrames.scripts.OnClick()
+    preset.scripts.OnClick()
     assert(Source().player.width == authored.player.width, "the preset frame source did not switch back")
-    f.defaultFrames.scripts.OnClick()
+    default.scripts.OnClick()
     assert(Source().player.width == 359)
     -- Compact, Nexus and other preset fitters require fields that are
     -- specific to the authored frames. They must never reshape MSUF Default.
     local panel = f.layoutPreview
     local width = assert(FrameRegion(panel, "Player")):GetWidth()
-    f.hoverPreset("nexus")
-    assert(panel.layoutScene.layout == "nexus" and panel.layoutScene.player.width == Source().player.width)
-    assert(panel.frameSource:GetText() == f.defaultFrames.caption:GetText(), "hover relabelled default frames")
-    f.hoverPreset()
     for _, row in ipairs(suite.InstallerProfiles.Layouts) do
         f[row[1]].scripts.OnClick()
-        assert(panel.frameSource:GetText() == f.defaultFrames.caption:GetText(), "stale frame source for " .. row[1])
+        H.RunTimers()
+        assert(default.selected and panel.layoutScene.layout == row[1], "stale frame source for " .. row[1])
         assert(FrameRegion(panel, "Player"):GetWidth() == width and FrameRegion(panel, "Party"),
             "preset changed the default geometry for " .. row[1])
     end
     f.modernDark.scripts.OnClick()
     assert(Source().player.width == 359, "choosing a Suite layout dropped the explicit frame source")
-    for step = 1, 4 do f.next.scripts.OnClick() end
+    for step = 1, 5 do f.next.scripts.OnClick() end
     assert(MSUF_DB == previous and MSUF_ActiveProfile == oldProfile and commits == 0, "staging wrote a profile")
     f.next.scripts.OnClick()
     assert(commits == 1 and MSUF_ActiveProfile ~= oldProfile and MSUF_GlobalDB.profiles[oldProfile] == previous,
@@ -207,9 +226,8 @@ for _, forever in ipairs({ false, true }) do
     assert(not MSUF_DB.player.fontOverride and not MSUF_DB.player.fontKey, "MSUF Default ignores Shared")
     f:Hide()
     assert(returns == 0, "successful setup went back to Dashboard")
-    assert(suite.Installer.Open())
-    f.next.scripts.OnClick()
-    assert(f.keepFrames:IsShown() and not f.defaultFrames:IsShown() and not suite.InstallerFrameColors.Choices())
+    H.Open(suite)
+    assert(f.keepFrames:IsShown() and not default:IsShown() and not suite.InstallerFrameColors.Choices())
     f:Hide()
 end
 
@@ -220,18 +238,30 @@ local function Choice(window, index, mode)
     error("missing color choice " .. mode)
 end
 
-local function Choose(Suite, window, index, mode, cancel)
-    local button = Choice(window, index, mode)
-    assert(button:IsShown(), "frame color control is hidden")
-    button.scripts.OnClick()
-    if mode ~= "unified" then return end
-    local picker = ColorPickerFrame
-    assert(picker:IsShown() and window:GetFrameStrata() == "HIGH", "Unified did not open the picker in front of setup")
+-- "One color" brings its color row; any other color comes from the game's color picker.
+local function Pick(Suite, window, index)
+    local page, picker = window.layoutPreview.frameColorPage, ColorPickerFrame
+    assert(page.pick:IsVisible() and page.swatches[1]:IsVisible(), "One color offers no color")
+    page.pick.scripts.OnClick(page.pick)
+    assert(picker:IsShown() and window:GetFrameStrata() == "HIGH", "the picker did not open in front of setup")
     picker.r, picker.g, picker.b = Suite.RGB(index == 1 and UNIT_COLOR or GROUP_COLOR)
     picker.swatchFunc()
+    return picker
+end
+
+local function Choose(Suite, window, index, mode, cancel)
+    local button = Choice(window, index, mode)
+    assert(button:IsVisible(), "frame color control is hidden")
+    button.scripts.OnClick(button)
+    for _, other in ipairs(window.layoutPreview.frameColors[index].buttons) do
+        assert(other.selected == (other == button), "the tiles do not show the staged choice")
+    end
+    if mode ~= "unified" then return end
+    local picker = Pick(Suite, window, index)
     if cancel then picker.cancelFunc() end
     picker:Hide()
     assert(window:GetFrameStrata() == "DIALOG", "closing the picker did not restore setup")
+    H.RunTimers()
 end
 
 -- MSUF's "Green to red" and "Class to red" are no choice in setup, but a profile can hold them: a unit color leaves
@@ -252,15 +282,22 @@ for _, forever in ipairs({ false, true }) do
     MSUF_DB.gf_party, MSUF_DB.gf_raid = { gfBarMode = "CLASSRED" }, { gfBarMode = "HEALTHCLASSIC" }
     MSUF_DB.gf_mythicraid, MSUF_DB.gf_priority = { gfBarMode = "GLOBAL" }, { gfBarMode = "CUSTOM" }
     local kept, before = MSUF_DB, Copy(MSUF_DB)
-    window.next.scripts.OnClick()
+    H.Way(window, "full")
     window.keepFrames.scripts.OnClick()
-    window.next.scripts.OnClick() -- colors
+    for index = 1, 2 do
+        local tile = Choice(window, index, "profile")
+        for _, bar in ipairs({ tile.low, tile.high }) do
+            bar.SetGradient = function(self, _, from, to) self.ends = { from, to } end
+        end
+    end
+    Step(window, COLORS)
+    -- The tile of the profile's own colors fades from low over half to full health.
     local function Shown(index, stops)
-        for slot, hex in ipairs(stops) do
-            local swatch = window.layoutPreview.frameColors[index].swatches[slot]
-            local r, g, b = Suite.RGB(hex)
-            assert(swatch:IsShown() and math.abs(swatch.color[1] - r) < .001 and math.abs(swatch.color[2] - g) < .001
-                and math.abs(swatch.color[3] - b) < .001, "row " .. index .. " does not show stop " .. slot .. " as " .. hex)
+        local tile = Choice(window, index, "profile")
+        for slot, color in ipairs({ tile.low.ends[1], tile.low.ends[2], tile.high.ends[2] }) do
+            local r, g, b = Suite.RGB(stops[slot])
+            assert(math.abs(color.r - r) < .001 and math.abs(color.g - g) < .001 and math.abs(color.b - b) < .001,
+                "row " .. index .. " does not show stop " .. slot .. " as " .. stops[slot])
         end
     end
     Shown(1, { "ff0000", "ffff00", "00ff00" })
@@ -283,11 +320,12 @@ for _, forever in ipairs({ false, true }) do
         for _, unit in ipairs(MODES) do
             for _, group in ipairs(MODES) do
                 local Suite, window = Setup(forever)
-                window.next.scripts.OnClick() -- layouts
+                H.Way(window, "full") -- layouts
                 window[layout].scripts.OnClick()
+                H.RunTimers()
                 window.next.scripts.OnClick() -- frame colors
                 local rows = assert(window.layoutPreview.frameColors, "setup has no independent frame color choices")
-                assert(#rows == 2 and #rows[1].buttons == 5 and #rows[2].buttons == 5)
+                assert(#rows == 2 and #rows[1].buttons == 6 and #rows[2].buttons == 6)
                 local beforeFrames, beforeSuite = Copy(MSUF_DB), Copy(Suite.RootDB)
                 local source = Suite.HostBridge.FactoryFramePreview(layout)
                 local pristine = Copy(source)
@@ -313,6 +351,7 @@ for _, forever in ipairs({ false, true }) do
                 window.back.scripts.OnClick()
                 window[layout == "preMidnight" and "modernDark" or "preMidnight"].scripts.OnClick()
                 window[layout].scripts.OnClick()
+                H.RunTimers()
                 assert(Suite.InstallerFrameColors.Choices().unit == unit
                     and Suite.InstallerFrameColors.Choices().group == group, "layout switching lost explicit frame colors")
                 assert(Suite.Installer.Apply())
@@ -363,18 +402,42 @@ for _, forever in ipairs({ false, true }) do
     end
     local Suite, window = Setup(forever)
     MSUF_DB.player = { width = 310, offsetX = -320 }
-    window.next.scripts.OnClick()
+    H.Way(window, "full")
     window.keepFrames.scripts.OnClick()
     window.next.scripts.OnClick() -- colors
     local before = Copy(MSUF_DB)
     local old = MSUF_DB
-    -- The hint says what Install does with the current choice, in both modes: a color saves a new profile.
-    local hint = window.layoutPreview.frameColorHint
-    assert(hint:IsShown() and hint:GetText() == 'Install replaces the Suite settings of profile "Default".', hint:GetText())
+    -- The presets and the review say what Install does with the current choice: a color saves a new profile.
+    local function CheckPlan(text)
+        Step(window, PRESET)
+        assert(window.status:GetText():find(text, 1, true), window.status:GetText())
+        Step(window, REVIEW)
+        assert(window.dockText:GetText():find(text, 1, true), window.dockText:GetText())
+        Step(window, COLORS)
+    end
+    CheckPlan('Install changes the modules and skin of "Default", not its frames.')
+    assert(Choice(window, 1, "profile").caption:GetText() == "As now" and Suite.InstallerFrameColors.Label("unit", true) == "As now",
+        "kept frames are named after the preset")
     Choose(Suite, window, 1, "class")
-    assert(hint:GetText():find('Install creates the profile "MSUF Suite Setup"', 1, true), hint:GetText())
+    CheckPlan('Install creates the profile "MSUF Suite Setup"')
     Choose(Suite, window, 1, "unified", true)
-    assert(Suite.InstallerFrameColors.Choices().unit == "class", "Cancel lost the previous choice")
+    assert(Suite.InstallerFrameColors.Choices().unit == "unified" and Suite.InstallerFrameColors.Choices().unitColor == nil,
+        "Cancel kept the color of the picker")
+    local swatch = window.layoutPreview.frameColorPage.swatches[2]
+    swatch.scripts.OnClick(swatch)
+    assert(Suite.InstallerFrameColors.Choices().unitColor == swatch.hex and swatch.selected, "a swatch did not choose its color")
+    Pick(Suite, window, 1).cancelFunc()
+    ColorPickerFrame:Hide()
+    H.RunTimers()
+    assert(Suite.InstallerFrameColors.Choices().unitColor == swatch.hex, "Cancel lost the previous choice")
+    -- Okay right after the last color, before the drag counts as resting: the picture still gets that color.
+    Pick(Suite, window, 1):Hide()
+    H.timers[#H.timers + 1] = table.remove(H.timers, 1)
+    local drawn, refresh = 0, Suite.Installer.Refresh
+    Suite.Installer.Refresh = function(...) drawn = drawn + 1 return refresh(...) end
+    H.RunTimers()
+    Suite.Installer.Refresh = refresh
+    assert(drawn == 1 and Suite.InstallerFrameColors.Choices().unitColor == UNIT_COLOR, "the picture kept the color before the last one: " .. drawn)
     Choose(Suite, window, 1, "unified")
     Choose(Suite, window, 2, "unified")
     Choose(Suite, window, 2, "profile")
@@ -390,8 +453,7 @@ for _, forever in ipairs({ false, true }) do
     assert(Suite.HostBridge.StyleFrameFactory("MSUF3:frames", { unit = "unified", unitColor = "bad" }) == nil)
     assert(#H.reported == 0, "frame color setup raised errors")
     H.combat = false
-    assert(Suite.Installer.Open())
-    window.next.scripts.OnClick()
+    H.Open(Suite)
     window.next.scripts.OnClick()
     Choose(Suite, window, 1, "dark")
     local saved = Copy(Suite.RootDB)
@@ -411,9 +473,10 @@ for _, forever in ipairs({ false, true }) do
     MSUF_NS.ProfilePolicy = policy
     local scaleApply = Suite.HostBridge.ApplyScale
     Suite.HostBridge.ApplyScale = function() return false, "failed" end
+    Suite.Installer.state.useScale = true
     assert(not Suite.Installer.Apply() and Equal(Suite.RootDB, saved) and MSUF_ActiveProfile == active,
         "failed final scale step did not roll back frame colors and installed profiles")
-    Suite.HostBridge.ApplyScale = scaleApply
+    Suite.HostBridge.ApplyScale, Suite.Installer.state.useScale = scaleApply, false
     local inherited = { general = { barMode = "class" }, player = { healthColorMode = "DARK" }, target = {} }
     assert(Suite.InstallerFrameColors.HealthFill(inherited, "unit", inherited.target) == "c79c6e",
         "unoverridden target inherited the player's override instead of the global mode")
@@ -421,13 +484,13 @@ for _, forever in ipairs({ false, true }) do
         for scope = 1, 2 do
             for _, mode in ipairs(MODES) do
                 local stagedSuite, stagedWindow = Setup(forever)
-                stagedWindow.next.scripts.OnClick()
+                H.Way(stagedWindow, "full")
                 stagedWindow[layout].scripts.OnClick()
+                H.RunTimers()
                 stagedWindow.next.scripts.OnClick()
                 local source = stagedSuite.HostBridge.FactoryFramePreview(layout)
                 local unchosen = scope == 1 and "group" or "unit"
                 local beforeColor = stagedSuite.InstallerFrameColors.HealthFill(source, unchosen)
-                assert(stagedWindow.layoutPreview.frameColorHint:IsShown(), "the color step hides what Install creates")
                 Choose(stagedSuite, stagedWindow, scope, mode)
                 local preview = stagedSuite.InstallerFrameColors.Preview(source)
                 assert(stagedSuite.InstallerFrameColors.HealthFill(preview, unchosen) == beforeColor,
@@ -478,49 +541,43 @@ for _, forever in ipairs({ false, true }) do
         return false
     end
     local blizzardSuite, blizzardWindow = Setup(forever)
-    blizzardWindow.next.scripts.OnClick()
+    H.Way(blizzardWindow, "full")
     blizzardWindow.preMidnight.scripts.OnClick()
     blizzardWindow.next.scripts.OnClick()
     local rows, staged = blizzardWindow.layoutPreview.frameColors, blizzardSuite.InstallerFrameColors
-    -- Blizzard's own frames are a switch on each row, never one of its health bar colors.
-    local function ToggleBlizzard(index)
-        local switch = rows[index].blizzard
-        assert(switch:IsShown(), "Blizzard frames switch is hidden")
-        switch.scripts.OnClick()
-        return switch
-    end
+    -- Blizzard's own frames are the last tile of each row, after the colors.
+    local A, page = blizzardSuite.InstallerAppearance, blizzardWindow.layoutPreview.frameColorPage
     for _, row in ipairs(rows) do
+        assert(row.buttons[1].mode == "profile" and row.buttons[#row.buttons] == row.blizzard
+            and row.blizzard.caption:GetText() == "Blizzard's frames", "a row does not end with Blizzard's frames")
         for _, button in ipairs(row.buttons) do
-            assert(button.mode ~= "blizzard", "Blizzard frames are offered as a health bar color again")
+            assert(button.point[4] >= A.PAD and button.point[4] + button.width <= A.PAD + A.CONTENT, "a tile leaves the content width")
         end
     end
-    local unitBlizzard = rows[1].blizzard
-    assert(unitBlizzard.point[4] + unitBlizzard.width <= 36 + 508, "Blizzard frames switch leaves the content width")
-    assert(unitBlizzard.caption:GetText() == "Blizzard's own frames instead of MSUF: Off", "switch does not name its state")
     assert(Drawn(blizzardWindow, "Player") and Drawn(blizzardWindow, "Party"), "preview fixture draws no MSUF frames")
-    ToggleBlizzard(1)
-    assert(staged.Choices().unit == "blizzard" and unitBlizzard.suiteSelectionMarker:IsShown()
-        and unitBlizzard.caption:GetText() == "Blizzard's own frames instead of MSUF: On"
-        and not rows[1].swatches[3]:IsShown() and rows[2].swatches[3]:IsShown(), "Blizzard frames were not switched on for their row")
+    Choose(blizzardSuite, blizzardWindow, 1, "blizzard")
+    assert(staged.Choices().unit == "blizzard" and staged.Choices().group == nil and not page.pick:IsShown()
+        and blizzardWindow.dockTitle:GetText() == "Unit frames: Blizzard's frames"
+        and blizzardWindow.dockText:GetText() == "Blizzard draws these frames. MSUF turns its own off.",
+        "Blizzard frames were not switched on for their row")
     assert(not Drawn(blizzardWindow, "Player") and not Drawn(blizzardWindow, "Target of Target")
         and Drawn(blizzardWindow, "Party"), "preview still draws MSUF unit frames")
-    ToggleBlizzard(1)
-    assert(staged.Choices() == nil and not unitBlizzard.suiteSelectionMarker:IsShown() and Drawn(blizzardWindow, "Player"),
-        "switching Blizzard frames off kept them")
-    ToggleBlizzard(1)
-    Choose(blizzardSuite, blizzardWindow, 1, "class")
-    assert(staged.Choices().unit == "class" and not unitBlizzard.suiteSelectionMarker:IsShown() and Drawn(blizzardWindow, "Player"),
-        "picking a color did not switch Blizzard frames off")
     Choose(blizzardSuite, blizzardWindow, 1, "profile")
-    ToggleBlizzard(2)
+    assert(staged.Choices() == nil and Drawn(blizzardWindow, "Player"), "switching Blizzard frames off kept them")
+    Choose(blizzardSuite, blizzardWindow, 1, "blizzard")
+    Choose(blizzardSuite, blizzardWindow, 1, "class")
+    assert(staged.Choices().unit == "class" and Drawn(blizzardWindow, "Player"), "picking a color did not switch Blizzard frames off")
+    Choose(blizzardSuite, blizzardWindow, 1, "profile")
+    Choose(blizzardSuite, blizzardWindow, 2, "blizzard")
     assert(not Drawn(blizzardWindow, "Party") and Drawn(blizzardWindow, "Player"), "preview still draws MSUF party frames")
+    page.reset.scripts.OnClick(page.reset)
+    assert(staged.Choices() == nil and Drawn(blizzardWindow, "Party"), "the reset kept a choice")
     Choose(blizzardSuite, blizzardWindow, 2, "class")
-    ToggleBlizzard(1)
-    assert(staged.Label("unit") == "Blizzard's own frames" and staged.Label("group") == "Class colors")
-    for _ = 1, 3 do blizzardWindow.next.scripts.OnClick() end -- review
+    Choose(blizzardSuite, blizzardWindow, 1, "blizzard")
+    assert(staged.Label("unit") == "Blizzard's frames" and staged.Label("group") == "Class color")
+    Step(blizzardWindow, REVIEW)
     local review = blizzardWindow.review[2].detail:GetText()
-    assert(review:find("Unit frames (Blizzard's own frames)", 1, true) and review:find("Group frames (Class colors)", 1, true),
-        "review does not name Blizzard's own frames")
+    assert(review == "Unit frames: Blizzard's frames\nGroup frames: Class color", "review does not name Blizzard's own frames")
     assert(blizzardSuite.Installer.Apply())
     for _, key in ipairs({ "player", "target", "targettarget", "arena3" }) do
         assert(MSUF_DB[key].enabled == false and MSUF_DB[key].useBlizzardFrame == true
@@ -530,16 +587,72 @@ for _, forever in ipairs({ false, true }) do
         and MSUF_DB.gf_party.enabled == nil and blizzardSuite.RootDB.installation.frameColors.unit == "blizzard",
         "unit Blizzard default changed unit colors or the group frames")
     local keepSuite, keepWindow = Setup(forever)
-    keepWindow.next.scripts.OnClick()
+    H.Way(keepWindow, "full")
     keepWindow.keepFrames.scripts.OnClick()
     keepWindow.next.scripts.OnClick() -- colors
     local kept = MSUF_DB
     local keptBefore = Copy(kept)
-    keepWindow.layoutPreview.frameColors[2].blizzard.scripts.OnClick()
+    Choose(keepSuite, keepWindow, 2, "blizzard")
     assert(keepSuite.Installer.Apply())
     assert(MSUF_DB ~= kept and Equal(kept, keptBefore) and MSUF_DB.gf_party.enabled == false
         and MSUF_DB.gf_raid.enabled == false and MSUF_DB.gf_mythicraid.enabled == false,
         "keep frames did not save Blizzard group frames in a new profile")
     assert(#H.reported == 0, "Blizzard default raised errors")
 end
-print("installer frame colors: 96 paired + 48 single-scope client/layout/mode combinations, preview, retention, reopen and Blizzard default passed")
+
+-- MSUF's own setup hands over "gradient". With an MSUF that names those colors Green to red, that tile is the chosen one.
+do
+    local Suite, window = Setup(false)
+    local Colors, namespace = Suite.InstallerFrameColors, Suite.HostBridge.Namespace
+    Colors.Reset({ unit = "gradient", group = "dark" })
+    assert(Colors.Choices().unit == "gradient" and Colors.Choices().group == "dark", "an older MSUF lost its gradient")
+    Suite.HostBridge.Namespace = function() return { UFBarTextCommon = { HealthBarPalette = function() return {} end } } end
+    Colors.Reset({ unit = "gradient", group = "dark" })
+    assert(Colors.Choices().unit == "healthclassic" and Colors.Choices().group == "dark", "the gradient of MSUF's setup has no tile")
+    Suite.HostBridge.Namespace = namespace
+    window:Hide()
+end
+
+-- Combat closes setup and its color picker at once. The window is not moved, scaled or put on another layer in
+-- combat; the next opening puts it back on its own layer.
+local LAYOUT_WRITES = { "SetFrameStrata", "SetFrameLevel", "SetScale", "SetPoint" }
+for _, forever in ipairs({ false, true }) do
+    for _, pickerFirst in ipairs({ false, true }) do
+        for _, session in ipairs({ false, { unit = "class", onBack = function() end, factory = function() return Copy(authored) end } }) do
+            local suite, window = Setup(forever)
+            window:Hide()
+            H.Open(suite, nil, false, "preMidnight", session or nil)
+            Step(window, COLORS)
+            local strata, writes = suite.InstallerAppearance.STRATA, {}
+            Choice(window, 1, "unified").scripts.OnClick(Choice(window, 1, "unified"))
+            local picker = Pick(suite, window, 1)
+            for _, name in ipairs(LAYOUT_WRITES) do
+                local write = window[name]
+                window[name] = function(...)
+                    if H.combat then writes[#writes + 1] = name end
+                    return write(...)
+                end
+            end
+            H.combat = true
+            if pickerFirst then picker:Hide() end
+            window.scripts.OnEvent(window, "PLAYER_REGEN_DISABLED")
+            assert(not window:IsShown() and not picker:IsShown(), "combat left setup or its color picker open")
+            picker.swatchFunc()
+            picker.cancelFunc()
+            H.RunTimers()
+            assert(#writes == 0, "the combat close called " .. table.concat(writes, ", ") .. " on the window")
+            assert(window:GetFrameStrata() == "HIGH", "fixture: the picker did not lift the window")
+            H.combat = false
+            H.RunTimers()
+            assert(not window:IsShown(), "setup came back by itself after combat")
+            H.Open(suite)
+            assert(window:IsShown() and window:GetFrameStrata() == strata and strata == "DIALOG",
+                "setup stayed on the layer of the color picker")
+            assert(suite.InstallerFrameColors.Choices() == nil, "a closed setup handed its color to the next one")
+            Step(window, COLORS)
+            Choose(suite, window, 1, "unified")
+            assert(#H.reported == 0, "the combat close raised: " .. tostring(H.reported[1]))
+        end
+    end
+end
+print("installer frame colors: 96 paired + 48 single-scope client/layout/mode combinations, preview, retention, reopen, Blizzard default and combat close passed")
