@@ -164,17 +164,22 @@ function Page.OlderLink(body, top, width)
     return link
 end
 
--- The guided paging editor in `body` (the Page switching part's inline row,
--- below the bar's manual paging text). Returns the bottom y; resize(bottom)
--- follows a status text that grows or shrinks.
-function Page.Editor(ctx, body, selected, width, resize)
-    width = math.max(240, width or 410)
+local function EditorLayout(body, width)
     local title = "Switch the actions on this bar when a condition is met. The first matching rule wins."
     local help = P.Description(body, title, 16, -18, width)
     local y = -30 - math.max(14, math.ceil(help:GetStringHeight() or 14))
     local wide = width >= 460
     local cell = wide and math.floor((width - 12) / 2) or width
     local targetX, targetY = wide and 28 + cell or 16, wide and y or y - 52
+    return y, cell, targetX, targetY
+end
+
+-- The guided paging editor in `body` (the Page switching part's inline row,
+-- below the bar's manual paging text). Returns the bottom y; resize(bottom)
+-- follows a status text that grows or shrinks.
+function Page.Editor(ctx, body, selected, width, resize)
+    width = math.max(240, width or 410)
+    local y, cell, targetX, targetY = EditorLayout(body, width)
     local triggerChoices, labels = TriggerChoices()
     local trigger = triggerChoices[1].value
     local cachedText, rules
