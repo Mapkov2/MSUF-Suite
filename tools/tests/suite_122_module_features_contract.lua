@@ -115,9 +115,13 @@ S.CreateFrame = function(kind)
     if kind=="Button" then buttons[#buttons+1]=f end
     return f
 end
-local platform = {}
+local platform = {AppearancePrimitives={}}
+local secretReader = issecretvalue
+issecretvalue = function(value) return value == secret end
 MSUF_NS = { Client = { Flavor = "Mainline" } }
 assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", platform)
+assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", platform)
+issecretvalue = secretReader
 S.PrepareIconTexture = platform.PrepareIconTexture
 S.CreateTexture, S.SetFont = Widget, Noop
 S.CreateFontString = function()
@@ -128,7 +132,8 @@ end
 S.Text=function(value) return value end
 NS.SuiteCore=function() return {Suite=S,Safety=platform.Safety,InCombat=NS.InCombat} end
 NS.IsCombatLocked=NS.InCombat
-NS.Safety={Field=function(v,k) return v and v[k] end, Dispatch=function(fn,...) return fn(...) end}
+NS.Safety = platform.AppearancePrimitives.Safety
+NS.Safety.Dispatch = function(fn,...) return fn(...) end
 local priceCount, scans, selection = 0,0,nil
 Enum.ItemBind = {OnEquip=2,OnUse=3}
 ITEM_QUALITY_COLORS={[3]={r=0,g=.5,b=1}}
@@ -383,6 +388,188 @@ for _, fn in ipairs(queue) do fn() end
 Shown(first+4, "~48%")
 C_Timer.After = function(_, fn) fn() end
 NS.ProfessionTools.Hide()
+-- Reuse one visible button under a stationary pointer, including a late profit sort.
+do
+    local saved, tip = GameTooltip, { lines = {}, writes = 0 }
+    GameTooltip = tip
+    -- The ordinary tooltip clears displayed lines separately from its saved item query.
+    function tip:ClearLines() self.lines, self.item = {}, nil end
+    function tip:ClearHandlerInfo() self.info = nil end
+    function tip:IsForbidden() return self.forbidden == true end
+    function tip:SetOwner(owner)
+        if self.owner ~= owner then self:ClearLines() end
+        self.owner = owner
+    end
+    function tip:IsOwned(owner) return self.opaqueOwner and secret or self.owner == owner end
+    function tip:GetOwner()
+        if self.secretOwner then return secret end
+        return self.owner
+    end
+    function tip:IsShown() return self.opaqueShown and secret or self.shown end
+    function tip:SetItemByID(id)
+        self.writes = self.writes + 1
+        if id==self.rejected then self:Hide() return false end
+        self.info = { item = id, dataInstanceID = 80000 + self.writes }
+        self.lines, self.item, self.shown = {}, id, true
+        return true
+    end
+    function tip:SetText(value) self.item = value end
+    function tip:AddLine(line) self.lines[#self.lines + 1] = line end
+    function tip:Show() self.shown = true end
+    function tip:Hide()
+        self.shown, self.owner = false, nil
+        self:ClearHandlerInfo()
+        if self.takeover then
+            self:SetOwner(self.takeover)
+            self.takeover = nil
+            if not self.delayShow then self:SetItemByID(7000) end
+        end
+    end
+    function tip:OnEvent(event, id)
+        if event == "TOOLTIP_DATA_UPDATE" and (not id or self.info and self.info.dataInstanceID == id) then
+            self.shouldRefreshData = true
+        end
+    end
+    function tip:OnUpdate()
+        if not self.shown or not self.shouldRefreshData then return end
+        self.shouldRefreshData = false
+        if self.info then
+            self:ClearLines()
+            self.item = self.info.item
+        end
+    end
+    local trade, priceAPI = C_TradeSkillUI, Auctionator.API.v1
+    local ids, info, schematic = trade.GetAllRecipeIDs, trade.GetRecipeInfo, trade.GetRecipeSchematic
+    local item, price = C_Item.GetItemInfo, priceAPI.GetAuctionPriceByItemID
+    local cold, shared, noItem = false, false, false
+    trade.GetAllRecipeIDs = function() return {11,10,9,8,7,6,5,4,3,2,1} end
+    trade.GetRecipeInfo = function(id)
+        return {recipeID=id, learned=true, name=("Potion %02d"):format(id), icon=3000+id, canSkillUp=true,
+            numSkillUps=1, skillLineAbilityID=60410, relativeDifficulty=id==1 and 0 or 1}
+    end
+    trade.GetRecipeSchematic = function(id)
+        local output = shared and 5001 or 5000+id
+        if noItem and id==11 then output=nil end
+        return {outputItemID=output, quantityMin=1,
+            reagentSlotSchematics={{required=true, quantityRequired=id, reagents={{itemID=19}}}}}
+    end
+    C_Item.GetItemInfo = function(id) if not cold or id~=5001 then return item(id) end end
+    priceAPI.GetAuctionPriceByItemID = function(_,id) return id==19 and 10 or 1000 end
+    level = 80
+    NS.ProfessionTools.Attach(window)
+    Click("Recipes")
+    local panel
+    for _, frame in ipairs(frames) do if frame.OnMouseWheel then panel=frame end end
+    local row, second = panel.rows[1], panel.rows[2]
+    local function CheckTip(output, chance, profit)
+        assert(tip.shown and tip.owner==row and tip.item==output, "visible recipe row retained the previous tooltip")
+        assert(#tip.lines==(profit and 2 or 1) and tip.lines[1]=="Estimated skill-up chance  ~"..chance.."%",
+            "stale or duplicate recipe chance")
+        if profit then assert(tip.lines[2]=="Estimated profit  "..profit, "stale recipe profit") end
+    end
+    second:OnEnter()
+    panel:OnMouseWheel(-1)
+    assert(not second.recipe and not second.shown and not tip.shown, "empty recipe slot retained its tooltip")
+    panel:OnMouseWheel(1)
+    row:OnEnter()
+    CheckTip(5001, 100)
+    panel:OnMouseWheel(-1)
+    assert(row.recipe.id==11 and row.name.value=="Potion 11" and row.shown)
+    CheckTip(5011, 50)
+    local writes = tip.writes
+    panel:OnMouseWheel(-1)
+    assert(tip.writes==writes, "clamping a page rebuilt an unchanged tooltip")
+    local foreign = {}
+    tip:SetOwner(foreign)
+    tip:SetItemByID(7000)
+    panel:OnMouseWheel(1)
+    assert(tip.owner==foreign and tip.item==7000 and tip.shown, "scroll stole a foreign tooltip")
+    for _, key in ipairs({"opaqueOwner","opaqueShown","hidden"}) do
+        row:OnEnter()
+        if key=="hidden" then tip.shown=false else tip[key]=true end
+        writes = tip.writes
+        panel:OnMouseWheel(-1)
+        assert(tip.writes==writes and tip.owner==row and tip.shown==(key~="hidden"),
+            "an unreadable or hidden tooltip was reopened")
+        tip[key]=nil
+        row:OnLeave()
+        panel:OnMouseWheel(1)
+    end
+    row:OnEnter()
+    tip.rejected = 5011
+    panel:OnMouseWheel(-1)
+    assert(not tip.shown and not tip.owner, "rejected item reopened the old tooltip")
+    tip.rejected = nil
+    noItem = true
+    panel.all:OnClick()
+    row:OnEnter()
+    CheckTip(5001, 100)
+    local instance = tip.info.dataInstanceID
+    panel:OnMouseWheel(-1)
+    CheckTip("Potion 11", 50)
+    tip:OnEvent("TOOLTIP_DATA_UPDATE", instance)
+    tip:OnUpdate()
+    assert(tip.item == "Potion 11", "late item update replaced Potion 11")
+    CheckTip("Potion 11", 50)
+    panel:OnMouseWheel(1)
+    CheckTip(5001, 100)
+    tip:SetOwner(foreign)
+    tip:SetItemByID(7000)
+    local other = tip.info
+    panel:OnMouseWheel(-1)
+    assert(tip.shown and tip.owner == foreign and tip.item == 7000 and tip.info == other)
+    for _, key in ipairs({"forbidden", "opaqueOwner", "opaqueShown"}) do
+        panel:OnMouseWheel(1)
+        row:OnEnter()
+        local query = tip.info
+        tip[key] = true
+        panel:OnMouseWheel(-1)
+        assert(tip.shown and tip.owner == row and tip.item == 5001 and tip.info == query,
+            "item-to-text rebind touched a restricted tooltip")
+        tip[key] = nil
+        row:OnLeave()
+    end
+    panel:OnMouseWheel(1)
+    row:OnEnter()
+    tip.takeover = foreign
+    panel:OnMouseWheel(-1)
+    assert(tip.shown and tip.owner == foreign and tip.item == 7000, "rebind stole a tooltip claimed during release")
+    tip:Hide()
+    for _, claim in ipairs({"hidden", "unreadable", "same"}) do
+        panel:OnMouseWheel(1)
+        row:OnEnter()
+        CheckTip(5001, 100)
+        tip.takeover = claim == "same" and row or foreign
+        tip.delayShow, tip.secretOwner = true, claim == "unreadable"
+        panel:OnMouseWheel(-1)
+        if claim == "same" then
+            CheckTip("Potion 11", 50)
+        else
+            assert(tip.owner == foreign and not tip.shown and not tip.item and not tip.info and #tip.lines == 0,
+                claim == "hidden" and "rebind stole a hidden foreign tooltip" or "rebind treated a secret owner as free")
+        end
+        tip.delayShow, tip.secretOwner = nil, nil
+        tip:Hide()
+    end
+    noItem, cold = false, true
+    panel.sales:OnClick()
+    row:OnEnter()
+    CheckTip(5002, 50, 930)
+    cold = false
+    panel:OnEvent("GET_ITEM_INFO_RECEIVED", 5001, true)
+    CheckTip(5001, 100, 940)
+    shared = true
+    panel.sales:OnClick()
+    row:OnEnter()
+    CheckTip(5001, 100, 940)
+    panel:OnMouseWheel(-1)
+    CheckTip(5001, 50, 840)
+    row:OnClick()
+    assert(selection==11 and not panel.shown and not tip.shown, "selection retained a recipe tooltip")
+    NS.ProfessionTools.Hide()
+    trade.GetAllRecipeIDs, trade.GetRecipeInfo, trade.GetRecipeSchematic = ids, info, schematic
+    C_Item.GetItemInfo, priceAPI.GetAuctionPriceByItemID, GameTooltip = item, price, saved
+end
 -- Recheck the item when the click arrives, even if the same item link
 -- has moved into the same bag slot. Never arm on a stale or locked slot.
 local action,shield,delegate,slotGUID="","",nil,"item-a"

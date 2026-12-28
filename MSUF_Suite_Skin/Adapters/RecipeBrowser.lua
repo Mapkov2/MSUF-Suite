@@ -1,6 +1,6 @@
 local _, NS = ...
 local Tools, Safety = NS.ProfessionTools, NS.Safety
-local S, strip, panel, job
+local S, strip, panel, job, tooltipRow
 local Trade = C_TradeSkillUI
 local PAGE, WIDTH = 10, 372
 local function Blocked()
@@ -112,11 +112,18 @@ local function Button(parent, width, title, action)
     return button
 end
 
-local function Enter(button)
+local TooltipSafety = NS.SuiteCore().Safety
+local Leave = TooltipSafety.HideOwnedTooltip
+
+local function FillTooltip(button)
     local row = button.recipe
-    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     if row and row.output then
-        GameTooltip:SetItemByID(row.output)
+        local accepted = GameTooltip:SetItemByID(row.output)
+        if not Safety.Public(accepted) or accepted == false then
+            tooltipRow = nil
+            Leave(button)
+            return
+        end
     else
         GameTooltip:SetText(row and row.name or button.tip)
     end
@@ -127,7 +134,38 @@ local function Enter(button)
     GameTooltip:Show()
 end
 
-local Leave = NS.SuiteCore().Safety.HideOwnedTooltip
+local function Enter(button)
+    tooltipRow = button.recipe and button
+    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    FillTooltip(button)
+end
+
+local function RefreshTooltip(button, previous)
+    -- The pointer can stay over a recycled button after the shared tooltip has moved on.
+    if not button.recipe or not TooltipSafety.IsTooltipOwned(button) or not Safety.Read(GameTooltip, "IsShown") then
+        tooltipRow = nil
+    elseif Blocked() or not Safety.Read(button, "IsVisible") then
+        tooltipRow = nil
+        Leave(button)
+    else
+        -- SetItemByID already replaces all lines through TooltipDataHandler.
+        if not button.recipe.output then
+            if previous and previous.output then
+                -- OnHide drops the old item query. ClearLines alone leaves it available for a late data update.
+                Leave(button)
+                if Safety.Read(GameTooltip, "IsShown") == false then
+                    -- An OnHide listener may already own the hidden tooltip. A secret owner is not a free slot.
+                    local owner = GameTooltip:GetOwner()
+                    if Safety.Public(owner) and (owner == nil or owner == button) then return Enter(button) end
+                end
+                tooltipRow = nil
+                return
+            end
+            GameTooltip:ClearLines()
+        end
+        FillTooltip(button)
+    end
+end
 
 local function Select(button)
     if Blocked() or not button.recipe then return end
@@ -168,6 +206,8 @@ local function Tint(row)
 end
 
 local function Paint(page)
+    local hovered = tooltipRow
+    local previous = hovered and hovered.recipe
     local list = panel.list
     local pages = math.max(1, math.ceil(#list / PAGE))
     panel.page = math.max(1, math.min(page, pages))
@@ -194,6 +234,7 @@ local function Paint(page)
             Leave(button)
         end
     end
+    if hovered and hovered == tooltipRow and hovered.recipe ~= previous then RefreshTooltip(hovered, previous) end
 end
 
 local function Batch()
@@ -300,6 +341,7 @@ local function Start(profit, page)
 end
 
 local function Close()
+    tooltipRow = nil
     Stop()
     panel.list = {}
     for _, row in ipairs(panel.rows) do
