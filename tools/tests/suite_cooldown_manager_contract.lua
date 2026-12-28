@@ -297,7 +297,7 @@ for _,name in ipairs({"EnableMouse","EnableMouseMotion","SetDesaturated","SetAtl
     Setter(name,nil,true)
 end
 for _,name in ipairs({"SetTexCoord","SetColorTexture","SetDesaturation","SetTextColor","SetSwipeColor","SetLooping",
-    "SetDuration","SetFromAlpha","SetToAlpha","SetFlipBookRows","SetFlipBookColumns","SetFlipBookFrames",
+    "SetDuration","SetStartDelay","SetFromAlpha","SetToAlpha","SetFlipBookRows","SetFlipBookColumns","SetFlipBookFrames",
     "SetFlipBookFrameWidth","SetFlipBookFrameHeight","SetStatusBarTexture","SetStatusBarColor","SetMinMaxValues","SetValue",
     "SetAuraGroupLayout",
     "SetOwner","SetSpellByID","SetItemByID","SetInventoryItem","SetTooltipAnchorPoint"}) do

@@ -229,9 +229,27 @@ local function NewFlash(icon)
     return f
 end
 
+local function LightSweep(f, icon, r, g, b, duration)
+    if not f.streak then
+        local stripe = S.CreateTexture(f, nil, "OVERLAY")
+        stripe:SetBlendMode("ADD")
+        stripe:SetPoint("LEFT", f, "LEFT", 0, 0)
+        f.streak = stripe
+        f.travel = stripe:CreateAnimationGroup()
+        f.move = f.travel:CreateAnimation("Translation")
+    end
+    f.streak:SetSize(math.max(2, icon:GetWidth() * .08), icon:GetHeight() * .62)
+    f.streak:SetColorTexture(r, g, b, .9)
+    f.move:SetOffset(math.max(0, icon:GetWidth() - f.streak:GetWidth()), 0)
+    f.move:SetDuration(duration)
+    f.streak:Show()
+    f.travel:Play()
+end
+
 function Pulse.StopFlash(icon)
     local f = icon.readyFlash
     if f then
+        if f.travel then f.travel:Stop() f.streak:Hide() end
         f.group:Stop()
         f:Hide()
     end
@@ -250,8 +268,12 @@ function Pulse.Flash(icon, view, style)
     local r, g, b = view.flashR or 1, view.flashG or 1, view.flashB or 1
     if style == 3 and not f.edges then f.edges = K.NewEdges(f, 1) end
     if f.edges then K.PlaceEdges(f.edges, f, style == 3 and 2 or 0, r, g, b, 1) end
-    f.art:SetShown(style ~= 3)
-    if style == 4 then
+    if f.travel then f.travel:Stop() f.streak:Hide() end
+    f.art:SetShown(style ~= 3 and style ~= 5)
+    if style == 5 then
+        f:Show()
+        LightSweep(f, icon, r, g, b, view.flashTime or .35)
+    elseif style == 4 then
         f.art:SetTexture("Interface\\Cooldown\\star4")
         f.art:SetVertexColor(r, g, b)
     elseif style == 2 then
@@ -259,7 +281,9 @@ function Pulse.Flash(icon, view, style)
         f.art:SetColorTexture(r, g, b, 1)
     end
     f.fade:SetFromAlpha(style == 2 and .6 or 1)
-    f.fade:SetDuration(view.flashTime or .35)
+    local duration = view.flashTime or .35
+    f.fade:SetStartDelay(style == 5 and duration * .75 or 0)
+    f.fade:SetDuration(style == 5 and duration * .25 or duration)
     f:Show()
     f.group:Play()
 end

@@ -6,9 +6,8 @@ local C = P.CDM
 -- Range checks are reference counted per spell until the last icon lets go.
 local K, bars, views = C.Const, C.bars, C.views
 local KIND = K.KIND
-local USABLE = S.USABLE
+local USABLE, USABLE_TINT = S.USABLE, S.USABLE_TINT
 local DEFAULT_USABLE = USABLE and USABLE.USABLE
-local USABLE_TINT = S.USABLE_TINT
 local Effects = {}
 C.Effects = Effects
 local Public = S.Public
@@ -328,9 +327,8 @@ end
 ------------------------------------------------------------------ tint
 -- One vertex color from a memoized code: out of range beats usable state.
 function Effects.Tint(entry)
-    local icon = entry.icon
+    local icon, view = entry.icon, views[entry.slot]
     if not icon then return end
-    local view = views[entry.slot]
     local code = entry.outOfRange and USABLE.OUT_OF_RANGE or entry.usableCode or USABLE.USABLE
     if icon.black then code = -1 end
     local gen = view and view.behaviorGen or 0
@@ -339,6 +337,8 @@ function Effects.Tint(entry)
     if code == -1 then icon.tex:SetVertexColor(0, 0, 0)
     elseif code == USABLE.OUT_OF_RANGE then
         icon.tex:SetVertexColor(view and view.rangeR or .8, view and view.rangeG or .18, view and view.rangeB or .18)
+    elseif code == DEFAULT_USABLE and view and view.usableR then
+        icon.tex:SetVertexColor(view.usableR, view.usableG, view.usableB)
     else
         local color = USABLE_TINT[code]
         icon.tex:SetVertexColor(color[1], color[2], color[3])

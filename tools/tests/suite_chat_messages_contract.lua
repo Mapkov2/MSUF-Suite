@@ -34,6 +34,8 @@ local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLoc
     RootDB = {}, ChatState = dofile(root .. "/tools/tests/suite_test_support.lua").ChatStateMock() }
 -- The windows here are permanent; their input lines are followed.
 NS.ChatState.IsPermanentBox = function(box) return box.window ~= nil and not box.window.isTemporary end
+-- A host without a custom class pack falls back to native class atlases.
+NS.HostBridge = { ClassPack = function() return nil end, ClassTag = function() return nil end }
 local S = {
     Public = function(v) return v ~= "secret" end,
     Finite = function(v) return type(v) == "number" and v == v and v > -math.huge and v < math.huge end,

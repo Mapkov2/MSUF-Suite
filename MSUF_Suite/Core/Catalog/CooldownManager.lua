@@ -475,6 +475,7 @@ local function InitCooldownProtos()
     Reg("glowColor", Color("", "Glow color", "ffd200"))
     Reg("usable", Bool("", "Color unusable spells", true))
     Reg("range", Bool("", "Color out-of-range spells", true))
+    Reg("usableColor", Color("", "Usable color", "ffffff"))
     Reg("rangeColor", Color("", "Out-of-range color", "cc2e2e"))
     Reg("showAura", Bool("", "Show active buff duration", true))
     Reg("auraSwipeColor", Color("", "Active buff swipe color", CDM.AURA_SWIPE))
@@ -494,7 +495,7 @@ local function InitCooldownProtos()
     Reg("bling", Bool("", "Flash when ready", false))
     Reg("readyPulse", B.Tooltip(Bool("", "Pulse ready cooldowns in the screen center", false), PULSE_TIP))
     Reg("readyTrigger", Choice("", "Charge trigger", 1, { "Each charge", "First available", "Fully charged" }))
-    Reg("flashStyle", Choice("", "Flash style", 1, { "Blizzard", "Soft flash", "Border", "Starburst" }))
+    Reg("flashStyle", Choice("", "Flash style", 1, { "Blizzard", "Soft flash", "Border", "Starburst", "Light sweep" }))
     Reg("flashTime", Number("", "Flash duration", 0.35, 0.15, 0.8, 0.05))
     Reg("flashColor", Color("", "Flash color", "f6e1ff"))
     Reg("masque", B.Tooltip(Bool("", "Skin icons with Masque", false), MASQUE_TIP))
@@ -560,7 +561,7 @@ local COOLDOWN_ORDER = {
     "blackCooldown", "itemQuality", "itemCountRest", "cooldownDuration", "desat", "cdAlpha", "readyAlpha", "hideReady",
     "hideOutOfStock", "hideNoCharges", "cooldownFixed", "overflow",
     "laterPerRow", "laterSize", "procGlow", "readyGlow", "readyResources", "fullChargeGlow", "glowStyle",
-    "glowTint", "glowColor", "usable", "range", "rangeColor", "showAura", "auraSwipeColor", "charges",
+    "glowTint", "glowColor", "usable", "usableColor", "range", "rangeColor", "showAura", "auraSwipeColor", "charges",
     "chargeSwipe", "chargeEdge", "keybind", "keybindSize", "keybindPos", "keybindBadge", "keybindBackground",
     "keybindBorder", "keybindPadding", "assist", "kickMark", "readyTrigger", "masque",
 }
@@ -593,7 +594,7 @@ end
 
 local CENTER_VALUES = { [CDM.ALIGN.CENTER] = true }
 local BORDER_STYLES = { [3] = true, [4] = true }
-local TINTED_FLASH_STYLES = { [2] = true, [3] = true, [4] = true }
+local TINTED_FLASH_STYLES = { [2] = true, [3] = true, [4] = true, [5] = true }
 local OTHER_ANCHOR_VALUES = { [OTHER_ANCHOR] = true }
 local ATTACHED_ANCHOR_VALUES = {}
 for i = 2, #ANCHOR_LABELS do ATTACHED_ANCHOR_VALUES[i] = true end

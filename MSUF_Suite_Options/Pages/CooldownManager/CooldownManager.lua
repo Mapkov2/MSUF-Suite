@@ -29,7 +29,7 @@ local function SectionDefinitions()
             "stackSize", "textTop", "stackPos", "stackX", "stackY", "stackLayer", "keybind", "keybindSize", "keybindPos",
             "keybindBadge", "keybindBackground", "keybindBorder", "keybindPadding" } },
         { id = "effects", title = "Cooldown effects", suffixes = { "desat", "blackCooldown",
-            "cdAlpha", "readyAlpha", "procGlow",
+            "cdAlpha", "readyAlpha", "usableColor", "procGlow",
             "readyGlow", "readyResources", "fullChargeGlow", "glowStyle", "glowTint", "glowColor", "glowLines", "glowThickness", "glowSpeed", "usable", "range",
             "rangeColor", "showAura", "auraSwipeColor", "charges", "chargeSwipe", "chargeEdge",
             "assist", "kickMark", "bling", "readyPulse" } },
@@ -122,7 +122,7 @@ local BLIZZARD_TIPS = {
 local function BlizzardTip(item)
     local tip = Tr(BLIZZARD_TIPS[item.value] or "")
     local status = P.Get(ID, "blizzard") == item.value and S.CooldownManagerStatus and S.CooldownManagerStatus()
-    if type(status) == "string" and status ~= "" then tip = tip .. "\n\n" .. Tr("Right now:") .. " " .. status end
+    if type(status) == "string" and status ~= "" then return Tr("%s\n\nRight now: %s"):format(tip, status) end
     return tip
 end
 local blizzardValues = {}

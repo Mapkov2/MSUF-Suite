@@ -30,7 +30,7 @@ local expected = {
     rows = "cooldownDuration perRow laterPerRow maxIcons spacing height laterSize vertical grow align centerFirst overflow anchor anchorFrame side gap followCursor mouseX mouseY emptyX emptyY name kind on size x y",
     visibility = "vis alpha hideReady cooldownFixed oocAlpha hoverShow tooltips hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hideOutOfStock hideNoCharges hiddenAlpha fadeTime",
     icons = "digitsOnly iconShape zoom showIconBorder border borderTexture borderColor borderClass masque strata layer itemQuality itemCountRest",
-    cooldown = "blackCooldown desat swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha bling readyPulse"
+    cooldown = "usableColor blackCooldown desat swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha bling readyPulse"
         .. " readyTrigger flashStyle flashTime flashColor",
     glow = "procGlow readyGlow readyResources fullChargeGlow auraGlow glowStyle glowTint glowColor glowLines glowThickness glowSpeed",
     range = "range usable rangeColor",

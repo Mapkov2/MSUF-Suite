@@ -239,6 +239,43 @@ end
 assert(buffs.isEnabled() and debuffs.isEnabled(), "the movers are not available while the layout runs")
 Pinned("enabled")
 
+-- Switching the shared anchor must preserve the relative debuff position.
+-- Each mover resets its own coordinates without changing the anchor choice.
+do
+    local function Screen(frame, x, y)
+        local point = Anchor(frame)
+        assert(point[1] == "TOPRIGHT" and point[2] == UIParent and point[3] == "TOPRIGHT", "wrong screen anchor")
+        assert(point[4] == x and point[5] == y, "wrong screen offsets")
+        Shifted(frame, 0, 0, "screen anchor")
+    end
+    assert(config.anchorToScreen == false, "new layouts must use the minimap by default")
+    local x, y, dx, offset = config.x, config.y, config.debuffX, config.debuffOffset
+    config.anchorToScreen = true
+    S.Apply("playerAuras")
+    Screen(BuffFrame, x, y)
+    Screen(DebuffFrame, x + dx, y - offset)
+    local state = buffs.captureState()
+    assert(Drag(buffs, -12, -6, "preview", state))
+    Shifted(BuffFrame, -12, -6, "screen buff preview")
+    Shifted(DebuffFrame, -12, -6, "screen preview carries debuffs")
+    assert(Drag(buffs, -12, -6, "commit", state))
+    assert(Drag(debuffs, -5, -3, "commit", debuffs.captureState()))
+    Screen(BuffFrame, x - 12, y - 6)
+    Screen(DebuffFrame, x + dx - 17, y - offset - 9)
+    config.anchorToScreen = false
+    S.Apply("playerAuras")
+    Pinned("return to minimap")
+    assert(config.x == x - 12 and config.y == y - 6 and config.debuffX == dx - 5 and config.debuffOffset == offset + 3)
+    config.anchorToScreen = true
+    S.Apply("playerAuras")
+    assert(buffs.resetPosition() and debuffs.resetPosition() and config.anchorToScreen)
+    Screen(BuffFrame, x, y)
+    Screen(DebuffFrame, x + dx, y - offset)
+    config.anchorToScreen = false
+    S.Apply("playerAuras")
+    Pinned("minimap after position reset")
+end
+
 -- Popup controls: each mover owns its dimensions and shares zoom and spacing.
 -- Debuffs have relative offsets.
 local function Ids(element)

@@ -70,7 +70,7 @@ Work({ "swipeColor", "swipeClass", "auraSwipeColor", "barSpark", "glowLines", "g
 -- again (behavior) and use-count routing (index).
 Work({ "stackText" }, { style = true, behavior = true, index = true })
 Work({ "keybind" }, { style = true, keybind = true })
-Work({ "desat", "cdAlpha", "readyAlpha", "hideReady", "rangeColor" }, { behavior = true })
+Work({ "desat", "cdAlpha", "readyAlpha", "hideReady", "rangeColor", "usableColor" }, { behavior = true })
 Work({ "bling", "readyPulse" }, { behavior = true, aura = true })
 Work({ "readyTrigger", "flashStyle" }, { behavior = true })
 Work({ "flashTime", "flashColor" }, {})
@@ -120,7 +120,7 @@ for _, work in pairs(WORK) do
     for flag in pairs(work) do EVERYTHING[flag] = true end
 end
 local COLOR = { borderColor = { "borderR", "borderG", "borderB" }, glowColor = { "glowR", "glowG", "glowB" },
-    flashColor = { "flashR", "flashG", "flashB" },
+    flashColor = { "flashR", "flashG", "flashB" }, usableColor = { "usableR", "usableG", "usableB" },
     rangeColor = { "rangeR", "rangeG", "rangeB" }, barColor = { "barR", "barG", "barB" },
     pandemicColor = { "pandemicR", "pandemicG", "pandemicB" }, swipeColor = { "swipeR", "swipeG", "swipeB" },
     auraSwipeColor = { "auraSwipeR", "auraSwipeG", "auraSwipeB" } }

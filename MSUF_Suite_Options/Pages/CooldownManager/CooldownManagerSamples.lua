@@ -42,7 +42,7 @@ local STATES = {
         .. "cdSize cdX cdY cdLayer textTop swipe swipeAlpha swipeColor swipeClass edge "
         .. "barTexture barColor barClass barBgAlpha barTime barFill fillAxis barSpark",
         "cdColor font fontOutline fontRendering fontShadow fontShadowOpacity fontShadowDistance" },
-    { "ready", nil, nil, "readyGlow fullChargeGlow readyAlpha hideReady procOnly" },
+    { "ready", nil, nil, "readyGlow fullChargeGlow readyAlpha usableColor hideReady procOnly" },
 }
 -- Visible in every situation; "direct" of a bar or spell, then of all bars.
 local DIRECT = {

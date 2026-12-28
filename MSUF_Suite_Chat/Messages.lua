@@ -24,7 +24,7 @@ local URL_EVENTS = {
 local VERBATIM_EVENTS = { "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY", "CHAT_MSG_SKILL" }
 local CLASS_CACHE_LIMIT, ITEM_CACHE_LIMIT = 128, 256
 local classTags, senderIcons, itemIcons = {}, {}, {}
-local classFilter, senderIconCount, itemIconCount = false, 0, 0
+local classFilter, classPack, senderIconCount, itemIconCount = false, false, 0, 0
 local stampSession, stampSerial, stampLabel = nil, 0, ""
 local stampLinkRegistered, urlFilter
 -- Keyword highlight: at most MAX_KEYWORDS words of MAX_KEYWORD_BYTES each.
@@ -433,17 +433,19 @@ end
 
 local function RefreshClassIcons(enabled)
     enabled = enabled == true
-    if classFilter == enabled then return end
-    classFilter = enabled
+    local pack = enabled and NS.HostBridge.ClassPack()
+    if classFilter == enabled and classPack == pack then return end
+    local wasEnabled = classFilter
+    classFilter, classPack = enabled, pack
+    wipe(senderIcons)
+    senderIconCount = 0
     if enabled then
         for class in pairs(RAID_CLASS_COLORS) do
-            classTags[class] = "|A:" .. GetClassAtlas(class) .. ":12:12|a "
+            classTags[class] = (NS.HostBridge.ClassTag(class, 12, pack) or "|A:" .. GetClassAtlas(class) .. ":12:12|a") .. " "
         end
-        ChatFrameUtil.AddSenderNameFilter(DecorateSender)
+        if not wasEnabled then ChatFrameUtil.AddSenderNameFilter(DecorateSender) end
     else
         ChatFrameUtil.RemoveSenderNameFilter(DecorateSender)
-        wipe(senderIcons)
-        senderIconCount = 0
     end
 end
 

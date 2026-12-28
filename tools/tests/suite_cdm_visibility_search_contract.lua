@@ -19,7 +19,8 @@ for _, english in ipairs(LABELS) do
         Check(row.sectionId == "suite_cooldownManager_visibility_look",
             flavor .. ": \"" .. english .. "\" does not lead to the Visibility section (" .. tostring(row.sectionId) .. ")")
         if english == "Fade to opacity (%)" then
-            local terms = table.concat(row.keywords, " ")
+            local terms = table.concat(row.keywords or {}, " ")
+            for _, set in ipairs(row.keywordSets or {}) do terms = terms .. " " .. table.concat(set, " ") end
             for _, term in ipairs({ "Hide completely", "When a hide rule applies", "Target opacity (%)", "Opacity while hidden (%)" }) do
                 Check(terms:find(P.Tr(term), 1, true), "missing visibility keyword " .. term)
             end

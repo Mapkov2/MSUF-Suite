@@ -303,7 +303,9 @@ local function SeatFrame(frame, list)
     local clear = frame.ClearAllPointsBase or frame.ClearAllPoints
     local set = frame.SetPointBase or frame.SetPoint
     clear(frame)
-    set(frame, "TOPRIGHT", Minimap, "TOPLEFT", debuff and c.x + c.debuffX or c.x, debuff and c.y - c.debuffOffset or c.y)
+    local screen = c.anchorToScreen
+    set(frame, "TOPRIGHT", screen and UIParent or Minimap, screen and "TOPRIGHT" or "TOPLEFT",
+        debuff and c.x + c.debuffX or c.x, debuff and c.y - c.debuffOffset or c.y)
     local nativeScale = frame.AuraContainer.iconScale
     list.unitScale = not IsSecret(nativeScale) and (nativeScale == nil or nativeScale == 1)
     saved[frame].reanchored, list.framed, list.captureContainer = nil, true, true

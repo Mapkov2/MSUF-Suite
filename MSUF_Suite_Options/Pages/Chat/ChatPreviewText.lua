@@ -91,6 +91,9 @@ end
 
 local function ClassIcon(c, class)
     if not c.showClassIcons then return "" end
+    local bridge = P.Suite.HostBridge
+    local tag = bridge.ClassTag(class, 12, bridge.ClassPack())
+    if tag then return tag .. " " end
     local atlas = Plain(GetClassAtlas(class))
     return atlas and "|A:" .. atlas .. ":12:12|a " or ""
 end

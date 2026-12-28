@@ -101,7 +101,7 @@ for _, row in ipairs(P.SearchRows()) do
         foundRows[row.settingKey] = row
     end
 end
-for _, key in ipairs({ "iconWidth", "iconHeight", "debuffIconWidth", "debuffIconHeight", "debuffTimerTextSize" }) do
+for _, key in ipairs({ "anchorToScreen", "iconWidth", "iconHeight", "debuffIconWidth", "debuffIconHeight", "debuffTimerTextSize" }) do
     Check(foundRows["msufsuite.playerAuras." .. key], "cold search lost " .. key)
 end
 local oldProfile = { suite = { schema = 1, revision = S.MigrationRevision, modules = {
@@ -110,6 +110,8 @@ local oldProfile = { suite = { schema = 1, revision = S.MigrationRevision, modul
 } } }
 S.Normalize(oldProfile)
 local oldLayout = oldProfile.suite.modules.playerAuras
+Check(oldLayout.anchorToScreen == false, "legacy layout moved away from the minimap")
+oldLayout.anchorToScreen = true
 Check(oldLayout.debuffIconWidth == 61 and oldLayout.debuffIconHeight == 31, "legacy profile lost its dimensions")
 Check(oldLayout.debuffTimerTextSize == 0, "legacy profile did not inherit the shared timer size")
 oldLayout.debuffIconWidth, oldLayout.iconHeight, oldLayout.debuffTimerTextSize = 44, 27, 24
@@ -119,6 +121,7 @@ oldLayout.debuffIconWidth = P.catalog.playerAuras.rules.debuffIconWidth.default
 local importedModules = assert(NS.ProfileIO.PrepareTable(oldProfile)).suite.modules
 Check(importedModules.playerBuffGroups == nil, "legacy profile import brought the retired strip back")
 local imported = importedModules.playerAuras
+Check(imported.anchorToScreen == true, "profile import lost the screen anchor")
 Check(imported.iconWidth == 61 and imported.debuffIconWidth == oldLayout.debuffIconWidth
     and imported.debuffIconHeight == 31, "profile import linked explicit dimensions")
 Check(imported.debuffTimerTextSize == 24, "profile import lost the explicit debuff timer size")
@@ -130,8 +133,10 @@ Check(#before == #BASE and SameBase(before), "registration mutated base selector
 Check(M.AurasPage.BlizzardVisibilityType() == "blizzardPlayer", "visibility owner missing")
 Check(M.AurasPage.AppearanceResetProvider("auras3_styling") == nil, "extension claimed normal Aura reset")
 S.Config("playerAuras").iconWidth = 61
+Check(S.Set("playerAuras", "anchorToScreen", true), "could not enable the screen anchor")
 S.Config("playerAuraSkins").enabled = false
 Check(M.ResetPageToDefaults("suite_qualityOfLife"), "QoL reset failed")
+Check(S.Config("playerAuras").anchorToScreen == true, "QoL reset touched the relocated anchor")
 Check(S.Config("playerAuras").iconWidth == 61 and S.Config("playerAuraSkins").enabled == false,
     "QoL reset still owns relocated Aura modules")
 local metricHeight = select(2, M.GetContentMetrics())
@@ -162,6 +167,7 @@ for _, edit in ipairs({
     Check(layout[edit[1]] == edit[2], "layout control wrote the wrong setting")
 end
 Check(layout.iconWidth == 63 and layout.iconHeight == 37, "editing debuff dimensions changed the buff dimensions")
+Check(Widget("msufsuite.playerAuras.anchorToScreen"), "missing screen anchor switch")
 Check(Widget("msufsuite.playerAuras.enabled"), "layout header switch missing")
 Check(Widget("msufsuite.playerAuraSkins.enabled"), "skin header switch missing")
 Check(not Widget("msufsuite.playerBuffGroups.enabled"), "retired buff strip switch is still visible")
@@ -205,6 +211,7 @@ model.WriteHideBlizzardDebuffFrame(true)
 local beforeShape = model.EnsureDB().shared.appearanceIconShapes
 beforeShape = beforeShape and beforeShape.buff
 Check(M.ResetPageToDefaults("auras3_styling"), "extension reset failed")
+Check(S.Config("playerAuras").anchorToScreen == false, "reset missed the minimap anchor")
 Check(S.Config("playerAuras").iconWidth == P.catalog.playerAuras.rules.iconWidth.default, "reset missed buff width")
 Check(S.Config("playerAuras").debuffIconWidth == P.catalog.playerAuras.rules.debuffIconWidth.default, "reset missed debuff width")
 Check(S.Config("playerAuras").debuffTimerTextSize == 0, "reset did not restore shared text sizing")
@@ -212,12 +219,14 @@ Check(not model.ReadHideBlizzardBuffFrame() and not model.ReadHideBlizzardDebuff
 Check((model.EnsureDB().shared.appearanceIconShapes or {}).buff == beforeShape, "extension reset changed UnitFrame appearance")
 Check(core.History.Undo(), "Aura reset was not undoable")
 Settle()
+Check(S.Config("playerAuras").anchorToScreen == true, "undo lost the screen anchor")
 Check(S.Config("playerAuras").iconWidth == 63, "undo did not restore buff width")
 Check(S.Config("playerAuras").debuffIconWidth == 42, "undo did not restore debuff width")
 Check(S.Config("playerAuras").debuffTimerTextSize == 25, "undo did not restore the debuff timer size")
 Check(model.ReadHideBlizzardBuffFrame() and model.ReadHideBlizzardDebuffFrame(), "undo did not restore core visibility")
 Check(core.History.Redo(), "Aura reset was not redoable")
 Settle()
+Check(S.Config("playerAuras").anchorToScreen == false, "redo missed the minimap anchor")
 Check(S.Config("playerAuras").iconWidth == P.catalog.playerAuras.rules.iconWidth.default, "redo missed Suite layout")
 local affectingCombat = env.UnitAffectingCombat
 env.UnitAffectingCombat = function() return true end

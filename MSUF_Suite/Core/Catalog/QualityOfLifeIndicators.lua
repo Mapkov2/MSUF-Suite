@@ -121,8 +121,8 @@ B.Section("playerAuras", "player_auras", "Player aura layout", {
     Bool("growRight", "Fill aura rows from left to right", false),
     Number("spacing", "Icon spacing", 4, 0, 30),
     Number("rowSpacing", "Row spacing", 8, 0, 40),
-    -- Offsets from the minimap's top left; wide enough for any screen, as
-    -- the other movers' positions (MSUF Edit Mode drags them).
+    Bool("anchorToScreen", "Anchor player auras to the top right of the screen", false),
+    -- By default both rows still follow the top left of the minimap.
     Number("x", "Horizontal position", -12, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
     -- The debuff row's offsets from the buff row (offset: downwards); MSUF
