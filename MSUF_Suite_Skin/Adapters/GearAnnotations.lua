@@ -514,10 +514,11 @@ function Gear.Paint(v, row)
     a.upgradeBack:SetColorTexture(mutedR, mutedG, mutedB, .2)
 end
 
-local function CompactStatus(info)
+local function CompactStatus(info, showGems)
     if info.missingEnchant then return NS.L.GEAR_ENCHANT_MISSING_SHORT, "danger" end
-    if info.emptySockets and info.emptySockets > 0 then
-        return string.format(NS.L.GEAR_EMPTY_COMPACT, info.emptySockets), "danger"
+    local empty = showGems and info.emptySockets
+    if empty and empty > 0 then
+        return string.format(NS.L.GEAR_EMPTY_COMPACT, empty), "danger"
     end
     if info.enchantRank then
         return string.format(NS.L.GEAR_ENCHANT_COMPACT, info.enchantRank, 2),
@@ -698,24 +699,25 @@ function Gear.Update(v, row, slotName)
     local showEnchants = config.showEnchants ~= false and not externalEnchant
     local showUpgrade = config.showUpgradeTrack ~= false and not externalTrack
     local showGems = config.showGems ~= false
-    local status, token = CompactStatus(info)
-    a.statusToken = token
+    local status = ""
     local progress = info.upgradeText
         and (info.upgradeCurrent == info.upgradeMax and NS.L.GEAR_UPGRADE_MAX or info.upgradeText) or ""
     if wide then
         WideState(a, info)
-        status = WideStatus(a, info)
+        SetText(a.enchant, WideStatus(a, info))
         if a.upgradeState == "unknown" then progress = NS.L.GEAR_UPGRADE_UNKNOWN
         elseif info.upgradeTrack and progress ~= "" then progress = info.upgradeTrack .. "  " .. progress end
         SetText(a.name, info.name or NS.L.DOSSIER_LOADING)
         ApplyWideToggles(a, showEnchants, showUpgrade)
+    elseif showEnchants then
+        status, a.statusToken = CompactStatus(info, showGems)
+        SetText(a.enchant, status)
     end
-    SetText(a.enchant, status)
     SetText(a.track, progress)
     SetText(a.level, info.itemLevel and string.format("%d", info.itemLevel) or "--")
     a.enchant:SetShown(showEnchants)
     a.track:SetShown(showUpgrade)
-    a.status:SetShown(wide or (showEnchants and status ~= "") or (showUpgrade and info.upgradeText ~= nil))
+    a.status:SetShown(wide or status ~= "" or (showUpgrade and info.upgradeText ~= nil))
     if not a.status:IsShown() then Leave(a.status) end
     a.level:SetShown(showLevel)
     a.levelBack:SetShown(showLevel)

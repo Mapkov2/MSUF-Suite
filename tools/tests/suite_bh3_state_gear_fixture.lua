@@ -134,4 +134,89 @@ do
     assert(writes == 0, "an unchanged row wrote the bar background again")
 end
 
+-- The compact label follows the visible fields without changing the equipment audit.
+do
+    local previous = NS.L
+    assert(loadfile(root .. "MSUF_Suite_Skin/Locales/enUS.lua"))("MSUF_Suite_Skin", {
+        RegisterLocale = function(_, strings) NS.L = strings end,
+    })
+    for _, kind in ipairs({"character", "inspect"}) do
+        local _, a, view, row = Run(kind, true)
+        local cfg, info = NS.DB.characterDetails, row.audit
+        cfg.view, cfg.wideLayout = "classic", false
+        info.sockets, info.emptySockets, info.gemSlotsKnown, info.warning = 1, 1, true, true
+        info.enchanted, info.enchantRank, info.enchantLabel = true, 2, "Quickness"
+        local label, textWrites, covered = nil, 0, false
+        function a.enchant:SetText(value) label, textWrites = value, textWrites + 1 end
+        local function Draw(gems, enchants, text, token)
+            cfg.showGems, cfg.showEnchants = gems, enchants
+            Gear.Update(view, row, row.slotName)
+            local visible = enchants and not covered
+            assert(row.annotation == a and view.host:IsVisible() and a.host:IsShown() and a.enchant:IsShown() == visible)
+            assert(a.gems[1]:IsShown() == (gems ~= false), "socket visibility disagreed with its switch")
+            assert(row.audit == info and info.emptySockets == 1 and info.warning, "presentation changed the audit")
+            if visible then
+                assert(label == text and a.statusToken == token, kind .. " expected " .. text .. " with " .. token)
+            end
+        end
+        Draw(true, true, "1 empty", "danger")
+        Draw(false, true, "Ench. 2/2", "muted")
+        Draw(false, false)
+        Draw(false, true, "Ench. 2/2", "muted")
+        Draw(true, true, "1 empty", "danger")
+        Draw(nil, true, "1 empty", "danger")
+        local function HiddenEnchant(provider)
+            Draw(true, true, "1 empty", "danger")
+            local slot = kind == "character" and CharacterHeadSlot or InspectHeadSlot
+            if provider then
+                slot.trackLabel, slot.ilvl, slot.gems = false, false, false
+                slot.enchant = Mock("provider text")
+                slot.enchant.GetText = function() return "Provider" end
+                slot.enchant.SetText = function() error("wrote provider text") end
+                EnhanceQoL = { variables = { itemSlots = { slot } } }
+                covered = true
+            end
+            -- With a provider, leave the option on. Otherwise hide the field by its own option.
+            Draw(true, provider)
+            textWrites = 0
+            for i = 1, 12 do
+                Draw(false, provider)
+                Draw(true, provider)
+            end
+            assert(textWrites == 0, kind .. (provider and " rewrote provider-covered enchant" or " rewrote hidden enchant"))
+            assert(not a.status:IsShown())
+            info.upgradeCurrent, info.upgradeMax, info.upgradeText = 2, 8, "2/8"
+            Draw(false, provider)
+            assert(textWrites == 0 and a.status:IsShown() and a.track:IsShown() and a.track.gearText == "2/8")
+            info.upgradeCurrent, info.upgradeMax, info.upgradeText = nil, nil, nil
+            if provider then
+                assert(slot.enchant:IsShown() and slot.enchant:GetText() == "Provider")
+                EnhanceQoL, slot.enchant, covered = nil, false, false
+            end
+            Draw(false, true, "Ench. 2/2", "muted")
+            assert(textWrites == 1 and a.status:IsShown(), "revealed enchant did not use the current setting")
+        end
+        HiddenEnchant(false)
+        HiddenEnchant(true)
+        info.enchantRank, info.lowEnchant = 1, true
+        Draw(false, true, "Ench. 1/2", "warning")
+        info.enchantRank, info.lowEnchant = nil, false
+        Draw(false, true, "Ench. +", "muted")
+        info.enchanted, info.missingEnchant = false, true
+        Draw(true, true, "No ench.", "danger")
+        Draw(false, true, "No ench.", "danger")
+        info.missingEnchant, info.enchantApplicable = false, nil
+        Draw(false, true, "Check ?", "muted")
+        if kind == "character" then
+            info.enchanted, info.enchantRank, info.enchantApplicable = true, 2, true
+            view.wide = true
+            Draw(false, true, "Quickness", "success")
+            Draw(true, true, "Quickness", "success")
+            view.wide = false
+            Draw(false, true, "Ench. 2/2", "muted")
+        end
+    end
+    NS.L = previous
+end
+
 end)
