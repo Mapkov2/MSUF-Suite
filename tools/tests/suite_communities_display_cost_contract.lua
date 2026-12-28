@@ -91,7 +91,16 @@ do
     row.normal, member.ScrollBox = original, box
     function row:GetNormalTexture() return self.normal end
     function box:RegisterCallback(_, fn, owner) callback, receiver = fn, owner end
-    function box:ForEachFrame(fn) fn(row) end
+    local extra, scans, cleanScans = nil, 0, 0
+    function box:ForEachFrame(fn)
+        scans = scans + 1
+        fn(row)
+        if extra then fn(extra) end
+    end
+    local clean = Frame("ApplicantBox")
+    clean.RegisterCallback, clean.UnregisterCallback = Ignore, Ignore
+    function clean:ForEachFrame() cleanScans = cleanScans + 1 end
+    frame.ApplicantList = { ScrollBox = clean }
     function box:UnregisterCallback() end
     assert(skin.Apply(frame, "guild"))
     assert(original.writes == 1 and callback, "initial roster skin did not fade the native background")
@@ -158,6 +167,45 @@ do
     assert(next(pending) == nil, "closing Communities left a combat wake queued")
     combat = false
     Show()
+    local function NewRosterRow()
+        return { normal = Texture(), GetNormalTexture = row.GetNormalTexture }
+    end
+    local old, currentRow = NewRosterRow(), NewRosterRow()
+    local function CombatRows(withDisplay)
+        local queued, startScans, startWalks = queues, scans, #walks
+        combat, extra = true, old
+        for i = 1, 25 do callback(receiver, extra) end
+        assert(queues == queued + 1, "combat rows did not share a single wake")
+        if withDisplay then Display(mode) skin:OnClubSelected() end
+        assert(scans == startScans and old.normal.writes == 0, "combat row painted before regen")
+        extra = currentRow
+        EndCombat()
+        assert(scans == startScans + 1 and cleanScans == 1 and old.normal.writes == 0,
+            "recovery visited a clean list or retained a recycled row")
+        assert(currentRow.normal.alpha == 0 and currentRow.normal.writes == 1 and row.normal.writes == 1,
+            "recovery missed the current roster or repainted a stable row")
+        if not withDisplay then assert(#walks == startWalks, "a row wake triggered display discovery") end
+        Display(mode)
+        assert(scans == startScans + 1, "display rescanned a clean roster")
+    end
+    CombatRows(false)
+    currentRow = NewRosterRow()
+    CombatRows(true)
+    combat, extra = true, NewRosterRow()
+    callback(receiver, extra)
+    Hide()
+    assert(next(pending) == nil and extra.normal.writes == 0, "hidden list kept its combat wake")
+    combat = false
+    Show()
+    assert(extra.normal.writes == 1, "reopen dropped the deferred roster")
+    local visible = false
+    function box:IsVisible() return visible end
+    combat, extra = true, NewRosterRow()
+    callback(receiver, extra)
+    EndCombat()
+    assert(extra.normal.writes == 0, "hidden list painted on regen")
+    visible = true
+    assert(skin.Apply(frame, "guild") and extra.normal.writes == 1, "visible apply lost the hidden list")
     local blocked = false
     function frame:IsForbidden() return blocked end
     walks, blocked = {}, true
@@ -166,10 +214,14 @@ do
     blocked = false
     Hide()
     Display(mode)
+    combat, extra = true, NewRosterRow()
+    callback(receiver, extra)
+    combat = false
+    assert(next(pending) == nil, "hidden roster queued work")
     assert(skin.Disable(frame, "guild"))
     walks = {}
     Show()
-    assert(#walks == 0, "released Communities owner repainted a delayed display")
+    assert(#walks == 0 and extra.normal.writes == 0, "released Communities owner repainted a delayed display")
     assert(next(registrations) == nil, "released Communities callback stayed registered")
     print("Communities display: cold apply, scoped panes, replacement, hidden, combat, forbidden and release passed")
 end

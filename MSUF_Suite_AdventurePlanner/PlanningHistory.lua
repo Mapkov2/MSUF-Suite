@@ -3,6 +3,10 @@ local S, Plan = P.Suite, P.PlanningTools
 local History = {}
 Plan.History = History
 
+local function AttemptLimit()
+    return math.min(Plan.LIMIT.attempts, math.max(20, Plan.owner.config.keepAttempts or 100))
+end
+
 function History.Attempt(encounterID, name, difficulty, success, elapsed, progress)
     if not Plan.Active() or not Plan.owner.config.raidHistory then return end
     if not S.Finite(encounterID) or not S.Finite(difficulty) or not S.Finite(success)
@@ -18,7 +22,7 @@ function History.Attempt(encounterID, name, difficulty, success, elapsed, progre
         entry.remaining = progress.remaining
     end
     table.insert(list, 1, entry)
-    local limit = math.min(Plan.LIMIT.attempts, math.max(20, Plan.owner.config.keepAttempts or 100))
+    local limit = AttemptLimit()
     while #list > limit do table.remove(list) end
     Plan.Changed()
 end
@@ -26,8 +30,10 @@ end
 function History.Attempts(query, today)
     local rows, entries = {}, Plan.Bucket("attempts") or {}
     local day = date("%Y-%m-%d", Plan.Now() or 0)
+    -- Limit the newest entries before filtering without deleting older character data.
+    local limit = AttemptLimit()
     for i, entry in ipairs(entries) do
-        if i > Plan.LIMIT.attempts then break end
+        if i > limit then break end
         if type(entry) == "table" and S.Finite(entry.at) and Plan.Text(entry.name, 120)
             and (not today or date("%Y-%m-%d", entry.at) == day) and Plan.Match(query, entry.name, Plan.Date(entry.at)) then
             rows[#rows + 1] = { key = tostring(entry.id), label = entry.name, attempt = entry,

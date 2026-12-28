@@ -237,24 +237,46 @@ local rowSkinners = {
     applicant = FadeButtonNormalTexture,
 }
 
-local function SkinRow(state, row, kind)
-    if not state.active or not row or NS.IsCombatLocked() then return end
-    rowSkinners[kind](state, row)
+local function WaitForCombat(state)
+    state.waitingForCombat = true
+    NS.CombatGate.RunOrDefer(state.resume, state.resume)
 end
 
 -- Registered once per ScrollBox as callback(registration, row).
 local function OnRowInitialized(registration, row)
-    local active = CommunitiesSkin.activeState
-    if active and active.active then SkinRow(active, row, registration.kind) end
+    local state = CommunitiesSkin.activeState
+    if not state or not state.active or not row then return end
+    if NS.IsCombatLocked() then
+        if not registration.dirty then registration.dirty, state.rowsPending = true, true end
+        if not state.waitingForCombat and not state.hidden then WaitForCombat(state) end
+        return
+    end
+    registration.paint(state, row)
 end
 
 local function RegisterScrollBox(state, scrollBox, kind)
     if not scrollBox or state.scrollBoxes[scrollBox] then return end
-    local registration = { kind = kind }
+    local registration = { paint = rowSkinners[kind] }
     registration.event = Kit.RegisterRowCallback(scrollBox, OnRowInitialized, registration)
     if not registration.event then return end
     state.scrollBoxes[scrollBox] = registration
-    Kit.ForEachRow(scrollBox, function(row) SkinRow(state, row, kind) end)
+    registration.visit = function(row) OnRowInitialized(registration, row) end
+    Kit.ForEachRow(scrollBox, registration.visit)
+end
+
+-- The pool may have reassigned its frames while combat blocked the initial paint.
+local function FlushRows(state)
+    state.rowsPending = nil
+    for box, registration in pairs(state.scrollBoxes) do
+        if registration.dirty then
+            if Kit.IsHidden(box) then
+                state.rowsPending = true
+            else
+                registration.dirty = nil
+                Kit.ForEachRow(box, registration.visit)
+            end
+        end
+    end
 end
 
 local function RefreshCommunitySelection(state)
@@ -582,25 +604,23 @@ end
 local SELECTION_PENDING, DISPLAY_PENDING = 1, 2
 
 local function FlushDisplay(state)
-    if not state.pending or not state.active or CommunitiesSkin.activeState ~= state then return end
+    if not (state.pending or state.rowsPending) or not state.active or CommunitiesSkin.activeState ~= state then return end
     if Kit.IsHidden(state.frame) then
         state.hidden = state.visibilityHooked
         return
     end
     if NS.IsCombatLocked() then
-        if not state.waitingForCombat then
-            state.waitingForCombat = true
-            NS.CombatGate.RunOrDefer(state.resume, state.resume)
-        end
+        if not state.waitingForCombat then WaitForCombat(state) end
         return
     end
     if not Safety.CanDecorate(state.frame, true) then return end
     local pending, mode = state.pending, state.mode
     state.pending, state.mode = nil, nil
+    if state.rowsPending then FlushRows(state) end
     if pending == DISPLAY_PENDING then
         -- RefreshDisplay already updates the selection.
         RefreshDisplay(state, mode)
-    else
+    elseif pending == SELECTION_PENDING then
         RefreshCommunitySelection(state)
     end
 end
@@ -609,7 +629,7 @@ local function WindowShown(frame)
     local state = CommunitiesSkin.states[frame]
     if state and state.active then
         state.hidden = nil
-        if state.pending then FlushDisplay(state) end
+        if state.pending or state.rowsPending then FlushDisplay(state) end
     end
 end
 
@@ -675,7 +695,7 @@ end
 local function RestoreState(state)
     state.active = false
     if state.waitingForCombat then NS.CombatGate.Cancel(state.resume) end
-    state.pending, state.mode, state.waitingForCombat = nil, nil, nil
+    state.pending, state.mode, state.waitingForCombat, state.rowsPending = nil, nil, nil, nil
     RestoreMemberClose(state)
     UnregisterCallbacks(state)
     NS.ControlSkin.DisableOwner(state.owner)
@@ -703,6 +723,7 @@ function CommunitiesSkin.Apply(frame, owner)
     CommunitiesSkin.activeState = state
     SkinStatic(state)
     RegisterCallbacks(state)
+    if state.rowsPending and not state.hidden then FlushRows(state) end
     RefreshCommunitySelection(state)
     return true
 end

@@ -372,6 +372,7 @@ end
 local function HistoryChecks()
     local st, NS, S, Plan, owner = Fixture()
     for i = 1, 25 do Plan.History.Attempt(1, "Boss", 16, 0, i, { remaining = 10 }) end
+    equal(#Plan.Bucket("attempts"), 20, "writer bounds the stored attempts")
     equal(#Plan.History.Attempts(""), 20, "attempt bound")
     equal(Plan.History.Attempts("")[1].attempt.duration, 25, "chronology latest first")
     Plan.History.Attempt(secret, "Bad", 16, 0, 20)
@@ -384,6 +385,38 @@ local function HistoryChecks()
     st.best = { level = 16 }
     equal(Plan.History.Goals("")[1].checked, true, "native timed best")
     equal(Plan.History.SaveGoal(1, "Dungeon", 2.5), false, "fractional goal rejected")
+end
+
+local function ArchiveChecks(forever)
+    local st, NS, _, Plan, owner = Fixture()
+    NS.Client.isForever = forever
+    local saved = Plan.Bucket("attempts")
+    for i = 1, 25 do
+        saved[i] = { id = 26 - i, at = st.time, name = i == 25 and "Oldest" or "Boss", success = 0, remaining = i }
+    end
+    local oldest = saved[25]
+    Plan.Window.tab = "raid"
+    owner.config.keepAttempts = 100
+    equal(#Plan.Window.Rows(), 25, "all saved attempts in range")
+    owner.config.keepAttempts = 20
+    local rows = Plan.Window.Rows()
+    equal(#rows, 20, "lower limit applies without recording another pull")
+    equal(rows[1].key, "25", "most recent attempt stays first")
+    equal(rows[20].key, "6", "the archive keeps the newest attempts in view")
+    equal(rows[20].attempt.remaining, 20, "saved progress stays with the attempt")
+    equal(#Plan.History.Attempts("Oldest"), 0, "search respects the archive limit")
+    owner.config.raidHistory = false
+    equal(#Plan.Window.Rows(), 0, "archive off hides every attempt")
+    owner.config.raidHistory = true
+    equal(#Plan.Window.Rows(), 20, "archive on restores the configured limit")
+    equal(#saved, 25, "a slider change must not trim character data")
+    owner.config.keepAttempts = 100
+    equal(Plan.Window.Rows()[25].attempt, oldest, "raising the limit reveals the same saved attempt")
+    for i = 26, 201 do saved[i] = { id = -i, at = st.time, name = "Older", success = 0 } end
+    owner.config.keepAttempts = nil
+    equal(#Plan.History.Attempts(""), 100, "missing limit uses the catalog default")
+    owner.config.keepAttempts = 250
+    equal(#Plan.History.Attempts(""), 200, "legacy oversized archive respects the hard cap")
 end
 
 local function WorkspaceChecks()
@@ -638,6 +671,8 @@ LoadoutChecks()
 CorrectionChecks()
 LootChecks()
 HistoryChecks()
+ArchiveChecks(false)
+ArchiveChecks(true)
 WorkspaceChecks()
 NotesAndWindowChecks()
 StaleEditorChecks()

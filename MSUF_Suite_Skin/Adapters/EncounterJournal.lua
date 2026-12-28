@@ -140,11 +140,15 @@ local function GetState(frame, owner)
             textColors = Kit.NewTextColors(),
             -- row label -> the role of its field
             rowLabels = Kit.WeakSet(),
+            combatRows = Kit.WeakSet(),
             scrollBoxes = Kit.WeakSet(),
             eventCallbacks = {},
             deferred = {},
         }
         state.visitRow = function(row) SkinDynamicRow(state, row) end
+        state.visitCombatRow = function(row)
+            if Safety.Public(row) and state.combatRows[row] then SkinDynamicRow(state, row) end
+        end
         EncounterJournalSkin.states[frame] = state
     end
     state.owner = owner or state.owner
@@ -407,16 +411,24 @@ end
 
 -- Themes a row label while it shows a plain template color (or still our
 -- color). Once Blizzard paints a meaningful color the label is released to it.
-local function SetRowTextColor(state, fontObject, role)
+local function SetRowTextColor(state, fontObject, role, previousRole)
     local r, g, b, a = Safety.ReadColor(fontObject, "GetTextColor")
     if not r then return end
     local colors = state.textColors
+    -- Only a theme repaint can trust our previous role over a matching template tint.
+    if previousRole and Kit.ShowsTextColor(colors, fontObject, r, g, b, a) then
+        local red, green, blue, alpha = NS.Theme.GetColor(previousRole)
+        if not Safety.ColorMatches(colors.installed[fontObject], red, green, blue, alpha, 0) then
+            SetTextColor(colors, fontObject, previousRole)
+        end
+        return
+    end
     state.rowLabels[fontObject] = role
     if IsNativeColor(r, g, b, COMPLETED_ROW_COLOR) then
         SetTextColor(colors, fontObject, COMPLETED_ROW_ROLE, true)
     elseif IsPlainRowColor(r, g, b) then
         SetTextColor(colors, fontObject, role, true)
-    elseif Kit.ShowsTextColor(colors, fontObject, r, g, b, a) then
+    elseif not previousRole and Kit.ShowsTextColor(colors, fontObject, r, g, b, a) then
         -- Blizzard has not repainted since our pass: keep the role we chose.
         SetTextColor(colors, fontObject, colors.roles[fontObject] or role, true)
     else
@@ -433,7 +445,7 @@ local function RefreshTextColors(state)
     for fontObject, role in pairs(colors.roles) do
         local rowRole = state.rowLabels[fontObject]
         if rowRole then
-            SetRowTextColor(state, fontObject, rowRole)
+            SetRowTextColor(state, fontObject, rowRole, role)
         else
             SetTextColor(colors, fontObject, role)
         end
@@ -602,33 +614,39 @@ end
 -- Rows initialized during combat are painted in one pass once it ends.
 local function FlushCombatRows()
     local state = EncounterJournalSkin.activeState
-    if not state then return end
+    if not state or not state.deferred[ROWS_JOB] then return end
     state.deferred[ROWS_JOB] = nil
     if not state.active then return end
     for scrollBox in pairs(state.scrollBoxes) do
-        Kit.ForEachRow(scrollBox, state.visitRow)
+        Kit.ForEachRow(scrollBox, state.visitCombatRow)
     end
+    for row in pairs(state.combatRows) do state.combatRows[row] = nil end
 end
 
 -- ScrollBox callback for every initialized (new or recycled) row.
 function EncounterJournalSkin:OnScrollBoxInitialized(row)
     local state = self.activeState
-    if not state or not state.active or not row then
-        return
-    end
+    if not state or not state.active or not Safety.Public(row) or not row then return end
     if NS.IsCombatLocked() then
+        state.combatRows[row] = true
         if not state.deferred[ROWS_JOB] then
             state.deferred[ROWS_JOB] = true
             NS.CombatGate.RunOrDefer(ROWS_JOB, FlushCombatRows)
         end
         return
     end
+    if state.deferred[ROWS_JOB] then state.combatRows[row] = nil end
     SkinDynamicRow(state, row)
 end
 
 local function RefreshActiveColors()
     local state = EncounterJournalSkin.activeState
     if state and state.active and not NS.IsCombatLocked() then
+        -- A queued picker repaint must not overwrite native colors on rows recycled in combat.
+        if state.deferred[ROWS_JOB] then
+            NS.CombatGate.Cancel(ROWS_JOB)
+            FlushCombatRows()
+        end
         RefreshTextColors(state)
         NS.ControlSkin.RefreshOwner(state.owner)
         NS.EncounterJournalPanels.RefreshTips(state)
@@ -696,6 +714,7 @@ local function RestoreState(state)
     Kit.HideSurfaces(state)
     Kit.RestoreTextColors(state.textColors)
     state.rowLabels = Kit.WeakSet()
+    state.combatRows = Kit.WeakSet()
     NS.EncounterJournalPanels.Reset(state)
     NS.Cosmetics.RestoreOwner(state.owner)
     NS.GenericWindows.Disable(state.owner)

@@ -2757,6 +2757,54 @@ Section("encounter journal row colors", function()
         "a look change dropped the theme color of a plain row label")
     Expect(Near(completed.TextContainer.NameText.color[1], 0.45),
         "a look change did not repaint a completed activity in the new muted color")
+    -- A theme tint can coincide with a native template color.
+    local activity = completed.TextContainer
+    roleColors.muted = { 1, 1, 1, 1 }
+    NS.EncounterJournalSkin:OnThemeChanged()
+    Expect(Near(activity.NameText.color[1], 1) and Near(activity.ConditionsText.color[1], 1),
+        "the completed activity did not receive the white tint")
+    roleColors.muted = { 0.4, 0.4, 0.4, 1 }
+    NS.EncounterJournalSkin:OnThemeChanged()
+    Expect(Near(activity.NameText.color[1], 0.4) and Near(activity.ConditionsText.color[1], 0.4),
+        "the theme's own white tint changed the completed activity to an open one")
+    roleColors.muted = { 1, 1, 1, 1 }
+    NS.EncounterJournalSkin:OnThemeChanged()
+    activity.NameText:SetTextColor(1, 1, 1)
+    activity.ConditionsText:SetTextColor(1, 0.82, 0)
+    box:Initialize(completed)
+    Expect(Near(activity.NameText.color[1], 0.61) and Near(activity.ConditionsText.color[1], 0.61),
+        "a completed row reused for an open activity kept the white tint")
+    local defer, replay = NS.CombatGate.RunOrDefer, nil
+    NS.CombatGate.RunOrDefer = function(_, callback) replay = callback end
+    box.rows = { completed, recolored }
+    local function Complete()
+        activity.NameText:SetTextColor(0, 0, 0)
+        activity.ConditionsText:SetTextColor(0, 0, 0)
+        box:Initialize(completed)
+    end
+    Complete()
+    locked = true
+    box:Initialize(recolored)
+    locked = false
+    replay()
+    roleColors.muted = { 0.4, 0.4, 0.4, 1 }
+    NS.EncounterJournalSkin:OnThemeChanged()
+    Expect(Near(activity.NameText.color[1], 0.4) and Near(activity.ConditionsText.color[1], 0.4),
+        "a combat initialization of another row reset the completed activity")
+    roleColors.muted = { 1, 1, 1, 1 }
+    Complete()
+    roleColors.muted = { 0.4, 0.4, 0.4, 1 }
+    locked = true
+    activity.NameText:SetTextColor(1, 1, 1)
+    activity.ConditionsText:SetTextColor(1, 0.82, 0)
+    box:Initialize(completed)
+    Expect(Near(activity.NameText.color[1], 1), "combat initialization painted a protected row")
+    locked = false
+    NS.EncounterJournalSkin:OnThemeChanged()
+    replay()
+    NS.CombatGate.RunOrDefer = defer
+    Expect(Near(activity.NameText.color[1], 0.61) and Near(activity.ConditionsText.color[1], 0.61),
+        "a queued theme repaint masked a native combat row reuse")
     -- A pooled label that alternates between Blizzard's meaningful color and
     -- a plain one allocates nothing per initialization.
     local label = { r = 1, g = 1, b = 1, a = 1 }

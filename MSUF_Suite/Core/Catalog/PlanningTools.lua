@@ -11,7 +11,7 @@ B.Section("planningTools", "planning_tools", "Adventure Planner", {
     B.Bool("loadouts", "Check saved loadouts for this instance", true),
     B.Bool("raidHistory", "Show the saved raid archive", true),
     B.Bool("entryNotes", "Remind me about notes for this instance", true),
-    B.Number("keepAttempts", "Maximum saved raid attempts", 100, 20, 200, 10),
+    B.Number("keepAttempts", "Maximum saved raid attempts shown", 100, 20, 200, 10),
 })
 
 NS.SuiteCatalog.planningTools.controlAvailable = function(rule)
