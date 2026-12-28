@@ -118,6 +118,13 @@ end
 local RELOAD_KEY = "module-switch-reload"
 local reloadPage
 
+local function WithdrawReload()
+    local hud = reloadPage == "suite_hud"
+    reloadPage = nil
+    local pending = P.HideQuestion(RELOAD_KEY)
+    if hud then P.WithdrawHUDReload(RELOAD_KEY, pending) end
+end
+
 function Switch.Set(page, on)
     on = on == true
     if P.Combat() or not (P.Suite.DB and P.Suite.DB.suite) or not Switch.Has(page) or Switch.On(page) == on then
@@ -125,13 +132,21 @@ function Switch.Set(page, on)
     end
     local lead, title = LEADS[page], Title(page)
     local done = P.WithHistory(P.SwitchStepLabel(title, on), "suite:" .. page .. ".module", function()
+        if page == "suite_hud" then return P.WithHUDReload(on and TurnOn or TurnOff, page, not on and RELOAD_KEY) end
         if on then return TurnOn(page, lead) end
         return TurnOff(page, lead)
     end, "provider:MSUF_Suite")
     if done and not on then
+        if reloadPage == "suite_hud" then WithdrawReload() end
         reloadPage = page
-        P.Confirm(RELOAD_KEY, Tr("%s module is off. A reload unloads it completely. Reload now?"):format(Tr(title)),
-            function() if not P.Combat() and not Switch.On(page) then ReloadUI() end end, Tr("Reload"), Tr("Not now"))
+        P.Confirm(RELOAD_KEY, Tr("%s module is off. A reload unloads it completely. Reload now?"):format(Tr(title)), function()
+            if P.Combat() then return end
+            if not Switch.On(page) then ReloadUI()
+            elseif page == "suite_hud" then
+                reloadPage = nil
+                P.WithdrawHUDReload(RELOAD_KEY, true)
+            end
+        end, Tr("Reload"), Tr("Not now"), page == "suite_hud")
     end
     P.Refresh()
     return done
@@ -214,6 +229,9 @@ local built = {}
 function Switch.Built(page)
     if Switch.Has(page) then built[page] = Switch.On(page) == true else built[page] = nil end
 end
+function Switch.WithdrawRestoredHUD()
+    if reloadPage == "suite_hud" and Switch.On(reloadPage) then WithdrawReload() end
+end
 function Switch.RefreshShape()
     if P.Combat() then return end
     for page, on in pairs(built) do
@@ -231,10 +249,7 @@ function Switch.RefreshShape()
         -- Undo can restore a page whose cached view has already been invalidated.
         local on = built[reloadPage]
         if on == nil then on = Switch.On(reloadPage) end
-        if on then
-            reloadPage = nil
-            P.HideQuestion(RELOAD_KEY)
-        end
+        if on then WithdrawReload() end
     end
 end
 P.RefreshModulePageShape = Switch.RefreshShape -- P.Refresh (Menu/Bridge.lua)

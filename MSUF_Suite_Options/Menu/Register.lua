@@ -654,29 +654,58 @@ end
 
 -- The menu can attach before the controller starts. Undo or a profile switch can restore the loaded tracker.
 local trackerAtAttach = P.Get("objectives", "enabled") == true
-local reloadProfile, reloadName
-local function Applied(name)
+local TRACKER_RELOAD = "quest-tracker-reload"
+local reloadProfile, reloadName, reloadKey
+local function Applied(name, hudQuestion)
     local loaded = S.trackerAtLogin
     if loaded == nil then loaded = trackerAtAttach end
     local needed = (P.Get("objectives", "enabled") == true) ~= loaded
     local profile = needed and Suite.DB or nil
     name = needed and (name or Suite.Database.GetActiveProfileName()) or nil
     if profile == reloadProfile and name == reloadName then
-        if needed then P.RebindQuestion("quest-tracker-reload") end
+        if not needed then return end
+        if not hudQuestion then P.RebindQuestion(reloadKey)
+        elseif P.HideQuestion(TRACKER_RELOAD) then reloadKey = hudQuestion end
         return
     end
     reloadProfile, reloadName = profile, name
-    if not needed then
-        P.HideQuestion("quest-tracker-reload")
+    reloadKey = needed and hudQuestion or TRACKER_RELOAD
+    if not needed or hudQuestion then
+        P.HideQuestion(TRACKER_RELOAD)
     else
-        P.Confirm("quest-tracker-reload", P.Tr("The new quest tracker takes over after a reload. Reload now?"),
-            function() if not P.Combat() then ReloadUI() end end, P.Tr("Reload"), P.Tr("Not now"))
+        P.Confirm(TRACKER_RELOAD, P.Tr("The new quest tracker takes over after a reload. Reload now?"),
+            function() if not P.Combat() then ReloadUI() end end, P.Tr("Reload"), P.Tr("Not now"), true)
     end
+end
+-- The switch refreshes once after the whole HUD change, when the final tracker state is known.
+local changingHUD
+function P.WithHUDReload(change, page, hudQuestion)
+    changingHUD = true
+    local done = Suite.Dispatch(change, page)
+    changingHUD = nil
+    Applied(nil, done and hudQuestion)
+    return done
+end
+function P.WithdrawHUDReload(key, pending)
+    if reloadKey ~= key then return end
+    reloadKey = TRACKER_RELOAD
+    if not pending then return end
+    reloadProfile, reloadName = nil, nil
+    Applied()
+end
+-- Edit Mode can restore a HUD member while the menu's shape listener is asleep.
+local closedAt
+local function ProfileApplied(name)
+    if closedAt and reloadKey and reloadKey ~= TRACKER_RELOAD then
+        P.ModuleSwitch.WithdrawRestoredHUD()
+    end
+    Applied(name)
 end
 -- RefreshAll, the pages' profile listeners (P.listeners) and the shape hook live while the window is open
 -- (MenuRuntime Resume to its quiesce), so a closed menu runs no Suite code. The next open repaints after a
 -- closed write (Suite.Options.stale) and replays a missed profile switch. A host without that runtime keeps them.
 local function RefreshAll()
+    if changingHUD then return end
     Applied()
     P.Refresh()
 end
@@ -685,7 +714,6 @@ local function NotifyPages(_, domain, reason)
     if domain == "profile" and not P.Combat() then P.Refresh() end
     for owner, callback in pairs(P.listeners) do Suite.Dispatch(callback, owner, domain, reason) end
 end
-local closedAt
 local function Session(open)
     local options = Suite.Options
     options.RefreshAll = open and RefreshAll or nil
@@ -704,7 +732,7 @@ local function Session(open)
     end
 end
 Suite.Options = {
-    Applied = Applied,
+    Applied = ProfileApplied,
     BuildColorsCategory = function(ctx, builder, id)
         if P.LoadEditors() then P.BuildColorsCategory(ctx, builder, id) end
     end,

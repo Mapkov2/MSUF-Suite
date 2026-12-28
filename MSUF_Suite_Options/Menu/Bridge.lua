@@ -328,20 +328,19 @@ end
 -- still false (Suite.InCombat); the page resets of older menus ask this too.
 function P.Combat() return Suite.InCombat() end
 
--- One question per key, with translated text and optional button labels. Replacing it invalidates its answer.
--- The runtime owns its dialogs once loaded. Until then the pages keep their own generic dialogs here.
--- Forever loads the runtime out of combat to keep the gamepad frame controls manager out of the page's call.
+-- One question per key. Forever loads the runtime out of combat for gamepad navigation.
+-- Until the runtime takes over, the pages own the generic dialogs here.
 local GENERIC_CONFIRMATION, GENERIC_INPUT_BOX = "GENERIC_CONFIRMATION", "GENERIC_INPUT_BOX"
 local questions, answerSessions = {}, {}
-
 function P.ProfileGuard()
     local profile, epoch = Suite.DB, Suite.Registry.profiles
     return function() return profile == Suite.DB and epoch == Suite.Registry.profiles and not P.Combat() end
 end
 
-local function BoundAnswer(key, onAccept)
+local function BoundAnswer(key, onAccept, prompt)
     local session = { profile = Suite.DB, epoch = Suite.Registry.profiles }
     answerSessions[key] = session
+    if prompt then prompt.cancelCallback = function() if answerSessions[key] == session then answerSessions[key] = nil end end end
     return function(...)
         if answerSessions[key] ~= session or session.profile ~= Suite.DB or session.epoch ~= Suite.Registry.profiles or P.Combat() then return end
         answerSessions[key] = nil
@@ -366,11 +365,12 @@ function P.HideQuestion(key)
     if not answerSessions[key] then return end
     answerSessions[key] = nil
     if questions[key] then CloseQuestion(key) else S.HideQuestion("options:" .. key) end
+    return true
 end
-function P.Confirm(key, text, onAccept, acceptLabel, cancelLabel)
+function P.Confirm(key, text, onAccept, acceptLabel, cancelLabel, trackCancel)
     CloseQuestion(key)
-    local data = { text = "%s", text_arg1 = text, callback = BoundAnswer(key, onAccept), acceptText = acceptLabel,
-        cancelText = cancelLabel or acceptLabel and Tr("Cancel") or nil }
+    local data = { text = "%s", text_arg1 = text, acceptText = acceptLabel, cancelText = cancelLabel or acceptLabel and Tr("Cancel") or nil }
+    data.callback = BoundAnswer(key, onAccept, trackCancel and data)
     if SuiteDialogs() then return S.Confirm("options:" .. key, data) end
     questions[key] = { which = GENERIC_CONFIRMATION, data = data }
     StaticPopup_ShowCustomGenericConfirmation(data)

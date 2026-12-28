@@ -1,12 +1,13 @@
--- A closed menu runs no Suite options code (M6.3b zero idle), on the real 7.0 host window. After a Suite page
+-- A closed menu runs no Suite options code (M6.3b zero idle), on the selected host window. After a Suite page
 -- opened and the window closed: no menu task waits, no Suite options frame listens for an event, the Suite
 -- publishes no Suite.Options.RefreshAll and the pages hear no profile notification. A setting written while
 -- closed repaints once at the next open and shows its new value; a profile switch made while closed reaches
 -- the pages at that open. A profile switch that flips the quest tracker asks for the reload at once, open or
 -- closed, and only once. arg[2] is the client flavor (Mainline by default).
 local root = assert(arg[1]):gsub("\\", "/")
-local MW = assert(loadfile(root .. "/../MidnightSimpleUnitFrames-7.0/tools/tests/menu_core_world.lua"))()
-local P, mw = dofile(root .. "/tools/tests/suite_test_support.lua").MenuOptions(root, arg[2])
+local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local MW = assert(loadfile(Support.HostRoot(root) .. "/tools/tests/menu_core_world.lua"))()
+local P, mw = Support.MenuOptions(root, arg[2])
 local M, world = mw.M, mw.world
 local Suite, runtime = mw.env.MSUFSuite, mw.M.MenuRuntime
 local checks = 0
@@ -139,4 +140,41 @@ local listening = Listening()
 Check(#listening == 0, "Suite options frames still listen: " .. table.concat(listening, ", "))
 Check(runtime:PendingTaskCount() == 0 and Suite.Options.RefreshAll == nil, "the second close left Suite options work behind")
 P.listeners[heard] = nil
+-- Edit Mode owns the shared history after the options window closes. Restoring HUD must leave
+-- the tracker question answerable without opening the menu or running its page refreshers.
+local function ClosedHUDUndo(accept)
+    local pages, host = Support.MenuOptions(root, arg[2])
+    local menu, env, edit = host.M, host.env, host.core.EditModeController
+    local suite, question, reloads = env.MSUFSuite, nil, 0
+    menu.GetContentMetrics = M.GetContentMetrics
+    menu.Theme.ReducedMotionEnabled = M.Theme.ReducedMotionEnabled
+    env.ReloadUI = function() reloads = reloads + 1 end
+    env.StaticPopup_ShowCustomGenericConfirmation = function(data)
+        Check(not question, "two questions were shown for one HUD change")
+        question = data
+    end
+    env.StaticPopup_Hide = function(_, data) if data == question then question = nil end end
+    suite.Suite.Config("objectives").enabled = true
+    suite.Suite.Config("announcements").enabled = true
+    suite.Suite.Start()
+    Check(menu.SelectPage("suite_hud"), "could not open HUD settings")
+    host:RunTimers(1000)
+    menu.ClearHistory()
+    Check(pages.Set("objectives", "enabled", false) and pages.ModuleSwitch.Set("suite_hud", false), "HUD off failed")
+    Check(question and question.text_arg1:find("module is off", 1, true), "missing HUD confirmation")
+    Check(edit.State.Enter("player"), "could not start Edit Mode")
+    menu.HideSlashMenuAndMinibar(host.win)
+    host:RunTimers(1000)
+    Check(not suite.Options.RefreshAll and edit.State.IsActive() and edit.Undo.DoUndo(), "closed Edit Mode Undo failed")
+    Check(pages.ModuleSwitch.On("suite_hud") and not pages.Get("objectives", "enabled"), "Undo lost the tracker choice")
+    Check(question and question.text_arg1:find("quest tracker", 1, true), "closed Undo left the obsolete HUD question")
+    local answer = question
+    question = nil
+    if accept then answer.callback() else answer.cancelCallback() end
+    Check(reloads == (accept and 1 or 0) and not question, "closed Undo ignored the tracker answer")
+    host.win:Show()
+    Check(suite.Options.RefreshAll and not question, "the menu reopened the answered question")
+end
+ClosedHUDUndo(true)
+ClosedHUDUndo(false)
 print("Suite closed menu state: " .. checks .. " checks passed")
