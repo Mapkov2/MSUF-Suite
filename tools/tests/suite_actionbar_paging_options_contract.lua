@@ -1,6 +1,6 @@
 local root = assert(arg[1], "repository root required")
 local support = dofile(root .. "/tools/tests/suite_test_support.lua")
-local config, suite = support.CatalogDefaults(root, "actionbars", "ActionBars")
+local config, suite = support.CatalogDefaults(root, "actionbars", "ActionBars", { isForever = arg[2] == "Forever" })
 local catalog = suite.SuiteCatalog
 local off = suite.ActionBarEnum.VISIBILITY.NEVER
 local selected, combat, writes, status = 1, false, 0
@@ -94,10 +94,18 @@ target.set(3)
 assert(writes == beforeOlder and not target.enabled
     and target.reason() == "Set in \"" .. catalog.actionbars.rules.pageShift.label .. "\"",
     "the guided Hold Shift page ignored the older Shift row that wins in the page driver")
+assert(target.get() == 2 and target.value == 2 and status:find("Hold Shift", 1, true) and status:find("Page 2", 1, true),
+    "Shift switches to page 2 but the editor reports no rule")
+config.bar1Paging = "[mod:shift] 7; [combat] 3"
+Refresh()
+assert(target.get() == 2 and status:find("Page 2", 1, true) and not status:find("Page 7", 1, true)
+    and status:find("Page 3", 1, true), "the status shows a shadowed page or hides an independent rule")
 trigger.set("[mod:ctrl]")
 assert(target.enabled and target.reason() == nil, "the older Shift row greyed another trigger")
 config.pageShift = 0
 Refresh()
+trigger.set("[mod:shift]")
+assert(target.get() == 7 and target.enabled and writes == beforeOlder, "removing the override lost the saved Shift rule")
 
 config.bar1Paging = "[MOD:Shift] 2; [combat] 3"
 Refresh()

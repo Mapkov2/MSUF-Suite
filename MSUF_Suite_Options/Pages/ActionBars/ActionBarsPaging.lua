@@ -19,16 +19,18 @@ local OLDER = { ["[mod:shift]"] = "pageShift", ["[mod:ctrl]"] = "pageCtrl", ["[m
     ["[@target,harm]"] = "pageHostile", ["[@target,help]"] = "pageFriendly" }
 local LINK = "  \226\128\186"
 
+-- Driver precedence on bar 1, independent of the display order in the trigger dropdown.
+local DRIVER_ORDER = { "[mod:shift]", "[mod:ctrl]", "[mod:alt]", "[@target,help]", "[@target,harm]" }
 local Page = {}
 P.ActionBarPagingPage = Page
 
 -- The older row that holds `trigger` on bar `index`, or nil. The page driver drops a page another bar owns.
-function Page.OlderKey(index, trigger)
+function Page.OlderKey(index, trigger, config, claims)
     local key = index == 1 and OLDER[trigger]
     local page = key and tonumber(P.Get(ID, key)) or 0
     if page <= 0 then return nil end
-    local config = S.Config(ID)
-    return Suite.ActionBarPagingPageAllowed(config, 1, page, Suite.ActionBarPageClaims(config)) and key or nil
+    config = config or S.Config(ID)
+    if Suite.ActionBarPagingPageAllowed(config, 1, page, claims or Suite.ActionBarPageClaims(config)) then return key, page end
 end
 
 local function TriggerChoices()
@@ -99,19 +101,36 @@ end
 
 local function Status(rules, labels, index)
     if not Suite.ActionBarHomePages[index] then return Tr("Custom paging is not available for this bar.") end
-    if not rules then return Tr("Edit this bar's rule under Macro conditions.") end
-    if #rules == 0 then return Tr("No page switching rules set.") end
-    local lines = {}
-    local config = S.Config(ID)
-    local parsed, why, a, b = Suite.ActionBarPaging(config, index)
-    if parsed == false then
-        lines[1] = Tr("This bar is off; its paging applies once it is on.")
-    elseif not parsed then
-        lines[1] = Tr("Not applied: %s"):format(Tr(why):format(a, b))
+    local config, lines, overrides, claims = S.Config(ID), {}
+    if index == 1 then
+        for _, trigger in ipairs(DRIVER_ORDER) do
+            if (tonumber(config[OLDER[trigger]]) or 0) > 0 then
+                claims = claims or Suite.ActionBarPageClaims(config)
+                local _, page = Page.OlderKey(index, trigger, config, claims)
+                if page then
+                    overrides = overrides or {}
+                    overrides[trigger] = true
+                    lines[#lines + 1] = labels[trigger] .. " \226\128\186 " .. PageLabel(page, index)
+                end
+            end
+        end
     end
-    for _, rule in ipairs(rules) do
-        -- "›", not an arrow: the menu fonts have no arrow glyphs.
-        lines[#lines + 1] = labels[rule.trigger] .. " \226\128\186 " .. PageLabel(rule.page, index)
+    if not rules then
+        lines[#lines + 1] = Tr("Edit this bar's rule under Macro conditions.")
+    elseif #rules > 0 then
+        local parsed, why, a, b = Suite.ActionBarPaging(config, index, claims)
+        if parsed == false then
+            lines[#lines + 1] = Tr("This bar is off; its paging applies once it is on.")
+        elseif not parsed then
+            lines[#lines + 1] = Tr("Not applied: %s"):format(Tr(why):format(a, b))
+        end
+        for _, rule in ipairs(rules) do
+            if not (overrides and overrides[rule.trigger]) then
+                lines[#lines + 1] = labels[rule.trigger] .. " \226\128\186 " .. PageLabel(rule.page, index)
+            end
+        end
+    elseif #lines == 0 then
+        return Tr("No page switching rules set.")
     end
     return table.concat(lines, "\n")
 end
@@ -172,6 +191,8 @@ function Page.Editor(ctx, body, selected, width, resize)
         return rule and not rule.hidden and Read() ~= nil and P.RuleEnabled(ID, rule)
     end
     local function TargetPage()
+        local _, override = Page.OlderKey(selected(), trigger)
+        if override then return override end
         local _, page = Find(Read(), trigger)
         return page or NO_RULE
     end

@@ -27,6 +27,8 @@ end
 local REACHED_ELSEWHERE = {
     -- Shown only while "Use global visibility" is on, inside that found setting.
     { "^actionbars:bar%d+SharedVisibility%.link$" },
+    -- Rows and size repeats "Show this bar"; a search opens its own row under When shown.
+    { "^actionbars:bar%d+Visibility%.layout$" },
     -- The line order lists of the Tooltip lines part (found by the part and its lines).
     { "^tooltipAppearance:tooltipDetails:%a+ContentOrder$" },
     -- The keyword list lives in the "Manage keyword alerts" tool (an action row).

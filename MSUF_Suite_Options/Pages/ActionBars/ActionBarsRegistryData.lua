@@ -121,6 +121,7 @@ Data[#Data + 1] = function(BITS, ALL)
             { "*Layer", B12, "bar_layout", geometry = "layer" },
         },
         { "size",
+            { "*Visibility.layout", B12, false, basics = true, editor = "shownHere" },
             { "*Buttons", B12, "bar_layout", number = true, basics = true, searchWords = "button count slots" },
             { "*Rows", B12, "bar_layout", basics = true, editor = "arrangement",
                 searchWords = "buttons per row columns rows arrangement" },
