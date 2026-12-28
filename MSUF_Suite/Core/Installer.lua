@@ -63,10 +63,10 @@ local function FrameProfileName()
     return type(name) == "string" and name ~= "" and name or DB.GetActiveProfileName()
 end
 
-local function FrameSourceLabel()
+local function FrameSourceLabel(layout)
     if keepFrames then return Text("Current MSUF frames") end
     if defaultFrames then return "MSUF Default" end
-    return Text(Picker.LayoutName(selected))
+    return Text(Picker.LayoutName(layout))
 end
 
 local function AppliedLook()
@@ -531,7 +531,7 @@ local function Build()
         return FactoryProfile(layout), choices, { keepFrames = keepFrames, useScale = target ~= nil,
             look = Picker.HasPaletteChoice(layout) and chosenLook, useRaidEssentials = useRaidEssentials,
             pixelScale = useScale and scalePreset == "pixel" and PreviewPixelScale or nil,
-            scale = target, defaultFrames = defaultFrames, frameSourceLabel = layout ~= selected and Text(Picker.LayoutName(layout)) or FrameSourceLabel(),
+            scale = target, defaultFrames = defaultFrames, frameSourceLabel = FrameSourceLabel(layout),
             frameColorsStep = page == COLORS_STEP, layoutStep = page == 2, modulesStep = page == MODULES_STEP, reviewStep = page == REVIEW_STEP,
             plan = page == COLORS_STEP and InstallPlan() or nil }
     end, FramePreview, function(id)
@@ -706,7 +706,7 @@ local function PaintReview(f)
     f.title:SetText(Text("Review and install"))
     f.body:SetText(InstallPlan())
     local profile = PreviewProfile(f)
-    local layoutName, sourceName = Text(Picker.LayoutName(selected)), FrameSourceLabel()
+    local layoutName, sourceName = Text(Picker.LayoutName(selected)), FrameSourceLabel(selected)
     local styleName = Suite.InstallerProfiles.LookLabel(chosenLook)
     f.review[1].title:SetText(Text("Preset"))
     f.review[1].detail:SetText(sourceName == layoutName

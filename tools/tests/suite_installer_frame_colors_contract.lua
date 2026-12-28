@@ -125,6 +125,16 @@ for _, forever in ipairs({ false, true }) do
     local panel = f.layoutPreview
     assert(panel.frames("preMidnight") == frames and f.preMidnight.mark:GetText() == suite.Text("Selected"))
     assert(panel.frameSource:GetText() == title, "preset source was labelled " .. panel.frameSource:GetText())
+    f.hoverPreset("blizzard")
+    assert(panel.layoutScene.layout == "blizzard" and panel.frameSource:GetText() == suite.Text(suite.InstallerProfiles.LayoutName("blizzard")))
+    f.hoverPreset()
+    assert(panel.frameSource:GetText() == title)
+    f.currentFrames.scripts.OnClick()
+    f.hoverPreset("nexus")
+    assert(panel.layoutScene.layout == "nexus" and panel.layoutScene.player.width == old.player.width)
+    assert(panel.frameSource:GetText() == suite.Text("Current MSUF frames"), "hover relabelled current frames")
+    f.hoverPreset()
+    f.presetFrames.scripts.OnClick()
     assert(FrameRegion(panel, "Party"), "missing party sample").scripts.OnClick()
     assert(f.step:GetText() == "2 / 5" and panel.frameSource:GetText() == title)
     assert(panel.frameColorFrames.player.width == frames.player.width and panel.frameColorFrames.player.healthColorMode == "DARK")
@@ -175,6 +185,10 @@ for _, forever in ipairs({ false, true }) do
     -- specific to the authored frames. They must never reshape MSUF Default.
     local panel = f.layoutPreview
     local width = assert(FrameRegion(panel, "Player")):GetWidth()
+    f.hoverPreset("nexus")
+    assert(panel.layoutScene.layout == "nexus" and panel.layoutScene.player.width == Source().player.width)
+    assert(panel.frameSource:GetText() == f.defaultFrames.caption:GetText(), "hover relabelled default frames")
+    f.hoverPreset()
     for _, row in ipairs(suite.InstallerProfiles.Layouts) do
         f[row[1]].scripts.OnClick()
         assert(panel.frameSource:GetText() == f.defaultFrames.caption:GetText(), "stale frame source for " .. row[1])
