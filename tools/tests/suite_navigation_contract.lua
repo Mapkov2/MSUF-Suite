@@ -103,6 +103,7 @@ SlashCmdList = {}
 local loggedIn, combat = false, false
 IsLoggedIn = function() return loggedIn end
 InCombatLockdown = function() return combat end
+do local now = 0 GetTimePreciseSec = function() now = now + 1 return now end end
 UnitAffectingCombat = function() return combat end
 LoggingCombat = function() return false end
 GetInstanceInfo = function() return "outside", "none", 0 end
