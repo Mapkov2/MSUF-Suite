@@ -40,6 +40,18 @@ assert(snapshot.actionbars and not snapshot.actionbars.transientCache and not sn
     "only catalog rules enter the synthetic root; nameplates never enter it")
 assert(not provider.Allows({"suiteModules","nameplates","enabled"}))
 assert(not provider.Allows({"suiteModules","actionbars","transientCache"}))
+-- Saving or discarding a position must also work before the optional meter loads.
+do
+    local s, modules = Suite.Suite, Suite.DB.suite.modules
+    local meter = modules.damageMeter
+    local original = meter.w1X
+    assert(not s.instances.damageMeter and snapshot.damageMeter.w1X == original)
+    assert(s.ResetKeys("damageMeter", { w1X = original - 1 }) and meter.w1X == original - 1)
+    recording = true
+    assert(provider.Restore(modules, snapshot))
+    recording = false
+    assert(meter.w1X == original and modules.damageMeter == meter and not s.instances.damageMeter)
+end
 local enabled=Suite.SuiteCatalog.actionbars.rules.enabled
 assert(provider.Check({"suiteModules","actionbars","enabled"},false,false)==false,
     "false is a valid checked setting")

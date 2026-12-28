@@ -303,7 +303,7 @@ local function Restore(target, source)
     local recording = P.IsRecording()
     if recording and prepared.damageMeter and Suite.DB and Suite.DB.suite and target == Suite.DB.suite.modules then
         local meter = Suite.Suite.instances and Suite.Suite.instances.damageMeter
-        if meter and meter.BeforeSettingsWrite then meter:BeforeSettingsWrite(target.damageMeter, prepared.damageMeter, true) end
+        if meter then meter:BeforeSettingsWrite(target.damageMeter, prepared.damageMeter, true) end
     end
     for id, values in pairs(prepared) do
         local config = target[id]
