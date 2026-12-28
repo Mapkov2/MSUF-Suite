@@ -32,7 +32,7 @@ local function Conditions(catalog, keys, config, reasons)
     end
     local faded = config[keys.hiddenAlpha]
     if type(faded) == "number" and faded > 0 then
-        reasons[#reasons + 1] = NS.Text("Hidden, this bar fades to %d%% opacity instead of disappearing."):format(faded)
+        reasons[#reasons + 1] = NS.Text("When hidden, this bar has at most %d%% opacity."):format(faded)
     end
     if config[keys.hoverShow] == true and not config[keys.followCursor] then
         reasons[#reasons + 1] = NS.Text("Pointing at this bar shows it while it is hidden or faded.")

@@ -626,7 +626,7 @@ do
     end
     config.ess_hiddenAlpha, config.ess_hoverShow = 30, true
     local text = Reason()
-    Check(text:find("Hidden, this bar fades to 30% opacity instead of disappearing.", 1, true)
+    Check(text:find("When hidden, this bar has at most 30% opacity.", 1, true)
         and text:find("Pointing at this bar shows it while it is hidden or faded.", 1, true), "fade and mouseover reasons")
     config.ess_followCursor=true
     Check(not Reason():find("Pointing at this bar",1,true),"cursor bars never promise mouseover")
