@@ -605,10 +605,12 @@ local function CheckValues(spec, values)
     end
     return clean
 end
-local function StoreValues(spec, id, clean)
-    local config = S.Config(id)
+local function StoreValues(spec, id, clean, replace, bundle)
+    local config, meter = S.Config(id), id == "damageMeter" and S.instances[id]
+    if meter and meter.BeforeSettingsWrite then meter:BeforeSettingsWrite(config, clean, replace, bundle) end
+    if replace then for key in pairs(config) do config[key] = nil end end
     for key, value in pairs(clean) do config[key] = value end
-    if spec.rules.classStyle and clean.classStyle == nil then
+    if not replace and spec.rules.classStyle and clean.classStyle == nil then
         for key in pairs(clean) do
             if spec.rules[key].color then
                 config.classStyle = false
@@ -627,9 +629,7 @@ local function SaveBundle(db, id)
 end
 
 local function RestoreBundle(db, id, bundle)
-    local config = S.Config(id)
-    for key in pairs(config) do config[key] = nil end
-    for key, value in pairs(bundle.config) do config[key] = value end
+    StoreValues(S.catalog[id], id, bundle.config, true, bundle)
     if bundle.looks then
         Looks.Records(db)[id] = bundle.look
     elseif type(db.moduleLooks) == "table" then
@@ -640,7 +640,7 @@ end
 
 local function ApplyBatch(db, spec, id, clean, confirm)
     local bundle = confirm and SaveBundle(db, id)
-    local config = StoreValues(spec, id, clean)
+    local config = StoreValues(spec, id, clean, false, bundle)
     -- An explicit imported palette takes precedence over the global look.
     S.SettleLook(db, id, clean, config)
     Looks.RefreshClassColor()

@@ -62,6 +62,31 @@ function D.WindowHeight(win)
     return height, rows
 end
 
+local floor, max, min = math.floor, math.max, math.min
+-- Explicit offsets can precede the next placement while the window is disabled.
+local function Rescaled(rule, offset, from, to)
+    return max(rule.min, min(rule.max, floor(offset * from / to + .5)))
+end
+local function RescaledOffsets(c, keys, previous, scale)
+    local rules = S.catalog[M.id].rules
+    return Rescaled(rules[keys.X], c[keys.X], previous, scale),
+        Rescaled(rules[keys.Y], c[keys.Y], previous, scale)
+end
+function D.ApplyScale(win, c, keys, scale)
+    local pending = win.pendingOffsetScale
+    local previous = pending or win.cfgScale
+    if win.placedConfig == c then D.RememberOffsetScale(win) end
+    if scale ~= win.cfgScale then
+        win.cfgScale = scale
+        win.frame:SetScale(scale)
+    end
+    if not previous or previous == scale or win.placedConfig ~= c or win.zoomOffsetScale then return end
+    local x, y = pending and win.pendingX or win.placedX, pending and win.pendingY or win.placedY
+    if x == c[keys.X] and y == c[keys.Y] then
+        c[keys.X], c[keys.Y] = RescaledOffsets(c, keys, previous, scale)
+    end
+end
+
 -- Resolve the unsnapped edges in UIParent units. Rounding each window's
 -- height separately lets two stacked windows drift from an equal-height
 -- neighbor. Snap the edges of the composed layout before taking differences.
@@ -70,7 +95,16 @@ local function WindowRect(win)
     local scale = c[keys.Scale] / 100
     local width, height = c[keys.Width] * scale, D.WindowHeight(win) * scale
     local parent = D.AnchorParent(win.index)
-    if not parent then return c[keys.X] * scale, c[keys.Y] * scale, width, height, scale end
+    if not parent then
+        -- A zoom-only variant owns the scale but neither offset. Project the saved
+        -- pair for layout only, so copies and the next patch still see its exact units.
+        local base = win.zoomOffsetScale
+        if base and base ~= scale then
+            local x, y = RescaledOffsets(c, keys, base, scale)
+            return x * scale, y * scale, width, height, scale
+        end
+        return c[keys.X] * scale, c[keys.Y] * scale, width, height, scale
+    end
     local anchor, gap = anchors[c[keys.AnchorSide]] or anchors[1], c[keys.AnchorGap] or 8
     local x, y, parentWidth, parentHeight = WindowRect(parent)
     local dx, dy = anchor[3], anchor[4]
@@ -88,8 +122,101 @@ local function Snap(value, pixel)
     return pixel and math.floor(value / pixel + .5) * pixel or value
 end
 
-function D.PlaceWindow(win)
+-- A variant can consume a dormant window's offsets before its base is restored.
+-- Save the unit on the first change, independently of the already overlaid zoom.
+function D.RememberOffsetScale(win)
+    if win.recordedOffsetScale == nil and NS.ProfileVariants and NS.ProfileVariants.IsRecording() then
+        win.recordedOffsetScale = win.pendingOffsetScale or win.cfgScale
+    end
+end
+
+-- Bind the unit to its pair. Core can replace that pair again before the next placement.
+local function PendingPosition(win, scale, x, y)
+    win.pendingOffsetScale, win.pendingX, win.pendingY = scale, x, y
+end
+
+local function WriteOffsetScale(win, keys, config, values)
+    local scale = (values[keys.Scale] or config[keys.Scale]) / 100
+    local x, y = values[keys.X] or config[keys.X], values[keys.Y] or config[keys.Y]
+    if not win.pendingOffsetScale and scale == win.cfgScale and x == win.placedX and y == win.placedY then return end
+    D.RememberOffsetScale(win)
+    PendingPosition(win, scale, x, y)
+end
+
+-- Core has already replaced the previous overlay. The original unit follows
+-- inherited offsets across zoom changes, even when the frame stays hidden.
+function M:ApplyVariantOffsets(source, entry)
+    local c = self.config
+    for i = 1, D.MAX do
+        local win, keys = D.windows[i], D.KEYS[i]
+        if win and win.placedConfig == c then
+            local base = win.variantBaseScale or win.zoomOffsetScale
+            local explicit, zoom
+            if source then explicit, zoom = source(entry, keys.X, keys.Y, keys.Scale) end
+            if zoom then
+                win.zoomOffsetScale = base or win.pendingOffsetScale or win.cfgScale
+                win.variantBaseScale = nil
+            else
+                if win.zoomOffsetScale then win.zoomOffsetScale = nil end
+                -- Recording temporarily lifts the live overlay. Its own restore is separate.
+                if base and (entry or not explicit) then
+                    PendingPosition(win, base, c[keys.X], c[keys.Y])
+                    win.variantBaseScale = nil
+                end
+                if explicit then
+                    if not entry then win.variantBaseScale = base or win.pendingOffsetScale or win.cfgScale end
+                    WriteOffsetScale(win, keys, c, c)
+                end
+            end
+        end
+    end
+end
+
+function M:BeforeSettingsWrite(config, values, restoring, bundle)
+    local all, byIndex = restoring or bundle, D.KEYS
+    for i = 1, D.MAX do
+        local keys = byIndex[i]
+        local offset = values[keys.X] or values[keys.Y]
+        local win = (all or offset) and D.windows[i]
+        if win and win.placedConfig == config then
+            if restoring then
+                local scale
+                if bundle then
+                    -- The rejected batch may have created or first bound this frame.
+                    scale = bundle[keys.Scale] or values[keys.Scale] / 100
+                else
+                    -- A displayed base was already placed at its saved zoom. Hidden windows can still owe a conversion.
+                    if not values.enabled or i > (values.windowCount or 0) then
+                        scale = win.recordedOffsetScale
+                        if scale == nil then scale = win.pendingOffsetScale or win.cfgScale end
+                    end
+                    scale = scale or values[keys.Scale] and values[keys.Scale] / 100
+                    win.recordedOffsetScale = nil
+                end
+                PendingPosition(win, scale, values[keys.X], values[keys.Y])
+            else
+                if bundle then bundle[keys.Scale] = win.zoomOffsetScale or win.pendingOffsetScale or win.cfgScale end
+                if offset then WriteOffsetScale(win, keys, config, values) end
+            end
+        end
+    end
+end
+
+function D.PlaceWindow(win, journal)
     local c, keys, frame = M.config, D.KEYS[win.index], win.frame
+    if win.placedConfig ~= c then
+        win.variantBaseScale, win.recordedOffsetScale, win.zoomOffsetScale = nil, nil, nil
+        local variants = NS.ProfileVariants
+        if variants and variants.IsRecording() then
+            win.recordedOffsetScale = false
+        elseif variants and variants.InitialMeterScale and journal ~= false then
+            local target = c[keys.Scale] / 100
+            local base, explicit
+            base, explicit, journal = variants.InitialMeterScale(keys, target, journal)
+            if explicit then win.variantBaseScale = base
+            elseif base then win.zoomOffsetScale = base end
+        end
+    end
     local x, y, width, height, scale, parent, anchor, gap = WindowRect(win)
     local pixel = S.PixelUnit()
     local right, bottom = Snap(x, pixel), Snap(y, pixel)
@@ -102,9 +229,53 @@ function D.PlaceWindow(win)
             (Snap(edgeX, pixel) - Snap(edgeX - dx, pixel)) / scale,
             (Snap(edgeY, pixel) - Snap(edgeY - dy, pixel)) / scale)
     else
-        frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", right / scale, bottom / scale)
+        right, bottom = right / scale, bottom / scale
+        frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", right, bottom)
+    end
+    -- Keep the actual snapped point separately from the exact profile pair.
+    -- A parent-relative drag already captures its own screen origin.
+    if not parent and win.zoomOffsetScale and win.zoomOffsetScale ~= scale then
+        win.zoomPointX, win.zoomPointY = right, bottom
+    elseif win.zoomPointX then
+        win.zoomPointX, win.zoomPointY = nil, nil
     end
     win.placedConfig, win.placedX, win.placedY = c, c[keys.X], c[keys.Y]
+    if win.pendingOffsetScale then win.pendingOffsetScale, win.pendingX, win.pendingY = nil, nil, nil end
+    return journal
+end
+
+-- Both inputs report frame units. Preserve the exact stored value on an
+-- unchanged axis, even if its projected point needed a second, pixel-grid rounding.
+function D.StoredWindowPosition(win, keys, x, y)
+    local base, scale = win.zoomOffsetScale, win.cfgScale
+    if not base or base == scale then return floor(x + .5), floor(y + .5) end
+    local oldX, oldY = win.zoomPointX, win.zoomPointY
+    local c = M.config
+    return oldX and floor(x + .5) == floor(oldX + .5) and c[keys.X] or floor(x * scale / base + .5),
+        oldY and floor(y + .5) == floor(oldY + .5) and c[keys.Y] or floor(y * scale / base + .5)
+end
+
+function D.MoveWindow(win, keys, x, y, request)
+    if (request.deltaX or 0) == 0 and (request.deltaY or 0) == 0 and D.AnchorParent(win.index) then
+        D.PlaceWindow(win)
+        return true
+    end
+    if not win.zoomOffsetScale or win.zoomOffsetScale == win.cfgScale then return end
+    -- Edit Mode adds a frame-space delta to the saved origin. Apply that
+    -- same delta to the displayed point, leaving the undo snapshot intact.
+    if win.zoomPointX then
+        local origin = request.state.origin or request.state.values
+        x, y = win.zoomPointX + (x - origin[keys.X]), win.zoomPointY + (y - origin[keys.Y])
+    end
+    if request.phase == "commit" then
+        x, y = D.StoredWindowPosition(win, keys, x, y)
+        return S.CommitEditPosition(M.id, { [keys.X] = x, [keys.Y] = y, [keys.AnchorWindow] = 1 })
+    end
+    if win.zoomPointX then
+        win.frame:ClearAllPoints()
+        win.frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", x, y)
+        return true
+    end
 end
 
 -- Another row count repaints from the cache.

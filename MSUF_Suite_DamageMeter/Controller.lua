@@ -587,7 +587,7 @@ function D.EvaluateVisibility(refreshParty)
     if M.preview ~= true and M.preview and M.preview > c.windowCount then M.preview = false end
     M.forced = M.preview == true or (S.editMode == true and not M.inCombat)
     D.ReadLoadConditions()
-    local any = false
+    local any, journal = false
     for i = 1, D.MAX do
         local win = D.windows[i]
         local show, prepareCombat = false, false
@@ -595,7 +595,7 @@ function D.EvaluateVisibility(refreshParty)
         if previewed then show = true elseif i <= c.windowCount then show, prepareCombat = D.WindowLoadState(i) end
         if show and not win then
             win = D.EnsureWindow(i)
-            D.SyncWindow(win)
+            journal = D.SyncWindow(win, journal)
         end
         if win then
             win.previewed = previewed
@@ -669,6 +669,7 @@ function M:Refresh()
     M.styleGen = M.styleGen + 1
     D.BuildStyle()
     M.available, M.reason = S.DamageMeterAvailability()
+    local journal
     for i = 1, c.windowCount do
         local win = D.EnsureWindow(i)
         local layer = c["w" .. i .. "Layer"]
@@ -679,7 +680,7 @@ function M:Refresh()
         S.ApplyOwnedChildLayer(win.grip, win.frame, layer, 12, restored)
         if win.panel then S.ApplyOwnedChildLayer(win.panel, win.frame, layer, 5, restored) end
         D.PrepareEntrance(win)
-        D.SyncWindow(win)
+        journal = D.SyncWindow(win, journal)
     end
     SyncHistoryAnchor(D.windows[1] and D.windows[1].header)
     D.HideTip()
@@ -751,12 +752,9 @@ local function Movers()
                 local x, y = D.ScreenOffsets(win.frame)
                 if x then origin[keys.X], origin[keys.Y] = x, y end
             end,
-            move = function(_, _, request)
+            move = function(x, y, request)
                 local win = D.windows[index]
-                if win and (request.deltaX or 0) == 0 and (request.deltaY or 0) == 0 and D.AnchorParent(index) then
-                    D.PlaceWindow(win)
-                    return true
-                end
+                if win then return D.MoveWindow(win, keys, x, y, request) end
             end,
             moveValues = { [keys.AnchorWindow] = 1 },
             resetKeys = { keys.AnchorWindow },

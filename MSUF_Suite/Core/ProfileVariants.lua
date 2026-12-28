@@ -301,6 +301,10 @@ local function Restore(target, source)
         target = root.__index
     end
     local recording = P.IsRecording()
+    if recording and prepared.damageMeter and Suite.DB and Suite.DB.suite and target == Suite.DB.suite.modules then
+        local meter = Suite.Suite.instances and Suite.Suite.instances.damageMeter
+        if meter and meter.BeforeSettingsWrite then meter:BeforeSettingsWrite(target.damageMeter, prepared.damageMeter, true) end
+    end
     for id, values in pairs(prepared) do
         local config = target[id]
         if type(config) ~= "table" then
@@ -388,14 +392,80 @@ local function CleanPatch(patch)
     return kept or patch
 end
 
+-- Query the selected patch only at application. Equal numbers alone cannot tell a zoom from a position.
+local meterPath = { "suiteModules", "damageMeter" }
+local function MeterSource(entry, x, y, scale)
+    if entry then
+        for _, field in ipairs(entry.patch) do
+            local path = field.path
+            if path[1] == "suiteModules" and path[2] == "damageMeter" and (path[3] == x or path[3] == y) then return true end
+        end
+    elseif V.Source then
+        meterPath[3] = x
+        if V.Source(meterPath) then return true end
+        meterPath[3] = y
+        if V.Source(meterPath) then return true end
+        if scale then
+            meterPath[3] = scale
+            return nil, V.Source(meterPath)
+        end
+    end
+end
+
+-- The first placement has no frame scale to inherit. Read the base only for an
+-- overlaid zoom, sharing Core's journal within this one window synchronization pass.
+function P.InitialMeterScale(keys, scale, journal)
+    if not journal then
+        if not V or not V.BaseJournal or not V.Source or not V.HasExternalOverlay("suiteModules")
+            or Suite.Database.GetActiveProfileName() ~= Suite.HostBridge.ActiveFrameProfileName() then
+            return nil, nil, false
+        end
+        meterPath[3] = keys.Scale
+        if not V.Source(meterPath) then
+            if MeterSource(nil, keys.X, keys.Y) then return scale, true end
+            return
+        end
+        journal = V.BaseJournal(Suite.HostBridge.CurrentFrameProfile())
+        if not journal then return nil, nil, false end
+    end
+    local explicit, base
+    for _, record in pairs(journal) do
+        local path = record.path
+        if path[1] == "suiteModules" and path[2] == "damageMeter" then
+            local key = path[3]
+            if key == keys.Scale then
+                local rule = Suite.SuiteCatalog.damageMeter.rules[key]
+                base = (Suite.Suite.CheckProfileValue(rule, record.base) or rule.default) / 100
+            elseif key == keys.X or key == keys.Y then
+                explicit = true
+            end
+            if explicit and base then break end
+        end
+    end
+    return base or (explicit and scale), explicit, journal
+end
+
 local function Apply(reason)
     if Suite.suppressProfileSync or Suite.Database.GetActiveProfileName() ~= Suite.HostBridge.ActiveFrameProfileName() then return end
     local overlay = V.HasExternalOverlay("suiteModules")
-    local relevant = overlay or hadOverlay or V.IsRecording()
+    local previous = hadOverlay
+    local relevant = overlay or previous or V.IsRecording()
         or (type(reason) == "string" and reason:match("^PROFILE_VARIANTS?_EDIT"))
     hadOverlay = overlay
     if reason == "SUITE_PROFILE_VARIANT_ACTIVATE" or not Suite.Suite.started then return end
-    if relevant then Suite.Suite.ApplyAll() end
+    if not relevant then return end
+    local meter = Suite.Suite.instances and Suite.Suite.instances.damageMeter
+    if meter and meter.ApplyVariantOffsets and meter.config and meter.config == Suite.DB.suite.modules.damageMeter then
+        if overlay then
+            meter:ApplyVariantOffsets(MeterSource)
+        elseif reason == "PROFILE_VARIANT_EDIT_BEGIN" and V.RecordingName and V.Find then
+            local entry = V.Find(Suite.HostBridge.CurrentFrameProfile(), V.RecordingName())
+            meter:ApplyVariantOffsets(entry and MeterSource, entry)
+        elseif previous then
+            meter:ApplyVariantOffsets()
+        end
+    end
+    Suite.Suite.ApplyAll()
 end
 
 -- Every core export this adapter uses. A core without them (Main MSUF, an

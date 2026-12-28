@@ -158,7 +158,7 @@ end
 
 -- Settings are the authority; runtime picks and overlays survive a Refresh
 -- while the saved value is unchanged.
-function D.SyncWindow(win)
+function D.SyncWindow(win, journal)
     local c, keys = M.config, D.KEYS[win.index]
     local meterType = c[keys.Type] - 1
     if meterType ~= win.cfgType then
@@ -176,8 +176,9 @@ function D.SyncWindow(win)
         D.CloseBreakdown(win, true)
         win.offset, win.dirty = 0, true
     end
-    D.ApplyScale(win)
-    D.PlaceWindow(win)
+    local scale = c[keys.Scale] / 100
+    if scale ~= win.cfgScale or win.pendingOffsetScale then D.ApplyScale(win, c, keys, scale) end
+    return D.PlaceWindow(win, journal)
 end
 
 -- A lower-numbered parent makes all saved and imported anchor graphs acyclic.
@@ -185,28 +186,6 @@ function D.AnchorParent(index)
     local value = M.config[D.KEYS[index].AnchorWindow]
     local parent = Finite(value) and value - 1 or 0
     if parent > 0 and parent < index then return D.windows[parent] end
-end
-
--- The saved offsets are in the window's own scale (MSUF Edit Mode divides its
--- drag by the frame's scale). A new scale therefore rewrites them, and the
--- corner the window hangs from stays where the player put it. Only a scale
--- edit does that: a profile change, import or reset brings offsets of its own,
--- which PlaceWindow has not placed yet.
-local function Rescaled(rule, offset, from, to)
-    return max(rule.min, min(rule.max, floor(offset * from / to + .5)))
-end
-
-function D.ApplyScale(win)
-    local c, keys = M.config, D.KEYS[win.index]
-    local scale, previous = c[keys.Scale] / 100, win.cfgScale
-    if scale == previous then return end
-    win.cfgScale = scale
-    win.frame:SetScale(scale)
-    if previous and win.placedConfig == c and win.placedX == c[keys.X] and win.placedY == c[keys.Y] then
-        local rules = S.catalog[M.id].rules
-        c[keys.X] = Rescaled(rules[keys.X], c[keys.X], previous, scale)
-        c[keys.Y] = Rescaled(rules[keys.Y], c[keys.Y], previous, scale)
-    end
 end
 
 -- Half a unit counts as a whole one, as in the height a resize saves (D.SaveGeometry).
@@ -709,8 +688,7 @@ local function Round(value) return floor(value + .5) end
 function D.ScreenOffsets(frame)
     local right, bottom = frame:GetRight(), frame:GetBottom()
     local parentRight, parentBottom = UIParent:GetRight(), UIParent:GetBottom()
-    -- The frame's edges are in its own scale, UIParent's in the screen's: the
-    -- offsets are saved in the window's scale (see D.ApplyScale).
+    -- Return frame units. During a zoom-only overlay the profile still uses its base scale.
     local screenScale, frameScale = UIParent:GetEffectiveScale(), frame:GetEffectiveScale()
     if not (Finite(right) and Finite(bottom) and Finite(parentRight) and Finite(parentBottom)
         and Finite(screenScale) and Finite(frameScale) and frameScale > 0) then return end
@@ -727,7 +705,7 @@ function D.SaveGeometry(win, sized)
     end
     local values = {}
     if not D.AnchorParent(win.index) then
-        values[keys.X], values[keys.Y] = Round(x), Round(y)
+        values[keys.X], values[keys.Y] = D.StoredWindowPosition(win, keys, x, y)
     end
     if sized then
         local width, height = frame:GetWidth(), frame:GetHeight()

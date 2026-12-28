@@ -346,11 +346,115 @@ do
         end
         return true
     end
+    function Region:SetScale(scale) self.scale = scale end
+    function Region:GetScale() return self.scale or 1 end
+    function Region:GetEffectiveScale() return self.scale or 1 end
+    -- The provider sees the new journal before Refresh creates the fourth and fifth windows.
+    local id, previous = "damageMeter", NS.ProfileVariants
+    local owner, party, otherOverlay, zoom
+    local function yes() return true end
+    local function noop() end
+    local zoomJournal = { { path = { "suiteModules", id, "w4Scale" }, base = 125 } }
+    local journal = { { path = { "suiteModules", id, "w5Scale" }, base = 100 },
+        { path = { "suiteModules", id, "w5X" }, base = -20 } }
+    local V = { BaseSnapshot = noop, Restore = noop, ResolveCurrent = noop, IsMaterialized = noop,
+        IsRecording = function() return false end, HasExternalOverlay = function() return zoom or party or otherOverlay end,
+        BaseJournal = function() return zoom and zoomJournal or party and journal end,
+        Source = function(path)
+            if zoom and path[2] == id and path[3] == "w4Scale" then return "Raid" end
+            if party and path[2] == id and (path[3] == "w1X" or path[3] == "w5X" or path[3] == "w5Scale") then return "Group" end
+        end }
+    local function services()
+        return { RegisterExternal = function(_, callbacks) owner = callbacks end }, V,
+            { RegisterModule = noop, RebaseExternal = noop }, { Apply = noop }
+    end
+    local adapter = { DB = NS.DB, Database = { GetActiveProfileName = yes }, Dispatch = NS.Dispatch, SuiteOrder = {},
+        HostBridge = { ActiveFrameProfileName = yes, CurrentFrameProfile = yes, ProfileVariantServices = services },
+        SuiteCatalog = S.catalog, Suite = { started = true, instances = S.instances, CheckProfileValue = S.CheckProfileValue,
+            ApplyAll = function() S.Apply(id, true) end } }
+    assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", adapter)
+    assert(adapter.ProfileVariants.Register() and not D.windows[4] and not D.windows[5])
+    Settings({ w4Scale = 125, w4X = -24, w4Y = 16, w4AnchorWindow = 1 })
+    NS.ProfileVariants, zoom, c.w4Scale = adapter.ProfileVariants, true, 200
+    owner.Apply("SUITE_PROFILE_VARIANT_ACTIVATE")
     local fiveRows = M.style.headerSpace + 2 + 5 * M.style.barHeight + 4 * M.style.spacing
     group.raid = false
     Settings({ windowCount = 4, w1ClickThrough = 2, w2ClickThrough = 1, w4ClickThrough = 2, w4Type = 1,
         w4Height = fiveRows, w4RaidRows = 14, visibility = D.VISIBILITY.COMBAT })
     local extra = D.windows[4]
+    local corner = extra.frame.points[1]
+    local screenX, screenY = D.WindowScreenPosition(extra)
+    assert(extra.frame.scale == 2 and screenX == -15 and screenY == 10 and corner[4] == -15 and corner[5] == 10,
+        "first zoom inherited the wrong unit: " .. screenX .. "," .. screenY)
+    assert(c.w4X == -24 and c.w4Y == 16, "temporary zoom rewrote base offsets: " .. c.w4X .. "," .. c.w4Y)
+    -- A drag supplies frame units. Only the stored position belongs to the base zoom.
+    do
+        local frame = extra.frame
+        local function Position(x, y, savedX, savedY, label)
+            local point = frame.points[1]
+            assert(point[4] == x and point[5] == y and c.w4X == savedX and c.w4Y == savedY,
+                label .. " frame " .. point[4] .. "," .. point[5] .. " profile " .. c.w4X .. "," .. c.w4Y)
+        end
+        frame.right, frame.bottom = 1920 / 2 - 20, 15
+        D.SaveGeometry(extra, false)
+        Position(-20, 15, -32, 24, "zoom drag")
+        Settings({ w4X = -24, w4Y = 16 })
+        local _, elements = debug.getupvalue(MSUF_EditModeAPI.RegisterElement, 1)
+        local mover = assert(elements.window4)
+        frame.right, frame.bottom = 1920 / 2 - 15, 10
+        local state = mover.captureState()
+        local move = { state = state, deltaX = -10, deltaY = 10, phase = "preview" }
+        assert(mover.movePosition(move))
+        Position(-20, 15, -24, 16, "zoom preview")
+        move.phase = "commit"
+        assert(mover.movePosition(move))
+        Position(-20, 15, -32, 24, "zoom commit")
+        assert(mover.restoreState(state))
+        Position(-15, 10, -24, 16, "zoom undo")
+        -- Preserving a rounded axis requires its original value, not an inverse projection.
+        Settings({ w4X = -23, w4Y = 17 })
+        frame.right, frame.bottom = 1920 / 2 - 20, 11
+        D.SaveGeometry(extra, false)
+        Position(-20, 11, -32, 17, "drag X only")
+        local horizontal = { state = mover.captureState(), deltaX = 10, deltaY = 0, phase = "commit" }
+        assert(mover.movePosition(horizontal))
+        Position(-15, 11, -24, 17, "edit X only")
+        -- At 50%, inherited Y=17 projects to 43 and snaps to 44. A horizontal drag
+        -- must preserve the rendered 44 and the original 17 on both input paths.
+        c.w4Scale = 50
+        owner.Apply("GROUP_ROSTER_UPDATE")
+        for saved = 16, 17 do
+            local visible = saved == 16 and 40 or 44
+            Settings({ w4Y = saved })
+            Position(-60, visible, -24, saved, "pixel-snapped origin")
+            frame.right, frame.bottom = 1920 / .5 - 80, visible
+            D.SaveGeometry(extra, false)
+            Position(-80, visible, -32, saved, "pixel-snapped drag")
+            Settings({ w4X = -24 })
+            frame.right = 1920 / .5 - 60
+            local snapped = { state = mover.captureState(), deltaX = -10, deltaY = 0, phase = "preview" }
+            assert(mover.movePosition(snapped))
+            Position(-80, visible, -24, saved, "pixel-snapped preview")
+            snapped.phase = "commit"
+            assert(mover.movePosition(snapped))
+            Position(-80, visible, -32, saved, "pixel-snapped commit")
+            assert(mover.restoreState(snapped.state))
+            Position(-60, visible, -24, saved, "pixel-snapped undo")
+        end
+        Settings({ w4X = -24, w4Y = 16 })
+    end
+    zoom, c.w4Scale, c.windowCount = false, 125, 2
+    -- The base must already be correct before a hidden window is synchronized again.
+    owner.Apply("GROUP_ROSTER_UPDATE")
+    assert(c.w4Scale == 125 and c.w4X == -24 and c.w4Y == 16,
+        "hidden base after zoom: " .. c.w4X .. "," .. c.w4Y)
+    assert(S.SetMany(id, { windowCount = 4, w4X = -40 }))
+    assert(c.w4X == -40 and c.w4Y == 16 and extra.frame.points[1][5] == 16, "X-only edit inherited zoomed Y")
+    assert(S.Set(id, "w4X", -24))
+    S.Apply(id, true)
+    NS.ProfileVariants = previous
+    corner = extra.frame.points[1]
+    assert(c.w4X == -24 and c.w4Y == 16 and corner[4] == -24 and corner[5] == 16, "first zoom changed the base")
     assert(extra.capacity == 5 and not extra.shown and #extra.rows == 5,
         "a combat-only window should prepare five visible slots without showing")
     group.raid = true
@@ -394,19 +498,52 @@ do
     assert(All(win, false))
     Settings({ w1ClickThrough = 1, windowCount = 2 })
     assert(All(win, true), "Never gives the mouse back")
-    -- A details panel made while the window is click-through lets the clicks through too.
-    Settings({ windowCount = 5, w5Type = 1, w5OwnSpells = true, w5ClickThrough = 3 })
+    Settings({ w1Scale = 100, w1X = -20, w1Y = 20, w1AnchorWindow = 1, w5Scale = 100, w5X = -20, w5Y = 20,
+        w5AnchorWindow = 1, w5Type = 1, w5OwnSpells = true, w5ClickThrough = 3 })
+    NS.ProfileVariants = adapter.ProfileVariants
+    for pass = 1, 2 do
+        party, otherOverlay, c.windowCount, c.w1Scale, c.w5Scale = true, pass == 2, 5, 150, 150
+        owner.Apply("GROUP_ROSTER_UPDATE")
+        local fresh = D.windows[5]
+        assert(fresh.bd.own and fresh.panel and All(fresh, false), "a new details panel took the mouse of a click-through window")
+        assert(win.frame.scale == 1.5 and c.w1X == -20 and c.w1Y == 20 and fresh.frame.scale == 1.5 and c.w5X == -20)
+        party, c.windowCount, c.w1Scale, c.w5Scale = false, pass == 1 and 2 or 5, 100, 100
+        c.w1X, c.w1Y, c.w5X, c.w5Y = -20, 20, -20, 20
+        owner.Apply("GROUP_ROSTER_UPDATE")
+        if pass == 1 then assert(S.Set(id, "windowCount", 5)) end
+        for _, i in ipairs({ 1, 5 }) do
+            local frame, k = D.windows[i].frame, "w" .. i
+            local point = frame.points[1]
+            assert(frame.scale == 1 and c[k.."X"] == -20 and c[k.."Y"] == 20 and point[4] == -20 and point[5] == 20,
+                "leaving a variant rescaled w" .. i .. ": " .. c[k.."X"] .. "," .. c[k.."Y"])
+        end
+    end
+    NS.ProfileVariants = previous
     local fresh = D.windows[5]
-    assert(fresh.bd.own and fresh.panel and All(fresh, false), "a new details panel took the mouse of a click-through window")
     Settings({ w5OwnSpells = false, w5ClickThrough = 1, windowCount = 2 })
     assert(All(fresh, true), "the details panel did not get the mouse back")
+    -- A newly selected profile has not yet bound this dormant fifth window.
+    local modules = NS.DB.suite.modules
+    local nextProfile = NS.CopyValue(c)
+    modules[id] = nextProfile
+    S.Apply(id, true)
+    assert(nextProfile.windowCount == 2 and fresh.placedConfig ~= nextProfile)
+    local rejected
+    assert(not S.SetMany(id, { windowCount = 5, w5Scale = 150, w5X = -20, w5Y = 20 }, function()
+        rejected = fresh.placedConfig == nextProfile and fresh.cfgScale == 1.5
+        return false
+    end))
+    assert(rejected and nextProfile.windowCount == 2 and nextProfile.w5Scale == 100)
+    assert(S.Set(id, "windowCount", 5))
+    local point = fresh.frame.points[1]
+    assert(nextProfile.w5X == -20 and nextProfile.w5Y == 20 and point[4] == -20 and point[5] == 20,
+        "rejected first binding changed offsets: " .. nextProfile.w5X .. "," .. nextProfile.w5Y)
+    modules[id] = c
+    S.Apply(id, true)
 end
 
 ------------------------------------------------------------------ window scale keeps the saved position
 do
-    function Region:SetScale(scale) self.scale = scale end
-    function Region:GetScale() return self.scale or 1 end
-    function Region:GetEffectiveScale() return self.scale or 1 end
     local frame = win.frame
     Settings({ w1Scale = 100, w1X = -100, w1Y = 50 })
     Settings({ w1Scale = 150 })
@@ -423,6 +560,188 @@ do
     win.placedConfig = {}
     Settings({ w1Scale = 100 })
     assert(c.w1X == -300, "another profile's offsets were rescaled")
+    -- Reset Window submits both offsets even when the preview already placed them at their defaults.
+    local rules = S.catalog.damageMeter.rules
+    local reset = { w1Scale = rules.w1Scale.default, w1X = rules.w1X.default, w1Y = rules.w1Y.default }
+    Settings({ w1Scale = 150, w1X = reset.w1X + 1, w1Y = reset.w1Y })
+    assert(S.ResetKeys("damageMeter", reset))
+    assert(c.w1X == reset.w1X and c.w1Y == reset.w1Y, "reset with different X lost its position")
+    assert(S.Set("damageMeter", "w1Scale", 150) and c.w1X == -13, "scale alone moved the corner")
+    Settings({ w1X = reset.w1X, w1Y = reset.w1Y })
+    f.SetCombat(true)
+    assert(not S.ResetKeys("damageMeter", reset) and c.w1Scale == 150, "reset accepted in combat")
+    f.SetCombat(false)
+    assert(S.ResetKeys("damageMeter", reset))
+    point = frame.points[1]
+    assert(c.w1Scale == 100 and frame.scale == 1 and c.w1X == reset.w1X and c.w1Y == reset.w1Y
+        and point[4] == reset.w1X and point[5] == reset.w1Y, "reset rescaled explicit defaults: " .. c.w1X .. "," .. c.w1Y)
+    -- Reapplying unchanged settings still restores the anchor, without changing the saved corner.
+    frame:ClearAllPoints()
+    assert(S.ResetKeys("damageMeter", reset))
+    point = assert(frame.points[1], "repeated reset skipped placement")
+    assert(point[4] == reset.w1X and point[5] == reset.w1Y and c.w1X == reset.w1X and c.w1Y == reset.w1Y)
+    Settings({ w1Scale = 150, w1Y = reset.w1Y })
+    assert(c.w1X == reset.w1X and c.w1Y == reset.w1Y, "batch rescaled an unchanged explicit Y")
+    assert(not S.SetMany("damageMeter", reset, function() return false end))
+    assert(c.w1Scale == 150 and c.w1X == reset.w1X and c.w1Y == reset.w1Y, "rollback rescaled restored offsets")
+    -- No placement happens between writes while the meter is disabled.
+    local id = "damageMeter"
+    local function DisableAt(scale)
+        Settings({ w1Scale = scale, w1X = reset.w1X, w1Y = reset.w1Y })
+        assert(S.Set(id, "enabled", false) and not M.active)
+    end
+    local function Reuse(scale, x, y)
+        assert(S.Set(id, "enabled", true) and M.active and D.windows[1] == win)
+        assert(frame.scale == scale / 100 and c.w1X == x and c.w1Y == y, "reused position: " .. c.w1X .. "," .. c.w1Y)
+    end
+    -- Cancelling a variant recording restores into the same active module table.
+    do
+        local previous = NS.ProfileVariants
+        assert(loadfile(root .. "/MSUF_Suite/Core/ProfileVariants.lua"))("MSUF_Suite", NS)
+        local variants, restore, capture = NS.ProfileVariants
+        for i = 1, 60 do
+            local name, callback = debug.getupvalue(variants.Register, i)
+            if name == "Restore" then restore = callback end
+            if name == "Snapshot" then capture = callback end
+        end
+        NS.ProfileVariants = previous
+        local function CancelEdit(edit, during, resolve)
+            local base, valid = capture({ [id] = c })
+            assert(valid)
+            variants.IsRecording = function() return true end
+            NS.ProfileVariants = variants
+            if during then during() end
+            if edit then assert(S.ResetKeys(id, edit)) end
+            assert(capture({ [id] = c }), "could not snapshot the edited variant")
+            assert(restore({}, base) and win.placedConfig == c, "another profile invalidated the active position")
+            assert(restore(NS.DB.suite.modules, base))
+            NS.ProfileVariants = previous
+            if resolve then resolve() else S.Apply(id, true) end
+        end
+        local function RejectEdit(edit)
+            local called = false
+            assert(not S.SetMany(id, edit, function() called = true return false end) and called)
+        end
+        CancelEdit(reset)
+        assert(c == S.Config(id) and frame.scale == 1.5 and c.w1X == reset.w1X and c.w1Y == reset.w1Y,
+            "variant cancellation rescaled the restored position: " .. c.w1X .. "," .. c.w1Y)
+        -- Consume the deferred position inside the recording, then compare with the same edit without recording.
+        local function RecordedEnable(start, explicit, edit, patch)
+            local x, y = explicit and reset.w1X or -13, explicit and reset.w1Y or 13
+            local function Prepare()
+                DisableAt(start)
+                if start == 150 then assert(S.ResetKeys(id, reset)) end
+                assert(S.Set(id, "w1Scale", 150))
+                if explicit then Settings({ w1X = reset.w1X, w1Y = reset.w1Y }) end
+            end
+            Prepare()
+            Reuse(150, x, y)
+            local anchor = frame.points[1]
+            Prepare()
+            CancelEdit(edit, function()
+                if patch then
+                    -- Core applies an existing variant directly after the base snapshot, before Suite settings run.
+                    local zoom, valid = variants.VariantFieldValue(id, "w1Scale", patch)
+                    assert(valid and zoom == patch)
+                    c.w1Scale = zoom
+                    S.Apply(id, true)
+                    assert(not M.active and not c.enabled)
+                    Reuse(zoom, explicit and -30 or reset.w1X, explicit and 30 or reset.w1Y)
+                else
+                    Reuse(150, x, y)
+                end
+            end)
+            assert(not c.enabled and not M.active and c.w1Scale == 150 and c.w1X == reset.w1X and c.w1Y == reset.w1Y)
+            Reuse(150, x, y)
+            assert(frame.points[1][4] == anchor[4] and frame.points[1][5] == anchor[5], "variant cancellation moved the frame")
+        end
+        RecordedEnable(100, true, reset)
+        RecordedEnable(100, false, reset)
+        RecordedEnable(100, false)
+        RecordedEnable(150, false)
+        RecordedEnable(100, false, reset, 100)
+        RecordedEnable(100, true, nil, 100)
+        RecordedEnable(100, false, nil, 100)
+        CancelEdit(nil, function() assert(S.Set(id, "w1Scale", 100)) end)
+        assert(frame.scale == 1.5 and c.w1X == -13 and c.w1Y == 13, "scale edited during recording changed the base")
+        -- Core resolves the next patch between restoring the base and applying the meter.
+        local function GroupPosition()
+            c.w1Scale, c.w1X, c.w1Y = 150, -40, 40
+            S.Apply(id, true)
+            local p = frame.points[1]
+            assert(c.w1X == -40 and c.w1Y == 40 and frame.scale == 1.5 and p[4] == -40 and p[5] == 40,
+                "restored base rescaled the next variant: " .. c.w1X .. "," .. c.w1Y)
+        end
+        Settings(reset)
+        GroupPosition()
+        Settings(reset)
+        CancelEdit(nil, nil, GroupPosition)
+        Settings(reset)
+        CancelEdit(nil, function() Settings({ w1Scale = 150, w1X = -40, w1Y = 40 }) end, GroupPosition)
+        DisableAt(100)
+        for pass = 1, 2 do
+            CancelEdit(nil, function()
+                c.enabled, c.w1Scale, c.w1X, c.w1Y = true, 150, -80, 40
+                S.Apply(id, true)
+                local p = frame.points[1]
+                assert(c.w1X == -80 and c.w1Y == 40 and p[4] == -80 and p[5] == 40,
+                    "opening the same variant moved the meter on pass " .. pass)
+            end)
+            assert(not c.enabled and not M.active and c.w1Scale == 100 and c.w1X == -20 and c.w1Y == 20)
+        end
+        Reuse(100, -20, 20)
+        -- Discarding an edit restores the scale the offsets belong to, even before the next placement.
+        DisableAt(100)
+        assert(S.Set(id, "w1Scale", 150))
+        Reuse(150, -13, 13)
+        DisableAt(150)
+        assert(S.Set(id, "w1Scale", 100))
+        Reuse(100, -30, 30)
+        for _, discard in ipairs({ CancelEdit, RejectEdit }) do
+            DisableAt(100)
+            assert(S.Set(id, "w1Scale", 150) and c.w1X == reset.w1X and c.w1Y == reset.w1Y)
+            if discard == CancelEdit then discard() else discard({ w1Width = c.w1Width == 300 and 301 or 300 }) end
+            assert(not c.enabled and not M.active and c.w1Scale == 150)
+            Reuse(150, -13, 13)
+
+            DisableAt(100)
+            assert(S.Set(id, "w1Scale", 150))
+            discard(reset)
+            assert(not c.enabled and not M.active and c.w1Scale == 150 and c.w1X == reset.w1X and c.w1Y == reset.w1Y)
+            Reuse(150, -13, 13)
+
+            DisableAt(100)
+            assert(S.Set(id, "w1Scale", 150))
+            Settings({ w1X = reset.w1X, w1Y = reset.w1Y })
+            discard(reset)
+            Reuse(150, reset.w1X, reset.w1Y)
+
+            DisableAt(150)
+            discard(reset)
+            assert(not c.enabled and not M.active and c.w1Scale == 150 and S.Set(id, "w1Scale", 100))
+            Reuse(100, -30, 30)
+            assert(frame.points[1][4] == -30 and frame.points[1][5] == 30, "discarded position reached the frame")
+        end
+    end
+    DisableAt(100)
+    assert(S.ResetKeys(id, reset) and S.Set(id, "w1Scale", 150))
+    Reuse(150, -13, 13)
+    DisableAt(150)
+    assert(S.ResetKeys(id, reset))
+    Reuse(100, reset.w1X, reset.w1Y)
+    DisableAt(100)
+    assert(S.Set(id, "w1Scale", 150))
+    Settings({ w1X = reset.w1X, w1Y = reset.w1Y })
+    Reuse(150, reset.w1X, reset.w1Y)
+    local options = { M = {}, catalog = S.catalog, Combat = NS.InCombat, SetMany = S.SetMany,
+        Get = function(module, key) return S.Config(module)[key] end }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterWindows.lua"))("MSUF_Suite_Options", options)
+    local saved = { w2Scale = c.w2Scale, w2Width = c.w2Width, w2Height = c.w2Height, w2RaidRows = c.w2RaidRows, w2X = c.w2X, w2Y = c.w2Y }
+    Settings({ w2Scale = 150, w2Width = c.w1Width, w2Height = c.w1Height, w2RaidRows = c.w1RaidRows })
+    DisableAt(100)
+    assert(S.ResetKeys(id, reset) and options.MeterWindows.Copy(2, 1, { size = true }))
+    Reuse(150, -13, 13)
+    Settings(saved)
     -- Rescaled offsets stay inside their setting.
     Settings({ w1Scale = 100, w1X = -4000 })
     Settings({ w1Scale = 50 })
