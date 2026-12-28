@@ -151,6 +151,21 @@ end
 -- The sample's cast targets you (its cast target is your name), so the
 -- warning edge shows while the Suite warning style is on.
 function Extras.CastWarning(editor, s, m, style)
+    -- Match EasyFeatures on the cast surface, independently of the warning edge.
+    local showSeam = m.showCast and m.styled and m.view.castSeamLine == true or false
+    if showSeam ~= (s.castSeamShown == true) then
+        if not s.castSeam then
+            local seam = s.castProgress:CreateTexture(nil, "OVERLAY")
+            seam:SetPoint("TOPLEFT", s.castProgress, "TOPLEFT")
+            seam:SetPoint("TOPRIGHT", s.castProgress, "TOPRIGHT")
+            seam:SetHeight(1)
+            seam:SetColorTexture(0, 0, 0, 1)
+            s.castSeam = seam
+        else
+            s.castSeam:SetShown(showSeam)
+        end
+        s.castSeamShown = showSeam
+    end
     local Warning = P.Suite.NameplateCastWarning
     local targeted = s.prefix == "enemy" and not m.skinDisabled and m.showCast == true
         and Warning.Enabled(m.view) and not State.Get(editor, "interrupted")

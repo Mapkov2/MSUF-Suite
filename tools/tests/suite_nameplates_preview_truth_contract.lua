@@ -279,6 +279,32 @@ preview:Paint()
 local edges = assert(s.castOutline, "no cast outline was drawn").edges
 assert(edges[1]:IsShown() and s.castOutline.r == 1 and math.abs(s.castOutline.g - .22) < .001,
     "the cast-target warning outline does not show")
+-- The cast seam is independent of the warning outline and follows the cast layer.
+do
+    local saved, layer = P.Get(ID, "enemyCastSeamLine"), preview.layers.cast
+    local function Seam(enabled)
+        assert(P.SetMany(ID, { enemyCastSeamLine = enabled }))
+        preview:Paint()
+        assert(s.metrics.view.castSeamLine == enabled and s.cast:IsShown() and s.metrics.styled)
+        assert((s.castSeam and s.castSeam:IsShown() or false) == enabled, "wrong cast seam visibility")
+    end
+    Seam(false)
+    Seam(true)
+    local seam = s.castSeam
+    local r, g, b, a = seam:GetVertexColor()
+    assert(seam:GetParent() == s.castProgress and seam:GetHeight() == 1 and r == 0 and g == 0 and b == 0 and a == 1
+        and seam:GetPointByName("TOPLEFT") and seam:GetPointByName("TOPRIGHT"), "wrong cast seam geometry or color")
+    preview.layers.cast = false
+    preview:Paint()
+    assert(not seam:IsShown(), "hidden cast kept its seam")
+    preview.layers.cast = layer
+    preview:Paint()
+    assert(seam:IsShown(), "restored cast lost its seam")
+    Seam(false)
+    Seam(true)
+    assert(s.castSeam == seam and edges[1]:IsShown(), "cast seam rebuilt or warning outline lost")
+    Seam(saved)
+end
 -- The Raid mark submenu: none or one of eight, each with a tooltip.
 local sampleButton = preview.previewToolbar.sample
 assert(preview.previewToolbar:OpenSample(), "the toolbar's Sample menu did not open")
