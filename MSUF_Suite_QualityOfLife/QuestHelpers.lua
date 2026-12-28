@@ -7,19 +7,56 @@ local MODIFIER_KEYS = { IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown }
 local MODIFIER_LABELS = { "Shift", "Ctrl", "Alt" }
 local HOLD_TO_AUTOMATE = 2
 
-local function PaintModifierHint(self, frame)
-    if self.config.questModifierMode ~= HOLD_TO_AUTOMATE or not self.active or not frame
-        or NS.Safety.IsForbidden(frame) then return end
-    self.hints = self.hints or {}
-    local label = self.hints[frame]
-    if not label then
-        label = S.CreateFontString(frame, nil, "OVERLAY", "GameFontHighlightSmall")
-        label:SetPoint("BOTTOM", frame, "BOTTOM", 0, 43)
-        self.hints[frame] = label
-    end
-    local key = MODIFIER_LABELS[self.config.pauseModifier] or "Shift"
+local function SetHintKey(label, key)
     label:SetText(S.Text("Hold %s when opening the dialog to automate quests."):format(S.Text(key)))
-    label:Show()
+    label.questKey = key
+end
+
+local function HideModifierHint(label)
+    if label and label.questEvent then
+        label.questEvent = nil
+        label:Hide()
+    end
+end
+
+local function QuestPanel(event)
+    if event == "QUEST_GREETING" then return QuestFrameGreetingPanel end
+    if event == "QUEST_DETAIL" then return QuestFrameDetailPanel end
+    if event == "QUEST_PROGRESS" then return QuestFrameProgressPanel end
+    return QuestFrameRewardPanel
+end
+
+local function QuestHintVisible(label)
+    local visible = label:IsVisible()
+    return Public(visible) and visible
+end
+
+local function PaintModifierHint(self, frame, event)
+    if self.config.questModifierMode ~= HOLD_TO_AUTOMATE or not self.active then return end
+    local key = MODIFIER_LABELS[self.config.pauseModifier] or "Shift"
+    local parent = frame
+    if event ~= "GOSSIP_SHOW" then
+        local current = self.questHint
+        if current and current.questEvent == event and current.questKey == key then return end
+        -- A manual next page hides the old panel without sending this module an event.
+        parent = QuestPanel(event)
+        if NS.Safety.IsForbidden(parent) or not parent then return end
+    end
+    if NS.Safety.IsForbidden(frame) or not frame then return end
+    self.hints = self.hints or {}
+    local label = self.hints[parent]
+    if not label then
+        label = S.CreateFontString(parent, nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("BOTTOM", frame, "BOTTOM", 0, 43)
+        self.hints[parent] = label
+    end
+    if parent ~= frame and self.questHint ~= label then
+        HideModifierHint(self.questHint)
+        self.questHint = label
+    end
+    if label.questKey ~= key then SetHintKey(label, key) end
+    if not label.questEvent then label:Show() end
+    label.questEvent = event
 end
 
 local function Paused(self)
@@ -86,12 +123,11 @@ end
 local function Gossip(self, event)
     if event == "GOSSIP_CLOSED" then
         self.gossipChosen = nil
-        local hint = self.hints and self.hints[GossipFrame]
-        if hint then hint:Hide() end
+        if self.hints then HideModifierHint(self.hints[GossipFrame]) end
         return
     end
     if NS.InCombat(event) then return end
-    PaintModifierHint(self, GossipFrame)
+    PaintModifierHint(self, GossipFrame, event)
     if Paused(self) or self.gossipChosen then return end
     if self.config.complete then
         local questID, info = FirstQuest(self, C_GossipInfo.GetActiveQuests(), true)
@@ -115,7 +151,7 @@ end
 -- The native QuestFrame greeting has its own event and index-based choices.
 local function Greeting(self, event)
     if NS.InCombat(event) then return end
-    PaintModifierHint(self, QuestFrame)
+    PaintModifierHint(self, QuestFrame, event)
     if Paused(self) or self.greetingChosen then return end
     if self.config.complete then
         local count = GetNumActiveQuests()
@@ -147,15 +183,15 @@ end
 
 local function Quest(self, event)
     if event == "QUEST_FINISHED" then
-        local hint = self.hints and self.hints[QuestFrame]
-        if hint then hint:Hide() end
+        HideModifierHint(self.questHint)
+        self.questHint = nil
         for key in pairs(self.handled) do self.handled[key] = nil end
         self.selectedQuestInfo = nil
         self.greetingChosen = nil
         return
     end
     if NS.InCombat(event) then return end
-    PaintModifierHint(self, QuestFrame)
+    PaintModifierHint(self, QuestFrame, event)
     if Paused(self) then return end
     local cost = GetQuestMoneyToGet()
     -- An unreadable cost cannot authorize spending on a quest turn-in.
@@ -198,9 +234,6 @@ end
 
 function M:Refresh()
     local context, c = self.context, self.config
-    if c.questModifierMode ~= HOLD_TO_AUTOMATE and self.hints then
-        for _, label in pairs(self.hints) do label:Hide() end
-    end
     self.only, self.skip = {}, {}
     for id in c.onlyIDs:gmatch("%d+") do self.only[tonumber(id)] = true end
     for id in c.skipIDs:gmatch("%d+") do self.skip[tonumber(id)] = true end
@@ -222,6 +255,23 @@ function M:Refresh()
     WantEvent(context, "QUEST_FINISHED", acts, Quest)
     -- The same for the quest window.
     if not acts then Quest(self, "QUEST_FINISHED") end
+
+    if not self.hints then return end
+    local key = MODIFIER_LABELS[c.pauseModifier] or "Shift"
+    for parent, label in pairs(self.hints) do
+        local event = label.questEvent
+        if event then
+            if c.questModifierMode ~= HOLD_TO_AUTOMATE or not context.callbacks[event] then
+                HideModifierHint(label)
+            elseif label.questKey ~= key and not NS.Safety.IsForbidden(parent) then
+                if event == "GOSSIP_SHOW" or QuestHintVisible(label) then
+                    SetHintKey(label, key)
+                else
+                    HideModifierHint(label)
+                end
+            end
+        end
+    end
 end
 
 function M:Enable()
@@ -230,7 +280,8 @@ function M:Enable()
 end
 
 function M:Disable()
-    if self.hints then for _, label in pairs(self.hints) do label:Hide() end end
+    if self.hints then for _, label in pairs(self.hints) do HideModifierHint(label) end end
+    self.questHint = nil
     self.handled = {}
     self.gossipChosen = nil
     self.greetingChosen = nil

@@ -35,6 +35,7 @@ function suite.Install(id, module)
     suite.instances[id] = module
 end
 local owner = {
+    Safety = { IsForbidden = function(frame) return frame and frame.forbidden end },
     IsCombatLocked = function() return combat end,
     InCombat = function(event) return combat or event == "PLAYER_REGEN_DISABLED" end,
     Print = function(message) messages[#messages + 1] = message end,
@@ -47,6 +48,7 @@ end
 
 local function Context()
     local context = { events = {} }
+    context.callbacks = context.events
     function context:Event(name, callback) self.events[name] = callback end
     function context:RemoveEvent(name) self.events[name] = nil end
     return context
@@ -412,23 +414,46 @@ quests:Disable()
 -- "Hold to automate" writes its key hint on the open dialog. The client hides only the dialog, so
 -- the label would be back with every later one: whatever ends the selection there takes it along.
 GossipFrame, QuestFrame = {}, {}
-owner.Safety = { IsForbidden = function() return false end }
+QuestFrameGreetingPanel, QuestFrameDetailPanel = { parent = QuestFrame }, { parent = QuestFrame }
+QuestFrameProgressPanel, QuestFrameRewardPanel = { parent = QuestFrame }, { parent = QuestFrame }
+local panels = { QUEST_GREETING = QuestFrameGreetingPanel, QUEST_DETAIL = QuestFrameDetailPanel,
+    QUEST_PROGRESS = QuestFrameProgressPanel, QUEST_COMPLETE = QuestFrameRewardPanel }
+local labels, writes, hiddenVisibility = {}, 0, nil
 function suite.CreateFontString(parent)
     local label = { parent = parent }
-    function label:SetPoint() end
-    function label:SetText(text) self.text = text end
+    labels[#labels + 1] = label
+    function label:SetPoint(point, anchor, relative, x, y)
+        assert(point == "BOTTOM" and anchor == (parent.parent or parent) and relative == point and x == 0 and y == 43)
+    end
+    function label:SetText(text)
+        writes = writes + 1
+        self.text = text
+    end
     function label:Show() self.shown = true end
     function label:Hide() self.shown = false end
+    function label:IsVisible()
+        if issecretvalue(hiddenVisibility) then return hiddenVisibility end
+        return self.shown and parent.shown and (not parent.parent or parent.parent.shown)
+    end
     return label
 end
 local function Dialog(frame, event, open)
     if open then frame.shown = true end
+    if frame == QuestFrame then
+        for name, panel in pairs(panels) do panel.shown = event == name end
+    end
     if registered[event] then registered[event](quests, event) end
     if not open then frame.shown = false end
 end
 local function Hinted(frame)
-    local label = quests.hints and quests.hints[frame]
-    return label ~= nil and label.parent == frame and label.shown == true and frame.shown == true
+    local found
+    for _, label in ipairs(labels) do
+        if (label.parent.parent or label.parent) == frame and label:IsVisible() then
+            assert(not found, "more than one key hint on a dialog")
+            found = label.text
+        end
+    end
+    return found
 end
 local function Set(values)
     for key, value in pairs(values) do quests.config[key] = value end
@@ -454,11 +479,100 @@ Dialog(GossipFrame, "GOSSIP_CLOSED")
 assert(quests.hints[GossipFrame].shown == false, "a closed dialog kept its key hint")
 shift = false
 
--- The quest window has its own listeners: its hint stays true while accepting or completing is on.
+Dialog(GossipFrame, "GOSSIP_SHOW", true)
+Set({ pauseModifier = 2 })
+assert(Hinted(GossipFrame) and quests.hints[GossipFrame].text:find("Ctrl", 1, true) and #selected == 3,
+    "changing the key left a stale gossip hint or selected a quest")
+Dialog(GossipFrame, "GOSSIP_CLOSED")
+local closedWrites = writes
+Set({ pauseModifier = 1 })
+assert(not quests.hints[GossipFrame].shown and writes == closedWrites, "a key change repainted a closed hint")
+Dialog(GossipFrame, "GOSSIP_SHOW", true)
+assert(Hinted(GossipFrame):find("Shift", 1, true) and writes == closedWrites + 1, "reopen missed the new key")
+Dialog(GossipFrame, "GOSSIP_CLOSED")
+Dialog(GossipFrame, "GOSSIP_SHOW", true)
+Set({ gossip = false })
+Set({ gossip = true })
+Dialog(GossipFrame, "GOSSIP_SHOW", true)
+assert(Hinted(GossipFrame):find("Shift", 1, true) and writes == closedWrites + 1, "reopen rewrote the same key")
+Dialog(GossipFrame, "GOSSIP_CLOSED")
+
+-- A greeting and a direct offer share the window, but only the greeting needs gossip.
+Dialog(QuestFrame, "QUEST_GREETING", true)
+Set({ gossip = false })
+assert(not Hinted(QuestFrame) and registered.QUEST_DETAIL, "a disabled greeting kept the acceptance hint")
+Set({ gossip = true })
+assert(not Hinted(QuestFrame), "enabling greeting replayed a closed hint")
+Dialog(QuestFrame, "QUEST_FINISHED")
 Dialog(QuestFrame, "QUEST_DETAIL", true)
 Set({ gossip = false })
 assert(Hinted(QuestFrame), "the quest window lost its key hint with the dialog option")
+Set({ accept = false })
+assert(not Hinted(QuestFrame) and registered.QUEST_PROGRESS, "a detail hint survived on completion alone")
+Dialog(QuestFrame, "QUEST_PROGRESS", true)
+assert(Hinted(QuestFrame), "an enabled progress hint was lost")
 Set({ accept = false, complete = false })
 assert(not Hinted(QuestFrame), "the key hint stayed on the quest window with nothing left to automate")
+Dialog(QuestFrame, "QUEST_FINISHED")
+
+-- A forbidden parent or a first event in combat cannot build a reward hint.
+Set({ complete = true, reward = true })
+local built = #labels
+combat = true
+Dialog(QuestFrame, "QUEST_COMPLETE", true)
+combat = false
+QuestFrameRewardPanel.forbidden = true
+Dialog(QuestFrame, "QUEST_COMPLETE", true)
+QuestFrameRewardPanel.forbidden = nil
+assert(#labels == built and not Hinted(QuestFrame), "created a reward hint on a restricted panel")
+Dialog(QuestFrame, "QUEST_FINISHED")
+
+-- Native OnShow swaps panels without closing QuestFrame, even for an unsubscribed destination.
+local function Transition(source, target, option, enabled)
+    Set({ gossip = true, complete = true, [option] = enabled, pauseModifier = 1 })
+    Dialog(QuestFrame, source, true)
+    assert(Hinted(QuestFrame):find("Shift", 1, true) and (registered[target] ~= nil) == enabled)
+    local accepts, completes, claims, picks = accepted, completed, #rewards, #selected
+    shift = not enabled
+    local prior = writes
+    Dialog(QuestFrame, target, true)
+    local before = Hinted(QuestFrame)
+    Set({ pauseModifier = 2 })
+    local after = Hinted(QuestFrame)
+    if enabled then
+        assert(before and before:find("Shift", 1, true) and after and after:find("Ctrl", 1, true), target)
+    else
+        assert(not before and not after and writes == prior, "manual page inherited a key hint: " .. target)
+    end
+    assert(accepted == accepts and completed == completes and #rewards == claims and #selected == picks,
+        "a manual transition or key change triggered automation")
+    shift = false
+    Dialog(QuestFrame, "QUEST_FINISHED")
+end
+for _, enabled in ipairs({ false, true }) do
+    Transition("QUEST_PROGRESS", "QUEST_COMPLETE", "reward", enabled)
+    Transition("QUEST_GREETING", "QUEST_DETAIL", "accept", enabled)
+end
+
+-- A restricted visibility result cannot authorize rewriting a previous panel.
+do
+    local Secrets = dofile(root .. "/tools/tests/suite_test_support.lua").StrictSecrets(root)
+    Secrets.GUARD_NAMES.falsy.Public = true
+    local path = debug.getinfo(quests.Refresh, "S").source:sub(2)
+    local stop = Secrets.Watch(path, { strict = true })
+    local original = issecretvalue
+    issecretvalue = Secrets.IsSecret
+    Dialog(QuestFrame, "QUEST_PROGRESS", true)
+    local prior = writes
+    hiddenVisibility = Secrets.New("boolean")
+    Set({ pauseModifier = 3 })
+    hiddenVisibility, issecretvalue = nil, original
+    local violations = stop()
+    assert(#violations == 0, table.concat(violations, "\n"))
+    assert(writes == prior and not Hinted(QuestFrame), "private visibility reused a stale hint")
+    Dialog(QuestFrame, "QUEST_PROGRESS", true)
+    assert(Hinted(QuestFrame):find("Alt", 1, true), "public event did not restore the hint")
+    Dialog(QuestFrame, "QUEST_FINISHED")
+end
 quests:Disable()
 print("Suite quest helpers: accept, complete, single rewards, manual costs, filters, gossip, key hint and events passed")
