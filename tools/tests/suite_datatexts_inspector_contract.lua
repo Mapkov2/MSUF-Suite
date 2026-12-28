@@ -458,4 +458,56 @@ do
     assert(P.Set(ID, "bar1Name", "Bar 1"))
     P.AskText = prevAsk
 end
+-- The name switch follows the selected source without replacing its saved override.
+do
+    local key, modes = "bar1Slot1LabelMode", P.Suite.DataTextPlaceLabelMode
+    assert(P.S.SetMany(ID, { enabled = true, bar1Enabled = true, bar1Slot1 = SOURCE.fps,
+        bar1StyleOverride = false, showLabels = true, [key] = modes.BAR_DEFAULT }))
+    mw:RunTimers(500)
+    assert(mod.nav.Reveal(key, { quiet = true }), key)
+    local choices = {}
+    for _, choice in ipairs(P.DataTextsSourcePicker.Choices("", true)) do choices[choice.key] = choice end
+    -- Isolate the switch getter from the preview, which also resolves the bar style.
+    local getter, rows = nil, P.W.SettingsRows
+    P.W.SettingsRows = function(_, _, grid)
+        getter = grid.rows[1].get
+        return { list = {}, bottomY = 0 }
+    end
+    mod.adapter.Editors.placeName({ controlWidth = 300 }, {}, { keys = { key } })
+    P.W.SettingsRows = rows
+    local function Check(source, enabled, checked, saved)
+        mw:RunTimers(500)
+        local row = assert(mod.allSettings.Current(Ui()).rowByKey[key], key)
+        local toggle = assert(row.widgets[1])
+        assert(toggle:IsVisible() and P.Get(ID, "bar1Slot1") == SOURCE[source], source .. " lost the name switch")
+        assert(P.RuleEnabled(ID, mod.rows.Rule(key)) == enabled, source .. " name rule")
+        assert(toggle:IsEnabled() == enabled, source .. " name switch enabled state")
+        assert((toggle:GetChecked() == true) == checked, source .. " name checkmark")
+        assert(P.Get(ID, key) == saved, source .. " changed the saved name mode")
+        local calls, style = 0, P.Suite.DataTextEffectiveStyle
+        P.Suite.DataTextEffectiveStyle = function(...)
+            calls = calls + 1
+            return style(...)
+        end
+        local state = getter()
+        P.Suite.DataTextEffectiveStyle = style
+        assert(state == checked, source .. " name getter")
+        assert(enabled or calls == 0, source .. " resolved a discarded bar style")
+        return toggle
+    end
+    local function Choose(source, enabled, checked, saved)
+        assert(P.DataTextsSourcePicker.Choose(1, 1, assert(choices[source])))
+        return Check(source, enabled, checked, saved)
+    end
+    F.MenuWorld.FireScript(Check("fps", true, true, modes.BAR_DEFAULT), "OnClick")
+    Check("fps", true, false, modes.HIDE)
+    -- Even an already dispatched click must not overwrite Hide after the source changed.
+    F.MenuWorld.FireScript(Choose("compass", false, false, modes.HIDE), "OnClick")
+    F.MenuWorld.FireScript(Choose("fps", true, false, modes.HIDE), "OnClick")
+    Check("fps", true, true, modes.SHOW)
+    for _, source in ipairs({ "compass", "microMenu", "progressBar" }) do
+        Choose(source, false, false, modes.SHOW)
+        Choose("fps", true, true, modes.SHOW)
+    end
+end
 print("DataTexts inspector PASS")

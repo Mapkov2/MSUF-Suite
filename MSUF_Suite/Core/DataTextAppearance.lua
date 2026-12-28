@@ -181,11 +181,16 @@ function NS.DataTextDynamicHex(key, value, severity)
     return nil
 end
 
+function NS.DataTextSourceSupportsName(key)
+    return key and key ~= "progressBar" and key ~= "microMenu" and key ~= "compass"
+end
+
 -- True when a place shows its data name ("FPS", "Time") in front of the value.
 function NS.DataTextPlaceShowsName(baseStyle, config, block, key)
+    if not NS.DataTextSourceSupportsName(key) then return false end
     local style = NS.DataTextSlotStyle(baseStyle, config, block)
     if key == "fpsLatency" and style.performanceLabels then return true end
-    return style.showLabels == true and key ~= "progressBar" and key ~= "microMenu" and (key ~= "clock" or style.clockLabel == true)
+    return style.showLabels == true and (key ~= "clock" or style.clockLabel == true)
 end
 
 function NS.DataTextSlotStyle(baseStyle, config, block, classHex, target)

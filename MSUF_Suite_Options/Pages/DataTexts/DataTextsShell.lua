@@ -180,7 +180,7 @@ P.Gates[ID] = function(_, key)
     if key:find("^bar%d+Slot%d+LabelMode$") then
         local _, bar, slot = Registry.TemplateOf(key)
         local source = bar and slot and Registry.PlaceSource(bar, slot)
-        if not source or source == "progressBar" or source == "microMenu" then return false, Tr("Unavailable with the current settings.") end
+        if not P.Suite.DataTextSourceSupportsName(source) then return false, Tr("Unavailable with the current settings.") end
     end
     local record = key:find("^bar%d+Slot%d+%u") and Mod().registry.Setting(key)
     local sources = record and record.sources

@@ -66,10 +66,14 @@ local function PlaceName(env, row, spec)
     entry.kind, entry.values, entry.anchorGrid, entry.label = "toggle", nil, nil, Tr("Show data name")
     entry.get = function()
         local config = P.S.Config(ID)
-        return Suite.DataTextPlaceShowsName(Suite.DataTextEffectiveStyle(config, bar), config, block,
-            Suite.DataTextSourceKeys[config[block]])
+        local source = Suite.DataTextSourceKeys[config[block] or Rules()[block].default]
+        if not Suite.DataTextSourceSupportsName(source) then return false end
+        return Suite.DataTextPlaceShowsName(Suite.DataTextEffectiveStyle(config, bar), config, block, source)
     end
-    entry.set = function(value) P.Set(ID, key, value and modes.SHOW or modes.HIDE) end
+    entry.isEnabled = function(explain) return P.RuleEnabled(ID, rule, nil, explain) end
+    entry.set = function(value)
+        if entry.isEnabled() then P.Set(ID, key, value and modes.SHOW or modes.HIDE) end
+    end
     local grid = W.SettingsRows(env.ctx, row.frame, { x = 16, y = 0, width = Width(env), columns = 1, rows = { entry } })
     for _, widget in ipairs(grid.list) do row.widgets[#row.widgets + 1] = widget end
     return grid.bottomY - 6
