@@ -95,6 +95,7 @@ local function NewFrame(kind, _, parent)
         return self.height
     end
     function frame:GetBottom() return 0 end
+    function frame:GetParent() return self.parent end
     function frame:GetChildren() return unpack(self.children) end
     function frame:SetPoint() end
     function frame:SetAllPoints() end
@@ -264,6 +265,10 @@ end
 local box = popup.find.box
 assert(popup and popup.clip and popup.relayout and not popup:IsShown(), "PageSearch popup was not created hidden")
 assert(popup.order == nil, "test precondition: PageSearch popup is not a parts list")
+
+-- While the popup is still hidden, its strip supplies the first usable width.
+P.BasicsPanel.Scroll(popup, 0)
+assert(popup.content:GetWidth() == strip:GetWidth() - 2, "hidden PageSearch did not use the strip width")
 
 -- Case 1: Opening the popup triggers OnShow -> Scroll.Refresh -> clip:GetHeight() -> OnSizeChanged
 -- while clip transitions from 0 to a settled width that differs from strip:GetWidth() - 2.
