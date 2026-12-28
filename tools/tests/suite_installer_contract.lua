@@ -283,6 +283,8 @@ local function FakeFrame()
         GetVerticalScroll = function(self) return self.offset or 0 end,
         SetVerticalScroll = function(self, offset) self.offset = offset end,
         SetText = function(self, value) self.text = value end,
+        SetEnabled = function(self, value) self.enabled = value end,
+        SetAlpha = function(self, value) self.alpha = value end,
         IsShown = function(self) return self.shown == true end,
         Show = function(self) self.shown = true end,
         Hide = function(self) self.shown = false end,
@@ -548,6 +550,29 @@ window.back.scripts.OnClick()
 assert(levelSounds == 2, "Back played a success sound")
 Advance(2)
 assert(window.moduleRows[2].shown)
+local function ModuleRow(id)
+    for _, row in ipairs(window.moduleRows) do
+        if row.id == id then return row end
+    end
+    error("missing module row " .. id)
+end
+local function CheckModuleChanges()
+    local bars, bags, reset = ModuleRow("actionbars"), ModuleRow("bags"), window.moduleReset
+    assert(bars.shown and bags.shown and bars.state.text == "On" and bags.state.text == "Off")
+    assert(reset.enabled == false and reset.alpha == 0.45)
+    bars.scripts.OnClick()
+    assert(bars.state.text == "* Off" and reset.enabled and reset.alpha == 1)
+    bars.scripts.OnClick()
+    assert(bars.state.text == "On" and not reset.enabled and reset.alpha == 0.45, "restored module still marked as changed")
+    bags.scripts.OnClick()
+    assert(bags.state.text == "* On")
+    bars.scripts.OnClick()
+    bags.scripts.OnClick()
+    assert(bags.state.text == "Off" and bars.state.text == "* Off" and reset.enabled, "unrelated override lost")
+    reset.scripts.OnClick()
+    assert(bars.state.text == "On" and bags.state.text == "Off" and not reset.enabled)
+end
+CheckModuleChanges()
 for _, row in ipairs(window.moduleRows) do assert(row.id ~= "contractModule86", "setup offers a module this client cannot run") end
 CheckLayout()
 local viewport = assert(rawget(window, "moduleScroll"), "large module catalogs need a bounded scroll viewport")
@@ -604,6 +629,7 @@ assert(decodes == #Suite.InstallerProfiles.Layouts, "the installer decoded a fac
 assert(copies == 1, "the installer copied the factory profile " .. copies .. " times")
 assert(Suite.RootDB.installation.raidEssentials == true, "Retail setup did not save its CDM choice")
 assert(Suite.RootDB.installation.moduleOverrides.bags == true)
+assert(Suite.RootDB.installation.moduleOverrides[last.id] == false, "an explicit opt-out was dropped")
 assert(Suite.RootDB.installation.uiScaleEnabled and Suite.RootDB.installation.uiScale == 0.75)
 assert(scaleChanges[#scaleChanges][1] == "global" and scaleChanges[#scaleChanges][2] == 0.75)
 assert(window.done[1].shown and window.next.caption.text == "Reload UI")
@@ -623,6 +649,24 @@ assert(Suite.Presets.Layout("preMidnight", "Frames") == Suite.PreMidnightForever
     "Forever Modern Raid UI did not select its own frames")
 assert(viewport:GetVerticalScroll() == 0, "reopening setup must reset the module scroll position")
 CheckLayout()
+Advance(2)
+CheckModuleChanges()
+-- Quick setup may stage false even for a module that is already off by default.
+do
+    local loaded = Suite.Client.IsAddOnLoaded
+    Suite.SuiteCatalog.bags.conflicts = { "OtherBags" }
+    Suite.Client.IsAddOnLoaded = function(name) return name == "OtherBags" end
+    assert(Suite.Installer.Open(nil, false, nil, { quick = true, modeLabels = function() return "Quick", "Full" end }))
+    assert(window.quickBlocked.bags and window.fullMode.shown)
+    window.fullMode.scripts.OnClick()
+    Advance(2)
+    local bags = ModuleRow("bags")
+    bags.scripts.OnClick()
+    assert(bags.state.text == "* On", "full setup failed to enable a previously blocked module")
+    bags.scripts.OnClick()
+    assert(bags.state.text == "Off" and not window.moduleReset.enabled)
+    Suite.Client.IsAddOnLoaded, Suite.SuiteCatalog.bags.conflicts = loaded, nil
+end
 Suite.Client.isForever = false
 MSUF_ActiveProfile = "Default"
 for _, pixelCase in ipairs({ { 2160, "35.56%", "36%" }, { 640, "120.00%", "120%" } }) do

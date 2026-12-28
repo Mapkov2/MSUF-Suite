@@ -277,11 +277,11 @@ local Style, Panel, Label, NavButton = Appearance.Style, Appearance.Panel, Appea
 local function ToggleModule(id)
     if frame.quick and frame.quickBlocked[id] then return end
     local profile = FactoryProfile()
-    local enabled = profile and ModuleEnabled(profile, id)
-    if enabled == nil then return end
-    moduleOverrides[selected][id] = not enabled
-    frame.moduleFocus = id
-    frame.layoutPreview.selectedModule = id
+    local preset = profile and Suite.InstallerModules.Enabled(profile, id)
+    if preset == nil then return end
+    local overrides, opposite = moduleOverrides[selected], not preset
+    if overrides[id] == opposite then overrides[id] = nil else overrides[id] = opposite end
+    frame.moduleFocus, frame.layoutPreview.selectedModule = id, id
     Installer.Refresh()
 end
 
