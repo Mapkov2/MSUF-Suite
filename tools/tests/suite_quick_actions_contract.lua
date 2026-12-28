@@ -81,12 +81,20 @@ local function VerifyTransferPage()
     assign.run()
     local enqueue, errorText = P.Suite.ActionBarSnapshots.Queue
     P.M.ShowStatusFeedback = function(text) errorText = text end
-    P.Suite.ActionBarSnapshots.Queue = function() return nil, "duplicate" end
-    errorText = nil
-    queue.run()
-    accept()
-    assert(errorText and errorText:find("could not be queued", 1, true), "a refused queue reported " .. tostring(errorText))
-    Check(true, queue.enabled, "queue failure dropped the assignment")
+    for reason, clue in pairs({ pending = "already queued", class = "class", limit = "full", busy = "in progress",
+        unavailable = "unavailable", duplicate = "duplicate", target = "realm and optional loadout", invalid = "could not be read" }) do
+        if reason == "target" then
+            assign.run()
+            destination = "Target|"
+            assign.run()
+        end
+        P.Suite.ActionBarSnapshots.Queue = function() return nil, reason end
+        errorText = nil
+        queue.run()
+        accept()
+        assert(errorText and errorText:find(clue, 1, true), reason .. " reported as " .. tostring(errorText))
+        Check(true, queue.enabled, "queue failure dropped the assignment")
+    end
     assign.run()
     destination = "Target | Raid"
     assign.run()
