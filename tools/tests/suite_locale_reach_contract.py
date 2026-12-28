@@ -50,6 +50,8 @@ def reached(english, rel):
 # ------------------------------------------------------------ shown text keeps its sink
 CORE, OPTIONS = "MSUF_Suite/Core/", "MSUF_Suite_Options/Pages/"
 SINKS = [
+    ("Delete saved action bar setup %s (%s)? This cannot be undone.", OPTIONS + "ActionBars/ActionBarsSnapshots.lua"),
+    ("Delete %s (%s)? This cannot be undone.", "MSUF_Suite_QualityOfLife/CheapestItem.lua"),
     ("Flight Route Timer is available in WoW Forever", CORE + "Catalog/QualityOfLifeDetails.lua"),
     ("Installation failed", CORE + "Installer.lua"),
     ("not loaded", CORE + "Menu.lua"),

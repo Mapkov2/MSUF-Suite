@@ -906,6 +906,8 @@ NON_TEXT_RESULTS = {
     # Saved host settings contain numeric values and native identifiers.
     ("MSUF_Suite/Core/NameplateProfiles.lua", "DefaultTypography"),
     ("MSUF_Suite/Core/NameplateProfiles.lua", "DefaultInterrupts"),
+    # MSUF's saved interface scale: a preset key and a number.
+    ("MSUF_Suite/Core/HostBridgeScale.lua", "HostBridge.CurrentGlobalScale"),
 }
 SHAPES = {"s": ("s",), "t": ("t",)}
 # Menu2 and other external namespaces: calls through them never match a
@@ -919,7 +921,7 @@ TRANSLATORS = re.compile(
 # Fields that hold keys or runtime data. A label falls back to one of them
 # (CATEGORY_LABELS[id] or id), which must not make every `id = "..."` a label.
 FIELD_NOT_SINKS = {"L", "id", "key", "keys", "value", "kind", "type", "PAGE", "ID", "name", "previewKey", "anchor",
-                   "default", "min", "max", "step", "color"}
+                   "default", "min", "max", "step", "color", "scale"}
 OPTIONS = "MSUF_Suite_Options"
 RUNTIME = "MSUF_Suite_Modules"
 # Status fields a module addon writes into its S.states record and the
