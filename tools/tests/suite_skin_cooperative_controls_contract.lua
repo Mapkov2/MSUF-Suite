@@ -20,8 +20,8 @@ local function Check(ok, why)
     checks = checks + 1
 end
 local function noop() end
-local function Load(file)
-    assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file .. ".lua"))("MSUF_Suite_Skin", NS)
+local function Load(file, namespace)
+    assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file .. ".lua"))("MSUF_Suite_Skin", namespace or NS)
 end
 local plainCreate = CreateFrame
 CreateFrame = function(...)
@@ -117,9 +117,35 @@ NS.Theme.GetColor = function(key)
 end
 DropdownButtonMixin = { Event = { OnMenuOpen = "open", OnMenuClose = "close" } }
 for _, name in ipairs({ "Core/LabelStyle", "Rendering/PublicWidgetParts", "Rendering/PublicWidgetSkin", "Rendering/PublicCaption",
-    "Rendering/PublicMenuStyle", "Rendering/AddonWindowControls", "Core/PublicAPIControls", "Core/PublicAPI",
-    "Core/PublicAPIMethods" }) do Load(name) end
-local api = NS.PublicAPI.API
+    "Rendering/PublicMenuStyle", "Rendering/AddonWindowControls" }) do Load(name) end
+local function LoadPublicAPI(namespace)
+    Load("Core/PublicAPIControls", namespace)
+    Load("Core/PublicAPI", namespace)
+    Load("Core/PublicAPIMethods", namespace)
+    return namespace.PublicAPI
+end
+local function CheckCombatLogin(login)
+    local panel = assert(login.RegisterSuiteAddon("characterPanel"))
+    local external = assert(login.API:RegisterAddon("CombatLogin"))
+    local own, foreign = Frame(nil, UIParent), Frame(nil, UIParent)
+    local spec = { role = "navigation", ownedArt = true, motion = true }
+    Check(not panel:IsReady() and not external:IsEnabled(), "early client was already active")
+    _G.combat = true
+    login.OnPlayerLogin()
+    Check(panel:IsReady() and panel:IsEnabled() and external:IsEnabled(), "combat login did not enable early clients")
+    local ok, reason = panel:SkinFrame(own, spec)
+    local menu, why = external:GetMenuStyle()
+    local queued, status = external:SkinFrame(foreign, spec)
+    Check(queued and status == "deferred" and not NS.Registry.GetSurface(foreign), "combat login allowed foreign artwork")
+    local painted = NS.Registry.GetSurface(own)
+    Drain()
+    Check(panel:GetTargetStatus(own) == "applied" and external:GetTargetStatus(foreign) == "applied"
+        and external:GetMenuStyle(), "combat login did not settle on regen")
+    Check(ok and reason == "applied" and painted and menu, "combat login blocked early clients: " .. tostring(reason) .. "/" .. tostring(why))
+    Check(panel:Unregister() and external:Unregister(), "release combat login clients")
+end
+CheckCombatLogin(LoadPublicAPI(setmetatable({}, { __index = NS })))
+local api = LoadPublicAPI(NS).API
 local skin = assert(api:RegisterAddon("BetterFriendlist"))
 local settled = 0
 assert(skin:SetTargetNotifications(true))
@@ -575,6 +601,59 @@ Check(not skin:IsEnabled() and skin:GetTargetStatus(tab) == "suspended" and not 
 Switch(true)
 Check(#GeneratePopup() == 5, "popup did not return to the Suite surface after resuming")
 Check(skin:IsEnabled() and skin:GetTargetStatus(tab) == "applied" and not NS.DB.blizzardWindowsEnabled, "independent resume")
+do
+    local window = Frame(nil, UIParent)
+    Check(skin:SkinFrame(window), "registered window before reset")
+    local transfers, onChange = 0, NS.PublicAPI.OnRegistrationChanged
+    NS.PublicAPI.OnRegistrationChanged = function(name, registered)
+        if name == skin:GetName() then transfers = transfers + 1 end
+        onChange(name, registered)
+    end
+    local function Reset(registered)
+        NS.DB.addonSkins = { registered = registered, enabled = false }
+        NS.Registry.NotifyListeners("theme", "reset")
+    end
+    local retry, retryWindow = assert(api:RegisterAddon("RetryWindow")), Frame(nil, UIParent)
+    Check(retry:SkinFrame(retryWindow) and retry:GetTargetStatus(retryWindow) == "applied", "initial retry window")
+    retryWindow.protected = true
+    NS.DB.enabled = false
+    NS.Registry.NotifyListeners("adapter", "master")
+    Reset(true)
+    Check(not skin:IsEnabled() and skin:GetTargetStatus(window) == "suspended" and transfers == 0,
+        "page reset ignored the disabled master")
+    Check(retry:GetTargetStatus(retryWindow) == "failed" and NS.Registry.GetSurface(retryWindow).visible, "unsafe cleanup on suspend")
+    local removed, why = retry:Unregister()
+    Check(removed == false and why == "protected-target", "unregister dropped a protected window")
+    retryWindow.protected = false
+    Check(retry:SkinFrame(retryWindow) and retry:GetTargetStatus(retryWindow) == "suspended"
+        and not NS.Registry.GetSurface(retryWindow).visible, "retry ignored the disabled master")
+    local late, child = assert(api:RegisterAddon("LateWindow")), Frame(nil, UIParent)
+    Check(late:SkinFrame(child) and late:GetTargetStatus(child) == "suspended", "new client ignored the disabled master")
+    NS.DB.enabled = true
+    Reset(true)
+    Check(skin:IsEnabled() and skin:GetTargetStatus(window) == "applied" and NS.Registry.GetSurface(window).visible
+        and transfers == 0, "factory reset did not resume the registered window")
+    Check(late:GetTargetStatus(child) == "applied" and NS.Registry.GetSurface(child).visible,
+        "factory reset missed a client registered with the master off")
+    Check(retry:IsEnabled() and retry:GetTargetStatus(retryWindow) == "applied" and NS.Registry.GetSurface(retryWindow).visible,
+        "factory reset after refused unregister: " .. retry:GetTargetStatus(retryWindow))
+    Check(late:Unregister(), "release late client")
+    Switch(false)
+    transfers = 0
+    Reset(true)
+    Check(skin:IsEnabled() and skin:GetTargetStatus(window) == "applied" and NS.Registry.GetSurface(window).visible
+        and transfers == 1, "page reset did not resume the registered window")
+    local paints = attaches
+    Reset(true)
+    Check(attaches == paints and transfers == 1, "unchanged page reset repeated the handoff or paint")
+    Reset(false)
+    Check(not skin:IsEnabled() and skin:GetTargetStatus(window) == "suspended" and not NS.Registry.GetSurface(window).visible
+        and transfers == 2 and suite:IsEnabled() and host:IsEnabled(), "page reset did not return the registered window")
+    Check(retry:GetTargetStatus(retryWindow) == "suspended" and retry:Unregister(), "release suspended client")
+    NS.PublicAPI.OnRegistrationChanged = onChange
+    Switch(true)
+    Check(skin:Release(window), "release registered window after reset")
+end
 NS.DB.enabled = false NS.Registry.NotifyListeners("adapter", "master")
 Check(not host:IsEnabled() and not suite:IsEnabled() and not skin:IsEnabled(), "master precedence")
 NS.DB.enabled = true NS.Registry.NotifyListeners("adapter", "master")

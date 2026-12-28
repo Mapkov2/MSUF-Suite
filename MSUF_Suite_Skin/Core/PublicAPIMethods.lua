@@ -92,9 +92,9 @@ local function NewScope(client, key)
         targets = WeakSet(),
         pendingKey = "public-scope:" .. key,
         releaseEpoch = 0,
-        suspended = false,
         released = false,
     }
+    scope.suspended = PublicAPI.playerReady and not RuntimeEnabled(scope)
     scopeRecords[facade] = scope
     return scope
 end
@@ -534,7 +534,6 @@ local function ResumeScopeNow(scope)
 end
 
 local function UnregisterClientNow(record)
-    record.mainScope.suspended = false
     record.mainScope.pendingOperation = "release"
     local released, reason = RunScopeOperation(record.mainScope)
     if not released then
@@ -748,9 +747,13 @@ local function OnRegistryChanged(_, domain, key)
     NextSettingsGeneration()
     if domain == "profile" or domain == "adapter" and (key == "master" or key == "blizzardWindowsEnabled") then
         for _, record in pairs(clients) do NS.Safety.Dispatch(QueueClientSync, record) end
-    elseif domain == "addonSkins" and key == "registered" then
+    elseif (domain == "addonSkins" and key == "registered") or (domain == "theme" and key == "reset") then
         for _, record in pairs(clients) do
-            if record.cooperative ~= Shared.ScopeAllowed(record.mainScope) then NS.Safety.Dispatch(QueueClientSync, record) end
+            local scope = record.mainScope
+            -- A factory reset can change the master switch without changing registration.
+            if record.cooperative ~= Shared.ScopeAllowed(scope) or (domain == "theme" and scope.suspended == RuntimeEnabled(scope)) then
+                NS.Safety.Dispatch(QueueClientSync, record)
+            end
         end
     elseif domain == "windowControls" then
         for entry in pairs(Shared.registeredWindows) do QueueEntry(entry.scope, entry.target, entry) end
