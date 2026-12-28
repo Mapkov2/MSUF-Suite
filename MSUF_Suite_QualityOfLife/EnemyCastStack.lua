@@ -498,7 +498,6 @@ local function Remove(self, entry)
         end
     end
 end
-
 local function OnCast(self, event, unit)
     if not PLATES[unit] then return end
     local entry = self.entries[unit]
@@ -512,7 +511,8 @@ local function OnCast(self, event, unit)
     elseif event == "NAME_PLATE_UNIT_REMOVED" and entry then
         if live then Remove(self, entry) end
         entry.kind, entry.order = nil, nil
-    elseif not live then return
+    elseif not live then
+        return
     elseif STOP[event] then
         -- A failed or late stop can arrive while the unit casts on.
         if Read(entry, unit, entry.kind) then
