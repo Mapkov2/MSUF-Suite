@@ -66,7 +66,7 @@ local NS = {
         GetColor = function(key) return unpack(assert(colors[key])) end,
         GetMaterialOpacity = function() return 1 end, GetBorderOpacity = function() return 1 end,
     },
-    Geometry = { Resolve = function() return geometry end, ConfigureShape = Noop },
+    Geometry = { Resolve = function() return geometry end, ConfigureShape = Noop, WindowArtwork = function() return nil end },
     Registry = {
         GetSurface = function(frame) return surfaces[frame] end,
         RegisterSurface = function(frame, state) surfaces[frame] = state end,

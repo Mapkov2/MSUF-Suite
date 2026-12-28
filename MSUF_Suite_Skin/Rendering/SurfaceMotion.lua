@@ -62,7 +62,7 @@ local function PaintIdle(record)
     local fillAlpha, edgeAlpha, depthAlpha = record.fillAlpha, record.edgeAlpha, record.depthAlpha
     if record.paintedFillAlpha ~= fillAlpha then
         state.fill:SetAlpha(fillAlpha)
-        if state.patternActive then state.pattern:SetAlpha(fillAlpha) end
+        if state.patternActive then state.pattern:SetAlpha(state.windowSettings and state.windowSettings.opacity or fillAlpha) end
         record.paintedFillAlpha = fillAlpha
     end
     if record.paintedEdgeAlpha ~= edgeAlpha then
@@ -107,7 +107,7 @@ local function Paint(record)
     local fillAlpha, edgeAlpha, depthAlpha = record.fillAlpha * reveal, record.edgeAlpha * reveal, record.depthAlpha * reveal
     if record.paintedFillAlpha ~= fillAlpha then
         state.fill:SetAlpha(fillAlpha)
-        if state.patternActive then state.pattern:SetAlpha(fillAlpha) end
+        if state.patternActive then state.pattern:SetAlpha(state.windowSettings and state.windowSettings.opacity or fillAlpha) end
     end
     if record.paintedEdgeAlpha ~= edgeAlpha then state.edge:SetAlpha(edgeAlpha) end
     if state.depth and record.paintedDepthAlpha ~= depthAlpha then state.depth:SetAlpha(depthAlpha) end

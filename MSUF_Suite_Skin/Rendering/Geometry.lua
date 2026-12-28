@@ -406,9 +406,80 @@ local function IsBackground(state, structural)
     return kind ~= "Button" and kind ~= "CheckButton" and kind ~= "EditBox"
 end
 
-function Geometry.PaintPattern(state, material, structural)
-    local asset = NS.Theme.IsSolidScope(state.solidScope) and IsBackground(state, structural)
-        and NS.SharedMedia.SolidTexture()
+-- Cropping changes UVs, never the size or anchors of the Blizzard window.
+local function WindowCrop(state, art)
+    local x, y = 1 / art.zoom, 1 / art.zoom
+    if art.keep then
+        local width = NS.Safety.Read(state.target, "GetWidth")
+        local height = NS.Safety.Read(state.target, "GetHeight")
+        if NS.Safety.Public(width) and NS.Safety.Public(height) and width and height and width > 0 and height > 0 then
+            local ratio = width / height / art.aspect
+            if ratio < 1 then x = x * ratio else y = y / ratio end
+        end
+    end
+    local u, v = (1 - x) * art.x, (1 - y) * art.y
+    state.pattern:SetTexCoord(u, u + x, v, v + y)
+end
+
+function Geometry.WindowArtwork(state)
+    local art = NS.DB.theme.windowArt
+    if not art or not next(art) or state.kind == "button" then return end
+    local name = state.artWindowName
+    if name == nil then
+        name = NS.Safety.Read(state.target, "GetName")
+        if not NS.Safety.Public(name) then return end
+        state.artWindowName = name or false
+    end
+    if name and art[name] and art[name].texture ~= "" then return art[name] end
+end
+
+function Geometry.OpenWindowArt(state)
+    local art = state.windowSettings
+    if not art or not state.patternActive or not state.pattern then return end
+    WindowCrop(state, art)
+    if not art.fade or NS.DB.theme.reduceMotion or NS.IsCombatLocked() then return end
+    if not state.artIntro then
+        state.artIntro = state.pattern:CreateAnimationGroup()
+        local fade = state.artIntro:CreateAnimation("Alpha")
+        fade:SetDuration(.22)
+        fade:SetFromAlpha(0)
+        state.artFade = fade
+    end
+    state.artIntro:Stop()
+    state.artFade:SetToAlpha(art.opacity)
+    state.artIntro:Play()
+end
+
+-- The observer is our own passive child. No script is installed on a Blizzard frame.
+local function ObserveWindowArt(state)
+    if state.artObserver then
+        state.artObserver:Show()
+        return
+    end
+    local child = CreateFrame("Frame", nil, state.target)
+    state.artObserver = child
+    child:EnableMouse(false)
+    child:SetAllPoints(state.fill)
+    child:SetScript("OnSizeChanged", function()
+        if state.windowSettings and state.patternActive then WindowCrop(state, state.windowSettings) end
+    end)
+    child:SetScript("OnShow", function() Geometry.OpenWindowArt(state) end)
+    child:SetScript("OnHide", function()
+        if state.artIntro then state.artIntro:Stop() end
+    end)
+    if child:IsVisible() then Geometry.OpenWindowArt(state) end
+end
+
+function Geometry.PaintPattern(state, material, structural, art)
+    local asset = art and NS.SharedMedia.SolidTexture(art.texture)
+    if not asset then
+        art = nil
+        asset = NS.Theme.IsSolidScope(state.solidScope) and IsBackground(state, structural) and NS.SharedMedia.SolidTexture()
+    end
+    if state.artIntro then state.artIntro:Stop() end
+    if state.windowSettings and not art then state.pattern:SetTexCoord(0, 1, 0, 1) end
+    state.windowSettings = art
+    if not art and state.artObserver then state.artObserver:Hide() end
     state.patternActive = false
     if not asset then
         if state.pattern then
@@ -423,7 +494,13 @@ function Geometry.PaintPattern(state, material, structural)
         PatternDepth(state, false)
         return
     end
-    if state.gradientFrom then
+    if art then
+        WindowCrop(state, art)
+        local brightness = 1 - art.shade
+        state.artTint = NS.Theme.ReuseColor(state.artTint, brightness, brightness, brightness, 1)
+        pattern:SetVertexColor(1, 1, 1, 1)
+        pattern:SetGradient("VERTICAL", state.artTint, state.artTint)
+    elseif state.gradientFrom then
         local theme = NS.DB.theme
         local finish = theme.gradient and state.gradientTo or state.gradientFrom
         pattern:SetVertexColor(1, 1, 1, 1)
@@ -434,6 +511,7 @@ function Geometry.PaintPattern(state, material, structural)
     end
     state.patternActive = true
     PatternDepth(state, true)
-    pattern:SetAlpha(state.fill:GetAlpha())
+    pattern:SetAlpha(art and art.opacity or state.fill:GetAlpha())
     pattern:SetShown(state.fill:IsShown())
+    if art then ObserveWindowArt(state) end
 end

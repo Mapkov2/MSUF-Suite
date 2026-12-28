@@ -50,6 +50,7 @@ local objectiveContent = {
     B.Tooltip(B.Choice("trackerGroupSort", "Tracker group order", 1, { "Default order", "Custom order" }),
         "Drag a group heading in the tracker, or right-click it, to set the custom order."),
     B.String("trackerGroupOrder", "Custom tracker group order", "", 400),
+    B.Bool("hideTrackerInCombat", "Hide quests in combat (keep Mythic+ timer)", false),
     B.Bool("focusQuestInCombat", "Show only the focused quest in combat", false),
     B.Bool("groupReadyQuests", "Group quests ready to turn in separately", false),
     B.Bool("altClickQuestCollapse", "Alt-click to expand or collapse a quest", false),
@@ -85,6 +86,7 @@ B.Section("objectives", "content", "What to track", objectiveContent)
 -- there (MSUF_Suite_Options/Menu/Bridge.lua, P.RuleEnabled). Hiding the tracker
 -- throughout a raid makes the narrower raid rules moot.
 local objectiveRules = NS.SuiteCatalog.objectives.rules
+objectiveRules.focusQuestInCombat.disabledBy = "hideTrackerInCombat"
 objectiveRules.hideDuringBoss.disabledBy = "hideInRaid"
 objectiveRules.pauseInRaidCombat.disabledBy = "hideInRaid"
 objectiveRules.questItemX.hidden, objectiveRules.questItemY.hidden = true, true

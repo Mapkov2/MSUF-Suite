@@ -41,7 +41,7 @@ P.ObjectivesHomesData = {
             ["order/Focus"] = "autoNextQuest",
             ["shown/Where it hides"] = "collapseInCity hideInPvP",
             ["tracks/Dungeon quests only in dungeons"] = "dungeonQuestsOnly",
-            ["shown/In combat"] = "focusQuestInCombat",
+            ["shown/In combat"] = "hideTrackerInCombat focusQuestInCombat",
         },
         anchor = { ["Size and place"] = "dockBelowMinimap" },
         visibility = { ["Where it hides"] = "hideInRaid hideDuringBoss pauseInRaidCombat" },

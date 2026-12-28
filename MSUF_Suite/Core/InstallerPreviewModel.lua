@@ -375,10 +375,10 @@ local function PlayerAuraRow(scene, a, debuff, sampleCount)
     local width = count * w + (count - 1) * gap
     -- With the Suite map off, the client still has a minimap. Use the same
     -- sample anchor as the HUD instead of dropping the configured aura rows.
-    local right = (map and map.x or scene.width - 180) + a.x + (debuff and a.debuffX or -15)
+    local right = (a.anchorToScreen and scene.width or map and map.x or scene.width - 180) + a.x + (debuff and a.debuffX or -15)
     if a.growRight then right = right - (a.perRow - count) * (w + gap) end
-    local top = (map and map.y or 24) - a.y + (debuff and a.debuffOffset or 0)
-    if not map then
+    local top = (a.anchorToScreen and 0 or map and map.y or 24) - a.y + (debuff and a.debuffOffset or 0)
+    if not map and not a.anchorToScreen then
         right = max(width, min(scene.width, right))
         top = max(0, min(scene.height - h, top))
     end
@@ -412,7 +412,8 @@ local function Panels(scene, modules)
             Number(navigation.compassX, 0), Number(navigation.compassY, -62),
             Number(navigation.compassWidth, 280), 34, "bar", navigation)
         rect.fillColor = navigation.accentColor
-        if navigation.compassStyle == 2 then rect.compassArt = Suite.Compass.ornament end
+        if navigation.compassStyle == 2 then rect.compassArt = Suite.Compass.ornament
+        elseif navigation.compassStyle == 3 then rect.compassArt = Suite.Compass.vector end
     end
     ReminderRow(scene, modules.buffReminders)
     local experience = modules.xpBar

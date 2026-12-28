@@ -34,6 +34,7 @@ local data = { homes = {
         parts = { "material" }, sections = {
             "+Opacity",
             "Shading",
+            "Window artwork",
         } },
     { key = "titleButtons", label = "Title", sub = "Window buttons, symbols",
         parts = { "titleButtons" }, sections = {
@@ -129,6 +130,8 @@ local data = { homes = {
         ["Opening and focus"] = "skin:theme.windowAnimations skin:theme.windowFocusDimming",
     },
     material = {
+        ["Window artwork"] = "skin:theme.artWindow skin:theme.artTexture skin:theme.artOpacity skin:theme.artShade skin:theme.artKeep"
+            .. " skin:theme.artAspect skin:theme.artZoom skin:theme.artX skin:theme.artY skin:theme.artFade",
         ["Opacity"] = "skin:theme.solidSurfaces skin:theme.solidTexture skin:theme.shellOpacity skin:theme.panelOpacity skin:theme.controlOpacity"
             .. " skin:theme.borderOpacity",
         ["Shading"] = "skin:theme.materialDepth skin:theme.gradient skin:theme.gradientDirection skin:theme.gradientStrength",

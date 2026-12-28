@@ -5,6 +5,10 @@ NS.RegisterLocale("enUS", {
     ["1. Pick a complete style.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned."] =
         "1. Pick a complete style.  2. Tune icons.  3. Choose a font.  4. Decide which Blizzard interfaces are skinned.",
     ["Active"] = "Active",
+    -- Window artwork choices come from NS.ArtworkWindows at runtime.
+    ["AddOns"] = "AddOns",
+    ["Game menu (Esc)"] = "Game menu (Esc)",
+    ["Gossip"] = "Gossip",
     ["Advanced bar layout"] = "Advanced bar layout",
     ["Blizzard UI"] = "Blizzard UI",
     ["Blizzard damage meter"] = "Blizzard damage meter",

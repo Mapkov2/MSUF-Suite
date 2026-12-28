@@ -3,8 +3,7 @@ local NS, S = P.NS, P.Suite
 local O = P.Objectives
 local M, SOURCES = O.M, O.SOURCES
 local Create, Render, CollectDirty = O.Create, O.Render, O.CollectDirty
-local MythicPlus = S.MythicPlus
-local Raid = S.Raid
+local MythicPlus, Raid = S.MythicPlus, S.Raid
 local Public, Finite = S.Public, S.Finite
 local Dispatch = S.Dispatch
 local ID = "objectives"
@@ -472,10 +471,11 @@ local MYTHIC_PLUS_EVENTS = {
     "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "WORLD_STATE_TIMER_START", "WORLD_STATE_TIMER_STOP",
 }
 
--- event is the combat edge being handled: PLAYER_REGEN_DISABLED runs before
--- lockdown starts, so it decides "in combat" itself (Suite.InCombat).
+-- Suite.InCombat handles PLAYER_REGEN_DISABLED before lockdown starts.
 local function RaidCombatPauseWanted(self, event)
     local c = self.config
+    -- Keep a running keystone and its pull history intact.
+    if c.hideTrackerInCombat and NS.InCombat(event) and not (MythicPlus and MythicPlus.Detect(self)) then return true end
     if not c.hideInRaid and not c.hideDuringBoss and not c.pauseInRaidCombat then return false end
     local inside, kind = IsInInstance()
     if not Public(inside) or not Public(kind) or inside ~= true or kind ~= "raid" then return false end

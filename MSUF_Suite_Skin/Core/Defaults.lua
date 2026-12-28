@@ -173,6 +173,87 @@ function NS.IsSolidTextureKey(value)
     return type(value) == "string" and (value == "" or value:match("^background:.+") ~= nil or value:match("^statusbar:.+") ~= nil)
 end
 
+NS.ArtworkWindows = {
+    { "GameMenuFrame", "Game menu (Esc)" },
+    { "MSUF2_Window", "MSUF" },
+    { "SettingsPanel", "Settings" },
+    { "AddonList", "AddOns" },
+    { "EditModeManagerFrame", "Edit Mode" },
+    { "CharacterFrame", "Character" },
+    { "WorldMapFrame", "World map" },
+    { "QuestFrame", "Quests" },
+    { "GossipFrame", "Gossip" },
+    { "PlayerSpellsFrame", "Spellbook" },
+    { "CollectionsJournal", "Collections" },
+    { "PVEFrame", "Group Finder" },
+    { "MerchantFrame", "Merchant" },
+    { "MailFrame", "Mail" },
+    { "ProfessionsFrame", "Professions" },
+    { "EncounterJournal", "Adventure Guide" },
+}
+NS.ArtworkDefaults = { texture = "", opacity = .6, shade = .18, keep = true, aspect = 1, zoom = 1, x = .5, y = .5, fade = true }
+NS.ArtworkRanges = { opacity = {0, 1}, shade = {0, 1}, aspect = {.25, 4}, zoom = {1, 3}, x = {0, 1}, y = {0, 1} }
+
+function NS.ValidArtworkWindow(name)
+    for _, item in ipairs(NS.ArtworkWindows) do
+        if name == item[1] then return true end
+    end
+    return false
+end
+
+function NS.ArtworkValue(key, value)
+    if type(value) ~= type(NS.ArtworkDefaults[key]) then return end
+    if key == "texture" then
+        if #value <= 512 and NS.IsSolidTextureKey(value) then return value end
+    elseif type(value) == "boolean" then
+        return value
+    elseif NS.ArtworkRanges[key] and value == value then
+        local bounds = NS.ArtworkRanges[key]
+        return math.max(bounds[1], math.min(value, bounds[2]))
+    end
+end
+
+-- The profile stores a sparse map keyed by window. Only allow known window names and declared fields.
+function NS.NormalizeWindowArtwork(theme)
+    if not NS.ValidArtworkWindow(theme.artWindow) then theme.artWindow = NS.Defaults.theme.artWindow end
+    local source = theme.windowArt
+    local result = {}
+    theme.windowArt = result
+    if type(source) ~= "table" then return end
+    for _, item in ipairs(NS.ArtworkWindows) do
+        local input = source[item[1]]
+        if type(input) == "table" then
+            local out = {}
+            for key, default in pairs(NS.ArtworkDefaults) do
+                local value = NS.ArtworkValue(key, input[key])
+                if value == nil then value = default end
+                out[key] = value
+            end
+            result[item[1]] = out
+        end
+    end
+end
+
+-- Return success and whether the painted image changed. Merely choosing a window does not change it.
+function NS.UpdateWindowArtwork(theme, name, key, value)
+    if not NS.ValidArtworkWindow(name) then return false end
+    if key == "window" then
+        theme.artWindow = name
+        return true
+    end
+    value = NS.ArtworkValue(key, value)
+    if value == nil then return false end
+    local defaults = NS.ArtworkDefaults
+    local art = theme.windowArt[name] or defaults
+    if art[key] == value then return true end
+    if art == defaults then
+        art = CopyValue(art)
+        theme.windowArt[name] = art
+    end
+    art[key] = value
+    return true, true
+end
+
 NS.SolidSurfaceOptionsRoots = {
     SettingsPanel = true, AddonList = true, GameMenuFrame = true,
     EditModeManagerFrame = true, EditModeLayoutDialog = true,
@@ -233,6 +314,8 @@ NS.Defaults = {
         gradientDirection = "VERTICAL",
         solidSurfaces = false,
         solidTexture = "",
+        windowArt = {},
+        artWindow = "GameMenuFrame",
         solidSurfaceScopes = { windows = true, options = true, mapQuests = true, popups = true, addons = true },
         shellOpacity = 1,
         panelOpacity = 1,

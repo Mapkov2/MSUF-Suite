@@ -183,6 +183,10 @@ end
 -- Changed: a skin toggle, choice, value or color that differs from the factory profile.
 function Store.Changed(key)
     local skin = Store.Loaded()
+    if skin and Kit.WindowArtField(key:sub(6)) then
+        local default, row = Default(skin, key)
+        return row and default ~= nil and not Same(row.get(), default) or false
+    end
     if not skin or not skin.DB.menuEdits or skin.DB.menuEdits[key:sub(6)] ~= true then return false end
     local default, row = Default(skin, key)
     if default == nil then return false end
@@ -262,7 +266,8 @@ end
 
 -- The look and palette reset last: they set the colors and materials the other keys reset to, and a color
 -- write marks the look custom. The Micro Bar's gaps depend on the placement its other keys reset to.
-local LAST = { ["skin:theme.look"] = true, ["skin:theme.preset"] = true,
+-- Each image row reads the selected window at write time. Reset the selector only after its image fields.
+local LAST = { ["skin:theme.look"] = true, ["skin:theme.preset"] = true, ["skin:theme.artWindow"] = true,
     ["skin:icons.microMenu.spacing"] = true, ["skin:icons.microMenu.padding"] = true }
 
 -- Resets skin keys to the factory profile through their own rows, as one

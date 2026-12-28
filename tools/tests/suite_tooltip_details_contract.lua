@@ -43,6 +43,8 @@ local combat = false
 local panelPositioner
 local panelObservers = {}
 local bridge = {
+    ClassPack = function() return nil end,
+    ClassTag = function() return nil end,
     SetUnitFrameTooltipPanelPositioner = function(positioner) panelPositioner = positioner end,
     SetUnitFrameTooltipPanelObserver = function(observer, key) panelObservers[key or "vitals"] = observer return true end,
     OwnsUnitFrameTooltip = function(tip) return tip._msufUnitTooltipOwner ~= nil end,

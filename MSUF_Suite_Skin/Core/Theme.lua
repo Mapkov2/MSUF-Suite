@@ -343,6 +343,12 @@ function Theme.IsSolidScope(scope)
     return type(scopes) ~= "table" or scopes[scope] ~= false
 end
 
+local function RefreshAndNotify(kind, key)
+    NS.Registry.QueueRefresh()
+    NS.Registry.NotifyListeners(kind, key)
+    return true
+end
+
 function Theme.SetSolidSurfaceScope(scope, enabled)
     if NS.IsCombatLocked() or not NS.Safety.Public(enabled) or type(enabled) ~= "boolean" then return false end
     local theme = NS.DB.theme
@@ -358,9 +364,7 @@ function Theme.SetSolidSurfaceScope(scope, enabled)
     else
         return false
     end
-    NS.Registry.QueueRefresh()
-    NS.Registry.NotifyListeners("appearance", "solidSurfaces")
-    return true
+    return RefreshAndNotify("appearance", "solidSurfaces")
 end
 
 function Theme.GetMaterialOpacity(material, scope)
@@ -508,9 +512,7 @@ function Theme.SetGradient(enabled)
     if NS.IsCombatLocked() then return false end
     NS.DB.theme.gradient = enabled == true
     DetachLook()
-    NS.Registry.QueueRefresh()
-    NS.Registry.NotifyListeners("theme", "gradient")
-    return true
+    return RefreshAndNotify("theme", "gradient")
 end
 
 local appearanceChoices = { gradientDirection = "GradientDirections", hoverStyle = "HoverStyles",
@@ -640,6 +642,14 @@ function Theme.SetScrollBehavior(mode)
     return NotifyMotion("smoothScrolling")
 end
 
+function Theme.SetWindowArtwork(name, key, value)
+    if NS.IsCombatLocked() or not NS.Safety.Public(name) or not NS.Safety.Public(key)
+        or not NS.Safety.Public(value) then return false end
+    local ok, changed = NS.UpdateWindowArtwork(NS.DB.theme, name, key, value)
+    if changed then return RefreshAndNotify("appearance", "windowArt") end
+    return ok
+end
+
 function Theme.SetAppearance(key, value)
     if NS.IsCombatLocked() then return false end
     if key == "gradient" then return Theme.SetGradient(value) end
@@ -662,9 +672,7 @@ function Theme.SetAppearance(key, value)
         elseif type(value) ~= "boolean" then return false end
         if NS.DB.theme[key] == value then return true end
         NS.DB.theme[key] = value
-        NS.Registry.QueueRefresh()
-        NS.Registry.NotifyListeners("appearance", key)
-        return true
+        return RefreshAndNotify("appearance", key)
     end
     if key == "windowOutlineMatchTooltip" then
         if not NS.Safety.Public(value) or type(value) ~= "boolean" then return false end
@@ -721,9 +729,7 @@ function Theme.SetGeometry(key, value)
     NS.DB.geometry[key] = value
     -- The look's own control shape is no hand edit (the Suite's Shapes Reset writes it back).
     if key ~= "controlShape" or value ~= NS.Geometry.LookControlShape() then DetachLook() end
-    NS.Registry.QueueRefresh()
-    NS.Registry.NotifyListeners("geometry", key)
-    return true
+    return RefreshAndNotify("geometry", key)
 end
 
 -- Rounded windows are no part of a look, so changing them keeps the look.
@@ -735,9 +741,7 @@ function Theme.SetWindowRounding(key, value)
         return false
     end
     NS.DB.geometry[key] = key == "windowRadius" and tonumber(value) or value
-    NS.Registry.QueueRefresh()
-    NS.Registry.NotifyListeners("geometry", key)
-    return true
+    return RefreshAndNotify("geometry", key)
 end
 
 function Theme.PaletteProfile(profile, name)
@@ -748,9 +752,7 @@ function Theme.ApplyPreset(presetName)
     if NS.IsCombatLocked() or not NS.PresetOverrides[presetName] then return false end
     DetachLook()
     Theme.PaletteProfile(NS.DB, presetName)
-    NS.Registry.QueueRefresh()
-    NS.Registry.NotifyListeners("theme", "preset")
-    return true
+    return RefreshAndNotify("theme", "preset")
 end
 
 function Theme.ApplyLook(lookName, preserveModules)
@@ -764,9 +766,7 @@ function Theme.ApplyLook(lookName, preserveModules)
         and type(suite.Suite.ApplyGlobalLook) == "function" then
         NS.Safety.Dispatch(suite.Suite.ApplyGlobalLook, lookName, preserveModules)
     end
-    NS.Registry.QueueRefresh()
-    NS.Registry.NotifyListeners("theme", "look")
-    return true
+    return RefreshAndNotify("theme", "look")
 end
 
 local function RefreshDynamicPalette()
@@ -795,9 +795,7 @@ function Theme.ResetColors()
     if NS.IsCombatLocked() then return false end
     DetachLook()
     NS.Database.ResetColors()
-    NS.Registry.QueueRefresh()
-    NS.Registry.NotifyListeners("theme", "colors")
-    return true
+    return RefreshAndNotify("theme", "colors")
 end
 
 function Theme.GetRGBA(key)

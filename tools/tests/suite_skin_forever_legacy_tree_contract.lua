@@ -96,6 +96,10 @@ local NS = {
     Geometry = {
         Resolve = function() return { fill = "fixture-fill", edge = "fixture-edge" } end,
         ConfigureShape = function() paints = paints + 1 end,
+        WindowArtwork = function(state)
+            assert(state and state.target, "window artwork requires the active surface")
+            return nil -- This fixture has no configured window images.
+        end,
     },
     WindowControls = {
         TrackFocus = Noop,

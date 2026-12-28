@@ -31,6 +31,39 @@ local profile, original = { suite = { modules = modules } }, Copy(modules)
 local function ByKey(scene, key)
     for _, item in ipairs(scene) do if item.key == key then return item end end
 end
+-- A screen-anchored row stays at the upper right even with a bottom-left map.
+do
+    local map = { enabled = true, point = 7, size = 160, x = 12, y = 16 }
+    local a = { enabled = true, anchorToScreen = true, x = -12, y = -8, debuffX = -6, debuffOffset = 72,
+        spacing = 4, perRow = 5, iconWidth = 28, iconHeight = 24, debuffIconWidth = 32, debuffIconHeight = 24 }
+    local source = { suite = { modules = { minimap = map, playerAuras = a } } }
+    local function CheckRows(x, y)
+        local preview = Model.Build(source, frames, "forever", nil, { width = 1280, height = 720 })
+        local buffs, debuffs = assert(preview.playerAuras), assert(preview.playerDebuffs)
+        assert(buffs.x + buffs.width == x - 27 and buffs.y == y + 8, "buff preview followed the wrong anchor")
+        assert(debuffs.x + debuffs.width == x - 18 and debuffs.y == y + 80, "debuff preview lost its offsets")
+    end
+    CheckRows(1280, 0)
+    map.enabled = false
+    CheckRows(1280, 0)
+    -- Only the fallback for an absent map clamps to the sample viewport.
+    a.x, a.y = 50, 8
+    for _, enabled in ipairs({ true, false }) do
+        map.enabled = enabled
+        local preview = Model.Build(source, frames, "forever", nil, { width = 1280, height = 720 })
+        local buffs, debuffs = assert(preview.playerAuras), assert(preview.playerDebuffs)
+        assert(buffs.x + buffs.width == 1315 and buffs.y == -8, "map visibility changed screen-relative buffs")
+        assert(debuffs.x + debuffs.width == 1324 and debuffs.y == 64, "map visibility changed screen-relative debuffs")
+    end
+    a.anchorToScreen, a.x, a.y = false, 500, 48
+    local fallback = Model.Build(source, frames, "forever", nil, { width = 1280, height = 720 }).playerAuras
+    assert(fallback.x + fallback.width == 1280 and fallback.y == 0, "missing minimap fallback left the viewport")
+    a.x, a.y = -12, -8
+    map.enabled, map.point, map.x, map.y = true, 3, -20, -32
+    CheckRows(1100, 32)
+    a.anchorToScreen = nil
+    CheckRows(1100, 32)
+end
 Suite.Client.isForever = true
 local scene = Model.Build(profile, frames, "classic")
 local player, resource = assert(ByKey(scene, "player")), assert(ByKey(scene, "resource"))

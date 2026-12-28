@@ -39,9 +39,10 @@ for index = 1, #bars do
     LSM:Register("statusbar", "MapkoSkin - " .. label, NS.path .. "Media\\Bars\\" .. file)
 end
 
+
 local solidKey, solidPath
-function SharedMedia.SolidTexture()
-    local key = NS.DB.theme.solidTexture
+function SharedMedia.SolidTexture(selected)
+    local key = selected or NS.DB.theme.solidTexture
     if not key or key == "" then return nil end
     if key ~= solidKey then
         local kind, name = key:match("^(%a+):(.+)$")
@@ -53,7 +54,7 @@ function SharedMedia.SolidTexture()
 end
 
 local function RefreshSolidTexture()
-    if not NS.DB or not NS.DB.theme or not NS.DB.theme.solidSurfaces then return end
+    if not NS.DB or not NS.DB.theme then return end
     NS.Registry.QueueRefresh()
     NS.Registry.NotifyListeners("appearance", "solidTexture")
 end
@@ -62,11 +63,16 @@ end
 -- through the normal OOC typography path. The catalog itself is already shared
 -- by LibSharedMedia, so unrelated registrations need no runtime work.
 function SharedMedia:OnRegistered(_, mediaType, key)
-    if solidKey and (mediaType == "background" or mediaType == "statusbar") and type(key) == "string" then
+    local theme = NS.DB and NS.DB.theme
+    if theme and (mediaType == "background" or mediaType == "statusbar") and type(key) == "string" then
         local selected = mediaType .. ":" .. key
-        if solidKey == selected then
+        local shared, window = theme.solidTexture == selected, false
+        for _, art in pairs(theme.windowArt or {}) do
+            if art.texture == selected then window = true break end
+        end
+        if shared or window then
             solidKey, solidPath = nil, nil
-            if NS.DB and NS.DB.theme and NS.DB.theme.solidTexture == selected and NS.DB.theme.solidSurfaces then
+            if window or theme.solidSurfaces then
                 NS.CombatGate.RunOrDefer("skin:solid-texture", RefreshSolidTexture)
             end
         end

@@ -166,6 +166,16 @@ local function Labels1() return {
     ["skin:theme.windowFocusDimming"] = "Dim inactive windows",
     ["skin:theme.solidSurfaces"] = "Solid backgrounds",
     ["skin:theme.solidTexture"] = "Background texture",
+    ["skin:theme.artWindow"] = "Window artwork",
+    ["skin:theme.artTexture"] = "Window image",
+    ["skin:theme.artOpacity"] = "Image opacity",
+    ["skin:theme.artShade"] = "Darken image",
+    ["skin:theme.artKeep"] = "Keep aspect ratio",
+    ["skin:theme.artAspect"] = "Image width / height",
+    ["skin:theme.artZoom"] = "Image zoom",
+    ["skin:theme.artX"] = "Image focus X",
+    ["skin:theme.artY"] = "Image focus Y",
+    ["skin:theme.artFade"] = "Fade in on open",
     ["skin:theme.shellOpacity"] = "Window opacity",
     ["skin:theme.panelOpacity"] = "Content opacity",
     ["skin:theme.controlOpacity"] = "Controls opacity",
@@ -190,6 +200,8 @@ local function Labels1() return {
     ["skin:color.blizzardExpand"] = "Blizzard expand and collapse icons",
     ["skin:color.blizzardExpandPressed"] = "Blizzard expand icons pressed",
     ["skin:color.blizzardExpandHover"] = "Blizzard expand icons hover",
+} end
+local function Labels2() return {
     ["skin:icons.windowActions.glyphSize"] = "Maximize/minimize size",
     ["skin:icons.windowActions.closeGlyphSize"] = "Close X size",
     ["skin:icons.windowActions.glyphOffsetX"] = "Glyph X",
@@ -200,8 +212,6 @@ local function Labels1() return {
     ["skin:icons.windowActions.weight"] = "Line weight",
     ["skin:icons.windowActions.opacity"] = "Idle glyph opacity",
     ["skin:icons.windowActions.surfaceShape"] = "Action button shape",
-} end
-local function Labels2() return {
     ["skin:icons.windowActions.surfaceRadius"] = "Action corner radius",
     ["skin:icons.windowActions.surfaceInset"] = "Visual inset",
     ["skin:color.blizzardClose"] = "Close X",

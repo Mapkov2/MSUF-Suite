@@ -141,8 +141,8 @@ local function Values(list, labels)
 end
 
 -- Rebuild on dropdown open so late SharedMedia registrations are available.
-function Kit.SolidTextureValues(skin)
-    local selected = skin.DB.theme.solidTexture or ""
+function Kit.SolidTextureValues(skin, selection)
+    local selected = selection or skin.DB.theme.solidTexture or ""
     local media = skin.SharedMedia.library
     local items, found = { { value = "", text = Tr("None") } }, selected == ""
     for _, kind in ipairs({ "background", "statusbar" }) do
@@ -218,7 +218,15 @@ function Kit.AddScrollRows(shape, skin)
     end
 end
 
+function Kit.WindowArtField(path)
+    local field = path:match("^theme%.art(%u%w*)$")
+    if not field or field == "Window" then return end
+    return field:sub(1,1):lower() .. field:sub(2)
+end
+
 local function SkinDefault(defaults, id)
+    local field = Kit.WindowArtField(id)
+    if field then return Engine().ArtworkDefaults[field] end
     if id == "theme.menuAnimations" or id == "theme.dropdownDimming"
         or id == "theme.windowFocusDimming" or id == "theme.smoothScrolling" or id == "theme.scrollEdgeBounce" then return true end
     if id == "theme.reduceMotion" then return false end
@@ -244,6 +252,7 @@ end
 
 local function ResetSkinSection(skin, id, rows, contextRows)
     if P.Combat() or not skin then return false end
+    local artWindow = skin.DB.theme.artWindow
     local defaults = skin.Database.CreateFactoryProfile()
     if type(defaults) ~= "table" then return false end
     local seen, changes = {}, {}
@@ -278,7 +287,10 @@ local function ResetSkinSection(skin, id, rows, contextRows)
         end
         for _, item in ipairs(changes) do
             local path = item.row.id
-            if path == "suiteEnabled" then
+            local artKey = Kit.WindowArtField(path)
+            if artKey then
+                skin.Theme.SetWindowArtwork(artWindow, artKey, item.value)
+            elseif path == "suiteEnabled" then
                 Suite.Skin.SetEnabled(item.value == true)
             elseif path == "enabled.windows" then
                 skin.Adapters.SetBlizzardWindowsEnabled(item.value)
@@ -438,6 +450,102 @@ local function ConfigRow(skin, rows, section, label, path, key, kind, values, mi
         function() return skin.DB[path][key] end,
         function(value) Change(skin, label, id, function() return setter(key, value) end) end,
         kind == "dropdown" and Values(values) or nil, min, max, step)
+end
+
+local MATERIAL_SPECS = {
+    { "Solid backgrounds", "solidSurfaces", "toggle" },
+    { "Background texture", "solidTexture", "dropdown" },
+    { "Window opacity", "shellOpacity", "slider", nil, 0.35, 1, 0.05 },
+    { "Content opacity", "panelOpacity", "slider", nil, 0.35, 1, 0.05 },
+    { "Controls opacity", "controlOpacity", "slider", nil, 0.35, 1, 0.05 },
+    { "Border opacity", "borderOpacity", "slider", nil, 0, 1, 0.05 },
+    { "Surface depth", "materialDepth", "slider", nil, 0, 1, 0.05 },
+    { "Shaded surfaces", "gradient", "toggle" },
+    { "Light direction", "gradientDirection", "dropdown", { "VERTICAL", "HORIZONTAL" } },
+    { "Shading strength", "gradientStrength", "slider", nil, 0, 1, 0.05 },
+}
+
+local ART_ROWS = {
+    { "window", "Window artwork", "dropdown", "artWindow" },
+    { "texture", "Window image", "dropdown", "artTexture" },
+    { "opacity", "Image opacity", "slider", "artOpacity", 0, 1, 0.05 },
+    { "shade", "Darken image", "slider", "artShade", 0, 1, 0.05 },
+    { "keep", "Keep aspect ratio", "toggle", "artKeep" },
+    { "aspect", "Image width / height", "slider", "artAspect", 0.25, 4, 0.01 },
+    { "zoom", "Image zoom", "slider", "artZoom", 1, 3, 0.05 },
+    { "x", "Image focus X", "slider", "artX", 0, 1, 0.05 },
+    { "y", "Image focus Y", "slider", "artY", 0, 1, 0.05 },
+    { "fade", "Fade in on open", "toggle", "artFade" },
+}
+
+local function ArtworkRow(skin, spec)
+    local key, label, kind = spec[1], spec[2], spec[3]
+    local path = "theme." .. spec[4]
+    local function Active()
+        local theme = skin.DB.theme
+        return theme.windowArt[theme.artWindow] or skin.ArtworkDefaults
+    end
+    local function Get()
+        if key == "window" then return skin.DB.theme.artWindow end
+        return Active()[key]
+    end
+    local function Set(value)
+        if Suite.IsSecret(value) then return false end
+        local name = key == "window" and value or skin.DB.theme.artWindow
+        if type(name) ~= "string" then return false end
+        return Change(skin, label, path .. "." .. name, function() return skin.Theme.SetWindowArtwork(name, key, value) end)
+    end
+    local row = Row(kind, label, path, "material", Get, Set, nil, spec[5], spec[6], spec[7])
+    if key == "window" then
+        row.values = function()
+            local choices = {}
+            for _, item in ipairs(skin.ArtworkWindows) do
+                choices[#choices + 1] = { value = item[1], text = Tr(item[2]) }
+            end
+            return choices
+        end
+        row.tooltip = Tr("Choose a window first. Image settings below affect only that window.")
+    elseif key == "texture" then
+        row.values = function() return Kit.SolidTextureValues(skin, Get()) end
+        row.tooltip = Tr("None restores the shared background.")
+    else
+        row.unavailable = function()
+            if Active().texture == "" then return Tr("Choose a window image first.") end
+            if key == "aspect" and not Active().keep then return Tr("Enable Keep aspect ratio first.") end
+            if key == "fade" and skin.DB.theme.reduceMotion then return Tr("Disabled while Reduced motion is on.") end
+        end
+        if key == "aspect" then row.tooltip = Tr("Divide image width by height. Use 0.5 for a portrait twice as tall as it is wide.") end
+        if key == "x" or key == "y" then row.tooltip = Tr("Moves the cropped area. Zoom in to make room for movement.") end
+    end
+    return row
+end
+
+function Kit.BuildMaterial(ctx, b, skin)
+    local material = {}
+    for _, spec in ipairs(MATERIAL_SPECS) do
+        ConfigRow(skin, material, "material", spec[1], "theme", spec[2], spec[3], spec[4], spec[5], spec[6], spec[7],
+            skin.Theme.SetAppearance)
+        local row = material[#material]
+        if spec[2] == "solidSurfaces" then
+            row.tooltip = Tr("Removes window and panel translucency for a solid, opaque look.")
+        elseif spec[2] == "solidTexture" then
+            row.values = function() return Kit.SolidTextureValues(skin) end
+            row.unavailable = function()
+                if not skin.DB.theme.solidSurfaces then return Tr("Solid backgrounds") .. "  ·  " .. Tr("Off") end
+            end
+        elseif spec[2] == "shellOpacity" or spec[2] == "panelOpacity" or spec[2] == "controlOpacity" then
+            row.unavailable = function()
+                if skin.Theme.IsAllSolidSurfaces() then return Tr("Disabled while Solid backgrounds is on.") end
+            end
+        elseif spec[2] == "gradientDirection" or spec[2] == "gradientStrength" then
+            row.unavailable = function()
+                if not skin.DB.theme.gradient then return Tr("Requires shaded surfaces.") end
+            end
+        end
+    end
+    for _, spec in ipairs(ART_ROWS) do material[#material + 1] = ArtworkRow(skin, spec) end
+    Section(ctx, b, "material", "Glass and surfaces",
+        "Adjust the glass effect while keeping your colors and window coverage.", material, true)
 end
 
 function Kit.AddAlertRows(rows, skin)

@@ -86,6 +86,7 @@ Data[#Data + 1] = function(B, ALL)
 end
 Data[#Data + 1] = function(B)
     local S = B.style
+    local artworkWords = "esc game menu window art image background wallpaper bild hintergrund spielmenü"
     return {
         { "material", "Glass and surfaces", "frame", S, parent = "window", handles = "panel" },
         { "look",
@@ -93,6 +94,16 @@ Data[#Data + 1] = function(B)
                 searchWords = "opaque solid transparent glass lui elvui non-transparent" },
             { "skin:theme.solidTexture", S, "material", basics = true, requires = "skin:theme.solidSurfaces=true",
                 searchWords = "solid background texture pattern sharedmedia lsm wallpaper" },
+            { "skin:theme.artWindow", S, "material", searchWords = artworkWords },
+            { "skin:theme.artTexture", S, "material", searchWords = artworkWords },
+            { "skin:theme.artOpacity", S, "material", searchWords = artworkWords },
+            { "skin:theme.artShade", S, "material", searchWords = artworkWords },
+            { "skin:theme.artKeep", S, "material", searchWords = artworkWords },
+            { "skin:theme.artAspect", S, "material", requires = "skin:theme.artKeep=true", searchWords = artworkWords },
+            { "skin:theme.artZoom", S, "material", searchWords = artworkWords },
+            { "skin:theme.artX", S, "material", searchWords = artworkWords },
+            { "skin:theme.artY", S, "material", searchWords = artworkWords },
+            { "skin:theme.artFade", S, "material", requires = "skin:theme.reduceMotion=false", searchWords = artworkWords },
             { "skin:theme.shellOpacity", S, "material", basics = true, requires = "skin:theme.solidSurfaces=false",
                 searchWords = "transparent alpha glass opacity" },
             { "skin:theme.panelOpacity", S, "material", basics = true, requires = "skin:theme.solidSurfaces=false",

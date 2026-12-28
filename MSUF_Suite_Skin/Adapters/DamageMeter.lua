@@ -150,7 +150,7 @@ local function SkinSourceWindow(state, sourceWindow)
     NS.Cosmetics.SuppressVertexAlpha(Field(sourceWindow, "Background"), state.surfaces)
     Attach(state.surfaces, sourceWindow, SOURCE_WINDOW_SPEC)
     if button then
-        local tracked = NS.Checkmarks.buttonOwners and NS.Checkmarks.buttonOwners[button]
+        local tracked = NS.Checkmarks.buttonOwners[button]
         state.buttons[button] = (not tracked or tracked == state.owner) and SkinWindowAction(button, state.owner, "close")
     end
     RegisterScrollBox(state, Field(sourceWindow, "ScrollBox"))
@@ -262,7 +262,7 @@ local function ReleaseDetails(details)
     ReleasePaint(details.surfaces)
     for button, owned in pairs(details.buttons) do
         if owned then
-            local tracked = NS.Checkmarks.buttonOwners and NS.Checkmarks.buttonOwners[button]
+            local tracked = NS.Checkmarks.buttonOwners[button]
             if not tracked or tracked == details.owner then NS.Checkmarks.UntrackButton(button, details.owner) end
         end
         details.buttons[button] = nil

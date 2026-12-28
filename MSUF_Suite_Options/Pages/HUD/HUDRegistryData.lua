@@ -45,7 +45,8 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
     },
     { "shown",
         { "enabled", ALL, "suite_hud_objectives_module", presence = true },
-        { "focusQuestInCombat", ALL, "suite_hud_objectives_content", basics = true },
+        { "hideTrackerInCombat", ALL, "suite_hud_objectives_content", basics = true },
+        { "focusQuestInCombat", ALL, "suite_hud_objectives_content" },
         { "quickViews", ALL, "suite_hud_objectives_content", basics = true },
         { "autoNextQuest", ALL, "suite_hud_objectives_content" },
         { "dungeonQuestsOnly", ALL, "suite_hud_objectives_content" },
@@ -83,11 +84,11 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "collapsedProgress", ALL, "suite_hud_objectives_content", basics = true },
         { "questProviders", ALL, "suite_hud_objectives_content" },
     },
+} end
+rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "colors",
         { "textColor", ALL, "suite_hud_objectives_type" },
     },
-} end
-rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
     { "text",
         { "entrySize", ALL, "suite_hud_objectives_type", geometry = "size" },
     },

@@ -127,20 +127,28 @@ local function PaintPage(page, controls)
     -- The native page is wider than the visible NPC window, so constrain its
     -- backing to the shell. Its scroll frame and footer buttons render above it.
     local state = backings[page]
-    if not state then
-        state = { fill = page:CreateTexture(nil, "ARTWORK", nil, -5) }
-        state.fill:SetPoint("TOPLEFT", QuestFrame, "TOPLEFT", 3, -24)
-        state.fill:SetPoint("BOTTOMRIGHT", QuestFrame, "BOTTOMRIGHT", -3, 33)
-        backings[page] = state
-    end
-    local r, g, b, a = NS.Theme.GetColor("background")
-    local solid = NS.Theme.IsSolidScope("mapQuests")
-    local opacity = solid and 1 or a * NS.Theme.GetMaterialOpacity(NS.Theme.GetMaterial("panel"), "mapQuests")
-    Tint(state.fill, r, g, b, opacity)
-    if Safety.Read(state.fill, "IsShown") ~= true then state.fill:Show() end
-    if state.pattern or (solid and NS.DB.theme.solidTexture and NS.DB.theme.solidTexture ~= "") then
-        NS.Geometry.PaintBand(state, page, solid, "ARTWORK", -4, r, g, b)
-        if state.pattern then state.pattern:SetShown(state.patternActive) end
+    local shell = NS.Registry.GetSurface(QuestFrame)
+    if shell and shell.windowSettings and shell.patternActive then
+        if state then
+            state.fill:Hide()
+            if state.pattern then state.pattern:Hide() end
+        end
+    else
+        if not state then
+            state = { fill = page:CreateTexture(nil, "ARTWORK", nil, -5) }
+            state.fill:SetPoint("TOPLEFT", QuestFrame, "TOPLEFT", 3, -24)
+            state.fill:SetPoint("BOTTOMRIGHT", QuestFrame, "BOTTOMRIGHT", -3, 33)
+            backings[page] = state
+        end
+        local r, g, b, a = NS.Theme.GetColor("background")
+        local solid = NS.Theme.IsSolidScope("mapQuests")
+        local opacity = solid and 1 or a * NS.Theme.GetMaterialOpacity(NS.Theme.GetMaterial("panel"), "mapQuests")
+        Tint(state.fill, r, g, b, opacity)
+        if Safety.Read(state.fill, "IsShown") ~= true then state.fill:Show() end
+        if state.pattern or (solid and NS.DB.theme.solidTexture and NS.DB.theme.solidTexture ~= "") then
+            NS.Geometry.PaintBand(state, page, solid, "ARTWORK", -4, r, g, b)
+            if state.pattern then state.pattern:SetShown(state.patternActive) end
+        end
     end
     local scroll = Safety.Field(_G, controls[1])
     local bar = scroll and Safety.Field(scroll, "ScrollBar")

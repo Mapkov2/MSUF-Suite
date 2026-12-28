@@ -280,6 +280,7 @@ local function NormalizeTheme(theme, revision)
     if type(theme.solidSurfaceScopes) ~= "table" then theme.solidSurfaceScopes = {} end
     DefaultTrue(theme.solidSurfaceScopes, NS.SolidSurfaceScopes)
     if not NS.IsSolidTextureKey(theme.solidTexture) then theme.solidTexture = "" end
+    NS.NormalizeWindowArtwork(theme)
     ClampRanges(theme, NS.AppearanceRanges)
     theme.windowOutlineMatchTooltip = theme.windowOutlineMatchTooltip == true
     if theme.itemTooltipStyle ~= "card" then theme.itemTooltipStyle = "compact" end
@@ -726,10 +727,6 @@ local function SanitizeValue(value, fallback)
     return value
 end
 
-local function CopyScale(scale)
-    return scale
-end
-
 local function CopyPosition(point)
     local copy = { x = point.x, y = point.y }
     if point.relativePoint == "TOPLEFT" or point.relativePoint == "TOPRIGHT" then copy.relativePoint = point.relativePoint end
@@ -744,7 +741,7 @@ local function CopyLayoutEntries(source, target, isValid, copy)
     for name, value in pairs(source) do
         if copied < limits.maxEntries and ValidLayoutName(name, limits)
             and isValid(value, limits) then
-            target[name] = copy(value)
+            target[name] = copy and copy(value) or value
             copied = copied + 1
         end
     end
@@ -780,6 +777,8 @@ end
 function Database.SanitizeProfile(profile)
     if type(profile) ~= "table" then return nil end
     local safe = SanitizeValue(profile, NS.Defaults)
+    -- The window names are dynamic. NormalizeWindowArtwork builds an independent, validated copy below.
+    if type(profile.theme) == "table" then safe.theme.windowArt = profile.theme.windowArt end
     if IsClassicDetailsOptOut(profile.characterDetails) then safe.characterDetails.view = nil end
     safe.menuEdits = CopyMenuEdits(profile.menuEdits)
     -- Preserve old skin profiles until the Suite-owned Tooltips module imports their validated settings.
@@ -800,7 +799,7 @@ function Database.SanitizeProfile(profile)
     local windowControls = profile.windowControls
     if type(windowControls) == "table" then
         CopyLayoutEntries(windowControls.scales, safe.windowControls.scales,
-            ValidLayoutScale, CopyScale)
+            ValidLayoutScale)
         CopyLayoutEntries(windowControls.positions, safe.windowControls.positions,
             ValidLayoutPosition, CopyPosition)
     end

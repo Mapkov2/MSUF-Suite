@@ -39,7 +39,11 @@ end
 
 local function PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Append)
     local combat = P.Get("tooltipDetails", "unitCombatStatus") and "|A:UI-HUD-UnitFrame-Player-CombatIcon:14:14|a" or ""
-    local identity = not sample.enemy and not sample.nonPlayer and P.Get("tooltipDetails", "unitIdentityIcons") and "|A:classicon-druid:14:14|a" or ""
+    local identity = ""
+    if not sample.enemy and not sample.nonPlayer and P.Get("tooltipDetails", "unitIdentityIcons") then
+        local bridge = P.Suite.HostBridge
+        identity = bridge.ClassTag("DRUID", 14, bridge.ClassPack()) or "|A:classicon-druid:14:14|a"
+    end
     if combat ~= "" or identity ~= "" then
         -- One row for both icons, as in the game: the combat icon names it, the class icon is a part of it.
         Append(combat ~= "" and "unitCombatStatus" or "unitIdentityIcons", "Unit status", combat .. identity, true,

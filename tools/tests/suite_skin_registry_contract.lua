@@ -360,6 +360,7 @@ Check(not buttons[P.Tr("Move in Edit Mode")], "MSUF's search still offers the Sk
 local function Finds(settingKey, words)
     for _, row in ipairs(rows) do
         local keywords = type(row.keywords) == "table" and table.concat(row.keywords, " ") or row.keywords or ""
+        for _, set in ipairs(row.keywordSets or {}) do keywords = keywords .. " " .. table.concat(set, " ") end
         local hay = ((row.label or "") .. " " .. keywords):lower()
         local all = row.settingKey == settingKey
         for word in words:gmatch("%S+") do all = all and hay:find(word, 1, true) ~= nil end

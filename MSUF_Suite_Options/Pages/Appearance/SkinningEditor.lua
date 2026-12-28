@@ -442,18 +442,16 @@ end
 local OWN_ROWS = { colors = true, ["maintenance.saveSetup"] = true, ["maintenance.restoreChatColors"] = true,
     ["maintenance.refresh"] = true }
 local function AppendActionRows(mod, rows, checkpoint)
-    local listed, skin = {}, Store.Loaded()
+    local listed = {}
     for _, row in ipairs(rows) do if row.controlId then listed[row.controlId] = true end end
     local ctx = { searchRows = rows, searchCheckpoint = checkpoint }
     for _, action in ipairs(mod.spec.actions and mod.spec.actions() or {}) do
         local part = not OWN_ROWS[action[2]] and mod.registry.Part(action[1])
         local section = part and (action[5] or Editors.ActionRows[part.key] and Editors.LinkSection(mod, part, action[4]))
         local meta = section and P.Meta(mod.page, "skin", action[2], "action", section)
-        local label = action[3]
-        if action[2] == "look.default" then label = skin and (Editors.Restore(skin)) or Tr("Reset style") end
         if meta and not listed[meta.controlId] then
             listed[meta.controlId] = true
-            P.SkinSearchButton(ctx, nil, label, 0, 0, 0, nil, nil, meta)
+            P.SkinSearchButton(ctx, nil, action[3], 0, 0, 0, nil, nil, meta)
         end
     end
 end
@@ -481,7 +479,10 @@ function Editor.AppendSearchRows(rows, checkpoint)
         local key = row.kind ~= "section" and keys[(row.sectionId or "") .. "" .. (row.label or "")]
         local store, path = (key or ""):match("^(%a+):(.+)$")
         row.suiteModuleId = "skin"
-        if store == "skin" or store == TOAST then row.settingKey = "msufsuite." .. store .. "." .. path end
+        if store == "skin" or store == TOAST then
+            row.settingKey = "msufsuite." .. store .. "." .. path
+            row.searchSourceLabel = nil
+        end
         if store == TOAST then row.suiteModuleId = TOAST end
         row.help = PositionHelp(mod, key) or row.help
     end

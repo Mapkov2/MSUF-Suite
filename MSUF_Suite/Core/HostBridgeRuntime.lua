@@ -104,3 +104,22 @@ function HostBridge.BuiltinBarTextures()
     local public = host and host.PublicGlobals
     return public and public.MSUF_BUILTIN_BAR_TEXTURES or _G.MSUF_BUILTIN_BAR_TEXTURES
 end
+
+function HostBridge.ClassVisual(class, pack)
+    if pack ~= "RONDO_COLOR" and pack ~= "RONDO_WOW" then return end
+    local host = HostBridge.Namespace()
+    local media = host and host.PortraitMedia
+    if not (media and media.ResolveClassPortrait) then return end
+    local visual = media.ResolveClassPortrait(class, pack)
+    if visual and not visual.atlas then return visual end
+end
+
+function HostBridge.ClassPack()
+    local db = HostBridge.CurrentFrameProfile()
+    return db and db.player and db.player.portraitClassStyle
+end
+
+function HostBridge.ClassTag(class, size, pack)
+    local visual = HostBridge.ClassVisual(class, pack)
+    if visual then return "|T" .. visual.texture .. ":" .. size .. ":" .. size .. "|t" end
+end

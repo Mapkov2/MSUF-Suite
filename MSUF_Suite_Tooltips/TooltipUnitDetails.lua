@@ -66,7 +66,10 @@ local function Markers(tooltip, data, unit, config)
         if S.Public(player) and player == true then
             local _, class = UnitClass(unit)
             class = S.PublicText(class)
-            if class then classIcon = "|A:classicon-" .. class:lower() .. ":14:14|a" end
+            if class then
+                local bridge = NS.HostBridge
+                classIcon = bridge.ClassTag(class, 14, bridge.ClassPack()) or "|A:classicon-" .. class:lower() .. ":14:14|a"
+            end
             local factionIcon = PVP_ICONS[S.PublicText(faction)]
             if factionIcon then
                 local pvp = UnitIsPVP(unit)

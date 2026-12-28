@@ -690,13 +690,58 @@ do
         List = function() return { "Linen" } end,
         Fetch = function(_, kind) return kind .. ".blp" end,
     }
-    skin.Theme.IsAllSolidSurfaces = function() return skin.DB.theme.solidSurfaces end
+    skin.Theme.IsAllSolidSurfaces = ScrollTheme.IsAllSolidSurfaces
+    skin.Theme.SetSolidSurfaceScope = ScrollTheme.SetSolidSurfaceScope
     BuildSkinPage()
     local key = "skin:theme.solidTexture"
     local texture = Control(Skinning, key)
     local solid = Control(Skinning, "skin:theme.solidSurfaces")
     Repaint()
     Check(texture and texture.rowKind == "dropdown" and texture.get() == "" and not texture.enabled, "glass texture gate")
+    local ui, menu = Skinning.nav.ui, {}
+    local path, master = "theme.solidSurfaces", "skin:theme.solidSurfaces"
+    local gear = assert(Skinning.allSettings.Current(ui).rowByKey[master].solidScopesGear)
+    local anchored, combat = optionsNS.AnchoredContextMenu, optionsNS.Combat
+    optionsNS.AnchoredContextMenu = function(owner, build)
+        build(owner, { CreateTitle = Noop, CreateDivider = Noop,
+            CreateButton = function(_, label, click) menu[label] = click end,
+            CreateCheckbox = function(_, label, get, click) menu[label] = click end })
+    end
+    gear:GetScript("OnClick")(gear)
+    optionsNS.AnchoredContextMenu = anchored
+    local function Tracked() return skin.DB.menuEdits and skin.DB.menuEdits[path] end
+    local function Listed()
+        for _, changes in pairs(optionsNS.EditorTopBar.ListChanges(Skinning, {})) do
+            for _, item in ipairs(changes) do if item == master then return true end end
+        end
+        return false
+    end
+    local function ResetScopes()
+        Repaint()
+        Check(not solid.get() and Skinning.rows.Changed(master) and Listed() and ui.inspector.statusReset:IsShown(),
+            "material exceptions without a master switch change were missing from Reset or the change list")
+        ClickReset(ui.inspector.statusReset)
+        Check(not Tracked() and not Listed() and not solid.get(), "material reset kept a pending scope edit")
+        for _, scope in ipairs(skin.SolidSurfaceScopes) do
+            Check(skin.DB.theme.solidSurfaceScopes[scope], "material reset skipped " .. scope)
+        end
+    end
+    menu["Select all"]()
+    Check(not Tracked(), "unchanged material selection was marked as edited")
+    optionsNS.Combat = function() return true end
+    menu["Blizzard windows"]()
+    optionsNS.Combat = combat
+    Check(skin.DB.theme.solidSurfaceScopes.windows and not Tracked(), "combat changed a material scope")
+    menu["Blizzard windows"]()
+    Check(skin.DB.theme.solidSurfaceScopes.windows == false, "individual material scope did not change")
+    ResetScopes()
+    menu["Clear all"]()
+    ResetScopes()
+    skin.DB.theme.solidSurfaceScopes.windows = false
+    Check(not Listed(), "untouched profile exception was reported as an edit")
+    menu["Select all"]()
+    Check(Tracked() and not Listed(), "selecting all did not track a real change back to defaults")
+    skin.DB.menuEdits[path] = nil
     solid.set(true)
     Repaint()
     local choices = optionsNS.SkinningStore.Row(key).values()

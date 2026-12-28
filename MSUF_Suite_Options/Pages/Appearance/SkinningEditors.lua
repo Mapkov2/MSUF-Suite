@@ -162,6 +162,13 @@ end
 local function OpenSolidScopesMenu(button, skin)
     if P.Combat() or not skin then return end
     P.AnchoredContextMenu(button, function(_, menu)
+        -- A single toggle or an all/none choice changes the count exactly when it changes the selection.
+        local tracked = { path = "theme.solidSurfaces", get = function() return CountSolidScopes(skin) end }
+        local function SetScope(label, scope, enabled)
+            Kit.Change(skin, label, tracked.path, function()
+                return skin.Theme.SetSolidSurfaceScope(scope, enabled)
+            end, tracked)
+        end
         menu:CreateTitle(Tr("Solid background areas"))
         for _, entry in ipairs(SOLID_SCOPES) do
             local scope, label = entry[1], entry[2]
@@ -172,23 +179,17 @@ local function OpenSolidScopesMenu(button, skin)
                 if P.Combat() then return end
                 local scopes = skin.DB.theme.solidSurfaceScopes
                 local nextOn = type(scopes) == "table" and scopes[scope] == false
-                Kit.Change(skin, label, "theme.solidSurfaces", function()
-                    return skin.Theme.SetSolidSurfaceScope(scope, nextOn)
-                end)
+                SetScope(label, scope, nextOn)
             end)
         end
         menu:CreateDivider()
         menu:CreateButton(Tr("Select all"), function()
             if P.Combat() then return end
-            Kit.Change(skin, "Solid backgrounds", "theme.solidSurfaces", function()
-                return skin.Theme.SetSolidSurfaceScope("all", true)
-            end)
+            SetScope("Solid backgrounds", "all", true)
         end)
         menu:CreateButton(Tr("Clear all"), function()
             if P.Combat() then return end
-            Kit.Change(skin, "Solid backgrounds", "theme.solidSurfaces", function()
-                return skin.Theme.SetSolidSurfaceScope("all", false)
-            end)
+            SetScope("Solid backgrounds", "all", false)
         end)
     end, true)
 end
