@@ -4,6 +4,7 @@ local _, P = ...
 --   Searchable(rule, key) can exclude a rule. SearchHidden(rule, key) includes hidden rules with an editor home.
 --   Words supplies extra terms per part as a table or function.
 --   PartLabel(part, scope) supplies the current name for matching, results and paths.
+--   SearchLabel and NamedParts keep scoped user names out of the shared language index.
 local Tr = P.Tr
 local EditorSearch = {}
 P.EditorSearch = EditorSearch
@@ -137,8 +138,10 @@ end
 local function ControlWords(state, record)
     if not record then return end
     if not record.control or not MERGED_SELECTOR[record.editor] then
-        if record.label or record.first or record.choices then return AddTerms({}, record) end
-        return
+        if not (record.label or record.first or record.choices) then return end
+        -- One record can stand for the same setting on every scope: its keys share the list.
+        state.controlWords[record] = state.controlWords[record] or AddTerms({}, record)
+        return state.controlWords[record]
     end
     local group = record.group
     local controls = state.controlWords[group]
@@ -228,8 +231,10 @@ local function NewVocabulary()
     return lengths, Add
 end
 
+-- The folded texts of the page's own search; the menu search reads only the entries, so it does without them.
 -- Reuse folded captions and choices across scopes for search and spelling.
 local function Finish(mod, state)
+    if state.pageEntries then return state end
     local folded, translations, empty = {}, {}, {}
     local vocabulary, add = NewVocabulary()
     local function Term(text)
@@ -290,15 +295,14 @@ local function Finish(mod, state)
         local seen, words = {}, {}
         for phrase in pairs(group.searchTerms or {}) do
             for word in phrase:gmatch("%S+") do
-                if not seen[word] then
-                    seen[word], words[#words + 1] = true, word
-                end
+                if not seen[word] then seen[word], words[#words + 1] = true, word end
             end
         end
         group.searchHay = " " .. table.concat(words, " ") .. " "
         group.searchTerms = nil
     end
     state.pageEntries = pageEntries
+    return state
 end
 
 -- A sliced build may be abandoned. Publish only after the registry traversal completes.
@@ -314,7 +318,7 @@ local function Index(mod, checkpoint)
             local info = PartInfo(mod, state, part)
             AddKind(state, info, kind)
             -- The part's name on this scope (adapter.PartLabel) finds it too.
-            local label = mod.registry.Label(part, kind)
+            local label = (mod.adapter.SearchLabel or mod.registry.Label)(part, kind, info, state)
             if label and label ~= part.label then
                 -- A per-bar title can repeat on all twelve tabs. Index both languages once.
                 local words = Fold(Both(label)) .. " "
@@ -323,13 +327,12 @@ local function Index(mod, checkpoint)
             for _, group in ipairs(source.GroupsFor(part, kind)) do Visit(mod, state, spec, part, group, kind, checkpoint) end
         end
     end
-    Finish(mod, state)
     state.skipped, state.controlWords, state.scopes = nil, nil, nil
     mod.searchState.index = state
     return state
 end
 
-function Impl.Entries(mod, checkpoint) return Index(mod, checkpoint).pageEntries end
+function Impl.Entries(mod, checkpoint) return Finish(mod, Index(mod, checkpoint)).pageEntries end
 function Impl.AllEntries(mod, checkpoint) return Index(mod, checkpoint).entries end
 function Impl.EntryFor(mod, key) return Index(mod).byKey[key] end
 function Impl.PartFor(mod, partKey) return Index(mod).parts[partKey] end
@@ -480,6 +483,7 @@ EditorSearch.Tier = Tier
 
 -- The part's name on the result's scope (registry.Label: adapter.PartLabel).
 local function PartLabel(mod, info, kind)
+    if info.names and info.names[kind] then return info.names[kind].label or info.label end
     return Tr(mod.registry.Label(info.part, kind) or info.english)
 end
 
@@ -603,7 +607,7 @@ local function Matches(mod, state, query, raw)
     return matches
 end
 
-local function Collect(mod, state, query, kind, scopes, raw)
+local function Collect(mod, state, query, kind, raw)
     local settings, other, parts, otherParts = Buckets(), Buckets(), Buckets(), Buckets()
     local matches, chosen = Matches(mod, state, query, raw), {}
     for _, entry in ipairs(matches.entries) do
@@ -618,22 +622,21 @@ local function Collect(mod, state, query, kind, scopes, raw)
     for _, entry in ipairs(matches.entries) do
         if chosen[ResultIdentity(mod, entry)] == entry then
             local here, tier = entry.kinds[kind], matches.tiers[entry]
-            local targetKind = kind
-            if not here then
-                for _, scope in ipairs(scopes) do
-                    if entry.kinds[scope] then targetKind = scope break end
-                end
-            end
+            local targetKind = here and kind or entry.kindList[1]
             local bucket = (here and settings or other)[tier]
             bucket[#bucket + 1] = { entry = entry, info = entry.info, label = entry.label, order = entry.order,
                 tier = tier, kind = targetKind }
         end
     end
+    if state.names then mod.adapter.NamedParts(state, query, kind, parts, otherParts) end
     for _, info in ipairs(matches.parts) do
         local here, tier = info.kinds[kind], matches.tiers[info]
-        local bucket = (here and parts or otherParts)[tier]
-        bucket[#bucket + 1] = { info = info, label = info.label, order = info.order, tier = tier,
-            kind = here and kind or info.kindList[1] }
+        local scope = here and kind or info.kindList[1]
+        local name = info.names and info.names[scope]
+        if not (name and name.matched) then
+            local bucket = (here and parts or otherParts)[tier]
+            bucket[#bucket + 1] = { info = info, label = info.label, order = info.order, tier = tier, kind = scope }
+        end
     end
     return settings, other, parts, otherParts
 end
@@ -650,14 +653,15 @@ end
 -- list (nil: every match).
 function Impl.Query(mod, text, kind, limit)
     local result = { parts = {}, settings = {}, otherKinds = {} }
+    if mod.adapter.NamedParts and P.Combat() then return result end
     local query = Fold(text)
     if query == "" then return result end
     local scopes = Scopes(mod)
     local valid = false
     for _, scope in ipairs(scopes) do if scope == kind then valid = true end end
     if not valid then kind = scopes[1] end
-    local index = Index(mod)
-    local settings, other, parts, otherParts = Collect(mod, index, query, kind, scopes, text)
+    local index = Finish(mod, Index(mod))
+    local settings, other, parts, otherParts = Collect(mod, index, query, kind, text)
     local states = {}
     for _, item in ipairs(Ranked(mod, parts, limit, states)) do result.parts[#result.parts + 1] = PartResult(mod, item) end
     for _, item in ipairs(Ranked(mod, settings, limit, states)) do

@@ -186,6 +186,7 @@ local function AddSpellOptionRows(rows, pagesByKey, checkpoint)
     end
     rows[#rows + 1] = {
         pageKey = spec.page, kind = "button", label = Tr("Specialization"), sectionId = page.PREVIEW_SECTION,
+        searchSourceLabel = "Specialization",
         suiteModuleId = "cooldownManager", section = Tr(spec.title), keywords = words, prepareKind = "suiteCDMSpec",
     }
 end
@@ -228,8 +229,9 @@ local function AddQualityOfLifeRows(Add, checkpoint)
         end
         local colorWords = FeatureColorWords(feature, checkpoint)
         if colorWords then
-            local label = Tr("%s Colors"):format(Tr(feature.title))
-            Add(feature.id, "action.colors." .. feature.switch, label, sectionId, nil, nil, feature, { words = colorWords })
+            local text = Tr("%s Colors"):format(Tr(feature.title))
+            Add(feature.id, "action.colors." .. feature.switch, ("%s Colors"):format(feature.title), sectionId,
+                nil, nil, feature, { words = colorWords, text = text })
         end
     end
 end
@@ -411,7 +413,7 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
         BAR_ACTIONS, QOL_ACTIONS = PrepareBarActions(), PrepareQoLActions()
         PLACE_ACTION_WORDS = { "Remove data", "Move earlier", "Move later", "Choose data source" }
     end
-    -- extra: optional { words = { ... }, section = "shown section" }.
+    -- Keep the source label for dictionary lookup. extra supplies formatted text and optional words or section.
     local function Add(id, key, label, sectionId, classification, kind, feature, extra)
         if checkpoint then checkpoint() end
         local spec = P.catalog[id]
@@ -419,7 +421,8 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
         local extension = pageKey == "gameplay" and P.GameplayPage.registered or pageKey == "opt_misc"
         if not pageKey or not (pagesByKey[pageKey] or extension) or not P.Suite.Client.HasAddOn(spec.addon) then return end
         local meta = P.Meta(pageKey, id, key, classification or "action", sectionId)
-        local keywords = { label, Tr(label), spec.title, Tr(spec.title) }
+        local text = extra and extra.text or Tr(label)
+        local keywords = { label, text, spec.title, Tr(spec.title) }
         DataTextTerms(id, key, keywords)
         if feature then
             keywords[#keywords + 1] = feature.title
@@ -438,7 +441,8 @@ function P.AppendSearchActionRows(rows, pagesByKey, checkpoint)
             end
         end
         rows[#rows + 1] = {
-            pageKey = pageKey, kind = kind or "button", label = Tr(label),
+            pageKey = pageKey, kind = kind or "button", label = text,
+            searchSourceLabel = not meta.settingKey and label or nil,
             sectionId = sectionId, controlId = meta.controlId, settingKey = meta.settingKey,
             suiteModuleId = id, suiteFeatureSwitch = feature and feature.id == id and feature.switch or nil,
             -- The page's own title: no client tag (F15).
@@ -522,10 +526,13 @@ local function AddRuleSwitch(row)
 end
 
 -- Players' own words for a result (Menu/SearchWords.lua), indexed with its search words.
+-- A missing field on P would trigger the editor loader on older hosts.
+P.searchRank = P.M.Search and P.M.Search.Rank or false
+P.supportsKeywordSets = P.M.Search and P.M.Search.KEYWORD_SETS or false
 local function AddPlayerWords(row)
     -- Only a host that ranks words below names (8.0's Search.Rank); 7.0 would rank them above feature aliases.
     -- Without the generated SearchWords.lua the rows keep their own keywords.
-    if not (P.SearchWordsFor and P.M.Search and P.M.Search.Rank) then return end
+    if not (P.SearchWordsFor and P.searchRank) then return end
     local words = P.SearchWordsFor(row)
     if not words then return end
     local list = row.keywords

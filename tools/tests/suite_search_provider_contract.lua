@@ -29,6 +29,14 @@ local function Read(path)
     return text
 end
 
+-- Whether the row carries a search word, its own or one of the lists it shares with other rows.
+local function Says(row, word)
+    for _, list in ipairs({ row and row.keywords or {}, unpack(row and row.keywordSets or {}) }) do
+        for _, known in ipairs(list) do if known == word then return true end end
+    end
+    return false
+end
+
 ------------------------------------------------------------------ source contract
 local toc = Read(root .. "/MSUF_Suite_Options/MSUF_Suite_Options_Mainline.toc")
 local registerAt = toc:find("\nMenu\\Register.lua\n", 1, true)
@@ -499,20 +507,12 @@ do
     Check(action and action.sectionId == "suite_dataTexts_bar13", "cold search omitted the exact dynamic manage action")
     Check(action.label == P.Tr("Apply preset to this bar") and next(directActions) == nil,
         "configured bar preset and duplicate actions must open from their exact result")
-    local removeAlias
-    for _, word in ipairs(deleteBars and deleteBars.keywords or {}) do
-        if word == "Remove bar" then removeAlias = true end
-    end
-    Check(deleteBars and deleteBars.label == P.Tr("Delete bars") and removeAlias,
+    Check(deleteBars and deleteBars.label == P.Tr("Delete bars") and Says(deleteBars, "Remove bar"),
         "Remove bar must open the top bar's Delete bars picker")
-    local hideAlias = false
-    for _, word in ipairs(hideSwitch and hideSwitch.keywords or {}) do if word == "Hide bar" then hideAlias = true end end
-    Check(hideAlias, "Hide bar search no longer resolves to its enable switch")
-    for _, word in ipairs(action.keywords) do Check(word ~= "Hide bar", "Hide bar still points to the preset action") end
+    Check(Says(hideSwitch, "Hide bar"), "Hide bar search no longer resolves to its enable switch")
+    Check(not Says(action, "Hide bar"), "Hide bar still points to the preset action")
     Check(next(expectedTargets) == nil, "DataTexts cold search omitted an editor rule: " .. tostring(next(expectedTargets)))
-    local named = false
-    for _, keyword in ipairs(found.keywords) do if keyword == "Raid Analysis" then named = true end end
-    Check(named, "configured bar name is missing from its setting search words")
+    Check(Says(found, "Raid Analysis"), "configured bar name is missing from its setting search words")
     for key, value in pairs(Suite.DataTextBarRemovalValues(config, 13)) do config[key] = value end
     Check(not P.SearchRowAvailable("suite_dataTexts", found.settingKey, {providerRow=found}),
         "a removed bar remained available through an already cached search row")
@@ -1754,9 +1754,7 @@ do
         if row.settingKey=="msufsuite.tooltipDetails.unitMount" then
             -- One result per setting: the Tooltips editor's row, named as its Lines list shows it.
             Check(row.label==german["Mount"], "mount label did not use shipped translation")
-            local english=false
-            for _,word in ipairs(row.keywords) do if word=="Currently ridden mount in unit tooltips (out of combat)" then english=true end end
-            Check(english,"translated mount row lost the English query words")
+            Check(Says(row, "Currently ridden mount in unit tooltips (out of combat)"), "translated mount row lost the English query words")
         end
     end
     Check(hasCharacterAlias == (P.Available("characterExtras") == true),

@@ -292,7 +292,7 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
         AddWords(keywords, rule.searchSection)
         section = section and (section .. " > " .. Tr(rule.searchSection)) or Tr(rule.searchSection)
     end
-    local settingKey = "msufsuite." .. spec.id .. "." .. rule.key
+    local source = rule.key == "enabled" and spec.title ~= page.title and spec.title or rule.label
     local exact = targetExact == true or kind ~= "color" and targetExact ~= false
     local controlId
     if exact and not template and (P.OwnedTools[spec.id] or spec.id == "planningTools") then
@@ -300,10 +300,10 @@ local function RuleRow(page, spec, rule, template, feature, category, config)
     end
     return {
         pageKey = page.key, kind = kind, controlId = controlId,
-        label = rule.key == "enabled" and spec.title ~= page.title and Tr(spec.title) or Tr(rule.label),
+        label = Tr(source), searchSourceLabel = not exact and source or nil,
         suiteModuleId = spec.id, suiteFeatureSwitch = feature and feature.switch or nil, suiteRuleKey = rule.key,
         section = section, keywords = keywords, choiceLabels = P.SearchChoiceLabels(rule.choices), help = rule.help and Tr(rule.help) or nil,
-        settingKey = exact and settingKey or nil,
+        settingKey = exact and "msufsuite." .. spec.id .. "." .. rule.key or nil,
         sectionId = sectionId == P.TooltipLayoutSection and sectionId
             or feature and ("suite_qualityOfLife_" .. feature.id .. "_" .. feature.sections[1]) or sectionId,
         anchorText = kind == "color" and (feature and P.QoLView.FeatureTitle(feature) or section) or nil,
@@ -514,7 +514,7 @@ function P.SearchRows(checkpoint, appendEditorRows)
             rows[#rows + 1] = pageRow
             if page.key == "suite_qualityOfLife" then
                 -- Make the short page name searchable alongside third-party addon names.
-                rows[#rows + 1] = { pageKey = page.key, kind = "button", label = Tr("QoL"), hint = pageRow.hint }
+                rows[#rows + 1] = { pageKey = page.key, kind = "button", label = Tr("QoL"), searchSourceLabel = "QoL", hint = pageRow.hint }
             end
             if page.key == "suite_hud" then AppendMythicSearchRows(rows, page, pageRow) end
             if page.key ~= "suite_qualityOfLife" or not QualityOfLifeRows(rows, page, modules, pageRow, checkpoint) then
@@ -544,6 +544,7 @@ function P.SearchRows(checkpoint, appendEditorRows)
         if not held or row.suiteEditorRow and not rows[held].suiteEditorRow then
             if id then owners[id] = index end
         end
+        if checkpoint and index % TRIM_CHECKPOINT_ROWS == 0 then checkpoint() end
     end
     local write = 0
     for read, row in ipairs(rows) do

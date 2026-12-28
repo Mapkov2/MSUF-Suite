@@ -143,6 +143,12 @@ end
 -- The 8.0 global and page searches must agree on an independently worded request, even
 -- before opening the editor. Verify translated option lists beyond the free-text budget too.
 if arg[5] == "conversation" then
+    local sources, finish = {}, P.FinishSearchRow
+    function P.FinishSearchRow(row)
+        finish(row)
+        local words = P.SearchWordsFor(row)
+        if words and not row.settingKey then sources[(row.sectionId or "") .. "|" .. (row.searchSourceLabel or row.label)] = words end
+    end
     local questions = {
         enUS = "how do I make my minimap bigger", enGB = "how do I make my minimap bigger",
         deDE = "wie mache ich meine Minikarte größer", frFR = "comment agrandir ma minicarte",
@@ -162,6 +168,28 @@ if arg[5] == "conversation" then
         assert(border and border.key == "borderColor", "general border color lost to the outer border")
     end
     if locale == "enUS" or locale == "deDE" then
+        local rename = P.Meta("suite_chat", "chat", "renameTab", "action", "suite_chat_tabs_look").controlId
+        for _, term in ipairs({ "retitle", "Rename chat tab", P.Tr("Rename chat tab") }) do
+            local rank = Rank(term, function(row)
+                return row.exactTarget and row.exactTarget.controlId == rename
+            end)
+            assert(rank and rank <= PALETTE, flavor .. ": chat tab rename missing for " .. term)
+        end
+        local restore = P.Meta("suite_qualityOfLife", "graphicsPerformance", "restore", "action",
+            "suite_qualityOfLife_graphics_performance").controlId
+        local function Graphics(row) return row.exactTarget and row.exactTarget.controlId == restore end
+        -- Multiple features support rollback. Naming graphics must disambiguate the action.
+        assert(Rank("rollback", Graphics), flavor .. ": restore graphics missing for rollback")
+        for _, term in ipairs({ "graphics rollback", "undo video" }) do
+            assert(Rank(term, Graphics) == 1, flavor .. ": restore graphics missed for " .. term)
+        end
+        for _, name in ipairs({
+            "|QoL", "suite_qualityOfLife_actionTracker_action_tracker|Action tracker Colors",
+            "suite_qualityOfLife_navigation_navigation_basics|Light beam color",
+            "suite_nameplates_plate_text|Default font color",
+            "suite_skin_frame_basic|Restore chat colors",
+            "suite_tooltips_healthText_text|Health text",
+        }) do assert(sources[name], flavor .. ": missing player words for " .. name) end
         local _, cursor = Rank("gcd ring", function() return true end)
         if Suite.Client.isForever then
             assert(cursor[1].noOpen and cursor[1].answer == P.Tr("Cursor highlight is available only in Retail"))

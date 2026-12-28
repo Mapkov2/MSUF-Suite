@@ -14,6 +14,7 @@ function P.SkinSearchRow(ctx, row, section, title, help)
     ctx.searchRows[#ctx.searchRows + 1] = {
         pageKey = row.pageKey or "suite_skin", suiteModuleId = row.suiteModuleId or "skin", label = row.label,
         kind = row.kind, section = title, keywords = keywords, help = help,
+        searchSourceLabel = (row.kind == "color" or not row.settingKey) and row.searchLabel or nil,
         settingKey = row.kind ~= "color" and row.settingKey or nil,
         controlId = row.kind ~= "color" and row.controlId or nil,
         sectionId = section or row.sectionId,

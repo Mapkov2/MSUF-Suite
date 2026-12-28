@@ -170,7 +170,7 @@ function P.AppendGraphicsSearchRows(rows)
         rows[#rows + 1] = {
             pageKey = PAGE, sectionId = SECTION, controlId = meta.controlId, settingKey = meta.settingKey,
             label = Tr(action.label), kind = "button", section = Tr(TITLE), suiteAlways = true,
-            keywords = Keywords(action.label),
+            searchSourceLabel = not meta.settingKey and action.label or nil, keywords = Keywords(action.label),
         }
     end
 end

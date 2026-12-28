@@ -60,8 +60,9 @@ local function RowKind(rule)
 end
 
 -- While AppendRows runs: translations, part names, the scope count, each scope's name and each kind
--- list's text, asked once.
+-- list's text, asked once; the search words of each place and setting, which its rows share.
 local memo
+local NONE = {}
 local function Translate(text)
     if not memo then return Tr(text) end
     local translated = memo.tr[text]
@@ -72,10 +73,11 @@ local function Translate(text)
     return translated
 end
 
--- English words stay searchable next to their translation.
+-- English words stay searchable next to their translation (a host that reads word lists adds that itself).
 local function Add(list, text)
     if type(text) ~= "string" or text == "" then return end
     list[#list + 1] = text
+    if memo.sets then return end
     local translated = Translate(text)
     if translated ~= text then list[#list + 1] = translated end
 end
@@ -127,25 +129,69 @@ local function Words(mod, partKey)
     return words and words[partKey] or nil
 end
 
-local function Keywords(mod, spec, entry, info, rule)
+-- A part or a group of it on one scope list: its search words and its path.
+local function Place(mod, info, groupInfo, kindList)
+    local at = groupInfo or info
+    local places = memo.places[at]
+    if not places then places = {} memo.places[at] = places end
+    local place = places[kindList]
+    if place then return place end
     local list = {}
-    Add(list, spec.title)
-    if entry then Add(list, entry.english) end
+    Add(list, memo.title)
     Add(list, info.english)
-    if entry then Add(list, entry.groupInfo.group.title or entry.groupId) end
-    for _, kind in ipairs((entry or info).kindList) do Add(list, KindLabel(mod, kind)) end
+    if groupInfo then Add(list, groupInfo.group.title or groupInfo.id) end
+    for _, kind in ipairs(kindList) do Add(list, KindLabel(mod, kind)) end
     local words = Words(mod, info.key)
     if words then list[#list + 1] = words end
-    if entry then
-        Add(list, entry.extraWords)
-        for _, label in ipairs(entry.controlWords or {}) do Add(list, label) end
-    end
-    if rule then
-        Add(list, rule.help)
-        if mod.id == "chat" and rule.key == "tabPanel" then Add(list, "Tabs inside chat frame") end
-        for _, choice in ipairs(type(rule.choices) == "table" and rule.choices or {}) do Add(list, choice) end
-    end
+    place = { words = list, path = groupInfo and Breadcrumb(mod, kindList, PartLabel(mod, info), groupInfo.title) }
+    places[kindList] = place
+    return place
+end
+
+-- What a setting is called and offers, the same for its copies on other scopes. A host that reads word lists gets a
+-- dropdown's choices once more by themselves (choiceLabels).
+local function SettingWords(mod, entry, rule, kind)
+    local choices = rule and type(rule.choices) == "table" and not (memo.sets and kind == "dropdown") and rule.choices or NONE
+    local help, labels = rule and rule.help or "", entry.controlWords or NONE
+    local byLabels = memo.settings[labels]
+    if not byLabels then byLabels = {} memo.settings[labels] = byLabels end
+    local byChoices = byLabels[choices]
+    if not byChoices then byChoices = {} byLabels[choices] = byChoices end
+    local id = (entry.english or "") .. "\031" .. (entry.extraWords or "") .. "\031" .. help
+    local list = byChoices[id]
+    if list then return list end
+    list = {}
+    byChoices[id] = list
+    Add(list, entry.english)
+    Add(list, entry.extraWords)
+    for i = 1, #labels do Add(list, labels[i]) end
+    Add(list, help)
+    for i = 1, #choices do Add(list, choices[i]) end
     return list
+end
+
+local function SetWords(row, own, place, setting)
+    if memo.sets then
+        row.keywords, row.keywordSets = own, { place.words, setting }
+        return row
+    end
+    own = own or {}
+    for _, list in ipairs({ place.words, setting }) do
+        for i = 1, #list do own[#own + 1] = list[i] end
+    end
+    row.keywords = own
+    return row
+end
+
+local function ChoiceLabels(rule)
+    local choices = rule and rule.choices
+    if not choices then return nil end
+    local labels = memo.choices[choices]
+    if labels == nil then
+        labels = P.SearchChoiceLabels(choices) or false
+        memo.choices[choices] = labels
+    end
+    return labels or nil
 end
 
 -- The setting's identity is the catalog's (P.Meta on its part and group). The
@@ -165,29 +211,33 @@ local function SettingRow(mod, page, spec, entry)
     local owner, key, rule = SettingOwner(mod, spec, entry)
     local kind = rule and RowKind(rule) or "control"
     if not kind then return nil end
-    local meta = P.Meta(page.key, owner.id, key, "setting", entry.sectionId)
-    local section = Breadcrumb(mod, entry.kindList, PartLabel(mod, entry.info), entry.groupInfo.title)
-    local label = entry.label
+    local place = Place(mod, entry.info, entry.groupInfo, entry.kindList)
+    local label, source = entry.label, entry.visible
     if key == "enabled" and rule then
         local title = Tr(owner.title)
         if label ~= title then label = title .. " - " .. label end
     elseif page.key == "suite_tooltips" then
-        if entry.visible == "X" then label = Tr("Horizontal offset")
-        elseif entry.visible == "Y" then label = Tr("Vertical offset") end
+        if source == "X" then source = "Horizontal offset"
+        elseif source == "Y" then source = "Vertical offset" end
+        if source ~= entry.visible then label = Tr(source) end
     end
-    return {
-        pageKey = page.key, kind = kind, label = label, section = section,
-        keywords = Keywords(mod, owner, entry, entry.info, rule), help = rule and rule.help and Translate(rule.help) or nil,
-        choiceLabels = rule and P.SearchChoiceLabels(rule.choices),
-        suiteModuleId = owner.id, suiteRuleKey = rule and key or nil, settingKey = rule and meta.settingKey or nil,
-        sectionId = meta.sectionId, anchorText = kind == "color" and section or nil, suiteEditorRow = true,
-    }
+    local own
+    if owner ~= spec then own = {} Add(own, owner.title) end
+    if mod.id == "chat" and rule and rule.key == "tabPanel" then own = own or {} Add(own, "Tabs inside chat frame") end
+    -- The identity P.Meta gives the built control; its other fields are not the row's.
+    return SetWords({
+        pageKey = page.key, kind = kind, label = label, section = place.path,
+        help = rule and rule.help and Translate(rule.help) or nil, choiceLabels = ChoiceLabels(rule),
+        suiteModuleId = owner.id, suiteRuleKey = rule and key or nil,
+        settingKey = rule and "msufsuite." .. owner.id .. "." .. key or nil,
+        searchSourceLabel = not rule and source or nil,
+        sectionId = entry.sectionId, anchorText = kind == "color" and place.path or nil, suiteEditorRow = true,
+    }, own, place, SettingWords(mod, entry, rule, kind))
 end
 
-local function PartRow(mod, page, spec, info)
-    local kinds = KindsText(mod, info.kindList)
-    return { pageKey = page.key, kind = "section", label = PartLabel(mod, info), section = kinds,
-        keywords = Keywords(mod, spec, nil, info), suiteModuleId = mod.id, sectionId = mod.prefix .. info.key }
+local function PartRow(mod, page, info)
+    return SetWords({ pageKey = page.key, kind = "section", label = PartLabel(mod, info), section = KindsText(mod, info.kindList),
+        suiteModuleId = mod.id, sectionId = mod.prefix .. info.key }, nil, Place(mod, info, nil, info.kindList), nil)
 end
 
 -- Copies of one setting (the same name in the same part and group on another scope: a
@@ -208,9 +258,10 @@ local function ScopeFree(mod, entry)
     if type(english) == "string" and #english > #kind + 2 and english:sub(1, #kind + 2) == kind .. ": " then return english:sub(#kind + 3), kind end
 end
 
-local function Folds(mod, entries)
+local function Folds(mod, entries, checkpoint)
     local foldPart, byId, families = mod.spec.searchFoldPart, {}, {}
     for _, entry in ipairs(entries) do
+        if checkpoint then checkpoint() end
         local family = foldPart and foldPart(entry.partKey)
         local rest, kind = ScopeFree(mod, entry)
         if rest then memo.scopeFree[entry] = Translate(kind) .. ": " end
@@ -253,13 +304,14 @@ function Impl.AppendRows(mod, rows, page, spec, checkpoint)
     if spec.id ~= mod.id then return false end
     local parts, include, switches = {}, mod.adapter.SidebarSearchable, FeatureSwitches()
     local entries = mod.search.AllEntries(checkpoint)
-    memo = { scopes = #mod.registry.Scopes(), labels = {}, kinds = {}, scopeFree = {}, tr = {}, parts = {} }
-    local folds = Folds(mod, entries)
+    memo = { scopes = #mod.registry.Scopes(), labels = {}, kinds = {}, scopeFree = {}, tr = {}, parts = {}, places = {},
+        settings = {}, choices = {}, title = spec.title, sets = P.supportsKeywordSets }
+    local folds = Folds(mod, entries, checkpoint)
     for _, entry in ipairs(entries) do
         if checkpoint then checkpoint() end
         if not parts[entry.partKey] then
             parts[entry.partKey] = true
-            rows[#rows + 1] = PartRow(mod, page, spec, entry.info)
+            rows[#rows + 1] = PartRow(mod, page, entry.info)
         end
         -- The global sidebar may use one representative for an instance family. In-page search keeps all its keys.
         if not include or include(entry.key) ~= false then
@@ -270,7 +322,7 @@ function Impl.AppendRows(mod, rows, page, spec, checkpoint)
                 -- The folded result lists the foldNames, so its path leaves them out.
                 row.foldKey, row.foldName = fold[1], fold[2]
                 row.foldSection = fold.part and Breadcrumb(mod, entry.kindList, entry.groupInfo.title)
-                    or Breadcrumb(mod, {}, PartLabel(mod, entry.info), entry.groupInfo.title)
+                    or Breadcrumb(mod, NONE, PartLabel(mod, entry.info), entry.groupInfo.title)
                 -- The fold names the scopes, so a scope-named copy shows the shared name.
                 local prefix = memo.scopeFree[entry]
                 if prefix and row.label:sub(1, #prefix) == prefix then row.label = row.label:sub(#prefix + 1) end
