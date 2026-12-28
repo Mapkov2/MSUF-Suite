@@ -219,6 +219,8 @@ local function WatchSources(ctx, ui)
         if lastNames ~= nil and names ~= lastNames then
             local searchState = Mod().searchState
             if searchState then searchState.index = nil end
+            local find = ui.elementPanel.find
+            find.view, find.cursor = nil, nil
             P.InvalidateSearch()
             ui.detailButtons()
         end
@@ -475,6 +477,8 @@ local function PaintScope(view, sample)
 end
 
 local function Preview(ctx, ui, parent)
+    -- Register before the shell's list refresher so it paints the new names in the same pass.
+    WatchSources(ctx, ui)
     if not Registry.Bar() and not WorkspaceState().shared then
         ui.elementPanel:Hide()
         ui.inspector:Hide()
@@ -738,7 +742,6 @@ local function BuildEditor(ctx)
         Buttons()
     end
     P.MergedRows.Watch(ctx, ID)
-    WatchSources(ctx, ui)
     P.DataTextsShellFields.Attach(ui)
     P.DataTextsShellMotion.Attach(ui)
     P.DataTextsLooks.Attach(ctx, ui)

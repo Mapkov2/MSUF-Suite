@@ -420,6 +420,18 @@ do
     assert(allBtn and bar1Btn, "scope buttons missing for bar rename test")
     F.MenuWorld.FireScript(allBtn, "OnClick", "RightButton")
     assert(#askCalls == 0, "right-clicking All bars opened a rename dialog")
+    assert(P.Set(ID, "bar1Name", "Orangetiger"))
+    F.MenuWorld.FireScript(bar1Btn, "OnClick", "LeftButton")
+    mw:RunTimers(500)
+    local find = Ui().elementPanel.find
+    assert(Scope() == "bar1" and find.box:IsVisible(), "bar 1 search is not active")
+    local function Search(text)
+        find.box:SetText(text)
+        F.MenuWorld.FireScript(find.box, "OnTextChanged", true)
+        mw:RunTimers(500)
+    end
+    Search("Orangetiger")
+    assert(find.first and find.first:IsVisible() and find.cursorIndex, "named bar has no selectable results")
     F.MenuWorld.FireScript(bar1Btn, "OnClick", "RightButton")
     assert(#askCalls == 1 and askCalls[1].key == "datatext-rename-bar" and askCalls[1].edit.text == P.DataTextPage.BarName(1),
         "right-clicking Bar 1 tab did not open prefilled rename dialog")
@@ -430,6 +442,11 @@ do
     local liveText
     for _, item in ipairs(selector.values or {}) do if item.value == "bar1" then liveText = item.text end end
     assert(liveText == "Raid HUD", "scope tab label did not refresh live after rename: " .. tostring(liveText))
+    assert(find.box:GetText() == "Orangetiger" and #find.order == 0 and not find.first and not find.cursorIndex,
+        "renaming the selected bar left selectable results for its old name")
+    Search("Raid HUD")
+    assert(find.first and find.first:IsVisible(), "new bar name did not populate search results")
+    Search("")
     -- Clearing the name via Rename chip cleanly falls back to "Bar 1".
     barActions[1].click()
     assert(#askCalls == 2 and askCalls[2].edit.text == "Raid HUD", "Rename chip did not prefill current bar name")
