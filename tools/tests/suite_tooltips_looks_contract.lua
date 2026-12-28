@@ -85,7 +85,19 @@ Check(P.EditorRegistry.Scope(mod) == "all" and LooksShown(), "All tooltips does 
 Check(state.overlay:IsShown() and #state.overlay.tips == 4, "the preview does not show the four tooltip kinds")
 -- This world runs no OnShow on Show: the game would.
 if not page.built then MenuWorld.FireScript(page.frame, "OnShow") end
-MenuWorld.FireScript(state.overlay, "OnShow")
+do
+    local fit = state.overlay.fit
+    local label = P.HM.GetControlLabel(fit)
+    local measure = label.GetUnboundedStringWidth
+    -- Model the wider German caption on just this button.
+    label.GetUnboundedStringWidth = function() return 56 end
+    MenuWorld.FireScript(state.overlay, "OnShow")
+    Check(fit:GetWidth() >= 56 + 8, "the translated Fit caption reaches the adjacent zoom buttons")
+    Check(label:GetPoint(1) == "LEFT" and label:GetPoint(2) == "RIGHT", "Fit caption lacks side insets")
+    label.GetUnboundedStringWidth = measure
+    M.Theme.RefreshTabLayouts(true)
+    Check(fit:GetWidth() == 38, "a shorter Fit caption did not release space for the title")
+end
 -- The preview column stands beside the looks (Menu/LookPage.lua) and the kinds cover exactly it.
 local cols = ui.columns
 local gap = cols.gap or cols.previewX - cols.list

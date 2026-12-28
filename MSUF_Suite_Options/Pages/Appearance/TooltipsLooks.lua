@@ -220,6 +220,14 @@ local function BindOverlay(overlay)
     P.PreviewCanvas.ZoomStage(overlay, overlay, overlay.origin)
 end
 
+local FIT_MIN_WIDTH = 38
+local function ResizeFit(overlay)
+    if not overlay:IsVisible() then return end
+    local fit = overlay.fit
+    local width = P.MenuWorkspace.TabWidth(fit, FIT_MIN_WIDTH)
+    if width ~= fit:GetWidth() then fit:SetWidth(width) end
+end
+
 local function Overlay(ui)
     local T = P.T
     local overlay = PixelLayoutRegion(CreateFrame("Frame", nil, ui.previewColumn))
@@ -229,9 +237,9 @@ local function Overlay(ui)
     P.LookPage.Stone(overlay)
     overlay.title = T.Font(overlay, "GameFontNormal", "Click a tooltip to change only that kind", T.colors.title, T.EditorRole("editorSection"))
     overlay.title:SetPoint("TOPLEFT", overlay, "TOPLEFT", 16, -18)
-    local function Button(label, width, run)
+    local function Button(label, width, run, isFit)
         local button = T.Button(overlay, label, width, 24)
-        T.CenterButtonLabel(button)
+        if isFit then overlay.fit = P.PreviewCanvas.FitToolbarButton(button) else T.CenterButtonLabel(button) end
         P.HM.SkipHistoryCheckpoint(button)
         button:SetScript("OnClick", function()
             if overlay:IsVisible() and not P.Combat() then run(button) end
@@ -246,9 +254,9 @@ local function Overlay(ui)
     local previous = overlay.help
     for _, index in ipairs({ 1, 4, 2 }) do
         local action = overlay.zoom.actions[index]
-        local button = Button(action.label, index == 1 and 38 or 26, action.run)
+        local isFit = index == 1
+        local button = Button(action.label, isFit and FIT_MIN_WIDTH or 26, action.run, isFit)
         button:SetPoint("RIGHT", previous, "LEFT", -5, 0)
-        if index == 1 then overlay.fit = button end
         previous = button
     end
     local function Caption()
@@ -285,6 +293,7 @@ local function Overlay(ui)
     end)
     overlay:SetScript("OnHide", function(self) registry.RemoveListener(self) end)
     overlay:SetScript("OnSizeChanged", PaintKinds)
+    P.MenuWorkspace.TrackZoomLayout(overlay, ResizeFit)
     overlay:Hide()
     return overlay
 end
