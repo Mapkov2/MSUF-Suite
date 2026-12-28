@@ -575,7 +575,8 @@ local function PlaceNorth(_, bearing)
         reach = math.min(halfWidth, halfHeight)
     else
         local ax, ay = math.abs(dx), math.abs(dy)
-        reach = math.min(ax > 0 and halfWidth / ax or halfWidth, ay > 0 and halfHeight / ay or halfHeight)
+        -- On an axis the other component has unit length and alone determines the edge.
+        reach = math.min(ax > 0 and halfWidth / ax or halfHeight, ay > 0 and halfHeight / ay or halfWidth)
     end
     north:ClearAllPoints()
     north:SetPoint("CENTER", MM.host, "CENTER", dx * reach, dy * reach)

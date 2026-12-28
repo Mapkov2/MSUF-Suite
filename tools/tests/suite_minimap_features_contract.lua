@@ -148,8 +148,8 @@ end
 
 -- North marker: rides the map edge opposite the player's turn while the map
 -- rotates; it stops following the heading while hidden.
-do
-    local W = H.New(root, "Mainline")
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, client)
     local facing = 0
     W.G.GetPlayerFacing = function() return facing end
     H.Enable(W, { captured = true, rotate = 2, showNorth = true, size = 190, shape = 1 })
@@ -180,6 +180,21 @@ do
     W.Advance(0.2)
     x, y = Point()
     check(H.Near(x, 88) and H.Near(y, 0, 1e-4), "N stayed outside the map that shrank back")
+    -- A vertical ray on a tall hover map is bounded only by its height.
+    assert(W.S.Set("minimap", "hoverWidth", 120))
+    facing = 0
+    W.Fire(W.map, "OnEnter")
+    W.Step()
+    x, y = Point()
+    check(H.Near(x, 0) and H.Near(y, 193), client .. ": north missed the tall map's top edge")
+    facing = 0.001
+    W.Advance(0.06)
+    x, y = Point()
+    check(x > 0 and x < 1 and H.Near(y, 193), client .. ": near north left the top edge")
+    facing = 0
+    W.Advance(0.06)
+    x, y = Point()
+    check(H.Near(x, 0) and H.Near(y, 193), client .. ": returning to north moved N inward")
     assert(W.S.Set("minimap", "rotate", 3))
     check(not north.shown, "north stays up: the marker must hide")
     print("Minimap north marker passed")
