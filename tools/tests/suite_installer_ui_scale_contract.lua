@@ -42,7 +42,58 @@ local function Session(forever)
     return Suite
 end
 
+local function CheckPixelResize(forever)
+    local Suite = Session(forever)
+    local width, height = 2560, 1440
+    GetPhysicalScreenSize = function() return width, height end
+    UIParent:SetSize(width * 768 / height / SCALE, 768 / SCALE)
+    H.combat = true
+    assert(not Suite.Installer.Open(nil, true))
+    H.combat = false
+    assert(Suite.Installer.Open(nil, true))
+    local window = MSUFSuiteInstallFrame
+    local panel = window.layoutPreview
+    for _ = 1, 6 do
+        if window.scaleToggle:IsShown() then break end
+        window.next.scripts.OnClick()
+    end
+    assert(window.scaleToggle:IsShown())
+    window.scaleToggle.scripts.OnClick()
+    window.presets[3].scripts.OnClick()
+    width, height = 1920, 1080
+    panel.refit()
+    assert(window.scaleSlider:GetValue() == .7 and window.scaleLabel:GetText() == "70%")
+    assert(math.abs(panel.layoutScene.height - 768 / .7) < .001)
+    width, height = 2560, 1440
+    window.presets[1].scripts.OnClick()
+    assert(window.scaleLabel:GetText() == "53.33%")
+    width, height = 1920, 1080
+    panel.refit()
+    assert(window.scaleLabel:GetText() == "71.11%" and window.scaleSlider:GetValue() == 768 / height,
+        "pixel-perfect controls retained the previous screen height")
+    assert(panel.viewport:GetText():find("1920 x 1080 - UI scale 71%", 1, true))
+    assert(math.abs(panel.layoutScene.height - height) < .001)
+    window.scaleToggle.scripts.OnClick()
+    width, height = 3840, 2160
+    panel.refit()
+    assert(not window.scaleSlider:IsShown() and math.abs(panel.layoutScene.height - 768 / SCALE) < .001)
+    window.scaleToggle.scripts.OnClick()
+    assert(window.scaleLabel:GetText() == "35.56%" and window.scaleSlider:GetValue() == 768 / height)
+    width, height = 1920, 1080
+    window.next.scripts.OnClick() -- No refit event before Review.
+    assert(window.review[1]:IsShown() and math.abs(panel.layoutScene.height - height) < .001)
+    assert(panel.viewport:GetText():find("1920 x 1080 - UI scale 71%", 1, true))
+    H.combat = true
+    assert(not Suite.Installer.Apply() and #H.appliedScales == 0)
+    H.combat = false
+    assert(Suite.Installer.Apply())
+    local applied = H.appliedScales[1].global
+    assert(applied.preset == "pixel" and applied.scale == 768 / height)
+    assert(math.abs(Suite.DB.suite.resetPreset.height - height) < .001 and #H.reported == 0)
+end
+
 for _, forever in ipairs({ false, true }) do
+    CheckPixelResize(forever)
     local client = forever and "Forever" or "Retail"
     local Suite, strings = Session(forever), 0
     assert(Suite.Presets.Load(), "fixture: the setup presets did not load")

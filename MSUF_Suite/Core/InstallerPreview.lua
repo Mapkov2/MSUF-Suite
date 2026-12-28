@@ -344,6 +344,8 @@ end
 
 local function Project(panel, layout, source)
     source = source or Stage(panel, layout)
+    local options = source.options
+    if options and options.pixelScale then options.scale = options.pixelScale() end
     local viewport = Suite.InstallerPreviewModel.Viewport(source.options)
     if source.options then
         viewport.look, viewport.useRaidEssentials = source.options.look, source.options.useRaidEssentials

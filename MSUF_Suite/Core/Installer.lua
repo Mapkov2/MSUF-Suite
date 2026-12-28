@@ -166,8 +166,7 @@ local function ApplyFullFactory(target, profile, finish, frameColors)
 end
 
 local function PixelPerfectScale(fallback)
-    local pixel = type(Suite.HostBridge.Profiles.GetPixelPerfectScale) == "function"
-        and Suite.HostBridge.Profiles.GetPixelPerfectScale()
+    local pixel = type(Suite.HostBridge.Profiles.GetPixelPerfectScale) == "function" and Suite.HostBridge.Profiles.GetPixelPerfectScale()
     return tonumber(pixel) or fallback
 end
 
@@ -387,10 +386,14 @@ local function BuildProfileSteps(window)
     Suite.InstallerModules.Build(window, Panel, Label, NavButton, Style, ToggleModule, ResetModuleOverrides)
 end
 
-local MIN_SCALE, MAX_SCALE = 0.3, 1.15
-local SCALE_PRESETS = {
-    { "Pixel perfect" }, { "Small", 0.6 }, { "Medium", 0.7 }, { "Large", 0.8 },
-}
+local SCALE_PRESETS = { { "Pixel perfect" }, { "Small", 0.6 }, { "Medium", 0.7 }, { "Large", 0.8 } }
+
+local function PreviewPixelScale()
+    local wanted = PixelPerfectScale(1)
+    scale = Suite.Finite(wanted) and wanted or 1
+    frame.setScalePreset(scale, true)
+    return scale
+end
 
 local function BuildScaleStep(window)
     window.scaleToggle = Appearance.ProfileCard(window, 36, 260, function()
@@ -406,22 +409,19 @@ local function BuildScaleStep(window)
     for index, preset in ipairs(SCALE_PRESETS) do
         window.presets[index] = NavButton(controls, 18 + (index - 1) * 120, 57, 112,
             Text(preset[1]), function()
-                local wanted = preset[2] or PixelPerfectScale(1)
-                if not Suite.Finite(wanted) then wanted = 1 end
-                window.scaleSlider:SetValue(math.max(MIN_SCALE, math.min(MAX_SCALE, wanted)))
-                scale = wanted
                 scalePreset = index == 1 and "pixel" or "custom"
+                if preset[2] then
+                    scale = preset[2]
+                    window.setScalePreset(scale)
+                end
                 Installer.Refresh()
             end)
     end
-    window.scaleSlider = Appearance.ScaleSlider(controls, MIN_SCALE, MAX_SCALE, scale, function(value)
+    Appearance.BuildScaleSlider(window, controls, scale, function(value)
         scale = math.floor(value * 100 + 0.5) / 100
         scalePreset = "custom"
         Installer.Refresh()
     end)
-    window.scaleLabel = Label(controls, "GameFontNormal", 418, -82, 72, 24)
-    window.scaleLabel:SetJustifyH("RIGHT")
-    window.scaleLabel:SetJustifyV("MIDDLE")
 end
 
 -- openDashboard: MaybeShow("login") opens the Dashboard once after this reload (the saved key keeps its old name).
@@ -530,6 +530,7 @@ local function Build()
         local target = LayoutScale()
         return FactoryProfile(layout), choices, { keepFrames = keepFrames, useScale = target ~= nil,
             look = Picker.HasPaletteChoice(layout) and chosenLook, useRaidEssentials = useRaidEssentials,
+            pixelScale = useScale and scalePreset == "pixel" and PreviewPixelScale or nil,
             scale = target, defaultFrames = defaultFrames, frameSourceLabel = layout ~= selected and Text(Picker.LayoutName(layout)) or FrameSourceLabel(),
             frameColorsStep = page == COLORS_STEP, layoutStep = page == 2, modulesStep = page == MODULES_STEP, reviewStep = page == REVIEW_STEP,
             plan = page == COLORS_STEP and InstallPlan() or nil }
@@ -698,8 +699,7 @@ local function PaintScaling(f)
     for index, preset in ipairs(SCALE_PRESETS) do
         Style(f.presets[index], scalePreset == "pixel" and index == 1 or scalePreset == "custom" and scale == preset[2])
     end
-    f.scaleLabel:SetText(scalePreset == "pixel" and ("%.2f%%"):format(scale * 100)
-        or ("%d%%"):format(scale * 100 + 0.5))
+    if scalePreset == "custom" then f.scaleLabel:SetText(("%d%%"):format(scale * 100 + 0.5)) end
 end
 
 local function PaintReview(f)
@@ -777,7 +777,7 @@ function Installer.Open(onBack, preserveFrames, presetKey, preview)
     frame.existingProfilesOpen = false
     frame.moduleFocus, frame.moduleFocusPending, frame.layoutPreview.selectedModule = nil, nil, nil
     -- A reopened window still shows the last session's slider position.
-    frame.scaleSlider:SetValue(scale)
+    frame.setScalePreset(scale)
     Installer.Refresh()
     frame.moduleScroll:SetVerticalScroll(0)
     if not backToUnitFrames then Suite.HostBridge.CloseHostMenu() end

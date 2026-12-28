@@ -239,7 +239,8 @@ function A.StyleSlider(slider, minimum, maximum, onChange)
     end)
 end
 
-function A.ScaleSlider(controls, minimum, maximum, value, onChange)
+function A.BuildScaleSlider(window, controls, value, onChange)
+    local minimum, maximum = 0.3, 1.15
     local slider = PixelLayoutRegion(CreateFrame("Slider", "MSUFSuiteInstallScaleSlider", controls))
     slider:SetPoint("BOTTOMLEFT", controls, "BOTTOMLEFT", 18, 14)
     slider:SetSize(376, 24)
@@ -249,8 +250,24 @@ function A.ScaleSlider(controls, minimum, maximum, value, onChange)
     slider:SetObeyStepOnDrag(true)
     slider:EnableMouse(true)
     slider:SetValue(value)
-    A.StyleSlider(slider, minimum, maximum, onChange)
-    return slider
+    local syncing, pixelValue
+    A.StyleSlider(slider, minimum, maximum, function(nextValue)
+        if syncing then return end
+        pixelValue = nil
+        onChange(nextValue)
+    end)
+    window.setScalePreset = function(wanted, pixel)
+        if pixel and wanted == pixelValue then return end
+        pixelValue = pixel and wanted or nil
+        if pixel then window.scaleLabel:SetText(("%.2f%%"):format(wanted * 100)) end
+        syncing = true
+        slider:SetValue(math.max(minimum, math.min(maximum, wanted)))
+        syncing = false
+    end
+    window.scaleSlider = slider
+    window.scaleLabel = A.Label(controls, "GameFontNormal", 418, -82, 72, 24)
+    window.scaleLabel:SetJustifyH("RIGHT")
+    window.scaleLabel:SetJustifyV("MIDDLE")
 end
 
 -- Brand, step counter, page text and progress segments.
