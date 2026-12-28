@@ -416,11 +416,9 @@ local function Place(state, record, c)
     frame:SetFlowLayoutMaximumLineSize(c.lineSize)
     frame:SetFlowLayoutPadding(c.padding, c.padding, c.padding, c.padding)
 end
-
 local function ClearGroups(record)
     for name in pairs(record.groups) do record.frame:SetAuraGroupCandidateFilters(name, EMPTY) end
 end
-
 local function NewSlot(state, record, index)
     local slot = { index = index, key = "slot" .. index, anchor = CreateFrame("Frame", nil, state.wrapper) }
     slot.texture = slot.anchor:CreateTexture(nil, "BACKGROUND")
@@ -429,7 +427,6 @@ local function NewSlot(state, record, index)
     record.slots[index] = slot
     return slot
 end
-
 -- Hold the first changed candidate until we know whether a visible row needs a batch.
 local function Slots(state, record, c, batch)
     local pending
@@ -461,8 +458,11 @@ local function Slots(state, record, c, batch)
                     record.frame:SetEnabled(false)
                     batch = true
                 end
-                if record.shown and not batch then pending = slot
-                else record.frame:SetAuraSlotCandidateFilters(slot.key, candidate) end
+                if record.shown and not batch then
+                    pending = slot
+                else
+                    record.frame:SetAuraSlotCandidateFilters(slot.key, candidate)
+                end
             end
             if slot.filter ~= row.filter then record.frame:SetAuraSlotFilterString(slot.key, row.filter) end
             if index > record.slotCount then record.frame:SetAuraSlotEnabled(slot.key, true) end
