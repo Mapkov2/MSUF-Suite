@@ -36,15 +36,24 @@ local function Decorate(frame, preview)
     return icon, background, label
 end
 
-local function Paint(background, label, config)
+local function Paint(background, label, style)
     if not background or not label then return end
-    local style = S.QoLStyle(config)
     S.QoLColor(background, style.background, .94)
     label:SetTextColor(S.RGB(style.text))
 end
 
+local function ApplyStyle(self)
+    local style = S.QoLStyle(self.config)
+    local previous = self.style
+    if previous == style then return end
+    if previous and (previous.background ~= style.background or previous.text ~= style.text) then
+        Paint(self.auraBackground, self.auraLabel, style)
+        Paint(self.previewBackground, self.previewLabel, style)
+    end
+    self.style = style
+end
+
 local function Create(self)
-    if self.host then return end
     local host = S.CreateFrame("Frame", nil, UIParent)
     host:SetSize(WIDTH, HEIGHT)
     host:SetFrameStrata("HIGH")
@@ -66,7 +75,7 @@ local function Create(self)
             button:SetMouseClickEnabled(false)
             local icon, background, label = Decorate(button, false)
             self.auraBackground, self.auraLabel = background, label
-            Paint(background, label, self.config)
+            Paint(background, label, self.style)
             button:SetIcon(icon)
         end,
     })
@@ -75,7 +84,7 @@ local function Create(self)
     preview:SetAllPoints(host)
     local _, previewBackground, previewLabel = Decorate(preview, true)
     self.previewBackground, self.previewLabel = previewBackground, previewLabel
-    Paint(previewBackground, previewLabel, self.config)
+    Paint(previewBackground, previewLabel, self.style)
     preview:Hide()
     self.host, self.container, self.preview = host, container, preview
 end
@@ -107,7 +116,8 @@ function M:Enable()
         return
     end
     if NS.Client.isForever or S.PublicText(UnitClassBase("player")) ~= "WARLOCK" then return end
-    Create(self)
+    ApplyStyle(self)
+    if not self.host then Create(self) end
     Place(self)
     self.previewMode = nil
     -- The native container is the sole combat-visible surface. Blizzard's
@@ -132,8 +142,7 @@ function M:Refresh()
         if self.auraLabel then S.SetFont(self.auraLabel, nil, 14, "OUTLINE") end
         if self.previewLabel then S.SetFont(self.previewLabel, nil, 14, "OUTLINE") end
     end
-    Paint(self.auraBackground, self.auraLabel, self.config)
-    Paint(self.previewBackground, self.previewLabel, self.config)
+    ApplyStyle(self)
     Place(self)
     Update(self)
 end

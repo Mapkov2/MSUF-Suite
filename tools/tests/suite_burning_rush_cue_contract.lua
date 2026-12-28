@@ -5,6 +5,19 @@ local events, nativeCount, slotCount, moverCount = {}, 0, 0, 0
 local installed, combat, playerClass = nil, false, "WARLOCK"
 local driverCount, undriverCount, queued = 0, 0, 0
 local driver
+local paints = 0
+local styles = {
+    { background = "0a1220", text = "f4f7fb" },
+    { background = "151719", text = "e9e9e4" },
+    [4] = { background = "101010", text = "f5f5f5", border = "333333" },
+    [5] = { background = "101010", text = "f5f5f5", border = "8788ee" },
+}
+
+local function RecordColor(region, color)
+    assert(not combat, "cue colors must not change in lockdown")
+    region.color = color
+    paints = paints + 1
+end
 
 local function Region()
     local region = { shown = true }
@@ -16,10 +29,10 @@ local function Region()
     function region:SetPoint(...) self.point = { ... } end
     function region:ClearAllPoints() self.point = nil end
     function region:SetScale(value) self.scale = value end
-    function region:SetColorTexture() end
+    region.SetColorTexture = RecordColor
     function region:SetWidth() end
     function region:SetJustifyH() end
-    function region:SetTextColor() end
+    region.SetTextColor = RecordColor
     function region:SetText(value) self.text = value end
     function region:SetTexture(value)
         assert(not self.bound, "bound native icon was mutated after handoff")
@@ -93,7 +106,7 @@ function context:Event(name, callback, allowCombat)
 end
 function context:RemoveEvent(name) events[name] = nil end
 
-local config = { point = 5, x = 0, y = 150, scale = 100 }
+local config = { look = 1, point = 5, x = 0, y = 150, scale = 100 }
 local suite = {
     Install = function(id, module)
         assert(id == "burningRushCue")
@@ -105,6 +118,7 @@ local suite = {
         return Region()
     end,
     SetFont = function() end,
+    RGB = function(hex) return hex end, -- keep the palette key at the widget boundary
     Text = function(value) return value end,
     PublicText = function(value) return type(value) == "string" and value or nil end,
     RegisterOwnedMover = function(id, element, options)
@@ -124,10 +138,17 @@ local ns = {
     AnchorPoints = { [5] = "CENTER" },
 }
 
-assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().QoLStyleFixture(root, suite)
+assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().QoLStyleFixture(root, suite, styles)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/BurningRushCue.lua"))(
     "MSUF_Suite_QualityOfLife", { NS = ns, Suite = suite })
 local cue = assert(installed)
+local function CheckStyle(look)
+    local style = styles[look]
+    assert(cue.auraBackground.color == style.background and cue.auraLabel.color == style.text,
+        "native cue must use the current palette before combat")
+    assert(cue.previewBackground.color == style.background and cue.previewLabel.color == style.text,
+        "retained preview must use the current palette before Edit Mode")
+end
 
 ns.Client.isForever = true
 cue:Enable()
@@ -136,7 +157,12 @@ ns.Client.isForever, playerClass = false, "MAGE"
 cue:Enable()
 assert(nativeCount == 0 and not cue.host, "non-Warlock must not create the cue")
 playerClass = "WARLOCK"
+combat = true
 cue:Enable()
+assert(queued == 1 and not cue.host and paints == 0, "locked first start must wait for regen")
+combat = false
+cue:Enable()
+CheckStyle(1)
 cue:RegisterMovers() -- the controller registers movers after Enable
 assert(nativeCount == 1 and slotCount == 1 and moverCount == 1
     and cue.container.unit == "player" and cue.container.enabled == true
@@ -192,7 +218,15 @@ assert(not cue.host:IsShown() and not events.PLAYER_ENTERING_WORLD
     and not events.PLAYER_REGEN_DISABLED and not events.PLAYER_REGEN_ENABLED
     and cue.container.enabled == false and not driver and undriverCount == 1,
     "disable must stop native tracking, visibility driver and Suite listeners")
+config.look = 2 -- global style changed while disabled
+local beforePaints = paints
+combat = true
 cue:Enable()
+assert(queued == 2 and paints == beforePaints and not driver, "locked resume must wait for regen")
+combat = false
+cue:Enable()
+CheckStyle(2)
+assert(paints == beforePaints + 4, "resume must repaint each retained background and label once")
 assert(nativeCount == 1 and slotCount == 1 and cue.container.enabled == true
     and driver == cue.container and driverCount == 2,
     "reenable must reuse and reactivate the native slot")
@@ -215,6 +249,30 @@ SecureDriverUpdate()
 cue:Refresh()
 assert(cue.container.enabled == false and cue.preview:IsShown(),
     "deferred Edit Mode state must apply out of combat")
+config.look = 1
+beforePaints = paints
+cue:Refresh()
+CheckStyle(1)
+assert(paints == beforePaints + 4, "active style change must repaint both pairs once")
+cue:Disable()
+beforePaints = paints
+cue:Enable()
+CheckStyle(1)
+assert(paints == beforePaints, "resuming an unchanged palette must not repaint")
+
+config.look = 4
+cue:Refresh()
+CheckStyle(4)
+cue:Disable()
+beforePaints = paints
+config.look = 5
+cue:Enable()
+CheckStyle(5)
+assert(paints == beforePaints, "Class Style uses the same cue colors as Clean Modern on resume")
+config.look = 4
+cue:Refresh()
+CheckStyle(4)
+assert(paints == beforePaints, "switching back to Clean Modern must not repaint identical cue colors")
 cue:Disable()
 assert(cue.container.enabled == false and not driver,
     "final disable must stop the native container")
