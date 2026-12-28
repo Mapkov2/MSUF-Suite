@@ -253,16 +253,68 @@ do
     rows, count = Rows()
     assert(count==3 and rows[21], "a recipe whose item loaded after the scan is missing")
     assert(priceCount==4, "a late recipe asked for prices the scan already had")
-    -- In combat a late item neither closes nor rescans the list.
-    cold[121]=true
-    Click("Profitable recipes")
-    Flush()
-    locked=true
-    Loaded(121, true)
+    local create, lockdown, gateFrame = CreateFrame, InCombatLockdown, Widget()
+    CreateFrame, InCombatLockdown = function() return gateFrame end, NS.InCombat
+    assert(loadfile(root .. "/MSUF_Suite/Appearance/CombatGate.lua"))("MSUF_Suite", NS)
+    CreateFrame = create
+    local function Fire(event)
+        if gateFrame.events[event] then gateFrame:OnEvent(event) end
+    end
+    local function CombatLoad()
+        cold[121] = true
+        Click("Profitable recipes")
+        Flush()
+        locked = true
+        Loaded(121, true)
+        Loaded(121, true)
+        Flush()
+        rows, count = Rows()
+        assert(count==2 and rows[1] and rows[3], "a late item in combat changed the list")
+    end
+    CombatLoad()
+    local before = priceCount
+    locked = false
+    Fire("PLAYER_REGEN_ENABLED")
+    NS.ProfessionTools.Attach(window)
     Flush()
     rows, count = Rows()
-    assert(count==2 and rows[3], "a late item in combat changed the list")
-    locked=false
+    assert(count==3 and rows[21] and priceCount==before+1, "combat lost the last recipe or restarted the scan")
+    -- A new fight can interrupt the gate before the player's combat flag settles.
+    local settle
+    C_Timer.NewTimer = function(_, fn)
+        settle = fn
+        return {Cancel=function() settle=nil end}
+    end
+    CombatLoad()
+    Loaded(102, true)
+    assert(NS.CombatGate.GetPendingCount()==1, "item burst queued multiple continuations")
+    Fire("PLAYER_REGEN_ENABLED")
+    assert(settle and select(2, Rows())==2)
+    Fire("PLAYER_REGEN_DISABLED")
+    assert(not settle and select(2, Rows())==2)
+    locked = false
+    Fire("PLAYER_REGEN_ENABLED")
+    Fire("PLAYER_REGEN_ENABLED")
+    Flush()
+    rows, count = Rows()
+    assert(count==4 and rows[2] and rows[21] and NS.CombatGate.GetPendingCount()==0, "combat replay lost or duplicated recipes")
+    cold[102] = true
+    CombatLoad()
+    locked, cold[121] = false, true
+    Click("Profitable recipes")
+    assert(NS.CombatGate.GetPendingCount()==0, "new scan kept an old continuation")
+    Fire("PLAYER_REGEN_ENABLED")
+    Flush()
+    assert(select(2, Rows())==2, "old scan changed the new results")
+    CombatLoad()
+    NS.ProfessionTools.Hide()
+    assert(NS.CombatGate.GetPendingCount()==0, "closed list kept the pending scan")
+    locked = false
+    Fire("PLAYER_REGEN_ENABLED")
+    Flush()
+    assert(select(2, Rows())==0, "combat replay filled a closed list")
+    NS.ProfessionTools.Attach(window)
+    InCombatLockdown = lockdown
     -- Closing drops the wait and the scan under way.
     cold[121]=true
     Click("Profitable recipes")

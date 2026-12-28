@@ -220,6 +220,18 @@ local function Batch()
     scan.page = nil
 end
 
+local RESUME_KEY = "recipe-browser:items"
+local pendingScan
+
+local function ResumeLoaded()
+    local scan = pendingScan
+    pendingScan = nil
+    if scan and scan == panel.scan and not job and scan.next <= #scan.ids then
+        job = scan
+        Batch()
+    end
+end
+
 -- GET_ITEM_INFO_RECEIVED: a loaded item colors its rows, and the recipes held back for it go through the scan once
 -- more. A failed one is not read again, which would only request it again.
 local function ItemLoaded(_, _, item, success)
@@ -232,12 +244,21 @@ local function ItemLoaded(_, _, item, success)
     end
     if not held then return end
     for _, id in ipairs(held) do scan.ids[#scan.ids + 1] = id end
-    if job or Blocked() then return end
+    if job or pendingScan then return end
+    if Blocked() then
+        pendingScan = scan
+        NS.CombatGate.RunOrDefer(RESUME_KEY, ResumeLoaded)
+        return
+    end
     job = scan
     C_Timer.After(0, scan.step)
 end
 
 local function Stop()
+    if pendingScan then
+        pendingScan = nil
+        NS.CombatGate.Cancel(RESUME_KEY)
+    end
     job, panel.scan = nil, nil
     panel:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
 end
