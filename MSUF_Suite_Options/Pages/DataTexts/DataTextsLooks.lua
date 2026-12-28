@@ -548,7 +548,7 @@ local function OverviewTools(ui, active)
     elseif active and not view.animate:IsShown() then
         view.animate:Show()
         -- Snap stays visible on individual bars, so it gets no OnShow on return.
-        if view.snap:IsVisible() or not P.T.MeasureButtonWidth then view.snap.layoutSnap() end
+        if not view.snap.snapFitsOnShow or view.snap:IsVisible() then view.snap.layoutSnap() end
     elseif not active then
         view.animate:Hide()
     end

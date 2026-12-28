@@ -48,6 +48,7 @@ function Snap.Button(parent, minWidth, height)
             if button.layoutSnap then button.layoutSnap(changed) end
         end
         P.MenuWorkspace.TrackZoomLayout(button, Fit)
+        button.snapFitsOnShow = true
         Fit()
     else
         button:SetScript("OnShow", Paint)
