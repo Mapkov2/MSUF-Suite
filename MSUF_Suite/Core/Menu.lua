@@ -19,9 +19,8 @@ end
 -- pages are (or already were) registered. quiet: MSUF loads its options at
 -- login, so the automatic attach keeps the chat clean; a real open still says
 -- why the suite pages are missing.
-function Menu.Attach(quiet)
+local function AttachOptions(quiet)
     if Menu.attached then return true end
-    if not Suite.Client.IsAddOnLoaded(HOST_OPTIONS) then return false end
     if not Suite.Client.IsAddOnLoaded(SUITE_OPTIONS) then
         local ok, reason = LoadAddOnByName(SUITE_OPTIONS)
         if not ok then
@@ -36,26 +35,27 @@ function Menu.Attach(quiet)
     return Menu.attached == true
 end
 
--- MSUF may have loaded its options before Suite startup, or load them while we are watching.
-local function AttachHost()
-    if not Menu.Attach(true) then return false end
-    if loginWindow and not Suite.InCombat() then Menu.EditorNamespace.PreloadEditors() end
-    return true
+function Menu.Attach(quiet)
+    if Menu.attached then return true end
+    return Suite.Client.IsAddOnLoaded(HOST_OPTIONS) and AttachOptions(quiet)
 end
 
-local function OnEvent(frame, _, name)
-    if name ~= HOST_OPTIONS then return end
-    frame:UnregisterEvent("ADDON_LOADED")
-    AttachHost()
+local function OnEvent(_, _, name)
+    if name == HOST_OPTIONS then Menu.Watch() end
 end
 
--- Called from startup. Allocates the watcher only while MSUF's options are
--- still unloaded; it unregisters itself on the first matching ADDON_LOADED.
+-- Wait only for MSUF. A failed Suite load can be retried by an explicit open.
 function Menu.Watch()
-    if AttachHost() or watcher then return end
-    watcher = CreateFrame("Frame")
-    watcher:SetScript("OnEvent", OnEvent)
-    watcher:RegisterEvent("ADDON_LOADED")
+    if Suite.Client.IsAddOnLoaded(HOST_OPTIONS) then
+        if watcher then watcher:UnregisterEvent("ADDON_LOADED") end
+        if AttachOptions(true) and loginWindow and not Suite.InCombat() then
+            Menu.EditorNamespace.PreloadEditors()
+        end
+    elseif not watcher then
+        watcher = CreateFrame("Frame")
+        watcher:SetScript("OnEvent", OnEvent)
+        watcher:RegisterEvent("ADDON_LOADED")
+    end
 end
 
 function Menu.EndLogin()
@@ -69,16 +69,16 @@ function Menu.Open(page, moduleID)
     if Suite.InCombat() then return false end
     local open = _G.MSUF2_Open
     if type(open) ~= "function" then return false end
-    if Suite.Client.IsAddOnLoaded(HOST_OPTIONS) and not Menu.Attach() then return false end
+    if Suite.Client.IsAddOnLoaded(HOST_OPTIONS) and not AttachOptions() then return false end
     if open(page or "home") == false then return false end
-    if page and page:match("^suite_") and not Menu.Attach() then return false end
+    if (moduleID or (page and page:match("^suite_"))) and not Menu.Attach() then return false end
     -- The facade has now loaded and built the destination. QoL feature details
     -- live behind category accordions and tabs, including on cached pages.
     if page == "suite_qualityOfLife" and moduleID then
-        if not Menu.Attach() or not Menu.FocusQualityOfLifeModule then return false end
+        if not Menu.FocusQualityOfLifeModule then return false end
         return Menu.FocusQualityOfLifeModule(moduleID)
     end
-    if moduleID then return Menu.Attach() and Menu.FocusOwnedTool(moduleID) end
+    if moduleID then return Menu.FocusOwnedTool(moduleID) end
     return true
 end
 

@@ -382,4 +382,203 @@ Scenario(false, false, true, false, "mainline-combat-reload", false, true)
 Scenario(false, false, true, false, "forever-combat-reload", false, true)
 -- The client's time limit cut the login start ("script ran too long").
 Scenario(false, false, true, false, nil, false, false, true)
+
+-- W1E-1 (Retail 12.2 + Forever): real CombatGate settles pending first-run /
+-- installerEditor and FinishDeferredStartup once after a lingering
+-- UnitAffectingCombat flag clears post-PLAYER_REGEN_ENABLED, with zero timers
+-- or polling during combat and no queueing when no automatic setup is owed.
+for _, forever in ipairs({ false, true }) do
+    for _, mode in ipairs({ "firstRun", "firstRunSkinLoaded", "firstRunLateCombat", "editor", "foreignEditor", "none" }) do
+        local isFirstRun = mode == "firstRun" or mode == "firstRunSkinLoaded" or mode == "firstRunLateCombat"
+        local skinLoaded = mode == "firstRunSkinLoaded"
+        local loggedIn = not skinLoaded
+        local frames, timers, gateTickers = {}, {}, {}
+        local locked, unitCombat = mode ~= "firstRunLateCombat", mode ~= "firstRunLateCombat"
+        local starts, installerOpens, layoutRepairs, petBarRepairs, coreHomeOpens = 0, 0, 0, 0, 0
+        local suiteLaunch, firstOpenAt, reservedOfferCalls = nil, nil, 0
+        MSUFSuiteDB, MapkoSkinDB, MapkoSkin = {}, nil, nil
+        MSUF_NS = { LOCALE = "enUS", Client = { Flavor = "Mainline", IsForever = forever } }
+        securecallfunction = function(fn, ...) return fn(...) end
+        InCombatLockdown = function() return locked end
+        UnitAffectingCombat = function(unit) assert(unit == "player"); return unitCombat end
+        debugprofilestop = function() return 0 end
+        IsLoggedIn = function() return loggedIn end
+        C_AddOns = { IsAddOnLoaded = function(name) return skinLoaded and name == "MSUF_Suite_Skin" end }
+        CreateFrame = function()
+            local f = { events = {} }
+            frames[#frames + 1] = f
+            function f:RegisterEvent(ev) self.events[ev] = true end
+            function f:UnregisterEvent(ev) self.events[ev] = nil end
+            function f:UnregisterAllEvents() self.events = {} end
+            function f:SetScript(_, cb) self.callback = cb end
+            return f
+        end
+        C_Timer = {
+            After = function(_, cb) timers[#timers + 1] = cb end,
+            NewTimer = function(_, cb)
+                local h = { cb = cb, cancelled = false }
+                function h:Cancel() self.cancelled = true end
+                gateTickers[#gateTickers + 1] = h
+                return h
+            end,
+        }
+        local function Emit(ev, ...)
+            for _, f in ipairs(frames) do if f.events[ev] then f:callback(ev, ...) end end
+        end
+        local function FlushAfter()
+            while #timers > 0 do
+                local q = timers
+                timers = {}
+                for _, cb in ipairs(q) do cb() end
+            end
+        end
+        local function LiveTickers()
+            local n = 0
+            for _, h in ipairs(gateTickers) do if not h.cancelled then n = n + 1 end end
+            return n
+        end
+        local suite
+        suite = {
+            Database = {
+                Initialize = function()
+                    local editor = mode == "editor" and { guid = "Player-Self", profile = "Default" }
+                        or mode == "foreignEditor" and { guid = "Player-Other", profile = "Default" } or nil
+                    suite.RootDB = { skinEnabled = false, installerEditor = editor }
+                    return true, "ready", 0
+                end,
+                GetCharacterInstallationStatus = function() return nil, "Player-Self" end,
+                GetActiveProfileName = function() return "Default" end,
+            },
+            CaptureSessionGold = Noop,
+            Skin = { LoadLegacyDatabase = Noop, EnsureEngine = Noop, SetEnabled = Noop,
+                SettleChatColors = Noop, IsAvailable = function() return skinLoaded end },
+            Menu = { Watch = Noop, EndLogin = Noop, Open = function() installerOpens = installerOpens + 1; return true end },
+            Host = { build = "Mainline" },
+            Installer = {
+                IsOpen = function() return false end,
+                IsFirstRunPending = function() return isFirstRun end,
+                Open = function(_, _, _, session)
+                    Check(not locked and not unitCombat, "installer opened while combat flag still active")
+                    Check(session and session.quick == true, "reserved quick setup session lost")
+                    installerOpens = installerOpens + 1
+                    return true
+                end,
+                OpenKeepingFramesInUse = function() installerOpens = installerOpens + 1; return true end,
+            },
+            SuiteProfiles = setmetatable({
+                NewCharacterDefault = function() return nil end,
+                EnsureModernPanelLayout = function()
+                    if suite.InCombat() then return false end
+                    layoutRepairs = layoutRepairs + 1
+                    return true
+                end,
+                EnsureModernDarkPetBar = function()
+                    if suite.InCombat() then return false end
+                    petBarRepairs = petBarRepairs + 1
+                    return true
+                end,
+            }, { __index = function() return Noop end }),
+            EquipmentProfiles = { Start = Noop }, UpdateNotice = { MaybeShow = Noop },
+            ProfileVariants = { Register = Noop, Start = Noop },
+            ProfileIO = { StartNameplateProfile = function() return true end },
+            DevMode = { RestoreLogging = Noop, RestoreRestrictions = Noop },
+            HostBridge = setmetatable({
+                Profiles = {},
+                OpenUnitFrameSetup = function(_, offer)
+                    if not isFirstRun then return false end
+                    if firstOpenAt then return false end
+                    if suiteLaunch then return true end
+                    reservedOfferCalls = reservedOfferCalls + 1
+                    local session = { quick = true }
+                    suiteLaunch = function() return offer(session) end
+                    return true
+                end,
+            }, { __index = function() return Noop end }),
+            Suite = { order = {}, states = {}, Config = function() return {} end, ApplyDamageTextFont = Noop,
+                Start = function()
+                    suite.Suite.started = true
+                    starts = starts + 1
+                end },
+        }
+        assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))("MSUF_Suite", suite)
+        assert(loadfile(root .. "/MSUF_Suite/Appearance/Bootstrap.lua"))("MSUF_Suite", suite)
+        assert(loadfile(root .. "/MSUF_Suite/Appearance/Safety.lua"))("MSUF_Suite", suite)
+        assert(loadfile(root .. "/MSUF_Suite/Appearance/CombatGate.lua"))("MSUF_Suite", suite)
+        assert(loadfile(root .. "/MSUF_Suite/Core/InstallerProfiles.lua"))("MSUF_Suite", suite)
+        suite.Installer.MaybeShow = suite.InstallerProfiles.MaybeShow
+        suite.Installer.IsEditorPending = suite.InstallerProfiles.IsEditorPending
+        suite.Installer.ReserveFirstRun = suite.InstallerProfiles.ReserveFirstRun
+        assert(loadfile(root .. "/MSUF_Suite/Core/Startup.lua"))("MSUF_Suite", suite)
+        Emit("ADDON_LOADED", "MSUF_Suite")
+        loggedIn = true
+        Emit("PLAYER_LOGIN")
+        if mode == "firstRunLateCombat" then
+            locked, unitCombat = true, true
+        end
+        FlushAfter()
+        -- During combat: zero starts, zero installer opens, zero CombatGate polling tickers.
+        Check(starts == 0 and installerOpens == 0 and LiveTickers() == 0,
+            "cold combat start started installer work or polled during combat")
+        if isFirstRun then
+            Check(reservedOfferCalls == 1 and suiteLaunch ~= nil, "cold combat start did not reserve Core first-run offer")
+        end
+        -- PLAYER_REGEN_ENABLED fires while UnitAffectingCombat lags true.
+        -- Simulate Core's ShowFirstOpen firing on REGEN_ENABLED after 2s deadline expired in combat.
+        locked = false
+        if isFirstRun then
+            local launch = suiteLaunch
+            suiteLaunch = nil
+            if launch and launch() then
+                firstOpenAt = 1
+            else
+                firstOpenAt = 1
+                coreHomeOpens = coreHomeOpens + 1
+            end
+        end
+        Emit("PLAYER_REGEN_ENABLED")
+        FlushAfter()
+        Check(coreHomeOpens == 0, "Core stole firstOpenAt before Suite's delayed first-run offer")
+        if mode == "none" or mode == "foreignEditor" then
+            -- Only combat-sensitive repairs queue on CombatGate (no installer gate job!).
+            Check(starts == 1 and installerOpens == 0 and not suite.CombatGate.IsPending("suite:startup-installer"),
+                "idle or foreign-editor startup queued an installer gate job")
+            Check(suite.CombatGate.IsPending("suite:startup-repairs") and layoutRepairs == 0 and petBarRepairs == 0,
+                "lingering flag dropped combat-sensitive profile repair")
+        else
+            Check(starts == 1 and installerOpens == 0 and layoutRepairs == 0 and petBarRepairs == 0,
+                "lingering combat flag ran owed installer or repair before combat settled")
+            Check(LiveTickers() == 1, "lingering combat flag did not arm CombatGate settlement")
+        end
+        -- Re-entering combat before settlement must cancel resumeTimer synchronously (0 live timers in combat).
+        locked = true
+        Emit("PLAYER_REGEN_DISABLED")
+        Check(LiveTickers() == 0, "combat re-entry left CombatGate resumeTimer active synchronously")
+        -- Real combat exit with lingering flag -> single CombatGate timer after flag clears settles once.
+        locked = false
+        Emit("PLAYER_REGEN_ENABLED")
+        FlushAfter()
+        unitCombat = false
+        local pendingTimers = gateTickers
+        gateTickers = {}
+        for _, h in ipairs(pendingTimers) do
+            if not h.cancelled then
+                h.cancelled = true
+                h.cb()
+            end
+        end
+        Check(LiveTickers() == 0, "CombatGate kept polling after settling")
+        Check(layoutRepairs == 1 and petBarRepairs == 1, "startup repairs did not settle exactly once")
+        local expectedOpens = (isFirstRun or mode == "editor") and 1 or 0
+        Check(installerOpens == expectedOpens, "owed installer/editor did not settle exactly once")
+        if mode == "foreignEditor" then
+            Check(suite.RootDB.installerEditor and suite.RootDB.installerEditor.guid == "Player-Other",
+                "foreign character editor receipt was cleared")
+        end
+        -- No replay on subsequent combat exit.
+        Emit("PLAYER_REGEN_ENABLED")
+        FlushAfter()
+        Check(installerOpens == expectedOpens and layoutRepairs == 1 and petBarRepairs == 1 and LiveTickers() == 0,
+            "settled startup or installer ran a second time")
+    end
+end
 print("Suite startup dispatch: " .. checks .. " lifecycle checks passed")

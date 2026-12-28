@@ -252,6 +252,24 @@ frames[3]:callback("ADDON_LOADED", "MidnightSimpleUnitFrames_Options")
 assert(optionLoads == 1 and owner.Menu.attached and not next(frames[3].events))
 SlashCmdList.MSUFSUITE("")
 assert(#queued == 1 and opened[1] == "home", "/msuite with loaded options did not open at once")
+-- If MSUF loaded first, a failed Suite load must not wait for a second
+-- MSUF load. A later explicit open can still attach the Suite pages.
+do
+    local previousMenu, previousLoad, before = owner.Menu, C_AddOns.LoadAddOn, #frames
+    local env = setmetatable({ SlashCmdList = {} }, { __index = _G })
+    setfenv(assert(loadfile(root .. "/MSUF_Suite/Core/Menu.lua")), env)("MSUF_Suite", owner)
+    loaded.MSUF_Suite_Options = nil
+    C_AddOns.LoadAddOn = function(name)
+        assert(name == "MSUF_Suite_Options")
+        return false, "DISABLED"
+    end
+    owner.Menu.Watch()
+    assert(owner.Menu.error and #frames == before, "Suite load failure left a watcher for an already loaded host")
+    C_AddOns.LoadAddOn = previousLoad
+    assert(owner.Menu.Open("suite_qualityOfLife") and owner.Menu.attached and optionLoads == 2,
+        "an explicit open must retry Suite Options")
+    owner.Menu = previousMenu
+end
 assert(owner.Suite.Set("qol", "enabled", true))
 assert(loads == 1 and featureLoads == 1 and owner.Suite.states.qol.active)
 assert(owner.Suite.Set("quests", "enabled", true))

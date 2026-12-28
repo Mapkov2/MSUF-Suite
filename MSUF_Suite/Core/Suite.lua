@@ -477,10 +477,7 @@ local function ApplyOne(id)
         return
     end
     pending[id] = nil
-    if pendingListening and not next(pending) then
-        pendingFrame:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        pendingListening = false
-    end
+    if pendingListening and not next(pending) then UnlistenPending() end
     -- Release skins before starting modules and reapply them after stop.
     local surface = SURFACE_OWNERS[id]
     local dependent = id == "bags" and "bagBar" or id == "characterPanel" and "characterWindow" or nil

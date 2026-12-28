@@ -29,7 +29,7 @@ local lastMessage
 -- PLAYER_ENTERING_WORLD settles the chat colours an off skin left behind.
 local settled = 0
 local function Settle() settled = settled + 1 end
-local fontApplies
+local fontApplies, beforeLogin
 local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDemand, reloading, failing, combatBeforeDeferred, hostPending, staleRegenFlag)
     fontApplies = 0
     local frame, loginFrame, starts, messages = nil, nil, 0, 0
@@ -55,6 +55,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     MSUF_NS.FirstLoad6 = hostPending and {
         IsFirstRunPending = function() return true end,
         GetState = function() return { installKind = "fresh", status = "pending" } end,
+        GetDetection = function() return { hadSavedState = false } end,
     } or nil
     MapkoSkin = oldRunning and { Suite = { started = true } } or nil
     local owner = {
@@ -126,6 +127,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
             EnsureModernPanelLayout = Noop, EnsureModernDarkPetBar = Noop, EnsureRetailResourceStack = Noop },
         Menu = { Watch = Noop, EndLogin = Noop },
         Installer = { MaybeShow = Noop },
+        Presets = { PrepareLayout = function() return { suite = { schema = 1, modules = {} } } end },
     }
     owner.Suite.Start = function() starts = starts + 1; owner.Suite.started = true end
     if failing then
@@ -175,6 +177,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     assert(loadfile(root .. "/MSUF_Suite/Core/InstallerModules.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/InstallerAppearance.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/InstallerPreviewModel.lua"))("MSUF_Suite", owner)
+    owner.InstallerPreviewModel.Viewport = function() return { width = 1920, height = 1080 } end
     assert(loadfile(root .. "/MSUF_Suite/Core/InstallerPreview.lua"))("MSUF_Suite", owner)
     assert(loadfile(root .. "/MSUF_Suite/Core/Installer.lua"))("MSUF_Suite", owner)
     local maybeShow = owner.Installer.MaybeShow
@@ -199,6 +202,7 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
     frame:callback("ADDON_LOADED", "Unrelated")
     assert(owner.DB == nil and starts == 0)
     frame:callback("ADDON_LOADED", "MSUF_Suite")
+    if beforeLogin then beforeLogin(owner) end
     if not loggedIn and frame.events.PLAYER_LOGIN then frame:callback("PLAYER_LOGIN") end
     -- The client reads Blizzard's damage font at login: set at load, again once SharedMedia is complete.
     assert(fontApplies == (loggedIn and 1 or 2) or owner.startupError and fontApplies == 0,
@@ -309,6 +313,55 @@ owner, starts, messages = Scenario(owner.RootDB, nil, false, false)
 assert(starts == 1 and messages == 0, "a set-aside profile was reported again on the next login")
 owner, starts, messages = Scenario(nil, legacy, true, true)
 assert(starts == 0 and messages == 1 and owner.startupError == "legacy-runtime-active")
+-- A failed Core binding is distinct from an older host with no active-name export.
+MSUF_NS.Lifecycle = { Bound = false, Phase = "failed" }
+owner, starts = Scenario(nil, nil, false, false)
+assert(starts == 0 and owner.startupError == "host-profile-binding-failed"
+    and not owner.RootDB and not MSUFSuiteDB and owner.autoOpened == 0,
+    "a failed host seeded a factory profile for the next login")
+local saved = { schema = 1, activeProfile = "Selected", profiles = {
+    Selected = { suite = { schema = 1, modules = {} } }, Default = { suite = { schema = 1, modules = {} } },
+} }
+owner, starts = Scenario(saved, nil, false, false)
+assert(starts == 0 and owner.startupError == "host-profile-binding-failed" and owner.RootDB.activeProfile == "Selected",
+    "Suite started a fallback profile after a failed Core binding")
+local fitted
+MSUF_NS.SuiteLink = { RegisterFactoryLayout = function(_, first) fitted = first end }
+for _, change in ipairs({ "untouched", "replaced", "imported", "reset" }) do
+    local other = { explicit = false }
+    MSUF_NS.Lifecycle.Phase = "waiting_for_identity"
+    beforeLogin = function(suite)
+        assert(suite.Database.freshInstallation and MSUFSuiteDB == suite.RootDB)
+        if change == "replaced" then MSUFSuiteDB = other end
+        if change == "reset" then assert(suite.Database.StageFactoryReset()) end
+        if change == "imported" then
+            assert(suite.Database.CreateFromProfile("Rescue", { suite = { schema = 1, modules = {}, enabled = false } }))
+        end
+        MSUF_NS.Lifecycle.Phase = "failed"
+    end
+    owner, starts = Scenario(nil, nil, false, false, false, nil, false, false, false, true)
+    assert(starts == 0 and owner.startupError == "host-profile-binding-failed")
+    if change == "imported" then
+        assert(MSUFSuiteDB == owner.RootDB and MSUFSuiteDB.profiles.Rescue.suite.enabled == false,
+            "a failed login discarded an imported profile")
+        beforeLogin, fitted = nil, nil
+        MSUF_NS.Lifecycle.Phase, MSUF_NS.Lifecycle.Bound = "ready", true
+        owner, starts = Scenario(MSUFSuiteDB, nil, false, false, false, nil, true, false, false, true)
+        assert(starts == 1 and fitted and not MSUFSuiteDB.pendingFirstFrameLayout, "the first successful login missed the layout")
+        owner, starts = Scenario(MSUFSuiteDB, nil, false, false, false, nil, true, false, false, true)
+        assert(starts == 1 and not fitted and MSUFSuiteDB.profiles.Rescue.suite.enabled == false,
+            "later login repeated the layout or changed the import")
+    elseif change == "replaced" then
+        assert(MSUFSuiteDB == other and not other.pendingFirstFrameLayout, "failed login changed a replacement")
+    elseif change == "reset" then
+        assert(MSUFSuiteDB.pendingSkinFactoryReset and not MSUFSuiteDB.pendingFirstFrameLayout,
+            "a failed login rearmed the first layout after a factory reset")
+    else
+        assert(MSUFSuiteDB == owner.RootDB and MSUFSuiteDB.pendingFirstFrameLayout, "lost the unfinished layout")
+    end
+end
+beforeLogin, MSUF_NS.SuiteLink = nil, nil
+MSUF_NS.Lifecycle = nil
 -- Startup steps run isolated: failing skin and menu steps are reported and
 -- the modules still start.
 owner, starts = Scenario(nil, nil, false, false, false, nil, false, true)
