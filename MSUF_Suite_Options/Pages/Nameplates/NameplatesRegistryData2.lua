@@ -483,10 +483,16 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     { "shown",
         { "*QuestMarker", { "enemy", E, "neutral", N, "friendlyNpc", FN }, "*Markers", presence = true },
     },
+} end
+Data[#Data + 1] = function(E, N, F, FN, ALL)
+    local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
+    return {
     { "target", "Target arrows", "icons", ALL, handles = "target targetRight targetPair" },
     { "size",
         { "*TargetAnchor", K4, "enemyMarkers" },
-        { "*TargetMarkerSize", K4, "enemyMarkers", basics = true, size = true },
+        { "*TargetMarkerSize", K4, "enemyMarkers", basics = true, size = true, slider = true,
+            searchWords = "arrow size width target pfeilgröße pfeilbreite" },
+        { "*TargetHeight", K4, "enemyMarkers", size = true, slider = true },
         { "*TargetOffsetX", K4, "offset", position = true },
         { "*TargetOffsetY", K4, "offset", position = true },
         { "*TargetPrimaryOffsetX", K4, "offset", position = true },
@@ -497,16 +503,16 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     { "look",
         { "*TargetStyle", K4, "enemyMarkers", basics = true },
         { "*TargetLayout", K4, "enemyMarkers", basics = true },
-    },
-} end
-Data[#Data + 1] = function(E, N, F, FN, ALL)
-    local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
-    return {
-    { "look",
+        { "*TargetLockPulse", K4, "enemyMarkers" },
+        { "*TargetLockRatio", K4, "enemyMarkers" },
+        { "*TargetGap", K4, "enemyMarkers" },
+        { "*TargetOutline", K4, "enemyMarkers" },
+        { "*TargetOpacity", K4, "enemyMarkers" },
         { "*TargetDirection", K4, "enemyMarkers" },
     },
     { "colors",
         { "*TargetColor", K4, "enemyStyle" },
+        { "*TargetOutlineColor", K4, "enemyStyle" },
     },
     { "shown",
         { "*TargetMarker", K4, "enemyMarkers", presence = true },
@@ -526,11 +532,16 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
 Data[#Data + 1] = function(E, N, F, FN, ALL)
     local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
     return {
-    { "focusMarker", "Focus diamond", "icons", E + N, handles = "focusMarker" },
+    { "focusMarker", "Focus marker", "icons", E + N, handles = "focusMarker" },
     { "size",
-        { "*FocusMarkerSize", { "enemy", E, "neutral", N }, "enemyMarkers", basics = true, size = true },
+        { "*FocusMarkerSize", { "enemy", E, "neutral", N }, "enemyMarkers", basics = true, size = true, slider = true },
         { "*FocusMarkerX", { "enemy", E, "neutral", N }, "offset", position = true },
         { "*FocusMarkerY", { "enemy", E, "neutral", N }, "offset", position = true },
+    },
+    { "look",
+        { "*FocusMarkerStyle", { "enemy", E, "neutral", N }, "enemyMarkers", basics = true,
+            searchWords = "focus arrows diamond brackets fokus pfeile fokuspfeile raute klammern" },
+        { "*FocusMarkerDirection", { "enemy", E, "neutral", N }, "enemyMarkers" },
     },
     { "colors",
         { "*FocusMarkerColor", { "enemy", E, "neutral", N }, "enemyStyle" },

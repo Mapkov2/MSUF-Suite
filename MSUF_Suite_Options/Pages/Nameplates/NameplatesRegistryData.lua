@@ -114,6 +114,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "*BarsOverride", K4, "opt_bars:suite_nameplate_health_textures", editor = "barLook", control = "barLook",
             shared = "enemyPower border highlightBorders", appliesText = "Health, power and all borders", hint = "BL",
             searchWords = "own look custom settings bar texture" },
+        { "*HealthChange", K4, "opt_bars:suite_nameplate_health_textures", basics = true },
         { "*NativeHealthFillTexture", K4, "opt_bars:suite_nameplate_health_textures", basics = true, editor = "barLook",
             control = "barLook" },
         { "*BarsOverrideSaved", K4, "opt_bars:suite_nameplate_health_textures", hidden = true, noControl = true },
@@ -292,6 +293,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     },
 } end
 Data[#Data + 1] = function(E, N, F, FN, ALL)
+    local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
     return {
     { "healthText", "Health text", "text", ALL, handles = "HealthText" },
     { "size",
@@ -301,10 +303,6 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "*HealthTextOffsetX", { "friendly", F, "friendlyNpc", FN }, "preview_friendly", position = true, hint = "C6" },
         { "*HealthTextOffsetY", { "friendly", F, "friendlyNpc", FN }, "preview_friendly", position = true, hint = "C6" },
     },
-} end
-Data[#Data + 1] = function(E, N, F, FN, ALL, homes)
-    local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
-    return {
     { "text",
         { "enemyTextMode", ALL, "enemyText", basics = true, hint = "TB" },
         { "*HealthTextSize", { "enemy", E, "neutral", N }, "enemyText", basics = true, size = true },
@@ -341,6 +339,10 @@ Data[#Data + 1] = function(E, N, F, FN, ALL, homes)
         { "*LevelEnabled", K4, "*Markers", presence = true },
         { "*NameplateHideMaxLevel", K4, "plateHealthDisplay" },
     },
+} end
+Data[#Data + 1] = function(E, N, F, FN, ALL, homes)
+    local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
+    return {
     { "cast", "Castbar", "cast", ALL, checklistTitle = "Cast details", previewLink = "*CastHeight", handles = "Cast" },
     { "size",
         { "*CastWidthDelta", { "friendly", F, "friendlyNpc", FN, "enemy", E, "neutral", N }, { "friendlyCast", "friendlyCast", "castbar", "castbar" },
@@ -360,11 +362,20 @@ Data[#Data + 1] = function(E, N, F, FN, ALL, homes)
         { "*CastTargetHighlightStyle", K4, "opt_bars:suite_nameplate_highlights", hint = "B10" },
         { "enemyCastImportant", ALL, "castbar", basics = true, searchWords = "tank interrupt priority mythic", hint = "TB" },
         { "enemyCastTargetHighlight", ALL, "castbar", basics = true, hint = "TB" },
+        { "enemyCastImportantMarker", ALL, "castbar", basics = true,
+            searchWords = "important cast marker icon arrow spell warning priority wichtiger zauber symbol" },
+        { "enemyCastImportantMarkerSize", ALL, "castbar" },
+        { "enemyCastImportantMarkerPosition", ALL, "castbar" },
+        { "enemyCastOnYouMarker", ALL, "castbar", basics = true, searchWords = "cast target spell icon marker arrow warning targeting you me zauber auf mich" },
+        { "enemyCastOnYouMarkerSize", ALL, "castbar" },
+        { "enemyCastOnYouMarkerPosition", ALL, "castbar" },
         { "*CastSeamLine", K4, "castbar" },
     },
     { "colors",
         { "*NativeCastFillColor", K4, "opt_castbar:suite_nameplate_cast_textures" },
         { "*NativeCastLockedColor", K4, "opt_castbar:suite_nameplate_cast_textures" },
+        { "enemyCastImportantMarkerColor", ALL, "castbar" },
+        { "enemyCastOnYouMarkerColor", ALL, "castbar" },
     },
     { "shown",
         { "enemyCastEnabled", ALL, "castbar", presence = true, off = 3, noControl = homes, hint = "C11" },
@@ -372,12 +383,6 @@ Data[#Data + 1] = function(E, N, F, FN, ALL, homes)
     },
     { "interrupt",
         { "*InterruptFeedbackEnabled", K4, "castbar", basics = true },
-    },
-} end
-Data[#Data + 1] = function(E, N, F, FN, ALL)
-    local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
-    return {
-    { "interrupt",
         { "*InterruptFeedbackShared", K4, "castbar" },
         { "*InterruptFeedbackDuration", K4, "castbar", hint = "lockout" },
         { "*InterruptFeedbackColor", K4, "enemyStyle" },
@@ -385,6 +390,10 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "*InterruptFeedbackWho", K4, "castbar" },
         { "general.kickReadyShowNameplates", E + N, "opt_castbar:castbar_interrupt_ready", editor = "kickReadyLink", readOnly = true, hint = "TME" },
     },
+} end
+Data[#Data + 1] = function(E, N, F, FN, ALL)
+    local K4 = { "enemy", E, "neutral", N, "friendly", F, "friendlyNpc", FN }
+    return {
     { "castText", "Spell name", "cast", ALL, parent = "cast", handles = "CastText" },
     { "size",
         { "*CastTextOffsetX", { "friendly", F, "friendlyNpc", FN, "enemy", E, "neutral", N }, "preview_*", position = true },

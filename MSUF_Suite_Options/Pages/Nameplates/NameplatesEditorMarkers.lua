@@ -19,12 +19,12 @@ function Markers.BindTarget(editor, sample)
         "enemyTargetMirrorOffsetX", "enemyTargetMirrorOffsetY", "enemy")
 end
 
-local function PlaceHandle(handle, marker, size, visible)
+local function PlaceHandle(handle, marker, target, visible)
     handle:SetShown(marker ~= nil and visible)
     handle:ClearAllPoints()
     if not marker then return end
     handle:SetPoint("CENTER", marker, "CENTER", 0, 0)
-    handle:SetSize(size, size)
+    handle:SetSize(target.bossTargetSize, target.arrowHeight)
     handle:SetFrameLevel(marker:GetFrameLevel() + 1)
 end
 
@@ -44,14 +44,13 @@ function Markers.PaintTarget(sample, targeted, rightGap, leftGap, positionSample
     end
     local marker = Style.PaintTarget(sample.targetVisual, sample.bar, visible, target, sample.cell, rightGap, leftGap)
     if sample.static then return end
-    local size = target and target.bossTargetSize
-    PlaceHandle(sample.primaryArrow, marker, size, visible)
+    PlaceHandle(sample.primaryArrow, marker, target, visible)
     local right
     if marker and target.bossTargetLayout ~= "SINGLE" then right = marker.mirror end
-    PlaceHandle(sample.rightArrow, right, size, visible)
+    PlaceHandle(sample.rightArrow, right, target, visible)
     local pair = sample.targetPair
     if not pair then return end
-    PlaceHandle(pair, positionSample == "targetPair" and marker or nil, size, visible)
+    PlaceHandle(pair, positionSample == "targetPair" and marker or nil, target, visible)
     if positionSample == "targetPair" then
         sample.primaryArrow:Hide()
         sample.rightArrow:Hide()

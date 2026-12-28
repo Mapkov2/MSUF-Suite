@@ -318,6 +318,8 @@ end
 local SHARED_CAST_SETTINGS = {
     enemyCastDisplay = true, enemyCastSpellName = true, enemyCastSpellIcon = true, enemyCastSpellTarget = true,
     enemyCastImportant = true, enemyCastTargetHighlight = true,
+    enemyCastImportantMarker = true, enemyCastImportantMarkerColor = true, enemyCastImportantMarkerSize = true, enemyCastImportantMarkerPosition = true,
+    enemyCastOnYouMarker = true, enemyCastOnYouMarkerColor = true, enemyCastOnYouMarkerSize = true, enemyCastOnYouMarkerPosition = true,
 }
 local CAST_LABELS = { InterruptFeedbackEnabled = "Show interrupt", InterruptFeedbackWho = "Show interrupter name" }
 
@@ -350,7 +352,11 @@ local function CastTabs(side)
         side .. "InterruptFeedbackFlash" })
     local details = CastCard("Castbar details", { "enemyCastImportant", "enemyCastTargetHighlight", side .. "CastSeamLine" })
     for _, card in ipairs({ behavior, layer, feedback, details }) do card.group = true end
-    local advanced = CastTab("advanced", "Advanced", behavior, layer, feedback, details)
+    local markers = CastCard("Cast markers", { "enemyCastImportantMarker", "enemyCastImportantMarkerPosition", "enemyCastImportantMarkerSize" },
+        { "enemyCastImportantMarkerColor", "enemyCastOnYouMarkerColor" })
+    markers.rightKeys = { "enemyCastOnYouMarker", "enemyCastOnYouMarkerPosition", "enemyCastOnYouMarkerSize" }
+    markers.span, markers.group = true, true
+    local advanced = CastTab("advanced", "Advanced", behavior, layer, feedback, details, markers)
     return { general, icon, spell, time, advanced }
 end
 
@@ -733,6 +739,11 @@ local function OpacityTabs(key, kinds)
         end
     end
     general.extra, ooc.extra = Preview(false), Preview(true)
+    if key == "enemy" or key == "neutral" then
+        local pull = CastTab("pull", "Not in pull", CastCard("Not in pull", { prefix .. "NotInPull", prefix .. "NotInPullAlpha" }))
+        pull.extra = Preview("pull")
+        return { general, ooc, whole, pull }
+    end
     return { general, ooc, whole }
 end
 

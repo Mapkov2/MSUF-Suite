@@ -26,7 +26,8 @@ local PEERS = {
 
 function Multi.FriendlyNames(editor, s)
     local m = s.metrics
-    local shown = m.namesOnly and not m.friendlyNPC and not editor.compact and s.name:IsShown()
+    local visible = not m.friendlyNPC and not m.skinDisabled and s.name:IsShown()
+    local shown = visible and m.namesOnly and not editor.compact
     if shown and not s.peers then
         s.peers = {}
         for i, peer in ipairs(PEERS) do
@@ -36,15 +37,31 @@ function Multi.FriendlyNames(editor, s)
             s.peers[i] = label
         end
     end
-    if not s.peers then return end
     local classes = shown and m.view.friendlyNameClassColor == 2 and not m.view.friendlyNameColorEnabled
-    local font, size, flags = s.nameText:GetFont()
-    if classes then s.nameText:SetTextColor(0.25, 0.78, 0.92, 1) end
+    local r, g, b, a
+    -- The same label can also be painted while hidden or showing a friendly NPC.
+    if not m.skinDisabled and (m.friendlyNPC or classes or m.nameHasColor) then
+        s.nameTinted = true
+        if classes then
+            s.nameText:SetTextColor(0.25, 0.78, 0.92, 1)
+        elseif shown then
+            r, g, b, a = s.nameText:GetTextColor()
+        end
+    elseif visible then
+        r, g, b, a = 1, 1, 1, 1
+        if s.nameTinted then
+            s.nameText:SetTextColor(r, g, b, a)
+            s.nameTinted = nil
+        end
+    end
+    if not s.peers then return end
+    local font, size, flags
+    if shown then font, size, flags = s.nameText:GetFont() end
     for i, label in ipairs(s.peers) do
         label:SetShown(shown)
         if shown and font and size then label:SetFont(font, math.max(8, size * .72), flags) end
         if classes then label:SetTextColor(unpack(PEERS[i], 4))
-        elseif shown then label:SetTextColor(s.nameText:GetTextColor()) end
+        elseif shown then label:SetTextColor(r, g, b, a) end
     end
 end
 

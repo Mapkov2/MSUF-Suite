@@ -201,6 +201,67 @@ local Registry = P.EditorRegistry.Register("nameplates", {
 P.NameplatesRegistry = Registry
 Registry.KINDS = KINDS
 
+local adapter = P.EditorRegistry.Module("nameplates").adapter
+local Auras = P.Suite.NameplateAuraDisplay
+local function NameKey(part, scope)
+    local def = P.NameplatesElements.BY_KEY[part.key]
+    local row = def and def.auraContainer
+    local kind = row and row.kind == "custom" and Auras.Scope(scope)
+    if kind then return Auras.Prefix(kind, row) .. "Name" end
+end
+
+function Registry.CustomName(part, scope)
+    local key = NameKey(part, scope)
+    if key then return Auras.CustomName(P.S.Config("nameplates"), key) end
+end
+
+-- Only scoped displays may use free text. Shared menu rows retain the catalog title.
+adapter.CustomName = Registry.CustomName
+Registry.NameKey = NameKey
+
+-- The row's refreshers run only while shown, and again when a cached picker returns.
+function adapter.BindPickerLabels(env, tiles, minimum, resize)
+    local labels
+    for _, tile in ipairs(tiles) do
+        local key = NameKey(tile.part, env.scope)
+        if key then
+            labels = labels or {}
+            labels[#labels + 1] = { key = key, tile = tile, text = P.HM.GetControlLabel(tile), fallback = P.Tr(tile.part.label) }
+        end
+    end
+    if not labels then return end
+    local sample = labels[1].text
+    local face, size, flags
+    local function Refresh()
+        if P.Combat() then return end
+        local file, points, style
+        if sample then file, points, style = sample:GetFont() end
+        local fontChanged = size and (file ~= face or points ~= size or style ~= flags)
+        face, size, flags = file, points, style
+        local config, changed = P.S.Config("nameplates"), false
+        for _, entry in ipairs(labels) do
+            local name = Auras.CustomName(config, entry.key)
+            if name ~= entry.name then
+                entry.name, changed, entry.tile.pickerHeight = name, true, nil
+                P.SetTranslatedText(entry.text or entry.tile, name or entry.fallback)
+            end
+        end
+        if not changed and not fontChanged then return end
+        -- A new width rebuilds this row. All its labels share the control font.
+        local height = minimum
+        for _, tile in ipairs(tiles) do
+            if fontChanged or not tile.pickerHeight then
+                local text = P.HM.GetControlLabel(tile)
+                tile.pickerHeight = text and math.ceil(text:GetStringHeight()) + 8 or minimum
+            end
+            height = math.max(height, tile.pickerHeight)
+        end
+        resize(height)
+    end
+    P.M.TrackRefresh(env.ctx, Refresh)
+    Refresh()
+end
+
 -- The stored key of a setting on a plate type, or nil where the type has no such setting. name is the setting's
 -- older name (the one it had before the split) or the stored key of any plate type (enemyBorderSize); a shared setting keeps
 -- its name. Cold paths only (pages and preview): the login preload (BuildIndexes) or the first call builds the

@@ -635,6 +635,10 @@ end
 
 local function LayUnchanged(state, uf, scope, plan, force, locked)
     if not (state and state.generation == generation and state.scope == scope and not force) then return false end
+    if state.castIconStyle then
+        local cast = uf.CastBarsContainer and uf.CastBarsContainer.castBar
+        if not Public(cast) or state.styledCast ~= cast then return false end
+    end
     local nativeOnly, showOnly = private.HealthNameOnly(uf), uf.showOnlyName
     if not Public(nativeOnly) or not Public(showOnly) then return false end
     local lean = plainPlates[uf] and showOnly == true or nil

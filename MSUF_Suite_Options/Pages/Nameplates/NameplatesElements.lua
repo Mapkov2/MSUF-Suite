@@ -209,9 +209,9 @@ end
 function Elements.Label(def, handle)
     local key = def and def.key
     local part = key and P.NameplatesRegistry.Part(key)
-    -- The part's name on the plate kind shown (registry.Label: adapter.PartLabel).
     if part and part.key == key and part.label then
-        return P.NameplatesRegistry.Label(part, P.EditorRegistry.Scope(P.EditorRegistry.Module("nameplates")))
+        local scope = P.EditorRegistry.Scope(P.EditorRegistry.Module("nameplates"))
+        return P.NameplatesRegistry.CustomName(part, scope) or part.label
     end
     local layer = key and Layers.Def(key)
     return layer and layer.label or def and def.label or handle and handle._label or ""

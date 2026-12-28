@@ -229,6 +229,9 @@ for _, scope in ipairs(X.OpacityScopes) do
         Enabled(B.Number(key .. "OutOfCombatAlpha", "Out of combat opacity (%)", 50, 0, 100, 5), key .. "OutOfCombat"),
     }
     if scope == "enemy" or scope == "neutral" then
+        rules[#rules + 1] = B.Tooltip(B.Bool(key .. "NotInPull", "Fade enemies outside the pull", false),
+            "While in combat, dim idle NPCs except your target and focus.")
+        rules[#rules + 1] = Enabled(B.Number(key .. "NotInPullAlpha", "Not in pull opacity (%)", 35, 10, 100, 5), key .. "NotInPull")
         rules[#rules + 1] = Enabled(B.Number(key .. "Power", "Resource foreground opacity (%)", 100, 0, 100, 5), "enemyPowerEnabled")
         rules[#rules + 1] = Enabled(B.Number(key .. "PowerBackground", "Resource background opacity (%)", 100, 0, 100, 5), "enemyPowerEnabled")
     end
@@ -251,6 +254,8 @@ for _, scope in ipairs(X.OpacityScopes) do
             B.Bool(key .. "Unknown", "Show a question mark when data is unavailable", false),
         }
         if item.layer then rules[#rules + 1] = B.Number(key .. "Layer", NS.Text("%s layer"):format(label), item.layer, 0, 30) end
+        local format = X.TextFormat(scope, source)
+        if format then rules[#rules + 1] = B.Choice(key .. "Format", format.label, 1, format.choices) end
         B.Section(id, "plateExtraText", sectionTitle, rules)
     end
 end

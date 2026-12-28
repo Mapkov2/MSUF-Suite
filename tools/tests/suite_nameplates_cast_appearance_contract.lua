@@ -60,6 +60,11 @@ local function Region(alpha)
     function region:CanBeAccessedInContext() return not self.locked end
     function region:GetAlpha() return self.alpha end
     function region:SetAlpha(value) self.alpha = value end
+    function region:SetRotation(value) self.rotation = value end
+    function region:SetAlphaFromBoolean(flag, on, off)
+        assert(flag == secret and on == 1 and off == 0)
+        self.alpha = "native"
+    end
     function region:Hide() self.shown = false end
     function region:Show() self.shown = true end
     function region:IsShown() return self.shown end
@@ -242,11 +247,13 @@ local function Cast()
 end
 
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("Test", namespace)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateCastWarning.lua"))("Test", namespace)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("Test", namespace)
 assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("Test", namespace)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateShape.lua"))("Test", namespace)
 dofile(root .. "/tools/tests/suite_test_support.lua").NameplateKinds(root, namespace)
 local private = { NS = namespace }
+assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastSettings.lua"))("Test", private)
 -- The combat-end owner (Textures.DeferCast): how often a castbar asked for it.
 local owed = setmetatable({}, { __mode = "k" })
 private.Textures = { DeferCast = function(frame) owed[frame] = (owed[frame] or 0) + 1 end }
@@ -254,6 +261,71 @@ assert(loadfile((arg and arg[2]) or root .. "/MSUF_Suite_Nameplates/CastAppearan
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastOutline.lua"))("Test", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/SlantedHealth.lua"))("Test", private)
 local appearance = assert(private.CastAppearance)
+
+-- Cast markers are independent of the Suite warning outline. Blizzard drives both signals.
+do
+    local cast = Cast()
+    GiveTargetWarning(cast)
+    function cast:PlayFinishAnim() end
+    function cast:SetIsHighlightedImportantCast(value) self.important = value end
+    function cast:GetIsHighlightedImportantCast() return self.important end
+    namespace.IsSecret = function(v) return v == secret end
+    local toggle = true
+    namespace.Client = { SecretCaps = { Toggle = 4 }, HasSecretCaps = function(value, cap)
+        assert(value == secret and cap == 4)
+        return toggle
+    end }
+    local config = { look = 1, castTargetHighlightStyle = 2, enemyCastDisplay = 2,
+        enemyCastImportant = true, enemyCastTargetHighlight = true, enemyCastImportantMarker = 1, enemyCastOnYouMarker = 1,
+        enemyCastImportantMarkerSize = 11, enemyCastImportantMarkerPosition = 1, enemyCastImportantMarkerColor = "ffffff",
+        enemyCastOnYouMarkerSize = 13, enemyCastOnYouMarkerPosition = 2, enemyCastOnYouMarkerColor = "ffffff" }
+    assert(not private.CastSettings.Read(config), "disabled markers requested a cast paint")
+    config.enemyCastImportantMarker, config.enemyCastOnYouMarker = 3, 4
+    cast.casting = true
+    cast:SetIsHighlightedImportantCast(true)
+    cast:SetIsHighlightedCastTarget(false)
+    local style = assert(private.CastSettings.Read(config), "enabled markers did not reach the cast style")
+    assert(appearance.Apply(cast, style))
+    local important, onYou = cast.created[1], cast.created[2]
+    assert(#cast.created == 2 and important.alpha == 1 and onYou.alpha == 0)
+    assert(important.width == 11 and onYou.width == 13 and onYou.rotation == math.pi)
+    local point = onYou.points[1]
+    assert(point[1] == "RIGHT" and point[2] == cast and point[3] == "RIGHT" and point[4] == -3,
+        "right cast marker overlapped the timer outside the bar")
+    config.enemyCastImportantMarkerPosition = 2
+    assert(appearance.Apply(cast, private.CastSettings.Read(config)))
+    assert(important.points[1][4] == -3 and onYou.points[1][4] == -16, "right markers need separate space inside the castbar")
+    config.enemyCastImportantMarkerPosition = 1
+    assert(cast.CastTargetIndicator.alpha == .9, "custom marker suppressed the native warning")
+    config.enemyCastOnYouMarkerPosition = 1
+    style = private.CastSettings.Read(config)
+    assert(appearance.Apply(cast, style))
+    assert(onYou.points[1][4] == -16 and important.points[1][4] == -3, "two cast signals overlap on the same side")
+    cast:SetIsHighlightedCastTarget(secret)
+    assert(onYou.alpha == "native" and important.alpha == 1)
+    toggle = false
+    cast:SetIsHighlightedCastTarget(secret)
+    assert(onYou.alpha == 0, "an opaque value leaked through to the native alpha sink")
+    cast:SetIsHighlightedCastTarget(true)
+    cast:PlayInterruptAnims()
+    assert(important.alpha == 0 and onYou.alpha == 0, "interrupt left markers during the hold")
+    cast.casting = nil
+    assert(appearance.Apply(cast, style, true))
+    assert(important.alpha == 0 and onYou.alpha == 0, "repaint revived an interrupted marker")
+    cast.channeling = true
+    cast:SetIsHighlightedImportantCast(true)
+    cast:SetIsHighlightedCastTarget(true)
+    assert(important.alpha == 1 and onYou.alpha == 1 and #cast.created == 2)
+    cast:PlayFinishAnim()
+    assert(important.alpha == 0 and onYou.alpha == 0)
+    assert(appearance.Restore(cast))
+    cast:SetIsHighlightedImportantCast(true)
+    cast:SetIsHighlightedCastTarget(true)
+    assert(important.alpha == 0 and onYou.alpha == 0, "recycled castbar kept active marker hooks")
+    config.enemyCastImportant, config.enemyCastTargetHighlight = false, false
+    assert(not private.CastSettings.Read(config))
+    namespace.Client, namespace.IsSecret = nil, nil
+end
 
 -- Spark geometry of a castbar, counted passively: reads of the cast's height
 -- (cast), of its width (width) and of Blizzard's spark height (spark), and

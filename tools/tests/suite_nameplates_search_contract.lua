@@ -184,6 +184,19 @@ local function PartHits(result)
 end
 do
     Check(PartHits(Search.Query("skull", "enemy")).raidIcon, "skull does not find the raid marker")
+    for query, key in pairs({
+        ["arrow width"] = "enemyTargetMarkerSize", ["arrow height"] = "enemyTargetHeight",
+        ["focus arrows"] = "enemyFocusMarkerStyle", ["mouseover marker"] = "enemyMouseoverMarkerStyle",
+        ["quest remaining"] = "enemyExtraTextQuestFormat", ["mythic points"] = "enemyExtraTextForcesFormat",
+        ["important cast marker"] = "enemyCastImportantMarker", ["target spell marker"] = "enemyCastOnYouMarker",
+        ["not in pull"] = "enemyFadeNotInPull",
+    }) do
+        local found = false
+        for _, entry in ipairs(Search.Query(query, "enemy").settings) do
+            if entry.key == key then found = true end
+        end
+        Check(found, query .. " did not find " .. key)
+    end
     local kick = PartHits(Search.Query("kick", "enemy"))
     Check(kick.castShield, "kick does not find the cast shield")
     local interrupt = Search.Query("interrupt", "enemy")

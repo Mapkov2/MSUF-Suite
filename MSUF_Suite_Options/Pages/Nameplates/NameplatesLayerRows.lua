@@ -16,15 +16,20 @@ local BASE = Geometry.BASE
 -- The stored key of a setting by its legacy name on a plate type (nil where the type has none).
 local function Stored(kind, legacy) return P.NameplatesRegistry.Stored(kind, legacy) end
 
-local function EachAura(kind, visit)
+local function EachAura(kind, visit, config)
     local scope = Auras.Scope(kind)
     for _, row in ipairs(Auras.NativeRows) do
         local info = Geometry.Number(Auras.Prefix(scope, row) .. "Layer", BASE.native)
         if info then visit(kind, row.label, info) end
     end
     for _, container in ipairs(Auras.Containers) do
-        local info = Geometry.Number(Auras.Prefix(scope, container) .. "Layer", BASE.custom)
-        if info then visit(kind, container.label, info) end
+        local prefix = Auras.Prefix(scope, container)
+        local info = Geometry.Number(prefix .. "Layer", BASE.custom)
+        if info then
+            local name = container.kind == "custom" and Auras.CustomName(config, prefix .. "Name")
+            if name then info.rawLabel = true end
+            visit(kind, name or container.label, info)
+        end
     end
 end
 
@@ -42,9 +47,10 @@ local function EachStatus(kind, visit)
 end
 
 function Rows.Each(visit)
+    local config = P.S.Config("nameplates")
     for _, kind in ipairs(Kinds.List) do
         EachStatus(kind, visit)
-        EachAura(kind, visit)
+        EachAura(kind, visit, config)
         local power = Geometry.Number(Stored(kind, "enemyPowerDetachedLayer"), BASE.power)
         if power then visit(kind, "Resource bar", power) end
         local cast = Geometry.Foreground(Stored(kind, Kinds.Side[kind] .. "CastForeground"))

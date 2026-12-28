@@ -713,7 +713,11 @@ local function BindPreviewActions(ui)
     end
     P.PreviewNameplateOpacity = function(outOfCombat)
         if P.Combat() then return end
-        ui.opacitySample = outOfCombat == true
+        if outOfCombat == "pull" then
+            Tools.SetSample(ui, "pullSample", true)
+        else
+            ui.opacitySample = outOfCombat == true
+        end
         ui:Edit("opacity")
         ui:Select(nil)
     end

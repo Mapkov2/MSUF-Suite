@@ -87,6 +87,9 @@ function Size.Keys(handle)
     if first or second then return first, second, labelX, labelY end
     if id:match("%.identity$") then return id:match("^(%a+)") .. "IdentityIconSize", nil, "Size" end
     if id:match("%.target$") or id:match("%.targetRight$") or id:match("%.targetPair$") then
+        if P.NameplatesPreviewState.Setting(scope, "enemyTargetLockRatio") == false then
+            return Stored(scope, "enemyTargetMarkerSize"), Stored(scope, "enemyTargetHeight"), "W", "H"
+        end
         return Stored(scope, "enemyTargetMarkerSize"), nil, "Size"
     end
     if id:match("^[a-z]+%.elite$") or id:match("^[a-z]+%.quest$") then

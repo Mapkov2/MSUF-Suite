@@ -102,30 +102,16 @@ local function ReseedTarget()
     SeedRange(state)
 end
 
-local function ApplyAlpha(state)
-    local opacity = state.visible and state.opacity or 0
-    local fade = state.layerFade
-    if fade and not opacityCombat then opacity = opacity * fade.ooc end
-    local rangeValue
-    local scope = state.interaction
-    if opacity > 0 and state == targetState and scope and scope.range then
-        rangeValue = state.rangeValue
-        if not NS.IsSecret(rangeValue) then
-            local range = state.range or 3
-            opacity = opacity * (range == 2 and scope.rangeAlpha or range == 3 and scope.rangeUnknownAlpha or 1)
-        end
-    end
-    L.Alpha(state, opacity, rangeValue, scope and scope.rangeAlpha or 1, state.injured)
-end
+local function ApplyAlpha(state) L.PlateOpacity(state, opacityCombat, state == targetState) end
 
 local function PlateLayers(state, force)
-    if plan.opacity or state.layerFade or state.layers or plan.hideIncomingHeals then
+    if plan.opacity or state.plateFade or state.layers or plan.hideIncomingHeals then
         local scope = state.scope
         L.Layers(state, plan.opacity and plan.opacity[scope], force, plan[scope].hideIncomingHeals)
     end
 end
 
-local function Presentation(state)
+local function Presentation(state, applying)
     local wasVisible = state.visible
     local visible, opacity, scale, placed = X.Visibility(plan, state.kind, context, state.casting)
     local enemy = plan.enemyLoad and X.IsEnemy(state.kind)
@@ -149,7 +135,7 @@ local function Presentation(state)
         E.Reminder(state, plan.focusReminder and hasFocus == false
             and (state.relevant or state.casting == true and state.kind == "enemyNpc"))
         E.Range(state, state == targetState)
-        if wasVisible ~= nil and wasVisible ~= visible then E.Execute(state) end
+        if not applying and wasVisible ~= nil and wasVisible ~= visible then E.HealthVisuals(state) end
     end
     if state == targetState then RangeSubscription() end
 end
@@ -275,9 +261,10 @@ local function ObserveCast(state, changedBar)
     cast:HookScript("OnShow", NativeCastShown)
     NS.Safety.HookScript(cast, "OnHide", NativeCastHidden)
 end
-
 local function PresentIfLive(state)
-    if state and state.unit and not restores[state] and Safe(state.uf) then Presentation(state) end
+    if not state or not state.unit or restores[state] or not Safe(state.uf) then return end
+    if not plan.pull or plan.range or plan.focusScaled then return Presentation(state) end
+    if opacityCombat and state.plateFade and state.plateFade.pull then ApplyAlpha(state) end
 end
 
 -- Every plan has its own entries, so a new plan, plate type or display starts the texts, anchors and click area over.
@@ -286,7 +273,7 @@ local function SetInteraction(state, focused)
     state.focus = focused
     if focused or prev == state then focusState = focused and state or nil end
     if focused and prev and prev ~= state then
-        prev.focus = false
+        prev.focus, prev.idle = false, nil
         PresentIfLive(prev)
     end
     local entry = plan.interaction[state.scope]
@@ -322,11 +309,16 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled, kind)
     local scope = X.OpacityScope(state.kind) or prefix
     if scope ~= state.scope then state.layoutPlan, state.scope = nil, scope end
     ObserveCast(state, state.cast ~= previousCast)
-    SetInteraction(state, plan[scope].focusScale ~= 1 and Same(unit, "focus"))
-    if plan.range and Same(unit, "target") then
+    local targeted, focused = L.ReadSelection(state, plan, scope, opacityCombat)
+    SetInteraction(state, focused)
+    if targeted then
         local prev = targetState
         targetState = state
-        if prev and prev ~= state then if prev.unit and not restores[prev] then SeedRange(prev) end PresentIfLive(prev) end
+        if prev and prev ~= state then
+            prev.idle = nil
+            if plan.range and prev.unit and not restores[prev] then SeedRange(prev) end
+            PresentIfLive(prev)
+        end
     elseif targetState == state then
         targetState = nil
     end
@@ -336,11 +328,11 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled, kind)
     -- E.Suspend hid the texts of a frame that left in combat. Every plate type shows them again, before the layers read their alpha.
     if state.suspended and mutable then E.Resume(state) end
     PlateLayers(state, true)
-    Presentation(state)
+    Presentation(state, true)
     if mutable then
         local names = P.FriendlyNames
         T.Apply(state)
-        if names.nameOnlyEnabled and names.IsNameOnly(uf) then E.Hide(state) else E.Execute(state) E.Identity(state) end
+        if names.nameOnlyEnabled and names.IsNameOnly(uf) then E.Hide(state) else E.HealthVisuals(state) E.Identity(state) end
     end
 end
 
@@ -356,29 +348,34 @@ end
 
 function Extensions.RepaintLayers(uf)
     local state = states[uf]
-    if not state or not state.unit or restores[state] or not plan.opacity then return end
+    if not state or not state.unit or restores[state] or not state.layerFade then return end
     if not Safe(uf) or not Safe(state.health) then return end
     PlateLayers(state, true)
     L.Name(state, true)
 end
-
-local function UpdateKind(uf, unit)
+local function UpdateKind(uf, unit, event)
     local state = states[uf]
     if not state or restores[state] or state.unit ~= unit then return end
     local kind = X.PlateKind(uf, unit, P.UnitKinds[uf])
-    if kind == state.kind then return end
+    if kind == state.kind then
+        if event ~= "UNIT_FLAGS" or not opacityCombat or not state.plateFade or not state.plateFade.pull then return end
+        state.idle = nil
+        return ApplyAlpha(state)
+    end
+    state.idle = nil
     state.kind, state.scope = kind, X.OpacityScope(kind) or state.prefix
     state.relevant = E.Relevant(state)
     ObserveCast(state)
-    -- Skin tracks the focused frame even when its previous scope had no focus scaling.
-    SetInteraction(state, plan[state.scope].focusScale ~= 1 and M.focusUF == uf)
-    if state == targetState then SeedRange(state) end
+    local side, wasVisible = plan[state.scope], state.visible
+    SetInteraction(state, (side.focusScale ~= 1 or plan.pull) and M.focusUF == uf)
+    if plan.range and state == targetState then SeedRange(state) end
     if plan.castLayout or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then L.Anchors(state) end
     PlateLayers(state)
     Presentation(state)
-    if L.Mutable(state, uf) then T.Apply(state) end
+    if not L.Mutable(state, uf) then return end
+    if wasVisible and state.visible then E.HealthVisuals(state, true) end
+    T.Apply(state)
 end
-
 local function NeutralEvent(module, event, unit)
     module.unitEvents(module, event, unit)
     if not PublicUnit(unit) then return end
@@ -386,10 +383,8 @@ local function NeutralEvent(module, event, unit)
     if not Safe(uf) or P.IsSkinSuppressed and P.IsSkinSuppressed(uf) then return end
     local features = P.EasyFeatures
     if features and features.splitEnemyPatterns then features.UpdatePatternScope(uf, unit) end
-    if P.PlatePrefix(uf) ~= "enemy" then return end
-    if plan.promotes then UpdateKind(uf, unit) end
+    if plan.promotes and P.PlatePrefix(uf) == "enemy" then UpdateKind(uf, unit, event) end
 end
-
 function Extensions.NeutralHandler()
     local features = P.EasyFeatures
     if plan.promotes or features and features.splitEnemyPatterns then return NeutralEvent end
@@ -402,6 +397,8 @@ local function DataEvent(_, event, unit, powerToken)
     if not state or restores[state] or state.unit ~= unit or not Safe(uf) then return end
     if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         if state.injured and state.visible then ApplyAlpha(state) end
+        local trail = plan.smoothHealth and state.changeBar
+        if trail and trail.active and not state.suspended then E.UpdateHealthChange(state, event) end
         if plan.execute and event == "UNIT_HEALTH" and (state.executeVisual or state.plan[state.scope].executeCurve)
             and L.Mutable(state, uf) then E.Execute(state) end
         return
@@ -544,20 +541,21 @@ function Extensions.OnSelection(kind)
     if plan.focusReminder then hasFocus = FocusPresent() else hasFocus = nil end
     local reminderChanged = plan.focusReminder and hasFocus ~= oldFocus
     local prevTarget, newTarget, prevFocus, newFocus = targetState, targetState, focusState, focusState
-    if plan.range and kind ~= "focus" then
+    if (plan.range or plan.pull) and kind ~= "focus" then
         newTarget = PlateState("target")
         if newTarget ~= prevTarget then
             targetState = newTarget
-            if prevTarget and prevTarget.unit and not restores[prevTarget] then SeedRange(prevTarget) end
-            if newTarget then SeedRange(newTarget) end
+            if prevTarget then prevTarget.idle = nil end
+            if plan.range and prevTarget and prevTarget.unit and not restores[prevTarget] then SeedRange(prevTarget) end
+            if plan.range and newTarget then SeedRange(newTarget) end
         end
     end
-    if plan.focusScaled and kind ~= "target" then
+    if (plan.focusScaled or plan.pull) and kind ~= "target" then
         newFocus = PlateState("focus")
-        if newFocus and plan[newFocus.scope].focusScale == 1 then newFocus = nil end
+        if newFocus and not plan.pull and plan[newFocus.scope].focusScale == 1 then newFocus = nil end
         if newFocus ~= prevFocus then
             focusState = newFocus
-            if prevFocus then prevFocus.focus = false end
+            if prevFocus then prevFocus.focus, prevFocus.idle = false, nil end
             if newFocus then newFocus.focus = true end
         end
     end
@@ -591,7 +589,7 @@ function Extensions.OnContext(changed, event)
     if changed == false and not loadChanged and not markersChanged and oldContext == context and oldFocus == hasFocus then return end
     for _, state in pairs(states) do
         if state.unit and not restores[state] and Safe(state.uf) then
-            state.metadataReady = nil
+            state.metadataReady, state.idle = nil, nil
             state.relevant = E.Relevant(state)
             Presentation(state)
             if L.Mutable(state, state.uf) then T.Apply(state) end
@@ -615,9 +613,10 @@ local function RefreshCombatLoad(loadChanged, combatChanged)
     if not loadChanged and not combatChanged then return end
     for _, state in pairs(states) do
         if state.unit and not restores[state] and Safe(state.uf) then
+            if combatChanged then state.idle = nil end
             if loadChanged and X.IsEnemy(state.kind) then
                 Presentation(state)
-            elseif combatChanged and state.layerFade then
+            elseif combatChanged and state.plateFade then
                 ApplyAlpha(state)
             end
         end
@@ -697,8 +696,8 @@ local function Subscriptions()
     local load = enabled and plan.enemyLoad
     local injured = load and load.enemyShowWhenInjured
     SubscribeEnemyLoad(load, enabled and plan.opacityCombat)
-    Subscribe("UNIT_HEALTH", DataEvent, enabled and (plan.execute or injured))
-    Subscribe("UNIT_MAXHEALTH", DataEvent, injured)
+    Subscribe("UNIT_HEALTH", DataEvent, enabled and (plan.execute or injured or plan.smoothHealth))
+    Subscribe("UNIT_MAXHEALTH", DataEvent, injured or enabled and plan.smoothHealth)
     local aggro = M.active and P.Selection.aggroEnabled
     Subscribe("UNIT_TARGET", aggro and TargetEvent or DataEvent, aggro or enabled and (sources[2] or sources[7]))
     needsNameData = enabled and (sources[2] or sources[3] or sources[4] or sources[5] or plan.identity or plan.neutralQuestText)
@@ -789,8 +788,8 @@ function Extensions.Configure(module)
         if not plan.enabled or state.kind == "friendlyName" and not Extensions.names then Extensions.Restore(uf) end
     end
     if not plan.enabled then Extensions.inUse = next(restores) ~= nil end
-    if not plan.range then targetState = nil end
-    if not plan.focusScaled then focusState = nil end
+    if not plan.range and not plan.pull then targetState = nil end
+    if not plan.focusScaled and not plan.pull then focusState = nil end
     RangeSubscription()
 end
 

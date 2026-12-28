@@ -196,7 +196,7 @@ function Impl.SetPresence(mod, part, scope, on)
     if not next(values) then return false end
     local gate = on and mod.rows.Gate(part, scope)
     if gate and not P.Get(mod.id, gate) then values[gate] = true end
-    local name, kind = Tr(mod.registry.Label(part, scope) or part.label), mod.adapter.tabLabel or scope and mod.search.KindLabel(scope)
+    local name, kind = P.EditorRegistry.DisplayLabel(mod, part, scope), mod.adapter.tabLabel or scope and mod.search.KindLabel(scope)
     return P.SetMany(mod.id, values, ("%s: %s"):format(kind and Tr(kind) .. ", " .. name or name, Tr(on and "On" or "Off")))
 end
 

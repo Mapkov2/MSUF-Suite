@@ -4,7 +4,151 @@ local Style = NS.NameplateStyle
 -- Optional decoration. Geometry follows native anchors; health never enters Lua.
 local Decor = {}
 Style.Decor = Decor
+
+function Decor.LockTarget(host)
+    if not host.lockFlash then
+        local group = host:CreateAnimationGroup()
+        local alpha = group:CreateAnimation("Alpha")
+        alpha:SetFromAlpha(.2)
+        alpha:SetToAlpha(1)
+        alpha:SetDuration(.14)
+        local snap = group:CreateAnimation("Scale")
+        snap:SetScaleFrom(1.09, 1)
+        snap:SetScaleTo(1, 1)
+        snap:SetDuration(.14)
+        snap:SetSmoothing("OUT")
+        host.lockFlash = group
+    end
+    host.lockFlash:Play()
+end
+
 local DECOR_MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\Nameplates\\"
+-- Styles 1-15 are saved target choices. Additional masks are shared with focus and hover.
+local ANGLE = { RIGHT = 0, LEFT = math.pi, UP = math.pi / 2, DOWN = -math.pi / 2 }
+local shapes = {
+    DECOR_MEDIA .. "Focus.tga", DECOR_MEDIA .. "Chevron.tga", DECOR_MEDIA .. "ChevronDouble.tga", DECOR_MEDIA .. "ChevronTriple.tga",
+    DECOR_MEDIA .. "MarkerSlim.tga", DECOR_MEDIA .. "MarkerBold.tga", DECOR_MEDIA .. "MarkerPrecision.tga",
+    DECOR_MEDIA .. "MarkerHollow.tga", DECOR_MEDIA .. "MarkerBrackets.tga", DECOR_MEDIA .. "MarkerCorners.tga",
+    DECOR_MEDIA .. "MarkerNotch.tga", DECOR_MEDIA .. "MarkerContrast.tga", DECOR_MEDIA .. "MarkerSplit.tga",
+    DECOR_MEDIA .. "MarkerCrown.tga", DECOR_MEDIA .. "MarkerCross.tga",
+}
+local targetShapes = { [1] = 3, [10] = 2, [11] = 4, [14] = 2 }
+for i = 16, #Style.TargetLabels do targetShapes[i] = i - 11 end
+
+function Decor.MarkerChoices(rules)
+    local targets, hover = { [12] = shapes[1], [13] = shapes[15] }, {}
+    for value, index in pairs(targetShapes) do targets[value] = shapes[index] end
+    for i, path in ipairs(shapes) do hover[i + 1] = path end
+    rules.enemyTargetStyle.choiceIcons = targets
+    rules.enemyFocusMarkerStyle.choiceIcons = shapes
+    rules.mouseoverMarkerStyle.choiceIcons = hover
+    rules.enemyCastImportantMarker.choiceIcons = hover
+    rules.enemyCastOnYouMarker.choiceIcons = hover
+end
+
+function Decor.FocusArt(view)
+    return shapes[view.enemyFocusMarkerStyle or 1], ANGLE[Style.TargetDirections[view.enemyFocusMarkerDirection or 1]]
+end
+
+local function Artwork(texture, atlas, path, angle)
+    if atlas then
+        texture:SetAtlas(atlas[1])
+    else
+        texture:SetTexture(path)
+        texture:SetTexCoord(0, 1, 0, 1)
+    end
+    texture:SetRotation(angle)
+end
+
+local MARKER_POINTS = {
+    -- The cast timer starts four pixels outside the right edge. Keep its markers inside.
+    CAST_RIGHT = { "RIGHT", "RIGHT", -1, 0, math.pi },
+    { "RIGHT", "LEFT", -1, 0, 0 }, { "LEFT", "RIGHT", 1, 0, math.pi },
+    { "BOTTOM", "TOP", 0, 1, -math.pi / 2 }, { "TOP", "BOTTOM", 0, -1, math.pi / 2 },
+}
+
+function Decor.PlaceMarker(icon, owner, position, size, offset, diamond)
+    local side = MARKER_POINTS[position]
+    local distance = (offset or 0) + 3
+    icon:ClearAllPoints()
+    icon:SetPoint(side[1], owner, side[2], side[3] * distance, side[4] * distance)
+    icon:SetSize(size, size)
+    icon:SetRotation(diamond and 0 or side[5])
+end
+
+function Decor.HoverMarker(icon, health, view)
+    if not view then
+        if icon then icon:Hide() end
+        return icon
+    end
+    if not icon then icon = health:CreateTexture(nil, "OVERLAY", nil, 7) end
+    if icon._markerView ~= view then
+        Decor.PlaceMarker(icon, health, view.mouseoverMarkerPosition or 1, view.mouseoverMarkerSize or 14, nil, view.mouseoverMarkerStyle == 2)
+        icon:SetTexture(shapes[view.mouseoverMarkerStyle - 1])
+        icon:SetVertexColor(NS.RGB(view.mouseoverMarkerColor or "ffffff"))
+        icon._markerView = view
+    end
+    icon:Show()
+    return icon
+end
+
+local OFFSETS = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }
+local function Outline(frame, config, atlas, path, angle, alpha)
+    local edges = frame._suiteOutline
+    if not config.outline or not (atlas or path) then
+        if edges then for i = 1, 4 do edges[i]:Hide() end end
+        return
+    end
+    if not edges then
+        edges = {}
+        frame._suiteOutline = edges
+        for i, offset in ipairs(OFFSETS) do
+            local edge = frame:CreateTexture(nil, "ARTWORK")
+            edge:SetPoint("TOPLEFT", frame, "TOPLEFT", offset[1], offset[2])
+            edge:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", offset[1], offset[2])
+            edges[i] = edge
+        end
+    end
+    local r, g, b = NS.RGB(config.outline)
+    for i = 1, 4 do
+        local edge = edges[i]
+        Artwork(edge, atlas, path, angle)
+        edge:SetVertexColor(r, g, b, alpha)
+        edge:Show()
+    end
+end
+
+function Decor.TargetArt(frame, direction, cfg)
+    if not frame then return end
+    local size, height, choice = cfg.bossTargetSize, cfg.arrowHeight, cfg.shape
+    local path = shapes[targetShapes[choice]]
+    local alpha = cfg.opacity
+    if not path and not cfg.atlas and cfg.custom then
+        path = shapes[choice == 12 and 1 or 15]
+    end
+    if height ~= size or frame._suiteHeight and frame._suiteHeight ~= height then frame:SetSize(size, height) end
+    frame._suiteHeight = height
+    local angle = ANGLE[direction] or 0
+    if cfg.atlas and not cfg.atlas[2] then angle = angle + math.pi end
+    if frame._suiteOutline or cfg.outline then Outline(frame, cfg, cfg.atlas, path, angle, alpha) end
+    local icon = frame._suiteAtlas
+    if not (cfg.atlas or path) then
+        if icon then icon:Hide() end
+        return
+    end
+    if not icon then
+        icon = frame:CreateTexture(nil, "OVERLAY")
+        icon:SetAllPoints(frame)
+        frame._suiteAtlas = icon
+    end
+    Artwork(icon, cfg.atlas, path, angle)
+    icon:SetVertexColor(cfg.bossTargetR, cfg.bossTargetG, cfg.bossTargetB)
+    if alpha ~= 1 or frame._suiteOpacity then icon:SetAlpha(alpha) end
+    frame._suiteOpacity = alpha ~= 1 and alpha or nil
+    icon:Show()
+    for _, line in ipairs(frame.lines) do line:Hide() end
+end
+
 -- Opacity of the static effects: each has a firm inner and a faint outer ring.
 local SHADOW_ALPHA, SHADOW_SOFT_ALPHA, GLOW_ALPHA, GLOW_SOFT_ALPHA = 0.35, 0.12, 0.25, 0.1
 local THRESHOLD_WIDTH = 1
@@ -36,6 +180,8 @@ function Decor.Plan(c, prefix)
         percent = (c.enemyThresholdPercent or 20) / 100, thresholdColor = c.enemyThresholdColor or "ffffff",
         thresholdWidth = c.enemyThresholdWidth or THRESHOLD_WIDTH,
         focus = enabled and prefix == "enemy" and c.enemyFocusMarker == true,
+        focusShape = c.enemyFocusMarkerStyle or 1,
+        focusDirection = c.enemyFocusMarkerDirection or 1,
         focusSize = c.enemyFocusMarkerSize or 12, focusColor = c.enemyFocusMarkerColor or "ff66ff",
         focusX = c.enemyFocusMarkerX or -56, focusY = c.enemyFocusMarkerY or 0,
     }
@@ -168,9 +314,15 @@ local function FocusMarker(state, p, focus)
     end
     if not marker then
         marker = state.health:CreateTexture(nil, "OVERLAY", nil, 7)
-        marker:SetTexture(DECOR_MEDIA .. "Focus.tga")
-
         state.focusMarker = marker
+    end
+    if state.focusShape ~= p.focusShape then
+        marker:SetTexture(shapes[p.focusShape])
+        state.focusShape = p.focusShape
+    end
+    if state.focusDirection ~= p.focusDirection then
+        if state.focusDirection or p.focusDirection ~= 1 then marker:SetRotation(ANGLE[Style.TargetDirections[p.focusDirection]]) end
+        state.focusDirection = p.focusDirection
     end
     if state.focusX ~= p.focusX or state.focusY ~= p.focusY then
         marker:ClearAllPoints()

@@ -5,7 +5,7 @@ local _, NS = ...
 -- One definition for the runtime (MSUF_Suite_Nameplates/CastOutline.lua and
 -- CastSettings.lua read the same values) and the options preview, so both
 -- draw the same edge.
---   Warning.Enabled(config)       the Suite warning outline is on
+--   Warning.Enabled(config)       Suite outline enabled, native target signal enabled
 --   Warning.COLOR                 { outlineR, outlineG, outlineB, outlineA }
 --   Warning.Width(style, scale)   the edge width: the castbar outline's, else
 --                                 one pixel at that effective scale
@@ -17,9 +17,13 @@ local Warning = {}
 NS.NameplateCastWarning = Warning
 Warning.COLOR = { outlineR = 1, outlineG = .22, outlineB = .13, outlineA = 1 }
 
+local function TargetEnabled(config)
+    return config ~= nil and config.look ~= 2 and (config.enemyCastDisplay ~= 2 or config.enemyCastTargetHighlight == true)
+end
+
 function Warning.Enabled(config)
-    return config ~= nil and config.look ~= 2 and config.castTargetHighlightStyle == 1
-        and (config.enemyCastDisplay ~= 2 or config.enemyCastTargetHighlight == true) or false
+    local highlight = TargetEnabled(config)
+    return highlight and config.castTargetHighlightStyle == 1, highlight
 end
 
 function Warning.Width(style, scale)
@@ -37,4 +41,26 @@ function Warning.Paint(visual, cast, style, targeted, scale)
     else
         Style.PaintCastOutline(visual, cast, style and style.outlineSize or 0, style or Warning.COLOR)
     end
+end
+
+local MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\Nameplates\\"
+local ICONS = { [2] = "Focus.tga", [3] = "Chevron.tga", [4] = "ChevronDouble.tga" }
+-- Only the native castbar knows which casts qualify. Respect its two display switches.
+function Warning.MarkerStyles(config)
+    if config.look == 2 then return end
+    local custom = config.enemyCastDisplay == 2
+    local important, onYou = config.enemyCastImportantMarker, config.enemyCastOnYouMarker
+    if not ICONS[important] or custom and not config.enemyCastImportant then important = nil end
+    if not ICONS[onYou] or not TargetEnabled(config) then onYou = nil end
+    return important, onYou
+end
+
+-- Shared geometry for the inspector and live warning textures. Never touch the native indicators.
+function Warning.PlaceMarker(icon, cast, shape, color, size, position, firstPosition, firstSize)
+    if not icon then icon = cast:CreateTexture(nil, "OVERLAY", nil, 6) end
+    icon:SetTexture(MEDIA .. ICONS[shape])
+    icon:SetVertexColor(NS.RGB(color))
+    local offset = firstPosition == position and firstSize + 2 or nil
+    Style.Decor.PlaceMarker(icon, cast, position == 2 and "CAST_RIGHT" or position, size, offset, shape == 2)
+    return icon
 end

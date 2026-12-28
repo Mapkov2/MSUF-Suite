@@ -1,5 +1,4 @@
 local _, P = ...
-local AURA_SAMPLE_IDS = { debuff = { 1714, 172, 589 }, buff = { 21562, 139 } }
 local Style, PixelLayoutRegion = P.Suite.NameplateStyle, P.Suite.PixelLayoutRegion or function(region) return region end
 local Draw = Style.Decor
 local Preview = {}
@@ -9,8 +8,10 @@ local X = P.Suite.NameplateExtensions
 local State = P.NameplatesPreviewState
 -- A setting of the plate type a sample draws as (m: the sample's metrics).
 local Get = State.Value
-local TEXT_SAMPLES = { [6] = "85%", [7] = "+1500", [8] = "70 / 100", [9] = "2400", [10] = "+1.25%" }
-function Preview.ExtraTextSample(source)
+local TEXT_SAMPLES = { [6] = "85%", [7] = "+1500", [8] = "70 / 100", [9] = "2400" }
+function Preview.ExtraTextSample(source, scope, key, metrics)
+    local format = X.TextFormat(scope, source)
+    if format then return format.samples[(metrics and Get(metrics, key .. "Format") or P.Get(ID, key .. "Format")) or 1] end
     return TEXT_SAMPLES[source] or P.Tr(source == X.NPCTitleSource and "Innkeeper" or X.TextIndicators[source].label)
 end
 local function ExtraTextFrame(editor, sample, scope, item, key)
@@ -60,7 +61,7 @@ function Preview.ExtraText(editor, sample, metrics)
             local size = Get(metrics, key .. "Size")
             P.StylePreviewFont(label, P.Suite.GlobalFontPath(), size, "OUTLINE")
             label:SetTextColor(P.RGB(Get(metrics, key .. "Color")))
-            P.SetTranslatedText(label, Preview.ExtraTextSample(source))
+            P.SetTranslatedText(label, Preview.ExtraTextSample(source, scope, key, metrics))
             frame:SetSize(math.max(size, label:GetStringWidth() + 4), size + 4)
             local level = item.layer and sample.bar:GetParent():GetFrameLevel() + Get(metrics, key .. "Layer")
             frame:SetFrameLevel(level or owner:GetFrameLevel() + 1)
@@ -127,7 +128,9 @@ function Preview.ApplySampleOpacity(editor, s, m)
         alpha = alpha * (view[kind .. "Opacity"] or 100) / 100
     end
     m.opacity = not m.skinDisabled and Styled(prefix, m.scope) and X.ReadOpacity(view, m.scope) or nil
-    if m.opacity and editor.opacitySample then alpha = alpha * m.opacity.ooc end
+    if m.opacity and editor.opacitySample == true then alpha = alpha * m.opacity.ooc end
+    if m.opacity and m.opacity.pull and editor.opacitySample == "pull" and not editor.enemyPlayer
+        and not s.state.target and not s.state.focus then alpha = alpha * m.opacity.pull end
     cell:SetAlpha(alpha)
 end
 
@@ -381,7 +384,6 @@ local function PaintIdentity(editor, s, m, player)
     if not s.identitySamples then
         s.identitySamples = { PixelLayoutRegion(s.cell:CreateTexture(nil, "OVERLAY")),
             PixelLayoutRegion(s.cell:CreateTexture(nil, "OVERLAY")) }
-        s.identitySamples[1]:SetAtlas("classicon-warrior")
         s.identitySamples[2]:SetAtlas(P.Suite.Client.isForever and "UI-HUD-UnitFrame-SmallCircle-Horde"
             or "UI-HUD-UnitFrame-Player-PVP-HordeIcon")
     end
@@ -393,7 +395,12 @@ local function PaintIdentity(editor, s, m, player)
         icon:SetPoint("RIGHT", s.name, "LEFT", x - (i == 2 and mode == 4 and size + 2 or 0), y)
         icon:SetSize(size, size)
     end
-    class:SetShown(mode == 2 or mode == 4)
+    local showClass = mode == 2 or mode >= 4
+    if showClass then
+        local art = X.ClassArt("WARRIOR", mode)
+        if art then X.PaintClassArt(class, art) else class:SetAtlas("classicon-warrior") end
+    end
+    class:SetShown(showClass)
     faction:SetShown(mode == 3 or mode == 4)
     if mode ~= 1 and not s.identityHandle and not s.static then
         s.identityHandle = CreateFrame("Button", nil, s.cell)
@@ -410,19 +417,26 @@ local function PaintIdentity(editor, s, m, player)
     end
 end
 
-function Preview.PaintPattern(editor, s, m)
+function Preview.PaintPattern(editor, s, m, mouseover, order)
     local view = m.view
+    s.hoverPatternOrder = nil
     if not m.skinDisabled and not m.namesOnly and view.look ~= 2 and view[s.prefix]
         and editor:LayerOn("health") and editor:LayerOn("highlightBorders") then
-        for _, signal in ipairs(Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)) do
+        order = order or Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)
+        for _, signal in ipairs(order) do
             local active = signal == "target" and s.state.target or signal == "focus" and s.state.focus
-                or signal == "mouseover" and editor.highlightSample == "mouseover"
-            if active and editor:LayerOn(signal .. "Border") then
-                local kind = signal == "mouseover" and "hover" or signal
+            local hover = signal == "mouseover"
+            if (active or hover) and editor:LayerOn(signal .. "Border") then
+                local kind = hover and "hover" or signal
                 for _, pattern in ipairs(X.Patterns) do
                     if pattern.kind == kind then
                         local key, alpha = X.PatternSettings(view, m.scope, pattern)
-                        local texture = P.Suite.ResolveTexture(key)
+                        -- Only a configured hover above the winning pattern can change the result between paints.
+                        if hover and key and key ~= "" then
+                            active = mouseover
+                            s.hoverPatternOrder, s.patternMouseover = order, active
+                        end
+                        local texture = active and P.Suite.ResolveTexture(key)
                         if texture then
                             s.pattern:SetTexture(texture)
                             s.pattern:SetAlpha(alpha / 100)
@@ -485,33 +499,8 @@ local function NativeScale()
     return tonumber(value) or 1
 end
 
-local function FilterAuraRow(group, spells, excluded, reverse)
-    if not excluded and not group.exclusions then return end
-    group.exclusions = excluded
-    local count, point = 0, reverse and "RIGHT" or "LEFT"
-    for index, slot in ipairs(group.icons) do
-        local show = not excluded or not excluded[spells[index]]
-        slot.edge:SetShown(show)
-        slot.icon:SetShown(show)
-        if slot.stack then slot.stack:SetShown(show) end
-        if show then
-            slot.edge:ClearAllPoints()
-            slot.edge:SetPoint(point, group, point, (reverse and -24 or 24) * count, 0)
-            count = count + 1
-        end
-    end
-    group:SetWidth(math.max(1, count * 24 - 2))
-end
-
-function Preview.FilterAuras(sample)
-    local state = sample.auraPreviewState
-    local excluded = state and state.exclusions
-    FilterAuraRow(sample.auras, AURA_SAMPLE_IDS.debuff, excluded and excluded.debuff)
-    FilterAuraRow(sample.buffs, AURA_SAMPLE_IDS.buff, excluded and excluded.buff, true)
-end
-
 -- The mouse over a sample's health bar shows what the game shows there
--- (NameplatesPreviewExtras.Hover: the mouseover wash and ring).
+-- (NameplatesPreviewExtras.Hover: the mouseover wash, ring and pattern).
 function Preview.Build(_, sample)
     sample.decor = { parent = sample.cell, health = sample.bar, cast = sample.cast }
     P.NameplatesPreviewExtras.Build(sample)
@@ -606,9 +595,10 @@ function Preview.CastPresentation(editor, sample, metrics)
     end
     sample.castNameOpacity = alpha
     if not metrics.opacity and sample.name:GetAlpha() ~= alpha then sample.name:SetAlpha(alpha) end
+    return style
 end
 
-function Preview.InterruptedCast(editor, sample, metrics)
+function Preview.InterruptedCast(editor, sample, metrics, style)
     local enabled = not metrics.skinDisabled and State.Get(editor, "interrupted") and metrics.showCast
         and Get(metrics, "look") ~= 2 and Get(metrics, "interruptFeedbackEnabled")
     local preview = sample.interruptPreview
@@ -626,7 +616,11 @@ function Preview.InterruptedCast(editor, sample, metrics)
     if not preview then return end
     preview.frame:SetShown(enabled == true)
     if enabled then
-        preview.fill:SetColorTexture(P.RGB(Get(metrics, "interruptFeedbackColor")))
+        if style and style.interruptR ~= nil and Get(metrics, "interruptFeedbackShared") ~= false then
+            preview.fill:SetColorTexture(style.interruptR, style.interruptG, style.interruptB)
+        else
+            preview.fill:SetColorTexture(P.RGB(Get(metrics, "interruptFeedbackColor")))
+        end
         if Get(metrics, "interruptFeedbackWho") then
             P.SetTranslatedText(preview.text, P.Tr("Interrupted by %s"):format(P.Suite.NameplateText.Sample("friendly")))
         else
@@ -635,26 +629,36 @@ function Preview.InterruptedCast(editor, sample, metrics)
     end
 end
 
-function Preview.CastIcon(sample, place)
-    local prefix, m = sample.prefix, sample.metrics
-    local zoom, choice = 100, 1
-    local styled = not m.skinDisabled and Get(m, "look") ~= 2 and Get(m, prefix)
-    if styled then
-        zoom = Get(m, prefix .. "CastIconZoom") or 100
-        choice = Get(m, prefix .. "CastIconRelativeAnchor") or 1
-    end
-    local inset = X.CastIconInset(zoom, styled and Get(m, "castIconCombinedHeight"))
+function Preview.CastIcon(sample, place, setupNumber)
+    local prefix, m, icon, cast = sample.prefix, sample.metrics, sample.castIcon, sample.cast
+    local zoom = m.styled and Get(m, prefix .. "CastIconZoom") or 100
+    local combined = m.styled and not m.namesOnly and m.view.castIconCombinedHeight
+    local inset = X.CastIconInset(zoom, combined)
     if sample.castIconFill then sample.castIconFill:SetTexCoord(inset, 1 - inset, inset, 1 - inset) end
-    local border = styled and Get(m, prefix .. "CastIconBorder")
-    if border and not sample.castIconBorder then sample.castIconBorder = P.NameplatesEditorTools.PixelBorder(sample.castIcon) end
+    local border = m.styled and Get(m, prefix .. "CastIconBorder")
+    if border and not sample.castIconBorder then sample.castIconBorder = P.NameplatesEditorTools.PixelBorder(icon) end
     if sample.castIconBorder then
-        Style.PaintBorder(sample.castIconBorder, sample.castIcon, border and Get(m, prefix .. "CastIconBorderSize") or 0,
+        Style.PaintBorder(sample.castIconBorder, icon, border and Get(m, prefix .. "CastIconBorderSize") or 0,
             Get(m, prefix .. "CastIconBorderColor"))
     end
+    local choice = m.styled and Get(m, prefix .. "CastIconRelativeAnchor") or 1
+    if combined then
+        local size = m.nativeBarHeight + m.heightDelta + m.castHeight + m.castSpacing
+        icon:SetSize(size, size)
+        X.AnchorCombinedIcon(icon, sample.bar, sample.cast, choice, Get(m, prefix .. "CastIconOffsetX") or 0, Get(m, prefix .. "CastIconOffsetY") or 0)
+        return
+    end
+    icon:SetSize(m.iconWidth, m.iconHeight)
     if choice > 1 then
         local right = choice == 3 or choice == 5
-        place(sample, sample.castIcon, right and "LEFT" or "RIGHT", choice > 3 and sample.bar or sample.cast,
+        place(sample, icon, right and "LEFT" or "RIGHT", choice > 3 and sample.bar or cast,
             right and "RIGHT" or "LEFT", right and 3 or -3, 0, "CastIcon")
+    elseif m.classicCast then
+        local width = 128 * m.horizontal
+        local borderWidth = (m.customPlateSize and width or setupNumber("castBarBorderWidth", width)) + m.castWidthDelta
+        place(sample, icon, "CENTER", cast, "LEFT", (m.castWidth - borderWidth) / 2 + 2.875 * m.horizontal, -.5 * m.vertical, "CastIcon")
+    else
+        place(sample, icon, m.castInside and "LEFT" or "TOPLEFT", cast, m.castInside and "LEFT" or "BOTTOMLEFT", 0, 0, "CastIcon")
     end
 end
 
@@ -762,7 +766,7 @@ local function PaintFocusHandle(editor, sample)
     if marker and not handle then
         handle = CreateFrame("Button", nil, sample.cell)
         sample.focusHandle = handle
-        editor:Bind(handle, "enemy.focusMarker", P.Tr("Focus diamond"), "enemyFocusMarkerX", "enemyFocusMarkerY", "enemyMarkers")
+        editor:Bind(handle, "enemy.focusMarker", P.Tr("Focus marker"), "enemyFocusMarkerX", "enemyFocusMarkerY", "enemyMarkers")
         handle:SetAllPoints(marker)
         handle._npGrow = { .5, .5 } -- the art sits at CENTER (critic B2)
     end

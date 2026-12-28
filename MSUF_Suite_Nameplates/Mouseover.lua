@@ -19,6 +19,7 @@ local IN_COMBAT = { inCombat = true }
 local highlights = setmetatable({}, { __mode = "k" })
 -- The unit frame highlighted now, and the highlight settings of its plate type.
 local hovered, hoveredLook
+local markers = setmetatable({}, { __mode = "k" })
 Hover.listening = false
 -- By plate type: the text visibility plans, and the highlight and outline switches with the highlight color.
 local plans, looks = {}, {}
@@ -49,6 +50,8 @@ local function Hide(uf)
     local health = HealthBar(uf)
     local texture = health and highlights[health]
     if texture then texture:Hide() end
+    local marker = health and markers[health]
+    if marker then marker:Hide() end
 end
 
 local function Show(uf, color)
@@ -173,8 +176,11 @@ local function Reveal(uf, over, instant)
     local records = plates[uf]
     if not records then return end
     for region, record in pairs(records) do
-        if record.rule then RevealText(uf, region, record, over, instant)
-        else RestoreText(records, region, record, uf) end
+        if record.rule then
+            RevealText(uf, region, record, over, instant)
+        else
+            RestoreText(records, region, record, uf)
+        end
     end
     if not next(records) then plates[uf], spareRegions[uf] = nil, records end
 end
@@ -370,13 +376,29 @@ function Hover.SetOpacity(uf, health, prefix, text, power, cast, force)
     if opacity[uf] then Hover.textInUse = true end
 end
 
+local function PaintMarker(target)
+    if not Safe(hovered) then return end
+    local health = HealthBar(hovered)
+    if not health then return end
+    local marker = hoveredLook.marker
+    if marker.mouseoverExcludeTarget and target == hovered then marker = nil end
+    local icon = markers[health]
+    if not marker or not icon or icon._markerView ~= marker or not icon:IsShown() then
+        markers[health] = Style.Decor.HoverMarker(icon, health, marker)
+    end
+end
+
+function Hover.TargetChanged(target)
+    if hoveredLook and hoveredLook.marker and hoveredLook.marker.mouseoverExcludeTarget then PaintMarker(target) end
+end
+
 local function OnMouseover()
     local plate = C_NamePlate.GetNamePlateForUnit("mouseover")
     local current = Safe(plate) and plate.UnitFrame or nil
     if current and not Styled(current) then current = nil end
     if current == hovered and (not current or hoveredLook == looks[PlateScope(current)]) then return end
     if hovered then
-        if hoveredLook.highlight then Hide(hovered) end
+        if hoveredLook.highlight or hoveredLook.marker then Hide(hovered) end
         local look = looks[PlateScope(hovered)]
         if hoveredLook.outline or look and look.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
@@ -386,6 +408,10 @@ local function OnMouseover()
     if previous then private.EasyFeatures.Hover(previous) end
     if current then private.EasyFeatures.Hover(current) end
     if current then
+        if hoveredLook.marker then
+            local target = hoveredLook.marker.mouseoverExcludeTarget and C_NamePlate.GetNamePlateForUnit("target")
+            PaintMarker(Safe(target) and target.UnitFrame)
+        end
         if hoveredLook.highlight then Show(current, hoveredLook.color) end
         if hoveredLook.outline then private.Selection.HighlightMouseover(current, true) end
     end
@@ -445,7 +471,13 @@ function Hover.Configure(hasPatterns)
         look.highlight = view.mouseoverHighlight == true and view.look ~= LOOK_BLIZZARD
         look.outline = view.highlightMouseover == true and view.look ~= LOOK_BLIZZARD
         look.color = view.mouseoverHighlightColor or "ffffff"
-        on = on or look.highlight or look.outline or Mouse(plans[scope])
+        look.marker = nil
+        if view.look ~= LOOK_BLIZZARD and (view.mouseoverMarkerStyle or 1) > 1 then
+            look.marker = { mouseoverMarkerStyle = view.mouseoverMarkerStyle, mouseoverMarkerSize = view.mouseoverMarkerSize,
+                mouseoverMarkerPosition = view.mouseoverMarkerPosition, mouseoverMarkerColor = view.mouseoverMarkerColor,
+                mouseoverExcludeTarget = view.mouseoverExcludeTarget }
+        end
+        on = on or look.highlight or look.outline or look.marker or Mouse(plans[scope])
     end
     if on and not Hover.listening then
         M.context:Event("UPDATE_MOUSEOVER_UNIT", OnMouseover, IN_COMBAT)

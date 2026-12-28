@@ -68,7 +68,7 @@ local function PrepareLayers()
         { "roleFill", "Role fill", "roleColors" },
         { "outerFrame", "Outer frame", "enemy" }, { "shadow", "Shadow", "enemy" },
         { "glow", "Glow", "enemy" },
-        { "threshold", "Threshold", "enemy" }, { "focusMarker", "Focus diamond", "enemy" },
+        { "threshold", "Threshold", "enemy" }, { "focusMarker", "Focus marker", "enemy" },
         { "targetScale", "Target size", "native" },
         { "level", "Level", "elements" },
         { "castText", "Spell name", "castbar" }, { "castTime", "Cast time", "castbar" },

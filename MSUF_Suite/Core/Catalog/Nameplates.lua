@@ -147,6 +147,7 @@ B.Section(id, "general", "Basics", generalRules)
 B.Add(id, B.Bool("auraClickthrough", "Let clicks pass through all auras", false), "general", "Basics")
 
 B.Section(id, "nativeTextures", "Nameplate textures", {
+    B.Choice("healthChange", "Health change", 1, { "Instant", "Smooth light trail" }),
     B.Texture("nativeHealthFillTexture", "Nameplate health fill texture"),
     B.Texture("nativeFocusHealthFillTexture", "Focus nameplate health fill texture"),
     B.Texture("nativeHealthBackgroundTexture", "Nameplate health background texture"),
@@ -170,6 +171,7 @@ local function AddEnemyNativeRules(appearance)
 end
 local function AddTargetArrowRules(appearance)
     appearance[#appearance + 1] = B.Bool("enemyTargetMarker", "Show target arrows", true)
+    appearance[#appearance + 1] = B.Bool("enemyTargetLockPulse", "Animate arrows on target change", false)
     appearance[#appearance + 1] = B.Bool("enemyTargetHideFriendly", "Hide target arrows on friendly plates", true)
     appearance[#appearance + 1] = B.Choice("enemyTargetStyle", "Arrow style", 1, NS.NameplateStyle.TargetLabels)
     appearance[#appearance + 1] = B.Choice("enemyTargetLayout", "Arrow layout", 2,
@@ -177,7 +179,13 @@ local function AddTargetArrowRules(appearance)
     appearance[#appearance + 1] = B.Choice("enemyTargetAnchor", "Single arrow anchor", 4, NS.AnchorLabels)
     appearance[#appearance + 1] = B.Choice("enemyTargetDirection", "Single arrow direction", 1,
         { "Right", "Left", "Up", "Down" })
-    appearance[#appearance + 1] = B.Number("enemyTargetMarkerSize", "Arrow size", 16, 8, 96)
+    appearance[#appearance + 1] = B.Number("enemyTargetMarkerSize", "Arrow width", 16, 8, 96)
+    appearance[#appearance + 1] = B.Bool("enemyTargetLockRatio", "Lock arrow proportions", true)
+    appearance[#appearance + 1] = B.Number("enemyTargetHeight", "Arrow height", 16, 4, 96)
+    appearance[#appearance + 1] = B.Number("enemyTargetGap", "Arrow spacing", 3, 0, 40)
+    appearance[#appearance + 1] = B.Bool("enemyTargetOutline", "Arrow outline", false)
+    appearance[#appearance + 1] = B.Color("enemyTargetOutlineColor", "Arrow outline color", "000000")
+    appearance[#appearance + 1] = B.Number("enemyTargetOpacity", "Arrow opacity (%)", 100, 10, 100, 5)
     appearance[#appearance + 1] = B.Tooltip(B.Number("enemyTargetOffsetX", "Arrow X", 0, -POSITION_LIMIT, POSITION_LIMIT), "0 = outside the left edge.")
     appearance[#appearance + 1] = B.Number("enemyTargetOffsetY", "Arrow Y", 0, -POSITION_LIMIT, POSITION_LIMIT)
     appearance[#appearance + 1] = B.Number("enemyTargetPrimaryOffsetX", "Primary target arrow X", 0, -POSITION_LIMIT, POSITION_LIMIT)
@@ -282,11 +290,13 @@ local function Side(prefix, title, size)
         appearance[#appearance + 1] = B.Bool("enemyThresholdEnabled", "Show health threshold line", false)
         appearance[#appearance + 1] = B.Number("enemyThresholdPercent", "Health threshold (%)", 20, 1, 99)
         appearance[#appearance + 1] = B.Color("enemyThresholdColor", "Health threshold line color", "ffffff")
-        appearance[#appearance + 1] = B.Bool("enemyFocusMarker", "Show focus diamond", false)
-        appearance[#appearance + 1] = B.Number("enemyFocusMarkerSize", "Focus diamond size", 12, 8, 24)
-        appearance[#appearance + 1] = B.Color("enemyFocusMarkerColor", "Focus diamond color", "ff66ff")
-        appearance[#appearance + 1] = B.Number("enemyFocusMarkerX", "Focus diamond X", -56, -100, 100)
-        appearance[#appearance + 1] = B.Number("enemyFocusMarkerY", "Focus diamond Y", 0, -100, 100)
+        appearance[#appearance + 1] = B.Bool("enemyFocusMarker", "Show focus marker", false)
+        appearance[#appearance + 1] = B.Choice("enemyFocusMarkerStyle", "Focus marker style", 1, NS.NameplateStyle.MarkerLabels)
+        appearance[#appearance + 1] = B.Choice("enemyFocusMarkerDirection", "Focus marker direction", 1, { "Right", "Left", "Up", "Down" })
+        appearance[#appearance + 1] = B.Number("enemyFocusMarkerSize", "Focus marker size", 12, 8, 64)
+        appearance[#appearance + 1] = B.Color("enemyFocusMarkerColor", "Focus marker color", "ff66ff")
+        appearance[#appearance + 1] = B.Number("enemyFocusMarkerX", "Focus marker X", -56, -100, 100)
+        appearance[#appearance + 1] = B.Number("enemyFocusMarkerY", "Focus marker Y", 0, -100, 100)
         appearance[#appearance + 1] = B.Bool("enemyRoleColors", "Color enemy health fill by type", true)
         appearance[#appearance + 1] = B.Bool("enemyColorsInDungeons", "Role colors in dungeons and raids", true)
         appearance[#appearance + 1] = B.Bool("enemyColorsOutside", "Role colors outdoors", true)
@@ -405,6 +415,11 @@ B.Section(id, "signals", "Blizzard indicators", {
     B.Number("selectionDimPercent", "Dim strength (%)", 50, 0, 100, 5),
     B.Bool("mouseoverHighlight", "Brighten the health bar under the mouse", false),
     B.Color("mouseoverHighlightColor", "Mouseover brightening color", "ffffff"),
+    B.Choice("mouseoverMarkerStyle", "Mouseover marker style", 1, NS.NameplateStyle.HoverLabels),
+    B.Choice("mouseoverMarkerPosition", "Mouseover marker position", 1, { "Left", "Right", "Above", "Below" }),
+    B.Number("mouseoverMarkerSize", "Mouseover marker size", 14, 6, 64),
+    B.Color("mouseoverMarkerColor", "Mouseover marker color", "ffffff"),
+    B.Bool("mouseoverExcludeTarget", "Hide mouseover marker on target", false),
 })
 
 B.Section(id, "frameOutline", "Frame outline", {
@@ -537,6 +552,8 @@ end
 B.Section(id, "roleColors", "Enemy color rules", toggles)
 
 local castFont = B.Font("enemyCastFont", "Cast font")
+local markerShapes = { "Off", "Diamond", "Arrow", "Double arrow" }
+local markerPositions = { "Left", "Right", "Above", "Below" }
 local castRules = {
     B.Choice("enemyCastEnabled", "Show nameplate castbars", 2,
         { "Keep Blizzard setting", "Show", "Hide" }),
@@ -547,6 +564,16 @@ local castRules = {
     B.Bool("enemyCastSpellTarget", "Spell target", false),
     B.Bool("enemyCastImportant", "Highlight important casts", true),
     B.Bool("enemyCastTargetHighlight", "Highlight casts targeting you", true),
+    B.Tooltip(B.Choice("enemyCastImportantMarker", "Important cast marker", 1, markerShapes),
+        "Requires Blizzard’s important cast highlight."),
+    B.Color("enemyCastImportantMarkerColor", "Important cast marker color", "ffbc32"),
+    B.Number("enemyCastImportantMarkerSize", "Important cast marker size", 14, 6, 48),
+    B.Choice("enemyCastImportantMarkerPosition", "Important cast marker position", 1, markerPositions),
+    B.Tooltip(B.Choice("enemyCastOnYouMarker", "Marker for casts on you", 1, markerShapes),
+        "Requires Blizzard’s cast target highlight, which takes over for protected targets in 12.2."),
+    B.Color("enemyCastOnYouMarkerColor", "Color for casts on you", "ff4738"),
+    B.Number("enemyCastOnYouMarkerSize", "Size for casts on you", 14, 6, 48),
+    B.Choice("enemyCastOnYouMarkerPosition", "Position for casts on you", 2, markerPositions),
     B.Bool("enemyCastTextEnabled", "Customize cast text", true),
     B.Bool("enemyCastTimeEnabled", "Show cast time", true),
     B.Choice("enemyCastTimeFormat", "Cast time format", 1, { "Remaining time", "Elapsed / total" }),

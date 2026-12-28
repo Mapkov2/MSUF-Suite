@@ -180,6 +180,17 @@ function X.TextKey(scope, source)
     return scope .. X.TextIndicators[source].element
 end
 
+local TEXT_FORMATS = {
+    [3] = { label = "Quest progress format", choices = { "Quest objective", "Remaining" }, samples = { "2/8", "6" } },
+    [10] = { label = "Enemy forces format", choices = { "Percentage", "Points", "Points and percentage" },
+        samples = { "+1.25%", "+5", "+5 (1.25%)" }, scope = "enemy" },
+}
+
+function X.TextFormat(scope, source)
+    local format = TEXT_FORMATS[source]
+    if format and (not format.scope or format.scope == scope) then return format end
+end
+
 X.TextAnchors = { "Above name", "Below health bar", "Inside health bar", "Left of health bar", "Right of health bar" }
 X.TextPoints = {
     { "BOTTOM", "name", "TOP", 0, 2 }, { "TOP", "health", "BOTTOM", 0, -2 },
@@ -194,7 +205,19 @@ for i, point in ipairs(NS.AnchorPoints) do
 end
 X.RaidAnchors = { "Blizzard anchor", "Left of name", "Right of name", "Above name", "Inside health bar" }
 X.CastIconAnchors = { "Blizzard anchor", "Left of castbar", "Right of castbar", "Left of health bar", "Right of health bar" }
-X.IdentityIcons = { "Off", "Class icon", "Faction icon", "Class and faction icons" }
+X.IdentityIcons = { "Off", "Class icon", "Faction icon", "Class and faction icons", "Rondo Colored Border", "Rondo WoW Icon Border" }
+
+-- Unit frames own the atlas and both Rondo packs. Missing media or a
+-- non-playable class leaves the native class atlas in place.
+function X.ClassArt(class, mode)
+    if mode ~= 5 and mode ~= 6 then return end
+    return NS.HostBridge.ClassVisual(class, mode == 5 and "RONDO_COLOR" or "RONDO_WOW")
+end
+
+function X.PaintClassArt(icon, art)
+    icon:SetTexture(art.texture)
+    icon:SetTexCoord(art.left, art.right, art.top, art.bottom)
+end
 X.RangeLabels = { "In range", "Out of range", "Range unknown" }
 
 function X.RoleLabel(role)
@@ -258,6 +281,20 @@ function X.HealthDimensions(config, side, kind)
     return config[Key(scope, side .. "HealthWidthDelta")] or 0, config[Key(scope, side .. "HealthHeightDelta")] or 0
 end
 
+-- Combined icons span both bars by default. An explicit side follows its bar, including the player's offsets.
+function X.AnchorCombinedIcon(icon, health, cast, anchor, x, y)
+    icon:ClearAllPoints()
+    if anchor == 1 then
+        icon:SetPoint("TOPRIGHT", health, "TOPLEFT", -2, 0)
+        icon:SetPoint("BOTTOMRIGHT", cast, "BOTTOMLEFT", -2, 0)
+    else
+        local right, useHealth = anchor == 3 or anchor == 5, anchor > 3
+        local corner = useHealth and "TOP" or "BOTTOM"
+        icon:SetPoint(corner .. (right and "LEFT" or "RIGHT"), useHealth and health or cast,
+            corner .. (right and "RIGHT" or "LEFT"), x + (right and 3 or -3), y)
+    end
+end
+
 -- Zoom from the original tile trim for a combined icon, or the full image for the native preview.
 function X.CastIconInset(zoom, combined)
     local trim = combined and .08 or 0
@@ -286,11 +323,14 @@ function X.ReadOpacity(c, scope)
     local power = Number(c[key .. "Power"], 100, 0, 100) / 100
     local powerBackground = Number(c[key .. "PowerBackground"], 100, 0, 100) / 100
     local ooc = c[key .. "OutOfCombat"] == true and Number(c[key .. "OutOfCombatAlpha"], 50, 0, 100) / 100 or 1
-    if health == 1 and background == 1 and power == 1 and powerBackground == 1 and ooc == 1 then return end
+    local pull = (scope == "enemy" or scope == "neutral") and c[key .. "NotInPull"] == true
+        and Number(c[key .. "NotInPullAlpha"], 35, 10, 100) / 100 or 1
+    if health == 1 and background == 1 and power == 1 and powerBackground == 1 and ooc == 1 and pull == 1 then return end
     local text = c[key .. "KeepText"] == true
     return { health = health, background = background, power = power, powerBackground = powerBackground, ooc = ooc,
+        wholeOnly = health == 1 and background == 1 and power == 1 and powerBackground == 1,
         text = text and 1 or math.min(health, background), powerText = text and 1 or power,
-        prediction = c[key .. "KeepPrediction"] == true and 1 or health }
+        prediction = c[key .. "KeepPrediction"] == true and 1 or health, pull = pull < 1 and pull or nil }
 end
 
 local function AddOpacity(plan, c)
@@ -300,7 +340,8 @@ local function AddOpacity(plan, c)
         if fade then
             plan.opacity = plan.opacity or {}
             plan.opacity[scope] = fade
-            plan.opacityCombat = plan.opacityCombat or fade.ooc ~= 1
+            plan.pull = plan.pull or fade.pull ~= nil
+            plan.opacityCombat = plan.opacityCombat or fade.ooc ~= 1 or plan.pull
         end
     end
 end
@@ -325,6 +366,7 @@ local function ScopePlan(c, scope)
         raidAnchor = Number(Side("RaidRelativeAnchor"), 1, 1, #X.RaidAnchors),
         iconAnchor = Number(Side("CastIconRelativeAnchor"), 1, 1, #X.CastIconAnchors),
         foreground = Side("CastForeground") == true,
+        smoothHealth = Own("healthChange") == 2,
         identity = Player("IdentityIcons", 1, 1, #X.IdentityIcons),
         identitySize = Player("IdentityIconSize", 14, 8, 40),
         identityX = Player("IdentityIconX", -3, -2048, 2048),
@@ -347,8 +389,10 @@ local function TextIndicators(c, plan, scope, entry)
         local key = X.TextKey(scope, source)
         if c[key] then
             local item = X.TextIndicators[source]
+            local format = X.TextFormat(scope, source)
             local slot = {
                 source = source,
+                format = format and Number(c[key .. "Format"], 1, 1, #format.choices),
                 anchor = Number(c[key .. "Anchor"], item.anchor, 1, #X.TextAnchors),
                 x = Number(c[key .. "X"], 0, -2048, 2048),
                 y = Number(c[key .. "Y"], item.y, -2048, 2048),
@@ -405,6 +449,7 @@ local function AddScopes(c, plan)
         plan.focusScaled = plan.focusScaled or entry.focusScale ~= 1
         plan.castScaled = plan.castScaled or entry.castScale ~= 1
         plan.identity = plan.identity or entry.identity > 1
+        plan.smoothHealth = plan.smoothHealth or entry.smoothHealth
         plan.castLayout = plan.castLayout or entry.nameCast > 1 or entry.raidAnchor > 1 or entry.iconAnchor > 1 or entry.foreground
     end
 end
@@ -461,10 +506,11 @@ function X.Plan(c)
     -- The plate kind can differ from the unit's: context rules promote an engaged neutral to enemy (PlateKind).
     local opacity = plan.opacity
     plan.promotes = (plan.neutralContext or plan.enemyLoad or plan.hostileScoped
+        or plan.neutral.execute or plan.enemy.execute or plan.neutral.smoothHealth or plan.enemy.smoothHealth
         or opacity and (opacity.enemy or opacity.neutral)) and true or false
     plan.enabled = plan.contextEnabled or plan.opacity ~= nil or plan.enemyLoad ~= nil or plan.interrupt or plan.focusReminder
         or plan.execute or plan.focusScaled or plan.castScaled or plan.scoped or plan.hideIncomingHeals
-        or plan.castLayout or plan.identity
+        or plan.castLayout or plan.identity or plan.smoothHealth
     plan.neutralQuestText = X.NeutralNameSplit(c) == X.NEUTRAL_BARS_ATTACKABLE
     plan.questTextOnly = plan.neutralQuestText and not plan.enabled
     plan.enabled = plan.enabled or plan.neutralQuestText

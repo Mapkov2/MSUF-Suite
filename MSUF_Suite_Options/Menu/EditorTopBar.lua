@@ -112,7 +112,7 @@ function TopBar.ResetQuestion(mod, part, kind, keys, ui, settingLabel)
     local more = #keys - #names
     if more > 0 then names[#names + 1] = Tr("and %d more"):format(more) end
     local home = P.EditorHomes.Of(mod) and P.EditorHomes.Of(mod).Shown(ui, part)
-    local name = home and not home.picker and Tr(home.label) or Tr(mod.registry.Label(part, kind) or part.label)
+    local name = home and not home.picker and Tr(home.label) or P.EditorRegistry.DisplayLabel(mod, part, kind)
     local scope = kind and mod.search.KindLabel(kind)
     if scope and Tr(scope) ~= name then name = Tr(scope) .. " · " .. name end
     return Tr("Reset %s to defaults?"):format(name) .. "\n\n" .. table.concat(names, "\n"), ResetGuard(mod, keys)

@@ -133,14 +133,18 @@ local function Content(mod, ui, overlay, part)
 end
 
 ------------------------------------------------------------------ frame
-local function Title(mod, kind, part, overlay)
+local function SetTitle(mod, frame, content, kind, opening)
+    local part, overlay = content.part, content.overlay
+    local name = P.EditorRegistry.DisplayLabel(mod, part, kind)
+    if not opening and name == frame.partName then return end
+    frame.partName = name
     local labels, parts = mod.spec.scopeLabels, {}
     local label = type(labels) == "function" and labels(kind) or labels and labels[kind]
     if label then parts[#parts + 1] = Tr(label) end
-    parts[#parts + 1] = Tr(mod.registry.Label(part, kind))
+    parts[#parts + 1] = name
     local first = mod.rows.OverlayKeys(part, overlay, kind)[1]
     parts[#parts + 1] = mod.rows.OverlayTitle(overlay, first and mod.registry.Setting(first))
-    return table.concat(parts, " \226\128\186 ")
+    P.SetTranslatedText(frame.title, table.concat(parts, " \226\128\186 "))
 end
 
 local function HeadButton(mod, frame, label, width, point, x)
@@ -263,7 +267,7 @@ function Impl.Open(mod, ui, overlay, part, kind)
         frame.restoreInspector = true
         ui.inspector:Hide()
     end
-    P.SetTranslatedText(frame.title, Title(mod, kind, part, overlay))
+    SetTitle(mod, frame, content, kind, true)
     content.frame:Show()
     frame:Show()
     content.opening = true
@@ -294,6 +298,7 @@ function Impl.Refresh(mod)
     local frame = mod.overlay.frame
     local content = frame and frame:IsVisible() and frame.current
     if not content then return end
+    if mod.adapter.CustomName then SetTitle(mod, frame, content, content.kind) end
     for _, row in ipairs(content.shown) do mod.rows.Refresh(row) end
     local variant = Variant(mod, content.overlay, content.kind)
     for _, refresh in ipairs(content.specialRefreshers[variant] or {}) do refresh() end

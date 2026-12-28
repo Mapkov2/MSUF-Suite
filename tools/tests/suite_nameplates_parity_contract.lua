@@ -100,7 +100,7 @@ for key, value in pairs({
     threatHighlightColorEnabled = false, threatHighlightColor = "ffe93a",
 }) do Default(key, value) end
 assert(NS.NameplateStyle.FontFlags(4) == "OUTLINE,SLUG")
-assert(#spec.rules.enemyTargetStyle.choices == 15 and #spec.rules.enemyEliteMarkerAnchor.choices == 10)
+assert(#spec.rules.enemyTargetStyle.choices == 25 and #spec.rules.enemyEliteMarkerAnchor.choices == 10)
 assert(#NS.NameplateStyle.TargetAtlases == 8)
 assert(NS.NameplateStyle.TargetAtlases[8][1] == "pvptalents-selectedarrow")
 assert(spec.rules.enemyEliteMarkerSize.max == 48 and spec.rules.enemyCastSize.max == 32)

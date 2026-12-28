@@ -169,6 +169,17 @@ for _, forever in ipairs({ false, true }) do
             newer[side .. suffix] = default
         end
     end
+    -- Revision 17 predates these markers. Keep its proportions and opacity, and leave the extra symbols off.
+    newer.enemyTargetLockRatio, newer.enemyTargetHeight, newer.enemyTargetGap = true, 16, 3
+    newer.enemyTargetOutline, newer.enemyTargetOutlineColor, newer.enemyTargetOpacity = false, "000000", 100
+    newer.healthChange, newer.enemyTargetLockPulse = 1, false
+    newer.enemyFocusMarkerStyle, newer.enemyFocusMarkerDirection = 1, 1
+    newer.mouseoverMarkerStyle, newer.mouseoverMarkerPosition, newer.mouseoverMarkerSize = 1, 1, 14
+    newer.mouseoverMarkerColor, newer.mouseoverExcludeTarget = "ffffff", false
+    newer.enemyCastImportantMarker, newer.enemyCastImportantMarkerColor = 1, "ffbc32"
+    newer.enemyCastImportantMarkerSize, newer.enemyCastImportantMarkerPosition = 14, 1
+    newer.enemyCastOnYouMarker, newer.enemyCastOnYouMarkerColor = 1, "ff4738"
+    newer.enemyCastOnYouMarkerSize, newer.enemyCastOnYouMarkerPosition = 14, 2
     for key, value in pairs(newer) do
         assert(expected[key] == nil, "the export already holds " .. key)
         assert(spec.rules[key] and spec.rules[key].default == value, "newer setting default changed: " .. key)
@@ -194,7 +205,9 @@ for _, forever in ipairs({ false, true }) do
         newer[key] = value
     end
     for key, rule in pairs(spec.rules) do
-        if rule.section == "nativeTextures" then
+        if key == "healthChange" then
+            assert(rule.section == "nativeTextures" and rule.default == 1, "health trails must opt in")
+        elseif rule.section == "nativeTextures" then
             assert(rule.default == "", "a native texture override must be opt-in")
         elseif key == "friendlyNPCs" then
             assert(expected[key] == 1 and rule.default == 5, "new profiles use names, imports retain Blizzard choice")

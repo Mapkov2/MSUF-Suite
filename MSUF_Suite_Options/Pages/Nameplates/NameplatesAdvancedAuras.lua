@@ -242,7 +242,7 @@ end
 local function Heading(panel, text, y, width)
     local heading = P.Text(panel, text, 16, y, width, nil, P.T.EditorRole("editorSection", "section"))
     heading:SetJustifyH("CENTER")
-    return y - math.max(28, math.ceil(heading:GetStringHeight() or 0) + 4)
+    return y - math.max(28, math.ceil(heading:GetStringHeight() or 0) + 4), heading
 end
 
 local function Card(parent)
@@ -275,9 +275,22 @@ local function AddStyle(parts, prefix)
 end
 
 local function BuildTool(ctx, panel, width, scope, container, tool)
-    local title = Tr(container.label) .. " - " .. Tr(Model.ToolLabels[tool])
-    local keys, y = Model.ToolKeys(scope, container, tool, true), Heading(panel, title, -12, width)
     local prefix = Model.Prefix(scope, container)
+    local keys = Model.ToolKeys(scope, container, tool, true)
+    local fallback, suffix = Tr(container.label), " - " .. Tr(Model.ToolLabels[tool])
+    local y, heading = Heading(panel, fallback .. suffix, -12, width)
+    if container.kind == "custom" then
+        local key, shown = prefix .. "Name"
+        local function RefreshTitle()
+            if not panel:IsShown() then return end
+            local name = Model.CustomName(P.S.Config(ID), key)
+            if name == shown then return end
+            shown = name
+            P.SetTranslatedText(heading, (name or fallback) .. suffix)
+        end
+        P.M.TrackRefresh(ctx, RefreshTitle)
+        RefreshTitle()
+    end
     if tool == "layout" then
         local numbers = {}
         for i = 3, #keys do numbers[#numbers + 1] = keys[i] end

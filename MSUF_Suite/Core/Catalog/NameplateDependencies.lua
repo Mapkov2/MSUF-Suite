@@ -2,6 +2,7 @@ local _, NS = ...
 local spec, roles = NS.SuiteCatalog.nameplates, NS.NameplateStyle.Roles
 
 local rules, CUSTOM = spec.rules, { [2] = true }
+NS.NameplateStyle.Decor.MarkerChoices(rules)
 local function Requires(keys, choiceKey, values)
     local req = { key = choiceKey, values = values or CUSTOM }
     for _, key in ipairs(keys) do rules[key].requiresChoice = req end
@@ -42,8 +43,14 @@ EnabledBy({ "enemyHealthTextSize" }, "enemyTextEnabled")
 EnabledBy({ "enemyLevelColor" }, "enemyLevelEnabled")
 if NS.Client.isForever then Requires({ "enemyLevelColor" }, "levelAppearance", { [1] = true }) end
 EnabledBy({ "mouseoverHighlightColor" }, "mouseoverHighlight")
-EnabledBy({ "enemyTargetHideFriendly", "enemyTargetStyle", "enemyTargetLayout", "enemyTargetAnchor",
-    "enemyTargetDirection", "enemyTargetMarkerSize", "enemyTargetColor" }, "enemyTargetMarker")
+for _, key in ipairs({ "enemyCastImportantMarker", "enemyCastOnYouMarker" }) do
+    Requires({ key .. "Color", key .. "Size", key .. "Position" }, key, { [2] = true, [3] = true, [4] = true })
+end
+EnabledBy({ "enemyTargetHideFriendly", "enemyTargetLockPulse", "enemyTargetStyle", "enemyTargetLayout", "enemyTargetAnchor",
+    "enemyTargetDirection", "enemyTargetMarkerSize", "enemyTargetColor", "enemyTargetLockRatio",
+    "enemyTargetHeight", "enemyTargetGap", "enemyTargetOutline", "enemyTargetOpacity" }, "enemyTargetMarker")
+rules.enemyTargetHeight.disabledBy = "enemyTargetLockRatio"
+EnabledBy({ "enemyTargetOutlineColor" }, "enemyTargetOutline")
 EnabledBy({ "enemyColorsInDungeons", "enemyColorsOutside", "enemyQuestColors", "enemyTankMode" }, "enemyRoleColors")
 for _, role in ipairs(roles) do
     local switch = role.key == "TankMode" and "enemyTankMode" or "enemy" .. role.key .. "Enabled"
@@ -98,7 +105,8 @@ for _, scope in ipairs({ "enemy", "neutral", "friendly" }) do
     rules[color.enableKey].searchSection = color.label
 end
 EnabledBy({ "enemyThresholdPercent", "enemyThresholdWidth", "enemyThresholdColor" }, "enemyThresholdEnabled")
-EnabledBy({ "enemyFocusMarkerSize", "enemyFocusMarkerColor", "enemyFocusMarkerX", "enemyFocusMarkerY" }, "enemyFocusMarker")
+EnabledBy({ "enemyFocusMarkerStyle", "enemyFocusMarkerDirection", "enemyFocusMarkerSize",
+    "enemyFocusMarkerColor", "enemyFocusMarkerX", "enemyFocusMarkerY" }, "enemyFocusMarker")
 
 -- A rule that writes an engine CVar has no control, search entry or reset on a
 -- client that does not register that CVar (most of these names are not in

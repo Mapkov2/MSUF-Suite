@@ -567,11 +567,7 @@ local function SyncCastIconBorder(cast)
     if not Public(cast) or not cast then return end
     local border = castIconBorders[cast]
     if not border or not border.enabled or Safety.IsForbidden(cast) then return end
-    if not Writable(border.icon) then
-        border.host:Hide()
-        return
-    end
-    local shown = border.icon:IsShown()
+    local shown = Writable(border.icon) and border.icon:IsShown()
     border.host:SetShown(Public(shown) and shown == true)
 end
 function G.HideCastIconBorder(state)
@@ -590,6 +586,7 @@ local function GetCastIconBorder(cast, icon)
         border = NS.NameplateStyle.CreateBorder(host)
         border.host, border.icon = host, icon
         castIconBorders[cast] = border
+        private.castIconBorders = castIconBorders
         hooksecurefunc(cast, "UpdateIconShown", SyncCastIconBorder)
     end
     return border
@@ -600,6 +597,7 @@ function G.CastIconZoom(state, cast, percent)
     if not Public(cast) or not cast or Safety.IsForbidden(cast) then return false end
     local icon = cast.Icon
     if not Writable(icon) then return false end
+    if state.iconZoom and state.iconZoom.icon ~= icon and not G.RestoreIconZoom(state) then return false end
     local zoom = state.iconZoom
     if not zoom then
         local coords = { icon:GetTexCoord() }
@@ -625,14 +623,15 @@ function G.CastIconStyle(state, uf, plan)
         local icon = cast.Icon
         if not Writable(icon) then return false end
         local border = GetCastIconBorder(cast, icon)
+        if state.castIconBorder and state.castIconBorder ~= border then G.HideCastIconBorder(state) end
         state.castIconBorder = border
-        NS.NameplateStyle.PaintBorder(border, icon, plan.iconBorder, plan.iconBorderColor)
+        NS.NameplateStyle.PaintBorder(border, border.combined or icon, plan.iconBorder, plan.iconBorderColor)
         border.enabled = true
         SyncCastIconBorder(cast)
     elseif state.castIconBorder then
         G.HideCastIconBorder(state)
     end
-    state.castIconStyle = plan.castIconStyle
+    state.castIconStyle, state.styledCast = plan.castIconStyle, plan.castIconStyle and cast or nil
     return true
 end
 

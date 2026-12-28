@@ -4312,6 +4312,12 @@
   },
   {
    "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewExtras.lua",
+   "kind": "client",
+   "reason": "Retail 12.1 and Forever lack the SecretCapability table. On Retail 12.2 the cast target can lack Toggle permission, so the preview shows the native warning.",
+   "symbol": "P.Suite.Client.SecretCaps"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewExtras.lua",
    "kind": "addon",
    "reason": "The Blizzard_UnitFrame addon publishes the native combo-point palette. The Options sample supplies its default color before that addon is available.",
    "symbol": "PowerBarColor"

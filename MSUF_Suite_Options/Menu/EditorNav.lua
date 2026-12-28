@@ -240,6 +240,8 @@ function Impl.Reveal(mod, key, opts, visited, sourcePart)
     -- sample can show it; the hit has landed on its part either way.
     if record and (registry.PreviewEdited(record) or record.previewOnly) then
         mod.nav.SelectInPreview(part, key)
+        -- A size with a second control in the inspector keeps the preview focus and reveals its slider.
+        if record.slider then mod.allSettings.Reveal(ui, key, { quiet = true }) end
         -- A layer setting: MSUF's layer overview opens with that element selected.
         if registry.GeometryKind(record, key) == "layer" then P.EditorChips.RevealLayer(mod, ui) end
         return true

@@ -487,6 +487,7 @@ local function RenderHealth(editor, s, m)
     local fillKey = focusTexture and focusTexture ~= "" and focusTexture or bars.nativeHealthFillTexture
     P.NameplatesPreviewDecor.PaintHealthFill(s, hex, not m.skinDisabled and fillKey or nil, Tint)
     s.progress:SetWidth(m.barWidth * s.state.health / 100)
+    Extras().HealthChange(s, not m.skinDisabled and Get(m, "healthChange") == 2)
     P.NameplatesPreviewDecor.PaintHealthGradient(s, m)
     local customThreat = Get(m, "look") ~= 2 and Get(m, "threatSignalMode") == 2
     local flashOn = customThreat and Get(m, "threatFlash")
@@ -637,33 +638,29 @@ local function RenderRaid(editor, s, m)
 end
 local function RenderCastDetails(editor, s, m)
     local cast = s.cast
-    s.castIcon:SetSize(m.iconWidth, m.iconHeight)
     if m.classicCast then
-        local border = (m.customPlateSize and 128 * m.horizontal or SetupNumber("castBarBorderWidth", 128 * m.horizontal)) + m.castWidthDelta
-        Place(s, s.castIcon, "CENTER", cast, "LEFT", (m.castWidth - border) / 2 + 2.875 * m.horizontal,
-            -.5 * m.vertical, "CastIcon")
         s.shield:SetSize(0, 0)
         Place(s, s.shield, "TOPLEFT", cast, "TOPLEFT", -20 * m.horizontal, 11 * m.vertical, "CastShield")
         s.shield:SetPoint("BOTTOMRIGHT", cast, "BOTTOMRIGHT", 13 * m.horizontal + (m.styled and Get(m, s.prefix .. "CastShieldOffsetX") or 0),
             -13 * m.vertical + (m.styled and Get(m, s.prefix .. "CastShieldOffsetY") or 0))
     else
         local relative = m.castInside and "LEFT" or "BOTTOMLEFT"
-        Place(s, s.castIcon, m.castInside and "LEFT" or "TOPLEFT", cast, relative, 0, 0, "CastIcon")
         s.shield:SetSize(SetupNumber("castBarShieldWidth", m.iconWidth), SetupNumber("castBarShieldHeight", m.iconHeight))
         Place(s, s.shield, "RIGHT", cast, relative, m.iconWidth, m.castInside and 0 or -m.iconHeight / 2, "CastShield")
     end
     -- The shield is the uninterruptible cast's: a state (the Uninterruptible sample, or the shield selected).
     local locked = State.Get(editor, "uninterruptible")
     s.shield:SetShown(m.showCast and editor:LayerOn("castShield") and locked)
-    s.castIcon:SetShown(m.showCast and editor:LayerOn("castIcon") and (editor.castSample == "CastIcon"
-        or (not locked or m.classicCast) and NativeCastDetail(m, "enemyCastSpellIcon", 2, false)))
+    local showIcon = m.showCast and editor:LayerOn("castIcon") and (editor.castSample == "CastIcon"
+        or (not locked or m.classicCast) and NativeCastDetail(m, "enemyCastSpellIcon", 2, false))
+    if showIcon then P.NameplatesPreviewDecor.CastIcon(s, Place, SetupNumber) end
+    s.castIcon:SetShown(showIcon)
     Place(s, s.castTarget, "TOPRIGHT", cast, "BOTTOMRIGHT", 0, -1, "CastTarget")
     local targetShown = editor:LayerOn("castTarget")
         and (editor.castSample == "CastTarget" or NativeCastDetail(m, "enemyCastSpellTarget", 3, false))
     s.castTarget:SetShown(m.showCast and targetShown)
-    P.NameplatesPreviewDecor.CastIcon(s, Place)
-    P.NameplatesPreviewDecor.CastPresentation(editor, s, m)
-    P.NameplatesPreviewDecor.InterruptedCast(editor, s, m)
+    local style = P.NameplatesPreviewDecor.CastPresentation(editor, s, m)
+    P.NameplatesPreviewDecor.InterruptedCast(editor, s, m, style)
 end
 
 local function RenderNameText(editor, s, m)
@@ -672,13 +669,13 @@ local function RenderNameText(editor, s, m)
     s.nameFormatState = s.nameFormatState or {}
     local enemyPlayer = s.prefix == "enemy" and editor.enemyPlayer
     s.nameFormatState.sampleNPC = s.prefix == "enemy" and not enemyPlayer
-    local look = Text.Compile(view, s.prefix, m.scope)
-    if m.npcWorldName then
-        if look.customColor then Text.PaintColor(s.nameText, s.nameFormatState, look) end
-    else
+    local look, scope = Text.Compile(view, s.prefix, m.scope), m.nameOnlyScope
+    if m.scope == "friendly" and not s.static then
+        m.nameHasColor = (look.customColor or look.shared and look.colorPainter.NameColor)
+            and Text.PaintColor(s.nameText, s.nameFormatState, look)
+    elseif not m.npcWorldName then
         Text.Paint(s.nameText, s.nameFormatState, s.nameText:GetText(), look)
-    end
-    local scope = m.nameOnlyScope
+    elseif look.customColor then Text.PaintColor(s.nameText, s.nameFormatState, look) end
     if not scope or look.customColor then return end
     if enemyPlayer then
         local color = Get(m, "enemyPlateNameClassColor") and RAID_CLASS_COLORS.WARRIOR
@@ -726,8 +723,8 @@ local function Render(editor, s)
     RenderFrames(editor, s, m)
     RenderSampleName(editor, s, m)
     RenderVisibility(editor, s, m)
-    Extras().Ring(editor, s, m)
-    local bars = m.barSettings
+    local bars, mouseover = m.barSettings, not m.skinDisabled and not m.namesOnly and State.Get(editor, "mouseover")
+    Extras().Ring(editor, s, m, mouseover)
     local enabled, direction, _, hover = Style.NameplateShapeSettings(bars)
     local shaped = enabled and (s.prefix == "enemy" or type(direction) == "table")
         and not m.skinDisabled and not m.namesOnly and bars[s.prefix] or false
@@ -738,7 +735,7 @@ local function Render(editor, s)
     P.NameplatesPreviewDecor.PaintHealthChrome(editor, s, m, not m.skinDisabled and m.barSettings.nativeHealthBackgroundTexture or "")
     P.NameplatesPreviewDecor.PaintLevel(editor, s, m, SetupNumber, Place)
     RenderHealth(editor, s, m)
-    P.NameplatesPreviewDecor.PaintPattern(editor, s, m)
+    P.NameplatesPreviewDecor.PaintPattern(editor, s, m, mouseover)
     RenderTarget(editor, s, m)
     Markers.Render(editor, s, m)
     RenderFonts(s, m)
@@ -755,8 +752,7 @@ local function Render(editor, s)
     P.NameplatesPreviewDecor.PaintStatus(editor, s, m)
     P.NameplatesPreviewDecor.ExtraText(editor, s, m)
     P.NameplatesAdvancedAuras.Render(editor, s, m)
-    P.NameplatesPreviewDecor.FilterAuras(s)
-    Extras().Paint(editor, s, m)
+    Extras().Paint(editor, s, m, mouseover)
     P.NameplatesPreviewLayout.PrioritizeHandles(s)
 end
 

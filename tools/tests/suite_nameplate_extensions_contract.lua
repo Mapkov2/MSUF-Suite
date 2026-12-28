@@ -204,12 +204,16 @@ local P = {
     Selection = {}, FriendlyNames = { IsNameOnly = function() return false end, KeepsQuestText = function() return false end }, Power = { SetExtraTextEvents = function() end },
     Geometry = { Point = function(region, ...) region:SetPoint(...) end },
     Text = { styles = { enemy = {}, friendly = {} } },
-    Roles = { Quest = function() return true end, Classify = function() return "Caster" end, TakeTooltip = function() end,
-        QuestObjectiveIncomplete = function(text) return text == "2/8 enemies defeated" end },
+    Roles = { Quest = function() return true end, Classify = function() return "Caster" end, TakeTooltip = function() end },
     Layout = { movedParts = {}, Reapply = function() end, Restore = function() end, Observe = function() end,
         CastWidthDelta = function(_, c, side) return c[side .. "CastWidthDelta"] or 0 end },
     HookPlates = function(method, callback) hooks[method] = callback end,
 }
+do
+    local helpers = { Suite = S, NS = NS }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Roles.lua"))("Plates", helpers)
+    P.Roles.QuestObjectiveIncomplete = helpers.Roles.QuestObjectiveIncomplete
+end
 local jobs, timers, tickers = {}, {}, {}
 local ctx = { callbacks = {}, unitFilters = {} }
 function ctx:Event(event, callback, _, units)
@@ -431,6 +435,33 @@ local texts = {}
 for _, label in ipairs(uf.labels) do if not IsSecret(label.text) then texts[label.text or ""] = true end end
 assert(texts["2/8 enemies defeated"] and texts["Test Guild"] and texts["Enemy title"] and texts["+1.25%"]
     and texts["-30"], "metadata and threat indicators can run together")
+do
+    local function Shown(text)
+        for _, label in ipairs(uf.labels) do
+            if label.shown and not IsSecret(label.text) and label.text == text then return true end
+        end
+    end
+    M.config.enemyExtraTextQuestFormat, M.config.enemyExtraTextForcesFormat = 2, 2
+    Refresh()
+    assert(Shown("6") and not Shown("2/8 enemies defeated"), "remaining quest count must exclude completed objectives")
+    assert(Shown("+5") and not Shown("+1.25%"), "points format must use the absolute contribution")
+    M.config.enemyExtraTextForcesFormat = 3
+    Refresh()
+    assert(Shown("+5 (1.25%)"), "combined enemy forces format")
+    M.config.enemyExtraTextQuestFormat, M.config.enemyExtraTextForcesFormat = nil, nil
+    Refresh()
+    assert(Shown("2/8 enemies defeated") and Shown("+1.25%"), "default formats not restored")
+    local check = P.Roles.QuestObjectiveIncomplete
+    local active, rest = check("Gefangene: 2 / 8", true)
+    assert(active and rest == "6")
+    active, rest = check("Progrès : 45 %", true)
+    assert(active and rest == "55%")
+    active, rest = check("Fortschritt: 12,5 %", true)
+    assert(active and rest == "87.5%")
+    assert(not check("100 %", true) and not check("8/8", true) and check(secret, true) == nil)
+    active, rest = check("Free the prisoners", true)
+    assert(active and not rest, "unquantified objectives must keep their original text")
+end
 -- In a keystone the client hides the share of an enemy NPC. The label takes it unread; a known zero, no value and a
 -- plate that gets another unit show nothing.
 do
@@ -449,6 +480,12 @@ do
     assert(Share() == false, "the plate kept the share of its former unit")
     assert(IsSecret(Share(5, secret)) and Share(0, secret) == false and Share(0, 0, "0%") == false,
         "a known zero contribution shows a share")
+    scope.slots[1].format = 2
+    assert(Share(5, secret) == "+5" and IsSecret(Share(secret, 1.25)), "points format read a restricted share")
+    scope.slots[1].format = 3
+    assert(Share(5, 1.25) == "+5 (1.25%)" and Share(6, 1.25) == "+6 (1.25%)")
+    assert(Share(6, 1.5) == "+6 (1.50%)" and IsSecret(Share(6, secret)) and IsSecret(Share(secret, 1.5)))
+    assert(Share() == false and Share(0, secret) == false, "combined format leaked a previous contribution")
     C_ScenarioInfo.GetUnitCriteriaProgressValues = readForces
 end
 local oldTooltip = reads.tooltip
@@ -715,6 +752,71 @@ do
     M.config = { enemy = true, friendly = true, look = 3 }
     Refresh()
     assert(not ctx.callbacks.PLAYER_REGEN_DISABLED and not X.inUse, "inactive opacity kept a combat subscription")
+end
+
+do
+    local oldTarget, oldFocus, oldPrefix, oldEvents = target, focus, P.PlatePrefix, M.unitEvents
+    local combatAPI, same = UnitAffectingCombat, UnitIsUnit
+    local active, reads = false, 0
+    UnitAffectingCombat = function(unit)
+        if unit ~= "nameplate1" then return combatAPI(unit) end
+        reads = reads + 1
+        return active
+    end
+    P.PlatePrefix = function(frame) return frame.isFriend and "friendly" or "enemy" end
+    M.unitEvents = function() end
+    target, focus = nil, nil
+    M.config = { enemy = true, friendly = true, look = 3, plateContextEnabled = true, enemyNpcOpacity = 80,
+        enemyFadeNotInPull = true, enemyFadeNotInPullAlpha = 25, neutralFadeNotInPull = true, neutralFadeNotInPullAlpha = 50 }
+    Refresh()
+    assert(uf.alpha == .8 and reads == 0 and ctx.callbacks.PLAYER_REGEN_DISABLED, "pull fade must wait for combat")
+    local fade = NS.NameplateExtensions.ReadOpacity({ enemyFadeNotInPull = true, enemyFadeNotInPullAlpha = 0 }, "enemy")
+    assert(fade.wholeOnly and fade.pull == .1, "idle NPCs must stay visible and need no bar-layer changes")
+    ctx.callbacks.PLAYER_REGEN_DISABLED(M, "PLAYER_REGEN_DISABLED")
+    assert(uf.alpha == .2 and uf2.alpha == .4 and friendUF.alpha == 1, "idle NPCs need independent, multiplicative pull opacity")
+    local flags = X.NeutralHandler()
+    local function Check(activity, expected)
+        active = activity
+        flags(M, "UNIT_FLAGS", "nameplate1")
+        assert(uf.alpha == expected, "pull fade did not follow public combat flags or fail visible")
+    end
+    Check(true, .8)
+    Check(false, .2)
+    Check(secret, .8)
+    Check(nil, .8)
+    Check(false, .2)
+    target = "nameplate1"
+    X.OnSelection("target")
+    assert(uf.alpha == .8, "selected enemy kept its pull fade")
+    focus = "nameplate1"
+    X.OnSelection("focus")
+    target = "nameplate2"
+    X.OnSelection("target")
+    assert(uf.alpha == .8 and uf2.alpha == .8, "target or focus was faded")
+    focus = nil
+    X.OnSelection("focus")
+    assert(uf.alpha == .2, "cleared focus kept full opacity")
+    target = "nameplate1"
+    Apply(uf, health, cast)
+    assert(uf.alpha == .8 and uf2.alpha == .4, "a newly selected plate did not replace the target before its event")
+    target = "nameplate2"
+    Apply(uf2, health2, cast2, "enemy", "nameplate2")
+    X.OnSelection("target")
+    assert(uf.alpha == .2 and uf2.alpha == .8, "the previous target kept its cached combat exemption after Apply")
+    UnitIsUnit = function() return secret end
+    Check(false, .8)
+    UnitIsUnit = same
+    Check(false, .2)
+    X.Restore(uf)
+    assert(uf.alpha == 1, "pooled plate kept pull opacity")
+    Apply(uf, health, cast)
+    assert(uf.alpha == .2, "an idle plate entering during combat missed its fade")
+    X.OnCombatEnded()
+    assert(uf.alpha == .8 and uf2.alpha == .8, "combat end kept pull opacity")
+    M.config = { enemy = true, friendly = true, look = 3, enemyFadeNotInPull = true, enemyFadeNotInPullAlpha = 100 }
+    Refresh()
+    assert(not X.inUse and not ctx.callbacks.PLAYER_REGEN_DISABLED, "100% pull opacity must be free")
+    target, focus, P.PlatePrefix, M.unitEvents, UnitAffectingCombat = oldTarget, oldFocus, oldPrefix, oldEvents, combatAPI
 end
 
 do
@@ -1341,6 +1443,63 @@ for _, forever in ipairs({ false, true }) do
         assert(frame.alpha == 1, "a neutral that joined the fight stayed hidden like the neutrals" .. where)
         if inCombat then EndCombat() end
         assert(frame.alpha == 1 and outer.hitPoints == native, "a neutral that joined the fight has no click area" .. where)
+        X.Restore(frame)
+        healthFraction[unit] = .10
+        local execute, visual, calls = P.ExtensionEffects.Execute, nil, 0
+        P.ExtensionEffects.Execute = function(state)
+            calls = calls + 1
+            execute(state)
+            visual = state.executeVisual
+        end
+        Appear("neutralNpc", inCombat, { neutralContextEnabled = false, enemyContextEnabled = false,
+            neutralExecutePulseEnabled = true, enemyExecutePulseEnabled = false })
+        assert(calls == 1, "initial pulse should run once" .. where)
+        assert(visual.gate.shown and visual.animation.playing and visual.gate.alpha == .6, "missing initial neutral pulse" .. where)
+        local change = assert(X.NeutralHandler(), "pulse-only transition has no event handler")
+        for _, event in ipairs({ "UNIT_FLAGS", "UNIT_THREAT_LIST_UPDATE" }) do
+            local before = reads.health
+            fighting = true
+            change(M, event, unit)
+            assert(frame.alpha == 1 and not visual.gate.shown and not visual.animation.playing and reads.health == before,
+                event .. " left the neutral pulse on an enemy" .. where)
+            fighting = false
+            change(M, event, unit)
+            change(M, event, unit)
+            assert(frame.alpha == 1 and visual.gate.shown and visual.animation.playing and reads.health == before + 1,
+                event .. " did not restore the neutral pulse exactly once" .. where)
+        end
+        combat, frame.protected, fighting = true, true, true
+        change(M, "UNIT_FLAGS", unit)
+        assert(M.pendingPlates[frame] and visual.gate.shown, "protected pulse change was not deferred")
+        EndCombat()
+        assert(not visual.gate.shown and not visual.animation.playing, "deferred pulse survived combat")
+        X.Restore(frame)
+        local pooled = visual
+        fighting, frame.protected, M.config.neutralExecutePulseEnabled = false, false, false
+        X.Configure(M)
+        combat = inCombat
+        Apply(frame, bar, castingBar, "enemy", unit)
+        assert(visual == pooled and not visual.gate.shown, "inactive pulse was not reused" .. where)
+        calls = 0
+        for _, event in ipairs({ "UNIT_FLAGS", "UNIT_THREAT_LIST_UPDATE" }) do
+            fighting = true
+            change(M, event, unit)
+            fighting = false
+            change(M, event, unit)
+            assert(calls == 0, event .. " updated a pooled pulse with both settings off" .. where)
+        end
+        P.ExtensionEffects.Execute = execute
+        X.Restore(frame)
+        healthFraction[unit] = secret
+        Appear("neutralNpc", inCombat, { neutralContextEnabled = true, neutralExecutePulseEnabled = true, enemyNpcCastVisibility = 2 })
+        fighting = true
+        change(M, "UNIT_FLAGS", unit)
+        assert(frame.alpha == 0, "inactive enemy stayed visible" .. where)
+        local before = reads.health
+        fighting = false
+        change(M, "UNIT_FLAGS", unit)
+        assert(frame.alpha == 1 and reads.health == before + 1, "joint visibility and scope change must sample secret health once" .. where)
+        healthFraction[unit] = nil
         X.Restore(frame)
         Appear("neutralNpc", inCombat, { neutralContextEnabled = true, focusReminderEnabled = true })
         for _ = 1, 2 do

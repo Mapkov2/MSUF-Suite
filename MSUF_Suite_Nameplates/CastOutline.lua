@@ -111,12 +111,49 @@ local function TargetState(state, targeted)
     end
     return targeted, known
 end
+-- The native setters run at cast start and when Blizzard updates a highlight.
+-- A stop can leave a castbar visible for its fade or interrupt feedback.
+local function MarkerSignal(icon, cast, signal)
+    local casting, channeling = cast.casting, cast.channeling
+    if not ((Public(casting) and casting == true) or (Public(channeling) and channeling == true)) then
+        icon:SetAlpha(0)
+    elseif not NS.IsSecret(signal) then
+        icon:SetAlpha(signal == true and 1 or 0)
+    else
+        local caps = NS.Client.SecretCaps
+        if caps and not NS.Client.HasSecretCaps(signal, caps.Toggle) then
+            icon:SetAlpha(0)
+        else
+            icon:SetAlphaFromBoolean(signal, 1, 0)
+        end
+    end
+end
+
+local function OnImportantChanged(cast, important)
+    local state = states[cast]
+    if not state or not state.importantActive then return end
+    if not Mutable(cast) then return private.Textures.DeferCast(cast) end
+    MarkerSignal(state.importantIcon, cast, important)
+end
+
+local function OnMarkerStop(cast)
+    local state = states[cast]
+    if not state or not (state.importantActive or state.onYouActive) then return end
+    if not Mutable(cast) then return private.Textures.DeferCast(cast) end
+    if state.importantActive then state.importantIcon:SetAlpha(0) end
+    if state.onYouActive then state.onYouIcon:SetAlpha(0) end
+end
+
 local function OnTargetChanged(cast, targeted)
     local state = states[cast]
-    if not state or not state.targetActive then return end
+    if not state or not (state.targetActive or state.onYouActive) then return end
     if not Mutable(cast) then
         private.Textures.DeferCast(cast)
         return
+    end
+    if state.onYouActive then
+        MarkerSignal(state.onYouIcon, cast, targeted)
+        if not state.targetActive then return end
     end
     local known, pending
     targeted, known, pending = TargetState(state, targeted)
@@ -126,6 +163,51 @@ local function OnTargetChanged(cast, targeted)
         PaintSecret(state, targeted, state.booleanColor)
     else
         PaintEdges(cast, state, targeted, known)
+    end
+end
+
+local function HookTarget(cast, state)
+    if state.targetHooked then return end
+    hooksecurefunc(cast, "SetIsHighlightedCastTarget", OnTargetChanged)
+    state.targetHooked = true
+end
+
+local function PaintMarkers(cast, state, settings)
+    local important = settings and settings.importantMarker
+    local onYou = settings and settings.onYouMarker
+    if important or onYou then
+        local protected = cast:IsProtected()
+        if not Public(protected) or protected ~= false then important, onYou = nil, nil end
+    end
+    local warning = NS.NameplateCastWarning
+    if important then
+        if not state.importantHooked then
+            hooksecurefunc(cast, "SetIsHighlightedImportantCast", OnImportantChanged)
+            state.importantHooked = true
+        end
+        if settings ~= state.settings or not state.importantActive then
+            state.importantIcon = warning.PlaceMarker(state.importantIcon, cast, important,
+                settings.importantColor, settings.importantSize, settings.importantPosition)
+        end
+        MarkerSignal(state.importantIcon, cast, cast:GetIsHighlightedImportantCast())
+    elseif state.importantActive then
+        state.importantIcon:SetAlpha(0)
+    end
+    if onYou then
+        HookTarget(cast, state)
+        if settings ~= state.settings or not state.onYouActive then
+            state.onYouIcon = warning.PlaceMarker(state.onYouIcon, cast, onYou, settings.onYouColor,
+                settings.onYouSize, settings.onYouPosition, settings.importantPosition, settings.importantSize)
+        end
+        MarkerSignal(state.onYouIcon, cast, cast:GetIsHighlightedCastTarget())
+    elseif state.onYouActive then
+        state.onYouIcon:SetAlpha(0)
+    end
+    state.importantActive, state.onYouActive = important, onYou
+    if (important or onYou) and not state.stopHooked then
+        hooksecurefunc(cast, "PlayFinishAnim", OnMarkerStop)
+        hooksecurefunc(cast, "PlayInterruptAnims", OnMarkerStop)
+        state.stopHooked = true
     end
 end
 
@@ -146,10 +228,7 @@ local function PaintNativeTarget(cast, state, replace, reset)
     if not Public(protected) or protected ~= false then return true end
     if not NativeAlpha(state, "targetAlpha", region, true) then return false end
     state.targetRegion = region
-    if not state.targetHooked then
-        hooksecurefunc(cast, "SetIsHighlightedCastTarget", OnTargetChanged)
-        state.targetHooked = true
-    end
+    HookTarget(cast, state)
     return true
 end
 
@@ -180,14 +259,16 @@ function Outline.Paint(cast, settings, reset)
     local width = settings and settings.outlineSize
     local replace = settings and settings.targetHighlight == true
     local slanted = settings and settings.slanted == true or false
+    local markers = settings and (settings.importantMarker or settings.onYouMarker)
     local state = states[cast]
     if not state then
-        if width == nil and not replace and not slanted then return true end
+        if width == nil and not replace and not slanted and not markers then return true end
         state = {}
         states[cast] = state
     end
     local shapeDone = SetShape(cast, state, slanted, settings and settings.slantedDirection)
     local targetDone = PaintNativeTarget(cast, state, replace, reset)
+    if markers or state.importantActive or state.onYouActive then PaintMarkers(cast, state, settings) end
     state.targetActive = replace and state.targetRegion ~= nil
     state.settings, state.width = settings, width or 0
     if state.width > 0 or state.targetActive then

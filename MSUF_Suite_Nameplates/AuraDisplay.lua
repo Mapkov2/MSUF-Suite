@@ -382,8 +382,7 @@ local function Initialize(record, button, slot, anyGroup, group)
     if slot then button:SetAllPoints(slot.anchor) end
     StylePart(record, part)
     button:SetTooltipAnchorPoint("ANCHOR_BOTTOMRIGHT")
-    -- Bind last. Blizzard seals bound regions and seals the button after
-    -- initializeFrame returns. Future paints never inspect aura state.
+    -- Bind last. Blizzard seals bound regions and seals the button after initializeFrame returns. Future paints never inspect aura state.
     button:SetIcon(part.icon)
     button:SetDurationCooldown(part.cooldown)
     DurationText(part, record.c.timeDecimals)
@@ -448,8 +447,7 @@ local function Slots(state, record, c, batch)
         anchor:SetShown(record.shown == true)
         local old, candidate = slot.candidate, fixed.candidate
         if not old then
-            record.frame:AddAuraSlot(slot.key, row.filter, { candidateFilters = candidate,
-                sortMethod = AuraContainerSortMethod.ExpirationOnly,
+            record.frame:AddAuraSlot(slot.key, row.filter, { candidateFilters = candidate, sortMethod = AuraContainerSortMethod.ExpirationOnly,
                 initializeFrame = function(button) Initialize(record, button, slot) end })
         else
             if old.maxDuration ~= candidate.maxDuration or not SameIDs(old.includeSpellIDs, candidate.includeSpellIDs)
@@ -476,8 +474,7 @@ end
 -- Flow packs active auras. Auras from every player need a separate group and filter.
 local function Group(record, c, name, index, filter, candidate, count, anyGroup, emphasis)
     local frame = record.frame
-    -- The limit is set before the group exists: Blizzard may make buttons at once.
-    -- A group that is still short after its buttons fill is ramped by Initialize.
+    -- The limit is set before the group exists: Blizzard may make buttons at once. A group that is still short after its buttons fill is ramped by Initialize.
     if not record.groups[name] then
         if count == 0 then return end
         record.want[name], record.made[name] = count, record.made[name] or 0

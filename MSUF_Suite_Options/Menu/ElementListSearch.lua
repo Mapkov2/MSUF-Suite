@@ -109,16 +109,16 @@ local function Arrange(panel, units)
     table.sort(units, ByRank)
 end
 
--- The units of the typed text on the shown scope: built once per text and scope.
+-- Keep the results for this text and scope until the provider reports a change.
 local function View(panel)
     local find, api = panel.find, panel.model.SEARCH
     local scope = api.Scope()
     local view = find.view
-    if view and view.scope == scope then return view end
+    if view and view.scope == scope and (not api.Current or api.Current(view.revision)) then return view end
     local here, other = api.Units(find.raw)
     Arrange(panel, here)
     Arrange(panel, other)
-    view = { scope = scope, here = here, other = other }
+    view = { scope = scope, here = here, other = other, revision = api.revision }
     find.view = view
     return view
 end
@@ -464,6 +464,7 @@ end
 
 -- The result list for the typed text, in place of the list (List.Layout calls it while panel.query is set).
 function List.LayoutResults(panel, width)
+    if panel.model.SEARCH.Current and P.Combat() then return end
     local find = panel.find
     Begin(panel)
     local keys = math.max(FOOTER_HEIGHT, math.ceil(find.footer:GetStringHeight() or 0) + PAD)

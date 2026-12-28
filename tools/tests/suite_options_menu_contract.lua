@@ -67,8 +67,13 @@ local function Widget(kind)
     function w:SetFrameLevel(value) self.level = value end
     function w:CreateLine() return Widget("Line") end
     function w:SetSize(a, b) self.width, self.height = a, b end
+    function w:GetSize() return self:GetWidth(), self:GetHeight() end
     function w:ClearAllPoints() self.points = {} end
     function w:SetPoint(...) self.points[#self.points + 1] = { ... } end
+    function w:GetPoint(index)
+        local point = self.points[index or 1]
+        if point then return unpack(point, 1, 5) end
+    end
     function w:GetNumPoints() return #self.points end
     function w:StartMoving() self.moving = true end
     function w:StopMovingOrSizing() self.moving = false end
@@ -1754,6 +1759,78 @@ do (function()
     S.Confirm, ReloadUI, InCombatLockdown, S.HideQuestion = oldConfirm, oldReload, oldCombat, oldHide
     current = previousCurrent
     optionsNS.Refresh()
+end)() end
+-- A whole HUD change has one reload decision, even though each module reports its own change.
+do (function()
+    local switch, page = optionsNS.ModuleSwitch, "suite_hud"
+    local tracker, hud = "options:quest-tracker-reload", "options:module-switch-reload"
+    local saved, confirm, hide, set = historyProvider.capture(), S.Confirm, S.HideQuestion, S.Set
+    local open, asked, reload, reloads = {}, 0, ReloadUI, 0
+    ReloadUI = function() reloads = reloads + 1 end
+    S.Confirm = function(key, data)
+        open[key] = data
+        if key == tracker or key == hud then asked = asked + 1 end
+    end
+    S.HideQuestion = function(key) open[key] = nil end
+    assert(S.trackerAtLogin and set("objectives", "enabled", true) and set("announcements", "enabled", true))
+    assert(set("afkScreen", "enabled", false))
+    optionsNS.Confirm("other", "Other?", function() end)
+    assert(switch.Set(page, false) and not switch.On(page))
+    Suite.Options.RefreshAll()
+    assert(asked == 1 and open[hud] and not open[tracker], "HUD off must only ask for the HUD reload")
+    assert(switch.Set(page, true) and not open[hud] and not open[tracker])
+    assert(S.Config("objectives").enabled and S.Config("announcements").enabled and S.Config("afkScreen").enabled == false,
+        "HUD on must preserve a module that was already off")
+    assert(set("objectives", "enabled", false) and asked == 2 and open[tracker], "tracker-only change missed its prompt")
+    local trackerOff = historyProvider.capture()
+    assert(switch.Set(page, false) and asked == 3 and open[hud] and not open[tracker], "HUD off left an earlier tracker prompt")
+    assert(switch.Set(page, true) and S.Config("objectives").enabled == false and not open[hud] and open[tracker],
+        "HUD on lost the earlier unanswered tracker question")
+    assert(switch.Set(page, false) and historyProvider.restore(trackerOff) and not open[hud] and open[tracker],
+        "Undo of HUD off lost the earlier tracker question")
+    local dismissed = open[tracker]
+    open[tracker] = nil
+    dismissed.cancelCallback()
+    assert(switch.Set(page, false) and switch.Set(page, true) and not open[tracker],
+        "restoring HUD reopened a declined tracker question")
+    assert(set("objectives", "enabled", true))
+    local allOn = historyProvider.capture()
+    assert(switch.Set(page, false) and set("announcements", "enabled", true))
+    assert(switch.On(page) and not open[hud] and open[tracker], "enabling a different HUD member lost the tracker reload")
+    local trackerAnswer = open[tracker]
+    open[tracker] = nil
+    trackerAnswer.callback()
+    assert(reloads == 1 and historyProvider.restore(allOn))
+    assert(switch.Set(page, false))
+    local off, question = historyProvider.capture(), open[hud]
+    assert(historyProvider.restore(off) and open[hud] == question and not open[tracker], "Undo replaced the HUD prompt")
+    open[hud] = nil
+    question.callback()
+    assert(reloads == 2, "same-profile restore left an unusable HUD reload")
+    assert(historyProvider.restore(allOn) and not open[tracker])
+    assert(switch.Set(page, false))
+    local skipped = open[hud]
+    open[hud] = nil
+    skipped.cancelCallback()
+    assert(set("announcements", "enabled", true) and not open[tracker], "a declined HUD question led to another prompt")
+    assert(historyProvider.restore(allOn))
+    assert(set("minimap", "enabled", true) and switch.Set(page, false))
+    assert(switch.Set("suite_minimap", false) and switch.Set("suite_minimap", true))
+    assert(open[tracker] and not open[hud], "a later page switch swallowed the unresolved tracker reload")
+    assert(historyProvider.restore(allOn) and not open[tracker])
+    local beforePartial = asked
+    S.Set = function(id, key, value)
+        if id == "announcements" and key == "enabled" and value == false then return false, "refused" end
+        return set(id, key, value)
+    end
+    assert(not switch.Set(page, false) and switch.On(page), "a partial HUD change claimed success")
+    S.Set = set
+    assert(not S.Config("objectives").enabled and asked == beforePartial + 1 and open[tracker] and not open[hud],
+        "a partial HUD change must still ask for the tracker's reload")
+    assert(open["options:other"], "the HUD switch closed an unrelated question")
+    optionsNS.HideQuestion("other")
+    assert(historyProvider.restore(saved) and not open[tracker], "restoring the HUD left a tracker question")
+    S.Confirm, S.HideQuestion, ReloadUI = confirm, hide, reload
 end)() end
 if arg[3] == "ownership" then
     return { Suite = Suite, P = optionsNS, M = M, S = S, widgets = registeredControls,
@@ -4004,9 +4081,13 @@ do
         assert(ui.body._selectedHandle == shield and optionsNS.NameplatesElements.ForHandle(shield).key == "castShield"
             and ui.inspector.part and (ui.inspector.part.key == "cast" or ui.inspector.part.key == "castShield"),
             "Cast shield did not open its options")
+        -- Selecting the shield forces an uninterruptible sample. Release it before checking the visible icon.
+        assert(not spellIcon:IsShown() and shield:IsShown(), "shield selection lost its cast state")
+        assert(plateNav.SelectPart("plate") and PlatePart() == "plate")
         NamePlateSetupOptions.spellNameInsideCastBar = true
         ui.uninterruptible = false
         ui:Paint()
+        assert(spellIcon:IsShown() and not shield:IsShown(), "leaving the shield did not restore the interruptible cast")
         assert(spellIcon.points[1][1] == "LEFT" and text.points[1][3] == "LEFT"
             and text.points[1][4] == 4 and text.points[1][5] == 14,
             "inside cast preview retained the outside cast baseline")

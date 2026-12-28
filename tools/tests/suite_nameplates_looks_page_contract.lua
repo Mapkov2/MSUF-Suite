@@ -735,6 +735,89 @@ local friend = preview.samplesByPrefix.friendly
 Check(preview.selectionDef and preview.selectionDef.key == "name", "Friendly did not open on Name")
 Check(friend.peers and #friend.peers == 3 and friend.peers[1]:IsShown() and not friend.raid:IsShown(),
     "Friendly needs four names without a default raid mark")
+do
+    local config = P.S.Config(ID)
+    local oldLook, oldMode, oldClass = config.friendlyLook, config.friendlyNamesOnly, config.friendlyNameClassColor
+    local oldEnabled, oldColor = config.friendlyNameColorEnabled, config.friendlyNameColor
+    local function CheckColor(label, red, green, blue, alpha)
+        local r, g, b, a = label:GetTextColor()
+        Check(label:IsShown() and math.abs(r - red) + math.abs(g - green) + math.abs(b - blue) < .01
+            and (not alpha or a == alpha), "wrong friendly preview color for " .. label:GetText() .. " in look " .. config.friendlyLook)
+    end
+    local function CheckAll(...)
+        preview:Paint()
+        Check(friend.name:IsShown() and friend.metrics.namesOnly, "expected four visible friendly names")
+        Check(friend.nameText:GetText() == Suite.NameplateText.Sample("friendly"), "friendly sample name changed")
+        CheckColor(friend.nameText, ...)
+        for _, peer in ipairs(friend.peers) do CheckColor(peer, ...) end
+    end
+    local function CheckBar(...)
+        preview:Paint()
+        Check(friend.name:IsShown() and not friend.metrics.namesOnly, "the main name must stay visible with the bar")
+        CheckColor(friend.nameText, ...)
+        for _, peer in ipairs(friend.peers) do Check(not peer:IsShown(), "extra names shown with the bar") end
+    end
+    config.friendlyLook, config.friendlyNamesOnly, config.friendlyNameClassColor = 1, 2, 2
+    config.friendlyNameColorEnabled = false
+    preview:Paint()
+    CheckColor(friend.nameText, .25, .78, .92)
+    CheckColor(friend.peers[1], .96, .55, .73)
+    config.friendlyNamesOnly, config.friendlyNameClassColor = 4, 3
+    CheckBar(1, 1, 1)
+    config.friendlyNamesOnly = 2
+    CheckAll(1, 1, 1)
+    config.friendlyNameClassColor = 2
+    preview:Paint()
+    CheckColor(friend.nameText, .25, .78, .92)
+    config.friendlyNameClassColor = 3
+    CheckAll(1, 1, 1)
+    CheckAll(1, 1, 1)
+    config.friendlyLook, config.friendlyNameColorEnabled, config.friendlyNameColor = 3, true, "ff00ff"
+    CheckAll(1, 0, 1)
+    config.friendlyNamesOnly = 4
+    CheckBar(1, 0, 1)
+    config.friendlyLook, config.friendlyNameColorEnabled = 1, false
+    CheckBar(1, 1, 1)
+    config.friendlyNamesOnly, config.friendlyLook, config.friendlyNameColorEnabled = 2, 3, true
+    CheckAll(1, 0, 1)
+    config.friendlyLook, config.friendlyNameColorEnabled = 1, false
+    CheckAll(1, 1, 1)
+    -- Older hosts can lack both the name formatter and nameplate settings.
+    local bridge, shared = Suite.HostBridge, Suite.DB.nameplateShared
+    local formatter, settings = bridge.NameFormatter, bridge.NameplateSettingsGetter
+    local function Absent() end
+    bridge.NameFormatter, bridge.NameplateSettingsGetter, Suite.DB.nameplateShared = Absent, Absent, nil
+    config.friendlyLook, config.friendlyNameClassColor = 3, 2
+    preview:Paint()
+    Check(friend.metrics.view.look == 3 and not Suite.NameplateText.Shared(friend.metrics.view), "expected Custom without a name provider")
+    CheckColor(friend.nameText, .25, .78, .92)
+    CheckColor(friend.peers[1], .96, .55, .73)
+    config.friendlyNameClassColor = 3
+    CheckAll(1, 1, 1, 1)
+    config.friendlyNameColorEnabled = true
+    CheckAll(1, 0, 1)
+    config.friendlyNameColorEnabled = false
+    CheckAll(1, 1, 1, 1)
+    config.friendlyNamesOnly, config.friendlyNameColorEnabled = 4, true
+    CheckBar(1, 0, 1)
+    config.friendlyNameColorEnabled = false
+    CheckBar(1, 1, 1, 1)
+    Suite.DB.nameplateShared = { version = 1, nameplates = { fontOverride = true, fontTextAlpha = .75,
+        nameColorMode = "CUSTOM", nameColorR = .15, nameColorG = .35, nameColorB = .55 } }
+    CheckBar(.15, .35, .55, .75)
+    config.friendlyNamesOnly = 2
+    CheckAll(.15, .35, .55, .75)
+    config.friendlyNameColorEnabled = true
+    CheckAll(1, 0, 1, .75)
+    config.friendlyNameColorEnabled = false
+    CheckAll(.15, .35, .55, .75)
+    Suite.DB.nameplateShared = nil
+    CheckAll(1, 1, 1, 1)
+    bridge.NameFormatter, bridge.NameplateSettingsGetter, Suite.DB.nameplateShared = formatter, settings, shared
+    config.friendlyLook, config.friendlyNamesOnly, config.friendlyNameClassColor = oldLook, oldMode, oldClass
+    config.friendlyNameColorEnabled, config.friendlyNameColor = oldEnabled, oldColor
+    preview:Paint()
+end
 Workspace.Open("all")
 Check(not friend.cell:IsShown(), "friendly samples leaked onto All")
 Click(group.samples[5].hit)

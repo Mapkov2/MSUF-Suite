@@ -224,7 +224,10 @@ local function IdentityIcon(state, key, atlas, index)
     end
     local side = state.plan[state.scope]
     local region, size, x, y = icon.region, side.identitySize, side.identityX, side.identityY
-    if icon.atlas ~= atlas then region:SetAtlas(atlas) icon.atlas = atlas end
+    if icon.atlas ~= atlas then
+        if type(atlas) == "table" then NS.NameplateExtensions.PaintClassArt(region, atlas) else region:SetAtlas(atlas) end
+        icon.atlas = atlas
+    end
     if icon.size ~= size then region:SetSize(size, size) icon.size = size end
     if icon.x ~= x or icon.y ~= y or icon.index ~= index or icon.sizePos ~= size then
         region:ClearAllPoints()
@@ -241,9 +244,11 @@ function E.Identity(state)
     if mode > 1 and (state.kind == "enemyPlayer" or state.kind == "friendlyPlayer") then
         local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
         if not NS.IsSecret(restricted) and restricted == false then
-            if mode == 2 or mode == 4 then
+            if mode == 2 or mode >= 4 then
                 local _, class = UnitClass(state.unit)
-                if not NS.IsSecret(class) and type(class) == "string" and class ~= "" then classAtlas = GetClassAtlas(class) end
+                if not NS.IsSecret(class) and type(class) == "string" and class ~= "" then
+                    classAtlas = NS.NameplateExtensions.ClassArt(class, mode) or GetClassAtlas(class)
+                end
             end
             if mode == 3 or mode == 4 then
                 local faction = UnitFactionGroup(state.unit)
@@ -257,7 +262,81 @@ function E.Identity(state)
     IdentityIcon(state, "factionIcon", factionAtlas, classAtlas and 1 or 0)
 end
 
+-- A visibility change is painted by Presentation. An unchanged visible plate needs its new kind's effects once.
+function E.HealthVisuals(state, kindChanged)
+    local side, pulse, bar = state.plan[state.scope], state.executeVisual, state.changeBar
+    if not kindChanged or side.executeCurve or pulse and pulse.shown then E.Execute(state) end
+    if side.smoothHealth or bar and bar.active then E.HealthChange(state) end
+end
+
+function E.UpdateHealthChange(state, event)
+    local bar = state.changeBar
+    if event == "UNIT_MAXHEALTH" then return E.HealthChange(state) end
+    if P.ExtensionLayout.Mutable(state, bar) then
+        bar:SetValue(UnitHealth(state.unit), Enum.StatusBarInterpolation.ExponentialEaseOut)
+    end
+end
+
+local function HideTrail(state)
+    local bar = state.changeBar
+    if bar and bar.active and P.ExtensionLayout.Mutable(state, bar) then
+        bar:Hide()
+        bar.active = nil
+    end
+end
+
+-- A low-contrast, smoothly interpolated trace along the foot of the native
+-- bar. The current value, name, prediction and threat remain Blizzard's.
+function E.HealthChange(state)
+    local bar, health = state.changeBar, state.health
+    if not state.plan[state.scope].smoothHealth or state.visible == false or NameOnly(state) then
+        return HideTrail(state)
+    end
+    if not P.ExtensionLayout.Mutable(state, bar or health) then return end
+    if bar and bar.anchor ~= health and not P.ExtensionLayout.Mutable(state, health) then return end
+    if not bar then
+        bar = CreateFrame("StatusBar", nil, health)
+        bar:EnableMouse(false)
+        bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+        bar.trailFill, bar.trailAlpha = bar:GetStatusBarTexture(), 1
+        bar:SetStatusBarColor(.42, .78, 1, .84)
+        bar:SetHeight(2)
+        state.changeBar = bar
+    end
+    if bar.anchor ~= health then
+        if bar:GetParent() ~= health then bar:SetParent(health) end
+        bar:ClearAllPoints()
+        bar:SetPoint("BOTTOMLEFT", health, "BOTTOMLEFT")
+        bar:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT")
+        bar.anchor = health
+    end
+    local style = NS.NameplateStyle
+    local shaped, direction = style.NameplateShapeSettings(NS.NameplateKinds.Views[state.scope])
+    if shaped and type(direction) ~= "table" and NS.NameplateKinds.Side[state.scope] ~= "enemy" then shaped = false end
+    if shaped then
+        if not bar.mask then
+            bar.mask = style.CreateShapeMask(bar, direction)
+            bar.mask:ClearAllPoints()
+        elseif bar.direction ~= direction then
+            style.SetShapeMaskMedia(bar.mask, direction)
+        end
+        bar.mask:SetAllPoints(health)
+        if not bar.masked then bar.trailFill:AddMaskTexture(bar.mask) bar.masked = true end
+    elseif bar.masked then
+        bar.trailFill:RemoveMaskTexture(bar.mask)
+        bar.masked = nil
+    end
+    bar.direction = direction
+    bar:SetMinMaxValues(0, UnitHealthMax(state.unit))
+    bar:SetValue(UnitHealth(state.unit), Enum.StatusBarInterpolation.Immediate)
+    local show = not bar.active
+    bar.active = true
+    P.ExtensionLayout.TrailOpacity(bar, state.layerFade and state.layerFade.health or 1)
+    if show then bar:Show() end
+end
+
 function E.Hide(state)
+    HideTrail(state)
     E.EndInterrupt(state)
     local visual = state.executeVisual
     if visual then visual.animation:Stop() visual.gate:Hide() visual.playing, visual.shown = false, false end
@@ -268,6 +347,7 @@ function E.Hide(state)
 end
 
 local function OwnedAlpha(state, alpha)
+    if state.changeBar then state.changeBar:SetAlpha(alpha) end
     if state.labels then for _, label in pairs(state.labels) do label:SetAlpha(alpha) end end
     if state.focusLabel then state.focusLabel:SetAlpha(alpha) end
     if state.rangeLabel then state.rangeLabel:SetAlpha(alpha) end

@@ -38,8 +38,9 @@ local ENEMY = { key = "enemy", area = "enemies", title = "Enemy appearance", ope
         "enemyNativeBorderEnabled" } },
     { id = "frame", label = "Frame and highlights", help = "decor", keys = {
         "enemyOuterFrame", "enemyOuterFrameSize", "enemyShadowEnabled", "enemyGlowEnabled", "enemyGlowMode", "enemyEffectSize" } },
-    { id = "target", label = "Target arrows", keys = { "enemyTargetMarker", "enemyTargetStyle", "enemyTargetLayout",
-        "enemyTargetAnchor", "enemyTargetDirection", "enemyTargetMarkerSize" } },
+    { id = "target", label = "Target arrows", keys = { "enemyTargetMarker", "enemyTargetLockPulse", "enemyTargetStyle", "enemyTargetLayout",
+        "enemyTargetAnchor", "enemyTargetDirection", "enemyTargetMarkerSize", "enemyTargetLockRatio", "enemyTargetHeight",
+        "enemyTargetGap", "enemyTargetOutline", "enemyTargetOutlineColor", "enemyTargetOpacity" } },
 } }
 
 local function BaseSections()

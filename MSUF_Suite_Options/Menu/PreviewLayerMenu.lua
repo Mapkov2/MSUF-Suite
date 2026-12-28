@@ -200,6 +200,7 @@ function Menu.Descriptor(args)
     local id = "suite." .. args.module .. "." .. info.key
     return {
         id = id, settingKey = id, area = Menu.AREA[args.module], scope = args.scope, label = args.label,
+        rawLabel = info.rawLabel or args.rawLabel,
         value = Shown(Rank(info)), default = Shown(info.base), automatic = info.auto == true,
         enabled = args.enabled ~= false,
         edit = { kind = "external", module = args.module, key = info.key, set = function(_, layer)
@@ -210,8 +211,10 @@ function Menu.Descriptor(args)
 end
 
 local function Describe(opts, handle, info)
+    local label, raw = opts.label(handle)
+    raw = raw == true or nil
     return Menu.Descriptor({ module = opts.module, scope = opts.scope(handle),
-        label = Tr(opts.label(handle)), info = info, enabled = handle:IsVisible(),
+        label = raw and label or Tr(label), rawLabel = raw, info = info, enabled = handle:IsVisible(),
         write = function(value) return opts.write(handle, value) end })
 end
 

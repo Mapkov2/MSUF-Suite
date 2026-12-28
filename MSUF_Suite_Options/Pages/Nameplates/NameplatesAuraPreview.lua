@@ -138,6 +138,17 @@ local function PaintTextHandle(record, sample, plan, c, facts, previewText)
 end
 
 local function PaintContainer(record, sample, plan, c, facts, visible)
+    if facts.editor and c.kind == "custom" then
+        if record.scope ~= c.scope then record.scope, record.nameKey = c.scope, c.prefix .. "Name" end
+        local name = Model.CustomName(c.look, record.nameKey)
+        if name ~= record.name then
+            record.name = name
+            if record.bound then
+                record.frame._scopeLabel = name or Tr(c.label)
+                facts.editor:Rekey(record.frame)
+            end
+        end
+    end
     local previewText = facts.element == c.element .. "Time" and "Time" or facts.element == c.element .. "Stack" and "Stack"
     local selected = previewText or facts.element == c.element
     local shown = (c.enabled or selected) and facts.show ~= false and (c.kind ~= "dots" or facts.target == true or selected)
@@ -233,8 +244,9 @@ function UI.Render(editor, sample, metrics)
         local record = state.containers[container.key]
         if record then
             local prefix = Model.Prefix(scope, container)
+            record.bound = true
             editor:Bind(record.frame, sample.prefix .. "." .. container.element,
-                Tr(container.label), prefix .. "OffsetX", prefix .. "OffsetY", prefix, { scopeLabel = true })
+                record.name or Tr(container.label), prefix .. "OffsetX", prefix .. "OffsetY", prefix, { scopeLabel = true })
         end
     end
     state.bound = true

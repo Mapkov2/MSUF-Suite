@@ -183,7 +183,8 @@ local function Shown(scope)
     return list
 end
 local ENEMY = { "Whole nameplate", "Border and shadow", "Health bar", "Power bar", "Class resource", "Castbar", "Name",
-    "Health text", "Power text", "Debuffs", "Buffs", "Threat", "Target and focus", "Icons and texts" }
+    "Health text", "Power text", "Mythic+ enemy forces", "Quest objective progress", "Debuffs", "Buffs", "Threat",
+    "Target and focus", "Icons and texts" }
 local function CheckCaptions(list)
     local seen, bottom = {}, 0
     for _, row in ipairs(list) do
@@ -268,11 +269,12 @@ do
 end
 local rows = Shown("enemy")
 CheckCaptions(rows)
-for i, title in pairs({ [1] = "Frame", [3] = "Bars", [7] = "Text", [10] = "Auras", [12] = "Indicators" }) do
+for i, title in pairs({ [1] = "Frame", [3] = "Bars", [7] = "Text", [12] = "Auras", [14] = "Indicators" }) do
     local header = panel.headers[rows[i].def.group]
     Check(header.title:GetText() == title and header.count:GetText() == "", "wrong caption for " .. title)
 end
-for home, key in pairs({ threat = "enemyHighlightAggro", frame = "enemyOutlineMode" }) do
+for home, key in pairs({ threat = "enemyHighlightAggro", frame = "enemyOutlineMode",
+    forces = "enemyExtraTextForces", questProgress = "enemyExtraTextQuest" }) do
     local row = ByHome(rows, home)
     Check(row.switch and row.switch:IsShown() and model.Presence(ui, row.def) == key, row.label .. " needs its own switch")
 end
@@ -356,11 +358,27 @@ do
         Nav.SelectPart(part.key, { view = true })
         local handle = ui.kit.entries[scope .. "." .. part.key]
         Check(handle and handle.region:IsVisible(), scope .. " missing quest text")
+        local key = scope .. "ExtraTextQuestFormat"
+        Check(Nav.Reveal(key, { kind = scope, quiet = true }), "unreachable " .. key)
+        local original = config[key]
+        P.SetMany(ID, { [key] = 2 })
+        mw:RunTimers(1000)
+        Check(ui.samplesByPrefix[ui.sampleKind].extraText[3].label:GetText() == "6", "remaining preview " .. scope)
+        P.SetMany(ID, { [key] = original })
         assert(P.NameplatesSettingRows.SetPresence(part, scope, false))
         mw:RunTimers(1000)
         Check(not ui.statusSample and handle and not handle.region:IsVisible(), scope .. " kept disabled quest text")
     end
     P.SetMany(ID, saved)
+    Nav.SelectPart("health", { kind = "enemy" })
+    local old, active = config.enemyExtraTextForcesFormat, config.enemyExtraTextForces
+    Check(Nav.Reveal("enemyExtraTextForcesFormat", { kind = "enemy", quiet = true }), "M+ format is unreachable")
+    for mode, text in ipairs({ "+1.25%", "+5", "+5 (1.25%)" }) do
+        P.SetMany(ID, { enemyExtraTextForces = true, enemyExtraTextForcesFormat = mode })
+        mw:RunTimers(1000)
+        Check(ui.samplesByPrefix.enemy.extraText[10].label:GetText() == text, "forces preview " .. mode)
+    end
+    P.SetMany(ID, { enemyExtraTextForces = active, enemyExtraTextForcesFormat = old })
     Nav.SelectPart("health", { kind = "enemy" })
 end
 local castRow = ByHome(rows, "cast")

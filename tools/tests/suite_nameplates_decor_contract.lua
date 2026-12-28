@@ -64,6 +64,14 @@ assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("Core", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("Core", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/Nameplates.lua"))("Core", NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/NameplateDependencies.lua"))("Core", NS)
+do
+    local rules = NS.SuiteCatalog.nameplates.rules
+    local arrow = rules.enemyTargetStyle.choiceIcons[10]
+    assert(arrow:match("Chevron%.tga$") and NS.NameplateStyle.TargetLabels[10] == "MSUF arrow")
+    assert(rules.enemyFocusMarkerStyle.choiceIcons[2] == arrow and NS.NameplateStyle.MarkerLabels[2] == "MSUF arrow")
+    assert(rules.mouseoverMarkerStyle.choiceIcons[3] == arrow and NS.NameplateStyle.HoverLabels[3] == "MSUF arrow")
+    assert(rules.enemyCastImportantMarker.choiceIcons[3] == arrow and rules.enemyCastOnYouMarker.choiceIcons[3] == arrow)
+end
 local config = {}
 for key, rule in pairs(NS.SuiteCatalog.nameplates.rules) do config[key] = rule.default end
 config.nativeStyle, config.barGeometry = 2, 2
@@ -92,6 +100,12 @@ assert(s.combined.outer.host:IsVisible() and not (s.single.outer and s.single.ou
 assert(s.thresholdBar.value == .2 and s.threshold.points[1][3] == "TOPRIGHT")
 assert(s.focusMarker.points[1][3] == "LEFT" and s.focusMarker.points[1][4] == -56)
 assert(not s.finish and not p.texture, "a legacy setting revived the retired texture overlay")
+config.enemyFocusMarkerStyle = 5
+Draw.Paint(s, Draw.Plan(config, "enemy"), true, true, true)
+assert(s.focusMarker.texture:find("Slim.tga", 1, true), "focus shape not applied")
+config.enemyFocusMarkerStyle = 1
+Draw.Paint(s, p, true, true, true)
+assert(s.focusMarker.texture:find("Focus.tga", 1, true), "original focus diamond not restored")
 local count, before = #created, calls
 for _ = 1, 100 do Draw.Paint(s, p, true, true, true) end
 assert(#created == count and calls == before, "warm paint created objects or rewrote unchanged native properties")

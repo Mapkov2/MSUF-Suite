@@ -304,7 +304,7 @@ local SECTIONS = {
     nameplates = {
         { title = "Frame", keys = "plate frame" },
         { title = "Bars", keys = "health power classResource cast" },
-        { title = "Text", keys = "name healthText powerText" },
+        { title = "Text", keys = "name healthText powerText forces questProgress" },
         { title = "Auras", keys = "auras buffs" },
         { title = "Indicators", keys = "threat targetFocus icons" },
     },
@@ -495,7 +495,8 @@ end
 
 local function PickTile(mod, env, row, part, width, art)
     local scope = env.scope
-    local tile = T.Button(row.frame, mod.registry.Label(part, scope) or part.label, width, TILE_H)
+    local title = not mod.adapter.BindPickerLabels and mod.registry.Label(part, scope) or part.label
+    local tile = T.Button(row.frame, title, width, TILE_H)
     tile.part = part
     tile.fill = tile:CreateTexture(nil, "BACKGROUND", nil, 2)
     tile.fill:SetAllPoints(tile)
@@ -531,6 +532,14 @@ local function PickTile(mod, env, row, part, width, art)
     return tile
 end
 
+local function PlaceTiles(tiles, row, columns, width, height)
+    for index, tile in ipairs(tiles) do
+        tile:SetHeight(height)
+        local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
+        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), -line * (height + TILE_GAP))
+    end
+end
+
 function HomesList.PickerRow(mod, env, row, spec, art)
     art = art or mod.adapter.PickerArt
     local parts = {}
@@ -539,29 +548,33 @@ function HomesList.PickerRow(mod, env, row, spec, art)
     end
     local columns = math.max(1, math.min(3, math.floor((env.controlWidth + TILE_GAP) / 118)))
     local width = math.floor((env.controlWidth - TILE_GAP * (columns - 1)) / columns)
-    local tiles, height = {}, TILE_H
+    local tiles, height, bind = {}, TILE_H, mod.adapter.BindPickerLabels
     local initialFocus = env.ui and mod.inspector.Part(env.ui)
     for index, part in ipairs(parts) do
         local tile = PickTile(mod, env, row, part, width, art)
         local shown = PaintPick(mod, tile, initialFocus, env.scope)
         -- A hosted module:setting switch can become available on a repaint of this same row.
         local reserve = shown or mod.adapter.PresenceKey and part.presenceKey and part.presenceKey:find(":", 1, true)
-        height = math.max(height, art and tile:GetHeight() or PlainTileHeight(tile, width, reserve))
+        local needed = art and tile:GetHeight() or PlainTileHeight(tile, width, reserve)
+        if bind then tile.pickerHeight = needed end
+        height = math.max(height, needed)
         tiles[index], row.widgets[#row.widgets + 1] = tile, tile
     end
-    for index, tile in ipairs(tiles) do
-        tile:SetHeight(height)
-        local column, line = (index - 1) % columns, math.floor((index - 1) / columns)
-        tile:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 16 + column * (width + TILE_GAP), -line * (height + TILE_GAP))
-    end
+    local lines = math.ceil(#parts / columns)
+    PlaceTiles(tiles, row, columns, width, height)
+    if bind then bind(env, tiles, TILE_H, function(nextHeight)
+        if height == nextHeight then return end
+        if row.height then row.height = row.height + lines * (nextHeight - height) row.frame:SetHeight(row.height) end
+        height = nextHeight
+        PlaceTiles(tiles, row, columns, width, height)
+    end) end
     local function Paint()
         local focus = env.ui and mod.inspector.Part(env.ui)
         for _, tile in ipairs(tiles) do PaintPick(mod, tile, focus, env.scope) end
     end
     M.TrackRefresh(env.ctx, Paint)
-    -- EditorAllSettings repaints it on every layout: a new part in focus moves the highlight at once.
-    row.repaint = Paint
-    return -(math.ceil(#parts / columns) * (height + TILE_GAP))
+    row.repaint = Paint -- EditorAllSettings also moves the highlight on layout.
+    return -(lines * (height + TILE_GAP))
 end
 
 ------------------------------------------------------------------ headings

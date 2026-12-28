@@ -136,6 +136,63 @@ function L.Alpha(state, alpha, inRange, outMultiplier, injured)
     if alpha == 1 then state.baseAlpha, state.alpha, faded[uf] = nil, nil, nil end
 end
 
+-- No threat reads. Only a public, idle, attackable NPC qualifies, and an
+-- opaque target/focus comparison must never hide a selected plate.
+local function IdleNPC(state, checkedSelection)
+    if state.kind ~= "enemyNpc" and state.kind ~= "neutralNpc" then return false end
+    local unit = state.unit
+    local fighting = UnitAffectingCombat(unit)
+    if IsSecret(fighting) or fighting ~= false then return false end
+    local attackable = UnitCanAttack("player", unit)
+    if IsSecret(attackable) or attackable ~= true then return false end
+    if checkedSelection then return true end
+    local target = UnitIsUnit(unit, "target")
+    if IsSecret(target) or target ~= false then return false end
+    local focus = UnitIsUnit(unit, "focus")
+    return not IsSecret(focus) and focus == false
+end
+
+-- Only selected plates and those with a public negative answer can be classified.
+-- Reuse these two reads for the first paint. UNIT_FLAGS and combat changes invalidate idle.
+function L.ReadSelection(state, plan, scope, inCombat)
+    local fade = plan.opacity and plan.opacity[scope]
+    local pull = fade and fade.pull and (state.kind == "enemyNpc" or state.kind == "neutralNpc")
+    if not pull then
+        local target = plan.range and UnitIsUnit(state.unit, "target")
+        local focus = plan[scope].focusScale ~= 1 and UnitIsUnit(state.unit, "focus")
+        return plan.range and not IsSecret(target) and target == true, plan[scope].focusScale ~= 1 and not IsSecret(focus) and focus == true
+    end
+    local target = UnitIsUnit(state.unit, "target")
+    local focus = UnitIsUnit(state.unit, "focus")
+    local knownTarget, knownFocus = not IsSecret(target), not IsSecret(focus)
+    state.idle = nil
+    if inCombat then
+        state.idle = knownTarget and target == false and knownFocus and focus == false and IdleNPC(state, true)
+    end
+    return knownTarget and target == true, knownFocus and focus == true
+end
+
+function L.PlateOpacity(state, inCombat, selected)
+    local opacity = state.visible and state.opacity or 0
+    local fade = state.plateFade
+    if fade and not inCombat then
+        opacity = opacity * fade.ooc
+    elseif fade and fade.pull and opacity > 0 and not selected and not state.focus then
+        if state.idle == nil then state.idle = IdleNPC(state) end
+        if state.idle then opacity = opacity * fade.pull end
+    end
+    local rangeValue
+    local scope = state.interaction
+    if opacity > 0 and selected and scope and scope.range then
+        rangeValue = state.rangeValue
+        if not IsSecret(rangeValue) then
+            local range = state.range or 3
+            opacity = opacity * (range == 2 and scope.rangeAlpha or range == 3 and scope.rangeUnknownAlpha or 1)
+        end
+    end
+    L.Alpha(state, opacity, rangeValue, scope and scope.rangeAlpha or 1, state.injured)
+end
+
 local PREDICTION = { "totalAbsorb", "totalAbsorbOverlay",
     "myHealAbsorb", "myHealAbsorbLeftShadow", "myHealAbsorbRightShadow", "overAbsorbGlow", "overHealAbsorbGlow" }
 
@@ -176,6 +233,14 @@ function L.FadeText(state, label)
     if next(records) then state.layers = records end
 end
 
+-- The Suite owns this fill. Its alpha is a public per-kind setting, independent of the plate's visibility.
+function L.TrailOpacity(bar, alpha)
+    if bar.active and bar.trailAlpha ~= alpha then
+        bar.trailFill:SetAlpha(alpha)
+        bar.trailAlpha = alpha
+    end
+end
+
 local function RestoreLayers(state)
     local records = state.layers
     if records then
@@ -191,10 +256,13 @@ local function RestoreLayers(state)
     local bar = P.Power.EnemyBar(state.uf)
     if bar and bar.powerGradient then NS.NameplateStyle.Gradient.SetAlpha(bar.powerGradient, 1) end
     P.EasyFeatures.SetOpacity(state.uf, 1)
+    if state.changeBar then L.TrailOpacity(state.changeBar, 1) end
     state.layerFade, state.layerFill = nil, nil
 end
 
 function L.Layers(state, fade, force, hideHeals)
+    state.plateFade = fade
+    if fade and fade.wholeOnly then fade = nil end
     local applyHide = hideHeals and L.Mutable(state, state.health)
     if not fade then
         if state.layerFade or not hideHeals and state.layers then RestoreLayers(state) end
@@ -212,6 +280,7 @@ function L.Layers(state, fade, force, hideHeals)
     if state.layerFill and state.layerFill ~= fill then Layer(records, state.layerFill, 1) end
     state.layerFill = fill
     Layer(records, fill, fade.health)
+    if state.changeBar then L.TrailOpacity(state.changeBar, fade.health) end
     local background, hidden = health.bgTexture, P.Selection.hiddenBackground
     if not NS.IsSecret(background) then Layer(records, background, fade.background, hidden and hidden[background]) end
     if visual then
@@ -521,6 +590,7 @@ function L.Restore(state, releasing)
     L.Layers(state)
     L.Alpha(state, 1)
     state.healthAlphaValue, state.healthAlphaCurve, state.healthRangeCurve = nil, nil, nil
+    if state.changeBar and state.changeBar.active and not L.Mutable(state, state.changeBar) then return false end
     if state.nameAlphaRegion and not L.RestoreName(state) then return false end
     if state.baseScale ~= nil or state.baseCastLevel ~= nil or state.iconMoved or state.raidMoved then
         if not LayoutMutable(state) then return false end

@@ -249,6 +249,7 @@ EXTRA = {
     "suite_search_complete_contract.lua": [[flavor, "enUS", str(MSUF_80)] for flavor in FLAVORS],
     # Suite search results stay current while the menu is open and cost nothing in combat (8.0 host).
     "suite_search_alive_contract.lua": [[flavor, str(MSUF_80)] for flavor in FLAVORS],
+    "suite_search_words_contract.lua": [[flavor, str(MSUF_80)] for flavor in FLAVORS],
     # Every kick-glow lifecycle/strict case runs in the routine gate.
     "suite_cdm_kick_glow_contract.lua": [[str(MSUF_70), mode]
                                          for mode in ("normal", "cold", "stale", "effects", "provider")],

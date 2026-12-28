@@ -206,11 +206,12 @@ PixelUtil = { SetPoint = function(region, ...) region:SetPoint(...) end,
 local cvars = { nameplateStyle = "0" }
 C_CVar = { GetCVar = function(key) return cvars[key] end }
 EditModeManagerFrame = { IsEditModeActive = function() return false end }
-local plates, mouseover, scans = {}, nil, 0
+local plates, mouseover, scans, selectedPlate = {}, nil, 0, nil
 C_NamePlate = {
     GetNamePlates = function() scans = scans + 1; return plates end,
     GetNamePlateForUnit = function(unit)
         if unit == "mouseover" then return mouseover end
+        if unit == "target" then return selectedPlate end
         for _, plate in ipairs(plates) do if plate.unitToken == unit then return plate end end
     end,
 }
@@ -389,6 +390,24 @@ local highlightA = HighlightOf(healthA)
 assert(highlightA and highlightA.shown and highlightA.allPoints == healthA and highlightA.color[4] == .25,
     "the plate under the mouse is not highlighted")
 assert(not HighlightOf(healthB) and not HighlightOf(healthC), "a plate away from the mouse got a highlight")
+do
+    c.enemyMouseoverMarkerStyle, c.enemyMouseoverExcludeTarget = 2, true
+    module:Refresh()
+    local mark = assert(Child(healthA, function(t) return type(t.texture) == "string" and t.texture:find("Focus.tga", 1, true) end),
+        "no hover symbol")
+    assert(mark.shown and highlightA.shown)
+    selectedPlate = plateA
+    Fire("PLAYER_TARGET_CHANGED")
+    assert(not mark.shown and highlightA.shown, "exclusion must affect only the marker")
+    selectedPlate = nil
+    Fire("PLAYER_TARGET_CHANGED")
+    assert(mark.shown, "hover did not return under a stationary mouse")
+    Hover(nil)
+    assert(not mark.shown)
+    c.enemyMouseoverMarkerStyle, c.enemyMouseoverExcludeTarget = 1, false
+    module:Refresh()
+    Hover(plateA)
+end
 local quiet = Touched(healthC) + Touched(healthF)
 Hover(plateB)
 assert(not highlightA.shown and HighlightOf(healthB).shown, "the highlight did not move with the mouse")

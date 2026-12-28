@@ -50,7 +50,7 @@ Textures.Scope = CurrentScope
 
 local health = { page = "opt_bars", section = "suite_nameplate_health_textures",
     title = "Textures & Gradient",
-    legacy = { "nativeHealthFillTexture", "nativeHealthBackgroundTexture", "powerFillTexture",
+    legacy = { "healthChange", "nativeHealthFillTexture", "nativeHealthBackgroundTexture", "powerFillTexture",
         "powerBackgroundTexture", "nativeFocusHealthFillTexture", "barsOverride" } }
 local cast = { page = "opt_castbar", section = "suite_nameplate_cast_textures", title = "Nameplate castbar textures",
     legacy = { "nativeCastFillTexture", "nativeCastBackgroundTexture", "nativeCastFillColor", "nativeCastLockedColor" } }
@@ -388,7 +388,8 @@ local function Link(ctx, body, y, width, section, spec, label, legacyTarget)
 end
 
 function Textures.Link(ctx, body, y, width, section, isCast)
-    return Link(ctx, body, y, width, section, isCast and cast or health, isCast and OPEN_CAST or health.title)
+    local target = isCast and "nativeCastFillTexture" or "nativeHealthFillTexture"
+    return Link(ctx, body, y, width, section, isCast and cast or health, isCast and OPEN_CAST or health.title, target)
 end
 
 function Textures.LinkOutline(ctx, body, y, width, section)

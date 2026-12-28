@@ -547,7 +547,7 @@ function Chips.UpdateOffCover(mod, inspector, offDef, offPart, baseTop, subH, ta
     local off = offDef ~= nil
     inspector.partOff = off
     inspector.offKey = off and offDef.key or nil
-    inspector.offLabel = off and Tr(offPart and mod.registry.Label(offPart, inspector.kind) or offDef.label or "") or nil
+    inspector.offLabel = off and (offPart and P.EditorRegistry.DisplayLabel(mod, offPart, inspector.kind) or Tr(offDef.label or "")) or nil
     -- A homes page: only the module's or the home's own switch covers the column; another part of the home that is
     -- off (a picked tile, a section's part) locks only its sections (EditorAllSettings LockPart).
     local homes = off and offPart == inspector.part and P.EditorHomes.Of(mod)

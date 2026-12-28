@@ -327,9 +327,7 @@ end
 
 local function CancelQuestRefresh(module) module.questJob:Cancel() end
 
--- A quest log change can only change quest facts: each visible plate that
--- asks for them re-reads its quest state, and only a changed plate repaints
--- its health skin. Classification and markers stay cached.
+-- Recheck only quest-dependent plates. Keep classification and markers cached.
 local function RefreshQuests(module)
     for unit, uf in pairs(module.activeUnits) do
         local health = Safe(uf) and uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
@@ -383,10 +381,10 @@ local function OnTargetChanged(self)
     end
     if AuraDisplay.inUse ~= false then AuraDisplay.TargetChanged(current) end
     if Decor.inUse then Decor.TargetChanged(current) end
+    if Mouseover.listening then Mouseover.TargetChanged(current) end
     if previous and previous ~= current then RefreshTarget(previous, true) end
     self.nameOnlyTargetUF = current and RefreshTarget(current, true, "target") and current or nil
 end
-
 -- Faction repaints the plate, flags refresh the base role and threat checks only threat rules.
 local FACT_EVENTS = { UNIT_LEVEL = true, UNIT_CLASSIFICATION_CHANGED = true, UNIT_DISPLAYPOWER = true }
 
@@ -452,7 +450,9 @@ local function OnUnitChanged(module, event, unit)
     if role ~= module.roles[health] or markersChanged then RefreshRole(uf)
     elseif typeChanged and Names.typeColorInUse and Names.NameOnlyScope(uf) == "enemy" then
         RefreshRole(uf, true)
-    elseif not module.visuals[health] and (typeChanged or select(2, PlateStyling(uf))) then RefreshRole(uf) end
+    elseif not module.visuals[health] and (typeChanged or select(2, PlateStyling(uf))) then
+        RefreshRole(uf)
+    end
     return uf, health
 end
 

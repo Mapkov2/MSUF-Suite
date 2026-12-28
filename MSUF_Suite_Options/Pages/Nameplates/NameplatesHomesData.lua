@@ -132,9 +132,14 @@ Data.homes = {
     { key = "powerText", label = "Power text", switch = "powerText", lockSections = true, parts = { "powerText", "ExtraTextResource" },
         sections = { "+What it shows", "Only on mouseover", "Current and maximum text" },
         switches = { ["Only on mouseover"] = "*PowerTextMouseover", ["Current and maximum text"] = "*ExtraTextResource" } },
+    { key = "forces", label = "Mythic+ enemy forces", switch = "ExtraTextForces", parts = { "ExtraTextForces" },
+        sections = { "+What it shows", "+Place", "+Color" } },
+    { key = "questProgress", label = "Quest objective progress", switch = "ExtraTextQuest", parts = { "ExtraTextQuest" },
+        sections = { "+What it shows", "+Place", "+Color" } },
     { key = "cast", label = "Castbar", sub = "All plates", switch = "cast", headerColors = "Color",
+        styles = { ["Cast markers"] = "open" },
         parts = { "cast", "castText", "castTime", "castIcon", "castTarget", "castShield" },
-        sections = { "+What it shows", "+Color", "Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
+        sections = { "+What it shows", "+Color", "Cast markers", "Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
             "Spell name", "Cast time", "Spell icon" },
         switches = { ["Interrupted"] = "*InterruptFeedbackEnabled", ["Cast time"] = "*CastTimeEnabled" } },
     { key = "auras", label = "Debuffs", sub = "My DoTs, control, own rows", switch = "auras", picker = true,
@@ -142,19 +147,19 @@ Data.homes = {
         sections = AURA_SECTIONS },
     { key = "buffs", label = "Buffs", switch = "buffs", parts = { "buffs" },
         sections = { "+Which buffs", "+How they look", "Mouse" } },
-    { key = "targetFocus", label = "Target and focus", sub = "Arrows, border, bigger, dim others",
+    { key = "targetFocus", label = "Target and focus", sub = "Arrows, focus, mouseover, dim others",
+        styles = { ["Target arrows"] = "open" },
         parts = { "target", "targetBorder", "focusBorder", "mouseoverBorder", "highlightBorders", "targetScale",
             "focusMarker", "softTarget" },
-        sections = { "Target arrows", "Target border", "Focus border", "Mouseover border", "Border thickness and order",
-            "Bigger plates", "Dim the others", "Focus diamond", "Soft target icon" },
+        sections = { "Target arrows", "Focus marker", "Mouseover marker", "Target border", "Focus border", "Mouseover border",
+            "Border thickness and order", "Bigger plates", "Dim the others", "Soft target icon" },
         switches = { ["Target arrows"] = "*TargetMarker", ["Target border"] = "*HighlightTarget",
             ["Focus border"] = "*HighlightFocus", ["Mouseover border"] = "*HighlightMouseover",
-            ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim", ["Focus diamond"] = "*FocusMarker" } },
+            ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim", ["Focus marker"] = "*FocusMarker" } },
     { key = "icons", label = "Icons and texts", sub = "Raid marker, elite, quest, dead, AFK", picker = true,
         parts = { "raidIcon", "classification", "eliteMarker", "questMarker", "StatusLeader", "StatusAssist", "StatusRace",
             "StatusClass", "StatusGroup", "StatusDead", "StatusGhost", "StatusAFK", "StatusAFKTimer", "StatusDND",
-            "StatusCombat", "StatusRez", "StatusPvP", "StatusBossNumber", "identity", "ExtraTextTarget", "ExtraTextQuest",
-            "ExtraTextForces" },
+            "StatusCombat", "StatusRez", "StatusPvP", "StatusBossNumber", "identity", "ExtraTextTarget" },
         sections = { "+Place", "+Color", "+What it shows" } },
     { key = "frame", label = "Border and shadow", switch = "border", sub = "Backdrop, outer frame, glow",
         parts = { "border", "backdrop", "outerFrame", "shadow", "glow" },
@@ -164,7 +169,7 @@ Data.homes = {
 }
 -- Each home's symbol in the parts list (EditorHomesList): a key of MSUF 8.0's part symbols, or one of the page's own.
 Data.symbols = { plate = "Whole frame", health = "Health bar", power = "Power bar", classResource = "Class resource",
-    threat = "nameplates.threat", name = "Name",
+    threat = "nameplates.threat", name = "Name", forces = "Health text", questProgress = "Status icons",
     healthText = "Health text", powerText = "Power text", cast = "Castbar", auras = "Debuffs", buffs = "Buffs",
     targetFocus = "Member targets", icons = "Status icons", frame = "Border and shape" }
 -- Threat: a red "!" of two plain pieces (PartSymbols' piece format).
@@ -190,7 +195,7 @@ rules.plate = {
         .. " *PlateClickThrough *RangeAuto",
 }
 rules.health = {
-    ["Texture"] = "*BarsOverride *NativeHealthFillTexture *NativeFocusHealthFillTexture *NativeHealthBackgroundTexture",
+    ["Texture"] = "*BarsOverride *HealthChange *NativeHealthFillTexture *NativeFocusHealthFillTexture *NativeHealthBackgroundTexture",
     ["Color"] = "*BaseFillEnabled *BaseFillColor classColors *RoleColors *UnitFrameColors *BossColor *MinibossColor *CasterColor"
         .. " *MeleeColor *TrivialColor *QuestColor colors.npc.color.friendly",
     ["Other colors"] = "*TappedColor *FocusColor *NeutralColor",
@@ -229,6 +234,8 @@ rules.level = {
 rules.cast = {
     ["Look"] = "*CastWidthMode *CastForeground *NativeCastFillTexture *NativeCastBackgroundTexture *CastSeamLine",
     ["It targets you"] = "*CastTargetHighlightStyle enemyCastTargetHighlight",
+    ["Cast markers"] = "enemyCastImportantMarker enemyCastImportantMarkerColor enemyCastImportantMarkerSize enemyCastImportantMarkerPosition"
+        .. " enemyCastOnYouMarker enemyCastOnYouMarkerColor enemyCastOnYouMarkerSize enemyCastOnYouMarkerPosition",
     ["What it shows"] = "enemyCastImportant enemyCastDisplay",
     ["Color"] = "*NativeCastFillColor *NativeCastLockedColor",
     ["Interrupted"] = "*InterruptFeedbackEnabled *InterruptFeedbackShared *InterruptFeedbackDuration *InterruptFeedbackColor"
@@ -351,13 +358,14 @@ rules.questMarker = {
     ["What it shows"] = "*QuestMarker",
 }
 rules.target = {
-    ["Target arrows"] = "*TargetAnchor *TargetStyle *TargetLayout *TargetDirection *TargetColor *TargetMarker *TargetHideFriendly",
+    ["Target arrows"] = "*TargetAnchor *TargetStyle *TargetLayout *TargetDirection *TargetColor *TargetMarker *TargetLockPulse *TargetHideFriendly"
+        .. " *TargetMarkerSize *TargetLockRatio *TargetHeight *TargetGap *TargetOutline *TargetOutlineColor *TargetOpacity",
 }
 rules.classResource = {
     ["Class resource"] = "*TargetClassResource *TargetClassResourceWidth *TargetClassResourceHeight",
 }
 rules.focusMarker = {
-    ["Focus diamond"] = "*FocusMarkerColor *FocusMarker focusReminderEnabled focusReminderColor",
+    ["Focus marker"] = "*FocusMarkerStyle *FocusMarkerSize *FocusMarkerDirection *FocusMarkerColor *FocusMarker focusReminderEnabled focusReminderColor",
 }
 rules.threshold = {
     ["It can be executed"] = "*ThresholdWidth *ThresholdColor *ThresholdEnabled *ExecutePulseEnabled *ExecutePulsePercent *ExecutePulseAlpha"
@@ -442,7 +450,7 @@ rules.ExtraTextTarget = {
 rules.ExtraTextQuest = {
     ["Place"] = "*ExtraTextQuestAnchor",
     ["Color"] = "*ExtraTextQuestColor",
-    ["What it shows"] = "*ExtraTextQuestUnknown *ExtraTextQuest friendlyExtraTextQuest",
+    ["What it shows"] = "*ExtraTextQuestFormat *ExtraTextQuestUnknown *ExtraTextQuest friendlyExtraTextQuest",
 }
 rules.ExtraTextGuild = {
     ["Guild name"] = "*ExtraTextGuildAnchor *ExtraTextGuildColor *ExtraTextGuildUnknown *ExtraTextGuild",
@@ -466,7 +474,7 @@ rules.ExtraTextAbsorb = {
 rules.ExtraTextForces = {
     ["Place"] = "enemyExtraTextForcesAnchor",
     ["Color"] = "enemyExtraTextForcesColor",
-    ["What it shows"] = "enemyExtraTextForcesUnknown enemyExtraTextForces",
+    ["What it shows"] = "enemyExtraTextForcesFormat enemyExtraTextForcesUnknown enemyExtraTextForces",
 }
 rules.backdrop = {
     ["Backdrop"] = "*BackdropAlpha *BackdropColor *BackdropEnabled",
@@ -493,6 +501,7 @@ rules.focusBorder = {
     ["Focus border"] = "*FocusPatternTexture *FocusPatternAlpha *SelectionFocusColor *HighlightFocus",
 }
 rules.mouseoverBorder = {
+    ["Mouseover marker"] = "*MouseoverMarkerStyle *MouseoverMarkerPosition *MouseoverMarkerSize *MouseoverMarkerColor *MouseoverExcludeTarget",
     ["Mouseover border"] = "*MouseoverHighlight *HoverPatternTexture *HoverPatternAlpha *MouseoverHighlightColor *HighlightMouseoverColor"
         .. " *HighlightMouseover",
 }
@@ -518,5 +527,5 @@ rules.visibility = {
 }
 rules.opacity = {
     ["Opacity"] = "*FadeHealth *FadeHealthBackground *FadeKeepText *FadeKeepPrediction *FadePower *FadePowerBackground *FadeOutOfCombat"
-        .. " *FadeOutOfCombatAlpha",
+        .. " *FadeOutOfCombatAlpha *FadeNotInPull *FadeNotInPullAlpha",
 }

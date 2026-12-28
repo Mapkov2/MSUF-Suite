@@ -135,6 +135,12 @@ function Display.Prefix(scope, container)
     return "aura" .. scope.id .. container.id
 end
 
+-- An empty user label leaves the caller's own localized title in place.
+function Display.CustomName(config, key)
+    local name = config[key]
+    if type(name) == "string" and name ~= "" then return name end
+end
+
 -- Cold-built switches used by refresh and preview. Native aura rows have their own visibility.
 local visibleKeys = { all = {} }
 for _, scope in ipairs(Display.Scopes) do

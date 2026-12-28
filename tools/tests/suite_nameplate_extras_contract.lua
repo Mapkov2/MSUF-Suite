@@ -202,12 +202,17 @@ end
 do
     local options = { Suite = ns, NameplatesPreviewState = { Value = function(m, key) return m[key] end } }
     assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplatesPreviewDecor.lua"))("Options", options)
-    local metrics = { enemy = true, look = 3, enemyCastIconZoom = 200, castIconCombinedHeight = true }
-    local sample = { prefix = "enemy", metrics = metrics, castIconFill = Frame() }
-    options.NameplatesPreviewDecor.CastIcon(sample)
+    local metrics = { enemy = true, look = 3, styled = true, enemyCastIconZoom = 200, enemyCastIconRelativeAnchor = 1,
+        nativeBarHeight = 10, heightDelta = 1, castHeight = 12, castSpacing = 2, iconWidth = 15, iconHeight = 15,
+        view = { castIconCombinedHeight = true } }
+    local sample = { prefix = "enemy", metrics = metrics, castIconFill = Frame(), castIcon = Frame(), cast = Frame(), bar = Frame() }
+    local function Place(_, icon, ...) icon:ClearAllPoints() icon:SetPoint(...) end
+    options.NameplatesPreviewDecor.CastIcon(sample, Place)
+    assert(sample.castIcon.width == 25 and sample.castIcon.point[1] == "BOTTOMRIGHT")
     assert(math.abs(sample.castIconFill.coords[1] - .29) < 1e-6, "combined preview lost its tile crop")
-    metrics.castIconCombinedHeight = false
-    options.NameplatesPreviewDecor.CastIcon(sample)
+    metrics.view.castIconCombinedHeight = false
+    options.NameplatesPreviewDecor.CastIcon(sample, Place)
+    assert(sample.castIcon.width == 15 and sample.castIcon.point[1] == "TOPLEFT")
     assert(sample.castIconFill.coords[1] == .25, "native preview inherited the combined crop")
 end
 p.EasyFeatures.SetOpacity(uf,.5)

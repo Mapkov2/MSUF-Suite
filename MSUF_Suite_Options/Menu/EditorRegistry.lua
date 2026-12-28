@@ -42,8 +42,7 @@ local _, P = ...
 -- A part's own presence setting with two states (a switch, or a choice of two) has no row in the
 -- inspector: the parts list's switch is its one entry (a search hit on it flashes that switch and its
 -- hint becomes a note). A presence with more states (Action bars' "Show this bar") keeps its dropdown.
--- Part labels: adapter.PartLabel(part, scope) -> a name that follows the data on that scope
--- (registry.Label(part, scope); the parts list, the breadcrumb and both searches read it).
+-- PartLabel supplies a catalog label. DisplayLabel also accepts scoped, untranslated player names.
 local Registry = {}
 P.EditorRegistry = Registry
 Registry.GROUP_ORDER = { "size", "look", "colors", "text", "shown" }
@@ -355,8 +354,7 @@ local function GroupEntries(index, group, scope)
     return list
 end
 
------------------------------------------------------------------- lookups
--- Part by key (a retired part key gives the part that took it over).
+-- Lookups resolve retired part keys to their replacements.
 function Impl.Part(mod, key)
     if type(key) == "table" then return key end
     local index, retired = Build(mod), mod.spec.retired
@@ -368,6 +366,10 @@ function Impl.Label(mod, part, scope)
     if not part then return nil end
     local hook = mod.adapter.PartLabel
     return hook and hook(part, scope) or part.label
+end
+function Registry.DisplayLabel(mod, part, scope)
+    local hook = mod.adapter.CustomName
+    return hook and hook(part, scope) or P.Tr(mod.registry.Label(part, scope) or part.label)
 end
 function Impl.Scopes(mod) return Build(mod).scopes end
 function Impl.Bit(mod, scope) return Build(mod).bits[scope] end

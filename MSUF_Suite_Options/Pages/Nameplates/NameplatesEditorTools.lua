@@ -239,6 +239,13 @@ local SAMPLE_STATES = {
       end) },
     { key = "oocSample", label = "Out of combat", custom = true, write = Field("opacitySample"),
       read = function(ui) return ui.opacitySample == true end },
+    { key = "pullSample", label = "Not in pull", custom = true,
+      shown = function(ui) return ui.sampleKind == "enemy" end,
+      read = function(ui) return ui.opacitySample == "pull" end,
+      write = function(ui, on)
+          ui.opacitySample = on and "pull" or false
+          if on then ui.targetSample, ui.focusSample, ui.enemyPlayer = false, false, false end
+      end },
     -- The raid mark is a submenu of its own (RaidMenu); the switch stays for links.
     { key = "raidSample", label = "Raid mark", custom = true, write = SetRaid, submenu = true,
       read = function(ui) return RaidCurrent(ui) > 0 end },
@@ -397,7 +404,7 @@ end
 -- The common sample states as chips on the canvas, bottom left (a lit chip is on): Normal (the plain plate), My
 -- target, Casting, Has aggro and the mob type (its menu) on enemy plates; Normal, My target, In my group on friendly
 -- ones. The rarer states stay in the Sample menu. Over them, top left, the hint until a part is selected.
-local function Plain(ui) return not Target(ui) and not State().Get(ui, "mouseover") and not State().Get(ui, "ooc") end
+local function Plain(ui) return not Target(ui) and not State().Get(ui, "mouseover") and not ui.opacitySample end
 local function Normal(ui)
     if ui.sampleKind == "friendly" then return Plain(ui) and ui.friendlyOutsider == true end
     local defaultRole = ui.scope == "neutral" and 8 or nil

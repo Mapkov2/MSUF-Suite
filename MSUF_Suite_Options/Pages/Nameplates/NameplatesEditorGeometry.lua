@@ -264,7 +264,13 @@ local function SampleHandles(ui)
 end
 
 local function Label(handle)
-    return P.NameplatesElements.Label(P.NameplatesElements.ForHandle(handle), handle)
+    local def = P.NameplatesElements.ForHandle(handle)
+    if def and def.auraContainer and def.auraContainer.kind == "custom" then
+        local name = P.NameplatesRegistry.CustomName(def, handle._npScope)
+        if name then return name, true end
+        return Tr(P.NameplatesRegistry.Part(def.key).label)
+    end
+    return Tr(P.NameplatesElements.Label(def, handle))
 end
 
 function Geometry.LayerOptions(ui)
@@ -272,7 +278,7 @@ function Geometry.LayerOptions(ui)
     if not selected then return nil end
     return {
         module = ID, selected = selected, candidates = function() return SampleHandles(ui) end,
-        layer = Geometry.LayerInfo, label = function(handle) return Tr(Label(handle)) end,
+        layer = Geometry.LayerInfo, label = Label,
         scope = function(handle) return Geometry.PlateLabel(handle._npScope) end,
         select = function(handle) ui:Select(handle) end,
         write = function(handle, value)

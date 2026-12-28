@@ -4,18 +4,18 @@ local _, P = ...
 -- game draws them (DECISIONS.md "Outline", "True preview"; geometry-design.md
 -- new samples). Built on first use, repainted with the preview; nothing here
 -- runs per frame.
---   Extras.Ring(editor, s, m)        the highlight ring: target / focus / aggro /
+--   Extras.Ring(editor, s, m, on)    the highlight ring: target / focus / aggro /
 --                                    mouseover by the plate's state and priority
 --   Extras.RingColor(ui, side, kind) the ring a kind draws on this plate (the same
 --                                    test; NameplatesEditorLayers.Active uses it)
 --   Extras.Border(s, size, color)    the plain border, under a ring when one shows
 --   Extras.Hover(handle, on)         the mouse over the sample's health bar: the
---                                    mouseover wash and ring, no edit outline
+--                                    wash, ring and pattern, no edit outline
 --   Extras.BuildSoftTarget(s) / Extras.SoftTarget(editor, s)   the soft-target
 --                                    icon with the game's cursor art
 --   Extras.CastWarning(editor, s, m, style)   the cast-target warning outline
 --                                    (MSUF_Suite/Core/NameplateCastWarning.lua)
---   Extras.Paint(editor, s, m)       class resource pips and the PvP marker (with
+--   Extras.Paint(editor, s, m, on)   class resource pips and the PvP marker (with
 --                                    their Y-only handles), the threshold line's
 --                                    X-only handle, the execute pulse, the custom
 --                                    aura groups at their runtime layer (and the
@@ -74,7 +74,7 @@ end
 
 -- The ring the game draws on this plate now (Selection.lua): only the rings
 -- whose setting is on, by the plate's state; none on a plain plate.
-function Extras.Ring(editor, s, m)
+function Extras.Ring(editor, s, m, mouseover)
     local plan = not m.skinDisabled and not m.namesOnly and editor:LayerOn("health") and editor:LayerOn("highlightBorders")
         and RingPlan(m.barSettings, s.prefix)
     local color, selected
@@ -83,7 +83,7 @@ function Extras.Ring(editor, s, m)
         local aggro = s.prefix == "enemy" and Is(editor, "aggro")
         color, selected = Style.HighlightColor(plan, Is(editor, "target") and editor:LayerOn("targetBorder"),
             Is(editor, "focus") and editor:LayerOn("focusBorder"), aggro and editor:LayerOn("aggroBorder"),
-            Is(editor, "mouseover") and editor:LayerOn("mouseoverBorder"))
+            mouseover and editor:LayerOn("mouseoverBorder"))
     end
     s.customSelection = selected
     s.highlightColor, s.highlightSize = color, plan and plan.size
@@ -101,8 +101,16 @@ function Extras.Build(sample) hovers[sample.bar] = sample end
 
 -- The mouseover wash: an additive layer over the health bar (game setting
 -- mouseoverHighlight), shown while the mouse is over the bar.
-local function Wash(sample, on)
+local function Wash(sample, editor, on)
     local texture, m = sample.highlight, sample.metrics
+    local view = on and State.View(m.scope)
+    local show = view and view.look ~= 2 and view[sample.prefix] and (view.mouseoverMarkerStyle or 1) > 1
+        and not (view.mouseoverExcludeTarget and State.Get(editor, "target"))
+    if show or sample.hoverMarker then
+        local marker = sample.hoverMarker
+        if marker then marker._markerView = nil end
+        sample.hoverMarker = Style.Decor.HoverMarker(marker, sample.bar, show and view)
+    end
     if not (on and Get(m, "mouseoverHighlight") and Get(m, "look") ~= 2 and Get(m, sample.prefix)) then
         if texture then texture:Hide() end
         return
@@ -118,9 +126,13 @@ end
 
 function Extras.Mouseover(editor, s)
     local m = s.metrics
-    Wash(s, not m.skinDisabled and not m.namesOnly and State.Get(editor, "mouseover"))
+    local on = not m.skinDisabled and not m.namesOnly and State.Get(editor, "mouseover")
+    Wash(s, editor, on)
     if not m.barSettings then return end
-    Extras.Ring(editor, s, m)
+    if s.hoverPatternOrder and s.patternMouseover ~= on then
+        P.NameplatesPreviewDecor.PaintPattern(editor, s, m, on, s.hoverPatternOrder)
+    end
+    Extras.Ring(editor, s, m, on)
     Extras.Border(s, s.plainBorderSize or 0, s.plainBorderColor)
 end
 
@@ -150,6 +162,35 @@ end
 
 -- The sample's cast targets you (its cast target is your name), so the
 -- warning edge shows while the Suite warning style is on.
+local function CastMarkers(s, view, active, native)
+    local warning = P.Suite.NameplateCastWarning
+    local important, onYou
+    if active then important, onYou = warning.MarkerStyles(view) end
+    if important then
+        s.importantMarker = warning.PlaceMarker(s.importantMarker, s.castProgress, important,
+            view.enemyCastImportantMarkerColor, view.enemyCastImportantMarkerSize, view.enemyCastImportantMarkerPosition)
+        s.importantMarker:Show()
+    elseif s.importantMarker then
+        s.importantMarker:Hide()
+    end
+    -- PTR2 PlayerIsSpellTarget has no Toggle capability. Show the native indicator for that client.
+    if native and not s.nativeTargetMarker then
+        local region = s.castProgress:CreateTexture(nil, "OVERLAY")
+        region:SetAtlas("ui-hud-nameplates-targetedbyenemy")
+        region:SetAllPoints(s.castProgress)
+        s.nativeTargetMarker = region
+    end
+    if s.nativeTargetMarker then s.nativeTargetMarker:SetShown(not not native) end
+    if onYou and not P.Suite.Client.SecretCaps then
+        s.onYouMarker = warning.PlaceMarker(s.onYouMarker, s.castProgress, onYou,
+            view.enemyCastOnYouMarkerColor, view.enemyCastOnYouMarkerSize, view.enemyCastOnYouMarkerPosition,
+            important and view.enemyCastImportantMarkerPosition, view.enemyCastImportantMarkerSize)
+        s.onYouMarker:Show()
+    elseif s.onYouMarker then
+        s.onYouMarker:Hide()
+    end
+end
+
 function Extras.CastWarning(editor, s, m, style)
     -- Match EasyFeatures on the cast surface, independently of the warning edge.
     local showSeam = m.showCast and m.styled and m.view.castSeamLine == true or false
@@ -167,8 +208,12 @@ function Extras.CastWarning(editor, s, m, style)
         s.castSeamShown = showSeam
     end
     local Warning = P.Suite.NameplateCastWarning
-    local targeted = s.prefix == "enemy" and not m.skinDisabled and m.showCast == true
-        and Warning.Enabled(m.view) and not State.Get(editor, "interrupted")
+    local active = not m.skinDisabled and m.showCast == true and not State.Get(editor, "interrupted")
+    local targeted, highlight
+    if s.prefix == "enemy" and active then targeted, highlight = Warning.Enabled(m.view) end
+    local native = highlight and (P.Suite.Client.SecretCaps or not targeted)
+    if native then targeted = false end
+    CastMarkers(s, m.view, active, native)
     local size = style and style.outlineSize or 0
     if (size > 0 or targeted) and not s.castOutline then s.castOutline = P.NameplatesEditorTools.PixelBorder(s.castProgress) end
     local outline = s.castOutline
@@ -348,6 +393,32 @@ local function DurationBar(editor, s, container, record, prefix, edit)
     handle:Show()
 end
 
+local AURA_SAMPLE_IDS = { debuff = { 1714, 172, 589 }, buff = { 21562, 139 } }
+local function FilterAuraRow(group, spells, excluded, reverse)
+    if not excluded and not group.exclusions then return end
+    group.exclusions = excluded
+    local count, point = 0, reverse and "RIGHT" or "LEFT"
+    for index, slot in ipairs(group.icons) do
+        local show = not excluded or not excluded[spells[index]]
+        slot.edge:SetShown(show)
+        slot.icon:SetShown(show)
+        if slot.stack then slot.stack:SetShown(show) end
+        if show then
+            slot.edge:ClearAllPoints()
+            slot.edge:SetPoint(point, group, point, (reverse and -24 or 24) * count, 0)
+            count = count + 1
+        end
+    end
+    group:SetWidth(math.max(1, count * 24 - 2))
+end
+
+local function FilterAuras(sample)
+    local state = sample.auraPreviewState
+    local excluded = state and state.exclusions
+    FilterAuraRow(sample.auras, AURA_SAMPLE_IDS.debuff, excluded and excluded.debuff)
+    FilterAuraRow(sample.buffs, AURA_SAMPLE_IDS.buff, excluded and excluded.buff, true)
+end
+
 -- Custom aura groups at their runtime layer: on their wrapper, uf + 5 + layer
 -- (critic B4), as status items draw at cell + layer.
 local function AuraLayers(editor, s)
@@ -367,11 +438,32 @@ local function AuraLayers(editor, s)
     end
 end
 
-function Extras.Paint(editor, s, m)
+function Extras.Paint(editor, s, m, mouseover)
+    FilterAuras(s)
     Extras.ClassResource(editor, s, m)
     Extras.PvPMarker(editor, s, m)
     Extras.Threshold(editor, s)
     Extras.Execute(editor, s, m)
     AuraLayers(editor, s)
-    Wash(s, not m.skinDisabled and not m.namesOnly and State.Get(editor, "mouseover"))
+    Wash(s, editor, mouseover)
+end
+
+function Extras.HealthChange(s, enabled)
+    if enabled then
+        if not s.changeBar then
+            local bar = CreateFrame("StatusBar", nil, s.bar)
+            bar:EnableMouse(false)
+            bar:SetHeight(2)
+            bar:SetPoint("BOTTOMLEFT", s.bar, "BOTTOMLEFT")
+            bar:SetPoint("BOTTOMRIGHT", s.bar, "BOTTOMRIGHT")
+            bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+            bar:SetStatusBarColor(.42, .78, 1, .84)
+            bar:SetMinMaxValues(0, 100)
+            s.changeBar = bar
+        end
+        local bar = s.changeBar
+        bar.shapeMask = Style.ReplaceSlantedMask(bar:GetStatusBarTexture(), bar.shapeMask, s.border.paintSlantedRim and s.border.mask or nil)
+        bar:SetValue(s.state.health, Enum.StatusBarInterpolation.ExponentialEaseOut)
+        bar:Show()
+    elseif s.changeBar then s.changeBar:Hide() end
 end

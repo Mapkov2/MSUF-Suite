@@ -2101,7 +2101,38 @@ do
         assert(#bytes == 18 + 64 * 64 * 4 and bytes:byte(3) == 2 and bytes:byte(17) == 32
             and bytes:sub(13, 16) == string.char(64, 0, 64, 0), "invalid square RGBA target texture: " .. file)
     end
+    assert(#style.TargetLabels == 25, "missing original MSUF marker choices")
+    for choice = 16, 25 do
+        local cfg = style.TargetConfig({ enemyTargetStyle = choice, enemyTargetMarkerSize = 22,
+            enemyTargetLockRatio = false, enemyTargetHeight = 11, enemyTargetGap = 6, enemyTargetOutline = true,
+            enemyTargetOutlineColor = "203040", enemyTargetOpacity = 70 })
+        local m = assert(style.PaintTarget(visual, bar, true, cfg, uf))
+        assert(m.width == 22 and m.height == 11 and m.mirror.height == 11 and cfg.primaryX == -28)
+        assert(m._suiteAtlas.alpha == .7 and m._suiteOutline[1]:IsShown() and m.mirror._suiteOutline[1]:IsShown())
+        local name = m._suiteAtlas.texture:match("([^\\]+%.tga)$")
+        local file = assert(io.open(root .. "/MSUF_Suite/Media/Nameplates/" .. name, "rb"))
+        assert(file:seek("end") == 18 + 64 * 64 * 4)
+        file:close()
+        assert(style.PaintTarget(visual, bar, true, cfg, uf) == m)
+    end
+    for _, choice in ipairs({ 12, 13 }) do
+        local custom = style.TargetConfig({ enemyTargetStyle = choice, enemyTargetOutline = true })
+        local m = style.PaintTarget(visual, bar, true, custom, uf)
+        assert(m._suiteAtlas:IsShown() and not m.lines[1]:IsShown())
+        draw(choice, 2, 1, "ffffff")
+        assert(m.lines[1]:IsShown() and m.mirror.lines[1]:IsShown(), "resetting the outline hid the original line marker")
+        style.PaintTarget(visual, bar, true, custom, uf)
+        for _, outlined in ipairs({ true, false }) do
+            local border = style.TargetConfig({ enemyTargetStyle = 9, enemyTargetOutline = outlined })
+            style.PaintTarget(visual, bar, true, border, uf)
+        end
+        draw(choice, 2, 1, "ffffff")
+        assert(m.lines[1]:IsShown() and m.mirror.lines[1]:IsShown(), "border-only kept the previous marker's hidden lines")
+    end
+    local top = style.TargetConfig({ enemyTargetLayout = 1, enemyTargetAnchor = 2, enemyTargetGap = 9 })
+    assert(top.primaryY == 6, "spacing ignored single top anchor")
     local arrow = draw(10, 2)
+    assert(arrow.height == 16 and not arrow._suiteOutline[1]:IsShown() and arrow._suiteAtlas.alpha == 1)
     local left, right = arrow._suiteAtlas, arrow.mirror._suiteAtlas
     assert(left and right and left.texture == path .. "Chevron.tga" and right.texture == left.texture,
         "single target arrow did not use the Suite chevron")

@@ -170,12 +170,21 @@ function Roles.RetryQuests()
     return true
 end
 
-local function Incomplete(text)
+local function Incomplete(text, remaining)
     if not S.Public(text) or type(text) ~= "string" then return nil end
     local have, need = text:match("(%d+)%s*/%s*(%d+)")
-    if have then return tonumber(have) < tonumber(need) end
-    local percent = text:match("(%d+)%%")
-    return not percent or tonumber(percent) < 100
+    if have then
+        have, need = tonumber(have), tonumber(need)
+        if have >= need then return false end
+        if remaining then return true, tostring(need - have) end
+        return true
+    end
+    local percent = text:match("(%d+[.,]?%d*)%s*%%")
+    if not percent then return true end
+    local progress = tonumber(percent) or tonumber((percent:gsub(",", ".")))
+    if progress >= 100 then return false end
+    if remaining then return true, (100 - progress) .. "%" end
+    return true
 end
 Roles.QuestObjectiveIncomplete = Incomplete
 

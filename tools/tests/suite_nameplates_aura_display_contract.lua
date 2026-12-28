@@ -1579,7 +1579,10 @@ do
         end, Setting = function(scope, key) return P.Get("nameplates", NS.NameplateAuraDisplay.Own(NS.NameplateAuraDisplay.Scope(scope), key)) end,
             SampleScope = function(editor, side) return editor.scope or side end }
         P.NameplateFonts = { OwnsColor = function() return false end }
-        P.SetTranslatedText = function(f, text) f.text = text end
+        P.SetTranslatedText = function(f, text)
+            f.text = text
+            if text:find("My row - ", 1, true) then P.customHeading = f end
+        end
         P.Refresh = function() P.refreshes = P.refreshes + 1 for _, fn in ipairs(refreshers) do fn() end end
         P.Combat = function() return false end
         P.Get = function(_, key) local v = config[key] if v == nil then return spec.rules[key].default end return v end
@@ -1730,7 +1733,12 @@ do
         assert(P.gridKeys.auraFriendlyDebuffClickthrough and P.gridKeys.auraEnemyControlClickthrough
             and P.gridKeys.auraFriendlyCustom1Clickthrough and not P.gridKeys.auraClickthrough)
         -- search / preview jump selects plates, container and tool
+        config.auraFriendlyCustom2Name = "My row"
         sections[1].prepare("auraFriendlyCustom2Gap")
+        local heading = assert(P.customHeading, "the tool did not use the friendly row name")
+        config.auraFriendlyCustom2Name = ""
+        P.Refresh()
+        assert(heading.text:find("Custom 2 - ", 1, true) == 1, "the cached tool kept its old name")
         assert(P.revealed and P.refreshes >= 2)
         sections[1].prepare("auraEnemyDotsVisible")
         sections[1].prepare("auraEnemyDotsIDsRetail")   -- hidden list: no jump, no error
@@ -1763,9 +1771,19 @@ do
         config.auraEnemyDotsDisplay, config.auraEnemyDotsHideDuplicates = 2, true
         local sample = { prefix = "enemy", state = { target = true }, cell = Frame("Frame"), bar = Frame("Frame"), buffs = Frame("Frame"), auras = Frame("Frame") }
         local bound = {}
-        local editor = { LayerOn = function() return true end, Bind = function(_, frame, id, _, kx, ky) bound[id] = { frame, kx, ky } end }
+        local editor = { LayerOn = function() return true end, Bind = function(_, frame, id, title, kx, ky)
+            assert(not bound[id], "a preview handle was bound twice")
+            frame._scopeLabel = title
+            bound[id] = { frame, kx, ky }
+        end, Rekey = function(_, frame) frame.lastTitle = frame._scopeLabel end }
+        config.auraEnemyCustom2Name = "Preview row"
         UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
         UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
+        local customFrame = bound["enemy.CustomTwo"][1]
+        assert(customFrame._scopeLabel == "Preview row")
+        config.auraEnemyCustom2Name = ""
+        UI.Render(editor, sample, { scope = "enemy", view = P.NameplatesPreviewState.View("enemy") })
+        assert(customFrame.lastTitle == "Custom 2", "an already bound preview kept its old name")
         assert(bound["enemy.Tracked"][2] == "auraEnemyDotsOffsetX" and bound["enemy.CustomTwo"][3] == "auraEnemyCustom2OffsetY")
         assert(bound["enemy.Tracked"][1].shown == true and bound["enemy.CustomTwo"][1].shown == false)
         local state = sample.auraPreviewState

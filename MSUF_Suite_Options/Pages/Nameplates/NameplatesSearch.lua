@@ -44,3 +44,49 @@ function A.Words(partKey) return P.NameplatesElements.WORDS[partKey] end
 
 -- The page's search box asks P.NameplatesSearch when it searches (contracts replace it).
 function A.SearchApi() return P.NameplatesSearch end
+
+-- The language index owns the keys. A custom name belongs to one plate type,
+-- not to every setting that shares its part.
+function A.SearchLabel(part, kind, info, state)
+    local key = P.NameplatesRegistry.NameKey(part, kind)
+    if not key then return part.label end
+    local name = { info = info, key = key, kind = kind }
+    info.names = info.names or {}
+    info.names[kind] = name
+    state.names = state.names or {}
+    state.names[#state.names + 1] = name
+end
+
+local list = Search.List()
+local CustomName = P.Suite.NameplateAuraDisplay.CustomName
+
+-- An open list can survive a profile switch or a separate page query. Compare
+-- the displayed revision first, then just the twelve names in the live profile.
+function list.Current(revision)
+    local state = mod.searchState.index
+    if not state or revision ~= list.revision then return false end
+    if not state.names then return true end
+    local config = P.S.Config(ID)
+    for _, name in ipairs(state.names) do
+        if name.label ~= CustomName(config, name.key) then return false end
+    end
+    return true
+end
+
+function A.NamedParts(state, query, kind, parts, otherParts)
+    local config = P.S.Config(ID)
+    for _, name in ipairs(state.names) do
+        local label = CustomName(config, name.key)
+        if label ~= name.label then
+            name.label, name.fold = label, label and Search.Fold(label)
+            list.revision = (list.revision or 0) + 1
+        end
+        local at = label and name.fold:find(query, 1, true)
+        name.matched = at
+        if at then
+            local tier = name.fold == query and 1 or at == 1 and 2 or 4
+            local bucket = (name.kind == kind and parts or otherParts)[tier]
+            bucket[#bucket + 1] = { info = name.info, kind = name.kind, label = label, order = name.info.order, tier = tier }
+        end
+    end
+end

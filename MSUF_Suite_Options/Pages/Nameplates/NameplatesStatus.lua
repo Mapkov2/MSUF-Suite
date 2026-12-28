@@ -54,7 +54,8 @@ function Status.Items(side, identity, target, scope)
         for _, name in ipairs({ "enemyTargetOffsetX", "enemyTargetOffsetY", "enemyTargetPrimaryOffsetX", "enemyTargetPrimaryOffsetY",
             "enemyTargetMirrorOffsetX", "enemyTargetMirrorOffsetY" }) do arrows.keys[#arrows.keys + 1] = Own(name) end
         items[#items + 1] = arrows
-        items[#items + 1] = Item("focus", "focusMarker", "Focus diamond", Own("enemyFocusMarker"),
+        items[#items + 1] = Item("focus", "focusMarker", "Focus marker", Own("enemyFocusMarker"),
+            Own("enemyFocusMarkerStyle"), Own("enemyFocusMarkerDirection"),
             Own("enemyFocusMarkerSize"), Own("enemyFocusMarkerX"), Own("enemyFocusMarkerY"), Own("enemyFocusMarkerColor"))
     end
     for source = X.FirstTextSource, X.LastTextSource do
@@ -63,6 +64,7 @@ function Status.Items(side, identity, target, scope)
         local item = Item(key, definition.element, definition.label, key,
             key .. "Anchor", key .. "X", key .. "Y", key .. "Size", key .. "Unknown", key .. "Color")
         if definition.layer then item.keys[#item.keys + 1] = key .. "Layer" end
+        if X.TextFormat(scope, source) then item.keys[#item.keys + 1] = key .. "Format" end
         item.textSource, item.color = source, key .. "Color"
         items[#items + 1] = item
     end
@@ -347,9 +349,9 @@ local function IconSample(card, width, side)
     return function(item)
         local element = item.element
         local data = Style.StatusByKey[element]
-        local caption = item.textSource and P.NameplatesPreviewDecor.ExtraTextSample(item.textSource)
+        local caption = item.textSource and P.NameplatesPreviewDecor.ExtraTextSample(item.textSource, P.NameplatesWorkspace.Kind(), item.key)
             or data and data.sample or (element == "Level" and "90") or nil
-        local texture = data and data.texture
+        local texture, rotation = data and data.texture, 0
         local atlas = data and data.atlas
         local identity = element == "identity" and P.Get(ID, side .. "IdentityIcons")
         if element == "RaidIcon" then texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
@@ -358,8 +360,13 @@ local function IconSample(card, width, side)
         elseif element == "SoftTarget" then icon:SetColorTexture(.40, .78, 1, 1)
         elseif element == "Aggro" then caption = Tr("Aggro")
         elseif element == "Threshold" then caption = Tr("Threshold")
-        elseif identity then atlas = identity == 3 and factionAtlas or "classicon-warrior"
-        elseif element == "focusMarker" then texture = "Interface\\AddOns\\MSUF_Suite\\Media\\Nameplates\\Focus.tga" end
+        elseif identity then
+            local art = X.ClassArt("WARRIOR", identity)
+            if art then texture = art.texture else atlas = identity == 3 and factionAtlas or "classicon-warrior" end
+        elseif element == "focusMarker" then
+            texture, rotation = Style.Decor.FocusArt(P.NameplatesPreviewState.View(P.NameplatesWorkspace.Kind()))
+        end
+        icon:SetRotation(rotation)
         local showTarget = element == "target"
         targetSample:SetShown(showTarget)
         local alpha = Enabled(item) and 1 or .46
@@ -368,8 +375,9 @@ local function IconSample(card, width, side)
             badge:SetAlpha(alpha)
         end
         if showTarget then
-            local target = Style.TargetConfig(P.S.Config(ID))
+            local target = Style.TargetConfig(P.NameplatesPreviewState.View(P.NameplatesWorkspace.Kind()))
             target.bossTargetSize = math.min(target.bossTargetSize, 22)
+            target.arrowHeight = math.min(target.arrowHeight, 22)
             target.primaryX, target.primaryY, target.mirrorX, target.mirrorY = -22, 0, 22, 0
             Style.PaintTarget(targetVisual, targetSample, true, target, targetSample)
             targetSample:SetAlpha(alpha)

@@ -390,7 +390,17 @@ Style.TargetAtlases = {
 }
 Style.TargetLabels = { "MSUF double arrow", "Forward arrow", "Renown arrow", "Renown double arrow",
     "Renown double arrow glow", "Bullet arrow", "Shop arrow", "Spectate arrow", "MSUF border",
-    "MSUF arrow", "MSUF triple arrow", "MSUF diamond", "MSUF cross", "MSUF border + arrow", "PvP talent arrow" }
+    "MSUF arrow", "MSUF triple arrow", "MSUF diamond", "MSUF cross", "MSUF border + arrow", "PvP talent arrow",
+    "MSUF Slim", "MSUF Bold", "MSUF Precision", "MSUF Hollow", "MSUF Brackets", "MSUF Corners", "MSUF Notch",
+    "MSUF Contrast", "MSUF Split", "MSUF Crown" }
+Style.MarkerLabels = { "Diamond", "MSUF arrow", "MSUF double arrow", "MSUF triple arrow" }
+for i = 16, #Style.TargetLabels do
+    Style.MarkerLabels[i - 11] = Style.TargetLabels[i]
+end
+Style.MarkerLabels[15] = "MSUF cross"
+Style.HoverLabels = { "Off" }
+for i, label in ipairs(Style.MarkerLabels) do Style.HoverLabels[i + 1] = label end
+
 local TARGET_SHAPES = { [1] = "DOUBLE_ARROW", [9] = "BORDER", [10] = "ARROW", [11] = "TRIPLE_ARROW",
     [12] = "DIAMOND", [13] = "CROSS", [14] = "BORDER_ARROW" }
 Style.TargetDirections = { "RIGHT", "LEFT", "UP", "DOWN" }
@@ -402,9 +412,24 @@ function Style.TargetConfig(config, barSettings, side)
     local layout = Style.TargetLayouts[config.enemyTargetLayout or 2]
     local anchor = NS.AnchorPoints[config.enemyTargetAnchor or 4] or "LEFT"
     -- Keep saved pair spacing as the base for the two independent offsets.
-    local x = (config.enemyTargetOffsetX or 0) - ((layout ~= "SINGLE" or anchor == "LEFT") and size + 3 or 0)
-    local y = config.enemyTargetOffsetY or 0
+    local x, y = config.enemyTargetOffsetX or 0, config.enemyTargetOffsetY or 0
+    local gap = config.enemyTargetGap or 3
+    if layout ~= "SINGLE" or anchor == "LEFT" then
+        x = x - size - gap
+    elseif gap ~= 3 then
+        -- Other single anchors were centered on their point before adjustable spacing.
+        if anchor:find("RIGHT", 1, true) then x = x + gap - 3
+        elseif anchor:find("LEFT", 1, true) then x = x - gap + 3 end
+        if anchor:find("TOP", 1, true) then y = y + gap - 3
+        elseif anchor:find("BOTTOM", 1, true) then y = y - gap + 3 end
+    end
+    local height = config.enemyTargetLockRatio == false and config.enemyTargetHeight or size
+    local custom = height ~= size or config.enemyTargetOutline or (config.enemyTargetOpacity or 100) ~= 100
     return {
+        arrowHeight = height, shape = config.enemyTargetStyle or 1, custom = custom,
+        targetLockPulse = config.enemyTargetLockPulse == true,
+        outline = config.enemyTargetOutline and (config.enemyTargetOutlineColor or "000000"),
+        opacity = (config.enemyTargetOpacity or 100) / 100,
         bossTarget = true, bossTargetStyle = TARGET_SHAPES[config.enemyTargetStyle or 1] or "ARROW",
         bossTargetSize = size, bossTargetLayout = layout, bossTargetAnchor = anchor,
         bossTargetDirection = Style.TargetDirections[config.enemyTargetDirection or 1],
@@ -418,39 +443,6 @@ function Style.TargetConfig(config, barSettings, side)
         color = config.enemyTargetColor or "ffffff",
         hideBorder = Style.OutlineOff(barSettings or config, side or "enemy"),
     }
-end
-
-local TARGET_ANGLES = { RIGHT = 0, LEFT = math.pi, UP = math.pi / 2, DOWN = -math.pi / 2 }
--- Square, right-facing artwork rotates inside the existing marker. Keep
--- the shared Core indicator's line styles untouched outside nameplates.
-local MARKER_PATH = "Interface\\AddOns\\MSUF_Suite\\Media\\Nameplates\\"
-local CHEVRONS = {
-    ARROW = MARKER_PATH .. "Chevron.tga", BORDER_ARROW = MARKER_PATH .. "Chevron.tga",
-    DOUBLE_ARROW = MARKER_PATH .. "ChevronDouble.tga", TRIPLE_ARROW = MARKER_PATH .. "ChevronTriple.tga",
-}
-local function TargetAtlas(frame, direction, cfg)
-    if not frame then return end
-    local chevron = CHEVRONS[cfg.bossTargetStyle]
-    if cfg.atlas or chevron then
-        if not frame._suiteAtlas then
-            frame._suiteAtlas = frame:CreateTexture(nil, "OVERLAY")
-            frame._suiteAtlas:SetAllPoints(frame)
-        end
-        local angle = TARGET_ANGLES[direction] or 0
-        if cfg.atlas then
-            frame._suiteAtlas:SetAtlas(cfg.atlas[1])
-            if not cfg.atlas[2] then angle = angle + math.pi end
-        else
-            frame._suiteAtlas:SetTexture(chevron)
-            frame._suiteAtlas:SetTexCoord(0, 1, 0, 1)
-        end
-        frame._suiteAtlas:SetRotation(angle)
-        frame._suiteAtlas:SetVertexColor(cfg.bossTargetR, cfg.bossTargetG, cfg.bossTargetB)
-        frame._suiteAtlas:Show()
-        for _, line in ipairs(frame.lines) do line:Hide() end
-    elseif frame._suiteAtlas then
-        frame._suiteAtlas:Hide()
-    end
 end
 
 local function TargetLevelGaps(marker, cfg, rightGap, leftGap, reanchored)
@@ -478,25 +470,34 @@ local function TargetLevelGaps(marker, cfg, rightGap, leftGap, reanchored)
     end
 end
 
--- Use the same renderer as MSUF's boss frame. Only our own host receives its
--- fields; no Blizzard frame state or MSUF profile is modified.
+-- The MSUF boss renderer writes only to our host, never to the native frame.
 function Style.PaintTarget(visual, owner, visible, cfg, parent, rightLevelGap, leftLevelGap)
+    local host = visual.targetHost
+    if visual.targetPulsed and (not visible or not cfg.targetLockPulse) then
+        host.lockFlash:Stop()
+        visual.targetPulsed = nil
+    end
     if not visible then
-        if visual.targetShown ~= false and visual.targetHost then visual.targetHost:Hide() end
+        if visual.targetShown ~= false and host then host:Hide() end
         visual.targetShown = false
         return
     end
-    -- MSUF's boss target renderer; Platform.lua asserts the MSUF namespace.
     local indicator = NS.HostBridge.BossTargetIndicator()
     if not indicator then return end
-    local host = visual.targetHost
     if not host then
         host = CreateFrame("Frame", nil, parent or owner)
         host:SetAllPoints(owner)
         host:EnableMouse(false)
         visual.targetHost, visual.targetBorder = host, Style.CreateBorder(host)
     end
-    if visual.targetShown ~= true then host:Show() visual.targetShown = true end
+    if visual.targetShown ~= true then
+        host:Show()
+        visual.targetShown = true
+        if cfg.targetLockPulse then
+            Style.Decor.LockTarget(host)
+            visual.targetPulsed = true
+        end
+    end
     local previous = visual.targetConfig
     if previous == cfg then
         local marker = indicator.HasMarker(cfg) and host._msufBossTargetIndicator or nil
@@ -504,8 +505,9 @@ function Style.PaintTarget(visual, owner, visible, cfg, parent, rightLevelGap, l
         return marker
     end
     visual.targetConfig = cfg
-    if previous and previous.atlas ~= cfg.atlas and host._msufBossTargetIndicator then
-        -- Invalidate only our owned marker when entering/leaving an atlas.
+    if previous and host._msufBossTargetIndicator and (previous.atlas ~= cfg.atlas
+        or (previous.custom or previous.shape == 9) and not cfg.custom and (cfg.shape == 12 or cfg.shape == 13)) then
+        -- Core must redraw the original lines after an outlined diamond or cross.
         host._msufBossTargetIndicator._style = nil
     end
     if not cfg.hideBorder and indicator.HasBorder(cfg) then
@@ -518,8 +520,8 @@ function Style.PaintTarget(visual, owner, visible, cfg, parent, rightLevelGap, l
     marker:Show()
     local paired = cfg.bossTargetLayout ~= "SINGLE"
     local direction = paired and (cfg.bossTargetLayout == "BOTH_OUT" and "LEFT" or "RIGHT") or cfg.bossTargetDirection
-    TargetAtlas(marker, direction, cfg)
-    TargetAtlas(marker.mirror, direction == "RIGHT" and "LEFT" or "RIGHT", cfg)
+    Style.Decor.TargetArt(marker, direction, cfg)
+    if paired then Style.Decor.TargetArt(marker.mirror, direction == "RIGHT" and "LEFT" or "RIGHT", cfg) end
     -- Camelot's native level badge sits on the right. The base client can
     -- place its player level indicator on the left.
     TargetLevelGaps(marker, cfg, rightLevelGap, leftLevelGap, true)

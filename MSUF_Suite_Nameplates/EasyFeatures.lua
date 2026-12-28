@@ -7,14 +7,14 @@ local StyleScopes, Kinds = NS.NameplateExtensions, NS.NameplateKinds
 local PlateScope = private.PlateScope
 local patterns, patternEvents = {}, {}
 -- Per plate type: highlight order, cast tint, threat border and combined icon crop.
-local orders, colors, frameSizes, iconInsets = {}, {}, {}, {}
+local orders, colors, frameSizes, iconPlans = {}, {}, {}, {}
 local sharedPatterns, threatNamesActive
 local threatRgbCache = {}
 local states = setmetatable({}, { __mode = "k" })
 local casts = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
 local selected = {}
-local castLayers = { "castTint", "icon", "seam" }
+local castLayers = { "castTint", "seam" }
 local restores = setmetatable({}, { __mode = "k" })
 local threatRoles = { ThreatLost = true, ThreatWarning = true, ThreatTransition = true, TankMode = true, OtherTank = true }
 
@@ -177,32 +177,64 @@ local function CastTint(state, locked)
     state.castTint:Show()
 end
 
+-- The native icon still controls visibility. Move the frame and its four edges with the visible texture.
+local function BorderOwner(cast, combined)
+    local border = private.castIconBorders and private.castIconBorders[cast]
+    if not border or border.combined == combined then return end
+    local owner = combined or border.icon
+    border.combined = combined
+    border.host:ClearAllPoints()
+    border.host:SetAllPoints(owner)
+    local size = border.borderSize
+    border.borderSize, border.borderGeometrySize = nil, nil
+    if border.enabled then Style.PaintBorder(border, owner, size, border.borderColor) end
+end
+
+local function RestoreIcon(state, native)
+    if state.icon then state.icon:Hide() end
+    if state.iconAlpha and Writable(native) then
+        native:SetAlpha(state.iconAlpha)
+        state.iconAlpha = nil
+        BorderOwner(state.cast)
+    end
+end
+
+local function PlaceIcon(state, icon, size, plan)
+    local anchor, x, y = plan.anchor, plan.x, plan.y
+    if state.iconWidth ~= size then
+        icon:SetWidth(size)
+        icon:SetHeight(size)
+        state.iconWidth = size
+    end
+    if state.iconAnchor == anchor and state.iconX == x and state.iconY == y then return end
+    state.iconAnchor, state.iconX, state.iconY = anchor, x, y
+    StyleScopes.AnchorCombinedIcon(icon, state.health, state.cast, anchor, x, y)
+end
+
 local function Icon(state)
     local cast = state.cast
     local native = cast and cast.Icon
-    local inset = iconInsets[state.scope]
+    local plan = iconPlans[state.scope]
+    local inset = plan and plan.inset
     local visible = inset and Writable(native) and native:IsShown()
     if not NS.Public(visible) or visible ~= true then
-        if state.icon then state.icon:Hide() end
-        if state.iconAlpha and Writable(native) then native:SetAlpha(state.iconAlpha) state.iconAlpha = nil end
+        RestoreIcon(state, native)
         return
     end
     local icon = state.icon
     if not icon then
         icon = cast:CreateTexture(nil, "ARTWORK", nil, 4)
         state.icon = icon
-        icon:SetPoint("TOPRIGHT", state.health, "TOPLEFT", -2, 0)
-        icon:SetPoint("BOTTOMRIGHT", cast, "BOTTOMLEFT", -2, 0)
+        state.iconAnchor = nil
     end
     local healthHeight, castHeight = state.health:GetHeight(), cast:GetHeight()
     if not NS.Finite(healthHeight) or not NS.Finite(castHeight) then
-        icon:Hide()
-        if state.iconAlpha then native:SetAlpha(state.iconAlpha) state.iconAlpha = nil end
+        RestoreIcon(state, native)
         return
     end
     local gap = NamePlateSetupOptions.castBarToHealthBarSpacing
     local size = healthHeight + castHeight + (NS.Finite(gap) and gap or 2)
-    if state.iconWidth ~= size then icon:SetWidth(size) state.iconWidth = size end
+    PlaceIcon(state, icon, size, plan)
     if state.iconInset ~= inset then
         icon:SetTexCoord(inset, 1 - inset, inset, 1 - inset)
         state.iconInset = inset
@@ -222,6 +254,7 @@ local function Icon(state)
         state.iconAlpha = alpha
     end
     native:SetAlpha(0)
+    BorderOwner(cast, icon)
     icon:Show()
 end
 
@@ -257,7 +290,7 @@ local function RestoreCast(state)
         if state[key] then state[key]:Hide() end
     end
     local native = state.cast and state.cast.Icon
-    if state.iconAlpha and Writable(native) then native:SetAlpha(state.iconAlpha) state.iconAlpha = nil end
+    RestoreIcon(state, native)
     return state.iconAlpha == nil
 end
 
@@ -313,7 +346,12 @@ local function CompileTypes()
     threatNamesActive = false
     for _, scope in ipairs(Kinds.List) do
         local view = Kinds.Views[scope]
-        iconInsets[scope] = view.castIconCombinedHeight and StyleScopes.CastIconInset(view[Kinds.Side[scope] .. "CastIconZoom"] or 100, true)
+        local prefix = Kinds.Side[scope]
+        iconPlans[scope] = view.castIconCombinedHeight and {
+            inset = StyleScopes.CastIconInset(view[prefix .. "CastIconZoom"] or 100, true),
+            anchor = view[prefix .. "CastIconRelativeAnchor"] or 1,
+            x = view[prefix .. "CastIconOffsetX"] or 0, y = view[prefix .. "CastIconOffsetY"] or 0,
+        } or nil
         orders[scope] = Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)
         colors[scope] = view.castHealthColors and {
             interruptible = CreateColor(NS.RGB(view.castHealthInterruptible or "4fb3ff")),
@@ -352,9 +390,14 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
     else
         if not state then state = { uf = uf, health = health } states[uf] = state end
         if Mutable(state) then
-            if state.cast ~= cast and state.castDirty then
-                RestoreCast(state)
-                state.icon, state.iconWidth, state.iconInset, state.castDirty = nil, nil, nil, nil
+            if not NS.Public(cast) then return end
+            if state.cast ~= cast and state.cast then
+                if state.castDirty and not RestoreCast(state) then
+                    owner.pendingPlates[uf] = true
+                    return
+                end
+                casts[state.cast] = nil
+                state.icon, state.iconWidth, state.iconInset, state.seam, state.castDirty = nil, nil, nil, nil, nil
             end
             state.prefix, state.unit, state.enabled, state.cast = prefix, unit, true, cast
             local scope = PlateScope(uf)
@@ -392,7 +435,13 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
                 end
                 if state.seam then state.seam:SetShown(view.castSeamLine == true) end
             else
-                if state.castDirty then RestoreCast(state) state.castDirty = nil end
+                if state.castDirty then
+                    if RestoreCast(state) then
+                        state.castDirty = nil
+                    else
+                        owner.pendingPlates[uf] = true
+                    end
+                end
             end
         end
     end

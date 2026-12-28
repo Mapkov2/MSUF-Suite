@@ -107,7 +107,7 @@ end
 -- line 2 is secret text there). The title still goes to its label, unread:
 -- FontString:SetText takes secret text. Quests need public text, and PvP
 -- instances are not read.
-local function Tooltip(state, values, sources, fresh)
+local function Tooltip(state, values, sources, fresh, questSlot)
     local quest, title = sources[SOURCES.quest], sources[SOURCES.title] and NPC(state.kind)
     if state.visible == false and (quest or title) then
         if not state.tooltipSuspended then T.Unwatch(state, true) end
@@ -138,6 +138,7 @@ local function Tooltip(state, values, sources, fresh)
         return
     end
     local types, ours, player = Enum.TooltipDataLineType, true, nil
+    questSlot = questSlot or state.interaction and state.interaction.questSlot
     local first, last = related and 1 or 2, related and 40 or 2
     for i = first, math.min(#lines, last) do
         local row = lines[i]
@@ -147,7 +148,8 @@ local function Tooltip(state, values, sources, fresh)
                 player = player or PublicText(UnitName("player"))
                 ours = player ~= nil and PublicText(row.leftText) == player
             elseif related and ours and row.type == types.QuestObjective and not values.quest then
-                if P.Roles.QuestObjectiveIncomplete(row.leftText) then values.quest = PublicText(row.leftText) end
+                local active, rest = roles.QuestObjectiveIncomplete(row.leftText, questSlot and questSlot.format == 2)
+                if active then values.quest = rest or PublicText(row.leftText) end
             elseif title and i == 2 and row.type == types.None then
                 local text = row.leftText
                 if NS.IsSecret(text) then values.title = text else values.title = PublicText(text) end
@@ -212,7 +214,7 @@ local function Metadata(state)
         values.guild = IdentityAllowed(state.unit) and PublicText(GetGuildInfo(state.unit)) or nil
     end
     if sources[10] then
-        values.forces = nil
+        values.forces, values.points = nil, nil
         local active = C_ChallengeMode.IsChallengeModeActive()
         if not NS.IsSecret(active) and active == true and NS.NameplateExtensions.Capability("forces")
             and state.kind == "enemyNpc" then
@@ -220,7 +222,7 @@ local function Metadata(state)
             -- The client hides the share of an enemy NPC; the label takes it unread.
             local counts = NS.IsSecret(actual) or S.Finite(actual) and actual > 0
             if counts and (NS.IsSecret(percent) or S.Finite(percent) and percent > 0 and percent <= 100) then
-                values.forces = percent
+                values.forces, values.points = percent, actual
             end
         end
     end
@@ -280,28 +282,35 @@ local function Write(label, slot, values, state)
     if not caches then caches = {} state.textCache = caches end
     local cache = caches[source]
     if not cache then cache = {} caches[source] = cache end
-    if source == 8 then
+    local format = FORMATS[source]
+    if source == 10 and slot.format == 2 then value, format = values.points, "+%.0f" end
+    if source == 8 or source == 10 and slot.format == 3 then
         local maximum = values.maximum
+        if source == 8 then
+            format = "%s / %s"
+        else
+            value, maximum, format = values.points, value, "+%.0f (%.2f%%)"
+        end
         if NS.IsSecret(value) or NS.IsSecret(maximum) then
-            label:SetFormattedText("%s / %s", value, maximum)
+            label:SetFormattedText(format, value, maximum)
             if cache.shown ~= true then label:Show() cache.shown = true end
             cache.value, cache.maximum = nil, nil
             return
         elseif S.Finite(value) and S.Finite(maximum) then
             if cache.shown == true and cache.value == value and cache.maximum == maximum then return end
-            label:SetFormattedText("%s / %s", value, maximum)
+            label:SetFormattedText(format, value, maximum)
             if cache.shown ~= true then label:Show() cache.shown = true end
             cache.value, cache.maximum = value, maximum
             return
         end
     elseif NS.IsSecret(value) then
-        if FORMATS[source] then label:SetFormattedText(FORMATS[source], value) else label:SetText(value) end
+        if format then label:SetFormattedText(format, value) else label:SetText(value) end
         if cache.shown ~= true then label:Show() cache.shown = true end
         cache.value = nil
         return
     elseif PublicText(value) or S.Finite(value) then
         if cache.shown == true and cache.value == value then return end
-        if FORMATS[source] then label:SetFormattedText(FORMATS[source], value) else label:SetText(value) end
+        if format then label:SetFormattedText(format, value) else label:SetText(value) end
         if cache.shown ~= true then label:Show() cache.shown = true end
         cache.value = value
         return
@@ -354,7 +363,7 @@ local function ApplyNameOnly(state, quest, title, event)
     if not changed and state.metadataReady and event ~= "TOOLTIP_DATA_UPDATE" then return end
     state.textValues, state.labels = state.textValues or {}, state.labels or {}
     if changed then T.Hide(state) end
-    Tooltip(state, state.textValues, sources, event == "TOOLTIP_DATA_UPDATE")
+    Tooltip(state, state.textValues, sources, event == "TOOLTIP_DATA_UPDATE", quest)
     if quest then PaintNameOnlyText(state, quest, changed) end
     if title then PaintNameOnlyText(state, title, changed, X.NPCSubtitlePoint) end
     state.metadataReady, state.textPlan, state.questSlot, state.titleSlot = true, sources, quest, title

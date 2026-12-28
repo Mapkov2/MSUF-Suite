@@ -5,7 +5,7 @@ local _, NS = ...
 -- Steps.NameplatePerType (SuiteMigrations.lua) moved existing profiles over; a new split setting needs a new step.
 NS.NameplateKindData = {
     { 15,
-        "barGeometry plateSize selectionDim selectionDimPercent barsOverride barsOverrideSaved nativeHealthFillTexture " ..
+        "barGeometry plateSize selectionDim selectionDimPercent barsOverride barsOverrideSaved healthChange nativeHealthFillTexture " ..
         "nativeFocusHealthFillTexture nativeHealthBackgroundTexture healthGradientEnabled healthGradientStrength " ..
         "healthGradientColor healthGradientDirLeft healthGradientDirRight healthGradientDirUp healthGradientDirDown " ..
         "healthGlossEnabled healthGlossStrength roundedHealth nameplateAbsorbMode nameplateHealAbsorbMode " ..
@@ -17,8 +17,11 @@ NS.NameplateKindData = {
         "auraPandemicHighlight auraPandemicColor auraHighlightSize auraLargeSpellsRetail auraLargeSpellsForever " ..
         "auraGlowSpellsRetail auraGlowSpellsForever auraPandemicSpellsRetail auraPandemicSpellsForever auraTimePoint auraTimeX " ..
         "auraTimeY auraTimeColor auraTimeSize auraTimeText auraStackPoint auraStackX auraStackY auraStackColor auraStackSize " ..
-        "auraStackText enemyTargetMarker enemyTargetAnchor enemyTargetMarkerSize enemyTargetOffsetX enemyTargetOffsetY enemyTargetPrimaryOffsetX " ..
+        "auraStackText enemyTargetMarker enemyTargetLockPulse enemyTargetAnchor " ..
+        "enemyTargetMarkerSize enemyTargetOffsetX enemyTargetOffsetY enemyTargetPrimaryOffsetX " ..
         "enemyTargetPrimaryOffsetY enemyTargetMirrorOffsetX enemyTargetMirrorOffsetY enemyTargetStyle enemyTargetLayout " ..
+        "enemyTargetLockRatio enemyTargetHeight enemyTargetGap enemyTargetOutline enemyTargetOutlineColor enemyTargetOpacity " ..
+        "mouseoverMarkerStyle mouseoverMarkerPosition mouseoverMarkerSize mouseoverMarkerColor mouseoverExcludeTarget " ..
         "enemyTargetDirection enemyTargetColor targetClassResource targetClassResourceWidth targetClassResourceHeight " ..
         "targetClassResourceY highlightBorderSize selectionBorder highlightPriority highlightOrder selectionTargetColor " ..
         "highlightTarget selectionFocusColor highlightFocus mouseoverHighlight mouseoverHighlightColor highlightMouseoverColor " ..
@@ -107,7 +110,7 @@ NS.NameplateKindData = {
         "auraEnemyDotsClickthrough enemyRaidIconSize enemyRaidIconOffsetX enemyRaidIconOffsetY enemyRaidRelativeAnchor " ..
         "enemyRaidIcon enemyClassificationOffsetX enemyClassificationOffsetY enemyEliteMarkerAnchor enemyEliteMarkerSize " ..
         "enemyEliteOffsetX enemyEliteOffsetY enemyEliteMarker enemyQuestMarkerAnchor enemyQuestMarkerSize enemyQuestOffsetX " ..
-        "enemyQuestOffsetY enemyQuestMarker enemyFocusMarkerSize enemyFocusMarkerX enemyFocusMarkerY " ..
+        "enemyQuestOffsetY enemyQuestMarker enemyFocusMarkerStyle enemyFocusMarkerDirection enemyFocusMarkerSize enemyFocusMarkerX enemyFocusMarkerY " ..
         "enemyFocusMarkerColor enemyFocusMarker enemyThresholdPercent enemyThresholdWidth enemyThresholdColor " ..
         "enemyThresholdEnabled executePulseEnabled executePulsePercent executePulseAlpha executePulseColor " ..
         "enemySoftTargetOffsetX enemySoftTargetOffsetY enemyStatusDeadAnchor enemyStatusDeadOffsetX enemyStatusDeadOffsetY " ..

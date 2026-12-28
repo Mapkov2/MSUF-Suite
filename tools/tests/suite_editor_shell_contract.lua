@@ -545,7 +545,7 @@ if homes then
     -- Only the navigation changes order. Declare the expected sections independently of
     -- the data registry, which still determines which homes exist on each scope and tab.
     local expected = ({
-        nameplates = "Frame:plate frame|Bars:health power classResource cast|Text:name healthText powerText|Auras:auras buffs|Indicators:threat targetFocus icons",
+        nameplates = "Frame:plate frame|Bars:health power classResource cast|Text:name healthText powerText forces questProgress|Auras:auras buffs|Indicators:threat targetFocus icons",
         actionbars = "Layout:rows shown buttons background sideArt|Feedback:highlights cooldowns usable|Text:keybind macro count font|Actions:paging flyouts special keyAudit autoUprank",
         cooldownManager = "Layout:spells rows visibility|Appearance:icons cooldown glow timer icon|Text:charges number stacks keybind name time|Alerts:range aura next buffs pandemic",
         damageMeter = "Window:window shown titleBar background clock|Rows:bars icons name values|Details:detailsClick detailsHover",
@@ -988,6 +988,11 @@ local function Reveal(scope, part, target)
             "a preview-edited key did not select its element in the preview: " .. target.key)
         return
     end
+    local setting = Registry.Setting(target.key)
+    if setting and setting.slider and Registry.PreviewEdited(setting) then
+        Check(selected[1] and selected[1].key == target.key and selected[1].part == part.key,
+            "a size slider did not also select its preview field: " .. target.key)
+    end
     local current = AllSettings.Current(ui)
     local row = current and current.rowByKey[target.key]
     -- Palettes pinned in the inspector header stay above the scrolling rows.
@@ -1190,7 +1195,12 @@ do
     local menuRows, keywords = {}, {}
     P.EditorSearchHost.AppendRows(menuRows, { key = mod.page }, P.catalog[ID] or STORES[ID] and STORES[ID].spec)
     for _, row in ipairs(menuRows) do
-        if row.suiteRuleKey then keywords[row.suiteRuleKey] = table.concat(row.keywords or {}, "\031") end
+        if row.suiteRuleKey then
+            -- Its own words, then the lists it shares with other rows (keywordSets).
+            local words = {}
+            for _, list in ipairs({ row.keywords or {}, unpack(row.keywordSets or {}) }) do words[#words + 1] = table.concat(list, "\031") end
+            keywords[row.suiteRuleKey] = table.concat(words, "\031")
+        end
     end
     for _, entry in ipairs(mod.search.Entries()) do
         if entry.extraWords then

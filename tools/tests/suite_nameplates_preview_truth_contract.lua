@@ -200,14 +200,47 @@ Tools.ToggleSample(preview, "targetSample")
 assert(s.border.borderColor == "262626" and preview.targetSample == false, "Target off did not bring the plain border back")
 preview.targetSample = nil
 preview:Paint()
+-- Resolve the same status bar media on both hosts.
+local resolveTexture = Suite.ResolveTexture
+Suite.ResolveTexture = function(key, fallback)
+    if key == "Solid" then return [[Interface\Buttons\WHITE8X8]] end
+    return resolveTexture(key, fallback)
+end
+assert(P.SetMany(ID, { enemyHoverPatternTexture = "Solid", enemyHoverPatternAlpha = 65 }))
+preview:Paint()
+assert(not s.pattern:IsShown(), "an idle bar showed the hover pattern")
+-- Count the full plate render separately from the toolbar's Normal chip.
+local function PaintPlate()
+    State.BeginPaint(preview)
+    P.NameplatesPreview.Render(preview, s)
+    State.EndPaint()
+end
+local function MouseoverReads(action, ...)
+    local get, reads = State.Get, 0
+    State.Get = function(ui, key)
+        if ui == preview and key == "mouseover" then reads = reads + 1 end
+        return get(ui, key)
+    end
+    action(...)
+    State.Get = get
+    return reads
+end
 -- Hovering the health bar: the mouseover ring, and no blue edit outline on it.
-local outlined = 0
-local outline = s.bar.outline
+local outlined, outline = 0, s.bar.outline
 s.bar.outline = function(...) outlined = outlined + 1 return outline(...) end
-preview.kit.opts.tip(s.bar, true)
+local entered = MouseoverReads(preview.kit.opts.tip, s.bar, true)
 assert(s.border.borderColor == "88ccff" and outlined == 0, "hovering the health bar did not show the mouseover ring only")
-preview.kit.opts.tip(s.bar, false)
+assert(s.pattern:IsShown() and s.pattern:GetAlpha() == .65, "enter missed the mouseover pattern")
+assert(entered == 1, "enter did not share the mouseover state")
+assert(MouseoverReads(PaintPlate) == 1 and s.border.borderColor == "88ccff", "paint did not share the active mouseover state")
+assert(s.pattern:IsShown() and s.pattern:GetAlpha() == .65, "render lost the mouseover pattern")
+preview:Paint()
+assert(s.pattern:IsShown() and s.pattern:GetAlpha() == .65, "paint lost the mouseover pattern")
+assert(MouseoverReads(preview.kit.opts.tip, s.bar, false) == 1, "leave did not share the false mouseover state")
+assert(not s.pattern:IsShown(), "leave kept the mouseover pattern")
 assert(s.border.borderColor == "262626", "leaving the health bar kept the mouseover ring")
+assert(MouseoverReads(PaintPlate) == 1, "idle paint did not share the false mouseover state")
+assert(not s.pattern:IsShown() and s.border.borderColor == "262626", "idle paint restored the mouseover pattern or ring")
 s.bar.outline = outline
 -- Layers.Active for a ring is the ring's own test: on while its setting is on.
 assert(preview:LayerActive("targetBorder") and preview:LayerActive("mouseoverBorder"), "an eligible ring reads as not active")
@@ -227,13 +260,81 @@ P.NameplatesElements.SelectGlobal(preview)
 preview.castSample = nil
 preview:Paint()
 assert(not State.Get(preview, "uninterruptible") and not s.shield:IsShown(), "the guarded cast outlived its selection")
+-- The spanning icon follows the selected bar and restores the regular dimensions when turned off.
+do
+    local saved, icon = {}, s.castIcon
+    local settings = { enemyCastDisplay = 2, enemyCastSpellIcon = true, enemyCastIconSize = 15,
+        enemyCastIconRelativeAnchor = 1, enemyCastIconCombinedHeight = false, enemyCastHeight = 12, enemyHealthHeightDelta = 3,
+        enemyCastIconOffsetX = 0, enemyCastIconOffsetY = 0, enemyCastIconBorder = true, enemyCastIconBorderSize = 2, enemyCastIconZoom = 200 }
+    for key in pairs(settings) do saved[key] = P.Get(ID, key) end
+    assert(P.SetMany(ID, settings))
+    preview:Paint()
+    assert(icon:IsShown() and icon:GetWidth() == 15 and icon:GetHeight() == 15 and icon:GetNumPoints() == 1)
+    local function CheckSpan()
+        preview:Paint()
+        local top, health, from, x, y = icon:GetPoint(1)
+        local bottom, cast, to, dx, dy = icon:GetPoint(2)
+        assert(icon:IsShown() and icon:GetNumPoints() == 2 and top == "TOPRIGHT" and health == s.bar
+            and from == "TOPLEFT" and x == -2 and y == 0 and bottom == "BOTTOMRIGHT" and cast == s.cast
+            and to == "BOTTOMLEFT" and dx == -2 and dy == 0, "the spell icon does not span both bars")
+        assert(icon:GetWidth() == s.bar:GetHeight() + s.cast:GetHeight() + s.metrics.castSpacing, "wrong spanning icon width")
+    end
+    assert(P.SetMany(ID, { enemyCastIconCombinedHeight = true }))
+    CheckSpan()
+    assert(P.SetMany(ID, { enemyHealthHeightDelta = 6 }))
+    CheckSpan()
+    assert(s.castIconBorder.borderSize == 2, "combined preview lost its border")
+    assert(P.SetMany(ID, { enemyCastIconRelativeAnchor = 3, enemyCastIconSize = 27, enemyCastSpellIcon = false,
+        enemyCastIconOffsetX = 4, enemyCastIconOffsetY = -3 }))
+    preview:Paint()
+    assert(not icon:IsShown(), "spanning icon ignored the spell icon toggle")
+    assert(P.SetMany(ID, { enemyCastSpellIcon = true }))
+    preview:Paint()
+    local corner, bar, side, dx, dy = icon:GetPoint(1)
+    local extent = s.bar:GetHeight() + s.cast:GetHeight() + s.metrics.castSpacing
+    assert(icon:IsShown() and icon:GetNumPoints() == 1 and corner == "BOTTOMLEFT" and bar == s.cast and side == "BOTTOMRIGHT"
+        and dx == 7 and dy == -3 and icon:GetWidth() == extent and icon:GetHeight() == extent, "spanning icon ignored the right cast anchor")
+    assert(P.SetMany(ID, { enemyCastIconRelativeAnchor = 5 }))
+    preview:Paint()
+    corner, bar, side, dx, dy = icon:GetPoint(1)
+    assert(corner == "TOPLEFT" and bar == s.bar and side == "TOPRIGHT" and dx == 7 and dy == -3, "spanning icon missed the health anchor")
+    assert(P.SetMany(ID, { enemyCastIconCombinedHeight = false, enemyCastIconRelativeAnchor = 3 }))
+    preview:Paint()
+    local point, parent, relative = icon:GetPoint(1)
+    assert(icon:GetNumPoints() == 1 and point == "LEFT" and parent == s.cast and relative == "RIGHT"
+        and icon:GetWidth() == 27 and icon:GetHeight() == 27, "ordinary spell icon placement was not restored")
+    assert(P.SetMany(ID, saved))
+    preview:Paint()
+end
 assert(s.softIcon and s.softIcon:GetTexture() == "Interface\\Cursor\\Attack", "the soft target is not the game's art")
 Tools.ToggleSample(preview, "oocSample")
 assert(preview.opacitySample == true, "Out of combat did not change the sample")
 Tools.ToggleSample(preview, "oocSample")
-Tools.ToggleSample(preview, "mouseoverSample")
-assert(s.border.borderColor == "88ccff", "the Mouseover sample did not show the mouseover ring")
-Tools.ToggleSample(preview, "mouseoverSample")
+do
+    local oldTarget, oldFocus, oldPlayer = preview.targetSample, preview.focusSample, preview.enemyPlayer
+    local initial = s.cell:GetAlpha()
+    assert(P.SetMany(ID, { enemyFadeNotInPull = true, enemyFadeNotInPullAlpha = 35 }))
+    assert(Tools.ToggleSample(preview, "pullSample") and Tools.SampleActive(preview, "pullSample"))
+    assert(not State.Get(preview, "ooc") and math.abs(s.cell:GetAlpha() - initial * .35) < .00001,
+        "Not in pull must preview the configured NPC opacity separately from Out of combat")
+    for _, key in ipairs({ "targetSample", "focusSample" }) do
+        assert(Tools.SetSample(preview, key, true) and s.cell:GetAlpha() == initial, "pull preview dimmed the selected " .. key)
+        assert(Tools.SetSample(preview, key, false))
+    end
+    assert(Tools.ToggleSample(preview, "pullSample") and s.cell:GetAlpha() == initial)
+    preview.targetSample, preview.focusSample, preview.enemyPlayer = oldTarget, oldFocus, oldPlayer
+    assert(P.SetMany(ID, { enemyFadeNotInPull = false }))
+    preview:Paint()
+end
+assert(preview.previewToolbar:OpenSample())
+local mouseover = assert(Entry(preview.previewToolbar.sample, "Mouseover"))
+mouseover.action()
+assert(mouseover.checked() and s.border.borderColor == "88ccff", "the Mouseover sample did not show the mouseover ring")
+assert(s.pattern:IsShown() and s.pattern:GetAlpha() == .65, "the Mouseover sample missed its pattern")
+mouseover.action()
+assert(not mouseover.checked() and not s.pattern:IsShown(), "turning off the Mouseover sample kept its pattern")
+assert(P.SetMany(ID, { enemyHoverPatternTexture = "", enemyHoverPatternAlpha = 35 }))
+Suite.ResolveTexture = resolveTexture
 assert(not Tools.SampleShown(preview, "interruptedSample"), "Interrupted is offered without interrupt feedback")
 assert(P.SetMany(ID, { enemyInterruptFeedbackEnabled = true, neutralInterruptFeedbackEnabled = true, friendlyInterruptFeedbackEnabled = true, friendlyNpcInterruptFeedbackEnabled = true, enemyInterruptFeedbackFlash = true, neutralInterruptFeedbackFlash = true, friendlyInterruptFeedbackFlash = true, friendlyNpcInterruptFeedbackFlash = true }))
 preview:Paint()
@@ -241,6 +342,27 @@ assert(Tools.ToggleSample(preview, "interruptedSample") and State.Get(preview, "
 assert(s.interruptPreview and s.interruptPreview.frame:IsShown() and not s.animateCast,
     "the Interrupted sample shows no feedback or kept casting")
 assert(preview.motion.groups.interruptFlash and preview.motion.groups.interruptFlash:IsPlaying(), "the interrupt flash does not play")
+do
+    local read = Suite.HostBridge.SharedCastbarStyle
+    local style = assert(read())
+    Suite.HostBridge.SharedCastbarStyle = function() return style end
+    local function CheckFill(g, b, message)
+        preview:Paint()
+        local rgb = s.interruptPreview.fill.colorTexture
+        assert(s.interruptPreview.frame:IsShown() and rgb[1] == 1 and rgb[2] == g and rgb[3] == b, message)
+    end
+    style.interruptR, style.interruptG, style.interruptB = 1, 1, 0
+    assert(P.SetMany(ID, { enemyInterruptFeedbackShared = false, enemyInterruptFeedbackColor = "ff00ff" }))
+    CheckFill(0, 1, "Interrupted ignored the local color")
+    assert(P.Set(ID, "enemyInterruptFeedbackShared", true))
+    CheckFill(1, 0, "Interrupted covered the shared color with the local color")
+    style.interruptR, style.interruptG, style.interruptB = nil, nil, nil
+    CheckFill(0, 1, "Interrupted lost the local fallback without a shared color")
+    style.interruptR, style.interruptG, style.interruptB = 1, 1, 0
+    assert(P.Set(ID, "enemyInterruptFeedbackShared", false))
+    CheckFill(0, 1, "Interrupted lost the saved local color after sharing")
+    Suite.HostBridge.SharedCastbarStyle = read
+end
 Tools.ToggleSample(preview, "interruptedSample")
 assert(s.animateCast and not preview.motion.groups.interruptFlash, "the cast did not resume after Interrupted")
 do
@@ -273,7 +395,9 @@ do
     preview.focusSample, preview.targetSample, preview.castingSample = nil, nil, nil
     preview:Paint()
 end
--- The cast-target warning outline (Core NameplateCastWarning): the sample's cast targets you.
+-- Exercise both client capabilities independently of the host fixture's current build.
+local hostCaps = Suite.Client.SecretCaps
+Suite.Client.SecretCaps = nil
 assert(P.SetMany(ID, { enemyCastTargetHighlightStyle = 1, neutralCastTargetHighlightStyle = 1, friendlyCastTargetHighlightStyle = 1, friendlyNpcCastTargetHighlightStyle = 1, enemyCastDisplay = 1 }))
 preview:Paint()
 local edges = assert(s.castOutline, "no cast outline was drawn").edges
@@ -305,6 +429,36 @@ do
     assert(s.castSeam == seam and edges[1]:IsShown(), "cast seam rebuilt or warning outline lost")
     Seam(saved)
 end
+do
+    assert(P.SetMany(ID, { enemyCastDisplay = 2, enemyCastImportant = true, enemyCastTargetHighlight = true,
+        enemyCastImportantMarker = 2, enemyCastOnYouMarker = 4, enemyCastOnYouMarkerSize = 17 }))
+    preview:Paint()
+    assert(s.importantMarker and s.importantMarker:IsShown() and s.onYouMarker and s.onYouMarker:IsShown(),
+        "the cast sample is missing independent important and player-targeted signals")
+    assert(s.onYouMarker:GetWidth() == 17, "cast marker size did not reach the preview")
+    Suite.Client.SecretCaps = { Toggle = 1 }
+    preview:Paint()
+    assert(s.nativeTargetMarker:IsShown() and not s.onYouMarker:IsShown() and s.importantMarker:IsShown(),
+        "protected cast target needs the native warning and independent important marker")
+    assert(not edges[1]:IsShown() or s.castOutline.r ~= 1 or math.abs(s.castOutline.g - .22) > .001,
+        "protected cast target drew a second Suite warning")
+    assert(P.SetMany(ID, { enemyCastTargetHighlightStyle = 2, enemyCastOnYouMarker = 1 }))
+    preview:Paint()
+    assert(s.nativeTargetMarker:IsShown(), "Blizzard's warning depends on the native highlight, not the extra marker")
+    assert(P.SetMany(ID, { enemyCastTargetHighlight = false }))
+    preview:Paint()
+    assert(not s.nativeTargetMarker:IsShown(), "disabled native cast target highlight remained visible")
+    assert(P.SetMany(ID, { enemyCastTargetHighlightStyle = 1, enemyCastOnYouMarker = 4, enemyCastTargetHighlight = true }))
+    Suite.Client.SecretCaps = nil
+    preview:Paint()
+    assert(not s.nativeTargetMarker:IsShown() and s.onYouMarker:IsShown(), "native warning persisted after restoring a public target")
+    assert(P.SetMany(ID, { enemyCastImportant = false, enemyCastOnYouMarker = 1 }))
+    preview:Paint()
+    assert(not s.importantMarker:IsShown() and not s.onYouMarker:IsShown(), "disabled cast markers were left visible")
+    assert(P.SetMany(ID, { enemyCastImportant = true, enemyCastImportantMarker = 1, enemyCastDisplay = 1 }))
+    preview:Paint()
+end
+Suite.Client.SecretCaps = hostCaps
 -- The Raid mark submenu: none or one of eight, each with a tooltip.
 local sampleButton = preview.previewToolbar.sample
 assert(preview.previewToolbar:OpenSample(), "the toolbar's Sample menu did not open")
