@@ -11,16 +11,11 @@ function HostBridge.CompactCodec()
     return _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable
 end
 
-local function FactoryLink(host)
-    local link = host and host.SuiteLink
-    if link and type(link.RegisterFactoryLayout) == "function" then return link end
-end
-
 -- GetDetection can settle an uninitialized host. Only read it on hosts that
 -- supply the factory contract, after their SavedVariables have settled.
 function HostBridge.HadSavedSettings()
     local host = HostBridge.Namespace()
-    if not FactoryLink(host) then return end
+    if not HostBridge.FactoryLink(host) then return end
     local lifecycle = host.Lifecycle
     if not lifecycle or not (lifecycle.Bound or lifecycle.Phase == "waiting_for_identity") then return end
     local first = host.FirstLoad6
@@ -35,7 +30,7 @@ function HostBridge.ProfileBindingFailed()
 end
 
 function HostBridge.RegisterFactoryLayout(first)
-    local link = FactoryLink(HostBridge.Namespace())
+    local link = HostBridge.FactoryLink(HostBridge.Namespace())
     if link then link.RegisterFactoryLayout(Suite.InstallerProfiles.FitNewProfile, first) end
 end
 

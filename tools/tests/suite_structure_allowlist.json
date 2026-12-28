@@ -6008,12 +6008,6 @@
    "kind": "addon",
    "reason": "Earlier MSUF hosts may lack first-load detection. An absent provider or an older result without hadSavedState cannot authorize a new installation.",
    "symbol": "first.GetDetection"
-  },
-  {
-   "file": "MSUF_Suite/Core/HostBridgeRuntime.lua",
-   "kind": "addon",
-   "reason": "Earlier MSUF hosts lack the optional factory layout registration. Keep their frame positions and do not import a layout on their behalf.",
-   "symbol": "link.RegisterFactoryLayout"
   }
  ]
 }

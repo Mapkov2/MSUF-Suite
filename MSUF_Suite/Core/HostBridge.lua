@@ -20,6 +20,12 @@ local function HostMethod(api, name)
     return api and type(api[name]) == "function"
 end
 
+-- Older hosts may expose SuiteLink without supporting first-run frame placement.
+function HostBridge.FactoryLink(host)
+    local link = host and host.SuiteLink
+    if HostMethod(link, "RegisterFactoryLayout") then return link end
+end
+
 function HostBridge.EffectiveLocale()
     local host = HostBridge.Namespace()
     if not host then return end
