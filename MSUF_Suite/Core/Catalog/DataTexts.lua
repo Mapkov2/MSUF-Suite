@@ -615,9 +615,6 @@ function NS.DataTextAntiqueFooterValues(bar, config)
     values[prefix .. "Layout"] = 1
     values[prefix .. "StyleOverride"] = true
     for slot = 1, NS.DataTextSlotLimit do values[prefix .. "Slot" .. slot] = ({ 3, 4, 5 })[slot] or 1 end
-    for _, key in ipairs(NS.DataTextStyleKeys) do
-        values[NS.DataTextBarStyleKey(bar, key)] = config[key]
-    end
     local ornate = {
         backgroundEnabled = true, backgroundTexture = "", backgroundOpacity = 100,
         backgroundGradient = true, backgroundColor = "06101c", backgroundFadeColor = "153247",
@@ -628,9 +625,11 @@ function NS.DataTextAntiqueFooterValues(bar, config)
         customColors = true, fontSize = 11, textAlign = 2, showLabels = true,
         labelColon = false, clockLabel = false, bagsPercent = true,
         labelColor = "d6aa69", valueColor = "d6aa69", warningColor = "ff8b74",
-        valueClassColor = false,
     }
-    for key, value in pairs(ornate) do
+    for _, key in ipairs(NS.DataTextStyleKeys) do
+        local value = ornate[key]
+        -- Shared class colors would override the preset's own palette.
+        if value == nil then value = not NS.DataTextClassColors[key] and config[key] end
         values[NS.DataTextBarStyleKey(bar, key)] = value
     end
     return values

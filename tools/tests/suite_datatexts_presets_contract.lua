@@ -2,6 +2,31 @@
 -- edits, imports and runtime refreshes without allocating extra default bars.
 local root = assert(arg[1])
 local H = dofile(root .. "/tools/tests/suite_minimap_harness.lua")
+local function CheckAntiqueColors(NS, config)
+    local colors = { background = "06101c", border = "3c5260", accent = "c49a55", separator = "715a3b", value = "d6aa69" }
+    local nextBar = assert(NS.DataTextNextBarID(config))
+    for selected in pairs(colors) do
+        local saved = setmetatable({ fontShadow = true }, { __index = config })
+        for part in pairs(colors) do
+            local switch = part .. "ClassColor"
+            saved[switch] = part == selected
+            saved[NS.DataTextBarStyleKey(1, switch)] = true
+        end
+        local added = assert(NS.DataTextBarCreationValues(saved, nextBar, "antique"))
+        local applied = assert(NS.DataTextPresetValues("antique", 1, saved))
+        for bar, values in pairs({ [nextBar] = added, [1] = applied }) do
+            local style = NS.DataTextEffectiveStyle(values, bar)
+            assert(style.fontShadow, "Antique lost the shared text shadow")
+            for part, color in pairs(colors) do
+                local switch = part .. "ClassColor"
+                assert(style[switch] == false and style[part .. "Color"] == color, "Antique palette lost " .. part)
+                assert(saved[switch] == (part == selected) and saved[NS.DataTextBarStyleKey(1, switch)] == true,
+                    "building an Antique preset changed saved colors")
+            end
+        end
+    end
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local xp, level, rested, fps, xpReads = 50, 20, 20, 120, 0
     local W = H.New(root, flavor, { clientCombatOrder = true, beforeModules = function(world)
@@ -201,6 +226,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local unicodeCopy = NS.DataTextDuplicateBarValues(c, 1, NS.DataTextNextBarID(c))
     local copiedName = unicodeCopy["bar" .. NS.DataTextNextBarID(c) .. "Name"]
     assert(copiedName == "Copy of " .. string.rep(character, 18), "duplicate clipped inside a UTF-8 character")
+    CheckAntiqueColors(NS, c)
     local empty = NS.DataTextPresetValues("empty", 1, c)
     for slot = 1, 12 do assert(empty["bar1Slot" .. slot] == 1, "empty preset inherited default content") end
     assert(empty.bar1Slot1Scale == 100 and empty.bar1Slot1Broker == "", "preset retained hidden slot customization")
