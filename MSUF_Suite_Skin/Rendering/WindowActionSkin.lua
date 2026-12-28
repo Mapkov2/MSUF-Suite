@@ -317,8 +317,8 @@ local function GlyphKey(kind, glyphMode, caption)
     return "minus"
 end
 
+local pageButtons = setmetatable({}, { __mode = "k" })
 local pageColors = { normal = "text", pushed = "accent", highlight = "accentBright", disabled = "muted" }
-
 local function ColorRole(kind, stateName)
     if kind == "page" then return pageColors[stateName] end
     if kind == "close" then
@@ -373,19 +373,18 @@ local function GlyphAsset(kind, settings, caption, direction)
     return atlas, cell
 end
 
+local function GlyphScales(idle) return math.min(idle, 0.55), math.max(0.35, 1 - idle + 0.35) end
+
 local function ConfigureGlyphs(button, state, settings)
     local atlas, cell = GlyphAsset(state.kind, settings, nil, state.direction)
     local size, x, y = GlyphLayout(button, state.kind, settings)
     local idle = tonumber(settings.opacity) or 0.78
+    local disabled, highlight = GlyphScales(idle)
     AnchorGlyphs(button, state, x, y)
-    ConfigureGlyph(state.glyphs.normal, atlas, cell, size,
-        ColorRole(state.kind, "normal"), idle)
-    ConfigureGlyph(state.glyphs.pushed, atlas, cell, size,
-        ColorRole(state.kind, "pushed"), 1)
-    ConfigureGlyph(state.glyphs.disabled, atlas, cell, size,
-        ColorRole(state.kind, "disabled"), math.min(idle, 0.55))
-    ConfigureGlyph(state.glyphs.highlight, atlas, cell, size,
-        ColorRole(state.kind, "highlight"), math.max(0.35, 1 - idle + 0.35))
+    ConfigureGlyph(state.glyphs.normal, atlas, cell, size, ColorRole(state.kind, "normal"), idle)
+    ConfigureGlyph(state.glyphs.pushed, atlas, cell, size, ColorRole(state.kind, "pushed"), 1)
+    ConfigureGlyph(state.glyphs.disabled, atlas, cell, size, ColorRole(state.kind, "disabled"), disabled)
+    ConfigureGlyph(state.glyphs.highlight, atlas, cell, size, ColorRole(state.kind, "highlight"), highlight)
     if state.direction then WindowActionSkin.OrientGlyphs(state.glyphs, atlas.slots, cell, state.direction) end
     return size
 end
@@ -511,6 +510,7 @@ local function ApplyNow(button, owner, kind, motion, explicit, options)
             return nil, "state texture ownership changed"
         end
     end
+    if state.kind == "page" and kind ~= "page" then pageButtons[button] = nil end
     state.kind = kind
     if explicit then state.explicitKind = kind end
     if options then state.direction = options.direction end
@@ -543,6 +543,7 @@ local function ApplyNow(button, owner, kind, motion, explicit, options)
     end
     RefreshExtraRegions(button, state)
     state.visible = true
+    if kind == "page" then pageButtons[button] = true end
     AnimateGlyphs(button, state, size, settings.glyphMode)
     return state
 end
@@ -633,6 +634,7 @@ local function DisableNow(button, state)
     RestoreNative(button, state)
     if NS.Registry.GetSurface(button) then NS.Surface.SetVisible(button, false) end
     state.visible = false
+    if state.kind == "page" then pageButtons[button] = nil end
     local set = state.owner ~= nil and WindowActionSkin.owners[state.owner] or nil
     if set then set[button] = nil end
     -- Keep the four hidden child textures as a button-local reusable resource.
@@ -768,7 +770,7 @@ function WindowActionSkin.Restore()
     return true
 end
 
-function WindowActionSkin.RefreshAll()
+function WindowActionSkin.RefreshAll(refreshButton)
     if NS.IsCombatLocked() then
         local _, reason = NS.CombatGate.RunOrDefer("window-action:refresh-all", WindowActionSkin.RefreshAll)
         return false, reason or "combat"
@@ -780,7 +782,7 @@ function WindowActionSkin.RefreshAll()
     for index = 1, #buttons do
         local button = buttons[index]
         local state = WindowActionSkin.states[button]
-        if state and state.visible and not (defer and defer(button, known)) then WindowActionSkin.Refresh(button) end
+        if state and state.visible and not (defer and defer(button, known)) then (refreshButton or WindowActionSkin.Refresh)(button) end
     end
     return true
 end
@@ -802,6 +804,7 @@ end
 
 NS.WindowActionSkinShared = {
     GlyphAsset = GlyphAsset, GlyphLayout = GlyphLayout, ConfigureGlyph = ConfigureGlyph,
-    ColorRole = ColorRole, SurfaceSpec = SurfaceSpec,
+    ColorRole = ColorRole, SurfaceSpec = SurfaceSpec, GlyphScales = GlyphScales,
+    pageButtons = pageButtons, blockedOwners = blockedOwners,
 }
 return WindowActionSkin

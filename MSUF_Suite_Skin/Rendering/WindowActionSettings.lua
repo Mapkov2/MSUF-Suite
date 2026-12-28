@@ -218,8 +218,45 @@ local GLYPH_COLORS = {
     disabled = true,
 }
 
--- Re-applies only for what the glyphs depend on, once per frame however many
--- settings a color-picker drag writes.
+local pageSlots, pendingPages = {}, {}
+for slot in pairs(stateGetters) do pageSlots[Shared.ColorRole("page", slot)] = slot end
+local pageAlpha = { normal = pageStyle.opacity, pushed = 1 }
+pageAlpha.disabled, pageAlpha.highlight = Shared.GlyphScales(pageStyle.opacity)
+local refreshAll
+
+local function TintPage(button, roles)
+    local state, safety = WindowActionSkin.GetState(button), NS.Safety
+    if not state or state.kind ~= "page" or not state.nativeCaptured or Shared.blockedOwners[state.owner]
+        or not safety.CanDecorate(button, true) then return end
+    for role, slot in pairs(roles) do
+        local glyph = state.glyphs[slot]
+        if safety.Read(button, stateGetters[slot]) == glyph and safety.CanDecorate(glyph, true) then
+            local r, g, b, a = NS.Theme.GetColor(role)
+            glyph:SetVertexColor(r, g, b, (tonumber(a) or 1) * pageAlpha[slot])
+        end
+    end
+end
+
+-- A foreign slot can block the full apply while other slots still belong to us.
+local function RefreshMixed(button, roles)
+    if not WindowActionSkin.Refresh(button) and Shared.pageButtons[button] then
+        TintPage(button, roles or pendingPages)
+    end
+end
+
+local function FlushGlyphs()
+    if refreshAll then
+        refreshAll = nil
+        WindowActionSkin.RefreshAll(next(pendingPages) and RefreshMixed or nil)
+    elseif NS.DB and NS.DB.enabled then
+        local known = NS.Registry.ClosedCache()
+        for button in pairs(Shared.pageButtons) do
+            if not WindowActionSkin.DeferClosed(button, known, pendingPages) then TintPage(button, pendingPages) end
+        end
+    end
+    for role in pairs(pendingPages) do pendingPages[role] = nil end
+end
+
 function WindowActionSkin:OnThemeChanged(domain, key)
     if domain == "profile" or domain == "theme" or domain == "geometry" then
         visualRevision = visualRevision + 1
@@ -227,8 +264,13 @@ function WindowActionSkin:OnThemeChanged(domain, key)
     if domain == "color" and GLYPH_COLORS[key]
         or domain == "theme" and key ~= "gradient"
         or domain == "profile" then
-        NS.Registry.QueueJob(WindowActionSkin.RefreshAll)
+        refreshAll = true
+    elseif domain == "color" and pageSlots[key] and next(Shared.pageButtons) then
+        pendingPages[key] = pageSlots[key]
+    else
+        return
     end
+    NS.Registry.QueueJob(FlushGlyphs)
 end
 
 local deferredActions = setmetatable({}, { __mode = "k" })
@@ -237,10 +279,17 @@ local function FlushClosedRoot(root)
     local bucket = deferredActions[root]
     if not bucket then return end
     deferredActions[root] = nil
-    if not NS.DB or not NS.DB.enabled then return end
-    for button in pairs(bucket) do
-        local state = WindowActionSkin.states[button]
-        if state and state.visible then WindowActionSkin.Refresh(button) end
+    local enabled = NS.DB and NS.DB.enabled
+    for button, job in pairs(bucket) do
+        if job == true then
+            if enabled then WindowActionSkin.Refresh(button) end
+        elseif Shared.pageButtons[button] == job then
+            local full = job.full
+            Shared.pageButtons[button], job.full = true, nil
+            if enabled then
+                if full then RefreshMixed(button, job) else TintPage(button, job) end
+            end
+        end
     end
 end
 
@@ -250,16 +299,27 @@ function WindowActionSkin.Restore()
     return restoreActions()
 end
 
-function WindowActionSkin.DeferClosed(button, known)
+function WindowActionSkin.DeferClosed(button, known, roles)
     if NS.DB and NS.DB.enabled == false then return false end
-    local root = NS.Registry.ClosedWindowRoot(button, known)
-    if not root then return false end
-    local bucket = deferredActions[root]
-    if not bucket then
-        bucket = setmetatable({}, { __mode = "k" })
-        deferredActions[root] = bucket
+    local job = Shared.pageButtons[button]
+    if not job or job == true then
+        local root = NS.Registry.ClosedWindowRoot(button, known)
+        if not root then return false end
+        local bucket = deferredActions[root]
+        if not bucket then
+            bucket = setmetatable({}, { __mode = "k" })
+            deferredActions[root] = bucket
+        end
+        if not job then
+            bucket[button] = true
+            return true
+        end
+        -- A rebind replaces this exact job, so the old root cannot repaint the new owner.
+        job = {}
+        Shared.pageButtons[button], bucket[button] = job, job
     end
-    bucket[button] = true
+    if not roles then job.full = true end
+    for role, slot in pairs(roles or pendingPages) do job[role] = slot end
     return true
 end
 
