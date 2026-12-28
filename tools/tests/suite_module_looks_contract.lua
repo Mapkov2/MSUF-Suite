@@ -61,6 +61,11 @@ C_AddOns = {
         for _, id in ipairs(Suite.SuiteOrder) do
             if Suite.SuiteCatalog[id].addon == name then
                 controller.instances[id] = { Enable = function() end, Refresh = function() end, Disable = function() end }
+                if id == "damageMeter" then
+                    function controller.instances.damageMeter:BeforeSettingsWrite(config, clean)
+                        assert(type(config) == "table" and type(clean) == "table")
+                    end
+                end
             end
         end
     end,
