@@ -72,9 +72,34 @@ local function CreatePreview(W)
     F.CreateMaskTexture = F.CreateTexture
     function R:AddMaskTexture(mask) self.mask = mask end
     local P = { Suite = W.Suite, S = W.S, catalog = W.Suite.SuiteCatalog, RGB = W.S.RGB }
+    -- Measure just the map, without handles or day/night art limiting the zoom.
+    P.MinimapPreviewData = { PaintElements = function() end }
+    P.MinimapPreviewExtras = { PaintDayNight = function() end }
     local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Minimap/MinimapPreviewArt.lua"))
     setfenv(chunk, W.G)("MSUF_Suite_Options", P)
     return P.CreateMinimapPreviewArt(frame)
+end
+
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, flavor)
+    local art, c = CreatePreview(W), W.config
+    c.iconSkin, c.shape, c.size = "CUSTOM", 1, 200
+    c.borderSize, c.borderAlpha = 2, 100
+    c.shadowShown, c.shadowAlpha, c.shadowSize = true, 100, 6
+    for _, sample in ipairs({ { 0, 10, 216 }, { 2, 10, 228 }, { 2, 1, 216 }, { 0, 10, 216 } }) do
+        c.outerBorderSize, c.outerBorderGap = sample[1], sample[2]
+        for _, scale in ipairs({ 1, .5 }) do
+            art:Paint(c, scale)
+            for i = 1, 3 do
+                local edge = art.shadows[i].edges[4]
+                local _, anchor, _, x = edge:GetPoint()
+                assert(edge:IsShown() and anchor == art.map and x == 2 * i * scale and edge:GetWidth() == 2 * scale,
+                    flavor .. ": the outer border moved the preview shadow away from the main border")
+            end
+        end
+        assert(art:FitZoom({}, c, 300, 228, 228) == 228 / sample[3],
+            flavor .. ": preview must fit the farther of the shadow and outer border")
+    end
 end
 
 -- Preview paints the exact shared renderer at its own scale. True preview: the

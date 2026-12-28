@@ -227,7 +227,7 @@ local function PaintBorder(art, config, scale, width, height, mapArt, shown)
     art.outerDisc:SetSize(width + outer * 2, height + outer * 2)
     art.outerDisc:SetVertexColor(or_, og, ob, 1)
     art.outerDisc:SetShown(shown and mapArt ~= nil and outerSize > 0)
-    return outerSize > 0 and outer or border
+    return border
 end
 
 local function PaintShadow(art, config, scale, width, height, mapArt, border, shown)
@@ -303,7 +303,9 @@ function Art:FitZoom(ui, config, room, roomX, roomY)
         local border, outer = config.borderSize or 0, config.outerBorderSize or 0
         local shadow = config.shadowShown ~= false and (config.shadowAlpha or 0) > 0 and config.shadowSize or 0
         local pad = border + shadow
-        if outer > 0 then pad = pad + (config.outerBorderGap or 0) + outer
+        if outer > 0 then
+            local reach = (config.outerBorderGap or 0) + outer
+            if reach > shadow then pad = border + reach end
         elseif shadow == 0 and (config.borderAlpha or 0) == 0 then pad = 0 end
         w, h = math.max(w, width + 2 * pad), math.max(h, height + 2 * pad)
     end
