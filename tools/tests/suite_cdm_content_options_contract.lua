@@ -67,6 +67,163 @@ Check(rows[2].status.text == "Adds 1" and rows[3].status.text == "Adds 2" and ro
 Check(rows[2].icon.texture == 1101, "a row shows the group's first spell")
 Check(Keys("ess") == "b1,b2,b3" and Keys("uti") == "b4,b5,b6", "the fixture's bars before the picks")
 
+-- An individual pick updates every affected group, including those hidden by search.
+do
+    local saved, slots, info = Config().listsData, GetNumTotemSlots, GetTotemInfo
+    fixture.movement, fixture.dispels = { "b5" }, { "b5", "b6" }
+    fixture.battlerez = { "s133" }
+    GetNumTotemSlots = function() return 4 end
+    GetTotemInfo = function() return false, "", 0, 0, 0 end
+    Page.RebuildPicker()
+    local before, writes = groupCalls, historyWrites
+    Search(pick, "blink")
+    combat = true
+    Fire(Row(pick, "b5"), "OnClick")
+    combat = false
+    Check(historyWrites == writes and Config().listsData == saved, "combat refused the move")
+    Fire(Row(pick, "b5"), "OnClick")
+    Check(pick.query == "blink" and Row(pick, "b5").status.text == "On this bar", "the move kept the search")
+    Search(pick, "")
+    local movement = Row(pick, "movement")
+    Check(movement.status.text == "On this bar" and movement.item.count == 0 and movement.item.slot == "ess",
+        "moving Blink completed Movement before reopening")
+    Check(Row(pick, "dispels").status.text == "Adds 1" and Row(pick, "crowdcontrol").status.text == "Adds 2",
+        "only groups containing Blink changed")
+    pick.scroll:SetVerticalScroll(24)
+    Fire(Row(pick, "t1"), "OnClick")
+    Check(Row(pick, "totems").status.text == "Adds 3" and pick.scroll:GetVerticalScroll() == 24,
+        "an individual totem reduces the missing slots without scrolling")
+    Check(groupCalls == before and historyWrites == writes + 2, "one write per move without rebuilding the catalog")
+    pick.idBox:SetText("Fireball")
+    Fire(pick.idBox, "OnTextChanged", true)
+    local stable, group = Row(pick, "crowdcontrol"), Row(pick, "battlerez")
+    local points, labelPoints, paints = stable.points, group.text.points, 0
+    local setAlpha = stable.SetAlpha
+    stable.SetAlpha = function(self, alpha)
+        paints = paints + 1
+        setAlpha(self, alpha)
+    end
+    Fire(pick.addA, "OnClick")
+    stable.SetAlpha = nil
+    Check(group.status.text == "On this bar" and group.alpha == 0.45 and Page.WhereIs("s133") == "ess",
+        "a typed spell also updates its group")
+    Check(paints == 0 and stable.points == points and group.text.points == labelPoints,
+        "a typed spell leaves the other groups and all row anchors alone")
+    -- An independent list edit can complete the group while its row is still open.
+    assert(Page.AddEntry("ess", "b6", 1))
+    local note, pageNote, previous = pick.note.text, Page.note, historyWrites
+    Fire(Row(pick, "dispels"), "OnClick")
+    Check(historyWrites == previous and pick.note.text == note and Page.note == pageNote,
+        "a successful group request with zero additions must not announce an addition")
+    Check(Row(pick, "dispels").status.text == "On this bar", "an already completed group reflects the list")
+    -- A filtered Forever spellbook entry can share a key with a hidden group.
+    local forever, groups = Suite.Client.isForever, GetNumSpecGroups
+    Suite.Client.isForever, GetNumSpecGroups = true, function() return 1 end
+    Config().listsData = assert(CDM.Codec.EncodeLists({ specs = { [62] = { ess = { "b1" } } }, hidden = { [62] = { s133 = true } } }))
+    Page.RebuildPicker()
+    local hidden = Row(pick, "battlerez").item
+    Search(pick, "fireball")
+    local spell = assert(Row(pick, "s133"))
+    assert(spell.status.text == "Removed" and not Row(pick, "battlerez"))
+    pick.idBox:SetText("133")
+    Fire(pick.idBox, "OnTextChanged", true)
+    local anchors, previousWrites = spell.points, historyWrites
+    combat = true
+    Fire(pick.addA, "OnClick")
+    combat = false
+    Check(historyWrites == previousWrites and hidden.count == 1 and spell.status.text == "Removed", "combat refused the typed pick")
+    Fire(pick.addA, "OnClick")
+    Check(pick.query == "fireball" and spell.points == anchors and spell.status.text == "On this bar" and spell.alpha == 0.45,
+        "a typed spell updates its visible spellbook row in place")
+    Check(hidden.count == 0 and hidden.slot == "ess" and historyWrites == previousWrites + 1, "the hidden group changed in one write")
+    Search(pick, "")
+    Check(Row(pick, "battlerez").status.text == "On this bar", "clearing the search shows the updated group")
+    Suite.Client.isForever, GetNumSpecGroups = forever, groups
+    GetNumTotemSlots, GetTotemInfo, Config().listsData = slots, info, saved
+    fixture.movement, fixture.dispels, fixture.battlerez = {}, {}, {}
+    Page.RebuildPicker()
+end
+
+-- Utility can gain an unclaimed native spell when a preset becomes an explicit list.
+do
+    local saved, get, original = Config().listsData, S.CooldownManagerBarEntries, fixture.offensive
+    local catalog = { defaultByBar = { uti = HOME.uti }, order = { 7 }, TAIL = {},
+        records = { [7] = { key = "b7", bar = "uti", category = 1, family = 1, known = true, spell = 365350 } } }
+    local engine = { state = { specID = 62 }, views = { uti = { on = true }, ess = { on = true } },
+        EMPTY = {}, wipe = table.wipe, Catalog = catalog, Const = { FAMILY = CDM.FAMILY, OVERFLOW = { OFF = 0 } },
+        Presets = { CONSUMABLES = {}, ClaimTargetDots = function() end }, Ranks = {},
+        EntryFill = { Parse = function(k) return CDM.EntryKind(k), CDM.EntryID(k) end,
+            FamilyOf = function() return CDM.FAMILY.COOLDOWN end, BaseSpell = function(id) return id end } }
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Resolve.lua"))("Suite", { NS = { CDM = CDM }, CDM = engine })
+    local resolve, presets = engine.Resolve.parts, { ess = { "b7" } }
+    local function UtilityKeys()
+        engine.lists = Lists()
+        local spec, hidden, replaced = resolve.SpecData()
+        local keys = {}
+        resolve.Claim(spec, presets)
+        resolve.Collect(CDM.SLOT_INDEX.uti, CDM.KIND.COOLDOWN, spec, hidden, replaced, true, keys, presets)
+        return keys
+    end
+    S.CooldownManagerBarEntries = function(slot)
+        local rows = get(slot)
+        if slot == "uti" then
+            for _, row in ipairs(rows) do if row.key == "b7" then return rows end end
+            for _, key in ipairs(UtilityKeys()) do
+                if key == "b7" then
+                    rows[#rows + 1] = { key = key, family = 1, known = true, name = "Arcane Surge", texture = 107 }
+                end
+            end
+        end
+        return rows
+    end
+    fixture.offensive = { "b7" }
+    local function UtilityPick(label, typed, mode)
+        local inherited, claimed, explicit = mode == "inherit", mode == "claimed", mode == "explicit"
+        local essential = claimed and { "b1", "b2", "b3", "b7" } or { "b1", "b2", "b3" }
+        local uti = (inherited or explicit) and { "s118", inherit = inherited } or nil
+        Config().listsData = assert(CDM.Codec.EncodeLists({specs = { [62] = { ess = essential, uti = uti } },
+            replace = { [62] = { ess = true } }}))
+        Page.ClosePopups()
+        picker.set("uti")
+        M.RequestRefresh()
+        Fire(grid.plus, "OnClick", "LeftButton")
+        assert(Page.selected == "uti" and Row(pick, "offensive").status.text == (explicit and "On this bar" or "Adds 1"))
+        if inherited then assert(Lists().specs[62].uti.inherit) end
+        local target = Row(pick, "b1")
+        if typed then
+            pick.idBox:SetText("Fireball")
+            Fire(pick.idBox, "OnTextChanged", true)
+            target = pick.addA
+        end
+        local stable = typed and assert(Row(pick, "b4"))
+        local points, labelPoints = stable and stable.points, stable and stable.text.points
+        local builds, writes = groupCalls, historyWrites
+        Fire(target, "OnClick", "LeftButton")
+        if typed then
+            Check(stable.points == points and stable.text.points == labelPoints, label .. " must leave Frost Nova untouched")
+        end
+        local list = assert(Lists().specs[62].uti)
+        local owner = claimed and "ess" or explicit and "uti" or nil
+        assert(not list.inherit and Page.WhereIs("b7") == owner, label .. " stored membership")
+        assert(historyWrites == writes + 1 and groupCalls == builds)
+        local warm = Row(pick, "offensive").status.text
+        Page.RebuildPicker()
+        local rebuilt = Row(pick, "offensive").status.text
+        assert(rebuilt == (claimed and "Adds 1" or "On this bar"), label .. " resolver control")
+        Check(warm == rebuilt, label .. " must match the resolved group without reopening")
+    end
+    UtilityPick("utility first", false)
+    UtilityPick("utility typed", true)
+    UtilityPick("utility inherited", false, "inherit")
+    UtilityPick("utility claimed elsewhere", true, "claimed")
+    UtilityPick("utility explicit", false, "explicit")
+    S.CooldownManagerBarEntries, Config().listsData, fixture.offensive = get, saved, original
+    Page.ClosePopups()
+    picker.set("ess")
+    M.RequestRefresh()
+    Fire(grid.plus, "OnClick", "LeftButton")
+end
+
 -- One click: one history entry, the unlisted spells join, a spell of another bar moves.
 local writes, encoded = historyWrites, encodes
 Fire(Row(pick, "crowdcontrol"), "OnClick")

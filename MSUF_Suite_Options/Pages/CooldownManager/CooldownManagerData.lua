@@ -397,6 +397,51 @@ function Page.Entries(slot)
     local list = get and get(slot)
     return type(list) == "table" and list or nil
 end
+-- Materializing a built-in preset may also bring in unclaimed Blizzard entries.
+function Page.PickerUsesDefaults(slot)
+    if not Page.SlotInfo(slot).builtin then return false end
+    local spec, lists = Page.Spec(), Page.ListsView()
+    local slots, replace = lists.specs[spec], lists.replace[spec]
+    local list = slots and slots[slot]
+    return (not list or list.inherit) and not (replace and replace[slot])
+end
+local function GroupContains(keys, key)
+    for i = 1, #keys do if keys[i] == key then return true end end
+end
+-- Overlapping groups share one view of the bar, including implicit catalog entries.
+function Page.UpdatePickerGroups(items, first, last, slot, picked, wasDefault, repaint)
+    local on, rowIndex = nil, 0
+    for i = first, last do
+        local item = items[i]
+        local keys, changed = item.keys
+        if keys and (not picked or wasDefault and item.key ~= "totems" or GroupContains(keys, picked)) then
+            local fresh = 0
+            if item.key == "totems" then
+                for j = 1, #keys do
+                    if Page.WhereIs(keys[j]) ~= slot then fresh = fresh + 1 end
+                end
+            else
+                if not on then
+                    on = {}
+                    local shown = Page.Entries(slot)
+                    for j = 1, shown and #shown or 0 do on[EntryKey(shown[j]) or ""] = true end
+                end
+                for j = 1, #keys do
+                    if not on[keys[j]] then fresh = fresh + 1 end
+                end
+            end
+            changed = fresh ~= item.count
+            item.count, item.slot = fresh, fresh == 0 and slot or nil
+        elseif repaint and item.key == picked and item.slot ~= slot then
+            item.slot, changed = slot, true
+        end
+        -- A typed ID keeps the filtered order, including section headers.
+        if repaint and item.match then
+            rowIndex = rowIndex + 1
+            if changed then repaint(rowIndex, item) end
+        end
+    end
+end
 function Page.Catalog(family)
     local get = S.CooldownManagerCatalogEntries
     local list = get and get(family)

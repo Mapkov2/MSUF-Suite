@@ -189,6 +189,27 @@ local function PickerRow(index)
     picker.rows[index] = row
     return row
 end
+local function PaintPickerStatus(row, item)
+    local status, alpha = "", 1
+    if item.slot == Page.selected then
+        status, alpha = Tr("On this bar"), 0.45
+    elseif item.slot then
+        status = format(Tr("On %s"), Page.BarName(item.slot))
+    elseif item.count then
+        status = format(Tr("Adds %d"), item.count)
+    elseif item.stock then
+        status = tostring(item.stock)
+    elseif picker.removed[item.key] then
+        status = Tr("Removed")
+    elseif not item.known then
+        status = Tr("Not learned")
+    end
+    SetRaw(row.status, status)
+    row:SetAlpha(item.known and alpha or min(alpha, 0.55))
+end
+local function PaintVisibleStatus(index, item)
+    PaintPickerStatus(picker.rows[index], item)
+end
 local function PaintPickerRow(row, item)
     row.item = item
     local r, g, b = TextColor()
@@ -209,22 +230,7 @@ local function PaintPickerRow(row, item)
         row.text:SetPoint("LEFT", row, "LEFT", 28, 0)
         row.text:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
         SetRaw(row.text, Public(item.text) and (item.mark or "") .. item.text or item.key)
-        local status, alpha = "", 1
-        if item.slot == Page.selected then
-            status, alpha = Tr("On this bar"), 0.45
-        elseif item.slot then
-            status = format(Tr("On %s"), Page.BarName(item.slot))
-        elseif item.count then
-            status = format(Tr("Adds %d"), item.count)
-        elseif item.stock then
-            status = tostring(item.stock)
-        elseif picker.removed[item.key] then
-            status = Tr("Removed")
-        elseif not item.known then
-            status = Tr("Not learned")
-        end
-        SetRaw(row.status, status)
-        row:SetAlpha(item.known and alpha or min(alpha, 0.55))
+        PaintPickerStatus(row, item)
     end
     row.text:SetTextColor(r, g, b)
 end
@@ -489,28 +495,22 @@ local GROUPS = {
 
 local function AddGroups(n, slot, family, groups)
     if not groups then return n end
-    local on, shown = {}, Page.Entries(slot) or EMPTY
-    for i = 1, #shown do on[EntryKey(shown[i]) or ""] = true end
-    local started = false
+    local first = n
     for _, group in ipairs(GROUPS[family] or EMPTY) do
         local list = groups[group[1]]
         if list and #list > 0 then
-            if not started then
-                started = true
+            if n == first then
                 n = n + 1
                 Item(n, "header", Tr("Add a group of spells"))
             end
-            local fresh = 0
-            for j = 1, #list do
-                if not on[list[j]] then fresh = fresh + 1 end
-            end
             n = n + 1
             local text = Tr(group[2])
-            local item = Item(n, "group", text, group[1], list.icon, true, fresh == 0 and slot or nil, family)
-            item.keys, item.count, item.search = list, fresh, P.Suite.InventoryRules.Fold(text) .. " " .. group[1]
+            local item = Item(n, "group", text, group[1], list.icon, true, nil, family)
+            item.keys, item.search = list, P.Suite.InventoryRules.Fold(text) .. " " .. group[1]
             item.tip = Tr("Adds every known spell of this group; spells on another bar move here.")
         end
     end
+    Page.UpdatePickerGroups(picker.items, first + 2, n, slot)
     return n
 end
 
@@ -545,17 +545,15 @@ local function AddTotems(n, slot)
     local count = Plain(GetNumTotemSlots())
     if type(count) ~= "number" or count < 1 then return n end
     count = min(count, CDM.TOTEM_SLOTS)
-    local keys, fresh, search = {}, 0, P.Suite.InventoryRules.Fold(Tr("Totems"))
-    for i = 1, count do
-        keys[i] = "t" .. i
-        if Page.WhereIs(keys[i]) ~= slot then fresh = fresh + 1 end
-    end
+    local keys, search = {}, P.Suite.InventoryRules.Fold(Tr("Totems"))
+    for i = 1, count do keys[i] = "t" .. i end
     n = n + 1
     Item(n, "header", Tr("Totems"))
     n = n + 1
-    local all = Item(n, "group", Tr("All totem slots"), "totems", TOTEM_ICON, true, fresh == 0 and slot or nil, FAMILY.COOLDOWN)
-    all.keys, all.count, all.search = keys, fresh, P.Suite.InventoryRules.Fold(Tr("All totem slots")) .. " " .. search
+    local all = Item(n, "group", Tr("All totem slots"), "totems", TOTEM_ICON, true, nil, FAMILY.COOLDOWN)
+    all.keys, all.search = keys, P.Suite.InventoryRules.Fold(Tr("All totem slots")) .. " " .. search
     all.tip = Tr("Adds every totem slot; an empty slot hides its icon.")
+    Page.UpdatePickerGroups(picker.items, n, n, slot)
     for i = 1, count do
         local key, label = keys[i], SlotLabel(keys[i])
         local have, name, _, _, texture = GetTotemInfo(i)
@@ -649,27 +647,29 @@ function Page.RebuildPicker()
 end
 
 function Page.PickItem(item)
-    if item.slot == Page.selected then return false end
-    local name = Public(item.text) and item.text or item.key
-    local from = item.slot
-    local group = item.kind == "group"
-    local ok, reason
-    if group then
-        ok, reason = Page.AddGroup(Page.selected, item.keys, item.family)
-    else
-        ok, reason = Page.AddEntry(Page.selected, item.key, item.family)
+    local slot, from, keys = Page.selected, item.slot, item.keys
+    if from == slot then return false end
+    local wasDefault = not keys and Page.PickerUsesDefaults(slot)
+    local add = keys and Page.AddGroup or Page.AddEntry
+    local ok, result = add(slot, keys or item.key, item.family)
+    if not ok then
+        SetRaw(picker.note, Tr(result or "That did not work."))
+        return false
     end
-    if ok then
-        item.slot = Page.selected
+    if not keys or result > 0 then
+        local name = Public(item.text) and item.text or item.key
         local text = from and format(Tr("Moved %s from %s."), name, Page.BarName(from)) or format(Tr("Added %s."), name)
         SetRaw(picker.note, text)
         Page.Note(text)
-    else
-        SetRaw(picker.note, Tr(reason or "That did not work."))
     end
-    -- A group changes what the other groups still add.
-    if (group or item.key and item.key:sub(1, 1) == "x") and ok then Page.RebuildPicker() else Page.FilterPicker() end
-    return ok
+    if keys or item.key:sub(1, 1) == "x" then
+        Page.RebuildPicker()
+    else
+        item.slot = slot
+        Page.UpdatePickerGroups(picker.items, 1, picker.count, slot, item.key, wasDefault)
+        Page.FilterPicker()
+    end
+    return true
 end
 
 function Page.EchoCustom()
@@ -720,13 +720,14 @@ local function AddCustom(prefix)
         return
     end
     local key = prefix .. id
-    local from = Page.WhereIs(key)
+    local from, wasDefault = Page.WhereIs(key), Page.PickerUsesDefaults(Page.selected)
     local ok, reason = Page.AddEntry(Page.selected, key, (prefix == "a" or prefix == "d") and 2 or 1)
     if ok then
         local text = from and from ~= Page.selected and format(Tr("Moved %s from %s."), Page.Identity(key), Page.BarName(from))
             or format(Tr("Added %s."), Page.Identity(key))
         SetRaw(picker.note, text)
         Page.Note(text)
+        Page.UpdatePickerGroups(picker.items, 1, picker.count, Page.selected, key, wasDefault, PaintVisibleStatus)
         picker.idBox:SetText("")
     else
         SetRaw(picker.note, Tr(reason or "That did not work."))
