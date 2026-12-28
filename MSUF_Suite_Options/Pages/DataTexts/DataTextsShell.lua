@@ -169,14 +169,13 @@ local function HoldsSource(key, sources)
     return type(source) == "string" and (" " .. sources .. " "):find(" " .. source .. " ", 1, true) ~= nil
 end
 
-function Shell.Decided(key)
-    local prefix, suffix = key:match("^(bar%d+)LoadCond(%w+)$")
-    local decided = prefix and P.Suite.DataTextDecidedConditions[P.Get(ID, prefix .. "Visibility")]
-    return decided ~= nil and decided[suffix] == true
-end
+Shell.Decided = Editors.Decided
 P.Gates[ID] = function(_, key)
-    if Shell.Decided(key) then
-        return false, Tr("Set in \"%s\""):format(Tr("Visibility")), key:match("^(bar%d+)") .. "Visibility", "choice"
+    local decided, owner, action = Shell.Decided(key)
+    if decided then
+        local reason = action == "choice" and Tr("Set in \"%s\""):format(Tr("Visibility"))
+            or Tr("Turn off \"%s\" to change this."):format(Tr("Show only below 100% health"))
+        return false, reason, owner, action
     end
     if key:find("^bar%d+Slot%d+LabelMode$") then
         local _, bar, slot = Registry.TemplateOf(key)

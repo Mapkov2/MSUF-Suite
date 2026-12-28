@@ -66,8 +66,7 @@ function NS.CenterDefaultDataTexts(modules)
         data.bar1Point = 8
     end
 end
--- The same player-state choices as the unit-frame Visibility. Every bar
--- owns its settings so one information strip can stay visible independently.
+-- Each bar owns its visibility conditions independently of the unit frames.
 NS.DataTextLoadConditions = {
     { "HideInHousing", "Housing" },
     { "HideInCombat", "In combat", "[combat] hide" },
@@ -87,6 +86,7 @@ NS.DataTextDecidedConditions = { -- Greyed conditions are ignored until the visi
     [NS.DataTextVisibility.OUT_OF_COMBAT] = { HideInCombat = true, HideOutOfCombat = true },
     [NS.DataTextVisibility.IN_COMBAT] = { HideInCombat = true, HideOutOfCombat = true, HideOutOfCombatNoTarget = true },
 }
+NS.DataTextInjuryConditions = { HideNoTarget = true, HideOutOfCombat = true, HideOutOfCombatNoTarget = true }
 NS.DataTextLooks = {
     { background = "0a1220", border = "41627a", accent = "57c7df", label = "a9ccdf",
       value = "f4f7fb", separator = "41627a", warning = "ff7575" },

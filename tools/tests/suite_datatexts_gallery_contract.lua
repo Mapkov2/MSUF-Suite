@@ -319,6 +319,65 @@ do
     assert(P.Gates[ID](nil, prefix .. "LoadCondHideMounted") ~= false, "E3: an open box was greyed")
     assert(P.S.Set(ID, prefix .. "Visibility", P.Suite.DataTextVisibility.ALWAYS))
     assert(P.Gates[ID](nil, prefix .. "LoadCondHideInCombat") ~= false, "E3: the box stayed greyed under Always")
+    local cond = prefix .. "LoadCond"
+    local health = cond .. "ShowWhenInjured"
+    local saved = { [health] = P.Get(ID, health), [cond .. "HideNoTarget"] = P.Get(ID, cond .. "HideNoTarget") }
+    -- The fixture has no text layout. Wrap just the real editor's note at the narrow inspector width.
+    local rows, part, group = mod.rows, mod.registry.HomeOf(cond .. "HideNoTarget")
+    local spec, note, noteY
+    local makeText = P.Text
+    for _, item in ipairs(rows.Plan(part, group, prefix, rows.SuiteFont())) do
+        if item.editor == "hideWhen" then spec = item end
+    end
+    local width = 260
+    P.Text = function(parent, value, x, y, room, ...)
+        local label = makeText(parent, value, x, y, room, ...)
+        if value == "" and room == width and y < 0 then
+            note, noteY = label, y
+            function label:GetStringHeight()
+                return 14 * math.max(1, math.ceil(#(self:GetText() or "") * 8 / self:GetWidth()))
+            end
+        end
+        return label
+    end
+    local row = rows.Build({ ctx = Ctx(), ui = Shell(), part = part, parent = Shell().inspector, scope = prefix,
+        width = width + P.EditorSettingRows.RESET_SLOT + P.T.indent, sectionId = rows.SectionId(part, group) }, assert(spec))
+    P.Text = makeText
+    local function CheckNote(mode, injury)
+        rows.Refresh(row)
+        local text = note:GetText() or ""
+        assert((text:find(P.Tr("Visibility"), 1, true) ~= nil) == mode
+            and (text:find(P.Tr("Show only below 100% health"), 1, true) ~= nil) == injury, "wrong Hide when explanation")
+        assert(mode or injury or text == "", "Hide when hint stayed visible")
+        local height = note:GetStringHeight()
+        assert(not injury or height > 14, "the long hint did not wrap")
+        assert(row.height == math.ceil(-noteY + height) + P.T.spacing.xs and row.frame:GetHeight() == row.height,
+            "wrapped Hide when hint does not fit its row: " .. text)
+    end
+    CheckNote(false, false)
+    assert(P.S.SetMany(ID, { [health] = true, [cond .. "HideNoTarget"] = true }))
+    for _, suffix in ipairs({ "HideNoTarget", "HideOutOfCombat", "HideOutOfCombatNoTarget" }) do
+        local enabled, reason, key, turnOff = P.Gates[ID](nil, cond .. suffix)
+        assert(enabled == false and key == health and turnOff == true
+            and reason:find(P.Tr("Show only below 100% health"), 1, true), "missing health dependency for " .. suffix)
+    end
+    CheckNote(false, true)
+    assert(P.Gates[ID](nil, cond .. "HideMounted") and P.Gates[ID](nil, health))
+    assert(P.Gates[ID](nil, "bar1LoadCondHideNoTarget"), "health lock leaked to another bar")
+    assert(P.S.Set(ID, prefix .. "Visibility", P.Suite.DataTextVisibility.IN_COMBAT))
+    local _, _, owner = P.Gates[ID](nil, cond .. "HideOutOfCombat")
+    assert(owner == prefix .. "Visibility", "combat mode lost precedence")
+    CheckNote(true, true)
+    CheckNote(true, true)
+    assert(P.S.Set(ID, health, false))
+    assert(P.Gates[ID](nil, cond .. "HideNoTarget") and config[cond .. "HideNoTarget"] == true)
+    assert(not P.Gates[ID](nil, cond .. "HideOutOfCombat"), "turning off health unlocked a mode rule")
+    CheckNote(true, false)
+    assert(P.S.Set(ID, prefix .. "Visibility", P.Suite.DataTextVisibility.ALWAYS))
+    assert(P.Gates[ID](nil, cond .. "HideOutOfCombat") and P.Gates[ID](nil, cond .. "HideOutOfCombatNoTarget"))
+    CheckNote(false, false)
+    row.frame:Hide()
+    assert(P.S.SetMany(ID, saved))
     P.S.Set(ID, prefix .. "Visibility", visibility)
 end
 

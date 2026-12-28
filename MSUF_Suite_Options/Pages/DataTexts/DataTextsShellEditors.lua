@@ -178,24 +178,64 @@ local function Gold(env, row, spec)
     return y - T.spacing.xs - ButtonLine()
 end
 
+function Editors.Decided(key)
+    local prefix, suffix = key:match("^(bar%d+)LoadCond(%w+)$")
+    if not prefix then return false end
+    local visibility = prefix .. "Visibility"
+    local decided = P.Suite.DataTextDecidedConditions[P.Get(ID, visibility)]
+    if decided and decided[suffix] then return true, visibility, "choice" end
+    if P.Suite.DataTextInjuryConditions[suffix] then
+        local health = prefix .. "LoadCondShowWhenInjured"
+        if P.Get(ID, health) then return true, health, true end
+    end
+    return false
+end
+
 -- Every "Hide when" condition of the bar in one block of checkboxes (two columns) under its "Hide when" heading.
--- A box the bar's Visibility already decides is greyed (DataTextsShell's gate); the line under the block says so.
+-- The note names the settings responsible for the greyed boxes.
 local function HideWhen(env, row, spec)
     local heading = P.Text(row.frame, "Hide when", 16, 0, Width(env), nil, "editorLabel")
     local top = -math.ceil(heading:GetStringHeight() or 14) - T.spacing.xs
-    local rules, decided = {}, P.DataTextsShell.Decided
+    local rules, prefix = {}, spec.keys[1]:match("^(bar%d+)")
     for _, key in ipairs(spec.keys) do rules[#rules + 1] = Rules()[key] end
     local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, rules, top, Width(env), nil, env.sectionId, 2)
     for _, entry in ipairs(entries or {}) do
         if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
     end
     local note = P.Text(row.frame, "", 16, y - T.spacing.xs, Width(env), T.colors.muted)
+    local modeKey, healthKey = prefix .. "Visibility", prefix .. "LoadCondShowWhenInjured"
+    local lastMode, lastHealth, noteHeight, pending = false, false, 14, false
     M.TrackRefresh(env.ctx, function()
-        local any = false
-        for _, rule in ipairs(rules) do any = any or decided(rule.key) end
-        P.SetTranslatedText(note, any and Tr("Greyed boxes are set in \"%s\"."):format(Tr("Visibility")) or "")
+        local byMode = P.Suite.DataTextDecidedConditions[P.Get(ID, modeKey)] ~= nil
+        local injured = P.Get(ID, healthKey) == true
+        if byMode ~= lastMode or injured ~= lastHealth then
+            local label = byMode and Tr("Visibility")
+            if injured then
+                local health = Tr("Show only below 100% health")
+                label = label and label .. " / " .. health or health
+            end
+            P.SetTranslatedText(note, label and Tr("Greyed boxes are set in \"%s\"."):format(label) or "")
+            lastMode, lastHealth = byMode, injured
+        elseif not pending then
+            return
+        end
+        local height = 14
+        if byMode or injured then
+            local measured = note:GetStringHeight()
+            pending = P.Suite.IsSecret(measured)
+            if pending then return end
+            height = math.max(14, math.ceil(measured or 14))
+        else
+            pending = false
+        end
+        -- TrackRefresh can run before the editor assigns the initial row height.
+        if row.height and height ~= noteHeight then
+            row.height = row.height + height - noteHeight
+            row.frame:SetHeight(row.height)
+        end
+        noteHeight = height
     end)
-    return y - T.spacing.xs - math.max(14, math.ceil(note:GetStringHeight() or 14))
+    return y - T.spacing.xs - noteHeight
 end
 
 Editors.EDITORS = {

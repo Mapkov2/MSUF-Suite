@@ -608,8 +608,7 @@ local function Sample(view, choice)
     end
     local hidden = visibility == mode.MOUSEOVER and choice ~= 3
         or combat and (visibility == mode.OUT_OF_COMBAT or Hides("HideInCombat"))
-        or not combat and (visibility == mode.IN_COMBAT or Hides("HideOutOfCombat")
-            and not P.Get(ID, prefix .. "LoadCondShowWhenInjured"))
+        or not combat and (visibility == mode.IN_COMBAT or Hides("HideOutOfCombat"))
     view.sampleMode = choice
     view.sample:SetAlpha(hidden and .2 or 1)
     for i, button in ipairs(view.samples) do P.PreviewInteraction.Outline(button, i == choice, 1) end
