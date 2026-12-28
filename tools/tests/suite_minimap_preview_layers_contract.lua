@@ -438,11 +438,65 @@ local function CheckZoomArrangement(runtime)
     assert(Near(px, nx) and Near(py, ny) and Near(mx, tx - 4) and Near(my, ty + 3), "moving only minus displaced plus")
 end
 
+local function CheckInviteGeometry(day, config)
+    local mark, scale, source = day.invite, ui.art.scale, P.S.MinimapInfoPreviewSource
+    local anchor, methods, writes = {}, {}, {}
+    for index, point in pairs(P.Suite.AnchorPoints) do anchor[point] = index end
+    local trial = setmetatable({ infoCalendarDaySize = 12, infoCalendarDayWidth = 8,
+        infoCalendarDayAnchor = assert(anchor.LEFT) }, { __index = config })
+    local function Paint() P.MinimapPreviewData.PaintText(ui, trial, day) end
+    ui.art.scale = 1
+    Paint()
+    for _, method in ipairs({ "SetSize", "ClearAllPoints", "SetPoint", "SetShown" }) do
+        methods[method] = mark[method]
+        mark[method] = function(self, ...)
+            writes[method] = (writes[method] or 0) + 1
+            return methods[method](self, ...)
+        end
+    end
+    local function Check(reason, side, point, relative, x, sizes, moves, toggles)
+        writes = {}
+        Paint()
+        assert((writes.SetSize or 0) == sizes and (writes.ClearAllPoints or 0) == moves
+            and (writes.SetPoint or 0) == moves and (writes.SetShown or 0) == toggles, "invite writes on " .. reason)
+        local p = mark.points[1]
+        assert(mark:IsShown() == (P.S.MinimapInfoPreviewSource ~= nil) and mark.width == side and mark.height == side
+            and #mark.points == 1 and p[1] == point and p[2] == day.button and p[3] == relative
+            and p[4] == x and p[5] == 0, "invite geometry on " .. reason)
+    end
+    Check("warm paint", 12, "LEFT", "LEFT", 10, 0, 0, 0)
+    trial.infoCalendarDayWidth = 10
+    Check("width", 12, "LEFT", "LEFT", 12, 0, 1, 0)
+    trial.infoCalendarDayAnchor = assert(anchor.RIGHT)
+    Check("alignment", 12, "RIGHT", "RIGHT", -12, 0, 1, 0)
+    ui.art.scale = .5
+    Check("zoom", 6, "RIGHT", "RIGHT", -6, 1, 1, 0)
+    trial.infoCalendarDaySize = 16
+    Check("font size", 8, "RIGHT", "RIGHT", -6, 1, 0, 0)
+    P.S.MinimapInfoPreviewSource = nil
+    Check("hide", 8, "RIGHT", "RIGHT", -6, 0, 0, 1)
+    P.S.MinimapInfoPreviewSource = source
+    Check("return", 8, "RIGHT", "RIGHT", -6, 0, 0, 1)
+    P.S.MinimapInfoPreviewSource = nil
+    Paint()
+    trial.infoCalendarDayAnchor = assert(anchor.CENTER)
+    Check("hidden change", 8, "RIGHT", "RIGHT", -6, 0, 0, 0)
+    P.S.MinimapInfoPreviewSource = source
+    Check("return centered", 8, "LEFT", "CENTER", 3.5, 0, 1, 1)
+    for method, original in pairs(methods) do mark[method] = original end
+    ui.art.scale = scale
+    P.MinimapPreviewData.PaintText(ui, config, day)
+end
+
 for _, client in ipairs({ "Mainline", "Forever" }) do
-    local minute = 33
+    local minute, pending = 33, 0
     local runtime = H.New(root, client, { beforeModules = function(W)
         W.G.GetGameTime = function() return 9, minute end
-        W.G.date = function() return { day = 22, month = 11, year = 2026, hour = 9 } end
+        W.G.C_Calendar.GetNumPendingInvites = function() return pending end
+        W.G.date = function(fmt)
+            if fmt == "%d" then return "22" end
+            return { day = 22, month = 11, year = 2026, hour = 9 }
+        end
         W.G.FormatShortDate = function() return "22.11.2026" end
     end })
     runtime.editModeReady = true
@@ -466,9 +520,10 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     suite.MinimapZoomPreviewShown = runtime.S.MinimapZoomPreviewShown
     fixture.M.RequestRefresh = function() end
     watcher:GetScript("OnShow")(watcher)
-    local clock
+    local clock, day
     for _, item in ipairs(ui.textItems) do
         if item.spec[1] == "Clock" then clock = item end
+        if item.spec[1] == "CalendarDay" then day = item end
     end
     local label = runtime.M.infoEntries.Clock.label
     local second = runtime.M.infoEntries.Clock.clockSecond
@@ -531,6 +586,25 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     assert(P.Set("minimap", "infoClockDatePosition", 1))
     assert(clock.label.text == label.text and clock.label.text == "09:35  22.11.2026"
         and not clock.clockSecond:IsShown() and not second:IsShown(), "beside mode retained a second date row")
+    assert(P.SetMany("minimap", { showCalendar = true, infoCalendarDay = true, infoCalendarDayReveal = 2,
+        infoClock = false, infoClockReveal = 2 }))
+    local function HasInvite(item)
+        return item.invite and item.invite:IsShown() and item.invite.texture == "Interface\\Calendar\\EventNotification"
+    end
+    assert(day.button:IsShown() and day.label.text == "22" and not day.clockSecond and not HasInvite(day))
+    pending = 1
+    runtime.Event("CALENDAR_UPDATE_PENDING_INVITES")
+    assert(runtime.M.infoEntries.CalendarDay.invite:IsShown(), client .. " live day did not receive the invite")
+    assert(HasInvite(day), client .. " preview lost the day number invite")
+    CheckInviteGeometry(day, runtime.config)
+    assert(P.Set("minimap", "infoClock", true))
+    assert(HasInvite(clock) and not HasInvite(day), client .. " preview did not move the invite to the clock")
+    assert(P.Set("minimap", "infoClock", false))
+    assert(HasInvite(day) and not clock.button:IsShown(), client .. " preview did not return the invite to the day")
+    pending = 0
+    runtime.Event("CALENDAR_UPDATE_PENDING_INVITES")
+    assert(not HasInvite(day), client .. " preview kept the cleared day invite")
+    assert(P.Set("minimap", "infoClock", true) and not HasInvite(clock), client .. " preview restored a stale clock invite")
     watcher:GetScript("OnHide")(watcher)
     flush()
     suite.Config, suite.Set, suite.SetMany = oldConfig, oldSet, oldSetMany

@@ -1,7 +1,5 @@
 local _, P = ...
--- Minimap page preview, the drawing: the element tables, the samples and the
--- mirrored native art, and the painters of texts, icons, artwork edges and
--- map controls. MinimapPreview.lua builds the selectable canvas on top.
+-- Minimap samples, native art and painters for the selectable canvas in MinimapPreview.lua.
 local Suite, S, Tr = P.Suite, P.S, P.Tr
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ANCHORS, ROWS = Suite.AnchorPoints, Suite.MinimapRowGeometry
@@ -203,7 +201,6 @@ local function TextPosition(anchor, x, y, border)
     return point, point, x, y
 end
 
------------------------------------------------------------------- offsets
 -- Setting prefix of a preview element's X/Y offsets (nil: not movable).
 local function OffsetPrefix(key)
     if not key then return nil end
@@ -254,24 +251,29 @@ local function TextHeight(config, name, size)
 end
 
 local function PlaceTextDecorations(item, justify, size, width, scale, invite)
-    local box = item.box
+    local box, side = item.box, size * scale
     local x = justify == "LEFT" and -4 or justify == "RIGHT" and 4 or 0
     box:ClearAllPoints()
     box:SetPoint(justify, item.button, justify, x * scale, 0)
-    box:SetWidth(math.max(size * scale, width + 8 * scale))
+    box:SetWidth(math.max(side, width + 8 * scale))
     local mark = item.invite
     if not mark then return end
-    mark:SetShown(invite == true)
-    if not invite then return end
-    mark:SetSize(size * scale, size * scale)
-    mark:ClearAllPoints()
-    if justify == "RIGHT" then
-        mark:SetPoint("RIGHT", item.button, "RIGHT", -width - 2 * scale, 0)
-    elseif justify == "LEFT" then
-        mark:SetPoint("LEFT", item.button, "LEFT", width + 2 * scale, 0)
-    else
-        mark:SetPoint("LEFT", item.button, "CENTER", width / 2 + 2 * scale, 0)
+    local shown = invite == true
+    if (item.inviteShown or false) ~= shown then
+        mark:SetShown(shown)
+        item.inviteShown = shown
     end
+    if not shown then return end
+    if item.inviteSize ~= side then
+        mark:SetSize(side, side)
+        item.inviteSize = side
+    end
+    local offset = (justify == "CENTER" and width / 2 or width) + 2 * scale
+    if item.inviteAnchor == justify and item.inviteOffset == offset then return end
+    local right = justify == "RIGHT"
+    mark:ClearAllPoints()
+    mark:SetPoint(right and "RIGHT" or "LEFT", item.button, justify, right and -offset or offset, 0)
+    item.inviteAnchor, item.inviteOffset = justify, offset
 end
 
 local function StylePreviewText(label, config, prefix, size, scale)
@@ -335,8 +337,7 @@ local function PaintText(ui, config, item, measure)
     if name == "Weather" and texture then
         measured = measured + (config.infoWeatherIconSize or RULES.infoWeatherIconSize.default) * scale + (sample ~= "" and 4 * scale or 0)
     end
-    -- The handle is the text's field as the game clips it (its side grips edit the width); a click
-    -- lands only on the drawn text, so a wide field never takes a neighbour's clicks.
+    -- Grips resize the full field, but only the drawn text should take clicks from nearby fields.
     button:SetSize(configuredWidth, math.max(Data.MIN_TEXT_HEIGHT, (contentHeight + 8) * scale))
     item.box:SetHeight((contentHeight + 4) * scale)
     if name == "Weather" then

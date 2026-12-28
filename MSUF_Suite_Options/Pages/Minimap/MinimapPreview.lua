@@ -370,9 +370,7 @@ local function BuildTextTargets(ui)
         local label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         label:SetWordWrap(false)
         label:SetJustifyV("MIDDLE")
-        -- The location field can be 220px wide while its visible zone name is
-        -- only a few glyphs. Keep its click target on the rendered text so it
-        -- cannot steal FPS/latency clicks, or be stolen by their wide fields.
+        -- Wide location and FPS/latency fields must not steal each other's text clicks.
         if name == "Location" then button:SetFrameLevel(canvasLevel + 7) end
         local icon = name == "Weather" and button:CreateTexture(nil, "ARTWORK") or nil
         local invite, clockSecond
@@ -381,6 +379,8 @@ local function BuildTextTargets(ui)
             clockSecond:SetWordWrap(false)
             clockSecond:SetJustifyV("MIDDLE")
             clockSecond:Hide()
+        end
+        if (name == "Clock" or name == "CalendarDay") and not ui.passive then
             invite = button:CreateTexture(nil, "ARTWORK")
             invite:SetTexture("Interface\\Calendar\\EventNotification")
             invite:SetTexCoord(0.03125, 0.6484375, 0.03125, 0.8671875)
