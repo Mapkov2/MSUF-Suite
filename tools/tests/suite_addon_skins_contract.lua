@@ -253,6 +253,32 @@ do
     Check(surfaces[addon].visible and addon.Center.alpha == 0 and labels[title] and not labels[content],
         "the basic skin did not limit itself to the chrome")
     local surface = surfaces[addon]
+    local second = Frame("Frame", UIParent, addon.source)
+    local closed = Frame("Frame", UIParent, addon.source)
+    second.backdrop, second.Center = {}, Frame("Texture")
+    closed.backdrop, closed.Center = {}, Frame("Texture")
+    closed:Hide()
+    Check(NS.AddonSkins.ScanWindows(), "second manual scan did not start")
+    Flush()
+    candidates = NS.AddonSkins.DiscoveredWindows()
+    Check(#candidates == 1 and candidates[1].enabled and candidates[1].windows == 2,
+        "manual discovery lost approval or counted a closed window")
+    Check(surfaces[addon] == surface and surfaces[second] and surfaces[second].visible and second.Center.alpha == 0,
+        "manual discovery missed a second approved window")
+    second:Hide()
+    second:Show()
+    closed:Show()
+    Flush()
+    Check(surfaces[second].visible and second.Center.alpha == 0 and not surfaces[closed],
+        "manual discovery lost the second skin on reopen or adopted a closed window")
+    closed:Hide()
+    NS.AddonSkins.Discover()
+    Check(NS.AddonSkins.ScanWindows(), "manual scan did not join full discovery")
+    Flush()
+    closed:Show()
+    Flush()
+    Check(surfaces[closed] and surfaces[closed].visible and closed.Center.alpha == 0,
+        "joining a manual scan stopped full discovery from watching a closed window")
     local function Restyled(why, expected)
         Flush()
         Check((labels[title] ~= nil) == expected and surfaces[addon] == surface, why)
@@ -279,6 +305,10 @@ do
     Check(NS.AddonSkins.SetDiscovered("NewWindow", false), "could not opt out again")
     Check(not surfaces[addon].visible and addon.Center.alpha == 1 and not labels[title],
         "opting out failed to restore the original visuals")
+    Check(not surfaces[second].visible and second.Center.alpha == 1 and not surfaces[closed].visible and closed.Center.alpha == 1,
+        "opting out missed additional windows")
+    second:Hide()
+    closed:Hide()
     addon:Hide()
 end
 do

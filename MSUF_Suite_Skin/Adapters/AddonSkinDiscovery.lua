@@ -104,13 +104,14 @@ local function Watch(frame, name)
         watched[frame] = watch
         Safety.HookScript(frame, "OnShow", Shown)
     end
-    if watch.name == name then NS.Registry.QueueJob(watch.paint) end
+    if watch.name == name and (not watch.applied or watch.dirty) then NS.Registry.QueueJob(watch.paint) end
 end
 
 local function DiscoverUnknown(frame, name)
     if not CanDiscover(name, frame) then return end
-    if scan.preferences and scan.preferences[name] then Watch(frame, name) end
-    if not scan.requested.find or Safety.Read(frame, "IsVisible") ~= true then return end
+    local visible = scan.requested.find and Safety.Read(frame, "IsVisible") == true
+    if (scan.requested.all or visible) and scan.preferences and scan.preferences[name] then Watch(frame, name) end
+    if not visible then return end
     local group = scan.found[name]
     if not group then
         if scan.foundCount >= MAX_FOUND_FOLDERS then return end
@@ -154,7 +155,7 @@ local function DiscoverNow()
     if NS.IsCombatLocked() then NS.Registry.QueueJob(DiscoverNow) return end
     if not scan then
         scan = { nodes = {}, depths = {}, requested = requested,
-            found = {}, foundCount = 0, preferences = requested.all and Options() or nil,
+            found = {}, foundCount = 0, preferences = (requested.all or requested.find) and Options() or nil,
             callback = requested.find and scanCallback or nil }
         if requested.find then scanCallback = nil end
         requested = {}
