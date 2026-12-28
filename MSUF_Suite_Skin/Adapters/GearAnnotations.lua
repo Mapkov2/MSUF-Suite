@@ -628,12 +628,16 @@ local function PaintDurability(v, row, a, config)
     end
 end
 
+local function InlineGearEnabled(v, config)
+    return config.inlineGear ~= false and (v.kind == "inspect" or config.view ~= "list")
+end
+
 function Gear.UpdateDurability(v, row)
     if not CanLayout(v.host) or not v.host:IsVisible() then return end
     local config = NS.DB.characterDetails
     if v.forever then
         local badge = row.levelBadge
-        if badge and CanLayout(badge.frame) then
+        if badge and InlineGearEnabled(v, config) and CanLayout(badge.frame) then
             NS.PaperDollChrome.UpdateBadge(row, badge.slot, row.audit, config, row.durability)
         end
         return
@@ -666,8 +670,7 @@ function Gear.Update(v, row, slotName)
     local prefix = v.kind == "inspect" and "Inspect" or "Character"
     local slot = _G[prefix .. slotName]
     local config = NS.DB.characterDetails
-    local inline = config.inlineGear ~= false and (v.kind == "inspect" or config.view ~= "list")
-    local canDraw = inline and NS.Safety.CanCreateRegions(slot, not NS.IsCombatLocked())
+    local canDraw = InlineGearEnabled(v, config) and NS.Safety.CanCreateRegions(slot, not NS.IsCombatLocked())
     if v.forever then
         NS.PaperDollChrome.UpdateBadge(row, slot, canDraw and row.audit or nil, config, row.durability, rightSide[row.slot])
         return

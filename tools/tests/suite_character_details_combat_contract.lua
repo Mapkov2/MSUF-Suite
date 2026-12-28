@@ -316,5 +316,40 @@ do
     Check(not v.registered and not badge.detailFrame:IsShown() and H.Reads() == before, "unsupported upgrades kept Forever gear work")
     Detail(true, true)
     Check(v.registered and badge.detailFrame:IsShown() and badge.detailText.text:find("1/2"), "Forever badges did not resume")
+
+    -- Applying a Basic profile reuses the visible window and its native slots.
+    CharacterHeadSlot = H.Object()
+    local percent, links, getLink = 50, 0, GetInventoryItemLink
+    GetInventoryItemDurability = function(slot) if slot == 1 then return percent, 100 end end
+    GetInventoryItemLink = function(...) links = links + 1 return getLink(...) end
+    config.view, config.showItemLevel, config.showDurability = "modern", true, true
+    Detail(true, true)
+    local head = v.bySlot[1]
+    local marks = head.levelBadge
+    local function ChangeDurability(value, visible)
+        local beforeLinks = links
+        percent = value
+        Check(v.host.events.UPDATE_INVENTORY_DURABILITY, "Forever dropped durability events")
+        v.host.scripts.OnEvent(v.host, "UPDATE_INVENTORY_DURABILITY")
+        H.RunNext()
+        Check(head.level:GetText() == "60\n" .. value .. "%" and links == beforeLinks, "wrong durability row or full inventory read")
+        Check(head.levelBadge == marks and marks.frame:IsShown() == visible and marks.detailFrame:IsShown() == visible
+            and marks.durFrame:IsShown() == visible, "Forever durability ignored inline badge visibility")
+        if visible then Check(marks.durText:GetText() == value .. "%", "Forever badge kept stale durability") end
+    end
+    ChangeDurability(75, true)
+    config.view = "list"
+    Detail(true, true)
+    Check(v.panel:IsShown() and not marks.frame:IsShown() and not marks.durFrame:IsShown() and not marks.detailFrame:IsShown(),
+        "Forever List did not hide Modern badges")
+    ChangeDurability(85, false)
+    config.inlineGear = false
+    Detail(true, true)
+    H.SetCombat(true)
+    ChangeDurability(95, false)
+    H.SetCombat(false)
+    config.view, config.inlineGear = "modern", true
+    Detail(true, true)
+    ChangeDurability(100, true)
 end
 print("Character dossier combat and Forever: " .. checks .. " checks")
