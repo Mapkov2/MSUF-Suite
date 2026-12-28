@@ -1400,6 +1400,251 @@ Config().c4_kind = 1
 M.RequestRefresh()
 S.CooldownManagerBarEntries = barEntries
 M.RequestRefresh()
+-- The menu, entry pass and release of simulated icons can all happen on different refreshes.
+do (function()
+    local reads, checks = 0, 0
+    local keys, entries, choices = {}, {}, { b2 = { hideReady = true } }
+    for i, row in ipairs(barEntries("ess")) do
+        keys[i], entries[row.key] = row.key, row
+        row.slot, row.hidden, row.ov = "ess", false, choices[row.key]
+    end
+    local view, behavior, preview = { kind = CDM.KIND.COOLDOWN }, {}, {}
+    local function None() end
+    local exports = {}
+    local cdm = {
+        M = { active = true }, Const = CDM, EMPTY = {}, views = { ess = view }, Flush = { behavior = behavior }, Preview = preview,
+        Cold = None, Choices = function() return choices end, DisplayRules = { PotionTexture = None },
+        Resolve = { Keys = function() reads = reads + 1 return keys end, Hosts = None, OverflowTarget = None },
+        entries = setmetatable({}, { __index = function(_, key) checks = checks + 1 return entries[key] end }),
+    }
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Exports.lua"))("runtime", {
+        NS = { CDM = CDM, IsSecret = IsSecret }, Suite = exports, CDM = cdm,
+    })
+    S.CooldownManagerEmptyRules, S.CooldownManagerBarEntries = exports.CooldownManagerEmptyRules, exports.CooldownManagerBarEntries
+    grid:Refresh()
+    local tile, live = grid:Tile("b1"), entries.b1
+    local neighbor, originals = grid:Tile("b2"), {}
+    local anchors, untouched, marks = 0, 0, 0
+    local paint = assert(grid.ui.PaintHitMarks)
+    grid.ui.PaintHitMarks = function(...) marks = marks + 1 return paint(...) end
+    for _, method in ipairs({ "ClearAllPoints", "SetPoint", "SetTexture", "SetAlpha", "SetDesaturated", "SetShown", "SetColorTexture", "Show" }) do
+        local name, original = method, assert(methods[method])
+        originals[name] = original
+        methods[name] = function(self, ...)
+            if self == neighbor or self.parent == neighbor then untouched = untouched + 1 end
+            if self.grid == grid and (name == "SetPoint" or name == "ClearAllPoints") then anchors = anchors + 1 end
+            return original(self, ...)
+        end
+    end
+    for _, simulated in ipairs({ false, true }) do
+        for field, mark in pairs({ hideOutOfStock = "empty", hideNoCharges = "charges" }) do
+            live.charges = mark == "charges"
+            for _, on in ipairs({ true, false }) do
+                local before, previous, painted = reads, tile.hiddenBy, marks
+                preview.sim, view[field], behavior.ess = simulated, on, true
+                grid:Refresh()
+                behavior.ess = nil
+                if simulated then
+                    runtime.editor(true)
+                    grid:Refresh()
+                    preview.sim = false
+                end
+                assert(reads == before and tile.hiddenBy == previous, "the menu consumed a pending rule change")
+                live.empty = on
+                runtime.editor(true)
+                local step = simulated and "released " or "settled "
+                assert(tile.hiddenBy == (on and mark or nil) and tile.ruleMark.shown == on, step .. mark .. " rule left the visible eye stale")
+                assert(neighbor.shown and neighbor.hiddenBy == "ready" and neighbor.ruleMark.shown, "the visible control changed")
+                assert(anchors == 0 and untouched == 0, ("isolated rule rewrote %d outer anchors and %d neighbor widgets"):format(anchors, untouched))
+                assert(reads == before and marks == painted + 1, "a rule change rebuilt the list or missed the preview")
+                local settled = checks
+                grid:Refresh()
+                runtime.editor(true)
+                assert(reads == before and checks == settled and marks == painted + 1, "an unchanged rule rechecked spell rows")
+            end
+        end
+    end
+    for name, original in pairs(originals) do methods[name] = original end
+    grid.ui.PaintHitMarks = paint
+    -- A settled editor callback already checked the player. A later menu
+    -- refresh must still check its own target, even on the same frame.
+    do
+        local get, blocked, target = S.CooldownManagerSpec, Page.EditorBlocked, Page.targetSpec
+        local players, checks = 0, 0
+        S.CooldownManagerSpec = function(...) players = players + 1 return get(...) end
+        Page.EditorBlocked = function(...) checks = checks + 1 return blocked(...) end
+        for _, selected in ipairs({ false, true }) do
+            Page.targetSpec = selected and runtime.specID or nil
+            for _, on in ipairs({ true, false }) do
+                local previous, rows = players, reads
+                live.charges, live.empty, view.hideOutOfStock = false, on, on
+                runtime.editor(true)
+                assert(tile.hiddenBy == (on and "empty" or nil) and tile.ruleMark.shown == on and reads == rows)
+                assert(players == previous + 1, ("changed %s editor queried the player spec %d times"):format(
+                    selected and "selected" or "automatic", players - previous))
+                local settled = checks
+                grid:Refresh()
+                assert(checks == settled + 1 and reads == rows, "a later menu refresh reused the editor's target")
+            end
+        end
+        S.CooldownManagerSpec, Page.EditorBlocked, Page.targetSpec = get, blocked, target
+    end
+    for field, mark in pairs({ hideOutOfStock = "empty", hideNoCharges = "charges" }) do
+        live.charges, live.empty, view[field] = mark == "charges", true, true
+        grid:Refresh()
+        assert(tile.hiddenBy == mark and tile.ruleMark.shown)
+        local before, checked = reads, checks
+        preview.sim, behavior.ess = true, true
+        grid:Refresh()
+        behavior.ess, preview.sim = nil, false
+        runtime.editor(true)
+        assert(checks == checked and reads == before, "unrelated behavior rechecked unchanged reasons")
+        for _, restored in ipairs({ false, true }) do
+            preview.sim = true
+            for _, on in ipairs({ false, true }) do
+                view[field], behavior.ess = on, true
+                grid:Refresh()
+                behavior.ess = nil
+                runtime.editor(true)
+            end
+            assert(checks == checked and reads == before and tile.hiddenBy == mark, "read held icons during two rule changes")
+            preview.sim, live.empty = false, not restored
+            grid:Refresh()
+            runtime.editor(true)
+            assert(tile.hiddenBy == (not restored and mark or nil) and tile.ruleMark.shown == not restored,
+                "stale " .. mark .. " after two changes in one simulation")
+            assert(reads == before and grid:Tile("b2").hiddenBy == "ready", "wrong repaint after release")
+            checked = checks
+            grid:Refresh()
+            runtime.editor(true)
+            assert(checks == checked, "release was consumed twice")
+        end
+        view[field] = false
+        grid:Refresh()
+    end
+    view.hideOutOfStock, live.charges, live.empty = true, false, true
+    grid:Refresh()
+    assert(tile.hiddenBy == "empty")
+    local count = reads
+    view = { kind = CDM.KIND.COOLDOWN, hideOutOfStock = true, hideNoCharges = false }
+    cdm.views.ess, live.empty = view, false
+    runtime.editor(true)
+    assert(not tile.hiddenBy and reads == count, "a replacement view with the same rule kept its old reason")
+    view.hideOutOfStock = false
+    grid:Refresh()
+    local before = reads
+    view.hideOutOfStock = true
+    grid:Refresh()
+    assert(reads == before, "stocked items do not change the exported reason")
+    view.hideOutOfStock, view.hideNoCharges, live.charges, live.empty = false, true, true, true
+    grid:Refresh()
+    assert(tile.hiddenBy == "charges" and reads == before, "reopening the list missed a settled rule without a screen callback")
+    view.hideNoCharges, preview.sim, grid.valid = false, true, false
+    grid:Refresh()
+    assert(reads == before + 1 and tile.hiddenBy == "charges", "first paint during simulation lost the previous state")
+    preview.sim, live.empty = false, false
+    grid:Refresh()
+    assert(not tile.hiddenBy and reads == before + 1, "return without an editor callback missed the first live result")
+    -- List details use the workspace's actual short bar names. Keep its page
+    -- hooks and registration separate from the compact editor under test.
+    local previousName = Page.ShortName
+    do
+        local host = setmetatable({ EditorShell = {}, CDMPage = setmetatable({}, { __index = Page }) }, { __index = P })
+        host.T = setmetatable({ spacing = { optical = 2, xs = 4, md = 12 },
+            controlHeights = { button = 24, buttonMini = 18, inputCompact = 18 } }, { __index = T })
+        -- Register the workspace and its rows without attaching a second editor.
+        function host.EditorShell.Register(id, spec, adapter)
+            local registry = host.EditorRegistry.Register(id, spec)
+            local mod = host.EditorRegistry.Module(id)
+            mod.adapter = adapter
+            local rows = host.EditorSettingRows.New(mod)
+            for name, build in pairs(adapter.Editors) do rows.EDITORS[name] = build end
+            return registry, mod
+        end
+        for _, file in ipairs({ "Menu/EditorRegistry", "Menu/EditorSettingRows",
+            "Pages/CooldownManager/CooldownManagerHomesData", "Pages/CooldownManager/CooldownManagerWorkspace" }) do
+            local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/" .. file .. ".lua"))
+            setfenv(chunk, strict)("MSUF_Suite_Options", host)
+        end
+        assert(host.EditorRegistry.Module(Page.ID).rows.EDITORS.spells, "missing workspace list editor")
+        Page.ShortName = assert(rawget(host.CDMPage, "ShortName"))
+    end
+    -- The single-column list adds a checked removal button to each row.
+    local makeCheck, paintCheck = T.MenuCheck, T.PaintMenuCheck
+    T.MenuCheck = function(parent)
+        local box = Widget("Frame", parent)
+        return box, box:CreateTexture(), box:CreateTexture()
+    end
+    T.PaintMenuCheck = function(box, fill, tick, checked)
+        assert(fill.parent == box and tick.parent == box and checked)
+        fill:SetShown(checked)
+        tick:SetShown(checked)
+    end
+    -- PaintEdge uses the Menu2 list surfaces at creation and on hover.
+    local baseColor, hoverColor = T.colors.pillBase, T.colors.pillHover
+    T.colors.pillBase = { 0.055, 0.098, 0.161, 0.94 }
+    T.colors.pillHover = { 0.063, 0.145, 0.255, 0.96 }
+    local list = Page.CreateTileGrid(ctx, Widget("Frame"), 0, 0, 325, true)
+    local updates = 0
+    list.ui = { PaintHitMarks = function() updates = updates + 1 end }
+    local last = entries.b3
+    live.charges, last.charges = false, true
+    list:Refresh()
+    T.MenuCheck, T.PaintMenuCheck = makeCheck, paintCheck
+    local first, third = list:Tile("b1"), list:Tile("b3")
+    local label, other = first.detail:GetText(), third.detail:GetText()
+    -- The grid can be built before its preview or before it has a page UI.
+    local attached = list.ui
+    for _, hasUI in ipairs({ false, true }) do
+        list.ui = hasUI and {} or nil
+        local rows, paints = reads, updates
+        list.valid = false
+        list:Refresh()
+        assert(reads == rows + 1 and updates == paints, "a full layout painted an absent preview")
+        for _, on in ipairs({ true, false }) do
+            view.hideOutOfStock, view.hideNoCharges, live.empty, last.empty = on, on, on, on
+            list:Refresh()
+            assert(first.hiddenBy == (on and "empty" or nil) and third.hiddenBy == (on and "charges" or nil))
+            assert(first.ruleMark.shown == on and third.ruleMark.shown == on, "a missing preview disabled the list marks")
+            assert(reads == rows + 1 and updates == paints, "a rule change redrew an absent preview or rebuilt the list")
+        end
+    end
+    list.ui = attached
+    for _, on in ipairs({ true, false }) do
+        local rows, paints = reads, updates
+        view.hideOutOfStock, view.hideNoCharges, live.empty, last.empty = on, on, on, on
+        list:Refresh()
+        assert(reads == rows and updates == paints + 1, "two changed reasons must share one preview update")
+        list:Refresh()
+        assert(reads == rows and updates == paints + 1, "stable tiles repainted the preview")
+        assert(first.hiddenBy == (on and "empty" or nil) and third.hiddenBy == (on and "charges" or nil))
+        for _, row in ipairs({ first, third }) do
+            local indent = on and 18 or 0
+            assert(row.ruleMark.shown == on and row.detail.points[1][4] == 46 + indent and row.detail:GetWidth() == list.width - 85 - indent,
+                "the eye and the text inset disagree")
+        end
+        if on then
+            assert(first.detail:GetText():find("Not in bags", 1, true) and third.detail:GetText():find("On cooldown", 1, true))
+        else
+            assert(first.detail:GetText() == label and third.detail:GetText() == other, "the original detail did not return")
+        end
+        Fire(first, "OnEnter")
+        assert((table.concat(tooltip.lines, " "):find(Page.HiddenText("empty"), 1, true) ~= nil) == on, "the list tooltip kept a stale rule")
+        Fire(first, "OnLeave")
+    end
+    list.host:Hide()
+    Page.ShortName = previousName
+    T.colors.pillBase, T.colors.pillHover = baseColor, hoverColor
+    local limit, rows = Config().ess_maxIcons, reads
+    Config().ess_maxIcons, view.maxIcons, view.hideOutOfStock, live.empty = 1, 1, true, true
+    runtime.editor(true)
+    assert(reads == rows + 1 and tile.hiddenBy == "empty" and neighbor.hiddenBy == "cap", "a simultaneous limit change skipped the full layout")
+    Config().ess_maxIcons, view.maxIcons, view.hideOutOfStock, live.empty = limit, limit, false, false
+    grid:Refresh()
+    assert(reads == rows + 2 and not tile.hiddenBy and neighbor.hiddenBy == "ready", "removing the limit did not rebuild the grid")
+    S.CooldownManagerEmptyRules, S.CooldownManagerBarEntries = nil, barEntries
+    grid:Refresh()
+end)() end
 assert(grid.count == 3, "tile grid lost its entries")
 assert(grid.tiles[2].ruleMark.shown and not grid.tiles[1].ruleMark.shown, "hidden-by-rule entries are not marked")
 assert(grid.tiles[2].ruleMark.texture == "Interface\\AddOns\\MSUF_Suite\\Media\\HiddenEye", "compact tiles need the crossed eye")

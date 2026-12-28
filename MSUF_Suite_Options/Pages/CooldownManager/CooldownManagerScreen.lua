@@ -85,11 +85,47 @@ local function PaintBars(page, spec)
     for _, slot in ipairs(slots) do spells = PaintBar(slot.key, page, get, spec, spells) end
 end
 
+-- The flush and the menu can reach the same grid in either order.
+function Page.RefreshEmptyRules(grid, slot, reuse, gridSpec, fromScreen)
+    if not reuse then
+        local bind = S.CooldownManagerEmptyRules
+        if not bind or (not fromScreen and Page.ForeignSpec()) then
+            grid.emptyChanged, grid.tileReason = nil, nil
+            return
+        end
+        if not grid.emptyChanged or grid.mBlocked or grid.mSlot ~= slot or grid.mSpec ~= gridSpec
+            or grid.mSource ~= S.CooldownManagerBarEntries then
+            grid.emptyChanged, grid.tileReason = bind(slot)
+        end
+    end
+    local changed, reason = grid.emptyChanged, grid.tileReason
+    if not changed then return end
+    local dirty = changed()
+    if not reuse or not dirty or (not fromScreen and Page.ForeignSpec()) then return end
+    local spells
+    for i = 1, grid.count do
+        local tile = grid.tiles[i]
+        if not tile.movedTo and tile.hiddenBy ~= "cap" then
+            local hiddenBy = reason(slot, tile.key)
+            if tile.hiddenBy ~= hiddenBy then
+                spells = spells or Page.EffectiveSpells(gridSpec)
+                Page.PaintTileRule(tile, hiddenBy ~= nil, hiddenBy, slot, gridSpec, spells)
+            end
+        end
+    end
+    if spells then grid:PaintHitMarks(spells) end
+end
+
 -- Called after a live layout settles, and when the menu enters or leaves the editor.
 function Page.RefreshScreenEditor(ready)
     local page = Page.ui
     local spec = ready and ScreenSpec(page)
     if not spec then return Release() end
+    local grid = page.grid
+    -- Let the grid check its layout and bindings before consuming the change.
+    if grid and grid.mSlot == Page.selected and grid.mSpec == spec and grid.emptyChanged and grid.emptyChanged(true) then
+        grid:RefreshChecked(true, nil, spec)
+    end
     PaintBars(page, spec)
 end
 

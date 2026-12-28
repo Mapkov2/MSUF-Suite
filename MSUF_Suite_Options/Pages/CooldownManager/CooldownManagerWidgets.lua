@@ -502,10 +502,9 @@ function Grid:NextKey(key)
 end
 
 -- What the tiles depend on: bar, spec, lists, per-spell choices, Blizzard's
--- catalog, cooldown profiles, the bars on with type and sharing, the bar's cap and ready rule,
--- and where its excess cooldowns go (its overflow and that bar's own). A
--- settings write that changes none of these (a slider tick of the look or
--- layout) asks the runtime for nothing and moves no tile.
+-- catalog, cooldown profiles, active bars with type and sharing, the cap,
+-- visibility rules and both overflow destinations. Look and layout sliders
+-- reuse the same list without resolving the entries or moving tiles.
 local function BarsSignature()
     local sig = P.Get(ID, "raidEssentials") == false and 1 or 0
     for i = 1, #SLOTS do
@@ -517,7 +516,7 @@ local function BarsSignature()
     end
     return sig
 end
-function Grid:Same(slot, blocked, spec)
+function Grid:Same(slot, blocked, spec, fromScreen)
     local k = KEYS[slot]
     -- The catalog generation comes with the cooldown manager addon.
     local generation = S.CooldownManagerGeneration
@@ -534,6 +533,7 @@ function Grid:Same(slot, blocked, spec)
         and self.mSpec == spec and self.mLists == lists and self.mSpells == spells and self.mCap == cap
         and self.mHide == hide and self.mSig == sig and self.mRunning == running and self.mSource == source
         and self.mRoute == route and self.mChain == chain
+    if not blocked then Page.RefreshEmptyRules(self, slot, same, spec, fromScreen) end
     self.valid = true
     self.mSlot, self.mBlocked, self.mGen, self.mSpec, self.mLists, self.mSpells = slot, blocked, gen, spec, lists, spells
     self.mCap, self.mHide, self.mSig, self.mRunning, self.mSource = cap, hide, sig, running, source
@@ -541,16 +541,31 @@ function Grid:Same(slot, blocked, spec)
     return same
 end
 
--- Fills one pooled tile from a runtime entry. Returns true while the
--- client has not loaded the entry's icon yet (asked again next refresh).
+function Page.PaintTileRule(tile, hidden, hiddenBy, slot, spec, spells)
+    if tile.hidden ~= hidden then
+        tile.ruleMark:SetShown(hidden)
+        if tile.detail then
+            local indent = hidden and 18 or 0
+            tile.detail:ClearAllPoints()
+            tile.detail:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 46 + indent, 5)
+            tile.detail:SetWidth(tile.grid.width - 85 - indent)
+            if hidden then tile.detail:SetTextColor(1, .75, .40)
+            else tile.detail:SetTextColor(Page.MutedColor()) end
+        end
+    end
+    tile.hidden, tile.hiddenBy = hidden, hiddenBy
+    if tile.detail then
+        local state = hidden and HiddenStatus(hiddenBy) or Page.PlaceText(tile)
+        SetRaw(tile.detail, state or Page.CustomLine(tile.key, spec, spells) or Page.ShortName(slot))
+    end
+end
+
+-- Retry the tile on the next refresh while the client is loading its icon.
 local function PaintTile(tile, entry, key, slot, spells, lit, spec)
-    local wasHidden = tile.hidden
     tile.key, tile.name, tile.texture = key, Page.MarkedName(key, entry.name), entry.texture
-    tile.known, tile.hidden, tile.family = Plain(entry.known) ~= false, Plain(entry.hidden) == true, EntryFamily(entry, slot)
-    -- Optional runtime fields: the rule that hides it, and the unit
-    -- "Automatic" tracks its buff on.
+    tile.known, tile.family = Plain(entry.known) ~= false, EntryFamily(entry, slot)
     tile.auraHelpful = Plain(entry.auraHelpful)
-    tile.hiddenBy, tile.unit, tile.movedTo = Plain(entry.hiddenBy), Plain(entry.unit), Plain(entry.movedTo)
+    tile.unit, tile.movedTo = Plain(entry.unit), Plain(entry.movedTo)
     tile.placeOf, tile.guests, tile.guestTexture = Plain(entry.placeOf), Plain(entry.guests), Plain(entry.guestTexture)
     Page.PaintPlaceBadge(tile, tile.guestTexture, tile.icon)
     -- A cooldown that tracks a buff shows it on the icon (stack options).
@@ -560,22 +575,8 @@ local function PaintTile(tile, entry, key, slot, spells, lit, spec)
     tile.icon:SetDesaturated(not tile.known)
     tile:SetAlpha(tile.known and 1 or 0.55)
     tile.mark:SetShown(spells[key] ~= nil)
-    if wasHidden ~= tile.hidden then
-        tile.ruleMark:SetShown(tile.hidden)
-        if tile.detail then
-            local indent = tile.hidden and 18 or 0
-            tile.detail:ClearAllPoints()
-            tile.detail:SetPoint("BOTTOMLEFT", tile, "BOTTOMLEFT", 46 + indent, 5)
-            tile.detail:SetWidth(tile.grid.width - 85 - indent)
-            if tile.hidden then tile.detail:SetTextColor(1, .75, .40)
-            else tile.detail:SetTextColor(Page.MutedColor()) end
-        end
-    end
-    if tile.title then
-        SetRaw(tile.title, Plain(tile.name) or key)
-        local state = tile.hidden and HiddenStatus(tile.hiddenBy) or Page.PlaceText(tile)
-        SetRaw(tile.detail, state or Page.CustomLine(key, spec, spells) or Page.ShortName(slot))
-    end
+    if tile.title then SetRaw(tile.title, Plain(tile.name) or key) end
+    Page.PaintTileRule(tile, Plain(entry.hidden) == true, Plain(entry.hiddenBy), slot, spec, spells)
     PaintEdge(tile, lit)
     tile:Show()
     return Public(tile.texture) and tile.texture == nil
@@ -624,13 +625,16 @@ function Grid:Layout(count)
     end
     return perRow
 end
-
--- Lays out the selected bar's entries; returns the grid height.
-function Grid:Refresh()
+function Grid:PaintHitMarks(spells)
+    local ui = self.ui
+    if ui and ui.PaintHitMarks then ui.PaintHitMarks(spells) end
+end
+-- Menu refreshes check their own target. ScreenSpec already checked the live editor's target.
+function Grid:Refresh() return self:RefreshChecked(false, Page.EditorBlocked()) end
+function Grid:RefreshChecked(fromScreen, blocked, spec)
     local slot = Page.selected
-    local blocked, spec = Page.EditorBlocked()
     local popover = Page.popover
-    if self:Same(slot, blocked, spec) then
+    if self:Same(slot, blocked, spec, fromScreen) then
         -- Bar values shown as hints in the open popover may have changed.
         if popover and popover:IsShown() then Page.PaintPopover() end
         return self.height
@@ -672,9 +676,7 @@ function Grid:Refresh()
     if self.scroll then self.host:GetParent():SetHeight(height) end
     self.height = height
     if loading then self.valid = false end
-    -- The preview marks its icons from these tiles.
-    local ui = self.ui
-    if ui and ui.PaintHitMarks then ui.PaintHitMarks(spells) end
+    self:PaintHitMarks(spells)
     return height
 end
 

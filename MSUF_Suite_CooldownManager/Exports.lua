@@ -39,12 +39,45 @@ end
 -- icons), "totem" (an empty totem slot), "ready" (Hide icons that are
 -- ready), "charges" or "empty" (no bag stock, Time: entry.empty); nil
 -- while it shows.
-local function HiddenBy(placed, cap, hide, live, desc)
+local function HiddenBy(placed, cap, ov, view, live, desc)
     if cap ~= nil and placed >= cap then return "cap" end
     if live ~= nil and live.src == "t" and live.empty == true then return "totem" end
-    if hide and live ~= nil and desc.family == K.FAMILY.COOLDOWN and not live.cooling
+    local hide = ov.hideReady
+    if hide == nil then hide = view.hideReady == true end
+    if hide and not ov.hideCooling and not desc.blank and live ~= nil and desc.family == K.FAMILY.COOLDOWN and not live.cooling
         and (not live.resourceMode or live.resourcesAvailable) then return "ready" end
     if live ~= nil and live.empty == true then return live.charges and "charges" or "empty" end
+end
+
+-- Recheck existing, uncapped tiles without resolving the list again.
+local function TileReason(slot, key)
+    if NS.IsSecret(slot) or NS.IsSecret(key) then return end
+    local entry = C.entries[key]
+    if entry and entry.slot == slot then
+        return HiddenBy(0, nil, entry.ov or EMPTY, C.views[slot], entry, entry)
+    end
+end
+
+-- Keep a change pending even if the rule changes back while simulated icons still hold the old counts.
+function S.CooldownManagerEmptyRules(slot)
+    if NS.IsSecret(slot) or not CDM.SLOT_INDEX[slot] then return end
+    local previous, stock, charges, pending
+    local function Changed(peek)
+        local view = C.views[slot]
+        if not M.active or not view or view.kind ~= KIND.COOLDOWN then
+            previous = nil
+            return false
+        end
+        if previous ~= view or stock ~= view.hideOutOfStock or charges ~= view.hideNoCharges then
+            previous, stock, charges, pending = view, view.hideOutOfStock, view.hideNoCharges, true
+        end
+        if pending and not C.Preview.sim and not C.Flush.behavior[slot] then
+            if not peek then pending = false end
+            return true
+        end
+        return false
+    end
+    return Changed, TileReason
 end
 
 -- The editor may be showing shared choices while the active specialization
@@ -110,9 +143,7 @@ function S.CooldownManagerBarEntries(slot, starterAliases)
         if desc then
             local ov = spells[key]
             if type(ov) ~= "table" then ov = EMPTY end
-            local hide = ov.hideReady
-            if hide == nil then hide = view.hideReady == true end
-            local hiddenBy = HiddenBy(placed, cap, hide and not ov.hideCooling and not desc.blank, live, desc)
+            local hiddenBy = HiddenBy(placed, cap, ov, view, live, desc)
             if desc.known ~= false and (moved or not live or not live.hidden or C.Layout.KeepGap(live, view)) then placed = placed + 1 end
             local movedTo = hiddenBy == "cap" and moved or nil
             if movedTo then hiddenBy = nil end
