@@ -90,7 +90,7 @@
    ]
   },
   "factories": {
-   "reason": "The standard Suite and Forever factories every new profile starts from (Database.CreateFactoryProfile, the host's first setup), Dark Raid's dungeon lists that profile variants read, and the loader of the optional setup presets. The presets themselves load on demand (MSUF_Suite_Presets).",
+   "reason": "Suite factories, Modern Raid UI module and skin data for new profiles, Dark Raid dungeon lists for profile variants and the preset loader. Setup frame layouts load on demand from MSUF_Suite_Presets.",
    "files": [
     "Core/ForeverFactory.lua",
     "Core/ForeverFrames.lua",
@@ -98,6 +98,8 @@
     "Core/RetailFactory.lua",
     "Core/RetailSkinFactory.lua",
     "Core/RetailProfile.lua",
+    "Core/PreMidnightDefaults.lua",
+    "Core/PreMidnightForeverDefaults.lua",
     "Core/Presets.lua",
     "Core/DarkRaidDungeonLists.lua"
    ]
@@ -212,5 +214,7 @@
    ]
   }
  },
- "large_files": {}
+ "large_files": {
+  "Core/PreMidnightForeverDefaults.lua": "On Forever at ADDON_LOADED, Core/Database.lua NewProfile calls Presets.PrepareLayout for the first profile. MSUF_Suite_Skin/Core/DatabaseProfiles.lua CreateFactoryProfile reads its skin via Presets.Layout before PLAYER_LOGIN. Both use the resident Modern Raid UI data without loading the optional preset gallery."
+ }
 }

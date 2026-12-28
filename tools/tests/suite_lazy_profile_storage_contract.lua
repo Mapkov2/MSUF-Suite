@@ -233,4 +233,33 @@ assert(DB.Initialize(disk))
 Drain()
 assert(Suite.RootDB.schema == 1 and type(Suite.RootDB.profiles.Cold) == "table",
     "old host lost its existing table-mode behavior")
+
+-- A first login can fail after an import was activated. The original factory
+-- can then be inactive and packed when the host returns with saved settings.
+DB.factoryLayout = true
+Suite.HostBridge = {
+    HadSavedSettings = function() return true end,
+    RegisterFactoryLayout = function(fresh) assert(not fresh) end,
+}
+local first = Profile(219)
+first.nameplateSharedPending = { fontSize = 10 }
+local original = Encode(first)
+local saved = { schema = 1, activeProfile = "Rescue", pendingFirstFrameLayout = true,
+    profiles = { Default = original, Rescue = Profile(443) } }
+assert(DB.Initialize(saved) and Suite.RootDB.pendingFirstFrameLayout,
+    "the host without a codec forgot the pending factory")
+assert(Event("PLAYER_LOGOUT") == 1)
+local parked = Suite.RootDB
+assert(parked.recoveryPackedProfiles.Default == original and DB.Initialize(parked)
+    and Suite.RootDB.pendingFirstFrameLayout, "a parked factory lost its pending decision")
+encoding = true
+for _, source in ipairs({ saved, parked }) do
+    assert(DB.Initialize(source) and not Suite.RootDB.pendingFirstFrameLayout)
+    local factory = DB.GetProfile("Default")
+    assert(not factory.nameplateSharedPending and factory.suite.modules.minimap.size == 219
+        and DB.GetActiveProfileName() == "Rescue" and Suite.DB.suite.modules.minimap.size == 443,
+        "finishing a packed factory changed the import or left host defaults pending")
+    assert(source.pendingFirstFrameLayout and (source.profiles.Default or source.recoveryPackedProfiles.Default) == original,
+        "startup rewrote the input store")
+end
 print("Suite profile storage contract passed")

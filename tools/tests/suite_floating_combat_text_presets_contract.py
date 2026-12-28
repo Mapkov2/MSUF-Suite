@@ -95,8 +95,8 @@ def main():
         ("CinematicFactory.lua", "CinematicModuleCompact"),
         ("YuluFactory.lua", "YuluModuleCompact"),
         ("ShaFactory.lua", "ShaModuleCompact"),
-        ("PreMidnightFactory.lua", "PreMidnightModuleCompact"),
-        ("PreMidnightForeverFactory.lua", "PreMidnightForeverModuleCompact"),
+        ("PreMidnightDefaults.lua", "PreMidnightModuleCompact"),
+        ("PreMidnightForeverDefaults.lua", "PreMidnightForeverModuleCompact"),
     ):
         text = literal(factory_file(root, filename), "Suite." + name)
         fixtures[text[7:]] = decode(text, "MSUFM1:MSUF3:")

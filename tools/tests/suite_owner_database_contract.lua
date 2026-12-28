@@ -102,6 +102,7 @@ oldRoot.suiteCharacters = {
     ["Player-2"] = { equipmentProfiles = { [2] = { setName = "PvP", profile = "Raid" } }, runSummary = { count = 1 } },
 }
 oldRoot.installation, oldRoot.skinEnabled = { status = "complete" }, false
+oldRoot.pendingFirstFrameLayout = true
 oldRoot.characterInstallations = { Player = "complete", Alt = "skipped" }
 oldRoot.quarantinedProfiles = { { name = "Old", profile = {} } }
 local oldSkin = { profiles = { Raid = { theme = { private = "skin" } } } }
@@ -117,6 +118,7 @@ Check(Suite.ProfileIO.unappliedProfile == nil, "combat marked a profile as pendi
 locked = false
 Check(DB.StageFactoryReset() and Suite.RootDB == MSUFSuiteDB and Suite.RootDB ~= oldRoot,
     "factory reset replaces all Suite profiles")
+Check(not Suite.RootDB.pendingFirstFrameLayout, "factory reset retained an unfinished first login")
 Check(Suite.ProfileIO.unappliedProfile == Suite.DB, "logout could overwrite the staged factory profile")
 Check(Suite.RootDB.activeProfile == "Default" and Suite.RootDB.profiles.Raid == nil
     and Suite.RootDB.profiles.Default.suite.modules.chat == nil and Suite.RootDB.pendingSkinFactoryReset == true,

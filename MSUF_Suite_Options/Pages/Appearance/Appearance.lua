@@ -588,7 +588,7 @@ local function ResetSkinProfile(skin)
     skin.DB.theme.tooltipLayout, skin.DB.theme.itemTooltipStyle = theme.tooltipLayout, theme.itemTooltipStyle
     skin.DB.enabled, skin.DB.blizzardWindowsEnabled = enabled, windowsEnabled
     skin.DB.characterDetails, skin.DB.characterStats = characterDetails, characterStats
-    P.S.ApplyGlobalLook(skin.DB.theme.look, true)
+    P.S.ApplyGlobalLook(select(4, Suite.Presets.PageDefaults()) or skin.DB.theme.look, true)
     skin.Typography.ApplyConfigured()
     skin.Adapters.ApplyAll()
     skin.Registry.RefreshAll()

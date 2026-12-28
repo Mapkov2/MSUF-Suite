@@ -225,7 +225,9 @@ def envelope(path, name):
 
 def check_setups(root):
     setups = {}
-    for file in (root / "MSUF_Suite_Presets").glob("*Factory.lua"):
+    layouts = (root / "MSUF_Suite_Presets").glob("*Factory.lua")
+    defaults = (root / "MSUF_Suite/Core").glob("PreMidnight*Defaults.lua")
+    for file in (*layouts, *defaults):
         source = file.read_text(encoding="utf-8")
         for part in re.split(r"(?m)^Suite\.", source)[1:]:
             name = part.split(" =", 1)[0]

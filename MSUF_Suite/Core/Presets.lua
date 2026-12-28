@@ -1,7 +1,6 @@
 local _, Suite = ...
--- The setup presets and legacy bundles live in the load-on-demand
--- MSUF_Suite_Presets addon. The standard Suite and Forever factories used
--- to seed new profiles remain in the core (Database.lua).
+-- Factory modules and skins live in the core. The gallery, frame presets
+-- and other layouts load on demand from MSUF_Suite_Presets.
 local Presets = { addon = "MSUF_Suite_Presets" }
 Suite.Presets = Presets
 local published, attempted = false, false
@@ -29,7 +28,7 @@ end
 
 -- A preset string by its Suite name, such as "ModernDarkUnitFramesCompact".
 function Presets.Get(key)
-    Presets.Load()
+    if Suite[key] == nil then Presets.Load() end
     return Suite[key]
 end
 
@@ -750,12 +749,12 @@ function Presets.ApplyLayout(modules, preset)
     SetupPlateAuras(modules.nameplates, layout)
 end
 
--- A workbench restore retains the local setup choice. Shared profile
--- strings still go through ProfileIO without any installer metadata.
+-- A workbench restore retains the local setup choice; shared profile strings carry no installer metadata.
 function Presets.ResetSelection(preset)
     if type(preset) ~= "table" or not LAYOUTS[preset.layout] then return end
-    local clean = { layout = preset.layout }
-    if type(preset.look) == "string" and Suite.SuiteLooks.indexes[preset.look] then clean.look = preset.look end
+    local clean, looks = { layout = preset.layout }, Suite.SuiteLooks.indexes
+    if looks[preset.look] then clean.look = preset.look end
+    if looks[preset.skin] or preset.skin == "blizzard" then clean.skin = preset.skin end
     if Suite.Finite(preset.width) and Suite.Finite(preset.height) and preset.width > 0 and preset.height > 0 then
         clean.width, clean.height = preset.width, preset.height
     end
@@ -768,7 +767,7 @@ function Presets.ResetSelection(preset)
     return clean
 end
 
-local function Prepared(preset)
+function Presets.PrepareLayout(preset)
     preset = Presets.ResetSelection(preset)
     if not preset then return end
     local text = Presets.Layout(preset.layout, "Module")
@@ -791,7 +790,7 @@ function Presets.LayoutModules(layout, plateKeys)
         local plates = Suite.NameplateProfiles.PresetLook(layout, plateKeys)
         if plates then return { nameplates = plates } end
     end
-    local profile = Prepared({ layout = layout })
+    local profile = Presets.PrepareLayout({ layout = layout })
     return profile and profile.suite.modules or nil
 end
 
@@ -801,7 +800,7 @@ local cached, selection, client, layout, palette
 function Presets.PageDefaults()
     local preset = Suite.DB.suite.resetPreset
     if not cached or selection ~= preset or client ~= Suite.Client.isForever then
-        cached, layout, palette = Prepared(preset)
+        cached, layout, palette = Presets.PrepareLayout(preset)
         if not cached then cached = Suite.Database.CreateFactoryProfile() end
         selection, client = preset, Suite.Client.isForever
     end

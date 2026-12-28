@@ -29,6 +29,8 @@ Core\ClassicFramesFactory.lua
 Core\RetailFactory.lua
 Core\RetailSkinFactory.lua
 Core\RetailProfile.lua
+Core\PreMidnightDefaults.lua
+Core\PreMidnightForeverDefaults.lua
 Core\Presets.lua
 Core\DarkRaidDungeonLists.lua
 Core\ProfileStorage.lua

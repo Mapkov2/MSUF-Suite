@@ -278,6 +278,94 @@ local function CheckRetailLayouts(Suite, preset, frames)
     end
     assert(count == 40)
 end
+local function CheckFactory(forever)
+    _G.MapkoSkin, MSUFSuiteSkinDB, MapkoSkinDB, MidnightSkinDB = nil, nil, nil, nil
+    local Suite = H.Setup({ root = root, forever = forever, uiWidth = 1920, uiHeight = 1080 })
+    local db = Suite.Database
+    local saved, fit, first = false
+    MSUF_NS.SuiteLink = { RegisterFactoryLayout = function(fn, fresh) fit, first = fn, fresh end }
+    Suite.DB, Suite.RootDB = nil, nil
+    -- Asking an unsettled or older host for first-load detection can replace its saved profile root.
+    MSUF_NS.FirstLoad6 = { GetDetection = function() error("unexpected first-load settlement") end }
+    local link = MSUF_NS.SuiteLink
+    MSUF_NS.SuiteLink, MSUF_NS.Lifecycle = {}, { Bound = true }
+    assert(Suite.HostBridge.HadSavedSettings() == nil)
+    MSUF_NS.SuiteLink, MSUF_NS.Lifecycle = link, { Bound = false }
+    assert(Suite.HostBridge.HadSavedSettings() == nil)
+    MSUF_NS.FirstLoad6 = { GetDetection = function() return { installKind = "fresh", hadSavedState = saved } end }
+    MSUF_NS.Lifecycle.Phase = "waiting_for_identity"
+    assert(Suite.HostBridge.HadSavedSettings() == false)
+    MSUF_NS.Lifecycle.Bound, MSUF_NS.Lifecycle.Phase = true, "ready"
+    MSUF_TryDecodeCompactString = function(text) return Suite.CopyValue((assert(fixtures[text], "unknown factory"))) end
+    assert(db.Initialize(nil, nil))
+    local function Check(profile)
+        local preset = profile.suite.resetPreset
+        assert(preset and preset.layout == "preMidnight", "new profile missed Recommended")
+        assert(preset.width == 1920 and preset.height == 1080 and not preset.look)
+        local modules = profile.suite.modules
+        CheckTooltip(modules)
+        CheckObjectiveTracker(modules)
+        assert(not H.loaded.MSUF_Suite_Presets, "creating profiles loaded the optional gallery")
+    end
+    Check(Suite.DB)
+    assert(fit and first, "first login missed the Suite frame layout")
+    local source = assert(fixtures[forever and FOREVER_FRAME_TEXT or RETAIL_FRAME_TEXT]).payload
+    local standalone = Suite.CopyValue(source)
+    standalone.boss.offsetX, standalone.player.offsetX, standalone.target.offsetX = -24, -269.5, 268.5
+    standalone.general.barMode, standalone.general.darkMode = "class", false
+    standalone.general.anchorName, standalone.bars.classPowerAnchorToCooldown = "UIParent", false
+    standalone.general.castbarPlayerAnchorToUtility = false
+    local fitted = fit(standalone)
+    local expected = Suite.InstallerProfiles.FitFrames(source, Suite.DB.suite.resetPreset)
+    assert(fitted.general.barMode == "class" and fitted.general.darkMode == false)
+    assert(standalone.boss.offsetX == -24 and not H.loaded.MSUF_Suite_Presets)
+    for _, key in ipairs({ "boss", "player", "target", "focus", "gf_raid", "gf_party" }) do
+        for _, field in ipairs({ "offsetX", "offsetY", "width", "height", "spacing" }) do
+            assert(fitted[key][field] == expected[key][field], key .. "." .. field .. " diverged from installer")
+        end
+    end
+    assert(fitted.general.anchorName == "EssentialCooldownViewer" and fitted.general.castbarPlayerAnchorToUtility
+        and fitted.bars.classPowerAnchorToCooldown)
+    assert(not Suite.RootDB.installation and not next(Suite.RootDB.profileInstallations))
+    MSUFSuiteDB = Suite.RootDB
+    local skin = { addonName = "MSUF_Suite_Skin", Client = Suite.Client, CopyValue = Suite.CopyValue,
+        IsCombatLocked = Suite.IsCombatLocked, ProfileIO = {}, Defaults = { theme = {} },
+        Database = { rootSchema = 1, SanitizeProfile = Suite.CopyValue, Normalize = function(v) return v end } }
+    assert(loadfile(root .. "/MSUF_Suite_Skin/Core/DatabaseProfiles.lua"))(skin.addonName, skin)
+    MapkoSkin = skin
+    local installed = skin.Database.Initialize()
+    assert(installed.theme.nativeSystemChatColor, "fresh skin did not use Recommended")
+    CheckMenuDataText(Suite, Suite.DB.suite.modules, installed)
+    local original = Suite.DB
+    original.suite.modules.objectives.enabled, installed.theme.nativeSystemChatColor = false, false
+    saved = true
+    assert(db.Initialize(Suite.RootDB, nil))
+    assert(Suite.DB.suite.modules.objectives.enabled == false and skin.Database.Initialize().theme.nativeSystemChatColor == false)
+    assert(Suite.OnMSUFProfileLifecycle("create", "New"))
+    Check(db.GetProfile("New"))
+    assert(skin.Database.GetProfile("New").theme.nativeSystemChatColor)
+    assert(Suite.OnMSUFProfileLifecycle("copy", "Default", "Copy"))
+    assert(db.GetProfile("Copy").suite.modules.objectives.enabled == false)
+    assert(skin.Database.GetProfile("Copy").theme.nativeSystemChatColor == false)
+    assert(db.Initialize(nil, nil) and not Suite.DB.suite.resetPreset, "a host upgrade seeded Recommended")
+    assert(fit and not first, "installing Suite refitted an upgraded host")
+    local writes = 0
+    Suite.HostBridge.HasNameplateSettings = function() return true end
+    Suite.HostBridge.HasNameplateFontSettings = function() return true end
+    Suite.HostBridge.ApplyNameplateSettings = function() writes = writes + 1; return true end
+    assert(Suite.ProfileIO.ActivateNameplatePending(Suite.DB))
+    assert(writes == 0, "installing Suite overwrote existing Core settings")
+    saved = false
+    assert(db.Initialize({ schema = 1, profiles = {} }, nil) and not Suite.DB.suite.resetPreset)
+    assert(db.Initialize(nil, { profiles = { Default = original } }))
+    assert(Suite.DB.suite.modules.objectives.enabled == false, "legacy opt-out was lost")
+    local reset = db.Prepare(nil, nil).profiles.Default
+    assert(not reset.suite.resetPreset and reset.nameplateSharedPending, "reset changed")
+    MapkoSkin, MSUFSuiteSkinDB, MSUFSuiteDB = nil, nil, nil
+end
+CheckFactory(false)
+CheckFactory(true)
+
 local function CaptureFrameFit(Suite, text)
     local encode, serial = MSUF_EncodeCompactTable, 0
     MSUF_EncodeCompactTable = function(data, prefix)
@@ -319,11 +407,9 @@ for _, forever in ipairs({ false }) do
     MockNameplateCVars()
     CheckStandardNameplates(Suite)
     prior.suite.modules.cooldownManager.listsData = "personal-lists"
-    assert(Suite.Installer.Open())
-    local window = MSUFSuiteInstallFrame
-    window.next.scripts.OnClick()
-    window.preMidnight.scripts.OnClick()
-    assert(window.preMidnight.mark.text == Suite.Text("Selected"))
+    local window = H.Open(Suite)
+    H.Click(window.preMidnight)
+    assert(window.preMidnight.chosen and window.layoutPreview.layoutScene.layout == "preMidnight")
     assert(MSUF_ActiveProfile == "Default" and Suite.DB == prior, "preview installed the layout")
     local frames = assert(Suite.HostBridge.FactoryFramePreview("preMidnight"))
     assert(frames.general.enablePlayerCastbar and frames.general.castbarPlayerMatchWidth == "utility"
@@ -641,10 +727,8 @@ do
     assert(quick.focus.offsetY >= quick.gf_party.offsetY + quick.focus.height + 8, "focus covers the party column")
     assert(quick.focus.threatIndicatorAnchor == "RIGHT" and quick.boss.threatIndicatorAnchor == "RIGHT")
     assert(quick.focus.directNameWidth < 100 and not fixtures[Suite.PreMidnightForeverFramesCompact].payload.focus.threatIndicatorAnchor)
-    assert(Suite.Installer.Open())
-    local window = MSUFSuiteInstallFrame
-    window.next.scripts.OnClick()
-    window.preMidnight.scripts.OnClick()
+    local window = H.Open(Suite)
+    H.Click(window.preMidnight)
     assert(MSUF_ActiveProfile == "Default", "preview changed the active profile")
     local ok, why = Suite.Installer.Apply()
     assert(ok, tostring(why))
@@ -731,9 +815,11 @@ end
 '''
 
 
-def check_forever_build(factory):
+def check_forever_build(root):
     """An authored export with its own UI scale builds into frames without one."""
-    frames, module, skin = (literal(factory, f"Suite.PreMidnightForever{part}Compact") for part in ("Frames", "Module", "Skin"))
+    frames = literal(root / "MSUF_Suite_Presets/PreMidnightForeverFactory.lua", "Suite.PreMidnightForeverFramesCompact")
+    defaults = root / "MSUF_Suite/Core/PreMidnightForeverDefaults.lua"
+    module, skin = (literal(defaults, f"Suite.PreMidnightForever{part}Compact") for part in ("Module", "Skin"))
     authored = decode(frames, "MSUF3:")
     for payload in (authored[b"payload"], authored[b"msuf6"][b"payload"]):
         payload[b"general"].update({b"UIScale": {b"Enabled": True, b"Scale": 0.7}, b"globalUiScaleValue": 0.7})
@@ -748,7 +834,7 @@ def check_forever_build(factory):
 
 def main():
     root = Path(sys.argv[1]).resolve()
-    check_forever_build(root / "MSUF_Suite_Presets/PreMidnightForeverFactory.lua")
+    check_forever_build(root)
     fixtures = {}
     bundled = [*(root / "MSUF_Suite/Core").glob("*.lua"), *(root / "MSUF_Suite_Presets").glob("*.lua")]
     for path in bundled:
@@ -762,21 +848,27 @@ def main():
                     for key in (b"listsData", b"spellsData"):
                         compact = cd[key].decode()
                         fixtures[compact] = decode(compact, "MSUF3:")
+            elif value.startswith("MSKIN1:") and name.startswith("PreMidnight"):
+                fixtures["MSUF3:" + value[7:]] = decode(value, "MSKIN1:")
             elif value.startswith("MSUF3:"):
                 fixtures[value] = decode(value, "MSUF3:")
     host_factory = (root.parent / "MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames/State/Defaults"
                     / "MSUF_Defaults_FactoryData.lua")
     default = literal(host_factory, "MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT")
     fixtures[default] = decode(default, "MSUF3:")
-    bundled_skin = literal(root / "MSUF_Suite_Presets/PreMidnightFactory.lua", "Suite.PreMidnightSkinCompact")
+    bundled_skin = literal(root / "MSUF_Suite/Core/PreMidnightDefaults.lua", "Suite.PreMidnightSkinCompact")
     profile = decode(bundled_skin, "MSKIN1:")[b"payload"]
     original = decode(literal(root / "MSUF_Suite_Presets/DarkRaidFactory.lua", "Suite.DarkRaidSkinCompact"), "MSKIN1:")[b"payload"]
     assert profile[b"theme"][b"nativeSystemChatColor"] is True
     original[b"theme"][b"nativeSystemChatColor"] = True
     assert profile == original
-    forever_skin = literal(root / "MSUF_Suite_Presets/PreMidnightForeverFactory.lua", "Suite.PreMidnightForeverSkinCompact")
+    forever_skin = literal(root / "MSUF_Suite/Core/PreMidnightForeverDefaults.lua", "Suite.PreMidnightForeverSkinCompact")
     forever_skin_profile = decode(forever_skin, "MSKIN1:")[b"payload"]
-    source = (CHECK.replace("FIXTURES", lua_literal(fixtures), 1).replace("BUNDLED_SKIN", lua_literal(bundled_skin), 1)
+    retail_frames = literal(root / "MSUF_Suite_Presets/PreMidnightFactory.lua", "Suite.PreMidnightFramesCompact")
+    forever_frames = literal(root / "MSUF_Suite_Presets/PreMidnightForeverFactory.lua", "Suite.PreMidnightForeverFramesCompact")
+    source = (CHECK.replace("RETAIL_FRAME_TEXT", lua_literal(retail_frames.encode()), 1)
+              .replace("FOREVER_FRAME_TEXT", lua_literal(forever_frames.encode()), 1)
+              .replace("FIXTURES", lua_literal(fixtures), 1).replace("BUNDLED_SKIN", lua_literal(bundled_skin), 1)
               .replace("RETAIL_SKIN_PROFILE", lua_literal(profile), 1)
               .replace("FOREVER_SKIN_PROFILE", lua_literal(forever_skin_profile), 1))
     return subprocess.run([LUA, "-", str(root)], input=source, text=True, cwd=root).returncode

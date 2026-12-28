@@ -106,13 +106,15 @@ local function RestoreCutNames(profiles, suiteRoot)
     end
 end
 
--- Forever starts from the Suite's shipped factory skin profile when MSUF can
--- decode it; every other client starts from the defaults.
-local function CreateFactoryProfile()
+-- Keep the original client defaults for migration, recovery and reset.
+local function CreateFactoryProfile(recommended)
     local suite = _G.MSUFSuite
-    local encoded = suite and suite.ForeverFactorySkinCompact
+    local encoded = IsForever() and suite and suite.ForeverFactorySkinCompact
+    if recommended and CoreNames().factoryLayout then
+        encoded = suite.Presets.Layout(CoreNames().factoryLayout, "Skin")
+    end
     local decode = suite and suite.HostBridge.CompactCodec()
-    if IsForever() and type(encoded) == "string" and type(decode) == "function" then
+    if type(encoded) == "string" and type(decode) == "function" then
         local envelope = decode("MSUF3:" .. encoded:sub(8))
         if type(envelope) == "table"
             and (envelope.addon == "MapkoSkin" or envelope.addon == "MidnightSkin")
@@ -179,7 +181,7 @@ function Database.Initialize()
         -- entire normalized profile; no setting is dropped.
         root = NewRoot(stored)
     else
-        root = NewRoot()
+        root = NewRoot(CreateFactoryProfile(not resetPending and CoreNames().freshInstallation))
     end
     _G.MSUFSuiteSkinDB = root
     if fromBridge then _G.MidnightSkinDB = nil end
@@ -244,14 +246,14 @@ function Database.SetProfile(name, profile)
     return true, name
 end
 
-function Database.CreateProfile(name, copyCurrent)
+function Database.CreateProfile(name, copyCurrent, fromCopy)
     name = ExactName(name)
     if not name then return false, "invalid-name" end
     if NS.IsCombatLocked() then return false, "combat" end
     if not NS.RootDB then return false, "database-not-ready" end
     if NS.RootDB.profiles[name] then return false, "profile-exists" end
     NS.RootDB.profiles[name] = copyCurrent and Database.SanitizeProfile(NS.DB)
-        or CreateFactoryProfile()
+        or CreateFactoryProfile(not copyCurrent and not fromCopy)
     return true, name
 end
 

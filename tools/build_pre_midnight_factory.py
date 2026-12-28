@@ -568,6 +568,16 @@ def forever_profiles(source, nameplates):
             use_native_system_chat_color(skin_profile))
 
 
+def write_defaults(modules_text, skin_text, forever, check):
+    name = "PreMidnightForever" if forever else "PreMidnight"
+    guard = "not Suite.Client.isForever" if forever else "Suite.Client.isForever"
+    write(CORE / (name + "Defaults.lua"), "local _, Suite = ...\n"
+          "-- Modern Raid UI modules and skin for new profiles. Frames are in MSUF_Suite_Presets.\n"
+          f"if {guard} then return end\n"
+          f"Suite.{name}ModuleCompact = [[{modules_text}]]\n"
+          f"Suite.{name}SkinCompact = [[{skin_text}]]\n", check)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
@@ -589,9 +599,8 @@ def main():
         write(PRESETS / "PreMidnightForeverFactory.lua", "local _, Suite = ...\n"
               "-- Pre-Midnight layout authored on WoW Forever.\n"
               "if not Suite.Client.isForever then return end\n"
-              f"Suite.PreMidnightForeverFramesCompact = [[{frames_text}]]\n"
-              f"Suite.PreMidnightForeverModuleCompact = [[{modules_text}]]\n"
-              f"Suite.PreMidnightForeverSkinCompact = [[{skin_text}]]\n", args.check)
+              f"Suite.PreMidnightForeverFramesCompact = [[{frames_text}]]\n", args.check)
+        write_defaults(modules_text, skin_text, True, args.check)
         if args.export_dir:
             args.export_dir.mkdir(parents=True, exist_ok=True)
             (args.export_dir / "Pre-Midnight-Forever.txt").write_text(
@@ -601,9 +610,8 @@ def main():
     skin = use_native_system_chat_color(decode(literal(DARK_RAID, "Suite.DarkRaidSkinCompact"), SKIN_PREFIX))
     write(PRESETS / "PreMidnightFactory.lua", "local _, Suite = ...\n"
           "-- Optional Pre-Midnight layout for the full Suite installer.\n"
-          + assignment("Suite.PreMidnightFramesCompact", frame_profile)
-          + assignment("Suite.PreMidnightModuleCompact", suite_profile)
-          + assignment("Suite.PreMidnightSkinCompact", skin), args.check)
+          + assignment("Suite.PreMidnightFramesCompact", frame_profile), args.check)
+    write_defaults(suite_profile, skin, False, args.check)
     if args.export_dir:
         args.export_dir.mkdir(parents=True, exist_ok=True)
         bundle = "MSUFS3:" + "\n".join((frame_profile, suite_profile, skin))

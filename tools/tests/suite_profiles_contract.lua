@@ -341,6 +341,16 @@ do
         and DB.GetActiveProfileName() == "Raid", "the Modern retry after a refused scale did not install")
     local kept = Suite.DB.suite.moduleState
     assert(kept and kept.bags.pinned[1] == 71 and kept.bags.pinned ~= data.bags.pinned, "setup lost or aliased bag data")
+    -- Refused before anything is written: the modules stay on the profile they were on.
+    assert(DB.Activate("Shared"))
+    local bridge, sounded = Suite.ProfileWorkbenchBridge, nil
+    local checkpoint = bridge.Checkpoint
+    bridge.Checkpoint = function() sounded = DB.GetActiveProfileName() return false, "no space" end
+    refused, why = P.InstallSuiteFactory("Raid", raid, nil, nil, Accept)
+    bridge.Checkpoint = checkpoint
+    assert(sounded == "Raid" and not refused and why == "no space" and DB.GetActiveProfileName() == "Shared",
+        "a setup without room for its restore point left the modules on " .. tostring(DB.GetActiveProfileName()))
+    assert(DB.Activate("Raid"))
     assert(not kept.bags.edited and not kept.nameplates.beforeClassic and not kept.minimap.detachedButtons)
     assert(kept.minimap.quickOrder == "2,1", "in-place setup cleared the existing quick actions order")
     assert(data.bags.edited.x and data.nameplates.beforeClassic and data.minimap.detachedButtons[1] == "A")

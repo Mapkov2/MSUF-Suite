@@ -80,19 +80,34 @@ function Database.PrepareFactory(profile)
     return profile
 end
 
-local function NewProfile()
+local function WithSharedNameplates(profile)
+    local shared = profile.nameplateShared
+    if shared then
+        profile.nameplateSharedPending = {
+            nameplates = shared.nameplates ~= nil or nil,
+            general = shared.general ~= nil or nil,
+        }
+    end
+    return profile
+end
+
+-- Only a new installation or an explicitly created profile gets the setup
+-- layout. Repairs, resets and copies without a twin keep the previous base.
+local function NewProfile(recommended)
+    if recommended and Database.factoryLayout then
+        local view = Suite.InstallerPreviewModel.Viewport()
+        local preset = { layout = Database.factoryLayout, width = view.width, height = view.height }
+        local profile = Suite.Presets.PrepareLayout(preset)
+        if profile then
+            profile.suite.resetPreset = preset
+            return WithSharedNameplates(profile)
+        end
+    end
     local function StyleFactory(profile)
         Suite.Suite.StyleProfile(profile, "cleanModern")
         local xp = profile.suite.modules.xpBar
         if xp then Suite.ExperienceBarLayout.Style(xp) end
-        local shared = profile.nameplateShared
-        if shared then
-            profile.nameplateSharedPending = {
-                nameplates = shared.nameplates ~= nil or nil,
-                general = shared.general ~= nil or nil,
-            }
-        end
-        return profile
+        return WithSharedNameplates(profile)
     end
     local compact = Suite.Client.isForever and Suite.ForeverFactoryModuleCompact
         or Suite.RetailFactoryModuleCompact
@@ -196,7 +211,7 @@ end
 -- Return a prepared copy, the reason and the number of profiles set aside.
 -- The caller publishes it only after all checks pass; neither an existing
 -- saved root nor the legacy skin database is mutated.
-function Database.Prepare(stored, legacy)
+function Database.Prepare(stored, legacy, hadFrameSettings)
     if stored ~= nil and type(stored) ~= "table" then
         return nil, "invalid-suite-database"
     end
@@ -254,7 +269,11 @@ function Database.Prepare(stored, legacy)
     BindResetPreset(root)
     if not next(root.profiles) then
         if root.recoveryPackedProfiles and next(root.recoveryPackedProfiles) then return nil, "invalid-suite-profiles" end
-        root.profiles.Default = NewProfile()
+        local profile = NewProfile(hadFrameSettings == false and legacy == nil)
+        -- Adding Suite to an existing account must not replay bundled plate
+        -- and interrupt settings into an already configured frame profile.
+        if hadFrameSettings then profile.nameplateSharedPending = nil end
+        root.profiles.Default = profile
     end
     local name, profile = ChooseActive(root)
     if not name then return nil, "invalid-suite-profiles" end
@@ -263,11 +282,37 @@ function Database.Prepare(stored, legacy)
     return root, imported > 0 and "migrated" or "ready", quarantined
 end
 
+-- A user may create a Core profile after the failed login. Retire only
+-- the unfinished factory defaults. If its data is parked or unreadable,
+-- keep the decision pending until it can be recovered.
+local function FinishFirstFrameLayout(root, hadFrameSettings)
+    if hadFrameSettings == nil then return end
+    if hadFrameSettings then
+        if root.profiles.Default then
+            local first = EntryProfile(root.profiles.Default)
+            if not first then return end
+            first.nameplateSharedPending = nil
+            root.profiles.Default = first
+        elseif root.recoveryPackedProfiles and root.recoveryPackedProfiles.Default then
+            return
+        end
+    end
+    root.pendingFirstFrameLayout = nil
+end
+
 function Database.Initialize(stored, legacy)
-    local root, reason, quarantined = Database.Prepare(stored, legacy)
+    -- Installer.lua supplies the client layout once the complete setup is
+    -- available. The profile store also runs on its own before that point.
+    local hadFrameSettings
+    local pending = type(stored) == "table" and stored.pendingFirstFrameLayout == true
+    if Database.factoryLayout and (stored == nil or pending) then hadFrameSettings = Suite.HostBridge.HadSavedSettings() end
+    local root, reason, quarantined = Database.Prepare(stored, legacy, hadFrameSettings)
     if not root then return false, reason end
+    if pending then FinishFirstFrameLayout(root, hadFrameSettings) end
+    Database.freshInstallation = hadFrameSettings == false and legacy == nil
     Suite.RootDB = root
     Suite.DB = root.profiles[root.activeProfile]
+    if Database.factoryLayout then Suite.HostBridge.RegisterFactoryLayout(Database.freshInstallation) end
     if Storage then
         Storage.Pin(Suite.DB)
         for name, value in pairs(root.profiles) do
@@ -290,7 +335,8 @@ function Database.StageFactoryReset()
     -- setup state). Runtime data the modules keep in the root stays: saved
     -- CVars a module still has to hand back, gold, run and XP history.
     local settings = { profiles = true, installation = true, characterInstallations = true, profileInstallations = true,
-        quarantinedProfiles = true, recoveryPackedProfiles = true, migration = true, installerEditor = true }
+        quarantinedProfiles = true, recoveryPackedProfiles = true, migration = true, installerEditor = true,
+        pendingFirstFrameLayout = true }
     for _, key in ipairs(Database.ROOT_SETTINGS) do settings[key] = true end
     for key, value in pairs(Suite.RootDB) do
         if root[key] == nil and not settings[key] then root[key] = value end
@@ -304,6 +350,7 @@ function Database.StageFactoryReset()
     -- The skin addon is load-on-demand and may be disabled when this runs.
     -- Its SavedVariables might therefore not be loaded or written this session.
     root.pendingSkinFactoryReset = true
+    Database.freshInstallation = false
     _G.MSUFSuiteDB = root
     _G.MSUFSuiteSkinDB = {}
     Suite.RootDB = root
@@ -480,7 +527,7 @@ function Database.Activate(name, forceNative, deferNative)
     return true
 end
 
-function Database.Create(name, copyCurrent)
+function Database.Create(name, copyCurrent, fromCopy)
     if Suite.IsCombatLocked() then return false, "combat" end
     if not Suite.RootDB then return false, "database-unavailable" end
     if not Database.IsProfileName(name) then return false, "invalid-profile-name" end
@@ -491,7 +538,7 @@ function Database.Create(name, copyCurrent)
         profile, why = Suite.ProfileVariants.BaseProfile(Database.GetActiveProfileName(), true)
         if not profile then return false,why end
     end
-    StoreNewProfile(name, profile or NewProfile())
+    StoreNewProfile(name, profile or NewProfile(not fromCopy))
     return true
 end
 

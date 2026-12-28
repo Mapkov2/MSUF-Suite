@@ -11,16 +11,44 @@ function HostBridge.CompactCodec()
     return _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable
 end
 
+local function FactoryLink(host)
+    local link = host and host.SuiteLink
+    if link and type(link.RegisterFactoryLayout) == "function" then return link end
+end
+
+-- GetDetection can settle an uninitialized host. Only read it on hosts that
+-- supply the factory contract, after their SavedVariables have settled.
+function HostBridge.HadSavedSettings()
+    local host = HostBridge.Namespace()
+    if not FactoryLink(host) then return end
+    local lifecycle = host.Lifecycle
+    if not lifecycle or not (lifecycle.Bound or lifecycle.Phase == "waiting_for_identity") then return end
+    local first = host.FirstLoad6
+    if first and first.GetDetection then return first:GetDetection().hadSavedState end
+end
+
+-- Older hosts may publish neither a lifecycle nor an active profile name.
+function HostBridge.ProfileBindingFailed()
+    local host = HostBridge.Namespace()
+    local lifecycle = host and host.Lifecycle
+    return lifecycle and lifecycle.Phase == "failed"
+end
+
+function HostBridge.RegisterFactoryLayout(first)
+    local link = FactoryLink(HostBridge.Namespace())
+    if link then link.RegisterFactoryLayout(Suite.InstallerProfiles.FitNewProfile, first) end
+end
+
 function HostBridge.HasScopedFrameFonts()
     local host = HostBridge.Namespace()
     return host and host.UF and host.UF.FontKeyOwned ~= nil
 end
 
--- Older hosts have no setup cue. Core owns the once-per-reload decision.
-function HostBridge.PlaySetupSound()
+-- Older hosts have no setup sounds. Core owns the once-per-reload greeting (no cue) and the player's mute setting.
+function HostBridge.PlaySetupSound(cue)
     local host = HostBridge.Namespace()
     local api = host and host.HostAPI
-    if api and api.PlaySetupSound then api.PlaySetupSound() end
+    if api and api.PlaySetupSound then api.PlaySetupSound(cue) end
 end
 
 -- Core starts a new history before the Suite follows a profile change.

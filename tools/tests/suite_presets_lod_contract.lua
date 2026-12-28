@@ -28,7 +28,7 @@ assert(toc:find("\n## Dependencies: MSUF_Suite\n", 1, true), "the presets depend
 ------------------------------------------------------------------ runtime
 local PRESET_NAMES = { "ModernDarkFramesCompact", "ModernDarkUnitFramesCompact", "ModernDarkModuleCompact",
     "BlizzardFramesCompact", "BlizzardSkinCompact", "DarkRaidModuleCompact", "PreMidnightFramesCompact",
-    "PreMidnightModuleCompact", "WayfarerFramesCompact", "WayfarerSkinCompact",
+    "WayfarerFramesCompact", "WayfarerSkinCompact",
     "NexusFramesCompact", "NexusModuleCompact", "NexusSkinCompact",
     "CenteredFramesCompact", "CenteredModuleCompact", "CenteredSkinCompact",
     "ShaFramesCompact", "ShaModuleCompact", "ShaSkinCompact",
@@ -52,6 +52,13 @@ for _, forever in ipairs({ false, true }) do
     assert(Suite.Client.isForever == forever, label .. ": wrong client model")
     for _, name in ipairs(PRESET_NAMES) do
         assert(Suite[name] == nil, label .. ": " .. name .. " loaded with the core")
+    end
+    local active = forever and "PreMidnightForever" or "PreMidnight"
+    local other = forever and "PreMidnight" or "PreMidnightForever"
+    assert(Suite.PreMidnightForeverFramesCompact == nil, label .. ": Forever frames loaded at boot")
+    for _, part in ipairs({ "ModuleCompact", "SkinCompact" }) do
+        assert(type(Suite[active .. part]) == "string", label .. ": missing factory " .. part)
+        assert(Suite[other .. part] == nil, label .. ": other client's factory " .. part)
     end
     assert(type(Suite.DarkRaidDungeonLists) == "string", label .. ": profile variants lost the Dark Raid dungeon lists")
     assert(type(Suite.RetailFactoryModuleCompact) == "string" and type(Suite.ForeverFactoryModuleCompact) == "string",
@@ -85,6 +92,11 @@ for _, forever in ipairs({ false, true }) do
     assert(Suite.HostBridge.LayoutFrameCompact("darkRaid") == Suite.DarkRaidFramesCompact, label .. ": Dark Raid layout")
     assert(Suite.HostBridge.LayoutFrameCompact("forever") == Suite.HostBridge.FactoryFrameCompact(true),
         label .. ": the standard Forever layout")
+    for _, part in ipairs({ "Module", "Skin" }) do
+        local key = part .. "Compact"
+        assert(Suite.Presets.Layout("preMidnight", part) == Suite[active .. key] and not Suite[other .. key],
+            label .. ": wrong preset source for " .. part)
+    end
     assert(Suite.Presets.Load() and Loads() == 1, label .. ": the presets loaded again")
 end
 

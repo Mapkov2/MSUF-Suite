@@ -78,19 +78,18 @@ local function AdaptFactorySkin(profile, modules)
     if modules then PlaceFactoryMenu(profile, modules) end
 end
 
--- Palette changes preserve the authored Micro Bar grid in both clients.
--- A look's artwork and colors still apply; its spacing is a layout choice.
-local function StyleFactorySkin(skin, profile, look, options)
-    local menu = profile.icons and profile.icons.microMenu
-    local preserve = menu and options and options.preserveSkinLayout
-    local spacing, padding, buttonSize, iconSize
-    if preserve then
-        spacing, padding, buttonSize, iconSize = menu.spacing, menu.padding, menu.buttonSize, menu.iconSize
-    end
+-- A palette keeps the authored Micro Bar grid in both clients; only the look's artwork and colors apply.
+-- preset.skin: the player's own window style (InstallerSkin.lua) goes before the palette. Blizzard's windows leave
+-- the preset's Micro Bar in place.
+local function StyleFactorySkin(skin, profile, look, options, preset)
+    local style, menu = preset and preset.skin, profile.icons and profile.icons.microMenu
+    if style == "blizzard" then profile.blizzardWindowsEnabled = false else look = style or look end
+    if style == "blizzard" and menu then menu.keepWithBlizzardWindows = true end
+    if not look then return true end
+    local kept = menu and options and options.preserveSkinLayout
+        and { menu.spacing, menu.padding, menu.buttonSize, menu.iconSize }
     local ok = skin.Theme.StyleProfile(profile, look)
-    if preserve then
-        menu.spacing, menu.padding, menu.buttonSize, menu.iconSize = spacing, padding, buttonSize, iconSize
-    end
+    if kept then menu.spacing, menu.padding, menu.buttonSize, menu.iconSize = unpack(kept, 1, 4) end
     return ok
 end
 
@@ -268,12 +267,28 @@ end
 -- MSUF owns names. Keep the Suite and its optional skin aligned with those actions.
 local Lifecycle = {}
 
-function Lifecycle.create(source, _, skin)
-    if DB.HasProfile(source) or skin and skin.Database.GetProfile(source) then return false, "profile-exists" end
-    if not DB.HasProfile(source) then DB.Create(source, false) end
-    if skin and not skin.Database.GetProfile(source) then skin.Database.CreateProfile(source, false) end
-    return true
+local function SkinTwin(database, name, original, fromCopy)
+    if original then return database.SetProfile(name, Suite.CopyValue(original)) end
+    return database.CreateProfile(name, false, fromCopy)
 end
+
+-- Both stores follow or none: without a profile to start from they begin with the factory.
+local function CreateTwin(name, modules, skin, original, fromCopy)
+    if DB.HasProfile(name) or skin and skin.Database.GetProfile(name) then return false, "profile-exists" end
+    local base, ok, why
+    if modules then
+        base, why = Suite.ProfileVariants.BaseProfile(modules, true)
+        if not base then return false, why end
+    end
+    if base then ok, why = DB.CreateFromProfile(name, base) else ok, why = DB.Create(name, false, fromCopy) end
+    if not ok or not skin then return ok, why end
+    local ran, made, reason = Dispatch(Finish, SkinTwin, skin.Database, name, original, fromCopy)
+    if ran and made ~= false then return true end
+    DB.Delete(name)
+    return false, reason or "Profile import failed"
+end
+
+function Lifecycle.create(source, _, skin) return CreateTwin(source, nil, skin) end
 
 function Lifecycle.reset(source, _, skin)
     if DB.HasProfile(source) then
@@ -292,38 +307,20 @@ function Lifecycle.reset(source, _, skin)
     return true
 end
 
+-- An MSUF profile from before the Suite was installed has no Suite twin yet. While it is in use it stands beside the
+-- active Suite settings, which its copy keeps; any other one starts from the factory like a new profile.
 function Lifecycle.copy(source, target, skin)
-    if DB.HasProfile(target) or skin and skin.Database.GetProfile(target) then return false, "profile-exists" end
-    if not DB.HasProfile(target) then
-        -- An MSUF profile from before the Suite was installed has no Suite
-        -- twin yet; its copy starts from the factory like a new profile.
-        local ok, why
-        if DB.HasProfile(source) then
-            local original
-            original, why = Suite.ProfileVariants.BaseProfile(source, true)
-            if not original then return false, why end
-            ok, why = DB.CreateFromProfile(target, original)
-        else
-            ok, why = DB.Create(target, false)
-        end
-        if not ok then return false, why end
-    end
-    if skin and not skin.Database.GetProfile(target) then
-        local original = skin.Database.GetProfile(source)
-        if original then skin.Database.SetProfile(target, Suite.CopyValue(original))
-        else skin.Database.CreateProfile(target, false) end
-    end
-    return true
+    local active, skins = Suite.HostBridge.ActiveFrameProfileName() == source, skin and skin.Database
+    return CreateTwin(target, DB.HasProfile(source) and source or active and DB.GetActiveProfileName() or nil, skin,
+        skins and (skins.GetProfile(source) or active and skins.GetProfile(skins.GetActiveProfileName())) or nil, true)
 end
 
 function Lifecycle.rename(source, target, skin)
     local original = Suite.RootDB.profiles[source]
-    -- MSUF asks before it renames its own profile, so a Suite or skin profile
-    -- that already has the new name is refused before anything moves, also
-    -- when that store has no profile under the old name: no store keeps the
-    -- old settings behind, and the renamed profile never activates another
-    -- profile's. Older MSUF builds rename first and ignore the answer; they
-    -- keep the previous best-effort move.
+    -- MSUF asks before it renames its own profile, so a Suite or skin profile that already has the new name is refused
+    -- before anything moves, also when that store has no profile under the old name: no store keeps the old settings
+    -- behind, and the renamed profile never activates another profile's. Older MSUF builds rename first and ignore the
+    -- answer; they keep the previous best-effort move.
     if Suite.HostBridge.FrameProfile(source) and (DB.HasProfile(target) or skin and skin.Database.GetProfile(target)) then
         return false, "profile-exists"
     end
@@ -332,8 +329,7 @@ function Lifecycle.rename(source, target, skin)
         Suite.RootDB.profiles[source] = nil
         DB.RenameRuntimeData(source, target)
         if DB.GetActiveProfileName() == source then
-            -- The active profile keeps its settings under the new name,
-            -- also when the activation below is refused.
+            -- The active profile keeps its settings under the new name, also when the activation below is refused.
             Suite.RootDB.activeProfile = target
             DB.Activate(target)
         end
@@ -423,8 +419,10 @@ end
 local function NewName(name)
     local ready, reason = Ready()
     if not ready then return nil, reason end
-    name = type(name) == "string" and name:match("^%s*(.-)%s*$") or nil
-    if not DB.IsProfileName(name) then return nil, "Enter a new profile name" end
+    name = type(name) == "string" and IO.Trim(name) or nil
+    if not DB.IsProfileName(name) then
+        return nil, name and #name > DB.MAX_PROFILE_NAME_BYTES and "This name is too long." or "Enter a new profile name"
+    end
     if DB.HasProfile(name) or Suite.HostBridge.FrameProfile(name) then
         return nil, "Profile name already exists"
     end
@@ -590,8 +588,8 @@ local function CreateProfiles(name, frames, profile, skinProfile, copy, screenHe
         if not active then reason = why end
     end
     if active then
-        IO.ReportNameplateImport()
-        Suite.HostBridge.RestartHistory()
+        Dispatch(IO.ReportNameplateImport) -- the profile is in use: an error from here on no longer refuses it
+        Dispatch(Suite.HostBridge.RestartHistory)
         return true, name
     end
     if skin and previousSkin and skin.Database.GetProfile(previousSkin) then
@@ -653,9 +651,8 @@ function P.SaveAs(name)
     return Create(clean, frames, profile, skinProfile, true)
 end
 
--- Installer-owned factory data is already bundled and validated by the same
--- catalog as normal profiles. Keep its module values, including explicit
--- enabled choices, while MSUF's frame import remains transactional.
+-- Installer-owned factory data is already bundled and validated by the same catalog as normal profiles. Keep its
+-- module values, including explicit enabled choices, while MSUF's frame import remains transactional.
 local function FitFactoryMenu(skinText, skin, profile)
     if not skinText then return end
     local menu = skin.icons and skin.icons.microMenu
@@ -677,15 +674,14 @@ local function FitFactoryMenu(skinText, skin, profile)
     end
 end
 
--- The Skinning page restores its own part of the installed layout. Keep the
--- same palette and menu fitting as setup, without installing a new profile.
+-- The Skinning page restores its own part of the installed layout, with setup's palette and menu fitting.
 function P.PageSkinDefaults(skin)
     local modules, layout, look = Suite.Presets.PageDefaults()
     local text = layout and Suite.Presets.Layout(layout, "Skin")
     if not text then return end
     local profile = skin.ProfileIO.PrepareProfile(text)
     if not profile then return end
-    if look and not StyleFactorySkin(skin, profile, look, { preserveSkinLayout = true }) then return end
+    if not StyleFactorySkin(skin, profile, look, { preserveSkinLayout = true }, Suite.DB.suite.resetPreset) then return end
     FitFactoryMenu(text, profile, { suite = { modules = modules } })
     return profile
 end
@@ -711,7 +707,7 @@ function P.InstallFactory(name, frames, modules, skinText, lookName, finish, opt
             skinProfile, why = SkinSnapshot(skin)
         end
         if not skinProfile then return false, why or "Skin profile unavailable" end
-        if lookName and not StyleFactorySkin(skin, skinProfile, lookName, options) then
+        if not StyleFactorySkin(skin, skinProfile, lookName, options, modules.suite.resetPreset) then
             return false, "Skin look unavailable"
         end
         if type(skinText) == "string" and not (options and options.preserveSkinLayout) then
@@ -724,9 +720,8 @@ function P.InstallFactory(name, frames, modules, skinText, lookName, finish, opt
     return Create(clean, frames, profile, skinProfile, copy, screenHeight, finish)
 end
 
--- Reusing frames normally updates only Suite and Skin. Explicit frame colors
--- are installed in a copy of the current layout through the same transaction
--- as a factory profile. finish: as for Create.
+-- Reusing frames normally updates only Suite and Skin. Explicit frame colors are installed in a copy of the current
+-- layout through the same transaction as a factory profile. finish: as for Create.
 function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, options)
     if not DB.IsProfileName(name) then return false, "MSUF profile unavailable" end
     if options and options.frameColors then
@@ -740,29 +735,37 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
     if not profile then return false, reason end
     profile.suite.resetPreset = Suite.CopyValue(modules.suite.resetPreset)
     Suite.ProfileClients.Carry(DB.PrepareFactory(profile), name)
-    local skinEnabled = Suite.Client.AddOnEnabled("MSUF_Suite_Skin")
     local skin, skinProfile
-    if skinEnabled then
+    if Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then
         skin = SkinEngine()
         if not skin then return false, "Skin engine unavailable" end
         skinProfile, reason = skin.ProfileIO.PrepareProfile(skinText)
         if not skinProfile then return false, reason or "Modern Skin profile unavailable" end
-        if lookName and not StyleFactorySkin(skin, skinProfile, lookName, options) then
+        if not StyleFactorySkin(skin, skinProfile, lookName, options, modules.suite.resetPreset) then
             return false, "Skin look unavailable"
         end
         if not (options and options.preserveSkinLayout) then AdaptFactorySkin(skinProfile, profile.suite.modules) end
         FitFactoryMenu(skinText, skinProfile, profile)
     end
+    local previousActive, previousSkinActive = DB.GetActiveProfileName(), skin and skin.Database.GetActiveProfileName()
+    local function Reselect()
+        local restored = not (previousActive and DB.HasProfile(previousActive)) or DB.Activate(previousActive)
+        if not previousSkinActive or not skin.Database.GetProfile(previousSkinActive) then return restored end
+        return skin.Database.SetActiveProfile(previousSkinActive) and restored
+    end
+    -- Modules that did not follow the last switch follow first: the restore point holds the profile in use.
+    if DB.HasProfile(name) and previousActive ~= name then
+        local ran, followed, why = Dispatch(Finish, P.SyncActive, name)
+        if not ran or not followed then Reselect() return false, why or "Profile switch failed" end
+    end
     local previousModules = Suite.RootDB.profiles[name]
-    local previousActive = DB.GetActiveProfileName()
     local previousSkin = skin and skin.Database.GetProfile(name)
     previousSkin = previousSkin and Suite.CopyValue(previousSkin)
-    local previousSkinActive = skin and skin.Database.GetActiveProfileName()
     -- The store replaces the Suite profile of this name, which a second character sharing the MSUF profile may use.
-    local checkpoint, checkpointWhy = Suite.ProfileWorkbenchBridge.Checkpoint("Before Suite setup")
-    if not checkpoint then return false, checkpointWhy end
+    local checkpoint, checkpointWhy, undoPoint = Suite.ProfileWorkbenchBridge.Checkpoint("Before Suite setup")
+    if not checkpoint then Reselect() return false, checkpointWhy end
     local allowed, mutationReason = Suite.ProfileVariants.BeforeMutation(name, true)
-    if not allowed then return false, mutationReason end
+    if not allowed then Reselect() return false, mutationReason, undoPoint() end
     DB.CarryModuleState(profile, DB.ReadProfile(name))
     DB.StoreProfile(name, profile)
     -- An error in any step is reported and rolled back like a refusal.
@@ -773,14 +776,10 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
     end
     if finished and ok then return true, name end
     DB.StoreProfile(name, previousModules)
-    if previousActive and DB.HasProfile(previousActive) then DB.Activate(previousActive) end
-    if skin then
-        if previousSkin then skin.Database.SetProfile(name, previousSkin)
-        elseif skin.Database.GetProfile(name) then skin.Database.DeleteProfile(name) end
-        if previousSkinActive and skin.Database.GetProfile(previousSkinActive) then
-            skin.Database.SetActiveProfile(previousSkinActive)
-        end
-    end
+    local restored = true
+    if skin and previousSkin then restored = skin.Database.SetProfile(name, previousSkin)
+    elseif skin and skin.Database.GetProfile(name) then restored = skin.Database.DeleteProfile(name) end
+    if Reselect() and restored then undoPoint() end
     return false, why or "Modern profile could not be activated"
 end
 
