@@ -96,6 +96,11 @@ local function Paint(panel, offset)
     panel.offset = math.max(0, math.min(offset, #gems - MAX_ROWS))
     for i, row in ipairs(panel.rows) do
         local gem = gems[panel.offset + i]
+        local tip = row.tooltipGem
+        if tip and gem and (tip.id ~= gem.id or tip.bag ~= gem.bag or tip.slot ~= gem.slot) then
+            row.tooltipGem = nil
+            NS.Safety.HideOwnedTooltip(row)
+        end
         row.gem = gem
         if gem then
             row.icon:SetTexture(gem.icon)
@@ -110,6 +115,12 @@ end
 
 local function Scroll(panel, delta)
     if panel.gems and not NS.InCombat() then Paint(panel, panel.offset - delta) end
+end
+
+local function RowLeave(self)
+    self.tooltipGem = nil
+    self.hover:Hide()
+    NS.Safety.HideOwnedTooltip(self)
 end
 
 local function CreatePanel(owner)
@@ -167,13 +178,10 @@ local function CreatePanel(owner)
                 or not S.Finite(item.itemID) or item.itemID ~= gem.id then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetBagItem(gem.bag, gem.slot)
+            self.tooltipGem = gem
             GameTooltip:Show()
             self.hover:Show()
         end)
-        local function RowLeave(self)
-            self.hover:Hide()
-            NS.Safety.HideOwnedTooltip(self)
-        end
         row:SetScript("OnLeave", RowLeave)
         row:SetScript("OnHide", RowLeave)
         panel.rows[i] = row

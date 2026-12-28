@@ -53,7 +53,7 @@ C_Timer = { After = function(_, fn) scheduled[#scheduled + 1] = fn end }
 GameTooltip = {
     SetOwner = function(self, owner) self.owner = owner end,
     IsOwned = function(self, frame) return self.owner == frame end,
-    SetBagItem = function(_, index, slot) assert(index == 0 and slot == 3) end,
+    SetBagItem = function(self, index, slot) self.bag, self.slot = index, slot end,
     Show = function(self) self.shown = true end,
     Hide = function(self) self.shown = false end,
 }
@@ -69,13 +69,13 @@ local S = {
     end,
 }
 local NS = {
-    Safety = dofile(root .. "/tools/fixtures/core_public_values.lua").Safety,
     IsCombatLocked = function() return combat end,
     InCombat = function() return combat end,
     Dispatch = function(callback, ...) return callback(...) end,
 }
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
-Support.IconSampling(root, S)
+local platform = Support.LoadPlatform(root)
+NS.Safety, S.PrepareIconTexture = platform.Safety, platform.PrepareIconTexture
 Support.QoLSquareShapes(S)
 local context = Support.ModuleTimers(root, S, NS)(
     "socketGemSuggestions", nil, { events = {} })
@@ -101,6 +101,7 @@ assert(module.panel.rows[2].name.text == "Zed Gem"
     and module.panel.rows[2].count.text == "2", "stack count was not shown")
 assert(not module.panel.rows[3]:IsShown(), "non-gems were displayed")
 module.panel.rows[1].OnEnter(module.panel.rows[1]) -- Native bag tooltip remains available.
+assert(GameTooltip.bag == 0 and GameTooltip.slot == 3)
 module.panel.rows[2].OnLeave(module.panel.rows[2])
 assert(GameTooltip.shown, "leaving another gem row hid this row's tooltip")
 GameTooltip.IsForbidden = function() return true end
@@ -158,8 +159,33 @@ assert(proposed == 0 and not pickup, "must reject a swapped item")
 bag[first.gem.slot] = old
 menu[2]()
 assert(proposed == 2 and not pickup, "must propose the selected socket")
-module.panel.OnMouseWheel(module.panel, -1)
-assert(module.panel.offset == 1, "extra gems must be reachable")
+first:OnEnter()
+local slot = first.gem.slot
+assert(GameTooltip.shown and GameTooltip.slot == slot)
+module.panel:OnMouseWheel(1)
+context.events.BAG_UPDATE_DELAYED(module, "BAG_UPDATE_DELAYED")
+assert(first.gem.slot == slot and GameTooltip.shown, "unchanged gem lost its tooltip")
+module.panel:OnMouseWheel(-1)
+assert(module.panel.offset == 1 and first.gem.slot ~= slot, "extra gems must be reachable")
+assert(not GameTooltip.shown, "scrolling kept the previous gem tooltip")
+
+first:OnEnter()
+assert(GameTooltip.shown and GameTooltip.slot == first.gem.slot)
+bag[4] = { itemID = 204, itemName = "Amber", hyperlink = "gem:4", iconFileID = 24, stackCount = 1 }
+context.events.BAG_UPDATE_DELAYED(module, "BAG_UPDATE_DELAYED")
+assert(first.gem.slot == slot and not GameTooltip.shown, "bag reorder kept the previous gem tooltip")
+first:OnEnter()
+bag[3], bag[slot] = bag[slot], nil
+context.events.BAG_UPDATE_DELAYED(module, "BAG_UPDATE_DELAYED")
+assert(first.gem.slot == 3 and not GameTooltip.shown, "moving the same gem kept the previous slot tooltip")
+first:OnEnter()
+bag[3].itemID = 301
+context.events.BAG_UPDATE_DELAYED(module, "BAG_UPDATE_DELAYED")
+assert(first.gem.id == 301 and not GameTooltip.shown, "replacing a gem kept the old tooltip")
+first:OnEnter()
+GameTooltip:SetOwner(ItemSocketingFrame)
+module.panel:OnMouseWheel(1)
+assert(GameTooltip.shown and GameTooltip:IsOwned(ItemSocketingFrame), "scrolling hid a foreign tooltip")
 context.events.SOCKET_INFO_CLOSE(module)
 assert(not context.events.BAG_UPDATE_DELAYED and not module.panel:IsShown())
 module:Disable()
