@@ -251,6 +251,16 @@ end
 local SHOWS = { item = "showItems", spell = "showSpells", unit = "showUnits" }
 function P.TooltipPreviewHidden(preview, sample)
     local rule = SHOWS[sample.id]
+    if rule == "showUnits" and preview.anchorEditor and preview.positionSource == "unitFrame" then
+        local host = P.Suite.HostBridge.UnitFrameTooltipAPI()
+        if host then
+            local mode = host.GetUnitFrameTooltipSetting("unitTooltipMode")
+            if mode == "NEVER" then return true end
+            if mode ~= "MODIFIER" then return nil end
+            local key = host.GetUnitFrameTooltipSetting("unitTooltipModifier")
+            return true, key == "CTRL" and "Ctrl" or key == "SHIFT" and "Shift" or "Alt"
+        end
+    end
     if not rule or preview.usesPanel or P.Available("tooltipVisibility") ~= true
         or not P.Get("tooltipVisibility", "enabled") then return nil end
     local choice = P.PreviewValue("tooltipVisibility", rule)

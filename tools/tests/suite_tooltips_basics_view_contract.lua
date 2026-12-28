@@ -1067,6 +1067,42 @@ do
         assert(external and external.disabled, "external placement needs a provider gate")
         hostApi.SetUnitFrameTooltipSetting("unitTooltipProvider", "GAME")
         assert(external.disabled() == false, "Blizzard must allow external placement")
+        do
+            local mode = hostApi.GetUnitFrameTooltipSetting("unitTooltipMode")
+            local modifier = hostApi.GetUnitFrameTooltipSetting("unitTooltipModifier")
+            local enabled, units, reveal = visibility.enabled, visibility.showUnits, visibility.revealModifier
+            local function CheckSource(source, alpha, hint)
+                P.TooltipPositionPreview.SelectSource(preview, source)
+                local actual, text = preview.frame:GetAlpha(), preview.bar.hint
+                assert(preview.anchorEditor and preview.positionSource == source and actual == alpha and text == hint,
+                    ("%s preview expected %s/%q, got %s/%q (source %s, editor %s, showUnits %s, revealModifier %s)"):format(
+                        source, tostring(alpha), tostring(hint), tostring(actual), tostring(text), tostring(preview.positionSource),
+                        tostring(preview.anchorEditor), tostring(visibility.showUnits), tostring(visibility.revealModifier)))
+            end
+            visibility.enabled, visibility.showUnits = true, 5
+            assert(hostApi.SetUnitFrameTooltipSetting("unitTooltipMode", "ALWAYS"))
+            Preview.SelectSample(preview, Preview.KIND_SAMPLES.unit, true)
+            CheckSource("worldUnit", .35, "Hidden in the game")
+            CheckSource("unitFrame", 1, nil)
+            visibility.showUnits, visibility.revealModifier = 4, 2
+            CheckSource("worldUnit", .35, "Hidden in the game - hold Shift")
+            CheckSource("unitFrame", 1, nil)
+            visibility.enabled = false
+            assert(hostApi.SetUnitFrameTooltipSetting("unitTooltipModifier", "CTRL"))
+            for _, provider in ipairs({ "GAME", "MSUF" }) do
+                assert(hostApi.SetUnitFrameTooltipSetting("unitTooltipProvider", provider))
+                assert(hostApi.SetUnitFrameTooltipSetting("unitTooltipMode", "MODIFIER"))
+                CheckSource("unitFrame", .35, "Hidden in the game - hold Ctrl")
+                CheckSource("worldUnit", 1, nil)
+                assert(hostApi.SetUnitFrameTooltipSetting("unitTooltipMode", "NEVER"))
+                CheckSource("unitFrame", .35, "Hidden in the game")
+            end
+            assert(not P.TooltipPreviewHidden({ positionSource = "unitFrame", anchorEditor = false }, { id = "unit" }),
+                "the last position source affected a unit sample outside the position editor")
+            visibility.enabled, visibility.showUnits, visibility.revealModifier = enabled, units, reveal
+            hostApi.SetUnitFrameTooltipSetting("unitTooltipMode", mode or "ALWAYS")
+            hostApi.SetUnitFrameTooltipSetting("unitTooltipModifier", modifier or "ALT")
+        end
         hostApi.SetUnitFrameTooltipSetting("unitTooltipProvider", "MSUF")
         assert(external.disabled() and anchorRow.get() == "CURSOR", "the MSUF panel must keep its cursor anchor")
         hostApi.SetUnitFrameTooltipSetting("unitTooltipProvider", "GAME")
