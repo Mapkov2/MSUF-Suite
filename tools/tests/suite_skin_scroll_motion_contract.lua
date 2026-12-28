@@ -174,7 +174,7 @@ local function CheckMeterProfiles(meter, session, panel, source, mainContent, de
         SyncNativeVisual = function(button, key) actions[button] = key return true end,
         DisableOwner = function(key) for button, id in pairs(actions) do if id == key then actions[button] = nil end end end,
     }
-    NS.Checkmarks = { UntrackOwner = Noop, UntrackButton = function(button, key)
+    NS.Checkmarks = { buttonOwners = actions, UntrackOwner = Noop, UntrackButton = function(button, key)
         if actions[button] == key then actions[button] = nil end
     end }
     Load("../MSUF_Suite/Appearance/Cosmetics.lua")

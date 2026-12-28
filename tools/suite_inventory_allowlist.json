@@ -25869,6 +25869,15 @@
       "evidence": "MSUF_Suite/Core/Catalog/Tooltips.lua NS.MigrateTooltipVisibility; suite_import_preservation_contract covers every old switch and key at login, second login, copy, import and module string.",
       "reason": "The hideUnits switch is one choice with five values now (showUnits): on without a key became Never, on with a key became Only while holding a key, off became Always. No saved behavior changes.",
       "date": "2026-12-26"
+    },
+    {
+      "category": "locale",
+      "item": "Right now:",
+      "replacement": "%s\n\nRight now: %s",
+      "basis": "moved",
+      "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua BlizzardTip formats the tip and current status together. suite_cooldown_manager_options_contract.lua checks the selected and unselected choices. suite_locale_reach_contract.py tracks the full format string.",
+      "reason": "The current status is now part of a single translated tooltip. All ten translations keep both placeholders and the paragraph break.",
+      "date": "2026-12-28"
     }
   ]
 }
