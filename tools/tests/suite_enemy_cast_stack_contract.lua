@@ -137,15 +137,24 @@ C_SpellBook = { IsSpellKnown = function(id, bank) return (bank == 1 and petKnown
 UnitClass = function() return "Class", class end
 UnitName = function() return "Mapko" end
 IsInInstance = function() return inside, inside and instanceKind or "none" end
-UnitExists = function(unit) return casts[unit] ~= nil or channels[unit] ~= nil end
-UnitCanAttack = function() return true end
+UnitExists = function(unit)
+    Count("UnitExists")
+    return casts[unit] ~= nil or channels[unit] ~= nil
+end
+local blocked
+UnitCanAttack = function(_, unit)
+    Count("UnitCanAttack")
+    return unit ~= blocked
+end
 UnitCastingDuration = function(unit) return casts[unit] and casts[unit].duration end
 UnitChannelDuration = function(unit) return channels[unit] and channels[unit].duration end
 UnitCastingInfo = function(unit)
+    Count("UnitCastingInfo")
     local c = casts[unit]
     if c then return c.name, c.name, c.icon, Secret(), Secret(), false, Secret(), c.locked, c.id, nil, 0 end
 end
 UnitChannelInfo = function(unit)
+    Count("UnitChannelInfo")
     local c = channels[unit]
     if c then return c.name, c.name, c.icon, Secret(), Secret(), false, c.locked, c.id, false, 0, nil end
 end
@@ -413,17 +422,219 @@ module.config.fadeMinor = true; module:Refresh()
 rowA = module.ordered[1].row
 assert(Same(rowA.alphaBool, module.ordered[1].important) and rowA.alphaYes == 1 and rowA.alphaNo == .4,
     "fading must follow the game's importance flag, secret or not")
-module.config.fadeMinor, module.config.castKinds = false, 2
+module.config.listSize, module.config.fadeMinor = 1, false
 module:Refresh()
-assert(not Live("nameplate150") and module.ordered[1].unit == "nameplate7" and #module.ordered == 1,
-    "a casts-only list kept a channel")
+local function First(unit, spell, count)
+    local entry = module.ordered[1]
+    return module.visible == 1 and #module.ordered == count and entry.unit == unit and entry.row.shown
+        and Same(entry.row.name.text, spell.name) and Same(entry.row.duration, spell.duration)
+end
+assert(First("nameplate150", channel, 2), "the older channel must own the single row")
+local probes = Calls("UnitExists") + Calls("UnitCanAttack")
+module.config.castKinds = 2
+module:Refresh()
+local kept = module.entries.nameplate7
+assert(not Live("nameplate150") and First("nameplate7", casts.nameplate7, 1), "casts-only kept a channel")
+assert(Calls("UnitExists") + Calls("UnitCanAttack") == probes, "narrowing probed plates")
+local castReads, channelReads = Calls("UnitCastingInfo"), Calls("UnitChannelInfo")
+paints = Calls("SetTimerDuration")
+module.config.castKinds = 1
+module:Refresh()
+assert(First("nameplate150", channel, 2) and module.ordered[2] == kept and not kept.row,
+    "the older channel did not reclaim the only visible row")
+assert(Calls("UnitCastingInfo") == castReads and Calls("UnitChannelInfo") == channelReads + 1
+    and Calls("UnitExists") + Calls("UnitCanAttack") == probes + 1 and Calls("SetTimerDuration") == paints + 1,
+    "widening re-sampled unrelated plates or painted twice")
+channel.duration = Opaque()
+Fire("UNIT_SPELLCAST_CHANNEL_UPDATE", "nameplate150")
+assert(First("nameplate150", channel, 2) and module.ordered[1].row.direction == Enum.StatusBarTimerDirection.RemainingTime,
+    "the restored channel lost its timer update")
+module.config.castKinds = 2
+module:Refresh()
+blocked = "nameplate150"
+Fire("UNIT_SPELLCAST_CHANNEL_STOP", blocked)
+module.config.castKinds = 1
+channelReads = Calls("UnitChannelInfo")
+module:Refresh()
+assert(First("nameplate7", casts.nameplate7, 1) and Calls("UnitChannelInfo") == channelReads,
+    "temporarily unavailable enemy was read")
+blocked = nil
+module.config.castKinds = 2
+module:Refresh()
+module.config.castKinds = 1
+module:Refresh()
+assert(First("nameplate150", channel, 2), "temporary attack refusal or late stop discarded an ongoing channel")
+do
+    local function Switch(kinds)
+        module.config.castKinds = kinds
+        module:Refresh()
+    end
+    local function Replace(previous, list, unit, stop, start)
+        previous[unit] = nil
+        Fire(stop, unit)
+        blocked, list[unit] = unit, SecretCast()
+        local checks, infos = Calls("UnitCanAttack"), Calls("UnitCastingInfo") + Calls("UnitChannelInfo")
+        Fire(start, unit)
+        Fire(stop, unit) -- A late stop for the predecessor cannot cancel the observed replacement.
+        blocked = nil
+        assert(Calls("UnitCanAttack") == checks + 1 and Calls("UnitCastingInfo") + Calls("UnitChannelInfo") == infos
+            and not Live(unit), "an unavailable replacement was read or displayed")
+        Switch(1)
+    end
+    Switch(2)
+    Replace(channels, channels, "nameplate150", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_START")
+    assert(First("nameplate7", casts.nameplate7, 2) and module.ordered[2].unit == "nameplate150"
+        and not module.ordered[2].row, "replacement inherited ended channel order")
+    casts.nameplate7 = nil
+    Fire("UNIT_SPELLCAST_STOP", "nameplate7")
+    assert(First("nameplate150", channels.nameplate150, 1), "replacement did not inherit the released row with new data")
+    casts.nameplate7 = SecretCast()
+    Fire("UNIT_SPELLCAST_START", "nameplate7")
+    channels.nameplate150 = SecretCast()
+    Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate150")
+    assert(First("nameplate7", casts.nameplate7, 2), "available replacement did not take the newest position")
+    Switch(3)
+    Replace(casts, casts, "nameplate7", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_START")
+    assert(First("nameplate150", channels.nameplate150, 2) and module.ordered[2].unit == "nameplate7",
+        "replacement inherited ended cast order")
+    -- Same plate throughout. A visible predecessor has already left the live list at STOP.
+    Switch(2)
+    Replace(casts, channels, "nameplate7", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_START")
+    assert(First("nameplate150", channels.nameplate150, 2) and module.ordered[2].unit == "nameplate7"
+        and Same(module.ordered[2].duration, channels.nameplate7.duration),
+        "blocked channel after a visible cast was lost on widening")
+    Switch(3)
+    Replace(channels, casts, "nameplate7", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_START")
+    assert(First("nameplate150", channels.nameplate150, 2) and module.ordered[2].unit == "nameplate7"
+        and Same(module.ordered[2].duration, casts.nameplate7.duration),
+        "blocked cast after a visible channel was lost on widening")
+end
 channels.nameplate150 = nil
+Fire("UNIT_SPELLCAST_CHANNEL_STOP", "nameplate150")
+assert(First("nameplate7", casts.nameplate7, 1), "the younger cast did not take the released row")
+module.config.castKinds = 2
+module:Refresh()
+-- Two filtered starts straddle a normal cast. Reusing the first token makes it newest.
+channels.nameplate80, channels.nameplate12 = SecretCast(), SecretCast()
+Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate80")
+casts.nameplate9 = SecretCast()
+Fire("UNIT_SPELLCAST_START", "nameplate9")
 Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate12")
-assert(not module.entries.nameplate12 or not Live("nameplate12"), "a casts-only list added a channel")
+assert(not Live("nameplate80") and not Live("nameplate12"), "a casts-only list added a channel")
+module.config.castKinds = 1
+module:Refresh()
+assert(First("nameplate7", casts.nameplate7, 4) and module.ordered[2].unit == "nameplate80"
+    and module.ordered[3].unit == "nameplate9" and module.ordered[4].unit == "nameplate12",
+    "multiple filtered starts lost their positions among normal casts")
+module.config.castKinds = 2
+module:Refresh()
+Fire("NAME_PLATE_UNIT_REMOVED", "nameplate80")
+channels.nameplate80 = SecretCast()
+Fire("NAME_PLATE_UNIT_ADDED", "nameplate80")
+module.config.castKinds = 3
+module:Refresh()
+assert(First("nameplate12", channels.nameplate12, 2) and module.ordered[2].unit == "nameplate80",
+    "the reused plate kept its old position on a direct switch")
+module.config.castKinds = 1
+module:Refresh()
+assert(First("nameplate7", casts.nameplate7, 4) and module.ordered[2].unit == "nameplate9"
+    and module.ordered[3].unit == "nameplate12" and module.ordered[4].unit == "nameplate80",
+    "the older casts did not regain their original positions")
+module.config.castKinds = 3
+module:Refresh()
+casts.nameplate9 = nil
+module.config.castKinds = 2
+module:Refresh()
+assert(First("nameplate7", casts.nameplate7, 1), "switching to casts revived a finished cast")
+module.config.castKinds = 3
+module:Refresh()
+probes, castReads = Calls("UnitCanAttack"), Calls("UnitCastingInfo")
+module.config.castKinds = 2
+module:Refresh()
+assert(First("nameplate7", casts.nameplate7, 1) and Calls("UnitCanAttack") == probes + 1
+    and Calls("UnitCastingInfo") == castReads + 1, "a confirmed ended cast was probed again")
+channels.nameplate80, channels.nameplate12 = nil, nil
+module.config.listSize = 2
 module.config.castKinds, module.config.growth = 1, 2
 module:Refresh()
 assert(module.ordered[1].row.point == "BOTTOMLEFT", "new casts above the last must grow from the bottom")
+probes = Calls("UnitExists") + Calls("UnitCanAttack")
 module.config.growth = 1; module:Refresh()
+assert(Calls("UnitExists") + Calls("UnitCanAttack") == probes and #module.ordered == 1,
+    "a layout change probed plates or re-added an ended channel")
+
+do
+    local function ChangeFilter(kinds)
+        module.config.castKinds = kinds
+        module:Refresh()
+    end
+    local function StaleStart(unit)
+        blocked = unit
+        Fire("UNIT_SPELLCAST_CHANNEL_START", blocked)
+        blocked = nil
+    end
+    local function OpenWithoutProbes(reason)
+        local checks, infos = Calls("UnitCanAttack"), Calls("UnitChannelInfo")
+        ChangeFilter(1)
+        assert(Calls("UnitCanAttack") == checks and Calls("UnitChannelInfo") == infos
+            and module.visible == 1 and module.ordered[1].unit == "nameplate7", reason)
+    end
+    ChangeFilter(2)
+    OpenWithoutProbes("confirmed ended channels were probed again")
+    ChangeFilter(2)
+    channels.nameplate81 = SecretCast()
+    channels.nameplate81.duration = nil
+    Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate81")
+    channels.nameplate81.duration = Opaque()
+    StaleStart("nameplate81")
+    channels.nameplate82 = SecretCast() -- No observed start or plate event.
+    OpenWithoutProbes("a failed first read or unobserved plate seeded a candidate")
+    channels.nameplate81, channels.nameplate82 = nil, nil
+    ChangeFilter(2)
+    channels.nameplate80 = SecretCast()
+    Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate80")
+    channels.nameplate80 = SecretCast()
+    channels.nameplate80.duration = nil
+    Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate80")
+    OpenWithoutProbes("new start with publicly missing duration retained its predecessor")
+    ChangeFilter(2)
+    channels.nameplate80 = SecretCast()
+    Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate80")
+    channels.nameplate80 = nil
+    Fire("NAME_PLATE_UNIT_REMOVED", "nameplate80")
+    StaleStart("nameplate80")
+    OpenWithoutProbes("removed filtered plate was probed again")
+    ChangeFilter(2)
+    channels.nameplate80 = SecretCast()
+    Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate80")
+    channels.nameplate80.duration = nil
+    ChangeFilter(1)
+    assert(not Live("nameplate80"), "public nil duration revived an ended channel")
+    ChangeFilter(2)
+    OpenWithoutProbes("public nil duration retained a filtered candidate")
+    ChangeFilter(2)
+    channels.nameplate80 = SecretCast()
+    Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate80")
+    inside = false
+    Fire("ZONE_CHANGED_NEW_AREA")
+    channels.nameplate80 = nil
+    inside = true
+    Fire("ZONE_CHANGED_NEW_AREA")
+    StaleStart("nameplate80")
+    OpenWithoutProbes("a filtered candidate survived its dungeon")
+    ChangeFilter(2)
+    channels.nameplate80 = SecretCast()
+    Fire("UNIT_SPELLCAST_CHANNEL_START", "nameplate80")
+    ChangeFilter(1)
+    assert(module.visible == 2 and Same(module.entries.nameplate80.row.name.text, channels.nameplate80.name),
+        "a new filtered start did not seed the reused token")
+    channels.nameplate80 = nil
+    Fire("NAME_PLATE_UNIT_REMOVED", "nameplate80")
+    assert(module.visible == 1 and not Live("nameplate80"), "active plate removal left a row")
+    ChangeFilter(2)
+    StaleStart("nameplate80")
+    OpenWithoutProbes("a late start revived a removed visible plate")
+end
 
 ------------------------------------------------------------------ Edit Mode samples
 casts.nameplate3 = SecretCast()
