@@ -24,6 +24,18 @@ local function InstallLineMethods(world)
     RealEnums(world.env)
     -- The client's number formatters and power API: the meter sample prints amounts, Undo applies the host's frames.
     MenuWorld.InstallNativeUnitInputs(world)
+    -- Retail sends public preview amounts through a formatter object. Keep the host's finite-number check.
+    world.env.C_StringUtil = {
+        CreateAbbreviatedNumberFormatter = function()
+            return {
+                SetBreakpoints = function(self, points) self.ready = #points > 0 end,
+                FormatNumber = function(self, value)
+                    assert(self.ready, "preview formatter has no breakpoints")
+                    return world.env.AbbreviateNumbers(value)
+                end,
+            }
+        end,
+    }
     local methods = world.widgets.Methods
     for _, name in ipairs({ "SetStartPoint", "SetEndPoint", "SetThickness" }) do
         if not methods[name] then methods[name] = function(self, ...) self[name .. "Args"] = { ... } end end
@@ -94,7 +106,8 @@ local private = {}
 Load("MSUF_Suite_Modules", {})
 Load("MSUF_Suite_DamageMeter", private)
 private.DamageMeter.M.config = Suite.Suite.Config(ID)
-assert(P.SetMany(ID, { windowCount = 2 }))
+-- Previewing dark header buttons must start from a different saved style.
+assert(P.SetMany(ID, { windowCount = 2, headerButtonStyle = 1 }))
 
 local failures = {}
 local function Check(ok, message)
