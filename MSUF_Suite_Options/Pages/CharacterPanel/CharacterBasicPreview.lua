@@ -223,7 +223,7 @@ end
 local LIST_NAME_WIDTH, LIST_ENCH_X, LIST_TRACK_X, LIST_GEMS_X = 164, 174, 246, 290
 
 local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
-    local allowOverlay = state.enabled and state.detailsEnabled and state.inlineGear and not state.blizzardOnly
+    local allowOverlay = state.showSlotDetails
     local wide, list = mode == "wide", mode == "list"
     local compact = not wide and not list
     local q = QUALITY[entry[2]]
@@ -302,7 +302,7 @@ local function PaintSlot(widget, entry, x, y, size, side, mode, state, pal, isIn
     if q and not state.blizzardOnly then widget.border:SetColorTexture(q[1], q[2], q[3], 1)
     else SetColor(widget.border, pal.border) end
     widget.icon:SetTexture(GetInventoryItemTexture("player", entry[1]) or EMPTY_ICON)
-    local allowOverlay = state.enabled and state.detailsEnabled and state.inlineGear and not state.blizzardOnly
+    local allowOverlay = state.showSlotDetails
     local showIlvl = allowOverlay and state.showItemLevel and entry[3] ~= nil
     widget.ilvlBg:SetShown(showIlvl)
     widget.ilvl:SetShown(showIlvl)
@@ -422,6 +422,9 @@ end
 
 local function Render(win, state, isInspect, sampleName)
     state.blizzardOnly = not state.enabled
+    -- Modern player gear stays active when the shared Classic/Inspect switch is off.
+    state.showSlotDetails = state.enabled and state.inlineGear
+        and (state.detailsEnabled or (not isInspect and state.view == "modern"))
     local pal = Palette(state.blizzardOnly)
     local retail = not P.Suite.Client.isForever
     local mode = "compact"

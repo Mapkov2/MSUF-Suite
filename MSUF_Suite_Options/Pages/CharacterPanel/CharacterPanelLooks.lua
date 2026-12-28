@@ -198,17 +198,22 @@ local function BlockedByBlizzard()
     end
 end
 
+local function ModernBasic()
+    return GetValue("view") == "modern" and GetValue("mode") == MODE.BASIC
+end
+
 local function DetailChip(key, name)
     return {
         key = key, name = name, blocked = BlockedByBlizzard,
         get = function()
-            return GetValue("enabled") == true and GetValue("detailsEnabled") == true
+            return GetValue("enabled") == true and (GetValue("detailsEnabled") == true or ModernBasic())
                 and GetValue("inlineGear") == true and GetValue(key) == true
         end,
         set = function(on)
             if GetValue("enabled") ~= true then return end
             WriteValues(Tr(name), {
-                detailsEnabled = on or GetValue("detailsEnabled"),
+                -- Enabling a Modern player slot must not turn on Inspect.
+                detailsEnabled = on and not ModernBasic() or nil,
                 inlineGear = on or GetValue("inlineGear"),
                 [key] = on,
             })

@@ -683,6 +683,94 @@ local function TestPresetsAndBasicPreview(isForever)
         "Basic Enhanced card lost its explicit enabled=true while Character Panel was disabled")
     spec.paint(nil, cardHost, spec.values("suite"))
     assert(cardHost.characterSuiteMini and cardHost.characterSuiteMini:IsShown(), "Suite preset mini card did not paint")
+
+    -- Modern player slots still render inline gear when the shared Classic/Inspect switch is off.
+    local d = skinDB.characterDetails
+    suiteCfg.enabled, suiteCfg.mode = true, 1
+    d.view, d.enabled, d.inlineGear = "modern", false, true
+    d.showItemLevel, d.showDurability, d.showEnchants, d.showGems, d.showUpgradeTrack = true, true, true, true, true
+    local function Paint(scope, view)
+        ui.mode = scope
+        P.CharacterBasicPreview.Paint(ui, { enabled = suiteCfg.enabled, mode = 1, previewCharacterView = view }, 680)
+    end
+    local chest = win.slots[5]
+    Paint("own")
+    assert(chest.ilvl:IsVisible() and chest.ilvl:GetText() == "124" and chest.dur:IsVisible() and chest.dur:GetText() == "75%",
+        "Modern player preview lost level or durability with details off")
+    local samples = {
+        showItemLevel = chest.ilvl, showDurability = chest.dur, showEnchants = chest.ench,
+        showGems = win.slots[2].gems[2], showUpgradeTrack = not isForever and chest.track or nil,
+    }
+    local function CheckSamples(active, inspect)
+        for key, region in pairs(samples) do
+            local visible = active and not (inspect and key == "showDurability")
+            assert((region:IsVisible() == true) == visible, "wrong slot sample for " .. key)
+        end
+        assert(chest.ilvlBg:IsShown() == chest.ilvl:IsShown() and chest.durBg:IsShown() == chest.dur:IsShown())
+        assert(not isForever or not chest.track:IsShown())
+    end
+    CheckSamples(true)
+    local count = 0
+    for _, chip in ipairs(chips) do
+        if samples[chip.key] then
+            count = count + 1
+            assert(chip.get(), "Modern chip disagrees with visible " .. chip.key)
+            chip.set(false)
+            Paint("own")
+            assert(not chip.get() and d[chip.key] == false and d.enabled == false)
+            for key, region in pairs(samples) do
+                assert((region:IsVisible() == true) == (key ~= chip.key), "chip affected wrong sample " .. key)
+            end
+            chip.set(true)
+            Paint("own")
+            assert(chip.get() and d[chip.key] and d.enabled == false, "Modern chip enabled Inspect " .. chip.key)
+            CheckSamples(true)
+        end
+    end
+    assert(count == (isForever and 4 or 5))
+    Paint("inspect")
+    CheckSamples(false, true)
+    d.enabled = true
+    Paint("inspect")
+    CheckSamples(true, true)
+    d.enabled = false
+    Paint("own", "classic")
+    CheckSamples(false)
+    assert(d.view == "modern" and durChip.get())
+    if not isForever then
+        d.view = "list"
+        Paint("own")
+        CheckSamples(false)
+        assert(not durChip.get())
+    end
+    d.view = "classic"
+    Paint("own", "modern")
+    CheckSamples(true)
+    assert(d.view == "classic" and not durChip.get())
+    durChip.set(true)
+    assert(d.enabled and durChip.get(), "Classic chip must enable details")
+    d.enabled = false
+    spec.paint(nil, cardHost, { enabled = true, mode = 1, view = "modern", detailsEnabled = false, inlineGear = true })
+    assert(mini.slots[5].ilvl:IsVisible() and mini.slots[5].dur:IsVisible() and d.view == "classic")
+    d.view, d.inlineGear = "modern", false
+    Paint("own")
+    CheckSamples(false)
+    assert(not durChip.get())
+    P.Combat = function() return true end
+    durChip.set(true)
+    assert(not d.inlineGear and not d.enabled)
+    P.Combat = function() return false end
+    durChip.set(true)
+    assert(d.inlineGear and not d.enabled and durChip.get())
+    suiteCfg.enabled = false
+    Paint("own")
+    CheckSamples(false)
+    durChip.set(false)
+    assert(not durChip.get() and d.showDurability)
+    suiteCfg.enabled, suiteCfg.mode = true, 2
+    assert(not durChip.get(), "Suite chip ignored the shared details switch")
+    durChip.set(true)
+    assert(d.enabled and durChip.get(), "Suite chip must enable details")
 end
 
 -- 5. Professions & PvP click openers + Currency right-click "Track this currency in bag" (Retail & Forever).
