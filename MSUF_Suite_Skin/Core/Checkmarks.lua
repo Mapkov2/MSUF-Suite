@@ -627,6 +627,10 @@ local function WalkControlTree(root, owner, maxDepth, maxNodes, trackableOnly, v
     return changed, nodes
 end
 
+local function TrackScopedFrame(frame, scope)
+    return TrackSingleFrame(frame, scope.owner, scope.buttons[frame] == false)
+end
+
 -- Dedicated adapters intentionally do not run the generic window traversal.
 -- Walk only their own bounded Blizzard root after a successful OOC apply so
 -- pre-created close, paging, expand and condense buttons receive the same
@@ -641,6 +645,8 @@ function Checkmarks.TrackControlTree(root, owner, options)
         math.floor(tonumber(options.maxDepth) or 8)))
     local maxNodes = math.max(1, math.min(1200,
         math.floor(tonumber(options.maxNodes) or 720)))
+    local scope = options.buttonScope and options.buttonScope(owner)
+    if scope then return WalkControlTree(root, scope, maxDepth, maxNodes, true, TrackScopedFrame) end
     return WalkControlTree(root, owner, maxDepth, maxNodes, true, TrackSingleFrame)
 end
 

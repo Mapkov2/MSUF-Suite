@@ -10,6 +10,7 @@ local DamageMeterSkin = {
 NS.DamageMeterSkin = DamageMeterSkin
 
 local Field = NS.Safety.Field
+local Public = NS.Safety.Public
 local HasMethod = NS.Safety.HasMethod
 local Dispatch = NS.Safety.Dispatch
 local Kit = NS.AdapterKit
@@ -22,46 +23,68 @@ local SOURCE_WINDOW_SPEC = { role = "popup", radius = 8, inset = 0, allowImplici
 local SESSION_WINDOW_SPEC = { role = "shell", radius = 8, inset = 0, allowImplicitProtected = true }
 
 -- attach defaults to Surface.Attach; rows pass Surface.Ensure.
-local function Attach(state, target, spec, attach)
+local function Attach(surfaces, target, spec, attach)
     if not target or not NS.Safety.CanDecorate(target, true) then return false end
     if not (attach or NS.Surface.Attach)(target, spec) then return false end
-    state.surfaces[target] = true
+    surfaces[target] = true
     return true
 end
 
-local function SkinRow(row, owner)
-    local state = DamageMeterSkin.owners[owner]
-    if not state or not state.active or NS.IsCombatLocked()
+-- CallbackRegistry supplies the list's registration owner before the row.
+-- Recycled rows skip cosmetic work entirely during combat.
+local function SkinRow(state, row)
+    if not state.active or NS.IsCombatLocked()
         or not NS.DB.hud.damageMeterRows then
         return false
     end
     local statusBar = Field(row, "StatusBar")
     if not statusBar then return false end
 
-    NS.Cosmetics.SuppressVertexAlpha(Field(statusBar, "Background"), owner)
-    NS.Cosmetics.SuppressVertexAlpha(Field(statusBar, "BackgroundEdge"), owner)
+    local owner = state.rowSurfaces
+    local suppress = NS.Cosmetics.SuppressVertexAlpha
+    local background = Kit.PublicValue(Field(statusBar, "Background"))
+    local edge = Kit.PublicValue(Field(statusBar, "BackgroundEdge"))
+    if background then suppress(background, owner) end
+    if edge and edge ~= background then suppress(edge, owner) end
+    -- Blizzard also lists the named textures in BackgroundRegions.
     local regions = Field(statusBar, "BackgroundRegions")
-    if type(regions) == "table" then
+    if Public(regions) and type(regions) == "table" then
         for _, region in pairs(regions) do
-            NS.Cosmetics.SuppressVertexAlpha(region, owner)
+            if Public(region) and region ~= background and region ~= edge then suppress(region, owner) end
         end
     end
     -- This plate sits behind Blizzard's class-/source-colored StatusBar fill.
     -- Rows are initialized again on every meter update: a current plate is
     -- left alone.
-    Attach(state, statusBar, ROW_SPEC, NS.Surface.Ensure)
+    Attach(owner, statusBar, ROW_SPEC, NS.Surface.Ensure)
     return true
+end
+
+local function InitLists(state)
+    state.scrollBoxes = Kit.WeakSet()
+    state.rowSurfaces = Kit.WeakSet()
+    state.skinRow = function(row) SkinRow(state, row) end
 end
 
 local Owners = Kit.NewOwners({
     surfaces = true,
     init = function(state, owner)
-        state.scrollBoxes = Kit.WeakSet()
         state.windows = Kit.WeakSet()
-        state.skinRow = function(row) SkinRow(row, owner) end
+        state.details = { owner = owner, surfaces = Kit.WeakSet(), buttons = Kit.WeakSet() }
+        InitLists(state)
+        InitLists(state.details)
     end,
 })
 DamageMeterSkin.owners = Owners.owners
+
+-- The icon walk follows Apply. Only an explicit false excludes a known
+-- detail button. All other buttons keep the normal native art detection.
+DamageMeterSkin.iconTreeOptions = {
+    buttonScope = function(owner)
+        local state = DamageMeterSkin.owners[owner]
+        return state and state.details
+    end,
+}
 
 local function SkinWindowAction(button, owner, kind)
     if not button then return false end
@@ -105,19 +128,11 @@ local function HookWindow(window)
     DamageMeterSkin.hookedWindows[window] = true
 end
 
--- CallbackRegistry passes the registration owner first: the owner state.
-local function OnRowInitialized(state, row)
-    -- Damage rows can be recycled during combat. Cosmetic work is optional,
-    -- so SkinRow neither mutates nor queues from that hot path.
-    SkinRow(row, state.owner)
-end
-
 local function RegisterScrollBox(state, scrollBox)
     if not scrollBox then return false end
     local old, rows = state.scrollBoxes[scrollBox], NS.DB.hud.damageMeterRows ~= false
-    if old ~= nil and (old ~= false) == rows then return false end
-    if old then Kit.UnregisterRowCallback(scrollBox, old, state) end
-    local event = Kit.RegisterRowCallback(scrollBox, rows and OnRowInitialized or nil, state)
+    if old or old == false and not rows then return false end
+    local event = Kit.RegisterRowCallback(scrollBox, rows and SkinRow or nil, state)
     state.scrollBoxes[scrollBox] = event
     if not event then return false end
     -- ForEachRow waits for the list view Blizzard builds on initialization.
@@ -126,11 +141,18 @@ local function RegisterScrollBox(state, scrollBox)
 end
 
 local function SkinSourceWindow(state, sourceWindow)
-    if not sourceWindow or not NS.DB.hud.damageMeterDetails then return end
-    local owner = state.owner
-    NS.Cosmetics.SuppressVertexAlpha(Field(sourceWindow, "Background"), owner)
-    Attach(state, sourceWindow, SOURCE_WINDOW_SPEC)
-    SkinWindowAction(Field(sourceWindow, "CloseButton"), owner, "close")
+    if not sourceWindow then return end
+    local button = Kit.PublicValue(Field(sourceWindow, "CloseButton"))
+    if not state.active then
+        if button then state.buttons[button] = false end
+        return
+    end
+    NS.Cosmetics.SuppressVertexAlpha(Field(sourceWindow, "Background"), state.surfaces)
+    Attach(state.surfaces, sourceWindow, SOURCE_WINDOW_SPEC)
+    if button then
+        local tracked = NS.Checkmarks.buttonOwners and NS.Checkmarks.buttonOwners[button]
+        state.buttons[button] = (not tracked or tracked == state.owner) and SkinWindowAction(button, state.owner, "close")
+    end
     RegisterScrollBox(state, Field(sourceWindow, "ScrollBox"))
 end
 
@@ -141,15 +163,15 @@ local function SkinSessionWindow(state, window)
     HookWindow(window)
     SkinMinimizeButton(window, owner)
     local minimize = Field(window, "MinimizeContainer")
-    if NS.DB.hud.damageMeterWindows then
-        NS.Cosmetics.SuppressVertexAlpha(Field(window, "Header"), owner)
-        NS.Cosmetics.SuppressVertexAlpha(Field(minimize, "Background"), owner)
-        Attach(state, window, SESSION_WINDOW_SPEC)
+    if state.windowsEnabled then
+        NS.Cosmetics.SuppressVertexAlpha(Field(window, "Header"), state.surfaces)
+        NS.Cosmetics.SuppressVertexAlpha(Field(minimize, "Background"), state.surfaces)
+        Attach(state.surfaces, window, SESSION_WINDOW_SPEC)
     end
 
     RegisterScrollBox(state, Field(minimize, "ScrollBox"))
-    if NS.DB.hud.damageMeterRows ~= false then SkinRow(Field(minimize, "LocalPlayerEntry"), owner) end
-    SkinSourceWindow(state, Field(minimize, "SourceWindow"))
+    if state.rowsEnabled then SkinRow(state, Field(minimize, "LocalPlayerEntry")) end
+    SkinSourceWindow(state.details, Field(minimize, "SourceWindow"))
 end
 
 local function SkinAllWindows(frame, state)
@@ -211,12 +233,61 @@ local function HookMeter(frame)
     DamageMeterSkin.hookedMeters[frame] = true
 end
 
+-- Each set also owns its native colors. Restore the exact regions captured
+-- during painting, even when Blizzard has since recycled or detached a row.
+local function ReleasePaint(surfaces)
+    for target in pairs(surfaces) do
+        NS.Surface.SetVisible(target, false)
+        surfaces[target] = nil
+    end
+    NS.Cosmetics.RestoreOwner(surfaces)
+end
+
+local function ReleaseRows(state, releaseMotion)
+    for scrollBox, event in pairs(state.scrollBoxes) do
+        if releaseMotion then
+            Kit.UnregisterRowCallback(scrollBox, event, state)
+            state.scrollBoxes[scrollBox] = nil
+        elseif event and NS.Safety.Invoke(scrollBox, "UnregisterCallback", event, state) then
+            -- A disabled row plate leaves the active list's motion lease intact.
+            state.scrollBoxes[scrollBox] = false
+        end
+    end
+    ReleasePaint(state.rowSurfaces)
+end
+
+local function ReleaseDetails(details)
+    details.active = false
+    ReleaseRows(details, true)
+    ReleasePaint(details.surfaces)
+    for button, owned in pairs(details.buttons) do
+        if owned then
+            local tracked = NS.Checkmarks.buttonOwners and NS.Checkmarks.buttonOwners[button]
+            if not tracked or tracked == details.owner then NS.Checkmarks.UntrackButton(button, details.owner) end
+        end
+        details.buttons[button] = nil
+    end
+end
+
+local function ApplySettings(state, hud)
+    local details = state.details
+    if state.windowsEnabled and not hud.damageMeterWindows then ReleasePaint(state.surfaces) end
+    if details.active and not hud.damageMeterDetails then ReleaseDetails(details) end
+    if state.rowsEnabled and hud.damageMeterRows == false then
+        ReleaseRows(state, false)
+        if details.active then ReleaseRows(details, false) end
+    end
+    state.windowsEnabled = hud.damageMeterWindows
+    state.rowsEnabled = hud.damageMeterRows ~= false
+    state.active, details.active = true, hud.damageMeterDetails
+end
+
 function DamageMeterSkin.Apply(frame, owner)
     if not frame then return false, "missing" end
     if NS.IsCombatLocked() then return false, "combat" end
     if not NS.Safety.CanDecorate(frame, true) then return false, "protected" end
     local state = Owners.State(owner)
-    state.active = true
+    ApplySettings(state, NS.DB.hud)
     HookMeter(frame)
     SkinAllWindows(frame, state)
     return true
@@ -226,11 +297,11 @@ function DamageMeterSkin.Disable(_, owner)
     if NS.IsCombatLocked() then return false, "combat" end
     local state = DamageMeterSkin.owners[owner]
     if not state then return true end
-    state.active = false
-    for scrollBox, event in pairs(state.scrollBoxes) do
-        Kit.UnregisterRowCallback(scrollBox, event, state)
-    end
-    Kit.HideSurfaces(state)
+    state.active, state.details.active = false, false
+    ReleaseRows(state, true)
+    ReleaseRows(state.details, true)
+    ReleasePaint(state.surfaces)
+    ReleasePaint(state.details.surfaces)
     NS.WindowActionSkin.DisableOwner(owner)
     NS.Checkmarks.UntrackOwner(owner)
     NS.Cosmetics.RestoreOwner(owner)

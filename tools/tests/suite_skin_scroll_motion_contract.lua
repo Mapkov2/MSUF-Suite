@@ -68,6 +68,214 @@ local function Load(file)
     end
     assert(loadfile(path))("MSUF_Suite_Skin", NS)
 end
+-- Profile refresh runs the icon walk after the dedicated adapter. The hidden
+-- source is still a child of the session's MinimizeContainer during that walk.
+local function CheckMeterActions()
+    local saved = DamageMeter
+    local skin = {
+        path = "", Client = NS.Client, IsCombatLocked = InCombatLockdown,
+        WindowControls = { TrackFocus = Noop, Attach = Noop, DisableOwner = Noop },
+        SuiteOwnership = { Owns = function() return false end },
+        Theme = { GetColor = function() return 0.25, 0.5, 0.75, 1 end },
+        Surface = { Attach = function() return true end, SetVisible = Noop },
+    }
+    local function Part(path)
+        assert(loadfile(root .. "/MSUF_Suite_Skin/" .. path .. ".lua"))("MSUF_Suite_Skin", skin)
+    end
+    for _, path in ipairs({ "../tools/fixtures/appearance_safety", "../MSUF_Suite/Appearance/Cosmetics",
+        "Core/Registry", "Core/Checkmarks", "Rendering/WindowActionSkin", "Rendering/WindowActionSettings",
+        "Adapters/AdapterKit", "Adapters/DamageMeter", "Adapters/Blizzard" }) do Part(path) end
+    local checks, actions, owner = skin.Checkmarks, skin.WindowActionSkin, "damageMeter"
+    skin.Adapters.order = { owner }
+    local function Node(...)
+        local node, children = { shown = true }, {...}
+        function node:IsShown() return self.shown end
+        node.IsVisible = node.IsShown
+        function node:GetChildren() return unpack(children) end
+        for _, child in ipairs(children) do child.GetParent = function() return node end end
+        return node
+    end
+    local function Art(atlas)
+        local texture = { red = 1, green = 1, blue = 1, alpha = 1 }
+        function texture:GetAtlas() return atlas end
+        function texture:GetVertexColor() return self.red, self.green, self.blue, self.alpha end
+        function texture:SetVertexColor(r, g, b, a)
+            self.red, self.green, self.blue, self.alpha = r, g, b, a
+        end
+        return texture
+    end
+    local function Button(atlas)
+        local button = Node()
+        button.normal, button.pushed, button.disabled = Art(atlas), Art(atlas .. "-Pressed"), Art(atlas .. "-Disabled")
+        function button:GetNormalTexture() return self.normal end
+        function button:GetPushedTexture() return self.pushed end
+        function button:GetDisabledTexture() return self.disabled end
+        button.CreateTexture = Noop
+        return button
+    end
+    local close, minimize = Button("RedButton-Exit"), Button("RedButton-MiniCondense")
+    local source = Node(close)
+    source.CloseButton, source.shown, close.shown = close, false, false
+    local container = Node(source)
+    container.SourceWindow = source
+    local window = Node(minimize, container)
+    window.MinimizeContainer, window.MinimizeButton = container, minimize
+    DamageMeter = Node(window)
+    function DamageMeter:ForEachSessionWindow(visit) visit(window) end
+    local function Profile(details)
+        return { enabled = true, skins = { damageMeter = true },
+            icons = { windowActions = { style = "native", closeStyle = "global" } },
+            hud = { damageMeterWindows = true, damageMeterRows = true, damageMeterDetails = details } }
+    end
+    local A, C = Profile(true), Profile(false)
+    local function Apply(db)
+        skin.DB = db
+        Check(skin.Adapters.ApplyAll() and skin.Adapters.status.damageMeter.state == "applied", "meter ApplyAll failed")
+        Check(actions.GetOwner(minimize) == owner and actions.GetKind(minimize) == "minimize"
+            and checks.buttonOwners[minimize] == owner, "meter lost its minimize action or icon walk")
+    end
+    local function CloseOwner(expected, message)
+        Check(actions.GetOwner(close) == expected and checks.buttonOwners[close] == expected, message)
+        for _, texture in ipairs({close.normal, close.pushed, close.disabled}) do
+            local state = checks.states[texture]
+            Check((state and state.owner) == expected and texture.red == (expected and 0.25 or 1), message)
+        end
+    end
+    Check(checks.DetectWindowAction(close) == "close", "native Exit atlases did not match a close action")
+    Apply(A)
+    CloseOwner(owner, "meter did not acquire the detail close action")
+    Apply(C)
+    CloseOwner(nil, "meter icon walk reacquired the disabled detail close action")
+    Apply(C)
+    CloseOwner(nil, "inactive details reacquired the close action")
+    Apply(A)
+    CloseOwner(owner, "reactivating details did not restore the close action")
+    checks.UntrackButton(close, owner)
+    Check(checks.TrackButton(close, "other"), "foreign close setup failed")
+    Apply(C)
+    CloseOwner("other", "disabled details displaced a foreign close action")
+    Apply(A)
+    CloseOwner("other", "active details displaced a foreign close action")
+    checks.UntrackButton(close, "other")
+    Apply(A)
+    CloseOwner(owner, "released close action could not be reclaimed")
+    DamageMeter = saved
+end
+CheckMeterActions()
+
+local function CheckMeterProfiles(meter, session, panel, source, mainContent, detailContent)
+    local mainList, detailList = panel.ScrollBox, source.ScrollBox
+    local oldSurface, oldCosmetics = NS.Surface, NS.Cosmetics
+    local oldActions, oldChecks = NS.WindowActionSkin, NS.Checkmarks
+    local owner, surfaces, actions = "damageMeter", {}, {}
+    local function Attach(target) surfaces[target] = true return true end
+    NS.Surface = { Attach = Attach, Ensure = Attach, SetVisible = function(target, value) surfaces[target] = value end }
+    NS.WindowActionSkin = {
+        SyncNativeVisual = function(button, key) actions[button] = key return true end,
+        DisableOwner = function(key) for button, id in pairs(actions) do if id == key then actions[button] = nil end end end,
+    }
+    NS.Checkmarks = { UntrackOwner = Noop, UntrackButton = function(button, key)
+        if actions[button] == key then actions[button] = nil end
+    end }
+    Load("../MSUF_Suite/Appearance/Cosmetics.lua")
+    local function Art(alpha)
+        return { alpha = alpha, writes = 0, GetVertexColor = function(self) return 1, 1, 1, self.alpha end,
+            SetVertexColor = function(self, _, _, _, a) self.alpha, self.writes = a, self.writes + 1 end }
+    end
+    local function Row()
+        local fill, edge = Art(0.7), Art(0.6)
+        return { StatusBar = { Background = fill, BackgroundEdge = edge, BackgroundRegions = { Art(0.5), fill, edge } } }
+    end
+    local main, detail, player = Row(), Row(), Row()
+    function mainList:ForEachFrame(visit) visit(main) end
+    function detailList:ForEachFrame(visit) visit(detail) end
+    panel.LocalPlayerEntry, session.Header, panel.Background, source.Background = player, Art(0.8), Art(0.4), Art(0.3)
+    session.MinimizeButton, source.CloseButton = Frame(), Frame()
+    local function CheckRow(row, on)
+        local bar = row.StatusBar
+        Check((surfaces[bar] == true) == on and bar.Background.alpha == (on and 0 or 0.7)
+            and bar.BackgroundEdge.alpha == (on and 0 or 0.6) and bar.BackgroundRegions[1].alpha == (on and 0 or 0.5),
+            "meter profile retained or lost a row plate")
+    end
+    local lastMain, lastDetail
+    local function Apply(windows, rows, details)
+        NS.DB.hud = { damageMeterWindows = windows, damageMeterRows = rows, damageMeterDetails = details }
+        Check(NS.DamageMeterSkin.Apply(meter, owner), "active meter rejected the next profile")
+        Check((surfaces[session] == true) == windows and session.Header.alpha == (windows and 0 or 0.8)
+            and panel.Background.alpha == (windows and 0 or 0.4), "meter profile retained or lost the header")
+        Check((surfaces[source] == true) == details and source.Background.alpha == (details and 0 or 0.3)
+            and (actions[source.CloseButton] == owner) == details, "meter profile retained or lost detail chrome")
+        Check(actions[session.MinimizeButton] == owner, "partial meter change released the minimize action")
+        CheckRow(main, rows)
+        CheckRow(player, rows)
+        CheckRow(detail, rows and details)
+        Check((next(mainList.callbacks.initialized) ~= nil) == rows and next(mainList.callbacks.scroll),
+            "main row registration or motion does not match the profile")
+        Check((next(detailList.callbacks.initialized) ~= nil) == (rows and details)
+            and (next(detailList.callbacks.scroll) ~= nil) == details, "stale detail registration or motion")
+        if lastMain and not rows then CheckRow(lastMain, false) end
+        if lastDetail and not (rows and details) then CheckRow(lastDetail, false) end
+        lastMain, lastDetail = Row(), Row()
+        mainList:Trigger("initialized", lastMain)
+        detailList:Trigger("initialized", lastDetail)
+        CheckRow(lastMain, rows)
+        CheckRow(lastDetail, rows and details)
+    end
+    Apply(true, true, true)
+    local fresh = Row()
+    mainList:Trigger("initialized", fresh)
+    local bar = fresh.StatusBar
+    Check(bar.Background.writes == 1 and bar.BackgroundEdge.writes == 1 and bar.BackgroundRegions[1].writes == 1,
+        "meter repeated named background writes")
+    local separate, first, second = Art(0.9), Art(0.7), Art(0.6)
+    mainList:Trigger("initialized", { StatusBar = { Background = first, BackgroundEdge = second,
+        BackgroundRegions = { separate, secret } } })
+    Check(first.writes == 1 and second.writes == 1 and separate.writes == 1,
+        "meter dropped an independent region or used a secret region")
+    local public = Art(0.5)
+    mainList:Trigger("initialized", { StatusBar = { Background = secret, BackgroundEdge = public,
+        BackgroundRegions = { secret, public } } })
+    Check(public.writes == 1, "an unreadable background displaced the edge")
+    mainList:Trigger("initialized", { StatusBar = { Background = public, BackgroundEdge = secret,
+        BackgroundRegions = { public, secret } } })
+    Check(public.writes == 2, "an unreadable edge displaced the background")
+    local same = Art(0.3)
+    mainList:Trigger("initialized", { StatusBar = { Background = same, BackgroundEdge = same, BackgroundRegions = { same } } })
+    Check(same.writes == 1, "identical named meter regions were painted twice")
+    Apply(false, false, false)
+    Apply(true, true, true)
+    for _, list in ipairs({ mainList, detailList }) do
+        list:Trigger("scroll", 0.1, 0.5)
+        list:Trigger("scroll", 0.2, 0.5)
+    end
+    Check(mainContent.group.playing and detailContent.group.playing, "missing meter scroll control")
+    Apply(false, true, true)
+    Apply(true, false, true)
+    Check(mainContent.group.playing and detailContent.group.playing, "row or header release interrupted meter motion")
+    Apply(true, true, true)
+    local replaced = Row()
+    detailList:Trigger("initialized", replaced)
+    local previous = replaced.StatusBar.Background
+    previous.alpha = secret
+    replaced.StatusBar.Background = Art(0.93)
+    Apply(true, true, false)
+    Check(issecretvalue(previous.alpha) and replaced.StatusBar.Background.alpha == 0.93
+        and not NS.Cosmetics.states[previous], "detail release overwrote replaced or unreadable colors")
+    Check(mainContent.group.playing and not detailContent.group.playing, "detail release affected the wrong motion")
+    Apply(true, true, true)
+    session.Header.alpha = 0.95
+    combat = true
+    local inCombat = Row()
+    mainList:Trigger("initialized", inCombat)
+    CheckRow(inCombat, false)
+    Check(not NS.DamageMeterSkin.Apply(meter, owner), "meter profile applied during combat")
+    combat = false
+    Check(NS.DamageMeterSkin.Disable(meter, owner), "full meter release failed")
+    Check(session.Header.alpha == 0.95 and not next(actions) and not next(mainList.callbacks.scroll)
+        and not next(detailList.callbacks.scroll), "meter release overwrote newer art or left live controls")
+    NS.Surface, NS.Cosmetics, NS.WindowActionSkin, NS.Checkmarks = oldSurface, oldCosmetics, oldActions, oldChecks
+end
+
 Load("../tools/fixtures/appearance_safety.lua")
 Load("Adapters/ForeverGroupFinder.lua")
 Load("Rendering/ScrollMotion.lua")
@@ -784,6 +992,8 @@ do
         Check(not sessionContent.group.playing and not sourceContent.group.playing,
             "disabled Damage Meter retained scroll animations")
     end
+
+    CheckMeterProfiles(meter, session, minimize, source, sessionContent, sourceContent)
 
     -- Every adapter shares these row callbacks. Each switch-on brings a fresh registration.
     local Kit = NS.AdapterKit

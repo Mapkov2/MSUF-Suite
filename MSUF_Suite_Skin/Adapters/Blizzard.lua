@@ -690,6 +690,11 @@ Adapters.Register({
     suiteSurface = "damageMeter",
     allowImplicitProtected = true,
     trackIconTree = true,
+    iconTreeOptions = {
+        buttonScope = function(owner)
+            return NS.DamageMeterSkin.iconTreeOptions.buttonScope(owner)
+        end,
+    },
     resolve = function() return _G.DamageMeter end,
     apply = function(frame, owner)
         return NS.DamageMeterSkin.Apply(frame, owner)
