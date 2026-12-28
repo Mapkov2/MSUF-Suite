@@ -42,6 +42,7 @@ end
 
 local suite = {
     RootDB = {},
+    Installer = { IsOpen = function() return setupOpen == true end },
     loginKind = "login",
     Client = { isForever = flavor == "Forever" },
     Dispatch = function(callback, ...) return callback(...) end,
@@ -659,6 +660,13 @@ Login(profileTarget, db)
 -- Both parts, both agreed: the key bindings are asked first, then the
 -- spells; nothing is written or queued before the last answer.
 Offer(setup, "dest-profile")
+-- The setup window would cover the question: it waits for the reload at the end of the setup.
+setupOpen = true
+assert(api.AskProfileSetup() and #questions == 0 and db.actionBarOffer ~= nil, "the question was asked behind the setup")
+setupOpen = false
+Login(profileTarget, db)
+Event()
+assert(table.remove(questions) and #questions == 0, "the question of an import from the setup was never asked")
 assert(api.AskProfileSetup() and #questions == 1 and questions[1].key == "actionbars:profile-import",
     "the import did not ask about its action bars")
 local question = questions[1].data.text_arg1
@@ -688,6 +696,58 @@ local status = api.Status()
 assert(status.results[1].label == "Profile import" and status.results[1].name == "Keyed" and status.canRestore,
     "the profile import was not listed or cannot be undone")
 assert(api.Restore() and Untouched(), "undo did not restore the bars from before the profile import")
+
+-- Agreed for the talent loadout in use: another one chosen before the transfer could apply keeps its bars.
+local build = profileTarget.identity.setup
+local function Choose(loadout) profileTarget.identity.loadout, profileTarget.identity.setup = loadout, build .. (loadout or "") end
+Choose("Raid")
+Offer(setup, "dest-profile")
+assert(api.AskProfileSetup())
+Answer(true)
+blocked = "cursor"
+Answer(true)
+Choose("Dungeon")
+blocked = nil
+Event()
+assert(Untouched() and #api.Status().pending == 1, "the spells agreed to for one loadout went onto the bars of another")
+Choose("Raid")
+Event()
+assert(profileTarget.slots[1] == 701 and #api.Status().pending == 0, "the loadout the spells were agreed for never got them")
+printed = {}
+assert(api.Restore() and Untouched())
+-- Another loadout chosen while the question is open: its bars were not asked about.
+local open = Offer(setup, "dest-profile")
+assert(api.AskProfileSetup())
+Answer(false)
+Choose("Dungeon")
+Answer(true)
+assert(Untouched() and #api.Status().pending == 0 and db.actionBarOffer == open, "spells agreed to for one loadout went to another")
+-- The starter build has no name: its spells wait for it like those of a named one.
+Choose()
+Offer(setup, "dest-profile")
+assert(api.AskProfileSetup())
+Answer(true)
+blocked = "cursor"
+Answer(true)
+blocked = nil
+Choose("Raid")
+Event()
+assert(Untouched() and #api.Status().pending == 1, "the spells agreed to for the starter build went to a loadout")
+Choose()
+Event()
+assert(profileTarget.slots[1] == 701 and #api.Status().pending == 0, "the starter build never got its spells")
+assert(api.Restore() and Untouched())
+db.actionBarOffer, printed = nil, {}
+-- A key binding set changed between the two questions is not the one the player agreed to replace.
+local agreedFor = profileTarget.scope
+profileTarget.scope = "character"
+local kept = Offer(setup, "dest-profile")
+assert(api.AskProfileSetup())
+Answer(true)
+profileTarget.scope = "account"
+Answer(true)
+assert(Untouched() and #api.Status().pending == 0 and db.actionBarOffer == kept, "keys agreed to for this character replaced the account's")
+profileTarget.scope, db.actionBarOffer, printed = agreedFor, nil, {}
 
 -- With key bindings, without spells; and the other way around.
 Offer(setup, "dest-profile")

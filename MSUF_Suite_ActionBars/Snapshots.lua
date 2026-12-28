@@ -242,7 +242,7 @@ end
 local function Match(row, identity)
     return row.record.class == identity.class and (row.record.spec == nil or row.record.spec == identity.spec)
         and (row.record.group == nil or row.record.group == identity.group)
-        and (row.loadout == nil or row.loadout == identity.loadout)
+        and (row.loadout == nil or row.loadout == identity.loadout) and (row.setup == nil or row.setup == identity.setup)
 end
 
 local function VisibleRow(row)
@@ -684,8 +684,9 @@ local function NotNow()
     S.Print(S.Text("The profile's action bars could not be applied now; you will be asked again after the next reload."))
 end
 
--- Queues what the player agreed to (wantKeys, wantSpells) of the offer.
-local function AcceptOffer(offer, wantKeys, wantSpells)
+-- Queues what the player agreed to (answers.keys, .spells) of the offer; .scope, .setup: in use when the questions were asked.
+local function AcceptOffer(offer, answers)
+    local wantKeys, wantSpells = answers.keys, answers.spells
     local root, identity = NS.RootDB, Current()
     -- A newer import replaced this offer and asks itself.
     if not root or root.actionBarOffer ~= offer then return end
@@ -696,8 +697,10 @@ local function AcceptOffer(offer, wantKeys, wantSpells)
     if not data then return NotNow() end
     local keyMap, keyCount, slots, independent, spellCount = OfferParts(offer.setup, identity)
     -- The specialization changed under the open spells question: queuing the
-    -- keys alone would drop the agreed spells, so the offer waits.
-    if wantSpells == true and spellCount == 0 then return NotNow() end
+    -- keys alone would drop the agreed spells, so the offer waits. So it does
+    -- when the character uses another talent loadout or key binding set than the question was about.
+    if wantSpells == true and (spellCount == 0 or identity.setup ~= answers.setup)
+        or wantKeys == true and scope ~= answers.scope then return NotNow() end
     local spells, keys = wantSpells == true and spellCount > 0, wantKeys == true and keyCount > 0
     local record = { class = identity.class, spec = identity.spec, group = identity.group, scope = scope,
         slots = spells and slots or {}, independentSlots = spells and independent or nil, keys = keys and keyMap or {} }
@@ -708,6 +711,8 @@ local function AcceptOffer(offer, wantKeys, wantSpells)
         local earlier = data.pending[key] and { unpack(data.pending[key]) }
         DropProfileJobs(data, key)
         local entry = { target = key, name = identity.name, realm = identity.realm, label = S.Text("Profile import"),
+            -- The spells are for the bars in view now, not for those of another talent loadout chosen before they apply.
+            setup = spells and identity.setup or nil,
             record = record, applySlots = spells, applyKeys = keys, profileImport = true }
         if not Stage(data, { entry }) then
             data.pending[key] = earlier
@@ -752,7 +757,7 @@ local function AskNext(offer, questions, index, answers)
     if not root or root.actionBarOffer ~= offer or asked ~= offer then return end
     local question = questions[index]
     if not question then
-        if answers.keys or answers.spells then return AcceptOffer(offer, answers.keys, answers.spells) end
+        if answers.keys or answers.spells then return AcceptOffer(offer, answers) end
         return DeclineOffer(offer)
     end
     local function Answer(agreed)
@@ -767,7 +772,8 @@ end
 -- once this character is readable).
 function AskOffer(identity)
     local waiting = NS.RootDB and NS.RootDB.actionBarOffer
-    if waiting == nil or asked == waiting then return end
+    -- The setup covers the question, and its Escape would decline it unseen: it is asked after the reload at its end.
+    if waiting == nil or asked == waiting or NS.Installer.IsOpen() then return end
     -- Once per offer and session, also an offer for another character: it
     -- waits for that one without polling here.
     asked = waiting
@@ -778,13 +784,13 @@ function AskOffer(identity)
         NS.RootDB.actionBarOffer = nil
         return
     end
-    local questions = {}
+    local questions, readable, scope = {}, nil, nil
     if keyCount > 0 then
-        local readable, scope = Native.CaptureKeys()
+        readable, scope = Native.CaptureKeys()
         questions[#questions + 1] = { part = "keys", text = KeysQuestion(keyCount, readable and scope) }
     end
     if spellCount > 0 then questions[#questions + 1] = { part = "spells", text = SpellsQuestion(offer.setup, spellCount) } end
-    AskNext(offer, questions, 1, {})
+    AskNext(offer, questions, 1, { scope = scope, setup = identity.setup })
 end
 
 -- After an import (ProfileClients.Offer). False while the Suite action bars

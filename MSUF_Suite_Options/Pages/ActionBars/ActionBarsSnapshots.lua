@@ -88,7 +88,7 @@ local function HandleRow(ui, row)
             SetTarget(ui, row.index, entry)
         end
     elseif ui.view == "saved" and Api() then
-        local prompt = Tr("Delete %s (%s)? This cannot be undone.", true):format(Setup(entry), Character(entry))
+        local prompt = Tr("Delete saved action bar setup %s (%s)? This cannot be undone.", true):format(Setup(entry), Character(entry))
         P.Confirm("actionbar-transfer-delete", prompt, function()
             if Api() and Api().RemoveSaved(entry.id) then Refresh(ui) end
         end)
@@ -248,6 +248,17 @@ local function BuildPackage(ui, y)
     return y - 48
 end
 
+local QUEUE_ERRORS = {
+    class = "The target character has a different class.",
+    pending = "A transfer is already queued for these actions or keys. Check pending transfers.",
+    limit = "The transfer queue is full.",
+    busy = "Another transfer is in progress.",
+    target = "Check the character name, realm and optional loadout.",
+    duplicate = "The transfer could not be queued. Check the target names and duplicate assignments.",
+    invalid = "This action bar package could not be read.",
+    client = "This action bar package could not be read.",
+}
+
 local function BuildModes(ui, y)
     local applyOptions = {
             { value = "both", text = Tr("Actions and key bindings") },
@@ -269,9 +280,9 @@ local function BuildModes(ui, y)
             Tr("Queue the assigned setups? They apply outside combat on the matching setup. Shared keys may affect other characters."),
             function()
                 if ui.packet ~= packet or ui.revision ~= revision or P.Combat() or not Api() then return end
-                local ok = Api().Queue(packet, ui.assignments, ui.mode ~= "keys", ui.mode ~= "slots")
+                local ok, reason = Api().Queue(packet, ui.assignments, ui.mode ~= "keys", ui.mode ~= "slots")
                 if not ok then
-                    Feedback("The transfer could not be queued. Check the target names and duplicate assignments.", "danger")
+                    Feedback(QUEUE_ERRORS[reason] or "Action bar transfers are unavailable.", "danger")
                     return
                 end
                 ui.packet, ui.assignments = nil, {}
