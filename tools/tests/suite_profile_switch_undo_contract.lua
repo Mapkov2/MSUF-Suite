@@ -41,6 +41,15 @@ local function World(root, flavor)
     -- The bar preview measures its sample text before setting a width.
     local methods = mw.world.widgets.Methods
     methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
+    -- The setup's paste field and its lists: Blizzard's ScrollFrameTemplate brings a scroll bar.
+    methods.SetMultiLine = methods.SetMultiLine or noop
+    methods.SetMaxBytes = methods.SetMaxBytes or noop
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, name, parent, template, ...)
+        local frame = create(kind, name, parent, template, ...)
+        if template == "ScrollFrameTemplate" then frame.ScrollBar = { SetHideIfUnscrollable = noop } end
+        return frame
+    end
     if not methods.IsMouseWheelEnabled then
         local enable = methods.EnableMouseWheel
         function methods:EnableMouseWheel(enabled)
@@ -380,7 +389,7 @@ local function TransactionWorld(root, flavor, scenario)
             assert(ok, tostring(id))
             w.pointID = id
             if scenario == "ui-full" or scenario == "capacity" then w.bundle = assert(s.SuiteProfiles.Export()) end
-            if scenario == "ui-module" or scenario == "checkpoint" then w.bundle = assert(s.ProfileIO.ExportModule("nameplates")) end
+            if scenario == "ui-module" or scenario == "broken-import" then w.bundle = assert(s.ProfileIO.ExportModule("nameplates")) end
         end
         BindTransaction(w, "Default")
     end
@@ -578,30 +587,39 @@ local function TransactionCase(root, flavor, scenario)
     local names, count = ProfileNames(w), #Points(w)
     if scenario == "ui-picker" or scenario == "ui-create" or scenario == "ui-copy" then
         return PickerTransaction(w, root, scenario)
-    elseif scenario == "checkpoint" then
-        local e, s, workbench = w.env, w.Suite, w.mw.core.ProfileWorkbench
+    elseif scenario == "broken-import" then
+        local e, s, frames = w.env, w.Suite, w.mw.core.UF
         local text = assert(e.MSUF_Profiles_ExportSelectionToString("all"))
         local function direct() return e.MSUF_Profiles_ImportIntoNewProfile("RefusedPoint", text) end
-        assert(workbench.RegisterProvider("capture-test", { Capture = function()
-            if e.MSUF_ActiveProfile == "RefusedPoint" then return false, "refused capture" end
-            return {}
-        end }))
+        -- A new profile gets no restore point (MSUF's profile_import_job_smoke), so what can still stop the import
+        -- after the switch is an error while it applies.
+        local apply, raised = frames.DisableBlizzardFrames
+        w.mw.core.RunEach = function(list, run, ...) for key, value in pairs(list) do pcall(run, key, value, ...) end end
+        frames.DisableBlizzardFrames = function(...)
+            if not raised and e.MSUF_ActiveProfile == "RefusedPoint" then
+                raised = true
+                error("broken")
+            end
+            return apply(...)
+        end
         for _, import in ipairs({ direct, function() return s.SuiteProfiles.ImportModuleIntoNew("RefusedPoint", w.bundle) end }) do
             RetainedHistory(w, function()
+                raised = false
                 local ok, why = import()
-                Check(not ok and why == "refused capture", "checkpoint refusal was lost")
+                Check(raised and not ok and why, "the import did not fail")
             end)
             Check(e.MSUF_ActiveProfile == "Default" and ProfileNames(w) == names and #Points(w) == count,
-                "checkpoint veto leaked a new binding")
+                "the broken import leaked a new binding")
         end
         local notify = s.OnMSUFProfileChanged
         s.OnMSUFProfileChanged = function(name, reason)
             if name == "Default" and reason == "PROFILE_SWITCH" then return false, "return switch refused" end
             return notify(name, reason)
         end
+        raised = false
         local ok, why, stage = direct()
         Check(not ok and stage == "rollback" and why:find("return switch refused", 1, true),
-            "a rejected rollback was hidden behind the checkpoint refusal")
+            "a rejected rollback was hidden behind the broken import")
         Check(e.MSUF_ActiveProfile == "RefusedPoint" and e.MSUF_GlobalDB.profiles.Default
             and s.Database.GetActiveProfileName() == "RefusedPoint" and w.skin.Database.GetActiveProfileName() == "RefusedPoint",
             "the incomplete rollback deleted a bound profile")
@@ -724,7 +742,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     label = flavor
     if not arg[2] then Case(root, flavor) end
     for _, scenario in ipairs({ "ui-full", "ui-module", "direct", "delete", "core", "suite", "installer",
-        "legacy", "late-delete", "late-double", "capacity", "checkpoint", "ui-picker", "ui-create", "ui-copy" }) do
+        "legacy", "late-delete", "late-double", "capacity", "broken-import", "ui-picker", "ui-create", "ui-copy" }) do
         if not arg[2] or arg[2] == scenario then
             label = flavor .. " " .. scenario
             local ok, why = pcall(TransactionCase, root, flavor, scenario)

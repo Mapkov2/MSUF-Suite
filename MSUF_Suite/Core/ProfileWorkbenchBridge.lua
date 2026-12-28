@@ -4,10 +4,14 @@ local Bridge = {}
 Suite.ProfileWorkbenchBridge = Bridge
 -- Part switches remember inherited values in this profile's history, outside its saved settings.
 Bridge.partSwitches = setmetatable({}, { __mode = "k" })
+-- Returns ok, id or reason, undo. undo() is for a change that is taken back: this point goes and the older ones it
+-- displaced return. An MSUF without it keeps the point.
+local function KeepPoint() end
 function Bridge.Checkpoint(label)
     local workbench = Suite.HostBridge.ProfileWorkbench()
-    if not workbench then return true end
-    return workbench.Checkpoint(label, true)
+    if not workbench then return true, nil, KeepPoint end
+    local ok, id, undo = workbench.Checkpoint(label, true, true)
+    return ok, id, undo or KeepPoint
 end
 
 function Bridge.Register(provider)

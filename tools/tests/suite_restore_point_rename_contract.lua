@@ -82,12 +82,12 @@ local function Case(root, flavor)
         return env.MSUF_ActiveProfile == name and Suite.Database.GetActiveProfileName() == name
             and skin.Database.GetActiveProfileName() == name
     end
-    local function Point(name)
+    local function Point(name, optional)
         for _, point in ipairs(Workbench.Points()) do if point.label == name then return point.id end end
-        error(label .. ": MSUF does not offer the restore point", 2)
+        if not optional then error(label .. ": MSUF does not offer the restore point", 2) end
     end
 
-    -- "Save setup as...": MSUF's own point in the new profile was saved while the Suite was still on the old one.
+    -- "Save setup as...": an older MSUF saves a point of its own in the new profile while the Suite is still on the old one.
     Change(444, 4)
     assert(Suite.SuiteProfiles.SaveAs("New"))
     Check(On("New") and Has("New", 444, 4), "the setup was not saved as a new profile")
@@ -95,8 +95,13 @@ local function Case(root, flavor)
     Change(666, 6)
     assert(Host.MSUF_SwitchProfile("New"))
     Change(555, 5)
-    Check(Workbench.Restore(Point("Before importing settings")) and On("New"), "the point of a new profile was not restored in it")
-    Check(Has("New", 444, 4), "the point of a new profile did not reach it")
+    local own = Point("Before importing settings", true)
+    if own then
+        Check(Workbench.Restore(own) and On("New"), "the point of a new profile was not restored in it")
+        Check(Has("New", 444, 4), "the point of a new profile did not reach it")
+    else
+        Change(444, 4)
+    end
     Check(Has("Default", 666, 6), "the point of a new profile overwrote the profile it was copied from")
 
     assert(Host.MSUF_CreateProfile("Raid") and Host.MSUF_SwitchProfile("Raid"))
@@ -148,6 +153,9 @@ local function Case(root, flavor)
 
     -- A refused CVar used to leave MSUF on Main while the Suite stayed on New.
     -- Existing split profiles still need safe restores and imports after an upgrade.
+    -- Older points may already have rolled out of the shared 8 MiB history.
+    assert(Workbench.Checkpoint("Before splitting stores"))
+    local splitPoint = Point("Before splitting stores")
     Change(555, 5)
     w.cvars.value = "0"
     assert(Host.MSUF_SwitchProfile("New"))
@@ -174,7 +182,9 @@ local function Case(root, flavor)
         "a refused restore changed the Suite or skin selection")
     -- Core retries the selection on rollback. Keep its saved CVar different from the live one.
     w.cvars.value = live
-    Check(not Workbench.Restore(Point("Good setup")), "a restore was accepted while the profiles differed")
+    Check(Point("Before splitting stores") == splitPoint, "the refused switch lost the split restore point")
+    Check(not Workbench.Restore(splitPoint), "a restore was accepted while the profiles differed")
+    Check(Point("Before splitting stores") == splitPoint, "the refused restore lost the split restore point")
     w.cvars.refused = nil
     Check(Has("Main", 555, 5) and Has("New", 444, 4) and Has("Raid", 666, 6), "a split rollback changed either profile")
     Check(Suite.Database.GetActiveProfileName() == "New" and skin.Database.GetActiveProfileName() == "New",

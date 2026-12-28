@@ -505,21 +505,13 @@ function HostBridge.CurrentFramePreview()
     local frames = _G.MSUF_DB
     return type(frames) == "table" and frames or nil
 end
-local LEVEL_UP_SOUND = 888
-
-function HostBridge.PlaySetupSuccess()
-    local frames = HostBridge.CurrentFramePreview()
-    if not (frames and frames.general and frames.general.muteMenuSounds == true) then
-        PlaySound(LEVEL_UP_SOUND)
-    end
-end
 
 function HostBridge.ModernDarkFrameCompact()
     local host = HostNamespace()
     return host and host.MSUF_MODERN_DARK_PROFILE_COMPACT or Suite.Presets.Get("ModernDarkFramesCompact")
 end
 
-local function FrameEnvelope(compact)
+function HostBridge.FrameEnvelope(compact)
     local decode = _G.MSUF_TryDecodeCompactString
     if type(decode) ~= "function" then return nil end
     local envelope = Suite.Dispatch(decode, compact)
@@ -539,7 +531,7 @@ local function FrameEnvelope(compact)
 end
 
 function HostBridge.TransformFrameFactory(compact, transform, options)
-    local envelope, full = FrameEnvelope(compact)
+    local envelope, full = HostBridge.FrameEnvelope(compact)
     local encode = _G.MSUF_EncodeCompactTable
     if type(envelope) ~= "table" or envelope.kind ~= "all" or type(encode) ~= "function" then return nil end
     local frames = transform(envelope.payload, options)
@@ -590,7 +582,7 @@ function HostBridge.FactoryFramePreview(layout)
     local compact = FrameSource(layout)
     if type(compact) ~= "string" then return nil end
     if framePreviews[compact] then return framePreviews[compact] end
-    local envelope = FrameEnvelope(compact)
+    local envelope = HostBridge.FrameEnvelope(compact)
     local frames = type(envelope) == "table" and envelope.payload
     if type(frames) ~= "table" then return nil end
     framePreviews[compact] = frames

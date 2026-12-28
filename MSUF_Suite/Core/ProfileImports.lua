@@ -3,6 +3,7 @@ local Profiles, IO, DB = Suite.SuiteProfiles, Suite.ProfileIO, Suite.Database
 local Host = Suite.HostBridge
 local Operations = Profiles.ImportOperations
 local SkinEngine, SkinSnapshot = Profiles.WorkbenchSkinEngine, Profiles.WorkbenchSkinSnapshot
+local SKINLESS = 'This text has a skin. Turn on the addon "MSUF Suite - Skinning" to use it.'
 
 local function BundleModules(text, includeBindings)
     if type(text) ~= "string" or #text > Profiles.maxBytes then return nil, "Invalid suite profile" end
@@ -31,10 +32,14 @@ local function OfferAfter(offer, ok, ...)
     return ok, ...
 end
 
+-- An enabled skin engine that is not loaded yet reads the skin of a text with the import: loading it would already save
+-- something, so reading a text before that has nothing to check.
+local function ReadsSkinLater(skin) return not skin and Suite.Client.AddOnEnabled("MSUF_Suite_Skin") end
+
 local function BundleSkin(bundle, skin)
     local profile, reason
     if bundle.version == "3" or (bundle.version == "1" and skin) then
-        if not skin then return false, "Skin engine unavailable" end
+        if not skin then return false, SKINLESS end
         profile, reason = skin.ProfileIO.PrepareProfile(bundle.skinText)
     else
         profile, reason = SkinSnapshot(skin)
@@ -72,7 +77,7 @@ local function ApplySkin(skin, profile)
     local database = skin.Database
     local previousName = database.GetActiveProfileName()
     local name = Host.ActiveFrameProfileName() or previousName
-    local checkpoint, why = Suite.ProfileWorkbenchBridge.Checkpoint("Before importing skin settings")
+    local checkpoint, why, undoPoint = Suite.ProfileWorkbenchBridge.Checkpoint("Before importing skin settings")
     if not checkpoint then return false, why end
     local before = Suite.CopyValue(database.GetProfile(name))
     local ran, ok, reason = Suite.Dispatch(Suite.Finish, database.SetProfile, name, profile)
@@ -91,6 +96,7 @@ local function ApplySkin(skin, profile)
         restored = restored and removed and accepted
     end
     if not restored then return false, "Profile import failed; restore the previous profiles manually" end
+    undoPoint()
     return false, reason or "Profile import failed"
 end
 
@@ -175,11 +181,14 @@ local function CaptureAndCommitModule(change)
 end
 
 local function ApplyModule(id, settings, companion, nameplateCVars, nameplateShared, restore)
-    local checkpoint, checkpointWhy = Suite.ProfileWorkbenchBridge.Checkpoint("Before importing Suite settings")
+    local checkpoint, checkpointWhy, undoPoint = Suite.ProfileWorkbenchBridge.Checkpoint("Before importing Suite settings")
     if not checkpoint then return false, checkpointWhy end
     local name = DB.GetActiveProfileName()
     local allowed, mutationReason = Suite.ProfileVariants.BeforeMutation(name)
-    if not allowed then return false, mutationReason end
+    if not allowed then
+        undoPoint()
+        return false, mutationReason
+    end
     local change = { id = id, settings = settings, companion = companion,
         native = nameplateCVars, shared = nameplateShared, restore = restore }
     local ran, ok, reason = Suite.Dispatch(Suite.Finish, CaptureAndCommitModule, change)
@@ -187,7 +196,8 @@ local function ApplyModule(id, settings, companion, nameplateCVars, nameplateSha
         local report = IO.lastNameplateReport
         local rollbackRan, restored = Suite.Dispatch(Suite.Finish, RestoreModule, change)
         IO.lastNameplateReport = report
-        if not rollbackRan or not restored then reason = "Profile import failed; restore the previous profiles manually" end
+        if rollbackRan and restored then undoPoint()
+        else reason = "Profile import failed; restore the previous profiles manually" end
     end
     Suite.Dispatch(Suite.ProfileVariants.AfterMutation, name)
     if ran and ok then IO.ReportNameplateImport() end
@@ -203,7 +213,7 @@ function Profiles.RestoreNameplateSetup(snapshot)
 end
 
 local function ReadSkin(skin, text)
-    if not skin then return nil, "Skin engine unavailable" end
+    if not skin then return nil, SKINLESS end
     return skin.ProfileIO.PrepareProfile(text)
 end
 
@@ -266,6 +276,114 @@ function Profiles.ImportModuleIntoNew(name, text, includeBindings)
     return OfferAfter(offer, Operations.Create(clean, frames, profile, skinProfile, true))
 end
 
+-- An older host has no import that stops before its apply: the settings as they are in the text, when they have the
+-- shape the picture reads.
+local function ReadFrames(text)
+    local envelope = Host.FrameEnvelope(text)
+    local frames = type(envelope) == "table" and envelope.payload
+    if type(frames) ~= "table" then return nil end
+    for _, key in ipairs({ "general", "bars", "player", "target", "focus", "targettarget", "pet", "boss" }) do
+        if frames[key] ~= nil and type(frames[key]) ~= "table" then return nil end
+    end
+    return frames, envelope.profile, envelope.kind
+end
+
+-- MSUF's older frame texts are a plain Lua table, which MSUF's own import reads.
+local function Kind(text)
+    return text:match("^%s*MSUFS[123]:") and "bundle"
+        or (text:match("^%s*MSUF[234]:") or text:match("^%s*{") or text:match("^%s*%-%-") or text:match("^%s*return%f[%W]"))
+        and "frames"
+        or IsSkin(text) and "skin" or "module"
+end
+
+-- What a pasted text holds, read one part per step and without changing anything: the setup shows it before it becomes
+-- a profile. Step() -> done, found, reason. found.kind: "bundle" (frames and modules), "frames", "module" (one module's
+-- settings) or "skin"; name: the profile's name where the text carries one; part: true when the frames are only some of
+-- MSUF's settings.
+local Reading = {}
+Reading.__index = Reading
+
+local function ReadModules(reading)
+    local found, text = reading.found, reading.text
+    if found.kind == "bundle" then
+        local bundle, reason = BundleModules(text)
+        if not bundle then return false, reason end
+        local skin = Operations.PeekSkin()
+        if bundle.version ~= "2" and not ReadsSkinLater(skin) then
+            local ok, why = BundleSkin(bundle, skin)
+            if not ok then return false, why end
+        end
+        found.skin = bundle.version ~= "2" and (skin ~= nil or ReadsSkinLater(skin))
+        found.profile, reading.frames = bundle.profile, bundle.coreText
+    elseif found.kind == "skin" then
+        local skin = Operations.PeekSkin()
+        if ReadsSkinLater(skin) then return true end
+        local profile, reason = ReadSkin(skin, text)
+        if not profile then return false, reason end
+    else
+        local id, settings, reason, companion, nameplateCVars, nameplateShared = IO.PrepareModuleProfile(text, true)
+        if not id then return false, reason end
+        found.id, found.profile = id, Suite.CopyValue(DB.GetProfile(DB.GetActiveProfileName()))
+        MergeModule(found.profile, id, settings, companion, nameplateCVars, nameplateShared)
+    end
+    return true
+end
+
+-- MSUF's own import prepares the frames and never applies them here: a broken text is refused as the import would, and
+-- the picture shows what the new profile would hold.
+local function ReadFramePart(reading)
+    local found, host, reason = reading.found, reading.host, nil
+    local begin = Host.Profiles.BeginImport
+    if not host and begin then
+        host, reason = begin(reading.frames, reading.name)
+        if not host then return false, reason end
+        reading.host = host
+    end
+    local name, kind
+    if host and host.Preview then
+        local done, _, why = host:Step()
+        if done then return false, why end
+        if host.completed < host.total - 1 then return true end
+        found.frames, name, kind = host:Preview()
+    else
+        found.frames, name, kind = ReadFrames(reading.frames)
+        reading.completed = reading.total - 1
+    end
+    if not found.frames then return false, "Invalid suite profile" end
+    found.name, found.part = type(name) == "string" and name or nil, kind ~= nil and kind ~= "all"
+    return true
+end
+
+function Reading:Step()
+    if self.done then return true, self.found, self.reason end
+    local part = self.completed == 0 and self.found.kind ~= "frames" and ReadModules or ReadFramePart
+    local ran, ok, reason = Suite.Dispatch(Suite.Finish, part, self)
+    if ran and ok then
+        self.completed = self.completed + 1
+        if self.completed < self.total then return false end
+    else
+        self.found, self.reason = nil, reason or "Invalid suite profile"
+    end
+    -- MSUF's own import stops before its apply for good.
+    self.done, self.host, self.text, self.frames = true, nil, nil, nil
+    return true, self.found, self.reason
+end
+
+-- name: a free profile name, only for the check MSUF's import makes.
+function Profiles.BeginReading(text, name)
+    if type(text) ~= "string" or #text > Profiles.maxBytes then return nil, "Invalid suite profile" end
+    text = IO.Trim(text)
+    local kind = Kind(text)
+    return setmetatable({ text = text, frames = text, name = name, completed = 0,
+        total = kind == "bundle" and 5 or kind == "frames" and 4 or 1,
+        found = { kind = kind, suite = Suite.DB, core = Host.CurrentFrameProfile() } }, Reading)
+end
+
+-- Whether the profile a text was read beside is still the active one: its other settings would go into the new profile.
+function Profiles.IsCurrentReading(found)
+    return found.suite == Suite.DB and found.core == Host.CurrentFrameProfile()
+end
+
 -- Jobs prepare private payloads. The final frame, Suite and Skin publication
 -- is still one synchronous transaction, including the original rollback.
 local Job = {}
@@ -297,7 +415,7 @@ local function CheckJob(job)
         return false, "Profile import failed"
     end
     if job.name then
-        if (job.kind == "bundle" and Host.Profiles.BeginImport ~= job.beginFrames) or FrameImporter() ~= job.importFrames then
+        if job.hasFrames and Host.Profiles.BeginImport ~= job.beginFrames or FrameImporter() ~= job.importFrames then
             return false, "MSUF profile system unavailable"
         end
         local clean, reason = Operations.NewName(job.name)
@@ -368,7 +486,7 @@ local function Apply(job)
         return OfferAfter(job.actionBarOffer,
             ApplyModule(job.id, job.settings, job.companion, job.nameplateCVars, job.nameplateShared))
     end
-    local profile, frames, copy = job.profile, job.frames, not job.bundle
+    local profile, frames, copy = job.profile, job.frames, not job.frames
     if job.bundle then
         if not skinProfile then
             local ok
@@ -376,14 +494,19 @@ local function Apply(job)
             if not ok then return false, skinProfile end
         end
     else
-        -- A module-only import inherits the current setup. Read all inherited
+        -- One module, a skin or MSUF's frames alone inherit the rest of the current setup. Read all inherited
         -- stores together: ordinary edits can keep the same table identity.
-        frames, why = ExportFrames()
+        if not frames then frames, why = ExportFrames() end
         if not frames then return false, why end
         profile, why = Operations.PrepareActive()
         if not profile then return false, why end
         if job.id then
             MergeModule(profile, job.id, job.settings, job.companion, job.nameplateCVars, job.nameplateShared)
+        elseif job.kind == "frames" then
+            -- The modules stay as they are, so their notes do too, like in a copy of the profile (Profiles.lua Lifecycle.copy).
+            profile.suite.moduleState = Suite.CopyValue(Suite.DB.suite.moduleState)
+        end
+        if not skinProfile then
             local ok
             ok, skinProfile = CopySkin(SkinEngine())
             if not ok then return false, skinProfile end
@@ -400,6 +523,7 @@ local PHASES = {
     apply = Apply,
 }
 local BUNDLE_PHASES = { "decode", "validate", "stage", "apply" }
+local FRAME_PHASES = { "stage", "apply" }
 local MODULE_PHASES = { "decode", "apply" }
 
 local function RunPhase(job)
@@ -438,24 +562,26 @@ function Profiles.BeginImport(text, name, includeBindings)
     if Suite.InCombat() then return nil, "Finish combat before importing" end
     if not Suite.RootDB then return nil, "MSUF profile system unavailable" end
     if type(text) ~= "string" or #text > Profiles.maxBytes then return nil, "Invalid suite profile" end
-    local kind = text:match("^%s*MSUFS[123]:") and "bundle" or IsSkin(text) and "skin" or "module"
+    local kind = Kind(text)
+    local hasFrames = kind == "bundle" or kind == "frames"
     if name ~= nil then
         local reason
         name, reason = Operations.NewName(name)
         if not name then return nil, reason end
-    elseif kind == "bundle" then
+    elseif hasFrames then
         return nil, "Enter a new profile name"
     end
     local skin = Operations.PeekSkin()
     local skinName, activeSkin, skinEpoch = ReadSkinState(skin)
     local frameName = Host.ActiveFrameProfileName()
     local skinTarget = kind == "skin" and not name and skin and frameName ~= skinName and frameName
-    local phases = kind == "bundle" and BUNDLE_PHASES or MODULE_PHASES
+    local phases = kind == "bundle" and BUNDLE_PHASES or kind == "frames" and FRAME_PHASES or MODULE_PHASES
     return setmetatable({
         text = text, name = name, kind = kind, includeBindings = includeBindings, phases = phases, completed = 0, total = #phases, phase = phases[1],
         root = Suite.RootDB, activeSuite = Suite.DB, suiteName = DB.GetActiveProfileName(),
         frameName = frameName, activeFrames = Host.CurrentFrameProfile(),
-        beginFrames = kind == "bundle" and Host.Profiles.BeginImport or nil, importFrames = name and FrameImporter(),
+        frames = kind == "frames" and IO.Trim(text) or nil, hasFrames = hasFrames,
+        beginFrames = hasFrames and Host.Profiles.BeginImport or nil, importFrames = name and FrameImporter(),
         skin = skin, skinName = skinName, activeSkin = activeSkin, skinEpoch = skinEpoch,
         skinTarget = skinTarget, skinTargetProfile = skinTarget and skin.Database.GetProfile(skinTarget),
     }, Job)

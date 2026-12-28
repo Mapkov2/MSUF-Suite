@@ -501,11 +501,14 @@ function HostBridge.MenuCloseButton(parent)
 end
 
 ------------------------------------------------------------------ menu kit
-function HostBridge.SetupPreview()
+local function FromHost(name)
     local host = HostBridge.Namespace()
-    local api = host and host.HostAPI
-    if api and api.GetSetupPreview then return api.GetSetupPreview() end
+    local get = host and host.HostAPI and host.HostAPI[name]
+    if get then return get() end
 end
+function HostBridge.SetupPreview() return FromHost("GetSetupPreview") end
+-- What a profile text may carry besides the profile, as the Profiles page of MSUF's menu handles it.
+function HostBridge.ProfileTransfer() return FromHost("GetProfileTransfer") end
 local HOST_OPTIONS = "MidnightSimpleUnitFrames_Options"
 
 local function MenuTheme()
