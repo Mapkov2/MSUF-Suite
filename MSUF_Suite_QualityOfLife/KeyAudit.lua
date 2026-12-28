@@ -47,16 +47,30 @@ local function Summary(self, filtered)
     local scope = self.onlyIssues and S.Text("Issues only") or S.Text("All entries")
     return S.Text("%s · %d shown · %d unbound · %d overridden", true):format(scope, #filtered, unbound, overridden)
 end
+local savedOnlyIssues
+local function RefreshReview(manual)
+    local saved = M.config.onlyIssues == true
+    if saved ~= savedOnlyIssues then
+        savedOnlyIssues = saved
+        M.onlyIssues = saved
+    elseif not manual and #M.rows == 0 then
+        return
+    end
+    Scan()
+end
+local function ManualRefresh() RefreshReview(true) end
 function M:Open()
-    M.onlyIssues = M.config.onlyIssues == true
+    savedOnlyIssues = self.config.onlyIssues == true
+    self.onlyIssues = savedOnlyIssues
     Scan()
     return S.ToolListWindow.Open(self, { title = "Action and key review", rows = function() return self.rows end,
         help = "A snapshot of your keys and Suite action bars; refresh after changes.",
         noMatches = "No matching entries. Enable Suite action bars to include action slots.",
         status = Summary,
         actions = {
-            { label = "Refresh review", run = Scan, role = "primary" },
+            { label = "Refresh review", run = ManualRefresh, role = "primary" },
             { label = "Only issues / all", run = function()
+                savedOnlyIssues = M.config.onlyIssues == true
                 M.onlyIssues = not M.onlyIssues
                 Scan()
             end },
@@ -72,7 +86,12 @@ end
 function M:Enable() end
 function M:Refresh()
     -- Check the profile even when the last scan was empty or a parent hides the list.
-    if S.ToolListWindow.ValidateVisible(self) and #self.rows > 0 then Scan() end
+    if S.ToolListWindow.ValidateVisible(self) then
+        RefreshReview(false)
+    elseif savedOnlyIssues ~= nil and savedOnlyIssues ~= (self.config.onlyIssues == true) then
+        -- A second hidden change can restore the old value and still supersede a temporary choice.
+        savedOnlyIssues = nil
+    end
 end
 function M:Disable() wipe(self.rows) S.ToolListWindow.Close(self) end
 S.Install("keyAudit", M)
