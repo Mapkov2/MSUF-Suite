@@ -31,14 +31,14 @@ assert(row.text.width >= row.text:GetUnboundedStringWidth() and row.sub.width ==
     and row.status.y <= -3 - 17 - 14 and row._placeH >= -row.status.y + 17, "long status erased the home title")
 
 -- Heading has already translated the key. Only English menus need the long section name.
-local function CheckSection(client, host, key, translated, expected, lateHost)
+local function CheckSection(client, host, key, translated, expected, globalLocale, lateHost)
     local function Frame()
         return { CreateTexture = Frame, SetPoint = Noop, ClearAllPoints = Noop, SetHeight = Noop,
             SetJustifyH = Noop, SetWordWrap = Noop, SetMaxLines = Noop, SetNonSpaceWrap = Noop,
             EnableMouse = Noop, SetColorTexture = Noop, SetTextColor = Noop, SetScript = Noop,
             HookScript = Noop, SetShown = Noop }
     end
-    local scope = setmetatable({ CreateFrame = Frame, GetTime = function() return 1 end,
+    local scope = setmetatable({ MSUF = globalLocale and { LOCALE = globalLocale }, CreateFrame = Frame, GetTime = function() return 1 end,
         GetLocale = function() return client end }, { __index = _G })
     scope._G, scope.MSUF_NS = scope, host
     local suite = {}
@@ -87,9 +87,14 @@ CheckSection("frFR", { LOCALE = "enGB" }, "Indicators", "Icons", "Indicators")
 CheckSection("enGB", nil, "Indicators", "Icons", "Indicators")
 CheckSection("deDE", {}, "Bars", "Balken", "Balken")
 
+-- A legacy host may still report its language when the bridge is not ready.
+CheckSection("enUS", nil, "Bars", "Balken", "Balken", "deDE")
+CheckSection("deDE", {}, "Indicators", "Icons", "Indicators", "enUS")
+CheckSection("enUS", german, "Bars", "Balken", "Balken", "enUS")
+
 -- The active value wins over an older field. An absent bridge result must not poison the cache.
 CheckSection("enUS", { LOCALE = "deDE", GetEffectiveLocale = function() return nil end }, "Bars", "Balken", "Balken")
 local reads = 0
 local late = { LOCALE = "enUS", GetEffectiveLocale = function() reads = reads + 1 return "deDE" end }
-CheckSection("enUS", nil, "Bars", "Balken", "Bars", late)
+CheckSection("enUS", nil, "Bars", "Balken", "Bars", "enUS", late)
 assert(reads == 1, "late host language was missed or read repeatedly")
