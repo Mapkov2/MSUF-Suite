@@ -58,7 +58,7 @@ function Widget:SetScale(scale) self.scale = scale end
 function Widget:GetRight() return 400 end
 function Widget:GetLeft() return 50 end
 function Widget:GetWidth() return 1000 end
-function Widget:RegisterEvent(event) self.events[event] = true end
+function Widget:RegisterEvent(event) self.events[event] = true return true end
 function Widget:UnregisterAllEvents() self.events = {} end
 function Widget:SetupMenu(generator) self.menuGenerator = generator end
 function Widget:OpenMenu()
@@ -628,5 +628,154 @@ assert(deferredNotice and not trainerDriver.events.PLAYER_REGEN_ENABLED)
 ns.SpellLearning.SetTrainerNotice(false)
 assert(not next(trainerDriver.events) and not deferredNotice)
 combatEdge = false
+
+-- Both reset routes replace the active profile before notifying the same listener.
+do
+    CreateFrame, noticeTimer = oldCreate, nil
+    local previousSuite, previousRoot = MSUFSuite, MSUFSuiteSkinDB
+    MSUFSuite = { Database = { IsProfileName = function(name) return type(name) == "string" end } }
+    ns.Safety.Dispatch = function(fn, ...) return fn(...) end
+    ns.Theme.RefreshDynamicLook = Nothing
+    ns.Typography = { ApplyConfigured = Nothing, Restore = Nothing }
+    ns.Adapters = { ApplyAll = Nothing }
+    ns.Database = {}
+    ns.RootDB = { activeProfile = "Default", profiles = { Default = ns.DB } }
+    Load("MSUF_Suite_Skin/Core/Registry.lua", ns)
+    Load("MSUF_Suite_Skin/Core/DatabaseProfiles.lua", ns)
+    Load("MSUF_Suite_Skin/Core/Lifecycle.lua", ns)
+    ns.Database.loginPassPending = false
+    local created, syncs = frameCreations, 0
+    local sync = ns.SpellLearning.SyncTrainerNotice
+    ns.SpellLearning.SyncTrainerNotice = function()
+        syncs = syncs + 1
+        return sync()
+    end
+    local function Notify(domain, key)
+        assert(ns.Registry.NotifyListeners(domain, key))
+    end
+    local function Level(n)
+        if trainerDriver.events.PLAYER_LEVEL_UP then trainerEvent(trainerDriver, "PLAYER_LEVEL_UP", n) end
+    end
+    local function Drain()
+        local callback = assert(noticeTimer)
+        noticeTimer = nil
+        callback()
+    end
+    local registers, clears, cancels, refuseLevel = 0, 0, 0, false
+    local register, clear = trainerDriver.RegisterEvent, trainerDriver.UnregisterAllEvents
+    local cancel = ns.CombatGate.Cancel
+    function trainerDriver:RegisterEvent(event)
+        registers = registers + 1
+        if refuseLevel and event == "PLAYER_LEVEL_UP" then return false end
+        return register(self, event)
+    end
+    function trainerDriver:UnregisterAllEvents()
+        clears = clears + 1
+        return clear(self)
+    end
+    ns.CombatGate.Cancel = function(key)
+        cancels = cancels + 1
+        return cancel(key)
+    end
+    local function Reset(route, enabled)
+        local old, active = ns.DB, trainerDriver.events.PLAYER_LEVEL_UP == true
+        local r, d, c = registers, clears, cancels
+        ns.Database.ResetAll({enabled=true, foreverTrainerReminder=enabled})
+        if route == "page" then
+            Notify("theme", "reset")
+        else
+            ns.Database.ApplyActiveSettings("reset", "theme")
+        end
+        assert(old ~= ns.DB and ns.DB == ns.RootDB.profiles.Default)
+        old.foreverTrainerReminder = not enabled
+        if active == enabled then
+            assert(registers == r and clears == d and cancels == c,
+                route .. (enabled and " reset re-registered active trainer" or " reset repeated trainer cleanup"))
+        elseif enabled then
+            assert(registers == r + 1 and clears == d and cancels == c, route .. " reset did not attach once")
+        else
+            assert(registers == r and clears == d + 1 and cancels == c + 1, route .. " reset did not clean up once")
+        end
+        assert((trainerDriver.events.PLAYER_LEVEL_UP == true) == enabled)
+    end
+    for _, route in ipairs({"page", "advanced"}) do
+        local count = #notices
+        ns.SpellLearning.SetTrainerNotice(true)
+        Level(22)
+        Reset(route, false)
+        assert(not next(trainerDriver.events), route .. " reset retained the trainer listener")
+        Drain()
+        Level(23)
+        assert(not noticeTimer and #notices == count, "disabled trainer queued work")
+        ns.SpellLearning.SetTrainerNotice(true)
+        Level(24)
+        Drain()
+        assert(#notices == count, "re-enabled trainer replayed an old level")
+        ns.SpellLearning.SetTrainerNotice(false)
+        Reset(route, true)
+        assert(trainerDriver.events.PLAYER_LEVEL_UP, "enabled reset did not attach the trainer")
+        Level(23)
+        local timer = assert(noticeTimer)
+        Reset(route, true)
+        assert(noticeTimer == timer, "active reset replaced the scheduled notice")
+        Drain()
+        assert(#notices == count + 1 and notices[#notices]:find("Training Spell (Rank 2)", 1, true),
+            "enabled reset lost a pending level")
+        combat = true
+        Level(23)
+        Drain()
+        combat = false
+        Reset(route, true)
+        assert(trainerDriver.events.PLAYER_REGEN_ENABLED, "active reset lost the regen listener")
+        combatEdge = true
+        trainerEvent(trainerDriver, "PLAYER_REGEN_ENABLED")
+        Drain()
+        local pending = assert(deferredNotice)
+        combatEdge = false
+        Reset(route, true)
+        assert(deferredNotice == pending and not noticeTimer, "active reset replaced the deferred notice")
+        pending()
+        assert(not deferredNotice and #notices == count + 2 and notices[#notices]:find("Training Spell (Rank 2)", 1, true),
+            "active reset lost the deferred level")
+        combatEdge = true
+        Level(22)
+        Drain()
+        assert(deferredNotice)
+        combatEdge = false
+        Reset(route, false)
+        assert(not deferredNotice and not next(trainerDriver.events), "reset retained a deferred notice")
+        Reset(route, false)
+        assert(not noticeTimer and not deferredNotice and not next(trainerDriver.events))
+    end
+    local before = syncs
+    Notify("theme", "look")
+    Notify("color", "reset")
+    Notify("adapter", "blizzardWindowsEnabled")
+    assert(syncs == before and not noticeTimer, "cosmetic changes resynchronized the trainer")
+    ns.RootDB.profiles.Enabled = {enabled=true, foreverTrainerReminder=true}
+    assert(ns.Database.SetActiveProfile("Enabled") and trainerDriver.events.PLAYER_LEVEL_UP)
+    ns.DB.enabled = false
+    Notify("adapter", "master")
+    assert(not next(trainerDriver.events))
+    ns.DB.enabled = true
+    Notify("adapter", "master")
+    assert(trainerDriver.events.PLAYER_LEVEL_UP)
+    assert(ns.Database.SetActiveProfile("Default") and not next(trainerDriver.events))
+    refuseLevel = true
+    ns.SpellLearning.SetTrainerNotice(true)
+    assert(not trainerDriver.events.PLAYER_LEVEL_UP)
+    refuseLevel = false
+    ns.SpellLearning.SyncTrainerNotice()
+    assert(trainerDriver.events.PLAYER_LEVEL_UP, "declined registration was recorded as active")
+    local attached = registers
+    ns.SpellLearning.SetTrainerNotice(true)
+    assert(registers == attached)
+    ns.SpellLearning.SetTrainerNotice(false)
+    local removed, cancelled = clears, cancels
+    ns.SpellLearning.SetTrainerNotice(false)
+    assert(clears == removed and cancels == cancelled and not next(trainerDriver.events))
+    assert(created == frameCreations, "reset rebuilt the trainer frame")
+    MSUFSuite, MSUFSuiteSkinDB = previousSuite, previousRoot
+end
 
 print("suite_forever_spell_learning_contract: ok")

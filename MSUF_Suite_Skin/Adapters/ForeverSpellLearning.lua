@@ -609,7 +609,7 @@ function Learning.SetEnabled(value)
     return true
 end
 
-local noticeFrame, firstLevel, lastLevel, noticeQueued
+local noticeFrame, levelRegistered, firstLevel, lastLevel, noticeQueued
 local function TrainerNoticeEnabled()
     return NS.DB and NS.DB.enabled ~= false and NS.DB.foreverTrainerReminder == true
 end
@@ -680,15 +680,16 @@ end
 
 function Learning.SyncTrainerNotice()
     if TrainerNoticeEnabled() then
+        if levelRegistered then return end
         if not noticeFrame then
             noticeFrame = CreateFrame("Frame")
             noticeFrame:SetScript("OnEvent", TrainerEvent)
         end
-        noticeFrame:RegisterEvent("PLAYER_LEVEL_UP")
-    elseif noticeFrame then
+        levelRegistered = noticeFrame:RegisterEvent("PLAYER_LEVEL_UP")
+    elseif levelRegistered then
         NS.CombatGate.Cancel("skin:forever-trainer-notice")
         noticeFrame:UnregisterAllEvents()
-        firstLevel, lastLevel = nil, nil
+        levelRegistered, firstLevel, lastLevel = false, nil, nil
     end
 end
 

@@ -2,7 +2,8 @@ local addonName, NS = ...
 
 -- Optional consumers get current appearance inputs only after Skinning loaded.
 NS.Registry.AddListener(NS, function(_, domain, key)
-    if NS.Client.isForever and (domain == "profile" or domain == "adapter" and key == "master") then
+    if NS.Client.isForever and (domain == "profile" or domain == "adapter" and key == "master"
+        or domain == "theme" and key == "reset") then
         NS.SpellLearning.SyncTrainerNotice()
     end
     -- A Shapes change applies Tooltips through its own route (Core/Shape.lua) when the tooltip shape follows it.
