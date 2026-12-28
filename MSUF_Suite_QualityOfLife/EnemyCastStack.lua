@@ -9,29 +9,24 @@ local DIM, RANGE_TICK = .45, .25
 -- Blizzard's raid marker sheet: 4 x 4 cells, markers 1-8 (TargetFrame.lua).
 local MARKER_SHEET, MARKER_ROWS, MARKER_COLUMNS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons", 4, 4
 local EMPTY = {}
--- Cast kinds, and the settings' choices (MSUF_Suite/Core/Catalog/
--- QualityOfLifeHUD.lua): castKinds lists casts and channels, casts or
--- channels; readyStyle marks with a stripe or the whole bar; growth adds new
--- casts below or above the last.
+-- Choice indices follow MSUF_Suite/Core/Catalog/QualityOfLifeHUD.lua.
 local CAST, CHANNEL = 1, 2
-local ALL_KINDS, CASTS_ONLY, CHANNELS_ONLY = 1, 2, 3
+local CASTS_ONLY, CHANNELS_ONLY = 2, 3
 local READY_WHOLE_BAR, GROW_UP = 2, 2
--- entries: one reused record per nameplate token; ordered: the live casts,
--- oldest first. A row belongs to an entry while that entry has a free slot.
+-- One record per plate token. Only live casts are ordered, oldest first.
 local M = { entries = {}, ordered = {}, rows = {}, free = {}, previews = {}, wakes = {}, candidates = {},
     castRGB = {}, priorityRGB = {}, lockedRGB = {}, stripeRGB = {}, visible = 0 }
 
--- 12.1 nameplate tokens run from nameplate1 to nameplate150 (UnitSharedDocumentation);
--- the Suite's one list of them (MSUF_Suite_Modules/Runtime.lua).
+-- Runtime.lua owns nameplate1 through nameplate150 (UnitSharedDocumentation).
 local PLATES, PLATE_TOKENS = S.NameplateUnit, S.NameplateUnits
 local START = { UNIT_SPELLCAST_START = CAST, UNIT_SPELLCAST_CHANNEL_START = CHANNEL,
-    UNIT_SPELLCAST_EMPOWER_START = CHANNEL }
-local STOP = { NAME_PLATE_UNIT_REMOVED = true, UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true,
+    UNIT_SPELLCAST_EMPOWER_START = CHANNEL, NAME_PLATE_UNIT_ADDED = false } -- Add discovers the kind on plate entry.
+local STOP = { UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true,
     UNIT_SPELLCAST_EMPOWER_STOP = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_INTERRUPTED = true }
 local RETIME = { UNIT_SPELLCAST_DELAYED = true, UNIT_SPELLCAST_CHANNEL_UPDATE = true,
     UNIT_SPELLCAST_EMPOWER_UPDATE = true }
 local LOCK = { UNIT_SPELLCAST_INTERRUPTIBLE = true, UNIT_SPELLCAST_NOT_INTERRUPTIBLE = true }
-local CAST_EVENTS = { "NAME_PLATE_UNIT_ADDED" }
+local CAST_EVENTS = { "NAME_PLATE_UNIT_REMOVED" }
 for _, set in ipairs({ START, STOP, RETIME, LOCK }) do
     for event in pairs(set) do CAST_EVENTS[#CAST_EVENTS + 1] = event end
 end
@@ -334,13 +329,9 @@ local function PaintMarker(self, entry)
     marker:Show()
 end
 
--- The cast duration rule (shared with Nameplates/CastTime.lua): the duration
--- object may itself be secret (UnitCastingDuration: SecretReturns,
--- UnitDocumentation), and both duration sinks take secret arguments only
--- from untainted code (SecretArguments = "AllowedWhenUntainted":
--- StatusBar:SetTimerDuration, DurationTextBinding:SetDuration). A public
--- duration drives the bar and the time text; a secret one keeps the cast
--- listed as a full bar without a timer. A public nil means no such cast.
+-- As in Nameplates/CastTime.lua, UnitCastingDuration has SecretReturns.
+-- SetTimerDuration and SetDuration both require AllowedWhenUntainted.
+-- A secret duration keeps a full untimed bar. A public nil means no cast.
 local function PaintTimer(entry)
     local row, duration = entry.row, entry.duration
     local timed = Public(duration)
@@ -415,9 +406,8 @@ local function SyncRangeTicker(self)
     end
 end
 
--- A stop repositions later rows and paints only the newly visible cast.
--- Edit Mode lists casts without rows. The next sync must restore them all
--- even when combat delays the settings refresh.
+-- Stops move later rows and paint only the newly visible cast.
+-- Restore every row after Edit Mode even if combat delays Refresh.
 local function Sync(self, from)
     if S.editMode then
         self.rowless = true
@@ -446,8 +436,7 @@ local function Duration(unit, kind)
     return UnitCastingDuration(unit)
 end
 
--- Enemy cast details are secret (SecretWhenUnitSpellCastRestricted) and only
--- reach native sinks; a public nil name means the unit is not casting.
+-- SecretWhenUnitSpellCastRestricted: only public nil proves a name or duration is absent.
 local function Read(entry, unit, kind)
     local name, icon, locked, spell, _
     if kind == CHANNEL then
@@ -466,36 +455,31 @@ local function Read(entry, unit, kind)
     return true
 end
 
-local function Forget(entry)
-    entry.live = false
+local function Forget(entry, filteredKind)
+    entry.live, entry.kind = false, filteredKind
     entry.name, entry.icon, entry.locked, entry.important, entry.duration = nil, nil, nil, nil, nil
 end
 
-local function Wanted(self, kind)
-    local kinds = self.config.castKinds
-    return kinds == ALL_KINDS or kinds == CASTS_ONLY and kind == CAST or kinds == CHANNELS_ONLY and kind == CHANNEL
-end
+-- A known plate keeps its last observed order across STOP, never across removal.
+local nextOrder, firstOrder = 0, 0
+local function Older(a, b) return a.order < b.order end
 
 local function Attackable(unit)
     local attack = UnitCanAttack("player", unit)
     return Public(attack) and attack == true
 end
 
-local function Add(self, unit, kind)
-    local entry = self.entries[unit]
+local function Add(self, unit, kind, entry)
     if not entry then
         entry = { unit = unit }
         self.entries[unit] = entry
     end
-    if kind then
-        if not Read(entry, unit, kind) then return end
-    elseif not Read(entry, unit, CAST) and not Read(entry, unit, CHANNEL) then
+    if not Read(entry, unit, kind or CAST) and (kind or not Read(entry, unit, CHANNEL)) then
+        entry.kind = nil
         return
     end
-    if not Wanted(self, entry.kind) then
-        Forget(entry)
-        return
-    end
+    entry.order, nextOrder = nextOrder, nextOrder + 1
+    if entry.kind == self.excludedKind then return Forget(entry, entry.kind) end
     entry.live = true
     local ordered = self.ordered
     ordered[#ordered + 1] = entry
@@ -514,21 +498,24 @@ local function Remove(self, entry)
         end
     end
 end
-
 local function OnCast(self, event, unit)
     if not PLATES[unit] then return end
     local entry = self.entries[unit]
-    local live = entry and entry.live
-    local kind = START[event]
-    if kind or event == "NAME_PLATE_UNIT_ADDED" then
+    local live, kind = entry and entry.live, START[event]
+    if kind ~= nil then
         if live then Remove(self, entry) end
-        if Attackable(unit) then Add(self, unit, kind) end
+        if Attackable(unit) then return Add(self, unit, kind, entry) end
+        if kind and entry and entry.order and entry.order >= firstOrder then
+            entry.kind, entry.order, nextOrder = kind, nextOrder, nextOrder + 1
+        end
+    elseif event == "NAME_PLATE_UNIT_REMOVED" and entry then
+        if live then Remove(self, entry) end
+        entry.kind, entry.order = nil, nil
     elseif not live then
-        -- Stops and updates of casts that are not listed cost nothing.
         return
     elseif STOP[event] then
         -- A failed or late stop can arrive while the unit casts on.
-        if event ~= "NAME_PLATE_UNIT_REMOVED" and Read(entry, unit, entry.kind) then
+        if Read(entry, unit, entry.kind) then
             if entry.row then Paint(self, entry) end
             return
         end
@@ -608,6 +595,7 @@ local function ListenSpells(self)
 end
 
 local function Clear(self)
+    firstOrder = nextOrder -- Invalidate filtered candidates without walking the pool.
     local ordered = self.ordered
     for i = #ordered, 1, -1 do
         local entry = ordered[i]
@@ -638,11 +626,10 @@ local function Gate(self)
         Clear(self)
         if want then
             PrepareRows(self)
-            -- One bounded snapshot covers entering or enabling inside a dungeon.
             for i = 1, #PLATE_TOKENS do
                 local unit = PLATE_TOKENS[i]
                 local exists = UnitExists(unit)
-                if Public(exists) and exists == true and Attackable(unit) then Add(self, unit) end
+                if Public(exists) and exists == true and Attackable(unit) then Add(self, unit, nil, self.entries[unit]) end
             end
         end
         ShowHost(self)
@@ -732,17 +719,31 @@ function M:Refresh()
         for i = 1, #self.wakes do self.wakes[i]:Clear() end
     end
     Candidates(self)
+    local ordered, previous = self.ordered, self.listening and self.excludedKind
+    self.excludedKind = c.castKinds == CASTS_ONLY and CHANNEL or c.castKinds == CHANNELS_ONLY and CAST or nil
     Gate(self)
     PrepareRows(self)
-    -- A settings change repaints every listed cast once.
-    local ordered = self.ordered
     for i = #ordered, 1, -1 do
         local entry = ordered[i]
         Release(self, entry)
-        if not Wanted(self, entry.kind) then
+        if entry.kind == self.excludedKind then
             table.remove(ordered, i)
-            Forget(entry)
+            Forget(entry, entry.kind)
         end
+    end
+    if self.listening and previous and previous ~= self.excludedKind then
+        local reorder
+        for unit, entry in pairs(self.entries) do
+            if entry.kind == previous and not entry.live and entry.order >= firstOrder and Attackable(unit) then
+                if Read(entry, unit, previous) then
+                    if #ordered > 0 and ordered[#ordered].order > entry.order then reorder = true end
+                    entry.live, ordered[#ordered + 1] = true, entry
+                else
+                    entry.kind = nil
+                end
+            end
+        end
+        if reorder then table.sort(ordered, Older) end
     end
     self.visible = 0
     if S.editMode then
@@ -760,7 +761,7 @@ end
 function M:Disable()
     WatchGloss(self, false)
     Clear(self)
-    self.listening = nil
+    self.listening, self.excludedKind = nil, nil
     self:HideEditPreview()
     if self.host then
         self.host:Hide()
