@@ -305,7 +305,7 @@ local function CreateWindow()
         if session then Colors.Reset() else Colors.ClosePicker(true) end
         factoryFrames, S.defaultFrames = nil, false
         -- The last page still has the reload to offer after the fight.
-        local returns = S.page == COMPLETE and Suite.InCombat() and Suite.CombatGate ~= nil
+        local returns = S.page == COMPLETE and Suite.InCombat()
         Start.Reset(window, returns and window.import.asking)
         if returns then
             Suite.CombatGate.RunOrDefer("suite:setup-done", function()

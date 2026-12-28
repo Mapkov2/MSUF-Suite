@@ -630,7 +630,7 @@ function A.Window(frame)
     frame:HookScript("OnHide", function()
         CancelRepaint()
         events:UnregisterAllEvents()
-        if Bridge.UnwatchMenuAppearance then Bridge.UnwatchMenuAppearance(A) end
+        Bridge.UnwatchMenuAppearance(A)
     end)
     Suite.Skin.RegisterMenu(frame, "installerMotion")
 end

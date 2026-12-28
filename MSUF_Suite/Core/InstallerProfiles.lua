@@ -577,7 +577,7 @@ function Picker.OfferQuickSetup(session)
     if not Installer.IsFirstRunPending() then return false end
     if not Suite.Suite.started or Suite.InCombat() then
         reservedSession = session
-        if Suite.Suite.started and Suite.CombatGate then
+        if Suite.Suite.started then
             Suite.CombatGate.RunOrDefer("suite:startup-installer", FinishReservedQuickSetup)
         end
         return true
