@@ -65,11 +65,17 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
         timers[#timers + 1] = callback
     end }
     IsLoggedIn = function() return loggedIn end
+    local pendingSetup
     local function Emit(event, ...)
         local previous = dispatching
         dispatching = event
         for _, frame in ipairs(frames) do
             if frame.events[event] then frame:callback(event, ...) end
+        end
+        if pendingSetup and event == "PLAYER_REGEN_ENABLED" and not locked and not unitCombat then
+            local resume = pendingSetup
+            pendingSetup = nil
+            resume()
         end
         dispatching = previous
     end
@@ -93,7 +99,19 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
         Skin = { LoadLegacyDatabase = Noop, EnsureEngine = Noop, SetEnabled = Noop, SettleChatColors = Noop,
             IsAvailable = function() return skinLoaded == true end },
         Menu = { Watch = Noop, EndLogin = Noop },
-        Installer = { IsFirstRunPending = function() return recovery == "installer" end },
+        Installer = {
+            IsFirstRunPending = function() return recovery == "installer" end,
+            IsEditorPending = function() return false end,
+        },
+        CombatGate = { RunOrDefer = function(key, callback)
+            if key == "suite:startup-repairs" then
+                Check(unitCombat and not locked, "repairs deferred outside the combat transition")
+                return C_Timer.After(0, callback)
+            end
+            Check(key == "suite:startup-installer" and not pendingSetup and unitCombat and not locked,
+                "unexpected or duplicate installer deferral")
+            pendingSetup = callback
+        end },
         SuiteProfiles = setmetatable({}, { __index = function() return Noop end }),
         EquipmentProfiles = { Start = Noop }, UpdateNotice = { MaybeShow = Noop },
         ProfileVariants = { Register = Noop, Start = function() profilesReady = true end },
@@ -343,6 +361,7 @@ local function Scenario(late, combatAtFlush, listenerFirst, installerFirst, reco
     Check(startupRetries == (startBeforeLockdown and 1 or 0), "early module retry did not run exactly once")
     Check(suite.startingModules == nil, "module startup left its catch-up window open")
     Check(suite.startingBeforeLockdown == nil, "startup leaked its pre-lockdown layout scope")
+    Check(not pendingSetup, "startup leaked a deferred installer")
     Check(installerCalls == 1, "queued startup did not make the installer attempt")
     Check(restrictionRestores == (diagnostics and 1 or 0), "saved restrictions did not restore once after startup")
     Emit("PLAYER_LOGIN")

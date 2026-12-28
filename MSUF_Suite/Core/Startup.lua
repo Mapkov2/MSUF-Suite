@@ -47,9 +47,7 @@ end
 
 local function AutoSetupPending()
     local installer = Suite.Installer
-    if installer.IsFirstRunPending() then return true end
-    if installer.IsEditorPending then return installer.IsEditorPending() end
-    return Suite.RootDB.installerEditor ~= nil
+    return installer.IsFirstRunPending() or installer.IsEditorPending()
 end
 
 local function ReserveFirstRunOffer()
@@ -75,7 +73,7 @@ local function ShowInstaller(transition)
     if Suite.startupError or not Suite.Suite.started then return end
     if Suite.InCombat() and AutoSetupPending() then
         ReserveFirstRunOffer()
-        if transition == "PLAYER_REGEN_ENABLED" and not Suite.IsCombatLocked() and Suite.CombatGate then
+        if transition == "PLAYER_REGEN_ENABLED" and not Suite.IsCombatLocked() then
             SetCombatWait(false)
             Suite.CombatGate.RunOrDefer("suite:startup-installer", FinishInstaller)
         else
@@ -241,7 +239,7 @@ end
 
 local function RunStartupRepairs(transition)
     if transition == "PLAYER_REGEN_ENABLED" and Suite.InCombat() then
-        if not Suite.IsCombatLocked() and Suite.CombatGate then
+        if not Suite.IsCombatLocked() then
             Suite.CombatGate.RunOrDefer("suite:startup-repairs", FinishPostCombatRepairs)
         else
             -- The unit combat flag can outlast the first deferred startup pass.
@@ -280,7 +278,7 @@ function Start(transition)
     if not PrepareProfiles(transition) then
         if Suite.startupError then
             SetCombatWait(false)
-        elseif transition == "PLAYER_REGEN_ENABLED" and not Suite.IsCombatLocked() and Suite.InCombat() and Suite.CombatGate then
+        elseif transition == "PLAYER_REGEN_ENABLED" and not Suite.IsCombatLocked() and Suite.InCombat() then
             SetCombatWait(false)
             Suite.CombatGate.RunOrDefer("suite:startup-finish", FinishDeferredStartup)
         end

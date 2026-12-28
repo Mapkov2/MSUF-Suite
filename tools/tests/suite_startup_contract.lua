@@ -63,6 +63,14 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         Host = { build = hostPending and "Classic" or "Main" },
         IsCombatLocked = function() return combat == true end,
         InCombat = function() return combat == true or fighting end,
+        CombatGate = { RunOrDefer = function(key, callback)
+            assert(fighting and not combat, "unexpected deferred setup")
+            assert(key == "suite:startup-installer" or key == "suite:startup-repairs", "unknown startup job")
+            C_Timer.After(0, function()
+                assert(not fighting and not combat, "setup resumed before combat settled")
+                callback()
+            end)
+        end },
         -- No catalog modules here (order, states: Core/Suite.lua), so the login retry has nothing to start.
         Suite = { Start = function() starts = starts + 1 end,
             Normalize = Noop, StyleProfile = Noop, order = {}, states = {},
