@@ -788,10 +788,12 @@ do
     local typed = height < high and height + 1 or height - 1
     MenuWorld.FireScript(box, "OnEditFocusGained")
     box:SetText(tostring(typed))
+    MenuWorld.FireScript(box, "OnTextChanged", true)
     MenuWorld.FireScript(box, "OnEditFocusLost")
     assert(card.Setting("unitHealthHeight") == typed and entries == 1, "a typed bar height is not one undo step")
     MenuWorld.FireScript(box, "OnEditFocusGained")
     box:SetText(tostring(high + 50))
+    MenuWorld.FireScript(box, "OnTextChanged", true)
     MenuWorld.FireScript(box, "OnEditFocusLost")
     assert(card.Setting("unitHealthHeight") == high and low < high, "the bar height field ignores its limit")
     P.Refresh()
@@ -802,13 +804,15 @@ do
     assert(entries == 1 and card.Setting("unitHealthHeight") == preview.skin.Defaults.theme.tooltipLayout.unitHealthHeight,
         "the reset did not return the bar height to its default in one step")
     local lockdown = env.InCombatLockdown
+    MenuWorld.FireScript(box, "OnEditFocusGained")
     env.InCombatLockdown = function() return true end
     entries = 0
     fields:PaintFields()
     assert(not box:IsMouseEnabled(), "combat did not lock the bar height box")
     local now = card.Setting("unitHealthHeight")
     box:SetText(tostring(now < high and now + 1 or now - 1))
-    box:GetScript("OnEditFocusLost")(box)
+    MenuWorld.FireScript(box, "OnTextChanged", true)
+    MenuWorld.FireScript(box, "OnEditFocusLost")
     env.InCombatLockdown = lockdown
     M.RunWithHistory = history
     assert(entries == 0 and card.Setting("unitHealthHeight") == now, "combat did not lock the bar height field")

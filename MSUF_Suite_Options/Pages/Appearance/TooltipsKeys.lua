@@ -108,7 +108,8 @@ end
 -- Whether a key can have a control on this client now.
 function Keys.Available(key)
     local kind, owner, rule = Keys.Split(key)
-    if kind == "card" then return Skin() ~= nil or P.Suite.Client.AddOnEnabled("MSUF_Suite_Tooltips") == true end
+    -- Asking for the engine loads its addon: only where the answer depends on it (the menu search asks for every key).
+    if kind == "card" then return P.Suite.Client.AddOnEnabled("MSUF_Suite_Tooltips") == true or Skin() ~= nil end
     if kind == "host" then return HOST_LABELS[owner] ~= nil end
     local found = kind and ModuleRule(owner, rule)
     if not found or not found.label then return false end
