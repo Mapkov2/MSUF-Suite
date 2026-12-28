@@ -1080,12 +1080,6 @@
   {
    "file": "MSUF_Suite/Core/Startup.lua",
    "kind": "addon",
-   "reason": "export of the standalone MapkoSkin addon (legacy profiles and its client API)",
-   "symbol": "MapkoSkin"
-  },
-  {
-   "file": "MSUF_Suite/Core/Startup.lua",
-   "kind": "addon",
    "reason": "Optional MSUF host profile export resolved by HostBridge. Older hosts still start the Suite without early UI scale application",
    "symbol": "applyScale (= Suite.HostBridge.Profiles.ApplyCurrentProfileGlobalUiScale)"
   },

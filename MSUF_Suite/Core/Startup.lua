@@ -188,7 +188,8 @@ local function PrepareProfiles(transition)
         SetCombatWait(true)
         return false
     end
-    local legacy = _G.MapkoSkin and _G.MapkoSkin.Suite
+    local skin = _G.MapkoSkin
+    local legacy = skin and skin.Suite
     if legacy and legacy.started then
         -- A manually loaded suite must not take ownership from a running old
         -- development runtime. Reloading allows the owner guard to run first.
