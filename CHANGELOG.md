@@ -1,5 +1,24 @@
 # MSUF Suite Changelog
 
+## 0.95 Beta - 2026-12-28
+
+Changes since 0.944 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
+
+### Nameplates
+
+- Customize target, focus, mouseover and cast markers, aura labels and their previews.
+- Friendly name colors return correctly when you move between melee and ranged distance.
+- Restoring power text now respects its mouseover visibility setting.
+
+### Windows, navigation and settings
+
+- Choose custom window backgrounds, animated highlights, tooltip styling and compass artwork.
+- Search finds the new settings in English and German. Settings changed with the menu closed appear when you reopen it.
+- Cooldown group counts now refresh after a selection. The preview uses each aura group's timer threshold.
+- Choosing a single waypoint replaces the old route. If navigation is off, arriving returns you to the guide.
+- The action bar mouseover preview follows the same visibility and combat rules as the live bars.
+- Key Check clears old results after a profile change and shows the filtered count.
+
 ## 0.944 Beta - 2026-12-26
 
 Changes since 0.943 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
