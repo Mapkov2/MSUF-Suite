@@ -67,10 +67,10 @@ local function PaintUnitPreviewDetails(preview, sample, nativePlayer, Add, Appen
             Add("itemLevel", "Item level", "638")
             if P.Get("tooltipDetails", "itemLevel") then Add("spec", "Specialization", Tr("Restoration")) end
         end
-        -- Blizzard gives the zone of your group only.
-        if sample.own or sample.group then
-            Add("unitLocation", "Zone", Tr("Dornogal"))
-            Add("unitLocation", "Subzone", Tr("The Forgegrounds"))
+        -- Other group members expose only the map name.
+        if (sample.own or sample.group) and P.Get("tooltipDetails", "unitLocation") then
+            Append("unitLocation", "Zone", Tr("Dornogal"), true)
+            if sample.own then Append("unitLocation", "Subzone", Tr("The Forgegrounds"), true) end
         end
         if nativePlayer then
             Add("unitMount", "Mount", Tr("Swift Cat"))

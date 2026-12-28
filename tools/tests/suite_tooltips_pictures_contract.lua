@@ -110,6 +110,8 @@ do
     details.enabled, details.itemLevel, details.spec, details.unitLocation = true, true, true, true
     details.inspectHovered, stub.restricted = false, false
     local you, group, other = Shows("Player"), Shows("Group member"), Shows("Other player")
+    Check(you.Subzone == "The Forgegrounds" and not group.Subzone and not other.Subzone,
+        "only your own sample should show a subzone")
     Check(you["Item level"] == "642" and you.Specialization and you.Zone, "your own sample lost item level, spec or zone")
     Check(not group["Item level"] and not group.Specialization and group.Zone == "Dornogal",
         "the group member showed inspect data without inspect, or lost its zone")
@@ -122,6 +124,8 @@ do
     Check(other["Item level"] == "638" and other.Specialization == "Restoration" and not other.Zone,
         "another player missed the inspected item level or spec, or showed a zone")
     stub.restricted = true
+    local restricted = Shows("Group member")
+    Check(restricted.Zone == "Dornogal" and not restricted.Subzone, "restricted group sample should show only the zone")
     Check(Shows("Other player")["Item level"] == "638" and Shows("Player")["Item level"] == "642",
         "combat restrictions dropped the inspected or your own item level")
     details.inspectHovered, stub.restricted = false, false
