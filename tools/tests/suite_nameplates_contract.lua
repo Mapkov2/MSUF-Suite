@@ -2575,11 +2575,14 @@ do
             function box:IsProtected() return false end
         end
     end
-    local savedJustify = uf.name.GetJustifyH
+    local savedJustify, savedSpacing = uf.name.GetJustifyH, NamePlateSetupOptions.healthBarToNameAboveSpacing
+    NamePlateSetupOptions.healthBarToNameAboveSpacing = 2
     if not savedJustify then uf.name.GetJustifyH = function(self) return self.justify or "CENTER" end end
     module.config.enemyPlateNameOnly = true
     module:Refresh()
     hooksecurefunc = origHook
+    assert(not module.pendingPlates[uf] and name.points[2] and name.points[2][2] == uf.HealthBarsContainer,
+        "the initial name-only layout did not anchor both edges of the name above the bar")
     assert(not label:IsShown() and not ring.disc:IsShown(), "a custom Name only plate showed a level initially")
     unitLevel = 62
     events.UNIT_LEVEL(module, "UNIT_LEVEL", "nameplate1")
@@ -2588,8 +2591,122 @@ do
     events.UNIT_CLASSIFICATION_CHANGED(module, "UNIT_CLASSIFICATION_CHANGED", "nameplate1")
     assert(not label:IsShown() and not ring.disc:IsShown(),
         "UNIT_CLASSIFICATION_CHANGED showed the level on a custom Name only plate")
+    -- A hidden bar must not suppress a type change that only affects the name.
+    do
+        local c, visual = module.config, assert(module.visuals[bar])
+        local fill, elite, quest = c.enemyRoleColors, c.enemyEliteMarker, c.enemyQuestMarker
+        local tint, shared, mana = c.enemyPlateNameTypeColor, c.enemyUnitFrameColors, hasMana
+        c.enemyRoleColors, c.enemyEliteMarker, c.enemyQuestMarker = false, false, false
+        c.enemyPlateNameTypeColor, c.enemyUnitFrameColors = true, false
+        local look, layout, layouts = c.enemyLook, private.Layout.Apply, 0
+        private.Layout.Apply = function(frame, ...)
+            if frame == uf then layouts = layouts + 1 end
+            return layout(frame, ...)
+        end
+        local getText, getVertex = name.GetTextColor, name.GetVertexColor
+        local function CheckName(kind)
+            local facts = module.facts[bar]
+            assert(module.visuals[bar] == visual and not visual.back:IsShown() and private.FriendlyNames.IsNameOnly(uf))
+            assert(facts.kind == kind and not module.roles[bar] and not facts.marker and not facts.quest)
+            local r, g, b = S.RGB(c["enemy" .. kind .. "Color"])
+            local tr, tg, tb = getText(name)
+            local vr, vg, vb = getVertex(name)
+            assert(tr == r and tg == g and tb == b and vr == r and vg == g and vb == b,
+                "a previously skinned name-only plate missed its " .. kind .. " tint")
+        end
+        local function CheckCaster(style, locked, fontReader, vertexReader, nativeChannel, returnToMelee)
+            c.enemyLook, classification, hasMana = style, "normal", false
+            module:Refresh()
+            CheckName("Melee")
+            assert(layouts > 0, "name-only setup did not reach the layout counter")
+            local font, vertex, protected = name.textColor, name.vertexColor, name.protected
+            name.GetTextColor, name.GetVertexColor = fontReader or getText, vertexReader or getVertex
+            layouts, hasMana, combat, name.protected = 0, true, locked, locked
+            assert(not module.pendingPlates[uf], "the plate was pending before the type change")
+            events.UNIT_DISPLAYPOWER(module, "UNIT_DISPLAYPOWER", "nameplate1")
+            assert(layouts == 0, "a caster tint repainted the plate in look " .. style)
+            if locked then
+                assert(module.facts[bar].kind == "Caster" and DeferredPlate(uf) and name.textColor == font and name.vertexColor == vertex,
+                    "the protected tint was written or lost its pending update")
+                if nativeChannel then
+                    local r, g, b = S.RGB(c.enemyCasterColor)
+                    local changed
+                    if nativeChannel == "vertex" then
+                        name:SetVertexColor(r, g, b)
+                        assert(name.textColor == font, "the native vertex hook wrote the protected font")
+                        changed = name.vertexColor
+                    else
+                        name:SetTextColor(r, g, b)
+                        assert(name.vertexColor == vertex, "the native font hook wrote the protected vertex")
+                        changed = name.textColor
+                    end
+                    assert(DeferredPlate(uf) and changed[1] == r and changed[2] == g and changed[3] == b,
+                        "the native tint did not reach its channel or lost the pending update")
+                end
+                if returnToMelee then
+                    font, vertex, hasMana = name.textColor, name.vertexColor, false
+                    events.UNIT_DISPLAYPOWER(module, "UNIT_DISPLAYPOWER", "nameplate1")
+                    assert(module.facts[bar].kind == "Melee" and DeferredPlate(uf) and layouts == 0
+                        and name.textColor == font and name.vertexColor == vertex, "the protected return to melee changed the label")
+                end
+                combat = false
+                events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+                if returnToMelee and not nativeChannel then
+                    assert(name.textColor == font and name.vertexColor == vertex, "an untouched melee tint was written at combat end")
+                end
+            end
+            CheckName(returnToMelee and "Melee" or "Caster")
+            assert(not module.pendingPlates[uf], "a writable tint stayed pending")
+            font, vertex, layouts = name.textColor, name.vertexColor, 0
+            events.UNIT_DISPLAYPOWER(module, "UNIT_DISPLAYPOWER", "nameplate1")
+            private.FriendlyNames.PaintNameOnly(uf)
+            assert(layouts == 0 and name.textColor == font and name.vertexColor == vertex, "an unchanged name tint was rewritten")
+            name.GetTextColor, name.GetVertexColor, name.protected = getText, getVertex, protected
+        end
+        for _, style in ipairs({ 3, 2 }) do
+            CheckCaster(style, false)
+            combat, classification = true, "rare"
+            events.UNIT_CLASSIFICATION_CHANGED(module, "UNIT_CLASSIFICATION_CHANGED", "nameplate1")
+            CheckName("Miniboss")
+            assert(layouts == 0, "a miniboss tint repainted the plate in look " .. style)
+            combat = false
+        end
+        local function CheckWithheldColors()
+            local Strict = support.StrictSecrets(root)
+            local oldType, oldSecret, oldNumber, oldString = type, issecretvalue, tonumber, tostring
+            Strict.Install()
+            local finite, secret, previous = S.Finite, Strict.New(), classification
+            S.Finite = support.LoadPlatform(root).Finite
+            local function Withheld() return secret, secret, secret, secret end
+            local source = debug.getinfo(private.FriendlyNames.RefreshRole, "S").source
+            local stop = Strict.Watch(assert(source:match("^@(.+)$")), { strict = true })
+            for _, style in ipairs({ 3, 2 }) do
+                CheckCaster(style, false, Withheld, Withheld)
+                CheckCaster(style, true, Withheld, Withheld)
+                local caster = c.enemyCasterColor
+                c.enemyCasterColor = "ffffff"
+                CheckCaster(style, true, Withheld, Withheld, "vertex")
+                CheckCaster(style, true, Withheld, nil, "vertex")
+                CheckCaster(style, true, nil, Withheld, "font")
+                CheckCaster(style, true, Withheld, Withheld, nil, true)
+                CheckCaster(style, true, Withheld, Withheld, "vertex", true)
+                CheckCaster(style, true, nil, Withheld, "vertex", true)
+                CheckCaster(style, true, Withheld, Withheld, "font", true)
+                CheckCaster(style, true, Withheld, nil, "font", true)
+                c.enemyCasterColor = caster
+            end
+            local violations = stop()
+            S.Finite, classification = finite, previous
+            type, issecretvalue, tonumber, tostring = oldType, oldSecret, oldNumber, oldString
+            assert(#violations == 0, table.concat(violations, "\n"))
+        end
+        CheckWithheldColors()
+        c.enemyLook, private.Layout.Apply, hasMana = look, layout, mana
+        c.enemyRoleColors, c.enemyEliteMarker, c.enemyQuestMarker = fill, elite, quest
+        c.enemyPlateNameTypeColor, c.enemyUnitFrameColors = tint, shared
+    end
     module.config.enemyPlateNameOnly = false
-    uf.name.GetJustifyH = savedJustify
+    uf.name.GetJustifyH, NamePlateSetupOptions.healthBarToNameAboveSpacing = savedJustify, savedSpacing
     module:Refresh()
     assert(label:IsShown() and label.text == 62 and ring.disc:IsShown(),
         "turning Name only off did not restore the updated level and ring")

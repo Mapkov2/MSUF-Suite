@@ -567,15 +567,15 @@ local function ClaimLabel(uf, label)
     labelOwners[label] = uf
 end
 
--- Clients differ in how a FontString's vertex and text colors combine, and its color getters can be
--- withheld. Blizzard colors names through the vertex and never through the text color, so an NPC name
--- takes its color in both channels. It is written on a new label even when the getters are withheld,
--- and again after every native write; a withheld readback alone keeps our last write.
+-- A native setter can match today's target but invalidate the last completed two-channel tint.
+local function DeferNativeTint(state, channel)
+    if channel then state.nativeTintDirty = true end
+end
 function ApplyNameColor(uf, state, nativeChange, channel, r, g, b, a)
     local label = uf.name
     if nativeChange then state.nativeTintDirty = true end
     if state.label and (state.label ~= label or state.deferredLabel) and not RestoreNameColor(uf, state) then return end
-    if not Readable(uf, label) then return end
+    if not Readable(uf, label) then return DeferNativeTint(state, channel) end
     local npc = state.player == false
     if npc and labelOwners[label] ~= uf then
         if not Writable(uf, label) then return end
@@ -600,9 +600,10 @@ function ApplyNameColor(uf, state, nativeChange, channel, r, g, b, a)
     if npc and vr and (fresh or not SameRGB(vr, vg, vb, ar, ag, ab)) then
         state.vertexR, state.vertexG, state.vertexB = vr, vg, vb
     end
-    local needWrite = state.nativeTintDirty or npc and (fresh or vr and not SameRGB(vr, vg, vb, cr, cg, cb))
+    local needWrite = state.nativeTintDirty or npc and (fresh or vr and not SameRGB(vr, vg, vb, cr, cg, cb)
+        or (not vr or not r) and (ar ~= cr or ag ~= cg or ab ~= cb))
         or r and not SameRGB(r, g, b, cr, cg, cb)
-    if needWrite and not Writable(uf, label) then return end
+    if needWrite and not Writable(uf, label) then return DeferNativeTint(state, channel) end
     state.label, state.tintsVertex = label, npc or nil
     state.appliedR, state.appliedG, state.appliedB = cr, cg, cb
     if needWrite then

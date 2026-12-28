@@ -278,19 +278,17 @@ local function OnRemoved(self, _, unit)
     end
 end
 
-local function RefreshRole(uf)
+local function RefreshRole(uf, nameOnly)
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
     local scope, styled = PlateStyling(uf)
-    local visual = health and M.visuals[health]
-    if plain[uf] or not Safe(health) or not styled or scopedSkins and suppressed[uf] then
-        Paint(uf)
-        return
-    end
+    if plain[uf] or not Safe(health) or scopedSkins and suppressed[uf] then return Paint(uf) end
+    if not styled and not nameOnly then return Paint(uf) end
     if Names.nameOnlyEnabled then
         local facts = M.facts[health]
-        local fill = private.HealthAppearance.RoleFillColor(health, Views[scope], Side[scope])
+        local fill = styled and private.HealthAppearance.RoleFillColor(health, Views[scope], Side[scope]) or nil
         if Names.RefreshRole(uf, facts and facts.kind, fill) then return end
     end
+    local visual = M.visuals[health]
     if not visual then return Paint(uf) end
     PaintHealth(uf, health, visual, scope)
     if M.extras then private.EasyFeatures.Role(uf, M.roles[health]) end
@@ -433,8 +431,9 @@ local function OnUnitChanged(module, event, unit)
         if Mouseover.listening then Mouseover.SyncUnit(uf) end
         return uf, health
     end
-    local role, marker, quest, typeRole = module.roles[health], facts.marker, facts.quest, facts.kind
+    local role, markersChanged, typeChanged = module.roles[health]
     if FACT_EVENTS[event] then
+        local marker, quest, typeRole = facts.marker, facts.quest, facts.kind
         if event == "UNIT_DISPLAYPOWER" and Power.enemyEnabled then Power.EnemyResourceChanged(uf, unit) end
         SetRole(uf, unit)
         AfterClassify(module)
@@ -444,15 +443,16 @@ local function OnUnitChanged(module, event, unit)
             if event == "UNIT_CLASSIFICATION_CHANGED" and Extensions.inUse then Extensions.RefreshMarkers(module, event, unit) end
             if M.targetUF == uf then RefreshTarget(uf) end -- the target arrows keep clear of a level badge that came or went
         end
+        markersChanged = marker ~= facts.marker or quest ~= facts.quest
+        typeChanged = typeRole ~= facts.kind
     elseif facts.colored then
         if event == "UNIT_FLAGS" then Roles.Base(facts, unit, uf, kind) end
         module.roles[health] = Roles.Get(facts, unit, uf)
     end
-    -- An unstyled plate never gets a visual: only a styled one without it needs its first paint.
-    if role ~= module.roles[health] or marker ~= facts.marker or quest ~= facts.quest
-        or not module.visuals[health] and (typeRole ~= facts.kind or select(2, PlateStyling(uf))) then
-        RefreshRole(uf)
-    end
+    if role ~= module.roles[health] or markersChanged then RefreshRole(uf)
+    elseif typeChanged and Names.typeColorInUse and Names.NameOnlyScope(uf) == "enemy" then
+        RefreshRole(uf, true)
+    elseif not module.visuals[health] and (typeChanged or select(2, PlateStyling(uf))) then RefreshRole(uf) end
     return uf, health
 end
 
