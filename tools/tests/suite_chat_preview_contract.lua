@@ -77,7 +77,7 @@ local function File(path, addon, ns)
         clockLink = { "ChatPreviewLinks.lua", 'handle:SetShown(region:IsShown())', '' },
         -- P3 (owner default): the unanchored window moves and takes the anchor, as in Edit Mode.
         navigationPlacement = { "ChatPreviewPositions.lua", 'spec.gate or spec.lock or spec.prefix', 'spec.gate or spec.prefix' },
-        navigationEnable = { "ChatPreviewPositions.lua", 'if spec.lock then values[spec.lock] = true end', '' },
+        navigationEnable = { "ChatPreviewPositions.lua", 'if anchor and not fixed then', 'if spec.icon and not fixed then' },
         navigationCombat = { "ChatEditorPreview.lua", 'if chat.inCombat or P.Combat() then return false end', '' },
         partSelect = { "ChatEditorPreview.lua", 'if meta then return meta.part, handle end', 'if false then return meta.part, handle end' },
         axisProfile = { "ChatPreview.lua", 'if Valid() then return handler(...) end', 'if true then return handler(...) end' },
@@ -236,11 +236,113 @@ E.Select(ui, ui.targets.window)
 Check(ui.selection:IsShown() and ui.selection.openButton:IsEnabled(), "Open settings is disabled for the unlocked chat window")
 -- Owner default (P3): like MSUF Edit Mode, moving the unanchored window takes the anchor in the same write.
 Check(ui.selection.resetButton:IsEnabled() and ui.selection.axisX.minusButton:IsEnabled(), "the unanchored window refuses position edits")
+-- Visiting an exact field without changing its displayed value must not take ownership of an automatic position.
+local function FocusEdit(input, text)
+    input:GetScript("OnEditFocusGained")(input)
+    input:SetText(text)
+end
+local function Enter(input)
+    input:GetScript("OnEnterPressed")(input)
+    mw:RunTimers()
+end
+local function VisitAxes()
+    local steps = #M.historyUndo
+    local function Visit(input, action)
+        input:GetScript("OnEditFocusGained")(input)
+        input:GetScript(action)(input)
+        mw:RunTimers()
+    end
+    local x = ui.selection.axisX.edit
+    Visit(x, "OnEnterPressed")
+    if x:GetScript("OnTabPressed") then Visit(x, "OnTabPressed") end -- Only the newer host supports Tab.
+    Visit(ui.selection.axisY.edit, "OnEditFocusLost")
+    Check(#M.historyUndo == steps, "unchanged X/Y created a history entry")
+end
+-- The selection bar rounds its display. Editing one coordinate must preserve the other as stored,
+-- including a fractional offset already present on a sidebar icon whose current step is 1.
+local function ChangeOneAxis(handle)
+    local config, prefix = P.S.Config("chat"), handle.spec.prefix
+    local x, y = prefix .. "X", prefix .. "Y"
+    for _, editX in ipairs({ true, false }) do
+        config[x], config[y] = editX and 12 or -12.42, editX and 34.42 or 34
+        E.Select(ui, handle)
+        local input = editX and ui.selection.axisX.edit or ui.selection.axisY.edit
+        FocusEdit(input, editX and "13" or "35")
+        Enter(input)
+        Check(P.Get("chat", x) == (editX and 13 or -12.42) and P.Get("chat", y) == (editX and 34.42 or 35),
+            prefix .. " edit rounded the other coordinate")
+    end
+end
 do
     local wx, wy = P.Get("chat", "windowX"), P.Get("chat", "windowY")
-    Check(P.ChatPreviewPositions.Write(ui.targets.window.spec, wx + 1, wy) and P.Get("chat", "lockWindowPosition") == true,
+    VisitAxes()
+    Check(not P.Get("chat", "lockWindowPosition") and P.Get("chat", "windowX") == wx and P.Get("chat", "windowY") == wy,
+        "unchanged window fields took the anchor from Blizzard")
+    local input = ui.selection.axisX.edit
+    local movedX = tonumber(input:GetText()) + 1
+    FocusEdit(input, tostring(movedX))
+    Enter(input)
+    Check(P.Get("chat", "windowX") == movedX and P.Get("chat", "lockWindowPosition") == true,
         "a move of the unanchored window did not take the anchor")
-    Check(P.SetMany("chat", { lockWindowPosition = false, windowX = wx }), "anchor fixture restore failed")
+    ChangeOneAxis(ui.targets.window)
+    Check(P.SetMany("chat", { lockWindowPosition = false, windowX = wx, windowY = wy }), "anchor fixture restore failed")
+end
+-- The selected window shows where it stands on the screen: X and Y run from the bottom left corner to the window's own corner,
+-- and the outline around it is the whole chat with its tabs, sidebar and input line.
+do
+    local map = ui.screenMap
+    Check(map and map:IsShown(), "the selected chat window shows no screen map")
+    local saved = { P.Get("chat", "windowX"), P.Get("chat", "windowY") }
+    local function Rect(region)
+        local _, relative, _, x, y = region:GetPoint(1)
+        return relative == map and x, y, region:GetWidth(), region:GetHeight()
+    end
+    local screen, unit = env.UIParent, map:GetWidth() / env.UIParent:GetWidth()
+    Check(math.abs(map:GetHeight() - screen:GetHeight() * unit) < 1, "the map has another shape than the screen")
+    -- The neutral host chat stub reports a zero scale. Give the map a real window at a different scale than the screen.
+    local originalChat = env.ChatFrame1
+    env.ChatFrame1 = env.CreateFrame("Frame", nil, screen)
+    env.ChatFrame1:SetScale(.9)
+    local chat = env.ChatFrame1:GetEffectiveScale() / screen:GetEffectiveScale() * unit
+    local function Inside()
+        for _, piece in ipairs({ map.window, map.total, map.across, map.up }) do
+            if piece:IsShown() then
+                local x, y, w, h = Rect(piece)
+                Check(x >= 1 and y >= 1 and x + w <= map:GetWidth() - .99 and y + h <= map:GetHeight() - .99,
+                    "the window map draws over its border or outside the screen")
+            end
+        end
+    end
+    for _, at in ipairs({ { 4000, 3000 }, { -4000, -3000 }, { -14, 80 }, { 80, 70 } }) do
+        Check(R.Write(ui.targets.window.spec, at[1], at[2]), "offscreen map setup failed")
+        E.Select(ui, ui.targets.window)
+        Inside()
+        Check(P.Get("chat", "windowX") == at[1] and P.Get("chat", "windowY") == at[2], "the map clamped the stored offsets")
+    end
+    R.PaintMap(ui, ui.targets.window, 4000, -3000)
+    Inside()
+    R.PaintMap(ui, ui.targets.window, 0, 0)
+    Check(map.window:IsShown() and map.across:IsShown() and map.up:IsShown() and map.total:IsShown(),
+        "returning from an offscreen drag did not restore the map")
+    for _, at in ipairs({ { 40, 60 }, { 40, 300 }, { 200, 300 } }) do
+        Check(P.ChatPreviewPositions.Write(ui.targets.window.spec, at[1], at[2]), "the map fixture could not move the window")
+        E.Select(ui, ui.targets.window)
+        local x, y, width, height = Rect(map.window)
+        Check(math.abs(x - at[1] * chat) < .01 and math.abs(y - at[2] * chat) < .01 and width > 0 and height > 0,
+            "the map draws the window elsewhere than X/Y")
+        local left, _, across, thin = Rect(map.across)
+        local _, bottom, _, up = Rect(map.up)
+        Check(math.abs(left + across - x) < .01 and math.abs(thin - 1) < .01 and math.abs(bottom + up - y) < .01,
+            "the X and Y lines miss the window's corner")
+        local tx, ty, tw, th = Rect(map.total)
+        Check(tx <= x + .01 and ty <= y + .01 and tx + tw >= x + width - .01 and ty + th >= y + height - .01,
+            "the whole chat is smaller than its window")
+    end
+    env.ChatFrame1 = originalChat
+    E.Select(ui, ui.targets.tab)
+    Check(not map:IsShown(), "another element kept the window's map")
+    E.Select(ui, ui.targets.window)
+    Check(P.SetMany("chat", { windowX = saved[1], windowY = saved[2], lockWindowPosition = false }), "map fixture restore failed")
 end
 mod.inspector.ShowTab(mod.nav.ui, "basics")
 ui.selection.openButton:GetScript("OnClick")(ui.selection.openButton, "LeftButton")
@@ -474,16 +576,20 @@ cursorX = 120
 window:GetScript("OnMouseUp")(window, "LeftButton")
 Check(c.windowX == 300, "stale drag overwrote intervening settings")
 local icon = ui.targets.sidebarButton1
-parts.icons[1].GetCenter = function() return 210, 340 end
+parts.icons[1].GetCenter = function() return 210.25, 339.75 end
 parts.sidebar.GetCenter = function() return 200, 300 end
 c.sidebarPanel, c.sidebarButton1Moved = true, false
 E.Select(ui, icon)
+VisitAxes()
+Check(not c.sidebarButton1Moved, "an untouched rounded coordinate detached the sidebar icon")
+parts.icons[1].GetCenter = function() return 210, 340 end
 local x, y = R.Read(ui, icon.spec)
 Check(x == 10 and y == 40, "unmoved icon did not read its automatic position")
 icon:GetScript("OnMouseDown")(icon, "LeftButton")
 cursorX = cursorX + 10
 icon:GetScript("OnMouseUp")(icon, "LeftButton")
 Check(c.sidebarButton1Moved and c.sidebarButton1X == 30 and c.sidebarButton1Y == 40, "first icon drag jumped from zero")
+ChangeOneAxis(icon)
 Check(deps.ResetOffsets(ui.viewport, icon), "selected icon reset failed")
 Check(not c.sidebarButton1Moved and c.sidebarButton1X == 0 and c.sidebarButton1Y == 0, "reset did not restore automatic sidebar layout")
 E.Select(ui, window)
@@ -607,14 +713,6 @@ do
         and mod.allSettings.Current(shell).rowByKey["cvar:showTimestamps"]
         and P.HM.GetMissingSectionResolver(M.cache.suite_chat)(section) == shell.body,
         "section-only timestamp search scrolled away from the editor")
-end
-local function FocusEdit(input, text)
-    input:GetScript("OnEditFocusGained")(input)
-    input:SetText(text)
-end
-local function Enter(input)
-    input:GetScript("OnEnterPressed")(input)
-    mw:RunTimers()
 end
 Exact("copyButtonX")
 local input = ui.selection.axisX.edit

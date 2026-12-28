@@ -12,7 +12,7 @@ P.ChatLooks = Looks
 
 -- Card order of the approved picture; additional looks are available in More.
 local CARDS = { 2, 1, 5, 6, 7, 8, 9, 10, 3, 11 }
-local MINI_W, MINI_H, SAMPLE_W, SAMPLE_H, SAMPLE_X, SAMPLE_Y = 222, 130, 196, 70, 13, -31
+local MINI_W, MINI_H, SAMPLE_W = 222, 130, 184
 
 local function Look() return P.catalog[ID].look end
 
@@ -53,8 +53,10 @@ local function BuildMini(frame)
     mini:SetSize(MINI_W, MINI_H)
     mini:SetPoint("CENTER")
     local parts = P.ChatPreviewPaint.NewParts(mini, { "General", "Guild", "Trade" }, 4)
-    parts.sample:SetPoint("TOPLEFT", mini, "TOPLEFT", SAMPLE_X, SAMPLE_Y)
-    parts.sample:SetSize(SAMPLE_W, SAMPLE_H)
+    for _, icon in ipairs(parts.icons) do
+        icon:EnableMouse(false)
+        icon:SetScale(.5)
+    end
     for _, line in ipairs(parts.messageLines) do
         line:SetWidth(SAMPLE_W)
         line:SetWordWrap(false)
@@ -69,13 +71,15 @@ end
 local function CardConfig(values)
     local config = setmetatable({}, { __index = P.S.Config(ID) })
     for key, value in pairs(values or {}) do config[key] = value end
-    -- Frame the same four messages for every palette. Full-size controls and player offsets belong to the live preview.
-    config.headerToolbar, config.headerClock, config.copyMessages = false, false, false
+    -- Keep the look's toolbar, sidebar and tab spacing. The narrow card wraps tools above the tabs.
+    config.separateHeader, config.headerClock, config.copyMessages = false, false, false
+    config.sidebarWidth, config.sidebarGap = 16, 8
     config.fontSize, config.tabFontSize, config.messageSpacing = 13, 11, 0
     config.tabHeight, config.tabPanelGap, config.padding = 20, 2, 5
     config.inputHeight, config.inputTop, config.inputX, config.inputY = 21, false, 0, 0
     config.inputWidth, config.messageTextX, config.messageTextY = 0, 0, 0
-    config.tabX, config.tabY, config.tabGap, config.tabPadding = 0, 0, 1, 7
+    config.tabX, config.tabY = 0, 0
+    config.tabGap, config.tabPadding = math.min(4, config.tabGap or 0), math.min(8, config.tabPadding or 0)
     return config
 end
 
@@ -85,18 +89,33 @@ local MESSAGES = table.concat({
     "|cffaaaaff[Party] |cffff80bfSylvia: |cffaaaaffReady to go|r",
     "|cffff80ffThrynn whispers: Spare flask?|r",
 }, "\n")
+local TOOLBAR_MESSAGES = MESSAGES:match("^[^\n]+\n(.+)")
 
 function Looks.Paint(_, frame, values)
     if not (K.Runtime("MSUF_Suite_Chat", "ChatStylePreviewFonts") and P.S.ChatPaintMenuPreview) then return end
     local mini = frame.chatMini or BuildMini(frame)
     local parts, c = mini.parts, CardConfig(values)
+    local x = (MINI_W - SAMPLE_W) / 2 + (c.sidebarPanel and (c.sidebarSide == 2 and -8 or 8) or 0)
+    parts.sample:ClearAllPoints()
+    parts.sample:SetPoint("TOPLEFT", mini, "TOPLEFT", x, c.headerToolbar and -50 or -31)
+    parts.sample:SetSize(SAMPLE_W, c.headerToolbar and 51 or 70)
     -- A picture never plays the input animation: it is drawn at rest.
     parts.inputAnimationEnabled, parts.inputAnimationDuration = c.animateInput, c.inputAnimationDuration
     parts.pushMessagesEnabled = c.inputPushMessages == true and not c.inputTop
-    parts.text = MESSAGES
+    parts.text = c.headerToolbar and TOOLBAR_MESSAGES or MESSAGES
     P.S.ChatStylePreviewFonts(parts, parts.fonts, c)
     P.S.ChatPaintMenuPreview(parts, c)
-    parts.sidebar:Hide()
+    -- Don't let the player's detached icons escape the card or cover the text.
+    if parts.sidebar:IsShown() then
+        for i, icon in ipairs(parts.icons) do
+            if i <= 4 then
+                icon:ClearAllPoints()
+                icon:SetPoint("TOP", parts.sidebar, "TOP", 0, -6 - (i - 1) * 32)
+            else
+                icon:Hide()
+            end
+        end
+    end
     local width, height = frame:GetWidth() or 0, frame:GetHeight() or 0
     if width > 0 and height > 0 then mini:SetScale(math.min(width / MINI_W, height / MINI_H, 1.5)) end
 end

@@ -98,6 +98,13 @@ for _, frame in ipairs(page.cards) do
     Check(mini and mini.parts.visual and mini.parts.tabs[3].Text:GetText() == Tr("Trade"),
         "card " .. frame.card.name .. " has no chat picture")
 end
+local clean, compact = page.cards[4].picture.chatMini.parts, page.cards[7].picture.chatMini.parts
+Check(clean.sidebar:IsShown() and not compact.sidebar:IsShown(), "the Clean Modern and Compact sidebars look identical")
+Check(compact.toolbar and compact.toolbar:IsShown() and not (clean.toolbar and clean.toolbar:IsShown()),
+    "Compact does not show its toolbar")
+Check(compact.previewOwner.config.tabGap > clean.previewOwner.config.tabGap, "Compact lost the gap between its tabs")
+Check(compact.sample:GetHeight() >= 3 * (compact.previewOwner.config.fontSize + 4)
+    and not compact.messageLines[4]:IsShown(), "the Compact messages do not fit below the toolbar")
 page.frame.clip:SetWidth(656)
 page:Layout()
 F.mw:RunTimers(100)

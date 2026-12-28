@@ -45,7 +45,7 @@ local function InitializeActions()
     Write = function(ui, handle, x, y, dragged)
         if ui.inCombat or not ui.header:IsVisible() or not ui.ctx.wrapper:IsVisible() or not handle:IsVisible() then return false end
         if dragged and not Current(ui, handle) then return false end
-        return R.Write(handle.spec, x, y)
+        return R.Write(handle.spec, x, y, not dragged and ui or nil)
     end
 
     Anchor = function(handle)
@@ -104,6 +104,7 @@ local function InitializeSelection()
         Highlight(ui, handle)
         if M.PreviewSelectionBar then M.PreviewSelectionBar.Refresh(ui.viewport) end
         BarLayout(ui)
+        R.PaintMap(ui, handle)
         if ui.onSelect and not ui.quietSelect then ui.onSelect(handle) end
     end
 
@@ -222,6 +223,7 @@ local function Interactions(ui)
             local point = token.draw
             handle.followRegion:ClearAllPoints()
             handle.followRegion:SetPoint(point[1], point[2], point[3], (point[4] or 0) + dx, (point[5] or 0) + dy)
+            if spec.prefix == "window" then R.PaintMap(ui, handle, dx, dy) end
         end
         handle:SetFrameLevel(ui.stage:GetFrameLevel() + 12 + priority)
         local key = spec.id or spec.prefix or spec.control
