@@ -4109,6 +4109,35 @@ do
     NativeEvent("NAME_PLATE_UNIT_ADDED")
     assert(created == 1 and owned.maximum == 20 and owned.value == 9 and owned.tint[1] == 1,
         "a recycled plate did not seed the next unit immediately")
+    do
+        local enemySkin, neutralSkin, neutralPower = settings.enemySkinEnabled, settings.neutralSkinEnabled, settings.neutralPowerEnabled
+        local reaction = 2
+        UnitReaction, UnitAffectingCombat = function() return reaction end, function() return false end
+        combat = false
+        settings.enemySkinEnabled, settings.neutralSkinEnabled, settings.neutralPowerEnabled = false, true, true
+        module:Refresh()
+        assert(private.IsSkinSuppressed(uf) and uf:GetAlpha() == 0 and not owned.registeredUnit and events.UNIT_MAXPOWER)
+        local inactiveReads = reads
+        for _, locked in ipairs({ false, true }) do
+            combat = locked
+            NativeEvent("UNIT_MAXPOWER")
+            Update("RAGE")
+            assert(owned.alpha == 0 and not owned.registeredUnit and reads == inactiveReads,
+                "a maximum change restarted the suppressed enemy power row")
+        end
+        combat, reaction, current = false, 4, 12
+        NativeEvent("UNIT_FLAGS")
+        assert(owned.registeredUnit == "nameplate1" and owned.value == current, "neutral plate did not seed power")
+        reaction = 2
+        NativeEvent("UNIT_FLAGS")
+        assert(not owned.registeredUnit and owned.alpha == 0, "return to a disabled enemy kept power active")
+        settings.enemySkinEnabled, settings.neutralSkinEnabled, settings.neutralPowerEnabled = enemySkin, neutralSkin, neutralPower
+        UnitReaction, UnitAffectingCombat = oldReaction, oldFighting
+        current = 14
+        module:Refresh()
+        assert(owned.registeredUnit == "nameplate1" and owned.value == current, "restoring the enemy skin missed power")
+        combat = true
+    end
     settings.enemyLook = 2
     module:Refresh()
     assert(not events.UNIT_MAXPOWER and owned.alpha == 0 and not owned.registeredUnit,

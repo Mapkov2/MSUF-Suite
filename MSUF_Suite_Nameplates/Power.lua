@@ -295,7 +295,10 @@ local function OnEnemyMaximumChanged(module, event, unit)
     if not NS.Public(unit) then return end
     if Power.enemyEnabled then
         local uf = module.activeUnits[unit]
-        if Accessible(uf) then NS.Dispatch(Power.EnemyResourceChanged, uf, unit) end
+        local isSuppressed = private.IsSkinSuppressed
+        if Accessible(uf) and not (isSuppressed and isSuppressed(uf)) then
+            NS.Dispatch(Power.EnemyResourceChanged, uf, unit)
+        end
     end
     if extraTextEvents then private.Extensions.OnUnit(module, event, unit) end
 end
