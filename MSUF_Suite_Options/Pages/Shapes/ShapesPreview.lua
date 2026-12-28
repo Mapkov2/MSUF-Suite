@@ -69,9 +69,10 @@ local function Fill(texture, geometry, color, alpha)
     texture:SetVertexColor(color[1], color[2], color[3], alpha or 1)
 end
 
+local FILL_ALPHA = .96
 local function PaintBox(box, geometry, fill, edge)
     Fill(box.edge, geometry, edge or T.colors.border)
-    Fill(box.fill, geometry, fill or T.colors.panel, .96)
+    Fill(box.fill, geometry, fill or T.colors.panel, FILL_ALPHA)
 end
 
 local PAINT = {}
@@ -123,8 +124,40 @@ local function Control(height, family, size, lean, target, trial)
     return Skin.GetOwnedControlGeometry(height, family, lean, size)
 end
 
+local WHITE_TEXT = { 1, 1, 1, 1 }
+local function Linear(fill, edge)
+    local c = fill * FILL_ALPHA + edge * (1 - FILL_ALPHA)
+    if c <= .04045 then return c / 12.92 end
+    return ((c + .055) / 1.055) ^ 2.4
+end
+
+-- The skin updates palette tables in place, independently of the shape.
+local function ButtonLayer(texture, geometry, color, alpha)
+    local r, g, b = color[1], color[2], color[3]
+    local changed = texture.red ~= r or texture.green ~= g or texture.blue ~= b
+    if texture.geometry ~= (geometry or false) then
+        Fill(texture, geometry, color, alpha)
+    elseif changed then
+        texture:SetVertexColor(r, g, b, alpha)
+    end
+    if changed then texture.red, texture.green, texture.blue = r, g, b end
+    return changed
+end
+
 function PAINT.button(piece, family, size, lean, target, trial)
-    PaintBox(piece, Control(piece.size, family, size, lean, target, trial), Color(piece.color) or T.colors.header)
+    local geometry = Control(piece.size, family, size, lean, target, trial)
+    if not piece.color then return PaintBox(piece, geometry, T.colors.header) end
+    local fill, edge = Color(piece.color), T.colors.border
+    local changed = ButtonLayer(piece.edge, geometry, edge, 1)
+    if ButtonLayer(piece.fill, geometry, fill, FILL_ALPHA) or changed then
+        -- Black and white have equal contrast at relative luminance sqrt(.05 * 1.05) - .05.
+        local light = .2126 * Linear(fill[1], edge[1]) + .7152 * Linear(fill[2], edge[2]) + .0722 * Linear(fill[3], edge[3])
+        local ink = light > .17913 and 0 or 1
+        if piece.ink ~= ink then
+            piece.ink = ink
+            piece.label:SetTextColor(ink, ink, ink, 1)
+        end
+    end
 end
 
 function PAINT.toggle(piece, family, size, lean, target, trial)
@@ -158,8 +191,8 @@ local function Place(frame, parent, x, y, w, h)
     return frame
 end
 
-local function Text(parent, text, template, point, x, y)
-    local label = T.Font(parent, template or "GameFontHighlightSmall", text, T.colors.text)
+local function Text(parent, text, template, point, x, y, color)
+    local label = T.Font(parent, template or "GameFontHighlightSmall", text, color or T.colors.text)
     label:SetPoint(point or "TOPLEFT", parent, point or "TOPLEFT", x or 8, y or -6)
     return label
 end
@@ -195,7 +228,12 @@ BUILD.panel = BUILD.window
 function BUILD.button(scene, spec)
     local box = Add(scene, Place(Box(scene.frame), scene.frame, spec[2], spec[3], spec[4], spec[5]), "button", spec)
     box.size, box.color = spec[5], spec.fill
-    Text(box, spec.text, nil, "CENTER", 0, 0)
+    if spec.fill then
+        box.ink = 1
+        box.label = Text(box, spec.text, nil, "CENTER", 0, 0, WHITE_TEXT)
+    else
+        Text(box, spec.text, nil, "CENTER", 0, 0)
+    end
 end
 
 function BUILD.toggle(scene, spec)

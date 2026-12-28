@@ -149,6 +149,45 @@ local function PieceOf(target)
     end
 end
 
+-- Keep one square geometry while the accent changes in place, as the skin palette does.
+do
+    local Scene, accent = P.ShapesScene, P.T.colors.accent
+    local layout = { width = Scene.FULL.width, height = Scene.FULL.height }
+    for _, spec in ipairs(Scene.FULL) do
+        if spec[1] == "button" and (spec.text == Tr("Bags") or spec.text == Tr("Action bars")) then
+            layout[#layout + 1] = spec
+        end
+    end
+    local oldR, oldG, oldB = accent[1], accent[2], accent[3]
+    accent[1], accent[2], accent[3] = .90, .925, .95
+    local sample = Scene.New(ui.preview, layout)
+    sample.frame:Hide()
+    local selected, normal = sample.pieces[1], sample.pieces[2]
+    local function Label(piece, text)
+        for _, region in ipairs({ piece:GetRegions() }) do
+            if region:GetObjectType() == "FontString" and region:GetText() == Tr(text) then return region end
+        end
+        error("missing sample label " .. text)
+    end
+    local bags, actions = Label(selected, "Bags"), Label(normal, "Action bars")
+    local nr, ng, nb, na = actions:GetTextColor()
+    local function Paint(r, g, b, dark)
+        accent[1], accent[2], accent[3] = r, g, b
+        Scene.Paint(sample, nil, nil, 1)
+        local fr, fg, fb, fa = selected.fill:GetVertexColor()
+        Check(fr == r and fg == g and fb == b and fa == .96, "the preview kept the previous accent fill")
+        local x, y, z, a = bags:GetTextColor()
+        Check(a == 1 and (dark and math.max(x, y, z) < .25 or not dark and math.min(x, y, z) > .75),
+            "the filled sample label does not contrast with the accent")
+        local ar, ag, ab, aa = actions:GetTextColor()
+        Check(ar == nr and ag == ng and ab == nb and aa == na, "the ordinary sample lost its card label color")
+    end
+    Paint(.90, .925, .95, true)
+    Paint(.05, .09, .16, false)
+    Paint(.847, .714, .416, true)
+    accent[1], accent[2], accent[3] = oldR, oldG, oldB
+end
+
 -- A hidden group leads to its visible family tile without writing a setting.
 -- When that family is in use, the same saved result finds the actual field.
 local function CheckSearch()
