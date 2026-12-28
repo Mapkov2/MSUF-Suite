@@ -151,6 +151,16 @@ do
     Check(ui.preview.snap and ui.preview.snap:IsShown(), "snap missing")
     if ui.preview.snap then
         local before = P.PreviewSnap.Enabled()
+        local snap, animate = ui.preview.snap, ui.preview.animate
+        local a, b = P.HM.GetControlLabel(animate), P.HM.GetControlLabel(snap)
+        local oldA, oldB = a.GetUnboundedStringWidth, b.GetUnboundedStringWidth
+        local current = b:GetText()
+        a.GetUnboundedStringWidth = function() return 90 end
+        b.GetUnboundedStringWidth = function(self) return self:GetText() == current and 65 or 102 end
+        F.MenuWorld.FireScript(snap, "OnShow")
+        Check(animate:GetWidth() >= 114 and snap:GetWidth() >= 126, "overview tools clipped after a font change")
+        a.GetUnboundedStringWidth, b.GetUnboundedStringWidth = oldA, oldB
+        F.MenuWorld.FireScript(snap, "OnShow")
         local sample = { preview = ui.preview, inspectedKey = "text", dataTextGrips = { Attach = function() end } }
         P.DataTextsShellPreview.Refresh(sample)
         local look = mod.rows.LookValue("fontSize")
@@ -251,13 +261,48 @@ end
 assert(UI().inspectedKey == "place1", "tab should start on the first filled place")
 SetScope("allBars")
 page = Looks()
+local mapFailures = {}
 local strip = assert(UI().preview.strips[1])
 assert(UI().preview.overviewMap and UI().preview.overviewMap:IsShown(), "missing minimap on docked bar")
 do
     local view = UI().preview
     assert(view.overviewShade and view.overviewShade:IsShown(), "unreadable bar names on bright stone")
     assert(strip.title:GetHeight() >= 22 and view.mainName:GetHeight() >= 22, "small bar captions")
+    local hostWidth, hostHeight = view.width, view.height
+    local function CheckMap()
+        local map, main = view.overviewMap, view.sampleHeight * view.fit
+        local first = view.config["bar" .. view.bar .. "Dock"] == P.Suite.DataTextDock.TOP
+        local extra = select(3, view.animate:GetPoint()) == "TOPRIGHT" and view.animate:GetHeight() + 4 or 0
+        local room = view.viewHeight - 74 - main - extra
+        local mainTop = (view.viewHeight + 12 - main) / 2 - view.stageOffset
+        local mapTop, stripTop = -select(5, map:GetPoint()), -select(5, strip:GetPoint())
+        local bottom = stripTop + strip:GetHeight()
+        assert(view.overviewCount == 1 and map:IsShown() and strip:IsShown() and strip:GetPoint() == "TOP")
+        assert(map:GetHeight() >= 80 and mapTop >= 6 and mapTop + map:GetHeight() + 4 <= stripTop + .001)
+        assert(strip:GetHeight() == (view.dense and 32 or 44))
+        if view.dense ~= (room < 164) then
+            mapFailures[#mapFailures + 1] = "minimap strip density disagrees with remaining height " .. room
+        end
+        assert(mainTop >= 32 and (first and mainTop + main <= mapTop - (view.dense and 0 or 32) + .001
+            or not first and bottom <= mainTop - 32 + .001), "minimap or caption overlaps main bar")
+        if math.max(mainTop + main, bottom) > view.viewHeight + 12 - 6 - view.snap:GetHeight() - extra + .001 then
+            mapFailures[#mapFailures + 1] = "minimap preview overlaps the tools"
+        end
+    end
+    -- Keep the compact host, then resolve the viewport insets the fixture does not derive from anchors.
+    CheckMap()
+    local function Size(width, height)
+        view.viewport:SetWidth(width - 24)
+        F.MenuWorld.FireScript(view.viewport, "OnSizeChanged", width - 24, view.viewHeight + 12)
+        F.MenuWorld.FireScript(view.host, "OnSizeChanged", width, height)
+    end
+    Size(hostWidth, hostHeight)
+    CheckMap()
+    Size(760, 890)
+    CheckMap()
+    assert(not view.dense and select(3, view.animate:GetPoint()) == "LEFT")
     assert(strip:GetHeight() >= 36 and strip:GetPoint() == "TOP", "small bar at the right edge")
+    Size(hostWidth, hostHeight)
 end
 local animate = assert(UI().preview.animate)
 Click(animate)
@@ -656,11 +701,145 @@ do
     assert(M.Undo())
 end
 
+-- The overview keeps Snap visible, but a hidden sample row must wait for the next individual bar.
+do
+    SetScope("bar1")
+    local view = UI().preview
+    local snap, row, width = view.snap, view.sampleRow, view.width
+    local label = P.HM.GetControlLabel(snap)
+    local measure, metric = label.GetUnboundedStringWidth, 40
+    label.GetUnboundedStringWidth = function() return metric end
+    view.width = 420
+    P.T.RefreshTabLayouts()
+    P.DataTextsLooks.Samples(UI())
+    assert(snap:GetWidth() == 84 and row:IsShown() and select(3, view.samples[2]:GetPoint(1)) == "RIGHT")
+    SetScope("allBars")
+    assert(snap:IsVisible() and not row:IsShown(), "overview must hide samples and keep Snap")
+    local writes, restore = 0, {}
+    local function Watch(control, method)
+        local original = control[method]
+        control[method] = function(...)
+            writes = writes + 1
+            return original(...)
+        end
+        restore[#restore + 1] = function() control[method] = original end
+    end
+    Watch(row.caption, "SetShown")
+    for _, button in ipairs(view.samples) do
+        Watch(button, "ClearAllPoints")
+        Watch(button, "SetPoint")
+    end
+    view.width, metric = 420, 105
+    P.T.RefreshTabLayouts()
+    assert(snap:GetWidth() >= 129, "visible Snap missed the overview font change")
+    for _, size in ipairs({ 544, 420 }) do
+        view.width = size
+        F.MenuWorld.FireScript(view.viewport, "OnSizeChanged", size - 24, 300)
+    end
+    for _, reset in ipairs(restore) do reset() end
+    assert(writes == 0, "overview wrote hidden sample anchors or caption")
+    SetScope("bar1")
+    view.width = 420
+    P.DataTextsLooks.Samples(UI())
+    assert(row:IsShown() and select(3, view.samples[2]:GetPoint(1)) == "TOPLEFT", "return missed wider Snap")
+    local errors = mapFailures
+    local function Check(ok, message) if not ok then errors[#errors + 1] = message end end
+    local animate = view.animate
+    local text = P.HM.GetControlLabel(animate)
+    local original, span = text.GetUnboundedStringWidth, view.viewport.GetWidth
+    local reads, animateMetric = 0, 90
+    text.GetUnboundedStringWidth = function() reads = reads + 1 return animateMetric end
+    view.viewport.GetWidth = function() return 200 end
+    writes, restore = 0, {}
+    Watch(animate, "SetWidth")
+    Watch(animate, "ClearAllPoints")
+    Watch(animate, "SetPoint")
+    assert(snap:IsVisible() and not animate:IsShown())
+    P.T.RefreshTabLayouts()
+    Check(reads == 0 and writes == 0, "hidden Animate measured or changed on font update")
+    for _, size in ipairs({ 200, 520 }) do F.MenuWorld.FireScript(view.viewport, "OnSizeChanged", size, 446) end
+    Check(writes == 0, "hidden Animate anchors changed on resize")
+    reads, writes = 0, 0
+    SetScope("allBars")
+    Check(reads == 1 and animate:GetWidth() == 115 and select(3, animate:GetPoint()) == "TOPRIGHT",
+        "Animate missed a single fit on return with Snap still visible")
+    for _, reset in ipairs(restore) do reset() end
+    text.GetUnboundedStringWidth, view.viewport.GetWidth = original, span
+    SetScope("bar1")
+    label.GetUnboundedStringWidth, view.width = measure, width
+    P.T.RefreshTabLayouts()
+    local values = { enabled = true, barIds = "1,2,3,4,5", bar1Dock = P.Suite.DataTextDock.TOP, bar1Vertical = false }
+    for i = 1, 5 do
+        values["bar" .. i .. "Enabled"] = true
+        values["bar" .. i .. "MinimapDock"] = false
+        values["bar" .. i .. "StyleOverride"] = i ~= 1
+    end
+    local previous = {}
+    for key in pairs(values) do previous[key] = Get(key) end
+    assert(P.S.SetMany(ID, values))
+    P.DataTextsRegistry.Sync()
+    SetScope("bar1")
+    local view = UI().preview
+    SetScope("allBars")
+    Looks()
+    assert(UI().preview == view, "scope switch replaced the configured preview")
+    assert(view.bar == 1, "expected the sole shared bar 1, got " .. tostring(view.bar))
+    local animate, snap, width = view.animate, view.snap, view.width
+    local text, label = P.HM.GetControlLabel(animate), P.HM.GetControlLabel(snap)
+    local original, measure, span = text.GetUnboundedStringWidth, label.GetUnboundedStringWidth, view.viewport.GetWidth
+    view.viewport.GetWidth = function() return 200 end
+    text.GetUnboundedStringWidth = function() return animateMetric end
+    label.GetUnboundedStringWidth = function() return metric end
+    animateMetric, metric = 40, 40
+    P.T.RefreshTabLayouts()
+    -- A 224-wide host gives a 200 x 446 viewport, with a 184 x 434 inner area.
+    local hostHeight, zoom = view.height, view.zoom
+    view.width, view.height = 224, hostHeight + 434 - view.viewHeight
+    view.view.Set(40 * view.viewZoom / (view.sampleHeight * view.fit))
+    assert(view.viewWidth == 184 and view.viewHeight == 434 and math.abs(view.sampleHeight * view.fit - 40) < .001)
+    local function Bottom()
+        local last = assert(view.strips[4])
+        assert(last:IsShown() and view.overviewCount == 4 and not view.mapIndex)
+        local _, _, _, x, y = last:GetPoint()
+        assert(100 + x + last:GetWidth() / 2 > 194 - animate:GetWidth(), "last bar must reach Animate horizontally")
+        return -y + last:GetHeight()
+    end
+    assert(not view.dense and math.abs(Bottom() - 394) < .001 and select(3, animate:GetPoint()) == "LEFT")
+    animateMetric, metric = 90, 105
+    P.T.RefreshTabLayouts()
+    assert(animate:GetWidth() == 115 and snap:GetWidth() == 130 and select(3, animate:GetPoint()) == "TOPRIGHT")
+    local top = 446 - 6 - snap:GetHeight() - select(5, animate:GetPoint()) - animate:GetHeight()
+    local bottom = Bottom()
+    Check(bottom <= top, "last data bar overlaps stacked Animate at " .. top .. " (bottom " .. bottom .. ")")
+    animateMetric, metric = 40, 40
+    P.T.RefreshTabLayouts()
+    Check(not view.dense and math.abs(Bottom() - 394) < .001 and select(3, animate:GetPoint()) == "LEFT",
+        "one-row controls did not restore the four full-size strips")
+    text.GetUnboundedStringWidth, view.viewport.GetWidth = original, span
+    view.width, view.height = width, hostHeight
+    view.view.Set(zoom)
+    assert(P.S.SetMany(ID, previous))
+    P.DataTextsRegistry.Sync()
+    SetScope("bar1")
+    assert(#errors == 0, table.concat(errors, "\n"))
+    label.GetUnboundedStringWidth, view.width = measure, width
+    P.T.RefreshTabLayouts()
+end
+
 -- The sample buttons wrap in a narrow preview instead of running past it.
 do
     SetScope("bar1")
     local view = UI().preview
     local width = view.width
+    local snap = view.snap
+    local label = P.HM.GetControlLabel(snap)
+    local measure = label.GetUnboundedStringWidth
+    view.width = 405
+    label.GetUnboundedStringWidth = function() return 112 end
+    F.MenuWorld.FireScript(snap, "OnShow")
+    assert(select(3, view.samples[2]:GetPoint(1)) == "TOPLEFT", "translated Snap overlaps the sample row")
+    label.GetUnboundedStringWidth = measure
+    F.MenuWorld.FireScript(snap, "OnShow")
     view.width = 156
     P.DataTextsLooks.Samples(UI())
     for i = 2, #view.samples do
@@ -761,6 +940,85 @@ do
     F.MenuWorld.FireScript(view.host, "OnSizeChanged", 320, 570)
     button = view.strips[1]
     assert(view.vertical and view.sampleHeight * view.fit <= view.viewHeight - 110, "vertical Fit crowded out the other bar")
+    -- Resolve the two viewport insets, then cross the wrap threshold by font alone.
+    local text, snap = P.HM.GetControlLabel(view.animate), P.HM.GetControlLabel(view.snap)
+    local oldText, oldSnap, oldWidth = text.GetUnboundedStringWidth, snap.GetUnboundedStringWidth, view.viewport.GetWidth
+    view.viewport.GetWidth = function() return 296 end
+    local metric = 40
+    text.GetUnboundedStringWidth = function() return metric end
+    snap.GetUnboundedStringWidth = text.GetUnboundedStringWidth
+    local function Font(width)
+        metric = width
+        P.T.RefreshTabLayouts()
+    end
+    local function CheckFit(extra)
+        local main = view.sampleHeight * view.fit
+        local remaining = view.viewHeight - 74 - extra - main
+        assert(select(3, view.animate:GetPoint()) == (extra == 0 and "LEFT" or "TOPRIGHT"))
+        assert(not view.zoom and math.abs(remaining - 42) < .001 and button:IsShown(),
+            ("vertical Fit leaves %.3f for the second strip with %d extra, shown %s"):format(remaining, extra, tostring(button:IsShown())))
+    end
+    Font(40)
+    CheckFit(0)
+    local fitted = view.view.Fit()
+    Font(130)
+    CheckFit(28)
+    local stacked = view.view.Fit()
+    assert(stacked < fitted)
+    Font(40)
+    CheckFit(0)
+    assert(view.view.Fit() == fitted)
+    view.view.Set(fitted * 2)
+    view.view.Pan(0, 7)
+    local selected, pan = view.view.Current(), view.panY
+    assert(pan == 7)
+    Font(130)
+    assert(view.view.Fit() == stacked and view.view.Current() == selected and view.panY == pan, "wrap reset manual camera")
+    Font(40)
+    assert(view.view.Fit() == fitted and view.view.Current() == selected and view.panY == pan, "unwrap reset manual camera")
+    view.view.Set(nil)
+    CheckFit(0)
+    -- Each visible Fit must use the current controls, even before the separate footer layout settles.
+    local errors = {}
+    local function ReturnAfterFont(width, extra)
+        SetScope("bar1")
+        assert(view.snap:IsVisible() and not view.animate:IsShown() and not view.mainName:IsShown())
+        local reads, trace = 0, {}
+        text.GetUnboundedStringWidth = function() reads = reads + 1 return metric end
+        Font(width)
+        assert(reads == 0 and view.snap:GetWidth() == math.max(84, width + 25))
+        local setScale = view.sample.SetScale
+        view.sample.SetScale = function(self, scale)
+            trace[#trace + 1] = { active = view.overviewActive, scale = scale, height = view.viewHeight,
+                extra = view.toolExtra, footer = view.footer or 0, sample = view.sampleHeight }
+            return setScale(self, scale)
+        end
+        SetScope("allBars")
+        view.sample.SetScale = setScale
+        text.GetUnboundedStringWidth = snap.GetUnboundedStringWidth
+        assert(UI().preview == view and view.bar == 1 and reads == 1 and view.animate:IsVisible())
+        assert(view.mainName:IsShown() and view.mainName.label:GetText() == "Micro menu" and button.title.label:GetText() == "Empty bar")
+        CheckFit(extra)
+        local last
+        for _, step in ipairs(trace) do
+            local remaining = step.height - 74 - extra - step.sample * step.scale
+            local details = ("return %d active=%s SetScale=%.9f height=%.3f toolExtra=%d footer=%.3f sample=%.3f remaining=%.3f")
+                :format(width, tostring(step.active), step.scale, step.height, step.extra, step.footer, step.sample, remaining)
+            if step.active then
+                if step.extra ~= extra or math.abs(remaining - 42) >= .001 then errors[#errors + 1] = "stale Fit " .. details end
+                if last and last.height == step.height and last.footer == step.footer and last.sample == step.sample then
+                    errors[#errors + 1] = "repeated Fit at unchanged geometry " .. details
+                end
+                last = step
+            end
+        end
+        assert(last, "the vertical overview never scaled the sample")
+    end
+    ReturnAfterFont(130, 28)
+    ReturnAfterFont(40, 0)
+    assert(#errors == 0, table.concat(errors, "\n"))
+    text.GetUnboundedStringWidth, snap.GetUnboundedStringWidth, view.viewport.GetWidth = oldText, oldSnap, oldWidth
+    P.T.RefreshTabLayouts()
     assert(button:IsShown() and select(2, view.mainName:GetPoint()) == view.viewport, "lost the pinned caption")
     local summary
     for _, label in ipairs(button.strip.labels) do

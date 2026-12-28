@@ -3,7 +3,7 @@
 -- named); the page opens on the tab Reminders with the picker tiles and without the parts list, the tick of a tile is
 -- the setting's switch, a click picks it; the other tabs list their homes; the editors host the page's own builders
 -- (item fields with Choose, the sound picker, the potion map button, the own spells and items, the areas of a kind).
--- Args: root flavor host
+-- Args: root flavor host [legacy]
 local root = assert(arg[1]):gsub("\\", "/")
 local flavor = arg[2] or "Mainline"
 local host = arg[3] or (root .. "/../MidnightSimpleUnitFrames-7.0")
@@ -139,6 +139,21 @@ env.C_Spell = setmetatable({ GetSpellTexture = function(id)
     return SPELL_ICON + id
 end }, { __index = env.C_Spell })
 env.C_Item = setmetatable({ GetItemIconByID = function(id) return ITEM_ICON + id end }, { __index = env.C_Item })
+-- Exercise the older registration path only while building this preview.
+-- All other controls continue to use the paired host.
+local legacy = arg[4] == "legacy"
+if legacy then
+    local buildPreview = P.BuffRemindersPreview.New
+    function P.BuffRemindersPreview.New(shell, parent)
+        -- Bridge inherits the host theme through __index. Mask both helpers locally and restore the raw fields.
+        local measure, track = rawget(P.T, "MeasureButtonWidth"), rawget(P.T, "TrackZoomTabLayout")
+        P.T.MeasureButtonWidth, P.T.TrackZoomTabLayout = false, false
+        assert(not P.T.MeasureButtonWidth and not P.T.TrackZoomTabLayout, "legacy preview still sees modern host helpers")
+        local view = buildPreview(shell, parent)
+        P.T.MeasureButtonWidth, P.T.TrackZoomTabLayout = measure, track
+        return view
+    end
+end
 local started = os.clock()
 assert(M.SelectPage(PAGE))
 mw:RunTimers(1000)
@@ -415,16 +430,26 @@ Check(preview.fields:BoxFor("y"), "Reveal of y shows no field for it")
 -- no control leaves the row, no caption is clipped.
 do
     local draw, builds, draws = P.S.BuffRemindersDrawPreview, 0, 0
+    local cell, count = 40, 1
     P.S.BuffRemindersDrawPreview = function(stage, _, dirty)
         draws = draws + 1
-        stage:SetSize(40, 40)
+        stage:SetSize(cell, cell)
         if dirty then builds = builds + 1 end
-        return 40, 40, 0
+        return cell, cell, count
     end
     preview.dirty = true
     preview:Refresh()
+    local single = preview.viewport:GetWidth()
+    Check(preview.status:GetText() == "" and preview.stage:GetWidth() == cell, "one reminder must clear the empty message")
+    count, draws = 0, 0
+    preview.dirty = true
+    preview:Refresh()
     local fitted = preview.viewport:GetWidth()
-    Check(fitted < preview.laidWidth and preview.stage:GetWidth() == 40, "expected a narrow reminder row")
+    Check(fitted == single and fitted < preview.laidWidth and preview.stage:GetWidth() == 40, "expected a narrow reminder row")
+    local point, parent, edge, x, y = preview.status:GetPoint()
+    Check(point == "TOPLEFT" and parent == preview.frame and edge == "LEFT" and x == P.PreviewToolbar.INSET
+        and preview.status:GetWidth() == preview.laidWidth, "empty reminder text must fit the column, not the icon row")
+    Check(y == -preview.viewport:GetHeight() / 2 - 28, "empty reminder text lost its gap below the fitted row")
     for i = 1, 2 do
         preview:Refresh()
         Check(draws == 1 and preview.viewport:GetWidth() == fitted and preview.stage:GetWidth() == 40,
@@ -447,9 +472,180 @@ do
     Check(builds == 2, "loaded item data or a bag update did not rebuild the sample")
     Check(preview.viewport:GetWidth() == fitted and preview.stage:GetWidth() == 40, "bag update changed the fitted row")
     Check(not preview.status:GetText():find("No reminders are configured", 1, true), "F-1 empty sample is not configuration")
+    -- At 100% menu scale the 72-unit placeholder at 3x is 250 units tall. The fields still need their room.
+    local bodyW, bodyH, stack = ui.body:GetWidth(), ui.body:GetHeight(), ui.stackPreview
+    local frame, status, viewport = preview.frame, preview.status, preview.viewport
+    local scale = viewport:GetScale()
+    viewport:SetScale(scale * env.UIParent:GetEffectiveScale() * .864 / viewport:GetEffectiveScale())
+    cell = 72
+    ui.body:SetSize(600, 700)
+    ui.stackPreview = P.EditorShell.Columns(600, true, nil, ui.body).preview < 320
+    ui:Layout()
+    local function Resize() MenuWorld.FireScript(frame, "OnSizeChanged", frame:GetWidth(), frame:GetHeight()) end
+    Resize()
+    Check(ui.columns.stacked and frame:GetWidth() == 600 and frame:GetHeight() == 300, "expected the stacked reminder page")
+    for i = 1, 4 do preview.zoom.Step(1) end
+    Check(preview.zoom.selected == 3 and math.abs(viewport:GetHeight() - 250) < .001, "expected a 3x empty reminder row")
+    local function Visible(label)
+        local anchor, owner, relative, left, offset = status:GetPoint()
+        local top = frame:GetHeight() / 2 - offset
+        local bottom = top + status:GetStringHeight()
+        local fieldTop = frame:GetHeight() - select(5, preview.caption:GetPoint()) - preview.caption:GetStringHeight()
+            - select(5, preview.fields:GetPoint()) - preview.fields:GetHeight()
+        Check(anchor == "TOPLEFT" and owner == frame and relative == "LEFT" and left == P.PreviewToolbar.INSET
+            and left + status:GetWidth() <= frame:GetWidth() - P.PreviewToolbar.INSET, label .. ": reminder text leaves the column")
+        Check(status:IsShown() and status:GetText() ~= "" and top >= preview.top + preview.hint:GetStringHeight() and bottom <= fieldTop,
+            ("%s: reminder text %.1f..%.1f must stay above fields at %.1f"):format(label, top, bottom, fieldTop))
+    end
+    Visible("zoom")
+    local painted = draws
+    preview.zoom.Pan(0, 100)
+    Check(select(5, viewport:GetPoint()) == 100 and draws == painted, "vertical pan must only move the row")
+    Visible("pan")
+    frame:SetHeight(700)
+    Resize()
+    Check(draws == painted and select(5, status:GetPoint()) == -viewport:GetHeight() / 2 - 28, "height-only resize lost normal gap")
+    frame:SetHeight(300)
+    Resize()
+    Visible("compact again")
+    -- Font changes can wrap either paragraph without changing a single toolbar or field row.
+    local caption, bar = preview.caption, preview.toolbar
+    local oldStatus, oldCaption = status.GetStringHeight, caption.GetStringHeight
+    local oldClear, oldPoint = status.ClearAllPoints, status.SetPoint
+    local messageH, captionH, reads, writes = 14, 14, 0, 0
+    status.GetStringHeight = function() reads = reads + 1 return messageH end
+    caption.GetStringHeight = function() reads = reads + 1 return captionH end
+    status.ClearAllPoints = function(...) writes = writes + 1 return oldClear(...) end
+    status.SetPoint = function(...) writes = writes + 1 return oldPoint(...) end
+    Resize()
+    local baseline = select(5, status:GetPoint())
+    local rowH, fieldsH = bar.rowHeight, preview.fields:GetHeight()
+    local function Font(label, message, description, hidden)
+        if hidden then
+            frame:Hide()
+            MenuWorld.FireScript(viewport, "OnHide")
+        end
+        messageH, captionH, reads, writes = message, description, 0, 0
+        P.T.RefreshTabLayouts()
+        if hidden then
+            Check(reads == 0 and writes == 0, label .. ": measured or moved hidden reminder text")
+            frame:Show()
+            MenuWorld.FireScript(viewport, "OnShow")
+            MenuWorld.FireScript(preview.snap, "OnShow")
+            MenuWorld.FireScript(bar, "OnShow")
+        end
+        Check(frame:GetWidth() == 600 and frame:GetHeight() == 300 and math.abs(viewport:GetHeight() - 250) < .001
+            and bar.rowHeight == rowH and preview.fields:GetHeight() == fieldsH, label .. ": fixture geometry changed")
+        Check(select(5, status:GetPoint()) == baseline + message + description - 28, label .. ": stale reminder anchor")
+        Visible(label)
+    end
+    for _, hidden in ipairs({ false, true }) do
+        local state = hidden and "reopened " or "active "
+        Font(state .. "long status", 28, 14, hidden)
+        Font(state .. "short status", 14, 14, hidden)
+        Font(state .. "long caption", 14, 28, hidden)
+        Font(state .. "short caption", 14, 14, hidden)
+    end
+    -- The Snap owner and the toolbar fallback must each finish the whole change in one pass.
+    do
+        local measure, layout = preview.showMe.GetStringWidth, bar.Layout
+        local originalY = select(5, caption:GetPoint())
+        local layouts = 0
+        function bar:Layout(width)
+            layouts = layouts + 1
+            return layout(self, width)
+        end
+        local function Stack(stacked, message, expectedWrites)
+            messageH, reads, writes, layouts = message, 0, 0, 0
+            P.T.RefreshTabLayouts()
+            local extra = (stacked and 28 or 0) + bar.rowHeight - rowH
+            Check(preview.stackedTools == stacked and layouts == 1, "scene layout did not settle once")
+            Check(select(5, caption:GetPoint()) == originalY + extra, "caption missed the scene row")
+            Check(reads == 2 and writes == expectedWrites, "status measured twice or moved unexpectedly")
+            Check(select(5, status:GetPoint()) == baseline + extra + message - 14, "stale status below scene row")
+            Visible(stacked and "stacked scene" or "inline scene")
+        end
+        Check(not preview.stackedTools, "initial scene must fit beside Snap")
+        preview.showMe.GetStringWidth = function() return 410 end
+        Stack(true, 14, 2)
+        Stack(true, 28, 2)
+        Stack(true, 28, 0)
+        Stack(true, 14, 2)
+        preview.showMe.GetStringWidth = measure
+        Stack(false, 14, 2)
+        bar.Layout = layout
+    end
+    writes = 0
+    P.T.RefreshTabLayouts()
+    Check(writes == 0, "unchanged font rewrote reminder anchors")
+    reads = 0
+    onEvent(viewport, "BAG_UPDATE_DELAYED")
+    Check(reads == 0 and writes == 0, "bag update repeated reminder text layout")
+    status.GetStringHeight, caption.GetStringHeight = oldStatus, oldCaption
+    status.ClearAllPoints, status.SetPoint = oldClear, oldPoint
+    Resize()
+    viewport:SetScale(scale)
+    ui.stackPreview = stack
+    ui.body:SetSize(bodyW, bodyH)
+    ui:Layout()
+    Resize()
+    preview.zoom.Reset()
     P.S.BuffRemindersDrawPreview = draw
 end
 local bar = preview.toolbar
+do
+    local snap, showMe = preview.snap, preview.showMe
+    local label, scene = P.HM.GetControlLabel(snap), P.HM.GetControlLabel(bar.views.missing)
+    local frameWidth, showWidth = preview.frame.GetWidth, showMe.GetStringWidth
+    local snapWidth, sceneWidth, layout = label.GetUnboundedStringWidth, scene.GetUnboundedStringWidth, bar.Layout
+    local metric, extra, text, count, measured = 40, 0, 40, 0, 0
+    local current = label:GetText()
+    preview.frame.GetWidth = function() return 520 end
+    showMe.GetStringWidth = function() return metric end
+    label.GetUnboundedStringWidth = function(self) return metric + (self:GetText() == current and 0 or extra) end
+    scene.GetUnboundedStringWidth = function() measured = measured + 1 return text end
+    local last
+    function bar:Layout(width)
+        count, last = count + 1, width or self.rowWidth
+        return layout(self, width)
+    end
+    local function RefreshOnce(width, zoom)
+        count, measured = 0, 0
+        P.T.RefreshTabLayouts(zoom)
+        Check(count == 1 and last == width and bar.rowWidth == width,
+            ("scene chooser needs one final layout at %d, got %d at %s"):format(width, count, tostring(last)))
+        Check(measured == 1 and bar.views.missing.natural == text + 10, "scene chooser did not remeasure exactly once")
+    end
+    RefreshOnce(366)
+    metric, extra = 90, 15
+    RefreshOnce(legacy and 316 or 270)
+    text = 110
+    if legacy then RefreshOnce(316) else RefreshOnce(270, true) end
+    preview.frame:Hide()
+    count, measured, metric, extra = 0, 0, 40, 0
+    P.T.RefreshTabLayouts()
+    Check(count == 0 and measured == 0, "hidden scene chooser laid out")
+    preview.frame:Show()
+    if count == 0 then MenuWorld.FireScript(legacy and bar or snap, "OnShow") end
+    Check(count == 1 and measured == 1 and bar.rowWidth == 366, "scene chooser not restored once on show")
+    preview.frame.GetWidth, showMe.GetStringWidth = frameWidth, showWidth
+    label.GetUnboundedStringWidth, scene.GetUnboundedStringWidth, bar.Layout = snapWidth, sceneWidth, layout
+end
+if legacy then
+    Check(preview.snap:GetWidth() == 84 and bar.spec.trackZoom, "legacy toolbar did not retain the fixed Snap width and layout owner")
+else
+    local snap = preview.snap
+    local label = P.HM.GetControlLabel(snap)
+    local original, current = label.GetUnboundedStringWidth, label:GetText()
+    label.GetUnboundedStringWidth = function(self) return self:GetText() == current and 70 or 114 end
+    MenuWorld.FireScript(snap, "OnShow")
+    Check(snap:GetWidth() >= 138 and label:GetText() == current, "Snap misses the longer inactive translation")
+    Check(bar:GetWidth() + preview.showMe:GetStringWidth() + snap:GetWidth() + 14
+        <= preview.frame:GetWidth() - 2 * P.PreviewToolbar.INSET or select(2, bar:GetPoint()) ~= preview.showMe,
+        "translated Snap overlaps the scene chooser")
+    label.GetUnboundedStringWidth = original
+    MenuWorld.FireScript(snap, "OnShow")
+end
 Check(bar:GetPoint() == "BOTTOMLEFT" and preview.showMe, "scene chooser must sit at the bottom")
 Check(bar.views.missing.toolbarShown and bar.views.ready.toolbarShown and bar.sample.toolbarShown,
     "the preview toolbar was not refreshed: no view switch or sample menu")

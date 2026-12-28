@@ -425,7 +425,7 @@ local function UpdateZoom(ui)
     ui.viewHeight = math.max(1, ui.height - ui.viewTop - VIEW_BOTTOM - (ui.footer or 0) - 12)
     local cap = 1
     if ui.overviewActive and not ui.vertical then cap = math.max(1, math.min(2, 48 / (native * ui.sampleHeight))) end
-    local height = ui.overviewActive and math.max(1, ui.viewHeight - 116) or ui.viewHeight
+    local height = ui.overviewActive and math.max(1, ui.viewHeight - 116 - (ui.toolExtra or 0)) or ui.viewHeight
     local fitZoom = math.min(cap, ui.viewWidth / (ui.sampleWidth * native), height / (ui.sampleHeight * native))
     ui.fitZoom = fitZoom
     local zoom = ui.zoom or fitZoom
@@ -439,7 +439,7 @@ local function UpdateZoom(ui)
         ui.toolbar:Refresh()
     end
 end
-
+Preview.UpdateZoom = UpdateZoom
 local function RevealSlot(ui, slot)
     for _, entry in ipairs(ui.entries) do
         if entry.button.slot == slot then

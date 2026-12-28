@@ -140,6 +140,18 @@ local function ReadyText()
 end
 
 ------------------------------------------------------------------ pane
+-- A zoomed empty cell can extend past the fields. Only move the message up as far as needed.
+local function PlaceStatus(view)
+    if not view.fieldHeight or not view.statusHeight then return end
+    local bottom = view.captionY + view.caption:GetStringHeight() + view.fieldGap + view.fieldHeight
+    local y = math.max(-view.statusHeight / 2 - BELOW - NAME_ROOM / 2,
+        bottom + BELOW + view.status:GetStringHeight() - view.frame:GetHeight() / 2)
+    if view.statusY == y then return end
+    view.statusY = y
+    view.status:ClearAllPoints()
+    view.status:SetPoint("TOPLEFT", view.frame, "LEFT", INSET, y)
+end
+
 local function Reflow(view)
     view.hint:ClearAllPoints()
     view.hint:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -view.top)
@@ -147,11 +159,16 @@ local function Reflow(view)
     P.PreviewCanvas.Anchor(view.zoom, view.viewport, "CENTER", view.frame, "CENTER", 0, 0)
     view.ready:ClearAllPoints()
     view.ready:SetPoint("TOPLEFT", view.frame, "TOPLEFT", INSET, -(view.top + 22))
-    view.status:ClearAllPoints()
-    view.status:SetPoint("TOPLEFT", view.viewport, "BOTTOMLEFT", 0, -BELOW - NAME_ROOM / 2)
 end
 
 local function Width(view) return math.max(120, math.floor((view.frame:GetWidth() or 0) - 2 * INSET)) end
+
+local function ShowFields(view)
+    local height = P.BuffRemindersFields.Show(view, Width(view))
+    if view.fieldHeight == height then return end
+    view.fieldHeight = height
+    PlaceStatus(view)
+end
 
 local function Refresh(view)
     local viewport, stage = view.viewport, view.stage
@@ -161,6 +178,7 @@ local function Refresh(view)
     view.hint:SetShown(not ready)
     view.status:SetShown(not ready)
     if ready then
+        view.statusHeight = nil
         view.ready:SetText(ReadyText())
         view.caption:SetText("The ready check lists what is missing before the pull.")
         return
@@ -201,7 +219,53 @@ local function Refresh(view)
             or Tr("Preview is available outside combat."))
     end
     viewport:SetHeight(height)
+    -- The empty row can be just one icon wide. Keep the message inside the column even when panning.
+    if count ~= 0 then
+        view.statusHeight = nil
+    elseif view.statusWidth ~= width or view.statusHeight ~= height then
+        if view.statusWidth ~= width then
+            view.statusWidth = width
+            view.status:SetWidth(width)
+        end
+        view.statusHeight = height
+        PlaceStatus(view)
+    end
     PaintNames(view)
+end
+
+local function PlaceCaption(view, height)
+    local y = INSET + height + P.PreviewToolbar.BELOW + (view.stackedTools and 28 or 0)
+    view.captionY = y
+    view.caption:ClearAllPoints()
+    view.caption:SetPoint("BOTTOMLEFT", view.frame, "BOTTOMLEFT", INSET, y)
+    Reflow(view)
+    PlaceStatus(view)
+end
+
+local function LayoutBar(view, resizedWidth)
+    local width = resizedWidth or Width(view)
+    local room = width - view.showMe:GetStringWidth() - view.snap.snapWidth - 14
+    local stacked = room < 120
+    local moved = stacked ~= view.stackedTools
+    if moved then
+        view.stackedTools = stacked
+        view.toolbar:ClearAllPoints()
+        if stacked then view.toolbar:SetPoint("BOTTOMLEFT", view.frame, "BOTTOMLEFT", INSET, INSET + 28)
+        else view.toolbar:SetPoint("BOTTOMLEFT", view.showMe, "BOTTOMRIGHT", 8, -4) end
+    end
+    local available = stacked and width or math.floor(room)
+    -- Font changes can resize the scene labels even when the remaining space stays the same.
+    if resizedWidth and not moved and available == view.toolbar.rowWidth then return end
+    local old = view.toolbar.rowHeight
+    local height = view.toolbar:Layout(available)
+    -- onHeight already placed both texts when the toolbar changed height.
+    if height ~= old then return end
+    if moved then
+        PlaceCaption(view, height)
+    elseif not resizedWidth then
+        -- A font change can wrap either paragraph without moving the toolbar.
+        PlaceStatus(view)
+    end
 end
 
 local function BuildBar(view)
@@ -220,9 +284,14 @@ local function BuildBar(view)
     end })
     view.zoomBar = P.PreviewToolbar.New(view.frame, { actions = view.zoom.actions })
     view.zoomBar:SetPoint("TOPRIGHT", view.frame, "TOPRIGHT", -INSET, -INSET)
-    view.snap = P.PreviewSnap.Button(view.frame)
+    view.snap = P.PreviewSnap.Button(view.frame, 84)
     view.snap:SetPoint("BOTTOMRIGHT", view.frame, "BOTTOMRIGHT", -INSET, INSET)
     view.toolbar = P.PreviewToolbar.New(view.frame, {
+        trackZoom = not T.MeasureButtonWidth,
+        -- Without Snap measurement the toolbar owns font, zoom and show changes.
+        onZoomLayout = not T.MeasureButtonWidth and function(bar)
+            if bar:IsVisible() then LayoutBar(view) end
+        end,
         views = VIEWS, view = function() return view.mode end,
         setView = function(id)
             view.mode = id
@@ -238,15 +307,13 @@ local function BuildBar(view)
                 view.dirty = true
                 Refresh(view)
             end, state = function() return view.mode == "missing", "Class samples apply to missing reminders." end },
-        onHeight = function(height)
-            view.caption:ClearAllPoints()
-            view.caption:SetPoint("BOTTOMLEFT", view.frame, "BOTTOMLEFT", INSET, INSET + height + P.PreviewToolbar.BELOW)
-            Reflow(view)
-        end,
+        onHeight = function(height) PlaceCaption(view, height) end,
     })
     view.showMe = T.Font(view.frame, "GameFontHighlightSmall", "Show me", T.colors.text)
     view.showMe:SetPoint("BOTTOMLEFT", view.frame, "BOTTOMLEFT", INSET, INSET + 4)
+    view.snap.layoutSnap = function() LayoutBar(view) end
     view.toolbar:SetPoint("BOTTOMLEFT", view.showMe, "BOTTOMRIGHT", 8, -4)
+    view.stackedTools = false
     view.toolbar:Refresh() -- which views and samples show (the row lays out when the frame has its size)
 end
 
@@ -279,7 +346,8 @@ function Pane.New(shell, parent)
     function view:Refresh() Refresh(self) end
     -- The exact size and place fields of the selected part (BuffRemindersFields.lua) over the caption.
     view.fields = P.BuffRemindersFields.New(shell.ctx, frame, view.caption)
-    function view:ShowFields() P.BuffRemindersFields.Show(self, Width(self)) end
+    view.captionY, view.fieldHeight, view.fieldGap = INSET, 0, select(5, view.fields:GetPoint())
+    view.ShowFields = ShowFields
     BuildBar(view)
     local scroll = viewport:GetScript("OnMouseWheel")
     local input = P.PreviewCanvas.BindView(view.zoom, frame, {
@@ -305,11 +373,12 @@ function Pane.New(shell, parent)
         Refresh(view)
     end)
     frame:SetScript("OnSizeChanged", function()
+        view.fieldHeight = nil -- ShowFields positions the message once the toolbar and fields have settled.
         local width = Width(view)
         view.top = width < 540 and INSET + view.zoomBar:Layout(width) + 6 or INSET
         if width >= 540 then view.zoomBar:Layout(width - 260) end
         Reflow(view)
-        view.toolbar:Layout(math.max(120, width - view.showMe:GetStringWidth() - view.snap:GetWidth() - 14))
+        LayoutBar(view, width)
         Refresh(view)
         view:ShowFields()
     end)

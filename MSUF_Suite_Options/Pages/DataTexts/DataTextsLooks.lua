@@ -401,7 +401,7 @@ end
 -- around the editable bar as its camera zoom changes.
 local PrepareStrips
 local function LayoutOverview(view)
-    local height = view.viewHeight
+    local height = view.viewHeight - view.toolExtra
     local main = view.sampleHeight * view.fit
     if view.stripHeight ~= height or view.stripWidth ~= view.viewWidth or view.stripMain ~= main or view.stripBar ~= view.bar then
         PrepareStrips(view)
@@ -444,7 +444,7 @@ local function LayoutOverview(view)
     if main + 74 > height then center = (height + 12) / 2 end
     view.mainName:ClearAllPoints()
     view.mainName:SetPoint("TOP", view.viewport, "TOP", 0, -math.max(6, center - main / 2 - 32))
-    return (height + 12) / 2 - center
+    return (view.viewHeight + 12) / 2 - center
 end
 
 function Looks.Header(shell)
@@ -493,15 +493,44 @@ function Looks.DetailButtons(ui)
     end
 end
 
+local function LayoutSamples(view)
+    local row = view.sampleRow
+    -- Match the viewport insets, both button margins and the gap before Snap.
+    local room = view.width - 24 - (view.snap and view.snap.snapWidth or 84) - 18
+    local line = 66 + 84 + 112 + 12
+    local stacked, caption, raised = room < line, room >= line + 70, room < 66
+    if row.stacked == stacked and row.hasCaption == caption and row.raised == raised then return end
+    row.stacked, row.hasCaption, row.raised = stacked, caption, raised
+    row.caption:SetShown(caption)
+    view.samples[1]:ClearAllPoints()
+    view.samples[1]:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", caption and 70 or 0, raised and 28 or 0)
+    for i = 2, #view.samples do
+        view.samples[i]:ClearAllPoints()
+        if stacked then
+            view.samples[i]:SetPoint("BOTTOMLEFT", view.samples[i - 1], "TOPLEFT", 0, 4)
+        else
+            view.samples[i]:SetPoint("LEFT", view.samples[i - 1], "RIGHT", 6, 0)
+        end
+    end
+end
+
 local function OverviewTools(ui, active)
     local view = ui.preview
     if not view.animate then
-        local snap = P.PreviewSnap.Button(view.viewport)
+        local snap = P.PreviewSnap.Button(view.viewport, 84)
         snap:SetPoint("BOTTOMRIGHT", view.viewport, "BOTTOMRIGHT", -6, 6)
         view.snap = snap
-        local animate = T.Button(view.viewport, "Animate", 78, 24)
-        animate:SetPoint("RIGHT", snap, "LEFT", -6, 0)
-        P.HM.SkipHistoryCheckpoint(animate)
+        view.toolExtra = 0
+        local animate = P.PreviewSnap.AnimateButton(view.viewport, snap, 78, 24, function(extra)
+            if view.toolExtra == extra then return end
+            view.toolExtra = extra
+            -- Activation runs the first Fit below. Only an open overview needs an immediate refit.
+            if not view.layoutOverview then return end
+            if view.entries then P.DataTextsPreview.UpdateZoom(view) end
+            view.view.Pan(view.panX, view.panY)
+        end, active, function()
+            if view.sampleRow and view.sampleRow:IsShown() then LayoutSamples(view) end
+        end)
         animate:SetScript("OnClick", function()
             if P.Combat() then return end
             view.pauseSamples = not view.pauseSamples
@@ -515,19 +544,20 @@ local function OverviewTools(ui, active)
         view.overviewShade = shade
         view.mainName = NewCaption(view.viewport)
         view.view.input:Button(view.mainName)
+        if not active then animate:Hide() end
+    elseif active and not view.animate:IsShown() then
+        view.animate:Show()
+        -- Snap stays visible on individual bars, so it gets no OnShow on return.
+        if view.snap:IsVisible() or not P.T.MeasureButtonWidth then view.snap.layoutSnap() end
+    elseif not active then
+        view.animate:Hide()
     end
     view.snap:SetShown(active or Registry.Bar() ~= nil)
-    view.animate:SetShown(active)
     view.overviewShade:SetShown(active)
-    view.mainName:SetShown(active and view.sample:IsShown())
-    if active then
-        P.PreviewInteraction.Outline(view.animate, not view.pauseSamples, 1)
-        if view.bar then Caption(view.mainName, view.bar, view.viewWidth or 240) end
-    end
 end
 
 PrepareStrips = function(view)
-    local height = view.viewHeight or 0
+    local height = (view.viewHeight or 0) - view.toolExtra
     view.stripHeight, view.stripWidth = height, view.viewWidth
     view.stripMain, view.stripBar = view.sampleHeight * view.fit, view.bar
     view.mapIndex = nil
@@ -573,6 +603,7 @@ local function Overview(ui, active)
         and view.overviewRevision == P.dataRevision and view.overviewActive then return end
     local changed = view.overviewActive ~= active
     view.overviewActive = active
+    OverviewTools(ui, active)
     if changed then
         if active then P.PreviewInteraction.Select(view.selection, nil) end
         view:Refresh()
@@ -580,7 +611,11 @@ local function Overview(ui, active)
         view.toolbar:Layout(view.width - 2 * P.PreviewToolbar.INSET)
         view.selection:SetShown(not active)
     end
-    OverviewTools(ui, active)
+    view.mainName:SetShown(active and view.sample:IsShown())
+    if active then
+        P.PreviewInteraction.Outline(view.animate, not view.pauseSamples, 1)
+        if view.bar then Caption(view.mainName, view.bar, view.viewWidth or 240) end
+    end
     view.overviewWidth, view.overviewHeight, view.overviewRevision = view.width, view.height, P.dataRevision
     view.strips = view.strips or {}
     view.overviewCount, view.mapIndex = 0, nil
@@ -641,20 +676,7 @@ function Looks.Samples(ui)
             view.samples[index] = button
         end
     end
-    local caption = view.width >= 450
-    -- A preview too narrow for one line (stacking is off on Suite pages) gets the buttons above each other.
-    local stacked = view.width < 66 + 84 + 112 + 12 + 12 + 90
-    view.sampleRow.caption:SetShown(caption)
-    view.samples[1]:ClearAllPoints()
-    view.samples[1]:SetPoint("BOTTOMLEFT", view.sampleRow, "BOTTOMLEFT", caption and 70 or 0, 0)
-    for i = 2, #view.samples do
-        view.samples[i]:ClearAllPoints()
-        if stacked then
-            view.samples[i]:SetPoint("BOTTOMLEFT", view.samples[i - 1], "TOPLEFT", 0, 4)
-        else
-            view.samples[i]:SetPoint("LEFT", view.samples[i - 1], "RIGHT", 6, 0)
-        end
-    end
+    LayoutSamples(view)
     view.sampleRow:Show()
     Sample(view, view.sampleMode or 1)
 end

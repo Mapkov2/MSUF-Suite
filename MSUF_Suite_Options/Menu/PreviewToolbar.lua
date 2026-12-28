@@ -41,6 +41,7 @@ local PixelLayoutRegion = Suite and Suite.PixelLayoutRegion or function(region) 
 --       it opens MSUF's layer overview for; the icon needs no run) } }
 --   hint: a leading region on the first row, with the zoom tools below it when space is tight.
 --   onZoomLayout: the page lays out the row with the rest of its preview on show and menu zoom.
+--   trackZoom = false when another measured control already lays out this row.
 --   combat = false (works in combat), onHeight(height)
 --   P.PreviewToolbar.ZoomActions(zoom) -> the zoom tools of a canvas as actions (Fit, -, the percent
 --       readout, +, 1:1); zoom = { fit(), step(direction), one(), percent() -> text, state() }
@@ -753,6 +754,8 @@ function Toolbar.New(parent, spec)
     end
     WatchShown(bar)
     -- A menu zoom changes the width the captions need: the row measures its buttons again.
-    P.MenuWorkspace.TrackZoomLayout(bar, spec.onZoomLayout or function() bar:Layout() end)
+    if spec.trackZoom ~= false then
+        P.MenuWorkspace.TrackZoomLayout(bar, spec.onZoomLayout or function() bar:Layout() end)
+    end
     return bar
 end

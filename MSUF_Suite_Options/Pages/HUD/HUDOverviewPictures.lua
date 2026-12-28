@@ -98,11 +98,15 @@ local function Icon(holder, key, texture, x, y, size)
     return icon
 end
 
-local function Text(holder, key, text, x, y, color)
+local function Text(holder, key, text, x, y, color, wrapWidth)
     local label = holder[key]
     if not label then
         label = T.Font(holder, "GameFontHighlightSmall", "", color)
         label:SetJustifyH("LEFT")
+        if wrapWidth then
+            label:SetWidth(wrapWidth)
+            label:SetWordWrap(true)
+        end
         holder[key] = label
     end
     label:ClearAllPoints()
@@ -163,10 +167,11 @@ local GOLD = { .82, .69, .44 }
 function DRAW.afkScreen(holder)
     Fill(holder, 1, 0, 0, 240, 80, { .004, .008, .014 }, .95)
     Fill(holder, 2, 8, 20, 70, 1, GOLD, .72)
-    Fill(holder, 3, 146, 20, 86, 1, GOLD, .72)
+    local columnWidth = 86
+    Fill(holder, 3, 146, 20, columnWidth, 1, GOLD, .72)
     Text(holder, "name", "", 8, 6, T.colors.text):SetText(UnitName("player") or "")
     Text(holder, "afk", "AFK", 146, 4, T.colors.text)
-    Text(holder, "away", "AWAY FROM KEYBOARD", 146, 24, GOLD)
+    Text(holder, "away", "AWAY FROM KEYBOARD", 146, 24, GOLD, columnWidth)
     Portrait(holder, 98, 18, 44)
     for index, slot in ipairs(LEFT_SLOTS) do
         Icon(holder, "slot" .. index, GetInventoryItemTexture("player", slot) or "Interface\\PaperDoll\\UI-Backpack-EmptySlot",

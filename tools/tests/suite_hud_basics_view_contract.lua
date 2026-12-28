@@ -154,6 +154,13 @@ assert(tabs[1].id == "all" and ui.selected == "all" and ui.shells.all and #ui.sh
 for index, card in ipairs(ui.shells.all.cards) do
     assert(card.tab == tabs[index + 1] and card.switch and card.picture.cover, card.tab.id .. ": card without switch or picture")
 end
+do
+    local drawing = ui.shells.all.cardOf.afkScreen.picture.content.overviewDrawing
+    local away = drawing.away
+    local _, _, _, x = away:GetPoint(1)
+    assert(away:GetText() == "AWAY FROM KEYBOARD" and away.wordWrap and away:GetWidth() > 0
+        and x + away:GetWidth() <= drawing:GetWidth(), "AFK message must wrap inside its picture")
+end
 assert(not resetKeys["suite_hud:all"], "All HUD has a reset of its own")
 do
     -- Before any tab has its editor, an old section id (search, favourite) still lands on its tab.
@@ -168,6 +175,13 @@ do
     overview:Layout()
     -- A card switch writes its display's own enabled; the screen hides a display that is off.
     assert(overview.animate and overview.snap, "All HUD lacks Animate or Snap")
+    local label = P.HM.GetControlLabel(overview.animate)
+    local original = label.GetUnboundedStringWidth
+    label.GetUnboundedStringWidth = function() return 96 end
+    MenuWorld.FireScript(overview.snap, "OnShow")
+    assert(overview.animate:GetWidth() >= 120, "All HUD clips the translated Animate label")
+    label.GetUnboundedStringWidth = original
+    MenuWorld.FireScript(overview.snap, "OnShow")
     local snap = P.PreviewSnap.Enabled()
     overview.snap:GetScript("OnClick")(overview.snap)
     assert(P.PreviewSnap.Enabled() ~= snap, "HUD Snap ignored the shared setting")
@@ -265,6 +279,28 @@ do
     local top = -select(5, banner:GetPoint())
     assert(banner:IsShown() and top >= 26 and top + banner:GetHeight() <= 700, "1:1 lost the banner")
     bar.actions.zoomFit:GetScript("OnClick")(bar.actions.zoomFit)
+    -- At Fit the last occupied row must give the controls their second row, even without a stage resize.
+    local snapLabel = P.HM.GetControlLabel(overview.snap)
+    local snapMeasure = snapLabel.GetUnboundedStringWidth
+    local metric = 40
+    snapLabel.GetUnboundedStringWidth = function() return metric end
+    label.GetUnboundedStringWidth = function() return metric end
+    overview.stage:SetSize(200, 446)
+    MenuWorld.FireScript(overview.snap, "OnShow")
+    overview:Refresh()
+    local function Bottom() return -select(5, banner:GetPoint()) + banner:GetHeight() end
+    local bottom = Bottom()
+    assert(banner:IsShown() and select(3, overview.animate:GetPoint()) == "LEFT")
+    metric = 90
+    MenuWorld.FireScript(overview.snap, "OnShow")
+    assert(select(3, overview.animate:GetPoint()) == "TOPRIGHT")
+    local toolTop = 446 - 8 - overview.snap:GetHeight() - 4 - overview.animate:GetHeight()
+    assert(Bottom() < bottom and Bottom() <= toolTop, "HUD last row did not make room for stacked Animate")
+    metric = 40
+    MenuWorld.FireScript(overview.snap, "OnShow")
+    assert(math.abs(Bottom() - bottom) < .001 and select(3, overview.animate:GetPoint()) == "LEFT")
+    label.GetUnboundedStringWidth, snapLabel.GetUnboundedStringWidth = original, snapMeasure
+    MenuWorld.FireScript(overview.snap, "OnShow")
     overview.stage:SetSize(864, 464)
     P.Set("questProgress", "enabled", true)
     overview:Refresh()

@@ -249,7 +249,7 @@ LayoutScreen = function(overview)
     local width, height = stage:GetWidth(), stage:GetHeight()
     overview.screenWidth, overview.screenHeight = width, height
     local top = P.PreviewToolbar.INSET + 4 + bar.rowHeight + GAP
-    local room = math.max(1, height - top - 38)
+    local room = math.max(1, height - top - 38 - overview.toolExtra)
     local widest, total, count = 1, 0, 0
     local function Include(left, right)
         local w, h = Row(overview, count + 1, left, right)
@@ -334,9 +334,11 @@ local function BuildScreen(overview, parent)
     end
     local snap = P.HUDPreview.Tools.SnapButton(stage)
     snap:SetPoint("BOTTOMRIGHT", -10, 8)
-    local animate = T.Button(stage, "Animate", 80, 22)
-    animate:SetPoint("RIGHT", snap, "LEFT", -6, 0)
-    HM.SkipHistoryCheckpoint(animate)
+    local animate = P.PreviewSnap.AnimateButton(stage, snap, 80, 22, function(extra, resized)
+        overview.toolExtra = extra
+        -- A stage resize already runs PaintScreen after the tools have moved.
+        if not resized and overview.screenScale and stage:IsVisible() and not P.Combat() then LayoutScreen(overview) end
+    end)
     local function Stop()
         for _, slot in ipairs(overview.slots) do
             if slot.enter then slot.enter:Stop() end

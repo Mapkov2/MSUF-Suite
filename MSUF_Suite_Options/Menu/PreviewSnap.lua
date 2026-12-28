@@ -61,6 +61,39 @@ function Snap.Button(parent, minWidth, height)
     return button
 end
 
+-- Overview tools share Snap's show and font/zoom pass. The previews reserve the bottom edge.
+function Snap.AnimateButton(parent, snap, minimum, height, onWrap, active, layoutSamples)
+    local button = P.T.Button(parent, "Animate", minimum, height)
+    P.HM.SkipHistoryCheckpoint(button)
+    local width, stacked = minimum
+    local function Layout(owner, room)
+        if owner and not owner:IsVisible() then return end
+        if layoutSamples and not button:IsShown() then
+            layoutSamples()
+            return
+        end
+        if not owner and P.T.MeasureButtonWidth then
+            local measured = P.T.MeasureButtonWidth(button, minimum)
+            if width ~= measured then
+                width = measured
+                button:SetWidth(width)
+            end
+        end
+        room = room or parent:GetWidth() or 0
+        local wrap = room > 0 and room < width + snap.snapWidth + 16
+        if stacked == wrap then return end
+        stacked = wrap
+        button:ClearAllPoints()
+        if wrap then button:SetPoint("BOTTOMRIGHT", snap, "TOPRIGHT", 0, 4)
+        else button:SetPoint("RIGHT", snap, "LEFT", -6, 0) end
+        onWrap(wrap and height + 4 or 0, owner)
+    end
+    snap.layoutSnap = function() Layout() end
+    parent:HookScript("OnSizeChanged", Layout)
+    if active ~= false then Layout() end
+    return button
+end
+
 local function Round(value) return value >= 0 and floor(value + 0.5) or -floor(0.5 - value) end
 Snap.Round = Round
 
