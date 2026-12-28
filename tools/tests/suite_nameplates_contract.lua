@@ -3883,6 +3883,129 @@ do
     assert(owned.alpha == 0 and not owned.registeredUnit and reads == beforeHiddenUpdate
         and not private.Power.EnemyBar(uf) and not private.Power.TextRegion(uf),
         "a missing resource left its row, text or power updates active")
+    local GEOMETRY = { Height = 7, Width = 16, OffsetX = 9, OffsetY = -4 }
+    do
+        local accessChecks, denied = 0, false
+        powerText.CanBeAccessedInContext = function()
+            accessChecks = accessChecks + 1
+            return not denied
+        end
+        settings.enemyPowerTextMouseover = true
+        settings.enemyPowerTextFadeIn, settings.enemyPowerTextFadeOut = 0, 0
+        module:Refresh()
+        local lookup = C_NamePlate.GetNamePlateForUnit
+        local function Pointer(inside)
+            C_NamePlate.GetNamePlateForUnit = inside and function(unit)
+                if unit == "mouseover" then return plate end
+                return lookup(unit)
+            end or lookup
+            NativeEvent("UPDATE_MOUSEOVER_UNIT")
+        end
+        for _, event in ipairs({ "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do
+            hasPower, maximum, accessChecks = true, 100, 0
+            NativeEvent(event)
+            assert(private.Power.TextRegion(uf) == powerText and powerText:GetAlpha() == 0,
+                event .. " revealed resource text outside mouseover")
+            assert(accessChecks == 1, event .. " must check the new label exactly once")
+            Pointer(true)
+            assert(powerText:GetAlpha() == 1, "new resource text did not follow mouse entry")
+            Pointer(false)
+            assert(powerText:GetAlpha() == 0, "new resource text did not follow mouse exit")
+            hasPower, maximum = false, 0
+            NativeEvent(event)
+            assert(not private.Power.TextRegion(uf) and powerText:GetAlpha() == 1, "lost resource kept its hover rule")
+        end
+        local setAlpha, getAlpha = powerText.SetAlpha, powerText.GetAlpha
+        function powerText:SetAlpha(value)
+            assert(not denied, "wrote inaccessible power text alpha")
+            setAlpha(self, value)
+        end
+        function powerText:GetAlpha()
+            assert(not denied, "read inaccessible power text alpha")
+            return getAlpha(self)
+        end
+        local function Resource(value)
+            hasPower, maximum = value > 0, value
+            NativeEvent("UNIT_MAXPOWER")
+        end
+        for _, regen in ipairs({ false, true }) do
+            for _, rebind in ipairs({ true, false }) do
+                combat = true
+                ClearDeferred()
+                if rebind then
+                    Resource(100)
+                    assert(powerText:GetAlpha() == 0)
+                    denied = true
+                    Resource(0)
+                    Pointer(true)
+                end
+                denied, accessChecks = true, 0
+                Resource(100)
+                assert(accessChecks == 1 and private.Power.TextRegion(uf) == powerText)
+                denied = false
+                if regen then
+                    assert(DeferredPlate(uf), "denied power text was lost before combat ended")
+                    combat = false
+                    events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+                    assert(powerText:GetAlpha() == (rebind and 1 or 0), "combat exit missed the current power text rule")
+                elseif not rebind then
+                    Pointer(true)
+                end
+                Pointer(false)
+                assert(powerText:GetAlpha() == 0, "power text lost its rule when access returned")
+                Pointer(true)
+                assert(powerText:GetAlpha() == 1, "power text failed to reveal after denial")
+                Pointer(false)
+                assert(powerText:GetAlpha() == 0 and maximum == 100, "power text escaped after denial")
+                Resource(0)
+                assert(powerText:GetAlpha() == 1, "power text lost its original alpha after denial")
+            end
+        end
+        local function NeutralRebind()
+            local oldReaction, oldFighting, reaction = UnitReaction, UnitAffectingCombat, 2
+            UnitReaction, UnitAffectingCombat = function() return reaction end, function() return false end
+            settings.neutralPowerEnabled, settings.neutralPowerTextVisible, settings.neutralPowerTextMouseover = true, true, false
+            for key, value in pairs(GEOMETRY) do settings["neutralPower" .. key] = value end
+            module:Refresh()
+            for _, regen in ipairs({ false, true }) do
+                combat = true
+                Resource(100)
+                assert(private.PlateScope(uf) == "enemy" and powerText:GetAlpha() == 0)
+                denied = true
+                Resource(0)
+                reaction = 4
+                NativeEvent("UNIT_FLAGS")
+                assert(private.PlateScope(uf) == "neutral" and not private.Power.TextRegion(uf))
+                ClearDeferred()
+                denied, accessChecks = regen, 0
+                Resource(100)
+                assert(private.Power.TextRegion(uf) == powerText and powerText.shown and owned.alpha == 1)
+                if regen then
+                    assert(DeferredPlate(uf), "denied neutral power text restore was not queued")
+                    combat, denied = false, false
+                    events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+                end
+                assert(powerText:GetAlpha() == 1, "neutral power text kept the enemy's mouseover alpha")
+                accessChecks = 0
+                Resource(0)
+                Resource(100)
+                assert(accessChecks == 0 and private.Power.TextRegion(uf) == powerText and powerText:GetAlpha() == 1,
+                    "neutral power text without a rule retained a hover binding")
+                Resource(0)
+                reaction = 2
+                NativeEvent("UNIT_FLAGS")
+            end
+            UnitReaction, UnitAffectingCombat = oldReaction, oldFighting
+            for key in pairs(GEOMETRY) do settings["neutralPower" .. key] = nil end
+            settings.neutralPowerEnabled, settings.neutralPowerTextVisible, settings.neutralPowerTextMouseover = nil, nil, nil
+        end
+        NeutralRebind()
+        combat = true
+        powerText.SetAlpha, powerText.GetAlpha = setAlpha, getAlpha
+        powerText.CanBeAccessedInContext = bar.Text.CanBeAccessedInContext
+        settings.enemyPowerTextMouseover, settings.enemyPowerTextFadeIn, settings.enemyPowerTextFadeOut = nil, nil, nil
+        module:Refresh()
+    end
     hasPower, maximum, current = true, 100, 0
     NativeEvent("UNIT_MAXPOWER")
     assert(owned.alpha == 1 and owned.registeredUnit == "nameplate1" and powerText.text == "0 / 100" and created == 1,
@@ -3910,7 +4033,6 @@ do
         end
     end
     -- A label write that combat held back is made up for, although unit, bar plan and settings are the same by then.
-    local GEOMETRY = { Height = 7, Width = 16, OffsetX = 9, OffsetY = -4 }
     for key, value in pairs(GEOMETRY) do settings["neutralPower" .. key] = value end
     module:Refresh()
     owned.protected, reaction = true, 4

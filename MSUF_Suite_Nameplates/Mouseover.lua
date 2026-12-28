@@ -84,8 +84,7 @@ local function Writable(region)
     return NS.Public(allowed) and allowed == true
 end
 
-local function Alpha(region, record, target, duration)
-    if not Writable(region) then return false end
+local function SetWritableAlpha(region, record, target, duration)
     local current = record.alpha
     if record.running then
         if duration > 0 and target == record.target then return true end
@@ -102,7 +101,7 @@ local function Alpha(region, record, target, duration)
         return true
     end
     if not record.group then
-        if NS.InCombat() then return Alpha(region, record, target, 0) end
+        if NS.InCombat() then return Writable(region) and SetWritableAlpha(region, record, target, 0) end
         local cached = animations[region]
         if not cached then
             local group = region:CreateAnimationGroup()
@@ -137,15 +136,45 @@ local function ReleaseText(records, region)
     spareText[region] = record
 end
 
+local function RetryText(uf, region, record)
+    record.retry = true
+    if uf and NS.InCombat() and region == private.Power.TextRegion(uf) then M.pendingPlates[uf] = true end
+end
+
+local function RestoreText(records, region, record, uf)
+    if not record.original then return ReleaseText(records, region) end
+    record.rule, record.multiplier = nil, nil
+    if not Writable(region) or not SetWritableAlpha(region, record, record.original, 0) then
+        return RetryText(uf, region, record)
+    end
+    ReleaseText(records, region)
+end
+
+local function ReadAlpha(region)
+    local alpha = region:GetAlpha()
+    if NS.Finite(alpha) then return alpha end
+end
+
+local function RevealText(uf, region, record, over, instant)
+    local writable = Writable(region)
+    if writable and not record.original then
+        local alpha = ReadAlpha(region)
+        record.original, record.alpha = alpha, alpha
+        writable = alpha ~= nil
+    end
+    if not writable then return RetryText(uf, region, record) end
+    local rule = record.rule
+    local target = (rule.hidden or rule.mouse and not over) and 0 or record.original * (record.multiplier or 1)
+    local duration = not instant and rule.mouse and (over and rule.fadeIn or rule.fadeOut) or 0
+    record.retry = not SetWritableAlpha(region, record, target, duration)
+end
+
 local function Reveal(uf, over, instant)
     local records = plates[uf]
     if not records then return end
     for region, record in pairs(records) do
-        local rule = record.rule
-        local target = rule and (rule.hidden or rule.mouse and not over) and 0 or record.original * (record.multiplier or 1)
-        local duration = not instant and rule and rule.mouse and (over and rule.fadeIn or rule.fadeOut) or 0
-        record.retry = not Alpha(region, record, target, duration)
-        if not record.retry and not rule then ReleaseText(records, region) end
+        if record.rule then RevealText(uf, region, record, over, instant)
+        else RestoreText(records, region, record, uf) end
     end
     if not next(records) then plates[uf], spareRegions[uf] = nil, records end
 end
@@ -171,7 +200,7 @@ function Hover.ReleaseName(uf, label)
     local records = plates[uf]
     local record = records and records[label]
     if not record then return true end
-    if not Alpha(label, record, record.original, 0) then return false end
+    if not Writable(label) or not SetWritableAlpha(label, record, record.original, 0) then return false end
     ReleaseText(records, label)
     if pointerNames[uf] then StopTrackingName(uf) end
     return true
@@ -211,17 +240,47 @@ local function PointerTick()
     SetTextHovered(nil)
 end
 
-local function Claim(records, region, rule, multiplier)
-    if not rule and (not multiplier or multiplier == 1) or not Writable(region) then return end
+local function Claim(records, region, rule, multiplier, ownedPower)
+    if not rule and (not multiplier or multiplier == 1) then return end
+    if ownedPower then
+        if not region then return end
+    elseif not Writable(region) then
+        return
+    end
     local record = records[region]
     if not record then
-        local alpha = region:GetAlpha()
-        if not NS.Finite(alpha) then return end
+        -- Keep the owned label's rule even when its first alpha read must wait.
+        local alpha
+        if not ownedPower then
+            alpha = ReadAlpha(region)
+            if not alpha then return end
+        end
         record = spareText[region] or {}
         record.original, record.alpha = alpha, alpha
         records[region], spareText[region] = record, nil
     end
     record.rule, record.multiplier = rule or ALWAYS, multiplier
+    return record
+end
+
+-- Resource events can bind or retire just this label while other text is fading.
+function Hover.PowerChanged(uf, region, scope)
+    local records = plates[uf]
+    if scope then
+        local plan, fade = plans[scope], opacity[uf]
+        local rule, multiplier = plan and plan.power, fade and fade.power
+        if rule or multiplier and multiplier ~= 1 then
+            records = records or spareRegions[uf] or {}
+            plates[uf], spareRegions[uf] = records, nil
+            local record = Claim(records, region, rule, multiplier, true)
+            return RevealText(uf, region, record, textHovered == uf, true)
+        end
+    end
+    -- A new plate type without a rule can still owe the previous type's alpha.
+    local record = records and records[region]
+    if not record then return end
+    RestoreText(records, region, record, scope and uf)
+    if not next(records) then plates[uf], spareRegions[uf] = nil, records end
 end
 
 function Hover.Apply(uf, health, prefix, styled)
@@ -249,7 +308,7 @@ function Hover.Apply(uf, health, prefix, styled)
         Claim(records, health.LeftText, plan.hp, text)
         Claim(records, health.RightText, plan.hp, text)
         if plan.power or fade and fade.power then
-            Claim(records, private.Power.TextRegion(uf), plan.power, fade and fade.power)
+            Claim(records, private.Power.TextRegion(uf), plan.power, fade and fade.power, true)
         end
     end
     local changed = false
@@ -409,9 +468,7 @@ function Hover.Restore(uf)
     local records = plates[uf]
     if records then
         for region, record in pairs(records) do
-            record.rule, record.multiplier = nil, nil
-            record.retry = not Alpha(region, record, record.original, 0)
-            if not record.retry then ReleaseText(records, region) end
+            RestoreText(records, region, record)
         end
         if not next(records) then plates[uf], spareRegions[uf] = nil, records end
     end

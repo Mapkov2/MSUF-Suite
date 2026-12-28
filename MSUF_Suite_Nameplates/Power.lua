@@ -102,7 +102,7 @@ local function OnEnemyPowerChanged(bar, _, unit, token)
     WriteEnemyPower(bar, unit, bar.enemyPowerSmooth or bar.enemyPowerChunked)
 end
 
-local function ReleaseEnemyBar(bar)
+local function ReleaseEnemyBar(bar, uf)
     if not bar or not bar.enemyPowerUnit then return end
     StopEnemyUpdates(bar)
     bar.enemyPowerUnit, bar.enemyPowerMaximum = nil, nil
@@ -112,12 +112,13 @@ local function ReleaseEnemyBar(bar)
     -- An alpha write can retire the owned row even if the anchor later
     -- becomes protected. The next occupant seeds a fresh, immediate value.
     bar:SetAlpha(0)
+    if bar.enemyPowerTextMode then private.Mouseover.PowerChanged(uf, bar.enemyPowerText) end
 end
 
 function Power.RestoreEnemy(uf)
     local state = enemyBars[uf]
     if not state then return end
-    ReleaseEnemyBar(state.bar)
+    ReleaseEnemyBar(state.bar, uf)
     state.unit, state.plan = nil, nil
 end
 
@@ -170,13 +171,13 @@ local function SetEnemyMaximum(bar, maxPower)
     end
 end
 
-local function RefreshEnemyResource(state, health, unit, source)
-    if state.unit ~= unit or state.source ~= source then ReleaseEnemyBar(state.bar) end
+local function RefreshEnemyResource(state, health, unit, source, uf)
+    if state.unit ~= unit or state.source ~= source then ReleaseEnemyBar(state.bar, uf) end
     local powerType, token = Enemy.Resource(source)
     local maxPower = UnitPowerMax(unit, powerType)
     state.unit, state.source = unit, source
     if NS.Public(maxPower) and (type(maxPower) ~= "number" or maxPower <= 0) then
-        ReleaseEnemyBar(state.bar)
+        ReleaseEnemyBar(state.bar, uf)
         return
     end
     local displayedType = powerType
@@ -187,7 +188,7 @@ local function RefreshEnemyResource(state, health, unit, source)
     if UnitHasPowerType and NS.Public(displayedType) and type(displayedType) == "number" then
         local hasPower = UnitHasPowerType(unit, displayedType)
         if NS.Public(hasPower) and hasPower == false then
-            ReleaseEnemyBar(state.bar)
+            ReleaseEnemyBar(state.bar, uf)
             return
         end
     end
@@ -232,7 +233,7 @@ function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource, scope)
     end
     local refresh = refreshResource or state.unit ~= unit or state.source ~= plan.source
     local maximum
-    if refresh then bar, maximum = RefreshEnemyResource(state, health, unit, plan.source) end
+    if refresh then bar, maximum = RefreshEnemyResource(state, health, unit, plan.source, uf) end
     state.plan = plan
     if not bar or not refresh and not bar.enemyPowerUnit then return end
     if move then Enemy.Place(bar, health, bottom, plan) end
@@ -266,6 +267,7 @@ function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource, scope)
         bar.enemyPowerUnit = unit
         if bar.enemyPowerVisible then StartEnemyUpdates(bar) end
         bar:SetAlpha(1)
+        if refreshResource and bar.enemyPowerTextMode then private.Mouseover.PowerChanged(uf, bar.enemyPowerText, scope) end
     elseif bar.enemyPowerListening and (refresh or changedText or wasSmooth and not bar.enemyPowerSmooth) then
         WriteEnemyPower(bar, unit)
     end
