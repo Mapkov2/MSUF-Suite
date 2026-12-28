@@ -331,7 +331,21 @@ local function SkinOverlayControls(state, frame)
     end
 end
 
+local QUEST_TABS_JOB = "world-map-quest-tabs"
+local TABS_DIRTY, TABS_QUEUED = 1, 2
+
+local function ClearPendingTabs(state)
+    local queued = state.questTabsPending == TABS_QUEUED
+    state.questTabsPending = nil
+    if not queued then return end
+    for _, other in pairs(activeFrames) do
+        if other.questTabsPending == TABS_QUEUED then return end
+    end
+    NS.CombatGate.Cancel(QUEST_TABS_JOB)
+end
+
 local function SkinQuestTabs(state, questLog)
+    if state.questTabsPending then ClearPendingTabs(state) end
     local displayMode = Field(questLog, "displayMode")
     for index = 1, #QUEST_TABS do
         local tab = Field(questLog, QUEST_TABS[index])
@@ -460,6 +474,26 @@ local function OnQuestLogUpdated()
     end
 end
 
+-- A hidden or unreadable map still needs paint, but its job has been consumed.
+local function ReplayQuestTabs()
+    local locked = NS.IsCombatLocked()
+    for frame, state in pairs(activeFrames) do
+        if state.questTabsPending == TABS_QUEUED then
+            if not locked and Safety.Read(frame, "IsVisible") == true then
+                state.questTabsPending = nil
+                SkinQuestTabs(state, Field(frame, "QuestLog"))
+            else
+                state.questTabsPending = TABS_DIRTY
+            end
+        end
+    end
+end
+
+local function QueueQuestTabs(state)
+    state.questTabsPending = TABS_QUEUED
+    NS.CombatGate.RunOrDefer(QUEST_TABS_JOB, ReplayQuestTabs)
+end
+
 -- WorldMapMixin:OnShow sets the player's map first, which can rebuild the
 -- navigation bar. The rest of the window keeps what this skin generation
 -- applied: the quest log's display-mode callback covers its panels, and
@@ -467,10 +501,18 @@ end
 -- when that hook stays quiet, take their pass now.
 function WorldMapSkin:OnWorldMapShown()
     for frame in pairs(activeFrames) do MarkMapReady(frame) end
-    if NS.IsCombatLocked() then return NS.WorldMapQuests.QueueCombatRefresh() end
+    if NS.IsCombatLocked() then
+        for _, state in pairs(activeFrames) do
+            if state.questTabsPending == TABS_DIRTY then QueueQuestTabs(state) end
+        end
+        return NS.WorldMapQuests.QueueCombatRefresh()
+    end
     for frame, state in pairs(activeFrames) do
         if state.active then
             if state.generation == Kit.SkinGeneration() then
+                if state.questTabsPending and Safety.Read(frame, "IsVisible") == true then
+                    SkinQuestTabs(state, Field(frame, "QuestLog"))
+                end
                 SkinNavBar(state, Field(frame, "NavBar"))
                 NS.Registry.QueueJob(OnQuestLogUpdated)
             else
@@ -493,9 +535,15 @@ local function OnQuestLogUpdatedHook()
 end
 
 local function PaintQuestLogMode()
-    if NS.IsCombatLocked() then return end
+    local locked = NS.IsCombatLocked()
     for frame, state in pairs(activeFrames) do
-        if state.active then SkinQuestLog(state, Field(frame, "QuestLog")) end
+        if state.active then
+            if not locked then
+                SkinQuestLog(state, Field(frame, "QuestLog"))
+            elseif state.generation and state.questTabsPending ~= TABS_QUEUED then
+                QueueQuestTabs(state)
+            end
+        end
     end
 end
 
@@ -625,6 +673,7 @@ function WorldMapSkin.Disable(frame, owner)
         state.generation = nil
         state.questRows = Kit.WeakSet()
         activeFrames[frame] = nil
+        if state.questTabsPending then ClearPendingTabs(state) end
         for _, record in pairs(questHovers) do
             if record.state == state then record.enabled, record.suppressed = false, false end
         end

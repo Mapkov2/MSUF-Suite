@@ -407,6 +407,114 @@ local function CheckZoneFolds(NS, Frame, map, scroll, contents, row, active, Hol
     end
 end
 
+local function CheckQuestTabReplay(H, surfaces, setCombat)
+    local NS, Frame = H.NS, H.Frame
+    NS.DB.skins.worldMap, NS.DB.questLog.layout = true, "blizzard"
+    H.Load("../MSUF_Suite/Appearance/CombatGate.lua")
+    local gate = H.frames[#H.frames]
+    H.Load("Core/Registry.lua")
+    local map, log = Frame(UIParent, true), Frame()
+    map.QuestLog, log.parent, log.displayMode = log, map, 0
+    local tabs = { Frame(log), Frame(log), Frame(log) }
+    log.QuestsTab, log.EventsTab, log.MapLegendTab = unpack(tabs)
+    for index, tab in ipairs(tabs) do
+        tab.displayMode, tab.SelectedTexture = index - 1, tab:CreateTexture()
+    end
+    local function Select(mode)
+        log.displayMode = mode
+        EventRegistry:TriggerEvent("QuestLog.SetDisplayMode", mode)
+    end
+    local function ExpectMode(mode, message)
+        for _, tab in ipairs(tabs) do
+            local role = tab.displayMode == mode and "navigationActive" or "navigation"
+            Check(surfaces[tab].role == role and tab.SelectedTexture:GetAlpha() == 0, message)
+        end
+    end
+    local function Regen()
+        setCombat(false, false)
+        gate:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    end
+
+    Check(NS.WorldMapSkin.Apply(map), "quest tab skin failed to attach")
+    EventRegistry:TriggerEvent("WorldMapOnShow")
+    NS.Registry.FlushStartupLayout()
+    Select(2)
+    ExpectMode(2, "out-of-combat legend did not paint inline")
+    Select(0)
+    local passes, ensure = 0, NS.Surface.Ensure
+    NS.Surface.Ensure = function(target, ...)
+        if target == tabs[1] then passes = passes + 1 end
+        return ensure(target, ...)
+    end
+    setCombat(true, true)
+    Select(2)
+    NS.Registry.FlushStartupLayout()
+    ExpectMode(0, "quest tabs changed in combat")
+    Regen()
+    ExpectMode(2, "quest tabs retained the pre-combat selection after regen")
+    Check(passes == 1, "legend recovery painted more than once")
+
+    setCombat(true, false)
+    Select(0)
+    setCombat(true, true)
+    NS.Registry.FlushStartupLayout()
+    Select(2)
+    Select(1)
+    setCombat(true, false)
+    gate:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    setCombat(true, true)
+    gate:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    Check(passes == 1, "quest tabs painted across a new lockdown")
+    Regen()
+    ExpectMode(1, "batched tab changes lost the final mode")
+    Check(passes == 2, "combat burst repeated the tab paint")
+
+    setCombat(true, true)
+    Select(0)
+    map:Hide()
+    NS.Registry.FlushStartupLayout()
+    Regen()
+    Check(passes == 2, "closed map repainted its tabs")
+    map:Show()
+    EventRegistry:TriggerEvent("WorldMapOnShow")
+    NS.Registry.FlushStartupLayout()
+    ExpectMode(0, "reopened map lost the pending quest selection")
+    setCombat(true, true)
+    Select(2)
+    NS.Registry.FlushStartupLayout()
+    setCombat(false, false)
+    Check(NS.WorldMapSkin.Disable(map), "pending quest mode prevented release")
+    Regen()
+    Check(passes == 3 and tabs[1].SelectedTexture:GetAlpha() == 1, "stale mode repainted a released map")
+    Check(NS.WorldMapSkin.Apply(map), "quest tab skin failed to reattach")
+    ExpectMode(2, "reactivation used an obsolete quest mode")
+    local _, secret = debug.getupvalue(issecretvalue, 1)
+    Check(issecretvalue(secret), "missing secret visibility fixture")
+    local visible = map.IsVisible
+    setCombat(true, true)
+    Select(0)
+    NS.Registry.FlushStartupLayout()
+    map.IsVisible = function() return secret end
+    Regen()
+    map.IsVisible = visible
+    ExpectMode(2, "secret map visibility triggered a tab update")
+    setCombat(true, true)
+    Select(1)
+    NS.Registry.FlushStartupLayout()
+    Regen()
+    ExpectMode(1, "second combat lost the current quest tab after secret visibility")
+
+    setCombat(true, true)
+    Select(0)
+    NS.Registry.FlushStartupLayout()
+    setCombat(false, false)
+    Select(2)
+    ExpectMode(2, "an unlocked selection did not supersede combat")
+    Check(NS.CombatGate.GetPendingCount() == 0, "superseded quest tab work survived")
+    Regen()
+    NS.WorldMapSkin.Disable(map)
+end
+
 local function Run(flavor)
     arg[2], arg[3] = flavor, "coverage"
     local H = assert(loadfile(root .. "/tools/tests/suite_skin_menu_transitions_contract.lua"))()
@@ -1096,6 +1204,9 @@ local function Run(flavor)
     Check(#created > framesBefore, "contract did not exercise owned visual creation")
     _G.WorldMapFrame, _G.QuestLogQuests_Update, _G.QuestUtilsOverrides = nil, nil, nil
     _G.VoiceOver, _G.QuestScrollFrame = nil, nil
+    if not forever then
+        CheckQuestTabReplay(H, surfaces, function(active, locked) combat, lockdown = active, locked end)
+    end
     Menu = oldMenu
 end
 
