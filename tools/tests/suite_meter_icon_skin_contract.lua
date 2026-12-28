@@ -84,6 +84,30 @@ c.iconSkin = "CUSTOM"
 local win = Draw()
 local row = win.rows[1]
 assert(not row.iconSkinHost and row.iconBorder:IsShown() and paints == 0, "CUSTOM paints or allocates")
+do
+    local live = { body = stage, capacity = 2, rows = {}, paintedRows = 0, meterType = D.TYPE.DamageDone }
+    local session = { maxAmount = 100, totalAmount = 100 }
+    local source = { name = "Player", classFilename = "WARRIOR", totalAmount = 100, amountPerSecond = 10 }
+    local total, combat = M.style.totalRow, M.inCombat
+    M.style.totalRow, M.inCombat = true, true
+    assert(D.PaintTotal(live, session, 2) == 1)
+    local first = live.rows[1]
+    assert(first.class == false and not first.icon:IsShown() and not first.iconBorder:IsShown(), "total retains icon border")
+    D.StyleRow(first)
+    assert(not first.iconBorder:IsShown(), "restyle exposed an empty border")
+    D.PaintSource(first, source, 1, session, live)
+    assert(first.icon:IsShown() and first.iconBorder:IsShown(), "reused total lost player border")
+    D.UnitIcon(first, 0, "", D.ICON.CLASS)
+    assert(not first.icon:IsShown() and not first.iconBorder:IsShown(), "missing class retains border")
+    c.iconBorder = false
+    D.StyleRow(first)
+    D.PaintSource(first, source, 1, session, live)
+    assert(first.icon:IsShown() and not first.iconBorder:IsShown(), "reuse restored disabled border")
+    c.iconBorder = true
+    D.StyleRow(first)
+    assert(first.iconBorder:IsShown(), "unchanged player lost re-enabled border")
+    M.style.totalRow, M.inCombat = total, combat
+end
 c.iconSkin = "DEFAULT"
 Draw()
 assert(row.iconSkinHost and row.iconSkinHost:IsShown() and not row.iconBorder:IsShown(), "full skin did not replace border")
@@ -149,6 +173,19 @@ assert(not row.iconSkinHost:IsShown() and row.iconBorder:IsShown(), "incompatibl
 c.iconSkin = "CUSTOM"
 Draw()
 assert(not row.iconSkinHost:IsShown() and row.iconBorder:IsShown(), "reset did not restore existing border")
+D.PaintSpell(row, hiddenSpell, session, win.meterType, "WARRIOR")
+assert(not row.iconBorder:IsShown(), "secret spell leaves an empty border")
+D.UnitIcon(row, 132355, "WARRIOR", D.ICON.SPEC)
+assert(row.iconBorder:IsShown(), "reused secret spell lost its border")
+local getTexture = C_Spell.GetSpellTexture
+C_Spell.GetSpellTexture = function() end
+D.PaintSpell(row, { spellID = 1, totalAmount = 5, amountPerSecond = 1 }, session, win.meterType, "WARRIOR")
+C_Spell.GetSpellTexture = getTexture
+assert(not row.icon:IsShown() and not row.iconBorder:IsShown(), "missing spell texture retains border")
+D.UnitIcon(row, 132355, "WARRIOR", D.ICON.SPEC)
+assert(row.iconBorder:IsShown() and not row.iconSkinHost:IsShown(), "recycled spell restored inactive skin")
+D.PaintRecap(row, { event = "SPELL_DAMAGE", amount = 5, currentHP = 10 }, { maxHealth = 100 })
+assert(not row.icon:IsShown() and not row.iconBorder:IsShown(), "missing recap texture retains border")
 if hostRoot then
     local shadow, gloss = false, false
     for _, art in ipairs(textures) do

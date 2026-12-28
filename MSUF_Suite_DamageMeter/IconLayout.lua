@@ -59,14 +59,16 @@ function D.StyleIconSkin(row, hasIcon, size)
         row.iconSkinLook, row.iconSkinW, row.iconSkinH = look, w, h
         row.iconSkinApplied = P.NS.HostBridge.PaintIconSkin(host, look, w, h, row.icon) == true
     end
-    SkinShown(row, hasIcon and row.iconSkinApplied == true)
-    if row.iconSkinApplied and row.iconBorder then row.iconBorder:Hide() end
+    SkinShown(row, hasIcon and row.iconShown and row.iconSkinApplied == true)
 end
 
 function D.SetIconShown(row, shown)
-    if row.iconShown ~= shown then
-        row.iconShown = shown
-        row.icon:SetShown(shown)
+    if row.iconShown == shown then return end
+    row.iconShown = shown
+    row.icon:SetShown(shown)
+    if row.activeIconBorder then
+        row.activeIconBorder:SetShown(shown)
+    elseif row.iconSkinHost then
+        SkinShown(row, shown and row.iconSkinApplied == true)
     end
-    if row.iconSkinHost then SkinShown(row, shown and row.iconSkinApplied == true) end
 end

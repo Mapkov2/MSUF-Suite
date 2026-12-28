@@ -158,6 +158,7 @@ function D.CreateRow(parent, win, kind)
     D.CreateRowSurfaces(row)
     row.track = S.CreateTexture(bar, nil, "BACKGROUND")
     row.icon = S.CreateTexture(row.iconHost or row, nil, "ARTWORK")
+    row.iconShown = true
     row.rankText = S.CreateFontString(row.nameHost or bar, nil, "OVERLAY")
     row.nameText = S.CreateFontString(row.nameHost or bar, nil, "OVERLAY")
     row.valueText = S.CreateFontString(row.valueHost or bar, nil, "OVERLAY")
@@ -190,7 +191,7 @@ function D.AnchorRow(row, parent, slot)
 end
 
 function D.ClearMemo(row)
-    row.rank, row.rawName, row.class, row.iconKey, row.iconZoom, row.iconShown, row.spellID = nil, nil, nil, nil, nil, nil, nil
+    row.rank, row.rawName, row.class, row.iconKey, row.iconZoom, row.spellID = nil, nil, nil, nil, nil, nil
     row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
     row.percentPainted, row.heatGen, row.spellPet = nil, nil, nil
     row.mMax, row.mVal, row.full, row.mDeath = nil, nil, nil, nil
@@ -262,7 +263,7 @@ local function StyleRowBorder(row, hasIcon)
         D.PaintBorder(holder, holder.edges, holder, spec)
         holder:Show()
     elseif row.fillBorder then row.fillBorder:Hide() end
-    if c.iconBorder and hasIcon then
+    if c.iconBorder and hasIcon and not row.iconSkinApplied then
         local holder = RowEdges(row, "iconBorder", row.iconHost or bar)
         if row.iconHost then holder:SetFrameLevel(row.iconHost:GetFrameLevel() + 1) end
         holder:ClearAllPoints()
@@ -272,8 +273,9 @@ local function StyleRowBorder(row, hasIcon)
             holder:SetPoint("BOTTOMRIGHT", row.icon, "BOTTOMRIGHT", iconSpec.gap, -iconSpec.gap)
         end
         D.PaintBorder(holder, holder.edges, holder, iconSpec)
-        holder:Show()
-    elseif row.iconBorder then row.iconBorder:Hide() end
+        if not row.activeIconBorder then holder:SetShown(row.iconShown) end
+        return holder
+    elseif row.activeIconBorder and row.iconShown then row.activeIconBorder:Hide() end
 end
 
 local function StyleRowText(row, list, left, right)
@@ -337,8 +339,8 @@ function D.StyleRow(row)
     end
     D.StyleRowSurfaces(row)
     StyleGradient(bar, style)
-    StyleRowBorder(row, hasIcon)
     D.StyleIconSkin(row, hasIcon, size)
+    row.activeIconBorder = StyleRowBorder(row, hasIcon)
     D.StyleRowSeparators(row, hasIcon)
     row.track:ClearAllPoints()
     row.track:SetAllPoints(bar)
