@@ -1,29 +1,31 @@
 local _, Suite = ...
--- Host-owned settings and runtime providers enter through this bridge.
 local HostBridge = {}
 Suite.HostBridge = HostBridge
 
 local HOST_API_VERSION = 1
 local coreAPI
 
--- Catalog and factory preview share the live host namespace; do not cache
--- a missing or late-published older host export.
+-- Catalog and factory preview need the live namespace when a host publishes its exports late.
 local function HostNamespace() return _G.MSUF_NS end
 HostBridge.Namespace = HostNamespace
 
--- The table MSUF publishes as MSUF_HostAPI (any version), else nil.
 local function HostTable()
     local api = _G.MSUF_HostAPI
     if type(api) == "table" then return api end
     return nil
 end
 
--- A host version can publish just part of an optional feature.
+-- Older hosts can publish only part of a feature, such as LOCALE without GetEffectiveLocale.
 local function HostMethod(api, name)
     return api and type(api[name]) == "function"
 end
 
--- MSUF_HostAPI when it is v1 or newer, else nil.
+function HostBridge.EffectiveLocale()
+    local host = HostBridge.Namespace()
+    if not host then return end
+    return HostMethod(host, "GetEffectiveLocale") and host.GetEffectiveLocale() or host.LOCALE
+end
+
 local function CoreAPI()
     if not coreAPI then
         local api = HostTable()
@@ -34,11 +36,9 @@ local function CoreAPI()
     end
     return coreAPI
 end
--- For the bridge's other files (HostBridgeScale.lua).
 HostBridge.CoreAPI = CoreAPI
 
--- The optional host font follows late publication and later font changes.
--- No bundled fallback here: skin typography keeps its own saved face.
+-- Read the current host font on demand. A missing font leaves each skin's saved face intact.
 function HostBridge.HostFontPath()
     local getter = _G.MSUF_GetFontPath
     if type(getter) ~= "function" then return nil end

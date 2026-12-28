@@ -31,7 +31,7 @@ assert(row.text.width >= row.text:GetUnboundedStringWidth() and row.sub.width ==
     and row.status.y <= -3 - 17 - 14 and row._placeH >= -row.status.y + 17, "long status erased the home title")
 
 -- Heading has already translated the key. Only English menus need the long section name.
-local function CheckSection(client, host, key, translated, expected)
+local function CheckSection(client, host, key, translated, expected, lateHost)
     local function Frame()
         return { CreateTexture = Frame, SetPoint = Noop, ClearAllPoints = Noop, SetHeight = Noop,
             SetJustifyH = Noop, SetWordWrap = Noop, SetMaxLines = Noop, SetNonSpaceWrap = Noop,
@@ -40,6 +40,11 @@ local function CheckSection(client, host, key, translated, expected)
     end
     local scope = setmetatable({ CreateFrame = Frame, GetTime = function() return 1 end,
         GetLocale = function() return client end }, { __index = _G })
+    scope._G, scope.MSUF_NS = scope, host
+    local suite = {}
+    local bridge = assert(loadfile(arg[1] .. "/MSUF_Suite/Core/HostBridge.lua", "t", scope))
+    if setfenv then setfenv(bridge, scope) end
+    bridge("MSUF_Suite", suite)
     local white = { 1, 1, 1 }
     local theme = { colors = { accent = white, text = white, muted = white }, ApplyMenuFont = Noop,
         controlHeights = { switchList = 16, buttonMini = 20 }, EditorRole = Noop }
@@ -49,7 +54,7 @@ local function CheckSection(client, host, key, translated, expected)
         return font
     end
     local options = { M = {}, T = theme, SetTranslatedText = P.SetTranslatedText,
-        Suite = { HostBridge = { Namespace = function() return host end } },
+        Suite = suite,
         BasicsPanel = { Surface = Noop, AttachScroll = function(panel) panel.clip, panel.content = Frame(), Frame() end } }
     for _, name in ipairs({ "ElementList.lua", "ElementListOptions.lua" }) do
         local chunk = assert(loadfile(menu .. name, "t", scope))
@@ -58,9 +63,18 @@ local function CheckSection(client, host, key, translated, expected)
     end
     local model = { OPTIONS = { dimOff = true }, LIST = {}, GROUPS = {
         { id = "section", title = key, section = true }, { id = "ordinary", title = key } } }
-    local headers = options.ElementList.Build(Frame(), {}, model, {}).headers
-    assert(headers.ordinary.title.text == translated, "ordinary heading lost its translation")
-    assert(headers.section.title.text == expected, client .. " section showed " .. headers.section.title.text .. " instead of " .. expected)
+    local function CheckHeadings(wanted)
+        local headers = options.ElementList.Build(Frame(), {}, model, {}).headers
+        assert(headers.ordinary.title.text == translated, "ordinary heading lost its translation")
+        assert(headers.section.title.text == wanted, client .. " section showed " .. headers.section.title.text .. " instead of " .. wanted)
+    end
+    CheckHeadings(expected)
+    if lateHost then
+        scope.MSUF_NS = lateHost
+        CheckHeadings(translated)
+        scope.MSUF_NS = nil
+        CheckHeadings(translated)
+    end
 end
 local german = { GetEffectiveLocale = function() return "deDE" end, PendingLocale = "enUS" }
 CheckSection("enUS", german, "Bars", "Balken", "Balken")
@@ -72,3 +86,10 @@ CheckSection("deDE", { GetEffectiveLocale = function() return "enUS" end }, "Ind
 CheckSection("frFR", { LOCALE = "enGB" }, "Indicators", "Icons", "Indicators")
 CheckSection("enGB", nil, "Indicators", "Icons", "Indicators")
 CheckSection("deDE", {}, "Bars", "Balken", "Balken")
+
+-- The active value wins over an older field. An absent bridge result must not poison the cache.
+CheckSection("enUS", { LOCALE = "deDE", GetEffectiveLocale = function() return nil end }, "Bars", "Balken", "Balken")
+local reads = 0
+local late = { LOCALE = "enUS", GetEffectiveLocale = function() reads = reads + 1 return "deDE" end }
+CheckSection("enUS", nil, "Bars", "Balken", "Bars", late)
+assert(reads == 1, "late host language was missed or read repeatedly")

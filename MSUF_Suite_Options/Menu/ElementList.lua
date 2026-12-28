@@ -705,10 +705,7 @@ end
 local sectionLocale
 -- Section labels are passive. The muted explanation for dimmed homes keeps its own style.
 local function StyleSection(header, title)
-    if not sectionLocale then
-        local host = P.Suite.HostBridge.Namespace()
-        sectionLocale = host and (host.GetEffectiveLocale and host.GetEffectiveLocale() or host.LOCALE)
-    end
+    if not sectionLocale then sectionLocale = P.Suite.HostBridge.EffectiveLocale() end
     local color, locale = Accent(), sectionLocale or GetLocale()
     header:EnableMouse(false)
     header.baseHeight, header.labelInset, header.fitCaption = 24, 16, FitCaption
