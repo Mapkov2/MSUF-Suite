@@ -3039,12 +3039,6 @@
    "symbol": "GetTime"
   },
   {
-   "file": "MSUF_Suite_Options/Menu/PreviewResize.lua",
-   "kind": "state",
-   "reason": "The stub menu worlds of the contracts have no IsAltKeyDown (every client has it); a grip gesture then keeps its Look pull.",
-   "symbol": "IsAltKeyDown"
-  },
-  {
    "file": "MSUF_Suite_Options/Menu/PreviewToolbar.lua",
    "kind": "addon",
    "reason": "Preview views work as ordinary buttons if Menu2 widgets do not offer the animated selection highlight.",

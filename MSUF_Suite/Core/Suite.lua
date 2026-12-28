@@ -607,7 +607,7 @@ local function CheckValues(spec, values)
 end
 local function StoreValues(spec, id, clean, replace, bundle)
     local config, meter = S.Config(id), id == "damageMeter" and S.instances[id]
-    if meter and meter.BeforeSettingsWrite then meter:BeforeSettingsWrite(config, clean, replace, bundle) end
+    if meter then meter:BeforeSettingsWrite(config, clean, replace, bundle) end
     if replace then for key in pairs(config) do config[key] = nil end end
     for key, value in pairs(clean) do config[key] = value end
     if not replace and spec.rules.classStyle and clean.classStyle == nil then
