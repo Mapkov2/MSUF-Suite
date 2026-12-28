@@ -22,7 +22,9 @@ function Preview.ButtonMetrics(ui, size, gap, percent)
     local pixel = Preview.PixelUnit()
     local width, spacing, height, rowStep = Suite.ActionBarButtonMetrics(size, gap, percent, pixel)
     m = { size = size, gap = gap, percent = percent, width = width, spacing = spacing, height = height, rowStep = rowStep }
-    if pixel then ui.buttonMetrics = m end
+    -- The corner map uses the same root grid. Retry an unreadable sample on the next paint.
+    ui.rowPixel = pixel or false
+    ui.buttonMetrics = pixel and m or nil
     return m
 end
 

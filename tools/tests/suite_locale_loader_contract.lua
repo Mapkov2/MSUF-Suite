@@ -99,6 +99,17 @@ for _, locale in ipairs(locales) do
         end
     end
 end
+-- Units belong to the translated format, even in the value pair recorded for Undo.
+do
+    local page = { M = {}, Suite = { IsSecret = function() return false end, HostBridge = { MenuAction = function() end } } }
+    function page.Tr(key) return key == "%s px" and "%s pixels" or key end
+    assert(loadfile(root .. "/MSUF_Suite_Options/Menu/StepLabels.lua"))("MSUF_Suite_Options", page)
+    local rule = { key = "bar12CooldownSize" }
+    assert(page.StepValue("actionbars", rule, 16) == "16 pixels", "pixel unit bypassed the translated format")
+    assert(page.StepValue("actionbars", { key = "bar1Spacing" }, 1.5) == "1.50 pixels")
+    assert(page.StepValue("actionbars", { key = "bar1HeightPercent" }, 70) == "70")
+    assert(page.StepValue("chat", rule, 16) == "16")
+end
 Run("xxXX", false, true, "normal", "deDE")
 Run(nil, false, false, "normal", "enUS")
 -- Boot the actual Core through installer/profile providers in every language on both clients.

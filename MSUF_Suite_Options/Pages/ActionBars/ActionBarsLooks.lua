@@ -278,6 +278,8 @@ local function Measure(bar, c, scale, pixel)
     return p, n, vertical, columns, rows, r, size, gap, height, rowStep
 end
 
+Looks.Measure = Measure
+
 local function PaintBar(bar, c, look, s)
     local p, n, vertical, columns, rows, r, size, gap, height, rowStep = Measure(bar, c, s)
     local index, width, tall = bar.index, bar.screenBox.w, bar.screenBox.h

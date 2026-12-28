@@ -399,6 +399,27 @@ do
     end
 end
 
+-- A bar is laid out where its visibility shows: "Rows and size" opens with the choice of "When shown", one owner for both.
+do
+    mod.adapter.SetScope("bar3")
+    local record = mod.registry.Setting("bar3Visibility.layout")
+    Check(record and record.editor and Adapter.Editors[record.editor] ~= nil, "Rows and size does not show when the bar shows")
+    local holder = F.env.CreateFrame("Frame", nil, ui.body)
+    holder:SetSize(320, 60)
+    local shown = { frame = holder, widgets = {}, spec = { keys = { "bar3Visibility.layout" }, record = record } }
+    local height = Adapter.Editors[record.editor]({ ctx = M.cache.suite_actionbars.context, controlWidth = 300,
+        sectionId = "suite_actionbars_actionBar_size", ui = ui }, shown, shown.spec)
+    local list = shown.widgets[1]
+    Check(height < 0 and list and list.GetValue, "Rows and size has no visibility choice")
+    local before = { P.Get("actionbars", "bar3UseGlobalVisibility"), P.Get("actionbars", "bar3Visibility") }
+    local steps = #M.historyUndo
+    list._msuf2OnValueChanged(2)
+    Check(P.Get("actionbars", "bar3UseGlobalVisibility") == false and P.Get("actionbars", "bar3Visibility") == 1
+        and #M.historyUndo == steps + 1, "Always is not one step on bar 3")
+    assert(P.SetMany("actionbars", { bar3UseGlobalVisibility = before[1], bar3Visibility = before[2] }))
+    holder:Hide()
+    mod.adapter.SetScope("bar1")
+end
 -- 5. arrangement tiles on bar 1.
 local ctx = M.cache.suite_actionbars.context
 local row = { frame = F.env.CreateFrame("Frame", nil, F.env.UIParent), widgets = {} }
@@ -439,6 +460,81 @@ local found = {}
 local function Finding(ok, message)
     checks = checks + 1
     if not ok then found[#found + 1] = message end
+end
+local function TrackAlpha(cell)
+    local color = cell.SetColorTexture
+    function cell:SetColorTexture(r, g, b, a)
+        self.sampleAlpha = a
+        color(self, r, g, b, a)
+    end
+end
+do
+    -- Five buttons leave a short row. The three-button row and the short one start at the chosen corner.
+    for corner = 1, 4 do
+        P.SetMany(ID, { bar1Buttons = 5, bar1Rows = 2, bar1Vertical = false, bar1Start = corner })
+        M.Refresh(ctx)
+        local cells = tiles[2].cells
+        local _, _, _, x1, y1 = cells[1]:GetPoint(1)
+        local _, _, _, x2 = cells[2]:GetPoint(1)
+        local _, _, _, x4, y4 = cells[4]:GetPoint(1)
+        Finding(x1 == x4 and (x1 > x2) == (corner % 2 == 0) and (y1 < y4) == (corner > 2),
+            "two-row tile ignores the first button corner " .. corner)
+    end
+    -- In a full 6 x 2 grid the outline never changes. The first two buttons must show the start and fill direction.
+    local cells = tiles[2].cells
+    for _, cell in ipairs(cells) do TrackAlpha(cell) end
+    for _, vertical in ipairs({ false, true }) do
+        for _, corner in ipairs({ 1, 4 }) do
+            P.SetMany(ID, { bar1Buttons = 12, bar1Rows = 2, bar1Vertical = vertical, bar1Start = corner })
+            M.Refresh(ctx)
+            local _, _, _, x1, y1 = cells[1]:GetPoint(1)
+            local _, _, _, x2, y2 = cells[2]:GetPoint(1)
+            local _, _, _, x12, y12 = cells[12]:GetPoint(1)
+            Finding(cells[1].sampleAlpha > cells[2].sampleAlpha and cells[2].sampleAlpha > cells[3].sampleAlpha
+                and (x1 == x2) == vertical and (y1 ~= y2) == vertical and (x1 < x12) == (corner == 1)
+                and (y1 > y12) == (corner == 1), "full tile hides its first button or fill direction")
+        end
+    end
+    P.Set(ID, "bar1Start", 1)
+end
+do
+    -- Under the pointer *and* in combat is the only visible state. Check the miniature, not just the large preview.
+    local env = { ctx = ctx, controlWidth = 340, sectionId = "suite_actionbars_actionBar_size", ui = ui }
+    local frame = F.env.CreateFrame("Frame", nil, F.env.UIParent)
+    local create, cells = frame.CreateTexture, {}
+    function frame:CreateTexture(...)
+        local cell = create(self, ...)
+        TrackAlpha(cell)
+        cells[#cells + 1] = cell
+        return cell
+    end
+    local config, enum = P.S.Config(ID), P.Suite.ActionBarEnum
+    local before = {}
+    for key, value in pairs({ bar1Visibility = enum.VISIBILITY.CUSTOM, bar1UseGlobalVisibility = false,
+        bar1CondCombine = enum.COMBINE.ALL, bar1CondCombat = enum.CONDITION.YES, bar1CondMouseover = true,
+        bar1Alpha = 100, bar1FadeAlpha = 0 }) do
+        before[key] = { config[key] }
+        config[key] = value
+    end
+    local text, hover = P.Text
+    function P.Text(parent, label, ...)
+        local font = text(parent, label, ...)
+        if parent == frame and label == "Mouseover" then hover = font end
+        return font
+    end
+    Adapter.Editors.shownHere(env, { frame = frame, widgets = {} }, { keys = { "bar1Visibility.layout" } })
+    P.Text = text
+    local last = #cells
+    Check(hover and last >= 18, "missing visibility miniature")
+    Finding(hover:GetText():find("CombatIcon", 1, true) and hover:GetText():find(P.Tr("Mouseover"), 1, true),
+        "combined mouseover sample lacks the combat indicator or its translated label")
+    Finding(cells[last].sampleAlpha > cells[last - 6].sampleAlpha and cells[last].sampleAlpha > cells[last - 12].sampleAlpha,
+        "all three miniature bars are dark when combat and mouseover are both required")
+    config.bar1CondMouseover = false
+    M.Refresh(ctx)
+    Finding(cells[last].sampleAlpha < cells[last - 6].sampleAlpha, "ordinary combat leaked into the mouseover sample")
+    Finding(hover:GetText() == P.Tr("Mouseover"), "ordinary mouseover kept the combat indicator")
+    for key, undo in pairs(before) do config[key] = undo[1] end
 end
 -- A tile whose shape the button count cannot make is off and writes nothing; one tile is marked.
 P.SetMany(ID, { bar1Buttons = 9, bar1Vertical = false, bar1Rows = 3 })

@@ -581,4 +581,56 @@ S.ActionBarPreviewFlyout = flyoutAt
 ui.Paint()
 assert(not launcher:IsShown(), "the arrow's click area stays without a launcher")
 
+-- The corner map measures a bar before it has any scaled overview boxes.
+do
+    local saved = {}
+    for key, value in pairs({ buttonShape = ENUM.BUTTON_SHAPE.SQUARE, bar1RoundButtons = false, bar1Vertical = false,
+        bar1Buttons = 2, bar1Rows = 2, bar1Size = 20, bar1HeightPercent = 50, bar1Spacing = -10,
+        bar2RoundButtons = false, bar2Vertical = false, bar2Buttons = 2, bar2Rows = 2, bar2Size = 20,
+        bar2HeightPercent = 50, bar2Spacing = -10, bar2UseGlobalVisibility = false, bar2Visibility = ENUM.VISIBILITY.ALWAYS }) do
+        saved[key] = { config[key] }
+        config[key] = value
+    end
+    SwitchBar("bar1")
+    ui.Paint()
+    local map = assert(ui.barMap)
+    local box = map.bars[1].screenBox
+    local _, _, height, step = Suite.ActionBarButtonMetrics(20, -10, 50, NS.ActionBarPreview.PixelUnit())
+    assert(map:IsShown() and box.on and box.h == height + step, "the corner map collapsed overlapping rows")
+    local preview, original = NS.ActionBarPreview, NS.ActionBarPreview.PixelUnit
+    local reads, pixel = 0, .5
+    preview.PixelUnit = function() reads = reads + 1 return pixel end
+    local function CheckRows(event, count, expected)
+        if event then ui.host.scripts.OnEvent(ui.host, event) end
+        ui.Paint()
+        assert(reads == count, "bar and corner map must share a pixel sample, got " .. reads .. " reads")
+        for i = 1, 2 do
+            local row = map.bars[i].screenBox
+            assert(row.on and row.h == expected, "wrong corner height for bar " .. i)
+        end
+    end
+    CheckRows("UI_SCALE_CHANGED", 1, 10.5)
+    CheckRows("ACTIONBAR_UPDATE_COOLDOWN", 1, 10.5)
+    pixel = nil
+    CheckRows("DISPLAY_SIZE_CHANGED", 2, 11)
+    pixel = .25
+    CheckRows(nil, 3, 10.25)
+    CheckRows(nil, 3, 10.25)
+    ui.host.scripts.OnHide(ui.host)
+    pixel = .5
+    ui.host.scripts.OnShow(ui.host)
+    CheckRows(nil, 4, 10.5)
+    preview.PixelUnit = original
+    config.bar1Spacing = 2
+    ui.Paint()
+    assert(box.h == 22, "the corner map kept the overlapping row height")
+    SwitchBar("all")
+    ui.Paint()
+    assert(not map:IsShown(), "the corner map stayed visible on All bars")
+    for key, prior in pairs(saved) do config[key] = prior[1] end
+    SwitchBar("bar1")
+    ui.Paint()
+    assert(map:IsShown(), "the corner map stayed hidden on a bar tab")
+end
+
 print("Action bar preview editor: handles, exact fields, grips, motion, fade, search and clicks passed")

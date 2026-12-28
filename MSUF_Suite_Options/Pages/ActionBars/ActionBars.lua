@@ -91,13 +91,22 @@ local function CopyValues(values, from, to, groups)
         end
     end
 end
+-- The cooldown size and its automatic cap travel together, even when the number itself already matches.
+local function SingleValue(index, suffix)
+    if not Supports(index, suffix) then return end
+    local key = "bar" .. index .. suffix
+    local text = P.StepValue(ID, Rule(key), P.Get(ID, key))
+    if text and suffix == "CooldownSize" and P.Get(ID, "bar" .. index .. "CooldownAutoSize") then
+        return text .. " · " .. Tr("Auto")
+    end
+    return text
+end
 -- Preserve each destination's own value for Undo, including different starting sizes and clamped rows.
-local function CopyPairs(keys, names)
+local function CopyPairs(keys, names, field)
     local firstOld, firstNew, mixedOld, mixedNew
     local forward, reverse = {}, {}
     for i, item in ipairs(keys) do
-        local rule = Rule(item.key)
-        local old, new = P.StepValue(ID, rule, item.before), P.StepValue(ID, rule, P.Get(ID, item.key))
+        local old, new = item.before, SingleValue(item.index, field)
         if i == 1 then firstOld, firstNew = old, new end
         if firstOld ~= old then mixedOld = true end
         if firstNew ~= new then mixedNew = true end
@@ -133,15 +142,14 @@ local function CopyHistory(values, targets, field)
         if bars[index] then
             names[#names + 1] = BarTitle(index)
             if field then
-                local key = "bar" .. index .. field
-                keys[#keys + 1] = { key = key, before = P.Get(ID, key) }
+                keys[#keys + 1] = { index = index, before = SingleValue(index, field) }
             end
         end
     end
     local target = P.StepTargets(names)
-    if #keys < 2 then return P.CopyStepLabel(ID, changed, target) end
-    return M.HistoryStepLabel(function() return target end, Tr(Rule(keys[1].key).label),
-        nil, function() return CopyPairs(keys, names) end)
+    if #keys == 0 or #keys == 1 and field ~= "CooldownSize" then return P.CopyStepLabel(ID, changed, target) end
+    return M.HistoryStepLabel(function() return target end, Tr(Rule("bar" .. keys[1].index .. field).label),
+        nil, function() return CopyPairs(keys, names, field) end)
 end
 
 -- One undo step, named like the Unit and Group copies, for any number of bars.
@@ -247,11 +255,6 @@ local function RunCopyTo(popup, api)
     if all then return ConfirmCopyAll(Run) end
     return Run()
 end
-local function SingleValue(index, suffix)
-    if not Supports(index, suffix) then return end
-    local key = "bar" .. index .. suffix
-    return P.StepValue(ID, Rule(key), P.Get(ID, key))
-end
 local function CopyChoices(source, target, from)
     local choices = {}
     -- Keep the fixed bar's field list stable while direction or peer changes.
@@ -277,8 +280,7 @@ local function RefreshCopySummary(popup)
     if popup.singleField then
         local key = "bar" .. source .. popup.singleField
         local rule = Rule(key)
-        local value = P.Get(ID, key)
-        local label = rule.choices and Tr(rule.choices[value]) or type(value) == "boolean" and Tr(value and "On" or "Off") or tostring(value)
+        local label = SingleValue(source, popup.singleField) or "-"
         categories = { Tr(rule.label) .. "  " .. label }
     end
     P.SetTranslatedText(popup.suiteCopySummary, Tr("Copy %s to %s.\nSettings: %s.\nPositions stay as they are."):format(

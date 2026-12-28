@@ -8,7 +8,7 @@ local _, P = ...
 P.ActionBarsHomesData = {
     homes = {
         { key = "rows", label = "Rows and size", sub = "Buttons, spacing, place", parts = { "actionBar", "anchor" },
-            sections = { "+Arrangement", "+How many", "~Order and place", "First button", "Fill direction", "Anchor" } },
+            sections = { "+Show this bar", "+Arrangement", "+How many", "~Order and place", "First button", "Fill direction", "Anchor" } },
         { key = "shown", label = "When shown", sub = "Combat, mouseover, opacity", parts = { "visibility", "opacity" },
             value = "*Visibility", sections = { "+Show this bar", "+Show all bars", "+Conditions", "+Conditions for all bars", "+Opacity",
                 "Reveal hidden bars" } },
@@ -45,6 +45,7 @@ P.ActionBarsHomesData = {
     },
     rules = {
         actionBar = {
+            ["Show this bar"] = "*Visibility.layout",
             ["Arrangement"] = "*Rows",
             ["How many"] = "*Buttons *Size *Spacing",
             ["Fill direction"] = "*Vertical",

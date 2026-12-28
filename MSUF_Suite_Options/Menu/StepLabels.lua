@@ -41,7 +41,7 @@ function P.StepValue(id, rule, value)
     if P.Suite.IsSecret(value) then return nil end
     local text = P.RuleValueText(id, rule, value)
     if text and id == "actionbars" and type(value) == "number" and PIXEL_FIELDS[rule.key:match("^bar%d+(.+)$")] then
-        return text .. " px"
+        return Tr("%s px"):format(text)
     end
     return text
 end

@@ -20,6 +20,7 @@ P.catalog.actionbars.rules = setmetatable(rules, { __index = function() return {
 P.Help = function(a) return a end
 P.ActionBarsAdapter.AllBars = function() return false end
 P.Get = function(_, key) return config[key] end
+P.StepValue = function(_, _, value) return tostring(value) .. " px" end
 P.Combat = function() return combat end
 P.WithHistory = function(_, _, callback) history = history + 1; return callback() end
 P.SetMany = function(_, values) writes = writes + 1; for k,v in pairs(values) do config[k] = v end; return true end
@@ -27,7 +28,7 @@ P.Refresh = function() end
 -- Copy to All asks first through the pages' confirmation (Menu/Bridge.lua).
 P.Confirm = function(_, _, onAccept) confirmed = confirmed + 1; onAccept() end
 local code = source:sub(1, last-1) ..
-    "return { targets=CopyDestination, click=SelectCopyDestination, run=RunCopyTo, scopes=copyScopes }"
+    "return { targets=CopyDestination, click=SelectCopyDestination, run=RunCopyTo, scopes=copyScopes, value=SingleValue }"
 local api = assert(loadstring(code))("Options", P)
 for i=1,4 do config["bar"..i.."Size"]=30+i;config["bar"..i.."X"]=i*10 end
 for k in pairs(api.scopes) do api.scopes[k] = k=="layout" end
@@ -56,4 +57,13 @@ api.run(popup,{from=true, source=2, target=1})
 assert(config.bar1Size==37 and config.bar1Spacing==10 and config.bar1X==10 and history==4 and writes==4,
     "reverse copy must write just the selected field to the current bar")
 combat=true;api.run(popup);assert(history==4, "copy ran in combat")
+combat=false
+config.bar1CooldownSize, config.bar2CooldownSize = 16, 16
+config.bar1CooldownAutoSize, config.bar2CooldownAutoSize = true, false
+assert(api.value(1, "CooldownSize") == "16 px · Auto" and api.value(2, "CooldownSize") == "16 px",
+    "equal cooldown sizes conceal a change to automatic sizing")
+assert(api.value(1, "Size") == "37 px", "automatic sizing leaked into button size")
+popup.singleField = "CooldownSize"
+api.run(popup, {from=true, source=2, target=1})
+assert(not config.bar1CooldownAutoSize and api.value(1, "CooldownSize") == "16 px", "reverse copy lost automatic sizing")
 print("Action bar copy: arbitrary subset, groups, positions, single history write, empty target, all confirmation and combat gate passed")

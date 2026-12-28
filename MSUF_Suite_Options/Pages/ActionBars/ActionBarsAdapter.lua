@@ -331,28 +331,71 @@ local function TileGrid(tile, n, vertical)
     local columns, rows, r = Suite.ActionBarGrid(n, tile.rows(n), vertical)
     return columns, rows, r, rows == (tile.wantRows or rows) and columns == (tile.wantColumns or columns)
 end
-local function PaintArrangement(tile, key, marked)
-    local n, _, vertical = ArrangementState(key)
+local function PaintArrangement(tile, n, vertical, start, nowColumns, nowRows, marked)
     local columns, rows, r, possible = TileGrid(tile, n, vertical)
+    local active = not marked and possible and columns == nowColumns and rows == nowRows
     tile:SetEnabled(possible)
     tile:SetAlpha(possible and 1 or 0.4)
-    tile.marked = marked
-    T.ApplyBackdrop(tile, marked and T.colors.header or T.colors.panel, marked and T.colors.accent or T.colors.borderSoft)
+    tile.marked = active
+    T.ApplyBackdrop(tile, active and T.colors.header or T.colors.panel, active and T.colors.accent or T.colors.borderSoft)
     local pitch = math.max(3, math.min(CELL + 2, math.floor((tile:GetWidth() - 16) / columns), math.floor(PICTURE_H / rows)))
     local left, top, accent = -columns * pitch / 2, -8 - math.floor((PICTURE_H - rows * pitch) / 2), T.colors.accent
     for i, cell in ipairs(tile.cells) do
         cell:SetShown(i <= n)
         if i <= n then
-            local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, vertical, 1)
+            local col, row = Suite.ActionBarCell(i - 1, columns, rows, r, vertical, start)
             cell:SetSize(pitch - 1, pitch - 1)
             cell:ClearAllPoints()
             cell:SetPoint("TOPLEFT", tile, "TOP", left + col * pitch, top - row * pitch)
-            cell:SetColorTexture(accent[1], accent[2], accent[3], 0.85)
+            -- The first two buttons show the starting corner and fill direction even on a full grid.
+            cell:SetColorTexture(accent[1], accent[2], accent[3], i == 1 and 1 or i == 2 and .74 or .48)
         end
     end
+    return marked or active
+end
+-- The bar's button count as its slots, under the tiles: the filled ones show, a click on the nth keeps n buttons (the number
+-- under How many writes the same setting). A slot under the pointer shows the count its click gives.
+local SLOT_H, SLOT_GAP, STRIP_H = 18, 3, 40
+local function CountStrip(env, frame, key, top)
+    local rule, slots, over = Rule(key), {}, nil
+    local data = P.RuleRow(PAGE, ID, rule, nil, env.sectionId)
+    local max = rule.max or 12
+    local width = math.floor((env.controlWidth - (max - 1) * SLOT_GAP) / max)
+    P.Text(frame, rule.label, T.indent, top, env.controlWidth, T.colors.muted)
+    local function Paint()
+        local n, enabled, accent = P.Get(ID, key), P.RuleEnabled(ID, rule) == true, T.colors.accent
+        for index, slot in ipairs(slots) do
+            local kept = index <= (enabled and over or n)
+            slot:SetEnabled(enabled)
+            slot:SetAlpha(enabled and 1 or 0.4)
+            T.ApplyBackdrop(slot, T.colors.panel, index == n and accent or T.colors.borderSoft)
+            slot.countMark:SetColorTexture(accent[1], accent[2], accent[3], over and enabled and 0.55 or 0.85)
+            slot.countMark:SetShown(kept)
+        end
+    end
+    for index = 1, max do
+        local slot = CreateFrame("Button", nil, frame, "BackdropTemplate")
+        slot:SetSize(width, SLOT_H)
+        slot:SetPoint("TOPLEFT", frame, "TOPLEFT", T.indent + (index - 1) * (width + SLOT_GAP), top - 17)
+        slot.countMark = slot:CreateTexture(nil, "ARTWORK")
+        slot.countMark:SetPoint("TOPLEFT", slot, "TOPLEFT", 2, -2)
+        slot.countMark:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -2, 2)
+        HM.SkipHistoryCheckpoint(slot)
+        slot:SetScript("OnEnter", function() over = index Paint() end)
+        slot:SetScript("OnLeave", function() over = nil Paint() end)
+        slot:SetScript("OnHide", function() over = nil end)
+        slot:SetScript("OnClick", function()
+            if P.Combat() or P.RuleEnabled(ID, rule) ~= true or index == P.Get(ID, key) then return end
+            data.set(index)
+        end)
+        slots[index] = slot
+    end
+    Paint()
+    P.M.TrackRefresh(env.ctx, Paint)
 end
 local function Arrangement(env, row, spec)
     local key = spec.keys[1]
+    local startKey = key:gsub("Rows$", "Start")
     local width = math.floor((env.controlWidth - 2 * TILE_GAP) / 3)
     local tiles = {}
     for index, entry in ipairs(ARRANGEMENTS) do
@@ -381,17 +424,15 @@ local function Arrangement(env, row, spec)
     local function Paint()
         local n, current, vertical = ArrangementState(key)
         local nowColumns, nowRows = Suite.ActionBarGrid(n, current, vertical)
-        local marked
+        local start, marked = P.Get(ID, startKey), false
         for _, tile in ipairs(tiles) do
-            local columns, rows, _, possible = TileGrid(tile, n, vertical)
-            local mark = not marked and possible and columns == nowColumns and rows == nowRows
-            marked = marked or mark
-            PaintArrangement(tile, key, mark)
+            marked = PaintArrangement(tile, n, vertical, start, nowColumns, nowRows, marked)
         end
     end
     Paint()
     P.M.TrackRefresh(env.ctx, Paint)
-    return -2 * (TILE_H + TILE_GAP) - 4
+    CountStrip(env, row.frame, (key:gsub("Rows$", "Buttons")), -2 * (TILE_H + TILE_GAP) - 4)
+    return -2 * (TILE_H + TILE_GAP) - 4 - STRIP_H
 end
 
 -- Blizzard owns the extra action and zone ability buttons and moves them in
@@ -455,14 +496,71 @@ local function SharedVisibilityLink(env, row)
     return y
 end
 
+-- What a bar's visibility does, as three small bars under its choice: at rest, in combat and under the pointer, each as bright as
+-- the bar is then (ActionBarsPreviewMotion.OverviewRule, the All bars picture's own reading) and empty while it is hidden.
+local SCENES = { { "Out of combat", "atRest" }, { "In combat", "inCombat" }, { "Mouseover", "overRest" } }
+local SCENE_CELLS, SCENE_CELL, SCENE_H = 6, 9, 38
+local function VisibilityScenes(env, row, index, y)
+    local width, bar, scenes = math.floor(env.controlWidth / #SCENES), { index = index }, {}
+    for i, entry in ipairs(SCENES) do
+        local left, cells = T.indent + (i - 1) * width, {}
+        for c = 1, SCENE_CELLS do
+            local cell = row.frame:CreateTexture(nil, "ARTWORK")
+            cell:SetSize(SCENE_CELL, SCENE_CELL)
+            cell:SetPoint("TOPLEFT", row.frame, "TOPLEFT", left + (c - 1) * (SCENE_CELL + 2), y - 2)
+            cells[c] = cell
+        end
+        scenes[i] = { field = entry[2], cells = cells, label = P.Text(row.frame, entry[1], left, y - 15, width - 6, T.colors.muted) }
+        scenes[i].label:SetWordWrap(false)
+    end
+    local function Paint()
+        P.ActionBarsPreviewMotion.OverviewRule(bar, S.Config(ID), "bar" .. index)
+        -- When neither hover nor combat alone gives the combined state, show it in the hover sample.
+        local hover = scenes[3]
+        local together = bar.overCombat ~= bar.inCombat and bar.overCombat ~= bar.overRest
+        local field = together and "overCombat" or "overRest"
+        if hover.field ~= field then
+            hover.field = field
+            local icon = together and "|A:UI-HUD-UnitFrame-Player-CombatIcon:14:14|a " or ""
+            P.SetTranslatedText(hover.label, icon .. Tr("Mouseover"))
+        end
+        for _, scene in ipairs(scenes) do
+            local alpha = bar[scene.field]
+            local on = alpha > 0
+            local fill, text = on and T.colors.accent or T.colors.muted, on and T.colors.text or T.colors.muted
+            for _, cell in ipairs(scene.cells) do cell:SetColorTexture(fill[1], fill[2], fill[3], on and 0.3 + 0.6 * alpha or 0.16) end
+            scene.label:SetTextColor(text[1], text[2], text[3], 1)
+        end
+    end
+    Paint()
+    P.M.TrackRefresh(env.ctx, Paint)
+    return y - SCENE_H
+end
+local function Choice(env, row, spec)
+    local y = P.MergedRows.Editors.choice(env, row, spec)
+    local index = y ~= 0 and tonumber(spec.keys[1]:match("^bar(%d+)UseGlobalVisibility$"))
+    return index and VisibilityScenes(env, row, index, y) or y
+end
+
+-- Rows and size opens with the bar's own "Show this bar" (When shown): a bar laid out here may only show on mouseover.
+local function ShownHere(env, row, spec)
+    local visibility = spec.keys[1]:gsub("%.layout$", "")
+    local keys = { (visibility:gsub("Visibility$", "UseGlobalVisibility")), visibility }
+    local y = Choice(env, row, { keys = keys, record = env.ui.mod.registry.Setting(keys[1]) })
+    -- The setting's own row under When shown is its one search target.
+    for _, widget in ipairs(row.widgets) do HM.ExcludeFromSearch(widget, row.frame) end
+    return y
+end
+
 -- The icon skin comes from MSUF's Icon Skins page: the status row names it and opens that page.
 local function IconSkin(env, row) return P.EditorSettingRows.IconSkinStatus(env, row, ID) end
 
 Adapter.Editors = { triggerPage = TriggerPage, hosted = Hosted, spellIdList = Hosted, barTools = BarTools, extraMove = ExtraMove,
     flyoutTools = FlyoutTools, pagingRules = PagingRules, iconSkinStatus = IconSkin, allBarsSwitch = AllBarsSwitch,
-    sharedVisibilityLink = SharedVisibilityLink, arrangement = Arrangement }
+    sharedVisibilityLink = SharedVisibilityLink, shownHere = ShownHere, arrangement = Arrangement }
 -- The merged controls (choice, numberOff, pickOrOff, mirror, aggregate) and the rows that come and go with a value.
 for id, build in pairs(P.MergedRows.Editors) do Adapter.Editors[id] = build end
+Adapter.Editors.choice = Choice
 Adapter.RowShown = P.MergedRows.RowShown(ID)
 
 ------------------------------------------------------------------ hooks

@@ -209,6 +209,55 @@ local function Animate(ui)
     motion:Refresh()
 end
 
+-- On a bar's tab a small screen in the corner shows every bar that is on in its place, the edited one in the accent color.
+local MAP_WIDTH = 104
+local function BuildMap(ui)
+    local map = CreateFrame("Frame", nil, ui.host)
+    map:SetPoint("TOPRIGHT", ui.host, "TOPRIGHT", -2, -2)
+    map:SetFrameLevel(ui.host:GetFrameLevel() + 40)
+    map:EnableMouse(false)
+    local edge, screen = map:CreateTexture(nil, "BACKGROUND"), map:CreateTexture(nil, "BORDER")
+    edge:SetAllPoints(map)
+    edge:SetColorTexture(.55, .62, .72, .9)
+    screen:SetPoint("TOPLEFT", map, "TOPLEFT", 1, -1)
+    screen:SetPoint("BOTTOMRIGHT", map, "BOTTOMRIGHT", -1, 1)
+    screen:SetColorTexture(.03, .04, .06, 1)
+    map.bars = {}
+    for index = 1, P.Suite.ActionBarCount do
+        map.bars[index] = { index = index, overview = ui, mark = map:CreateTexture(nil, "ARTWORK") }
+    end
+    ui.barMap = map
+    return map
+end
+local function PaintMap(ui)
+    local map, width, height = ui.barMap, UIParent:GetWidth(), UIParent:GetHeight()
+    if Adapter.AllBars() or not ui.host:IsVisible() or not (width > 0 and height > 0) then
+        if map then map:Hide() end
+        return
+    end
+    map = map or BuildMap(ui)
+    local config, edited, unit = P.PreviewConfig(ID), Adapter.Bar(), MAP_WIDTH / width
+    map:SetSize(MAP_WIDTH, height * unit)
+    for index, bar in ipairs(map.bars) do
+        local shown = Adapter.Available(index) and (index == edited or not Adapter.BarOff(index, config))
+        if shown then P.ActionBarsLooks.Measure(bar, config) elseif bar.screenBox then bar.screenBox.on = false end
+        bar.mark:SetShown(shown)
+    end
+    P.Suite.FitActionBars(map.bars, width, height, 5)
+    for index, bar in ipairs(map.bars) do
+        local box, mark = bar.screenBox, bar.mark
+        if box and box.on then
+            local color = index == edited and P.T.colors.accent or P.T.colors.muted
+            mark:SetColorTexture(color[1], color[2], color[3], index == edited and 1 or .4)
+            mark:SetDrawLayer("ARTWORK", index == edited and 1 or 0)
+            mark:ClearAllPoints()
+            mark:SetPoint("BOTTOMLEFT", map, "BOTTOMLEFT", box.left * unit, box.bottom * unit)
+            mark:SetSize(math.max(2, box.w * unit), math.max(2, box.h * unit))
+        end
+    end
+    map:Show()
+end
+
 -- A grip gesture resizes the region itself; the preview repaints once on release.
 local function Freeze(ui)
     local paint = ui.Paint
@@ -217,6 +266,7 @@ local function Freeze(ui)
         if ui.frozen then return end
         Motion.Release(ui)
         paint()
+        PaintMap(ui)
         Drag.Sync(ui)
         Animate(ui)
     end

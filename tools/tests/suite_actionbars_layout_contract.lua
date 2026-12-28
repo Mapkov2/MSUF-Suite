@@ -123,17 +123,16 @@ for tag,body in xml:gmatch('(<Binding%s[^>]*>)(.-)</Binding>') do
 end
 for tag in xml:gmatch('<Binding%s[^>]*>') do
     local name = assert(tag:match('name="([^"]+)"'))
+    assert(tag:find('hidden="true"',1,true), "a Suite command shows on the game's key binding page: "..tag)
     if name:match("^MSUFSUITE_CHARACTER_FROM_") then
-        assert(tag:find('hidden="true"',1,true) and not tag:find("category=",1,true), "visible delegate: "..tag)
+        assert(not tag:find("category=",1,true), "a delegate has a category: "..tag)
     else
         local category = name:match("^MSUFSUITE_CHARACTER_") and "CHARACTER_BUTTON" or "MSUF Suite"
         assert(tag:match('category="([^"]+)"') == category, "wrong binding category: "..tag)
     end
-    local header=tag:match('header="([%w_]+)"')
-    assert(not header or type(_G["BINDING_HEADER_"..header])=="string","binding header without a label: "..tag)
+    assert(not tag:find("header=",1,true),"a header is a row of its own on the game's key binding page: "..tag)
 end
-assert(bindings>=15 and xml:find('name="MSUFSUITE_TOGGLE_BAR1" header="',1,true),
-    "the bar toggles start without a header spacer")
+assert(bindings>=15,"Bindings.xml lost its commands")
 for line in xml:gmatch("[^\n]+") do assert(not line:find("^ "),"Bindings.xml indents with spaces: "..line) end
 -- The page handler assigns index + (page - 1) * 12; the Lua mirror agrees.
 local bar={buttons={}}
