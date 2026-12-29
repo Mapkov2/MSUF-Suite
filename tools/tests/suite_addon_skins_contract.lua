@@ -78,7 +78,7 @@ SlashCmdList, C_AddOns = {}, { GetAddOnMetadata = Noop }
 local NS = {
     addonName = "MSUF_Suite_Skin", IsCombatLocked = function() return combat end,
     Client = { isForever = arg[2] == "Forever", AddOnVersion = function() return "12.11.0" end, HasAddOn = function() return true end, IsAddOnLoaded = function() return true end },
-    Registry = { QueueJob = function(job) queue[job] = true end,
+    Registry = { QueueJob = function(job) queue[job] = true end, CancelJob = function(job) queue[job] = nil end,
         AddListener = function(owner, callback) listeners[owner] = callback end },
     Theme = { GetColor = function() return 0.2, 0.3, 0.4, 1 end },
     LabelStyle = { GetConfiguredPath = function() return "Fonts\\FRIZQT__.TTF" end,
@@ -799,7 +799,12 @@ SettingsPanel = { GetCurrentCategory = function() return category end,
 local categoryChanged
 EventRegistry = { RegisterCallback = function(_, _, callback) categoryChanged = callback end, UnregisterCallback = Noop }
 local listened, unlistened = 0, 0
-NS.AdapterKit = { RegisterRowCallback = function() listened = listened + 1 return "initialized" end,
+local initializeRow
+NS.AdapterKit = { RegisterRowCallback = function(_, callback, owner)
+        initializeRow = function(row) callback(owner, row) end
+        listened = listened + 1
+        return "initialized"
+    end,
     UnregisterRowCallback = function() unlistened = unlistened + 1 end }
 NS.GenericWindows.ApplyDescendant = function(row) paints[row] = "native-addon-row" return true end
 NS.DB.skins.settings = false
@@ -827,6 +832,17 @@ do
     category.GetName = name
     categoryChanged() Flush()
     Check(NS.AddonSettings.IsApplied("oneForAll") and listened == 1, "returning to an addon page missed its list")
+    -- Scrolling in combat can create rows. They wait for its end; the page stays painted.
+    local late, disable, released = Frame(), NS.GenericWindows.Disable, 0
+    function nativeBox:ForEachFrame(callback) callback(nativeRow) callback(late) end
+    NS.GenericWindows.Disable = function() released = released + 1 end
+    combat = true
+    initializeRow(late) Flush()
+    Check(not paints[late], "a native addon settings row was painted in combat")
+    combat = false Flush()
+    Check(paints[late] == "native-addon-row", "an addon settings row created in combat kept Blizzard's look")
+    Check(released == 0, "the row catch-up released the whole addon page")
+    NS.GenericWindows.Disable = disable
 end
 NS.AddonSkins.SetOption("oneForAll", false) Flush()
 Check(not NS.AddonSettings.IsApplied("oneForAll"), "native addon settings ignored their per-addon switch")

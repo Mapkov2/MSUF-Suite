@@ -61,7 +61,7 @@ local NS = {
         ApplyFrame = function() paints = paints + 1 return true end },
     RestedXPSkin = { Invalidate = Noop }, SpokenSkin = { Install = Noop }, PublicAPI = {},
     Registry = { AddListener = function(owner, listener) settingsListeners[owner] = listener end, NotifyListeners = NotifyListeners,
-        QueueJob = function(job) calls = calls + 1 jobs[job] = true end },
+        QueueJob = function(job) calls = calls + 1 jobs[job] = true end, CancelJob = function(job) jobs[job] = nil end },
 }
 local function Load(name)
     assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/" .. name .. ".lua"))(NS.addonName, NS)

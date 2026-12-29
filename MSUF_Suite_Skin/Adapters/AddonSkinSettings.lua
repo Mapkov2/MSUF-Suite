@@ -17,12 +17,19 @@ local function Release()
     state.id, state.applied = nil, false
 end
 
+local PaintRows
 local function Row(_, row)
-    if not state.id or not Skins.IsEnabled(state.id) or NS.IsCombatLocked() then return end
+    if not state.id or not Skins.IsEnabled(state.id) then return end
+    -- The job queue waits for the end of combat.
+    if NS.IsCombatLocked() then NS.Registry.QueueJob(PaintRows) return end
     if NS.GenericWindows.ApplyDescendant(row, state.owner, mode) then
         NS.AddonSkinVisuals.Tree(row, state.owner)
         state.applied = true
     end
+end
+
+PaintRows = function()
+    if state.scrollBox then state.scrollBox:ForEachFrame(function(row) Row(state, row) end) end
 end
 
 -- Pages share one list. Moving between two addons keeps it, or its page fade would stop midway.
@@ -62,7 +69,8 @@ Refresh = function()
     Listen(scrollBox)
     if not scrollBox then return end
     NS.AddonSkinVisuals.UseLook(state.owner, Skins.GetLook(state.id))
-    scrollBox:ForEachFrame(function(row) Row(state, row) end)
+    NS.Registry.CancelJob(PaintRows)
+    PaintRows()
 end
 
 function SettingsSkin.IsApplied(id) return state.id == id and state.applied == true end
