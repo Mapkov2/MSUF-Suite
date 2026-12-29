@@ -214,6 +214,7 @@ local NS = { Safety = { IsForbidden = function() return false end,
     end }, IsCombatLocked = function() return false end,
     ChatSoundChannels = catalogNS.ChatSoundChannels, ChatLineLimits = catalogNS.ChatLineLimits,
     ChatBubbleSources = catalogNS.ChatBubbleSources,
+    ValidChatTimestampFormat = catalogNS.ValidChatTimestampFormat,
     ChatLocked = function() return chatLocked end, ChatState = Support.ChatStateMock(),
     -- The chat's Shapes family (MSUF_Suite/Core/Shape.lua) at Square: the copy button keeps its square fill.
     Shape = { Family = function() return "square" end } }

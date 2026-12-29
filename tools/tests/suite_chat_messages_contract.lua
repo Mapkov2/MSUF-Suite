@@ -47,6 +47,7 @@ S.PublicText = function(v) return v ~= "secret" and type(v) == "string" and v ~=
 S.Queue = function() error("chat message tools queued the module for combat end") end
 local config, catalogNS = Support.CatalogDefaults(root, "chat")
 NS.ChatSoundChannels = catalogNS.ChatSoundChannels
+NS.ValidChatTimestampFormat = catalogNS.ValidChatTimestampFormat
 config.saveHistory, config.historyLines, config.linkURLs, config.colorMentionNames = true, 20, true, true
 local events = {}
 local context = { removed = {}, combat = {} }
@@ -385,7 +386,19 @@ do
     -- Every format the setting accepts, with the client's own date():
     -- this runtime's %c, %x and %X, and macOS's %c.
     local stubDate = date
-    date = function(format, when) return os.date(format, when) end
+    date = function(format, when) return os.date(format, when or clock) end
+    local preview = { Suite = catalogNS }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Chat/ChatPreviewText.lua"))("MSUF_Suite_EditorContent", preview)
+    local fallback = date("[%H:%M]")
+    for _, case in ipairs({ { "*t", fallback }, { "!*t", fallback }, { "*t\000x", fallback }, { "!*t\000x", fallback },
+        { "prefix\000suffix", fallback }, { "[*t]", "[*t]" }, { "*t!", "*t!" }, { " *t", " *t" } }) do
+        local format, expected = case[1], case[2]
+        config.timestampFormat = format
+        C.CompileMessages(config)
+        eq(Rendered(whisper), expected .. " " .. whisper, "message timestamp " .. format)
+        eq(preview.ChatPreviewText.Stamp(config), expected .. " ", "preview timestamp " .. format)
+        eq(config.timestampFormat, format, "saved timestamp format")
+    end
     for _, format in ipairs({ "[%H:%M]", "%H:%M:%S", "[%I:%M %p]", "<%a %d.%m.>", "[%c]", "%x %X",
         "(%Y-%m-%d)", "%B %j %%", "[%H:%M %z]" }) do
         config.timestampFormat = format

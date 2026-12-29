@@ -36,7 +36,8 @@ ChatTypeInfo = { SYSTEM = { id = 1 } }
 local private = { NS = NS, Suite = S }
 assert(loadfile(root .. "/MSUF_Suite_Chat/Shared.lua"))("MSUF_Suite_Chat", private)
 local C, M = private.Chat, private.Chat.M
-local config = Support.CatalogDefaults(root, "chat")
+local config, catalogNS = Support.CatalogDefaults(root, "chat")
+NS.ValidChatTimestampFormat = catalogNS.ValidChatTimestampFormat
 config.saveHistory, config.historyLines, config.idleSeconds, config.coloredUnreadTabs = true, 20, 5, true
 config.linkURLs, config.colorMentionNames, config.shortenChannels, config.allTimestamps = true, true, true, true
 config.timestampFormat = "[%H:%M]"

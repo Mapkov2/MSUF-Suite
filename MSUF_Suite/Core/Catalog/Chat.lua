@@ -310,6 +310,13 @@ B.Section(id, "text", "Message text", {
     B.Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
     B.Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
 })
+local DATE_SPEC = "%%[aAbBcdHIjmMpSUwWxXyYzZ%%]"
+-- Both Chat and its independent preview need text from date(), never a calendar table.
+function NS.ValidChatTimestampFormat(format)
+    return type(format) == "string" and #format <= 64 and format ~= "*t" and format ~= "!*t"
+        and not format:gsub(DATE_SPEC, ""):find("[%%%z]")
+end
+
 -- The scrollback a window can keep: choice 1 leaves Blizzard's 128 lines
 -- alone, the later choices are these limits (Chat's History.lua applies them).
 NS.ChatLineLimits = { 256, 512, 1000, 2000 }

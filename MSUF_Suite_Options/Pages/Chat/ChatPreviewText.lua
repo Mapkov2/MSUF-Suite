@@ -15,7 +15,7 @@ local _, P = ...
 local Text, ID = {}, "chat"
 P.ChatPreviewText = Text
 local Tr = P.Tr
-local DATE_SPEC = "%%[aAbBcdHIjmMpSUwWxXyYzZ%%]"
+local ValidFormat = P.Suite.ValidChatTimestampFormat
 local DEFAULT_STAMP, DEFAULT_HIGHLIGHT = "[%H:%M]", "ffd100"
 local ITEM_ID, ITEM_ICON = 6948, "Interface\\Icons\\INV_Misc_Rune_01"
 local URL = "https://www.example.com/msuf"
@@ -54,10 +54,6 @@ end
 local function Paint(hex, text) return "|cff" .. hex .. text .. "|r" end
 -- A piece with its own color inside a line of `base` color (no color stack needed).
 local function Inner(base, piece) return "|r" .. piece .. "|cff" .. base end
-
-local function ValidFormat(format)
-    return type(format) == "string" and #format <= 64 and not format:gsub(DATE_SPEC, ""):find("%", 1, true)
-end
 
 -- What starts a line: the Suite stamp replaces Blizzard's own one.
 function Text.Stamp(c)

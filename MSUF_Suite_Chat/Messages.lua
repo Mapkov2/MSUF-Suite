@@ -11,7 +11,7 @@ local MessageActivity = C.MessageActivity
 local Dispatch = S.Dispatch
 local URL = "https?://[^%s|<>]+"
 local NAME = "[%a\128-\255][%w\128-\255]*"
-local DATE_SPEC = "%%[aAbBcdHIjmMpSUwWxXyYzZ%%]"
+local ValidFormat = NS.ValidChatTimestampFormat
 local DEFAULT_STAMP = "[%H:%M]"
 local COPY_LINK = "msufline"
 local URL_EVENTS = {
@@ -247,11 +247,6 @@ local function ShortChannels(text)
         end
     end
     return text
-end
-
--- A user format must never interrupt Blizzard's message delivery.
-local function ValidFormat(format)
-    return type(format) == "string" and #format <= 64 and not format:gsub(DATE_SPEC, ""):find("%", 1, true)
 end
 
 -- The anchored pattern of a line that starts with a Suite stamp in format.
