@@ -14,14 +14,15 @@ local function Rgb(hex)
     return { math.floor(value / 65536) / 255, math.floor(value / 256) % 256 / 255, value % 256 / 255 }
 end
 
--- One tile per look: the border color it gives and the Class Style switch (the keys SuiteLooks.ApplyToConfig writes).
+-- One tile per look: the border color it gives, the Class Style switch and the look itself (the keys
+-- SuiteLooks.ApplyToConfig writes).
 local function LookTiles()
     local tiles, looks = {}, P.Suite.DataTextLooks
     for _, look in ipairs(LOOKS) do
         local palette = looks[look[2]]
         if palette then
             tiles[#tiles + 1] = { label = look[1], colors = { Rgb(palette.border) },
-                set = { borderColor = palette.border, classStyle = look[2] == 6 } }
+                set = { borderColor = palette.border, classStyle = look[2] == 6, palette = look[2] } }
         end
     end
     return tiles

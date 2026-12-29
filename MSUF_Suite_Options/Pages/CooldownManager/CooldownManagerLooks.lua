@@ -205,7 +205,7 @@ function Page.AttachLooks(ui)
     local bars = {}
     for _, info in ipairs(CDM.SLOTS) do bars[#bars + 1] = BarChip(info.key) end
     ui.looks = P.LookPage.AttachShell(ui, {
-        id = ID, page = Page.PAGE, scope = "All bars", columns = 2, stone = true,
+        id = ID, page = Page.PAGE, scope = "All bars", columns = 2, stone = true, extraKey = "palette",
         title = "Pick a look for all cooldown bars", caption = "Changes border, glow, bars and text colors. Your spells stay.",
         looks = cards, keys = Keys, values = Values, paint = PaintCard, pictureHeight = 126,
         controls = function(parent)

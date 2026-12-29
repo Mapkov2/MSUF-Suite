@@ -178,13 +178,12 @@ end
 -- Suite looks paint extra colors after the module preset. All swatches share one read-only result per revision.
 local paletteCache = {}
 local function LookColor(id, look, key, choice)
-    local db = Suite.DB and Suite.DB.suite
-    local name = db and db.moduleLooks and db.moduleLooks[id]
-    if not name or look.custom and choice == look.custom then return end
-    local cached, config = paletteCache[id], S.Config(id)
-    if not cached or cached.name ~= name or cached.config ~= config or cached.revision ~= P.dataRevision then
-        cached = { name = name, config = config, revision = P.dataRevision, values = {} }
-        look.extra(cached.values, Suite.SuiteLooks.indexes[name], config)
+    local db, config, looks = Suite.DB and Suite.DB.suite, S.Config(id), Suite.SuiteLooks
+    local index = looks.PaletteOf(config, db and db.moduleLooks and db.moduleLooks[id])
+    if not index or look.custom and choice == look.custom then return end
+    local cached = paletteCache[id]
+    if not cached or cached.index ~= index or cached.config ~= config or cached.revision ~= P.dataRevision then
+        cached = { index = index, config = config, revision = P.dataRevision, values = looks.PaletteColors(id, index, config) }
         paletteCache[id] = cached
     end
     if not look.key or not cached.values[look.key] or cached.values[look.key] == choice then return cached.values[key] end
@@ -201,7 +200,8 @@ function P.LookValue(id, key, reset)
     local choice = lookKey and P.Get(id, lookKey)
     local preset = choice and look.presets and look.presets[choice]
     local value = look and look.extra and rule.color and LookColor(id, look, key, choice) or preset and preset[key]
-    if value == nil then return rule.default end
+    -- A reset puts the colors of the palette back, never the palette itself.
+    if value == nil then value = key == "palette" and P.Get(id, key) or rule.default end
     return value
 end
 

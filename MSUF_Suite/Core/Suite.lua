@@ -126,7 +126,7 @@ local MIGRATIONS = {
 S.MigrationRevision = #MIGRATIONS
 local REPAIRS = {
     Steps.AnnouncementsAnchor, Steps.AnnouncementsFactory, Steps.DataTextsBagButtons, Steps.BagsBarVisibility, Steps.SkyridingColors,
-    Steps.ObjectivesCollapseState, Steps.BlizzardRaidTracker, NS.NameplateStyle.RepairGeometry,
+    Steps.ObjectivesCollapseState, Steps.BlizzardRaidTracker, NS.NameplateStyle.RepairGeometry, NS.SuiteLooks.RecordPalettes,
 }
 -- The migration revision a copy of this suite table must keep (nil for a
 -- table from before suite.revision) and the legacy flags it still carries:

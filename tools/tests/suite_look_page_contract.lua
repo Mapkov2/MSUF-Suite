@@ -535,4 +535,56 @@ do
         end
     end
 end
+-- A reset brings back the look the player picked on the module's own page, not the suite-wide one.
+do
+    local S, looks, db = P.S, P.Suite.SuiteLooks, P.Suite.DB.suite
+    local ess, border = P.Suite.CDM.KEYS.ess.borderColor, "borderColor"
+    local function Changed(id)
+        for key, rule in pairs(P.catalog[id].rules) do
+            if rule.color and P.Get(id, key) ~= P.LookValue(id, key) then return key end
+        end
+    end
+    local function ResetsTo(id, key, color, name)
+        Check(P.Get(id, key) == color and P.LookValue(id, key) == color, name .. " is marked as changed right after the pick")
+        Check(P.Set(id, key, "ff00ff") and P.ResetRules(id, nil, nil, { key }) and P.Get(id, key) == color,
+            name .. " reset to " .. P.Get(id, key) .. " instead of its own " .. color)
+    end
+    looks.StyleProfile(P.Suite.DB, "cleanModern")
+    for _, kind in ipairs(P.Suite.NameplateKinds.List) do P.Set("nameplates", P.Suite.NameplateKinds.Key(kind, "look"), 4) end
+    Check(P.Get("nameplates", "enemyBorderColor") == "000000" and P.LookValue("nameplates", "enemyBorderColor") == "000000",
+        "the plate look's own border counts as changed")
+    Check(S.ApplyGlobalLook("midnightDark") and not Changed("cooldownManager"), "the suite-wide look counts as changed")
+    Check(P.LookValue("nameplates", "enemyBorderColor") == P.Suite.DataTextLooks[2].border, "plates lost the suite-wide palette")
+    P.Set("nameplates", "enemyLook", 1)
+    Check(P.LookValue("nameplates", "enemyBorderColor") == "000000", "a picked plate look resets to the suite-wide palette")
+    -- The real card declaration, without building the whole editor around it.
+    local page, attach = { values = {}, byKey = {}, Refresh = function() end }, Page.AttachShell
+    Page.AttachShell = function(_, declared)
+        page.spec = declared
+        return { frame = parent }
+    end
+    P.CDMPage.AttachLooks({})
+    Page.AttachShell = attach
+    for _, name in ipairs({ "foreverGlass", "classColor" }) do
+        local index = looks.indexes[name]
+        Check(Page.Apply(page, name) and Page.Selected(page) == name and not Changed("cooldownManager"), name .. " did not stay picked")
+        ResetsTo("cooldownManager", ess, P.Suite.DataTextLooks[index].border, name)
+    end
+    Check(Page.Apply(page, "foreverGlass") and M.Undo(), "the card did not undo")
+    Check(P.LookValue("cooldownManager", ess) == P.Suite.DataTextLooks[6].border, "Undo kept the look of the undone card")
+    Check(S.ApplyGlobalLook("midnight", { cooldownManager = true }), "the look was refused")
+    Check(P.LookValue("cooldownManager", ess) == P.Suite.DataTextLooks[6].border, "a kept module resets to the new suite-wide look")
+    for _, tile in ipairs(P.BuffRemindersHomes().tiles["icons/Border"]) do
+        Check(P.SetMany("buffReminders", tile.set), tile.label .. " was refused")
+        ResetsTo("buffReminders", border, tile.set.borderColor, tile.label)
+    end
+    -- A profile from before the look was recorded shows it in its colors.
+    local old = { suite = { schema = 1, revision = S.MigrationRevision, moduleLooks = { cooldownManager = "midnight" }, modules = { cooldownManager = {} } } }
+    looks.ApplyToConfig("cooldownManager", old.suite.modules.cooldownManager, "foreverGlass")
+    old.suite.modules.cooldownManager.palette = nil
+    S.Normalize(old)
+    db.modules.cooldownManager, db.moduleLooks.cooldownManager = old.suite.modules.cooldownManager, "midnight"
+    P.Refresh()
+    ResetsTo("cooldownManager", ess, P.Suite.DataTextLooks[3].border, "a look picked in an older release")
+end
 print(("suite look page contract (%s): %d checks"):format(arg[2] or "Mainline", checks))

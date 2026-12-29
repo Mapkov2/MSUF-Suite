@@ -386,6 +386,9 @@ function NS.FinalizeCatalog()
             -- Modules without a preset selector still retain whether their
             -- colors follow Class Style through profile export/import.
             Build.Add(id, Build.Bool("classStyle", "Class Style", false), nil, nil, { hidden = true })
+            -- Without any look setting the module also remembers whose palette its colors came from (a look index,
+            -- 0: not known). The player may have picked another one on its page than the suite-wide look.
+            if not (look.key or look.keyFor) then Build.Add(id, Build.Number("palette", "Look", 0, 0, 6), nil, nil, { hidden = true }) end
         end
     end
     -- Materialize per-module default tables lazily on first access rather than
@@ -472,7 +475,30 @@ function NS.SuiteLooks.ApplyToConfig(id, config, lookName)
             changed = true
         end
     end
+    -- Nothing draws with it, so it is no change of the module.
+    if rules.palette then config.palette = lookIndexes[lookName] end
     return changed
+end
+
+-- The look index behind a module's palette colors: its own pick, else the suite-wide look it last answered.
+function Looks.PaletteOf(config, record)
+    local own = config.palette
+    if own and own > 0 then return own end
+    return record and lookIndexes[record]
+end
+
+-- The colors that palette gives. A plate type wearing none of them is authored or took a plate look: its preset counts.
+function Looks.PaletteColors(id, lookIndex, config)
+    local values, look, worn = {}, catalog[id].look, {}
+    look.extra(values, lookIndex, config)
+    if not look.keyFor then return values end
+    for key, value in pairs(values) do
+        if config[key] == value then worn[look.keyFor(key)] = true end
+    end
+    for key in pairs(values) do
+        if not worn[look.keyFor(key)] then values[key] = nil end
+    end
+    return values
 end
 
 -- Refresh only modules that still select Class Style. Custom module palettes
@@ -601,6 +627,19 @@ local function Follows(id, config, lookName)
         if rule and type(value) == type(rule.default) and Effective(rule, config, key) ~= value then return false end
     end
     return true
+end
+
+-- A profile from before config.palette still shows a look picked on the module's page, until its colors are edited.
+function Looks.RecordPalettes(modules)
+    for i = 1, #order do
+        local id = order[i]
+        local config = modules[id]
+        if catalog[id].rules.palette and type(config) == "table" and config.palette == nil then
+            for _, lookName in ipairs(LOOK_ORDER) do
+                if Follows(id, config, lookName) then config.palette = lookIndexes[lookName] break end
+            end
+        end
+    end
 end
 
 -- The record of a module in a profile saved before db.moduleLooks, judged
