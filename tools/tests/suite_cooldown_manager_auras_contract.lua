@@ -4904,6 +4904,28 @@ do (function()
     -- above allocation bound covers our Lua work with reused fixture data.
     -- Accept that one required native query per selected trigger to replace
     -- the previously skipped restricted cast, without polling or aura scans.
+    -- A cooldown on hold starts once the spell's buff is used up. It counts from the cast on: neither a shared GCD
+    -- during the hold nor the end of the hold is another cast.
+    local held=cooldowns[8881]
+    held.isActive=false;T.Cooldown(8881,nil)
+    NOW=NOW+3;held.isEnabled=false;T.Cast(nil,nil,"player",nil,8881);T.Cooldown(8881,nil)
+    NOW=NOW+4
+    held.isOnGCD=true;T.Cooldown(nil,nil)
+    held.isOnGCD=false;T.Cooldown(nil,nil)
+    held.isEnabled,held.isActive=true,true;T.Cooldown(8881,nil)
+    assert(own.binding.duration.start==NOW-4,"the end of a hold restarted the configured timer")
+    held.isActive=false;T.Cooldown(8881,nil)
+    held.isEnabled=false;T.Cast(nil,nil,"player",nil,Secret());T.Cooldown(8881,nil)
+    assert(own.binding.duration.start==NOW,"an unreadable cast that puts its cooldown on hold did not start the timer")
+    -- The menu can plan the bar while the cooldown is on hold.
+    Plan("bar",3,{});A.Sync("bar")
+    held.isEnabled,held.isActive=false,false
+    Plan("bar",3,{custom});A.Sync("bar")
+    held.isEnabled,held.isActive=true,true;T.Cooldown(8881,nil)
+    assert(not own.active,"a hold that ends after the bar was planned started the timer")
+    held.isActive=false;T.Cooldown(8881,nil)
+    held.isActive=true;T.Cooldown(8881,nil)
+    assert(own.active and own.binding.duration.start==NOW,"the next cast did not start the timer")
     R[own.gate].scripts.OnCooldownDone(own.gate)
     T.Cast(nil,nil,"player",nil,9991)
     assert(not own.frame:IsShown(),"aura ID does not replace an explicit cast ID")

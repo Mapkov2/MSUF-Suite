@@ -145,6 +145,10 @@ local function AddRoute(row, cast)
     if not list then list = {} routes[cast] = list end
     list[#list + 1] = row
 end
+-- A cooldown on hold (isEnabled false) starts once the spell's buff is used up. It counts as running from the cast on,
+-- so that start is no second cast.
+local function Running(active, enabled) return active == true or enabled == false end
+
 local function RebuildRoutes()
     C.wipe(routes)
     C.wipe(manualRoutes)
@@ -168,7 +172,8 @@ local function RebuildRoutes()
     for cast in pairs(manualRoutes) do
         if castStates[cast] == nil then
             local info = C_Spell.GetSpellCooldown(QuerySpell(cast))
-            castStates[cast] = Public(info) and type(info) == "table" and Public(info.isActive) and info.isActive == true
+            castStates[cast] = Public(info) and type(info) == "table" and Public(info.isActive) and Public(info.isEnabled)
+                and Running(info.isActive, info.isEnabled)
         end
     end
     Timers.generation = Timers.generation + 1
@@ -181,11 +186,11 @@ local function ManualCooldown(cast, list)
     if not Public(info) or type(info) ~= "table" then return end
     local active, gcd, enabled = info.isActive, info.isOnGCD, info.isEnabled
     if not Public(active) or not Public(gcd) or not Public(enabled) then return end
-    if gcd == true then
+    if gcd == true and enabled ~= false then
         castStates[cast] = false
         return
     end
-    active = active == true and enabled ~= false
+    active = Running(active, enabled)
     local previous = castStates[cast]
     castStates[cast] = active
     if not active or previous then return end
