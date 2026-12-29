@@ -159,4 +159,46 @@ surfaces = {}
 InspectFrame.ModeTabs.PvPTab = nil
 assert(ns.InspectPanel.Apply() and surfaces[character] and surfaces[guild] and not surfaces[pvp],
     "older Forever Inspect tabs did not skin without PvPTab")
+-- Blizzard_InspectUI loads on demand with InspectFrame hidden. INSPECT_READY
+-- shows it later, and each opening updates every slot through the global
+-- (Blizzard_InspectUI.xml:3, InspectPaperDollFrame.lua:62-67).
+ns.IconSkin.Apply = function(slot) slot.quality = "Suite"; return {} end
+local function CheckFirstOpening(client)
+    surfaces = {}
+    local loaded, onLoad = false, nil
+    EventUtil = { ContinueOnAddOnLoaded = function(_, callback) onLoad = callback end }
+    PanelTemplates_GetSelectedTab = function() return 1 end
+    function InspectPaperDollItemSlotButton_Update() end
+    local skin = setmetatable({
+        Client = { isForever = client == "Forever", IsAddOnLoaded = function() return loaded end },
+    }, { __index = ns })
+    for _, file in ipairs({ "PaperDollChrome", "InspectPanel" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/" .. file .. ".lua"))("MSUF_Suite_Skin", skin)
+    end
+    InspectFrame = nil
+    assert(select(2, skin.InspectPanel.Apply()) == "waiting", client .. ": Inspect did not wait for its addon")
+
+    local shown = false
+    InspectFrame = { CreateTexture = function() return Texture() end,
+        IsShown = function() return shown end, IsVisible = function() return shown end }
+    local slots = {}
+    for index, name in ipairs({ "InspectHeadSlot", "InspectMainHandSlot" }) do
+        local slot = { Icon = Texture(), IconBorder = Texture(), CreateTexture = function() return Texture() end }
+        if client == "Forever" then slot.BorderFrame = Texture() end
+        slots[index], _G[name] = slot, slot
+    end
+    loaded = true
+    onLoad()
+    assert(surfaces[InspectFrame] and not surfaces[slots[1]], client .. ": the closed Inspect window painted its slots")
+    shown = true
+    for _, slot in ipairs(slots) do InspectPaperDollItemSlotButton_Update(slot) end
+    for _, slot in ipairs(slots) do
+        assert(surfaces[slot] and slot.quality == "Suite", client .. ": the first inspect kept Blizzard's item slots")
+        assert(not slot.BorderFrame or slot.BorderFrame.alpha == 0, client .. ": a skinned item slot kept Blizzard's slot frame around it")
+    end
+    skin.InspectPanel.Disable()
+end
+CheckFirstOpening("Mainline")
+CheckFirstOpening("Forever")
+assert(#reported == 0, "the first inspect raised: " .. tostring(reported[1]))
 print("Forever Inspect: side tabs skinned as Frames, native selection followed, older builds passed")

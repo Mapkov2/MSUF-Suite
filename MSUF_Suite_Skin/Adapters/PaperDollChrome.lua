@@ -411,13 +411,12 @@ local function FadeAmmoChild(child, state)
     if Safety.CanAccessFrame(child) then Kit.FadeAtlas(state, child, "UI-Character-Info-GearSlot-Arrow") end
 end
 
-local function FadeSlotChrome(self, state, slot, name, icon)
+local function FadeSlotChrome(state, slot, name, icon)
     if name then Chrome.Conceal(state, Field(_G, name .. "Frame")) end
     local normal = Read(slot, "GetNormalTexture") or (name and Field(_G, name .. "NormalTexture"))
     if normal and normal ~= icon then Chrome.Conceal(state, normal) end
     local background = Field(slot, "Background")
     if background and background ~= icon then Chrome.Conceal(state, background) end
-    if self.rootName ~= "CharacterFrame" then return end
     if NS.Client.isForever then
         if not Chrome.Fade(state, Field(slot, "BorderFrame")) then
             Kit.ConcealRegions(state, Field(slot, "BorderFrame"))
@@ -447,7 +446,7 @@ function Chrome:SkinSlot(state, slot, name)
         return false
     end
     Chrome.Attach(state, slot, SLOT_SPEC, true)
-    FadeSlotChrome(self, state, slot, name, icon)
+    FadeSlotChrome(state, slot, name, icon)
     if icon and border then
         -- The kit's scratch spec: slot updates allocate no table.
         Kit.SkinItemIcon(slot, state.owner, icon, border, not combat)
@@ -455,9 +454,11 @@ function Chrome:SkinSlot(state, slot, name)
     return true
 end
 
+-- A load-on-demand window takes its only full pass while it is still hidden.
+-- That pass learns the slots; their own updates paint them as it opens.
 function Chrome:SkinAllSlots(state)
-    if not state.active or not VisibleRoot(self) or NS.IsCombatLocked() and not self.safeCombatApply then return false end
-    local applied = false
+    if not state.active or NS.IsCombatLocked() and not self.safeCombatApply then return false end
+    local visible, applied = VisibleRoot(self), false
     self.slotNamesByFrame = self.slotNamesByFrame or Kit.WeakSet()
     for index = 1, #self.slotNames do
         local name = self.slotNames[index]
@@ -465,7 +466,7 @@ function Chrome:SkinAllSlots(state)
         if slot then
             self.exactSlots[slot] = true
             self.slotNamesByFrame[slot] = name
-            applied = self:SkinSlot(state, slot, name) or applied
+            if visible then applied = self:SkinSlot(state, slot, name) or applied end
         end
     end
     return applied
