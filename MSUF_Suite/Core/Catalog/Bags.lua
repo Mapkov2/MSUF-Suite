@@ -163,7 +163,7 @@ B.Section("bags", "window", "Combined bag window", {
     B.Bool("hideSearchBar", "Hide Search Bar"),
     B.Bool("panelFullHeight", "Use full screen height", false),
     B.Bool("showSessionGold", "Show gold summary", true),
-    B.Number("windowScale", "Window size", 1, 0.65, 1.5, 0.05),
+    B.Number("windowScale", "Window size", 1, 0.65, 1.5, 0.01),
     B.Bool("windowMoved", "Use custom window position", false),
     B.Bool("keepResizeCorner", "Keep the nearest corner in place on resize", false),
     B.Number("windowX", "Horizontal position", 0, -16384, 16384),
@@ -268,7 +268,7 @@ B.Section("bags", "bank", "Bank organisation", {
 })
 B.Section("bags", "bankWindow", "Bank window", {
     B.Choice("bankBackground", "Bank background", NS.BagsBankBackground.DARK, { "Dark panel", "Same as bag window" }),
-    B.Number("bankWindowScale", "Bank window size", 1, 0.65, 1.5, 0.05),
+    B.Number("bankWindowScale", "Bank window size", 1, 0.65, 1.5, 0.01),
     B.Bool("bankWindowMoved", "Use custom bank window position", false),
     B.Number("bankWindowX", "Horizontal position", 0, -16384, 16384),
     B.Number("bankWindowY", "Vertical position", 0, -16384, 16384),

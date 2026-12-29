@@ -131,6 +131,19 @@ for _, key in ipairs({ "itemLevelSize", "itemCountSize", "equipmentSetNameSize",
     local row = AllSettings.Current(ui) and AllSettings.Current(ui).rowByKey[key]
     Check((not row or row.spec.note) and view.focusedKey == key, key .. " has a row or no focused field")
 end
+-- Edit Mode and the live grip save window sizes in whole percents; the fields show and take the same.
+for part, key in pairs({ window = "windowScale", bank = shared.client == "retail" and "bankWindowScale" or nil }) do
+    P.Set(ID, key, .93)
+    P.BagsAdapter.SelectInPreview(part, key)
+    local input = view.fieldSets[part].rows[key]
+    view.fieldBar:PaintFields()
+    Check(input.box:GetText() == "93", key .. " is saved as 93 % and shown as " .. tostring(input.box:GetText()))
+    shared.fire(input.box, "OnEditFocusGained")
+    input.box:SetText("97")
+    shared.fire(input.box, "OnEditFocusLost")
+    Check(math.abs(P.Get(ID, key) - .97) < .0001, key .. " typed as 97 % was saved as " .. tostring(P.Get(ID, key)))
+    P.Set(ID, key, 1)
+end
 P.BagsAdapter.SelectInPreview("itemLevel", "itemLevelSize")
 local textSet = view.fieldSets and view.fieldSets.itemLevel
 Check(textSet and textSet.rows.itemLevelSize and view.focusedKey == "itemLevelSize",
@@ -163,7 +176,7 @@ view.preview.geometry.nativeBackpack = true
 spec = Fields.GripSpec(view, view.preview.window)
 if Check(spec and spec.mode == "uniform", "Blizzard's grid has no size grip") then
     local value = spec.clamp(1.234)
-    Check(spec.write(value) ~= false and math.abs(config.windowScale - 1.25) < 0.001, "the size grip wrote " .. tostring(config.windowScale))
+    Check(spec.write(value) ~= false and math.abs(config.windowScale - 1.23) < 0.001, "the size grip wrote " .. tostring(config.windowScale))
 end
 view.preview.geometry.nativeBackpack = nil
 if shared.client == "retail" then
