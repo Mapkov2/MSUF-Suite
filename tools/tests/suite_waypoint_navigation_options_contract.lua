@@ -131,5 +131,39 @@ assert(ui.motion and ui.motion.movers.turn and ui.motion.movers.turn(.1, ui.moti
 ChooseView(1)
 assert(not ui.direction:IsShown() and not ui.motion.movers.turn, "the far sample kept the direction display")
 
+-- "Import waypoints" asks for one /way command per line: the box it opens has to take several lines.
+-- Pasting works as in the client: a single-line box (Blizzard's generic input box) keeps no line break.
+do
+    local S, points, printed, box = fixture.S, {}, nil, nil
+    S.Print = function(text) printed = text end
+    local suite = setmetatable({ instances = {}, WaypointPoints = function() return points end,
+        ToolListWindow = { Refresh = function() end, Edit = function(owner, spec)
+            box = { multiline = spec.multiline, accept = function(text) return spec.onSave(owner, text) end }
+        end } }, { __index = function(_, key) return S[key] or P.Suite[key] end })
+    local navigation = setmetatable({ RefreshMap = function() end,
+        owner = { active = true, config = config, refresh = { Request = function() end } } }, { __index = S.Navigation })
+    EventRegistry.TriggerEvent = EventRegistry.TriggerEvent or function() end
+    C_Map = C_Map or {}
+    C_Map.GetBestMapForUnit = function() return 84 end
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/Navigation/NavigationTargets.lua"))("MSUF_Suite_QualityOfLife",
+        { NS = P.Suite, Suite = suite, Navigation = navigation })
+    local askText, runtime, status = P.AskText, S.Navigation, S.Status
+    P.AskText = function(_, _, accept) box = { accept = accept } end
+    S.Navigation, S.Status = navigation, function() return "Active" end
+    local button = assert(fixture.registeredControls["menu2.suite_qualityOfLife.navigation.action.3"])
+    local function Paste(text)
+        box = nil
+        button:GetScript("OnClick")(button, "LeftButton")
+        return assert(box, "Import waypoints opened no box").accept(box.multiline and text or (text:gsub("[\r\n]+", " ")))
+    end
+    Paste("/way #84 10 20 One\n/way #84 40 50 Two\n/way #84 60 70 Three")
+    assert(#points == 3 and points[3].name == "Three" and printed == "Imported 3 waypoints.",
+        "a pasted list of three waypoints became " .. #points .. ", the first named " .. tostring(points[1] and points[1].name))
+    -- A wrong line keeps the box open with the reason and saves nothing.
+    local ok, why = Paste("/way #84 10 20 Four\nno place")
+    assert(ok == false and why == "Invalid waypoint on line 2." and #points == 3, "a wrong line was not refused in the box")
+    P.AskText, S.Navigation, S.Status = askText, runtime, status
+end
+
 print("PASS navigation settings: real menu builds the preview, its exact fields and searchable controls without enabling navigation")
 

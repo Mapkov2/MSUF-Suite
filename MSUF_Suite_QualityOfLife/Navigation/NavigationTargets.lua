@@ -1,6 +1,6 @@
 local _, Private = ...
 local NS, Suite, Navigation = Private.NS, Private.Suite, Private.Navigation
-local MAX_POINTS, MAX_NAME_BYTES = 100, 120
+local MAX_POINTS, MAX_NAME_BYTES, MAX_IMPORT_BYTES = 100, 120, 6500
 local linkHooked
 
 local function FollowLink(link)
@@ -116,7 +116,7 @@ function Navigation.Parse(line, fallbackMap)
 end
 
 function Navigation.Import(text)
-    if not Suite.PublicText(text) or #text > 6500 then return false, Suite.Text("Invalid waypoint list.") end
+    if not Suite.PublicText(text) or #text > MAX_IMPORT_BYTES then return false, Suite.Text("Invalid waypoint list.") end
     local points, incoming = Suite.WaypointPoints(), {}
     local map = C_Map.GetBestMapForUnit("player")
     local lineNumber = 0
@@ -177,6 +177,19 @@ function Navigation.SaveHere()
         onSave = function(_, name)
             if NS.DB ~= profile or NS.InCombat() or Navigation.owner ~= owner or name == "" then return false end
             return Navigation.Save({ map = map, x = x, y = y, name = name:sub(1, 120), list = Suite.Text("My places") })
+        end })
+end
+
+-- A list needs the multi-line editor: a generic input box holds one line and accepts on Enter.
+function Navigation.OpenImport()
+    local owner = Navigation.owner
+    if not owner then return end
+    Suite.ToolListWindow.Edit(owner, { title = "Import waypoints", multiline = true, maxBytes = MAX_IMPORT_BYTES,
+        label = "Paste one /way command per line; nothing is tracked until you choose a place.",
+        onSave = function(_, text)
+            local imported, message = Navigation.Import(text)
+            if imported then Suite.Print(message) end
+            return imported, message
         end })
 end
 

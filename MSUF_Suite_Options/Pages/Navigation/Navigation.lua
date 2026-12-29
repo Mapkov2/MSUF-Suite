@@ -22,21 +22,11 @@ local function Enabled()
     return P.S.Status(ID) == "Active" and not P.Combat()
 end
 
-local function Import()
-    P.AskText("navigation-import", P.Tr("Paste one /way command per line; nothing is tracked until you choose a place."),
-        function(text)
-            local navigation = P.S.Navigation
-            if not navigation or not Enabled() then return end
-            local _, message = navigation.Import(text)
-            if message then P.S.Print(message) end
-        end, 6500)
-end
-
 local function Actions(ctx, parent, section, y, width)
     local buttons = {
         { "Saved places", function() P.S.Navigation.OpenPlaces() end },
         { "Save my position", function() P.S.Navigation.SaveHere() end },
-        { "Import waypoints", Import },
+        { "Import waypoints", function() P.S.Navigation.OpenImport() end },
         { "Stop navigation", function() P.S.Navigation.Clear() end },
         { "Plan current route", function() P.S.Navigation.PlanRoute() end },
         { "Next route step", function() P.S.Navigation.NextStep() end },
