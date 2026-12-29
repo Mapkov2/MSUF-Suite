@@ -344,10 +344,17 @@ local function TestRetailGlassAndFlyout()
                 obj:SetAlpha(0)
                 return true
             end,
-            SuppressVertexAlpha = function(obj, owner)
-                if not obj then return end
+            FadeDecoration = function(obj, owner, claim)
+                assert(claim, "the overlay was suppressed without a claim of the layout's own")
                 suppressed[obj] = owner
-                obj:SetVertexColor(0, 0, 0, 0)
+                NS.Cosmetics.owners[obj] = owner
+                obj:SetAlpha(0)
+                return true
+            end,
+            ReleaseDecoration = function(obj, owner)
+                if suppressed[obj] ~= owner then return end
+                suppressed[obj], NS.Cosmetics.owners[obj] = nil, nil
+                obj:SetAlpha(1)
             end,
             GetOwner = function(obj) return NS.Cosmetics.owners[obj] end,
             CaptureNativeAlpha = function() end,
@@ -359,7 +366,6 @@ local function TestRetailGlassAndFlyout()
             end,
             RestoreOwner = function(owner)
                 for obj, who in pairs(faded) do if who == owner then obj:SetAlpha(1) end end
-                for obj, who in pairs(suppressed) do if who == owner then obj:SetVertexColor(0, 0, 0, 0.7) end end
             end,
         },
     }

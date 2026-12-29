@@ -19,6 +19,13 @@ issecretvalue = function(value) return rawequal(value, restricted) end
 
 securecallfunction = function(callback, ...) return callback(...) end
 C_Timer = { After = Noop }
+function hooksecurefunc(target, method, callback)
+    local native = target[method]
+    target[method] = function(...)
+        native(...)
+        callback(...)
+    end
+end
 -- Blizzard's panel manager owns its slots and their layout. The skin never runs
 -- its pass: from addon code the pass and the windows' scripts ran under the
 -- skin's taint (with Talents open it called PlayerSpellsFrame.SetMinimized
@@ -339,17 +346,21 @@ local modelPoints = model.points
 local leftPane = Layered(Region(1, 1), CharacterFrame)
 local modelControls = Layered(Region(100, 20, { "TOP", leftPane, "TOP", 0, -40 }), model, "MEDIUM", 51)
 model.ControlFrame = modelControls
+-- Vertex and region alpha are one value, like in the client.
 local function Art(kind, alpha)
-    local region = { kind = kind, alpha = alpha, vertex = { 1, 1, 1, 0.7 } }
+    local region = { kind = kind, alpha = alpha }
     function region:GetObjectType() return self.kind end
     function region:GetAlpha() return self.alpha end
     function region:SetAlpha(value) self.alpha = value end
     function region:IsShown() return self.shown ~= false end
     function region:SetShown(value) assert(not locked) self.shown = value end
-    function region:GetVertexColor() return unpack(self.vertex) end
-    function region:SetVertexColor(...) self.vertex = { ... } end
+    function region:Show() self:SetShown(true) end
+    function region:Hide() self:SetShown(false) end
+    function region:GetVertexColor() return 1, 1, 1, self.alpha end
+    function region:SetVertexColor(_, _, _, a) self.alpha = a or 1 end
     return region
 end
+local function Drawn(region) return region:IsShown() and region.alpha or 0 end
 local icon, border, count, cooldown = Art("Texture", 0.8), Art("Texture", 0.7), Art("FontString", 1), Art("Texture", 0.4)
 head.regions, head.BorderFrame = { restricted, icon, count }, Layered(Region(1, 1), head)
 head.BorderFrame.regions = { border }
@@ -416,8 +427,17 @@ NS.WindowControls = {
 Check(not geometry.WindowAction(items, "release") and geometry.WindowAction(CharacterFrame, "release"),
     "the native window action did not honor its geometry owner")
 Check(icon.alpha == 0 and border.alpha == 0 and count.alpha == 1 and cooldown.alpha == 0.4
-    and model.BackgroundTopLeft.alpha == 0 and model.BackgroundOverlay.vertex[4] == 0 and PaperDollInnerBorderBottom2.alpha == 0,
+    and model.BackgroundTopLeft.alpha == 0 and Drawn(model.BackgroundOverlay) == 0 and PaperDollInnerBorderBottom2.alpha == 0,
     "slot or model art conflicted with the Suite stage or hid separate native feedback")
+-- PaperDollFrame_OnShow -> SetPaperDollBackground on every opening; Retail's pet page hides the overlay and shows it again.
+local function NativeOverlay(step)
+    model.BackgroundOverlay:SetAlpha(0.7)
+    Check(Drawn(model.BackgroundOverlay) == 0, step .. ": opening the window drew Blizzard's model overlay over the Suite")
+    model.BackgroundOverlay:Hide()
+    model.BackgroundOverlay:Show()
+    Check(Drawn(model.BackgroundOverlay) == 0, step .. ": leaving the pet page drew Blizzard's model overlay over the Suite")
+end
+NativeOverlay("Suite layout")
 Check(NS.Cosmetics.GetOwner(border) == "prior-skin-owner", "Suite stole an existing skin alpha claim")
 NS.Cosmetics.RestoreOwner("prior-skin-owner")
 Check(geometry.Apply(CharacterFrame, plan) and border.alpha == 0, "appearance refresh did not pick up the released native border")
@@ -724,6 +744,17 @@ local _, restoredControlAnchor, _, _, restoredControlY = modelControls:GetPoint(
 Check(restoredControlAnchor == leftPane and restoredControlY == -40 and modelControls.level == 51 and modelControls.strata == "MEDIUM"
     and PaperDollInnerBorderBottom2.alpha == 0.6, "stock model controls or borders were left in the Suite layout")
 Check(model:GetNumPoints() == #modelPoints and model.points[3][2] == modelPoints[3][2]
-    and icon.alpha == 0.8 and border.alpha == 0.7 and model.BackgroundTopLeft.alpha == 0.9 and model.BackgroundOverlay.vertex[4] == 0.7,
+    and icon.alpha == 0.8 and border.alpha == 0.7 and model.BackgroundTopLeft.alpha == 0.9 and Drawn(model.BackgroundOverlay) == 0.7,
     "release left a native scene anchor or cosmetic suppression behind")
+-- Switched from Basic to Suite: the window skin already faded the overlay and keeps its own claim.
+EquipmentFlyoutFrame = nil
+NS.Cosmetics.Fade(model.BackgroundOverlay, "blizzardWindows")
+Check(geometry.Apply(CharacterFrame, plan), "the Suite layout did not start again")
+NativeOverlay("layout over the window skin")
+geometry.Release(CharacterFrame)
+if pending then pending() end
+Check(NS.Cosmetics.GetOwner(model.BackgroundOverlay) == "blizzardWindows" and Drawn(model.BackgroundOverlay) == 0,
+    "the released layout took the window skin's claim with it")
+NS.Cosmetics.RestoreOwner("blizzardWindows")
+Check(Drawn(model.BackgroundOverlay) == 0.7, "the window skin did not give the overlay back")
 print("Suite character wide layout: " .. checks .. " checks passed")

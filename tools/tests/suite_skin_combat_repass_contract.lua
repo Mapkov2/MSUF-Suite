@@ -447,6 +447,43 @@ do
     locked = false
 end
 
+-- StaticPopupButtonTemplate's glow: PulseAnim animates its alpha from 0 to 1, so only hiding it lasts. Real Cosmetics.
+do
+    local cosmetics, applyButton = NS.Cosmetics, NS.ControlSkin.ApplyButton
+    assert(loadfile(ColdSource("../MSUF_Suite/Appearance/Cosmetics.lua")))("MSUF_Suite", NS)
+    NS.ControlSkin.ApplyButton = function() return {} end
+    local function Art(path)
+        local art = { alpha = 1, shown = true }
+        function art:GetObjectType() return "Texture" end
+        function art:GetTexture() return path end
+        function art:GetAlpha() return self.alpha end
+        function art:SetAlpha(alpha) self.alpha = alpha end
+        function art:GetVertexColor() return 1, 1, 1, self.alpha end
+        function art:SetVertexColor(_, _, _, alpha) self.alpha = alpha or 1 end
+        function art:IsShown() return self.shown end
+        function art:Show() self.shown = true end
+        function art:Hide() self.shown = false end
+        return art
+    end
+    local button = Window(nil)
+    function button:GetObjectType() return "Button" end
+    for _, state in ipairs({ "Normal", "Pushed", "Disabled", "Highlight" }) do
+        local art = Art("Interface\\Buttons\\UI-DialogBox-Button-" .. (state == "Normal" and "Up" or state == "Pushed" and "Down" or state))
+        button["Get" .. state .. "Texture"] = function() return art end
+    end
+    button.Flash, button.shown = Art("Interface\\Buttons\\UI-Panel-Button-Glow"), true
+    button.Flash.alpha = 0
+    local popup = Window("ContractPulsePopup", { button })
+    GenericWindows.ApplyEntry(Entry("contract-pulse", { "ContractPulsePopup" }), "contract-pulse")
+    popup:Show()
+    Check(button:GetNormalTexture().alpha == 0, "the native popup button art was not replaced")
+    button.Flash:SetAlpha(1)
+    Check(not button.Flash.shown, "Blizzard's glow pulsed over a skinned popup button")
+    NS.Cosmetics.RestoreOwner("contract-pulse")
+    Check(button.Flash.shown and button.Flash.alpha == 1, "the glow did not come back with the native button")
+    NS.Cosmetics, NS.ControlSkin.ApplyButton = cosmetics, applyButton
+end
+
 Check(#reported == 0, "a boundary reported: " .. table.concat(reported, "\n"))
 assert(#failures == 0, table.concat(failures, "\n"))
 print(("suite_skin_combat_repass_contract: %d checks"):format(checks))

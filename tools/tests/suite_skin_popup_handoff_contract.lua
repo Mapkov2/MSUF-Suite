@@ -31,12 +31,15 @@ local function Region()
     function region:IsForbidden() return false end
     function region:GetAlpha() return self.alpha end
     function region:SetAlpha(alpha) self.alpha = alpha end
+    function region:IsShown() return self.hidden ~= true end
+    function region:Show() self.hidden = nil end
+    function region:Hide() self.hidden = true end
     return region
 end
 local function PopupButton(name)
     local button = Region()
     button.name = name
-    button.normal = Region()
+    button.normal, button.Flash = Region(), Region()
     function button:IsProtected() return false, false end
     function button:GetNormalTexture() return self.normal end
     return button
@@ -92,6 +95,9 @@ assert(Buttons.Apply())
 Check((skinned[popupButtons[1]] or 0) > 0 and (skinned[popupButtons[2]] or 0) > 0,
     "the skin did not style free static popup buttons")
 Check(popupButtons[1].normal.alpha == 0, "the native popup button art was not faded")
+-- PulseAnim (button1Pulse: "no time left" resurrection) animates the glow's alpha from 0 to 1.
+popupButtons[1].Flash:SetAlpha(1)
+Check(not popupButtons[1].Flash:IsShown(), "Blizzard's glow pulsed over the skinned popup button")
 popup:SetupCloseButton({ closeButton = true })
 Check(adopted[popup.CloseButton] == 1, "the skin did not adopt a free popup close button")
 local legacy = PopupButton("ContractLegacyButton")

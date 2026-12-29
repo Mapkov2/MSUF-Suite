@@ -311,7 +311,7 @@ local function SkinButton(button, owner, metrics, name, dropdown)
             if nativeNormal then
                 Fade(owner, nativeNormal)
                 local flash = Field(button, "Flash")
-                if type(flash) == "table" then NS.Cosmetics.SuppressVertexAlpha(flash, owner) end
+                if type(flash) == "table" then NS.Cosmetics.Hide(flash, owner) end -- its pulse animates the alpha
             end
             CountControl(owner, button, metrics)
             metrics.controlTargets[button] = family

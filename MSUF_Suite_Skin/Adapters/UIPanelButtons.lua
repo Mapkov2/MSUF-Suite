@@ -91,7 +91,7 @@ local function SkinStaticPopupButton(button)
     if not state then return false, reason end
     if nativeNormal then NS.Cosmetics.Fade(nativeNormal, OWNER) end
     local flash = Field(button, "Flash")
-    if flash then NS.Cosmetics.SuppressVertexAlpha(flash, OWNER) end
+    if flash then NS.Cosmetics.Hide(flash, OWNER) end -- its pulse animates the alpha
     return true
 end
 

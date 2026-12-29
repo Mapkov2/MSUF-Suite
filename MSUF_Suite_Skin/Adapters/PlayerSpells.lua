@@ -86,8 +86,7 @@ local spellBookArt = {
 }
 local talentsArt = { "BlackBG", "BottomBar", "Background" }
 local foreverTalentsArt = { "ClassBackground", "BackgroundBorder" }
--- Blizzard animates the region alpha of these textures. A zero vertex alpha
--- remains suppressed without touching animation state.
+-- Blizzard animates the alpha of these textures, so they are hidden instead.
 local talentsAnimatedArt = {
     "BackgroundFlash", "OverlayBackgroundRight", "OverlayBackgroundMid",
     "Clouds1", "Clouds2", "AirParticlesClose", "AirParticlesFar",
@@ -114,7 +113,6 @@ local function GetState(frame, owner)
             glyphs = Kit.WeakSet(),
             buttonGlyphs = Kit.WeakSet(),
             textColors = Kit.NewTextColors(),
-            vertexColors = Kit.WeakSet(),
         }
         PlayerSpellsSkin.states[frame] = state
     end
@@ -128,16 +126,8 @@ local function SetThemeTextColor(state, fontObject, colorKey, recapture)
     return Kit.SetTextColor(state.textColors, fontObject, colorKey, recapture)
 end
 
-local function SuppressVertexAlpha(state, texture)
-    if not Safety.CanDecorate(texture, not NS.IsCombatLocked()) or not Safety.HasMethod(texture, "SetVertexColor") then
-        return false
-    end
-    local r, g, b, a = Safety.ReadColor(texture, "GetVertexColor")
-    if not r then return false end
-    if a == 0 then return true end
-    if not state.vertexColors[texture] then state.vertexColors[texture] = { r, g, b, a } end
-    texture:SetVertexColor(1, 1, 1, 0)
-    return true
+local function Hide(state, texture)
+    return NS.Cosmetics.Hide(texture, state.owner)
 end
 
 local function FadeButtonTextures(state, button)
@@ -232,22 +222,21 @@ end
 
 local function SkinHeader(state, header)
     Kit.Ensure(state, header, LIST_CARD_SPEC)
-    SuppressVertexAlpha(state, PublicField(header, "Backplate"))
-    SuppressVertexAlpha(state, PublicField(header, "Border"))
+    Hide(state, PublicField(header, "Backplate"))
+    Hide(state, PublicField(header, "Border"))
     SyncTextColor(state, PublicField(header, "Text"), "title")
 end
 
 local function SkinSpellItem(state, item, button, textContainer)
     Kit.Ensure(state, item, LIST_CARD_SPEC)
 
-    -- Backplate alpha is changed by Blizzard on hover, so vertex alpha is used
-    -- here instead of SetAlpha(0). The suppression survives those hover updates.
-    SuppressVertexAlpha(state, PublicField(item, "Backplate"))
+    -- Blizzard writes the backplate's alpha whenever the mouse enters or leaves.
+    Hide(state, PublicField(item, "Backplate"))
 
     if not Safety.IsForbidden(button) then
         Kit.Ensure(state, button, SPELL_BUTTON_SPEC)
         -- The per-region guard also applies to decorations of a protected button.
-        SuppressVertexAlpha(state, PublicField(button, "Border"))
+        Hide(state, PublicField(button, "Border"))
     end
     if Safety.IsForbidden(textContainer) then textContainer = nil end
     SyncTextColor(state, PublicField(item, "Name") or PublicField(textContainer, "Name"), "text")
@@ -416,7 +405,7 @@ local function SkinSpecializationAndTalentPages(state)
         Kit.FadeFields(state, talentsFrame, talentsArt)
         if NS.Client.isForever then Kit.FadeFields(state, talentsFrame, foreverTalentsArt) end
         for index = 1, #talentsAnimatedArt do
-            SuppressVertexAlpha(state, talentsFrame[talentsAnimatedArt[index]])
+            Hide(state, talentsFrame[talentsAnimatedArt[index]])
         end
     end
     if talentsFrame and not Safety.IsForbidden(talentsFrame) then
@@ -586,7 +575,7 @@ local function RefreshCombatPage(state, book)
             FadeVisibleArt(state, talents, talentsArt)
             if NS.Client.isForever then FadeVisibleArt(state, talents, foreverTalentsArt) end
             for index = 1, #talentsAnimatedArt do
-                SuppressVertexAlpha(state, PublicField(talents, talentsAnimatedArt[index]))
+                Hide(state, PublicField(talents, talentsAnimatedArt[index]))
             end
         end
         SkinTalentControls(state, talents)
@@ -714,15 +703,6 @@ local function UnregisterCallbacks()
     PlayerSpellsSkin.callbacksRegistered = false
 end
 
-local function RestoreVertexColors(state)
-    for texture, color in pairs(state.vertexColors) do
-        local r, g, b, a = Safety.ReadColor(texture, "GetVertexColor")
-        if r == 1 and g == 1 and b == 1 and a == 0 then
-            texture:SetVertexColor(color[1], color[2], color[3], color[4])
-        end
-    end
-end
-
 local function RestoreState(state)
     state.active = false
     state.combatPrepared, state.themeDirty = nil, nil
@@ -741,7 +721,6 @@ local function RestoreState(state)
     end
     -- A native color comes back only while our themed color is still shown.
     Kit.RestoreTextColors(state.textColors)
-    RestoreVertexColors(state)
     NS.Cosmetics.RestoreOwner(state.owner)
 end
 

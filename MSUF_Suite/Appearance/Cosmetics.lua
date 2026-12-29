@@ -1,7 +1,7 @@
 local _, owner = ...
 local NS = owner.AppearancePrimitives or owner
 
--- Reversible alpha suppression of native decoration. Each region remembers
+-- Reversible suppression of native decoration. Each region remembers
 -- its original value and is restored only while it still shows our value.
 local Cosmetics = {
     states = setmetatable({}, { __mode = "k" }),
@@ -222,6 +222,36 @@ function Cosmetics.ReleaseDecoration(region, owner, claim)
     else Cosmetics.Restore(region, owner) end
 end
 
+-- Records what a native region shows, for one owner and one kind of write.
+local function Claim(region, owner, kind, getter, valueType)
+    local Safety = NS.Safety
+    if not Safety.Public(region) or not Safety.CanDecorate(region, true) then return false end
+    local state = Cosmetics.states[region]
+    if state then return state.kind == kind and state.owner == owner end
+    local value = Safety.Read(region, getter)
+    if type(value) ~= valueType then return false end
+    Track(region, { kind = kind, native = value, owner = owner }, owner)
+    return true
+end
+
+-- For native textures whose alpha Blizzard keeps writing (hover, transparency
+-- settings, animations) but never their visibility: no alpha we set would last.
+function Cosmetics.Hide(region, owner)
+    if not Claim(region, owner, "shown", "IsShown", "boolean") then return false end
+    if NS.Safety.Read(region, "IsShown") ~= false then region:Hide() end
+    return true
+end
+
+-- For a native texture Blizzard also shows again, but whose art it never sets
+-- again: without its atlas it stays empty, in combat too, without a hook.
+function Cosmetics.ClearAtlas(region, owner)
+    if not Claim(region, owner, "atlas", "GetAtlas", "string") then return false end
+    if NS.Safety.Read(region, "GetTexture") ~= nil then region:SetTexture(nil) end
+    return true
+end
+
+-- Vertex and region alpha are one value in the client: only for textures whose
+-- alpha Blizzard does not write afterwards.
 function Cosmetics.SuppressVertexAlpha(region, owner)
     if type(region) ~= "table" or type(region.SetVertexColor) ~= "function"
         or NS.Safety.IsForbidden(region) then
@@ -279,6 +309,10 @@ local function RestoreRegion(region, state)
         end
     elseif state.kind == "alpha" and AccessibleAlpha(region) == 0 then
         WriteAlpha(region, state, state.alpha)
+    elseif state.kind == "shown" and state.native and NS.Safety.Read(region, "IsShown") == false then
+        region:Show()
+    elseif state.kind == "atlas" and NS.Safety.Read(region, "GetTexture") == nil then
+        region:SetAtlas(state.native)
     end
     Cosmetics.states[region] = nil
 end

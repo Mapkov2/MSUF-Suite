@@ -509,7 +509,7 @@ function AdapterKit.ConcealRegions(context, frame)
     return NS.Cosmetics.Fade(frame, context.owner) == true
 end
 
--- Zero vertex alpha survives Blizzard's own region-alpha animations.
+-- Lasts only while Blizzard does not write or animate the texture's alpha.
 function AdapterKit.SuppressVertexAlpha(context, region)
     return CanPaint(region) and NS.Cosmetics.SuppressVertexAlpha(region, context.owner) == true
 end

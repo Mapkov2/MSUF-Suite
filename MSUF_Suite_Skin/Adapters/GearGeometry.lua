@@ -388,6 +388,22 @@ local function ApplySlot(v, slot, plan)
     if Safety.CanAccessFrame(border) then FadeTextures(v, Safety.Call(border, "GetRegions")) end
 end
 
+-- Blizzard sets the overlay's alpha on every native PaperDoll show and shows it
+-- again after Retail's pet page. The window skin may already fade it: borrow
+-- its claim then, and give back only ours.
+local function ConcealOverlay(v, region)
+    if not Public(region) or not region then return end
+    local owner = NS.Cosmetics.GetOwner(region) or v
+    if NS.Cosmetics.FadeDecoration(region, owner, v) then v.overlays[region] = owner end
+end
+
+local function ReleaseOverlays(v)
+    for region, owner in pairs(v.overlays) do
+        NS.Cosmetics.ReleaseDecoration(region, owner, v)
+        v.overlays[region] = nil
+    end
+end
+
 local function ApplyModel(v, model, plan, ratio, controls)
     local rect, root = plan.model, v.root
     -- Two corners size the Forever scene without changing its implicit
@@ -404,15 +420,10 @@ local function ApplyModel(v, model, plan, ratio, controls)
         PaperDollInnerBorderTopLeft, PaperDollInnerBorderTopRight, PaperDollInnerBorderBottomLeft,
         PaperDollInnerBorderBottomRight, PaperDollInnerBorderLeft, PaperDollInnerBorderRight,
         PaperDollInnerBorderTop, PaperDollInnerBorderBottom, PaperDollInnerBorderBottom2)
-    -- Blizzard sets the overlay alpha on every native PaperDoll show (parentKey on Forever, global on Retail).
-    local fieldOverlay = Safety.Field(model, "BackgroundOverlay")
+    -- parentKey on Forever, global on Retail.
     local globalOverlay = CharacterModelFrameBackgroundOverlay
-    NS.Cosmetics.SuppressVertexAlpha(fieldOverlay, v)
-    if globalOverlay and globalOverlay ~= fieldOverlay then
-        NS.Cosmetics.SuppressVertexAlpha(globalOverlay, v)
-        FadeTextures(v, globalOverlay)
-    end
-    FadeTextures(v, fieldOverlay)
+    ConcealOverlay(v, Safety.Field(model, "BackgroundOverlay"))
+    if globalOverlay then ConcealOverlay(v, globalOverlay) end
 end
 
 local CoverOpening
@@ -438,7 +449,7 @@ function CharacterGeometry.Apply(root, plan)
     local model, close, modelRatio, closeRatio, closeScale, slots, controls = ResolveLayout(root, plan)
     if not model then return false end
     NS.CombatGate.Cancel(RELEASE_KEY)
-    local v = layout or { root = root, geometry = {} }
+    local v = layout or { root = root, geometry = {}, overlays = {} }
     layout, v.applying, v.plan, v.levelBase = v, true, plan, base
     v.model, v.controls, v.slots = model, controls, slots
     plan.rootLevel = base
@@ -677,6 +688,7 @@ local function ReleaseLayout()
     for frame, record in pairs(v.geometry) do
         if RestoreFrame(frame, record) then v.geometry[frame] = nil end
     end
+    ReleaseOverlays(v)
     NS.Cosmetics.RestoreOwner(v)
     v.releasing = nil
     if not next(v.geometry) then layout = nil end

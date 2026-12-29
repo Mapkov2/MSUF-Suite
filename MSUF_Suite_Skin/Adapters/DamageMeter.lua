@@ -40,17 +40,19 @@ local function SkinRow(state, row)
     local statusBar = Field(row, "StatusBar")
     if not statusBar then return false end
 
+    -- Blizzard sets a row up again whenever the list is rebuilt, also in
+    -- combat: every background region to full alpha, the edge shown.
     local owner = state.rowSurfaces
-    local suppress = NS.Cosmetics.SuppressVertexAlpha
+    local hide = NS.Cosmetics.Hide
     local background = Kit.PublicValue(Field(statusBar, "Background"))
     local edge = Kit.PublicValue(Field(statusBar, "BackgroundEdge"))
-    if background then suppress(background, owner) end
-    if edge and edge ~= background then suppress(edge, owner) end
+    if background then hide(background, owner) end
+    if edge and edge ~= background then NS.Cosmetics.ClearAtlas(edge, owner) end
     -- Blizzard also lists the named textures in BackgroundRegions.
     local regions = Field(statusBar, "BackgroundRegions")
     if Public(regions) and type(regions) == "table" then
         for _, region in pairs(regions) do
-            if Public(region) and region ~= background and region ~= edge then suppress(region, owner) end
+            if Public(region) and region ~= background and region ~= edge then hide(region, owner) end
         end
     end
     -- This plate sits behind Blizzard's class-/source-colored StatusBar fill.
@@ -147,7 +149,7 @@ local function SkinSourceWindow(state, sourceWindow)
         if button then state.buttons[button] = false end
         return
     end
-    NS.Cosmetics.SuppressVertexAlpha(Field(sourceWindow, "Background"), state.surfaces)
+    NS.Cosmetics.Hide(Field(sourceWindow, "Background"), state.surfaces)
     Attach(state.surfaces, sourceWindow, SOURCE_WINDOW_SPEC)
     if button then
         local tracked = NS.Checkmarks.buttonOwners[button]
@@ -164,8 +166,8 @@ local function SkinSessionWindow(state, window)
     SkinMinimizeButton(window, owner)
     local minimize = Field(window, "MinimizeContainer")
     if state.windowsEnabled then
-        NS.Cosmetics.SuppressVertexAlpha(Field(window, "Header"), state.surfaces)
-        NS.Cosmetics.SuppressVertexAlpha(Field(minimize, "Background"), state.surfaces)
+        NS.Cosmetics.Hide(Field(window, "Header"), state.surfaces)
+        NS.Cosmetics.Hide(Field(minimize, "Background"), state.surfaces)
         Attach(state.surfaces, window, SESSION_WINDOW_SPEC)
     end
 

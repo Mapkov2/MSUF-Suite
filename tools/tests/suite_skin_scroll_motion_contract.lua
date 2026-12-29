@@ -179,9 +179,14 @@ local function CheckMeterProfiles(meter, session, panel, source, mainContent, de
     end }
     Load("../MSUF_Suite/Appearance/Cosmetics.lua")
     local function Art(alpha)
-        return { alpha = alpha, writes = 0, GetVertexColor = function(self) return 1, 1, 1, self.alpha end,
-            SetVertexColor = function(self, _, _, _, a) self.alpha, self.writes = a, self.writes + 1 end }
+        return { alpha = alpha, writes = 0, shown = true, atlas = "native",
+            IsShown = function(self) return self.shown end, Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown, self.writes = false, self.writes + 1 end,
+            GetAtlas = function(self) return self.atlas end, GetTexture = function(self) return self.atlas end,
+            SetAtlas = function(self, atlas) self.atlas = atlas end,
+            SetTexture = function(self) self.atlas, self.writes = nil, self.writes + 1 end }
     end
+    local function Drawn(art) return art.shown and art.atlas and art.alpha or 0 end
     local function Row()
         local fill, edge = Art(0.7), Art(0.6)
         return { StatusBar = { Background = fill, BackgroundEdge = edge, BackgroundRegions = { Art(0.5), fill, edge } } }
@@ -193,17 +198,17 @@ local function CheckMeterProfiles(meter, session, panel, source, mainContent, de
     session.MinimizeButton, source.CloseButton = Frame(), Frame()
     local function CheckRow(row, on)
         local bar = row.StatusBar
-        Check((surfaces[bar] == true) == on and bar.Background.alpha == (on and 0 or 0.7)
-            and bar.BackgroundEdge.alpha == (on and 0 or 0.6) and bar.BackgroundRegions[1].alpha == (on and 0 or 0.5),
+        Check((surfaces[bar] == true) == on and Drawn(bar.Background) == (on and 0 or 0.7)
+            and Drawn(bar.BackgroundEdge) == (on and 0 or 0.6) and Drawn(bar.BackgroundRegions[1]) == (on and 0 or 0.5),
             "meter profile retained or lost a row plate")
     end
     local lastMain, lastDetail
     local function Apply(windows, rows, details)
         NS.DB.hud = { damageMeterWindows = windows, damageMeterRows = rows, damageMeterDetails = details }
         Check(NS.DamageMeterSkin.Apply(meter, owner), "active meter rejected the next profile")
-        Check((surfaces[session] == true) == windows and session.Header.alpha == (windows and 0 or 0.8)
-            and panel.Background.alpha == (windows and 0 or 0.4), "meter profile retained or lost the header")
-        Check((surfaces[source] == true) == details and source.Background.alpha == (details and 0 or 0.3)
+        Check((surfaces[session] == true) == windows and Drawn(session.Header) == (windows and 0 or 0.8)
+            and Drawn(panel.Background) == (windows and 0 or 0.4), "meter profile retained or lost the header")
+        Check((surfaces[source] == true) == details and Drawn(source.Background) == (details and 0 or 0.3)
             and (actions[source.CloseButton] == owner) == details, "meter profile retained or lost detail chrome")
         Check(actions[session.MinimizeButton] == owner, "partial meter change released the minimize action")
         CheckRow(main, rows)
@@ -236,9 +241,10 @@ local function CheckMeterProfiles(meter, session, panel, source, mainContent, de
     mainList:Trigger("initialized", { StatusBar = { Background = secret, BackgroundEdge = public,
         BackgroundRegions = { secret, public } } })
     Check(public.writes == 1, "an unreadable background displaced the edge")
+    public = Art(0.5)
     mainList:Trigger("initialized", { StatusBar = { Background = public, BackgroundEdge = secret,
         BackgroundRegions = { public, secret } } })
-    Check(public.writes == 2, "an unreadable edge displaced the background")
+    Check(public.writes == 1, "an unreadable edge displaced the background")
     local same = Art(0.3)
     mainList:Trigger("initialized", { StatusBar = { Background = same, BackgroundEdge = same, BackgroundRegions = { same } } })
     Check(same.writes == 1, "identical named meter regions were painted twice")
@@ -271,7 +277,7 @@ local function CheckMeterProfiles(meter, session, panel, source, mainContent, de
     Check(not NS.DamageMeterSkin.Apply(meter, owner), "meter profile applied during combat")
     combat = false
     Check(NS.DamageMeterSkin.Disable(meter, owner), "full meter release failed")
-    Check(session.Header.alpha == 0.95 and not next(actions) and not next(mainList.callbacks.scroll)
+    Check(Drawn(session.Header) == 0.95 and not next(actions) and not next(mainList.callbacks.scroll)
         and not next(detailList.callbacks.scroll), "meter release overwrote newer art or left live controls")
     NS.Surface, NS.Cosmetics, NS.WindowActionSkin, NS.Checkmarks = oldSurface, oldCosmetics, oldActions, oldChecks
 end
@@ -957,7 +963,7 @@ do
     NS.CollapseCollections = { Track = Noop }
     NS.AddonListMotion = { Track = Noop, DisableOwner = Noop }
     NS.Surface = { Attach = Noop }
-    NS.Cosmetics = { SuppressVertexAlpha = Noop, RestoreOwner = Noop }
+    NS.Cosmetics = { Hide = Noop, ClearAtlas = Noop, RestoreOwner = Noop }
     NS.WindowActionSkin = { DisableOwner = Noop }
     function meter:ForEachSessionWindow(callback) callback(session) end
     session.MinimizeContainer, minimize.SourceWindow = minimize, source

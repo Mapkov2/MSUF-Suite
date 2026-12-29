@@ -261,6 +261,8 @@ NS = {
         Restore = function() end,
         RestoreOwner = function() end,
         SuppressVertexAlpha = function() end,
+        Hide = function() return true end,
+        ClearAtlas = function() return true end,
         GetOwner = function() return nil end,
     },
     ControlSkin = {
@@ -2274,10 +2276,11 @@ Section("Retail achievement list cards, objectives, filter, search and compariso
     metaCompleted.Icon, metaCompleted.Border = {}, {}
     metaCompleted.Check = { IsShown = function() return true end }
     metaCompleted.Label = ShadowText(0, 0, 0, 0, 0)
-    local objBar = Frame("AchievementFrameProgressBar1")
-    local objBarTex = {}
+    -- Pooled criteria bars are nameless; their border pieces have no key either.
+    local function BarTexture() return { GetObjectType = function() return "Texture" end } end
+    local objBar, objBarTex, objBarBorder, objBarBG = Frame(), BarTexture(), BarTexture(), BarTexture()
+    function objBar:GetRegions() return objBarBG, objBarBorder, objBarTex end
     function objBar:GetStatusBarTexture() return objBarTex end
-    _G.AchievementFrameProgressBar1BorderLeft, _G.AchievementFrameProgressBar1BG = {}, {}
     local mini = Frame("Mini1")
     mini.Icon, mini.Border = {}, {}
     local objectives = {
@@ -2285,7 +2288,7 @@ Section("Retail achievement list cards, objectives, filter, search and compariso
         criterias = { critCompleted, critOpen },
         metas = { metaCompleted },
         progressBars = { objBar },
-        mini = { mini },
+        miniAchivements = { mini },
     }
     AchievementFrameAchievementsObjectives = objectives
     function AchievementObjectives_DisplayCriteria(frame)
@@ -2345,7 +2348,7 @@ Section("Retail achievement list cards, objectives, filter, search and compariso
     Check(icons[metaCompleted] == metaCompleted.Icon and concealed[metaCompleted.Border] and icons[mini] == mini.Icon,
         "meta or progressive mini icon missed IconSkin")
     Check(objBar.surfaceSpec and objBar.surfaceSpec.role == "input" and objBar.surfaceSpec.listItem == false
-        and faded[_G.AchievementFrameProgressBar1BorderLeft] and faded[_G.AchievementFrameProgressBar1BG]
+        and faded[objBarBorder] and faded[objBarBG] and not faded[objBarTex]
         and tinted[objBarTex] == "accentBright", "objective progress bar missed track or border fade")
 
     Check(filter.surfaceSpec and concealed[filter.Background] and filterArrowTex.shown
@@ -2377,7 +2380,6 @@ Section("Retail achievement list cards, objectives, filter, search and compariso
     AchievementFrame, AchievementFrameAchievements, AchievementFrameComparison = nil, nil, nil
     AchievementFrameAchievementsObjectives, AchievementFrameMetalBorderLeft, ACHIEVEMENT_GOLD_BORDER_COLOR = nil, nil, nil
     AchievementObjectives_DisplayCriteria, AchievementObjectives_DisplayProgressiveAchievement = nil, nil
-    _G.AchievementFrameProgressBar1BorderLeft, _G.AchievementFrameProgressBar1BG = nil, nil
 end)
 
 Section("the generic row pass leaves Retail achievement cards to their renderer", function()
@@ -3440,32 +3442,32 @@ Section("prepared Forever spells window combat artwork", function()
         "combat tab selection did not repair the prepared artwork without reattaching")
     Expect(applyPasses == 1, "unchanged combat talent controls repainted or stayed native")
 
-    local vertexWrites = 0
-    local function VertexArt()
-        return { a = 1, GetVertexColor = function(self) return 1, 1, 1, self.a end,
-            SetVertexColor = function(self, _, _, _, alpha) self.a = alpha; vertexWrites = vertexWrites + 1 end }
+    local hides = 0
+    local function NativeArt()
+        return { shown = true, IsShown = function(self) return self.shown end, Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown, hides = false, hides + 1 end }
     end
     local header, row, button = Frame(nil), Frame(nil), Frame(nil)
-    header.Backplate, header.Border, header.Text = VertexArt(), VertexArt(), Text(0.4, 0.2, 0.1)
-    row.Backplate, row.Button = VertexArt(), button
+    header.Backplate, header.Border, header.Text = NativeArt(), NativeArt(), Text(0.4, 0.2, 0.1)
+    row.Backplate, row.Button = NativeArt(), button
     row.TextContainer = { Name = Text(0.4, 0.2, 0.1), SubName = Text(0.4, 0.2, 0.1) }
-    button.Border = VertexArt()
+    button.Border = NativeArt()
     function button:IsProtected() return true, true end
     local displayed = { header, row }
     local pageReads = 0
     book.PagedSpellsFrame = { GetFrames = function() pageReads = pageReads + 1; return displayed end }
     book.shown, talents.shown = true, false
     NS.PlayerSpellsSkin:OnDisplayedSpellsChanged()
-    Expect(header.Backplate.a == 0 and header.Border.a == 0 and row.Backplate.a == 0,
+    Expect(not (header.Backplate.shown or header.Border.shown or row.Backplate.shown),
         "pooled spellbook rows or header kept their native combat art")
     Expect(row.TextContainer.Name.color[1] == NS.Theme.GetColor("text")
         and row.TextContainer.SubName.color[1] == NS.Theme.GetColor("muted"),
         "pooled spell labels waited until combat ended")
-    Expect(not button.surfaceSpec and button.Border.a == 0,
+    Expect(not button.surfaceSpec and not button.Border.shown,
         "spellbook combat paint touched the protected cast button or missed its safe border")
-    local vertexPaints = vertexWrites
+    local hidden = hides
     NS.PlayerSpellsSkin:OnDisplayedSpellsChanged()
-    Expect(vertexWrites == vertexPaints, "unchanged spellbook rows repeated vertex writes")
+    Expect(hides == hidden, "unchanged spellbook rows hid their art again")
     local visiblePageReads = pageReads
     function book:IsVisible() return false end
     NS.PlayerSpellsSkin:OnDisplayedSpellsChanged()
@@ -3527,7 +3529,7 @@ Section("prepared Forever spells window combat artwork", function()
         local function SpellRow()
             local item, cast = Frame(nil), Frame(nil)
             item.Button, item.TextContainer = cast, { Name = Text(0.4, 0.2, 0.1) }
-            cast.Border = VertexArt()
+            cast.Border = NativeArt()
             function cast:IsProtected() return true, true end
             return item
         end
@@ -3572,7 +3574,7 @@ Section("prepared Forever spells window combat artwork", function()
 
         rows[1] = SpellRow()
         Fire("PlayerSpellsFrame.SpellBookFrame.DisplayedSpellsChanged")
-        Expect(rows[1].surfaceSpec and rows[1].Button.Border.a == 0 and not rows[1].Button.surfaceSpec,
+        Expect(rows[1].surfaceSpec and not rows[1].Button.Border.shown and not rows[1].Button.surfaceSpec,
             "recycled cold spell row did not repaint its safe decoration")
         spellBook.shown, talentPage.shown = false, true
         Fire("PlayerSpellsFrame.TabSet", root)
