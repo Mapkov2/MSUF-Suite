@@ -84,4 +84,43 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
         assert(seen[BANK .. ":" .. slot] == "", client .. ": " .. item.name .. " shows an item level with the option off")
     end
 end
+
+-- Switched on for the first time while Blizzard's own bank is already open.
+-- The client raises "Font not set" for text on a font string without a font.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, { client = client, config = { enabled = false, bankView = 1 } })
+    local panel, buttons = W.BankFrame.BankPanel, {}
+    W.sizes[BANK] = 2
+    W.bankTabs[Enum.BankType.Character] = { { ID = BANK, name = "Bank tab" } }
+    for slot = 1, 2 do
+        W.Define(20 + slot, { name = "Helm " .. slot, class = 4, level = 600 + slot, equipLoc = "INVTYPE_HEAD" })
+        W.Put(BANK, slot, 20 + slot)
+        local button = W.NewWidget("ItemButton", nil, panel, true)
+        function button:GetBankTabID() return BANK end
+        function button:GetContainerSlotID() return slot end
+        function button:Refresh() end
+        local Create = button.CreateFontString
+        function button:CreateFontString(name, layer, template)
+            local text = Create(self, name, layer, template)
+            local SetText, SetFont, font = text.SetText, text.SetFont, template
+            function text:SetFont(...) font = true; return SetFont(self, ...) end
+            function text:SetText(value) return SetText(assert(font and self, "FontString:SetText(): Font not set"), value) end
+            return text
+        end
+        buttons[slot] = button
+    end
+    function panel:EnumerateValidItems()
+        local slot = 0
+        return function() slot = slot + 1; return buttons[slot] end
+    end
+    W.Apply()
+    W.OpenBank(Enum.BankType.Character)
+    W.Settle()
+    W.config.enabled = true
+    W.Apply()
+    for slot, button in ipairs(buttons) do
+        local record = assert(W.M.bankOverlays[button], client .. ": an open bank gets no item level when Bags is switched on")
+        assert(record.label.shown and record.label.text == tostring(600 + slot), client .. ": wrong item level in the open bank")
+    end
+end
 print("bank item levels: only equipment shows one, in every Suite bank view, as a grid and as a list")

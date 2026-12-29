@@ -641,8 +641,7 @@ function M:Enable()
     if NS.Client.isForever then self.context:Event("INPUT_DEVICE_INTERFACE_TRANSITION", M.Refresh) end
     self.context:Callback("ColorManager.OnColorDataUpdated", SlotColorsChanged)
     self:WatchBackpackBindings(true)
-    self:ApplyBankLevels()
-    self:Refresh()
+    self:Refresh() -- also applies the bank's item levels, once their font is known
 end
 
 -- The settings each refresh step repaints from. The item level text reads
