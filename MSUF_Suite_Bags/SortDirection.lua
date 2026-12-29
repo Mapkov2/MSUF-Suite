@@ -22,6 +22,15 @@ local function Current()
     if S.Public(current) and type(current) == "boolean" then return current end
 end
 
+-- Whether sorting fills the bags from the backpack on, nil while unreadable.
+-- With the combined grid, right-to-left puts the backpack first. Blizzard's
+-- cleanup (Refresh) and the Suite's slot sort (PhysicalSort.lua) both ask here.
+function Sort.FromTop()
+    local mode = M.config.sortDirection
+    if mode == DIRECTION.BLIZZARD then return Current() end
+    return mode == DIRECTION.FROM_TOP
+end
+
 function Sort.Restore()
     local store, guid = Store(false)
     local record = store and store[guid]
@@ -54,8 +63,7 @@ function Sort.Refresh()
         -- Changed outside the Suite since: that value is the one to give back.
         record.before = current
     end
-    -- With the combined grid, right-to-left puts the backpack first.
-    local value = mode == DIRECTION.FROM_TOP
+    local value = Sort.FromTop()
     if current ~= value then C_Container.SetSortBagsRightToLeft(value) end
     record.applied = value
 end

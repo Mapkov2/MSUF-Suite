@@ -1,8 +1,9 @@
 local root = assert(arg[1], "repository root required")
 local H = dofile(root .. "/tools/tests/suite_bags_harness.lua")
 
-local function World()
-    local W = H.New(root, { client = arg[2] or "Mainline" })
+local function World(config)
+    -- sortDirection 2 is "Fill from the top": every plan below starts at the backpack.
+    local W = H.New(root, { client = arg[2] or "Mainline", rootDB = {}, config = config or { sortDirection = 2 } })
     local protectedBags = {}
     C_Container.GetBackpackAutosortDisabled = function() return protectedBags[0] == true end
     C_Container.GetBagSlotFlag = function(bag, flag)
@@ -175,6 +176,23 @@ if arg[2] == "Forever" then
     Has(W, 5, 2, 101, 3)
     assert(Subscribers(W) == idle and not W.calls.cleanup and not W.cursor and #W.errors == 0,
         "cleanup leaves the reagent window and protected bags alone")
+end
+
+-- "Blizzard setting" packs at the end the client's own flag names, so the same
+-- flag must mean the same end whether the Suite wrote it or only reads it.
+for _, case in ipairs({ { "Fill from the top", 2, false, 0, 1 }, { "Fill from the bottom", 3, true, 1, 2 },
+    { "Blizzard setting, right to left", 1, true, 0, 1 }, { "Blizzard setting, left to right", 1, false, 1, 2 } }) do
+    local label, direction, rightToLeft, bag, slot = unpack(case)
+    local W = World({ sortDirection = direction })
+    W.sizes[0], W.sizes[1], W.sortRightToLeft = 2, 2, rightToLeft
+    W.Put(0, 2, 103)
+    W.Put(1, 1, 102)
+    Open(W)
+    assert(W.P.PhysicalSort.Start(), label)
+    for _ = 1, 4 do Update(W) end
+    local first = W.Item(bag, slot)
+    assert(first and first.id == 102, label .. " packs at the wrong end of the bags")
+    assert(W.sortRightToLeft == (bag == 0), label .. ": Blizzard's cleanup would fill the other end")
 end
 
 do

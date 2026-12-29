@@ -153,14 +153,6 @@ local function AddBag(groups, byFamily, bag, size, ignored, reverse, cleanup)
     return true
 end
 
-local function Reverse()
-    local mode = M.config.sortDirection
-    if mode ~= NS.BagsSortDirection.BLIZZARD then return mode == NS.BagsSortDirection.FROM_BOTTOM end
-    local rightToLeft = C_Container.GetSortBagsRightToLeft()
-    if not Public(rightToLeft) or type(rightToLeft) ~= "boolean" then return end
-    return rightToLeft
-end
-
 local function OrderGroup(group, order, cleanup)
     local items = group.items
     table.sort(items, order)
@@ -172,9 +164,9 @@ end
 
 local function Plan(cleanup)
     local ignored = IgnoredSlots(false)
-    local reverse = false
-    if not cleanup then reverse = Reverse() end
-    if reverse == nil then return end
+    local fromTop = cleanup or P.SortDirection.FromTop()
+    if fromTop == nil then return end
+    local reverse = not fromTop
     local lastBag = cleanup and NUM_BAG_FRAMES or NUM_TOTAL_BAG_FRAMES
     local first, last, increment = Enum.BagIndex.Backpack, lastBag, 1
     if reverse then first, last, increment = last, first, -1 end
