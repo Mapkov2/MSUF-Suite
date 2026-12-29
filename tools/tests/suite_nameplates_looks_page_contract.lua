@@ -764,7 +764,11 @@ do
     CheckColor(friend.peers[1], .96, .55, .73)
     config.friendlyNamesOnly, config.friendlyNameClassColor = 4, 3
     CheckBar(1, 1, 1)
-    config.friendlyNamesOnly = 2
+    for look = 1, 3, 2 do
+        config.friendlyLook, config.friendlyNameClassColor = look, 2
+        CheckBar(.25, .78, .92)
+    end
+    config.friendlyLook, config.friendlyNamesOnly, config.friendlyNameClassColor = 1, 2, 3
     CheckAll(1, 1, 1)
     config.friendlyNameClassColor = 2
     preview:Paint()

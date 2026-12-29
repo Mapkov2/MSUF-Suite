@@ -60,6 +60,28 @@ function Text.ResolveSize(config, key, shared)
     return key:match("NameSize$") and shared.nameFontSize or shared.fontSize
 end
 
+local function Copy(source)
+    local copy = {}
+    for key, value in pairs(source) do copy[key] = value end
+    return copy
+end
+
+-- Friendly players have a class color setting of their own. On and Off win over MSUF's player name color; Keep
+-- Blizzard setting leaves it. The colors are the host's compiled ones (text) or a profile's stored ones (portable).
+local CLASS_ON, CLASS_OFF = 2, 3
+local function OwnClassColor(shared, choice)
+    local field = shared.portable and "portable" or "text"
+    if choice ~= CLASS_ON and choice ~= CLASS_OFF or not shared[field] then return shared end
+    local own, colors = Copy(shared), Copy(shared[field])
+    own[field], colors.nameClassColor = colors, choice == CLASS_ON
+    if choice == CLASS_ON then
+        colors.nameColor, colors.nameColorMode = nil, "CLASS"
+    elseif colors.nameColorMode == "CLASS" then
+        colors.nameColorMode = nil
+    end
+    return own
+end
+
 function Text.Compile(config, prefix, scope)
     local mode = MODES[config[prefix .. "NameFormat"] or 2] or MODE_FULL
     local provider = NS.HostBridge.NameFormatter()
@@ -72,6 +94,7 @@ function Text.Compile(config, prefix, scope)
     local r, g, b
     if color then r, g, b = NS.RGB(config[colorScope .. "NameColor"] or "ffffff") end
     local shared = Text.Shared(config)
+    if shared and scope == "friendly" then shared = OwnClassColor(shared, config.friendlyNameClassColor) end
     local maxChars = config[prefix .. "NameMaxChars"] or 12
     if shared then
         mode = shared.nameDisplayFormat or shared.nameFormat or (shared.nameShorten and MODE_CUT or MODE_FULL)

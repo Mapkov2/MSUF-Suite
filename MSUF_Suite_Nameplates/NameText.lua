@@ -463,7 +463,7 @@ function Names.Configure()
     looks = {}
     for _, scope in ipairs(Kinds.List) do
         local view, side = Kinds.Views[scope], Kinds.Side[scope]
-        local look = Text.Compile(view, side, scope == "neutral" and scope or nil)
+        local look = Text.Compile(view, side, scope)
         limits[scope] = NameLimit(view, look, side)
         customNameColors[scope] = Text.CustomNameColor(look)
         looks[scope] = Owning(look, side)

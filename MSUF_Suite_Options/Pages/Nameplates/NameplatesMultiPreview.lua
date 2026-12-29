@@ -37,7 +37,7 @@ function Multi.FriendlyNames(editor, s)
             s.peers[i] = label
         end
     end
-    local classes = shown and m.view.friendlyNameClassColor == 2 and not m.view.friendlyNameColorEnabled
+    local classes = visible and m.view.friendlyNameClassColor == 2 and not m.view.friendlyNameColorEnabled
     local r, g, b, a
     -- The same label can also be painted while hidden or showing a friendly NPC.
     if not m.skinDisabled and (m.friendlyNPC or classes or m.nameHasColor) then
