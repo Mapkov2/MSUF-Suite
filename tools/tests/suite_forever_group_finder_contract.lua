@@ -682,7 +682,8 @@ GetNormalizedRealmName = function() return "Realm" end
 LFGVanillaBrowseDividerType = { CategorySolo = 1 }
 TreeDataProviderConstants = { IncludeCollapsed = false, SkipInvalidation = true }
 ScrollBoxConstants = { AlignNearest = 0, NoScrollInterpolation = true }
-LFGUtil_GetFilteredActivities = function() return { 31, 32, 33, 34, 35, 36, 37, 38 } end
+local offered = { 31, 32, 33, 34, 35, 36, 37, 38 }
+LFGUtil_GetFilteredActivities = function() return offered end
 LFGBrowse_DoSearch = function() searches = searches + 1 end
 wipe = function(target) for key in pairs(target) do target[key] = nil end end
 browse.CategoryDropdown.GetValue = function() return category end
@@ -698,6 +699,7 @@ browse.IsVisible = function() return shown end
 browse.GetWidth = function() return 458 end
 browse.UpdateButtonState = function() end
 browse.RefreshDropdowns = function() end
+browse.ResetDropdowns = function() category = 0 end
 for _, button in ipairs({ browse.SendMessageButton, browse.GroupInviteButton }) do
     button.width = 110
     button.GetWidth = function(self) return self.width end
@@ -853,6 +855,25 @@ category = 2
 browse:UpdateButtonState()
 Drain()
 assert(rail.frame:IsShown() and searches == 0 and not chosenActivity, "native category search was reentered")
+
+-- "Ignore suggested level" (Blizzard's ActivityFiltersChanged) changes the offered dungeons and only resets the
+-- category; picking Dungeons again must show the new ones, also when both happen before the queued refresh.
+local everyLevel = offered
+offered = { 31, 32 }
+browse:ResetDropdowns()
+Drain()
+assert(not rail.frame:IsShown(), "the strip kept its dead shortcuts after Blizzard reset the category")
+category = 2
+browse:UpdateButtonState()
+Drain()
+assert(rail.frame:IsShown() and rail.buttons[2]:IsShown() and not rail.buttons[3]:IsShown(),
+    "the strip kept the old level range")
+offered = everyLevel
+browse:ResetDropdowns()
+category = 2
+browse:UpdateButtonState()
+Drain()
+assert(rail.buttons[3]:IsShown() and rail.next.enabled, "the strip missed the dungeons of the wider level range")
 
 LFG_LIST_NO_RESULTS_FOUND = "No results"
 rail.previous.scripts.OnClick()

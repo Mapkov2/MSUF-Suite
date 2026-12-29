@@ -729,18 +729,19 @@ local function CreateState(pane, box, dividerType)
     state.listener = Safety.CreateChildFrame("Frame", pane)
     state.listener:SetScript("OnEvent", Safety.Isolated(function(_, ...) OnWhisper(state, ...) end))
     Safety.HookScript(box, "OnSizeChanged", state.queue)
-    Safety.HookScript(pane, "OnShow", Safety.Isolated(function()
+    -- Blizzard may offer other activities now. The level filter's change only
+    -- resets the dropdowns.
+    local reread = Safety.Isolated(function()
         state.refreshActivities = true
         state.queue()
-    end))
+    end)
+    Safety.HookScript(pane, "OnShow", reread)
     Safety.HookScript(pane, "OnHide", Safety.Isolated(function()
         if state.active then state.clear() end
     end))
     Kit.HookFunction(pane, "UpdateButtonState", state.queue)
-    Kit.HookFunction(pane, "RefreshDropdowns", Safety.Isolated(function()
-        state.refreshActivities = true
-        state.queue()
-    end))
+    Kit.HookFunction(pane, "RefreshDropdowns", reread)
+    Kit.HookFunction(pane, "ResetDropdowns", reread)
     return state
 end
 
