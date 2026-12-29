@@ -299,7 +299,8 @@ function Editor:Rekey(handle)
 end
 
 -- opts (optional): follow(handle, dx, dy) and scale() for a handle whose
--- unit is not a pixel (the threshold's percent), noSnap.
+-- unit is not a pixel (the threshold's percent), noSnap: it neither snaps
+-- nor joins a group of parts that move in pixels.
 function Editor:Bind(handle, id, label, keyX, keyY, section, opts)
     handle.previewUI, handle._key, handle._label = self, id, label
     handle._color, handle._legacyX, handle._legacyY, handle.section = { 0.3, 0.74, 1 }, keyX, keyY, section
@@ -627,8 +628,7 @@ local function BuildKit(ui)
         pointerHeld = function() return IsMouseButtonDown("LeftButton") end,
         group = P.PreviewGroup.Options(ID, {
             member = function(handle)
-                return handle and CanEdit(handle) and (handle.keyX or handle.keyY)
-                    and handle.keyX ~= "enemyThresholdPercent" and handle or nil
+                return handle and CanEdit(handle) and (handle.keyX or handle.keyY) and not handle._npNoSnap and handle or nil
             end,
             limits = function(handle)
                 local rules = P.catalog[ID].rules

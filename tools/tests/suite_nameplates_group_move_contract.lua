@@ -203,6 +203,22 @@ local function CheckScope(mw, P, input, flavor, scope)
     Case("both dragged by the name", true, s.name, s.bar, By(20, 0), { 20, 0 }, { 20, 0 })
     Case("both dragged diagonally by the bar", true, s.bar, s.name, By(-20, 10), { -20, 10 }, { -20, 10 })
     Case("both with an arrow key", true, s.name, s.bar, Arrow(1, 0), { 1, 0 }, { 1, 0 })
+
+    -- The health threshold line moves in percent of the bar: it takes no part in a group of parts that move in pixels.
+    if s.prefix ~= "enemy" then return end
+    local title, percent = flavor .. " " .. scope .. ", threshold line: ", scope .. "ThresholdPercent"
+    kit:Ungroup()
+    assert(P.SetMany(ID, { [scope .. "ThresholdEnabled"] = true, [percent] = 20 }))
+    Settle()
+    local line = assert(s.thresholdHandle)
+    assert(line:IsVisible() and line.keyX == percent, title .. "it has no handle")
+    Click(s.name)
+    Click(line, true)
+    assert(not kit:Grouped(line), title .. "a Shift-click put it into a group")
+    Click(s.name)
+    Arrow(1, 0)()
+    Settle()
+    assert(P.Get(ID, percent) == 20, title .. "moving another part changed its percentage")
 end
 
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
