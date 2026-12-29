@@ -742,7 +742,9 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
         W.Define(74, { name = "Gun", class = 2, subclass = 3, equipLoc = "INVTYPE_RANGEDRIGHT", level = 300 })
         W.Define(75, { name = "Cold staff", class = 2, subclass = 10, equipLoc = "INVTYPE_2HWEAPON", level = 0 })
         W.Define(76, { name = "Worn orb", class = 4, subclass = 0, equipLoc = "INVTYPE_HOLDABLE", level = 4 })
-        for slot = 1, 4 do W.Put(0, slot, 59 + slot, 1) end
+        W.Define(77, { name = "Worn axe", class = 2, subclass = 1, equipLoc = "INVTYPE_2HWEAPON", level = 250 })
+        W.Define(64, { name = "Two-hand sword", class = 2, subclass = 8, equipLoc = "INVTYPE_2HWEAPON", level = 280 })
+        for slot = 1, 5 do W.Put(0, slot, 59 + slot, 1) end
         local savedDualWield, instant = CanDualWield, C_Item.GetItemInfoInstant
         CanDualWield = function() return true end
         W.knownSpells = {}
@@ -764,6 +766,15 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
         W.Fire("SPELLS_CHANGED")
         W.Settle()
         Expect(true, "a two-handed weapon in one hand")
+        -- A two-handed axe, mace or sword may go to the off hand, so the lower of both worn weapons counts.
+        assert(not ArrowShown(W, 64), client .. ": a worse two-hander was judged against an empty off hand")
+        Wear(70, 77)
+        assert(ArrowShown(W, 64), client .. ": a two-hander that beats the off hand has no arrow with Titan's Grip")
+        W.knownSpells[46917] = nil
+        W.Fire("SPELLS_CHANGED")
+        W.Settle()
+        assert(not ArrowShown(W, 64), client .. ": a two-hander was judged against the off hand without Titan's Grip")
+        W.knownSpells[46917] = true
         Wear(73)
         Expect(false, "a bow and Titan's Grip")
         W.knownSpells[46917] = nil

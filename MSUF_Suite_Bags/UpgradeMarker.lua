@@ -11,9 +11,10 @@ P.UpgradeMarker = Marker
 -- Equip location -> the inventory slots (INVSLOT_*) it can fill. Rings and
 -- trinkets are compared with the lower worn item and an empty slot counts as
 -- level 0 (filled). A one-hand weapon can compete for the off hand only
--- while the player can dual wield, and an empty off hand takes nothing beside
--- a main hand that needs both hands. Forever keeps ranged weapons and relics in
--- a slot of their own; Retail wears a ranged weapon in the main hand.
+-- while the player can dual wield, a two-hander only with Titan's Grip, and an
+-- empty off hand takes nothing beside a main hand that needs both hands.
+-- Forever keeps ranged weapons and relics in a slot of their own; Retail wears
+-- a ranged weapon in the main hand.
 local FOREVER = NS.Client.isForever
 local MAIN_HAND, OFF_HAND = { 16 }, { 17 }
 local RANGED = FOREVER and { 18 } or MAIN_HAND
@@ -43,10 +44,17 @@ end
 
 -- PlayerGear owns shared class armor and tracks proficiency and spell changes.
 local TITANS_GRIP = 46917 -- carries a two-handed melee weapon in one hand
+-- The two-handers it also puts in the off hand; a staff or polearm is compared with the main hand only.
+local function Gripped(subclass)
+    local weapon = Enum.ItemWeaponSubclass
+    return subclass == weapon.Axe2H or subclass == weapon.Mace2H or subclass == weapon.Sword2H
+end
+
 local skillRevision, dualWield, titansGrip
-local function SlotsFor(equip, gearRevision)
-    local slots = SLOTS[equip]
-    if slots ~= OFF_HAND and equip ~= "INVTYPE_WEAPON" then return slots end
+local function SlotsFor(item, gearRevision)
+    local equip = item.equipLoc
+    local slots, gripped = SLOTS[equip], equip == "INVTYPE_2HWEAPON" and Gripped(item.subclassID)
+    if slots ~= OFF_HAND and equip ~= "INVTYPE_WEAPON" and not gripped then return slots end
     if skillRevision ~= gearRevision then
         local allowed, known = CanDualWield(), C_SpellBook.IsSpellKnown(TITANS_GRIP)
         dualWield = S.Public(allowed) and allowed == true
@@ -54,6 +62,7 @@ local function SlotsFor(equip, gearRevision)
         skillRevision = gearRevision
     end
     if equip == "INVTYPE_WEAPON" then return dualWield and slots or MAIN_HAND end
+    if gripped then return titansGrip and SLOTS.INVTYPE_WEAPON or slots end
     if equip == "INVTYPE_WEAPONOFFHAND" and not dualWield then return end
     if Marker.levels[17] == nil then
         -- A main hand that is not known yet may need both hands.
@@ -131,7 +140,7 @@ function Marker.Read(item)
         and item.markGearRevision == gearRevision and item.markLoaded == item.loaded then
         return
     end
-    local slots = SlotsFor(item.equipLoc, gearRevision)
+    local slots = SlotsFor(item, gearRevision)
     item.markLink, item.markRevision, item.markLevel = item.link, Marker.revision, item.itemLevel
     item.markGearRevision, item.markLoaded = gearRevision, item.loaded
     local lowest = slots and Lowest(slots)
