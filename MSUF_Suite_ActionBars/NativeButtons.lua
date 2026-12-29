@@ -183,10 +183,15 @@ local function NativeCooldownHook(normal, info, charge, chargeInfo, loss, lossIn
     local rec = cooldownOwners[normal]
     if rec and not rec.bar.paintDormant then Dispatch(NativeCooldownPost, rec, info, chargeInfo, lossInfo) end
 end
-local function NativeInvalidateHook(button)
+local function NativeInvalidateHook(button, forced)
     if not M.active or AB.directDuration then return end
     local rec = AB.records[button]
-    if rec and rec.native then InvalidateFeedback(rec) end
+    if not rec or not rec.native then return end
+    InvalidateFeedback(rec)
+    -- Blizzard forces its repaint, which clears the look, when the mouse
+    -- enters and when the slot changes; neither marks a walk. A page change
+    -- is not forced: it marks its bar once the slots have moved (Events.lua).
+    if forced and not rec.bar.paintDormant then Dispatch(NativeFeedback, rec) end
 end
 
 -- Shared button hooks, present on both clients and installed with the first

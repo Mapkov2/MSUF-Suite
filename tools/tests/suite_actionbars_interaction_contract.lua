@@ -77,6 +77,20 @@ do
     end
     native.icon.SetDesaturation = paint
 end
+-- Blizzard's OnEnter and OnActionBarSlotChanged both run UpdateAction(true),
+-- whose Update paints the icon in color (Shared/ActionButton.lua, both clients).
+local function Repaint()
+    native.icon:SetDesaturation(0)
+    native:UpdateAction(true)
+end
+Repaint()
+assert(native.icon.desaturation == 1 and native.alpha == .5, "the mouse took the cooldown look off a native button")
+w.actions[61].remaining = 0
+Repaint()
+assert(native.icon.desaturation == 0 and native.alpha == 1, "a ready action kept the opacity of the replaced one")
+w.actions[61].remaining = 8
+Repaint()
+assert(native.icon.desaturation == 1 and native.alpha == .5, "an action placed on cooldown looks ready")
 w.actions[61].remaining = 0
 w.Fire(native.cooldown, "OnCooldownDone")
 assert(native.alpha == 1 and native.icon.desaturation == 0, "cooldown appearance survived the swipe")
