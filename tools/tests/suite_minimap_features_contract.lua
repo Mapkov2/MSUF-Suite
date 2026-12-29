@@ -296,6 +296,44 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     print(client .. " minimap micro menu second click passed")
 end
 
+-- Under the Gamepad UI World map and Equipment open a one-row flyout: it closes the same way.
+do
+    local W = H.New(root, "Forever", { beforeModules = function(W)
+        W.G.InputUtil = { IsGamepadUIEnabled = function() return true end }
+    end })
+    W.New("Button", "CharacterMicroButton", W.UIParent).layoutIndex = 1
+    W.New("Button", "QuestLogMicroButton", W.UIParent).layoutIndex = 2
+    H.Enable(W, { captured = true, quickStrip = true, middleClick = 4, rightClick = 1 })
+    W.Step()
+    local MM, map = W.MM, W.map
+    local bar
+    for _, child in ipairs(MM.host.children) do if child.bg and child.height == 28 then bar = child end end
+    local function Click(frame, button)
+        W.MouseDown(frame, button)
+        if frame == map then W.MapMouseUp(button) else W.Click(frame, button) end
+    end
+    for index, name in ipairs({ "Micro menu", "World map", "Equipment" }) do
+        local cell = bar.children[index]
+        Click(cell, "LeftButton")
+        local flyout = MM.microMenu
+        check(flyout and flyout.shown, name .. ": the flyout did not open")
+        Click(cell, "LeftButton")
+        check(not flyout.shown, name .. ": the second click opened the flyout again")
+        for _, button in ipairs({ "LeftButton", "RightButton" }) do
+            Click(cell, "LeftButton")
+            W.MouseDown(map, button)
+            check(not flyout.shown, name .. ": a " .. button .. " press on the map kept the flyout open")
+        end
+        Click(cell, "LeftButton")
+        W.MouseDown(bar.children[index % 3 + 1], "LeftButton")
+        check(not flyout.shown, name .. ": a press on the next icon kept the flyout open")
+    end
+    Click(map, "MiddleButton")
+    Click(map, "MiddleButton")
+    check(not MM.microMenu.shown, "the second middle click opened the world map flyout again")
+    print("Forever minimap window flyout second click passed")
+end
+
 -- Drawer: opens on mouseover and closes after the pointer left; the timed
 -- close; the key binding; hidden buttons wait in the park.
 do

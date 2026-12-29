@@ -12,6 +12,8 @@ local M = MM.M
 -- a choice, a click elsewhere, the combat start (PLAYER_REGEN_DISABLED comes
 -- before the lockdown) and when the minimap stops.
 local ROW, WIDTH, PAD, FONT = 20, 190, 6, 12
+-- The quick bar icon (Shortcuts.lua) that opens the flyout of an action, besides the map's own buttons.
+MM.flyoutCells = {}
 local MICRO_MENU = NS.MinimapMiddleClick.MICRO_MENU
 local flyout, openAction
 local rows, entries = {}, {}
@@ -30,7 +32,7 @@ local function ClickAway(_, _, button)
     local over = flyout:IsMouseOver()
     if S.Public(over) and over then return end
     if MM.MapPressRuns(button, openAction) then return end
-    if openAction == MICRO_MENU and button == "LeftButton" and MM.Focused(MM.microCell) then return end
+    if button == "LeftButton" and MM.Focused(MM.flyoutCells[openAction]) then return end
     Close()
 end
 
@@ -130,9 +132,10 @@ function MM.OpenMicroMenu()
 end
 
 -- Under WoW Forever's Gamepad UI (S.GamepadUI) the middle-click's calendar
--- and world map (Input.lua) open through the same flyout: one secure row
--- that clicks Blizzard's own button (S.PanelButton), because the map's
--- OnMouseUp runs the Suite's code and cannot click securely.
+-- and world map (Input.lua) and the quick bar's windows open through the same
+-- flyout: one secure row that clicks Blizzard's own button (S.PanelButton),
+-- because the map's OnMouseUp runs the Suite's code and cannot click securely.
+-- action names the flyout: a press that would open it again finds it by that.
 function MM.OpenWindowFlyout(panel, label, action)
     Open(function(list)
         local button = S.PanelButton(panel)

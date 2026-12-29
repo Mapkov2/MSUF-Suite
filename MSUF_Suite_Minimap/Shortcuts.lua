@@ -1,17 +1,19 @@
 local _, P = ...
 local MM, NS, S = P.Minimap, P.NS, P.Suite
+local CLICK = NS.MinimapMiddleClick
 local cells, order, strip = {}, {}
 local function Travel(button)
     if not S.TogglePortalFlyout or not S.TogglePortalFlyout(button) then S.Open("dungeonPortals") end
 end
 -- Under the Gamepad UI a window opens only through a secure click on Blizzard's own button (MicroMenu.lua).
-local function Window(panel, label)
-    if S.GamepadUI() then MM.OpenWindowFlyout(panel, S.Text(label)) else S.TogglePanel(panel) end
+local function Window(panel, label, action)
+    if S.GamepadUI() then MM.OpenWindowFlyout(panel, S.Text(label), action) else S.TogglePanel(panel) end
 end
+-- { label, icon, click, the action of the flyout it opens }
 local actions = {
-    { "Micro menu", "INV_Misc_Book_09", function() MM.OpenMicroMenu() end },
-    { "World map", "INV_Misc_Map_01", function() Window("worldMap", "World map") end },
-    { "Equipment", "INV_Chest_Plate04", function() Window("character", "Equipment") end },
+    { "Micro menu", "INV_Misc_Book_09", function() MM.OpenMicroMenu() end, CLICK.MICRO_MENU },
+    { "World map", "INV_Misc_Map_01", function(_, flyout) Window("worldMap", "World map", flyout) end, CLICK.WORLD_MAP },
+    { "Equipment", "INV_Chest_Plate04", function(_, flyout) Window("character", "Equipment", flyout) end, "character" },
     { "Quick actions", "INV_Misc_Spyglass_03", function() NS.ToggleQuickActions() end },
 }
 if not NS.Client.isForever then actions[#actions + 1] = { "Dungeon portals", "Spell_Arcane_TeleportStormWind", Travel } end
@@ -63,7 +65,7 @@ local function Cell(key, action)
     button:SetScript("OnHide", Stop)
     button:HookScript("OnHide", NS.Safety.HideOwnedTooltip)
     button:SetScript("OnClick", function()
-        if not NS.InCombat() then action[3](button) end
+        if not NS.InCombat() then action[3](button, action[4]) end
     end)
     button:SetScript("OnEnter", function()
         if NS.Safety.IsForbidden(GameTooltip) then return end
@@ -75,6 +77,7 @@ local function Cell(key, action)
     button:SetScript("OnLeave", NS.Safety.HideOwnedTooltip)
     MM.HookHover(button)
     cells[key] = button
+    if action[4] then MM.flyoutCells[action[4]] = button end
 end
 
 -- The bar hangs below the map's bottom center; a hovered map must cover it at its current size.
@@ -98,7 +101,6 @@ function MM.QuickStrip(c)
         strip.bg = S.CreateTexture(strip, nil, "BACKGROUND")
         strip.bg:SetAllPoints()
         for key, action in ipairs(actions) do Cell(key, action) end
-        MM.microCell = cells[1]
     end
     NS.MinimapStyle.PaintPlate(strip.bg, NS.MinimapStyle.PlateShape(), .04, .05, .07, .94)
     strip:ClearAllPoints()
