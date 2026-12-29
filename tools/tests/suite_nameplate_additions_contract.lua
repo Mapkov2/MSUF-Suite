@@ -223,6 +223,50 @@ local function CheckPersonal()
 end
 for _, forever in ipairs({ false, true }) do NS.Client.isForever = forever CheckPersonal() end
 
+-- Buffs and debuffs are two rows, as the Personal tab shows them. Blizzard's flow layout lets a group go on in the
+-- line of the group before it unless it forces a new one or the line is full (AnchorUtil.ApplyFlowLayout).
+do
+    local create, util, container = CreateFrame, AnchorUtil, nil
+    AnchorUtil = { FlowDirection = { Right = 1, Up = 1 } }
+    CreateFrame = function(kind, ...)
+        if kind ~= "AuraContainer" then return create(kind, ...) end
+        container = Region()
+        container.groups, container.IsForbidden = {}, function() return false end
+        function container:SetFlowLayoutAnchorPoint() end
+        function container:SetFlowLayoutGrowthDirection() end
+        function container:SetFlowLayoutMaximumLineSize(size) self.line = size end
+        function container:AddAuraGroup(key, _, options) self.groups[#self.groups + 1] = { key = key, max = options.maxFrameCount } end
+        function container:SetAuraGroupLayout(key, layout)
+            for _, group in ipairs(self.groups) do if group.key == key then group.layout = layout end end
+        end
+        for _, name in ipairs({ "SetUnit", "SetMouseClickEnabled", "SetMouseMotionEnabled" }) do container[name] = function() end end
+        return container
+    end
+    module.config = { look = 3, nameplatePersonalAuras = 4, nameplatePersonalAuraCount = 6, nameplatePersonalAuraSize = 20 }
+    personal.Configure(module)
+    local function Rows(shown)
+        local rows, x, y, placed = {}, 0, 0, false
+        for _, group in ipairs(container.groups) do
+            local layout, count = group.layout, math.min(group.max, shown[group.key])
+            if placed and count > 0 then
+                x = x + (layout.groupSpacing or 0)
+                if layout.forceNewLine or x > container.line then x, y = 0, y + layout.elementHeight + layout.groupLineSpacing end
+            end
+            for _ = 1, count do
+                if x > 0 and x + layout.elementWidth > container.line then x, y = 0, y + layout.elementHeight + layout.lineSpacing end
+                rows[#rows + 1], placed = group.key .. y, true
+                x = x + layout.elementWidth + layout.elementSpacing
+            end
+        end
+        return table.concat(rows, " ")
+    end
+    assert(Rows({ buffs = 2, debuffs = 2 }) == "buffs0 buffs0 debuffs23 debuffs23", "personal debuffs went on in the buff row")
+    assert(Rows({ buffs = 6, debuffs = 1 }):find("buffs0 debuffs23$"), "a full buff row lost the debuff row above it")
+    assert(Rows({ buffs = 0, debuffs = 2 }) == "debuffs0 debuffs0", "personal debuffs left an empty row")
+    personal.Disable()
+    CreateFrame, AnchorUtil = create, util
+end
+
 local options = { Suite = NS, Gates = {}, Get = function() return 2 end, Tr = function(value) return value end }
 options.NameplatesPreviewState = { Setting = function() return 2 end }
 options.NameplatesWorkspace = { Kind = function() return "enemy" end }

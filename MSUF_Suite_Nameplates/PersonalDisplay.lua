@@ -98,8 +98,9 @@ local function AuraGroup(auras, key, filter, count, size, index)
     else
         frame:SetAuraGroupMaxFrameCount(key, count)
     end
+    -- Each group is a row of its own, as in the Personal tab's sample.
     frame:SetAuraGroupLayout(key, { elementWidth = size, elementHeight = size, elementSpacing = 3,
-        lineSpacing = 3, groupSpacing = 3, groupLineSpacing = 3, layoutIndex = index })
+        lineSpacing = 3, groupLineSpacing = 3, forceNewLine = true, layoutIndex = index })
 end
 
 local function Auras(record, config)
