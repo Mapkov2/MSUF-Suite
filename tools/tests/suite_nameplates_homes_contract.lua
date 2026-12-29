@@ -993,11 +993,11 @@ do
         button:GetScript("OnClick")(button)
         ui:Paint()
     end
-    for i, mode in ipairs({ 2, 2, 4, 3 }) do
+    for i, mode in ipairs({ 2, 2, 4, 5 }) do
         Pick(looks.shown[1], i)
         Check(P.Get(ID, "friendlyNamesOnly") == mode, "wrong Friendly look " .. i)
         local sample = ui.samplesByPrefix.friendly
-        Check(sample.peers and sample.peers[1]:IsShown() == (mode ~= 4), "peer names out of sync " .. i)
+        Check(sample.peers and sample.peers[1]:IsShown() == (mode == 2), "peer names out of sync " .. i)
     end
     for i = 2, 1, -1 do
         Pick(friendly.groups.Color.shown[1], i)

@@ -333,7 +333,7 @@ local function Metrics(editor, s, m)
     m.npcWorldName = m.friendlyNPC and Get(m, "friendlyNPCs") == 4
     local friendlyDisplay = Get(m, "friendlyNamesOnly")
     m.groupOnly = not m.skinDisabled and prefix == "friendly" and not m.friendlyNPC
-        and not editor.editFullPlate and friendlyDisplay == 3
+        and not editor.editFullPlate and (friendlyDisplay == 3 or friendlyDisplay == 5)
     m.nameOnlyScope = not (m.skinDisabled or editor.editFullPlate) and X.CustomNameOnly(State.Config(), scope, true) and scope or nil
     m.namesOnly = m.npcWorldName or m.nameOnlyScope ~= nil or prefix == "friendly" and not m.friendlyNPC and not editor.editFullPlate
         and (friendlyDisplay == 2 or friendlyDisplay == 3 or friendlyDisplay == 1

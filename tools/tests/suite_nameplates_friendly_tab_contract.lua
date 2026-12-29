@@ -75,5 +75,39 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
             end
         end
     end
+
+    -- 3. The tile "Bars, names in my group": health bars for every friendly player, names for the group alone.
+    do
+        local GROUP_NAMES_ONLY, BARS_GROUP_NAMES = 3, 5
+        local rule = P.catalog[ID].rules.friendlyNamesOnly
+        assert(rule.choices[GROUP_NAMES_ONLY] == "Names only: party / raid" and rule.choices[4] == "Health bars"
+            and #rule.choices == BARS_GROUP_NAMES, flavor .. ": the saved display choices moved")
+        Open("enemy") -- another type ends the whole-plate view of the part picked above
+        Open("friendly")
+        P.NameplatesNav.SelectPart("name", { kind = "friendly" })
+        mw:RunTimers(1000)
+        local tile
+        for _, button in ipairs(P.NameplatesAllSettings.Current(ui).groups["Pick a look"].shown[1].widgets) do
+            if P.HM.GetControlLabel(button):GetText() == P.Tr("Bars, names in my group") then tile = button end
+        end
+        assert(tile, flavor .. ": the tile is gone")
+        tile:GetScript("OnClick")(tile)
+        mw:RunTimers(1000)
+        assert(P.Get(ID, "friendlyNamesOnly") == BARS_GROUP_NAMES and P.S.Set(ID, "friendlyNamesOnly", BARS_GROUP_NAMES),
+            ("%s: the tile chose display %s"):format(flavor, tostring(P.Get(ID, "friendlyNamesOnly"))))
+        -- The selected name always shows, to edit it.
+        P.NameplatesNav.SelectPart("plate", { kind = "friendly" })
+        ui.textSample = nil
+        local sample = ui.samplesByPrefix.friendly
+        for _, outsider in ipairs({ false, true }) do
+            ui.friendlyOutsider = outsider
+            ui:Paint()
+            assert(sample.bar:IsShown() and not sample.metrics.namesOnly, flavor .. ": the preview shows no health bar")
+            assert(sample.name:IsShown() == not outsider, flavor .. ": the preview shows the wrong names")
+        end
+        ui.friendlyOutsider = false
+        local ok, reason = P.RuleEnabled(ID, P.catalog[ID].rules.friendlyHealthWidthDelta, nil, true)
+        assert(ok, flavor .. ": the health bar settings are locked: " .. tostring(reason))
+    end
 end
-print("PASS Friendly tab: a cancelled color leaves the profile alone, a picked part leaves the overview alone")
+print("PASS Friendly tab: a cancelled color, a picked part and the group look keep what the player set")

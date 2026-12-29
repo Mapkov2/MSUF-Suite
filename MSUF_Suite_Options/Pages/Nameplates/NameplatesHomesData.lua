@@ -44,7 +44,7 @@ local function FriendlyPanel(list, scope, mod)
         { label = "Quiet name", paint = FriendlyPicture, set = { friendlyNamesOnly = 2, friendlyNameClassColor = 3,
             friendlyNameColorEnabled = false } },
         { label = "Name and bar", paint = FriendlyPicture, set = { friendlyNamesOnly = 4 } },
-        { label = "Bars, names in my group", paint = FriendlyPicture, set = { friendlyNamesOnly = 3 } },
+        { label = "Bars, names in my group", paint = FriendlyPicture, set = { friendlyNamesOnly = 5 } },
     })
     local colors = FriendlyTiles("friendlyColors", {
         { label = "Class color", colors = { { .25, .78, .92 }, { .96, .55, .73 }, { .67, .83, .45 }, { .78, .61, .43 } },

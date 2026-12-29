@@ -11,8 +11,9 @@ private.Mode = {
     -- levelAppearance (Forever only): Level number, Blizzard badge.
     LEVEL_BADGE = 2,
     -- friendlyNamesOnly: Keep, Names only (all friendly players), Names only
-    -- (party / raid), Health bars.
-    ALL_NAMES_ONLY = 2, GROUP_NAMES_ONLY = 3,
+    -- (party / raid), Health bars, Health bars with names (party / raid).
+    -- GROUP_NAMES: the displays that hide the names outside the group.
+    ALL_NAMES_ONLY = 2, GROUP_NAMES_ONLY = 3, GROUP_NAMES = { [3] = true, [5] = true },
     -- friendlyNPCs: Keep, Show, Hide, Names only (world names).
     NPC_NAMES_ONLY = 4,
 }

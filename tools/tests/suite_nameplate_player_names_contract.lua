@@ -277,9 +277,43 @@ do
         uf.name = name
         name.GetAlpha, name.SetAlpha = alpha, set
     end
+    -- Health bars, names: party / raid. Every friendly player keeps Blizzard's bar; only names outside the group go.
+    local BARS, BARS_GROUP_NAMES = 4, 5
+    local function GroupNames()
+        names, grouped = false, false
+        Setup({})
+        local function Shown(what, label)
+            assert(cvars.nameplateShowOnlyNameForFriendlyPlayerUnits == "0", what .. ": Blizzard removes the friendly health bars")
+            assert(plain[uf] == nil and bar:GetAlpha() == 1, what .. ": the plate lost its bar")
+            assert(name:GetAlpha() == label, ("%s: the name has alpha %s"):format(what, name:GetAlpha()))
+        end
+        module.config.friendlyNamesOnly = BARS_GROUP_NAMES
+        NS.NameplateKinds.Resolve(module.config)
+        module:Refresh()
+        Shown("a stranger", 0)
+        for _, instance in ipairs({ false, true }) do
+            private.Roles.inInstance = instance
+            grouped = true
+            Fire("GROUP_ROSTER_UPDATE")
+            Shown("a stranger who joined the group", 1)
+            grouped = false
+            Fire("GROUP_ROSTER_UPDATE")
+            Shown("a player who left the group", 0)
+        end
+        private.Roles.inInstance = false
+        combat = true
+        Remove()
+        Add()
+        Shown("a stranger's new plate in combat", 0)
+        combat = false
+        module.config.friendlyNamesOnly = BARS
+        module:Refresh()
+        Shown("Health bars again", 1)
+    end
     for _, forever in ipairs({ false, true }) do
         NS.Client.isForever = forever
         Friendly(true)
+        GroupNames()
         for _, only in ipairs({ false, true }) do
             names = only
             Places()

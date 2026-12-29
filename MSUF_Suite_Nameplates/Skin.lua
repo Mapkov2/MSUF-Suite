@@ -85,7 +85,7 @@ local function Paint(uf)
     CastTime.Paint(cast, prefix, unit, uf, config, scope)
     if KickReady.inUse ~= false then KickReady.Paint(cast, prefix, unit, config) end
     if Threat.inUse ~= false then Threat.Apply(uf, config, unit, health, onlyName) end
-    if prefix == "friendly" and M.config.friendlyNamesOnly == Mode.GROUP_NAMES_ONLY or M.friendlyNames[uf.name] ~= nil then
+    if prefix == "friendly" and Mode.GROUP_NAMES[M.config.friendlyNamesOnly] or M.friendlyNames[uf.name] ~= nil then
         FilterFriendlyName(uf, prefix)
     end
     if Status.Paint then Status.Paint(uf, prefix, unit) end
@@ -495,7 +495,7 @@ end
 
 local function RefreshRosterInInstance(module)
     local checkTanks = Roles.otherTanks ~= nil
-    local checkNames = module.config.friendlyNamesOnly == Mode.GROUP_NAMES_ONLY or next(module.friendlyNames) ~= nil
+    local checkNames = Mode.GROUP_NAMES[module.config.friendlyNamesOnly] or next(module.friendlyNames) ~= nil
     if not checkTanks and not checkNames then return end
     for unit, uf in pairs(module.activeUnits) do
         if Safe(uf) and not suppressed[uf] then

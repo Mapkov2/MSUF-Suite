@@ -1,6 +1,6 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
-local GROUP_NAMES_ONLY = private.Mode.GROUP_NAMES_ONLY
+local GROUP_NAMES_ONLY, GROUP_NAMES = private.Mode.GROUP_NAMES_ONLY, private.Mode.GROUP_NAMES
 local Names = { repairKinds = {} }
 private.FriendlyNames = Names
 local M, restorePlate, barNameKinds = nil, nil, {}
@@ -56,7 +56,7 @@ end
 
 function Names.Filter(uf, prefix)
     local name = uf.name
-    if prefix ~= "friendly" or M.config.friendlyNamesOnly ~= GROUP_NAMES_ONLY then
+    if prefix ~= "friendly" or not GROUP_NAMES[M.config.friendlyNamesOnly] then
         if M.friendlyNames[name] ~= nil then Names.Restore(name, uf) end
         return
     end
@@ -108,7 +108,7 @@ function Names.PaintPlain(uf, checked)
     end
     if not plain[uf] then restorePlate(uf, true) end
     local text, config = private.Text, Kinds.Views.friendly
-    if M.config.friendlyNamesOnly == GROUP_NAMES_ONLY or M.friendlyNames[label] ~= nil then Names.Filter(uf, "friendly") end
+    if GROUP_NAMES[M.config.friendlyNamesOnly] or M.friendlyNames[label] ~= nil then Names.Filter(uf, "friendly") end
     local styled = config.look ~= private.Mode.LOOK_BLIZZARD and config.friendly == true
     if styled or text.sharedBy.friendly and config.friendly then
         local style = text.styles.friendly

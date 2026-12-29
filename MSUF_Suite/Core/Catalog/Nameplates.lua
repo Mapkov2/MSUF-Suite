@@ -206,7 +206,7 @@ local function AddFriendlyRules(appearance)
     -- Put the outcome first; font and border controls refine that choice.
     table.insert(appearance, 1, B.Choice("friendlyNamesOnly", "Friendly player display", 2,
         { "Keep Blizzard setting", "Names only: all friendly players",
-          "Names only: party / raid", "Health bars" }))
+          "Names only: party / raid", "Health bars", "Health bars, names: party / raid" }))
     table.insert(appearance, 2, B.Choice("friendlyNameClassColor", "Class color for player names", 2,
         { "Keep Blizzard setting", "On", "Off" }))
     table.insert(appearance, 3, B.Choice("friendlyRealm", "Friendly player realm names", 1,
