@@ -314,6 +314,33 @@ for flavor, w in pairs(worlds) do
     Check(Sets(w.env.MSUF_DB.profileVariants, "Dungeon") == "chat.windowWidth=640", "MSUF's own profile string lost its variant")
 end
 
+-- Threat, a meter only Forever has, is one past Retail's last. There the variant leaves the window its own meter instead
+-- of picking that last one, Enemy damage taken.
+do
+    local id = "damageMeter"
+    local function Last(w, key) return #w.Suite.SuiteCatalog[id].rules[key].choices end
+    local window, combat = Last(worlds.Forever, "w2Type"), Last(worlds.Forever, "w1CombatType")
+    local _, frames = Export("Forever", { { id, "w2Type", window }, { id, "w1CombatType", combat }, { "chat", "windowWidth", 660 } })
+    for flavor, w in pairs(worlds) do
+        label = "Threat to " .. flavor
+        local forever, config = flavor == "Forever", w.Suite.Suite.Config(id)
+        Check((Last(w, "w2Type") == window and Last(w, "w1CombatType") == combat) == forever, "Threat is not Forever's own meter")
+        local own, fight = config.w2Type, config.w1CombatType
+        local ok, why = w.Host.MSUF_ImportFromString(frames)
+        Check(ok, "the string was refused: " .. tostring(why))
+        w.Variants.Resolve(w.env.MSUF_DB, { location = "party" })
+        config = w.Suite.Suite.Config(id)
+        Check(w.Suite.Suite.Config("chat").windowWidth == 660, "the variant did not apply")
+        Check(config.w2Type == (forever and window or own), "the window shows " .. w.Suite.DamageMeterTypeLabels[config.w2Type])
+        Check(config.w1CombatType == (forever and combat or fight), "the window's meter in combat is choice " .. config.w1CombatType)
+        w.Variants.Restore()
+        Check(Sets(w.env.MSUF_DB.profileVariants, "Dungeon") == "chat.windowWidth=660"
+            .. (forever and (" damageMeter.w1CombatType=%d damageMeter.w2Type=%d"):format(combat, window) or ""),
+            "the variant holds " .. Sets(w.env.MSUF_DB.profileVariants, "Dungeon"))
+        w.env.MSUF_DB.profileVariants = Schema({ Field("chat", "windowWidth", 640) }, {})
+    end
+end
+
 -- A profile made from the one in use is no transfer: it keeps the variants whatever the profiles page's two switches say.
 for flavor, w in pairs(worlds) do
     label = flavor .. " copies"

@@ -539,14 +539,25 @@ for i = 1, MAX_WINDOWS do
     end
 end
 
+local METER_CHOICES = { "Type", "MythicType", "RoleTank", "RoleHealer", "RoleDamager", "CombatType", "WipeType" }
+
 -- Delves used to hide with "Hide in dungeons" (the client calls them
 -- scenarios). A profile saved before Hide in Delves existed keeps that
 -- behaviour: the new switch starts from the old one, once, because a stored
 -- value (even false) is never derived again.
+-- A WoW Forever profile can name Threat, which other clients lack: there the
+-- window starts with its default meter and a pick keeps the selected one. The
+-- generic check would clamp the number to the last, unrelated meter.
 NS.SuiteCatalog[id].prepareConfig = function(config)
     for i = 1, MAX_WINDOWS do
-        local dungeon, delve = "w" .. i .. "HideDungeon", "w" .. i .. "HideDelve"
+        local prefix = "w" .. i
+        local dungeon, delve = prefix .. "HideDungeon", prefix .. "HideDelve"
         if config[delve] == nil and config[dungeon] == true then config[delve] = true end
+        for _, name in ipairs(METER_CHOICES) do
+            local key = prefix .. name
+            local rule, value = rules[key], config[key]
+            if type(value) == "number" and value > #rule.choices then config[key] = rule.default end
+        end
     end
 end
 

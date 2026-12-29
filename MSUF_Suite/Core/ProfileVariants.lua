@@ -350,11 +350,13 @@ end
 -- Whether a variant loses the field: profile data of an older build, or a
 -- setting that retired or that only the other client has. MSUF would refuse
 -- all variants of the profile, or its whole string, for one such field.
+-- A choice only the other client has (Forever's Threat meter) goes as well:
+-- Check would clamp it to the last, unrelated one.
 -- Automation has a rule and stays, so Check refuses it.
-local function Dropped(id, key)
+local function Dropped(id, key, value)
     local spec = Suite.SuiteCatalog[id]
     local rule = spec and spec.rules[key]
-    return not rule or rule.profileData == true
+    return not rule or rule.profileData == true or rule.choices and type(value) == "number" and value > #rule.choices
 end
 
 -- Whether a held key shows tooltips in the active profile, for a shared variant that hides some without naming a key.
@@ -376,7 +378,7 @@ local function CleanPatch(patch)
     for i = 1, #patch do
         local path = patch[i].path
         local suite = #path == 3 and path[1] == "suiteModules"
-        local drop = suite and Dropped(path[2], path[3])
+        local drop = suite and Dropped(path[2], path[3], patch[i].value)
         if drop and path[2] == "cooldownManager" and path[3] == "listsData" then bars = FactoryBars(patch[i].value) end
         if suite and path[2] == "cooldownManager" and path[3] == "variantLists" then filled = true end
         if drop and not kept then
