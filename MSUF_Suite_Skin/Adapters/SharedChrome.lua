@@ -22,7 +22,8 @@ local Kit = NS.AdapterKit
 --
 -- The adapter follows Blizzard's own addon, callback and post-pool lifecycle
 -- points. It never replaces a Blizzard method or script, and deliberately
--- leaves models, text, fonts, semantic icons, animations and geometry native.
+-- leaves models, text, fonts, semantic icons, animations and geometry native,
+-- except the talking head's text colors, made for the parchment it hides.
 local SharedChrome = {
     activeOwnerCount = 0,
     callbackState = {},
@@ -145,6 +146,7 @@ local COMBAT_LOG_FILTER_SPEC = {
 
 local DIALOG_HEADER_FIELDS = { "LeftBG", "CenterBG", "RightBG" }
 local TALKING_HEAD_OVERLAY_FIELDS = { "Glow_TopBar", "Glow_LeftBar", "Glow_RightBar" }
+local TALKING_HEAD_TEXTS = { { "NameFrame", "Name", "title" }, { "TextFrame", "Text", "text" } }
 local QUICK_KEYBIND_BUTTONS = { "DefaultsButton", "CancelButton", "OkayButton" }
 
 -- Deferral keys are shared-chrome:<owner>:<suffix>.
@@ -155,6 +157,7 @@ local Owners = Kit.NewOwners({
     init = function(state)
         -- pooled queue entry -> skin generation of its pass
         state.queueEntries = Kit.WeakSet()
+        state.textColors = Kit.NewTextColors()
     end,
 })
 SharedChrome.owners = Owners.owners
@@ -163,26 +166,49 @@ local function ApplyGeneric(frame, owner, mode)
     return frame ~= nil and NS.GenericWindows.ApplyFrame(frame, owner, mode) == true
 end
 
+-- PlayCurrent sets the text colors for the parchment with every line, black on
+-- most kits. Where the Suite panel replaced it they take the theme's. A text
+-- color carries the label's opacity, which the fade-in still has to raise.
+local function PaintTalkingHeadTexts(root)
+    local parchment = Field(Field(root, "BackgroundFrame"), "TextBackground")
+    local state = SharedChrome.owners[NS.Cosmetics.GetOwner(parchment)]
+    if not state or not state.active then return end
+    for index = 1, #TALKING_HEAD_TEXTS do
+        local spec = TALKING_HEAD_TEXTS[index]
+        local label = Field(Field(root, spec[1]), spec[2])
+        local alpha = Kit.CanPaint(label) and Safety.Read(label, "GetAlpha")
+        if alpha then
+            label:SetAlpha(1)
+            Kit.SetTextColor(state.textColors, label, spec[3], true)
+            label:SetAlpha(alpha)
+        end
+    end
+end
+
 local function SkinTalkingHead(state)
     if not NS.GenericWindows.IsCategoryEnabled("hud") then return false end
     local root = _G.TalkingHeadFrame
     if not root then return false end
 
-    -- Alpha animations keep running natively. Vertex-alpha suppression removes
-    -- only the ornamental texture layer without fighting those animations;
-    -- portrait art, the PlayerModel, text and geometry remain native.
+    -- Alpha animations keep running natively on the hidden ornaments: every
+    -- line writes their alpha again, never their visibility. Portrait art, the
+    -- PlayerModel and geometry remain native.
     local background = Field(root, "BackgroundFrame")
     local applied = Kit.Attach(state, background, POPUP_SPEC)
 
-    local main = Field(root, "MainFrame")
-    Kit.SuppressVertexAlpha(state, Field(background, "TextBackground"))
-    Kit.SuppressVertexAlpha(state, Field(main, "Sheen"))
-    Kit.SuppressVertexAlpha(state, Field(main, "TextSheen"))
+    local main, hide = Field(root, "MainFrame"), NS.Cosmetics.HideDecoration
+    hide(Field(background, "TextBackground"), state.owner)
+    hide(Field(main, "Sheen"), state.owner)
+    hide(Field(main, "TextSheen"), state.owner)
     local overlay = Field(main, "Overlay")
     for index = 1, #TALKING_HEAD_OVERLAY_FIELDS do
-        Kit.SuppressVertexAlpha(state, Field(overlay, TALKING_HEAD_OVERLAY_FIELDS[index]))
+        hide(Field(overlay, TALKING_HEAD_OVERLAY_FIELDS[index]), state.owner)
     end
     applied = Kit.SkinControl(state, Field(main, "CloseButton"), SMALL_CLOSE_SPEC) or applied
+    if not SharedChrome.hooks[root] then
+        SharedChrome.hooks[root] = Kit.HookFunction(root, "PlayCurrent", PaintTalkingHeadTexts)
+    end
+    PaintTalkingHeadTexts(root)
     return applied
 end
 
@@ -544,6 +570,7 @@ function SharedChrome.Disable(owner)
     if not state then return true end
     if NS.IsCombatLocked() then return false, "combat" end
 
+    Kit.RestoreTextColors(state.textColors)
     Owners.Release(state)
     SharedChrome.activeOwnerCount = math.max(0, SharedChrome.activeOwnerCount - 1)
     if SharedChrome.activeOwnerCount == 0 then
