@@ -13,6 +13,7 @@ local _, P = ...
 --              the profile's is shown (fallback = its index, default 1); label names the row
 --              (MR.SHADOW: "Text shadow" Off / 1 px / 2 px over { shadow switch, shadow distance }).
 --              readChoice(id, keys) and choiceValues(id, keys, choice) can apply the module's own precedence and resume rules.
+--              reapply = true: a pick writes more than the row shows, so picking the shown choice again counts.
 --   numberOff  one number for a switch and its number, keys = { switch, number }: `off` (default 0) is the
 --              number that means off (say it in the label), any other number turns the switch on; label.
 --   pickOrOff  a font or texture dropdown whose first choice (first = "Same as ...") replaces the switch in
@@ -93,9 +94,20 @@ local function ChoiceEdits(id, keys, record, index)
     return values
 end
 
-function MR.Choose(id, keys, record, index)
+function MR.Choose(id, keys, record, index, label)
     local values = ChoiceEdits(id, keys, record, index)
-    if values then return P.SetMany(id, values) end
+    if values then return P.SetMany(id, values, label) end
+end
+
+-- record.reapply: the host's binding takes a pick of the shown choice for no change (MSUF 7.0 always), so the row
+-- writes that one itself. Every other pick, and the refusal in combat, stay with the binding.
+local function TakeRepeatedPick(id, spec, data, widget)
+    local pass, key = widget._msuf2OnValueChanged, spec.keys[1]
+    widget:SetOnValueChanged(function(value)
+        if value ~= data.get() or P.Combat() then return pass(value) end
+        MR.Choose(id, spec.keys, spec.record, value,
+            M.HistoryStepLabel and P.RuleStepLabel(id, key) or P.catalog[id].rules[key].label)
+    end)
 end
 
 function Editors.choice(env, row, spec)
@@ -107,9 +119,13 @@ function Editors.choice(env, row, spec)
     local values = {}
     for index, choice in ipairs(record.choices) do values[index] = { value = index, text = Tr(choice[1]) } end
     data.kind, data.values = "dropdown", values
+    -- MSUF 8.0 samples the shown choice on hover only with this.
+    data.reapplySelection = record.reapply
     P.MapDropdown(data, mod.id, keys[1], function(value) return ChoiceEdits(mod.id, keys, record, value) end)
     data.get = function() return MR.Selected(mod.id, keys, record) end
-    return Finish(env, row, spec, proxy, data)
+    local y = Finish(env, row, spec, proxy, data)
+    if record.reapply then TakeRepeatedPick(mod.id, spec, data, row.widgets[1]) end
+    return y
 end
 
 ------------------------------------------------------------------ number with an off value

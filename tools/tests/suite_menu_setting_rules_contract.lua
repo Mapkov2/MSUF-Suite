@@ -113,6 +113,50 @@ do
     Fades(VIS.NEVER, VIS.MOUSEOVER, true, false, "bar1Visibility")
 end
 
+-- Action bars: the real page.
+do
+    local ID, VIS = "actionbars", P.Suite.ActionBarEnum.VISIBILITY
+    local mod, methods = P.EditorRegistry.Module(ID), F.world.widgets.Methods
+    methods.SetDrawBling, methods.SetSwipeColor = function() end, function() end
+    function methods:GetCountdownFontString()
+        self.countdownFont = self.countdownFont or self:CreateFontString(nil, "OVERLAY")
+        return self.countdownFont
+    end
+    assert(M.SelectPage("suite_actionbars"))
+    F.mw:RunTimers(1000)
+    local ui = mod.nav.ui
+    ui.body:SetSize(1240, 640)
+    ui:Layout()
+    local function Row(key)
+        assert(mod.nav.Reveal(key), key .. " cannot be reached")
+        F.mw:RunTimers(1000)
+        return assert(mod.allSettings.Reveal(ui, key, { quiet = true }), key .. " has no row")
+    end
+
+    -- "Show all bars" shows the shared mode but writes every bar: picking the shown mode counts while a bar does not follow it.
+    local own = { globalVisibility = VIS.MOUSEOVER }
+    for bar = 1, P.Suite.ActionBarCount do
+        own["bar" .. bar .. "Visibility"], own["bar" .. bar .. "UseGlobalVisibility"] = VIS.ALWAYS, false
+    end
+    own.bar12Visibility = VIS.NEVER
+    P.SetMany(ID, own)
+    mod.adapter.SetScope("all")
+    local shared = Row("globalVisibility").widgets[1]
+    local function Pick(mode)
+        local steps = #M.historyUndo
+        shared._msuf2OnValueChanged(mode)
+        F.mw:RunTimers(1000)
+        return #M.historyUndo - steps
+    end
+    local function Mode(bar) return P.Suite.ActionBarVisibilityMode(P.S.Config(ID), bar) end
+    assert(Pick(VIS.MOUSEOVER) == 1, "picking the shown shared mode wrote nothing")
+    assert(Mode(1) == VIS.MOUSEOVER and Mode(11) == VIS.MOUSEOVER and Mode(12) == VIS.NEVER, "the bars do not follow the picked mode")
+    assert(P.Get(ID, "bar1Visibility") == VIS.ALWAYS, "a shared pick lost the bar's own mode")
+    P.S.ModuleState(ID).edited = nil
+    assert(M.SyncExternalHistoryState())
+    assert(Pick(VIS.MOUSEOVER) == 0 and not P.Edited(ID, "globalVisibility"), "picking a mode every bar follows counts as a change")
+end
+
 -- Damage meter: the shadow settings serve every text, so a text with a shadow of its own opens them.
 do
     local ID, SHADOW, OUTLINE, SMOOTH, SLUG = "damageMeter", 1, 2, 1, P.Suite.FontRendering.SLUG

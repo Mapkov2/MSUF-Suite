@@ -79,7 +79,8 @@ local function VisibilityValues(id, keys, choice)
     return values
 end
 -- The shared mode's choices, and its write: a pick on All bars applies to every bar, so each bar follows the shared
--- rules from then on. A bar's own mode stays stored, and a bar set to Never stays off.
+-- rules from then on. A bar's own mode stays stored, and a bar set to Never stays off. The shown mode can be picked again
+-- (reapply) while a bar does not follow it yet.
 local function SharedVisibilityChoices()
     local list = {}
     for index, label in ipairs(P.Suite.SuiteCatalog.actionbars.rules.globalVisibility.choices) do list[index] = { label, index } end
@@ -88,12 +89,14 @@ end
 
 local function SharedVisibilityValues(id, keys, choice)
     local values = { [keys[1]] = choice[2] }
+    local changes = P.Get(id, keys[1]) ~= choice[2]
     for index = 1, P.Suite.ActionBarCount do
         if P.Get(id, "bar" .. index .. "Visibility") ~= P.Suite.ActionBarEnum.VISIBILITY.NEVER then
-            values["bar" .. index .. "UseGlobalVisibility"] = true
+            local follow = "bar" .. index .. "UseGlobalVisibility"
+            values[follow], changes = true, changes or not P.Get(id, follow)
         end
     end
-    return values
+    return changes and values or nil
 end
 -- Bar 1 in forms (the keys: keep its page in every form, keep it in Moonkin Form): the second switch only
 -- counts while the first is off, as the catalog's disabledBy says.
@@ -179,7 +182,7 @@ Data[#Data + 1] = function(BITS, ALL)
             { "*HideGamepad", B12, "bar_visibility", client = "forever" },
             { "*GroupOnly", B12, "bar_visibility" },
             { "globalVisibility", SH, "global_visibility", control = "sharedVisibility", editor = "choice",
-                choices = SharedVisibilityChoices(), choiceValues = SharedVisibilityValues },
+                choices = SharedVisibilityChoices(), choiceValues = SharedVisibilityValues, reapply = true },
         },
         Family("shown", SH, "global_visibility", { showWhen = "globalVisibility=7" }, "globalCondCombine", "globalCondCombat",
             "globalCondMounted", "globalCondTarget", "globalCondMouseover", "globalCondFocus", "globalCondFlying", "globalCondGroup"),
