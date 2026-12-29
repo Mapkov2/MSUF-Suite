@@ -1388,6 +1388,60 @@ for _, forever in ipairs({ false, true }) do
         M.pendingPlates[frame] = nil
         if pending then Apply(frame, bar, castingBar, "enemy", unit) end
     end
+    do
+        local shake, overlay = P.CastAppearance.ShakeFeedback
+        P.CastAppearance.ShakeFeedback = function(_, surface) overlay = surface end
+        local function Interrupt(token)
+            X.OnCast(M, "UNIT_SPELLCAST_START", token, nil, nil, 12)
+            X.OnCast(M, "UNIT_SPELLCAST_INTERRUPTED", token, nil, nil, "who", 12)
+            assert(overlay and overlay.shown and overlay.alpha == 1, "missing interrupt feedback")
+            local surface = overlay
+            overlay = nil
+            return surface
+        end
+        for _, nameMode in ipairs({ 1, 2 }) do
+            Appear("neutralNpc", false, { enemyNameDuringCast = nameMode, enemyInterruptFeedbackEnabled = true,
+                enemyInterruptFeedbackShared = false, enemyInterruptFeedbackDuration = 3, neutralInterruptFeedbackEnabled = true,
+                neutralInterruptFeedbackShared = false, neutralInterruptFeedbackDuration = 5 })
+            local _, enemy, hp, barCast = Plate("nameplate1")
+            P.UnitKinds[enemy] = "enemyNpc"
+            Apply(enemy, hp, barCast)
+            local neutralFeedback, enemyFeedback = Interrupt(unit), Interrupt("nameplate1")
+            local timer = assert(next(timers))
+            assert(timers[timer] == now + 3, "missing first interrupt deadline")
+            M.config.enemyInterruptFeedbackEnabled = false
+            X.Configure(M)
+            Apply(enemy, hp, barCast)
+            Apply(frame, bar, castingBar, "enemy", unit)
+            assert(not enemyFeedback.shown, "disabled enemy feedback survived a settings refresh")
+            X.OnCast(M, "UNIT_SPELLCAST_START", "nameplate1", nil, nil, 13)
+            assert(not enemyFeedback.shown and neutralFeedback.shown and timers[timer] == now + 5, "wrong remaining feedback or deadline")
+            now, timers[timer] = now + 5, nil
+            timer()
+            assert(not neutralFeedback.shown and not next(timers), "remaining feedback did not expire")
+            X.Restore(enemy)
+            X.Restore(frame)
+        end
+        for _, path in ipairs({ "apply", "flags", "protected" }) do
+            Appear("neutralNpc", false, { neutralContextEnabled = true, enemyInterruptFeedbackEnabled = true,
+                neutralInterruptFeedbackEnabled = false }, true)
+            local feedback = Interrupt(unit)
+            fighting = false
+            if path == "apply" then
+                Apply(frame, bar, castingBar, "enemy", unit)
+            else
+                combat, frame.protected = true, path == "protected"
+                X.NeutralHandler()(M, "UNIT_FLAGS", unit)
+                if frame.protected then
+                    assert(feedback.alpha == 0 and M.pendingPlates[frame], "protected feedback not deferred")
+                end
+                EndCombat()
+            end
+            assert(not feedback.shown and not next(timers), "enemy feedback survived neutral transition via " .. path)
+            X.Restore(frame)
+        end
+        P.CastAppearance.ShakeFeedback = shake
+    end
     for _, inCombat in ipairs({ false, true }) do
         local where = inCombat and " in combat" or " out of combat"
         for mode, name in pairs({ [2] = "Visible while casting", [3] = "Visible while not casting" }) do

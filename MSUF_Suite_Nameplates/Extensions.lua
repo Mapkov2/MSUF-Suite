@@ -220,7 +220,6 @@ local function CastPresent(unit)
     if NS.IsSecret(duration) then return nil end
     return duration ~= nil
 end
-
 local function NativeCastShown(cast)
     local state = castStates[cast]
     if not state or not state.castPresentation or state.cast ~= cast or restores[state]
@@ -228,7 +227,6 @@ local function NativeCastShown(cast)
     local casting = CastPresent(state.unit)
     if casting ~= state.casting then state.casting = casting Presentation(state) end
 end
-
 local function NativeCastHidden(cast)
     local state = castStates[cast]
     if not state or state.casting == false or not state.castPresentation or state.cast ~= cast or restores[state]
@@ -239,6 +237,12 @@ end
 
 local function ObserveCast(state, changedBar)
     local kind, side = state.kind, plan[state.scope]
+    if state.interruptExpired or state.interruptVisual and state.interruptVisual.active and not (state.interruptUntil and side.interrupt) then
+        local timed = state.interruptUntil
+        E.EndInterrupt(state)
+        state.interruptExpired = nil
+        if timed then ArmInterrupts() end
+    end
     local rule = plan.kinds[kind]
     local pres = Extensions.usesCasts and (side.nameCast > 1 or side.castScale ~= 1
         or plan.focusReminder and kind == "enemyNpc" or plan.contextEnabled and rule and rule.castVisibility > 1)
@@ -302,9 +306,6 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled, kind)
     local previousCast = state.cast
     state.health, state.cast, state.prefix, state.plan = health, Safe(cast) and cast or nil, prefix, plan
     P.Layout.Observe(uf)
-    if state.interruptExpired or state.interruptVisual and state.interruptVisual.active and not state.interruptUntil then
-        E.EndInterrupt(state) state.interruptExpired = nil
-    end
     state.kind = kind or plan.promotes and X.PlateKind(uf, unit, P.UnitKinds[uf]) or P.UnitKinds[uf] or X.UnitKind(uf, unit)
     local scope = X.OpacityScope(state.kind) or prefix
     if scope ~= state.scope then state.layoutPlan, state.scope = nil, scope end
