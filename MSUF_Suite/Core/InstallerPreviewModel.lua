@@ -53,6 +53,13 @@ local function Place(scene, key, label, point, x, y, width, height, kind, config
         anchor[2] * (scene.height - height) - y, width, height, kind, config)
 end
 
+-- A host S.PlaceHost places live: its scale moves the offsets as well.
+local function PlaceHost(scene, key, label, config, width, height)
+    local scale = Number(config.scale, 100) / 100
+    return Place(scene, key, label, config.point, Number(config.x, 0) * scale, Number(config.y, 0) * scale,
+        Number(config.width, width) * scale, Number(config.height, height) * scale, "bar", config)
+end
+
 local FRAMES = { { "player", "Player" }, { "target", "Target" },
     { "pet", "Pet" }, { "focus", "Focus" }, { "boss", "Boss" } }
 local function ScreenAnchor(config, general)
@@ -418,10 +425,7 @@ local function Panels(scene, modules)
     ReminderRow(scene, modules.buffReminders)
     local experience = modules.xpBar
     if experience and experience.enabled == true then
-        local scale = Number(experience.scale, 100) / 100
-        local rect = Place(scene, "experience", "Experience bar", experience.point,
-            Number(experience.x, 0), Number(experience.y, 0), Number(experience.width, 400) * scale,
-            Number(experience.height, 18) * scale, "bar", experience)
+        local rect = PlaceHost(scene, "experience", "Experience bar", experience, 400, 18)
         if experience.look == 4 then rect.fillColor = experience.customFill end
     end
     ChatPanel(scene, modules.chat)
@@ -462,14 +466,13 @@ local function Panels(scene, modules)
         end
     end
     if tracker and tracker.enabled ~= false then
-        local width, height = Number(tracker.width, 310), Number(tracker.height, 559)
+        local scale = Number(tracker.scale, 100) / 100
+        local width, height = Number(tracker.width, 310) * scale, Number(tracker.height, 559) * scale
         if tail and tracker.dockBelowMinimap then
-            DockBelow(scene, "quests", "Quest tracker", tail,
-                Number(tracker.minimapDockGap, 13), width, height, "list", tracker)
+            DockBelow(scene, "quests", "Quest tracker", tail, Number(tracker.minimapDockGap, 13) * scale, width, height, "list", tracker)
         else
-            local scale = Number(tracker.scale, 100) / 100
             Place(scene, "quests", "Quest tracker", 3, Number(tracker.x, 0) * scale, Number(tracker.y, -250) * scale,
-                width * scale, height * scale, "list", tracker)
+                width, height, "list", tracker)
         end
     end
 end
@@ -627,11 +630,11 @@ local function BattleRes(scene, modules)
             -- tab buttons. Anchor the counter above their actual top.
             local tabs = Number(chat.config.tabHeight, 24)
             local tabY = chat.y - Number(chat.config.tabY, 0) - 3 - max(0, tabs - ChatTop(chat.config))
-            Add(scene, "battleRes", "Battle resurrection", chat.x + tabX, tabY - 2 - combatRes.height,
-                combatRes.width, combatRes.height, "bar", combatRes)
+            local scale = Number(combatRes.scale, 100) / 100
+            Add(scene, "battleRes", "Battle resurrection", chat.x + tabX, tabY - 2 - combatRes.height * scale,
+                combatRes.width * scale, combatRes.height * scale, "bar", combatRes)
         else
-            Place(scene, "battleRes", "Battle resurrection", combatRes.point, combatRes.x, combatRes.y,
-                combatRes.width, combatRes.height, "bar", combatRes)
+            PlaceHost(scene, "battleRes", "Battle resurrection", combatRes, 146, 44)
         end
     end
 end

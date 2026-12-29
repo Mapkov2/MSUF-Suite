@@ -64,6 +64,34 @@ do
     a.anchorToScreen = nil
     CheckRows(1100, 32)
 end
+-- A saved profile stands as it does live: a surface's scale moves its offsets too (S.PlaceHost, the docked tracker's host).
+do
+    local xp = { enabled = true, point = 7, x = 100, y = 200, width = 400, height = 20 }
+    local res = { enabled = true, point = 7, x = 30, y = 40, width = 200, height = 50, anchorTarget = 1 }
+    local map = { enabled = true, point = 3, size = 200, x = 0, y = 0 }
+    local quests = { enabled = true, width = 300, height = 500, dockBelowMinimap = true, minimapDockGap = 10 }
+    local source = { suite = { modules = { xpBar = xp, battleRes = res, minimap = map, objectives = quests } } }
+    for _, percent in ipairs({ 100, 150, 80 }) do
+        local scale = percent / 100
+        xp.scale, res.scale, quests.scale = percent, percent, percent
+        local preview = Model.Build(source, nil, nil, nil, { width = 1280, height = 1000, keepFrames = true })
+        for key, c in pairs({ experience = xp, battleRes = res }) do
+            local rect = assert(ByKey(preview, key), key)
+            assert(rect.width == c.width * scale and rect.height == c.height * scale and rect.x == c.x * scale
+                and math.abs(rect.y - (1000 - (c.y + c.height) * scale)) < .01, key .. " stands elsewhere than live at " .. percent)
+        end
+        local docked = assert(ByKey(preview, "quests"))
+        assert(docked.width == 300 * scale and docked.height == 500 * scale and docked.x + docked.width == 1280
+            and docked.y == 200 + 10 * scale, "the docked quest tracker ignores its scale at " .. percent)
+    end
+    source.suite.modules.chat, res.anchorTarget = { enabled = true, lockWindowPosition = true, lockWindowSize = true }, 2
+    res.scale = 100
+    local plain = Model.Build(source, nil, nil, nil, { width = 1280, height = 1000, keepFrames = true }).battleRes
+    res.scale = 150
+    local large = Model.Build(source, nil, nil, nil, { width = 1280, height = 1000, keepFrames = true }).battleRes
+    assert(large.x == plain.x and large.width == 300 and large.y + large.height == plain.y + plain.height,
+        "the card above the chat ignores its scale")
+end
 Suite.Client.isForever = true
 local scene = Model.Build(profile, frames, "classic")
 local player, resource = assert(ByKey(scene, "player")), assert(ByKey(scene, "resource"))
