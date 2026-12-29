@@ -461,7 +461,7 @@ function Page.Collects(lists, spec, slot, key)
     if not lists.autoBars or lists.autoBars[spec] ~= slot or not Page.IsOn(slot) or Page.SharedList(slot)
         or Page.Kind(slot) ~= KIND.AURA_BAR then return false end
     for _, row in ipairs(Page.Catalog(FAMILY.AURA) or {}) do
-        if EntryKey(row) == key then return row.category == Enum.CooldownViewerCategory.TrackedBar end
+        if EntryKey(row) == key then return row.buffBar == true end
     end
     return false
 end

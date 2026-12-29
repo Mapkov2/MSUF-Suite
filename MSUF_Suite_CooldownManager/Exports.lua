@@ -195,7 +195,8 @@ function S.CooldownManagerBlizzardSnapshot()
     return bars
 end
 
--- Picker rows of one family; slot is the bar each entry lives on now.
+-- Picker rows of one family; slot is the bar each entry lives on now. buffBar:
+-- "Add new Blizzard buff bars here" collects it (Resolve's route).
 function S.CooldownManagerCatalogEntries(family)
     Cold()
     wipe(homes)
@@ -206,8 +207,14 @@ function S.CooldownManagerCatalogEntries(family)
             if homes[keys[j]] == nil then homes[keys[j]] = slot end
         end
     end
-    local rows = C.Catalog.List(family)
-    for i = 1, #rows do rows[i].slot = homes[rows[i].key] end
+    local rows, defaults = C.Catalog.List(family), {}
+    if C.Resolve.parts.PresetLists().ess then
+        for _, key in ipairs(C.Catalog.defaultByBar.bar) do defaults[key] = true end
+    end
+    for i = 1, #rows do
+        local row = rows[i]
+        row.slot, row.buffBar = homes[row.key], defaults[row.key] or C.Catalog.BAR_OF[row.category] == "bar"
+    end
     return rows
 end
 

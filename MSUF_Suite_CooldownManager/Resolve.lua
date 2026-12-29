@@ -344,7 +344,11 @@ local function Claim(specLists, presets)
         local defaultsOnly = pass == 2
         if defaultsOnly then
             C.Ranks.List(listed, twins, claimed)
-            if presets.ess then C.Presets.ClaimTargetDots(CDM.BaseSpec(C.state.specID), claimed) end
+            if presets.ess then
+                C.Presets.ClaimTargetDots(CDM.BaseSpec(C.state.specID), claimed)
+                -- The bar that collects Blizzard's buff bars takes the defaults of the built-in one, on or off.
+                if route then ClaimList(Catalog.defaultByBar.bar, route, FAMILY.AURA) end
+            end
             local i = CDM.SLOT_INDEX.def
             local list, explicit = ListOf(i, specLists, presets, true)
             local view = C.views.def
@@ -403,8 +407,8 @@ local function CollectList(list, explicit, def, hidden, out, n)
     end
     return n
 end
--- Blizzard's entries of a built-in bar after its list.
-local function CollectBlizzard(slot, family, preview, hidden, out, n)
+-- Blizzard's entries of the built-in bar `from` after the slot's list.
+local function CollectBlizzard(slot, from, family, preview, hidden, out, n)
     local records = Catalog.records
     if preview then
         -- Unlearned entries too, in Blizzard's global order; pool entries
@@ -413,16 +417,16 @@ local function CollectBlizzard(slot, family, preview, hidden, out, n)
         for pass = 1, 2 do
             for j = 1, #order do
                 local rec = records[order[j]]
-                if rec and rec.bar == slot and rec.family == family and (tail[rec.category] == true) == (pass == 2) then
+                if rec and rec.bar == from and rec.family == family and (tail[rec.category] == true) == (pass == 2) then
                     n = Offer(rec, slot, hidden, out, n)
                 end
             end
         end
     else
-        local source = Catalog.byBar[slot] or EMPTY
+        local source = Catalog.byBar[from] or EMPTY
         for j = 1, #source do
             local rec = records[source[j]]
-            if rec and rec.bar == slot and rec.family == family then n = Offer(rec, slot, hidden, out, n) end
+            if rec and rec.bar == from and rec.family == family then n = Offer(rec, slot, hidden, out, n) end
         end
     end
     return n
@@ -485,15 +489,10 @@ local function Collect(i, kind, specLists, hidden, replaced, preview, out, prese
         (slot == "ess" or Catalog.defaultByBar[slot] ~= nil))
         or replaced[slot] == true
     if slot == route then
-        local source = preview and Catalog.order or Catalog.byBar.bar or EMPTY
-        for j = 1, #source do
-            local rec = Catalog.records[source[j]]
-            if rec and rec.bar == "bar" and rec.family == family and not claimed[rec.key] then
-                n = Offer(rec, slot, hidden, out, n)
-            end
-        end
+        n = CollectList(Catalog.defaultByBar.bar, false, def, hidden, out, n)
+        n = CollectBlizzard(slot, "bar", family, preview, hidden, out, n)
     elseif def.builtin and family and not strict and not (route and slot == "bar") then
-        n = CollectBlizzard(slot, family, preview, hidden, out, n)
+        n = CollectBlizzard(slot, slot, family, preview, hidden, out, n)
     elseif slot == "ess" and (not explicit or inherited) then
         n = FillEssential(slot, family, hidden, out, n)
     end

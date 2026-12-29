@@ -150,6 +150,60 @@ CASES[#CASES + 1] = [=[
     end
     Set({ listsData = "", raidEssentials = true, c1_on = false, c1_kind = CDM.KIND.COOLDOWN, c1_shareContents = false })
 ]=]
+-- The bar that collects Blizzard's buff bars gets what the built-in Buff bars would show by default, whether that one is on
+-- and the spec defaults fill it or not. Entries of a list keep their place. The editor of another specialization agrees.
+CASES[#CASES + 1] = [=[
+    -- The guide shows b32, one of Blizzard's buff icons, as a bar.
+    local guide = C.GuideProfiles[CDM.BaseSpec(spec)]
+    guide.moves = guide.moves or {}
+    local function Guide(category)
+        guide.moves[32] = category
+        for _, known in ipairs({ false, true }) do
+            infos[32].isKnown = known
+            Fire("SPELLS_CHANGED")
+            Settle()
+        end
+    end
+    Guide(3)
+    local function Collected(label, c1, bar)
+        Settle()
+        assert(Bar("c1") == c1 and Bar("bar") == bar, label .. ": collected " .. Bar("c1") .. ", Buff bars " .. Bar("bar"))
+        local editor = assert(S.CooldownManagerEditorContext(spec, 8)).bars
+        for _, slot in ipairs({ "c1", "bar", "buf" }) do
+            local keys = {}
+            for i, row in ipairs(editor[slot]) do keys[i] = row.key end
+            assert(table.concat(keys, " ") == Bar(slot), label .. ": the editor shows " .. table.concat(keys, " ") .. " on " .. slot)
+        end
+    end
+    for _, raid in ipairs({ true, false }) do
+        local all = raid and "b32 b41 b42" or "b41 b42"
+        local where = raid and ", spec defaults" or ", Blizzard's layout"
+        Set({ listsData = "", raidEssentials = raid, bar_on = true, c1_on = true, c1_kind = CDM.KIND.AURA_BAR })
+        Collected("before" .. where, "", all)
+        assert(Page.BarTool("autoBuffs", "c1", {}))
+        Collected("on" .. where, all, "")
+        Set({ bar_on = false })
+        Collected("Buff bars off" .. where, all, "")
+        Set({ bar_on = true })
+        Info(43, 403, 3, { selfAura = true, hasAura = true })
+        sets[3], names[403] = { 41, 42, 43 }, "Third buff bar"
+        Fire("SPELLS_CHANGED")
+        Collected("learned later" .. where, raid and "b32 b41 b42 b43" or "b41 b42 b43", "")
+        infos[43], sets[3] = nil, { 41, 42 }
+        Fire("SPELLS_CHANGED")
+        assert(Page.MoveEntry("b42", "bar", nil, CDM.FAMILY.AURA))
+        Collected("placed by hand" .. where, raid and "b32 b41" or "b41", "b42")
+        assert(Page.AddEntry("c1", "a133", CDM.FAMILY.AURA))
+        Settle()
+        for key in all:gmatch("%S+") do if key ~= "b42" then Remove("c1", key, "collected default" .. where) end end
+        assert(Bar("c1") == "a133" and Bar("bar") == "b42", "the removed buff bars moved" .. where)
+        assert(Page.BarTool("autoBuffs", "c1", {}) and Page.RestoreHidden())
+        Settle()
+        assert(Bar("c1") == "a133", "the bar still collects" .. where)
+    end
+    Guide(nil)
+    Set({ listsData = "", raidEssentials = true, c1_on = false, c1_kind = CDM.KIND.COOLDOWN })
+]=]
 
 local globals = {}
 for key, value in pairs(_G) do globals[key] = value end

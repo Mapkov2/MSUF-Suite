@@ -482,6 +482,12 @@ local function Claim(context, list, slot, shared, default)
         end
     end
 end
+-- The bar that collects Blizzard's buff bars, while it can show them (EntryFill.AutoBar).
+local function Route(context)
+    local slot = context.lists.autoBars and context.lists.autoBars[context.spec]
+    local keys = slot and CDM.KEYS[slot]
+    if keys and context.config[keys.on] and not context.config[keys.shareContents] and context.config[keys.kind] == CDM.KIND.AURA_BAR then return slot end
+end
 local function Claims(context)
     for _, def in ipairs(CDM.SLOTS) do
         if def.custom and context.config[CDM.KEYS[def.key].shareContents] then Claim(context, ListOf(context, def), def.key, true) end
@@ -491,7 +497,11 @@ local function Claims(context)
         if explicit then Claim(context, list, def.key) end
     end
     C.Ranks.List(context.listed, context.twins, context.claims)
-    if context.presets.ess then C.Presets.ClaimTargetDots(context.base, context.claims, context) end
+    context.route = Route(context)
+    if context.presets.ess then
+        C.Presets.ClaimTargetDots(context.base, context.claims, context)
+        if context.route then Claim(context, context.defaultByBar.bar, context.route) end
+    end
     local list, explicit = ListOf(context, CDM.SLOTS[CDM.SLOT_INDEX.def], true)
     if not explicit and context.config[CDM.KEYS.def.on] then Claim(context, list, "def") end
     for _, def in ipairs(CDM.SLOTS) do
@@ -544,11 +554,7 @@ local function FillEssential(context, slot, seen, rows)
 end
 local function Bars(context)
     local replace = context.lists.replace[context.spec] or EMPTY
-    local route = context.lists.autoBars and context.lists.autoBars[context.spec]
-    local keys = route and CDM.KEYS[route]
-    if not keys or not context.config[keys.on] or context.config[keys.shareContents] or context.config[keys.kind] ~= CDM.KIND.AURA_BAR then
-        route = nil
-    end
+    local route = context.route
     for _, def in ipairs(CDM.SLOTS) do
         local slot, rows, seen = def.key, {}, {}
         context.bars[slot] = rows
@@ -558,9 +564,10 @@ local function Bars(context)
         CollectList(context, slot, list, explicit, seen, rows)
         local strict = inherited ~= nil or list ~= nil and not explicit and (slot == "ess" or context.defaultByBar[slot] ~= nil) or replace[slot]
         if route == slot then
+            CollectList(context, slot, context.defaultByBar.bar, false, seen, rows)
             for i = 1, context.catalogCount do
                 local key = context.order[i]
-                if context.records[key].slot == "bar" and not context.claims[key] then Offer(context, slot, key, seen, rows) end
+                if context.records[key].slot == "bar" then Offer(context, slot, key, seen, rows) end
             end
         elseif def.builtin and not strict and not (route and slot == "bar") then
             for pass = 1, 2 do
@@ -619,8 +626,9 @@ function Editor.Context(spec, classID, config, classToken, base)
     Aliases(cache)
     Claims(cache)
     Bars(cache)
-    -- Only construction uses the catalog's original slot. The picker needs actual homes, a removal the buff bars (Catalog.List).
-    for _, row in pairs(cache.records) do row.category, row.slot = row.slot == "bar" and AURA.TrackedBar or nil, nil end
+    -- Only construction uses the catalog's original slot. The picker needs actual homes, a removal the buff bars.
+    for _, row in pairs(cache.records) do row.buffBar, row.slot = row.slot == "bar", nil end
+    for _, key in ipairs(cache.presets.ess and cache.defaultByBar.bar or EMPTY) do cache.records[key].buffBar = true end
     for slot, rows in pairs(cache.bars) do
         for _, row in ipairs(rows) do row.slot, row.ov = slot, cache.choices[row.key] end
     end
