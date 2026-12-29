@@ -95,6 +95,15 @@ local function SkinStaticPopupButton(button)
     return true
 end
 
+-- Another adapter (catalog traversal, an icon tree) already skins this control.
+-- It already works, so the shared skin leaves it alone.
+local function OwnedElsewhere(button)
+    local buttonOwners = NS.Checkmarks.buttonOwners
+    local owner = NS.ControlSkin.GetOwner(button) or NS.WindowActionSkin.GetOwner(button)
+        or (buttonOwners and buttonOwners[button])
+    return owner ~= nil and owner ~= OWNER
+end
+
 local function SkinButton(button, family, onShow)
     if not Enabled() or not button then
         return false, "disabled"
@@ -119,6 +128,8 @@ local function SkinButton(button, family, onShow)
         return SkinStaticPopupButton(button)
     end
 
+    -- Tracked all the same: Refresh takes the button once its owner is gone.
+    if OwnedElsewhere(button) then return false, "owned" end
     local state, reason
     if family == "shared" then
         state, reason = NS.ControlSkin.ApplyThreeSliceButton(button, OWNER, PANEL_SPEC)
@@ -308,25 +319,6 @@ end
 
 -- Adopted (pre-existing) buttons ----------------------------------------------
 
--- Another adapter (catalog traversal, an icon tree) already skins this control.
--- It already works, so an adopted handler leaves it alone.
-local function OwnedElsewhere(button)
-    local buttonOwners = NS.Checkmarks.buttonOwners
-    local owner = NS.ControlSkin.GetOwner(button) or NS.WindowActionSkin.GetOwner(button)
-        or (buttonOwners and buttonOwners[button])
-    return owner ~= nil and owner ~= OWNER
-end
-
-local function OnAdoptedPanelButtonShown(button)
-    if not OwnedElsewhere(button) then OnUIPanelButtonShown(button) end
-end
-
-local function OnAdoptedControllerShown(controller)
-    if NS.IsCombatLocked() then return end
-    local button = Read(controller, "GetParent")
-    if not OwnedElsewhere(button) then TrackSharedButton(button) end
-end
-
 local function OnAdoptedArtKitChanged(button, artKit)
     if not OwnedElsewhere(button) then OnIconArtChanged(button, artKit) end
 end
@@ -342,8 +334,6 @@ local OnUIPanelButtonShownHook = Isolated(OnUIPanelButtonShown)
 local OnSharedButtonShownHook = Isolated(OnSharedButtonShown)
 local OnIconArtChangedHook = Isolated(OnIconArtChanged)
 local OnCloseButtonBorderChangedHook = Isolated(OnCloseButtonBorderChanged)
-local OnAdoptedPanelButtonShownHook = Isolated(OnAdoptedPanelButtonShown)
-local OnAdoptedControllerShownHook = Isolated(OnAdoptedControllerShown)
 local OnAdoptedArtKitChangedHook = Isolated(OnAdoptedArtKitChanged)
 
 -- Mixin copies and XML key values are plain instance fields: rawget reads them
@@ -376,11 +366,11 @@ local function AdoptFrame(frame, managesAuraButton, Public, ReadableMethod, setB
         if NS.Checkmarks.IsRedButtonArtKit(artKit) then OnAdoptedArtKitChanged(frame, artKit) end
     end
     if hasController then
-        hooksecurefunc(frame, "OnShow", OnAdoptedControllerShownHook)
+        hooksecurefunc(frame, "OnShow", OnSharedButtonShownHook)
     end
     if isButton and not NativeListAction(frame) and HasMethod(frame, "HookScript")
         and frame:GetScript("OnShow") == legacyOnShow then
-        NS.Safety.HookScript(frame, "OnShow", OnAdoptedPanelButtonShownHook)
+        NS.Safety.HookScript(frame, "OnShow", OnUIPanelButtonShownHook)
     end
 end
 
