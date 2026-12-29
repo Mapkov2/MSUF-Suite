@@ -169,17 +169,11 @@ C_StringUtil={
 ------------------------------------------------------------------ load
 local Suite=MSUFSuite
 local Support=dofile(root.."/tools/tests/suite_test_support.lua")
-Support.Load(root,"MSUF_Suite",Suite,"Core/Suite.lua")
 Support.Load(root,"MSUF_Suite",Suite,"Core/GlowBorder.lua")
-assert(loadfile(root.."/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite",Suite)
-assert(loadfile(root.."/MSUF_Suite/Core/HostBridgeRuntime.lua"))("MSUF_Suite",Suite)
-assert(loadfile(root.."/MSUF_Suite/Integrations/MapkoSkin.lua"))("MSUF_Suite",Suite)
 assert(Suite.Database.Initialize(nil))
 Suite.Suite.Normalize(Suite.DB)
 GameFontHighlightSmall={GetFont=function() return "Fonts\\FRIZQT__.TTF",12,"" end}
 local private={}
-assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", MSUFSuite)
-assert(loadfile(root .. "/MSUF_Suite/Core/WindowGrip.lua"))("MSUF_Suite", MSUFSuite)
 for _,file in ipairs({"Surfaces","Runtime","Timers","EditMode","Dialogs","MicroMenu"}) do
     assert(loadfile(dofile(root .. "/tools/tests/runtime_files.lua")(root, file)..".lua"))("MSUF_Suite_Modules",private)
 end

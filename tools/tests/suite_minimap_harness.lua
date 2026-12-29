@@ -913,6 +913,8 @@ function H.New(root, client, options)
         setfenv(chunk, G)
         return chunk(addon, namespace)
     end
+    -- Blizzard creates its shared font objects before addons load.
+    G.GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
     W.Suite = {}
     G.MSUFSuite = W.Suite
     -- Core files follow the TOC up to the controller (shared test support).
@@ -922,6 +924,7 @@ function H.New(root, client, options)
         if file == "Core/MinimizedWindows.lua" then break end
     end
     Load("MSUF_Suite/Core/HostBridge.lua", "MSUF_Suite", W.Suite)
+    Load("MSUF_Suite/Core/HostBridgeAnchors.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/HostBridgeShapes.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/GlowBorder.lua", "MSUF_Suite", W.Suite)
     Load("MSUF_Suite/Core/HostBridgeRuntime.lua", "MSUF_Suite", W.Suite)
@@ -940,10 +943,6 @@ function H.New(root, client, options)
         end
     end
     if options.beforeModules then options.beforeModules(W) end
-    -- Blizzard builds its shared font objects at startup on every client.
-    G.GameFontHighlightSmall = { GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end }
-    Load("MSUF_Suite/Core/FontBridge.lua", "MSUF_Suite", W.Suite)
-    Load("MSUF_Suite/Core/Compass.lua", "MSUF_Suite", W.Suite)
     for _, file in ipairs({ "Surfaces", "Runtime", "Timers", "ContextMenuKeys", "Dialogs", "MicroMenu", "DataSources", "CompassHeading",
         "PlayerReaders", "EditMode" }) do
         Load("MSUF_Suite_Modules/" .. file .. ".lua", "MSUF_Suite_Modules", W.private)

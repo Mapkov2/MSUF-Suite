@@ -213,10 +213,10 @@ local function Stack(bag, slot, id, count)
     E:Item(bag, slot, id, count)
     return { bag = bag, slot = slot, itemID = id, count = count, link = "item:" .. id }
 end
-local function ConfirmBatch(items, direction, expected)
+local function ConfirmBatch(items, direction, expected, label)
     question = nil
     E:Click(transfer, transfer.Batch, items, direction)
-    eq(question and question.text_arg1 or 0, expected, "approved physical stack count")
+    eq(question and question.text_arg1 or 0, expected, label or "approved physical stack count")
     return question
 end
 local function Accept()
@@ -239,14 +239,14 @@ StackSplitFrame:Show()
 ConfirmBatch({ first }, "deposit", 0)
 StackSplitFrame:Hide()
 E.targeting = true
-ConfirmBatch({ first }, "deposit", 0)
+ConfirmBatch({ first }, "deposit", 0, "active spell targeting blocks bank preview")
 E.targeting = E.secret
-ConfirmBatch({ first }, "deposit", 0)
+ConfirmBatch({ first }, "deposit", 0, "unknown spell targeting blocks bank preview")
 E.targeting = nil
 E.bags[0][unmatched.slot].isFiltered = true
-ConfirmBatch({ unmatched }, "deposit", 0)
+ConfirmBatch({ unmatched }, "deposit", 0, "filtered stack excluded from bank preview")
 E.bags[0][unmatched.slot].isFiltered = false
-local approval = ConfirmBatch({ first, first, second }, "deposit", 2)
+local approval = ConfirmBatch({ first, first, second }, "deposit", 2, "duplicate stack excluded from bank preview")
 WriteCount(prior, "preview never moves items")
 Accept()
 WriteCount(prior + 2, "same click issues both unique approved stacks")
@@ -260,7 +260,7 @@ eq(transfer.pending.updated, 1, "first accepted stack acknowledged")
 WriteCount(prior + 2, "acknowledgement events never issue writes")
 E.bags[0][2] = E.secret
 E:Emit(transfer, "BAG_UPDATE_DELAYED")
-eq(transfer.pending.updated, 1, "unknown slot is not an acknowledgement")
+eq(transfer.pending and transfer.pending.updated, 1, "unknown slot is not an acknowledgement")
 E:Flush()
 eq(E.message:find("1 of 2", 1, true) ~= nil, true, "timeout reports the observed partial transfer")
 eq(E.bags[0][unmatched.slot].itemID, 14, "nonmatching item remains untouched")

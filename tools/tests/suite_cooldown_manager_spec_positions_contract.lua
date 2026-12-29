@@ -203,8 +203,8 @@ do
     Tank({})
     Settle()
     variants.VariantKeys=keys
-    assert(scans==1,"releasing a bar scanned the same variants twice")
     assert(config.ess_x==501,"64 did not take its own layout back when the variant let go of the bar")
+    assert(scans==1,"releasing a bar scanned the same variants twice")
     assert(Spec(1)==62 and config.ess_x==90,"62 lost its own layout to 64's")
     assert(Spec(3)==64 and config.ess_x==501,"64 lost its own layout to 62's")
     assert(Spec(1)==62)
