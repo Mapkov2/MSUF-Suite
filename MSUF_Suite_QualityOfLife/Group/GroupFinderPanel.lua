@@ -486,10 +486,11 @@ end
 -- The height of a two-column chip grid.
 local function Grid(count) return math.ceil(count / 2) * (G.chip + G.gap) - G.gap end
 
--- Blizzard's season dungeon list, read once per search panel show: a chip
--- gets its dungeon, name and tooltip here, not on each draw.
-function Panel.LoadDungeons()
-    local list, chips = Filters.Dungeons(), Panel.chips
+-- The offered dungeons, read once per search panel show and when a pick from
+-- outside the panel has no chip yet: a chip gets its dungeon, name and tooltip
+-- here, not on each draw.
+function Panel.LoadDungeons(config)
+    local list, chips = Filters.Dungeons(config.activities), Panel.chips
     for i, dungeon in ipairs(list) do
         local chip = chips[i] or Chip(Panel.body, PickDungeon, true)
         chips[i] = chip
@@ -499,6 +500,16 @@ function Panel.LoadDungeons()
         Panel.Tooltip(chip, dungeon.name, S.Text("Click to pick or drop this dungeon; none picked searches all."))
     end
     Panel.dungeons = #list
+end
+
+-- True while every picked dungeon has its chip.
+function Panel.Offers(config)
+    local offered = {}
+    for i = 1, Panel.dungeons do offered[Panel.chips[i].id] = true end
+    for _, id in ipairs((Filters.Groups(config.activities))) do
+        if not offered[id] then return false end
+    end
+    return true
 end
 
 -- The dungeon section, captioned while there is a dungeon; returns the y below it.

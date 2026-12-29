@@ -123,16 +123,21 @@ function Filters.Apply(opening)
     return true
 end
 
--- This season's dungeons as Blizzard's own filter lists them: { id, name }.
-function Filters.Dungeons()
-    local list = {}
+-- The dungeons the panel offers, { id, name }: this season's as Blizzard's own
+-- filter lists them, then the picks of the activities text it does not list (an
+-- earlier season, Options, an import). They limit the search too, so none is left out.
+function Filters.Dungeons(text)
+    local list, listed = {}, {}
+    local function Add(id, picked)
+        local name = S.Finite(id) and S.PublicText((C_LFGList.GetActivityGroupInfo(id)))
+        if picked and not name then name = "#" .. id end
+        if name and not listed[id] then list[#list + 1], listed[id] = { id = id, name = name }, true end
+    end
     local groups = C_LFGList.GetAvailableActivityGroups(GROUP_FINDER_CATEGORY_ID_DUNGEONS,
         bit.bor(Enum.LFGListFilter.CurrentSeason, Enum.LFGListFilter.PvE))
-    if not S.Public(groups) or type(groups) ~= "table" then return list end
-    for i = 1, math.min(#groups, 24) do
-        local id = groups[i]
-        local name = S.Finite(id) and S.PublicText((C_LFGList.GetActivityGroupInfo(id)))
-        if name then list[#list + 1] = { id = id, name = name } end
+    if S.Public(groups) and type(groups) == "table" then
+        for i = 1, math.min(#groups, 24) do Add(groups[i]) end
     end
+    for _, id in ipairs((Groups(text))) do Add(id, true) end
     return list
 end

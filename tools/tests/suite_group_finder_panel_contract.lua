@@ -1023,6 +1023,38 @@ do
     Check(not m.history.shown and not opened, "disabling history releases its view")
 end
 
+-- A picked dungeon outside the season list (an earlier season, an import, the
+-- menu in Options) limits the search too, so it has a lit chip that drops it.
+do
+    local function Lit()
+        local ids = {}
+        for i = 1, Panel.dungeons do
+            local chip = Panel.chips[i]
+            if chip.shown and chip.selected then ids[#ids + 1] = chip.id end
+        end
+        return table.concat(ids, ",")
+    end
+    local function Sent() return table.concat(saved.activities, ",") end
+    local lists = 0
+    C_LFGList.GetAvailableActivityGroups = function() lists = lists + 1; return { 7 } end
+    C_LFGList.GetActivityGroupInfo = function(id) if id ~= 999 then return "Dungeon " .. id end end
+    panel.scripts.OnHide(panel); panel.shown = false
+    m.config.activities = "245,999"
+    hooks.LFGListSearchPanel_SetCategory(panel, 2); hooks.LFGListSearchPanel_DoSearch(panel)
+    panel.shown = true; panel.scripts.OnShow(panel); e:Flush()
+    Check(Sent() == "245,999" and Lit() == Sent(), "a pick from an earlier season limits the search unseen")
+    Check(Panel.chips[2].label.text == "Dungeon 245" and Panel.chips[3].label.text == "#999", "an old pick is not named")
+    local tall = m.frame.height
+    Searches(Panel.chips[2], true, "dropping an old pick does not search")
+    Check(Sent() == "999" and Lit() == "999" and m.frame.height == tall, "a dropped pick stays or moves the layout")
+    lists = 0; S.Set("groupFinderTools", "activities", "7"); e:Flush()
+    Check(Lit() == "7" and lists == 0, "a pick with a chip read the dungeon list again")
+    S.Set("groupFinderTools", "activities", "7,300"); e:Flush()
+    Check(Lit() == "7,300" and Panel.chips[2].label.text == "Dungeon 300", "a dungeon picked in Options has no chip")
+    for i = 1, 2 do Searches(Panel.chips[i], true, "a dungeon chip does not search") end
+    Check(Sent() == "" and Lit() == "", "no dungeon is lit, yet the search is limited")
+end
+
 -- Closing stops everything; disabling clears the marks.
 panel.shown = false; panel.scripts.OnHide(panel)
 Check(not m.context.events.LFG_LIST_SEARCH_RESULTS_RECEIVED and not m.context.events.GROUP_ROSTER_UPDATE, "closed: no events")

@@ -204,7 +204,7 @@ local function Shown()
     Rows.state.config, Rows.shown = M.config, true
     Build()
     -- New dungeon chips first, so they take the shape too.
-    Panel.LoadDungeons()
+    Panel.LoadDungeons(M.config)
     Shape()
     if not Filters.searched then Filters.Searched() end
     for _, event in ipairs(SHOWN_EVENTS) do M.context:Event(event, Event, IN_COMBAT) end
@@ -252,6 +252,7 @@ local function Attach()
 end
 function M:Refresh()
     Attach()
+    if Rows.shown and not Panel.Offers(self.config) then Panel.LoadDungeons(self.config) end
     if self.frame then Shape() end
     if self.attached then self.context:RemoveEvent("ADDON_LOADED") end
     Stats.HistoryEnabled(self.config.history)
