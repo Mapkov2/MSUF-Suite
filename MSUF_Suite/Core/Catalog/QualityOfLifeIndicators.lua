@@ -133,7 +133,7 @@ B.Section("playerAuras", "player_auras", "Player aura layout", {
     Bool("showDuration", "Show aura duration", true),
     Choice("timerAnchor", "Timer anchor", 1, { "Bottom left", "Center" }),
     Number("borderSize", "Outline thickness", 2, 0, 4),
-    String("borderTexture", "Border texture", "SOLID", 64),
+    String("borderTexture", "Border texture", "SOLID", 260),
     B.Color("borderColor", "Outline color", "000000"),
     B.Font("font", "Font"),
     Number("fontSize", "Text size", 16, 8, 30),

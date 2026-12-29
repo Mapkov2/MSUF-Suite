@@ -23,6 +23,18 @@ InCombatLockdown = function() return false end
 local Suite = Support.Load(root, "MSUF_Suite", {}, "Core/Suite.lua")
 local catalog, order = Suite.SuiteCatalog, Suite.SuiteOrder
 
+-- A picker can return a full WoW-relative path, including for per-bar borders.
+local suffix = [[Interface\AddOns\My Art\]]
+local direct = suffix .. string.rep("a", 260 - #suffix - 4) .. ".tga"
+for _, id in ipairs(order) do
+    for key, rule in pairs(catalog[id].rules) do
+        if rule.texture or rule.border then
+            Check(Suite.Suite.CheckProfileValue(rule, direct) == direct, "texture path rejected: " .. id .. "." .. key)
+            Check(Suite.Suite.CheckProfileValue(rule, direct .. "x") == nil, "texture path limit: " .. id .. "." .. key)
+        end
+    end
+end
+
 -- The Lua sources of an addon, in TOC order.
 local sources = {}
 local function AddonSources(addon)

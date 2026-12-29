@@ -92,12 +92,15 @@ Database.Initialize()
 -- A friend's string, exported from their own "Default".
 local friend = Profile(0.77)
 friend.theme.solidTexture = "background:Pack not loaded"
+local artPath = [[Interface\AddOns\My Art\Paper.tga]]
+friend.theme.windowArt = { GameMenuFrame = { texture = artPath } }
 blobs[#blobs + 1] = { addon = "MapkoSkin", format = 1, kind = "profile", name = "Default", payload = friend }
 local friendText = IO.prefix .. "cbor:" .. #blobs
 
 ------------------------------------------------------------------ engine rules
 -- No name typed: the exported name is taken, so the import lands beside it.
 local ok, name = IO.ImportProfile(friendText)
+Check(NS.DB.theme.windowArt.GameMenuFrame.texture == artPath, "window artwork lost its direct texture path")
 Check(NS.DB.theme.solidTexture == "background:Pack not loaded" and Database.GetProfile("Default").theme.solidTexture == "",
     "import discarded the selected background or changed the old profile")
 Check(ok and name == "Default (2)", "an import without a name did not pick a free name: " .. tostring(name))

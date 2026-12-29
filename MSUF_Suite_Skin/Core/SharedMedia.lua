@@ -46,7 +46,9 @@ function SharedMedia.SolidTexture(selected)
     if not key or key == "" then return nil end
     if key ~= solidKey then
         local kind, name = key:match("^(%a+):(.+)$")
-        local path = kind and LSM:Fetch(kind, name, true)
+        local path
+        if kind then path = LSM:Fetch(kind, name, true)
+        elseif NS.IsSolidTextureKey(key) then path = key end
         solidKey = key
         solidPath = (type(path) == "string" and path ~= "" or type(path) == "number") and path or nil
     end

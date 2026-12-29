@@ -144,7 +144,7 @@ end
 function Kit.SolidTextureValues(skin, selection)
     local selected = selection or skin.DB.theme.solidTexture or ""
     local media = skin.SharedMedia.library
-    local items, found = { { value = "", text = Tr("None") } }, selected == ""
+    local items, found = { { value = "", text = Tr("None"), texturePath = "texture" } }, selected == ""
     for _, kind in ipairs({ "background", "statusbar" }) do
         local suffix = kind == "background" and Tr("Background") or Tr("Bar")
         for _, name in ipairs(media and media:List(kind) or {}) do
@@ -161,7 +161,7 @@ function Kit.SolidTextureValues(skin, selection)
     end
     if not found then
         local name = selected:match("^[^:]+:(.+)$") or selected
-        items[#items + 1] = { value = selected, text = Tr("Unavailable texture: %s"):format(name) }
+        items[#items + 1] = P.TextureSelection(selected, name)
     end
     return items
 end

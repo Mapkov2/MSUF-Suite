@@ -19,11 +19,19 @@ function P.FontValues(selected, defaultLabel)
     return values
 end
 
+function P.TextureSelection(selected, label)
+    if type(selected) == "string" and selected:find("Interface\\", 1, true) == 1 then
+        return { value = selected, text = selected:match("[^\\]+$") or selected, translate = false,
+            tooltip = selected, previewKind = "statusbar", texturePreview = selected }
+    end
+    return { value = selected, text = Tr("Unavailable texture: %s"):format(label or selected) }
+end
+
 function P.TextureValues(selected)
     local items = M.StatusBarTextureItems and M.StatusBarTextureItems(Tr("Module default")) or {}
     local values, seen = {}, {}
     if not (items[1] and items[1].value == "") then
-        values[1] = { value = "", text = Tr("Module default") }
+        values[1] = { value = "", text = Tr("Module default"), texturePath = "texture" }
         seen[""] = true
     end
     for _, entry in ipairs(items) do
@@ -33,7 +41,7 @@ function P.TextureValues(selected)
         end
     end
     if type(selected) == "string" and selected ~= "" and not seen[selected] then
-        values[#values + 1] = { value = selected, text = Tr("Unavailable texture: %s"):format(selected) }
+        values[#values + 1] = P.TextureSelection(selected)
     end
     return values
 end
@@ -46,12 +54,12 @@ local function BorderStyleValues(selected, inherit)
     for _, item in ipairs(values) do
         if item.value == selected then return values end
     end
-    values[#values + 1] = { value = selected, text = Tr("Unavailable texture: %s"):format(selected) }
+    values[#values + 1] = P.TextureSelection(selected)
     return values
 end
 
 local function BorderValues(selected)
-    local values = { { value = "", text = Tr("Module default") } }
+    local values = { { value = "", text = Tr("Module default"), texturePath = "edge" } }
     local media = P.Suite.SharedMedia()
     local names = media and media:List("border") or {}
     local found = selected == ""
@@ -59,7 +67,10 @@ local function BorderValues(selected)
         values[#values + 1] = { value = name, text = name }
         found = found or name == selected
     end
-    if selected ~= "" and not found then values[#values + 1] = { value = selected, text = selected } end
+    if selected ~= "" and not found then
+        values[#values + 1] = type(selected) == "string" and selected:find("Interface\\", 1, true) == 1
+            and P.TextureSelection(selected) or { value = selected, text = selected }
+    end
     return values
 end
 

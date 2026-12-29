@@ -84,4 +84,23 @@ for _, key in ipairs({"missing", ""}) do
         and tile.edges[1].shown and tile.fill.points[1][2] == 4, "flat fallback edge must overlay the full art")
 end
 assert(fetches == 3, "blank key queried SharedMedia")
+local localFile = [[Interface\AddOns\My Art\Gold Edge.tga]]
+c.mediaBorder = localFile
+draw()
+assert(tile.mediaBorder.mediaBorderFrame.edgeFile == localFile and fetches == 3, "local edge must bypass LSM")
+assert(suite.ResolveActionBarMediaBorder(localFile) == localFile)
+assert(suite.ResolveTexture(localFile) == localFile)
+local options = { M = {}, Suite = suite, Tr = function(key) return key end }
+assert(loadfile(root .. "/MSUF_Suite_Options/Menu/MediaValues.lua"))("Options", options)
+local items = options.TextureValues(localFile)
+assert(items[1].texturePath == "texture" and items[2].texturePreview == localFile and items[2].text == "Gold Edge.tga")
+media.List = function() return {} end
+local edges = options.MediaList({ border = true })(localFile)
+assert(edges[1].texturePath == "edge" and edges[2].text == "Gold Edge.tga" and edges[2].texturePreview == localFile)
+assert(options.MediaList({ border = true })("missing edge")[2].text == "missing edge")
+local tooltip = { SuiteCore = function() return suite end, ItemTooltipCard = { Setting = function() return localFile end } }
+suite.HostBridge.BuiltinBarTextures = function() return {} end
+assert(loadfile(root .. "/MSUF_Suite_Tooltips/Surface.lua"))("Tooltips", tooltip)
+tooltip.Surface.RefreshMedia()
+assert(tooltip.Surface.MediaPath("background") == localFile and tooltip.Surface.MediaPath("header") == localFile)
 print("PASS action bar media border: runtime, preview, Masque, padding, old profiles and fallback")

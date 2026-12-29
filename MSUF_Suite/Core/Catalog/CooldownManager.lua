@@ -215,7 +215,7 @@ local function ZoomOverride(key, label)
 end
 -- A key of MSUF's border styles (HostBridge.BorderStyles); "" takes the texture from All bars.
 local function BorderTexture(key, label, default)
-    local rule = String(key, label, default, 64)
+    local rule = String(key, label, default, 260)
     rule.border, rule.defaultLabel = "style", default == "" and "Same as All bars" or nil
     return rule
 end

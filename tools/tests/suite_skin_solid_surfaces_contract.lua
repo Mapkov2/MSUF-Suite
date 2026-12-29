@@ -502,6 +502,13 @@ local texturedMenu = Frame("Frame", UIParent)
 NS.Safety.IsCompositorManaged = function(t) return t == texturedMenu end
 mixin.Generate(texturedMenu)
 Check(texturedMenu.textures[2].asset == "linen.tga" and texturedMenu.textures[1].solid[4] == 1, "menu texture or backing missing")
+local localFile = [[Interface\AddOns\My Art\Blue Sea.tga]]
+Check(not NS.IsSolidTextureKey([[C:\Desktop\Image.tga]]) and not NS.IsSolidTextureKey("Unqualified"), "invalid path")
+Check(NS.Theme.SetAppearance("solidTexture", localFile), "direct window texture rejected")
+FlushRegistry()
+Check(sAch.pattern == originalPattern and sAch.pattern.asset == localFile, "local texture did not reach the existing surface")
+Check(NS.SharedMedia.SolidTexture("statusbar:Wood") == "linen.tga" and NS.SharedMedia.SolidTexture() == localFile,
+    "local file and SharedMedia asset shared a stale cache")
 Check(NS.Theme.SetAppearance("solidTexture", "background:Late"), "late media key rejected")
 FlushRegistry()
 Check(not sAch.pattern:IsShown() and sAch.fill:IsShown(), "missing selection must retain solid fill")

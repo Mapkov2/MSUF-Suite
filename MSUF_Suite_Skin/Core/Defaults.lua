@@ -170,7 +170,11 @@ NS.SolidSurfaceScopes = { "windows", "options", "mapQuests", "popups", "addons" 
 -- Persist the media type with the name. Background and bar packs can
 -- register identical names, and a profile may arrive before the pack.
 function NS.IsSolidTextureKey(value)
-    return type(value) == "string" and (value == "" or value:match("^background:.+") ~= nil or value:match("^statusbar:.+") ~= nil)
+    if type(value) ~= "string" then return false end
+    if value:find("Interface\\", 1, true) == 1 then
+        return #value > 10 and #value <= 260 and not value:find('[%c|:"<>?*]') and not value:find("[. ]\\")
+    end
+    return value == "" or value:match("^background:.+") ~= nil or value:match("^statusbar:.+") ~= nil
 end
 
 NS.ArtworkWindows = {

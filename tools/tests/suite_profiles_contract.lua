@@ -704,6 +704,10 @@ live.announcements.subtitleSize = 15
 -- Character-bound settings never leave the client.
 live.loadoutReminder.expectedCharacterGUID, live.loadoutReminder.expectedConfigID = "Player-1-0001", 123
 live.loadoutReminder.expectedLootSpecID, live.groupFinderDoubleClick.note = 62, "Alt of Mapko"
+local localEdge = [[Interface\AddOns\My Art\Textures\Borders\Blue Dragon Border 256x32.tga]]
+live.playerAuras.borderTexture = localEdge
+live.cooldownManager.globalBorderTexture, live.cooldownManager.assistIconBorderTexture = localEdge, localEdge
+live.cooldownManager[Suite.CDM.KEYS.c1.borderTexture] = localEdge
 local firstExport = assert(IO.ExportProfile())
 do
     local exported = Encoded(firstExport).profile.suite.modules
@@ -766,6 +770,10 @@ assert(DB.CreateFromProfile("RoundTrip", assert(IO.PrepareProfile(firstExport, f
 local secondExport = assert(IO.ExportProfile("RoundTrip"))
 assert(Same(Encoded(firstExport), Encoded(secondExport)), "export -> import -> export changed the profile")
 local copied = DB.GetProfile("RoundTrip").suite
+assert(copied.modules.playerAuras.borderTexture == localEdge
+    and copied.modules.cooldownManager.globalBorderTexture == localEdge
+    and copied.modules.cooldownManager.assistIconBorderTexture == localEdge
+    and copied.modules.cooldownManager[Suite.CDM.KEYS.c1.borderTexture] == localEdge, "local border lost on profile transfer")
 assert(copied.revision == S.MigrationRevision
     and copied.modules.chat.look == 2 and copied.modules.damageMeter.look == 2
     and copied.modules.dataTexts.look == 2 and copied.modules.xpBar.look == 2

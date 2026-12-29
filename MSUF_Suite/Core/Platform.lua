@@ -369,10 +369,10 @@ function Suite.SharedMedia()
 end
 
 function Suite.ResolveActionBarMediaBorder(key)
-    if not key or key == "" then return nil end
+    if not PublicText(key) then return nil end
+    if key:find("Interface\\", 1, true) == 1 then return key end
     local media = Suite.SharedMedia()
-    local path = media and media:Fetch("border", key, true)
-    return Public(path) and type(path) == "string" and path ~= "" and path or nil
+    return media and PublicText(media:Fetch("border", key, true))
 end
 
 -- The preview can draw the configured bar even when the action bar module is disabled.
@@ -425,15 +425,15 @@ function Suite.ResolveChatFont(key)
 end
 -- Texture keys are MSUF/SharedMedia statusbar keys; "" means the caller's default.
 function Suite.ResolveTexture(key, fallback)
-    if type(key) ~= "string" or key == "" then return fallback end
+    if not PublicText(key) then return fallback end
     local resolve = _G.MSUF_ResolveStatusbarTextureKey
     if type(resolve) == "function" then
-        local path = resolve(key)
-        if type(path) == "string" and path ~= "" then return path end
+        local path = PublicText(resolve(key))
+        if path then return path end
     end
+    if key:find("Interface\\", 1, true) == 1 then return key end
     local media = Suite.SharedMedia()
-    local path = media and media:Fetch("statusbar", key, true) or nil
-    return type(path) == "string" and path ~= "" and path or fallback
+    return media and PublicText(media:Fetch("statusbar", key, true)) or fallback
 end
 
 function Suite.IsCombatLocked()
