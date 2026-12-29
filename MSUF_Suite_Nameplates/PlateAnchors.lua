@@ -215,36 +215,37 @@ end
 -- Only records that survive a native SetUnit need a rollback on the next
 -- binding. No writes on the retired plate or on a protected destination.
 function Parts.CanRelease(state, uf)
+    -- The combat check rejects forbidden frames before their first field read.
+    if not CombatWritable(uf) then return false end
     local unit = uf.unit
-    if not Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf or not CombatWritable(uf) then return false end
+    if not Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf then return false end
     if state.iconZoom or state.castIconBorder then
         local container = uf.CastBarsContainer
         if not CombatWritable(container) or not CombatWritable(container.castBar) then return false end
         if state.iconZoom and not CombatWritable(state.iconZoom.icon) then return false end
         if state.castIconBorder and not CombatWritable(state.castIconBorder.host) then return false end
     end
-    for region in pairs(state.offsets) do
+    for region in next, state.offsets do
         if not CombatWritable(region) then return false end
     end
-    -- This preflight only reads. Fixed points and styles share their parent,
-    -- but every destination and relative region needs its own permission.
-    local links, parent = state.links
+    -- No writes during preflight. The two fixed XML rows (buffs and
+    -- debuffs) already pass the stronger point check before their styles.
+    local links, row, other = state.links
     if links.hasFixed then
         for i = 1, links.count do
             local link = links[i]
             if link.nativeFixed then
-                if not parent then
-                    parent = uf.AurasFrame
-                    if not CombatWritable(parent) then return false end
-                end
-                if not PointWritable(link[1]) or not CombatWritable(link[3]) then return false end
+                if not row and not CombatWritable(uf.AurasFrame) then return false end
+                local region = link[1]
+                if not PointWritable(region) or not CombatWritable(link[3]) then return false end
+                row, other = region, row
             end
         end
     end
     if state.auraStyles then
-        if not parent and not CombatWritable(uf.AurasFrame) then return false end
-        for frame in pairs(state.auraStyles) do
-            if not CombatWritable(frame) then return false end
+        if not row and not CombatWritable(uf.AurasFrame) then return false end
+        for frame in next, state.auraStyles do
+            if frame ~= row and frame ~= other and not CombatWritable(frame) then return false end
         end
     end
     return true

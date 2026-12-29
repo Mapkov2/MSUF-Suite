@@ -238,7 +238,7 @@ local function Restore(uf, recycled)
             state.retired, state.nameWidthGeneration, state.generation = true, nil, nil
             return
         end
-        if not state.retired or Safety.IsForbidden(uf) or not Parts.CanRelease(state, uf) then return end
+        if not state.retired or not Parts.CanRelease(state, uf) then return end
     end
     if state.retired then recycled = true end
     if recycled then

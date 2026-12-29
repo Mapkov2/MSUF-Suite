@@ -204,10 +204,19 @@ local function CheckCombatParts(uf, forever)
             debug.sethook()
             return ok, vm
         end
-        auras.forbiddenChecks = 0
+        auras.forbiddenChecks, d.forbiddenChecks, b.forbiddenChecks = 0, 0, 0
         local ok, cost = CheckRelease()
         print(("Combat release %s: %d VM, %d aura parent probes"):format(forever and "Forever" or "Retail", cost, auras.forbiddenChecks))
         assert(ok and auras.forbiddenChecks == 1, "repeated an identical aura parent preflight")
+        assert(d.forbiddenChecks == 1 and b.forbiddenChecks == 1, "checked fixed rows again for their aura style")
+        d.forbiddenChecks, b.forbiddenChecks = nil, nil
+        local forbidden = setmetatable({ forbidden = true, forbiddenChecks = 0 }, {
+            __index = function() error("read a field on the forbidden plate") end })
+        assert(not release(current, forbidden) and forbidden.forbiddenChecks == 1, "the release inspected a forbidden plate")
+        local extra = uf.name
+        current.auraStyles[extra], extra.protected = {}, true
+        assert(not release(current, uf), "skipped an independent aura style destination")
+        current.auraStyles[extra], extra.protected = nil, nil
         auras.protected = true
         assert(not release(current, uf), "reused a previous access result")
         auras.protected = nil
