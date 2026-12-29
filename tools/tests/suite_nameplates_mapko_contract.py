@@ -196,7 +196,7 @@ for _, forever in ipairs({ false, true }) do
     -- line width and the friendly cast sizes start on today's look.
     local looks = { plateSize = 1, friendlyCastHeight = 0, friendlyCastIconSize = 0, friendlyCastTimeFormat = 1,
         mouseoverHighlight = false, mouseoverHighlightColor = "ffffff", enemyLevelColor = false, enemyThresholdWidth = 1,
-        enemyOutlineMode = 1, friendlyOutlineMode = 1, highlightTarget = false, highlightFocus = false,
+        enemyOutlineMode = 1, friendlyOutlineMode = 1, highlightTarget = false, hideTargetBorder = false, highlightFocus = false,
         highlightAggro = false, highlightAggroOverride = false, highlightMouseover = false, highlightBorderSize = 2,
         highlightPriority = false, highlightOrder = "1234", castTargetHighlightStyle = 1,
         highlightAggroColor = "ff5252", highlightMouseoverColor = "ffffff" }
@@ -240,6 +240,10 @@ for _, forever in ipairs({ false, true }) do
     local incoming = full.CopyValue(expected)
     incoming.look, incoming.barGeometry, incoming.levelAppearance = 3, nil, nil
     local portable = ImportedPlate(full.CopyValue(incoming))
+    for _, scope in ipairs(full.NameplateKinds.List) do
+        local key = scope .. "HideTargetBorder"
+        assert(portable[key] == false and migrated[key] == false, flavor .. " legacy import hid the target border: " .. key)
+    end
     assert(portable.enemyBarGeometry == 2, "original Mapko string lost its portable dimensions")
     incoming.enemyCastTimeOffsetX = 52
     local changed = ImportedPlate(incoming)
