@@ -10,6 +10,8 @@ local MW = assert(loadfile(Support.HostRoot(root) .. "/tools/tests/menu_core_wor
 local P, mw = Support.MenuOptions(root, arg[2])
 local M, world = mw.M, mw.world
 local Suite, runtime = mw.env.MSUFSuite, mw.M.MenuRuntime
+-- The reopened column paints the closed write's "Needs ..." links; hiding one asks whether the tooltip is its own.
+world.widgets.Methods.IsOwned = world.widgets.Methods.IsOwned or function() return false end
 local checks = 0
 local function Check(ok, message)
     checks = checks + 1

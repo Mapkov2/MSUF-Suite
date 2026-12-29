@@ -1,0 +1,173 @@
+-- The settings column of an editor page after it was hidden: another page and back, the menu closed and opened, and
+-- Maximize or Restore, which show another copy of the page. It answers for the part and the scope on screen at once:
+-- the header's Reset asks and follows the next change, and every row edits the picked bar or window.
+-- Real host 8.0 menu, real core and options, both clients; the order in which a parent and its children hear OnShow
+-- does not matter.
+-- usage: lua suite_editor_column_return_contract.lua <root>
+local root = assert(arg[1], "suite root required"):gsub("\\", "/")
+local host = root .. "/../MidnightSimpleUnitFrames-8.0"
+
+-- As in the client, Show and Hide run OnShow and OnHide on every frame whose visibility they change.
+local function InstallVisibility(F, order)
+    local methods = F.world.widgets.Methods
+    local function Below(frame, script)
+        if order.parentFirst then F.MenuWorld.FireScript(frame, script) end
+        for _, child in ipairs({ frame:GetChildren() }) do if child:IsShown() then Below(child, script) end end
+        if not order.parentFirst then F.MenuWorld.FireScript(frame, script) end
+    end
+    local function Switch(self, shown)
+        local was = self:IsVisible()
+        self.shown = shown
+        if was ~= self:IsVisible() and self.scripts then Below(self, shown and "OnShow" or "OnHide") end
+    end
+    methods.Show = function(self) Switch(self, true) end
+    methods.Hide = function(self) Switch(self, false) end
+    methods.SetShown = function(self, shown) Switch(self, shown and true or false) end
+    -- The fixture's window fires its own scripts; it takes the client's rule too.
+    for _, name in ipairs({ "Show", "Hide", "SetShown" }) do F.M.frame[name] = nil end
+end
+
+local function Open(flavor)
+    local saved = arg
+    arg = { root, flavor, host, "fixture" }
+    local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))()
+    arg = saved
+    local methods, X = F.world.widgets.Methods, { P = F.P, M = F.M, order = {} }
+    for _, name in ipairs({ "SetDrawBling", "SetMotionScriptsWhileDisabled", "SetReverse", "SetHideCountdownNumbers" }) do
+        methods[name] = methods[name] or function() end
+    end
+    methods.GetCountdownFontString = function(self)
+        self.countdownText = self.countdownText or self:CreateFontString()
+        return self.countdownText
+    end
+    F.env.GameTooltip.IsOwned = function() return false end
+    InstallVisibility(F, X.order)
+    local P, M = F.P, F.M
+    local confirm, asked = P.Confirm, false
+    P.Confirm = function(...)
+        asked = true
+        return confirm(...)
+    end
+    function X.Run() F.mw:RunTimers(1000) end
+    -- The client sizes the page's body by its anchors, which the fixture does not resolve.
+    function X.Page(page, id)
+        assert(M.SelectPage(page))
+        X.Run()
+        local mod = P.EditorRegistry.Module(id)
+        if mod.nav.ui.body:GetWidth() < 1000 then
+            mod.nav.ui.body:SetSize(1500, 760)
+            mod.nav.ui:Layout()
+        end
+        return mod, mod.nav.ui
+    end
+    function X.Click(button)
+        assert(button and button:IsVisible() and button:IsEnabled(), flavor .. ": a button of the page cannot be clicked")
+        F.MenuWorld.FireScript(button, "OnClick", "LeftButton")
+        X.Run()
+    end
+    function X.Asks(ui)
+        asked = false
+        if ui.inspector.statusReset:IsVisible() then X.Click(ui.inspector.statusReset) end
+        P.HideQuestion("editor-reset-part")
+        return asked
+    end
+    -- The title bar's button, which maximizes the window or restores a maximized one.
+    function X.Window(state)
+        F.MenuWorld.FireScript(M.frame.maximizeButton, "OnClick", "LeftButton")
+        local driver = M.frame._msuf2WindowLayoutDriver
+        local tick = driver and driver:GetScript("OnUpdate")
+        if tick then tick(driver, 1) end
+        X.Run()
+        assert(M.frame._msuf2WindowState == state, flavor .. ": fixture: the window did not become " .. state)
+    end
+    function X.Expect(ok, message)
+        if not ok then error(("%s, %s first: %s"):format(flavor, X.order.parentFirst and "parent" or "child", message), 2) end
+    end
+    return X
+end
+
+-- A changed setting's Reset on a page whose own code repaints nothing when it shows again.
+local function ResetAfterReturn(X, page, id, key)
+    local P, M = X.P, X.M
+    P.S.Config(id).enabled = true
+    local mod, ui = X.Page(page, id)
+    local function Change()
+        assert(P.Set(id, key, not P.Get(id, key)))
+        X.Run()
+    end
+    local function Follows(after)
+        X.Expect(ui.inspector:IsVisible() and X.Asks(ui), id .. ": the header's Reset does nothing after " .. after)
+        Change()
+        X.Expect(not ui.inspector.statusReset:IsShown(), id .. ": Reset stayed on an unchanged part after " .. after)
+        Change()
+        X.Expect(X.Asks(ui), id .. ": Reset did not come back with the next change after " .. after)
+    end
+    assert(mod.nav.Reveal(key, { quiet = true }))
+    X.Run()
+    if P.Get(id, key) == P.catalog[id].rules[key].default then Change() end
+    Follows("a selection")
+    assert(M.SelectPage("home"))
+    X.Run()
+    X.Expect(not ui.inspector:IsVisible(), "fixture: the Dashboard shows the column")
+    X.Page(page, id)
+    Follows("another page")
+    M.HideSlashMenuAndMinibar(M.frame)
+    X.Run()
+    X.Expect(not ui.inspector:IsVisible(), "fixture: the closed menu shows the column")
+    M.Open(page)
+    X.Run()
+    Follows("the menu opened again")
+end
+
+-- Maximize builds a second copy of the page and Restore shows the first again: its rows edit the tab picked meanwhile.
+-- `part`: picked on the first tab, unknown to the second one.
+local function RowsAfterRestore(X, page, id, first, second, part)
+    local P = X.P
+    P.S.Config(id).enabled = true
+    if id == "damageMeter" then assert(P.SetMany(id, { windowCount = 3 })) end
+    local mod, normal = X.Page(page, id)
+    local function Rows(ui, scope, when)
+        local panel, wrong = mod.allSettings.Current(ui), nil
+        local count = 0
+        for _, group in ipairs(panel.order) do
+            for _, row in ipairs(group.shown or {}) do
+                for _, key in ipairs(row.keys) do
+                    local _, bits = mod.registry.Setting(key)
+                    count = count + 1
+                    if not mod.registry.HasScope(bits, scope) then wrong = wrong or key end
+                end
+            end
+        end
+        X.Expect(ui.inspector:IsVisible() and count > 0 and not wrong,
+            ("%s: %s the tab is %s and a row edits %s"):format(id, when, scope, tostring(wrong)))
+        X.Expect(ui.inspector.part and ui.inspector.kind == scope and mod.registry.HasScope(ui.inspector.part.applies, scope),
+            ("%s: %s the column holds no part of %s"):format(id, when, scope))
+    end
+    mod.adapter.SetScope(first)
+    X.Run()
+    if part then
+        assert(mod.nav.SelectPart(part) and normal.inspectedKey == part, "fixture: no part " .. part)
+        X.Run()
+    end
+    Rows(normal, first, "before Maximize")
+    X.Window("maximized")
+    local _, large = X.Page(page, id)
+    X.Expect(large ~= normal, "fixture: the maximized window has no page copy of its own")
+    mod.adapter.SetScope(second)
+    X.Run()
+    Rows(large, second, "maximized")
+    X.Window("normal")
+    X.Expect(mod.nav.ui == normal and normal.body:IsVisible(), "fixture: Restore built the page again")
+    Rows(normal, second, "after Restore")
+end
+
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local X = Open(flavor)
+    for _, parentFirst in ipairs({ false, true }) do
+        X.order.parentFirst = parentFirst
+        ResetAfterReturn(X, "suite_bags", "bags", "autoSizeWindow")
+        RowsAfterRestore(X, "suite_damageMeter", "damageMeter", "w1", "w2")
+        RowsAfterRestore(X, "suite_actionbars", "actionbars", "bar1", "bar3", "pageArrows")
+    end
+end
+print("OK: the settings column answers for the part and scope on screen whenever its page shows again")

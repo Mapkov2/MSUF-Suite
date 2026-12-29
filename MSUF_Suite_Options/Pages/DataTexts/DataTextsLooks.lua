@@ -757,11 +757,4 @@ function Looks.Attach(ctx, ui)
     end)
     Looks.Show(ui, not Registry.Bar() and not state.shared)
     ui.body:HookScript("OnShow", function() Follow(ui) end)
-    -- Child OnShow invalidates the part after the restored body is painted.
-    -- Reset needs the visible selection even before another preview update.
-    ui.inspector:HookScript("OnShow", function(inspector)
-        if P.DataTextsShell.ui == ui and not inspector.part and not P.Combat() then
-            ui.mod.inspector.Refresh(ui)
-        end
-    end)
 end

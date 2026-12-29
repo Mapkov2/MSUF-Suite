@@ -488,7 +488,6 @@ local function SyncVisible(ui, needsLayout)
     elseif ui.elementPanel:IsVisible() and not ui.elementPanel.contentHeight then
         P.ElementList.Layout(ui.elementPanel)
     end
-    if ui.inspector:IsVisible() and not ui.inspector.part then ui.mod.inspector.Refresh(ui) end
     if needsLayout or (ui.head:GetWidth() or 0) ~= ui.tabsHeadWidth then Page.PaintTabs(ui) end
     if needsLayout or Page.PreviewSizeChanged(ui) then ui.PaintPreview() end
 end

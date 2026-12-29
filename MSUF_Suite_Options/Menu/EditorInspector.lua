@@ -693,8 +693,9 @@ function Impl.Build(mod, ui)
     end
     -- After a write, repaint the active Basics panel only when a conditional field came or went.
     M.TrackRefresh(ui.ctx, function()
+        if not inspector:IsVisible() then inspector.part = nil return end
         local part, kind = inspector.part, inspector.kind
-        if not (part and inspector:IsVisible()) then return end
+        if not part then return end
         if inspector.tab == "basics" and inspector.basicsConditions then
             for spec, shown in pairs(inspector.basicsConditions) do
                 if (mod.adapter.RowShown(spec, kind) ~= false) ~= shown then
@@ -707,8 +708,8 @@ function Impl.Build(mod, ui)
         PaintHeader(mod, inspector, part, kind, inspector.paintWidth or 0)
         if inspector.partOff ~= wasOff then mod.inspector.RefreshCurrent(ui) end
     end)
-    -- Shown again (expander, menu width): repaint, values may have changed.
-    inspector:HookScript("OnShow", function() inspector.part = nil end)
+    -- A hidden column holds no part, so whoever shows it again (the page, its looks, an overlay) repaints it once.
+    inspector:HookScript("OnHide", function() inspector.part = nil end)
     return inspector
 end
 

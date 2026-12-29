@@ -605,7 +605,10 @@ local function AttachShown(mod, ctx, ui, frame)
     end
     frame:HookScript("OnShow", function()
         mod.nav.ui = ui
+        -- The other copy may have left the module on a scope without this copy's part.
+        DropInspected(mod, ui, Scope(mod))
         if shared and shared.RestoreLayout then shared.RestoreLayout(ui) end
+        mod.inspector.Refresh(ui)
     end)
 end
 
@@ -772,7 +775,7 @@ function Shell.Attach(ctx, spec)
     body:SetScript("OnSizeChanged", ui.requestResize or function()
         if not Shell.PageAttached(ui) then return end
         if M.frame and M.frame._msuf2WindowLayoutAnim then return end
-        -- The size the last Layout used (the build's own): the list stands, the inspector (cleared on show) repaints as Paint would.
+        -- The size the last Layout used (the build's own): the list stands, the inspector paints what it missed.
         if body:GetWidth() == ui.laidWidth and body:GetHeight() == ui.laidHeight then
             if ui.laidWidth >= 200 then mod.inspector.Refresh(ui) end
             return
