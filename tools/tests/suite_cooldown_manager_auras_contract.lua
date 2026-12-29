@@ -764,8 +764,8 @@ for _,name in ipairs({"Ready","SyncAuraSounds","ReleaseAll","Play"}) do assert(t
 -- Static rules on the source text.
 -- Scripts per file: the kit sensors of buttons built inside initializeFrame
 -- and the sensors every batch button gets there (wake, kit; AuraButtons.lua),
--- and the watchers beside kit containers, OnShow/OnHide each.
-local SCRIPTS={["AuraGlows.lua"]=0,["AuraButtons.lua"]=4,["AuraContainers.lua"]=2,["Auras.lua"]=0,["Alerts.lua"]=0}
+-- the watchers beside kit containers and the dedicated master slot sensors, OnShow/OnHide each.
+local SCRIPTS={["AuraGlows.lua"]=0,["AuraButtons.lua"]=4,["AuraContainers.lua"]=4,["Auras.lua"]=0,["Alerts.lua"]=0}
 for _,file in ipairs({"AuraGlows.lua","AuraButtons.lua","AuraContainers.lua","Auras.lua","Alerts.lua"}) do
     local handle=assert(io.open(root.."/MSUF_Suite_CooldownManager/"..file,"rb"))
     local text=handle:read("*a")

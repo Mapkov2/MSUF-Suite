@@ -132,6 +132,11 @@ end
 local function StyleKey(owner)
     return CDM.PlaceStyleKey(owner, Page.SpellFields(owner), places.hosts, places.away)
 end
+local function MasterKey(owner)
+    local key = (Page.SpellFields(owner) or EMPTY).shareMaster
+    if key and places.hosts[key] == owner and not places.away[key] and not places.away[owner] then return key end
+    return ""
+end
 function Page.PlaceOwner(key)
     local owner = Page.SharedPlace(key)
     if not owner or places.away[owner] then return end
@@ -152,7 +157,7 @@ end
 -- The source edits the active look. The owner still edits tracking and missing states.
 function Page.SetByOwner(field, fields)
     local pop = Page.popover
-    if not pop.placeStyle or field.key == "share" or field.key == "shareStyle" or field.section.onPlace then return false end
+    if not pop.placeStyle or field.key == "share" or field.kind == "placeChoice" or field.section.onPlace then return false end
     if Page.OnActionBars(field.key, fields) then return false end
     if CDM.PLACE_STYLE_FIELDS[field.key] then return pop.key ~= pop.placeStyle end
     return pop.placeOwner ~= nil
@@ -197,9 +202,13 @@ local function Store(edits)
         local text = table.concat(list, " ")
         if text == "" and not Page.StoresOff(owner, "share") then text = nil end
         local fields = map[owner] or {}
-        local source = (Page.SpellFields(owner) or EMPTY).shareStyle
-        if source and source ~= "" and not (" " .. (text or "") .. " "):find(" " .. source .. " ", 1, true) then
-            fields.shareStyle = Page.StoresOff(owner, "shareStyle") and "" or nil
+        local current = Page.SpellFields(owner) or EMPTY
+        local members = " " .. (text or "") .. " "
+        for _, field in ipairs({ "shareStyle", "shareMaster" }) do
+            local member = current[field]
+            if member and member ~= "" and (#list == 0 or member ~= owner and not members:find(" " .. member .. " ", 1, true)) then
+                fields[field] = Page.StoresOff(owner, field) and "" or nil
+            end
         end
         fields.share = text
         map[owner] = next(fields) and fields or nil
@@ -335,37 +344,40 @@ function Page.ShareControls(row, x)
     row.note:SetWordWrap(true)
 end
 
-local function SetStyle(owner, value)
-    local ok, reason = Page.SetSpellField(owner, "shareStyle", value)
+local function SetChoice(owner, field, value)
+    local ok, reason = Page.SetSpellField(owner, field, value)
     if not ok then Page.Fail(reason) end
 end
-function Page.ResetPlaceStyle()
+function Page.ResetPlaceChoice(field)
     local owner = Page.SharedPlace(Page.popover.key)
-    if owner then SetStyle(owner, nil) end
+    if owner then SetChoice(owner, field, nil) end
 end
-local function OpenStyle(self)
+local function OpenChoice(self)
     local pop = Page.popover
     if P.Combat() or not Page.FlushPopoverInputs() then return end
     local key, slot, scope, spec = pop.key, Page.selected, Page.spellSpecScope, Page.Spec()
     local owner = Page.SharedPlace(key)
     if not owner or places.away[owner] then return end
-    local items = {}
-    for i, member in ipairs(Group(owner)) do
+    local items, field = {}, self.placeField
+    local master = field == "shareMaster"
+    if master then items[1] = { value = "", text = Tr("Expires first"), translate = false } end
+    for _, member in ipairs(Group(owner)) do
         local entry = places.byKey[member]
-        items[i] = { value = member, text = Page.Plain(entry.name) or member, translate = false,
+        items[#items + 1] = { value = member, text = Page.Plain(entry.name) or member, translate = false,
             icon = entry.texture, disabled = places.away[member] == true }
     end
     Page.dropdownOpen = true
-    P.W.OpenDropdown(self, items, StyleKey(owner), function(member)
+    P.W.OpenDropdown(self, items, master and MasterKey(owner) or StyleKey(owner), function(member)
         if P.Combat() or not pop:IsShown() or pop.key ~= key or slot ~= Page.selected or scope ~= Page.spellSpecScope
-            or spec ~= Page.Spec() or Page.SharedPlace(key) ~= owner or places.hosts[member] ~= owner
-            or places.away[owner] or places.away[member] then return end
-        if member == owner then member = Page.StoresOff(owner, "shareStyle") and "" or nil end
-        SetStyle(owner, member)
+            or spec ~= Page.Spec() or Page.SharedPlace(key) ~= owner or places.away[owner] then return end
+        if not (master and member == "") and (places.hosts[member] ~= owner or places.away[member]) then return end
+        if member == (master and "" or owner) then member = Page.StoresOff(owner, field) and "" or nil end
+        SetChoice(owner, field, member)
     end)
 end
-function Page.ShareStyleControls(row, x)
-    local choice = Page.Chevron(Page.Button(row, "", 150, 22, OpenStyle))
+function Page.PlaceChoiceControls(row, x)
+    local choice = Page.Chevron(Page.Button(row, "", 150, 22, OpenChoice))
+    choice.placeField = row.field.key
     choice:SetPoint("LEFT", row, "LEFT", x, 0)
     choice.icon = P.Suite.PrepareIconTexture(choice:CreateTexture(nil, "ARTWORK"), true)
     choice.icon:SetSize(SMALL, SMALL)
@@ -378,6 +390,7 @@ function Page.ShareStyleControls(row, x)
         label:SetJustifyH("LEFT")
     end
     row.choice = choice
+    if choice.placeField == "shareMaster" then return end
     local look, width = CreateFrame("Frame", nil, row), row:GetWidth()
     look:SetWidth(width)
     look:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, 0)
@@ -395,17 +408,22 @@ function Page.ShareStyleControls(row, x)
     end
     row.look = look
 end
-function Page.PaintShareStyle(row)
+function Page.PaintPlaceChoice(row)
     local key, look = Page.popover.key, row.look
     local owner = places.hosts[key]
-    local source, own = StyleKey(owner), Page.OwnSpellFields(owner)
+    local source, own = look and StyleKey(owner) or MasterKey(owner), Page.OwnSpellFields(owner)
     local entry = places.byKey[source]
-    local name = Page.Plain(entry.name) or source
+    local name = entry and (Page.Plain(entry.name) or source) or Tr("Expires first")
     Page.SetRaw(row.label, Tr(row.field.label))
-    row.reset:SetShown(own ~= nil and own.shareStyle ~= nil)
+    row.reset:SetShown(own ~= nil and own[row.field.key] ~= nil)
     row.choice:SetEnabled(not places.away[owner])
     ButtonText(row.choice, name)
-    SetIcon(row.choice.icon, entry.texture)
+    row.choice.icon:SetShown(entry ~= nil)
+    if entry then SetIcon(row.choice.icon, entry.texture) end
+    if not look then
+        row.placeHelp = Page.popover.rows.share.placeHelp
+        return
+    end
     Page.SetRaw(look.text, format(Tr(places.away[owner] and "%s is off with your current talents. Until it is back, each buff has its own place and look."
         or "All buffs use the glow, text and borders of %s, even when it’s inactive."), name))
     look.edit:SetShown(source ~= key)
@@ -431,7 +449,11 @@ function Page.PaintShare(row)
     row.add:SetPoint("LEFT", #group > 1 and row.tiles[#group] or row.tiles[1], "RIGHT", #group > 1 and GAP or ARROW + GAP, 0)
     -- A buff on another one's place reads where its look is set instead.
     local own = group[1] == key
-    Page.SetRaw(row.note, own and Tr(row.field.help) or "")
+    local master = #group > 1 and MasterKey(group[1])
+    local entry = places.byKey[master]
+    row.placeHelp = entry and format(Tr("While %s is active, it takes priority. When it ends, the next active buff takes its place."),
+        Page.Plain(entry.name) or master) or Tr(row.field.help)
+    Page.SetRaw(row.note, own and row.placeHelp or "")
     row.noteHeight = own and ceil(row.note:GetStringHeight() or 12) + 2 or 0
     row.gold:SetShown(#group > 1)
 end

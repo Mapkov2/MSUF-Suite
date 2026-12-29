@@ -37,6 +37,16 @@ assert(not Build() and plan.gen == gen, "an unchanged build moved the bar")
 
 local style = assert(CDM.SPELL_FIELDS.shareStyle, "shared places need a style source")
 assert(style("") and style("a102") and not style("a102 a103") and not style(false))
+local master = assert(CDM.SPELL_FIELDS.shareMaster, "a shared place needs an optional master buff")
+assert(master("") and master("a101") and not master("a102 a103") and not master(false))
+local priority = { a101 = { share = "a102 a103", shareMaster = "a101", shareStyle = "a102" } }
+Build(priority)
+assert(C.entries.a101.placeMaster == C.entries.a101 and C.entries.a101.placeStyle == C.entries.a102, "style chose the master")
+priority.a101.shareMaster = "a103"
+assert(Build(priority) and C.entries.a101.placeMaster == C.entries.a103, "changing only priority did not sync the bar")
+assert(not Build(priority), "unchanged priority moved the place")
+priority.a101.shareMaster = "a104"
+assert(Build(priority) and not C.entries.a101.placeMaster, "a buff outside the place took priority")
 local styled = { a101 = { share = "a102 a103", shareStyle = "a102", auraGlow = false },
     a102 = { auraGlow = true, glowColor = "ff1100" } }
 Build(styled)
@@ -90,16 +100,18 @@ Build(choices)
 assert(Keys(plan.entries) == "a102 a103 d589 a104" and #plan.guests == 0, "an owner that is off kept its follower")
 hosts, kinds, refused, away = C.Resolve.Places(keys, C.views.buf, choices)
 assert(hosts.a103 == "a101" and away.a101 and not away.a103, "the menu does not know that the owner is off")
-choices = { a101 = { share = "a102 a103", shareStyle = "a103" }, a103 = { requireSpell1 = 77 } }
+choices = { a101 = { share = "a102 a103", shareStyle = "a103", shareMaster = "a103" }, a103 = { requireSpell1 = 77 } }
 Build(choices)
 local _, _, sources = C.Resolve.PlaceKeys("buf")
 assert(not C.entries.a101.placeStyle and not sources and Keys(plan.guests) == "a102", "an unavailable talent still supplies the style")
 C.state.preview = true
 Build(choices)
+assert(not C.entries.a101.placeMaster, "an unavailable master took priority in Edit Mode")
 assert(C.entries.a103 and not C.entries.a101.placeStyle, "Edit Mode borrowed the style of a talent that is off")
 C.state.preview = false
 C.Resolve.ConditionsAllow = allow
 Build(choices)
+assert(C.entries.a101.placeMaster == C.entries.a103, "the returning master lost priority")
 assert(C.entries.a101.placeStyle == C.entries.a103, "a returning talent lost its selected style")
 choices = { a101 = { share = "a103 d589" } }
 Build(choices)
@@ -195,6 +207,129 @@ do (function()
     A.Sync("c6")
     assert(place.cand.includeSpellIDs[201] and not place.cand.includeSpellIDs[301], "the place kept a buff that left it")
 
+    -- The display uses the normal native button. Feed the master sensor the
+    -- show/hide edges from its independent native slot, including in combat.
+    local function Handoff(fixed, unit)
+        local view = View("c6", fixed and 2 or 3)
+        view.keepSlots, view.centerFirst, view.showMissing = fixed, false, false
+        C.views.c6 = view
+        first.unit, second.unit = unit, unit
+        first.auraHelpful, second.auraHelpful = true, true
+        first.mates, first.placeMaster = { second }, first
+        Plan("c6", view.kind, { first }).guests = { second }
+        A.Sync("c6")
+        local rec = C.AuraContainers.live.c6.aura[unit]
+        local frame, watch = rec.frame, assert(rec.masterFrame, "missing native master slot")
+        local k = rec.keys[1]
+        local display = (fixed and R[frame].slots or R[frame].groups)[k]
+        local slot = R[watch].slots[k]
+        local ids = slot.cand.includeSpellIDs
+        assert(rec.fixed == fixed and R[watch].enabled and R[watch].unit == unit and slot.filter == display.filter)
+        assert(ids[201] and ids[202] and not ids[301] and display.cand.includeSpellIDs[301], "wrong master identity or fallback")
+        local sensor = R[slot.buttons[1]].kids[1]
+        local scripts = R[sensor].scripts
+        local calls = fixed and "SlotCandidates" or "GroupCandidates"
+        local before, made = LogCount(frame, calls, k), tally.made
+        local function Edge(event) scripts[event](sensor) end
+        local function Visible(now, aEnd, bEnd)
+            local allowed = display.cand.includeSpellIDs
+            local a = allowed[201] and aEnd > now
+            local b = allowed[301] and bEnd > now
+            if a and (not b or aEnd < bEnd) then return 201, aEnd - now end
+            if b then return 301, bEnd - now end
+        end
+        COMBAT, ACCESS = true, false
+        Edge("OnShow")
+        local selected = display.cand.includeSpellIDs
+        assert(selected[201] and selected[202] and not selected[301], "shorter B displaced active A")
+        assert(Visible(4, 10, 7) == 201, "the buff ending at 7 displaced the 10-second master")
+        Edge("OnShow")
+        assert(LogCount(frame, calls, k) == before + 1, "an unchanged master rebuilt the place")
+        Edge("OnHide")
+        assert(display.cand.includeSpellIDs[301] and display.cand.includeSpellIDs[201], "B cannot take over when A expires")
+        local active, remaining = Visible(10, 10, 14)
+        assert(active == 301 and remaining == 4 and not Visible(14, 10, 14), "B restarted or outlived its native duration")
+        Edge("OnShow")
+        assert(not display.cand.includeSpellIDs[301] and tally.made == made, "A did not take back its place without new frames")
+        assert(Visible(11, 21, 14) == 201, "a refreshed master did not regain priority")
+        COMBAT, ACCESS = false, true
+        A.Sync("c6")
+        assert(LogCount(frame, calls, k) == before + 3 and not display.cand.includeSpellIDs[301], "sync dropped master priority")
+        if unit == "target" then
+            local prior = R[watch].updates
+            A.TargetChanged()
+            assert(R[watch].updates == prior + 1, "the master still watches the old target")
+        end
+        first.placeMaster = second
+        A.Sync("c6")
+        assert(slot.cand.includeSpellIDs[301] and not slot.cand.includeSpellIDs[201], "a new master kept the old IDs")
+        Edge("OnHide")
+        Edge("OnShow")
+        assert(display.cand.includeSpellIDs[301] and not display.cand.includeSpellIDs[201], "a guest cannot be master")
+        first.placeMaster = nil
+        A.Sync("c6")
+        assert(not R[watch].enabled and display.cand.includeSpellIDs[201] and display.cand.includeSpellIDs[301], "reset lost legacy sharing")
+        Edge("OnHide")
+        Edge("OnShow")
+        assert(display.cand.includeSpellIDs[201], "stale sensor changed an ordinary place")
+        first.placeMaster = first
+        A.Sync("c6")
+        assert(display.cand.includeSpellIDs[301], "a stale show left the inactive master pinned")
+        A.SetBarMouse("c6", false)
+        assert(not R[watch].shown, "a hidden bar kept tracking priority")
+        A.SetBarMouse("c6", true)
+        assert(R[watch].shown, "a visible bar lost priority")
+        assert(rec.masterFrame == watch and R[watch].enabled and R[watch].adds == 1, "master slot not reused")
+        A.Release("c6")
+        assert(not R[watch].enabled, "a retired bar still tracks the master")
+    end
+    assert(not C.AuraContainers.live.c6.aura.player.masterFrame, "unconfigured places paid for master sensors")
+    A.Release("c6")
+    Handoff(true, "player")
+    Handoff(false, "target")
+    -- Stack thresholds live on sealed children. Their separate native slots
+    -- must follow the displayed buff, even when the other one has more stacks.
+    local function StackHandoff(fixed)
+        local view = View("c6", 3)
+        view.keepSlots, view.centerFirst, view.showMissing = fixed, false, false
+        view.barStacks, view.barStackColorAt, view.barStackMax = true, 3, 8
+        C.views.c6 = view
+        first.unit, second.unit = "player", "player"
+        first.ov, first.placeMaster = { stackGlow = 2 }, first
+        Plan("c6", 3, { first }).guests = { second }
+        A.Sync("c6")
+        local rec = C.AuraContainers.live.c6.aura.player
+        local monitor = R[rec.masterFrame].slots[rec.keys[1]]
+        local sensor = R[monitor.buttons[1]].kids[1]
+        local function Check(isMaster)
+            local seen = 0
+            for _, part in ipairs(rec.parts) do
+                if rec.act[part.pos] and part.color then
+                    seen = seen + 1
+                    local color = R[part.color.frame].slots.color.cand.includeSpellIDs
+                    local glow = R[part.stackSensor.frame].slots.stack.cand.includeSpellIDs
+                    assert(color[201] and glow[201] and not color[301] == isMaster and not glow[301] == isMaster,
+                        "stack color or glow is bound to the wrong shared buff")
+                end
+            end
+            assert(seen == 1, "a stack bar must show a single shared place")
+        end
+        COMBAT, ACCESS, AURAS_SECRET = true, false, true
+        Check(false)
+        R[sensor].scripts.OnShow(sensor)
+        Check(true)
+        R[sensor].scripts.OnHide(sensor)
+        Check(false)
+        COMBAT, ACCESS, AURAS_SECRET = false, true, false
+        first.ov, first.placeMaster = C.EMPTY, nil
+        A.Sync("c6")
+        A.Release("c6")
+    end
+    StackHandoff(false)
+    StackHandoff(true)
+    first.unit, second.unit, first.placeMaster = "player", "player", nil
+    C.views.c6 = View("c6", 2)
+    plan = Plan("c6", 2, { first, other })
     -- The follower's own sound plays for its own auras only.
     first.mates, plan.guests = { second }, { second }
     second.ov = { sound = "file:777" }
@@ -273,6 +408,12 @@ options.b31.shareStyle = "b33"
 assert(Choose(options) == "b31 b34")
 local button, record = SharedButton()
 assert(button.gOn and button.durOn and button.countOn and button.stack and button.borderHex == "1144ee", "the chosen style did not reach the shared button")
+options.b31.shareMaster = "b31"
+assert(Choose(options) == "b31 b34" and C.entries.b31.placeMaster == C.entries.b31 and record.masterFrame, "stored master lost")
+assert(SharedButton() == button and button.gOn, "priority changed the style or replaced the button")
+options.b31.shareMaster = nil
+Choose(options)
+assert(not C.entries.b31.placeMaster and not record.masterEnabled, "priority survived clearing the setting")
 local missing = assert(C.Diagnostics.MissingGlow(C.Layout.Cell("buf", C.entries.b31.index)), "the owner's missing glow was turned off")
 assert(missing.st == 3 and missing.r == 1 and missing.b == 0, "the missing glow did not use the chosen style")
 local preview = CreateFrame("Frame", nil, UIParent)

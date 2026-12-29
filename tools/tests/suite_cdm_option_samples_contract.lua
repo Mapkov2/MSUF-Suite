@@ -248,8 +248,8 @@ do (function()
     local AURA_WAITS={ glowStyle={auraGlow=true}, glowColor={auraGlow=true}, icon={showMissing=true} }
     local function Applies(slot,field)
         -- Items and potions; a buff bar has no swipe (its row does nothing there).
-        -- Both place choices need two entries. suite_cdm_shared_place_contract.lua draws them together.
-        if field.key=="share" or field.key=="shareStyle" then return false end
+        -- Shared place choices need two entries. suite_cdm_shared_place_contract.lua draws them together.
+        if field.key=="share" or field.key=="shareStyle" or field.key=="shareMaster" then return false end
         if field.itemOnly or field.key=="potionItem" or slot=="bar" and field.key=="swipe" then return false end
         if slot~="bar" and (field.bars or field.timer) then return false end
         return field.stack or slot=="ess" and field.cd or slot~="ess" and field.aura

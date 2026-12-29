@@ -19,9 +19,11 @@ for _, english in ipairs(wanted) do
     Check(row ~= nil, flavor .. ": no search row for " .. english)
     Check(row == nil or row.prepareKind == "suiteCDMSpell", flavor .. ": " .. english .. " leads to the spell list")
 end
-for label, key in pairs({ ["Share this place"] = "share", ["Use style from"] = "shareStyle" }) do
+for label, key in pairs({ ["Share this place"] = "share", ["Master buff"] = "shareMaster", ["Use style from"] = "shareStyle" }) do
     local row = rows[P.Tr(label)]
     Check(row and row.prepareKind == "suiteCDMSpell" and row.prepareValue == key, flavor .. ": wrong spell target for " .. label)
+    local rank = Rank(P.Tr(label), function(rec) return rec.key == "suite_cooldownManager" and rec.label == P.Tr(label) end)
+    Check(rank ~= nil, flavor .. ": missing shared place search result for " .. label)
 end
 for query, english in pairs({ ["only when usable"] = "Show only when usable", ["spell alert"] = "Show only during a spell alert",
     ["glow while missing"] = "Glow while missing", ["charge returns"] = "Sound when a charge returns",

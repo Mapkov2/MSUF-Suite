@@ -160,35 +160,106 @@ local function Apply(rec, k)
     end
 end
 
-local function Update(rec, k, entry, filter, set)
+local function SetCandidates(rec, k, set)
     local container, key, fixed = rec.frame, rec.keys[k], rec.fixed
     local have = rec.ids[k]
     -- Spell list first, then the filter string: the group never passes
     -- through a state without its spell list. A 12.1.0 slot that is off
     -- keeps NONE until Apply hands it the list.
-    if not SameSet(have, set) then
-        CopySet(have, set)
-        if not fixed or container.SetAuraSlotEnabled or rec.act[k] then
-            cand.includeSpellIDs = have
-            if fixed then
-                container:SetAuraSlotCandidateFilters(key, cand)
-            else
-                container:SetAuraGroupCandidateFilters(key, cand)
-            end
+    CopySet(have, set)
+    if fixed and not container.SetAuraSlotEnabled and not rec.act[k] then return end
+    cand.includeSpellIDs = have
+    if fixed then
+        container:SetAuraSlotCandidateFilters(key, cand)
+    else
+        container:SetAuraGroupCandidateFilters(key, cand)
+    end
+    cand.includeSpellIDs = nil
+end
+
+-- ExpirationOnly cannot rank one spell above the others. A separate native
+-- slot tracks just the master. Its child's visibility selects the display's
+-- filter without reading an aura, its time, or any sealed button state.
+-- Changing a filter rebuilds that container, so the sensor must live outside
+-- the display container or the rebuild would retrigger its own hide/show.
+local function MasterShown(rec, k, watch, shown)
+    if not watch.on or watch.shown == shown then return end
+    watch.shown = shown
+    if not rec.on[k] then return end
+    local extra = watch.extra
+    if extra then
+        rec.shut[k], rec.shut[extra] = shown, not shown
+        Apply(rec, shown and k or extra)
+        Apply(rec, shown and extra or k)
+    else
+        local set = shown and watch.ids or watch.all
+        if not SameSet(rec.ids[k], set) then SetCandidates(rec, k, set) end
+    end
+end
+
+local function NewMaster(rec, k, ids, filter)
+    local parent = C.bars[rec.slot].frame
+    local frame = rec.masterFrame
+    if not frame then
+        frame = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
+        NS.Client.RealAurasOnly(frame)
+        frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+        if not rec.shown then frame:Hide() end
+        frame:SetUnit(rec.unit)
+        rec.masterFrame, rec.masters = frame, {}
+    end
+    local watch = { ids = CopySet({}, ids), filter = filter, shown = false }
+    rec.masters[k] = watch
+    local function InitMaster(button)
+        button:SetMouseClickEnabled(false)
+        button:SetMouseMotionEnabled(false)
+        button:SetSize(1, 1)
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+        local sensor = K.Child("Frame", button)
+        sensor:SetAllPoints(button)
+        sensor:SetScript("OnShow", function() MasterShown(rec, k, watch, true) end)
+        sensor:SetScript("OnHide", function() MasterShown(rec, k, watch, false) end)
+    end
+    frame:AddAuraSlot(rec.keys[k], filter, { candidateFilters = { includeSpellIDs = watch.ids }, initializeFrame = InitMaster })
+    return watch
+end
+
+local function DisableMaster(rec, k)
+    local watch = rec.masters[k]
+    if not (watch and watch.on) then return end
+    watch.on, watch.shown = false, false
+    rec.masterFrame:SetAuraSlotCandidateFilters(rec.keys[k], NONE)
+end
+
+local function WatchMaster(rec, k, master, filter)
+    local ids = Ids(master)
+    local watch = rec.masters and rec.masters[k]
+    if not watch then
+        watch = NewMaster(rec, k, ids, filter)
+    else
+        local frame, key = rec.masterFrame, rec.keys[k]
+        if not watch.on or not SameSet(watch.ids, ids) then
+            cand.includeSpellIDs = CopySet(watch.ids, ids)
+            frame:SetAuraSlotCandidateFilters(key, cand)
             cand.includeSpellIDs = nil
         end
-    end
-    if rec.filter[k] ~= filter then
-        rec.filter[k] = filter
-        if fixed then
-            container:SetAuraSlotFilterString(key, filter)
-        else
-            container:SetAuraGroupFilterString(key, filter)
+        if watch.filter ~= filter then
+            watch.filter = filter
+            frame:SetAuraSlotFilterString(key, filter)
         end
     end
-    rec.on[k], rec.entry[k] = true, entry
-    Apply(rec, k)
+    watch.on = true
+    return watch
 end
+
+local function EnableMasters(rec, enabled)
+    if rec.masterEnabled ~= enabled then
+        rec.masterEnabled = enabled
+        rec.masterFrame:SetEnabled(enabled)
+    end
+end
+AuraContainers.EnableMasters = EnableMasters
 
 -- One-frame groups: the gap between them is group spacing (only positive
 -- values apply), the line gap follows the bar spacing.
@@ -308,39 +379,80 @@ local function AddEntry(rec, k, entry, filter, set)
     Apply(rec, k)
 end
 
+local function BindEntry(rec, k, entry, filter, set)
+    rec.mark[k] = stamp
+    local have = rec.ids[k]
+    if not have then return AddEntry(rec, k, entry, filter, set) end
+    local container, key, fixed = rec.frame, rec.keys[k], rec.fixed
+    if not SameSet(have, set) then SetCandidates(rec, k, set) end
+    if rec.filter[k] ~= filter then
+        rec.filter[k] = filter
+        if fixed then
+            container:SetAuraSlotFilterString(key, filter)
+        else
+            container:SetAuraGroupFilterString(key, filter)
+        end
+    end
+    rec.on[k], rec.entry[k] = true, entry
+    Apply(rec, k)
+    if not fixed and (rec.li[k] ~= entry.index or rec.lg[k] ~= rec.geo) then
+        rec.li[k], rec.lg[k] = entry.index, rec.geo
+        container:SetAuraGroupLayout(key, GroupLayout(rec, entry.index))
+    end
+end
+
+-- A stack-filled bar's color and glow can have their own native slots
+-- inside the sealed button. Prebind both presentations at this position
+-- and switch only the outer groups or slots. Never edit a sealed child.
+local function StackPlace(rec, k, watch, entry, filter, nextGroup)
+    local extra = rec.fixed and (watch.extra or #rec.keys + 1) or nextGroup
+    if not rec.keys[extra] then rec.keys[extra] = rec.prefix .. extra end
+    if rec.fixed then rec.anchors[extra] = rec.anchors[k] end
+    DisableMaster(rec, extra)
+    watch.extra = extra
+    rec.shut[k], rec.shut[extra] = watch.shown, not watch.shown
+    BindEntry(rec, extra, entry, filter, watch.ids)
+end
+
 -- Brings a container to list[1..n]. Returns false when sealed buttons would
 -- need a write they refuse (Refit).
 local function Build(rec, view, n)
-    local container, fixed = rec.frame, rec.fixed
+    local container, last = rec.frame, n
     local look = Look(rec, view)
     local parts = rec.parts
     if parts[1] == nil then rec.look = look end
     BarChoices(rec, view)
     rec.looks = need.looks
-    local keys, unit, mark, ids = rec.keys, rec.unit, rec.mark, rec.ids
+    local keys, unit, mark = rec.keys, rec.unit, rec.mark
     stamp = stamp + 1
-    rec.helpfulTarget = false
+    rec.helpfulTarget, rec.hasMaster = false, false
     for i = 1, n do
         local entry = list[i]
         local set, filter = Ids(entry), FilterOf(entry, unit)
         if entry.mates then set, filter = Together(entry, set, filter, unit) end
         if unit == "target" and entry.auraHelpful then rec.helpfulTarget = true end
         local k = KeyOf(rec, entry, i)
-        mark[k] = stamp
-        if ids[k] then
-            Update(rec, k, entry, filter, set)
-            if not fixed and (rec.li[k] ~= entry.index or rec.lg[k] ~= rec.geo) then
-                rec.li[k], rec.lg[k] = entry.index, rec.geo
-                container:SetAuraGroupLayout(keys[k], GroupLayout(rec, entry.index))
+        if entry.placeMaster then
+            rec.hasMaster = true
+            local watch = WatchMaster(rec, k, entry.placeMaster, filter)
+            if rec.color or rec.stackExtra then
+                last = last + 1
+                StackPlace(rec, k, watch, entry, filter, last)
+            else
+                if not watch.all or not SameSet(watch.all, set) then watch.all = CopySet(watch.all or {}, set) end
+                set = watch.shown and watch.ids or watch.all
             end
-        else
-            AddEntry(rec, k, entry, filter, set)
+        elseif rec.masters then
+            DisableMaster(rec, k)
+            rec.shut[k] = nil
         end
+        BindEntry(rec, k, entry, filter, set)
     end
     local gone = false
     for k = 1, #keys do
         if rec.on[k] and mark[k] ~= stamp then
             rec.on[k], gone = false, true
+            if rec.masters then DisableMaster(rec, k) end
             Apply(rec, k)
         end
     end
@@ -350,6 +462,7 @@ local function Build(rec, view, n)
         rec.enabled = enabled
         container:SetEnabled(enabled)
     end
+    if rec.masterFrame then EnableMasters(rec, enabled and rec.hasMaster) end
     return Refit(rec, look)
 end
 
@@ -362,6 +475,7 @@ local function Show(rec)
     if rec.shown ~= shown then
         rec.shown = shown
         Hush(rec)
+        if rec.masterFrame then rec.masterFrame:SetShown(shown) end
         rec.frame:SetShown(shown)
     end
 end
@@ -382,6 +496,10 @@ local function Retire(slot, fam, unit)
     rec.sameAsPlayer = nil
     rec.enabled, rec.shown = false, false
     Hush(rec)
+    if rec.masterFrame then
+        EnableMasters(rec, false)
+        rec.masterFrame:Hide()
+    end
     rec.frame:SetEnabled(false)
     rec.frame:Hide()
     C.AuraGlows.ReleaseGlows(rec)
@@ -500,6 +618,7 @@ local function FitContainer(rec, bar, fam, unit, view)
     if rec.unit ~= unit then
         rec.unit = unit
         container:SetUnit(unit)
+        if rec.masterFrame then rec.masterFrame:SetUnit(unit) end
         rec.sameAsPlayer = nil
     end
     rec.friendly = unit == "target" and FriendlyTarget()

@@ -132,7 +132,7 @@ end
 local function ResetClick(self)
     local field = self.row.field
     if self.row.edit then self.row.edit.dirty = nil end
-    if field.key == "shareStyle" then return Page.ResetPlaceStyle() end
+    if field.kind == "placeChoice" then return Page.ResetPlaceChoice(field.key) end
     if not field.clears then
         SetField(field, nil)
         return
@@ -307,7 +307,7 @@ end
 local STACK_DIM = "Needs \"Show active buff duration\"."
 local function LabelEnter(self)
     local row = self.row
-    ShowTip(self, row.label:GetText(), Tr(row.field.help), row.op and StackRule(row) or nil, row.dimmed and Tr(STACK_DIM) or nil)
+    ShowTip(self, row.label:GetText(), row.placeHelp or Tr(row.field.help), row.op and StackRule(row) or nil, row.dimmed and Tr(STACK_DIM) or nil)
 end
 -- The glow color swatches. A stored color that is none of them (imported)
 -- shows as a ninth, selected swatch that names it; like any chosen swatch,
@@ -382,7 +382,7 @@ local function InputControls(row, kind, x)
     row.preview:SetSize(20, 20)
     row.preview:SetPoint("LEFT", edit, "RIGHT", 8, 0)
 end
-local CONTROLS = { number = NumberControls, color = ColorControls, share = Page.ShareControls, shareStyle = Page.ShareStyleControls }
+local CONTROLS = { number = NumberControls, color = ColorControls, share = Page.ShareControls, placeChoice = Page.PlaceChoiceControls }
 local function Row(field)
     local row = pop.rows[field.key]
     if row then return row end
@@ -461,7 +461,7 @@ local function PaintNumber(row, field, value, companion, custom)
 end
 local function PaintRow(row, fields)
     local field = row.field
-    if field.kind == "shareStyle" then return Page.PaintShareStyle(row) end
+    if field.kind == "placeChoice" then return Page.PaintPlaceChoice(row) end
     local value = fields and fields[field.key]
     local companion = field.color and fields and fields[field.color] or nil
     local own = Page.OwnSpellFields(pop.key)

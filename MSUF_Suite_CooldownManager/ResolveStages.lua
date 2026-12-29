@@ -65,8 +65,8 @@ end
 -- "Share this place": buffs that take turns on one place of a buff row or
 -- buff bar. The leader keeps the place and supplies the default look. Its choice `share`
 -- names the others. They leave the bar's entries, and the leader's group or
--- slot asks Blizzard for the auras of all of them (AuraContainers.lua): it
--- shows the one ending first and picks the next by itself, also in combat.
+-- slot asks Blizzard for all their auras. A selected master takes priority
+-- while active. Otherwise the aura ending first wins (AuraContainers.lua).
 local KIND, FAMILY = CDM.KIND, CDM.FAMILY
 local at, host = {}, {}
 -- Why one container cannot pick the entry for a place, nil when it can: it
@@ -113,7 +113,7 @@ local function Split(plan, view)
     wipe(host)
     for i = 1, #staging do
         local entry = staging[i]
-        entry.mates, entry.placeStyle = nil, nil
+        entry.mates, entry.placeStyle, entry.placeMaster = nil, nil, nil
     end
     if plan.stagingKind ~= KIND.COOLDOWN then Assign(staging, view) end
     for i = 1, #staging do
@@ -123,6 +123,14 @@ local function Split(plan, view)
             local mates = leader.mates or {}
             leader.mates, mates[#mates + 1], guests[#guests + 1] = mates, entry, entry
             sign = sign .. leader.key .. ">" .. entry.key .. " "
+            local master = leader.ov.shareMaster
+            if master == entry.key or master == leader.key and not leader.placeMaster then
+                local source = master == entry.key and entry or leader
+                if not C.state.preview or not (Away(source) or Away(leader)) then
+                    leader.placeMaster = source
+                    sign = sign .. "!" .. master
+                end
+            end
             if leader.ov.shareStyle == entry.key and not (C.state.preview and (Away(entry) or Away(leader))) then
                 leader.placeStyle = entry
                 sign = sign .. "*"

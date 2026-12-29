@@ -152,6 +152,9 @@ CDM.ACTION_AURA_GLOW = { SHOW = 1, HIDE = 2 }
 -- potionItem: the item a potion, healthstone or bandage icon stands for: an
 -- item ID, POTION_BEST the best one in the bags (0 = the icon's own way).
 CDM.POTION_BEST = 1
+local function PlaceMember(key)
+    return key == "" or CDM.ValidEntryKey(key)
+end
 CDM.SPELL_FIELDS = {
     readyMode = Range(1, 3), powerAlpha = Range(0, 100), powerDesat = Bool01,
     procGlow = Bool01, readyGlow = Bool01, readyResources = Bool01, fullChargeGlow = Bool01,
@@ -189,7 +192,7 @@ CDM.SPELL_FIELDS = {
     castSound = Sound, castUnit = Range(1, 2), castAny = Bool01,
     procSound = Sound, overrideSound = Sound, overrideSoundSpell = Range(0, 2147483647),
     potionItem = Range(0, 2147483647),
-    share = Mates, shareStyle = function(key) return key == "" or CDM.ValidEntryKey(key) end,
+    share = Mates, shareStyle = PlaceMember, shareMaster = PlaceMember,
 }
 -- Tracking, placeholder visibility, action bars, talent conditions and alerts
 -- still belong to the original buff.

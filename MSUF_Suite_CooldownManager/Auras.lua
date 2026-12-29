@@ -7,7 +7,7 @@ local C = P.CDM
 -- stacks, bar) from its secure side, so no Lua runs per UNIT_AURA. This
 -- file syncs each bar's containers (one container's record, groups, slots
 -- and placement are AuraContainers.lua's):
---  * structure (groups, slots, filters) changes out of combat only;
+--  * groups, slots and their sensors are created out of combat only;
 --  * sealed buttons are restyled only while CanBeAccessedInContext() is
 --    plainly true. While auras are secret the new look waits for them to
 --    open; buttons that refuse while auras are plain get a new container;
@@ -19,10 +19,9 @@ local C = P.CDM
 -- Blizzard fills (see NewStack). Countdown and stack text are bound only
 -- while the entry shows them (per-spell choice, else the bar's switch);
 -- Text on top orders their two frames. Glows are flipbooks, edges and alpha
--- loops styled by widget writes only. The one Lua on the aura side: bars
--- whose entries have unknown sound kits (without a mapped sound file) get a
--- sensor in each button that runs when it shows or hides, never on a stack
--- or duration update. Known CDM kits use native aura sound registrations.
+-- loops styled by widget writes only. Sensors for master buffs and unknown
+-- sound kits run on show or hide, never on a stack or duration update.
+-- Known CDM kits use native aura sound registrations.
 -- Everything inside a button (look, glows, text bindings, sensors) and the
 -- placeholders on cells are in AuraButtons.lua.
 local K = C.Const
@@ -382,6 +381,7 @@ local function React()
         if rec.enabled ~= enabled then
             rec.enabled = enabled
             Hush(rec)
+            if rec.hasMaster then Containers.EnableMasters(rec, enabled) end
             rec.frame:SetEnabled(enabled)
         end
     end
@@ -402,8 +402,10 @@ function Auras.TargetChanged()
         Hush(rec)
         if rec.enabled ~= enabled then
             rec.enabled = enabled
+            if rec.hasMaster then Containers.EnableMasters(rec, enabled) end
             rec.frame:SetEnabled(enabled)
         elseif enabled then
+            if rec.hasMaster then rec.masterFrame:UpdateAllAuras() end
             rec.frame:UpdateAllAuras()
             -- Fixed slot buttons stay shown across a retarget (aura groups
             -- release and show theirs again), so the stack colour and stack
