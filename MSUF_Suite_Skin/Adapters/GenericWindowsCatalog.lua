@@ -18,6 +18,7 @@ local OwnerKey = Shared.OwnerKey
 local CanSkin = Shared.CanSkin
 local CatalogMode = Shared.CatalogMode
 local ApplyFrameNow = Shared.ApplyFrameNow
+local PaintParchmentLabels = Shared.PaintParchmentLabels
 local frameStates, OwnedMode, RootSpec = Shared.frameStates, Shared.OwnedMode, Shared.RootSpec
 
 -- A bag shell the running Bags module paints (SuiteOwnership). The skin keeps
@@ -359,6 +360,9 @@ local function PaintEntryFrame(request, index, prepareHidden)
     end
     if ok and mode.flightMapChrome and NS.FlightMapChrome.Apply(frame, owner) then
         request.ownerState.flightMapChrome = true
+    end
+    if ok and mode.parchmentLabels and not metrics.fullscreenGuarded then
+        PaintParchmentLabels(frame, owner, mode.parchmentLabels)
     end
     -- Paint safe cosmetics now; finish protected descendants and window controls
     -- once after combat, or on the next show if the window has closed again.

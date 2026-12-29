@@ -65,6 +65,35 @@ local nativeListMode = NS.Client.isForever and {
     childSurfaces = false, nativeListChrome = true,
 } or nil
 
+-- The root pass hides the parchment of these windows; their black quest fonts
+-- then need the theme's text colors.
+local petitionMode = {
+    role = "shell",
+    parchmentLabels = {
+        title = { "PetitionFrameCharterTitle", "PetitionFrameMasterTitle", "PetitionFrameMemberTitle" },
+        text = {
+            "PetitionFrameCharterName", "PetitionFrameMasterName", "PetitionFrameInstructions",
+            "PetitionFrameMemberName1", "PetitionFrameMemberName2", "PetitionFrameMemberName3",
+            "PetitionFrameMemberName4", "PetitionFrameMemberName5", "PetitionFrameMemberName6",
+            "PetitionFrameMemberName7", "PetitionFrameMemberName8", "PetitionFrameMemberName9",
+        },
+    },
+}
+local registrarMode = {
+    role = "shell",
+    parchmentLabels = {
+        title = { "AvailableServicesText" },
+        text = { "GuildRegistrarText", "GuildRegistrarPurchaseText", "GuildRegistrarButton1", "GuildRegistrarButton2" },
+    },
+}
+local scoutingQuestMode = {
+    role = "popup",
+    parchmentLabels = {
+        title = { { "Details", "Child", "TitleHeader" }, { "Details", "Child", "ObjectivesHeader" } },
+        text = { { "Details", "Child", "DescriptionText" }, { "Details", "Child", "ObjectivesText" } },
+    },
+}
+
 local entries = {
     -- Core character, inventory, NPC, and quest windows.
     {
@@ -118,7 +147,10 @@ local entries = {
             "MasterLooterFrame",
         },
         -- The taxi map is a root texture: InsetBg on Forever 1.60.1, MapTexture on newer clients.
-        frameModes = { TaxiFrame = flightMapMode, MasterLooterFrame = "dialog" },
+        frameModes = {
+            TaxiFrame = flightMapMode, MasterLooterFrame = "dialog",
+            PetitionFrame = petitionMode, GuildRegistrarFrame = registrarMode,
+        },
     },
     {
         id = "dressing-room",
@@ -724,7 +756,7 @@ local entries = {
         category = "map",
         addon = "Blizzard_AdventureMap",
         frames = { "AdventureMapQuestChoiceDialog" },
-        mode = "dialog",
+        mode = scoutingQuestMode,
     },
     {
         id = "battlefield-map",

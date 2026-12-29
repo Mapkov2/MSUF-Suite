@@ -2589,6 +2589,81 @@ Section("glyph buttons can keep a native enabled state", function()
     assert(ok, message)
 end)
 
+-- PetitionFrame.xml, GuildRegistrarFrame.xml and AM_QuestDialog.xml print black
+-- quest fonts on a parchment that is the root's own Bg or Background texture.
+Section("quest labels without their parchment", function()
+    local palette = { title = { 1, 0.9, 0.5, 1 }, text = { 0.9, 0.9, 0.9, 1 } }
+    local getColor, fade, names = NS.Theme.GetColor, NS.Cosmetics.Fade, {}
+    NS.Theme.GetColor = function(role) return unpack(palette[role] or { 0.2, 0.2, 0.2, 1 }) end
+    NS.Cosmetics.Fade = function(region) region.alpha = 0; return true end
+    local function Global(name, value)
+        assert(_G[name] == nil, name .. " is already part of the fixture")
+        names[#names + 1], _G[name] = name, value
+        return value
+    end
+    local labels = {}
+    local function Label(role, name)
+        local label = { role = role, name = name, color = { 0, 0, 0, 1 } }
+        function label:GetObjectType() return "FontString" end
+        function label:GetTextColor() return unpack(self.color) end
+        function label:SetTextColor(...) self.color = { ... } end
+        labels[#labels + 1] = label
+        return label
+    end
+    local function ExpectLabels(message)
+        for _, label in ipairs(labels) do
+            local want = palette[label.role]
+            Expect(label.color[1] == want[1] and label.color[2] == want[2] and label.color[3] == want[3],
+                message .. ": " .. label.name)
+        end
+    end
+    local function Window(name, key)
+        local window = Global(name, Frame(name))
+        window[key] = { alpha = 1, GetObjectType = function() return "Texture" end, GetParent = function() return window end }
+        return window, window[key]
+    end
+    local petition, charterPaper = Window("PetitionFrame", "Bg")
+    for _, name in ipairs({ "CharterTitle", "MasterTitle", "MemberTitle" }) do
+        Global("PetitionFrame" .. name, Label("title", "charter " .. name))
+    end
+    for _, name in ipairs({ "CharterName", "MasterName", "Instructions", "MemberName1", "MemberName9" }) do
+        Global("PetitionFrame" .. name, Label("text", "charter " .. name))
+    end
+    local registrar, registrarPaper = Window("GuildRegistrarFrame", "Bg")
+    Global("AvailableServicesText", Label("title", "registrar services"))
+    Global("GuildRegistrarText", Label("text", "registrar text"))
+    Global("GuildRegistrarPurchaseText", Label("text", "registrar purchase"))
+    for index = 1, 2 do
+        local service = Label("text", "registrar service " .. index)
+        Global("GuildRegistrarButton" .. index, { GetFontString = function() return service end })
+    end
+    local dialog, questPane = Window("AdventureMapQuestChoiceDialog", "Background")
+    dialog.Details = { Child = {
+        TitleHeader = Label("title", "scouting title"), DescriptionText = Label("text", "scouting description"),
+        ObjectivesHeader = Label("title", "scouting objectives header"), ObjectivesText = Label("text", "scouting objectives"),
+    } }
+    local ok, message = pcall(function()
+        for _, window in ipairs({ petition, dialog }) do
+            GenericWindows.ApplyEntry(NS.BlizzardCatalog.FindByFrame(window.name), "parchment")
+        end
+        Expect(registrar.surfaceSpec and charterPaper.alpha == 0 and registrarPaper.alpha == 0 and questPane.alpha == 0,
+            "the parchment windows were not skinned")
+        ExpectLabels("a quest label stayed black on the dark window")
+        palette.title, palette.text = { 0.3, 0.6, 1, 1 }, { 0.7, 0.8, 0.9, 1 }
+        listener(nil, "color")
+        ExpectLabels("a quest label kept the previous theme color")
+        GenericWindows.Disable("parchment")
+        palette.title, palette.text = { 0, 0, 0, 1 }, { 0, 0, 0, 1 }
+        ExpectLabels("a quest label kept the theme color on Blizzard's parchment")
+        palette.title = { 1, 0.9, 0.5, 1 }
+        listener(nil, "color")
+        Expect(PetitionFrameCharterTitle.color[1] == 0, "a theme change painted a released quest label")
+    end)
+    NS.Theme.GetColor, NS.Cosmetics.Fade = getColor, fade
+    for _, name in ipairs(names) do _G[name] = nil end
+    assert(ok, message)
+end)
+
 Section("social ui tabs", function()
     Load("SocialUI.lua")
     local mixin = {}

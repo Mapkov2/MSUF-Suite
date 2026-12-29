@@ -337,22 +337,23 @@ local function GlyphColor(button, role)
     return NS.Theme.GetColor(role)
 end
 
-local function RecolorGlyphs()
+local function RecolorText()
     for _, ownerState in pairs(ownerStates) do
+        if ownerState.textColors then Kit.RefreshTextColors(ownerState.textColors) end
         for button, glyph in pairs(ownerState.glyphs) do
             glyph:SetTextColor(GlyphColor(button, ownerState.glyphRoles[button] or "accentBright"))
         end
     end
 end
 
--- Repaints the glyphs, once per frame of settings writes. A theme change
--- also makes every pooled row take one full skin pass again on its next
--- initialization.
+-- Repaints the glyphs and parchment labels, once per frame of settings
+-- writes. A theme change also makes every pooled row take one full skin pass
+-- again on its next initialization.
 local function OnThemeChanged(_, domain)
     if themeDomains[domain] == true then
         for _, ownerState in pairs(ownerStates) do ownerState.generation = ownerState.generation + 1 end
     end
-    NS.Registry.QueueJob(RecolorGlyphs)
+    NS.Registry.QueueJob(RecolorText)
 end
 
 local function EnsureThemeListener()
@@ -360,6 +361,24 @@ local function EnsureThemeListener()
         NS.Registry.AddListener(GenericWindows, OnThemeChanged)
         themeListenerRegistered = true
     end
+end
+
+-- Quest fonts are black. A window whose root pass hides the parchment under
+-- them lists the labels by theme role (mode.parchmentLabels): global names,
+-- or paths from the window.
+local function PaintParchmentLabels(frame, owner, labels)
+    local ownerState = OwnerState(owner)
+    local colors = ownerState.textColors or Kit.NewTextColors()
+    ownerState.textColors = colors
+    for role, list in pairs(labels) do
+        for index = 1, #list do
+            local label = list[index]
+            if type(label) == "table" then label = Kit.PathOf(frame, label) else label = Field(_G, label) end
+            if Safety.HasMethod(label, "GetFontString") then label = Safety.Call(label, "GetFontString") end
+            Kit.SetTextColor(colors, label, role)
+        end
+    end
+    EnsureThemeListener()
 end
 
 -- Shared ControlSkin, IconSkin, Checkmarks, ScrollBarSkin and Cosmetics
@@ -400,6 +419,7 @@ local function DeactivateOwnerState(owner, ownerState)
     for _, glyph in pairs(ownerState.glyphs) do
         glyph:Hide()
     end
+    if ownerState.textColors then Kit.RestoreTextColors(ownerState.textColors) end
     for frame in pairs(ownerState.frames) do
         local state = frameStates[frame]
         if state and state.owner == owner then
@@ -579,6 +599,7 @@ NS.GenericWindowsShared = {
     ConcealPortraitChrome = ConcealPortraitChrome,
     FadeAtlasRegions = FadeAtlasRegions,
     EnsureThemeListener = EnsureThemeListener,
+    PaintParchmentLabels = PaintParchmentLabels,
     GlyphColor = GlyphColor,
     DeactivateOwner = DeactivateOwner,
 }
