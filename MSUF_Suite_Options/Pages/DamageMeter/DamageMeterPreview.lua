@@ -175,6 +175,7 @@ local function PaintScreen(preview, win)
     local x, y = E.PlacedKeys(preview, marker, c)
     marker:SetShown(x ~= nil)
     if x then
+        if win.resolveScreenOffsets then win:resolveScreenOffsets() end
         local zoom = win.previewZoom or 1
         local windowScale = scale * zoom
         local offsetX, offsetY = win.previewX or c[x], win.previewY or c[y]

@@ -115,8 +115,17 @@ end
 
 -- Project inherited offsets for the map, keeping drag deltas in the saved pair's units.
 function D.PreviewWindowOffsets(index, c, keys, scale)
-    local live = D.windows[index]
-    local base = live and live.placedConfig == M.config and live.zoomOffsetScale
+    local live, base = D.windows[index]
+    if live and live.placedConfig == M.config then
+        base = live.zoomOffsetScale
+    else
+        -- Before first placement, resolve the saved pair's unit just as PlaceWindow will.
+        local variants = NS.ProfileVariants
+        if not variants or not variants.InitialMeterScale or variants.IsRecording() then return end
+        local explicit
+        base, explicit = variants.InitialMeterScale(keys, M.config[keys.Scale] / 100)
+        if explicit then return end
+    end
     if not base or base == scale then return end
     if c ~= M.config and (c[keys.X] ~= M.config[keys.X] or c[keys.Y] ~= M.config[keys.Y]) then return end
     local x, y = RescaledOffsets(c, keys, base, scale)

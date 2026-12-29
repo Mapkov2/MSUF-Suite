@@ -98,7 +98,8 @@ local settings = {}
 -- ordinary style cache. This never enables the module or swaps its state.
 local function Style()
     if M.active then return end
-    local c, changed = S.Config("damageMeter"), M.style == nil
+    local c = S.Config("damageMeter")
+    local changed = M.style == nil or M.config ~= c
     for key in pairs(S.catalog.damageMeter.rules) do
         if settings[key] ~= c[key] then settings[key], changed = c[key], true end
     end
@@ -337,6 +338,15 @@ local function SampleSession(win, index, key, value)
     win.overall = win.cfgSession == D.SESSION.OVERALL
 end
 
+-- Only the Screen marker needs the variant journal. Consume this layout's
+-- resolver once, even when the saved offsets need no projection.
+local function ResolveScreenOffsets(win)
+    local index = win.index
+    win.previewX, win.previewY, win.previewOffsetScale =
+        D.PreviewWindowOffsets(index, win.menuConfig or M.config, D.KEYS[index], win.previewZoom)
+    win.resolveScreenOffsets = nil
+end
+
 -- kind: the page's sample ("details", "hover", "raid" or nil); details stays the breakdown flag.
 function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft, key)
     Style()
@@ -354,7 +364,7 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft, key)
         win.index, win.meterType, win.ownSpells = index, SampleMeter(c, keys, key), c[keys.OwnSpells] == true
         -- The page fits the stage to the window at its own scale.
         win.previewZoom = c[keys.Scale] / 100
-        win.previewX, win.previewY, win.previewOffsetScale = D.PreviewWindowOffsets(index, c, keys, win.previewZoom)
+        win.resolveScreenOffsets = ResolveScreenOffsets
         win.frame:SetSize(c[keys.Width], (D.WindowHeight(win)))
         D.StyleWindowLayout(win)
         win.sampleCount = win.previewRaid and min(40, win.capacity) or kind == "looks" and min(8, win.capacity) or #CLASS

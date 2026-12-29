@@ -80,8 +80,25 @@ end
 
 local function UnclampDrag(value, original, correction, scale)
     if correction == 0 then return value end
-    if math.abs(value - original) * scale < DRAG_THRESHOLD then return original end
+    -- A fractional share added to a large offset can lose a few bits at exactly two pixels.
+    if math.abs(value - original) * scale + 1e-6 < DRAG_THRESHOLD then return original end
     return value + correction
+end
+
+local function OffsetValues(preview, handle, x, y, token, values)
+    if preview.inCombat or P.Combat() or not preview.viewport:IsVisible() or not handle:IsVisible() then return false end
+    local xKey, yKey = Keys(preview, handle)
+    if not xKey then return false end
+    local rules = P.catalog[ID].rules
+    local xr, yr = rules[xKey], rules[yKey]
+    if token then
+        x = UnclampDrag(x, token.x, token.clampedX, token.scale)
+        y = UnclampDrag(y, token.y, token.clampedY, token.scale)
+    end
+    x = math.max(xr.min, math.min(xr.max, math.floor(x + .5)))
+    y = math.max(yr.min, math.min(yr.max, math.floor(y + .5)))
+    values[xKey], values[yKey] = x, y
+    return true
 end
 
 -- dragged: the commit of a drag, which must still belong to the window, profile
@@ -89,18 +106,8 @@ end
 local function Write(preview, handle, x, y, dragged)
     local token = handle.dragToken
     if dragged and not (token and DragCurrent(token, preview, handle)) then return false end
-    if preview.inCombat or P.Combat() or not preview.viewport:IsVisible() or not handle:IsVisible() then return false end
-    local xKey, yKey = Keys(preview, handle)
-    if not xKey then return false end
-    local rules = P.catalog[ID].rules
-    local xr, yr = rules[xKey], rules[yKey]
-    if dragged then
-        x = UnclampDrag(x, token.x, token.clampedX, token.scale)
-        y = UnclampDrag(y, token.y, token.clampedY, token.scale)
-    end
-    x = math.max(xr.min, math.min(xr.max, math.floor(x + .5)))
-    y = math.max(yr.min, math.min(yr.max, math.floor(y + .5)))
-    return P.SetMany(ID, { [xKey] = x, [yKey] = y }) ~= false
+    local values = {}
+    return OffsetValues(preview, handle, x, y, dragged and token, values) and P.SetMany(ID, values) ~= false
 end
 
 local function Read(preview, handle)
@@ -139,6 +146,23 @@ function E.Select(preview, handle)
     preview.kit:Select(handle)
 end
 
+-- Only a catalog clamp moves the projected origin beyond normal zoom rounding.
+-- Add that displacement in saved units to the map edge correction.
+local function ProjectionClamp(saved, projected, base, zoom)
+    if math.floor(saved * base / zoom + .5) == projected then return 0 end
+    return projected * zoom / base - saved
+end
+
+local function DragOrigin(preview, handle, token)
+    token.clampedX, token.clampedY = handle.clampedX or 0, handle.clampedY or 0
+    local win = preview.win
+    local base = handle.offsetPrefix == "screenWindow" and win.previewOffsetScale
+    if base and base > win.previewZoom then
+        token.clampedX = token.clampedX + ProjectionClamp(token.x, win.previewX, base, win.previewZoom)
+        token.clampedY = token.clampedY + ProjectionClamp(token.y, win.previewY, base, win.previewZoom)
+    end
+end
+
 -- A drag that starts selects its element and remembers which window and
 -- profile it began under; when it ends the handle goes back on its region.
 local function Dragged(preview, handle, phase, moved, pending)
@@ -147,8 +171,8 @@ local function Dragged(preview, handle, phase, moved, pending)
         -- repaint a selection asks for finds it.
         local x, y = Read(preview, handle)
         handle.dragToken = { window = preview.selected(), config = P.S.Config(ID), current = P.ProfileGuard(), x = x, y = y,
-            key = Keys(preview, handle), scale = Scale(preview, handle),
-            clampedX = handle.clampedX or 0, clampedY = handle.clampedY or 0 }
+            key = Keys(preview, handle), scale = Scale(preview, handle) }
+        DragOrigin(preview, handle, handle.dragToken)
         if not pending then E.Select(preview, handle) end
         return
     end
@@ -275,9 +299,37 @@ local OUTER = {
     settingsOffset = "buttonsOffset", resetOffset = "buttonsOffset", sessionOffset = "buttonsOffset",
     typeOffset = "buttonsOffset", targetOffset = "buttonsOffset",
 }
+-- Capture includes drawn points only for mouse drags. A follower has no press
+-- token of its own, so use its checked starting pair and its own map scale.
+local function WriteGroup(preview, move, dx, dy)
+    local values = {}
+    for _, item in ipairs(move) do
+        if item.mx ~= 0 or item.my ~= 0 then
+            local handle, token = item.region
+            if item.points and handle.positionScale then
+                token = handle.dragToken
+                if token then
+                    if not DragCurrent(token, preview, handle) then return false end
+                else
+                    token = item
+                    token.scale = Scale(preview, handle)
+                    DragOrigin(preview, handle, token)
+                end
+            end
+            -- Test the drawn displacement against the drag threshold before rounding each marker.
+            local ix, iy = dx * item.ratio, dy * item.ratio
+            if not token then ix, iy = math.floor(ix + .5), math.floor(iy + .5) end
+            local x, y = item.x + ix * item.mx, item.y + iy * item.my
+            if not OffsetValues(preview, handle, x, y, token, values) then return false end
+        end
+    end
+    return next(values) ~= nil and P.SetMany(ID, values) ~= false
+end
+
 local function MeterGroup(preview)
     return P.PreviewGroup.Options(ID, {
         member = function(handle) return MeterMember(preview, handle) end,
+        write = function(move, dx, dy) return WriteGroup(preview, move, dx, dy) end,
         rides = function(handle, set)
             local outer = OUTER[handle.offsetPrefix]
             if not outer then return false end

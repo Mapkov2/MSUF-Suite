@@ -170,6 +170,8 @@ assert(S.DamageMeterPreview(false))
 -- the live bottom-right corner, but its size still follows the displayed zoom.
 do
     local page = { S = S, Suite = f.NS, PreviewCanvas = { Anchor = function() end } }
+    page.HM = { SkipHistoryCheckpoint = function() end }
+    page.DamageMeterWindow = { OwnTab = function() return true end }
     for _, suffix in ipairs({ "Editor", "" }) do
         assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreview" .. suffix .. ".lua"))("options", page)
     end
@@ -224,6 +226,262 @@ do
     Check(50, false, true)
     Check(150, true)
     Check(100)
+
+    -- Loaded only for the menu: no frame has yet inherited the variant's base unit.
+    Settings({ enabled = false })
+    local variants, recording, explicit, reads = f.NS.ProfileVariants, false, false, 0
+    f.NS.ProfileVariants = {
+        IsRecording = function() return recording end,
+        InitialMeterScale = function(keys, target)
+            if keys ~= D.KEYS[1] then return end
+            reads = reads + 1
+            assert(target == 1.5, "the resolver needs the profile zoom, even for a draft")
+            return 1, explicit
+        end,
+    }
+    local function Screen(x, y, unit, trial)
+        preview.win = S.DamageMeterDrawMenuPreview(stage, 1, false, nil, trial)
+        paint(preview, preview.win)
+        local map, point = screen:GetWidth() / UIParent:GetWidth(), marker.position.points[1]
+        assert(math.abs((point[4] - screen:GetWidth()) / map - x) < .001 and math.abs(point[5] / map - y) < .001,
+            "Screen marker diverged from the expected placement")
+        assert(math.abs(marker.positionScale / map - unit) < .001, "wrong saved offset unit")
+        return map
+    end
+    Screen(-300, 140, 1)
+    assert(reads == 0, "a placed window without zoom queried the journal")
+    D.windows[1], c.w1Scale = nil, 150
+    local function WindowTrials()
+        local trial = f.NS.CopyValue(c)
+        for _, color in ipairs({ "112233", "445566" }) do
+            trial.bgColor = color
+            S.DamageMeterDrawMenuPreview(stage, 1, false, nil, trial, "bgColor")
+        end
+        S.DamageMeterDrawMenuPreview(stage, 1)
+    end
+    S.DamageMeterDrawMenuPreview(stage, 1, false, "looks")
+    S.DamageMeterDrawMenuPreview(stage, 1, false, "raid", f.NS.CopyValue(c))
+    assert(reads == 0, "Looks or installer sample resolved Screen offsets")
+    WindowTrials()
+    assert(reads == 0, "window color trials resolved Screen offsets")
+    local layout = D.StyleWindowLayout
+    D.StyleWindowLayout = function() error("opening Screen rebuilt an unchanged layout") end
+    Screen(-300, 139.5, 1)
+    Screen(-300, 139.5, 1)
+    D.StyleWindowLayout = layout
+    assert(reads == 1 and not D.windows[1] and not M.active and c.w1X == -300 and c.w1Y == 140)
+
+    draft = f.NS.CopyValue(c)
+    draft.w1Scale = 125
+    Screen(-300, 140, 1, draft)
+    draft.w1X = -160
+    Screen(-200, 175, 1.25, draft)
+    local before = reads
+    explicit = true
+    WindowTrials()
+    assert(reads == before, "returning to Window queried the journal")
+    Screen(-450, 210, 1.5)
+    Screen(-450, 210, 1.5)
+    assert(reads == before + 1, "an empty projection must also be cached")
+    explicit, recording = false, true
+    before = reads
+    Screen(-450, 210, 1.5, c)
+    assert(reads == before, "recording queried the journal")
+    recording = false
+    local map = Screen(-300, 139.5, 1)
+
+    -- Supply the kit's delta to the editor's press and commit callbacks.
+    local editor = page.MeterPreviewEditor
+    preview.viewport = screen
+    page.DamageMeterPreviewMeta = { HANDLES = {} }
+    page.Get = function(id, key) return S.Config(id)[key] end
+    page.catalog, page.SetMany, page.Combat = S.catalog, S.SetMany, f.NS.InCombat
+    page.ProfileGuard = function() return function() return true end end
+    local function Drag(dx, dy)
+        Upvalue(editor.Build, "Dragged")(preview, marker, "press", false, true)
+        local token = marker.dragToken
+        local unit = screen:GetEffectiveScale() / token.scale
+        assert(Upvalue(editor.Handle, "Write")(preview, marker, token.x + dx * unit, token.y + dy * unit, true))
+        marker.dragToken = nil
+    end
+    Drag(30 * map, 0)
+    assert(c.w1X == -270 and c.w1Y == 140 and not D.windows[1] and not M.active)
+    Screen(-270, 139.5, 1)
+    Settings({ enabled = true })
+    local placed = assert(D.windows[1])
+    local point = placed.frame.points[1]
+    assert(placed.cfgScale == 1.5 and math.abs(point[4] * placed.cfgScale + 270) < 1 and math.abs(point[5] * placed.cfgScale - 139.5) < 1)
+
+    -- Equal settings, different profile: the old frame's inherited unit no longer applies.
+    Settings({ enabled = false })
+    before = reads
+    Screen(-270, 139.5, 1)
+    assert(reads == before)
+    local other = f.NS.CopyValue(c)
+    f.NS.DB.suite.modules.damageMeter, explicit = other, true
+    Screen(-405, 210, 1.5)
+    assert(M.config == other and placed.placedConfig == c and placed.zoomOffsetScale == 1)
+    f.NS.DB.suite.modules.damageMeter, f.NS.ProfileVariants, D.windows[1] = c, variants, one
+    c.w1Scale, c.w1X = 100, -300
+    Settings({ enabled = true })
+
+    -- A 200% base at 50% zoom can hit the catalog limits before the map clips the marker.
+    local width, height, available = UIParent:GetWidth(), UIParent:GetHeight(), preview.availableWidth
+    UIParent:SetSize(3200, 1800)
+    preview.availableWidth = 320
+    local function ZoomFrom(base)
+        M:ApplyVariantOffsets()
+        Settings({ w1Scale = base, w1X = -1200, w1Y = 200, w1Width = 260 })
+        c.w1Scale = 50
+        M:ApplyVariantOffsets(function(_, x) if x == "w1X" then return false, true end end)
+        S.Apply("damageMeter", true)
+    end
+    ZoomFrom(200)
+    for _, origin in ipairs({ -1200, -1000 }) do
+        if origin ~= c.w1X then Settings({ w1X = origin }) end
+        Screen(-2000, 400, 2)
+        Drag(20, 0)
+        assert(c.w1X == -900 and c.w1Y == 200, "drag jumped back at the horizontal catalog limit")
+        Screen(-1800, 400, 2)
+    end
+    -- Real group capture, follow and commit. Either the free timer or the window can lead.
+    do
+        local cursor, shift = GetCursorPosition, IsShiftKeyDown
+        local px, py, writes = 0, 100, 0
+        GetCursorPosition = function() return px, py end
+        IsShiftKeyDown = function() return false end
+        page.Tr = function(s) return s end
+        page.WithHistory = function(_, _, fn) return fn() end
+        page.SetMany = function(id, values)
+            writes = writes + 1
+            return S.SetMany(id, values)
+        end
+        assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewGroup.lua"))("options", page)
+        assert(loadfile(root .. "/MSUF_Suite/Core/PreviewKit.lua"))("MSUF_Suite", f.NS)
+        local kit, timer = f.NS.PreviewKit, screen.timer
+        local group, dragged = Upvalue(editor.Build, "MeterGroup"), Upvalue(editor.Build, "Dragged")
+        preview.kit = kit.Handles(kit.NewHost(nil, { frame = screen }), {
+            group = group(preview), keys = false, pixels = true, threshold = 2,
+            drag = function(...) dragged(preview, ...) end,
+        })
+        preview.handles = preview.kit.list
+        preview.snapper = { Begin = function() end, End = function() end }
+        timer.position, timer.fill, timer.offsetPrefix = CreateFrame("Frame", nil, screen), timer:CreateTexture(), "screenTimer"
+        page.DamageMeterPreviewMeta.HANDLES.screenWindow = { window = true }
+        for _, h in ipairs({ marker, timer }) do
+            h.metaId = h.offsetPrefix
+            function h:EnableKeyboard() end
+            function h:GetNumPoints() return #self.points end
+            function h:GetPoint(i) return unpack(self.points[i]) end
+            editor.Handle(preview, h, h.position, h.offsetPrefix, h.metaId, h == timer and "floatingTimer" or "window")
+            h:SetPoint("CENTER", h.position, "CENTER", 0, 0)
+        end
+        for _, lead in ipairs({ marker, timer }) do
+            Settings({ w1X = -1200, w1Y = 900, timer = true, timerAnchor = 1, timerX = 0, timerY = 0 })
+            Screen(-2000, 1500, 2)
+            preview.kit:Ungroup(true)
+            preview.kit:Select(lead == timer and marker or timer)
+            assert(preview.kit:Toggle(lead))
+            writes = 0
+            lead:GetScript("OnMouseDown")(lead, "LeftButton")
+            assert(preview.kit.drag.group and #preview.kit.drag.group == 2)
+            px = px + 20
+            lead:GetScript("OnUpdate")(lead)
+            assert(marker.points[1][4] == 20 and timer.points[1][4] == 20)
+            lead:GetScript("OnMouseUp")(lead, "LeftButton")
+            assert(c.w1X == -900 and c.w1Y == 900 and c.timerX == 200 and c.timerY == 0, "group lost the clipped window origin")
+            assert(writes == 1, "screen group needs a single settings write")
+            Screen(-1800, 1500, 2)
+            assert(math.abs(timer.position.points[1][4] - 180) < .001)
+            Settings({ w1X = -1200, timerX = 0 })
+            Screen(-2000, 1500, 2)
+            assert(preview.kit:Nudge(2, 0))
+            assert(c.w1X == (lead == timer and -1199 or -1198), "keyboard nudge consumed the drag correction")
+        end
+        -- The timer leads. Alt bypasses edge snapping, but the kit still rounds the lead delta.
+        assert(loadfile(root .. "/MSUF_Suite_Options/Menu/PreviewSnap.lua"))("options", page)
+        local alt = IsAltKeyDown
+        IsAltKeyDown = function() return true end
+        page.PreviewSnap.Enabled = function() return true end
+        function timer:GetRect() return 180, 97, 24, 22 end
+        function marker:GetRect() return 60, 180, 84, 22 end
+        preview.snapper = page.PreviewSnap.New({ layer = screen, targets = function() return { marker } end })
+        preview.kit.opts.snap = function(_, dx, dy, scale) return preview.snapper:Apply(dx, dy, scale) end
+        preview.availableWidth = 384
+        Settings({ w1X = -1200, w1Y = 900, timerX = 0, timerY = 0 })
+        Screen(-2000, 1500, 2)
+        writes = 0
+        timer:GetScript("OnMouseDown")(timer, "LeftButton")
+        assert(preview.kit.drag.group and #preview.kit.drag.group == 2)
+        py = py - 2
+        timer:GetScript("OnUpdate")(timer)
+        assert(math.abs(marker.points[1][5] + 2.04) < .001 and math.abs(timer.points[1][5] + 2.04) < .001)
+        timer:GetScript("OnMouseUp")(timer, "LeftButton")
+        assert(c.w1Y == 742 and c.timerY == -17, "rounding the follower hid a two-pixel drag at the catalog limit")
+        assert(writes == 1 and c.w1X == -1200 and c.timerX == 0)
+        Screen(-2000, 1484, 2)
+        assert(math.abs(timer.position.points[1][5] - 105.96) < .001)
+        -- Exact pixel travel must survive the round trip through a large, clipped origin.
+        preview.availableWidth = 320
+        ZoomFrom(150)
+        local function TimerDrag(scale, pixels, drawn, timerX, savedX, shownX)
+            screen.fixtureScale, marker.fixtureScale, timer.fixtureScale = scale, scale, scale
+            Settings({ w1X = -1500, timerX = 0, timerY = 0 })
+            Screen(-2000, 300, 1.5)
+            writes = 0
+            timer:GetScript("OnMouseDown")(timer, "LeftButton")
+            assert(preview.kit.drag.group and #preview.kit.drag.group == 2)
+            px = px + pixels
+            timer:GetScript("OnUpdate")(timer)
+            assert(math.abs(marker.points[1][4] * scale - drawn) < 1e-9 and math.abs(timer.points[1][4] * scale - drawn) < 1e-9)
+            timer:GetScript("OnMouseUp")(timer, "LeftButton")
+            assert(c.w1X == savedX and c.timerX == timerX, "fractional group displacement lost at the drag threshold")
+            assert(writes == 1 and c.w1Y == 200 and c.timerY == 0)
+            Screen(shownX, 300, 1.5)
+        end
+        TimerDrag(1, 2, 2, 20, -1320, -1980)
+        TimerDrag(1, -2, -2, -20, -1347, -2000)
+        TimerDrag(1, 3, 3, 30, -1313, -1969.5)
+        UIParent:SetSize(3840, 1800)
+        TimerDrag(8 / 15, 2, 2, 45, -1303, -1954.5)
+        TimerDrag(8 / 15, -2, -2, -45, -1363, -2000)
+        -- The same 45 timer units really fall short at this slightly smaller scale.
+        TimerDrag(.5333, 2, 1.999875, 45, -1500, -2000)
+        screen.fixtureScale, marker.fixtureScale, timer.fixtureScale = nil, nil, nil
+        UIParent:SetSize(3200, 1800)
+        ZoomFrom(200)
+        IsAltKeyDown = alt
+        preview.kit:Ungroup(true)
+        GetCursorPosition, IsShiftKeyDown, page.SetMany = cursor, shift, S.SetMany
+        Settings({ timer = false })
+    end
+
+    -- Plain rounding must not turn a small component of a diagonal drag into an edge correction.
+    Settings({ w1Scale = 75, w1X = -1000, w1Y = 300 })
+    Screen(-2000.25, 600, 2)
+    Drag(1, 20)
+    assert(c.w1X == -995 and c.w1Y == 400, "ordinary zoom rounding swallowed movement")
+    Screen(-1989.75, 800.25, 2)
+
+    Settings({ w1Scale = 50, w1X = -1200, w1Y = 900 })
+    Screen(-2000, 1500, 2)
+    Drag(0, -20)
+    assert(c.w1X == -1200 and c.w1Y == 650, "vertical drag changed the resting axis or lost the catalog correction")
+    Screen(-2000, 1300, 2)
+
+    -- At map width 240 the 84-unit minimum marker width adds another 44 units of clipping.
+    UIParent:SetSize(2400, 1800)
+    preview.availableWidth = 240
+    Settings({ w1Y = 900 })
+    Screen(-1560, 1500, 2)
+    Drag(20, 1)
+    assert(c.w1X == -680 and c.w1Y == 900, "map and catalog corrections must compose and ignore sub-threshold drift")
+    Screen(-1360, 1500, 2)
+    UIParent:SetSize(width, height)
+    preview.availableWidth = available
+    c.w1Scale = 200
+    M:ApplyVariantOffsets()
+    Settings({ w1Scale = 100, w1X = -300, w1Y = 140, w1Width = 400 })
 end
 
 -- Switching the module off ends it.
