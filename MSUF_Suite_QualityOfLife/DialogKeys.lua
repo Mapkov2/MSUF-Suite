@@ -26,7 +26,7 @@ local function Proxy(self, slot)
     proxy = S.CreateFrame("Button", name, self.owner, "SecureActionButtonTemplate")
     proxy:RegisterForClicks("AnyUp")
     proxy:SetAttribute("useOnKeyDown", false)
-    proxy:SetAttribute("type1", "click")
+    proxy:SetAttribute("*type1", "click") -- "*": also from a key such as SHIFT-F
     SecureHandlerWrapScript(proxy, "OnClick", self.owner, [[
         local target = self:GetFrameRef("dialogTarget")
         if not control:IsVisible() or not target or not target:IsVisible() then return false end
@@ -40,7 +40,7 @@ local function Clear(self)
     if not self.owner or not self.bound or NS.IsCombatLocked() then return end
     self.bound = nil
     ClearOverrideBindings(self.owner)
-    for _, proxy in pairs(self.proxies) do proxy:SetAttribute("clickbutton1", nil) end
+    for _, proxy in pairs(self.proxies) do proxy:SetAttribute("*clickbutton1", nil) end
 end
 
 local function Ordered(rows, button)
@@ -129,7 +129,7 @@ end
 local function Bind(self, slot, button, key)
     if not Clickable(button) then return end
     local proxy = Proxy(self, slot)
-    proxy:SetAttribute("clickbutton1", button)
+    proxy:SetAttribute("*clickbutton1", button)
     SecureHandlerSetFrameRef(proxy, "dialogTarget", button)
     self.bound = true
     if key then SetOverrideBindingClick(self.owner, true, key, proxy:GetName(), "LeftButton") end

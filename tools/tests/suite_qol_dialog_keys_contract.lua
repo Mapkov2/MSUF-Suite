@@ -6,6 +6,7 @@
 --   * an open greeting page hands out its title buttons again on every QUEST_LOG_UPDATE, to other rows.
 local root = assert(arg[1])
 local inventory = dofile(root .. "/tools/tests/suite_inventory_tools_fixture.lua")
+local Secure = dofile(root .. "/tools/tests/secure_click.lua")
 local FRAME, READING = 1 / 60, 6
 
 local function World(forever, timersFirst)
@@ -134,10 +135,12 @@ local function World(forever, timersFirst)
     end
 
     -- What a key does: "game" without a binding, else the click its secure button passes on.
-    function W.Press(key)
-        local proxy = W.bindings[key]
+    -- held: the modifiers of the player's own key (W.ownKey), still down when the button acts.
+    function W.Press(key, held)
+        local proxy = key == W.ownKey and MSUFSuiteQuestContinue or W.bindings[key]
         if not proxy then return "game" end
-        local target = proxy.attrs.clickbutton1
+        local target = Secure.Read(proxy.attrs, "type", "LeftButton", held) == "click"
+            and Secure.Read(proxy.attrs, "clickbutton", "LeftButton", held)
         return target and target:IsVisible() and target:IsEnabled() and target.label or "nothing"
     end
     function W.Emit(event) env:Emit(W.keys, event) end
@@ -176,12 +179,15 @@ local function Offers(client, W)
     Check("SPACE", "Accept", "Space does not accept an offer with instant text")
     W.Close()
 
-    W.ownKey = "F"
-    W.Offer(false)
-    W.Read(READING + 0.5)
-    assert(MSUFSuiteQuestContinue.attrs.clickbutton1 == QuestFrameAcceptButton and not W.bindings.SPACE,
-        client .. ": the player's own advance key does not accept the offer")
-    W.Close()
+    for _, held in ipairs(Secure.MODIFIERS) do
+        W.ownKey = held:upper() .. "F"
+        W.Offer(false)
+        W.Read(READING + 0.5)
+        assert(W.Press(W.ownKey, held) == "Accept" and not W.bindings.SPACE,
+            client .. ": the player's own advance key does not accept the offer (" .. W.ownKey .. " -> " .. W.Press(W.ownKey, held) .. ")")
+        W.Close()
+        assert(W.Press(W.ownKey, held) == "nothing", client .. ": a closed offer stayed on " .. W.ownKey)
+    end
     W.ownKey = nil
 
     W.Offer(false)

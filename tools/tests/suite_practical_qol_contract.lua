@@ -204,8 +204,8 @@ local function DialogKeys(forever)
     local keys = env:Start("dialogKeys", { useSpace = true, numberChoices = true })
     assert(scrollUpdate, "enable listens for freshly rendered gossip rows")
     assert((keys.context.events.INPUT_DEVICE_INTERFACE_TRANSITION ~= nil) == forever)
-    assert(attrs[bindings.SPACE].clickbutton1 == first, "advance delegates to the visible first native row")
-    assert(attrs[bindings["1"]].clickbutton1 == first and attrs[bindings["2"]].clickbutton1 == second,
+    assert(attrs[bindings.SPACE]["*clickbutton1"] == first, "advance delegates to the visible first native row")
+    assert(attrs[bindings["1"]]["*clickbutton1"] == first and attrs[bindings["2"]]["*clickbutton1"] == second,
         "number keys follow the rendered row order")
     focus = Frame("EditBox")
     env:Emit(keys, "UPDATE_BINDINGS")
@@ -242,7 +242,7 @@ local function DialogKeys(forever)
 
     GossipFrame:Hide()
     env:Emit(keys, "GOSSIP_CLOSED")
-    assert(not bindings.SPACE and not attrs.MSUFSuiteQuestContinue.clickbutton1, "hide clears delegates")
+    assert(not bindings.SPACE and not attrs.MSUFSuiteQuestContinue["*clickbutton1"], "hide clears delegates")
     env:Flush()
     Chat("FocusGained", box)
     Chat("FocusLost")
@@ -264,7 +264,7 @@ local function DialogKeys(forever)
     env.inaccessible = nil
     QuestInfoFrame.itemChoice = 1
     hooks.QuestInfoItem_OnClick()
-    assert(attrs[bindings.SPACE].clickbutton1 == QuestFrameCompleteQuestButton,
+    assert(attrs[bindings.SPACE]["*clickbutton1"] == QuestFrameCompleteQuestButton,
         "choosing the reward immediately enables keyboard completion")
     keys.active = false
     keys:Disable()
