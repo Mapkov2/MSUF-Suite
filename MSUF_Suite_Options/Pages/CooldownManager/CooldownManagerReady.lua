@@ -2,7 +2,7 @@ local _, P = ...
 local Page, CDM, Tr = P.CDMPage, P.Suite.CDM, P.Tr
 local ID, PAGE = Page.ID, Page.PAGE
 local rules = P.catalog[ID].rules
-local min, max, floor = math.min, math.max, math.floor
+local min, max, floor, abs = math.min, math.max, math.floor, math.abs
 local function Get(key) return P.Get(ID, key) end
 local function Available(slot)
     return not P.Combat() and Page.Running() and Get("enabled") and Page.IsOn(slot)
@@ -47,17 +47,24 @@ local function Place(host, x, y)
     host:ClearAllPoints()
     host:SetPoint("CENTER", host.tools, "CENTER", host.x * host.factor, host.y * host.factor)
 end
+-- Edit Mode places the pulse anywhere on the screen. On an axis whose saved place lies past the canvas
+-- (held) the sample stands at the edge: it stays there until it is pulled clearly, in screen pixels.
+local PULL = 12
+local function Along(start, moved, unit, held)
+    return held and abs(moved) < PULL and start or start + moved / unit
+end
 local function Drag(host)
     if P.Combat() then host.tools:Hide() return end
     local x, y = Page.Cursor()
     if not x or not host.dragX then return end
-    Place(host, host.startX + (x - host.dragX) / host.unit, host.startY + (y - host.dragY) / host.unit)
+    Place(host, Along(host.startX, x - host.dragX, host.unit, host.heldX), Along(host.startY, y - host.dragY, host.unit, host.heldY))
 end
 local function Begin(host)
     if P.Combat() then return end
     host.dragX, host.dragY = Page.Cursor()
     if not host.dragX then return end
     host.startX, host.startY = host.x, host.y
+    host.heldX, host.heldY = abs(Get("pulseX")) > host.limitX, abs(Get("pulseY")) > host.limitY
     host.unit = Page.Scale(host) * host.factor
     host:SetScript("OnUpdate", Drag)
 end
@@ -67,9 +74,9 @@ local function Drop(host)
     host:SetScript("OnUpdate", nil)
     host.dragX = nil
     if not host:IsVisible() or not Available(host.tools.slot) then return end
-    if host.x ~= host.startX or host.y ~= host.startY then
-        P.SetMany(ID, { pulseX = host.x, pulseY = host.y }, Tr("Ready pulse"))
-    end
+    -- An axis that did not move keeps its saved place, which the canvas may not reach.
+    local x, y = host.x ~= host.startX and host.x or nil, host.y ~= host.startY and host.y or nil
+    if x or y then P.SetMany(ID, { pulseX = x, pulseY = y }, Tr("Ready pulse")) end
 end
 
 local function Sample(tools, count, still)
