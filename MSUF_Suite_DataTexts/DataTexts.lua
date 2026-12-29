@@ -548,9 +548,10 @@ local function RefreshBar(index, mapAnchor)
 end
 
 -- Paints a place no event reaches. Its source is read once per pass, for all places that share it.
+-- The FPS tick runs on in combat, but it leaves the latency beside the FPS as it is.
 local function PrimePlace(self, bar, button)
     local key, extra = button.source, button.extra
-    if not key or key == "compass" or FPS[key] then return end
+    if not key or key == "compass" or key == "fps" then return end
     if not extra then
         Invalidate(key)
     elseif invalidated[extra.kind] ~= invalidationMark then

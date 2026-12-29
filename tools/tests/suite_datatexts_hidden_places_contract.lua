@@ -280,3 +280,36 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(#errors == 0, errors[1])
     print("Suite DataTexts hidden values as combat starts passed: " .. flavor)
 end
+
+-- FPS stays live in a fight, the latency beside it does not: a bar that combat or the pointer reveals takes the
+-- latency of the start of that fight, like the plain latency place next to it.
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local world = 35
+    local function Client(G)
+        G.GetFramerate = function() return 60 end
+        G.GetNetStats = function() return 0, 0, 20, world end
+    end
+    local W, M, _, errors, Text = CombatWorld(flavor, false,
+        { { IN_COMBAT, "fpsLatency", "latency" }, { MOUSEOVER, "fpsLatency" } }, Client)
+    local function Fight()
+        W.Advance(60)
+        W.SetCombat(true)
+        Hover(W, M.bars[2], M.bars[2].slots[1], true)
+        W.Advance(3)
+        for bar = 1, 2 do
+            assert(Text(bar, 1) == "FPS / World: 60 / " .. world .. " ms",
+                ("bar %d shows %s at a latency of %d: %s"):format(bar, tostring(Text(bar, 1)), world, flavor))
+        end
+        assert(Text(1, 2) == "World: " .. world .. " ms")
+        Hover(W, M.bars[2], M.bars[2].slots[1], false)
+        W.SetCombat(false)
+    end
+    Fight()
+    world = 400
+    Fight()
+    local reloaded
+    W, M, _, reloaded, Text = CombatWorld(flavor, true, { { 1, "fpsLatency" } }, Client)
+    assert(Text(1, 1) == "FPS / World: 60 / 400 ms", "a reload in combat shows " .. tostring(Text(1, 1)) .. ": " .. flavor)
+    assert(#errors == 0 and #reloaded == 0, errors[1] or reloaded[1])
+    print("Suite DataTexts latency beside FPS in combat passed: " .. flavor)
+end
