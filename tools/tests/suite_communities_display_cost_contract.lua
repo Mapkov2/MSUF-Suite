@@ -225,3 +225,93 @@ do
     assert(next(registrations) == nil, "released Communities callback stayed registered")
     print("Communities display: cold apply, scoped panes, replacement, hidden, combat, forbidden and release passed")
 end
+
+-- CommunitiesFrame.lua:758-762: SetDisplayMode fires DisplayModeChanged first
+-- and moves the checked state in UpdateCommunitiesTabs afterwards, while the
+-- client has already checked the clicked tab.
+do
+    local combat, wake, displayChanged = false, nil, nil
+    local ns = {
+        IsCombatLocked = function() return combat end,
+        CombatGate = { RunOrDefer = function(_, callback) wake = callback end, Cancel = function() wake = nil end },
+        Cosmetics = { RestoreOwner = Ignore, Fade = Ignore }, ControlSkin = { DisableOwner = Ignore },
+        Surface = { SetActive = Ignore }, Checkmarks = { TrackControlTree = function() return true, 1 end },
+    }
+    assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("Suite", ns)
+    assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/AdapterKit.lua"))("Skin", ns)
+    ns.AdapterKit.Attach, ns.AdapterKit.HideSurfaces = Ignore, Ignore
+    -- Blizzard hides every tab in its update, which ends their motion state.
+    -- The slide then starts at the old tab only if that one is released first.
+    local tabs, paints, early = {}, 0, nil
+    ns.AdapterKit.SkinControl = function(_, target, spec)
+        if target and target.tab then
+            target.active, paints = spec.active, paints + 1
+            for _, tab in ipairs(tabs) do
+                if spec.active and tab ~= target and tab.active then early = target.name .. " before " .. tab.name end
+            end
+        end
+        return target ~= nil
+    end
+    hooksecurefunc = function(target, method, callback)
+        local native = target[method]
+        target[method] = function(...) native(...) callback(...) end
+    end
+    local skin = assert(loadfile(root .. "/MSUF_Suite_Skin/Adapters/Communities.lua"))("Skin", ns)
+    local frame, shown, scripts = Frame("CommunitiesFrame"), true, {}
+    function frame:IsVisible() return shown end
+    function frame:HookScript(script, callback) scripts[script] = callback end
+    function frame:RegisterCallback(event, fn, owner)
+        if event == "DisplayModeChanged" then displayChanged = function(mode) fn(owner, mode) end end
+    end
+    frame.UnregisterCallback = Ignore
+    for index, key in ipairs({ "ChatTab", "RosterTab", "GuildBenefitsTab", "GuildInfoTab" }) do
+        local tab = Frame(key)
+        tab.tab, tab.checked = true, index == 1
+        function tab:GetChecked() return self.checked end
+        tabs[index], frame[key] = tab, tab
+    end
+    function frame:UpdateCommunitiesTabs()
+        for index = 1, #tabs do tabs[index].checked = tabs[index] == self.current end
+    end
+    local function Select(tab)
+        frame.current = tab
+        displayChanged({ "Chat" })
+        frame:UpdateCommunitiesTabs()
+    end
+    local function Click(tab)
+        tab.checked = true
+        Select(tab)
+    end
+    local function ExpectOnly(selected, message)
+        for index = 1, #tabs do
+            assert(tabs[index].active == (tabs[index] == selected), message .. ": " .. tabs[index].name)
+        end
+    end
+    assert(skin.Apply(frame, "guild"))
+    ExpectOnly(frame.ChatTab, "the first pass marked the wrong side tab")
+    for _, key in ipairs({ "RosterTab", "ChatTab", "GuildInfoTab", "RosterTab", "ChatTab" }) do
+        paints = 0
+        Click(frame[key])
+        ExpectOnly(frame[key], "a click on " .. key .. " left the selection of the skin on another side tab")
+        assert(not early, "a click up or down the side tabs selected " .. tostring(early) .. " was released")
+        assert(paints == #tabs, "one tab click painted the side tabs " .. paints / #tabs .. " times")
+    end
+    combat, paints = true, 0
+    Click(frame.RosterTab)
+    assert(paints == 0 and wake, "a side tab was painted in combat, or its pass was lost")
+    combat = false
+    wake()
+    ExpectOnly(frame.RosterTab, "the pass after combat marked the wrong side tab")
+    shown, paints = false, 0
+    scripts.OnHide(frame)
+    Select(frame.GuildInfoTab)
+    assert(paints == 0, "a closed window painted its side tabs")
+    shown = true
+    scripts.OnShow(frame)
+    ExpectOnly(frame.GuildInfoTab, "reopening the window marked the wrong side tab")
+    assert(skin.Disable(frame, "guild"))
+    paints = 0
+    frame:UpdateCommunitiesTabs()
+    assert(paints == 0, "the released skin still followed the side tabs")
+    print("Communities side tabs: one selection per click, after combat and on reopening passed")
+end

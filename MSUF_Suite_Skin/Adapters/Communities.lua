@@ -526,14 +526,22 @@ local function SkinGuildMemberDetail(state)
     PlaceMemberClose(state, detail)
 end
 
+local function SkinTab(state, tab, active)
+    -- ControlSkin copies the spec synchronously; see SkinCommunitiesRow.
+    TAB_SPEC.active = active
+    Kit.SkinControl(state, tab, TAB_SPEC)
+    TAB_SPEC.active = nil
+end
+
+-- The checked tab goes last: the selection slides over from the tab that was
+-- released before it, whichever way the player went through the list.
 local function SkinTabs(state)
+    local checked
     for index = 1, #COMMUNITY_TABS do
         local tab = Field(state.frame, COMMUNITY_TABS[index])
-        -- ControlSkin copies the spec synchronously; see SkinCommunitiesRow.
-        TAB_SPEC.active = Safety.Read(tab, "GetChecked") == true
-        Kit.SkinControl(state, tab, TAB_SPEC)
-        TAB_SPEC.active = nil
+        if Safety.Read(tab, "GetChecked") == true then checked = tab else SkinTab(state, tab, false) end
     end
+    if checked then SkinTab(state, checked, true) end
 end
 
 local function SkinStatic(state)
@@ -596,7 +604,6 @@ local function RefreshDisplay(state, mode)
             end
         end
         FadeInsetFrame(state, Field(state.frame, "Inset"))
-        SkinTabs(state)
     end
     RefreshCommunitySelection(state)
 end
@@ -604,7 +611,8 @@ end
 local SELECTION_PENDING, DISPLAY_PENDING = 1, 2
 
 local function FlushDisplay(state)
-    if not (state.pending or state.rowsPending) or not state.active or CommunitiesSkin.activeState ~= state then return end
+    if not (state.pending or state.rowsPending or state.tabsPending) or not state.active
+        or CommunitiesSkin.activeState ~= state then return end
     if Kit.IsHidden(state.frame) then
         state.hidden = state.visibilityHooked
         return
@@ -614,8 +622,8 @@ local function FlushDisplay(state)
         return
     end
     if not Safety.CanDecorate(state.frame, true) then return end
-    local pending, mode = state.pending, state.mode
-    state.pending, state.mode = nil, nil
+    local pending, mode, tabs = state.pending, state.mode, state.tabsPending
+    state.pending, state.mode, state.tabsPending = nil, nil, nil
     if state.rowsPending then FlushRows(state) end
     if pending == DISPLAY_PENDING then
         -- RefreshDisplay already updates the selection.
@@ -623,13 +631,14 @@ local function FlushDisplay(state)
     elseif pending == SELECTION_PENDING then
         RefreshCommunitySelection(state)
     end
+    if tabs then SkinTabs(state) end
 end
 
 local function WindowShown(frame)
     local state = CommunitiesSkin.states[frame]
     if state and state.active then
         state.hidden = nil
-        if state.pending or state.rowsPending then FlushDisplay(state) end
+        FlushDisplay(state)
     end
 end
 
@@ -641,6 +650,15 @@ local function WindowHidden(frame)
         NS.CombatGate.Cancel(state.resume)
         state.waitingForCombat = nil
     end
+end
+
+-- SetDisplayMode fires DisplayModeChanged while the previous side tab is
+-- still checked; its own tab update follows and settles the selection.
+local function TabsUpdated(frame)
+    local state = CommunitiesSkin.states[frame]
+    if not state or not state.active then return end
+    state.tabsPending = true
+    if not state.hidden and not state.waitingForCombat then FlushDisplay(state) end
 end
 
 function CommunitiesSkin:OnDisplayChanged(mode)
@@ -674,6 +692,7 @@ local function RegisterCallbacks(state)
         -- only its latest display and selection dirtiness until native OnShow.
         state.visibilityHooked = Safety.Invoke(state.frame, "HookScript", "OnShow", WindowShown)
         if state.visibilityHooked then Safety.Invoke(state.frame, "HookScript", "OnHide", WindowHidden) end
+        Kit.HookFunction(state.frame, "UpdateCommunitiesTabs", Safety.Isolated(TabsUpdated))
     end
     state.hidden = state.visibilityHooked and Kit.IsHidden(state.frame)
     local events = CommunitiesFrameMixin.Event
@@ -695,7 +714,7 @@ end
 local function RestoreState(state)
     state.active = false
     if state.waitingForCombat then NS.CombatGate.Cancel(state.resume) end
-    state.pending, state.mode, state.waitingForCombat, state.rowsPending = nil, nil, nil, nil
+    state.pending, state.mode, state.waitingForCombat, state.rowsPending, state.tabsPending = nil, nil, nil, nil, nil
     RestoreMemberClose(state)
     UnregisterCallbacks(state)
     NS.ControlSkin.DisableOwner(state.owner)
