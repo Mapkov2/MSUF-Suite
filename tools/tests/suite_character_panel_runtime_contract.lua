@@ -846,6 +846,15 @@ local function Run(forever)
             end
             gear.rows[1].name, gear.rows[2].name = "Helm", "Robe"
             gear.rows[1].level = unit == "target" and 24 or 18
+            if unit == "player" then
+                wipe(gear.pending)
+                gear.rows[1].pendingItemID = context.ownPending
+                if context.ownGem then gear.pending[context.ownGem] = true end
+                if context.ownPending then
+                    gear.pending[context.ownPending] = true
+                    gear.rows[1].level = nil
+                end
+            end
             gear.rows[2].level = unit == "player" and 20 or nil
             gear.missingEnchants, gear.emptySockets = 1, 2
         end,
@@ -2027,6 +2036,41 @@ local function Run(forever)
         "Inspect restore did not resolve cached snapshot data")
     assert(shownItemLevel == (forever and "29,62" or "31.25"),
         "Inspect must refresh its estimate when pending gear resolves and prefer the native average when available")
+    do
+        context.ownPending = 456
+        Event(runtime, "PLAYER_EQUIPMENT_CHANGED", 1, true)
+        Flush()
+        assert(lastReport[1].rows[1].value == "— > 24" and runtime.ownGear.pending[456])
+        local reads, snapshots, paints = gearReads, snapshotReads, runtime.view.reportPaints
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 999, true)
+        assert(not runtime.paintJob.pending, "unrelated item queued a comparison")
+        context.ownPending = nil
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 456, true)
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 456, true)
+        Flush()
+        assert(lastReport[1].rows[1].value == "18 > 24 - +6", "late player item left the comparison incomplete")
+        assert(gearReads == reads + 1 and snapshotReads == snapshots and runtime.view.reportPaints == paints + 1,
+            "player completion duplicated work or touched the snapshot")
+        assert(not callbacks.ITEM_DATA_LOAD_RESULT and not callbacks.GET_ITEM_INFO_RECEIVED, "resolved comparison kept item events")
+
+        context.ownGem = 777
+        actions.tab("compare")
+        assert(not callbacks.ITEM_DATA_LOAD_RESULT and not callbacks.GET_ITEM_INFO_RECEIVED,
+            "gem data kept a complete comparison waiting")
+        context.ownPending = 457
+        actions.tab("compare")
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 777, true)
+        assert(runtime.ownGear.pending[457] and not runtime.paintJob.pending, "gem data repainted the comparison")
+        context.ownGem = nil
+        assert(callbacks.GET_ITEM_INFO_RECEIVED and callbacks.ITEM_DATA_LOAD_RESULT)
+        actions.tab("overview")
+        assert(not callbacks.GET_ITEM_INFO_RECEIVED and not callbacks.ITEM_DATA_LOAD_RESULT, "hidden comparison kept item events")
+        actions.tab("compare")
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 457, false)
+        assert(not runtime.ownGear.pending[457] and not runtime.paintJob.pending and not callbacks.ITEM_DATA_LOAD_RESULT,
+            "a failed player request retained work")
+        context.ownPending = nil
+    end
     actions.tab("overview")
     assert(lastGearSummary[3].value == "100%" and next(tickers), "returning to Overview did not resume mounted speed")
     runtime.view:SetMinimized(true)
@@ -2046,6 +2090,18 @@ local function Run(forever)
     Flush()
     assert(context.portraits == 2, "Inspect kept the portrait of the last opening")
     assert(next(tickers), "reopening Inspect did not resume mounted speed")
+    do
+        context.ownPending = 123
+        actions.tab("compare")
+        local reads, snapshots, paints = gearReads, snapshotReads, runtime.view.reportPaints
+        context.ownPending = nil
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 123, true)
+        Flush()
+        assert(gearReads == reads + 1 and snapshotReads == snapshots + 1 and runtime.view.reportPaints == paints + 1,
+            "a shared item ID did not refresh both sides once")
+        assert(not callbacks.GET_ITEM_INFO_RECEIVED and lastReport[1].rows[1].value == "18 > 24 - +6")
+        actions.tab("overview")
+    end
     -- Hiding the UI (Alt+Z, cinematics) hides UIParent: the view hears OnHide but keeps its own shown flag.
     runtime.view.frame.scripts.OnHide(runtime.view.frame)
     assert(not runtime.kind and not runtime.view.frame:IsShown() and not callbacks.UNIT_AURA and not next(tickers),
@@ -2111,6 +2167,16 @@ local function Run(forever)
         context.CheckCustom(runtime)
         for _, delay in pairs(context.timers) do assert(delay < 1, "long fights still expire the inventory listener") end
         if forever then assert(shownItemLevel == "—", "published a partial gear average") end
+        context.ownPending = 456
+        actions.tab("compare")
+        context.ownPending = nil
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 456, true)
+        Flush()
+        assert(lastReport[1].rows[1].value == "18 > 24 - +6" and callbacks.ITEM_DATA_LOAD_RESULT
+            and InspectFrame:IsShown(), "pending Inspect links blocked the player completion or lost target demand")
+        actions.tab("overview")
+        context.ownPending = 457
+        actions.tab("compare")
         local coldReads = gearReads
         Event(runtime, "ITEM_DATA_LOAD_RESULT", 999, true)
         Event(runtime, "UNIT_FLAGS", "player")
@@ -2123,6 +2189,14 @@ local function Run(forever)
         assert(runtime.kind == "inspect" and not InspectFrame:IsShown() and not next(context.inspectEvents)
             and gearReads == coldReads + 1 and requests == before + 2, "late combat links needed another Inspect request")
         context.CheckRestored()
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 123, true)
+        Flush()
+        assert(callbacks.GET_ITEM_INFO_RECEIVED and not next(runtime.gear.pending), "target completion dropped pending player items")
+        context.ownPending = nil
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 457, true)
+        Flush()
+        assert(lastReport[1].rows[1].value == "18 > 24 - +6" and not callbacks.GET_ITEM_INFO_RECEIVED)
+        actions.tab("overview")
         Event(runtime, "PLAYER_REGEN_DISABLED")
         locked = true
         assert(runtime.kind == "inspect" and lastCombatRail and not lastContext and not next(tickers),

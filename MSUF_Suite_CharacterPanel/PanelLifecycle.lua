@@ -4,6 +4,7 @@ local Module, PLAYER, INSPECT
 local Inspect = {}
 NS.Inspect = Inspect
 local IN_COMBAT = { inCombat = true }
+local ITEM_EVENTS = { "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }
 local WAIT_EVENTS = { "UNIT_INVENTORY_CHANGED", "UNIT_FLAGS", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "ADDON_RESTRICTION_STATE_CHANGED" }
 local pending, observer, covered
 local CombatGate = NS.Host.AppearancePrimitives.CombatGate
@@ -267,6 +268,27 @@ end
 
 function Inspect.Waiting()
     return pending and pending.waiting
+end
+
+function Inspect.SyncItemEvents(setEvents)
+    local needed = next(Module.gear.pending) ~= nil or Module.tab == "compare" and next(Module.ownGear.pending) ~= nil
+    if needed ~= (Module.subscriptions[ITEM_EVENTS[1]] == true) then setEvents(ITEM_EVENTS, needed) end
+end
+
+function Inspect.ItemResult(id, success, setEvents)
+    local player = Module.ownGear.pending[id] and Module.tab == "compare"
+    -- While waiting for links, the native Inspect observer owns the target read.
+    local target = Module.gear.pending[id] and not Inspect.Waiting()
+    if not player and not target then return end
+    if NS.Public(success) and success == false then
+        if player then Module.ownGear.pending[id] = nil end
+        if target then Module.gear.pending[id] = nil end
+        Inspect.SyncItemEvents(setEvents)
+        return
+    end
+    if player then Module.dirtyOwn, Module.dirtyPage = true, true end
+    if target then Module.inspectItems[id] = true end
+    return true
 end
 
 local function WaitForGear()

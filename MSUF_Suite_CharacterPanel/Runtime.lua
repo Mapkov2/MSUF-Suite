@@ -10,7 +10,6 @@ local TAB_KIND = { [PLAYER] = "tab", [INSPECT] = "inspectTab" }
 local OVERVIEW, EQUIPMENT, COMPARE, ATTRIBUTES, REPUTATION = "overview", "gear", "compare", "attributes", "reputation"
 local CURRENCY = "currency"
 local IN_COMBAT = { inCombat = true }
-local ITEM_EVENTS = { "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }
 local WINDOW_EVENTS = { "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED", "UNIT_PORTRAIT_UPDATE", "PORTRAITS_UPDATED" }
 local INSPECT_IDENTITY_EVENTS = { "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE" }
 local MODEL_EVENTS, SET_EVENTS = { "UNIT_MODEL_CHANGED" }, { "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED" }
@@ -157,21 +156,20 @@ local function Paint(event)
     elseif tab == ATTRIBUTES then
         view:ShowGroups(Pages.Overview(groups, true, combat), combat)
     elseif tab == COMPARE then
+        local own = Module.ownGear
         if Module.dirtyOwn then
             Module.dirtyOwn = nil
-            Gear.Read(Module.reader, Module.ownGear, "player", Identity("player"), NS.Number(UnitLevel("player")))
+            Gear.Read(Module.reader, own, "player", Identity("player"), NS.Number(UnitLevel("player")))
+            local pending = next(own.pending) and Gear.FilterPendingLevels(own)
+            if pending or Module.subscriptions.ITEM_DATA_LOAD_RESULT then Inspect.SyncItemEvents(SetEvents) end
         end
         wipe(groups)
-        Gear.Compare(groups, Module.ownGear, model)
+        Gear.Compare(groups, own, model)
         view:ShowGroups(groups, combat)
     else
         if Module.custom then Pages.Custom(groups, Module.custom, Module, combat) else Pages.Read(tab, groups, Module.config, nil, Module) end
         view:ShowGroups(groups, combat and Module.custom and Module.custom.hasReports)
     end
-end
-
-local function ReleaseResolvedItems()
-    if Module.kind == INSPECT and not next(Module.gear.pending) then SetEvents(ITEM_EVENTS, false) end
 end
 
 local function Flush()
@@ -191,7 +189,7 @@ local function Flush()
     elseif next(Module.inspectItems) then
         Gear.UpdateSnapshot(Module.reader, Module.gear, Module.inspectItems, Module.level)
         wipe(Module.inspectItems)
-        ReleaseResolvedItems()
+        Inspect.SyncItemEvents(SetEvents)
         PaintHeader()
         repaint = true
     end
@@ -242,15 +240,18 @@ function Dirty(_, event, first, success)
         return PaintHeader()
     end
     if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
-        if Module.kind == INSPECT and Inspect.Waiting() then return end
         local id = NS.Number(first)
-        if not id or not Module.gear.pending[id] then return end
-        if NS.Public(success) and success == false then
+        if not id then return end
+        if Module.kind == INSPECT then
+            if not Inspect.ItemResult(id, success, SetEvents) then return end
+        elseif not Module.gear.pending[id] then
+            return
+        elseif NS.Public(success) and success == false then
             Module.gear.pending[id] = nil
-            return ReleaseResolvedItems()
+            return
+        else
+            Module.dirtyAll, Module.dirtyHeader = true, true
         end
-        if Module.kind == INSPECT then Module.inspectItems[id] = true
-        else Module.dirtyAll, Module.dirtyHeader = true, true end
     elseif event == "PLAYER_EQUIPMENT_CHANGED" and Module.kind == INSPECT then
         Module.dirtyOwn = true
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
@@ -355,7 +356,7 @@ local function SelectTab(tab, preserveSlot, showAudit)
     else
         Subscribe(INSPECT_IDENTITY_EVENTS)
         Subscribe(MODEL_EVENTS)
-        if next(Module.gear.pending) then Subscribe(ITEM_EVENTS) end
+        if next(Module.gear.pending) then Inspect.SyncItemEvents(SetEvents) end
         if tab == COMPARE then
             Module.dirtyOwn = true
             Subscribe(ATTRIBUTE_EVENTS, true)
@@ -638,8 +639,7 @@ local function HandoffInspect()
     if not unit then return end
     local reader = PrimeEquipmentReader()
     if not reader then return end
-    local gear = Inspect.Read(reader, unit, guid)
-    if not gear then return end
+    if not Inspect.Read(reader, unit, guid) then return end
     if not presented then
         Open(INSPECT, unit, guid, OVERVIEW)
     else
@@ -648,7 +648,7 @@ local function HandoffInspect()
         ReadHeaderExtras()
         Header()
         if not Module.view:IsMinimized() then
-            if next(gear.pending) then Subscribe(ITEM_EVENTS) else ReleaseResolvedItems() end
+            Inspect.SyncItemEvents(SetEvents)
             Paint()
             Module.view:RefreshModel()
         end

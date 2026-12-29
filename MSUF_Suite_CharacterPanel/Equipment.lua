@@ -106,6 +106,18 @@ function Gear.Read(reader, model, unit, identity, level, slot)
     if changed then Summarize(reader, model) end
 end
 
+-- Compare only displays levels. Pending gems and audit details belong to the full character view.
+function Gear.FilterPendingLevels(model)
+    local pending = model.pending
+    wipe(pending)
+    for i = 1, #model.rows do
+        local row = model.rows[i]
+        local id = not row.level and (row.pendingItemID or row.audit.itemID)
+        if id then pending[id] = true end
+    end
+    return next(pending) ~= nil
+end
+
 local function Loaded(audit, ids)
     if ids[audit.itemID] then return true end
     for i = 1, #audit.gemInfo do
