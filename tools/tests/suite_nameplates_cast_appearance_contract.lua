@@ -2,10 +2,14 @@ local root = ...
 local secret = {}
 local combat = false
 local function Public(value) return value ~= secret end
+local finiteChecks = 0
 local namespace = {
     Public = Public,
     AnchorPoints = {},
-    Finite = function(value) return Public(value) and type(value) == "number" end,
+    Finite = function(value)
+        finiteChecks = finiteChecks + 1
+        return Public(value) and type(value) == "number" and value - value == 0
+    end,
     InCombat = function() return combat end,
     Safety = { IsForbidden = function(region) return region == secret or region and region.forbidden end },
     RGB = function(hex)
@@ -1093,8 +1097,8 @@ do
 end
 
 do
-    -- Size callbacks whose dimensions are no public numbers, the dominant case
-    -- of a measured raid. The argument and the cast's own size are each modelled
+    -- The trace shows no usable width hint. It does not record the cast's
+    -- own width. The argument and the cast's own size are independently modelled
     -- as secret, missing or nonnumeric. The arguments are hints: the panel
     -- follows the cast's current width, read once per callback, and the spark
     -- follows the height of the layout handoff alone.
@@ -1139,7 +1143,17 @@ do
     local forward = Plate(NativeStyle())
     local forwardPanel = forward.created[6]
     assert(forwardPanel.shown and forwardPanel.width == 160 and forward.Spark.height == 9 * 2.1)
+    local checks = finiteChecks
     Repeat("native, secret width hint", forward, 7, 1, 0, secret, 9)
+    assert(finiteChecks - checks <= 100, "stable cast width repeated the full number check")
+    for _, invalid in ipairs({ math.huge, -math.huge, 0/0, "160" }) do
+        forward.width = invalid
+        Hint(forward, secret, 9)
+        assert(not forwardPanel.shown and forwardPanel.width == 160, "invalid cast width reached the panel")
+        forward.width = 160
+        Hint(forward, secret, 9)
+        assert(forwardPanel.shown and forwardPanel.width == 160, "recovery behind a secret hint was lost")
+    end
     Repeat("native, nonnumeric width hint", forward, 9, 1, 0, "160", 9)
     Repeat("native, secret height hint", forward, 10, 1, 0, 160, secret)
     Repeat("native, no size hints", forward, 9, 1, 0)
@@ -2333,6 +2347,20 @@ do
     writes, nested, frame.width = meter.writes, false, 185
     frame.hooks.OnSizeChanged(frame, 185, 9)
     assert(panel.width == 175 and meter.writes - writes == 2, "a nested size callback left a stale panel width")
+
+    -- The same reversal can arrive without a readable hint.
+    writes, nested, frame.width = meter.writes, false, 185
+    frame.hooks.OnSizeChanged(frame, secret, 9)
+    assert(panel.width == 175 and meter.writes - writes == 2, "a hidden hint left the nested width on screen")
+
+    for _, transient in ipairs({ 0, secret }) do
+        nested, frame.width = false, transient
+        frame.hooks.OnSizeChanged(frame, secret, 9)
+        assert(panel.shown and panel.width == 175, "a temporary nested width left the panel hidden")
+    end
+    nested, frame.width, settled = false, 185, secret
+    frame.hooks.OnSizeChanged(frame, secret, 9)
+    assert(not panel.shown, "a nested width overrode a final secret width")
 end
 
 print("Nameplate Castbar inherited outline, artwork, spark, reverse fill, interrupt effects and release passed")

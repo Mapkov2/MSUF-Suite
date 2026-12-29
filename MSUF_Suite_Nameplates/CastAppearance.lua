@@ -395,18 +395,15 @@ end
 -- frame of a style with the name panel, or by the Apply of a protected cast.
 local owners = setmetatable({}, { __mode = "k" })
 
--- The size callback serves the artwork's name panel alone: its width is the
--- cast's, which is anchor-derived and moves with the plate. The spark has no
--- part in it: a style without that panel has no observer, and with one the
--- callback reads, compares and writes nothing of the spark or the cast height.
---
--- A fit of false is complete without a width, and a callback whose public
--- width equals the fit needs no write, and so no access check. The callback's
--- dimensions only decide whether to look, and only as a public pair: every
--- write follows the cast's current width, read once. A width the client
--- withholds gets one complete paint, which leaves UNREADABLE, and then only
--- that read until it is public again. A denied callback without two public
--- dimensions opens the fit for the next one.
+-- A denied callback without two public dimensions invalidates the fit.
+-- An unreadable fit needs no hint checks until a denial.
+local function DenySize(state, hinted, width, height)
+    if hinted == nil then hinted = Finite(width) and Finite(height) end
+    if not hinted then state.artFit = nil end
+end
+
+-- Only the name panel follows cast width. Hints can avoid a read, never size
+-- the artwork. The spark follows the layout handoff, even during a cast.
 local function OnObservedSize(child, width, height)
     local cast = owners[child]
     local state = cast and states[cast]
@@ -414,46 +411,43 @@ local function OnObservedSize(child, width, height)
     if not state or not state.observing then return end
     local artFit = state.artFit
     if artFit == false then return end
-    local withheld = artFit == UNREADABLE
-    local hinted = not withheld and Finite(width) and Finite(height)
-    if hinted and artFit == width then return end
-    local writable = Writable(cast)
-    if withheld then
-        -- Hints cannot match an unreadable fit. Only a fresh width can reveal recovery.
-        if writable and not Finite(cast:GetWidth()) then return end
+    local hinted
+    if artFit ~= UNREADABLE then
         hinted = Finite(width) and Finite(height)
+        if hinted and artFit == width then return end
     end
-    if not writable then
-        if not hinted then state.artFit = nil end
-        return
-    end
-    local needPaint = withheld or artFit == nil or hinted and artFit <= 0
-    if not needPaint then
-        width = cast:GetWidth()
-        if not Finite(width) then
+    if not Writable(cast) then return DenySize(state, hinted, width, height) end
+
+    local current, needPaint
+    if artFit == nil or hinted and artFit <= 0 then
+        needPaint = true
+    else
+        current = cast:GetWidth()
+        -- GetWidth can run a nested callback. Only the latest fit describes the panel.
+        artFit = state.artFit
+        if IsSecret(current) then
+            if artFit == UNREADABLE then return end
             needPaint = true
-        elseif width == artFit and not hinted then
+        elseif current == artFit and artFit then
             return
-        elseif artFit <= 0 or width <= 0 then
-            if width == artFit then return end
+        elseif type(current) ~= "number" or current - current ~= 0 then
+            if artFit == UNREADABLE then return end
+            needPaint = true
+        elseif not artFit or artFit == UNREADABLE or artFit <= 0 or current <= 0 then
             needPaint = true
         end
     end
     if NS.InCombat() then
         local protected = cast:IsProtected()
-        if IsSecret(protected) or protected ~= false then
-            if not hinted then state.artFit = nil end
-            return
-        end
+        if IsSecret(protected) or protected ~= false then return DenySize(state, hinted, width, height) end
     end
     if needPaint then return PaintArtwork(cast, state, state.settings) end
-    -- Resolving the width can deliver another size callback first.
     local art = state.art
-    if art.width ~= width then
-        art.name:SetWidth(width)
-        art.width = width
+    if art.width ~= current then
+        art.name:SetWidth(current)
+        art.width = current
     end
-    state.artFit = width
+    state.artFit = current
 end
 
 -- Settles state.seen: the client's public answer, else the event delivered
