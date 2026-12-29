@@ -524,6 +524,22 @@ local function QueueQuestTabs(state)
     NS.CombatGate.RunOrDefer(QUEST_TABS_JOB, ReplayQuestTabs)
 end
 
+local function PaintNavBars()
+    for frame, state in pairs(activeFrames) do
+        if state.generation ~= nil and Safety.Read(frame, "IsVisible") == true then
+            SkinNavBar(state, Field(frame, "NavBar"))
+        end
+    end
+end
+
+-- Every map change frees the breadcrumbs and takes them back in reverse, or
+-- creates new ones. While the map is closed or opening, OnWorldMapShown follows.
+local function OnNavBarRefreshed(state)
+    if not state.active or state.questMapReady == false then return end
+    if NS.Client.isForever or NS.IsCombatLocked() then NS.Registry.QueueJob(PaintNavBars)
+    else PaintNavBars() end
+end
+
 -- WorldMapMixin:OnShow sets the player's map first, which can rebuild the
 -- navigation bar. The rest of the window keeps what this skin generation
 -- applied: the quest log's display-mode callback covers its panels, and
@@ -534,6 +550,7 @@ function WorldMapSkin:OnWorldMapShown()
         for _, state in pairs(activeFrames) do
             if state.questTabsPending == TABS_DIRTY then QueueQuestTabs(state) end
         end
+        NS.Registry.QueueJob(PaintNavBars)
         return QueueQuestRows(true)
     end
     for frame, state in pairs(activeFrames) do
@@ -678,6 +695,10 @@ function WorldMapSkin.Apply(frame, owner)
     RegisterCallbacks()
     if not questLogUpdateHooked then
         questLogUpdateHooked = Kit.HookGlobal("QuestLogQuests_Update", OnQuestLogUpdatedHook)
+    end
+    if not state.navBarHooked then
+        state.navBarHooked = Kit.HookFunction(Field(frame, "NavBar"), "Refresh",
+            Safety.Isolated(function() OnNavBarRefreshed(state) end))
     end
     NS.QuestText.Activate(frame, owner)
     -- Blizzard loads the detail and exploration layers at zero alpha on first open.

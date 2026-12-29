@@ -5624,9 +5624,18 @@ Section("world map", function()
     function map:HookScript(key, callback) self.scripts = self.scripts or {} self.scripts[key] = callback end
     map.visible = true
     function map:IsVisible() return self.visible end
+    function map:IsShown() return self.visible end
     map.QuestLog = questLog
     map.NavBar = Frame(nil)
     map.NavBar.navList = { Frame("HomeButton") }
+    -- WorldMapNavBarMixin:Refresh runs on every map change. NavigationBar.lua
+    -- frees the whole path and takes the buttons back last in, first out.
+    local freeCrumbs, openMap = {}, 1
+    function map.NavBar:Refresh()
+        local list = self.navList
+        for index = 2, #list do freeCrumbs[#freeCrumbs + 1], list[index] = list[index], nil end
+        for index = 2, openMap do list[index] = table.remove(freeCrumbs) or Frame("Crumb" .. index) end
+    end
     NS.WorldMapSkin.Apply(map, "map")
     Expect(calls[questLog] == 1, "the world map quest log was not skinned")
     Expect(Outlined(firstRow), "a quest log row did not get its hover outline")
@@ -5651,7 +5660,51 @@ Section("world map", function()
     navSkins = 0
     NS.WorldMapSkin:OnWorldMapShown()
     Expect(navSkins == 2, "a failed breadcrumb repair did not fall back to the full control owner")
-    NS.ControlSkin.RepairBindings = function() return true end
+    NS.ControlSkin.RepairBindings = function() repairs = repairs + 1 return true end
+    local function ExpectPath(message)
+        for index, button in ipairs(nav) do
+            local spec = navSpecs[button]
+            Expect(spec and spec.active == (index == #nav), message .. " (crumb " .. index .. " of " .. #nav .. ")")
+        end
+    end
+    local function GoTo(depth)
+        openMap, navSkins, repairs = depth, 0, 0
+        map.NavBar:Refresh()
+    end
+    GoTo(4)
+    ExpectPath("entering a deeper map kept Blizzard's or the previous breadcrumb look")
+    GoTo(2)
+    ExpectPath("zooming the open map out marked the wrong breadcrumb")
+    local immediate, jobs = NS.Registry.QueueJob, {}
+    NS.Registry.QueueJob = function(job) jobs[job] = true end
+    local function RunJobs()
+        for job in pairs(jobs) do jobs[job] = nil; job() end
+    end
+    NS.Client.isForever = true
+    GoTo(3)
+    Expect(navSkins == 0 and repairs == 0, "Forever painted the breadcrumbs inside Blizzard's map change")
+    RunJobs()
+    ExpectPath("a Forever map change left the wrong breadcrumb look")
+    NS.Client.isForever = false
+    locked = true
+    GoTo(5)
+    Expect(navSkins == 0 and repairs == 0, "the breadcrumbs were painted in combat")
+    locked = false
+    RunJobs()
+    ExpectPath("a map change in combat was not caught up after it")
+    -- OnShow changes the map before the open callback, which paints the path.
+    map.visible = false
+    map.scripts.OnHide(map)
+    GoTo(3)
+    map.visible = true
+    GoTo(4)
+    Expect(navSkins == 0 and repairs == 0, "a closed or opening map painted its breadcrumbs before the open callback")
+    locked = true
+    NS.WorldMapSkin:OnWorldMapShown()
+    locked = false
+    RunJobs()
+    ExpectPath("a map opened in combat kept its old breadcrumbs after it")
+    NS.Registry.QueueJob = immediate
     -- QuestLogQuests_Update repaints reused titles in Blizzard's gold; the
     -- skin's yellow follows on every update, not only on the first pass.
     yellowFrames = {}
