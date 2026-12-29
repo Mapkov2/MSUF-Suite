@@ -313,3 +313,31 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(#errors == 0 and #reloaded == 0, errors[1] or reloaded[1])
     print("Suite DataTexts latency beside FPS in combat passed: " .. flavor)
 end
+
+-- A reload in combat: a Hearthstone place names its Hearthstone at once, and its overlay uses it after the fight.
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local W, M, reads, errors, Text = CombatWorld(flavor, true, { { 1, "hearth", "hearth", "gold" } }, function(G, Read)
+        G.GetMoney = function() return 170000 end
+        G.PlayerHasToy = function() return false end
+        G.C_Item = { GetItemCount = function(id) return Read("count", id == 6948 and 1 or 0) end,
+            GetItemInfo = function(id) return id == 6948 and "Hearthstone" or nil, nil, nil, nil, nil, nil, nil, nil, nil, 134414 end }
+        G.C_Spell = { GetSpellCooldownDuration = function() return nil end }
+    end)
+    function W.G.GameTooltip:SetItemByID(id) self.lines = { "item:" .. id } end
+    local bar, overlay = M.bars[1], nil
+    for slot = 1, 2 do
+        assert(Text(1, slot) == "Hearthstone: Hearthstone" and bar.slots[slot].iconCount == 1,
+            ("the Hearthstone place shows %s after a reload in combat: %s"):format(tostring(Text(1, slot)), flavor))
+    end
+    assert(Text(1, 3) == "Gold: 17g" and reads.count == 1, "the owned Hearthstones were not read once: " .. flavor)
+    overlay = W.private.DataTextActions.overlay
+    assert(not overlay or not overlay.shown, "a reload in combat attached the secure overlay: " .. flavor)
+    W.G.UnitAffectingCombat = function() return false end
+    W.SetCombat(false)
+    Hover(W, bar, bar.slots[1], true)
+    overlay = W.private.DataTextActions.overlay
+    assert(overlay.shown and overlay:GetAttribute("item1") == "item:6948",
+        "the Hearthstone place has no secure overlay after the fight: " .. flavor)
+    assert(#errors == 0, errors[1])
+    print("Suite DataTexts Hearthstone after a reload in combat passed: " .. flavor)
+end

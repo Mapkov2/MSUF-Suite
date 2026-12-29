@@ -743,6 +743,7 @@ function M:Enable()
             Visibility.Apply(self)
             SyncCombatHealth(self)
             self:Rebind()
+            Extra.PrepareHearths(self)
             PrimeCombatBars(self, true)
             P.DataTextCombatMenu.Sync(self)
             self.clockSeconds, self.clockSource = self.config.clockSeconds == true, self.config.clockSource

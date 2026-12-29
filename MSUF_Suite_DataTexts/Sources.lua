@@ -650,7 +650,9 @@ local function ApplyHearthChoices()
     return true -- The controller need not rebind the same overlay twice.
 end
 
-function Sources.PrepareHearths()
+-- A reload in combat passes the module: its places choose before the first Rebind names the owner.
+function Sources.PrepareHearths(module)
+    owner = owner or module
     if not ConfiguredKind("hearth") or NS.IsCombatLocked() then return end
     ReadHearths()
     return ApplyHearthChoices()
