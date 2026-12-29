@@ -36,7 +36,7 @@ local SAMPLES = {
         color = { r = 1, g = .49, b = .04 }, rows = PLAYER_ROWS },
 }
 -- Show me chips: { label, sample, chip width }. own: you, whose data the game reads directly; group: a group
--- member, whose zone Blizzard gives; any other player shows item level and spec only through the confirmed inspect.
+-- member, whose zone Blizzard gives; any other player shows item level and spec only through the confirmed inspect. npc: in the friendly reaction color.
 local UNIT_CHOICES, STRANGER = { { "Player", UNIT, 64 } }, nil
 for _, data in ipairs({
     { "Group member", "Elara", "Night Elf Druid", 112, group = true }, { "Other player", "Kaelith", "Draenei Shaman", 100 },
@@ -45,7 +45,7 @@ for _, data in ipairs({
 }) do
     local index = #SAMPLES + 1
     SAMPLES[index] = { id = "unit", label = data[1], nonPlayer = data.npc, dead = data[1] == "Dead", own = data.own,
-        group = data.group, name = function() return Tr(data[2]) end, color = SAMPLES[UNIT].color,
+        group = data.group, name = function() return Tr(data[2]) end, color = data.npc and { r = 0, g = .6, b = .1 } or SAMPLES[UNIT].color,
         rows = { { data[3], "" }, { data.npc and "" or "Alliance", "" }, { "", "" } } }
     UNIT_CHOICES[#UNIT_CHOICES + 1] = { data[1], index, data[4] }
     if not (data.npc or data.own or data.group) then STRANGER = index end

@@ -952,6 +952,28 @@ do
         assert(Edge("custom", "suite", 1) == theme and Edge("custom", "native", 1) == "none", kind .. " card: no border color changed the frame")
         card.SetTypeStyle(id, saved)
     end
+    -- Only a player has a class: NPC and pet take their reaction color on the frame, on a card's title too, and class
+    -- colored names leave theirs alone.
+    local classColors = Suite.Suite.Config("tooltipClassColors")
+    local colored, unitStyle = classColors.enabled, card.TypeStyleChoice("unit")
+    Kind("unit")
+    for _, choice in ipairs(Preview.UnitChoices) do
+        local creature = choice[1] == "NPC" or choice[1] == "Pet"
+        local wanted = creature and "0.00 0.60 0.10" or "1.00 0.49 0.04"
+        Preview.SelectSample(preview, choice[2], true)
+        classColors.enabled = false
+        assert(Edge("suite", "suite", 3) == wanted, choice[1] .. ": wrong border color")
+        local plain = ("%.2f %.2f %.2f"):format(preview.compact:GetTextColor())
+        classColors.enabled = true
+        Refresh()
+        local name = ("%.2f %.2f %.2f"):format(preview.compact:GetTextColor())
+        assert(name == (creature and plain or wanted), choice[1] .. ": class-colored names paint the name " .. name)
+        Edge("custom", "suite", 1)
+        name = ("%.2f %.2f %.2f"):format(preview.header.title:GetTextColor())
+        assert(name == wanted, choice[1] .. ": the card's title is " .. name)
+    end
+    classColors.enabled = colored
+    card.SetTypeStyle("unit", unitStyle)
     edge.SetColorTexture = SetColorTexture
     details.borderColor = 1
     look.palette, look.borderMode = palette, frameMode

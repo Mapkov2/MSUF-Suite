@@ -245,7 +245,7 @@ function P.TooltipPreviewBorderColor(preview, sample)
     local mode, color = P.PreviewValue("tooltipDetails", "borderColor")
     if sample.id == "item" and (mode == 2 or mode == 4) then color = sample.color == 3 and RARE or COMMON end
     if sample.id == "unit" and not preview.usesPanel and (mode == 3 or mode == 4) then
-        color = sample.enemy and HOSTILE or DRUID
+        color = sample.enemy and HOSTILE or sample.nonPlayer and sample.color or DRUID
     end
     if color then return color.r, color.g, color.b end
 end
@@ -274,7 +274,7 @@ function P.TooltipPreviewHidden(preview, sample)
 end
 
 local function NameColor(preview, sample)
-    if sample.id ~= "unit" or sample.enemy or P.Available("tooltipClassColors") ~= true
+    if sample.id ~= "unit" or sample.enemy or sample.nonPlayer or P.Available("tooltipClassColors") ~= true
         or not P.Get("tooltipClassColors", "enabled") then return nil end
     return DRUID
 end
