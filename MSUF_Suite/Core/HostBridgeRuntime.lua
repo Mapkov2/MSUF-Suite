@@ -106,9 +106,21 @@ function HostBridge.EditModeAPI()
     return _G.MSUF_EditModeAPI
 end
 
+local function EditMode() return _G.MSUF_EM2 end
+
+-- Runs write, which changes layout state no registered element covers, as one undo step of the open edit mode or
+-- menu session ("Move frame: <name>"; action is one of MSUF's: Move, Change, Reset). Without a session it only runs.
+function HostBridge.EditModeStep(name, action, write)
+    local em = EditMode()
+    local undo = em and em.Undo
+    local open = undo and not Suite.InCombat() and undo.BeginChange("external", name, action)
+    write()
+    if open then undo.CommitChange() end
+end
+
 -- Whether one Shift-click group of MSUF's edit mode moves both elements of owner. Older hosts have no groups.
 function HostBridge.EditElementsGrouped(owner, first, second)
-    local em = _G.MSUF_EM2
+    local em = EditMode()
     local movers = em and em.Movers
     if not (movers and movers.GroupOf) then return false end
     local prefix = "external:" .. owner:lower() .. ":"

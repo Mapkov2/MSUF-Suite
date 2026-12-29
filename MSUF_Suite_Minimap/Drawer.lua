@@ -169,6 +169,20 @@ local function SwapSlot(button, holder, positions)
     end
 end
 
+local function StoreDrop(button, holder)
+    local positions = Positions()
+    if not positions or not NS.InCombat() and SwapSlot(button, holder, positions) then return end
+    local x, y = holder:GetCenter()
+    local cx, cy = UIParent:GetCenter()
+    if S.Finite(x) and S.Finite(y) and S.Finite(cx) and S.Finite(cy) then
+        positions[button:GetName()] = { x = x - cx, y = y - cy }
+    end
+end
+-- The positions are layout that Undo covers (Database.PROFILE_LAYOUT_STATE): every change of them is a step.
+local function Step(name, action, write)
+    NS.HostBridge.EditModeStep(Kept.Label(name), action, write)
+end
+
 local function PlaceDetached(button, position)
     local holder = detached[button]
     if not holder then
@@ -191,13 +205,7 @@ local function PlaceDetached(button, position)
         end)
         grip:SetScript("OnDragStop", function()
             holder:StopMovingOrSizing()
-            local x, y = holder:GetCenter()
-            local cx, cy = UIParent:GetCenter()
-            local positions = Positions()
-            if positions and not NS.InCombat() and SwapSlot(button, holder, positions) then return end
-            if positions and S.Finite(x) and S.Finite(y) and S.Finite(cx) and S.Finite(cy) then
-                positions[button:GetName()] = { x = x - cx, y = y - cy }
-            end
+            Step(button:GetName(), "Move", function() StoreDrop(button, holder) end)
         end)
         detached[button] = holder
     end
@@ -235,12 +243,14 @@ function S.MinimapButtonLayoutMenu(anchor)
                 local title = (positions[name] and S.Text("Collect: %s") or S.Text("Detach: %s")):format(Kept.Label(name))
                 root:CreateButton(title, function()
                     if NS.IsCombatLocked() then return end
-                    if positions[name] then
-                        positions[name] = nil
-                        if detached[button] then detached[button]:Hide() end
-                    else
-                        positions[name] = FreePosition(positions)
-                    end
+                    Step(name, "Change", function()
+                        if positions[name] then
+                            positions[name] = nil
+                            if detached[button] then detached[button]:Hide() end
+                        else
+                            positions[name] = FreePosition(positions)
+                        end
+                    end)
                     MM.Queue("drawer")
                 end)
             end
