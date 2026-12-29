@@ -94,8 +94,10 @@ local function AddSignals(items, scope, side, signals, threshold)
     softTarget.keys[#softTarget.keys + 1] = Own(side .. "SoftTargetOffsetX")
     softTarget.keys[#softTarget.keys + 1] = Own(side .. "SoftTargetOffsetY")
     items[#items + 1] = softTarget
-    items[#items + 1] = Item("classification", "Classification", "Blizzard elite / rare icon", nil,
-        "enemyRarityIcon", Own(side .. "ClassificationOffsetX"), Own(side .. "ClassificationOffsetY"))
+    if side == "enemy" then -- Blizzard never draws it on friendly plates.
+        items[#items + 1] = Item("classification", "Classification", "Blizzard elite / rare icon", nil,
+            "enemyRarityIcon", Own("enemyClassificationOffsetX"), Own("enemyClassificationOffsetY"))
+    end
     if threshold then
         items[#items + 1] = Item("threshold", "Threshold", "Threshold", Own(threshold[1]), unpack(Keys({ unpack(threshold, 2) })))
     end

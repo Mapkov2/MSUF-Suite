@@ -3349,8 +3349,8 @@ end
     assert(not Control("friendly.Classification"):IsShown(), "name-only NPC sample exposed a hidden classification")
     S.Set("nameplates", "friendlyNPCs", 2)
     ui:Paint()
-    assert(Control("friendly.Classification"):IsShown(),
-        "friendly elite NPC sample must expose Blizzard's classification handle")
+    assert(not Control("friendly.Classification"):IsShown(),
+        "friendly elite NPC sample drew an icon Blizzard never shows on friendly plates")
     for _, kind in ipairs({ "Elite", "Quest" }) do
         S.Set("nameplates", "friendlyNpc" .. kind .. "Marker", true)
         ui:Paint()

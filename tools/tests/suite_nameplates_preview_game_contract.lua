@@ -253,10 +253,38 @@ local function CheckRoleColors(page)
     end
 end
 
+-- Blizzard shows its elite / rare icon on enemy-side plates only (NamePlateFriendlyFrameOptions.showClassificationIndicator is
+-- false): a friendly NPC has neither the part nor the icon. The offsets old profiles hold stay stored.
+local function CheckEliteIcon(page)
+    local P = page.P
+    local R, Elements = P.NameplatesRegistry, P.NameplatesElements
+    page.env.C_CVar.GetCVar = function(key) return key == "nameplateInfoDisplay" and "\1" .. string.char(64 + 5) or "1" end
+    assert(P.SetMany(ID, { friendlyNpcClassificationOffsetX = 7, friendlyNPCs = 2 }))
+    for scope, draws in pairs({ enemy = true, neutral = true, friendly = false, friendlyNpc = false }) do
+        local ui, s = page.Show(scope, { [scope .. "Look"] = 4 })
+        local title = page.flavor .. " " .. scope .. ": "
+        local listed = false
+        for _, part in ipairs(R.PartsFor(scope)) do listed = listed or part.key == "classification" end
+        assert(listed == draws, title .. "the parts list has the wrong answer for Blizzard's elite icon")
+        assert(Elements.Applies(ui, Elements.BY_KEY.classification) == draws, title .. "the element list has the wrong answer")
+        ui.raidMarked, ui.showAll = false, true
+        ui:Paint()
+        assert(s.classification:IsShown() == draws, title .. "the sample with every part has the wrong elite icon")
+        ui.showAll = false
+        ui:Paint()
+        assert(draws or not s.classification:IsShown(), title .. "the ordinary sample draws an elite icon the game never shows")
+        ui.raidMarked = nil
+    end
+    assert(P.Get(ID, "friendlyNpcClassificationOffsetX") == 7 and R.Dropped("friendlyNpcClassificationOffsetX"),
+        "the stored offset was lost or has no reason")
+    page.env.C_CVar.GetCVar = function() return "1" end
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local page = OpenPage(flavor)
     CheckAuraRows(page)
     CheckNativeColors(page)
     CheckRoleColors(page)
+    CheckEliteIcon(page)
 end
-print("Suite nameplates preview: aura rows, native and role colors as in the game on both clients")
+print("Suite nameplates preview: aura rows, colors and the elite icon as in the game on both clients")

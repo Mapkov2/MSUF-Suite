@@ -86,7 +86,8 @@ Elements.LIST = {
     { key = "controlAura", group = "auras", handle = "ControlAura", context = "auras", presence = Aura("controlAura"),
       notFriendlyNpc = true },
     { key = "raidIcon", group = "icons", status = "RaidIcon", presence = Side("RaidIcon") },
-    { key = "classification", group = "icons", status = "Classification", presence = Choice("enemyRarityIcon", 3) },
+    -- Blizzard draws it on enemy-side plates only (NamePlateFriendlyFrameOptions.showClassificationIndicator).
+    { key = "classification", group = "icons", status = "Classification", side = "enemy", presence = Choice("enemyRarityIcon", 3) },
     { key = "eliteMarker", group = "icons", status = "elite", presence = Side("EliteMarker") },
     { key = "questMarker", group = "icons", status = "quest", presence = Side("QuestMarker") },
     { key = "target", group = "icons", status = "target", presence = TARGET_ARROWS },
@@ -218,7 +219,7 @@ function Elements.Label(def, handle)
 end
 
 -- Whether the row belongs to the sample shown (side and plate kind).
-local NPC_ONLY = { eliteMarker = true, questMarker = true, classification = true }
+local NPC_ONLY = { eliteMarker = true, questMarker = true }
 function Elements.Applies(ui, def)
     if def.side and def.side ~= ui.sampleKind then return false end
     if def.notFriendlyNpc and ui.scope == "friendlyNpc" then return false end

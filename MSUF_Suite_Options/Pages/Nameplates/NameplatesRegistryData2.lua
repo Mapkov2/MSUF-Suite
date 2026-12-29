@@ -451,17 +451,14 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     { "shown",
         { "*RaidIcon", K4, "*Markers", presence = true },
     },
-    -- Friendly NPC plates draw the icon too (its switch is Blizzard's one
-    -- setting for all nameplates); player plates never do, so no part there.
-    { "classification", "Blizzard elite / rare icon", "icons", E + N + FN, handles = "Classification" },
+    -- Blizzard draws the icon on enemy-side plates only (NamePlateFriendlyFrameOptions.showClassificationIndicator is false).
+    { "classification", "Blizzard elite / rare icon", "icons", E + N, handles = "Classification" },
     { "size",
         { "*ClassificationOffsetX", { "enemy", E, "neutral", N }, "offset", position = true },
         { "*ClassificationOffsetY", { "enemy", E, "neutral", N }, "offset", position = true },
-        { "*ClassificationOffsetX", { "friendlyNpc", FN }, "offset", position = true },
-        { "*ClassificationOffsetY", { "friendlyNpc", FN }, "offset", position = true },
     },
     { "shown",
-        { "enemyRarityIcon", E + N + FN, "enemyMarkers", presence = true, off = 3, client = "retail", hint = "TB" },
+        { "enemyRarityIcon", E + N, "enemyMarkers", presence = true, off = 3, client = "retail", hint = "TBE" },
     },
     { "eliteMarker", "Boss and rare marker", "icons", E + N + FN, handles = "elite" },
     { "size",

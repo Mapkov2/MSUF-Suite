@@ -630,10 +630,9 @@ local function RenderRaid(editor, s, m)
     local rarityMode = Get(m, "look") == 2 and 1 or Get(m, "enemyRarityIcon")
     local showRarity = rarityMode == 2 or rarityMode == 1 and NativeBit("nameplateInfoDisplay", 3, true)
     local classificationSample = status == "Classification" or editor.showAll
-        or not status and (editor.allStatusSamples or prefix == "enemy" and (role == 3 or role == 4) or m.friendlyNPC)
-    -- Never on a player's plate (Blizzard draws it for elite and rare NPCs).
-    local showClassification = classificationSample and (prefix == "enemy" or m.friendlyNPC)
-        and not (m.npcWorldName or m.nameOnlyScope) and (editor.showAll or not marked)
+        or not status and (editor.allStatusSamples or role == 3 or role == 4)
+    -- Never on a friendly plate (NamePlateFriendlyFrameOptions.showClassificationIndicator).
+    local showClassification = classificationSample and prefix == "enemy" and not m.nameOnlyScope and (editor.showAll or not marked)
         and editor:LayerOn("classification") and (showRarity or editor.statusOffsetSample == "Classification")
     s.classification:SetShown(showClassification)
     s.classificationBase:SetWidth(showClassification and 20 or 0) -- Blizzard ClassificationFrame collapsesLayout.

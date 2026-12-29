@@ -208,9 +208,9 @@ function Layers.Available(ui, key)
     if (key == "buffs" or key == "controlAura") and ui.sampleKind == "friendly"
         and ui.friendlyElite then return false end
     if AURA_KIND[key] and FriendlyNamesOnly(ui) then return false end
-    -- Blizzard's elite / rare icon: never on a player's plate (NameplatesElements.Applies).
+    -- Blizzard's elite / rare icon: never on a friendly plate (NameplatesElements.LIST).
     if key == "classification" then
-        return (ui.sampleKind ~= "friendly" or ui.friendlyElite) and (not skinned or P.Get(ID, "enemyRarityIcon") ~= 3)
+        return ui.sampleKind == "enemy" and (not skinned or P.Get(ID, "enemyRarityIcon") ~= 3)
     end
     if key == "raidIcon" then return not skinned or Value(ui, ui.sampleKind .. "RaidIcon") end
     if key == "cast" then return not skinned or P.Get(ID, "enemyCastEnabled") ~= 3 end
@@ -274,8 +274,7 @@ local function SampleActive(ui, key)
     local role = not ui.enemyPlayer and (ui.questSample and 5 or ui.previewRole or P.Get(ID, "enemyPreviewRole"))
     if key == "classification" then
         return ui.showAll or ui.statusSample == "Classification" or ui.allStatusSamples
-            or ui.raidMarked == false and (ui.sampleKind == "friendly" and ui.friendlyElite
-            or ui.sampleKind == "enemy" and (role == 3 or role == 4))
+            or ui.raidMarked == false and ui.sampleKind == "enemy" and (role == 3 or role == 4)
     end
     if key == "eliteMarker" or key == "questMarker" then return MarkerActive(ui, key, role) end
     return true
