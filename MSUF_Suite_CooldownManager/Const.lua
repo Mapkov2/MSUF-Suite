@@ -108,10 +108,10 @@ function K.BarStacks(view, counts)
 end
 -- Text on top: stacks (true) unless the bar chose the countdown.
 function K.BarStacksTop(view) return view.textTop ~= COUNTDOWN_ON_TOP end
--- The name a bar row shows (timer bars, buff bars, their stand-ins and
--- timer rows): the entry's own (barText; "" the spell's), else the spell's.
+-- A custom bar name follows the style source. Blank names use the actual spell.
 function K.EntryLabel(entry)
-    local text = entry and entry.ov and entry.ov.barText
+    local ov = entry and (entry.placeStyle or entry).ov
+    local text = ov and ov.barText
     if text and text ~= "" then return text end
     return entry and entry.name or ""
 end

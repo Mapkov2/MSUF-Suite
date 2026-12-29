@@ -189,8 +189,22 @@ CDM.SPELL_FIELDS = {
     castSound = Sound, castUnit = Range(1, 2), castAny = Bool01,
     procSound = Sound, overrideSound = Sound, overrideSoundSpell = Range(0, 2147483647),
     potionItem = Range(0, 2147483647),
-    share = Mates,
+    share = Mates, shareStyle = function(key) return key == "" or CDM.ValidEntryKey(key) end,
 }
+-- Tracking, placeholder visibility, action bars, talent conditions and alerts
+-- still belong to the original buff.
+CDM.PLACE_STYLE_FIELDS = {
+    auraGlow = true, glowStyle = true, glowColor = true, stackGlow = true, stackGlowOp = true,
+    swipe = true, pandemic = true, activeBorder = true, barColor = true, barText = true,
+    stackIcon = true, stackIconOp = true, stackIconFile = true, stackText = true, stackColorAt = true, stackColor = true,
+    timeText = true, threshold = true, thresholdColor = true, tenthsSeconds = true, textTop = true,
+}
+-- A saved key can be absent, unavailable or on a different place in this spec.
+function CDM.PlaceStyleKey(owner, fields, hosts, away)
+    local key = fields and fields.shareStyle
+    if key and hosts[key] == owner and not away[key] and not away[owner] then return key end
+    return owner
+end
 -- What an absent per-spell field means where no bar setting stands behind it.
 CDM.SPELL_DEFAULTS = { stackColor = "ff5a3c", replaceAura = 0 }
 CDM.LIMITS = { specs = 64, entries = 120, hidden = 400, spells = 600 }

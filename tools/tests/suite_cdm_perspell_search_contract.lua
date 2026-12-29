@@ -19,6 +19,10 @@ for _, english in ipairs(wanted) do
     Check(row ~= nil, flavor .. ": no search row for " .. english)
     Check(row == nil or row.prepareKind == "suiteCDMSpell", flavor .. ": " .. english .. " leads to the spell list")
 end
+for label, key in pairs({ ["Share this place"] = "share", ["Use style from"] = "shareStyle" }) do
+    local row = rows[P.Tr(label)]
+    Check(row and row.prepareKind == "suiteCDMSpell" and row.prepareValue == key, flavor .. ": wrong spell target for " .. label)
+end
 for query, english in pairs({ ["only when usable"] = "Show only when usable", ["spell alert"] = "Show only during a spell alert",
     ["glow while missing"] = "Glow while missing", ["charge returns"] = "Sound when a charge returns",
     ["sound on proc"] = "Sound on proc", ["spell replacement"] = "Sound on spell replacement",

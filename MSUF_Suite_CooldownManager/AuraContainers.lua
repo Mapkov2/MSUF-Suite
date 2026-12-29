@@ -205,13 +205,14 @@ end
 -- would need a write they refuse.
 local function Refit(rec, look)
     if not AuraButtons.Finish(rec) then return false end
-    local parts = rec.parts
+    local parts, on, entries = rec.parts, rec.on, rec.entry
     local restyle = rec.look ~= look
     local dirty = restyle
     if not dirty then
         for i = 1, #parts do
             local part = parts[i]
-            local entry = rec.on[part.pos] and rec.entry[part.pos]
+            local pos = part.pos
+            local entry = on[pos] and entries[pos]
             if entry and ApplyEntry(rec, part, entry, true) then
                 dirty = true
                 break
@@ -223,7 +224,8 @@ local function Refit(rec, look)
     for i = 1, #parts do
         local part = parts[i]
         if restyle then Style(rec, part) end
-        local entry = rec.on[part.pos] and rec.entry[part.pos]
+        local pos = part.pos
+        local entry = on[pos] and entries[pos]
         if entry then ApplyEntry(rec, part, entry, false) end
     end
     rec.look = look

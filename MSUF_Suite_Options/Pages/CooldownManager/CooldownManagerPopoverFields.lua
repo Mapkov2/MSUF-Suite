@@ -201,8 +201,9 @@ local function MoreFields()
         { key = "overrideSoundSpell", label = "Only for this replacement", kind = "spell", cd = true, spellOnly = true,
           anySpell = true, help = "Enter the new spell's name or ID, or leave blank for any replacement." },
         -- dynamic: only where another buff of the bar fits (CooldownManagerPlaces.lua).
-        { key = "share", label = "Share this place", kind = "share", aura = true, dynamic = true,
+        { key = "share", label = "Share this place", kind = "share", aura = true, dynamic = true, clears = { "share", "shareStyle" },
           help = "Buffs share this spot, with the one that expires first shown while several are active." },
+        { key = "shareStyle", label = "Use style from", kind = "shareStyle", aura = true, dynamic = true },
         { key = "stackIcon", label = "Change icon at stacks", kind = "number", stack = true, off = true, step = 1, max = 99,
           op = "stackIconOp", offRule = "The icon change is off.", help = "Enter the stack count for the icon below, or 0 to keep the original." },
         { key = "stackIconFile", label = "Icon file ID at stacks (Enter)", kind = "icon", stack = true,
@@ -381,7 +382,7 @@ function Page.PreparePopoverFields()
     end
     -- onPlace: still works for a buff on another one's place (CooldownManagerPlaces.lua).
     local sections = {
-        { tab = "quick", label = "Quick settings", keys = "share timeText readyGlow auraGlow" },
+        { tab = "quick", label = "Quick settings", keys = "share shareStyle timeText readyGlow auraGlow" },
         { tab = "display", label = "Appearance",
           keys = "potionItem showGCD chargeSwipe chargeEdge swipe desat blackCooldown hideReady hideCooling "
               .. "hideAvailableCharges usableOnly procOnly reserve formRule formOutside readyAlpha cdAlpha "

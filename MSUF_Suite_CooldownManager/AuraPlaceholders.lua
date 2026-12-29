@@ -279,7 +279,8 @@ local function HoldPlain(cell, entry, barMeta, dim, view)
         h.name:Hide()
         h.edgesWanted, h.art = false, nil
         ShowBorder(cell, h, false)
-        h.sample = AuraButtons.Sample(cell, h.sample, view, entry.ov, tex, C.Const.EntryLabel(entry))
+        local ov = (entry.placeStyle or entry).ov
+        h.sample = AuraButtons.Sample(cell, h.sample, view, ov, tex, C.Const.EntryLabel(entry))
         h.sample:SetAllPoints(cell)
         h.sample:Show()
         return
@@ -475,7 +476,8 @@ function Missing(cell, h, entry, view, on)
     local level = cell:GetFrameLevel()
     g:SetFrameLevel(level)
     g.art:SetFrameLevel(level)
-    Paint(g, h.lk, K.GlowSpec(entry.ov or EMPTY, view.glowStyle, view.glowTint, view.glowR, view.glowG, view.glowB))
+    local ov = (entry.placeStyle or entry).ov or EMPTY
+    Paint(g, h.lk, K.GlowSpec(ov, view.glowStyle, view.glowTint, view.glowR, view.glowG, view.glowB))
     lit[cell], g.slot = g, entry.slot
     Light(cell, g)
 end

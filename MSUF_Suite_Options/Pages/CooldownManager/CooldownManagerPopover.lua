@@ -131,8 +131,8 @@ local function SetField(field, value)
 end
 local function ResetClick(self)
     local field = self.row.field
-    -- A reset also drops text typed into the row and not stored.
     if self.row.edit then self.row.edit.dirty = nil end
+    if field.key == "shareStyle" then return Page.ResetPlaceStyle() end
     if not field.clears then
         SetField(field, nil)
         return
@@ -140,8 +140,7 @@ local function ResetClick(self)
     local ok, reason = Page.ClearSpellFields(pop.key, field.clears)
     if not ok then Page.Fail(reason) end
 end
--- The countdown is stored as Show/Hide. A spec's explicit Off must win
--- over a shared On. The reset button is the only way back to inheritance.
+-- An explicit Off overrides the shared setting until reset.
 local function BoolClick(self)
     local field = self.row.field
     if field.key == "timeText" then
@@ -383,7 +382,7 @@ local function InputControls(row, kind, x)
     row.preview:SetSize(20, 20)
     row.preview:SetPoint("LEFT", edit, "RIGHT", 8, 0)
 end
-local CONTROLS = { number = NumberControls, color = ColorControls, share = Page.ShareControls }
+local CONTROLS = { number = NumberControls, color = ColorControls, share = Page.ShareControls, shareStyle = Page.ShareStyleControls }
 local function Row(field)
     local row = pop.rows[field.key]
     if row then return row end
@@ -462,6 +461,7 @@ local function PaintNumber(row, field, value, companion, custom)
 end
 local function PaintRow(row, fields)
     local field = row.field
+    if field.kind == "shareStyle" then return Page.PaintShareStyle(row) end
     local value = fields and fields[field.key]
     local companion = field.color and fields and fields[field.color] or nil
     local own = Page.OwnSpellFields(pop.key)
@@ -739,7 +739,7 @@ function Page.PaintPopover()
     local kind = CDM.EntryKind(pop.key)
     local barKind = Page.Kind(pop.slot)
     pop.bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
-    pop.item, pop.placeOwner = kind == "i" or kind == "e", Page.PlaceOwner(pop.key)
+    pop.item, pop.placeOwner, pop.placeStyle = kind == "i" or kind == "e", Page.PlaceOwner(pop.key)
     pop.resources = pop.family == FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
     SetIcon(pop.icon, pop.texture)
     SetRaw(pop.title, Public(pop.entryName) and pop.entryName or pop.key)

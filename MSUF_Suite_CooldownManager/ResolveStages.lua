@@ -63,7 +63,7 @@ end
 
 ------------------------------------------------------------------ shared places
 -- "Share this place": buffs that take turns on one place of a buff row or
--- buff bar. The leader keeps the place and its look; its choice `share`
+-- buff bar. The leader keeps the place and supplies the default look. Its choice `share`
 -- names the others. They leave the bar's entries, and the leader's group or
 -- slot asks Blizzard for the auras of all of them (AuraContainers.lua): it
 -- shows the one ending first and picks the next by itself, also in combat.
@@ -100,6 +100,10 @@ local function Assign(list, view)
         end
     end
 end
+-- Both editors include spells that a live bar would have filtered out.
+local function Away(entry)
+    return entry.known == false or not Resolve.ConditionsAllow(entry.ov)
+end
 -- Moves the followers of one staged bar to plan.guests and their leaders'
 -- mates. They keep their entry: sounds, action-bar glows and overrides
 -- still find them. regrouped: Fold counts a new grouping as a changed list.
@@ -107,7 +111,10 @@ local function Split(plan, view)
     local staging, guests, sign, n = plan.staging, plan.guests or {}, "", 0
     wipe(guests)
     wipe(host)
-    for i = 1, #staging do staging[i].mates = nil end
+    for i = 1, #staging do
+        local entry = staging[i]
+        entry.mates, entry.placeStyle = nil, nil
+    end
     if plan.stagingKind ~= KIND.COOLDOWN then Assign(staging, view) end
     for i = 1, #staging do
         local entry = staging[i]
@@ -116,6 +123,10 @@ local function Split(plan, view)
             local mates = leader.mates or {}
             leader.mates, mates[#mates + 1], guests[#guests + 1] = mates, entry, entry
             sign = sign .. leader.key .. ">" .. entry.key .. " "
+            if leader.ov.shareStyle == entry.key and not (C.state.preview and (Away(entry) or Away(leader))) then
+                leader.placeStyle = entry
+                sign = sign .. "*"
+            end
         else
             n = n + 1
             staging[n] = entry
@@ -158,7 +169,7 @@ function Resolve.Places(keys, view, choices)
             C.AuraTimers.Classify(entry)
             list[#list + 1] = entry
             refused[key] = Refusal(entry, view)
-            away[key] = entry.known == false or not Resolve.ConditionsAllow(entry.ov) or nil
+            away[key] = Away(entry) or nil
             if not refused[key] then kinds[key] = entry.unit .. (entry.auraHelpful and "+" or "-") end
         end
     end
@@ -170,24 +181,33 @@ end
 function Resolve.Hosts(keys, view, choices)
     for i = 1, #keys do
         local ov = choices[keys[i]]
-        if type(ov) == "table" and ov.share and ov.share ~= "" then return (Resolve.Places(keys, view, choices)) end
+        if type(ov) == "table" and ov.share and ov.share ~= "" then
+            local hosts, _, _, away = Resolve.Places(keys, view, choices)
+            return hosts, away
+        end
     end
 end
 -- A bar's keys without the buffs on another one's place: what it draws. Also
 -- their hosts, nil while no place is shared.
 function Resolve.PlaceKeys(slot, out)
     local keys = Resolve.Keys(slot, out)
-    local hosts, n = Resolve.Hosts(keys, C.views[slot] or EMPTY, C.Choices()), 0
+    local choices, n, styles = C.Choices(), 0
+    local hosts, away = Resolve.Hosts(keys, C.views[slot] or EMPTY, choices)
     if not hosts then return keys end
     for i = 1, #keys do
         local key = keys[i]
         if not hosts[key] or hosts[key] == key then
             n = n + 1
             keys[n] = key
+            local source = CDM.PlaceStyleKey(key, choices[key], hosts, away)
+            if source ~= key then
+                styles = styles or {}
+                styles[key] = { key = source }
+            end
         end
     end
     for i = #keys, n + 1, -1 do keys[i] = nil end
-    return keys, hosts
+    return keys, hosts, styles
 end
 
 ------------------------------------------------------------------ combat stages

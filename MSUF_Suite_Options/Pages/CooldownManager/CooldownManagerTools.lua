@@ -6,6 +6,7 @@ if not Page then return end
 -- transient position it occupies on the player's stance bar.
 function Page.DynamicChoices(field, key, value)
     if field.key == "share" then return Page.CanShare(key) end
+    if field.key == "shareStyle" then return Page.SharedPlace(key) ~= nil end
     local menu = field.menu
     if menu and field.key == "potionItem" then return Page.PotionChoices(menu, key) end
     if not menu or Page.ForeignSpec() then return false end

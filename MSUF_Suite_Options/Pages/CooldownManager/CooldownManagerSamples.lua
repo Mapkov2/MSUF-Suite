@@ -47,7 +47,7 @@ local STATES = {
 -- Visible in every situation; "direct" of a bar or spell, then of all bars.
 local DIRECT = {
     "name kind shareContents emptyX emptyY followCursor mouseX mouseY size height spacing perRow vertical centerFirst zoom "
-        .. "iconSkin iconShape showIconBorder border borderTexture borderColor borderClass itemQuality icon potionItem barText share "
+        .. "iconSkin iconShape showIconBorder border borderTexture borderColor borderClass itemQuality icon potionItem barText share shareStyle "
         .. "stackText stackSize stackPos stackX stackY stackLayer "
         .. "keybind keybindSize keybindPos keybindBadge keybindBackground keybindBorder keybindPadding "
         .. "barWidth barHeight barIcon barIconSide barName barStacks barStackMax barStackEach barStackMarks",

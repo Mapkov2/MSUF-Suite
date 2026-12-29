@@ -180,6 +180,9 @@ local function Needs(entries, aura, view)
         if aura and entry.timer and C.AuraTimers.Wants(entry, view) then need.timers = need.timers .. i .. ":" end
         local ov = entry.ov
         if ov and ov ~= EMPTY and entry.src ~= "p" then
+            if aura and not need.kit and (isKit(ov.sound) or isKit(ov.lossSound)) then need.kit = true end
+            -- Only a configured owner can lend its place. Sounds stay with the buff.
+            if entry.placeStyle then ov = entry.placeStyle.ov or EMPTY end
             if ov.timeText == YES then need.text = true end
             local n = ov.stackGlow
             if type(n) == "number" and n >= 1 then need.stack = true end
@@ -191,10 +194,7 @@ local function Needs(entries, aura, view)
                 need.looks = true
                 if aura and ov.barText and ov.barText ~= "" then need.label = true end
             end
-            if aura then
-                if ov.auraGlow == true then need.glow = true end
-                if isKit(ov.sound) or isKit(ov.lossSound) then need.kit = true end
-            end
+            if aura and ov.auraGlow == true then need.glow = true end
         end
     end
     if need.label then need.timers = need.timers .. "L" end

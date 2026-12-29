@@ -35,6 +35,23 @@ assert(Keys(plan.entries) == "a101 a102 a103 d589 a104", "without a choice every
 local gen = plan.gen
 assert(not Build() and plan.gen == gen, "an unchanged build moved the bar")
 
+local style = assert(CDM.SPELL_FIELDS.shareStyle, "shared places need a style source")
+assert(style("") and style("a102") and not style("a102 a103") and not style(false))
+local styled = { a101 = { share = "a102 a103", shareStyle = "a102", auraGlow = false },
+    a102 = { auraGlow = true, glowColor = "ff1100" } }
+Build(styled)
+assert(C.entries.a101.placeStyle == C.entries.a102 and C.entries.a101.ov.auraGlow == false, "style replaced the owner's choices")
+gen = plan.gen
+assert(not Build(styled) and plan.gen == gen, "same style moved the bar")
+styled.a101.shareStyle = "a104"
+Build(styled)
+assert(not C.entries.a101.placeStyle, "an unrelated buff supplied a style")
+styled.a101.shareStyle, styled.a101.share = "a102", "a103"
+Build(styled)
+assert(not C.entries.a101.placeStyle, "a removed buff still supplied a style")
+Build()
+assert(not C.entries.a101.placeStyle)
+
 -- a102 is still named after it left the list; a debuff cannot take a buff's place.
 Build({ a101 = { share = "a103 d589" } })
 assert(Keys(plan.entries) == "a101 a102 d589 a104" and Keys(plan.guests) == "a103", "the follower did not leave its place")
@@ -73,7 +90,17 @@ Build(choices)
 assert(Keys(plan.entries) == "a102 a103 d589 a104" and #plan.guests == 0, "an owner that is off kept its follower")
 hosts, kinds, refused, away = C.Resolve.Places(keys, C.views.buf, choices)
 assert(hosts.a103 == "a101" and away.a101 and not away.a103, "the menu does not know that the owner is off")
+choices = { a101 = { share = "a102 a103", shareStyle = "a103" }, a103 = { requireSpell1 = 77 } }
+Build(choices)
+local _, _, sources = C.Resolve.PlaceKeys("buf")
+assert(not C.entries.a101.placeStyle and not sources and Keys(plan.guests) == "a102", "an unavailable talent still supplies the style")
+C.state.preview = true
+Build(choices)
+assert(C.entries.a103 and not C.entries.a101.placeStyle, "Edit Mode borrowed the style of a talent that is off")
+C.state.preview = false
 C.Resolve.ConditionsAllow = allow
+Build(choices)
+assert(C.entries.a101.placeStyle == C.entries.a103, "a returning talent lost its selected style")
 choices = { a101 = { share = "a103 d589" } }
 Build(choices)
 hosts, kinds, refused, away = C.Resolve.Places(keys, C.views.buf, choices)
@@ -109,18 +136,18 @@ W.sets[2], W.infos[11] = nil, nil
 C.Catalog.Rebuild()
 
 -- The last choice gone: the places come back, and later builds skip the work.
-Build({ a101 = { share = "a102 a103" } })
+Build({ a101 = { share = "a102 a103", shareStyle = "a102" } })
 C.spells = CDM.CleanSpells({ e = {} })
 C.sharedPlaces = "last"
 local _, changed = C.Resolve.Build()
 assert(changed and Keys(plan.entries) == "a101 a102 a103 d589 a104" and not plan.guests and not C.entries.a101.mates,
     "a cleared choice kept the shared place")
-assert(C.sharedPlaces == nil, "builds without a choice still group places")
+assert(C.sharedPlaces == nil and not C.entries.a101.placeStyle, "builds without a choice still group or style places")
 gen = plan.gen
 C.Resolve.Build()
 assert(plan.gen == gen, "the bar kept moving after the last choice")
 -- A bar that was off meanwhile forgets its shared place too.
-Build({ a101 = { share = "a102 a103" } })
+Build({ a101 = { share = "a102 a103", shareStyle = "a102" } })
 C.views.buf.on = false
 C.sharedPlaces, C.spells = "last", CDM.CleanSpells({ e = {} })
 C.Resolve.Build()
@@ -129,7 +156,7 @@ C.Resolve.Build()
 C.Index.Rebuild()
 local count = 0
 for _, entry in ipairs(C.Index.aura) do if entry.key == "a102" then count = count + 1 end end
-assert(count == 1 and not C.plans.buf.guests, "a bar that was off kept its old followers")
+assert(count == 1 and not C.plans.buf.guests and not C.entries.a101.placeStyle, "a bar that was off kept its old followers")
 
 -- The native side, on the aura contract's sealed-container fakes. It reads the client from the environment.
 if arg[2] == "Forever" then
@@ -178,6 +205,22 @@ do (function()
     for key in pairs(have) do if key:find("file:777", 1, true) then spells[#spells + 1] = key:match("^player\031(%d+)") end end
     assert(#spells == 1 and spells[1] == "301", "the follower's sound follows the wrong aura: " .. table.concat(spells, ","))
     A.Release("c6")
+    -- On a compact buff bar the aura stays the owner's. Only the paint is borrowed.
+    local view = View("c6", 3)
+    C.views.c6, C.lookChoices = view, true
+    view.keepSlots, view.centerFirst, view.barName, view.showMissing = false, false, true, false
+    first.ov, second.ov = { share = "b301", shareStyle = "b301", barText = "Owner" }, { barText = "Style", barColor = "11ff55", auraGlow = true }
+    first.placeStyle = second
+    Plan("c6", 3, { first }).guests = { second }
+    A.Sync("c6")
+    local rec = C.AuraContainers.live.c6.aura.player
+    local part = rec.parts[1]
+    assert(rec.entry[part.pos] == first and rec.ids[part.pos][201] and rec.ids[part.pos][301], "a shared bar changed tracking")
+    assert(part.labelText == "Style" and part.fillHex == "11ff55" and part.gOn, "a shared bar kept the owner's style")
+    local changes, made = tally.writes, tally.made
+    A.Sync("c6")
+    assert(tally.writes == changes and tally.made == made, "an unchanged styled bar allocates widgets or repaints")
+    A.Release("c6")
 end)()
 end
 ]=])
@@ -211,6 +254,49 @@ for k in ipairs(rec.keys) do
     end
 end
 assert(places == 2, "the bar draws " .. places .. " places for three buffs, two of them on one")
+Widget.InitSlots(true)
+config.buf_keepSlots, config.buf_showIconBorder = true, true
+local function SharedButton()
+    local record = C.AuraContainers.live.buf.aura.player
+    for _, part in ipairs(record.parts) do
+        if record.entry[part.pos] == C.entries.b31 and record.on[part.pos] then
+            assert(record.ids[part.pos][C.entries.b33.spell], "style changed the tracking IDs")
+            return part, record
+        end
+    end
+    error("missing shared button")
+end
+local options = { b31 = { share = "b33", auraGlow = false, timeText = 3, stackText = 3, missingGlow = true },
+    b33 = { auraGlow = true, glowStyle = 3, glowColor = "ff1100", timeText = 2, stackText = 2, activeBorder = "1144ee", stackGlow = 4 } }
+assert(Choose(options) == "b31 b34" and not SharedButton().gOn, "default appearance changed")
+options.b31.shareStyle = "b33"
+assert(Choose(options) == "b31 b34")
+local button, record = SharedButton()
+assert(button.gOn and button.durOn and button.countOn and button.stack and button.borderHex == "1144ee", "the chosen style did not reach the shared button")
+local missing = assert(C.Diagnostics.MissingGlow(C.Layout.Cell("buf", C.entries.b31.index)), "the owner's missing glow was turned off")
+assert(missing.st == 3 and missing.r == 1 and missing.b == 0, "the missing glow did not use the chosen style")
+local preview = CreateFrame("Frame", nil, UIParent)
+local drawn = C.Preview.Render(preview, "buf", 400, 200)
+assert(drawn.keys[1] == "b31" and drawn.fakes[1].ov.auraGlow and drawn.fakes[1].ov.glowColor == "ff1100", "the sample lost the place or its style")
+local fields = drawn.fakes[1].ov
+assert(fields.missingGlow and C.Preview.Render(preview, "buf", 400, 200).fakes[1].ov == fields, "an unchanged preview rebuilt the choices or lost the owner's settings")
+local trial = { slot = "buf", key = "b33", fields = { glowStyle = 4, missingGlow = false } }
+C.Preview.Render(preview, "buf", 400, 200, nil, "spellPreview", trial)
+assert(drawn.fakes[1].ov.glowStyle == 4 and drawn.fakes[1].ov.missingGlow, "hovering the style source changed the wrong settings")
+assert(C.Preview.Render(preview, "buf", 400, 200).fakes[1].ov.glowStyle == 3, "the trial style stuck")
+C.Preview.Release(preview)
+C.Auras.Sync("buf")
+local same, after = SharedButton()
+assert(after == record and same == button, "same style rebuilt the place")
+options.b33.auraGlow, options.b31.auraGlow = false, true
+Choose(options)
+assert(not SharedButton().gOn, "an explicit off did not override the owner")
+options.b33 = nil
+Choose(options)
+assert(not SharedButton().gOn, "an unconfigured style source inherited the owner's glow")
+options.b31.shareStyle = ""
+Choose(options)
+assert(SharedButton().gOn and not SharedButton().durOn, "owner appearance not restored")
 -- The menu's canvas shows a situation of a follower on the place it takes.
 assert(Choose({ b33 = { share = "b34" } }) == "b31 b33")
 local stage = CreateFrame("Frame", nil, UIParent)

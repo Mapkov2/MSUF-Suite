@@ -4,6 +4,21 @@ local C = P.CDM
 -- Bind editor labels and expose the selected layout cells to the preview.
 local Preview, K, KIND, min = C.Preview, C.Const, C.Const.KIND, math.min
 
+-- A preview icon also reads the owner's visibility and identity. Reuse its
+-- combined choices until the bar content or a dropdown trial changes.
+function Preview.PlaceChoice(item, own, look)
+    if item.fields and item.own == own and item.look == look then return item.fields end
+    local fields = {}
+    for k, v in pairs(own or C.EMPTY) do
+        if not NS.CDM.PLACE_STYLE_FIELDS[k] then fields[k] = v end
+    end
+    for k, v in pairs(look or C.EMPTY) do
+        if NS.CDM.PLACE_STYLE_FIELDS[k] then fields[k] = v end
+    end
+    item.own, item.look, item.fields = own, look, fields
+    return fields
+end
+
 ------------------------------------------------------------------ menu glow sample
 -- The dropdown borrows one painted menu region. Never follow a live entry:
 -- the editor can be showing a different spec or an unlearned spell.
@@ -50,7 +65,9 @@ function Preview.SetGlowFocus(holder, slot, key, style, reflow)
     if holder.shown and holder.slot == slot and key and (style == 0 or K.GLOW[style])
         and not C.state.inCombat and not NS.InCombat() then
         for i = 1, holder.count do
-            if holder.keys[i] == key then return PaintGlowFocus(holder, i, style, reflow) end
+            local owner = holder.keys[i]
+            local source = holder.placeStyles and holder.placeStyles[owner]
+            if (source and source.key or owner) == key then return PaintGlowFocus(holder, i, style, reflow) end
         end
     end
     Preview.ClearGlowFocus(holder)

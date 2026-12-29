@@ -367,14 +367,9 @@ function Preview.Simulate(on)
 end
 
 ------------------------------------------------------------------ options canvas
--- One holder per parent frame, reused: standalone icons (kinds 1 and 2) or
--- simple rows (kind 3), in bar order with the cooldown layout math
--- (Layout.Offsets; aura bars without their player and target parts).
--- The options page lays its own mouse buttons over the drawing and reads,
--- after each Render: holder.count (items drawn), holder.kind, holder.items[i]
--- (the icon or row region), holder.keys[i] (the entry key, false for a
--- sample icon of an empty bar) and holder.dim[i] (unlearned or sample).
--- Plain table fields written in place: no widget call, nothing allocated.
+-- Reuse one holder per parent for icons or rows in Layout.Offsets order.
+-- Options positions mouse buttons using count, kind, items, keys (false
+-- for samples) and dim (unlearned or sample). Keys keep the place owner.
 local keyScratch, describe = {}, {}
 
 local function Holder(parent)
@@ -422,7 +417,7 @@ end
 -- unlearned spells included, sample icons for an empty bar.
 local function Content(slot, kind, holder)
     local keys
-    keys, holder.hosts = C.Resolve.PlaceKeys(slot, keyScratch)
+    keys, holder.hosts, holder.placeStyles = C.Resolve.PlaceKeys(slot, keyScratch)
     -- The choices in effect for this specialization, as the live bars read them.
     local spells = C.Choices()
     local itemKeys, dim, textures, names = holder.keys, holder.dim, holder.textures, holder.names
@@ -439,7 +434,8 @@ local function Content(slot, kind, holder)
         end
         local ov = spells[key]
         if type(ov) == "table" and ov.icon then tex = ov.icon end
-        -- A bar's own name for the spell (barText) shows in the samples too.
+        local source = holder.placeStyles and holder.placeStyles[key]
+        if source then ov = spells[source.key] end
         if type(ov) == "table" and ov.barText and ov.barText ~= "" then name = ov.barText end
         n = n + 1
         textures[n], names[n] = tex or QUESTION, name or ""
@@ -589,8 +585,15 @@ function Preview.FocusGlow(parent, slot, key, style)
     Preview.SetGlowFocus(canvases[parent], slot, key, style, Reflow)
 end
 
+local function Choice(holder, key, choices)
+    local trial, source = holder.spellPreview, holder.placeStyles and holder.placeStyles[key]
+    local own = trial and trial.key == key and trial.fields or choices[key]
+    if not source then return own end
+    return Preview.PlaceChoice(source, own, trial and trial.key == source.key and trial.fields or choices[source.key])
+end
 local function Icons(holder, view, count, slot)
     local icons, fakes, out, textures = holder.icons, holder.fakes, holder.out, holder.textures
+    local choices = holder.editor and holder.editor.choices or C.Choices()
     for i = 1, count do
         local icon = icons[i]
         if not icon then
@@ -613,8 +616,7 @@ local function Icons(holder, view, count, slot)
         if fake.sampleView ~= view then icon.esEntry = nil end
         fake.sampleView, fake.blank = view, key and key:sub(1, 1) == "x"
         local entry = not holder.editor and key and C.entries[key] or false
-        local ov = key and (holder.editor and holder.editor.choices or C.Choices())[key] or EMPTY
-        if holder.spellPreview and holder.spellPreview.key == key then ov = holder.spellPreview.fields end
+        local ov = key and Choice(holder, key, choices) or EMPTY
         if type(ov) ~= "table" then ov = EMPTY end
         local pick = ov.potionItem or 0
         local texture = pick > 0 and C.DisplayRules.PotionTexture(ov, entry) or textures[i]
@@ -654,8 +656,7 @@ end
 local function Rows(holder, view, count)
     local choices = holder.editor and holder.editor.choices or C.Choices()
     for i = 1, count do
-        local ov = choices[holder.keys[i]]
-        if holder.spellPreview and holder.spellPreview.key == holder.keys[i] then ov = holder.spellPreview.fields end
+        local ov = Choice(holder, holder.keys[i], choices)
         if type(ov) ~= "table" then ov = EMPTY end
         local row = C.AuraButtons.Sample(holder, holder.rows[i], view, ov, holder.textures[i], holder.names[i])
         holder.rows[i] = row
@@ -728,6 +729,7 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKe
     if choiceKey then view = C.Settings.PreviewChoice(view, slot, choiceKey, choiceValue) end
     local kind = view.kind or KIND.COOLDOWN
     if holder.editor ~= editor then holder.editor, holder.editorRows, holder.cSlot = editor, nil, nil end
+    if editor or classSample then holder.hosts, holder.placeStyles = nil, nil end
     if editor then
         local rows = editor.bars[slot] or EMPTY
         if holder.editorRows ~= rows then

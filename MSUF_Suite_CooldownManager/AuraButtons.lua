@@ -68,6 +68,7 @@ local Glows, Looks, SQUARE = C.AuraGlows, C.AuraLooks, K.SQUARE
 local Edges, NewGlow, NewStack, BindStack = Glows.Edges, Glows.NewGlow, Glows.NewStack, Glows.BindStack
 local ApplyGlow, ApplyStack, ApplyCombatGate = Glows.ApplyGlow, Glows.ApplyStack, Glows.ApplyCombatGate
 local NewPandemic, ApplyPandemic = Glows.NewPandemic, Glows.ApplyPandemic
+local ApplyStackColors = C.StackColors.Apply
 
 -- Countdown options for Blizzard's aura bindings live in Const.
 local TextOpts = K.DurationText
@@ -475,14 +476,14 @@ end
 -- Unbound (initializeFrame) it prepares what the binding takes. Hidden text
 -- is never bound: a bound one is cleared, then hidden by hand.
 local function ApplyEntry(rec, part, entry, dry)
-    if C.StackColors.Apply(rec, part, entry, dry) then return true end
+    entry = entry.placeStyle or entry
+    if ApplyStackColors(rec, part, entry, dry) then return true end
     -- A stand-in came or went under a skinned slot (showMissing).
     if part.skinned and part.clip ~= Clipped(rec, part) then
         if dry then return true end
         PaintSkin(rec, part, rec.lk, part.button, part.icon)
     end
-    local ov = entry.ov or EMPTY
-    local cd = part.cd
+    local ov, cd = entry.ov or EMPTY, part.cd
     if cd and rec.role == "icon" then
         local mode = rec.view and rec.view.numbers and HIDDEN_SWIPE or ov.swipe or NORMAL_SWIPE
         if part.swipe ~= mode then
@@ -628,7 +629,8 @@ local function Bind(rec, part, k)
         Tracking.BindAura(rec, part)
     end
     if part.dur and part.durOn and not part.external then
-        local ov = (rec.entry[k] or NO_ENTRY).ov or EMPTY
+        local entry = rec.entry[k] or NO_ENTRY
+        local ov = (entry.placeStyle or entry).ov or EMPTY
         local opts = TextOpts(ov.threshold, ov.tenthsSeconds, ov.thresholdColor)
         button:SetDurationText(part.dur, opts)
         part.textOpts = opts

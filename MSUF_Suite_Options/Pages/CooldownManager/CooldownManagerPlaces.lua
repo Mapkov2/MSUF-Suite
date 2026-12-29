@@ -5,8 +5,7 @@ local _, P = ...
 -- small icon on a shared place, and the popover's row, which stores the
 -- others' keys in the choice `share` of the buff that owns the place. Which
 -- buffs can share, and why another one cannot, is the runtime's rule
--- (Resolve.Places). The look is the owner's: the other buffs' popovers keep
--- only the rows that still work there and lead to the owner's.
+-- (Resolve.Places). The owner can borrow the active display of one member.
 local Page, CDM, Tr = P.CDMPage, P.Suite.CDM, P.Tr
 if not Page then return end
 local ID, S = Page.ID, P.S
@@ -126,11 +125,19 @@ function Page.CanShare(key)
     end
     return false
 end
--- The buff whose place shows `key`, nil on a place of its own: also while the
--- owner is away, then the runtime gives everyone their own place.
+-- The configured place, even while the owner's talents keep it off the bar.
+function Page.SharedPlace(key)
+    if Places() then return places.hosts[key] end
+end
+local function StyleKey(owner)
+    return CDM.PlaceStyleKey(owner, Page.SpellFields(owner), places.hosts, places.away)
+end
 function Page.PlaceOwner(key)
-    local owner = Places() and places.hosts[key]
-    return owner ~= key and owner and not places.away[owner] and owner or nil
+    local owner = Page.SharedPlace(key)
+    if not owner or places.away[owner] then return end
+    local style = StyleKey(owner)
+    if owner ~= key then return owner, style end
+    if style ~= owner then return nil, style end
 end
 -- What an entry's own look dresses on the action bars, also on another one's
 -- place: its glow and its countdown there (ActionGlows.lua).
@@ -142,9 +149,13 @@ function Page.OnActionBars(key, fields)
     if part == "glow" then return fields.actionAuraGlow ~= AURA_GLOW.HIDE end
     return shown == AURA.FULL or shown == AURA.TIME
 end
--- Whether a popover row has no effect because the place's owner sets it.
+-- The source edits the active look. The owner still edits tracking and missing states.
 function Page.SetByOwner(field, fields)
-    return Page.popover.placeOwner ~= nil and not (field.key == "share" or field.section.onPlace or Page.OnActionBars(field.key, fields))
+    local pop = Page.popover
+    if not pop.placeStyle or field.key == "share" or field.key == "shareStyle" or field.section.onPlace then return false end
+    if Page.OnActionBars(field.key, fields) then return false end
+    if CDM.PLACE_STYLE_FIELDS[field.key] then return pop.key ~= pop.placeStyle end
+    return pop.placeOwner ~= nil
 end
 
 -- The followers a buff names: the ones on its place, and names that have no
@@ -179,20 +190,24 @@ end
 -- Nobody clears the choice, or is stored where a clear would bring a shared one back.
 local function Store(edits)
     if P.Combat() then return Page.Fail("Finish combat before editing the suite") end
-    local spells = CDM.Codec.DecodeSpells(P.Get(ID, "spellsData"))
+    local spells, lists = Page.EditSpells()
     local map = Page.SpellEditMap(spells, true)
     if not map then return Page.Fail("Your specialization is not known yet.") end
     for owner, list in pairs(edits) do
         local text = table.concat(list, " ")
         if text == "" and not Page.StoresOff(owner, "share") then text = nil end
         local fields = map[owner] or {}
+        local source = (Page.SpellFields(owner) or EMPTY).shareStyle
+        if source and source ~= "" and not (" " .. (text or "") .. " "):find(" " .. source .. " ", 1, true) then
+            fields.shareStyle = Page.StoresOff(owner, "shareStyle") and "" or nil
+        end
         fields.share = text
         map[owner] = next(fields) and fields or nil
     end
     local count = 0
     for _ in pairs(map) do count = count + 1 end
     if count > CDM.LIMITS.spells then return Page.Fail("Too many spell choices.") end
-    local ok, reason = Page.Commit("Share this place", nil, spells)
+    local ok, reason = Page.Commit("Share this place", lists, spells)
     if not ok then Page.Fail(reason) end
 end
 -- `other` moves to the place that shows `key` and brings the buffs on its own.
@@ -258,12 +273,13 @@ end
 local function TileEnter(self)
     local entry = places.byKey[self.key]
     ShowTip(self, entry and Page.Plain(entry.name) or self.key,
-        Tr(self.index > 1 and "Click: it gets its own place back." or "The place, its glow and its text settings are this buff's."))
+        Tr(self.index > 1 and "Click: it gets its own place back." or "This buff sets the position."))
 end
 -- To the buff whose look the place has: its row in the Spells list, or this
 -- popover where the list does not show it.
-local function EditOwner()
-    local key, grid = Places() and places.hosts[Page.popover.key], Page.ui and Page.ui.grid
+local function EditStyle()
+    local owner = Page.SharedPlace(Page.popover.key)
+    local key, grid = owner and StyleKey(owner), Page.ui and Page.ui.grid
     local entry, tile = key and places.byKey[key], grid and grid:Tile(key)
     if not entry or P.Combat() or not Page.FlushPopoverInputs() then return end
     if tile and tile:IsVisible() then
@@ -281,8 +297,8 @@ local function MenuEnter(self)
     ShowTip(self, Tr("Add a buff"), Tr("It shows here instead of on a place of its own."))
 end
 
-local ICON, ARROW, GAP, SMALL = 24, 16, 2, 20
--- A gold frame marks the buff whose look the place has, here and in the row.
+local ICON, ARROW, GAP, SMALL = 24, 16, 2, 18
+-- The first icon owns the position, even when it borrows another look.
 local function GoldEdge(owner, icon)
     local edge, color = owner:CreateTexture(nil, "BACKGROUND"), P.T.colors.warning
     edge:SetPoint("TOPLEFT", icon, "TOPLEFT", -2, 2)
@@ -317,47 +333,86 @@ function Page.ShareControls(row, x)
     row.note:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, 0)
     row.note:SetWidth(row:GetWidth())
     row.note:SetWordWrap(true)
-    -- Whose look the place has, and from another buff's popover the two ways out.
+end
+
+local function SetStyle(owner, value)
+    local ok, reason = Page.SetSpellField(owner, "shareStyle", value)
+    if not ok then Page.Fail(reason) end
+end
+function Page.ResetPlaceStyle()
+    local owner = Page.SharedPlace(Page.popover.key)
+    if owner then SetStyle(owner, nil) end
+end
+local function OpenStyle(self)
+    local pop = Page.popover
+    if P.Combat() or not Page.FlushPopoverInputs() then return end
+    local key, slot, scope, spec = pop.key, Page.selected, Page.spellSpecScope, Page.Spec()
+    local owner = Page.SharedPlace(key)
+    if not owner or places.away[owner] then return end
+    local items = {}
+    for i, member in ipairs(Group(owner)) do
+        local entry = places.byKey[member]
+        items[i] = { value = member, text = Page.Plain(entry.name) or member, translate = false,
+            icon = entry.texture, disabled = places.away[member] == true }
+    end
+    Page.dropdownOpen = true
+    P.W.OpenDropdown(self, items, StyleKey(owner), function(member)
+        if P.Combat() or not pop:IsShown() or pop.key ~= key or slot ~= Page.selected or scope ~= Page.spellSpecScope
+            or spec ~= Page.Spec() or Page.SharedPlace(key) ~= owner or places.hosts[member] ~= owner
+            or places.away[owner] or places.away[member] then return end
+        if member == owner then member = Page.StoresOff(owner, "shareStyle") and "" or nil end
+        SetStyle(owner, member)
+    end)
+end
+function Page.ShareStyleControls(row, x)
+    local choice = Page.Chevron(Page.Button(row, "", 150, 22, OpenStyle))
+    choice:SetPoint("LEFT", row, "LEFT", x, 0)
+    choice.icon = P.Suite.PrepareIconTexture(choice:CreateTexture(nil, "ARTWORK"), true)
+    choice.icon:SetSize(SMALL, SMALL)
+    choice.icon:SetPoint("LEFT", choice, "LEFT", 3, 0)
+    local label = P.HM.GetControlLabel(choice)
+    if label then
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", choice.icon, "RIGHT", 4, 0)
+        label:SetPoint("RIGHT", choice.chevron, "LEFT", -2, 0)
+        label:SetJustifyH("LEFT")
+    end
+    row.choice = choice
     local look, width = CreateFrame("Frame", nil, row), row:GetWidth()
     look:SetWidth(width)
-    look.icon = P.Suite.PrepareIconTexture(look:CreateTexture(nil, "ARTWORK"), true)
-    look.icon:SetSize(SMALL, SMALL)
-    look.icon:SetPoint("TOPLEFT", look, "TOPLEFT", 2, -2)
-    GoldEdge(look, look.icon)
-    look.text = Page.Label(look, "GameFontHighlightSmall", "")
-    look.text:SetWidth(width - SMALL - 10)
+    look:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, 0)
+    look.text = Page.Label(look, "GameFontDisableSmall", "", "muted")
+    look.text:SetPoint("TOPLEFT", look, "TOPLEFT", 0, 0)
+    look.text:SetWidth(width)
     look.text:SetWordWrap(true)
-    look.edit = Page.Button(look, "", (width - 8) / 2, 24, EditOwner)
+    look.edit = Page.Button(look, "", (width - 8) / 2, 24, EditStyle)
     look.edit:SetPoint("BOTTOMLEFT", look, "BOTTOMLEFT", 0, 6)
     look.own = Page.Button(look, "Own place again", (width - 8) / 2, 24, OwnPlace)
-    look.own:SetPoint("LEFT", look.edit, "RIGHT", 8, 0)
+    look.own:SetPoint("BOTTOMRIGHT", look, "BOTTOMRIGHT", 0, 6)
     for _, button in ipairs({ look.edit, look.own }) do
         Page.FitSpellCaption(button)
         Page.ForwardWheel(button, Page.popover.scroll)
     end
     row.look = look
 end
--- The line under the row of a shared place; its height, 0 for a place of one buff.
-local function PaintLook(row, group, key)
-    local look, entry = row.look, #group > 1 and places.byKey[group[1]]
-    look:SetShown(entry ~= nil and entry ~= false)
-    row.gold:SetShown(look:IsShown())
-    if not look:IsShown() then return 0 end
-    local name, other = Page.Plain(entry.name) or group[1], group[1] ~= key
-    SetIcon(look.icon, entry.texture)
-    Page.SetRaw(look.text, format(Tr(places.away[group[1]] and "%s is off with your current talents. Until it is back, each buff has its own place and look."
-        or other and "Shows on the place of %s. Look, glow and text are set there."
-        or "All of them use the look, glow and text of %s."), name))
-    look.edit:SetShown(other)
-    look.own:SetShown(other)
-    if other then ButtonText(look.edit, format(Tr("Edit %s"), name)) end
-    local textHeight = ceil(look.text:GetStringHeight() or 12)
-    look.text:SetPoint("TOPLEFT", look, "TOPLEFT", SMALL + 10, -max(0, floor((SMALL + 4 - textHeight) / 2)))
-    local height = max(SMALL + 4, textHeight) + (other and 36 or 4)
-    look:SetHeight(height)
-    look:ClearAllPoints()
-    look:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, other and 0 or -row.noteHeight)
-    return height
+function Page.PaintShareStyle(row)
+    local key, look = Page.popover.key, row.look
+    local owner = places.hosts[key]
+    local source, own = StyleKey(owner), Page.OwnSpellFields(owner)
+    local entry = places.byKey[source]
+    local name = Page.Plain(entry.name) or source
+    Page.SetRaw(row.label, Tr(row.field.label))
+    row.reset:SetShown(own ~= nil and own.shareStyle ~= nil)
+    row.choice:SetEnabled(not places.away[owner])
+    ButtonText(row.choice, name)
+    SetIcon(row.choice.icon, entry.texture)
+    Page.SetRaw(look.text, format(Tr(places.away[owner] and "%s is off with your current talents. Until it is back, each buff has its own place and look."
+        or "All buffs use the glow, text and borders of %s, even when it’s inactive."), name))
+    look.edit:SetShown(source ~= key)
+    look.own:SetShown(owner ~= key)
+    if source ~= key then ButtonText(look.edit, format(Tr("Edit %s"), name)) end
+    row.noteHeight = ceil(look.text:GetStringHeight() or 12) + ((source ~= key or owner ~= key) and 36 or 4)
+    look:SetHeight(row.noteHeight)
 end
 -- The place that shows the popover's buff; + while the bar has another buff.
 function Page.PaintShare(row)
@@ -378,5 +433,5 @@ function Page.PaintShare(row)
     local own = group[1] == key
     Page.SetRaw(row.note, own and Tr(row.field.help) or "")
     row.noteHeight = own and ceil(row.note:GetStringHeight() or 12) + 2 or 0
-    row.noteHeight = row.noteHeight + PaintLook(row, group, key)
+    row.gold:SetShown(#group > 1)
 end

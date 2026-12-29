@@ -185,14 +185,16 @@ local function SpellLinks(grid, frame, width)
         links:SetShown(tile ~= nil)
         if not tile then return end
         Page.SetRaw(name, Page.Plain(tile.name) or tile.key)
-        local ov = Page.EffectiveSpells()[tile.key]
-        local style = type(ov) == "table" and ov.glowStyle
+        local spells = Page.EffectiveSpells()
+        local owner, source = Page.PlaceOwner(tile.key)
+        local ov, look = spells[tile.key], spells[source or tile.key]
+        local style = type(look) == "table" and look.glowStyle
         local glows = rules[CDM.KEYS.ess.glowStyle].choices
         -- Built-in aura lists have no style setting. Like K.GlowSpec,
         -- fall back to Blizzard alert unless this spell has its own style.
         local styleKey = CDM.KEYS[Page.selected].glowStyle
         if styleKey and (not style or style == 0) then style = P.Get(ID, styleKey) end
-        Page.SetRaw(grid.glow.value, Page.PlaceOwner(tile.key) and Page.PlaceText(tile) or Tr(glows[style] or glows[1]))
+        Page.SetRaw(grid.glow.value, owner and source ~= tile.key and Page.PlaceText(tile) or Tr(glows[style] or glows[1]))
         local soundKey = "sound"
         Page.SetRaw(grid.sound.value, Page.SoundLabel(type(ov) == "table" and ov[soundKey] or nil))
         Page.SetRaw(grid.move.value, Page.ShortName(Page.selected))

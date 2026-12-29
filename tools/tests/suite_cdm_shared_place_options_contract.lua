@@ -76,7 +76,7 @@ row = Open("b10")
 assert(row and row:IsShown() and Place(row) == "b10" and row.add:IsShown(), "a buff alone on its place")
 assert(row.field.section.label == "Quick settings" and row.field.section.fields[1] == row.field, "the row comes first")
 assert(row.note:GetText() == "Buffs share this spot, with the one that expires first shown while several are active." and row.noteHeight > 0, "the row explains itself")
-assert(not row.gold:IsShown() and not row.look:IsShown(), "a place of one buff explains whose look it has")
+assert(not row.gold:IsShown() and not Page.popover.rows.shareStyle, "a place of one buff offers a style source")
 -- A debuff between buffs on you: the row stays, and + says why nobody fits.
 local lone = Open("d589")
 assert(lone and lone:IsShown() and lone.add:IsShown(), "the row hides instead of saying why")
@@ -153,9 +153,10 @@ assert(Place(row) == "b11" and Stored("b11") == "a999", "a buff with its own pla
 config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" } } })
 row = Open("b11")
 local owner = "Arcane Intellect"
-assert(row.gold:IsShown() and row.look:IsShown() and row.look.text:GetText() == "Shows on the place of " .. owner
-    .. ". Look, glow and text are set there." and row.note:GetText() == "", tostring(row.look.text:GetText()))
-assert(row.look.edit:IsShown() and row.look.own:IsShown() and row.noteHeight == row.look:GetHeight(), "no way out of another one's place")
+local style = assert(Page.popover.rows.shareStyle, "missing style selector")
+local look = style.look
+assert(row.gold:IsShown() and style:IsShown() and look.text:GetText():find(owner, 1, true) and row.note:GetText() == "", look.text:GetText())
+assert(look.edit:IsShown() and look.own:IsShown() and style.noteHeight == look:GetHeight(), "no way out of another one's place")
 -- Only what still works there: sounds, action-bar glows and talents; nothing under Display.
 local pop, tabs = Page.popover, Page.popover.tabs
 local function On(key) return pop.rows[key] ~= nil and pop.rows[key]:IsShown() end
@@ -164,6 +165,49 @@ for _, key in ipairs({ "timeText", "auraGlow", "swipe", "stackText", "threshold"
     assert(not On(key), key .. " has no effect on another one's place")
 end
 assert(not tabs.display:IsEnabled() and pop.pages.glow:IsShown() and not pop.pages.display:IsShown(), "an empty Display tab opened")
+do
+    local function Pick()
+        Fire(style.choice, "OnClick")
+        return world.Dropdown()
+    end
+    local function Source()
+        return (CDM.EffectiveSpells(CDM.Codec.DecodeSpells(config.spellsData), spec).b10 or {}).shareStyle
+    end
+    local picker, before = Pick(), world.Writes()
+    assert(style.field.label == "Use style from" and picker.current == "b10" and #picker.values == 2)
+    assert(picker.values[1].value == "b10" and picker.values[2].value == "b11" and picker.values[2].icon == 111)
+    world.Combat(true)
+    picker.onSelect("b11")
+    world.Combat(false)
+    assert(not Source() and before == world.Writes(), "style changed in combat")
+    Pick().onSelect("b11")
+    assert(Source() == "b11" and Stored("b10") == "b11" and world.Writes() == before + 1, "wrong place or history")
+    assert(Pick().current == "b11" and look.text:GetText():find("Ice Barrier", 1, true) and On("auraGlow") and On("timeText"))
+    assert(not On("missingGlow") and not On("auraUnit") and not look.edit:IsShown() and look.own:IsShown())
+    row = Open("b10")
+    assert(not On("auraGlow") and On("missingGlow") and look.edit:IsShown() and not look.own:IsShown())
+    away.b11 = true
+    Open("b10")
+    local fallback = Pick()
+    assert(fallback.current == "b10" and fallback.values[2].disabled and On("auraGlow"), "an unavailable style source is still selected")
+    away.b11 = nil
+    Open("b10")
+    assert(Pick().current == "b11" and Source() == "b11", "a temporary talent change erased the selection")
+    Fire(look.edit, "OnClick")
+    assert(pop.key == "b11", "Edit opened the place owner instead of the selected style")
+    Fire(pop.spec, "OnClick")
+    Pick().onSelect("b10")
+    assert(Source() == "" and not On("auraGlow"), "per-spec owner lost to inherited style")
+    Fire(style.reset, "OnClick")
+    assert(Source() == "b11" and Stored("b10") == "b11", "style reset changed membership")
+    Fire(pop.all, "OnClick")
+    row = Open("b10")
+    local stale = Pick()
+    Fire(row.tiles[2], "OnClick")
+    assert(not Source() and not On("shareStyle") and On("auraGlow"), "removed source still controls the style")
+    stale.onSelect("b11")
+    assert(not Source(), "a stale dropdown restored a removed source")
+end
 -- An action-bar glow of its own keeps its style, color and stacks.
 config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" }, b11 = { actionGlowSpell = 1459 } } })
 Open("b11")
@@ -184,24 +228,24 @@ away.b10 = nil
 -- settings work, and the row says so.
 away.b10 = true
 row = Open("b11")
-assert(On("timeText") and On("swipe") and tabs.display:IsEnabled() and row.look:IsShown()
-    and row.look.text:GetText() == owner .. " is off with your current talents. Until it is back, each buff has its own place and look.",
-    "an owner that is off hid settings that work: " .. tostring(row.look.text:GetText()))
+assert(On("timeText") and On("swipe") and tabs.display:IsEnabled() and style:IsShown() and not style.choice:IsEnabled()
+    and look.text:GetText() == owner .. " is off with your current talents. Until it is back, each buff has its own place and look.",
+    "an owner that is off hid settings that work: " .. tostring(look.text:GetText()))
 assert(not Page.PlaceOwner("b11"), "the Spells page still names the owner's glow")
 away.b10 = nil
 -- Edit goes to the owner, Own place again takes the buff off the place.
 row = Open("b11")
-Fire(row.look.edit, "OnClick")
+Fire(look.edit, "OnClick")
 assert(pop:IsShown() and pop.key == "b10" and not Page.pendingSpellEntry, "Edit did not open the owner: " .. tostring(pop.key))
 row = pop.rows.share
-assert(row.look:IsShown() and row.look.text:GetText() == "All of them use the look, glow and text of " .. owner .. "."
-    and not row.look.edit:IsShown() and not row.look.own:IsShown() and row.note:GetText() ~= "", "the owner does not say that its look counts")
+assert(style:IsShown() and look.text:GetText():find(owner, 1, true)
+    and not look.edit:IsShown() and not look.own:IsShown() and row.note:GetText() ~= "", "the owner does not say that its look counts")
 assert(On("timeText") and On("swipe") and On("glowStyle") and tabs.display:IsEnabled() and pop.pages.display:IsShown(), "the owner lost settings")
 row = Open("b11")
 writes = world.Writes()
-Fire(row.look.own, "OnClick")
+Fire(look.own, "OnClick")
 assert(Stored("b10") == nil and Place(row) == "b11" and world.Writes() == writes + 1, "Own place again left the buff there")
-assert(On("timeText") and On("swipe") and tabs.display:IsEnabled() and not row.look:IsShown(), "its settings did not come back")
+assert(On("timeText") and On("swipe") and tabs.display:IsEnabled() and not style:IsShown(), "its settings did not come back")
 -- Followers that are not on this bar now (another specialization's) stay stored, and they count.
 config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11 a999" }, a77 = { share = "a998" } }, specs = {} })
 row = Open("b10")
