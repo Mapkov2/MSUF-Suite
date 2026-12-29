@@ -177,7 +177,22 @@ do
     assert(F.S.Set("objectives", "dockBelowMinimap", true))
     assert(gap.data.enabled() and gap.data.set(500) and F.S.Config("objectives").minimapDockGap == rule.max,
         "the gap field must write within the rule's range")
-    assert(gap.data.set(rule.default) and F.S.Set("objectives", "dockBelowMinimap", false))
+    -- Attached, the game places the tracker by the gap alone (O.AnchorTracker): X and Y are locked, like the gap while it
+    -- is detached. Without a Suite minimap there is nothing to attach to, and they place it again.
+    local fields, minimap = trackerGeo.values.fields, F.S.MinimapDock
+    EventRegistry.TriggerEvent = EventRegistry.TriggerEvent or function() end
+    local function Open(want, state)
+        for _, key in ipairs({ "x", "y" }) do
+            assert(fields[key].data.enabled() == want, ("the tracker's %s field is %s %s"):format(key, want and "locked" or "open", state))
+        end
+    end
+    Open(true, "without a Suite minimap")
+    minimap.SetMap(F.Widget("Frame"))
+    Open(false, "while the tracker hangs below the minimap")
+    assert(F.S.Set("objectives", "dockBelowMinimap", false))
+    Open(true, "while the tracker is detached")
+    minimap.SetMap(nil)
+    assert(gap.data.set(rule.default))
     trackerGeo:Select(nil, true)
     assert(trackerGeo:Focus("minimapDockGap", "tracker") == "tracker", "a search for the gap does not select the tracker")
     local record = registries.objectives.registry.Setting("minimapDockGap")

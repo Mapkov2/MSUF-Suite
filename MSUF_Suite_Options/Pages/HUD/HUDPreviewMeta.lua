@@ -9,7 +9,8 @@ local _, P = ...
 --     part = the registry part it selects;
 --     move = { x = key, y = key }: drag and arrow keys write them; screen = true: screen offsets (exact numbers
 --         in the selection bar; on screen MSUF Edit Mode moves it; the sample has no screen to drag on); docked = the gap
---         below the dock (the "Gap" field, open while the setting dockedWhen is on);
+--         below the dock (the "Gap" field, open while the setting dockedWhen is on); docked() = whether the dock
+--         places the object now, which locks X and Y;
 --     resize = { width = key, height = key, size = key }: grips; font = true: size is a font size (the grip
 --         scales the text); layer = key: z-order; grow = the point that stays while a grip resizes (the
 --         runtime anchor; "@<key>" = the anchor setting); limits = "catalog" (the rule's min/max) or the clamp
@@ -28,9 +29,12 @@ local function ForcesUnit(_, axis)
     return math.max(1, ((tonumber(P.Get("objectives", "width")) or 310) - 22) / 100)
 end
 
+-- As O.AnchorTracker: without a Suite minimap to hang from, X and Y place an attached tracker.
+local function TrackerDocked() return P.Get("objectives", "dockBelowMinimap") == true and P.S.MinimapDock.Anchor() ~= nil end
+
 local function Objectives() return {
     tracker = { part = "tracker", move = { x = "x", y = "y", docked = "minimapDockGap" }, screen = true,
-        dockedWhen = "dockBelowMinimap", resize = { width = "width" }, grow = "TOPRIGHT",
+        dockedWhen = "dockBelowMinimap", docked = TrackerDocked, resize = { width = "width" }, grow = "TOPRIGHT",
         limits = "catalog", note = "height is the maximum (the tracker grows with its content up to it): a number field" },
     heading = { part = "heading", resize = { size = "titleSize" }, font = true, grow = "TOPLEFT", limits = "catalog" },
     groupHeading = { part = "groupHeadings", resize = { size = "sectionSize" }, font = true, grow = "TOPLEFT",

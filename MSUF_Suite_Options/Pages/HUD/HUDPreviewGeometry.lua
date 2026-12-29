@@ -330,6 +330,7 @@ local function AddField(geo, key, kind, entry)
             enabled = function()
                 return (not entry.enabled or entry.enabled()) and P.RuleEnabled(module, rule, nil, false, true)
                     and (kind ~= "docked" or P.Get(module, entry.dockedWhen) == true)
+                    and not ((kind == "x" or kind == "y") and entry.docked and entry.docked())
             end,
             label = Tr(kind == "size" and entry.font and "Font size" or LABELS[kind]),
             set = function(value) return geo:Write({ [key] = value }) end })
