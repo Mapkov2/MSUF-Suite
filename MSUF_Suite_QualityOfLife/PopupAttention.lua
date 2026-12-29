@@ -352,6 +352,7 @@ local function Preview(self)
         text:SetPoint("CENTER", frame, "CENTER", 0, 0)
         S.SetFont(text, nil, 14, "OUTLINE")
         text:SetText(S.Text("Dialog position"))
+        frame.text = text
         self.preview = frame
     end
     -- The sample shows the saved destination even before the custom position
@@ -403,6 +404,11 @@ function M:Enable()
 end
 
 function M:Refresh()
+    if self.fontRevision ~= S.FontRevision then
+        self.fontRevision = S.FontRevision
+        for _, label in pairs(self.qualityLabels) do S.SetFont(label, nil, 10, "OUTLINE") end
+        if self.preview then S.SetFont(self.preview.text, nil, 14, "OUTLINE") end
+    end
     Repaint(self)
     Preview(self)
 end

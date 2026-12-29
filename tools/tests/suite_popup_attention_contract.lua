@@ -214,6 +214,12 @@ gone:Hide()
 popup.context.events.GET_ITEM_INFO_RECEIVED(popup, "GET_ITEM_INFO_RECEIVED", 12, true)
 Check(not popup.context.events.GET_ITEM_INFO_RECEIVED and not popup.qualityLabels[gone],
     "a hidden toast kept waiting or was labelled")
+-- The labels stay with Blizzard's toast frames for the session, so a new shared font has to reach them.
+S.SetFont = function(region, _, ...) region:SetFont("Second.ttf", ...) end
+S.FontRevision = 2
+popup:Refresh()
+Check(label.shown and label.font[1] == "Second.ttf" and popup.qualityLabels[late].font[1] == "Second.ttf",
+    "an existing quality name kept the old font")
 popup.config.lootQualityName = false
 popup:Refresh()
 Check(not label.shown, "turning the quality name off kept a visible label")
@@ -380,6 +386,10 @@ Check(popup.preview and popup.preview.shown and spec.getFrame() == popup.preview
 popup.config.minHeight = 150
 popup:Refresh()
 Check(popup.preview.height == 150, "the sample ignored the minimum height")
+S.SetFont = function(region, _, ...) region:SetFont("Third.ttf", ...) end
+S.FontRevision = 3
+popup:Refresh()
+Check(popup.preview.text.font[1] == "Third.ttf", "the open sample kept the old font")
 popup.config.minHeight = 0
 point, relative, relativePoint, x, y = popup.preview:GetPoint(1)
 Check(point == "CENTER" and x == 50 and y == 80, "the sample ignored the saved position")

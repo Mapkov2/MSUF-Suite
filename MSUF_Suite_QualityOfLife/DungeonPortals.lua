@@ -336,6 +336,12 @@ local function ScalePopup(self, opening)
     self.appliedPopupScale = scale
 end
 
+local function PopupFont(self)
+    if self.fontRevision == S.FontRevision then return end
+    self.fontRevision = S.FontRevision
+    S.SetStyledFont(self.popup.label, S.GlobalFontPath(), 13, "OUTLINE", 1, true, 70, 1)
+end
+
 local function Popup(self, spell)
     if not self.popup then
         local frame = S.CreateFrame("Frame", nil, self.host, "SecureHandlerBaseTemplate")
@@ -350,7 +356,6 @@ local function Popup(self, spell)
         frame.label = S.CreateFontString(frame, nil, "OVERLAY")
         frame.label:SetPoint("LEFT", frame.cast, "RIGHT", 10, 0)
         frame.label:SetWidth(204)
-        S.SetStyledFont(frame.label, S.GlobalFontPath(), 13, "OUTLINE", 1, true, 70, 1)
         local close = S.CreateFrame("Button", nil, frame, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", 0, 0)
         close:SetScript("OnClick", function() frame:Hide() end)
@@ -362,6 +367,7 @@ local function Popup(self, spell)
     self.popup.cast.spellID = spell.id
     self.popup.cast:SetAttribute("spell", spell.id)
     self.popup.cast.icon:SetTexture(spell.icon)
+    PopupFont(self)
     self.popup.label:SetText(spell.destination or spell.name)
     ScalePopup(self, true)
     if self.popup:IsShown() then Cooldowns(self) else self.popup:Show() end
@@ -560,7 +566,10 @@ function M:Refresh()
     self.paused = nil
     if self.onDemand then return self:Rescan() end
     Watch(self)
-    if self.popup and self.config.joinPopup then ScalePopup(self, false) end
+    if self.popup and self.config.joinPopup then
+        PopupFont(self)
+        ScalePopup(self, false)
+    end
     self:PlaceButton(S.Config("minimap"))
     CopyMinimap(self)
     self:Rescan()

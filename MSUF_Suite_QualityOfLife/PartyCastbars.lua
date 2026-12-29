@@ -165,6 +165,10 @@ end
 
 function Module:Refresh()
     if not self.api then return end
+    if self.fontRevision ~= S.FontRevision then
+        self.fontRevision = S.FontRevision
+        for _, row in pairs(self.rows) do S.SetFont(row.label, nil, 10, "OUTLINE") end
+    end
     self.api.SetPlayerSpellCastColors(self.config.playerColors or "")
     for _, event in ipairs(EVENTS) do
         if self.config.party and NS.Client.SupportsEvent(event) then

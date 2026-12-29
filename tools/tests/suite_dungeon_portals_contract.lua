@@ -67,13 +67,14 @@ C_ChallengeMode = { GetMapUIInfo = function() return nil end, GetMapTable = func
 C_MythicPlus = { RequestMapInfo = function() requests = requests + 1 end }
 C_LFGList = { GetSearchResultInfo = function() return { activityIDs = { 123 } } end,
     GetActivityInfoTable = function() return { categoryID = 2, shortName = "Test Dungeon" } end }
+local globalFont = "First.ttf"
 local S = { Install = function(_, m) module = m end, Public = function(v) return v ~= secret end,
     Finite = function(v) return type(v) == "number" end,
     PublicText = function(v) return type(v) == "string" and v ~= "" and v or nil end,
     Text = function(v) return v end, CreateFrame = Widget,
     CreateTexture = function(parent) return Widget(nil, nil, parent) end,
     CreateFontString = function(parent) return Widget(nil, nil, parent) end,
-    SetStyledFont = function() end, GlobalFontPath = function() return "font" end,
+    SetStyledFont = function(label, font) label.font = font end, GlobalFontPath = function() return globalFont end, FontRevision = 1,
     Config = function() return module.config end }
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
 dofile(root .. "/tools/tests/suite_test_support.lua").QoLSquareShapes(S)
@@ -138,6 +139,10 @@ assert(module.popup.shown and module.popup.cast.attributes.spell == 354464)
 assert(module.context.events.SPELL_UPDATE_COOLDOWN and module.popup.cast.cooldown.duration == secret,
     "the suggestion did not read its cooldown")
 local popup = module.popup
+assert(popup.label.font == "First.ttf")
+globalFont, S.FontRevision = "Second.ttf", 2
+module:Refresh()
+assert(popup.shown and popup.label.font == "Second.ttf", "the open suggestion kept the old font")
 assert(popup.scale == 1)
 module.config.popupScale = 150
 module:Refresh()
@@ -192,6 +197,14 @@ module:Refresh()
 assert(not popup.shown and popup.scaleWrites == 2, "refresh resized a dismissed suggestion")
 Fire("LFG_LIST_JOINED_GROUP", 1)
 assert(module.popup == popup and popup.scale == 1, "the next suggestion missed the reset scale")
+module.config.joinPopup = false
+module:Refresh()
+globalFont, S.FontRevision = "Third.ttf", 3
+module:Refresh()
+module.config.joinPopup = true
+module:Refresh()
+Fire("LFG_LIST_JOINED_GROUP", 1)
+assert(popup.shown and popup.label.font == "Third.ttf", "the next suggestion kept the old font")
 assert(module.popup.shown and module.popup.cast.attributes.spell == 354464,
     "verified native map IDs must work independently of localized text")
 module.popup:Hide()
