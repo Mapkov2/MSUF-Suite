@@ -167,7 +167,9 @@ local function Draw(self)
     PaintGCD(self.gcdFree, c)
     local point = NS.AnchorPoints[c.gcdPoint] or "CENTER"
     self.gcdHost:ClearAllPoints()
-    self.gcdHost:SetPoint(point, UIParent, point, c.gcdX, c.gcdY)
+    local target = c.showGCD and c.gcdDetached and c.gcdFrameAnchor
+    local parent = (target or "") ~= "" and S.MoverParent(self.gcdHost, target, point) or UIParent
+    self.gcdHost:SetPoint(point, parent, point, c.gcdX, c.gcdY)
     self.gcdHost:SetSize(c.gcdSize, c.gcdSize)
     self.gcdHost:SetAlpha(c.gcdOpacity / 100)
 end

@@ -31,6 +31,7 @@ B.Section("lootRolls", "loot_rolls", "Loot roll window", {
     Bool("urgentTimer", "Highlight expiring loot rolls"),
     Number("urgentSeconds", "Loot roll warning threshold (seconds)", 10, 3, 30),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 160, -3000, 3000),
 })

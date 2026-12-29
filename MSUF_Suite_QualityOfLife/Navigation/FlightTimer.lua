@@ -242,12 +242,15 @@ local function Place(self, slot)
     self.slot = slot
     host:ClearAllPoints()
     if slot then
+        if host.suiteAnchorParent then S.MoverParent(host) end
         host:SetScale(slot:GetScale())
         host:SetPoint("TOPLEFT", slot, "TOPLEFT")
         host:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT")
     else
         host:SetScale(c.scale / 100)
-        host:SetPoint("CENTER", UIParent, "CENTER", c.x, c.y)
+        local target = self.active and c.frameAnchor
+        local parent = (target or "") ~= "" and S.MoverParent(host, target, "CENTER") or UIParent
+        host:SetPoint("CENTER", parent, "CENTER", c.x, c.y)
     end
 end
 

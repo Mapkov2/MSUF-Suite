@@ -358,6 +358,14 @@ end
 
 do
     local header, notifications = Widget(), 0
+    S.MoverParent = function(host, key)
+        assert(host == M.host and key == "target")
+        return header
+    end
+    M.config.anchorTarget, M.config.frameAnchor = 1, "target"
+    M:Refresh()
+    assert(M.host.point[2] == header and mover.isEnabled(), "custom anchor disabled the action mover")
+    M.config.frameAnchor = ""
     M.config.anchorTarget, M.config.growth, M.config.scale = 2, 3, 150
     M:Refresh()
     assert(M.host.point[2] == UIParent and mover.isEnabled(), "missing meter lost the screen fallback")

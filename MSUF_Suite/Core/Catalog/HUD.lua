@@ -228,6 +228,7 @@ B.Section("announcements", "layout", "Timing and position", {
     B.Bool("animateBanner", "Fade announcements in and out", true),
     B.Number("scale", "Scale (%)", 100, 60, 160, 5),
     B.Choice("anchor", "Position relative to", 1, { "Top center", "Screen center" }),
+    B.FrameAnchor(),
     B.Number("x", "Horizontal position", 0, -4000, 4000),
     B.Number("y", "Vertical position", -90, -3000, 3000),
 })
@@ -360,6 +361,7 @@ B.Section("questProgress", "layout", "Quest progress timing and position", {
     B.Number("spacing", "Spacing between notices", 5, 0, 20),
     B.Number("width", "Quest notice width", 320, 220, 520, 5),
     B.Number("scale", "Scale (%)", 100, 60, 160, 5),
+    B.FrameAnchor(),
     B.Number("x", "Horizontal position", 0, -4000, 4000),
     B.Number("y", "Vertical position", -238, -2500, 2500),
 })

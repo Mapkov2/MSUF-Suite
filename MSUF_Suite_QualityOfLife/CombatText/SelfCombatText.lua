@@ -95,7 +95,9 @@ local function Layout(self)
     host:SetSize(c.width, c.distance + self.critSize * 2)
     host:ClearAllPoints()
     local point = POINTS[c.point] or "CENTER"
-    host:SetPoint(point, UIParent, point, c.x, c.y)
+    local target = c.frameAnchor
+    local parent = (target or "") ~= "" and S.MoverParent(host, target, point) or UIParent
+    host:SetPoint(point, parent, point, c.x, c.y)
     local upward = c.direction == 1
     for i = 1, CAPACITY do
         local slot = self.slots[i]

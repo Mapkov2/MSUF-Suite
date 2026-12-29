@@ -70,6 +70,7 @@ B.Section("xpBar", "xp_bar", "Experience Bar", {
     Number("fadeIn", "Fade in (seconds)", .25, 0, 2, .05),
     Number("fadeOut", "Fade out (seconds)", .6, 0, 2, .05),
     Choice("point", "Anchor on screen", 2, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -24, -3000, 3000),
     -- The Custom style (choice 4) paints these.
@@ -181,6 +182,7 @@ B.Section("innervateCue", "innervate_cue", "Innervate whisper cue", {
     Number("height", "Alert height", 54, 44, 90),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 180, -3000, 3000),
 })
@@ -207,6 +209,7 @@ B.Section("durabilityAlert", "durability_warning", "Low durability warning", {
     Number("height", "Warning height", 62, 56, 90),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 180, -3000, 3000),
 })
@@ -239,6 +242,7 @@ B.Section("battleRes", "battle_res", "Battle resurrection", {
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("anchorTarget", "Attach to", 1, { "Screen", "Chat" }),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 120, -3000, 3000),
 })
@@ -378,6 +382,7 @@ B.Section("skyriding", "flight_hud", "Skyriding HUD", {
     Number("speedMax", "Speed bar maximum (%)", 1200, 500, 2000, 50),
     Number("thrillSpeed", "Thrill speed (%)", 830, 300, 1500, 10),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -145, -3000, 3000),
 })

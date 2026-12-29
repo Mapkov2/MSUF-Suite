@@ -46,6 +46,7 @@ B.Section("flightTimer", "flight_route", "Flight Route Timer", {
     Bool("routePreview", "Flight route preview in the taxi tooltip", true), Bool("classColor", "Use class color"),
     Number("width", "Width", 340, 180, 700), Number("fontSize", "Font size", 12, 8, 24),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000), Number("y", "Vertical position", 180, -3000, 3000),
 })
 
@@ -338,6 +339,7 @@ B.Section("bnetToast", "bnet_toast", "Battle.net toast", {
     Number("fontSize", "Toast text size", 12, 9, 16),
     Bool("moved", "Custom toast position"),
     Choice("point", "Anchor on screen", 7, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
 })

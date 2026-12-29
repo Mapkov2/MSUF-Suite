@@ -467,7 +467,7 @@ local function ApplyModule(id)
     -- Followers or a nested apply may already have refreshed this transition.
     state.editMode = S.editMode == true
     -- Outside Edit Mode only a start registers movers; Edit Mode entry registers the rest (S.SetEditMode).
-    if starting or state.editMode then S.RefreshEditMover(id) end
+    if instance.RegisterMovers then S.RefreshEditMover(id, not starting) end
 end
 
 local function ApplyOne(id)

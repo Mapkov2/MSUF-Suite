@@ -218,6 +218,13 @@ end
 function Build.String(key, label, value, maxLength)
     return { key=key, label=label, default=value, maxLength=maxLength }
 end
+-- Stable registry keys survive profile transfer and a temporarily unloaded
+-- target. Each independently movable surface owns its own attachment.
+function Build.FrameAnchor(key)
+    local rule = Build.String(key or "frameAnchor", "Attach to", "", 160)
+    rule.hidden = true
+    return rule
+end
 function Build.Color(key, label, value, resolve)
     local rule = setmetatable({ key=key, label=label, default=value }, COLOR_MT)
     if resolve then rule.inheritColor, rule.resolveColor = true, resolve end

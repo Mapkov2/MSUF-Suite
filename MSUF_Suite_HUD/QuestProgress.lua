@@ -280,7 +280,9 @@ function M:Refresh()
     self.host:SetWidth(c.width)
     self.host:SetScale(c.scale / 100)
     self.host:ClearAllPoints()
-    self.host:SetPoint("TOP", UIParent, "TOP", c.x, c.y)
+    local target = c.frameAnchor
+    local parent = (target or "") ~= "" and S.MoverParent(self.host, target, "TOP") or UIParent
+    self.host:SetPoint("TOP", parent, "TOP", c.x, c.y)
     D.SyncFilter(self)
     SyncReady(self)
     if S.editMode then

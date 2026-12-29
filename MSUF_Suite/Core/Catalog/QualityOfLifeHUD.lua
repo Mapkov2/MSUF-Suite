@@ -21,6 +21,7 @@ B.Section("hudVisibility", "hud_visibility", "HUD Visibility", {
         "Show one icon each for crowd control, important debuffs and debuffs your group can dispel."),
     Bool("compactRaid", "Smaller alerts in raids", false),
     Number("alertSize", "Icon size", 26, 16, 44),
+    B.FrameAnchor("alertFrameAnchor"),
     Number("alertX", "Horizontal offset", 0, -600, 600),
     Number("alertY", "Vertical offset", -103, -400, 400),
     Bool("hover", "Reveal dimmed bars on hover where supported", true),
@@ -61,6 +62,7 @@ B.Section("procAlerts", "proc_alerts", "Proc alerts", {
     Bool("sound", "Play a sound when a proc appears", false),
     B.String("soundChoice", "Sound", "", 128),
     Number("scale", "Scale (%)", 100, 60, 175, 5),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 170, -3000, 3000),
 })
@@ -145,6 +147,7 @@ B.Section("combatStatsHUD", "secondary_stats", "Secondary stats", {
     B.Color("accentColor", "Accent color", "d9ad60"),
     Number("opacity", "Background opacity (%)", 90, 0, 100, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
 })
@@ -157,6 +160,7 @@ B.Section("combatStatsHUD", "stats_numbers", "Numbers, names and colors", {
 })
 B.Section("combatStatsHUD", "stats_fps", "Frame rate", {
     Choice("fps", "Frame rate readout", 1, { "Hidden", "Below the stats", "On its own" }),
+    B.FrameAnchor("fpsFrameAnchor"),
     Number("fpsX", "FPS horizontal position", 0, -4000, 4000),
     Number("fpsY", "FPS vertical position", -55, -3000, 3000),
 })
@@ -213,6 +217,7 @@ B.Section("enemyCastStack", "dungeon_casts", "Dungeon cast stack", {
     Number("rowHeight", "Row height", 30, 22, 52),
     Number("fontSize", "Text size", 12, 9, 18),
     Number("scale", "Scale (%)", 100, 60, 160, 5),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 350, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
     B.Color("castColor", "Cast color", "b88a4a"),

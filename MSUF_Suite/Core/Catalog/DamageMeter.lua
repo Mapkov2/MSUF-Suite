@@ -248,6 +248,7 @@ B.Section(id, "timer", "Combat timer", {
     Number("timerBorderSize", "Timer border thickness", 0, 0, 4),
     Color("timerBorderColor", "Timer border color", "575b58"),
     Bool("timerKeep", "Keep the last duration after combat", false),
+    B.FrameAnchor("timerFrameAnchor"),
     Number("timerX", "Timer: horizontal", 0, -3000, 3000),
     Number("timerY", "Timer: vertical", 250, -2000, 2000),
 })

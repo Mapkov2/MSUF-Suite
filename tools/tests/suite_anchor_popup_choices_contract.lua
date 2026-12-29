@@ -76,4 +76,50 @@ values = {{value="",text="Screen"}}
 menu._items[6].scripts.OnClick(menu._items[6])
 Check(value == "anchor4", "a removed target from a stale menu was applied")
 Check(em.State.CancelAll() ~= false and value == "", "discard did not restore the original anchor")
+-- Core 8 adds explicit live readers. Exercise both halves of the bridge,
+-- including the external key spelling, without manufacturing an edit preview.
+if host:find("MidnightSimpleUnitFrames-8.0", 1, true) or em.Registry.AnchorParent then
+    local bridge = { Namespace = function() return ns end }
+    local suite = { HostBridge = bridge, DB = {}, Text = function(text) return text end,
+        IsCombatLocked = function() return false end, Safety = { IsForbidden = function() return false end } }
+    local cfg = { x = 5, y = 9, frameAnchor = "" }
+    local bar = env.CreateFrame("Frame", nil, env.UIParent)
+    bar.GetRect = function() return 0, 0, 200, 30 end
+    bar:SetPoint("CENTER", env.UIParent, "CENTER")
+    local rules = { x = { default = 5, min = -800, max = 800 }, y = { default = 9, min = -800, max = 800 },
+        frameAnchor = { default = "" } }
+    local controller = { catalog = { example = { rules = rules } }, states = { example = { active = true } },
+        Text = suite.Text, Finite = function(n) return type(n) == "number" end, Config = function() return cfg end }
+    local function Load(path, context)
+        local chunk = assert(loadfile(root .. "/" .. path))
+        setfenv(chunk, w.env)
+        chunk("MSUF_Suite", context)
+    end
+    Load("MSUF_Suite/Core/HostBridgeAnchors.lua", suite)
+    Load("MSUF_Suite_Modules/EditMode.lua", { Suite = controller, NS = suite })
+    controller.Set = function(_, k, v) cfg[k] = v return true end
+    Check(controller.RegisterOwnedMover("example", "row", { label = "Test bar", point = "CENTER",
+        getFrame = function() return bar end, xKey = "x", yKey = "y" }), "real Suite registration failed")
+    local id = "external:msufsuite.example:row"
+    local anchor = em.Registry.AnchorParent(target, id, "CENTER")
+    target:ClearAllPoints()
+    target:SetPoint("CENTER", anchor, "CENTER")
+    Check(anchor._msufFollows == bar, "Core did not attach to Suite")
+    local rows = em.ExternalElements.GetControlChoices(id, "frameAnchor")
+    local seen = {}
+    for _, row in ipairs(rows or {}) do seen[row.value] = true end
+    Check(seen.target and seen.player and not seen[id] and not seen[key], "unsafe, missing or recursive anchor choice")
+    em.Registry.Register({ key = "test_owner", label = "Owner", getAnchorFrame = function() return target end })
+    local reverse = controller.MoverParent(bar, "test_owner", "CENTER")
+    Check(not reverse._msufFollows, "Core-Suite cycle accepted")
+    controller.MoverParent(bar)
+    em.Registry.ReleaseAnchor(target)
+    target:ClearAllPoints()
+    target:SetPoint("CENTER", env.UIParent, "CENTER")
+    reverse = controller.MoverParent(bar, "test_owner", "CENTER")
+    Check(reverse._msufFollows == target, "Suite did not attach to Core")
+    controller.UnregisterEditElements("example")
+    Check(not reverse._msufFollows and not em.Registry.Get(id), "stale anchor after Suite teardown")
+    em.Registry.Unregister("test_owner")
+end
 print("Anchor popup choices: " .. checks .. " checks passed (" .. flavor .. ")")

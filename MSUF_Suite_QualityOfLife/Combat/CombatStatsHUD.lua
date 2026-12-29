@@ -119,6 +119,7 @@ local function UpdateFPS(self)
     if self.fpsChoice ~= self.config.fps then self.fpsChoice, self.fpsSession = self.config.fps, nil end
     local placement = FPSPlacement(self)
     if not placement then
+        if self.fpsHost and self.fpsHost.suiteAnchorParent then S.MoverParent(self.fpsHost) end
         self.context:Cancel(PaintFPS)
         if self.fpsHost then self.fpsHost:Hide() end
         return
@@ -133,9 +134,12 @@ local function UpdateFPS(self)
     end
     self.fpsHost:ClearAllPoints()
     if placement == FPS_BELOW then
+        if self.fpsHost.suiteAnchorParent then S.MoverParent(self.fpsHost) end
         self.fpsHost:SetPoint("TOP", self.host, "BOTTOM", 0, -4)
     else
-        self.fpsHost:SetPoint("CENTER", UIParent, "CENTER", self.config.fpsX, self.config.fpsY)
+        local target = self.config.fpsFrameAnchor
+        local parent = (target or "") ~= "" and S.MoverParent(self.fpsHost, target, "CENTER") or UIParent
+        self.fpsHost:SetPoint("CENTER", parent, "CENTER", self.config.fpsX, self.config.fpsY)
     end
     self.fpsHost:SetScale(self.config.scale / 100)
     self.fpsHost:Show()

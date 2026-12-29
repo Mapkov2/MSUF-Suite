@@ -135,7 +135,7 @@ local function ConfigureAlerts(self, c)
     end
     if not self.host then
         self.anchor = S.CreateFrame("Frame", nil, UIParent)
-        self.anchor:SetSize(1, 1)
+        self.anchor:SetSize(114, 32)
         self.anchor:EnableMouse(false)
         self.host = S.CreateFrame("Frame", nil, self.anchor)
         self.host:SetPoint("CENTER")
@@ -143,7 +143,8 @@ local function ConfigureAlerts(self, c)
         self.host:EnableMouse(false)
     end
     self.anchor:ClearAllPoints()
-    self.anchor:SetPoint("CENTER", UIParent, "CENTER", c.alertX, c.alertY)
+    local parent = S.MoverParent and S.MoverParent(self.anchor, c.alertFrameAnchor, "CENTER") or UIParent
+    self.anchor:SetPoint("CENTER", parent, "CENTER", c.alertX, c.alertY)
     AlertScale(self)
     ConfigureHealth(self, c)
     PrepareDebuffs(self)
@@ -243,6 +244,16 @@ function Module:Refresh()
     Listen(self, "UNIT_MAXHEALTH", c.healthAlert, PaintHealth, "player")
     if not self.dimmed then ApplyLevel(self) end
     RefreshVisibility(self)
+end
+
+-- Move the unscaled root only. The aura container remains owned by the alert host.
+function Module:RegisterMovers()
+    S.RegisterOwnedMover(ID, "alerts", {
+        label = "HUD Visibility", order = 647, point = "CENTER",
+        getFrame = function() return self.anchor end,
+        visible = function() return self.config.healthAlert or self.config.priorityDebuffs end,
+        xKey = "alertX", yKey = "alertY", sizeKeys = { "alertSize" },
+    })
 end
 
 function Module:Enable()

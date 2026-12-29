@@ -60,6 +60,7 @@ SIZE_FIELDS = {
     QOL + 'Group/GroupBloodlust.lua:"lockout"': ("width", "height", "scale"),
     QOL + 'Group/GroupDeathAlert.lua:"notice"': ("scale",),
     QOL + 'Group/GroupRaidShortcuts.lua:"tools"': ("panelScale",),
+    QOL + 'HUDVisibility.lua:"alerts"': ("alertSize",),
     QOL + 'InnervateCue.lua:"alert"': ("width", "height", "scale"),
     QOL + 'LoadoutReminder.lua:"reminder"': ("scale",),
     QOL + 'Loot/LootRolls.lua:"lootrolls"': ("width", "rowHeight", "scale"),

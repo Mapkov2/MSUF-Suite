@@ -32,6 +32,7 @@ B.Section("selfCombatText", "self_combat_text", "Own combat text", {
     B.Color("damageColor", "Incoming damage color", "ff7373"),
     B.Color("healColor", "Incoming healing color", "73e6a3"),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", -220, -4000, 4000),
     Number("y", "Vertical position", -120, -3000, 3000),
 })

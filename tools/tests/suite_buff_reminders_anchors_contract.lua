@@ -121,4 +121,67 @@ local controls = R.AnchorControls()
 Check(#controls == 6 and controls[1].kind == "choice" and #controls[1].values() == 4, "modern hosts omitted anchor choices")
 Check(controls[2].values()[2].text == "Top" and #controls[3].values() == 9, "popup point choices differ from the catalog")
 Check(controls[1].set("player") and config.anchorTarget == "player", "popup target did not use the shared setting")
+-- The rest of the small Suite displays use the same host registry, with an
+-- independent string key per movable element and no change to legacy docks.
+do
+    local id = "combatStatsHUD"
+    local main, fps = Frame(), Frame()
+    local cfg = { x = 20, y = 30, fpsX = 0, fpsY = 4, frameAnchor = "", fpsFrameAnchor = "" }
+    local rules = {}
+    for key, value in pairs(cfg) do rules[key] = { default = value, min = -4000, max = 4000 } end
+    S.catalog[id] = { rules = rules }
+    S.states = { [id] = { active = true } }
+    S.Config = function() return cfg end
+    S.SetMany = function(_, values) for k, v in pairs(values) do cfg[k] = v end return true end
+    S.Set = function(_, k, v) cfg[k] = v return true end
+    S.CommitEditPosition = S.SetMany
+    local registered = {}
+    local api = MSUF_NS.PublicGlobals.MSUF_EditModeAPI
+    MSUF_EditModeAPI = api
+    api.RegisterElement = function(_, spec) registered[spec.id] = spec return true end
+    api.GetCapabilities = function() return { choiceControls = true, positionFields = true, relativePositionSteps = true } end
+    MSUF_EM2.Registry.AnchorParent = function(_, key) return key == "player" and player or UIParent end
+    MSUF_EM2.Registry.IsAnchorTarget = function(key) return key == "player" end
+    MSUF_EM2.Registry.HasAnchors = function() return true end
+    local refreshes = 0
+    MSUF_EM2.Registry.RefreshAnchor = function() refreshes = refreshes + 1 end
+    for _, spec in ipairs({ { "combat", main, "x", "y" }, { "fps", fps, "fpsX", "fpsY" } }) do
+        S.RegisterOwnedMover(id, spec[1], { label = spec[1], getFrame = function() return spec[2] end,
+            xKey = spec[3], yKey = spec[4], point = "CENTER" })
+    end
+    local function Choice(element)
+        for _, item in ipairs(registered[element].extraControls) do if item.kind == "choice" then return item end end
+        error("missing " .. element .. " anchor control")
+    end
+    local choice = Choice("combat")
+    local undo = registered.combat.captureState()
+    Check(choice.set("player") and choice.get() == "player" and Choice("fps").get() == "", "independent anchors")
+    Check(#choice.values() == 2, "unsafe preview offered as a target")
+    local state = registered.combat.captureState()
+    Check(registered.combat.movePosition({ state = state, phase = "preview", deltaX = 6, deltaY = -7 }), "drag preview")
+    Check(main.points[1][2] == player and main.points[1][4] == 26 and main.points[1][5] == 23, "drag left the parent")
+    Check(registered.combat.restoreState(undo) and cfg.frameAnchor == "", "undo lost previous anchor")
+    Check(registered.combat.restoreState(state) and cfg.frameAnchor == "player", "redo lost anchor")
+    Check(registered.combat.resetPosition() and cfg.frameAnchor == "", "reset retained attachment")
+    S.RefreshMoverAnchors(id)
+    Check(not main.suiteAnchorParent and refreshes == 2, "reset kept a stale anchor or skipped availability")
+    local dock = {}
+    local function Get(_, k) return cfg[k] end
+    NS.HostBridge.FrameAnchorSetting(dock, id, "frameAnchor", "excluded", Get, S.Set, S.SetMany, "Chat")
+    cfg.anchorTarget = 2
+    Check(dock.get() == 2 and dock.values()[2].value == 2, "legacy dock changed")
+    Check(dock.set("player") and cfg.anchorTarget == 1 and cfg.frameAnchor == "player", "dock did not release")
+    Check(dock.set(2) and cfg.frameAnchor == "" and dock.get() == 2, "dock retained a frame")
+    Check(dock.set(1) and cfg.frameAnchor == "" and dock.get() == 1, "screen retained dock")
+
+    local alerts, module
+    S.Install = function(_, owner) module = owner end
+    S.RegisterOwnedMover = function(_, _, spec) alerts = spec end
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/HUDVisibility.lua"))("test", { NS = NS, Suite = S })
+    module.config = {}
+    module:RegisterMovers()
+    Check(not alerts.visible() and not alerts.getFrame(), "disabled HUD alert created a mover")
+    module.config.healthAlert, module.anchor = true, Frame()
+    Check(alerts.visible() and alerts.getFrame() == module.anchor and alerts.xKey == "alertX", "missing HUD alert mover")
+end
 print("Buff reminder anchors: " .. checks .. " checks passed")

@@ -121,6 +121,11 @@ assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().QoLStyleFixtur
 assert(loadfile(root .. "/MSUF_Suite_Modules/LoadoutSnapshot.lua"))("MSUF_Suite_Modules", { Suite = S })
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/LoadoutReminder.lua"))("MSUF_Suite_QualityOfLife", { NS = NS, Suite = S })
 local reminder = modules.loadoutReminder
+local hostChanges = 0
+S.RefreshMoverAnchors = function(id)
+    assert(id == "loadoutReminder" and reminder.host, "published an unbuilt reminder")
+    hostChanges = hostChanges + 1
+end
 reminder.context = Support.ModuleTimers(root, S, NS)("loadoutReminder", reminder, Context())
 reminder.config = { onReadyCheck = true, onInstanceEntry = true, onlyMismatch = false,
     duration = 8, expectedConfigID = 0, expectedLootSpecID = 0, scale = 100, point = 2, x = 0, y = -155 }
@@ -138,6 +143,7 @@ local plainText = S.Text
 S.Text = function(value) return "<" .. value .. ">" end
 reminder.context.events.READY_CHECK(reminder)
 S.Text = plainText
+assert(hostChanges == 1, "the first reminder must notify pending attachments exactly once")
 assert(reminder.detail.text == "<Raid  |  Loot: <Discipline (current)>>",
     "the loadout detail was joined from translated pieces")
 reminder.config.expectedConfigID = 200

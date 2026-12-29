@@ -146,6 +146,7 @@ local function Create(self)
     self.host, self.background, self.border, self.title, self.detail =
         host, background, border, title, detail
     Place(self)
+    if S.RefreshMoverAnchors then S.RefreshMoverAnchors(ID) end
 end
 
 local function Paint(self, mismatch)
@@ -324,6 +325,7 @@ end
 function M:RegisterMovers()
     S.RegisterOwnedMover(ID, "reminder", {
         label = "Loadout reminder", order = 653,
+        readAnchor = function() return self.host end,
         getFrame = function()
             Create(self)
             return self.host

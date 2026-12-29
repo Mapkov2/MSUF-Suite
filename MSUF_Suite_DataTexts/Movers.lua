@@ -16,7 +16,7 @@ local function Spec(module, index)
     local pointKey, widthKey, heightKey = prefix .. "Point", prefix .. "Width", prefix .. "Height"
     local dockKey, minimapDockKey = prefix .. "Dock", prefix .. "MinimapDock"
     spec = {
-        nameKey = prefix .. "Name", order = 690 + index,
+        anchorTarget = true, nameKey = prefix .. "Name", order = 690 + index,
         getFrame = function() return module.bars[index] and module.bars[index].frame end,
         isEnabled = function()
             return module.presentIDs[index] and module.config[enabledKey] == true

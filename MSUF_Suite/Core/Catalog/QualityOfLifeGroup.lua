@@ -16,6 +16,7 @@ B.Section("groupDeathAlert", "group_death_alert", "Group death alert", {
     Bool("sound", "Play a sound for group deaths"),
     Number("scale", "On-screen notice scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 55, -3000, 3000),
 })
@@ -269,6 +270,7 @@ B.Section("groupBloodlust", "bloodlust_lockout", "Bloodlust lockout", {
     Number("height", "Display height", 42, 42, 80),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 120, -3000, 3000),
 })

@@ -98,7 +98,12 @@ end
 local RuleRow = P.RuleRow
 function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     local row = RuleRow(pageKey, id, rule, keyFn, sectionId)
-    if row and row.kind == "dropdown" and rule.choices and type(rule.default) ~= "boolean"
+    local bridge = row and rule.key == "anchorTarget" and Suite.HostBridge
+    if bridge and bridge.FrameAnchors and P.catalog[id].rules.frameAnchor and bridge.FrameAnchors() then
+        local exclude = "external:msufsuite." .. id:lower() .. ":" .. P.catalog[id].editElement
+        bridge.FrameAnchorSetting(row, id, "frameAnchor", exclude, P.Get, P.Set, P.SetMany, rule.choices[2])
+        row.previewModule, row.previewKey = nil, nil
+    elseif row and row.kind == "dropdown" and rule.choices and type(rule.default) ~= "boolean"
         and rule.anchorGrid ~= false and row.anchorGrid == nil then
         row.anchorGrid, row.anchorNote = Grid.Map(rule.choices), rule.tooltip
     end

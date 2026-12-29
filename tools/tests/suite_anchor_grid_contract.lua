@@ -168,6 +168,14 @@ end
 
 ------------------------------------------------------------------ 2. row marking
 do
+    -- The regular dock is still usable when only the basic host bridge is loaded.
+    local bridge, dock = Suite.HostBridge, P.catalog.actionTracker.rules.anchorTarget
+    local anchors = bridge.FrameAnchors
+    bridge.FrameAnchors = nil
+    local legacy = P.RuleRow("suite_qualityOfLife", "actionTracker", dock)
+    bridge.FrameAnchors = anchors
+    Check(legacy.kind == "dropdown" and legacy.values == dock._suiteMenuValues
+        and type(legacy.get()) == "number", "legacy numeric dock lost without frame anchors")
     local rules = P.catalog.buffReminders.rules
     local rule = rules.point
     local row = P.RuleRow("suite_buffReminders", "buffReminders", rule, nil, "suite_buffReminders_position")

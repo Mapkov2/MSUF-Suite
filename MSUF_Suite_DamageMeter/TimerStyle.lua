@@ -71,7 +71,9 @@ function D.AnchorTimer(frame, win)
         local target = anchor <= 3 and c.headerVisible ~= false and win.header or win.frame
         frame:SetPoint(ATTACH[anchor], target, CORNERS[anchor], c.timerDockX, c.timerDockY)
     else
-        frame:SetPoint("CENTER", UIParent, "CENTER", c.timerX, c.timerY)
+        local target = c.timerFrameAnchor
+        local parent = (target or "") ~= "" and S.MoverParent(frame, target, "CENTER") or UIParent
+        frame:SetPoint("CENTER", parent, "CENTER", c.timerX, c.timerY)
     end
 end
 

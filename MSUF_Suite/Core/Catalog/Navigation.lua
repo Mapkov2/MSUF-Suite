@@ -126,8 +126,10 @@ Build.Section("navigationHUD", "navigation_hud", "Map overlay and compass", {
     Number("compassWidth", "Compass width", 280, 180, 520, 10),
     Choice("compassStyle", "Artwork style", 1, { "Default", "Wayfarer", "Vector" }),
     Color("accentColor", "Accent color", "57c7df"),
+    Build.FrameAnchor("mapFrameAnchor"),
     Number("mapX", "Horizontal offset", 0, -4000, 4000),
     Number("mapY", "Vertical offset", 24, -4000, 4000),
+    Build.FrameAnchor("compassFrameAnchor"),
     Number("compassX", "Horizontal offset", 0, -4000, 4000),
     Number("compassY", "Vertical offset", -62, -4000, 4000),
 })

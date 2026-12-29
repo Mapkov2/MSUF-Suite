@@ -551,6 +551,16 @@ assert(M.host.point[2] == UIParent and saved.x == 9 and saved.y == 9
     "an unavailable tab lost the screen fallback")
 ChatFrame1Tab = nil
 c.anchorTarget, c.scale = 1, 100
+local attached = Widget()
+S.MoverParent = function(host, key)
+    assert(host == M.host and key == "focus")
+    return attached
+end
+c.frameAnchor = "focus"
+M:Refresh()
+assert(M.host.point[2] == attached and M.host.point[4] == c.x and M.host.point[5] == c.y,
+    "battle resurrection ignored the selected unit")
+c.frameAnchor = ""
 c.backgroundShown, c.borderOpacity, c.titleShown, c.iconShown, c.maximumShown, c.timerShown = false, 0, false, false, false, false
 local beforeCharges = chargeReads
 M:Refresh()

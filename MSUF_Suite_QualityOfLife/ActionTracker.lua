@@ -95,7 +95,9 @@ local function Place(self)
         end
         host:SetPoint("BOTTOMLEFT", meter, "TOPLEFT", -x, 0)
     else
-        host:SetPoint(point, UIParent, point, c.x, c.y)
+        local target = c.anchorTarget ~= DAMAGE_METER_ANCHOR and c.frameAnchor
+        local parent = (target or "") ~= "" and S.MoverParent(host, target, point) or UIParent
+        host:SetPoint(point, parent, point, c.x, c.y)
     end
 end
 
@@ -447,7 +449,7 @@ function M:RegisterMovers()
         isEnabled = function() return not MeterAnchor(self) end,
         xKey = "x", yKey = "y", pointKey = "point",
         point = function() return POINTS[self.config.point] or "CENTER" end,
-        quickPosition = true, historyKeys = { "width", "rowHeight", "scale" },
+        quickPosition = true, historyKeys = { "width", "rowHeight", "scale", "anchorTarget" }, resetKeys = { "anchorTarget" },
         sizeKeys = { "width", "rowHeight", "scale" },
     })
 end

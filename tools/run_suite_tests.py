@@ -58,7 +58,7 @@ EXTRA = {
     "suite_qol_additions_contract.lua": DEFAULT_AND_FOREVER,
     "suite_tooltip_enchant_contract.lua": DEFAULT_AND_FOREVER,
     "suite_tooltip_health_text_menu_contract.lua": DEFAULT_AND_FOREVER,
-    "suite_anchor_popup_choices_contract.lua": CLIENTS_70,
+    "suite_anchor_popup_choices_contract.lua": CLIENTS_BOTH_HOSTS,
     # The 3x3 anchor grid on MSUF 7.0's real Menu2.
     "suite_anchor_grid_contract.lua": CLIENTS_70,
     # The generic look page (LOOKS-SEAM.md) on the real Menu2 of MSUF 7.0 (Suite column fallback) and 8.0 (core columns).

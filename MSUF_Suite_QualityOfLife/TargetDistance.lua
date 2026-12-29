@@ -146,6 +146,7 @@ Place = function(self, x, y)
     self.placePending = nil
     Watch(self, c.attachTarget and (NS.HostBridge.TargetUnitFrame() or TargetFrame) or nil)
     if c.attachTarget then
+        if self.host.suiteAnchorParent then S.MoverParent(self.host) end
         local originX, originY = TargetOrigin(self)
         if originX then
             self.host:SetPoint("TOP", UIParent, "BOTTOMLEFT", originX + (x or c.attachX), originY + (y or c.attachY))
@@ -153,7 +154,9 @@ Place = function(self, x, y)
         end
         self.placePending = true
     end
-    self.host:SetPoint("CENTER", UIParent, "CENTER", x or c.x, y or c.y)
+    local target = not c.attachTarget and c.frameAnchor
+    local parent = (target or "") ~= "" and S.MoverParent(self.host, target, "CENTER") or UIParent
+    self.host:SetPoint("CENTER", parent, "CENTER", x or c.x, y or c.y)
 end
 
 local RangeEvent

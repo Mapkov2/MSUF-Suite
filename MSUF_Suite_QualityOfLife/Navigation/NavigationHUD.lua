@@ -170,7 +170,9 @@ local function Layout(self)
             compass.frame:SetClampedToScreen(true)
             self.compass = compass
         end
-        compass.frame:SetPoint("TOP", UIParent, "TOP", config.compassX, config.compassY)
+        local target = config.compassFrameAnchor
+        local parent = (target or "") ~= "" and S.MoverParent(compass.frame, target, "TOP") or UIParent
+        compass.frame:SetPoint("TOP", parent, "TOP", config.compassX, config.compassY)
         local revision, markers = compass.fontRevision, self.markerState
         Compass.Layout(compass, config.compassWidth, 1 / pixelScale, S.GlobalFontPath(), config.accentColor, config.compassStyle)
         -- The marker text caches the path, which stays the same when a refused font file is ready.

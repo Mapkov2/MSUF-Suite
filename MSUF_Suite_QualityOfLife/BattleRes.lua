@@ -354,6 +354,7 @@ local function Place(self)
     else
         local tab = ChatAnchor(self)
         if tab then
+            if self.host.suiteAnchorParent then S.MoverParent(self.host) end
             self.host:SetScale(c.scale / 100)
             Anchor(self.host, "BOTTOMLEFT", tab, "TOPLEFT", 0, CHAT_GAP * 100 / c.scale)
         else

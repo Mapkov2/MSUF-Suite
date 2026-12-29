@@ -110,7 +110,9 @@ function Map:Layout(config, pixelScale)
         if self.art then self:Project() end
     end
     self.pixelScale = pixelScale
-    self.frame:SetPoint("CENTER", UIParent, "CENTER", config.mapX, config.mapY)
+    local target = config.mapFrameAnchor
+    local parent = (target or "") ~= "" and S.MoverParent(self.frame, target, "CENTER") or UIParent
+    self.frame:SetPoint("CENTER", parent, "CENTER", config.mapX, config.mapY)
     local opacity = config.mapOpacity / 100
     if self.opacity ~= opacity then
         self.opacity = opacity

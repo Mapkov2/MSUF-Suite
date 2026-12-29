@@ -644,6 +644,7 @@ local function Mover(i, timer)
     return { timer = timer, label = def.title, order = 700 + i, xKey = keys.x, yKey = keys.y, extraControls = controls, historyKeys = history,
         openSettings = function() return NS.Menu.OpenCooldownBar(slot) end,
         move = child and function(x, y, request) return MovePair(slot, child, x, y, request) end or nil,
+        anchorTarget = true,
         getFrame = function()
             local bar = C.bars[slot]
             return bar and bar.frame

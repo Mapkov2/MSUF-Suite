@@ -56,6 +56,34 @@ assert(records["MSUFSuite.secondary/native"].sizeSummary==false,"a native-positi
 assert(S.RegisterOwnedMover("secondary","long",{label="Long",getFrame=function() return frame end,xKey="x",yKey="y",quickPosition=false,
     extraControls={{id="w",label="a"..("\209\143"):rep(20),kind="number",min=1,max=2,get=function() return 1 end,set=function() return true end}}}))
 assert(records["MSUFSuite.secondary/long"].extraControls[1].label=="a"..("\209\143"):rep(19),"a long control label was not cut at a character boundary")
+-- A saved attachment must survive a host without the optional frame-anchor service.
+do
+    local id = "legacy"
+    configs[id] = { x = 7, y = 8, frameAnchor = "target" }
+    S.catalog[id] = { rules = { x = rules.x, y = rules.y, frameAnchor = { default = "" } } }
+    S.states[id], S.instances[id] = { active = true }, {}
+    local wasActive = MSUF_EditModeAPI.IsActive
+    MSUF_EditModeAPI.IsActive = function() return true end
+    MSUF_EditModeAPI.GetCapabilities = function() return { choiceControls = true, positionFields = true } end
+    for _, bridge in ipairs({ false, {}, { FrameAnchors = function() return nil end } }) do
+        NS.HostBridge = bridge or nil
+        assert(S.RegisterOwnedMover(id, "bar", { label = "Bar", xKey = "x", yKey = "y",
+            getFrame = function() return frame end, point = "CENTER" }))
+        assert(S.editMode, "registration while editing lost the active session")
+        S.session(false)
+        assert(not S.editMode, "legacy session did not end")
+        local bar = records["MSUFSuite.legacy/bar"]
+        assert(#bar.extraControls == 2 and bar.extraControls[1].positionAxis == "x"
+            and bar.extraControls[2].positionAxis == "y", "missing service replaced owner offsets")
+        assert(S.MoverParent(frame, configs[id].frameAnchor, "CENTER") == UIParent, "missing service lost screen fallback")
+        S.RefreshMoverAnchors(id)
+        S.UnregisterEditElements(id)
+        assert(not records["MSUFSuite.legacy/bar"] and configs[id].frameAnchor == "target", "lost selection or stale mover")
+    end
+    NS.HostBridge, MSUF_EditModeAPI.GetCapabilities = nil, nil
+    MSUF_EditModeAPI.IsActive = wasActive
+    S.states[id], S.instances[id], S.catalog[id], configs[id] = nil, nil, nil, nil
+end
 S.UnregisterEditElements("main");assert(not records["MSUFSuite.main/main"],"removed owner record survived")
 -- Action bars and the Minimap can both be anchored to a screen edge with
 -- local X = 0. Use the host's screen coordinate row when it supports one.
@@ -157,8 +185,10 @@ do
     S.RefreshEditMover("later")
     assert(S.session and not records["MSUFSuite.later/bar"], "a module that started without a mover hears no Edit Mode entry")
     added = true
-    NS.HostBridge = { RefreshSuppressedEditElements = function() end }
+    local refreshed = 0
+    NS.HostBridge = { RefreshSuppressedEditElements = function() refreshed = refreshed + 1 end }
     S.session(true)
+    assert(refreshed == 1, "Edit Mode skipped host suppression refresh")
     assert(records["MSUFSuite.later/bar"], "Edit Mode entry did not register the mover added outside it")
     S.session(false)
 end

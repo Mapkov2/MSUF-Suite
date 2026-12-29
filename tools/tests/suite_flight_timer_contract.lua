@@ -1186,5 +1186,7 @@ events.TAXIMAP_OPENED(m,"TAXIMAP_OPENED",secretNumber)
 local violations=stop()
 assert(#violations==0 and not m.routes[3].estimate,
     "secret taxi metadata influenced a route estimate: "..table.concat(violations," | "))
+m.config.frameAnchor = "target"
+S.MoverParent = function() error("disable recreated the flight timer attachment") end
 m.active=false;m:Disable()
 print("suite_flight_timer_contract: OK")

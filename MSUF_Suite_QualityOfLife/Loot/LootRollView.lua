@@ -314,7 +314,9 @@ function View.Layout(self)
     if not self.previewViewport then
         host:ClearAllPoints()
         local point = NS.AnchorPoints[config.point] or "CENTER"
-        host:SetPoint(point, UIParent, point, config.x, config.y)
+        local target = config.frameAnchor
+        local parent = (target or "") ~= "" and S.MoverParent(host, target, point) or UIParent
+        host:SetPoint(point, parent, point, config.x, config.y)
         host:SetScale(config.scale / 100)
     end
     local palette = S.QoLStyle(config)

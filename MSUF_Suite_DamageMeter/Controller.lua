@@ -737,7 +737,7 @@ local function Movers()
         local index, keys = i, D.KEYS[i]
         movers[i] = {
             openSettings = function() return NS.Menu.OpenMeterWindow(index) end,
-            elementID = "window" .. i, label = format("%s %d", label, i), point = "BOTTOMRIGHT", order = 900 + i,
+            anchorTarget = true, elementID = "window" .. i, label = format("%s %d", label, i), point = "BOTTOMRIGHT", order = 900 + i,
             xKey = keys.X, yKey = keys.Y,
             getFrame = function()
                 local win = D.windows[index]

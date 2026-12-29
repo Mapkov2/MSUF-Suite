@@ -105,7 +105,7 @@ local function HandBack(toast, host)
 end
 
 local function Follow(self, toast)
-    if self.active and self.config.moved then
+    if self.active and (self.config.moved or self.host.suiteAnchorParent) then
         if not self.hooked then
             hooksecurefunc(toast, "SetPoint", Anchored)
             self.hooked = true
@@ -123,10 +123,11 @@ end
 -- while the toast was never moved, at the toast's scale.
 local function PlaceHost(self)
     local c, host = self.config, self.host
-    if c.moved then
+    if c.moved or (c.frameAnchor and c.frameAnchor ~= "") then
         self.point = S.PlaceHost(host, c, "BOTTOMLEFT")
         return
     end
+    if host.suiteAnchorParent then S.MoverParent(host) end
     local point, relative, relativePoint, y = NativeAnchor()
     host:ClearAllPoints()
     host:SetPoint(point, relative, relativePoint, 0, y)
@@ -150,7 +151,7 @@ end
 -- The offsets of a toast that still keeps Blizzard's spot, nil for a moved
 -- one: where an MSUF Edit Mode drag and the menu's position fields start.
 function S.BattleNetToastSpot()
-    if not M.active or M.config.moved or not M.host then return end
+    if not M.active or M.config.moved or not M.host or M.host.suiteAnchorParent then return end
     return HostOffset(M.host, POINTS[M.config.point] or "BOTTOMLEFT")
 end
 

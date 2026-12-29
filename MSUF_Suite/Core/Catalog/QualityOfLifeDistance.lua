@@ -17,6 +17,7 @@ B.Section("targetDistance", "target_distance", "Target spell-range estimate", {
     B.Number("fontSize", "Font size", 16, 10, 32, 1),
     B.Number("scale", "Scale (%)", 100, 50, 200, 5),
     B.Color("color", "Text color", "ffffff"),
+    B.FrameAnchor(),
     B.Number("x", "Horizontal position", 0, -4000, 4000),
     B.Number("y", "Vertical position", -160, -3000, 3000),
     -- Below the target frame the display keeps its own offsets, so switching

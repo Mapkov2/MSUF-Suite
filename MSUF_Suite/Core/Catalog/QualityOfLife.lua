@@ -73,6 +73,7 @@ B.Section("actionTracker", "action_tracker", "Recent actions", {
     Number("fontSize", "Spell name size", 12, 9, 20),
     Choice("anchorTarget", "Attach to", 1, { "Screen", "Damage Meter" }),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -40, -3000, 3000),
 })
@@ -446,6 +447,7 @@ B.Section("cursorEffects", "cursor_gcd", "Global cooldown on its own", {
     Number("gcdSize", "Circle size", 40, 20, 120),
     Number("gcdOpacity", "Circle opacity (%)", 80, 10, 100, 5),
     Choice("gcdPoint", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor("gcdFrameAnchor"),
     Number("gcdX", "Horizontal position", 0, -4000, 4000),
     Number("gcdY", "Vertical position", -140, -3000, 3000),
 })
@@ -494,6 +496,7 @@ B.Section("mapLandingShortcuts", "expansion_shortcuts", "Expansion shortcuts", {
 local function WarningCard(rules, y)
     for _, rule in ipairs({ Bool("pulse", "Pulse while shown"), Bool("sound", "Play a warning sound"),
         String("soundChoice", "Sound", "", 128), Number("scale", "Scale (%)", 100, 50, 200, 5),
+        B.FrameAnchor(),
         Choice("point", "Anchor on screen", 5, NS.AnchorLabels), Number("x", "Horizontal position", 0, -4000, 4000),
         Number("y", "Vertical position", y, -3000, 3000) }) do rules[#rules + 1] = rule end
     return rules
@@ -552,6 +555,7 @@ B.Module("burningRushCue", {
 B.Section("burningRushCue", "burning_rush_cue", "Burning Rush cue", {
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -170, -3000, 3000),
 })
@@ -578,6 +582,7 @@ B.Section("loadoutReminder", "loadout_reminder", "When to remind", {
     Bool("sound", "Play a warning sound"),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 2, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -155, -3000, 3000),
     B.Tooltip(Bool("exportSavedSelection", "Include the saved selection in exports"), "The export string then identifies this character."),
@@ -683,6 +688,7 @@ B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
     toastIDs,
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 3, NS.AnchorLabels),
+    B.FrameAnchor(),
     Number("x", "Horizontal position", -24, -4000, 4000),
     Number("y", "Vertical position", -162, -3000, 3000),
 })

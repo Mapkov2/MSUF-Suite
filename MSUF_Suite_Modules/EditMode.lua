@@ -43,7 +43,8 @@ function S.SuppressHostElement(owner, key, claim)
 end
 
 local function SessionChanged(active)
-    if active then NS.HostBridge.RefreshSuppressedEditElements() end
+    local bridge = active and NS.HostBridge
+    if bridge and bridge.RefreshSuppressedEditElements then bridge.RefreshSuppressedEditElements() end
     S.SetEditMode(active)
 end
 
@@ -62,11 +63,41 @@ local function EnsureSession(api)
     if api.IsActive and api.IsActive() then SessionChanged(true) end
 end
 
--- Positions are offsets of spec.point against the same point of UIParent, in
--- the frame's own scale. Preview drags move the frame; commits write settings.
-local function Place(frame, point, x, y)
+-- Ordinary movers also work when the host only provides the basic Edit Mode API.
+local function FrameAnchors()
+    local bridge = NS.HostBridge
+    return bridge and bridge.FrameAnchors and bridge.FrameAnchors()
+end
+
+-- Positions are offsets against the same point of the screen or the
+-- selected marker, in the frame's own scale. Never reparent the host.
+function S.MoverParent(frame, target, point)
+    if not target or target == "" then
+        if not frame.suiteAnchorParent then return UIParent end
+        target = nil
+    end
+    local registry = FrameAnchors()
+    if not registry then return UIParent end
+    local parent = registry.AnchorParent(frame, target, point)
+    frame.suiteAnchorParent = target and parent or nil
+    return parent
+end
+
+local function Place(frame, point, x, y, parent)
     frame:ClearAllPoints()
-    frame:SetPoint(point, UIParent, point, x, y)
+    frame:SetPoint(point, parent or UIParent, point, x, y)
+end
+
+local function Setting(id, key)
+    return S.Config(id)[key]
+end
+
+local function FrameControl(id, spec)
+    local key = spec.anchorKey
+    local row = { id = key, label = S.Text("Attach to"), kind = "choice" }
+    local dock = S.catalog[id].rules.anchorTarget
+    NS.HostBridge.FrameAnchorSetting(row, id, key, spec.elementKey, Setting, S.Set, S.SetMany, dock and dock.choices[2])
+    return row
 end
 
 local function ValidState(state)
@@ -114,6 +145,7 @@ local function PopupControls(id, spec)
             }
         end
     end
+    if spec.anchorKey and capabilities and capabilities.choiceControls then controls[#controls + 1] = FrameControl(id, spec) end
     for _, control in ipairs(spec.extraControls or EMPTY) do controls[#controls + 1] = control end
     -- Numeric sizing uses the existing external popup API; that API has no drag-resize contract.
     for _, key in ipairs(spec.sizeKeys or EMPTY) do
@@ -152,6 +184,7 @@ local function ResetPosition(id, spec)
     local rules = S.catalog[id].rules
     local values = { [spec.xKey] = rules[spec.xKey].default, [spec.yKey] = rules[spec.yKey].default }
     if spec.pointKey then values[spec.pointKey] = rules[spec.pointKey].default end
+    if spec.anchorKey then values[spec.anchorKey] = "" end
     for _, key in ipairs(spec.resetKeys or EMPTY) do values[key] = rules[key].default end
     if spec.placeDefault then
         local config = S.Config(id)
@@ -182,6 +215,7 @@ local function CaptureState(id, spec, captureKeys)
     local config = S.Config(id)
     local values = { [spec.xKey] = config[spec.xKey], [spec.yKey] = config[spec.yKey] }
     if spec.pointKey then values[spec.pointKey] = config[spec.pointKey] end
+    if spec.anchorKey then values[spec.anchorKey] = config[spec.anchorKey] or "" end
     for _, key in ipairs(captureKeys) do values[key] = config[key] end
     local state = { epoch = Epoch(), values = values }
     -- A module may start a drag from its live position (Bags: Blizzard's
@@ -213,7 +247,12 @@ local function MovePosition(id, spec, request)
         if spec.place then return spec.place(x, y) == true end
         local frame = SpecFrame(spec)
         if not frame then return false end
-        Place(frame, SpecPoint(spec), x, y)
+        local point, parent = SpecPoint(spec)
+        if spec.anchorKey then
+            local target = state.values.anchorTarget ~= 2 and state.values[spec.anchorKey]
+            parent = S.MoverParent(frame, target, point)
+        end
+        Place(frame, point, x, y, parent)
         if spec.onPreviewMove then spec.onPreviewMove() end
         return true
     end
@@ -233,6 +272,22 @@ local PAGE_TITLES = {
     suite_devMode = "Dev Mode", suite_hud = "HUD", suite_minimap = "Minimap",
     suite_nameplates = "Nameplates", suite_qualityOfLife = "Quality of Life", suite_skin = "Skinning", suite_tooltips = "Tooltips",
 }
+
+local function PrepareAnchor(id, elementID, spec, element)
+    local key = spec.xKey
+    if not key then return end
+    local anchor = key == "x" and "frameAnchor" or key:sub(1, -2) .. "FrameAnchor"
+    local attachable = S.catalog[id].rules[anchor]
+    if not (attachable or spec.anchorTarget) or not FrameAnchors() then return end
+    if attachable then spec.anchorKey, spec.screenPosition = anchor, false end
+    spec.elementKey = "external:" .. OwnerName(id):lower() .. ":" .. elementID:lower()
+    element.getAnchorFrame = function()
+        if not S.states[id].active or (spec.visible and not spec.visible()) then return end
+        if spec.isEnabled and not spec.isEnabled() then return end
+        if spec.readAnchor then return spec.readAnchor() end
+        return SpecFrame(spec)
+    end
+end
 
 local function Element(id, elementID, spec)
     local function Frame() return SpecFrame(spec) end
@@ -258,6 +313,7 @@ local function Element(id, elementID, spec)
                 and (not spec.visible or spec.visible()) and Frame() ~= nil
         end,
     }
+    PrepareAnchor(id, elementID, spec, element)
     if spec.openSettings ~= false then
         element.openSettings = spec.openSettings or function() return S.Open(id) end
     end
@@ -349,7 +405,25 @@ function S.RefreshOwnedMovers(id)
     if api and owners[id] and api.RefreshOwner then api.RefreshOwner(OwnerName(id)) end
 end
 
+function S.RefreshMoverAnchors(id, release)
+    if not owners[id] then return end
+    local registry = FrameAnchors()
+    if not registry or not registry.HasAnchors() then return end
+    local config = not release and S.Config(id)
+    for _, spec in pairs(owners[id]) do
+        if spec.elementKey then
+            if spec.anchorKey and (release or (config[spec.anchorKey] or "") == ""
+                or spec.visible and not spec.visible() or spec.isEnabled and not spec.isEnabled()) then
+                local frame = (spec.readAnchor or spec.getFrame)()
+                if frame and frame.suiteAnchorParent then S.MoverParent(frame) end
+            end
+            if not release then registry.RefreshAnchor(spec.elementKey) end
+        end
+    end
+end
+
 function S.UnregisterEditElements(id)
+    S.RefreshMoverAnchors(id, true)
     local api = API()
     if owners[id] and api and api.UnregisterOwner then api.UnregisterOwner(OwnerName(id)) end
     owners[id] = nil
@@ -419,11 +493,15 @@ function S.SetEditMode(active)
     end
 end
 
--- The controller calls this when a module starts and after each refresh in Edit Mode. Edit Mode entry registers
--- the movers a module adds later (S.SetEditMode), so a module that starts without one still listens for it.
-function S.RefreshEditMover(id)
+-- A settings refresh can replace or disable a target outside Edit Mode.
+-- Only starts, Edit Mode and explicit opens register any new movers.
+function S.RefreshEditMover(id, refresh)
     local instance = S.instances[id]
     if not instance.RegisterMovers then return end
+    if refresh then
+        S.RefreshMoverAnchors(id)
+        if not S.editMode then return end
+    end
     instance:RegisterMovers()
     local api = not (anyListener or sessionAPI) and API()
     if api then EnsureSession(api) end

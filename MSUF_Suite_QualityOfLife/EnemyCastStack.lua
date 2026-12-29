@@ -708,10 +708,8 @@ function M:Refresh()
     SetRGB(self.priorityRGB, c.priorityColor)
     SetRGB(self.lockedRGB, c.lockedColor)
     SetRGB(self.stripeRGB, c.stripeColor)
-    host:ClearAllPoints()
-    host:SetPoint("CENTER", UIParent, "CENTER", c.x, c.y)
     host:SetSize(c.width, c.listSize * c.rowHeight + (c.listSize - 1) * GAP)
-    host:SetScale(c.scale / 100)
+    S.PlaceHost(host, c)
     for _, row in ipairs(self.rows) do Style(self, row) end
     for _, row in ipairs(self.previews) do Style(self, row) end
     if not c.readyStripe then

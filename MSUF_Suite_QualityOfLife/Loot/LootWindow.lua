@@ -334,7 +334,14 @@ local function PlaceFixed(host, config, pointKey, xKey, yKey)
     local point = NS.AnchorPoints[config[pointKey]] or "CENTER"
     host:ClearAllPoints()
     host:SetScale(config.scale / 100)
-    host:SetPoint(point, UIParent, point, config[xKey], config[yKey])
+    local target
+    if xKey == "feedX" then
+        target = config.feed and config.feedFrameAnchor
+    elseif config.position ~= CURSOR then
+        target = config.frameAnchor
+    end
+    local parent = (target or "") ~= "" and S.MoverParent(host, target, point) or UIParent
+    host:SetPoint(point, parent, point, config[xKey], config[yKey])
 end
 
 -- At the cursor, the first row sits under the pointer like Blizzard's

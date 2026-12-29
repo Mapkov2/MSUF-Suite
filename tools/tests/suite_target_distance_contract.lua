@@ -165,7 +165,17 @@ combat = false
 MSUF_target = nil
 module.config.attachTarget = false; module:Refresh()
 assert(module.watched == nil and #probe.points == 0, "a free display kept the probe on the target frame")
+local freeTarget = Widget()
+S.MoverParent = function(host, key)
+    assert(host == module.host and key == "player")
+    return freeTarget
+end
+module.config.frameAnchor = "player"
+module:Refresh()
+assert(module.host.point[2] == freeTarget, "free distance ignored the selected unit")
 module.config.attachTarget = true; module:Refresh()
+assert(module.host.point[2] == UIParent, "custom placement overrode the target-relative mode")
+module.config.frameAnchor = ""
 assert(lookups == beforeLookups, "format and attachment edits must reuse discovery")
 Fire("SPELLS_CHANGED"); Fire("SPELLS_CHANGED"); Fire("PLAYER_SPECIALIZATION_CHANGED", "player")
 assert(#deferred == 1 and lookups == beforeLookups, "spellbook bursts must coalesce until the next frame")

@@ -59,7 +59,9 @@ local function Theme(self)
     self.host:SetScale(c.scale / 100)
     self.host:ClearAllPoints()
     local point = c.anchor == SCREEN_CENTER and "CENTER" or "TOP"
-    self.host:SetPoint(point, UIParent, point, c.x, c.y)
+    local target = c.frameAnchor
+    local parent = (target or "") ~= "" and S.MoverParent(self.host, target, point) or UIParent
+    self.host:SetPoint(point, parent, point, c.x, c.y)
 end
 
 local function CanHideNewAreaSubtitle()

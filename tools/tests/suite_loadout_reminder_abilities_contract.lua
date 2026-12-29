@@ -8,7 +8,12 @@ C_Spell = { GetSpellName = function(id) return id == 1000 and "Utility" or nil e
     GetSpellIDForSpellIdentifier = function(name) return name == "Utility" and 1000 or nil end }
 C_SpellBook = { IsSpellKnown = function(id) assert(id == 1000); reads = reads + 1; return learned end }
 S.LoadoutSnapshot = function() return 12, "Build", 1, "Loot" end
-S.PlaceHost, S.QoLWarningSound = function() end, function() end
+local placed, refreshes = nil, 0
+S.PlaceHost, S.QoLWarningSound = function(host) placed = host end, function() end
+S.RefreshMoverAnchors = function(id)
+    assert(id == "loadoutReminder" and placed and fixture.modules[id].host == placed, "unplaced anchor published")
+    refreshes = refreshes + 1
+end
 S.PaintQoLCard = function() return {} end
 S.QoLCard = function()
     local host, background, border = fixture.Frame(), fixture.Frame(), fixture.Frame()
@@ -62,6 +67,7 @@ m:Test()
 assert(reads == before, "the ability check must stay out of combat")
 fixture:Combat(false)
 assert(m:SetDungeonAbilities("0") and m.config.dungeonAbilities == "")
+assert(refreshes == 1, "the reminder must publish its anchor exactly once on creation")
 
 -- Inside the dungeon only the player's own specialization re-checks the rule.
 IsInInstance = function() return true, "party" end
