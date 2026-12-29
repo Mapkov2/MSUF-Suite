@@ -535,11 +535,12 @@ function Page.RemoveEntry(slot, key)
         -- Overflow also shows entries here that another bar lists: that list keeps them, so hiding does nothing.
         local owner = not at and Page.WhereIs(ListedName(lists, spec, key))
         if owner and Page.Family(owner) == Page.Family(slot) then return false, "It is not on this bar." end
-        local default = slot == "ess" or slot == "uti" and CDM.EntryKind(key) == "s"
-        -- Both names must stay hidden when the built-in list fills again.
-        local info = Page.SlotInfo(slot)
-        if not info.custom and (aliases or CDM.EntryKind(key) == "b" or info.preset
-            or not at and default and SpecDefaults(spec)) then
+        -- The spec defaults hold spells and buffs. They show one again that only leaves the list: without a list, under one
+        -- that extends them, or once it is empty. Both names must stay hidden when the built-in list fills again.
+        local info, replace = Page.SlotInfo(slot), lists.replace[spec]
+        local default = slot == "ess" or CDM.EntryKind(key) == "s" or CDM.IsAuraKey(key)
+        local refills = not at or list.inherit or #list == 0 and not (replace and replace[slot])
+        if not info.custom and (aliases or CDM.EntryKind(key) == "b" or info.preset or default and refills and SpecDefaults(spec)) then
             local hidden = lists.hidden[spec] or {}
             local count = 0
             for _ in pairs(hidden) do count = count + 1 end
