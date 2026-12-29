@@ -43,7 +43,8 @@ end
 function V.FeatureTitle(group)
     local title = Tr(group.title)
     if group.title:match(" %(Retail.-%)$") or group.title:match(" %(Forever%)$") then
-        title = title:gsub(" %b()$", "")
+        -- Chinese writes it in full-width brackets without a space, Korean at times without the space.
+        title = title:match("^(.+)\239\188\136.+\239\188\137$") or title:gsub(" ?%b()$", "")
     end
     return title
 end
