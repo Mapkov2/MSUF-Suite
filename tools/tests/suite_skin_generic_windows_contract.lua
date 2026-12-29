@@ -5596,22 +5596,22 @@ Section("world map", function()
     Expect(Outlined(closedRow), "a quest row created while the map was closed had no outline after reopening")
     Expect(rowAttaches[firstRow] == firstAttaches and calls[questLog] == 1,
         "a quest log update skinned known rows again or repeated the full pass")
-    -- A row acquired in combat, when the update hook stays quiet, takes its
-    -- pass on the next opening.
+    -- Hold the registry job through lockdown, as the real registry does.
+    local queueJob, deferred = NS.Registry.QueueJob
+    NS.Registry.QueueJob = function(job) deferred = job end
     local combatRow = AcquireRow()
     locked = true
     _G.QuestLogQuests_Update()
-    locked = false
     Expect(not Outlined(combatRow), "a quest row was skinned in combat")
-    NS.WorldMapSkin:OnWorldMapShown()
-    Expect(Outlined(combatRow), "a quest row acquired in combat had no outline after reopening")
+    locked = false
+    if deferred then NS.Safety.Dispatch(deferred) end
+    Expect(Outlined(combatRow), "a combat quest row had no outline after unlock")
+    deferred = nil
     -- Blizzard returns before the queued paint. A raising row is reported
     -- through the registry's job boundary.
     local raisingRow = AcquireRow()
     function raisingRow:GetObjectType() error("contract: quest row raised") end
     local before = #reported
-    local queueJob, deferred = NS.Registry.QueueJob
-    NS.Registry.QueueJob = function(job) deferred = job end
     local updated = pcall(_G.QuestLogQuests_Update)
     NS.Registry.QueueJob = queueJob
     Expect(updated and deferred and #reported == before, "quest paint ran inside QuestLogQuests_Update")

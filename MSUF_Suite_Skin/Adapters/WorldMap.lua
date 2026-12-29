@@ -45,7 +45,8 @@ local function ObserveMapHide(frame)
         completedMapOpens[frame] = nil
         local state = frameStates[frame]
         if state then
-            state.questMapReady, state.questReadyQueued = nil, nil
+            -- False marks an observed hide. A late attach can have unknown readiness.
+            state.questMapReady, state.questReadyQueued = false, nil
             state.questOpenEpoch = (state.questOpenEpoch or 0) + 1
         end
     end)
@@ -371,15 +372,20 @@ end
 
 -- QuestLogQuests_Update repaints every reused title in Blizzard's quest
 -- colors, so a row with its pass only has its gold text tracked again.
-local function SkinQuestRow(row, state, generation)
+local function SkinQuestRow(row, state, generation, skipColumns)
     EnsureQuestHover(row, state)
-    NS.WorldMapQuests.PaintRow(row, state)
+    if not skipColumns then NS.WorldMapQuests.PaintRow(row, state) end
     if state.questRows[row] == generation then
         NS.GenericWindows.RefreshDescendant(row, state.owner, QUEST_ROW_MODE)
         return
     end
     local applied, complete = NS.GenericWindows.ApplyDescendant(row, state.owner, QUEST_ROW_MODE)
     if applied and complete then state.questRows[row] = generation end
+end
+
+-- WorldMapQuests already refreshes Compact columns on PLAYER_REGEN_ENABLED.
+local function ReplayQuestRow(row, state, generation)
+    SkinQuestRow(row, state, generation, true)
 end
 
 -- Bounded and allocation-free: Blizzard's pools enumerate their active rows.
@@ -464,12 +470,36 @@ local function SkinFrame(frame, state)
     return true
 end
 
+local questRowsQueued, combatReplay = false, false
+
 -- Blizzard can refill the pools while the map is closed. The map-open
 -- callback also requests this pass to catch up on rows skipped while hidden.
 local function OnQuestLogUpdated()
+    local visit = combatReplay and ReplayQuestRow or SkinQuestRow
+    questRowsQueued, combatReplay = false, false
     for frame, state in pairs(activeFrames) do
         if state.active and state.generation ~= nil and Safety.Read(frame, "IsVisible") == true then
-            VisitQuestRows(state, Field(frame, "QuestLog"), SkinQuestRow)
+            VisitQuestRows(state, Field(frame, "QuestLog"), visit)
+        end
+    end
+end
+
+-- The combat layout handles columns and folds. The registry holds the row
+-- skin until unlock and coalesces it with any pre-combat pass.
+local function QueueQuestRows(combatLayout)
+    combatReplay = combatLayout
+    for frame, state in pairs(activeFrames) do
+        if state.questMapReady ~= false then
+            if combatLayout then
+                NS.WorldMapQuests.QueueCombatRefresh()
+                combatLayout = false
+            end
+            if questRowsQueued then return end
+            if state.generation ~= nil and Safety.Read(frame, "IsVisible") == true then
+                questRowsQueued = true
+                NS.Registry.QueueJob(OnQuestLogUpdated)
+                return
+            end
         end
     end
 end
@@ -497,15 +527,14 @@ end
 -- WorldMapMixin:OnShow sets the player's map first, which can rebuild the
 -- navigation bar. The rest of the window keeps what this skin generation
 -- applied: the quest log's display-mode callback covers its panels, and
--- QuestLogQuests_Update its pooled rows. Rows Blizzard acquired in combat,
--- when that hook stays quiet, take their pass now.
+-- QuestLogQuests_Update its pooled rows.
 function WorldMapSkin:OnWorldMapShown()
     for frame in pairs(activeFrames) do MarkMapReady(frame) end
     if NS.IsCombatLocked() then
         for _, state in pairs(activeFrames) do
             if state.questTabsPending == TABS_DIRTY then QueueQuestTabs(state) end
         end
-        return NS.WorldMapQuests.QueueCombatRefresh()
+        return QueueQuestRows(true)
     end
     for frame, state in pairs(activeFrames) do
         if state.active then
@@ -514,6 +543,7 @@ function WorldMapSkin:OnWorldMapShown()
                     SkinQuestTabs(state, Field(frame, "QuestLog"))
                 end
                 SkinNavBar(state, Field(frame, "NavBar"))
+                combatReplay = false
                 NS.Registry.QueueJob(OnQuestLogUpdated)
             else
                 SkinFrame(frame, state)
@@ -525,13 +555,7 @@ end
 -- WorldMapMixin:OnShow can rebuild the list before its protected reading
 -- emote. Queue the row writes after the native map open and coalesce rebuilds.
 local function OnQuestLogUpdatedHook()
-    if NS.IsCombatLocked() then return NS.WorldMapQuests.QueueCombatRefresh() end
-    for frame, state in pairs(activeFrames) do
-        if state.generation ~= nil and Safety.Read(frame, "IsVisible") == true then
-            NS.Registry.QueueJob(OnQuestLogUpdated)
-            return
-        end
-    end
+    QueueQuestRows(NS.IsCombatLocked())
 end
 
 local function PaintQuestLogMode()

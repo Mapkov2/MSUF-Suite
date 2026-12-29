@@ -407,12 +407,77 @@ local function CheckZoneFolds(NS, Frame, map, scroll, contents, row, active, Hol
     end
 end
 
-local function CheckQuestTabReplay(H, surfaces, setCombat)
+local function CheckQuestRowReplay(H, map, scroll, Acquire, setCombat, gate)
+    local NS, pool, visits = H.NS, {}, 0
+    function scroll.titleFramePool:EnumerateActive()
+        visits = visits + 1
+        return pairs(pool)
+    end
+    local function AddRow(id)
+        local title = Acquire(id)
+        title.parent, pool[title] = scroll.Contents, true
+        return title
+    end
+    local function CheckHover(title)
+        title:Fire("OnEnter")
+        Check(title.plate and title.plate.shown and title.HighlightTexture:GetAlpha() == 0,
+            "quest title missed its hover after combat: " .. title.info.questID)
+        title:Fire("OnLeave")
+        Check(not title.plate.shown and not title.HighlightTexture:IsShown(), "quest hover survived leave")
+    end
+    local function Regen()
+        setCombat(false, false)
+        gate:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    end
+
+    local warm = AddRow(30)
+    Check(NS.WorldMapSkin.Apply(map), "quest row replay map did not attach")
+    EventRegistry:TriggerEvent("WorldMapOnShow")
+    NS.Registry.FlushStartupLayout()
+    CheckHover(warm)
+    local before = visits
+    setCombat(true, true)
+    local fresh = AddRow(31)
+    for _ = 1, 25 do QuestLogQuests_Update() end
+    NS.Registry.FlushStartupLayout()
+    Check(visits == before and not fresh.plate, "combat rebuild walked or skinned quest rows")
+    setCombat(true, false)
+    gate:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+    setCombat(true, true)
+    gate:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
+    Check(visits == before, "quest rows painted across a new lockdown")
+    Regen()
+    CheckHover(fresh)
+    CheckHover(warm)
+    Check(visits == before + 1, "combat quest rebuilds did not replay exactly once")
+
+    setCombat(true, true)
+    local hidden = AddRow(32)
+    QuestLogQuests_Update()
+    NS.Registry.FlushStartupLayout()
+    map:Hide()
+    Regen()
+    Check(visits == before + 1 and not hidden.plate, "closed map replayed quest rows")
+    setCombat(true, true)
+    map:Show()
+    EventRegistry:TriggerEvent("WorldMapOnShow")
+    NS.Registry.FlushStartupLayout()
+    Check(not hidden.plate, "combat open skinned quest rows inline")
+    Regen()
+    CheckHover(hidden)
+
+    setCombat(true, true)
+    local released = AddRow(33)
+    QuestLogQuests_Update()
+    NS.Registry.FlushStartupLayout()
+    setCombat(false, false)
+    Check(NS.WorldMapSkin.Disable(map), "quest replay prevented release")
+    Regen()
+    Check(not released.plate and visits == before + 2, "released map replayed quest rows")
+end
+
+local function CheckQuestTabReplay(H, surfaces, setCombat, gate)
     local NS, Frame = H.NS, H.Frame
-    NS.DB.skins.worldMap, NS.DB.questLog.layout = true, "blizzard"
-    H.Load("../MSUF_Suite/Appearance/CombatGate.lua")
-    local gate = H.frames[#H.frames]
-    H.Load("Core/Registry.lua")
     local map, log = Frame(UIParent, true), Frame()
     map.QuestLog, log.parent, log.displayMode = log, map, 0
     local tabs = { Frame(log), Frame(log), Frame(log) }
@@ -984,6 +1049,7 @@ local function Run(flavor)
     Check(not row.Text:IsShown() and row.labels[2]:IsShown(), "combat edge disabled Compact on an unprotected row")
     Check(not NS.WorldMapSkin.AttachCombatQuestLog(map, "worldMap"), "combat attach took over a different active owner")
     lockdown = true
+    HoldSkinJobs()
     local combatRow
     nativePoolUpdate = function()
         row:Hide()
@@ -1024,9 +1090,47 @@ local function Run(flavor)
     Check(#combatTimers == 1, "combat map opening did not queue a Compact refresh")
     FlushCombatTimers()
     Check(row.labels[2]:IsShown() and not row.Text:IsShown(), "combat map opening lost Compact")
+    local function CheckCompactUnlock(fresh, gateFirst)
+        local paints, paint = {}, NS.WorldMapQuests.PaintRow
+        NS.WorldMapQuests.PaintRow = function(title, ...)
+            paints[title] = (paints[title] or 0) + 1
+            return paint(title, ...)
+        end
+        combat, lockdown = false, false
+        if gateFirst then FlushSkinJobs() end
+        cvarEvents:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+        for key, callback in pairs(delayed) do delayed[key] = nil callback() end
+        if not gateFirst then FlushSkinJobs() end
+        NS.WorldMapQuests.PaintRow = paint
+        for _, title in ipairs({ row, fresh }) do
+            title:Fire("OnEnter")
+            Check(title.plate and title.plate.shown and title.HighlightTexture:GetAlpha() == 0,
+                "Compact missed a combat hover")
+            title:Fire("OnLeave")
+            Check(not title.plate.shown and not title.HighlightTexture:IsShown(), "Compact hover survived leave")
+            Check(paints[title] == 1, "Compact paints on unlock: " .. tostring(paints[title]))
+        end
+    end
+    CheckCompactUnlock(combatRow, false)
+    HoldSkinJobs()
+    combat, lockdown = true, true
+    local nextRow = Acquire(18)
+    QuestLogQuests_Update()
+    FlushCombatTimers()
+    CheckCompactUnlock(nextRow, true)
+    active[nextRow] = nil
+    nextRow:Hide()
+
+    HoldSkinJobs()
+    combat, lockdown = true, true
+    QuestLogQuests_Update()
+    FlushCombatTimers()
     combat, lockdown = false, false
     cvarEvents:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
-    for key, callback in pairs(delayed) do delayed[key] = nil callback() end
+    combatRow.Text:SetText("Updated after combat")
+    QuestLogQuests_Update()
+    FlushSkinJobs()
+    Check(combatRow.labels[2]:GetText() == "Updated after combat", "pending replay swallowed a free title update")
     row.info, row.questLogIndex = savedInfo, savedIndex
     row.Text:SetText(savedText)
     active[combatRow] = nil
@@ -1059,6 +1163,7 @@ local function Run(flavor)
     NS.WorldMapQuests.Refresh()
     Check(objectiveCVarWrites == edgeWrites, "pre-lockdown startup wrote the native objective CVar")
     Check(row.Text:IsShown() and not row.labels[2]:IsShown(), "pre-lockdown startup hid the native quest title")
+    HoldSkinJobs()
     core.startingBeforeLockdown, combat, lockdown = nil, true, true
     visits = enumerations
     nativePoolUpdate = function()
@@ -1087,6 +1192,7 @@ local function Run(flavor)
     Check(not row.Text:IsShown() and row.labels[2]:IsShown() and row.labels[2]:GetText() == "Combat pool quest",
         "combat end did not reapply Compact to the current quest")
     for key, callback in pairs(delayed) do delayed[key] = nil callback() end
+    FlushSkinJobs()
     Check(not row.plate.shown, "deferred hover did not clear after combat")
     map.shown, combat = false, true
     cvarEvents:Fire("OnEvent", "PLAYER_REGEN_DISABLED")
@@ -1202,10 +1308,16 @@ local function Run(flavor)
     Check(coldRow.Text:IsShown() and not coldRow.labels[2]:IsShown(), "stale combat job revived a released view")
     C_Timer.After, NS.Adapters.order = oldAfter, oldOrder
     Check(#created > framesBefore, "contract did not exercise owned visual creation")
+    NS.DB.skins.worldMap, NS.DB.questLog.layout = true, "blizzard"
+    H.Load("../MSUF_Suite/Appearance/CombatGate.lua")
+    local gate = H.frames[#H.frames]
+    H.Load("Core/Registry.lua")
+    local function SetCombat(activeCombat, locked) combat, lockdown = activeCombat, locked end
+    CheckQuestRowReplay(H, coldMap, coldScroll, Acquire, SetCombat, gate)
     _G.WorldMapFrame, _G.QuestLogQuests_Update, _G.QuestUtilsOverrides = nil, nil, nil
     _G.VoiceOver, _G.QuestScrollFrame = nil, nil
     if not forever then
-        CheckQuestTabReplay(H, surfaces, function(active, locked) combat, lockdown = active, locked end)
+        CheckQuestTabReplay(H, surfaces, SetCombat, gate)
     end
     Menu = oldMenu
 end
