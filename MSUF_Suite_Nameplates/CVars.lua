@@ -370,6 +370,28 @@ function CVars.Apply(module)
     Space(module, c)
 end
 
+-- Blizzard's size and plate style as one number: a plate type with its own size compiles its text sizes and aura
+-- rows relative to them (Layout.nativeBase: the pair the plans hold, nil while no type has its own size).
+function CVars.NativeBase(config)
+    local size = Style.NativeSizeChoice(config)
+    return Style.ClassicNativePlate(config.nativeStyle) and -size or size
+end
+
+local function FollowNativeBase()
+    local module, Layout = CVars.module, private.Layout
+    if not module.active or not Layout.nativeBase or CVars.NativeBase(module.config) == Layout.nativeBase then return end
+    Layout.Configure()
+    module:RefreshTextColors(true)
+end
+
+-- A refresh compiles after its own writes (Skin.lua). Blizzard's options and a value handed back after combat change
+-- the pair without one: compile once the native callbacks for that change have run.
+function CVars.OnUpdate(owner, event, key)
+    local name = key:lower()
+    if name ~= "nameplatesize" and name ~= "nameplatestyle" then return NS.SyncFriendlyNameplates(owner, event, key) end
+    if owner.active and private.Layout.nativeBase then owner.context:Coalesce(0, FollowNativeBase):Request() end
+end
+
 -- Entering or leaving an instance (Roles.RefreshContext) moves friendly NPC
 -- Name only between its plates and world names (Names).
 function CVars.InstanceChanged()

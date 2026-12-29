@@ -4279,6 +4279,92 @@ do
     module:Refresh()
 end
 
+-- A plate type with its own size scales text and aura rows from Blizzard's size. With the base size on Keep they
+-- follow the size Blizzard ends up with: handed back by the same refresh or after combat, or moved in its options.
+do
+    local config, writeCVar, restoreCVar, compile, records = module.config, context.CVar, S.RestoreCVar, private.Geometry.AuraStyles, {}
+    local old, ratio, compiled = {}, nil, 0
+    local function Set(key, value)
+        old[key], config[key] = { config[key] }, value
+    end
+    private.Geometry.AuraStyles = function(view, side)
+        local rows = compile(view, side)
+        if view == NS.NameplateKinds.Views.enemy then ratio, compiled = rows and rows.debuff.scale or 1, compiled + 1 end
+        return rows
+    end
+    -- SetCVar fires CVAR_UPDATE at once, and Blizzard's driver sets every plate up again.
+    local function Native(key, value)
+        if liveCVars[key] == value then return end
+        liveCVars[key] = value
+        if key == "nameplateSize" then
+            fontHook(uf)
+            events.CVAR_UPDATE(module, "CVAR_UPDATE", key, value)
+        end
+    end
+    context.CVar = function(_, key, value)
+        records[key] = records[key] or { before = liveCVars[key] }
+        records[key].applied = value
+        Native(key, value)
+    end
+    S.RestoreCVar = function(id, key)
+        local record = records[key]
+        records[key] = nil
+        if not record then return restoreCVar(id, key) end
+        if liveCVars[key] == record.applied then Native(key, record.before) end
+    end
+    local function RunTimers()
+        for index = 1, #queuedTimers do queuedTimers[index]() queuedTimers[index] = nil end
+    end
+    local function Check(size, scale, where)
+        assert(name.fontSize == size, where .. " drew the name at " .. tostring(name.fontSize) .. " instead of " .. size)
+        assert(math.abs(ratio - scale) < .001, where .. " left the aura rows at " .. ratio)
+    end
+    liveCVars.nameplateSize, liveCVars.nameplateStyle = "2", "0"
+    Set("nativeStyle", 1) Set("nativeSize", 1) Set("enemyPlateSize", 6) Set("enemyTextEnabled", true) Set("enemyNameSize", 12)
+    module:Refresh()
+    RunTimers()
+    Check(19, 1.6, "Huge plates on Blizzard's Medium")
+    config.nativeSize = 5
+    module:Refresh()
+    Check(14, 1.6 / 1.4, "Huge plates on Extra large")
+    config.nativeSize = 1
+    module:Refresh()
+    assert(liveCVars.nameplateSize == "2")
+    Check(19, 1.6, "a refresh that handed Blizzard's size back")
+    local before = compiled
+    RunTimers()
+    assert(compiled == before, "a refresh that compiled for the current size compiled again")
+    -- The player's own Blizzard options.
+    Native("nameplateSize", "4")
+    RunTimers()
+    Check(14, 1.6 / 1.4, "Blizzard's size option")
+    Native("nameplateSize", "2")
+    RunTimers()
+    Check(19, 1.6, "Blizzard's size option set back")
+    -- A choice made in combat hands the size back at its end.
+    config.nativeSize = 5
+    module:Refresh()
+    combat, config.nativeSize = true, 1
+    module:Refresh()
+    combat = false
+    events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+    RunTimers()
+    assert(liveCVars.nameplateSize == "2")
+    Check(19, 1.6, "Blizzard's size handed back after combat")
+    -- Without a size of its own no plate type depends on Blizzard's.
+    config.enemyPlateSize = 1
+    module:Refresh()
+    RunTimers()
+    before = compiled
+    Native("nameplateSize", "4")
+    RunTimers()
+    assert(compiled == before, "plates without a size of their own were compiled for Blizzard's")
+    context.CVar, S.RestoreCVar, private.Geometry.AuraStyles = writeCVar, restoreCVar, compile
+    liveCVars.nameplateSize, liveCVars.nameplateStyle = nil, nil
+    for key, value in pairs(old) do config[key] = value[1] end
+    module:Refresh()
+end
+
 -- The independent health rule also works on native plates, for tanks, solo and while
 -- threat is restricted. Simulate the native color sink without interpreting its secret.
 do

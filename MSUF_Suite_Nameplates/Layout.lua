@@ -362,7 +362,7 @@ end
 
 function Layout.OnCVarUpdate(owner, event, key)
     if not Public(key) or type(key) ~= "string" then return end
-    if key:lower() ~= "nameplatedebuffpadding" then return NS.SyncFriendlyNameplates(owner, event, key) end
+    if key:lower() ~= "nameplatedebuffpadding" then return private.CVars.OnUpdate(owner, event, key) end
     if not owner.active or not next(owner.activeUnits) then return end
     owner.context:Coalesce(0, ReapplyPadding):Request()
 end
@@ -790,13 +790,13 @@ end
 
 -- Every plate type lays out from its own settings view; the text baseline comes from the type's shared typography.
 function Layout.Configure()
-    generation = generation + 1
-    anyActive = false
+    generation, anyActive, Layout.nativeBase = generation + 1, false, nil
     for _, scope in ipairs(Kinds.List) do
         local config = Kinds.Views[scope]
         local shared = NS.NameplateText.Shared(config)
         local plan = Plan(config, scope, Kinds.Side[scope], shared and shared.fontBaselineOffset or 0)
         plans[scope] = plan
         if plan.active then anyActive = true end
+        if NS.NameplateStyle.HasPlateSize(config) then Layout.nativeBase = private.CVars.NativeBase(config) end
     end
 end
