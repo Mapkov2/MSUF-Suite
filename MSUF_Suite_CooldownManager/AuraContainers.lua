@@ -401,17 +401,29 @@ local function BindEntry(rec, k, entry, filter, set)
     end
 end
 
--- A stack-filled bar's color and glow can have their own native slots
--- inside the sealed button. Prebind both presentations at this position
--- and switch only the outer groups or slots. Never edit a sealed child.
-local function StackPlace(rec, k, watch, entry, filter, nextGroup)
-    local extra = rec.fixed and (watch.extra or #rec.keys + 1) or nextGroup
+-- Stack sensors and different active glows need separate sealed buttons.
+-- Keep both at this position and switch only their outer groups or slots.
+local function PairedPlace(rec, k, watch, entry, filter, nextGroup, lit, set)
+    local extra = rec.fixed and (watch.fixedSlot or #rec.keys + 1) or nextGroup
     if not rec.keys[extra] then rec.keys[extra] = rec.prefix .. extra end
-    if rec.fixed then rec.anchors[extra] = rec.anchors[k] end
+    if rec.fixed then
+        watch.fixedSlot = extra
+        rec.anchors[extra] = rec.anchors[k]
+    end
     DisableMaster(rec, extra)
     watch.extra = extra
     rec.shut[k], rec.shut[extra] = watch.shown, not watch.shown
+    if lit then
+        local master = entry.placeMaster
+        local fallback = master == entry and entry.mates[1] or entry
+        rec.placeGlow = rec.placeGlow or {}
+        rec.placeGlow[k], rec.placeGlow[extra] = lit == fallback, lit == master
+        -- Never let the master appear on the fallback's glowing button,
+        -- even before the first visibility event from the master sensor.
+        set = Ids(fallback)
+    end
     BindEntry(rec, extra, entry, filter, watch.ids)
+    return set
 end
 
 -- Brings a container to list[1..n]. Returns false when sealed buttons would
@@ -425,6 +437,7 @@ local function Build(rec, view, n)
     rec.looks = need.looks
     local keys, unit, mark = rec.keys, rec.unit, rec.mark
     stamp = stamp + 1
+    if rec.placeGlow then C.wipe(rec.placeGlow) end
     rec.helpfulTarget, rec.hasMaster = false, false
     for i = 1, n do
         local entry = list[i]
@@ -435,10 +448,12 @@ local function Build(rec, view, n)
         if entry.placeMaster then
             rec.hasMaster = true
             local watch = WatchMaster(rec, k, entry.placeMaster, filter)
-            if rec.color or rec.stackExtra then
+            local lit = need.lit and need.lit[entry]
+            if lit or rec.color or rec.stackExtra then
                 last = last + 1
-                StackPlace(rec, k, watch, entry, filter, last)
+                set = PairedPlace(rec, k, watch, entry, filter, last, lit, set)
             else
+                watch.extra, rec.shut[k] = nil, nil
                 if not watch.all or not SameSet(watch.all, set) then watch.all = CopySet(watch.all or {}, set) end
                 set = watch.shown and watch.ids or watch.all
             end

@@ -203,10 +203,21 @@ CDM.PLACE_STYLE_FIELDS = {
     timeText = true, threshold = true, thresholdColor = true, tenthsSeconds = true, textTop = true,
 }
 -- A saved key can be absent, unavailable or on a different place in this spec.
+-- With a master and exactly one other available buff, each controls its own
+-- active glow. Return the owner's partner as well for the menu and preview.
 function CDM.PlaceStyleKey(owner, fields, hosts, away)
     local key = fields and fields.shareStyle
-    if key and hosts[key] == owner and not away[key] and not away[owner] then return key end
-    return owner
+    if not key or hosts[key] ~= owner or away[key] or away[owner] then key = owner end
+    local master = fields and fields.shareMaster
+    if not master or hosts[master] ~= owner or away[master] or away[owner] then return key end
+    local partner
+    for member, host in pairs(hosts) do
+        if host == owner and member ~= owner and not away[member] then
+            if partner then return key end
+            partner = member
+        end
+    end
+    return key, partner
 end
 -- What an absent per-spell field means where no bar setting stands behind it.
 CDM.SPELL_DEFAULTS = { stackColor = "ff5a3c", replaceAura = 0 }

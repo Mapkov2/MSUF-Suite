@@ -164,7 +164,21 @@ end
 -- window (aura bars and overlays), a sensor for kit sounds (aura bars only),
 -- Pixel or Autocast lines (a spell's own glow style).
 local LINE_STYLES = K.LINE_STYLES
+-- A master and one fallback are unambiguous. When their active glows
+-- differ, prepare both buttons before Blizzard seals them. Larger groups
+-- still let Blizzard choose the earliest expiry among the other buffs.
+local function PairGlow(entry, view)
+    if entry.mates[2] then return end
+    local mate = entry.mates[1]
+    local ownerOn = K.Pick(entry.ov or EMPTY, view, "auraGlow")
+    if ownerOn == K.Pick(mate.ov or EMPTY, view, "auraGlow") then return end
+    need.glow = true
+    need.lit = need.lit or {}
+    need.lit[entry] = ownerOn and entry or mate
+end
+
 local function Needs(entries, aura, view)
+    if need.lit then wipe(need.lit) end
     need.glow, need.stack, need.swap, need.kit, need.pandemic, need.lines = false, false, false, false, false, false
     need.text = K.BarTime(view)
     if aura and view.auraReady then need.kit = true end
@@ -176,6 +190,7 @@ local function Needs(entries, aura, view)
     need.looks, need.label = false, false
     for i = 1, #entries do
         local entry = entries[i]
+        if entry.placeMaster then PairGlow(entry, view) end
         if aura and entry.timer and C.AuraTimers.Wants(entry, view) then need.timers = need.timers .. i .. ":" end
         local ov = entry.ov
         if ov and ov ~= EMPTY and entry.src ~= "p" then

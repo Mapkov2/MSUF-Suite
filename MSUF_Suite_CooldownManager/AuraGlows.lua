@@ -393,7 +393,8 @@ end
 
 -- Glow while active: shown and painted per entry.
 local function ApplyGlow(rec, part, ov, dry)
-    local on = ov.auraGlow
+    local on = rec.placeGlow and rec.placeGlow[part.pos]
+    if on == nil then on = ov.auraGlow end
     if on == nil then on = rec.glowAll end
     if on ~= true then return part.gOn == true and Lit(part, "gOn", part.glow, false, nil, nil, nil, nil, nil, nil, dry) end
     local style, r, gg, b = GlowSpec(rec, ov)

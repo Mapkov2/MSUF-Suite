@@ -15,6 +15,7 @@ function Preview.PlaceChoice(item, own, look)
     for k, v in pairs(look or C.EMPTY) do
         if NS.CDM.PLACE_STYLE_FIELDS[k] then fields[k] = v end
     end
+    if item.partner then fields.auraGlow = (own or C.EMPTY).auraGlow end
     item.own, item.look, item.fields = own, look, fields
     return fields
 end

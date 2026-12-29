@@ -140,9 +140,10 @@ end
 function Page.PlaceOwner(key)
     local owner = Page.SharedPlace(key)
     if not owner or places.away[owner] then return end
-    local style = StyleKey(owner)
-    if owner ~= key then return owner, style end
-    if style ~= owner then return nil, style end
+    local style, partner = StyleKey(owner)
+    if owner ~= key then return owner, style, partner == key end
+    if style ~= owner then return nil, style, partner ~= nil end
+    return nil, nil, partner ~= nil
 end
 -- What an entry's own look dresses on the action bars, also on another one's
 -- place: its glow and its countdown there (ActionGlows.lua).
@@ -158,6 +159,7 @@ end
 function Page.SetByOwner(field, fields)
     local pop = Page.popover
     if not pop.placeStyle or field.key == "share" or field.kind == "placeChoice" or field.section.onPlace then return false end
+    if field.key == "auraGlow" and pop.ownActiveGlow then return false end
     if Page.OnActionBars(field.key, fields) then return false end
     if CDM.PLACE_STYLE_FIELDS[field.key] then return pop.key ~= pop.placeStyle end
     return pop.placeOwner ~= nil
@@ -425,6 +427,7 @@ function Page.PaintPlaceChoice(row)
         return
     end
     Page.SetRaw(look.text, format(Tr(places.away[owner] and "%s is off with your current talents. Until it is back, each buff has its own place and look."
+        or Page.popover.ownActiveGlow and "Both buffs use the style of %s. Set “Glow while active” separately for each buff."
         or "All buffs use the glow, text and borders of %s, even when it’s inactive."), name))
     look.edit:SetShown(source ~= key)
     look.own:SetShown(owner ~= key)

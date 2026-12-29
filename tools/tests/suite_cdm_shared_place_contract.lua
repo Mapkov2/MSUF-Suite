@@ -287,6 +287,91 @@ do (function()
     A.Release("c6")
     Handoff(true, "player")
     Handoff(false, "target")
+    -- A lasts ten seconds. B is already up and has four seconds left when A
+    -- ends. Inspect the active native binding and the glow on that same button.
+    local function GlowHandoff(fixed, borrow, reverse)
+        local view = View("c6", fixed and 2 or 3)
+        view.keepSlots, view.centerFirst, view.showMissing, view.auraGlow = fixed, false, false, reverse
+        C.views.c6 = view
+        first.unit, second.unit = "player", "player"
+        local master, backup = reverse and second or first, reverse and first or second
+        first.mates, first.placeMaster, first.placeStyle = { second }, master, borrow and second or nil
+        master.ov, backup.ov = { auraGlow = false }, { auraGlow = true }
+        if reverse then backup.ov.auraGlow = nil end -- inherits the bar's glow
+        Plan("c6", view.kind, { first }).guests = { second }
+        A.Sync("c6")
+        local rec = C.AuraContainers.live.c6.aura.player
+        local native = R[rec.frame]
+        local slot = R[rec.masterFrame].slots[rec.keys[1]]
+        local sensor = R[slot.buttons[1]].kids[1]
+        local function Check(now, aEnd, expected, lit)
+            local found
+            for _, part in ipairs(rec.parts) do
+                local key = rec.keys[part.pos]
+                local group = (fixed and native.slots or native.groups)[key]
+                local ids = group.cand.includeSpellIDs
+                if group.enabled and group.max ~= 0 and ids then
+                    local current = aEnd > now and ids[master.id] and master or now < 14 and ids[backup.id] and backup
+                    if current then
+                        local bind = R[part.button].bind
+                        assert(not found and current == expected and bind.icon == part.icon, "wrong or duplicate buff at " .. now)
+                        assert(fixed and bind.cooldown or not fixed and bind.bar, "the native timer was lost")
+                        found = part
+                    end
+                end
+            end
+            assert((found ~= nil) == (expected ~= nil), "missing or stale buff at " .. now)
+            if found then
+                assert((found.gOn == true) == lit, "active glow belongs to the wrong buff at " .. now)
+                assert(not found.glow or R[found.glow.frame].shown == lit, "glow frame and switch disagree")
+            end
+        end
+        local made = tally.made
+        COMBAT, ACCESS, AURAS_SECRET = true, false, true
+        R[sensor].scripts.OnShow(sensor)
+        Check(9, 10, master, false)
+        R[sensor].scripts.OnHide(sensor)
+        Check(10, 10, backup, true)
+        R[sensor].scripts.OnShow(sensor)
+        Check(11, 21, master, false)
+        R[sensor].scripts.OnHide(sensor)
+        Check(12, 10, backup, true)
+        Check(14, 10, nil)
+        R[sensor].scripts.OnShow(sensor)
+        Check(15, 25, master, false)
+        COMBAT, ACCESS, AURAS_SECRET = false, true, false
+        assert(made == tally.made, "a handoff built new frames")
+        A.Sync("c6")
+        Check(15, 25, master, false)
+        master.ov.auraGlow = true
+        A.Sync("c6")
+        Check(15, 25, master, true)
+        backup.ov.auraGlow = false
+        A.Sync("c6")
+        Check(9, 10, master, true)
+        R[sensor].scripts.OnHide(sensor)
+        Check(10, 10, backup, false)
+        master.ov.auraGlow, backup.ov.auraGlow = false, true
+        A.Sync("c6")
+        Check(10, 10, backup, true)
+        R[sensor].scripts.OnShow(sensor)
+        Check(15, 25, master, false)
+        assert(made == tally.made, "toggling the glow leaked a second pair")
+        first.placeMaster = nil
+        A.Sync("c6")
+        rec = C.AuraContainers.live.c6.aura.player
+        native = R[rec.frame]
+        local shared = (first.placeStyle or first) == backup
+        Check(15, 25, master, shared)
+        R[sensor].scripts.OnHide(sensor)
+        Check(10, 10, backup, shared)
+        A.Release("c6")
+        first.ov, second.ov, first.placeStyle = C.EMPTY, C.EMPTY, nil
+    end
+    GlowHandoff(true, true, false)
+    GlowHandoff(false, false, false)
+    GlowHandoff(true, false, true)
+    GlowHandoff(false, true, true)
     -- Stack thresholds live on sealed children. Their separate native slots
     -- must follow the displayed buff, even when the other one has more stacks.
     local function StackHandoff(fixed)
@@ -411,6 +496,10 @@ assert(button.gOn and button.durOn and button.countOn and button.stack and butto
 options.b31.shareMaster = "b31"
 assert(Choose(options) == "b31 b34" and C.entries.b31.placeMaster == C.entries.b31 and record.masterFrame, "stored master lost")
 assert(SharedButton() == button and button.gOn, "priority changed the style or replaced the button")
+local sample = CreateFrame("Frame", nil, UIParent)
+local pair = C.Preview.Render(sample, "buf", 400, 200)
+assert(not pair.fakes[1].ov.auraGlow and pair.fakes[1].ov.glowColor == "ff1100", "the preview lit A with B's switch")
+C.Preview.Release(sample)
 options.b31.shareMaster = nil
 Choose(options)
 assert(not C.entries.b31.placeMaster and not record.masterEnabled, "priority survived clearing the setting")
