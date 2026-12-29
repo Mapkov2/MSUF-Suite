@@ -1,7 +1,7 @@
 -- The settings column of an editor page after it was hidden: another page and back, the menu closed and opened, and
 -- Maximize or Restore, which show another copy of the page. It answers for the part and the scope on screen at once:
 -- the header's Reset asks and follows the next change, and every row edits the picked bar or window. Behind the Looks
--- tab the column misses writes: its rows show them when it comes back.
+-- tab the column misses writes: its rows show them when it comes back. Another tab's row brings its own hint line.
 -- Real host 8.0 menu, real core and options, both clients; the order in which a parent and its children hear OnShow
 -- does not matter.
 -- usage: lua suite_editor_column_return_contract.lua <root>
@@ -191,6 +191,27 @@ local function RowAfterLooks(X, page, id, key)
     Shows(not on, "after its chip on the Looks tab")
 end
 
+-- "Stacking and distance" and "Visibility rules" stand on every plate type's tab; the line under each names its plates.
+local function HintsPerTab(X)
+    local mod, ui = X.Page("suite_nameplates", "nameplates")
+    local function Hints(scope, key)
+        mod.adapter.SetScope(scope)
+        assert(mod.nav.Reveal(key, { kind = scope, quiet = true }))
+        mod.overlay.Close()
+        X.Run()
+        local row = mod.allSettings.Current(ui).rowByKey[key]
+        local text = mod.registry.Hint(row.spec.record.hint)
+        local shown = row.hint and row.hint:GetText() or nil
+        X.Expect(shown == (text and X.P.Tr(text)), ("nameplates: the row of %s on the %s tab says %s"):format(key, scope, tostring(shown)))
+        return row
+    end
+    local enemy = Hints("enemy", "plateStackEnemy")
+    X.Expect(Hints("friendly", "plateStackFriendly") ~= enemy and Hints("neutral", "plateStackEnemy") == enemy,
+        "nameplates: the tabs do not share the rows of one hint")
+    Hints("enemy", "plateEnemyMinions")
+    Hints("neutral", "plateOffscreen")
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local X = Open(flavor)
     for _, parentFirst in ipairs({ false, true }) do
@@ -200,5 +221,6 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         RowsAfterRestore(X, "suite_actionbars", "actionbars", "bar1", "bar3", "pageArrows")
         RowAfterLooks(X, "suite_chat", "chat", "shortenChannels")
     end
+    HintsPerTab(X)
 end
 print("OK: the settings column answers for the part, the scope and the values on screen whenever it shows again")

@@ -228,11 +228,11 @@ local function Under(mod, group, spec, scope)
 end
 
 -- A row per control and key set: one overlay button per overlay (its
--- settings follow the scope), one control per setting otherwise.
+-- settings follow the scope; a scope with another hint line has its own), one control per setting otherwise.
 -- A homes page's column holds several parts: one overlay button each (its callback keeps its part); its own editors
 -- (tiles, pickers, checkbox lists) keep the scope they were built for, so they are cached per scope.
 local function CacheKey(panel, spec)
-    if spec.overlay then return spec.id .. "|" .. (spec.part and spec.part.key or "") end
+    if spec.overlay then return spec.id .. "|" .. (spec.part and spec.part.key or "") .. "|" .. (spec.record.hint or "") end
     local key = spec.id .. "|" .. table.concat(spec.keys, ",")
     if panel.part.home and spec.editor then key = key .. "|" .. tostring(panel.kind) end
     return key
