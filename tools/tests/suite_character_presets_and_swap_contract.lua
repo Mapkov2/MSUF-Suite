@@ -659,7 +659,18 @@ local function TestPresetsAndBasicPreview(isForever)
                 and win.width == (view == "modern" and 760 or view == "list" and 380 or 540), "fixture: not the full " .. view)
             CheckBasicPlaces(win, view)
         end
-        details.wideLayout = wide
+        -- "Inline gear" off takes the gear info with its cards, not the wide window (GearAnnotations.lua LayoutEnabled).
+        trial.previewCharacterView = "modern"
+        details.inlineGear = false
+        P.CharacterBasicPreview.Paint(ui, trial, 680)
+        local first = win.slots[1]
+        assert(win.width == 760, "Inline gear off: the preview shrank to " .. win.width .. " while the game's window stays wide")
+        assert(first:IsShown() and not first.card:IsShown() and not first.name:IsShown() and not first.ench:IsShown(),
+            "Inline gear off: the preview kept gear info beside the slots")
+        details.wideLayout = false
+        P.CharacterBasicPreview.Paint(ui, trial, 680)
+        assert(win.width == 540, "Wide layout off: the preview stayed wide")
+        details.wideLayout, details.inlineGear = wide, true
     end
     skinDB.theme.solidSurfaces = true
     local h2 = P.CharacterBasicPreview.Paint(ui, { enabled = true, mode = 1 }, 680)

@@ -227,8 +227,10 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
     local wide, list = mode == "wide", mode == "list"
     local compact = not wide and not list
     local q = QUALITY[entry[2]]
-    widget.card:SetShown(wide or list)
-    if wide or list then
+    -- The list's rows are the view itself; a wide slot's card and name are part of the inline gear.
+    local card = list or wide and allowOverlay
+    widget.card:SetShown(card)
+    if card then
         SetColor(widget.card, pal.card, .92)
         widget.card:ClearAllPoints()
         if list then
@@ -242,7 +244,7 @@ local function PaintSlotAnnotations(widget, entry, size, side, mode, state, pal)
             widget.card:SetSize(188, size + 4)
         end
     end
-    widget.name:SetShown((wide or list) and entry[8] ~= nil)
+    widget.name:SetShown(card and entry[8] ~= nil)
     if widget.name:IsShown() then
         widget.name:ClearAllPoints()
         local rightWide = side == "right" and wide
@@ -430,7 +432,7 @@ local function Render(win, state, isInspect, sampleName)
     local mode = "compact"
     if not isInspect and state.enabled and retail then
         if state.view == "list" then mode = "list"
-        elseif state.view == "modern" and state.wideLayout and state.inlineGear then mode = "wide" end
+        elseif state.view == "modern" and state.wideLayout then mode = "wide" end
     end
     local w = isInspect and INSPECT_W or mode == "wide" and WIDE_W or mode == "list" and LIST_W or COMPACT_W
     local h = isInspect and INSPECT_H or mode == "wide" and WIDE_H or mode == "list" and LIST_H or COMPACT_H
