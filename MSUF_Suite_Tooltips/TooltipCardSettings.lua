@@ -163,13 +163,33 @@ local function GetColor(key)
     return unpack(defaults[key])
 end
 
+-- A pick without an opacity (the color picker's wheel, hex and palette) keeps the color's own.
 local function SetColor(key, r, g, b, a)
+    if Safety.Public(a) and a == nil then a = select(4, (Palette.fields[key] and Palette.Color or GetColor)(key)) end
     if NS.IsCombatLocked() or not (Channel(r) and Channel(g) and Channel(b) and Channel(a)) then return false end
     local settings = LayoutSettings()
     settings[key], settings.preset = { r, g, b, a }, "custom"
     if key == "borderColor" then settings.borderMode = "custom" end
     if Palette.fields[key] then settings.palette = true end
     NS.Registry.NotifyListeners("tooltipStyle", key)
+    return true
+end
+
+-- All that SetColor writes, absent fields included, and its way back: the color picker's Cancel.
+function Card.CaptureColor(key)
+    local theme = NS.DB.theme
+    local settings = type(theme.tooltipLayout) == "table" and theme.tooltipLayout or {}
+    return { theme = theme, key = key, color = settings[key], preset = settings.preset, borderMode = settings.borderMode,
+        palette = settings.palette, configured = theme.configured }
+end
+
+function Card.RestoreColor(saved)
+    if NS.IsCombatLocked() or NS.DB.theme ~= saved.theme then return false end
+    local settings = LayoutSettings()
+    settings[saved.key], settings.preset, settings.borderMode, settings.palette =
+        saved.color, saved.preset, saved.borderMode, saved.palette
+    NS.Registry.NotifyListeners("tooltipStyle", saved.key)
+    saved.theme.configured = saved.configured
     return true
 end
 

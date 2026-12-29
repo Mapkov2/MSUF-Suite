@@ -50,7 +50,10 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         return row
     end
     if field then
-        local row = Rows.Card(select(2, Keys.Card()), field, sectionId)
+        local skin = select(2, Keys.Card())
+        -- A section's ::: asks for the picker's target, as P.RuleRow gives it for a catalog color.
+        if rule.color and rule.pickerEnabled then return Rows.ColorTarget(skin, field, sectionId) end
+        local row = Rows.Card(skin, field, sectionId)
         if row then row.id = rule.key end
         return row
     end
@@ -440,10 +443,7 @@ function adapter.Colors(part, scope)
     if #rules == 0 and #card == 0 then return nil end
     return rules, nil, function()
         local skin, targets = select(2, Keys.Card()), {}
-        for _, field in ipairs(card) do
-            local row = skin and P.SkinColorTarget and Rows.Card(skin, field)
-            if row then targets[#targets + 1] = P.SkinColorTarget(skin, row) end
-        end
+        for _, field in ipairs(card) do targets[#targets + 1] = Rows.ColorTarget(skin, field) end
         return targets
     end
 end

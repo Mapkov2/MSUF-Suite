@@ -213,3 +213,16 @@ function Rows.Card(skin, field, sectionId)
     end
     return row
 end
+
+-- The color picker's target of a color row. The title's text is always drawn opaque: no opacity for it.
+function Rows.ColorTarget(skin, field, sectionId)
+    local row, card = Rows.Card(skin, field, sectionId), skin and skin.ItemTooltipCard
+    if not row then return nil end
+    local target = P.SkinColorTarget(skin, row)
+    target.hasOpacity = field ~= "titleColor"
+    target.captureState = function() return card.CaptureColor(field) end
+    target.restoreState = function(saved)
+        if card.RestoreColor(saved) then P.Refresh() end
+    end
+    return target
+end
