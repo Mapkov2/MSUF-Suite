@@ -35,7 +35,16 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     RAID_CLASS_COLORS = {}
     _G.MSUFSuite = nil
     -- The skin's profile names follow the Suite's rule (MSUF_Suite/Core/Database.lua).
-    dofile(root .. "/tools/tests/suite_test_support.lua").SuiteProfileNames(root)
+    local suite = dofile(root .. "/tools/tests/suite_test_support.lua").SuiteProfileNames(root)
+    -- Core/ForeverFactory.lua's skin string and the host codec that reads it.
+    local bundled
+    suite.ForeverFactorySkinCompact = "MSKIN1:forever"
+    suite.HostBridge = { CompactCodec = function()
+        return function(text)
+            assert(text == "MSUF3:forever", "the factory string was read without its prefix")
+            return { addon = "MapkoSkin", format = 1, kind = "profile", payload = bundled }
+        end
+    end }
     local ns = {
         SuiteCore = function() return _G.MSUFSuite end,
         Client = { isMainline = true, isForever = flavor == "Forever" },
@@ -245,6 +254,17 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         "a picked color kept the class color")
     assert(theme.SetClassColor("border", true) and theme.ResetColors() and not theme.IsClassColor("border"),
         "Reset colors kept a class color")
+    -- Reset colors ends on the palette of this client's own factory profile, like
+    -- the Skinning page's resets: Forever Glass on Forever, Clean Modern on Retail.
+    bundled = ns.CopyValue(ns.Defaults)
+    assert(theme.StyleProfile(bundled, "foreverGlass"))
+    local factory = ns.Database.CreateFactoryProfile().theme
+    assert(factory.preset == ns.LookPresets[flavor == "Forever" and "foreverGlass" or "cleanModern"].palette)
+    assert(theme.SetColor("accent", 0.1, 0.2, 0.3) and theme.ResetColors() and ns.DB.theme.preset == factory.preset,
+        "Reset colors chose another palette than the client's factory")
+    for key, color in pairs(factory.colors) do
+        SameColor(ns.DB.theme.colors[key], color, flavor .. " reset " .. key .. " to another client's color")
+    end
     assert(theme.SetClassColor("text", true) and theme.SetClassColor("text", false) and not theme.IsClassColor("text"))
 
     -- Cancelling the color picker on a class-colored token restores its Class color flag.

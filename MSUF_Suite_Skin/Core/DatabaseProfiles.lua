@@ -336,11 +336,12 @@ function Database.ReplaceProfiles(profiles, activeName)
     return true, activeName
 end
 
+-- The palette the Skinning page's resets go back to: this client's factory
+-- profile. NS.Defaults carries Retail's look on both clients.
 function Database.ResetColors()
-    NS.DB.theme.colors = NS.CopyValue(NS.Defaults.theme.colors)
-    NS.DB.theme.classColors = NS.CopyValue(NS.Defaults.theme.classColors)
-    NS.DB.theme.classColorBase = NS.CopyValue(NS.Defaults.theme.classColorBase)
-    NS.DB.theme.preset = NS.Defaults.theme.preset
+    local theme, factory = NS.DB.theme, CreateFactoryProfile().theme
+    theme.colors, theme.classColors = factory.colors, factory.classColors
+    theme.classColorBase, theme.preset = factory.classColorBase, factory.preset
 end
 
 function Database.ResetAll(profile)
