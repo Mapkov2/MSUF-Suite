@@ -679,6 +679,7 @@ function MM.Claim()
     mapRecord = mapRecord or MapRecord(map)
     MM.ApplyMap(true)
     M.mapOwned = true
+    MM.RefreshIcons()
     MM.ApplyDecorations()
     S.MinimapDock.SetMap(MM.host)
     MM.UpdateMapClickArea()

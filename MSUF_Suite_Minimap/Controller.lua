@@ -143,7 +143,10 @@ MM.flushers.hoverSize = function()
     end
     MM.ApplyHost()
     MM.ResizeZoomExtent()
-    if M.mapOwned then MM.ApplyMap(true) end
+    if M.mapOwned then
+        MM.ApplyMap(true)
+        MM.RefreshIcons()
+    end
     MM.ApplyBorder()
     if M.config.showNorth then MM.ApplyNorth() end
     MM.LayoutElements()
@@ -185,8 +188,8 @@ function M:Refresh()
     local dirty = Dirty(self)
     if dirty.geometry or dirty.position then MM.ApplyHost() end
     if dirty.opacity then MM.clip:SetAlpha((self.config.mapOpacity or 100) / 100) end
-    if dirty.geometry then
-        if self.mapOwned then MM.ApplyMap(true) end
+    if dirty.geometry and self.mapOwned then
+        MM.ApplyMap(true)
         MM.RefreshIcons()
     end
     if not self.mapOwned then
@@ -235,6 +238,8 @@ function M:Disable()
     MM.SyncDielInset()
     MM.RestoreButtonInsets()
     MM.RemoveShape()
+    -- Blizzard's map and shape are back: its icons return to that edge.
+    MM.RefreshIcons()
     MM.UnlistenAll()
     S.SuppressHostElement("minimap", HOST_ELEMENT, false)
     self.applied, self.force = {}, {}

@@ -586,11 +586,12 @@ local function Library()
     return type(stub) == "table" and type(stub.GetLibrary) == "function" and stub:GetLibrary("LibDBIcon-1.0", true) or
         nil
 end
--- LibDBIcon lays its icons around the current shape and size: all of them
--- without collection, only the ones the player keeps on the map with it.
+-- LibDBIcon lays its icons around the map's shape and size of that moment, so
+-- every change of the map asks again: for all icons without collection (or once
+-- the minimap stopped), only for the ones the player keeps on the map with it.
 function MM.RefreshIcons()
     if LoadedCollector() then return end
-    local kept = MM.CollectsButtons() and KeptButtons()
+    local kept = M.active and MM.CollectsButtons() and KeptButtons()
     if kept and next(kept) == nil then return end
     local lib = Library()
     if not lib or type(lib.GetButtonList) ~= "function" or type(lib.Refresh) ~= "function" then return end
@@ -613,7 +614,8 @@ function MM.ApplyDrawer()
     end
     Scan()
     MM.LayoutDrawer()
-    MM.RefreshIcons()
+    -- Before the claim (Host.lua) the map still has Blizzard's size.
+    if M.mapOwned then MM.RefreshIcons() end
 end
 
 function S.MinimapRescanButtons()
