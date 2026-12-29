@@ -152,7 +152,6 @@ local function InputFocused(editBox)
     local visual = FocusOwner(editBox)
     if not visual then return end
     local owner = inputs[editBox]
-    owner.inputFocused = true
     -- In Classic mode the General input fades with its own window, even while typing into another tab.
     if M.active and owner ~= visual and owner.fadeArmed then Wake(owner) end
     if not (M.active and visual.fadeCallback) then return end
@@ -165,7 +164,6 @@ local function InputReleased(editBox)
     local visual = FocusOwner(editBox)
     if not visual then return end
     local owner = inputs[editBox]
-    owner.inputFocused = false
     if M.active and owner ~= visual then C.ChatActivity(owner.frame) end
     if not (M.active and visual.fadeCallback) then return end
     C.MessageFadeFocus(visual, false)
@@ -175,6 +173,11 @@ end
 
 -- ChatState box callback: focus and release of a permanent input line.
 function C.FadeInput(kind, editBox)
+    local owner = inputs[editBox]
+    if owner and (kind == "focus" or kind == "release" or kind == "hide") then
+        owner.inputFocused = kind == "focus"
+        if owner.input then C.ShowInputArt(owner, M.config, owner.inputFocused) end
+    end
     if kind == "focus" then
         InputFocused(editBox)
     elseif kind == "release" then
@@ -184,7 +187,7 @@ end
 
 local function TrackInput(visual)
     local input = visual.frame.editBox
-    if input and P.NS.ChatState.IsPermanentBox(input) then inputs[input] = visual end
+    if input then inputs[input] = P.NS.ChatState.IsPermanentBox(input) and visual or nil end
 end
 
 function C.ReleaseFade(visual)
@@ -201,7 +204,7 @@ function C.ApplyInactivity(self, visual)
     local idle = Finite(seconds) and seconds > 0
     local trackFade = idle or visual.nativeFadeBefore or self.config.minimalChrome
         or self.config.headerToolbar and self.config.toolbarHoverOnly
-    if trackFade or self.config.headerToolbar then TrackInput(visual) end
+    TrackInput(visual)
     if not trackFade then
         C.ReleaseFade(visual)
         return

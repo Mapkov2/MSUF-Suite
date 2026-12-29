@@ -11,7 +11,7 @@ local NATIVE_FADE = { { "GetTimeVisible", "SetTimeVisible" }, { "GetFadeDuration
 
 -- A shaped control's 1 px outline over `fill` in place of its straight `edges` (it keeps the ring), shown while
 -- it has a geometry and `shown`.
-function C.ShapeOutline(edges, fill, geometry, shown, r, g, b, alpha)
+function C.ShapeOutline(edges, fill, geometry, shown, r, g, b, alpha, paintOnly)
     local ring = edges.ring
     if geometry and not ring then
         ring = C.Fill(fill:GetParent(), "BORDER")
@@ -22,7 +22,7 @@ function C.ShapeOutline(edges, fill, geometry, shown, r, g, b, alpha)
     C.ShapeFill(ring, geometry, true)
     shown = geometry ~= nil and shown == true
     if shown then C.Color(ring, r, g, b, alpha) end
-    ring:SetShown(shown)
+    if not paintOnly then ring:SetShown(shown) end
 end
 
 -- The window's box inside its four edges (the panel, its fade and the header rule) in the window shape: one mask
@@ -111,8 +111,26 @@ function C.PaintTabFill(visual, c, selected)
     C.ShapeOutline(visual.tabEdges, visual.tabFill, geometry, size > 0 and c.borderAlpha > 0, r, g, b, c.borderAlpha / 100)
 end
 
+-- IM chat leaves the native box shown at reduced alpha after typing. Only
+-- toggle our textures here, never the editor, its anchors or its mouse input.
+function C.ShowInputArt(visual, c, active)
+    local shown = active and c.inputPanel and c.inputAlpha > 0
+    if visual.inputVisible == shown then return end
+    -- Reset both shapes during layout, then touch only the active outline on focus changes.
+    local repaint = visual.inputVisible == nil
+    visual.inputVisible = shown
+    local border = c.borderSize > 0 and c.borderAlpha > 0
+    local straight, rounded = border and not visual.inputShaped, border and visual.inputShaped
+    local edges = visual.inputEdges
+    visual.input:SetShown(shown)
+    if repaint or straight then
+        for i = 1, 4 do edges[i]:SetShown(shown and straight) end
+    end
+    if edges.ring and (repaint or rounded) then edges.ring:SetShown(shown and rounded) end
+end
+
 -- The input line's background and edges, in its own shape (inputShape) or the chat's control shape.
-function C.PaintInput(visual, input, c)
+function C.PaintInput(visual, input, c, active)
     local shown = c.inputPanel and c.inputAlpha > 0
     local bordered = shown and c.borderSize > 0
     local geometry = shown and C.ControlShape(c.inputHeight > 0 and c.inputHeight or input:GetHeight(), c, c.inputShape)
@@ -120,14 +138,15 @@ function C.PaintInput(visual, input, c)
     local alpha = math.min(60, c.borderAlpha)
     C.ShapeFill(visual.input, geometry)
     C.Tint(visual.input, c.inputColor, c.inputAlpha)
-    visual.input:SetShown(shown)
+    -- Prepare the art even when idle. Only ShowInputArt changes visibility.
+    visual.inputShaped, visual.inputVisible = geometry ~= nil, nil
     for i = 1, 4 do
         local edge = visual.inputEdges[i]
-        C.ApplyEdge(edge, visual.input, i, math.max(1, c.borderSize), 0, 0, c.borderColor, alpha)
-        edge:SetShown(bordered and not geometry)
+        C.ApplyEdge(edge, visual.input, i, math.max(1, c.borderSize), 0, 0, c.borderColor, alpha, true)
     end
     local r, g, b = S.RGB(c.borderColor)
-    C.ShapeOutline(visual.inputEdges, visual.input, geometry, bordered, r, g, b, alpha / 100)
+    C.ShapeOutline(visual.inputEdges, visual.input, geometry, bordered, r, g, b, alpha / 100, true)
+    C.ShowInputArt(visual, c, active ~= false)
 end
 
 -- Own only textures; native text, clipping and message heights stay native.

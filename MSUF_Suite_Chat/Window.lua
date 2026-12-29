@@ -32,9 +32,9 @@ local function CreateVisual(frame)
 end
 
 -- side 1 top, 2 bottom, 3 left, 4 right; the edges sit outside owner by pad.
-local function ApplyEdge(edge, owner, side, size, pad, top, hex, alpha)
+local function ApplyEdge(edge, owner, side, size, pad, top, hex, alpha, paintOnly)
     if size <= 0 or alpha <= 0 then
-        edge:Hide()
+        if not paintOnly then edge:Hide() end
         return
     end
     edge:ClearAllPoints()
@@ -56,7 +56,7 @@ local function ApplyEdge(edge, owner, side, size, pad, top, hex, alpha)
         edge:SetWidth(size)
     end
     Tint(edge, hex, alpha)
-    edge:Show()
+    if not paintOnly then edge:Show() end
 end
 
 -- Owns (alpha 0) or restores one region per part name: a parent key (tab
@@ -474,7 +474,9 @@ local function ApplyInput(self, visual, frame, input)
         visual.inputEdges = {}
         for i = 1, 4 do visual.inputEdges[i] = Fill(input, "BORDER") end
     end
-    C.PaintInput(visual, input, c)
+    -- Previews have no keyboard focus. Temporary whispers have no tracked focus events.
+    local active = self.preview or not NS.ChatState.IsPermanentBox(input) or C.OwnFocus(frame)
+    C.PaintInput(visual, input, c, active)
 end
 
 -- Suite.ChatState layout and window callbacks (a window's size follows
@@ -637,6 +639,7 @@ function C.ApplyWindow(self, frame, keepPosition)
 end
 
 local function HideVisual(visual)
+    visual.inputFocused, visual.inputVisible = nil, nil
     if visual.headerClock then visual.headerClock:Hide() end
     C.HideGradient(visual)
     C.ClearUnread(visual)

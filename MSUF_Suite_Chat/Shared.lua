@@ -24,7 +24,7 @@ local RGB, Finite = S.RGB, S.Finite
 
 -- HasFocus can return a secret boolean. Focus hooks keep the last known
 -- state available when the native query is restricted.
-local function OwnFocus(frame)
+function C.OwnFocus(frame)
     local focused = frame.editBox:HasFocus()
     local visual = M.visuals[frame]
     if S.Public(focused) then
@@ -36,11 +36,11 @@ end
 
 -- In Classic chat mode the General box can edit the selected dock tab.
 function C.InputHasFocus(frame)
-    if OwnFocus(frame) then return true end
+    if C.OwnFocus(frame) then return true end
     local primary = ChatFrame1
     if primary ~= frame and frame == C.DockSelection() then
         local docked, mainDocked = frame.isDocked, primary.isDocked
-        if S.Public(docked) and docked and S.Public(mainDocked) and mainDocked then return OwnFocus(primary) end
+        if S.Public(docked) and docked and S.Public(mainDocked) and mainDocked then return C.OwnFocus(primary) end
     end
     return false
 end

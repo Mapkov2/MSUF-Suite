@@ -680,6 +680,54 @@ do
     chat.clickAnywhereButton, chat.fixtureRect, input.fixtureRect = nil, nil, nil
     module.config.inputKeepLinksClear = true
 end
+do
+    -- Retail profile at the bottom of the screen. In IM mode Blizzard leaves the
+    -- inactive edit box shown at .35 alpha, clamped over the last messages.
+    local c, v, input = module.config, module.visuals[ChatFrame1], ChatFrame1EditBox
+    local padding, height, opacity, border = c.padding, c.inputHeight, c.inputAlpha, c.borderAlpha
+    local function CheckArt(visible)
+        assert(v.input:IsShown() == visible, "idle IM input covered the last messages")
+        for i = 1, 4 do
+            assert(v.inputEdges[i]:IsShown() == visible, "wrong input border visibility on side " .. i)
+        end
+        assert(v.panel:IsShown() and v.edges[4]:IsShown(), "typing changed the outer chat frame")
+    end
+    c.padding, c.inputHeight, c.inputAlpha, c.borderAlpha = 3, 28, 85, 100
+    ChatFrame1.fixtureRect, input.fixtureRect = { 5, 3, 472, 200 }, { 2, 0, 478, 28 }
+    NS.Client.isForever = true
+    input:Show()
+    input:SetAlpha(.35)
+    module:Refresh()
+    FlushWindowUpdates()
+    CheckArt(false)
+    assert(input:IsShown() and math.abs(input:GetAlpha() - .35) < .001, "native IM input was changed")
+    for _, forever in ipairs({ true, false }) do
+        NS.Client.isForever = forever
+        Report("box", "show", input)
+        CheckArt(false)
+        input:SetFocus()
+        Report("box", "focus", input)
+        CheckArt(true)
+        module:Refresh()
+        FlushWindowUpdates()
+        CheckArt(true)
+        inCombat = true
+        input:ClearFocus()
+        Report("box", "release", input)
+        CheckArt(false)
+        inCombat = false
+        Report("box", "focus", input)
+        CheckArt(true)
+        Report("box", "hide", input)
+        CheckArt(false)
+        FlushWindowUpdates()
+    end
+    ChatFrame1.fixtureRect, input.fixtureRect = nil, nil
+    c.padding, c.inputHeight, c.inputAlpha, c.borderAlpha = padding, height, opacity, border
+    input:SetAlpha(1)
+    module:Refresh()
+    FlushWindowUpdates()
+end
 -- Modern Dark's panel geometry must not depend on a previous native layout.
 local nativeChatPoints, otherChatPoints = ChatFrame1.points, ChatFrame1Tab.points
 module.config.lockWindowPosition, module.config.windowX, module.config.windowY = true, 12, 12
@@ -791,7 +839,7 @@ assert(ChromeFade(ChatFrame1, false) == 1 and ChromeFade(ChatFrame1, true) == 1
     and ChatFrame1Tab.noMouseAlpha == 0.4 and ChatFrame1Tab.mouseOverAlpha == 1 and next(ctx.fields) == nil,
     "Blizzard's chrome fade left the tab unreadably dim or its fade fields were written")
 assert(not chatState.owners[module].hover, "default chat asked for hover reads")
-assert(module.visuals[ChatFrame1].input.shown)
+assert(not module.visuals[ChatFrame1].input.shown, "inactive input resurfaced after layout")
 assert(module.visuals[ChatFrame1].sidebar.shown
     and module.visuals[ChatFrame1].headerRule.shown)
 local sidebar = module.visuals[ChatFrame1]
@@ -2526,13 +2574,20 @@ do
         module.config.inputPanel, module.config.inputAlpha, module.config.borderSize, module.config.borderAlpha
     module.config.tabIndividualPanels, module.config.tabPanel, module.config.tabBorderSize = true, true, 2
     module.config.inputPanel, module.config.inputAlpha, module.config.borderSize, module.config.borderAlpha = true, 80, 2, 80
+    ChatFrame1EditBox:SetFocus()
     module.active = true
     module:Enable()
     local vis = module.visuals[ChatFrame1]
     assert(vis and vis.tabEdges and vis.tabEdges.ring and vis.tabEdges.ring:IsShown(),
         "rounded tab outline ring must show when Chat is enabled")
     assert(vis.inputEdges and vis.inputEdges.ring and vis.inputEdges.ring:IsShown(),
-        "rounded input outline ring must show when Chat is enabled")
+        "rounded input outline ring must show while typing")
+    ChatFrame1EditBox:ClearFocus()
+    Report("box", "release", ChatFrame1EditBox)
+    assert(not vis.input:IsShown() and not vis.inputEdges.ring:IsShown(), "idle rounded input stayed visible")
+    ChatFrame1EditBox:SetFocus()
+    Report("box", "focus", ChatFrame1EditBox)
+    assert(vis.input:IsShown() and vis.inputEdges.ring:IsShown(), "rounded input did not return on focus")
     module.active = false
     module:Disable()
     assert(not vis.tabEdges.ring:IsShown(), "disabling Chat left the shaped tab outline ring shown")
@@ -2541,8 +2596,44 @@ do
     module:Enable()
     assert(vis.tabEdges.ring:IsShown() and vis.inputEdges.ring:IsShown(),
         "re-enabling Chat did not repaint shaped tab and input outline rings")
+    -- Releasing chat while focused must discard the previous session's fallback.
+    local hasFocus = ChatFrame1EditBox.HasFocus
     module.active = false
     module:Disable()
+    ChatFrame1EditBox:ClearFocus()
+    ChatFrame1EditBox.HasFocus = function() return "secret" end
+    module.active = true
+    module:Enable()
+    assert(not vis.input:IsShown() and not vis.inputEdges.ring:IsShown(), "stale focus survived disable")
+    inCombat, lockdown = true, true
+    Report("box", "focus", ChatFrame1EditBox)
+    assert(vis.input:IsShown() and vis.inputEdges.ring:IsShown(), "focus event lost during lockdown")
+    local writes, original = 0, {}
+    local function CountWrites(texture)
+        local set = texture.SetShown
+        original[texture] = set
+        texture.SetShown = function(self, value)
+            writes = writes + 1
+            return set(self, value)
+        end
+    end
+    CountWrites(vis.input)
+    CountWrites(vis.inputEdges.ring)
+    for i = 1, 4 do CountWrites(vis.inputEdges[i]) end
+    Report("box", "release", ChatFrame1EditBox)
+    assert(not vis.input:IsShown() and not vis.inputEdges.ring:IsShown(), "secret release left rounded input")
+    assert(writes == 2, "rounded input release touched inactive edges: " .. writes)
+    local beforeHide = writes
+    Report("box", "hide", ChatFrame1EditBox)
+    assert(writes == beforeHide, "hide repeated the release paint")
+    Report("box", "focus", ChatFrame1EditBox)
+    assert(writes == beforeHide + 2, "rounded input focus touched inactive edges")
+    for texture, set in pairs(original) do texture.SetShown = set end
+    inCombat, lockdown = false, false
+    ChatFrame1EditBox.HasFocus = hasFocus
+    module.active = false
+    module:Disable()
+    ChatFrame1EditBox:ClearFocus()
     module.config.tabIndividualPanels, module.config.tabPanel, module.config.tabBorderSize = prevTabInd, prevTabPanel, prevTabBorder
     module.config.inputPanel, module.config.inputAlpha, module.config.borderSize, module.config.borderAlpha =
         prevInputPanel, prevInputAlpha, prevBorderSize, prevBorderAlpha
