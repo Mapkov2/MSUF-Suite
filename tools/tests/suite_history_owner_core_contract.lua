@@ -207,4 +207,42 @@ if mode == "contract" or mode == "overlay-contract" then
     assert(counts.workbenchCapture == 1 and counts.optionsCapture == 0 and counts.rootCapture == 0,
         "current Suite settings still have overlapping history capture owners")
 end
+-- MSUF Edit Mode keeps an undo session while the menu is hidden or not loaded. A Suite setting changed there outside a
+-- gesture belongs to no step: Undo of the next step leaves it alone.
+if mode == "contract" then
+    local S, Undo, player = Suite.Suite, env.MSUF_EM2.Undo, env.MSUF_DB.player
+    local meter = S.Config("damageMeter")
+    meter.enabled = false
+    local old, offset = meter.w1Width, player.offsetX or 0
+    assert(S.Set("damageMeter", "w1Width", old + 11) and H.GetHistoryState().undoCount == 0, "a write without a session made a step")
+    assert(H.StartHistorySession("edit_mode"))
+    assert(S.SetMany("damageMeter", { w1Width = old + 22 }) and S.Set("damageMeter", "w1Height", meter.w1Height + 5))
+    local height = meter.w1Height
+    assert(Undo.BeginChange("unit", "player", "Move"))
+    player.offsetX = offset + 40
+    -- A write inside the gesture is part of its step.
+    assert(S.Set("damageMeter", "w1Scale", 120))
+    Undo.CommitChange()
+    assert(H.GetHistoryState().undoCount == 1, "the writes beside the gesture made steps of their own")
+    assert(Undo.DoUndo())
+    assert((env.MSUF_DB.player.offsetX or 0) == offset and S.Config("damageMeter").w1Scale == 100, "Undo kept its own step")
+    assert(S.Config("damageMeter").w1Width == old + 22 and S.Config("damageMeter").w1Height == height,
+        "Undo of the player's move took back the meter's size")
+    -- The group finder panel's "Reset filters" beside Edit Mode, then the same reset inside a gesture.
+    local filters, tools = { activities = "", minimumRating = 0 }, "groupFinderTools"
+    local function Set() assert(S.SetMany(tools, { activities = "1", minimumRating = 2000 })) end
+    local function IsSet() return S.Config(tools).activities == "1" and S.Config(tools).minimumRating == 2000 end
+    Set()
+    assert(IsSet() and S.ResetKeys(tools, filters) and not IsSet())
+    assert(Undo.BeginChange("unit", "player", "Move"))
+    env.MSUF_DB.player.offsetX = offset + 40
+    Undo.CommitChange()
+    assert(Undo.DoUndo() and (env.MSUF_DB.player.offsetX or 0) == offset)
+    assert(S.Config(tools).activities == "" and S.Config(tools).minimumRating == 0, "Undo of the player's move took back Reset filters")
+    Set()
+    assert(Undo.BeginChange("unit", "player", "Move"))
+    assert(S.ResetKeys(tools, filters))
+    Undo.CommitChange()
+    assert(not IsSet() and Undo.DoUndo() and IsSet(), "a reset inside a gesture is not part of its step")
+end
 print("PASS real Core+Suite history probe " .. flavor)

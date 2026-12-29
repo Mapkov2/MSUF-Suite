@@ -394,17 +394,17 @@ function HostBridge.WithMenuHistory(label, source, callback)
     return callback()
 end
 
--- Only the outer write may advance Undo. Nested applies and confirmations can still roll back.
+-- Only the outer write may advance Undo; nested ones can still roll back. The menu and Edit Mode, which hides it, keep a session.
 local writing
 function Suite.ExternalWrite(callback, ...)
-    local menu = LoadedMenu()
-    if writing or not (menu and menu.SyncExternalHistoryState and menu.frame and menu.frame:IsShown())
-        or menu.IsHistoryCapturing()
-        or menu.SyncExternalHistoryState(false, "provider:MSUF_Suite", true) == false then return callback(...) end
+    local host = HostBridge.Namespace()
+    local history = host and host.History or LoadedMenu() -- Hosts before 7.0 keep it in the menu.
+    if writing or not (history and history.SyncExternalHistoryState) or history.IsHistoryCapturing()
+        or history.SyncExternalHistoryState(false, "provider:MSUF_Suite", true) == false then return callback(...) end
     writing = true
     local ran, ok, reason = Suite.Dispatch(Suite.Finish, callback, ...)
     writing = nil
-    menu.SyncExternalHistoryState(false, "provider:MSUF_Suite")
+    history.SyncExternalHistoryState(false, "provider:MSUF_Suite")
     if not ran then return false, "Stopped after an error" end
     return ok, reason
 end

@@ -692,6 +692,14 @@ function S.CommitEditPosition(id, values)
 end
 
 -- Section resets restore only their owned keys without adopting the active look.
+local function ResetBatch(spec, id, clean)
+    StoreValues(spec, id, clean)
+    local state = S.ModuleState(id, false)
+    if state and type(state.edited) == "table" then for key in pairs(clean) do state.edited[key] = nil end end
+    S.states[id].error = nil
+    S.Apply(id)
+    return true
+end
 function S.ResetKeys(id, values)
     if NS.InCombat() then return false, "Not available in combat." end
     local db = ActiveSuite()
@@ -699,13 +707,9 @@ function S.ResetKeys(id, values)
     if not db or not spec or type(values) ~= "table" then return false, "Invalid settings" end
     local clean, reason = CheckValues(spec, values)
     if not clean then return false, reason end
-    StoreValues(spec, id, clean)
-    local state = S.ModuleState(id, false)
-    if state and type(state.edited) == "table" then for key in pairs(values) do state.edited[key] = nil end end
-    S.states[id].error = nil
-    S.Apply(id)
+    local ok, why = NS.ExternalWrite(ResetBatch, spec, id, clean)
     Changed()
-    return true
+    return ok, why
 end
 
 -- Page reset: defaults for this client, keeping enabled and parked other-client keys.

@@ -52,11 +52,13 @@ Marked(true, "after Redo")
 -- A nested write can happen while applying an external batch. A failed
 -- confirmation restores its bundle. No intermediate values may reach Undo.
 do
-    local S, sync = P.S, M.SyncExternalHistoryState
+    -- MSUF's core owns the history; its menu only republishes the functions.
+    local S, H = P.S, F.env.MSUF_NS.History
+    local sync = H.SyncExternalHistoryState
     local seconds, alpha = P.Get(ID, "idleSeconds"), P.Get(ID, "idleAlpha")
     local nextSeconds, nextAlpha = seconds == 0 and 5 or 0, alpha == 20 and 21 or 20
     local calls = 0
-    M.SyncExternalHistoryState = function(...)
+    H.SyncExternalHistoryState = function(...)
         calls = calls + 1
         return sync(...)
     end
@@ -68,7 +70,7 @@ do
         assert(S.Set(ID, "idleAlpha", nextAlpha))
         return false
     end))
-    M.SyncExternalHistoryState = sync
+    H.SyncExternalHistoryState = sync
     Check(calls == 2, "nested settings advanced the undo cursor")
     Check(P.Get(ID, "idleSeconds") == seconds and P.Get(ID, "idleAlpha") == alpha, "batch rollback")
     assert(P.Set(ID, "fontSize", P.Get(ID, "fontSize") == 24 and 20 or 24))
