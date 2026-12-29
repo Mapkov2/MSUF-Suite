@@ -186,6 +186,7 @@ end
 local microNamedPalettes = {
     modern = "midnight", midnightDark = "midnightDark", forever = "foreverGlass",
 }
+local lookMicroColors = { cleanModern = "cleanModern", classColor = false, modernUI2010 = "modernUI2010" }
 
 local function CopyChannels(source, target)
     target[1], target[2], target[3], target[4] = source[1], source[2], source[3], source[4]
@@ -267,30 +268,29 @@ function Theme.StyleProfile(profile, lookName)
 end
 
 local function GetColorTable(key)
-    local pending = Registry and Registry.beforeColorFlush
-    if pending and pending[key] and NS.DB and pending.palette == NS.DB.theme.colors and NS.IsCombatLocked() then
-        return pending[key]
-    end
+    local db, pending = NS.DB, Registry and Registry.beforeColorFlush
+    local theme = db and db.theme
+    if pending and pending[key] and theme and pending.palette == theme.colors and NS.IsCombatLocked() then return pending[key] end
     local source = microColorSources[key]
-    if source then
-        local db = NS.DB
-        local micro = db and db.icons and db.icons.microMenu
-        local paletteName = micro and microNamedPalettes[micro.preset]
-        if micro and micro.preset == "modern" then
-            if db.theme.look == "cleanModern" or db.theme.look == "modernUI2010" then
-                paletteName = db.theme.look
-            elseif db.theme.look == "classColor" then
-                -- Reuse the installed class tokens without allocating palettes or querying class colors.
-                paletteName = nil
-            end
+    if source and db then
+        local icons = db.icons
+        local micro = icons and icons.microMenu
+        local preset = micro and micro.preset
+        if preset == "custom" and theme then
+            local base, flags = theme.classColorBase, theme.classColors
+            if base and not (flags and flags[key]) then preset = base.microPreset end
+        end
+        local paletteName = microNamedPalettes[preset]
+        if preset == "modern" then
+            local look = lookMicroColors[theme.look]
+            if look ~= nil then paletteName = look end -- false uses the installed class tokens
         end
         if paletteName then
             local palette = presetOverrides[paletteName]
             return palette[key] or palette[source] or baseColors[key] or baseColors[source]
         end
     end
-    local db = NS.DB
-    local colors = db and db.theme and db.theme.colors
+    local colors = theme and theme.colors
     return colors and colors[key] or defaultColors[key] or defaultText
 end
 Theme.GetColorTable = GetColorTable
@@ -381,14 +381,10 @@ function Theme.GetBorderOpacity()
     return (NS.DB and NS.DB.theme or defaultTheme).borderOpacity
 end
 
--- These looks use their own palette on the modern Micro Bar.
-local lookMicroColors = { cleanModern = true, classColor = true, modernUI2010 = true }
-
 -- Hand edits preserve the look's modern Micro Bar colors through the installed tokens.
 local function DetachLook()
-    local theme = NS.DB.theme
-    local micro = NS.DB.icons and NS.DB.icons.microMenu
-    if lookMicroColors[theme.look] then
+    local theme, micro = NS.DB.theme, NS.DB.icons and NS.DB.icons.microMenu
+    if lookMicroColors[theme.look] ~= nil then
         local base = theme.classColorBase
         if micro and micro.preset == "modern" then micro.preset = "custom" end
         if base and base.microPreset == "modern" then base.microPreset = "" end
@@ -433,30 +429,43 @@ local function NotifyColorKey(key)
         NS.CombatGate.RunOrDefer("theme:color-notify", FlushDeferredColors)
     end
 end
-function Theme.NotifyColor(key, micro, previous)
+function Theme.NotifyColor(key, micro, previous, waiting)
+    local notice, base = key, waiting and NS.DB.theme.classColorBase
+    if base and base.microPreset ~= waiting then
+        -- Compare while the waiting palette is active, then publish the final state to listeners.
+        if waiting ~= "" then base.microPreset = waiting end
+        if previous == "custom" and micro.preset == "custom" then
+            local colors = NS.DB.theme.colors
+            for token in pairs(microColorSources) do
+                local a, b = GetColorTable(token), colors[token]
+                if token ~= key and a ~= b and (a[1] ~= b[1] or a[2] ~= b[2] or a[3] ~= b[3] or a[4] ~= b[4]) then
+                    NS.Registry.QueueRefresh(token)
+                    if not notice or token == "microBarFill" then notice = token end
+                end
+            end
+        end
+        if waiting == "" then base.microPreset = "" end
+    end
     if micro and micro.preset ~= previous then
         for token in pairs(microColorSources) do NS.Registry.QueueRefresh(token) end
         NotifyColorKey("microBarFill")
         if not key or microColorSources[key] then return end
     end
-    if key ~= "windowOutline" then NS.Registry.QueueRefresh(key) end
-    NotifyColorKey(key)
+    if key and key ~= "windowOutline" then NS.Registry.QueueRefresh(key) end
+    if notice then NotifyColorKey(notice) end
 end
 function Theme.SetColor(key, r, g, b, a)
-    if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
+    if NS.IsCombatLocked() or not defaultColors[key] then return false end
     WriteColor(key, r, g, b, a)
-    local flags = NS.DB.theme.classColors
+    local flags, icons = NS.DB.theme.classColors, NS.DB.icons
     if flags and flags[key] then flags[key] = false end
     if key == "windowOutline" then return NS.Registry.NotifyListeners("color", key) end
-    local micro = NS.DB.icons and NS.DB.icons.microMenu
-    local previous = micro and micro.preset
-    if microColorSources[key] and micro then
-        micro.preset = "custom"
-        NS.DB.theme.classColorBase.microPreset = ""
-    end
+    local micro = icons and icons.microMenu
+    local previous, barColor = micro and micro.preset, microColorSources[key]
+    if barColor and micro then micro.preset = "custom" end
     NS.DB.theme.preset = "custom"
     DetachLook()
-    Theme.NotifyColor(key, micro, previous)
+    Theme.NotifyColor(key, micro, previous, barColor and "")
     return true
 end
 function Theme.IsClassColor(key)
@@ -466,7 +475,6 @@ end
 function Theme.SetClassColor(key, on)
     if NS.IsCombatLocked() or not NS.Defaults.theme.colors[key] then return false end
     local theme, micro = NS.DB.theme, NS.DB.icons and NS.DB.icons.microMenu
-    local previous = micro and micro.preset
     theme.classColors, theme.classColorBase = theme.classColors or {}, theme.classColorBase or {}
     local color, base = theme.colors[key], theme.classColorBase[key] or {}
     if (theme.classColors[key] == true) == (on == true) then return true end
@@ -487,7 +495,7 @@ function Theme.SetClassColor(key, on)
             micro.preset, theme.classColorBase.microPreset = named, ""
         end
     end
-    Theme.NotifyColor(key, micro, previous)
+    Theme.NotifyColor(key)
     return true
 end
 function Theme.MicroPresetBeforeClassColor() return NS.DB.theme.classColorBase.microPreset end
@@ -503,8 +511,7 @@ function Theme.RestoreColor(key, r, g, b, a, preset, look, microPreset, classCol
     local micro = NS.DB.icons and NS.DB.icons.microMenu
     local previous = micro and micro.preset
     if microPreset and micro then micro.preset = microPreset end
-    if priorBar then NS.DB.theme.classColorBase.microPreset = priorBar end
-    Theme.NotifyColor(key, micro, previous)
+    Theme.NotifyColor(key, micro, previous, priorBar)
     return true
 end
 

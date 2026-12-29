@@ -757,7 +757,10 @@ end
 -- Applies a changed setting to the active skin (MicroMenuSettings.lua).
 local function RefreshAfterSetting()
     if not MicroMenuSkin.active then return true, "stored" end
-    return ApplyNow(activeRoot, activeOwner)
+    local applied, result = ApplyNow(activeRoot, activeOwner)
+    -- This pass also covers the work queued by the setting's color notification.
+    if applied then NS.Registry.CancelJob(ApplyActive) end
+    return applied, result
 end
 
 -- Private to MicroMenuSettings.lua, which loads next and takes it off NS

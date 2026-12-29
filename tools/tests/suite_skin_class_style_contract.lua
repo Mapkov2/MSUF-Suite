@@ -305,19 +305,38 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         theme = ns.Theme
         theme.RefreshDynamicLook()
     end
-    for _, lookName in ipairs({ "midnight", "classColor" }) do
-        assert(theme.ApplyLook(lookName))
-        ns.DB.icons.microMenu.preset = "forever"
+    ns.MicroMenuSkin, ns.MicroMenuShared = {}, { Settings = function() return ns.DB.icons.microMenu end,
+        RefreshAfterSetting = function() return true end }
+    Load("../Adapters/MicroMenuSettings", ns)
+    for _, pair in ipairs({
+        { "midnight", "forever" }, { "classColor", "forever" }, { "midnight", "midnightDark" },
+        { "foreverGlass", "modern" }, { "cleanModern", "modern" }, { "modernUI2010", "modern" }, { "classColor", "modern" },
+    }) do
+        local lookName, preset = unpack(pair)
+        assert(theme.ApplyLook(lookName) and ns.MicroMenuSkin.ApplyPreset(preset))
         local bar = {}
         for key in pairs(ns.MicroColorSources) do bar[key] = ns.CopyValue(theme.GetColorTable(key)) end
-        assert(theme.SetClassColor("microIcon", true) and ns.DB.icons.microMenu.preset == "custom")
-        Reload()
-        SameColor(theme.GetColorTable("microIcon"), classes.WARRIOR, lookName .. ": /reload dropped the icon's class color")
-        assert(theme.SetClassColor("microIcon", false))
-        assert(ns.DB.icons.microMenu.preset == "forever", lookName .. ": the bar style under a class color was lost by /reload")
-        for key, color in pairs(bar) do
-            SameColor(theme.GetColorTable(key), color, lookName .. ": the bar did not return to its style: " .. key)
+        local function CheckBar(first, second)
+            for key, color in pairs(bar) do
+                local active = key == first or key == second
+                local message = flavor .. " " .. lookName .. "/" .. preset .. ": unexpected color for " .. key
+                local actual = theme.GetColorTable(key)
+                assert(theme.IsClassColor(key) == active, message)
+                SameColor(actual, active and classes.WARRIOR or color, message)
+                if not active then assert(actual[4] == color[4], message) end
+            end
         end
+        assert(theme.SetClassColor("microIcon", true) and ns.DB.icons.microMenu.preset == "custom")
+        CheckBar("microIcon")
+        Reload()
+        CheckBar("microIcon")
+        assert(theme.SetClassColor("microBarBorder", true))
+        CheckBar("microIcon", "microBarBorder")
+        assert(theme.SetClassColor("microIcon", false))
+        CheckBar("microBarBorder")
+        assert(theme.SetClassColor("microBarBorder", false))
+        assert(ns.DB.icons.microMenu.preset == preset, lookName .. ": the bar style under a class color was lost by /reload")
+        CheckBar()
     end
     -- The Look page asks what a style installs with a bare profile (SkinningLooks AlreadyApplied): it gains no class colors.
     local probe = { theme = {}, geometry = {}, icons = { microMenu = {} } }
@@ -329,13 +348,10 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     SameColor(theme.GetColorTable("microIcon"), classes.WARRIOR, "a style hid the icon's class color while its switch reads on")
     assert(theme.SetClassColor("microIcon", false) and ns.DB.icons.microMenu.preset == ns.LookPresets.foreverGlass.microStyle,
         "class color off did not bring the picked style's Micro Bar")
-    -- A picked bar style paints its own colors, so it ends the bar's class colors (and no other).
-    ns.MicroMenuSkin, ns.MicroMenuShared = {}, { Settings = function() return ns.DB.icons.microMenu end,
-        RefreshAfterSetting = function() return true end }
-    Load("../Adapters/MicroMenuSettings", ns)
     -- Visual edits and leaving a waiting Blizzard layout end the waiting bar style; mere movement keeps it.
     assert(theme.ApplyLook("midnight") and ns.MicroMenuSkin.ApplyPreset("forever"))
     assert(theme.SetClassColor("microIcon", true) and ns.MicroMenuSkin.SetOption("normalOpacity", 0.51))
+    assert(theme.GetColorTable("microIconHover") == ns.DB.theme.colors.microIconHover, "a visual edit kept the waiting palette")
     Reload()
     assert(theme.SetClassColor("microIcon", false))
     assert(ns.DB.icons.microMenu.preset == "custom" and math.abs(ns.DB.icons.microMenu.normalOpacity - 0.51) < 1e-6,
@@ -353,6 +369,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(ns.DB.icons.microMenu.preset == "forever" and ns.DB.icons.microMenu.layoutX == 42,
         "moving or scaling the Micro Bar lost the waiting named style")
     assert(theme.SetClassColor("accent", true))
+    -- A picked bar style paints its own colors, so it ends the bar's class colors (and no other).
     for name, pick in pairs({ forever = function() return ns.MicroMenuSkin.ApplyPreset("forever") end,
         [ns.Defaults.icons.microMenu.preset] = ns.MicroMenuSkin.ResetRecommended }) do
         assert(theme.SetClassColor("microIcon", true) and pick() and ns.DB.icons.microMenu.preset == name)
@@ -367,6 +384,46 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Reload()
     assert(theme.SetClassColor("microIcon", false))
     SameColor(theme.GetColorTable("microBarFill"), fill, "class color off flipped an edited Clean Modern bar to another palette")
+
+    -- Character and Inspect headers read the fill synchronously from the color listener.
+    C_Timer = { NewTimer = function() return { Cancel = Noop } end }
+    Load("Registry", ns)
+    Load("Theme", ns)
+    theme = ns.Theme
+    local registry, menu = ns.Registry, ns.MicroMenuSkin
+    local notices, shown = 0
+    registry.AddListener(menu, function(_, domain, key)
+        if domain == "color" and key == "microBarFill" then
+            notices, shown = notices + 1, theme.GetColor("microBarFill")
+        end
+    end)
+    local function CheckHeader(count, step)
+        registry.FlushStartupLayout()
+        assert(notices == count and shown == theme.GetColor("microBarFill"), flavor .. ": stale or redundant header on " .. step)
+        notices = 0
+    end
+    for _, look in ipairs({ "midnight", "foreverGlass" }) do
+        assert(theme.ApplyLook(look) and menu.ApplyPreset("forever"))
+        registry.FlushStartupLayout()
+        notices, shown = 0, theme.GetColor("microBarFill")
+        assert(theme.SetClassColor("microIcon", true))
+        CheckHeader(0, "class on")
+        local changes = look == "midnight" and 1 or 0
+        local saved = ns.CopyValue(ns.DB.theme.colors.microIconHover)
+        local preset = ns.DB.theme.preset
+        assert(theme.SetColor("microIconHover", .1, .2, .3, .4))
+        CheckHeader(changes, "picker")
+        assert(theme.SetColor("microIconHover", .2, .2, .3, .4))
+        CheckHeader(0, "picker drag")
+        assert(theme.RestoreColor("microIconHover", saved[1], saved[2], saved[3], saved[4], preset, look, "custom", false, "forever"))
+        CheckHeader(changes, "cancel")
+        assert(menu.SetOption("normalOpacity", .51))
+        CheckHeader(changes, "opacity")
+        assert(menu.SetOption("normalOpacity", .52))
+        CheckHeader(0, "opacity drag")
+        assert(theme.SetClassColor("microIcon", false))
+        CheckHeader(0, "class off")
+    end
 end
 
 print("Class Style: login, profile/installer, 13 classes, Micro Bar switches and cached reads passed")

@@ -38,7 +38,7 @@ CreateFrame = function() return Frame() end
 
 local locked = false
 local deferred = {}
-local passes = 0
+local passes, layouts, visuals = 0, 0, 0
 local NS = {
     Client = { isForever = false },
     IsCombatLocked = function() return locked end,
@@ -53,10 +53,19 @@ local NS = {
         callback()
         return true
     end },
-    MicroMenuVisual = { Prepare = function() return true end, Apply = function() return true end,
-        Restore = function() return true end },
+    MicroMenuVisual = {
+        Prepare = function() return true end,
+        Apply = function()
+            visuals = visuals + 1
+            return true
+        end,
+        Restore = function() return true end,
+    },
     OwnedMicroBar = {
-        Apply = function(root) return root, "blizzard" end,
+        Apply = function(root)
+            layouts = layouts + 1
+            return root, "blizzard"
+        end,
         GetFrames = function() return nil end,
         TrackHoverButtons = function() passes = passes + 1 end,
         Disable = function() return true end,
@@ -157,4 +166,61 @@ Check(_G.ContractGameFont1.color[2] == 0.82 and NS.BlizzardYellow.TrackFrame(add
 NS.BlizzardYellow.Apply()
 Check(_G.ContractGameFont1.color[2] == 0.82 and explicit.color[2] == yellow[2],
     "global refresh leaked across the native and addon text scopes")
+
+-- A visual edit can release a waiting palette and synchronously apply the same bar its color listener queued.
+UnitClass = function() return "Mage", "MAGE" end
+C_ClassColor = { GetClassColor = function() return { r = .25, g = .78, b = .92, a = 1 } end }
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local skin = {
+        Client = { isMainline = true, isForever = flavor == "Forever" },
+        IsCombatLocked = NS.IsCombatLocked, CombatGate = NS.CombatGate, Surface = NS.Surface,
+        OwnedMicroBar = NS.OwnedMicroBar, MicroMenuVisual = NS.MicroMenuVisual,
+        Geometry = { ShapedWindows = function() return false end, LookControlShape = function() return "square" end },
+        ControlSkin = { MarkFixedButtonSpec = function(spec) return spec end },
+    }
+    for _, file in ipairs({ "../tools/fixtures/appearance_safety", "Core/Defaults", "Core/DefaultsLooks",
+        "Core/Database", "Core/DatabaseProfiles", "Core/Registry", "Core/Theme", "Adapters/AdapterKit",
+        "Adapters/MicroMenuStates", "Adapters/MicroButtonAppearance", "Adapters/MicroMenu",
+        "Adapters/MicroMenuSettings", "Adapters/PaperDollChrome" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Skin/" .. file .. ".lua"))("MSUF_Suite_Skin", skin)
+    end
+    skin.DB = skin.CopyValue(skin.Defaults)
+    skin.AdapterKit.Ensure = function() return true end
+    local bar, theme, registry = skin.MicroMenuSkin, skin.Theme, skin.Registry
+    local header, fill, writes, notices = Frame("CharacterFrame"), nil, 0, 0
+    function header:CreateTexture(_, layer)
+        local texture = Frame()
+        function texture:SetColorTexture(...)
+            if layer == "BACKGROUND" then fill, writes = { ... }, writes + 1 end
+        end
+        return texture
+    end
+    registry.AddListener(header, function(_, domain, key)
+        if domain == "color" and key == "microBarFill" then notices = notices + 1 end
+    end)
+    assert(theme.ApplyLook("midnight") and bar.ApplyPreset("forever") and bar.Apply(menu, "micro"))
+    skin.PaperDollChrome.Window({}, header)
+    NextFrame()
+    assert(theme.SetClassColor("microIcon", true))
+    NextFrame()
+    layouts, visuals, writes, notices = 0, 0, 0, 0
+    local otherJobs = 0
+    registry.QueueJob(function() otherJobs = otherJobs + 1 end)
+    local applied, reason = bar.SetOption("normalOpacity", .51)
+    Check(applied and reason == "partial" and layouts == 1 and visuals == 1, flavor .. ": lost synchronous single-button pass")
+    NextFrame()
+    Check(layouts == 1 and visuals == 1, flavor .. ": opacity change repeated the active bar pass")
+    Check(otherJobs == 1, flavor .. ": coalescing affected an unrelated registry job")
+    local r, g, b, a = theme.GetColor("microBarFill")
+    Check(notices == 1 and writes == 1 and fill[1] == r and fill[2] == g and fill[3] == b and fill[4] == a * .85,
+        flavor .. ": coalescing lost or repeated the header update")
+
+    registry.NotifyListeners("color", "microIcon")
+    MicroMenu = Frame("Replacement")
+    applied, reason = bar.SetOption("normalOpacity", .52)
+    MicroMenu = menu
+    Check(not applied and reason == "unexpected-root" and layouts == 1, flavor .. ": failed apply lost its result")
+    NextFrame()
+    Check(layouts == 2 and visuals == 2, flavor .. ": failed apply consumed the queued bar pass")
+end
 print("Suite skin notification coalescing: " .. checks .. " checks passed")

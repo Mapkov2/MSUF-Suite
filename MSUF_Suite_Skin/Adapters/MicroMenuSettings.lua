@@ -233,10 +233,12 @@ local function EndClassColors()
     for key in pairs(NS.MicroColorSources) do NS.Theme.SetClassColor(key, false) end
 end
 
-local function SelectPreset(settings, preset)
+local function SelectPreset(settings, preset, base)
     local previous = settings.preset
-    settings.preset = preset
-    if previous ~= preset then NS.Theme.NotifyColor(nil, settings, previous) end
+    if previous ~= preset or base and base.microPreset ~= "" then
+        settings.preset = preset
+        NS.Theme.NotifyColor(nil, settings, previous, base and "")
+    end
 end
 
 function MicroMenuSkin.ApplyPreset(presetName)
@@ -273,8 +275,7 @@ function MicroMenuSkin.SetOption(key, value)
     local base = NS.DB.theme and NS.DB.theme.classColorBase
     if VISUAL_OPTION_KEYS[key] or key == "layoutMode" and value ~= "blizzard"
         and (settings.preset == "blizzard" or base and base.microPreset == "blizzard") then
-        SelectPreset(settings, "custom")
-        if base then base.microPreset = "" end
+        SelectPreset(settings, "custom", base)
     elseif POSITION_KEYS[key] then
         settings.positionPreset = "custom"
     end
