@@ -1106,4 +1106,34 @@ do
     P.W.SegmentTabs = segment
 end
 
+-- The Colors row and its picker snapshot must agree on which place owns the text mode.
+do
+    local mode = P.Suite.DataTextPlaceColorMode
+    local block, modeKey = "bar3Slot12", "bar3Slot12TextColorMode"
+    local palette, neighbor = Get("bar3CustomColors"), Get("bar3Slot1TextColorMode")
+    local function Check(field, previous, cancel)
+        local key = block .. field
+        local rule = P.catalog[ID].rules[key]
+        assert(P.S.SetMany(ID, { [modeKey] = previous, [key] = "112233" }))
+        assert(M.SyncExternalHistoryState())
+        local oldModeMark, oldColorMark = P.Edited(ID, modeKey), P.Edited(ID, key)
+        local target = P.RuleColorTarget(ID, rule)
+        local saved = assert(target.captureState())
+        local steps = #M.historyUndo
+        P.RuleRow("colors", ID, rule).set(.2, .8, .4)
+        assert(Get(key) == "33cc66" and Get(modeKey) == mode.CUSTOM, "Colors left " .. key .. " inactive")
+        local data = P.S.Config(ID)
+        local style = P.Suite.DataTextSlotStyle(P.Suite.DataTextEffectiveStyle(data, 3), data, block)
+        assert(style[field == "LabelColor" and "labelColor" or "valueColor"] == "33cc66")
+        assert(Get("bar3CustomColors") == palette and Get("bar3Slot1TextColorMode") == neighbor)
+        assert(P.Edited(ID, key) and P.Edited(ID, modeKey) and #M.historyUndo == steps + 1)
+        if cancel then target.restoreState(saved) else assert(M.Undo()) end
+        assert(Get(key) == "112233" and Get(modeKey) == previous, "Colors failed to restore " .. key)
+        assert(P.Edited(ID, modeKey) == oldModeMark and P.Edited(ID, key) == oldColorMark)
+    end
+    Check("LabelColor", mode.BAR_DEFAULT, true)
+    Check("ValueColor", mode.CLASS, false)
+    Check("ValueColor", mode.DYNAMIC, true)
+end
+
 print("Data Bars looks, presets, places, undo and navigation PASS", arg[2], arg[3])

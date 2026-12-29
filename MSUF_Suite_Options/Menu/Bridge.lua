@@ -107,8 +107,11 @@ function P.ApplyForeverStyle()
     end)
 end
 
--- A Data Bars palette color ("borderColor", "bar3BorderColor"): a function that names the sibling setting of the
--- same style (K("customColors") -> "bar3CustomColors"), and the shared key; nil for any other key.
+function P.DataTextPlaceModeKey(key)
+    local place, field = key:match("^(bar%d+Slot%d+)(%a+Color)$")
+    if field == "LabelColor" or field == "ValueColor" then return place .. "TextColorMode" end
+end
+-- Palette colors return a sibling key builder and shared key, e.g. bar3BorderColor maps to borderColor.
 function P.DataTextColorKeys(key)
     if not key:find("Color", -5, true) then return nil end
     local bar, name = key:match("^(bar%d+)(%u%l+Color)$")
@@ -116,8 +119,6 @@ function P.DataTextColorKeys(key)
     if not Suite.DataTextPaletteColors[shared] then return nil end
     return function(other) return bar and bar .. other:sub(1, 1):upper() .. other:sub(2) or other end, shared
 end
-
--- The color a Data Bars style's look gives a palette color.
 local function DataTextLookColor(K, shared)
     local looks = Suite.DataTextLooks
     local palette = looks[P.Get("dataTexts", K("look"))] or looks[P.catalog.dataTexts.rules.look.default]
@@ -231,27 +232,26 @@ function P.ChoiceEdits(id, key, value)
 end
 
 function P.Set(id, key, value)
-    -- A manual countdown size takes precedence over the automatic fit cap.
-    -- Keep both settings in one batch so undo and combat refusal stay atomic.
+    -- Batch dependent settings with the edit so Undo and combat refusal are atomic.
     if id == "actionbars" then
         local bar = key:match("^(bar%d+)CooldownSize$")
         if bar and P.Get(id, key) ~= value then
             return P.SetMany(id, { [key] = value, [bar .. "CooldownAutoSize"] = false })
         end
     end
-    -- Both Colors and the section's three-dot picker use this path. Editing
-    -- an active minimap text box chooses its own color in one undoable write.
+    -- Both Colors and the section picker select the edited color's source.
     if id == "minimap" then
         local box = key:match("^(info%a+Box)Color$")
         if box and P.Get(id, box) == 2 then return P.SetMany(id, { [key] = value, [box] = 3 }) end
     end
-    -- A new announcement frame color shows at once: it chooses Custom color
-    -- for the frame in the same undoable write (Catalog/HUD.lua).
     if id == "announcements" and key == "frameColor" and P.Get(id, "frameColorSource") ~= 3 then
         return P.SetMany(id, { frameColor = value, frameColorSource = 3 })
     end
-    -- The first Data Bars color picked turns on own colors and keeps the look's others; only the picked
-    -- color counts as changed.
+    local modeKey = id == "dataTexts" and P.DataTextPlaceModeKey(key)
+    if modeKey and P.Get(id, modeKey) ~= Suite.DataTextPlaceColorMode.CUSTOM then
+        return P.SetMany(id, { [key] = value, [modeKey] = Suite.DataTextPlaceColorMode.CUSTOM })
+    end
+    -- First palette edit keeps the other look colors without marking them edited.
     local K = id == "dataTexts" and P.DataTextColorKeys(key)
     if K and not P.Get(id, K("customColors")) then
         local values = { [K("customColors")] = true }

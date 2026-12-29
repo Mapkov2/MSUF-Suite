@@ -616,50 +616,9 @@ function Adapter.Listed(part, scope)
     return not slot or Registry.PlaceListed(Registry.BarOf(scope), slot)
 end
 
-local function Byte(value) return math.floor(math.max(0, math.min(1, tonumber(value) or 0)) * 255 + 0.5) end
--- Editing either text color also selects Custom. Each picker session owns its mode and color for Cancel.
+local function CanEditPlaceColor() return not P.Combat() end
 function Adapter.HostColor(key)
-    local rule = Mod().rows.Rule(key)
-    local modeKey = key:match("^(bar%d+Slot%d+)") .. "TextColorMode"
-    local CUSTOM = P.Suite.DataTextPlaceColorMode.CUSTOM
-    local config, profile, epoch = P.S.Config(ID), P.Suite.DB, P.ColorHistoryEpoch()
-    local barIds = config.barIds
-    local function Current()
-        return epoch == P.ColorHistoryEpoch() and profile == P.Suite.DB and config == P.S.Config(ID)
-            and barIds == config.barIds
-    end
-    return {
-        label = Tr(rule.label),
-        sourceSettingKey = "msufsuite." .. ID .. "." .. rule.key,
-        settingKey = "msufsuite." .. ID .. "." .. rule.key,
-        get = function() return P.RGB(Current() and P.Get(ID, rule.key) or config[rule.key]) end,
-        set = function(r, g, b)
-            if P.Combat() or not Current() then return false end
-            local hex = string.format("%02x%02x%02x", Byte(r), Byte(g), Byte(b))
-            if P.Get(ID, modeKey) ~= CUSTOM then return P.SetMany(ID, { [rule.key] = hex, [modeKey] = CUSTOM }) end
-            return P.Set(ID, rule.key, hex)
-        end,
-        captureState = function()
-            local records = profile.suite.moduleLooks
-            return { values = { [rule.key] = P.Get(ID, rule.key), [modeKey] = P.Get(ID, modeKey) },
-                hadRecords = records ~= nil, look = records and records[ID], hadEdits = P.S.ModuleState(ID).edited ~= nil,
-                colorEdited = P.Edited(ID, rule.key), modeEdited = P.Edited(ID, modeKey) }
-        end,
-        restoreState = function(saved)
-            if P.Combat() or not Current() or not P.S.ResetKeys(ID, saved.values) then return end
-            local records, state = profile.suite.moduleLooks, P.S.ModuleState(ID)
-            if records then
-                records[ID] = saved.look
-                if not saved.hadRecords and not next(records) then profile.suite.moduleLooks = nil end
-            end
-            if state.edited then
-                if saved.colorEdited then state.edited[rule.key] = true end
-                if saved.modeEdited then state.edited[modeKey] = true end
-                if not saved.hadEdits and not next(state.edited) then state.edited = nil end
-            end
-            P.Refresh()
-        end,
-    }
+    return P.RuleColorTarget(ID, Mod().rows.Rule(key), nil, CanEditPlaceColor)
 end
 
 -- Back, Done and Escape all close the same gallery. Restore the view that opened it.
