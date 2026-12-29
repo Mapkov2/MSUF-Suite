@@ -265,9 +265,11 @@ local function LayoutRow(row, width, y, count, c, kind)
     row.count:SetSize(48, c.fontSize + 2)
     local gap = 3
     local cellWidth = (width - gap * (count - 1)) / count
+    local gems = kind == "vigor" and c.vigorDisplay == 2
+    local pitch = gems and width / count
+    local scale = gems and min((c.gemScale or 100) / 100, (pitch - gap) / 42)
     for i, pip in ipairs(row.pips) do
         pip:ClearAllPoints()
-        local gems = kind == "vigor" and c.vigorDisplay == 2
         pip:SetShown(i <= count and not gems)
         if gems then
             if not pip.gem then
@@ -281,10 +283,9 @@ local function LayoutRow(row, width, y, count, c, kind)
                 pip.gem.border:SetAllPoints()
                 pip.gem.border:SetAtlas("dragonriding_vigor_frame")
             end
-            local scale = (c.gemScale or 100) / 100
             pip.gem:ClearAllPoints()
             pip.gem:SetSize(42 * scale, 45 * scale)
-            pip.gem:SetPoint("TOP", row, "TOPLEFT", (i - .5) * (width / count), -(c.fontSize + 5))
+            pip.gem:SetPoint("TOP", row, "TOPLEFT", (i - .5) * pitch, -(c.fontSize + 5))
         end
         if pip.gem then pip.gem:SetShown(gems and i <= count) end
         pip:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * (cellWidth + gap), -(c.fontSize + 5))

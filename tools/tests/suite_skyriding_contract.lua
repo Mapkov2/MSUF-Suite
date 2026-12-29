@@ -162,6 +162,47 @@ assert(events.SPELL_UPDATE_CHARGES and events.SPELL_UPDATE_COOLDOWN,
     "Visible Skyriding HUD did not subscribe to spell changes")
 assert(module.vigor.label.text == "VIGOR" and module.vigor.count.text == "6/6"
     and module.wind.label.text == "WIND" and module.wind.count.text == "3/3")
+do
+    local c, parent = module.config, Widget()
+    local function CheckGems(view, count)
+        local row, right = view.vigor, 0
+        assert(view.vigorCount == count)
+        for i, pip in ipairs(row.pips) do
+            local gem = pip.gem
+            assert(gem:IsShown() == (i <= count) and not pip:IsShown())
+            if i <= count then
+                local center = gem.point[4]
+                assert(center - gem.width / 2 >= right, "Vigor gems overlap or cross the left edge")
+                right = center + gem.width / 2
+                assert(right <= row.width and gem.width > 0 and math.abs(gem.height * 42 - gem.width * 45) < .001,
+                    "Vigor gems overflow their row or lose their aspect ratio")
+            end
+        end
+        return row.pips[1].gem.width
+    end
+    c.width, c.vigorDisplay = 220, 2
+    for _, scale in ipairs({ 50, 100, 160 }) do
+        c.gemScale = scale
+        module:Refresh()
+        local width = CheckGems(module, 6)
+        S.DrawSkyridingPreview(parent, c, { vigor = 4.5, speed = 760 }, { scale = 1, width = 190, height = 160 })
+        assert(CheckGems(parent.suiteFlightPreview, 6) == width and c.gemScale == scale)
+        if scale == 50 then assert(width == 21) end
+    end
+    charges[372610].currentCharges, charges[372610].maxCharges = 2, 2
+    events.SPELL_UPDATE_CHARGES()
+    assert(math.abs(CheckGems(module, 2) - 67.2) < .001, "capacity change lost the requested gem scale")
+    charges[372610].currentCharges, charges[372610].maxCharges = 6, 6
+    events.SPELL_UPDATE_CHARGES()
+    CheckGems(module, 6)
+    c.showWhirlingSurge = false
+    module:Refresh()
+    CheckGems(module, 6)
+    c.showWhirlingSurge, c.width, c.gemScale = true, 350, 100
+    module:Refresh()
+    assert(CheckGems(module, 6) == 42)
+    c.vigorDisplay, c.gemScale = nil, nil
+end
 module.config.airborneOnly = true
 module:Refresh()
 assert(not module.host:IsShown() and not events.SPELL_UPDATE_CHARGES and not events.SPELL_UPDATE_COOLDOWN,
@@ -303,7 +344,7 @@ assert(module.host:IsShown() and module.vigor.count.text == "5/6"
     and not module.host.OnUpdate, "Edit Mode preview did not render safely")
 assert(not events.SPELL_UPDATE_CHARGES and not events.SPELL_UPDATE_COOLDOWN,
     "Edit Mode preview retained global spell listeners")
-module.config.vigorDisplay, module.config.gemScale = 2, 120
+module.config.vigorDisplay, module.config.gemScale, module.config.width = 2, 120, 400
 module.config.vigorHeight, module.config.windHeight, module.config.speedHeight = 14, 8, 17
 module.config.surgeAutoSize, module.config.surgeSize = false, 42
 module.config.speedTextX, module.config.speedTextY = 19, -7
@@ -328,7 +369,7 @@ end
 assert(module.wind.pips[1].height == 8 and module.speed.height == 17
     and module.surgeIcon.width == 42 and module.speedValue.point[4] == 19
     and module.speedValue.point[5] == -4, "independent flight layout settings were ignored")
-module.config.vigorDisplay, module.config.surgeAutoSize = 1, true
+module.config.vigorDisplay, module.config.surgeAutoSize, module.config.width = 1, true, 350
 module:Refresh()
 assert(not module.vigor.pips[1].gem:IsShown() and module.vigor.pips[1]:IsShown()
     and module.vigor.pips[1].height == 14 and math.abs(module.surgeIcon.width - 39.2) < .001,
