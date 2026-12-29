@@ -9,7 +9,7 @@ local secret = {}
 
 -- units[token] = { UnitFullName's returns, UnitNameUnmodified's returns or nil for the same }.
 local function Client(flavor)
-    local units, raid, rolls, slash, said, events, window = {}, false, nil, nil, {}, {}, nil
+    local units, raid, rolls, slash, said, events, window, question = {}, false, nil, nil, {}, {}, nil, nil
     local function Count()
         local count = 0
         for unit in pairs(units) do if not raid or unit ~= "player" then count = count + 1 end end
@@ -34,7 +34,7 @@ local function Client(flavor)
     -- The module controller has the readers Runtime.lua hands it, not the rest of the core.
     local S = { Public = NS.Public, Finite = NS.Finite, PublicText = NS.PublicText, Text = NS.Text,
         Print = function(text) said[#said + 1] = text end, HideQuestion = Noop, UnregisterSlash = Noop,
-        RegisterSlash = function(_, handler) slash = handler end,
+        RegisterSlash = function(_, handler) slash = handler end, AskText = function(_, data) question = data end,
         ToolListWindow = { Open = function(_, spec) window = spec end, Refresh = Noop, Close = Noop },
         Install = function(_, module)
             rolls, module.active = module, true
@@ -55,6 +55,14 @@ local function Client(flavor)
         end
         window.actions[2].run(rolls)
         return table.concat(listed, ", "), said[#said]
+    end, function(letters)
+        -- "Start roll": the client's input box takes maxLetters or 24 letters (GameDialogDefs.lua GENERIC_INPUT_BOX).
+        slash("")
+        window.actions[1].run(rolls)
+        local text = table.concat(letters, "", 1, math.min(#letters, question.maxLetters or 24))
+        question.callback(text)
+        window.actions[2].run(rolls)
+        return text, said[#said - 1]
     end
 end
 
@@ -67,7 +75,7 @@ local function Expect(what, listed, expected, result, winner)
 end
 local function Line(name, value) return ("%s rolls %d (1-100)"):format(name, value) end
 
-local Retail = Client("Mainline")
+local Retail, AskRetail = Client("Mainline")
 do
     local group = { player = { { "Me", "Home" } }, party1 = { { "Ally", "Home" } }, party2 = { { "Other", "Far" } },
         party3 = { { "Ally", "Far" } } }
@@ -76,7 +84,7 @@ do
     Expect("Retail", listed, "Ally 87, Ally-Far 87, Other-Far 40, Me 12", result, "Ally, Ally-Far (87)")
 end
 
-local Forever = Client("Forever")
+local Forever, AskForever = Client("Forever")
 local MEMBERS = { player = { "Me", "Myself" }, party1 = { "Ally", "Surname" }, party2 = { "Other", "Person" } }
 -- What UnitFullName may return for "First Surname".
 local UNITS = {
@@ -120,6 +128,18 @@ do
     local listed, result = Forever(group, { Line("Ally Stranger", 100), Line("Ally Surname Third", 100), Line("Stranger", 100),
         Line("Ally Surname|n", 100), Line("Ally Surname-|n", 100), Line("Ally\nSurname", 100), Line("Ally\tSurname", 100), secret })
     Expect("Forever, names that are nobody's", listed, "", result)
+end
+
+-- The question for the item takes the whole name, and never more than a round accepts.
+for flavor, Ask in pairs({ Mainline = AskRetail, Forever = AskForever }) do
+    local name, letters = "Thunderfury, Blessed Blade of the Windseeker", {}
+    for letter in name:gmatch(".") do letters[#letters + 1] = letter end
+    local text, started = Ask(letters)
+    assert(text == name, flavor .. ": the question cut the item name to " .. text)
+    assert(started and started:find(name, 1, true), flavor .. ": the round does not name the item")
+    for index = 1, 400 do letters[index] = "\230\156\168" end
+    text, started = Ask(letters)
+    assert(started and started:find(text, 1, true), flavor .. ": the question took a name the round refuses")
 end
 
 assert(failed == 0, failed .. " rounds counted or named players wrong")

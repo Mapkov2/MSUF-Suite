@@ -4,6 +4,7 @@ local M = {}
 local COMMAND = "MSUFSUITEMANUALROLLS"
 local IN_COMBAT = { inCombat = true }
 local FOREVER = NS.Client.isForever
+local MAX_ITEM_BYTES = 350
 
 -- The localized system format can reorder the player, roll and range.
 local function RollPattern(format)
@@ -117,7 +118,7 @@ local function Begin(self, text)
     local item = S.PublicText(text)
     if not self.active or NS.InCombat() or self.running or not item then return end
     item = strtrim(item)
-    if item == "" or #item > 350 then return end
+    if item == "" or #item > MAX_ITEM_BYTES then return end
     if NS.ChatLocked() then
         S.Print(S.Text("A roll round cannot start while system chat is restricted here."))
         return
@@ -133,6 +134,7 @@ end
 local function Ask(self)
     S.AskText("suite-manual-rolls", {
         text = S.Text("Which item are you rolling for?"),
+        maxLetters = math.floor(MAX_ITEM_BYTES / 3), -- Chinese and Korean letters take three bytes.
         callback = function(value) Begin(self, value) end,
     })
 end
