@@ -394,7 +394,7 @@ end
 
 -- Returns the reminder bit mask and the next advance-warning deadline.
 local function Evaluate(self, mode, updateInfo, foodDirty, now)
-    local threshold, minimumDuration = R.Threshold(self)
+    local threshold, minimumDuration, covered = R.Threshold(self)
     local list = self.list
     local mask, nextDue = 0, nil
     local fullRefresh = list.needsFullRefresh or mode == "all"
@@ -410,8 +410,7 @@ local function Evaluate(self, mode, updateInfo, foodDirty, now)
         if due and (not nextDue or due < nextDue) then nextDue = due end
     end
     local config, environment = self.config, self.environment
-    local personal = config.personalBuffWarningSeconds
-    if personal and environment.preKey then personal = nil end
+    local personal = not covered and config.personalBuffWarningSeconds
     local suffix = "_" .. environment.key
     for index, entry in ipairs(list.entries) do
         if entry.group then

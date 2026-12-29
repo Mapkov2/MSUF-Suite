@@ -168,12 +168,13 @@ local function NumberSetting(config, key)
 end
 
 -- Pre-key coverage changes the warning time, never the minimum total duration.
+-- The third value says that it does: the class buffs' own seconds give way to it.
 function R.Threshold(self)
     local c, environment = self.config, self.environment
     local minimum = (c.remindBeforeMinutes or Default("remindBeforeMinutes")) * 60
     if environment.preKey then
-        if c.keystoneCover == 2 and environment.keystoneSeconds then return environment.keystoneSeconds, minimum end
-        if c.keystoneCover == 3 then return (c.keystoneMinutes or Default("keystoneMinutes")) * 60, minimum end
+        if c.keystoneCover == 2 and environment.keystoneSeconds then return environment.keystoneSeconds, minimum, true end
+        if c.keystoneCover == 3 then return (c.keystoneMinutes or Default("keystoneMinutes")) * 60, minimum, true end
     end
     return minimum, minimum
 end

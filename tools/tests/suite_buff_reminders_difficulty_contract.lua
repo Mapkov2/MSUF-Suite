@@ -77,7 +77,9 @@ C_Secrets = { ShouldAurasBeSecret = function() return combat or keystone or matc
 -- RequiresNonSecretAura: a withheld aura is no value, exactly like a missing one.
 local function Worn(id)
     auraReads = auraReads + 1
-    if worn[id] and not C_Secrets.ShouldSpellAuraBeSecret(id) then return { spellId = id, auraInstanceID = id } end
+    if not worn[id] or C_Secrets.ShouldSpellAuraBeSecret(id) then return end
+    local left = type(worn[id]) == "number" and worn[id] -- seconds of an hour
+    return { spellId = id, auraInstanceID = id, duration = left and 3600 or 0, expirationTime = left and GetTime() + left or 0 }
 end
 C_UnitAuras = { GetPlayerAuraBySpellID = Worn, GetUnitAuraBySpellID = function(_, id) return Worn(id) end,
     GetAuraDataBySpellName = function(_, name) return Worn(tonumber(name:match("%d+"))) end }
@@ -249,6 +251,28 @@ client.Fire("CHALLENGE_MODE_START", 503)
 eq(client.R.Threshold(client.module), 300, "the started keystone keeps the longer warning")
 client.Switch(8)
 eq(client.R.Threshold(client.module), 300, "the difficulty event forgot the started keystone")
+-- "Class buff warning (seconds)" gives way before a keystone only while the chosen coverage sets the time itself.
+do
+    local maps = C_ChallengeMode.GetMapTable
+    known = { [6673] = true }
+    local function Warns(place, general, class, left, cover, expected, label)
+        worn = { [6673] = left }
+        client.Enter(place, { classBuff = true, spellIDs = "", mainHandItem = "", remindBeforeMinutes = general,
+            personalBuffWarningSeconds = class, keystoneCover = cover, keystoneMinutes = 10 })
+        eq(client.Shown(), expected and "shout" or "", label .. ", " .. left .. " s left")
+    end
+    for place, name in pairs({ [2] = "Heroic", [23] = "Mythic without a key, normal warning time" }) do
+        Warns(place, 3, 30, 120, 1, false, name .. ", 3 min and 30 s")
+        Warns(place, 3, 30, 25, 1, true, name .. ", 3 min and 30 s")
+        Warns(place, 0, 60, 40, 1, true, name .. ", only missing buffs and 60 s")
+    end
+    Warns(23, 3, 30, 120, 2, false, "the dungeon's timer, which is unknown")
+    Warns(23, 3, 30, 500, 3, true, "10 minutes before a keystone")
+    C_ChallengeMode.GetMapTable = function() return { 503 } end
+    C_ChallengeMode.GetMapUIInfo = function() return "Dungeon", 503, 1800, 1, 1, 2660 end
+    Warns(23, 3, 30, 500, 2, true, "the dungeon's timer of 30 minutes")
+    C_ChallengeMode.GetMapTable, C_ChallengeMode.GetMapUIInfo, known, worn = maps, Nothing, {}, {}
+end
 -- A raid buff the client never withholds stays unread in a keystone, also with the PvP areas on.
 known = { [6673] = true }
 for _, on in ipairs({ false, true }) do
