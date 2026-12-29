@@ -43,6 +43,7 @@ UnitFullName = function(unit)
     if unit == "party1" then return rosterName, rosterRealm end
     return "Druid", "Realm"
 end
+GetNormalizedRealmName = function() return "Realm" end
 IsInRaid = function() return false end
 GetNumGroupMembers = function() return 2 end
 C_Spell = {
@@ -237,6 +238,20 @@ assert(M.glowAnchor == nil, "combat roster change retained stale target frame")
 locked = false
 Event("PLAYER_REGEN_ENABLED")
 assert(M.glowAnchor == groupFrame, "target frame was not resolved after combat")
+-- The client names no realm for a member of the player's own realm. The typed
+-- target may: the field asks for "Name or Name-Realm".
+for _, target in ipairs({ { "Healer-Realm", true }, { "Healer", true }, { "Healer-Elsewhere", false } }) do
+    for _, own in ipairs({ false, "" }) do
+        rosterRealm, M.config.targetName = own or nil, target[1]
+        Event("GROUP_ROSTER_UPDATE")
+        assert((M.glowAnchor == groupFrame) == target[2], target[1] .. ": wrong outline for a healer of the own realm")
+    end
+end
+rosterRealm, M.config.targetName = "Elsewhere", "Healer-Realm"
+Event("GROUP_ROSTER_UPDATE")
+assert(M.glowAnchor == nil, "a healer of another realm was taken for the one of the own realm")
+rosterRealm = "Realm"
+Event("GROUP_ROSTER_UPDATE")
 
 S.editMode = true
 M:Refresh()

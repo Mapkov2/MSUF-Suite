@@ -110,13 +110,15 @@ end
 local function MatchUnit(wanted)
     if wanted == "" then return nil end
     local withRealm = wanted:find("-", 1, true) ~= nil
+    -- The client leaves out the player's own realm.
+    local home = withRealm and S.PublicText(GetNormalizedRealmName())
     local found, ambiguous
     local function Consider(unit)
         if not UnitExists(unit) then return end
         local name, realm = UnitFullName(unit)
         if not S.PublicText(name) or not S.Public(realm) then return end
-        local candidate = realm and realm ~= "" and (name .. "-" .. realm) or name
-        if (withRealm and candidate:lower() == wanted) or (not withRealm and name:lower() == wanted) then
+        if withRealm then name = name .. "-" .. (S.PublicText(realm) or home or "") end
+        if name:lower() == wanted then
             if found then ambiguous = true else found = unit end
         end
     end
