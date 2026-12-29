@@ -119,9 +119,11 @@ local function ContainsNameToken(name, tokens)
     return false
 end
 
+-- A tab's name ends in Tab, Tab<n> or TabButton<n>. TabardFrameAcceptButton
+-- and a bank tab's purchase button only carry the word.
 local function IsTab(button, name)
     return button.LeftActive ~= nil or button.MiddleActive ~= nil or button.RightActive ~= nil
-        or name:find("Tab", 1, true) ~= nil
+        or name:find("Tab", 1, true) ~= nil and (name:find("Tab%d*$") or name:find("TabButton%d*$")) ~= nil
 end
 
 local function IsMinimalTab(button)

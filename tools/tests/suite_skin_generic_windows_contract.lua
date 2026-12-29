@@ -2664,6 +2664,39 @@ Section("quest labels without their parchment", function()
     assert(ok, message)
 end)
 
+-- TabardFrame.xml: Accept and Cancel are ordinary panel buttons. The shared
+-- button skin has already painted them when the client shows children first.
+Section("buttons that only have Tab in their name", function()
+    local applyTab, applyButton = NS.ControlSkin.ApplyTab, NS.ControlSkin.ApplyButton
+    local function Kind(kind)
+        return function(button)
+            if button.kind and button.kind ~= kind then return nil, "kind" end
+            button.kind = kind
+            return {}
+        end
+    end
+    NS.ControlSkin.ApplyTab, NS.ControlSkin.ApplyButton = Kind("tab"), Kind("button")
+    local function Button(name, kind)
+        local button = Frame(name)
+        button.Left, button.Middle, button.Right, button.kind = {}, {}, {}, kind
+        function button:GetObjectType() return "Button" end
+        function button:GetFontString() return {} end
+        return button
+    end
+    local accept, cancel = Button("TabardFrameAcceptButton", "button"), Button("TabardFrameCancelButton")
+    local purchase, rename = Button("GuildControlBankTab1BuyPurchaseButton"), Button("StableTabletButton")
+    local tabs = { Button("ContractFrameTab1"), Button("ContractInfoTab"), Button("ContractFrameTabButton12") }
+    TabardFrame = Frame("TabardFrame", { accept, cancel, purchase, rename, unpack(tabs) })
+    local ok, message = pcall(GenericWindows.ApplyEntry, NS.BlizzardCatalog.FindByFrame("TabardFrame"), "tabard")
+    for _, button in ipairs({ accept, cancel, purchase, rename }) do
+        Expect(button.kind == "button" and button.surfaceSpec == nil, button.name .. " was not skinned as a button")
+    end
+    for _, tab in ipairs(tabs) do Expect(tab.kind == "tab", tab.name .. " lost its tab look") end
+    GenericWindows.Disable("tabard")
+    NS.ControlSkin.ApplyTab, NS.ControlSkin.ApplyButton, TabardFrame = applyTab, applyButton, nil
+    assert(ok, message)
+end)
+
 Section("social ui tabs", function()
     Load("SocialUI.lua")
     local mixin = {}
