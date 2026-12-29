@@ -318,17 +318,22 @@ local SIDE_REASONS = { enemy = "Skin enemy nameplates", friendly = "Skin friendl
 local OUTLINE_FIELDS = { Size = true, Style = true, Color = true }
 
 -- Blizzard controls shared by several plate types (CVars.lua): they act while any plate, or any hostile one, is skinned.
+-- A setting of every type that only its name ties to one (enemyCastEnabled) needs no entry (SharedLook).
 local SHARED_LOOKS = {
     enemyTextMode = "hostile", enemyRarityIcon = "hostile", enemyNpcAuraMode = "hostile",
     enemyNpcBuffs = "hostile", enemyNpcDebuffs = "hostile", enemyNpcControl = "hostile",
-    enemyCastEnabled = "any", enemyCastDisplay = "any", enemyCastSpellName = "any", enemyCastSpellIcon = "any",
-    enemyCastSpellTarget = "any", enemyCastImportant = "any", enemyCastTargetHighlight = "any",
     auraScaleMode = "any", auraScalePercent = "any", auraDebuffPadding = "any",
     softTargetEnemy = "any", softTargetFriend = "any", softTargetInteract = "any", softTargetIconGate = "any",
     threatSignalMode = "hostile", threatFlash = "hostile", threatHighlight = "hostile",
 }
+local function SharedLook(key)
+    local Registry = P.NameplatesRegistry
+    if SHARED_LOOKS[key] or not Registry.ScopeOf(key) then return SHARED_LOOKS[key] end
+    local _, bits = Registry.Setting(key)
+    return bits == Registry.AllBits() and "any"
+end
 local function Skinned(key, scope)
-    local group, setting = SHARED_LOOKS[key], P.NameplatesPreviewState.Setting
+    local group, setting = SharedLook(key), P.NameplatesPreviewState.Setting
     if not group then return setting(scope, "look") ~= LOOK_BLIZZARD end
     return setting("enemy", "look") ~= LOOK_BLIZZARD or setting("neutral", "look") ~= LOOK_BLIZZARD or group == "any"
         and (setting("friendly", "look") ~= LOOK_BLIZZARD or setting("friendlyNpc", "look") ~= LOOK_BLIZZARD)
