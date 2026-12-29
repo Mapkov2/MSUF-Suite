@@ -10,7 +10,7 @@ local Layout = {
 NS.OwnedMicroBarLayout = Layout
 
 local Call, Invoke = NS.Safety.Call, NS.Safety.Invoke
-local Public = NS.Safety.Public
+local Public, Read = NS.Safety.Public, NS.Safety.Read
 local HasMethod = NS.Safety.HasMethod
 local IsSecretValue = issecretvalue
 local function PublicNumber(value) return type(value) == "number" and Public(value) end
@@ -341,11 +341,29 @@ local function HelpQuadrant(position, container, bar, settings)
     return Quadrant(_G.MicroMenuPositionEnum and bar or container, settings)
 end
 
+-- Stands in for the queue eye in Blizzard's own UpdateDefaultAnchor. The Edit
+-- Mode SetPoint and ClearAllPoints on the eye write EditModeManagerFrame's
+-- anchor flag, which addon code must not do; the base setters only place it.
+local EyePlacer = {
+    IsInDefaultPosition = function() return true end,
+    GetScale = function() return QueueStatusButton:GetScale() end,
+    ClearAllPoints = function() QueueStatusButton:ClearAllPointsBase() end,
+    SetPoint = function(_, ...) QueueStatusButton:SetPointBase(...) end,
+}
+
 local function AnchorQueue(root, position, horizontal)
-    -- Retail's MicroMenu anchors the queue eye itself; Forever has no such method.
-    if position == nil or type(root.UpdateQueueStatusAnchors) ~= "function" then return end
-    Invoke(_G.QueueStatusButton, "UpdatePosition", position, horizontal)
-    Invoke(_G.QueueStatusFrame, "UpdatePosition", position, horizontal)
+    if position == nil then return end
+    local eye = _G.QueueStatusButton
+    if type(root.UpdateQueueStatusAnchors) == "function" then
+        -- Retail before 12.1.7: the menu's Layout anchors the eye.
+        Invoke(eye, "UpdatePosition", position, horizontal)
+        Invoke(_G.QueueStatusFrame, "UpdatePosition", position, horizontal)
+    elseif not NS.Client.isForever and Read(eye, "GetParent") == UIParent and Read(eye, "IsInDefaultPosition") then
+        -- Since then only Edit Mode passes do, by the menu's parent. The same
+        -- rule here keeps the eye where the next pass puts it. Forever's eye
+        -- belongs to the minimap; so does one the Suite Minimap holds.
+        eye.UpdateDefaultAnchor(EyePlacer)
+    end
 end
 
 local function ContainerAndPosition()
@@ -360,12 +378,12 @@ function Layout.AnchorQueueStatus(root, horizontal)
     AnchorQueue(root, position, horizontal)
 end
 
--- MicroMenuMixin:Layout re-anchors the queue eye and the framerate text around
--- Blizzard's Edit Mode container using MicroMenu's orientation. Their own
--- UpdatePosition APIs take the orientation, so pass the owned one. Queue and
--- FPS stay with that container by native contract; the help button follows
--- the owned bar (earlier Retail) or the container quadrant, as the
--- native Layout used to place it.
+-- MicroMenuMixin:Layout re-anchors the framerate text, and before 12.1.7 the
+-- queue eye, around Blizzard's Edit Mode container using MicroMenu's
+-- orientation. Their own UpdatePosition APIs take the orientation, so pass the
+-- owned one. Queue and FPS stay with that container by native contract; the
+-- help button follows the owned bar (earlier Retail) or the container
+-- quadrant, as the native Layout used to place it.
 function Layout.AnchorCompanions(root, settings, horizontal, bar, queueHandled)
     local container, position = ContainerAndPosition()
     if position ~= nil then

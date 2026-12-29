@@ -400,10 +400,10 @@ local function CorrectNativeCompanions(root)
     if NS.IsCombatLocked() then ScheduleReapply() return end
     local settings = Settings()
     if not IsOwnedMode(settings) then return end
-    -- Retail already corrected its queue on the native queue hook. Keep
-    -- the fallback for a root where that hook could not be installed.
-    local hooks = hookedRoots[root]
-    AnchorCompanions(root, settings, settings.orientation ~= "vertical", bar, hooks and hooks.UpdateQueueStatusAnchors)
+    -- The native queue hook already corrected the eye, and from 12.1.7 on
+    -- Layout leaves it alone. Only a menu whose queue hook could not be
+    -- installed needs it here.
+    AnchorCompanions(root, settings, settings.orientation ~= "vertical", bar, not companionQueueFallback)
 end
 
 OnNativeCompanionsHook = function(root)

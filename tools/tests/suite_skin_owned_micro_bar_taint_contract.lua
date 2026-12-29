@@ -467,6 +467,93 @@ Check(not element.isEnabled() and element.restoreState(before), "a switched-off 
 element.onSessionChanged(false)
 Clean("moving the menu from Blizzard's layout")
 
+-- Retail 12.1.7 moved the queue eye from MicroMenu:Layout to its own
+-- UpdateDefaultAnchor, which only Edit Mode's passes call. The bar places the
+-- eye by that same rule whenever it takes the menu or hands it back, without
+-- the eye's Edit Mode setters, which write Edit Mode fields.
+do
+    fields.UpdateQueueStatusAnchors = false
+    MicroMenuPositionEnum = nil
+    FrameUtilQuadrantEnum = { BottomLeft = 1, BottomRight = 2, TopLeft = 3, TopRight = 4 }
+    FrameUtil.GetScreenQuadrant = function() return FrameUtilQuadrantEnum.BottomRight end
+    local eye, default, placed = Widget("QueueStatusButton", UIParent), true, 0
+    QueueStatusButton, QueueStatusFrame = eye, Widget("QueueStatusFrame", UIParent)
+    eye.UpdatePosition = false
+    eye.ClearAllPointsBase, eye.SetPointBase = eye.ClearAllPoints, eye.SetPoint
+    function eye:ClearAllPoints() Violation("QueueStatusButton:ClearAllPoints"); self:ClearAllPointsBase() end
+    function eye:SetPoint(...) Violation("QueueStatusButton:SetPoint"); self:SetPointBase(...) end
+    function eye:IsInDefaultPosition() return default end
+    -- QueueStatusFrameOverrides.lua (Mainline) for a menu at the bottom right.
+    function eye:UpdateDefaultAnchor()
+        placed = placed + 1
+        if not self:IsInDefaultPosition() then return end
+        local horizontal, scale = MicroMenu.isHorizontal, self:GetScale()
+        self:ClearAllPoints()
+        if MicroMenu:GetParent() ~= MicroMenuContainer then
+            local corner = horizontal and "BOTTOMLEFT" or "TOPRIGHT"
+            self:SetPoint(corner, MicroMenuContainer, corner, 0, 0)
+        elseif horizontal then
+            self:SetPoint("BOTTOMRIGHT", MicroMenu, "BOTTOMLEFT", -15 / scale, 12 / scale)
+        else
+            self:SetPoint("BOTTOMRIGHT", MicroMenu, "TOPRIGHT", 0, 18 / scale)
+        end
+    end
+    local function EditModePass() AsBlizzard(eye.UpdateDefaultAnchor, eye) end
+    EditModeManagerFrame.UpdateSystem = EditModePass
+    local function EyeAt(relative, relativePoint, step)
+        local at = State(eye).points
+        Check(#at == 1 and at[1][2] == relative and at[1][3] == relativePoint,
+            step .. ": the queue eye is at " .. tostring(at[1] and State(at[1][2]).name) .. " " .. tostring(at[1] and at[1][3]))
+    end
+
+    settings.layoutMode = "blizzard"
+    Owned.Apply(menu, settings)
+    EditModePass()
+    EyeAt(menu, "BOTTOMLEFT", "Blizzard's layout")
+    settings.layoutMode = "owned"
+    Owned.Apply(menu, settings)
+    EyeAt(container, "BOTTOMLEFT", "taking the menu")
+    EditModePass()
+    EyeAt(container, "BOTTOMLEFT", "an Edit Mode pass with the bar on")
+    AsBlizzard(menu.OverrideMicroMenuPosition, menu, overrideBar, "BOTTOM", overrideBar, "BOTTOM", 0, 0)
+    AsBlizzard(menu.ResetMicroMenuPosition, menu)
+    Check(State(menu).parent == bar, "the bar did not take the menu back after the vehicle")
+    EyeAt(container, "BOTTOMLEFT", "leaving a vehicle with the bar on")
+    settings.layoutMode = "blizzard"
+    Owned.Apply(menu, settings)
+    Check(State(menu).parent == container, "Blizzard's layout did not get the menu")
+    EyeAt(menu, "BOTTOMLEFT", "handing the menu back")
+
+    -- Edit Mode's orientation decides the eye's corner, not the owned bar's,
+    -- and the ticket button's hook does not place the eye again.
+    fields.isHorizontal = false
+    settings.layoutMode = "owned"
+    Owned.Apply(menu, settings)
+    EyeAt(container, "TOPRIGHT", "a vertical Blizzard menu")
+    placed = 0
+    AsBlizzard(menu.UpdateHelpTicketButtonAnchor, menu)
+    Check(placed == 0, "anchoring the ticket button placed the queue eye again")
+    fields.isHorizontal = true
+
+    -- The player's own spot and a frame that holds the eye keep it, and WoW
+    -- Forever's eye belongs to the minimap.
+    local function Untouched(step)
+        eye:ClearAllPointsBase()
+        Owned.Apply(menu, settings)
+        Check(#State(eye).points == 0, step)
+    end
+    default = false
+    Untouched("the bar moved an eye the player placed in Edit Mode")
+    default = true
+    State(eye).parent = Widget("MSUFSuiteMinimap", UIParent)
+    Untouched("the bar took the eye from the frame that holds it")
+    State(eye).parent, NS.Client.isForever = UIParent, true
+    Untouched("the bar moved WoW Forever's eye off the minimap")
+    NS.Client.isForever = false
+    Owned.Disable(menu)
+    Clean("placing the queue eye")
+end
+
 -- No Blizzard field changed through the skin.
 Check(fields.stride == 2 and fields.overrideScale == nil and fields.oldGridSettings == nil
     and fields.dirty == nil and fields.isHorizontal == true, "a MicroMenu field changed")
