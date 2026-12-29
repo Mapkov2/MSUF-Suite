@@ -25,7 +25,6 @@ local EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO
     "AUCTION_HOUSE_CLOSED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "GUILDBANKFRAME_OPENED", "GUILDBANKFRAME_CLOSED",
     "BAG_UPDATE", "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "PLAYER_ENTERING_WORLD", "EQUIPMENT_SETS_CHANGED",
     "PLAYER_EQUIPMENT_CHANGED", "INVENTORY_SEARCH_UPDATE", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }
-local ITEM_EVENTS = { "QUEST_REMOVED", "ITEM_LOCK_CHANGED" }
 local RECENT_EVENTS = { "MAIL_INBOX_UPDATE", "TRADE_ACCEPT_UPDATE" }
 local PET_EVENT = "UNIT_PET"
 
@@ -194,10 +193,20 @@ Render = function(delta)
     P.InventoryRendering.Suite()
 end
 
-local function FilterLocks(wanted)
-    if InventoryView.filterLocks == wanted then return end
-    InventoryView.filterLocks = wanted
-    RegisterEvents()
+local function RegisterLockEvent()
+    local events, config = InventoryView.events, M.config
+    if (Keyring or P.ReagentInventory.slots > 0 or InventoryView.lockScope or InventoryView.context.mergeJunk
+        or config.desaturateJunk or config.desaturateInactiveQuestItems) and NS.Client.SupportsEvent("ITEM_LOCK_CHANGED") then
+        events:RegisterEvent("ITEM_LOCK_CHANGED")
+    else
+        events:UnregisterEvent("ITEM_LOCK_CHANGED")
+    end
+end
+
+local function SetLockScope(scope)
+    if InventoryView.lockScope == scope then return end
+    InventoryView.lockScope = scope
+    RegisterLockEvent()
 end
 
 local function BuildModel(state)
@@ -210,7 +219,7 @@ local function BuildModel(state)
     -- its display records; the live index stays read for the way back.
     local recorded = Offline and Offline.Items()
     if recorded then
-        FilterLocks(nil)
+        SetLockScope(nil)
         InventoryView.selected = Offline.Build(InventoryView, state, recorded)
         return
     end
@@ -223,8 +232,10 @@ local function BuildModel(state)
     InventoryView.context.hasReagent = P.ReagentInventory.active
     InventoryView.selected = Grid.Build(Model, InventoryView.model, InventoryView.index.items, config, state, InventoryView.context, InventoryView.selected)
     local model = InventoryView.model
-    FilterLocks(config.inventoryView == VIEW.CATEGORIES and model.categoryLock
-        or InventoryView.smartQuery == model.query and model.queryRule and model.queryRule.usesLock or nil)
+    local filterLocks = config.inventoryView == VIEW.CATEGORIES and model.categoryLock
+        or InventoryView.smartQuery == model.query and model.queryRule and model.queryRule.usesLock
+    SetLockScope(filterLocks and "all" or config.mergeStacks and not InventoryView.context.physicalSlots
+        and not InventoryView.context.transactions and "stacks" or nil)
 end
 
 -- event is the client event that asked for this pass, if any.
@@ -289,11 +300,20 @@ end
 InventoryView.Request = Request
 
 local RestoreLayout
-local function IndexedItem(bag, slot)
-    if not InventoryView.frame:IsVisible() or not S.Finite(bag) or not S.Finite(slot) then return nil end
+-- A lock can change which slots combine and clear Blizzard's slot tint.
+local function LockAffectsView(bag, slot)
+    if (Keyring and Keyring.OwnsBag(bag)) or P.ReagentInventory.OwnsBag(bag) then return true end
+    if not InventoryView.frame:IsVisible() or not S.Finite(bag) or not S.Finite(slot) then return false end
     local index = InventoryView.index
     local button = index.buttons[bag * P.SlotCache.KEY + slot]
-    return index.records[button]
+    local item = index.records[button]
+    if not item then return false end
+    local scope, query, model = InventoryView.lockScope, InventoryView.smartQuery, InventoryView.model
+    return scope == "all"
+        or scope == "stacks" and InventoryView.layout == "suite" and not item.filtered and (item.maxStack or 1) > 1
+            and (not query or query ~= model.query or NS.InventoryRules.Matches(model.queryRule, item))
+        or (InventoryView.context.mergeJunk or M.config.desaturateJunk) and item.quality == POOR
+        or M.config.desaturateInactiveQuestItems and P.InventoryRendering.InactiveQuest(item)
 end
 
 local function ScreenChanged()
@@ -366,12 +386,7 @@ local function OnEvent(_, event, value, success)
     end
     if event == "BAG_UPDATE_DELAYED" then P.EquippedBags.Refresh() end
     if event == "INVENTORY_SEARCH_UPDATE" then InventoryView.scroll = 0 end
-    -- A lock can change which junk slots combine and clear Blizzard's slot tint.
-    if event == "ITEM_LOCK_CHANGED" and not (Keyring and Keyring.OwnsBag(value)) and not P.ReagentInventory.OwnsBag(value) then
-        local item = IndexedItem(value, success)
-        if not item or not (InventoryView.filterLocks or (InventoryView.context.mergeJunk or M.config.desaturateJunk) and item.quality == POOR
-            or M.config.desaturateInactiveQuestItems and P.InventoryRendering.InactiveQuest(item)) then return end
-    end
+    if event == "ITEM_LOCK_CHANGED" and not LockAffectsView(value, success) then return end
     Request()
 end
 
@@ -464,16 +479,11 @@ RegisterEvents = function(event)
             events:RegisterEvent(event)
         end
     end
-    for i = 1, #ITEM_EVENTS do
-        local event = ITEM_EVENTS[i]
-        local lockRefresh = event == "ITEM_LOCK_CHANGED"
-            and (Keyring or P.ReagentInventory.slots > 0 or InventoryView.filterLocks
-                or InventoryView.context.mergeJunk or M.config.desaturateJunk)
-        if (lockRefresh or M.config.desaturateInactiveQuestItems) and NS.Client.SupportsEvent(event) then
-            events:RegisterEvent(event)
-        else
-            events:UnregisterEvent(event)
-        end
+    RegisterLockEvent()
+    if M.config.desaturateInactiveQuestItems and NS.Client.SupportsEvent("QUEST_REMOVED") then
+        events:RegisterEvent("QUEST_REMOVED")
+    else
+        events:UnregisterEvent("QUEST_REMOVED")
     end
     if M.config.showPetFood and P.InventoryDetails.PetFoodEnabled() then
         events:RegisterUnitEvent(PET_EVENT, "player")
@@ -590,7 +600,7 @@ function InventoryView.Release()
     P.BagResize.Cancel()
     M.combatScale = nil
     InventoryView.active, InventoryView.layout, InventoryView.positionsDirty,
-        InventoryView.splitPending, InventoryView.filterLocks = false, "native", true, false, nil
+        InventoryView.splitPending, InventoryView.lockScope = false, "native", true, false, nil
     Index.Reset(InventoryView.index)
     for _, slot in pairs(InventoryView.slotState) do slot.x, slot.y = nil, nil end
     if Keyring then Keyring.Hide() end

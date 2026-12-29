@@ -429,6 +429,84 @@ do
     assert(not ButtonFor(W, 2, 7).shown, "stacks merge again after the guild bank closed")
 end
 
+---------------------------------------------------------------- stack locks
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, { client = client, config = { inventoryView = 3, mergeStacks = true,
+        desaturateInactiveQuestItems = false, desaturateJunk = false, showRecent = false } })
+    W.sizes[0] = 3
+    W.Define(10, { name = "Potion", class = 0, quality = 1, maxStack = 20 })
+    W.Define(11, { name = "Hearthstone", quality = 1, maxStack = 1 })
+    W.Put(0, 1, 10, 3)
+    W.Put(0, 2, 10, 4)
+    W.Put(0, 3, 11)
+    W.Apply()
+    W.OpenBags()
+    W.Settle()
+    local first, second = ButtonFor(W, 0, 1), ButtonFor(W, 0, 2)
+    local function Lock(slot, locked)
+        W.Item(0, slot).locked = locked
+        W.Fire("ITEM_LOCK_CHANGED", 0, slot)
+        W.Settle()
+    end
+    assert(first.Count.text == "7" and not second.shown, client .. ": stacks must start combined")
+    for slot = 1, 2 do
+        Lock(slot, true)
+        assert(first.shown and second.shown and first.Count.text == "3" and second.Count.text == "4",
+            client .. ": locking either stack alone must split the combined count")
+        Lock(slot, false)
+        assert(first.Count.text == "7" and not second.shown, client .. ": unlocking alone must recombine the stacks")
+    end
+    local reads = W.calls.info
+    Lock(3, true)
+    Lock(3, false)
+    assert(W.calls.info == reads, client .. ": non-stackable locks must not reread slots")
+    local view = W.P.InventoryView
+    local function Smart(query)
+        view.smartSearch:SetText(query)
+        W.Insecure(view.smartSearch:GetScript("OnTextChanged"), view.smartSearch)
+        W.Settle()
+    end
+    for _, mode in ipairs({ "native", "smart" }) do
+        local function Search(name, id)
+            if mode == "smart" then return Smart(name or "") end
+            W.Search(id and function(item) return item.id == id end)
+            W.Settle()
+        end
+        Search("Hearthstone", 11)
+        local before, revision = W.calls.info, view.model.revision
+        Lock(1, true)
+        Lock(1, false)
+        Lock(1, true)
+        assert(W.calls.info == before and view.model.revision == revision and not first.shown and not second.shown,
+            client .. ": stacks hidden by the " .. mode .. " search must not cause a pass")
+        Search(nil)
+        assert(first.Count.text == "3" and second.shown, client .. ": clearing the search must show the locked stack apart")
+        Lock(1, false)
+        assert(first.Count.text == "7" and not second.shown, client .. ": stacks must recombine after the search")
+        Search("Potion", 10)
+        Lock(2, true)
+        assert(first.Count.text == "3" and second.shown, client .. ": a search match must still react to its lock")
+        Lock(2, false)
+        Search(nil)
+    end
+    Smart("!is:locked")
+    Lock(2, true)
+    assert(first.Count.text == "3" and not second.shown, client .. ": a lock rule must hide the locked stack")
+    Lock(2, false)
+    assert(first.Count.text == "7" and not second.shown, client .. ": a lock rule must show the unlocked stack again")
+    Smart("")
+    W.OpenGuildBank()
+    W.Settle()
+    reads = W.calls.info
+    Lock(1, true)
+    Lock(1, false)
+    assert(W.calls.info == reads and second.shown, client .. ": transaction slots must stay physical without rereads")
+    W.CloseGuildBank()
+    W.Settle()
+    Lock(2, true)
+    assert(second.shown and first.Count.text == "3", client .. ": lock handling must resume after a transaction")
+end
+
 ---------------------------------------------------------------- Forever junk
 for _, client in ipairs({ "Mainline", "Forever" }) do
     local W = H.New(root, { client = client, config = { inventoryView = 3, mergeStacks = false } })
