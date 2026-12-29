@@ -209,4 +209,24 @@ assert(#points == 4 and points[1].map == 11 and points[1].name == "12.3, 45.6"
     and points[4].map == 22 and points[4].x == .11 and points[4].y == .4 and points[4].name == "Camp"
     and points[1].list == "Imported waypoints" and opened.title == "Saved waypoint lists" and changes == 1,
     "the preview did not save exactly the accepted waypoints")
+
+-- The coordinates end after y: a number behind them starts the place's name, typed and in both imports.
+-- '#' or a number above 100 is a map ID, a fraction is x; a whole number up to 100 can be either.
+local numbered = {
+    { "#11 45.2 60.1 3 Rare nests", 11, "3 Rare nests" }, { "#11 45.2 60.1 1. Cave", 11, "1. Cave" },
+    { "#11 45.2, 60.1, 3", 11, "3" }, { "1411 45.2 60.1 3 Rare", 1411, "3 Rare" },
+    { "45.2 60.1 3 Rare nests", 22, "3 Rare nests" }, { "45,2 60,1 3", 22, "3" }, { "45.2,60.1 3.5,4", 22, "3.5,4" },
+    { "11 45.2 60.1 Rare nests 3", 11, "Rare nests 3" },
+}
+local list = {}
+for i, case in ipairs(numbered) do
+    local map, x, y, named = suite.ParseSuiteWaypoint(case[1], 22)
+    assert(map == case[2] and math.abs(x - .452) < 1e-9 and math.abs(y - .601) < 1e-9 and named.name == case[3],
+        "/way " .. case[1] .. " did not set " .. case[3])
+    list[i] = "/way " .. case[1]
+end
+assert(not suite.ParseSuiteWaypoint("45 60 3 5 mobs", 22), "a line with an open meaning set a waypoint")
+for i = #points, 1, -1 do points[i] = nil end
+local imported, message = suite.Navigation.Import(table.concat(list, "\n"))
+assert(imported and #points == #numbered and points[1].name == "3 Rare nests", message)
 print("Suite waypoint command lifecycle passed")

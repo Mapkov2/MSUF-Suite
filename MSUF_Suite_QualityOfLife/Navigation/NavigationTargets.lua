@@ -77,6 +77,15 @@ function Navigation.Remove(point)
     return false
 end
 
+-- '#' or a number above 100 is a map ID with x and y behind it, a fraction is x: a number after y belongs to the
+-- place name. A whole number up to 100 can be either, so there the numbers alone never end the coordinates.
+local function Complete(values, explicitMap)
+    local first = values[1]
+    if not first then return false end
+    if explicitMap or first > 100 then return #values == 3 end
+    return first % 1 ~= 0 and #values == 2
+end
+
 -- Decimal commas and punctuation between coordinates match the existing
 -- /way helper. Text after the coordinates is a place name, never executable.
 function Navigation.Parse(line, fallbackMap)
@@ -88,13 +97,14 @@ function Navigation.Parse(line, fallbackMap)
     for token in line:gmatch("%S+") do
         token = token:gsub("^,+", ""):gsub(",+$", "")
         local number = tonumber((token:gsub(",", ".")))
-        if not name and token:find(".", 1, true) and token:find(",", 1, true) then
+        local open = not name and not Complete(values, explicitMap)
+        if open and token:find(".", 1, true) and token:find(",", 1, true) then
             for piece in token:gmatch("[^,]+") do
                 local part = tonumber(piece)
                 if not Suite.Finite(part) then return nil end
                 values[#values + 1] = part
             end
-        elseif number and not name then
+        elseif number and open then
             values[#values + 1] = number
         elseif token ~= "" then
             name = name and (name .. " " .. token) or token
