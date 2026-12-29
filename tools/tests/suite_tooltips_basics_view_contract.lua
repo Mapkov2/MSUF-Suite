@@ -1020,6 +1020,19 @@ do
     end
     ids.showAccountCurrency = false
     Kind("item")
+    -- Whether plain text tooltips of buttons follow it is asked beside the general anchor, while that moves tooltips.
+    local plain = "tooltipDetails:plainAnchor"
+    Kind("all")
+    for anchor, usable in ipairs({ false, true, true }) do
+        details.anchor = anchor
+        P.Refresh()
+        Refresh()
+        assert(Nav.Reveal(plain, { quiet = true }), "the choice for plain text tooltips is unreachable")
+        local row = assert(mod.allSettings.Current(ui).rowByKey[plain], "the choice for plain text tooltips has no row")
+        assert(row.widgets[1]:IsEnabled() == usable, "general anchor " .. anchor .. ": the plain text choice is "
+            .. (usable and "locked" or "open"))
+    end
+    Kind("item")
     -- The cursor mode draws the cursor the tooltip follows.
     details.anchor = 2
     P.Refresh()

@@ -70,7 +70,7 @@ P.TooltipsHomesData = {
         background = { ["Color"] = Card("fillColor"), ["Texture"] = Card("backgroundTexture"),
             ["Gradient"] = Card("paletteGradient endColor paletteDirection") },
         position = {
-            ["Where they appear"] = "tooltipDetails:anchor tooltipDetails:growth tooltipDetails:cursorPoint",
+            ["Where they appear"] = "tooltipDetails:anchor tooltipDetails:growth tooltipDetails:cursorPoint tooltipDetails:plainAnchor",
             ["Units in the world"] = Source("worldUnit"),
             ["Objects in the world"] = Source("worldObject"),
             ["Unit frames"] = Source("unitFrame", " tooltipDetails:unitFrameSide general.unitTooltipAnchor general.unitTooltipProvider"),

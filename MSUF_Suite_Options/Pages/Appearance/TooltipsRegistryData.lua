@@ -266,6 +266,7 @@ Data[#Data + 1] = function(B, ALL)
             { "tooltipDetails:growth", SH, LAYOUT, basics = true, anchor = "corner", label = "Anchor point", control = "defaultPoint",
                 searchWords = "Fixed corner / growth direction", requires = "tooltipDetails:anchor=2|3" },
             { "tooltipDetails:cursorPoint", SH, LAYOUT, control = "defaultPoint" },
+            { "tooltipDetails:plainAnchor", SH, DETAILS, basics = true, requires = "tooltipDetails:anchor=2|3" },
             { "tooltipDetails:fixedX", SH, PREVIEW, geometry = "x", editMode = true },
             { "tooltipDetails:fixedY", SH, PREVIEW, geometry = "y", editMode = true },
         },

@@ -126,7 +126,10 @@ local nameText = {}
 function nameText:SetText(value) self.text = value end
 GameTooltipTextLeft1 = nameText
 function tooltip:GetLeftLine(index) return index == 1 and nameText or nil end
-GameTooltip_SetDefaultAnchor = function(t, parent) t:SetOwner(parent, "ANCHOR_NONE") end
+GameTooltip_SetDefaultAnchor = function(t, parent)
+    t:SetOwner(parent, "ANCHOR_NONE")
+    if GameTooltipDefaultContainer then t.points = { { "BOTTOMRIGHT", GameTooltipDefaultContainer, "BOTTOMRIGHT", 0, 0 } } end
+end
 
 -- Units, auras, inspect.
 local guids = { player = "GUID-player", party1 = "GUID-party1", party1target = "GUID-me" }
@@ -959,6 +962,49 @@ do
     Check(tooltip.points[1][2] == defaultContainer,
         "an open tooltip kept a stale owner anchor after the owner became restricted")
     owner.restrictedAnchor = false
+    Leave()
+
+    -- Tooltips of plain text (the micro menu: SetOwner(self, "ANCHOR_RIGHT"), SetText, Show) carry no data. A position of
+    -- one source moves no other: they stay at their button unless "Buttons and windows" has a position of its own or
+    -- the player lets them follow the general anchor. What Blizzard put at its default place follows that as ever.
+    local AT_BUTTON, GENERAL, FIXED = "ANCHOR_RIGHT", "ANCHOR_CURSOR_RIGHT 19 23", "BOTTOMLEFT 24 24"
+    local function Text(place)
+        Leave()
+        tooltip.primary = nil
+        if place == "default" then
+            GameTooltip_SetDefaultAnchor(tooltip, owner)
+        else
+            tooltip:SetOwner(place or owner, "ANCHOR_RIGHT")
+            tooltip.points = { { "BOTTOMLEFT", place or owner, "TOPRIGHT", 0, 0 } }
+        end
+        tooltip:Show()
+        if tooltip.anchor ~= "ANCHOR_NONE" then
+            return tooltip.anchor .. (tooltip.anchorX and " " .. tooltip.anchorX .. " " .. tooltip.anchorY or "")
+        end
+        local at = tooltip.points[1]
+        local where = at[2] == owner and "owner " or at[2] == defaultContainer and "Blizzard " or ""
+        return where .. at[1] .. " " .. at[4] .. " " .. at[5]
+    end
+    for _, case in ipairs({
+        -- general, units in the world, buttons and windows, plainAnchor: the button's tooltip, one at Blizzard's place
+        { 2, 1, 1, false, AT_BUTTON, GENERAL }, { 2, 2, 1, false, AT_BUTTON, GENERAL },
+        { 2, 1, 2, false, AT_BUTTON, "Blizzard BOTTOMRIGHT 0 0" }, { 2, 1, 5, false, "owner LEFT 37 31", "owner LEFT 37 31" },
+        { 1, 1, 3, false, "ANCHOR_CURSOR_RIGHT 37 31", "ANCHOR_CURSOR_RIGHT 37 31" },
+        { 3, 3, 1, false, AT_BUTTON, FIXED }, { 3, 1, 1, false, AT_BUTTON, FIXED },
+        { 2, 1, 1, true, GENERAL, GENERAL }, { 2, 2, 1, true, GENERAL, GENERAL }, { 3, 1, 1, true, FIXED, FIXED },
+        { 2, 1, 2, true, AT_BUTTON, "Blizzard BOTTOMRIGHT 0 0" }, { 1, 1, 1, true, AT_BUTTON, "Blizzard BOTTOMRIGHT 0 0" },
+        { 1, 3, 1, true, AT_BUTTON, "Blizzard BOTTOMRIGHT 0 0" },
+    }) do
+        config.anchor, config.worldUnitAnchor, config.uiElementAnchor, config.plainAnchor = case[1], case[2], case[3], case[4]
+        config.unitFrameAnchor, config.worldObjectAnchor, config.uiElementSide, config.growth = 1, 1, 1, 2
+        m:Refresh()
+        local label = ("general %d, world units %d, buttons %d, plain %s"):format(case[1], case[2], case[3], tostring(case[4]))
+        local at, default = Text(), Text("default")
+        Check(at == case[5], label .. ": the text tooltip of a button is at " .. at .. ", not " .. case[5])
+        Check(default == case[6], label .. ": a text tooltip at Blizzard's place is at " .. default .. ", not " .. case[6])
+        Check(Text(UIParent) == AT_BUTTON, label .. ": a text tooltip that no button owns moved")
+    end
+    config.plainAnchor = nil
     Leave()
 end
 S.editMode = false

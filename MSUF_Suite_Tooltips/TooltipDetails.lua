@@ -545,7 +545,7 @@ local function ApplyAnchor(t, source, owner, hostUnit)
     end
 end
 
-local scopedAnchors, hookedScopedShow
+local scopedAnchors, plainAnchors, hookedPlainShow
 local function Anchor(t)
     if not scopedAnchors and SharedAnchor() and SharedTooltip(t) then ApplyAnchor(t) end
 end
@@ -583,30 +583,39 @@ local function AnchorSource(t, data)
     return Positions.byID[id], owner, hostUnit
 end
 
--- Explicit SetOwner callers (bags, spells, auras and unit frames) bypass
--- GameTooltip_SetDefaultAnchor. Only the primary build can move its tooltip.
-local function AnchorData(t, data)
-    if not SharedTooltip(t) or not S.Public(data) or type(data) ~= "table" then return end
+-- Only the primary build can move its tooltip.
+local function PrimaryBuild(t, data)
+    if not SharedTooltip(t) or not S.Public(data) or type(data) ~= "table" then return false end
     local primary = t:GetPrimaryTooltipData()
-    if not S.Public(primary) or not rawequal(primary, data) then return end
+    return S.Public(primary) and rawequal(primary, data)
+end
+
+-- Explicit SetOwner callers (bags, spells, auras and unit frames) bypass GameTooltip_SetDefaultAnchor.
+local function AnchorData(t, data)
+    if not PrimaryBuild(t, data) then return end
     if not scopedAnchors then return ApplyAnchor(t) end
     ApplyAnchor(t, AnchorSource(t, data))
 end
 
--- Plain SetText tooltips have no data post-call. Give them the shared anchor
--- without guessing their source or reading the text that Blizzard rendered.
+-- Plain SetText tooltips have no data post-call. At a button they follow the position of "Buttons and windows" if it
+-- has its own, else the general anchor only with plainAnchor on. Those in Blizzard's default place follow the general
+-- anchor, as Anchor does without source positions. The others stay where their owner put them.
 local function AnchorPlain(t)
-    if not scopedAnchors or not SharedAnchor() or not SharedTooltip(t) then return end
-    local data = t:GetPrimaryTooltipData()
-    if S.Public(data) and data == nil then ApplyAnchor(t) end
+    if not plainAnchors or not SharedTooltip(t) then return end
+    local config, data, owner = M.config, t:GetPrimaryTooltipData(), t:GetOwner()
+    if not S.Public(data) or data ~= nil then return end
+    local button = S.Public(owner) and owner and owner ~= UIParent and owner ~= WorldFrame
+    if button and (config.uiElementAnchor or 1) > 1 then return ApplyAnchor(t, Positions.byID.uiElement, owner) end
+    if not (button and config.plainAnchor) then
+        local container, _, place = GameTooltipDefaultContainer or SharedTooltipDefaultContainer, t:GetPoint(1)
+        if not S.Public(place) or not place or place ~= container then return end
+    end
+    if SharedAnchor() then ApplyAnchor(t) end
 end
 
 local function AnchorBlizzardUnit(t, data)
     local host = NS.HostBridge
-    if not SharedTooltip(t) or not host or not host.OwnsUnitFrameTooltip or not host.OwnsUnitFrameTooltip(t)
-        or not S.Public(data) or type(data) ~= "table" or not CanAnchor(t) then return end
-    local primary = t:GetPrimaryTooltipData()
-    if not S.Public(primary) or not rawequal(primary, data) then return end
+    if not host or not host.OwnsUnitFrameTooltip or not PrimaryBuild(t, data) or not host.OwnsUnitFrameTooltip(t) then return end
     local anchor = t:GetAnchorType()
     if S.Public(anchor) then AnchorBlizzard(t, anchor) end
 end
@@ -634,24 +643,15 @@ end
 
 local function RefreshAnchor()
     scopedAnchors = false
-    for _, source in ipairs(Positions.sources) do
-        if (M.config[source.mode] or 1) > 1 then
-            scopedAnchors = true
-            break
-        end
-    end
-    if scopedAnchors and not hookedScopedShow then
+    for _, source in ipairs(Positions.sources) do scopedAnchors = scopedAnchors or (M.config[source.mode] or 1) > 1 end
+    plainAnchors = scopedAnchors or SharedAnchor() and M.config.plainAnchor == true
+    if plainAnchors and not hookedPlainShow then
         GameTooltip:HookScript("OnShow", AnchorPlain)
         if BuffFrameTooltip then NS.Safety.HookScript(BuffFrameTooltip, "OnShow", AnchorPlain) end
-        hookedScopedShow = true
+        hookedPlainShow = true
     end
-    if SharedAnchor() or scopedAnchors then
-        Lines.SetPositioner(AnchorData)
-    elseif M.active then
-        Lines.SetPositioner(AnchorBlizzardUnit, "Unit")
-    else
-        Lines.SetPositioner(nil)
-    end
+    local shared = SharedAnchor() or scopedAnchors
+    Lines.SetPositioner(shared and AnchorData or M.active and AnchorBlizzardUnit or nil, not shared and "Unit" or nil)
     if NS.HostBridge then NS.HostBridge.SetUnitFrameTooltipPanelPositioner(M.active and AnchorUnitPanel or nil) end
 end
 

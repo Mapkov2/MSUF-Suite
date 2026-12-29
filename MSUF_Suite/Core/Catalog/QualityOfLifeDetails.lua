@@ -203,6 +203,8 @@ B.Section("tooltipDetails", "tooltip_details", "Tooltip details", {
         { "Bottom right / up left", "Bottom left / up right", "Top right / down left", "Top left / down right" }),
     Number("fixedX", "Fixed X offset", -24, -4000, 4000),
     Number("fixedY", "Fixed Y offset", 24, -3000, 3000),
+    B.Tooltip(Bool("plainAnchor", "Also move plain text tooltips of buttons"),
+        "Off: text-only tooltips stay at their button unless \"Buttons and windows\" has its own position."),
     Bool("titles", "Show unit titles", true),
     Bool("itemLevel", "Item level for you and the unit in the Inspect window", true),
     B.Automation(Bool("inspectHovered", "Request item levels of hovered players (sends inspect requests)")),
@@ -254,6 +256,7 @@ do
     rules.cursorX.requiresChoice = { key = "anchor", values = { [2] = true } }
     rules.cursorY.requiresChoice = { key = "anchor", values = { [2] = true } }
     rules.growth.requiresChoice = { key = "anchor", values = { [2] = true, [3] = true } }
+    rules.plainAnchor.requiresChoice = { key = "anchor", values = { [2] = true, [3] = true } }
     -- WoW Forever loads no Mythic+ (Blizzard_ChallengesUI: standard, mists); every other detail
     -- uses APIs and tooltip data Forever shares with Retail (Gethe forever d3c9f5a2).
     if NS.Client.isForever then rules.mythicForces.hidden = true end
