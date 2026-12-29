@@ -422,6 +422,8 @@ Data[#Data + 1] = function(_, _, _, _, _, SH)
             { "timerWindow", SH, "timerDock", basics = true },
             { "timerDockX", SH, "preview_offset_timerDockX", geometry = "x" },
             { "timerDockY", SH, "preview_offset_timerDockY", geometry = "y" },
+            -- Edit Mode owns the free timer's frame picker. Its corner selector stays in Place.
+            { "timerFrameAnchor", SH, false, hidden = true, noControl = true, editMode = true },
             { "timerX", SH, "preview_offset_timerX", geometry = "x", editMode = true },
             { "timerY", SH, "preview_offset_timerY", geometry = "y", editMode = true },
         },

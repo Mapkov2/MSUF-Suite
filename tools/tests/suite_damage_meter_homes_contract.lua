@@ -103,6 +103,11 @@ local function Check(flavor, mutate)
             end
         end
     end
+    -- Only Edit Mode owns the frame picker. The corner selector keeps its existing Place row.
+    if partOf.timerFrameAnchor ~= parts.floatingTimer or placed.timerFrameAnchor
+        or not placed.timerAnchor or placed.timerAnchor.home ~= homes.clock or placed.timerAnchor.section ~= "Place" then
+        Fail("floating timer frame and corner anchors do not have distinct homes")
+    end
     -- Every setting with a row on a scope: in a section (geometry, previewOnly, noControl and the part's own switch
     -- excepted), on every scope.
     local function OnClient(record) return not record.client or record.client == flavor end
@@ -119,6 +124,10 @@ local function Check(flavor, mutate)
                 or (record.hidden == true or record.hidden == flavor) and not record.editor
             local key = type(record[2]) == "table" and template or template
             local scopeBits = type(record[2]) == "table" and record[2][2] or record[2]
+            if template == "timerFrameAnchor" and (not record.editMode or not record.hidden or not record.noControl
+                or record[3] or scopeBits ~= all or record.geometry or record.editor) then
+                Fail("timer frame picker must be shared and reachable only in Edit Mode")
+            end
             if OnClient(record) and not dropped[first] and not exempt then
                 rows = rows + 1
                 if not placed[key] then Fail("setting without a home section: " .. key .. " (" .. p.key .. ")") end

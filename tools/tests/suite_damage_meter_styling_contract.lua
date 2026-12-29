@@ -273,4 +273,61 @@ D.StyleWindowLayout = layout
 for _, frame in ipairs({ row, row.fillBorder, row.iconBorder, win.border, timer }) do
     assert(not frame:GetScript("OnUpdate") and not frame:GetScript("OnSizeChanged"), "styling introduced Lua tracking")
 end
+-- Register the real timer mover on a host that offers frame choices.
+do
+    local api, em = MSUF_EditModeAPI, MSUF_NS.MSUF_EM2
+    local mover, reads, marker = nil, 0, CreateFrame("Frame", nil, UIParent)
+    local selfKey = "external:msufsuite.damagemeter:timer"
+    local targets = { target = { label = "Target" }, [selfKey] = { label = "Timer" } }
+    S.UnregisterEditElements("damageMeter")
+    MSUF_EditModeAPI = {
+        GetCapabilities = function() return { choiceControls = true } end,
+        RegisterElement = function(owner, element)
+            if owner == "MSUFSuite.damageMeter" and element.id == "timer" then mover = element end
+            return true
+        end,
+    }
+    MSUF_NS.MSUF_EM2 = { Registry = {
+        All = function() return targets end,
+        IsAnchorTarget = function(key) return targets[key] ~= nil end,
+        HasAnchors = function() return M.timerFrame.suiteAnchorParent ~= nil end,
+        RefreshAnchor = function() end,
+        AnchorParent = function(frame, key, point)
+            if not key then return UIParent end
+            assert(frame == M.timerFrame and key == "target" and point == "CENTER")
+            reads = reads + 1
+            return marker
+        end,
+    } }
+    c.timer, c.combatTime, c.timerAnchor = true, true, 1
+    M:RegisterMovers()
+    local picker
+    for _, control in ipairs(assert(mover).extraControls) do
+        if control.id == "timerFrameAnchor" then picker = control end
+    end
+    assert(mover.isEnabled() and picker and picker.kind == "choice", "free timer lacks its Edit Mode picker")
+    local choices = picker.values()
+    assert(#choices == 2 and choices[1].value == "" and choices[2].value == "target", "missing target or self offered")
+    assert(picker.set("target") and picker.get() == "target")
+    local anchored = M.timerFrame.points[1]
+    assert(anchored[2] == marker and anchored[4] == 123 and anchored[5] == 234, "free timer lost its frame or offsets")
+    local before, saved = reads, mover.captureState()
+    for _ = 1, 50 do D.TimerTick() end
+    assert(reads == before, "timer tick resolved the anchor")
+    assert(S.SetMany("damageMeter", { timerAnchor = 3, timerWindow = 1 }))
+    assert(not mover.isEnabled() and M.timerFrame.points[1][2] == D.windows[1].header and reads == before,
+        "docked timer still used its free anchor")
+    assert(not M.timerFrame.suiteAnchorParent and picker.get() == "target", "dock did not release and remember the frame")
+    assert(S.Set("damageMeter", "timerAnchor", 1))
+    anchored = M.timerFrame.points[1]
+    assert(mover.isEnabled() and anchored[2] == marker and anchored[4] == 123 and anchored[5] == 234,
+        "undocking lost the saved frame or offsets")
+    targets.target = nil
+    local missing = picker.values()[2]
+    assert(missing and missing.disabled and missing.value == "target", "missing saved target was lost")
+    assert(mover.resetPosition() and picker.get() == "" and M.timerFrame.points[1][2] == UIParent, "frame reset failed")
+    assert(mover.restoreState(saved) and picker.get() == "target", "undo lost the frame choice")
+    S.UnregisterEditElements("damageMeter")
+    MSUF_EditModeAPI, MSUF_NS.MSUF_EM2 = api, em
+end
 print("Damage meter styling: surfaces, native fill borders, icon inheritance, separators, font roles, header space, timer docking and warm reuse passed")
