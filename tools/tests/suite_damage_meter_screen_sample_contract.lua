@@ -184,10 +184,12 @@ assert(S.DamageMeterPreview(false))
 -- A scale-only variant keeps offsets in base units. The Screen marker follows
 -- the live bottom-right corner, but its size still follows the displayed zoom.
 do
-    local page = { S = S, Suite = f.NS, PreviewCanvas = { Anchor = function() end } }
+    local page = { S = S, Suite = f.NS, PreviewCanvas = { Anchor = function() end }, catalog = S.catalog,
+        Tr = function(text) return text end, Combat = function() return false end, SetMany = S.SetMany,
+        Get = function(id, key) return S.Config(id)[key] end, DamageMeterWindow = { OwnTab = function() return true end } }
     page.HM = { SkipHistoryCheckpoint = function() end }
-    page.DamageMeterWindow = { OwnTab = function() return true end }
-    for _, suffix in ipairs({ "Editor", "" }) do
+    IsShiftKeyDown = function() return false end
+    for _, suffix in ipairs({ "Editor", "Meta", "Geometry", "" }) do
         assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreview" .. suffix .. ".lua"))("options", page)
     end
     local function Upvalue(fn, name)
@@ -205,6 +207,22 @@ do
     local preview = { screen = screen, availableWidth = 400, selected = function() return 1 end }
     Settings({ w1AnchorWindow = 1, w1Scale = 100, w1X = -300, w1Y = 140, w1Width = 400, w1Height = 170, timer = false })
     local c = M.config
+    -- The grips belong to the Window view: they work before the Screen view was ever painted.
+    local function Resize(scale, explicit)
+        -- The page's resize grips keep the window's top left in either unit, as its own grip does.
+        local function Corner()
+            local anchor, zoom = one.frame.points[1], one.cfgScale
+            return (anchor[4] - one.frame.width) * zoom, (anchor[5] + one.frame.height) * zoom
+        end
+        preview.win = S.DamageMeterDrawMenuPreview(stage, 1)
+        local left, top = Corner()
+        local spec = page.DamageMeterPreviewGeometry.Spec(preview, { metaId = "body", IsVisible = function() return true end })
+        assert(spec.write(500, 210) and c.w1Width == 500 and c.w1Height == 210)
+        local newLeft, newTop = Corner()
+        assert(math.abs(newLeft - left) <= 1 and math.abs(newTop - top) <= 1,
+            ("the grips at %d%% moved the top left by %.1f, %.1f"):format(scale, newLeft - left, newTop - top))
+        Settings({ w1X = explicit and -220 or -300, w1Y = explicit and 100 or 140, w1Width = 400, w1Height = 170 })
+    end
     local function Check(scale, explicit, inherited)
         c.w1Scale, c.w1X, c.w1Y = scale, explicit and -220 or -300, explicit and 100 or 140
         M:ApplyVariantOffsets(function(_, x) if x == "w1X" then return explicit, inherited end end)
@@ -219,8 +237,14 @@ do
         assert(math.abs(marker.position:GetWidth() - math.max(84, 400 * mapScale * scale / 100)) < .001)
         assert(math.abs(marker.positionScale / mapScale - (inherited and 1 or scale / 100)) < .001)
         assert(c.w1X == (explicit and -220 or -300) and c.w1Y == (explicit and 100 or 140))
+        Resize(scale, explicit)
     end
     Check(100)
+    c.w1Scale = 150
+    M:ApplyVariantOffsets(function(_, x) if x == "w1X" then return false, true end end)
+    S.Apply("damageMeter", true)
+    S.DamageMeterDrawMenuPreview(stage, 1).previewOffsetScale = nil
+    Resize(150)
     Check(150, false, true)
 
     -- Dropdown trials reuse one draft. Changing its position replaces the inherited pair.

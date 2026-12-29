@@ -69,8 +69,12 @@ local function WriteWindow(preview, values, wKey, hKey, w, h)
     local index = preview.selected()
     if P.Get(ID, "w" .. index .. "AnchorWindow") ~= 1 then return end
     local xKey, yKey = "w" .. index .. "X", "w" .. index .. "Y"
-    if wKey then values[xKey] = Clamp(xKey, P.Get(ID, xKey) + (w - P.Get(ID, wKey))) end
-    if hKey then values[yKey] = Clamp(yKey, P.Get(ID, yKey) - (h - P.Get(ID, hKey))) end
+    -- A scale-only profile variant keeps the saved pair in its base scale; a size counts in the shown one.
+    local win = preview.win
+    if win.resolveScreenOffsets then win:resolveScreenOffsets() end
+    local unit = win.previewOffsetScale and win.previewZoom / win.previewOffsetScale or 1
+    if wKey then values[xKey] = Clamp(xKey, P.Get(ID, xKey) + (w - P.Get(ID, wKey)) * unit) end
+    if hKey then values[yKey] = Clamp(yKey, P.Get(ID, yKey) - (h - P.Get(ID, hKey)) * unit) end
 end
 
 local function WHSpec(preview, handle, resize)
