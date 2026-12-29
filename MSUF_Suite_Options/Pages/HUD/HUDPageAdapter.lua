@@ -149,14 +149,15 @@ function Preview.For(ui, tab)
 end
 
 ------------------------------------------------------------------ Custom style
--- The style a tab's colors need: its catalog Look with a Custom choice and the colors that choice
--- paints (Tracker, Result card, Banner), else the Experience bar's Custom style (its registry gates
--- those colors with requires "look=4").
+-- The style a tab's colors need: its catalog Look whose other choice paints the skin's colors instead
+-- (skinSource: Tracker, Result card, Banner), else the Experience bar's Custom style (its registry gates
+-- those colors with requires "look=4"). A Look that writes its preset into the colors (Skyriding) needs
+-- none: they paint in every style.
 -- The chip names the choice it picks (Tracker and Banner: "Custom colors"; the Experience bar: its Custom style).
 local OWN_STYLES = { xpBar = { key = "look", custom = 4, name = "Custom style" } }
 local function CustomStyle(id)
     local look = P.catalog[id] and P.catalog[id].look
-    if look and look.custom and look.visualKeys then
+    if look and look.skinSource then
         local rule = P.catalog[id].rules[look.key]
         local name = rule and rule.choices and rule.choices[look.custom] or "Custom style"
         return { key = look.key, custom = look.custom, keys = look.visualKeys, name = name }

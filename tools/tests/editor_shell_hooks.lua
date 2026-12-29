@@ -576,10 +576,19 @@ function Hooks.Run(t)
     -- (p) colors that wait for another style (CONSISTENCY 8): the ::: says why (adapter.ColorsNote) and the
     -- part offers "Use Custom style"; its click is one write, after which neither shows.
     local note, actions = mod.adapter.ColorsNote, mod.adapter.Actions
-    -- A HUD tab whose catalog Look has a Custom choice (Tracker, Result card, Banner) must offer both.
+    -- A HUD tab whose other color source is the skin (Tracker, Banner) must offer both. A Look that writes its preset
+    -- into the same colors (Skyriding) paints them in every style: nothing waits there.
     local look = P.catalog[mod.id] and P.catalog[mod.id].look
-    Check(not (mod.page == "suite_hud" and look and look.custom) or note and actions,
+    local hudLook = mod.page == "suite_hud" and look
+    Check(not (hudLook and look.skinSource) or note and actions,
         "(p) the colors wait for the Custom style, but the tab offers no ::: note or chip")
+    if hudLook and look.presets then
+        assert(P.Get(mod.id, look.key) ~= look.custom, "(p) probe: the tab starts on a stock style")
+        for _, part in ipairs(note and Registry.PartsFor(scopes[1]) or {}) do
+            Check(not note(part, scopes[1]), "(p) " .. part.key .. ": its colors paint in every style, but the ::: says: "
+                .. tostring(note(part, scopes[1])))
+        end
+    end
     if note and actions then
         local card = mod.id == "questProgress"
         local key = card and "cardStyle" or look and look.key or "look"
