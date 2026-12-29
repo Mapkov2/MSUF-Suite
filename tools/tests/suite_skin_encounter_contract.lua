@@ -21,6 +21,7 @@ local NS = {
         Cancel = function(key) jobs[key] = nil end,
     },
     GenericWindows = { ApplyFrame = function() return true end, Disable = Noop },
+    Checkmarks = { TrackDropdown = Noop },
 }
 local methods = {}
 function methods:GetObjectType() return self.kind or "Frame" end

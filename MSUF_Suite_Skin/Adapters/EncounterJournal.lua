@@ -32,6 +32,7 @@ local ROOT_MODE = {
     maxNodes = 900,
     allowImplicitProtected = true,
     registerDynamicRows = false,
+    nativeButton = { "navBar", "overflow" }, -- EncounterJournalPanels.lua backs it.
 }
 
 local SHELL_SPEC = { role = "shell", radius = 8, inset = 0 }

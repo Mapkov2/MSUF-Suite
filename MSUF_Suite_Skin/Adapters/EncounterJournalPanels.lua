@@ -11,6 +11,7 @@ local CARD = Kit.SurfaceSpec("card", 8, 2)
 local BUTTON = {
     role = "button", activeRole = "buttonPrimary", useControlShape = true, inset = 1, regions = { "Background" },
 }
+local OVERFLOW = { role = "button", radius = 4, inset = 3 }
 local BOSS = { role = "card", activeRole = "navigationActive", radius = 6, inset = 1 }
 local HEADER_ART = {
     "eLeftUp", "eMidUp", "eRightUp", "eLeftDown", "eMidDown", "eRightDown",
@@ -65,7 +66,11 @@ function Panels.Navigation(state)
     if type(list) == "table" then
         for index = 1, math.min(#list, 12) do NavButton(state, list[index], index == #list) end
     end
-    Control(state, Field(nav, "overflow"), BUTTON)
+    -- NavBarTemplate embeds the overflow glyph in the button's state textures, so
+    -- it only gets a plate below them and the skinned menu.
+    local overflow = Field(nav, "overflow")
+    Kit.Ensure(state, overflow, OVERFLOW)
+    NS.Checkmarks.TrackDropdown(overflow, state.owner)
 end
 
 FlushNavigation = function()

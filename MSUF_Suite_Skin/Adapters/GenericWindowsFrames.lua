@@ -173,7 +173,7 @@ local function SkinExplicitFields(frame, owner, metrics, nativeListChrome)
 
     for index = 1, #explicitButtonFields do
         local control = ExplicitControl(frame, explicitButtonFields[index], allowImplicitProtected)
-        if control and control ~= metrics.nativeClose and Kit.ObjectType(control) == "Button"
+        if control and control ~= metrics.nativeButton and Kit.ObjectType(control) == "Button"
             and not SkinButton(control, owner, metrics) then
             SkinIconButtonBase(control, owner, metrics, explicitButtonFields[index])
         end
@@ -256,8 +256,8 @@ local function RunTraversal(queue, depths, root, owner, metrics, maxDepth, maxNo
         head = head + 1
         if IsOwnedEquipmentHost(current) then
             -- Skipped deliberately; see IsOwnedEquipmentHost.
-        elseif current == metrics.nativeClose then
-            -- The Shop keeps the complete native close button and artwork.
+        elseif current == metrics.nativeButton then
+            -- The Shop's close button and a mode's nativeButton keep their complete artwork.
         elseif not CanSkin(current, metrics.allowImplicitProtected) then
             metrics.protected = metrics.protected + 1
         elseif depth == 1 and metrics.pages and Shared.DeferPage(root, current, metrics.pages) then
@@ -409,6 +409,7 @@ end
 local windowBorderSpec = { role = "shell", parentShell = true, fillVisible = false, motion = false, radius = 4 }
 local browserChromeSpec = { role = "shell", parentShell = true, opaqueFill = true, motion = false, radius = 4 }
 local windowTitleSpec = { role = "shell", border = 0, motion = false, radius = 0, hideWhenRounded = true }
+local shopClosePath = { "CloseButton" }
 local windowTitleBands = Kit.WeakSet()
 local shopLogos = Kit.WeakSet()
 
@@ -546,10 +547,9 @@ local function ApplyFrameNow(frame, owner, mode)
     end
 
     local chrome = ModeValue(mode, "windowChrome")
-    if chrome == "shop" then
-        local close = Field(frame, "CloseButton")
-        if Safety.Public(close) and Kit.ParentIs(close, frame) then metrics.nativeClose = close end
-    end
+    local path = chrome == "shop" and shopClosePath or ModeValue(mode, "nativeButton")
+    local button = path and Kit.PathOf(frame, path)
+    if Safety.Public(button) and Kit.IsDescendantOf(button, frame) then metrics.nativeButton = button end
     if chrome then SkinWindowChrome(frame, owner, metrics, chrome) end
     local nativeListChrome = ModeValue(mode, "nativeListChrome", false)
     if not metrics.accentOnly then
