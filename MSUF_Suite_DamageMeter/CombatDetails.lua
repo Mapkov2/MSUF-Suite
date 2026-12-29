@@ -323,7 +323,7 @@ local function ReadParty()
         local guid, class = UnitGUID(unit), UnitClassBase(unit)
         if not Public(class) then return false end
         local known = Public(guid) and type(guid) == "string"
-        if class == nil and UnitExists then
+        if class == nil then
             local exists = UnitExists(unit)
             if not Public(exists) then return false end
             if exists then

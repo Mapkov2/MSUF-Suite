@@ -137,6 +137,7 @@ UnitIsPlayer=function() return false end
 UnitIsUnit=function() return false end
 UnitIsConnected=function() return false end
 GetUnitName=function() return nil end
+UnitExists=function(unit) return unit=="player" end
 UnitGUID=function(unit) return unit=="player" and "Player-1" or nil end
 UnitClassBase=function(unit) return unit=="player" and "MAGE" or nil end
 C_DeathRecap={HasRecapEvents=function() return false end}
