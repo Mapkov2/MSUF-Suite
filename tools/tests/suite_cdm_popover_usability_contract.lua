@@ -265,6 +265,39 @@ function tests.RACIAL()
     S.CooldownManagerConsumableCatalog, S.CooldownManagerCatalogEntries, S.CooldownManagerBarEntries = consumables, catalog, entries
     config.listsData, C_SpellBook = lists, book
 end
+-- The list names bars under its spells: the bar itself, or the one the icons past Maximum icons show on.
+function tests.RENAME()
+    local T, ess, c1, shortName, lists = world.P.T, CDM.KEYS.ess, CDM.KEYS.c1, Page.ShortName, config.listsData
+    local on, name, cap, route = config[c1.on], config[c1.name], config[ess.maxIcons], config[ess.overflow]
+    local colors, check, paintCheck = T.colors, T.MenuCheck, T.PaintMenuCheck
+    T.colors = setmetatable({ pillBase = { 0, 0, 0 }, pillHover = { 1, 1, 1 } }, { __index = colors })
+    T.MenuCheck, T.PaintMenuCheck = function(parent) return world.Widget("Frame", parent) end, function() end
+    Page.ShortName = Page.BarName
+    if Page.popover then Page.popover:Hide() end
+    local list = Page.CreateTileGrid(nil, world.Grid.host, 0, 0, 360, true)
+    local paint, paints = list.PaintTiles, 0
+    list.PaintTiles = function(...) paints = paints + 1 return paint(...) end
+    local function Line(wanted, what)
+        list:Refresh()
+        assert(list.tiles[1].detail.text == wanted, what .. ": " .. tostring(list.tiles[1].detail.text))
+    end
+    config.listsData = assert(CDM.Codec.EncodeLists({ specs = { [Page.Spec()] = { c1 = { "b4" } } } }))
+    config[c1.on], config[c1.name], Page.selected = true, "Old name", "c1"
+    Line("Old name", "a spell without own options")
+    Page.SetText(c1.name, "New name")
+    Line("New name", "the renamed bar")
+    config[ess.maxIcons], config[ess.overflow], world.Runtime.moved.b1, Page.selected = 1, CDM.SLOT_INDEX.c1 + 1, "c1", "ess"
+    Line("Past Maximum icons: shown on New name.", "an icon shown on another bar")
+    Page.SetText(c1.name, "Raid")
+    Line("Past Maximum icons: shown on Raid.", "the renamed other bar")
+    local before = paints
+    list:Refresh()
+    assert(paints == before, "an unchanged list was painted again")
+    list.host:Hide()
+    T.colors, T.MenuCheck, T.PaintMenuCheck = colors, check, paintCheck
+    world.Runtime.moved.b1, Page.ShortName, config.listsData = nil, shortName, lists
+    config[c1.on], config[c1.name], config[ess.maxIcons], config[ess.overflow] = on, name, cap, route
+end
 function tests.F01_step()
     local pop, row = SpecField("stackGlow", 5)
     for _ = 1, 5 do Fire(row.minus, "OnClick") end
@@ -779,7 +812,7 @@ function tests.SKIN()
     list.host:Hide()
     T.colors, M.CreateMenuPopupPanel, T.MenuCheck, T.PaintMenuCheck = oldColors, makePanel, check, paint
 end
-local order = { "SKIN", "RESET", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "RACIAL", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
+local order = { "SKIN", "RESET", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "RACIAL", "RENAME", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
     "U10", "U11", "U17" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end

@@ -503,8 +503,8 @@ end
 
 -- What the tiles depend on: bar, spec, lists, per-spell choices, Blizzard's
 -- catalog, cooldown profiles, active bars with type and sharing, the cap,
--- visibility rules and both overflow destinations. Look and layout sliders
--- reuse the same list without resolving the entries or moving tiles.
+-- visibility rules, both overflow destinations and the bar names under the
+-- spells. Look and layout sliders reuse the list without moving tiles.
 local function BarsSignature()
     local sig = P.Get(ID, "raidEssentials") == false and 1 or 0
     for i = 1, #SLOTS do
@@ -519,8 +519,7 @@ end
 function Grid:Same(slot, blocked, spec, fromScreen)
     local k = KEYS[slot]
     -- The catalog generation comes with the cooldown manager addon.
-    local generation = S.CooldownManagerGeneration
-    local gen = generation and generation() or 0
+    local gen = S.CooldownManagerGeneration and S.CooldownManagerGeneration() or 0
     spec = spec or Page.Spec() or 0
     local lists, spells = P.Get(ID, "listsData"), P.Get(ID, "spellsData")
     local cap = k.maxIcons and P.Get(ID, k.maxIcons) or 0
@@ -528,16 +527,17 @@ function Grid:Same(slot, blocked, spec, fromScreen)
     local route = k.overflow and P.Get(ID, k.overflow) or OVERFLOW_OFF
     local target = SLOTS[route - 1]
     local chain = target and KEYS[target.key].overflow and P.Get(ID, KEYS[target.key].overflow) or OVERFLOW_OFF
+    local name, moved = k.name and P.Get(ID, k.name), target and Page.BarName(target.key)
     local sig, running, source = BarsSignature(), Page.Running(), S.CooldownManagerBarEntries
     local same = self.valid == true and self.mSlot == slot and self.mBlocked == blocked and self.mGen == gen
         and self.mSpec == spec and self.mLists == lists and self.mSpells == spells and self.mCap == cap
         and self.mHide == hide and self.mSig == sig and self.mRunning == running and self.mSource == source
-        and self.mRoute == route and self.mChain == chain
+        and self.mRoute == route and self.mChain == chain and self.mName == name and self.mMoved == moved
     if not blocked then Page.RefreshEmptyRules(self, slot, same, spec, fromScreen) end
     self.valid = true
     self.mSlot, self.mBlocked, self.mGen, self.mSpec, self.mLists, self.mSpells = slot, blocked, gen, spec, lists, spells
     self.mCap, self.mHide, self.mSig, self.mRunning, self.mSource = cap, hide, sig, running, source
-    self.mRoute, self.mChain = route, chain
+    self.mRoute, self.mChain, self.mName, self.mMoved = route, chain, name, moved
     return same
 end
 
