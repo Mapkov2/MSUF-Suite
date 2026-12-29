@@ -120,7 +120,7 @@ end
 -- the minimap is active; a stopped minimap queues nothing and drops what was queued (ReleaseHost).
 local pending, flushers = {}, {}
 MM.flushers = flushers
-local ORDER = { "claim", "mask", "rotate", "stale", "hoverSize", "rows", "drawer", "hover", "inset" }
+local ORDER = { "scale", "claim", "mask", "rotate", "stale", "hoverSize", "rows", "drawer", "hover", "inset" }
 local flushJob
 local function Flush()
     for i = 1, #ORDER do

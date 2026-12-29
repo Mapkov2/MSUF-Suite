@@ -89,13 +89,15 @@ local function Dirty(self)
     end
     -- A new shape re-cuts the map, its rings and every plate.
     if applied.__shape ~= ShapeKey(applied) then dirty.geometry, dirty.drawer, dirty.texts = true, true, true end
+    -- Sizes, borders and rows are snapped to the physical pixel (Host.lua).
+    if applied.__pixel ~= MM.Pixel() then dirty.geometry, dirty.texts = true, true end
     return dirty
 end
 local function Commit(self)
     for key, value in pairs(self.config) do self.applied[key] = value end
     self.applied.__fontPath, self.applied.__fontRevision = S.GlobalFontPath(), S.FontRevision
     self.applied.__shape, self.applied.__shapeRevision = ShapeKey(self.applied), NS.Shape.Revision()
-    self.applied.__profiles = NS.Registry.profiles
+    self.applied.__profiles, self.applied.__pixel = NS.Registry.profiles, MM.Pixel()
 end
 
 local function AddonLoaded(_, _, name)
@@ -118,6 +120,11 @@ local function AddonLoaded(_, _, name)
     end
     -- Blizzard addons create more minimap buttons (queue eye, clock).
     if type(name) == "string" and name:find("^Blizzard_") then MM.Queue("rows") end
+end
+-- A new UI scale or resolution: one check a frame later, when Blizzard has applied it.
+local function ScaleChanged() MM.Queue("scale") end
+MM.flushers.scale = function()
+    if M.applied.__pixel ~= MM.Pixel() then S.Apply("minimap") end
 end
 -- WoW Forever's skin swaps the mask when rotation changes; ours goes back on after it.
 local function CVarChanged(_, _, name)
@@ -169,6 +176,8 @@ function M:Enable()
     MM.InstallShape()
     MM.Listen("ADDON_LOADED", "host", AddonLoaded)
     MM.Listen("PLAYER_ENTERING_WORLD", "elements", MM.ReassertElements)
+    MM.Listen("UI_SCALE_CHANGED", "scale", ScaleChanged)
+    MM.Listen("DISPLAY_SIZE_CHANGED", "scale", ScaleChanged)
     if NS.Client.isForever then MM.Listen("CVAR_UPDATE", "mask", CVarChanged) end
     S.SuppressHostElement("minimap", HOST_ELEMENT, true)
     MM.PrepareCapture()
