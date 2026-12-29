@@ -27,10 +27,13 @@ local function Meta(key, scope)
     return P.Meta(PAGE, ID, key, action and "action" or "setting", SECTION)
 end
 
+-- The status line about a mistyped custom ID (UI.invalidID: the plate type it was typed for) lasts until the next
+-- action on the page or until the panel closes.
 local function DraftButton(ctx, parent, label, x, y, width, callback, key, glyph, scope)
     local button = P.T.Button(parent, glyph or label, width, 26)
     button:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     button:SetScript("OnClick", function()
+        UI.invalidID = nil
         callback()
         P.Refresh()
     end)
@@ -55,12 +58,14 @@ local function DraftRows(ctx, parent, spec)
         local widget = grid.controls[row.id]
         if row.kind == "toggle" then
             widget:SetScript("OnClick", function()
+                UI.invalidID = nil
                 row.set(not row.get())
                 widget:SetChecked(row.get())
                 P.Refresh()
             end)
         elseif row.kind == "dropdown" then
             widget:SetOnValueChanged(function(value)
+                UI.invalidID = nil
                 row.set(value)
                 widget:SetValue(row.get())
                 P.Refresh()
@@ -117,7 +122,7 @@ local function Picker(ctx, body, y, width, scope)
     y = grid.bottomY - 6
     local function Commit(value)
         local id = A.ID(tonumber(value))
-        UI.invalidID = not id
+        UI.invalidID = not id and scope or nil
         if id then D.Add({ id = id, ids = { id }, color = A.DEFAULT_COLOR }, scope) end
         P.Refresh()
     end
@@ -241,7 +246,7 @@ local function RefreshList(pool, list, y, status, scope)
         or #rows == 0 and Tr("Choose at least one DoT to enable aura colors")
         or #rows >= A.LIMIT and Tr("Maximum of 8 DoTs per specialization") or Tr("Preview uses simulated DoTs")
     if P.Get(ID, D.Key("look", scope)) == 2 then text = Tr("Choose a nameplate skin to show DoT health colors") end
-    if UI.invalidID then text = Tr("Enter a valid numeric aura ID") end
+    if UI.invalidID == scope then text = Tr("Enter a valid numeric aura ID") end
     P.SetTranslatedText(status, text)
     return y - offset - 12
 end
@@ -291,6 +296,8 @@ function UI.Build(ctx, body, width, resize, scope)
     local list, pool = CreateFrame("Frame", nil, body), {}
     list:SetSize(width, 1)
     list:SetPoint("TOPLEFT", body, "TOPLEFT", 16, y)
+    -- The overlay keeps this panel and only runs its refreshers when it opens again (EditorOverlay.lua Special).
+    list:SetScript("OnHide", function() if UI.invalidID == scope then UI.invalidID = nil end end)
     for i = 1, A.LIMIT do pool[i] = BuildEntry(ctx, list, i, width, scope) end
     local last = RefreshList(pool, list, y, status, scope)
     M.TrackRefresh(ctx, function()

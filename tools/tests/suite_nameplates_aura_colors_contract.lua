@@ -850,7 +850,7 @@ for _, host in ipairs(hosts) do
     end
     local bindings = assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Bindings.lua"))
     bindings("MSUF_Options", { MSUF2 = M, History = { ProfileSystemNeedsInit = function() return false end, EnsureDB = function() return {} end } })
-    function M.RegisterControlMetadata(_, meta) metas[meta.key] = meta end
+    function M.RegisterControlMetadata(control, meta) metas[meta.key], controls[meta.key] = meta, control end
     function M.AddTooltip() end
     function M.TrackRefresh(ctx, callback) M.AddRefresher(ctx, callback) end
     local W = { _Shared = {} }
@@ -938,6 +938,43 @@ for _, host in ipairs(hosts) do
     watcher.callback()
     assert(changes == before + 1 and config.enemyAuraColorsEnabled == true and #A.Decode(config.enemyAuraColorsData)[101] == 3,
         host .. ": real UI draft did not flush in one transaction")
+    -- The line about a mistyped aura ID belongs to that entry: any other action and the other plate type show
+    -- the real status (closing the panel: suite_nameplates_shell_contract.lua).
+    do
+        local BAD, READY = "Enter a valid numeric aura ID", "Preview uses simulated DoTs"
+        local known = { [BAD] = true, [READY] = true, ["Changes will apply after combat"] = true }
+        local function Open(scope)
+            local ctx, first, status = { key = "suite_nameplates", refreshers = {} }, #fonts, nil
+            P.NameplatesAuraUI.Build(ctx, Widget(), 688, function() end, scope)
+            for index = first + 1, #fonts do if known[fonts[index].text] then status = fonts[index] end end
+            return function()
+                for _, refresh in ipairs(ctx.refreshers) do (type(refresh) == "table" and (refresh.callback or refresh[1]) or refresh)() end
+                return status.text
+            end
+        end
+        local function Click(key) controls[key].scripts.OnClick(controls[key]) end
+        config.enemyAuraColorsData = A.Encode({ [101] = { saved[101][1] }, [102] = saved[102] })
+        config.neutralAuraColorsData = config.enemyAuraColorsData
+        local neutral, enemy = Open("neutral"), Open("enemy")
+        for _, case in ipairs({ { "picking a DoT", function() controls["action.auraSuggestion"].change(2) end },
+            { "switching a DoT", function() Click("action.auraEntry1") end },
+            { "moving a DoT", function() Click("action.auraDown1") end },
+            { "another sample", function() controls["action.auraSample"].change("all") end } }) do
+            controls["action.auraCustom"].commit("Corruption")
+            assert(enemy() == BAD, host .. ": a mistyped aura ID got no answer")
+            case[2]()
+            assert(enemy() == READY, host .. ": " .. case[1] .. " kept the line about a mistyped aura ID")
+        end
+        controls["action.auraCustom"].commit("Corruption")
+        combat = true
+        Click("action.auraEntry1")
+        assert(enemy() == "Changes will apply after combat", host .. ": a mistyped aura ID hides the pending change")
+        combat = false
+        watcher.callback()
+        controls["action.auraCustom"].commit("Corruption")
+        assert(neutral() == READY, host .. ": a mistyped Enemy aura ID shows on Neutral")
+        controls["action.auraCustom"].commit("335467")
+    end
     -- Resolve this feature's real targets through the host's actual contextual
     -- picker bridge. Exercise repeated drags and the cancel/restore callback.
     local shortcut, owners

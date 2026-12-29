@@ -200,6 +200,41 @@ do
     assert(inspector:IsVisible() and not overlay.IsOpen(), "Escape did not restore the inspector")
 end
 
+-- The DoT health colors panel is built once and reused: the line about a mistyped aura ID ends when it closes.
+do
+    local overlay, hide, setShown = P.NameplatesOverlay, methods.Hide, methods.SetShown
+    -- The client runs OnHide on a frame and on every child that was visible with it.
+    local function Hidden(frame)
+        if frame.GetScript and frame:GetScript("OnHide") then MenuWorld.FireScript(frame, "OnHide") end
+        for _, child in ipairs(frame.GetChildren and { frame:GetChildren() } or {}) do if child:IsShown() then Hidden(child) end end
+    end
+    methods.Hide = function(frame)
+        local visible = frame:IsVisible()
+        hide(frame)
+        if visible then Hidden(frame) end
+    end
+    methods.SetShown = function(frame, shown) if shown then frame:Show() else frame:Hide() end end
+    local function Open(kind) return assert(overlay.Open(preview, "dotColors", "Tracked", kind)).special end
+    local function Shows(panel, text)
+        for _, region in ipairs({ panel:GetRegions() }) do if region.GetText and region:GetText() == text then return true end end
+        return false
+    end
+    local BAD = P.Tr("Enter a valid numeric aura ID")
+    local panel, input = Open("enemy"), nil
+    for _, child in ipairs({ panel:GetChildren() }) do if child:GetScript("OnEnterPressed") then input = child end end
+    for _, case in ipairs({ { "Back", function() Click(overlay.frame.back) end },
+        { "the other plate type", function() Open("neutral") end } }) do
+        input:SetText("Corruption")
+        MenuWorld.FireScript(input, "OnEnterPressed")
+        overlay.Refresh(preview)
+        assert(Shows(panel, BAD), "a mistyped aura ID got no answer")
+        case[2]()
+        assert(Open("enemy") == panel and not Shows(panel, BAD), "the DoT colors kept a mistyped aura ID after " .. case[1])
+    end
+    overlay.Close()
+    methods.Hide, methods.SetShown = hide, setShown
+end
+
 
 -- The page is the editor: its fixed header stays open, without Expand/Compact
 -- or the old hint row, whatever the menu's preference for other previews.
