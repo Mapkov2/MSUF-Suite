@@ -451,7 +451,7 @@ function Settings.ReadViews(config, all, text)
                 behavior[slot] = true
             end
             if hit.index then C.Index.SettingsChanged(slot, view) end
-            if hit.visible or hit.restyle then view.previewGen = (view.previewGen or 0) + 1 end
+            if hit.visible or hit.restyle or hit.index then view.previewGen = (view.previewGen or 0) + 1 end
             if hit.visible then visible[slot] = true end
             -- Structure: aura containers follow flow, aura and buff bar
             -- settings; cooldown bars only their aura overlays.

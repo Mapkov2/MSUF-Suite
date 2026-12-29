@@ -426,4 +426,20 @@ do
         "foreign picker did not follow replacement homes")
     config.variantLists = saved
 end
+do
+    -- "Glow the interrupt ..." has no look or layout of its own, still the Interrupts sample follows it at once.
+    local kick = CDM.KEYS.ess.kickMark
+    config.listsData = assert(CDM.Codec.EncodeLists({ specs = { [266] = { ess = { "s133" } } }, replace = { [266] = { ess = true } } }))
+    local ctx = S.CooldownManagerEditorContext(266, 9, "WARLOCK")
+    for _, on in ipairs({ true, false, true }) do
+        config[kick] = on
+        C.Settings.ReadViews(config, false, false)
+        local holder = S.CooldownManagerRenderPreview(stage, "ess", 600, 200, ctx)
+        S.CooldownManagerPreviewState(stage, "kick", nil, nil, kick)
+        local lit = false
+        for i = 1, holder.count do lit = lit or holder.icons[i].gReady == true end
+        assert(lit == on, "the foreign Interrupts sample ignored the switch, wanted " .. tostring(on))
+    end
+    S.CooldownManagerReleasePreview(stage)
+end
 print("CDM foreign runtime preview: saved order, aura family, selected overrides, isolation and warm cache passed")
