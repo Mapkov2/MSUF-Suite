@@ -25986,6 +25986,22 @@
       "evidence": "MSUF_Suite/Core/InstallerPages.lua, Pages.PaintScale",
       "reason": "The enabled switch shows its state. The scale preview supplies the selected percentage and the effect of installing it.",
       "date": "2026-12-29"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:minimap.hoverHeight\",\"number\",false,100,600,1,\"\"]",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog/Minimap.lua permits a 100-wide 3:2 map. MinimapPreviewTools.SizeValue rounds its height to 67. tools/tests/suite_minimap_basics_view_contract.lua covers first width edits at sizes 100, 149 and 150 and the horizontal grip at 120.",
+      "reason": "Extend mouseover height from 100-600 to 67-600 so editing only width preserves the displayed height. All previous heights remain valid. The default stays 300 and the step stays 1.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:minimap.hoverHeight\",\"number\",false,100,600,1,\"\"]",
+      "basis": "owner",
+      "evidence": "MSUF_Suite/Core/Catalog/Minimap.lua permits a 100-wide 3:2 map. MinimapPreviewTools.SizeValue rounds its height to 67. tools/tests/suite_minimap_basics_view_contract.lua covers first width edits at sizes 100, 149 and 150 and the horizontal grip at 120.",
+      "reason": "Extend mouseover height from 100-600 to 67-600 so editing only width preserves the displayed height. All previous heights remain valid. The default stays 300 and the step stays 1.",
+      "date": "2026-12-29"
     }
   ]
 }
