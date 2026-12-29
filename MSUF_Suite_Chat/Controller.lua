@@ -202,9 +202,14 @@ end
 
 -- A temporary whisper window opens inside the whisper event's handling; the
 -- report that follows arrives on the next frame (Suite.ChatState), so its
--- message hook catches up on the lines Blizzard already gave it.
-local function ApplyOpenWhisper(self, frame)
-    if S.Public(frame.isTemporary) and frame.isTemporary then C.ApplyMessages(self, frame, true) end
+-- message hook catches up on the lines Blizzard already gave it. Docking or
+-- undocking any window made Blizzard build its whisper and group lines again.
+local function ApplyReportedMessages(self, frame)
+    if S.Public(frame.isTemporary) and frame.isTemporary then
+        C.ApplyMessages(self, frame, true)
+    else
+        C.RestoreMessages(frame)
+    end
 end
 
 -- Every styled tab after a Blizzard layout pass, which recolored them
@@ -223,7 +228,7 @@ local function WindowsReported(self)
     if not self.active then return end
     ApplyAll(self, true)
     -- Also in combat: the message hook changes no layout, and the restyle that would add it waits.
-    ForEachChatFrame(ApplyOpenWhisper, self)
+    ForEachChatFrame(ApplyReportedMessages, self)
     C.CheckWindowPosition()
 end
 
@@ -242,6 +247,8 @@ end
 local function MovedReported(self, frame)
     C.FloatingDragStopped(frame)
     if self.active then
+        -- A tab dropped on the dock may have left it for this drag only: the dock looks unchanged, its lines are new.
+        if frame.isDocked then C.RestoreMessages(frame, true) end
         if self.nativeDragRefreshPending then ApplyAll(self, true) end
         C.CheckWindowGeometry()
         if self.config.inputKeepLinksClear then self.windowUpdates:Request() end

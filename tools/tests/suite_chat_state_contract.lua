@@ -209,6 +209,19 @@ Check(Count("released") == beforeDrag, "a drag also requested a separate grip ch
 Check(Last("moved") and Last("moved")[2] == second, "a released drag was not reported")
 for _ = 1, 40 do Tick() end
 Check(not follower.shown, "the follower kept running after the drag")
+-- Blizzard sends nothing when a press becomes a drag, however long the tab was held before.
+events.OnEvent(events, "GLOBAL_MOUSE_DOWN")
+buttonDown = true
+for _ = 1, 60 do Tick() end
+local drags = Count("moved")
+MOVING_CHATFRAME = first
+Tick()
+MOVING_CHATFRAME, buttonDown = nil, false
+events.OnEvent(events, "GLOBAL_MOUSE_UP")
+Tick()
+Check(Count("moved") == drags + 1 and Last("moved")[2] == first, "a drag of a tab held for a second was not reported")
+for _ = 1, 40 do Tick() end
+Check(not follower.shown, "the follower kept running after a held press")
 -- A click on the resize grip changes nothing the follower reads. It overhangs
 -- the window by Blizzard's background: 6 below, 7 plus the 8-wide scrollbar to the right.
 local cursorX, cursorY

@@ -78,6 +78,7 @@ local follower, events, probe, windowsDue, layoutDue, checkDue, editMode, releas
 local lastSelected, lastChat, lastDocked, lastFrames, lastMoving, lastWindows = false, false, -1, -1, nil, nil
 local lastSizes
 local armedUntil, geometryArmedUntil, sinceCheck, sinceSize = 0, 0, 0, 0
+local pressedNearChat = false
 
 local signals = { "box", "key", "windows", "selection", "layout", "moved", "released", "resized",
     "geometry", "settled", "hover" }
@@ -330,7 +331,9 @@ local function Follow(self, elapsed)
     sinceCheck = sinceCheck + dt
     sinceSize = sinceSize + dt
     local now = GetTime()
-    local stopping = not (layoutDue or moving or editMode) and now > armedUntil
+    -- Blizzard sends nothing when a tab held for a while starts to drag: a held press near chat is still pending.
+    local stopping = now > armedUntil
+        and not (layoutDue or moving or editMode or pressedNearChat and IsMouseButtonDown("LeftButton"))
     if checkDue or sinceCheck >= WINDOW_CHECK then
         CheckWindows()
         CheckSizes(true)
@@ -439,7 +442,6 @@ local function MouseNearChat()
     return not checked
 end
 
-local pressedNearChat = false
 local function OnEvent(_, event, unit)
     if not next(owners) then return end
     if event == "PLAYER_SPECIALIZATION_CHANGED" and (IsSecret(unit) or unit ~= "player") then return end

@@ -7,7 +7,7 @@ local C = P.Chat
 local NS = P.NS
 local PublicText, Public = S.PublicText, S.Public
 local HistoryRing, HistoryStore, HistoryReplay = C.HistoryRing, C.HistoryStore, C.HistoryReplay
-local MessageActivity = C.MessageActivity
+local MessageActivity, RememberLine = C.MessageActivity, C.RememberLine
 local Dispatch = S.Dispatch
 local URL = "https?://[^%s|<>]+"
 local NAME = "[%a\128-\255][%w\128-\255]*"
@@ -280,7 +280,10 @@ end
 function C.ChatCVarChanged(_, _, name)
     name = PublicText(name)
     if name and name:lower() == "showtimestamps" then C.RefreshNativeTimestamp() end
-    if C.HasWhisperMasks() and C.MaskSetting(name) then C.ClosePrivateViews() end
+    if not name or not C.HasWhisperMasks() then return end
+    local whispers = C.MaskSetting(name)
+    if whispers then C.ClosePrivateViews() end
+    if whispers or name:lower() == "groupmessagemasking" then C.MasksChanged() end
 end
 
 -- Once per second at most: the Suite stamp and the prefix Blizzard writes
@@ -297,8 +300,9 @@ end
 -- a window's rendered lines into a temporary whisper window through
 -- AddMessage (FCF_OpenTemporaryWindow, live and forever), and a reused
 -- window still has its message hook. Blizzard's own stamp can match our pattern too, and is still replaced.
-local function Stamp(text)
-    local now = time()
+-- at: when the line came, if that was earlier.
+local function Stamp(text, at)
+    local now = at or time()
     if now ~= stampSecond then RefreshStamps(now) end
     local _, own = text:find(stampPattern)
     local native = nativePrefix and #nativePrefix >= (own or 0) and text:find(nativePrefix, 1, true) == 1
@@ -311,12 +315,13 @@ local function Stamp(text)
     return stampText .. text
 end
 
-local function Format(text)
+local function Format(text, at)
     if tools.plain or tools.itemIcons and text:find("|Hitem:", 1, true) then text = FormatPlainRuns(text) end
     if tools.channels then text = ShortChannels(text) end
-    if tools.stamps then text = Stamp(text) end
+    if tools.stamps then text = Stamp(text, at) end
     return text
 end
+C.FormatLine = Format
 
 -- These events have already been formatted by the client. Their body is the
 -- final line, but SYSTEM has exact-text routing and must use the late path.
@@ -459,6 +464,7 @@ function C.CompileMessages(config)
     tools.itemIcons = config.showItemIcons
     tools.plain = tools.links or tools.names or tools.keywords
     tools.format = tools.plain or tools.channels or tools.stamps or tools.itemIcons
+    C.rebuiltLines = tools.format and C.HasWhisperMasks()
     tools.prepare = tools.format
     tools.history = config.saveHistory
     tools.conversations = tools.history and config.historyWhispers ~= false and config.historyConversations
@@ -584,6 +590,7 @@ local function NewRecord()
     end
     record.transform = function(_, r, g, b, ...)
         record.done = true
+        RememberLine(record.rendered, select(5, ...))
         return record.rendered, r, g, b, ...
     end
     return record
@@ -617,31 +624,26 @@ end
 function C.SuspendMessages(frame)
     C.DropPendingUnread(frame)
     local record = hooks[frame]
-    if record then record.live, record.ring = nil, nil end
+    if record then record.live, record.ring, record.docked = nil, nil, nil end
 end
 
--- A temporary window is reported one frame after Blizzard opened it inside
--- the whisper event (Suite.ChatState), so it already holds its first lines: those are formatted
--- and archived once here, as a delivered line would be. A recycled window has its hook, but it slept
--- since the window closed. A copied line Blizzard took from another window is formatted already.
+-- A temporary window is reported one frame after Blizzard opened it inside the whisper event (Suite.ChatState), so it
+-- already holds its first lines: those are formatted and archived once here, as a delivered line would be. A recycled
+-- window has its hook, but it slept since the window closed.
 local CATCH_UP = 64
-local catchUpVisits = 0
-local function CatchUpLine(text)
-    catchUpVisits = catchUpVisits + 1
-    local public = catchUpVisits <= CATCH_UP and PublicText(text)
-    if not public then return false end
-    local rendered = Format(public)
-    return rendered ~= public and Format(rendered) == rendered
-end
-
-local function CatchUpFormat(text, ...)
-    return Format(text), ...
-end
-
 local function CatchUp(frame)
-    catchUpVisits = 0
-    if tools.format then frame:TransformMessages(CatchUpLine, CatchUpFormat) end
+    if tools.format then C.FormatLateLines(frame, CATCH_UP) end
     if tools.conversations or tools.unread then C.HistoryCatchUp(frame, CATCH_UP, tools.unread) end
+end
+
+-- Lines Blizzard built again (History.lua) get their format back once: after docking, undocking or a masking change.
+-- rebuilt: the caller knows that they were, whatever the dock looks like now.
+function C.RestoreMessages(frame, rebuilt)
+    local record, docked = hooks[frame], frame.isDocked and true or false
+    if not (record and record.live and C.rebuiltLines) or record.wakeOnly
+        or not rebuilt and record.docked == docked and record.masks == C.maskChanges then return end
+    record.docked, record.masks = docked, C.maskChanges
+    Dispatch(C.FormatLateLines, frame, 0)
 end
 
 -- The combat log (ChatFrame2) takes the hook only for the idle fade.
@@ -665,6 +667,7 @@ function C.ApplyMessages(_, frame, catchUp)
     end
     record.live, record.ring, record.wakeOnly = true, nil, combatLog
     if combatLog then return end
+    C.RestoreMessages(frame)
     local key = tools.history and HistoryKey(frame)
     if not key then return end
     record.ring = HistoryRing(key)
@@ -682,7 +685,7 @@ function C.MessagesDisable()
     end
     C.ClearGuildClasses()
     tools.copyStamp = false
-    for _, record in pairs(hooks) do record.live, record.ring = nil, nil end
+    for _, record in pairs(hooks) do record.live, record.ring, record.docked = nil, nil, nil end
     for name in pairs(members) do members[name] = nil end
 end
 

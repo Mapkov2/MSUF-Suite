@@ -321,6 +321,55 @@ function C.HistoryCatchUp(frame, limit, unread)
     end
 end
 
+------------------------------------------------------------------ lines Blizzard builds again
+-- Retail writes the whisper and group lines of a window anew from their events when the window is docked or undocked
+-- and when a masking setting changes, masked or not (ChatFrameUtil.RefreshMaskedChatFrame); a conversation moved into
+-- its own window is copied and then docked. Such a line keeps its event arguments. They lead to the text the Suite
+-- wrote for it and to the time it came, and an entry goes with its line.
+local lineTexts, lineTimes = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+C.maskChanges = 0
+
+-- C.rebuiltLines: the client can build lines again and the Suite formats them (C.CompileMessages).
+function C.RememberLine(text, eventArgs)
+    if not C.rebuiltLines or not S.Public(eventArgs) or type(eventArgs) ~= "table" then return end
+    lineTexts[eventArgs], lineTimes[eventArgs] = text, lineTimes[eventArgs] or time()
+end
+
+local function KnownLine(eventArgs)
+    if S.Public(eventArgs) and eventArgs then return lineTexts[eventArgs], lineTimes[eventArgs] end
+end
+
+-- One pass over a window's lines: the known ones that lost their text and up to `unknown` ones the message hook never
+-- saw. A known line gets the stamp of its own time.
+local unknownLines = 0
+local function LateLine(text, ...)
+    local written, at = KnownLine((select(8, ...)))
+    if not written then unknownLines = unknownLines - 1 end
+    local public = (written or unknownLines >= 0) and PublicText(text)
+    if not public or public == written then return false end
+    local rendered = C.FormatLine(public, at)
+    return rendered ~= public and C.FormatLine(rendered, at) == rendered
+end
+
+local function LateFormat(text, ...)
+    local _, at = KnownLine((select(8, ...)))
+    text = C.FormatLine(text, at)
+    C.RememberLine(text, select(8, ...))
+    return text, ...
+end
+
+function C.FormatLateLines(frame, unknown)
+    if unknown == 0 and not next(lineTexts) then return end
+    unknownLines = unknown
+    frame:TransformMessages(LateLine, LateFormat)
+end
+
+-- Blizzard's own handler of the setting may still run; the window pass comes on the next frame.
+function C.MasksChanged()
+    if not M.active then return end
+    C.maskChanges = C.maskChanges + 1
+    M.windowUpdates:Add("full")
+end
 
 -- Display only. The session account ID and the character reply target never change.
 local MASK_SETTINGS = {
@@ -355,7 +404,7 @@ local viewListener, listening
 function C.RefreshChatCVars()
     local config = M.active and M.config
     local private = M.historyOpen or M.copyOpen or config and (config.whisperToast or config.saveHistory)
-    local wanted = config and config.allTimestamps or private and C.HasWhisperMasks()
+    local wanted = config and (config.allTimestamps or C.rebuiltLines) or private and C.HasWhisperMasks()
     if not config and wanted then
         if listening then return end
         if not viewListener then
