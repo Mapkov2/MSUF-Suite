@@ -1,4 +1,6 @@
 local root = assert(arg[1], "repository root required")
+local forever = arg[2] == "Forever"
+local gcdSpell = forever and 29515 or 61304
 local cursor
 local combat, instance, gcdActive = false, false, false
 local gcdDuration, castDuration, channelDuration = { gcd = true }, nil, nil
@@ -70,8 +72,15 @@ IsInInstance = function() return instance end
 UnitCastingDuration = function() castReads = castReads + 1; return castDuration end
 UnitChannelDuration = function() castReads = castReads + 1; return channelDuration end
 C_Spell = {
-    GetSpellCooldownDuration = function(id) assert(id == 61304); gcdReads = gcdReads + 1; return gcdDuration end,
-    GetSpellCooldown = function() return { isActive = gcdActive } end,
+    GetSpellCooldownDuration = function(id)
+        assert(id == gcdSpell, "wrong GCD duration spell " .. id)
+        gcdReads = gcdReads + 1
+        return gcdDuration
+    end,
+    GetSpellCooldown = function(id)
+        assert(id == gcdSpell, "wrong GCD activity spell " .. id)
+        return { isActive = gcdActive, startTime = "secret", duration = "secret" }
+    end,
 }
 local movers = {}
 local s = {
@@ -89,6 +98,7 @@ local s = {
     end,
 }
 local ns = {
+    Client = { isForever = forever },
     IsSecret = function(v) return not s.Public(v) end,
     IsCombatLocked = function() return combat end, AnchorPoints = { [5] = "CENTER", [8] = "BOTTOM" } }
 ns.InCombat = assert(loadfile(root .. "/tools/tests/suite_test_support.lua"))().InCombat(root,
@@ -565,4 +575,4 @@ cursor:Disable()
 assert(not cursor.dot.shown and not cursor.gcdHost.shown, "disable kept the dot or the circle")
 assert(not cursor.host.shown and not cursor.host.scripts.OnUpdate and not cursor.gcd.shown
     and not cursor.trailHost.shown, "disable left an effect or cursor callback alive")
-print("PASS cursor highlight shapes, dot, camera mode, own GCD circle, edge, per-part and combat rules")
+print("PASS cursor highlight shapes, dot, camera mode, own GCD circle, edge, per-part and combat rules", arg[2] or "Mainline")

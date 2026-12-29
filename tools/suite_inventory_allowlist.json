@@ -26002,6 +26002,23 @@
       "evidence": "MSUF_Suite/Core/Catalog/Minimap.lua permits a 100-wide 3:2 map. MinimapPreviewTools.SizeValue rounds its height to 67. tools/tests/suite_minimap_basics_view_contract.lua covers first width edits at sizes 100, 149 and 150 and the horizontal grip at 120.",
       "reason": "Extend mouseover height from 100-600 to 67-600 so editing only width preserves the displayed height. All previous heights remain valid. The default stays 300 and the step stays 1.",
       "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "Cursor highlight (Retail)",
+      "replacement": "Cursor highlight",
+      "basis": "moved",
+      "evidence": "QualityOfLifeCatalog.lua uses the shared title. suite_qol_accordions_contract.lua checks the title and preview on both clients.",
+      "reason": "The same Gameplay editor is available on Retail and Forever.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "Cursor highlight is available only in Retail",
+      "basis": "dead",
+      "evidence": "Core/Catalog/QualityOfLife.lua and Menu/SearchProvider.lua now expose the switch on Forever. suite_search_findability_contract.lua checks its destination.",
+      "reason": "The old refusal no longer applies. Search opens Cursor highlight on both clients.",
+      "date": "2026-12-29"
     }
   ]
 }

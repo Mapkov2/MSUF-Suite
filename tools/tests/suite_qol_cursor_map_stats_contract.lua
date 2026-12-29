@@ -121,6 +121,7 @@ suite.TogglePanel = function(panel)
     if not combat then mapOpens = mapOpens + 1 end
 end
 local ns = {
+    Client = { isForever = false },
     IsSecret = function(v) return not suite.Public(v) end,
     Finish = function(callback, ...) return true, callback(...) end, Dispatch = suite.Dispatch,
     IsCombatLocked = function() return combat end,

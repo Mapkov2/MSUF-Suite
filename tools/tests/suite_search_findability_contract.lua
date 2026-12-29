@@ -191,11 +191,8 @@ if arg[5] == "conversation" then
             "suite_tooltips_healthText_text|Health text",
         }) do assert(sources[name], flavor .. ": missing player words for " .. name) end
         local _, cursor = Rank("gcd ring", function() return true end)
-        if Suite.Client.isForever then
-            assert(cursor[1].noOpen and cursor[1].answer == P.Tr("Cursor highlight is available only in Retail"))
-        else
-            assert(cursor[1].exactTarget.settingKey == "msufsuite.cursorEffects.enabled")
-        end
+        assert(not cursor[1].noOpen and cursor[1].exactTarget and cursor[1].exactTarget.settingKey == "msufsuite.cursorEffects.enabled",
+            flavor .. ": GCD ring did not open the cursor highlight switch")
         for _, query in ipairs({ "raidprogress", "progressstand" }) do
             local _, hits = Rank(query, function() return true end)
             local hit = assert(hits[1], query)

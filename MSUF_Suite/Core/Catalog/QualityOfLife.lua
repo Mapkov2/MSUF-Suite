@@ -421,10 +421,6 @@ B.Module("cursorEffects", {
     title = "Cursor highlight",
     description = "A ring around the mouse pointer, optionally filled by your global cooldown or cast.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
-    available = function()
-        if NS.Client.isForever then return false, "Cursor highlight is available only in Retail" end
-        return true
-    end,
     editElement = "gcd",
 })
 B.Section("cursorEffects", "cursor_effects", "Pointer highlight", {

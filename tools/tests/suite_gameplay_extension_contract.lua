@@ -339,10 +339,10 @@ do
     for _, row in pairs(rows) do
         if row.settingKey then byKey[row.settingKey] = row end
     end
-    local pairsToCheck = { { "msufsuite.procAlerts.pulseSpeed", "msufsuite.procAlerts.pulse" } }
-    if flavor == "Mainline" then
-        pairsToCheck[#pairsToCheck + 1] = { "msufsuite.cursorEffects.dotSize", "msufsuite.cursorEffects.showDot" }
-    end
+    local pairsToCheck = {
+        { "msufsuite.procAlerts.pulseSpeed", "msufsuite.procAlerts.pulse" },
+        { "msufsuite.cursorEffects.dotSize", "msufsuite.cursorEffects.showDot" },
+    }
     for _, pair in ipairs(pairsToCheck) do
         local row = byKey[pair[1]]
         Check(row, "missing Gameplay search row for " .. pair[1])
@@ -353,13 +353,11 @@ do
         Check(ok and focused and exact, "merged Gameplay value failed exact navigation: " .. pair[1])
         Check(Widget(pair[2]), "merged switch widget missing after navigating to " .. pair[1])
     end
-    if flavor == "Mainline" then
-        local oldBookmark = { pageKey = "suite_qualityOfLife", settingKey = "msufsuite.cursorEffects.dotSize" }
-        Select("home")
-        ok, focused, exact = api.OpenSearchTarget(oldBookmark.pageKey, "Dot size", nil, nil, nil, oldBookmark)
-        Settle()
-        Check(ok and focused and exact and M.activeKey == "gameplay", "old QoL merged value bookmark failed")
-    end
+    local oldBookmark = { pageKey = "suite_qualityOfLife", settingKey = "msufsuite.cursorEffects.dotSize" }
+    Select("home")
+    ok, focused, exact = api.OpenSearchTarget(oldBookmark.pageKey, "Dot size", nil, nil, nil, oldBookmark)
+    Settle()
+    Check(ok and focused and exact and M.activeKey == "gameplay", "old QoL merged value bookmark failed")
 end
 
 -- QoL reset preserves the moved settings; Gameplay reset includes both stores.

@@ -192,8 +192,6 @@ local function AddPageHelp(rows, page)
             "eigenen namen über spielerfigur wegmachen", "eigenen namen ausblenden", "namen über meinem kopf ausblenden",
             "eigenen namen über dem charakter ausblenden", "name über meinem charakter" }
     elseif page == "suite_qualityOfLife" and Suite.Client.isForever then
-        AddAnswer(rows, page, Tr("Cursor highlight"), Tr("Cursor highlight is available only in Retail"),
-            subjects["msufsuite.cursorEffects.enabled"])
         label = Tr("Character profile links")
         help = Tr("Character profile links are available only in Retail")
         phrases = { "raidprogress", "progressstand", "raid progress", "raidfortschritt", "raid fortschritt", "bewerber fortschritt" }

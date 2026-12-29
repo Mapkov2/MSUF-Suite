@@ -1086,6 +1086,8 @@ end
 -- The Experience bar and Skyriding are HUD editor tabs (Pages/HUD/HUDIndicatorPreview.lua, pattern v2): their
 -- targets are the preview's element ids, and a click selects the element's part in the tab's inspector (owner
 -- rule 2) instead of navigating to an exact setting.
+Check(P.Available("cursorEffects") and P.HasQoLIndicatorPreview("cursorEffects"), "cursor highlight or preview unavailable on " .. flavor)
+Check(Feature("cursorEffects").title == "Cursor highlight", "cursor highlight has a client-specific title")
 local previewCases = {
     { "xpBar", "DrawExperienceBarPreview", "suiteXPPreview", "displayStyle", hud = true },
     { "glimmer", "DrawGlimmerPreview", nil, "size" },

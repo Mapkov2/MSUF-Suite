@@ -47,7 +47,7 @@ local GROUPS = {
     { id = "collectionNewMarkers", title = "Collection new markers (Retail)", switch = "enabled", sections = { "collection_markers" } },
     { id = "combatLog", title = "Combat logging", switch = "enabled",
         sections = { "log_dungeons", "log_raids", "log_other", "log_exit" } },
-    { id = "cursorEffects", title = "Cursor highlight (Retail)", switch = "enabled",
+    { id = "cursorEffects", title = "Cursor highlight", switch = "enabled",
         sections = { "cursor_effects", "cursor_trail", "cursor_progress", "cursor_gcd", "cursor_when" },
         aliases = { "cursor ring", "gcd ring", "mouse trail", "cursor trail", "Mausspur", "Mauszeiger", "Wisch" } },
     { id = "dailyComfort", title = "Daily UI comforts", switch = "enabled",

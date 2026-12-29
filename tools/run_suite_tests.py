@@ -184,6 +184,7 @@ EXTRA = {
     "suite_planner_lod_contract.lua": BOTH_CLIENTS,
     "suite_planner_motion_contract.lua": BOTH_CLIENTS,
     "suite_gameplay_extension_contract.lua": CLIENTS_70,
+    "suite_cursor_visibility_contract.lua": BOTH_CLIENTS,
     "suite_qol_navigation_contract.lua": BOTH_CLIENTS,
     "suite_qol_ux12_contract.lua": BOTH_CLIENTS,
     "suite_loot_roll_menu_contract.lua": BOTH_CLIENTS,

@@ -13,7 +13,7 @@ local EXPORTS = {
 local EDITORS = { battleRes = "BattleResEditor", lootWindow = "LootWindowEditor" }
 local LOOT_TEST_START = "Test loot rolls"
 local LOOT_TEST_STOP = "End loot roll test"
-local RETAIL = { cursorEffects = true, skyriding = true, battleRes = true, enemyCastStack = true, combatMovementCue = true }
+local RETAIL = { skyriding = true, battleRes = true, enemyCastStack = true, combatMovementCue = true }
 -- The combat cues' small samples.
 local SMALL = { procAlerts = true, combatPetStatus = true, combatMovementCue = true }
 local function GlossGate(rule)

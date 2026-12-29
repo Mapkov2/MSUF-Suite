@@ -226,7 +226,7 @@ function Presets.SetupProfile(source, layout)
     for _, key in ipairs({ "lootRolls", "objectives", "announcements", "questProgress",
         "characterPanel", "xpBar", "lootToastFilter", "flightTimer", "damageMeter", "minimap", "chat", "lootWindow", "actionbars",
         "bags", "merchantQuestNeeds", "keyAudit", "dailyComfort", "buffReminders", "groupFinderExitReminder",
-        "battleRes", "waypointLists", "tooltipDetails", "cursorEffects" }) do
+        "battleRes", "waypointLists", "tooltipDetails" }) do
         if modules[key] then modules[key] = Shallow(modules[key]) end
     end
     Presets.SetupDefaults(modules, layout)
@@ -239,7 +239,6 @@ function Presets.SetupDefaults(m, layout)
     SetupTooltips(m, layout)
     SetupColors(m, layout)
     Suite.InstallerProfiles.SetupUtilities(m, layout)
-    if layout == "yulu" and Suite.Client.isForever and m.cursorEffects then m.cursorEffects.enabled = false end
     if m.actionbars and (layout == "cinematic" or layout == "glow") then
         -- Keep a spell alert border but leave the central cooldown proc as the focal point.
         m.actionbars.procGlow, m.actionbars.cooldownReadyFlash = 2, false

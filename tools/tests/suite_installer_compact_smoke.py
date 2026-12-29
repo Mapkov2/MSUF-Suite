@@ -907,7 +907,7 @@ for _,forever in ipairs({false,true}) do
             assert(MSUF_DB.player.texLayerEnabled and MSUF_DB.target.texLayerMirrorH)
             assert(MSUF_DB.player.portraitCastSpellIcon and MSUF_DB.target.portraitCastSpellIcon)
             local cursor = modules.cursorEffects
-            assert(cursor.enabled == not forever and cursor.showTrail and cursor.trailStyle == 2)
+            assert(cursor.enabled and cursor.showTrail and cursor.trailStyle == 2, "Yulu cursor trail unavailable")
             assert(cursor.look == 5 and cursor.ringShape == 4 and not cursor.showDot and not cursor.showCast)
             assert(cursor.trailColor == "ffdc83" and cursor.trailWidth == 14 and cursor.trailDuration == 150)
             assert(cursor.showGCD and cursor.gcdStyle == 2 and not cursor.gcdDetached and not cursor.gcdOutside)
@@ -975,7 +975,7 @@ for _,forever in ipairs({false,true}) do
             assert(reset.bags.bagBarVisibility==S.BagsBarVisibility.OUT_OF_COMBAT and not reset.playerAuras.growRight)
             assert(reset.damageMeter.windowEntrance==2 and reset.cooldownManager.animateNewIcons)
             local cursor = reset.cursorEffects
-            assert(cursor.trailStyle == 2 and cursor.trailOpacity == 72 and cursor.gcdStyle == 2)
+            assert(cursor.enabled and cursor.trailStyle == 2 and cursor.trailOpacity == 72 and cursor.gcdStyle == 2)
             assert(cursor.showGCD and not cursor.gcdDetached and not cursor.gcdOutside)
         end
         assert(reset.lootRolls.enabled and reset.lootToastFilter.enabled)

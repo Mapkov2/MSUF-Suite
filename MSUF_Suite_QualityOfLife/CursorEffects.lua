@@ -7,7 +7,9 @@ local IN_COMBAT = { inCombat = true }
 -- combat crosshair owns the screen center. The global cooldown and the
 -- current cast use native swipes animated from duration objects.
 local M = {}
-local GCD_SPELL = 61304
+-- Forever's spell data uses TEST Scorch for the GCD. Both clients expose
+-- isActive and a native duration object even when the time fields are secret.
+local GCD_SPELL = NS.Client.isForever and 29515 or 61304
 local TRAIL_COUNT = 5
 local MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\Cursor"
 local MASK = { MEDIA .. "Segments", MEDIA .. "Thin", MEDIA .. "Dots" }

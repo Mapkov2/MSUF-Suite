@@ -9593,7 +9593,7 @@ gameplay|suite_qualityOfLife_battleRes_battle_res|Move / resize in Edit Mode	bre
 gameplay|suite_qualityOfLife_groupBloodlust_bloodlust_lockout|Move / resize in Edit Mode	sated, exhaustion, heroism, lust, sated timer, debuff timer
 gameplay|suite_qualityOfLife_castEnhancements_cast_extras|Castbar enhancements Colors	cast bar colour, casting colour, spell bar colour, channel colour, interrupt colour, bar tint
 gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Move / resize in Edit Mode	mouse ring, pointer ring, circle, marker, reticle, pointer
-gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Cursor highlight (Retail) Colors	ring colour, circle colour, pointer colour, mouse colour, tint, palette
+gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Cursor highlight Colors	ring colour, circle colour, pointer colour, mouse colour, tint, palette
 suite_qualityOfLife|suite_qualityOfLife_popupAttention_popup_attention|Move / resize in Edit Mode	popups, loot alerts, notifications, pop-ups, banners, drag
 gameplay|suite_qualityOfLife_enemyCastStack_dungeon_casts|Move / resize in Edit Mode	boss casts, enemy casts, cast list, incoming casts, cast warnings, spell queue
 gameplay|suite_qualityOfLife_enemyCastStack_dungeon_casts|Dungeon cast stack (Retail) Colors	boss cast colour, enemy cast colour, warning colour, tint, palette, interrupt colour
