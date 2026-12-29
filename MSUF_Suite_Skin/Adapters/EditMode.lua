@@ -47,6 +47,15 @@ local DIALOG_MODE = {
     role = "popup", radius = 8, inset = 0, maxDepth = 6, maxNodes = 220,
     registerDynamicRows = false, allowImplicitProtected = true,
 }
+-- Blizzard sizes the settings dialog around every shown region of it, and its
+-- content starts 15 px below its top. A panel on the dialog itself would make
+-- it that much taller, so its border, which the layout skips, carries the panel;
+-- the dialog keeps an unpainted surface for its window motion and dimming.
+local SETTINGS_DIALOG_MODE = {
+    role = "popup", radius = 8, inset = 0, maxDepth = 6, maxNodes = 220, border = 0, fillVisible = false,
+    registerDynamicRows = false, allowImplicitProtected = true,
+}
+local SETTINGS_PANEL_SPEC = { role = "popup", radius = 8, inset = 0, allowImplicitProtected = true }
 local SLIDER_SPEC = {
     role = "input", shape = "continuous", radius = 4, inset = 2, allowImplicitProtected = true,
 }
@@ -381,7 +390,10 @@ local function ApplyDialog(state, key, expected)
         Owners.RunOrDefer(state, key, ApplyDialog, key)
         return
     end
-    if NS.GenericWindows.ApplyFrame(dialog, state.owner, DIALOG_MODE) then state.surfaces[dialog] = true end
+    local settings = key == "EditModeSystemSettingsDialog"
+    local mode = settings and SETTINGS_DIALOG_MODE or DIALOG_MODE
+    if NS.GenericWindows.ApplyFrame(dialog, state.owner, mode) then state.surfaces[dialog] = true end
+    if settings then Attach(state, Field(dialog, "Border"), SETTINGS_PANEL_SPEC) end
     SkinDialogExplicit(state, dialog)
 end
 
