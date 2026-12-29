@@ -497,7 +497,8 @@ function Editor:Edit(context, element, interrupted, sharedAuraText)
     self.layerContext = context
     local layer = context == "text" and TEXT_LAYERS[element]
     self.textSample = layer and element or nil
-    self.editFullPlate = element == "Health" or element == "HealthText" or self.castSample == "CastShield" or self.auraSample ~= nil
+    self.editFullPlate = element == "Health" or element == "HealthText" or element == "PowerText" or context == "power"
+        or self.castSample == "CastShield" or self.auraSample ~= nil
         or context == "status" and self.statusOffsetSample ~= nil and self.statusOffsetSample ~= "RaidIcon" and self.statusOffsetSample ~= "SoftTarget"
     if context == "anchor" then self.layers.health = true end
     if layer then self.layers[layer], self.layers.health = true, true end

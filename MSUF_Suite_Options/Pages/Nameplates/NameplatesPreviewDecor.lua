@@ -714,7 +714,7 @@ function Preview.Power(editor, s, m)
     local handle, bar = s.enemyPowerHandle, s.enemyPower
     local config = m.barSettings
     local edit = editor.textSample == "PowerText" or editor.layerContext == "power"
-    if m.skinDisabled or editor.sampleKind ~= "enemy"
+    if m.skinDisabled or m.namesOnly or editor.sampleKind ~= "enemy"
         or not (editor:LayerOn("enemyPower") and (edit or editor:LayerActive("enemyPower"))) then
         if handle then handle:Hide() end
         return

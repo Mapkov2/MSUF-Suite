@@ -1,0 +1,40 @@
+-- The Nameplates preview and its settings show what the plates do: which parts a name-only plate keeps.
+-- Runs the page in MSUF 8.0's menu on both clients.
+local root = assert(arg[1]):gsub("\\", "/")
+local OpenPage = assert(loadfile(root .. "/tools/tests/nameplates_page_fixture.lua"))(root)
+local ID = "nameplates"
+
+-- A plate that shows only the name draws no power bar (MSUF_Suite_Nameplates/Power.lua ApplyEnemy): neither does the
+-- preview, until the bar or its text is edited, which shows the full plate as for the health text.
+local function NameOnlyPower(mw, P, flavor)
+    local Workspace, Stored = P.NameplatesWorkspace, P.NameplatesRegistry.Stored
+    for _, scope in ipairs({ "enemy", "neutral" }) do
+        local title, nameOnly = flavor .. " " .. scope .. ", power bar: ", scope .. "PlateNameOnly"
+        assert(Workspace.Open(scope))
+        local ui = Workspace.ui.preview
+        local s = assert(ui.samplesByPrefix.enemy)
+        local function Settle()
+            mw:RunTimers(1000)
+            ui:Paint()
+        end
+        assert(P.SetMany(ID, { [Stored(scope, "enemyPowerEnabled")] = true, [Stored(scope, "enemyPowerTextVisible")] = true }))
+        Settle()
+        assert(s.enemyPowerHandle:IsVisible() and s.enemyPowerTextHandle:IsVisible(), title .. "a full plate does not show it")
+        assert(P.Set(ID, nameOnly, true))
+        Settle()
+        assert(s.name:IsVisible() and not s.bar:IsVisible(), title .. "the sample is no name-only plate")
+        assert(not s.enemyPowerHandle:IsVisible() and not s.enemyPowerTextHandle:IsVisible(), title .. "it stays beside the name alone")
+        for _, part in ipairs({ { "power", "Power", s.enemyPowerHandle }, { "text", "PowerText", s.enemyPowerTextHandle } }) do
+            ui:Edit(part[1], part[2])
+            assert(part[3]:IsVisible() and s.bar:IsVisible() and ui.body._selectedHandle == part[3],
+                title .. part[2] .. " cannot be edited on a name-only plate")
+        end
+        assert(P.Set(ID, nameOnly, false))
+    end
+end
+
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local mw, P = OpenPage(flavor)
+    NameOnlyPower(mw, P, flavor)
+end
+print("suite nameplates preview parts contract OK")
