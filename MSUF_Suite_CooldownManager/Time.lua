@@ -68,10 +68,12 @@ local function Curves(icon, entry, view, queries)
     icon.checkStock = entry.hideEmpty or view.hideOutOfStock == true and bag
     icon.checkCharges = view.hideNoCharges and entry.charges and not bag and not entry.equipSlot and entry.src ~= "e"
     icon.hideReady = hide and not icon.hideCooling
+    icon.needsEnd = icon.hideCooling or icon.checkCharges or view.readyPulse or ov.sound or ov.tts or ov.usedSound
     icon.blackMode = not view.numbers and K.Pick(ov, view, "blackCooldown") == true
     icon.primary = nil
-    icon.mainRule = icon.blackMode or icon.hideCooling or icon.checkCharges or ov.coolingGlow or ov.castSound or ov.usedSound and entry.charges
+    icon.mainRule = icon.blackMode or icon.needsEnd or ov.coolingGlow or ov.castSound
     if not icon.mainRule then entry.mainCooling = nil end
+    if icon.waking and not icon.needsEnd then C.DisplayRules.Away(icon, false) end
     if not icon.blackMode and icon.black then C.DisplayRules.Black(entry, icon, false) end
     -- Effects.Regate also hides unusable or inactive icons.
     local form = (ov.formRule or 0) > 0
@@ -705,7 +707,7 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
     end
     empty = empty and icon.checkStock or false
     local hide = icon.hideReady and not cooling and (not entry.resourceMode or entry.resourcesAvailable)
-    local was, primaryChanged, away = entry.cooling
+    local was, primaryChanged = entry.cooling
     if icon.mainRule then
         local main = icon.primary
         icon.primary = nil
@@ -713,9 +715,10 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         if entry.charges and main and entry.mainCooling == false and entry.ov.usedSound then C.Alerts.Used(entry) end
         primaryChanged, entry.mainCooling = entry.mainCooling ~= main, main
         if icon.blackMode then C.DisplayRules.Black(entry, icon, main) end
-        if icon.hideCooling then hide, away = main, true end
-        if icon.checkCharges then empty, away = icon.noCharges, true end
-        if away and (main or icon.waking) then C.DisplayRules.Away(icon, main and (hide or empty), reason) end
+        if icon.hideCooling then hide = main end
+        if icon.checkCharges then empty = icon.noCharges end
+        local away = main and icon.needsEnd and (hide or not (empty and icon.checkStock) and (empty or icon.gate and entry.gated or icon.layShown == false))
+        if away or icon.waking then C.DisplayRules.Away(icon, away, reason) end
     end
     entry.empty = empty
     local hidden = (hide or empty or icon.gate and entry.gated) and not C.state.preview or false

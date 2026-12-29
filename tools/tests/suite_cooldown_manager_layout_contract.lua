@@ -223,7 +223,7 @@ local function LinesAre(bar,first,second)
 end
 
 C.AuraTimers={Wants=function() return false end,NeedsSources=function() return false end}
-C.DisplayRules={Follow=function() end}
+C.DisplayRules={Follow=function() end,Drawn=function() end}
 local FILES={"Const","Grid","FrameAnchors","Layout","Visibility","Native","Preview","PreviewLabels","PreviewStates"}
 local createdBefore=created
 for _,name in ipairs(FILES) do

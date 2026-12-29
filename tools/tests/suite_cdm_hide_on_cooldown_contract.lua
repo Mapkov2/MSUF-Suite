@@ -1,7 +1,7 @@
 -- "Hide on cooldown" and "Hide when no charges are ready" take the icon away while its cooldown runs. The client
 -- sends no event at a cooldown's end (CooldownViewer.lua, TriggerAvailableAlert) and a Cooldown frame reports its
--- end only while it is drawn, so the icon must come back without the help of either. Real event controller,
--- layout and time layer, on both clients.
+-- end only while it is drawn, so the icon must come back without the help of either, and an icon hidden for another
+-- reason still plays its ready alerts. Real event controller, layout and time layer, on both clients.
 local root = assert(arg[1], "suite root required")
 local support = dofile(root .. "/tools/tests/suite_bh3_state_support.lua")
 local globals = {}
@@ -273,6 +273,113 @@ do (function()
     Cooldown(101)
     Fight(false)
     Step(keys.hideNoCharges, false)
+
+    -- The other rules that take an icon away (form, usable, spell alert, Maximum icons) hide a running cooldown,
+    -- not its end: sound and pulse come when the spell is ready, once, and not when the icon comes back.
+    local form, pulses, pulse = 0, 0, C.Pulse.Ready
+    GetShapeshiftForm = function() return form end
+    GetShapeshiftFormInfo = function() return 1, true, true, 5487 end
+    C.Pulse.Ready = function() pulses = pulses + 1 end
+    Step(keys.readyPulse, true)
+    local function Shift(index)
+        form = index
+        Fire("UPDATE_SHAPESHIFT_FORM")
+        Run()
+    end
+    local entry, rule
+    local function Ends(label, hide, show)
+        entry, sounds, pulses, alerts.b14 = C.entries.b14, 0, 0, nil
+        Cooldown(SPELL, 20)
+        Wait(5)
+        hide()
+        assert(not Seen("b14") and entry.cooling, label .. ": fixture")
+        Wait(14)
+        assert(sounds == 0 and pulses == 0, label .. ": ready early")
+        Wait(2)
+        assert(sounds == 1 and pulses == 1 and not entry.cooling, label .. ": the hidden spell's end was missed")
+        Wait(10)
+        show()
+        Wait(2)
+        assert(Seen("b14") and sounds == 1 and pulses == 1, label .. ": the end was reported again")
+        -- Back on screen in time: the icon's own swipe takes over again.
+        Cooldown(SPELL, 20)
+        hide()
+        Wait(5)
+        show()
+        assert(Seen("b14") and not entry.icon.waking, label .. ": the spare swipe runs beside the icon")
+        Wait(16)
+        assert(sounds == 2 and pulses == 2, label .. ": the shown icon did not end once")
+        -- Cast while the icon is away.
+        hide()
+        Cooldown(SPELL, 20)
+        Wait(21)
+        assert(sounds == 3 and pulses == 3, label .. ": a cooldown that started hidden was missed")
+        show()
+    end
+    for _, fight in ipairs({ false, true }) do
+        local where = fight and " in combat" or ""
+        Spells({ b14 = { formRule = 1, sound = "file:123" } })
+        if fight then Fight(true) end
+        Ends("form" .. where, function() Shift(1) end, function() Shift(0) end)
+        if fight then Fight(false) end
+        Spells({ b14 = { procOnly = true, sound = "file:123" } })
+        entry = C.entries.b14
+        rule = function(on) entry.procOn = on; C.Effects.Regate(entry); Run() end
+        rule(true)
+        if fight then Fight(true) end
+        Ends("spell alert" .. where, function() rule(false) end, function() rule(true) end)
+        if fight then Fight(false) end
+    end
+    Spells({ b14 = { sound = "file:123" } })
+    Ends("Maximum icons", function() Step(keys.maxIcons, 1) end, function() Step(keys.maxIcons, 0) end)
+    -- A used-up item has nothing to announce: its icon waits for the bags, not for its cooldown, and says so then.
+    local texture = C_Item.GetItemIconByID
+    C_Item.GetItemIconByID = function(item) return (item == 5512 or item == 777) and 538745 or texture(item) end
+    Step("listsData", assert(Codec.EncodeLists({ v = 1, specs = { [C.state.specID] = { ess = { "b14", "i5512", "i777" } } } })))
+    Step(keys.hideOutOfStock, true)
+    Spells({ i5512 = { sound = "file:123" }, i777 = { sound = "file:123", formRule = 1 } })
+    local function Bags(item, count, seconds)
+        bagCounts[item], C_Item.cooldowns[item] = count, seconds and { now, seconds, true } or nil
+        Fire("BAG_UPDATE_COOLDOWN")
+        Fire("BAG_UPDATE_DELAYED")
+        Run()
+        Wait(1)
+    end
+    for _, item in ipairs({ 5512, 777 }) do
+        local key = "i" .. item
+        Bags(item, 2)
+        sounds, pulses = 0, 0
+        Bags(item, 0, 60)
+        assert(not Seen(key) and C.entries[key].cooling, key .. ": fixture")
+        Wait(70)
+        assert(sounds == 0 and pulses == 0, key .. ": an item that is used up was announced as ready")
+        Bags(item, 1)
+        assert(Seen(key) and sounds == 1 and pulses == 1, key .. ": a restocked item is not ready")
+        -- Used up while another rule hides it, then restocked: from there on its end counts.
+        if item == 777 then
+            Bags(item, 1, 60)
+            Shift(1)
+            Bags(item, 0, 60)
+            assert(not Seen(key) and not C.entries[key].icon.waking, key .. ": the end of a used-up item is awaited")
+            Bags(item, 1, 60)
+            Wait(62)
+            assert(sounds == 2 and pulses == 2, key .. ": the end of a hidden item in stock was missed")
+            Shift(0)
+        end
+        Bags(item, 0)
+    end
+    C_Item.GetItemIconByID = texture
+    Step("listsData", "")
+    Step(keys.hideOutOfStock, false)
+    -- Nothing waits for the end of a hidden icon without an alert.
+    Step(keys.readyPulse, false)
+    Spells({ b14 = { formRule = 1 } })
+    Cooldown(SPELL, 20)
+    Shift(1)
+    assert(not Seen("b14") and not C.entries.b14.icon.waking, "a hidden icon without an alert runs a spare swipe")
+    Shift(0)
+    Cooldown(SPELL)
+    C.Pulse.Ready = pulse
 
     -- A ready icon with the choice: a repeated event starts nothing.
     Spells({ b14 = { hideCooling = true } })

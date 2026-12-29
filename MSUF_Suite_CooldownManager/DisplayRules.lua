@@ -16,12 +16,12 @@ function Rules.NoCharges(charges, maximum, primary)
     return primary == true
 end
 
--- "Hide on cooldown" and "Hide when no charges are ready" hide the icon while its swipe runs. A hidden swipe
--- never reports its end and the client sends no event for it, so a transparent one on the bar brings the icon back.
+-- A condition, Maximum icons or the icon's own cooldown ("Hide on cooldown", "Hide when no charges are ready") hides it while
+-- its swipe runs. A hidden swipe never reports its end and the client sends no event for it, so a transparent one on the
+-- bar does: it brings the icon back and plays its ready alerts.
 local function Return(wake)
     local icon = wake.icon
-    -- The choice may be off by now, and a sample owns its icon.
-    if not icon.waking or icon.sim or not (icon.hideCooling or icon.checkCharges) then return end
+    if not icon.waking or icon.sim then return end -- A sample owns its icon.
     icon.cdReal = true -- The icon's own swipe may show the global cooldown, this one ran for the real cooldown.
     C.Time.Done(icon, icon.cd)
 end
@@ -38,7 +38,8 @@ local function NewWake(icon)
     wake.icon, icon.wake = icon, wake
     return wake
 end
--- away: one of the two choices hides the icon for its running cooldown. icon.waking: its return is arranged.
+-- away: the icon is hidden and its running cooldown's end is needed (icon.needsEnd). A used-up item's is not: it waits for
+-- the bags. icon.waking: the report is arranged.
 function Rules.Away(icon, away, reason)
     if not away then
         if icon.waking then
@@ -52,6 +53,15 @@ function Rules.Away(icon, away, reason)
         local wake = icon.wake or NewWake(icon)
         icon.waking = true
         wake:SetCooldownFromDurationObject(icon.mainDuration, true)
+    end
+end
+-- The layout showed or hid the icon.
+function Rules.Drawn(entry, drawn)
+    local icon = entry.icon
+    if drawn then
+        if icon.waking then Rules.Away(icon, false) end
+    elseif icon.needsEnd and entry.cooling and not icon.waking and not (entry.empty and icon.checkStock) then
+        Rules.Away(icon, true)
     end
 end
 

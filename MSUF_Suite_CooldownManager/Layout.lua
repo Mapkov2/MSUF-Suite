@@ -435,12 +435,12 @@ local function Reanchor()
 end
 
 ------------------------------------------------------------------ content
--- An aura overlay sits on its cooldown icon without being its child: it
--- switches with the icon on every shown/hidden edge (hideReady, maxIcons,
--- an icon handed to another entry). Edges only, so a steady pass calls
--- nothing.
+-- An aura overlay sits on its cooldown icon without being its child: it switches with the icon on every
+-- shown/hidden edge (hideReady, maxIcons, an icon handed to another entry), as does the report of its
+-- cooldown's end. Edges only, so a steady pass calls nothing.
 local function Overlay(entry, on)
     C.Auras.OverlayShown(entry, on)
+    C.DisplayRules.Drawn(entry, on)
 end
 -- Pooled cooldown icons lose their layout memo on leaving the bar.
 function Layout.KeepGap(entry, view)
