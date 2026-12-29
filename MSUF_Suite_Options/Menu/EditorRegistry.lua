@@ -522,7 +522,7 @@ end
 function Impl.ItemOf(mod, key)
     local record = key and Build(mod).owner[key]
     local part = record and record.presence and record.group.part
-    return part and part.checklist and part or nil
+    return part and part.checklistParent and part or nil
 end
 
 -- Where the setting's control is: its own part and group, or for a checklist item's switch the

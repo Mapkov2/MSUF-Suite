@@ -425,6 +425,22 @@ for _, id in ipairs(IDS) do
     local revealed, clicked, rows = CheckTab(id)
     summary[#summary + 1] = ("%s %d/%d/%d"):format(id, rows, revealed, clicked)
 end
+-- A SavedVariables file copied from Retail to WoW Forever carries the edit of a planner tab only Retail lists: the
+-- Planner opens there, marks no home for it and lists none. Retail marks the planner's home.
+do
+    local id, state = "planningTools", Suite.Suite.ModuleState("planningTools")
+    local mod, edited = P.EditorShell.Module(id), state.edited
+    local count = #mod.homes.List()
+    P.HUDMenu.Choose(P.HUDMenu.ui, "questProgress")
+    Suite.Suite.Config(id).loadouts, state.edited = false, { loadouts = true }
+    local ok, message = pcall(P.HUDMenu.Choose, P.HUDMenu.ui, id)
+    if Check(ok, "the Planner does not open: " .. tostring(message)) then
+        local home = next(mod.nav.ui.elementPanel.changes or {})
+        Check((home and home.key) == (flavor == "Mainline" and "whole" or nil), "the loadouts edit marks " .. tostring(home and home.key))
+        Check(#mod.homes.List() == count, "the loadouts edit added a home to the Planner")
+    end
+    Suite.Suite.Config(id).loadouts, state.edited = true, edited
+end
 -- Undo also schedules unrelated unit-frame work, so run this after the HUD timer checks.
 do
     local id = "announcements"

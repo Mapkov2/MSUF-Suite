@@ -76,9 +76,10 @@ function TopBar.ListChanges(mod, model)
     for key in pairs(keys) do
         local record, bits = registry.Setting(key)
         if record and registry.HasScope(bits, scope) and not registry.Dropped(key) and mod.rows.Changed(key) then
+            -- A profile from the other client can carry edits of a part this one does not list.
             local part = registry.HomeOf(key)
-            local target = part
-            if part and mod.homes then target = select(2, mod.homes.Place(part, key)) end
+            local target = part and registry.Part(part.key) == part and part or nil
+            if target and mod.homes then target = select(2, mod.homes.Place(part, key)) end
             if target then
                 local list = changes[target] or {}
                 changes[target], list[#list + 1] = list, key
