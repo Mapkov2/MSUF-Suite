@@ -87,7 +87,51 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         bridge.NameFormatter = formatter
     end
 
-    -- 2. MSUF's Fonts > Nameplates has no effect on Candies, so the Suite's own text settings are open there, and an
+    -- 2. A type's own nameplate size scales its texts. An inherited size (0) starts from the setting that draws what is
+    -- shown, so the first pixel of a grip or the first step of the field is one step, not the whole scale again.
+    local KEEP, SMALL, LARGE, HUGE = 1, 2, 4, 6
+    local INHERITED = {
+        { "friendly", "HealthText", "value" }, { "friendly", "CastTime", "castTimeText" },
+        { "enemy", "CastTime", "castTimeText" }, { "enemy", "Level", "levelText" },
+    }
+    local HEALTH_BARS = 4 -- friendlyNamesOnly
+    assert(P.SetMany(ID, { enemyLook = CUSTOM, friendlyLook = CUSTOM, friendlyNamesOnly = HEALTH_BARS, enemyLevelEnabled = true }))
+    for _, plate in ipairs({ KEEP, SMALL, LARGE, HUGE }) do
+        assert(P.SetMany(ID, { enemyPlateSize = plate, friendlyPlateSize = plate }))
+        for _, how in ipairs({ "grip", "field" }) do
+            for _, text in ipairs(INHERITED) do
+                local scope, element, label = unpack(text)
+                local handle = Open(scope, element)
+                local key = Size.Keys(handle)
+                local what = ("%s: %s %s, nameplate size %d, %s"):format(flavor, scope, element, plate, how)
+                assert(key and P.Get(ID, key) == 0, what .. ": the size is not inherited")
+                local function Drawn()
+                    ui:Paint()
+                    local region = ui.samplesByPrefix[ui.sampleKind][label]
+                    return element == "Level" and region.textHeight or (select(2, region:GetFont()))
+                end
+                if element == "Level" then
+                    -- The font object's own size, whatever SetTextHeight draws.
+                    ui.samplesByPrefix.enemy.levelText.GetFont = function() return "font", 10, "" end
+                end
+                local before = Drawn()
+                if how == "grip" then
+                    local spec = P.NameplatesEditorGeometry.Spec(ui, handle)
+                    spec.write((spec.clamp(spec.read() + 1, nil, true, 0)))
+                else
+                    local field = ui.sizeBar.fields[key]
+                    field.data.set(field.data.get() + 1)
+                end
+                local after = Drawn()
+                assert(after >= before and after - before <= 2, ("%s: one step took the text from %s to %s (stored %s)")
+                    :format(what, before, after, P.Get(ID, key)))
+                assert(P.Set(ID, key, 0))
+            end
+        end
+    end
+    assert(P.SetMany(ID, { enemyPlateSize = KEEP, friendlyPlateSize = KEEP }))
+
+    -- 3. MSUF's Fonts > Nameplates has no effect on Candies, so the Suite's own text settings are open there, and an
     -- edit stays on Candies: Custom would draw MSUF's font instead. Any other look keeps them locked.
     local FONT = "Interface\\AddOns\\Test\\Own.ttf"
     local EDITS = {
@@ -149,4 +193,4 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         assert(name.font == FONT and name.size == 18 and P.Get(ID, look) == CANDIES, ("%s: %s lost its font with the size edit"):format(flavor, scope))
     end
 end
-print("PASS nameplate text edits: Candies sizes and fonts reach the plate")
+print("PASS nameplate text edits: Candies sizes and fonts reach the plate, an inherited size grows by one step")

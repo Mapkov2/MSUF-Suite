@@ -166,17 +166,16 @@ function Style.PlateScaleData(choice, classic)
     return PLATE_SCALES[choice]
 end
 
-function Style.HasPlateSize(config)
+-- The scales of a type's own nameplate size (nil while it follows Blizzard's) and their ratio to Blizzard's current one.
+local function OwnSize(config, classic)
     local choice = config and config.look ~= 2 and config.plateSize
-    return type(choice) == "number" and PLATE_SCALES[choice] ~= nil
+    return type(choice) == "number" and Style.PlateScaleData(choice, classic) or nil
 end
+function Style.HasPlateSize(config) return OwnSize(config) ~= nil end
 
 function Style.PlateScale(config, classic, nativeH, nativeV)
-    local choice = config.plateSize
-    if choice and choice > 1 and config.look ~= 2 then
-        local data = choice == 2 and classic and CLASSIC_SMALL_SCALE or PLATE_SCALES[choice]
-        if data then return data[1], data[2], true end
-    end
+    local data = OwnSize(config, classic)
+    if data then return data[1], data[2], true end
     return nativeH, nativeV, false
 end
 
@@ -189,27 +188,28 @@ function Style.NativeSizeChoice(config)
     return 3
 end
 
+local function SizeRatio(data, config, classic, axis)
+    return data[axis] / Style.PlateScaleData(Style.NativeSizeChoice(config), classic)[axis]
+end
+
 function Style.PlateAuraRatio(config)
-    local choice = config and config.plateSize
-    if not choice or choice <= 1 or config.look == 2 then return 1 end
+    if not Style.HasPlateSize(config) then return 1 end
     local classic = Style.ClassicNativePlate(config.nativeStyle)
-    local target = choice == 2 and classic and CLASSIC_SMALL_SCALE or PLATE_SCALES[choice]
-    if not target then return 1 end
-    local native = Style.PlateScaleData(Style.NativeSizeChoice(config), classic) or PLATE_SCALES[3]
-    return native[4] > 0 and target[4] / native[4] or 1
+    return SizeRatio(OwnSize(config, classic), config, classic, 4)
 end
 
 function Style.ScaleFontSize(baseSize, config, classic, nativeFallback)
-    local choice = config and config.plateSize
-    if not choice or choice <= 1 or config.look == 2 then return baseSize end
-    local data = choice == 2 and classic and CLASSIC_SMALL_SCALE or PLATE_SCALES[choice]
+    local data = OwnSize(config, classic)
     if not data then return baseSize end
-    if type(baseSize) == "number" and baseSize > 0 then
-        local native = Style.PlateScaleData(Style.NativeSizeChoice(config), classic) or PLATE_SCALES[3]
-        local scale = native[2] > 0 and data[2] / native[2] or data[2]
-        return math.max(6, math.min(64, math.floor(baseSize * scale + 0.5)))
-    end
-    return math.max(6, math.min(64, math.floor((nativeFallback or 12) * data[2] + 0.5)))
+    local size = type(baseSize) == "number" and baseSize > 0 and baseSize * SizeRatio(data, config, classic, 2)
+        or (nativeFallback or 12) * data[2]
+    return math.max(6, math.min(64, math.floor(size + 0.5)))
+end
+
+-- The setting that ScaleFontSize draws at this size.
+function Style.UnscaledFontSize(size, config, classic)
+    local data = OwnSize(config, classic)
+    return data and math.floor(size / SizeRatio(data, config, classic, 2) + 0.5) or size
 end
 
 -- Stable Retail geometry for portable profiles. The native clients use

@@ -134,7 +134,7 @@ function Size.Value(handle, key, field)
     end
     if IsWidthDelta(key) then return Native(handle._npNativeWidth, field) + value end
     if key:match("PowerDetachedWidth$") and value == 0 then return handle:GetWidth() end
-    if value == 0 and (key:match("CastHeight$") or key:match("CastIconSize$") or key:match("CastTimeSize$")) then
+    if value == 0 and (key:match("CastHeight$") or key:match("CastIconSize$")) then
         return handle:GetHeight()
     end
     if key:match("HealthHeightDelta$") then return Native(handle._npNativeHeight, field) + value end
@@ -162,17 +162,36 @@ local function DrawnFont(handle)
     end
 end
 
-function Size.Resolved(handle, key)
-    local value = Size.Value(handle, key)
-    if value ~= 0 then return value end
-    local part = key:match("(%u%l+)Size$")
-    local inherited = AURA_TEXT_DEFAULT[part] and SharedAuraSize(key, part)
-    if tonumber(inherited) and inherited > 0 then return inherited end
+local function DrawnSize(handle)
     for _, child in ipairs({ handle:GetChildren() }) do
         local size = DrawnFont(child)
         if size then return size end
     end
     return DrawnFont(handle) or handle:GetHeight()
+end
+
+-- The type's own nameplate size scales these texts: the setting is not the size drawn.
+local PLATE_TEXTS = { "NameSize$", "HealthTextSize$", "CastSize$", "CastTimeSize$", "LevelSize$" }
+local function PlateText(key)
+    for _, pattern in ipairs(PLATE_TEXTS) do if key:find(pattern) then return true end end
+end
+
+local function PlateTextSize(handle, key)
+    local view = P.NameplatesPreviewState.View(P.NameplatesRegistry.ScopeOf(key))
+    local classic = Style.ClassicNativePlate(view.nativeStyle)
+    -- SetTextHeight draws the level number: its font does not tell the size.
+    local own = key:find("LevelSize$") and Style.HasPlateSize(view)
+    return Style.UnscaledFontSize(own and Style.ScaleFontSize(0, view, classic, 10) or DrawnSize(handle), view, classic)
+end
+
+function Size.Resolved(handle, key)
+    local value = Size.Value(handle, key)
+    if value ~= 0 then return value end
+    if PlateText(key) then return PlateTextSize(handle, key) end
+    local part = key:match("(%u%l+)Size$")
+    local inherited = AURA_TEXT_DEFAULT[part] and SharedAuraSize(key, part)
+    if tonumber(inherited) and inherited > 0 then return inherited end
+    return DrawnSize(handle)
 end
 
 -- The stored value of a drawn size (and back): width/height deltas are the
