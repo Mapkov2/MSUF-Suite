@@ -482,9 +482,10 @@ function Icons.Apply(entry, sample)
     if view.itemQuality or view.itemCountRest or icon.quality or icon.hideStock then C.DisplayRules.Item(icon, entry, view) end
     Icons.StyleCharge(icon)
     local cooldown = icon.cd
-    -- A totem slot counts down its totem like a buff: Normal runs reversed and Reversed flips it (AuraButtons ApplyEntry).
+    -- What counts down while it is up runs reversed and Reversed flips it (AuraButtons ApplyEntry): a totem slot, a buff on the canvas.
+    local up = entry.src == "t" or entry.canvas and (K.AURA_KINDS[view.kind] or entry.sampleKey and entry.sampleKey:sub(1, 1) == "t")
     local swipe = (view.numbers or view.cooldownDuration) and SWIPE.HIDDEN or ov.swipe or SWIPE.NORMAL
-    if entry.src == "t" and swipe ~= SWIPE.HIDDEN then swipe = swipe == SWIPE.REVERSED and SWIPE.NORMAL or SWIPE.REVERSED end
+    if up and swipe ~= SWIPE.HIDDEN then swipe = swipe == SWIPE.REVERSED and SWIPE.NORMAL or SWIPE.REVERSED end
     if icon.lastSwipe ~= swipe then
         icon.lastSwipe = swipe
         cooldown:SetReverse(swipe == SWIPE.REVERSED)

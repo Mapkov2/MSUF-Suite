@@ -313,6 +313,26 @@ do (function()
         end
         config[name]=old
     end
+    -- A buff or totem slot counts down what is up: its swipe runs reversed and "Reversed" flips it, in play
+    -- (AuraButtons ApplyEntry, Icons.Apply) and on the canvas, also where that borrows the live buff's look.
+    local spells,lists=config.spellsData,config.listsData
+    config.listsData=assert(Codec.EncodeLists({v=1,specs={[S.CooldownManagerSpec()]={ess={"t1","s101"},buf={"a133"}}}}))
+    local function Reverse(slot,key,state)
+        local _,panel=Shown(slot,{ sampleState=state })
+        for i=1,panel.count do
+            local icon=panel.icons[i]
+            if panel.keys[i]==key then return (icon.pvPart or icon).cd.last.SetReverse end
+        end
+    end
+    for _, case in ipairs({ { nil, "true", "false" }, { CDM.SWIPE.REVERSED, "false", "true" } }) do
+        local own={ swipe=case[1] }
+        config.spellsData=assert(Codec.EncodeSpells({v=2,e={a133=own,t1=own,s101=own},s={}}))
+        for _, try in ipairs({ { "buf", "a133", "active" }, { "buf", "a133", "pandemic" }, { "ess", "t1", "cooldown" } }) do
+            assert(Reverse(unpack(try))==case[2],table.concat(try," ").." draws swipe choice "..tostring(case[1]).." the wrong way")
+        end
+        assert(Reverse("ess","s101","cooldown")==case[3],"a cooldown's swipe choice "..tostring(case[1]))
+    end
+    config.spellsData,config.listsData=spells,lists
     table.sort(missing)
     assert(#missing==0,"options without a picture:\n"..table.concat(missing,"\n"))
 end)() end
