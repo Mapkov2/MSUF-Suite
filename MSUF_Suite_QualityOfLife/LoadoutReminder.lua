@@ -123,6 +123,8 @@ function M:SetDungeonAbilities(text, expectedZone, expectedGuid, expectedConfig)
 end
 
 local function Place(self)
+    S.SetFont(self.title, nil, 13, "OUTLINE")
+    S.SetFont(self.detail, nil, 11, "")
     S.QoLShapeCard("hud", self.host, self.background, self.border)
     S.PlaceHost(self.host, self.config)
 end
@@ -134,14 +136,12 @@ local function Create(self)
     title:SetPoint("TOPLEFT", 12, -8)
     title:SetPoint("TOPRIGHT", -12, -8)
     title:SetJustifyH("LEFT")
-    S.SetFont(title, nil, 13, "OUTLINE")
     local detail = S.CreateFontString(host, nil, "OVERLAY")
     detail:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -7)
     detail:SetPoint("TOPRIGHT", title, "BOTTOMRIGHT", 0, -7)
     detail:SetJustifyH("LEFT")
     detail:SetWordWrap(true)
     detail:SetMaxLines(2)
-    S.SetFont(detail, nil, 11, "")
     host:Hide()
     self.host, self.background, self.border, self.title, self.detail =
         host, background, border, title, detail
@@ -288,14 +288,15 @@ end
 
 function M:Enable()
     SyncEvents(self)
+    -- Stopping released the frame attachment, and another profile can hold another place.
+    if self.host then Place(self) end
     OnZone(self)
+    if S.editMode then Sample(self) end
 end
 
 function M:Refresh()
     local newlyWatching = SyncEvents(self)
     if self.host then
-        S.SetFont(self.title, nil, 13, "OUTLINE")
-        S.SetFont(self.detail, nil, 11, "")
         Place(self)
         Paint(self, self.lastMismatch)
     end

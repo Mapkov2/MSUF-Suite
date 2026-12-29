@@ -82,4 +82,25 @@ assert(not m.host:IsShown(), "a party member's new specialization showed the rem
 learned = false
 fixture:Emit(m, "PLAYER_SPECIALIZATION_CHANGED", "player")
 assert(m.host:IsShown() and m.detail.text == "Missing abilities: Utility", "the own new specialization was not checked")
+
+-- The controller starts a module with Enable alone: the reminder of an earlier session takes the
+-- place, size and font the settings hold now, and an open Edit Mode shows its sample.
+S.PlaceHost = function(host, config) host.place = config.x .. "/" .. config.scale end
+S.SetFont = function(label) label.fontRevision = S.FontRevision end
+S.FontRevision = 2
+local function Restart(config)
+    m.active = false
+    m:Disable()
+    m.active, m.config = true, config
+    m:Enable()
+end
+Restart({ duration = 8, onReadyCheck = true, x = 500, scale = 150 })
+assert(not m.host:IsShown(), "a start showed the reminder without an event")
+fixture:Emit(m, "READY_CHECK")
+assert(m.host:IsShown() and m.host.place == "500/150", "the reminder kept its old place after off and on")
+assert(m.title.fontRevision == 2 and m.detail.fontRevision == 2, "the reminder kept its old font after off and on")
+S.editMode = true
+Restart({ duration = 8, onReadyCheck = true, x = 20, scale = 100 })
+assert(m.host:IsShown() and m.host.place == "20/100" and m.title.text == "Current loadout",
+    "switching the reminder on in Edit Mode showed no sample")
 print("suite_loadout_reminder_abilities_contract: ok")
