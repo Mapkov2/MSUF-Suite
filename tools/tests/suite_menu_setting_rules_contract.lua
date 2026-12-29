@@ -197,6 +197,24 @@ do
         end
         assert(text == P.Tr(modes[case[4]]), ("own mode %s, shared %s: the list says %s"):format(modes[case[1]], modes[case[2]], tostring(text)))
     end
+
+    -- The height only counts for square buttons: its exact field is live exactly where the preview draws it.
+    P.SetMany(ID, { bar1Visibility = VIS.ALWAYS, bar1UseGlobalVisibility = false, buttonShape = 1, bar1HeightPercent = 50 })
+    local preview = P.ActionBarsAdapter.preview
+    local function Height(values, want, need)
+        P.SetMany(ID, values)
+        F.mw:RunTimers(1000)
+        P.ActionBarPreview.Select(preview, "button", nil, true)
+        F.mw:RunTimers(1000)
+        local tile, _, reason, key = preview.tiles[1], P.RuleEnabled(ID, P.catalog[ID].rules.bar1HeightPercent, nil, true)
+        assert((tile:GetHeight() < tile:GetWidth()) == want, "the preview draws another height")
+        assert(preview.fields.fields.bar1HeightPercent.data.enabled() == want, "the height field is not in step with the bar")
+        assert(key == need and (want or reason:find(P.Tr(P.catalog[ID].rules[need].label), 1, true)), "the height names the wrong setting")
+    end
+    Height({ bar1RoundButtons = false, uiShape = 2 }, true)
+    Height({ bar1RoundButtons = true }, false, "bar1RoundButtons")
+    Height({ bar1RoundButtons = false, uiShape = 3 }, false, "uiShape")
+    Height({ uiShape = 2 }, true)
 end
 
 -- Damage meter: the shadow settings serve every text, so a text with a shadow of its own opens them.

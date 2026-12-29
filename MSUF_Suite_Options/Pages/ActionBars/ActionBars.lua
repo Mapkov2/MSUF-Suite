@@ -463,6 +463,18 @@ local function TopSpec(head, shell)
 end
 
 ------------------------------------------------------------------ gates
+-- The bars take a button height only for square buttons (Bars.lua AB.ButtonMetrics): round ones and those with a
+-- shape from Shapes ignore it. The Button shape itself is the catalog's requiresChoice.
+local function HeightGate(round)
+    if P.Get(ID, round) then
+        return false, Tr("Turn off \"%s\" to change this."):format(Tr(Rule(round).label)), round, true
+    end
+    if Suite.ActionBarButtonShape(P.Get(ID, "buttonShape")) ~= "RECTANGLE" then
+        return false, Tr("Choose %s for \"%s\"."):format(Tr("Square"), Tr(Rule("uiShape").label)), "uiShape", "choice", Tr("Square")
+    end
+    return true
+end
+
 -- Per-bar controls follow the selected bar; bars missing on this client and
 -- options that do not exist for a bar (macro names on stance/pet) are disabled.
 P.Gates[ID] = function(_, key)
@@ -470,8 +482,9 @@ P.Gates[ID] = function(_, key)
     local index = tonumber(key:match("^bar(%d+)"))
     if not index then return true end
     local live = Rule(key)
-    if not live or live.hidden then return false end
-    return Available(index)
+    if not live or live.hidden or not Available(index) then return false end
+    if key:find("HeightPercent", 1, true) then return HeightGate("bar" .. index .. "RoundButtons") end
+    return true
 end
 
 -- A bar fades by the mode in effect: the shared one while it follows All bars.
