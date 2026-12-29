@@ -297,12 +297,14 @@ end
 -- The footer line stands above the Suite grid's footer. In the combat
 -- layout it stands right above Blizzard's money row, in the room
 -- InventoryView.lua leaves below the slots (Finance.LINE), so the currencies and
--- the Gold history stay at hand during a fight. Placed out of combat only.
+-- the Gold history stay at hand during a fight. In a fight it moves on the
+-- same terms as the slots of the Suite grid (LayoutSafety.lua).
 Finance.LINE = 18
 local function Place(combat)
     local offset = combat and 4 or 35
     local rail = not combat and P.BagPresentation.Rail(M.config) or 0
-    if Finance.offset == offset and Finance.rail == rail or NS.IsCombatLocked() then return end
+    if Finance.offset == offset and Finance.rail == rail
+        or NS.IsCombatLocked() and not P.BagLayout.Frame(Finance.button) then return end
     Finance.offset, Finance.rail = offset, rail
     local money = M.frame.MoneyFrame
     Finance.button:ClearAllPoints()

@@ -54,6 +54,24 @@ do
     end
     assert(#W.errors==0 and #W.taint==0 and #W.combatLayout==0,"cold combat native error")
 end
+-- The gold and currency line stands on the money row at a first opening in combat
+-- and follows a view that was changed while the bags were closed.
+do
+    local W=H.New(root,{client=client,catalogPresentation=true,unprotectedBags=true,config={inventoryView=5}})
+    W.sizes[0]=16;W.Put(0,1,101,1);W.Apply();W.EnterCombat();W.OpenBags();W.Settle()
+    local function Check(rail,when)
+        local button=W.P.BagFinance.button
+        assert(button:IsShown() and button:GetNumPoints()==2, "gold history line has no place "..when)
+        local point,relative,_,x=button:GetPoint(1)
+        assert(point=="BOTTOMLEFT" and relative==W.CF.MoneyFrame and x==rail+4, "gold history line at x="..x.." "..when)
+    end
+    Check(0,"when the bags first open in combat")
+    W.LeaveCombat();W.Settle();W.CloseBags();W.Settle()
+    W.S.Set("bags","inventoryView",1);W.Settle()
+    W.EnterCombat();W.OpenBags();W.Settle()
+    Check(112,"after a view change with closed bags")
+    assert(#W.errors==0 and #W.taint==0 and #W.combatLayout==0,"gold history line native error")
+end
 -- Protection, secrecy and forbidden access are independent refusal cases.
 for _, kind in ipairs({"root","slot","secret","forbidden"}) do
     local W=World(3,2)
