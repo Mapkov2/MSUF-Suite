@@ -1,24 +1,19 @@
 local _, private = ...
 local NS = private.NS
+local IsSecret = NS.IsSecret
 local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
 local LOOK_BLIZZARD = private.Mode.LOOK_BLIZZARD
 local Prefix, PlateScope = private.PlatePrefix, private.PlateScope
--- A highlight on the skinned nameplate under the mouse (Blizzard indicators >
--- Target and focus). UPDATE_MOUSEOVER_UNIT reports a change of the mouseover
--- unit; Blizzard's compact frames set and clear their mouseover highlight on
--- this event alone (CompactUnitFrame_UpdateSelectionHighlight, upstream/live
--- and forever). Only the plate that lost the mouse and the one that gained it
--- repaint, as on a target change (Skin.lua OnTargetChanged). The event is
--- registered only while the setting is on; the highlight is the Suite's own
--- texture on the health bar (NameplateStyle.lua CreateHighlight), made on a
--- plate's first highlight.
+-- UPDATE_MOUSEOVER_UNIT handles entry and switches immediately. Leaving the
+-- last unit can be silent, so active hover shares the name-only pointer tick.
+-- Only the plate losing the mouse and the one gaining it repaint.
 local Hover = {}
 private.Mouseover = Hover
 local M
 local IN_COMBAT = { inCombat = true }
 local highlights = setmetatable({}, { __mode = "k" })
 -- The unit frame highlighted now, and the highlight settings of its plate type.
-local hovered, hoveredLook
+local hovered, hoveredLook, hoveredPlate
 local markers = setmetatable({}, { __mode = "k" })
 Hover.listening = false
 -- By plate type: the text visibility plans, and the highlight and outline switches with the highlight color.
@@ -54,7 +49,7 @@ local function Hide(uf)
     if marker then marker:Hide() end
 end
 
-local function Show(uf, color)
+local function Show(uf, look)
     local health = HealthBar(uf)
     if not health then return end
     local texture = highlights[health]
@@ -67,6 +62,11 @@ local function Show(uf, color)
             texture = Style.CreateHighlight(health)
         end
         highlights[health] = texture
+    end
+    local color = look.color
+    if texture._npAlpha ~= look.alpha then
+        texture:SetAlpha(look.alpha)
+        texture._npAlpha = look.alpha
     end
     if texture._npColor ~= color then
         Style.PaintHighlight(texture, color)
@@ -192,13 +192,21 @@ local function SetTextHovered(uf)
     if uf then Reveal(uf, true) end
 end
 
-local function StopTrackingName(uf)
-    pointerNames[uf] = nil
-    if textHovered == uf and hovered ~= uf then SetTextHovered(nil) end
-    if pointerTicker and not next(pointerNames) then
+local PointerTick, UpdateHover
+local function SyncPointerTicker()
+    if hovered or next(pointerNames) then
+        if not pointerTicker then pointerTicker = M.context:Ticker(POINTER_INTERVAL, PointerTick) end
+    elseif pointerTicker then
         pointerTicker:Cancel()
         pointerTicker = nil
     end
+end
+
+local function StopTrackingName(uf)
+    pointerNames[uf] = nil
+    if textHovered == uf and hovered ~= uf then SetTextHovered(nil) end
+    if hoveredLook and not hoveredLook.watch and not next(pointerNames) then return UpdateHover(nil) end
+    SyncPointerTicker()
 end
 
 -- The group-only filter takes ownership of the name's native alpha first.
@@ -223,10 +231,28 @@ local function NameUnderPointer(uf, label)
     return NS.Public(over) and over == true
 end
 
--- Blizzard removes the hit-test area of name-only plates. Check only the
--- managed friendly name labels, without taking mouse focus or clicks.
-local function PointerTick()
-    if hovered then return end
+local function MousePlate()
+    local plate = C_NamePlate.GetNamePlateForUnit("mouseover")
+    if not IsSecret(plate) then return plate end
+end
+
+local function TrackName(uf, label)
+    pointerNames[uf] = label
+    if pointerTicker then return end
+    SyncPointerTicker()
+    -- The first label can appear underneath a stationary native unit.
+    UpdateHover(MousePlate())
+end
+
+PointerTick = function()
+    if hovered then
+        local plate = MousePlate()
+        if plate == hoveredPlate then return end
+        UpdateHover(plate)
+        if hovered or not pointerTicker then return end
+    end
+    -- Blizzard removes the hit-test area of name-only plates. Check only
+    -- managed friendly name labels, without taking mouse focus or clicks.
     local mouselook = IsMouselooking()
     if NS.Public(mouselook) and mouselook then return SetTextHovered(nil) end
     local current = textHovered and pointerNames[textHovered]
@@ -328,8 +354,7 @@ function Hover.Apply(uf, health, prefix, styled)
         local onlyName = uf.showOnlyName
         local needsPointer = not NS.Public(onlyName) or onlyName ~= false
         if record and record.rule == plan.name and needsPointer then
-            pointerNames[uf] = label
-            if not pointerTicker then pointerTicker = M.context:Ticker(POINTER_INTERVAL, PointerTick) end
+            if pointerNames[uf] ~= label then TrackName(uf, label) end
         elseif pointerNames[uf] then
             StopTrackingName(uf)
         end
@@ -348,8 +373,7 @@ function Hover.SyncPointer(uf)
     if Prefix(uf) == "friendly" and plan and plan.name and plan.name.mouse and record.rule == plan.name then
         local onlyName = uf.showOnlyName
         if not NS.Public(onlyName) or onlyName ~= false then
-            pointerNames[uf] = label
-            if not pointerTicker then pointerTicker = M.context:Ticker(POINTER_INTERVAL, PointerTick) end
+            if pointerNames[uf] ~= label then TrackName(uf, label) end
             return
         end
     end
@@ -392,19 +416,26 @@ function Hover.TargetChanged(target)
     if hoveredLook and hoveredLook.marker and hoveredLook.marker.mouseoverExcludeTarget then PaintMarker(target) end
 end
 
-local function OnMouseover()
-    local plate = C_NamePlate.GetNamePlateForUnit("mouseover")
-    local current = Safe(plate) and plate.UnitFrame or nil
-    if current and not Styled(current) then current = nil end
-    if current == hovered and (not current or hoveredLook == looks[PlateScope(current)]) then return end
+UpdateHover = function(plate)
+    local current = Safe(plate) and plate.UnitFrame
+    if IsSecret(current) or not Styled(current) then current = nil end
+    local currentLook = current and looks[PlateScope(current)]
+    -- A native unit takes priority over a name-only label underneath it.
+    -- Otherwise a type without hover effects must not claim the pointer.
+    if currentLook and not currentLook.watch and not next(pointerNames) then current, currentLook = nil, nil end
+    if current == hovered and currentLook == hoveredLook then
+        hoveredPlate = current and plate
+        return
+    end
     if hovered then
         if hoveredLook.highlight or hoveredLook.marker then Hide(hovered) end
         local look = looks[PlateScope(hovered)]
         if hoveredLook.outline or look and look.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
     local previous = hovered
-    hovered = current
-    hoveredLook = current and looks[PlateScope(current)]
+    hovered, hoveredPlate = current, current and plate
+    hoveredLook = currentLook
+    SyncPointerTicker()
     if previous then private.EasyFeatures.Hover(previous) end
     if current then private.EasyFeatures.Hover(current) end
     if current then
@@ -412,10 +443,14 @@ local function OnMouseover()
             local target = hoveredLook.marker.mouseoverExcludeTarget and C_NamePlate.GetNamePlateForUnit("target")
             PaintMarker(Safe(target) and target.UnitFrame)
         end
-        if hoveredLook.highlight then Show(current, hoveredLook.color) end
+        if hoveredLook.highlight then Show(current, hoveredLook) end
         if hoveredLook.outline then private.Selection.HighlightMouseover(current, true) end
     end
     SetTextHovered(current)
+end
+
+local function OnMouseover()
+    UpdateHover(MousePlate())
 end
 
 function Hover.SyncUnit(uf)
@@ -428,7 +463,8 @@ local function Clear()
         local look = looks[PlateScope(hovered)]
         if hoveredLook.outline or look and look.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
-    hovered, hoveredLook = nil, nil
+    hovered, hoveredLook, hoveredPlate = nil, nil, nil
+    SyncPointerTicker()
 end
 
 local function VisibilityRule(config, key)
@@ -471,13 +507,15 @@ function Hover.Configure(hasPatterns)
         look.highlight = view.mouseoverHighlight == true and view.look ~= LOOK_BLIZZARD
         look.outline = view.highlightMouseover == true and view.look ~= LOOK_BLIZZARD
         look.color = view.mouseoverHighlightColor or "ffffff"
+        look.alpha = look.highlight and (view[scope .. "FadeHealth"] or 100) / 100
         look.marker = nil
         if view.look ~= LOOK_BLIZZARD and (view.mouseoverMarkerStyle or 1) > 1 then
             look.marker = { mouseoverMarkerStyle = view.mouseoverMarkerStyle, mouseoverMarkerSize = view.mouseoverMarkerSize,
                 mouseoverMarkerPosition = view.mouseoverMarkerPosition, mouseoverMarkerColor = view.mouseoverMarkerColor,
                 mouseoverExcludeTarget = view.mouseoverExcludeTarget }
         end
-        on = on or look.highlight or look.outline or look.marker or Mouse(plans[scope])
+        look.watch = hasPatterns or look.highlight or look.outline or look.marker or Mouse(plans[scope])
+        on = on or look.watch
     end
     if on and not Hover.listening then
         M.context:Event("UPDATE_MOUSEOVER_UNIT", OnMouseover, IN_COMBAT)
@@ -504,7 +542,10 @@ function Hover.Restore(uf)
         end
         if not next(records) then plates[uf], spareRegions[uf] = nil, records end
     end
-    if hovered == uf then hovered, hoveredLook = nil, nil end
+    if hovered == uf then
+        hovered, hoveredLook, hoveredPlate = nil, nil, nil
+        SyncPointerTicker()
+    end
 end
 
 function Hover.Disable()

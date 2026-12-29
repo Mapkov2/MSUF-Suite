@@ -130,6 +130,32 @@ local State, Extras, Tools = P.NameplatesPreviewState, P.NameplatesPreviewExtras
 local s = assert(preview.samplesByPrefix and preview.samplesByPrefix.enemy, "the editor does not keep its samples")
 preview:Paint()
 
+-- The active background is the native texture when a bar texture is selected.
+do
+    local changes = { enemyFadeHealth = 40, enemyFadeHealthBackground = 25, enemyFadePower = 30,
+        enemyFadePowerBackground = 15, enemyPowerEnabled = true, enemyContextEnabled = true, enemyNpcOpacity = 80,
+        enemyFadeOutOfCombat = true, enemyFadeOutOfCombatAlpha = 50, enemyNativeHealthBackgroundTexture = "Solid",
+        enemySelectionDim = 2, enemySelectionDimPercent = 60, enemyMouseoverHighlight = true,
+        enemyHoverPatternTexture = "Solid", enemyHoverPatternAlpha = 50 }
+    local saved = {}
+    for key in pairs(changes) do saved[key] = P.Get(ID, key) end
+    assert(P.SetMany(ID, changes))
+    assert(Tools.SetSample(preview, "oocSample", true))
+    assert(s.cell:GetAlpha() == .4 and s.progress:GetAlpha() == .4, "unit opacity and combat fade did not compose")
+    assert(s.nativeBorder:IsShown() and s.nativeBorder:GetAlpha() == .25, "visible health background ignored opacity")
+    assert(s.enemyPower:GetStatusBarTexture():GetAlpha() == .3 and s.enemyPower.enemyPowerBackground:GetAlpha() == .15,
+        "resource layer opacity")
+    assert(s.deselectedOverlay:IsShown() and s.deselectedOverlay:GetAlpha() == .15, "missing non-target dim preview")
+    assert(Tools.SetSample(preview, "mouseoverSample", true))
+    assert(s.pattern:GetAlpha() == .2 and s.highlight:GetAlpha() == .4, "hover paint covered faded health")
+    assert(Tools.SetSample(preview, "targetSample", true) and not s.deselectedOverlay:IsShown(), "selected plate was dimmed")
+    assert(Tools.SetSample(preview, "targetSample", false) and Tools.SetSample(preview, "mouseoverSample", false))
+    assert(Tools.SetSample(preview, "oocSample", false))
+    assert(P.SetMany(ID, saved))
+    mw:RunTimers(1000)
+    assert(s.nativeBorder:GetAlpha() == 1 and s.cell:GetAlpha() == 1, "reset kept the preview faded")
+end
+
 -- The editor owns the plate shape even with square unit frames. Let the normal refresh paint each change.
 do
     local bars = env.MSUF_DB.bars

@@ -76,6 +76,12 @@ function A.PresenceOn(key, record)
         local hide = P.Suite.NameplateKinds.Key(P.Suite.NameplateKinds.KindOf(key), "enemyTargetHideFriendly")
         return P.Get(ID, key) and not P.Get(ID, hide)
     end
+    local target = key:match("^(%a+)HighlightTarget$")
+    if target then
+        local view = P.NameplatesPreviewState.View(target)
+        return view.highlightTarget or not view.hideTargetBorder and view.selectionBorder ~= 3
+            and not P.Suite.NameplateStyle.ClassicNativePlate(P.Get(ID, "nativeStyle"))
+    end
     local kind = key:match("^(%a+)HighlightAggro$")
     if kind then return P.Suite.NameplateStyle.AggroHighlightEnabled(P.NameplatesPreviewState.View(kind)) end
     local scope = SkinScope(key)
@@ -106,6 +112,9 @@ function A.WritePresence(part, scope, on, keys)
         local values = { [keys[1]] = on }
         if on then values[P.Suite.NameplateKinds.Key(P.Suite.NameplateKinds.KindOf(keys[1]), "enemyTargetHideFriendly")] = false end
         return P.SetMany(ID, values)
+    end
+    if part.key == "targetBorder" then
+        return P.SetMany(ID, { [keys[1]] = on, [scope .. "HideTargetBorder"] = not on })
     end
     local kind = keys[1]:match("^(%a+)HighlightAggro$")
     if kind then return P.SetMany(ID, { [keys[1]] = on, [kind .. "HighlightAggroOverride"] = true }) end

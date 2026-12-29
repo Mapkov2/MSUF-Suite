@@ -306,6 +306,22 @@ assert(Selection.inUse, "a styled plate must still get its restore pass")
 Selection.Apply(health, true, nil, "enemy")
 assert(health.deselectedOverlay.alpha == 1 and not Selection.inUse, "Keep did not restore Blizzard's dimming")
 
+-- A non-target overlay spans the whole health bar. It must not fill a layer faded to zero.
+do
+    local bar = Health()
+    bar.deselectedOverlay.alpha = .65
+    local config = Config({ selectionDim = 2, selectionDimPercent = 40, enemyFadeHealth = 50, enemyFadeHealthBackground = 25 })
+    Selection.Configure(Views(config))
+    Selection.Apply(bar, true, nil, "enemy")
+    assert(bar.deselectedOverlay.alpha == .1, "the native dim texture covered a faded health background")
+    config.enemyFadeHealth = 0
+    Selection.Configure(Views(config))
+    Selection.Apply(bar, true, nil, "enemy")
+    assert(bar.deselectedOverlay.alpha == 0, "the native dim texture filled transparent health")
+    Selection.Restore(bar)
+    assert(bar.deselectedOverlay.alpha == .65, "a pooled plate lost its original dim strength")
+end
+
 ------------------------------------------------------------------ Borderless health bars
 do
     local config = Config({ look = 2, hideHealthBarBorders = true })
@@ -339,6 +355,33 @@ do
         "borderless mode left Suite frames visible or removed the health threshold")
     local target = style.TargetConfig(config)
     assert(target.hideBorder and target.bossTargetStyle == "BORDER_ARROW", "the target arrow must retain its shape")
+end
+
+-- The target switch suppresses the native border even with the mouse over the target. Focus remains independent.
+do
+    local bar = Health()
+    local unit = { HealthBarsContainer = { healthBar = bar } }
+    private.Mouseover = { IsHovered = function() return true end }
+    local outline = NS.NameplateStyle.CreateBorder(bar)
+    local c = Config({ enemyOutlineMode = 3, highlightTarget = false, hideTargetBorder = true,
+        highlightMouseover = true, highlightMouseoverColor = "00ff00" })
+    bar.isTarget = true
+    Selection.Configure(Views(c))
+    Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
+    assert(bar.selectedBorder.alpha == 0 and outline.borderColor == "00ff00", "native target border returned while hovering")
+    Selection.HighlightMouseover(unit, false)
+    assert(bar.selectedBorder.alpha == 0 and not outline.borderShown, "target border returned after leaving the plate")
+    c.highlightMouseover = false
+    Selection.Configure(Views(c))
+    Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
+    bar.isTarget, bar.isFocus = false, true
+    bar:UpdateSelectionBorder()
+    assert(bar.selectedBorder.alpha == 1, "disabling target selection also hid focus")
+    bar.isTarget, bar.isFocus = true, false
+    bar:UpdateSelectionBorder()
+    assert(bar.selectedBorder.alpha == 0, "reselecting the plate restored its target border")
+    Selection.Restore(bar)
+    assert(bar.selectedBorder.alpha == 1, "recycled plate kept a hidden target border")
 end
 
 ------------------------------------------------------------------ Frame outline and highlight priority on recycled nameplates

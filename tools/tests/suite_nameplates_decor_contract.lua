@@ -56,7 +56,7 @@ Frame = function(kind, parent)
 end
 CreateFrame = function(kind, _, parent) return Frame(kind, parent) end
 local NS = { Client = { isForever = false, isMainline = true }, Text = function(v) return v end,
-    Public = Public, IsCombatLocked = function() return combat end,
+    Public = Public, IsSecret = function(v) return rawequal(v, secret) end, IsCombatLocked = function() return combat end,
     Safety = { IsForbidden = function(f) return f and f:IsForbidden() end },
     RGB = function(hex) return tonumber(hex:sub(1,2),16)/255, tonumber(hex:sub(3,4),16)/255, tonumber(hex:sub(5,6),16)/255 end }
 assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("Core", NS)
@@ -200,6 +200,31 @@ local function GlowCount(bar)
     return count
 end
 assert(GlowCount(ch) > 0)
+-- The native driver can bind and paint B before PLAYER_TARGET_CHANGED.
+do
+    local second, bar, castBar = Plate()
+    target = "nameplate2"
+    Runtime.Paint(second, bar, castBar, "enemy", "nameplate2")
+    Runtime.TargetChanged(second)
+    assert(GlowCount(ch) == 0 and GlowCount(bar) > 0, "early target paint left both plates glowing")
+    local writes, objects = calls, #created
+    Runtime.TargetChanged(second)
+    Runtime.Paint(second, bar, castBar, "enemy", "nameplate2")
+    assert(calls == writes and #created == objects, "steady target rewrote or recreated decoration")
+    target = "nameplate1"
+    Runtime.TargetChanged(cu)
+    Runtime.Paint(cu, ch, cc, "enemy", "nameplate1")
+    assert(GlowCount(bar) == 0 and GlowCount(ch) > 0, "event-first target switch lost the new glow")
+    cu.protected, target = true, "nameplate2"
+    Runtime.Paint(second, bar, castBar, "enemy", "nameplate2")
+    assert(owner.pendingPlates[cu] and GlowCount(bar) > 0, "lost a deferred glow clear in combat")
+    cu.protected, owner.pendingPlates[cu] = false, nil
+    Runtime.Paint(cu, ch, cc, "enemy", "nameplate1")
+    assert(GlowCount(ch) == 0, "the deferred plate retained the old target glow")
+    target = "nameplate1"
+    Runtime.Paint(cu, ch, cc, "enemy", "nameplate1")
+    assert(GlowCount(ch) > 0 and GlowCount(bar) == 0)
+end
 target = "nameplate2"
 Runtime.TargetChanged(nil)
 assert(GlowCount(ch) == 0, "target change without target arrows retained the previous glow")

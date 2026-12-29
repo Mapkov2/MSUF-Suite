@@ -239,6 +239,13 @@ function P.RuleRow(page, id, rule, keyFn, ...)
     if id ~= ID or not row then return row end
     PrepareDependent()
     local key = keyFn and keyFn(rule.key) or rule.key
+    if key == "enemyPlayerOpacity" or key == "enemyNpcOpacity" then
+        local set = row.set
+        row.set = function(value)
+            P.NameplatesEditorTools.OpacitySample(P.NameplatesNav.ui, key)
+            return set(value)
+        end
+    end
     if key == "neutralPlateNameOnly" then return NeutralDisplay(row) end
     if key == "friendlyNPCs" then return FriendlyDisplay(row, rule) end
     -- A plate type's smooth and chunked resource bar exclude each other.

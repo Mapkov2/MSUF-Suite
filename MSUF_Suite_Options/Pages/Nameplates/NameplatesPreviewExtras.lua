@@ -97,7 +97,15 @@ end
 ------------------------------------------------------------------ mouseover
 local hovers = setmetatable({}, { __mode = "k" })
 
-function Extras.Build(sample) hovers[sample.bar] = sample end
+function Extras.Build(sample)
+    local bar = sample.bar
+    hovers[bar] = sample
+    local dim = bar:CreateTexture(nil, "OVERLAY")
+    dim:SetAtlas("ui-hud-nameplates-deselected-overlay")
+    dim:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 1)
+    dim:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, -1)
+    sample.deselectedOverlay = dim
+end
 
 -- The mouseover wash: an additive layer over the health bar (game setting
 -- mouseoverHighlight), shown while the mouse is over the bar.
@@ -121,6 +129,7 @@ local function Wash(sample, editor, on)
         sample.highlight = texture
     end
     Style.PaintHighlight(texture, Get(m, "mouseoverHighlightColor"))
+    texture:SetAlpha(m.opacity and m.opacity.health or 1)
     texture:Show()
 end
 
@@ -448,6 +457,19 @@ function Extras.Paint(editor, s, m, mouseover)
     Wash(s, editor, mouseover)
 end
 
+-- Like NamePlateHealthBarMixin, draw this overlay only on a modern, unselected bar.
+function Extras.Dim(s, m)
+    local overlay = s.deselectedOverlay
+    local shown = not m.classic and not m.namesOnly and not s.state.target and not s.state.focus
+    local alpha = shown and (m.styled and Style.Decor.DimAlpha(m.barSettings, m.scope) or 1)
+    if alpha and alpha > 0 then
+        overlay:SetAlpha(alpha)
+        overlay:Show()
+    else
+        overlay:Hide()
+    end
+end
+
 function Extras.HealthChange(s, enabled)
     if enabled then
         if not s.changeBar then
@@ -463,6 +485,7 @@ function Extras.HealthChange(s, enabled)
         end
         local bar = s.changeBar
         bar.shapeMask = Style.ReplaceSlantedMask(bar:GetStatusBarTexture(), bar.shapeMask, s.border.paintSlantedRim and s.border.mask or nil)
+        bar:SetAlpha(s.metrics.opacity and s.metrics.opacity.health or 1)
         bar:SetValue(s.state.health, Enum.StatusBarInterpolation.ExponentialEaseOut)
         bar:Show()
     elseif s.changeBar then s.changeBar:Hide() end

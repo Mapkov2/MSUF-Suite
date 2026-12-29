@@ -458,6 +458,7 @@ assert(not spec.cvars.nameplateMaxScale and not spec.cvars.nameplateMaxAlpha and
 Apply({ plateShrinkDistance = 4, plateFadeDistance = 4 })
 assert(live.nameplateSelectedScale == BLIZZARD.nameplateSelectedScale, "the target scale stayed after it was switched off")
 local overlay = { alpha = 1 }
+function overlay:GetAlpha() return self.alpha end
 function overlay:SetAlpha(alpha) self.alpha = alpha end
 function overlay:CanBeAccessedInContext() return true end
 NamePlateHealthBarMixin = { UpdateSelectionBorder = function() end }

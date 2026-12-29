@@ -483,6 +483,7 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
     },
     { "shown",
         { "*HighlightTarget", K4, "opt_bars:suite_nameplate_outline", presence = true },
+        { "*HideTargetBorder", K4, "opt_bars:suite_nameplate_outline", hidden = true },
     },
     { "focusBorder", "Focus border", "frame", ALL },
     { "look",

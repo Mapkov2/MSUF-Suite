@@ -99,8 +99,8 @@ local function PaintSelection(s, m, texture, visible, badge)
     local mode = Styled(s.prefix, m.scope) and Get(m, "selectionBorder") or 1
     local target, focus = s.state.target, s.state.focus
     local off = OutlineOff(s, m, m.barSettings)
-    texture:SetShown(visible and not s.customSelection and not off and mode ~= 3
-        and (target or focus == true))
+    local hidden = target and not m.skinDisabled and m.barSettings.look ~= 2 and m.barSettings.hideTargetBorder
+    texture:SetShown(visible and not s.customSelection and not hidden and not off and mode ~= 3 and (target or focus == true))
     if mode == 2 then
         texture:SetVertexColor(P.RGB(Get(m, target and "selectionTargetColor" or "selectionFocusColor")))
     else
@@ -140,6 +140,7 @@ function Preview.PaintOpacity(editor, s, m)
         s.progress:SetAlpha(fade and fade.health or 1)
         if s.healthGradient then Style.Gradient.SetAlpha(s.healthGradient, fade and fade.health or 1) end
         s.back:SetAlpha(fade and fade.background or 1)
+        s.nativeBorder:SetAlpha(fade and fade.background or 1)
         s.healthText:SetAlpha(fade and fade.text or 1)
         local alpha = (s.castNameOpacity or 1) * (fade and fade.text or 1)
         if s.name:GetAlpha() ~= alpha then s.name:SetAlpha(alpha) end
@@ -196,7 +197,6 @@ function Preview.PaintHealthFill(sample, hex, key, tint)
         tint(texture, hex)
     end
 end
-
 local function PaintHealthBackground(s, classic, background)
     if s.healthBackground == background and s.healthBackgroundClassic == classic then return end
     s.healthBackground, s.healthBackgroundClassic = background, classic
@@ -439,7 +439,7 @@ function Preview.PaintPattern(editor, s, m, mouseover, order)
                         local texture = active and P.Suite.ResolveTexture(key)
                         if texture then
                             s.pattern:SetTexture(texture)
-                            s.pattern:SetAlpha(alpha / 100)
+                            s.pattern:SetAlpha(alpha / 100 * (m.opacity and m.opacity.health or 1))
                             s.pattern:Show()
                             return
                         end

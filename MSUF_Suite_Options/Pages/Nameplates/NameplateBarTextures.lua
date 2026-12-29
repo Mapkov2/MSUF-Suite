@@ -309,6 +309,9 @@ function Textures.InstallEditorControls()
                 local scope = ScopeOf(entry)
                 if type(rule.default) == "number" then value = tonumber(value) or rule.default
                 elseif type(rule.default) == "string" then value = value or "" end
+                if entry.legacy == "selectionBorder" then
+                    return Textures.BarEdits(key, { [key] = value, [scope .. "HideTargetBorder"] = false })
+                end
                 if Custom(scope) or not Shared() then return { [key] = value }, key end
                 return OverrideValues(scope, true, { [key] = value })
             end

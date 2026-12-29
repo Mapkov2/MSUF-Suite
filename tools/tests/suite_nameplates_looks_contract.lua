@@ -206,11 +206,14 @@ PixelUtil = { SetPoint = function(region, ...) region:SetPoint(...) end,
 local cvars = { nameplateStyle = "0" }
 C_CVar = { GetCVar = function(key) return cvars[key] end }
 EditModeManagerFrame = { IsEditModeActive = function() return false end }
-local plates, mouseover, scans, selectedPlate = {}, nil, 0, nil
+local plates, mouseover, scans, selectedPlate, hoverReads = {}, nil, 0, nil, 0
 C_NamePlate = {
     GetNamePlates = function() scans = scans + 1; return plates end,
     GetNamePlateForUnit = function(unit)
-        if unit == "mouseover" then return mouseover end
+        if unit == "mouseover" then
+            hoverReads = hoverReads + 1
+            return mouseover
+        end
         if unit == "target" then return selectedPlate end
         for _, plate in ipairs(plates) do if plate.unitToken == unit then return plate end end
     end,
@@ -219,7 +222,7 @@ C_NamePlate = {
 ------------------------------------------------------------------ Suite
 C_Spell = { EnableSpellRangeCheck = function() end }
 local NS = {
-    Client = { isForever = false, isMainline = true }, Text = function(value) return value end,
+    Client = { isForever = arg[2] == "Forever", isMainline = arg[2] ~= "Forever" }, Text = function(value) return value end,
     Public = function(value) return not issecretvalue(value) end, IsSecret = issecretvalue, RGB = RGB,
     Finite = function(value) return not issecretvalue(value) and type(value) == "number" and value == value end,
     IsCombatLocked = function() return combat end, InCombat = function() return combat end,
@@ -311,8 +314,7 @@ Component("Power", "Enable ConfigureEnemy Refresh Reapply Disable SetExtraTextEv
 Component("Threat", "Enable Apply Restore Disable Refresh")
 Component("CVars", "Apply")
 Component("Auras", "Bind Configure Apply Restore")
-Component("Selection", "Bind Apply Restore Configure RestoreAll")
-private.Selection.highlights = {}
+Load("Selection")
 Component("AuraColors", "Bind Configure Apply Restore SetEditMode")
 Component("AuraDisplay", "Bind Configure Apply Restore Release Resume SetEditMode TargetChanged")
 for _, file in ipairs({ "Text", "NameText", "Level", "CastTime", "KickReady", "Mouseover", "FriendlyNames", "Decor",
@@ -391,6 +393,19 @@ assert(highlightA and highlightA.shown and highlightA.allPoints == healthA and h
     "the plate under the mouse is not highlighted")
 assert(not HighlightOf(healthB) and not HighlightOf(healthC), "a plate away from the mouse got a highlight")
 do
+    local saved = c.enemyFadeHealth
+    for _, percent in ipairs({ 0, 40, 100 }) do
+        c.enemyFadeHealth = percent
+        NS.NameplateKinds.Resolve(c)
+        private.Mouseover.Configure(false)
+        assert(highlightA:GetAlpha() == percent / 100, "a stationary mouse covered the health opacity change")
+        Hover(nil)
+        Hover(plateA)
+        assert(highlightA:GetAlpha() == percent / 100, "hover restored an opaque highlight")
+    end
+    c.enemyFadeHealth = saved
+end
+do
     c.enemyMouseoverMarkerStyle, c.enemyMouseoverExcludeTarget = 2, true
     module:Refresh()
     local mark = assert(Child(healthA, function(t) return type(t.texture) == "string" and t.texture:find("Focus.tga", 1, true) end),
@@ -414,6 +429,55 @@ assert(not highlightA.shown and HighlightOf(healthB).shown, "the highlight did n
 assert(Touched(healthC) + Touched(healthF) == quiet, "the mouseover repainted a plate it never touched")
 Hover(nil)
 assert(not HighlightOf(healthB).shown, "the highlight stayed after the mouse left")
+do
+    -- Moving off the last unit can clear the token without another UPDATE_MOUSEOVER_UNIT.
+    c.enemyHighlightMouseover, c.enemyHighlightMouseoverColor = true, "00ff00"
+    module:Refresh()
+    local idle = hoverReads
+    clock.Advance(.2)
+    assert(hoverReads == idle, "idle plates kept checking the mouseover")
+    Hover(plateA)
+    local ticks = clock.tickers
+    Hover(plateB)
+    local visual = module.visuals[healthB]
+    assert(visual.borderColor == "00ff00" and visual.borderShown and not highlightA.shown)
+    local before, writes, reads = scans, Touched(healthA) + Touched(healthB), hoverReads
+    clock.Advance(.2)
+    assert(Touched(healthA) + Touched(healthB) == writes and clock.tickers == ticks and hoverReads - reads <= 4,
+        "stationary hover repainted, restarted its timer or exceeded one lookup per pointer tick")
+    mouseover, combat = nil, true
+    clock.Advance(.05)
+    combat = false
+    assert(not private.Mouseover.IsHovered(plateB.UnitFrame) and not HighlightOf(healthB).shown
+        and not (visual.borderShown and visual.borderColor == "00ff00"), "the last plate kept its hover after a silent exit")
+    idle = hoverReads
+    clock.Advance(.2)
+    assert(scans == before and hoverReads == idle and clock.Queued() == 0, "pointer checks continued after leaving the last plate")
+    Hover(plateA)
+    mouseover = plateB
+    clock.Advance(.05)
+    assert(not highlightA.shown and HighlightOf(healthB).shown, "a missed switch did not transfer hover")
+    for _, unavailable in ipairs({ Secret(true), { UnitFrame = Secret(true) }, { forbidden = true } }) do
+        Hover(plateB)
+        mouseover = unavailable
+        clock.Advance(.1)
+        assert(not HighlightOf(healthB).shown and clock.Queued() == 0, "an unreadable plate held the previous hover")
+    end
+    mouseover = nil
+    c.enemyHighlightMouseover = false
+    c.friendlyNpcMouseoverHighlight = false
+    module:Refresh()
+    ticks = clock.tickers
+    Hover(plateF)
+    assert(not private.Mouseover.IsHovered(ufF) and clock.tickers == ticks, "an inactive type claimed the mouse")
+    mouseover = nil
+    clock.Advance(.1)
+    mouseover = plateA
+    private.Mouseover.SyncUnit(ufA)
+    assert(highlightA.shown, "an inactive type blocked a new plate under the stationary pointer")
+    Hover(nil)
+    c.friendlyNpcMouseoverHighlight = true
+end
 c.friendly = false
 module:Refresh()
 Hover(plateF)
@@ -424,10 +488,14 @@ Hover(plateA)
 assert(highlightA.shown and highlightA.color[1] == 1 and highlightA.color[2] == 0, "the highlight color did not apply")
 Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
 assert(not highlightA.shown, "a removed plate kept its highlight")
+clock.Advance(.1)
+assert(clock.Queued() == 0, "a returned plate kept its mouseover timer")
 module:Refresh()
 c.enemyMouseoverHighlight, c.friendlyNpcMouseoverHighlight = false, false
 module:Refresh()
 assert(events.UPDATE_MOUSEOVER_UNIT == nil and not highlightA.shown, "the highlight stayed registered or shown when off")
+clock.Advance(.1)
+assert(clock.Queued() == 0, "disabled mouseover kept checking the last plate")
 
 ------------------------------------------------------------------ hover text and lease cleanup
 ufA.name:SetAlpha(0.8)
@@ -505,7 +573,7 @@ do
     clock.Advance(.1)
     assert(title.hoverAlpha.target == 0 and reads == lastReads, "geometric hover took priority over native mouseover")
     title.hoverAnimation:Finish()
-    Hover(nil)
+    mouseover = nil
     clock.Advance(.1)
     assert(title:GetAlpha() == 1, "geometry did not resume after native mouseover left")
     mouselooking = true
@@ -514,14 +582,21 @@ do
     title.hoverAnimation:Finish()
     mouselooking = false
 
+    Hover(plateA)
     private.Mouseover.Restore(ufF)
     assert(title:GetAlpha() == 1, "pooled friendly name did not regain its native alpha")
+    mouseover = nil
     lastReads = reads
     clock.Advance(.1)
-    assert(reads == lastReads, "released plate retained the pointer scan")
+    assert(reads == lastReads and clock.Queued() == 0 and not private.Mouseover.IsHovered(ufA),
+        "released name retained an inactive native hover or pointer scan")
+    Hover(plateA)
     title:SetAlpha(.8)
     private.Mouseover.Apply(ufF, healthF, "friendly", true)
     assert(title:GetAlpha() == 0)
+    clock.Advance(.05)
+    assert(reads == lastReads and title:GetAlpha() == 0, "the first name appeared through a stationary native plate")
+    mouseover = nil
     clock.Advance(.1)
     assert(title:GetAlpha() == .8, "hover did not restore the NPC name's native opacity")
     assert(private.Mouseover.ReleaseName(ufF, title) and title:GetAlpha() == .8)

@@ -1,5 +1,6 @@
 local _, private = ...
 local NS = private.NS
+local IsSecret = NS.IsSecret
 local Draw = NS.NameplateStyle.Decor
 local Decor = {}
 private.Decor = Decor
@@ -15,7 +16,11 @@ local function Safe(frame)
 end
 
 local function Blocked(uf, health)
-    return NS.IsCombatLocked() and (uf:IsProtected() or health:IsProtected())
+    if not NS.IsCombatLocked() then return false end
+    local protected = uf:IsProtected()
+    if IsSecret(protected) or protected then return true end
+    protected = health:IsProtected()
+    return IsSecret(protected) or protected
 end
 
 local function CastShown(cast)
@@ -51,14 +56,24 @@ function Decor.Configure(owner)
     if not Decor.inUse then Decor.Disable() end
 end
 
-function Decor.Paint(uf, health, cast, scope, unit)
-    local p = plans[scope]
-    local state = states[health]
-    if not p or not p.active then
-        Draw.Hide(state)
-        if state then state.plan = nil end
+-- The plate driver can paint the new target before PLAYER_TARGET_CHANGED.
+-- Release the previous glow before its owner is replaced in either order.
+local function ClearTarget()
+    local old = targetState
+    targetState = nil
+    old.target = false
+    if not Safe(old.health) or not Safe(old.parent) then return end
+    if Blocked(old.parent, old.health) then
+        module.pendingPlates[old.parent] = true
         return
     end
+    Draw.PaintCast(old, old.plan, false, old.focus, CastShown(old.cast))
+end
+
+function Decor.Paint(uf, health, cast, scope, unit)
+    local p = plans[scope]
+    if not p or not p.active then return Decor.Restore(health) end
+    local state = states[health]
     if not Safe(uf) or not Safe(health) then return end
     if Blocked(uf, health) then
         module.pendingPlates[uf] = true
@@ -79,23 +94,17 @@ function Decor.Paint(uf, health, cast, scope, unit)
     state.focus = (p.focus or p.glow == 4) and Identity(unit, "focus") or false
     state.separate = module.pendingPlates[uf] ~= nil
     state.unit = unit
-    if state.target then targetState = state end
+    if state.target then
+        if targetState and targetState ~= state then ClearTarget() end
+        targetState = state
+    elseif targetState == state then
+        targetState = nil
+    end
     Draw.Paint(state, p, state.target, state.focus, CastShown(state.cast))
 end
 
 function Decor.TargetChanged(uf)
-    local old = targetState
-    local health = Safe(uf) and uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
-    local current = health and states[health]
-    targetState = current and current.plan and current.plan.glow == 3 and current or nil
-    if old and old ~= current and old.plan and Safe(old.health) then
-        if Blocked(old.parent, old.health) then
-            module.pendingPlates[old.parent] = true
-            return
-        end
-        old.target = false
-        Draw.PaintCast(old, old.plan, false, old.focus, CastShown(old.cast))
-    end
+    if targetState and (IsSecret(uf) or targetState.parent ~= uf) then ClearTarget() end
 end
 
 function Decor.Restore(health)

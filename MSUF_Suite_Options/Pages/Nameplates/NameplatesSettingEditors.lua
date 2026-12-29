@@ -12,6 +12,14 @@ local PAGE, ID = Rows.PAGE, Rows.ID
 local Editors = { choice = P.MergedRows.Editors.choice, sliderOff = P.MergedRows.Editors.sliderOff }
 function Editors.numberOff(env, row, spec)
     local bars = P.NameplateBarTextures
+    local key = spec.keys[1]
+    if key:match("FadeOutOfCombat$") or key:match("FadeNotInPull$") then
+        local function Edits(switch, values)
+            P.NameplatesEditorTools.OpacitySample(env.ui, switch)
+            return values
+        end
+        return P.MergedRows.Editors.numberOff(env, row, spec, nil, Edits)
+    end
     return P.MergedRows.Editors.numberOff(env, row, spec, bars.Value, bars.BarEdits)
 end
 Rows.EDITORS = Editors

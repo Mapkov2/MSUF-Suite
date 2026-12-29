@@ -5,6 +5,15 @@ local Style = NS.NameplateStyle
 local Decor = {}
 Style.Decor = Decor
 
+-- Blizzard's dim texture covers the entire health bar. It must not fill a transparent area on either side of the moving edge.
+function Decor.DimAlpha(config, scope)
+    local mode = config.selectionDim
+    if mode == 3 then return 0 end
+    local strength = mode == 2 and (config.selectionDimPercent or 50) / 100 or 1
+    local health, background = config[scope .. "FadeHealth"] or 100, config[scope .. "FadeHealthBackground"] or 100
+    return strength * (math.min(health, background) / 100)
+end
+
 function Decor.LockTarget(host)
     if not host.lockFlash then
         local group = host:CreateAnimationGroup()

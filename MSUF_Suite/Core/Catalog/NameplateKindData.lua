@@ -24,7 +24,7 @@ NS.NameplateKindData = {
         "mouseoverMarkerStyle mouseoverMarkerPosition mouseoverMarkerSize mouseoverMarkerColor mouseoverExcludeTarget " ..
         "enemyTargetDirection enemyTargetColor targetClassResource targetClassResourceWidth targetClassResourceHeight " ..
         "targetClassResourceY highlightBorderSize selectionBorder highlightPriority highlightOrder selectionTargetColor " ..
-        "highlightTarget selectionFocusColor highlightFocus mouseoverHighlight mouseoverHighlightColor highlightMouseoverColor " ..
+        "highlightTarget hideTargetBorder selectionFocusColor highlightFocus mouseoverHighlight mouseoverHighlightColor highlightMouseoverColor " ..
         "highlightMouseover focusScaleEnabled focusScalePercent castingScaleEnabled castingScalePercent look" },
     { 3,
         "enemyHealthWidthDelta enemyHealthHeightDelta enemyHealthOffsetX enemyHealthOffsetY enemyRoleColors " ..

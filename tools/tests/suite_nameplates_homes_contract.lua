@@ -700,6 +700,61 @@ do
         end
     end
 end
+-- Exercise the user's controls, including the two visibility sliders in the overlay.
+do
+    assert(P.SetMany(ID, { enemyLook = 3, enemyContextEnabled = true, enemyFadeOutOfCombat = false,
+        enemyNpcOpacity = 100, enemyPlayerOpacity = 100, enemyPowerEnabled = true }))
+    local sample = ui.samplesByPrefix.enemy
+    local function Edit(key, value)
+        assert(Nav.Reveal(key, { kind = "enemy", quiet = true }))
+        local overlay = P.NameplatesOverlay
+        local row = Current().rowByKey[key]
+        if row.overlayButton and not overlay.IsOpen() then row.overlayButton:Click("LeftButton") end
+        local slider = (overlay.IsOpen() and overlay.Current().rowByKey[key] or row).widgets[1]
+        assert(slider:IsEnabled(), key)
+        slider:SetValue(value)
+        MenuWorld.FireScript(slider, "OnValueChanged", value, true)
+        mw:RunTimers(1000)
+        assert(P.Get(ID, key) == value, key .. " did not save")
+    end
+    Edit("enemyFadeHealth", 35)
+    Edit("enemyFadeHealthBackground", 15)
+    Edit("enemyFadePower", 25)
+    Edit("enemyFadePowerBackground", 45)
+    assert(sample.progress:GetAlpha() == .35 and sample.nativeBorder:GetAlpha() == .15)
+    assert(sample.enemyPower:GetStatusBarTexture():GetAlpha() == .25 and sample.enemyPower.enemyPowerBackground:GetAlpha() == .45)
+    Edit("enemyPlayerOpacity", 40)
+    assert(ui.enemyPlayer and sample.cell:GetAlpha() == .4, "player opacity edited the NPC sample")
+    P.NameplatesOverlay.Close()
+    Edit("enemyNpcOpacity", 60)
+    assert(not ui.enemyPlayer and sample.cell:GetAlpha() == .6, "NPC opacity edited the player sample")
+    P.NameplatesOverlay.Close()
+    assert(Nav.Reveal("enemyFadeOutOfCombatAlpha", { kind = "enemy", quiet = true }))
+    Current().rowByKey.enemyFadeOutOfCombatAlpha.minus:Click("LeftButton")
+    mw:RunTimers(1000)
+    assert(P.Get(ID, "enemyFadeOutOfCombat") and ui.opacitySample and sample.cell:GetAlpha() == .6 * .95,
+        "editing out-of-combat opacity kept the in-combat sample")
+end
+-- Turning off Target border must not uncover Blizzard's yellow selection or the border of an arrow.
+do
+    local config = { enemyLook = 3, enemyBarsOverride = true, enemyOutlineMode = 3, enemySelectionBorder = 1,
+        enemyHighlightTarget = true, enemyHighlightMouseover = false, enemyTargetMarker = true, enemyTargetStyle = 14 }
+    assert(P.SetMany(ID, config))
+    assert(Nav.Reveal("enemyHighlightTarget", { kind = "enemy", quiet = true }))
+    local toggle = Current().groups["Target border"].header.homeSwitch
+    local sample = ui.samplesByPrefix.enemy
+    assert(toggle.on and sample.state.target and sample.highlightColor, "missing selected target before switching off")
+    toggle:Click("LeftButton")
+    mw:RunTimers(1000)
+    assert(not toggle.on and not P.Get(ID, "enemyHighlightTarget") and not sample.highlightColor
+        and not sample.selectedBar:IsShown(), "Target border off exposed native selection")
+    local view = P.NameplatesPreviewState.View("enemy")
+    assert(Suite.NameplateStyle.TargetConfig(view).hideBorder and P.Get(ID, "enemyTargetMarker"), "arrow restored the target border")
+    assert(not P.Get(ID, "neutralHideTargetBorder") and P.Get(ID, "enemySelectionBorder") == 1, "another plate or focus was changed")
+    assert(M.Undo())
+    mw:RunTimers(1000)
+    assert(toggle.on and sample.highlightColor and not view.hideTargetBorder, "undo failed to restore target selection")
+end
 -- Cast visibility belongs to the single, global switch on the left. A search result still reaches it.
 do
     local saved, cast = P.Get(ID, "enemyCastEnabled"), ByHome(Shown("enemy"), "cast")

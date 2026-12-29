@@ -3916,6 +3916,8 @@ do
         "a missing resource left its row, text or power updates active")
     local GEOMETRY = { Height = 7, Width = 16, OffsetX = 9, OffsetY = -4 }
     do
+        local priorTimers, priorTime = C_Timer, GetTime
+        local pointerClock = support.Clock(0)
         local accessChecks, denied = 0, false
         powerText.CanBeAccessedInContext = function()
             accessChecks = accessChecks + 1
@@ -3940,7 +3942,8 @@ do
             assert(accessChecks == 1, event .. " must check the new label exactly once")
             Pointer(true)
             assert(powerText:GetAlpha() == 1, "new resource text did not follow mouse entry")
-            Pointer(false)
+            C_NamePlate.GetNamePlateForUnit = lookup
+            pointerClock.Advance(.05)
             assert(powerText:GetAlpha() == 0, "new resource text did not follow mouse exit")
             hasPower, maximum = false, 0
             NativeEvent(event)
@@ -4031,6 +4034,7 @@ do
             settings.neutralPowerEnabled, settings.neutralPowerTextVisible, settings.neutralPowerTextMouseover = nil, nil, nil
         end
         NeutralRebind()
+        C_Timer, GetTime = priorTimers, priorTime
         combat = true
         powerText.SetAlpha, powerText.GetAlpha = setAlpha, getAlpha
         powerText.CanBeAccessedInContext = bar.Text.CanBeAccessedInContext

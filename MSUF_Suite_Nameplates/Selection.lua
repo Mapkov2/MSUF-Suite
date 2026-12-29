@@ -129,21 +129,29 @@ local function PaintBorder(owner, state, colorOnly, badge)
     return applied ~= false
 end
 
+local function PaintDim(health, state, alpha)
+    if not alpha and not state.dimBase then return true end
+    local overlay = health.deselectedOverlay
+    if not Writable(overlay) then return NS.Public(overlay) and overlay == nil end
+    if not state.dimBase then
+        local originalAlpha = overlay:GetAlpha()
+        if not Finite(originalAlpha) then return false end
+        state.dimBase, state.dim = originalAlpha, originalAlpha
+    end
+    local value = alpha or state.dimBase
+    if alpha and state.look.dim == KEEP then value = alpha * state.dimBase end
+    if value ~= state.dim then
+        overlay:SetAlpha(value)
+        state.dim = value
+    end
+    if not alpha then state.dimBase, state.dim = nil, nil end
+    return true
+end
+
 local function Paint(health, state, colorOnly)
     local painted = PaintBorder(health, state, colorOnly)
     if colorOnly then return end
-    local look = state.look
-    local mode = state.styled and look.dim or KEEP
-    local overlay = health.deselectedOverlay
-    if (mode ~= KEEP or state.dim) and overlay then
-        if not Writable(overlay) then return false end
-        local alpha = mode == HIDE and 0 or mode == CUSTOM and look.dimAlpha or 1
-        if state.dim ~= alpha then
-            overlay:SetAlpha(alpha)
-            state.dim = alpha
-        end
-    end
-    return painted
+    return PaintDim(health, state, state.styled and state.look.dimAlpha) and painted
 end
 
 local function OnUpdateBadge(badge)
@@ -220,7 +228,7 @@ local function PaintOutline(health, state)
     if visual.borderSize ~= size or size > 0 and visual.borderColor ~= hex then
         Style.PaintBorder(visual, health, size, hex)
     end
-    local override = publicTarget and selected == true or nil
+    local override = publicTarget and (selected == true or plan.hideTarget and target == true) or nil
     if override ~= state.highlightSelection then
         state.highlightSelection = override
         local painted = PaintBorder(health, state, false)
@@ -296,15 +304,7 @@ end
 local function Restore(health, state)
     state.highlight, state.revision, state.hideBackground = nil, nil, false
     local restored = RestoreBorder(health, state)
-    local overlay = health.deselectedOverlay
-    if state.dim and state.dim ~= 1 then
-        if Writable(overlay) then
-            overlay:SetAlpha(1)
-            state.dim = nil
-        else
-            restored = false
-        end
-    end
+    if not PaintDim(health, state) then restored = false end
     if state.background ~= nil and not PaintBackground(health, state, false) then restored = false end
     local badge = state.badge
     if badge and RestoreBorder(badge, badges[badge], true) then
@@ -320,17 +320,19 @@ local function Restore(health, state)
     -- Only a completely restored border can hand its record back. Hooks
     -- continue to look up active ownership in plates, even on a pooled bar.
     state.uf, state.outline, state.levelBadge = nil, nil, nil
-    state.dim, state.highlightSelection, state.mouseover, state.aggro = nil, nil, nil, nil
+    state.highlightSelection, state.mouseover, state.aggro = nil, nil, nil
     if not used and next(plates) == nil then Selection.inUse = false end
 end
 
 -- Fills what one plate type's plates get from its bar settings; true while that changes plates.
-local function ConfigureLook(look, bars, side, skin)
+local function ConfigureLook(look, bars, scope, skin)
+    local side = Kinds.Side[scope]
     local nativeOff = not skin and bars.barsOverride == true
     local off = (skin or nativeOff) and Style.OutlineOff(bars, side)
     look.border = skin and bars.selectionBorder or KEEP
     look.dim = skin and bars.selectionDim or KEEP
-    look.dimAlpha = (bars.selectionDimPercent or 50) / 100
+    local alpha = skin and Style.Decor.DimAlpha(bars, scope) or 1
+    look.dimAlpha = (look.dim ~= KEEP or alpha ~= 1) and alpha or nil
     look.nativeOff, look.off, look.hideAll = nativeOff, off, bars.hideHealthBarBorders == true
     look.plan = skin and not off and Style.CompileHighlights(bars) or nil
     look.aggro = side == "enemy" and bars.enemy == true and look.plan and look.plan.aggro and true or false
@@ -338,7 +340,7 @@ local function ConfigureLook(look, bars, side, skin)
     -- Profiles saved before these settings existed have no colors yet.
     look.targetRGB = { NS.RGB(bars.selectionTargetColor or "ffffff") }
     look.focusRGB = { NS.RGB(bars.selectionFocusColor or "ff66ff") }
-    look.active = look.border ~= KEEP or look.dim ~= KEEP or look.plan ~= nil
+    look.active = look.border ~= KEEP or look.dimAlpha ~= nil or look.plan ~= nil
     return look.active or look.hideAll or off or look.hideBackground
 end
 
@@ -347,7 +349,7 @@ function Selection.Configure(settings, healthEvents)
     used, mouseoverUsed, Selection.aggroEnabled = false, false, healthEvents == true
     for _, scope in ipairs(Kinds.List) do
         local look = looks[scope]
-        if ConfigureLook(look, settings[scope], Kinds.Side[scope], Kinds.Skinned[scope]) then used = true end
+        if ConfigureLook(look, settings[scope], scope, Kinds.Skinned[scope]) then used = true end
         Selection.highlights[scope] = look.plan ~= nil
         mouseoverUsed = mouseoverUsed or look.plan ~= nil and look.plan.mouseover and true or false
         Selection.aggroEnabled = Selection.aggroEnabled or look.aggro
@@ -402,7 +404,7 @@ function Selection.Apply(health, styled, uf, scope, outline, size, color)
             Style.PaintBorder(outline, health, off and 0 or size, color)
         end
         state.highlight = highlight
-        if state.mode == CUSTOM or state.highlight and (plan.target or plan.focus) then Hook(health) end
+        if state.mode == CUSTOM or state.highlight and (plan.target or plan.focus or plan.hideTarget) then Hook(health) end
         if state.highlight then
             state.mouseover = plan.mouseover and uf and private.Mouseover.IsHovered(uf)
             state.aggro = look.aggro and uf and ReadAggro(uf.unit)

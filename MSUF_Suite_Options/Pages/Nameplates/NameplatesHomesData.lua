@@ -495,7 +495,7 @@ rules.highlightBorders = {
     ["Border thickness and order"] = "*HighlightBorderSize *SelectionBorder *HighlightPriority *HighlightOrder",
 }
 rules.targetBorder = {
-    ["Target border"] = "*TargetPatternTexture *TargetPatternAlpha *SelectionTargetColor *HighlightTarget",
+    ["Target border"] = "*TargetPatternTexture *TargetPatternAlpha *SelectionTargetColor *HighlightTarget *HideTargetBorder",
 }
 rules.focusBorder = {
     ["Focus border"] = "*FocusPatternTexture *FocusPatternAlpha *SelectionFocusColor *HighlightFocus",

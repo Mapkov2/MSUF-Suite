@@ -268,6 +268,23 @@ function Tools.SampleShown(ui, key)
 end
 function Tools.SampleActive(ui, key) return SAMPLE_BY_KEY[key].read(ui) == true end
 
+-- Match the preview to the slider being edited. The normal setting write paints the result.
+function Tools.OpacitySample(ui, key)
+    if not ui or ui.groupPreviewEnabled or P.Combat() then return end
+    if key == "enemyPlayerOpacity" or key == "enemyNpcOpacity" then
+        local player = key == "enemyPlayerOpacity"
+        if ui.enemyPlayer ~= player then
+            BeginCustomSample(ui)
+            SetType(ui, nil, player)
+        end
+    else
+        local sample = key:match("FadeOutOfCombat$") and "oocSample" or "pullSample"
+        BeginCustomSample(ui)
+        State().Release(ui)
+        SAMPLE_BY_KEY[sample].write(ui, true)
+    end
+end
+
 -- Sets one sample switch (on: true or false).
 function Tools.SetSample(ui, key, on)
     local state = SAMPLE_BY_KEY[key]

@@ -429,6 +429,7 @@ B.Section(id, "frameOutline", "Frame outline", {
 B.Section(id, "highlightBorders", "Highlight borders", {
     B.Choice("castTargetHighlightStyle", "Cast target highlight style", 1, { "Suite", "Blizzard" }),
     B.Bool("highlightTarget", "Target", false),
+    B.Bool("hideTargetBorder", "Target border", false),
     B.Bool("highlightFocus", "Focus", false),
     B.Bool("highlightAggro", "Aggro", false),
     B.Bool("highlightAggroOverride", "Custom", false),
@@ -439,6 +440,7 @@ B.Section(id, "highlightBorders", "Highlight borders", {
     B.Color("highlightAggroColor", "Aggro border color", "ff5252"),
     B.Color("highlightMouseoverColor", "Mouseover border color", "ffffff"),
 })
+NS.SuiteCatalog[id].rules.hideTargetBorder.hidden = true
 NS.SuiteCatalog[id].rules.highlightOrder.hidden = true
 NS.SuiteCatalog[id].rules.highlightAggroOverride.hidden = true
 

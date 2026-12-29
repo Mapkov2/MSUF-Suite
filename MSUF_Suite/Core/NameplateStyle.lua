@@ -441,7 +441,7 @@ function Style.TargetConfig(config, barSettings, side)
         atlas = not TARGET_SHAPES[config.enemyTargetStyle or 1]
             and Style.TargetAtlases[config.enemyTargetStyle == 15 and 8 or (config.enemyTargetStyle or 1) - 1] or nil,
         color = config.enemyTargetColor or "ffffff",
-        hideBorder = Style.OutlineOff(barSettings or config, side or "enemy"),
+        hideBorder = config.hideTargetBorder or Style.OutlineOff(barSettings or config, side or "enemy"),
     }
 end
 
@@ -669,7 +669,6 @@ function Style.BarSettings(view, shared)
     if view.highlightAggroOverride then settings.highlightAggroColor = nil end
     return setmetatable(settings, { __index = view })
 end
-
 local HIGHLIGHT_KEYS = { "target", "focus", "aggro", "mouseover" }
 
 function Style.HighlightOrder(order)
@@ -699,8 +698,9 @@ function Style.CompileHighlights(config, sample)
     local focus = (config.highlightFocus or sample == "focus") and (config.selectionFocusColor or "ff66ff")
     local aggro = (sample == "aggro" or Style.AggroHighlightEnabled(config)) and (config.highlightAggroColor or "ff5252")
     local mouseover = (config.highlightMouseover or sample == "mouseover") and (config.highlightMouseoverColor or "ffffff")
-    if target or focus or aggro or mouseover then
-        return { target = target, focus = focus, aggro = aggro, mouseover = mouseover,
+    local hideTarget = config.hideTargetBorder and not target and config.selectionBorder ~= 3
+    if target or focus or aggro or mouseover or hideTarget then
+        return { target = target, focus = focus, aggro = aggro, mouseover = mouseover, hideTarget = hideTarget,
             size = config.highlightBorderSize or 2,
             order = config.highlightPriority and Style.HighlightOrder(config.highlightOrder) or nil }
     end

@@ -67,6 +67,7 @@ EXTRA = {
     "suite_shapes_page_contract.lua": [["Mainline", str(host)] for host in (MSUF_70, MSUF_80)],
     # The All nameplates tab; the six Layout orders need 8.0's core columns.
     "suite_nameplates_looks_page_contract.lua": [[flavor, str(host)] for host in (MSUF_70, MSUF_80) for flavor in FLAVORS],
+    "suite_nameplates_looks_contract.lua": DEFAULT_AND_FOREVER,
     "suite_nameplates_friendly_visibility_contract.lua": DEFAULT_AND_FOREVER,
     "suite_catalog_range_contract.lua": BOTH_CLIENTS,
     "suite_nameplates_friendly_rollback_contract.lua": DEFAULT_AND_FOREVER,

@@ -610,8 +610,13 @@ do
     ns.NameplateStyle.PaintHighlight = function(_, hex) assert(hex == "ffffff") end
     Load("Mouseover")
     local mouseEvent
-    p.Mouseover.Bind({ config = plateSupport.NameplateConfig(ns, { look = 3, enemy = true, mouseoverHighlight = true, mouseoverHighlightColor = "ffffff" }),
-        context = { Event = function(_, _, callback) mouseEvent = callback end } })
+    local clock = plateSupport.Clock()
+    local module = { active = true, config = plateSupport.NameplateConfig(ns,
+        { look = 3, enemy = true, mouseoverHighlight = true, mouseoverHighlightColor = "ffffff" }) }
+    ns.Dispatch = function(callback, ...) return callback(...) end
+    module.context = plateSupport.ModuleTimers(root, {}, ns)("nameplates", module,
+        { Event = function(_, _, callback) mouseEvent = callback end })
+    p.Mouseover.Bind(module)
     plates.mouseover = { UnitFrame = frame }
     p.Mouseover.Configure()
     assert(hover.shown and hover.mask == backdropMask,
@@ -621,7 +626,8 @@ do
         error("reused hover highlight looked up SlantedHealth." .. key)
     end })
     plates.mouseover = nil
-    mouseEvent()
+    clock.Advance(.05)
+    assert(not hover.shown, "the masked highlight stayed visible after a silent exit")
     plates.mouseover = hoveredPlate
     mouseEvent()
     assert(hover.shown and hover.mask == backdropMask)
