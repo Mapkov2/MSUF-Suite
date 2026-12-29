@@ -123,23 +123,17 @@ InCombatLockdown = function() return lockdown end
 wipe = function(list) for key in pairs(list) do list[key] = nil end return list end
 
 -- The real loot roll catalog: rules, offset elements and defaults.
-local catalog, B = { SuiteCatalog = {}, Text = function(text) return text end, AnchorLabels = { "Center" } }, {}
-local function Rule(key, label, default, minimum, maximum)
-    return { key = key, label = label, default = default, min = minimum, max = maximum }
+local catalog = { Text = function(text) return text end }
+assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", catalog)
+local B = catalog.CatalogBuild
+catalog.AddQoLVisualStyle = function(id)
+    B.Add(id, B.Choice("look", "Style", 1, { "Midnight Blue" }))
 end
-B.Number = Rule
-function B.Bool(key, label, default) return Rule(key, label, default == true) end
-function B.Choice(key, label, default) return Rule(key, label, default) end
-function B.Font(key, label) return Rule(key, label, "") end
-function B.Tooltip(rule, text) rule.tooltip = text return rule end
-function B.Module(id) catalog.SuiteCatalog[id] = { rules = {} } end
-function B.Add(id, rule) catalog.SuiteCatalog[id].rules[rule.key] = rule end
-function B.Section(id, _, _, list) for _, rule in ipairs(list) do B.Add(id, rule) end end
-catalog.CatalogBuild = { ForAddon = function() return B end }
-catalog.AddQoLVisualStyle = function(id) B.Add(id, Rule("look", "MSUF style", 1)) end
 catalog.AddQoLTextStyle = function() end
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/LootRolls.lua"))("MSUF_Suite", catalog)
 local rules = catalog.SuiteCatalog.lootRolls.rules
+local anchor = assert(rules.frameAnchor, "missing loot roll frame anchor")
+assert(anchor.hidden and anchor.default == "" and anchor.maxLength == 160, "invalid loot roll frame anchor")
 local config = {}
 for key, rule in pairs(rules) do config[key] = rule.default end
 for _, element in ipairs(catalog.LootRollElements) do
