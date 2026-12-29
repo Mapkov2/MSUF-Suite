@@ -2552,9 +2552,12 @@ Section("Retail first open tabs and recycled statistics headers", function()
     AchievementStatTemplateMixin, AchievementFrameStats_UpdateDataProvider = nil, nil
 end)
 
--- Native pagers can receive secret Booleans. Paint their glyphs using the
--- public state available during the skin pass without binding script events.
+-- Native pagers can receive secret Booleans, which OnEnable and OnDisable
+-- scripts would make the client refuse. Their glyphs follow the methods.
 Section("glyph buttons can keep a native enabled state", function()
+    for _, file in ipairs({ "PublicWidgetParts.lua", "PublicWidgetSkin.lua" }) do
+        assert(loadfile(skin .. "Rendering/" .. file))("MSUF_Suite_Skin", NS)
+    end
     local glyph = { shown = false }
     function glyph:SetPoint() end
     function glyph:SetText(text) self.text = text end
@@ -2565,10 +2568,15 @@ Section("glyph buttons can keep a native enabled state", function()
     function button:GetObjectType() return "Button" end
     function button:GetName() return "ContractNextPageButton" end
     function button:IsEnabled() return self.enabled end
+    function button:Enable() self.enabled = true end
+    function button:Disable() self.enabled = false end
+    function button:SetEnabled(enabled) self.enabled = enabled end
     function button:CreateFontString() return glyph end
     function button:HookScript(script, callback) self.hooks[script] = callback end
     local window = Frame("ContractPagerWindow", { button })
-    local applyButton, getColor = NS.ControlSkin.ApplyButton, NS.Theme.GetColor
+    local applyButton, getColor, isSecret = NS.ControlSkin.ApplyButton, NS.Theme.GetColor, issecretvalue
+    local secret = setmetatable({}, { __eq = function() error("contract: compared a secret enabled state") end })
+    issecretvalue = function(value) return rawequal(value, secret) end
     NS.ControlSkin.ApplyButton = function() return {} end
     -- Colors read back as their theme role names.
     NS.Theme.GetColor = function(role) return role end
@@ -2583,9 +2591,30 @@ Section("glyph buttons can keep a native enabled state", function()
         button.enabled = false
         listener(nil, "theme")
         Expect(glyph.role == "muted", "a theme repaint brightened a disabled pager's arrow")
+        -- Blizzard_ArchaeologyUI.lua and Blizzard_Calendar.lua do this per page.
+        button:Enable()
+        Expect(glyph.role == "accentBright", "a pager Blizzard enabled kept its muted arrow")
+        button:Disable()
+        Expect(glyph.role == "muted", "a pager Blizzard disabled on its last page kept a bright arrow")
+        button:SetEnabled(true)
+        Expect(glyph.role == "accentBright", "a pager enabled by SetEnabled kept its muted arrow")
+        local reports = #reported
+        button:SetEnabled(secret)
+        Expect(rawequal(button.enabled, secret) and #reported == reports, "a secret enabled state raised in the glyph")
+        button:Disable()
+        -- The same button reached again by the pass is observed once.
+        local paints, paint = 0, glyph.SetTextColor
+        function glyph:SetTextColor(role) paints = paints + 1; paint(self, role) end
+        GenericWindows.ApplyFrame(window, "pager-glyph", MODE)
+        paints = 0
+        button:Enable()
+        Expect(paints == 1, "one enable painted the arrow " .. paints .. " times")
+        GenericWindows.Disable("pager-glyph")
+        button:Disable()
+        Expect(paints == 1 and not glyph.shown, "a released arrow still followed its button")
     end)
     GenericWindows.Disable("pager-glyph")
-    NS.ControlSkin.ApplyButton, NS.Theme.GetColor = applyButton, getColor
+    NS.ControlSkin.ApplyButton, NS.Theme.GetColor, issecretvalue = applyButton, getColor, isSecret
     assert(ok, message)
 end)
 

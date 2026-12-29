@@ -24,7 +24,7 @@ local FadeDialogBorderChrome = Shared.FadeDialogBorderChrome
 local FadeChrome = Shared.FadeChrome
 local FadeAtlasRegions = Shared.FadeAtlasRegions
 local EnsureThemeListener = Shared.EnsureThemeListener
-local GlyphColor = Shared.GlyphColor
+local GlyphColor, WatchGlyph = Shared.GlyphColor, Shared.WatchGlyph
 
 local nativeArtButtons = Kit.WeakSet()
 
@@ -384,6 +384,7 @@ local function ShowGlyph(button, owner, glyphText)
     glyph:SetText(glyphText)
     glyph:SetTextColor(GlyphColor(button, glyphRole))
     glyph:Show()
+    if glyphRole == "accentBright" then WatchGlyph(button) end
     EnsureThemeListener()
 end
 

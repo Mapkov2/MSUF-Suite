@@ -337,13 +337,30 @@ local function GlyphColor(button, role)
     return NS.Theme.GetColor(role)
 end
 
+local function PaintGlyph(ownerState, button, glyph)
+    glyph:SetTextColor(GlyphColor(button, ownerState.glyphRoles[button] or "accentBright"))
+end
+
 local function RecolorText()
     for _, ownerState in pairs(ownerStates) do
         if ownerState.textColors then Kit.RefreshTextColors(ownerState.textColors) end
-        for button, glyph in pairs(ownerState.glyphs) do
-            glyph:SetTextColor(GlyphColor(button, ownerState.glyphRoles[button] or "accentBright"))
-        end
+        for button, glyph in pairs(ownerState.glyphs) do PaintGlyph(ownerState, button, glyph) end
     end
+end
+
+-- Blizzard enables and disables a pager's buttons on every page.
+local watchedGlyphs = Kit.WeakSet()
+local function OnGlyphButtonEnabled(button)
+    for _, ownerState in pairs(ownerStates) do
+        local glyph = ownerState.active and ownerState.glyphs[button]
+        if glyph then PaintGlyph(ownerState, button, glyph) end
+    end
+end
+
+local function WatchGlyph(button)
+    if watchedGlyphs[button] then return end
+    watchedGlyphs[button] = true
+    NS.PublicWidgets.WatchEnabled(button, OnGlyphButtonEnabled)
 end
 
 -- Repaints the glyphs and parchment labels, once per frame of settings
@@ -601,6 +618,7 @@ NS.GenericWindowsShared = {
     EnsureThemeListener = EnsureThemeListener,
     PaintParchmentLabels = PaintParchmentLabels,
     GlyphColor = GlyphColor,
+    WatchGlyph = WatchGlyph,
     DeactivateOwner = DeactivateOwner,
 }
 
