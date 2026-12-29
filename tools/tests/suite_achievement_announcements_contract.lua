@@ -284,6 +284,56 @@ clock.Advance(4.1)
 assert(banner.title.text == "Quest 44" and banner.subtitle.text == "QUEST ACCEPTED",
     "the toggle suppressed a quest subtitle")
 
+-- A source change drops pending entries before the hold or fade can advance.
+local config = banner.config
+config.scenario = true
+banner:Refresh()
+ctx.events.QUEST_ACCEPTED(banner, "QUEST_ACCEPTED", 45)
+ctx.events.PLAYER_LEVEL_UP(banner, "PLAYER_LEVEL_UP", 28)
+ctx.events.SCENARIO_COMPLETED(banner, "SCENARIO_COMPLETED")
+subzone = "The Coreway"
+ctx.events.ZONE_CHANGED(banner, "ZONE_CHANGED")
+clock.Frame()
+assert(#banner.queue == 4 and banner.queue[4].title == subzone)
+config.quests, config.scenario, config.zone = false, false, false
+banner:Refresh()
+assert(#banner.queue == 1 and banner.queue[1].kind == "level", "disabled quests, scenarios or zones stayed queued")
+ctx.events.QUEST_TURNED_IN(banner, "QUEST_TURNED_IN", 46)
+assert(#banner.queue == 1, "disabled quest was newly queued")
+clock.Advance(4.1)
+assert(banner.title.text == "LEVEL 28" and banner.host.shown)
+config.quests, config.animateBanner = true, true
+banner:Refresh()
+ctx.events.PLAYER_LEVEL_UP(banner, "PLAYER_LEVEL_UP", 29)
+ctx.events.QUEST_ACCEPTED(banner, "QUEST_ACCEPTED", 47)
+clock.Advance(4.1)
+assert(banner.leave:IsPlaying() and #banner.queue == 2)
+config.level, config.animateBanner = false, false
+banner:Refresh()
+assert(banner.title.text == "Quest 47" and #banner.queue == 0, "ending a fade displayed a disabled level banner")
+
+-- A replacement toast shares its kind with direct quests but needs both switches.
+EventToastManagerFrame = Widget(UIParent)
+function EventToastManagerFrame:DisplayToast(info) self.currentDisplayingToast = { toastInfo = info } end
+config.eventToasts = true
+banner:Refresh()
+clock.Advance(2)
+EventToastManagerFrame:DisplayToast({ eventType = Enum.EventToastEventType.QuestTurnedIn, title = "Quest toast", eventToastID = 48 })
+ctx.events.QUEST_ACCEPTED(banner, "QUEST_ACCEPTED", 49)
+EventToastManagerFrame:DisplayToast({ eventType = 25, title = "Flight point", eventToastID = 50 })
+ctx.events.QUEST_TURNED_IN(banner, "QUEST_TURNED_IN", 51)
+assert(#banner.queue == 4 and banner.queue[1].key == "toast:48" and banner.queue[3].kind == "notice")
+S.editMode, config.eventToasts = true, false
+banner:Refresh()
+assert(#banner.queue == 2 and banner.queue[1].title == "Quest 49" and banner.queue[2].title == "Quest 51"
+    and EventToastManagerFrame.parent == UIParent, "toast opt-out dropped direct quests or retained a toast")
+clock.Advance(3)
+S.editMode = false
+banner:Refresh()
+assert(banner.title.text == "Quest 49" and #banner.queue == 1)
+clock.Advance(4.1)
+assert(banner.title.text == "Quest 51" and #banner.queue == 0)
+
 -- New unrelated alerts never acquire a per-frame polling loop.
 for _, object in ipairs({ banner.host, first, second, overflow }) do assert(not object.OnUpdate) end
 print("achievement scalar delivery, native fallback, combat queue, toggles and replay budget passed")

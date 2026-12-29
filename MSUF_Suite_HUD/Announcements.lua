@@ -138,12 +138,8 @@ function M:Next()
     Display(self, table.remove(self.queue, 1))
 end
 
-local function ClearKind(self, kind)
-    if self.current and self.current.kind == kind then Art.StopGleam(self.art) end
-    for i = #self.queue, 1, -1 do
-        if self.queue[i].kind == kind then table.remove(self.queue, i) end
-    end
-    if not self.current or self.current.kind ~= kind then return end
+local function ClearCurrent(self)
+    Art.StopGleam(self.art)
     self.context:Cancel(Dismiss)
     self.enter:Stop()
     self.leave:Stop()
@@ -152,6 +148,13 @@ local function ClearKind(self, kind)
         self.host:Hide()
         self:Next()
     end
+end
+
+local function ClearKind(self, kind)
+    for i = #self.queue, 1, -1 do
+        if self.queue[i].kind == kind then table.remove(self.queue, i) end
+    end
+    if self.current and self.current.kind == kind then ClearCurrent(self) end
 end
 
 local function ActiveScenario()
@@ -510,6 +513,19 @@ local function NativeSignature(c)
         .. tostring(c.achievements) .. ":" .. tostring(c.level) .. ":" .. tostring(c.scenario)
 end
 
+local SOURCE_SETTING = { quest = "quests", achievement = "achievements", notice = "eventToasts" }
+
+local function PruneQueue(self)
+    local c, queue = self.config, self.queue
+    for i = #queue, 1, -1 do
+        local item = queue[i]
+        -- A toast also needs its own switch, even when its kind is still enabled.
+        if not c[SOURCE_SETTING[item.kind] or item.kind] or (not c.eventToasts and item.key and item.key:find("^toast:")) then
+            table.remove(queue, i)
+        end
+    end
+end
+
 local EVENTS = {
     "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA",
     "QUEST_ACCEPTED", "QUEST_TURNED_IN", "PLAYER_LEVEL_UP", "SCENARIO_COMPLETED",
@@ -533,15 +549,17 @@ end
 function M:Refresh()
     Art.StopGleam(self.art)
     Theme(self)
+    local signature = NativeSignature(self.config)
+    local sourcesChanged = self.nativeSignature ~= signature
+    if sourcesChanged then PruneQueue(self) end
     if self.config.animateBanner == false then
         local dismissing = self.leave:IsPlaying()
         self.enter:Stop()
         self.leave:Stop()
         if dismissing then FinishBanner(self) end
     end
-    local signature = NativeSignature(self.config)
-    if self.nativeSignature ~= signature then
-        if not self.config.achievements then ClearKind(self, "achievement") end
+    if sourcesChanged then
+        if not self.config.achievements and self.current and self.current.kind == "achievement" then ClearCurrent(self) end
         NativeAnnouncements(self)
         self.nativeSignature = signature
     end
