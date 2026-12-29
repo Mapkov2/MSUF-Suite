@@ -389,10 +389,20 @@ function HostBridge.NPCKindColor(kind)
     if colors and colors.GetNPCColor then return colors.GetNPCColor(kind) end
 end
 
+-- Reuse only the conversion. Always read and validate the current host color.
+local floor, format = math.floor, string.format
+local lastR, lastG, lastB, lastHex
 function HostBridge.NPCKindHex(kind)
     local r, g, b = HostBridge.NPCKindColor(kind)
-    if not (Suite.Finite(r) and Suite.Finite(g) and Suite.Finite(b)) then return nil end
-    return ("%02x%02x%02x"):format(math.floor(r * 255 + .5), math.floor(g * 255 + .5), math.floor(b * 255 + .5))
+    local finite = Suite.Finite
+    if not (finite(r) and finite(g) and finite(b)) then return nil end
+    if r == lastR and g == lastG and b == lastB then return lastHex end
+    local hex = format("%02x%02x%02x", floor(r * 255 + .5), floor(g * 255 + .5), floor(b * 255 + .5))
+    lastR = r
+    lastG = g
+    lastB = b
+    lastHex = hex
+    return hex
 end
 
 -- A nameplate role's fill color for a sample (the preview): the unit frames'

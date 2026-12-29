@@ -105,4 +105,31 @@ Check(bridge.NPCNameColor("enemy") == 0.1 and kind == "enemy", "preview kind use
 dead, reaction = false, { secret = true }
 Check(bridge.NPCNameColor("nameplate1") == nil, "unknown reaction leaves the inherited text color")
 Check(bridge.NPCNameColor({ secret = true }) == nil, "secret unit rejected before lookup")
+-- Only the encoding may be reused. A kind's live palette can change at any time.
+do
+    local reads, formats, r, g, b = 0, 0, .1, .2, .3
+    MSUF_NS.Public.Colors.GetNPCColor = function()
+        reads = reads + 1
+        return r, g, b
+    end
+    local oldHook, mask, count = debug.gethook()
+    debug.sethook(function()
+        if debug.getinfo(2, "f").func == string.format then formats = formats + 1 end
+    end, "c")
+    local first = bridge.NPCKindHex("enemy")
+    local again = bridge.NPCKindHex("enemy")
+    debug.sethook(oldHook, mask, count)
+    Check(first == "1a334d" and again == first and reads == 2, "read the live palette before using the encoding")
+    Check(formats <= 1, "identical NPC color formatted twice")
+    r = .5
+    Check(bridge.NPCKindHex("enemy") == "80334d", "red changed in the same profile")
+    g = 1
+    Check(bridge.NPCKindHex("enemy") == "80ff4d", "green changed in the same profile")
+    b = 0
+    Check(bridge.NPCKindHex("enemy") == "80ff00", "blue changed in the same profile")
+    b = { secret = true }
+    Check(bridge.NPCKindHex("enemy") == nil, "secret component returned a stale NPC color")
+    b = 0
+    Check(bridge.NPCKindHex("npcRegular") == "80ff00" and reads == 7, "palette recovery on another kind")
+end
 print("Suite nameplate host settings: " .. checks .. " checks passed")
