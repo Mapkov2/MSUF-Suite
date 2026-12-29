@@ -276,6 +276,21 @@ function Layout.PaintCastTime(sample, animate, showElapsed)
     end
 end
 
+-- Blizzard scales the icons of an aura row, never the list they sit in (NamePlateAurasMixin:RefreshList): the aura icon size
+-- must not move the row. Runs after the sample's aura filter has chosen the icons.
+function Layout.SizeAuraIcons(s)
+    for _, row in ipairs({ s.auras, s.buffs, s.control }) do
+        local scale, count = row.iconScale, 0
+        for _, slot in ipairs(row.icons) do
+            slot.edge:SetScale(scale)
+            slot.icon:SetScale(scale)
+            if slot.stack then slot.stack:SetScale(scale) end
+            if slot.edge:IsShown() then count = count + 1 end
+        end
+        if count > 0 then row:SetSize((count * 24 - 2) * scale, 22 * scale) end
+    end
+end
+
 function Layout.PrioritizeHandles(s)
     if s.static then return end
     -- Overlapping text and icons should win a click over the bar they decorate.

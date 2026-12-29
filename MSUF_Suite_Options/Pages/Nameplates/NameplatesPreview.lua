@@ -330,7 +330,7 @@ local function Metrics(editor, s, m)
     m.style = Style.NativeStyleValue(selectedStyle)
     m.classic = Style.ClassicNativePlate(selectedStyle)
     m.forever = P.Suite.Client.isForever
-    m.friendlyNPC = scope == "friendlyNpc"
+    m.friendlyNPC, m.player = scope == "friendlyNpc", scope == "friendly" or scope == "enemy" and editor.enemyPlayer == true
     m.npcWorldName = m.friendlyNPC and Get(m, "friendlyNPCs") == 4
     local friendlyDisplay = Get(m, "friendlyNamesOnly")
     m.groupOnly = not m.skinDisabled and prefix == "friendly" and not m.friendlyNPC
@@ -446,7 +446,10 @@ local function RenderVisibility(editor, s, m)
     local styled = m.styled
     for index, frame in ipairs({ s.buffs, s.auras, s.control }) do
         local key = model.Prefix(scope, model.NativeRows[index])
-        frame:SetScale(auraScale * (m.plateAuraRatio or 1) * (styled and view[key .. "Scale"] or 100) / 100)
+        -- A player's one control icon scales with its frame (LossOfControlFrame), every other row only by its icons.
+        local whole = frame == s.control and m.player
+        frame.iconScale = whole and 1 or auraScale
+        frame:SetScale((whole and auraScale or 1) * (m.plateAuraRatio or 1) * (styled and view[key .. "Scale"] or 100) / 100)
         frame:SetAlpha((styled and view[key .. "Alpha"] or 100) / 100)
         frame:SetFrameLevel(s.cell:GetFrameLevel() + (styled and view[key .. "Layer"] or 0) + 1)
     end
@@ -754,6 +757,7 @@ local function Render(editor, s)
     P.NameplatesPreviewDecor.ExtraText(editor, s, m)
     P.NameplatesAdvancedAuras.Render(editor, s, m)
     Extras().Paint(editor, s, m, mouseover)
+    P.NameplatesPreviewLayout.SizeAuraIcons(s)
     P.NameplatesPreviewLayout.PrioritizeHandles(s)
 end
 

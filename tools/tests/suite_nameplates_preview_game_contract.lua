@@ -1,0 +1,182 @@
+-- The Nameplates preview shows and stores what the game draws. Runs the page in MSUF 8.0's menu on both clients; anchors
+-- resolve to places as in the client.
+local root = assert(arg[1]):gsub("\\", "/")
+local host = root .. "/../MidnightSimpleUnitFrames-8.0"
+local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
+local ID = "nameplates"
+
+local RATIO = { LEFT = { 0, .5 }, RIGHT = { 1, .5 }, TOP = { .5, 1 }, BOTTOM = { .5, 0 }, CENTER = { .5, .5 },
+    TOPLEFT = { 0, 1 }, TOPRIGHT = { 1, 1 }, BOTTOMLEFT = { 0, 0 }, BOTTOMRIGHT = { 1, 0 } }
+
+-- The low and high edge of a region on one axis (1 = x, 2 = y), in screen pixels.
+local function Edges(region, axis)
+    local scale = region:GetEffectiveScale()
+    local size = ((axis == 1 and region.width or axis == 2 and region.height) or 0) * scale
+    local low, high, start
+    for index = 1, region:GetNumPoints() do
+        local point, relative, relativePoint, x, y = region:GetPoint(index)
+        local a, b = Edges(relative or region:GetParent(), axis)
+        local target = a + (b - a) * RATIO[relativePoint or point][axis] + ((axis == 1 and x or axis == 2 and y) or 0) * scale
+        local ratio = RATIO[point][axis]
+        if ratio == 0 then low = target elseif ratio == 1 then high = target end
+        start = start or target - size * ratio
+    end
+    if low and high then return low, high end
+    start = start or 0
+    return start, start + size
+end
+
+local function InstallWidgets(world)
+    local methods = world.widgets.Methods
+    for _, name in ipairs({ "SetStartPoint", "SetEndPoint", "SetThickness", "SetTextHeight", "SetPointsOffset", "ClearTextureSlice",
+        "AddMaskTexture", "RemoveMaskTexture", "SetVertexOffset", "SetGradient" }) do
+        if not methods[name] then methods[name] = function(self, ...) self[name .. "Args"] = { ... } end end
+    end
+    function methods:CreateMaskTexture() return self:CreateTexture() end
+    function methods:GetUnboundedStringWidth() return self:GetStringWidth() end
+    function methods:IsVisible()
+        local parent = self:GetParent()
+        return self:IsShown() and (not parent or parent:IsVisible())
+    end
+    function methods:GetCenter()
+        local left, right = Edges(self, 1)
+        local bottom, top = Edges(self, 2)
+        local scale = self:GetEffectiveScale()
+        return (left + right) / 2 / scale, (bottom + top) / 2 / scale
+    end
+end
+
+local function OpenPage(flavor)
+    local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, beforeCore = InstallWidgets })
+    local env, input = mw.env, { x = 400, y = 300 }
+    env.C_SpecializationInfo = { GetSpecialization = function() return 1 end,
+        GetSpecializationInfo = function() return flavor == "Forever" and 1482 or 71, "Fixture specialization" end }
+    env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
+    env.GetCurrentKeyBoardFocus = function() return nil end
+    env.IsControlKeyDown, env.IsAltKeyDown = function() return false end, function() return false end
+    env.IsShiftKeyDown = function() return false end
+    env.GetCursorPosition = function() return input.x, input.y end
+    env.IsMouseButtonDown = function() return input.pressed == true end
+    env.C_NamePlate = { GetNamePlates = function() return {} end, GetNamePlateForUnit = function() end }
+    env.AbbreviateLargeNumbers = function(value) return math.floor(value / 1000) .. "K" end
+    env.C_AddOns = {
+        GetAddOnMetadata = function() end,
+        IsAddOnLoaded = function(name)
+            local loaded = name:find("^MSUF") ~= nil or name:find("^MidnightSimpleUnitFrames") ~= nil
+            return loaded, loaded
+        end,
+        DoesAddOnExist = function(name) return name:find("^MSUF_Suite") ~= nil end,
+        GetAddOnEnableState = function() return 2 end, LoadAddOn = function() return false, "MISSING" end,
+        GetNumAddOns = function() return 0 end,
+    }
+    env.C_CVar.GetCVar = function() return "1" end
+    env.GetCVarNumberOrDefault = function() return 0 end
+    env.C_GameRules = { IsGameRuleActive = function() return false end }
+    local function Load(addon, namespace)
+        local file = assert(io.open(root .. "/" .. addon .. "/" .. addon .. "_Mainline.toc", "rb"))
+        local source = file:read("*a")
+        file:close()
+        for line in source:gmatch("[^\r\n]+") do
+            if line:sub(1, 1) ~= "#" then
+                local ok, message = mw.world:LoadFile(root .. "/" .. addon .. "/" .. line:gsub("\\", "/"), addon, namespace)
+                assert(ok, tostring(message))
+            end
+        end
+    end
+    Load("MSUF_Suite", {})
+    local P = {}
+    assert(env.MSUFSuite.Database.Initialize(nil))
+    env.MSUFSuite.Suite.Config(ID).enabled = true
+    dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
+    Load("MSUF_Suite_Options", P)
+    P.PreviewSnap.SetEnabled(false) -- a snap would round the way to another part's edge
+    assert(mw.M.SelectPage("suite_nameplates"))
+    mw:RunTimers(1000)
+    local page = { mw = mw, P = P, env = env, input = input, flavor = flavor }
+    -- Writes the settings, opens the plate type and returns its editor and sample.
+    function page.Show(scope, values)
+        if values then assert(P.SetMany(ID, values)) end
+        assert(P.NameplatesWorkspace.Open(scope))
+        mw:RunTimers(1000)
+        local ui = P.NameplatesWorkspace.ui.preview
+        ui:Paint()
+        return ui, assert(ui.samplesByPrefix[ui.sampleKind])
+    end
+    return page
+end
+
+local function Near(value, want, message)
+    assert(math.abs(value - want) < .01, ("%s: %.2f instead of %.2f"):format(message, value, want))
+end
+
+-- Blizzard scales each aura icon, never the list it sits in (NamePlateAurasMixin:RefreshList). So the icon size changes the
+-- icons alone: a row keeps its distance to the plate, and its stored offset counts in plate units. Only the one control icon
+-- of a player scales with its frame (NamePlateAurasMixin:RefreshLossOfControl).
+local ROWS = { { "auras", "Auras" }, { "buffs", "Buffs" }, { "control", "ControlAura" } }
+local function CheckAuraRows(page)
+    local P, input = page.P, page.input
+    local function Icon(s, row)
+        local cell, slot = s.cell:GetEffectiveScale(), s[row].icons[1].edge
+        local left, right = Edges(slot, 1)
+        local bottom, top = Edges(slot, 2)
+        return left / cell, bottom / cell, (right - left) / cell, top / cell
+    end
+    for _, percent in ipairs({ 100, 140, 70 }) do
+        local size = percent / 100
+        local values = { enemyLook = 4, enemy = true, auraScaleMode = 2, auraScalePercent = percent, enemyNpcAuraMode = 2, enemyNpcDebuffs = true }
+        for _, row in ipairs(ROWS) do values["enemy" .. row[2] .. "OffsetX"], values["enemy" .. row[2] .. "OffsetY"] = 0, 0 end
+        local ui, s = page.Show("enemy", values)
+        local title = ("%s, aura icon size %d%%, "):format(page.flavor, percent)
+        local before = {}
+        for _, row in ipairs(ROWS) do before[row[1]] = { Icon(s, row[1]) } end
+        local _, nameTop = Edges(s.name, 2)
+        Near(before.auras[2], nameTop / s.cell:GetEffectiveScale(), title .. "the debuffs do not sit on the name")
+        Near(before.auras[3], 22 * size, title .. "the debuff icon has the wrong size")
+        Near((select(2, Edges(s.auras, 1)) - Edges(s.auras, 1)) / s.cell:GetEffectiveScale(), 70 * size, title .. "the row's handle does not frame its icons")
+        local barLow, barHigh = Edges(s.bar, 2)
+        Near((before.control[2] + before.control[4]) / 2, (barLow + barHigh) / 2 / s.cell:GetEffectiveScale(), title .. "the control icon left the bar's middle")
+        for _, row in ipairs(ROWS) do values["enemy" .. row[2] .. "OffsetX"], values["enemy" .. row[2] .. "OffsetY"] = 40, 30 end
+        for _, player in ipairs({ false, true }) do
+            ui, s = page.Show("enemy", values)
+            ui.enemyPlayer = player
+            ui:Paint()
+            for _, row in ipairs(ROWS) do
+                local x, y = Icon(s, row[1])
+                if not player then
+                    Near(x - before[row[1]][1], 40, title .. row[2] .. " stored 40 to the right moved")
+                    Near(y - before[row[1]][2], 30, title .. row[2] .. " stored 30 up moved")
+                elseif row[1] == "control" then
+                    Near(s.control:GetScale(), size, title .. "a player's control icon does not scale with its frame")
+                end
+            end
+        end
+        ui.enemyPlayer = false
+        ui, s = page.Show("enemy", { enemyAurasOffsetX = 0, enemyAurasOffsetY = 0 })
+        assert(s.auras:IsVisible(), title .. "the debuff row is hidden")
+        local cell = s.cell:GetEffectiveScale()
+        local function Run(script)
+            local handler = s.auras:GetScript(script)
+            if handler then handler(s.auras, "LeftButton") end
+        end
+        input.pressed = true
+        Run("OnMouseDown")
+        for part = 1, 2 do
+            input.x, input.y = 400 + 20 * part * cell, 300 + 15 * part * cell
+            Run("OnUpdate")
+        end
+        input.pressed = false
+        Run("OnMouseUp")
+        Run("OnClick")
+        input.x, input.y = 400, 300
+        page.mw:RunTimers(100)
+        assert(P.Get(ID, "enemyAurasOffsetX") == 40 and P.Get(ID, "enemyAurasOffsetY") == 30,
+            ("%sa drag of the debuffs by 40, 30 stored %s, %s"):format(title, tostring(P.Get(ID, "enemyAurasOffsetX")),
+                tostring(P.Get(ID, "enemyAurasOffsetY"))))
+    end
+end
+
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local page = OpenPage(flavor)
+    CheckAuraRows(page)
+end
+print("Suite nameplates preview: aura rows sit and move as in the game on both clients")
