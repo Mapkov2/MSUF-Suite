@@ -12,8 +12,12 @@ local Window = P.DamageMeterWindow
 -- The top bar's actions land where the module's own section does (the legacy damageMeter_module id).
 local ACTIONS_SECTION = PAGE .. "_meter_shown"
 
--- The window settings that choose a fight: a threat window has none.
-local FIGHT_KEYS = { Session = true, SyncSession = true }
+-- The window settings threat has no use for (D.WantsOwnSpells, D.AutoCurrent), with the reason.
+local NO_FIGHTS = "Threat windows do not use fights."
+local THREAT_REASONS = { Session = NO_FIGHTS, SyncSession = NO_FIGHTS, AutoCurrent = NO_FIGHTS,
+    OwnSpells = "Threat windows do not list spells." }
+-- The picks that can show another meter in a window (Navigation.lua); choice 1 keeps the window's own.
+local METER_PICKS = { "CombatType", "WipeType", "RoleTank", "RoleHealer", "RoleDamager" }
 -- The text roles with a font of their own (their Font dropdown's first choice is the meter's).
 local FONT_ROLES = { names = true, values = true, header = true, details = true, timer = true }
 
@@ -56,6 +60,17 @@ for index = 1, Suite.DamageMeterMaxWindows do
     ANCHOR_GATES["w" .. index .. "AnchorWindow"] = function(value) return value <= index end
 end
 P.ChoiceGates[ID] = ANCHOR_GATES
+
+-- Whether a window never shows a meter other than threat, which only WoW Forever has.
+local function ThreatOnly(prefix)
+    local threat = Suite.DamageMeterThreatType
+    if not threat or P.Get(ID, prefix .. "Type") ~= threat + 1 then return false end
+    for _, name in ipairs(METER_PICKS) do
+        local pick = P.Get(ID, prefix .. name)
+        if pick > 1 and pick ~= threat + 2 then return false end
+    end
+    return true
+end
 
 local function ClearCombatData()
     if not (S.DamageMeterReset and P.Get(ID, "enabled")) then return end
@@ -254,11 +269,8 @@ local function Gate(rule, key)
         end
         return true
     end
-    -- Only WoW Forever has a threat meter.
-    local threat = Suite.DamageMeterThreatType
-    if threat and FIGHT_KEYS[key:match("^w%d+(.+)$")] and P.Get(ID, "w" .. index .. "Type") == threat + 1 then
-        return false, "Threat windows do not use fights.", "w" .. index .. "Type", "choice"
-    end
+    local threatReason = THREAT_REASONS[key:match("^w%d+(.+)$")]
+    if threatReason and ThreatOnly("w" .. index) then return false, threatReason, "w" .. index .. "Type", "choice" end
     return true
 end
 P.Gates[ID] = Gate

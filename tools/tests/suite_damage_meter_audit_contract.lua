@@ -3,7 +3,7 @@ local forever = arg[2] == "Forever"
 -- Damage meter audit fixes: Hide in Delves matches Delves only; the Mythic+
 -- reset is hidden where there are no keystones (WoW Forever); the header timer
 -- size and offsets grey with its switch; a threat window offers no fights (its
--- header has no Session button, its Fight and Sync settings are greyed); the
+-- header has no Session button, its fight and spell settings are greyed); the
 -- page answers to the names players know from other meters; a chat report
 -- escapes "|" and a failed send cannot wedge the next report.
 -- Retail runs the base meter fixture, WoW Forever (argument "Forever") the
@@ -35,7 +35,10 @@ local registered
 local values = { windowCount = 2, w1Type = 1, w2Type = 3 }
 local P = setmetatable({
     Suite = NS, S = { Config = function() return values end }, catalog = S.catalog, SearchPreparers = {}, Gates = {},
-    Get = function(_, key) return values[key] end,
+    Get = function(_, key)
+        if values[key] == nil then return rules[key].default end
+        return values[key]
+    end,
     RegisterPage = function(page) registered = page end,
 }, { __index = function() return Any end })
 assert(originalLoad(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeter.lua"))("MSUF_Suite_Options", P)
@@ -84,11 +87,23 @@ do
     assert(ok == false and reason:find("3", 1, true) and target == "windowCount", "a hidden window must name the required count")
     if forever then
         values.w2Type = D.THREAT + 1
-        for _, key in ipairs({ "w2Session", "w2SyncSession" }) do
-            ok, reason = gate({ key = key }, key)
-            assert(ok == false and reason == "Threat windows do not use fights.", key .. " must grey on a threat window")
+        local reasons = { w2Session = "Threat windows do not use fights.", w2SyncSession = "Threat windows do not use fights.",
+            w2AutoCurrent = "Threat windows do not use fights.", w2OwnSpells = "Threat windows do not list spells." }
+        for key, want in pairs(reasons) do
+            ok, reason, target = gate({ key = key }, key)
+            assert(ok == false and reason == want and target == "w2Type", key .. " must grey on a threat window")
         end
-        for _, key in ipairs({ "w2Width", "w2Height", "w2X", "w1Session", "w1SyncSession" }) do
+        -- A pick can show another meter in the same window: then its fights and spells count there.
+        for _, pick in ipairs({ "CombatType", "WipeType", "RoleTank", "RoleHealer", "RoleDamager" }) do
+            for _, meter in ipairs({ D.THREAT, D.TYPE.DamageDone }) do
+                values["w2" .. pick] = meter + 2
+                for key in pairs(reasons) do
+                    assert(gate({ key = key }, key) == (meter ~= D.THREAT), ("%s with %s set to meter %d"):format(key, pick, meter))
+                end
+            end
+            values["w2" .. pick] = nil
+        end
+        for _, key in ipairs({ "w2Width", "w2Height", "w2X", "w1Session", "w1SyncSession", "w1OwnSpells", "w1AutoCurrent" }) do
             assert(gate({ key = key }, key) == true, key .. " greyed without a threat window reason")
         end
         values.w2Type = 3
