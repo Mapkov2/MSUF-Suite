@@ -431,7 +431,8 @@ do
     P.HUDMenu.Choose(P.HUDMenu.ui, id)
     local preview = P.HUDMenu.ui.hudPreviews[id].preview
     local rules = P.catalog[id].rules
-    local place = { anchor = 2, x = 10, y = 486 }
+    -- frameAnchor is Edit Mode's "Attach to": the offsets count from that frame while it is set.
+    local place = { anchor = 2, x = 10, y = 486, frameAnchor = "target" }
     assert(P.SetMany(id, place))
     local count = #M.historyUndo
     Click(preview.resetPlace)
