@@ -156,11 +156,9 @@ end
 
 function Text.Apply(region, style, size, tint, nativeHeight)
     if not style.enabled then
-        if not IsSecret(region) and region then
-            Text.Restore(region)
-            return true
-        end
-        return
+        if IsSecret(region) or not region then return end
+        Text.Restore(region)
+        return true
     end
     if not Accessible(region) then return end
     local path, nativeSize, flags = region:GetFont()
@@ -170,11 +168,10 @@ function Text.Apply(region, style, size, tint, nativeHeight)
         return
     end
     local original = originals[region]
-    local fontChanged
-    if original and original.appliedPath and path == original.appliedPath
-        and nativeSize == original.appliedSize and flags == original.appliedFlags then
-        fontChanged = false
-    else
+    local fontChanged = not original or not original.appliedPath or path ~= original.appliedPath
+        or nativeSize ~= original.appliedSize or flags ~= original.appliedFlags
+    local shadowRead, sr, sg, sb, sa
+    if fontChanged then
         if type(path) ~= "string" or path == "" or type(nativeSize) ~= "number" or nativeSize - nativeSize ~= 0 then return end
         if not original then
             original = { false, false, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -183,10 +180,6 @@ function Text.Apply(region, style, size, tint, nativeHeight)
                 appliedFlags = false, appliedShadow = false, reqFace = false, reqHeight = false, reqFlags = false }
             originals[region] = original
         end
-        fontChanged = true
-    end
-    local shadowRead, sr, sg, sb, sa
-    if fontChanged then
         original.nativeHeight = Finite(nativeHeight) and nativeHeight or nil
         original[1], original[2], original[3] = path, nativeSize, flags or ""
         original.appliedPath, original.appliedSize, original.appliedFlags = path, nativeSize, flags
@@ -214,7 +207,14 @@ function Text.Apply(region, style, size, tint, nativeHeight)
         region:SetTextHeight(height)
         local appliedPath, appliedSize, appliedFlags = region:GetFont()
         original.reqFace = false
-        if not IsSecret(appliedPath) and Finite(appliedSize) and not IsSecret(appliedFlags) then
+        -- GetFont after SetFont is a new tuple, even if the request was readable.
+        local blocked
+        if HasSecret then
+            blocked = HasSecret(appliedPath, appliedSize, appliedFlags)
+        else
+            blocked = IsSecret(appliedPath) or IsSecret(appliedSize) or IsSecret(appliedFlags)
+        end
+        if not blocked and type(appliedSize) == "number" and appliedSize - appliedSize == 0 then
             original.appliedPath, original.appliedSize, original.appliedFlags = appliedPath, appliedSize, appliedFlags
             if ok ~= false and appliedPath == face and math.abs(appliedSize - height) < 0.05 then
                 original.reqFace, original.reqHeight, original.reqFlags = face, height, styleFlags

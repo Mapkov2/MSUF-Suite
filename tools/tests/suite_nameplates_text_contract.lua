@@ -100,4 +100,42 @@ Text.Invalidate(region, true)
 Text.Apply(region, style, 16, nil, 10)
 Text.Restore(region)
 assert(region.path == "blizzard" and region.size == 9 and region.textHeight == 10, "Suite font survived a cast height reset")
+-- The result after SetFont has its own visibility and can differ from the request.
+for _, grouped in ipairs({ true, false }) do
+    local triples = 0
+    private.NS.HasSecretValues = grouped and function(...)
+        if select("#", ...) == 3 then triples = triples + 1 end
+        for i = 1, select("#", ...) do
+            if rawequal(select(i, ...), secret) then return true end
+        end
+        return false
+    end or nil
+    assert(loadfile(os.getenv("SUITE_NAMEPLATES_TEXT_OVERRIDE") or root .. "/MSUF_Suite_Nameplates/Text.lua"))("nameplates", private)
+    local text, read = private.Text, region.GetFont
+    local blocked
+    function region:GetFont()
+        local path, size, flags = read(self)
+        if self.reads == 2 then
+            if blocked == 1 then return secret, size, flags end
+            if blocked == 2 then return path, secret, flags end
+            if blocked == 3 then return path, size, secret end
+            if blocked == 4 then return path, math.huge, flags end
+            if blocked == 5 then return path, 0 / 0, flags end
+            if blocked == 6 then return path, nil, flags end
+            if blocked == 7 then return path, "16", flags end
+        end
+        return path, size, flags
+    end
+    for i = 0, 7 do
+        region.reads, triples, blocked = 0, 0, i
+        text.Apply(region, style, 16)
+        assert(triples == (grouped and 2 or 0), "check each GetFont tuple once, including the result after SetFont")
+        local record = text.originals[region]
+        assert(record.reqFace == (i == 0 and "suite" or false), "cached an unreadable font result")
+        assert(record.appliedSize == (i == 0 and 16 or 9), "an unreadable result replaced the captured size")
+        text.Restore(region)
+        assert(region.path == "blizzard" and region.size == 9, "font round trip lost the native face")
+    end
+    region.GetFont = read
+end
 print("Suite nameplate text: one no-write GetFont; native resets, pool reuse, failed writes, shadows and restoration passed")
