@@ -362,6 +362,13 @@ palette.buttonFill, palette.popup, palette.text = { 0.5, 0.5, 0.6, 0.9 }, { 0.6,
 Notify("profile", "activate")
 Check(minimize.textures[1].color[4] == 0 and Painted(minimize.textures[2], "text")
     and Painted(restore.textures[1], "popup"), "a profile switch left the window controls in the old colours")
+-- A window that is closed during the change catches up when it opens.
+HideUIPanel(character)
+palette.popup = { 0.2, 0.2, 0.7, 0.8 }
+Notify("theme", "look")
+Check(not Painted(restore.textures[1], "popup"), "a look change repainted the restore tab of a closed window")
+ShowUIPanel(character)
+Check(Painted(restore.textures[1], "popup"), "a look change while the window was closed left its restore tab in the old colour")
 
 ------------------------------------------------------------------ R-S3-F1
 -- A title drag that combat interrupts: the unprotected Character window stops

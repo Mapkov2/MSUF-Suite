@@ -22,13 +22,27 @@ local function RefreshQueued()
     WindowControls.Refresh()
 end
 
+-- Counts the repaints of this session, none before the first.
+local colorRevision
+local function Recolor(state)
+    state.colorRevision = colorRevision
+    if state.name == "WorldMapFrame" or state.name == "BankFrame" then Chrome.RecolorGrip(state.grip) end
+    if state.inventory then Chrome.RecolorControl(state.titleDrag) end
+    if state.restore then Chrome.RecolorControl(state.restore) end
+end
+
+-- A window that was closed during a repaint catches up when it shows. Its
+-- caption is painted by every layout.
+function Chrome.CatchUpColors(state)
+    if state.colorRevision ~= colorRevision then Recolor(state) end
+end
+
 local function RecolorMinimize()
+    colorRevision = (colorRevision or 0) + 1
     for _, state in pairs(activeStates) do
         if SafeControls(state) then
-            if state.name == "WorldMapFrame" or state.name == "BankFrame" then Chrome.RecolorGrip(state.grip) end
-            if state.inventory then Chrome.RecolorControl(state.titleDrag) end
+            Recolor(state)
             Chrome.RecolorCaption(state)
-            if state.restore then Chrome.RecolorControl(state.restore) end
         elseif IsCombat() then NS.CombatGate.RunOrDefer("windowControls:colors", RecolorMinimize) end
     end
 end

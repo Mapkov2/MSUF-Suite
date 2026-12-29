@@ -1370,8 +1370,13 @@ do
         Check(controls.grip.lines[1].color[1] == 0.9 and controls.grip.lines[2].color[4] == 0.4,
             flavor .. " map grip icon retained its old palette")
         NS.Theme.GetColor = previousColor
+        map:Hide()
         NS.WindowControls:OnThemeChanged("color", "text")
         NextFrame()
+        map:Show()
+        NextFrame()
+        Check(controls.grip.lines[1].color[1] ~= 0.9 and controls.grip.lines[2].color[4] == 0.8,
+            flavor .. " map opened after a colour change with its old grip icon")
         combatEdge = true
         controls.grip.scripts.OnMouseDown(controls.grip, "LeftButton")
         Check(controls.grip.scripts.OnUpdate and map.scale == scale,

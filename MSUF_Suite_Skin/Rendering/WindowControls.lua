@@ -487,10 +487,14 @@ end
 local function Settles(state)
     return HasCaption(state) and activeStates[state.frame] == state and Controlled(state) and SafeControls(state)
 end
+local function HideHandles(state)
+    state.titleDrag:Hide()
+    state.grip:Hide()
+end
 local function ShowControls(state)
+    Chrome.CatchUpColors(state)
     if state.suitePresentation then
-        state.titleDrag:Hide()
-        state.grip:Hide()
+        HideHandles(state)
         Chrome.HideCaption(state)
         return
     end
@@ -499,22 +503,14 @@ local function ShowControls(state)
         Chrome.ShowCaption(state, level + CONTROL_LEVEL_OFFSET)
         Chrome.Settle(state, level + CONTROL_LEVEL_OFFSET, Settles)
     end
-    if Maximized(state) then
-        state.titleDrag:Hide()
-        state.grip:Hide()
-        return
-    end
+    if Maximized(state) then return HideHandles(state) end
     Chrome.PlaceGrip(state.grip, state)
     Chrome.PlaceTitleDrag(state.titleDrag, state)
     Policy.SetLevel(state.titleDrag, level + CONTROL_LEVEL_OFFSET)
     Policy.SetLevel(state.grip, level + GRIP_LEVEL_OFFSET)
-    if state.fit then
-        state.titleDrag:Hide()
-        state.grip:Hide()
-    else
-        state.titleDrag:Show()
-        state.grip:Show()
-    end
+    if state.fit then return HideHandles(state) end
+    state.titleDrag:Show()
+    state.grip:Show()
 end
 
 -- Restore native scale while controls are off. Keep the saved scale.
@@ -542,8 +538,7 @@ local function HideControls(state, releasing)
     end
     Chrome.LeaveFit(state)
     Policy.ReleasePositionClamp(state)
-    state.titleDrag:Hide()
-    state.grip:Hide()
+    HideHandles(state)
     Chrome.HideCaption(state)
     RestoreNativeScale(state, releasing)
     if state.customPosition and not IsCombat() then Policy.RestoreNativePosition(state, releasing) end
