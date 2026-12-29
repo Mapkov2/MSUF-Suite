@@ -371,9 +371,9 @@ function Presets.RaidGrid(f, view, layout)
         -- Two indicator rows, one aura row and a name strip. Keep the
         -- bottom edge fixed above the player's defensives and resources.
         height = width >= 1500 and h >= 900 and 58 or 46
-        y = math.floor(h / 2) + 108 - 5 * (height + 2)
+        local drop = Suite.InstallerProfiles.RaidFocus(f, view, height)
+        y = math.floor(h / 2) + 108 + drop - 5 * (height + 2)
         w = math.max(46, math.min(94, math.floor((width / 2 - 110) / 8) - 2))
-        Suite.InstallerProfiles.RaidFocus(f, view, height)
     else
         y = wide and h >= 800 and 238 or 200
         local room = width + f.boss.offsetX - f.boss.width - 22

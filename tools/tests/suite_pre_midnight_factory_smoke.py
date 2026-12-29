@@ -1,17 +1,20 @@
 """The video layout uses the regular installer and ships its authored geometry."""
 
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from factory_sources import default_factory_source
 from suite_factory_profile_smoke import LUA, lua_literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_forever_factory_preview import decode, encode
 from build_modern_dark_factory import literal
 from build_pre_midnight_factory import factory_nameplates, forever_profiles
+from run_suite_tests import MSUF_70
 
 
 CHECK = r'''
@@ -303,11 +306,16 @@ local function CheckFactory(forever)
         assert(preset and preset.layout == "preMidnight", "new profile missed Recommended")
         assert(preset.width == 1920 and preset.height == 1080 and not preset.look)
         local modules = profile.suite.modules
+        assert(modules.cooldownManager.ess_y == -232, "new profile missed lower HUD position")
         CheckTooltip(modules)
         CheckObjectiveTracker(modules)
         assert(not H.loaded.MSUF_Suite_Presets, "creating profiles loaded the optional gallery")
     end
     Check(Suite.DB)
+    local base = db.CreateFactoryProfile().suite.modules.cooldownManager
+    assert(base.ess_y == (forever and -332 or -302), "base factory ignored screen height or action bar clearance")
+    local reset = assert(Suite.Presets.PageDefaults())
+    assert(reset.cooldownManager.ess_y == -232, "page reset did not restore the lower HUD")
     assert(fit and first, "first login missed the Suite frame layout")
     local source = assert(fixtures[forever and FOREVER_FRAME_TEXT or RETAIL_FRAME_TEXT]).payload
     local standalone = Suite.CopyValue(source)
@@ -338,8 +346,10 @@ local function CheckFactory(forever)
     CheckMenuDataText(Suite, Suite.DB.suite.modules, installed)
     local original = Suite.DB
     original.suite.modules.objectives.enabled, installed.theme.nativeSystemChatColor = false, false
+    original.suite.modules.cooldownManager.ess_y = -183
     saved = true
     assert(db.Initialize(Suite.RootDB, nil))
+    assert(Suite.DB.suite.modules.cooldownManager.ess_y == -183, "login moved a saved HUD")
     assert(Suite.DB.suite.modules.objectives.enabled == false and skin.Database.Initialize().theme.nativeSystemChatColor == false)
     assert(Suite.OnMSUFProfileLifecycle("create", "New"))
     Check(db.GetProfile("New"))
@@ -499,14 +509,14 @@ for _, forever in ipairs({ false }) do
     assert(scene.player.width == 209 and scene.player.x + scene.player.width + 20 == scene.cooldowns.x)
     assert(scene.target.x == scene.cooldowns.x + scene.cooldowns.width + 19)
     local raidScene = Suite.InstallerPreviewModel.Build(preset, frames, "preMidnight", nil, {width = 1920, height = 1080, raid = 40})
-    assert(scene.player.y == 692.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 298.5
+    assert(scene.player.y == 772.5 and scene.focus.x == scene.player.x - 193.5 and scene.focus.y == 378.5
         and scene.focus.y + scene.focus.height < scene.party1.y and scene.focus.y + scene.focus.height < raidScene.raid.y)
     CheckUpperRightLayout(Suite, preset, frames)
-    assert(scene.cooldowns.count == 9 and scene.cooldowns.y == 692)
+    assert(scene.cooldowns.count == 9 and scene.cooldowns.y == 772)
     assert(scene.utilityCooldowns.width == 287 and scene.utilityCooldowns.width == scene.cooldowns.width and scene.playerCast.x == scene.utilityCooldowns.x
         and scene.playerCast.width == scene.utilityCooldowns.width
         and scene.playerCast.y == scene.utilityCooldowns.y + scene.utilityCooldowns.height)
-    assert(scene.resource.width == scene.cooldowns.width and scene.resource.y == 671 and scene.resource.height == 7)
+    assert(scene.resource.width == scene.cooldowns.width and scene.resource.y == 751 and scene.resource.height == 7)
     assert(scene.playerPower.x == scene.resource.x and scene.playerPower.width == scene.cooldowns.width
         and scene.playerPower.y + scene.playerPower.height == scene.cooldowns.y)
     assert(frames.bars.classPowerBgAlpha == 1 and frames.bars.classPowerTickWidth == 1)
@@ -527,7 +537,7 @@ for _, forever in ipairs({ false }) do
         and defense.placed.iconHeightPercent == 106 and defense.placed.animateAppearance)
     assert(scene.actions.x + 1 == scene.w1.x and scene.actions.y + scene.actions.height == scene.w1.y)
     assert(scene.w3.x == scene.w2.x and scene.w3.y + scene.w3.height + 1 == scene.w2.y)
-    assert(scene.raidControl.y == 0 and scene.party1.x == scene.player.x - 193.5 and scene.party1.y == 487)
+    assert(scene.raidControl.y == 0 and scene.party1.x == scene.player.x - 193.5 and scene.party1.y == 567)
     assert(scene.playerDefensives.x + scene.playerDefensives.width == scene.player.x
         and scene.playerDefensives.y == scene.player.y and scene.playerDefensives.height == scene.player.height)
     assert(scene.playerDefensives.iconWidth == 31 and scene.playerDefensives.iconHeight == 33)
@@ -548,6 +558,8 @@ for _, forever in ipairs({ false }) do
     assert(scene.chat.height == scene.chat.config.windowHeight + scene.chat.config.padding + scene.chat.config.tabHeight
         and math.abs(scene.chat.y - (scene.combatTime.y + scene.combatTime.height)) <= 1)
     local wide = Suite.InstallerPreviewModel.Build(preset, frames, "preMidnight", nil, {width = 2560, height = 1440})
+    assert(wide.cooldowns.y == 978 and wide.player.y == 978.5 and wide.target.y == wide.player.y,
+        "1440p HUD should sit 106 pixels lower")
     assert(wide.actions.x + 1 == wide.w1.x and (forever or wide.battleRes.x == wide.chat.x + wide.chat.config.padding))
     assert(wide.combatTime.x + wide.combatTime.width == wide.chat.x + wide.chat.width)
     assert(wide.playerCast.x == wide.utilityCooldowns.x and wide.playerCast.width == wide.utilityCooldowns.width
@@ -597,6 +609,7 @@ for _, forever in ipairs({ false }) do
     assert(Suite.RootDB.installation.profile == "preMidnight")
     assert(Suite.RootDB.profiles.Default.suite.modules.cooldownManager.listsData == "personal-lists")
     local m = Suite.DB.suite.modules
+    assert(m.cooldownManager.ess_y == -232, "installer placement differs from preview")
     CheckCooldownTint(m)
     CheckAuraBorders(fixtures[installedCompact], m)
     CheckTargetPower(fixtures[installedCompact], false)
@@ -686,6 +699,7 @@ for _, forever in ipairs({ false }) do
     assert(activeCDM[border] == true, "an explicit border choice must survive normalization")
     assert(Suite.Database.StageFactoryReset())
     CheckCooldownBorders(Suite, Suite.DB, "Factory reset")
+    assert(Suite.DB.suite.modules.cooldownManager.ess_y == -302, "factory reset missed the lower cooldown row")
     CheckNameplates(Suite.DB)
     local applied
     Suite.HostBridge.HasNameplateSettings = function() return true end
@@ -852,9 +866,8 @@ def main():
                 fixtures["MSUF3:" + value[7:]] = decode(value, "MSKIN1:")
             elif value.startswith("MSUF3:"):
                 fixtures[value] = decode(value, "MSUF3:")
-    host_factory = (root.parent / "MidnightSimpleUnitFrames-7.0/MidnightSimpleUnitFrames/State/Defaults"
-                    / "MSUF_Defaults_FactoryData.lua")
-    default = literal(host_factory, "MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT")
+    host = Path(os.environ.get("MSUF_SUITE_TEST_HOST", MSUF_70))
+    default = literal(default_factory_source(host), "MSUF.MSUF_FACTORY_DEFAULT_PROFILE_COMPACT")
     fixtures[default] = decode(default, "MSUF3:")
     bundled_skin = literal(root / "MSUF_Suite/Core/PreMidnightDefaults.lua", "Suite.PreMidnightSkinCompact")
     profile = decode(bundled_skin, "MSKIN1:")[b"payload"]

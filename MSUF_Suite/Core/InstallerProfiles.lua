@@ -47,6 +47,27 @@ function Picker.HasPaletteChoice(layout)
     return layout == "modernDark"
 end
 
+-- Lower the factory HUD by 106 pixels at 1440p, scaled with the viewport.
+local function HUDDrop(height, top, reserve)
+    local room = math.floor(height / 2) + top - reserve
+    return math.max(0, math.min(math.floor(height * 106 / 1440 + .5), room))
+end
+
+-- The separate client factories use larger icons and no attached player cast.
+function Picker.FitFactoryCooldowns(cd)
+    local height = UIParent:GetHeight()
+    if not Suite.Finite(height) then return end
+    local reserve = 130 + cd.ess_size + cd.uti_gap + cd.uti_size
+    cd.ess_y = cd.ess_y - HUDDrop(height, cd.ess_y, reserve)
+end
+
+-- Below the essential row's top, allow for icons (31), gap (4), utility rows
+-- (35 or 71), cast (18) and stance (130). Narrow layouts also need chat clearance.
+local function RaidDrop(view)
+    local reserve = view.height < 812 and view.width >= 1200 and 218 or 254
+    return HUDDrop(view.height, -152, reserve)
+end
+
 -- One column beside the loot stack, above both the party and the full
 -- five-row raid. Focus follows the player's top left, even on a short HUD.
 function Picker.RaidFocus(f, view, height)
@@ -54,8 +75,15 @@ function Picker.RaidFocus(f, view, height)
     local edge = (view.width < 1450 or view.height < 850) and 216 or 254
     local playerLeft = (view.width - 287) / 2 - 20 - f.player.width
     f.focus.offsetX = math.max(f.focus.offsetX, edge - playerLeft)
-    f.focus.offsetY = compact and 401 or 334 + 5 * (height - 46)
+    -- Loot rolls sit between focus and the grid on compact layouts. Else the
+    -- party extends 134 below center and needs 316 free for rolls and chat.
+    local drop = RaidDrop(view)
+    local gridDrop = compact and 0 or math.min(drop, math.max(0, math.floor(view.height / 2) - 450))
+    local lift = drop - gridDrop
+    f.focus.offsetY = (compact and 401 or 334 + 5 * (height - 46)) + lift
     if height > 46 then f.gf_party.height = 46 end
+    f.gf_party.offsetY = f.gf_party.offsetY + lift
+    return gridDrop
 end
 
 -- A two-digit minute timer such as 30M can need 14 pixels even at size 6.
@@ -490,13 +518,14 @@ end
 -- Keep the expanded Modern Raid UI rows clear of the raid grid and class bars.
 local function FitRaidCooldowns(cd, view)
     if not cd or not cd.ess_y then return end
+    cd.ess_y = cd.ess_y - RaidDrop(view)
     -- The player frame is 209 wide. A second row fits above it except on the shortest screens.
     cd.def_perRow, cd.def_laterSize = 8, 18
     if view.height < 740 then cd.def_perRow, cd.def_size = 11, 18 end
     -- At most three rows for 33 aura icons, clear of the last boss cast.
     if view.width < 1840 then cd.buf_perRow, cd.buf_size = 11, 17 end
     if view.height < 812 then
-        -- Two rows of 16 preserve the 287px width. Above stance reserve 130 + cast 18 + rows 35 + gap 4 + 31.
+        -- Two rows of 16 preserve the 287px width.
         cd.uti_size, cd.uti_perRow = 17, 16
         cd.ess_y = math.max(cd.ess_y, 218 - math.floor(view.height / 2))
     end

@@ -105,7 +105,9 @@ local function NewProfile(recommended)
     end
     local function StyleFactory(profile)
         Suite.Suite.StyleProfile(profile, "cleanModern")
-        local xp = profile.suite.modules.xpBar
+        local modules = profile.suite.modules
+        if Database.factoryLayout then Suite.InstallerProfiles.FitFactoryCooldowns(modules.cooldownManager) end
+        local xp = modules.xpBar
         if xp then Suite.ExperienceBarLayout.Style(xp) end
         return WithSharedNameplates(profile)
     end
