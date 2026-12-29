@@ -414,23 +414,25 @@ local function OnObservedSize(child, width, height)
     if not state or not state.observing then return end
     local artFit = state.artFit
     if artFit == false then return end
-    local hinted = Finite(width) and Finite(height)
+    local withheld = artFit == UNREADABLE
+    local hinted = not withheld and Finite(width) and Finite(height)
     if hinted and artFit == width then return end
-    if not Writable(cast) then
-        -- A public width that differs keeps its stale fit for the next callback.
+    local writable = Writable(cast)
+    if withheld then
+        -- Hints cannot match an unreadable fit. Only a fresh width can reveal recovery.
+        if writable and not Finite(cast:GetWidth()) then return end
+        hinted = Finite(width) and Finite(height)
+    end
+    if not writable then
         if not hinted then state.artFit = nil end
         return
     end
-    -- Reading the current width needs no combat/protection check; when a
-    -- raid-combat callback still observes an unreadable or unchanged width,
-    -- return before paying InCombat + IsProtected (4,859/4,861 raid calls).
-    local needPaint = artFit == nil or hinted and artFit ~= UNREADABLE and artFit <= 0
+    local needPaint = withheld or artFit == nil or hinted and artFit <= 0
     if not needPaint then
         width = cast:GetWidth()
-        local current = Finite(width)
-        if current ~= (artFit ~= UNREADABLE) then
+        if not Finite(width) then
             needPaint = true
-        elseif not current or width == artFit and not hinted then
+        elseif width == artFit and not hinted then
             return
         elseif artFit <= 0 or width <= 0 then
             if width == artFit then return end

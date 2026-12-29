@@ -1192,15 +1192,22 @@ do
     forward.width = secret
     Call(forward, secret, 12)
     assert(not forwardPanel.shown and forwardPanel.width == 190, "an unreadable width kept or sized the name panel")
-    Repeat("native, unreadable width", forward, 9, 1, 0, secret, 12)
-    Repeat("native, unreadable width, public hint", forward, 9, 1, 0, 190, 12)
+    Repeat("native, unreadable width", forward, 5, 1, 0, secret, 12)
+    Repeat("native, unreadable width, public hint", forward, 5, 1, 0, 190, 12)
     assert(not forwardPanel.shown)
+    -- A readable width can return behind unchanged secret hints without a restriction event.
+    forward.width = 166
+    Hint(forward, secret, secret)
+    assert(forwardPanel.shown and forwardPanel.width == 166, "the observer missed a width recovery in the same cast")
+    forward.width = secret
+    Hint(forward, 167, 12)
+    assert(not forwardPanel.shown, "the public hint overrode a withheld width")
     -- The spell name and the anchors still repaint while the width is withheld.
     forward:SetNameTextShown(false)
     forward:SetNameTextShown(true)
     assert(not forwardPanel.shown)
     assert(appearance.Apply(forward, NativeStyle(), true) and not forwardPanel.shown)
-    Repeat("native, unreadable width after Apply", forward, 9, 1, 0, secret, 12)
+    Repeat("native, unreadable width after Apply", forward, 5, 1, 0, secret, 12)
     forward.width = 150
     Call(forward, secret, 12)
     assert(forwardPanel.shown and forwardPanel.width == 150, "a width that became public was not painted")
@@ -1246,8 +1253,8 @@ do
     Repeat("native, unreadable height", forward, 10, 1, 0, 157, secret)
     forward.width = secret
     Call(forward, secret, secret)
-    Repeat("native, unreadable width and height", forward, 9, 1, 0, secret, secret)
-    Repeat("native, unreadable size, no hints", forward, 9, 1, 0)
+    Repeat("native, unreadable width and height", forward, 5, 1, 0, secret, secret)
+    Repeat("native, unreadable size, no hints", forward, 5, 1, 0)
     forward.Spark.height = 14 -- Blizzard's layout chose another spark height.
     forward:ShowSpark()
     Call(forward, secret, secret)
