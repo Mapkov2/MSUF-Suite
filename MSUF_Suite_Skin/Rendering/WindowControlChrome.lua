@@ -697,7 +697,7 @@ function Chrome.Fit(state)
         if not scale then return end
     end
     fit.applying = true
-    if current ~= scale then frame:SetScale(scale) end
+    if current ~= scale then NS.WindowControls.SetScale(frame, scale) end
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
     fit.applying = nil
@@ -734,7 +734,7 @@ function Chrome.LeaveFit(state)
     local Policy, fit, frame = NS.WindowControlPolicy, state.fit, state.frame
     if not fit or not Policy.CanChangeGeometry(frame) then return end
     state.fit = nil
-    frame:SetScale(fit.scale)
+    NS.WindowControls.SetScale(frame, fit.scale)
     if fit.laidOut and Policy.RestorePanel(state, fit.points[1][5]) then return end
     frame:ClearAllPoints()
     for _, point in ipairs(fit.points) do frame:SetPoint(unpack(point)) end

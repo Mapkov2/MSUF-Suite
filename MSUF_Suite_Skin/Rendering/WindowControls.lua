@@ -13,6 +13,12 @@ local GeometryChanged, GeometryInteraction = function() end, function() end
 function WindowControls.SetGeometryMotionProvider(geometry, interaction)
     GeometryChanged, GeometryInteraction = geometry, interaction
 end
+-- For every scale the Suite gives a window: WindowFocus cannot hook SetScale on
+-- native layout roots (talents, bank, bags).
+function WindowControls.SetScale(frame, scale)
+    frame:SetScale(scale)
+    GeometryChanged(frame)
+end
 
 local Safety = NS.Safety
 local Policy = NS.WindowControlPolicy
@@ -96,7 +102,7 @@ local function ApplyStoredScale(state)
         state.suiteScaleCapped = fit and fit < scale or nil
         if state.suiteScaleCapped then scale = fit end
         local current = frame:GetScale()
-        if PublicNumber(current) and current ~= scale then frame:SetScale(scale) end
+        if PublicNumber(current) and current ~= scale then WindowControls.SetScale(frame, scale) end
     end
 end
 
@@ -291,7 +297,6 @@ local function EndDrag(state)
     grip:SetScript("OnUpdate", nil)
     if not drag then return end
     state.drag, state.dragGrip = nil, nil
-    GeometryInteraction(state.frame, false)
     local writable = CanChangeFrameGeometry(state.frame) and Safety.CanDecorate(grip, not IsCombat())
     if writable and grip:IsMouseOver() then grip:SetButtonState("NORMAL") end
     local scale = state.dragScale
@@ -338,7 +343,7 @@ local function UpdateDrag(state)
     local fit = state.suiteBounds and Policy.FitGeometry(state)
     if fit then scale = math.min(scale, fit) end
     if scale ~= current then
-        frame:SetScale(scale)
+        WindowControls.SetScale(frame, scale)
         state.dragScale = scale
         if state.name == "BankFrame" and SafeControls(state) then Chrome.PlaceGrip(state.grip, state) end
     end
@@ -373,7 +378,6 @@ local function BeginDrag(state, grip)
     grip = grip or state.grip
     controlStates[grip] = state
     state.drag, state.dragGrip = drag, grip
-    GeometryInteraction(frame, true)
     grip:SetScript("OnUpdate", OnGripUpdate)
 end
 
@@ -518,7 +522,7 @@ local function RestoreNativeScale(state, releasing)
     local mayChange = releasing and Policy.CanChangeGeometry or CanChangeFrameGeometry
     if not state.customScale or not mayChange(state.frame) then return end
     state.customScale = false
-    if type(state.originalScale) == "number" then state.frame:SetScale(state.originalScale) end
+    if type(state.originalScale) == "number" then WindowControls.SetScale(state.frame, state.originalScale) end
 end
 
 local function HideControls(state, releasing)

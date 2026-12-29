@@ -61,7 +61,7 @@ local function ResetScales()
     for _, state in pairs(WindowControls.states) do
         if state.fit then Chrome.LeaveFit(state) end
         if type(state.originalScale) == "number" and CanChangeFrameGeometry(state.frame) then
-            state.frame:SetScale(state.originalScale)
+            WindowControls.SetScale(state.frame, state.originalScale)
         end
         state.customScale = false
     end

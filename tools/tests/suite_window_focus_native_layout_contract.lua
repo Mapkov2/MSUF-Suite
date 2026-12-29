@@ -31,6 +31,25 @@ local body = [======[
         driver.scripts.OnEvent(driver, "GLOBAL_MOUSE_UP")
         Tick()
     end
+    -- A rounded outline lives under UIParent and copies the window's scale, as
+    -- WindowFocusVisual.PaintRoundOutline and MatchWindowScale do.
+    local shells = {}
+    NS.Registry.GetSurface = function(target) return shells[target] end
+    NS.WindowFocusVisual.PaintRoundOutline = function(target, art, _, _, _, _, _, strata, level, _, _, _, _, scale)
+        art = art or Frame(nil, UIParent)
+        if strata then art:SetFrameStrata(strata) art:SetFrameLevel(level) end
+        art:SetScale((scale or target:GetEffectiveScale()) / UIParent:GetEffectiveScale())
+        art:Show()
+        return art
+    end
+    local function Round(window)
+        local geometry = NS.DB.geometry
+        geometry.family, geometry.radius, geometry.border = "round", 12, 1
+        NS.DB.theme.windowOutline = 2
+        local shell = { target = window, visible = true, spec = { role = "shell", radius = 8, inset = 0 } }
+        shell.geometry, shells[window] = NS.Geometry.Resolve(shell.spec), shell
+        listeners[F](F, "appearance", "windowOutline")
+    end
     local character, _, characterRecord = Open("CharacterFrame", 100)
     -- The Professions window is the control: its own method hooks report everything.
     for _, name in ipairs({ "ProfessionsFrame", "PlayerSpellsFrame", "BankFrame" }) do
@@ -66,6 +85,37 @@ local body = [======[
         controls.grip.scripts.OnMouseUp(controls.grip)
         Release()
         Check(not driver.scripts.OnUpdate and not driver.events.GLOBAL_MOUSE_UP, name .. " left a resize updater running")
+
+        -- Every way the Suite scales the window: grip, reset, stored scale and switch-off.
+        Round(window)
+        local outline = assert(record.roundOutline, name .. " has no rounded outline")
+        local function CheckOutline(scale, when)
+            Check(window.scale == scale and outline:IsShown() and outline.scale == scale,
+                name .. " kept the outline of its old scale " .. when)
+        end
+        CheckOutline(window.scale, "on opening")
+        cursorX = 900
+        controls.grip.scripts.OnMouseDown(controls.grip, "LeftButton")
+        held, cursorX = true, 500
+        controls.grip.scripts.OnUpdate(controls.grip)
+        CheckOutline(1, "while its grip was dragged")
+        held = false
+        controls.grip.scripts.OnMouseUp(controls.grip)
+        NS.DB.windowControls.scales[name] = 0.8
+        W.Refresh()
+        CheckOutline(0.8, "after a profile switch")
+        window:Hide()
+        window.scale = 1 -- Blizzard's own layout while the window is closed.
+        window:Show()
+        CheckOutline(0.8, "after reopening")
+        W.ResetScales()
+        CheckOutline(1, "after a reset")
+        NS.DB.windowControls.scales[name] = 0.8
+        W.Refresh()
+        W.SetEnabled(false)
+        CheckOutline(1, "with the window controls switched off")
+        NS.DB.windowControls.enabled = true
+        NS.DB.windowControls.scales[name] = nil
         window:Hide() Tick()
     end
 end
