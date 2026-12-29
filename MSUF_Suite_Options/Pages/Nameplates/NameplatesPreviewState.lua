@@ -179,6 +179,19 @@ end
 -- A setting of the plate type a sample paints (m: the sample's metrics, m.scope set by NameplatesPreview).
 function State.Value(m, name) return State.Setting(m.scope, name) end
 
+-- The bar color the client gives a sample while no color of the Suite covers it (CompactUnitFrame_UpdateHealthColor): a
+-- player's class with class colors on, else the reaction.
+local REACTION = { enemy = "c64b52", neutral = "ffff00", friendly = "52a873", friendlyNpc = "52a873" }
+function State.NativeHealth(m)
+    local mode = m.player and State.Setting(nil, "classColors")
+    if mode == 1 then
+        mode = Style.NativeToggle(m.scope == "enemy" and "nameplateShowClassColor" or "nameplateShowFriendlyClassColor", false) and 2
+    end
+    if mode ~= 2 then return REACTION[m.scope] end
+    local class, floor = RAID_CLASS_COLORS.WARRIOR, math.floor
+    return ("%02x%02x%02x"):format(floor(class.r * 255 + .5), floor(class.g * 255 + .5), floor(class.b * 255 + .5))
+end
+
 -- Samples only read individual fields. Keep their views separate from live
 -- plates and cache the split key, never a setting value or a card override.
 local views, snapshot, resolved, revision = {}, {}

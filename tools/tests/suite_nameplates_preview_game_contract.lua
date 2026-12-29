@@ -175,8 +175,52 @@ local function CheckAuraRows(page)
     end
 end
 
+-- Without a role color of the Suite the client paints the bar (CompactUnitFrame_UpdateHealthColor): a player in the class
+-- color while class colors are on, a neutral NPC yellow, an enemy red, a friend green.
+local HOSTILE, NEUTRAL, FRIENDLY = "c64b52", "ffff00", "52a873"
+local function CheckNativeColors(page)
+    local P, class = page.P, page.env.RAID_CLASS_COLORS.WARRIOR
+    local classHex = ("%02x%02x%02x"):format(math.floor(class.r * 255 + .5), math.floor(class.g * 255 + .5), math.floor(class.b * 255 + .5))
+    local function Is(title, value, want)
+        assert(value == want, ("%s, %s: %s instead of %s"):format(page.flavor, title, tostring(value), want))
+    end
+    for _, look in ipairs({ 4, 2 }) do -- the Suite's look and Blizzard's
+        local base = { enemyRoleColors = false, neutralRoleColors = false, friendlyNamesOnly = 4, friendlyNPCs = 2 }
+        for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do base[scope .. "Look"] = look end
+        for _, colors in ipairs({ { 2, "1", classHex, classHex }, { 3, "1", HOSTILE, FRIENDLY }, { 1, "1", classHex, classHex }, { 1, "0", HOSTILE, FRIENDLY } }) do
+            base.classColors = colors[1]
+            page.env.C_CVar.GetCVar = function(key) return key:find("ClassColor") and colors[2] or "1" end
+            local title = ("look %d, class colors %d/%s"):format(look, colors[1], colors[2])
+            local ui, s = page.Show("enemy", base)
+            Is(title .. ", enemy", s.healthFillColor, HOSTILE)
+            ui.enemyPlayer = true
+            ui:Paint()
+            Is(title .. ", enemy player", s.healthFillColor, colors[3])
+            ui.enemyPlayer = false
+            Is(title .. ", neutral", select(2, page.Show("neutral")).healthFillColor, NEUTRAL)
+            Is(title .. ", friendly player", select(2, page.Show("friendly")).healthFillColor, colors[4])
+            Is(title .. ", friendly NPC", select(2, page.Show("friendlyNpc")).healthFillColor, FRIENDLY)
+        end
+    end
+    page.env.C_CVar.GetCVar = function() return "1" end
+    -- All nameplates: the same plates side by side.
+    P.NameplatesWorkspace.Open("all")
+    page.mw:RunTimers(1000)
+    local ui = P.NameplatesWorkspace.ui.preview
+    ui:Paint()
+    for index, record in ipairs(ui.groupPreview.samples) do
+        if P.NameplatesMultiPreview.SAMPLES[index].scope == "neutral" then Is("All nameplates, neutral", record.sample.healthFillColor, NEUTRAL) end
+    end
+    -- A name-only plate shows the same color as its hidden bar.
+    local _, s = page.Show("neutral", { neutralLook = 3, neutralPlateNameOnly = true, neutralNameOnlyMode = 1, neutralPlateNameTypeColor = false })
+    local r, g, b = s.nameText:GetTextColor()
+    Is("neutral name only", ("%g %g %g"):format(r, g, b), "1 1 0")
+    page.Show("neutral", { neutralPlateNameOnly = false })
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local page = OpenPage(flavor)
     CheckAuraRows(page)
+    CheckNativeColors(page)
 end
-print("Suite nameplates preview: aura rows sit and move as in the game on both clients")
+print("Suite nameplates preview: aura rows and native health colors as in the game on both clients")

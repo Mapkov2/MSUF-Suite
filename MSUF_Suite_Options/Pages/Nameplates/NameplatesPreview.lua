@@ -161,7 +161,6 @@ local function BuildBar(editor, s, cell)
     s.progress:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
     s.progress:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
     s.progress:SetWidth(100)
-    Tint(s.progress, prefix == "enemy" and "c64b52" or "52a873")
     s.pattern = bar:CreateTexture(nil, "ARTWORK", nil, 5)
     s.pattern:SetAllPoints(s.progress)
     s.selectedBar = bar:CreateTexture(nil, "OVERLAY")
@@ -477,9 +476,8 @@ local function RenderHealth(editor, s, m)
     Tint(s.back, Get(m, prefix .. "BackdropColor"), (Get(m, prefix .. "BackdropAlpha") or 100) / 100)
     s.back:SetShown(not m.skinDisabled and not s.healthBackgroundPath and Get(m, "look") ~= 2 and editor:LayerOn("backdrop")
         and Get(m, prefix .. "BackdropEnabled") and Get(m, prefix .. "BackdropAlpha") > 0)
-    local hex = prefix == "enemy" and "c64b52" or "52a873"
     m.roleFillColor = not m.skinDisabled and RoleColorShown(editor, m) and P.Suite.HostBridge.NameplateRoleHex(m.view, m.descriptor.key)
-    hex = m.roleFillColor or hex
+    local hex = m.roleFillColor or State.NativeHealth(m)
     m.healthColor = hex
     if prefix == "enemy" and not m.skinDisabled and Get(m, "look") ~= 2 then
         hex = P.NameplatesAuraDraft.Color(m.scope) or hex
