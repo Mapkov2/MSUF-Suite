@@ -410,6 +410,18 @@ function HostBridge.NPCKindHex(kind)
     return hex
 end
 
+-- What the shared NPC colors come from, as one value to compare: the rules of UnitNPCKind and the color of each kind.
+local NPC_COLOR_KINDS = { "npcBoss", "npcMiniboss", "npcCaster", "npcMelee", "npcRegular", "neutral", "enemy",
+    "friendly", "dead", "tapped" }
+function HostBridge.NPCColorKey()
+    local general = HostBridge.NPCColoring()
+    if not general then return nil end
+    local parts = { tostring(general.npcColorMode == "type"), tostring(general.npcTypeColorBar ~= false),
+        tostring(general.npcTypeColorText ~= false), tostring(general.npcNameRed == true), tostring(general.tapDeniedGray ~= false) }
+    for _, kind in ipairs(NPC_COLOR_KINDS) do parts[#parts + 1] = HostBridge.NPCKindHex(kind) or "" end
+    return table.concat(parts, ",")
+end
+
 -- A nameplate role's fill color for a sample (the preview): the unit frames'
 -- color of that kind of NPC when the plates share it, else the role's own.
 local ROLE_KIND = { Melee = "npcMelee", Caster = "npcCaster", Miniboss = "npcMiniboss", Boss = "npcBoss",

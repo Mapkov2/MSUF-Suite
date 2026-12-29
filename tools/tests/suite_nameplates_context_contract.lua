@@ -53,6 +53,7 @@ local function Region()
     end
     function r:GetVertexColor() return self.vertexR or 1, self.vertexG or 1, self.vertexB or 1, self.vertexA or 1 end
     function r:IsProtected() return false end
+    function r:IsForbidden() return self.forbidden == true end
     r.ClearAllPoints = Nothing
     function r:CreateTexture() return Region() end
     function r:GetStatusBarTexture() return self.texture end
@@ -82,6 +83,7 @@ UnitIsLieutenant = function(unit) return units[unit].lieutenant end
 UnitIsTrivial = function() return false end
 UnitHasPowerType = function() return false end
 UnitIsDead = function() return false end
+UnitIsDeadOrGhost = UnitIsDead
 UnitIsConnected = function() return true end
 UnitPlayerControlled = function() return false end
 UnitIsPlayer = function(unit) return units[unit].plate.UnitFrame.isPlayer end
@@ -638,6 +640,130 @@ do
     module.config.friendly, module.config.enemyTargetPatternTexture, module.config.enemyFocusPatternTexture = true, nil, nil
     module.extras, private.EasyFeatures = nil, features
     C_NamePlate.GetNamePlates, NS.ResolveTexture = getPlates, resolve
+end
+-- MSUF's own NPC colors stand in for the type roles. A changed color or rule repaints the plates on screen once: the
+-- fill and the name, also while every plate type has its own bar look.
+do
+    local bridge, database, namespace, hook, coalesce = NS.HostBridge, MSUF_DB, MSUF_NS, hooksecurefunc, module.context.Coalesce
+    local uf, mob, oldInstance, config = plates[1].UnitFrame, units.nameplate1, instance, module.config
+    local jobs, applies, paints, hostText = {}, 0, 0, nil
+    local function Pick(kind) local c = MSUF_DB.npcColors[kind] or { .8, .2, .2 } return c[1], c[2], c[3] end
+    local function Host(change)
+        paints = 0
+        change(MSUF_DB.general, MSUF_DB.npcColors)
+        MSUF_NS.PublicGlobals.MSUF_RefreshAllFrameColors()
+        local due = jobs
+        jobs = {}
+        for run in pairs(due) do run(module) end
+        assert(applies == 0, "an NPC color change refreshed the whole nameplate module")
+        return paints
+    end
+    local function Shows(fill, name, message)
+        local visual = module.visuals[uf.HealthBarsContainer.healthBar]
+        assert(visual.fill.shown and visual.fill.color == fill and math.abs(uf.name.textG - name) < .01,
+            ("%s: fill %s, name %.2f"):format(message, tostring(visual.fill.color), uf.name.textG))
+    end
+    for _, plate in ipairs(plates) do
+        plate.UnitFrame.name.GetText, plate.UnitFrame.name.SetText = function() return "Mob" end, Nothing
+    end
+    S.Apply = function() applies = applies + 1 end
+    module.context.Coalesce = function(_, _, run)
+        return { Cancel = Nothing, Request = function() jobs[run] = true end }
+    end
+    local apply = private.Layout.Apply
+    private.Layout.Apply = function(...) paints = paints + 1 return apply(...) end
+    for _, forever in ipairs({ false, true }) do
+        NS.Client.isForever = forever
+        MSUF_DB = { bars = {}, general = { npcColorMode = "type" }, npcColors = { npcMelee = { 1, .4, 1 }, npcRegular = { 0, .6, 0 } } }
+        MSUF_NS = { PublicGlobals = { MSUF_RefreshAllFrameColors = Nothing }, Public = { Colors = { GetNPCColor = Pick } } }
+        hooksecurefunc = function(owner, key, callback)
+            if owner ~= MSUF_NS.PublicGlobals then return end
+            local original = owner[key]
+            owner[key] = function(...) original(...) callback(...) end
+        end
+        for _, file in ipairs({ "HostBridge", "HostBridgeRuntime", "HostBridgeBars", "NameplateHostSettings" }) do
+            assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", NS)
+        end
+        NS.HostBridge.ObserveSharedCastbarStyle, NS.HostBridge.NameFormatter = nil, function() return hostText end
+        NS.Client.SupportsEvent = function() return false end
+        instance, grouped, tank, mob.classification = "none", false, false, "normal"
+        mob.lead, mob.threat = nil, nil
+        module.config = {}
+        for key, value in pairs(config) do module.config[key] = value end
+        for _, scope in ipairs(NS.NameplateKinds.List) do
+            module.config[NS.NameplateKinds.Key(scope, "barsOverride")] = true
+        end
+        for _, scope in ipairs({ "enemy", "neutral" }) do
+            module.config[NS.NameplateKinds.Key(scope, "enemyUnitFrameColors")] = true
+        end
+        module.active = true
+        module:Enable()
+        Shows("009900", .6, "the shared regular color")
+        assert(Host(Nothing) == 0, "an unchanged NPC palette repainted the plates")
+        assert(Host(function(_, colors) colors.npcRegular = { 0, .2, 0 } end) == #plates, "a changed NPC color did not repaint each plate once")
+        Shows("003300", .2, "a changed NPC color")
+        assert(Host(Nothing) == 0, "the same NPC palette repainted the plates again")
+        assert(Host(function(general) general.npcColorMode = "reaction" end) == #plates)
+        Shows("cc3333", 1, "reaction colors")
+        assert(Host(function(general) general.npcNameRed = true end) == #plates)
+        Shows("cc3333", .2, "red NPC names")
+        module.config[NS.NameplateKinds.Key("enemy", "enemyUnitFrameColors")] = false
+        module.config[NS.NameplateKinds.Key("neutral", "enemyUnitFrameColors")] = false
+        module:Refresh()
+        assert(Host(function(_, colors) colors.enemy = { 0, 0, 0 } end) == 0, "plates with their own type colors followed MSUF")
+        -- Enemies shown by name only in their type color wear the same palette without role colors, in every look.
+        local function Setup(look, nameOnly, typeColor, shared)
+            for _, scope in ipairs(NS.NameplateKinds.List) do module.config[scope .. "Look"] = look end
+            for _, scope in ipairs({ "enemy", "neutral" }) do
+                module.config[NS.NameplateKinds.Key(scope, "enemyRoleColors")] = false
+                module.config[NS.NameplateKinds.Key(scope, "enemyUnitFrameColors")] = shared
+            end
+            module.config.enemyPlateNameOnly, module.config.enemyPlateNameTypeColor = nameOnly, typeColor
+            module:Refresh()
+        end
+        local green = 0
+        local function Change(_, colors)
+            green = green + .1
+            colors.npcMelee, colors.npcRegular = { 0, green, 0 }, { 0, green, 0 }
+        end
+        -- RGB of this fixture answers a hex color in the red channel; a live color keeps its own green.
+        local function Follows(message, hex)
+            local painted = Host(Change)
+            local got, want = hex and uf.name.textR or uf.name.textG, hex and ("00%02x00"):format(math.floor(green * 255 + .5)) or green
+            assert(painted == #plates and got == want, ("%s: %d paints, NPC color %s instead of %s"):format(message, painted, tostring(got), want))
+            assert(Host(Nothing) == 0, message .. " repainted for an unchanged palette")
+        end
+        MSUF_DB.general.npcColorMode, MSUF_DB.general.npcNameRed = "type", nil
+        for _, look in ipairs({ 1, 2 }) do
+            Setup(look, true, true, true)
+            assert(private.FriendlyNames.IsNameOnly(uf))
+            Follows("a name-only enemy in look " .. look, true)
+        end
+        for title, case in pairs({ ["the type color"] = { false, true }, sharing = { true, false } }) do
+            Setup(1, true, case[1], case[2])
+            assert(Host(Change) == 0, "name-only enemies without " .. title .. " repainted for MSUF's palette")
+        end
+        -- MSUF's own nameplate text colors the names of ordinary plates, also without any NPC color of the Suite.
+        hostText = { version = 1, Format = function(_, value) return value end, Nameplates = function(out)
+            out.font, out.fontFlags, out.fontSize, out.nameFontSize, out.fontShadow = "host", "", 12, 12, false
+            out.fontShadowAlpha, out.fontShadowX, out.fontShadowY, out.nameFormat, out.nameShortenMax = 1, 1, -1, "FULL", 12
+            out.textColor, out.text = { r = 1, g = 1, b = 1, a = 1 }, {}
+            return out
+        end, NameColor = function()
+            local r, g, b = Pick("npcRegular")
+            return r, g, b, 1
+        end }
+        for _, look in ipairs({ 4, 2 }) do
+            Setup(look, false, false, false)
+            assert(not private.FriendlyNames.IsNameOnly(uf))
+            Follows("MSUF's name text in look " .. look)
+        end
+        hostText = nil
+        module:Disable()
+    end
+    NS.HostBridge, MSUF_DB, MSUF_NS, hooksecurefunc, module.context.Coalesce = bridge, database, namespace, hook, coalesce
+    private.Layout.Apply, S.Apply, module.config = apply, nil, config
+    instance, grouped, tank, mob.classification, mob.lead, mob.threat = oldInstance, true, true, "elite", 3, 3
 end
 -- The native driver can handle the raw event after the Suite, including at
 -- the upper end of Forever's public token pool. No targeting or retry fires.

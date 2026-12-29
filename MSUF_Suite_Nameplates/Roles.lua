@@ -32,9 +32,26 @@ local function Level(unit)
     if Finite(level) then return level end
 end
 
+-- Whether plates of a type can show the unit frames' NPC colors: in a name MSUF's own text paints, or with
+-- enemyUnitFrameColors as the type roles and as the type color of enemies shown by name only.
+local function ShowsNPCColors(scope)
+    local c = views[scope]
+    if c[Kinds.Side[scope]] and private.NS.NameplateText.UsesSharedFont(c) then return true end
+    if scope == "friendlyNpc" or c.enemyUnitFrameColors ~= true then return false end
+    return Kinds.Skinned[scope] and c.enemyRoleColors
+        or scope == "enemy" and c.enemyPlateNameOnly and c.enemyPlateNameTypeColor
+end
+
+-- npcColors: the NPC colors the plates were painted with, nil while no plate type can show them. True when they changed.
+function Roles.ReadNPCColors()
+    local bridge, previous = private.NS.HostBridge, Roles.npcColors
+    local shown = ShowsNPCColors("enemy") or ShowsNPCColors("neutral") or ShowsNPCColors("friendlyNpc")
+    Roles.npcColors = shown and bridge.NPCColoring() and bridge.NPCColorKey() or nil
+    return Roles.npcColors ~= previous
+end
+
 function Roles.Configure()
-    -- The unit frames' NPC colors stand in for the type roles (enemyUnitFrameColors of the plate's type).
-    Roles.npcColoring = private.NS.HostBridge.NPCColoring() ~= nil
+    Roles.ReadNPCColors()
     Roles.RefreshContext()
 end
 
@@ -363,7 +380,7 @@ function Roles.Base(facts, unit, uf, kind, scope, isFocus)
         facts.rest = role and c[RoleKey[role].enabled] ~= false and role
     end
     -- The type roles' fill when the plates share the unit frames' NPC colors.
-    if Roles.npcColoring and c.enemyUnitFrameColors == true and (facts.neutral or facts.rest) then
+    if Roles.npcColors and c.enemyUnitFrameColors == true and (facts.neutral or facts.rest) then
         local npcKind = private.NS.HostBridge.UnitNPCKind(unit)
         facts.npcHex = npcKind and private.NS.HostBridge.NPCKindHex(npcKind) or nil
     end

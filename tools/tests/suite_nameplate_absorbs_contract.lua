@@ -126,6 +126,7 @@ NS.NameplateStyle = { UsesNativeOutline = function() return false end }
 NS.Safety = { IsForbidden = function() return false end }
 NS.IsCombatLocked = function() return combat end
 private.FriendlyNames = { UsesHostColor = function() return false end }
+private.Roles = { ReadNPCColors = function() return false end }
 private.Layout = { Observe = function() end }
 local host = { PublicGlobals = { MSUF_UpdateAllBarTextures_Immediate = function() end } }
 host.Public = { Colors = { SetAbsorbOverlayColor = function(r) profile.general.absorbBarColorR = r end } }

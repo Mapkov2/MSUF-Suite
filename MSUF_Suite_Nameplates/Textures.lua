@@ -84,26 +84,24 @@ function Textures.CastbarChanged(module)
     return false
 end
 
-local function ApplySharedBars(module)
-    if not module.active then return end
-    local names = private.FriendlyNames
-    if names and names.friendlyPaletteEnabled then names.RefreshFriendlyPalette(true) end
-    if not Kinds.Skinned.any then return end
-    if Absorbs and Absorbs.SharedChanged() then return RefreshNameplates() end
-    if not SharedLook() then return end
-    local shared, changed = Style.SharedBars(), false
+local function SharedBarsChanged(module)
+    if not SharedLook() then return false end
+    local shared = Style.SharedBars()
     for _, scope in ipairs(Kinds.List) do
         local view = Views[scope]
         if not view.barsOverride then
             local previous, current = module.barSettings[scope], Style.BarSettings(view, shared)
-            if previous == view or current == view then
-                changed = changed or previous ~= current
-            else
-                changed = changed or SettingsChanged(previous, current)
-            end
+            if previous ~= current and (previous == view or current == view or SettingsChanged(previous, current)) then return true end
         end
     end
-    if changed or module:AggroHighlightSettingChanged() then RefreshNameplates() end
+    return module:AggroHighlightSettingChanged()
+end
+local function ApplySharedBars(module)
+    if not module.active then return end
+    local names = private.FriendlyNames
+    if names and names.friendlyPaletteEnabled then names.RefreshFriendlyPalette(true) end
+    if Kinds.Skinned.any and (Absorbs and Absorbs.SharedChanged() or SharedBarsChanged(module)) then return RefreshNameplates() end
+    if private.Roles.ReadNPCColors() then module:RefreshTextColors(true) end
 end
 local function ApplySharedCastbar(module)
     if module.active and Textures.CastbarChanged(module) then RefreshNameplates() end
@@ -121,7 +119,7 @@ function Textures.ObserveHostStyles(module)
     if bridge.ObserveSharedNameplateBars then
         module.barsJob = module.context:Coalesce(0, ApplySharedBars)
         bridge.ObserveSharedNameplateBars(function()
-            if module.active and (private.FriendlyNames.friendlyPaletteEnabled
+            if module.active and (private.FriendlyNames.friendlyPaletteEnabled or private.Roles.npcColors
                 or Kinds.Skinned.any and (SharedLook() or Absorbs and Absorbs.shared)) then
                 module.barsJob:Request()
             end
