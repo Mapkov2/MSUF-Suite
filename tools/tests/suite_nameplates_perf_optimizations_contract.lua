@@ -615,7 +615,7 @@ end
 -- 6. KickReady: showingCasts projection-only & STOP_EVENTS fast-exit
 ------------------------------------------------------------------
 do
-    local castDurationCalls, fillColorCalls, projectionEnd = 0, 0, 110
+    local castDurationCalls, fillColorCalls, projectionEnd, looks = 0, 0, 110, 0
     UnitCastingDuration = function() castDurationCalls = castDurationCalls + 1 return nil end
     UnitChannelDuration = function() return nil end
     local castDur = { GetStartTime = function() return 100 end, GetEndTime = function() return 115 end }
@@ -626,7 +626,7 @@ do
         Register = function(_, cb) engineCb = cb end,
         Unregister = function() engineCb = nil end,
         SetActive = function() end,
-        Look = function() return look end,
+        Look = function() looks = looks + 1 return look end,
         SlotCount = function() return 1 end,
         FillColors = function() fillColorCalls = fillColorCalls + 1 return {}, {}, {} end,
         SelectColor = function(a) return a end,
@@ -652,7 +652,9 @@ do
     P.KickReady.Configure()
     local idleCast, activeCast = NewRegion("StatusBar"), NewRegion("StatusBar")
     local c = { look = 1, enemy = true }
+    looks = 0
     P.KickReady.Paint(idleCast, "enemy", "nameplate1", c)
+    assert(castDurationCalls == 1 and looks == 0, "idle plate must check the cast without resolving its look")
     -- Duplicate stop on an idle cast must skip UnitCastingDuration.
     castDurationCalls = 0
     P.KickReady.OnCast(idleCast, "nameplate1", "UNIT_SPELLCAST_STOP")
@@ -663,10 +665,17 @@ do
     UnitCastingDuration = function() return castDur end
     UnitCastingInfo = function() return "Cast", nil, nil, nil, nil, nil, nil, secretBool end
     P.KickReady.Paint(activeCast, "enemy", "nameplate2", c)
+    assert(looks == 1 and fillColorCalls > 0, "a live cast needs its current look")
     local beforeFill = fillColorCalls
     projectionEnd = 112
     engineCb("projection")
     assert(fillColorCalls == beforeFill, "KickReady projection callback repainted fill instead of projections only")
+    local state = M.kicks[activeCast]
+    UnitCastingDuration = function() return nil end
+    looks = 0
+    P.KickReady.OnCast(activeCast, "nameplate2", "UNIT_SPELLCAST_STOP")
+    assert(looks == 0 and not state.showing and not state.fillShown and not state.projections[1].shown,
+        "an ended cast must release readiness and hide the fill and projections without resolving a look")
 end
 
 ------------------------------------------------------------------

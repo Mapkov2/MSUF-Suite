@@ -317,10 +317,19 @@ end
 -- marker show readiness on an interruptible cast; the fill style colors
 -- every cast like MSUF's castbars, an uninterruptible one included.
 local function Apply(cast, state, engine, look)
+    -- Reused and stopped bars can still own visuals from a previous cast.
+    if not state.kind then
+        SetShowing(cast, state, false)
+        HideVisuals(state)
+        return
+    end
+    if not engine then
+        engine = NS.HostBridge.KickReady()
+        look = engine.Look()
+    end
     local raw = state.raw
     local rawSecret = IsSecret(raw)
-    local casting = state.kind ~= nil
-    local showing = casting and engine.SlotCount() > 0 and (rawSecret or raw ~= true)
+    local showing = engine.SlotCount() > 0 and (rawSecret or raw ~= true)
     SetShowing(cast, state, showing)
     -- Interruptibility as the boolean the native sinks take.
     local notInterruptible = false
@@ -330,7 +339,7 @@ local function Apply(cast, state, engine, look)
         notInterruptible = true
     end
     local style = look.style
-    if casting and style == "fill" then
+    if style == "fill" then
         PaintFill(cast, state, engine, look, notInterruptible)
     elseif state.fill and state.fillShown ~= false then
         state.fill:Hide()
@@ -381,8 +390,7 @@ function Kick.Paint(cast, prefix, unit, c)
         state.unit = unit
         ReadCast(state, unit)
     end
-    local engine = NS.HostBridge.KickReady()
-    Apply(cast, state, engine, engine.Look())
+    Apply(cast, state)
 end
 
 -- A cast event of the plate's unit: re-read the cast, then repaint. The
@@ -394,8 +402,7 @@ function Kick.OnCast(cast, unit, event)
     ReadCast(state, unit, event)
     local raw = INTERRUPTIBLE_EVENTS[event]
     if raw ~= nil and state.kind then state.raw = raw end
-    local engine = NS.HostBridge.KickReady()
-    Apply(cast, state, engine, engine.Look())
+    Apply(cast, state)
 end
 
 -- The engine's calls: readiness or a cooldown's end moved (plates that show
