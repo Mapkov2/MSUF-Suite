@@ -61,6 +61,24 @@ P.S.CooldownManagerBarEntries = function(slot)
 end
 Check("c1:s106")
 
+-- A result names its bar as the page does: the catalog's title, or the custom bar's own name.
+do
+    local translate, name = P.Tr, config.c1_name
+    P.S.CooldownManagerBarEntries = function(slot) return { { key = "s101", name = "On " .. slot } } end
+    P.Tr = function(text) return "<" .. text .. ">" end
+    config.c1_name = ""
+    Load("MSUF_Suite_Options/Menu/SearchSpells.lua", P)
+    local rows = {}
+    P.AppendSpellSearchRows(rows, { suite_cooldownManager = { key = "suite_cooldownManager" } })
+    assert(#rows == #Suite.CDM.SLOTS)
+    for index, slot in ipairs(Suite.CDM.SLOTS) do
+        assert(rows[index].section == "<" .. slot.title .. ">",
+            ("a spell on the bar %s reads %s"):format(slot.title, tostring(rows[index].section)))
+    end
+    P.Tr, config.c1_name = translate, name
+    Load("MSUF_Suite_Options/Menu/SearchSpells.lua", P)
+end
+
 -- Class spell IDs stay searchable even when a plan has many ranks or localized names coincide.
 do
     Load("MSUF_Suite/Core/Catalog/BuffReminders.lua", Suite)

@@ -43,11 +43,6 @@ local QOL_SPELL_SHORTCUTS = {
     { id = "battleRes", spell = 391054, english = "Intercession" },
 }
 
-local CDM_SLOT_TITLES = {
-    ess = "Essential Cooldowns", uti = "Utility Cooldowns", buf = "Tracked Buffs",
-    bar = "Buff Bars", ext = "Received Buffs",
-}
-
 -- The plate types with DoT health colors.
 local DOT_KINDS = { "enemy", "neutral" }
 
@@ -250,10 +245,13 @@ local function AppendBuffReminderRows(rows, pagesByKey, checkpoint)
     AppendPersonalReminderRows(rows, page)
 end
 
+-- The bar's name on its page (CDMPage.BarName, which loads with the editors).
 local function CDMBarLabel(config, slot)
-    local custom = config[Suite.CDM.KEYS[slot].name]
+    local cdm = Suite.CDM
+    local info = cdm.SLOTS[cdm.SLOT_INDEX[slot]]
+    local custom = info.custom and config[cdm.KEYS[slot].name]
     if type(custom) == "string" and custom ~= "" then return custom end
-    return Tr(CDM_SLOT_TITLES[slot] or slot)
+    return Tr(info.title)
 end
 
 local function PublicID(value)
