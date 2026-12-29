@@ -248,12 +248,12 @@ function O.UpdateQuestItem(self, disabled)
     if not button and (link or enabled and self.config.floatingQuestItem and S.editMode) then
         button = S.CreateFrame("Button", "MSUFSuiteQuestItem", UIParent, "SecureActionButtonTemplate")
         button:RegisterForClicks("AnyDown", "AnyUp")
-        button:SetAttribute("type1", "item")
+        button:SetAttribute("*type1", "item") -- "*": also from a key such as SHIFT-F
         button:Hide()
         self.questItemShortcut = button
     end
     if button and button.itemLink ~= link then
-        button:SetAttribute("item1", link)
+        button:SetAttribute("*item1", link)
         button.itemLink = link
     end
     O.BindItem(self, selected, disabled)

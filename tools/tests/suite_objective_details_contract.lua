@@ -1,4 +1,5 @@
 local root = assert(arg[1], "repository root required")
+local Secure = dofile(root .. "/tools/tests/secure_click.lua")
 local combat, created, writes = false, 0, 0
 local O, S = {}, {}
 local function Widget()
@@ -41,35 +42,42 @@ local module = { active = true, config = {}, sources = {
 } }
 O.UpdateQuestItem(module)
 local button = module.questItemShortcut
-assert(created == 1 and button.attributes.type1 == "item" and button.attributes.item1 == "item:2"
-    and button.clicks[1] == "AnyDown" and button.clicks[2] == "AnyUp", "focused item must take priority")
+assert(created == 1 and button.clicks[1] == "AnyDown" and button.clicks[2] == "AnyUp", "the shortcut misses a click edge")
+-- A key such as SHIFT-F acts while its modifier is still down.
+for _, held in ipairs(Secure.MODIFIERS) do
+    assert(Secure.Read(button.attributes, "type", "LeftButton", held) == "item"
+        and Secure.Read(button.attributes, "item", "LeftButton", held) == "item:2",
+        "focused item must take priority (modifier '" .. held .. "')")
+    assert(not Secure.Read(button.attributes, "type", "RightButton", held), "a right click uses the quest item")
+end
+local function Armed() return Secure.Read(button.attributes, "item") end
 local priorWrites = writes
 O.UpdateQuestItem(module)
 assert(writes == priorWrites and created == 1, "unchanged selection must not rewrite protected state")
 module.sources.quests[2].group = "complete"
 O.UpdateQuestItem(module)
-assert(button.attributes.item1 == "item:2" and writes == priorWrites,
+assert(Armed() == "item:2" and writes == priorWrites,
     "a focused turn-in must keep the focused shortcut after moving to the complete group")
 combat = true
 module.sources.quests[2].itemLink = "item:4"
 O.UpdateQuestItem(module)
-assert(button.attributes.item1 == "item:2", "combat selection must remain the last safe item")
+assert(Armed() == "item:2", "combat selection must remain the last safe item")
 combat = false
 O.UpdateQuestItem(module)
-assert(button.attributes.item1 == "item:4" and created == 1, "after combat use current data on the same button")
+assert(Armed() == "item:4" and created == 1, "after combat use current data on the same button")
 module.sources.quests[2].itemLink = nil
 O.UpdateQuestItem(module)
-assert(button.attributes.item1 == "item:1", "missing focused item must use the first usable tracked item")
+assert(Armed() == "item:1", "missing focused item must use the first usable tracked item")
 module.sources.quests.count = 0
 O.UpdateQuestItem(module)
-assert(button.attributes.item1 == "item:3", "world quest item must be a valid fallback")
+assert(Armed() == "item:3", "world quest item must be a valid fallback")
 module.config.showQuestItems = false
 O.UpdateQuestItem(module)
-assert(button.attributes.item1 == nil, "disabled quest items must clear the action")
+assert(Armed() == nil, "disabled quest items must clear the action")
 module.config.showQuestItems = true
 O.UpdateQuestItem(module)
 O.UpdateQuestItem(module, true)
-assert(button.attributes.item1 == nil, "module disable must clear its binding even before active flips")
+assert(Armed() == nil, "module disable must clear its binding even before active flips")
 local row, item, color = {}, { kind = "entry", questID = 1, group = "campaign" }, { 1, 1, 0 }
 assert(O.PaintQuestIcon(module, row, item, { questIconStyle = 2 }, color) == 31 and row.questTypeGlyph.text == "C")
 item.questIcon, item.questIconAtlas = "CampaignInProgressQuestIcon", true

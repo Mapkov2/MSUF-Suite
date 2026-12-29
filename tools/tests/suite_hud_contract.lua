@@ -2306,7 +2306,7 @@ do
     tracker.config.questItemX, tracker.config.questItemY = 150, -120
     local function Bound(link, when)
         local button = assert(tracker.questItemShortcut)
-        assert(button:GetAttribute("item1") == link and button.shown == (link ~= nil)
+        assert(button:GetAttribute("*item1") == link and button.shown == (link ~= nil)
             and tracker.boundQuest == (link and quest) and (tracker.context.events.BAG_UPDATE_COOLDOWN ~= nil) == (link ~= nil),
             "the tracked quest item is wrong " .. when)
     end
@@ -2478,7 +2478,7 @@ do
     combatLocked = false
     tracker.context.events.PLAYER_REGEN_ENABLED(tracker, "PLAYER_REGEN_ENABLED")
     assert(tracker.host.shown, "raid tracker stayed hidden after combat")
-    assert(tracker.raidActive and not tracker.boundQuest and not tracker.questItemShortcut:GetAttribute("item1"),
+    assert(tracker.raidActive and not tracker.boundQuest and not tracker.questItemShortcut:GetAttribute("*item1"),
         "the raid view got a quest item on its key after combat")
     if flavor == "Forever" then
         InputUtil = { IsGamepadUIEnabled = function() return true end }
