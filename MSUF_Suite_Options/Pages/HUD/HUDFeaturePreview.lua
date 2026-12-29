@@ -80,7 +80,7 @@ function Methods:Target(key, region, level)
             opts = { scale = function() return self.stage:GetEffectiveScale() * self.positionUnit end,
                 follow = function(_, dx, dy)
                     local x, y = read()
-                    self:Place(self.display, self.anchor, x + dx, y + dy, self.displayScale)
+                    self:Place(self.display, self.anchor, x + dx, y + dy, self.displayScale, self.ownScale)
                 end }
         end
         self.handles:Add(key, button, read, write, opts)
@@ -143,19 +143,20 @@ local function BuildFields(ui)
     end
 end
 
--- Screen offsets retain their direction and units even when the preview shrinks a display to fit.
+-- Screen offsets retain their direction and units even when the preview shrinks a display to fit: they count
+-- in the display's own scale, as in the game.
 -- Clamp the visible sample at the canvas edge so a saved off-screen position remains editable.
-function Methods:Place(frame, anchor, x, y, scale)
+function Methods:Place(frame, anchor, x, y, scale, ownScale)
     local w, h = self.stage:GetWidth(), self.stage:GetHeight()
     local fw, fh = frame:GetWidth() * scale, frame:GetHeight() * scale
     local fx, fy = P.PreviewResize.Fraction(anchor)
-    local unit = math.min(w / math.max(1, UIParent:GetWidth()), h / math.max(1, UIParent:GetHeight()))
+    local unit = math.min(w / math.max(1, UIParent:GetWidth()), h / math.max(1, UIParent:GetHeight())) * ownScale
     local px = math.max(fw / 2, math.min(w - fw / 2, fx * (w - fw) + fw / 2 + x * unit))
     local py = math.max(fh / 2, math.min(h - fh / 2, fy * (h - fh) + fh / 2 + y * unit))
     frame:SetScale(scale)
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", self.stage, "BOTTOMLEFT", px / scale, py / scale)
-    self.display, self.anchor, self.displayScale, self.positionUnit = frame, anchor, scale, unit
+    self.display, self.anchor, self.displayScale, self.ownScale, self.positionUnit = frame, anchor, scale, ownScale, unit
 end
 
 function Feature.Build(ctx, holder, id, width, selectPart, onHeight)

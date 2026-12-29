@@ -9,10 +9,11 @@ local Flight = { global = "flightTimer", initial = "timed", samples = {
     fields = { flightTimer = { "x", "y", "width", "fontSize" }, flightBar = { "barHeight" } } }
 F.scenes.flightTimer = Flight
 
-local function Scale(ui, host, scale)
-    local native = scale / 100
+local function Place(ui, host, anchor, config)
+    local own = config.scale / 100
     local maxW, maxH = math.max(1, ui.width - 18), ui.stage:GetHeight() - 18
-    return math.min(native, maxW / math.max(1, host:GetWidth()), maxH / math.max(1, host:GetHeight()))
+    local scale = math.min(own, maxW / math.max(1, host:GetWidth()), maxH / math.max(1, host:GetHeight()))
+    ui:Place(host, anchor, config.x, config.y, scale, own)
 end
 
 function Flight.build(ui)
@@ -23,7 +24,7 @@ end
 function Flight.paint(ui, config)
     if not P.PreviewCanvas.Runtime(ADDON, "DrawFlightTimerPreview") then return end
     local host = S.DrawFlightTimerPreview(ui.stage, config, ui.route, ui.sample == "learning")
-    ui:Place(host, "CENTER", config.x, config.y, Scale(ui, host, config.scale))
+    Place(ui, host, "CENTER", config)
     ui:Target("flightTimer", host)
     ui:Target("flightBar", host:IsShown() and host.bar, 16)
 end
@@ -87,7 +88,7 @@ function Loot.paint(ui, config)
     local host
     if item then
         host = S.DrawLootToastFilterPreview(ui.stage, config, item)
-        ui:Place(host, P.Suite.AnchorPoints[config.point] or "TOPRIGHT", config.x, config.y, Scale(ui, host, config.scale))
+        Place(ui, host, P.Suite.AnchorPoints[config.point] or "TOPRIGHT", config)
     elseif ui.display then
         ui.display:Hide()
     end
