@@ -64,6 +64,8 @@ local function HintTable() return {
     H4 = { kind = "override", text = "Only header tools on the tab row replace the Copy button in docked windows." },
     H5 = { kind = "requires", text = "Turn on \"Inside the chat window\" to show tab backgrounds." },
     H7 = { kind = "requires", text = "Used only while the input animation or the message push is on." },
+    H8 = { kind = "requires",
+        text = "Works only at \"Border thickness\" 0 with \"Background texture\" \"Module default\"." },
 } end
 
 local function ListGroups() return {

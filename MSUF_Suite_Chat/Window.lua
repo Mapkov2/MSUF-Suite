@@ -373,7 +373,7 @@ local function ApplyPanel(self, visual, frame, top)
     visual.panel:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding, header == 0 and c.tabPanel and 0 or top)
     visual.panel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", c.padding, -c.padding)
     -- A shape and a texture keep their colour on the vertices, where it would multiply the next plain colour.
-    local round = c.panelRound and not c.panelGradient and c.borderSize == 0
+    local round = C.RoundPanel(c)
     if c.panelTexture and c.panelTexture ~= "" then
         if visual.panelTint == "shape" then NS.Skin.ShapeOwnedTexture(visual.panel, nil) end
         visual.panel:SetTexture(S.ResolveTexture(c.panelTexture) or c.panelTexture)

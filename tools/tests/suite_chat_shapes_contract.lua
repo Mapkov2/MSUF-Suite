@@ -108,7 +108,15 @@ c.uiShape = 2
 assert(Paint() == nil and not visual.shapeMask.active, "a second hover kept the first mask")
 c.uiShape = nil
 assert(Paint() == window, "chat shape was not restored")
+-- The Skin's round panel is a plain fill without a border; where it cannot be drawn the option takes no shape away.
 c.panelRound = true
+for _, blocked in ipairs({ { borderSize = 1 }, { panelGradient = true }, { panelTexture = "Smooth" } }) do
+    c.borderSize, c.panelGradient, c.panelTexture = blocked.borderSize or 0, blocked.panelGradient, blocked.panelTexture
+    assert(Paint() == window and visual.shapeMask.active and visual.tabFill.shapeGeometry == Geometry("control 24rounded")
+        and visual.input.shapeGeometry == Geometry("control 22rounded") and C.PanelShape(8, c) == Geometry("window rounded8"),
+        "a round panel that cannot be drawn made a rounded chat square")
+end
+c.borderSize, c.panelGradient, c.panelTexture = 0, nil, nil
 assert(Paint() == nil and not visual.shapeMask.active, "the Skin round panel lost the window to the Shapes mask")
 assert(visual.tabFill.shapeGeometry == nil and visual.input.shapeGeometry == nil and C.PanelShape(8, c) == nil,
     "a round panel chat that is Like everything lost today's square controls or sidebar")
@@ -119,7 +127,7 @@ assert(visual.tabFill.shapeGeometry == Geometry("control 24rounded") and visual.
     == Geometry("control 22rounded") and C.PanelShape(8, c) == Geometry("window rounded8"),
     "an own Rounded did not shape the round panel chat's controls and sidebar")
 
-state.family, state.own, c.panelRound = "square", nil, false
+state.family, state.own, c.panelRound, c.borderSize = "square", nil, false, 1
 Paint()
 assert(visual.tabFill.shapeGeometry == nil and visual.input.shapeGeometry == nil and visual.tabEdges[1].shown ~= false,
     "square kept a chat control shaped")

@@ -158,4 +158,32 @@ do
     history.set(false)
     CheckArrows(true, false)
 end
+
+-- The round corners say which choices let the Skin draw them, by the names the rows on the page show: every other
+-- background choice and any border leave the corners as they are.
+do
+    local record, config = registry.Setting("panelGradient"), P.S.Config("chat")
+    local part, group = registry.PartOf("panelGradient")
+    local row = { frame = CreateFrame("Frame"), widgets = {} }
+    P.ChatEditor.adapter.Editors[record.editor]({ ctx = ctx, sectionId = registry.SectionId(part, group),
+        controlWidth = 400, width = 440 }, row, { keys = { "panelGradient", "panelTexture" }, record = record })
+    local background = assert(row.widgets[1])
+    local round = registry.Setting("panelRound")
+    local text = P.Tr(round.hint and registry.Hint(round.hint) or registry.RequiresText(round.requires))
+    local function Named(name) return text:find('"' .. P.Tr(name) .. '"', 1, true) ~= nil end
+    assert(Named(record.label) and Named(rules.borderSize.label), "the round corners do not name their rows: " .. text)
+    assert(P.SetMany("chat", { panelRound = true, borderSize = 0 }))
+    local drawn = 0
+    for _, entry in ipairs(background.row.values()) do
+        background.set(entry.value)
+        local works = runtime.Chat.RoundPanel(config) == true
+        if works then drawn = drawn + 1 end
+        eq(Named(entry.text), works, "the round corners' line about the background \"" .. entry.text .. "\"")
+    end
+    eq(drawn, 1, "backgrounds with round corners")
+    background.set("")
+    assert(P.Set("chat", "borderSize", 1))
+    assert(not runtime.Chat.RoundPanel(config), "a border left the corners round")
+    assert(P.SetMany("chat", { panelRound = rules.panelRound.default, borderSize = rules.borderSize.default }))
+end
 print("Chat comfort page: sections, gates and preview passed")

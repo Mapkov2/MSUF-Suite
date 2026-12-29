@@ -141,11 +141,16 @@ end
 
 local INPUT_SHAPES = { [2] = "square", [3] = "rounded", [4] = "slanted" }
 
--- The chat's family in the chat settings `c`: its own Shape, else square while the Skin round panel (panelRound, a
--- legacy key of the chat target) is on, so its users keep today's square controls, else the global family.
+-- The Skin round panel (panelRound, a legacy key of the chat target) rounds a plain fill without a border only.
+function C.RoundPanel(c)
+    return c.panelRound and not c.panelGradient and c.borderSize == 0 and (c.panelTexture or "") == ""
+end
+
+-- The chat's family in the chat settings `c`: its own Shape, else square while the Skin draws its round panel, so its
+-- users keep today's square controls, else the global family.
 local function Family(c)
     local Shape = NS.Shape
-    if c.panelRound and (c.uiShape == 1 or not c.uiShape and not Shape.IsExplicit("chat")) then return "square" end
+    if C.RoundPanel(c) and (c.uiShape == 1 or not c.uiShape and not Shape.IsExplicit("chat")) then return "square" end
     return Shape.Family("chat", c.uiShape)
 end
 

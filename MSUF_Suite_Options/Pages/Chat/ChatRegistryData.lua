@@ -153,7 +153,7 @@ Data[#Data + 1] = function(_, ALL) return {
     },
     { "colors",
         { "panelColor", ALL, "window", basics = true },
-        { "panelRound", ALL, "window" },
+        { "panelRound", ALL, "window", hint = "H8" },
         { "panelAlpha", ALL, "window", basics = true },
         { "borderColor", ALL, "window", basics = true },
         { "borderAlpha", ALL, "window", basics = true },

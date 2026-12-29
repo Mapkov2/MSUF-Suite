@@ -30,7 +30,7 @@ end
 -- inner border keep it square. Returns the geometry drawn; nil: the caller draws the straight edges.
 function C.ShapeWindow(self, visual, frame, top)
     local c = self.config
-    local geometry = not c.panelRound and not c.insetBorder and (c.borderTexture or "") == ""
+    local geometry = not C.RoundPanel(c) and not c.insetBorder and (c.borderTexture or "") == ""
         and C.PanelShape(nil, c) or nil
     local box = visual.shapeBox
     if geometry and not box then
