@@ -611,7 +611,8 @@ end
 function W.CombatEnded()
     local returning, tab = hiddenForCombat, openAfterCombat
     hiddenForCombat, openAfterCombat = false, false
-    if not (returning or tab) or W.IsShown() then return end
+    if not returning and (not tab or D.byKey[tab.key] ~= tab) then return end
+    if W.IsShown() then return end
     -- A window that was open before the fight keeps its conversation.
     if not returning then D.Select(tab) end
     W.Show()

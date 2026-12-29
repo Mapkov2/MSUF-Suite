@@ -58,17 +58,18 @@ local function Run(client)
     M.context, M.active = F.context, true
     M.config = Support.CatalogDefaults(root, "chatMessenger", "Chat", NS.Client)
     Check(M.config.hideInCombat and not M.config.openOnWhisper, "the messenger's defaults changed")
-    M.config.openOnWhisper, M.config.launcher, M.config.showArchive, M.config.maxTabs = true, false, false, 3
+    M.config.openOnWhisper, M.config.launcher, M.config.showArchive, M.config.maxTabs = true, false, false, 2
     M:Enable()
 
     -- Who whispers: Battle.net friends by their account ID, and characters of Retail.
     local people, line = { Cat = 101, Bob = 102, Dan = 103, Eve = 104, Finn = 105 }, 0
     if client == "Mainline" then people.Bob, people.Eve = "Bob-Home", "Eve-Home" end
-    local function Whisper(name)
+    local function Whisper(name, outgoing)
         line = line + 1
         local id = people[name]
         local account = type(id) == "number" and id or nil
         local event = account and "CHAT_MSG_BN_WHISPER" or "CHAT_MSG_WHISPER"
+        if outgoing then event = event .. "_INFORM" end
         F.context.callbacks[event](M, event, "hello", account and name or id, "", "", "", "", 0, 0, "", 0, line, nil, account)
     end
     local function Combat(on)
@@ -104,6 +105,17 @@ local function Run(client)
     Whisper("Cat")
     Expect("a whisper out of combat", "Cat")
     Close()
+
+    -- An outgoing whisper displaces the pending tab, leaving Cat selected in the closed window.
+    Combat(true)
+    Whisper("Bob")
+    Whisper("Dan", true)
+    Combat(false)
+    Check(not panel:IsShown(), client .. ": a displaced whisper opened the previous conversation")
+
+    -- A new whisper can still open Bob once there is room again.
+    M.config.maxTabs = 3
+    M:Refresh()
     Combat(true)
     Whisper("Bob")
     Check(not panel:IsShown(), client .. ": the window opened in combat")
