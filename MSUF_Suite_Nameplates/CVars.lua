@@ -118,14 +118,15 @@ local function InfoDisplay(module, c)
     if textMode ~= KEEP or rarityMode ~= KEEP then
         local current = C_CVar.GetCVar("nameplateInfoDisplay")
         -- After a reload the CVar still holds the Suite's own flags: Keep reads the ones under them.
-        local flags = Style.CVarFlags(S.CVarBaseline("nameplates", "nameplateInfoDisplay", current)) or Style.CVarFlags(current)
+        local baseline = S.CVarBaseline("nameplates", "nameplateInfoDisplay", current)
+        local flags = Style.CVarFlags(baseline) or Style.CVarFlags(current)
         if flags ~= nil then
             local textBits = textMode == KEEP and flags % 4 or (textMode - 1) % 4
             local currentRarity = flags % 8 - flags % 4
             if rarityMode ~= KEEP and module.rarityBefore == nil then module.rarityBefore = currentRarity end
             local rarityBit = rarityMode == KEEP and (module.rarityBefore or currentRarity)
                 or (rarityMode == SHOW and 4 or 0)
-            LowBits(module, "nameplateInfoDisplay", textBits + rarityBit, 3)
+            LowBits(module, "nameplateInfoDisplay", textBits + rarityBit, 3, baseline == current) -- as in Flags
             if rarityMode == KEEP then module.rarityBefore = nil end
         end
     else

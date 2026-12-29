@@ -588,4 +588,32 @@ do
     module = before
 end
 
+-- The control left on Keep belongs to the player here too: a change in Blizzard's options outlasts every later refresh,
+-- a reload and the way back to Keep.
+do
+    local before = module
+    local function Now() return live.nameplateInfoDisplay:byte(2) - 64 end
+    local function Check(chosen, native, applied, edited, message)
+        Reset()
+        live.nameplateInfoDisplay = string.char(1, 64 + native)
+        module = { context = S.NewContext("nameplates") }
+        Apply(chosen)
+        assert(Now() == applied, "the fixture did not start on the Suite's flags")
+        live.nameplateInfoDisplay = string.char(1, 64 + edited)
+        for pass = 1, 2 do
+            Apply(chosen)
+            assert(Now() == edited, message .. " was undone by refresh " .. pass)
+        end
+        module = { context = S.NewContext("nameplates") }
+        Apply(chosen)
+        assert(Now() == edited, message .. " was undone after a reload")
+        Apply({ enemyTextMode = 1, enemyRarityIcon = 1 })
+        assert(Now() == edited, message .. " was undone by Keep")
+    end
+    Check({ enemyTextMode = 4, enemyRarityIcon = 1 }, 4, 7, 3, "hiding the rarity icon in Blizzard's options")
+    Check({ enemyTextMode = 4, enemyRarityIcon = 1 }, 0, 3, 7, "showing the rarity icon in Blizzard's options")
+    Check({ enemyTextMode = 1, enemyRarityIcon = 3 }, 5, 1, 3, "changing the health text in Blizzard's options")
+    module = before
+end
+
 print("Suite nameplates: distance, fade, stacking and unit visibility CVars, Keep, release, combined minions and missing CVars passed")
