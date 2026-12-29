@@ -2099,6 +2099,26 @@ private.Chat.ChatActivity(ChatFrame3)
 assert(sidebarFrame:GetAlpha() == 1, "the newly selected window did not wake the sidebar")
 GENERAL_CHAT_DOCK.selected, SELECTED_CHAT_FRAME = ChatFrame4, ChatFrame4
 selectHook()
+-- Without sidebar and header tools the strip behind the tabs changes its window with the selection, too.
+do
+    local config, strip = module.config, module.dockStrip
+    local sidebarPanel, headerToolbar = config.sidebarPanel, config.headerToolbar
+    config.sidebarPanel, config.headerToolbar = false, false
+    module:Refresh()
+    GENERAL_CHAT_DOCK.selected, SELECTED_CHAT_FRAME = ChatFrame3, ChatFrame3
+    selectHook()
+    local shown = strip:GetAlpha()
+    GetTime = function() return 50 end
+    for _, callback in ipairs(fadeTimers) do callback() end
+    assert(math.abs(strip:GetAlpha() - 0.2) < 0.001, "the tab strip did not fade with the selected window")
+    private.Chat.ChatActivity(ChatFrame4)
+    assert(math.abs(strip:GetAlpha() - 0.2) < 0.001, "a line into the previous window woke the tab strip")
+    private.Chat.ChatActivity(ChatFrame3)
+    assert(strip:GetAlpha() == shown, "a line into the selected window left the tab strip faded")
+    GENERAL_CHAT_DOCK.selected, SELECTED_CHAT_FRAME = ChatFrame4, ChatFrame4
+    selectHook()
+    config.sidebarPanel, config.headerToolbar = sidebarPanel, headerToolbar
+end
 module.config.idleSeconds = 0
 module:Refresh()
 assert(Readable(ChatFrame4Tab) == 1 and ChatFrame4Tab.Text.ignoreParent and ChatFrame4:GetAlpha() == 1,

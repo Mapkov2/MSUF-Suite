@@ -178,20 +178,17 @@ local function RefreshSelection(self)
     if oldDock ~= oldChat then RecolorTab(self, oldDock, chat, dock) end
     if chat ~= oldChat and chat ~= oldDock then RecolorTab(self, chat, chat, dock) end
     if dock ~= chat and dock ~= oldChat and dock ~= oldDock then RecolorTab(self, dock, chat, dock) end
-    if self.config.headerToolbar then
-        C.UpdateToolbarHover()
-        if self.visuals[oldDock] then C.ApplyInactivity(self, self.visuals[oldDock]) end
-        if self.visuals[dock] then C.ApplyInactivity(self, self.visuals[dock]) end
-    end
+    if self.config.headerToolbar then C.UpdateToolbarHover() end
     local primary = self.visuals[_G.ChatFrame1]
     if self.config.sidebarPanel and self.config.panelAlpha > 0
         and primary and primary.sidebarFrame and dock then
         PlaceSidebar(self, primary.sidebarFrame, dock)
-        -- The sidebar fades with the window it sits on (Fade.lua); the
-        -- selection counts as activity for both windows.
-        if self.visuals[oldDock] then C.ApplyInactivity(self, self.visuals[oldDock]) end
-        if self.visuals[dock] then C.ApplyInactivity(self, self.visuals[dock]) end
     end
+    if dock == oldDock then return end
+    -- Tab strip, sidebar and header tools fade with the dock's selected window (Fade.lua);
+    -- the selection counts as activity for both windows.
+    if self.visuals[oldDock] then C.ApplyInactivity(self, self.visuals[oldDock]) end
+    if self.visuals[dock] then C.ApplyInactivity(self, self.visuals[dock]) end
 end
 
 -- Other chat addons change the module's availability; Blizzard's quick join,
