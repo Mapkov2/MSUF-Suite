@@ -646,6 +646,19 @@ function Fonts.FriendlyNPCColorTarget()
             PaintColor()
             return true
         end,
+        -- An unset color reads as MSUF's default: Cancel puts the stored entry back, or none.
+        captureState = function()
+            local stored = profile.npcColors
+            return { color = { colors.GetNPCColor("friendly") }, entry = stored and stored.friendly, hadColors = stored ~= nil }
+        end,
+        restoreState = function(saved)
+            if P.Combat() or profile ~= Bridge.CurrentFrameProfile() then return false end
+            colors.SetNPCColor("friendly", unpack(saved.color))
+            profile.npcColors.friendly = saved.entry
+            if not saved.hadColors then profile.npcColors = nil end
+            PaintColor()
+            return true
+        end,
     }
 end
 

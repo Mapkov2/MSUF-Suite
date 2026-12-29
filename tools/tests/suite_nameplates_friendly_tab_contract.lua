@@ -1,0 +1,62 @@
+-- The Friendly tab of the Nameplates page in MSUF 8.0's menu, on both clients: what a try-out leaves behind.
+local root = assert(arg[1]):gsub("\\", "/")
+local host = root .. "/../MidnightSimpleUnitFrames-8.0"
+local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
+local ID = "nameplates"
+
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local P, mw = support.MenuOptions(root, flavor, host)
+    local env, M = mw.env, mw.M
+    env.AbbreviateLargeNumbers = function(value) return math.floor(value / 1000) .. "K" end
+    env.TotemFrame = false -- MSUF repaints its totems with a color; the menu world has no real frame for them
+    MenuWorld.InstallColorSelect(mw)
+    P.S.Config(ID).enabled = true
+    assert(M.SelectPage("suite_nameplates"))
+    mw:RunTimers(1000)
+    local Workspace = P.NameplatesWorkspace
+    local ui = Workspace.ui.preview
+    local function Open(tab)
+        assert(Workspace.Open(tab))
+        mw:RunTimers(1000)
+        ui:Paint()
+    end
+
+    -- 1. Cancel in the Friendly NPC Color picker leaves the MSUF profile as it was: no entry stays none, an own color
+    -- comes back, and the preview draws the same name.
+    do
+        local db = assert(P.Suite.HostBridge.CurrentFrameProfile())
+        local color = assert(P.NameplateFonts.FriendlyNPCColorTarget())
+        assert(P.SetMany(ID, { friendlyNPCs = 5, friendlyNpcPlateNameTypeColor = true }))
+        local function Try(cancel)
+            local widgets, panel = M.Widgets, nil
+            local open = widgets.OpenColorContextPicker
+            widgets.OpenColorContextPicker = function(...) panel = open(...) return panel end
+            color.openPicker(env.UIParent, { title = "Friendly NPC Color", maxTargets = 1 }, { color })
+            widgets.OpenColorContextPicker = open
+            panel:Apply(1, 0, 0)
+            assert(db.npcColors.friendly.r == 1 and db.npcColors.friendly.g == 0, flavor .. ": the picker did not try the color")
+            panel:Finish(cancel)
+        end
+        local function Name()
+            Open("friendlyNpc")
+            return table.concat({ ui.samplesByPrefix.friendly.nameText:GetTextColor() }, "/")
+        end
+        for _, others in ipairs({ false, true }) do
+            db.npcColors = others and { enemy = { r = .5, g = 0, b = 0 } } or nil
+            local before = Name()
+            Try(true)
+            local left = db.npcColors and db.npcColors.friendly
+            assert(left == nil, flavor .. ": Cancel stored a color" .. (left and (" %s/%s/%s"):format(left.r, left.g, left.b) or ""))
+            assert(others == (db.npcColors ~= nil) and (not others or db.npcColors.enemy.r == .5), flavor .. ": Cancel changed other NPC colors")
+            assert(not P.Suite.HostBridge.HasFriendlyNPCColor() and Name() == before, flavor .. ": Cancel left another preview color")
+        end
+        db.npcColors = { friendly = { r = .2, g = .4, b = .6 } }
+        Try(true)
+        assert(db.npcColors.friendly.r == .2 and db.npcColors.friendly.b == .6, flavor .. ": Cancel lost the player's own color")
+        Try(false)
+        assert(db.npcColors.friendly.r == 1, flavor .. ": a picked color was not kept")
+        db.npcColors = nil
+    end
+end
+print("PASS Friendly tab: a cancelled color leaves the profile alone")
