@@ -13,6 +13,11 @@ cases = [
     ("side switch", "runtime", "if not look or not module.config[look.visualSide] then return end", "if not look then return end"),
     ("neutral scope", "runtime", 'Text.Compile(view, side, scope == "neutral" and scope or nil)', 'Text.Compile(view, side, nil)'),
     ("restricted color", "runtime", "if colored and state.r then", "if colored then"),
+    ("changed native color", "runtime", "if checked and not FiniteColor(r, g, b, a) then return end", ""),
+    ("stale NPC tint", "runtime", "state.look == look and look.customColor and not state.nativeDirty",
+     "state.look == look and not state.nativeDirty"),
+    ("paint readback", "runtime", "state.paintR, state.paintG, state.paintB, state.paintA = r, g, b, a",
+     "state.paintR, state.paintG, state.paintB, state.paintA = r, g, b, 1"),
     ("shared opacity", "helper", "look.shared and look.shared.textColor.a or 1", "1"),
     ("warm work", "runtime", "    if enabled and state and state.unit == unit and state.look == look then return end", ""),
 ]

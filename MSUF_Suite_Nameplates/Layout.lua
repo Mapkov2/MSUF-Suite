@@ -285,14 +285,16 @@ local function OnAnchors(uf)
     local state, forbidden = states[uf], Safety.IsForbidden(uf)
     movedParts[uf] = nil -- Blizzard placed every part again.
     local locked = forbidden or NS.IsCombatLocked()
-    local spare = not state and spareStates[uf]
-    if spare and spare.recycled and not locked and module.active then
-        -- A completed native release has no layout to invalidate. SetUnit
-        -- can rebuild the same frame three times before the next binding.
-        local unit = uf.unit
-        if Public(unit) and type(unit) == "string" and module.activeUnits[unit] ~= uf then
-            if not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf) then private.Extensions.OnAnchors(uf) end
-            return
+    if not state and not locked and module.active then
+        local spare = spareStates[uf]
+        if spare and spare.recycled then
+            -- A completed native release has no layout to invalidate. SetUnit
+            -- can rebuild the same frame three times before the next binding.
+            local unit = uf.unit
+            if Public(unit) and type(unit) == "string" and module.activeUnits[unit] ~= uf then
+                if not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf) then private.Extensions.OnAnchors(uf) end
+                return
+            end
         end
     end
     if state then

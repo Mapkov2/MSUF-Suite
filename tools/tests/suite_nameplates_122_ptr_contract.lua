@@ -213,6 +213,44 @@ do
     assert(Suite.Safety.IsForbidden({ IsForbidden = secretFn }) == true,
         "12.2 Safety.IsForbidden must reject a secret IsForbidden method")
     assert(Suite.Safety.CanAnchor(SECRET) == false, "12.2 Safety.CanAnchor must reject a secret object")
+    -- Use the real platform guard. Count each query about the region itself
+    -- separately from the required checks of methods and native return values.
+    local region, probes = BaseRegion(), 0
+    local isSecret = Suite.IsSecret
+    Suite.IsSecret = function(value)
+        if rawequal(value, region) then probes = probes + 1 end
+        return isSecret(value)
+    end
+    local P = { NS = Suite, Mode = { SAME_GEOMETRY = 2 }, Key = {} }
+    local castPath = root .. "/MSUF_Suite_Nameplates/CastAppearance.lua"
+    local geometryPath = root .. "/MSUF_Suite_Nameplates/Geometry.lua"
+    assert(loadfile(castPath))("Plates", P)
+    local quantity = Suite.Client.requiresQuantityTag
+    Suite.Client.requiresQuantityTag = false
+    assert(loadfile(geometryPath))("Plates", P)
+    Suite.Client.requiresQuantityTag = quantity
+    local function Probe(path, check)
+        local stop = Secrets.Watch(path, { strict = true })
+        assert(not check(SECRET) and not check(nil), "invalid region reached native access")
+        region.forbidden = true
+        assert(not check(region), "forbidden region was accepted")
+        region.forbidden, region.access = false, false
+        assert(not check(region), "denied region was accepted")
+        region.access = true
+        stop()
+        local before, count = probes, 0
+        debug.sethook(function() count = count + 1 end, "", 1)
+        for i = 1, 100 do assert(check(region)) end
+        debug.sethook()
+        print(("Plate %s: %d VM, %d extra region checks"):format(path:match("[^/]+$"), count, probes - before))
+        return probes - before
+    end
+    local castExtra = Probe(castPath, P.CastAppearance.Accessible)
+    local geometryExtra = Probe(geometryPath, P.Geometry.CombatWritable)
+    region.protected = true
+    assert(not P.Geometry.CombatWritable(region) and P.Geometry.CombatWritable(nil, true))
+    assert(castExtra == 0 and geometryExtra == 0, "region was rechecked outside Safety.IsForbidden")
+    Suite.IsSecret = isSecret
     assert(Suite.Safety.CanAnchor({ IsForbidden = function() return false end, IsAnchoringRestricted = secretFn }) == false,
         "12.2 Safety.CanAnchor must reject a secret IsAnchoringRestricted method")
 end
@@ -552,6 +590,25 @@ do
         CastTextStyle = { Paint = function() return true end, Apply = function() return true end, Restore = function() return true end },
         CastGlowStyle = { Paint = function() return true end, Apply = function() return true end, Restore = function() return true end },
     }
+    NS.Finite = Finite
+    local helper = root .. "/MSUF_Suite/Core/NameplateText.lua"
+    local function Grouped(r, g, b, a)
+        return IsSecret(r) or IsSecret(g) or IsSecret(b) or IsSecret(a)
+    end
+    for _, api in ipairs({ false, {}, Grouped }) do
+        local original = hasanysecretvalues
+        hasanysecretvalues = api
+        NS.HasSecretValues = Support.LoadPlatform(root).HasSecretValues
+        hasanysecretvalues = original
+        assert(NS.HasSecretValues == (api == Grouped and Grouped or nil), "optional secret API resolved incorrectly")
+        assert(loadfile(helper))("Suite", NS)
+        local stop = Secrets.Watch(helper, { strict = true })
+        local valid = NS.NameplateText.FiniteColor
+        assert(valid(1, .2, 0, 1) and not valid(SECRET_NUM, 1, 1, 1) and not valid(1, SECRET_NUM, 1, 1))
+        assert(not valid(1, 1, SECRET_NUM, 1) and not valid(1, 1, 1, SECRET_NUM))
+        assert(not valid(nil, 1, 1, 1) and not valid(1, 0/0, 1, 1) and not valid(1, 1, math.huge, 1))
+        stop()
+    end
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Text.lua"))("Plates", P)
     P.Text.Apply(SECRET, { enabled = true }, 12, false)
     P.Text.Restore(SECRET)

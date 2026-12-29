@@ -6,6 +6,8 @@ local private = { NS = { NameplateStyle = {}, Safety = { IsForbidden = function(
     Finite = function(value) return type(value) == "number" end,
     SetFont = function(region, ...) region:SetFont(...) end,
 }, CanAccess = function(f) return not rawequal(f, secret) and f end }
+private.NS.Finite = private.Suite.Finite
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", private.NS)
 assert(loadfile(os.getenv("SUITE_NAMEPLATES_TEXT_OVERRIDE") or root .. "/MSUF_Suite_Nameplates/Text.lua"))("nameplates", private)
 local Text = private.Text
 local region = { path = "native", size = 10, flags = "", shadow = { 0, 0, 0, .6 }, offset = { 1, -1 }, reads = 0, writes = 0 }

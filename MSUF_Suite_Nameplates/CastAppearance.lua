@@ -14,7 +14,7 @@ local states = setmetatable({}, { __mode = "k" })
 local UNREADABLE = {}
 
 local function Writable(region)
-    if IsSecret(region) or not region or IsForbidden(region) then return false end
+    if IsForbidden(region) or not region then return false end
     local canAccess = region.CanBeAccessedInContext
     if IsSecret(canAccess) then return false end
     if not canAccess then return true end

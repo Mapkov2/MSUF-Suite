@@ -57,7 +57,9 @@ local function Instance(text, name, config)
     -- Compiled looks carry an id so two instances compare by meaning; the
     -- formatter and the color painter write their own fields into the state,
     -- as the host's do (MSUF_Suite/Core/NameplateText.lua PaintColor).
-    local Text = {}
+    local colors = { Finite = S.Finite, HasSecretValues = hasanysecretvalues }
+    assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", colors)
+    local Text = colors.NameplateText
     function Text.Compile(config, prefix)
         world.gen = world.gen + 1
         return { id = prefix .. world.gen, enabled = config.format == true or config.limit ~= nil,
@@ -83,7 +85,7 @@ local function Instance(text, name, config)
         return true
     end
     local NS = {
-        Suite = S, NameplateText = Text, Finite = S.Finite,
+        Suite = S, NameplateText = Text, Finite = S.Finite, HasSecretValues = colors.HasSecretValues,
         IsSecret = function(v) return rawequal(v, SECRET) end, IsSecret = isSecret,
         Safety = { IsForbidden = IsForbidden },
         IsCombatLocked = function() world.natives = world.natives + 1 return world.combat end,

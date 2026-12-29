@@ -8,7 +8,10 @@ local NS = {
     Finite = function(value) return type(value) == "number" and value == value end,
     IsCombatLocked = function() return combat end,
     InCombat = function() return combat end,
-    Safety = { IsForbidden = function(region) return region.forbidden == true end },
+    Safety = { IsForbidden = function(region)
+        if not Public(region) then return true end
+        return region ~= nil and region.forbidden == true
+    end },
     HostBridge = { NameFormatter = Noop },
     NameplatePortableText = { Stored = Noop, Resolve = Noop },
     AnchorPoints = {},

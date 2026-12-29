@@ -36,11 +36,14 @@ end
 local function SaveLink(links, region, point, owner, relative, x, y, dx, dy, fixed)
     if dx == 0 and dy == 0 then return end
     if fixed then
-        for i = 1, links.count do
-            local old = links[i]
-            if old.nativeFixed and old[1] == region and old[2] == point then return end
+        if links.hasFixed then
+            for i = 1, links.count do
+                local old = links[i]
+                if old.nativeFixed and old[1] == region and old[2] == point then return end
+            end
+        else
+            links.hasFixed = true
         end
-        links.hasFixed = true
     end
     local i = links.count + 1
     local link = links[i]
@@ -387,9 +390,9 @@ function G.LimitNativeName(uf, setup, badgeShown, plan, width)
 end
 
 local function CombatWritableBase(region, optional, point)
-    if IsSecret(region) then return false end
-    if not region then return optional == true end
+    -- IsForbidden rejects secret regions before inspecting the object.
     if Safety.IsForbidden(region) then return false end
+    if not region then return optional == true end
     local accessible = region:CanBeAccessedInContext()
     if IsSecret(accessible) or accessible ~= true then return false end
     local protected = region:IsProtected()

@@ -3,7 +3,8 @@ local NS, S = private.NS, private.Suite
 local Text, Kinds = NS.NameplateText, NS.NameplateKinds
 local PlateScope = private.PlateScope
 local IsSecret = NS.IsSecret
-local HasSecret = hasanysecretvalues
+local HasSecret = NS.HasSecretValues
+local FiniteColor = Text.FiniteColor
 local IsCombatLocked = NS.IsCombatLocked
 local states = setmetatable({}, { __mode = "k" })
 local Names = { states = states, inUse = false }
@@ -138,7 +139,7 @@ local function CaptureColor(state, label)
     -- all four fresh values for secrecy, including on a previously public plate.
     if state.r and HasSecret and not HasSecret(r, g, b, a)
         and r == state.r and g == state.g and b == state.b and a == state.a then return end
-    if S.Finite(r) and S.Finite(g) and S.Finite(b) and S.Finite(a) then
+    if FiniteColor(r, g, b, a) then
         state.r, state.g, state.b, state.a = r, g, b, a
     else
         state.r, state.g, state.b, state.a = nil, nil, nil, nil
@@ -148,7 +149,7 @@ end
 local function RestoreColor(state, label)
     if state.tinted and state.r then
         local r, g, b, a = label:GetTextColor()
-        if S.Finite(r) and S.Finite(g) and S.Finite(b) and S.Finite(a)
+        if FiniteColor(r, g, b, a)
             and r == state.paintR and g == state.paintG and b == state.paintB and a == state.paintA then
             label:SetTextColor(state.r, state.g, state.b, state.a)
         end
@@ -221,7 +222,7 @@ local function PaintTint(state, label, look, freshNativeColor)
     local applied = Text.PaintColor(label, state, look, state.unit)
     if not applied then RestoreColor(state, label) end
     local r, g, b, a = label:GetTextColor()
-    if applied and S.Finite(r) and S.Finite(g) and S.Finite(b) and S.Finite(a) then
+    if applied and FiniteColor(r, g, b, a) then
         state.paintR, state.paintG, state.paintB, state.paintA = r, g, b, a
         state.tinted = true
         -- Do not remember the resolver's fallback while class data is loading.
@@ -250,14 +251,18 @@ local function ColorOnly(uf, state, label, look)
     local checked = state.tinted and HasSecret
     if checked then
         if HasSecret(r, g, b, a) then return end
-    elseif not (S.Finite(r) and S.Finite(g) and S.Finite(b) and S.Finite(a)) then
+    elseif not FiniteColor(r, g, b, a) then
         return
     end
     if state.tinted and r == state.paintR and g == state.paintG and b == state.paintB and a == state.paintA then
         if state.look == look and not state.nativeDirty then return end
     else
-        if checked and not (S.Finite(r) and S.Finite(g) and S.Finite(b) and S.Finite(a)) then return end
-        state.r, state.g, state.b, state.a = r, g, b, a
+        -- Blizzard often restores the same native tint. Only the baseline
+        -- is reusable: tap, reaction and class colors can still change.
+        if not checked or r ~= state.r or g ~= state.g or b ~= state.b or a ~= state.a then
+            if checked and not FiniteColor(r, g, b, a) then return end
+            state.r, state.g, state.b, state.a = r, g, b, a
+        end
         if state.tinted and state.look == look and look.customColor and not state.nativeDirty then
             label:SetTextColor(state.paintR, state.paintG, state.paintB, state.paintA)
             return

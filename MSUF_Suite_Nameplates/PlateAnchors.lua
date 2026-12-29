@@ -226,13 +226,23 @@ function Parts.CanRelease(state, uf)
     for region in pairs(state.offsets) do
         if not CombatWritable(region) then return false end
     end
-    for i = 1, state.links.count do
-        local link = state.links[i]
-        if link.nativeFixed and (not CombatWritable(uf.AurasFrame)
-            or not PointWritable(link[1]) or not CombatWritable(link[3])) then return false end
+    -- This preflight only reads. Fixed points and styles share their parent,
+    -- but every destination and relative region needs its own permission.
+    local links, parent = state.links
+    if links.hasFixed then
+        for i = 1, links.count do
+            local link = links[i]
+            if link.nativeFixed then
+                if not parent then
+                    parent = uf.AurasFrame
+                    if not CombatWritable(parent) then return false end
+                end
+                if not PointWritable(link[1]) or not CombatWritable(link[3]) then return false end
+            end
+        end
     end
     if state.auraStyles then
-        if not CombatWritable(uf.AurasFrame) then return false end
+        if not parent and not CombatWritable(uf.AurasFrame) then return false end
         for frame in pairs(state.auraStyles) do
             if not CombatWritable(frame) then return false end
         end

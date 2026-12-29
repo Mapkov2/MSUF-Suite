@@ -302,7 +302,9 @@ assert(Paint(uf, "nameplate3") and attackReads == before, "legacy name-only beha
 -- native hook. Both normal entry points must leave NPC color to Name only.
 local paintCalls, formats, sharedEnabled = 0, 0, true
 NS.IsCombatLocked = function() return combat end
-NS.NameplateText = { CustomNameColor = function() end,
+local colors = { Finite = Finite }
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", colors)
+NS.NameplateText = { FiniteColor = colors.NameplateText.FiniteColor, CustomNameColor = function() end,
     Compile = function() return { displayName = sharedEnabled, shared = sharedEnabled and {} or nil } end,
     Format = function(_, raw) formats = formats + 1 return raw:sub(1, 8) end,
     PaintColor = function(label)

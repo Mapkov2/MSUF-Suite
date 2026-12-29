@@ -171,6 +171,7 @@ NS.AnchorPoints, NS.AnchorLabels = {}, {}
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateExtensions.lua"))("Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Roles.lua"))("nameplates", private)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Text.lua"))("nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/FriendlyNames.lua"))("nameplates", private)
 NS.HostBridge = NS.HostBridge or {}
@@ -179,7 +180,6 @@ NS.HostBridge.HasFriendlyNPCColor = function() return false end
 NS.HostBridge.NPCColoring = Nothing
 NS.HostBridge.NameFormatter = function() return nil end
 NS.NameplatePortableText = { Stored = function() end, Resolve = function() end }
-assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/NameText.lua"))("nameplates", private)
 -- Keep presentation mocked while exercising the relocated real cast router
 -- and the entirely disabled extension lifecycle alongside this context test.

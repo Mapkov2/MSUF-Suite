@@ -196,6 +196,7 @@ do
     support.NameplateKinds(root, NS)
     local P = { NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 }, Key = {},
         CanAccess = function(f) return Public(f) and f and not NS.Safety.IsForbidden(f) end }
+    assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", NS)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/Text.lua"))("Plates", P)
     local Text = P.Text
     local style = { enabled = true, font = "custom.ttf", flags = "OUTLINE", shadow = true, shadowAlpha = 1, shadowKey = "s1" }

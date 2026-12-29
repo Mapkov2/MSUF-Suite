@@ -130,6 +130,17 @@ local function PaintNPCName(label, state, look, unit)
     return true
 end
 
+-- Validate a fresh native color as a group. A public channel can still be
+-- missing, non-numeric or non-finite. Keep the scalar path on older clients.
+local HasSecret = NS.HasSecretValues
+local function FiniteColor(r, g, b, a)
+    if not HasSecret then return NS.Finite(r) and NS.Finite(g) and NS.Finite(b) and NS.Finite(a) end
+    return not HasSecret(r, g, b, a)
+        and type(r) == "number" and type(g) == "number" and type(b) == "number" and type(a) == "number"
+        and r - r == 0 and g - g == 0 and b - b == 0 and a - a == 0
+end
+Text.FiniteColor = FiniteColor
+
 function Text.PaintColor(label, state, look, unit)
     if look.customColor then
         label:SetTextColor(look.r, look.g, look.b, look.shared and look.shared.textColor.a or 1)
@@ -144,7 +155,7 @@ function Text.PaintColor(label, state, look, unit)
         else
             r, g, b, a = look.colorPainter.NameColor(state, unit)
         end
-        if not NS.Finite(r) or not NS.Finite(g) or not NS.Finite(b) or not NS.Finite(a) then
+        if not FiniteColor(r, g, b, a) then
             return false
         end
         label:SetTextColor(r, g, b, a)

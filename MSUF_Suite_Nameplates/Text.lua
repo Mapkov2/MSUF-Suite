@@ -1,8 +1,8 @@
 local _, private = ...
 local NS, S = private.NS, private.Suite
 local IsSecret = NS.IsSecret or function(value) return not S.Public(value) end
-local Finite = S.Finite
-local HasSecret = hasanysecretvalues
+local Finite, FiniteColor = S.Finite, NS.NameplateText.FiniteColor
+local HasSecret = NS.HasSecretValues
 local Style, Kinds = NS.NameplateStyle, NS.NameplateKinds
 local originals = setmetatable({}, { __mode = "k" })
 local Text = { originals = originals }
@@ -83,7 +83,7 @@ end
 -- Without that read (invalidated, withheld, a retried font) it is written,
 -- and owed back only where this lease holds the native value.
 
-local function ApplyTint(region, original, color, Finite)
+local function ApplyTint(region, original, color)
     if not color then
         if original.colorState == 2 then
             region:SetTextColor(original[10], original[11], original[12], original[13])
@@ -98,7 +98,7 @@ local function ApplyTint(region, original, color, Finite)
         else
             -- A color read now is compared; a withheld one waits.
             local r, g, b, a = region:GetTextColor()
-            if Finite(r) and Finite(g) and Finite(b) and Finite(a) then
+            if FiniteColor(r, g, b, a) then
                 original[10], original[11], original[12], original[13] = r, g, b, a
                 if r ~= color.r or g ~= color.g or b ~= color.b or a ~= (color.a or 1) then
                     region:SetTextColor(color.r, color.g, color.b, color.a)
@@ -192,13 +192,13 @@ function Text.Apply(region, style, size, tint, nativeHeight)
         original.appliedPath, original.appliedSize, original.appliedFlags = path, nativeSize, flags
         original.appliedShadow, original.reqFace, original.restored = nil, false, false
         sr, sg, sb, sa = region:GetShadowColor()
-        if Finite(sr) and Finite(sg) and Finite(sb) and Finite(sa) then
+        if FiniteColor(sr, sg, sb, sa) then
             shadowRead = true
             original[4], original[5], original[6], original[7] = sr, sg, sb, sa
             if not original.shadowState then original.shadowState = 1 end
         end
     end
-    if tint then ApplyTint(region, original, style.color, Finite) end
+    if tint then ApplyTint(region, original, style.color) end
     local face, height, styleFlags = style.font or original[1], size > 0 and size or original.nativeHeight or original[2], style.flags or original[3]
     local shadowKey = style.shadowKey or style.shadow
     if original.fontSet and original.fontRevision ~= S.FontRevision

@@ -556,7 +556,8 @@ end
 -- trace, three tables per plate cycle). The cycle now reuses the region's
 -- record and must still restore exactly what the client drew.
 do
-    local textNS = { NameplateStyle = {}, Safety = { IsForbidden = function() return false end } }
+    local textNS = { Finite = NS.Finite, NameplateStyle = {}, Safety = { IsForbidden = function() return false end } }
+    assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", textNS)
     local textS = { Finite = NS.Finite, Public = NS.Public,
         SetFont = function(region, path, size, flags) region:SetFont(path, size, flags) end }
     local textPrivate = { NS = textNS, Suite = textS, CanAccess = function(f) return f and not textNS.Safety.IsForbidden(f) end }

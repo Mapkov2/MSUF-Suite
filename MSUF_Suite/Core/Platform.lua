@@ -339,7 +339,7 @@ local function PublicFunction(value)
     return not IsSecret(value) and type(value) == "function" and value or nil
 end
 Suite.PublicFunction = PublicFunction
-
+Suite.HasSecretValues = PublicFunction(hasanysecretvalues)
 local function PublicText(value)
     return not IsSecret(value) and type(value) == "string" and value ~= "" and value or nil
 end

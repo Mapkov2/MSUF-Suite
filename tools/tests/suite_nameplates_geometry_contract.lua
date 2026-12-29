@@ -7,6 +7,7 @@ local NS = {
     Finite = function(v) return type(v) == "number" and v == v end,
     IsCombatLocked = function() return combat end,
     Safety = { IsForbidden = function(r)
+        if not r or r == "secret" then return r == "secret" end
         if r.forbiddenChecks then r.forbiddenChecks = r.forbiddenChecks + 1 end
         return r.forbidden == true
     end },
@@ -169,6 +170,56 @@ local function CheckCombatParts(uf, forever)
     collectgarbage("restart")
     print(("100 combat anchor rebuilds (%s): %d writes, %.2f KB"):format(forever and "Forever" or "Retail", calls - before, growth))
     assert(growth < 1 and calls - before == 1200, "native resets retained records or wrote an anchor more than once")
+    -- A new binding records four cast points before the first fixed XML
+    -- point. Only another fixed link can duplicate it during native rebuilds.
+    do
+        local save, links = private.Geometry.SaveLink, { count = 0 }
+        for _, point in ipairs({ "LEFT", "RIGHT", "BOTTOMLEFT", "BOTTOM" }) do
+            save(links, uf.CastBarsContainer, point, h, "TOP", 0, 0)
+        end
+        local vm = 0
+        debug.sethook(function() vm = vm + 1 end, "", 1)
+        save(links, d, "LEFT", h, "LEFT", 0, 0, nil, nil, true)
+        debug.sethook()
+        print(("First fixed point %s: %d VM"):format(forever and "Forever" or "Retail", vm))
+        assert(links.count == 5 and links.hasFixed and links[5].nativeFixed)
+        save(links, d, "BOTTOM", h, "TOP", 0, 2)
+        save(links, b, "RIGHT", uf.ClassificationFrame, "LEFT", -5, 0, nil, nil, true)
+        save(links, d, "LEFT", h, "LEFT", 12, 12, nil, nil, true)
+        save(links, b, "RIGHT", h, "LEFT", 0, 0, nil, nil, true)
+        assert(links.count == 7 and links[5][5] == 0 and links[7][5] == -5, "lost the first fixed point on rebuild")
+        assert(vm < 50, "searched dynamic points before recording the first fixed point")
+    end
+    -- Release preflights both fixed XML links and the aura styles on one
+    -- native parent. Recheck that parent on each new pass, including refusals.
+    do
+        local link = { count = 2, hasFixed = true, { d, "LEFT", h, nativeFixed = true },
+            { b, "RIGHT", uf.ClassificationFrame, nativeFixed = true } }
+        local current = { offsets = {}, links = link, auraStyles = { [d] = {}, [b] = {} } }
+        local release = private.PlateAnchors.CanRelease
+        local function CheckRelease()
+            local vm = 0
+            debug.sethook(function() vm = vm + 1 end, "", 1)
+            local ok = release(current, uf)
+            debug.sethook()
+            return ok, vm
+        end
+        auras.forbiddenChecks = 0
+        local ok, cost = CheckRelease()
+        print(("Combat release %s: %d VM, %d aura parent probes"):format(forever and "Forever" or "Retail", cost, auras.forbiddenChecks))
+        assert(ok and auras.forbiddenChecks == 1, "repeated an identical aura parent preflight")
+        auras.protected = true
+        assert(not release(current, uf), "reused a previous access result")
+        auras.protected = nil
+        b.restrictedScale = true
+        assert(not release(current, uf), "skipped the second child's scale")
+        b.restrictedScale = nil
+        link.count, link.hasFixed = 0, nil
+        auras.restricted = true
+        assert(not release(current, uf), "unchecked styles-only parent")
+        auras.restricted, auras.forbiddenChecks = nil, nil
+        assert(release(current, uf), "release did not recover")
+    end
     for _ = 1, 10 do
         Swap(true)
         assert(d.points.LEFT[3] == -12 and d.points.BOTTOM[4] == 8 and b.points.RIGHT[3] == -5,

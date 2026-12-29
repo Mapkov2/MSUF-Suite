@@ -1,5 +1,6 @@
 local root = assert(arg[1]):gsub("\\", "/")
-local host = root .. "/../MidnightSimpleUnitFrames-7.0"
+local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
+local host = plateSupport.HostRoot(root)
 local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
 local ClientWorld = assert(loadfile(host .. "/tools/tests/client_world.lua"))()
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
@@ -48,22 +49,30 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     end
     local provider = legacy
     local combat, checks, reads, writes, hooks = false, 0, 0, 0, 0
-    local finiteReads = 0
+    local finiteReads, bulkReads = 0, 0
     hasanysecretvalues = function(...)
+        bulkReads = bulkReads + 1
         for i = 1, select("#", ...) do if rawequal(select(i, ...), secret) then return true end end
         return false
     end
+    -- Count the simulated native predicate separately. Measure the actual
+    -- platform validator without charging this fixture's counters to the addon.
+    local savedSecret = issecretvalue
+    issecretvalue = function(value)
+        finiteReads = finiteReads + 1
+        return rawequal(value, secret)
+    end
+    local platform = plateSupport.LoadPlatform(root)
+    issecretvalue = savedSecret
     local S = {
         Public = function(v) return not rawequal(v, secret) end,
-        Finite = function(v)
-            finiteReads = finiteReads + 1
-            return not rawequal(v, secret) and type(v) == "number" and v == v
-        end,
+        Finite = platform.Finite,
         RGB = function(hex) return tonumber(hex:sub(1, 2), 16)/255, tonumber(hex:sub(3, 4), 16)/255,
             tonumber(hex:sub(5, 6), 16)/255 end,
         SetFont = function(label, ...) label:SetFont(...) end,
     }
-    local NS = { Suite = S, RGB = S.RGB, Finite = S.Finite, Client = { isForever = flavor == "Forever" }, NameplateStyle = { Font = function(key) return key end,
+    local NS = { Suite = S, RGB = S.RGB, Finite = S.Finite, HasSecretValues = platform.HasSecretValues,
+        Client = { isForever = flavor == "Forever" }, NameplateStyle = { Font = function(key) return key end,
             FontFlags = function(value) return value == 2 and "THICKOUTLINE" or "OUTLINE" end, HasPlateSize = function() return false end },
         HostBridge = { NameFormatter = function() return provider end },
         Safety = { IsForbidden = function(f) checks = checks + 1 return f.forbidden == true end },
@@ -71,7 +80,6 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         IsCombatLocked = function() return combat end }
     NS.NameplatePortableText = { Stored = function() end, Resolve = function() end }
     assert(loadfile(os.getenv("SUITE_NAME_TEXT_HELPER_OVERRIDE") or root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", NS)
-    local plateSupport = dofile(root .. "/tools/tests/suite_test_support.lua")
     plateSupport.NameplateKinds(root, NS)
     local function Views(config) return plateSupport.NameplateViews(NS, config) end
     local private = { NS = NS, FriendlyNames = { OwnsColor = function() return false end }, PlateScope = function(uf) return uf.scope or (uf.isFriend and "friendly" or "enemy") end, Layout = { NameLimits = function() end }, Suite = S, Mode = { LOOK_BLIZZARD = 2 } }
@@ -341,6 +349,72 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     er,eg,eb = mw.core.UFText.NPCColor(kind)
     assert(label.r == er and label.g == eg and label.b == eb and kind ~= nil,
         "Shared NPC type color was not applied to the live nameplate")
+    -- A target change produced 129 name callbacks, 85 of them full NPC tints.
+    -- Each native refresh can reset the same color while the name stays secret.
+    do
+        combat = true
+        local other = {}
+        local function Burst()
+            for i = 1, 129 do
+                if i <= 85 then Native(secret) else callback(other) end
+            end
+        end
+        Burst()
+        local oldReads, oldWrites, singles, batches = reads, writes, finiteReads, bulkReads
+        local vm, here = 0, debug.getinfo(Burst, "S").source
+        debug.sethook(function()
+            if debug.getinfo(2, "S").source ~= here then vm = vm + 1 end
+        end, "", 1)
+        Burst()
+        debug.sethook()
+        local function Growth()
+            collectgarbage("collect")
+            collectgarbage("stop")
+            local before = collectgarbage("count")
+            Burst()
+            local growth = collectgarbage("count") - before
+            collectgarbage("restart")
+            return growth
+        end
+        singles, batches = finiteReads - singles, bulkReads - batches
+        print(("NPC color burst %s: %d VM, %d scalar and %d grouped checks, %d reads, %d writes")
+            :format(flavor, vm, singles, batches, reads - oldReads, writes - oldWrites))
+        assert(rawequal(label.value, secret) and label.r == er and label.g == eg and label.b == eb,
+            "a restricted NPC name lost its live type color")
+        assert(writes - oldWrites == 85 and reads - oldReads == 340, "native NPC painting changed its readback or writes")
+        local memory = math.min(Growth(), Growth())
+        print(("NPC color burst %s: %.3f KiB"):format(flavor, memory))
+        assert(memory < 1, "nameplate tint allocated during a repeat burst")
+        assert(singles == 0 and batches <= 85 * 3, "NPC tint repeats per-channel secret checks")
+        assert(vm < 62000, "NPC tint burst exceeded its Lua work budget")
+        for _, invalid in ipairs({ secret, math.huge, -math.huge, 0 / 0, "0.5", false }) do
+            for _, channel in ipairs({ "r", "g", "b", "a" }) do
+                local before = writes
+                label.r, label.g, label.b, label.a = .9, .7, .5, 1
+                label[channel] = invalid
+                callback(uf)
+                assert(writes == before, "invalid " .. channel .. " was accepted on a restricted name")
+                Native(secret)
+                assert(label.r == er and label.g == eg and label.b == eb, "a public tint failed to recover")
+            end
+        end
+        -- The native setter can store a slightly different result. Restore only
+        -- what we actually painted, and only while our color still owns the label.
+        local setter = label.SetTextColor
+        function label:SetTextColor(red, green, blue, alpha)
+            setter(self, red, green, blue, alpha)
+            self.a = .875
+        end
+        Native(secret)
+        label.SetTextColor = setter
+        assert(label.a == .875 and state.paintA == .875, "lost native color readback")
+        combat = false
+        Names.Release(uf)
+        assert(label.r == .9 and label.g == .7 and label.b == .5 and label.a == 1, "failed to restore a rounded tint")
+        Names.Begin(uf)
+        Native("NPC Example")
+        Names.Apply(uf, "enemy", "nameplate1")
+    end
     if mw.core.Client.SupportsTapDenied then
         tapped = true
         Names.Begin(uf)
@@ -349,7 +423,16 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         Native("Tagged Example")
         Names.Apply(uf, "enemy", "nameplate1")
         assert(label.r == .5 and label.g == .5 and label.b == .5, "Shared tagged-mob gray was lost")
+        combat = true
+        Native(secret)
+        assert(label.r == .5 and label.g == .5 and label.b == .5, "lost tap color on a restricted name")
         tapped = false
+        Native(secret)
+        assert(label.r == er and label.g == eg and label.b == eb, "same baseline hid a tap change")
+        tapped = true
+        Native(secret)
+        assert(label.r == .5 and label.g == .5 and label.b == .5, "same baseline retained a stale type color")
+        tapped, combat = false, false
     end
     db.general.npcColorMode = "reaction"
     isPlayer, classSecret = true, true

@@ -7,7 +7,7 @@ local namespace = {
     AnchorPoints = {},
     Finite = function(value) return Public(value) and type(value) == "number" end,
     InCombat = function() return combat end,
-    Safety = { IsForbidden = function(region) return region.forbidden end },
+    Safety = { IsForbidden = function(region) return region == secret or region and region.forbidden end },
     RGB = function(hex)
         assert(hex == "ffffff")
         return 1, 1, 1
