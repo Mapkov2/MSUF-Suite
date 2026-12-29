@@ -233,20 +233,21 @@ local function RouteChoices()
     end
 end
 
--- A plain spell sweep can stream native answers directly. Prove uniqueness
--- from the existing binding index, including aliases. Dynamic item/category
--- sources and gates always use the shared query scope.
-local function DirectUsable()
-    if #Index.gated > 0 then return false end
-    for i = 1, #Index.usable do
-        local entry = Index.usable[i]
-        if entry.src == "i" or (entry.spellCategory or 0) ~= 0 then return false end
+-- A list can skip the query maps only while each spell has a single
+-- owner across the entire index, including aliases in the other list.
+local function DirectCount(list)
+    for i = 1, #list do
+        local entry = list[i]
+        if entry.src == "i" or (entry.spellCategory or 0) ~= 0 then return end
         local spell = entry.spell
-        if issecret(spell) or not spell then return false end
+        if issecret(spell) or not spell then return end
         local owners = Index.bySpell[spell]
-        if not owners or owners[1] ~= entry or owners[2] then return false end
+        if not owners or owners[1] ~= entry or owners[2] then return end
     end
-    return true
+    return #list
+end
+local function ClearDirectUsable()
+    Index.usable.directCount, Index.fastUsable.directCount, Index.tintUsable.directCount = nil, nil, nil
 end
 
 local function ComputeSharedFlags()
@@ -284,7 +285,7 @@ local function ComputeSharedFlags()
 end
 
 function Index.Rebuild()
-    Index.directUsableCount = nil
+    ClearDirectUsable()
     local gcd = C.state.showGCD == true
     if indexedGlobalGCD ~= gcd then Index.RefreshGlobalGCD(gcd) end
     Index.hasSharedTimeSpells, Index.hasSharedGCDSpells = false, false
@@ -340,7 +341,16 @@ function Index.Rebuild()
     -- Aliases and categories can converge on the same current spell. Enable
     -- within-flush snapshots only when the cold routing plan has sharing.
     ComputeSharedFlags()
-    Index.directUsableCount = DirectUsable() and #Index.usable or nil
+    if Index.mixedUsable then
+        -- Only fast and combined sweeps feed the visibility gates.
+        local fast, tint = Index.fastUsable, Index.tintUsable
+        local fastCount = #Index.gated == 0 and DirectCount(fast)
+        local tintCount = DirectCount(tint)
+        fast.directCount, tint.directCount = fastCount, tintCount
+        if fastCount and tintCount then Index.usable.directCount = #Index.usable end
+    elseif #Index.gated == 0 then
+        Index.usable.directCount = DirectCount(Index.usable)
+    end
 end
 
 -- An override can turn a normal cooldown into a resource spell in combat.
@@ -348,7 +358,7 @@ end
 function Index.OverrideResources(entry)
     local rules = entry.cooldownRules
     if not rules or rules.spell == entry.spell then return end
-    Index.directUsableCount = nil
+    ClearDirectUsable()
     local previous = entry.resourceMode
     PrepareRules(entry, C.views[entry.slot])
     if previous ~= entry.resourceMode then C.Flush.dirty.index = true end
@@ -361,7 +371,7 @@ function Index.AddSpell(entry, id)
     local list = Index.bySpell[id]
     if list then
         if #list > 1 or list[1] ~= entry then
-            Index.directUsableCount = nil
+            ClearDirectUsable()
             Index.hasSharedTimeSpells = true
             if entry.indexedShowGCD or list[1].indexedShowGCD then Index.hasSharedGCDSpells = true end
         end

@@ -348,6 +348,64 @@ do
     entries, C.views.a = old, view
 end
 
+-- Separate resource and tint broadcasts use disjoint lists. A dynamic
+-- source on one must not force plain spells on the other through the maps.
+if not measureOnly then
+    local old = entries
+    local fast, other = Entry(10, "a"), Entry(11, "a")
+    fast.ov.readyResources, other.ov.readyResources = true, true
+    local tint, item = Entry(12, "b"), Entry(12, "b", "i")
+    entries = { fast, other, tint, item }
+    local function Sweep(list, spells, items, shared)
+        local sr, ir = calls.spell, calls.item
+        capturedSpell, capturedItem = nil, nil
+        C.Flush.dirty.usable = list
+        C.Schedule()
+        Run()
+        Check(calls.spell - sr == spells and calls.item - ir == items, "mixed sweep lost a distinct query")
+        Check((capturedSpell ~= nil) == shared, "wrong query scope for this usability list")
+        Check(not capturedSpell or Empty(capturedSpell), "spell answers escaped their sweep")
+        Check(not capturedItem or Empty(capturedItem), "item answers escaped their sweep")
+    end
+    PrepareMeasuredEntries()
+    local index = C.Index
+    Check(index.mixedUsable and #index.fastUsable == 2 and #index.tintUsable == 2, "wrong mixed fixture")
+    Sweep(index.fastUsable, 2, 0, false)
+    Sweep(index.tintUsable, 1, 1, true)
+    Sweep(true, 3, 1, true)
+
+    -- An override sharing an ID invalidates a previously direct partial list.
+    other.spell = fast.spell
+    index.AddSpell(other, other.spell)
+    Sweep(index.fastUsable, 1, 0, true)
+    other.spell = other.base
+    PrepareMeasuredEntries()
+    Sweep(index.fastUsable, 2, 0, false)
+    -- Same-pass virtual buttons and rebinds still share the actual answers.
+    C.ActionUsableGlows = { Virtual = function(q)
+        Check(q.seen[10] and q.seen[11], "virtual buttons missed the mixed sweep")
+    end }
+    C.Flush.dirty.virtual = true
+    Sweep(index.fastUsable, 2, 0, true)
+    fast.icon.fxEntry = nil
+    C.Flush.Mark(fast, "full")
+    Sweep(index.fastUsable, 2, 0, true)
+
+    -- Reverse the roles. The tint pass skips the visibility gates.
+    entries = { fast, other, tint }
+    fast.ov.usableOnly, C.routedChoices = true, true
+    PrepareMeasuredEntries()
+    C.Flush.Gated(true)
+    Sweep(index.tintUsable, 1, 0, false)
+    Sweep(index.fastUsable, 2, 0, true)
+    Sweep(true, 3, 0, true)
+    C.Flush.Gated(false)
+    C.routedChoices, fast.ov.usableOnly = nil, nil
+    PrepareMeasuredEntries()
+    Sweep(true, 3, 0, false)
+    entries = old
+end
+
 -- Product-only VM count; stubs have their native calls counted separately.
 -- 200 passes, 12 icons of six exact spells in two bars. Cold rebind/broadcast,
 -- ordinary broadcast and warm full refresh are budgeted separately.
@@ -420,7 +478,7 @@ for id = 1, 8 do entries[id] = Entry(id, "a") end
 C.Index.usable = entries
 Measure("eight-distinct", false, true)
 if not measureOnly then
-    Check(C.Index.directUsableCount == 8, "unique spells unnecessarily populate query maps")
+    Check(C.Index.usable.directCount == 8, "unique spells unnecessarily populate query maps")
     entries[2].spell = entries[1].spell
     C.Index.AddSpell(entries[2], entries[2].spell)
     local count = calls.spell
@@ -428,7 +486,7 @@ if not measureOnly then
     Check(calls.spell == count + 7, "combat override repeated a common query")
     entries[2].spell = entries[2].base
     PrepareMeasuredEntries()
-    Check(C.Index.directUsableCount == 8, "unique routing not restored")
+    Check(C.Index.usable.directCount == 8, "unique routing not restored")
     C.Flush.dirty.virtual = true
     C.ActionUsableGlows = { Virtual = function(queries)
         Check(queries.seen[1] and queries.seen[8], "virtual glow did not share the broadcast")
