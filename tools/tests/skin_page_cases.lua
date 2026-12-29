@@ -297,6 +297,25 @@ for target, key in pairs({ windows = "windowsShape", controls = "controlsShape" 
     local prepare = P.HM.GetSearchTargetPrepare(row.items[1])
     assert(prepare and prepare(row.items[1]) == true and page.holder.offset, "a landing does not reveal the " .. target .. " row")
 end
+-- The page's Reset takes the shapes picked here back with the skin, in its one undo step: they win over the skin's
+-- own geometry. The page's shape, which STYLE > Shapes owns, stays.
+do
+    local saved, applyAll = assert(P.CaptureHistoryState()), skin.Adapters.ApplyAll
+    skin.Adapters.ApplyAll = function() end -- the world has no Blizzard windows to paint
+    assert(P.Set("shapes", "family", 2))
+    Click(shapeRows.windows.items[4])
+    Click(shapeRows.controls.items[4])
+    assert(P.Suite.Shape.Family("windows") == "slanted" and P.Suite.Shape.Family("controls") == "slanted")
+    local count = #M.historyUndo
+    assert(M.ResetPageToDefaults("suite_skin"), "the Skinning page did not reset")
+    assert(P.Get("shapes", "windowsShape") == 1 and P.Get("shapes", "controlsShape") == 1,
+        "the page reset kept the shapes picked on the page")
+    assert(P.Suite.Shape.Family("windows") == "rounded" and P.Get("shapes", "family") == 2, "the page reset took the page's shape")
+    assert(#M.historyUndo == count + 1 and M.Undo() and P.Get("shapes", "windowsShape") == 4
+        and P.Get("shapes", "controlsShape") == 4, "the page reset is not one undo step")
+    assert(P.RestoreHistoryState(saved) and M.SyncExternalHistoryState())
+    skin.Adapters.ApplyAll = applyAll
+end
 -- Round all windows shows as the windows' Rounded; a picked Square wins over it and leaves the Skin's switch on.
 local roundWindows, windowsRow = skin.DB.geometry.roundWindows, shapeRows.windows
 skin.DB.geometry.roundWindows = true

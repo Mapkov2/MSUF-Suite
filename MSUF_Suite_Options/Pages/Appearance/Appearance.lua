@@ -595,11 +595,21 @@ local function ResetSkinProfile(skin)
     skin.Registry.NotifyListeners("theme", "reset")
     return true
 end
+-- The page's two Shape rows (SkinningLooks.lua) belong to STYLE > Shapes, whose module this page's reset does not
+-- cover; an own shape would keep drawing over the reset skin geometry.
+local function ResetShapeRows()
+    local defaults, keys = Suite.Presets.PageDefaults().shapes or Suite.Defaults.suite.modules.shapes, {}
+    for _, target in ipairs({ "windows", "controls" }) do
+        local key = Suite.Shape.Target(target).key
+        keys[key] = defaults[key]
+    end
+    return P.S.ResetKeys("shapes", keys)
+end
 P.ResetSkinPage = function()
     local skin = Engine()
     if not skin or P.Combat() then return false end
     local suiteWindows = Suite.Skin.enabled
-    if not ResetSkinProfile(skin) then return false end
+    if not ResetSkinProfile(skin) or not ResetShapeRows() then return false end
     return Suite.Skin.SetEnabled(suiteWindows)
 end
 
