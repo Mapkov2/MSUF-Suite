@@ -123,6 +123,7 @@ local function OnClose()
     if Module.kind == INSPECT then
         Inspect.Cancel()
         StopRecovery()
+        Gear.Close(Module.reader, Module.ownGear)
         if covered then
             if not Module.running or NS.Suite.GamepadUI() then ReleaseNative()
             else CombatGate.RunOrDefer(Inspect, DismissCovered) end
@@ -281,7 +282,7 @@ function Inspect.ItemResult(id, success, setEvents)
     local target = Module.gear.pending[id] and not Inspect.Waiting()
     if not player and not target then return end
     if NS.Public(success) and success == false then
-        if player then Module.ownGear.pending[id] = nil end
+        if player then Gear.FailPendingLevel(Module.ownGear, id) end
         if target then Module.gear.pending[id] = nil end
         Inspect.SyncItemEvents(setEvents)
         return

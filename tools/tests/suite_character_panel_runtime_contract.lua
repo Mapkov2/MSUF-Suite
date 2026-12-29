@@ -448,9 +448,11 @@ local function CheckInspectItems(ns)
     player.pending[123] = nil -- previously failed load
     ns.Gear.Close(reader, player)
     assert(not player.rows[1].pendingItemID and clears == 1, "an unresolved slot retained an old item request")
+    local equipment = { read = ns.Gear.Read, reader = reader, items = C_Item, tooltips = C_TooltipInfo }
     MSUFSuite.Skin.EquipmentReader = previousReader
     GetInventoryItemTexture, GetInventoryItemID, GetInventoryItemLink = oldTexture, oldID, oldLink
     C_Item, C_TooltipInfo, Enum.TooltipDataLineType = oldItems, oldTooltips, oldTypes
+    return equipment
 end
 
 local function TrackInspectOpening(skin, frame)
@@ -703,7 +705,6 @@ local function Run(forever)
             if kind == "character" then return averageItemLevel end
             if not forever then return 31.25 end
         end,
-        ClearPending = function(_, pending) wipe(pending) end,
     }
     local characterView = "modern"
     local chromeRefreshes = 0
@@ -947,7 +948,8 @@ local function Run(forever)
     }
     Load("Bootstrap", ns)
     Load("Equipment", ns)
-    CheckInspectItems(ns)
+    local equipment = CheckInspectItems(ns)
+    reader.ClearPending = equipment.reader.ClearPending
     for key, fn in pairs(gearFixture) do ns.Gear[key] = fn end
     Load("GearActions", ns)
     Load("GearSwap", ns)
@@ -2102,19 +2104,140 @@ local function Run(forever)
         assert(not callbacks.GET_ITEM_INFO_RECEIVED and lastReport[1].rows[1].value == "18 > 24 - +6")
         actions.tab("overview")
     end
-    -- Hiding the UI (Alt+Z, cinematics) hides UIParent: the view hears OnHide but keeps its own shown flag.
-    runtime.view.frame.scripts.OnHide(runtime.view.frame)
-    assert(not runtime.kind and not runtime.view.frame:IsShown() and not callbacks.UNIT_AURA and not next(tickers),
-        "hiding the UI left a closed Inspect flagged shown or subscribed")
-    local hiddenAppearance = appearancePaints
-    runtime:Refresh()
-    Flush()
-    assert(appearancePaints == hiddenAppearance, "a settings refresh painted Inspect closed by the hidden UI")
-    RequestInspect("target")
-    InspectFrame:Show()
-    Event(runtime, "INSPECT_READY", "A")
-    Flush()
-    assert(runtime.kind == "inspect" and runtime.view.frame:IsShown() and next(tickers), "Inspect did not reopen after a UI hide")
+    do
+        -- Fail a real player link request before leaving Compare and closing Inspect.
+        local oldID, oldLink = GetInventoryItemID, GetInventoryItemLink
+        local oldItems, oldTooltips, oldTypes = C_Item, C_TooltipInfo, Enum.TooltipDataLineType
+        local own = runtime.ownGear
+        local link, loads = nil, 0
+        C_Item, C_TooltipInfo, Enum.TooltipDataLineType = equipment.items, equipment.tooltips, {}
+        C_Item.RequestLoadItemDataByID = function(id) assert(id == 457) loads = loads + 1 end
+        GetInventoryItemID = function(_, slot) if slot == 1 then return 457 end end
+        GetInventoryItemLink = function(_, slot) if slot == 1 then return link end end
+        runtime.ownGear = EmptyGear()
+        ns.Gear.Read = function(provider, model, unit, ...)
+            if unit == "player" then return equipment.read(equipment.reader, model, unit, ...) end
+            return gearFixture.Read(provider, model, unit, ...)
+        end
+        actions.tab("compare")
+        assert(loads == 1 and runtime.ownGear.pending[457] and lastReport[1].rows[1].value == "— > 24")
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 457, false)
+        assert(not runtime.ownGear.pending[457] and loads == 1)
+        actions.tab("overview")
+        local function NoItemDemand()
+            return not next(runtime.ownGear.pending) and not callbacks.ITEM_DATA_LOAD_RESULT and not callbacks.GET_ITEM_INFO_RECEIVED
+        end
+        actions.tab("compare")
+        assert(loads == 1 and NoItemDemand(), "returning to Compare revived a failed link")
+        actions.tab("overview")
+        -- Hiding the UI (Alt+Z, cinematics) hides UIParent: the view hears OnHide but keeps its own shown flag.
+        runtime.view.frame.scripts.OnHide(runtime.view.frame)
+        assert(not runtime.kind and not runtime.view.frame:IsShown() and not callbacks.UNIT_AURA and not next(tickers),
+            "hiding the UI left a closed Inspect flagged shown or subscribed")
+        local hiddenAppearance = appearancePaints
+        runtime:Refresh()
+        Flush()
+        assert(appearancePaints == hiddenAppearance, "a settings refresh painted Inspect closed by the hidden UI")
+        RequestInspect("target")
+        InspectFrame:Show()
+        Event(runtime, "INSPECT_READY", "A")
+        Flush()
+        assert(runtime.kind == "inspect" and runtime.view.frame:IsShown() and next(tickers), "Inspect did not reopen after a UI hide")
+        assert(loads == 1, "the failed player request restarted outside Compare")
+        actions.tab("compare")
+        assert(loads == 2 and runtime.ownGear.pending[457], "reopening Inspect kept the failed player item request")
+        link = "item:457:0:"
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 457, true)
+        Flush()
+        assert(loads == 2 and lastReport[1].rows[1].value == "27 > 24 - -3")
+        -- Finish the target snapshot so only the two player slots can hold item events.
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 123, true)
+        Flush()
+        assert(not next(runtime.gear.pending) and NoItemDemand())
+        local oldTexture = GetInventoryItemTexture
+        local ids, links, requests = { 457, 458 }, {}, {}
+        GetInventoryItemTexture = function(_, slot) if ids[slot] then return 135001 end end
+        GetInventoryItemID = function(_, slot) return ids[slot] end
+        GetInventoryItemLink = function(_, slot) return links[slot] end
+        C_Item.RequestLoadItemDataByID = function(id) requests[id] = (requests[id] or 0) + 1 end
+        local function Changed(slot)
+            Event(runtime, "PLAYER_EQUIPMENT_CHANGED", slot, ids[slot] ~= nil)
+            Flush()
+        end
+        Changed(1)
+        assert(requests[457] == 1 and requests[458] == 1 and runtime.ownGear.pending[457] and runtime.ownGear.pending[458])
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 457, false)
+        assert(not runtime.ownGear.pending[457] and runtime.ownGear.pending[458] and callbacks.GET_ITEM_INFO_RECEIVED)
+        links[2] = "item:458:0:"
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 458, true)
+        Flush()
+        assert(lastReport[1].rows[1].value == "— > 24" and lastReport[1].rows[2].value == "27 > —")
+        assert(requests[457] == 1 and requests[458] == 1 and NoItemDemand(), "the second success revived the failed link")
+        Changed(1)
+        assert(requests[457] == 1 and NoItemDemand(), "unchanged gear retried a failed link")
+
+        ids[1] = nil
+        Changed(1)
+        assert(NoItemDemand() and not runtime.ownGear.rows[1].pendingItemID)
+        ids[1] = 457
+        Changed(1)
+        assert(requests[457] == 2 and runtime.ownGear.pending[457] and callbacks.ITEM_DATA_LOAD_RESULT and callbacks.GET_ITEM_INFO_RECEIVED,
+            "equipping the same item again did not start a fresh request")
+        links[1] = "item:457:0:"
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 457, true)
+        Flush()
+        assert(NoItemDemand() and lastReport[1].rows[1].value == "27 > 24 - -3")
+        -- Reverse the order. The first success must leave the other request active.
+        links[1], links[2] = nil, nil
+        Changed(2)
+        assert(requests[457] == 3 and requests[458] == 2)
+        links[2] = "item:458:0:"
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 458, true)
+        Flush()
+        assert(runtime.ownGear.pending[457] and not runtime.ownGear.pending[458] and callbacks.ITEM_DATA_LOAD_RESULT)
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 457, false)
+        assert(NoItemDemand() and requests[457] == 3)
+        ids[1] = 459
+        Changed(1)
+        assert(runtime.ownGear.pending[459] and requests[459] == 1 and callbacks.GET_ITEM_INFO_RECEIVED)
+        links[1] = "item:459:0:"
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 459, true)
+        Flush()
+        assert(NoItemDemand() and lastReport[1].rows[1].value == "27 > 24 - -3")
+        -- Both links are public, but neither item level is available yet.
+        local levels = {}
+        C_Item.GetDetailedItemLevelInfo = function(item) return levels[item] end
+        ids[1], links[1], links[2] = 457, "item:457:0:", "item:458:1:"
+        Changed(1)
+        local gear = runtime.ownGear
+        assert(not gear.missingLinks and gear.pending[457] and gear.pending[458])
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 457, false)
+        assert(not gear.pending[457] and gear.pending[458] and callbacks.GET_ITEM_INFO_RECEIVED)
+        levels[links[2]] = 27
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 458, true)
+        Flush()
+        assert(lastReport[1].rows[2].value == "27 > —" and NoItemDemand(), "a second success revived the unchanged linked item")
+        actions.tab("overview")
+        actions.tab("compare")
+        assert(NoItemDemand(), "the same link revived on tab return")
+        links[1] = "item:457:1:"
+        Changed(1)
+        assert(gear.pending[457] and callbacks.ITEM_DATA_LOAD_RESULT, "a different link with the same ID stayed suppressed")
+        Event(runtime, "ITEM_DATA_LOAD_RESULT", 457, false)
+        assert(NoItemDemand() and not gear.missingLinks)
+        ns.Gear.Close(reader, gear)
+        Changed(1)
+        assert(gear.pending[457] and callbacks.GET_ITEM_INFO_RECEIVED, "closing kept a failed linked item suppressed")
+        levels[links[1]] = 28
+        Event(runtime, "GET_ITEM_INFO_RECEIVED", 457, true)
+        Flush()
+        assert(lastReport[1].rows[1].value == "28 > 24 - -4" and NoItemDemand())
+        GetInventoryItemTexture = oldTexture
+        actions.tab("overview")
+        runtime.ownGear, ns.Gear.Read = own, gearFixture.Read
+        GetInventoryItemID, GetInventoryItemLink = oldID, oldLink
+        C_Item, C_TooltipInfo, Enum.TooltipDataLineType = oldItems, oldTooltips, oldTypes
+    end
     local nativeRequest = requests
     inspectAllowed = secret
     actions.contextAction({})

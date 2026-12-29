@@ -60,6 +60,9 @@ local function ReadRow(reader, model, row, unit, identity, level)
     if not NS.Host.Client.isForever and not row.cosmetic then reader.Check(audit, level) end
     if not link and (icon or unit ~= "player") then reader.RequestMissingLink(unit, slot, row, model.pending)
     else row.pendingItemID = nil end
+    if row.failedLinkID and (row.link ~= link or audit.itemLevel or not link and row.failedLinkID ~= row.pendingItemID) then
+        row.failedLinkID = nil
+    end
     row.link, row.icon, row.quality = link, icon or audit.texture or row.emptyIcon, audit.quality
     row.missingLink = not link and (icon ~= nil or row.pendingItemID ~= nil or not publicIcon or not NS.Public(rawLink))
     row.name = audit.name or Text((link or row.missingLink) and "Loading item…" or "Empty slot")
@@ -83,10 +86,12 @@ local function Summarize(reader, model)
     model.missingLinks = missingLinks
 end
 
--- Summarize records every pending id in the set and marks any missing
--- link separately, even if a failed item event later drained that set.
+-- A failed level can leave no pending IDs even when every link is present.
 local function ReleaseRequests(reader, model)
-    if model.missingLinks or next(model.pending) then reader.ClearPending(model.rows, model.pending) end
+    if model.missingLinks or model.clearFailedLevels or next(model.pending) then
+        reader.ClearPending(model.rows, model.pending)
+        model.clearFailedLevels = nil
+    end
 end
 
 function Gear.Read(reader, model, unit, identity, level, slot)
@@ -106,6 +111,18 @@ function Gear.Read(reader, model, unit, identity, level, slot)
     if changed then Summarize(reader, model) end
 end
 
+-- Keep the request ID for deduplication, but stop waiting for this slot until its link or item changes.
+function Gear.FailPendingLevel(model, id)
+    model.pending[id] = nil
+    for i = 1, #model.rows do
+        local row = model.rows[i]
+        if not row.level and (row.pendingItemID or row.audit.itemID) == id then
+            row.failedLinkID = id
+            model.clearFailedLevels = true
+        end
+    end
+end
+
 -- Compare only displays levels. Pending gems and audit details belong to the full character view.
 function Gear.FilterPendingLevels(model)
     local pending = model.pending
@@ -113,7 +130,7 @@ function Gear.FilterPendingLevels(model)
     for i = 1, #model.rows do
         local row = model.rows[i]
         local id = not row.level and (row.pendingItemID or row.audit.itemID)
-        if id then pending[id] = true end
+        if id and not row.failedLinkID then pending[id] = true end
     end
     return next(pending) ~= nil
 end

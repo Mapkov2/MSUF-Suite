@@ -185,7 +185,10 @@ end
 -- Releasing requests must remain possible when native parents protect the UI.
 function Info.ClearPending(records, pending)
     for id in pairs(pending) do pending[id] = nil end
-    for _, record in ipairs(records) do record.pendingItemID = nil end
+    for _, record in ipairs(records) do
+        record.pendingItemID = nil
+        if record.failedLinkID then record.failedLinkID = nil end
+    end
 end
 
 function Info.Read(link, unit, slot, result, identity)
