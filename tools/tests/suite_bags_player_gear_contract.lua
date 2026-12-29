@@ -15,6 +15,7 @@ local function World(class)
     W.sizes[0]=20
     for i,g in ipairs(gear) do W.Define(g[1],{name="Gear "..g[1],class=g[2],subclass=g[3],equipLoc=g[4],level=100});W.Put(0,i,g[1],1) end
     W.useQueries,W.trained,W.level=0,true,1
+    W.knownSpells={[750]=true,[8737]=true} -- Plate Mail and Mail, trained at level 40 on Forever
     C_PlayerInfo.CanUseItem=function(id)
         W.useQueries=W.useQueries+1
         if id==111 then return W.level>=50 end
@@ -112,5 +113,41 @@ do
     W.Settle()
     local ids = IDs(W)
     assert(not Weapon().beatsEquipped and not ids[105], "first visible inventory used the previous weapon or proficiency")
+end
+-- Forever teaches Plate Mail and Mail at level 40; until then the next lighter
+-- armor is the best a character can wear. Retail grants the class armor at once.
+do
+    local PLATE, MAIL = 750, 8737
+    local CHESTS = { { 401, 1 }, { 402, 2 }, { 403, 3 }, { 404, 4 } } -- item, armor subclass
+    for class, armor in pairs({ [1] = { PLATE, 3 }, [2] = { PLATE, 3 }, [3] = { MAIL, 2 }, [7] = { MAIL, 2 } }) do
+        local W = H.New(root, { client = client, catalogPresentation = true, unprotectedBags = true,
+            config = { inventoryView = 3, showRecent = false, showUpgradeMarker = true } })
+        UnitClass = function() return "Class", "CLASS", class end
+        W.sizes[0], W.knownSpells = 8, {}
+        for slot, chest in ipairs(CHESTS) do
+            W.Define(chest[1], { name = "Chest " .. chest[1], class = 4, subclass = chest[2], equipLoc = "INVTYPE_CHEST", level = 30 })
+            W.Put(0, slot, chest[1])
+        end
+        W.Define(410, { name = "Worn chest", class = 4, subclass = 1, equipLoc = "INVTYPE_CHEST", level = 10 })
+        W.worn[5] = "item:410"
+        local heaviest = client == "Forever" and armor[2] or armor[2] + 1
+        C_PlayerInfo.CanUseItem = function(id) return id - 400 <= heaviest end
+        W.Apply(); W.OpenBags(); W.Settle()
+        local function Expect(subclass, label)
+            local ids, arrows = IDs(W), {}
+            for _, item in ipairs(W.P.InventoryView.index.items) do
+                if item.itemID then arrows[item.itemID] = item.beatsEquipped == true end
+            end
+            for _, chest in ipairs(CHESTS) do
+                local fits, text = chest[2] == subclass, label .. ", class " .. class .. ", armor type " .. chest[2]
+                assert((ids[chest[1]] == true) == fits, "My Armor Slot " .. text)
+                assert(arrows[chest[1]] == fits, "upgrade arrow " .. text)
+            end
+        end
+        Expect(heaviest, "before the trainer")
+        W.knownSpells[armor[1]], heaviest = true, armor[2] + 1
+        W.Fire("SPELLS_CHANGED"); W.Settle()
+        Expect(heaviest, "after the trainer")
+    end
 end
 print("Character armor/weapon eligibility, alias projection and cache passed: "..client)

@@ -10,16 +10,28 @@ local CLASS_ARMOR = {
     [6] = ARMOR.Plate, [7] = ARMOR.Mail, [8] = ARMOR.Cloth, [9] = ARMOR.Cloth, [10] = ARMOR.Leather,
     [11] = ARMOR.Leather, [12] = ARMOR.Leather, [13] = ARMOR.Mail,
 }
+-- Forever's trainers teach Plate Mail and Mail at level 40. Until the spell is
+-- known, these classes wear the next lighter armor.
+local PLATE, MAIL = { spell = 750, before = ARMOR.Mail }, { spell = 8737, before = ARMOR.Leather }
+local TRAINED_ARMOR = NS.Client.isForever and { [1] = PLATE, [2] = PLATE, [3] = MAIL, [7] = MAIL } or {}
 
 local EVENTS = { "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "UPDATE_FACTION",
     "PLAYER_EQUIPMENT_CHANGED", "PLAYER_SPECIALIZATION_CHANGED" }
 
+local function ClassArmor()
+    local class = select(3, UnitClass("player"))
+    if not S.Finite(class) then return false end
+    local trained = TRAINED_ARMOR[class]
+    if trained then
+        local known = C_SpellBook.IsSpellKnown(trained.spell)
+        if not S.Public(known) or known ~= true then return trained.before end
+    end
+    return CLASS_ARMOR[class] or false
+end
+
 local function ArmorFits(item)
     if item.classID ~= CLASS.Armor or not ARMOR_SLOTS[item.equipLoc] then return true end
-    if Gear.armor == nil then
-        local class = select(3, UnitClass("player"))
-        Gear.armor = S.Finite(class) and CLASS_ARMOR[class] or false
-    end
+    if Gear.armorRevision ~= Gear.revision then Gear.armor, Gear.armorRevision = ClassArmor(), Gear.revision end
     return item.subclassID == Gear.armor
 end
 
@@ -90,5 +102,5 @@ end
 
 function Gear.Disable()
     if Gear.events then Gear.events:UnregisterAllEvents() end
-    Gear.listening, Gear.armor, Gear.revision = false, nil, Gear.revision + 1
+    Gear.listening, Gear.revision = false, Gear.revision + 1
 end
