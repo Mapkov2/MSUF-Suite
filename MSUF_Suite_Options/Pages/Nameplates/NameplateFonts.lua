@@ -106,15 +106,24 @@ function Fonts.HostTypography() return NativeScope() end
 function Fonts.Settings(scope) return TypeSettings(scope or CurrentScope()) end
 function Fonts.UsesSharedFont(scope) return Text.UsesSharedFont(Fonts.Settings(scope)) end
 
--- The settings of a plate type's own text, by stored key. On a host with an MSUF font for nameplates Candies alone
--- draws that text, so editing it keeps the look: Custom would draw MSUF's font and sizes instead.
-local ownText = {}
-for _, legacy in ipairs({ "enemyNameSize", "enemyHealthTextSize", "enemyCastSize", "enemyCastTimeSize", "enemyLevelSize",
-    "friendlyNameSize", "friendlyHealthTextSize", "friendlyCastSize", "friendlyCastTimeSize", "friendlyLevelSize" }) do
-    Keys.EachStored(legacy, function(scope, key) ownText[key] = scope end)
+-- The plate type whose own text a stored key sets, read with the first edit. On a host with an MSUF font for nameplates
+-- Candies alone draws that text, so editing it keeps the look: Custom would draw MSUF's font and sizes instead.
+local ownText
+local function OwnTextScope(stored)
+    if not ownText then
+        ownText = {}
+        for _, legacy in ipairs({ "enemyNameSize", "enemyHealthTextSize", "enemyCastSize", "enemyCastTimeSize",
+            "enemyLevelSize", "friendlyNameSize", "friendlyHealthTextSize", "friendlyCastSize", "friendlyCastTimeSize",
+            "friendlyLevelSize", "enemyCastTextEnabled", "friendlyCastTextEnabled" }) do
+            Keys.EachStored(legacy, function(scope, key) ownText[key] = scope end)
+        end
+        for key, entry in pairs(typography) do ownText[key] = entry.scope end
+    end
+    return ownText[stored]
 end
 local function KeepsLook(key)
-    local settings = ownText[key] and TypeSettings(ownText[key])
+    local scope = OwnTextScope(key)
+    local settings = scope and TypeSettings(scope)
     return settings and Text.HasSharedFont(settings) and not Text.UsesSharedFont(settings)
 end
 
@@ -159,7 +168,11 @@ function Fonts.InstallEditorControls()
     InstallLookRule()
     local oldGate, RuleRow = P.Gates.nameplates, P.RuleRow
     P.Gates.nameplates = function(rule, key)
-        if NativeScope() and typography[key] then return false, "Configure this in Fonts > Nameplates." end
+        local entry = NativeScope() and typography[key]
+        if entry and Fonts.UsesSharedFont(entry.scope) then return false, "Configure this in Fonts > Nameplates." end
+        if entry and entry.legacy == "nameTextUseCustomSettings" then
+            return false, "Candies always uses its own text settings."
+        end
         if oldGate then return oldGate(rule, key) end
     end
     function P.RuleRow(page, id, rule, ...)

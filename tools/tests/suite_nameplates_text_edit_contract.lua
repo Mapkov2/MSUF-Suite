@@ -86,5 +86,67 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         assert(P.Get(ID, "enemyLook") == CUSTOM and Style("enemy").size == 21, flavor .. ": an older MSUF lost the size")
         bridge.NameFormatter = formatter
     end
+
+    -- 2. MSUF's Fonts > Nameplates has no effect on Candies, so the Suite's own text settings are open there, and an
+    -- edit stays on Candies: Custom would draw MSUF's font instead. Any other look keeps them locked.
+    local FONT = "Interface\\AddOns\\Test\\Own.ttf"
+    local EDITS = {
+        { "enemyNameFont", FONT, function(style) return style.font == FONT end },
+        { "enemyTextOutline", 2, function(style) return style.flags == "THICKOUTLINE" end },
+        { "enemyTextShadow", "toggle", function(style, value) return style.shadow == value end },
+        { "enemyTextEnabled", "toggle", function(style, value) return style.enabled == value end },
+        { "enemyCastFont", FONT, function(style) return style.font == FONT end, true },
+        { "enemyNameNoEllipsis", "toggle", function() return true end },
+    }
+    for _, scope in ipairs({ "enemy", "friendlyNpc" }) do
+        local look = Key(scope, "look")
+        assert(P.Set(ID, look, CUSTOM))
+        local locked, lockReason = Enabled(Key(scope, Kinds.Side[scope] .. "NameFont"))
+        assert(not locked and lockReason:find("Fonts > Nameplates", 1, true), "Custom opened a font setting MSUF owns")
+        assert(P.Set(ID, look, CANDIES))
+        for _, edit in ipairs(EDITS) do
+            local legacy, value, Drawn, cast = unpack(edit)
+            local key = Key(scope, Kinds.Side[scope] .. legacy:sub(6))
+            local what = ("%s: %s on Candies"):format(flavor, key)
+            local enabled, reason = Enabled(key)
+            assert(enabled or not tostring(reason):find("Fonts > Nameplates", 1, true), what .. ": " .. tostring(reason))
+            local before = P.Get(ID, key)
+            if value == "toggle" then value = not before end
+            Row(key).set(value)
+            assert(P.Get(ID, key) == value and P.Get(ID, look) == CANDIES, what .. ": the edit left Candies")
+            assert(Drawn(Style(scope, cast), value), what .. ": the edit has no effect on the plate")
+            assert(mw.M.Undo() and P.Get(ID, key) == before and P.Get(ID, look) == CANDIES, what .. ": Undo did not take it back")
+        end
+        -- The setting that chooses between the Suite's text and MSUF's does nothing on Candies: it says so.
+        local open, why = Enabled(Key(scope, "nameTextUseCustomSettings"))
+        assert(not open and why == P.Tr("Candies always uses its own text settings."), tostring(why))
+    end
+    -- The switch of the cast text opens its rows on Candies, and a size edit after a font edit keeps the font.
+    for _, scope in ipairs(Kinds.List) do
+        local side, look = Kinds.Side[scope], Key(scope, "look")
+        local function Text(name) return Key(scope, side .. name) end
+        assert(P.Set(ID, look, CUSTOM))
+        local open, why = Enabled(Text("CastTextEnabled"))
+        assert(open, ("%s: %s is locked on Custom: %s"):format(flavor, Text("CastTextEnabled"), tostring(why)))
+        assert(P.Set(ID, look, CANDIES))
+        for _, on in ipairs({ false, true }) do
+            Row(Text("CastTextEnabled")).set(on)
+            assert(P.Get(ID, Text("CastTextEnabled")) == on and P.Get(ID, look) == CANDIES,
+                ("%s: %s %s left Candies"):format(flavor, Text("CastTextEnabled"), tostring(on)))
+        end
+        for _, name in ipairs({ "CastOutline", "CastTextShadow", "CastCustomFont" }) do
+            open, why = Enabled(Text(name))
+            assert(open, ("%s: %s stays locked with the cast text on: %s"):format(flavor, Text(name), tostring(why)))
+        end
+        local shadow = not P.Get(ID, Text("CastTextShadow"))
+        Row(Text("CastOutline")).set(2)
+        Row(Text("CastTextShadow")).set(shadow)
+        local cast = Style(scope, true)
+        assert(cast.enabled and cast.flags == "THICKOUTLINE" and cast.shadow == shadow, ("%s: %s cast text is not drawn as set"):format(flavor, scope))
+        Row(Text("NameFont")).set(FONT)
+        Row(Text("NameSize")).set(18)
+        local name = Style(scope)
+        assert(name.font == FONT and name.size == 18 and P.Get(ID, look) == CANDIES, ("%s: %s lost its font with the size edit"):format(flavor, scope))
+    end
 end
-print("PASS nameplate text edits: Candies sizes reach the plate")
+print("PASS nameplate text edits: Candies sizes and fonts reach the plate")
