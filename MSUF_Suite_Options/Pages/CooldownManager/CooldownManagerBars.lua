@@ -711,7 +711,7 @@ local function ResetHome(home, slot)
             rules[#rules + 1] = RULES[KEYS[slot][suffix]]
         end
     end
-    return P.ResetRules(ID, rules, nil, nil, home.key == "rows" and Page.ResetAnchor or nil)
+    return P.ResetRules(ID, rules, nil, nil, Page.ResetMove)
 end
 local function BarPicked(value)
     local slot = Page.menuSlot

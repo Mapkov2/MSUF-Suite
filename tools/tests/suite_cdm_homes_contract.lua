@@ -1182,6 +1182,31 @@ do
         ResetRows("uti", true, cursor and rules[CDM.KEYS.uti.anchor].default or CDM.ANCHOR.FREE, nil, rules[CDM.KEYS.uti.y].default,
             { followCursor = cursor, emptyX = 50, emptyY = -30 })
     end
+    -- "Reset Bar" of a timer bar turns the fill direction back: the free bar keeps its place, as with the column's Reset.
+    do
+        local k, fill, pick = CDM.KEYS.c1, S.CooldownManagerConvertFill, nil
+        local saved = {}
+        for _, key in pairs(k) do saved[key] = P.Get(ID, key) end
+        assert(P.SetMany(ID, { [k.on] = true, [k.kind] = CDM.KIND.AURA_BAR, [k.fillAxis] = 3, [k.anchor] = CDM.ANCHOR.FREE,
+            [k.x] = 5, [k.y] = 30 }))
+        assert(mod.nav.Reveal(k.fillAxis, { kind = "c1", quiet = true }))
+        S.CooldownManagerConvertFill = function(slot, axis)
+            return { [CDM.KEYS[slot].fillAxis] = axis, [CDM.KEYS[slot].x] = 39, [CDM.KEYS[slot].y] = -261 }
+        end
+        P.W.OpenDropdown = function(_, items, _, choose)
+            for _, item in ipairs(items) do if item.value == "sectionReset" then pick = choose end end
+            return true
+        end
+        assert(Page.OpenBarMenu(ui.resetFields, "c1") and pick)
+        P.W.OpenDropdown = dropdown
+        local steps = #M.historyUndo
+        pick("sectionReset")
+        assert(P.Get(ID, k.fillAxis) == rules[k.fillAxis].default and P.Get(ID, k.x) == 39 and P.Get(ID, k.y) == -261,
+            "Reset Bar left x/y at the old edge: " .. P.Get(ID, k.x) .. "/" .. P.Get(ID, k.y))
+        assert(#M.historyUndo == steps + 1 and M.Undo() and P.Get(ID, k.x) == 5 and P.Get(ID, k.fillAxis) == 3)
+        S.CooldownManagerConvertFill = fill
+        assert(P.SetMany(ID, saved))
+    end
     S.CooldownManagerConvertAnchor, P.Confirm = convert, confirm
 end
 -- The attachment picker locks when a bar is off. Its reset and the bar reset still work.

@@ -417,7 +417,8 @@ function mod.rows.Changed(key)
     local rule = rules[key]
     return key ~= "listsData" and key ~= "spellsData" and not (rule and own[rule.suffix]) and changed(key)
 end
-local function ResetMove(values)
+-- Every reset of the selected bar's settings: the column's, its rows' and the bar menu's.
+function Page.ResetMove(values)
     Page.ResetAnchor(values)
     Page.HoldPlace(values, Page.selected)
 end
@@ -427,7 +428,7 @@ function mod.rows.Reset(keys)
     local slot = CDM.KEYS[Page.selected]
     for _, key in ipairs(keys) do
         if key == slot.anchor or key == slot.grow or key == slot.vertical or key == slot.fillAxis then
-            return P.ResetRules(ID, nil, nil, keys, ResetMove)
+            return P.ResetRules(ID, nil, nil, keys, Page.ResetMove)
         end
     end
     return reset(keys)
