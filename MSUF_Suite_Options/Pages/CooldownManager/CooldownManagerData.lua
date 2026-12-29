@@ -456,6 +456,16 @@ function Page.CatalogUnavailable()
     end
 end
 
+-- "Add new Blizzard buff bars here" (lists.autoBars, as the resolver routes it): the bar shows this one without listing it.
+function Page.Collects(lists, spec, slot, key)
+    if not lists.autoBars or lists.autoBars[spec] ~= slot or not Page.IsOn(slot) or Page.SharedList(slot)
+        or Page.Kind(slot) ~= KIND.AURA_BAR then return false end
+    for _, row in ipairs(Page.Catalog(FAMILY.AURA) or {}) do
+        if EntryKey(row) == key then return row.category == Enum.CooldownViewerCategory.TrackedBar end
+    end
+    return false
+end
+
 -- Why the spell editor is empty, or nil when it can edit.
 function Page.EditorBlocked()
     local ok, reason = S.Availability(ID)

@@ -619,8 +619,8 @@ function Editor.Context(spec, classID, config, classToken, base)
     Aliases(cache)
     Claims(cache)
     Bars(cache)
-    -- Only construction uses the catalog's original slot. The picker needs actual homes.
-    for _, row in pairs(cache.records) do row.slot = nil end
+    -- Only construction uses the catalog's original slot. The picker needs actual homes, a removal the buff bars (Catalog.List).
+    for _, row in pairs(cache.records) do row.category, row.slot = row.slot == "bar" and AURA.TrackedBar or nil, nil end
     for slot, rows in pairs(cache.bars) do
         for _, row in ipairs(rows) do row.slot, row.ov = slot, cache.choices[row.key] end
     end

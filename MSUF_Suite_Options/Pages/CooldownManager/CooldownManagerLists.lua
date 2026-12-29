@@ -517,8 +517,8 @@ function Page.OpenShamanSetup()
 end
 
 -- Built-in bars refill from Blizzard's list and the Suite's spec defaults, so
--- an entry removed there is hidden for this specialization. Elsewhere it only
--- leaves the list (a Blizzard entry then returns to its own bar).
+-- an entry removed there is hidden for this specialization, as is one a bar
+-- collects. Elsewhere it only leaves the list (a Blizzard entry then returns to its own bar).
 function Page.RemoveEntry(slot, key)
     return EditLists(function(lists, spec)
         local slots = ListSlots(lists, spec, slot)
@@ -540,7 +540,8 @@ function Page.RemoveEntry(slot, key)
         local info, replace = Page.SlotInfo(slot), lists.replace[spec]
         local default = slot == "ess" or CDM.EntryKind(key) == "s" or CDM.IsAuraKey(key)
         local refills = not at or list.inherit or #list == 0 and not (replace and replace[slot])
-        if not info.custom and (aliases or CDM.EntryKind(key) == "b" or info.preset or default and refills and SpecDefaults(spec)) then
+        if not info.custom and (aliases or CDM.EntryKind(key) == "b" or info.preset or default and refills and SpecDefaults(spec))
+            or Page.Collects(lists, spec, slot, key) then
             local hidden = lists.hidden[spec] or {}
             local count = 0
             for _ in pairs(hidden) do count = count + 1 end

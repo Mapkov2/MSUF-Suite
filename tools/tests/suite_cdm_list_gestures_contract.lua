@@ -89,6 +89,48 @@ CASES[#CASES + 1] = [=[
         Store()
     end
 ]=]
+-- "Add new Blizzard buff bars here" fills a bar without listing its entries. One the player removes stays away, also when
+-- the bar's own list held it; a Blizzard buff of another row still goes back to its own bar.
+CASES[#CASES + 1] = [=[
+    Set({ c1_on = true, c1_kind = CDM.KIND.AURA_BAR, bar_on = false })
+    assert(Page.BarTool("autoBuffs", "c1", {}))
+    Settle()
+    assert(Bar("c1") == "b41 b42", "fixture: the bar collects " .. Bar("c1"))
+    Remove("c1", "b41", "collected")
+    assert(Page.AddEntry("c1", "b31", CDM.FAMILY.AURA))
+    Settle()
+    assert(Has("c1", "b42") and Has("c1", "b31") and not Has("buf", "b31"), "fixture: the bar's own list " .. Bar("c1"))
+    Remove("c1", "b42", "collected and listed")
+    Remove("c1", "b31", "another row's buff")
+    assert(Has("buf", "b31"), "a listed buff did not go back to its own bar")
+    assert(Page.RestoreHidden())
+    Settle()
+    assert(Bar("c1") == "b41 b42", "the removed buff bars cannot be shown again: " .. Bar("c1"))
+    -- The same while another specialization is active: the page reads the offline editor (CooldownManagerTarget.lua).
+    local entries, catalog, foreign, target = Page.Entries, Page.Catalog, Page.ForeignSpec, Page.TargetContext
+    local function Context() return assert(S.CooldownManagerEditorContext(spec, 8)) end
+    local function Keys(slot)
+        local keys = {}
+        for i, row in ipairs(Context().bars[slot]) do keys[i] = row.key end
+        return table.concat(keys, " ")
+    end
+    Page.ForeignSpec, Page.TargetContext = function() return true end, Context
+    Page.Entries = function(slot) return Context().bars[slot] end
+    Page.Catalog = function(family)
+        local rows, context = {}, Context()
+        for _, key in ipairs(context.order) do
+            if context.records[key].family == family then rows[#rows + 1] = context.records[key] end
+        end
+        return rows
+    end
+    assert(Page.RemoveEntry("c1", "b41"), "another specialization: a collected buff bar cannot be removed")
+    assert(Keys("c1") == "b42", "another specialization: the removed buff bar is still there: " .. Keys("c1"))
+    assert(Page.AddEntry("c1", "b31", CDM.FAMILY.AURA) and Page.RemoveEntry("c1", "b42") and Page.RemoveEntry("c1", "b31"))
+    assert(Keys("c1") == "" and (" " .. Keys("buf") .. " "):find(" b31 ", 1, true),
+        "another specialization: the listed ones are wrong: " .. Keys("c1") .. ", Buffs " .. Keys("buf"))
+    Page.Entries, Page.Catalog, Page.ForeignSpec, Page.TargetContext = entries, catalog, foreign, target
+    Set({ listsData = "", c1_on = false, bar_on = true })
+]=]
 
 local globals = {}
 for key, value in pairs(_G) do globals[key] = value end
