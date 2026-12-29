@@ -405,7 +405,11 @@ local function MouseNearChat()
         local shown = drop:IsShown()
         if not IsSecret(shown) and shown then return true end
     end
-    if Over(G.GENERAL_CHAT_DOCK) then return true end
+    local dock = G.GENERAL_CHAT_DOCK
+    if Over(dock) then return true end
+    -- The dock's overflow list opens beside the chat windows.
+    local overflow = dock and dock.overflowButton
+    if overflow and Over(overflow.list) then return true end
     local frames = G.CHAT_FRAMES
     if type(frames) ~= "table" then return false end
     local checked = false
@@ -414,19 +418,20 @@ local function MouseNearChat()
         if not IsSecret(name) and type(name) == "string" then
             local frame = G[name]
             if frame and not IsForbidden(frame) then
+                -- A docked window behind the selected one is hidden, its tab is not.
+                local tabName = tabNames[name]
+                if not tabName then
+                    tabName = name .. "Tab"
+                    tabNames[name] = tabName
+                end
+                if Over(G[tabName]) then return true end
                 local shown = frame:IsShown()
                 if not IsSecret(shown) and shown then
                     if not frame.IsMouseOver then return true end
                     checked = true
                     -- Blizzard anchors the grip to the background, 7 plus the 8-wide scrollbar beyond the right edge.
                     local over = frame:IsMouseOver(0, -6, 0, 15)
-                    if not IsSecret(over) and over == true then return true end
-                    local tabName = tabNames[name]
-                    if not tabName then
-                        tabName = name .. "Tab"
-                        tabNames[name] = tabName
-                    end
-                    if Over(G[tabName]) or Over(frame.editBox) then return true end
+                    if not IsSecret(over) and over == true or Over(frame.editBox) then return true end
                 end
             end
         end
@@ -434,11 +439,15 @@ local function MouseNearChat()
     return not checked
 end
 
+local pressedNearChat = false
 local function OnEvent(_, event, unit)
     if not next(owners) then return end
     if event == "PLAYER_SPECIALIZATION_CHANGED" and (IsSecret(unit) or unit ~= "player") then return end
     if event == "GLOBAL_MOUSE_DOWN" or event == "GLOBAL_MOUSE_UP" then
-        if not MouseNearChat() then return end
+        -- What was pressed may be gone once the button is up: picking a window hides the overflow list.
+        local near = event == "GLOBAL_MOUSE_UP" and pressedNearChat or MouseNearChat()
+        pressedNearChat = near and event == "GLOBAL_MOUSE_DOWN"
+        if not near then return end
         if event == "GLOBAL_MOUSE_UP" and #subscribers.released > 0 then releaseDue = true end
         Arm(ARM_SECONDS, event == "GLOBAL_MOUSE_DOWN")
         return

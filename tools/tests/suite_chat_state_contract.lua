@@ -232,6 +232,47 @@ Check(Click(first.width + 1, -5) == 1, "a click on the resize grip was not repor
 Check(Click(first.width + 15, -5) == 1, "the outer edge of the resize grip was missed")
 Check(Click(first.width + 16, -5) == 0, "a click outside the resize grip was reported")
 Check(Click(first.width + 300, -300) == 0 and not follower.shown, "a click in the world was reported")
+-- Blizzard's overflow list hangs to the right of the dock (FloatingChatFrame.xml). Its entry selects the window and
+-- hides the list before the button counts as released, however long it was held.
+do
+    local function Region(left, right, bottom, top)
+        local region = { shown = true }
+        function region:IsShown() return self.shown end
+        function region:IsMouseOver()
+            return cursorX >= left and cursorX <= right and cursorY >= bottom and cursorY <= top
+        end
+        return region
+    end
+    local dock, right, top = GENERAL_CHAT_DOCK, first.width, first.height
+    local list = Region(right + 2, right + 162, top - 20, top + 60)
+    dock.overflowButton, second.IsMouseOver = { list = list }, first.IsMouseOver
+    local function Pick(frame, x, y, held)
+        cursorX, cursorY, list.shown = x, y, true
+        local selections, laidOut = Count("selection"), Count("layout")
+        events.OnEvent(events, "GLOBAL_MOUSE_DOWN")
+        for _ = 1, held do Tick() end
+        dock.selected, SELECTED_CHAT_FRAME, list.shown = frame, frame, false
+        first.shown, second.shown = frame == first, frame == second
+        events.OnEvent(events, "GLOBAL_MOUSE_UP")
+        for _ = 1, 40 do Tick() end
+        return Count("selection") - selections, Count("layout") - laidOut
+    end
+    for _, held in ipairs({ 5, 60 }) do
+        local selections, laidOut = Pick(first, right + 100, top + 10, held)
+        Check(selections == 1 and laidOut == 1, "a window picked in the dock's overflow list was not reported")
+        Pick(second, right + 100, top + 10, held)
+    end
+    cursorX, cursorY, list.shown = right + 100, top + 10, false
+    events.OnEvent(events, "GLOBAL_MOUSE_DOWN")
+    Check(not follower.shown, "a click where the closed list was armed the follower")
+    -- A static tab can be taller than the dock; its window is hidden while another one is selected.
+    ChatFrame1Tab = Region(0, 60, top, top + 48)
+    cursorX, cursorY = 30, top + 40
+    events.OnEvent(events, "GLOBAL_MOUSE_DOWN")
+    Check(follower.shown and not first.shown, "a press on the upper part of a tall tab did not arm the follower")
+    for _ = 1, 40 do Tick() end
+    dock.overflowButton, second.IsMouseOver, ChatFrame1Tab, first.shown = nil, nil, nil, true
+end
 first.IsMouseOver, second.shown = nil, true
 RunNextFrame()
 
