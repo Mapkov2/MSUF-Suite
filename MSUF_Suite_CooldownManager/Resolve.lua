@@ -18,9 +18,9 @@ function C.Choices()
     end
     return choiceMap or EMPTY
 end
--- A build after a spec change refreshes the choices of entries that kept
--- their place (Compare).
-local buildSpec, overrideScopeChanged
+-- A build after a spec change refreshes the choices of entries that kept their place (Compare), as does one
+-- that lands later than the flush new choices marked: they came while it staged (ResolveStages.lua).
+local buildSpec, buildChoices, choicesLate, overrideScopeChanged
 local SLOTS = CDM.SLOTS
 local Catalog = C.Catalog
 local Resolve = {}
@@ -700,21 +700,21 @@ local function Prepare(stage)
         wipe(conditionKnown)
         conditionsPending, conditionSpec = false, state.specID
     end
-    if learnedStale then
-        learnedStale = false
-        wipe(presetKnown)
-    end
+    if learnedStale then wipe(presetKnown) end
+    learnedStale = false
     local r = stage and stage.refill or refill
     wipe(r.base)
     wipe(r.icon)
-    overrideScopeChanged = buildSpec ~= state.specID
+    local spells = C.Choices()
+    choicesLate = choicesLate or stage ~= nil and buildChoices ~= spells
+    overrideScopeChanged = choicesLate or buildSpec ~= state.specID
     if not stage then
-        buildSpec = state.specID
+        buildSpec, buildChoices, choicesLate = state.specID, spells, false
         -- The options canvas redraws only when entries may have changed.
         state.entryGen = (state.entryGen or 0) + 1
     end
     local specLists, hidden, replaced = SpecData()
-    local spells, presets = C.Choices(), PresetLists()
+    local presets = PresetLists()
     Claim(specLists, presets)
     wipe(placed)
     wipe(touched)
@@ -736,7 +736,8 @@ local function Publish(shown, stage)
     if stage then
         refill, stage.refill = stage.refill, refill
         stage.Apply()
-        buildSpec, state.entryGen = state.specID, (state.entryGen or 0) + 1
+        buildSpec, buildChoices, choicesLate = state.specID, stage.spells, false
+        state.entryGen = (state.entryGen or 0) + 1
     end
     for i = 1, #SLOTS do
         local slot = SLOTS[i].key
