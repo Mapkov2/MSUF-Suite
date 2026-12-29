@@ -50,7 +50,11 @@ end
 -- The sample players `elapsed` seconds into the live sample (0: the still sample), largest
 -- first, in `fight`, a session (combatSources, maxAmount, totalAmount); `counted` (a count-only
 -- meter) counts instead of amounts. One table per player, kept on the fight: a tick allocates nothing.
-local function Larger(a, b) return a.totalAmount > b.totalAmount end
+local function Larger(a, b)
+    -- table.sort is not stable: players with the same amount would change rows at every tick.
+    if a.totalAmount == b.totalAmount then return a.rank < b.rank end
+    return a.totalAmount > b.totalAmount
+end
 local function Players(fight, count, elapsed, counted)
     local live = fight.combatSources
     if not live or #live ~= count or fight.counted ~= counted then

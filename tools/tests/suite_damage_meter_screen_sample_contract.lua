@@ -151,6 +151,21 @@ CheckMarker(one, 3)
 CheckMarker(two, 3)
 CheckMarker(S.DamageMeterDrawMenuPreview(stage, 1, false, "looks"), 3)
 CheckMarker(S.DamageMeterDrawMenuPreview(stage, 1, false, "raid"), 3)
+-- In a raid most players share one count of Interrupts: they keep their rows while it stays the same.
+Settings({ w1Type = D.TYPE.Interrupts + 1, w1RaidRows = 12 })
+local crowd, names = S.DamageMeterDrawMenuPreview(stage, 1, false, "raid"), {}
+for elapsed = 0, 12, 1.5 do
+    S.DamageMeterTickMenuPreview(crowd, 95 + elapsed, elapsed)
+    for rank = 7, 12 do
+        local player = crowd.sampleFight.combatSources[rank]
+        assert(player.totalAmount == 1, "rank " .. rank .. " no longer counts one")
+        names[rank] = names[rank] or crowd.rows[rank].nameText.text
+        assert(crowd.rows[rank].nameText.text == names[rank] and player.rank == rank,
+            ("players with the same count changed rows %.1f s into the sample: %s on row %d"):format(elapsed, player.name, rank))
+    end
+end
+S.DamageMeterTickMenuPreview(crowd, 95, 0)
+Settings({ w1Type = 1, w1RaidRows = 0 })
 local sample = S.DamageMeterDrawMenuPreview(stage, 1)
 CheckMarker(sample, 3)
 assert(S.DamageMeterTickMenuPreview(sample, 155, 60))
