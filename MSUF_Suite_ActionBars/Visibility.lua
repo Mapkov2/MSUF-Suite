@@ -102,11 +102,13 @@ function AB.ForgetReveal()
     secureReveal = true
 end
 
+-- Blizzard applies the drivers bar by bar in no fixed order: the hovered
+-- bar's attribute can be a step behind, so its driver answers.
 local function AnyHover()
     for index = 1, AB.BAR_COUNT do
         local bar = AB.bars[index]
         if bar and bar.hover then
-            local state = bar.header:GetAttribute("state-vis")
+            local state = bar.visDriver and SecureCmdOptionParse(bar.visDriver) or bar.header:GetAttribute("state-vis")
             if state == "fade" or state == "context" and bar.contextHover then return true end
         end
     end
@@ -274,6 +276,21 @@ function AB.UpdateAllAlpha()
     end
 end
 
+local function UpdateSharedHover()
+    local sharedHover = AnyHover()
+    for index = 1, AB.BAR_COUNT do
+        local bar = AB.bars[index]
+        if bar and bar.inFade then AB.UpdateAlpha(bar, nil, sharedHover) end
+    end
+end
+
+-- The mouse entered or left a bar, or a hovered bar changed its state: bars
+-- that reveal together follow.
+function AB.HoverChanged(bar)
+    AB.UpdateAlpha(bar)
+    if M.config.mouseoverShowAll then UpdateSharedHover() end
+end
+
 -- The bar whose button Blizzard's spell flyout hangs on, open or just closed.
 local function FlyoutBar()
     local parent = SpellFlyout:GetParent()
@@ -284,11 +301,7 @@ end
 local function SetHover(bar, on)
     if bar.hover == on then return end
     bar.hover = on
-    if M.config.mouseoverShowAll then
-        AB.UpdateAllAlpha()
-    else
-        AB.UpdateAlpha(bar)
-    end
+    AB.HoverChanged(bar)
 end
 
 -- Whether the bar's "Show tooltips" setting lets its buttons show one now.
@@ -710,11 +723,7 @@ local function ContextChanged()
         end
     end
     if sharedChanged then
-        local sharedHover = AnyHover()
-        for index = 1, AB.BAR_COUNT do
-            local bar = AB.bars[index]
-            if bar and bar.inFade then AB.UpdateAlpha(bar, nil, sharedHover) end
-        end
+        UpdateSharedHover()
     else
         for i = 1, #contextBars do AB.UpdateAlpha(contextBars[i]) end
     end

@@ -539,6 +539,7 @@ local function Evaluate(values)
         if matched then return Trim(rest) end
     end
 end
+SecureCmdOptionParse=Evaluate
 local drivers={}
 local function Resolve(frame,state,values)
     local value=Evaluate(values)
@@ -3232,6 +3233,38 @@ Fire(h3,"OnEnter",true)
 assert(h3.alpha==.8 and h4.alpha==1,"show-all reveals every mouseover bar")
 Fire(h3,"OnLeave",true)
 assert(h4.alpha==.3)
+-- Blizzard's SecureStateDriver resolves the headers one after another in table order. Whatever that order, the bars
+-- that reveal together follow the hovered bar when combat moves it out of its fade state and back.
+do
+    local c,f=S.Config("actionbars"),{h3,h4,Bar(5).header}
+    local old={bar4Visibility=c.bar4Visibility,bar5Visibility=c.bar5Visibility,bar3Visibility=c.bar3Visibility,
+        bar3UseGlobalVisibility=c.bar3UseGlobalVisibility,bar5UseGlobalVisibility=c.bar5UseGlobalVisibility}
+    assert(S.SetMany("actionbars",{bar3Visibility=5,bar4Visibility=5,bar5Visibility=4,
+        bar3UseGlobalVisibility=false,bar5UseGlobalVisibility=false}))
+    local function Combat(on,...)
+        combat,conditions.combat=on,on or nil
+        for _,index in ipairs({...}) do Resolve(f[index],"vis",drivers[f[index]].vis) end
+    end
+    Fire(h4,"OnEnter",true)
+    local shown={h3.alpha,h4.alpha,f[3].alpha}
+    Fire(h4,"OnLeave",true)
+    Combat(true,1,2)
+    Fire(h4,"OnEnter",true)
+    local writes,SetAlpha=0,h3.SetAlpha
+    h3.SetAlpha=function(self,alpha) writes=writes+1;SetAlpha(self,alpha) end
+    Combat(false,1,2)
+    h3.SetAlpha=nil
+    assert(h3.alpha==shown[1] and h4.alpha==shown[2] and f[3].alpha==shown[3],"combat end hid the bars revealed with the hovered one")
+    assert(writes==0,"a bar resolved before the hovered one blinked")
+    Combat(true,2,1)
+    assert(h3.alpha==shown[1] and h4.alpha==shown[2],"a bar shown in combat faded")
+    assert(f[3].alpha<shown[3],"a mouseover bar stayed revealed by a bar that left its fade state")
+    Combat(false,2,1)
+    assert(h3.alpha==shown[1] and h4.alpha==shown[2] and f[3].alpha==shown[3],"the reveal depends on the order of the state drivers")
+    Fire(h4,"OnLeave",true)
+    assert(h3.alpha<shown[1] and h4.alpha<shown[2] and f[3].alpha<shown[3],"the shared reveal outlived the mouse")
+    assert(S.SetMany("actionbars",old))
+end
 -- A spell flyout keeps its mouseover bar up until it closes. Retail 12.2 puts
 -- the popup 9 px off the button, so the pointer is over neither on its way.
 do

@@ -529,7 +529,7 @@ function AB.OnHeaderAttribute(bar, name, value)
         AB.MarkBar(bar)
         EventRegistry:TriggerEvent(ACTIONS_CHANGED)
     elseif name == "state-vis" then
-        AB.UpdateAlpha(bar)
+        if bar.hover then AB.HoverChanged(bar) else AB.UpdateAlpha(bar) end
     end
 end
 -- Hooked only on cooldowns StartDispatcher recorded in AB.cooldownOwner.
