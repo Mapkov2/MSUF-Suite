@@ -392,9 +392,9 @@ function Page.EnsureRuntime()
     return S.CooldownManagerBarEntries ~= nil
 end
 
-function Page.Entries(slot)
+function Page.Entries(slot, base)
     local get = S.CooldownManagerBarEntries
-    local list = get and get(slot)
+    local list = get and get(slot, nil, base)
     return type(list) == "table" and list or nil
 end
 -- Materializing a built-in preset may also bring in unclaimed Blizzard entries.

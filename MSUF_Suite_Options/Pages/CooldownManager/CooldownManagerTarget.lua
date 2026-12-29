@@ -80,10 +80,13 @@ local function Usable(row)
     local count = GetNumSpecGroups()
     return Public(count) and type(count) == "number" and count > 1
 end
+local function EditorContext(base)
+    local get, row = S.CooldownManagerEditorContext, specs[Page.targetSpec]
+    return get and row and get(row.id, row.classID, row.classFile, base) or nil
+end
 function Page.TargetContext()
     if not Page.ForeignSpec() then return nil end
-    local get, row = S.CooldownManagerEditorContext, specs[Page.targetSpec]
-    return get and row and get(row.id, row.classID, row.classFile) or nil
+    return EditorContext()
 end
 function Page.ClassSpecs(out)
     Catalog()
@@ -269,10 +272,18 @@ function Page.PaintTargetPicker(ui)
 end
 
 local Entries, CatalogEntries = Page.Entries, Page.Catalog
-function Page.Entries(slot)
-    local context = Page.TargetContext()
-    if Page.ForeignSpec() then return context and context.bars[slot] or {} end
-    local rows = Entries(slot)
+-- A replacement can also move entries on other bars of this specialization.
+local function Replaced()
+    local variant = S.Config(ID).variantLists
+    return variant and variant ~= "" and CDM.Codec.DecodeLists(variant).specs[Page.Spec()] ~= nil
+end
+function Page.Entries(slot, mode)
+    local base = mode == "base" and Replaced()
+    if Page.ForeignSpec() then
+        local context = EditorContext(base)
+        return context and context.bars[slot] or {}
+    end
+    local rows = Entries(slot, base)
     local remember = S.CooldownManagerRememberCatalog
     if remember then remember() end
     return rows

@@ -584,7 +584,7 @@ local function Bars(context)
     end
 end
 
-local cache
+local lastContext
 local function Signature(config)
     local sig, weight = 0, 1
     for _, def in ipairs(CDM.SLOTS) do
@@ -595,11 +595,13 @@ local function Signature(config)
     end
     return sig
 end
-function Editor.Context(spec, classID, config, classToken)
+function Editor.Context(spec, classID, config, classToken, base)
+    local cache = lastContext
+    local variant = base and "" or config.variantLists
     local profile = NS.Database and NS.Database.GetActiveProfileName()
     local signature = Signature(config)
     if cache and cache.spec == spec and cache.classToken == classToken and cache.profile == profile and cache.config == config
-        and cache.listsText == config.listsData and cache.spellsText == config.spellsData
+        and cache.listsText == config.listsData and cache.variantText == variant and cache.spellsText == config.spellsData
         and cache.generation == C.Catalog.generation and cache.raid == config.raidEssentials
         and cache.signature == signature then
         if cache.missingItems then
@@ -610,14 +612,15 @@ function Editor.Context(spec, classID, config, classToken)
         if cache then return cache end
     end
     cache = { spec = spec, classID = classID, classToken = Text(classToken), views = {}, profile = profile, config = config, generation = C.Catalog.generation,
-        listsText = config.listsData, spellsText = config.spellsData, raid = config.raidEssentials,
+        listsText = config.listsData, variantText = variant, spellsText = config.spellsData, raid = config.raidEssentials,
         records = {}, order = {}, claims = {}, sharedClaims = {}, alias = {}, stand = {}, slotHome = {}, presets = {},
         defaultByBar = {}, knownSpells = EMPTY, bars = {}, signature = signature }
     cache.base = CDM.BaseSpec(spec)
     cache.lists = CDM.Codec.DecodeLists(config.listsData)
-    -- A secondary talent group without its own data reads as the primary's copy.
+    -- Like activation, seed from stored data before applying specialization-specific variants.
     local spells = CDM.Codec.DecodeSpells(config.spellsData)
     CDM.SeedGroup(cache.lists, spells, spec)
+    CDM.VariantLists(cache.lists, cache.variantText)
     cache.choices = CDM.EffectiveSpells(spells, spec)
     Defaults(cache)
     Aliases(cache)
@@ -628,6 +631,8 @@ function Editor.Context(spec, classID, config, classToken)
     for slot, rows in pairs(cache.bars) do
         for _, row in ipairs(rows) do row.slot, row.ov = slot, cache.choices[row.key] end
     end
+    -- Foreign edits still need the displayed context for item aliases.
+    if not base then lastContext = cache end
     return cache
 end
 -- Preview-only view: native class coloring follows the selected class.
@@ -663,9 +668,9 @@ end
 function S.CooldownManagerRememberCatalog()
     Editor.Remember()
 end
-function S.CooldownManagerEditorContext(spec, classID, classToken)
+function S.CooldownManagerEditorContext(spec, classID, classToken, base)
     if not Number(spec) or not Number(classID) then return nil end
     C.Cold()
     Editor.Remember()
-    return Editor.Context(spec, classID, S.Config("cooldownManager"), classToken)
+    return Editor.Context(spec, classID, S.Config("cooldownManager"), classToken, base)
 end

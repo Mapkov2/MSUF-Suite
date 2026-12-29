@@ -212,7 +212,7 @@ local function Extras(slot)
     local catalog = P.S.CooldownManagerConsumableCatalog
     local potions, racials
     if catalog then potions, racials = catalog() end
-    for _, entry in ipairs(Page.Entries(slot) or {}) do
+    for _, entry in ipairs(Page.Entries(slot, "base") or {}) do
         local key = Page.EntryKey(entry)
         local kind, id = key and CDM.EntryKind(key), key and CDM.EntryID(key)
         local equipped = entry.equipSlot or kind == "e" and id

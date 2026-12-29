@@ -123,11 +123,12 @@ local function ShareRows(rows, hosts)
     end
 end
 
-function S.CooldownManagerBarEntries(slot, starterAliases)
+function S.CooldownManagerBarEntries(slot, starterAliases, base)
     local rows = {}
     if not CDM.SLOT_INDEX[slot] then return rows end
     Cold()
-    local keys = C.Resolve.Keys(slot, keyScratch)
+    -- Use the same stored or pending talent-group copy that supplied the live lists.
+    local keys = C.Resolve.Keys(slot, keyScratch, base and CDM.Codec.DecodeLists(C.listsText) or nil)
     local view = C.views[slot] or EMPTY
     local cap = view.kind == KIND.COOLDOWN and view.maxIcons
     if type(cap) ~= "number" or cap <= 0 then cap = nil end

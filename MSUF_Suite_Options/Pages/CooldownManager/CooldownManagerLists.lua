@@ -176,12 +176,12 @@ local function ListedName(lists, spec, key)
     end
     return key
 end
--- An explicit order that matches what the bar shows now, followed by listed
+-- The base order before variant replacements, followed by listed
 -- entries it cannot show right now (unlearned talents keep their place).
 local function BarList(lists, spec, slot)
     local slots = ListSlots(lists, spec, slot)
     local old, list = slots and slots[slot], {}
-    local shown = Page.Entries(slot) or EMPTY
+    local shown = Page.Entries(slot, "base") or EMPTY
     for i = 1, #shown do
         local key = EntryKey(shown[i])
         if key and not IndexOf(list, key) then list[#list + 1] = key end

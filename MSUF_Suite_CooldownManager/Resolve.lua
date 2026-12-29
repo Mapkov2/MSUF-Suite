@@ -280,8 +280,8 @@ local usedSlot, slotHome = {}, {}
 Resolve.slotHome = slotHome
 
 local route
-local function SpecData()
-    local specID, lists = C.state.specID, C.lists
+local function SpecData(base)
+    local specID, lists = C.state.specID, base or C.lists
     local specLists, hidden, replaced = nil, EMPTY, EMPTY
     if specID ~= nil and type(lists) == "table" then
         local specs = lists.specs

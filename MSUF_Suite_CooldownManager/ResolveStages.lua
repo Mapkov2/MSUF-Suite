@@ -23,17 +23,19 @@ local EMPTY = C.EMPTY
 ------------------------------------------------------------------ options helpers
 -- Keys a bar would hold for the current spec, shown or not, unlearned
 -- Blizzard entries included (the page dims them). Cold.
-function Resolve.Keys(slot, out)
+function Resolve.Keys(slot, out, base)
     out = out or {}
     local i = CDM.SLOT_INDEX[slot]
     if not i then
         wipe(out)
         return out
     end
-    local specLists, hidden, replaced = parts.SpecData()
+    local specLists, hidden, replaced = parts.SpecData(base)
     local presets = parts.PresetLists()
     parts.Claim(specLists, presets)
     local n = parts.Collect(i, parts.KindOf(i), specLists, hidden, replaced, true, out, presets)
+    -- Equipment events and staged builds must keep the live claims.
+    if base then parts.Claim((parts.SpecData()), presets) end
     -- Preset-only spells the character does not know, and healthstones the
     -- client has no item for, never show (Materialize).
     local presetSpell, consumable, PresetKnown = parts.presetSpell, parts.consumable, parts.PresetKnown

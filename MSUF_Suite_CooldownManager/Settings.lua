@@ -494,7 +494,7 @@ end
 function Settings.DecodeData(config)
     local lists, spells, variant = Upcoming(config, "listsData"), Upcoming(config, "spellsData"), config.variantLists
     if lists ~= lastLists or variant ~= lastVariant then
-        lastLists, lastVariant = lists, variant
+        lastLists, lastVariant, C.listsText = lists, variant, lists
         C.lists = CDM.VariantLists(CDM.Codec.DecodeLists(lists), variant)
         dirty.resolve = true
     end

@@ -51,6 +51,36 @@ local updated = S.CooldownManagerEditorContext(266,9)
 assert(updated ~= context and updated.choices.s133.icon == 54321, "foreign override cache stayed stale")
 assert(S.CooldownManagerRenderPreview(stage,"ess",600,200,updated).textures[1] == 54321,
     "foreign canvas ignored a saved override edit")
+do
+    local saved, lists, spells = config.variantLists, config.listsData, config.spellsData
+    local second = CDM.GroupSpec(266, 2)
+    local function Fill(spec)
+        config.variantLists = assert(CDM.Codec.EncodeLists({ specs = { [spec] = { ess = { "s1459" } } } }))
+    end
+    Fill(266)
+    local filled = S.CooldownManagerEditorContext(266, 9)
+    assert(#filled.bars.ess == 1 and filled.bars.ess[1].key == "s1459" and filled.lists.replace[266].ess,
+        "foreign editor ignored the variant's replacement list")
+    assert(filled.records.s1459.slot == "ess" and filled.bars.bar[1].key == "a1459",
+        "foreign variant lost a picker home or changed an unrelated bar")
+    local preview = S.CooldownManagerRenderPreview(stage, "ess", 600, 200, filled)
+    assert(preview.n == 1 and preview.keys[1] == "s1459", "foreign preview retained base rows")
+    assert(S.CooldownManagerEditorContext(266, 9) == filled, "unchanged variant rebuilt the editor context")
+    local seeded = S.CooldownManagerEditorContext(second, 9)
+    assert(#seeded.bars.ess == 2 and seeded.bars.ess[1].key == "s133", "secondary inherited a primary-only variant")
+    Fill(second)
+    local secondary = S.CooldownManagerEditorContext(second, 9)
+    assert(#secondary.bars.ess == 1 and secondary.bars.ess[1].key == "s1459"
+        and secondary.bars.bar[1].key == "a1459" and secondary.choices.s133.icon == 54321,
+        "secondary variant displaced the initial copy of other bars or spell overrides")
+    assert(#S.CooldownManagerEditorContext(266, 9).bars.ess == 2, "secondary variant affected the primary")
+    Fill(266)
+    assert(#S.CooldownManagerEditorContext(266, 9).bars.ess == 1, "variant switch retained base rows")
+    config.variantLists = saved
+    local restored = S.CooldownManagerEditorContext(266, 9)
+    assert(#restored.bars.ess == 2 and restored.bars.ess[1].key == "s133", "removing a variant left stale editor rows")
+    assert(config.listsData == lists and config.spellsData == spells, "foreign preview wrote effective data to the profile")
+end
 local color = S.ClassRGB
 S.ClassRGB = function(token) assert(token == "WARLOCK"); return .4, .2, .8 end
 config[CDM.KEYS.ess.borderClass] = true
@@ -389,5 +419,11 @@ do
     config.listsData = assert(CDM.Codec.EncodeLists({specs = { [266] = { uti = { "b12" } } }, hidden = { [266] = { b11 = true } }}))
     local updated = S.CooldownManagerEditorContext(266, 9)
     assert(updated.records.b11.slot == nil and updated.records.b12.slot == "uti", "foreign picker used default homes")
+    local saved = config.variantLists
+    config.variantLists = assert(CDM.Codec.EncodeLists({ specs = { [266] = { uti = { "b11" } } } }))
+    local variant = S.CooldownManagerEditorContext(266, 9)
+    assert(variant.lists.replace[266].uti and variant.records.b11.slot == "uti" and variant.records.b12.slot ~= "uti",
+        "foreign picker did not follow replacement homes")
+    config.variantLists = saved
 end
 print("CDM foreign runtime preview: saved order, aura family, selected overrides, isolation and warm cache passed")

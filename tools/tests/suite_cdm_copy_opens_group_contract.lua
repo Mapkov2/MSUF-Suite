@@ -328,6 +328,113 @@ for _, case in ipairs(COPIES) do
         "Retail: " .. case[1] .. " copied more than its entries")
     for spec in pairs(lists.specs) do assert(spec < CDM.SECONDARY_SPEC, "Retail: " .. case[1] .. " wrote a talent group") end
 end
+-- Editing a variant's replacement bar changes only the underlying profile.
+for _, spec in ipairs({ 63, PRIMARY }) do
+    local function Utility(keys)
+        return assert(Codec.EncodeLists({ specs = { [spec] = { uti = keys } }, replace = { [spec] = { uti = true } } }))
+    end
+    local base = Utility({ "s101", "s102" })
+    Do(S.SetMany(ID, { listsData = base, variantLists = Utility({ "s103" }), raidEssentials = false }))
+    assert(Page.SelectSpec(spec))
+    local function Visible()
+        local keys = {}
+        for i, row in ipairs(Page.Entries("uti")) do keys[i] = row.key end
+        return Text(keys)
+    end
+    assert(Visible() == "s103", "missing replacement before edit")
+    Do(Page.WithUndo("Add", { "listsData" }, function() return Page.AddEntry("uti", "s104") end))
+    assert(Text(Lists().specs[spec].uti) == "s101,s102,s104" and Visible() == "s103",
+        "editing a replacement saved variant-only entries for " .. spec)
+    assert(undo() and config.listsData == base, "undo failed to restore the base list")
+    Settle()
+    Do(Page.AddGroup("uti", { "s104", "s9001" }))
+    Do(Page.MoveEntry("s9001", "uti", "s101"))
+    Do(S.SetMany(ID, { variantLists = "" }))
+    assert(Visible() == "s9001,s101,s102,s104", "group or move persisted variant entries for " .. spec)
+end
+-- A Utility replacement must not materialize unavailable items on the active Extras bar.
+do
+    assert(Page.SelectSpec(nil) and Page.Spec() == PRIMARY)
+    local variant = assert(Codec.EncodeLists({ specs = { [PRIMARY] = { uti = { "s103" } } } }))
+    local function Add(overlay, entries)
+        local base = entries and assert(Codec.EncodeLists({ specs = { [PRIMARY] = { ext = entries } } })) or ""
+        Do(S.SetMany(ID, { listsData = base, spellsData = "", variantLists = overlay, raidEssentials = false }))
+        Do(Page.AddEntry("ext", "s9001"))
+        return Text(Lists().specs[PRIMARY].ext)
+    end
+    local plain = Add("")
+    assert(plain == "b51,b52,s9001" and Add(variant) == plain, "a Utility variant saved unavailable default items")
+    local saved = { "b51", "b52", "i7788" }
+    assert(Add("", saved) == Text(saved) .. ",s9001" and Add(variant, saved) == Text(saved) .. ",s9001",
+        "an explicit item without an icon did not survive the edit")
+    for i = 4, CDM.LIMITS.entries - 1 do saved[i] = "s" .. (300000 + i) end
+    local full = Add("", saved)
+    assert(full == Text(saved) .. ",s9001" and Add(variant, saved) == full, "unavailable entries changed order or occupied the final place")
+    local icon = C_Item.GetItemIconByID
+    C_Item.GetItemIconByID = function(id) return icon(id) or 538745 end
+    local available = Add("")
+    assert(available ~= plain and Add(variant) == available, "available default items changed under a Utility variant")
+    C_Item.GetItemIconByID = icon
+end
+-- Compare the active resolver with its editing view while a catalog entry is absent.
+do
+    local function Keys(slot, mode)
+        local keys = {}
+        for i, row in ipairs(Page.Entries(slot, mode)) do keys[i] = row.key end
+        return Text(keys)
+    end
+    local function CatalogWith(utility)
+        specIndex = 2
+        assert(Fire("ACTIVE_PLAYER_SPECIALIZATION_CHANGED"))
+        Run(2)
+        sets[1], specIndex = utility, 1
+        assert(Fire("ACTIVE_PLAYER_SPECIALIZATION_CHANGED"))
+        Run(2)
+    end
+    local base = assert(Codec.EncodeLists({ specs = { [PRIMARY] = {
+        c2 = { "s101", "i7788", "b22", "s102", "s999880" }, buf = { "a999999", "a101" }, ess = { "b71" },
+    } }, replace = { [PRIMARY] = { buf = true } } }))
+    local utility = sets[1]
+    Do(S.SetMany(ID, { listsData = base, variantLists = "", raidEssentials = false }))
+    assert(Page.SelectSpec(nil) and Keys("c2") == "s101,b22,s102")
+    CatalogWith({ 21 })
+    assert(not C.Catalog.records[22] and infos[22] and Keys("c2") == "s101,s102")
+    local function OffersExtras(slot)
+        local offered = false
+        Page.BarTools(slot, 0, function(_, action)
+            if action == "shareExtras" then offered = true end
+            return {}
+        end)
+        return offered
+    end
+    local expected = {}
+    for _, def in ipairs(CDM.SLOTS) do expected[def.key] = Keys(def.key) end
+    assert(expected.ess:find("b71") and not OffersExtras("ess"), "unexpected native trinket control")
+    local variant = assert(Codec.EncodeLists({ specs = { [PRIMARY] = { uti = { "s103", "e14" } } } }))
+    Do(S.SetMany(ID, { variantLists = variant }))
+    local homes, live = C.Resolve.slotHome, C.lists
+    assert(homes[14] == "uti")
+    for _, def in ipairs(CDM.SLOTS) do
+        assert(Keys(def.key, "base") == expected[def.key], "variant changed active base rows on " .. def.key)
+        assert(C.lists == live and C.Resolve.slotHome == homes and homes[14] == "uti", "base read replaced live equipment claims")
+    end
+    assert(not OffersExtras("ess"), "variant made a native trinket a portable slot")
+    assert(Page.BarTool("shareExtras", "buf", {}))
+    menu.choose(63)
+    assert(Text(Lists().specs[63].buf) == "a101", "copied an unresolved aura")
+    Do(Page.AddEntry("c2", "s9001"))
+    assert(Text(Lists().specs[PRIMARY].c2) == "s101,s102,i7788,b22,s999880,s9001", "missing entries changed order")
+    Do(S.SetMany(ID, { variantLists = "" }))
+    CatalogWith(utility)
+    assert(Keys("c2") == "s101,s102,b22,s9001", "returning catalog entry changed order")
+end
+-- Copy portable entries from the profile, even when the variant shows another trinket.
+Restore(primary)
+Do(S.SetMany(ID, { variantLists = assert(Codec.EncodeLists({ specs = { [PRIMARY] = { c2 = { "e14" } } } })) }))
+assert(Page.BarTool("shareExtras", "c2", {}))
+menu.choose(63)
+assert(Text(Lists().specs[63].c2) == "e13", "copying extras saved the variant trinket")
+Do(S.SetMany(ID, { variantLists = "" }))
 -- A later spell choice does not block the Undo of a list change.
 Restore(primary)
 assert(Page.CopyListWithUndo("c2"))
