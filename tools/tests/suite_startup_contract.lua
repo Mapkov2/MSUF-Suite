@@ -2,6 +2,7 @@ local root = assert(arg[1], "repository root required")
 local money = 100000
 -- MSUF is a dependency: Platform.lua asserts its namespace before any Core file.
 MSUF_NS = {}
+UIParent = { GetHeight = function() return 1080 end }
 -- The client's securecallfunction reports an error to the error handler and
 -- returns nothing; this harness models exactly that.
 local reported = {}
@@ -73,7 +74,12 @@ local function Scenario(stored, legacy, loggedIn, oldRunning, combat, legacyOnDe
         end },
         -- No catalog modules here (order, states: Core/Suite.lua), so the login retry has nothing to start.
         Suite = { Start = function() starts = starts + 1 end,
-            Normalize = Noop, StyleProfile = Noop, order = {}, states = {},
+            -- The fallback factory fits the cooldown rows after catalog normalization.
+            Normalize = function(profile)
+                local modules = profile.suite.modules
+                modules.cooldownManager = modules.cooldownManager or { ess_y = -222, ess_size = 40, uti_gap = 2, uti_size = 32 }
+            end,
+            StyleProfile = Noop, order = {}, states = {},
             ApplyDamageTextFont = function(...)
                 assert(select("#", ...) == 0 and starts == 0, "Blizzard's damage font was set after the modules started")
                 fontApplies = fontApplies + 1
