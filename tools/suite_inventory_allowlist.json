@@ -22400,11 +22400,11 @@
     {
       "category": "locale",
       "item": "CHOOSE",
-      "replacement": "Choose a Suite preset",
+      "replacement": "Choose a preset",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Installer.lua",
-      "reason": "The setup page title gives the instruction once instead of repeating it on each unselected card.",
-      "date": "2026-12-15"
+      "evidence": "MSUF_Suite/Core/InstallerStart.lua, Ways and InstallerGallery.lua",
+      "reason": "The setup offers preset selection once on the start page. The gallery still selects the individual layout.",
+      "date": "2026-12-29"
     },
     {
       "category": "locale",
@@ -23126,11 +23126,11 @@
     {
       "category": "locale",
       "item": "Keep the profile defaults or switch individual Suite modules on or off.",
-      "replacement": "Keep the preset's modules or switch single modules on or off.",
+      "replacement": "Keep the preset's choice or change single modules.",
       "basis": "moved",
-      "evidence": "MSUF_Suite/Core/Installer.lua",
-      "reason": "The Modules step explains the effect of the selected preset.",
-      "date": "2026-12-15"
+      "evidence": "MSUF_Suite/Core/Installer.lua, PaintModules and InstallerModules.lua",
+      "reason": "The helper text describes the preset and the individual overrides. The reset action restores the selected preset.",
+      "date": "2026-12-29"
     },
     {
       "category": "locale",
@@ -25878,6 +25878,114 @@
       "evidence": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManager.lua BlizzardTip formats the tip and current status together. suite_cooldown_manager_options_contract.lua checks the selected and unselected choices. suite_locale_reach_contract.py tracks the full format string.",
       "reason": "The current status is now part of a single translated tooltip. All ten translations keep both placeholders and the paragraph break.",
       "date": "2026-12-28"
+    },
+    {
+      "category": "locale",
+      "item": "Choose Suite modules",
+      "replacement": "Modules",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Installer.lua, PaintModules and InstallerModules.lua",
+      "reason": "The Modules heading sits above the filter and per-module switches.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "Choose a preset below or fine-tune with the slider.",
+      "replacement": "Fine-tune",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/InstallerPages.lua, Pages.BuildScale",
+      "reason": "The slider has its own label below the four scale tiles. Both controls use the same scale switch.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "MSUF spec cooldown profiles",
+      "replacement": "MSUF cooldowns for your spec",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/InstallerGallery.lua, window.cooldowns",
+      "reason": "The gallery switch selects MSUF spec lists. Its hint describes the Blizzard alternative.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "MSUF spec cooldowns",
+      "replacement": "MSUF cooldowns for your spec",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Installer.lua, review row for S.raidEssentials",
+      "reason": "The review uses the same spec cooldown label as the gallery switch and retains the Blizzard and off choices.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "Off · Blizzard setting retained",
+      "replacement": "Off",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/InstallerPages.lua, Pages.ScaleText and Installer.lua, scale review row",
+      "reason": "The review shows Off whenever scaling is disabled, including when the preview uses a different target scale.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "Pixel perfect · adapts to resolution",
+      "replacement": "Pixel perfect",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/InstallerPages.lua, Pages.SCALES and Installer.lua, PixelPerfectScale",
+      "reason": "The tile names the mode. The review displays its computed percentage. The display-change case in suite_installer_useful_preview_contract.lua checks recalculation.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "Profile",
+      "replacement": "Use an existing profile",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/InstallerStart.lua, existing profile route",
+      "reason": "The saved-profile route now previews the selection before the player confirms it with Use this profile.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "Review and install",
+      "replacement": "Review",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Installer.lua, review rows and InstallerPages.lua, Pages.BuildFrame",
+      "reason": "The review page lists editable choices and gives Install its own action button.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "Scaling starts off and changes only if you enable it.",
+      "replacement": "Install leaves it at %s. Turn on the switch to choose another size.",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Installer.lua, S.useScale and InstallerPages.lua, Pages.PaintScale",
+      "reason": "Setup starts with scaling disabled. The hint supplies the current percentage and explains the opt-in switch.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "UI scaling",
+      "replacement": "UI scale",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Installer.lua, scale and review pages",
+      "reason": "Both the scale page and its editable review row use the shorter title.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "UI scaling is off",
+      "replacement": "The UI scale stays as it is",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/InstallerPages.lua, Pages.PaintScale",
+      "reason": "The Change the UI scale switch indicates the disabled state. The dock explains the unchanged scale when the preview matches it.",
+      "date": "2026-12-29"
+    },
+    {
+      "category": "locale",
+      "item": "UI scaling is on",
+      "replacement": "UI scale: %s",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/InstallerPages.lua, Pages.PaintScale",
+      "reason": "The enabled switch shows its state. The scale preview supplies the selected percentage and the effect of installing it.",
+      "date": "2026-12-29"
     }
   ]
 }
