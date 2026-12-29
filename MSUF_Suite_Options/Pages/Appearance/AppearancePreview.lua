@@ -292,6 +292,7 @@ end
 
 local function RefreshInteraction(preview, skin)
     if not preview.menu then return end
+    if preview.demo == "dropdown" and not preview.menuOpen then preview.demo = nil end
     local theme = skin.DB.theme
     local showMenu = preview.menuOpen == true and preview.panel:IsShown()
     preview.menu:SetShown(showMenu)
@@ -300,6 +301,7 @@ local function RefreshInteraction(preview, skin)
     if preview.captions then
         for _, record in ipairs(preview.captions) do record.paint() end
     end
+    if preview.toolbar then preview.toolbar:Refresh() end
 end
 
 local function Element(preview, skin, parent, role, id, section, key, action, actionOnLeft)
@@ -382,7 +384,6 @@ local function Refresh(preview, skin)
     if preview.item and skin.IconSkin then skin.IconSkin.Repaint(preview.item) end
     PaintControls(preview, skin)
     preview.samples.Paint(preview, skin)
-    if preview.toolbar then preview.toolbar:Refresh() end
     if preview.grip then P.S.WindowGrip.PaintSample(preview.grip) end
     local font = PreviewFont(skin, preview.sampleFont)
     for _, row in ipairs(preview.labels) do
@@ -398,9 +399,12 @@ local function ApplyState(preview)
     if preview.grip then preview.grip:SetShown(not preview.minimized and not preview.wide and not preview.showMerchant) end
 end
 
+-- A change ends what the last dimming switch showed (preview.demo), and the picked sample when its state is gone.
 local function RevealSample(preview, part)
+    if part == "controls" or part == "item" or preview.demo == "dropdown" then preview.menuOpen = false end
+    preview.focused, preview.demo = preview.focused or preview.demo == "inactive", nil
     preview.closed, preview.minimized = false, false
-    if part == "controls" or part == "item" then preview.menuOpen = false end
+    if preview.sample == "minimized" or preview.sample == "dropdown" and not preview.menuOpen then preview.sample = "active" preview.Layout() end
     ApplyState(preview)
 end
 
@@ -420,16 +424,10 @@ local SAMPLES = {
 local function Restate(preview, id)
     preview.closed, preview.minimized, preview.wide = false, id == "minimized", id == "maximized"
     preview.menuOpen, preview.focused = id == "dropdown", id ~= "inactive"
-    preview.testGripWidth, preview.testGripHeight = nil, nil
+    preview.demo, preview.testGripWidth, preview.testGripHeight = nil, nil, nil
     ApplyState(preview)
     preview.Layout()
     preview.Paint()
-end
-local function SetSample(preview, skin, id)
-    if not preview.section:IsVisible() or P.Combat() then return end
-    preview.sample = id
-    Restate(preview, id)
-    if id == "dropdown" and skin.ContentMotion then skin.ContentMotion.Play(preview.menu, preview, {}) end
 end
 
 local function AddReplays(preview, skin)
@@ -444,7 +442,12 @@ local function AddReplays(preview, skin)
     preview.ReplayMenu = function() Replay(false) end
     preview.ReplayWindow = function() Replay(true) end
     preview.Samples = SAMPLES
-    preview.SetSample = function(id) SetSample(preview, skin, id) end
+    preview.SetSample = function(id)
+        if not preview.section:IsVisible() or P.Combat() then return end
+        preview.sample = id
+        Restate(preview, id)
+        if id == "dropdown" and skin.ContentMotion then skin.ContentMotion.Play(preview.menu, preview, {}) end
+    end
 end
 
 local function AddTitleButtons(preview, skin)
@@ -459,21 +462,18 @@ local function AddTitleButtons(preview, skin)
         return cell
     end
     TitleButton(-64, "minimize", "window_controls", "windowControls.enabled", function()
-        preview.minimized = not preview.minimized
-        preview.menuOpen = false
+        preview.minimized, preview.menuOpen = not preview.minimized, false
         ApplyState(preview)
         RefreshInteraction(preview, skin)
     end)
     preview.maximize = TitleButton(-38, "maximize", "window_controls", "windowControls.enabled", function()
-        preview.wide = not preview.wide
-        preview.testGripWidth, preview.testGripHeight = nil, nil
+        preview.wide, preview.testGripWidth, preview.testGripHeight = not preview.wide, nil, nil
         ApplyState(preview)
         preview.Layout()
     end)
     TitleButton(-10, "close", "icons", "icons.windowActions.closeStyle", function()
-        preview.menuOpen = false
+        preview.menuOpen, preview.closed = false, true
         RefreshInteraction(preview, skin)
-        preview.closed = true
         preview.shell:Hide()
     end)
 end
@@ -676,9 +676,9 @@ local function OnThemeChanged(owner, skin, domain, key)
     elseif domain == "motion" and key == "windowAnimations" then
         skin.Registry.QueueJob(owner.ReplayWindow)
     elseif domain == "motion" or domain == "readability" then -- readability sends only readableValues
-        RevealSample(owner, key == "dropdownDimming" and "controls" or "content")
-        if key == "dropdownDimming" then owner.menuOpen = true
-        elseif key == "windowFocusDimming" then owner.focused = false
+        RevealSample(owner)
+        if key == "dropdownDimming" and not owner.menuOpen then owner.menuOpen, owner.demo = true, "dropdown"
+        elseif key == "windowFocusDimming" and owner.focused then owner.focused, owner.demo = false, "inactive"
         elseif (key == "menuAnimations" or key == "reduceMotion") and skin.ContentMotion then
             skin.ContentMotion.StopOwner(owner, owner.shell)
             skin.ContentMotion.Play(owner.shell, owner, {})

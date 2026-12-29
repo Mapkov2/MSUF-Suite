@@ -319,7 +319,7 @@ local function Toolbar(ui, holder, preview)
         page = "suite_skin",
         sample = { tip = "Choose what the sample window shows: inactive, an open dropdown, minimized or maximized.",
             items = SampleItems(preview),
-            get = function() return preview.sample ~= "active" and preview.sample or nil end,
+            get = function() return preview.demo or preview.sample ~= "active" and preview.sample or nil end,
             set = function(id) preview.SetSample(id or "active") end,
             shown = function() return preview.stage == "window" and not preview.showMerchant end },
         actions = preview.viewZoom.actions,

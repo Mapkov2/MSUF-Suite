@@ -472,6 +472,54 @@ Check(ui and ui.skinPreview, "the editor has no Skinning preview")
 local toolbar = ui and ui.skinToolbar
 Check(toolbar and toolbar.actions.moveMicro == nil and toolbar.actions.moveToast == nil,
     "the Skinning preview toolbar still has its own Move in Edit Mode")
+-- A dimming switch shows what it dims for its own change; the next change shows the picked sample again. The Sample menu
+-- names that state, and none once an edit brought a minimized window back.
+do
+    local preview, sample = ui.skinPreview, toolbar.spec.sample
+    methods.LockHighlight = methods.LockHighlight or function() end
+    methods.UnlockHighlight = methods.UnlockHighlight or function() end
+    MenuWorld.FireScript(preview.section, "OnShow")
+    local dimming = skin.DB.theme
+    local function Edit(key, value)
+        assert(skin.Theme.SetAppearance(key, value) ~= false, key)
+    end
+    local function State(when, inactive, dropdown, name)
+        Check(preview.focusVeil:IsShown() == inactive and preview.menu:IsShown() == dropdown and sample.get() == name,
+            ("%s: dimmed %s, dropdown %s, the Sample menu says %s"):format(when, tostring(preview.focusVeil:IsShown()),
+                tostring(preview.menu:IsShown()), tostring(sample.get())))
+    end
+    preview.SetSample("active")
+    State("active window", false, false, nil)
+    for _, key in ipairs({ "windowFocusDimming", "dropdownDimming" }) do
+        local inactive = key == "windowFocusDimming"
+        local name = inactive and "inactive" or "dropdown"
+        Edit(key, false)
+        Edit(key, true)
+        State(key .. " on", inactive, not inactive, name)
+        Edit("materialDepth", dimming.materialDepth == .5 and .6 or .5)
+        State("an edit after " .. key, false, false, nil)
+        -- A state the player picked stays through the switch and the edit after it.
+        preview.SetSample(name)
+        Edit(key, false)
+        Edit(key, true)
+        Edit("materialDepth", dimming.materialDepth == .5 and .6 or .5)
+        State(name .. " picked, then " .. key .. " and an edit", inactive, not inactive, name)
+        preview.SetSample("active")
+    end
+    preview.SetSample("minimized")
+    State("minimized", false, false, "minimized")
+    Edit("materialDepth", dimming.materialDepth == .5 and .6 or .5)
+    Check(preview.panel:IsShown(), "an edit left the sample minimized")
+    State("an edit of the minimized sample", false, false, nil)
+    Edit("dropdownDimming", false)
+    Edit("dropdownDimming", true)
+    MenuWorld.FireScript(preview.menu, "OnClick", "RightButton")
+    State("the demonstrated dropdown closed by a click", false, false, nil)
+    MenuWorld.FireScript(preview.search, "OnClick", "RightButton")
+    Edit("materialDepth", dimming.materialDepth == .5 and .6 or .5)
+    State("a dropdown opened by a click, then an edit", false, true, nil)
+    preview.SetSample("active")
+end
 EachKey(function(_, key)
     local record = Registry.Setting(key)
     local row = Registry.PreviewEdited(record) and Store.Row(key)
