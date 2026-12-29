@@ -151,6 +151,70 @@ assert(check.enabled(nil, row))
 assert(parses == 1, "repeated quote and bag events must reuse the parsed targets")
 m.config.targets = "11=1"
 assert(not check.enabled(nil, row) and parses == 2)
+-- The order guards its item only until the player took it out of the mailbox, whatever the
+-- bags held meanwhile. Outside an order nobody listens to the mail.
+m.config.targets = "11=4"
+local function mail(...)
+    if events.MAIL_SHOW then events.MAIL_SHOW(m, "MAIL_SHOW") end
+    for _, count in ipairs({ ... }) do
+        quantity = count
+        a.Bags()
+    end
+    if events.MAIL_CLOSED then events.MAIL_CLOSED(m, "MAIL_CLOSED") end
+end
+local function free() return check.enabled(nil, row) and not spec.rows()[1].detail:find("Check your mailbox", 1, true) end
+local function order(answered)
+    quantity = 1
+    a.Bags()
+    assert(free(), "the item was not free to order")
+    search()
+    fire("COMMODITY_PRICE_UPDATED", 12000, 36000)
+    confirm.callback()
+    if answered == "late" then
+        quantity = 4
+        a.Bags()
+        fire("COMMODITY_PURCHASED", 11, 3)
+        return
+    end
+    if answered then fire("COMMODITY_PURCHASED", 11, 3) else timeout() end
+    assert(not free() and not events.COMMODITY_PURCHASED, "an order still in the mailbox could be repeated")
+end
+order("late")
+order(true)
+quantity = 0
+a.Bags()
+quantity = 3
+a.Bags()
+assert(not free(), "items from elsewhere passed as the delivery")
+quantity = 0
+a.Bags()
+mail()
+mail(2)
+assert(not free(), "one of three is still in the mailbox")
+mail(3)
+assert(free(), "the item stays blocked after its delivery was taken, one short of the target")
+assert(not events.MAIL_SHOW and not events.MAIL_CLOSED, "the mailbox is watched without an order")
+order(true)
+quantity = 0
+a.Bags()
+mail()
+quantity = 3
+a.Bags()
+assert(free(), "the last stack reached the bags after the mailbox closed and was not counted")
+order(false)
+mail()
+assert(free(), "an unanswered order blocks its item after the player checked the mailbox")
+-- What is taken while the option is off goes unseen; the next visit settles it.
+order(true)
+m.config.auction = false
+a.Refresh(m)
+assert(not next(events))
+m.config.auction = true
+a.Refresh(m)
+button.click()
+assert(not free())
+mail()
+assert(free(), "switching the option off and on lost track of the order")
 a.Disable(m)
 assert(not next(events) and not shown)
 print("Confirmed commodity restocking and stale quote checks passed")

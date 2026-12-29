@@ -7,6 +7,7 @@ local CAP, BUY = "suite-stock-cap", "suite-stock-buy"
 local SORT = { { sortOrder = 0, reverseSort = false } } -- AuctionHouseSortOrder.Price
 local EVENTS = { "COMMODITY_SEARCH_RESULTS_UPDATED", "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE",
     "COMMODITY_PURCHASE_FAILED", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASED", "ITEM_SEARCH_RESULTS_UPDATED" }
+local MAIL = { "MAIL_SHOW", "MAIL_CLOSED" }
 local COMBAT = { inCombat = true }
 local order, owner, caps, bought = nil, nil, nil, {}
 
@@ -28,6 +29,11 @@ local function DialogClosed()
 end
 local function Idle() return House() and Tools.IsOpen(A) and DialogClosed() end
 
+local function Count(id)
+    local count = C_Item.GetItemCount(id, false, false, false, false)
+    if S.Finite(count) and count >= 0 then return count end
+end
+
 -- Reuse the parsed targets while the settings string is unchanged. Bag
 -- counts must still be read live at both price request and confirmation.
 local targetText, targets
@@ -38,8 +44,43 @@ local function Missing(id)
     end
     local target = targets and targets[id]
     if not Positive(target) then return end
-    local count = C_Item.GetItemCount(id, false, false, false, false)
-    if S.Finite(count) and count >= 0 and target > count then return target - count end
+    local count = Count(id)
+    if count and target > count then return target - count end
+end
+
+-- bought[id] keeps an item from being ordered twice while its delivery waits in the mailbox:
+-- left is what the player still has to take out. Only a visit to the mailbox counts it down,
+-- since the bags also gain and lose the item in other ways.
+local function Release(id)
+    bought[id] = nil
+    if next(bought) then return end
+    for _, event in ipairs(MAIL) do owner.context:RemoveEvent(event) end
+end
+
+local function Mailbox(_, event)
+    for id, delivery in pairs(bought) do
+        if event == "MAIL_SHOW" then
+            delivery.count, delivery.closed = Count(id), nil
+        elseif delivery.answered then
+            -- The last stack can reach the bags just after the mailbox closed.
+            delivery.closed = true
+        elseif delivery.count then
+            -- Nobody knows whether anything was bought; the player has looked.
+            Release(id)
+        end
+    end
+end
+
+local function Watch()
+    for _, event in ipairs(MAIL) do owner.context:Event(event, Mailbox, COMBAT) end
+end
+
+local function Delivered(id, delivery)
+    local before, count = delivery.count, Count(id)
+    if not before or not count then return false end
+    delivery.left = delivery.left - math.max(0, count - before)
+    delivery.count = not delivery.closed and count or nil
+    return delivery.left <= 0
 end
 
 local function Valid(o)
@@ -78,10 +119,11 @@ local function Confirm(o)
         return
     end
     o.state = "sent"
-    bought[o.id] = true
+    bought[o.id] = { left = o.quantity }
+    Watch()
     owner.context:After(12, A.Timeout)
     if not S.QoLRestrictedCall(AH.ConfirmCommoditiesPurchase, o.id, o.quantity) and order == o then
-        bought[o.id] = nil
+        Release(o.id)
         Stop("Auction purchase failed.")
     end
 end
@@ -158,9 +200,10 @@ local function Response(_, event, first, second)
     if o.state == "sent" then
         if event == "COMMODITY_PURCHASED" and S.Finite(first) and first == o.id and S.Finite(second) and second == o.quantity
             or event == "COMMODITY_PURCHASE_SUCCEEDED" then
+            if bought[o.id] then bought[o.id].answered = true end
             Stop("Purchase complete. Collect your items from the mailbox.")
         elseif event == "COMMODITY_PURCHASE_FAILED" then
-            bought[o.id] = nil
+            Release(o.id)
             Stop("Auction purchase failed.")
         end
         return
@@ -267,7 +310,9 @@ A.Action = { label = "Auction house", run = Open }
 function A.Bags()
     if not owner then return end
     A.rows = nil
-    for id in pairs(bought) do if not Missing(id) then bought[id] = nil end end
+    for id, delivery in pairs(bought) do
+        if not Missing(id) or Delivered(id, delivery) then Release(id) end
+    end
     if order and order.state ~= "sent" and not Valid(order) then Stop() end
     Tools.Refresh(A)
 end
@@ -308,6 +353,9 @@ function A.Disable(self)
     if owner ~= self then return end
     self.context:Cancel(Show)
     Closed()
+    for _, event in ipairs(MAIL) do self.context:RemoveEvent(event) end
+    -- What the player takes out meanwhile goes unseen, so the next visit settles these.
+    for _, delivery in pairs(bought) do delivery.answered, delivery.count = nil, nil end
     owner, caps, targetText, targets = nil, nil, nil, nil
     self.context:RemoveEvent("AUCTION_HOUSE_SHOW")
     self.context:RemoveEvent("AUCTION_HOUSE_CLOSED")
@@ -320,6 +368,7 @@ function A.Refresh(self)
         return
     end
     owner = self
+    if next(bought) then Watch() end
     A.rows = nil
     if order and not Valid(order) then Stop() end
     Tools.Refresh(A)
