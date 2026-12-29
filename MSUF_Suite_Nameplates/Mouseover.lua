@@ -28,6 +28,7 @@ local ALWAYS = {}
 local pointerNames = setmetatable({}, { __mode = "k" })
 local textHovered, pointerTicker
 local POINTER_INTERVAL = 0.05
+local X = NS.NameplateExtensions
 
 function Hover.Bind(module) M = module end
 function Hover.IsHovered(uf) return hovered == uf end
@@ -72,6 +73,7 @@ local function Show(uf, look)
         Style.PaintHighlight(texture, color)
         texture._npColor = color
     end
+    X.SetHealthLayer(texture, "hover", hoveredLook.layer)
     texture:Show()
 end
 
@@ -504,6 +506,7 @@ function Hover.Configure(hasPatterns)
         local view = Kinds.Views[scope]
         local look = looks[scope] or {}
         looks[scope] = look
+        look.layer = X.HealthLayers(Kinds.Side[scope] == "enemy" and view).hover
         look.highlight = view.mouseoverHighlight == true and view.look ~= LOOK_BLIZZARD
         look.outline = view.highlightMouseover == true and view.look ~= LOOK_BLIZZARD
         look.color = view.mouseoverHighlightColor or "ffffff"

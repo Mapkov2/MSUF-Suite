@@ -478,7 +478,16 @@ local HIGHLIGHTS = {
     { key = "aggro", label = "Aggro", color = "highlightAggroColor" },
     { key = "mouseover", label = "Mouseover", color = "highlightMouseoverColor" },
 }
-local HIGHLIGHT_DIGITS = { target = 1, focus = 2, aggro = 3, mouseover = 4 }
+-- The two lists a plate type can order by dragging: its highlight borders and the colors of its health bar. The saved
+-- order holds the positions in items.
+local PRIORITY = {
+    highlight = { items = HIGHLIGHTS, switch = "highlightPriority", order = "highlightOrder",
+        hint = "The highest active highlight wins.",
+        read = function(saved) return P.Suite.NameplateStyle.HighlightOrder(saved) end },
+    health = { items = P.Suite.NameplateExtensions.HealthColors, switch = "enemyHealthColorPriority",
+        order = "enemyHealthColorOrder", hint = "The highest active color wins.",
+        read = P.Suite.NameplateExtensions.HealthOrder },
+}
 
 local function AggroModeRow(built)
     local read = Bridge.SharedAggroBorderEnabled
@@ -542,40 +551,45 @@ local function HighlightGrid(ctx, body, keys, y, width, prepare, page, section)
 end
 
 -- plate: the plate type the order belongs to; by default the one the Nameplates page shows.
-local function SaveHighlightOrder(plate, order)
+local function SaveOrder(list, plate, order)
     local digits = {}
-    for i, key in ipairs(order) do digits[i] = HIGHLIGHT_DIGITS[key] end
-    P.Set(ID, KeyFor(plate, "highlightOrder"), table.concat(digits))
+    for i, key in ipairs(order) do digits[i] = list.digits[key] end
+    P.Set(ID, KeyFor(plate, list.order), table.concat(digits))
 end
 
-local function HighlightPriority(ctx, panel, width, prepare, top, rowsOnly, page, section, plate)
+-- Friendly plates keep the aggro slot in the saved order, but have no aggro color override. A pattern has no color.
+local function PriorityColor(item, plate)
+    if not item.color then return { 1, 1, 1 } end
+    local rules, key = P.catalog[ID].rules, KeyFor(plate, item.color)
+    return { P.RGB(rules[key] and P.Get(ID, key) or rules[Kinds.Key("enemy", item.color)].default) }
+end
+
+local function PriorityRows(list, ctx, panel, width, prepare, top, rowsOnly, page, section, plate)
+    if not list.digits then
+        list.digits = {}
+        for i, item in ipairs(list.items) do list.digits[item.key] = i end
+    end
     local function Plate() return plate or CurrentScope() end
-    local function Rule() return P.catalog[ID].rules[KeyFor(Plate(), "highlightPriority")] end
-    local Style = P.Suite.NameplateStyle
-    local function Order() return Style.HighlightOrder(P.Get(ID, KeyFor(Plate(), "highlightOrder"))) end
+    local function Rule() return P.catalog[ID].rules[KeyFor(Plate(), list.switch)] end
+    local function Order() return list.read(P.Get(ID, KeyFor(Plate(), list.order))) end
     local y = rowsOnly and top or HighlightGrid(ctx, panel, { Rule().key }, top, width, prepare, page, section)
     local function Enabled() return P.Get(ID, Rule().key) and P.RuleEnabled(ID, Rule()) end
-    local hint = P.Text(panel, "The highest active highlight wins.", 16, y, width)
+    local hint = P.Text(panel, list.hint, 16, y, width)
     y = y - (hint:GetStringHeight() or 14) - 8
     local definitions = {}
-    for i, mode in ipairs(HIGHLIGHTS) do definitions[i] = { key = mode.key, label = P.Tr(mode.label) } end
+    for i, item in ipairs(list.items) do definitions[i] = { key = item.key, label = P.Tr(item.label) } end
     local holder, refresh = Bridge.HighlightPriorityRows(P.M, panel, definitions, {
         x = 16, y = y, width = math.min(width, 240), dragAllowed = Enabled,
         onReorder = function(rows)
             local order = {}
             for _, row in ipairs(rows) do order[row.slotIndex] = row.key end
-            if Enabled() then SaveHighlightOrder(Plate(), order) end
+            if Enabled() then SaveOrder(list, Plate(), order) end
         end,
     })
     if holder then
         local function Refresh()
             local colors = {}
-            for _, mode in ipairs(HIGHLIGHTS) do
-                local key = KeyFor(Plate(), mode.color)
-                -- Friendly plates keep the aggro slot in the saved order, but have no aggro color override.
-                local value = P.catalog[ID].rules[key] and P.Get(ID, key)
-                colors[mode.key] = { P.RGB(value or P.catalog[ID].rules[Kinds.Key("enemy", mode.color)].default) }
-            end
+            for _, item in ipairs(list.items) do colors[item.key] = PriorityColor(item, Plate()) end
             refresh(Order(), Enabled(), colors)
         end
         P.M.TrackRefresh(ctx, Refresh)
@@ -583,23 +597,25 @@ local function HighlightPriority(ctx, panel, width, prepare, top, rowsOnly, page
         return y - holder:GetHeight() - 10
     end
     for i = 1, #definitions do
-        local button = P.Button(ctx, panel, HIGHLIGHTS[i].label, 16, y, math.min(width, 240), function()
+        local button = P.Button(ctx, panel, list.items[i].label, 16, y, math.min(width, 240), function()
             if i < 2 or not Enabled() then return end
             local order = Order()
             order[i], order[i - 1] = order[i - 1], order[i]
-            SaveHighlightOrder(Plate(), order)
+            SaveOrder(list, Plate(), order)
         end, function() return i > 1 and Enabled() end)
         P.M.TrackRefresh(ctx, function()
             local order = Order()
-            P.SetButtonText(button, i == 1 and definitions[HIGHLIGHT_DIGITS[order[i]]].label
-                or P.Tr("Move %s up"):format(definitions[HIGHLIGHT_DIGITS[order[i]]].label))
+            local label = definitions[list.digits[order[i]]].label
+            P.SetButtonText(button, i == 1 and label or P.Tr("Move %s up"):format(label))
         end)
         y = y - 34
     end
     return y
 end
 
-Textures.Editors = { gradient = GradientDirections, aggro = AggroModeRow, priority = HighlightPriority }
+Textures.Editors = { gradient = GradientDirections, aggro = AggroModeRow,
+    priority = function(...) return PriorityRows(PRIORITY.highlight, ...) end,
+    healthPriority = function(...) return PriorityRows(PRIORITY.health, ...) end }
 
 -- The shape of every plate type at once: the switch reads on while every plate type has the shape on and
 -- writes every type's own setting (the Nameplates switch and the cut direction of MSUF's Bars page did this).
@@ -628,7 +644,6 @@ Textures.EveryType, Textures.AllOn = EveryType, AllOn
 Textures.GradientDirections = GradientDirections
 Textures.AggroModeRow = AggroModeRow
 Textures.HighlightGrid = HighlightGrid
-Textures.HighlightPriority = HighlightPriority
 
 -- The Nameplates page holds every nameplate bar setting next to the preview (plan D8). A note on another
 -- page (the Fonts note, the Bars host scope) says so with this button. part is the part the button selects.

@@ -795,7 +795,8 @@ local P = {
         Setting = function(key) return known[key] and {} or nil end,
         LegacySection = function(id) return known[id] and id or nil end,
     },
-    Suite = { NameplateKinds = scopedKinds, NameplateStyle = private.NS.NameplateStyle, Client = { isMainline = true }, HostBridge = {
+    Suite = { NameplateKinds = scopedKinds, NameplateStyle = private.NS.NameplateStyle,
+        NameplateExtensions = private.NS.NameplateExtensions, Client = { isMainline = true }, HostBridge = {
         HasSlantedPresetTarget = function() return state.hook end,
         RegisterSlantedPresetTarget = function(_, key, target) callbacks.presets[key] = target return true end,
         HasSharedSlantedBars = function() return state.sharedSlanted end,

@@ -29,6 +29,7 @@ NS.NameplateKindData = {
     { 3,
         "enemyHealthWidthDelta enemyHealthHeightDelta enemyHealthOffsetX enemyHealthOffsetY enemyRoleColors " ..
         "enemyBaseFillEnabled enemyBaseFillColor enemyAggroFillEnabled enemyAggroFillColor enemyAggroPulse " ..
+        "enemyHealthColorPriority enemyHealthColorOrder " ..
         "enemyUnitFrameColors enemyColorsInDungeons enemyColorsOutside enemyQuestColors enemyMeleeEnabled enemyCasterEnabled " ..
         "enemyMinibossEnabled enemyBossEnabled enemyQuestEnabled enemyTappedEnabled enemyFocusEnabled enemyNeutralEnabled " ..
         "enemyTrivialEnabled enemyMeleeColor enemyCasterColor enemyMinibossColor enemyBossColor enemyQuestColor " ..

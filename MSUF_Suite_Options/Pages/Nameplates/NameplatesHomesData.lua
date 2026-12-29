@@ -197,7 +197,7 @@ rules.plate = {
 rules.health = {
     ["Texture"] = "*BarsOverride *HealthChange *NativeHealthFillTexture *NativeFocusHealthFillTexture *NativeHealthBackgroundTexture",
     ["Color"] = "*BaseFillEnabled *BaseFillColor classColors *RoleColors *UnitFrameColors *BossColor *MinibossColor *CasterColor"
-        .. " *MeleeColor *TrivialColor *QuestColor colors.npc.color.friendly",
+        .. " *MeleeColor *TrivialColor *QuestColor colors.npc.color.friendly *HealthColorPriority *HealthColorOrder",
     ["Other colors"] = "*TappedColor *FocusColor *NeutralColor",
     ["Which mob types"] = "*ColorsInDungeons *ColorsOutside *MeleeEnabled *CasterEnabled *MinibossEnabled *BossEnabled *QuestEnabled *TappedEnabled"
         .. " *FocusEnabled *NeutralEnabled *TrivialEnabled",

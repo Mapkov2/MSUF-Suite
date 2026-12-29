@@ -23,7 +23,7 @@ local _, P = ...
 --                                    the Mouseover sample's wash
 local Extras = {}
 P.NameplatesPreviewExtras = Extras
-local Style = P.Suite.NameplateStyle
+local Style, X = P.Suite.NameplateStyle, P.Suite.NameplateExtensions
 local PixelLayoutRegion = P.Suite.PixelLayoutRegion or function(region) return region end
 local SOFT_ART = { Enemy = "Interface\\Cursor\\Attack", Friend = "Interface\\Cursor\\Speak",
     Interact = "Interface\\Cursor\\Interact" }
@@ -35,6 +35,15 @@ local State = P.NameplatesPreviewState
 -- A setting of the plate type a sample draws as (m: the sample's metrics).
 local Get = State.Value
 
+local HEALTH_COLOR = {
+    aggro = function(_, m) return Get(m, "enemyAggroFillEnabled") and Get(m, "enemyAggroFillColor") or nil end,
+    base = function(_, m) return Get(m, "enemyBaseFillEnabled") and Get(m, "enemyBaseFillColor") or nil end,
+    dots = function(_, m) return Get(m, "look") ~= 2 and P.NameplatesAuraDraft.Color(m.scope) or nil end,
+    cast = function(editor, m)
+        if not (m.showCast and m.styled and Get(m, "castHealthColors")) or State.Get(editor, "interrupted") then return end
+        return Get(m, State.Get(editor, "uninterruptible") and "castHealthLocked" or "castHealthInterruptible")
+    end,
+}
 -- The editor's Normal / Has aggro chips exercise the same independent overrides.
 function Extras.AggroHealth(editor, s, m, hex)
     local enabled = s.prefix == "enemy" and not m.skinDisabled and not m.namesOnly
@@ -51,13 +60,20 @@ function Extras.AggroHealth(editor, s, m, hex)
         s.pulseMask = Style.ReplaceSlantedMask(s.healthPulse, s.pulseMask, mask)
         s.healthPulse:Show()
     elseif s.healthPulse then s.healthPulse:Hide() end
-    if enabled and m.showCast and m.styled and Get(m, "castHealthColors") and not State.Get(editor, "interrupted") then
-        return Get(m, State.Get(editor, "uninterruptible") and "castHealthLocked" or "castHealthInterruptible")
+    -- The game stacks these colors (NameplateExtensions.lua HealthLayers); the topmost one is the bar's color here.
+    local shown
+    s.patternCovered = false
+    if not enabled then return hex end
+    for _, key in ipairs(X.ViewHealthOrder(m.view)) do
+        if key == "pattern" then
+            s.patternCovered = shown ~= nil
+        elseif not shown and (key ~= "aggro" or aggro) then
+            shown = HEALTH_COLOR[key](editor, m)
+        end
     end
-    if aggro and Get(m, "enemyAggroFillEnabled") then return Get(m, "enemyAggroFillColor") end
-    if enabled and Get(m, "enemyBaseFillEnabled") then return Get(m, "enemyBaseFillColor") end
-    return hex
+    return shown or hex
 end
+local function CoverPattern(s) if s.patternCovered then s.pattern:Hide() end end
 
 ------------------------------------------------------------------ rings
 local function RingPlan(config, side)
@@ -140,6 +156,7 @@ function Extras.Mouseover(editor, s)
     if not m.barSettings then return end
     if s.hoverPatternOrder and s.patternMouseover ~= on then
         P.NameplatesPreviewDecor.PaintPattern(editor, s, m, on, s.hoverPatternOrder)
+        CoverPattern(s)
     end
     Extras.Ring(editor, s, m, on)
     Extras.Border(s, s.plainBorderSize or 0, s.plainBorderColor)
@@ -454,6 +471,7 @@ function Extras.Paint(editor, s, m, mouseover)
     Extras.Threshold(editor, s)
     Extras.Execute(editor, s, m)
     AuraLayers(editor, s)
+    CoverPattern(s)
     Wash(s, editor, mouseover)
 end
 

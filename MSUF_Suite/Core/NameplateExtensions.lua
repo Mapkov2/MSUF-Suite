@@ -113,6 +113,72 @@ function X.PatternSettings(config, scope, pattern)
     return config[key .. "Texture"], config[key .. "Alpha"] or 35
 end
 
+-- What recolors a hostile health bar, highest first: the topmost active color shows, and the pattern of the target,
+-- focus or mouseover while no active color stands above it. A saved order holds the digits of this list.
+X.HealthColors = {
+    { key = "aggro", label = "Aggro", color = "enemyAggroFillColor" },
+    { key = "base", label = "Base color", color = "enemyBaseFillColor" },
+    { key = "pattern", label = "Pattern" },
+    { key = "cast", label = "Casting", color = "castHealthInterruptible" },
+}
+-- The layers their textures are made on, and the mouseover highlight's: ARTWORK 0-7, then OVERLAY -8 and up as 8 and up.
+local LAYERS = { aggro = 13, base = 13, hover = 7, pattern = 5, cast = 3 }
+local drawnLayers = setmetatable({}, { __mode = "k" })
+
+function X.HealthOrder(saved)
+    local order, seen = {}, {}
+    for digit in ((saved or "") .. "1234"):gmatch("[1-4]") do
+        if not seen[digit] then order[#order + 1], seen[digit] = X.HealthColors[tonumber(digit)].key, true end
+    end
+    return order
+end
+
+-- The order of a plate type with its DoT colors in it: always right below the base color, or the aggro color without
+-- one, and on top without both. The preview reads it; HealthLayers draws it.
+function X.ViewHealthOrder(view)
+    local order, place = X.HealthOrder(view.enemyHealthColorPriority and view.enemyHealthColorOrder or nil), 1
+    local fill = view.enemyBaseFillEnabled and "base" or view.enemyAggroFillEnabled and "aggro"
+    for i, key in ipairs(order) do if key == fill then place = i + 1 end end
+    table.insert(order, place, "dots")
+    return order
+end
+
+-- The layers of the player's own order. Between the role tint (3) and the bar's gradient (14) ten are free, and the eight
+-- DoT colors need eight (AuraColors.lua). The pattern and each fill get one, from the top down; whatever falls below a
+-- base color is never seen. The cast color is opaque and its state is known: it takes the layer of the next one below
+-- it (covered), which is not drawn meanwhile. When something stands above the DoT colors, the additive mouseover
+-- highlight joins the gloss (15), or it would vanish below.
+function X.HealthLayers(view)
+    if not view or not view.enemyHealthColorPriority then return LAYERS end
+    local fills = { aggro = view.enemyAggroFillEnabled, base = view.enemyBaseFillEnabled }
+    local layers, free, previous = { cast = LAYERS.cast, hover = LAYERS.hover }, 13, nil
+    for _, key in ipairs(X.ViewHealthOrder(view)) do
+        if key == "dots" then
+            layers.dots, free = math.min(free, 12), 4
+        elseif key == "pattern" or fills[key] and not layers.dots then
+            -- The base color right below the aggro color shares its texture.
+            if fills[key] and fills[previous] then free = free + 1 end
+            layers[key], free = free, free - 1
+            if previous == "cast" then layers.cast, layers.covered = layers[key], key end
+        end
+        if not layers.dots and (key == "pattern" or key == "cast") then layers.hover = 15 end
+        if key == "cast" or layers[key] then previous = key end
+    end
+    return layers
+end
+
+function X.DrawLayer(layer)
+    if layer < 8 then return "ARTWORK", layer end
+    return "OVERLAY", layer - 16
+end
+
+-- Without an own order this writes nothing.
+function X.SetHealthLayer(texture, key, layer)
+    if (drawnLayers[texture] or LAYERS[key]) == layer then return end
+    drawnLayers[texture] = layer
+    texture:SetDrawLayer(X.DrawLayer(layer))
+end
+
 function X.OpacityScope(kind)
     if X.IsEnemy(kind) then return "enemy" end
     if kind == "neutralNpc" then return "neutral" end

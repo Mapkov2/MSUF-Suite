@@ -129,6 +129,9 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "*RoleColors", { "enemy", E, "neutral", N }, "enemyStyle", basics = true,
             searchWords = "priority order focus tank aggro threat tapped quest neutral npc type" },
         { "*UnitFrameColors", { "enemy", E, "neutral", N }, "enemyStyle", basics = true },
+        { "*HealthColorPriority", { "enemy", E, "neutral", N }, "enemyStyle",
+            searchWords = "order which wins aggro base cast pattern" },
+        { "*HealthColorOrder", { "enemy", E, "neutral", N }, "enemyStyle", hidden = true, editor = "healthPriorityRows" },
     },
     }
 end

@@ -158,17 +158,20 @@ function Editors.aggroMode(env, row)
     return y
 end
 
--- The drag rows that order the highlight borders.
-function Editors.highlightPriorityRows(env, row)
-    local editors = Textures()
-    if not editors then return 0 end
-    local before = select("#", row.frame:GetChildren())
-    local y = editors.priority(env.ctx, row.frame, env.controlWidth, nil, 0, true)
-    for index, child in ipairs({ row.frame:GetChildren() }) do
-        if index > before then row.widgets[#row.widgets + 1] = child end
+-- The drag rows that order the highlight borders and the health colors.
+local function PriorityRows(name)
+    return function(env, row)
+        local editors = Textures()
+        if not editors then return 0 end
+        local before = select("#", row.frame:GetChildren())
+        local y = editors[name](env.ctx, row.frame, env.controlWidth, nil, 0, true)
+        for index, child in ipairs({ row.frame:GetChildren() }) do
+            if index > before then row.widgets[#row.widgets + 1] = child end
+        end
+        return y
     end
-    return y
 end
+Editors.highlightPriorityRows, Editors.healthPriorityRows = PriorityRows("priority"), PriorityRows("healthPriority")
 
 -- The bar look of a plate type as one dropdown: its first choice is the bar look of MSUF's unit frames (the type's own
 -- look switch off), the others are the fill textures of its own look; a texture turns the own look on. data: the

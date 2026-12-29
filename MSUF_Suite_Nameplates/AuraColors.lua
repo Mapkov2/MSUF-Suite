@@ -1,6 +1,6 @@
 local _, private = ...
 local NS, A = private.NS, private.NS.NameplateAuraColors
-local Style, Kinds, PlateScope = NS.NameplateStyle, NS.NameplateKinds, private.PlateScope
+local Style, Kinds, X, PlateScope = NS.NameplateStyle, NS.NameplateKinds, NS.NameplateExtensions, private.PlateScope
 local CanAccess = private.CanAccessContext
 local Colors = {}
 private.AuraColors = Colors
@@ -8,7 +8,8 @@ local states = setmetatable({}, { __mode = "k" })
 local module, refresh, config = nil, nil, nil
 local waiting, editMode = false, false
 -- The DoT colors of the plate types that have them (the hostile ones): enabled, all, none, warn, individual, data (the
--- type's settings), rows (the DoTs its spec selects), plan (what the last read looked like) and revision.
+-- type's settings), rows (the DoTs its spec selects), top (the highest layer of its colors in an order of the player's
+-- own), plan (what the last read looked like) and revision.
 local sets = {}
 for _, kind in ipairs({ Kinds.ENEMY, Kinds.NEUTRAL }) do sets[kind] = { rows = {}, revision = 0 } end
 -- A public fixed span exceeds every supported nameplate height. Hidden
@@ -60,30 +61,43 @@ local function Blocked()
     return true
 end
 
--- Each active colour predicate has its own (layer, sublevel): the hidden
--- count variants share a rank but never draw together. Rank 0 is lowest; New gives
--- rows LIMIT..1 ranks 0..LIMIT-1, then "all" (it beats every row) and "none"
+-- Each active colour predicate has its own layer (counted as in NameplateExtensions.lua
+-- DrawLayer): the hidden count variants share one but never draw together. From the lowest up:
+-- rows LIMIT..1, then "all" (it beats every row) and "none"
 -- (its mask excludes the others). The band lies above the native fill
 -- (StatusBar ARTWORK 0), absorb art (ARTWORK 1-2) and the role tint
 -- (Skin.lua, ARTWORK 3), below the selection border and dim overlay
 -- (OVERLAY 0), the health text (OVERLAY 1) and the aggro flash (OVERLAY 2):
 -- healthBar layers in Blizzard_NamePlates.xml, the same on live, ptr2 and
--- forever. ARTWORK 4-7 and OVERLAY -8..-1 hold up to twelve ranks.
-local function DrawLevel(rank)
-    if rank < 4 then return "ARTWORK", 4 + rank end
-    return "OVERLAY", rank - 12
+-- forever. ARTWORK 4-7 and OVERLAY -8..-1 hold up to twelve layers.
+-- The player's own order of the health colors (X.HealthLayers) needs some of them above the
+-- DoT colors: they then start at top, "none" joins "all" and the last row joins the row
+-- before it (Exclude). Neither pair ever draws together.
+local ALL, NONE = 4 + A.LIMIT, 5 + A.LIMIT
+local function RowLevel(index, top)
+    return top and top - math.min(index, A.LIMIT - 1) or ALL - index
 end
 
-local function Layer(state, health, rank)
-    local layer, sublevel = DrawLevel(rank)
-    local texture = health:CreateTexture(nil, layer, nil, sublevel)
+local function SetLevel(layer, level)
+    if layer.level == level then return end
+    layer.level = level
+    layer.texture:SetDrawLayer(X.DrawLayer(level))
+end
+
+local function Mask(state)
     local mask = state.wrapper:CreateMaskTexture()
     mask:SetTexture("Interface\\Buttons\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE", "NEAREST")
     mask:SetHeight(SPAN)
+    return mask
+end
+
+local function Layer(state, health, level)
+    local layer, sublevel = X.DrawLayer(level)
+    local texture, mask = health:CreateTexture(nil, layer, nil, sublevel), Mask(state)
     texture:AddMaskTexture(mask)
     if state.slantMask then texture:AddMaskTexture(state.slantMask) end
     texture:Hide()
-    return { texture = texture, mask = mask }
+    return { texture = texture, mask = mask, level = level }
 end
 
 -- The top of the plate's own frame tree (WorldFrame for Blizzard's
@@ -99,10 +113,10 @@ local function Root(frame)
     return frame
 end
 
-local function Anchor(layer, health, marker, offset)
-    layer.mask:SetPoint("LEFT", health, "LEFT", 0, 0)
-    layer.mask:SetPoint("RIGHT", health, "RIGHT", 0, 0)
-    layer.mask:SetPoint("BOTTOM", marker, "BOTTOM", 0, offset)
+local function Anchor(mask, health, marker, offset)
+    mask:SetPoint("LEFT", health, "LEFT", 0, 0)
+    mask:SetPoint("RIGHT", health, "RIGHT", 0, 0)
+    mask:SetPoint("BOTTOM", marker, "BOTTOM", 0, offset)
 end
 
 -- All dependencies are still public when this callback runs. Binding the
@@ -129,11 +143,11 @@ local function CountLayers(state, health)
     -- as selected DoTs grow, keeping every newly created tail marker public.
     state.slots[1] = Marker(state)
     for i = 1, A.LIMIT do
-        state.allCounts[i] = Layer(state, health, A.LIMIT)
-        Anchor(state.allCounts[i], health, state.slots[1], -SPAN * i - SPAN / 2)
+        state.allCounts[i] = Layer(state, health, ALL)
+        Anchor(state.allCounts[i].mask, health, state.slots[1], -SPAN * i - SPAN / 2)
     end
-    state.none = Layer(state, health, A.LIMIT + 1)
-    Anchor(state.none, health, state.slots[1], -SPAN / 2)
+    state.none = Layer(state, health, NONE)
+    Anchor(state.none.mask, health, state.slots[1], -SPAN / 2)
 end
 
 local function New(health)
@@ -156,16 +170,29 @@ local function New(health)
     return state
 end
 
+local function Row(state, health, index)
+    local layer = state.layers[index]
+    if not layer then
+        layer = Layer(state, health, RowLevel(index))
+        state.layers[index] = layer
+    end
+    return layer
+end
+
+-- The last row shows only while the row before it is missing. That row covers it anyway, but the two can share a layer
+-- this way. Prepared with the earlier row, whose slot seals its marker.
+local function Exclude(state, health, index, marker)
+    local mask = Mask(state)
+    Anchor(mask, health, marker, SPAN / 2)
+    Row(state, health, index).texture:AddMaskTexture(mask)
+end
+
 local function Individual(state, health, index, filter)
     if not state.singles[index] then
-        local layer = state.layers[index]
-        if not layer then
-            layer = Layer(state, health, A.LIMIT - index)
-            state.layers[index] = layer
-        end
         local marker = Marker(state)
         -- Prepare this independent mask before its slot can seal the marker.
-        Anchor(layer, health, marker, -SPAN / 2)
+        Anchor(Row(state, health, index).mask, health, marker, -SPAN / 2)
+        if index == A.LIMIT - 1 then Exclude(state, health, A.LIMIT, marker) end
         Slot(state, "single" .. index, marker, health, "BOTTOM", -SPAN, filter)
         state.singles[index] = marker
     else
@@ -235,6 +262,7 @@ local function ConfigureState(state, set, health, path)
         if set.individual then
             Individual(state, health, i, filter)
             PaintLayer(state.layers[i], fill, row.color, path)
+            SetLevel(state.layers[i], RowLevel(i, set.top))
         end
     end
     for i = #rows + 1, #state.countSlots do
@@ -252,6 +280,8 @@ local function ConfigureState(state, set, health, path)
     state.all = state.allCounts[#rows]
     PaintLayer(state.all, fill, set.all, path)
     PaintLayer(state.none, fill, set.none, path)
+    SetLevel(state.all, set.top or ALL)
+    SetLevel(state.none, set.top or NONE)
     if state.opacity then PaintOpacity(state, state.opacity) end
     state.set, state.revision, state.fill, state.path = set, set.revision, fill, path
 end
@@ -315,8 +345,9 @@ local function ConfigureSet(set, c, kind, force)
     local spec, plan = A.Spec(), set.plan
     local textures = private.Textures
     local texture = textures and textures.ScopeHealthFill and textures.ScopeHealthFill(kind)
+    local top = c[Key(kind, "enemyHealthColorPriority")] and X.HealthLayers(Kinds.Views[kind]).dots or nil
     local sameStyle = plan and plan.spec == spec and plan.data == data and plan.all == all and plan.none == none
-        and plan.warn == warn and plan.individual == individual and plan.texture == texture
+        and plan.warn == warn and plan.individual == individual and plan.texture == texture and set.top == top
     if not force and sameStyle then return false end
     if set.decodedData ~= data or set.decodedSpec ~= spec then
         set.decodedData, set.decodedSpec, set.decodedRows = data, spec, A.DecodeSpec(data, spec)
@@ -325,7 +356,7 @@ local function ConfigureSet(set, c, kind, force)
     local selected = A.Selected(set.decodedRows)
     local rulesChanged = not SameRows(set.rows, selected)
     local structural = not plan or plan.all ~= all or plan.none ~= none or plan.warn ~= warn
-        or plan.individual ~= individual or rulesChanged
+        or plan.individual ~= individual or set.top ~= top or rulesChanged
     local textureChanged = not plan or plan.texture ~= texture
     if rulesChanged then
         -- Native AuraContainer stores candidate tables and only reads their IDs.
@@ -342,7 +373,7 @@ local function ConfigureSet(set, c, kind, force)
     plan = plan or {}
     plan.spec, plan.data, plan.all, plan.none = spec, data, all, none
     plan.warn, plan.individual, plan.texture = warn, individual, texture
-    set.plan = plan
+    set.plan, set.top = plan, top
     if structural then set.revision = set.revision + 1 end
     return structural or textureChanged
 end

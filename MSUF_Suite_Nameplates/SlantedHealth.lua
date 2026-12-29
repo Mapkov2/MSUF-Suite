@@ -142,8 +142,9 @@ local function MaskChrome(state, uf, health, enabled)
     local hovered = ReplaceMask(state, "mouseHighlight", state.hover and regions and regions.mouseHighlight or nil)
     local patterned = ReplaceMask(state, "pattern", regions and regions.pattern or nil, state.fillMask)
     local tinted = ReplaceMask(state, "aggroFill", regions and regions.aggroFill or nil, state.fillMask)
+    local based = ReplaceMask(state, "baseFill", regions and regions.baseFill or nil, state.fillMask)
     local pulsing = ReplaceMask(state, "aggroPulse", regions and regions.aggroPulse or nil, state.fillMask)
-    return selected and dimmed and flashed and bordered and hovered and patterned and tinted and pulsing
+    return selected and dimmed and flashed and bordered and hovered and patterned and tinted and based and pulsing
 end
 
 -- Only publish a new overlay once it has the mask required by its plate.

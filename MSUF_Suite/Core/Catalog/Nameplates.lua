@@ -390,7 +390,11 @@ B.Section(id, "aggroHealth", "Health bar", {
     B.Bool("enemyAggroFillEnabled", "Recolor when I have aggro", false),
     B.Color("enemyAggroFillColor", "My aggro color", "ff0000"),
     B.Bool("enemyAggroPulse", "Flash while I have aggro", false),
+    B.Tooltip(B.Bool("enemyHealthColorPriority", "Custom health color priority", false),
+        "Turn on to drag the health colors into your own order; the highest one that applies wins."),
+    B.String("enemyHealthColorOrder", "Priority order", "1234", 4),
 })
+NS.SuiteCatalog[id].rules.enemyHealthColorOrder.hidden = true
 
 B.Section(id, "signals", "Blizzard indicators", {
     B.Choice("threatSignalMode", "Aggro indicators", 1,

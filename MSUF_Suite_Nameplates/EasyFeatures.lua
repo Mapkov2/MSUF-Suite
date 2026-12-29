@@ -6,15 +6,14 @@ local owner, generation = nil, 0
 local StyleScopes, Kinds = NS.NameplateExtensions, NS.NameplateKinds
 local PlateScope = private.PlateScope
 local patterns, patternEvents = {}, {}
--- Per plate type: highlight order, cast tint, threat border and combined icon crop.
-local orders, colors, frameSizes, iconPlans = {}, {}, {}, {}
+-- Per plate type: highlight order, cast tint, threat border, combined icon crop and the layers of the health colors.
+local orders, colors, frameSizes, iconPlans, layers = {}, {}, {}, {}, {}
 local sharedPatterns, threatNamesActive
 local threatRgbCache = {}
 local states = setmetatable({}, { __mode = "k" })
 local casts = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
 local selected = {}
-local castLayers = { "castTint", "seam" }
 local restores = setmetatable({}, { __mode = "k" })
 local threatRoles = { ThreatLost = true, ThreatWarning = true, ThreatTransition = true, TankMode = true, OtherTank = true }
 
@@ -76,7 +75,7 @@ local function Pattern(state)
             if active and plan[key] then chosen = plan[key] break end
         end
     end
-    if not chosen then
+    if not chosen or state.covered == "pattern" then
         if state.pattern then state.pattern:Hide() end
         state.patternKind = nil
         return
@@ -96,6 +95,7 @@ local function Pattern(state)
         return
     end
     if state.patternFill ~= fill then texture:SetAllPoints(fill) state.patternFill = fill end
+    StyleScopes.SetHealthLayer(texture, "pattern", layers[state.scope].pattern)
     if state.patternKind ~= chosen or state.patternGeneration ~= generation then
         texture:SetTexture(chosen.texture)
         texture:SetVertexColor(1, 1, 1, 1)
@@ -142,21 +142,29 @@ local function Threat(state, role)
     end
 end
 
-local function CastTint(state, locked)
-    if not state.view.castHealthColors or state.prefix ~= "enemy" or not state.active then
-        if state.castTint then state.castTint:Hide() end
-        return
+-- In an order of the player's own the cast color stands in the layer of the one it covers, which is not drawn
+-- meanwhile (NameplateExtensions.lua HealthLayers).
+local function ShowTint(state, shown)
+    if state.castTint then
+        if shown then state.castTint:Show() else state.castTint:Hide() end
     end
+    local covered, previous = shown and layers[state.scope].covered or nil, state.covered
+    if covered == previous then return end
+    state.covered = covered
+    if state.enabled and (covered == "pattern" or previous == "pattern") then Pattern(state) end
+    private.Threat.Cover(state.uf, covered ~= nil and covered ~= "pattern")
+end
+
+local function CastTint(state, locked)
+    if not state.view.castHealthColors or state.prefix ~= "enemy" or not state.active then return ShowTint(state, false) end
     if not state.castTint then
         state.castTint = state.health:CreateTexture(nil, "ARTWORK", nil, 3)
         state.castTint:SetColorTexture(1, 1, 1, 1)
     end
     local fill = state.health:GetStatusBarTexture()
-    if not Writable(fill) then
-        state.castTint:Hide()
-        return
-    end
+    if not Writable(fill) then return ShowTint(state, false) end
     if state.tintFill ~= fill then state.castTint:SetAllPoints(fill) state.tintFill = fill end
+    StyleScopes.SetHealthLayer(state.castTint, "cast", layers[state.scope].cast)
     if NS.Public(locked) and locked == nil then
         if not NS.Public(state.unit) or type(state.unit) ~= "string" then return end
         local _, _, _, _, _, _, _, value = UnitCastingInfo(state.unit)
@@ -168,13 +176,12 @@ local function CastTint(state, locked)
     end
     if NS.Public(locked) and locked == nil then
         state.active = false
-        state.castTint:Hide()
-        return
+        return ShowTint(state, false)
     end
     local palette = colors[state.scope]
     state.castTint:SetVertexColorFromBoolean(locked, palette.locked, palette.interruptible)
     state.castTint:SetAlpha(state.opacity or 1)
-    state.castTint:Show()
+    ShowTint(state, true)
 end
 
 -- The native icon still controls visibility. Move the frame and its four edges with the visible texture.
@@ -281,14 +288,13 @@ local function OnCastEnd(cast)
     local state = casts[cast]
     if not state or not state.enabled then return end
     state.active = false
-    if state.castTint and Writable(state.castTint) then state.castTint:Hide() end
+    if state.castTint and Writable(state.castTint) then ShowTint(state, false) end
 end
 
 local function RestoreCast(state)
     state.active = false
-    for _, key in ipairs(castLayers) do
-        if state[key] then state[key]:Hide() end
-    end
+    ShowTint(state, false)
+    if state.seam then state.seam:Hide() end
     local native = state.cast and state.cast.Icon
     RestoreIcon(state, native)
     return state.iconAlpha == nil
@@ -352,6 +358,7 @@ local function CompileTypes()
             anchor = view[prefix .. "CastIconRelativeAnchor"] or 1,
             x = view[prefix .. "CastIconOffsetX"] or 0, y = view[prefix .. "CastIconOffsetY"] or 0,
         } or nil
+        layers[scope] = StyleScopes.HealthLayers(prefix == "enemy" and view)
         orders[scope] = Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)
         colors[scope] = view.castHealthColors and {
             interruptible = CreateColor(NS.RGB(view.castHealthInterruptible or "4fb3ff")),
@@ -423,7 +430,7 @@ function Features.Paint(uf, health, cast, prefix, unit, styled, role)
                     OnCast(cast)
                 elseif state.active and state.castTint then
                     state.active = false
-                    state.castTint:Hide()
+                    ShowTint(state, false)
                 end
                 if view.castIconCombinedHeight or state.iconAlpha then Icon(state) end
                 if view.castSeamLine and not state.seam then

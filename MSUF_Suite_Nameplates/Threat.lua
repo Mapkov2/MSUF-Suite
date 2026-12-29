@@ -2,7 +2,7 @@ local _, private = ...
 local NS = private.NS
 local IsSecret = NS.IsSecret or function(value) return not NS.Public(value) end
 local LOOK_BLIZZARD = private.Mode.LOOK_BLIZZARD
-local Kinds, PlateConfig = NS.NameplateKinds, private.PlateConfig
+local Kinds, PlateConfig, X = NS.NameplateKinds, private.PlateConfig, NS.NameplateExtensions
 local Threat = {}
 private.Threat = Threat
 
@@ -78,6 +78,21 @@ local function FillColor(hex)
     return CreateColor(r, g, b, 1)
 end
 
+-- The aggro color and the base color share one overlay. Only an order that puts something between the two
+-- (NameplateExtensions.lua HealthLayers) needs a second one for the base color, below it.
+local function PlaceFill(plan, c)
+    local layers = X.HealthLayers(c)
+    local aggro, base = layers.aggro, layers.base
+    -- A base color above the aggro color hides it for good.
+    if base and not aggro then plan.tint, plan.track = plan.base, plan.pulse end
+    plan.layer = aggro or base
+    if aggro and base and aggro > base then
+        plan.under, plan.underLayer, plan.base = plan.base, base, FillColor()
+    end
+    plan.covered = layers.covered == "base" and plan.under and "under"
+        or (layers.covered == "aggro" or layers.covered == "base") and "fill" or nil
+end
+
 local function ConfigureBars()
     Threat.healthEvents = false
     for _, scope in ipairs(Kinds.List) do
@@ -88,6 +103,7 @@ local function ConfigureBars()
             local plan = { base = base, normal = c.enemyBaseFillEnabled, pulse = c.enemyAggroPulse,
                 tint = c.enemyAggroFillEnabled and FillColor(c.enemyAggroFillColor) or base,
                 track = c.enemyAggroFillEnabled or c.enemyAggroPulse }
+            PlaceFill(plan, c)
             if plan.pulse then
                 plan.white, plan.black = CreateColor(1, 1, 1, 1), CreateColor(0, 0, 0, 1)
             end
@@ -104,14 +120,44 @@ local function StopPulse(state)
     state.pulsing = false
 end
 
+-- Plates whose cast color shows in the layer of the overlay it covers (plan.covered).
+local casting = setmetatable({}, { __mode = "k" })
+
+-- The overlays a plate shows now.
+local function Shown(uf, state)
+    local plan, covered = state.plan, casting[uf] and state.plan.covered
+    return state.paint and covered ~= "fill" or false, state.paint and plan.under and covered ~= "under" or false
+end
+
+local function ShowFills(uf, state)
+    local fill, under = Shown(uf, state)
+    if state.fill and state.fillShown ~= fill then
+        if fill then state.fill:Show() else state.fill:Hide() end
+        state.fillShown = fill
+    end
+    if state.under and state.underShown ~= under then
+        if under then state.under:Show() else state.under:Hide() end
+        state.underShown = under
+    end
+end
+
+-- EasyFeatures.lua: the cast color took the place of a fill, or gave it back.
+function Threat.Cover(uf, covered)
+    casting[uf] = covered or nil
+    local state = bars[uf]
+    if state and state.plan then ShowFills(uf, state) end
+end
+
 local function ClearBar(state)
     if not state or not state.plan then return end
     if state.fill then state.fill:Hide() end
+    if state.under then state.under:Hide() end
     StopPulse(state)
-    state.plan, state.unit, state.aggro, state.fillShown = nil, nil, nil, false
+    state.plan, state.unit, state.aggro, state.fillShown, state.underShown = nil, nil, nil, false, false
 end
 
 local function NewFill(health) return health:CreateTexture(nil, "OVERLAY", nil, -3) end
+local function NewUnder(health) return health:CreateTexture(nil, "OVERLAY", nil, -4) end
 local function NewPulse(health) return health:CreateTexture(nil, "OVERLAY", nil, -1) end
 
 local function AddPulse(state, pulse)
@@ -124,6 +170,26 @@ local function AddPulse(state, pulse)
     alpha:SetDuration(.45)
     group:SetLooping("BOUNCE")
     state.pulse, state.animation, state.alpha = pulse, group, alpha
+end
+
+local function PaintTexture(texture, path)
+    if path then texture:SetTexture(path) else texture:SetColorTexture(1, 1, 1, 1) end
+end
+
+-- The base color of an order that draws something between it and the aggro color.
+local function BindUnder(uf, state, target)
+    local plan = state.plan
+    if not plan.under then return true end
+    local under = private.SlantedHealth.AcquireOverlay(uf, state.health, "baseFill", NewUnder)
+    if not under then return false end
+    state.under = under
+    under:ClearAllPoints()
+    under:SetAllPoints(target)
+    under:SetAlpha(state.opacity or 1)
+    X.SetHealthLayer(under, "base", plan.underLayer)
+    PaintTexture(under, private.Textures.HealthFill(uf))
+    under:SetVertexColor(plan.under:GetRGBA())
+    return true
 end
 
 local function BindLayers(uf, state, target)
@@ -145,6 +211,8 @@ local function BindLayers(uf, state, target)
             fill:SetAllPoints(target)
             state.fillTarget = target
         end
+        X.SetHealthLayer(fill, "aggro", state.plan.layer)
+        if not BindUnder(uf, state, target) then return false end
     end
     if state.flash then
         local pulse = acquire(uf, health, "aggroPulse", NewPulse)
@@ -205,24 +273,25 @@ local function ApplyBar(uf, config, unit, health, onlyName)
         and state.track == track and state.flash == flash and state.paint == paint
         and (not paint or state.fillTarget == target) and (not flash or state.pulseTarget == target) then
         local path = paint and private.Textures.HealthFill(uf) or nil
-        local needWrite = paint and (state.path ~= path or not state.painted or not state.fillShown) or state.aggro == nil
+        local fill, under = Shown(uf, state)
+        local needWrite = paint and (state.path ~= path or not state.painted or state.fillShown ~= fill
+            or plan.under and state.underShown ~= under) or state.aggro == nil
         local writable = private.Geometry.CombatWritable
         if not needWrite or not (NS.InCombat() and not (writable(uf) and writable(health))) then
             local acquire = private.SlantedHealth.AcquireOverlay
             if paint and not acquire(uf, health, "aggroFill", NewFill)
+                or plan.under and not acquire(uf, health, "baseFill", NewUnder)
                 or flash and not acquire(uf, health, "aggroPulse", NewPulse) then
                 if NS.InCombat() then owner.pendingPlates[uf] = true end
                 return ClearBar(state)
             end
             if paint then
                 if state.path ~= path or not state.painted then
-                    if path then state.fill:SetTexture(path) else state.fill:SetColorTexture(1, 1, 1, 1) end
+                    PaintTexture(state.fill, path)
+                    if plan.under then PaintTexture(state.under, path) end
                     state.path, state.painted = path, true
                 end
-                if not state.fillShown then
-                    state.fill:Show()
-                    state.fillShown = true
-                end
+                ShowFills(uf, state)
             end
             if state.aggro == nil then UpdateBar(state) end
             return
@@ -240,19 +309,13 @@ local function ApplyBar(uf, config, unit, health, onlyName)
         return ClearBar(state)
     end
     if paint then
-        local fill, path = state.fill, private.Textures.HealthFill(uf)
+        local path = private.Textures.HealthFill(uf)
         if state.path ~= path or not state.painted then
-            if path then fill:SetTexture(path) else fill:SetColorTexture(1, 1, 1, 1) end
+            PaintTexture(state.fill, path)
             state.path, state.painted = path, true
         end
-        if not state.fillShown then
-            fill:Show()
-            state.fillShown = true
-        end
-    elseif state.fill and state.fillShown then
-        state.fill:Hide()
-        state.fillShown = false
     end
+    ShowFills(uf, state)
     if not flash then StopPulse(state) end
     UpdateBar(state)
 end
@@ -267,6 +330,7 @@ function Threat.SetOpacity(uf, opacity)
     if not state or state.opacity == opacity then return end
     state.opacity = opacity
     if state.fill then state.fill:SetAlpha(opacity) end
+    if state.under then state.under:SetAlpha(opacity) end
     if state.alpha then state.alpha:SetToAlpha(.45 * opacity) end
 end
 

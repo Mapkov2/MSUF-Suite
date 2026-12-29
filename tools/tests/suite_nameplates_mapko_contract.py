@@ -138,7 +138,7 @@ for _, forever in ipairs({ false, true }) do
     newer.enemyHealthTextSizeOverride = 0
     -- The optional health rule is off even on an old import and never selects a different look.
     for suffix, default in pairs({ BaseFillEnabled = false, BaseFillColor = "ffff00", AggroFillEnabled = false,
-        AggroFillColor = "ff0000", AggroPulse = false }) do
+        AggroFillColor = "ff0000", AggroPulse = false, HealthColorPriority = false, HealthColorOrder = "1234" }) do
         newer["enemy" .. suffix] = default
         for _, scope in ipairs({ "enemy", "neutral" }) do
             local key = scope .. suffix
