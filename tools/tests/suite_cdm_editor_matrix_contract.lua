@@ -122,3 +122,17 @@ for _,lists in ipairs({{},{uti={'b107','b110','s5555'}},{ess={'b111','b101'}}}) 
  local homes=Homes(nil,{specs={[71]=lists}},true)
  assert(homes=='ess:b111,uti:b110','AN_EDIT_TOOK_A_RECORD_OFF_ANOTHER_BAR '..homes)
 end
+-- "Empty space" is a cooldown entry: a bar changed to buffs shows none, in the game and in the editor.
+records[120]={id=120,key='b120',spell=40000,family=2,bar='buf',category=2,known=true}
+order[#order+1]=120
+rows[#rows+1]={key='b120',spell=40000,name='Buff',texture=1,family=2,slot='buf',known=true}
+C.Catalog.generation=C.Catalog.generation+1
+C.Catalog.content=C.Catalog.content+1
+for kind,expected in ipairs({'x1,b101','b120,a133','b120,a133'}) do
+ config.c1_on,config.c1_kind=true,kind
+ C.views.c1={on=true,kind=kind}
+ C.lists=CDM.CleanLists({specs={[71]={c1={'x1','b101','b120','a133'}}}})
+ config.listsData=assert(CDM.Codec.EncodeLists(C.lists))
+ local game,editor=table.concat(C.Resolve.Keys('c1'),','),Keys(C.Editor.Context(71,1,config).bars.c1)
+ assert(game==expected and editor==expected,'OFFLINE_EMPTY_SPACE_MISMATCH kind '..kind..': game '..game..', editor '..editor)
+end

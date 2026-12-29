@@ -468,12 +468,8 @@ end
 local function Claim(context, list, slot, shared, default)
     for i = 1, list and #list or 0 do
         local key = context.alias[list[i]] or default and context.twins[list[i]] or list[i]
-        local kind, family = CDM.EntryKind(key), Family(context, slot)
-        if kind == "s" or kind == "i" or kind == "e" or kind == "t" then
-            family = 1
-        elseif CDM.IsAuraKey(key) then
-            family = 2
-        end
+        -- A key's own family, as in Resolve. An unknown Blizzard record takes the bar's.
+        local family = CDM.EntryKind(key) ~= "b" and C.EntryFill.FamilyOf(key) or Family(context, slot)
         local row = context.records[key] or Add(context, key, slot, family)
         local claim = ClaimKey(context, key, shared and row and row.family == Family(context, slot))
         if row and row.family == Family(context, slot) and not context.claims[claim] then
