@@ -36,7 +36,8 @@ end
 local function EachStatus(kind, visit)
     local side = Kinds.Side[kind]
     for _, item in ipairs(Style.Status) do
-        local info = Geometry.Number(Stored(kind, side .. item.key .. "Layer"), BASE.status)
+        -- Only Enemy and Friendly plates draw the player items (Status.lua Compile); the NPC types have no copy of them.
+        local info = (not item.player or kind == side) and Geometry.Number(Stored(kind, side .. item.key .. "Layer"), BASE.status)
         if info then visit(kind, item.label, info) end
     end
     for source = X.FirstTextSource, X.LastTextSource do
