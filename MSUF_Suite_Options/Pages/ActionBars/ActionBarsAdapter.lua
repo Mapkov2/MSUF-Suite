@@ -594,6 +594,12 @@ function Adapter.Presence(part)
     if id then return P.Get(id, "enabled") == true end
 end
 
+-- The list names the mode a bar runs: the shared one while it follows All bars.
+function Adapter.HomeValue(home, scope)
+    local index = home.key == "shown" and tonumber(scope:match("^bar(%d+)$"))
+    if index then return Module().rows.Format(Suite.ActionBarVisibilityPrefix(S.Config(ID), index) .. "Visibility") end
+end
+
 -- The bar's switch is its visibility mode (Never = off); on restores the mode it had.
 function Adapter.SetPresence(part, scope, on)
     local key = SHARED_SWITCH[part.key]

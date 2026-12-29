@@ -10,7 +10,7 @@ P.ActionBarsHomesData = {
         { key = "rows", label = "Rows and size", sub = "Buttons, spacing, place", parts = { "actionBar", "anchor" },
             sections = { "+Show this bar", "+Arrangement", "+How many", "~Order and place", "First button", "Fill direction", "Anchor" } },
         { key = "shown", label = "When shown", sub = "Combat, mouseover, opacity", parts = { "visibility", "opacity" },
-            value = "*Visibility", sections = { "+Show this bar", "+Show all bars", "+Conditions", "+Conditions for all bars", "+Opacity",
+            sections = { "+Show this bar", "+Show all bars", "+Conditions", "+Conditions for all bars", "+Opacity",
                 "Reveal hidden bars" } },
         { key = "buttons", label = "Buttons", sub = "Shape, border, empty slots", parts = { "buttons" },
             sections = { "+Style", "+Shape", "+Border", "Colors", "+Empty slots", "Clicks and tooltips", "+Skins" } },

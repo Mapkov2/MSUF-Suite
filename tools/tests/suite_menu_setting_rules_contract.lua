@@ -184,6 +184,19 @@ do
     P.Set(ID, "bar1Paging", "")
     Grown(-20, "no more rules")
     methods.GetStringHeight = stringHeight
+
+    -- The list row "When shown" names the mode the bar runs, not the own mode it keeps while it follows All bars.
+    local modes = P.catalog[ID].rules.bar1Visibility.choices
+    for _, case in ipairs({ { VIS.MOUSEOVER, VIS.ALWAYS, true, VIS.ALWAYS }, { VIS.MOUSEOVER, VIS.NEVER, true, VIS.NEVER },
+        { VIS.COMBAT, VIS.ALWAYS, false, VIS.COMBAT }, { VIS.NEVER, VIS.ALWAYS, true, VIS.NEVER } }) do
+        P.SetMany(ID, { bar1Visibility = case[1], globalVisibility = case[2], bar1UseGlobalVisibility = case[3] })
+        F.mw:RunTimers(1000)
+        local text
+        for _, def in ipairs(ui.elementPanel.model.LIST) do
+            if def.home and def.home.key == "shown" and not def.dim then text = ui.elementPanel.rowByKey[def.key].status:GetText() end
+        end
+        assert(text == P.Tr(modes[case[4]]), ("own mode %s, shared %s: the list says %s"):format(modes[case[1]], modes[case[2]], tostring(text)))
+    end
 end
 
 -- Damage meter: the shadow settings serve every text, so a text with a shadow of its own opens them.
