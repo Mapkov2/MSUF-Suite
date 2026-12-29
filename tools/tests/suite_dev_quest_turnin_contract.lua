@@ -172,6 +172,8 @@ local function Load(forever, saved)
         Print = function(message) lines[#lines + 1] = message end,
         Text = Identity,
     }
+    assert(loadfile(root .. "/MSUF_Suite/Core/DevBarAnimationText.lua"))("MSUF_Suite", suite)
+    assert(loadfile(root .. "/MSUF_Suite/Core/DevBarAnimation.lua"))("MSUF_Suite", suite)
     assert(loadfile(source))("MSUF_Suite", suite)
     assert(loadfile(devModeSource))("MSUF_Suite", suite)
     local slash = assert(SlashCmdList.MSUFSUITEDEVMODE)
@@ -195,6 +197,7 @@ local retail, retailCommand = Load(false)
 retailCommand("on")
 Check(not retail.DevQuestTurnIn and #frames == 0, "Retail started the Forever quest diagnostic")
 Check(lines[#lines] == "Not available on this client.", "Retail quest slash did not explain unavailability")
+Check(retail.DevMode.SetAll(false) and not retail.DevMode.HasActiveState(), "Retail global stop needs a quest recorder")
 local suite, command = Load(true)
 Event("QUEST_COMPLETE")
 Check(reads == 0 and not suite.RootDB.devQuestTurnIn, "probe observed a quest before opt-in")
@@ -350,4 +353,30 @@ Event("QUEST_COMPLETE")
 Advance(0.7)
 Check(quickStore.suspect == transparent and quickStore.latest.rows[#quickStore.latest.rows]:find("choice=2/2/?/0", 1, true),
     "unreadable selection mode was treated as disabled")
+
+local dev = quick.DevMode
+for _, route in ipairs({ "slash", "SetAll" }) do
+    quickCommand("on")
+    local previous = quickStore.latest
+    Setup(401, true)
+    Event("QUEST_COMPLETE")
+    local pending, before, active = quickStore.latest, reads, dev.HasActiveState()
+    Check(pending ~= previous and pending.quest == 401 and #pending.rows == 1, "quest recording did not resume")
+    if route == "slash" then
+        SlashCmdList.MSUFSUITEDEVMODE("off")
+    else
+        C_CVar.GetCVar = function() end
+        local ok, reason = dev.SetAll(false)
+        C_CVar.GetCVar = GetCVar
+        Check(not ok and reason == "unsupported", "global stop hid unsupported CVars")
+    end
+    Check(not next(frames[#frames].events), route .. " stop kept quest listeners")
+    Advance(0.7)
+    Event("QUEST_FINISHED")
+    Setup(402, true)
+    Event("QUEST_COMPLETE")
+    Check(reads == before and #pending.rows == 1 and quickStore.latest == pending and quickStore.suspect == transparent,
+        route .. " stop allowed deferred or new quest samples")
+    Check(active and not dev.HasActiveState(), "Dev Mode did not track the quest recorder's active state")
+end
 print("suite quest turn-in diagnostics: " .. checks .. " checks passed")

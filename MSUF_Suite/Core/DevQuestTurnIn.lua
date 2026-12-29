@@ -300,6 +300,14 @@ local function Arm(enabled)
     end
 end
 
+function Diagnostic.Stop()
+    Arm(false)
+end
+
+function Diagnostic.IsRunning()
+    return armed == true
+end
+
 local function Report(latest)
     local store = Suite.RootDB.devQuestTurnIn
     local report = type(store) == "table" and store.schema == SCHEMA and (not latest and store.suspect or store.latest)

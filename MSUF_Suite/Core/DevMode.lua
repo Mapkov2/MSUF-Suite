@@ -1,5 +1,6 @@
 local _, Suite = ...
 local Animation = Suite.DevBarAnimation
+local QuestTurnIn = Suite.DevQuestTurnIn
 local Dev = {}
 Suite.DevMode = Dev
 
@@ -247,6 +248,7 @@ end
 function Dev.SetAll(enabled)
     if not enabled then
         Animation.Stop()
+        if QuestTurnIn then QuestTurnIn.Stop() end
         local report = Dev.GetTaintReport()
         if report then report.Stop() end
         local monitor = Dev.GetStutterMonitor()
@@ -292,6 +294,7 @@ end
 function Dev.HasActiveState()
     if SavedCVars() ~= nil then return true end
     if Animation.IsRunning() then return true end
+    if QuestTurnIn and QuestTurnIn.IsRunning() then return true end
     local monitor = Dev.GetStutterMonitor()
     return monitor ~= nil and monitor.IsRunning() == true
 end
