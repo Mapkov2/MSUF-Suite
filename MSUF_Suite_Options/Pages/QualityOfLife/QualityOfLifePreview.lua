@@ -112,7 +112,7 @@ local function BindTargets(ui, host, config)
             P.HM.SkipHistoryCheckpoint(host)
             host:HookScript("OnClick", function(_, button)
                 if ui.SelectGroup and not P.Combat() then
-                    ui.SelectGroup(button == "RightButton" and "ring" or "gcd")
+                    ui.SelectGroup(button == "RightButton" and "cast" or "gcd", true)
                 end
             end)
         end

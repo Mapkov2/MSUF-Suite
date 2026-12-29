@@ -1170,7 +1170,22 @@ msufsuite.soundProfiles.mutedFileIDs	numbers codes number list tone silence clip
 msufsuite.tooltipSpellCopy.enabled	spell number code identifier show id tooltip clipboard copy key spellid grab take pick save
 msufsuite.cursorEffects.enabled	mouse pointer find lost ring circle locate glow where finder outline trail gcd dot cursor game
 msufsuite.cursorEffects.ringShape	circle round oval square donut halo ring type hoop dot outline style diamond triangle crosshair angular geometric form sphere hexagon spiky looks around pointer shape
-msufsuite.cursorEffects.size	bigger smaller large small pointer wider thinner thicker radius big zoom scale resize around mouse glow marker size
+msufsuite.cursorEffects.size	bigger smaller large small pointer wider radius big zoom scale resize around mouse glow marker size
+msufsuite.cursorEffects.ringThickness	ring circle thickness thick thin thicker thinner stroke line width weight outline border mouse pointer cursor
+msufsuite.cursorEffects.ringOpacity	ring circle alpha fade transparency pointer outline
+msufsuite.cursorEffects.dotStyle	circle dot center middle filled hollow ring outline shape
+msufsuite.cursorEffects.dotThickness	center middle dot stroke width thicker thinner outline
+msufsuite.cursorEffects.dotOpacity	center middle dot transparency alpha fade
+msufsuite.cursorEffects.castStyle	cast spell shape fill channel hollow circle arc
+msufsuite.cursorEffects.castSize	cast spell channel diameter size radius circle bigger smaller
+msufsuite.cursorEffects.castThickness	cast spell channel arc ring stroke line width thick thin
+msufsuite.cursorEffects.castOpacity	cast spell channel alpha fade transparency
+msufsuite.cursorEffects.castEdgeScale	cast spark edge line size wider thinner thickness
+msufsuite.cursorEffects.gcdThickness	gcd cooldown ring arc stroke width thicker thinner outline
+msufsuite.cursorEffects.gcdCursorSize	gcd cooldown circle radius diameter larger smaller pointer auto
+msufsuite.cursorEffects.gcdCursorOpacity	gcd cooldown circle alpha transparency pointer fade
+msufsuite.cursorEffects.trailDotSize	trail dots width size bigger smaller tail particle pointer
+msufsuite.cursorEffects.trailDotSpacing	trail dots gap length distance spacing delay speed
 msufsuite.cursorEffects.opacity	transparency transparent alpha see through fade faintness strength intensity brightness visible cursor visibility highlight dim bright faint percent solid pointer glow around mouse
 msufsuite.cursorEffects.showTrail	tail streak comet wake smear drag afterglow line pointer ghost lines behind motion move mouse follows trail
 msufsuite.cursorEffects.showDot	middle spot midpoint tip nib mouse cursor bullseye aim centre crosshair point hotspot click pointer dot

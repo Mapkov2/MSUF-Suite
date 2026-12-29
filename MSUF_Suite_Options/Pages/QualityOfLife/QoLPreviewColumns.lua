@@ -150,6 +150,11 @@ function Cursor.Place(value)
     if values and not P.Combat() then P.SetMany(CURSOR, values) end
 end
 
+local function AutoSize(value)
+    if value == 0 then return P.Tr("Auto") end
+    return tostring(value)
+end
+
 local function CursorRow(row, key)
     if key == "gcdDetached" then
         row.kind, row.get = "dropdown", Placement
@@ -161,6 +166,10 @@ local function CursorRow(row, key)
     elseif key == "gcdStyle" then
         -- The outer swipe is always hollow. Keep the saved inner style.
         row.get = function() return Placement() == 2 and 2 or P.Get(CURSOR, "gcdStyle") end
+    elseif key == "castSize" or key == "gcdCursorSize" or key == "trailDotSize" then
+        row.format, row.valueBoxWidth = AutoSize, 88
+    elseif key == "opacity" then
+        row.label = P.Tr("Overall opacity (%)")
     end
 end
 
@@ -267,10 +276,12 @@ P.EditorTargets.QoLCombinedValues = ResolvePair
 -- Keep each set of controls alive so search, undo and layout changes all
 -- reach the same widget. The settings tabs never write to the profile.
 local CURSOR_PANELS = {
-    { "ring", "Ring", "look ringShape size opacity showDot dotSize showCast castSpark" },
-    { "gcd", "Global cooldown", "showGCD gcdDetached gcdStyle" },
-    { "trail", "Mouse trail", "showTrail trailStyle trailWidth trailOpacity trailDuration" },
-    { "visibility", "Visibility", "combatOnly zone cameraHoldOnly ringWhen gcdWhen castWhen" },
+    { "ring", "Ring", "look ringShape size ringThickness ringOpacity" },
+    { "gcd", "Global cooldown", "showGCD gcdDetached gcdStyle gcdThickness gcdCursorSize gcdCursorOpacity" },
+    { "dot", "Center dot", "showDot dotSize dotStyle dotThickness dotOpacity" },
+    { "cast", "Casts", "showCast castStyle castSize castThickness castOpacity castSpark castEdgeScale" },
+    { "trail", "Mouse trail", "showTrail trailStyle trailWidth trailDuration trailDotSize trailDotSpacing trailOpacity" },
+    { "visibility", "Visibility", "opacity combatOnly zone cameraHoldOnly ringWhen gcdWhen castWhen" },
 }
 
 local function FreeCircle(ui, frame, bottom, width, page, section, register, reveal, footer)
@@ -321,15 +332,19 @@ function Cursor.BuildSettings(ui, column, y, width, page, section, register, foo
     ui.ResizeSettings = function()
         if resize then resize(y - panels[ui.group]:GetHeight() - 10) end
     end
-    local function Select(key)
+    local function Select(key, fromPad)
         local previous = ui.group
         if key == previous then return end
         ui.group = key
+        ui.sample.group = key
         for name, panel in pairs(panels) do
             panel:SetShown(name == key)
             tabs[name]:SetActive(name == key)
         end
-        if previous then ui.ResizeSettings() end
+        if previous then
+            ui.ResizeSettings()
+            if not fromPad then ui.Paint() end
+        end
     end
     ui.SelectGroup = Select
     for i, spec in ipairs(CURSOR_PANELS) do

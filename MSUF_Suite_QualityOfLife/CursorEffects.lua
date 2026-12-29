@@ -9,10 +9,10 @@ local IN_COMBAT = { inCombat = true }
 local M = {}
 local GCD_SPELL = 61304
 local TRAIL_COUNT = 5
-local TRAIL_INTERVAL = 1 / 30
 local MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\Cursor"
 local MASK = { MEDIA .. "Segments", MEDIA .. "Thin", MEDIA .. "Dots" }
-local DISC, ARC, STROKE = MEDIA .. "Disc", MEDIA .. "Arc", MEDIA .. "Stroke"
+local DISC, STROKE = MEDIA .. "Disc", MEDIA .. "Stroke"
+local ARCS = { MEDIA .. "Arc1", MEDIA .. "Arc", MEDIA .. "Arc3", MEDIA .. "Arc4" }
 local INSIDE, OUTSIDE = 2, 3
 local SHOW_IN_COMBAT, SHOW_OUT_OF_COMBAT = 2, 3
 local RIBBON, POOL_SIZE = 2, 16
@@ -20,7 +20,8 @@ local SAMPLE = 1 / 60
 
 local function NativeCooldown(parent)
     local cooldown = S.CreateFrame("Cooldown", nil, parent, "CooldownFrameTemplate")
-    cooldown:SetPoint("CENTER", parent, "CENTER")
+    -- CooldownFrameTemplate stretches to its parent. Each view owns its anchors.
+    cooldown:ClearAllPoints()
     cooldown:SetDrawBling(false)
     cooldown:SetDrawEdge(false)
     cooldown:SetHideCountdownNumbers(true)
@@ -48,8 +49,9 @@ local function CreateView(self, parent)
     self.host, self.trailHost, self.trail = host, trail, {}
     self.trailX, self.trailY = {}, {}
     self.ring, self.dot = Mask(host), Mask(host)
-    self.dot:SetTexture(DISC)
     self.gcd, self.cast = NativeCooldown(host), NativeCooldown(host)
+    self.gcd:SetPoint("CENTER", host, "CENTER")
+    self.cast:SetPoint("CENTER", host, "CENTER")
     self.trailShown, self.following = false, false
 end
 
@@ -113,10 +115,12 @@ local function PaintTrail(self, c, r, g, b)
             part.fade:SetDuration(c.trailDuration * .001)
         end
     else
+        if c.trailDotColor ~= "" then r, g, b = S.RGB(c.trailDotColor) end
+        self.trailInterval = c.trailDotSpacing / 100 / 30
         for i = 1, TRAIL_COUNT do
             local dot = self.trail[i] or S.CreateTexture(self.trailHost, nil, "OVERLAY")
             self.trail[i] = dot
-            local size = math.max(2, c.size / (7 + i))
+            local size = c.trailDotSize > 0 and c.trailDotSize * 8 / (7 + i) or math.max(2, c.size / (7 + i))
             dot:SetTexture(DISC)
             dot:SetVertexColor(r, g, b, (TRAIL_COUNT + 1 - i) / (TRAIL_COUNT + 4))
             dot:SetSize(size, size)
@@ -131,38 +135,58 @@ end
 local function FitSwipes(self, c)
     local outside = not c.gcdDetached and c.gcdOutside == true
     local rim = (c.ringShape == 3 and .066 or .049) + .048
-    local inner = self.hasRing and 1.12 * (.865 - rim) or 1
+    local inner = self.hasRing and 1.12 * (.865 - rim - .05 * (c.ringThickness - 2)) or 1
     local outer = self.hasRing and 1.12 * (.865 + rim) or 1
-    local size = c.size * (outside and outer / .735 or inner / (c.gcdStyle == 2 and .945 or .91))
+    local size = c.gcdCursorSize
+    if size > 0 then
+        size = size / ((outside or c.gcdStyle == 2) and .945 or .91)
+    elseif outside then
+        size = c.size * outer / (.945 - .105 * c.gcdThickness)
+    else
+        size = c.size * inner / (c.gcdStyle == 2 and .945 or .91)
+    end
     self.gcd:SetSize(size, size)
-    local cast = c.size * inner / .91
+    local cast = (c.castSize > 0 and c.castSize or c.size * inner) / (c.castStyle == 2 and .945 or .91)
     self.cast:SetSize(cast, cast)
-    self.radius = math.max(c.size * 1.12, size, cast) * .5 + 2
+    self.radius = math.max(c.size * 1.12, c.gcdDetached and 0 or size, cast) * .5 + 2
     self.outside = outside
 end
 
 local function PaintGCD(frame, c, outside)
     local r, g, b = S.RGB(c.gcdColor or "f5c45e")
     local arc = outside or c.gcdStyle == 2
-    frame:SetSwipeTexture(arc and ARC or DISC, r, g, b, arc and 1 or .75)
+    frame:SetSwipeTexture(arc and ARCS[c.gcdThickness] or DISC, r, g, b, arc and 1 or .75)
+end
+
+local function PaintCast(frame, c)
+    local r, g, b = S.RGB(c.castColor)
+    frame:SetSwipeTexture(c.castStyle == 2 and ARCS[c.castThickness] or DISC, r, g, b, c.castOpacity / 100)
+    frame:SetDrawEdge(c.castSpark == true)
+    if c.castSpark then frame:SetEdgeScale(c.castEdgeScale / 100) end
 end
 
 local function Draw(self)
     local c = self.config
     local r, g, b = S.RGB(c.color)
     self.hasRing = MASK[c.ringShape] ~= nil
-    if self.hasRing then self.ring:SetTexture(MASK[c.ringShape]) end
-    self.ring:SetVertexColor(r, g, b)
+    if self.hasRing then
+        self.ring:SetTexture(MASK[c.ringShape])
+        local right = c.ringThickness * .25
+        self.ring:SetTexCoord(right - .25, right, 0, 1)
+    end
+    self.ring:SetVertexColor(r, g, b, c.ringOpacity / 100)
     self.ring:SetSize(c.size * 1.12, c.size * 1.12)
     self.host:SetSize(c.size + 8, c.size + 8)
     self.host:SetAlpha(c.opacity / 100)
     FitSwipes(self, c)
     PaintGCD(self.gcd, c, self.outside)
-    self.cast:SetSwipeTexture(DISC, .35, .8, 1, .75)
-    self.cast:SetDrawEdge(c.castSpark == true)
-    self.dot:SetVertexColor(r, g, b)
-    self.dot:SetSize(c.dotSize, c.dotSize)
+    self.gcd:SetAlpha(c.gcdCursorOpacity / 100)
+    PaintCast(self.cast, c)
     PaintTrail(self, c, r, g, b)
+    if c.dotColor ~= "" then r, g, b = S.RGB(c.dotColor) end
+    self.dot:SetTexture(c.dotStyle == 2 and ARCS[c.dotThickness] or DISC)
+    self.dot:SetVertexColor(r, g, b, c.dotOpacity / 100)
+    self.dot:SetSize(c.dotSize, c.dotSize)
     if not self.gcdHost then return end
     PaintGCD(self.gcdFree, c)
     local point = NS.AnchorPoints[c.gcdPoint] or "CENTER"
@@ -233,7 +257,7 @@ local function Position(self, x, y, relative, elapsed)
         return
     end
     self.trailElapsed = self.trailElapsed + elapsed
-    if self.trailElapsed < TRAIL_INTERVAL then return end
+    if self.trailElapsed < self.trailInterval then return end
     self.trailElapsed = 0
     if x == self.trailLastX and y == self.trailLastY then
         if self.trailIdle >= TRAIL_COUNT then return end
@@ -533,7 +557,9 @@ local function Rest(view)
     view.cast:Hide()
     view.gcd:Hide()
     view.gcdFree:Hide()
-    if c.showGCD or c.showCast then Sample(view, not c.showGCD, false) end
+    if c.showGCD or c.showCast then
+        Sample(view, not c.showGCD or c.showCast and view.sample and view.sample.group == "cast", false)
+    end
 end
 
 local function PreviewMove(pad, elapsed)
@@ -581,7 +607,6 @@ local function PreviewCanvas(stage)
     bg:SetColorTexture(.045, .063, .09, .84)
     CreateView(view, pad)
     view.gcdFree = NativeCooldown(pad)
-    view.gcdFree:ClearAllPoints()
     view.gcdFree:SetPoint("RIGHT", pad, "RIGHT", -8, 0)
     pad:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     pad:SetScript("OnEnter", PreviewEnter)
@@ -592,11 +617,11 @@ local function PreviewCanvas(stage)
     return view
 end
 
--- The pointer is over the dropdown, outside the pad. Show a short stationary
--- sample with the same pooled regions until the pointer returns or the trial ends.
+-- Show the current trail while editing it outside the pad, using the same pooled regions.
 local function TrailSample(view)
     local x, y = view.width / 2 - view.radius, view.height / 2
-    local length = math.max(0, math.min(72, x - 4))
+    local span = view.ribbon and 72 or 72 * view.config.trailDotSpacing / 100
+    local length = math.max(0, math.min(span, x - 4))
     if view.ribbon then
         local line = view.strokes[1].line
         line:SetStartPoint("BOTTOMLEFT", view.trailHost, x - length, y - 16)
@@ -614,11 +639,13 @@ end
 
 function S.DrawCursorPreview(stage, config, sample, viewport)
     local view = stage.suiteCursorPreview or PreviewCanvas(stage)
-    local scale = math.max(.01, math.min(viewport.scale, viewport.height / 144, viewport.width / (config.gcdDetached and 340 or 240)))
-    view.config, view.width, view.height = config, viewport.width / scale, viewport.height / scale
+    view.config, view.sample = config, sample
+    Draw(view)
+    local height = math.max(144, view.radius * 2)
+    local scale = math.max(.01, math.min(viewport.scale, viewport.height / height, viewport.width / (config.gcdDetached and 340 or 240)))
+    view.width, view.height = viewport.width / scale, viewport.height / scale
     view.pad:SetScale(scale)
     view.pad:SetSize(view.width, view.height)
-    Draw(view)
     PaintGCD(view.gcdFree, config)
     view.gcdFree:SetSize(config.gcdSize, config.gcdSize)
     view.gcdFree:SetAlpha(config.gcdOpacity / 100)
@@ -629,7 +656,7 @@ function S.DrawCursorPreview(stage, config, sample, viewport)
     Rest(view)
     if M.previewPad == view.pad then
         PreviewEnter(view.pad)
-    elseif sample and sample.trialTrail and config.showTrail then
+    elseif sample and (sample.trialTrail or sample.group == "trail") and config.showTrail then
         TrailSample(view)
     end
     return view.pad

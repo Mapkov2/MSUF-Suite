@@ -1198,13 +1198,18 @@ for _, case in ipairs(previewCases) do
             Check(ui.pad and ui.inside:IsVisible() and ui.streak:IsVisible(), "cursor test pad or shortcuts missing")
             Check(ui.help:GetWidth() == ui.stage:GetWidth(), "sample hint does not follow pad")
             Check(ui.group == "ring" and ui.panels.ring:IsVisible() and not ui.panels.gcd:IsVisible(), "initial cursor panel")
+            local width = c.size
+            Check(c.ringThickness == 2 and Widget("msufsuite.cursorEffects.ringThickness"):IsVisible(), "ring thickness slider missing")
+            P.Set(id, "ringThickness", 4)
+            Settle()
+            Check(c.ringThickness == 4 and c.size == width, "ring thickness changed cursor size")
             Check(ui.settingsTitle:IsVisible() and ui.stage:GetParent() ~= ui.settingsTitle:GetParent(), "preview and settings columns")
             local oldX, oldY = c.gcdX, c.gcdY
             local prior = c.showGCD
             MenuWorld.FireScript(ui.pad, "OnClick", "LeftButton")
             Check(ui.group == "gcd" and c.showGCD == prior and not ui.freeControls:IsShown(), "test GCD changed profile or showed free fields")
             MenuWorld.FireScript(ui.pad, "OnClick", "RightButton")
-            Check(ui.group == "ring" and not c.showCast, "cast test changed profile or missed the ring tab")
+            Check(ui.group == "cast" and not c.showCast, "cast test changed profile or missed the cast tab")
             MenuWorld.FireScript(ui.free, "OnClick", "LeftButton")
             Check(c.showGCD and c.gcdDetached and ui.group == "gcd" and ui.panels.gcd:IsVisible(), "free GCD position")
             Settle()
@@ -1221,7 +1226,12 @@ for _, case in ipairs(previewCases) do
             Check(c.showTrail and c.trailStyle == 2 and not c.enabled and ui.group == "trail", "trail shortcut changed module state")
             MenuWorld.FireScript(ui.tabs.visibility, "OnClick", "LeftButton")
             Check(ui.panels.visibility:IsVisible() and not ui.panels.trail:IsVisible(), "cursor panel switch")
-            for key, group in pairs({ trailWidth = "trail", gcdDetached = "gcd", size = "ring", ringWhen = "visibility" }) do
+            for key, group in pairs({
+                size = "ring", ringThickness = "ring", ringOpacity = "ring", showDot = "dot", dotThickness = "dot", dotOpacity = "dot",
+                gcdDetached = "gcd", gcdCursorSize = "gcd", gcdThickness = "gcd", gcdCursorOpacity = "gcd",
+                showCast = "cast", castSize = "cast", castStyle = "cast", castThickness = "cast", castOpacity = "cast", castEdgeScale = "cast",
+                trailWidth = "trail", trailDotSize = "trail", trailDotSpacing = "trail", ringWhen = "visibility", opacity = "visibility",
+            }) do
                 Exact({ pageKey = page, sectionId = Section(id), settingKey = "msufsuite." .. id .. "." .. key },
                     "cursor setting not found " .. key)
                 Check(ui.group == group and ui.panels[group]:IsVisible(), "cursor search did not select " .. group)
@@ -1245,7 +1255,9 @@ for _, case in ipairs(previewCases) do
             accept()
             Settle()
             Check(not S.Config(id).gcdOutside and not S.Config(id).gcdDetached, "reset retained an outside or detached GCD")
+            Check(S.Config(id).ringThickness == 2, "reset did not restore original ring thickness")
             Check(M.Undo() and S.Config(id).gcdOutside, "undo failed to restore GCD placement")
+            Check(S.Config(id).ringThickness == 4, "undo lost ring thickness")
             Settle()
             ui.ReflowPreview(410)
             Check(ui.stage:GetWidth() == 378 and ui.streak:GetWidth() == 185 and ui.outside:GetWidth() == 185, "cursor preview reflow")

@@ -2646,6 +2646,24 @@ msufsuite.cursorEffects.enabled	pointer highlight, cursor ring, mouse ring, curs
 gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Highlight color	colour, ring colour, tint, glow colour, shade, hue, paint
 msufsuite.cursorEffects.ringShape	circle, round, ring style, form, outline shape, look, ring type
 msufsuite.cursorEffects.size	bigger, smaller, radius, diameter, ring size, scale, larger, smaller ring
+msufsuite.cursorEffects.ringThickness	ring thickness, ring width, stroke width, line thickness, thicker ring, thinner ring
+msufsuite.cursorEffects.ringOpacity	ring opacity, ring alpha
+msufsuite.cursorEffects.dotStyle	center dot shape, point outline
+msufsuite.cursorEffects.dotThickness	center dot thickness, point width
+msufsuite.cursorEffects.dotOpacity	center dot opacity, point alpha
+msufsuite.cursorEffects.castStyle	cast style, spell arc
+msufsuite.cursorEffects.castSize	cast size, cast diameter
+msufsuite.cursorEffects.castThickness	cast thickness, cast arc width
+msufsuite.cursorEffects.castOpacity	cast opacity, spell transparency
+msufsuite.cursorEffects.castEdgeScale	cast edge size, edge width
+msufsuite.cursorEffects.gcdThickness	gcd thickness, cooldown arc width
+msufsuite.cursorEffects.gcdCursorSize	gcd size, cooldown diameter
+msufsuite.cursorEffects.gcdCursorOpacity	gcd opacity, cooldown transparency
+msufsuite.cursorEffects.trailDotSize	trail dot size, trail dot width
+msufsuite.cursorEffects.trailDotSpacing	dot spacing, trail distance
+gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Cast color	spell colour, cast tint, channel colour
+gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Center dot color	dot colour, point tint
+gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Trail dot color	trail dot colour, tail tint
 msufsuite.cursorEffects.opacity	see-through, transparency, alpha, fade, translucent, dim, clear, strength
 msufsuite.cursorEffects.showTrail	cursor trail, tail, streak, wake, motion trail, pointer trail
 msufsuite.cursorEffects.showDot	centre dot, aim point, pinpoint, crosshair, middle point, bullseye

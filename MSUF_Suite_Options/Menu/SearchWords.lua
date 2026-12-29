@@ -1404,6 +1404,21 @@ msufsuite.tooltipSpellCopy.enabled
 msufsuite.cursorEffects.enabled
 msufsuite.cursorEffects.ringShape
 msufsuite.cursorEffects.size
+msufsuite.cursorEffects.ringThickness
+msufsuite.cursorEffects.ringOpacity
+msufsuite.cursorEffects.dotStyle
+msufsuite.cursorEffects.dotThickness
+msufsuite.cursorEffects.dotOpacity
+msufsuite.cursorEffects.castStyle
+msufsuite.cursorEffects.castSize
+msufsuite.cursorEffects.castThickness
+msufsuite.cursorEffects.castOpacity
+msufsuite.cursorEffects.castEdgeScale
+msufsuite.cursorEffects.gcdThickness
+msufsuite.cursorEffects.gcdCursorSize
+msufsuite.cursorEffects.gcdCursorOpacity
+msufsuite.cursorEffects.trailDotSize
+msufsuite.cursorEffects.trailDotSpacing
 msufsuite.cursorEffects.opacity,msufsuite.cursorEffects.gcdOpacity
 msufsuite.cursorEffects.showTrail
 msufsuite.cursorEffects.showDot
@@ -6019,6 +6034,21 @@ msufsuite.durabilityAlert.borderOpacity
  pointer highlight cursor ring mouse circle aim glow |
  circle round ring style form outline shape look type |
  bigger smaller radius diameter ring size scale larger |
+ ring thickness width stroke line thicker thinner |
+ ring opacity alpha |
+ center dot shape point outline |
+ center dot thickness point width |
+ center dot opacity point alpha |
+ cast style spell arc |
+ cast size diameter |
+ cast thickness arc width |
+ cast opacity spell transparency |
+ cast edge size width |
+ gcd thickness cooldown arc width |
+ gcd size cooldown diameter |
+ gcd opacity cooldown transparency |
+ trail dot size width |
+ dot spacing trail distance |
  see through transparency alpha fade translucent dim clear strength |
  cursor trail tail streak wake motion pointer |
  centre dot aim point pinpoint crosshair middle bullseye |
@@ -9311,6 +9341,9 @@ gameplay|suite_qualityOfLife_actionTracker_action_tracker|Action marker	dot colo
 gameplay|suite_qualityOfLife_actionTracker_action_tracker|Spell name	text colour, font colour, ability name, label colour, tint, color, colour, lettering colour
 gameplay|suite_qualityOfLife_castEnhancements_cast_extras|Party castbar color	colour, tint, fill, hue, shade, paint, bar tint, foreground colour
 gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Highlight color	colour, ring colour, tint, glow colour, shade, hue, paint
+gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Cast color	spell colour, cast tint, channel colour
+gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Center dot color	dot colour, point tint
+gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Trail dot color	trail dot colour, tail tint
 gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|Trail color	colour, tint, streak colour, shade, hue, paint, trail tint
 gameplay|suite_qualityOfLife_cursorEffects_cursor_effects|GCD color	colour, gcd tint, shade, hue, paint, sweep colour, swipe colour
 gameplay|suite_qualityOfLife_enemyCastStack_dungeon_casts|Cast color	colour, tint, fill, hue, shade, paint, bar colour
@@ -10921,6 +10954,21 @@ msufsuite.quietPopups.quickJoin
 msufsuite.cursorEffects.enabled
 msufsuite.cursorEffects.ringShape
 msufsuite.cursorEffects.size
+msufsuite.cursorEffects.ringThickness
+msufsuite.cursorEffects.ringOpacity
+msufsuite.cursorEffects.dotStyle
+msufsuite.cursorEffects.dotThickness
+msufsuite.cursorEffects.dotOpacity
+msufsuite.cursorEffects.castStyle
+msufsuite.cursorEffects.castSize
+msufsuite.cursorEffects.castThickness
+msufsuite.cursorEffects.castOpacity
+msufsuite.cursorEffects.castEdgeScale
+msufsuite.cursorEffects.gcdThickness
+msufsuite.cursorEffects.gcdCursorSize
+msufsuite.cursorEffects.gcdCursorOpacity
+msufsuite.cursorEffects.trailDotSize
+msufsuite.cursorEffects.trailDotSpacing
 msufsuite.cursorEffects.opacity
 msufsuite.cursorEffects.showTrail
 msufsuite.cursorEffects.showDot
@@ -16537,7 +16585,22 @@ msufsuite.playerAuras.anchorToScreen
  schnellen schnell |
  mauszeiger maus kreis zeiger sichtbar verloren suchen ring leuchten markieren leuchtet spur zielring spiel |
  kreis rund oval eckig quadrat reifen kreisform kreisring ringart ringtyp punkt kugel kreisrahmen dreieck form sechseck stern mauszeiger maus umriss zeiger |
- groesser kleiner gross klein mauszeiger zeiger dicker duenner umfang durchmesser zoom skalieren vergroessern maus markierung |
+ groesser kleiner gross klein mauszeiger zeiger umfang durchmesser zoom skalieren vergroessern maus markierung |
+ ring kreis dicke staerke dicker duenner dick duenn linienstaerke strichstaerke breite rand mauszeiger zeiger maus |
+ kreis ring transparenz alpha durchsichtig blass mauszeiger |
+ punkt zentrum mitte umriss kreis voll fuellung stil form |
+ punkt mitte zentrum dicke staerke strichstaerke dicker duenner |
+ punkt mitte zentrum transparenz durchsichtig alpha blass |
+ zauber wirken form stil bogen fuellung kanalisieren |
+ zauber wirken kreis groesse durchmesser radius groesser kleiner |
+ zauber zaubern wirken bogen kreis linie dicke staerke breite dicker duenner |
+ zauber wirken transparenz durchsichtig alpha blass |
+ zauber rand kante funke groesse dicke breite skalieren |
+ gcd abklingzeit kreis bogen linie dicke staerke breite dicker duenner |
+ gcd abklingzeit kreis groesse durchmesser radius zeiger groesser kleiner automatisch |
+ gcd abklingzeit kreis transparenz zeiger durchsichtig alpha blass |
+ spur mausspur schweif punkte groesse breite dicker duenner groesser kleiner |
+ spur mausspur schweif punkte abstand laenge entfernung zeit tempo |
  transparenz durchsichtigkeit staerke helligkeit stark transparent durchsichtig blasser kraeftiger cursor mauszeiger maus sichtbarkeit opazitaet alpha hell +
  dunkel blass prozent intensitaet markierung zeiger |
  schweif linie hinter zeiger funken glitzern schwanz zeichnung schleppe nachzieher schlepp fahne streifen bahn schweifeffekt nachleuchten maus spur |
@@ -23781,6 +23844,21 @@ msufsuite.tooltipSpellCopy.enabled
 msufsuite.cursorEffects.enabled
 msufsuite.cursorEffects.ringShape
 msufsuite.cursorEffects.size
+msufsuite.cursorEffects.ringThickness
+msufsuite.cursorEffects.ringOpacity
+msufsuite.cursorEffects.dotStyle
+msufsuite.cursorEffects.dotThickness
+msufsuite.cursorEffects.dotOpacity
+msufsuite.cursorEffects.castStyle
+msufsuite.cursorEffects.castSize
+msufsuite.cursorEffects.castThickness
+msufsuite.cursorEffects.castOpacity
+msufsuite.cursorEffects.castEdgeScale
+msufsuite.cursorEffects.gcdThickness
+msufsuite.cursorEffects.gcdCursorSize
+msufsuite.cursorEffects.gcdCursorOpacity
+msufsuite.cursorEffects.trailDotSize
+msufsuite.cursorEffects.trailDotSpacing
 msufsuite.cursorEffects.opacity
 msufsuite.cursorEffects.showTrail
 msufsuite.cursorEffects.showDot
@@ -28997,7 +29075,22 @@ msufsuite.playerAuras.anchorToScreen
  mouse pointer find lost ring circle locate glow where finder outline trail gcd dot cursor game |
  circle round oval square donut halo ring type hoop dot outline style diamond triangle crosshair angular geometric form sphere hexagon spiky looks around +
  pointer shape |
- bigger smaller large small pointer wider thinner thicker radius big zoom scale resize around mouse glow marker size |
+ bigger smaller large small pointer wider radius big zoom scale resize around mouse glow marker size |
+ ring circle thickness thick thin thicker thinner stroke line width weight outline border mouse pointer cursor |
+ ring circle alpha fade transparency pointer outline |
+ circle dot center middle filled hollow ring outline shape |
+ center middle dot stroke width thicker thinner outline |
+ center middle dot transparency alpha fade |
+ cast spell shape fill channel hollow circle arc |
+ cast spell channel diameter size radius circle bigger smaller |
+ cast spell channel arc ring stroke line width thick thin |
+ cast spell channel alpha fade transparency |
+ cast spark edge line size wider thinner thickness |
+ gcd cooldown ring arc stroke width thicker thinner outline |
+ gcd cooldown circle radius diameter larger smaller pointer auto |
+ gcd cooldown circle alpha transparency pointer fade |
+ trail dots width size bigger smaller tail particle pointer |
+ trail dots gap length distance spacing delay speed |
  transparency transparent alpha see through fade faintness strength intensity brightness visible cursor visibility highlight dim bright faint percent solid +
  pointer glow around mouse |
  tail streak comet wake smear drag afterglow line pointer ghost lines behind motion move mouse follows trail |

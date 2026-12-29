@@ -19,9 +19,26 @@ else
     Check(id, "castWhen", true)
     cursor.showGCD, cursor.showCast = true, false
     Check(id, "gcdSize", true)
+    Check(id, "gcdCursorSize", false)
     Check(id, "castWhen", false)
     cursor.gcdDetached = false
     Check(id, "gcdSize", false)
+    Check(id, "gcdCursorSize", true)
+    Check(id, "gcdThickness", false)
+    cursor.gcdOutside = true
+    Check(id, "gcdThickness", true)
+    cursor.showCast, cursor.showDot, cursor.showTrail = true, true, true
+    Check(id, "castThickness", false)
+    Check(id, "castEdgeScale", false)
+    Check(id, "dotThickness", false)
+    Check(id, "trailDotSize", true)
+    Check(id, "trailWidth", false)
+    cursor.castStyle, cursor.dotStyle, cursor.trailStyle, cursor.castSpark = 2, 2, 2, true
+    Check(id, "castThickness", true)
+    Check(id, "castEdgeScale", true)
+    Check(id, "dotThickness", true)
+    Check(id, "trailDotSize", false)
+    Check(id, "trailWidth", true)
     Check(id, "gcdWhen", true)
 end
 

@@ -4,25 +4,62 @@ local Number, Bool, Choice, String = B.Number, B.Bool, B.Choice, B.String
 
 -- This catalog can also load by itself for the experience bar.
 if NS.SuiteCatalog.cursorEffects then
+    local rules = NS.SuiteCatalog.cursorEffects.rules
+    local styles = { "Filled circle", "Arc" }
+    local function HighlightColor()
+        return NS.RGB(NS.Suite.Config("cursorEffects").color)
+    end
+    B.Add("cursorEffects", Number("ringOpacity", "Ring opacity (%)", 100, 5, 100, 5), "cursor_effects", "Pointer highlight")
+    rules.ringThickness.requiresChoice = { key = "ringShape", values = { true, true, true } }
+    rules.ringOpacity.requiresChoice = rules.ringThickness.requiresChoice
+    B.Section("cursorEffects", "cursor_effects", "Pointer highlight", {
+        Choice("dotStyle", "Center dot style", 1, { "Filled circle", "Ring" }),
+        Number("dotThickness", "Dot thickness", 2, 1, 4),
+        Number("dotOpacity", "Dot opacity (%)", 100, 5, 100, 5),
+        B.Color("dotColor", "Center dot color", "", HighlightColor),
+    }, { enableKey = "showDot" })
+    rules.dotThickness.requiresChoice = { key = "dotStyle", values = { [2] = true } }
+    B.Section("cursorEffects", "cursor_progress", "Progress inside the ring", {
+        Choice("castStyle", "Cast style", 1, styles),
+        Number("castSize", "Cast size", 0, 0, 120),
+        Number("castThickness", "Cast thickness", 2, 1, 4),
+        Number("castOpacity", "Cast opacity (%)", 75, 5, 100, 5),
+        Number("castEdgeScale", "Cast edge size (%)", 100, 25, 300, 5),
+        B.Color("castColor", "Cast color", "59ccff"),
+    }, { enableKey = "showCast" })
+    rules.castThickness.requiresChoice = { key = "castStyle", values = { [2] = true } }
+    rules.castEdgeScale.enableKey = "castSpark"
     B.Section("cursorEffects", "cursor_progress", "Progress inside the ring", {
         Bool("gcdOutside", "GCD outside"),
-        Choice("gcdStyle", "GCD style", 1, { "Filled circle", "Arc" }),
+        Choice("gcdStyle", "GCD style", 1, styles),
+        Number("gcdThickness", "GCD thickness", 2, 1, 4),
+        Number("gcdCursorSize", "GCD size", 0, 0, 120),
+        Number("gcdCursorOpacity", "GCD opacity (%)", 100, 5, 100, 5),
         B.Color("gcdColor", "GCD color", "f5c45e"),
     }, { enableKey = "showGCD" })
     -- A single position selector writes the two flags. Preserve the existing
     -- detached flag so old profiles retain their freely positioned circle.
-    NS.SuiteCatalog.cursorEffects.rules.gcdOutside.hidden = true
-    NS.SuiteCatalog.cursorEffects.rules.gcdStyle.disabledBy = "gcdOutside"
+    rules.gcdOutside.hidden = true
+    rules.gcdStyle.disabledBy = "gcdOutside"
+    rules.gcdThickness.requiresChoice = { key = "gcdStyle", orKey = "gcdOutside", values = { [2] = true, [true] = true } }
+    rules.gcdCursorSize.disabledBy, rules.gcdCursorOpacity.disabledBy = "gcdDetached", "gcdDetached"
     B.Section("cursorEffects", "cursor_trail", "Mouse trail", {
         Choice("trailStyle", "Trail style", 1, { "Dots", "Light streak" }),
         Number("trailOpacity", "Trail opacity (%)", 100, 5, 100, 5),
         Number("trailWidth", "Trail width", 16, 4, 48),
         Number("trailDuration", "Fade time (ms)", 150, 50, 250, 10),
         B.Color("trailColor", "Trail color", "9bdcff"),
+        Number("trailDotSize", "Trail dot size", 0, 0, 32),
+        Number("trailDotSpacing", "Dot spacing (%)", 100, 25, 300, 5),
+        B.Color("trailDotColor", "Trail dot color", "", HighlightColor),
     }, { enableKey = "showTrail" })
     local ribbon = { key = "trailStyle", values = { [2] = true } }
     for _, key in ipairs({ "trailWidth", "trailDuration", "trailColor" }) do
-        NS.SuiteCatalog.cursorEffects.rules[key].requiresChoice = ribbon
+        rules[key].requiresChoice = ribbon
+    end
+    local dots = { key = "trailStyle", values = { true } }
+    for _, key in ipairs({ "trailDotSize", "trailDotSpacing", "trailDotColor" }) do
+        rules[key].requiresChoice = dots
     end
 end
 

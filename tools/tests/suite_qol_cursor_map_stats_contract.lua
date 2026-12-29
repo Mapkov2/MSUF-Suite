@@ -21,6 +21,7 @@ local function Region()
     function region:SetColorTexture(...) self.color = { ... } end
     function region:SetVertexColor(...) self.vertex = { ... } end
     function region:SetTexture(v) self.texture = v end
+    function region:SetTexCoord(...) self.texCoord = { ... } end
     function region:SetText(v) self.text = v end
     function region:SetTextColor(r, g, b) self.textColor = { r, g, b } end
     function region:SetJustifyH() end
@@ -163,7 +164,11 @@ end
 
 local cursor = assert(installed.cursorEffects)
 cursor.active, cursor.context = true, Context()
-cursor.config = { color = "ffffff", ringShape = 1, size = 36, opacity = 85,
+cursor.config = { color = "ffffff", ringShape = 1, ringThickness = 2, size = 36, opacity = 85,
+    ringOpacity = 100, dotColor = "", dotStyle = 1, dotOpacity = 100, dotThickness = 2,
+    gcdCursorSize = 0, gcdCursorOpacity = 100, gcdThickness = 2,
+    castStyle = 1, castColor = "59ccff", castOpacity = 75, castSize = 0, castThickness = 2, castEdgeScale = 100,
+    trailDotSize = 0, trailDotSpacing = 100, trailDotColor = "",
     showTrail = true, showGCD = true, showCast = true, combatOnly = false, zone = 1,
     showDot = false, dotSize = 4, cameraHoldOnly = false, castSpark = false, gcdDetached = false, gcdSize = 40,
     gcdOpacity = 80, gcdPoint = 5, gcdX = 0, gcdY = -140, ringWhen = 1, gcdWhen = 1, castWhen = 1 }

@@ -1096,7 +1096,22 @@ msufsuite.quietPopups.bossBanner	boss ankuendigung intro splash startbanner enco
 msufsuite.quietPopups.quickJoin	gruppensuche gruppen popup spielsuche hinweis angebot gruppe suchhinweis mitspieler weg einladung quick join beitritt gruppenbeitritt schnellgruppe meldung schnellen schnell
 msufsuite.cursorEffects.enabled	mauszeiger maus kreis zeiger sichtbar verloren suchen ring leuchten markieren leuchtet spur zielring spiel
 msufsuite.cursorEffects.ringShape	kreis rund oval eckig quadrat reifen kreisform kreisring ringart ringtyp punkt kugel kreisrahmen dreieck form sechseck stern mauszeiger maus umriss zeiger
-msufsuite.cursorEffects.size	groesser kleiner gross klein mauszeiger zeiger dicker duenner umfang durchmesser zoom skalieren vergroessern maus markierung
+msufsuite.cursorEffects.size	groesser kleiner gross klein mauszeiger zeiger umfang durchmesser zoom skalieren vergroessern maus markierung
+msufsuite.cursorEffects.ringThickness	ring kreis dicke staerke dicker duenner dick duenn linienstaerke strichstaerke breite rand mauszeiger zeiger maus
+msufsuite.cursorEffects.ringOpacity	kreis ring transparenz alpha durchsichtig blass mauszeiger
+msufsuite.cursorEffects.dotStyle	punkt zentrum mitte umriss kreis voll fuellung stil form
+msufsuite.cursorEffects.dotThickness	punkt mitte zentrum dicke staerke strichstaerke dicker duenner
+msufsuite.cursorEffects.dotOpacity	punkt mitte zentrum transparenz durchsichtig alpha blass
+msufsuite.cursorEffects.castStyle	zauber wirken form stil bogen fuellung kanalisieren
+msufsuite.cursorEffects.castSize	zauber wirken kreis groesse durchmesser radius groesser kleiner
+msufsuite.cursorEffects.castThickness	zauber zaubern wirken bogen kreis linie dicke staerke breite dicker duenner
+msufsuite.cursorEffects.castOpacity	zauber wirken transparenz durchsichtig alpha blass
+msufsuite.cursorEffects.castEdgeScale	zauber rand kante funke groesse dicke breite skalieren
+msufsuite.cursorEffects.gcdThickness	gcd abklingzeit kreis bogen linie dicke staerke breite dicker duenner
+msufsuite.cursorEffects.gcdCursorSize	gcd abklingzeit kreis groesse durchmesser radius zeiger groesser kleiner automatisch
+msufsuite.cursorEffects.gcdCursorOpacity	gcd abklingzeit kreis transparenz zeiger durchsichtig alpha blass
+msufsuite.cursorEffects.trailDotSize	spur mausspur schweif punkte groesse breite dicker duenner groesser kleiner
+msufsuite.cursorEffects.trailDotSpacing	spur mausspur schweif punkte abstand laenge entfernung zeit tempo
 msufsuite.cursorEffects.opacity	transparenz durchsichtigkeit staerke helligkeit stark transparent durchsichtig blasser kraeftiger cursor mauszeiger maus sichtbarkeit opazitaet alpha hell dunkel blass prozent intensitaet markierung zeiger
 msufsuite.cursorEffects.showTrail	schweif linie hinter zeiger funken glitzern schwanz zeichnung schleppe nachzieher schlepp fahne streifen bahn schweifeffekt nachleuchten maus spur
 msufsuite.cursorEffects.showDot	zentrum mittelpunkt zielpunkt nadel klecks mitte mittig mauszentrum spitze nadelspitze mausspitze kern maus fadenkreuz klickpunkt markierungskreuz kreuz zeiger punkt

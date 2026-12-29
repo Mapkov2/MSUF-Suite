@@ -4,17 +4,21 @@ local combat, instance, gcdActive = false, false, false
 local gcdDuration, castDuration, channelDuration = { gcd = true }, nil, nil
 local cursorReads, castReads, gcdReads = 0, 0, 0
 hooksecurefunc = function() error("the cursor highlight hooks no Blizzard function") end
-local function Region()
-    local r = { scripts = {}, shown = false }
+local function Region(_, _, _, template)
+    local r = { scripts = {}, shown = false, fill = template == "CooldownFrameTemplate" }
     function r:SetPoint(...) self.point = { ... } end
-    function r:SetAllPoints() end
-    function r:ClearAllPoints() self.point = nil end
+    function r:SetAllPoints() self.fill = true end
+    function r:ClearAllPoints() self.point, self.fill = nil, false end
     function r:SetSize(w, h) self.width, self.height = w, h end
     function r:SetAlpha(a) self.alpha = a end
     function r:SetColorTexture(...) self.color = { ... } end
-    function r:SetVertexColor() end
+    function r:SetVertexColor(...) self.vertex = { ... } end
     function r:SetRotation() end
     function r:SetTexture(v) self.texture = v end
+    function r:SetTexCoord(left, right, top, bottom)
+        assert(top == 0 and bottom == 1 and right - left == .25)
+        self.cell = left * 4 + 1
+    end
     function r:SetSwipeTexture(v,r,g,b,a) self.swipe, self.tint = v, {r,g,b,a} end
     function r:SetStartPoint(_,_,x,y) self.sx, self.sy = x,y end
     function r:SetEndPoint(_,_,x,y) self.ex, self.ey = x,y end
@@ -41,6 +45,7 @@ local function Region()
     function r:SetHideCountdownNumbers() end
     function r:SetSwipeColor() end
     function r:SetDrawEdge(on) self.edge = on end
+    function r:SetEdgeScale(scale) self.edgeScale = scale end
     function r:SetCooldownFromDurationObject(duration, autoHide)
         assert(type(duration) == "table", "native cooldown requires a duration object")
         self.duration, self.autoHide = duration, autoHide
@@ -71,7 +76,10 @@ C_Spell = {
 local movers = {}
 local s = {
     CreateFrame = Region, CreateTexture = Region,
-    RGB = function() return 1, 1, 1 end,
+    RGB = function(hex)
+        if hex == "ff0000" then return 1, 0, 0 end
+        return 1, 1, 1
+    end,
     Public = function(v) return v ~= "secret" end,
     Finite = function(v) return type(v) == "number" and v == v end,
     Install = function(id, m) assert(id == "cursorEffects"); cursor = m end,
@@ -91,7 +99,11 @@ function cursor.context:Event(event, callback) self.events[event] = callback end
 function cursor.context:RemoveEvent(event) self.events[event] = nil end
 cursor.active = true
 cursor.config = {
-    color = "ffffff", ringShape = 1, size = 36, opacity = 85, showTrail = false,
+    color = "ffffff", ringShape = 1, ringThickness = 2, size = 36, opacity = 85, showTrail = false,
+    ringOpacity = 100, dotColor = "", dotStyle = 1, dotOpacity = 100, dotThickness = 2,
+    gcdCursorSize = 0, gcdCursorOpacity = 100, gcdThickness = 2,
+    castStyle = 1, castColor = "59ccff", castOpacity = 75, castSize = 0, castThickness = 2, castEdgeScale = 100,
+    trailDotSize = 0, trailDotSpacing = 100, trailDotColor = "",
     showGCD = true, showCast = true, combatOnly = false, zone = 1,
     showDot = false, dotSize = 4, cameraHoldOnly = false, castSpark = false,
     gcdDetached = false, gcdSize = 40, gcdOpacity = 80, gcdPoint = 5, gcdX = 0, gcdY = -140,
@@ -112,6 +124,8 @@ local function TickCost(host, tick)
 end
 cursor:Enable()
 cursor:RegisterMovers() -- the controller registers movers after Enable
+assert(not cursor.gcd.fill and not cursor.cast.fill and cursor.gcdFree.fill,
+    "template anchors force the attached swipes to match the host instead of their own diameters")
 assert(cursor.host.shown and cursor.host.scripts.OnUpdate, "ring did not follow")
 assert(cursor.host.point[4] == 50 and cursor.host.point[5] == 70, "UI scale was not applied")
 do
@@ -178,13 +192,37 @@ assert(not cursor.gcd.shown, "completed GCD stayed visible")
 
 -- One antialiased region replaces the old rectangle fan.
 local original = cursor.ring
-for _, shape in ipairs({ "Segments", "Thin", "Dots", "Disc", "Arc", "Stroke" }) do
+assert(original.cell == 2, "cursor did not select the original ring thickness")
+for _, shape in ipairs({ "Segments", "Thin", "Dots", "Disc", "Arc", "Arc1", "Arc3", "Arc4", "Stroke" }) do
     local asset = assert(io.open(root .. "/MSUF_Suite/Media/Cursor" .. shape .. ".tga", "rb"))
     local bytes = asset:read("*a")
     asset:close()
     local size = shape == "Stroke" and 64 or 128
-    assert(bytes:byte(3) == 2 and bytes:byte(13) == size and bytes:byte(15) == size and bytes:byte(17) == 32)
-    assert(#bytes == 18 + size * size * 4, "incomplete RGBA mask " .. shape)
+    local ring = shape == "Segments" or shape == "Thin" or shape == "Dots"
+    local width = ring and 512 or size
+    assert(bytes:byte(3) == 2 and bytes:byte(13) + 256 * bytes:byte(14) == width and bytes:byte(15) == size and bytes:byte(17) == 32)
+    assert(#bytes == 18 + width * size * 4, "incomplete RGBA mask " .. shape)
+    if ring then
+        -- Measure the colored stroke along the horizontal radius through a segment or dot.
+        local first, last
+        for thickness = 1, 4 do
+            local inner, outer
+            for x = 64, 127 do
+                local pixel = 63 * width + (thickness - 1) * size + x
+                if bytes:byte(19 + pixel * 4) >= 128 then inner, outer = inner or x, x end
+            end
+            assert(inner and (not first or inner < first), "ring did not grow inward: " .. shape)
+            assert(not last or outer == last, "thickness changed the outer radius: " .. shape)
+            first, last = inner, outer
+        end
+    elseif shape:match("^Arc") then
+        local level = tonumber(shape:sub(4)) or 2
+        local inner, outer
+        for x = 64, 127 do
+            if bytes:byte(22 + (63 * width + x) * 4) >= 128 then inner, outer = inner or x, x end
+        end
+        assert(math.abs((inner - 64) / 64 - (.945 - .105 * level)) < .01 and outer == 123, "wrong arc " .. shape)
+    end
     local soft, solid = false, false
     for i = 22, #bytes, 4 do
         local alpha = bytes:byte(i)
@@ -370,10 +408,40 @@ local function close(a,b) return math.abs(a-b) < .001 end
 local function moving(region)
     return region.point[1] == "CENTER" and region.point[2] == cursor.host and region.point[3] == "CENTER"
 end
+do
+    local saved = cursor.config
+    local custom = setmetatable({
+        ringOpacity = 70, dotStyle = 2, dotThickness = 1, dotColor = "ff0000", dotOpacity = 30,
+        showDot = true, dotSize = 10, gcdThickness = 3, gcdCursorSize = 55, gcdCursorOpacity = 65,
+        showCast = true, castStyle = 2, castThickness = 4, castSize = 25, castOpacity = 45,
+        castColor = "ff0000", castSpark = true, castEdgeScale = 175,
+        trailStyle = 1, trailDotSize = 8, trailDotSpacing = 150, trailDotColor = "ff0000",
+    }, { __index = saved })
+    cursor.config = custom
+    cursor:Refresh()
+    assert(cursor.ring.vertex[4] == .7 and cursor.dot.width == 10 and cursor.dot.texture:find("CursorArc1"))
+    assert(cursor.dot.vertex[2] == 0 and cursor.dot.vertex[4] == .3 and cursor.ring.vertex[2] == 1)
+    assert(close(cursor.gcd.width * .945, 55) and cursor.gcd.alpha == .65 and cursor.gcd.swipe:find("CursorArc3"))
+    assert(close(cursor.cast.width * .945, 25) and cursor.cast.swipe:find("CursorArc4"))
+    assert(cursor.cast.edgeScale == 1.75 and cursor.cast.tint[2] == 0 and cursor.cast.tint[4] == .45)
+    assert(cursor.trail[1].width == 8 and cursor.trail[5].width < 8 and cursor.trail[1].vertex[2] == 0)
+    assert(close(cursor.trailInterval, .05))
+    custom.gcdOutside, custom.gcdStyle, custom.gcdCursorSize = true, 1, 0
+    cursor:Refresh()
+    assert(close(cursor.gcd.width * .63, cursor.ring.width * .962) and cursor.gcd.swipe:find("CursorArc3"))
+    custom.gcdDetached, custom.gcdOutside, custom.gcdStyle = true, false, 2
+    cursor:Refresh()
+    assert(cursor.gcdHost.width == saved.gcdSize and cursor.gcdFree.swipe:find("CursorArc3"))
+    local pad = s.DrawCursorPreview(Region(), custom, { group = "cast" }, { width=450, height=168, scale=1 })
+    assert(pad.view.cast.shown and pad.view.cast.width == cursor.cast.width and pad.view.cast.swipe == cursor.cast.swipe)
+    assert(pad.view.dot.texture == cursor.dot.texture and pad.view.trail[1].width == cursor.trail[1].width)
+    cursor.config = saved
+end
 gcdActive = true
 for shape = 1,4 do
     for _, size in ipairs({ 20, 36, 72 }) do
         c.ringShape, c.size, c.gcdOutside, c.gcdStyle = shape, size, false, 2
+        c.ringThickness = 2
         cursor:Refresh()
         assert(moving(cursor.gcd) and moving(cursor.ring) and cursor.gcd.shown and not movers.gcd.visible())
         local rim = shape == 3 and .114 or .097
@@ -388,9 +456,21 @@ for shape = 1,4 do
         cursor:Refresh()
         assert(not cursor.gcd.shown and cursor.cast.shown and close(cursor.gcd.width * .91, inner))
         castDuration = nil
+        for thickness = 1, 4 do
+            c.ringThickness = thickness
+            cursor:Refresh()
+            assert(original == cursor.ring and close(original.width, size * 1.12) and original.height == original.width)
+            assert(shape == 4 and not original.shown or shape ~= 4 and original.shown and original.cell == thickness)
+            local inside = shape == 4 and size or inner - original.width * .05 * (thickness - 2)
+            assert(close(cursor.gcd.width * .91, inside) and close(cursor.cast.width * .91, inside))
+            c.gcdOutside = true
+            cursor:Refresh()
+            assert(close(cursor.gcd.width * .735, outer), "ring thickness moved the outer GCD")
+            c.gcdOutside = false
+        end
     end
 end
-gcdActive, c.ringShape, c.size, c.gcdStyle = false, 1, 36, 2
+gcdActive, c.ringShape, c.size, c.gcdStyle, c.ringThickness = false, 1, 36, 2, 2
 cursor:Refresh()
 local mx, my = 100, 140
 GetCursorPosition = function() return mx, my end
@@ -445,6 +525,10 @@ assert(not pad.scripts.OnUpdate and cursor.host.shown)
 do
     local draft = setmetatable({ showTrail = true, trailStyle = 1 }, { __index = c })
     local preview, size = stage.suiteCursorPreview, { width = 450, height = 168, scale = 1 }
+    draft.ringShape, draft.ringThickness = 2, 4
+    s.DrawCursorPreview(stage, draft, {}, size)
+    assert(preview.ring.cell == 4 and preview.ring.width == original.width and original.cell == 2,
+        "preview failed to change ring thickness independently")
     s.DrawCursorPreview(stage, draft, { trialTrail = true }, size)
     assert(preview.trail[1].shown and not pad.scripts.OnUpdate, "hovering Dots did not draw the trail at rest")
     draft.trailStyle = 2
@@ -465,6 +549,7 @@ assert(view.cast.sample[2] == 2 and view.cast.shown and not view.gcd.shown)
 c.gcdOutside = true
 cursor:Refresh()
 s.DrawCursorPreview(stage, c, {}, {width=450,height=168,scale=.8})
+assert(not view.gcd.fill and not view.cast.fill and not view.gcdFree.fill)
 assert(view.gcd.width == cursor.gcd.width and view.gcd.point[2] == view.host and view.gcd.shown)
 c.gcdDetached, c.gcdOutside = true, false
 assert(pad == s.DrawCursorPreview(stage, c, {}, {width=450,height=168,scale=.8}))
