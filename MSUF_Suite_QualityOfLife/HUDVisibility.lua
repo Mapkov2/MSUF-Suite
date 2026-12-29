@@ -143,7 +143,7 @@ local function ConfigureAlerts(self, c)
         self.host:EnableMouse(false)
     end
     self.anchor:ClearAllPoints()
-    local parent = S.MoverParent and S.MoverParent(self.anchor, c.alertFrameAnchor, "CENTER") or UIParent
+    local parent = S.MoverParent(self.anchor, c.alertFrameAnchor, "CENTER")
     self.anchor:SetPoint("CENTER", parent, "CENTER", c.alertX, c.alertY)
     AlertScale(self)
     ConfigureHealth(self, c)

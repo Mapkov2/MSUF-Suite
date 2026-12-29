@@ -77,7 +77,8 @@ end
 -- Older hosts retain the original screen and numeric docking modes.
 function Bridge.FrameAnchors()
     local registry = Registry()
-    if registry and registry.AnchorParent and registry.IsAnchorTarget then return registry end
+    if registry and registry.AnchorParent and registry.IsAnchorTarget
+        and registry.HasAnchors and registry.RefreshAnchor then return registry end
 end
 
 function Bridge.FrameAnchorChoices(exclude, selected, dock)

@@ -307,6 +307,7 @@ for _, forever in ipairs({ false, true }) do
         runtime.PrepareIconTexture = Suite.PrepareIconTexture
         runtime.CreateFrame = CreateFrame
         runtime.CreateTexture = function(parent) return parent:CreateTexture() end
+        assert(loadfile(root .. "/MSUF_Suite_Modules/EditMode.lua"))("MSUF_Suite_Modules", { NS = Suite, Suite = runtime })
         assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/HUDVisibility.lua"))("MSUF_Suite_QualityOfLife", { NS = Suite, Suite = runtime })
         IsInInstance = function() return inside end
         UnitExists = function() return target end
@@ -323,6 +324,9 @@ for _, forever in ipairs({ false, true }) do
         end, RemoveEvent = function(_, event) events[event] = nil end }
         local factor = Suite.HUDVisibility.Factor
         hud:Enable()
+        local point = hud.anchor.point
+        assert(point[1] == "CENTER" and point[2] == UIParent and point[3] == "CENTER"
+            and point[4] == hud.config.alertX and point[5] == hud.config.alertY, "Wayfarer HUD alert placement changed")
         assert(timer and factor("actionBars", false) == 1 and motion == 1)
         assert(hud.warning.alpha == hp and hud.config.alertY - hud.config.alertSize / 2 - 3 > -129)
         assert(slots.priority1 == "HARMFUL|CROWD_CONTROL" and slots.priority2 == "HARMFUL|IMPORTANT|!CROWD_CONTROL")

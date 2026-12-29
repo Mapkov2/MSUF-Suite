@@ -266,6 +266,10 @@ local function World()
     w.S, w.NS = S, NS
     function w:Load(file)
         if file == "LoadoutReminder" then
+            S.RefreshMoverAnchors = function(id)
+                Check(id == "loadoutReminder" and w.modules[id].host.point, "reminder published before placement")
+                w.anchorRefreshes = (w.anchorRefreshes or 0) + 1
+            end
             assert(loadfile(root .. "/MSUF_Suite_Modules/LoadoutSnapshot.lua"))("MSUF_Suite_Modules", { Suite = S })
         end
         -- The tooltip features load with MSUF_Suite_Tooltips (split off on 2026-11-29).
@@ -353,6 +357,7 @@ local function LoadoutReminder()
     module.config.scale = 200
     module:Refresh()
     Check(module.host.scale == 2, "the reminder ignores its scale")
+    Check(w.anchorRefreshes == 1, "the reminder must publish its host only on first placement")
 end
 
 local function DeathNotice()

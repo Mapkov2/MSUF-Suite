@@ -146,7 +146,7 @@ local function Create(self)
     self.host, self.background, self.border, self.title, self.detail =
         host, background, border, title, detail
     Place(self)
-    if S.RefreshMoverAnchors then S.RefreshMoverAnchors(ID) end
+    S.RefreshMoverAnchors(ID)
 end
 
 local function Paint(self, mismatch)

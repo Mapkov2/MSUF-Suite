@@ -44,7 +44,7 @@ end
 
 local function SessionChanged(active)
     local bridge = active and NS.HostBridge
-    if bridge and bridge.RefreshSuppressedEditElements then bridge.RefreshSuppressedEditElements() end
+    if bridge then bridge.RefreshSuppressedEditElements() end
     S.SetEditMode(active)
 end
 
@@ -60,7 +60,9 @@ local function EnsureSession(api)
         api.RegisterSessionListener("MSUFSuite", SessionChanged)
         sessionAPI = api
     end
-    if api.IsActive and api.IsActive() then SessionChanged(true) end
+    -- Joining an existing session only synchronizes the mover. Claims refresh
+    -- when made and on session entry, not again for each registered element.
+    if api.IsActive and api.IsActive() then S.SetEditMode(true) end
 end
 
 -- Ordinary movers also work when the host only provides the basic Edit Mode API.

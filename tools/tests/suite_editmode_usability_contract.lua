@@ -65,8 +65,9 @@ do
     local wasActive = MSUF_EditModeAPI.IsActive
     MSUF_EditModeAPI.IsActive = function() return true end
     MSUF_EditModeAPI.GetCapabilities = function() return { choiceControls = true, positionFields = true } end
-    for _, bridge in ipairs({ false, {}, { FrameAnchors = function() return nil end } }) do
-        NS.HostBridge = bridge or nil
+    local previousHost = MSUF_NS
+    local function CheckFallback(host)
+        MSUF_NS = host
         assert(S.RegisterOwnedMover(id, "bar", { label = "Bar", xKey = "x", yKey = "y",
             getFrame = function() return frame end, point = "CENTER" }))
         assert(S.editMode, "registration while editing lost the active session")
@@ -80,7 +81,45 @@ do
         S.UnregisterEditElements(id)
         assert(not records["MSUFSuite.legacy/bar"] and configs[id].frameAnchor == "target", "lost selection or stale mover")
     end
-    NS.HostBridge, MSUF_EditModeAPI.GetCapabilities = nil, nil
+
+    -- A minimal Edit Mode host can register before Suite bridge services are available.
+    for _, bridge in ipairs({ false, {}, { FrameAnchors = function() return nil end } }) do
+        NS.HostBridge = bridge or nil
+        CheckFallback(nil)
+    end
+    -- Action bars and CDM can load the base bridge without its optional anchor extension.
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridge.lua"))("MSUF_Suite", NS)
+    CheckFallback(nil)
+    assert(loadfile(root .. "/MSUF_Suite/Core/HostBridgeAnchors.lua"))("MSUF_Suite", NS)
+    local function Partial(missing)
+        local function Unexpected() error("incomplete host took the anchor without " .. missing) end
+        local registry = { AnchorParent = Unexpected, IsAnchorTarget = Unexpected,
+            HasAnchors = Unexpected, RefreshAnchor = Unexpected }
+        registry[missing] = nil
+        return { MSUF_EM2 = { Registry = registry } }
+    end
+    for _, host in ipairs({ false, {}, { MSUF_EM2 = { Registry = {} } },
+        Partial("AnchorParent"), Partial("IsAnchorTarget"), Partial("HasAnchors"), Partial("RefreshAnchor") }) do
+        CheckFallback(host or nil)
+    end
+    -- A missing provider at first use must not disable later attachments.
+    local marker = {}
+    MSUF_NS = { MSUF_EM2 = { Registry = {
+        AnchorParent = function(_, key) return key == "target" and marker or UIParent end,
+        IsAnchorTarget = function(key) return key == "target" end,
+        HasAnchors = function() return frame.suiteAnchorParent ~= nil end,
+        RefreshAnchor = function() end,
+    } } }
+    assert(S.RegisterOwnedMover(id, "bar", { label = "Bar", xKey = "x", yKey = "y",
+        getFrame = function() return frame end, point = "CENTER" }))
+    local bar = records["MSUFSuite.legacy/bar"]
+    local choice = bar.extraControls[3]
+    assert(choice and choice.id == "frameAnchor" and choice.get() == "target", "late service lost the saved picker")
+    assert(S.MoverParent(frame, configs[id].frameAnchor, "CENTER") == marker, "late anchor service ignored")
+    assert(S.MoverParent(frame) == UIParent and not frame.suiteAnchorParent, "late anchor was not released")
+    S.session(false)
+    S.UnregisterEditElements(id)
+    MSUF_NS, MSUF_EditModeAPI.GetCapabilities = previousHost, nil
     MSUF_EditModeAPI.IsActive = wasActive
     S.states[id], S.instances[id], S.catalog[id], configs[id] = nil, nil, nil, nil
 end
@@ -185,12 +224,29 @@ do
     S.RefreshEditMover("later")
     assert(S.session and not records["MSUFSuite.later/bar"], "a module that started without a mover hears no Edit Mode entry")
     added = true
-    local refreshed = 0
-    NS.HostBridge = { RefreshSuppressedEditElements = function() refreshed = refreshed + 1 end }
+    local oldEM, record, refreshed = MSUF_EM2, {}, 0
+    S.SuppressHostElement("later", "Blizzard.Minimap", true)
+    MSUF_EM2 = { ExternalElements = { GetRecord = function(key)
+        assert(key == "Blizzard.Minimap")
+        refreshed = refreshed + 1
+        return record
+    end } }
+    -- The entry callback registers a new mover while the host already reports active.
+    local wasActive = MSUF_EditModeAPI.IsActive
+    MSUF_EditModeAPI.IsActive = function() return true end
     S.session(true)
-    assert(refreshed == 1, "Edit Mode skipped host suppression refresh")
+    MSUF_EditModeAPI.IsActive = wasActive
+    assert(refreshed == 1 and not record.isEnabled(), "host suppression must refresh once on entry")
     assert(records["MSUFSuite.later/bar"], "Edit Mode entry did not register the mover added outside it")
     S.session(false)
+    assert(refreshed == 1, "Edit Mode exit refreshed host suppression")
+    record = {}
+    S.session(true)
+    assert(refreshed == 2 and not record.isEnabled(), "recreated host element escaped suppression on re-entry")
+    S.session(false)
+    S.SuppressHostElement("later", "Blizzard.Minimap", false)
+    assert(record.isEnabled(), "the released host element stayed suppressed")
+    MSUF_EM2 = oldEM
 end
 
 -- The host seam: the settings caption names the module's page; a locked element names where its
