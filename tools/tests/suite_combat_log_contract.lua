@@ -228,4 +228,36 @@ module:Enable()
 module.active = false
 module:Disable()
 assert(logOn and #calls == writes, "switching the helper off stopped the player's own log")
+
+-- Only leaving selected content starts the delay. Edits use the original deadline.
+logOn, instanceType, events, module.active = false, "none", {}, true
+module.config.stopPolicy, module.config.chatNotice = 2, false
+module:Enable()
+Place("raid", 14)
+Place("none")
+local scheduled, notices = waits, #messages
+clock.Frame(25)
+module.config.chatNotice = true
+module:Refresh()
+clock.Frame(4)
+module.config.pvp = true
+module:Refresh()
+assert(logOn, "a settings edit stopped logging early")
+clock.Frame(1)
+assert(not logOn and waits == scheduled, "chat notices moved the delayed stop past 30 seconds")
+assert(#messages == notices + 1 and messages[#messages] == "Combat logging stopped.")
+
+-- A refresh with unreadable state must still discard the previous stop.
+for _, unknownZone in ipairs({ true, false }) do
+    Place("raid", 14)
+    Place("none")
+    assert(module.stopJob:Pending())
+    if unknownZone then instanceType = secret else logOn = secret end
+    module:Refresh()
+    instanceType, logOn = "none", true
+    clock.Frame(30)
+    assert(logOn, "an unreadable refresh left a stale stop armed")
+end
+module.active = false
+module:Disable()
 print("Combat logging: event routing, difficulty choices, ownership, timer and manual override passed")

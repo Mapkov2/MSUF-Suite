@@ -115,11 +115,12 @@ local function ScheduleStop(self)
     self.stopJob:Request()
 end
 
+local UNREADABLE = "unreadable"
 local function Evaluate(self)
     local wanted = Decision(self.config)
-    if wanted == nil then return end
+    if wanted == nil then return UNREADABLE end
     local current = LoggingState()
-    if current == nil then return end
+    if current == nil then return UNREADABLE end
     if wanted then
         StartLogging(self, current)
         return
@@ -145,8 +146,8 @@ local function Evaluate(self)
 end
 
 function M:Refresh()
-    CancelStop(self)
-    Evaluate(self)
+    -- An unreadable refresh cannot confirm the old stop under the new settings.
+    if Evaluate(self) == UNREADABLE then CancelStop(self) end
 end
 
 function M:Enable()
