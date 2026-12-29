@@ -578,24 +578,24 @@ function AdapterKit.Reconcile(context, target, spec)
     return AttachWith(NS.Surface.Ensure, context, target, spec, nil, true)
 end
 
--- Camelot LargeSideTabButtonTemplate pads the right edge. Follow the
--- native icon and pressed offset instead of the off-centre tab bounds.
-local fittedSideTabs = AdapterKit.WeakSet()
-
 local function AnchorAround(region, icon, outset)
     region:ClearAllPoints()
     region:SetPoint("TOPLEFT", icon, "TOPLEFT", -outset, outset)
     region:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", outset, -outset)
 end
 
+-- Camelot LargeSideTabButtonTemplate pads the right edge. Follow the
+-- native icon and pressed offset instead of the off-centre tab bounds.
+-- A paint with another inset anchors fill and edge to the tab again.
 function AdapterKit.FitSideTab(tab, surface)
-    if type(surface) ~= "table" or fittedSideTabs[tab] == surface then return end
+    if type(surface) ~= "table" then return end
     local icon = Field(tab, "Icon")
     if not icon or not surface.fill or not surface.edge then return end
+    local _, anchor = Safety.Call(surface.fill, "GetPoint", 1)
+    if Public(anchor) and anchor == icon then return end
     AnchorAround(surface.fill, icon, 2)
     AnchorAround(surface.edge, icon, 1)
     surface.edge:SetDrawLayer("OVERLAY", 2)
-    fittedSideTabs[tab] = surface
 end
 
 -- An owned tinted ring covers the stone/gold border baked into native portraits.

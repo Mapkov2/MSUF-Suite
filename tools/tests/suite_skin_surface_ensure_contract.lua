@@ -540,6 +540,42 @@ for _, file in ipairs({ "Adapters/AdapterKit.lua", "Adapters/Commerce.lua", "Ada
     local override = file == "Adapters/PaperDollChrome.lua" and os.getenv("SUITE_ENSURE_CHROME_OVERRIDE")
     assert(loadfile(override or root .. "/MSUF_Suite_Skin/" .. file))("MSUF_Suite_Skin", NS)
 end
+-- A Forever side tab's tile sits around its icon. The character window's tab row
+-- (Forever Glass) paints the same surface with another inset, which anchors it to
+-- the tab again; back on the rail the tile must return to the icon.
+do
+    local counted = NS.Surface
+    NS.Surface = Surface
+    local Kit, tab, state = NS.AdapterKit, Target(), { surfaces = {} }
+    local rail = Kit.SurfaceSpec("navigation", 5, 1, false)
+    local row = { role = "navigation", fillVisible = false, border = 0, radius = 2, inset = 0 }
+    local places = 0
+    function tab:CreateTexture()
+        local texture = Texture()
+        function texture:ClearAllPoints() places, self.points = places + 1, {} end
+        function texture:SetPoint(...)
+            self.points = self.points or {}
+            self.points[#self.points + 1] = { ... }
+        end
+        function texture:GetPoint(index) return unpack(self.points[index]) end
+        return texture
+    end
+    tab.Icon = Texture()
+    local function Rail(step)
+        local attached, surface = Kit.Ensure(state, tab, rail)
+        Kit.FitSideTab(tab, surface)
+        Check(attached and surface.fill.points[1][2] == tab.Icon and surface.edge.points[1][2] == tab.Icon,
+            step .. ": the side tab's tile covers the whole padded tab")
+        return surface
+    end
+    Rail("first paint")
+    places = 0
+    Rail("repeat")
+    Check(places == 0, "an unchanged side tab placed its tile again")
+    Check(Surface.Ensure(tab, row).fill.points[1][2] == tab, "the tab row left its tile on the icon")
+    Rail("back from the tab row")
+    NS.Surface = counted
+end
 -- Auction House rows Blizzard initializes while scrolling.
 local callbacks = {}
 local scrollBox = Target()
