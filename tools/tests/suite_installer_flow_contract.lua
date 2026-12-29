@@ -842,8 +842,9 @@ local function Existing(t)
     local row = frame.existing.rows[2]
     Check(row.caption:GetText() == "Raid" and not frame.next:IsEnabled(), "a missing row or Next without a choice")
     Click(row)
-    local source = frame.layoutPreview.source
-    Check(#t.drawn == 1 and source.profile == t.suite.Database.GetProfile("Raid") and source.frames.saved == "raid", "Raid is not shown")
+    local source, stored = frame.layoutPreview.source, t.suite.Database.GetProfile("Raid")
+    Check(#t.drawn == 1 and source.frames.saved == "raid" and source.profile ~= stored
+        and Equal(source.profile.suite.modules, t.suite.ProfileIO.PrepareTable(stored, false).suite.modules), "Raid is not shown")
     Check(Equal(Saved(t.suite), before), "looking at a profile changed something")
     MSUF_SwitchProfile = function() return false, "refused" end
     Click(frame.next)

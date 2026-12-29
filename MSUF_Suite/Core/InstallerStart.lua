@@ -406,6 +406,16 @@ local function ProfileRow(existing, index)
     return row
 end
 
+-- A profile nobody uses still holds the settings of the release it was last active with. The preview draws an
+-- up-to-date copy, as for a pasted text; the profile itself is upgraded only when it is used.
+local function Prepared(existing)
+    local stored = Suite.Database.GetProfile(existing.chosen)
+    if existing.stored ~= stored then
+        existing.stored, existing.prepared = stored, stored and Suite.ProfileIO.PrepareTable(stored, false) or nil
+    end
+    return existing.prepared
+end
+
 local function PaintExisting(window)
     local existing, names = window.existing, Suite.SuiteProfiles.Names()
     local active = Suite.HostBridge.ActiveFrameProfileName()
@@ -424,7 +434,7 @@ local function PaintExisting(window)
     window.next.caption:SetText(Text("Use this profile"))
     existing.plan:SetText(chosen and Text('This character then uses "%s". No profile is changed or deleted.'):format(chosen) or "")
     if not chosen then return false end
-    Suite.InstallerPreview.ShowProfile(window, Suite.Database.GetProfile(chosen), Suite.HostBridge.FrameProfile(chosen))
+    Suite.InstallerPreview.ShowProfile(window, Prepared(existing), Suite.HostBridge.FrameProfile(chosen))
     window.dockTitle:SetText(chosen)
     window.dockText:SetText(Text("This is how the profile looks on your screen. Nothing has changed yet."))
     return true
@@ -447,6 +457,7 @@ function Start.Reset(window, unanswered)
     window.import.box:SetText("")
     window.startView = "ways"
     window.existing.chosen, window.import.asking = nil, unanswered == true
+    window.existing.stored, window.existing.prepared = nil, nil
 end
 
 local HEADS = {

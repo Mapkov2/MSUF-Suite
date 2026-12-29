@@ -75,13 +75,21 @@ for _, forever in ipairs({ false, true }) do
         Check(MSUF_ActiveProfile == "Default" and DB.GetActiveProfileName() == "Default", "failed selection changed active profile")
         Check(suite.RootDB.installation == receipt, "selection changed account receipt")
     end
+    -- Raid was last used with a release that did not know this setting yet.
+    local texts = beforeRaid.suite.modules.dataTexts
+    texts.separatorLength, texts.bar1Enabled, beforeRaid.suite.revision = nil, true, beforeRaid.suite.revision - 1
     row.scripts.OnClick(row)
     Pending("looking at a profile already used it")
     Check(window.existing.chosen == "Raid" and window.next:IsEnabled()
         and window.next.caption:GetText() == suite.Text("Use this profile"), "a chosen profile cannot be used")
     local shown = window.layoutPreview.source
-    Check(window.layoutPreview:IsShown() and shown.profile == beforeRaid and shown.frames == frames,
-        "the preview does not show the chosen profile")
+    Check(window.layoutPreview:IsShown() and shown.frames == frames and shown.profile.suite.modules.chat.enabled == false
+        and shown.profile.suite.modules.dataTexts.bar1Enabled, "the preview does not show the chosen profile")
+    Check(suite.DataTextEffectiveStyle(shown.profile.suite.modules.dataTexts, 1).separatorLength
+        == suite.SuiteCatalog.dataTexts.rules.separatorLength.default, "the preview draws an older profile without its new settings")
+    Check(texts.separatorLength == nil and beforeRaid.suite.revision < suite.Suite.MigrationRevision, "looking at a profile changed it")
+    I.Refresh()
+    Check(window.layoutPreview.source.profile == shown.profile, "a repaint reads the chosen profile again")
     local function Refused(message)
         window.next.scripts.OnClick(window.next)
         Pending(message)
