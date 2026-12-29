@@ -174,8 +174,8 @@ local function EditorLayout(body, width)
 end
 
 -- The guided paging editor in `body` (the Page switching part's inline row,
--- below the bar's manual paging text). Returns the bottom y; resize(bottom)
--- follows a status text that grows or shrinks.
+-- below the bar's manual paging text). Returns the bottom y; resize(bottom, browsed)
+-- follows a status text that grows or shrinks (browsed: by another trigger, without a write).
 function Page.Editor(ctx, body, selected, width, resize)
     width = math.max(240, width or 410)
     local y, cell, targetX, targetY = EditorLayout(body, width)
@@ -214,7 +214,7 @@ function Page.Editor(ctx, body, selected, width, resize)
             if not labels[value] then return end
             trigger = value
             target:SetValue(TargetPage())
-            Refresh()
+            Refresh(true)
         end, P.Meta(PAGE, ID, "paging.trigger", "ephemeral", SECTION))
     target = M.BindDropdownAt(ctx, body, Tr("Switch to page"), targetX, targetY,
         function() return ChoicesFor(selected()) end, cell, TargetPage, SetPage,
@@ -226,7 +226,7 @@ function Page.Editor(ctx, body, selected, width, resize)
     if W.SetControlDisabledReason then W.SetControlDisabledReason(target, function() return older.reason end) end
     local status = P.Text(body, "", 16, statusY, width)
     local lastBottom
-    function Refresh()
+    function Refresh(browsed)
         local enabled = Enabled() and true or false
         local top = older:Paint(Page.OlderKey(selected(), trigger), statusY)
         W.SetControlEnabled(condition, enabled)
@@ -237,7 +237,7 @@ function Page.Editor(ctx, body, selected, width, resize)
         local bottom = top - math.max(14, math.ceil(status:GetStringHeight() or 14))
         if lastBottom ~= bottom then
             lastBottom = bottom
-            if resize then resize(bottom) end
+            if resize then resize(bottom, browsed) end
         end
     end
     M.TrackRefresh(ctx, Refresh)

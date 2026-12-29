@@ -464,11 +464,20 @@ end
 
 local function PagingRules(env, row, spec)
     local y = Own(env, row, spec, 0) - 4
-    local holder = CreateFrame("Frame", nil, row.frame)
+    local holder, bottom = CreateFrame("Frame", nil, row.frame), nil
     holder:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, y)
     holder:SetSize(env.controlWidth + 16, 160)
-    local bottom = P.ActionBarPagingPage.Editor(env.ctx, holder, Adapter.Bar, env.controlWidth) or -150
-    holder:SetHeight(-bottom + 4)
+    -- The row grows and shrinks with its status text. The panel's own refresh places its rows again; browsing the
+    -- triggers writes nothing, so nothing else would.
+    P.ActionBarPagingPage.Editor(env.ctx, holder, Adapter.Bar, env.controlWidth, function(now, browsed)
+        if row.height then
+            row.height = row.height + bottom - now
+            row.frame:SetHeight(row.height)
+        end
+        bottom = now
+        holder:SetHeight(-bottom + 4)
+        if browsed then env.ui.mod.allSettings.Layout(env.ui, env.ui.mod.allSettings.Current(env.ui)) end
+    end)
     return y + bottom - 4
 end
 

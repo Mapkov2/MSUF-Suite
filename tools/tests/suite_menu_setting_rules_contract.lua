@@ -155,6 +155,35 @@ do
     P.S.ModuleState(ID).edited = nil
     assert(M.SyncExternalHistoryState())
     assert(Pick(VIS.MOUSEOVER) == 0 and not P.Edited(ID, "globalVisibility"), "picking a mode every bar follows counts as a change")
+
+    -- The status under the page rules has a line per rule: its row and the sections below follow it, down and up.
+    local stringHeight = methods.GetStringHeight
+    function methods:GetStringHeight()
+        local _, breaks = tostring(self:GetText() or ""):gsub("\n", "")
+        return 14 * (breaks + 1)
+    end
+    P.SetMany(ID, { bar1Paging = "", pageShift = 2, bar9Visibility = VIS.NEVER })
+    mod.adapter.SetScope("bar1")
+    local paging = Row("bar1Paging")
+    local panel, height = mod.allSettings.Current(ui), paging.height
+    local start = panel.height - height
+    local function Grown(lines, action)
+        F.mw:RunTimers(1000)
+        assert(paging.height == height + lines and paging.frame:GetHeight() == paging.height, action .. ": the row does not fit its text")
+        assert(panel.height == start + paging.height, action .. ": the sections below stayed")
+    end
+    P.Set(ID, "bar1Paging", "[mod:ctrl] 8; [mod:alt] 9; [combat] 10")
+    Grown(3 * 14, "three more rules")
+    -- Browsing to another trigger drops the link to the older Shift row.
+    for _, holder in ipairs(paging.frame.children) do
+        for _, field in ipairs(holder.children) do
+            if field.value == "[mod:shift]" then field._msuf2OnValueChanged("[mod:ctrl]") end
+        end
+    end
+    Grown(3 * 14 - 20, "another trigger")
+    P.Set(ID, "bar1Paging", "")
+    Grown(-20, "no more rules")
+    methods.GetStringHeight = stringHeight
 end
 
 -- Damage meter: the shadow settings serve every text, so a text with a shadow of its own opens them.
