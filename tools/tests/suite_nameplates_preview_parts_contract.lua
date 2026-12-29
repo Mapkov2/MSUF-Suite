@@ -1,5 +1,5 @@
 -- The Nameplates preview and its settings show what the plates do: which parts a name-only plate keeps, which shared
--- settings act while only some plate types have a Suite look.
+-- settings act while only some plate types have a Suite look, and which setting a right-click on a part opens.
 -- Runs the page in MSUF 8.0's menu on both clients.
 local root = assert(arg[1]):gsub("\\", "/")
 local OpenPage = assert(loadfile(root .. "/tools/tests/nameplates_page_fixture.lua"))(root)
@@ -61,8 +61,46 @@ local function SharedCastSettings(P, flavor)
     assert(#Locked(nil, "friendly") == #shared, flavor .. ": Blizzard's look on every type leaves cast settings open")
 end
 
+-- A right-click on any part opens its settings at a setting of that part, also when the part moves up and down only
+-- (class resource, PvP marker), is a custom aura group, or has nothing but a height (its duration bar).
+local function RightClick(mw, P, flavor)
+    local Nav, Display, Stored = P.NameplatesNav, P.Suite.NameplateAuraDisplay, P.NameplatesRegistry.Stored
+    local reveal, opened = Nav.Reveal, nil
+    Nav.Reveal = function(key, opts)
+        local found = reveal(key, opts)
+        opened = found and key or opened
+        return found
+    end
+    for _, scope in ipairs({ "enemy", "friendly" }) do
+        assert(P.NameplatesWorkspace.Open(scope))
+        local ui, aura = P.NameplatesWorkspace.ui.preview, Display.Prefix(Display.Scope(scope), Display.Containers[1])
+        local element = scope .. "." .. Display.Containers[1].element
+        assert(P.SetMany(ID, { [Stored(scope, "targetClassResource")] = true, [Stored(scope, "nameplateObjectives")] = true,
+            [aura .. "Visible"] = true, [aura .. "DurationBar"] = true }))
+        ui.compact = false
+        mw:RunTimers(1000)
+        ui:Paint()
+        local expected = { [scope .. ".classResource"] = Stored(scope, "targetClassResourceY"),
+            [scope .. ".pvpMarker"] = Stored(scope, "nameplateMarkerY"),
+            [element] = aura .. "OffsetX", [element .. "DurationBar"] = aura .. "DurationBarHeight" }
+        for _, handle in ipairs(ui.handles) do
+            if handle:IsVisible() and handle._key:find(scope, 1, true) == 1 then
+                opened = nil
+                handle:Click("RightButton")
+                local want = expected[handle._key]
+                expected[handle._key] = nil
+                assert(opened and (not want or opened == want),
+                    ("%s: a right-click on %s opened %s"):format(flavor, handle._key, tostring(opened)))
+            end
+        end
+        assert(not next(expected), flavor .. ": the sample shows no " .. tostring(next(expected)))
+    end
+    Nav.Reveal = reveal
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local mw, P = OpenPage(flavor)
+    RightClick(mw, P, flavor)
     NameOnlyPower(mw, P, flavor)
     SharedCastSettings(P, flavor)
 end

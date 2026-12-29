@@ -64,8 +64,10 @@ local function Focus(ui, handle)
     -- Native aura filters and the soft-target switch are the action of these handles.
     -- Their offsets also belong to a status part, which would otherwise steal the right-click.
     if (kind or handle._key and handle._key:match("%.SoftTarget$")) and OpenSetting(key) then return end
-    if P.OpenNameplateStatusItem(ui.sampleKind, handle.keyX, ui.scope) then return end
-    if OpenSetting(key) then return end
+    -- A part without a setting of its own opens at its position, one that only has a size at that.
+    local position = handle.keyX or handle.keyY
+    if P.OpenNameplateStatusItem(ui.sampleKind, position, ui.scope) then return end
+    if OpenSetting(key or position or (P.NameplatesSize.Keys(handle))) then return end
     local section = ui.sections and ui.sections[handle.section]
     if handle._npSettingsTab then
         section = P.SelectNameplatesEnemyTab(handle._npSettingsTab) or section
