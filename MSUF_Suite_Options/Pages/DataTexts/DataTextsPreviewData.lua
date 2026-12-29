@@ -140,9 +140,9 @@ function Data.Layout(entries, config, bar, style, pixel, screenLength)
         end
         total = total + entry.length
     end
-    if fit and not config[prefix .. "FullScreen"] then
-        length = Data.Snap(math.min(900, math.max(length, total + inset + gaps)), pixel)
-    end
+    -- Fit text: the length the text needs, which no smaller Width takes from the bar.
+    entries.least = fit and not config[prefix .. "FullScreen"] and total + inset + gaps or nil
+    if entries.least then length = Data.Snap(math.min(900, math.max(length, entries.least)), pixel) end
     local ratio = math.max(0, length - inset - gaps) / math.max(1, total)
     local center
     for i, entry in ipairs(entries) do

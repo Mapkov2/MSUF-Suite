@@ -18,23 +18,27 @@ P.DataTextsShellPreview = ShellPreview
 local function Rule(key) return key and P.catalog[ID].rules[key] or nil end
 
 -- Rounds to the rule's step and keeps it in range; pulls to the Look value within tolerance.
-local function Clamp(key, value, free, tolerance)
+-- least: the smallest value the element is drawn with, above the rule's own minimum.
+local function Clamp(key, value, free, tolerance, least)
     local rule = Rule(key)
     if not (rule and value) then return value end
     local step = rule.step or 1
     value = math.floor(value / step + 0.5) * step
     local low, high = rule.min or value, rule.max or value
+    if least then low = math.min(high, math.max(low, math.ceil(least / step) * step)) end
     local limited = value <= low or value >= high
     value = math.max(low, math.min(high, value))
     local look = not free and P.PreviewSnap.Enabled() and P.EditorShell.Module(ID).rows.LookValue(key)
     local onLook = false
-    if type(look) == "number" and math.abs(look - value) <= (tolerance or 0) then value, onLook = look, true end
+    if type(look) == "number" and math.abs(look - value) <= (tolerance or 0) and not (least and look < low) then
+        value, onLook = look, true
+    end
     return value, limited, onLook
 end
 
 local function Write(values) return P.SetMany(ID, values) end
 
-local function SampleSpec()
+local function SampleSpec(preview)
     local bar = P.DataTextsShell.PreviewBar()
     if not bar then return nil end
     local prefix = "bar" .. bar
@@ -45,11 +49,23 @@ local function SampleSpec()
     if vertical then wKey, hKey = hKey, wKey end
     local axes = full and (vertical and "x" or "y") or "xy"
     if axes == "x" then hKey = nil elseif axes == "y" then wKey = nil end
+    -- Fit text draws the bar at least as long as its text: a drag starts at that length, not at a shorter saved one.
+    local function Least(key) return key == prefix .. "Width" and preview.entries and preview.entries.least or nil end
+    local function Read(key)
+        local least, value = Least(key), key and P.Get(ID, key) or nil
+        return least and math.min(Rule(key).max, math.max(value, least)) or value
+    end
+    -- The size each axis of a drag starts with: one the drag does not change keeps its saved value.
+    local startW, startH
     return { usesAlt = true, mode = "wh", apart = true, axes = axes, grow = { .5, .5 },
-        read = function() return wKey and P.Get(ID, wKey) or nil, hKey and P.Get(ID, hKey) or nil end,
+        read = function()
+            local w, h = Read(wKey), Read(hKey)
+            startW, startH = Clamp(wKey, w, true, 0, Least(wKey)), Clamp(hKey, h, true, 0, Least(hKey))
+            return w, h
+        end,
         clamp = function(a, b, free, tolerance)
-            local w, wLimit, wLook = Clamp(wKey, a, free, tolerance)
-            local h, hLimit, hLook = Clamp(hKey, b, free, tolerance)
+            local w, wLimit, wLook = Clamp(wKey, a, free, tolerance, Least(wKey))
+            local h, hLimit, hLook = Clamp(hKey, b, free, tolerance, Least(hKey))
             return w, h, wLimit or hLimit, wLook or hLook
         end,
         text = function(a, b)
@@ -58,9 +74,9 @@ local function SampleSpec()
         end,
         write = function(a, b)
             local values = {}
-            if wKey and a then values[wKey] = a end
-            if hKey and b then values[hKey] = b end
-            return Write(values)
+            if wKey and a and a ~= startW then values[wKey] = a end
+            if hKey and b and b ~= startH then values[hKey] = b end
+            return next(values) ~= nil and Write(values)
         end }
 end
 
@@ -148,7 +164,7 @@ local function Selected(ui)
         if button then return button, UniformSpec(ScopeKey("fontSize"), "scale", "Text size %d") end
         return nil
     end
-    if key == nil and bar and preview.sample and preview.sample:IsShown() then return preview.sample, SampleSpec() end
+    if key == nil and bar and preview.sample and preview.sample:IsShown() then return preview.sample, SampleSpec(preview) end
 end
 
 -- Puts the grips on the element the inspector selected (after every selection change and paint).

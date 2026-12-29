@@ -171,6 +171,67 @@ local width, height = spec.clamp(503, 31, true, 0)
 assert(width == 505 and height == 31, "the bar width did not snap to its step")
 assert(spec.write(width, height) and config.bar2Width == 505 and config.bar2Height == 31, "the grips did not write bar 2")
 assert(config.bar1Width ~= 505, "the grips wrote another bar")
+-- Fit text draws a bar as long as its text needs: a drag starts at that length, ends there at the least, and the bar
+-- then keeps the length the drag showed. A drag of the thickness alone leaves the saved length as it is. All through
+-- the page's own grips.
+do
+    local env, source, before = F.env, P.Suite.DataTextSourceIndex, {}
+    local values = { bar2Layout = P.Suite.DataTextLayout.FIT, bar2Width = 180, bar2Height = 28, bar2Vertical = false }
+    for slot = 1, 12 do values["bar2Slot" .. slot] = slot <= 2 and source.durability or source.none end
+    for key in pairs(values) do before[key] = config[key] end
+    local cursor, pressed, modifier = env.GetCursorPosition, env.IsMouseButtonDown, env.IsAltKeyDown
+    local x, y, down = 0, 0, false
+    env.GetCursorPosition = function() return x, y end
+    env.IsMouseButtonDown = function() return down end
+    env.IsAltKeyDown = function() return true end
+    for _, vertical in ipairs({ false, true }) do
+        local name = vertical and "a vertical bar: " or "a horizontal bar: "
+        local function Size()
+            local width, height = ui.preview.sample:GetSize()
+            if vertical then return height, width end
+            return width, height
+        end
+        -- Drags a corner so that the length and the thickness would change by that much; returns the size it showed.
+        local function Drag(length, thickness)
+            Spec(nil)
+            local grip
+            for _, one in ipairs(ui.dataTextGrips.grips) do
+                if one:IsShown() and one.gx ~= .5 and one.gy ~= .5 then grip = one end
+            end
+            assert(grip, name .. "no corner grip")
+            local scale = ui.preview.sample:GetEffectiveScale()
+            local width, height = length, thickness
+            if vertical then width, height = thickness, length end
+            x, y, down = 500, 500, true
+            grip:GetScript("OnMouseDown")(grip, "LeftButton")
+            x, y = x + width * scale * (grip.gx - .5), y + height * scale * (grip.gy - .5)
+            grip:GetScript("OnUpdate")(grip)
+            local first, second = Size()
+            down = false
+            grip:GetScript("OnMouseUp")(grip, "LeftButton")
+            mw:RunTimers(200)
+            return first, second
+        end
+        values.bar2Vertical = vertical
+        assert(P.S.SetMany(ID, values))
+        mw:RunTimers(200)
+        Spec(nil)
+        local text = Size()
+        assert(text > 200 and text < 850, "the sample text is " .. text .. " long")
+        assert((select(2, Drag(0, 12))) > 28 and config.bar2Height > 28, name .. "the thickness did not follow its grip")
+        assert(config.bar2Width == 180 and Size() == text, name .. "a drag of the thickness saved the length " .. config.bar2Width)
+        for _, length in ipairs({ 45, -300 }) do
+            local shown = Drag(length, 0)
+            assert(Size() == shown and config.bar2Width == shown,
+                ("%sshowed %s, went to %s and saved %s"):format(name, shown, Size(), config.bar2Width))
+        end
+        assert(config.bar2Width >= text and config.bar2Width < text + 5, name .. "a drag below the text saved " .. config.bar2Width)
+    end
+    env.GetCursorPosition, env.IsMouseButtonDown, env.IsAltKeyDown = cursor, pressed, modifier
+    assert(P.S.SetMany(ID, before))
+    mw:RunTimers(200)
+    spec = Spec(nil)
+end
 -- A full-screen bar keeps its length; a vertical bar draws the length upright.
 assert(P.S.Set(ID, "bar2FullScreen", true))
 assert(Spec(nil).axes == "y", "a full-screen bar offered its length")
