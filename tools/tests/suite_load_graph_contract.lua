@@ -34,6 +34,7 @@ else
     } }
     MSUF_PixelLayoutRegion = function(frame) return frame end
 end
+UIParent = { GetHeight = function() return 1080 end }
 CreateFrame = function()
     local frame = { events = {} }
     function frame:SetScript(_, callback) self.callback = callback end
