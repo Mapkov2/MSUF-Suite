@@ -1,5 +1,6 @@
 -- The reset arrow of the Skinning page, on the opened page with the real skin engine:
--- a color set back to the style's own brings the names of the style and its palette back.
+-- a color set back to the style's own brings the names of the style and its palette back,
+-- and the arrow's tooltip names the value a click writes.
 --   lua suite_skinning_reset_contract.lua <suiteRoot>
 local root = assert(arg[1], "repository root required"):gsub("\\", "/"):gsub("/$", "")
 local host = root .. "/../MidnightSimpleUnitFrames-8.0"
@@ -69,10 +70,15 @@ local function Open(flavor)
     end
     assert(skin.Theme.ApplyLook(style, true))
     skin.DB.menuEdits = nil
+    local tips, addTooltip = {}, M.AddTooltip
+    M.AddTooltip = function(widget, title, body, ...)
+        tips[widget] = body
+        return addTooltip(widget, title, body, ...)
+    end
     local mod = P.EditorRegistry.Module("skinning")
     assert(M.SelectPage(mod.page), "the Skinning page did not open")
     mw:RunTimers(500)
-    return { flavor = flavor, P = P, M = M, mod = mod, skin = skin, style = style, Store = P.SkinningStore }
+    return { flavor = flavor, P = P, M = M, mod = mod, skin = skin, style = style, Store = P.SkinningStore, tips = tips }
 end
 
 local function Colors(w)
@@ -147,8 +153,46 @@ local function StyleNames(w)
     Reads(w.style, "style", "after the palette was reset")
 end
 
+-- The arrow's tooltip on a changed row, and the value its click then writes.
+local function TooltipValues(w)
+    local mod, Store = w.mod, w.Store
+    local function Names(key, set, text)
+        local before = { Store.Value(key) }
+        set()
+        w.P.Refresh()
+        assert(mod.nav.Reveal(key, { quiet = true }), "not revealed: " .. key)
+        local row = mod.allSettings.Current(mod.nav.ui).rowByKey[key]
+        assert(row.reset:IsShown(), w.flavor .. ": no reset arrow on " .. key)
+        local tip = w.tips[row.reset]()
+        assert(tip == "Default value: " .. text, ("%s: %s reads \"%s\", not %s"):format(w.flavor, key, tip, text))
+        row.reset:GetScript("OnClick")(row.reset)
+        for index, value in ipairs({ Store.Value(key) }) do
+            assert(value == before[index], w.flavor .. ": the arrow wrote another value to " .. key)
+        end
+    end
+    local function Edit(key, ...)
+        local values = { ... }
+        return function() Store.Row(key).set(unpack(values)) end
+    end
+    Names("skin:theme.windowOutline", Edit("skin:theme.windowOutline", 6), "0")
+    Names("skin:theme.windowFocusDimming", Edit("skin:theme.windowFocusDimming", false), "On")
+    local r, g, b = Store.Value("skin:color.accent")
+    Names("skin:color.accent", Edit("skin:color.accent", .9, .2, .1, 1),
+        ("#%02x%02x%02x"):format(math.floor(r * 255 + .5), math.floor(g * 255 + .5), math.floor(b * 255 + .5)))
+    Names("skin:theme.preset", Edit("skin:theme.preset", "ember"), "Same as style")
+    -- Dropdowns whose choices are listed when they open.
+    Names("skin:font.face", Edit("skin:font.face", "friz"), "Follow MSUF Fonts")
+    Names("skin:theme.artWindow", Edit("skin:theme.artWindow", w.skin.ArtworkWindows[2][1]), "Game menu (Esc)")
+    Names("skin:font.path", Edit("skin:font.path", "Interface\\AddOns\\Media\\Own.ttf"), "None")
+    if Store.ToastHere() then
+        assert(w.P.Set("bnetToast", "enabled", true))
+        Names("bnetToast:opacity", function() assert(w.P.Set("bnetToast", "opacity", 40)) end, "92")
+    end
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local w = Open(flavor)
     StyleNames(w)
+    TooltipValues(w)
 end
-print("Skinning resets: style and palette names")
+print("Skinning resets: style and palette names, tooltip values")

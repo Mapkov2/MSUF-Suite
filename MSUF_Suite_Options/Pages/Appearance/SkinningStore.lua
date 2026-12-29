@@ -170,6 +170,14 @@ local function ColorSnapshot(r, g, b, a)
     return table.concat({ r, g, b, a or 1 }, ",")
 end
 
+-- The value a reset writes to the key: a skin color as { r, g, b, a }.
+function Store.DefaultValue(key)
+    local rule, name = Store.ToastRule(key)
+    if rule then return P.LookValue(TOAST, name) end
+    local skin = Store.Loaded()
+    if skin then return (Default(skin, key)) end
+end
+
 function Store.ResetValues(key)
     local rule = Store.ToastRule(key)
     if rule then return Store.Value(key), rule.default, rule end

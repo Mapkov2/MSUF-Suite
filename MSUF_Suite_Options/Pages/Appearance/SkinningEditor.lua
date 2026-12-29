@@ -152,10 +152,23 @@ local function Reset(keys)
     return Store.Reset(skin, #toast > 0 and function() return P.ResetRules(TOAST, nil, nil, toast) ~= false end or nil)
 end
 
+-- A value's text as its control shows it: toast rules like any catalog rule, colors as hex digits, choices by name.
 local function Format(key, value)
     if value == nil then value = Store.Value(key) end
+    local rule, row = Store.ToastRule(key), Store.Row(key)
+    if rule then return P.EditorSettingRows.FormatValue(rule, value) end
+    if type(value) == "table" then
+        return ("#%02x%02x%02x"):format(math.floor(value[1] * 255 + 0.5), math.floor(value[2] * 255 + 0.5), math.floor(value[3] * 255 + 0.5))
+    end
+    -- A list, or a function that reads the list when the dropdown opens.
+    local choices = row and row.values
+    if choices and type(choices) ~= "table" then choices = choices() end
+    for _, choice in ipairs(choices or {}) do
+        if choice.value == value then return choice.text end
+    end
     if type(value) == "boolean" then return Tr(value and "On" or "Off") end
     if type(value) == "number" then return tostring(math.floor(value * 100 + 0.5) / 100) end
+    if value == "" then return Tr("None") end
     return value ~= nil and Tr(tostring(value)) or ""
 end
 
@@ -409,6 +422,7 @@ local function Install(mod)
     rows.Changed = function(key) return Changed(mod, key) end
     rows.Reset = Reset
     rows.ResetValues = Store.ResetValues
+    rows.LookValue = Store.DefaultValue
     rows.Format = Format
     -- The generic color proxy writes RGB. Keep the engine's full RGBA setter, picker and search identity.
     local plain = rows.PlainRows
