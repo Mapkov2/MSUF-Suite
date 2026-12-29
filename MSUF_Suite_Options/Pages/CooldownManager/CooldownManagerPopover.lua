@@ -303,11 +303,11 @@ local function NumberControls(row, x)
     end
 end
 
--- The label explains its row; a dimmed stack row also says why.
+-- The label explains its row; a dimmed row (row.dimmed is the reason) also says why.
 local STACK_DIM = "Needs \"Show active buff duration\"."
 local function LabelEnter(self)
     local row = self.row
-    ShowTip(self, row.label:GetText(), row.placeHelp or Tr(row.field.help), row.op and StackRule(row) or nil, row.dimmed and Tr(STACK_DIM) or nil)
+    ShowTip(self, row.label:GetText(), row.placeHelp or Tr(row.field.help), row.op and StackRule(row) or nil, row.dimmed and Tr(row.dimmed) or nil)
 end
 -- The glow color swatches. A stored color that is none of them (imported)
 -- shows as a ninth, selected swatch that names it; like any chosen swatch,
@@ -473,7 +473,7 @@ local function PaintRow(row, fields)
     row.label:SetTextColor(r, g, b)
     row.reset:SetShown(custom)
     -- Stack rows of a cooldown whose buff is not shown stay editable, dimmed.
-    row.dimmed = field.stack == true and not StacksShown(fields)
+    row.dimmed = field.stack == true and not StacksShown(fields) and STACK_DIM or nil
     local enabled = Page.GateSpellRow(row, fields, BarValue, BarSetting, pop.item)
     row:SetAlpha(enabled and not row.dimmed and 1 or 0.45)
     local kind = field.kind

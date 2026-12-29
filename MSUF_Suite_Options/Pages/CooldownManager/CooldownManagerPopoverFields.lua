@@ -242,6 +242,9 @@ local function Effective(fields, key, barSetting)
     if fields and fields[key] ~= nil then return fields[key] end
     return barSetting(key)
 end
+-- Where an added buff or debuff is tracked by its key (EntryFill.lua); rows of another specialization name no unit.
+local KEY_UNIT = { a = "player", d = "target", g = "group" }
+local TIMER_DIM = "Needs \"Track on\" set to \"Me\"."
 function Page.GateSpellRow(row, fields, barValue, barSetting, item)
     local key, enabled = row.field.key
     if key == "castUnit" or key == "castAny" then
@@ -258,6 +261,12 @@ function Page.GateSpellRow(row, fields, barValue, barSetting, item)
     elseif key == "readyResources" then
         enabled = Effective(fields, "readyGlow", barSetting)
             or not item and Effective(fields, "fullChargeGlow", barSetting)
+    elseif row.field.timer then
+        -- The runtime starts own timers only for what it tracks on you (AuraTimers.lua Classify).
+        local chosen, pop = fields and fields.auraUnit or 1, Page.popover
+        local unit = KEY_UNIT[CDM.EntryKind(pop.key)] or pop.unit
+        enabled = chosen == 2 or chosen == 1 and unit ~= "target" and unit ~= "both" and unit ~= "group"
+        row.dimmed = not enabled and TIMER_DIM or nil
     else
         return true
     end
@@ -267,9 +276,11 @@ function Page.GateSpellRow(row, fields, barValue, barSetting, item)
         row.on:SetEnabled(enabled)
         row.off:SetEnabled(enabled)
     else
-        row.minus:SetEnabled(enabled)
-        row.value:SetEnabled(enabled)
-        row.plus:SetEnabled(enabled)
+        if row.minus then
+            row.minus:SetEnabled(enabled)
+            row.value:SetEnabled(enabled)
+            row.plus:SetEnabled(enabled)
+        end
         if row.swatch then row.swatch:SetEnabled(enabled) end
         if row.edit then row.edit:SetEnabled(enabled) end
     end

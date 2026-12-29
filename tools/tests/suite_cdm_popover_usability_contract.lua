@@ -298,6 +298,50 @@ function tests.RENAME()
     world.Runtime.moved.b1, Page.ShortName, config.listsData = nil, shortName, lists
     config[c1.on], config[c1.name], config[ess.maxIcons], config[ess.overflow] = on, name, cap, route
 end
+-- The runtime runs a custom timer only for what it tracks on you (AuraTimers.lua Classify). Anywhere else its rows are dimmed
+-- and say why, a saved value stays in sight and can be reset, and "Track on: Me" makes them work.
+function tests.TIMER()
+    Page.spellSpecScope, config.spellsData = false, ""
+    local function Rows(unit, enabled, what)
+        tile.unit = unit
+        local rows = Open("bar", CDM.FAMILY.AURA).rows
+        for _, name in ipairs({ "timerDuration", "timerSpell" }) do
+            local row = rows[name]
+            local control = row.minus or row.edit
+            assert(row:IsShown() and (control.enabled ~= false) == enabled and (row.alpha == 1) == enabled,
+                name .. " for " .. what .. (enabled and " must work" or " must be dimmed"))
+            Fire(row.tip, "OnEnter")
+            local text = ""
+            for _, line in ipairs(world.Tooltip.lines) do text = text .. "|" .. tostring(line) end
+            assert((text:find('Needs "Track on" set to "Me".', 1, true) == nil) == enabled, name .. " for " .. what .. " explains itself: " .. text)
+            Fire(row.tip, "OnLeave")
+        end
+        return rows
+    end
+    Rows("player", true, "a buff on you")
+    Rows(nil, true, "a buff without a known unit")
+    assert(Page.SetSpellField(key, "timerDuration", 12))
+    for _, unit in ipairs({ "both", "group", "target" }) do Rows(unit, false, unit) end
+    local rows = Page.popover.rows
+    assert(rows.timerDuration.value.text == "12" and rows.timerDuration.reset.shown, "a saved timer is out of sight")
+    Fire(rows.timerDuration.reset, "OnClick")
+    assert(Page.SpellField(key, "timerDuration") == nil, "a dimmed timer cannot be reset")
+    assert(Page.SetSpellField(key, "auraUnit", 2))
+    Rows("target", true, "a debuff tracked on you")
+    assert(Page.SetSpellField(key, "auraUnit", 3))
+    Rows("player", false, "a buff tracked on the target")
+    -- Rows of another specialization carry no unit: the key of an added buff or debuff says where it is tracked.
+    for added, onYou in pairs({ a32645 = true, d32645 = false, g33206 = false }) do
+        tile.key = added
+        Rows(nil, onYou, added .. " in another specialization")
+        assert(Page.SetSpellField(added, "auraUnit", 2))
+        Rows(nil, true, added .. " tracked on you")
+        assert(Page.SetSpellField(added, "auraUnit", 3))
+        Rows(nil, false, added .. " tracked on the target")
+    end
+    Page.popover:Hide()
+    tile.key, tile.unit, config.spellsData = key, nil, ""
+end
 function tests.F01_step()
     local pop, row = SpecField("stackGlow", 5)
     for _ = 1, 5 do Fire(row.minus, "OnClick") end
@@ -812,7 +856,7 @@ function tests.SKIN()
     list.host:Hide()
     T.colors, M.CreateMenuPopupPanel, T.MenuCheck, T.PaintMenuCheck = oldColors, makePanel, check, paint
 end
-local order = { "SKIN", "RESET", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "RACIAL", "RENAME", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
+local order = { "SKIN", "RESET", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "RACIAL", "RENAME", "TIMER", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
     "U10", "U11", "U17" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end
