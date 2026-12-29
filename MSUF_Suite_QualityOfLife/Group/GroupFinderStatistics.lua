@@ -77,6 +77,9 @@ function Stats.Changed(id, status, old, config)
     end
     return true
 end
+local function Pending(status)
+    return status == "applied" or status == "invited"
+end
 function Stats.Start(config)
     for id in pairs(Stats.applications) do Stats.applications[id] = nil end
     local ids = C_LFGList.GetApplications()
@@ -90,7 +93,10 @@ function Stats.Start(config)
                 if S.PublicText(status) then
                     local record = New(id, identity)
                     record.status = status
-                    if config and config.history then record.entry = Stats.Previous(identity) end
+                    if config and config.history and Pending(status) then
+                        local entry = Stats.Previous(identity)
+                        if entry and Pending(entry.outcome) then record.entry = entry end
+                    end
                 end
             end
         end
@@ -144,7 +150,7 @@ function Stats.HistoryEnabled(enabled)
     for _, record in pairs(Stats.applications) do
         local entry = record.entry
         if entry and (record.terminal or recent[record.identity] ~= entry
-            or (entry.outcome ~= "applied" and entry.outcome ~= "invited")) then
+            or not Pending(entry.outcome)) then
             record.entry = nil
         end
     end

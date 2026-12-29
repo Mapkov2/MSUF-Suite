@@ -84,6 +84,34 @@ local function TestHistory()
     assert(h.session.applied == 3 and h.session.declined == 2 and h.session.cancelled == 1)
 end
 
+local function TestHistoryRestart()
+    local h, config = P.GroupFinderStatistics, { history = true, statistics = false }
+    C_LFGList.GetSearchResultInfo = function() return { partyGUID = "Party", activityIDs = { 1 } } end
+    local function restart(previous, id, status, expected)
+        assert(h.Changed(41, "applied", "none", config))
+        if previous ~= "applied" then assert(h.Changed(41, previous, "applied", config)) end
+        local row, head = h.Previous("Party"), db.applicationHistory.head
+        h.HistoryEnabled(false)
+        C_LFGList.GetApplications = function() return { id } end
+        C_LFGList.GetApplicationInfo = function() return id, status end
+        h.HistoryEnabled(true)
+        h.Start(config)
+        assert(h.Previous("Party") == row, "previous group must stay marked")
+        if status == "applied" then assert(h.Changed(id, "invited", status, config)) end
+        if status == "applied" or status == "invited" then
+            assert(h.Changed(id, "inviteaccepted", "invited", config))
+        else
+            assert(not h.applications[id].entry, "a closed application cannot resume a saved row")
+        end
+        assert(db.applicationHistory.head == head and row.outcome == expected, previous .. " -> " .. row.outcome)
+    end
+    restart("applied", 41, "applied", "accepted")
+    restart("invited", 41, "invited", "accepted")
+    restart("cancelled", 41, "applied", "cancelled")
+    restart("timedout", 62, "applied", "expired")
+    restart("applied", 41, "cancelled", "applied")
+end
+
 local function TestBonus()
     local difficulty, earned = 14, secret
     GetInstanceInfo = function() return "", "raid", difficulty, nil, nil, nil, nil, 2987 end
@@ -208,6 +236,7 @@ local function TestCopy()
     assert(not binding and not commands["/msufcopy"])
 end
 TestHistory()
+TestHistoryRestart()
 TestBonus()
 TestPrey()
 TestVantus()
