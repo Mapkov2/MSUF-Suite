@@ -41,7 +41,7 @@ Meta.HANDLES = {
             scale = "w*Scale",
             writes = "w*X += dW, w*Y -= dH while w*AnchorWindow = 1 (the game's grip keeps the top-left: "
                 .. "D.GripDown Window.lua:740-745, D.SaveGeometry :704-721); w*Height is ignored while Rows in raids "
-                .. "applies (the In a raid sample: width only)" },
+                .. "applies (in a raid and in its sample: width only)" },
         layer = { key = "w*Layer", base = "window frame (S.ApplyOwnedLayer Controller.lua:658-664)", auto = -1 } },
     screenWindow = { part = "window", window = true, screen = "BOTTOMRIGHT", editMode = true, when = "w*AnchorWindow=1",
         move = { x = "w*X", y = "w*Y" } },

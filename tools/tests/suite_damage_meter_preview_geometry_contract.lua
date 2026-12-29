@@ -59,9 +59,13 @@ local function Frame(kind, owner, width, height, x, y)
     frame:SetSize(width, height); frame:SetPoint("TOPLEFT", owner, "TOPLEFT", x or 0, y or 0)
     return frame
 end
+local inRaid = false
 -- The sample kind the page asked for: "hover" draws the hover tooltip (as the runtime's HoverTip).
 local function Sample(win, parent, kind)
     win.previewSample = kind
+    -- Rows in raids decide the height in the raid sample and while the player is in a raid (D.RaidRows).
+    local rows = (inRaid or kind == "raid") and c["w" .. win.index .. "RaidRows"] or 0
+    win.raidRows = rows > 0 and rows or nil
     win.tipShown = kind == "hover" and c.hoverTooltip == true
     if win.tipShown then win.sampleTip = win.sampleTip or Frame("Frame", parent, 260, 90) end
     if win.sampleTip then win.sampleTip:SetShown(win.tipShown) end
@@ -76,7 +80,7 @@ P.S.DamageMeterDrawMenuPreview = function(parent, index, details, kind)
         win.previewTimerShown, win.detailsSample = c.timer, details == true
         return Sample(win, parent, kind)
     end
-    local win = { frame = Frame("Frame", parent, 260, 170), buttons = {}, rows = {}, capacity = 3, overall = false }
+    local win = { index = index, frame = Frame("Frame", parent, 260, 170), buttons = {}, rows = {}, capacity = 3, overall = false }
     win.panel = Frame("Button", win.frame, 258, 148)
     win.detailsSample = details == true
     win.sampleTimer = Frame("Frame", parent, 104, 34)
@@ -541,6 +545,14 @@ do
     E.Select(preview, targets.body)
     assert(not preview.properties.fields.w1Height.frame:IsShown(), "the raid window shows a height field")
     toolbar:ChooseSample("raid")
+    -- The player in a raid: the same in every sample.
+    for _, raid in ipairs({ true, false }) do
+        inRaid = raid
+        ui.refreshPreview()
+        E.Select(preview, targets.body)
+        assert(preview.sample == nil and Geometry.Spec(preview, targets.body).axes == (raid and "x" or "xy")
+            and preview.properties.fields.w1Height.frame:IsShown() == not raid, "the normal sample ignores the player's raid")
+    end
     c.w1RaidRows = 0
     -- Shift + a corner grip: the window's scale (no number field in the inspector any more).
     local shift = env.IsShiftKeyDown

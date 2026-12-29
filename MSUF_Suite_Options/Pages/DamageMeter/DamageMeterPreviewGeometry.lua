@@ -6,8 +6,8 @@ local _, P = ...
 --                 window keeps its top-left while unanchored: w*X += dW, w*Y -= dH). One
 --                 P.SetMany per gesture. The window: Shift + a corner grip sets its scale
 --                 (resize.scale; the grips change while Shift is held, MODIFIER_STATE_CHANGED is
---                 registered only while the window is selected); "In a raid" sizes its width only
---                 (Rows in raids decides the height). Values in columns: the edge grip on the left
+--                 registered only while the window is selected); in a raid and in its sample it sizes
+--                 its width only (Rows in raids decides the height). Values in columns: the edge grip on the left
 --                 separator of each column sets its width (resize.edges, rateColumn, percentColumn).
 --   layer         MSUF's layer overview (Menu/PreviewLayerMenu.lua): HANDLES[id].layer (-1 = Auto draws at
 --                 the runtime's auto level), from the toolbar's layer icon and the inspector's Layer chip
@@ -52,9 +52,9 @@ local function Grow(resize)
     return fixed or resize.grow
 end
 
--- "In a raid" with Rows in raids set: the row count decides the window's height (D.RaidRows).
+-- Rows in raids decide the window's height: in the "In a raid" sample, and in every sample while the player is in one.
 function Geometry.RaidHeight(preview)
-    return preview.sample == "raid" and (P.Get(ID, "w" .. preview.selected() .. "RaidRows") or 0) > 0
+    return preview.win ~= nil and preview.win.raidRows ~= nil
 end
 
 -- Value columns (number format Columns) on the handle's row (Rows.lua StyleValueColumns).

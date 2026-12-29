@@ -245,6 +245,36 @@ local function Contract(client, w)
         Check(c.w1Y == y, ("%s saved Y %s instead of %s"):format(text, c.w1Y, y))
     end
 
+    -- The options preview draws the window with the raid's rows too while the player is in a raid, whatever its sample:
+    -- its grips then size the width only. A height they wrote would move the window on the screen.
+    local page = { S = w.S, catalog = w.S.catalog, Tr = function(text) return text end, Combat = function() return false end,
+        Get = function(id, key) return w.S.Config(id)[key] end, SetMany = function(_, values) w.Set(values) end,
+        DamageMeterWindow = { OwnTab = function() return true end } }
+    IsShiftKeyDown = function() return false end
+    for _, file in ipairs({ "PreviewMeta", "PreviewGeometry" }) do
+        assert(realLoad(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeter" .. file .. ".lua"))("options", page)
+    end
+    local body, stage = { metaId = "body", IsVisible = function() return true end }, CreateFrame("Frame", nil, UIParent)
+    for _, case in ipairs({ { raid = false }, { raid = true }, { raid = false, sample = "raid" }, { raid = true, sample = "raid" } }) do
+        win, c = w.Start(1080, 768 / 1080, case.raid, { w1RaidRows = 8, w1Height = 260 })
+        local text = ("the preview in %s, sample %s"):format(case.raid and "a raid" or "no raid", case.sample or "normal")
+        local preview = { selected = function() return 1 end, sample = case.sample,
+            win = w.S.DamageMeterDrawMenuPreview(stage, 1, false, case.sample) }
+        local rows = (case.raid or case.sample) and true or false
+        Check(rows == (preview.win.frame:GetHeight() ~= 260), text .. ": the sample has another height")
+        local spec = page.DamageMeterPreviewGeometry.Spec(preview, body)
+        Check(spec.axes == (rows and "x" or "xy"), text .. ": the grips size " .. spec.axes)
+        local top, width, height = win.frame:GetBottom() + win.frame:GetHeight(), spec.read()
+        spec.write(width + 20, height and height + 60)
+        Check(math.abs(win.frame:GetBottom() + win.frame:GetHeight() - top) < .01, text .. ": the grips moved the window's top edge")
+    end
+    -- The next paint follows the player into a raid and out of it.
+    for _, joined in ipairs({ false, true, false }) do
+        w.Raid(joined)
+        local rows = w.S.DamageMeterDrawMenuPreview(stage, 1).raidRows
+        Check(rows == (joined and 8 or nil), "the open preview kept the rows from before the player's group changed")
+    end
+
     -- Outside a raid the release saves the size. The rows of the drag are the rows of the saved height.
     win, c = w.Start(1440, .64, false, { w1Height = 182 })
     Rows("before the drag", 8)

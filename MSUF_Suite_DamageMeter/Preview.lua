@@ -359,7 +359,7 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft, key)
     kind = details and "details" or kind
     -- Menu/DropdownPreview reuses the draft table as focus moves between choices.
     if win.index ~= index or win.styleGen ~= M.styleGen or win.detailsSample ~= details or win.previewSample ~= kind
-        or draft or win.menuConfig then
+        or draft or win.menuConfig or win.raidRows ~= D.RaidRows(win) then
         win.menuConfig, win.menuKey = draft, key
         win.menuStyle = draft and D.BuildStyle(draft) or nil
         win.detailsSample, win.previewSample, win.previewRaid = details, kind, kind == "raid"
@@ -369,7 +369,9 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft, key)
         -- The page fits the stage to the window at its own scale.
         win.previewZoom = c[keys.Scale] / 100
         win.resolveScreenOffsets = ResolveScreenOffsets
-        win.frame:SetSize(c[keys.Width], (D.WindowHeight(win)))
+        local height
+        height, win.raidRows = D.WindowHeight(win) -- The page sizes only the width while Rows in raids decide the height.
+        win.frame:SetSize(c[keys.Width], height)
         D.StyleWindowLayout(win)
         win.sampleCount = win.previewRaid and min(40, win.capacity) or kind == "looks" and min(8, win.capacity) or #CLASS
         local rows = win.sampleCount + D.TotalSlot(win, win.sampleCount)

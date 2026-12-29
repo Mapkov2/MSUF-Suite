@@ -32,7 +32,7 @@ local function Resolve(preview, key)
 end
 
 -- The keys of a handle's fields, in order: { field, key, inherit, cap, label } entries. The
--- window's height has no field while "In a raid" sizes it by rows; a column width is named. The
+-- window's height has no field while a raid sizes it by rows; a column width is named. The
 -- window's own fields are on its tab (none on All windows).
 function R.Fields(preview, handle)
     local meta, list = Meta(handle), {}
