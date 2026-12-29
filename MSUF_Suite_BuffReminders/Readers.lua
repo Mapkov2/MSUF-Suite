@@ -58,6 +58,16 @@ local function SpellPublic(spellID)
     return Public(secret) and secret == false
 end
 
+-- Whether Blizzard lets addons read every one of these auras right now. The
+-- variants no player casts do not decide it.
+function R.AurasPublic(ids)
+    for index = 1, #ids do
+        local spellID = ids[index]
+        if not BUFF_VARIANTS[spellID] and not SpellPublic(spellID) then return false end
+    end
+    return true
+end
+
 -- An arena or battleground that is on (R.matchReads) still reads the auras
 -- Blizzard does not withhold there: Retail's raid buffs, Rogue poisons and a few
 -- more. A name lookup (ranked) cannot tell a withheld rank from a missing one,
@@ -65,11 +75,7 @@ end
 function R.MatchReadable(ids, ranked, id)
     if ranked or not R.matchReads then return false end
     if not ids then return SpellPublic(id) end
-    for index = 1, #ids do
-        local spellID = ids[index]
-        if not BUFF_VARIANTS[spellID] and not SpellPublic(spellID) then return false end
-    end
-    return true
+    return R.AurasPublic(ids)
 end
 
 function R.Clear(t)

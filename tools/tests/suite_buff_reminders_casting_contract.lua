@@ -133,8 +133,12 @@ local function Check(forever)
         assert(not Click(key, "LeftButton", false), "restricted ranked auras were used")
     else
         ExpectGroup(key, "party1")
+        -- The fixture has learned that 1459 is never withheld; another raid buff can be.
+        class, cast = "SHAMAN", 462854
+        assert(Click(key, "LeftButton", false) == cast, "a readable raid buff was not cast")
         restricted = secret
         assert(not Click(key, "LeftButton", false), "a per-spell restriction was treated as absence")
+        class, cast = "MAGE", 1459
     end
     restricted = false
     resting = true

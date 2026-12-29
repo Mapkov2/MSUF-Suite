@@ -15,6 +15,7 @@ local function Widget()
     local w = { shown = false, attributes = {} }
     function w:SetScript(name, callback) self[name] = callback end
     function w:SetAttribute(key, value) self.attributes[key] = value end
+    function w:GetAttribute(key) return self.attributes[key] end
     function w:CreateTexture() return Widget() end
     function w:CreateFontString() return Widget() end
     function w:SetShown(value) self.shown = value end
@@ -384,5 +385,46 @@ do
     rogue.Enter("arena", { showArena = true, autoRoguePoisons = true, spellIDs = "", mainHandItem = "" })
     eq(rogue.Shown(), "", "a poison kind with a withheld aura read as missing")
     match, UnitClass, C_SpecializationInfo.GetSpecializationInfo, known, worn = false, player, spec, {}, {}
+end
+-- "Cast missing group buffs" in a running keystone, between two pulls: the raid buff of a party member who lost it.
+-- The same variants are withheld there and must not keep the buff unknown.
+do
+    local player, exists, members, unitAura = UnitClass, UnitExists, GetNumSubgroupMembers, C_UnitAuras.GetUnitAuraBySpellID
+    local lost = false
+    UnitExists = function(unit) return unit == "player" or unit == "party1" end
+    UnitIsConnected, UnitIsVisible, UnitCanAssist = function() return true end, function() return true end, function() return true end
+    UnitDistanceSquared, UnitPhaseReason = function() return 100, true end, Nothing
+    GetNumSubgroupMembers, C_Spell.IsSpellInRange = function() return 1 end, function() return true end
+    SecureCmdOptionParse = Nothing
+    C_UnitAuras.GetUnitAuraBySpellID = function(unit, id)
+        if unit ~= "party1" or not lost then return Worn(id) end
+    end
+    for class, id in pairs({ MAGE = 1459, DRUID = 1126, PRIEST = 21562, WARRIOR = 6673 }) do
+        local client = Client(false)
+        UnitClass = function() return class, class end
+        NEVER_SECRET[id], known, worn, lost = true, { [id] = true }, { [id] = true }, false
+        client.Enter(23, { groupBuff = true, castGroupBuffs = true, spellIDs = "", mainHandItem = "" })
+        keystone = true
+        client.Switch(8)
+        client.Fire("CHALLENGE_MODE_START", 503)
+        local key = client.module.view.selfBuffButton
+        local function Press()
+            key:PreClick("LeftButton", false)
+            local spell = key.attributes["*type1"] == "spell" and key.attributes["*spell1"] or nil
+            key:PostClick("LeftButton", false)
+            return spell
+        end
+        eq(client.Shown(), "", class .. ": everyone has the raid buff in the running keystone")
+        eq(Press(), nil, class .. ": the key casts a raid buff nobody lacks")
+        client.Fire("PLAYER_REGEN_DISABLED")
+        lost = true
+        client.Fire("PLAYER_REGEN_ENABLED")
+        assert(client.module.view.buttons[1].shown, class .. ": no reminder for the member who lost the raid buff in a running keystone")
+        eq(Press(), id, class .. ": the key casts nothing for the member who lost the raid buff")
+        client.module:Disable()
+        NEVER_SECRET[id] = nil
+    end
+    UnitClass, UnitExists, GetNumSubgroupMembers, C_UnitAuras.GetUnitAuraBySpellID = player, exists, members, unitAura
+    known, worn, keystone = {}, {}, false
 end
 print("suite buff reminders difficulty contract: ok")

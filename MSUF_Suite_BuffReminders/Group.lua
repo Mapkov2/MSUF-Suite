@@ -399,11 +399,7 @@ local function GroupBuffReadable(aliases, ranked, checkSpell)
     -- Retail can expose a particular raid buff even with general aura
     -- restrictions. Forever's name lookup can match any rank of the aura.
     if not checkSpell or ranked or R.matchReads then return not R.AurasRestricted() or R.MatchReadable(aliases, ranked) end
-    for _, spellID in ipairs(aliases) do
-        local secret = C_Secrets.ShouldSpellAuraBeSecret(spellID)
-        if not Public(secret) or secret ~= false then return false end
-    end
-    return true
+    return R.AurasPublic(aliases)
 end
 
 function R.GroupBuffOn(unit, aliases, ranked, checkSpell)
