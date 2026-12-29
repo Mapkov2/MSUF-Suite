@@ -102,11 +102,24 @@ local function EachCatalogItem(lists, visit)
     end
 end
 
+-- The bar an entry is on now. A built-in bar also shows entries no saved list names (the own racial, the Healthstones).
+local function Homes()
+    local homes = {}
+    for _, info in ipairs(CDM.SLOTS) do
+        local entries = info.builtin and Page.Family(info.key) == COOLDOWN and Page.Entries(info.key) or EMPTY
+        for i = 1, #entries do
+            local key = Page.EntryKey(entries[i])
+            if key and not homes[key] then homes[key] = info.key end
+        end
+    end
+    return homes
+end
+
 function Stock.Add(n, picker, row, request, native)
     local catalog = P.S.CooldownManagerConsumableCatalog
     if not catalog then return n end
     local potions, racials = catalog()
-    local index, seen, entries = n + 1, {}, {}
+    local index, seen, entries, homes = n + 1, {}, {}, Homes()
     row(index, "header", Tr("Potions and racials"))
     local function AddPotion(id, listed)
         if seen[id] then return end
@@ -122,7 +135,7 @@ function Stock.Add(n, picker, row, request, native)
         local key = "i" .. id
         index = index + 1
         local item = row(index, "entry", ItemName(id, request), key,
-            Plain(C_Item.GetItemIconByID(id)), true, Page.WhereIs(key), COOLDOWN)
+            Plain(C_Item.GetItemIconByID(id)), true, homes[key] or Page.WhereIs(key), COOLDOWN)
         item.stock, item.mark = type(count) == "number" and count or nil, Mark(id)
         entries[key] = item
     end
@@ -143,7 +156,7 @@ function Stock.Add(n, picker, row, request, native)
         if type(name) ~= "string" then name = Tr("Spell %d"):format(id) end
         index = index + 1
         entries[key] = row(index, "entry", name, key,
-            Plain(C_Spell.GetSpellTexture(id)), known, Page.WhereIs(key), COOLDOWN, id)
+            Plain(C_Spell.GetSpellTexture(id)), known, homes[key] or Page.WhereIs(key), COOLDOWN, id)
     end)
     return index == n + 1 and n or index, entries
 end

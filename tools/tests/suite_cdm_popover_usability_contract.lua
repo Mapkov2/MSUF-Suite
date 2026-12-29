@@ -226,6 +226,45 @@ function tests.POTION()
     tile.key, family = key, false
     C_Item.GetItemNameByID = getName
 end
+-- "Potions and racials" shows the own racial without a saved list: the picker's row knows that bar, tracked by Blizzard (b30) or not.
+function tests.RACIAL()
+    local S, lists, book = world.P.S, config.listsData, C_SpellBook
+    local consumables, catalog, entries = S.CooldownManagerConsumableCatalog, S.CooldownManagerCatalogEntries, S.CooldownManagerBarEntries
+    S.CooldownManagerConsumableCatalog = function() return {}, { { 26297 }, { 20572 } } end
+    S.CooldownManagerCatalogEntries = function(family)
+        local rows = catalog(family)
+        for _, row in ipairs(rows) do if row.key == "b30" then row.spell = 26297 end end
+        return rows
+    end
+    S.CooldownManagerBarEntries = function(slot, ...)
+        local rows = entries(slot, ...)
+        if slot == "ext" and not Page.WhereIs("s20572") then rows[#rows + 1] = { key = "s20572", name = "Blood Fury", known = true } end
+        return rows
+    end
+    C_SpellBook = { IsSpellKnownOrInSpellBook = function() return true end }
+    if Page.popover then Page.popover:Hide() end
+    config.listsData, Page.selected = "", "ext"
+    assert(Page.TogglePicker(world.Grid.plus))
+    local function Row(racial)
+        for _, row in ipairs(Page.picker.rows) do if row:IsShown() and row.item.key == racial then return row end end
+    end
+    for _, racial in ipairs({ "b30", "s20572" }) do
+        assert(Row(racial).status.text == "On this bar", racial .. " on its default bar reads: " .. Row(racial).status.text)
+        Fire(Row(racial), "OnClick")
+        assert(config.listsData == "" and Page.picker.note.text == "", "a racial already on the bar was added again")
+    end
+    Page.selected = "ess"
+    Page.RebuildPicker()
+    for _, racial in ipairs({ "b30", "s20572" }) do
+        assert(Row(racial).status.text == "On Potions and racials", racial .. " on another bar reads: " .. Row(racial).status.text)
+        Fire(Row(racial), "OnClick")
+        assert(Page.picker.note.text:find("^Moved .+ from Potions and racials%.$"), racial .. ": " .. Page.picker.note.text)
+        assert(Row(racial).status.text == "On this bar", racial .. " did not move")
+    end
+    Page.picker:Hide()
+    S.CooldownManagerConsumableCatalog, S.CooldownManagerCatalogEntries, S.CooldownManagerBarEntries = consumables, catalog, entries
+    config.listsData, C_SpellBook = lists, book
+end
 function tests.F01_step()
     local pop, row = SpecField("stackGlow", 5)
     for _ = 1, 5 do Fire(row.minus, "OnClick") end
@@ -740,7 +779,7 @@ function tests.SKIN()
     list.host:Hide()
     T.colors, M.CreateMenuPopupPanel, T.MenuCheck, T.PaintMenuCheck = oldColors, makePanel, check, paint
 end
-local order = { "SKIN", "RESET", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
+local order = { "SKIN", "RESET", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "RACIAL", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
     "U10", "U11", "U17" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end
