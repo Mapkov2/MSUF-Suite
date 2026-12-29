@@ -223,7 +223,7 @@ customBar.revision = 42
 customBar.icons.microMenu.positionPreset = "custom"
 customBar.icons.microMenu.layoutY = 84.7
 forever.Database.Normalize(customBar)
-assert(customBar.icons.microMenu.layoutY == 85,
+assert(customBar.icons.microMenu.layoutY == 84.7,
     "hand-placed Micro Bar position was overwritten")
 local exportedFactoryBar = forever.CopyValue(forever.Defaults)
 exportedFactoryBar.revision = 48

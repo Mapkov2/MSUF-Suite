@@ -1,7 +1,8 @@
 -- The Micro Bar's saved position, from MSUF Edit Mode to the skin database:
 -- the element's captured state belongs to a skin profile, not to the table
 -- that holds it, so undoing a skin setting (which stores a fresh copy of the
--- same profile) leaves the older move undoable.
+-- same profile) leaves the older move undoable, and login, export and import
+-- keep the spot the bar was dropped on.
 -- Real: MSUF's undo history and Edit Mode API, the Suite core with its history
 -- provider, the skin database and the Edit Mode element.
 local root = assert(arg[1], "repository root required")
@@ -14,6 +15,7 @@ local function Check(value, message)
     checks = checks + 1
 end
 local function Noop() end
+local KEY = "external:msufsuite.skin:microbar"
 
 local SKIN_FILES = { "Core/Bootstrap", "Core/Client", "Core/Defaults", "Core/DefaultsLooks", "Core/Database",
     "Core/DatabaseProfiles", "Core/DeflateSize", "Core/ProfileIO",
@@ -86,15 +88,12 @@ end
 
 -- Undoing a skin setting stores a fresh copy of the same profile. The older
 -- move of the Micro Bar stays undoable behind it.
-local function UndoBehindSkinSetting(flavor)
-    local H, env, NS = Open(flavor)
-    local key = "external:msufsuite.skin:microbar"
-    Attach(env, NS)
+local function UndoBehindSkinSetting(flavor, H, env, NS)
     local function X() return NS.DB.icons.microMenu.layoutX end
     local start, profile = X(), NS.DB
     assert(H.StartHistorySession("menu"))
     assert(env.MSUF_SetMSUFEditModeDirect(true, "player") == true)
-    assert(env.MSUF_EM2.ExternalElements.Nudge(key, 10, 0))
+    assert(env.MSUF_EM2.ExternalElements.Nudge(KEY, 10, 0))
     assert(env.MSUF_SetMSUFEditModeDirect(false) ~= false)
     local moved = X()
     Check(moved ~= start, flavor .. ": the move did not reach the profile")
@@ -103,7 +102,7 @@ local function UndoBehindSkinSetting(flavor)
     Check(H.Undo() and X() == start, flavor .. ": undoing a skin setting blocked the older Micro Bar move")
     Check(H.Redo() and X() == moved, flavor .. ": the Micro Bar move could not be redone")
     -- The state still belongs to its profile alone, whatever happens to the others.
-    local api, keys = env.MSUF_EditModeAPI, { [key] = true }
+    local api, keys = env.MSUF_EditModeAPI, { [KEY] = true }
     local state = api._CaptureHistorySnapshot(keys)
     assert(NS.Database.CreateProfile("Other", true) and NS.Database.SetActiveProfile("Other"))
     Check(not api._RestoreHistorySnapshot(state, "history", keys), flavor .. ": a move was restored into another skin profile")
@@ -111,7 +110,27 @@ local function UndoBehindSkinSetting(flavor)
     Check(api._RestoreHistorySnapshot(state, "history", keys), flavor .. ": deleting another skin profile blocked the Micro Bar move")
 end
 
+-- A drag ends on tenths of a unit; the saved position keeps them.
+local function KeepDropSpot(flavor, env, NS, bar)
+    assert(env.MSUF_SetMSUFEditModeDirect(true, "player") == true)
+    assert(env.MSUF_EM2.ExternalElements.Nudge(KEY, 11.6, 40.4))
+    assert(env.MSUF_SetMSUFEditModeDirect(false) ~= false)
+    local _, _, _, x, y = bar:GetPoint(1)
+    Check(x ~= math.floor(x) and y ~= math.floor(y), flavor .. ": the drop did not end between two units")
+    local copy = NS.Database.SanitizeProfile(NS.DB).icons.microMenu
+    Check(copy.layoutX == x and copy.layoutY == y, flavor .. ": an export, import or undo moved the Micro Bar")
+    env.MSUFSuiteSkinDB = NS.RootDB
+    local saved = NS.Database.Initialize().icons.microMenu
+    Check(saved.layoutX == x and saved.layoutY == y, flavor .. ": the Micro Bar came back beside its spot after a login")
+    saved.layoutX, saved.layoutY = 9000, -9000
+    saved = NS.Database.Normalize(NS.DB).icons.microMenu
+    Check(saved.layoutX == 4096 and saved.layoutY == -4096, flavor .. ": a position off every screen was kept")
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
-    UndoBehindSkinSetting(flavor)
+    local H, env, NS = Open(flavor)
+    local bar = Attach(env, NS)
+    UndoBehindSkinSetting(flavor, H, env, NS)
+    KeepDropSpot(flavor, env, NS, bar)
 end
 print("Suite skin Micro Bar position: " .. checks .. " checks passed")

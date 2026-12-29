@@ -749,13 +749,14 @@ NS.WindowActionRanges = {
 }
 
 -- iconSize is clamped separately because its maximum follows buttonSize.
+-- Edit Mode saves the bar's position in tenths of a unit.
 NS.MicroMenuRanges = {
     { "buttonsPerLine", 1, NS.MicroMenuMaxButtonsPerLine, true },
     { "spacing", -8, 16, true },
     { "scale", 0.5, 1.5 },
     { "padding", 0, 16, true },
-    { "layoutX", -4096, 4096, true },
-    { "layoutY", -4096, 4096, true },
+    { "layoutX", -4096, 4096 },
+    { "layoutY", -4096, 4096 },
     { "layoutWidth", 0, 800, true },
     { "barBorder", 0, 2, true },
     { "buttonBorder", 0, 2, true },
