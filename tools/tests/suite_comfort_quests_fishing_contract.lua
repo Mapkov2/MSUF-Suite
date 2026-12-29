@@ -145,8 +145,17 @@ assert(messages == 1, "entering during combat never checks the rod")
 e:Emit(m, "PLAYER_ENTERING_WORLD")
 assert(messages == 2, "entering another instance can show the warning")
 function m.context:CVar(key, value) volumes[key] = value end
-assert(m.button.attrs.macrotext1:find("/equip item:1000", 1, true), "selected verified rod is equipped by hardware macro")
-assert(m.lure.attrs.macrotext1 == "/stopmacro [combat]\n/use item:2000\n/use 16", "lure remains a separate hardware action")
+-- The macro a key runs. A chord such as SHIFT-F still has its modifier down when the button acts on the release.
+local Secure = dofile(root .. "/tools/tests/secure_click.lua")
+local function Macro(button, held)
+    return Secure.Read(button.attrs, "type", "LeftButton", held) == "macro" and Secure.Read(button.attrs, "macrotext", "LeftButton", held)
+end
+for _, held in ipairs(Secure.MODIFIERS) do
+    local cast = Macro(m.button, held)
+    assert(cast and cast:find("/equip item:1000", 1, true), "selected verified rod is equipped by hardware macro (modifier '" .. held .. "')")
+    assert(Macro(m.lure, held) == "/stopmacro [combat]\n/use item:2000\n/use 16",
+        "lure remains a separate hardware action (modifier '" .. held .. "')")
+end
 e:Emit(m, "UNIT_SPELLCAST_CHANNEL_START", "player")
 assert(volumes.Sound_MusicVolume == .1 and volumes.Sound_SFXVolume == .9, "audio starts for fishing only")
 e:Emit(m, "UNIT_SPELLCAST_CHANNEL_STOP", "player")
@@ -154,7 +163,7 @@ assert(restored == 3 and not next(volumes), "channel end restores owned audio")
 e:Combat(true); e:Emit(m, "SPELLS_CHANGED"); e:Emit(m, "PLAYER_REGEN_DISABLED")
 e:Combat(false); e:Emit(m, "PLAYER_REGEN_ENABLED")
 c.rod = "1000\n/cast Bad"; m:Refresh()
-assert(m.button.attrs.macrotext1 == "/stopmacro [combat]\n/cast Fishing", "typed item values cannot inject macro commands")
+assert(Macro(m.button) == "/stopmacro [combat]\n/cast Fishing", "typed item values cannot inject macro commands")
 local routed, handle, onCombat
 local enabledInteract = "0"
 Enum.SoftTargetEnableFlags = { Any = 3 }
@@ -203,5 +212,5 @@ e:Combat(true); onCombat()
 assert(not next(routed), "combat must release the override through the secure state driver")
 e:Emit(m, "PLAYER_REGEN_DISABLED")
 e:Combat(false); e:Emit(m, "PLAYER_REGEN_ENABLED")
-m.active = false; m:Disable(); assert(not m.button.attrs.type1 and not m.lure.attrs.type1, "disable clears both secure actions")
+m.active = false; m:Disable(); assert(not Macro(m.button) and not Macro(m.lure), "disable clears both secure actions")
 print("comfort quests/fishing: passive reward prices, unknown data, secrets, hardware actions and audio teardown passed")

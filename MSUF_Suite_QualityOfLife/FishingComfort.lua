@@ -155,10 +155,11 @@ Prepare = function(event)
     local lureMacro = lure and "/use item:" .. lure .. "\n/use " .. INVSLOT_MAINHAND or nil
     if macro then macro = "/stopmacro [combat]\n" .. macro end
     if lureMacro then lureMacro = "/stopmacro [combat]\n" .. lureMacro end
-    M.button:SetAttribute("macrotext1", macro)
-    M.button:SetAttribute("type1", macro and "macro" or nil)
-    M.lure:SetAttribute("macrotext1", lureMacro)
-    M.lure:SetAttribute("type1", lureMacro and "macro" or nil)
+    -- "*": also from a key such as SHIFT-F.
+    M.button:SetAttribute("*macrotext1", macro)
+    M.button:SetAttribute("*type1", macro and "macro" or nil)
+    M.lure:SetAttribute("*macrotext1", lureMacro)
+    M.lure:SetAttribute("*type1", lureMacro and "macro" or nil)
 end
 local function Channel(_, event, unit)
     if not S.Public(unit) or unit ~= "player" then return end
