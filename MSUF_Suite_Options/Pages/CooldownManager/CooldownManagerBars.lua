@@ -68,19 +68,16 @@ local function Snapshot(keys)
     for i = 1, #keys do out[keys[i]] = P.Get(ID, keys[i]) end
     return out
 end
-local function Restore(before, after, config, marks)
-    if P.Combat() then return false end
-    if S.Config(ID) ~= config then
-        Page.ClearNote()
-        return false
-    end
+local function Restore(before, after, config, marks, settles)
+    if P.Combat() or S.Config(ID) ~= config then return false end
     local values = {}
     for key, value in pairs(after) do
-        if P.Get(ID, key) ~= value then
+        local now = P.Get(ID, key)
+        if now ~= value and not (settles and settles[key] and not P.Edited(ID, key)) then
             Page.Fail("That changed since, so it cannot be undone.")
             return false
         end
-        if before[key] ~= value then values[key] = before[key] end
+        if before[key] ~= now then values[key] = before[key] end
     end
     local restored
     P.WithHistory("Undo", "suite:cooldownManager.undo", function()
@@ -101,8 +98,8 @@ local function Restore(before, after, config, marks)
     end)
     return restored
 end
--- text: the note, or a function of run's extra results that returns it.
-function Page.WithUndo(text, keys, run)
+-- text: the note, or a function of run's extra results that returns it. settles: RESET_SETTLES below.
+function Page.WithUndo(text, keys, run, settles)
     local spells, edited = P.Get(ID, "spellsData"), P.Edited(ID, "spellsData")
     local before, marks = Snapshot(keys), {}
     for _, key in ipairs(keys) do marks[key] = P.Edited(ID, key) end
@@ -115,7 +112,7 @@ function Page.WithUndo(text, keys, run)
     for key, value in pairs(after) do
         if before[key] ~= value then
             if type(text) == "function" then text = text(reason, extra, skipped) end
-            Page.Note(text, function() return Restore(before, after, config, marks) end)
+            Page.Note(text, function() return Restore(before, after, config, marks, settles) end)
             break
         end
     end
@@ -509,6 +506,10 @@ function Page.AskResetBar(slot)
     P.Confirm("suite.cdm.resetBar", format(Tr("Reset %s to its defaults? Name, type and spells stay."), Page.BarName(slot)),
         function() Page.ResetBar(slot) end, Tr("Reset"), Tr("Cancel"))
 end
+-- Settings the runtime writes itself into fresh ones a frame later (Settings.lua PersistCapture): the specialization's
+-- layout, Blizzard's place for Essential, a talent group's first lists. They are no change since, unless marked as edited.
+local RESET_SETTLES = { positionsData = true, captured = true, essOnViewer = true, [KEYS.ess.x] = true, [KEYS.ess.y] = true,
+    listsData = true, spellsData = true }
 -- The page's Reset (Menu2's toolbar, Menu/Register.lua, which owns the
 -- confirmation and the one history entry): everything of the module back
 -- to the catalog defaults, settings, every specialization's spell lists and
@@ -517,9 +518,8 @@ function Page.ResetModule()
     if P.Combat() then return false end
     local keys = {}
     for key in pairs(RULES) do keys[#keys + 1] = key end
-    return Page.WithUndo(Tr("Cooldown Manager was reset: settings, spell lists and spell options."), keys, function()
-        return S.Reset(ID) == true
-    end)
+    return Page.WithUndo(Tr("Cooldown Manager was reset: settings, spell lists and spell options."), keys,
+        function() return S.Reset(ID) == true end, RESET_SETTLES)
 end
 function Page.SetBarEnabled(slot, enabled)
     local key = KEYS[slot].on

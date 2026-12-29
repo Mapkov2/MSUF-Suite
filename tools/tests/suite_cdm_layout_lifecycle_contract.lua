@@ -1,4 +1,5 @@
--- F02 through actual CDM events, spec layout persistence and Suite SetMany.
+-- F02 through actual CDM events, spec layout persistence and Suite SetMany, and the page reset's Undo after the
+-- runtime wrote its own bookkeeping into the fresh settings.
 local root = assert(arg[1])
 local file = assert(io.open(root .. "/tools/tests/suite_cooldown_manager_contract.lua", "rb"))
 local source = file:read("*a"); file:close()
@@ -108,10 +109,55 @@ assert(config.c2_anchor == FREE and config.c3_anchor == FREE,
     "F02: another specialization's bars follow the new bar in a deleted bar's slot")
 assert(config.c2_x == 210 and config.c2_y == -90 and config.c3_x == 210 and config.c3_y == -138 and config.c2_size == 41,
     "F02: a released bar did not take the deleted bar's place")
+-- A page reset hands the runtime fresh settings: a frame later it writes the active specialization's layout and, on
+-- Forever (its factory was never captured), the Essential bar's place. Undo takes all of it back; an edit made since stays.
+local factory = Suite.Presets.PageDefaults().cooldownManager
+options.SetMany = function(id, values, ...)
+    local ok, reason = S.SetMany(id, values, ...)
+    local state = ok and S.ModuleState(id)
+    if state then
+        state.edited = state.edited or {}
+        for key in pairs(values) do state.edited[key] = true end
+    end
+    return ok, reason
+end
+for _, captured in ipairs({ true, false }) do
+    factory.captured, factory.specPositions = captured, true
+    assert(options.SetMany(ID, { ess_size = 55, ess_x = 123, ess_y = -45, specPositions = true }))
+    Settle()
+    Spec(1)
+    Spec(2)
+    local old, moved = {}, 0
+    for key in pairs(Suite.SuiteCatalog[ID].rules) do old[key] = S.Config(ID)[key] end
+    local function Reset()
+        assert(Page.ResetModule() and Page.undo, "the page reset offers no Undo")
+        local fresh = S.Config(ID)
+        assert(fresh.ess_size ~= 55 and fresh.positionsData == factory.positionsData)
+        Settle()
+        assert(fresh.positionsData ~= factory.positionsData and fresh.captured, "fixture: the runtime wrote no bookkeeping")
+    end
+    Reset()
+    Page.RunUndo()
+    assert(not Page.noteError, "Undo after a page reset: " .. tostring(Page.note))
+    Settle()
+    for key, value in pairs(old) do
+        assert(S.Config(ID)[key] == value, ("Undo after a page reset left %s at %s"):format(key, tostring(S.Config(ID)[key])))
+        moved = moved + 1
+    end
+    assert(moved > 900)
+    for key, value in pairs({ ess_x = 77, uti_size = 41 }) do
+        Reset()
+        assert(options.SetMany(ID, { [key] = value }))
+        Page.RunUndo()
+        assert(Page.noteError and S.Config(ID)[key] == value and S.Config(ID).ess_size ~= 55, "Undo overwrote a newer " .. key)
+        assert(options.SetMany(ID, old))
+        Settle()
+    end
+end
 module.active = false
 module:Disable()
 module.context:Release()
 Run(5)
-print("PKG2 F02 PASS: delete, reuse, real spec round trip and Undo restoring saved layouts")
+print("PKG2 F02 PASS: delete, reuse, real spec round trip and Undo restoring saved layouts, page reset and Undo")
 ]=]
 assert(loadstring(source .. "\n" .. checks, "@cdm-runtime-layout-world"))()
