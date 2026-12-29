@@ -68,6 +68,19 @@ do
     assert(#H.reported == 0, "a call raised: " .. tostring(H.reported[1]))
 end
 
+-- The installed preset already carries what the one-time HUD repair corrects in older installations: a player who
+-- turns the fading on before the first reload keeps it.
+for _, forever in ipairs({ false, true }) do
+    local Suite = H.Setup({ root = root, forever = forever })
+    H.Install(Suite)
+    local receipt, hud = Suite.RootDB.installation, Suite.Suite.Config("hudVisibility")
+    assert(receipt.status == "complete" and receipt.profile == "preMidnight", "another preset was installed")
+    assert(Suite.Suite.SetMany("hudVisibility", { enabled = true, dataTexts = true, cooldownManager = true }))
+    Suite.SuiteProfiles.EnsurePreMidnightCooldownVisibility()
+    Suite.SuiteProfiles.EnsurePreMidnightDataTextVisibility()
+    assert(hud.dataTexts and hud.cooldownManager, "the first login after setup switched HUD fading off again")
+end
+
 -- /msufsuite in combat says why setup does not open.
 do
     local Suite = H.Setup({ root = root, forever = true })

@@ -232,6 +232,7 @@ function Installer.Apply()
         modernMeterMenuRevision = 2,
         modernPanelAnchorRevision = 1,
         resourceStackRevision = 1,
+        preMidnightCooldownVisibilityRevision = 1, preMidnightDataTextVisibilityRevision = 1,
         nexusUnitTextRevision = layout == "nexus" and not S.keepFrames and 1 or nil,
         nexusTrackerRevision = layout == "nexus" and not S.keepFrames and 1 or nil,
         nexusRemindersRevision = layout == "nexus" and not S.keepFrames and 1 or nil,
