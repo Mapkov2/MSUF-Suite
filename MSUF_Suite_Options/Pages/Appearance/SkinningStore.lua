@@ -231,35 +231,48 @@ function Store.StylePalette(skin)
     return skin.LookPresets[skin.Defaults.theme.look].palette
 end
 
--- Whether every value a style installs (palette, appearance, geometry) is the profile's own again.
-local function Wears(skin, name)
-    local probe, theme = { theme = {}, geometry = {} }, skin.DB.theme
-    if not skin.Theme.StyleProfile(probe, name) or probe.theme.preset ~= theme.preset then return false end
-    for key, value in pairs(probe.theme) do
-        if key ~= "look" and key ~= "preset" and key ~= "colors" and not Same(theme[key], value) then return false end
-    end
-    for key, value in pairs(probe.geometry) do
-        if not Same(skin.DB.geometry[key], value) then return false end
-    end
-    for key, color in pairs(probe.theme.colors) do
-        local own = theme.colors[key]
-        if not own then return false end
-        for channel = 1, 4 do
-            if not Same(own[channel] or 1, color[channel] or 1) then return false end
+-- Whether every color a style owns is the profile's own again. No style owns the window outline's (Theme.SetColor),
+-- and a role in the class color keeps the style's under it (Theme.SetClassColor).
+local function WearsColors(theme, colors)
+    local classed, under = theme.classColors or {}, theme.classColorBase or {}
+    for key, color in pairs(colors) do
+        if key ~= "windowOutline" then
+            local own = classed[key] == true and under[key] or theme.colors[key]
+            if not own then return false end
+            for channel = 1, 4 do
+                if not Same(own[channel] or 1, color[channel] or 1) then return false end
+            end
         end
     end
     return true
 end
 
--- A reset writes through rows whose setters detach the style ("Custom"); once every value is a style's own
--- again, the Style dropdown shows that style.
+-- The same for its other values (appearance, geometry).
+local function WearsShape(skin, probe)
+    for key, value in pairs(probe.theme) do
+        if key ~= "look" and key ~= "preset" and key ~= "colors" and not Same(skin.DB.theme[key], value) then return false end
+    end
+    for key, value in pairs(probe.geometry) do
+        if not Same(skin.DB.geometry[key], value) then return false end
+    end
+    return true
+end
+
+-- A reset writes through rows whose setters detach the style, a color's the palette too ("Custom"); once every
+-- color is a style's own again, Color palette shows its palette, and with every other value Style shows the style.
 local function KeepStyle(skin)
-    if skin.DB.theme.look ~= "custom" or not skin.Theme.StyleProfile then return end
+    local theme = skin.DB.theme
+    if theme.look ~= "custom" or not skin.Theme.StyleProfile then return end
     for _, entry in ipairs(Styles()) do
-        local name = entry.value
-        if skin.LookPresets[name].palette == skin.DB.theme.preset and Wears(skin, name) then
-            skin.DB.theme.look = name
-            return
+        local name, probe = entry.value, { theme = {}, geometry = {} }
+        local palette = skin.LookPresets[name].palette
+        if (theme.preset == "custom" or theme.preset == palette) and skin.Theme.StyleProfile(probe, name)
+            and WearsColors(theme, probe.theme.colors) then
+            theme.preset = palette
+            if WearsShape(skin, probe) then
+                theme.look = name
+                return
+            end
         end
     end
 end
