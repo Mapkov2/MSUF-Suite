@@ -534,8 +534,8 @@ function AdapterKit.FadeTextures(context, frame, exception)
 end
 
 -- Same, but keeps the textures of the frame's own MapkoSkin surface.
-function AdapterKit.FadeNativeTextures(context, frame)
-    AdapterKit.ForEachRegion(frame, FadeTextureRegion, context, nil, NS.Registry.GetSurface(frame))
+function AdapterKit.FadeNativeTextures(context, frame, exception)
+    AdapterKit.ForEachRegion(frame, FadeTextureRegion, context, exception, NS.Registry.GetSurface(frame))
 end
 
 local function FadeAtlasRegion(region, context, atlas)

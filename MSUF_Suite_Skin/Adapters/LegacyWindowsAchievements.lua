@@ -52,7 +52,6 @@ local ACHIEVEMENT_CARD_ART = {
 }
 local ACHIEVEMENT_CARD_CONCEAL = { "TitleBar", "Glow", "RewardBackground", "TopTsunami1", "BottomTsunami1" }
 local COMPARISON_CARD_ART = { "Background" }
-local PROGRESS_BAR_SUFFIXES = { "BorderLeft", "BorderRight", "BorderCenter", "BG" }
 
 -- Inner panes share the root shell's glass/solid fill so translucent looks stay
 -- continuous; only their themed border frames each section.
@@ -381,13 +380,10 @@ end
 ------------------------------------------------------------------ objectives
 local function SkinObjectiveProgressBar(group, bar)
     if not bar or not Attach(group, bar, SUMMARY_BAR_SPEC) then return end
-    local name = Read(bar, "GetName")
-    if type(name) == "string" and name ~= "" then
-        for index = 1, #PROGRESS_BAR_SUFFIXES do
-            FadeGlobal(group, name .. PROGRESS_BAR_SUFFIXES[index])
-        end
-    end
-    NS.Checkmarks.TrackTexture(Call(bar, "GetStatusBarTexture"), group.owner, "accentBright")
+    -- Pooled frames have no name, so the template's $parentBG and $parentBorder pieces have none either.
+    local fill = Call(bar, "GetStatusBarTexture")
+    Kit.FadeNativeTextures(group, bar, fill)
+    NS.Checkmarks.TrackTexture(fill, group.owner, "accentBright")
 end
 
 local function SkinObjectiveEntries(group, objectives)

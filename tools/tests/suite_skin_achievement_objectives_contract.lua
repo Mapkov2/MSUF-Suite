@@ -94,4 +94,13 @@ for index, mini in ipairs(objectives.miniAchivements) do
     assert(icons[mini] == mini.Icon, "chain icon " .. index .. " of a progressive achievement kept Blizzard's frame")
 end
 
-print("Suite skin achievement objectives: chain icons passed")
+AchievementObjectives_DisplayCriteria(objectives)
+local bar = objectives.progressBars[1]
+local surface = assert(surfaces[bar], "a criteria bar has no track")
+for index, piece in ipairs(pieces) do
+    assert(faded[piece], "border piece " .. index .. " of a criteria bar stayed over the skinned track")
+end
+assert(not faded[barTexture] and not faded[bar.Text] and not faded[surface.fill] and not faded[surface.edge],
+    "a criteria bar lost its progress, its text or its track")
+
+print("Suite skin achievement objectives: chain icons and criteria bars passed")
