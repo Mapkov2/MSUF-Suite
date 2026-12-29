@@ -167,15 +167,15 @@ local function NumberSetting(config, key)
     return Default(key)
 end
 
--- Seconds a buff must still last. Before a keystone starts, the dungeon's
--- timer or the chosen minutes replace the normal warning time.
+-- Pre-key coverage changes the warning time, never the minimum total duration.
 function R.Threshold(self)
     local c, environment = self.config, self.environment
+    local minimum = (c.remindBeforeMinutes or Default("remindBeforeMinutes")) * 60
     if environment.preKey then
-        if c.keystoneCover == 2 and environment.keystoneSeconds then return environment.keystoneSeconds end
-        if c.keystoneCover == 3 then return (c.keystoneMinutes or Default("keystoneMinutes")) * 60 end
+        if c.keystoneCover == 2 and environment.keystoneSeconds then return environment.keystoneSeconds, minimum end
+        if c.keystoneCover == 3 then return (c.keystoneMinutes or Default("keystoneMinutes")) * 60, minimum end
     end
-    return (c.remindBeforeMinutes or Default("remindBeforeMinutes")) * 60
+    return minimum, minimum
 end
 
 -- A bag update can request Forever food even when no potion is pending.

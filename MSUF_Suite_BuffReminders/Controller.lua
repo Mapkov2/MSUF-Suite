@@ -393,7 +393,8 @@ local function RefreshAuraEntry(self, index, entry, fullRefresh, updateInfo, foo
 end
 
 -- Returns the reminder bit mask and the next advance-warning deadline.
-local function Evaluate(self, mode, updateInfo, foodDirty, now, threshold)
+local function Evaluate(self, mode, updateInfo, foodDirty, now)
+    local threshold, minimumDuration = R.Threshold(self)
     local list = self.list
     local mask, nextDue = 0, nil
     local fullRefresh = list.needsFullRefresh or mode == "all"
@@ -405,7 +406,7 @@ local function Evaluate(self, mode, updateInfo, foodDirty, now, threshold)
     local weaponDirty = fullRefresh or mode == "weapon"
     for _, state in pairs(list.poisonStates) do
         if auraDirty and (fullRefresh or AuraChangeAffects(state, updateInfo)) then ReadPoisonState(state) end
-        local due = BuildPoisonWarnings(state, now, threshold)
+        local due = BuildPoisonWarnings(state, now, threshold, minimumDuration)
         if due and (not nextDue or due < nextDue) then nextDue = due end
     end
     local config, environment = self.config, self.environment
@@ -437,7 +438,7 @@ local function Evaluate(self, mode, updateInfo, foodDirty, now, threshold)
                 mask = mask + entry.bit
             elseif entry.present == true and now and entry.expiresAt then
                 local custom = personal and personal > 0 and category == "class" and not entry.notice
-                local minimum = custom and personal or (config.remindBeforeMinutes or R.Default("remindBeforeMinutes")) * 60
+                local minimum = custom and personal or minimumDuration
                 local warning = custom and personal or threshold
                 if warning > 0 and (not entry.totalDuration or entry.totalDuration > minimum) then
                     local due = entry.expiresAt - warning
@@ -525,8 +526,7 @@ function M:Update(mode, updateCounts, updateInfo, foodDirty)
     local list, view, listen = self.list, self.view, self.listen
     local wasPreview = view.previewing
     if wasPreview then view.mask = nil end
-    -- The catalog keeps the advance warning between 0 and 60 minutes.
-    local now, threshold = GetTime(), R.Threshold(self)
+    local now = GetTime()
     local mask, nextDue, allowed, dead = 0, nil, Allowed(self)
     view.allowed = allowed
     if listen.dead ~= dead then
@@ -534,7 +534,7 @@ function M:Update(mode, updateCounts, updateInfo, foodDirty)
         SyncUnitEvents(self)
     end
     if allowed then
-        mask, nextDue = Evaluate(self, mode, updateInfo, foodDirty, now, threshold)
+        mask, nextDue = Evaluate(self, mode, updateInfo, foodDirty, now)
     else
         if self.group.range then R.SyncRange(self, false) end
         list.needsFullRefresh = true

@@ -567,7 +567,7 @@ end
 
 -- Fills state.warnings with the poison each missing or expiring slot should
 -- cast; returns the next advance-warning deadline.
-function R.BuildPoisonWarnings(state, now, threshold)
+function R.BuildPoisonWarnings(state, now, threshold, minimumDuration)
     local active, warnings = state.active, state.warnings
     for index = #warnings, 1, -1 do warnings[index] = nil end
     if state.unknown then return end
@@ -587,7 +587,7 @@ function R.BuildPoisonWarnings(state, now, threshold)
     if now and threshold > 0 then
         for index = 1, math.min(state.required, #active) do
             local aura = active[index]
-            if aura.expiresAt and aura.duration and aura.duration > threshold then
+            if aura.expiresAt and aura.duration and aura.duration > minimumDuration then
                 local due = aura.expiresAt - threshold
                 if due <= now then
                     warnings[#warnings + 1] = aura.spellID

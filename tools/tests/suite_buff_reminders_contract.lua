@@ -727,6 +727,38 @@ auras[381637] = { spellId=381637, auraInstanceID=101, expirationTime=now+1200, d
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { isFullUpdate=true })
 assert(module.view.mask == 0 and module.list.thresholdAt == now+600,
     "refreshing a poison did not postpone its advance reminder")
+do
+    local instance, difficulty, challenge = GetInstanceInfo, GetDifficultyInfo, C_ChallengeMode
+    GetInstanceInfo = function() return "Dungeon", "party", 23, nil, nil, nil, nil, 123 end
+    GetDifficultyInfo = function() return "Mythic", "party", false, false, false, true end
+    C_ChallengeMode = {
+        IsChallengeModeActive = function() return false end,
+        GetMapTable = function() return { 1 } end,
+        GetMapUIInfo = function() return "Dungeon", 1, 3600, nil, nil, 123 end,
+    }
+    module.config.keystoneCover = 3
+    for _, minutes in ipairs({ 59, 60, 90 }) do
+        module.config.keystoneMinutes = minutes
+        module:Refresh()
+        assert(module.view.mask == 3, "both one-hour poisons must warn before a " .. minutes .. "-minute key")
+    end
+    module.config.keystoneCover = 2
+    module:Refresh()
+    assert(module.view.mask == 3, "both poisons must warn for an hour-long dungeon timer")
+    module.config.keystoneCover, module.config.keystoneMinutes = 3, 30
+    module.config.remindBeforeMinutes = 60
+    module:Refresh()
+    assert(module.view.mask == 0, "pre-key coverage bypassed the ordinary minimum poison duration")
+    module.config.remindBeforeMinutes = 5
+    module:Refresh()
+    before = auraReads
+    eventFrame.OnEvent(eventFrame, "CHALLENGE_MODE_START")
+    assert(module.view.mask == 0 and module.list.thresholdAt == now+600 and auraReads == before,
+        "key start did not restore the next poison deadline without rescanning")
+    GetInstanceInfo, GetDifficultyInfo, C_ChallengeMode = instance, difficulty, challenge
+    module.config.keystoneCover, module.config.keystoneMinutes = nil, nil
+    eventFrame.OnEvent(eventFrame, "PLAYER_ENTERING_WORLD")
+end
 auras[2823] = { spellId=2823, auraInstanceID=100, expirationTime={secret=true}, duration=3600 }
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { isFullUpdate=true })
 assert(module.view.mask == 0, "a secret expiration time created a false advance reminder")
