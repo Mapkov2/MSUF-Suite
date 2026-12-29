@@ -1,11 +1,11 @@
 local _, NS = ...
 
--- Settings builds keybinding scripts in pooled rows. Group Finder, SocialUI
--- and Communities can run restricted operations during native updates.
--- DamageMeter's session and source lists can initialize secret rows while scrolling.
--- Lua ScrollController setters write native fields from skin execution.
--- Keep that state native and ease only the rendered content, with finite C
--- animations and external ownership, as the legacy scroll renderer does.
+-- Blizzard's lists build their rows while they scroll, and the wheel reads the
+-- controller's fields first. A field written by the skin therefore taints every
+-- row it fills and all that row feeds later: Join Battle, the Warband currency
+-- transfer, Train, Summon, keybindings, secret meter and roster rows.
+-- Keep the state of every list native and ease only the rendered content, with finite
+-- C animations and external ownership, as the legacy scroll renderer does.
 local NativeList = { states = setmetatable({}, { __mode = "k" }), targets = {}, owners = {}, active = {} }
 local function ForeverQuestPane()
     if NS.Client.isForever and NS.Safety.Public(QuestMapFrame) then return QuestMapFrame end
@@ -24,37 +24,23 @@ local function IsOptionsSurface(frame)
 end
 
 do
+-- Windows whose other bars stay native as well: page text, chat, and a bar
+-- Blizzard has not paired with its list yet.
 local nativeRoots = {
     LFGListFrame = true, LFGParentFrame = true, SocialUIFrame = true, CommunitiesFrame = true, DamageMeter = true,
-    -- Scrolling can run Blizzard's row initializers. Their display indices
-    -- feed the native Train and Summon actions; never write these controllers.
     ClassTrainerFrame = true, CollectionsJournal = true,
-    -- The PvP scoreboard and results build rows and cells through a TableBuilder
-    -- (ScrollUtil.RegisterTableBuilder) while scrolling. With a skin-written
-    -- canInterpolateScroll the wheel ran that build from the native interpolator
-    -- under the skin's taint: BG scoreboards raised "Attempted to release object
-    -- 'nil'" from TableBuilder:RemoveRow.
-    PVPMatchScoreboard = true, PVPMatchResults = true,
-    -- Loot history row Init stores the drop its tooltip reads later; run from
-    -- the native interpolator under the skin's taint, that tooltip compared a
-    -- secret frame width.
-    GroupLootHistoryFrame = true,
+    PVPMatchScoreboard = true, PVPMatchResults = true, GroupLootHistoryFrame = true,
 }
 
 function NativeList.IsTarget(target)
-    local panel = SettingsPanel
-    local settings = Safety.Field(Safety.Field(panel, "Container"), "SettingsList")
-    local categories = Safety.Field(panel, "CategoryList")
-    if target == Safety.Field(settings, "ScrollBox") or target == Safety.Field(categories, "ScrollBox") then
-        return true
-    end
-    -- The map's Events list reads its scroll position before the row Init stores
-    -- the event, and a click on that row opens the map; under the skin's taint its
-    -- pins are then blocked in combat. Retail's other pages of this pane are plain
-    -- scroll frames, and their bars keep the native easing.
-    local list, questPane = target, QuestMapFrame
+    -- Only the AddOn list opted in to the native interpolator (adaptive wheel);
+    -- its rows feed nothing an addon may not call.
+    if Safety.HasMethod(target, "ForEachFrame") then return target ~= Safety.Field(AddonList, "ScrollBox") end
+    -- Retail's quest pane has plain scroll frames besides its Events list, and
+    -- their bars keep the native easing.
+    local questPane = ForeverQuestPane()
     for _ = 1, 16 do
-        if target == questPane then return NS.Client.isForever or Safety.HasMethod(list, "GetScrollTarget") end
+        if target == questPane then return true end
         local name = Safety.Read(target, "GetName")
         if type(name) == "string" and nativeRoots[name] then return true end
         target = Safety.Read(target, "GetParent")
@@ -97,14 +83,15 @@ end
 
 local function Scrolled(state, percentage, fraction)
     if not Enabled(state) then Reset(state) return end
-    local height = Safety.Read(state.box, "GetHeight")
+    local horizontal = Safety.Read(state.box, "IsHorizontal") == true
+    local extent = Safety.Read(state.box, horizontal and "GetWidth" or "GetHeight")
     if not Safety.Public(percentage) or not Safety.Public(fraction)
-        or type(percentage) ~= "number" or type(fraction) ~= "number" or type(height) ~= "number"
+        or type(percentage) ~= "number" or type(fraction) ~= "number" or type(extent) ~= "number"
         or percentage < 0 or percentage > 1 or fraction <= 0 or fraction > 1 then
         Reset(state)
         return
     end
-    local offset = height * (1 / fraction - 1) * percentage
+    local offset = extent * (1 / fraction - 1) * percentage
     local previous = state.offset
     state.offset = offset
     if previous == nil or previous == offset then return end
@@ -118,7 +105,8 @@ local function Scrolled(state, percentage, fraction)
     -- Pooled rows cover the new viewport. Limit the visual displacement so a
     -- large jump cannot drag the recycled content across the clipping edge.
     local distance = math.max(-8, math.min(8, previous - offset))
-    state.move:SetOffset(0, distance)
+    -- Scrolling on moves the rows up, but the columns of a horizontal list to the left.
+    state.move:SetOffset(horizontal and -distance or 0, horizontal and 0 or distance)
     NativeList.active[state] = true
     state.group:Play(true)
 end
@@ -148,7 +136,6 @@ function NativeList.Track(target, owner)
         or bar ~= nil and not Safety.CanCreateRegions(bar)
         or not Safety.HasMethod(box, "RegisterCallback")
         or not Safety.HasMethod(box, "UnregisterCallback") then return false end
-    if not NativeList.IsTarget(box) and not InForeverQuestPane(bar) then return false end
     local state = NativeList.states[box]
     if not state then
         state = { box = box, leases = {} }
@@ -697,7 +684,7 @@ function ScrollMotion.Track(target, owner, ownedPreview)
     if owner == nil or not Safe(target) then return false end
     local partner = Partner(target)
     if Refused(target, partner) then return false end
-    local native = NativeRoute(target, partner)
+    local native = not ownedPreview and NativeRoute(target, partner)
     if WarmLease(target, owner, partner, native) then return not partner or Safe(partner) end
     if not Supported(target) then return false end
     if native then

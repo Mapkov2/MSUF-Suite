@@ -147,6 +147,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
 end
 local function CheckEventList()
     local box = Attach(eventPage, "ScrollBox", Controller(false))
+    box.ForEachFrame = Noop -- WowScrollBoxList
     local bar = Attach(eventPage, "ScrollBar", Controller(false, true))
     box.registeredScrollBar, bar.registeredScrollBox = bar, box
     local content = AnimationTarget()

@@ -1,7 +1,8 @@
--- The world map's Events list reads its scroll position before it fills the event
--- rows, and a click on a row opens the map, which calls SetPassThroughButtons on
--- every pin (refused to addon code in combat). A scroll field the skin writes would
--- carry its taint through that whole chain. Runs the real ScrollMotion on both clients.
+-- Blizzard's lists read their scroll state before they fill the rows, and a click on
+-- a row hands its data on: Join Battle, the Warband currency transfer, or the map,
+-- which calls SetPassThroughButtons on every pin (refused to addon code in combat).
+-- A scroll field the skin writes would carry its taint through that whole chain.
+-- Runs the real ScrollMotion on both clients.
 local root = assert(arg[1], "Suite root required")
 local SKIN = "MSUF_Suite_Skin"
 local checks = 0
@@ -100,12 +101,13 @@ local function Controller(parent)
     return frame
 end
 
--- EventSchedulerFrameTemplate: an unnamed page with a ScrollBox and its bar.
-local function EventsPage(parent)
+-- An unnamed page with a WowScrollBoxList and its bar, as EventSchedulerFrameTemplate.
+local function ListPage(parent)
     local page = Frame(nil, parent)
     local box, bar, row = Controller(page), Controller(page), Frame()
     local content = Frame(nil, box)
     function box:GetScrollTarget() return content end
+    function box:ForEachFrame(callback) callback(row) end
     function bar:IsThumbMouseDown() return false end
     box.registeredScrollBar, bar.registeredScrollBox = bar, box
     box:RegisterCallback("scroll", function(_, value) bar:SetScrollPercentage(value, true) end, bar)
@@ -158,7 +160,7 @@ for _, client in ipairs({ "Retail", "Forever" }) do
     QuestMapFrame = Frame("QuestMapFrame", Frame("WorldMapFrame"))
     local events
     for _, order in ipairs({ { "box", "bar" }, { "bar", "box" } }) do
-        events = EventsPage(QuestMapFrame)
+        events = ListPage(QuestMapFrame)
         local owner = Play(events, events[order[1]], events[order[2]])
         Check(owner == nil, client .. ": the click on a map event opens the map under " .. tostring(owner))
         Check(events.box.scrollPercentage == 0.2 and events.bar.scrollPercentage == 0.2,
@@ -178,11 +180,23 @@ for _, client in ipairs({ "Retail", "Forever" }) do
             client .. ": the easing of " .. scroll:GetName() .. " changed")
     end
 
-    -- An ordinary window keeps native interpolation. It also proves the taint
+    -- No list needs to be known by name: the specific battlegrounds, the currency
+    -- tab and any other window keep their scroll state and their secure rows.
+    for _, window in ipairs({ "HonorFrame", "TokenFrame", "OtherWindow" }) do
+        for _, order in ipairs({ { "box", "bar" }, { "bar", "box" } }) do
+            local page = ListPage(Frame(window))
+            Check(Play(page, page[order[1]], page[order[2]]) == nil and not page.box.canInterpolateScroll
+                and not page.bar.canInterpolateScroll, client .. ": scrolling tainted the rows of " .. window)
+            Check(page.content.motion and page.content.motion.playing, client .. ": " .. window .. " lost its easing")
+        end
+    end
+
+    -- The AddOn list opted in to the native interpolator. It also proves the taint
     -- model: its rows do carry the skin's name after the same steps.
-    local ordinary = EventsPage(Frame("OtherWindow"))
-    Check(Play(ordinary, ordinary.bar, ordinary.box) == SKIN and ordinary.box.canInterpolateScroll and ordinary.bar.canInterpolateScroll,
-        client .. ": an ordinary window lost native smooth scrolling")
+    local addons = ListPage(Frame("AddonList"))
+    AddonList = { ScrollBox = addons.box }
+    Check(Play(addons, addons.bar, addons.box) == SKIN and addons.box.canInterpolateScroll and addons.bar.canInterpolateScroll,
+        client .. ": the AddOn list lost native smooth scrolling")
 
     As(SKIN, release, "world-map")
     Check(not events.content.motion.playing, client .. ": a released Events list kept its animation")
@@ -191,8 +205,8 @@ for _, client in ipairs({ "Retail", "Forever" }) do
     As(nil, events.Refresh, events)
     Check(events:ClickOwner() == nil and not events.content.motion,
         client .. ": releasing the map left the skin on the Events list")
-    Check(not ordinary.box.canInterpolateScroll and not legend.ScrollBar.canInterpolateScroll,
+    Check(not addons.box.canInterpolateScroll and not legend.ScrollBar.canInterpolateScroll,
         client .. ": release kept native interpolation switched on")
-    QuestMapFrame, QuestScrollFrame = nil, nil
+    QuestMapFrame, QuestScrollFrame, AddonList = nil, nil, nil
 end
-print("Suite world map Events scroll ownership: " .. checks .. " checks passed (Retail and Forever)")
+print("Suite list scroll ownership: " .. checks .. " checks passed (Retail and Forever)")

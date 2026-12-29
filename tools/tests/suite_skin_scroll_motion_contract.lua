@@ -505,6 +505,13 @@ Check(legacyBar.interpolator.destination == nil and positions == before, "secret
 NS.DB.theme.smoothScrolling = nil
 Changed()
 Motion.ReleaseOwner("legacy")
+do
+    local preview = Controller(false)
+    preview.ForEachFrame = Noop
+    Check(Motion.Track(preview, "preview", true) and preview.canInterpolateScroll,
+        "the Suite's own preview list lost native interpolation")
+    Motion.ReleaseOwner("preview")
+end
 local cold = Controller(false)
 before = allocations
 Motion.Track(cold, "cold")
@@ -743,6 +750,7 @@ do
         function controller:GetParent() return parent end
         function controller:GetHeight() return 300 end
         function controller:GetScrollTarget() return child end
+        controller.ForEachFrame = Noop -- WowScrollBoxList
         KeepControllerNative(controller, owner)
         function child:CreateAnimationGroup()
             local group = { scripts = {} }
@@ -1046,6 +1054,7 @@ do
         function group:Stop() self.playing = false end
         function child:CreateAnimationGroup() return group end
         function wheelBox:GetScrollTarget() return child end
+        wheelBox.ForEachFrame = Noop -- WowScrollBoxList
         function wheelBox:GetHeight() return 300 end
         function wheelBox:IsScrollAllowed() return not self.blocked end
         function wheelBox:HasScrollableExtent() return not self.short end

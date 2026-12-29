@@ -209,6 +209,26 @@ local browseContent = Frame(nil, browse)
 function browse:GetScrollTarget() return browseContent end
 Check(NS.ScrollMotion.Track(browse, "forever-browse"), "native activity opt-out also disabled the browse results")
 NS.ScrollMotion.ReleaseOwner("forever-browse")
+-- The Shop's category bar and image carousel are lists that scroll sideways: their
+-- content sits at x = -offset (ScrollBox:SetScrollTargetOffset), the others' at y = offset.
+local carousel = Controller(Frame("CatalogShopFrame"))
+local images = Frame(nil, carousel)
+function carousel:GetScrollTarget() return images end
+function carousel:ForEachFrame() end
+function carousel:IsHorizontal() return true end
+function carousel:GetWidth() return 400 end
+writes = 0
+Check(NS.ScrollMotion.Track(carousel, "shop"), "horizontal list was not adopted")
+carousel:Fire("scroll", 0, 0.5)
+for _, step in ipairs({ { 0.015, 6 }, { 0, -6 }, { 0.5, 8 }, { 0, -8 } }) do
+    carousel:Fire("scroll", step[1], 0.5)
+    local move = images.group.move
+    Check(images.group.playing and move.y == 0 and math.abs(move.x - step[2]) < 0.001,
+        ("horizontal list eased by x=%s y=%s instead of x=%d"):format(move.x, move.y, step[2]))
+end
+Check(writes == 0 and not carousel.canInterpolateScroll, "horizontal list adoption wrote native scroll state")
+NS.ScrollMotion.ReleaseOwner("shop")
+Check(not images.group.playing and next(carousel.callbacks.scroll) == nil, "horizontal list kept its easing after release")
 local ordinary = Controller(Frame("OtherWindow"))
 Check(NS.ScrollMotion.Track(ordinary, "ordinary") and ordinary.canInterpolateScroll,
     "ordinary window lost native smooth scrolling")

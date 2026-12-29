@@ -81,6 +81,7 @@ local function PvPList(name)
     local box, bar = Controller(content), Controller(content)
     local child = Frame(nil, box)
     function box:GetScrollTarget() return child end
+    box.ForEachFrame = Noop
     function bar:IsThumbMouseDown() return false end
     box.registeredScrollBar, bar.registeredScrollBox = bar, box
     return box, bar, child
@@ -106,7 +107,7 @@ for _, name in ipairs({ "PVPMatchScoreboard", "PVPMatchResults", "GroupLootHisto
     Check(writes == 0, name .. " release wrote native scroll state")
 end
 
--- Ordinary windows keep Blizzard's native smooth scrolling.
+-- A ScrollBox without list rows keeps Blizzard's native smooth scrolling.
 local ordinary = Controller(Frame("OtherWindow"))
 function ordinary:GetScrollTarget() return Frame(nil, ordinary) end
 Check(NS.ScrollMotion.Track(ordinary, "ordinary") and ordinary.canInterpolateScroll,
