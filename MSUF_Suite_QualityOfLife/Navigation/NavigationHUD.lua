@@ -232,7 +232,11 @@ local function SyncListeners(self)
     else
         self.context:RemoveEvent("USER_WAYPOINT_UPDATED")
     end
-    if not listen then self.context:Cancel(RefreshVisibility) end
+    if not listen then
+        self.context:Cancel(RefreshVisibility)
+        -- Areas explored from now on go unheard, so the next opening reads the art again.
+        self.map.art = nil
+    end
 end
 
 function M:RefreshMarkerViews()

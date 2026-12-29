@@ -597,6 +597,23 @@ assert(hud.mapRequested and not next(ctx.deferred), "the unavailable position sh
 world.position = validPosition
 assert(hud:ToggleMap(), "a single key press could not reopen the still requested map after restrictions")
 Present(true, true)
+do
+    -- The closed overlay does not listen, so it hears nothing of an area explored meanwhile.
+    local art = hud.map.art
+    hud.config.showCompass = false
+    hud:Refresh()
+    assert(not hud:ToggleMap() and not ctx.events.MAP_EXPLORATION_UPDATED, "the closed overlay kept listening")
+    world.explored = { { textureWidth = 26, textureHeight = 22, offsetX = world.position.x * art.width,
+        offsetY = world.position.y * art.height, fileDataIDs = { 9003 } } }
+    assert(hud:ToggleMap())
+    local piece = hud.map.tiles[10]
+    assert(piece and piece.visible and piece.file == 9003, "the reopened overlay missed the area explored while it was closed")
+    -- An opening that fails for want of a position has read the art as well.
+    hud:ToggleMap()
+    world.position = nil
+    assert(not hud:ToggleMap() and not hud.map.art, "a failed opening kept the art without listening")
+    world.position, world.explored, hud.config.showCompass = validPosition, nil, true
+end
 hud.active = false
 hud:Disable()
 assert(not world.bindingOwner)
