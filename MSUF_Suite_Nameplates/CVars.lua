@@ -15,8 +15,8 @@ end
 
 -- Blizzard stores array settings as a version byte plus six-bit data bytes,
 -- not as decimal masks. Replaces the lowest `width` bits and keeps the
--- version and every other flag.
-local function LowBits(module, key, mask, width)
+-- version and every other flag. adopt: see Context:CVar (Runtime.lua).
+local function LowBits(module, key, mask, width, adopt)
     local current = C_CVar.GetCVar(key)
     local flags = Style.CVarFlags(current)
     if flags == nil then return end
@@ -25,43 +25,37 @@ local function LowBits(module, key, mask, width)
     local tail = current:sub(3)
     local value = current:sub(1, 1)
     if nextFlags > 0 or #tail > 0 then value = value .. string.char(64 + nextFlags) .. tail end
-    module.context:CVar(key, value)
+    module.context:CVar(key, value, adopt)
 end
 
 -- Several settings that each choose one flag of the same array CVar, flag i
--- from settings[i]: Keep takes the flag the CVar had before the first custom
--- write, Show sets it, Hide clears it. A name-only category always gets a full
--- plate: a simplified one hides every name but the target's, and a Name only
--- plate shows nothing else.
+-- from settings[i]: Keep takes Blizzard's own flag (the one under the Suite's
+-- last write, or the live one after an edit in Blizzard's options), Show sets
+-- it, Hide clears it. A name-only category always gets a full plate: a
+-- simplified one hides every name but the target's, and a Name only plate
+-- shows nothing else.
 local function Flags(module, key, settings, c, full)
     local custom = false
     for i = 1, #settings do
         if (c[settings[i]] or KEEP) ~= KEEP or full and full[i] then custom = true end
     end
-    local before = module.flagsBefore
-    if not custom then
-        before[key] = nil
-        Restore(key)
-        return
-    end
+    if not custom then return Restore(key) end
     local current = C_CVar.GetCVar(key)
     local flags = Style.CVarFlags(current)
     if flags == nil then return end
-    if before[key] == nil then
-        local baseline = S.CVarBaseline("nameplates", key, current)
-        before[key] = Style.CVarFlags(baseline) or flags
-    end
-    local mask = 0
+    local baseline = S.CVarBaseline("nameplates", key, current)
+    local native, mask = Style.CVarFlags(baseline) or flags, 0
     for i = 1, #settings do
         local mode, bit = c[settings[i]] or KEEP, 2 ^ (i - 1)
         local forced = full and full[i]
         local on = mode == SHOW and not forced
         if mode == KEEP and not forced then
-            on = math.floor(before[key] / bit) % 2 == 1
+            on = math.floor(native / bit) % 2 == 1
         end
         if on then mask = mask + bit end
     end
-    LowBits(module, key, mask, #settings)
+    -- After such an edit the live value is also the one to hand back later.
+    LowBits(module, key, mask, #settings, baseline == current)
 end
 
 -- Blizzard's NamePlateStackType and NamePlateSimplifiedType flags, in order.
@@ -354,7 +348,6 @@ function CVars.Apply(module)
     -- event. Reconcile the native action before either path reapplies Off.
     if module.friendlyVisibilityPending then NS.SyncFriendlyNameplates(module) end
     module.cvarsPending = nil
-    module.flagsBefore = module.flagsBefore or {}
     local c = module.config
     Size(module, c)
     InfoDisplay(module, c)

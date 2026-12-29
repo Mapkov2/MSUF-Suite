@@ -250,7 +250,6 @@ do
         nativeLevelAlphas = {},
         castTimes = {},
         pendingPlates = {},
-        flagsBefore = {},
         context = { CVar = function(_, k, v) cvarWrites[#cvarWrites + 1] = { k, v } end },
     }
     private.Layout.Bind(module, private.FriendlyNames.plain)

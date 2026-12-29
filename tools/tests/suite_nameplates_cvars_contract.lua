@@ -557,4 +557,35 @@ do
     module = before
 end
 
+-- Stacking and the simplified plates are flags of one array CVar each. A flag left on Keep is the player's: ticking it
+-- in Blizzard's options while the Suite sets another flag stays, also after a reload and once every flag is on Keep.
+do
+    local before = module
+    local QUIET = { enemyTextMode = 1, friendlyNamesOnly = 1, friendlyNPCs = 1 }
+    local function Check(key, chosen, native, ticked)
+        local function Mask() return (live[key]:byte(2) or 64) - 64 end
+        local function Pass(values, size)
+            local settings = { enemyNameSize = size }
+            for _, source in ipairs({ QUIET, values }) do for name, value in pairs(source) do settings[name] = value end end
+            Apply(settings)
+            return Mask()
+        end
+        Reset()
+        live[key] = string.char(1, 64 + native)
+        module = { context = S.NewContext("nameplates") }
+        assert(Pass(chosen) == native + 1 and Pass({}) == native, key .. " did not hand its flags back without an edit")
+        Pass(chosen)
+        live[key] = string.char(1, 64 + ticked)
+        assert(Pass(chosen, 14) == ticked, key .. " lost the flags the player ticked in Blizzard's options")
+        assert(Pass(chosen, 15) == ticked, key .. " lost the ticked flags at the refresh after it")
+        module = { context = S.NewContext("nameplates") }
+        assert(Pass(chosen) == ticked, key .. " lost the ticked flags after a reload")
+        assert(Pass({}) == ticked, key .. " did not leave Blizzard's options alone on Keep")
+    end
+    Check("nameplateStackingTypes", { plateStackEnemy = 2 }, 0, 3)
+    Check("nameplateStackingTypes", { plateStackEnemy = 2 }, 2, 1)
+    Check("nameplateSimplifiedTypes", { plateSimpleMinion = 2 }, 8, 7)
+    module = before
+end
+
 print("Suite nameplates: distance, fade, stacking and unit visibility CVars, Keep, release, combined minions and missing CVars passed")

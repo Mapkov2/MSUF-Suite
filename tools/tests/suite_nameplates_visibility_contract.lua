@@ -69,8 +69,14 @@ local function Config(overrides)
 end
 
 ------------------------------------------------------------------ CVars
-local writes, restored = {}, {}
-local S = { CVarBaseline = function(_, _, current) return current end, RestoreCVar = function(_, key) restored[key] = true end, ForgetCVar = function() end }
+local writes, restored, records = {}, {}, {}
+-- Blizzard's value under the last write, or the live one after an edit elsewhere (Runtime.lua CVarBaseline).
+local function Baseline(_, key, current)
+    local record = records[key]
+    return record and record.applied == current and record.before or current
+end
+local S = { CVarBaseline = Baseline, ForgetCVar = function() end }
+function S.RestoreCVar(_, key) restored[key], records[key] = true, nil end
 function S.CommitCVar(id, key, value)
     assert(id == "nameplates" and spec.cvars[key] and not combat, "unowned or protected CVar write")
     writes[key], live[key] = value, value
@@ -87,7 +93,11 @@ local private = { NS = NS, Suite = S, Roles = {} }
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/Modes.lua"))("MSUF_Suite_Nameplates", private)
 assert(loadfile(root .. "/MSUF_Suite_Nameplates/CVars.lua"))("MSUF_Suite_Nameplates", private)
 local CVars = private.CVars
-local module = { context = { CVar = function(_, key, value) writes[key], live[key] = value, value end } }
+local module = { context = { CVar = function(_, key, value, adopt)
+    local record = records[key]
+    records[key] = { before = record and not adopt and record.before or live[key], applied = value }
+    writes[key], live[key] = value, value
+end } }
 local function Apply(overrides)
     for key in pairs(writes) do writes[key] = nil end
     for key in pairs(restored) do restored[key] = nil end
@@ -104,7 +114,7 @@ local function Reset()
     live.nameplateInfoDisplay, live.nameplateCastBarDisplay = string.char(1, 64 + 3), string.char(1, 64)
     live.nameplateThreatDisplay = string.char(1, 64 + 3)
     for _, group in ipairs(NS.NameplateStyle.AuraGroups) do live[group.cvar] = string.char(1, 64 + 7) end
-    module.flagsBefore = nil
+    for key in pairs(records) do records[key] = nil end
 end
 
 Reset()
@@ -122,7 +132,7 @@ Apply(merged)
 assert(Flags(writes.nameplateStackingTypes) == 0, "overlap friendly plates kept their flag")
 merged.plateStackFriendly = 1
 Apply(merged)
-assert(restored.nameplateStackingTypes and module.flagsBefore.nameplateStackingTypes == nil,
+assert(restored.nameplateStackingTypes and not writes.nameplateStackingTypes,
     "all stacking choices on Keep must give Blizzard's value back")
 
 -- Forced enemy names need full minion and minor plates; friendly types keep
@@ -187,7 +197,7 @@ S.CVarBaseline = function(_, key, current)
 end
 Apply({ enemyTextMode = 1, friendlyNamesOnly = 2, friendlyNPCs = 1 })
 assert(Flags(writes.nameplateSimplifiedTypes) == 11, "reload discarded native simplification for unrelated types")
-S.CVarBaseline = function(_, _, current) return current end
+S.CVarBaseline = Baseline
 
 Reset()
 Apply({ plateShowAll = 2, plateOffscreen = 3, plateEnemyMinus = 2, enemyTextMode = 1, enemyRarityIcon = 1 })

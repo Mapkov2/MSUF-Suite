@@ -746,7 +746,7 @@ function M:Refresh()
 end
 
 function M:ResetCVarBaseline()
-    self.rarityBefore, self.infoTextApplied, self.flagsBefore = nil, nil, nil
+    self.rarityBefore, self.infoTextApplied = nil, nil
     self.friendlyNpcNamesOnly, self.npcLock, self.enemyOn, self.neutralOn = nil, nil, nil, nil
 end
 function M:Disable()
