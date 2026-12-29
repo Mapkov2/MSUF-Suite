@@ -113,6 +113,16 @@ local function WindowRect(win)
         width, height, scale, parent, anchor, gap
 end
 
+-- Project inherited offsets for the map, keeping drag deltas in the saved pair's units.
+function D.PreviewWindowOffsets(index, c, keys, scale)
+    local live = D.windows[index]
+    local base = live and live.placedConfig == M.config and live.zoomOffsetScale
+    if not base or base == scale then return end
+    if c ~= M.config and (c[keys.X] ~= M.config[keys.X] or c[keys.Y] ~= M.config[keys.Y]) then return end
+    local x, y = RescaledOffsets(c, keys, base, scale)
+    return x, y, base
+end
+
 function D.WindowScreenPosition(win)
     local x, y, _, _, scale = WindowRect(win)
     return math.floor(x / scale + .5), math.floor(y / scale + .5)

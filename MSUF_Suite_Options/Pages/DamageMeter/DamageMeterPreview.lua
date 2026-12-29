@@ -177,7 +177,9 @@ local function PaintScreen(preview, win)
     if x then
         local zoom = win.previewZoom or 1
         local windowScale = scale * zoom
-        PositionMarker(marker, screen, "BOTTOMRIGHT", (width + c[x] * zoom) * scale, c[y] * windowScale, windowScale,
+        local offsetX, offsetY = win.previewX or c[x], win.previewY or c[y]
+        PositionMarker(marker, screen, "BOTTOMRIGHT", (width + offsetX * zoom) * scale, offsetY * windowScale,
+            scale * (win.previewOffsetScale or zoom),
             math.max(84, win.frame:GetWidth() * windowScale), math.max(22, win.frame:GetHeight() * windowScale))
         PaintSilhouette(marker, c.bgColor, c.bgAlpha / 100)
     end

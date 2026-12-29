@@ -166,6 +166,66 @@ Settings({ showPlayer = true, markSelf = false })
 assert(pinned.index == 3 and pinned.sepShown and not pinned.marker:IsShown(), "pin depends on highlight")
 assert(S.DamageMeterPreview(false))
 
+-- A scale-only variant keeps offsets in base units. The Screen marker follows
+-- the live bottom-right corner, but its size still follows the displayed zoom.
+do
+    local page = { S = S, Suite = f.NS, PreviewCanvas = { Anchor = function() end } }
+    for _, suffix in ipairs({ "Editor", "" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Options/Pages/DamageMeter/DamageMeterPreview" .. suffix .. ".lua"))("options", page)
+    end
+    local function Upvalue(fn, name)
+        for i = 1, 60 do
+            local key, value = debug.getupvalue(fn, i)
+            if key == name then return value end
+        end
+        error(name)
+    end
+    local paint = Upvalue(Upvalue(page.BuildMeterMenuPreview, "Paint"), "PaintScreen")
+    local screen = CreateFrame("Frame", nil, UIParent)
+    local marker = CreateFrame("Frame", nil, screen)
+    marker.position, marker.fill, marker.offsetPrefix = CreateFrame("Frame", nil, screen), marker:CreateTexture(), "screenWindow"
+    screen.window, screen.timer = marker, CreateFrame("Frame", nil, screen)
+    local preview = { screen = screen, availableWidth = 400, selected = function() return 1 end }
+    Settings({ w1AnchorWindow = 1, w1Scale = 100, w1X = -300, w1Y = 140, w1Width = 400, w1Height = 170, timer = false })
+    local c = M.config
+    local function Check(scale, explicit, inherited)
+        c.w1Scale, c.w1X, c.w1Y = scale, explicit and -220 or -300, explicit and 100 or 140
+        M:ApplyVariantOffsets(function(_, x) if x == "w1X" then return explicit, inherited end end)
+        S.Apply("damageMeter", true)
+        paint(preview, S.DamageMeterDrawMenuPreview(stage, 1))
+        local mapScale = screen:GetWidth() / UIParent:GetWidth()
+        local point, live = marker.position.points[1], one.frame.points[1]
+        local x, y = (point[4] - screen:GetWidth()) / mapScale, point[5] / mapScale
+        assert(marker.clampedX == 0 and marker.clampedY == 0)
+        assert(math.abs(x - live[4] * one.cfgScale) < 1 and math.abs(y - live[5] * one.cfgScale) < 1,
+            ("Screen marker at %.2f,%.2f diverged from window at %.2f,%.2f"):format(x, y, live[4] * one.cfgScale, live[5] * one.cfgScale))
+        assert(math.abs(marker.position:GetWidth() - math.max(84, 400 * mapScale * scale / 100)) < .001)
+        assert(math.abs(marker.positionScale / mapScale - (inherited and 1 or scale / 100)) < .001)
+        assert(c.w1X == (explicit and -220 or -300) and c.w1Y == (explicit and 100 or 140))
+    end
+    Check(100)
+    Check(150, false, true)
+
+    -- Dropdown trials reuse one draft. Changing its position replaces the inherited pair.
+    local draft = {}
+    for key, value in pairs(c) do draft[key] = value end
+    local function DraftX()
+        paint(preview, S.DamageMeterDrawMenuPreview(stage, 1, false, nil, draft))
+        return (marker.position.points[1][4] / screen:GetWidth() - 1) * UIParent:GetWidth()
+    end
+    draft.w1Scale = 125
+    assert(math.abs(DraftX() + 300) < .001)
+    draft.w1X = -160
+    assert(math.abs(DraftX() + 200) < .001 and c.w1X == -300)
+    draft.w1X = 80
+    assert(math.abs(DraftX()) < .001 and math.abs(marker.clampedX + 80) < .001)
+    assert(c.w1Scale == 150 and c.w1X == -300 and c.w1Y == 140)
+
+    Check(50, false, true)
+    Check(150, true)
+    Check(100)
+end
+
 -- Switching the module off ends it.
 assert(S.DamageMeterPreview(2))
 Settings({ enabled = false })

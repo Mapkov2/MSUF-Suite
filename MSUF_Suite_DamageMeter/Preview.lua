@@ -354,6 +354,7 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft, key)
         win.index, win.meterType, win.ownSpells = index, SampleMeter(c, keys, key), c[keys.OwnSpells] == true
         -- The page fits the stage to the window at its own scale.
         win.previewZoom = c[keys.Scale] / 100
+        win.previewX, win.previewY, win.previewOffsetScale = D.PreviewWindowOffsets(index, c, keys, win.previewZoom)
         win.frame:SetSize(c[keys.Width], (D.WindowHeight(win)))
         D.StyleWindowLayout(win)
         win.sampleCount = win.previewRaid and min(40, win.capacity) or kind == "looks" and min(8, win.capacity) or #CLASS
