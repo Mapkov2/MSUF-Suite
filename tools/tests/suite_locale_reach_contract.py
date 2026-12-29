@@ -87,6 +87,7 @@ SINKS += [
     ("Border texture", CORE + "Catalog/CooldownManager.lua"),
     ("Border texture", CORE + "Catalog/QualityOfLifeIndicators.lua"),
     ("Solid", "MSUF_Suite_Options/Menu/MediaValues.lua"),
+    ("Unavailable texture: %s", "MSUF_Suite_Options/Menu/MediaValues.lua"),
     ("Buttons and switches", CORE + "Catalog/Shapes.lua"),
 ]
 PRIVATE = [
@@ -100,6 +101,7 @@ PRIVATE = [
     ("THICKOUTLINE", CORE + "Catalog/HUD.lua"),
     ("^buttonShape$", CORE + "Catalog/Shapes.lua"),
     ("SOLID", CORE + "Catalog/CooldownManager.lua"),
+    ("MSUF Lucent", CORE + "ExperienceBarLayout.lua"),
     ("SOLID", CORE + "Catalog/QualityOfLifeIndicators.lua"),
     ("OUTLINE", "MSUF_Suite_CooldownManager/Settings.lua"),
     ("THICKOUTLINE", "MSUF_Suite_CooldownManager/Settings.lua"),

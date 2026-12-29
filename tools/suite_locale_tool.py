@@ -814,6 +814,8 @@ IDENTIFIER_PARAMETERS = {
     ("MSUF_Suite_Options/Pages/QualityOfLife/QualityOfLifeCatalog.lua", "Subgroup"): {"keys"},
     ("MSUF_Suite_Options/Pages/Nameplates/NameplatesHostOptions.lua", "Set"): {"value"},
     ("MSUF_Suite/Core/Catalog/CooldownManager.lua", "BorderTexture"): {"default"},
+    # PublicText validates the media key here, just as it validates UI titles elsewhere.
+    ("MSUF_Suite/Core/Platform.lua", "Suite.ResolveTexture"): {"key"},
     ("MSUF_Suite_Options/Menu/Bridge.lua", "P.Meta"): {"sectionId"},
     ("MSUF_Suite_Options/Menu/Controls.lua", "P.RuleRow"): {"sectionId"},
     ("MSUF_Suite_Options/Menu/AnchorGrid.lua", "P.RuleRow"): {"sectionId"},
@@ -896,10 +898,11 @@ NON_TEXT_RESULTS = {
     ("MSUF_Suite/Core/Presets.lua", "Presets.Layout"),
     # NameKey builds a stored aura setting key. Its value is read by Display.CustomName.
     ("MSUF_Suite_Options/Pages/Nameplates/NameplatesRegistry.lua", "NameKey"),
-    # Native font flags and border texture keys are consumed by rendering.
+    # Native font flags, border keys and resolved texture paths are consumed by rendering.
     ("MSUF_Suite/Core/NameplatePortableText.lua", "Portable.Resolve"),
     ("MSUF_Suite/Core/Catalog/HUD.lua", "NS.HUDTextArgs"),
     ("MSUF_Suite_CooldownManager/Settings.lua", "BorderTexture"),
+    ("MSUF_Suite/Core/Platform.lua", "Suite.ResolveTexture"),
     ("MSUF_Suite_Options/Menu/Controls.lua", "P.SummaryPriority"),
     # Four geometry values (size, anchor enum, x, y), consumed by native layout.
     ("MSUF_Suite/Core/NameplateAuraDisplay.lua", "Display.Text"),
