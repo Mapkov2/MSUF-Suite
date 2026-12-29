@@ -1001,12 +1001,25 @@ do
     ids.enabled, ids.showTempEnchant = true, true
     P.Refresh()
     Refresh()
-    local enchant = false
-    for index, key in pairs(preview.rowSettings) do
-        if key == "tooltipIDs" and preview.rows[index][1]:GetText() == P.Tr("Enchant ID") then enchant = true end
+    local function HasIDLine(label)
+        for index, key in pairs(preview.rowSettings) do
+            if key == "tooltipIDs" and preview.rows[index][1]:GetText() == P.Tr(label) then return true end
+        end
+        return false
     end
-    assert(enchant, "Show temporary enchant ID is on but the Items sample has no Enchant ID line")
+    assert(HasIDLine("Enchant ID"), "Show temporary enchant ID is on but the Items sample has no Enchant ID line")
     ids.showTempEnchant = false
+    -- The currency line belongs to the tab that has its switch, beside the quest and currency IDs.
+    ids.showAccountCurrency = true
+    local _, tabs = Registry.Setting("tooltipIDs:showAccountCurrency")
+    for _, kind in ipairs({ "item", "quest" }) do
+        Kind(kind)
+        Refresh()
+        assert(HasIDLine("Known across characters") == Registry.HasScope(tabs, kind),
+            kind .. ": the sample shows the currency line on another tab than its switch")
+    end
+    ids.showAccountCurrency = false
+    Kind("item")
     -- The cursor mode draws the cursor the tooltip follows.
     details.anchor = 2
     P.Refresh()
