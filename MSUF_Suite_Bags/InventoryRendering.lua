@@ -353,6 +353,7 @@ function Rendering.Suite(visualPass)
     -- Scroll, resize and motion can run between a native button rebind and ReadContainer.
     -- Only the queued layout has the new owner-to-slot mapping.
     if not InventoryView.index.ordered then return end
+    P.InventoryIndex.SyncLocks(InventoryView.index)
     local c = P.BagResize.active and P.BagResize.config or M.config
     if M.combatScale then
         M.combatScale = nil

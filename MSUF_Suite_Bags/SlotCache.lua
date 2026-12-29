@@ -48,14 +48,13 @@ local function Read(bag, slot)
     local info = C_Container.GetContainerItemInfo(bag, slot)
     bindings[key] = nil
     SlotCache.version[key] = (SlotCache.version[key] or 0) + 1
-    SlotCache.dirtySlots[key] = nil
     if not Public(info) then
         -- Unreadable now: nothing is kept and the next pass reads it again.
         SlotCache.info[key], SlotCache.quest[key], SlotCache.dirtySlots[key] = nil, nil, true
         KeepQuest(key)
         return
     end
-    SlotCache.info[key] = info or false
+    SlotCache.info[key], SlotCache.dirtySlots[key] = info or false, nil
     if not info then
         SlotCache.quest[key] = nil
         KeepQuest(key)
@@ -174,6 +173,12 @@ end
 -- container slot changes cached contents.
 function SlotCache.MarkSlot(bag, slot)
     if Finite(bag) and Finite(slot) then SlotCache.dirtySlots[bag * KEY + slot] = true end
+end
+
+-- Reads one slot again without the rest of its bag.
+function SlotCache.SyncSlot(bag, slot)
+    Read(bag, slot)
+    return SlotCache.info[bag * KEY + slot] or nil
 end
 
 function SlotCache.MarkAll()

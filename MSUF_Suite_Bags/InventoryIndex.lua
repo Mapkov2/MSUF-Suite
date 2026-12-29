@@ -203,6 +203,10 @@ function Index.State(state, view, collapsedKey, personal)
 end
 
 ------------------------------------------------------------------ reading slots
+local function Locked(info)
+    return not S.Public(info.isLocked) or info.isLocked == true
+end
+
 -- One record per native or Suite button; a slot whose cached read did not
 -- change keeps its record without any client call.
 function Index.ReadButton(index, button, info, quest, version, bag, slot, bankType)
@@ -231,7 +235,7 @@ function Index.ReadButton(index, button, info, quest, version, bag, slot, bankTy
         item.itemID = info.itemID
         item.count = S.Finite(info.stackCount) and info.stackCount or 1
         item.quality = S.Finite(info.quality) and info.quality or nil
-        item.locked = not S.Public(info.isLocked) or info.isLocked == true
+        item.locked = Locked(info)
         item.bound = S.Public(info.isBound) and info.isBound == true
         item.filtered = S.Public(info.isFiltered) and info.isFiltered == true
         item.quest = quest
@@ -370,6 +374,16 @@ function Index.ReadContainer(index, frame, recent)
     if KEYRING_BAG then free = ClassifyKeyring(index, items, free) end
     index.free, index.revision = free - excluded, index.revision + 1
     return items
+end
+
+-- The lock of an ordinary item asks for no pass (InventoryView.lua LockAffectsView).
+-- A repaint without one, such as a scroll, brings the changed slots up to date.
+function Index.SyncLocks(index)
+    for key in pairs(Slots.dirtySlots) do
+        local item = index.records[index.buttons[key]]
+        local info = item and Slots.SyncSlot(item.bag, item.slot)
+        if info then item.locked = Locked(info) end
+    end
 end
 
 function Index.InvalidateBag(index, bag)
