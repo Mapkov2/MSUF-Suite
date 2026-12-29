@@ -2,6 +2,7 @@
 -- Maximize or Restore, which show another copy of the page. It answers for the part and the scope on screen at once:
 -- the header's Reset asks and follows the next change, and every row edits the picked bar or window. Behind the Looks
 -- tab the column misses writes: its rows show them when it comes back. Another tab's row brings its own hint line.
+-- The header's "Turn on ..." link names the switch it turns on, not the home on screen.
 -- Real host 8.0 menu, real core and options, both clients; the order in which a parent and its children hear OnShow
 -- does not matter.
 -- usage: lua suite_editor_column_return_contract.lua <root>
@@ -212,6 +213,33 @@ local function HintsPerTab(X)
     Hints("neutral", "plateOffscreen")
 end
 
+-- "Rows and size" has no switch: its part is the bar, whose own switch the link turns on. Keybind has its own.
+local function LinkNamesSwitch(X)
+    local P = X.P
+    local mod, ui = X.Page("suite_actionbars", "actionbars")
+    local key, link = "bar3Visibility", ui.inspector.reason
+    local function Turn(on) assert(mod.rows.SetPresence(mod.registry.Part("actionBar"), "bar3", on) ~= false) X.Run() end
+    local function Says(partKey, name)
+        assert(mod.nav.SelectPart(partKey, { kind = "bar3" }))
+        X.Run()
+        X.Expect(link:IsVisible() and link.text:GetText() == P.StatusLine("turnOn", P.Tr(name)),
+            ("actionbars: the link of %s says %s"):format(partKey, tostring(link.text:GetText())))
+    end
+    mod.adapter.SetScope("bar3")
+    Turn(false)
+    local off = P.Get("actionbars", key)
+    Says("actionBar", "Whole action bar")
+    Says("keybind", "Whole action bar")
+    X.Click(link)
+    X.Expect(P.Get("actionbars", key) ~= off, "actionbars: the link did not turn the bar on")
+    assert(mod.rows.SetPresence(mod.registry.Part("keybind"), "bar3", false) ~= false)
+    X.Run()
+    Says("keybind", "Keybind")
+    assert(mod.rows.SetPresence(mod.registry.Part("leftEndcap"), "bar3", false) ~= false)
+    X.Run()
+    Says("leftEndcap", mod.registry.Label("leftEndcap", "bar3"))
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local X = Open(flavor)
     for _, parentFirst in ipairs({ false, true }) do
@@ -222,5 +250,6 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         RowAfterLooks(X, "suite_chat", "chat", "shortenChannels")
     end
     HintsPerTab(X)
+    LinkNamesSwitch(X)
 end
 print("OK: the settings column answers for the part, the scope and the values on screen whenever it shows again")

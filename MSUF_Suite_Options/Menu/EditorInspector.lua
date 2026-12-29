@@ -334,12 +334,14 @@ local function Reason(mod, inspector, part, offDef, offPart)
     if offDef then
         if P.Combat() then return P.StatusLine("combat") end
         local targetPart = offPart or part
-        local label = Tr(mod.registry.Label(targetPart, inspector.kind) or targetPart.label)
+        -- The global part's switch is the whole object's, also where a scope calls the part after its section.
+        local label = Tr(targetPart ~= GlobalPart(mod) and mod.registry.Label(targetPart, inspector.kind) or targetPart.label)
         local locked = model.Locked(ui, offDef)
         if locked or not model.SetPresence then return LockedReason(mod, model, ui, offDef, locked, label) end
         local home = offPart == part and mod.homes and mod.homes.Shown(ui, part)
         if home and home.picker then return nil end
-        return P.StatusLine("turnOn", home and home.label and Tr(home.label) or label), nil, offDef
+        if home and home.switch == part.key then label = Tr(home.label) end
+        return P.StatusLine("turnOn", label), nil, offDef
     end
     local def = P.EditorChips.PartDef(model, part)
     if not def then return nil end
