@@ -2282,9 +2282,35 @@ do
     P.NameplatesPreviewExtras.Hover(bar, true)
     preview:Paint()
     P.NameplatesPreviewExtras.Hover(bar, false)
-    assert(P.Set("nameplates", "enemyOutlineMode", 4))
-    preview:Paint()
-    assert(not rim:IsShown(), "Frame Outline Off left the Slanted rim shown")
+    local rules = P.catalog.nameplates.rules
+    local outline = P.RuleRow("suite_nameplates", "nameplates", rules.enemyOutlineMode)
+    local glow = P.RuleRow("suite_nameplates", "nameplates", rules.enemyGlowEnabled)
+    P.SetMany("nameplates", { enemyGlowMode = 1, enemyOuterFrame = false, enemyNativeHealthBackgroundTexture = "" })
+    local function CheckEffects(mode, enabled)
+        preview:Paint()
+        assert(P.RuleEnabled("nameplates", rules.enemyGlowEnabled) and P.RuleEnabled("nameplates", rules.enemyOutlineMode))
+        assert(outline.get() == mode and glow.get() == enabled, "editing one effect changed the other setting")
+        local sample = preview.samplesByPrefix.enemy
+        local ring = sample.decor.single.glow
+        if mode == 4 then assert(not sample.selectedBar:IsShown(), "Off left the selection edge visible") end
+        assert(sample.nativeBorder:IsShown() == (mode == 2), "wrong preview Blizzard outline after toggling frame glow")
+        assert(rim:IsShown() == (mode == 3), "wrong preview outline after toggling frame glow")
+        assert((ring and ring.host:IsShown() or false) == enabled, "wrong preview glow after toggling frame outline")
+    end
+    glow.set(true)
+    CheckEffects(3, true)
+    outline.set(2)
+    CheckEffects(2, true)
+    outline.set(4)
+    CheckEffects(4, true)
+    glow.set(false)
+    CheckEffects(4, false)
+    outline.set(2)
+    CheckEffects(2, false)
+    outline.set(3)
+    CheckEffects(3, false)
+    outline.set(4)
+    CheckEffects(4, false)
     assert(P.Set("nameplates", "enemySlantedHealth", false))
     preview:Paint()
     for _, texture in ipairs({ bar:GetRegions() }) do

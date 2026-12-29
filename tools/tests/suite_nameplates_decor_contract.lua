@@ -219,4 +219,49 @@ Runtime.Restore(ch)
 cu.forbidden, combat = false, false
 Runtime.Disable()
 assert(not Runtime.inUse)
+
+-- A plate can glow without a solid rim. Exercise the same plan on a recycled bar and the editor sample.
+local function CheckOutline(kind, forever)
+    NS.Client.isForever, NS.Client.isMainline = forever, not forever
+    local parent, bar = Plate(kind)
+    local state = { parent = parent, health = bar }
+    local settings = { look = 1, enemy = true, enemyOutlineMode = 3, enemyBorderSize = 1, enemyBorderStyle = 2,
+        enemyOuterFrame = true, enemyGlowEnabled = true, enemyGlowMode = 2, enemyGlowColor = "ffcc44", enemyEffectSize = 5 }
+    local function Paint()
+        local plan = Draw.Plan(settings, "enemy")
+        Draw.Paint(state, plan, true, false, false)
+        return plan
+    end
+    Paint()
+    local rings = state.single
+    assert(rings.outer.host:IsVisible() and rings.double.host:IsVisible() and rings.glow.host:IsVisible())
+    settings.enemyOutlineMode = 4
+    local off = Paint()
+    assert(off.borderSize == 0 and not rings.outer.host:IsVisible() and not rings.double.host:IsVisible())
+    assert(rings.glow.host:IsVisible() and rings.glowSoft.host:IsVisible() and rings.glow.color == "ffcc44"
+        and rings.glow.size == 5, "Frame outline Off removed or changed the target glow")
+    assert(off.active, "the glow alone must keep the decoration active")
+    local objects, writes = #created, calls
+    for _ = 1, 100 do Draw.Paint(state, off, true, false, false) end
+    assert(#created == objects and calls == writes, "steady glow without an outline rewrote the bar")
+    Draw.Paint(state, off, false, false, false)
+    assert(not rings.glow.host:IsVisible() and not rings.glowSoft.host:IsVisible(), "glow remained after deselection")
+    settings.enemyGlowMode = 3
+    local focusOnly = Paint()
+    assert(not rings.glow.host:IsVisible())
+    Draw.Paint(state, focusOnly, false, true, false)
+    assert(rings.glow.host:IsVisible() and not rings.outer.host:IsVisible())
+    settings.enemyGlowMode = 1
+    Draw.Paint(state, Draw.Plan(settings, "enemy"), false, false, false)
+    assert(rings.glow.host:IsVisible() and not rings.double.host:IsVisible())
+    settings.enemyGlowEnabled = false
+    assert(not Paint().active and not rings.glow.host:IsVisible())
+    settings.enemyGlowEnabled, settings.enemyOutlineMode = true, 3
+    Paint()
+    assert(rings.outer.host:IsVisible() and rings.double.host:IsVisible() and rings.glow.host:IsVisible())
+end
+CheckOutline("StatusBar", false)
+CheckOutline("Button", false)
+CheckOutline("StatusBar", true)
+CheckOutline("Button", true)
 print("Nameplate decoration: native/preview painters, lifecycle, guarded combat and zero-write warm paint passed")

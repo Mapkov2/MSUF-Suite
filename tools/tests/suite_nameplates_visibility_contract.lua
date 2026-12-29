@@ -368,12 +368,21 @@ do
     bar.isTarget = true
     bar:UpdateSelectionBorder()
     assert(edge.color[2] == 1 and #bar.created == 4, "target must win over focus using the same four edges")
-    c.enemyOutlineMode = 4
+    c.enemyOutlineMode, c.enemyGlowEnabled, c.enemyGlowMode = 4, true, 1
     Selection.Configure(Views(c))
     Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
     bar:UpdateSelectionBorder()
     assert(not edge.shown and bar.selectedBorder.alpha == 0 and not Selection.aggroEnabled,
         "Frame Outline Off left the target or highlight border active")
+    local glow = NS.NameplateStyle.Decor.Plan(c, "enemy")
+    assert(glow.glow == 2 and glow.borderSize == 0 and bar.bgTexture.alpha == 0, "target lost its glow or kept the normal rim")
+    bar.isTarget, bar.isFocus = false, false
+    bar:UpdateSelectionBorder()
+    Selection.HighlightMouseover(unit, false)
+    Selection.HighlightMouseover(unit, true)
+    assert(not edge.shown and bar.selectedBorder.alpha == 0 and bar.bgTexture.alpha == 0,
+        "mouseover brought back the disabled rim on a glowing plate")
+    bar.isTarget, bar.isFocus = true, true
     c.enemyOutlineMode = 3
     Selection.Configure(Views(c))
     Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")

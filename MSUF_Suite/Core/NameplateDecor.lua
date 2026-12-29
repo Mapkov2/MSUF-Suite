@@ -172,7 +172,7 @@ function Decor.Plan(c, prefix)
         border = borderSize > 0 and c[prefix .. "BorderStyle"] == 2,
         borderSize = borderSize, borderColor = c[prefix .. "BorderColor"] or "000000",
         shadow = framed and c[prefix .. "ShadowEnabled"] == true,
-        glow = framed and c[prefix .. "GlowEnabled"] and ((c[prefix .. "GlowMode"] or 1) + 1) or 1,
+        glow = enabled and c[prefix .. "GlowEnabled"] and not c.hideHealthBarBorders and ((c[prefix .. "GlowMode"] or 1) + 1) or 1,
         glowColor = c[prefix .. "GlowColor"] or "ffffff", effectSize = c[prefix .. "EffectSize"] or 4,
         outer = framed and c[prefix .. "OuterFrame"] == true,
         outerSize = c[prefix .. "OuterFrameSize"] or 1, outerColor = c[prefix .. "OuterFrameColor"] or "000000",
