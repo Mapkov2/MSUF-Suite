@@ -1,10 +1,12 @@
 local root = assert(arg[1])
+local Secure = dofile(root .. "/tools/tests/secure_click.lua")
 local fixture = assert(loadfile(root .. "/tools/tests/suite_buff_reminders_contract.lua"))()
 local NS, S = fixture.namespace.NS, fixture.namespace.Suite
 local module, Fire = fixture.module, fixture.fire
 local starting, combat, blocked, keyDown, restricted, raid, resting = false, false, false, false, false, false, false
 local class, cast, nearby
 local instance = "none"
+local held = "" -- the modifier down during a click
 local spellReads, auraReads, rangeReads, driverWrites, throws = 0, 0, 0, 0, 0
 local member, range, phase = {}, {}, {}
 local secret = { secret = true }
@@ -74,8 +76,8 @@ local function Click(button, mouse, down)
     if button.PreClick then button:PreClick(mouse, down) end
     local spell, unit
     if not combat and mouse == "LeftButton" and down == SecureActionButton_ShouldUseOnKeyDown(button)
-        and button:GetAttribute("type1") == "spell" then
-        spell, unit = button:GetAttribute("spell1"), button:GetAttribute("unit")
+        and Secure.Read(button.attributes, "type", mouse, held) == "spell" then
+        spell, unit = Secure.Read(button.attributes, "spell", mouse, held), button:GetAttribute("unit")
         throws = throws + 1
     end
     if button.PostClick then button:PostClick(mouse, down) end
@@ -100,12 +102,18 @@ local function Check(forever)
     assert(key.name == "MSUFSuiteSelfBuff" and key.template == "InsecureActionButtonTemplate" and key.clicks[1] == "AnyUp")
     assert(driverWrites == driversBefore + 1 and not key.OnUpdate, "the group bind added background state work")
     assert(not fixture.events.UNIT_AURA and not fixture.events.GROUP_ROSTER_UPDATE, "the standalone bind added aura or roster listeners")
-    assert(key:GetAttribute("type1") == nil, "the bind armed itself before a press")
+    assert(Secure.Read(key.attributes, "type") == nil, "the bind armed itself before a press")
     local spell = forever and C_Spell.GetSpellName(cast) or cast
     local function ExpectGroup(button, unit)
-        local actualSpell, actualUnit = Click(button, "LeftButton", false)
-        assert(actualSpell == spell and actualUnit == unit, "the click did not use the expected spell and missing group member")
-        assert(not button:GetAttribute("type1"), "the button kept a group cast armed after a click")
+        -- A key such as SHIFT-F still has its modifier down when the button acts.
+        for _, modifier in ipairs(Secure.MODIFIERS) do
+            held = modifier
+            local actualSpell, actualUnit = Click(button, "LeftButton", false)
+            assert(actualSpell == spell and actualUnit == unit,
+                "the click did not use the expected spell and missing group member (modifier '" .. modifier .. "')")
+            assert(not Secure.Read(button.attributes, "type", "LeftButton", held), "the button kept a group cast armed after a click")
+        end
+        held = ""
     end
     ExpectGroup(key, "party2")
     member.party1, member.party2 = nil, true
@@ -285,8 +293,12 @@ for _, case in ipairs({
     end
     local icon, selfKey = StartSelf(false, { autoRoguePoisons = true })
     local pressed, target = Click(selfKey, "LeftButton", false)
-    assert(icon.shown and icon:GetAttribute("spell1") == case[2], case[1] .. ": the icon must offer the second poison")
+    assert(icon.shown and Secure.Read(icon.attributes, "spell") == case[2], case[1] .. ": the icon must offer the second poison")
     assert(pressed == case[2] and target == "player", case[1] .. ": the key cast " .. tostring(pressed) .. " instead of the shown poison")
+    held = "shift-"
+    assert(Click(icon, "LeftButton", false) == case[2], case[1] .. ": the icon does not cast while a modifier is held")
+    assert(not Secure.Read(icon.attributes, "type", "RightButton", held), case[1] .. ": the right click has an action")
+    held = ""
     module:Disable()
 end
 

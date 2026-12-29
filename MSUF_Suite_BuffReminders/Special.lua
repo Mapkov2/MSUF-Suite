@@ -16,15 +16,16 @@ local function NextSelfBuff(self)
     end
 end
 
+-- "*type1" is the left click with any modifier held: the key may be a chord such as SHIFT-F.
 local function ArmBuffClick(button, spell, unit)
-    button:SetAttribute("spell1", spell)
+    button:SetAttribute("*spell1", spell)
     button:SetAttribute("unit", unit)
-    button:SetAttribute("type1", "spell")
+    button:SetAttribute("*type1", "spell")
 end
 
 local function DisarmBuffClick(button, mouseButton)
-    if mouseButton == "LeftButton" and button:GetAttribute("type1") and not NS.InCombat() then
-        button:SetAttribute("type1", nil)
+    if mouseButton == "LeftButton" and button:GetAttribute("*type1") and not NS.InCombat() then
+        button:SetAttribute("*type1", nil)
     end
 end
 

@@ -43,13 +43,13 @@ end
 local function Click(button, expectedType, expectedUnit, expectedSpell)
     button:PreClick("LeftButton", false)
     local attrs = button.attributes
-    assert(attrs.type1 == expectedType, "unexpected secure action arm")
+    assert(attrs["*type1"] == expectedType, "unexpected secure action arm")
     if expectedType then
-        assert(attrs.unit == expectedUnit and (attrs.spell1 == expectedSpell
-            or attrs.spell1 == C_Spell.GetSpellName(expectedSpell)), "wrong secure spell or unit")
+        assert(attrs.unit == expectedUnit and (attrs["*spell1"] == expectedSpell
+            or attrs["*spell1"] == C_Spell.GetSpellName(expectedSpell)), "wrong secure spell or unit")
     end
     button:PostClick("LeftButton")
-    assert(attrs.type1 == nil, "secure action stayed armed")
+    assert(attrs["*type1"] == nil, "secure action stayed armed")
 end
 
 known[6346] = true

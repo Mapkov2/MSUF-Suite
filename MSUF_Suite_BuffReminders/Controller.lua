@@ -123,8 +123,8 @@ local HideTooltip = NS.Safety.HideOwnedTooltip
 -- visibility driver has not caught up to combat lockdown yet.
 local function MakeButton(self, index)
     local button = CreateFrame("Button", nil, self.view.host, "InsecureActionButtonTemplate")
-    -- The left click is the secure cast or use (type1 in BindButton); a right or
-    -- middle click has no secure action and only dismisses the reminder.
+    -- The left click is the secure cast or use ("*type1" in BindButton); a right
+    -- or middle click has no secure action and only dismisses the reminder.
     button:RegisterForClicks("LeftButtonDown", "LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
     R.CreateIcon(button, self.view.borderInset)
     button:SetScript("OnEnter", Tooltip)
@@ -239,9 +239,9 @@ end
 local function BindButton(button, entry)
     local action = (entry.kind == "spell" or entry.notice == "food") and "spell" or "item"
     local click = not entry.restock and not entry.notice
-    button:SetAttribute("type1", click and not entry.castBuff and not entry.auraUnit and action or nil)
-    button:SetAttribute("spell1", click and action == "spell" and (entry.spellName or entry.id) or nil)
-    button:SetAttribute("item1", click and action == "item" and ("item:" .. entry.id) or nil)
+    button:SetAttribute("*type1", click and not entry.castBuff and not entry.auraUnit and action or nil)
+    button:SetAttribute("*spell1", click and action == "spell" and (entry.spellName or entry.id) or nil)
+    button:SetAttribute("*item1", click and action == "item" and ("item:" .. entry.id) or nil)
     button:SetAttribute("target-slot", entry.slot)
     -- An ally reminder uses the target. Forever raid buffs can retarget
     -- to a missing member after the group pass and Sacrifice uses the pet.
@@ -371,7 +371,7 @@ local function RefreshPoisonEntry(self, index, entry)
     if entry.actionID ~= actionID then
         entry.actionID = actionID
         local button = self.view.buttons[index]
-        button:SetAttribute("spell1", actionID)
+        button:SetAttribute("*spell1", actionID)
         button.icon:SetTexture(Texture("spell", actionID))
     end
 end

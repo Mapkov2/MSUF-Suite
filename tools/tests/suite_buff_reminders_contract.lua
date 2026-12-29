@@ -310,8 +310,8 @@ module.active = true
 module:Enable()
 assert(driver == module.view.host and #module.list.entries == 4 and #module.view.buttons == 4,
     "enabled module did not create exactly the configured secure buttons")
-assert(module.view.buttons[1].attributes.type1 == "spell" and module.view.buttons[1].attributes.spell1 == 1459)
-assert(module.view.buttons[3].attributes.type1 == "item" and module.view.buttons[3].attributes.item1 == "item:123")
+assert(module.view.buttons[1].attributes["*type1"] == "spell" and module.view.buttons[1].attributes["*spell1"] == 1459)
+assert(module.view.buttons[3].attributes["*type1"] == "item" and module.view.buttons[3].attributes["*item1"] == "item:123")
 assert(module.view.buttons[4].attributes["target-slot"] == 16,
     "manual weapon enchant did not target the main hand")
 assert(module.view.mask == 15 and module.view.buttons[4].shown, "missing buffs did not show")
@@ -517,7 +517,7 @@ assert(#module.list.entries == 5 and #module.view.buttons == 5, "Mainline defaul
 AssertQuietCompile("consumables")
 assert(module.list.entries[2].id == 241324 and module.list.entries[3].kind == "food"
     and module.list.entries[4].id == 259085 and module.list.entries[5].id == 243733)
-assert(module.view.buttons[5].attributes.type1 == "item" and module.view.buttons[5].attributes.item1 == "item:243733"
+assert(module.view.buttons[5].attributes["*type1"] == "item" and module.view.buttons[5].attributes["*item1"] == "item:243733"
     and module.view.buttons[5].attributes["target-slot"] == 16,
     "automatic oil did not securely target the main hand")
 -- One scan: the three listed food buff IDs plus their two spell names.
@@ -547,7 +547,7 @@ assert(module.view.mask == 30 and module.view.buttons[2].shown and module.view.b
 -- A Tidesworn-only inventory can use the rune and its aura clears the reminder.
 inventory[259085], inventory[274797] = 0, 1
 eventFrame.OnEvent(eventFrame, "BAG_UPDATE_DELAYED")
-assert(module.list.entries[4].id == 274797 and module.view.buttons[4].attributes.item1 == "item:274797",
+assert(module.list.entries[4].id == 274797 and module.view.buttons[4].attributes["*item1"] == "item:274797",
     "a Tidesworn rune in the bags was not selected")
 auras[1295329] = { spellId = 1295329, auraInstanceID = 82 }
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { addedAuras = { auras[1295329] } })
@@ -594,7 +594,7 @@ assert(module.view.mask == 30, "removed weapon enchant did not restore the oil r
 offhandItemID = 900002
 eventFrame.OnEvent(eventFrame, "PLAYER_EQUIPMENT_CHANGED", 17)
 assert(#module.list.entries == 6 and module.view.mask == 62
-    and module.view.buttons[6].attributes.item1 == "item:243733"
+    and module.view.buttons[6].attributes["*item1"] == "item:243733"
     and module.view.buttons[6].attributes["target-slot"] == 17,
     "equipped off-hand weapon did not receive an oil target")
 offhandItemID = 900003
@@ -812,10 +812,10 @@ assert(#module.list.entries == 4 and module.list.entries[1].id == 2823
     "Dragon-Tempered Blades did not track all four poison slots")
 auras[2823], auras[381664], auras[381637], auras[5761] = nil, nil, nil, nil
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { isFullUpdate=true })
-assert(module.view.mask == 15 and module.view.buttons[1].attributes.spell1 == 2823
-    and module.view.buttons[2].attributes.spell1 == 381664
-    and module.view.buttons[3].attributes.spell1 == 381637
-    and module.view.buttons[4].attributes.spell1 == 5761,
+assert(module.view.mask == 15 and module.view.buttons[1].attributes["*spell1"] == 2823
+    and module.view.buttons[2].attributes["*spell1"] == 381664
+    and module.view.buttons[3].attributes["*spell1"] == 381637
+    and module.view.buttons[4].attributes["*spell1"] == 5761,
     "four missing poisons did not create four distinct secure reminders")
 auras[2823] = { spellId=2823, auraInstanceID=200, expirationTime=now+900, duration=3600 }
 auras[381664] = { spellId=381664, auraInstanceID=201, expirationTime=now+900, duration=3600 }
@@ -825,7 +825,7 @@ eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { isFullUpdate=true })
 assert(module.view.mask == 0)
 auras[381664] = nil
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { removedAuraInstanceIDs={ 201 } })
-assert(module.view.mask == 1 and module.view.buttons[1].attributes.spell1 == 381664,
+assert(module.view.mask == 1 and module.view.buttons[1].attributes["*spell1"] == 381664,
     "missing second lethal poison did not select Amplifying Poison")
 auras[8679] = { spellId=8679, auraInstanceID=204, expirationTime=now+900, duration=3600 }
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player",
@@ -834,7 +834,7 @@ assert(module.view.mask == 0, "an active alternative did not fill the second let
 auras[8679], auras[5761] = nil, nil
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player",
     { removedAuraInstanceIDs={ 204, 203 } })
-assert(module.view.mask == 5 and module.view.buttons[3].attributes.spell1 == 5761,
+assert(module.view.mask == 5 and module.view.buttons[3].attributes["*spell1"] == 5761,
     "missing lethal and nonlethal slots did not produce distinct reminders")
 auras[381664] = { spellId=381664, auraInstanceID=205, expirationTime=now+900, duration=3600 }
 auras[5761] = { spellId=5761, auraInstanceID=206, expirationTime=now+900, duration=3600 }
@@ -842,7 +842,7 @@ eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { isFullUpdate=true })
 assert(module.view.mask == 0, "reapplied poisons did not clear all four reminders")
 auras[2823] = { spellId=2823, auraInstanceID=200, expirationTime=now+120, duration=3600 }
 eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player", { isFullUpdate=true })
-assert(module.view.mask == 1 and module.view.buttons[1].attributes.spell1 == 2823,
+assert(module.view.mask == 1 and module.view.buttons[1].attributes["*spell1"] == 2823,
     "expiring Deadly Poison did not rebind its own reminder")
 knownPoison[381801] = nil
 eventFrame.OnEvent(eventFrame, "SPELLS_CHANGED")
@@ -1022,14 +1022,14 @@ assert(module.list.entries[1].id == 241324 and not module.list.entries[1].restoc
 inventory[241324] = 0
 eventFrame.OnEvent(eventFrame, "BAG_UPDATE_DELAYED")
 assert(module.list.entries[1].id == 241325 and module.list.entries[1].restock and module.view.mask == 1
-    and module.view.buttons[1].attributes.type1 == nil and module.view.buttons[1].attributes.item1 == nil
+    and module.view.buttons[1].attributes["*type1"] == nil and module.view.buttons[1].attributes["*item1"] == nil
     and module.view.buttons[1].icon.desaturated and module.view.buttons[1].count.text == "0",
     "out-of-stock category must be a gray, non-actionable reminder")
 module.view.buttons[1]:OnEnter()
 assert(table.concat(GameTooltip.lines, " "):find("restock", 1, true), "restock tooltip did not explain the disabled action")
 inventory[241325] = 4
 eventFrame.OnEvent(eventFrame, "BAG_UPDATE_DELAYED")
-assert(not module.list.entries[1].restock and module.view.buttons[1].attributes.item1 == "item:241325"
+assert(not module.list.entries[1].restock and module.view.buttons[1].attributes["*item1"] == "item:241325"
     and not module.view.buttons[1].icon.desaturated, "restocking did not restore the secure click action")
 AssertQuietCompile("preferred consumable selection")
 
@@ -2517,21 +2517,21 @@ do
         borderColor = "e8b855", point = 1, x = 0, y = 0, remindBeforeMinutes = 5 }
     module:Enable()
     local buttons = module.view.buttons
-    assert(module.view.mask == 3 and buttons[1].attributes.item1 == "item:211527")
-    assert(requested == 1 and not buttons[2].attributes.item1, "pending food must be an inert notice")
+    assert(module.view.mask == 3 and buttons[1].attributes["*item1"] == "item:211527")
+    assert(requested == 1 and not buttons[2].attributes["*item1"], "pending food must be an inert notice")
     cached = true
     Fire("ITEM_DATA_LOAD_RESULT", food, true)
     assert(refreshFood, "item data must schedule a refresh outside the bag compile")()
-    assert(buttons[2].attributes.item1 == "item:6290", "only buff food is usable from the reminder")
+    assert(buttons[2].attributes["*item1"] == "item:6290", "only buff food is usable from the reminder")
     for _, drink in ipairs({ 249876, 249877 }) do
         inventory[drink], bagItems = 1, { plainFood, drink }
         Fire("BAG_UPDATE_DELAYED")
-        assert(buttons[2].attributes.item1 == "item:" .. drink, "Well Fed drink missing from reminder")
+        assert(buttons[2].attributes["*item1"] == "item:" .. drink, "Well Fed drink missing from reminder")
         inventory[drink] = nil
     end
     bagItems = { food, plainFood }
     Fire("BAG_UPDATE_DELAYED")
-    assert(buttons[2].attributes.item1 == "item:6290", "the drink displaced stocked food after removal")
+    assert(buttons[2].attributes["*item1"] == "item:6290", "the drink displaced stocked food after removal")
     local rested = { spellId = restAura, auraInstanceID = 1701, applications = 2, expirationTime = now + 7000, duration = 7200 }
     auras[restAura] = rested
     Fire("UNIT_AURA", "player", { addedAuras = { rested } })
@@ -2742,7 +2742,7 @@ do
     dungeon = true
     Fire("ZONE_CHANGED_NEW_AREA")
     local censer, censerButton = Entry(281371)
-    assert(censer and censer.aura == 1297774 and censerButton.attributes.item1 == "item:281371",
+    assert(censer and censer.aura == 1297774 and censerButton.attributes["*item1"] == "item:281371",
         "Elemental Attractor did not bind to Magical Awareness in a dungeon")
     local awareness = { spellId = 1297774, auraInstanceID = 3010 }
     auras[1297774] = awareness
@@ -2761,7 +2761,7 @@ do
         auras = { [17627] = { spellId = 17627, auraInstanceID = 4111 } }
         Start({ foreverRaidElixirs = true, foreverRaidFlask = true, foreverAgility = true })
         local flask, flaskButton = Entry(13512)
-        assert(flask and flask.present and flaskButton.attributes.item1 == "item:13512", "another flask satisfies the flask slot")
+        assert(flask and flask.present and flaskButton.attributes["*item1"] == "item:13512", "another flask satisfies the flask slot")
         local arcane = assert(Entry(13454), "caster elixir missing")
         assert(not arcane.present and Entry(9264) and Entry(13452) and #module.list.entries == 4,
             "flask, crit, school and spell power must stack without duplicate stat reminders")

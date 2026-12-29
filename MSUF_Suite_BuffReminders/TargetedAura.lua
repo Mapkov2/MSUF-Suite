@@ -105,13 +105,13 @@ function R.PrepareTargetedAuraClick(self, button, mouseButton, down)
         and (down == true) == SecureActionButton_ShouldUseOnKeyDown(button) then
         local cast = self.active and not S.editMode and self.view.allowed and not entry.dismissed
             and self.targeting.entry == entry and Present(entry) == false
-        button:SetAttribute("type1", cast and "spell" or nil)
+        button:SetAttribute("*type1", cast and "spell" or nil)
     end
     return true
 end
 
 function R.FinishTargetedAuraClick(button, mouseButton)
     if mouseButton == "LeftButton" and button.entry and button.entry.auraUnit and not NS.InCombat() then
-        button:SetAttribute("type1", nil)
+        button:SetAttribute("*type1", nil)
     end
 end

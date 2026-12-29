@@ -30,7 +30,7 @@ local MUTATIONS = {
     allySpell = { "Group.lua", "if Listed(aliases, spellID) then return true end", "if true then return true end" },
     resting = { "Preparation.lua", "or Public(resting) and resting == true", "or false" },
     dismiss = { "Controller.lua", " and (not entry or not entry.dismissed or S.editMode)", "" },
-    secure = { "Alerts.lua", "    entry.dismissed = true\n", "    entry.dismissed = true\n    button:SetAttribute(\"type1\", nil)\n" },
+    secure = { "Alerts.lua", "    entry.dismissed = true\n", "    entry.dismissed = true\n    button:SetAttribute(\"*type1\", nil)\n" },
     sounds = { "Alerts.lua", "\"MAP_PING\",", "" },
 }
 local originalLoad = loadfile
@@ -331,7 +331,7 @@ for _, def in ipairs(DEFS) do
         Start({ classReminders = true })
         local cast = plan.casts[1]
         eq(Shown(), tostring(cast), def.key .. " did not show while its aura is missing")
-        eq(module.view.buttons[1].attributes.spell1, cast, def.key .. " casts another spell")
+        eq(module.view.buttons[1].attributes["*spell1"], cast, def.key .. " casts another spell")
         eq(module.view.buttons[1].attributes.unit, "player", def.key .. " does not cast on the player")
         playerAuras[plan.auras[#plan.auras]] = {}
         Fire("UNIT_AURA", "player")
@@ -364,7 +364,7 @@ do
     Start({ classReminders = true })
     eq(Shown(), "33757@16,318038@17", "missing imbues did not show")
     local main = module.view.buttons[1]
-    eq(main.attributes.type1, "spell", "an imbue reminder is not a cast")
+    eq(main.attributes["*type1"], "spell", "an imbue reminder is not a cast")
     eq(main.attributes["target-slot"], 16, "an imbue reminder lost its weapon slot")
     enchants[16] = {}
     Fire("WEAPON_ENCHANT_CHANGED")
@@ -397,7 +397,7 @@ do
     Fire("UNIT_AURA", "player")
     eq(type(units.UNIT_AURA), "table", "member auras are not followed")
     local button = module.view.buttons[1]
-    eq(button.attributes.type1, "spell", "the ally reminder is not a cast")
+    eq(button.attributes["*type1"], "spell", "the ally reminder is not a cast")
     eq(button.attributes.unit, "target", "the ally reminder does not cast on the target")
     memberAuras.party1 = 369459
     Fire("UNIT_AURA", "party1")
@@ -500,7 +500,7 @@ do
         return table.concat(keys, ";")
     end
     local before = Snapshot(button)
-    eq(button.attributes.type1, "spell", "the left click is not the cast")
+    eq(button.attributes["*type1"], "spell", "the left click is not the cast")
     for _, key in ipairs({ "type", "type2", "type3", "*type2", "*type3", "spell2", "spell3", "macrotext" }) do
         eq(button.attributes[key], nil, "the button has an action on " .. key)
     end
@@ -537,7 +537,7 @@ do
     eq(Shown(), "777,778", "a recompile forgot the dismissed reminder")
     module.view.buttons[2].PostClick(module.view.buttons[2], "MiddleButton", false)
     eq(Shown(), "778", "a middle click did not dismiss the reminder")
-    eq(module.view.buttons[2].attributes.type1, "spell", "the middle click changed the cast")
+    eq(module.view.buttons[2].attributes["*type1"], "spell", "the middle click changed the cast")
     module:Disable()
     module:Enable()
     eq(Shown(), "232698,777,778", "turning the module off and on did not bring the reminders back")
@@ -773,7 +773,7 @@ do
     Fire("PLAYER_ENTERING_WORLD")
     local memory = assert(S.RootDB.suiteCharacters["Player-armor-test"].buffReminders)
     eq(module.list.entries[1].memory, memory, "late character storage was not adopted")
-    eq(module.view.buttons[1].attributes.spell1, "Mage Armor", "ranked native cast")
+    eq(module.view.buttons[1].attributes["*spell1"], "Mage Armor", "ranked native cast")
     for _, base in ipairs(mage.casts) do
         for _, id in ipairs(mage.ranks[base]) do
             Apply(id)
@@ -783,7 +783,7 @@ do
             Apply(nil)
             eq(Shown(), tostring(mage.ranks[base][1]), "remembered armor's highest known rank")
             eq(module.view.buttons[1].icon.texture, mage.ranks[base][1], "armor icon did not follow its action")
-            eq(module.view.buttons[1].attributes.spell1, armorNames[base], "armor click did not follow its action")
+            eq(module.view.buttons[1].attributes["*spell1"], armorNames[base], "armor click did not follow its action")
         end
     end
     -- A low rank in use never downranks the click. New ranks are learned by

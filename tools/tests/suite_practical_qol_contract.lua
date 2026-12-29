@@ -406,23 +406,23 @@ local function SelfBuffKey()
     api.RefreshSpecialControls(owner)
     local handle = owner.view.selfBuffButton
     local attrs = handle.attrs
-    assert(not attrs.type1, "the idle binding is unarmed")
+    assert(not attrs["*type1"], "the idle binding is unarmed")
     handle.scripts.PreClick(handle, "LeftButton", false)
-    assert(attrs.spell1 == 13 and attrs.unit == "player" and attrs.type1 == "spell",
+    assert(attrs["*spell1"] == 13 and attrs.unit == "player" and attrs["*type1"] == "spell",
         "choose the first definitely missing self spell and omit allies and unreadable buffs")
     handle.scripts.PostClick(handle, "LeftButton")
-    assert(not attrs.type1, "release the action after the native click")
+    assert(not attrs["*type1"], "release the action after the native click")
     entries[4].present = true
     handle.scripts.PreClick(handle, "LeftButton", false)
-    assert(attrs.spell1 == 14, "after the first buff is cast, select the next")
+    assert(attrs["*spell1"] == 14, "after the first buff is cast, select the next")
     handle.scripts.PostClick(handle, "LeftButton")
     env.combat = true
     handle.scripts.PreClick(handle, "LeftButton", false)
-    assert(not attrs.type1, "combat cannot arm the action")
+    assert(not attrs["*type1"], "combat cannot arm the action")
     env.combat = false
     entries[5].present = true
     handle.scripts.PreClick(handle, "LeftButton", false)
-    assert(not attrs.type1, "all present leaves the binding inert")
+    assert(not attrs["*type1"], "all present leaves the binding inert")
 end
 
 DialogKeys(false)
