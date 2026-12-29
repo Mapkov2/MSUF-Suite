@@ -58,5 +58,22 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         assert(db.npcColors.friendly.r == 1, flavor .. ": a picked color was not kept")
         db.npcColors = nil
     end
+
+    -- 2. A health part opens the whole plate of a Name only type to edit it. The overview keeps showing the type as set.
+    assert(P.SetMany(ID, { friendlyNamesOnly = 2, friendlyNPCs = 5 }))
+    for _, part in ipairs({ "health", "healthText" }) do
+        Open("friendly")
+        P.NameplatesNav.SelectPart(part, { show = true })
+        mw:RunTimers(1000)
+        ui:Paint()
+        assert(ui.samplesByPrefix.friendly.bar:IsShown(), flavor .. ": the picked part has no plate to edit")
+        Open("all")
+        for index, info in ipairs(P.NameplatesMultiPreview.SAMPLES) do
+            if info.side == "friendly" then
+                assert(not ui.groupPreview.samples[index].sample.bar:IsShown(),
+                    ("%s: All nameplates shows %s with a health bar after %s was picked"):format(flavor, info.label, part))
+            end
+        end
+    end
 end
-print("PASS Friendly tab: a cancelled color leaves the profile alone")
+print("PASS Friendly tab: a cancelled color leaves the profile alone, a picked part leaves the overview alone")

@@ -91,7 +91,7 @@ function Multi.Editor(ui, stage, info)
         textSample = false, auraSample = info.auras and "Auras" or false,
         targetSample = info.target == true, focusSample = false, aggroSample = false, highlightSample = false,
         raidMarked = false, raidIndex = 8, softTargetSample = false, uninterruptible = false,
-        stateOverride = false, mouseoverSample = false, hoverHealth = false, opacitySample = false,
+        stateOverride = false, mouseoverSample = false, hoverHealth = false, opacitySample = false, editFullPlate = false,
         previewRole = info.role, previewRoleSource = P.Get("nameplates", "enemyPreviewRole"),
     }, { __index = ui })
 end
