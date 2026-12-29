@@ -128,10 +128,11 @@ function Roles.RefreshContext(event)
             if S.Finite(maximum) then Roles.reference = maximum end
         end
     end
-    local keepLieutenants = known and (event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED"
-        or event == "PLAYER_SPECIALIZATION_CHANGED")
-        and wasInside == Roles.inInstance and wasInstanced == Roles.instanced and wasReference == Roles.reference
-    if not keepLieutenants then
+    -- A settings refresh (no event) and a new world or zone start over, even with the same facts. Any other event, a
+    -- subzone or a change of role for example, keeps the lieutenant levels until one of these facts changes.
+    local fresh = not event or event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA"
+    if not known or fresh or wasInside ~= Roles.inInstance or wasInstanced ~= Roles.instanced
+        or wasReference ~= Roles.reference then
         for level in pairs(Roles.lieutenants) do Roles.lieutenants[level] = nil end
         Roles.learnedLieutenant = false
     end

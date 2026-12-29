@@ -429,6 +429,26 @@ for _, forever in ipairs({ false, true }) do
         UnitEffectiveLevel, mob.level = effective, level
         Event("UNIT_LEVEL", "nameplate1")
     end
+    -- The elite one level above a lieutenant is a boss, also when that lieutenant died in the last subzone.
+    do
+        local mob, lieutenant, oldInstance, oldTank = units.nameplate1, units.nameplate2, instance, tank
+        local facts, level, oldLevel = module.facts[plates[1].UnitFrame.HealthBarsContainer.healthBar], mob.level, lieutenant.level
+        instance = "party"
+        for _, case in ipairs({ { "ZONE_CHANGED", "Boss" }, { "UNIT_AURA", "Boss" }, { "PLAYER_LEVEL_CHANGED", "Boss" },
+            { "ZONE_CHANGED_NEW_AREA", "Melee" }, { "PLAYER_ENTERING_WORLD", "Melee" } }) do
+            mob.level, lieutenant.level, lieutenant.lieutenant = 40, 60, true
+            Event("PLAYER_ENTERING_WORLD")
+            lieutenant.level, lieutenant.lieutenant = 40, false
+            Event("UNIT_LEVEL", "nameplate2")
+            if case[1] == "UNIT_AURA" then tank = not tank end
+            Event(case[1])
+            mob.level = 61
+            Event("UNIT_LEVEL", "nameplate1")
+            assert(facts.kind == case[2], ("after %s the elite above a dead lieutenant is %s"):format(case[1], tostring(facts.kind)))
+        end
+        mob.level, lieutenant.level, lieutenant.lieutenant, instance, tank = level, oldLevel, true, oldInstance, oldTank
+        Event("PLAYER_ENTERING_WORLD")
+    end
     for _, event in ipairs({ "PLAYER_LEVEL_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
         Event(event)
         assert(counts.Paint and counts["Level.Paint"] and counts["Layout.Apply"], event .. " skipped native level/geometry work")
