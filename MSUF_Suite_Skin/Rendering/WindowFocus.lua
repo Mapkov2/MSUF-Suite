@@ -746,3 +746,9 @@ local function NativeLayoutSettled()
     end
 end
 NS.WindowControls.SetFocusProvider(Focus.Track, Focus.ReleaseOwner, NativeLayoutSettled)
+-- No method of a native layout root is hooked (Observe): the Suite's own title strip and
+-- grip announce what they do to one. Every other window reports through its hooks.
+NS.WindowControls.SetGeometryMotionProvider(GeometryChanged, function(frame, active)
+    local state = Focus.records[frame]
+    if state and state.nativeLayout then (active and Moving or Moved)(frame) end
+end)
