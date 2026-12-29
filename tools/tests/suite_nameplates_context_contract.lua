@@ -413,6 +413,22 @@ for _, forever in ipairs({ false, true }) do
         mob.level, reference, instance = level, oldReference, oldInstance
         Event("PLAYER_ENTERING_WORLD")
     end
+    -- Forever can report an unknown effective level for an ordinary high-level elite. A real skull hides both levels.
+    do
+        local mob, effective = units.nameplate1, UnitEffectiveLevel
+        local level, health = mob.level, plates[1].UnitFrame.HealthBarsContainer.healthBar
+        UnitEffectiveLevel = function(unit) return units[unit] == mob and -1 or effective(unit) end
+        for _, case in ipairs({ { 99, forever and "elite" or "boss", forever and "lieutenant" or "boss" }, { -1, "boss", "boss" } }) do
+            mob.level = case[1]
+            Event("UNIT_LEVEL", "nameplate1")
+            local visual = module.visuals[health]
+            assert(visual.elite.shown and visual.elite.variant == case[2] and visual.fill.color == case[3],
+                ("level %d behind an unknown effective level: marker %s, color %s"):format(case[1],
+                    tostring(visual.elite.variant), tostring(visual.fill.color)))
+        end
+        UnitEffectiveLevel, mob.level = effective, level
+        Event("UNIT_LEVEL", "nameplate1")
+    end
     for _, event in ipairs({ "PLAYER_LEVEL_CHANGED", "ZONE_CHANGED_NEW_AREA" }) do
         Event(event)
         assert(counts.Paint and counts["Level.Paint"] and counts["Layout.Apply"], event .. " skipped native level/geometry work")

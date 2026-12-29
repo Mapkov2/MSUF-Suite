@@ -22,7 +22,13 @@ end
 
 local function Level(unit)
     local level = Read(UnitEffectiveLevel, unit)
-    if not Finite(level) then level = Read(UnitLevel, unit) end
+    if not Finite(level) then
+        level = Read(UnitLevel, unit)
+    elseif level == -1 and private.NS.Client.isForever then
+        -- Forever can report an unknown effective level for an ordinary high-level enemy.
+        local actual = Read(UnitLevel, unit)
+        if Finite(actual) and actual > 0 then level = actual end
+    end
     if Finite(level) then return level end
 end
 
