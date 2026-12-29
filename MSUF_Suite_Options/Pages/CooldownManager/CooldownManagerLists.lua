@@ -209,15 +209,14 @@ local function Materialize(lists, spec, slot)
     local list, old = BarList(lists, spec, slot)
     return StoreList(lists, spec, slot, list, old)
 end
--- One home per entry: drop it from the other bars and from the removed set.
--- inUse: a list that sharing its bar set aside keeps the entry.
-local function Unclaim(lists, spec, key, keep, inUse)
+-- Only active lists compete for an entry. Sharing sets the spec list aside.
+local function Unclaim(lists, spec, key, keep)
     local slots = lists.specs[spec]
     if slots then
         for slot, list in pairs(slots) do
-            if slot ~= keep and not (inUse and Page.SharedList(slot)) then
+            if slot ~= keep then
                 local at = IndexOf(list, key)
-                if at then table.remove(list, at) end
+                if at and not Page.SharedList(slot) then table.remove(list, at) end
             end
         end
     end
@@ -671,7 +670,7 @@ local function CopyEntry(lists, spec, slot, key, opened)
     slots[slot] = list
     local present = IndexOf(list, key)
     if not present and #list >= CDM.LIMITS.entries then return false, "full" end
-    Unclaim(lists, spec, key, slot, true)
+    Unclaim(lists, spec, key, slot)
     if present then
         local stored = opened and Page.ListsView().specs[spec]
         return opened ~= nil and not IndexOf(stored and stored[slot], key)

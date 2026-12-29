@@ -295,6 +295,29 @@ Case("U23", function()
     assert(reads == 0, "U23: a size change asked for the bar's entries again")
 end)
 
+Case("U24", function()
+    local _, _, Page, config, CDM = World()
+    config.c1_on, config.c2_on, config.c3_on = true, true, true
+    config.c1_shareContents, config.c2_shareContents = true, true
+    local original = { "i6948", "e13", "e14", "t1" }
+    config.listsData = assert(CDM.Codec.EncodeLists({
+        specs = { [62] = { c2 = original, c3 = { "i6948", "i140192" } } },
+        shared = { c2 = { "e13" } },
+    }))
+    assert(Page.AddEntry("c1", "i6948", 1))
+    assert(Page.AddEntry("c1", "e14", 1))
+    assert(Page.MoveEntry("e13", "c1", "e14", 1))
+    assert(Page.AddGroup("c1", { "t1" }, 1))
+    local lists = CDM.Codec.DecodeLists(config.listsData)
+    assert(table.concat(lists.shared.c1, ",") == table.concat(original, ","), "U24: incorrect destination order")
+    assert(not lists.shared.c2 or #lists.shared.c2 == 0, "U24: move kept the active shared entry")
+    assert(table.concat(lists.specs[62].c3, ",") == "i140192", "U24: add kept the active spec entry")
+    assert(table.concat(lists.specs[62].c2 or {}, ",") == table.concat(original, ","), "U24: edited the parked spec list")
+    for _, key in ipairs(original) do assert(Page.RemoveEntry("c1", key)) end
+    config.c2_shareContents = false
+    for _, key in ipairs(original) do assert(Page.WhereIs(key) == "c2", "U24: missing restored " .. key) end
+end)
+
 Case("F02", function()
     local w, _, Page, config, CDM = World()
     local initial = assert(CDM.Codec.EncodePositions({ spec = 62, specs = {
