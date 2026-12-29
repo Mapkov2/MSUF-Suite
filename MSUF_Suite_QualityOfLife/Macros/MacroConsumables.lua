@@ -24,11 +24,11 @@ local function Remaining(bag, slot)
     return NS.Finite(now) and math.max(0, start + duration - now) or math.huge
 end
 
-local function Strength(definition, kind, health, mana, fallback)
-    if not definition or definition.power == nil then return fallback end
+-- What the item restores; 0 when the amount is not known.
+local function Strength(definition, kind, health, mana)
+    if not definition or definition.power == nil then return 0 end
     local resource = (kind == "mana" or kind == "drink") and mana or health
-    local strength = definition.power + (definition.percent or 0) * resource
-    return strength > 0 and strength or fallback
+    return definition.power + (definition.percent or 0) * resource
 end
 
 local function BuffFood(id, subclass)
@@ -64,8 +64,10 @@ local function Item(id, health, mana, bag, slot)
     if not NS.Finite(level) then level = 0 end
     if not NS.Finite(required) then required = 0 end
     if not NS.Finite(quality) then quality = 0 end
-    local rank = required * 100000 + level * 100 + (definition and definition.rank or quality)
-    return { id = id, kind = kind, score = Strength(definition, kind, health, mana, rank),
+    -- Levels are no amounts: they only order the items whose amount is not known.
+    local strength = Strength(definition, kind, health, mana)
+    local rank = strength > 0 and 0 or required * 100000 + level * 100 + (definition and definition.rank or quality)
+    return { id = id, kind = kind, strength = strength, rank = rank,
         stat = definition and definition.stat, conjured = definition and definition.conjured == true,
         recovery = definition and definition.recovery == true, buffFood = buffFood, cooldown = Remaining(bag, slot) }
 end
@@ -93,7 +95,8 @@ end
 
 local function Sort(a, b)
     if a.cooldown ~= b.cooldown then return a.cooldown < b.cooldown end
-    if a.score ~= b.score then return a.score > b.score end
+    if a.strength ~= b.strength then return a.strength > b.strength end
+    if a.rank ~= b.rank then return a.rank > b.rank end
     return a.id < b.id
 end
 

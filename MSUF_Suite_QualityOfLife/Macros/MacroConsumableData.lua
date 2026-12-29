@@ -3,7 +3,11 @@ local Data = { subclasses = { [3] = "flask", [7] = "bandage" } }
 P.MacroConsumableData = Data
 
 local KIND = { d = "drink", m = "mana", s = "stone", p = "potion", f = "food", b = "bandage" }
-local floor, tonumber = math.floor, tonumber
+local floor, max, tonumber = math.floor, math.max, tonumber
+
+local function Facts()
+    return P.NS.Client.isForever and Data.forever or Data.retail
+end
 
 -- Item identities shared with the current client consumable families. Selection
 -- still requires an owned, usable bag item; these lists never create stock.
@@ -19,10 +23,23 @@ local function Flask(target, stat, ids)
     end
 end
 
+-- Weakest first: a potion without a reviewed amount counts as much as the best one before it.
+local function AddPotions(target, ids)
+    Add(target, "potion", ids)
+    local facts, strongest = Facts(), 0
+    for _, id in ipairs(ids) do
+        if facts[id] then
+            strongest = max(strongest, facts[id].power)
+        else
+            target[id].power = strongest
+        end
+    end
+end
+
 local function BuildItems()
     local items = {}
     Add(items, "stone", { 5512, 5511, 5509, 5510, 9421, 19004, 19005, 19006, 19007, 19008, 19009, 228417, 224464 })
-    Add(items, "potion", { 118, 858, 929, 1710, 3928, 13446, 171267, 191378, 191379, 191380,
+    AddPotions(items, { 118, 858, 929, 1710, 3928, 13446, 171267, 191378, 191379, 191380,
         211880, 211879, 211878, 241305, 241304, 258138, 271883, 271884 })
     Add(items, "mana", { 2455, 3385, 3827, 6149, 13443, 13444 })
     Add(items, "drink", { 159, 1179, 1205, 1708, 1645, 8766, 28399 })
@@ -213,6 +230,5 @@ setmetatable(Data, {
 })
 
 function Data.Get(id)
-    local client = P.NS.Client.isForever and Data.forever or Data.retail
-    return client[id] or Data.items[id]
+    return Facts()[id] or Data.items[id]
 end

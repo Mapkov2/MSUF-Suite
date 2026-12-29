@@ -183,6 +183,30 @@ local function Run(flavor)
             table.remove(bag)
         end
     end
+    -- An item without a known amount only has its level: that never beats a measured amount.
+    local function Potion(expected, ...)
+        bag = { ... }
+        local text = Build("health", defaults)
+        Check(text == "#showtooltip\n/castsequence reset=combat item:" .. expected,
+            ("the bag with potions %s chose %s"):format(table.concat(bag, ", "), text:match("item:.*")))
+    end
+    if flavor == "Forever" then
+        items[282011] = { name = "Starter potion", level = 5, required = 1 }
+        items[13446] = { name = "Major Healing Potion", level = 55, required = 45 }
+        Potion(13446, 282011, 13446)
+        Potion(282011, 282011)
+    else
+        items[929] = { name = "Healing Potion", level = 22, required = 5 }
+        items[13446] = { name = "Major Healing Potion", level = 55, required = 35 }
+        items[211880] = { name = "Algari Healing Potion", level = 71, required = 71 }
+        items[258138] = { name = "Potion without an amount", level = 81, required = 81 }
+        Potion(211880, 929, 211880)
+        Potion(288946, 13446, 288946)
+        Potion(13446, 929, 13446)
+        -- The potion list puts this one between the current ones and all older ones.
+        Potion(258138, 258138, 211880)
+        Potion(271884, 258138, 271884)
+    end
     local buffFoodID = flavor == "Forever" and 6290 or 888888
     items[buffFoodID] = { name = "Verified buff food", level = 80, subclass = 5 }
     items[1113] = { name = "Conjured bread", level = 1, subclass = 5 }
