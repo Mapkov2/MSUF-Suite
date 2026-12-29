@@ -431,7 +431,7 @@ local function SkinObjectiveEntries(group, objectives)
 end
 
 local function SkinProgressiveMini(group, objectives)
-    local minis = Field(objectives, "mini")
+    local minis = Field(objectives, "miniAchivements") -- Blizzard's spelling
     if type(minis) ~= "table" then return end
     for index = 1, #minis do
         local mini = minis[index]
