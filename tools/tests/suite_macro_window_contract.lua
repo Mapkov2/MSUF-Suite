@@ -321,6 +321,22 @@ locked = false
 assert(deferred["macro-window:selection"], "a macro picked in combat queued no selection pass")
 deferred["macro-window:selection"]()
 assert(active[one] == true and active[two] == false, "the macro picked in combat was not marked after it")
+-- Scrolling in combat hands the slots to other macros, or needs a new slot.
+deferred["macro-window:selection"], locked = nil, true
+one.SelectedTexture.shown = false
+local fresh = Button(true)
+rows[#rows + 1] = fresh
+scrollBox.callback(scrollBox.owner, one)
+scrollBox.callback(scrollBox.owner, fresh)
+assert(active[one] == true and active[fresh] == nil and not faded[fresh.backdrop], "a scrolled Macro slot was painted in combat")
+locked = false
+assert(deferred["macro-window:selection"], "scrolling the macro list in combat queued no pass for its slots")
+deferred["macro-window:selection"]()
+assert(active[one] == false and active[fresh] == true, "scrolling in combat left the selection mark on another macro")
+assert(faded[fresh.backdrop] and visible[fresh], "a macro slot created in combat kept Blizzard's slot art after it")
+assert(attaches[frame] == 2, "the pass after combat repeated the Macro window chrome")
+table.remove(rows)
+frame:SelectMacro(1)
 frame:SelectMacro(2)
 local three = Button(false)
 rows[#rows + 1] = three

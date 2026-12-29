@@ -246,10 +246,15 @@ local function SyncSelection(state, button)
     if SlotStyled(state, button) then NS.Surface.SetActive(button, Selected(button)) end
 end
 
+-- The native marker is hidden, so a macro picked or a list scrolled in combat
+-- gets its marks, and a slot created there its skin, in one pass after it.
+local function FinishAfterCombat(state)
+    NS.CombatGate.RunOrDefer("macro-window:selection", state.refresh)
+end
+
 local function RefreshVisibleSelection(state)
     if not state.active then return end
-    -- The native marker is hidden, so a macro picked in combat is marked after it.
-    if NS.IsCombatLocked() then return NS.CombatGate.RunOrDefer("macro-window:selection", state.refreshSelection) end
+    if NS.IsCombatLocked() then return FinishAfterCombat(state) end
     Kit.ForEachRow(state.scrollBox, state.syncSelection)
 end
 
@@ -285,7 +290,9 @@ end
 
 -- CallbackRegistry passes the registration owner first: the frame state.
 local function OnRowInitialized(state, button)
-    if state.active then StyleSlot(state, button) end
+    if not state.active then return end
+    if NS.IsCombatLocked() then return FinishAfterCombat(state) end
+    StyleSlot(state, button)
 end
 
 -- Styles the window chrome once per pass, then the visible slots. The first
