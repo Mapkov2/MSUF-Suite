@@ -610,6 +610,7 @@ local function ApplyCombatLayout(state, uf, prefix, plan, config, limit)
     local anchor = state and state.nameAnchor
     local widthChanged = limit and (not state or state.nameWidthGeneration ~= generation)
     if (plan.centerName or plan.fitName or widthChanged
+        or plan.sized and Public(uf.showOnlyName) and uf.showOnlyName == true -- a larger name needs its wider span
         or anchor and anchor.native and not plan.nameAnchor and (not anchor.width or castApplied or not limit))
         and not Safety.IsForbidden(uf) then
         state = NativeNameLayout(state, uf, plan, config, castApplied, limit, true)
@@ -750,12 +751,13 @@ local function Plan(config, scope, side, baseline)
     local anchor = NS.NameplateText.NameAnchor(config, side)
     local centerName = config[Key[scope].CenterName]
         and not (scope == "friendlyNpc" and config.friendlyNPCs == Mode.NPC_NAMES_ONLY)
+    local sized = NS.NameplateStyle.HasPlateSize(config)
     local fitName = private.FriendlyNames
         and (config[NAME_ONLY[scope]] or scope == "friendlyNpc" and X.CustomNameOnly(config, scope))
-    local plan = { auraStyles = auraStyles, nameAnchor = anchor, centerName = centerName, fitName = fitName,
+    local plan = { auraStyles = auraStyles, nameAnchor = anchor, centerName = centerName, fitName = fitName, sized = sized,
         width = config[Key[side].HealthWidthDelta] or 0, height = config[Key[side].HealthHeightDelta] or 0,
         active = centerName or fitName or auraStyles ~= nil or anchor ~= nil or config.barGeometry == Mode.SAME_GEOMETRY
-            or NS.NameplateStyle.HasPlateSize(config) or side == "enemy" and config.enemyMirrorHeader == true }
+            or sized or side == "enemy" and config.enemyMirrorHeader == true }
     for i = 1, #elements do
         local element = elements[i]
         local key = side .. element.key .. "Offset"
@@ -779,7 +781,7 @@ local function Plan(config, scope, side, baseline)
     plan.iconBorder = config[side .. "CastIconBorder"] and (config[side .. "CastIconBorderSize"] or 1) or nil
     plan.iconBorderColor = config[side .. "CastIconBorderColor"] or "000000"
     plan.castIconStyle = plan.iconZoom or plan.iconBorder
-    plan.castLayout = plan.castLayout or config.barGeometry == Mode.SAME_GEOMETRY or NS.NameplateStyle.HasPlateSize(config)
+    plan.castLayout = plan.castLayout or config.barGeometry == Mode.SAME_GEOMETRY or sized
         or plan.castWidthMode or plan.castWidth ~= 0 or (config[Key[side].CastHeight] or 0) > 0
         or (config[Key[side].CastIconSize] or 0) > 0
     plan.healthOnly = not plan.castLayout and (plan.width ~= 0 or plan.height ~= 0)
@@ -797,6 +799,6 @@ function Layout.Configure()
         local plan = Plan(config, scope, Kinds.Side[scope], shared and shared.fontBaselineOffset or 0)
         plans[scope] = plan
         if plan.active then anyActive = true end
-        if NS.NameplateStyle.HasPlateSize(config) then Layout.nativeBase = private.CVars.NativeBase(config) end
+        if plan.sized then Layout.nativeBase = private.CVars.NativeBase(config) end
     end
 end

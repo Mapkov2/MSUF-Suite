@@ -175,6 +175,7 @@ do
         function fs:IsProtected() return false end
         function fs:CanBeAccessedInContext() return true end
         function fs:IsAnchoringRestricted() return false end
+        function fs:GetEffectiveScale() return 1 end
         function fs:SetPoint(p, o, r, x, y) self.points[p] = { o, r, x, y } end
         function fs:ClearAllPoints() self.points = {} end
         function fs:SetPointsOffset(x, y) self.ox, self.oy = x, y end
@@ -199,6 +200,7 @@ do
         function r:IsProtected() return false end
         function r:CanBeAccessedInContext() return true end
         function r:GetScale() return self.scale end
+        function r:GetEffectiveScale() return 1 end
         function r:SetScale(v) self.scale = v end
         function r:GetAlpha() return self.alpha end
         function r:SetAlpha(v) self.alpha = v end
@@ -378,6 +380,20 @@ do
     assert(fitLeft and fitRight and fitLeft[3] < 0 and fitRight[3] > 0 and Near(fitLeft[3] + fitRight[3], 0)
         and fitLeft[4] == 0 and fitRight[4] == 0,
         "Non-centered Friendly name-only drifted or failed symmetric span")
+
+    -- A player met during combat gets the same span at once: the text is already larger there.
+    combat = true
+    local lateUF = Plate("nameplate3", "friendlyPlayer", true, isForever and 18 or 15)
+    module.activeUnits.nameplate3, module.units[lateUF.HealthBarsContainer.healthBar] = lateUF, "nameplate3"
+    ResetNative(lateUF, setupLarge)
+    lateUF.name:SetPoint("LEFT", lateUF.HealthBarsContainer, "LEFT", 4, 0)
+    lateUF.name:SetPoint("RIGHT", lateUF.HealthBarsContainer, "RIGHT", -4, 0)
+    assert(private.FriendlyNames.PaintPlain(lateUF) == true and lateUF.name.size == 15)
+    assert(Near(lateUF.name.points.LEFT[3], fitLeft[3]) and Near(lateUF.name.points.RIGHT[3], fitRight[3]),
+        "A larger names-only name met in combat kept the normal span (left=" .. tostring(lateUF.name.points.LEFT[3]) .. ")")
+    combat = false
+    module.pendingPlates[lateUF], module.units[lateUF.HealthBarsContainer.healthBar] = nil, nil
+    module.activeUnits.nameplate3 = friendlyUF
 
     -- Paint Enemy and Neutral on the same configuration: both keep Large (1.25) bar geometry and unscaled 12px font!
     private.Layout.Apply(enemyUF, "enemy", "enemy")
