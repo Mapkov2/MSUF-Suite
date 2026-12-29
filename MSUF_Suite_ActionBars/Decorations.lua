@@ -223,8 +223,7 @@ local SWIPES = { "cooldown", "chargeCooldown", "lossOfControlCooldown" }
 local function PlaceArt(texture, button, extent, ring, aspectRatio)
     texture:ClearAllPoints()
     texture:SetPoint("CENTER", button, "CENTER", 0, 0)
-    local height = aspectRatio and extent * aspectRatio or extent * button:GetHeight() / button:GetWidth()
-    texture:SetSize(extent, height)
+    texture:SetSize(extent, extent * aspectRatio)
     Art(texture, ring)
 end
 -- An older host: the Suite's own circle mask over the button's textures.
@@ -382,8 +381,10 @@ function AB.StyleDecoration(rec, size)
             rec.stateArt = S.CreateTexture(host, nil, "OVERLAY", nil, 6)
         end
         local extent = (size + c.borderExpansion * 2) * c.borderScale / 100
-        AB.StyleButtonFrameArt(rec.borderArt, button, extent, style)
-        PlaceArt(rec.stateArt, button, extent, round and style.ring)
+        -- The bar's own proportions: a button past its count has not been laid out yet.
+        local aspect = (rec.bar.height or size) / size
+        AB.StyleButtonFrameArt(rec.borderArt, button, extent, style, aspect)
+        PlaceArt(rec.stateArt, button, extent, round and style.ring, aspect)
         rec.stateArt:SetVertexColor(AB.style.ir, AB.style.ig, AB.style.ib, 1)
         rec.stateArt:SetBlendMode("ADD")
         rec.borderArt:SetShown(c.borderSize > 0 and not skin and not media)

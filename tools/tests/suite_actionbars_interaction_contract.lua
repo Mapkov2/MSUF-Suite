@@ -242,4 +242,17 @@ do
     Alpha(1, "a border size hid a charge count")
     C_Spell.GetSpellDisplayCount, C_Spell.GetSpellCharges = display, read
 end
+-- Buttons a bar gains later wear frame art in the bar's proportions, not in those they had while hidden.
+do
+    Change({ borderArt = 2, buttonShape = 1, bar4Visibility = 1, bar4Buttons = 6, bar4Size = 40 })
+    Change({ bar4HeightPercent = 50 })
+    Change({ bar4Buttons = 12 })
+    for _, index in ipairs({ 1, 12 }) do
+        local rec = w.Button(4, index)
+        for _, part in ipairs({ rec.button, rec.borderArt, rec.stateArt }) do
+            assert(part:GetWidth() == 40 and part:GetHeight() == 20,
+                ("button %d: %gx%g"):format(index, part:GetWidth(), part:GetHeight()))
+        end
+    end
+end
 print("Action bar interaction and lifecycle checks passed")
