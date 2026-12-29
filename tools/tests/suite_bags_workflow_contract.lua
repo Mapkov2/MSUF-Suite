@@ -498,6 +498,30 @@ do
     assert(menus["Edit categories"] and not menus["Clear recent items"], "the gear displayed a disabled recent-items feature")
 end
 
+-- Item tools act on live slots alone: the gear names them only where the toolbar does.
+do
+    local W = World({ inventoryView = 1, bagTools = true })
+    local at, V, offline, menus = GetServerTime(), W.P.InventoryView, W.P.BagOffline, Menus(W)
+    W.S.InventoryArchive = { active = true, RecordedAt = function() return at end,
+        RecordedCharacters = function() return {} end,
+        VisitRecorded = function(_, _, _, visit) visit(10, 7); return at end }
+    C_SpellBook.IsSpellKnown = function() return true end
+    local function Offered(live)
+        Click(W, V.manage)
+        assert(menus["Edit categories"] and V.bagToolButton:IsVisible() == live, "the recorded inventory did not switch the toolbar")
+        assert((menus["Lock or unlock items"] ~= nil) == live
+            and (menus["Disenchant or pick locks"] ~= nil) == (live and flavor ~= "Forever"),
+            "the gear offers item tools where they do nothing")
+    end
+    Offered(true)
+    assert(offline.Enter("alt", "bags", "Alt"))
+    W.Settle()
+    Offered(false)
+    offline.Leave()
+    W.Settle()
+    Offered(true)
+end
+
 do
     local W = World({ inventoryView = 3, bankView = 4, mergeStacks = true })
     local V = W.P.InventoryView

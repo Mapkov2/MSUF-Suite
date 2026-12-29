@@ -249,7 +249,7 @@ local function BagSettings(_, menu)
             Request()
         end)
     end
-    if M.config.bagTools then P.ItemActions.Menu(menu) end
+    if M.config.bagTools and not P.BagOffline.Active() then P.ItemActions.Menu(menu) end
     menu:CreateButton(S.Text("Edit categories"), EditCategories)
     if CanClearRecent() then
         menu:CreateButton(S.Text("Clear recent items"), ClearRecent)
