@@ -1,5 +1,5 @@
 local _, P = ...
--- Sidebar and page share a registry index per language. Adapter hooks below.
+-- Sidebar and page share a registry index per language and AvailabilityStamp() (what HostAvailable depends on). Adapter hooks:
 --   HostLabels[key] names a host setting without a catalog rule. HostAvailable(key) checks availability.
 --   Searchable(rule, key) can exclude a rule. SearchHidden(rule, key) includes hidden rules with an editor home.
 --   Words supplies extra terms per part as a table or function.
@@ -307,8 +307,8 @@ end
 
 -- A sliced build may be abandoned. Publish only after the registry traversal completes.
 local function Index(mod, checkpoint)
-    local stamp = EditorSearch.LanguageStamp()
-    local index = mod.searchState.index
+    local available, index = mod.adapter.AvailabilityStamp, mod.searchState.index
+    local stamp = EditorSearch.LanguageStamp() .. (available and available() or "")
     if index and index.stamp == stamp then return index end
     local source, spec = mod.search.Source(), P.EditorRegistry.Catalog(mod)
     local state = { stamp = stamp, entries = {}, byKey = {}, parts = {}, partList = {}, groups = {}, skipped = {},

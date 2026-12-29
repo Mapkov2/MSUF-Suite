@@ -18,6 +18,15 @@ local AVAILABLE = {
     blizzardMeter = function() return not P.S.OwnsBlizzardSurface("damageMeter") end,
     toastOnSkinPage = function() return Store.ToastHere() end,
 }
+-- The answers above change while the menu is open (the Suite meter's switch, the engine's load): the search index
+-- that left their settings out, or kept them, belongs to one set of answers.
+local function AvailabilityStamp()
+    local stamp = ""
+    for code, check in pairs(AVAILABLE) do
+        if not check() then stamp = stamp .. "\031" .. code end
+    end
+    return stamp
+end
 local REASONS = {
     gripRenderer = "Needs MSUF's resize grip.",
     blizzardMeter = "The Suite damage meter replaces Blizzard's meter.",
@@ -367,6 +376,7 @@ local function Adapter(mod)
     return {
         HostLabels = setmetatable({}, { __index = function(_, key) return Labels(mod)[key] end }),
         HostAvailable = function(key) return KeyAvailable(mod, key) end,
+        AvailabilityStamp = AvailabilityStamp,
         TargetKey = function(target)
             local id = type(target) == "table" and target.settingKey
             local path = type(id) == "string" and id:match("^msufsuite%.skin%.(.+)$")

@@ -143,6 +143,35 @@ Drain()
 records = S.Ready()
 Drain()
 
+-- Skinning styles Blizzard's damage meter only while the Suite's own is off: both searches follow that switch.
+do
+    local key, meterOn = "skin:skins.damageMeter", P.Get("damageMeter", "enabled")
+    local skinning = P.EditorRegistry.Module("skinning")
+    local function Listed(on)
+        P.Set("damageMeter", "enabled", on)
+        Drain()
+        Check(P.S.OwnsBlizzardSurface("damageMeter") == on, "the fixture's damage meter did not follow its switch")
+        local menu, page = false, false
+        for _, rec in ipairs(S.Ready()) do
+            local row = rawget(rec, "providerRow")
+            menu = menu or row and row.settingKey == "msufsuite.skin.skins.damageMeter" or false
+        end
+        for _, scope in ipairs(skinning.registry.Scopes()) do
+            for _, hit in ipairs(skinning.search.Query("Style Blizzard damage meter", scope).settings) do page = page or hit.key == key end
+        end
+        return menu, page
+    end
+    for _, on in ipairs({ true, false, true }) do
+        local menu, page = Listed(on)
+        Check(menu == not on, "menu search " .. (menu and "lists" or "misses") .. " Blizzard's meter, Suite meter on: " .. tostring(on))
+        Check(page == not on, "page search " .. (page and "lists" or "misses") .. " Blizzard's meter, Suite meter on: " .. tostring(on))
+    end
+    P.Set("damageMeter", "enabled", meterOn)
+    Drain()
+    records = S.Ready()
+    Drain()
+end
+
 -- A data bar's name and its places' sources are in its rows' text: changing one rebuilds the rows.
 local function Shows(text)
     local count = 0
