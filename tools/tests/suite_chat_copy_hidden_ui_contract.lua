@@ -85,6 +85,7 @@ end
 ------------------------------------------------------------------ the chat addon
 local function World(flavor)
     regions = {}
+    ChatFrameUtil = {}
     UIParent = Region()
     local W = {}
     function W.Check(value, message) assert(value, flavor .. ": " .. message) end
@@ -107,7 +108,7 @@ local function World(flavor)
     assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
     local P = { NS = NS, Suite = S }
     assert(loadfile(root .. "/MSUF_Suite_Modules/Dialogs.lua"))("MSUF_Suite_Modules", P)
-    for _, file in ipairs({ "Shared.lua", "Copy.lua", "HistoryBrowser.lua" }) do
+    for _, file in ipairs({ "Shared.lua", "Copy.lua", "History.lua", "HistoryBrowser.lua" }) do
         assert(loadfile(root .. "/MSUF_Suite_Chat/" .. file))("MSUF_Suite_Chat", P)
     end
     local C, M = P.Chat, P.Chat.M
@@ -144,6 +145,7 @@ local function World(flavor)
     -- A closed window keeps nothing it showed, in no field and in no text.
     function W.Forgotten(panel, message)
         W.Check(not panel:IsShown(), message .. " left the window open")
+        if panel == M.copyDialog then W.Check(not M.copyOpen, message .. " kept the copy subscription") end
         for _, key in ipairs({ "chatFrame", "lines", "matches", "searchLines", "allOpen" }) do
             W.Check(panel[key] == nil, message .. " kept " .. key)
         end
@@ -266,6 +268,7 @@ Case(function(W)
     local panel = W.Open()
     W.HideUI()
     W.C.ClosePrivateViews()
+    W.Check(W.M.copyOpen, "hiding the UI dropped the copy subscription")
     W.ShowUI()
     W.Check(panel:IsVisible(), "a setting that leaves whispers readable closed the copy window")
     W.Listed(25, 10, "a setting that leaves whispers readable cleared the lines")

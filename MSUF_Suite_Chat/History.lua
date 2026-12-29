@@ -350,6 +350,34 @@ function C.HasWhisperMasks()
     return ChatFrameUtil.GetMaskedMessageDisplayText and ChatFrameUtil.IsMaskingEnabled
 end
 
+-- Options can open saved chat without enabling Chat, whose context only routes events while active.
+local viewListener, listening
+function C.RefreshChatCVars()
+    local config = M.active and M.config
+    local private = M.historyOpen or M.copyOpen or config and (config.whisperToast or config.saveHistory)
+    local wanted = config and config.allTimestamps or private and C.HasWhisperMasks()
+    if not config and wanted then
+        if listening then return end
+        if not viewListener then
+            viewListener = S.CreateFrame("Frame")
+            viewListener:SetScript("OnEvent", C.ChatCVarChanged)
+        end
+        viewListener:RegisterEvent("CVAR_UPDATE")
+        listening = true
+        return
+    end
+    if listening then
+        viewListener:UnregisterEvent("CVAR_UPDATE")
+        listening = nil
+    end
+    if not config then return end
+    if wanted then
+        C.ListenInCombat(M.context, "CVAR_UPDATE", C.ChatCVarChanged)
+    else
+        M.context:RemoveEvent("CVAR_UPDATE")
+    end
+end
+
 local function MaskWhispers(frame)
     local enabled = C.HasWhisperMasks()
     if not enabled then return false end

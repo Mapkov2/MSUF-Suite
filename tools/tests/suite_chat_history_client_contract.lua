@@ -136,8 +136,125 @@ local function Restored(flavor)
     Expect(OPEN, "with the module switched off")
 end
 
+-- Supply the input and scrolling methods the offline world omits for the two real dialogs.
+local function DialogWidgets(client)
+    local create = client.S.CreateFrame
+    local function Ignore() end
+    client.S.CreateFrame = function(kind, ...)
+        local widget = create(kind, ...)
+        if kind == "EditBox" then
+            widget.SetTextInsets = widget.SetTextInsets or Ignore
+            widget.SetAutoFocus = widget.SetAutoFocus or Ignore
+            widget.SetMaxBytes = widget.SetMaxBytes or Ignore
+            widget.ClearFocus = widget.ClearFocus or Ignore
+            widget.Instructions = widget.Instructions or widget:CreateFontString()
+        elseif kind == "ScrollFrame" then
+            widget.SetScrollChild = widget.SetScrollChild or Ignore
+        end
+        return widget
+    end
+end
+
+local function CheckActiveViews(C, Set, Open, Mask)
+    local module = C.M
+    Check(not module.config.allTimestamps and not module.config.whisperToast, "unexpected listener")
+    for _, recording in ipairs({ true, false }) do
+        Set("saveHistory", recording)
+        for _, view in ipairs({ "archive", "history", "copy" }) do
+            Mask(Open(view), view)
+            Check((module.context.callbacks.CVAR_UPDATE ~= nil) == recording, "wrong subscription after closing " .. view)
+        end
+    end
+    for _, key in ipairs({ "allTimestamps", "whisperToast" }) do
+        Set(key, true)
+        Mask(Open("history"), key)
+        Check(module.context.callbacks.CVAR_UPDATE, "closing history removed " .. key)
+        Set(key, false)
+        Check(not module.context.callbacks.CVAR_UPDATE, key .. " leaked a listener")
+    end
+    Set("headerToolbar", true)
+    Set("copyMessages", false)
+    local history = Open("archive")
+    local copy = Open("copy")
+    Set("saveHistory", true)
+    Set("saveHistory", false)
+    C.HideCopyDialog(copy)
+    Mask(history, "last archive after copy closed")
+    history = Open("history")
+    copy = Open("copy")
+    history:Hide()
+    history:GetScript("OnHide")(history)
+    Mask(copy, "last copy after history closed")
+    Check(not module.context.callbacks.CVAR_UPDATE, "last view leaked its listener")
+end
+
+local function PrivateViews(flavor)
+    local client = Client.New(root, flavor)
+    local env, masked, maskReads = client.env, false, 0
+    env.ChatTypeInfo = TYPES
+    env.ChatFrameUtil.GetMaskedMessageDisplayText = function(_, text) return masked and "***" or text end
+    env.ChatFrameUtil.IsMaskingEnabled = function(key)
+        maskReads = maskReads + 1
+        return masked and key == "whisperMessageMasking"
+    end
+    local frame = client:Window(1, "General")
+    local function Set(key, value) client:Set("chat", key, value) end
+    Set("saveHistory", true)
+    Set("historyConversations", true)
+    Set("copyMessages", true)
+    Set("enabled", true)
+    local C = client.namespaces.MSUF_Suite_Chat.Chat
+    local module = C.M
+    DialogWidgets(client)
+    local text = WHISPER:format(123)
+    frame:AddMessage(text, 1, 1, 1, 7)
+    local function Open(view)
+        local panel, label
+        if view == "copy" then
+            C.OpenCopyDialog(module, frame)
+            panel = module.copyDialog
+            label = panel.rows[1].label
+        else
+            panel = module:OpenHistory(view == "archive")
+            local first = panel.buttons[1]
+            first:GetScript("OnClick")(first, "LeftButton")
+            label = panel.details
+        end
+        client:Fire("CVAR_UPDATE", "streamerMode", "0")
+        Check(panel:IsShown() and label:GetText():find("hello", 1, true), flavor .. " missing private " .. view)
+        return panel
+    end
+    local function Mask(panel, view)
+        masked, frame.lines[1][1] = true, "***"
+        client:Fire("CVAR_UPDATE", "whisperMessageMasking", "1")
+        Check(#client.reported == 0, tostring(client.reported[1]))
+        Check(#C.WhisperSnapshot() == 0 and #C.HistorySnapshot() == 0, flavor .. " fresh snapshots exposed a whisper")
+        Check(not panel:IsShown(), flavor .. " masking left " .. view .. " open")
+        masked, frame.lines[1][1] = false, text
+        client:Fire("CVAR_UPDATE", "whisperMessageMasking", "0")
+    end
+    CheckActiveViews(C, Set, Open, Mask)
+    Set("enabled", false)
+    Mask(Open("archive"), "archive opened from options with Chat off")
+    maskReads = 0
+    client:Fire("CVAR_UPDATE", "streamerMode", "0")
+    Check(maskReads == 0, "inactive Chat still handled mask changes after closing history")
+    local history = Open("history")
+    Set("enabled", true)
+    Mask(history, "history across enabling Chat")
+    maskReads = 0
+    client:Fire("CVAR_UPDATE", "streamerMode", "0")
+    Check(maskReads == 0, "the options listener survived enabling Chat")
+    env.ChatFrameUtil.GetMaskedMessageDisplayText, env.ChatFrameUtil.IsMaskingEnabled = false, false
+    history = Open("archive")
+    Check(not module.context.callbacks.CVAR_UPDATE, "a client without masks gained a listener")
+    Set("enabled", false)
+    Check(not history:IsShown() and #client.reported == 0, "disabling Chat left history open or raised")
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Kinds(flavor)
     Restored(flavor)
+    PrivateViews(flavor)
 end
 print("PASS saved chat history through the whole module: " .. checks .. " checks")

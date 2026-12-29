@@ -276,7 +276,7 @@ function C.RefreshNativeTimestamp()
     stampSecond = nil
 end
 
-local function NativeTimestampChanged(_, _, name)
+function C.ChatCVarChanged(_, _, name)
     name = PublicText(name)
     if name and name:lower() == "showtimestamps" then C.RefreshNativeTimestamp() end
     if C.HasWhisperMasks() and C.MaskSetting(name) then C.ClosePrivateViews() end
@@ -781,11 +781,7 @@ end
 function C.MessagesRefresh(self)
     local c, context = self.config, self.context
     C.CompileMessages(c)
-    if tools.stamps or (c.whisperToast or c.saveHistory) and C.HasWhisperMasks() then
-        C.ListenInCombat(context, "CVAR_UPDATE", NativeTimestampChanged)
-    else
-        context:RemoveEvent("CVAR_UPDATE")
-    end
+    C.RefreshChatCVars()
     RefreshMessageFilters(tools.links == true, tools.format == true)
     tradeskillWindow = c.ownTradeskillsWindow
     RefreshTradeskillFilter(c.ownTradeskillsOnly == true)

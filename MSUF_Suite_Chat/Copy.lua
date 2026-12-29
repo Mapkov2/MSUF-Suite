@@ -166,6 +166,12 @@ function C.PlainChatMessage(text)
     return plain
 end
 
+local function SetCopyOpen(open)
+    if M.copyOpen == open then return end
+    M.copyOpen = open
+    if not M.historyOpen then C.RefreshChatCVars() end
+end
+
 -- Also clears the chosen text, so a closed dialog keeps no chat content. Under
 -- a hidden UI (Alt+Z, a movie) Hide runs no OnHide, so the page is reset here.
 local ResetCopyDialog
@@ -173,6 +179,7 @@ local function HideCopyDialog(panel)
     if not panel then return end
     S.QoLClearCopy(panel)
     if panel.chatFrame or panel.allView and panel.allView:IsShown() then ResetCopyDialog(panel) end
+    if panel == M.copyDialog then SetCopyOpen(nil) end
 end
 C.HideCopyDialog = HideCopyDialog
 
@@ -378,7 +385,10 @@ end
 
 -- A hidden UI runs this too: the window itself stays shown then and keeps its page.
 local function CopyDialogHidden(panel)
-    if not panel:IsShown() then return ResetCopyDialog(panel) end
+    if not panel:IsShown() then
+        ResetCopyDialog(panel)
+        return SetCopyOpen(nil)
+    end
     panel.search:ClearFocus()
     panel.edit:ClearFocus()
     if panel.allView then panel.allView.EditBox:ClearFocus() end
@@ -408,6 +418,7 @@ local function ShowCopyDialog(self, frame)
     ShowNavigation(panel, true)
     SearchChanged(panel.search)
     panel:Show()
+    SetCopyOpen(true)
 end
 
 C.OpenCopyDialog = ShowCopyDialog
@@ -420,6 +431,7 @@ local function PrepareSingle()
     ResetCopyDialog(panel)
     ShowNavigation(panel, false)
     panel.copyAll:Hide()
+    SetCopyOpen(true)
     return panel
 end
 

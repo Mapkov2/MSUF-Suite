@@ -112,13 +112,15 @@ function C.HistoryCleared()
 end
 
 local function Closed()
+    C.M.historyOpen = nil
+    if not C.M.copyOpen then C.RefreshChatCVars() end
     ResetRows()
     C.HideCopyDialog(C.M.savedCopyDialog)
 end
 
 function C.M:OpenHistory(whispers)
     owner.tab = whispers and "whispers" or "messages"
-    return S.ToolListWindow.Open(owner, { title = "Search saved chat", rows = Rows, filter = Matches,
+    local window = S.ToolListWindow.Open(owner, { title = "Search saved chat", rows = Rows, filter = Matches,
         tabs = TABS, currentTab = function() return owner.tab end, selectTab = SelectTab, status = Status,
         help = "Search saved text and chat tab names. Enable Save chat history to keep future messages.",
         empty = "No saved messages match this search.",
@@ -132,4 +134,9 @@ function C.M:OpenHistory(whispers)
                 run = function(_, _, window) SetContact(nil, window) end },
             { label = "Refresh saved messages", run = Refresh },
         } })
+    if window then
+        self.historyOpen = true
+        if not self.copyOpen then C.RefreshChatCVars() end
+    end
+    return window
 end

@@ -1,4 +1,5 @@
 local root = assert(arg[1])
+ChatFrameUtil = {} -- The base table also exists on clients without streamer masking.
 -- Combat as the Suite core reports it (MSUF_Suite/Core/Platform.lua):
 -- PLAYER_REGEN_DISABLED marks combat before InCombatLockdown() turns true.
 local inCombat, lockdown = false, false
