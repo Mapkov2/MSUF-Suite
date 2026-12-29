@@ -115,16 +115,15 @@ local function Status(rules, labels, index)
             end
         end
     end
-    if not rules then
-        lines[#lines + 1] = Tr("Edit this bar's rule under Macro conditions.")
-    elseif #rules > 0 then
+    if not rules or #rules > 0 then
         local parsed, why, a, b = Suite.ActionBarPaging(config, index, claims)
         if parsed == false then
             lines[#lines + 1] = Tr("This bar is off; its paging applies once it is on.")
         elseif not parsed then
             lines[#lines + 1] = Tr("Not applied: %s"):format(Tr(why):format(a, b))
         end
-        for _, rule in ipairs(rules) do
+        if not rules and parsed ~= nil then lines[#lines + 1] = Tr("Edit this bar's rule under Macro conditions.") end
+        for _, rule in ipairs(rules or {}) do
             if not (overrides and overrides[rule.trigger]) then
                 lines[#lines + 1] = labels[rule.trigger] .. " \226\128\186 " .. PageLabel(rule.page, index)
             end

@@ -118,6 +118,21 @@ target.set(7)
 assert(writes == before and not target.enabled and config.bar1Paging == "[mod:shift,combat] 2; 1",
     "guided editing must never overwrite a complex legacy rule")
 assert(status:find("Macro conditions", 1, true), "complex rules need a pointer to the manual editor")
+-- A text the runtime drops as a whole names its reason, also where the guided editor cannot read it.
+config.bar4Visibility = 1
+for text, reason in pairs({
+    ["[mod:shft] 7"] = "Unsupported value for mod: shft",
+    ["[mod:shift] two"] = "Each clause ends with a page number: [mod:shift] two",
+    ["[mod:shift,combat] 9; [stealth] 3"] = "Page 3 belongs to action bar 4.",
+}) do
+    config.bar1Paging = text
+    Refresh()
+    assert(suite.ActionBarPaging(config, 1) == nil and status == "Not applied: " .. reason, text .. " says only: " .. status)
+end
+config.bar1Paging, config.bar1Visibility = "[mod:shift,combat] 7", off
+Refresh()
+assert(status:find("This bar is off", 1, true), "combined rules of a bar that is off look applied")
+config.bar1Visibility, config.bar4Visibility = 1, off
 
 selected = 2
 Refresh()
