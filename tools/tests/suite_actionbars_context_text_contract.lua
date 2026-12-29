@@ -65,7 +65,11 @@ for i = 1, NS.ActionBarCount do
     AB.KEYS[i] = keys
 end
 local attrs = { ["state-vis"] = "context" }
-local header = { GetAttribute = function(_, name) return attrs[name] end,
+local stateReads = 0
+local header = { GetAttribute = function(_, name)
+        if name == "state-vis" then stateReads = stateReads + 1 end
+        return attrs[name]
+    end,
     SetAlpha = function(_, value) writes = writes + 1 end }
 local bar = { index = 1, key = AB.KEYS[1], header = header, buttons = {} }
 AB.bars[1] = bar
@@ -111,6 +115,59 @@ inInstance, kind = true, "party"
 events.ZONE_CHANGED_NEW_AREA()
 assert(not bar.paintDormant, "entering dungeon did not reveal")
 AB.StopVisibilityContexts()
+-- Retained hover must follow context changes without another enter/leave.
+ResetConditions()
+c.bar1CondCasting, c.bar1CondCombine, c.bar1CondMouseover = 2, E.COMBINE.ALL, true
+c.bar2UseGlobalVisibility, c.bar2Visibility, c.bar2FadeAlpha = false, V.MOUSEOVER, 20
+local peerState, peerWrites = "fade", 0
+local peerHeader = { GetAttribute = function() return peerState end,
+    SetAlpha = function() peerWrites = peerWrites + 1 end }
+local peer = { index = 2, key = AB.KEYS[2], header = peerHeader, buttons = {} }
+AB.bars[2], bar.hover = peer, true
+local function Cast(on)
+    casting = on
+    local event = on and "UNIT_SPELLCAST_START" or "UNIT_SPELLCAST_STOP"
+    events[event](nil, event, "player")
+end
+AB.SyncVisibilityContexts()
+AB.UpdateAllAlpha()
+Cast(true)
+assert(bar.alpha == 1 and peer.alpha == .2, "independent mouseover bar followed a cast")
+Cast(false)
+c.bar3UseGlobalVisibility, c.bar3Visibility, c.bar3FadeAlpha = false, V.MOUSEOVER, 20
+local other = { index = 3, key = AB.KEYS[3], header = peerHeader, buttons = {} }
+AB.bars[3], c.mouseoverShowAll = other, true
+AB.UpdateAllAlpha()
+stateReads = 0
+Cast(true)
+assert(bar.alpha == 1 and peer.alpha == 1 and other.alpha == 1, "shared mouseover missed cast start")
+assert(stateReads == 2, "cast start rescanned the hovered bar for each peer")
+local revealed = peerWrites
+Cast(true)
+assert(peerWrites == revealed, "unchanged shared hover rewrote peer alpha")
+stateReads = 0
+Cast(false)
+assert(bar.alpha == .01 and peer.alpha == .2 and other.alpha == .2 and peerWrites == revealed + 2, "shared mouseover missed cast end")
+assert(stateReads == 2, "cast end rescanned the hovered bar for each peer")
+
+Cast(true)
+peer.hover = true
+Cast(false)
+assert(bar.alpha == .01 and peer.alpha == 1 and other.alpha == 1, "cast end ignored another hovered bar")
+AB.bars[3] = nil
+
+-- An earlier context bar must see the later hovered bar's new eligibility.
+c.bar2Visibility, c.bar2CondCasting, c.bar2CondCombat = V.CUSTOM, 2, 1
+c.bar2CondCombine, c.bar2CondMouseover, c.bar1FadeAlpha = E.COMBINE.ALL, true, 20
+peerState, bar.hover, peer.hover = "context", nil, true
+AB.SyncVisibilityContexts()
+AB.UpdateAllAlpha()
+Cast(true)
+assert(bar.alpha == 1 and peer.alpha == 1, "shared reveal depended on context bar order")
+Cast(false)
+assert(bar.alpha == .01 and peer.alpha == .01, "custom peers retained a finished cast")
+AB.StopVisibilityContexts()
+AB.bars[2] = nil
 local forever, foreverNS = Support.CatalogDefaults(root, "actionbars", "ActionBars", { isForever = true })
 assert(foreverNS.SuiteCatalog.actionbars.rules.bar1CondHousing.hidden
     and foreverNS.SuiteCatalog.actionbars.rules.bar1CondSkyriding.hidden, "unsupported Forever rules exposed")

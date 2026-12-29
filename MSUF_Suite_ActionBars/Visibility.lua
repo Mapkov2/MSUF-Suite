@@ -195,7 +195,7 @@ end
 -- mouseover bar is neither hovered nor revealed. With a fade time, the move
 -- between those two takes that long. Custom bars can also fade back to
 -- idle when their show conditions end. Entering combat stays immediate.
-function AB.UpdateAlpha(bar, instant)
+function AB.UpdateAlpha(bar, instant, sharedHover)
     local config, keys = M.config, bar.key
     local alpha = config[keys.Alpha] / 100
     local textAlpha = 1
@@ -210,7 +210,8 @@ function AB.UpdateAlpha(bar, instant)
     local allowHover = not inContext or bar.contextHover and (not bar.contextRequiresHover or bar.contextPass)
     local contextShown = inContext and bar.contextPass and not bar.contextRequiresHover
     local faded = inFade and not (S.editMode or (AB.dragging and config.showOnDrag) or contextShown
-        or allowHover and (bar.hover or (config.mouseoverShowAll and AnyHover())))
+        or allowHover and (bar.hover or sharedHover
+            or sharedHover == nil and config.mouseoverShowAll and AnyHover()))
     if faded then
         local fadeAlpha = allowHover and config[keys.FadeAlpha] / 100 or 0
         textAlpha = fadeAlpha == 0 and 0 or 1
@@ -693,18 +694,29 @@ local CAST_EVENTS = { "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELL
 local CONTEXT_IN_COMBAT = { inCombat = true }
 
 local function ApplyContext(bar)
-    local config, index = M.config, bar.index
-    local p = NS.ActionBarVisibilityPrefix(config, index)
-    bar.contextPass = NS.ActionBarContextPasses(config, index, visibilityContext)
-    bar.contextRequiresHover = config[p .. "CondCombine"] == ENUM.COMBINE.ALL and config[p .. "CondMouseover"] == true
-    bar.contextHover = config[p .. "CondMouseover"] == true and (not bar.contextRequiresHover or bar.contextPass)
+    bar.contextPass = NS.ActionBarContextPasses(M.config, bar.index, visibilityContext)
+    if bar.contextRequiresHover then bar.contextHover = bar.contextPass end
 end
 
 local function ContextChanged()
+    -- AnyHover must see every bar's new eligibility before the first alpha update.
+    local sharedChanged = false
     for i = 1, #contextBars do
         local bar = contextBars[i]
+        local previous = bar.contextHover
         ApplyContext(bar)
-        AB.UpdateAlpha(bar)
+        if bar.hover and bar.inFade and previous ~= bar.contextHover and M.config.mouseoverShowAll then
+            sharedChanged = true
+        end
+    end
+    if sharedChanged then
+        local sharedHover = AnyHover()
+        for index = 1, AB.BAR_COUNT do
+            local bar = AB.bars[index]
+            if bar and bar.inFade then AB.UpdateAlpha(bar, nil, sharedHover) end
+        end
+    else
+        for i = 1, #contextBars do AB.UpdateAlpha(contextBars[i]) end
     end
 end
 
@@ -763,6 +775,8 @@ function AB.SyncVisibilityContexts()
         local bar, config = AB.bars[index], M.config
         if bar and NS.ActionBarVisibilityMode(config, index) == VIS.CUSTOM and NS.ActionBarHasContext(config, index) then
             local p = NS.ActionBarVisibilityPrefix(config, index)
+            bar.contextHover = config[p .. "CondMouseover"] == true
+            bar.contextRequiresHover = bar.contextHover and config[p .. "CondCombine"] == ENUM.COMBINE.ALL
             contextBars[#contextBars + 1] = bar
             castWanted = castWanted or (config[p .. "CondCasting"] or 1) > 1
             instanceWanted = instanceWanted or (config[p .. "CondInstance"] or 1) > 1
