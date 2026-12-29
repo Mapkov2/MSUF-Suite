@@ -108,6 +108,8 @@ local function Index(id, spec)
     return list
 end
 
+-- A frame choice lives on its Edit Mode mover, beside the matching screen offsets.
+local frameAxes = { frameAnchor = "x", alertFrameAnchor = "alertX" }
 local indexes = {}
 for _, id in ipairs(order) do
     local spec = specs[id]
@@ -149,6 +151,10 @@ for _, id in ipairs(order) do
                 if rule and OnClient(record) then
                     if owner[key] then Fail("%s owned twice (%s, %s)", key, owner[key], id .. "." .. part.key) end
                     owner[key] = id .. "." .. part.key .. " " .. group.id
+                    if frameAxes[record[1]] and (not record.editMode or not record.noControl or not record.hidden
+                        or record[3] or record.geometry or record.editor or record.basics) then
+                        Fail("%s must be an Edit Mode choice without an inspector row or legacy route", key)
+                    end
                     settingsHere = settingsHere + 1
                     totals.settings = totals.settings + 1
                     if record.geometry then
@@ -207,6 +213,11 @@ for key in pairs(dropped) do
     if not rules[key] then Fail("dropped key %s is no catalog rule", key) end
 end
 for key, rule in pairs(rules) do
+    local module, name = key:match("^([^:]+):(.+)$")
+    local axis = frameAxes[name]
+    if axis and (not owner[key] or owner[key] ~= owner[module .. ":" .. axis]) then
+        Fail("%s must belong to the same part and group as %s", key, axis)
+    end
     if not owner[key] and not dropped[key] then
         missing = missing + 1
         Fail("not owned on %s: %s", client, key)

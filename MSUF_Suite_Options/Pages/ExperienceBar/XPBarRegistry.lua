@@ -13,6 +13,7 @@ rows[#rows + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "width", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "width" },
         { "height", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "height" },
         { "scale", ALL, "suite_qualityOfLife_xpBar_xp_bar", basics = true, number = true },
+        { "frameAnchor", ALL, false, hidden = true, noControl = true, editMode = true },
         { "x", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "x", editMode = true },
         { "y", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "y", editMode = true },
         { "layer", ALL, "suite_qualityOfLife_xpBar_xp_bar", geometry = "layer" },
