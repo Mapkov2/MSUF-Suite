@@ -335,6 +335,11 @@ local function NPCEliteKind(unit)
     if ReadPublic(UnitIsBossMob, unit) == true then return "npcBoss" end
     local level = ReadPublic(UnitEffectiveLevel, unit)
     if not Suite.Finite(level) then level = nil end
+    -- Forever can report an unknown effective level for an ordinary high-level elite.
+    if level == -1 and Suite.Client.isForever then
+        local actual = ReadPublic(UnitLevel, unit)
+        if Suite.Finite(actual) and actual > 0 then level = actual end
+    end
     if level == -1 then return "npcBoss" end
     local reference = NPCReferenceLevel()
     if UnitIsLieutenant and ReadPublic(UnitIsLieutenant, unit) == true
