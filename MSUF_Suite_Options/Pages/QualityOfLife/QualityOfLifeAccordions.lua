@@ -3,6 +3,8 @@ local V, W, HM, Tr = P.QoLView, P.W, P.HM, P.Tr
 local RESET_SEARCH = "qolSectionReset"
 -- Picker and placement controls own hidden rules excluded from allRules.
 local SECTION_RESET_EXTRAS = {
+    actionTracker = { "frameAnchor" },
+    battleRes = { "frameAnchor" },
     cursorEffects = { "gcdOutside" },
     fishingComfort = { "rod", "lure" },
     groupFinderTools = { "activities" },

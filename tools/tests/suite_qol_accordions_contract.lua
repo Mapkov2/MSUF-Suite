@@ -1431,6 +1431,8 @@ end
 -- Picker-owned hidden rules must clear with Reset section and restore in one undo step.
 do
     local cases = {
+        { id = "actionTracker", keys = { frameAnchor = "target" } },
+        { id = "battleRes", keys = { frameAnchor = "target" } },
         { id = "fishingComfort", keys = { rod = "19970", lure = "6533" } },
         { id = "groupFinderTools", keys = { activities = "123,456" } },
         { id = "dungeonPortals", keys = { customPortals = "445414" } },
