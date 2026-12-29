@@ -238,7 +238,10 @@ function AB.UpdateAlpha(bar, instant)
     if instant then StopFade(bar) end
     if deferText then dormant = wasDormant == true end
     bar.paintDormant = dormant
-    if wasDormant ~= dormant then UpdateFeedbackVisibility() end
+    if wasDormant ~= dormant then
+        UpdateFeedbackVisibility()
+        if AB.nativeCooldownHooked then AB.SyncNativeCooldownGate() end
+    end
     if wasDormant and not dormant and M.active then
         S.Dispatch(bar.native and AB.RefreshNativeBar or AB.Painter.PaintBar, bar)
     end

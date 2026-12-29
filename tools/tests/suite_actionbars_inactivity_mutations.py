@@ -46,7 +46,7 @@ MUTANTS = (
      "-- show invalidation removed"),
     ("native usability desaturation", "rec.usable, rec.feedbackNeutral = nil, nil", "rec.usable = nil"),
     ("normal frame secret guard", "or IsSecret(normal)", ""),
-    ("disabled feedback hook", "or AB.directDuration or AB.nativeFeedbackVisible", "or AB.nativeFeedbackVisible"),
+    ("disabled feedback hook", "AB.directDuration or AB.nativeFeedbackVisible", "AB.nativeFeedbackVisible"),
     ("all dormant hook gate", "or AB.nativeFeedbackVisible == false", ""),
 )
 

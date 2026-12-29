@@ -319,8 +319,24 @@ local dormantWalkVM = Instructions(function() w:Walk(100) end)
 print("ActionBars dormant native walk VM/100=" .. dormantWalkVM)
 assert(dormantWalkVM <= 500, "an all-dormant native walk inspected the bars")
 local dormantVM = Instructions(function() for _ = 1, 100 do w:Paint(active, idle, idle) end end)
-assert(dormantVM <= 1300, "all-dormant hook exceeded its early-return budget")
+assert(dormantVM <= 600, "all-dormant hook exceeded its early-return budget")
 print("ActionBars dormant native hook VM/100=" .. dormantVM .. "; native checks=0; boundaries=0")
+-- Curves can change while all bars sleep. Waking a direct-duration bar
+-- must not arm its old post-hook. Desaturation alone can enable it again.
+do
+    local mode = New()
+    mode:Fade(0, false)
+    mode.ab.M.config.desaturateCooldown = false
+    mode.ab.M.config.cooldownAlpha = 100
+    mode.ab.UpdateCurves()
+    mode:Fade(1, false); mode:Reset(); mode:Paint(active, idle, idle)
+    assert(mode.checks == 0 and mode.boundaries == 0, "wake revived a disabled cooldown observer")
+    mode.ab.M.config.desaturateCooldown = true
+    mode.ab.UpdateCurves(); mode:Reset(); mode:Paint(active, idle, idle)
+    assert(mode.boundaries == 1, "same-alpha change did not restore native cooldown feedback")
+    mode:Fade(0, false); mode:Reset(); mode:Paint(active, idle, idle)
+    assert(mode.checks == 0 and mode.boundaries == 0, "second fade did not suspend feedback")
+end
 -- One visible native bar must not wake the observer of a different hidden bar.
 w.ab.bars[3] = { native = true, buttons = {}, header = { IsVisible = function() return true end } }
 w:Fade(1, false); w:Fade(0, false); w:Reset()

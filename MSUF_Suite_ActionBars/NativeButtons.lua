@@ -15,7 +15,13 @@ local PROC_BLIZZARD, PROC_PIXEL = AB.ENUM.PROC_GLOW.BLIZZARD, AB.ENUM.PROC_GLOW.
 local AcquireRange, Usable, CooldownFeedback = Painter.AcquireRange, Painter.Usable, Painter.CooldownFeedback
 local GlowCheck, SetGlow = Painter.GlowCheck, Painter.SetGlow
 local cooldownOwners = {}
-local cooldownHooked
+local cooldownsBlocked
+
+-- The shared hook sees every native cooldown. Combine both switches only
+-- at registration and on feedback mode or bar visibility changes.
+function AB.SyncNativeCooldownGate()
+    cooldownsBlocked = AB.directDuration or AB.nativeFeedbackVisible == false
+end
 
 local function InvalidateFeedback(rec)
     rec.feedbackInactive, rec.feedbackNeutral, rec.feedbackSlot = nil, nil, nil
@@ -173,7 +179,7 @@ local function NativeCountdownHook(button)
 end
 local function NativeAlertHook(manager, button) Dispatch(NativeAlertPost, manager, button) end
 local function NativeCooldownHook(normal, info, charge, chargeInfo, loss, lossInfo)
-    if not M.active or AB.directDuration or AB.nativeFeedbackVisible == false or IsSecret(normal) then return end
+    if not M.active or cooldownsBlocked or IsSecret(normal) then return end
     local rec = cooldownOwners[normal]
     if rec and not rec.bar.paintDormant then Dispatch(NativeCooldownPost, rec, info, chargeInfo, lossInfo) end
 end
@@ -186,9 +192,10 @@ end
 -- Shared button hooks, present on both clients and installed with the first
 -- reused bar; foreign cooldowns never enter the isolated observer.
 local function HookNativeShared()
-    if not AB.directDuration and not cooldownHooked then
+    if not AB.directDuration and not AB.nativeCooldownHooked then
+        AB.SyncNativeCooldownGate()
         hooksecurefunc("ActionButton_ApplyCooldown", NativeCooldownHook)
-        cooldownHooked = true
+        AB.nativeCooldownHooked = true
     end
     if AB.nativeSharedHooked then return end
     AB.nativeSharedHooked = true

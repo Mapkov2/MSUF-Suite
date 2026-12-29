@@ -62,14 +62,14 @@ end
 -- remaining (GCD-free) duration is above zero. Rebuilt on refresh only.
 function AB.UpdateCurves()
     local config = M.config
-    -- Mode changes also apply when the opacity curve can stay unchanged.
-    feedbackDesaturate, feedbackAlpha = config.desaturateCooldown, config.cooldownAlpha < 100
-    -- With no feedback, the duration object alone paints and clears the swipe on each GCD.
-    AB.directDuration = not feedbackDesaturate and config.cooldownAlpha >= 100
-    local curve = AB.alphaCurve
-    local alpha = config.cooldownAlpha / 100
+    local desaturate, opacity = config.desaturateCooldown, config.cooldownAlpha
+    feedbackDesaturate, feedbackAlpha = desaturate, opacity < 100
+    AB.directDuration = not desaturate and opacity >= 100
+    if AB.nativeCooldownHooked then AB.SyncNativeCooldownGate() end
+    local alpha = opacity / 100
     if AB.curveAlpha == alpha then return end
     AB.curveAlpha = alpha
+    local curve = feedbackAlphaCurve
     curve:ClearPoints()
     curve:AddPoint(0, 1)
     curve:AddPoint(0.001, alpha)
