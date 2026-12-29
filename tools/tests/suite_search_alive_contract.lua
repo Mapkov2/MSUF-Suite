@@ -4,7 +4,7 @@
 --    control the page paints) as one history step and asks the menu to repaint the page; its undo snapshot
 --    takes the click back; a change made on the page shows on the result's switch at the next paint. A
 --    folded switch (several bars or plates) offers no switch: it only opens the place (rule agreed with
---    core, API-NOTES).
+--    core, API-NOTES). On means what the result's name says, also for a "Hide ..." rule named by its line.
 -- 2. A value-only write (a switch, a slider) keeps the Suite rows: no provider invalidation, the same
 --    records. A change of what exists (a module turned on or off) or of text the rows show (a data bar's
 --    name, a place's source) invalidates. The folded check needs core's engine (skipped without Search.Rank).
@@ -175,6 +175,51 @@ if bar then
     Drain()
 else
     Check(not P.Available("dataTexts"), "Data Bars are on but have no bar")
+end
+
+-- On and Off mean what the result's name says. A "Hide the ... line" rule is shown under the line's own name, so its
+-- switch and its text in the page's search read and write the opposite; a name that stands for a choice of several
+-- settings has no switch, and no On or Off either.
+local function Result(id, key, query)
+    for _, result in ipairs(api.SearchPages(query)) do
+        local row = rawget(result, "providerRow")
+        if row and row.settingKey == "msufsuite." .. id .. "." .. key then return result end
+    end
+end
+local function PageText(modId, key, query)
+    local search = P.EditorRegistry.Module(modId).search
+    for _, scope in ipairs(P.EditorRegistry.Module(modId).registry.Scopes()) do
+        for _, hit in ipairs(search.Query(query, scope).settings) do
+            if hit.key == key then return search.List().Value(hit) end
+        end
+    end
+    return "no result"
+end
+for query, key in pairs({ Guild = "hideGuild", Realm = flavor == "Mainline" and "hideRealm" or nil, PvP = "hidePvP",
+    ["Faction line"] = "hideFaction", ["Unit titles"] = "titles" }) do
+    local result, lineKey = Result("tooltipDetails", key, query), "tooltipDetails:" .. key
+    if Check(result, "no result for the tooltip line " .. query) then
+        local before, shown = P.Get("tooltipDetails", key), P.TooltipsAdapter.LineOn(lineKey)
+        Check(Search.PaintSwitch(parent, result, query) > 0, query .. " offers no switch")
+        local button = parent._msuf2SearchSwitch
+        Check(button._current == shown, query .. " reads " .. tostring(button._current) .. " while the line's state is "
+            .. tostring(shown))
+        Check(PageText("tooltipAppearance", lineKey, query) == (shown and "On" or "Off"), query .. " is wrong in the page's search")
+        M.searchResults, M.searchResultsQuery = { result }, query
+        Click(button)
+        Check(P.TooltipsAdapter.LineOn(lineKey) == not shown and button._current == not shown,
+            "a click on " .. query .. " did not turn the line " .. (shown and "off" or "on"))
+        P.Set("tooltipDetails", key, before)
+    end
+end
+for query, setting in pairs({ ["In raids"] = "objectives.hideInRaid", ["Background texture"] = "chat.panelGradient",
+    ["Bar 1 page in forms and stances"] = "actionbars.disableFormPaging" }) do
+    local id, key = setting:match("^(.-)%.(.+)$")
+    local result = Result(id, key, query)
+    if Check(result, "no result for " .. query) then
+        Check(Search.PaintSwitch(parent, result, query) == 0, query .. " offers one setting's switch for the whole choice")
+        Check(PageText(id, key, query) == nil, query .. " shows one setting's state for the whole choice")
+    end
 end
 
 if folded then

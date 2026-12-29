@@ -221,6 +221,7 @@ local function ResultData(row, sections)
     }, meta)
     if row.searchSwitch then
         result.searchSwitch, result.suiteSwitchModule, result.suiteSwitchKey = row.searchSwitch, row.suiteSwitchModule, row.suiteSwitchKey
+        result.suiteSwitchInverted = row.suiteSwitchInverted
     end
     if row.searchOptions then result.searchOptions = row.searchOptions end
     return result

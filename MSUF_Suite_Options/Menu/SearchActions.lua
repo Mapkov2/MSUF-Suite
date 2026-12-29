@@ -501,8 +501,9 @@ function P.SearchFeatureSwitch(row, value)
     return P.QoLView.GroupEnabled(feature)
 end
 -- Any other switch: the page's own row for the rule (P.RuleRow and its page decorators), made on first use.
+-- A "Hide ..." rule named by the line it hides is On while its value is false (EditorSearchHost.OnValue).
 local function RuleSwitch(row, value)
-    local id, data = row.suiteSwitchModule, row.suiteSwitchRow
+    local id, data, on = row.suiteSwitchModule, row.suiteSwitchRow, not row.suiteSwitchInverted
     local rule = P.catalog[id].rules[row.suiteSwitchKey]
     if not ModuleAvailable(id) or not P.RuleEnabled(id, rule) then return end
     if not data then
@@ -510,10 +511,10 @@ local function RuleSwitch(row, value)
         if not (data and data.kind == "toggle") then return end
         row.suiteSwitchRow = data
     end
-    local current = data.get() == true
+    local current = (data.get() == true) == on
     if type(value) ~= "boolean" or value == current then return current end
-    data.set(value)
-    return data.get() == true
+    data.set(value == on)
+    return (data.get() == true) == on
 end
 local function AddRuleSwitch(row)
     if row.kind ~= "toggle" or row.searchSwitch or not row.settingKey then return end

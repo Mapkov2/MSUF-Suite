@@ -764,15 +764,15 @@ EditorSearch.Units = Units
 -- Show the translated group for source-specific offsets in place of a preview value.
 local function Value(mod, hit)
     local owner, key = hit.hudModule or mod, hit.key
-    local rule = owner.rows.Rule(key)
+    local rule, record = owner.rows.Rule(key), owner.registry.Setting(key)
     if not rule then return nil end
-    local record = owner.registry.Setting(key)
     if rule.color or record and record.color then return COLOR_MARK end
     if record and (owner.registry.PreviewEdited(record) or record.previewOnly) then
         return record.searchGroup and hit.path[#hit.path] or nil
     end
-    local spec, value = P.catalog[owner.id], nil
-    if spec and spec.rules[key] then value = P.Get(owner.id, key) end
+    local on, spec = P.EditorSearchHost.OnValue(record, rule), P.catalog[owner.id]
+    if on ~= true then return P.EditorSearchHost.RenamedState(owner, key, on) end
+    local value = spec and spec.rules[key] and P.Get(owner.id, key)
     local text = owner.rows.Format(key, value)
     return text ~= "" and text or nil, value ~= false and (not record or record.off == nil or record.off ~= value)
 end

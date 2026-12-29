@@ -39,6 +39,23 @@ function EditorSearchHost.OwnerRule(key)
     return spec and spec.rules[field] or nil
 end
 
+-- What a toggle's shown name calls On: the stored true, or false for a "Hide ..." rule its record names by the line
+-- it hides (off = true). nil: the name stands for a choice several settings make together, which is never On or Off.
+local CHOICE_NAMES = { choice = true, fadeOrTexture = true }
+function EditorSearchHost.OnValue(record, rule)
+    if type(rule.default) ~= "boolean" or rule.choices or not record or not record.label or record.label == rule.label then return true end
+    if CHOICE_NAMES[record.editor] then return nil end
+    return record.off ~= true
+end
+
+-- The state text of a toggle whose name does not stand for the stored true, and whether it is on.
+function EditorSearchHost.RenamedState(mod, key, onValue)
+    if onValue == nil then return nil end
+    local owner, field = key:match("^([^:]+):(.+)$")
+    local on = P.Get(owner or mod.id, field or key) == onValue
+    return Tr(on and "On" or "Off"), on
+end
+
 function EditorSearchHost.HostAvailable(mod, key)
     local labels = mod.adapter.HostLabels
     if not (labels and labels[key]) then
@@ -209,8 +226,10 @@ end
 
 local function SettingRow(mod, page, spec, entry)
     local owner, key, rule = SettingOwner(mod, spec, entry)
-    local kind = rule and RowKind(rule) or "control"
+    local kind, on = rule and RowKind(rule) or "control", true
     if not kind then return nil end
+    if kind == "toggle" then on = EditorSearchHost.OnValue(entry.record, rule) end
+    if on == nil then kind = "dropdown" end
     local place = Place(mod, entry.info, entry.groupInfo, entry.kindList)
     local label, source = entry.label, entry.visible
     if key == "enabled" and rule then
@@ -230,6 +249,7 @@ local function SettingRow(mod, page, spec, entry)
         help = rule and rule.help and Translate(rule.help) or nil, choiceLabels = ChoiceLabels(rule),
         suiteModuleId = owner.id, suiteRuleKey = rule and key or nil,
         settingKey = rule and "msufsuite." .. owner.id .. "." .. key or nil,
+        suiteSwitchInverted = on == false or nil,
         searchSourceLabel = not rule and source or nil,
         sectionId = entry.sectionId, anchorText = kind == "color" and place.path or nil, suiteEditorRow = true,
     }, own, place, SettingWords(mod, entry, rule, kind))
