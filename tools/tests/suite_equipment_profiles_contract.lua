@@ -114,6 +114,13 @@ assert(active == "Alternate" and selected == nil and switches == 1, "the ordinar
 names[0] = "Healing gear renamed"
 profiles.RenameSet(0, "Healer gear", names[0])
 assert(profiles.Get(0, names[0]).variant == "Healer", "renaming a set lost the assignment")
+-- Blizzard's Equipment Manager and other addons rename the same set ID; only the event tells.
+names[3] = "Bear gear"
+Event("EQUIPMENT_SETS_CHANGED")
+assert(profiles.Get(3, "Bear gear") and profiles.Get(1, names[1]).variant == "Damage", "a rename outside the Suite lost the assignment")
+Event("EQUIPMENT_SWAP_FINISHED", true, 3)
+Flush()
+assert(active == "Shared" and selected == "Tank", "the renamed set no longer switches")
 names[0] = nil
 Event("EQUIPMENT_SETS_CHANGED")
 names[0] = "Recreated"
@@ -148,4 +155,11 @@ assert(variants == before and not frames[1].events.PLAYER_REGEN_ENABLED and suit
 settling = false
 resume()
 assert(variants == before + 1 and suite.CombatGate.GetPendingCount() == 0 and not next(frames[2].events))
+-- Sets deleted and made anew while the Suite was off can reuse an ID: a name never seen on it is another set.
+names[2] = "Fishing gear"
+rootDB.suiteCharacters.Player.equipmentProfiles = { [2] = { setName = "Other gear", profile = "Alternate" } }
+assert(loadfile(root .. "/MSUF_Suite/Core/EquipmentProfiles.lua"))("MSUF_Suite", suite)
+suite.EquipmentProfiles.Start()
+frames[#frames]:handle("EQUIPMENT_SETS_CHANGED")
+assert(not suite.EquipmentProfiles.Get(2, "Fishing gear"), "another set took over an assignment through its reused ID")
 print("Equipment set profile bindings, swap results, combat deferral and profile lifecycle passed")

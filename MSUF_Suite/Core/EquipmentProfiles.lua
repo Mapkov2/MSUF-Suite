@@ -4,6 +4,8 @@ Suite.EquipmentProfiles = Profiles
 
 local dataKey = "equipmentProfiles"
 local frame, watching, pending, scheduled, pendingManual
+-- Bindings seen on their set in this session. Only those follow a rename: the client reuses the ID of a deleted set.
+local confirmed = setmetatable({}, { __mode = "k" })
 
 local function Data()
     return Suite.CharacterData(dataKey)
@@ -28,7 +30,10 @@ end
 
 local function Assigned(data, id, name)
     local binding = data and data[id]
-    if name and type(binding) == "table" and binding.setName == name then return binding end
+    if name and type(binding) == "table" and binding.setName == name then
+        confirmed[binding] = true
+        return binding
+    end
 end
 
 function Profiles.Get(id, name)
@@ -96,6 +101,12 @@ local function StopIfEmpty(data)
     frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
 end
 
+-- A set keeps its ID when Blizzard's Equipment Manager or another addon renames it.
+local function FollowName(data, id)
+    local name = SetName(id)
+    if name and not Assigned(data, id, name) and confirmed[data[id]] then data[id].setName = name end
+end
+
 local function Prune()
     local ids = C_EquipmentSet.GetEquipmentSetIDs()
     if not Suite.Public(ids) or type(ids) ~= "table" then return end
@@ -107,7 +118,7 @@ local function Prune()
         if id then existing[id] = true end
     end
     for id in pairs(data) do
-        if not existing[id] then data[id] = nil end
+        if existing[id] then FollowName(data, id) else data[id] = nil end
     end
     StopIfEmpty(data)
 end
@@ -131,6 +142,7 @@ function Profiles.Start()
         frame:SetScript("OnEvent", OnEvent)
     end
     watching = true
+    for id in pairs(data) do FollowName(data, id) end
     frame:RegisterEvent("EQUIPMENT_SWAP_FINISHED")
     frame:RegisterEvent("EQUIPMENT_SETS_CHANGED")
 end
@@ -144,6 +156,7 @@ function Profiles.Assign(id, setName, profile, variant)
         StopIfEmpty(data)
     elseif Suite.Database.IsProfileName(profile) and Suite.HostBridge.FrameProfile(profile) and VariantExists(profile, variant) then
         data[id] = { setName = setName, profile = profile, variant = variant }
+        confirmed[data[id]] = true
         Profiles.Start()
     end
 end
