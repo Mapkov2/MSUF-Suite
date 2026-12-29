@@ -221,13 +221,14 @@ local function PaintDetails(slot, item, c, bank, suite)
     if icon then icon:SetShown(food) end
 end
 
-local function PaintItem(slot, item, c, bank, native, suite)
+-- suite: a Suite slot. Blizzard's own buttons get no upgrade arrow and keep the client's count font (ItemButtonTemplate.xml).
+local function PaintItem(slot, item, c, bank, suite)
     slot.icon:SetTexture(item.icon)
     local itemLevel = item.itemLevel
     slot.level:SetText(itemLevel and itemLevel > 0 and tostring(itemLevel) or "")
     slot.count:SetText(item.count > 1 and tostring(item.count) or "")
     slot.level:SetShown(bank and c.showBankItemLevel or not bank and c.showItemLevel)
-    slot.arrow:SetShown(not native and c.showUpgradeMarker and item.upgrade == true)
+    slot.arrow:SetShown(suite and c.showUpgradeMarker and item.upgrade == true)
     S.BagsStylePreviewLabel(slot.level, c)
     local r, g, b = C_Item.GetItemQualityColor(item.quality)
     slot.border:SetColorTexture(r, g, b, 1)
@@ -240,7 +241,8 @@ local function PaintItem(slot, item, c, bank, native, suite)
         S.BagsPaintPreviewSlot(slot, c, item)
     end
     slot.level:SetTextColor(c.qualityColor and r or 1, c.qualityColor and g or 1, c.qualityColor and b or 1)
-    S.SetFont(slot.count, S.ResolveFont(c.font) or S.GlobalFontPath(), c.itemCountSize, "OUTLINE")
+    if suite then S.SetFont(slot.count, S.ResolveFont(c.font) or S.GlobalFontPath(), c.itemCountSize, "OUTLINE")
+    else slot.count:SetFontObject(NumberFontNormal) end
     PaintDetails(slot, item, c, bank, suite)
 end
 
@@ -538,7 +540,7 @@ local function PaintNativeBank(ui, preview, c, native)
     if not native then return preview.nativeBank and preview.nativeBank.frame:Hide() end
     preview.nativeBank = preview.nativeBank or CreateNativeBank(ui, preview)
     preview.nativeBank.frame:Show()
-    for index, slot in pairs(preview.nativeBank.slots) do PaintItem(slot, preview.snapshot.items[index], c, true, true) end
+    for index, slot in pairs(preview.nativeBank.slots) do PaintItem(slot, preview.snapshot.items[index], c, true, false) end
 end
 
 -- Blizzard's bag frames pack their 37px slots from the bottom right, with
@@ -574,16 +576,13 @@ end
 
 local function PaintNativeBackpack(ui, preview, c)
     local grid = preview.nativeBackpack
-    if not preview.geometry.nativeBackpack then
-        if grid then grid.frame:Hide() end
-        return
-    end
+    if not preview.geometry.nativeBackpack then return grid and grid.frame:Hide() end
     grid = grid or CreateNativeBackpack(ui, preview)
     preview.nativeBackpack = grid
     grid.frame:Show()
     local items = preview.snapshot.items
     for index, slot in ipairs(grid.slots) do
-        if index <= 3 or index >= 31 then PaintItem(slot, items[(index - 1) % 12 + 1], c, false) else PaintEmpty(slot, c) end
+        if index <= 3 or index >= 31 then PaintItem(slot, items[(index - 1) % 12 + 1], c, false, false) else PaintEmpty(slot, c) end
     end
 end
 
@@ -610,7 +609,7 @@ local function PaintCells(ui, preview, c, bank, layout, columns)
                 preview.slots[item.itemID] = slot
                 slot:ClearAllPoints()
                 slot:SetPoint("TOPLEFT", preview.content, "TOPLEFT", x, y)
-                PaintItem(slot, item, c, bank, false, true)
+                PaintItem(slot, item, c, bank, true)
                 slot:Show()
             elseif cell.group.key == "pinned" and not bank then
                 preview.pinned = Header(ui, preview, preview.pinned, "pinned", cell, x, y, (cell.width or columns) * 40 - 5, c)

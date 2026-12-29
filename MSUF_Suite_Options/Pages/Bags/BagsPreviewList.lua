@@ -129,7 +129,7 @@ local function PaintRow(ui, preview, index, list, data, x, y, width, c, bank, fo
     preview.slots[item.itemID] = slot
     slot:ClearAllPoints()
     slot:SetPoint("TOPLEFT", preview.content, "TOPLEFT", x, y)
-    preview.kit.PaintItem(slot, item, c, bank, false, true)
+    preview.kit.PaintItem(slot, item, c, bank, true)
     slot:Show()
 end
 

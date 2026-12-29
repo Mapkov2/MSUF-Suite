@@ -105,7 +105,7 @@ function Looks.Paint(_, frame, values)
     mini.accent:SetColorTexture(r, g, b, 1)
     local items = Looks.snapshot.items
     for index, slot in ipairs(mini.slots) do
-        if index <= ITEMS and items[index] then kit.PaintItem(slot, items[index], c, false, false, true)
+        if index <= ITEMS and items[index] then kit.PaintItem(slot, items[index], c, false, true)
         else kit.PaintEmpty(slot, c) end
     end
     mini.free:SetText(Tr("%d free"):format(22))
@@ -282,7 +282,7 @@ function Looks.Showcase(ui, preview, c, place, cells, headerFor)
             MarkPositions(slot, true)
             slot:ClearAllPoints()
             slot:SetPoint("TOPLEFT", 12 + (j - 2) * 40, y - 17)
-            preview.kit.PaintItem(slot, item, c, false, false, true)
+            preview.kit.PaintItem(slot, item, c, false, true)
             local dim = mode == "search" and group[j] ~= 4 and group[j] ~= 5 or mode == "new" and i ~= 1
             slot:SetAlpha(dim and .25 or 1)
             slot:Show()

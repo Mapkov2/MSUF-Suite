@@ -58,6 +58,6 @@ function Reagent.Paint(ui, preview, c)
     P.S.BagsPaintPreviewWindow(sample.chrome, c)
     local items = preview.snapshot.reagentItems or EMPTY
     for index, slot in ipairs(sample.slots) do
-        if items[index] then preview.kit.PaintItem(slot, items[index], c, false) else preview.kit.PaintEmpty(slot, c) end
+        if items[index] then preview.kit.PaintItem(slot, items[index], c, false, false) else preview.kit.PaintEmpty(slot, c) end
     end
 end

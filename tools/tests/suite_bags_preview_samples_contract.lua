@@ -231,7 +231,40 @@ assert(not reagent.frame:IsShown(), "a one-bag view keeps the reagent window")
 config.inventoryView = W.NS.BagsView.BLIZZARD_GRID
 Refresh()
 assert(reagent.frame:IsShown(), "Blizzard's grid lost its reagent bag window")
+
+------------------------------------------------------------------ Blizzard's own buttons
+-- Where Blizzard draws the grid, the runtime adds no upgrade arrow and leaves the client's count font alone.
+NumberFontNormal = NumberFontNormal or {}
+local widget = getmetatable(W.CF).__index
+local setFont, setFontObject = widget.SetFont, widget.SetFontObject
+function widget:SetFont(...) self.fontObject = nil return setFont(self, ...) end
+function widget:SetFontObject(object) self.fontObject, self.font = object, nil end
+local function Marks(slots, native, sample)
+    local arrows, counts = 0, 0
+    for _, button in pairs(slots) do
+        if button:IsVisible() and button.arrow:IsShown() then arrows = arrows + 1 end
+        if button:IsVisible() and button.count:IsShown() and button.count:GetText() ~= "" then
+            counts = counts + 1
+            assert((button.count.fontObject == NumberFontNormal) == native
+                and (native or select(2, button.count:GetFont()) == config.itemCountSize), sample .. ": wrong stack count font")
+        end
+    end
+    assert(counts > 0 and (arrows > 0) == not native, sample .. ": " .. arrows .. " upgrade arrows")
+end
+config.showUpgradeMarker, config.itemCountSize = true, 20
+Refresh()
+Marks(preview.nativeBackpack.slots, true, "Blizzard's grid")
+Marks(reagent.slots, true, "Blizzard's reagent bag")
+config.inventoryView = W.NS.BagsView.ALL
+Refresh()
+Marks(preview.slots, false, "All items")
+Marks(reagent.slots, true, "the separate reagent bag")
 ui.selected = "bank"
+if not forever then
+    config.bankView = W.NS.BagsBankView.TABS
+    Refresh()
+    Marks(preview.nativeBank.slots, true, "Blizzard's bank tabs")
+end
 Refresh()
 assert(not reagent.frame:IsShown() and not pinned:IsShown(), "the bank sample shows bag-only elements")
 assert(W.calls.info == 0 and W.calls.quest == 0, "the samples scanned the inventory")
