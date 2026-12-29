@@ -107,6 +107,57 @@ local function Collapse(client)
         "an expanded group did not get its space back")
 end
 
+-- The kept items must also stay in the order the view gives them.
+local function MovedCategory(client)
+    for _, collapsed in ipairs({ false, true }) do
+        local W, view = OpenBag(client, { customCategories = "1|Alpha|11\n1|Beta|12", hideEmptySlots = true })
+        if collapsed then Click(W, view.labels[1].hit); Click(W, view.labels[2].hit) end
+        assert(view.model.groups[1].label == "Alpha" and view.model.layout[1].line == 0)
+        W.S.Set("bags", "customCategories", "1|Beta|12\n1|Alpha|11"); W.Settle()
+        local line = -1
+        for _, cell in ipairs(view.model.layout) do
+            if not cell.row then
+                assert(cell.line > line, client .. ": the grid kept the old order of a moved category")
+                line = cell.line
+            end
+        end
+        assert(view.model.groups[1].label == "Beta" and view.model.layout[1].group == view.model.groups[1])
+    end
+end
+
+local function LateItemData(client)
+    -- Quality, item level, type, stack count (equal counts: by name) and price, best item loaded last.
+    for sortMode, late in pairs({ [3] = { level = 90 }, [4] = { class = 0 }, [6] = { name = "A" }, [7] = { sellPrice = 90 } }) do
+        local W = Harness.New(root, { client = client, config = { inventoryView = 2, inventoryColumns = 8, sortMode = sortMode, holdGrid = true } })
+        W.sizes[0] = 5
+        W.Define(11, { name = "M", class = 4, level = 50, sellPrice = 50 })
+        W.Define(12, { name = "N", class = 7, level = 40, sellPrice = 40 })
+        W.Define(13, { name = late.name or "Z", class = late.class or 9, level = late.level or 10, sellPrice = late.sellPrice or 1, cached = false })
+        for i = 1, 3 do W.Put(0, i, 10 + i) end
+        W.Apply(); W.OpenBags(); W.Settle()
+        local view = W.P.InventoryView
+        W.data[13].cached = true
+        W.Fire("GET_ITEM_INFO_RECEIVED", 13, true); W.Settle()
+        assert(Place(view, 13) == "1,0" and Place(view, 11) == "1,1" and Place(view, 12) == "1,2",
+            client .. ": late item data left the old order in sort mode " .. sortMode)
+    end
+end
+
+-- Taking from a stack is a removal too, also when the grid is sorted by count.
+local function UsedStack(client)
+    local W = World(client, { inventoryView = 2, sortMode = 6 })
+    W.items[0][1].count, W.items[0][2].count = 9, 8
+    W.Apply(); W.OpenBags(); W.Settle()
+    local view = W.P.InventoryView
+    local first, second = Place(view, 11), Place(view, 12)
+    assert(first == "1,0" and second == "1,1")
+    W.items[0][1].count = 5
+    W.BagChanged(0); W.Settle()
+    assert(Place(view, 11) == first and Place(view, 12) == second, client .. ": using up a stack moved the grid")
+    view.model.hold = nil; view.Request(); W.Settle()
+    assert(Place(view, 12) == first, "fixture: the smaller stack does not sort behind")
+end
+
 local function Merchant(W, open)
     W.Native(function() MerchantFrame:SetShown(open) end)
     W.Fire(open and "MERCHANT_SHOW" or "MERCHANT_CLOSED"); W.Settle()
@@ -167,7 +218,10 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     Refill(client, false)
     Refill(client, true)
     Collapse(client)
+    MovedCategory(client)
+    LateItemData(client)
+    UsedStack(client)
     ShownSlots(client)
     Bank(client)
 end
-print("bag grid hold: sold items keep the grid; collapse, shown slots, combined stacks and bank tabs lay out again on both clients")
+print("bag grid hold: sold items keep the grid; collapse, moved categories, late item data, shown slots, combined stacks and bank tabs lay out again on both clients")

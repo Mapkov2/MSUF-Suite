@@ -675,7 +675,7 @@ local function KeepPositions(model, config, context, merged, query)
         or model.holdReagent ~= reagent or model.holdKeyring ~= keyring
         or model.holdEmpty ~= empty or model.holdMerged ~= merged then model.hold = nil end
     model.holdMode, model.holdSelection, model.holdSort = mode, selected, order
-    model.holdEmpty, model.holdMerged = empty, merged
+    model.holdEmpty, model.holdMerged, model.holdByCount = empty, merged, order == SORT.STACK
     model.holdReagent, model.holdKeyring = reagent, keyring
 end
 

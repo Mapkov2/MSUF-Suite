@@ -24,7 +24,7 @@ local function Remember(state, model, columns, compact)
     for key in pairs(slots) do slots[key] = nil end
     for key in pairs(headers) do headers[key] = nil end
     for i, cell in ipairs(model.layout) do
-        local point = pool[i] or {}
+        local point = pool[i] or { index = i }
         pool[i] = point
         point.line, point.column, point.width, point.height = cell.line, cell.column, cell.width, cell.height
         if cell.row then
@@ -34,7 +34,7 @@ local function Remember(state, model, columns, compact)
                 return
             end
             slots[item.key] = point
-            point.group, point.id, point.link = cell.group.key, item.itemID, item.link
+            point.group, point.id, point.link, point.count = cell.group.key, item.itemID, item.link, cell.row.count
         else
             headers[cell.group.key], point.collapsed = point, cell.group.collapsed
         end
@@ -50,11 +50,19 @@ function P.HoldGrid(model, columns, compact)
     if state.columns ~= columns or state.compact ~= compact or #layout == 0 then
         return Remember(state, model, columns, compact)
     end
+    local last = 0
     for i = 1, #layout do
         local cell = layout[i]
-        -- The heading of a group's first empty slots has no place: they stand among the items.
-        if not Coordinates(state, cell) and (cell.row or cell.group.collapsed or state.headers[cell.group.key]) then
-            return Remember(state, model, columns, compact)
+        local row, saved = cell.row, Coordinates(state, cell)
+        if not saved then
+            -- The heading of a group's first empty slots has no place: they stand among the items.
+            if row or cell.group.collapsed or state.headers[cell.group.key] then
+                return Remember(state, model, columns, compact)
+            end
+        elseif not row or row.item.itemID and not (model.holdByCount and row.count ~= saved.count) then
+            -- Moved categories and late item data sort anew. An emptied slot or a used stack may stand apart.
+            if saved.index < last then return Remember(state, model, columns, compact) end
+            last = saved.index
         end
     end
     local skipped = 0
