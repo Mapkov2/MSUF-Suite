@@ -497,15 +497,36 @@ Check(#messages == before + 1 and #notices == noticed, "the roster refresh did n
 now = 216
 keys.context.afterCallback(keys)
 Check(#messages == before + 1, "the roster refresh ignored the cooldown")
-now = 220
+-- A refused refresh asked nobody: the collected answers and the open answer
+-- window stay. Only a request of the player empties the list then.
+Answer("Alice-Realm", "K:161:12")
+noticed = #notices
+for _, refused in ipairs({ { 217, Enum.SendAddonMessageResult.AddOnMessageLockdown }, { 219, 3 } }) do
+    now, sendResult = refused[1], refused[2]
+    keys.context.afterCallback(keys)
+    Check(Row("Alice-Realm") == "Skyreach +12" and keys.rowCount == 1 and #messages == before + 1 and #notices == noticed,
+        "a refused roster refresh wiped the known keys: " .. keys.status.text)
+end
+now = 219.5
+Answer("Bob-Realm", "K:375:15")
+Check(Row("Bob-Realm") == "Mists of Tirna Scithe +15", "a refused roster refresh closed the open answer window")
+now = 225
+command("group")
+Check(not Row("Alice-Realm") and Row("You") and notices[#notices]:find("lists only your own key", 1, true),
+    "a refused request of the player does not say what the window lists")
+now, sendResult = 228, 0
+keys.context.afterCallback(keys)
+Answer("Alice-Realm", "K:161:12")
+Check(Row("Alice-Realm") == "Skyreach +12", "the roster refresh after the lockdown does not fill the list")
+now = 232
 command("guild")
 Check(not keys.context.events.GROUP_ROSTER_UPDATE, "a guild request keeps the roster watch")
-now = 225
+now = 235
 command("group")
 keys.host:Hide()
 Check(not keys.context.events.GROUP_ROSTER_UPDATE and not keys.context.events.PLAYER_REGEN_ENABLED,
     "a hidden window keeps listening")
-before, now = #messages, 230
+before, now = #messages, 238
 keys.context.afterCallback(keys)
 Check(#messages == before, "a hidden window asked again")
 

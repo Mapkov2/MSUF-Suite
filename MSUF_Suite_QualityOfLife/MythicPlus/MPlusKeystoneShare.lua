@@ -384,7 +384,13 @@ local function RequestKeys(mode, quiet)
     end
     local now = GetTime()
     if not S.Finite(now) or (M.lastRequestAt and now - M.lastRequestAt < REQUEST_COOLDOWN) then return end
-    M.lastRequestAt, M.requestExpiresAt, M.sourcesExpireAt = now, now + ANSWER_WINDOW, nil
+    M.lastRequestAt = now
+    -- Addon messages report a lockdown or throttle as a result; nothing raises.
+    local result = C_ChatInfo.SendAddonMessage(PREFIX, "Q", channel)
+    local sent = S.Public(result) and result == Enum.SendAddonMessageResult.Success
+    -- Nobody was asked again: the window keeps the answers it has.
+    if quiet and not sent then return end
+    M.requestExpiresAt, M.sourcesExpireAt = sent and now + ANSWER_WINDOW or nil, nil
     M.requestChannel, M.requestMode, M.announce = channel, mode, not quiet
     M.rows, M.entries, M.rowCount, M.page = {}, {}, 0, 1
     if mode == "group" then
@@ -396,13 +402,8 @@ local function RequestKeys(mode, quiet)
     ShowWindow(M)
     local own = OwnKeystone()
     if own and not quiet then S.Print(own) end
-    -- Addon messages report a lockdown or throttle as a result; nothing raises.
-    local sent = C_ChatInfo.SendAddonMessage(PREFIX, "Q", channel)
-    if not S.Public(sent) or sent ~= Enum.SendAddonMessageResult.Success then
-        M.requestExpiresAt = nil
-        if not quiet then
-            S.Print(S.Text("Keystone requests cannot be sent right now; the window lists only your own key."))
-        end
+    if not sent then
+        S.Print(S.Text("Keystone requests cannot be sent right now; the window lists only your own key."))
         return
     end
     if M.config and M.config.otherAddons == false then return end
