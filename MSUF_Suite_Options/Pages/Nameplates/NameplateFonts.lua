@@ -106,6 +106,41 @@ function Fonts.HostTypography() return NativeScope() end
 function Fonts.Settings(scope) return TypeSettings(scope or CurrentScope()) end
 function Fonts.UsesSharedFont(scope) return Text.UsesSharedFont(Fonts.Settings(scope)) end
 
+-- The settings of a plate type's own text, by stored key. On a host with an MSUF font for nameplates Candies alone
+-- draws that text, so editing it keeps the look: Custom would draw MSUF's font and sizes instead.
+local ownText = {}
+for _, legacy in ipairs({ "enemyNameSize", "enemyHealthTextSize", "enemyCastSize", "enemyCastTimeSize", "enemyLevelSize",
+    "friendlyNameSize", "friendlyHealthTextSize", "friendlyCastSize", "friendlyCastTimeSize", "friendlyLevelSize" }) do
+    Keys.EachStored(legacy, function(scope, key) ownText[key] = scope end)
+end
+local function KeepsLook(key)
+    local settings = ownText[key] and TypeSettings(ownText[key])
+    return settings and Text.HasSharedFont(settings) and not Text.UsesSharedFont(settings)
+end
+
+local function InstallLookRule()
+    local ChoiceEdits, WithCustomLooks = P.ChoiceEdits, P.WithCustomLooks
+    function P.ChoiceEdits(id, key, value)
+        if id == ID and KeepsLook(key) then return nil end
+        return ChoiceEdits(id, key, value)
+    end
+    function P.WithCustomLooks(id, values)
+        local text
+        for key, value in pairs(id == ID and values or {}) do
+            if KeepsLook(key) then
+                text = text or {}
+                text[key] = value
+            end
+        end
+        if not text then return WithCustomLooks(id, values) end
+        local others = {}
+        for key, value in pairs(values) do if text[key] == nil then others[key] = value end end
+        others = WithCustomLooks(id, others)
+        for key, value in pairs(text) do others[key] = value end
+        return others
+    end
+end
+
 -- A font picked in the inspector (rule.autoOverride) turns on the switches it
 -- needs to show at once: the type's text customization and its font override.
 local fontSwitches = {}
@@ -121,6 +156,7 @@ for legacy, switches in pairs({
 end
 function Fonts.TurnsOnItself(key) return fontSwitches[key] ~= nil end
 function Fonts.InstallEditorControls()
+    InstallLookRule()
     local oldGate, RuleRow = P.Gates.nameplates, P.RuleRow
     P.Gates.nameplates = function(rule, key)
         if NativeScope() and typography[key] then return false, "Configure this in Fonts > Nameplates." end

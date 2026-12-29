@@ -21,9 +21,13 @@ local function FontProvider(config)
     return formatter and (formatter.Nameplates or config.nameTextUseCustomSettings ~= true and formatter.Shared)
 end
 
-function Text.UsesSharedFont(config)
-    if config.look == 1 then return false end
+-- Whether there is an MSUF font for nameplates; the Candies look (1) keeps the Suite's own text all the same.
+function Text.HasSharedFont(config)
     return FontProvider(config) ~= nil or NS.NameplatePortableText.Stored() ~= nil
+end
+
+function Text.UsesSharedFont(config)
+    return config.look ~= 1 and Text.HasSharedFont(config)
 end
 
 function Text.Shared(config)
