@@ -417,28 +417,9 @@ function mod.rows.Changed(key)
     local rule = rules[key]
     return key ~= "listsData" and key ~= "spellsData" and not (rule and own[rule.suffix]) and changed(key)
 end
--- Resetting where a bar attaches, grows or orients keeps it in place on screen
--- in the same undo step unless x/y are also reset.
 local function ResetMove(values)
-    local slot = CDM.KEYS[Page.selected]
-    local anchorChanged = slot.anchor and values[slot.anchor] and values[slot.anchor] ~= P.Get(ID, slot.anchor)
     Page.ResetAnchor(values)
-    if anchorChanged or values[slot.x] ~= nil or values[slot.y] ~= nil then return end
-    local grow = slot.grow and values[slot.grow] ~= nil and values[slot.grow] ~= P.Get(ID, slot.grow)
-        and values[slot.grow] or nil
-    local vert
-    if slot.vertical and values[slot.vertical] ~= nil and values[slot.vertical] ~= P.Get(ID, slot.vertical) then
-        vert = values[slot.vertical]
-    end
-    local moved
-    if grow then
-        moved = Page.ConvertDirection("grow", grow, vert)
-    elseif vert ~= nil then
-        moved = Page.ConvertDirection("vertical", vert)
-    elseif slot.fillAxis and values[slot.fillAxis] then
-        moved = Page.ConvertDirection("fillAxis", values[slot.fillAxis])
-    end
-    for setting, value in pairs(moved or {}) do values[setting] = value end
+    Page.HoldPlace(values, Page.selected)
 end
 
 local reset = mod.rows.Reset

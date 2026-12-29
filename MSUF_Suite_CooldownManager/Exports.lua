@@ -529,9 +529,9 @@ local function Convert(slot, grow, vertical, anyAnchor, axis)
 end
 C.Convert = Convert
 
-function S.CooldownManagerConvertGrow(slot, grow, vertical)
+function S.CooldownManagerConvertGrow(slot, grow, vertical, axis)
     if grow ~= K.GROW.DOWN and grow ~= K.GROW.UP then return nil end
-    return Convert(slot, grow, vertical)
+    return Convert(slot, grow, vertical, false, axis)
 end
 function S.CooldownManagerConvertFill(slot, axis)
     local view = C.views[slot]

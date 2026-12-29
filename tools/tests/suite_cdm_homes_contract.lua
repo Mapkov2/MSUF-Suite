@@ -1066,6 +1066,48 @@ do
     S.CooldownManagerConvertFill = fillConvert
     P.SetMany(ID, { [keys.grow] = oldGrow, [keys.vertical] = oldVert, [keys.x] = oldX, [keys.y] = oldY, [keys.fillAxis] = oldFill })
 end
+-- "Reset this bar" keeps name, type and place: it converts x/y for the direction the bar really lies in, in one undo
+-- step, for the bar of the menu (not the selected one).
+do
+    local names = { "CooldownManagerConvertGrow", "CooldownManagerConvertVertical", "CooldownManagerConvertFill" }
+    local own, calls = {}, nil
+    for _, name in ipairs(names) do
+        own[name] = S[name]
+        S[name] = function(slot, value, ...)
+            local vertical, axis = ...
+            calls[#calls + 1] = table.concat({ name:sub(23), slot, tostring(value), tostring(vertical), axis }, " ")
+            return { [CDM.KEYS[slot].x] = 12, [CDM.KEYS[slot].y] = 100 }
+        end
+    end
+    local UP, DOWN, FREE = 2, 1, CDM.ANCHOR.FREE
+    local function ResetBar(slot, change, call)
+        local k, saved = CDM.KEYS[slot], {}
+        change.anchor, change.x, change.y = change.anchor or FREE, 5, 30
+        local values = {}
+        for _, key in pairs(k) do saved[key] = P.Get(ID, key) end
+        for suffix, value in pairs(change) do values[k[suffix]] = value end
+        assert(P.SetMany(ID, values))
+        calls = {}
+        assert(Page.ResetBar(slot))
+        local moved = call and "12/100" or "5/30"
+        assert((calls[1] or "") == (call or "") and #calls == (call and 1 or 0),
+            ("Reset this bar (%s) asked for %s, not %s"):format(slot, tostring(calls[1]), tostring(call)))
+        assert(P.Get(ID, k.x) .. "/" .. P.Get(ID, k.y) == moved, slot .. ": Reset this bar left x/y at the old edge")
+        Page.RunUndo()
+        assert(P.Get(ID, k.x) == 5 and P.Get(ID, k.y) == 30, slot .. ": Undo of Reset this bar lost the place")
+        assert(P.SetMany(ID, saved))
+    end
+    assert(Page.selected ~= "c1" and rules[CDM.KEYS.c1.anchor].default == FREE and rules[CDM.KEYS.c1.grow].default == DOWN)
+    ResetBar("c1", { grow = UP }, "Grow c1 1 nil")
+    ResetBar("c1", { vertical = true }, "Vertical c1 false nil")
+    ResetBar("c1", { grow = UP, vertical = true }, "Grow c1 1 false")
+    ResetBar("c1", { perRow = 4 }, nil)
+    -- Timer bars lie along their fill direction; their stored Vertical does not count.
+    ResetBar("c1", { kind = CDM.KIND.AURA_BAR, fillAxis = 3, vertical = true }, "Fill c1 1 nil")
+    ResetBar("c1", { kind = CDM.KIND.AURA_BAR, fillAxis = 3, grow = UP }, "Grow c1 1 nil 1")
+    ResetBar("c1", { cooldownDuration = true, vertical = true }, nil)
+    for _, name in ipairs(names) do S[name] = own[name] end
+end
 -- An attached bar's x and y are an offset: they reset flush and count as changed from there. A free bar keeps its place.
 do
     local keys = CDM.KEYS.ess

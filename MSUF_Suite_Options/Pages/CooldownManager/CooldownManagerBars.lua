@@ -484,7 +484,7 @@ function Page.CopyBarSettings(from, to)
     if not ok then Page.Fail(reason) end
     return ok
 end
--- Reset keeps identity and free x/y; attachment conversion may move the bar.
+-- Reset keeps identity and a free bar's place; attachment conversion may move the bar.
 local RESET_KEEP = { on = true, name = true, kind = true, x = true, y = true, shareContents = true }
 function Page.ResetBar(slot)
     if P.Combat() then return false end
@@ -496,6 +496,7 @@ function Page.ResetBar(slot)
                 if not RESET_KEEP[suffix] then values[key] = RULES[key].default end
             end
             Page.ApplyAnchor(values, slot, values[k.anchor])
+            Page.HoldPlace(values, slot)
             return P.SetMany(ID, values)
         end)
     if not ok then Page.Fail(reason) end

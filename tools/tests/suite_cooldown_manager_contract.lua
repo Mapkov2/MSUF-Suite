@@ -3219,6 +3219,18 @@ values=assert(S.CooldownManagerConvertVertical("ess",true))
 assert(values.ess_vertical==true and values.ess_x==math.floor(512-512-columnWidth/2+.5) and values.ess_y==525-384,
     "a vertical bar keeps the center and anchors by its left edge")
 assert(C.views.ess.vertical==false and C.views.ess.grow==1,"conversion leaves the live view alone")
+-- A reset that turns the growth and the fill of a timer bar in one step sizes the bar for both.
+do
+    local view=C.views.ess
+    local kind,axis=view.kind,view.fillAxis
+    view.kind,view.fillAxis=C.Const.KIND.AURA_BAR,1
+    local expected=S.CooldownManagerConvertGrow("ess",2)
+    view.fillAxis=3
+    assert(S.CooldownManagerConvertGrow("ess",2).ess_y~=expected.ess_y,"the fill direction does not change the size here")
+    values=assert(S.CooldownManagerConvertGrow("ess",2,nil,1))
+    assert(values.ess_x==expected.ess_x and values.ess_y==expected.ess_y,"growth and fill turned together move the bar")
+    view.kind,view.fillAxis=kind,axis
+end
 -- A conversion whose sizing raises leaves the live view as it was.
 do
     local offsets=C.Layout.Offsets

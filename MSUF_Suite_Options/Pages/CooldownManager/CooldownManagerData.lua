@@ -369,12 +369,31 @@ end
 
 ------------------------------------------------------------------ runtime access
 -- Changes and resets use the same conversion when the optional runtime is loaded.
-function Page.ConvertDirection(suffix, value, vertical)
+function Page.ConvertDirection(suffix, value, vertical, axis, slot)
     local convert
     if suffix == "grow" then convert = S.CooldownManagerConvertGrow
     elseif suffix == "vertical" then convert = S.CooldownManagerConvertVertical
     else convert = S.CooldownManagerConvertFill end
-    return convert and convert(Page.selected, value, vertical)
+    return convert and convert(slot or Page.selected, value, vertical, axis)
+end
+-- A free bar's x/y count from its growth edge (Grid.lua Point). A reset that turns that edge converts them, so the bar
+-- keeps its place in the same undo step, unless x/y are reset too or a new attachment already set them.
+function Page.HoldPlace(values, slot)
+    local k = KEYS[slot]
+    if values[k.x] ~= nil or values[k.y] ~= nil then return end
+    local function Turned(suffix)
+        local key = k[suffix]
+        local value = key and values[key]
+        if value ~= nil and value ~= P.Get(ID, key) then return value end
+    end
+    local grow, vertical, axis = Turned("grow"), Turned("vertical"), Turned("fillAxis")
+    -- Timer bars lie along their fill direction; Vertical turns icons only.
+    if Page.Kind(slot) == KIND.AURA_BAR or k.cooldownDuration and P.Get(ID, k.cooldownDuration) then vertical = nil end
+    local moved
+    if grow ~= nil then moved = Page.ConvertDirection("grow", grow, vertical, axis, slot)
+    elseif vertical ~= nil then moved = Page.ConvertDirection("vertical", vertical, nil, nil, slot)
+    elseif axis ~= nil then moved = Page.ConvertDirection("fillAxis", axis, nil, nil, slot) end
+    for key, value in pairs(moved or {}) do values[key] = value end
 end
 
 -- The runtime addon owns the spell catalog and the preview renderer. It loads
