@@ -25,7 +25,6 @@ local ParentIs = NS.AdapterKit.ParentIs
 
 local EDIT_OWNER, EDIT_ID = "MSUFSuite.Skin", "microBar"
 local owner, bar, place, applyOwned
-local editProfile, editEpoch = nil, 0
 -- True while an MSUF Edit Mode session runs (onSessionChanged); a session start syncs every mover.
 local session = false
 
@@ -36,11 +35,10 @@ function EditMode.Attach(ownedBar, barFrame, applyPosition, applyToRoot)
     owner, bar, place, applyOwned = ownedBar, barFrame, applyPosition, applyToRoot
 end
 
-local function ProfileEpoch()
-    if editProfile ~= NS.DB then
-        editProfile, editEpoch = NS.DB, editEpoch + 1
-    end
-    return editEpoch
+-- A captured state belongs to one skin profile. The name tells which: undo
+-- and reset store a new table for the same profile (Core/DatabaseProfiles.lua).
+local function ProfileName()
+    return NS.RootDB and NS.RootDB.activeProfile
 end
 
 local function EditAPI()
@@ -128,7 +126,7 @@ local function EditState()
     local nativeX, nativeY
     if not IsOwnedMode(settings) then nativeX, nativeY = NativeSpot() end
     return {
-        epoch = ProfileEpoch(),
+        profile = ProfileName(),
         layoutMode = settings.layoutMode,
         preset = settings.preset,
         priorBar = NS.DB and NS.DB.theme and NS.DB.theme.classColorBase and NS.DB.theme.classColorBase.microPreset,
@@ -148,7 +146,7 @@ local function EditState()
 end
 
 local function ValidEditState(state)
-    return type(state) == "table" and state.epoch == ProfileEpoch() and type(state.layoutMode) == "string"
+    return type(state) == "table" and state.profile == ProfileName() and type(state.layoutMode) == "string"
         and type(state.point) == "string" and type(state.relativePoint) == "string"
         and type(state.x) == "number" and type(state.y) == "number"
         and (state.orientation == "horizontal" or state.orientation == "vertical")
