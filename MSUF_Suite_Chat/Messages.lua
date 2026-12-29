@@ -132,9 +132,15 @@ local function MarkText(run)
     return ColorNames(run)
 end
 
+-- Marks and quotes behind an address belong to the sentence, a closing bracket only if the address did not open it.
 local function LinkURL(url)
-    local body, tail = url:match("^(.-)([.,!;:)]*)$")
-    return "|Hmsufurl:" .. body .. "|h[" .. body .. "]|h" .. tail
+    local body, whole = url, nil
+    repeat
+        whole = body
+        body = body:gsub("[.,!;:\"']+$", "")
+        if body:find("[%)%]]$") and not (body:find("%b()$") or body:find("%b[]$")) then body = body:sub(1, -2) end
+    until body == whole
+    return "|Hmsufurl:" .. body .. "|h[" .. body .. "]|h" .. url:sub(#body + 1)
 end
 
 -- Plain text between native links: URLs become links, keywords and names get

@@ -342,6 +342,22 @@ eq(Rendered("secret"), "secret", "a restricted message was rewritten")
 eq(handlers.msufurl("msufurl:https://example.org/x", "[x]", { type = "msufurl", options = "https://example.org/x" }), nil,
     "the URL handler must answer as handled")
 eq(copied, "https://example.org/x", "clicking a URL did not open its copy box")
+-- An address keeps the bracket it opened itself; the sentence keeps its own brackets, quotes and marks.
+do
+    local function Copies(text, url, tail)
+        eq(Rendered(text), text:gsub("https.*", function() return "|Hmsufurl:" .. url .. "|h[" .. url .. "]|h" .. tail end), text)
+        handlers.msufurl(nil, nil, { options = url })
+        eq(copied, url, "copy box")
+    end
+    local wiki = "https://example.org/wiki/Sword_(item)"
+    Copies("see " .. wiki, wiki, "")
+    Copies("(see " .. wiki .. ").", wiki, ").")
+    Copies("(" .. wiki .. "?x=1)", wiki .. "?x=1", ")")
+    Copies("(https://example.org/a)", "https://example.org/a", ")")
+    Copies("[https://example.org/a],", "https://example.org/a", "],")
+    Copies("\"https://example.org/a\"!", "https://example.org/a", "\"!")
+    Copies("'https://example.org/a[1]'", "https://example.org/a[1]", "'")
+end
 config.allTimestamps, config.timestampFormat = true, "%Q"
 C.CompileMessages(config)
 assert(Rendered("hello"):find("[12:34]", 1, true), "invalid timestamp falls back")
