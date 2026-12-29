@@ -706,6 +706,21 @@ S.Open("bags")
 assert(Suite.Menu.Open())
 assert(opened[1] == "home" and opened[2] == "suite_bags" and opened[3] == "home",
     "/msuite must open the MSUF dashboard: " .. table.concat(opened, ","))
+-- A menu that does not open says why: a fight is no missing MSUF.
+do
+    local chat, print, open = {}, Suite.PrintChatMessage, MSUF2_Open
+    Suite.PrintChatMessage = function(_, text) chat[#chat + 1] = text end
+    combat = true
+    SlashCmdList.MSUFSUITE("")
+    assert(not S.Open("groupFinderTools") and #opened == 3 and #chat == 2, "a menu opened in combat, or refused silently")
+    combat = false
+    for _, line in ipairs(chat) do
+        assert(line == "MSUF Suite: " .. Suite.Text("Not available in combat."), "the refusal in combat says: " .. line)
+    end
+    MSUF2_Open = nil
+    assert(not S.Open() and chat[3]:find("must be installed and enabled", 1, true), "a missing MSUF is not named")
+    MSUF2_Open, Suite.PrintChatMessage = open, print
+end
 
 -- /msuite setup is the /msufsuite way in; /msuite help, and any other word after either command, lists the
 -- Suite commands, long form first, from one list.
