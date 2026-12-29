@@ -91,3 +91,34 @@ C.Catalog.generation=C.Catalog.generation+1
 C.Catalog.content=C.Catalog.content+1
 assert(Case('healthstone-canonical-home',{specs={[71]={ess={'i'..item.item}}},replace={[71]={ess=true}}},false,true),
  'OFFLINE_HEALTHSTONE_CANON_MISMATCH')
+-- Two records of one preset spell: the same one stands for it in the game and in the editor, on one bar.
+local twin=C.Presets.RaidEssentials(71)[1]
+for i,id in ipairs({111,110}) do
+ local slot=i==1 and 'ess' or 'uti'
+ records[id]={id=id,key='b'..id,spell=twin,family=1,bar=slot,category=i-1,known=true}
+ order[#order+1]=id
+ rows[#rows+1]={key='b'..id,spell=twin,name='Twin',texture=1,family=1,slot=slot,known=true}
+ table.insert(defaults[slot],'b'..id)
+end
+local function Homes(spells,lists,blizzard)
+ C.Catalog.generation=C.Catalog.generation+1
+ C.Catalog.content=C.Catalog.content+1
+ config.spellsData=spells and assert(CDM.Codec.EncodeSpells({e=spells})) or ''
+ C.spells=CDM.Codec.DecodeSpells(config.spellsData)
+ assert(Case('twin-records',lists,not blizzard,false),'OFFLINE_TWIN_RECORD_MISMATCH')
+ local homes={}
+ for _,slot in ipairs({'ess','uti'}) do
+  for _,key in ipairs(C.Resolve.Keys(slot)) do
+   if key=='b110' or key=='b111' then homes[#homes+1]=slot..':'..key end
+  end
+ end
+ return table.concat(homes,',')
+end
+assert(Homes()=='ess:b110','A_SPELL_WITH_TWO_RECORDS_HAS_ONE_PLACE '..Homes())
+assert(Homes({b111={readyGlow=true}})=='ess:b111','THE_RECORD_WITH_SAVED_CHOICES_STANDS_FOR_THE_SPELL')
+assert(Homes(nil,{specs={[71]={uti={'b111',inherit=true}}}})=='uti:b111','A_LISTED_RECORD_KEEPS_ITS_BAR')
+-- Without the spec defaults the bars follow Blizzard's layout, which shows both: an edit of one bar leaves the other alone.
+for _,lists in ipairs({{},{uti={'b107','b110','s5555'}},{ess={'b111','b101'}}}) do
+ local homes=Homes(nil,{specs={[71]=lists}},true)
+ assert(homes=='ess:b111,uti:b110','AN_EDIT_TOOK_A_RECORD_OFF_ANOTHER_BAR '..homes)
+end

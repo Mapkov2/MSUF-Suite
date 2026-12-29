@@ -387,17 +387,8 @@ local function Defaults(context)
             end
             list[#list + 1] = row.key
         end
-        if row.family == 1 then
-            -- Every rank of a ranked spell names the row (WoW Forever, Ranks.Claim).
-            C.Ranks.Claim(spellKey, row.base, row.key)
-            C.Ranks.Claim(spellKey, row.spell, row.key)
-            C.Ranks.Claim(spellKey, row.override, row.key)
-            for j = 1, math.min(#(row.linked or EMPTY), 600) do
-                local id = Number(row.linked[j])
-                if id and not spellKey[id] then spellKey[id] = row.key end
-            end
-        end
     end
+    C.Ranks.Index(spellKey, context.twins, context.records, context.order, context.lists.hidden[context.spec] or EMPTY, context.choices)
     local guide = C.GuideProfiles[context.base]
     if guide and guide.auras then
         local buffs = context.defaultByBar.buf or {}
@@ -474,9 +465,9 @@ local function ClaimKey(context, key, shared)
     if shared then context.sharedClaims[native] = true end
     return context.sharedClaims[native] and native or key, native
 end
-local function Claim(context, list, slot, shared)
+local function Claim(context, list, slot, shared, default)
     for i = 1, list and #list or 0 do
-        local key = context.alias[list[i]] or list[i]
+        local key = context.alias[list[i]] or default and context.twins[list[i]] or list[i]
         local kind, family = CDM.EntryKind(key), Family(context, slot)
         if kind == "s" or kind == "i" or kind == "e" or kind == "t" then
             family = 1
@@ -499,17 +490,19 @@ local function Claims(context)
         local list, explicit = ListOf(context, def)
         if explicit then Claim(context, list, def.key) end
     end
+    C.Ranks.List(context.listed, context.twins, context.claims)
     if context.presets.ess then C.Presets.ClaimTargetDots(context.base, context.claims, context) end
     local list, explicit = ListOf(context, CDM.SLOTS[CDM.SLOT_INDEX.def], true)
     if not explicit and context.config[CDM.KEYS.def.on] then Claim(context, list, "def") end
     for _, def in ipairs(CDM.SLOTS) do
         local list, explicit = ListOf(context, def, true)
-        if def.key ~= "def" and not explicit and context.config[CDM.KEYS[def.key].on] then Claim(context, list, def.key) end
+        if def.key ~= "def" and not explicit and context.config[CDM.KEYS[def.key].on] then Claim(context, list, def.key, nil, true) end
         if def.preset == "racials" and context.config[CDM.KEYS[def.key].on] then Claim(context, context.presets[def.key], def.key) end
     end
+    C.Ranks.Settle(context.listed, context.twins, context.claims, context.presets.ess ~= nil)
 end
 local function Offer(context, slot, key, seen, rows, explicit, listed)
-    key = listed and context.alias[key] or key
+    key = listed and (context.alias[key] or not explicit and context.twins[key]) or key
     local claim, native = ClaimKey(context, key)
     local row, owner = context.records[key], context.claims[claim]
     local hiddenKeys = context.lists.hidden[context.spec] or EMPTY
@@ -613,7 +606,7 @@ function Editor.Context(spec, classID, config, classToken, base)
     end
     cache = { spec = spec, classID = classID, classToken = Text(classToken), views = {}, profile = profile, config = config, generation = C.Catalog.generation,
         listsText = config.listsData, variantText = variant, spellsText = config.spellsData, raid = config.raidEssentials,
-        records = {}, order = {}, claims = {}, sharedClaims = {}, alias = {}, stand = {}, slotHome = {}, presets = {},
+        records = {}, order = {}, claims = {}, sharedClaims = {}, alias = {}, twins = {}, listed = {}, stand = {}, slotHome = {}, presets = {},
         defaultByBar = {}, knownSpells = EMPTY, bars = {}, signature = signature }
     cache.base = CDM.BaseSpec(spec)
     cache.lists = CDM.Codec.DecodeLists(config.listsData)

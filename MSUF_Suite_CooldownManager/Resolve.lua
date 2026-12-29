@@ -51,7 +51,7 @@ end
 -- One entry key's fields (EntryFill.lua loads first).
 local EntryFill = C.EntryFill
 local Parse, FamilyOf, Known, BaseSpell = EntryFill.Parse, EntryFill.FamilyOf, EntryFill.Known, EntryFill.BaseSpell
-local OverrideOf, Charged, KeySpell, RankClaim = EntryFill.OverrideOf, EntryFill.Charged, EntryFill.KeySpell, C.Ranks.Claim
+local OverrideOf, Charged, KeySpell = EntryFill.OverrideOf, EntryFill.Charged, EntryFill.KeySpell
 local Fill, Clear, SetOverride, ChosenUnit = EntryFill.Fill, EntryFill.Clear, EntryFill.SetOverride, EntryFill.ChosenUnit
 
 -- Defer changes to known spells and talent choices until combat ends.
@@ -80,7 +80,9 @@ end
 -- Catalog and spellbook entries share one key per rank family.
 -- covered and standIn pair each learned category with its fallback item.
 local presetKeys, presetGen, presetSpec, presetRaid, presetSeen, spellKey, presetSpell = {}, nil, nil, nil, {}, {}, {}
-local covered, standIn = {}, {}
+-- twins: a spell's second record -> the one that stands for both, also by the player's lists and choices (Ranks.Index).
+-- twinMap: the same table, nil for most specializations, which have none: their lists pay nothing for it.
+local covered, standIn, twins, listed, twinMap, twinLists, twinChoices = {}, {}, {}, {}, nil, nil, nil
 local function AddPreset(out, n, key)
     if not presetSeen[key] then
         presetSeen[key] = true
@@ -102,28 +104,20 @@ local function Consumables(out, specID, raid)
     return n
 end
 local function PresetLists()
-    local gen = Catalog.content
-    local specID = CDM.BaseSpec(C.state.specID)
-    local raid = C.state.raidEssentials ~= false
-    if presetGen == gen and presetSpec == C.state.specID and presetRaid == raid then return presetKeys end
-    presetGen, presetSpec, presetRaid = gen, C.state.specID, raid
-    wipe(spellKey)
+    local gen, raid = Catalog.content, C.state.raidEssentials ~= false
+    local spec, lists, choices = C.state.specID, C.lists, C.Choices()
+    if presetGen == gen and presetSpec == spec and presetRaid == raid and twinLists == lists and twinChoices == choices then return presetKeys end
+    presetGen, presetSpec, presetRaid, twinLists, twinChoices = gen, spec, raid, lists, choices
+    local specID = CDM.BaseSpec(spec)
+    C.Ranks.Index(spellKey, twins, Catalog.records, Catalog.order, lists.hidden[spec] or EMPTY, choices)
+    twinMap = next(twins) and twins or nil
     wipe(presetSpell)
     wipe(covered)
     wipe(standIn)
     for _, rec in pairs(Catalog.records) do
         local category = rec.known and rec.spellCategory
-        if category then
-            local held = covered[category]
-            if not held or rec.id < held.id then covered[category] = rec end
-        end
-        if rec.family == FAMILY.COOLDOWN then
-            -- Every rank of a ranked spell names the record (WoW Forever, Ranks.Claim).
-            local key, linked = rec.key, rec.linked
-            RankClaim(spellKey, rec.spell, key)
-            RankClaim(spellKey, rec.override, key)
-            for i = 1, #(linked or EMPTY) do RankClaim(spellKey, linked[i], key) end
-        end
+        local held = category and covered[category]
+        if category and (not held or rec.id < held.id) then covered[category] = rec end
     end
     local Presets = C.Presets
     if C.FOREVER_PRESETS and Presets.RAID_ESSENTIALS[specID] then Presets.SelectBuild(raid) end
@@ -320,9 +314,9 @@ local function ClaimKey(key, shared)
     if shared and native then sharedClaims[native], hasSharedClaims = true, true end
     return native and sharedClaims[native] and native or key, native
 end
-local function ClaimList(list, slot, family, shared)
+local function ClaimList(list, slot, family, shared, map)
     for j = 1, #list do
-        local key, equip, fam = Canon(list[j])
+        local key, equip, fam = Canon(map and map[list[j]] or list[j])
         fam = fam or FamilyOf(key)
         local claim = (shared or hasSharedClaims) and ClaimKey(key, shared and fam == family) or key
         if claimed[claim] == nil and fam == family then
@@ -348,8 +342,8 @@ local function Claim(specLists, presets)
     end
     for pass = 1, 2 do
         local defaultsOnly = pass == 2
-        local explicitPass = not defaultsOnly
         if defaultsOnly then
+            C.Ranks.List(listed, twins, claimed)
             if presets.ess then C.Presets.ClaimTargetDots(CDM.BaseSpec(C.state.specID), claimed) end
             local i = CDM.SLOT_INDEX.def
             local list, explicit = ListOf(i, specLists, presets, true)
@@ -358,19 +352,19 @@ local function Claim(specLists, presets)
         end
         for i = 1, #SLOTS do
             local def = SLOTS[i]
+            local view = C.views[def.key]
             local list, explicit = ListOf(i, specLists, presets, defaultsOnly)
-            if not (defaultsOnly and def.preset == "defensives") and list and explicit == explicitPass then
+            if not (defaultsOnly and def.preset == "defensives") and list and explicit ~= defaultsOnly then
                 -- A preset only claims while its bar is shown; switched off,
                 -- its spells go back to their Blizzard bars.
-                local view = C.views[def.key]
-                if explicit or (view and view.on) then ClaimList(list, def.key, KIND_FAMILY[KindOf(i)]) end
+                if explicit or (view and view.on) then ClaimList(list, def.key, KIND_FAMILY[KindOf(i)], false, defaultsOnly and twinMap) end
             end
-            if defaultsOnly and def.preset == "racials" and presets[def.key] then
-                local view = C.views[def.key]
-                if view and view.on then ClaimList(presets[def.key], def.key, KIND_FAMILY[KindOf(i)]) end
+            if defaultsOnly and def.preset == "racials" and presets[def.key] and view and view.on then
+                ClaimList(presets[def.key], def.key, KIND_FAMILY[KindOf(i)])
             end
         end
     end
+    C.Ranks.Settle(listed, twins, claimed, presets.ess ~= nil)
 end
 -- A Blizzard entry joins a built-in bar unless another bar claims it, it is
 -- hidden or already placed. A trinket record follows its equipment slot like
@@ -394,9 +388,9 @@ local function Offer(rec, slot, hidden, out, n)
     return n
 end
 local function CollectList(list, explicit, def, hidden, out, n)
-    local slot, aliases = def.key, hasSharedClaims or explicit and def.builtin
+    local slot, aliases, map = def.key, hasSharedClaims or explicit and def.builtin, not explicit and twinMap
     for j = 1, #list do
-        local key, equip = Canon(list[j])
+        local key, equip = Canon(map and map[list[j]] or list[j])
         local claim, native = key, nil
         if aliases then claim, native = ClaimKey(key) end
         if claimed[claim] == slot and not used[claim] and (explicit or not hidden[key]) then

@@ -151,7 +151,8 @@ do
         records = { [7] = { key = "b7", bar = "uti", category = 1, family = 1, known = true, spell = 365350 } } }
     local engine = { state = { specID = 62 }, views = { uti = { on = true }, ess = { on = true } },
         EMPTY = {}, wipe = table.wipe, Catalog = catalog, Const = { FAMILY = CDM.FAMILY, OVERFLOW = { OFF = 0 } },
-        Presets = { CONSUMABLES = {}, ClaimTargetDots = function() end }, Ranks = {},
+        Presets = { CONSUMABLES = {}, ClaimTargetDots = function() end },
+        Ranks = { List = function() end, Settle = function() end },
         EntryFill = { Parse = function(k) return CDM.EntryKind(k), CDM.EntryID(k) end,
             FamilyOf = function() return CDM.FAMILY.COOLDOWN end, BaseSpell = function(id) return id end } }
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Resolve.lua"))("Suite", { NS = { CDM = CDM }, CDM = engine })
@@ -360,7 +361,9 @@ do (function()
             SPELL_CATEGORY = { HEALTHSTONE = 1711, DEMONIC_HEALTHSTONE = 2566, HEALTH_POTION = 30, COMBAT_POTION = 4 } },
         Catalog = { records = { [80] = record }, order = { 80 }, content = 1, defaultByBar = {}, byBar = {}, TAIL = {},
             ItemIcon = function() return 123 end },
-        wipe = function(t) for key in pairs(t) do t[key] = nil end end, Ranks = { Claim = function(t, id, key) if id then t[id] = key end end },
+        wipe = function(t) for key in pairs(t) do t[key] = nil end end,
+        Ranks = { Index = function(map, _, rows, order) for _, id in ipairs(order) do map[rows[id].spell] = rows[id].key end end,
+            List = function() end, Settle = function() end },
         EntryFill = fill }
     local api = { Public = Page.Public }
     for _, name in ipairs({ "Presets", "Resolve", "ResolveStages", "Exports" }) do

@@ -41,7 +41,8 @@ Run("U07", function()
     local C = { EMPTY = {}, Catalog = { BAR_OF = {}, TAIL = {}, generation = 1 }, GuideProfiles = {},
         Const = { QUESTION_ICON = 134400 }, Presets = { RACIALS = {}, CONSUMABLES = {}, UTILITY = {},
             RaidEssentials = function() end, Defensives = function() end },
-        Ranks = { Claim = function(map, id, key) if id and not map[id] then map[id] = key end end } }
+        Ranks = { Claim = function(map, id, key) if id and not map[id] then map[id] = key end end, Index = function() end,
+            List = function() end, Settle = function() end } }
     local NS = { CDM = CDM, RootDB = {}, Database = { GetActiveProfileName = function() return "Pkg3" end } }
     assert(originalLoad(root .. "/MSUF_Suite_CooldownManager/Editor.lua"))("test", { NS = NS, Suite = Suite, CDM = C })
     local config = S.Config(ID)

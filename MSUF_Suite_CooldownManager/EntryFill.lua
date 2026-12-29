@@ -131,6 +131,74 @@ function Ranks.Claim(map, id, key)
         if not map[rank] then map[rank] = key end
     end
 end
+-- map[spell] = the entry key of every cooldown row: rows' own spells before the
+-- overrides and linked spells of others, in `order` (never a table's hash order).
+-- Blizzard lists a few spells twice (Vanish on Subtlety: b31509 and b54263). One
+-- row stands for such a spell: a learned one, then the one a saved removal or
+-- choice names, then the lower ID. twins[key] names it for the other one.
+-- rows: the catalog's records by ID or the editor's rows by key.
+local stands = {}
+local function Rank(row, hidden, choices)
+    return (row.known and 4 or 0) + (hidden[row.key] and 2 or 0) + (choices[row.key] and 1 or 0)
+end
+function Ranks.Index(map, twins, rows, order, hidden, choices)
+    wipe(map)
+    wipe(twins)
+    wipe(stands)
+    for i = 1, #order do
+        local row = rows[order[i]]
+        local spell = row.family == COOLDOWN_FAMILY and not row.equipSlot and (row.base or row.spell)
+        local held = spell and stands[spell]
+        if held then
+            local rank, best = Rank(row, hidden, choices), Rank(held, hidden, choices)
+            if rank > best or rank == best and CDM.EntryID(row.key) < CDM.EntryID(held.key) then stands[spell] = row end
+        elseif spell then
+            stands[spell] = row
+        end
+    end
+    for i = 1, #order do
+        local row = rows[order[i]]
+        if row.family == COOLDOWN_FAMILY then
+            local spell = row.base or row.spell
+            local held = not row.equipSlot and stands[spell] or row
+            if held ~= row then twins[row.key] = held.key end
+            Ranks.Claim(map, spell, held.key)
+        end
+    end
+    for i = 1, #order do
+        local row = rows[order[i]]
+        if row.family == COOLDOWN_FAMILY then
+            local key, linked = twins[row.key] or row.key, row.linked
+            Ranks.Claim(map, row.override, key)
+            for j = 1, math.min(#(linked or EMPTY), 600) do Ranks.Claim(map, Num(linked[j]), key) end
+        end
+    end
+end
+-- One place for a spell with two rows, by claims alone. List (after the player's
+-- claims) holds the one that stands for a spell with a listed row, so no default
+-- adds it. Settle (after all claims) keeps the twins of a claimed one off the
+-- automatic rows. Without the spec defaults it gives back what List held:
+-- Blizzard's own rows keep both beside a list, as in its layout.
+-- listed[stand]: the player's claim on it, false for a claim on its twin only.
+function Ranks.List(listed, twins, claims)
+    wipe(listed)
+    for key, stand in pairs(twins) do
+        if listed[stand] == nil and (claims[stand] or claims[key]) then
+            listed[stand] = claims[stand] or false
+            claims[stand] = claims[stand] or true
+        end
+    end
+end
+function Ranks.Settle(listed, twins, claims, defaults)
+    for key, stand in pairs(twins) do
+        local own = listed[stand]
+        if not defaults and own ~= nil then
+            claims[stand] = own or nil
+        elseif claims[stand] then
+            claims[key] = claims[key] or true
+        end
+    end
+end
 -- Adds every rank of each family the aura set names: an aura carries the ID
 -- of the rank that was cast (Rend rank 7 is 11574, not 772).
 function Ranks.Expand(set)
