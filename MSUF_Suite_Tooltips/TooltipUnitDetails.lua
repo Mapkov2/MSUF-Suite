@@ -46,7 +46,8 @@ local function FactionAlreadyShown(data, faction)
     if not Readable(rows) then return false end
     for i = 2, #rows do
         local row = rows[i]
-        if Readable(row) and S.PublicText(row.leftText) == faction then return true end
+        local text = Readable(row) and S.PublicText(row.leftText)
+        if text and (text == faction or S.TooltipHiddenLines.PanelPvP(text, faction)) then return true end
     end
     return false
 end

@@ -247,4 +247,45 @@ detail.active = true
 Hover("party1")
 Check(reads == 1 and #Rows() == 1 and view.shown, "the once-registered detail helper missed its next hover")
 UnitGUID = guid
+
+-- MSUF draws faction and PvP in one line ("Horde  PvP"). Each hide switch takes its own part out of it, and Unit
+-- faction finds the faction there instead of adding a second one. The line comes from the host's own builder.
+do
+    local file = assert(io.open(root .. "/../MidnightSimpleUnitFrames-8.0/MidnightSimpleUnitFrames/Runtime/MSUF_UnitTooltips.lua"))
+    local body = assert(file:read("*a"):gsub("\r", ""):match("(local function MSUF_UnitInfo_BuildLine4.-\nend)\n"))
+    file:close()
+    local HostLine = assert(loadstring("local function Tr(text) return text end\n" .. body .. "\nreturn MSUF_UnitInfo_BuildLine4"))()
+    PVP = "PvP"
+    UnitFactionGroup = function() return "Horde", "Horde" end
+    GetGuildInfo = Noop
+    for _, name in ipairs({ "TooltipHiddenLines.lua", "TooltipUnitDetails.lua" }) do
+        assert(loadfile(root .. "/MSUF_Suite_Tooltips/" .. name))("MSUF_Suite_Tooltips", P)
+    end
+    detail.active = false
+    local config
+    S.TooltipLines.Add({ active = true }, "Unit", function(tip, data)
+        S.TooltipHiddenLines.Lines(tip, data, "party1", config)
+        P.TooltipUnitDetails.Paint(tip, data, "party1", config, {})
+    end)
+    local function Line(flagged, wanted, expected, added)
+        config = wanted
+        panel.line4:SetText(HostLine("Horde", flagged))
+        Hover("party1")
+        local shown, extra = panel.line4:GetText(), {}
+        for _, row in ipairs((Rows())) do extra[#extra + 1] = row.left.text .. " " .. row.right.text end
+        Check(shown == expected and table.concat(extra, ", ") == (added or ""),
+            ("flagged %s: the panel shows %q and adds %q, expected %q"):format(tostring(flagged), shown,
+                table.concat(extra, ", "), expected))
+    end
+    Line(true, {}, "Horde  PvP")
+    Line(true, { hideFaction = true }, "PvP")
+    Line(true, { hidePvP = true }, "Horde")
+    Line(true, { hideFaction = true, hidePvP = true }, "")
+    Line(true, { hideGuild = true }, "Horde  PvP")
+    Line(true, { unitFaction = true }, "Horde  PvP")
+    Line(true, { unitFaction = true, hidePvP = true }, "Horde")
+    Line(false, { hideFaction = true }, "")
+    Line(false, { hidePvP = true }, "Horde")
+    Line(false, { unitFaction = true }, "Horde")
+end
 print("Suite tooltip unit panel: " .. checks .. " checks passed")

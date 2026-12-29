@@ -15,17 +15,24 @@ local function PublicTable(value)
 end
 
 -- The unit's guild name, its localized faction and Blizzard's PvP label, each
--- only when the player hides it and the client lets addons read it.
+-- only when the player hides it and the client lets addons read it. The faction
+-- also finds the PvP label MSUF's own panel draws behind it.
 local function Targets(unit, config)
     local guild = config.hideGuild and S.PublicText((GetGuildInfo(unit))) or nil
-    local faction = config.hideFaction and S.PublicText(select(2, UnitFactionGroup(unit))) or nil
+    local faction = (config.hideFaction or config.hidePvP) and S.PublicText(select(2, UnitFactionGroup(unit))) or nil
     return guild, faction, config.hidePvP and S.PublicText(PVP) or nil
 end
 
-local function Blank(tooltip, row)
+-- MSUF's own panel has one line for both: "Horde  PvP". The label behind `faction` there, or nil.
+function H.PanelPvP(text, faction)
+    local start = faction .. "  "
+    return text:sub(1, #start) == start and text:sub(#start + 1) or nil
+end
+
+local function Rewrite(tooltip, row, text)
     local index = row.lineIndex
     local line = S.Finite(index) and index > 1 and S.TooltipLines.LeftLine(tooltip, index)
-    if line then line:SetText("") end
+    if line then line:SetText(text) end
 end
 
 -- The guild line reads "<Guild name>", possibly followed by more text.
@@ -42,7 +49,12 @@ function H.Lines(tooltip, data, unit, config)
     for i = 2, math.min(#rows, MAX_LINES) do
         local row = rows[i]
         local text = PublicTable(row) and S.PublicText(row.leftText)
-        if text and (text == faction or text == pvp or IsGuildLine(text, guildLine)) then Blank(tooltip, row) end
+        local label = text and faction and H.PanelPvP(text, faction)
+        if label then
+            Rewrite(tooltip, row, not config.hideFaction and faction or config.hidePvP and "" or label)
+        elseif text and (config.hideFaction and text == faction or text == pvp or IsGuildLine(text, guildLine)) then
+            Rewrite(tooltip, row, "")
+        end
     end
 end
 
