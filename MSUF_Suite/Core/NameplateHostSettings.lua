@@ -429,11 +429,13 @@ local ROLE_KIND = { Melee = "npcMelee", Caster = "npcCaster", Miniboss = "npcMin
 -- scope: the plate type whose stored settings config holds (the settings table or a view); without it config is
 -- one plate type's view, which holds the type's own values under the names they had before the types split.
 function HostBridge.NameplateRoleHex(config, role, scope)
-    local shared, own = "enemyUnitFrameColors", "enemy" .. role .. "Color"
-    if scope then
-        local Key = Suite.NameplateKinds.Key
-        shared, own = Key(scope, shared), Key(scope, own)
+    local shared, own, split = "enemyUnitFrameColors", "enemy" .. role .. "Color", role == "Quest" and "questReactionColors"
+    local Key = scope and Suite.NameplateKinds.Key
+    -- Separate quest colors belong to the reaction, which is the plate type (Roles.Base questNeutral).
+    if split and config[Key and Key(scope, split) or split] then
+        own = scope == "neutral" and "questNeutralColor" or "questHostileColor"
     end
+    if Key then shared, own = Key(scope, shared), Key(scope, own) end
     local kind, general = config[shared] and ROLE_KIND[role], HostBridge.NPCColoring()
     if kind and general then
         local typed = general.npcColorMode == "type" and general.npcTypeColorBar ~= false

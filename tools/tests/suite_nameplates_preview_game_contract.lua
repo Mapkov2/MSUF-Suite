@@ -218,9 +218,45 @@ local function CheckNativeColors(page)
     page.Show("neutral", { neutralPlateNameOnly = false })
 end
 
+-- The role samples take the colors of HealthAppearance.RoleFillColor and the conditions of Roles.Get: separate quest colors
+-- follow the plate type, a mob held by another tank has a color only in tank mode.
+local function CheckRoleColors(page)
+    local P, Roles = page.P, page.env.MSUFSuite.NameplateStyle.Roles
+    local function Is(title, value, want)
+        assert(value == want, ("%s, %s: %s instead of %s"):format(page.flavor, title, tostring(value), want))
+    end
+    for scope, split in pairs({ enemy = "0000ff", neutral = "00ff00" }) do
+        local function Set(values)
+            local own = {}
+            for key, value in pairs(values) do own[scope .. key] = value end
+            return page.Show(scope, own)
+        end
+        Set({ Look = 4, RoleColors = true, ColorsOutside = true, ColorsInDungeons = true, QuestColors = true, QuestEnabled = true,
+            QuestColor = "111111", QuestNeutralColor = "00ff00", QuestHostileColor = "0000ff" })
+        for _, separate in ipairs({ false, true }) do
+            local ui, s = Set({ QuestReactionColors = separate })
+            ui.questSample = true
+            ui:Paint()
+            Is(scope .. " quest sample, separate colors " .. tostring(separate), s.healthFillColor, separate and split or "111111")
+            Is(scope .. " quest color of a name", P.Suite.HostBridge.NameplateRoleHex(P.S.Config(ID), "Quest", scope), separate and split or "111111")
+            ui.questSample = false
+        end
+    end
+    local held
+    for index, role in ipairs(Roles) do if role.key == "OtherTank" then held = index end end
+    for _, tank in ipairs({ true, false }) do
+        local ui, s = page.Show("enemy", { enemyTankMode = tank, enemyOtherTankEnabled = true, enemyOtherTankColor = "123456" })
+        ui.previewRole, ui.previewRoleSource = held, P.Get(ID, "enemyPreviewRole")
+        ui:Paint()
+        Is("held by another tank, tank mode " .. tostring(tank), s.healthFillColor, tank and "123456" or HOSTILE)
+        ui.previewRole = nil
+    end
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local page = OpenPage(flavor)
     CheckAuraRows(page)
     CheckNativeColors(page)
+    CheckRoleColors(page)
 end
-print("Suite nameplates preview: aura rows and native health colors as in the game on both clients")
+print("Suite nameplates preview: aura rows, native and role colors as in the game on both clients")

@@ -466,7 +466,8 @@ local function RoleColorShown(editor, m)
     local kindColor = role and (role ~= 5 or Get(m, "enemyQuestColors"))
     return kindColor and scopeColor and editor:LayerOn("roleFill") and Get(m, "look") ~= 2
         and Get(m, "enemyRoleColors")
-        and (role == 12 and Get(m, "enemyTankMode") or role ~= 12 and Get(m, "enemy" .. m.descriptor.key .. "Enabled"))
+        and (role < 12 or Get(m, "enemyTankMode")) -- Tank safe has no switch of its own.
+        and (role == 12 or Get(m, "enemy" .. m.descriptor.key .. "Enabled"))
 end
 
 local function RenderHealth(editor, s, m)
@@ -476,7 +477,7 @@ local function RenderHealth(editor, s, m)
     Tint(s.back, Get(m, prefix .. "BackdropColor"), (Get(m, prefix .. "BackdropAlpha") or 100) / 100)
     s.back:SetShown(not m.skinDisabled and not s.healthBackgroundPath and Get(m, "look") ~= 2 and editor:LayerOn("backdrop")
         and Get(m, prefix .. "BackdropEnabled") and Get(m, prefix .. "BackdropAlpha") > 0)
-    m.roleFillColor = not m.skinDisabled and RoleColorShown(editor, m) and P.Suite.HostBridge.NameplateRoleHex(m.view, m.descriptor.key)
+    m.roleFillColor = not m.skinDisabled and RoleColorShown(editor, m) and P.Suite.HostBridge.NameplateRoleHex(m.view, m.descriptor.key, m.scope)
     local hex = m.roleFillColor or State.NativeHealth(m)
     m.healthColor = hex
     if prefix == "enemy" and not m.skinDisabled and Get(m, "look") ~= 2 then
