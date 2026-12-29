@@ -354,8 +354,9 @@ local function CreateMarkerRow(parent, world)
         button:SetAttribute("useOnKeyDown", false)
         button:SetAttribute("type", world and "worldmarker" or "raidtarget")
         button:SetAttribute("marker", world and WORLD_MARKER_ORDER[index] or index)
-        button:SetAttribute("action1", "set")
-        button:SetAttribute("action2", "clear")
+        -- "*": with any modifier held. Without an action the native buttons toggle.
+        button:SetAttribute("*action1", "set")
+        button:SetAttribute("*action2", "clear")
         AttachHelp(button, help)
     end
     return row

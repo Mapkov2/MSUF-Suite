@@ -1,4 +1,5 @@
 local root = assert(arg[1], "repository root required")
+local Secure = dofile(root .. "/tools/tests/secure_click.lua")
 local installed, notices = {}, {}
 local suite = {
     Install = function(id, module) installed[id] = module end,
@@ -436,10 +437,15 @@ assert(#targetMarkers == 8 and #worldMarkers == 8)
 for i, targetMarker in ipairs(targetMarkers) do
     local target = targetMarker.attributes
     local world = worldMarkers[i].attributes
-    assert(target.type == "raidtarget" and target.marker == i and target.unit == "target"
-        and target.action1 == "set" and target.action2 == "clear", "target marker did not route to the native secure action")
-    assert(world.type == "worldmarker" and world.marker == worldIDs[i] and world.action1 == "set" and world.action2 == "clear",
-        "world marker used an incorrect secure action or native marker ID")
+    assert(target.type == "raidtarget" and target.marker == i and target.unit == "target", "target marker did not route to the native secure action")
+    assert(world.type == "worldmarker" and world.marker == worldIDs[i], "world marker used an incorrect secure action or native marker ID")
+    -- Without an action Blizzard's marker buttons toggle: a placed marker would go, a missing one appear.
+    for _, held in ipairs(Secure.MODIFIERS) do
+        for name, marker in pairs({ target = target, world = world }) do
+            assert(Secure.Read(marker, "action", "LeftButton", held) == "set" and Secure.Read(marker, "action", "RightButton", held) == "clear",
+                name .. " marker: left does not set or right does not clear with modifier '" .. held .. "'")
+        end
+    end
 end
 config.panelPoint = 8
 combatStarting = true
