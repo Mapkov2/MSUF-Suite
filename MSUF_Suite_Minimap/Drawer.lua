@@ -103,19 +103,58 @@ local function ReleaseKept(kept)
         end
     end
 end
+
+-- The buttons that stay on the map: the kept ones, all of them without collection. A rectangular map is a square
+-- canvas in a clipping frame (Host.lua ApplyMap) that cuts off what stands around the square, so there they move to
+-- the host, each where its owner put it on the canvas, drawn in to the visible rectangle.
+local onMap = setmetatable({}, weak)
+local MAP_BUTTON_LEVEL = 8
+-- The place in host units and the owner's anchor it follows; nil while the button hangs on something else.
+local function RimPlace(button)
+    local canvas, scale = Minimap:GetWidth(), button:GetScale()
+    for i = 1, button:GetNumPoints() do
+        local point, relative, relativePoint, x, y = button:GetPoint(i)
+        if S.Public(point) and S.Public(relative) and relative == Minimap and S.Finite(x) and S.Finite(y) then
+            local cx = MM.PointX(relativePoint, canvas) + (x - MM.PointX(point, button:GetWidth())) * scale
+            local cy = MM.PointY(relativePoint, canvas) + (y - MM.PointY(point, button:GetHeight())) * scale
+            return cx * MM.width / canvas, cy * MM.height / canvas, { point, relative, relativePoint, x, y }
+        end
+    end
+end
+local function FollowOwner(button, record)
+    local x, y, point = RimPlace(button)
+    if x then record.want.x, record.want.y, record.points = x, y, { point } end
+end
+local function PlaceOnRim(button)
+    if button:GetParent() ~= Minimap then return end
+    local x, y = RimPlace(button)
+    if x and MM.Place(button, MM.host, "CENTER", MM.host, "CENTER", x, y, nil, nil, MM.mapLevel + MAP_BUTTON_LEVEL) then
+        MM.owned[button].follow = FollowOwner
+    end
+end
+local function ForgetMapButtons()
+    for button in pairs(onMap) do
+        MM.Release(button)
+        onMap[button] = nil
+    end
+end
+
+-- Returns true when a button that stays on the map is new.
 local function Scan()
     local map = _G.Minimap
     if not MM.Usable(map) then return end
     -- Without collection every button stays on the map.
     local kept = MM.CollectsButtons() and KeptButtons()
     if kept then ReleaseKept(kept) end
-    local children, added = { map:GetChildren() }, false
+    local children, added, stays = { map:GetChildren() }, false, false
     for i = 1, #children do
         local frame = children[i]
         local name = CandidateName(frame)
         if name and (not kept or kept[name]) then
             -- Buttons on the map never go through the normal placement hover hooks.
             MM.HookHover(frame, true)
+            stays = stays or not onMap[frame]
+            onMap[frame] = true
         elseif name then
             collected[frame], added = true, true
             labels[frame] = Kept.Label(name):lower()
@@ -129,6 +168,7 @@ local function Scan()
         end
     end
     if added then table.sort(list, ByLabel) end
+    return stays
 end
 
 local function Positions()
@@ -584,7 +624,7 @@ end)
 local function Rescan()
     if not M.active or LoadedCollector() then return end
     -- Late ADDON_LOADED icons are placed right away: rescan, then relayout.
-    Scan()
+    if Scan() then MM.RefreshIcons() end
     MM.Queue("drawer")
 end
 -- Each request restarts the wait (ctx:After moves the deadline).
@@ -599,8 +639,7 @@ end
 -- LibDBIcon lays its icons around the map's shape and size of that moment, so
 -- every change of the map asks again: for all icons without collection (or once
 -- the minimap stopped), only for the ones the player keeps on the map with it.
-function MM.RefreshIcons()
-    if LoadedCollector() then return end
+local function RefreshLibrary()
     local kept = M.active and MM.CollectsButtons() and KeptButtons()
     if kept and next(kept) == nil then return end
     local lib = Library()
@@ -611,9 +650,22 @@ function MM.RefreshIcons()
         if not kept or kept[Kept.IconFrame(names[i])] then lib:Refresh(names[i]) end
     end
 end
+function MM.RefreshIcons()
+    -- Before the claim (Host.lua) the map still has Blizzard's size.
+    if LoadedCollector() or M.active and not M.mapOwned then return end
+    for button in pairs(onMap) do MM.Release(button) end
+    RefreshLibrary()
+    if not M.active or not MM.clip:DoesClipChildren() then return end
+    for button in pairs(onMap) do PlaceOnRim(button) end
+end
 
 function MM.ApplyDrawer()
-    if MM.CollectsButtons() then EnsureDrawer() else MM.ReleaseDrawer() end
+    if MM.CollectsButtons() then
+        EnsureDrawer()
+        ForgetMapButtons()
+    else
+        MM.ReleaseDrawer()
+    end
     if LoadedCollector() then return end
     MM.Listen("ADDON_LOADED", "drawer", ScheduleRescan)
     MM.Listen("PLAYER_ENTERING_WORLD", "drawer", ScheduleRescan)
@@ -624,13 +676,12 @@ function MM.ApplyDrawer()
     end
     Scan()
     MM.LayoutDrawer()
-    -- Before the claim (Host.lua) the map still has Blizzard's size.
-    if M.mapOwned then MM.RefreshIcons() end
+    MM.RefreshIcons()
 end
 
 function S.MinimapRescanButtons()
     if not M.active or not MM.CollectsButtons() or not toggle or NS.IsCombatLocked() then return false end
-    Scan()
+    if Scan() then MM.RefreshIcons() end
     MM.LayoutDrawer()
     return true
 end
@@ -663,6 +714,7 @@ function MM.ReleaseDrawer()
     library = nil
     ClosePanel()
     compartment = nil
+    ForgetMapButtons()
     for i = #list, 1, -1 do
         ReleaseButton(list[i])
         list[i] = nil

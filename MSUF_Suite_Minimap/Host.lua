@@ -202,9 +202,6 @@ local function WriteWant(frame, want)
     frame:ClearAllPoints()
     frame:SetPoint(want.point, want.relative, want.relativePoint, want.x / scale, want.y / scale)
 end
-local function Put(frame, want)
-    Placing("placing", WriteWant, frame, want)
-end
 -- A protected frame cannot move in combat; the refresh after combat lays out again.
 local function Defer()
     MM.Force("elements")
@@ -251,7 +248,7 @@ function MM.Place(frame, parent, point, relative, relativePoint, x, y, scale, st
     want.parent, want.point, want.relative, want.relativePoint = parent, point, relative, relativePoint
     want.x, want.y, want.scale, want.strata, want.level = x, y, scale, strata, level
     stale[frame] = nil
-    Put(frame, want)
+    Placing("placing", WriteWant, frame, want)
     MM.HookHover(frame)
     local children = { frame:GetChildren() }
     for i = 1, #children do MM.HookHover(children[i]) end
@@ -276,7 +273,9 @@ flushers.stale = function()
         else
             stale[frame] = nil
             Rehome(frame, record)
-            Put(frame, record.want)
+            -- A button of a clipped map goes where its owner turned it (Drawer.lua).
+            if record.follow then record.follow(frame, record) end
+            Placing("placing", WriteWant, frame, record.want)
         end
     end
 end

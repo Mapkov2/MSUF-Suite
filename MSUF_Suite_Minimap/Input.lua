@@ -231,7 +231,7 @@ local function Inside()
     local icon = hoveredKept
     if not icon or not NS.Safety.CanAccessFrame(icon) then return false end
     local parent, shown = icon:GetParent(), icon:IsVisible()
-    if not S.Public(parent) or parent ~= inputMap or not S.Public(shown) or not shown then return false end
+    if not S.Public(parent) or parent ~= inputMap and parent ~= MM.host or not S.Public(shown) or not shown then return false end
     over = icon:IsMouseOver()
     return S.Public(over) and over == true
 end

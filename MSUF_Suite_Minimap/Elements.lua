@@ -478,6 +478,7 @@ local function PointY(point, height)
     return point:find("TOP", 1, true) and height / 2
         or point:find("BOTTOM", 1, true) and -height / 2 or 0
 end
+MM.PointX, MM.PointY = PointX, PointY
 -- Places count frames from index start on; distances start at the border edge.
 function MM.LayoutRow(mode, frames, count, size, spacing, distance, start, extentKey)
     local row, host, pixel = ROWS[mode] or ROWS[1], MM.host, MM.Pixel()
