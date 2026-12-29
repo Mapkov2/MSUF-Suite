@@ -142,17 +142,18 @@ function O.OnContentClick(button)
 end
 
 -- The same two entries as Blizzard's header menus; collectibles other than
--- appearances have no collection window to open.
-function O.BuildContentMenu(root, button)
-    local group, windows = button.group, S.CanOpenNativeWindow()
+-- appearances have no collection window to open. entry is the menu's copy of the
+-- row (ShowContextMenu, ObjectivesActions.lua).
+function O.BuildContentMenu(root, entry)
+    local group, windows = entry.group, S.CanOpenNativeWindow()
     if group == "travelersLog" then
-        root:CreateButton(OBJECTIVES_VIEW_IN_TRAVELERS_LOG, function() Open(button) end):SetEnabled(windows)
+        root:CreateButton(OBJECTIVES_VIEW_IN_TRAVELERS_LOG, function() Open(entry) end):SetEnabled(windows)
     elseif group == "endeavors" then
-        root:CreateButton(OBJECTIVES_VIEW_IN_ENDEAVORS_TAB, function() Open(button) end):SetEnabled(windows)
-    elseif button.contentType == Enum.ContentTrackingType.Appearance then
+        root:CreateButton(OBJECTIVES_VIEW_IN_ENDEAVORS_TAB, function() Open(entry) end):SetEnabled(windows)
+    elseif entry.contentType == Enum.ContentTrackingType.Appearance then
         root:CreateButton(CONTENT_TRACKING_OPEN_JOURNAL_OPTION, function()
-            OpenAppearance(button.contentID)
+            OpenAppearance(entry.contentID)
         end):SetEnabled(windows)
     end
-    root:CreateButton(OBJECTIVES_STOP_TRACKING, function() Untrack(button) end)
+    root:CreateButton(OBJECTIVES_STOP_TRACKING, function() Untrack(entry) end)
 end

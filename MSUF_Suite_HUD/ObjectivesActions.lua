@@ -352,16 +352,16 @@ end
 -- S.CanOpenNativeWindow refuses; under the Gamepad UI the menu is the
 -- Suite's own list (S.ContextMenu) and Abandon quest is off too
 -- (QuestMapQuestOptions_AbandonQuest shows Blizzard's ABANDON_QUEST popup).
-local function BuildAchievementMenu(root, button)
-    local achievementID = button.achievementID
+local function BuildAchievementMenu(root, entry)
+    local achievementID = entry.achievementID
     O.FavoriteAction(O.M, root, achievementID)
     if type(_G.ShowAchievementFrameForAchievement) == "function" then
         root:CreateButton(OBJECTIVES_VIEW_ACHIEVEMENT, function()
             OpenAchievement(achievementID)
         end):SetEnabled(S.CanOpenNativeWindow())
     end
-    if CanUntrack(button) then
-        root:CreateButton(OBJECTIVES_STOP_TRACKING, function() Untrack(button) end)
+    if CanUntrack(entry) then
+        root:CreateButton(OBJECTIVES_STOP_TRACKING, function() Untrack(entry) end)
     end
 end
 
@@ -385,13 +385,13 @@ local function CopyQuestLink(questID)
     S.QoLShowCopy(questLinkDialog, ("https://www.wowhead.com%squest=%d"):format(path, questID))
 end
 
-local function BuildQuestMenu(root, button)
-    local questID, group = button.questID, button.group
+local function BuildQuestMenu(root, entry)
+    local questID, group = entry.questID, entry.group
     local task = group == "world" or group == "bonus"
     O.GuideActions(root, questID)
     if not task then O.AddQuestPinAction(O.M, root, questID) end
     local windows = S.CanOpenNativeWindow()
-    if button.findGroup then root:CreateButton(Tr("Open group finder"), OpenGroupFinder):SetEnabled(windows) end
+    if entry.findGroup then root:CreateButton(Tr("Open group finder"), OpenGroupFinder):SetEnabled(windows) end
     local current = Read(C_SuperTrack.GetSuperTrackedQuestID)
     local selected = Finite(current) and current == questID
     root:CreateButton(selected and STOP_SUPER_TRACK_QUEST or SUPER_TRACK_QUEST, function()
@@ -401,8 +401,8 @@ local function BuildQuestMenu(root, button)
     if navigation and navigation.owner and navigation.owner.config.trackerLinks then
         root:CreateButton(Tr("Navigate to quest"), function() navigation.FocusQuest(questID) end)
     end
-    if CanUntrack(button) then
-        root:CreateButton(OBJECTIVES_STOP_TRACKING, function() Untrack(button) end)
+    if CanUntrack(entry) then
+        root:CreateButton(OBJECTIVES_STOP_TRACKING, function() Untrack(entry) end)
     end
     if Finite(questID) and questID > 0 and questID == math.floor(questID) then
         root:CreateButton(Tr("Copy Wowhead link"), function() CopyQuestLink(questID) end)
@@ -418,26 +418,35 @@ local function BuildQuestMenu(root, button)
     end
 end
 
+-- What a row shows now. Rows are pooled: one can pass to another entry, shown again in the same update, under
+-- an open menu, so the menu keeps the entry it was opened for and never reads the row again.
+local function MenuEntry(row)
+    return { group = row.group, questID = row.questID, tracked = row.tracked, findGroup = row.findGroup,
+        achievementID = row.achievementID, scenarioID = row.scenarioID, recipeID = row.recipeID, isRecraft = row.isRecraft,
+        contentID = row.contentID, contentType = row.contentType }
+end
+
 -- extra(root) adds entries below the row's own (the scenario heading's group moves).
 local function ShowContextMenu(button, extra)
     local group, title = button.group, button.menuTitle or Tr("Objective")
     if not (Finite(button.questID) or Finite(button.achievementID) or Finite(button.recipeID)
         or Finite(button.contentID) or group == "scenario") or O.IsPopUp(button) then return end
+    local entry = MenuEntry(button)
     S.ContextMenu(button, function(_, root)
         root:CreateTitle(title)
-        if Finite(button.contentID) then
-            O.BuildContentMenu(root, button)
-        elseif Finite(button.recipeID) then
-            if not button.isRecraft then
-                root:CreateButton(PROFESSIONS_TRACKING_VIEW_RECIPE, function() OpenRecipe(button) end):SetEnabled(S.CanOpenNativeWindow())
+        if Finite(entry.contentID) then
+            O.BuildContentMenu(root, entry)
+        elseif Finite(entry.recipeID) then
+            if not entry.isRecraft then
+                root:CreateButton(PROFESSIONS_TRACKING_VIEW_RECIPE, function() OpenRecipe(entry) end):SetEnabled(S.CanOpenNativeWindow())
             end
-            root:CreateButton(PROFESSIONS_UNTRACK_RECIPE, function() Untrack(button) end)
-        elseif Finite(button.achievementID) then
-            BuildAchievementMenu(root, button)
+            root:CreateButton(PROFESSIONS_UNTRACK_RECIPE, function() Untrack(entry) end)
+        elseif Finite(entry.achievementID) then
+            BuildAchievementMenu(root, entry)
         elseif group == "scenario" then
-            BuildScenarioMenu(root, button.scenarioID)
+            BuildScenarioMenu(root, entry.scenarioID)
         else
-            BuildQuestMenu(root, button)
+            BuildQuestMenu(root, entry)
         end
         if extra then extra(root) end
     end)

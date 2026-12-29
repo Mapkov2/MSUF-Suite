@@ -188,7 +188,9 @@ local function Run(forever, fight)
     ------------------------------------------------------------------ the Suite
     local entering = false
     local suite = { Client = { isMainline = true, isForever = forever }, Suite = { instances = {}, catalog = {}, editMode = false },
-        Safety = { IsForbidden = No }, IsCombatLocked = function() return combat end, InCombat = function() return combat or entering end,
+        Safety = { IsForbidden = No, CanAccessFrame = function(frame) return frame ~= nil end,
+            Field = function(owner, key) return type(owner) == "table" and owner[key] or nil end },
+        IsCombatLocked = function() return combat end, InCombat = function() return combat or entering end,
         IsSecret = No, RestrictedNotice = function() return "restricted" end, HUDTextArgs = None }
     Support.SquareShape(root, suite)
     local S = suite.Suite
@@ -211,7 +213,14 @@ local function Run(forever, fight)
     S.GamepadUI = function() return gamepad end
     S.CanOpenNativeWindow = function() return not combat and not gamepad end
     S.Print = function(text) notice = text end
-    S.ContextMenu = function() lastMenu = true end
+    -- Runs the menu's generator once, like Blizzard's menu when it opens; the entries act when they are clicked.
+    S.ContextMenu = function(owner, generator)
+        lastMenu = {}
+        local root = {}
+        function root:CreateTitle(title) lastMenu.title = title end
+        function root:CreateButton(text, click) lastMenu[text] = click return { SetEnabled = None } end
+        generator(owner, root)
+    end
     local character, state = {}, {}
     S.CharacterData, S.ModuleState = function() return character end, function() return state end
     suite.Public, suite.Finite, suite.Dispatch = S.Public, S.Finite, S.Dispatch
@@ -470,6 +479,58 @@ local function Run(forever, fight)
     tracker:Refresh()
     clock.Frame()
     Expect(true, "the Suite's tracker is back")
+    Withdraw()
+
+    -- 13. A menu acts on the entry it was opened for. The tracker hands the row of an entry that leaves to one that joins in
+    -- the same update; the row is shown again before Blizzard's menu looks at its owner, so the menu stays open.
+    OBJECTIVES_STOP_TRACKING, PROFESSIONS_UNTRACK_RECIPE, PROFESSIONS_TRACKING_VIEW_RECIPE = "Stop tracking", "Untrack recipe", "View recipe"
+    OBJECTIVES_VIEW_IN_TRAVELERS_LOG, SUPER_TRACK_QUEST, STOP_SUPER_TRACK_QUEST = "View in log", "Focus", "Stop focusing"
+    local did, listed = {}, {}
+    local function Did(what) return function(id) did[#did + 1] = what .. id end end
+    local function Listed(kind) return function() return listed.kind == kind and { listed.id } or {} end end
+    local function Name(id) return "Entry " .. id end
+    QuestUtil.CanRemoveQuestWatch, C_QuestLog.RemoveQuestWatch = function() return true end, Did("quest ")
+    C_QuestLog.IsPushableQuest, C_QuestLog.CanAbandonQuest = No, No
+    C_ContentTracking.GetTrackedIDs = Listed("achievement")
+    C_ContentTracking.StopTracking = function(_, id) Did("achievement ")(id) end
+    Enum.ContentTrackingStopType = { Manual = 2 }
+    GetAchievementInfo = function(id) return id, Name(id) end
+    GetAchievementNumCriteria = Zero
+    C_TradeSkillUI.GetRecipesTracked = function(recraft) return not recraft and Listed("recipe")() or {} end
+    C_TradeSkillUI.GetRecipeSchematic = function(id) return { name = Name(id) } end
+    C_TradeSkillUI.SetRecipeTracked, C_TradeSkillUI.OpenRecipe = Did("recipe "), Did("view recipe ")
+    C_TradeSkillUI.IsRecipeProfessionLearned = function() return true end
+    ProfessionsFrame_LoadUI, EncounterJournal_LoadUI = None, None
+    C_PerksActivities.GetTrackedPerksActivities = function() return { trackedIDs = Listed("activity")() } end
+    C_PerksActivities.GetPerksActivityInfo = function(id) return { activityName = Name(id), completed = false } end
+    C_PerksActivities.RemoveTrackedPerksActivity, MonthlyActivitiesFrame_OpenFrameToActivity = Did("activity "), Did("view activity ")
+    config.showAchievements, config.showRecipes, config.showTravelersLog = true, true, true
+    for group in pairs(tracker.collapsedGroups) do tracker.collapsedGroups[group] = nil end
+    tracker:Refresh()
+    clock.Frame()
+    local menus = { { "quest", "QUEST_LOG_UPDATE", "Stop tracking" }, { "achievement", "TRACKED_ACHIEVEMENT_UPDATE", "Stop tracking" } }
+    if not forever then
+        menus[3] = { "recipe", "TRACKED_RECIPE_UPDATE", "Untrack recipe", "View recipe" }
+        menus[4] = { "activity", "PERKS_ACTIVITIES_TRACKED_LIST_CHANGED", "Stop tracking", "View in log" }
+    end
+    for _, menu in ipairs(menus) do
+        local kind, event, untrack, view = unpack(menu)
+        local function List(id)
+            listed.kind, listed.id = kind, id
+            log = kind == "quest" and { { id = id, title = Name(id), watched = true } } or {}
+            Fire(event)
+            return assert(Seen(Name(id)), flavor .. ": probe: no row for the " .. kind)
+        end
+        did = {}
+        local owner = List(71)
+        Click(owner, "RightButton")
+        assert(lastMenu.title == Name(71), flavor .. ": probe: the menu of the " .. kind)
+        assert(List(72) == owner and owner:IsVisible(), flavor .. ": probe: the next " .. kind .. " took over the row")
+        lastMenu[untrack]()
+        if view then lastMenu[view]() end
+        local acted, wanted = table.concat(did, ", "), kind .. " 71" .. (view and ", view " .. kind .. " 71" or "")
+        assert(acted == wanted, ("%s: the menu of entry 71 acted on: %s"):format(flavor, acted))
+    end
 end
 
 for _, forever in ipairs({ false, true }) do
