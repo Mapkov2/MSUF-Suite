@@ -659,6 +659,17 @@ do
     First(Suite.MinimapShape.SQUARE, "hoverWidth", 191, 191, 190)
     First(Suite.MinimapShape.WIDE, "hoverHeight", 128, 190, 128)
     First(Suite.MinimapShape.WIDE, "hoverWidth", 191, 191, 127)
+    config.size = 150
+    First(Suite.MinimapShape.WIDE, "hoverWidth", 151, 151, 100)
+    config.size = 149
+    First(Suite.MinimapShape.WIDE, "hoverWidth", 150, 150, 99)
+    config.size = 100
+    First(Suite.MinimapShape.WIDE, "hoverWidth", 101, 101, 67)
+    config.size, config.hoverResize, config.hoverWidth, config.hoverHeight = 120, false, 300, 300
+    local w, h = hover.read()
+    assert(Write(hover, w + 10 * preview.art.scale, h) and config.hoverResize and config.hoverWidth == 130 and config.hoverHeight == 80,
+        "first horizontal mouseover grip changed the wide map height")
+    config.size = 190
     First(Suite.MinimapShape.CIRCLE, "hoverWidth", 191, 191, 300)
     config.shape, config.size, config.hoverResize = shape, size, false
 end

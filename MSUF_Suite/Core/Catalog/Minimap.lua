@@ -191,7 +191,8 @@ B.Section(id, "dungeon", "Group finder", {
 B.Section(id, "hover_size", "Mouseover size", {
     Bool("hoverResize", "Resize on mouseover", false),
     Number("hoverWidth", "Mouseover width", 300, 100, 600),
-    Number("hoverHeight", "Mouseover height", 300, 100, 600),
+    -- The smallest wide map is 100 x 67 before the first mouseover edit.
+    Number("hoverHeight", "Mouseover height", 300, 67, 600),
 })
 B.Section(id, "shape", "Shape, border and shadow", {
     String("iconSkin", "Icon skin", "CUSTOM", 64),
