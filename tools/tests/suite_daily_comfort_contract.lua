@@ -444,8 +444,18 @@ CinematicFrame_CancelCinematic = function()
     elseif CanCancelScene() then CancelScene()
     else VehicleExit() end
 end
-MovieFrame.PlayMovie = function(self) self:Show() end
+-- The movie's dialog is a child with its own shown flag, which MovieFrame.xml leaves
+-- set from login on, and PlayMovie shows the frame before it hides the dialog.
+local movieDialog, showMovieFrame = MovieFrame.CloseDialog, MovieFrame.Show
+movieDialog.shown = true
+function MovieFrame:Show()
+    local was = self.shown
+    showMovieFrame(self)
+    if not was and movieDialog.shown and movieDialog.hooks.OnShow then movieDialog.hooks.OnShow(movieDialog) end
+end
+MovieFrame.PlayMovie = function(self) self:Show(); movieDialog:Hide() end
 MovieFrame.FinishMovie = function(self) movieCancels = movieCancels + 1; self:Hide() end
+MovieFrame.ShowCloseDialog = function() movieDialog:Show() end
 -- Escape shows the confirmation for whatever runs (CinematicFrame_OnKeyDown).
 local function PressEscape()
     CinematicFrame.closeDialog:Hide()
@@ -456,7 +466,9 @@ module.config.skipCinematicConfirm = true
 module:Refresh()
 Fire("CINEMATIC_START", true, 0)
 PressEscape()
-MovieFrame:PlayMovie(); MovieFrame.CloseDialog:Show()
+MovieFrame:PlayMovie()
+assert(movieCancels == 0 and MovieFrame:IsShown(), "the first movie after login ended before it started")
+MovieFrame:ShowCloseDialog()
 assert(stops == 1 and movieCancels == 1 and not CinematicFrame:IsShown(), "native confirmation skip missing")
 -- A vehicle sequence: the confirmation leaves the vehicle, so it stays manual.
 Fire("CINEMATIC_START", false, 0)
@@ -471,6 +483,7 @@ assert(sceneCancels == 1 and vehicleExits == 0, "a cancellable scene kept its co
 inScene, sceneCancellable = false, false
 Fire("CINEMATIC_START", true, 0)
 MovieFrame:PlayMovie()
+assert(MovieFrame:IsShown(), "the movie after a skipped one ended before it started")
 assert(stops == 1 and movieCancels == 1, "confirmation option silently enabled automatic skip")
 Fire("CINEMATIC_STOP"); MovieFrame:Hide()
 

@@ -334,7 +334,9 @@ local function SyncCinematics(self)
     end
     CinematicFrame.closeDialog:HookScript("OnShow", ConfirmCinematic)
     CinematicFrame:HookScript("OnEvent", CinematicEvent)
-    MovieFrame.CloseDialog:HookScript("OnShow", ConfirmMovie)
+    -- CloseDialog keeps its shown flag from login on and after a skip, and PlayMovie shows
+    -- the frame before it hides the dialog. So the hook follows the key press, not OnShow.
+    hooksecurefunc(MovieFrame, "ShowCloseDialog", ConfirmMovie)
     hooksecurefunc(MovieFrame, "PlayMovie", AfterMovie)
     self.cinematicHooked = true
 end
