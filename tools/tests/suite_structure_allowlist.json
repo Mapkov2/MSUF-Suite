@@ -293,18 +293,6 @@
   },
   {
    "file": "MSUF_Suite/Core/ChatState.lua",
-   "kind": "addon",
-   "reason": "Blizzard chat docking. The dock and the requested tab are created by the native chat-window layout.",
-   "symbol": "dock (= GENERAL_CHAT_DOCK)"
-  },
-  {
-   "file": "MSUF_Suite/Core/ChatState.lua",
-   "kind": "addon",
-   "reason": "Blizzard chat docking. The dock and the requested tab are created by the native chat-window layout.",
-   "symbol": "dock.leftTab (= GENERAL_CHAT_DOCK)"
-  },
-  {
-   "file": "MSUF_Suite/Core/ChatState.lua",
    "kind": "state",
    "reason": "Blizzard publishes this value only while a native chat window is dragged.",
    "symbol": "moving (= MOVING_CHATFRAME)"
@@ -4372,12 +4360,6 @@
    "symbol": "shared (= P.M.UnitSectionsShared)"
   },
   {
-   "file": "MSUF_Suite_Options/Pages/Navigation/Navigation.lua",
-   "symbol": "navigation (= P.S.Navigation)",
-   "kind": "lod",
-   "reason": "Options can load before the optional QualityOfLife navigation runtime. Import actions require its live owner."
-  },
-  {
    "file": "MSUF_Suite_Options/Pages/Navigation/NavigationPreview.lua",
    "kind": "addon",
    "reason": "Earlier Menu2 hosts omit the metadata registration entry point. The control still works and the Suite can provide its own search row.",
@@ -5974,12 +5956,6 @@
    "symbol": "runtime.CaptureImportSelection"
   },
   {
-   "file": "MSUF_Suite/Core/HostBridgeRuntime.lua",
-   "kind": "addon",
-   "reason": "The host Edit Mode group export can be absent while the public mover API is available. Do not compensate for another mover unless the host reports a shared Shift selection.",
-   "symbol": "em (= MSUF_EM2)"
-  },
-  {
    "file": "MSUF_Suite/Core/Menu.lua",
    "kind": "addon",
    "reason": "The host can register or remove the options slash handler after the Suite loads. Use the public opener when this handler is absent.",
@@ -6020,6 +5996,12 @@
    "kind": "addon",
    "reason": "A legacy host can expose MSUF.LOCALE before the active menu language is available. The section must use that fallback without caching it.",
    "symbol": "MSUF"
+  },
+  {
+   "file": "MSUF_Suite_Options/Pages/CooldownManager/CooldownManagerWidgets.lua",
+   "kind": "lod",
+   "reason": "export of a load-on-demand Suite addon (the runtime or the module's own addon), absent until it loads",
+   "symbol": "S.CooldownManagerGeneration"
   }
  ]
 }

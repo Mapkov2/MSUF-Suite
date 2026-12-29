@@ -26019,6 +26019,22 @@
       "evidence": "Core/Catalog/QualityOfLife.lua and Menu/SearchProvider.lua now expose the switch on Forever. suite_search_findability_contract.lua checks its destination.",
       "reason": "The old refusal no longer applies. Search opens Cursor highlight on both clients.",
       "date": "2026-12-29"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"forever:bags.windowScale\",\"number\",false,0.65,1.5,0.05,\"\"]",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua keeps range and default. tools/tests/suite_bags_preview_geometry_contract.lua checks the shown, typed and dragged percent.",
+      "reason": "The step is 1 % instead of 5 %, because Edit Mode and the live grip already save whole percents (bug list no. 83). All saved values remain valid.",
+      "date": "2026-12-30"
+    },
+    {
+      "category": "rule_metadata",
+      "item": "[\"retail:bags.windowScale\",\"number\",false,0.65,1.5,0.05,\"\"]",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/Bags.lua keeps range and default. tools/tests/suite_bags_preview_geometry_contract.lua checks the shown, typed and dragged percent.",
+      "reason": "The step is 1 % instead of 5 %, because Edit Mode and the live grip already save whole percents (bug list no. 83). All saved values remain valid.",
+      "date": "2026-12-30"
     }
   ]
 }
