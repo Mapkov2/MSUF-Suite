@@ -103,10 +103,7 @@ function Filter.ConfigureGroups(record, c, group, clearGroups, empty)
         group(record, c, name, index, packet.filter, packet.candidate, packet.count, packet.any, packet.appearance)
     end
     for name in pairs(record.groups) do
-        if not keep[name] then
-            record.frame:SetAuraGroupCandidateFilters(name, empty)
-            record.want[name] = 0
-        end
+        if not keep[name] then record.frame:SetAuraGroupCandidateFilters(name, empty) end
     end
 end
 

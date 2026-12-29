@@ -328,21 +328,33 @@ do
         self.slots[key].filter = f
         log[#log + 1] = "filter:" .. key
     end
-    -- Blizzard makes a group's buttons on demand: min(auras, limit). SetAuraGroupMaxFrameCount only stores the limit;
-    -- the stub makes the buttons it allows at once (Blizzard makes them on its next refresh, through initializeFrame).
+    -- Blizzard_AuraContainerFrameProviders.lua: buttons come in batches of FrameCreationBatchSize, the first inside
+    -- AddAuraGroup, whatever the group's limit is. A refresh shows min(auras, limit) of them, the newest free button
+    -- first, and makes another batch only when none is free.
+    local BATCH = 10
+    local function Batch(frame, group)
+        for _ = 1, BATCH do
+            group.made = group.made + 1
+            local button = AuraButton(frame, group.init)
+            group.buttons[group.made], group.free[#group.free + 1] = button, button
+            button.shown = false
+        end
+    end
     local function Fill(frame, key)
         local group = frame.groups[key]
-        local want = math.min(presentDefault[key] or 1, group.max)
-        while group.made < want do
-            group.made = group.made + 1
-            group.buttons[group.made] = AuraButton(frame, group.init)
+        while #group.active < math.min(presentDefault[key] or 1, group.max) do
+            if #group.free == 0 then Batch(frame, group) end
+            local button = table.remove(group.free)
+            group.active[#group.active + 1], button.shown = button, true
         end
     end
     function methods:AddAuraGroup(key, filter, options)
         self.groups = rawget(self, "groups") or {}
+        assert(not self.groups[key], "a second group of the same name")
         self.groups[key] = { addedWhileEnabled = self.enabled, filter = filter, candidate = options.candidateFilters,
-            max = options.maxFrameCount, init = options.initializeFrame, made = 0, buttons = {} }
+            max = options.maxFrameCount, init = options.initializeFrame, made = 0, buttons = {}, free = {}, active = {} }
         log[#log + 1] = "group:" .. key
+        Batch(self, self.groups[key])
         Fill(self, key)
     end
     function methods:SetAuraGroupCandidateFilters(key, c) self.groups[key].candidate = c end
@@ -594,7 +606,7 @@ do
         Configure(cfg)
         assert(D.Apply(target, "nameplate30", true))
         local group = dots.groups.auras
-        assert(group.made == 1 and duplicate:GetAlpha() == 0, "the packed DoT never took over its native icon")
+        assert(#group.active == 1 and duplicate:GetAlpha() == 0, "the packed DoT never took over its native icon")
         combat, publicCombat = true, true
         Refresh()
         assert(duplicate:GetAlpha() == 0, "public combat did not deduplicate the packed DoT")
@@ -607,10 +619,10 @@ do
         Refresh()
         assert(duplicate:GetAlpha() == 1, "unreadable aura data hid the original")
         auras[1].accessible = nil
-        group.buttons[1]:Hide()
+        group.active[1]:Hide()
         Refresh()
         assert(duplicate:GetAlpha() == 1, "an empty packed group hid a native icon")
-        group.buttons[1]:Show()
+        group.active[1]:Show()
         Refresh()
         assert(duplicate:GetAlpha() == 0)
         targetUnit = "nameplate31"
@@ -670,8 +682,7 @@ do
     local custom
     for _, f in ipairs(frames) do if f.kind == "AuraContainer" and f ~= dots then custom = f end end
     assert(custom.groups.auras.filter == "HARMFUL|INCLUDE_NAME_PLATE_ONLY" and custom.groups.auras.candidate.includeSpellIDs[339]
-        -- the limit is the buttons the group has (one aura here) plus the ramp, not the want of 8 (2026-11-11)
-        and custom.groups.auras.max == 3 and custom.groups.auras.layout.layoutIndex == nil and not custom.groups.any)
+        and custom.groups.auras.max == 8 and custom.groups.auras.layout.layoutIndex == nil and not custom.groups.any)
     config.auraEnemyCustom1SpellsRetail, config.auraEnemyCustom1OnlyMine = "", true
     Configure(config)
     assert(D.Apply(uf, "nameplate2", true) and custom.enabled
@@ -742,6 +753,8 @@ do
     secret = true
     local uf3, first = Plate(), #frames + 1
     assert(D.Apply(uf3, "nameplate4", true) == true, "a first build under secret auras did not complete")
+    now = now + 1
+    RunRamp()
     secret = false
     local built = 0
     for index = first, #frames do
@@ -753,7 +766,7 @@ do
             assert(frame.enabled and frame.unit == "nameplate4", "a container built under secret auras does not show")
         end
     end
-    assert(built == 2, built .. " aura buttons")
+    assert(built == 2 * BATCH, built .. " aura buttons")
     -- a build that raised half way leaves a container with buttons and no
     -- signature. Its retry is an edit of sealed buttons: it waits while auras
     -- are secret and completes once they can be read.
@@ -1020,10 +1033,8 @@ do
     assert(first.AurasFrame.BuffListFrame.shown and second.AurasFrame.DebuffListFrame.shown)
     targetUnit = nil
     Configure({})
-    -- Ramp. Blizzard makes a group's buttons on demand, min(auras, limit), each at about half a millisecond
-    -- (2026-11-11 combat trace). Budget, lua 5.1, 2026-11-11: a plate that gets a unit with ten auras makes
-    -- buttons in that frame: before 10 (base: the group's limit is its want) -> after 3 (RAMP), and frames
-    -- until complete: before 1 -> after 4 (3, 3, 3, 1).
+    -- Ramp. A new group costs a whole batch of buttons at once (2026-11-11 combat trace: ten buttons, 7.4 ms), so
+    -- one frame makes one group and the groups of plates that appear together follow one a frame.
     local function Total(list)
         local n = 0
         for _, container in ipairs(list) do
@@ -1047,217 +1058,139 @@ do
             if rampQueued then RunRamp() end
             made[i] = Total(list) - before
         end
-        return made
+        return table.concat(made, ",")
+    end
+    local function Settle()
+        for _ = 1, 40 do
+            if not rampQueued then return end
+            Frames({}, 1)
+        end
+        error("the ramp did not finish")
+    end
+    -- the plates get their unit in one frame; the result is their containers
+    local function Pull(prefix, count)
+        now, holdFrame = now + 1, true
+        local first, plates = #frames + 1, {}
+        for index = 1, count do
+            plates[index] = Plate()
+            assert(D.Apply(plates[index], prefix .. index, true) == true)
+        end
+        holdFrame = false
+        return Containers(first), plates
     end
     local ramp = { auraDisplayEnabled = true, auraEnemyCustom1Visible = true, auraEnemyCustom1SpellsRetail = "118,339",
-        auraEnemyCustom1Max = 10 }
+        auraEnemyCustom1Max = 8 }
     config, module.config = ramp, ramp
     Configure(ramp)
-    -- groups of the earlier sections that the budget left without a button are still waiting: let them finish
-    for _ = 1, 20 do
-        if not (rampQueued) then break end
-        Frames({}, 1)
+    Settle()
+    -- (a) five plates without a tracked aura in one frame: one batch a frame, and the row's own limit from the start
+    presentDefault.auras = 0
+    local boxA = Pull("pull", 5)
+    local pulled = Total(boxA) .. "," .. Frames(boxA, 5)
+    print("aura ramp: five plates in one frame make " .. pulled .. " buttons a frame")
+    assert(pulled == "10,10,10,10,10,0", "five plates in one frame made " .. pulled .. " buttons")
+    assert(#boxA == 5 and not rampQueued, "the ramp still runs with nothing waiting")
+    for _, container in ipairs(boxA) do
+        assert(container.enabled and container.groups.auras.max == 8, "a built row does not show its icons")
     end
-    -- (a) one plate, ten auras: three buttons in its frame, then three a frame, then the rest
-    presentDefault.auras = 10
-    local a = Plate()
-    local firstA = #frames + 1
-    assert(D.Apply(a, "nameplate8", true) == true)
-    local boxA = Containers(firstA)
-    local appliedA = Total(boxA)
-    local ticksA = Frames(boxA, 3)
-    local count, untilTen = appliedA, 1
-    for _, made in ipairs(ticksA) do
-        if count < 10 then count, untilTen = count + made, untilTen + 1 end
-    end
-    print(("aura ramp: %d buttons in the frame of a plate with ten auras, %d frames until ten"):format(appliedA, untilTen))
-    assert(appliedA == 3, "the frame of a unit made " .. appliedA .. " buttons")
-    assert(table.concat(ticksA, ",") == "3,3,1" and Total(boxA) == 10, table.concat(ticksA, ","))
-    assert(boxA[1].groups.auras.max == 10 and not rampQueued, "the ramp still runs with nothing waiting")
-    -- (b) one plate, two auras: two buttons at once, a limit of three, and no ramp started
-    presentDefault.auras = 2
-    local b = Plate()
-    local firstB = #frames + 1
-    assert(D.Apply(b, "nameplate9", true) == true)
-    local boxB = Containers(firstB)
-    assert(Total(boxB) == 2 and boxB[1].groups.auras.max == 3, "two auras made " .. Total(boxB) .. " buttons")
-    assert(not rampQueued, "a ramp runs with nothing waiting")
-    -- (c) the plate's unit changes to one with ten auras: the spare allowance makes one button, then three a frame
-    presentDefault.auras = 10
-    local spare = Total(boxB)
-    for _, container in ipairs(boxB) do Fill(container, "auras") end
-    local atOnce = Total(boxB) - spare
-    assert(D.Apply(b, "nameplate10", true) == true)
-    local ticksC = Frames(boxB, 3)
-    assert(atOnce == 1 and table.concat(ticksC, ",") == "3,3,1" and Total(boxB) == 10, atOnce .. " at once, " .. table.concat(ticksC, ","))
-    -- a group with fewer auras than its want stops at the buttons it has plus the ramp, and nothing ticks after that
-    presentDefault.auras = 4
-    local h = Plate()
-    local firstH = #frames + 1
-    assert(D.Apply(h, "nameplate60", true) == true)
-    local boxH = Containers(firstH)
-    local hTicks = Frames(boxH, 2)
-    assert(table.concat(hTicks, ",") == "1,0" and Total(boxH) == 4 and boxH[1].groups.auras.max == 6, "four auras: " .. table.concat(hTicks, ","))
-    assert(not rampQueued, "a ramp runs for a group that is not full")
-    -- (d) five plates with ten auras in one frame: three buttons in that frame over all plates, three a frame after
+    -- (b) one plate waits for nothing, and a pooled plate that returns makes no buttons
+    presentDefault.auras = 8
+    local boxB, platesB = Pull("one", 1)
+    assert(Total(boxB) == 10 and #boxB[1].groups.auras.active == 8 and not rampQueued, "a single plate waited for its row")
+    D.Restore(platesB[1])
     now = now + 1
-    holdFrame = true
-    presentDefault.auras = 10
-    local firstD = #frames + 1
-    for index = 1, 5 do assert(D.Apply(Plate(), "nameplate" .. (20 + index), true) == true) end
-    holdFrame = false
-    local boxD = Containers(firstD)
-    assert(#boxD == 5, #boxD .. " containers")
-    local sizes = { Total(boxD) }
-    for _ = 1, 20 do
-        if Total(boxD) >= 50 then break end
-        sizes[#sizes + 1] = Frames(boxD, 1)[1]
-    end
-    -- 2026-11-11, measured: the frame budget is FRAME_GRANT (6) allowances; the first frame grants two plates three
-    -- each, then six a frame until the remainder
-    assert(table.concat(sizes, ",") == "6,6,6,6,6,6,6,3,3,2", "five plates made " .. table.concat(sizes, ","))
-    for _, size in ipairs(sizes) do assert(size <= 6, "a frame made " .. size .. " buttons") end
-    for _, container in ipairs(boxD) do assert(container.groups.auras.max == 10, "a limit of " .. container.groups.auras.max) end
-    assert(not rampQueued)
-    -- (e) a want of two never allows more than two; a settings change raises it to twelve, and the group goes on
-    ramp.auraEnemyCustom1Max = 2
+    assert(D.Apply(platesB[1], "one2", true) == true and Total(boxB) == 10 and not rampQueued)
+    -- (c) a settings change moves the limit at once; only more auras than buttons make another batch
+    ramp.auraEnemyCustom1Max, presentDefault.auras = 2, 12
     Configure(ramp)
-    presentDefault.auras = 10
-    local e = Plate()
-    local firstE = #frames + 1
-    assert(D.Apply(e, "nameplate30", true) == true)
-    local boxE = Containers(firstE)
-    local capped = Frames(boxE, 2)
-    assert(Total(boxE) == 2 and boxE[1].groups.auras.max == 2 and capped[1] == 0 and capped[2] == 0, "a want of two allowed more")
+    local boxC, platesC = Pull("limit", 1)
+    assert(Total(boxC) == 10 and #boxC[1].groups.auras.active == 2, "a limit of two showed more")
     ramp.auraEnemyCustom1Max = 12
     Configure(ramp)
-    presentDefault.auras = 12
-    local beforeRaise = Total(boxE)
-    assert(D.Apply(e, "nameplate30", true) == true)
-    local raisedAtOnce = Total(boxE) - beforeRaise
-    local raised = Frames(boxE, 3)
-    assert(raisedAtOnce == 3 and table.concat(raised, ",") == "3,3,1" and Total(boxE) == 12, raisedAtOnce .. " then " .. table.concat(raised, ","))
-    -- (f) the any group (Sunder: WoW Forever only) ramps by the same rule and shares the budget; it is granted first
+    assert(D.Apply(platesC[1], "limit1", true) == true)
+    assert(boxC[1].groups.auras.max == 12 and Total(boxC) == 20 and not rampQueued, "a raised limit was not applied at once")
+    -- (d) a waiting row takes a settings change: it is built once, for the spells set last
+    ramp.auraEnemyCustom1Max, presentDefault.auras = 8, 0
+    Configure(ramp)
+    local boxD, platesD = Pull("edit", 2)
+    ramp.auraEnemyCustom1SpellsRetail = "853"
+    Configure(ramp)
+    holdFrame = true
+    for index = 1, 2 do assert(D.Apply(platesD[index], "edit" .. index, true) == true) end
+    holdFrame = false
+    assert(Total(boxD) == 10 and Frames(boxD, 2) == "10,0" and boxD[2].groups.auras.candidate.includeSpellIDs[853]
+        and not boxD[2].groups.auras.candidate.includeSpellIDs[118], "a waiting row kept the settings it was queued with")
+    -- (e) every group of a row is a batch: the any group (Sunder: WoW Forever only) and the groups of emphasized spells
     NS.Client.isForever = true
     local forever = { auraDisplayEnabled = true, auraEnemyDotsVisible = true, auraEnemyDotsDisplay = 2, auraEnemyDotsMax = 10,
         auraEnemyDotsOnlyMine = true, auraSunder = true, auraEnemyDotsSource = 2, auraEnemyDotsIDsRetail = "589" }
     config, module.config = forever, forever
     Configure(forever)
-    presentDefault.auras, presentDefault.any = 10, 1
-    local f = Plate()
-    local firstF = #frames + 1
-    assert(D.Apply(f, "nameplate40", true) == true)
-    local boxF = Containers(firstF)
-    local dots = boxF[1]
-    assert(#boxF == 1 and dots.groups.any and dots.groups.auras, "the dots container has no any group")
-    local rows = { { dots.groups.auras.made, dots.groups.any.made } }
-    for _ = 1, 5 do
-        Frames(boxF, 1)
-        rows[#rows + 1] = { dots.groups.auras.made, dots.groups.any.made }
-    end
-    local text = {}
-    for index, row in ipairs(rows) do text[index] = row[1] .. "/" .. row[2] end
-    -- 2026-11-11, measured (auras/any per frame): the frame of the Apply takes both groups' allowances (3 + 1 of 6),
-    -- then the auras group takes three a frame
-    assert(table.concat(text, ",") == "3/1,6/1,9/1,10/1,10/1,10/1", table.concat(text, ","))
-    for index = 2, #rows do
-        local made = (rows[index][1] - rows[index - 1][1]) + (rows[index][2] - rows[index - 1][2])
-        assert(made <= 6, "a frame made " .. made .. " buttons")
-    end
-    assert(rows[#rows][1] == 10 and rows[#rows][2] == 1 and dots.groups.auras.max == 10 and dots.groups.any.max == 1, "the any group ramp stopped")
-    NS.Client.isForever = false
-    presentDefault.auras, presentDefault.any = nil, nil
-    -- (g) the module stops with a ramp waiting: nothing ticks; a restart resumes the ramp; applying a plate works
+    targetUnit = "sunder1"
+    local boxE = Pull("sunder", 1)
+    local dots = boxE[1]
+    assert(#boxE == 1 and dots.groups.auras and not dots.groups.any and rampQueued, "one plate made two batches in a frame")
+    assert(Frames(boxE, 2) == "10,0" and dots.groups.any.max == 1 and dots.groups.any.layout.layoutIndex == 2)
+    targetUnit, NS.Client.isForever = nil, false
+    ramp.auraEnemyCustom1SpellsRetail, ramp.auraLargeSpellsRetail, ramp.auraGlowSpellsRetail = "118,339,853", "339", "853"
+    config, module.config = ramp, ramp
     Configure(ramp)
-    presentDefault.auras = 10
-    local g = Plate()
-    local firstG = #frames + 1
-    assert(D.Apply(g, "nameplate50", true) == true)
-    local boxG = Containers(firstG)
-    local atStop = Total(boxG)
+    local boxM = Pull("large", 1)
+    assert(Total(boxM) .. "," .. Frames(boxM, 3) == "10,10,10,0" and not rampQueued, "emphasized groups were not spread")
+    ramp.auraLargeSpellsRetail, ramp.auraGlowSpellsRetail = nil, nil
+    -- (f) the module stops with a row waiting: nothing ticks, and a restart builds it once its plate is attached
+    Configure(ramp)
+    local boxF, platesF = Pull("stop", 2)
     Configure({ auraDisplayEnabled = false })
     assert(not rampQueued, "a ramp still ticks after the module stopped")
-    local idle = Frames(boxG, 2)
-    assert(idle[1] == 0 and idle[2] == 0 and Total(boxG) == atStop, "a stopped module made buttons")
+    assert(Frames(boxF, 2) == "0,0" and Total(boxF) == 10, "a stopped module made buttons")
     Configure(ramp)
     assert(not rampQueued, "the ramp woke before a plate was attached")
-    assert(D.Apply(g, "nameplate51", true) == true)
-    assert(rampQueued, "attaching a plate did not resume its ramp")
-    local resumed = Frames(boxG, 3)
-    assert(table.concat(resumed, ",") == "3,3,1" and Total(boxG) == 10, "the restarted ramp made " .. table.concat(resumed, ","))
+    assert(D.Apply(platesF[2], "stop3", true) == true)
+    Settle()
+    assert(Total(boxF) == 20 and boxF[2].groups.auras, "the restarted ramp left a row without buttons")
     -- Releasing a single unit can leave its old request in the shared queue.
-    now = now + 1
-    local removed, firstRemoved = Plate(), #frames + 1
-    assert(D.Apply(removed, "nameplate52", true) and rampQueued)
-    local released = Containers(firstRemoved)
-    local before = Total(released)
-    D.Restore(removed)
-    Frames(released, 1)
-    assert(Total(released) == before and not rampQueued, "a pooled plate continued to allocate aura buttons")
-
-    -- A gamepad panel can appear after the initial grant and before the deferred job.
-    now = now + 1
-    local held, firstHeld = Plate(), #frames + 1
-    assert(D.Apply(held, "nameplate53", true) and rampQueued)
-    local heldBoxes = Containers(firstHeld)
-    local starting = Total(heldBoxes)
+    local released, removed = Pull("gone", 2)
+    assert(rampQueued)
+    D.Restore(removed[2])
+    assert(Frames(released, 1) == "0" and not rampQueued, "a pooled plate continued to allocate aura buttons")
+    assert(D.Apply(removed[2], "gone3", true) == true)
+    Settle()
+    assert(Total(released) == 20, "a plate that returned never got its row")
+    -- A gamepad panel can appear after the first group and before the deferred job.
+    local heldBoxes = Pull("held", 2)
     blocked = true
-    local samples = Frames(heldBoxes, 8)
-    assert(Total(heldBoxes) == starting and not rampQueued and samples[8] == 0, "blocked allocation kept waking")
+    assert(Frames(heldBoxes, 8) == "0,0,0,0,0,0,0,0" and not rampQueued, "blocked allocation kept waking")
     local group
     for key, wake in pairs(buildWaits) do
         if key ~= D then group = key; buildWaits[key] = nil; blocked = false; wake(key); break end
     end
     assert(group and rampQueued, "closing the gamepad panel did not wake the waiting group")
-    Frames(heldBoxes, 3)
-    assert(Total(heldBoxes) == 10 and not rampQueued, "resumed grants did not finish")
-    Configure({ auraDisplayEnabled = false })
-    presentDefault.auras = nil
-    -- (i) the ramp allocates nothing in a frame that makes no button (2026-11-11). Five plates ramp once as a
-    -- warm-up; then five more ramp with the collector stopped. In each frame that ends with a group still waiting, a
-    -- second tick at the same clock is measured when it makes no button: the stub makes the buttons, so a tick that
-    -- makes one is not measured. A group that waited for the budget finds it spent, so its second tick grants nothing.
-    presentDefault.auras = 10
-    ramp.auraEnemyCustom1Max = 10
-    Configure(ramp)
-    local function FiveRamp(prefix)
-        now = now + 1
-        holdFrame = true
-        local first = #frames + 1
-        for index = 1, 5 do assert(D.Apply(Plate(), prefix .. index, true) == true) end
-        holdFrame = false
-        return Containers(first)
-    end
-    local function Settle(list)
-        for _ = 1, 40 do
-            if not (rampQueued) then return end
-            Frames(list, 1)
-        end
-        error("the ramp did not finish")
-    end
-    Settle(FiveRamp("warm"))
-    local list = FiveRamp("measured")
+    assert(Frames(heldBoxes, 1) == "10" and not rampQueued, "the resumed row was not built")
+    -- (g) the ramp allocates nothing in a frame whose batch is already made (2026-11-11): a second tick at the same
+    -- clock is measured with the collector stopped, after one pull as a warm-up.
+    Pull("warm", 5)
+    Settle()
+    local list = Pull("measured", 5)
     local measured, worst = 0, 0
     collectgarbage("collect")
     collectgarbage("stop")
-    for _ = 1, 40 do
-        if not (rampQueued) then break end
+    while rampQueued and measured < 40 do
         Frames(list, 1)
         if rampQueued then
             local before, kib = Total(list), collectgarbage("count")
             RunRamp()
             local delta = collectgarbage("count") - kib
-            if Total(list) == before then
-                measured = measured + 1
-                if delta > worst then worst = delta end
-            end
+            assert(Total(list) == before, "a second batch in one frame")
+            measured = measured + 1
+            if delta > worst then worst = delta end
         end
     end
     collectgarbage("restart")
     print(("aura ramp: %d waiting frames measured, worst %.4f KB"):format(measured, worst))
-    assert(measured > 0, "no waiting frame was measured")
+    assert(measured > 0 and Total(list) == 50, "no waiting frame was measured")
     assert(worst < 0.001, "a frame that makes no button allocated " .. worst .. " KB")
-    for _, container in ipairs(list) do assert(container.groups.auras.max == 10, "a limit of " .. container.groups.auras.max) end
+    presentDefault.auras = nil
     Configure({ auraDisplayEnabled = false })
     do
         local reads, loaded, original = {}, nil, C_Spell.GetSpellTexture

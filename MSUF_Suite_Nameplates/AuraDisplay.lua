@@ -25,32 +25,16 @@ local function SameIDs(left, right)
 end
 local OUTLINE = { "", "OUTLINE", "THICKOUTLINE" }
 local TEXT_SWITCH = { Time = "timeText", Stack = "stackText" }
--- Blizzard makes a group's buttons on demand, one per aura up to the group's
--- frame limit, and each new button costs about half a millisecond of
--- protected set-up (2026-11-11 combat trace: ten buttons, 7.4 ms in the frame
--- a plate got its unit). So a group's limit stays RAMP above the buttons it
--- has, and all plates together are granted FRAME_GRANT new buttons a frame.
--- The grant is counted in allowances, not in buttons made: Blizzard fills an
--- allowance later and the aura count cannot be read here. Plates that appear
--- together therefore do not wait one frame each.
-local RAMP, FRAME_GRANT = 3, 6
-local ramping = {}
-local waiting, waitCount, snapshot = {}, 0, {}
-local GROUP_NAMES = { "any", "auras" }
-local rampJob, grantAt, granted = nil, 0, 0
-local RampStep
+-- AddAuraGroup builds ten buttons (FrameCreationBatchSize) before it returns,
+-- whatever the group's frame limit is and whether the unit has an aura or not
+-- (Blizzard_CustomAuraContainer.lua). That is 7.4 ms of protected set-up
+-- (2026-11-11 combat trace), so all plates together make one group a frame.
+-- The groups a record still misses are kept in record.missing, and the records
+-- of plates that appear together wait in line for the next frames.
+local ramping, waiting = {}, {}
+local rampJob, builtAt
+local RampStep, Group
 local rampBlocked
-
--- How many of the wanted new allowances this frame's budget still allows.
--- GetTime does not change within a frame.
-local function Grant(count)
-    local now = GetTime()
-    if now ~= grantAt then grantAt, granted = now, 0 end
-    local n = math.min(count, FRAME_GRANT - granted)
-    if n <= 0 then return 0 end
-    granted = granted + n
-    return n
-end
 
 local function QueueRamp()
     if rampBlocked then return end
@@ -58,59 +42,42 @@ local function QueueRamp()
     rampJob:Request()
 end
 
--- Native button creation queues the next grant once across all groups.
 local function Ramp(record)
-    if not active or ramping[record] then return end
+    if ramping[record] then return end
     ramping[record] = true
-    waitCount = waitCount + 1
-    waiting[waitCount] = record
+    waiting[#waiting + 1] = record
     QueueRamp()
 end
 
 local function ResumeRamp()
     rampBlocked = nil
-    if active and waitCount > 0 then QueueRamp() end
+    if active and waiting[1] then QueueRamp() end
 end
 
--- Raises each waiting group's limit by what this frame's budget allows, up to
--- the buttons it has plus RAMP. A group still short of its want stays waiting.
--- The small groups go first, so the one-button "any" group is never starved.
+-- The first record in line that still misses a group. One whose plate was
+-- hidden leaves the line; Show queues it again.
+local function NextInLine()
+    local record = waiting[1]
+    while record and not (record.shown and record.missing[1]) do
+        ramping[record] = nil
+        table.remove(waiting, 1)
+        record = waiting[1]
+    end
+    return record
+end
+
 RampStep = function()
     if NS.Client.AuraBuildBlocked() then
         rampBlocked = true
         NS.Client.AfterAuraBuild(ramping, ResumeRamp)
         return
     end
-    -- Only groups that ran out of allowances queue another pass.
-    local count = waitCount
-    for index = 1, count do
-        snapshot[index] = waiting[index]
-        waiting[index] = nil
+    local record = NextInLine()
+    if record and GetTime() ~= builtAt then
+        Group(record, record.c, unpack(table.remove(record.missing, 1), 1, 7))
+        record = NextInLine()
     end
-    waitCount = 0
-    for index = 1, count do
-        local record = snapshot[index]
-        snapshot[index] = nil
-        ramping[record] = nil
-        if record.shown then
-            for _, name in ipairs(record.groupOrder or GROUP_NAMES) do
-                local want = record.want[name]
-                if want then
-                    local allowed = record.allowed[name]
-                    local need = math.min(want, (record.made[name] or 0) + RAMP) - allowed
-                    if need > 0 then
-                        local n = Grant(need)
-                        if n > 0 then
-                            allowed = allowed + n
-                            record.allowed[name] = allowed
-                            record.frame:SetAuraGroupMaxFrameCount(name, allowed)
-                        end
-                        if n < need then Ramp(record) end
-                    end
-                end
-            end
-        end
-    end
+    if record then QueueRamp() end
 end
 
 local Accessible = private.CanAccessContext
@@ -360,12 +327,6 @@ local function StylePart(record, part)
     end
 end
 
-local function Advance(record, name)
-    local made = (record.made[name] or 0) + 1
-    record.made[name] = made
-    if made >= record.allowed[name] and record.allowed[name] < record.want[name] then Ramp(record) end
-end
-
 local function Initialize(record, button, slot, anyGroup, group)
     local level = button:GetFrameLevel()
     local part = { button = button, slot = slot, anyGroup = anyGroup == true, group = group }
@@ -393,14 +354,13 @@ local function Initialize(record, button, slot, anyGroup, group)
     if part.pandemic then button:AddPandemicRegion(part.pandemic) end
     part.bound = true
     record.parts[#record.parts + 1] = part
-    if not slot then Advance(record, group) end
 end
 
 local function NewRecord(state, c)
     local frame = CreateFrame("AuraContainer", nil, state.wrapper, "CustomAuraContainerTemplate")
     frame:SetEnabled(false)
     NS.Client.RealAurasOnly(frame)
-    return { frame = frame, parts = {}, slots = {}, slotCount = 0, groups = {}, key = c.key, made = {}, want = {}, allowed = {} }
+    return { frame = frame, parts = {}, slots = {}, slotCount = 0, groups = {}, key = c.key }
 end
 
 local function Place(state, record, c)
@@ -472,29 +432,24 @@ local function Slots(state, record, c, batch)
 end
 
 -- Flow packs active auras. Auras from every player need a separate group and filter.
-local function Group(record, c, name, index, filter, candidate, count, anyGroup, emphasis)
+-- GetTime does not change within a frame: a second new group waits for the next one.
+Group = function(record, c, name, index, filter, candidate, count, anyGroup, emphasis)
     local frame = record.frame
-    -- The limit is set before the group exists: Blizzard may make buttons at once. A group that is still short after its buttons fill is ramped by Initialize.
     if not record.groups[name] then
         if count == 0 then return end
-        record.want[name], record.made[name] = count, record.made[name] or 0
-        local allowed = Grant(math.min(count, RAMP))
-        record.allowed[name] = allowed
-        frame:AddAuraGroup(name, filter, { maxFrameCount = allowed, candidateFilters = candidate,
+        local now = GetTime()
+        if now == builtAt then
+            record.missing[#record.missing + 1] = { name, index, filter, candidate, count, anyGroup, emphasis }
+            return
+        end
+        builtAt = now
+        frame:AddAuraGroup(name, filter, { maxFrameCount = count, candidateFilters = candidate,
             initializeFrame = function(button) Initialize(record, button, nil, anyGroup, name) end })
         record.groups[name] = true
-        if record.made[name] >= allowed and allowed < count then Ramp(record) end
     else
-        record.want[name] = count
         frame:SetAuraGroupFilterString(name, filter)
         frame:SetAuraGroupCandidateFilters(name, count > 0 and candidate or EMPTY)
-        if count > 0 then
-            -- A settings change takes no grant from the frame budget.
-            local allowed = math.min(count, record.made[name] + RAMP)
-            record.allowed[name] = allowed
-            frame:SetAuraGroupMaxFrameCount(name, allowed)
-            if record.made[name] >= allowed and allowed < count then Ramp(record) end
-        end
+        if count > 0 then frame:SetAuraGroupMaxFrameCount(name, count) end
     end
     local size = emphasis or c
     local layout = { elementWidth = size.width, elementHeight = size.height, elementSpacing = c.gap, lineSpacing = c.gap }
@@ -509,7 +464,7 @@ end
 -- Blizzard seals new buttons after Initialize, so only restyle existing ones.
 local function Configure(state, record, c, excluded)
     local styled, count = #record.parts, c.fixed and c.count or 0
-    record.c = c
+    record.c, record.missing = c, {}
     if c.hideDuplicates and not record.dedup then record.dedup = {} end
     if c.enabled then
         Place(state, record, c)
@@ -600,12 +555,6 @@ local function Show(state, unit, kind, target)
             if shown and (record.unit ~= unit or not record.shown) then record.frame:SetUnit(unit) end
             if record.shown ~= shown then
                 record.frame:SetEnabled(shown)
-                if shown then
-                    for _, name in ipairs(record.groupOrder or GROUP_NAMES) do
-                        local allowed = record.allowed[name]
-                        if allowed and allowed < record.want[name] and (record.made[name] or 0) >= allowed then Ramp(record) end
-                    end
-                end
                 for index = 1, record.slotCount do
                     local slot = record.slots[index]
                     -- Filter.RepaintArt passes by a hidden row: it takes the current art when it returns.
@@ -615,6 +564,7 @@ local function Show(state, unit, kind, target)
                 end
             end
             record.unit, record.shown = shown and unit or nil, shown
+            if shown and record.missing[1] then Ramp(record) end
         end
     end
     local shown = true
@@ -799,8 +749,7 @@ function Display.Release()
         NS.Client.CancelAuraBuild(ramping)
         rampBlocked = nil
     end
-    for index = 1, waitCount do ramping[waiting[index]], waiting[index] = nil, nil end
-    waitCount = 0
+    for index = #waiting, 1, -1 do ramping[waiting[index]], waiting[index] = nil, nil end
     for uf in pairs(states) do Display.Restore(uf) end
     for uf in pairs(pending) do if not states[uf] then pending[uf] = nil end end
     Unwait()
