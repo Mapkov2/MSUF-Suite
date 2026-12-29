@@ -331,6 +331,11 @@ function draw.reputationBar(a, c, step)
     Rep(a, step)
 end
 
+-- A setting named like a color can be empty (it inherits) or a choice.
+local function Hex(value, fallback)
+    return type(value) == "string" and #value == 6 and value or fallback
+end
+
 local function Card(a, x, y, w, h, color, bg, alpha)
     a:Rect(x, y, w, h, bg or dark, alpha or .96)
     a:Rect(x, y, 3, h, color or accent)
@@ -368,7 +373,7 @@ function draw.bags(a, c, step)
 end
 
 Group("characterPanel characterExtras characterUpgradeWindow", function(a, c, step, id)
-    Card(a, 116, 3, 372, 172, c.headerClassColor or gold)
+    Card(a, 116, 3, 372, 172, Hex(c.headerClassColor, gold))
     a:Line(175, 9, 254, 24, "Arden   ·   " .. (step == 0 and 272 or 276), gold, 16, "CENTER")
     for i = 0, 3 do
         a:Icon(129, 10 + i * 40, 35, goods[i + 1], "9561cc")
@@ -568,7 +573,7 @@ for key in pairs(details) do
         local x = 138 + step * 44
         a:Icon(x - 54, 109, 44, id == "itemCounts" and goods[1] or icons[1])
         if id == "tooltipVisibility" and step == 1 then return end
-        Card(a, x, 20, 294, 134, c.borderColor or accent, c.backgroundColor)
+        Card(a, x, 20, 294, 134, Hex(c.borderColor, accent), c.backgroundColor)
         a:Line(x + 18, 30, 260, 28, d[1], id == "tooltipClassColors" and "3fc7eb" or gold, 17)
         a:Line(x + 18, 65, 260, 28, d[2], light, 14)
         a:Line(x + 18, 108, 260, 28, d[3], good, 14)
