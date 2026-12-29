@@ -126,14 +126,20 @@ do
     assert(config.positionsData==text and config.ess_x==-300,"a catalog pass without a spec change keeps everything")
 end
 -- MSUF Edit Mode's captured states hold one specialization's layout: an undo
--- or discard across a spec change writes nothing.
+-- or discard across a spec change writes nothing and does not refuse, else
+-- the undo of every other element would fail with it.
 do
     module:RegisterMovers()
     local element=assert(elements.ess,"the Essential mover")
-    local before=element.captureState()
+    local before,settings=element.captureState(),Suite.CopyValue(config)
     assert(Spec(1)==62 and config.ess_x==100)
-    assert(element.restoreState(before)==false and config.ess_x==100,"an undo across a spec change writes nothing")
+    assert(element.restoreState(before)==true and config.ess_x==100,"an undo across a spec change writes nothing")
+    assert(element.movePosition({state=before,deltaX=5,deltaY=0,phase="commit"})==false and config.ess_x==100,
+        "a drag held across a spec change writes nothing")
     assert(element.restoreState(element.captureState())==true and config.ess_x==100,"a state of this layout restores")
+    -- MSUF's history restores the settings from before the change: the layouts trade places again.
+    Edit(settings)
+    assert(config.ess_x==100 and Data().spec==62 and Data().specs[64].ess.x==-300,"restored settings of 64 moved 62's bars")
     assert(Spec(3)==64 and config.ess_x==-300)
 end
 

@@ -5,7 +5,7 @@ local NS, S = P.NS, P.Suite
 -- positions are ordinary module settings, so undo, discard and profiles work
 -- through the normal Set/SetMany path.
 local owners, sessionAPI = {}, nil
-local profile, epoch = nil, 0
+local profile, epoch, layouts = nil, 0, {}
 local EMPTY = {}
 local SIZE_LABELS = { width = "Width", height = "Height", scale = "Scale %", panelScale = "Scale %",
     minHeight = "Minimum height" }
@@ -19,12 +19,11 @@ local function Epoch()
     return epoch
 end
 
--- A module that rewrote the positions under captured states (the cooldown
--- manager's layout per specialization) invalidates them too: their undo or
--- discard would write the other layout back.
-function S.InvalidateEditStates()
-    Epoch()
-    epoch = epoch + 1
+-- A module that rewrote the positions under its captured states (the cooldown
+-- manager's layout per specialization) retires those: their undo or discard
+-- would write the other layout back. Every other module's states stay valid.
+function S.InvalidateEditStates(id)
+    layouts[id] = (layouts[id] or 0) + 1
 end
 
 local Finite = S.Finite
@@ -219,7 +218,7 @@ local function CaptureState(id, spec, captureKeys)
     if spec.pointKey then values[spec.pointKey] = config[spec.pointKey] end
     if spec.anchorKey then values[spec.anchorKey] = config[spec.anchorKey] or "" end
     for _, key in ipairs(captureKeys) do values[key] = config[key] end
-    local state = { epoch = Epoch(), values = values }
+    local state = { epoch = Epoch(), layout = layouts[id], values = values }
     -- A module may start a drag from its live position (Bags: Blizzard's
     -- anchor while the bag never moved). Undo still restores the saved
     -- values, so a native anchor never reaches the profile.
@@ -234,7 +233,7 @@ end
 -- A drag preview moves the frame; the commit writes the settings.
 local function MovePosition(id, spec, request)
     local state = request and request.state
-    if not ValidState(state) then return false end
+    if not ValidState(state) or state.layout ~= layouts[id] then return false end
     local scale = SpecScale(spec)
     local origin = state.origin or state.values
     local x = origin[spec.xKey] + (request.deltaX or 0) / scale
@@ -342,6 +341,9 @@ local function Element(id, elementID, spec)
     element.captureState = function() return CaptureState(id, spec, captureKeys) end
     element.restoreState = function(state)
         if not ValidState(state) then return false end
+        -- The layout swapped since: MSUF's history restores the module's settings itself, and
+        -- a refusal here would veto the undo of every element.
+        if state.layout ~= layouts[id] then return true end
         return S.CommitEditPosition(id, state.values)
     end
     element.movePosition = function(request) return MovePosition(id, spec, request) end

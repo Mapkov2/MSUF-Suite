@@ -756,7 +756,7 @@ function Settings.SpecPositions()
         C.state.assistIconAnchor = Upcoming(config, "assistIconAnchor")
         C.Effects.RecommendationWatchAnchor()
         C.Effects.Recommendation()
-        S.InvalidateEditStates()
+        S.InvalidateEditStates(ID)
     end
     C_Timer.After(0, PersistCapture)
 end
