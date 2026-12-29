@@ -143,11 +143,16 @@ local function Clamp(value, rule)
 end
 
 -- Items per row and visible rows in 40 px cells (WindowResize.lua:186-235 writes the same keys).
+-- A drag starts at the drawn cells: rows can follow the contents or the screen's height, and
+-- a narrow screen draws fewer columns than are stored. Those stay unless the width changes.
 local function CellSpec(view)
-    local cell = 40 * (view.preview.content:GetScale() or 1)
+    local cell, drawn = 40 * (view.preview.content:GetScale() or 1), view.preview.geometry
     local columns, rows = Rule("inventoryColumns"), Rule("inventoryRows")
     local spec = { mode = "wh", axes = "xy", grow = { 0, 1 } }
-    function spec.read() return P.Get(ID, "inventoryColumns") * cell, P.Get(ID, "inventoryRows") * cell end
+    function spec.read()
+        spec.from = Clamp(drawn.columns, columns)
+        return drawn.columns * cell, drawn.rows * cell
+    end
     function spec.clamp(a, b)
         local c, limitA = Clamp(a / cell, columns)
         local r, limitB = Clamp((b or 0) / cell, rows)
@@ -158,8 +163,8 @@ local function CellSpec(view)
         return ("%s %d - %s %d"):format(Tr(columns.label), spec.columns or 0, Tr(rows.label), spec.rows or 0)
     end
     function spec.write()
-        return P.SetMany(ID, { inventoryColumns = spec.columns, inventoryRows = spec.rows,
-            autoSizeWindow = false, panelFullHeight = false })
+        return P.SetMany(ID, { inventoryColumns = spec.columns ~= spec.from and spec.columns or nil,
+            inventoryRows = spec.rows, autoSizeWindow = false, panelFullHeight = false })
     end
     return spec
 end
