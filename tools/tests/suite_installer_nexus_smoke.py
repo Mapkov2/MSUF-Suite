@@ -220,6 +220,52 @@ for _, forever in ipairs({ false, true }) do
     upgraded.xpBar.showSession = true
     Suite.Suite.Migrate(old)
     assert(upgraded.xpBar.showSession and upgraded.xpBar.width == 457 and upgraded.minimap.size == 183)
+    -- Both counters move together. Disabling them must not discard a customized layout.
+    local changes = {
+        infoFPSAnchor = 6, infoFPSWidth = 180, infoFPSSize = 21, infoFPSX = 62, infoFPSY = 38,
+        infoLatencyAnchor = 8, infoLatencyWidth = 134, infoLatencySize = 19, infoLatencyX = -33, infoLatencyY = 24,
+        infoFPS = true, infoLatency = true, infoStatusColors = false,
+    }
+    local function CheckCounters(db, label, roundTrip)
+        local before = Copy(db.modules.minimap)
+        local function Check(result)
+            assert(result.revision == Suite.Suite.MigrationRevision and result.modules.xpBar.displayStyle == 4)
+            for key in pairs(changes) do
+                assert(result.modules.minimap[key] == before[key], label .. " changed " .. key)
+            end
+        end
+        if roundTrip then
+            local saved = { suite = db }
+            local imported = assert(Suite.ProfileIO.PrepareTable(saved, false))
+            Check(imported.suite)
+            Suite.Suite.Normalize(saved)
+            Check(db)
+            Suite.Suite.Normalize(saved)
+        else
+            Suite.Suite.Migrate(db)
+        end
+        Check(db)
+    end
+    local hidden, counters = Legacy()
+    local map = counters.minimap
+    map.infoFPSWidth, map.infoFPSSize, map.infoFPSX, map.infoFPSY, map.infoLatencySize = 180, 21, 62, 38, 19
+    CheckCounters(hidden, "hidden counters", true)
+    for key, value in pairs(changes) do
+        local db = Legacy()
+        db.modules.minimap[key] = value
+        CheckCounters(db, key)
+        local marked = Legacy()
+        marked.moduleState = { minimap = { edited = { [key] = true } } }
+        CheckCounters(marked, "edited " .. key, key == "infoFPS")
+    end
+    local sparse = Legacy()
+    sparse.modules.minimap.infoStatusColors, sparse.modules.minimap.infoLatencySize = nil, nil
+    Suite.Suite.Migrate(sparse)
+    assert(sparse.modules.minimap.infoFPS and sparse.modules.minimap.infoLatencySize == 10, "missing settings blocked upgrade")
+    local noAnchor = Legacy()
+    noAnchor.modules.minimap.infoFPSAnchor = nil
+    Suite.Suite.Migrate(noAnchor)
+    assert(not noAnchor.modules.minimap.infoFPS and not noAnchor.modules.minimap.infoLatency)
     local custom, kept = Legacy()
     kept.minimap.infoCoordinatesY, kept.playerAuras.x, kept.xpBar.hideBlizzard = -75, -100, false
     kept.xpBar.xpTextSize, kept.xpBar.customRested, kept.minimap.infoLocationColor = 13, "ccdd00", "ff1100"

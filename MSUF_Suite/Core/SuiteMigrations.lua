@@ -1,7 +1,5 @@
 local _, NS = ...
--- The saved data upgrades of the Suite's module settings: one function per
--- migration step or repair. Their order and the revision bookkeeping live
--- in Suite.lua (MIGRATIONS, REPAIRS), which runs them from S.Normalize.
+-- Suite.lua owns the order and revision of these module migrations and repairs.
 local Steps = {}
 NS.SuiteMigrationSteps = Steps
 local Catalog = NS.SuiteCatalog
@@ -761,13 +759,11 @@ function Steps.NameplatePaletteRecord(modules, db)
     if not records.nameplates then records.nameplates = db.globalLook end
 end
 
--- The first Nexus profile had no preset tag. Match its palette and layout
--- together, then change only controls still at their original values.
-function Steps.NexusHeader(modules)
+-- Identify untagged Nexus profiles by palette and layout. Upgrade only untouched controls.
+function Steps.NexusHeader(modules, db)
     local xp, map, a = Module(modules, "xpBar"), Module(modules, "minimap"), Module(modules, "playerAuras")
-    if not xp or not map or not a or xp.look ~= 4 or xp.customFill ~= "605589" or xp.customPanel ~= "151519"
-        or xp.customBorder ~= "171719" or map.borderColor ~= "202024" or a.borderColor ~= "19191a"
-        or type(map.size) ~= "number" or map.size < 120 or map.size > 200 then return end
+    if not xp or not map or not a or xp.look ~= 4 or xp.customFill ~= "605589" or xp.customPanel ~= "151519" or xp.customBorder ~= "171719"
+        or map.borderColor ~= "202024" or a.borderColor ~= "19191a" or type(map.size) ~= "number" or map.size < 120 or map.size > 200 then return end
     NS.InstallerLayout.UpgradeNexusHud(modules)
     if xp.displayStyle == 1 and xp.track == 1 then
         xp.displayStyle, xp.customFill, xp.customPanel, xp.customBorder = 4, "0769bc", "17131e", "121117"
@@ -777,9 +773,7 @@ function Steps.NexusHeader(modules)
         if xp.barTexture == "" then xp.barTexture = "Solid" end
         if xp.backgroundTexture == "" then xp.backgroundTexture = "Solid" end
         if xp.xpTextNumbers == 1 then xp.xpTextNumbers = 3 end
-        for _, key in ipairs({ "levelTextSize", "xpTextSize", "percentTextSize" }) do
-            if xp[key] == 0 then xp[key] = 11 end
-        end
+        for _, key in ipairs({ "levelTextSize", "xpTextSize", "percentTextSize" }) do if xp[key] == 0 then xp[key] = 11 end end
     end
     if map.infoLocationAnchor == 2 and map.infoLocationY == -4 then
         map.infoLocationY = -1
@@ -792,11 +786,6 @@ function Steps.NexusHeader(modules)
     if map.infoClockAnchor == 8 and map.infoClockY == 9 and map.infoClockSize == 12 and map.infoClockWidth == 120 then
         map.infoClockWidth, map.infoClockY, map.infoClockSize, map.infoClock24Hour = 90, 1, 13, false
     end
-    if not map.infoFPS and not map.infoLatency and not map.infoWeather and map.infoFPSAnchor == 7 and map.infoLatencyAnchor == 9 then
-        map.infoFPS, map.infoLatency, map.infoStatusColors = true, true, false
-        map.infoFPSAnchor, map.infoFPSWidth, map.infoFPSX, map.infoFPSY, map.infoFPSSize = 11, 56, -30, 0, 10
-        map.infoLatencyAnchor, map.infoLatencyWidth, map.infoLatencyX, map.infoLatencyY, map.infoLatencySize = 11, 56, 30, 0, 10
-    end
     if map.elementSize == 21 then map.elementSize, map.drawerMouseover = 16, true end
     if a.y == -10 and type(a.x) == "number" and math.abs(a.x + map.size * 1.12) <= 1 then
         a.x, a.y = -38, 0
@@ -807,4 +796,15 @@ function Steps.NexusHeader(modules)
     if bars and bars.borderColor == "272729" then
         for _, index in ipairs({ 1, 2, 4, 5, 11, 12 }) do bars["bar" .. index .. "Macro"] = false end
     end
+    if map.infoWeather or not map.infoFPSAnchor or not map.infoLatencyAnchor then return end
+    local state = type(db.moduleState) == "table" and Module(db.moduleState, "minimap")
+    local edited = state and Module(state, "edited")
+    for key, original in pairs({ infoFPS = false, infoLatency = false, infoStatusColors = true,
+        infoFPSAnchor = 7, infoFPSWidth = 100, infoFPSX = 4, infoFPSY = 4, infoFPSSize = 12,
+        infoLatencyAnchor = 9, infoLatencyWidth = 110, infoLatencyX = -4, infoLatencyY = 4, infoLatencySize = 12 }) do
+        if edited and edited[key] or map[key] ~= nil and map[key] ~= original then return end
+    end
+    map.infoFPS, map.infoLatency, map.infoStatusColors = true, true, false
+    map.infoFPSAnchor, map.infoFPSWidth, map.infoFPSX, map.infoFPSY, map.infoFPSSize = 11, 56, -30, 0, 10
+    map.infoLatencyAnchor, map.infoLatencyWidth, map.infoLatencyX, map.infoLatencyY, map.infoLatencySize = 11, 56, 30, 0, 10
 end
