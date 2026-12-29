@@ -131,6 +131,25 @@ CASES[#CASES + 1] = [=[
     Page.Entries, Page.Catalog, Page.ForeignSpec, Page.TargetContext = entries, catalog, foreign, target
     Set({ listsData = "", c1_on = false, bar_on = true })
 ]=]
+-- An import leaves out what the player's own bars hold: only lists in effect hold something. Sharing sets a bar's own list
+-- aside and a bar of buffs shows no cooldowns, so their spells are on Essential and stay there.
+CASES[#CASES + 1] = [=[
+    for _, raid in ipairs({ true, false }) do
+        for _, aside in ipairs({ false, { c1_shareContents = true }, { c1_kind = CDM.KIND.AURA_ICON } }) do
+            Set({ listsData = "", raidEssentials = raid, c1_on = true, c1_kind = CDM.KIND.COOLDOWN, c1_shareContents = false })
+            assert(Page.MoveEntry("b11", "c1", nil, CDM.FAMILY.COOLDOWN))
+            Settle()
+            assert(Bar("c1") == "b11", "fixture: the moved spell is on " .. tostring(C.entries.b11 and C.entries.b11.slot))
+            if aside then Set(aside) end
+            local home = aside and "ess" or "c1"
+            assert(Has(home, "b11"), "fixture: the spell did not go to " .. home)
+            assert(Page.ImportBlizzard(aside and aside.c1_kind and assert(S.CooldownManagerBlizzardSnapshot())))
+            Settle()
+            assert(Has(home, "b11"), "the import took a spell off every bar, it was on " .. home)
+        end
+    end
+    Set({ listsData = "", raidEssentials = true, c1_on = false, c1_kind = CDM.KIND.COOLDOWN, c1_shareContents = false })
+]=]
 
 local globals = {}
 for key, value in pairs(_G) do globals[key] = value end

@@ -619,11 +619,11 @@ function Page.ImportBlizzard(pasted)
     end
     local lists = CDM.Codec.DecodeLists(P.Get(ID, "listsData"))
     local slots = lists.specs[spec] or {}
-    local reserved = {}
-    local imported = {}
+    -- Only a list in effect holds its entries: not one that sharing sets aside, nor what the bar's type cannot show.
+    local reserved, imported = { [FAMILY.COOLDOWN] = {}, [FAMILY.AURA] = {} }, {}
     for slot, list in pairs(slots) do
-        if slot == "def" or (type(slot) == "string" and slot:match("^c[1-6]$")) then
-            for i = 1, #list do reserved[list[i]] = true end
+        if (slot == "def" or type(slot) == "string" and slot:match("^c[1-6]$")) and not Page.SharedList(slot) then
+            for i = 1, #list do reserved[Page.Family(slot)][list[i]] = true end
         end
     end
     local replace = lists.replace[spec] or {}
@@ -632,7 +632,7 @@ function Page.ImportBlizzard(pasted)
         local list = {}
         for i = 1, #source do
             local key = source[i]
-            if not reserved[key] then
+            if not reserved[Page.Family(slot)][key] then
                 list[#list + 1] = key
                 imported[key] = true
             end
