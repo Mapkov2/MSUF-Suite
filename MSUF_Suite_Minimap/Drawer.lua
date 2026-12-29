@@ -106,14 +106,15 @@ end
 local function Scan()
     local map = _G.Minimap
     if not MM.Usable(map) then return end
-    local kept = KeptButtons()
-    ReleaseKept(kept)
+    -- Without collection every button stays on the map.
+    local kept = MM.CollectsButtons() and KeptButtons()
+    if kept then ReleaseKept(kept) end
     local children, added = { map:GetChildren() }, false
     for i = 1, #children do
         local frame = children[i]
         local name = CandidateName(frame)
-        if name and kept[name] then
-            -- Late kept icons never go through the normal placement hover hooks.
+        if name and (not kept or kept[name]) then
+            -- Buttons on the map never go through the normal placement hover hooks.
             MM.HookHover(frame, true)
         elseif name then
             collected[frame], added = true, true
@@ -353,6 +354,7 @@ local function EnsureDrawer()
     toggle:SetScript("OnEnter", ToggleEnter)
     toggle:SetScript("OnLeave", ToggleLeave)
     toggle:SetScript("OnHide", MM.HideInfoTooltip)
+    MM.HookHover(toggle)
     toggle:Hide()
     panel = S.CreateFrame("Frame", nil, host)
     panel:SetFrameStrata("DIALOG")
@@ -570,7 +572,7 @@ MM.OnHover(function()
 end)
 
 local function Rescan()
-    if not M.active or not MM.CollectsButtons() then return end
+    if not M.active or LoadedCollector() then return end
     -- Late ADDON_LOADED icons are placed right away: rescan, then relayout.
     Scan()
     MM.Queue("drawer")
@@ -600,12 +602,8 @@ function MM.RefreshIcons()
 end
 
 function MM.ApplyDrawer()
-    if not MM.CollectsButtons() then
-        MM.ReleaseDrawer()
-        MM.RefreshIcons()
-        return
-    end
-    EnsureDrawer()
+    if MM.CollectsButtons() then EnsureDrawer() else MM.ReleaseDrawer() end
+    if LoadedCollector() then return end
     MM.Listen("ADDON_LOADED", "drawer", ScheduleRescan)
     MM.Listen("PLAYER_ENTERING_WORLD", "drawer", ScheduleRescan)
     local lib = Library()

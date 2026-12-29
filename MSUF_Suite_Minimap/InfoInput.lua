@@ -118,6 +118,7 @@ local function Overlay()
     -- Every mouse button opens the window, as the text's click did.
     overlay:SetAttribute("type", "click")
     overlay:SetScript("OnLeave", OverlayLeave)
+    MM.HookHover(overlay)
     overlay:Hide()
     RegisterStateDriver(overlay, "visibility", "[combat] hide")
     MM.infoOverlay = overlay

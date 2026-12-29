@@ -926,7 +926,10 @@ do
         check(button:GetParent() == map and button.strata == "MEDIUM" and button.level == 8 and button.fixedStrata and button.scale == 1, "button not restored")
         check(point == "CENTER" and rel == map and relPoint == "CENTER" and bx == 80 and by == 10, "button points not restored")
     end
-    check(#lib.refreshed == 2 and created == nil and not toggle.shown, "icons not refreshed or callback leaked")
+    -- Later icons still need their mouseover hooks on the map.
+    check(#lib.refreshed == 2 and created ~= nil and not toggle.shown, "icons not refreshed or late icons unnoticed")
+    assert(S.Set("minimap", "enabled", false))
+    check(created == nil, "icon callback leaked")
     print("Minimap drawer collection/exclusion, owner visibility, single button, debounced rescans and restore passed")
 end
 

@@ -473,6 +473,7 @@ local function CreateEntry(key)
     -- Clicks, tooltips and the secure window overlay: InfoInput.lua.
     for script, handler in pairs(MM.InfoScripts) do button:SetScript(script, handler) end
     if key == "Latency" then button:SetScript("OnEnter", TelemetryEnter) end
+    MM.HookHover(button)
     local label = S.CreateFontString(button, nil, "OVERLAY", "GameFontNormalSmall")
     label:SetAllPoints(button)
     label:SetWordWrap(false)
