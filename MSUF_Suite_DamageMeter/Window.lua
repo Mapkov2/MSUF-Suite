@@ -373,7 +373,10 @@ function D.StyleWindow(win)
     win.frame:SetResizeBounds(rules[keys.Width].min, rules[keys.Height].min,
         rules[keys.Width].max, rules[keys.Height].max)
     D.UpdateTitle(win)
-    D.ApplyHover(win)
+    -- Other windows can still have their old visibility. EvaluateVisibility updates events after the full pass.
+    local faded = win.faded
+    D.ApplyHover(win, true)
+    if win.shown and faded ~= win.faded then D.SyncWatch() end
 end
 
 function D.WindowTitle(win, ranking)
@@ -623,7 +626,10 @@ function D.ApplyHover(win, deferred, opening)
             local resumeIdentities = not fade and not M.dataVisible
             D.SyncWatch()
             D.UpdateEvents()
-            if resumeIdentities then D.SnapshotIdentities() end
+            if resumeIdentities and M.dataVisible and M.config.combatDetails then
+                D.SeedIdentities(true)
+                M.partySeeded = true
+            end
         end
         -- Faded windows skip painting; catch up once they are revealed.
         if not deferred and not fade and win.shown and win.dirty then

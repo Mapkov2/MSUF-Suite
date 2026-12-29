@@ -18,8 +18,6 @@ local IsSecret = NS.IsSecret
 local max, format = math.max, string.format
 local HOST_KEY = "external:msuf.blizzard:damagemeter"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
--- D.ZoneKey separates Delves from other scenarios, which follow Hide in dungeons.
-local ZONES = { party = "HideDungeon", scenario = "HideDungeon", raid = "HideRaid", pvp = "HidePvP", arena = "HidePvP" }
 local TEXT_STYLE, SESSION = D.TEXT_STYLE, D.SESSION
 local OUTLINED = { [TEXT_STYLE.OUTLINE] = "OUTLINE", [TEXT_STYLE.OUTLINE_SHADOW] = "OUTLINE",
     [TEXT_STYLE.THICK] = "THICKOUTLINE", [TEXT_STYLE.THICK_SHADOW] = "THICKOUTLINE" }
@@ -245,17 +243,6 @@ function D.RequestPaint()
     paintJob:Request()
 end
 
-function D.ZoneKey()
-    local inside, kind = IsInInstance()
-    if not Public(inside) or not Public(kind) or not inside then return "HideWorld" end
-    if kind == "scenario" then
-        -- Blizzard's InstanceDifficulty asks C_DelvesUI too (Retail and Forever).
-        local delve = C_DelvesUI.HasActiveDelve()
-        if Public(delve) and delve == true then return "HideDelve" end
-    end
-    return ZONES[kind] or "HideWorld"
-end
-
 -- Only out of combat do all public events invalidate hover targets.
 -- Combat drops unwatched types before reading the session ID and checks
 -- registration only when a matching update could change a window.
@@ -367,19 +354,18 @@ local function CloseBlocked()
 end
 local function LateRepaint()
     if not M.active or M.inCombat then return end
-    D.SnapshotIdentities()
+    D.RefreshSessionIdentities(true)
     D.PruneRemoteSpecs()
     CloseBlocked()
     D.MarkAll()
     D.PaintDirty()
 end
+local flushingPicks -- SetMany refreshes synchronously while Overall may still be restricted.
 local function CombatEnd(self, event)
     D.InvalidateTargets()
-    -- A role the fight kept back. Its picks join the fight's own pending writes, flushed once below.
-    if M.role == false then D.RoleChanged(self, event) end
+    if M.role == false then D.RoleChanged(self, event) end -- Include deferred role picks in this flush.
     M.inCombat = false
-    -- Only the floating timer keeps this; it keeps what it showed: the combat
-    -- clock while it shows tenths (Timer.lua), else the session duration.
+    -- Freeze the floating timer at its combat clock for tenths, otherwise at session duration.
     local clock = M.config.timerDecimals and M.combatStart and GetTime() - M.combatStart
     M.lastDuration = clock or D.Duration(D.CURRENT) or M.lastDuration
     D.StopClock()
@@ -387,13 +373,15 @@ local function CombatEnd(self, event)
     M.nextPaint = nil
     if M.overlays then D.CombatMeters(false) end
     CloseBlocked()
-    -- Saved picks made in combat refresh the whole module; otherwise paint once.
-    if not D.FlushWrites() then
+    flushingPicks = true
+    local refreshed = D.FlushWrites()
+    flushingPicks = false
+    if not refreshed then
         D.EvaluateVisibility()
         D.MarkAll()
         D.PaintDirty()
     end
-    D.lateJob:Request()
+    D.RequestLateRepaint()
 end
 local function Encounter(self, event, _, _, _, _, success)
     D.InvalidateTargets()
@@ -404,7 +392,7 @@ local function Encounter(self, event, _, _, _, _, success)
         M.inEncounter, M.nextPaint = false, nil
         if M.overlays then D.EncounterEnded(success) end
         if not M.anyShown then D.UpdateEvents() end
-        if not M.inCombat and D.lateJob then D.lateJob:Request() end
+        if not M.inCombat and D.lateJob then D.RequestLateRepaint() end
     end
     D.MarkAll()
     D.RequestPaint()
@@ -457,11 +445,11 @@ local function Roster()
     end
     if resized then D.PlaceWindows() end
     D.ClearIdentities()
-    D.SnapshotIdentities()
     D.PruneRemoteSpecs()
     if M.threatOn then D.ThreatRosterChanged() end
     local groupMode = M.load.group
-    if groupMode or resized and not M.inCombat then D.EvaluateVisibility() end
+    if groupMode or resized and not M.inCombat then D.EvaluateVisibility(true)
+    else D.SnapshotIdentities() end
     if groupMode or raidChanged then D.RequestPaint() end
 end
 
@@ -482,8 +470,9 @@ end
 -- Fires after a restriction lifted: session data is readable again.
 local function Restriction(_, _, _, state)
     if Public(state) and state == Enum.AddOnRestrictionState.Inactive then
+        if not M.meterShown then return D.RefreshSessionIdentities(true) end
         D.InvalidateTargets()
-        if not M.inCombat then CloseBlocked() D.SnapshotIdentities() end
+        if not M.inCombat then CloseBlocked() D.RefreshSessionIdentities(true) end
         D.MarkAll()
         D.RequestPaint()
     end
@@ -505,7 +494,7 @@ end
 -- to the target unless it watches a friendly target's enemy. Roster handles GROUP_ROSTER_UPDATE.
 local function TargetChanged()
     if M.load.target and not M.forced and not M.sessionHidden and D.LoadTargetChanged() then
-        D.EvaluateVisibility()
+        D.EvaluateVisibility(false, true)
         D.RequestPaint()
     end
     if M.threatOn then D.ThreatTargetChanged() end
@@ -519,28 +508,33 @@ local function WantThreat(threat)
     Want("UNIT_TARGET", threat, D.ThreatTargetsTarget, "target")
     Want("UNIT_PET", threat, D.ThreatPetChanged)
 end
--- A faded meter still follows the current session. Combat tracking also serves
--- windows that could appear and the standalone timer. Keep the matching combat
--- end when Edit Mode or preview stops forcing windows after the pull.
+local function StopReleaseWatch() Want("ADDON_RESTRICTION_STATE_CHANGED", false) end
+local function StopPartyWatches()
+    Want("GROUP_ROSTER_UPDATE", false)
+    StopReleaseWatch()
+end
+-- Faded meters still follow the session. Keep combat end even if Edit Mode or preview stops forcing windows.
 function D.UpdateEvents()
     local c = M.config
     local possible = M.forced or M.preview or M.load.possible
     local clock = possible or (c.combatTime and c.timer)
     local threat = M.anyShown and D.THREAT ~= nil and D.ThreatShown()
-    local shown = M.anyShown
-    local data = shown
-    if shown then
-        local windows = D.windows
-        shown, data = false, false
-        for i = 1, c.windowCount do
-            local win = windows[i]
-            if win and win.shown and win.meterType ~= D.THREAT then
-                shown, data = true, not win.faded
-                if data then break end
-            end
+    local shown, data, prepare = false, false, false
+    local windows, any, scan = D.windows, M.anyShown, M.pullWindows
+    local count = (any or scan) and c.windowCount or 0
+    for i = 1, count do
+        local win = windows[i]
+        if win and win.shown and win.meterType ~= D.THREAT then
+            if any then shown, data = true, data or not win.faded end
+            if data and (prepare or not scan) then break end
+        -- A hidden window or an active threat overlay can switch to damage on the next pull.
+        elseif win and win.pullShown and not prepare and D.damageTypes[D.PullMeter(win)] then
+            prepare = true
+            if not any or data then break end
         end
     end
-    M.dataVisible = data == true
+    local party = (prepare or (shown and not M.load.group)) and D.WantsGroupDetails()
+    M.dataVisible, M.meterShown, M.prepareParty = data, shown, prepare and party
     local remoteSpecs = D.TrackRemoteSpecs(M.available and c.iconStyle == D.ICON.SPEC and M.preview ~= true
         and (shown or (M.load.combat and not M.sessionHidden)))
     WantThreat(threat)
@@ -564,8 +558,11 @@ function D.UpdateEvents()
     Want("PLAYER_LEVEL_CHANGED", not M.available, LevelChanged)
     Want("UI_SCALE_CHANGED", possible, D.PlaceWindows)
     Want("DISPLAY_SIZE_CHANGED", possible, D.PlaceWindows)
-    Want("GROUP_ROSTER_UPDATE", (possible and M.load.group) or (shown and D.WantsGroupDetails())
-        or threat or M.autoInspectSpecs or M.remoteSpecs or possible and WantsRaidRows(c), Roster)
+    local roster = possible and M.load.group or party or threat or M.autoInspectSpecs or M.remoteSpecs or possible and WantsRaidRows(c)
+    -- A temporary target loss can leave only threat showing. A release must invalidate the retained snapshot.
+    local held = any and not shown and not M.prepareParty and D.HasIdentities()
+    M.stopIdentityWatch = held and (roster and StopReleaseWatch or StopPartyWatches)
+    Want("GROUP_ROSTER_UPDATE", roster or held, Roster)
     local mythic = D.WantsMythicEvents()
     Want("CHALLENGE_MODE_START", mythic, D.MythicStart)
     Want("CHALLENGE_MODE_COMPLETED", mythic, D.MythicEnd)
@@ -574,23 +571,18 @@ function D.UpdateEvents()
     Want("DAMAGE_METER_RESET", true, Reset) -- A hidden window still holds its picked fight.
     Want("ENCOUNTER_START", shown, Encounter)
     Want("ENCOUNTER_END", shown or M.inEncounter or M.overlays, Encounter)
-    Want("ADDON_RESTRICTION_STATE_CHANGED", shown, Restriction)
+    Want("ADDON_RESTRICTION_STATE_CHANGED", shown or M.prepareParty or (held and not M.inCombat), Restriction)
 end
 
--- Visibility: Edit Mode (out of combat) and the options preview of All windows
--- force every configured window; the preview of one window shows that window
--- (Preview.lua S.DamageMeterPreview). Otherwise each window follows its own
--- load conditions. Mouseover keeps windows shown and fades them (see D.ApplyHover).
-function D.EvaluateVisibility(refreshParty)
-    local c = M.config
-    -- A window's preview ends with the window (a lower window count).
+-- Edit Mode and preview can force windows. Mouseover keeps windows shown and fades them.
+function D.EvaluateVisibility(refreshParty, targetChanged)
+    local c, any, pulls, hadData, wasPreparing, journal = M.config, false, false, M.dataVisible, M.prepareParty
     if M.preview ~= true and M.preview and M.preview > c.windowCount then M.preview = false end
     M.forced = M.preview == true or (S.editMode == true and not M.inCombat)
     D.ReadLoadConditions()
-    local any, journal = false
+    M.partySeeded = false
     for i = 1, D.MAX do
-        local win = D.windows[i]
-        local show, prepareCombat = false, false
+        local win, show, prepareCombat = D.windows[i], false, false
         local previewed = i <= c.windowCount and (M.preview == true or M.preview == i)
         if previewed then show = true elseif i <= c.windowCount then show, prepareCombat = D.WindowLoadState(i) end
         if show and not win then
@@ -598,7 +590,8 @@ function D.EvaluateVisibility(refreshParty)
             journal = D.SyncWindow(win, journal)
         end
         if win then
-            win.previewed = previewed
+            win.pullShown = prepareCombat and c.combatDetails and (not show or D.THREAT ~= nil) and not win.ownSpells
+            win.previewed, pulls = previewed, pulls or win.pullShown
             D.SetShown(win, show)
             D.ApplyMouse(win)
             if (show or prepareCombat) and not M.forced and not M.inCombat and M.available then
@@ -609,10 +602,14 @@ function D.EvaluateVisibility(refreshParty)
         any = any or show
     end
     local wasShown = M.anyShown
-    M.anyShown = any
+    M.anyShown, M.pullWindows = any, pulls
     if any and not wasShown and not M.inEncounter then M.inEncounter = D.EncounterActive() end
     D.UpdateEvents()
-    if not any then D.ClearIdentities() elseif not wasShown or refreshParty then D.SnapshotIdentities() end
+    local opened, refresh = M.dataVisible and not hadData, refreshParty and not M.partySeeded
+    if not M.prepareParty and (not any or refresh and not M.meterShown and not M.inCombat) then D.ClearIdentities()
+    elseif refresh then D.RefreshSessionIdentities()
+    elseif (opened or any and not wasShown) and not M.partySeeded then D.SeedIdentities(true)
+    elseif M.prepareParty and not (wasPreparing or M.partySeeded) then D.SeedIdentities(targetChanged and M.load.hasTarget) end
     if not D.HasDirtyVisible() then D.CancelPaint() end
     D.UpdateTimer()
     D.SyncClock()
@@ -656,8 +653,7 @@ local function SyncHistoryVisibility()
 end
 
 function M:Refresh()
-    local c = self.config
-    local raid = IsInRaid()
+    local c, raid = self.config, IsInRaid()
     self.inRaid = Public(raid) and raid == true
     NS.HostBridge.WatchIconSkins("damageMeter", c.iconSkin ~= "CUSTOM")
     SyncHistoryVisibility()
@@ -684,7 +680,7 @@ function M:Refresh()
     end
     SyncHistoryAnchor(D.windows[1] and D.windows[1].header)
     D.HideTip()
-    D.EvaluateVisibility(true)
+    D.EvaluateVisibility(not flushingPicks or not D.HasIdentities())
     D.StyleTimer()
     D.MarkAll()
     D.PaintDirty()
@@ -725,7 +721,7 @@ function M:Disable()
         M.events[event], M.eventUnits[event] = nil, nil
         self.context:RemoveEvent(event)
     end
-    M.threatOn, M.role, M.loginPicks = false, nil, nil
+    M.threatOn, M.role, M.loginPicks, M.prepareParty, M.pullWindows = false, nil, nil, false, false
 end
 
 local movers

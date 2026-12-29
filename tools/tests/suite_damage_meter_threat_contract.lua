@@ -387,6 +387,238 @@ do
     CheckEvents(wasShown, wasFaded, true, true)
     D.windows = windows
 end
+do
+    -- A waiting damage meter needs the party snapshot without repainting the visible threat window.
+    local instance, guid, classBase, saved = IsInInstance, UnitGUID, UnitClassBase, {}
+    for _, key in ipairs({ "w1LoadVisibility", "w2LoadVisibility", "w2Type", "w2CombatType", "w2WipeType", "w2Session", "combatDetails" }) do
+        saved[key] = c[key]
+    end
+    IsInInstance = function() return true, "party" end
+    UnitGUID = function(unit) if classes[unit] then return "Player-" .. unit end end
+    UnitClassBase = function(unit) return classes[unit] end
+    assert(S.Set("damageMeter", "w2LoadVisibility", 5) and second.faded)
+    for _, pick in ipairs({ 2, 3 }) do
+        local before = meterFetches
+        assert(S.SetMany("damageMeter", { w1LoadVisibility = 2, w2LoadVisibility = 3, w2Type = 3,
+            w2CombatType = pick, combatDetails = true }))
+        assert(win.shown and win.meterType == D.THREAT and not second.shown and not win.dirty and not D.paintJob.pending)
+        assert(meterFetches == before + 1, "styling a waiting window duplicated the party snapshot")
+        local fetched, threatReads = meterFetches, reads
+        Event("ADDON_RESTRICTION_STATE_CHANGED", 0, Enum.AddOnRestrictionState.Inactive)
+        assert(meterFetches == fetched + 1 and not win.dirty and not D.paintJob.pending and reads == threatReads,
+            "a party snapshot repainted the threat window")
+    end
+    -- A visible threat meter can become damage on the pull, including when a wipe overlay ends.
+    local fetch, snapshots, locked = C_DamageMeter.GetCombatSessionFromType, 0, false
+    local known = { combatSources = { { classFilename = "WARRIOR", sourceGUID = "Player-party1", specIconID = 132355 } } }
+    local restricted = { classFilename = "WARRIOR", sourceGUID = Secret(), specIconID = Secret() }
+    C_DamageMeter.GetCombatSessionFromType = function(session, kind)
+        if session == D.OVERALL and kind == D.TYPE.DamageDone and not M.inCombat then
+            snapshots = snapshots + 1
+            return locked and { combatSources = { restricted } } or known
+        end
+        return fetch(session, kind)
+    end
+    -- The second threat window prepares damage only while grouped.
+    do
+        local inGroup, grouped, condition = IsInGroup, false, c.w2GroupCondition
+        IsInGroup = function() return grouped end
+        assert(S.SetMany("damageMeter", { w2LoadVisibility = 2, w2GroupCondition = Suite.DamageMeterGroupCondition.GROUP,
+            w2Type = 12, w2CombatType = 2, w2WipeType = 1 }))
+        assert(M.threatOn and not second.shown and not M.prepareParty)
+        local before, threatReads = snapshots, reads
+        grouped = true
+        Event("GROUP_ROSTER_UPDATE")
+        assert(second.shown and second.meterType == D.THREAT and M.prepareParty and D.HasIdentities())
+        assert(snapshots == before + 1 and reads == threatReads, "joining did not prepare exactly one damage snapshot")
+        grouped = false
+        Event("GROUP_ROSTER_UPDATE")
+        assert(M.threatOn and not second.shown and not M.prepareParty and not D.HasIdentities())
+        assert(snapshots == before + 1 and reads == threatReads, "leaving reread the party or painted threat immediately")
+        assert(RunThreatPaint() == 1 and reads > threatReads, "roster changes failed to share the pending threat paint")
+        IsInGroup = inGroup
+        assert(S.Set("damageMeter", "w2GroupCondition", condition))
+    end
+    for _, mode in ipairs({
+        { 1, 1, 13, locked = true }, { 12, 2, 1 }, { 1, 1, 13 }, { 1, 1, 13, late = true },
+        { 1, 1, 13, locked = true, tick = true }, { 1, 1, 13, locked = true, tick = true, late = true },
+        { 1, 1, 13, locked = true, tick = true, conflict = "double" },
+        { 1, 1, 13, locked = true, tick = true, conflict = "foreign" },
+        { 1, 1, 13, edit = 1 }, { 1, 1, 13, late = true, edit = 4 },
+    }) do
+        assert(S.SetMany("damageMeter", { w2LoadVisibility = 2, w2Session = 1, w2Type = mode[1],
+            w2CombatType = mode[2], w2WipeType = mode[3] }))
+        for pull = 1, 2 do
+            Event("PLAYER_REGEN_DISABLED")
+            combat = true
+            local expected = (pull == 1 or not mode.conflict) and "Player-party1" or nil
+            assert(second.meterType == D.TYPE.DamageDone and D.Identity(restricted, second) == expected,
+                "wrong party identity after the threat window switched to damage")
+            local wipe = pull == 1 and mode[3] > 1
+            if wipe and not mode.late then Event("ENCOUNTER_END", 1, "Boss", 16, 5, 0) end
+            combat = false
+            locked = mode.locked and pull == 1
+            local held = snapshots
+            Event("PLAYER_REGEN_ENABLED")
+            assert(locked or snapshots == held, "combat end reread a verified party")
+            if wipe and mode.late then Event("ENCOUNTER_END", 1, "Boss", 16, 5, 0) end
+            if pull == 1 then assert(second.meterType == D.THREAT and second.shown) end
+            if locked and mode.tick then
+                assert(D.lateJob.pending)
+                local original = known.combatSources
+                if mode.conflict then
+                    local other = { classFilename = "WARRIOR", sourceGUID = "Player-Other", specIconID = 132355 }
+                    known.combatSources = mode.conflict == "double" and { original[1], other } or { other }
+                    locked = false
+                end
+                D.lateJob.tick()
+                known.combatSources = original
+                assert(snapshots == held + 1 and D.HasIdentities() == not mode.conflict, "wrong late wipe identity")
+            elseif not locked and D.lateJob.pending then D.lateJob.tick() end
+            if wipe and mode.edit then
+                assert(S.Set("damageMeter", "w2WipeType", mode.edit))
+                assert(second.meterType == D.THREAT and Registered("ADDON_RESTRICTION_STATE_CHANGED"),
+                    "changing the next wipe pick dropped the active threat overlay's party snapshot")
+            end
+        end
+    end
+    -- A configured wipe pick does not change the live damage meter until a wipe occurs.
+    assert(S.SetMany("damageMeter", { w2LoadVisibility = 2, w2Type = 1, w2CombatType = 1, w2WipeType = 13 }))
+    local beforeRegen = snapshots
+    Event("PLAYER_REGEN_DISABLED")
+    Event("PLAYER_REGEN_ENABLED")
+    assert(second.meterType == D.TYPE.DamageDone and snapshots == beforeRegen, "an unused wipe pick read the party at regen")
+    assert(D.lateJob.pending)
+    D.lateJob.tick()
+    assert(snapshots == beforeRegen + 1, "expected exactly one late party snapshot without a wipe")
+    for _, mode in ipairs({ { 2, 1 }, { 2, 4 }, { 4, 2 } }) do
+        local before = snapshots
+        assert(S.SetMany("damageMeter", { w2LoadVisibility = mode[1], w2Type = 12, w2CombatType = mode[2], w2WipeType = 1 }))
+        assert(second.shown and snapshots == before and not Registered("ADDON_RESTRICTION_STATE_CHANGED"),
+            "a threat window without a damage pull requested party data")
+    end
+    -- Revealing threat and hiding the other window must not expose its new damage type mid-refresh.
+    for _, batch in ipairs({ false, true }) do
+        assert(S.SetMany("damageMeter", { w1LoadVisibility = 5, w2LoadVisibility = 2, w2Type = 12, w2CombatType = 1 }))
+        assert(win.shown and win.faded and win.meterType == D.THREAT)
+        assert(second.shown and not second.faded and second.meterType == D.THREAT)
+        assert(not M.dataVisible and not D.HasIdentities() and not Registered("ADDON_RESTRICTION_STATE_CHANGED"))
+        local before = snapshots
+        if batch then
+            assert(S.SetMany("damageMeter", { w1LoadVisibility = 2, w2LoadVisibility = 6, w2Type = 1 }))
+        else
+            assert(S.Set("damageMeter", "w1LoadVisibility", 2))
+            assert(S.SetMany("damageMeter", { w2LoadVisibility = 6, w2Type = 1 }))
+        end
+        assert(win.shown and not win.faded and M.threatOn and not second.shown and second.meterType == D.TYPE.DamageDone)
+        assert(not M.meterShown and not M.prepareParty and not M.dataVisible)
+        assert(snapshots == before, "a hidden damage window read Overall during the threat switch")
+        assert(not D.HasIdentities() and not Registered("ADDON_RESTRICTION_STATE_CHANGED"),
+            "the threat switch retained a party snapshot or release watch")
+    end
+    -- A faded threat window can outlive the target required by a waiting damage window.
+    local oldTarget, oldRequirement = units.target, c.w2RequireTarget
+    assert(S.SetMany("damageMeter", { w1LoadVisibility = 5, w2LoadVisibility = 3, w2RequireTarget = true,
+        w2Type = 1, w2CombatType = 1, w2WipeType = 1 }))
+    assert(win.faded and not second.shown and D.Identity(restricted, second) == "Player-party1")
+    -- Fill every class. A partial party would read Overall on target return and mask the missed release.
+    do
+        local original = known.combatSources
+        local healer = { classFilename = "PRIEST", sourceGUID = Secret(), specIconID = Secret() }
+        known.combatSources = { original[1], { classFilename = "MAGE", sourceGUID = "Player-player" },
+            { classFilename = "PRIEST", sourceGUID = "Player-party2" } }
+        for _, visibility in ipairs({ 2, 5 }) do
+            assert(S.Set("damageMeter", "w1LoadVisibility", visibility))
+            Event("GROUP_ROSTER_UPDATE")
+            Event("PLAYER_REGEN_DISABLED")
+            combat = true
+            assert(D.Identity(restricted, second) == "Player-party1")
+            combat = false
+            Event("PLAYER_REGEN_ENABLED")
+            known.combatSources[1] = restricted
+            D.lateJob.tick()
+            assert(D.Identity(restricted, second) == "Player-party1" and not D.lateJob.pending)
+            local before = snapshots
+            units.target = false
+            Event("PLAYER_TARGET_CHANGED")
+            assert(not M.prepareParty and D.HasIdentities())
+            known.combatSources[1] = { classFilename = "WARRIOR", sourceGUID = "Player-Other" }
+            if Registered("ADDON_RESTRICTION_STATE_CHANGED") then
+                Event("ADDON_RESTRICTION_STATE_CHANGED", 0, Enum.AddOnRestrictionState.Inactive)
+            end
+            assert(snapshots == before and not Registered("ADDON_RESTRICTION_STATE_CHANGED"))
+            local early = visibility == 2
+            assert(Registered("GROUP_ROSTER_UPDATE") == early, "release changed the live threat watch")
+            if early then
+                units.target = true
+                Event("PLAYER_TARGET_CHANGED")
+            end
+            locked = true
+            Event("PLAYER_REGEN_DISABLED")
+            combat = true
+            if not early then
+                units.target = true
+                Event("PLAYER_TARGET_CHANGED")
+            end
+            assert(second.shown and D.Identity(restricted, second) == nil, "missed release kept the old tank")
+            assert(snapshots == before + (early and 1 or 0))
+            assert(D.Identity(healer, second) == (early and "Player-party2" or nil))
+            combat, locked = false, false
+            known.combatSources[1] = original[1]
+            Event("PLAYER_REGEN_ENABLED")
+            D.lateJob.tick()
+        end
+        known.combatSources = original
+    end
+    -- Removing the last damage consumer must not leave the faded threat window watching a party.
+    for _, disabled in ipairs({ { w2LoadVisibility = 6 }, { w2Type = 3 }, { windowCount = 1 } }) do
+        local before = snapshots
+        assert(S.SetMany("damageMeter", disabled))
+        assert(win.faded and not M.prepareParty and not D.HasIdentities() and snapshots == before)
+        assert(not Registered("GROUP_ROSTER_UPDATE") and not Registered("ADDON_RESTRICTION_STATE_CHANGED"))
+        assert(S.SetMany("damageMeter", { windowCount = 2, w2LoadVisibility = 3, w2Type = 1 }))
+        assert(M.prepareParty and D.Identity(restricted, second) == "Player-party1")
+    end
+    units.target = false
+    Event("PLAYER_TARGET_CHANGED")
+    assert(Registered("GROUP_ROSTER_UPDATE"), "target loss left a verified party unwatched")
+    locked, units.target = true, true
+    Event("PLAYER_TARGET_CHANGED")
+    assert(D.Identity(restricted, second) == "Player-party1", "target return lost the same tank")
+    units.target = false
+    Event("PLAYER_TARGET_CHANGED")
+    local tank = known.combatSources[1]
+    tank.sourceGUID = "Player-Replacement"
+    UnitGUID = function(unit)
+        if unit == "party1" then return tank.sourceGUID end
+        if classes[unit] then return "Player-" .. unit end
+    end
+    Event("GROUP_ROSTER_UPDATE")
+    assert(not Registered("GROUP_ROSTER_UPDATE") and not Registered("ADDON_RESTRICTION_STATE_CHANGED"),
+        "discarded party kept an identity watch")
+    units.target = true
+    Event("PLAYER_TARGET_CHANGED")
+    assert(D.Identity(restricted, second) == nil, "the replacement tank inherited the old GUID")
+    locked = false
+    Event("ADDON_RESTRICTION_STATE_CHANGED", 0, Enum.AddOnRestrictionState.Inactive)
+    assert(D.Identity(restricted, second) == tank.sourceGUID, "the new party did not recover")
+    units.target = oldTarget
+    assert(S.SetMany("damageMeter", { w1LoadVisibility = 2, w2RequireTarget = oldRequirement, combatDetails = false }))
+    local lookups, calls, pull = 0, 0, D.PullMeter
+    D.PullMeter = function(window) calls = calls + 1 return pull(window) end
+    IsInInstance = function() lookups = lookups + 1 return true, "party" end
+    friendlyTarget, hostile, units.targettarget = true, { targettarget = true }, true
+    Event("PLAYER_TARGET_CHANGED")
+    friendlyTarget, hostile, units.targettarget = false, { target = true }, false
+    Event("PLAYER_TARGET_CHANGED")
+    assert(lookups == 0, "disabled details queried the instance on a threat filter change")
+    assert(calls == 0, "disabled details scanned the next pull on a threat filter change")
+    assert(S.Set("damageMeter", "combatDetails", true) and calls > 0)
+    D.PullMeter = pull
+    C_DamageMeter.GetCombatSessionFromType = fetch
+    IsInInstance, UnitGUID, UnitClassBase = instance, guid, classBase
+    assert(S.SetMany("damageMeter", saved))
+end
 assert(S.Set("damageMeter","windowCount",1))
 
 ------------------------------------------------------------------ restricted (secret) enemy: sinks only, roster order

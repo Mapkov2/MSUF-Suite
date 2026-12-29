@@ -96,6 +96,20 @@ function D.WindowVisibility(index)
     return NS.DamageMeterWindowVisibility(M.config, D.KEYS[index].LoadVisibility)
 end
 
+-- Delves have their own visibility setting. Other scenarios follow the dungeon setting.
+local Public = S.Public
+local ZONES = { party = "HideDungeon", scenario = "HideDungeon", raid = "HideRaid", pvp = "HidePvP", arena = "HidePvP" }
+local function ZoneKey()
+    local inside, kind = IsInInstance()
+    if not Public(inside) or not Public(kind) or not inside then return "HideWorld" end
+    if kind == "scenario" then
+        -- Blizzard's InstanceDifficulty asks C_DelvesUI too (Retail and Forever).
+        local delve = C_DelvesUI.HasActiveDelve()
+        if Public(delve) and delve == true then return "HideDelve" end
+    end
+    return ZONES[kind] or "HideWorld"
+end
+
 -- Reused between visibility transitions. Paints and hover changes consume
 -- the event interest without rechecking game context.
 function D.ReadLoadConditions()
@@ -114,7 +128,7 @@ function D.ReadLoadConditions()
     end
     load.zone, load.grouped, load.hasTarget = nil, nil, false
     if not load.possible or M.forced or M.sessionHidden then return end
-    load.zone = D.ZoneKey()
+    load.zone = ZoneKey()
     if load.group then
         local grouped = IsInGroup()
         if S.Public(grouped) and type(grouped) == "boolean" then load.grouped = grouped end
@@ -134,7 +148,14 @@ function D.WindowLoadState(index)
     if mode == VISIBILITY.COMBAT then
         return M.inCombat == true, not M.inCombat and M.available
     end
-    return mode ~= VISIBILITY.OUT_OF_COMBAT or not M.inCombat, false
+    if mode == VISIBILITY.OUT_OF_COMBAT then return not M.inCombat, false end
+    -- The second result marks windows that will be shown on the next pull.
+    return true, not M.inCombat and M.available
+end
+
+-- Remember a missed combat or encounter refresh without running a job while UIParent is hidden.
+function D.RequestLateRepaint()
+    if M.uiHidden then M.lateDue = true else D.lateJob:Request() end
 end
 
 -- This owned, eventless child follows UIParent's effective visibility.
@@ -155,10 +176,15 @@ local function VisibilityChanged(frame)
     D.SyncClock()
     if hidden then
         D.timerJob:Clear()
+        M.lateDue = D.lateJob.pending
         D.lateJob:Clear()
         if D.threatJob then D.threatJob:Clear() end
     else
-        D.SnapshotIdentities()
+        D.RefreshSessionIdentities()
+        if M.lateDue then
+            M.lateDue = false
+            D.lateJob:Request()
+        end
         D.PaintDirty()
         D.SyncClock()
     end
@@ -173,7 +199,7 @@ function D.TrackUIVisibility()
     end
     frame:SetScript("OnShow", VisibilityChanged)
     frame:SetScript("OnHide", VisibilityChanged)
-    M.uiHidden = not frame:IsVisible()
+    M.uiHidden, M.lateDue = not frame:IsVisible(), false
 end
 
 function D.UntrackUIVisibility()

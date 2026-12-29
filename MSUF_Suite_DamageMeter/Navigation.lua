@@ -238,6 +238,12 @@ local function CommitOverlays(changed)
     end
 end
 
+-- A wipe overlay ends on the next pull, restoring the saved meter unless combat has its own pick.
+function D.PullMeter(win)
+    local pick = M.config[D.KEYS[win.index].CombatType]
+    return pick > 1 and pick - 2 or win.cfgType
+end
+
 -- started: combat began (each window takes its combat pick, or ends a wipe
 -- overlay); else it ended and only the combat overlays end. The controller
 -- calls it only while M.overlays is set.
