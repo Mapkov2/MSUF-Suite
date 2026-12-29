@@ -536,4 +536,31 @@ local function Run(forever)
 end
 Run(true)
 Run(false)
+
+------------------------------------------------------------------ 3. major cities
+-- "Collapse tracker in major cities" knows a city by the player's own map: every map of one counts, by the client's
+-- current numbers (UiMapID). 321, 381 and 382 were Orgrimmar, Darnassus and Undercity before patch 8.0.
+do
+    local fixture = NewFixture(false)
+    for _, file in ipairs({ "QuestObjectiveLabel", "ObjectivesData", "ObjectivesArrangement", "ObjectivesQuestLog", "ObjectivesViews" }) do
+        fixture.Module(file .. ".lua")
+    end
+    local O, map, wrong = fixture.P.Objectives, nil, {}
+    IsInInstance = function() return false, "none" end
+    C_Map = { GetBestMapForUnit = function() return map end }
+    O.M.config = { collapseInCity = true }
+    local function Collapses(want, maps)
+        for id, name in pairs(maps) do
+            map = id
+            O.ZoneContext(O.M)
+            if (O.ViewMode(O.M) == "city") ~= want then wrong[#wrong + 1] = name .. " (" .. id .. ")" end
+        end
+    end
+    Collapses(true, { [85] = "Orgrimmar", [86] = "Orgrimmar's Cleft of Shadow", [89] = "Darnassus", [90] = "Undercity",
+        [391] = "Shrine of Two Moons", [392] = "Shrine of Two Moons, upper floor",
+        [393] = "Shrine of Seven Stars", [394] = "Shrine of Seven Stars, upper floor" })
+    Collapses(false, { [379] = "Kun-Lai Summit", [381] = "Pranksters' Hollow", [382] = "Knucklethump Hole" })
+    table.sort(wrong)
+    assert(#wrong == 0, "wrong tracker state in: " .. table.concat(wrong, ", "))
+end
 print("suite_objective_zone_group_contract: ok")
