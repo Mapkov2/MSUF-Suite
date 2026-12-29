@@ -3,9 +3,11 @@ local _, P = ...
 -- dragged and gripped in the preview; their exact numbers, their changed state and their reset
 -- live here only, the inspector has no geometry line). Bags, Chat, Damage meter, Tooltips and
 -- the Quality of Life previews share it. A field is the label, the value box with - and +
--- (EditorSettingRows.NumberField), the setting's limits and step (a typed or stepped value is
--- clamped; an unchanged one writes nothing), one undo step per change (the page's write: P.Set,
--- P.SetMany and Kit.Change each make one MSUF history entry), the changed dot and the reset
+-- (EditorSettingRows.NumberField; - and + go by the setting's step, a typed value reaches set as it is.
+-- Three pages' own writes round it to the step like their grips, and the field then shows that: HUD,
+-- the Nameplates sizes, Chat), the setting's limits (an unchanged value writes nothing), one undo step
+-- per change (the page's write: P.Set, P.SetMany and Kit.Change each make one MSUF history entry), the
+-- changed dot and the reset
 -- (texture icons, as the inspector rows draw them), "Auto" while a stored 0 means automatic (the
 -- box takes the drawn size to edit, - and + step from it), locked in combat (no input, dimmed),
 -- and repainted when the value changes elsewhere (one page refresher paints the shown fields; a

@@ -85,18 +85,26 @@ function Editors.friendlyLocations(env, row, spec)
     return bottom
 end
 
+-- nameplateAuraScale takes tenths, as Blizzard's own slider sends them: the percent the game gets
+-- (MSUF_Suite_Nameplates/CVars.lua Auras formats it the same way).
+local function SentAuraScale(percent)
+    return math.floor(tonumber(("%.1f"):format(percent / 100)) * 100 + 0.5)
+end
+
 -- Blizzard owns the aura scale override per CVar. Zero releases it and keeps the stored custom percentage.
 function Editors.auraSize(env, row, spec)
     local modeKey, valueKey = spec.keys[1], spec.keys[2]
     local rule, mode = Rows.Rule(valueKey), Rows.Rule(modeKey)
     if not (rule and mode) then return Rows.CatalogRow(env, row, spec) end
+    local function Shown() return P.Get(ID, modeKey) == 2 and SentAuraScale(P.Get(ID, valueKey)) or 0 end
     local y = Rows.NumberField(env, row, { label = Tr("Aura icon size (%)"), min = 0, max = rule.max, step = rule.step,
         off = 0, offLabel = Tr("Blizzard"), isOff = function() return P.Get(ID, modeKey) ~= 2 end,
         enabled = function() return P.RuleEnabled(ID, mode) end,
-        get = function() return P.Get(ID, modeKey) == 2 and P.Get(ID, valueKey) or 0 end,
+        get = Shown,
         set = function(value)
             if value == 0 then return P.Set(ID, modeKey, 1) end
-            return P.SetMany(ID, { [modeKey] = 2, [valueKey] = math.max(rule.min, math.min(rule.max, value)) })
+            value = SentAuraScale(math.max(rule.min, math.min(rule.max, value)))
+            if value ~= Shown() then return P.SetMany(ID, { [modeKey] = 2, [valueKey] = value }) end
         end })
     if row.box and M.RegisterControlMetadata then
         M.RegisterControlMetadata(row.box, P.Meta(PAGE, ID, valueKey, "setting", env.sectionId), rule.label, "textinput")

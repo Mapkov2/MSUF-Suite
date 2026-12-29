@@ -373,12 +373,12 @@ local function OverlayRow(mod, env, row, spec)
 end
 
 ------------------------------------------------------------------ number fields
-local function Step(value, data)
-    local step = tonumber(data.step) or 1
-    value = math.floor(value / step + 0.5) * step
-    if data.min then value = math.max(data.min, value) end
-    if data.max then value = math.min(data.max, value) end
-    return value
+-- What a field shows and saves: whole numbers for a whole step, else hundredths. Edit Mode, grips and sliders save
+-- values between two steps, so the step itself is only what - and + add.
+local function Exact(value, data)
+    local scale = (tonumber(data.step) or 1) >= 1 and 1 or 100
+    value = math.floor(value * scale + 0.5) / scale
+    return math.max(data.min or value, math.min(data.max or value, value))
 end
 
 -- A "-" or "+" step button (side: -1 left of the box, 1 right) as MSUF draws them beside a slider: the control font,
@@ -420,7 +420,7 @@ function Impl.NumberField(_, env, row, data)
         local enabled = not data.enabled or data.enabled()
         local off = data.isOff and data.isOff()
         if not box:HasFocus() then
-            local value = Step(tonumber(data.get()) or 0, data)
+            local value = Exact(tonumber(data.get()) or 0, data)
             box:SetText(value == data.off and off and data.offLabel or tostring(value))
         end
         P.EditorChips.SetNumberEnabled(row, box, enabled)
@@ -429,7 +429,7 @@ function Impl.NumberField(_, env, row, data)
     local function Commit(value, typed)
         value = data.offLabel and value == data.offLabel and data.off or tonumber(value)
         if value and not P.Combat() and (not data.enabled or data.enabled()) then
-            value = Step(value, data)
+            value = Exact(value, data)
             if value ~= tonumber(data.get()) or typed and data.drawn and data.drawn() then data.set(value) end
         end
         Paint()
