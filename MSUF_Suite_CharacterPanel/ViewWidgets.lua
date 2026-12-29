@@ -13,8 +13,8 @@ local function Tint(view, target, fallback, isText)
     else target:SetColorTexture(unpack(color)) end
 end
 
-local function Fill(view, parent, layer, color, inset)
-    local texture = CreateTexture(parent, nil, layer)
+local function Fill(view, parent, layer, color, inset, sublevel)
+    local texture = CreateTexture(parent, nil, layer, nil, sublevel)
     texture:SetPoint("TOPLEFT", inset or 0, -(inset or 0))
     texture:SetPoint("BOTTOMRIGHT", -(inset or 0), inset or 0)
     Tint(view, texture, color)

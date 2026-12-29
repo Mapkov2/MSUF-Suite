@@ -123,6 +123,9 @@ local function SanitizeSpec(source)
     if type(motion) == "boolean" and Public(motion) then spec.motion = motion end
     local group = rawget(source, "motionGroup")
     if type(group) == "string" and Public(group) and #group <= 80 then spec.motionGroup = group end
+    -- The Blizzard window an authored shell stands in for: it shows that window's artwork.
+    local artWindow = rawget(source, "artWindow")
+    if type(artWindow) == "string" and Public(artWindow) and NS.ValidArtworkWindow(artWindow) then spec.artWindow = artWindow end
     return spec
 end
 

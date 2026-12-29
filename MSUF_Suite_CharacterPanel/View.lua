@@ -32,6 +32,9 @@ local TOKENS = {
 local SHELL = { role = "shell", ownedArt = true }
 -- STYLE > Shapes: the Character panel's own Square keeps the Skin's window corners off its shell.
 local SQUARE_SHELL = { role = "shell", ownedArt = true, shape = "square" }
+-- The view over Blizzard's Character window shows the artwork chosen for that window.
+local WINDOW_SHELL = { role = "shell", ownedArt = true, artWindow = "CharacterFrame" }
+local SQUARE_WINDOW_SHELL = { role = "shell", ownedArt = true, shape = "square", artWindow = "CharacterFrame" }
 local PANEL_STYLE = { role = "panel", ownedArt = true, keepGlassFill = false }
 local CARD = { role = "card", ownedArt = true, keepGlassFill = false }
 local CONTROL = { role = "button", activeRole = "navigationActive", useControlShape = true, ownedArt = true }
@@ -121,7 +124,8 @@ function View:RefreshAppearance(skin, headerConfig)
     local Shape, shell = NS.Host.Shape, self.surfaces[self.frame]
     local trial = self.embedded and headerConfig and headerConfig.uiShape
     local explicit = trial and trial ~= 1 or not trial and Shape.IsExplicit("character")
-    local style = explicit and Shape.Family("character", trial) == "square" and SQUARE_SHELL or SHELL
+    local square = explicit and Shape.Family("character", trial) == "square"
+    local style = self.nativeLayout and (square and SQUARE_WINDOW_SHELL or WINDOW_SHELL) or square and SQUARE_SHELL or SHELL
     -- A changed shell style is themed again below, like a surface the skin has not themed yet.
     if shell.style ~= style then shell.style, shell.themed = style, false end
     Window.RefreshGlass(self, skin)
@@ -755,10 +759,11 @@ function View.New(callbacks, parent, nativeRoot, nativeLayout)
     end
     frame:EnableMouse(not nativeRoot)
     view.window = Window.New(frame, width, height, HEADER)
-    if nativeLayout then view.artMask = Fill(view, frame, "BACKGROUND", BG, 1) end
+    -- The opaque cover of Blizzard's window, below the shell the skin paints.
+    if nativeLayout then view.artMask = Fill(view, frame, "BACKGROUND", BG, 1, -8) end
     local border = Fill(view, frame, "BACKGROUND", LINE)
     local fill = Fill(view, frame, "BORDER", BG, 1)
-    TrackSurface(view, frame, border, fill, SHELL)
+    TrackSurface(view, frame, border, fill, nativeLayout and WINDOW_SHELL or SHELL)
     Header(view)
     view:ApplyHeaderSettings()
 

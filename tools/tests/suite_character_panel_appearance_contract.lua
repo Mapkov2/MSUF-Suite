@@ -199,8 +199,9 @@ local suite = {
         }, ...)
     end,
     CreateFrame = Create,
-    CreateTexture = function(parent)
+    CreateTexture = function(parent, _, layer, _, sublevel)
         local texture = Create("Texture", nil, parent)
+        texture.layer, texture.sublevel = layer, sublevel or 0
         parent.textures = parent.textures or {}
         table.insert(parent.textures, texture)
         return texture
@@ -1140,6 +1141,7 @@ do
     local frame = hosted.frame
     assert(frame.parent == UIParent and not frame.name and not frame.mouseEnabled and not hosted.embedded,
         "the hosted shell captured native mouse input or acquired an independent window")
+    assert(not hosted.surfaces[frame].style.artWindow, "the report beside Blizzard's window repeats that window's artwork")
     assert(not hosted.gear and not hosted.model and not hosted.window.grip and not hosted.window.minimize,
         "the hosted shell duplicated native controls")
     assert(frame.point[1] == "TOPLEFT" and frame.point[2] == native
@@ -1475,6 +1477,17 @@ do
         "themed tabs did not opt into shared selection motion or kept the snapping underline")
     assert(full.artMask.color[4] == 1 and full.reportMask.color[4] == 1 and full.gearMask.color[4] == 1,
         "theme opacity leaked the covered native paper doll through its report")
+    -- The window artwork chosen for Character (Appearance > Skinning) belongs to this view alone. The skin paints it
+    -- on BACKGROUND -6 (Rendering/Geometry.lua NewPattern), so the opaque cover of Blizzard's window stays below that.
+    local fullShell = full.surfaces[full.frame]
+    assert(fullShell.style.artWindow == "CharacterFrame" and fullShell.themed and not view.surfaces[view.frame].style.artWindow,
+        "the Character window artwork went to the wrong view")
+    assert(full.artMask.layer == "BACKGROUND" and full.artMask.sublevel < -7, "the cover of Blizzard's window hides the skin's own shell")
+    ns.Host.Shape.IsExplicit = function(id) return id == "character" end
+    full:RefreshAppearance(transparent)
+    assert(fullShell.style.shape == "square" and fullShell.style.artWindow == "CharacterFrame", "the square window lost its artwork")
+    ns.Host.Shape.IsExplicit = function() return false end
+    full:RefreshAppearance(transparent)
     liveCombat = true
     nativeLevel = nativeLevel + 12
     full:ShowGroups(groups)

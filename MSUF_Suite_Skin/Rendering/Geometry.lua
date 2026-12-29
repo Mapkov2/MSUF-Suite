@@ -424,7 +424,7 @@ end
 function Geometry.WindowArtwork(state)
     local art = NS.DB.theme.windowArt
     if not art or not next(art) or state.kind == "button" then return end
-    local name = state.artWindowName
+    local name = state.spec.artWindow or state.artWindowName
     if name == nil then
         name = NS.Safety.Read(state.target, "GetName")
         if not NS.Safety.Public(name) then return end
