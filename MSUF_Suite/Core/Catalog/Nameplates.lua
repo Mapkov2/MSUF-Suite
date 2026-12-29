@@ -79,6 +79,7 @@ local native = {
     enemyHealthWidthDelta = 0, enemyHealthHeightDelta = 0,
     friendlyHealthWidthDelta = 0, friendlyHealthHeightDelta = 0,
     enemyBorderEnabled = false, friendlyBorderEnabled = false,
+    enemyOutlineMode = 1, friendlyOutlineMode = 1,
     enemyBackdropEnabled = false, friendlyBackdropEnabled = false,
     enemyNameSize = 0, friendlyNameSize = 0,
     enemyLevelSize = 0, friendlyLevelSize = 0,
