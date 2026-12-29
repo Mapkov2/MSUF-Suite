@@ -2402,6 +2402,18 @@ do
     assert(icon and t1.hidden==true and t1.empty==true and t1.cooling==false,"an empty slot hides its icon")
     assert(icon.tex.last.SetTexture==136099 and not icon.cd.running and icon.cd.last.SetReverse==true,
         "an empty slot shows the slot icon, no swipe, reversed by default")
+    -- The spell options show "Normal" for no choice and for a saved Normal (this specialization only).
+    local own=t1.ov
+    for _,case in ipairs({{nil,true},{K.SWIPE.REVERSED,false},{K.SWIPE.NORMAL,true}}) do
+        t1.ov={swipe=case[1]}
+        I.Apply(t1)
+        assert(icon.cd.last.SetReverse==case[2] and icon.cd.last.SetDrawSwipe==true,"a totem's swipe choice "..tostring(case[1]))
+    end
+    t1.ov={swipe=K.SWIPE.HIDDEN}
+    I.Apply(t1)
+    assert(icon.cd.last.SetDrawSwipe==false,"a totem's hidden swipe")
+    t1.ov=own
+    I.Apply(t1)
     totems[1]={have=true,name="Searing Totem",start=now-5,length=60,icon=4444}
     assert(T.Refresh(t1,"totem")==true and t1.hidden==false and t1.cooling==true and t1.empty==false,
         "a placed totem shows its icon (a hidden flip relayouts)")
