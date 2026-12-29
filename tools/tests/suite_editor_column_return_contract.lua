@@ -1,6 +1,7 @@
 -- The settings column of an editor page after it was hidden: another page and back, the menu closed and opened, and
 -- Maximize or Restore, which show another copy of the page. It answers for the part and the scope on screen at once:
--- the header's Reset asks and follows the next change, and every row edits the picked bar or window.
+-- the header's Reset asks and follows the next change, and every row edits the picked bar or window. Behind the Looks
+-- tab the column misses writes: its rows show them when it comes back.
 -- Real host 8.0 menu, real core and options, both clients; the order in which a parent and its children hear OnShow
 -- does not matter.
 -- usage: lua suite_editor_column_return_contract.lua <root>
@@ -161,6 +162,35 @@ local function RowsAfterRestore(X, page, id, first, second, part)
     Rows(normal, second, "after Restore")
 end
 
+-- A chip of the Looks tab writes a setting whose row the hidden column keeps.
+local function RowAfterLooks(X, page, id, key)
+    local P = X.P
+    P.S.Config(id).enabled = true
+    local mod, ui = X.Page(page, id)
+    local tabs, looks = ui.selector, ui.lookPage
+    assert(mod.nav.Reveal(key, { quiet = true }))
+    X.Run()
+    local row = assert(mod.allSettings.Current(ui).rowByKey[key], "fixture: no row of " .. key)
+    local function Tab(value)
+        for _, button in ipairs(tabs.buttons) do if button._msuf2Value == value then return X.Click(button) end end
+    end
+    local function Shows(on, when)
+        X.Expect(row.frame:IsVisible() and P.Get(id, key) == on and row.widgets[1]:GetChecked() == on,
+            ("%s: the row of %s does not show %s %s"):format(id, key, tostring(on), when))
+    end
+    local settings, on = tabs:GetValue(), P.Get(id, key)
+    Shows(on, "at first")
+    Tab(tabs.buttons[1]._msuf2Value)
+    X.Expect(looks.active and not ui.inspector:IsVisible(), "fixture: the first tab shows no looks")
+    local chip
+    for _, built in ipairs(looks.rows) do
+        for _, item in ipairs(built.items) do if item.item and item.item.key == key then chip = item end end
+    end
+    X.Click(chip)
+    Tab(settings)
+    Shows(not on, "after its chip on the Looks tab")
+end
+
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local X = Open(flavor)
     for _, parentFirst in ipairs({ false, true }) do
@@ -168,6 +198,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         ResetAfterReturn(X, "suite_bags", "bags", "autoSizeWindow")
         RowsAfterRestore(X, "suite_damageMeter", "damageMeter", "w1", "w2")
         RowsAfterRestore(X, "suite_actionbars", "actionbars", "bar1", "bar3", "pageArrows")
+        RowAfterLooks(X, "suite_chat", "chat", "shortenChannels")
     end
 end
-print("OK: the settings column answers for the part and scope on screen whenever its page shows again")
+print("OK: the settings column answers for the part, the scope and the values on screen whenever it shows again")

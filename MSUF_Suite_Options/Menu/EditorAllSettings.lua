@@ -238,7 +238,7 @@ local function CacheKey(panel, spec)
     return key
 end
 
--- `stale`: the group opens again or its panel shows again; a kept row repaints (a write while it was away).
+-- `stale`: the group opens or its panel shows again (MarkStale); a kept row repaints (a write while it was away).
 local function EnsureRow(mod, ui, panel, group, spec, stale)
     local cacheKey = CacheKey(panel, spec)
     local row = group.rows[cacheKey]
@@ -528,6 +528,11 @@ local function Drop(panels)
     end
 end
 
+-- The panel was away or missed a write: its groups repaint their kept rows on their next layout.
+local function MarkStale(panel)
+    for _, group in pairs(panel.groups) do group.stale = true end
+end
+
 -- Shows the part's panel for a scope (built on its first open). A homes page shows the part's home (or the home a
 -- reveal opened for a setting placed in another home: ui.homeShown while the part stays in focus).
 function Impl.Show(mod, ui, part, kind)
@@ -566,7 +571,7 @@ function Impl.Show(mod, ui, part, kind)
     panel.frame:Show()
     if entering then
         P.BasicsPanel.Opened(panel.frame)
-        for _, group in pairs(panel.groups) do group.stale = true end
+        MarkStale(panel)
     end
     holder.empty:Hide()
     mod.allSettings.Layout(ui, panel)
@@ -600,11 +605,12 @@ function Impl.Discard(_, ui)
     holder.current, holder.offset = nil, 0
 end
 
--- The shown panel's open rows and headers, after a write.
+-- The shown panel's open rows and headers, after a write; a hidden column catches up when it shows again.
 function Impl.Refresh(mod, ui)
     local holder = Holder(ui)
     local panel = holder and holder.current
-    if not panel or not holder:IsVisible() then return end
+    if not panel then return end
+    if not holder:IsVisible() then return MarkStale(panel) end
     if panel.suiteFont ~= mod.rows.SuiteFont() then return mod.allSettings.Layout(ui, panel) end
     local resize = false
     for _, group in ipairs(panel.order) do
