@@ -92,6 +92,7 @@ local function System()
 end
 _G.UIParent, _G.Minimap = Region(1920, 1080), Region()
 StatusTrayManager = { UpdateTrayAndBuffFrameLayout = function() end }
+GetLocale = function() return "enUS" end
 hooksecurefunc = function(obj, key, callback)
     local old = obj[key]
     obj[key] = function(self, ...)

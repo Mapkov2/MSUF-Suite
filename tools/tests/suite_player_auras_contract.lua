@@ -110,6 +110,7 @@ S.GlobalFontPath=function() return globalFont end
 P.NS.MSUFMedia = { font = 'fallback.ttf' }
 S.Queue=function(id)queued=id end
 S.Install=function(id,m)captured=m end
+GetLocale=GetLocale or function()return 'enUS' end
 hooksecurefunc=function(obj,key,callback)local old=obj[key];obj[key]=function(self,...)local out={old(self,...)};callback(self,...);return unpack(out)end end
 assert(loadfile(root .. '/MSUF_Suite_QualityOfLife/PlayerAuraSkins.lua'))('MSUF_Suite_QualityOfLife',P)
 P.PlayerAuraSkins.Yield=function()end

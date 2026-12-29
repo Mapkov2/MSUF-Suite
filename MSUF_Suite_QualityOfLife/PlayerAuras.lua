@@ -110,6 +110,7 @@ local function Put(region, setter, values)
 end
 local function RestoreRegion(region, state)
     if not state then return end
+    state.timerOf = nil
     if NS.Safety.IsForbidden(region) then
         saved[region] = nil
         return
@@ -214,6 +215,7 @@ local function Style(button, icon, geometry, dispelAtlasScale)
     Font(button.Count, c.fontSize)
     Font(button.Duration, geometry.timerTextSize)
     if saved[button.Duration] then button.Duration:SetAlpha(c.showDuration and 1 or 0) end
+    P.PlayerAuraTimer(button, saved[button.Duration], fontPath, geometry.timerTextSize)
     styled[button] = generation
 end
 local DISPEL_ATLAS_SCALE = 40 / 30 -- Blizzard's 40 x 40 dispel atlas centers on a 30 x 30 icon.

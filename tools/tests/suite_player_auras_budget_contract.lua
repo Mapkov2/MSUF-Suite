@@ -411,6 +411,7 @@ local function UnitAura(buffs, debuffs)
     DebuffFrame:Update()
 end
 
+GetLocale = function() return "enUS" end
 hooksecurefunc = function(object, key, hook)
     local original = assert(object[key], key)
     object[key] = function(...)

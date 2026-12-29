@@ -56,6 +56,7 @@ local function Run(scenario)
         callback(...)
         origin = previous
     end
+    GetLocale = function() return "enUS" end
     hooksecurefunc = function(owner, key, callback)
         local original = owner[key]
         owner[key] = function(self, ...)

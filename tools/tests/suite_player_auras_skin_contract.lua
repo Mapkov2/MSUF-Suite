@@ -96,6 +96,7 @@ StatusTrayManager = { UpdateTrayAndBuffFrameLayout = function() end }
 BuffFrame, DebuffFrame = AuraFrame(3), AuraFrame(2)
 -- BuffFrame.xml: the consolidated buffs button is BuffFrame's own child.
 BuffFrame.ConsolidatedBuffs = Button(true, BuffFrame)
+GetLocale = function() return "enUS" end
 hooksecurefunc = function(obj, key, callback)
     local old = obj[key]
     obj[key] = function(self, ...)

@@ -198,6 +198,23 @@ local function RestoreCells(container)
     end
 end
 
+-- Only on Traditional Chinese clients AuraButtonMixin:OnUpdate writes a font object and a TOP point to
+-- the timer on every frame (Blizzard_FrameXMLUtil/Localization.lua). The hook takes both back within it.
+--   timers   timer -> its saved state in PlayerAuras.lua, which names the button while it is held
+local timers = {}
+local function TimerWritten(timer, point, relative)
+    local state = timers[timer]
+    if point ~= "TOP" or relative ~= state.timerOf then return end -- The grid anchors it to the Icon.
+    timer:ClearPoint("TOP")
+    timer:SetFont(state.timerFont, state.timerSize, "OUTLINE")
+end
+function P.PlayerAuraTimer(button, state, font, size)
+    if not state or GetLocale() ~= "zhTW" then return end
+    local timer = button.Duration
+    if not timers[timer] then hooksecurefunc(timer, "SetPoint", TimerWritten) end
+    timers[timer], state.timerOf, state.timerFont, state.timerSize = state, button, font, size
+end
+
 -- Restore native geometry while keeping the layout cache on an owned receiver.
 local GRID_KEYS = { "isHorizontal", "iconStride", "iconPadding", "addIconsToRight", "addIconsToTop" }
 local function RestoreGrid(frame)
