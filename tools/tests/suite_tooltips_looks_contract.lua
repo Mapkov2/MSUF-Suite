@@ -5,7 +5,8 @@
 --      Tooltip layout preset row wrote, Blizzard is the preset's tooltip layout; Current look brings back the start;
 --   3. every "Where do they appear?" tile writes the position settings, is marked, and undoes;
 --   4. "For all tooltips", a kind tooltip's click, a kind tab, the All tooltips tab and a jump into the editor
---      switch between the looks and the editor.
+--      switch between the looks and the editor;
+--   5. the page's Reset brings back its Shape row with the tooltip look and the tooltip helpers, as one undo step.
 -- usage: lua suite_tooltips_looks_contract.lua <suite root> <Mainline|Forever> [host root]
 local root = assert(arg[1]):gsub("\\", "/")
 local flavor = arg[2] or "Mainline"
@@ -520,5 +521,24 @@ do
     Check(not first.page.frame:IsShown() and first.ui.elementPanel:IsShown(), "after Restore Units still shows the looks")
     mod.adapter.SetScope("all")
     Check(first.page.active, "after Restore All tooltips does not show the looks")
+end
+
+-- 5. Reset page: Shape is a setting of this page beside the card's fields and the helpers' switches.
+do
+    local ROUNDED, rule, card = 3, P.catalog[ID].rules.uiShape, P.TooltipsKeys.Card()
+    local width, titles = card.Setting("borderWidth"), P.Get("tooltipDetails", "titles")
+    local function Holds(shape, border, shown)
+        return P.Get(ID, "uiShape") == shape and card.Setting("borderWidth") == border and P.Get("tooltipDetails", "titles") == shown
+    end
+    Check(rule.choices[ROUNDED] == "Rounded" and Holds(rule.default, width, titles), "fixture: the page is not at its defaults")
+    Check(P.Set(ID, "uiShape", ROUNDED) and P.TooltipsKeys.SetCard("borderWidth", width + 2)
+        and P.Set("tooltipDetails", "titles", not titles), "the page's settings cannot be changed")
+    Check(Suite.Shape.Family("tooltips") == "rounded" and mod.rows.Changed("uiShape"), "Rounded tooltips are not drawn")
+    Check(M.ResetPageToDefaults("suite_tooltips"), "the Tooltips page reset was refused")
+    Check(card.Setting("borderWidth") == width and P.Get("tooltipDetails", "titles") == titles, "the reset kept the look or a helper")
+    Check(P.Get(ID, "uiShape") == rule.default and Suite.Shape.Family("tooltips") == "square" and not mod.rows.Changed("uiShape"),
+        "the Tooltips page reset kept Shape = " .. rule.choices[P.Get(ID, "uiShape")])
+    M.Undo()
+    Check(Holds(ROUNDED, width + 2, not titles), "one Undo does not bring back what the reset changed")
 end
 print(("Tooltips looks %s: %d checks passed"):format(flavor, checks))

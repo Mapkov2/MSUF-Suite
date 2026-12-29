@@ -139,7 +139,14 @@ local function BuildPage(ctx)
     end
 end
 
+-- The card's Reset covers the tooltip look, not the Shape rule beside it in the same module.
+local function ResetShape()
+    local shape = P.Suite.Presets.PageDefaults()[ID].uiShape
+    return P.Get(ID, "uiShape") == shape or P.S.ResetKeys(ID, { uiShape = shape })
+end
+
 local function ResetPage()
+    if not ResetShape() then return false end
     local skin = Appearance.Engine()
     if skin and skin.ItemTooltipCard and not skin.ItemTooltipCard.Reset() then return false end
     return P.QoLOwners.Reset(PAGE, true)
