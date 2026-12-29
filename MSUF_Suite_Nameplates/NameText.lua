@@ -205,9 +205,9 @@ local function PlayerColorRevision(state, look)
     return revision()
 end
 
-local function PaintTint(state, label, look, freshNativeColor)
+local function PaintTint(state, label, look, freshNativeColor, locked)
     local revision
-    if state.tintRevision and state.tintLook == look and state.tintRaw == state.raw then
+    if not locked and state.tintRevision and state.tintLook == look and state.tintRaw == state.raw then
         revision = PlayerColorRevision(state, look)
     end
     if revision and state.tintRevision == revision then
@@ -225,6 +225,8 @@ local function PaintTint(state, label, look, freshNativeColor)
     if applied and FiniteColor(r, g, b, a) then
         state.paintR, state.paintG, state.paintB, state.paintA = r, g, b, a
         state.tinted = true
+        -- A native update that began in combat cannot seed the player cache.
+        if locked then return end
         -- Do not remember the resolver's fallback while class data is loading.
         revision = revision or PlayerColorRevision(state, look)
         if revision then
@@ -240,7 +242,7 @@ end
 
 -- A withheld name can still have an ordinary, independently writable color.
 -- Never pass its text to the formatter or retain it in the plate record.
-local function ColorOnly(uf, state, label, look)
+local function ColorOnly(uf, state, label, look, locked)
     if state.captured and not state.colorOnly then
         RestoreColor(state, label)
         ForgetPlain(state)
@@ -270,7 +272,7 @@ local function ColorOnly(uf, state, label, look)
         state.tinted = nil
     end
     state.look, state.captured, state.colorOnly, state.nativeDirty = look, true, true, nil
-    PaintTint(state, label, look, true)
+    PaintTint(state, label, look, true, locked)
 end
 
 local function Paint(uf, state, label, look, freshNativeColor)
@@ -382,7 +384,7 @@ local function OnNativeName(uf)
     if IsSecret(shown) or not shown then return end
     local raw = label:GetText()
     if IsSecret(raw) then
-        if look.colors then return ColorOnly(uf, state, label, look) end
+        if look.colors then return ColorOnly(uf, state, label, look, locked) end
         if state.captured then
             RestoreColor(state, label)
             ForgetPlain(state)

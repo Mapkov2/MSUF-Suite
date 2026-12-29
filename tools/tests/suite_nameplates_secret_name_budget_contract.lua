@@ -65,7 +65,8 @@ local function Instance(text, name, config)
         return { id = prefix .. world.gen, enabled = config.format == true or config.limit ~= nil,
             max = config.limit, displayName = config.format == true,
             customColor = config.color == true or config[prefix .. "Color"] == true,
-            shared = config.shared and { id = "shared" .. world.gen } or nil }
+            colorPainter = config.painter,
+            shared = config.shared and { id = "shared" .. world.gen, text = config.sharedText } or nil }
     end
     local custom = { r = .1, g = .2, b = .3 }
     function Text.CustomNameColor(look) return look and look.customColor and custom or nil end
@@ -88,7 +89,11 @@ local function Instance(text, name, config)
         Suite = S, NameplateText = Text, Finite = S.Finite, HasSecretValues = colors.HasSecretValues,
         IsSecret = function(v) return rawequal(v, SECRET) end, IsSecret = isSecret,
         Safety = { IsForbidden = IsForbidden },
-        IsCombatLocked = function() world.natives = world.natives + 1 return world.combat end,
+        IsCombatLocked = function()
+            world.lockReads = (world.lockReads or 0) + 1
+            world.natives = world.natives + 1
+            return world.combat
+        end,
     }
     local label = { value = "Ravenous Shadowcaster", r = .9, g = .7, b = .5, a = 1, shown = true }
     function label:GetText()
@@ -337,6 +342,24 @@ for _, bulk in ipairs({ false, true }) do
     Check(w.natives - reads == 6, "a known custom tint was queried again after repaint")
     w.Names.Release(w.uf)
     Check(label.r == .6 and rawequal(label.value, SECRET), "release lost the last readable native color")
+end
+-- A restricted native update in combat cannot seed the out-of-combat
+-- player cache. Keep resolving live colors even for identical native RGB.
+do
+    local oldSecrets, player, controlled, class = C_Secrets, UnitIsPlayer, UnitPlayerControlled, UnitClass
+    C_Secrets = { ShouldUnitIdentityBeSecret = function() return true end }
+    UnitIsPlayer, UnitPlayerControlled, UnitClass = function() return false end, function() end, function() end
+    local w = Instance(text, "NameText.lua", { enemy = true, shared = true, sharedText = { nameClassColor = true },
+        painter = { NameColorRevision = function() return 1 end } })
+    w.combat, w.label.value = true, SECRET
+    w.Apply(w.uf, "enemy", "nameplate1")
+    w.label.r, w.lockReads = .9, 0
+    w.Native()
+    Check(w.lockReads == 1 and w.label.r == .1, "restricted tint repeated the combat query")
+    w.label.r, w.refuseColor = .9, true
+    w.Native()
+    Check(w.label.r == .9, "a changed resolver reused a stale NPC color")
+    C_Secrets, UnitIsPlayer, UnitPlayerControlled, UnitClass = oldSecrets, player, controlled, class
 end
 -- Only one side colors its names: the other side stays native and must not
 -- touch the plate at all, from the skin pass or from the native hook.
