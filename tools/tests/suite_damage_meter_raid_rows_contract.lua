@@ -228,6 +228,22 @@ local function Contract(client, w)
     Rows("released in a raid", 10)
     Fits("released in a raid", win)
     Check(c.w1Height == saved, "a resize in a raid replaced the height outside it")
+    -- The corner sizes from a fixed top left. The rows decide the height in a raid, so the bottom edge goes back to them.
+    for _, drag in ipairs({ { 0, 60 }, { 0, -40 }, { 40, 7 } }) do
+        win, c = w.Start(1440, .64, true, { w1RaidRows = 10 })
+        local function Edges() return win.frame:GetBottom() + win.frame:GetHeight(), win.frame:GetRight() - win.frame:GetWidth() end
+        local top, left = Edges()
+        local y = c.w1Y
+        w.Grab()
+        w.Travel(drag[1], drag[2])
+        w.Release()
+        local newTop, newLeft = Edges()
+        local text = ("the corner dragged by %d, %d in a raid"):format(drag[1], drag[2])
+        Rows(text, 10)
+        Check(math.abs(newTop - top) <= 1 and math.abs(newLeft - left) <= 1,
+            ("%s moved the top left by %.1f, %.1f"):format(text, newLeft - left, newTop - top))
+        Check(c.w1Y == y, ("%s saved Y %s instead of %s"):format(text, c.w1Y, y))
+    end
 
     -- Outside a raid the release saves the size. The rows of the drag are the rows of the saved height.
     win, c = w.Start(1440, .64, false, { w1Height = 182 })

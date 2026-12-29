@@ -710,13 +710,17 @@ function D.SaveGeometry(win, sized)
         return
     end
     local values = {}
-    if not D.AnchorParent(win.index) then
-        values[keys.X], values[keys.Y] = D.StoredWindowPosition(win, keys, x, y)
-    end
     if sized then
         local width, height = frame:GetWidth(), frame:GetHeight()
         if Finite(width) then values[keys.Width] = Round(width) end
-        if Finite(height) and not D.RaidRows(win) then values[keys.Height] = Round(height) end
+        if Finite(height) then
+            local own, rows = D.WindowHeight(win)
+            -- Rows in raids decide the height: the top edge stays, the dragged bottom returns to them.
+            if rows then y = y + height - own else values[keys.Height] = Round(height) end
+        end
+    end
+    if not D.AnchorParent(win.index) then
+        values[keys.X], values[keys.Y] = D.StoredWindowPosition(win, keys, x, y)
     end
     if not next(values) or not S.SetMany(M.id, values) then D.RestoreWindow(win) end
 end
