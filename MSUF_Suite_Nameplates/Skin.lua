@@ -578,16 +578,18 @@ local function OnNativeShowOnlyName(uf)
     if S.Public(unit) and unit and M.activeUnits[unit] == uf then Names.SyncNPCHealth(uf, kind, Names.IsNameOnly(uf)) end
 end
 
--- The shown plates whose unit frame a held-back write named, in Blizzard's
--- plate order. The set empties before the pass, so a write the pass itself
--- has to hold back waits for the next end of combat.
+-- The shown plates whose unit frame a held-back write named (all: every shown plate), in Blizzard's plate order.
+-- A held-back hide runs again only without its mark (Modes.lua Suppress). The set empties before the pass, so a
+-- write the pass itself has to hold back waits for the next end of combat.
 local due = {}
-local function ApplyPending(pending)
+local function ApplyPending(pending, all)
     local plates, count = C_NamePlate.GetNamePlates(), 0
     if S.Public(plates) and plates then
         for i = 1, #plates do
             local plate = plates[i]
-            if Safe(plate) and S.Public(plate.UnitFrame) and pending[plate.UnitFrame] then
+            local uf = Safe(plate) and S.Public(plate.UnitFrame) and plate.UnitFrame
+            if uf and (all or pending[uf]) then
+                if pending[uf] then suppressed[uf] = nil end
                 count = count + 1
                 due[count] = plate
             end
@@ -596,7 +598,6 @@ local function ApplyPending(pending)
     for uf in pairs(pending) do pending[uf] = nil end
     for i = 1, count do
         local plate = due[i]
-        if suppressed[plate.UnitFrame] then suppressed[plate.UnitFrame] = nil end
         if not scopedSkins then scopes.RestoreVisibility(plate.UnitFrame) end
         ApplyPlate(plate)
         due[i] = nil
@@ -612,18 +613,11 @@ local function FinishCombatEnded()
     if M.cvarsPending then CVars.Apply(M) end
     NameText.FlushRestores()
     local retryQuests, pending = Roles.RetryQuests(), M.pendingPlates
-    if not next(pending) then
-        if retryQuests then
-            CancelQuestRefresh(M)
-            RefreshActive(M)
-        end
-        return
-    end
-    if retryQuests then
-        for uf in pairs(pending) do pending[uf] = nil end
-        EachPlate(ApplyPlate)
-    else
-        ApplyPending(pending)
+    if next(pending) then
+        ApplyPending(pending, retryQuests)
+    elseif retryQuests then
+        CancelQuestRefresh(M)
+        RefreshActive(M)
     end
 end
 local function OnCombatEnded()

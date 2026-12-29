@@ -4239,6 +4239,46 @@ do
     module:Refresh()
 end
 
+-- A plate whose type is switched off can lose its fight during lockdown (it was shown as an enemy until then). The
+-- hide waits for the end of combat, also when that same end reads withheld quest answers again.
+do
+    local config, oldReaction, oldFighting, oldTable = module.config, UnitReaction, UnitAffectingCombat, canaccesstable
+    local fighting, points = true, { { point = "CENTER", relativeTo = uf, relativePoint = "CENTER", offsetX = 0, offsetY = 0 } }
+    UnitReaction, UnitAffectingCombat = function() return 4 end, function() return fighting end
+    canaccesstable = function() return true end
+    plate.CanChangeHitTestPoints = function() return not combat end
+    plate.GetHitTestPoints = function() return points end
+    plate.ClearAllHitTestPoints = function() points = {} end
+    plate.SetHitTestPoints = function(_, native) points = native end
+    config.neutralSkinEnabled = false
+    for _, quests in ipairs({ false, true }) do
+        local where = quests and " with quests to read again" or ""
+        fighting = true
+        module:Refresh()
+        assert(uf:GetAlpha() == 1 and #points == 1, "a fighting neutral lost the enemy display" .. where)
+        combat, fighting = true, false
+        events.UNIT_FLAGS(module, "UNIT_FLAGS", "nameplate1")
+        assert(uf:GetAlpha() == 1 and #points == 1 and module.pendingPlates[uf], "the refused hide named no plate" .. where)
+        combat = false
+        if quests then private.Roles.pendingQuests.nameplate1 = true end
+        events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+        assert(uf:GetAlpha() == 0 and #points == 0 and not next(module.pendingPlates),
+            "a switched-off plate type stayed visible after combat" .. where)
+        -- Turning the type on again in lockdown holds the release back in the same way.
+        combat, config.neutralSkinEnabled = true, true
+        module:Refresh()
+        combat = false
+        if quests then private.Roles.pendingQuests.nameplate1 = true end
+        events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+        assert(uf:GetAlpha() == 1 and #points == 1, "a plate type turned on again stayed hidden after combat" .. where)
+        config.neutralSkinEnabled = false
+    end
+    config.neutralSkinEnabled = true
+    plate.CanChangeHitTestPoints, plate.GetHitTestPoints, plate.ClearAllHitTestPoints, plate.SetHitTestPoints = nil, nil, nil, nil
+    UnitReaction, UnitAffectingCombat, canaccesstable = oldReaction, oldFighting, oldTable
+    module:Refresh()
+end
+
 -- The independent health rule also works on native plates, for tanks, solo and while
 -- threat is restricted. Simulate the native color sink without interpreting its secret.
 do
