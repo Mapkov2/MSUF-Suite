@@ -428,7 +428,8 @@ function Geometry.WindowArtwork(state)
     if name == nil then
         name = NS.Safety.Read(state.target, "GetName")
         if not NS.Safety.Public(name) then return end
-        state.artWindowName = name or false
+        name = name and NS.ArtworkWindowKeys[name] or false
+        state.artWindowName = name
     end
     if name and art[name] and art[name].texture ~= "" then return art[name] end
 end

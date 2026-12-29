@@ -80,19 +80,38 @@ local function Open(forever)
     return NS
 end
 
--- The menu's setter (AppearanceKit.lua ArtworkRow) for the entry a player reads.
-local function Choose(NS, label)
-    for _, item in ipairs(NS.ArtworkWindows) do
-        if item[2] == label then return NS.Theme.SetWindowArtwork(item[1], "texture", IMAGE) end
+-- The rows of Appearance > Skinning, as the menu page declares them.
+local function OpenMenu(NS, forever)
+    local P = { Suite = { Client = { isForever = forever }, IsSecret = function() return false end }, M = {}, W = {}, HM = {},
+        Tr = function(text) return text end, SummaryPriority = Noop, RegisterSummary = Noop, Refresh = Noop,
+        Meta = function() return {} end, SliderStep = function(_, _, _, step) return step or 1 end,
+        Combat = InCombatLockdown, WithHistory = function(_, _, write) return write() end }
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Appearance/AppearanceKit.lua"))("MSUF_Suite_Options", P)
+    local rows = {}
+    P.SkinPageKit.BuildMaterial({ collect = function(_, list) for _, row in ipairs(list) do rows[row.id] = row end end }, nil, NS)
+    return rows
+end
+
+-- A player picks the window by its label, then the image.
+local function Choose(rows, label)
+    for _, choice in ipairs(rows["theme.artWindow"].values()) do
+        if choice.text == label then
+            rows["theme.artWindow"].set(choice.value)
+            rows["theme.artTexture"].set(IMAGE)
+            return true
+        end
     end
+    return false
 end
 
 for _, flavor in ipairs({ "Mainline", "Forever" }) do
-    local NS = Open(flavor == "Forever")
+    local forever = flavor == "Forever"
+    local NS = Open(forever)
+    local rows = OpenMenu(NS, forever)
     local merchant, mail = Target("MerchantFrame"), Target("MailFrame")
     NS.Surface.Attach(merchant, { role = "shell" })
     NS.Surface.Attach(mail, { role = "shell" })
-    Check(Choose(NS, "Merchant") and Shows(merchant) and not Shows(mail), flavor .. ": the image is not on its own window alone")
+    Check(Choose(rows, "Merchant") and Shows(merchant) and not Shows(mail), flavor .. ": the image is not on its own window alone")
 
     -- The Suite's Character window is a frame without a name over Blizzard's.
     local api = assert(NS.PublicAPI.API:RegisterAddon("MSUF_Suite_characterPanel"))
@@ -100,11 +119,24 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Check(api:SkinFrame(character, { role = "shell", ownedArt = true, artWindow = "CharacterFrame" })
         and api:SkinFrame(inspect, { role = "shell", ownedArt = true }), flavor .. ": the authored windows were not skinned")
     Check(not Shows(character), flavor .. ": the Character window shows an image nobody chose")
-    Check(Choose(NS, "Character"), flavor .. ": the menu refused the Character window")
+    Check(Choose(rows, "Character"), flavor .. ": the menu refused the Character window")
     Check(Shows(character) and not Shows(inspect), flavor .. ": the Suite's Character window does not show its image")
     Check(api:SkinFrame(square, { role = "shell", ownedArt = true, shape = "square", artWindow = "CharacterFrame" }) and Shows(square),
         flavor .. ": the square Character window opened without its image")
     Check(api:SkinFrame(inspect, { role = "shell", ownedArt = true, artWindow = "UIParent" }) and not Shows(inspect),
         flavor .. ": an unknown window name reached the painter")
+
+    -- WoW Forever opens the group finder in LFGParentFrame. It has no Adventure Guide.
+    local finder = Target(forever and "LFGParentFrame" or "PVEFrame")
+    NS.Surface.Attach(finder, { role = "shell" })
+    Check(not Shows(finder) and Choose(rows, "Group Finder") and Shows(finder), flavor .. ": the group finder does not show its image")
+    Check(NS.DB.theme.windowArt.PVEFrame and not NS.DB.theme.windowArt.LFGParentFrame,
+        flavor .. ": the clients no longer share one stored choice")
+    Check(Choose(rows, "Adventure Guide") == not forever, flavor .. ": the menu offers a window the client does not have")
+    -- A choice another client made survives, and the menu still names it.
+    NS.DB.theme.artWindow, NS.DB.theme.windowArt.EncounterJournal = "EncounterJournal", { texture = IMAGE }
+    NS.NormalizeWindowArtwork(NS.DB.theme)
+    Check(NS.DB.theme.windowArt.EncounterJournal.texture == IMAGE and Choose(rows, "Adventure Guide"),
+        flavor .. ": the other client's artwork choice was lost")
 end
 print("Suite skin window artwork: " .. checks .. " checks passed")

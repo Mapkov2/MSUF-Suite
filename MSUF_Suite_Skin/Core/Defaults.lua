@@ -177,6 +177,7 @@ function NS.IsSolidTextureKey(value)
     return value == "" or value:match("^background:.+") ~= nil or value:match("^statusbar:.+") ~= nil
 end
 
+-- forever: the frame WoW Forever has in that place, false where it has none.
 NS.ArtworkWindows = {
     { "GameMenuFrame", "Game menu (Esc)" },
     { "MSUF2_Window", "MSUF" },
@@ -189,12 +190,19 @@ NS.ArtworkWindows = {
     { "GossipFrame", "Gossip" },
     { "PlayerSpellsFrame", "Spellbook" },
     { "CollectionsJournal", "Collections" },
-    { "PVEFrame", "Group Finder" },
+    { "PVEFrame", "Group Finder", forever = "LFGParentFrame" },
     { "MerchantFrame", "Merchant" },
     { "MailFrame", "Mail" },
     { "ProfessionsFrame", "Professions" },
-    { "EncounterJournal", "Adventure Guide" },
+    { "EncounterJournal", "Adventure Guide", forever = false },
 }
+-- This client's frame name -> the name its artwork is saved under.
+NS.ArtworkWindowKeys = {}
+for _, item in ipairs(NS.ArtworkWindows) do
+    local frame = item[1]
+    if NS.Client.isForever and item.forever ~= nil then frame = item.forever end
+    if frame then NS.ArtworkWindowKeys[frame] = item[1] end
+end
 NS.ArtworkDefaults = { texture = "", opacity = .6, shade = .18, keep = true, aspect = 1, zoom = 1, x = .5, y = .5, fade = true }
 NS.ArtworkRanges = { opacity = {0, 1}, shade = {0, 1}, aspect = {.25, 4}, zoom = {1, 3}, x = {0, 1}, y = {0, 1} }
 

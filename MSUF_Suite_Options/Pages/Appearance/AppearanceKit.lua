@@ -500,7 +500,10 @@ local function ArtworkRow(skin, spec)
         row.values = function()
             local choices = {}
             for _, item in ipairs(skin.ArtworkWindows) do
-                choices[#choices + 1] = { value = item[1], text = Tr(item[2]) }
+                -- A window this client lacks is listed only while it is the current choice.
+                if item.forever ~= false or not Suite.Client.isForever or item[1] == Get() then
+                    choices[#choices + 1] = { value = item[1], text = Tr(item[2]) }
+                end
             end
             return choices
         end
