@@ -192,21 +192,24 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         local click = function() friends:Hide() end
         x.scripts.OnClick = click
         local function Ignore() end
-        function x:CreateTexture()
-            local texture = Frame(nil, self, "Texture")
-            texture.SetTexture, texture.SetTexCoord, texture.SetVertexColor = Ignore, Ignore, Ignore
-            texture.SetSnapToPixelGrid, texture.SetTexelSnappingBias = Ignore, Ignore
-            function texture:GetAtlas() return self.atlas end
-            return texture
+        local function NativeArt(button, atlases)
+            function button:CreateTexture()
+                local texture = Frame(nil, self, "Texture")
+                texture.SetTexture, texture.SetTexCoord, texture.SetVertexColor = Ignore, Ignore, Ignore
+                texture.SetSnapToPixelGrid, texture.SetTexelSnappingBias = Ignore, Ignore
+                function texture:GetAtlas() return self.atlas end
+                return texture
+            end
+            for key, atlas in pairs(atlases) do
+                local texture = button:CreateTexture()
+                texture.atlas = atlas
+                button["Get" .. key .. "Texture"] = function() return texture end
+                button["Set" .. key .. "Texture"] = function(_, value) texture = value end
+            end
+            return button:GetNormalTexture()
         end
-        for key, atlas in pairs({ Normal = "RedButton-Exit", Pushed = "RedButton-exit-pressed",
-            Disabled = "RedButton-Exit-Disabled", Highlight = "RedButton-Highlight" }) do
-            local texture = x:CreateTexture()
-            texture.atlas = atlas
-            x["Get" .. key .. "Texture"] = function() return texture end
-            x["Set" .. key .. "Texture"] = function(_, value) texture = value end
-        end
-        local native = x:GetNormalTexture()
+        local native = NativeArt(x, { Normal = "RedButton-Exit", Pushed = "RedButton-exit-pressed",
+            Disabled = "RedButton-Exit-Disabled", Highlight = "RedButton-Highlight" })
         local owner, skin = "contacts", NS.WindowActionSkin
         NS.Checkmarks.TrackButton(x, owner)
         local glyph = x:GetNormalTexture()
@@ -232,6 +235,53 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         W.DisableOwner(owner)
         Check(x.alpha == 1 and x:GetNormalTexture() == native and native:GetAlpha() == 1, "disabled Contacts reclaimed the X")
         friends:Hide()
+
+        -- Switching the option off hands the size buttons back like the X.
+        UIPanelWindows.ProfessionsFrame = { area = "left" }
+        local professions = Frame("ProfessionsFrame", UIParent)
+        professions.scripts.OnShow, professions.scripts.OnHide = Ignore, Ignore
+        professions.width, professions.height = 800, 600
+        local toggle = Frame(nil, professions)
+        toggle:SetSize(24, 24)
+        professions.MaximizeMinimize = toggle
+        local buttons, natives, glyphs = { close = Frame(nil, professions, "Button"),
+            maximize = Frame(nil, toggle, "Button"), minimize = Frame(nil, toggle, "Button") }, {}, {}
+        professions.CloseButton, toggle.MaximizeButton, toggle.MinimizeButton = buttons.close, buttons.maximize, buttons.minimize
+        buttons.close.left, buttons.close.top, buttons.close.width, buttons.close.height = 876, 800, 24, 24
+        buttons.maximize.shown = false
+        for kind, art in pairs({ close = "Exit", maximize = "Expand", minimize = "Condense" }) do
+            local button, atlas = buttons[kind], "RedButton-" .. art
+            natives[kind] = NativeArt(button, { Normal = atlas, Pushed = atlas .. "-Pressed",
+                Disabled = atlas .. "-Disabled", Highlight = "RedButton-Highlight" })
+            NS.Checkmarks.TrackButton(button, "professions")
+            glyphs[kind] = button:GetNormalTexture()
+            Check(glyphs[kind] ~= natives[kind] and skin.GetKind(button) == kind, "no Suite glyph on " .. kind)
+            function button:GetRegions() return natives[kind], glyphs[kind] end
+        end
+        local function CheckGlyphs(when)
+            for kind, button in pairs(buttons) do
+                Check(button.alpha == 1 and button:GetNormalTexture() == glyphs[kind] and glyphs[kind]:GetAlpha() > 0
+                    and natives[kind]:GetAlpha() == 0 and skin.GetKind(button) == kind, kind .. " lost its Suite glyph " .. when)
+            end
+        end
+        Check(W.Attach(professions, "professions") and W.states[professions].sizeToggle == toggle
+            and buttons.minimize.alpha == 0 and not skin.IsApplied(buttons.minimize), "caption did not take the size buttons")
+        NS.DB.windowControls.enabled = false
+        W.Refresh()
+        CheckGlyphs("with the window controls switched off")
+        professions:Hide()
+        professions:Show()
+        CheckGlyphs("after reopening")
+        NS.DB.windowControls.enabled = true
+        W.Attach(professions, "professions")
+        Check(buttons.maximize.alpha == 0 and not skin.IsApplied(buttons.maximize), "caption did not take the size buttons again")
+        W.DisableOwner("professions")
+        for kind, button in pairs(buttons) do
+            Check(button.alpha == 1 and button:GetNormalTexture() == natives[kind] and natives[kind]:GetAlpha() == 1,
+                "the released window kept a skinned " .. kind)
+        end
+        professions:Hide()
+        UIPanelWindows.ProfessionsFrame = nil
         NS.WindowActionSkin, NS.Checkmarks = actions, checksBefore
     end
 

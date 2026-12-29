@@ -122,7 +122,8 @@ end
 local released = setmetatable({}, { __mode = "k" })
 local yieldOwners = setmetatable({}, { __mode = "k" })
 
-local function SetYield(parts, button, claim)
+-- owners: the window's, when the button goes back to their skin.
+local function SetYield(parts, button, claim, owners)
     if claim then
         if yieldOwners[button] ~= parts then
             NS.WindowActionSkin.Yield(button, true)
@@ -130,8 +131,7 @@ local function SetYield(parts, button, claim)
         end
     elseif yieldOwners[button] == parts then
         yieldOwners[button] = nil
-        local window = parts.window
-        NS.WindowActionSkin.Yield(button, false, button == window.close and window.owners or nil)
+        NS.WindowActionSkin.Yield(button, false, owners)
     end
 end
 
@@ -240,16 +240,16 @@ local function RestoreNative(state, target)
     state.nativeRoots[target] = nil
     if state.sockets then state.sockets[target] = nil end
     state.restores = (state.restores or 0) + 1
-    for _, key in ipairs(SIZE_BUTTONS) do
-        if parts[key] then SetYield(parts, parts[key], false) end
-        parts[key] = nil
-    end
     for region in pairs(parts.regions) do
         ReleasePart(parts, region)
         parts.regions[region] = nil
     end
-    -- Return the X only after releasing the alpha hooks on its native and owned textures.
-    SetYield(parts, target, false)
+    -- Return the buttons only after releasing the alpha hooks on their native and owned textures.
+    SetYield(parts, target, false, state.owners)
+    for _, key in ipairs(SIZE_BUTTONS) do
+        if parts[key] then SetYield(parts, parts[key], false, state.owners) end
+        parts[key] = nil
+    end
     parts.window = nil
     released[target] = parts
     return true

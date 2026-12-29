@@ -690,15 +690,15 @@ function WindowActionSkin.SyncButtonArtKit(button, owner, artKit, kind)
     return SyncButtonArtKitNow(button, owner, artKit, kind)
 end
 
-function WindowActionSkin.Yield(button, yield, closeOwners)
+function WindowActionSkin.Yield(button, yield, owners)
     yielded[button] = yield and true or nil
     local state = WindowActionSkin.states[button]
     if yield and state and state.visible then DisableNow(button, state) end
-    -- A panel can lose geometry permission while its tracked X still permits decoration.
-    local owner = closeOwners and Checkmarks.buttonOwners[button]
-    if owner and closeOwners[owner] and NS.DB.enabled and Checkmarks.DetectWindowAction(button) == "close" then
-        ApplyNow(button, owner, "close")
-    end
+    -- The caption can go while the window and its skin stay: window controls switched
+    -- off, or a panel that lost geometry permission but still permits decoration.
+    local owner = owners and Checkmarks.buttonOwners[button]
+    local kind = owner and owners[owner] and NS.DB.enabled and Checkmarks.DetectWindowAction(button)
+    if kind then ApplyNow(button, owner, kind) end
 end
 
 function WindowActionSkin.Disable(button, owner)
