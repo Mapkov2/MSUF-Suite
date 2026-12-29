@@ -563,16 +563,19 @@ Activate = function(ui)
     if Page.pendingFocus and Page.FocusSection(Page.pendingFocus) then Page.pendingFocus = nil end
 end
 
--- Rows come and go with the bar's type and its timer display (Page.Relevant): a change of
--- either on the same bar lays the shown home out again (after each write, from the refresher).
+-- Rows come and go with what the bar is set to (Page.Relevant: its type, timer display, attachment). After a write that
+-- changed this for the shown home, the home lays its rows out again, as MergedRows.Watch does on the other pages.
 function Page.FollowBarShape(ui)
-    local slot = Page.selected
-    local timer = CDM.KEYS[slot].cooldownDuration
-    local shape = slot .. ":" .. tostring(Page.Kind(slot)) .. ":" .. tostring(timer and P.Get(ID, timer))
-    if ui.cdmShape == shape then return end
-    local sameBar = ui.cdmShape and ui.cdmShape:match("^[^:]+") == slot
-    ui.cdmShape = shape
-    if sameBar and not ui.looks.active then ui.mod.inspector.RefreshCurrent(ui) end
+    local slot, panel = Page.selected, mod.allSettings.Current(ui)
+    if ui.looks.active or not panel or panel.kind ~= slot then return end
+    local shape = {}
+    for index, suffix in ipairs(data.byKey[panel.part.home.key].suffixes) do
+        shape[index] = Page.Relevant(slot, suffix) and "1" or "0"
+    end
+    shape = table.concat(shape)
+    if panel.shownSignature == shape then return end
+    mod.allSettings.Layout(ui, panel)
+    panel.shownSignature = shape
 end
 
 function Page.BuildWorkspace(ctx)

@@ -1626,18 +1626,48 @@ end
 assert(mod.nav.Reveal(CDM.KEYS.buf.showMissing) and ui.scope == "buf")
 assert(mod.nav.Reveal(CDM.KEYS.bar.barTime) and ui.scope == "bar")
 assert(mod.nav.Reveal(CDM.KEYS.c1.name) and ui.scope == "c1")
-local relaid, refreshCurrent = 0, mod.inspector.RefreshCurrent
-mod.inspector.RefreshCurrent = function(...) relaid = relaid + 1 return refreshCurrent(...) end
-Page.FollowBarShape(ui)
-for _, kind in ipairs({ CDM.KIND.AURA_ICON, CDM.KIND.AURA_BAR, CDM.KIND.COOLDOWN }) do
-    local before = relaid
-    assert(P.Set(ID, CDM.KEYS.c1.kind, kind))
+-- A write that changes which settings the bar uses lays the shown home out once; every other write leaves it alone.
+do
+    local relaid, layout = 0, mod.allSettings.Layout
+    mod.allSettings.Layout = function(...) relaid = relaid + 1 return layout(...) end
+    local function Rows()
+        local keys = {}
+        for _, group in ipairs(mod.allSettings.Current(ui).order) do
+            for _, row in ipairs(group.shown) do keys[#keys + 1] = row.keys[1] end
+        end
+        return " " .. table.concat(keys, " ") .. " "
+    end
+    local function Follow(slot, suffix, value, layouts, shown, hidden)
+        local k, before = CDM.KEYS[slot], relaid
+        assert(P.Set(ID, k[suffix], value))
+        Page.FollowBarShape(ui)
+        local rows, name = Rows(), slot .. " " .. suffix .. " = " .. tostring(value)
+        for key in shown:gmatch("%S+") do assert(rows:find(" " .. k[key] .. " ", 1, true), name .. ": no row for " .. key) end
+        for key in hidden:gmatch("%S+") do assert(not rows:find(" " .. k[key] .. " ", 1, true), name .. ": a row for " .. key) end
+        assert(relaid == before + layouts, ("%s laid the home out %d times, not %d"):format(name, relaid - before, layouts))
+    end
+    local ICONS, KIND = "perRow laterPerRow height laterSize", CDM.KIND
     Page.FollowBarShape(ui)
-    assert(relaid == before + 1, "a new bar type left the rows of the old one in the shown home")
-    ui:Paint()
+    Follow("c1", "kind", KIND.AURA_ICON, 1, "perRow height", "laterPerRow maxIcons cooldownDuration")
+    Follow("c1", "kind", KIND.AURA_BAR, 1, "spacing", "perRow maxIcons cooldownDuration")
+    Follow("c1", "kind", KIND.COOLDOWN, 1, ICONS .. " maxIcons cooldownDuration", "")
+    Follow("c1", "perRow", P.Get(ID, CDM.KEYS.c1.perRow) + 1, 0, ICONS, "")
     VisibleHomes("c1")
+    local ess, def = CDM.KEYS.ess, CDM.KEYS.def
+    local timer, anchor = P.Get(ID, ess.cooldownDuration), P.Get(ID, def.anchor)
+    assert(P.Set(ID, ess.cooldownDuration, true) and mod.nav.Reveal(ess.cooldownDuration))
+    Page.FollowBarShape(ui)
+    Follow("ess", "cooldownDuration", false, 1, ICONS, "")
+    Follow("ess", "cooldownDuration", true, 1, "cooldownDuration", ICONS)
+    assert(P.Set(ID, ess.cooldownDuration, timer))
+    assert(CDM.FRAME_ANCHORS[anchor] and mod.nav.Reveal(def.anchor))
+    Page.FollowBarShape(ui)
+    Follow("def", "anchor", CDM.ANCHOR.FREE + CDM.SLOT_INDEX.ess, 1, "emptyX emptyY", "")
+    Follow("def", "followCursor", true, 1, "", "emptyX emptyY")
+    assert(P.SetMany(ID, { [def.anchor] = anchor, [def.followCursor] = false }))
+    mod.allSettings.Layout = layout
+    assert(mod.nav.Reveal(CDM.KEYS.c1.name))
 end
-mod.inspector.RefreshCurrent = refreshCurrent
 do
     local k = CDM.KEYS.c1
     local saved = P.Get(ID, k.readyPulse)
