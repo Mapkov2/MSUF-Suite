@@ -402,12 +402,11 @@ local function SkinButtons(state, frame, fields, spec)
     for index = 1, #fields do SkinControl(state, Field(frame, fields[index]), spec or BUTTON_SPEC) end
 end
 
+-- ControlSkin puts its own textures into the other state slots; a later pass
+-- reads those back, so only the normal texture is Blizzard's to fade.
 local function SkinIconButton(state, button, spec)
-    local normal = NS.Safety.Call(button, "GetNormalTexture")
-    local pushed = NS.Safety.Call(button, "GetPushedTexture")
     if not SkinControl(state, button, spec) then return false end
-    Fade(state, normal)
-    Fade(state, pushed)
+    Fade(state, NS.Safety.Call(button, "GetNormalTexture"))
     return true
 end
 

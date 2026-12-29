@@ -112,6 +112,7 @@ local NS = { TutorialPointers = { Enable = function() end, Disable = function() 
             surface.highlight = surface.highlight or Widget("Texture")
             surface.pushed = surface.pushed or Widget("Texture")
             surface.disabled = surface.disabled or Widget("Texture")
+            surface.pushed.alpha = 1 -- The paint's vertex alpha is the region's alpha.
             return surface
         end,
         EnsureOwnedButtonHighlightLayer = function() end,
@@ -195,6 +196,11 @@ local category, search, entry = Widget(), Widget(), Widget()
 category.StartGroupButton, category.FindGroupButton = Button(), Button()
 search.SearchBox, search.SignUpButton, search.AutoCompleteFrame = Widget("EditBox"), Button(), Widget()
 search.AutoCompleteFrame.BottomBorder = Widget("Texture")
+search.RefreshButton, role.checkButton = Button(), Button("CheckButton")
+for _, button in ipairs({ search.RefreshButton, role.checkButton }) do
+    button.Normal, button.Pushed = Widget("Texture"), Widget("Texture")
+    button.nativePushed = button.Pushed
+end
 local result = Button()
 result.ResultBG, result.BackgroundTexture = Widget("Texture"), Widget("Texture")
 search.ScrollBox = ScrollBox(result)
@@ -394,6 +400,18 @@ RunTimers()
 assert(newCategory.surface, "a category added while hidden missed its first visible paint")
 assert(findGroup.paints == queuePaints, "a hidden category update invalidated the entire finder")
 
+-- A profile or look change paints the controls again. Their pushed slot then
+-- holds the skin's own texture: it is their pressed look, not Blizzard's art.
+local function CheckPressed(when)
+    for _, button in ipairs({ search.RefreshButton, role.checkButton }) do
+        assert(button.Normal.alpha == 0 and button.Pushed == button.surface.pushed and button.Pushed.alpha == 1,
+            "a finder button lost its pressed look " .. when)
+    end
+end
+CheckPressed("on opening")
+NS.Adapters.Apply(owner)
+RunTimers()
+CheckPressed("after a profile switch")
 NS.Adapters.Apply(owner)
 assert(#timers == 1, "a visible refresh did not schedule a paint")
 NS.CommonArt.Disable(owner)
@@ -401,6 +419,10 @@ NS.ControlSkin.DisableOwner(owner)
 NS.Cosmetics.RestoreOwner(owner)
 RunTimers()
 assert(findGroup.Middle.alpha == 1, "a queued paint survived disabling the finder")
+for _, button in ipairs({ search.RefreshButton, role.checkButton }) do
+    assert(button.Pushed == button.nativePushed and button.Pushed.alpha == 1 and button.Normal.alpha == 1,
+        "turning off the skin kept a finder button's native states hidden")
+end
 
 NS.Client.isForever = true
 assert(NS.CommonArt.Apply(owner) and not next(NS.CommonArt.owners) and not findGroup.surface.visible,
