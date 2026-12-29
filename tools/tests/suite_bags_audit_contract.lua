@@ -276,6 +276,7 @@ do
         WindowCaption = { Dress = function(cell, kind) cell.caption = { kind = kind } end,
             SetKind = function(cell, kind) cell.caption.kind = kind end },
         SetFont = function() end, ResolveFont = function() end, GlobalFontPath = function() return "Global.ttf" end,
+        FontRevision = 0, ReadableValues = function() return false end,
         BagsPreviewFinanceText = function(c) return c.showGoldHistory and "Gold history" or "" end,
         BagsNewPreview = function() return { width = 700, items = {
             {itemID=1,icon=135274,itemLevel=450,count=1,quality=4}},

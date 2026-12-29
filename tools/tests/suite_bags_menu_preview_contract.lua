@@ -66,6 +66,30 @@ preview.window:Hide();preview.window:Show()
 assert(next(preview.slots), "switching from the cold Blizzard grid never paints Suite slots")
 assert(not W.M.active and not W.CF:IsShown(),"preview activated bag replacement")
 local before=paints;ui.refreshPreview();assert(paints==before,"unchanged preview repainted")
+-- The sample text follows MSUF's global font and Skinning's readable values, which only other pages change.
+do
+    local slot, S, path = select(2, next(preview.slots)), W.S, MSUF_GetFontPath
+    local started, order, states, level = S.started, S.order, S.states, W.config.itemLevelSize
+    S.started, S.order, S.states = true, S.order or {}, S.states or {}
+    local function Shown(font, size, when)
+        ui.refreshPreview()
+        local levelFont, levelSize = slot.level:GetFont()
+        assert(slot.count:GetFont() == font and levelFont == font and levelSize == size, "bags preview keeps the old text style " .. when)
+        local settled = paints
+        ui.refreshPreview()
+        assert(paints == settled, "bags preview repaints an unchanged text style")
+    end
+    MSUF_GetFontPath = function() return "NewGlobal.ttf" end
+    S.ApplyGlobalFont()
+    Shown("NewGlobal.ttf", level, "after a global font change")
+    MapkoSkin = { addonName = "MSUF_Suite_Skin", DB = { theme = { readableValues = true } } }
+    S.RefreshReadableValues()
+    Shown("NewGlobal.ttf", level + 2, "after readable values were turned on")
+    MapkoSkin, MSUF_GetFontPath = nil, path
+    S.ApplyGlobalFont()
+    Shown(S.GlobalFontPath(), level, "after both were taken back")
+    S.started, S.order, S.states = started, order, states
+end
 do
     local window, trial, applied = W.NS.ShapeArt.WindowFor
     -- The focused harness loads the Bags catalog without the shared Shape row.

@@ -643,15 +643,15 @@ local function Paint(ui, preview)
         return
     end
     local c = P.PreviewConfig("bags", preview.stage, Paint, ui, preview)
+    local readable = S.ReadableValues()
     local changed = K.Changed(preview.settings, c, P.catalog.bags.rules) or preview.currencyDirty or preview.shapes ~= P.Suite.Shape.Revision()
-    preview.currencyDirty = nil
+        or preview.fontRevision ~= S.FontRevision or preview.readable ~= readable
+    preview.currencyDirty, preview.fontRevision, preview.readable = nil, S.FontRevision, readable
     local width, height = UIParent:GetWidth(), UIParent:GetHeight()
     local border = S.BagsDefaultBorder and S.BagsDefaultBorder(c)
     if not changed and preview.showcase == ui.showcase and preview.tab == ui.selected and preview.defaultBorder == border
         and preview.paintedWidth == preview.width
-        and preview.paintedHeight == preview.maxHeight and preview.viewportWidth == width and preview.viewportHeight == height then
-        return
-    end
+        and preview.paintedHeight == preview.maxHeight and preview.viewportWidth == width and preview.viewportHeight == height then return end
     preview.defaultBorder, preview.paintedWidth, preview.paintedHeight = border, preview.width, preview.maxHeight
     preview.tab, preview.viewportWidth, preview.viewportHeight, preview.shapes = ui.selected, width, height, P.Suite.Shape.Revision()
     if ui.showcase or preview.showcase then c = P.BagsLooks.SampleConfig(ui, preview, c) end
