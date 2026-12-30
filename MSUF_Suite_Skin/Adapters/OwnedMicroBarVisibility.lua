@@ -17,6 +17,38 @@ local VISIBILITY_DRIVERS = {
     outOfCombat = "[combat] hide; show",
 }
 local HOVER_GRACE = 0.12
+local HOVER_ENTER = [[
+    if not self:GetAttribute("msuf-micro-hover") then return end
+    local b = self:GetFrameRef("bar")
+    if not b then return end
+    b:Show()
+    b:RegisterAutoHide(0.12)
+    b:AddToAutoHide(self)
+]]
+local HOVER_LEAVE = [[
+    if not self:GetAttribute("msuf-micro-hover") then return end
+    local b = self:GetFrameRef("bar")
+    if b and b:IsShown() and not b:IsUnderMouse(true) then
+        b:Hide()
+    end
+]]
+local HOVER_REVEAL = [[
+    local b = self:GetFrameRef("bar")
+    if not b then return end
+    b:Show()
+    b:RegisterAutoHide(0.12)
+    b:AddToAutoHide(self)
+]]
+local HOVER_HIDE = [[
+    local b = self:GetFrameRef("bar")
+    if not b then return end
+    b:UnregisterAutoHide()
+    b:Hide()
+]]
+local HOVER_DISARM = [[
+    local b = self:GetFrameRef("bar")
+    if b then b:UnregisterAutoHide() end
+]]
 
 -- Load conditions that the "show when injured" rule overrides.
 local INJURED_OVERRIDES = {
@@ -26,8 +58,9 @@ local INJURED_OVERRIDES = {
 }
 
 local owner, bar, healthGate, healthCurve
+local hoverSensor, sensorActive, settlePending, barHooked = nil, false, false, false
 local showWhenInjured = false
--- True while mouseover keeps the bar at alpha 0.
+-- True while mouseover keeps the bar at alpha 0 (Forever or load-gated fallback).
 local mouseHidden = false
 local visibilityDriver, editSession, hoverTimer
 local nativeEditSession, nativeCallbacks = false, false
@@ -36,10 +69,29 @@ local hoverButtons = setmetatable({}, { __mode = "k" })
 -- Reused for every driver built below; the result is a string.
 local driverRules = {}
 
+local MouseInside
+local function RunSettle()
+    settlePending = false
+    if not sensorActive or not hoverSensor or not bar or NS.IsCombatLocked() then return end
+    if bar:IsShown() and not MouseInside() then
+        hoverSensor:Execute(HOVER_HIDE)
+    end
+end
+
+local function OnBarShow()
+    if not sensorActive or settlePending or NS.IsCombatLocked() then return end
+    settlePending = true
+    C_Timer.After(0, RunSettle)
+end
+
 -- owner is the OwnedMicroBar table (active, suspended); bar and healthGate
 -- are its frames, created once.
 function Visibility.Attach(ownedBar, barFrame, gateFrame)
     owner, bar, healthGate = ownedBar, barFrame, gateFrame
+    if bar and not barHooked and bar.HookScript then
+        barHooked = true
+        bar:HookScript("OnShow", OnBarShow)
+    end
 end
 
 local HealthAlpha = client and client.HealthAlpha
@@ -54,7 +106,7 @@ local function CancelHoverTimer()
     end
 end
 
-local function MouseInside()
+MouseInside = function()
     if IsTrue(Call(bar, "IsMouseOver")) then return true end
     for button in pairs(hoverButtons) do
         if IsTrue(Call(button, "IsMouseOver")) then return true end
@@ -62,16 +114,51 @@ local function MouseInside()
     return false
 end
 
+local function IsForeverClient()
+    return NS.Client.isForever == true
+end
+
+local function EnsureHoverSensor()
+    if hoverSensor then return hoverSensor end
+    local sensor = CreateFrame("Frame", "MapkoSkinMicroBarHoverSensor", UIParent, "SecureHandlerEnterLeaveTemplate")
+    if not sensor or not sensor.SetFrameRef or not sensor.Execute then
+        return nil
+    end
+    sensor:SetAllPoints(bar)
+    sensor:EnableMouse(true)
+    if sensor.SetMouseClickEnabled then sensor:SetMouseClickEnabled(false) end
+    if sensor.SetMouseMotionEnabled then sensor:SetMouseMotionEnabled(true) end
+    sensor:SetFrameRef("bar", bar)
+    sensor:SetAttribute("_onenter", HOVER_ENTER)
+    sensor:SetAttribute("_onleave", HOVER_LEAVE)
+    sensor:Hide()
+    hoverSensor = sensor
+    return sensor
+end
+
+local function StopHoverSensor()
+    settlePending = false
+    if not hoverSensor then
+        sensorActive = false
+        return
+    end
+    local wasActive = sensorActive
+    sensorActive = false
+    hoverSensor:SetAttribute("msuf-micro-hover", false)
+    hoverSensor:Hide()
+    if wasActive then hoverSensor:Execute(HOVER_DISARM) end
+end
+
 local function MouseoverActive()
     local settings = Settings()
     return bar ~= nil and owner.active and not owner.suspended and not editSession and not nativeEditSession
-        and settings and settings.visibility == "mouseover"
+        and not sensorActive and settings and settings.visibility == "mouseover"
 end
 
 local function SetMouseHidden(hidden)
     mouseHidden = hidden
     bar:SetAlpha(hidden and 0 or 1)
-    NS.MicroMenuVisual.FollowBarAlpha(hidden)
+    NS.MicroMenuVisual.FollowBarAlpha(hidden, hidden)
 end
 
 function Visibility.HoverEnter()
@@ -99,6 +186,7 @@ function Visibility.TrackHoverButtons(buttons)
 end
 
 function Visibility.ClearDriver()
+    StopHoverSensor()
     if visibilityDriver then
         UnregisterStateDriver(bar, "visibility")
         visibilityDriver = nil
@@ -186,6 +274,31 @@ local function WatchNativeEditMode()
     nativeEditSession = IsTrue(Call(EditModeManagerFrame, "IsEditModeActive"))
 end
 
+local function ActivateHoverSensor()
+    local sensor = EnsureHoverSensor()
+    if not sensor then return false end
+    if bar.GetFrameStrata and sensor.SetFrameStrata then
+        local strata = bar:GetFrameStrata()
+        if strata then sensor:SetFrameStrata(strata) end
+    end
+    if bar.GetFrameLevel and sensor.SetFrameLevel then
+        sensor:SetFrameLevel(math.max(0, (bar:GetFrameLevel() or 1) - 1))
+    end
+    sensor:SetFrameRef("bar", bar)
+    sensorActive = true
+    bar:EnableMouse(false)
+    SetMouseHidden(false)
+    sensor:SetAttribute("msuf-micro-hover", true)
+    sensor:Show()
+    if MouseInside() then
+        sensor:Execute(HOVER_REVEAL)
+    else
+        sensor:Execute(HOVER_HIDE)
+        bar:Hide()
+    end
+    return true
+end
+
 function Visibility.Apply(settings)
     if not bar or NS.IsCombatLocked() then return false end
     WatchNativeEditMode()
@@ -203,8 +316,14 @@ function Visibility.Apply(settings)
             visibilityDriver = driver
         end
     end
-    bar:EnableMouse(mode == "mouseover")
     showWhenInjured = mode ~= "never" and not not (settings and settings.loadShowWhenInjured)
+    if not IsForeverClient() and mode == "mouseover" and not editing and not blocked
+        and not driver and not showWhenInjured and ActivateHoverSensor() then
+        RefreshHealthGate()
+        return true
+    end
+    StopHoverSensor()
+    bar:EnableMouse(mode == "mouseover")
     SetMouseHidden(mode == "mouseover" and not MouseInside())
     if mode == "never" or blocked and not driver then
         bar:Hide()
@@ -213,6 +332,16 @@ function Visibility.Apply(settings)
     end
     RefreshHealthGate()
     return true
+end
+
+-- Blizzard took the menu in combat (vehicle, pet battle, full-screen flow):
+-- release hidden mouseover overlays so native buttons draw normally under the
+-- override bar without touching protected visibility.
+function Visibility.Suspend()
+    CancelHoverTimer()
+    settlePending = false
+    mouseHidden = false
+    NS.MicroMenuVisual.FollowBarAlpha(false, false)
 end
 
 -- MSUF Edit Mode shows the bar with no driver while a session runs.
@@ -230,7 +359,7 @@ function Visibility.Reset()
     Visibility.ClearDriver()
     showWhenInjured, mouseHidden = false, false
     NS.MicroMenuVisual.HealthGate(false, 1)
-    NS.MicroMenuVisual.FollowBarAlpha(false)
+    NS.MicroMenuVisual.FollowBarAlpha(false, false)
     editSession = false
     nativeEditSession = false
     if nativeCallbacks then

@@ -554,6 +554,86 @@ do
     Clean("placing the queue eye")
 end
 
+-- Engine Harmony: mouseover on Retail hides the owned bar via a sibling secure
+-- hover sensor (zero C++ rendering while unhovered) without touching MicroMenu;
+-- Forever falls back to alpha 0 and signals MicroMenuVisual to hide its overlays.
+do
+    local sensorFrame
+    local origCreateFrame = CreateFrame
+    local function RunSnippet(frame, snippet)
+        assert(setfenv(assert(loadstring(snippet)), { self = frame }))()
+    end
+    CreateFrame = function(kind, name, parent, template)
+        local frame = origCreateFrame(kind, name, parent, template)
+        if name == "MapkoSkinMicroBarHoverSensor" then
+            sensorFrame = frame
+            local own = State(frame)
+            own.attrs, own.refs = {}, {}
+            function frame:SetAttribute(k, v) own.attrs[k] = v end
+            function frame:GetAttribute(k) return own.attrs[k] end
+            function frame:SetFrameRef(k, target)
+                local proxy = {
+                    Show = function() target:Show() end,
+                    Hide = function() target:Hide() end,
+                    IsShown = function() return target:IsShown() end,
+                    IsUnderMouse = function() return State(target).underMouse == true end,
+                    RegisterAutoHide = function(_, delay) State(target).autoHide = delay end,
+                    AddToAutoHide = function(_, other) State(target).autoHidePeer = other end,
+                    UnregisterAutoHide = function() State(target).autoHide = nil State(target).autoHidePeer = nil end,
+                }
+                own.refs[k] = proxy
+            end
+            function frame:GetFrameRef(k) return own.refs[k] end
+            function frame:Execute(snippet) RunSnippet(frame, snippet) end
+        end
+        return frame
+    end
+    local followCalls = {}
+    local origFollow = NS.MicroMenuVisual.FollowBarAlpha
+    NS.MicroMenuVisual.FollowBarAlpha = function(follow, hidden)
+        followCalls[#followCalls + 1] = { follow = follow, hidden = hidden }
+    end
+
+    settings.layoutMode, settings.visibility = "owned", "mouseover"
+    Owned.Apply(menu, settings)
+    Check(sensorFrame ~= nil and State(sensorFrame).shown and not State(bar).shown and State(bar).alpha == 1,
+        "Retail mouseover Micro Bar did not hide bar behind its secure hover sensor")
+    State(bar).underMouse = true
+    RunSnippet(sensorFrame, State(sensorFrame).attrs._onenter)
+    Check(State(bar).shown and State(bar).autoHide == 0.12 and State(bar).autoHidePeer == sensorFrame,
+        "hovering the Micro Bar sensor did not reveal the bar with auto-hide")
+    State(bar).underMouse = false
+    RunSnippet(sensorFrame, State(sensorFrame).attrs._onleave)
+    Check(not State(bar).shown, "leaving the Micro Bar sensor did not hide the bar")
+    Owned.Disable(menu)
+    Check(not State(sensorFrame).shown and State(bar).autoHide == nil,
+        "disabling the Micro Bar left its hover sensor armed")
+
+    -- Forever keeps the alpha fallback and passes hidden=true so MicroMenuVisual hides overlays.
+    NS.Client.isForever = true
+    followCalls = {}
+    Owned.Apply(menu, settings)
+    Check(not State(sensorFrame).shown and State(bar).shown and State(bar).alpha == 0,
+        "Forever mouseover Micro Bar did not use alpha fallback")
+    local lastFollow = followCalls[#followCalls]
+    Check(lastFollow and lastFollow.follow == true and lastFollow.hidden == true,
+        "Forever mouseover fallback did not signal MicroMenuVisual to hide overlays")
+    -- Combat override while Forever mouseover overlays are hidden must restore overlays immediately.
+    combat = true
+    AsBlizzard(menu.OverrideMicroMenuPosition, menu, overrideBar, "BOTTOM", overrideBar, "BOTTOM", 0, 0)
+    lastFollow = followCalls[#followCalls]
+    Check(lastFollow and lastFollow.follow == false and lastFollow.hidden == false,
+        "combat vehicle override left MicroMenuVisual overlays hidden")
+    combat = false
+    AsBlizzard(menu.ResetMicroMenuPosition, menu)
+    Owned.Disable(menu)
+    NS.Client.isForever = false
+    NS.MicroMenuVisual.FollowBarAlpha = origFollow
+    CreateFrame = origCreateFrame
+    settings.visibility = "always"
+    Clean("mouseover hover sensor")
+end
+
 -- No Blizzard field changed through the skin.
 Check(fields.stride == 2 and fields.overrideScale == nil and fields.oldGridSettings == nil
     and fields.dirty == nil and fields.isHorizontal == true, "a MicroMenu field changed")

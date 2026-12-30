@@ -509,6 +509,7 @@ local function OnNativeOverride()
         and not ParentIs(activeRoot, bar) then
         OwnedMicroBar.suspended = true
         bar:SetAlpha(0)
+        Visibility.Suspend()
     end
     ScheduleReapply()
 end

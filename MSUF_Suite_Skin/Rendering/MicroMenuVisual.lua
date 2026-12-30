@@ -296,7 +296,7 @@ end
 -- by alpha. Only our four textures change: never toggle the protected button,
 -- its parent or its visibility driver. New buttons read the same state.
 local core = NS.SuiteCore()
-local followsBar, healthActive, healthAlpha = false, false, 1
+local followsBar, barMouseHidden, healthActive, healthAlpha = false, false, false, 1
 local disabledStates = setmetatable({}, { __mode = "k" })
 
 -- The button's native disabled alpha must not multiply our configured dim.
@@ -333,11 +333,27 @@ if not NS.migrationOnly then
     core.afkCoverListeners.microBar = SyncParentAlpha
 end
 
+local function ApplyOverlayVisibility(state)
+    local shown = state.visible and not barMouseHidden
+    state.fill:SetShown(shown and state.showFill == true)
+    state.edge:SetShown(shown and state.showEdge == true)
+    state.plate:SetShown(shown and state.showPlate == true)
+    state.icon:SetShown(shown)
+end
+
 -- OwnedMicroBarVisibility.lua: follow while the bar's alpha may hide it.
-function MicroMenuVisual.FollowBarAlpha(follow)
-    if followsBar == follow then return end
-    followsBar = follow
-    SyncParentAlpha()
+-- When mouseover keeps the bar at alpha 0 (Forever or load-gated fallback),
+-- truly hide our own overlay textures so C++ skips rendering them.
+function MicroMenuVisual.FollowBarAlpha(follow, hidden)
+    local hide = hidden == true
+    local changedFollow = followsBar ~= follow
+    local changedHide = barMouseHidden ~= hide
+    if not changedFollow and not changedHide then return end
+    followsBar, barMouseHidden = follow, hide
+    if changedFollow then SyncParentAlpha() end
+    if changedHide then
+        for _, state in pairs(states) do ApplyOverlayVisibility(state) end
+    end
 end
 
 local function PrepareOverlayRegion(region)
@@ -473,7 +489,8 @@ local function PaintPlate(state, settings)
         state.plateMaterial = material
         state.plateNeutral = neutral
     end
-    state.plate:SetShown(state.visible and decorated)
+    state.showPlate = decorated
+    state.plate:SetShown(state.visible and (state.isPreview or not barMouseHidden) and decorated)
 end
 
 -- Preview buttons use the same material below Surface's fill.
@@ -483,6 +500,7 @@ function MicroMenuVisual.PaintPreviewPlate(item, settings, size)
         item.plate:SetPoint("CENTER")
     end
     item.visible = true
+    item.isPreview = true
     item.plate:SetSize(size + 2, size + 2)
     PaintPlate(item, settings)
 end
@@ -556,10 +574,9 @@ local function PaintOverlay(state, settings, stateName)
     local r, g, b, a = NS.MicroMenuSkin.GetIconColor(stateName, nil)
     PaintFlat(state.icon, iconColors, stateName, r, g, b, a)
     state.icon:SetDesaturated(false)
-    state.fill:SetShown(showFill and state.visible)
-    state.edge:SetShown(showEdge and state.visible)
+    state.showFill, state.showEdge = showFill, showEdge
     PaintPlate(state, settings)
-    state.icon:SetShown(state.visible)
+    ApplyOverlayVisibility(state)
     return visualSize
 end
 
@@ -595,7 +612,7 @@ end
 
 local function HideOverlay(state)
     if state.paint then state.paint.current = false end
-    state.visible = false
+    state.visible, state.showFill, state.showEdge, state.showPlate = false, false, false, false
     state.fill:Hide()
     state.edge:Hide()
     state.plate:Hide()
